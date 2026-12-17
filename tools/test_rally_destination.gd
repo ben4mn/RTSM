@@ -5,18 +5,33 @@ extends "res://tools/test_field_rally.gd"
 func _run() -> void:
 	AudioManager.set_all_enabled(false)
 	Input.emulate_mouse_from_touch = true
+	# The normal 844-wide content scale expands to 844×474 in a 667×375
+	# window. Also exercise a 667-wide logical canvas and its raised tray.
 	for phone: Vector2i in [Vector2i(667, 375), Vector2i(844, 390)]:
 		for enlarged: bool in [false, true]:
-			_synthetic_notch = false
-			await _set_up_match(phone)
-			if enlarged:
-				_synthetic_notch = true
-				get_window().content_scale_factor = 1.15
-				GameManager.ui_scale = 1.15
-				_profile += "-large"
-			await _destinations(phone.x == 844 and not enlarged)
-			await _tear_down_match()
+			await _profile_case(phone, enlarged, false)
+			if phone.x == 667:
+				await _profile_case(phone, enlarged, true)
 	_finish("rally_destination")
+
+
+func _profile_case(phone: Vector2i, enlarged: bool, narrow: bool) -> void:
+	_synthetic_notch = false
+	await _set_up_match(phone)
+	if narrow:
+		get_window().content_scale_size = phone
+		_profile += "-native"
+	if enlarged:
+		_synthetic_notch = not narrow
+		get_window().content_scale_factor = 1.15
+		GameManager.ui_scale = 1.15
+		_profile += "-large"
+	await _frames(4)
+	if narrow:
+		var expected_width := float(phone.x) / GameManager.ui_scale
+		_expect(absf(get_viewport().get_visible_rect().size.x - expected_width) < 1, "narrow logical width")
+	await _destinations(phone.x == 844 and not enlarged)
+	await _tear_down_match()
 
 
 func _check_marker(label: Label, expected: String, bounds: Rect2) -> void:
@@ -100,6 +115,12 @@ func _destinations(check_client: bool) -> void:
 	_check_marker(other.rally_status, "Rally · Sacred", other.training.get_global_rect())
 	_expect(other.training.size.y == 64 and not _overview._scroll.get_v_scroll_bar().visible, "portrait row retains its height")
 	await _capture("rally-full-sacred")
+	var rally_target: Rect2 = other.rally.get_global_rect()
+	var strip: Rect2 = other.rally_status.get_global_rect()
+	_overview.show_feedback("Not enough food. Gather food, wait for another delivery and try again.", false)
+	_controller.call("_refresh", true)
+	await _frames(4)
+	_expect(rally_target == other.rally.get_global_rect() and strip == other.rally_status.get_global_rect(), "long feedback leaves actions and destination fixed")
 	await _button(other.rally)
 	_check_marker(other.rally_status, "Rally · Fixed 42,38  (1/2)", other.training.get_global_rect())
 	_hud.call("close_secondary_surface")

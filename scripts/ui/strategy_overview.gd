@@ -1485,9 +1485,11 @@ func _create_producer(producer: Dictionary) -> void:
 	if military:
 		var readout := VBoxContainer.new()
 		readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		readout.alignment = BoxContainer.ALIGNMENT_CENTER
+		# Three 16px receipt lines and the 16px destination fill the
+		# portrait exactly. Pin the strip even when the receipt is short.
+		paid.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		readout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		readout.add_theme_constant_override("separation", 1)
+		readout.add_theme_constant_override("separation", 0)
 		training.add_child(readout)
 		readout.add_child(paid)
 		readout.add_child(rally_status)
