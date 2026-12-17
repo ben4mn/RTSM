@@ -35,10 +35,10 @@ static func _clock(seconds: float) -> String:
 
 
 const ORDERS: Array = [
-	["attack", "March", "Select fighters. Tap the Sacred Site clock to view the ring, then March to send them there. They fight along the way."],
+	["attack", "March", "Select fighters and tap the Sacred Site clock to view the ring. You can also tap the clock first, then immediately tap Army. Tap March to send the selected fighters to the ring. They fight along the way."],
 	["army", "Recruit +", "Select fighters and tap Recruit +. In solo matches, hold a unit portrait to queue more. Release to stop. Rally new troops from all finished military buildings to Home, Army spot or Sacred. Army spot stays fixed as your army moves."],
 	["rally", "Rally a building", "Select a production building and tap ground, or hold the building and drag. Hold ground to add a rally stop. Tap a Town Center, then a visible resource to send new villagers gathering."],
-	["build", "Send builder", "Select an abandoned foundation and tap Send builder. An idle villager or, if needed, a gatherer resumes construction at no extra cost."],
+	["build", "Send builder", "Select an abandoned foundation. On a phone, you can also tap View on the builder notice to select it. Tap Send builder to resume construction with an idle villager or, if needed, a gatherer at no extra cost."],
 	["army", "Emergency levy", "From Feudal, tap Levy in Recruit + or at an idle Barracks to train one infantry unit for 200 food. You need less than 20 wood and fewer than 6 fighters, including queued troops. Regular training keeps its usual cost."],
 	["food", "Sheep & boar", "Sheep follow the Scout that finds them; bring it near a Town Center and they graze there. A boar fights back: lure it to the Town Center, then strike together."],
 	["research", "Research", "Each building has its own. Tap a tile on the building (under Tech on a small screen) or open Research on the rail. A ring over the building shows progress. Tap a running one twice to cancel; full refund."],

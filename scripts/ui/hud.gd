@@ -2028,6 +2028,8 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 	if _mobile_action_panel == null:
 		return
 
+	if _sacred_march and not _world_safe_rect.is_equal_approx(safe_area):
+		_sacred_march.invalidate_army_view()
 	var safe_pos: Vector2 = safe_area.position
 	_world_safe_rect = safe_area
 	_refresh_progression_hint_visibility()
@@ -2302,11 +2304,11 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 		if sacred_right - sacred_left >= width + 6.0 + 96.0:
 			march_bounds = Rect2(sacred_right - width, metrics["safe_top"] + 4.0, width, MOBILE_ACTION_BUTTON_HEIGHT)
 			sacred_right -= width + 6.0
-		if _sacred_army_count > 0:
-			var had_slot := _sacred_march.slot_available
-			_sacred_march.place(march_bounds)
-			if had_slot != _sacred_march.slot_available and not _sacred_site_status.is_empty():
-				_refresh_sacred_locator()
+		# The reserved slot must be ready synchronously on an Army release.
+		var had_slot := _sacred_march.slot_available
+		_sacred_march.place(march_bounds)
+		if had_slot != _sacred_march.slot_available and not _sacred_site_status.is_empty():
+			_refresh_sacred_locator()
 		var sacred_width := minf(148.0, sacred_right - sacred_left)
 		sacred_left = sacred_right - sacred_width
 		var show_icon: bool = sacred_width >= 140.0
@@ -5350,17 +5352,32 @@ func _set_sacred_army_count(count: int) -> void:
 	if count > 0:
 		_sacred_march.update_count(count)
 	else:
-		_sacred_march.place(Rect2())
+		_sacred_march.retire()
 	if not _sacred_site_status.is_empty():
 		_refresh_sacred_locator()
 
 
-func _can_march_to_sacred() -> bool:
-	return GameManager.current_state == GameManager.GameState.PLAYING and _sacred_army_count > 0 and _sacred_march.slot_available \
-		and _unit_commands_authorized and _unit_command_mode == "smart" \
+func _sacred_view_available() -> bool:
+	return GameManager.current_state == GameManager.GameState.PLAYING and _sacred_march.slot_available \
+		and _unit_command_mode == "smart" \
 		and _sacred_site_panel.is_visible_in_tree() and _ui_modal_state == UIModalState.NONE \
 		and _secondary_surface == SecondarySurface.NONE and not _placement_mode_active \
 		and not _area_selection_armed and not _hold_chooser_active and _active_hold_component == null
+
+
+func remember_sacred_view(destination: Vector2) -> void:
+	if _sacred_view_available() and _strategy_overview:
+		var army := _strategy_overview.rail.get_node("ArmyButton") as Button
+		if army.is_visible_in_tree() and not army.disabled:
+			_sacred_march.remember_view(destination, army.get_global_rect())
+
+
+func take_sacred_view_for_army() -> bool:
+	return _sacred_view_available() and _sacred_march.take_army_view()
+
+
+func _can_march_to_sacred() -> bool:
+	return _sacred_view_available() and _sacred_army_count > 0 and _unit_commands_authorized
 
 
 func offer_sacred_march(destination: Vector2) -> void:
