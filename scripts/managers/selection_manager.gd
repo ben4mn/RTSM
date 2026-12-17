@@ -469,8 +469,10 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 		_touch_hold_canceled = _touch_pan_gesture or _touch_area_gesture
 		_touch_max_displacement_px = 0.0
 		if not unit_command_armed and not _touch_pan_gesture and not _touch_area_gesture:
-			var pressed_node: Node2D = _get_node_at(_screen_to_world(event.position), true)
-			if pressed_node is UnitBase and (not _has_selected_units() or _is_enemy(pressed_node) or _is_direct_friendly_unit_reselection(pressed_node, event.position)):
+			var point := _screen_to_world(event.position)
+			var army_tap := _has_selected_fighter()
+			var pressed_node := _get_node_at(point, true, army_tap)
+			if pressed_node is UnitBase and _keep_pressed_unit(pressed_node, event.position, army_tap):
 				_touch_press_unit = weakref(pressed_node)
 		if _touch_area_gesture:
 			get_viewport().set_input_as_handled()
@@ -747,7 +749,8 @@ func _handle_tap(screen_pos: Vector2, is_touch_input: bool, pressed_unit: Node2D
 	_prune_stale_selection()
 	var consumed: bool = false
 	var world_pos := _screen_to_world(screen_pos)
-	var tapped_node: Node2D = _get_node_at(world_pos, is_touch_input)
+	var army_tap := is_touch_input and not unit_command_armed and _has_selected_fighter()
+	var tapped_node := _get_node_at(world_pos, is_touch_input, army_tap)
 	var retained_unit: bool = is_touch_input and not unit_command_armed and pressed_unit is UnitBase and _is_current_selection_entry(pressed_unit) and _is_visible_to_local_player(pressed_unit)
 	if retained_unit:
 		tapped_node = pressed_unit
@@ -1374,13 +1377,23 @@ func _world_to_tile(world_pos: Vector2) -> Vector2i:
 	return Vector2i(tile_x, tile_y)
 
 
+func _has_selected_fighter() -> bool:
+	for entry: Variant in selected:
+		if _is_current_selection_entry(entry) and entry is UnitBase and entry.player_owner == 0 \
+				and not entry is Villager and entry.hp > 0.0 and entry.damage > 0.0 and entry.current_state != UnitBase.State.GARRISONED:
+			return true
+	return false
+
+
 ## Prefer deliberate hits on people and building facades over discovery rings.
-func _get_node_at(world_pos: Vector2, use_touch_radius: bool = false) -> Node2D:
+## Only ordinary army touches opt in, never desktop, hold or selection gestures.
+func _get_node_at(world_pos: Vector2, use_touch_radius: bool = false, army_tap: bool = false) -> Node2D:
 	# When issuing orders, visible enemy ink wins over overlapping friendly
 	# discovery rings. Discovery without a selection retains normal hit order.
 	if _has_selected_units() and not unit_command_armed:
 		var enemy_hit: Node2D = null
 		var enemy_distance: float = INF
+		var painted_enemy: Node2D = null
 		for group: String in ["units", "buildings"]:
 			for entry: Node in get_tree().get_nodes_in_group(group):
 				if not _is_current_selection_entry(entry) or not _is_enemy(entry):
@@ -1390,8 +1403,21 @@ func _get_node_at(world_pos: Vector2, use_touch_radius: bool = false) -> Node2D:
 				if direct_hit and _drawn_position(enemy).distance_squared_to(world_pos) < enemy_distance:
 					enemy_distance = _drawn_position(enemy).distance_squared_to(world_pos)
 					enemy_hit = enemy
+				elif army_tap and group == "units" and enemy_hit == null and _is_touch_on_unit_art(enemy, world_pos):
+					if painted_enemy == null or _drawn_position(enemy).y > _drawn_position(painted_enemy).y:
+						painted_enemy = enemy
 			if enemy_hit != null:
 				return enemy_hit
+		if painted_enemy != null and not _unit_art_covered(painted_enemy, world_pos):
+			return painted_enemy
+		# Sacred uses a polygon, not a BuildingSprite. Reserve only the small
+		# center emblem for marching through a friendly crowd, never the ring.
+		if army_tap:
+			var site := get_tree().get_first_node_in_group("sacred_sites") as Node2D
+			if _is_current_selection_entry(site) and _is_visible_to_local_player(site):
+				var icon := site.get_node_or_null("Sprite/Icon") as Polygon2D
+				if icon != null and icon.is_visible_in_tree() and Geometry2D.is_point_in_polygon(icon.to_local(world_pos), icon.polygon):
+					return site
 	# Check units first with a tight radius so clicking near units registers ground clicks.
 	var best_unit: Node2D = null
 	var best_unit_dist := DESKTOP_UNIT_HIT_RADIUS_WORLD
@@ -1802,6 +1828,17 @@ func _building_touch_facade_rect(sprite: Sprite2D) -> Rect2:
 	return facade_rect
 
 
+## A worker's discovery radius alone must not lock out an army's direct
+## target on release. Keep actual moving figures under the finger as before.
+func _keep_pressed_unit(unit: UnitBase, screen_pos: Vector2, army_tap: bool) -> bool:
+	if not _has_selected_units() or _is_enemy(unit):
+		return true
+	if not army_tap:
+		return _is_direct_friendly_unit_reselection(unit, screen_pos)
+	var point := _screen_to_world(screen_pos)
+	return _is_touch_on_unit_body(unit, point) or _is_touch_on_unit_echo(unit, point) or _is_touch_on_unit_art(unit, point)
+
+
 func _is_direct_friendly_unit_reselection(entry: Variant, screen_pos: Vector2) -> bool:
 	if not _is_current_selection_entry(entry) or not entry is UnitBase:
 		return false
@@ -1818,6 +1855,38 @@ func _is_direct_friendly_unit_reselection(entry: Variant, screen_pos: Vector2) -
 func _is_touch_on_unit_echo(unit: Node2D, world_pos: Vector2) -> bool:
 	var echo: Sprite2D = unit.get_node_or_null("OccludedUnitEcho") as Sprite2D
 	return echo != null and echo.is_visible_in_tree() and _is_visible_to_local_player(unit) and echo.is_pixel_opaque(echo.to_local(world_pos - _drawn_position(unit) + unit.global_position))
+
+
+func _is_touch_on_unit_art(unit: Node2D, world_pos: Vector2) -> bool:
+	var sprite := unit.get_node_or_null("UnitSprite") as Sprite2D
+	if sprite == null or sprite.texture == null or not sprite.is_visible_in_tree():
+		return false
+	var local := sprite.to_local(world_pos - _drawn_position(unit) + unit.global_position)
+	return sprite.get_rect().has_point(local) and sprite.is_pixel_opaque(local)
+
+
+## Only for painted edges outside the usual body/echo. Mirror the depth anchors
+## of UnitOcclusionOverlay so a hidden horse cannot steal a roof or worker tap.
+## _is_current_selection_entry gates enemies and natural resources on live fog
+## before their depth or art can affect which target wins.
+func _unit_art_covered(unit: Node2D, world_pos: Vector2) -> bool:
+	var depth := _drawn_position(unit).y
+	for other: Node in get_tree().get_nodes_in_group("units"):
+		if other == unit or not _is_current_selection_entry(other):
+			continue
+		if _is_touch_on_unit_echo(other, world_pos) or (_drawn_position(other).y >= depth and _is_touch_on_unit_art(other, world_pos)):
+			return true
+	for other: Node in get_tree().get_nodes_in_group("buildings"):
+		if not other is BuildingBase or not _is_current_selection_entry(other):
+			continue
+		var facade := other.get_node_or_null("BuildingSprite") as Sprite2D
+		if facade != null and facade.is_visible_in_tree() and facade.global_position.y >= depth and _is_touch_on_building_facade(other, world_pos):
+			return true
+	for other: Node in get_tree().get_nodes_in_group("resources"):
+		if other is ResourceNode and other.is_visible_in_tree() and _is_current_selection_entry(other) \
+				and other.global_position.y >= depth and other.is_sprite_body_hit(world_pos):
+			return true
+	return false
 
 
 func _is_touch_on_unit_body(unit: Node2D, world_pos: Vector2) -> bool:
