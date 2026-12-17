@@ -114,7 +114,27 @@ static func construction_dust(tree: SceneTree, pos: Vector2) -> void:
 	p.emitting = true
 
 
+# The tap and the smaller route endpoints share a rank insignia. The warm
+# rim ties it to the route. Both stripes stay legible without colour.
+const MARCH_COLOR := Color("ffb479")
+const MARCH_STRIPE := Color("fff3d9")
+const MARCH_INK := Color("172d2b")
+const MARCH_TOP: PackedVector2Array = [Vector2(-5.5, -1.5), Vector2(0, -5.5), Vector2(5.5, -1.5)]
+const MARCH_BOTTOM: PackedVector2Array = [Vector2(-5.5, 4.5), Vector2(0, 0.5), Vector2(5.5, 4.5)]
+
+
+static func draw_march_marker(canvas: CanvasItem, center: Vector2, pixel: float, opacity: float = 1.0) -> void:
+	canvas.draw_set_transform(center, 0.0, Vector2.ONE * pixel)
+	canvas.draw_circle(Vector2.ZERO, 12.0, Color(MARCH_INK, opacity), true, -1.0, true)
+	canvas.draw_arc(Vector2.ZERO, 10.0, 0.0, TAU, 32, Color(MARCH_COLOR, opacity), 2.0, true)
+	canvas.draw_polyline(MARCH_TOP, Color(MARCH_STRIPE, opacity), 2.8, true)
+	canvas.draw_polyline(MARCH_BOTTOM, Color(MARCH_STRIPE, opacity), 2.8, true)
+	canvas.draw_set_transform(Vector2.ZERO)
+
+
 class OrderMarker extends Node2D:
+	const PULSE_SECONDS := 0.32
+
 	var kind: String = "move"
 	var remaining: float = 1.0
 
@@ -126,9 +146,22 @@ class OrderMarker extends Node2D:
 			modulate.a = minf(1.0, remaining * 2.0)
 			queue_redraw()
 
+	func pulse_strength() -> float:
+		if GameManager.reduced_motion or kind != "attack":
+			return 0.0
+		return clampf(1.0 - (1.0 - remaining) / PULSE_SECONDS, 0.0, 1.0)
+
 	func _draw() -> void:
 		var zoom: float = maxf(0.1, get_canvas_transform().x.length())
-		var color: Color = {"move": Color("8cdecf"), "attack": Color("ff9d85"), "gather": Color("f1d18a"), "rally": Color("88c9f0")}.get(kind, Color.WHITE)
+		if kind == "attack":
+			# A single short impact ring. The destination itself never shifts.
+			var pulse := pulse_strength()
+			if pulse > 0.0:
+				var pulse_radius := lerpf(21.0, 13.0, pulse * pulse)
+				draw_arc(Vector2.ZERO, pulse_radius / zoom, 0.0, TAU, 36, Color(VFX.MARCH_STRIPE, pulse * 0.8), 2.0 / zoom, true)
+			VFX.draw_march_marker(self, Vector2.ZERO, 1.0 / zoom)
+			return
+		var color: Color = {"move": Color("8cdecf"), "gather": Color("f1d18a"), "rally": Color("88c9f0")}.get(kind, Color.WHITE)
 		var radius: float = 9.0 / zoom
 		draw_circle(Vector2.ZERO, radius + 2.0 / zoom, Color(0.04, 0.10, 0.12, 0.55))
 		if kind == "rally":
@@ -138,11 +171,7 @@ class OrderMarker extends Node2D:
 			draw_polyline(PackedVector2Array([Vector2(0, -8) / zoom, Vector2(8, 0) / zoom, Vector2(0, 8) / zoom, Vector2(-8, 0) / zoom, Vector2(0, -8) / zoom]), color, 1.5 / zoom, true)
 		else:
 			draw_arc(Vector2.ZERO, radius, 0, TAU, 24, color, 1.5 / zoom, true)
-			if kind == "attack":
-				draw_line(Vector2(-4, -4) / zoom, Vector2(4, 4) / zoom, color, 1.5 / zoom, true)
-				draw_line(Vector2(-4, 4) / zoom, Vector2(4, -4) / zoom, color, 1.5 / zoom, true)
-			else:
-				draw_circle(Vector2.ZERO, 2.0 / zoom, color)
+			draw_circle(Vector2.ZERO, 2.0 / zoom, color)
 
 
 static func _order_indicator(tree: SceneTree, pos: Vector2, kind: String) -> void:

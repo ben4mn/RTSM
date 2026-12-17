@@ -2395,9 +2395,10 @@ func _set_production_rally(building: BuildingBase, target_tile: Vector2i, show_f
 	# Field recruitment gives the whole group one marker and one receipt.
 	if NetworkSession.is_client():
 		var world: Vector2 = game_map.tile_to_world(target_tile)
-		if show_feedback:
+		var sent := NetworkSession.send_command("rally", {"target": NetworkSession.entity_id(building), "position": [world.x, world.y]})
+		if sent and show_feedback:
 			VFX.rally_indicator(get_tree(), world)
-		return NetworkSession.send_command("rally", {"target": NetworkSession.entity_id(building), "position": [world.x, world.y]})
+		return sent
 	if GameManager.current_state != GameManager.GameState.PLAYING or not is_instance_valid(building) or building.player_owner != 0 or building.state != BuildingBase.State.ACTIVE or building.trainable_units.is_empty():
 		return false
 	var in_bounds: bool = target_tile.x >= 0 and target_tile.y >= 0 and target_tile.x < MapData.MAP_WIDTH and target_tile.y < MapData.MAP_HEIGHT
@@ -2444,15 +2445,17 @@ func _on_queue_order_command(world_position: Vector2, target: Node2D) -> void:
 	if NetworkSession.is_client():
 		var payload: Dictionary = {"position": [world_position.x, world_position.y]}
 		var selected: Array = game_map.selection_mgr.selected
+		var sent: bool
 		if selected.size() == 1 and selected[0] is BuildingBase:
 			payload["target"] = NetworkSession.entity_id(selected[0])
-			NetworkSession.send_command("queue_rally", payload)
+			sent = NetworkSession.send_command("queue_rally", payload)
 		else:
 			if is_instance_valid(target) and target is BuildingBase:
 				payload["target"] = NetworkSession.entity_id(target)
-			_send_network_selection("queue_dropoff" if payload.has("target") else "queue_move", payload)
-		VFX.move_indicator(get_tree(), world_position)
-		HAPTICS.tap()
+			sent = _dispatch_network_selection("queue_dropoff" if payload.has("target") else "queue_move", payload)
+		if sent:
+			VFX.move_indicator(get_tree(), world_position)
+			HAPTICS.tap()
 		return
 	var tile: Vector2i = game_map.world_to_tile(world_position)
 	if tile.x < 0 or tile.y < 0 or tile.x >= MapData.MAP_WIDTH or tile.y >= MapData.MAP_HEIGHT:
@@ -2492,9 +2495,9 @@ func _on_queue_gather_command(resource_node: Node2D) -> void:
 	if GameManager.current_state != GameManager.GameState.PLAYING or not is_instance_valid(resource_node):
 		return
 	if NetworkSession.is_client():
-		_send_network_selection("queue_gather", NetworkSession.target_payload(resource_node))
-		VFX.gather_indicator(get_tree(), resource_node.global_position)
-		HAPTICS.tap()
+		if _dispatch_network_selection("queue_gather", NetworkSession.target_payload(resource_node)):
+			VFX.gather_indicator(get_tree(), resource_node.global_position)
+			HAPTICS.tap()
 		return
 	if not game_map.is_resource_target_visible_to_player(resource_node, 0) or not game_map.is_resource_target_valid(resource_node, "", 0):
 		return
@@ -2528,9 +2531,9 @@ func _on_queue_attack_command(target: Node2D) -> void:
 		return
 	_clear_armed_unit_commands(false)
 	if NetworkSession.is_client():
-		_send_network_selection("queue_attack", NetworkSession.target_payload(target))
-		VFX.attack_move_indicator(get_tree(), target.global_position)
-		HAPTICS.tap()
+		if _dispatch_network_selection("queue_attack", NetworkSession.target_payload(target)):
+			VFX.attack_move_indicator(get_tree(), target.global_position)
+			HAPTICS.tap()
 		return
 	if target.player_owner == 0 or not game_map.is_entity_visible_to_player(target, 0):
 		return
@@ -2628,10 +2631,11 @@ func _on_move_command(target_tile: Vector2i) -> int:
 			issue_attack_move = only_soldiers
 		var operation: String = "patrol" if issue_patrol else ("attack_move" if issue_attack_move else "move")
 		var sent := _dispatch_network_selection(operation, {"position": [world.x, world.y]})
-		if issue_attack_move:
-			VFX.attack_move_indicator(get_tree(), world)
-		else:
-			VFX.move_indicator(get_tree(), world)
+		if sent:
+			if issue_attack_move:
+				VFX.attack_move_indicator(get_tree(), world)
+			else:
+				VFX.move_indicator(get_tree(), world)
 		_refresh_unit_command_hud()
 		return selected.size() if sent else 0
 
@@ -2702,16 +2706,17 @@ func _on_move_command(target_tile: Vector2i) -> int:
 		issue_attack_move = true
 	elif issue_attack_move and not issue_patrol:
 		ATTACK_MARCH.attach_compact_orders(orders)
-	if issue_patrol:
-		VFX.move_indicator(get_tree(), game_map.tile_to_world(target_tile))
-		hud.show_notification("Patrol route set", Color(0.95, 0.8, 0.4))
-	# Show green indicator for regular move, red for attack-move
-	elif not issue_force_move and issue_attack_move:
-		VFX.attack_move_indicator(get_tree(), game_map.tile_to_world(target_tile))
-	else:
-		VFX.move_indicator(get_tree(), game_map.tile_to_world(target_tile))
+	# An accepted blind order may still need navigation recovery. Its path
+	# must not decide whether the player's input gets acknowledged.
 	if not orders.is_empty():
-		AudioManager.play_ui("command_attack" if not issue_force_move and not issue_patrol and issue_attack_move else "command_move")
+		var attack := not issue_force_move and not issue_patrol and issue_attack_move
+		if attack:
+			VFX.attack_move_indicator(get_tree(), game_map.tile_to_world(target_tile))
+		else:
+			VFX.move_indicator(get_tree(), game_map.tile_to_world(target_tile))
+		if issue_patrol:
+			hud.show_notification("Patrol route set", Color(0.95, 0.8, 0.4))
+		AudioManager.play_ui("command_attack" if attack else "command_move")
 	_refresh_unit_command_hud()
 	return orders.size()
 
@@ -2733,8 +2738,8 @@ func _on_attack_command(target: Node2D) -> void:
 		_refresh_unit_command_hud()
 		return
 	if NetworkSession.is_client():
-		_send_network_selection("attack", NetworkSession.target_payload(target))
-		VFX.attack_move_indicator(get_tree(), target.global_position)
+		if _dispatch_network_selection("attack", NetworkSession.target_payload(target)):
+			VFX.attack_move_indicator(get_tree(), target.global_position)
 		return
 	var accepted: bool = false
 	_worker_order_undo.supersede(0, selected)
@@ -2764,11 +2769,11 @@ func _on_gather_command(resource_node: Node2D) -> void:
 		if selection.size() == 1 and selection[0] is BuildingBase:
 			var payload: Dictionary = NetworkSession.target_payload(selection[0])
 			payload["position"] = [resource_node.global_position.x, resource_node.global_position.y]
-			NetworkSession.send_command("rally", payload)
-			VFX.rally_indicator(get_tree(), resource_node.global_position)
+			if NetworkSession.send_command("rally", payload):
+				VFX.rally_indicator(get_tree(), resource_node.global_position)
 			return
-		_send_network_selection("gather", NetworkSession.target_payload(resource_node))
-		VFX.gather_indicator(get_tree(), resource_node.global_position)
+		if _dispatch_network_selection("gather", NetworkSession.target_payload(resource_node)):
+			VFX.gather_indicator(get_tree(), resource_node.global_position)
 		return
 	if not game_map.is_resource_target_visible_to_player(resource_node, 0):
 		return
@@ -4885,7 +4890,9 @@ func _send_network_selection(operation: String, payload: Dictionary = {}) -> boo
 ## client owns dispatch. A receipt also needs to know if the send succeeded.
 func _dispatch_network_selection(operation: String, payload: Dictionary) -> bool:
 	payload["ids"] = NetworkSession.selection_ids(game_map.selection_mgr.selected)
-	return NetworkSession.send_command(operation, payload)
+	# Keep dispatch unchanged. A packet with no surviving recipients cannot
+	# warrant a visual receipt even when the socket accepted it.
+	return NetworkSession.send_command(operation, payload) and not payload["ids"].is_empty()
 
 
 func _apply_network_worker_undo(status: Dictionary, result: Dictionary = {}) -> void:
