@@ -2385,7 +2385,11 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 			if _worker_undo_button:
 				# Undo normally heads the alert column. While raid cards hold that
 				# spot it steps beside them, and toasts start after it.
-				var undo_left: float = alert_right + 8.0 if _battlefield_alerts_active else alert_left
+				# BattlefieldFeedback pulses a new fight to 108%. On its first
+				# frame the card's pivot can still be near the left edge, so
+				# reserve the full growth without sliding Undo during the pulse.
+				var pulse_room := ceilf((alert_right - alert_left) * 0.08)
+				var undo_left: float = alert_right + pulse_room + 8.0 if _battlefield_alerts_active else alert_left
 				# The guide owns the entire upper right. A toast also reserves at
 				# least 200px. Keep a narrow two-line refund below both when
 				# battle cards occupy the left side on a small phone.

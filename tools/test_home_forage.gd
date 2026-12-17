@@ -132,6 +132,16 @@ func _forage_journey(army: Array[Node2D]) -> void:
 	_controller.call("_refresh")
 	_check_slot(chip, slot, "House")
 	_check_refund("House Undo beside housing reminder")
+	# Slow renderers may finish the two pulses before this frame. Sample the
+	# full-size first pulse too, with the pivot of a newly revealed card.
+	var card: Button = feedback._buttons[0]
+	var pivot := card.pivot_offset
+	var original_scale := card.scale
+	card.pivot_offset = Vector2.ZERO
+	card.scale = Vector2(1.08, 1.08)
+	_check_refund("House Undo during peak battle pulse")
+	card.scale = original_scale
+	card.pivot_offset = pivot
 	await _capture("forage-house")
 	await _button(_hud.get("_unit_more_button"))
 	_expect(not chip.is_visible_in_tree(), "More owns the field")
