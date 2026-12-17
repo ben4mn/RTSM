@@ -62,7 +62,7 @@ func _draw_chip_hint() -> void:
 		_chip_hint.draw_style_box(_outline, Rect2(Vector2.ZERO, _chip_hint.size))
 	var center := Vector2(_chip_hint.size.x * 0.5, 6.0)
 	_chip_hint.draw_circle(center, 8.0, KingdomTheme.INK, true, -1.0, true)
-	_chip_hint.draw_texture_rect(CommandIcons.get_icon("move"), Rect2(center - Vector2(7, 7), Vector2(14, 14)), false, MOVE_COLOR)
+	_chip_hint.draw_texture_rect(CommandIcons.get_icon("move"), Rect2(center - Vector2(9, 9), Vector2(18, 18)), false, MOVE_COLOR)
 
 
 func show_chip_hint(enabled: bool) -> void:

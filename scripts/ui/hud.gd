@@ -3456,6 +3456,7 @@ func _reset_selection_type_chips() -> void:
 	_selection_chip_grace_type = -1
 	_selection_chip_roles.clear()
 	for drag: ATTACK_DRAG in _selection_chip_drags.values():
+		_hold_components.erase(drag)
 		drag.detach()
 	_selection_chip_drags.clear()
 	if _selection_type_chips != null:
@@ -3519,8 +3520,10 @@ func _sync_selection_type_chips(count: int) -> void:
 		var amount := count if role == _selection_uniform_type else int(_selection_role_counts.get(role, 0))
 		chip.disabled = amount == 0
 		chip.visible = amount > 0
-		if amount == 0:
+		var draggable := _selection_chip_drags.has(role) and _selection_roster.size() >= 2
+		if amount == 0 or (chip.text == "×%d" % amount and chip.get_meta("draggable", false) == draggable):
 			continue
+		chip.set_meta("draggable", draggable)
 		chip.text = "×%d" % amount
 		# Reserve every digit first. Only the artwork gives up space when a
 		# count grows, so the same finger still lands on the same group.
@@ -3532,7 +3535,7 @@ func _sync_selection_type_chips(count: int) -> void:
 		chip.add_theme_constant_override("icon_max_width", clampi(icon_room, 1, 26))
 		var unit_name := UnitData.get_unit_name(role, _selection_unit_owner)
 		chip.tooltip_text = "Select only the %d %s. Double-tap for every %s on the map." % [amount, unit_name, unit_name]
-		if _selection_chip_drags.has(role) and _selection_roster.size() >= 2:
+		if draggable:
 			chip.tooltip_text += " Drag onto the field to move only this group."
 		chip.accessibility_name = chip.tooltip_text
 	_refresh_selection_type_chips()
