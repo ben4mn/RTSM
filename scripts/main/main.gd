@@ -77,6 +77,7 @@ var _move_command_armed: bool = false
 var _attack_move_command_armed: bool = false
 var _selection_context_key: String = ""
 var _selection_context_revision: int = 0
+var _selection_has_fighters: bool = false
 var _last_playtest_sample_msec: int = 0
 
 # --- Under-attack notification cooldown ---
@@ -2117,21 +2118,34 @@ func _on_selection_type_requested(unit_type: int) -> void:
 func _on_selection_changed(selected_units: Array[Node2D]) -> void:
 	if game_map.selection_mgr.is_selection_replacement():
 		_clear_armed_unit_commands(false)
+		hud.cancel_unit_order_contact()
 	# Identity and authority change independently of the half-second status refresh.
 	var identities: PackedStringArray = []
+	var selected_fighters: int = 0
+	var marching_fighters: int = 0
 	for node: Node2D in selected_units:
-		if is_instance_valid(node):
-			identities.append("%d:%s" % [node.get_instance_id(), str(node.get("player_owner"))])
+		if not is_instance_valid(node):
+			continue
+		identities.append("%d:%s" % [node.get_instance_id(), str(node.get("player_owner"))])
+		if _is_live_owned_fighter(node) and node.unit_type != UnitData.UnitType.VILLAGER and node.current_state != UnitBase.State.GARRISONED:
+			selected_fighters += 1
+			if node.is_attack_marching():
+				marching_fighters += 1
 	identities.sort()
 	var context_key: String = "|".join(identities)
 	if context_key != _selection_context_key:
 		_selection_context_key = context_key
 		_selection_context_revision += 1
-		# Losing one selected soldier must not cancel a held destination tap for
-		# the survivors. Explicit reselection still retires the old gesture.
-		if not game_map.selection_mgr.is_selection_cleanup():
+		# An order for a fighting group cannot silently become a worker order
+		# when the final fighter falls, including during a destination contact.
+		var cleanup: bool = game_map.selection_mgr.is_selection_cleanup()
+		var lost_last_fighter: bool = cleanup and _selection_has_fighters and selected_fighters == 0
+		_selection_has_fighters = selected_fighters > 0
+		if lost_last_fighter:
+			_clear_armed_unit_commands(false)
+		if not cleanup or lost_last_fighter:
 			game_map.selection_mgr.cancel_touch_gesture(true)
-		hud.set_selection_context_revision(_selection_context_revision, game_map.selection_mgr.is_selection_cleanup())
+		hud.set_selection_context_revision(_selection_context_revision, cleanup, _selection_has_fighters)
 	if selected_units.is_empty():
 		_clear_armed_unit_commands(false)
 		hud.clear_selection()
@@ -2231,15 +2245,6 @@ func _on_selection_changed(selected_units: Array[Node2D]) -> void:
 			}
 			var stance_name: String = "Stand Ground" if u.stance == UnitBase.Stance.STAND_GROUND else "Aggressive"
 			stats["stance"] = stance_name
-		# Supply presentation facts from selected own fighters only. HUD neither
-		# receives tokens nor scans a world roster to infer shared orders.
-		var selected_fighters: int = 0
-		var marching_fighters: int = 0
-		for candidate: Node2D in selected_units:
-			if candidate is UnitBase and candidate.player_owner == 0 and candidate.damage > 0.0 and candidate.unit_type not in [UnitData.UnitType.VILLAGER, UnitData.UnitType.SCOUT]:
-				selected_fighters += 1
-				if candidate.is_attack_marching():
-					marching_fighters += 1
 		stats["selected_fighters"] = selected_fighters
 		stats["marching_fighters"] = marching_fighters
 		hud.show_unit_selection(selection_title, total_hp, total_max_hp, action_text, count, stats)

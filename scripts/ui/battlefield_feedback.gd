@@ -21,6 +21,8 @@ var _last_ping_index: int = -1
 var _ping_count: int = 0
 ## Response shortcuts under the alert cards: id -> {"button": Button, "action": Callable}.
 var _responses: Dictionary = {}
+var _held_responses: Dictionary = {}
+var _orphaned_response_release := false
 
 
 func setup(hud: CanvasLayer, map: Node2D, focus: Callable) -> void:
@@ -97,15 +99,15 @@ func _process(_delta: float) -> void:
 # A stream that can answer an attack with one tap (the town bell) offers a
 # button here instead of reaching into the lane. It stands beside the alert
 # cards as one gold plate as tall as they are (so the column never grows into
-# the map controls below), and is gone the moment it is withdrawn, used, or
-# the cards themselves expire.
+# the map controls below). Only an explicit standalone action, such as
+# recalling sheltered workers, keeps its slot after the last card expires.
 
 const RESPONSE_WIDTH: float = 58.0
 const RESPONSE_GAP: float = 4.0
 var _response_slot_held: bool = false
 
 
-func offer_response(id: String, label: String, icon: Texture2D, action: Callable, hint: String = "") -> void:
+func offer_response(id: String, label: String, icon: Texture2D, action: Callable, hint: String = "", standalone: bool = false) -> void:
 	if _lane == null or not action.is_valid():
 		return
 	var entry: Dictionary = _responses.get(id, {})
@@ -133,9 +135,16 @@ func offer_response(id: String, label: String, icon: Texture2D, action: Callable
 			button.add_theme_color_override(state, KingdomTheme.INK)
 		button.pressed.connect(_on_response_pressed.bind(id))
 		button.button_down.connect(func() -> void:
+			# The same plate can change from Ring to All clear while held.
+			_held_responses[id] = _responses[id]["action"]
 			if is_instance_valid(_hud) and _hud.has_signal("world_gesture_cancel_requested"):
 				_hud.emit_signal("world_gesture_cancel_requested")
 		)
+		button.gui_input.connect(func(event: InputEvent) -> void:
+			if id in _held_responses and (event is InputEventMouseButton or event is InputEventScreenTouch) and event.canceled:
+				_held_responses[id] = Callable()
+		)
+		button.button_up.connect(func() -> void: _held_responses.erase(id))
 		add_child(button)
 		entry = {"button": button, "offered": false}
 		_responses[id] = entry
@@ -144,7 +153,8 @@ func offer_response(id: String, label: String, icon: Texture2D, action: Callable
 	button.icon = icon
 	button.tooltip_text = hint
 	button.accessibility_name = label.replace("\n", " ") if hint.is_empty() else "%s. %s" % [label.replace("\n", " "), hint]
-	if not bool(entry.get("offered", false)):
+	if not bool(entry.get("offered", false)) or entry.get("standalone", false) != standalone:
+		entry["standalone"] = standalone
 		entry["offered"] = true
 		_refresh()
 
@@ -153,6 +163,7 @@ func withdraw_response(id: String) -> void:
 	var entry: Dictionary = _responses.get(id, {})
 	if bool(entry.get("offered", false)):
 		entry["offered"] = false
+		entry.erase("action")
 		_refresh()
 
 
@@ -163,16 +174,29 @@ func has_response(id: String) -> bool:
 
 func _on_response_pressed(id: String) -> void:
 	var entry: Dictionary = _responses.get(id, {})
-	var action: Callable = entry.get("action", Callable())
+	var action: Callable = _held_responses.get(id, entry.get("action", Callable()))
+	if not action.is_valid() or not has_response(id) or GameManager.current_state != GameManager.GameState.PLAYING:
+		return
+	_held_responses.erase(id)
 	withdraw_response(id)
-	if GameManager.current_state == GameManager.GameState.PLAYING and action.is_valid():
-		action.call()
+	action.call()
+
+
+func _input(event: InputEvent) -> void:
+	# Hiding a held Button drops Godot's mouse capture, including the mouse
+	# event emulated by touch. Retire that release before it reaches the world.
+	if _orphaned_response_release and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_orphaned_response_release = false
+		if not event.pressed:
+			get_viewport().set_input_as_handled()
 
 
 func _offered_response() -> Button:
 	## One response at a time: the first still on offer.
 	for entry: Dictionary in _responses.values():
 		var button: Button = entry.get("button") as Button
+		if fronts.is_empty() and not bool(entry.get("standalone", false)):
+			continue
 		if is_instance_valid(button) and bool(entry.get("offered", false)):
 			return button
 	return null
@@ -225,23 +249,31 @@ func _refresh() -> void:
 	width = maxf(120.0, width)
 	# A response plate takes the right end of the column; the cards make room.
 	var cards: int = mini(fronts.size(), _buttons.size())
-	var response: Button = _offered_response() if cards > 0 else null
-	for entry: Dictionary in _responses.values():
-		var plate: Button = entry.get("button") as Button
+	var response: Button = _offered_response()
+	for id: String in _responses:
+		var entry: Dictionary = _responses[id]
+		# Retire every card-bound offer, including ones behind another plate.
+		# A later battle must receive a fresh offer from its owner.
+		if cards == 0 and entry["offered"] and not entry["standalone"]:
+			entry["offered"] = false
+			entry.erase("action")
+		var plate: Button = entry["button"]
 		if is_instance_valid(plate):
+			if plate != response and _held_responses.erase(id):
+				_orphaned_response_release = true
+			# Disabling also resets BaseButton's held state before reuse.
+			plate.disabled = plate != response
 			plate.visible = plate == response
 	# Once a plate has stood beside these cards its slot stays empty after it
 	# goes: a card never grows under a thumb that was reaching for the plate.
-	if cards == 0:
-		_response_slot_held = false
-	elif response != null:
-		_response_slot_held = true
+	_response_slot_held = response != null or (cards > 0 and _response_slot_held)
 	if _response_slot_held:
 		width -= RESPONSE_WIDTH + RESPONSE_GAP
 	if response != null:
 		var separation: float = 0.0 if compact else 4.0
 		response.position = _lane.position + Vector2(width + RESPONSE_GAP, 0.0)
-		response.size = Vector2(RESPONSE_WIDTH, float(cards) * 48.0 + float(cards - 1) * separation)
+		var rows := maxi(1, cards)
+		response.size = Vector2(RESPONSE_WIDTH, float(rows) * 48.0 + float(rows - 1) * separation)
 	_lane.size = Vector2(width, 100)
 	for index: int in _buttons.size():
 		var button: Button = _buttons[index]
@@ -256,7 +288,7 @@ func _refresh() -> void:
 			if _card_keys[index] != key:
 				_card_keys[index] = key
 				_set_card_copy(button, index, target, age, losses, floori(width))
-	_hud.call("set_battlefield_alerts_active", not fronts.is_empty())
+	_hud.call("set_battlefield_alerts_active", cards > 0 or response != null)
 	var bounds: Array[Rect2] = get_visible_bounds()
 	if bounds != _last_interaction_bounds:
 		_last_interaction_bounds = bounds
@@ -287,10 +319,28 @@ func _set_card_copy(button: Button, index: int, target: String, age: int, losses
 	button.text = heading + "\n" + detail
 
 
+## A modal shield can own the contact without forwarding input through the HUD.
+## Use the same down location and lifetime check as a native card press.
+func capture_front_tap(point: Vector2) -> Callable:
+	for index: int in mini(fronts.size(), _buttons.size()):
+		var button := _buttons[index]
+		if button.is_visible_in_tree() and button.get_global_rect().has_point(point):
+			var held := _capture_front(index)
+			return func(release: Vector2) -> bool:
+				if not button.is_visible_in_tree() or not button.get_global_rect().has_point(release):
+					return false
+				return _visit_front(held)
+	return Callable()
+
+
+func _capture_front(index: int) -> Dictionary:
+	var front: Dictionary = fronts[index]
+	return {"front": front, "position": front["position"]}
+
+
 func _hold_front(index: int) -> void:
 	if index < fronts.size():
-		var front: Dictionary = fronts[index]
-		_held_fronts[index] = {"front": front, "position": front["position"]}
+		_held_fronts[index] = _capture_front(index)
 	if _hud.has_signal("world_gesture_cancel_requested"):
 		_hud.emit_signal("world_gesture_cancel_requested")
 
@@ -302,16 +352,22 @@ func _check_cancel(event: InputEvent, index: int) -> void:
 
 
 func _view_front(index: int) -> void:
-	if GameManager.current_state != GameManager.GameState.PLAYING or index >= fronts.size():
+	if index >= fronts.size():
 		return
 	# A third raid can reorder the lane under a finger. Preserve the down
 	# location; an activation without a pointer uses the current card.
-	var held: Dictionary = _held_fronts.get(index, {})
-	var front: Dictionary = held.get("front", fronts[index])
-	if held.get("canceled", false) or GameManager.game_time - float(front["last_hit"]) > FRONT_LIFETIME:
-		return
+	_visit_front(_held_fronts[index] if index in _held_fronts else _capture_front(index))
+
+
+func _visit_front(held: Dictionary) -> bool:
+	var front: Dictionary = held["front"]
+	if GameManager.current_state != GameManager.GameState.PLAYING or held.get("canceled", false):
+		return false
+	if GameManager.game_time - float(front["last_hit"]) > FRONT_LIFETIME:
+		return false
 	_hud.call("close_secondary_surface")
-	_focus.call(held.get("position", front["position"]))
+	_focus.call(held["position"])
+	return true
 
 
 func get_visible_bounds() -> Array[Rect2]:

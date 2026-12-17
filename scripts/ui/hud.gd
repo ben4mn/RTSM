@@ -214,6 +214,7 @@ var _selection_role_counts: Dictionary = {}
 # Train buttons
 var _train_buttons_container: HBoxContainer = null
 var _selected_building_ref: Node2D = null
+var _next_bell_tap_msec: Dictionary[int, int] = {}
 var _auto_queue_button: Button = null
 var _train_relayout_pending: bool = false
 var _train_tap_streak: int = 0
@@ -253,6 +254,9 @@ var _unit_stop_button: Button = null
 var _unit_stance_button: Button = null
 var _unit_clear_button: Button = null
 var _unit_more_button: Button = null
+var _more_hold: HUDHoldControl
+var _more_context_revision: int = 0
+var _more_reserves_build_space: bool = false
 var _unit_recruit_button: Button = null
 var _advanced_command_panel: PanelContainer = null
 var _advanced_command_container: HBoxContainer = null
@@ -1568,6 +1572,14 @@ func _create_unit_command_buttons() -> void:
 	_worker_idle_button.visible = false
 
 
+## Explicitly reselecting the same group keeps its identity but retires orders.
+func cancel_unit_order_contact() -> void:
+	if _advanced_commands_open and not _is_build_hold(_active_hold_component):
+		close_secondary_surface()
+	elif _more_hold.is_gesture_active():
+		_more_hold.cancel_gesture("selection replaced")
+
+
 func _on_unit_more_pressed() -> void:
 	_set_secondary_surface(SecondarySurface.NONE if _secondary_surface == SecondarySurface.MORE else SecondarySurface.MORE)
 
@@ -1675,7 +1687,7 @@ func configure_unit_commands(
 	_unit_patrol_button.visible = has_military
 	_unit_stance_button.visible = authorized
 	if _advanced_command_panel:
-		_advanced_command_panel.visible = _advanced_commands_open and _unit_command_container.visible
+		_advanced_command_panel.visible = _advanced_commands_open and not _hold_chooser_active and _unit_command_container.visible
 	_refresh_command_icons()
 	_queue_mobile_layout_refresh()
 	_refresh_touch_target_diagnostics()
@@ -2202,7 +2214,7 @@ func _calculate_mobile_layout_metrics(viewport_size: Vector2, safe_area: Rect2, 
 	var short_side: float = minf(safe_area.size.x, safe_area.size.y)
 	var phone: bool = short_side <= MOBILE_TOP_BAR_COMPACT_SHORT_SIDE
 	var side_button_width: float = 48.0
-	var side_count: int = int(build_menu_button.visible)
+	var side_count: int = int(build_menu_button.visible or _more_reserves_build_space)
 	var side_width: float = side_button_width * float(side_count) + 6.0 * float(maxi(0, side_count - 1))
 	var bottom_right_right: float = -right_inset - MOBILE_ACTION_MARGIN
 	var bottom_right_left: float = bottom_right_right - side_width
@@ -4157,7 +4169,7 @@ func _context_actions_for(building_ref: Node2D) -> Array[Dictionary]:
 		# while it runs, as the meter that cancels it.
 		if str(action.get("id", "")).begins_with(BuildingBase.RESEARCH_ACTION_PREFIX + TechData.AGE_RESEARCH_PREFIX) and float(action.get("progress", -1.0)) < 0.0:
 			continue
-		if not _earns_command_bar_place(building, action):
+		if not _earns_command_bar_place(action):
 			continue
 		actions.append(action)
 	return actions
@@ -4167,18 +4179,14 @@ func _context_actions_for(building_ref: Node2D) -> Array[Dictionary]:
 const INFO_CARD_ACTION_IDS: PackedStringArray = [WildlifeDirector.ACTION_WALK_HOME]
 
 
-## Every card on the bar must be something a tap can do now (or is doing):
-## age-locked research waits in the Research sheet, toggles sit on the Info
-## card, and the town bell steps forward while a raid is on (or it is ringing
-## or someone is inside to call out), since the raid alert carries it too.
-func _earns_command_bar_place(building: BuildingBase, action: Dictionary) -> bool:
+## CommandRow pins the Bell whenever the building offers it. An alert
+## appearing or expiring must never move paid research into that slot.
+func _earns_command_bar_place(action: Dictionary) -> bool:
 	var id: String = str(action.get("id", ""))
 	if id in INFO_CARD_ACTION_IDS:
 		return false
 	if str(action.get("reason", "")) == "age_required" and float(action.get("progress", -1.0)) < 0.0:
 		return false
-	if id == Garrison.ACTION_BELL:
-		return _battlefield_alerts_active or building.bell_active or Garrison.count(building) > 0
 	return true
 
 
@@ -4516,6 +4524,17 @@ func _arrange_production_row(actions: Array[Dictionary]) -> void:
 func _on_context_action_pressed(action_id: String) -> void:
 	if not _is_human_owned_building(_selected_building_ref):
 		return
+	# Ring and All Clear occupy the same tile. Match the raid shortcut's
+	# real-time guard without delaying a first tap at another Town Center.
+	if action_id == Garrison.ACTION_BELL:
+		var gm := _get_game_manager()
+		if gm == null or gm.current_state != gm.GameState.PLAYING or _ui_modal_state != UIModalState.NONE or _placement_mode_active:
+			return
+		var town_id := _selected_building_ref.get_instance_id()
+		var now := Time.get_ticks_msec()
+		if now < _next_bell_tap_msec.get(town_id, 0):
+			return
+		_next_bell_tap_msec[town_id] = now + Garrison.BELL_REPEAT_MSEC
 	var running: String = (_selected_building_ref as BuildingBase).research_id
 	if not running.is_empty() and action_id == BuildingBase.RESEARCH_ACTION_PREFIX + running:
 		# A running research is cancelled by a second, separate tap ("Cancel?").
@@ -4856,12 +4875,8 @@ func dismiss_notification(text: String) -> void:
 func set_battlefield_alerts_active(active: bool) -> void:
 	if active != _battlefield_alerts_active and _worker_undo_button != null and _worker_undo_button.visible:
 		_queue_mobile_layout_refresh()
-	var changed: bool = active != _battlefield_alerts_active
 	_battlefield_alerts_active = active
 	_refresh_notification_visibility()
-	# A raid brings the town bell forward on a selected Town Center's bar.
-	if changed and _is_town_center_production_context():
-		_update_research_buttons(_selected_building_ref)
 
 
 func _refresh_notification_visibility() -> void:
@@ -5400,10 +5415,18 @@ func close_secondary_surface() -> bool:
 	return had_surface
 
 
-func set_selection_context_revision(revision: int, automatic_cleanup: bool = false) -> void:
+func set_selection_context_revision(revision: int, automatic_cleanup: bool = false, fighters_remain: bool = false) -> void:
 	if revision == _selection_context_revision:
 		return
 	_selection_context_revision = revision
+	# Only the orders for surviving fighters share a contact across revisions.
+	# Quick Build also uses MORE for its chooser and must still be canceled.
+	if automatic_cleanup and fighters_remain and _unit_commands_authorized and not _is_build_hold(_active_hold_component) \
+			and (_secondary_surface == SecondarySurface.MORE or _more_hold.is_gesture_active()):
+		_cancel_queue_navigation_press()
+		_cancel_hud_holds("selection changed", _more_hold)
+		return
+	_more_context_revision = revision
 	# Management orders belong to the player. Casualties must not remove a
 	# paid target from under a finger or reset the production scroll.
 	if automatic_cleanup and _secondary_surface in [SecondarySurface.ECONOMY, SecondarySurface.ARMY, SecondarySurface.RECRUIT]:
@@ -5579,6 +5602,13 @@ func _create_secondary_surface_controls() -> void:
 	$Root.add_child(_selection_info_button)
 	_hotkey_panel.z_index = 60
 	_attach_hud_hold(_unit_more_button, _selection_information, _more_hold_choices)
+	_more_hold = _unit_more_button.get_meta("hud_hold_control")
+	# The last worker can die between More down and up. Hide Build immediately
+	# but wait until release to move the dock into its old slot.
+	_more_hold.ownership_started.connect(func(_id: int) -> void: _more_reserves_build_space = build_menu_button.visible)
+	_more_hold.ownership_finished.connect(func(_id: int) -> void:
+		_more_reserves_build_space = false
+		_queue_mobile_layout_refresh())
 	_attach_hud_hold(age_up_button, _age_up_information)
 	_attach_hud_hold(build_menu_button, _quick_build_information, _quick_build_choices)
 
@@ -5905,9 +5935,13 @@ func _prune_hold_components() -> void:
 
 
 func _hud_hold_context(button: Button) -> Dictionary:
-	var context: Dictionary = {"revision": _selection_context_revision}
+	var context: Dictionary = {"revision": _more_context_revision if button == _unit_more_button else _selection_context_revision}
 	if not is_instance_valid(button):
 		return context
+	# A repeat that straddles the deadline loses its press context, so its
+	# release cannot toggle the Bell even with hold shortcuts turned off.
+	if button.get_meta("action_id", "") == Garrison.ACTION_BELL and is_instance_valid(_selected_building_ref):
+		context["bell_ready"] = Time.get_ticks_msec() >= _next_bell_tap_msec.get(_selected_building_ref.get_instance_id(), 0)
 	if String(button.name).begins_with("Queue"):
 		if button.has_meta("unit_type"):
 			var unit_type: int = int(button.get_meta("unit_type"))
