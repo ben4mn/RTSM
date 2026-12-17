@@ -3441,6 +3441,16 @@ func _on_confirm_placement() -> void:
 func _snap_placement_to_best_spot(building_type: int, anchor: Node2D = null) -> void:
 	if not _placement_active or _building_placement == null or hud == null:
 		return
+	# A next-patch hint already chose the resource. Search from that spot
+	# using current vision. Never switch to another visible resource or pan
+	# back to town when the remembered patch is still under fog.
+	if building_type == BuildingData.BuildingType.RESOURCE_CAMP and is_instance_valid(anchor) and anchor is ResourceNode:
+		var reach: float = EconomyHints.CAMP_NEAR_TILES * float(MapData.TILE_WIDTH)
+		_building_placement.update_preview_at_world(anchor.global_position)
+		if _building_placement.find_visible_space(hud.get_placement_search_safe_rect(), hud.get_world_occlusion_rects()) \
+				and anchor.global_position.distance_to(_building_placement.ghost_position) > reach:
+			_building_placement.update_preview_at_world(anchor.global_position)
+		return
 	var economy: TouchEconomy = TouchEconomy.of(self)
 	var anchors: Array = []
 	if is_instance_valid(anchor):
