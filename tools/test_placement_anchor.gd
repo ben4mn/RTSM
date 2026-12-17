@@ -78,12 +78,14 @@ func _check_site_contacts(compact: bool) -> void:
 	_expect(placement.active and _main.get("_player_buildings")[0].size() == buildings and ResourceManager.get_all_resources(0) == bank, "next ground tap does not buy")
 	if not placement.active:
 		return
+	_expect(placement.ghost_position != site and placement.can_confirm_preview(), "reported contact moves to another visible legal site")
 	_expect(card.get_build_button_rect() == build and card.get_cancel_button_rect() == cancel, "no drift on the reported contact")
-	# A near miss can nudge back to the same tile. Also prove that the buttons
-	# stay put after a large move and a separate camera translation.
+	_check_edge(card, placement)
+	await _capture("placement-anchor-ground")
+	# Also cover a longer move (into fog on the Farm map) and camera motion.
 	var moved := get_viewport().get_visible_rect().size * Vector2(0.68, 0.41)
 	await _tap(moved)
-	_expect(placement.active and placement.ghost_position != site, "clear ground moves the site")
+	_expect(placement.active and placement.ghost_position != site, "a distant tap moves the site")
 	_expect(card.get_build_button_rect() == build and card.get_cancel_button_rect() == cancel, "no drift across the field")
 	_check_edge(card, placement)
 	await _capture("placement-anchor-after")
