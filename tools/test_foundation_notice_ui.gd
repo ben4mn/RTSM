@@ -16,6 +16,8 @@ func _run() -> void:
 	GameManager.ui_scale = 1.0
 	get_window().content_scale_factor = GameManager.display_scale_for_screen(Vector2(get_window().size), Vector2(get_window().content_scale_size), 1.0)
 	GameManager.selected_civilization = CivilizationData.Civilization.SUNSTRIDE_CLANS
+	GameManager.selected_opponent_civilization = CivilizationData.Civilization.VERDANT_LEAGUE
+	GameManager.selected_map_archetype = MapData.MapArchetype.WOODLAND_FLANKS
 	GameManager.selected_difficulty = 2
 	GameManager.selected_map_seed = 1613
 	GameManager.guided_opening_enabled = false
@@ -72,7 +74,9 @@ func _exercise_notice() -> void:
 	_poll_notice(10.0)
 	_expect(_assigned(site) == [worker] and _lane.visible_count() == 0, "traveling builder counts")
 	worker.command_stop()
+	_selection.select_single(site)
 	_poll_notice()
+	_selection.select_single(worker)
 	_poll_notice(7.9)
 	_expect(_lane.visible_count() == 0, "grace period")
 	_lane.push("Urgent", Color.WHITE, 10.0, Callable(), ToastLane.Priority.HIGH)

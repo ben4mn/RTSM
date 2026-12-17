@@ -570,7 +570,8 @@ func _refresh_foundation_notice() -> void:
 		var id: int = site.get_instance_id()
 		pending[id] = _foundation_due.get(id, now + FOUNDATION_GRACE_SECONDS)
 		if site.is_selected:
-			pending[id] = INF  # The player already has Send builder in sight.
+			if now >= pending[id]:
+				pending[id] = INF  # Send builder is already in sight when the notice comes due.
 		elif site.is_visible_in_tree():
 			if id == _foundation_id:
 				current = site
