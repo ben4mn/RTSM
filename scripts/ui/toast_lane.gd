@@ -138,6 +138,44 @@ func update_text(previous: String, text: String) -> bool:
 	return false
 
 
+## A visible offer that just resolved can briefly become a camera shortcut.
+## Keep its hit area and input ownership, but never revive a hidden, parked
+## or answered offer. The replacement has no keep-alive or second turn.
+func finish_offer(previous: String, text: String, action: Callable, duration: float) -> bool:
+	if not is_visible_in_tree() or not action.is_valid():
+		return false
+	for pill: PanelContainer in _live_pills():
+		if pill.get_meta("toast_text") != previous or bool(pill.get_meta("toast_answered", false)):
+			continue
+		var entry: Dictionary = pill.get_meta("toast_entry")
+		if not entry.keep_while.is_valid() or not entry.action.is_valid() or entry.tap_started.is_valid():
+			return false
+		pill.custom_minimum_size = pill.size
+		entry.action = action
+		entry.keep_while = Callable()
+		pill.set_meta("toast_keep_while", Callable())
+		update_text(previous, text)
+		pill.modulate.a = 1.0
+		pill.set_meta("toast_reading", true)
+		_finish_offer_at(pill, Time.get_ticks_msec() + ceili(duration * 1000.0))
+		return true
+	return false
+
+
+## An unscaled tween can inherit the entire frame in which it was created,
+## including time spent loading before the shortcut appeared. Recheck the
+## original wall-clock deadline before yielding the target to the field.
+func _finish_offer_at(pill: PanelContainer, deadline: int) -> void:
+	var remaining := deadline - Time.get_ticks_msec()
+	if remaining > 0:
+		var tween := _new_tween(pill)
+		tween.tween_interval(float(remaining) / 1000.0)
+		tween.tween_callback(_finish_offer_at.bind(pill, deadline))
+		return
+	_end_reading(pill)
+	_hold_or_fade(pill)
+
+
 func visible_count() -> int:
 	return _live_pills().size()
 
@@ -281,7 +319,10 @@ func _show(entry: Dictionary) -> void:
 					var pill := answered.get_ref() as PanelContainer
 					if pill != null and pill.get_parent() == self:
 						_expire(pill))
-				action.call()
+				# A resolved offer can change its action in place.
+				var current: Callable = entry.action
+				if current.is_valid():
+					current.call()
 			elif (event is InputEventScreenTouch or event is InputEventMouseButton) and not event.pressed:
 				panel.accept_event()
 		)
@@ -340,12 +381,18 @@ func _restart(pill: PanelContainer, entry: Dictionary) -> void:
 	_schedule(pill, float(entry.duration), false)
 
 
-func _schedule(pill: PanelContainer, duration: float, fade_in: bool) -> void:
+func _new_tween(pill: PanelContainer) -> Tween:
 	var previous: Variant = pill.get_meta("toast_tween") if pill.has_meta("toast_tween") else null
 	if previous is Tween and (previous as Tween).is_valid():
 		(previous as Tween).kill()
+	var tween := pill.create_tween().set_ignore_time_scale(bool(pill.get_meta("toast_tappable")))
+	pill.set_meta("toast_tween", tween)
+	return tween
+
+
+func _schedule(pill: PanelContainer, duration: float, fade_in: bool) -> void:
 	var tappable: bool = pill.get_meta("toast_tappable")
-	var tween: Tween = pill.create_tween().set_ignore_time_scale(tappable)
+	var tween := _new_tween(pill)
 	if fade_in:
 		tween.tween_property(pill, "modulate:a", 1.0, 0.12)
 	else:
@@ -359,7 +406,6 @@ func _schedule(pill: PanelContainer, duration: float, fade_in: bool) -> void:
 		duration -= reading
 	tween.tween_interval(duration)
 	tween.tween_callback(_hold_or_fade.bind(pill))
-	pill.set_meta("toast_tween", tween)
 
 
 func _end_reading(pill: PanelContainer) -> void:

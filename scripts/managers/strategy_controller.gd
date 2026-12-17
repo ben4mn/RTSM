@@ -32,6 +32,9 @@ const FOOD_ALERT_STARTUP_GRACE := 12.0
 const FOOD_ALERT_GAP_GRACE := 6.0
 const FOOD_LOW_GRACE := 3.0
 const FOOD_NEARBY_RADIUS_WORLD: float = 192.0
+# Limit automatic recruitment to the home settlement. Distant crews can
+# still build through manual placement or an explicit +Food assignment.
+const FARM_CREW_RADIUS_TILES := 2 * TouchEconomy.SITE_SEARCH_RADIUS
 
 
 func setup(main: Node, hud: CanvasLayer, map: Node2D) -> void:
@@ -443,34 +446,78 @@ func _buy_timber() -> void:
 
 
 func _plan_farm() -> void:
-	# I2: one tap founds a Farm on the tidy ring around the Town Center / Mill
-	# (with Undo), like the House offer; the builder then farms it. Playtest: a
-	# second Farm from this button opened its ghost on the first one, "Blocked".
-	# Manual placement remains the fallback when no ring spot is free.
+	# Offer manual placement if the home ring is full or under attack.
 	if _playing() and ResourceManager.can_afford(0, BuildingData.get_building_cost(BuildingData.BuildingType.FARM, 0)):
 		var economy: TouchEconomy = TouchEconomy.of(_main)
-		var farmer: Villager = _free_farmer()
-		if economy != null and farmer != null and economy.place_farm_for(farmer, true):
-			_overview.show_feedback("Farm placed by the Town Center · its builder farms it.")
+		var farmer: Villager = _free_farmer(economy.home_town_center(0)) if economy != null else null
+		var source := _worker_source(farmer) if farmer != null else ""
+		if farmer != null and economy.place_farm_for(farmer, true):
+			var receipt := "%s worker requested for a Farm at home" if NetworkSession.is_client() else "%s worker building a Farm at home"
+			_overview.show_feedback(receipt % source.capitalize())
 			_refresh()
 			return
 	_plan_building(BuildingData.BuildingType.FARM)
 
 
-## An idle worker first, else the free worker nearest a food drop-off.
-func _free_farmer() -> Villager:
-	var best: Villager = null
-	var best_distance: float = INF
-	var center: Node2D = _main.get("_player_town_center") as Node2D
-	for worker: Villager in _own_workers():
-		if not _can_plan_with_worker(worker):
+func _free_farmer(center: BuildingBase) -> Villager:
+	if not is_instance_valid(center):
+		return null
+	# A Farm keeps its worker even on the walk to the drop-off. The worker's
+	# current gather target alone is not proof that the plot is vacant.
+	var reserved := {}
+	var has_farms := false
+	for entry: Variant in (_main.get("_player_buildings") as Array)[0]:
+		if not FarmPlots.is_farm(entry) or not entry.is_harvestable_by(0):
 			continue
-		if _worker_source(worker) == "idle":
-			return worker
-		var distance: float = worker.global_position.distance_to(center.global_position) if is_instance_valid(center) else 0.0
-		if distance < best_distance:
-			best_distance = distance
-			best = worker
+		has_farms = true
+		var farmer: UnitBase = entry.get_assigned_worker()
+		if farmer != null:
+			reserved[farmer] = true
+
+	var online := NetworkSession.is_client()
+	var candidates := {}
+	var crew := {"wood": 0, "gold": 0}
+	for worker: Villager in _own_workers():
+		if not _field_unit_available(worker) or not _can_plan_with_worker(worker) or reserved.has(worker):
+			continue
+		if worker.attack_move or not worker.queued_orders.is_empty() or (online and NetworkSession.entity_id(worker) <= 0):
+			continue
+		var source := _worker_source(worker)
+		if source not in StrategyOverview.SOURCES:
+			continue  # Leave explicit movement alone.
+		if source == "food" and FarmPlots.is_farm(worker.gather_target):
+			continue
+		if online:
+			# The pose updates more often than the job, and replicas lack
+			# reservation IDs. Protect ambiguous food trips once Farms exist.
+			var action := int(worker.get_work_presentation().x)
+			if action == UnitActionPresentation.Action.FARM or (has_farms and source == "food" and action != UnitActionPresentation.Action.FORAGE):
+				continue
+		if crew.has(source):
+			crew[source] += 1
+		candidates[worker] = source
+
+	var home := Rect2i(_map.world_to_tile(center.global_position), center.footprint).get_center()
+	var best: Villager = null
+	var best_rank := 4
+	var best_distance := INF
+	for worker: Villager in candidates:
+		var distance := home.distance_squared_to(_map.world_to_tile(worker.global_position))
+		if distance > FARM_CREW_RADIUS_TILES * FARM_CREW_RADIUS_TILES:
+			continue
+		var source: String = candidates[worker]
+		var rank := 0 if source == "idle" else 1
+		if crew.has(source):
+			rank = 2 if crew[source] > 1 else 3
+		# Within a job tier, minimize travel, then cargo. Equal choices
+		# retain roster order, including consecutive taps in the same frame.
+		if rank > best_rank or (rank == best_rank and distance > best_distance):
+			continue
+		if rank == best_rank and distance == best_distance and worker.carried_amount >= best.carried_amount:
+			continue
+		best = worker
+		best_rank = rank
+		best_distance = distance
 	return best
 
 
@@ -566,9 +613,8 @@ func _allocate_worker(source: String, destination: String) -> void:
 			diagnostics.call("record_event", "economy_reallocation", {"source": source, "destination": destination, "worker": str(worker.get_path()), "cargo": worker.carried_amount})
 		_refresh()
 	elif destination == "food" and bool(result.get("no_work", false)) and ResourceManager.can_afford(0, BuildingData.get_building_cost(BuildingData.BuildingType.FARM, 0)):
-		# H: no free food means the next step is a Farm. Found one on the tidy
-		# ring around the Town Center / Mill for this worker (he farms it when
-		# built); only when no ring spot is free fall back to manual placement.
+		# Keep the requested source. If home is blocked, go straight to the
+		# ghost instead of retrying with a worker from another job.
 		var farmer: Villager = _first_worker_from(source)
 		var economy: TouchEconomy = TouchEconomy.of(_main)
 		if farmer != null and economy != null and economy.place_farm_for(farmer):
@@ -576,7 +622,7 @@ func _allocate_worker(source: String, destination: String) -> void:
 			_refresh()
 		else:
 			_overview.show_feedback("No free food. Tap ground for a Farm.")
-			_plan_farm()
+			_plan_building(BuildingData.BuildingType.FARM)
 	else:
 		_overview.show_feedback(str(result.error), false)
 

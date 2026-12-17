@@ -12,8 +12,8 @@ signal snapshots_broadcast(tick: int)
 ## Client: the authority refused one of our orders (also shown as a toast).
 signal command_rejected(reason: String)
 
-## Both peers must understand the paid timber order and its confirmation.
-const PROTOCOL := 27
+## Keep peers on the same rules for automatic Farms near the Town Center.
+const PROTOCOL := 28
 const MAP_CATALOG_VERSION := 7
 const DEFAULT_ENDPOINT := "wss://game.4mn.org/match"
 const MAX_CLIENT_PACKET := 8192
