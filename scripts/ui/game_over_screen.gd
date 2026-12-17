@@ -4,6 +4,8 @@ extends CanvasLayer
 ## Width of the browser shell's Updates + Full screen buttons (as in HUD).
 const WEB_TOOLS_WIDTH := 290.0
 const RESULT_FADE_MSEC := 400
+const RECENT_WORLD_TOUCH_MSEC := 450
+const BATTLE_INPUT_GUARD_MSEC := 900
 signal restart_requested()
 signal rematch_requested()
 signal main_menu_requested()
@@ -70,7 +72,7 @@ func _ready() -> void:
 		plaque.content_margin_top = 3
 		plaque.content_margin_bottom = 17
 	# A final battlefield tap can land on the result row as it fades in.
-	# Decide on down so holding past the fade cannot turn it into a choice.
+	# Decide on down so holding past the deadline cannot turn it into a choice.
 	for button: Button in [rematch_button, play_again_button, main_menu_button, report_button]:
 		button.button_down.connect(func() -> void:
 			_blocked_presses[button] = Time.get_ticks_msec() < _accept_actions_at_msec
@@ -205,6 +207,14 @@ func show_defeat(stats: Dictionary) -> void:
 
 
 func _show_result(text: String, color: Color, stats: Dictionary) -> void:
+	# Sample once, before layout. A field command may already be on its way
+	# when the town falls. Tapping the result itself never extends this guard.
+	var guard_msec := RESULT_FADE_MSEC
+	var selection := get_node_or_null("../GameMap/SelectionManager") as SelectionManager
+	if selection != null:
+		var last_touch := selection.get_last_world_touch_msec()
+		if last_touch >= 0 and Time.get_ticks_msec() - last_touch < RECENT_WORLD_TOUCH_MSEC:
+			guard_msec = BATTLE_INPUT_GUARD_MSEC
 	_online_result = NetworkSession.is_client()
 	if _online_result and int(stats.get("winner_id", -1)) < 0:
 		text = "MATCH ENDED"
@@ -261,7 +271,7 @@ func _show_result(text: String, color: Color, stats: Dictionary) -> void:
 	_fit_panel_to_viewport()
 	visible = true
 	get_tree().paused = true
-	_animate_in()
+	_animate_in(guard_msec)
 
 
 func _age_line(age: int, feudal_seconds: float, castle_seconds: float) -> String:
@@ -392,9 +402,9 @@ func _add_bar(label: Label, fraction: float, home: bool) -> void:
 	track.add_child(fill)
 
 
-func _animate_in() -> void:
-	# Keep the same short input guard while paused, even with reduced motion.
-	_accept_actions_at_msec = Time.get_ticks_msec() + RESULT_FADE_MSEC
+func _animate_in(guard_msec: int) -> void:
+	# Wall time keeps the guard independent of speed, pause and reduced motion.
+	_accept_actions_at_msec = Time.get_ticks_msec() + guard_msec
 	# Keep all actions at their full 48px target size throughout the transition.
 	panel.scale = Vector2.ONE
 	panel.modulate = Color.WHITE

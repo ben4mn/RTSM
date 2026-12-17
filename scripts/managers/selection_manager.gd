@@ -149,6 +149,7 @@ var _primary_touch_index: int = -1
 ## This never owns a pan, a hold, or an explicit command destination.
 var _touch_press_unit: WeakRef = null
 var _last_touch_input_msec: int = 0
+var _last_world_touch_msec: int = -1
 var _last_tap_target_id: int = 0
 var _next_touch_target_refresh_msec: int = 0
 var _last_touch_context_action: String = ""
@@ -371,6 +372,11 @@ func _finish_mouse_release(button: int, token: int) -> void:
 		queue_redraw()
 
 
+## The generic mouse-suppression clock also includes GUI releases and drags.
+func get_last_world_touch_msec() -> int:
+	return _last_world_touch_msec
+
+
 func get_touch_pan_threshold() -> float:
 	return touch_tap_slop_px
 
@@ -417,6 +423,8 @@ func _unhandled_input(event: InputEvent) -> void:
 func _handle_touch(event: InputEventScreenTouch) -> void:
 	_last_touch_input_msec = Time.get_ticks_msec()
 	if event.pressed:
+		if event.device != InputEvent.DEVICE_ID_EMULATION:
+			_last_world_touch_msec = _last_touch_input_msec
 		_playtest_admit_contact(event.index)
 		_released_world_touch_indices.erase(event.index)
 		if _active_touch_indices.is_empty():
