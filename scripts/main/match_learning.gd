@@ -32,12 +32,16 @@ func stop() -> void:
 	active = false
 
 
+func _is_fighter(unit_type: int) -> bool:
+	return unit_type != UnitData.UnitType.VILLAGER and int(UnitData.UNITS.get(unit_type, {}).get("damage", 0)) > 0
+
+
 func observe_training(unit: UnitBase, elapsed: float) -> void:
 	if unit.unit_type == UnitData.UnitType.VILLAGER:
 		if worker_replacements < worker_losses:
 			worker_replacements += 1
 		return
-	if int(UnitData.UNITS.get(unit.unit_type, {}).get("damage", 0)) <= 0:
+	if not _is_fighter(unit.unit_type):
 		return  # A paid Scout is reconnaissance, not a fighting army.
 	paid_army += 1
 	_paid_unit_ids[unit.get_instance_id()] = unit.unit_type
@@ -51,7 +55,7 @@ func observe_training(unit: UnitBase, elapsed: float) -> void:
 func observe_loss(unit: UnitBase) -> void:
 	if unit.unit_type == UnitData.UnitType.VILLAGER:
 		worker_losses += 1
-	elif int(UnitData.UNITS.get(unit.unit_type, {}).get("damage", 0)) > 0:
+	elif _is_fighter(unit.unit_type):
 		army_losses += 1
 	_recent_damage.erase(unit.get_instance_id())
 	_retreat_orders.erase(unit.get_instance_id())
@@ -99,7 +103,7 @@ func observe_state(units: Array, enemies: Array, buildings: Array, site: Node2D,
 		var id: int = unit.get_instance_id()
 		if _paid_unit_ids.has(id):
 			living_paid_roles[unit.unit_type] = true
-		if int(UnitData.UNITS.get(unit.unit_type, {}).get("damage", 0)) > 0 and unit.unit_type != UnitData.UnitType.VILLAGER:
+		if _is_fighter(unit.unit_type):
 			_injured_army = _injured_army or (unit.hp < unit.max_hp * 0.7 and elapsed - float(_recent_damage.get(id, -1000.0)) <= 15.0)
 	for role: int in living_paid_roles:
 		for enemy_role: int in visible_enemy_roles:
@@ -138,18 +142,41 @@ func observe_capture(player_id: int) -> void:
 		objective_captures += 1
 
 
+# A queue changes the instruction, but only a completed recruit earns credit.
+func _replacement_queued(buildings: Array, worker: bool) -> bool:
+	for building in buildings:
+		if not is_instance_valid(building) or building.state != BuildingBase.State.ACTIVE:
+			continue
+		var production := building.get_production_queue() as ProductionQueue
+		if not production:
+			continue
+		for role: int in production.queue:
+			if (worker and role == UnitData.UnitType.VILLAGER) or (not worker and _is_fighter(role)):
+				return true
+	return false
+
+
 func _choose_lesson(buildings: Array, site_status: Dictionary) -> Dictionary:
 	var focus: String = ""
 	var building_type: int = -1
 	var unit_type: int = -1
 	var text: String = ""
-	if worker_losses > worker_replacements:
+	# Teach each replacement once. The debrief still counts every loss and birth.
+	if worker_losses > 0 and worker_replacements == 0:
 		lesson = "recovery"
-		text = "Recover · Tap Home, then Villager to train a replacement."
-		unit_type = UnitData.UnitType.VILLAGER
+		if _replacement_queued(buildings, true):
+			text = "Recover · Villager queued. Let training finish."
+		else:
+			text = "Recover · Tap Home, then train one Villager."
+			unit_type = UnitData.UnitType.VILLAGER
 	elif _injured_army and retreats_completed == 0:
 		lesson = "retreat"
-		text = "Retreat · Select hurt troops. Double-tap ground away from enemies."
+		text = "Retreat · Select hurt fighters. Double-tap safe ground."
+		for building in buildings:
+			if is_instance_valid(building) and building.building_type == BuildingData.BuildingType.TOWN_CENTER \
+					and building.state == BuildingBase.State.ACTIVE and building.hp > 0:
+				text = "Retreat · Select fighters. More (…) → Fall back to town or double-tap safe ground."
+				break
 	elif paid_army == 0:
 		lesson = "army"
 		building_type = BuildingData.BuildingType.BARRACKS
@@ -161,9 +188,12 @@ func _choose_lesson(buildings: Array, site_status: Dictionary) -> Dictionary:
 				if building.state == BuildingBase.State.ACTIVE:
 					text = "Army · Select Barracks, then Warrior. Queued troops must finish training."
 				break
-	elif army_losses > army_replacements:
+	elif army_losses > 0 and army_replacements == 0:
 		lesson = "recovery"
-		text = "Recover · Hold Army, open Recruit and tap a fighter."
+		if _replacement_queued(buildings, false):
+			text = "Recover · Fighter queued. Watch the Sacred clock."
+		else:
+			text = "Recover · Hold Army → Recruit. Train one fighter."
 	elif not _counter_demonstrated:
 		lesson = "counters"
 		unit_type = _recommended_counter()
