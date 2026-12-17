@@ -6,9 +6,13 @@ const CAMP := BuildingData.BuildingType.RESOURCE_CAMP
 const FARM := BuildingData.BuildingType.FARM
 const HOUSE := BuildingData.BuildingType.HOUSE
 
+var _completed_profiles: Array[String] = []
+
 
 func _run() -> void:
-	AudioManager.set_all_enabled(false)
+	# Disable the music decks as well as muting the master bus.
+	GameManager.audio_enabled = false
+	AudioManager.apply_preferences()
 	Input.emulate_mouse_from_touch = true
 	for phone: Vector2i in [Vector2i(667, 375), Vector2i(844, 390)]:
 		GameManager.selected_difficulty = 2 if phone.x == 667 else 0
@@ -18,6 +22,7 @@ func _run() -> void:
 		await _frames(5)
 		await _check_site_contacts(phone.x == 667)
 		await _tear_down_match()
+	_expect(_completed_profiles == ["667x375", "844x390"], "both placement profiles completed")
 	_finish("placement_anchor")
 
 
@@ -119,6 +124,7 @@ func _check_site_contacts(compact: bool) -> void:
 	_check_edge(card, placement)
 	await _button(card.cancel_button)
 	_expect(not placement.active and ResourceManager.get_all_resources(0) == bank, "inset Cancel remains reachable")
+	_completed_profiles.append(_profile)
 
 
 func _check_edge(card: PlacementGhostCard, placement: BuildingPlacement) -> void:
