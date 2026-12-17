@@ -1,6 +1,7 @@
 'use strict';
 // Exported-PCK integration, separate from CUA play and the listener unit test.
 // Only real browser/canvas inputs and read-only DOM/localStorage observations.
+// Run again with --default-motion and a fresh --output to cover animated play.
 // Default: private verified host. --url permits exploratory external-host
 // baselines, which cannot pass the owned-server provenance assertions.
 const fs = require('node:fs');
@@ -22,6 +23,18 @@ function regionHash(file, rect) {
   const bytes = Buffer.alloc(rect.width * rect.height * 4);
   for (let y = 0; y < rect.height; y++) image.data.copy(bytes, y * rect.width * 4, ((rect.y + y) * image.width + rect.x) * 4, ((rect.y + y) * image.width + rect.x + rect.width) * 4);
   return digest(bytes);
+}
+
+// The bottom Villager meter stays in place under the pause scrim. Count the
+// gold seam on its center line, including its dimmed color while paused.
+function trainingPixels(file, paused) {
+  const {data,width} = PNG.sync.read(fs.readFileSync(file));
+  let filled = 0;
+  for (let x=216; x<276; x++) {
+    const red = data[(414*width+x)*4];
+    if (red > (paused ? 52 : 130)) filled++;
+  }
+  return filled;
 }
 
 async function sealedHost(artifact, output, receipt) {
@@ -68,11 +81,16 @@ async function main() {
   fs.mkdirSync(output, {recursive: true});
   assert.equal(fs.readdirSync(output).length, 0, 'Use a fresh output directory');
   const receipt = {scope: 'Automated exported-PCK browser fixture; native canvas clicks, real tab hide/show, read-only stored diagnostics. Separate from root CUA play; no physical-device claim.', harness_sha256:digest(fs.readFileSync(__filename)), revision, artifact, version, url, viewport: {width:932,height:430}, inputs:[], captures:[], observations:[], responses:[], errors:[], warnings:[], checks:[], passed:false};
+  const defaultMotion = process.argv.includes('--default-motion');
+  receipt.motion = defaultMotion ? 'default' : 'reduced';
   const write = (name, data) => fs.writeFileSync(path.join(output, name), JSON.stringify(data, null, 2) + '\n');
   const check = (condition, label) => {receipt.checks.push({label, passed:!!condition}); assert(condition, label);};
   let host;
   if(!process.argv.includes('--url')||process.argv.includes('--serve-local')) {host=await sealedHost(artifact,output,receipt);url=host.url;receipt.url=url;receipt.host_scope='Fixture-owned byte-verified static server and local-only bounded diagnostics collector; artifact files unchanged';}
+  // This fixture requires CDP noDefaults to leave real tab focus alone.
+  // Playwright 1.62.1 does so. 1.66.0 forces focus even with noDefaults.
   const {chromium} = moduleFrom('playwright');
+  receipt.playwright_version = moduleFrom('playwright/package.json').version;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'pocket-export-background-'));
   const chrome = arg('chrome', path.join(process.env.PROGRAMFILES || '', 'Google/Chrome/Application/chrome.exe'));
   const child = spawn(chrome, ['--headless=new','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--user-data-dir='+profile,'--no-first-run','--no-default-browser-check','--disable-background-networking','about:blank'], {windowsHide:true,stdio:'ignore'});
@@ -104,15 +122,56 @@ async function main() {
     const capture = async label => {const filename=path.join(output,label+'.png');await page.screenshot({path:filename});receipt.captures.push({label,path:filename,sha256:digest(fs.readFileSync(filename))});console.log('CAPTURE '+filename);return filename;};
     const click = async (label,x,y) => {receipt.inputs.push({label,x,y,unix:Date.now(),method:'page.mouse.click'});await page.mouse.click(x,y);await delay(300);};
     const samples = observation => (observation.stored?.latest?.events||[]).filter(e=>e.kind==='game_sample');
+    // The landing page and the Godot canvas can both be loading long after
+    // Play now. Wait for the visible gold action on each phone screen.
+    const waitForGoldButton = async (label, x, y, width) => {
+      const end = Date.now() + 90000;
+      do {
+        const image = PNG.sync.read(await page.screenshot({clip:{x,y,width,height:12}}));
+        let gold = 0;
+        for (let i=0; i<image.data.length; i+=4) {
+          const [r,g,b] = image.data.subarray(i,i+3);
+          if (Math.abs(r-232)<12 && Math.abs(g-191)<12 && Math.abs(b-119)<12) gold++;
+        }
+        if (gold > image.width * image.height * 0.65) return capture(label);
+        await delay(500);
+      } while (Date.now() < end);
+      throw Error('Timed out waiting for '+label+' button');
+    };
     await page.goto(url,{waitUntil:'domcontentloaded'});
     await page.getByRole('button',{name:'Play now',exact:true}).click({timeout:20000});
     receipt.inputs.push({label:'Play now',method:'semantic HTML button',unix:Date.now()});
-    await delay(7000);await capture('01-home');
-    await click('New Game',747,288);await capture('02-setup');
-    await click('Start solo match',827,392);await delay(5000);await capture('03-started');
-    await click('Base selects Town Center',778,305);await capture('04-before-paid-training');
-    await click('Paid Villager one',638,375);await click('Paid Villager two',638,375);
-    await click('Economy',837,298);await click('Train producer page',331,109);await capture('05-paid-queue');
+    await waitForGoldButton('01-home',640,230,240);
+    // Ambient terrain and the pause card intentionally animate while paused.
+    // Choose the shipped Reduced motion setting, keeping exact pixel checks.
+    if (!defaultMotion) {
+      await click('Settings',892,39);
+      await capture('01b-settings');
+      await click('Display',555,78);
+      await capture('01c-display');
+      await click('Reduced motion',793,193);
+      await capture('01d-reduced-motion');
+      await click('Done',732,383);
+      await waitForGoldButton('01e-ready',640,230,240);
+    }
+    await click('Play solo',747,236);
+    await waitForGoldButton('02-setup',764,374,136);
+    await click('Begin skirmish',831,388);
+    await page.waitForFunction(()=>{
+      const stored=JSON.parse(localStorage.getItem('pocket.playtest.v1')||'null');
+      return stored?.latest?.events?.some(e=>e.kind==='game_sample');
+    },null,{timeout:90000,polling:250});
+    await capture('03-started');
+    await click('Base selects Town Center',778,319);
+    await capture('04-before-paid-training');
+    await click('Paid Villager one',246,385);
+    await click('Paid Villager two',246,385);
+    await capture('04b-trained');
+    await click('Economy',837,318);
+    await capture('04c-economy');
+    await click('Train producer page',391,106);
+    const queueAt=Date.now();
+    const queued=await capture('05-paid-queue');
     const before=await read('before-hide');
     check(before.visibility==='visible','Game page is truly visible before background');
     check(samples(before).length>0,'Exported game produced existing game_sample diagnostics');
@@ -128,10 +187,35 @@ async function main() {
     await delay(6000);
     const pausedLater=await capture('07-still-paused');const held=await read('still-paused');
     check(JSON.stringify(samples(returned))===JSON.stringify(samples(held)),'No new playing-clock samples during six visible paused seconds');
-    const regions={header:{x:0,y:0,width:932,height:48},selection_and_queue:{x:0,y:355,width:932,height:70},pause_menu:{x:310,y:90,width:312,height:240}};
+    // The shell persists the final taps when the document is hidden.
+    const trainTaps=(held.stored?.latest?.events||[]).filter(e=>
+      e.kind==='gui_contact_release' && e.fields.control==='TrainButton_0' && e.fields.outcome==='tap');
+    check(trainTaps.length===2,'Both Villager train taps reached the Town Center');
+    // With motion on, compare the actual clock, selection, queue badge and
+    // pause controls exactly. The map and the left diorama continue animating.
+    const regions=defaultMotion ? {
+      header:{x:863,y:20,width:49,height:23},
+      selection_and_queue:{x:205,y:368,width:81,height:49},
+      queue_count:{x:610,y:367,width:43,height:48},
+      pause_menu:{x:426,y:80,width:289,height:269}
+    } : {header:{x:0,y:0,width:932,height:48},selection_and_queue:{x:0,y:355,width:932,height:70},pause_menu:{x:310,y:90,width:312,height:240}};
     receipt.pixel_regions=regions;
     for(const [name,rect] of Object.entries(regions))check(regionHash(pausedFirst,rect)===regionHash(pausedLater,rect),name+' pixels remain exactly frozen while foregrounded');
-    let resume={x:Number(arg('resume-x',466)),y:Number(arg('resume-y',170))};
+    if (defaultMotion) {
+      const art={x:310,y:174,width:103,height:146};
+      check(regionHash(pausedFirst,art)!==regionHash(pausedLater,art),'Default pause artwork is visibly animated');
+      check(JSON.stringify(samples(hidden))===JSON.stringify(samples(returned)),'No playing-clock samples during ten hidden seconds');
+      const meter=receipt.training_pixels={
+        before:trainingPixels(queued,false), returned:trainingPixels(pausedFirst,true), held:trainingPixels(pausedLater,true)
+      };
+      // A French Villager takes 14 * 0.8 seconds. Allow only the visible
+      // time between the screenshot and tab switch, plus HUD/frame rounding.
+      const budget=Math.ceil(60*(hidden.unix-queueAt)/1000/(14*0.8))+2;
+      check(meter.before>0 && meter.returned>=meter.before && meter.returned-meter.before<=budget,
+        'Villager training excludes hidden time');
+      check(meter.returned===meter.held,'Villager training stays frozen until Resume');
+    }
+    let resume={x:Number(arg('resume-x',577)),y:Number(arg('resume-y',177))};
     if(process.argv.includes('--review-resume')) {
       console.log('WAITING_FOR_RESUME_COORDINATES '+path.join(output,'resume.json'));
       while(!fs.existsSync(path.join(output,'resume.json'))){if(Date.now()>deadline)throw Error('Resume review exceeded total scenario bound');await delay(100);}
@@ -139,6 +223,18 @@ async function main() {
     }
     check(Number.isFinite(resume.x)&&Number.isFinite(resume.y),'Resume uses an explicit observed canvas location');
     const resumeAt=Date.now();await click('Explicit Resume',resume.x,resume.y);
+    if (defaultMotion) {
+      const justResumed=await capture('07b-just-resumed');
+      const badge={x:550,y:368,width:16,height:13};
+      check(regionHash(queued,badge)===regionHash(justResumed,badge),'Both paid units remain queued immediately after Resume');
+      const meter=receipt.training_pixels;
+      meter.resumed=trainingPixels(justResumed,false);
+      const budget=Math.ceil(60*(Date.now()-resumeAt)/1000/(14*0.8))+2;
+      check(meter.resumed>=meter.held && meter.resumed-meter.held<=budget,'No deferred training jump on Resume');
+      await delay(1500);
+      meter.playing=trainingPixels(await capture('07c-training-again'),false);
+      check(meter.playing>meter.resumed,'Villager training advances again after Resume');
+    }
     const lastHeld=samples(held).at(-1);
     // The shipped shell persists on a ten-second cadence. Read only; never
     // invoke its record/flush API or synthesize a lifecycle event to force it.
@@ -156,7 +252,9 @@ async function main() {
     receipt.browser_clean=receipt.warnings.length===0;
     receipt.automated_checks_passed=true;
     receipt.passed=false; // Human image inspection must verify paid queue + Pause/Resume text.
-    receipt.visual_review_required=['04-before-paid-training','05-paid-queue','06-returned-pause','07-still-paused','08-after-resume'];
+    receipt.visual_review_required=['04-before-paid-training','04b-trained','05-paid-queue','06-returned-pause','07-still-paused','08-after-resume'];
+    if (defaultMotion) receipt.visual_review_required.push('07b-just-resumed','07c-training-again');
+    else receipt.visual_review_required.unshift('01d-reduced-motion');
   } catch(error) {
     receipt.failure=String(error.stack||error);console.error(receipt.failure);process.exitCode=1;
     if(page)try{await page.screenshot({path:path.join(output,'failure.png')});}catch{}
