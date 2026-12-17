@@ -3,6 +3,7 @@ extends CanvasLayer
 
 ## Width of the browser shell's Updates + Full screen buttons (as in HUD).
 const WEB_TOOLS_WIDTH := 290.0
+const RESULT_FADE_MSEC := 400
 signal restart_requested()
 signal rematch_requested()
 signal main_menu_requested()
@@ -27,7 +28,8 @@ const COLOR_LOSE := KingdomTheme.RUST
 const COLOR_TIE := KingdomTheme.MUTED
 var _debrief_label: Label = null
 var _online_result: bool = false
-var _rematch_canceled := false
+var _accept_actions_at_msec: int = 0
+var _blocked_presses: Dictionary[Button, bool] = {}
 const MATCH_DEBRIEF := preload("res://scripts/main/match_debrief.gd")
 
 const HUD_LAYOUT_SCRIPT := preload("res://scripts/ui/hud.gd")
@@ -54,13 +56,17 @@ func _ready() -> void:
 		var plaque: StyleBox = rematch_button.get_theme_stylebox(state)
 		plaque.content_margin_top = 3
 		plaque.content_margin_bottom = 17
-	# A canceled mobile contact can still produce a pressed signal from
-	# Godot's emulated mouse. Keep the completed result open in that case.
-	rematch_button.button_down.connect(func() -> void: _rematch_canceled = false)
-	rematch_button.gui_input.connect(func(event: InputEvent) -> void:
-		if (event is InputEventMouseButton or event is InputEventScreenTouch) and event.canceled:
-			_rematch_canceled = true
-	)
+	# A final battlefield tap can land on the result row as it fades in.
+	# Decide on down so holding past the fade cannot turn it into a choice.
+	for button: Button in [rematch_button, play_again_button, main_menu_button, report_button]:
+		button.button_down.connect(func() -> void:
+			_blocked_presses[button] = Time.get_ticks_msec() < _accept_actions_at_msec
+		)
+		button.gui_input.connect(func(event: InputEvent) -> void:
+			# Godot's emulated mouse can still emit pressed on cancellation.
+			if (event is InputEventMouseButton or event is InputEventScreenTouch) and event.canceled:
+				_blocked_presses[button] = true
+		)
 	rematch_button.pressed.connect(_on_rematch)
 	play_again_button.pressed.connect(_on_play_again)
 	main_menu_button.pressed.connect(_on_main_menu)
@@ -311,6 +317,8 @@ func _add_stat_row(label_text: String, player_val: int, ai_val: int, lower_is_be
 
 
 func _animate_in() -> void:
+	# Keep the same short input guard while paused, even with reduced motion.
+	_accept_actions_at_msec = Time.get_ticks_msec() + RESULT_FADE_MSEC
 	# Keep all actions at their full 48px target size throughout the transition.
 	panel.scale = Vector2.ONE
 	panel.modulate = Color.WHITE
@@ -318,13 +326,13 @@ func _animate_in() -> void:
 		return
 	panel.modulate.a = 0.0
 
-	var tween := create_tween()
+	var tween := create_tween().set_ignore_time_scale(true)
 	tween.set_parallel(true)
 	tween.set_ease(Tween.EASE_OUT)
 	tween.set_trans(Tween.TRANS_CUBIC)
 
 	# Fade without moving the panel outside its fitted safe rectangle.
-	tween.tween_property(panel, "modulate", Color(1, 1, 1, 1), 0.4)
+	tween.tween_property(panel, "modulate", Color(1, 1, 1, 1), RESULT_FADE_MSEC / 1000.0)
 
 
 func _configure_actions(can_rematch: bool) -> void:
@@ -355,8 +363,12 @@ func rematch_unavailable() -> void:
 	_fit_panel_to_viewport()
 
 
+func _can_activate(button: Button) -> bool:
+	return button.is_visible_in_tree() and not button.disabled and not _blocked_presses.get(button, false)
+
+
 func _on_rematch() -> void:
-	if _rematch_canceled or rematch_button.disabled or not rematch_button.is_visible_in_tree():
+	if not _can_activate(rematch_button):
 		return
 	if not preload("res://scripts/ui/web_shell_bridge.gd").begin_match():
 		return
@@ -366,7 +378,7 @@ func _on_rematch() -> void:
 
 
 func _on_play_again() -> void:
-	if play_again_button.disabled:
+	if not _can_activate(play_again_button):
 		return
 	_lock_actions(true)
 	AudioManager.play_ui("button_click")
@@ -376,7 +388,7 @@ func _on_play_again() -> void:
 
 
 func _on_main_menu() -> void:
-	if main_menu_button.disabled:
+	if not _can_activate(main_menu_button):
 		return
 	_lock_actions(true)
 	AudioManager.play_ui("button_click")
@@ -386,7 +398,7 @@ func _on_main_menu() -> void:
 
 
 func _on_report() -> void:
-	if report_button.disabled:
+	if not _can_activate(report_button):
 		return
 	# The existing private report flow keeps this concluded match and its
 	# result available when the player closes the report card.

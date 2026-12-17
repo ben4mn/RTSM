@@ -55,6 +55,7 @@ func _profiles(screen: CanvasLayer) -> void:
 			for notch: bool in [false, true]:
 				var inset := Vector2(44, 18) * ratio if notch else Vector2.ZERO
 				var safe := Rect2(Vector2(inset.x, 0), logical - Vector2(2 * inset.x, inset.y))
+				var shown := Time.get_ticks_msec()
 				screen.show_defeat(stats)
 				# Reserve the mobile Web shell's 68 CSS pixels above the result.
 				screen._fit_panel_to_size(logical, safe, 68.0 * ratio.y)
@@ -71,6 +72,11 @@ func _profiles(screen: CanvasLayer) -> void:
 					edge = box.end.x
 				var point: Vector2 = screen.rematch_button.get_global_rect().get_center()
 				var before: int = _requests
+				await _touch(point, true)
+				_expect(Time.get_ticks_msec() - shown < 400, prefix + "contact began during fade")
+				await _after_fade(shown)
+				await _touch(point, false)
+				_expect(_requests == before and not screen.rematch_button.disabled and get_tree().paused, prefix + "early hold cannot start a rematch")
 				await _touch(point, true)
 				await _touch(point, false, true)
 				_expect(_requests == before and not screen.rematch_button.disabled and get_tree().paused, prefix + "cancel keeps the result")
@@ -123,11 +129,13 @@ func _real_matches() -> void:
 			_expect(GameManager.game_time >= 511.0 and _match_facts(main) == original, "resumed game retained its map and progress")
 		var old: int = main.get_instance_id()
 		main._conclude_match(0 if resumed else 1, "Sacred control banked for 3:00")
+		var shown := Time.get_ticks_msec()
 		await _frames()
 		var screen: CanvasLayer = main.get_node("GameOverScreen")
 		var button: Button = screen.get_node_or_null("%RematchButton")
 		_expect(button != null and button.is_visible_in_tree(), "finished solo match offers Rematch")
 		if button == null or not button.is_visible_in_tree(): return
+		await _after_fade(shown)
 		var tap: Vector2 = button.get_global_rect().get_center()
 		await _touch(tap, true)
 		_expect(get_tree().current_scene == main and get_tree().paused, "press preserves result until release")
@@ -143,8 +151,10 @@ func _real_matches() -> void:
 		_expect(SoloSave.has_save() and SoloSave.get_summary().game_time < 3.0, "fresh rematch saved from the opening")
 		print("[REMATCH] resumed=", resumed, " start=", original, " new=", _match_facts(main))
 	main._conclude_match(1, "Defeat")
+	var last_shown := Time.get_ticks_msec()
 	await _frames()
 	var result: CanvasLayer = main.get_node("GameOverScreen")
+	await _after_fade(last_shown)
 	var setup_point: Vector2 = result.play_again_button.get_global_rect().get_center()
 	await _touch(setup_point, true)
 	await _touch(setup_point, false)
@@ -173,6 +183,11 @@ func _wait_main(old_id: int) -> Node:
 			return current
 	_expect(false, "a fresh active Main scene loaded")
 	return null
+
+
+func _after_fade(started: int) -> void:
+	while Time.get_ticks_msec() - started < 410:
+		await get_tree().process_frame
 
 
 func _touch(point: Vector2, down: bool, canceled: bool = false) -> void:

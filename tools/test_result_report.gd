@@ -21,6 +21,7 @@ func _run() -> void:
 	AudioManager.set_all_enabled(false)
 	PlaytestDiagnostics.reset_for_test()
 	Input.emulate_mouse_from_touch = true
+	await _check_transition()
 	for phone: Vector2i in [Vector2i(844, 390), Vector2i(932, 430)]:
 		for interface_scale: float in [1.0, 1.075, 1.15]:
 			for notched: bool in [false, true]:
@@ -36,9 +37,82 @@ func _run() -> void:
 	for failure: String in _failures:
 		push_error("[FAIL] result_report: " + failure)
 	if _failures.is_empty():
-		print("[PASS] result_report: 12 phone profiles, all three result actions >=48 logical px, dispatched Report/restart/menu, ended match and private result context preserved")
+		print("[PASS] result_report: guarded all four actions at 667x375, held/canceled contacts, reduced motion, mouse and keyboard, 12 phone profiles with three result actions >=48 logical px, dispatched Report/restart/menu, ended match and private result context preserved")
 	get_tree().paused = false
 	get_tree().quit(0 if _failures.is_empty() else 1)
+
+
+func _check_transition() -> void:
+	_profile = "667x375-last-battle-tap"
+	get_window().size = Vector2i(667, 375)
+	get_window().content_scale_size = Vector2i(844, 390)
+	get_window().content_scale_factor = GameManager.display_scale_for_screen(Vector2(667, 375), Vector2(844, 390), 1.0)
+	await _frames(3)
+	var screen: CanvasLayer = RESULT_SCENE.instantiate()
+	add_child(screen)
+	screen.problem_report_requested.connect(func() -> void: _reports += 1)
+	screen.restart_requested.connect(func() -> void: _restarts += 1)
+	screen.main_menu_requested.connect(func() -> void: _menus += 1)
+	screen.rematch_requested.connect(func() -> void: _restarts += 1)
+	var logical: Vector2 = get_viewport().get_visible_rect().size
+	var saved_motion: bool = GameManager.reduced_motion
+	var saved_speed: float = Engine.time_scale
+	for reduced: bool in [false, true]:
+		GameManager.reduced_motion = reduced
+		Engine.time_scale = 4.0 if reduced else 0.5
+		var before: int = _reports
+		var started := Time.get_ticks_msec()
+		screen.show_defeat({"winner_id": 1, "victory_reason": "Town Center destroyed"})
+		screen._fit_panel_to_size(logical, Rect2(), 68.0 * logical.y / 375.0)
+		await _frames(3)
+		var report: Button = screen.report_button
+		var point: Vector2 = report.get_global_rect().get_center()
+		# Replay the last HUD contact from the 667x375 battle, then test
+		# each target directly even when native and Web font metrics differ.
+		await _tap(get_viewport().get_final_transform().affine_inverse() * Vector2(143, 335))
+		for button: Button in [report, screen.main_menu_button, screen.play_again_button, screen.rematch_button]:
+			await _mouse(button.get_global_rect().get_center(), true)
+			await _mouse(button.get_global_rect().get_center(), false)
+		while Time.get_ticks_msec() - started < 320:
+			await get_tree().process_frame
+		_expect(Time.get_ticks_msec() - started < 400, "fixture missed the opening guard")
+		await _contact_event(point, true)
+		await _after_fade(started)
+		await _contact_event(point, false)
+		_expect(_reports == before and _restarts == 0 and _menus == 0 and screen.visible and get_tree().paused, "early or held contact activated a result action")
+		for button: Button in [report, screen.main_menu_button, screen.play_again_button, screen.rematch_button]:
+			await _contact_event(button.get_global_rect().get_center(), true)
+			await _contact_event(button.get_global_rect().get_center(), false, true)
+		_expect(_reports == before and _restarts == 0 and _menus == 0 and screen.visible and get_tree().paused, "canceled contact activated a result action")
+		await _mouse(point, true)
+		await _mouse(point, false)
+		_expect(_reports == before + 1, "fresh mouse press did not open Report once")
+		report.grab_focus()
+		for down: bool in [true, false]:
+			var key := InputEventKey.new()
+			key.keycode = KEY_ENTER
+			key.pressed = down
+			Input.parse_input_event(key)
+			await _frames(2)
+		_expect(_reports == before + 2, "keyboard acceptance did not open Report once")
+	screen.free()
+	GameManager.reduced_motion = saved_motion
+	Engine.time_scale = saved_speed
+	get_tree().paused = false
+
+
+func _mouse(point: Vector2, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = get_viewport().get_final_transform() * point
+	event.button_index = MOUSE_BUTTON_LEFT
+	event.pressed = down
+	Input.parse_input_event(event)
+	await _frames(1)
+
+
+func _after_fade(started: int) -> void:
+	while Time.get_ticks_msec() - started < 410:
+		await get_tree().process_frame
 
 
 func _check_profile(phone: Vector2i, interface_scale: float, notched: bool) -> void:
@@ -57,6 +131,7 @@ func _check_profile(phone: Vector2i, interface_scale: float, notched: bool) -> v
 	screen.restart_requested.connect(func() -> void: _restarts += 1)
 	screen.main_menu_requested.connect(func() -> void: _menus += 1)
 	var stats: Dictionary = {"game_time": "09:42", "victory_reason": "Sacred Site held for 10:00", "winner_id": 1, "is_victory": false, "learning": {"paid_army": 8, "worker_losses": 3, "objective_contests": 4}}
+	var shown := Time.get_ticks_msec()
 	screen.show_defeat(stats)
 	screen.call("_fit_panel_to_size", logical, safe)
 	await _frames(4)
@@ -72,6 +147,7 @@ func _check_profile(phone: Vector2i, interface_scale: float, notched: bool) -> v
 		buttons[button_name] = str(button.get_global_rect())
 	var summary: Dictionary = screen.get("summary_diagnostics").duplicate(true)
 	var report_button: Button = screen.get("report_button")
+	await _after_fade(shown)
 	var reports_before: int = _reports
 	await _tap(report_button.get_global_rect().get_center())
 	_expect(_reports == reports_before + 1, "Report contact did not emit exactly one request")
@@ -83,9 +159,11 @@ func _check_profile(phone: Vector2i, interface_scale: float, notched: bool) -> v
 	await _tap((screen.get("play_again_button") as Button).get_global_rect().get_center())
 	_expect(_restarts == restarts_before + 1 and not screen.visible and not get_tree().paused, "Play Again contact did not request restart")
 	_expect(report_button.disabled, "Report remained active during restart transition")
+	shown = Time.get_ticks_msec()
 	screen.show_victory(stats)
 	screen.call("_fit_panel_to_size", logical, safe)
 	await _frames(4)
+	await _after_fade(shown)
 	var menus_before: int = _menus
 	await _tap((screen.get("main_menu_button") as Button).get_global_rect().get_center())
 	_expect(_menus == menus_before + 1 and not screen.visible and not get_tree().paused, "Main Menu contact did not request exit")
@@ -108,6 +186,7 @@ func _check_real_match_report() -> void:
 		await _frames(1)
 	_expect(GameManager.current_state == GameManager.GameState.PLAYING, "real match did not reach PLAYING")
 	main.call("_conclude_match", 1, "Report fixture: Sacred Site held")
+	var shown := Time.get_ticks_msec()
 	await _frames(5)
 	# A later setup preference and an evicted match_start event must not erase
 	# which latched rules produced the ended match being reported.
@@ -126,6 +205,7 @@ func _check_real_match_report() -> void:
 	var camera_zoom: Vector2 = camera.zoom
 	var before: Dictionary = PlaytestDiagnostics.get_report()
 	_expect(before.events[0].kind != "match_start", "fixture failed to evict initial match event")
+	await _after_fade(shown)
 	await _tap((screen.get("report_button") as Button).get_global_rect().get_center())
 	var report: Dictionary = PlaytestDiagnostics.get_report()
 	_expect(int(report.counters.get("problem_marked", 0)) == int(before.counters.get("problem_marked", 0)) + 1, "real result Report did not use existing mark_report flow")
@@ -155,14 +235,20 @@ func _check_real_match_report() -> void:
 
 
 func _tap(position: Vector2) -> void:
-	_contact += 1
-	for pressed: bool in [true, false]:
-		var event := InputEventScreenTouch.new()
-		event.index = _contact
-		event.position = get_viewport().get_final_transform() * position
-		event.pressed = pressed
-		Input.parse_input_event(event)
-		await _frames(3)
+	await _contact_event(position, true)
+	await _contact_event(position, false)
+
+
+func _contact_event(position: Vector2, pressed: bool, canceled: bool = false) -> void:
+	if pressed:
+		_contact += 1
+	var event := InputEventScreenTouch.new()
+	event.index = _contact
+	event.position = get_viewport().get_final_transform() * position
+	event.pressed = pressed
+	event.canceled = canceled
+	Input.parse_input_event(event)
+	await _frames(3)
 
 
 func _capture() -> void:
