@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-view-sacred-first",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.27",
+      "title": "View the Sacred Site before choosing your army",
+      "summary": "When the Sacred clock is visible, tap it, then immediately tap Army. Your fighters keep their orders until you tap March.",
+      "changes": [
+        "On phones, a foundation left without a builder for a few seconds can show a one-time notice when other alerts are clear. Tap View to select it, then Send builder to resume work."
+      ]
+    },
+    {
       "id": "2026-12-17-workers-and-building",
       "date": "2026-12-17",
       "version": "0.5.0-beta.26",
