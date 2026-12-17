@@ -443,33 +443,32 @@ func _buy_timber() -> void:
 
 
 func _plan_farm() -> void:
-	# I2: one tap founds a Farm on the tidy ring around the Town Center / Mill
-	# (with Undo), like the House offer; the builder then farms it. Playtest: a
-	# second Farm from this button opened its ghost on the first one, "Blocked".
-	# Manual placement remains the fallback when no ring spot is free.
+	# Offer manual placement if the home ring is full or under attack.
 	if _playing() and ResourceManager.can_afford(0, BuildingData.get_building_cost(BuildingData.BuildingType.FARM, 0)):
 		var economy: TouchEconomy = TouchEconomy.of(_main)
-		var farmer: Villager = _free_farmer()
-		if economy != null and farmer != null and economy.place_farm_for(farmer, true):
-			_overview.show_feedback("Farm placed by the Town Center · its builder farms it.")
+		var farmer: Villager = _free_farmer(economy.home_town_center(0)) if economy != null else null
+		if farmer != null and economy.place_farm_for(farmer, true):
+			_overview.show_feedback("Farm requested by the Town Center." if NetworkSession.is_client() else "Farm placed by the Town Center · its builder farms it.")
 			_refresh()
 			return
 	_plan_building(BuildingData.BuildingType.FARM)
 
 
-## An idle worker first, else the free worker nearest a food drop-off.
-func _free_farmer() -> Villager:
+## Prefer idle workers, then minimize the walk home within each group.
+func _free_farmer(center: BuildingBase) -> Villager:
+	if center == null:
+		return null
 	var best: Villager = null
+	var best_idle: bool = false
 	var best_distance: float = INF
-	var center: Node2D = _main.get("_player_town_center") as Node2D
 	for worker: Villager in _own_workers():
 		if not _can_plan_with_worker(worker):
 			continue
-		if _worker_source(worker) == "idle":
-			return worker
-		var distance: float = worker.global_position.distance_to(center.global_position) if is_instance_valid(center) else 0.0
-		if distance < best_distance:
+		var idle: bool = _worker_source(worker) == "idle"
+		var distance: float = worker.global_position.distance_squared_to(center.global_position)
+		if (idle and not best_idle) or (idle == best_idle and distance < best_distance):
 			best_distance = distance
+			best_idle = idle
 			best = worker
 	return best
 
@@ -566,9 +565,8 @@ func _allocate_worker(source: String, destination: String) -> void:
 			diagnostics.call("record_event", "economy_reallocation", {"source": source, "destination": destination, "worker": str(worker.get_path()), "cargo": worker.carried_amount})
 		_refresh()
 	elif destination == "food" and bool(result.get("no_work", false)) and ResourceManager.can_afford(0, BuildingData.get_building_cost(BuildingData.BuildingType.FARM, 0)):
-		# H: no free food means the next step is a Farm. Found one on the tidy
-		# ring around the Town Center / Mill for this worker (he farms it when
-		# built); only when no ring spot is free fall back to manual placement.
+		# Keep the requested source. If home is blocked, go straight to the
+		# ghost instead of retrying with a worker from another job.
 		var farmer: Villager = _first_worker_from(source)
 		var economy: TouchEconomy = TouchEconomy.of(_main)
 		if farmer != null and economy != null and economy.place_farm_for(farmer):
@@ -576,7 +574,7 @@ func _allocate_worker(source: String, destination: String) -> void:
 			_refresh()
 		else:
 			_overview.show_feedback("No free food. Tap ground for a Farm.")
-			_plan_farm()
+			_plan_building(BuildingData.BuildingType.FARM)
 	else:
 		_overview.show_feedback(str(result.error), false)
 

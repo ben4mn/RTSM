@@ -15,7 +15,7 @@ extends Node2D
 ##   Town Center that is neither training nor researching (a small hourglass
 ##   ring above it only while that button is off screen).
 ## - Farm ring: `place_farm_for(worker)` puts a Farm on a tidy ring around the
-##   nearest Town Center / Mill for the "+ Food" button when no food is left.
+##   home Town Center for Workers > Farm, "+ Food" and exhausted food jobs.
 ## - Auto-reseed is on by default for the human seat (Farms are finite).
 ##
 ## Network: one ext command `back_to_work {ids}` (authority runs the same
@@ -202,7 +202,7 @@ func _remember_jobs() -> void:
 
 
 ## A food worker whose last berries, animal or Farm ran out (and nothing else
-## is in reach) founds a Farm by the nearest Town Center / Mill when wood
+## is in reach) founds a Farm by the home Town Center when wood
 ## allows, instead of standing idle. Only right after the work ended, so a
 ## villager the player deliberately parked is left alone.
 func _maybe_found_farm(worker: Villager, job: Dictionary) -> void:
@@ -245,12 +245,7 @@ func _maybe_found_farm(worker: Villager, job: Dictionary) -> void:
 
 func _place_for_seat(worker: Villager) -> void:
 	# Server seats other than 0: the same transaction, paid by that seat.
-	var anchors: Array = []
-	for entry: Variant in _buildings_of(worker.player_owner):
-		if is_instance_valid(entry) and entry is BuildingBase and (entry as BuildingBase).state == BuildingBase.State.ACTIVE \
-				and (entry as BuildingBase).has_method("is_drop_off_point") and bool((entry as BuildingBase).call("is_drop_off_point", "food")):
-			anchors.append(entry)
-	var site: Variant = find_site(BuildingData.BuildingType.FARM, worker.player_owner, anchors)
+	var site: Variant = _home_farm_site(worker.player_owner)
 	if site == null:
 		return
 	var map: Node2D = _map()
@@ -778,21 +773,32 @@ func _clutter_penalty(map: Node2D, tile: Vector2i, footprint: Vector2i) -> float
 #  Farm ring for "+ Food"
 # =============================================================================
 
-## Founds a Farm for `worker` on a ring around the nearest food drop-off
-## (Town Center or Mill). The worker builds it and then farms it.
+## Buildings are registered in spawn order. A new expansion or a worker's
+## nearby Resource Camp must not move the home ring to the front.
+func home_town_center(owner: int) -> BuildingBase:
+	for entry: Variant in _buildings_of(owner):
+		if not is_instance_valid(entry) or not entry is BuildingBase:
+			continue
+		var building := entry as BuildingBase
+		if building.player_owner == owner and building.building_type == BuildingData.BuildingType.TOWN_CENTER and building.state == BuildingBase.State.ACTIVE:
+			return building
+	return null
+
+
+func _home_farm_site(owner: int) -> Variant:
+	var home: BuildingBase = home_town_center(owner)
+	if home == null or home.bell_active or Garrison._armed_enemy_near(home, Garrison.ALL_CLEAR_RADIUS_TILES):
+		return null
+	# A blocked ring leaves the site up to the player. Passing an empty list
+	# would let find_site expand around existing Farms anywhere on the map.
+	return find_site(BuildingData.BuildingType.FARM, owner, [home])
+
+
+## The worker builds the Farm and then farms it.
 func place_farm_for(worker: Villager, offer_undo: bool = false) -> bool:
-	if not is_instance_valid(worker):
+	if not is_instance_valid(worker) or worker.player_owner != 0:
 		return false
-	var anchors: Array = []
-	for entry: Variant in _buildings_of(worker.player_owner):
-		if is_instance_valid(entry) and entry is BuildingBase and (entry as BuildingBase).state == BuildingBase.State.ACTIVE \
-				and (entry as BuildingBase).has_method("is_drop_off_point") and bool((entry as BuildingBase).call("is_drop_off_point", "food")):
-			anchors.append(entry)
-	if anchors.is_empty():
-		return false
-	anchors.sort_custom(func(a: Node2D, b: Node2D) -> bool:
-		return a.global_position.distance_squared_to(worker.global_position) < b.global_position.distance_squared_to(worker.global_position))
-	var site: Variant = find_site(BuildingData.BuildingType.FARM, worker.player_owner, anchors.slice(0, 2))
+	var site: Variant = _home_farm_site(worker.player_owner)
 	if site == null:
 		return false
 	return place_at(BuildingData.BuildingType.FARM, site as Vector2i, worker, offer_undo)
