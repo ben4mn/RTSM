@@ -1,22 +1,53 @@
 extends RefCounted
 ## Shared explanations for Settings and the in-match Field Guide.
 
-const ENTRIES: Array = [
-	# The newest verbs first, each in a breath.
-	["sacred", "Victory", "Destroy every enemy Town Center to win. From 12:00 the Sacred Site clock opens: keep a fighter in its ring with no enemy inside for 5:00. An empty or contested ring drains the held time."],
+static func entries() -> Array:
+	# Match rules stay latched while paused. In menu Settings, use the next
+	# skirmish's selections even if a previous match left player data behind.
+	var mode := GameManager.get_match_mode()
+	var limit := GameManager.get_match_population_limit()
+	if GameManager.current_state in [GameManager.GameState.PLAYING, GameManager.GameState.PAUSED]:
+		limit = GameManager.get_player_population_limit(0)
+	var feudal := SkirmishData.get_age_up_cost(2, limit, mode)
+	var castle := SkirmishData.get_age_up_cost(3, limit, mode)
+	var house: int = BuildingData.BUILDINGS[BuildingData.BuildingType.HOUSE].pop_provided
+	var siege: int = UnitData.UNITS[UnitData.UnitType.SIEGE].pop_cost
+	return [
+		["sacred", "Victory", _victory(mode)],
+		["move", "Move & waypoints", "Tap ground to move. Fighters engage enemies along the way. Double-tap ground to retreat. Hold ground to add a destination. A new tap or Stop clears the route."],
+		["age_up", "Age up", "Feudal Age costs %d food. Castle Age costs %d food and %d gold. Finish an Archery Range, Stable or Blacksmith first. Villager training continues as you advance." % [feudal.food, castle.food, castle.gold]],
+		["population", "Population & housing", "Each House adds %d housing up to the limit of %d per player. Siege Engines take %d spaces each. Other units take one. Paid queues reserve space." % [house, limit, siege]],
+	] + ORDERS
+
+
+static func _victory(mode: int) -> String:
+	var goal := "Destroy every enemy Town Center or hold the Sacred Site. "
+	var target := _clock(SkirmishData.get_sacred_target(mode))
+	if mode == SkirmishData.MatchMode.QUICK_CONTROL:
+		return goal + "In Control race, bank %s from the first capture. The clock runs even if you leave. Contesting pauses it. You keep your time if the site changes hands." % target
+	var wake := _clock(SkirmishData.get_sacred_wake_seconds(mode))
+	return goal + "From %s, keep a fighter in the ring and enemies out for %s. An unguarded or contested ring drains progress. Losing the site resets it." % [wake, target]
+
+
+static func _clock(seconds: float) -> String:
+	return "%d:%02d" % [int(seconds / 60.0), int(seconds) % 60]
+
+
+const ORDERS: Array = [
+	["attack", "March", "Select fighters. Tap the Sacred Site clock to view the ring, then March to send them there. They fight along the way."],
+	["army", "Recruit +", "Select fighters and tap Recruit + to train more. Rally new troops from all finished military buildings to Home, Army spot or Sacred. Army spot stays fixed as your army moves."],
+	["rally", "Rally a building", "Select a production building and tap ground, or hold the building and drag. Hold ground to add a rally stop. Tap a Town Center, then a visible resource to send new villagers gathering."],
+	["build", "Send builder", "Select an abandoned foundation and tap Send builder. An idle villager or, if needed, a gatherer resumes construction at no extra cost."],
 	["army", "Emergency levy", "From Feudal, tap Levy in Recruit + or at an idle Barracks to train one infantry unit for 200 food. You need less than 20 wood and fewer than 6 fighters, including queued troops. Regular training keeps its usual cost."],
 	["food", "Sheep & boar", "Sheep follow the Scout that finds them; bring it near a Town Center and they graze there. A boar fights back: lure it to the Town Center, then strike together."],
 	["research", "Research", "Each building has its own. Tap a tile on the building (under Tech on a small screen) or open Research on the rail. A ring over the building shows progress. Tap a running one twice to cancel; full refund."],
-	["age_up", "Age up", "Feudal Age costs 400 food. Castle Age costs 600 food and 150 gold, and needs an Archery Range, Stable or Blacksmith. Advancing takes time, but villagers keep training meanwhile."],
 	["bell", "Town bell", "Raided? Tap the bell on your Town Center, or Ring town bell under the alert. Villagers shelter inside and add arrows. Tap again for all clear."],
 	["garrison", "Garrison", "With soldiers selected, tap your Town Center or Watch Tower, then the Garrison offer. They heal inside. Out releases them."],
 	["repair", "Repair", "With villagers selected, tap your damaged building. Costs a little wood."],
-	["more", "Compact dock", "Tap the chevron, or double-tap the dock's background, to tuck orders into a small pill; tap the pill to bring them back. Double-tap the workers panel or the build menu to tuck it into its button. Tap the selected portrait for its name, health, role and current task. Icon tiles keep costs and progress visible."],
-	["rally", "Rally flag", "Select a production building, tap its flag, then tap ground. Or hold the building and drag to the spot, then release. Tap a visible resource to send newly trained villagers straight to gathering. Tap the flag again to cancel."],
-	["move", "Move & waypoints", "Tap ground to move selected units. Hold ground to append a waypoint. A fresh tap or Stop replaces the route; Clear queued destinations removes only pending stops. With a production building selected, hold ground to add rally stops for new units."],
-	["attack", "Attack-move", "Select armed units, tap the swords, then tap a destination. Or hold the destination and pull your finger down, then release. They fight enemies along the way. Tap a visible enemy to attack it directly. Scouts are unarmed."],
-	["select_area", "Select area", "Hold empty ground until the ring appears, then drag a box around your units and release. The Camera tray's dashed box does the same. A normal drag pans the map."],
-	["clear", "Clear selection", "Open Camera and tap Clear, or use the selection card cross, to deselect. This leaves existing unit orders running."],
+	["more", "Compact dock", "Double-tap the dock background to tuck orders into a pill. Tap the pill to bring them back. Double-tap the workers panel or the build menu to tuck it into its button. Tap the selected portrait for its name, health, role and current task. Icon tiles keep costs and progress visible."],
+	["attack", "Attack-move", "Select fighters, tap More, then Attack and a destination. Or hold the destination and pull your finger down, then release. They fight enemies along the way. Tap a visible enemy to attack it directly. Scouts are unarmed."],
+	["select_area", "Select area", "Hold empty ground until the ring appears, then drag a box around your units and release. A normal drag pans the map."],
+	["clear", "Clear selection", "Tap with two fingers or use Clear in the dock to deselect. Tap a selected building again to put it away. This leaves existing unit orders running."],
 	["build", "Build", "Select the villagers who should build, choose a building card: its ghost opens on clear ground in view. Tap Build under it (or the ghost itself) to build there; drag the ghost, or tap other ground, to move it first, and tap x to cancel. Green ground fits; red names the problem. After a House or Farm, +1 places another beside it; the Undo pill (top left, as for worker orders) takes a placement back with a full refund for a few seconds. With a mouse the ghost follows the cursor: click builds, Shift+click keeps building, right click cancels. Hold Build to pick House, Farm, Barracks or the last other building you placed without opening the menu; they always sit in that order. Every selected villager builds it; with none selected, the nearest free villager goes. The tile shows artwork and resource costs."],
 	["queue", "Recruitment & queue", "Tap a unit portrait to recruit one, or hold to queue. Food, wood and gold costs stay on the card. A gold seam shows active training progress; Queue shows paid units waiting their turn."],
 	["undo", "Undo worker orders", "After sending workers to Move, Gather or Build, a temporary Undo arrow appears for 10 real seconds, even for one worker. Tap it to restore their previous work or movement. Cargo and progress stay as they are. Unavailable old jobs stop safely. A later worker order replaces Undo. Solo pause does not extend the timer."],
@@ -24,7 +55,7 @@ const ENTRIES: Array = [
 	["queue", "Hold to recruit", "Hold a unit portrait to keep adding paid recruits while you can afford them. Release to stop. Drag away to cancel the hold; resources and housing limit purchases. Queue options expand for refunds."],
 	["gold", "Shrines", "Two shrines stand on the flank lanes, equally far from both towns. Bring any unit into a shrine's ring to take it; it pays 1 gold a second until the rival takes it back. Shrines never win the match. The minimap marks each with a small diamond: teal when it is yours, rust when the rival holds it."],
 	["gold", "Trade", "Build a distant Trade Post and train Traders there. They carry gold between the post and a Town Center; longer routes pay more. Protect the road. Select a paused Trader and tap your post to resume."],
-	["more", "More orders", "The chevron opens Stop, Stance, and Patrol or Idle workers. You can tap each choice. Optional hold: hold the chevron, slide to preview, release to choose."],
+	["more", "More orders", "Tap More for Move, Attack, Stop, Stance and Patrol or Idle workers. You can also hold More, slide to preview and release to choose."],
 	["stop", "Stop", "Stop selected units at their current position. Their stance still decides how they respond to nearby enemies."],
 	["stance", "Stance", "Aggro lets armed units pursue nearby enemies. Guard keeps them in place while fighting enemies within reach. The button always shows the current stance."],
 	["patrol", "Patrol", "Choose Patrol, then tap a destination. Selected armed units travel between their starting position and that point."],
@@ -33,8 +64,7 @@ const ENTRIES: Array = [
 	["base", "Home", "Return to your Town Center to recruit workers and Scouts. On desktop, press H."],
 	["view", "Camera", "Drag the battlefield to pan and pinch to zoom; tap the minimap to jump there. Double-tap the selection portrait to center the camera on your selection (Space on desktop). Hold, then drag, to box-select units."],
 	["pause", "Match menu", "Open Settings, the Guide or match options. Solo matches pause. Online matches keep running for both players."],
-	["info", "Information", "Tap Info to learn about selected units or buildings, including costs and blockers. Hold Age Up for requirements. Hold recruitment to add units; costs remain visible."],
-	["population", "Population & housing", "The counter shows living units plus paid queues / housing. Each unit takes 1. Each House adds 10 housing until the match maximum. Normal matches allow 80 per player; smaller custom matches keep their chosen maximum."],
+	["info", "Information", "Tap the selected portrait for details, costs and blockers. Hold Age Up for requirements. Hold recruitment to add units; costs remain visible."],
 	["food", "F · Food", "The apple and F mean food, used for workers, soldiers and age advancement. Workers carry gathered resources to a Town Center or Resource Camp."],
 	["wood", "W · Wood", "The log and W mean wood, used for buildings and equipment. House cards show the housing they can still add."],
 	["gold", "G · Gold", "The ingot and G mean gold, used for specialist units and advancement."],
