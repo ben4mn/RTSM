@@ -56,12 +56,12 @@ func _check_shortage(resource: String, point: Vector2, shortcut: String) -> void
 		return
 	var offer := "%s is running out · tap: next %s" % [resource.capitalize(), resource]
 	_lane.clear()
-	_lane.set_hints_held(true)
+	_lane.push("Town under attack", Color.WHITE, 4.0)
 	_hints.refresh()
 	expect(_lane.is_hint_waiting(offer), "unseen warning waits")
 	patch.remaining = 500
 	_hints.refresh()
-	_lane.set_hints_held(false)
+	_lane.dismiss("Town under attack")
 	expect(_lane.current_text().is_empty() and not _lane.is_hint_waiting(offer), "no shortcut for a warning the player never saw")
 
 	main._on_minimap_clicked(_worker.global_position)
@@ -85,7 +85,8 @@ func _check_shortage(resource: String, point: Vector2, shortcut: String) -> void
 	await get_tree().create_timer(4.25, true, false, true).timeout
 	expect(_lane.is_showing(shortcut) and is_instance_valid(panel) and panel.get_global_rect().encloses(bounds), "same target after the recorded delay at 1.5x")
 	var generation := _escort.get_command_generation()
-	await _tap(point)
+	await _touch(point, true)
+	await _touch(point, false)
 	expect(map.camera.position.is_equal_approx(home) and not main._placement_active, "camera goes to own crew without a Camp")
 	expect(_orders == 0 and _escort.is_selected and _escort.get_command_generation() == generation, "no army order or selection change")
 	await get_tree().create_timer(0.45, true, false, true).timeout
@@ -101,6 +102,21 @@ func _check_shortage(resource: String, point: Vector2, shortcut: String) -> void
 	_lane.push("Town under attack", Color.WHITE, 4.0, Callable(), ToastLane.Priority.HIGH)
 	expect(_lane.is_showing("Town under attack") and not _lane.is_hint_waiting(shortcut), "urgent alerts win and the shortcut never returns")
 	_lane.clear()
+	if resource == "wood":
+		patch.remaining = 1
+		_hints.refresh()
+		await get_tree().create_timer(0.2, true, false, true).timeout
+		patch.remaining = 500
+		_hints.refresh()
+		expect(_lane.is_showing(shortcut), "unanswered camera shortcut is visible")
+		if _lane.is_showing(shortcut):
+			var tween := _lane._live_pills()[0].get_meta("toast_tween") as Tween
+			tween.custom_step(EconomyHints.CREW_FOCUS_SECONDS + 0.1)
+			await get_tree().create_timer(0.95, true, false, true).timeout
+			expect(_lane.current_text().is_empty(), "unanswered shortcut expires without another poll")
+			await _touch(point, true)
+			expect(not map.selection_mgr._active_touch_indices.is_empty(), "the field owns a fresh press at the same spot")
+			await _touch(point, false, true)
 	fog.clear_vision_sources()
 	fog.refresh_visibility_now()
 	patch.remaining = 1
@@ -108,10 +124,10 @@ func _check_shortage(resource: String, point: Vector2, shortcut: String) -> void
 	expect(_worker.gather_target == null and not _hints.assess(resource).running_out, "terrain en route is not a worked patch")
 
 
-func _tap(point: Vector2) -> void:
-	for pressed: bool in [true, false]:
-		var touch := InputEventScreenTouch.new()
-		touch.pressed = pressed
-		touch.position = get_viewport().get_final_transform() * point
-		Input.parse_input_event(touch)
-		await get_tree().process_frame
+func _touch(point: Vector2, pressed: bool, canceled: bool = false) -> void:
+	var touch := InputEventScreenTouch.new()
+	touch.pressed = pressed
+	touch.canceled = canceled
+	touch.position = get_viewport().get_final_transform() * point
+	Input.parse_input_event(touch)
+	await get_tree().process_frame
