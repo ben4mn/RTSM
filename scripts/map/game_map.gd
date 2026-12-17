@@ -1815,6 +1815,26 @@ func get_nearest_resource_node(type: String, from: Vector2, player_id: int = -1,
 	return best_node
 
 
+## Local continuation after felling a tree. Only inspect visible neighboring
+## cells, in stable tile order. The worker checks one route before committing.
+func get_adjacent_wood(origin: Vector2i, from: Vector2, player_id: int, exclusions: Dictionary) -> ResourceNode:
+	var best: ResourceNode = null
+	var distance: float = INF
+	for y: int in range(origin.y - 1, origin.y + 2):
+		for x: int in range(origin.x - 1, origin.x + 2):
+			var tile := Vector2i(x, y)
+			if tile == origin or not is_tile_visible_to_player(tile, player_id):
+				continue
+			var tree := resource_nodes.get(tile) as ResourceNode
+			if tree == null or exclusions.has(tree.get_instance_id()) or not is_resource_target_valid(tree, "wood", player_id):
+				continue
+			var cost := from.distance_squared_to(tree.global_position)
+			if cost < distance:
+				best = tree
+				distance = cost
+	return best
+
+
 ## Path-aware resource recovery for autonomous villagers. At most twelve
 ## candidates are probed, and every route probe is itself bounded.
 func get_nearest_reachable_resource_node(

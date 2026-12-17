@@ -12,10 +12,8 @@ signal snapshots_broadcast(tick: int)
 ## Client: the authority refused one of our orders (also shown as a toast).
 signal command_rejected(reason: String)
 
-## Protocol11/catalog7 agrees on pacing and axis-safe stock. Terrain geometry stays
-## generator5 so existing solo saves can restore their original stock and clock.
-## Old clients reload before joining so simulation data stays identical.
-const PROTOCOL := 22
+## Require matching woodcutting behavior online. Terrain and solo saves are unchanged.
+const PROTOCOL := 23
 const MAP_CATALOG_VERSION := 7
 const DEFAULT_ENDPOINT := "wss://game.4mn.org/match"
 const MAX_CLIENT_PACKET := 8192
