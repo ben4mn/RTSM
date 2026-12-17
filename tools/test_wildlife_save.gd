@@ -21,15 +21,17 @@ func check(ok: bool, label: String) -> void:
 	if not ok: failures.append(label)
 
 
-func _wait_main() -> bool:
+func _wait_main(restoring: bool = false) -> bool:
 	main = null
 	for frame: int in 900:
 		await get_tree().process_frame
 		var scene: Node = get_tree().current_scene
 		if scene != null and scene.get("_building_placement") != null:
 			main = scene
-			# One more frame lets the deferred opening assignment run.
-			await get_tree().process_frame
+			# A new match needs its deferred assignments. A restored match is
+			# already running, so inspect it before its first simulation tick.
+			if not restoring:
+				await get_tree().process_frame
 			main.process_mode = Node.PROCESS_MODE_DISABLED
 			return true
 	check(false, "Main initialized within bounded frames")
@@ -149,11 +151,12 @@ func _run() -> void:
 	var carcass_id: int = carcass.wildlife_id
 	var carcass_stock: int = carcass.total_amount - 13
 	check(SoloSave.resume_match(), "the checkpoint resumes through the real Main lifecycle")
-	if not await _wait_main():
+	if not await _wait_main(true):
 		await _finish()
 		return
 
 	map = main.game_map
+	check(is_equal_approx(GameManager.game_time, data.manager.game_time), "wildlife checkpoint clock restored exactly")
 	director = WildlifeDirector.of(main)
 	check(director != null and director.nodes.size() == expected.size(), "every animal is restored exactly once: %d" % (director.nodes.size() if director != null else -1))
 	if director == null:
@@ -187,8 +190,15 @@ func _run() -> void:
 			sheep_workers += 1
 	check(sheep_workers == UnitData.get_starting_villager_count(), "the rival's villagers keep their sheep after the restore: %d" % sheep_workers)
 	check(map.is_resource_target_valid(restored_carcass, "food", 1) and not map.is_resource_target_valid(restored_carcass, "food", 0), "restored animals are registered harvestables with their ownership rule")
+	# Exercise the normal first frame separately from the controlled fight below.
+	check(GameManager.current_state == GameManager.GameState.PLAYING and not get_tree().paused, "resume starts unpaused")
+	var restored_time: float = GameManager.game_time
+	var restored_cooldown: float = restored_boar._bite_cooldown if restored_boar != null else 0.0
+	main.process_mode = Node.PROCESS_MODE_INHERIT
+	await get_tree().process_frame
+	main.process_mode = Node.PROCESS_MODE_DISABLED
+	check(GameManager.game_time > restored_time and restored_boar != null and restored_boar._bite_cooldown < restored_cooldown, "clock and boar cooldown advance on the first resumed frame")
 	# The restored fight simply continues.
-	GameManager.set_paused(false)
 	var hp_before: float = restored_hunter.hp if restored_hunter != null else 0.0
 	if restored_boar != null and restored_hunter != null:
 		for tick: int in 120:
