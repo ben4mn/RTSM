@@ -529,6 +529,48 @@ func _process_gathering(delta: float) -> void:
 
 		if carried_amount >= carry_capacity:
 			_find_and_go_to_dropoff()
+		elif gathered > 0 and carried_resource_type == "wood" and gather_target is ResourceNode:
+			var tree := gather_target as ResourceNode
+			if tree.remaining == 0 and tree.total_amount < carry_capacity:
+				_continue_small_wood_haul(tree)
+
+
+## A fringe tree can hold only two logs. Only the worker who actually felled it
+## may extend a trip, never a bystander chasing already depleted trees. If the
+## next cut isn't worthwhile, normal depletion delivers this load next think.
+func _continue_small_wood_haul(tree: ResourceNode) -> void:
+	if not queued_orders.is_empty() or _cargo.size() != 1 or _auto_recovering or _avoid_recovery_dropoff_danger:
+		return
+	var game_map := _find_resource_game_map()
+	if not _supports_service_positions(game_map) or not game_map.has_method("get_adjacent_wood"):
+		return
+	# Keep short trips to nearby camps and Town Centers responsive.
+	for depot: Node in get_tree().get_nodes_in_group("dropoff_buildings"):
+		if _dropoff_accepts_cargo(depot) and _building_work_distance(depot) <= 3.0 * MapData.TILE_WIDTH:
+			return
+	var next: Node2D = game_map.call("get_adjacent_wood", tree.tile_position, global_position, player_owner, _unreachable_resource_ids_until)
+	if next == null:
+		return
+	# Check the actual standing point, including any detour around other workers.
+	# Stay put when the next tree can already be reached from a free edge.
+	var route: PackedVector2Array
+	if global_position.distance_to(next.global_position) <= GATHER_APPROACH_DISTANCE and game_map.is_tile_walkable(game_map.world_to_tile(global_position)):
+		route = PackedVector2Array([global_position])
+	else:
+		route = _get_navigation_route(next.global_position, GATHER_APPROACH_DISTANCE)
+	route = _spread_service_route(next, route, GATHER_APPROACH_DISTANCE)
+	if route.is_empty() or route[-1].distance_to(next.global_position) > GATHER_APPROACH_DISTANCE or _service_route_length(route) > 2.0 * MapData.TILE_WIDTH:
+		return
+	var threats := _get_visible_recovery_threats()
+	if _position_is_threatened(next.global_position, threats) or _route_is_threatened(route, threats):
+		return
+	# command_gather resets navigation. Install this exact route afterwards,
+	# unless a gathering_started listener issued another order in the meantime.
+	var generation := get_command_generation()
+	if command_gather(next) and get_command_generation() == generation + 1:
+		_reserve_service_position(next, route[-1], "work")
+		path = route
+		path_index = 0
 
 
 func _harvest_from_target() -> int:
