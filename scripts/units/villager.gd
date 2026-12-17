@@ -1322,9 +1322,12 @@ func _move_for_recovery(route: PackedVector2Array) -> void:
 
 
 func _flee_to_safety() -> void:
+	_flee_from_threats(_get_visible_recovery_threats())
+
+
+func _flee_from_threats(threats: Array[Node2D]) -> void:
 	## Prefer completed defensive buildings. Never choose an unreachable facade
 	## or unfinished foundation as shelter, and penalize exposed arrival tiles.
-	var threats: Array[Node2D] = _get_visible_recovery_threats()
 	var candidates: Array[BuildingBase] = []
 	for building: Node in get_tree().get_nodes_in_group("buildings"):
 		if not is_instance_valid(building) or not building is BuildingBase:
@@ -1406,9 +1409,7 @@ func _get_refuge_world_path(building: BuildingBase, threats: Array[Node2D]) -> P
 			if building.tower_attack_damage > 0 and point.distance_to(building.global_position) > building.tower_attack_range:
 				continue
 			goals.append(point)
-	goals.sort_custom(func(a: Vector2, b: Vector2) -> bool:
-		return _refuge_point_score(a, threats) < _refuge_point_score(b, threats)
-	)
+	_sort_refuge_goals(goals, threats)
 	for point: Vector2 in goals.slice(0, MAX_RECOVERY_PATH_CHECKS):
 		var route: PackedVector2Array = _get_navigation_route(point, NAVIGATION_POINT_TOLERANCE)
 		if route.is_empty() or route[-1].distance_to(point) > NAVIGATION_POINT_TOLERANCE:
@@ -1419,11 +1420,23 @@ func _get_refuge_world_path(building: BuildingBase, threats: Array[Node2D]) -> P
 	return PackedVector2Array()
 
 
-func _refuge_point_score(point: Vector2, threats: Array[Node2D]) -> float:
-	var score: float = global_position.distance_to(point)
+func _sort_refuge_goals(goals: Array[Vector2], threats: Array[Node2D]) -> void:
+	if goals.size() < 2:
+		return
+	# Snapshot only this sort. Keep the original accumulation order and double
+	# precision, then sort the same points with the same strict tie comparison.
+	var positions := PackedVector2Array()
+	var radii := PackedFloat64Array()
 	for threat: Node2D in threats:
-		score += maxf(0.0, _recovery_threat_distance(threat) - point.distance_to(threat.global_position)) * 4.0
-	return score
+		positions.append(threat.global_position)
+		radii.append(_recovery_threat_distance(threat))
+	var scores: Dictionary[Vector2, float] = {}
+	for point: Vector2 in goals:
+		var score: float = global_position.distance_to(point)
+		for i: int in positions.size():
+			score += maxf(0.0, radii[i] - point.distance_to(positions[i])) * 4.0
+		scores[point] = score
+	goals.sort_custom(func(a: Vector2, b: Vector2) -> bool: return scores[a] < scores[b])
 
 
 func _get_visible_recovery_threats() -> Array[Node2D]:
@@ -1458,7 +1471,8 @@ func _process_recovery(delta: float) -> void:
 	if _recovery_check_timer <= 0.0:
 		_recovery_check_timer = RECOVERY_CHECK_INTERVAL
 		var threats: Array[Node2D] = _get_visible_recovery_threats()
-		_recovery_danger_present = _recovery_work_is_threatened(threats)
+		var in_danger := _position_is_threatened(global_position, threats)
+		_recovery_danger_present = in_danger or _recovery_work_is_threatened(threats)
 		if (
 			_recovery_waiting and _recovery_danger_present
 			and _recovery_damage_remaining <= 0.0 and _recovery_alternate_retry_remaining <= 0.0
@@ -1467,7 +1481,11 @@ func _process_recovery(delta: float) -> void:
 			_recovery_alternate_retry_remaining = RECOVERY_QUIET_SECONDS
 			if _try_resume_safer_resource(threats):
 				return
-		if _recovery_waiting and (
+		if _recovery_waiting and in_danger:
+			# The current-position check short-circuited both work lookups, so
+			# no path or resource callbacks could have changed visibility.
+			_flee_from_threats(threats)
+		elif _recovery_waiting and (
 			(_recovery_refuge != null and (not is_instance_valid(_recovery_refuge) or _recovery_refuge.state != BuildingBase.State.ACTIVE))
 			or _position_is_threatened(global_position, threats)
 		):
@@ -1528,8 +1546,6 @@ func _try_resume_safer_resource(threats: Array[Node2D]) -> bool:
 
 
 func _recovery_work_is_threatened(threats: Array[Node2D]) -> bool:
-	if _position_is_threatened(global_position, threats):
-		return true
 	if threats.is_empty():
 		return false
 	var work_position: Vector2 = global_position
