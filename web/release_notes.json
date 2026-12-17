@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-pinch-zoom",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.28",
+      "title": "Zoom without moving your building preview",
+      "summary": "In a browser, pinch to zoom while placing a building. The preview stays on the spot you chose. Lift both fingers, then drag the preview to move it.",
+      "changes": [
+        "In crowded fights, some damage numbers now drop out to keep others readable. Counter and charge damage take priority over ordinary hits.",
+        "The Sacred Site lesson now walks you through each tap. Tap Army to select your fighters, View Sacred to see the ring, then March to send them in.",
+        "While your fighters attack an enemy Town Center on screen, routine Sacred Site tips hide so you can see its health bar."
+      ]
+    },
+    {
       "id": "2026-12-17-view-sacred-first",
       "date": "2026-12-17",
       "version": "0.5.0-beta.27",

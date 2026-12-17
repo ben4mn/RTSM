@@ -11,6 +11,11 @@ enum Weapon { BLADE, HOOF, ARROW, STONE, TOOL }
 
 const MAX_PARTICLES: int = 220
 const MAX_TEXTS: int = 22
+const TEXT_PATCH_PX: float = 48.0
+const TEXT_RISE_PX: float = 20.0
+const TEXT_POP: float = 1.18
+const TEXT_OUTLINE: int = 3
+const CHARGE_PX: int = 17
 const MAX_SHOTS: int = 24
 const MAX_STUCK: int = 36
 const MAX_RINGS: int = 8
@@ -70,6 +75,15 @@ var _t_px := PackedFloat32Array()
 var _t_color := PackedColorArray()
 var _t_host := PackedInt64Array()
 var _t_bonus := PackedFloat32Array()
+# Indices and measured bounds are reused across hits and redraws.
+var _t_ink: Array[Rect2] = []
+var _t_boxes: Array[Rect2] = []
+var _t_order := PackedInt32Array()
+var _t_priority := PackedInt32Array()
+var _t_hidden := PackedByteArray()
+var _t_shown: int = 0
+var _t_layout_zoom: float = 0.0
+var _t_layout_reduced: bool = false
 var _t_next: int = 0
 var _t_live: int = 0
 
@@ -179,6 +193,7 @@ func _init() -> void:
 	_p_size.resize(MAX_PARTICLES); _p_phys.resize(MAX_PARTICLES); _p_c0.resize(MAX_PARTICLES); _p_c1.resize(MAX_PARTICLES); _p_hard.resize(MAX_PARTICLES)
 	_t_text.resize(MAX_TEXTS); _t_pos.resize(MAX_TEXTS); _t_age.resize(MAX_TEXTS); _t_life.resize(MAX_TEXTS); _t_amount.resize(MAX_TEXTS)
 	_t_px.resize(MAX_TEXTS); _t_color.resize(MAX_TEXTS); _t_host.resize(MAX_TEXTS); _t_bonus.resize(MAX_TEXTS)
+	_t_ink.resize(MAX_TEXTS); _t_boxes.resize(MAX_TEXTS); _t_order.resize(MAX_TEXTS); _t_priority.resize(MAX_TEXTS); _t_hidden.resize(MAX_TEXTS)
 	_s_from.resize(MAX_SHOTS); _s_to.resize(MAX_SHOTS); _s_age.resize(MAX_SHOTS); _s_flight.resize(MAX_SHOTS); _s_arc.resize(MAX_SHOTS); _s_kind.resize(MAX_SHOTS); _s_host.resize(MAX_SHOTS)
 	_k_pos.resize(MAX_STUCK); _k_angle.resize(MAX_STUCK); _k_age.resize(MAX_STUCK); _k_life.resize(MAX_STUCK); _k_host.resize(MAX_STUCK)
 	_r_pos.resize(MAX_RINGS); _r_age.resize(MAX_RINGS); _r_life.resize(MAX_RINGS); _r_radius.resize(MAX_RINGS)
@@ -562,7 +577,11 @@ func _process_fx(delta: float) -> void:
 		air_dirty = true
 	if _t_live > 0:
 		_step_pool(_t_age, _t_life, delta)
-		_t_live = _count_live(_t_age, _t_life)
+		var remaining: int = _count_live(_t_age, _t_life)
+		if remaining != _t_live:
+			_t_live = remaining
+			_t_shown = 0
+			_t_layout_zoom = 0.0
 		air_dirty = true
 	if _s_live > 0:
 		_step_shots(delta)
@@ -736,42 +755,112 @@ func _ring(position: Vector2, radius: float, life: float) -> void:
 func _number(host: int, position: Vector2, amount: float, color: Color, px: float, merge_window: float = 0.3, gain: bool = false) -> void:
 	if not on_screen(position, 10.0):
 		return
-	# Rapid hits on one target merge into one rising figure instead of a stack.
-	for i: int in MAX_TEXTS:
-		if _t_host[i] == host and _t_age[i] < minf(merge_window, _t_life[i]):
-			_t_amount[i] += amount
-			_t_text[i] = _format_number(_t_amount[i], _t_bonus[i])
-			_t_age[i] = minf(_t_age[i], 0.06)
-			return
-	# Dense melees: a few figures per patch of ground say "a fight is going
-	# badly here" better than forty overlapping ones.
-	var crowd: int = 0
-	for i: int in MAX_TEXTS:
-		if _t_age[i] < _t_life[i] and _t_pos[i].distance_squared_to(position) < 3600.0:
-			crowd += 1
-	if crowd >= 3:
-		return
+	# Keep a few candidates per screen patch. A counter or charge is marked
+	# AFTER the HP change, so let a new hit replace the weakest ordinary one.
 	var slot: int = -1
-	var oldest: float = -1.0
+	var weakest: int = -1
+	var nearby: int = -1
+	var crowd: int = 0
+	var radius: float = TEXT_PATCH_PX / _zoom
 	for n: int in MAX_TEXTS:
 		var i: int = (_t_next + n) % MAX_TEXTS
 		if _t_age[i] >= _t_life[i]:
-			slot = i
-			break
-		if _t_age[i] > oldest:
-			oldest = _t_age[i]
-			slot = i
+			if slot < 0:
+				slot = i
+			continue
+		if _t_host[i] == host and _t_age[i] < merge_window:
+			_t_amount[i] += amount
+			_t_pos[i] = position
+			_t_age[i] = minf(_t_age[i], 0.06)
+			_refresh_number(i)
+			return
+		if weakest < 0 or _t_priority[i] < _t_priority[weakest]:
+			weakest = i
+		if _t_pos[i].distance_squared_to(position) < radius * radius:
+			crowd += 1
+			if nearby < 0 or _t_priority[i] < _t_priority[nearby]:
+				nearby = i
+	if crowd >= 3:
+		slot = nearby
+	elif slot < 0:
+		slot = weakest
+	if _t_age[slot] >= _t_life[slot]:
+		_t_live += 1
+	elif not gain and (_t_bonus[slot] != 1.0 or _t_px[slot] >= CHARGE_PX):
+		return
 	_t_next = (slot + 1) % MAX_TEXTS
 	_t_host[slot] = host
 	_t_amount[slot] = amount
 	_t_bonus[slot] = -1.0 if gain else 1.0  # Negative marks a gain ("+n").
-	_t_text[slot] = _format_number(amount, _t_bonus[slot])
-	_t_pos[slot] = position + Vector2(_rng.randf_range(-7.0, 7.0), 0.0)
+	# Freeze the visible impact point. Never follow an actor into fog.
+	_t_pos[slot] = position
 	_t_age[slot] = 0.0
 	_t_life[slot] = 0.85
 	_t_px[slot] = px
 	_t_color[slot] = color
-	_t_live = maxi(1, _t_live + 1)
+	_refresh_number(slot)
+
+
+func _refresh_number(i: int) -> void:
+	_t_text[i] = _format_number(_t_amount[i], _t_bonus[i])
+	# Gold, charged counters, counters, charges, ordinary hits. Use damage
+	# within each class, without letting a large building total bury a counter.
+	var tier: int = 1 if _t_px[i] >= CHARGE_PX else 0
+	if _t_bonus[i] > 1.0:
+		tier += 2
+	elif _t_bonus[i] < 0.0:
+		tier = 4
+	# A one-point tie break keeps an already visible hit ahead of a new equal hit.
+	_t_priority[i] = (tier * 1000 + mini(999, roundi(_t_amount[i]))) * 2
+	_t_hidden[i] = 0
+	_t_ink[i] = Rect2() # Measure the final text once, after any promotions.
+	_t_layout_zoom = 0.0
+
+
+func _layout_numbers(font: Font, reduced: bool) -> void:
+	if _t_layout_zoom == _zoom and _t_layout_reduced == reduced:
+		return
+	_t_layout_zoom = _zoom
+	_t_layout_reduced = reduced
+	var count: int = 0
+	for i: int in MAX_TEXTS:
+		if _t_hidden[i] or _t_age[i] >= _t_life[i]:
+			continue
+		var j: int = count
+		while j > 0 and _t_priority[_t_order[j - 1]] < _t_priority[i]:
+			_t_order[j] = _t_order[j - 1]
+			j -= 1
+		_t_order[j] = i
+		count += 1
+	# Reserve the entire animation, outline included. A shrinking pop or a
+	# rising baseline mustn't make suppressed hits blink back into a melee.
+	# Pan moves all anchors equally and doesn't invalidate these rectangles.
+	var peak: float = 1.0 if reduced else TEXT_POP
+	var rise: float = 0.0 if reduced else TEXT_RISE_PX
+	_t_shown = 0
+	for n: int in count:
+		var i: int = _t_order[n]
+		if _t_ink[i].size.x == 0.0:
+			var px: int = roundi(_t_px[i])
+			var size: Vector2 = font.get_string_size(_t_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, px)
+			_t_ink[i] = Rect2(Vector2(-size.x * 0.5, -font.get_ascent(px)), size)
+		var ink: Rect2 = _t_ink[i].grow(TEXT_OUTLINE + 1.0)
+		var box := Rect2(_t_pos[i] * _zoom + ink.position * peak, ink.size * peak)
+		box = box.grow_individual(0.0, rise, 0.0, 0.0)
+		var clear: bool = true
+		for j: int in _t_shown:
+			if box.intersects(_t_boxes[j]):
+				clear = false
+				break
+		if clear:
+			_t_priority[i] |= 1
+			_t_boxes[_t_shown] = box
+			_t_order[_t_shown] = i
+			_t_shown += 1
+		else:
+			# Keep the reading available for a merge, never resurface stale text.
+			_t_hidden[i] = 1
+			_t_priority[i] &= ~1
 
 
 func _format_number(amount: float, bonus: float) -> String:
@@ -787,11 +876,12 @@ func _mark_heavy(host: int) -> void:
 	## The freshest figure on `host` becomes a big one (a Charge landed).
 	for i: int in MAX_TEXTS:
 		if _t_host[i] == host and _t_age[i] < minf(0.3, _t_life[i]):
-			_t_px[i] = maxf(_t_px[i], 21.0)
+			_t_px[i] = CHARGE_PX
 			if _t_bonus[i] <= 1.0:
 				_t_color[i] = Color("fff0c4")
 			_t_life[i] = maxf(_t_life[i], 1.1)
 			_t_age[i] = 0.0
+			_refresh_number(i)
 			return
 
 
@@ -799,10 +889,10 @@ func _mark_counter(host: int, bonus: float) -> void:
 	for i: int in MAX_TEXTS:
 		if _t_host[i] == host and _t_age[i] < minf(0.3, _t_life[i]):
 			_t_bonus[i] = bonus
-			_t_text[i] = _format_number(_t_amount[i], bonus)
-			_t_px[i] = 17.0
+			_t_px[i] = maxf(_t_px[i], 15.0)
 			_t_color[i] = Color("ffd166")
-			_t_life[i] = 1.05
+			_t_life[i] = maxf(_t_life[i], 1.05)
+			_refresh_number(i)
 			return
 
 
@@ -995,21 +1085,22 @@ func _draw_air() -> void:
 	var font: Font = ThemeDB.fallback_font
 	if font == null:
 		return
+	var reduced: bool = GameManager.reduced_motion
+	_layout_numbers(font, reduced)
 	var inverse: float = 1.0 / _zoom
-	for i: int in MAX_TEXTS:
-		if _t_age[i] >= _t_life[i]:
-			continue
+	for n: int in _t_shown:
+		var i: int = _t_order[n]
 		var t: float = _t_age[i] / _t_life[i]
-		var rise: float = 0.0 if GameManager.reduced_motion else (1.0 - (1.0 - t) * (1.0 - t)) * 26.0
-		var pop: float = 1.0 if GameManager.reduced_motion else 1.0 + 0.45 * maxf(0.0, 1.0 - _t_age[i] / 0.12)
+		var rise: float = 0.0 if reduced else (1.0 - (1.0 - t) * (1.0 - t)) * TEXT_RISE_PX
+		var pop: float = 1.0 if reduced else 1.0 + (TEXT_POP - 1.0) * maxf(0.0, 1.0 - _t_age[i] / 0.12)
 		var alpha: float = clampf((1.0 - t) / 0.35, 0.0, 1.0)
-		var px: int = int(round(_t_px[i]))
+		var px: int = roundi(_t_px[i])
 		var text: String = _t_text[i]
-		var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+		var baseline := Vector2(_t_ink[i].position.x, 0.0)
 		# Constant on-screen size at every zoom keeps figures legible on a phone.
 		_air.draw_set_transform(_t_pos[i] + Vector2(0.0, -rise * inverse), 0.0, Vector2(inverse, inverse) * pop)
-		_air.draw_string_outline(font, Vector2(-width * 0.5, 0.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, 4, Color(0.05, 0.07, 0.08, 0.85 * alpha))
-		_air.draw_string(font, Vector2(-width * 0.5, 0.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(_t_color[i], alpha))
+		_air.draw_string_outline(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, TEXT_OUTLINE, Color(0.05, 0.07, 0.08, 0.85 * alpha))
+		_air.draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(_t_color[i], alpha))
 	_air.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

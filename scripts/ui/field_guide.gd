@@ -35,7 +35,7 @@ static func _clock(seconds: float) -> String:
 
 
 const ORDERS: Array = [
-	["attack", "March", "Select fighters and tap the Sacred Site clock to view the ring. You can also tap the clock first, then immediately tap Army. Tap March to send the selected fighters to the ring. They fight along the way."],
+	["attack", "March", "Tap Army once to select fighters. Tap View Sacred on the top bar, then March. If the Sacred clock is already visible, you can tap it first, then immediately tap Army and March. Fighters engage enemies on the way."],
 	["army", "Recruit +", "Select fighters and tap Recruit +. In solo matches, hold a unit portrait to queue more. Release to stop. Rally new troops from all finished military buildings to Home, Army spot or Sacred. Army spot stays fixed as your army moves."],
 	["rally", "Rally a building", "Select a production building and tap ground, or hold the building and drag. Hold ground to add a rally stop. Tap a Town Center, then a visible resource to send new villagers gathering."],
 	["build", "Send builder", "Select an abandoned foundation. On a phone, you can also tap View on the builder notice to select it. Tap Send builder to resume construction with an idle villager or, if needed, a gatherer at no extra cost."],
