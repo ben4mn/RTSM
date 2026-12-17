@@ -114,42 +114,49 @@ func _fit_panel_to_size(viewport_size: Vector2, safe_area: Rect2 = Rect2(), web_
 			elif safe_bounds.end.y - web_tools_clearance >= 200.0:
 				target_size.y = minf(target_size.y, safe_bounds.end.y - web_tools_clearance - 8.0)
 				panel_center.y = web_tools_clearance + (safe_bounds.end.y - web_tools_clearance) * 0.5
+	var margin: MarginContainer = panel.get_node("Margin")
+	var vbox: VBoxContainer = margin.get_node("VBox")
+	var button_row: BoxContainer = vbox.get_node("ButtonRow")
+	# On phones the footer is still under the player's last recruit/army taps.
+	# Put actions just after the outcome, leaving only the breakdown below.
+	vbox.move_child(button_row, time_label.get_index() + 1 if compact else -1)
+	vbox.get_node("Spacer").visible = not compact
+	var centered := Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
+	button_row.size_flags_vertical = centered if compact else Control.SIZE_FILL
+	_debrief_label.size_flags_vertical = centered if compact else Control.SIZE_FILL
+	var tight: bool = target_size.y < 320.0
+	var style: StyleBox = panel.get_theme_stylebox("panel")
+	style.content_margin_top = 4.0 if tight else (KingdomTheme.SPACE_S if compact else KingdomTheme.SPACE_L)
+	style.content_margin_bottom = style.content_margin_top
+	stats_container.add_theme_constant_override("separation", 0 if tight else 4)
+	vbox.get_node("Separator").visible = not tight
+	time_label.add_theme_constant_override("line_spacing", 0 if tight else 3)
+	_debrief_label.add_theme_constant_override("line_spacing", 0 if tight else 3)
+	var show_scores: bool = not _online_result and (not compact or not _debrief_label.visible) and not (tight and rematch_button.visible)
+	score_bar.visible = show_scores
+	vbox.get_node("Separator2").visible = show_scores
+	margin.add_theme_constant_override("margin_left", 14 if compact else 24)
+	margin.add_theme_constant_override("margin_right", 14 if compact else 24)
+	var padding: int = 0 if tight else (3 if compact else 20)
+	margin.add_theme_constant_override("margin_top", padding)
+	margin.add_theme_constant_override("margin_bottom", padding)
+	vbox.add_theme_constant_override("separation", 0 if tight else (2 if compact else 12))
+	button_row.add_theme_constant_override("separation", 4 if compact or rematch_button.visible else 10)
+	result_label.add_theme_font_size_override("font_size", 20 if tight else (24 if compact else 36))
+	_debrief_label.add_theme_font_size_override("font_size", 12 if tight else (13 if compact else 14))
+	time_label.add_theme_font_size_override("font_size", 12 if compact else 14)
+	player_score_label.add_theme_font_size_override("font_size", 16 if compact else 20)
+	ai_score_label.add_theme_font_size_override("font_size", 16 if compact else 20)
+	for action: Button in [play_again_button, main_menu_button, report_button, rematch_button]:
+		action.add_theme_font_size_override("font_size", 16 if compact or rematch_button.visible else 18)
+
+	# Fit after updating minimum sizes, including when browser controls return.
 	var center_offset: Vector2 = panel_center - viewport_size * 0.5
 	panel.custom_minimum_size = target_size
 	panel.offset_left = center_offset.x - target_size.x * 0.5
 	panel.offset_right = center_offset.x + target_size.x * 0.5
 	panel.offset_top = center_offset.y - target_size.y * 0.5
 	panel.offset_bottom = center_offset.y + target_size.y * 0.5
-	var margin: MarginContainer = panel.get_node("Margin")
-	var vbox: VBoxContainer = margin.get_node("VBox")
-	var button_row: BoxContainer = vbox.get_node("ButtonRow")
-	# Leave the full action row and the lesson intact beneath the web toolbar.
-	var tight: bool = rematch_button.visible and target_size.y < 320.0
-	var style: StyleBox = panel.get_theme_stylebox("panel")
-	style.content_margin_top = 4.0 if tight else KingdomTheme.SPACE_L
-	style.content_margin_bottom = style.content_margin_top
-	stats_container.add_theme_constant_override("separation", 0 if tight else 4)
-	vbox.get_node("Separator").visible = not tight
-	time_label.add_theme_constant_override("line_spacing", 0 if tight else 3)
-	_debrief_label.add_theme_constant_override("line_spacing", 0 if tight else 3)
-	var show_scores: bool = not tight and not _online_result and (not compact or _debrief_label == null or not _debrief_label.visible)
-	score_bar.visible = show_scores
-	vbox.get_node("Separator2").visible = show_scores
-	margin.add_theme_constant_override("margin_left", 14 if compact else 24)
-	margin.add_theme_constant_override("margin_right", 14 if compact else 24)
-	var padding: int = 2 if tight else (5 if compact else 20)
-	margin.add_theme_constant_override("margin_top", padding)
-	margin.add_theme_constant_override("margin_bottom", padding)
-	vbox.add_theme_constant_override("separation", 0 if tight else (2 if compact else 12))
-	button_row.add_theme_constant_override("separation", 4 if compact or rematch_button.visible else 10)
-	result_label.add_theme_font_size_override("font_size", 20 if tight else (24 if compact else 36))
-	if _debrief_label:
-		_debrief_label.add_theme_font_size_override("font_size", 12 if compact else 14)
-	time_label.add_theme_font_size_override("font_size", 12 if compact else 14)
-	player_score_label.add_theme_font_size_override("font_size", 16 if compact else 20)
-	ai_score_label.add_theme_font_size_override("font_size", 16 if compact else 20)
-	for action: Button in [play_again_button, main_menu_button, report_button, rematch_button]:
-		action.add_theme_font_size_override("font_size", 16 if compact or rematch_button.visible else 18)
 
 
 func _get_safe_area_rect(viewport_size: Vector2) -> Rect2:
