@@ -358,7 +358,6 @@ func _ready() -> void:
 	_create_military_buttons()
 	_create_unit_command_buttons()
 	_create_notification_feed()
-	_create_hotkey_panel()
 	_create_secondary_surface_controls()
 	_create_compact_dock_controls()
 	_create_sacred_site_label()
@@ -2964,7 +2963,7 @@ func _get_age_up_preview(next_age: int) -> String:
 		var requirement: String = TechData.describe_age_requirement(next_age)
 		if not requirement.is_empty():
 			lines.append("%s (%s)" % [requirement, "ready" if gm.is_age_requirement_met(0, next_age) else "missing"])
-	lines.append("Takes %d seconds in your Town Center, which trains nothing meanwhile. Cancel there for a full refund. Unlocks buildings, recruitment and research." % ceili(TechData.get_research_time(TechData.age_research_id(next_age))))
+	lines.append("Takes %d seconds in your Town Center. Villager training continues. Cancel there for a full refund. Unlocks buildings, recruitment and research." % ceili(TechData.get_research_time(TechData.age_research_id(next_age))))
 	# Find buildings that unlock at this age
 	var new_buildings: PackedStringArray = PackedStringArray()
 	for key in BuildingData.BUILDINGS:
@@ -5058,8 +5057,8 @@ func _refresh_advisory_hold() -> void:
 # --- Hotkey Reference Panel ---
 
 func _create_hotkey_panel() -> void:
-	var root_ctrl: Control = $Root
 	_hotkey_panel = PanelContainer.new()
+	_hotkey_panel.theme = ($Root as Control).theme
 	_hotkey_panel.add_theme_stylebox_override("panel", FieldStyle.surface(16))
 	_hotkey_panel.set_anchors_preset(Control.PRESET_CENTER)
 	_hotkey_panel.offset_left = -180
@@ -5078,7 +5077,7 @@ func _create_hotkey_panel() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vbox.add_child(title)
 	# Ordinary tap-access rows teach symbols without a hover or long press.
-	for entry: Array in preload("res://scripts/ui/field_guide.gd").ENTRIES:
+	for entry: Array in preload("res://scripts/ui/field_guide.gd").entries():
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		row.custom_minimum_size.y = 48
@@ -5150,20 +5149,21 @@ func _create_hotkey_panel() -> void:
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.mouse_force_pass_scroll_events = false
 	outer.add_child(scroll)
 	var hold_help := Label.new()
 	hold_help.text = "Hold recruitment to queue; release to stop. Hold Age Up for requirements.\nHold More, slide to preview, release to choose.\nReturn to the center or outside to cancel.\nInfo opens these explanations by tapping.\nDisable hold shortcuts in Settings."
+	hold_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hold_help.add_theme_font_size_override("font_size", 12)
 	vbox.add_child(hold_help)
 	scroll.add_child(vbox)
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hotkey_panel.add_child(outer)
-	root_ctrl.add_child(_hotkey_panel)
+	add_child(_hotkey_panel)
 
 
 func _toggle_hotkey_panel() -> void:
-	if _hotkey_panel:
-		_set_secondary_surface(SecondarySurface.NONE if _secondary_surface == SecondarySurface.HELP else SecondarySurface.HELP)
+	_set_secondary_surface(SecondarySurface.NONE if _secondary_surface == SecondarySurface.HELP else SecondarySurface.HELP)
 
 
 # --- Sacred Site Timer ---
@@ -5755,6 +5755,14 @@ func _set_secondary_surface(surface: SecondarySurface, preserve_queue_scroll: bo
 		_refresh_selection_type_chips()
 	if _advanced_command_panel:
 		_advanced_command_panel.visible = _advanced_commands_open and not _hold_chooser_active and _unit_commands_authorized
+	if surface == SecondarySurface.HELP:
+		# The HUD enters the tree before the match rules are initialized.
+		if not _hotkey_panel:
+			_create_hotkey_panel()
+			_layout_secondary_cards()
+		# Hit testing follows tree order. Other sheets can raise the shield
+		# after startup, so put the Guide above it on every open.
+		move_child(_hotkey_panel, -1)
 	if _hotkey_panel:
 		_hotkey_panel.visible = surface == SecondarySurface.HELP
 		_hotkey_panel.z_index = 120 if _ui_modal_state == UIModalState.PAUSE_MENU else 60
@@ -5843,7 +5851,6 @@ func _create_secondary_surface_controls() -> void:
 		_selection_info_button.add_theme_stylebox_override(style_name, StyleBoxEmpty.new())
 	_selection_info_button.pressed.connect(_show_selection_information)
 	$Root.add_child(_selection_info_button)
-	_hotkey_panel.z_index = 60
 	_attach_hud_hold(_unit_more_button, _selection_information, _more_hold_choices)
 	_more_hold = _unit_more_button.get_meta("hud_hold_control")
 	# The last worker can die between More down and up. Hide Build immediately

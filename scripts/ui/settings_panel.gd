@@ -190,12 +190,14 @@ func _show_section(index: int) -> void:
 
 func _build_guide() -> void:
 	_note("Tap any icon to learn its action. Tap again to fold it away.")
-	for entry: Array in preload("res://scripts/ui/field_guide.gd").ENTRIES:
+	for entry: Array in preload("res://scripts/ui/field_guide.gd").entries():
 		var column := VBoxContainer.new()
 		column.name = "Guide_" + str(entry[0])
 		_body.add_child(column)
 		var button := Button.new()
 		button.name = "LearnButton"
+		# Let the ScrollContainer cancel a row tap when it turns into a swipe.
+		button.mouse_filter = Control.MOUSE_FILTER_PASS
 		button.theme = theme
 		CommandIcons.apply(button, entry[0], "Learn: " + str(entry[1]), entry[1])
 		# Guide rows are disclosure fields: same soft shape as every dropdown.

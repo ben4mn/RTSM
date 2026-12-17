@@ -12,8 +12,8 @@ signal snapshots_broadcast(tick: int)
 ## Client: the authority refused one of our orders (also shown as a toast).
 signal command_rejected(reason: String)
 
-## Send builder and private foundation staffing require matching peers.
-const PROTOCOL := 25
+## Keep peers on the same release as the Easy Sacred Site regroup changes.
+const PROTOCOL := 26
 const MAP_CATALOG_VERSION := 7
 const DEFAULT_ENDPOINT := "wss://game.4mn.org/match"
 const MAX_CLIENT_PACKET := 8192
