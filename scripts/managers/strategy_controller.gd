@@ -42,7 +42,12 @@ func setup(main: Node, hud: CanvasLayer, map: Node2D) -> void:
 	_hud = hud
 	_map = map
 	_overview = hud.call("setup_strategy_overview") as StrategyOverview
-	_overview.army_selection_needed = _army_selection_needed
+	_overview.army_roster = _army_roster
+	_map.selection_mgr.selection_changed.connect(_overview.refresh_army_cue.unbind(1))
+	_map.get_node("UnitsContainer").child_entered_tree.connect(func(unit: Node) -> void:
+		# Main and the guest append the new unit to their rosters after add_child.
+		if unit is UnitBase and unit.player_owner == 0 and is_instance_valid(_overview):
+			_overview.refresh_army_cue.call_deferred())
 	_overview.scouts_requested.connect(_select_scouts)
 	_overview.allocation_requested.connect(_allocate_worker)
 	_overview.repeat_requested.connect(_set_repeat)
@@ -81,14 +86,18 @@ func _playing() -> bool:
 	return is_instance_valid(_main) and GameManager.current_state == GameManager.GameState.PLAYING
 
 
-func _army_selection_needed(repeat: bool) -> bool:
+func _army_roster() -> Dictionary:
 	# Use the same eligibility as Select fighters. The badge snapshot can be
 	# 350 ms old, long enough to miss both taps of a quick change of target.
 	var selected: Array = _map.selection_mgr.selected
+	var fighters := 0
+	var missing := false
 	for entry: Variant in (_main.get("_player_units") as Array)[0]:
-		if _main.call("_is_live_owned_fighter", entry) and (not repeat or entry not in selected):
-			return true
-	return false
+		if _main.call("_is_live_owned_fighter", entry):
+			fighters += 1
+			if entry not in selected:
+				missing = true
+	return {"fighters": fighters, "missing": missing}
 
 
 func _commandable_scout(entry: Variant) -> bool:
