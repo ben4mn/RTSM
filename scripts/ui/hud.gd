@@ -3713,22 +3713,30 @@ func _on_cancel_queue_pressed(index: int) -> void:
 		cancel_queue_requested.emit(_selected_building_ref, index)
 
 
+func _selected_production_queue() -> ProductionQueue:
+	if not _is_human_owned_building(_selected_building_ref):
+		return null
+	return (_selected_building_ref as BuildingBase).get_production_queue() as ProductionQueue
+
+
+# Hold quotes and short taps resolve against the same live queue. Undo may
+# refund the active order, but a grouped tile may only refund waiting units.
+func _refund_index(queue: ProductionQueue, unit_type: int) -> int:
+	if unit_type == -1:
+		return queue.get_queue_size() - 1
+	return queue.queue.find(unit_type, 1 if queue.is_training else 0)
+
+
 func _on_cancel_queued_unit_pressed(unit_type: int) -> void:
-	# The queue may advance or reorder while the user is holding the button.
-	# Resolve the first currently queued (non-training) unit of this type now.
-	for index in range(_last_queue_items.size()):
-		var item: Variant = _last_queue_items[index]
-		if not (item is Dictionary) or bool((item as Dictionary).get("is_training", false)):
-			continue
-		if int((item as Dictionary).get("unit_type", -1)) == unit_type:
+	var queue := _selected_production_queue()
+	if queue != null:
+		var index := _refund_index(queue, unit_type)
+		if index >= 0:  # -1 sent to a producer means Clear, never "not found".
 			_on_cancel_queue_pressed(index)
-			return
 
 
 func _on_clear_last_queue_pressed() -> void:
-	if _last_queue_items.is_empty():
-		return
-	_on_cancel_queue_pressed(_last_queue_items.size() - 1)
+	_on_cancel_queued_unit_pressed(-1)
 
 
 func _on_clear_all_queue_pressed() -> void:
@@ -3816,7 +3824,9 @@ func _update_train_buttons(trainable_units: Array) -> void:
 	var viewport_size_for_cards: Vector2 = get_viewport().get_visible_rect().size
 	var compact_producer: bool = _is_town_center_production_context() or minf(viewport_size_for_cards.x, viewport_size_for_cards.y) <= 520.0
 	var compact_town_center: bool = _is_town_center_production_context() and compact_producer
-	_train_buttons_container.add_theme_constant_override("separation", 2 if compact_town_center else 8)
+	# Keep both infantry prices beside Tech even on the narrowest phone.
+	var compact_barracks := compact_producer and _selected_building_ref is BuildingBase and (_selected_building_ref as BuildingBase).building_type == BuildingData.BuildingType.BARRACKS
+	_train_buttons_container.add_theme_constant_override("separation", 2 if compact_town_center or compact_barracks else 8)
 	var child_index := 0
 	for ut: int in desired_unit_types:
 		var unit_name: String = UnitData.get_unit_name(ut, 0)
@@ -4346,6 +4356,8 @@ func _update_research_buttons(building_ref: Node2D) -> void:
 		var blocked_reason: String = str(action.get("disabled_reason", ""))
 		# Card-sized reason: "Need Feudal", "Need 50G +", "Busy".
 		var blocked_short: String = "Busy" if str(action.get("reason", "")) == "building_busy" else blocked_reason.trim_suffix(" Age")
+		if action_id == EmergencyLevy.ACTION:
+			blocked_short = EmergencyLevy.short_reason(blocked_reason)
 		var status_line: String = " · ".join(costs)
 		# Cancelling takes two separate taps: the first arms the card.
 		var cancel_armed: bool = progress >= 0.0 and bool(action.get("cancel", false)) and not research_running.is_empty() and CommandRow.is_cancel_armed(CommandRow.cancel_key(building_ref, research_running))
@@ -4378,7 +4390,8 @@ func _update_research_buttons(building_ref: Node2D) -> void:
 				ACTION_TILE.apply(btn, tile_icon, {}, CommandRow.PINNED_SIZE)
 				CommandRow.center_tile_icon(btn, str(action.get("icon", "")) == Garrison.ICON_BELL_CLEAR)
 			else:
-				ACTION_TILE.apply(btn, tile_icon, action_cost, CommandRow.TILE_SIZE, tile_caption)
+				var extent := CommandRow.PINNED_SIZE if CommandRow.is_pinned(action_id) else CommandRow.TILE_SIZE
+				ACTION_TILE.apply(btn, tile_icon, action_cost, extent, tile_caption)
 			var tile_note: String = str(action.get("desc", "")) if tile_status.is_empty() and action_cost.is_empty() and not tile_caption.is_empty() else ""
 			if tile_note.is_empty():
 				CommandRow.set_note(btn, "")
@@ -6102,6 +6115,9 @@ func _hud_hold_context(button: Button) -> Dictionary:
 	if button.get_meta("action_id", "") == Garrison.ACTION_BELL and is_instance_valid(_selected_building_ref):
 		context["bell_ready"] = Time.get_ticks_msec() >= _next_bell_tap_msec.get(_selected_building_ref.get_instance_id(), 0)
 	if String(button.name).begins_with("Queue"):
+		var queue := _selected_production_queue()
+		if queue != null:
+			context["order_revision"] = queue.order_revision
 		if button.has_meta("unit_type"):
 			var unit_type: int = int(button.get_meta("unit_type"))
 			context["waiting_count"] = int(_queue_counts_by_unit.get(unit_type, 0))
@@ -6237,6 +6253,24 @@ func _research_information(research_id: String) -> Dictionary:
 	return {"title": research.get("name", "Research"), "body": "%s\nCost: %s · %d seconds\n%s\nThe building trains no units while it researches.\n%s\nTap to research. Holding only inspects." % [research.get("desc", ""), _full_cost_text(research.get("cost", {})), ceili(float(research.get("time", 0.0))), research.get("details", "Completed research cannot be bought again."), status]}
 
 
+## A Levy and ordinary training have the same unit type. Use the receipt
+## for the actual cancellation target. A missing receipt has no quoted sum.
+func _queue_refund_amount(unit_type: int) -> Dictionary:
+	var queue := _selected_production_queue()
+	if queue == null or queue.queue.is_empty():
+		return {}
+	if unit_type != -2:
+		return queue.get_paid_cost(_refund_index(queue, unit_type))
+	var total := {}
+	for index: int in queue.queue.size():
+		var paid := queue.get_paid_cost(index)
+		if paid.is_empty():
+			return {}
+		for resource: String in paid:
+			total[resource] = int(total.get(resource, 0)) + int(paid[resource])
+	return total
+
+
 func _refund_information(unit_type: int) -> Dictionary:
 	var title: String = "Cancel queued %s" % UnitData.get_unit_name(unit_type, 0) if unit_type >= 0 else ("Clear production" if unit_type == -2 else "Undo last queued unit")
 	var body: String = "Refunds the full paid resource cost and releases reserved population.\n"
@@ -6245,7 +6279,10 @@ func _refund_information(unit_type: int) -> Dictionary:
 	elif unit_type == -1:
 		body += "Cancels the last queue item. Repeat stays at its current setting."
 	else:
-		body += "Cancels the first waiting unit of this type; current training continues. Repeat stays at its current setting.\nRefund: " + _full_cost_text(UnitData.get_unit_cost(unit_type, 0))
+		body += "Cancels the first waiting unit of this type; current training continues. Repeat stays at its current setting."
+	var paid := _queue_refund_amount(unit_type)
+	if not paid.is_empty():
+		body += "\nRefund: " + _full_cost_text(paid)
 	body += "\nTap to cancel. Holding only inspects and refunds nothing."
 	return {"title": title, "body": body}
 
@@ -6302,6 +6339,8 @@ func setup_strategy_overview() -> StrategyOverview:
 		close_secondary_surface()
 		find_army_pressed.emit())
 	_strategy_overview.idle_requested.connect(_on_idle_villager_pressed)
+	_strategy_overview.levy_requested.connect(func(building: BuildingBase) -> void:
+		building_action_requested.emit(building, EmergencyLevy.ACTION))
 	# Round 2 B: the Research page starts techs through the same context-action
 	# route as a building's own card (solo and online).
 	_strategy_overview.research_requested.connect(func(building: Node2D, research_id: String) -> void:

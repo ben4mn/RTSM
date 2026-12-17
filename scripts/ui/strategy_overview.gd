@@ -11,6 +11,7 @@ signal army_focus_requested()
 signal idle_requested()
 signal trader_requested()
 signal allocation_requested(source: String, destination: String)
+signal levy_requested(building: BuildingBase)
 signal training_requested(building: Node2D, unit_type: int)
 signal cancellation_requested(building: Node2D, index: int)
 signal repeat_requested(building: Node2D, enabled: bool)
@@ -73,6 +74,10 @@ var field_recruit_raised: bool = false
 var _field_recruit: PanelContainer
 var _field_dock_inset: float = 0.0
 var _field_tiles: Dictionary = {}
+var _field_levy: Button
+var _levy_barracks: BuildingBase
+var _levy_hold: HUDHoldControl
+var _field_safe_rect: Rect2
 var _field_advice: Label
 var _field_advice_role: int = -1
 var field_roster_width: Callable
@@ -671,8 +676,8 @@ func _refresh_allocation_buttons() -> void:
 		(_destination_buttons[resource] as Button).disabled = resource == _source or int(workers.get(_source, 0)) <= 0
 
 
-## The field tray is nonmodal. Its four roles never reorder as buildings
-## complete or fall, and each contact requests exactly one ordinary paid unit.
+## The four ordinary roles and Levy keep separate, fixed slots whether or
+## not they can be bought. The tray stays 376px wide even on a mixed dock.
 func _build_field_recruit() -> void:
 	_field_recruit = PanelContainer.new()
 	_field_recruit.name = "FieldRecruit"
@@ -683,16 +688,25 @@ func _build_field_recruit() -> void:
 	_field_recruit.add_theme_stylebox_override("panel", style)
 	add_child(_field_recruit)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 4)
+	row.add_theme_constant_override("separation", 2)
 	_field_recruit.add_child(row)
-	# Four prices plus an independent exit still fit beside a mixed dock.
-	const TILE_WIDTH := 76.0
+	_field_levy = _button("", "FieldLevy", 50)
+	row.add_child(_field_levy)
+	ACTION_TILE.apply(_field_levy, preload("res://assets/ui/icons/tech_shield.svg"), EmergencyLevy.COST, Vector2(50, 56), "Levy")
+	_field_levy.pressed.connect(_request_field_levy)
+	_levy_hold = HUDHoldControl.attach_to(_field_levy, self, _levy_information, _levy_context, func() -> Rect2: return _field_safe_rect)
+	_levy_hold.ownership_started.connect(func(_contact: int) -> void: world_gesture_cancel_requested.emit())
+	# Archers and cavalry have three cost icons. Siege has two three-digit amounts.
+	const WIDTHS := {UnitData.UnitType.INFANTRY: 54, UnitData.UnitType.SIEGE: 58}
 	for unit_type: int in FIELD_ROLES:
-		var button := _button("", "FieldTrain_%d" % unit_type, TILE_WIDTH)
+		var width: int = WIDTHS.get(unit_type, 74)
+		var button := _button("", "FieldTrain_%d" % unit_type, width)
 		row.add_child(button)
-		ACTION_TILE.apply(button, load(UnitData.get_unit_icon_path(unit_type, 0)), UnitData.get_unit_cost(unit_type, 0), Vector2(TILE_WIDTH, 56))
+		ACTION_TILE.apply(button, load(UnitData.get_unit_icon_path(unit_type, 0)), UnitData.get_unit_cost(unit_type, 0), Vector2(width, 56))
 		button.pressed.connect(_request_field_recruit.bind(unit_type))
 		_field_tiles[unit_type] = button
+	# Between Warrior and Archer, Levy misses all four old recruit centers.
+	row.move_child(_field_levy, 1)
 	var close := _icon_button("close", "Close recruitment", "CloseFieldRecruit", 48)
 	close.pressed.connect(func() -> void: surface_requested.emit(""))
 	row.add_child(close)
@@ -889,6 +903,8 @@ func _field_offer(unit_type: int) -> Dictionary:
 		var queue := building.get_production_queue() as ProductionQueue
 		if queue == null or unit_type not in building.trainable_units:
 			continue
+		if unit_type == UnitData.UnitType.INFANTRY and not offer.has("idle") and queue.queue.is_empty() and not queue.is_training and not building.is_researching() and building.hp > 0:
+			offer["idle"] = building
 		offer.paid += queue.queue.count(unit_type)
 		if not queue.queue.is_empty() and queue.queue[0] == unit_type:
 			offer.progress = maxf(offer.progress, queue.get_current_progress())
@@ -908,13 +924,46 @@ func _refresh_field_recruit() -> void:
 	for unit_type: int in _field_tiles:
 		var button: Button = _field_tiles[unit_type]
 		var offer := _field_offer(unit_type)
+		if unit_type == UnitData.UnitType.INFANTRY:
+			_refresh_field_levy(offer.get("idle", offer.building))
 		button.disabled = offer.blocker != "ready"
 		button.tooltip_text = "%s · %s" % [UnitData.get_unit_name(unit_type, 0), offer.blocker]
 		button.accessibility_name = button.tooltip_text
 		button.get_node("TilePortrait").modulate = Color(0.60, 0.60, 0.60) if button.disabled else Color.WHITE
-		ACTION_TILE.set_status(button, _short_blocker(offer.blocker))
+		var status := _short_blocker(offer.blocker)
+		if status in ["Build Barracks", "Build Workshop"]:
+			status = status.replace("Build ", "+ ")
+		ACTION_TILE.set_status(button, status)
 		CommandIcons.set_badge(button, str(offer.paid) if offer.paid > 0 else "")
 		FieldStyle.production_meter(button, offer.progress)
+
+
+func _levy_information() -> Dictionary:
+	return {"title": "Levy · %s" % UnitData.get_unit_name(UnitData.UnitType.INFANTRY, 0), "body": EmergencyLevy.details(0)}
+
+
+func _refresh_field_levy(barracks: BuildingBase) -> void:
+	_levy_barracks = barracks
+	var reason := EmergencyLevy.blocked_reason(barracks, 0) if barracks != null else "Barracks"
+	_field_levy.disabled = not reason.is_empty()
+	var info := _levy_information()
+	_field_levy.tooltip_text = "%s · %d food\n%s" % [info.title, EmergencyLevy.FOOD_COST, reason if _field_levy.disabled else info.body]
+	_field_levy.accessibility_name = _field_levy.tooltip_text
+	_field_levy.get_node("TilePortrait").modulate = Color(0.6, 0.6, 0.6) if _field_levy.disabled else Color.WHITE
+	ACTION_TILE.set_status(_field_levy, EmergencyLevy.short_reason(reason))
+
+
+func _levy_context() -> Array:
+	# Keep the original producer through a press, even when another goes idle.
+	return [_surface, _field_levy.disabled, _levy_barracks.get_instance_id() if is_instance_valid(_levy_barracks) else 0]
+
+
+func _request_field_levy() -> void:
+	if _surface != "recruit" or _field_levy.disabled or GameManager.current_state != GameManager.GameState.PLAYING:
+		return
+	if is_instance_valid(_levy_barracks) and EmergencyLevy.blocked_reason(_levy_barracks, 0).is_empty():
+		levy_requested.emit(_levy_barracks)
+	_refresh_field_recruit()
 
 
 func _request_field_recruit(unit_type: int) -> void:
@@ -963,6 +1012,8 @@ func _refresh_producers(producers: Array) -> void:
 		(row.sacred as Button).disabled = not bool(producer.get("sacred_available", false)) or not bool(producer.get("active", false))
 		(row.rally_status as Label).text = str(producer.get("rally_status", ""))
 		row["queue_size"] = queue.size()
+		var current := building.get_production_queue() as ProductionQueue
+		row["levy_paid"] = current != null and not current.queue.is_empty() and current.queue[0] == UnitData.UnitType.INFANTRY and current.get_paid_cost(0) == EmergencyLevy.COST
 		CommandIcons.set_badge(row.queue_toggle, str(queue.size()) if not queue.is_empty() else "")
 		(row.status as Label).tooltip_text = "%s\nQueue includes the unit currently training.\n%s\n%s" % [str(producer.get("status", "")), " / ".join(queue), str(producer.get("rally_status", ""))]
 		for unit_type: int in row.train:
@@ -1187,6 +1238,7 @@ func set_surface(surface: String) -> void:
 		_field_recruit.visible = surface == "recruit"
 		_field_rally.visible = surface == "recruit"
 		if surface != "recruit":
+			_levy_hold.cancel_gesture("tray_closed")
 			_field_advice.hide()
 	_economy.visible = surface == "economy"
 	_army.visible = surface == "army"
@@ -1654,7 +1706,10 @@ func _refresh_pages() -> void:
 	if production and bool(_producer_rows.get(selected_id, {}).get("military", false)):
 		var receipt: Label = _producer_rows[selected_id].paid
 		var unit_type: int = _producer_rows[selected_id].train.keys()[0]
-		receipt.text = _feedback.text if _feedback.visible else UnitData.get_unit_name(unit_type, 0) + "\nHold to queue more"
+		var detail := UnitData.get_unit_name(unit_type, 0) + "\nHold to queue more"
+		if _producer_rows[selected_id].get("levy_paid", false):
+			detail = "Levy · %s\nPaid %d food" % [UnitData.get_unit_name(unit_type, 0), EmergencyLevy.FOOD_COST]
+		receipt.text = _feedback.text if _feedback.visible else detail
 		receipt.tooltip_text = receipt.text
 		receipt.add_theme_color_override("font_color", _feedback.get_theme_color("font_color") if _feedback.visible else KingdomTheme.MUTED)
 		_feedback.hide()
@@ -1797,6 +1852,7 @@ func apply_layout(safe: Rect2, field_visible: bool, card_area: Rect2, dock_heigh
 	# dimmed and inert. A tap there used to land on the map and move (or even
 	# place) the preview where Home and Army had just been.
 	var paused: bool = placing and not field_visible
+	_field_safe_rect = safe
 	rail.visible = field_visible or placing
 	rail.modulate.a = 0.35 if paused else 1.0
 	for button: Node in rail.get_children():
@@ -2048,6 +2104,7 @@ func get_visible_bounds() -> Array[Rect2]:
 	if _field_recruit != null and _field_recruit.is_visible_in_tree():
 		bounds.append(_field_recruit.get_global_rect())
 		bounds.append(_field_rally.get_global_rect())
+		bounds.append_array(_levy_hold.get_visible_bounds())
 		if _field_advice.visible:
 			bounds.append(_field_advice.get_global_rect())
 	if panel.is_visible_in_tree():

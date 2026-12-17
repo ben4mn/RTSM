@@ -3055,16 +3055,16 @@ func _get_camera_subject_bounds(subject: Node2D, include_ground: bool = true, _i
 
 
 func _on_cancel_queue_requested(building: Node2D, index: int) -> void:
-	if NetworkSession.is_client():
-		NetworkSession.send_command("cancel", {"target": NetworkSession.entity_id(building), "index": index})
-		return
 	if not is_instance_valid(building) or not (building is BuildingBase):
 		return
 	var b: BuildingBase = building as BuildingBase
 	if b.player_owner != 0:
 		return
-	var pq: Node = b.get_production_queue()
+	var pq := b.get_production_queue() as ProductionQueue
 	if pq:
+		if NetworkSession.is_client():
+			NetworkSession.send_command("cancel", {"target": NetworkSession.entity_id(building), "index": index, "queue_revision": pq.order_revision})
+			return
 		if index == ProductionQueue.CANCEL_ALL_INDEX:
 			pq.cancel_all()
 		else:
@@ -3084,13 +3084,16 @@ func _register_match_extensions() -> void:
 	UnitAbilities.install(self)
 	ResearchPips.install(self)  # HUD pass: world progress ring over researching buildings
 	FarmPlots.install(self)  # Round 2 E: finite Farms, reseed, auto-reseed
+	EmergencyLevy.install(self)
 	TouchEconomy.install(self)  # H: back to work, housing warning, TC idle mark, farm ring
 
 
 func _on_building_action_requested(building: Node2D, action_id: String) -> void:
 	## Every HUD context-row button (BuildingBase.get_context_actions) lands here.
 	if NetworkSession.is_client():
-		NetworkSession.send_command("building_action", {"target": NetworkSession.entity_id(building), "action": action_id})
+		var sent := NetworkSession.send_command("building_action", {"target": NetworkSession.entity_id(building), "action": action_id})
+		if action_id == EmergencyLevy.ACTION:
+			hud.show_notification("Levy requested" if sent else "Levy not sent · check connection", KingdomTheme.TEAL if sent else KingdomTheme.AMBER)
 		return
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return
@@ -3099,6 +3102,10 @@ func _on_building_action_requested(building: Node2D, action_id: String) -> void:
 	var reason: String = (building as BuildingBase).perform_context_action(0, action_id)
 	if not reason.is_empty():
 		hud.show_notification(reason, Color(1.0, 0.4, 0.3))
+	elif action_id == EmergencyLevy.ACTION:
+		var queue := (building as BuildingBase).get_production_queue() as ProductionQueue
+		if queue != null and queue.get_paid_cost(0) == EmergencyLevy.COST:
+			hud.show_notification("Levy · %s queued for %d food" % [UnitData.get_unit_name(UnitData.UnitType.INFANTRY, 0), EmergencyLevy.FOOD_COST], KingdomTheme.TEAL)
 	_on_selection_changed(game_map.selection_mgr.selected)
 
 

@@ -171,9 +171,14 @@ func _refresh(periodic: bool = false) -> void:
 		if queue == null or building.trainable_units.is_empty():
 			continue
 		var paid: Array[String] = []
-		for unit_type: int in queue.queue:
-			paid.append(UnitData.get_unit_name(unit_type, 0))
-			refund_food += int(UnitData.get_unit_cost(unit_type, 0).get("food", 0))
+		for index: int in queue.queue.size():
+			var unit_type: int = queue.queue[index]
+			var receipt := queue.get_paid_cost(index)
+			var name_text := UnitData.get_unit_name(unit_type, 0)
+			if unit_type == UnitData.UnitType.INFANTRY and receipt == EmergencyLevy.COST:
+				name_text = "Levy · %dF" % int(receipt.food)
+			paid.append(name_text)
+			refund_food += int(receipt.get("food", 0))
 			if unit_type == UnitData.UnitType.VILLAGER and building.state == BuildingBase.State.ACTIVE:
 				queued_workers += 1
 		if UnitData.UnitType.VILLAGER in building.trainable_units and building.state == BuildingBase.State.ACTIVE:
