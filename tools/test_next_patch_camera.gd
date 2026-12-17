@@ -50,12 +50,20 @@ func run_cases() -> void:
 	expect(ResourceManager.get_all_resources(0) == balance and main._player_buildings[0].size() == buildings, "a legal preview also waits for payment and confirmation")
 	main._cancel_placement()
 
-	# No legal ground anywhere: keep the red ghost where the player asked,
-	# with only the visibility explanation. Even explicit confirmation fails.
+	# With no visible ground the offer leaves the field ready for scouting.
 	fog.clear_vision_sources()
 	fog.refresh_visibility_now()
 	main._on_minimap_clicked(tc.global_position)
+	var lane := main.hud.get("_notification_container") as ToastLane
+	lane.clear()
 	expect(hints.show_next_patch("gold"), "explored gold stays actionable under full fog")
+	expect(map.camera.position.is_equal_approx(target.global_position) and not placement.active, "the alert shows the mine without trapping the player in placement")
+	expect(lane.is_showing("Scout the gold before building a Camp"), "the alert explains how to reveal a site")
+	expect(ResourceManager.get_all_resources(0) == balance and main._player_buildings[0].size() == buildings, "scouting guidance spends and builds nothing")
+
+	# Direct planning still shows only the visibility explanation and even
+	# explicit confirmation must fail.
+	main.get_node("StrategyController").plan_building(BuildingData.BuildingType.RESOURCE_CAMP, target)
 	expect(map.camera.position.is_equal_approx(target.global_position) and placement.ghost_position.is_equal_approx(target.global_position), "the ghost stays at the remembered patch without a fallback to town")
 	expect(placement.active and not placement.is_valid_placement and placement.get_invalid_reason() == BuildingPlacement.FOG_INVALID_REASON, "only the visibility restriction is shown")
 	expect(not placement.confirm_preview(), "a hidden footprint cannot be confirmed")
