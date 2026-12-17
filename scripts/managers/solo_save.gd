@@ -6,10 +6,13 @@ signal status_changed(status: Dictionary)
 signal save_written(generation: int)
 signal save_completed(generation: int, success: bool)
 const STATE = preload("res://scripts/main/solo_match_state.gd")
-const SLOTS: Array[String] = ["user://solo-a.save", "user://solo-b.save"]
 const MAX_BYTES := 8 * 1024 * 1024
 const AUTOSAVE_SECONDS := 15.0
 const PREFERENCE_FIELDS: Array[String] = ["selected_map_seed", "selected_map_archetype", "selected_difficulty", "selected_population_limit", "selected_match_mode", "selected_civilization", "selected_opponent_civilization"]
+# Some fixtures open SLOTS directly. Resolve them before the first autoload
+# read, and keep the temporary directory alive until this autoload is freed.
+var SLOTS: Array[String] = []
+var _temporary_dir: DirAccess
 var _summary: Dictionary = {"available": false}
 var _status: Dictionary = {"state": "empty", "durable": false, "error": ""}
 var _last_good_payload: String = ""
@@ -27,6 +30,28 @@ var _web_callbacks: Dictionary = {}
 var _web_storage: JavaScriptObject
 var _staged: Dictionary = {}
 var _written: Dictionary = {}
+
+func _init() -> void:
+	var directory: String = "user://"
+	if _needs_temporary_slots():
+		_temporary_dir = DirAccess.create_temp("pk-guard")
+		if _temporary_dir == null: return  # Never fall back to a player's files.
+		directory = _temporary_dir.get_current_dir()
+	SLOTS.assign([directory.path_join("solo-a.save"), directory.path_join("solo-b.save")])
+	SLOTS.make_read_only()
+
+func _needs_temporary_slots() -> bool:
+	if not OS.has_feature("editor") or OS.has_feature("web") or OS.has_feature("dedicated_server"):
+		return false
+	# The test runners configure private profiles, sometimes deliberately
+	# shared by multiple processes to verify persistence across restarts.
+	if ProjectSettings.get_setting("application/config/use_custom_user_dir", false):
+		return false
+	if DisplayServer.get_name() == "headless": return true
+	for argument: String in OS.get_cmdline_args():
+		if ProjectSettings.localize_path(argument).begins_with("res://tools/"):
+			return true
+	return false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -260,6 +285,7 @@ func _commit(data: Dictionary, payload: String, generation: int, saved_at: int, 
 	return success
 
 func _write_native(payload: String, generation: int) -> bool:
+	if SLOTS.is_empty(): return false
 	var next_slot: int = 0 if _native_slot < 0 else 1 - _native_slot
 	var target: String = SLOTS[next_slot]
 	var temporary: String = target + ".tmp"
