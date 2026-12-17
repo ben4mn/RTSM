@@ -131,3 +131,29 @@ func _measure(label: String, record: Dictionary) -> void:
 	var changed := _changed_pixels(actual, reference, area, ratio)
 	record["overpaint_pixels"] = changed
 	_expect(changed == 0, label + " pixels changed by moving site beneath riders: " + str(changed))
+	if site.state != Site.SiteState.NEUTRAL:
+		# At 45% the clockwise sweep has crossed east but not west. Sample
+		# rendered ground well outside the center, even at minimum zoom.
+		var radius := site.get_capture_radius_world() * (map.get("camera") as Camera2D).zoom.x
+		var east := _claim_pixels(actual, center * ratio, radius * ratio, 1)
+		var west := _claim_pixels(actual, center * ratio, radius * ratio, -1)
+		record["east_claim_pixels"] = east
+		record["west_claim_pixels"] = west
+		_expect(east > 12, label + " owner visible along east boundary: " + str(east))
+		if site.state == Site.SiteState.CAPTURING:
+			_expect(west <= 4, label + " unfilled west stays clear: " + str(west))
+		else:
+			_expect(west > 12, label + " completed claim reaches west: " + str(west))
+
+
+func _claim_pixels(frame: Image, center: Vector2, radius: float, side: int) -> int:
+	var pixels := 0
+	for dy: int in range(-16, 17):
+		var edge := roundi(center.x + side * sqrt(radius * radius - dy * dy))
+		for inset: int in range(0, 7):
+			var color := frame.get_pixel(edge - side * inset, roundi(center.y) + dy)
+			var teal := minf(color.g, color.b) > 0.50 and minf(color.g, color.b) - color.r > 0.18
+			var rust := color.r > 0.65 and color.r - maxf(color.g, color.b) > 0.23
+			if (teal if site.owning_player == 0 else rust):
+				pixels += 1
+	return pixels

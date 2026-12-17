@@ -118,6 +118,11 @@ var _being_neutralized: bool = false
 
 
 func _ready() -> void:
+	# The perimeter inlay keeps a fine screen width through a pinch, even
+	# when no capture or clock changes are invalidating the ground art.
+	var map := get_parent().get_parent()
+	if map != null and map.has_signal("zoom_changed"):
+		map.connect("zoom_changed", queue_redraw.unbind(3))
 	if not victory_enabled:
 		add_to_group("shrines")
 		return
@@ -350,6 +355,8 @@ static func is_armed_garrison_unit(unit: UnitBase) -> bool:
 const RIM_RADIUS := 54.0
 const BRONZE := Color("493d32")
 const GILT := Color("f0c779")
+const CLAIM_TEAL := Color("4ad8c7")
+const CLAIM_RUST := Color("f18459")
 const RIM_SCALE := Vector2(1.0, 0.55)
 var _visual_key := Vector4i(-1, -1, -1, -1)
 
@@ -367,8 +374,19 @@ func _draw() -> void:
 	var site_color := NEUTRAL_COLOR if state == SiteState.NEUTRAL else owner_color
 	if state == SiteState.CONTESTED:
 		site_color = CONTESTED_COLOR
-	# Only the true capture radius is a world-space circle.
-	draw_arc(Vector2.ZERO, get_capture_radius_world(), 0, TAU, 96, Color(site_color, 0.24), 1.2, true)
+	# Flank shrines shrink their compass art, but their radius, like the
+	# public circle drawn above fog, is measured in world units.
+	var radius := get_capture_radius_world() / scale.x
+	draw_arc(Vector2.ZERO, radius, 0, TAU, 96, Color(site_color, 0.24), 1.2, true)
+	# A crowd can cover the whole compass. Repeat its clockwise claim just
+	# inside the pale boundary, still beneath the troops and the fog.
+	if state != SiteState.NEUTRAL and capture_progress > 0.0 and owning_player in [0, 1]:
+		var pixel := 1.0 / get_global_transform_with_canvas().x.length()
+		var inset := radius - 3.0 * pixel
+		var end := -PI * 0.5 + TAU * clampf(capture_progress, 0.0, 1.0)
+		var claim := CLAIM_TEAL if owning_player == 0 else CLAIM_RUST
+		draw_arc(Vector2.ZERO, inset, -PI * 0.5, end, 96, Color(BRONZE, 0.76), 4.0 * pixel, true)
+		draw_arc(Vector2.ZERO, inset, -PI * 0.5, end, 96, claim, 2.0 * pixel, true)
 
 	draw_set_transform(Vector2.ZERO, 0.0, RIM_SCALE)
 	draw_arc(Vector2.ZERO, RIM_RADIUS, 0, TAU, 64, Color(BRONZE, 0.72), 9.0, true)
