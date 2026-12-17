@@ -28,6 +28,10 @@ func _run() -> void:
 		_selection.attack_move_command.connect(func(_target: Vector2i) -> void: _orders += 1)
 		await _frames(5)
 		await _check_journey()
+		_site.owning_player = 1
+		_site.state = 2
+		_main._refresh_sacred_site_status()
+		await _check_clock_anchor()
 		await _check_invalidations()
 		if phone.x == 667:
 			await _check_network()
@@ -102,6 +106,34 @@ func _check_journey() -> void:
 	_expect(_requests == 1 and _orders == 0 and _selection.selected == army, "repeat cannot restart or leak to world")
 	_expect(fog.fog_grid[tile.y][tile.x] == initial and not _barracks.has_custom_rally_point(), "unchanged fog and future rally")
 	print("MARCH_TOUCH ", _profile, " camera=", _map.camera.position, " ring=", inside, " requests=", _requests, " rect=", bounds)
+
+
+## Players aim for the visible clock before selecting their army. Its old
+## center must still be a view contact, never a march or a world destination.
+func _check_clock_anchor() -> void:
+	var original := _selection.selected.duplicate()
+	_selection.deselect_all()
+	_controller._refresh(true)
+	await _frames(4)
+	var before := _clock.get_global_rect()
+	var views := _views
+	var requests := _requests
+	var sequence: int = NetworkSession._sequence
+	_expect(_clock.is_visible_in_tree() and not _march.visible, "public clock without an army")
+	if NetworkSession.is_client():
+		_selection.select_many(original)
+	else:
+		await _button(_overview.rail.get_node("ArmyButton"))
+	await _frames(3)
+	var selected := _selection.selected.duplicate()
+	_expect(not selected.is_empty() and not _march.visible and _clock.get_global_rect().is_equal_approx(before), "Army keeps the clock in place")
+	await _tap(before.get_center())
+	_expect(_views == views + 1 and _march.visible and not _march.disabled and _selection.selected == selected, "old clock center views and preserves fighters")
+	_expect(_orders == 0 and _requests == requests and NetworkSession._sequence == sequence, "old clock center sends no command")
+	_expect(_clock.get_global_rect().is_equal_approx(before) and not _march.get_global_rect().intersects(before), "March opens beside the unchanged locator")
+	print("CLOCK_ANCHOR ", _profile, " safe=", _hud.get_world_safe_rect(), " online=", NetworkSession.is_client(), " before=", before, " after=", _clock.get_global_rect())
+	_selection.select_many(original)
+	await _frames(3)
 
 
 func _check_invalidations() -> void:
@@ -208,6 +240,7 @@ func _check_notch() -> void:
 		get_window().content_scale_factor = scale
 		_synthetic_notch = true
 		await _frames(6)
+		await _check_clock_anchor()
 		await _button(_clock)
 		var safe: Rect2 = _hud.get_world_safe_rect()
 		var target := _march.get_global_rect()
@@ -272,6 +305,7 @@ func _check_network() -> void:
 	NetworkSession.online = true
 	NetworkSession.state = "playing"
 	NetworkSession._socket = client
+	await _check_clock_anchor()
 	await _button(_clock)
 	await _button(_march)
 	await _tap(_march.get_global_rect().get_center())
