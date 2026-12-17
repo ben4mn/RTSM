@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-army-taps",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.24",
+      "title": "Aim through a crowd",
+      "summary": "With fighters selected, tap the visible edge of an enemy to attack, even beside your workers.",
+      "changes": [
+        "Tap the emblem at the center of the Sacred Site to send your fighters there, even with a friendly Scout standing on it.",
+        "When fighters are hurt, Battle lessons show you how to send them back to town or double-tap safe ground.",
+        "Recovery lessons tell you when a replacement is queued. Once you replace a lost Villager or fighter, that lesson won’t repeat this match."
+      ]
+    },
+    {
       "id": "2026-12-17-home-farms",
       "date": "2026-12-17",
       "version": "0.5.0-beta.23",
