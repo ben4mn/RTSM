@@ -87,6 +87,7 @@ var _idle_button: Button
 var _select_army_button: Button
 var _focus_army_button: Button
 var _source: String = "idle"
+var _preferred_source: String = ""
 var _surface: String = ""
 var _snapshot: Dictionary = {}
 var _sheet_width: float = SHEET_MAX_WIDTH
@@ -502,7 +503,24 @@ func _build_army_notes() -> void:
 func _choose_source(resource: String) -> void:
 	if _source != resource:
 		_clear_feedback()
+	_preferred_source = resource
 	_source = resource
+	_refresh_allocation_buttons()
+
+
+## Suggest a staffed source only on entry. A live refresh must never retarget
+## a held transfer when the original group runs out or a worker becomes idle.
+func _enter_workers() -> void:
+	var workers: Dictionary = _snapshot.get("workers", {})
+	_source = "idle"
+	if int(workers.get("idle", 0)) == 0:
+		if int(workers.get(_preferred_source, 0)) > 0:
+			_source = _preferred_source
+		else:
+			# Strict comparison breaks ties in the same order as the job chips.
+			for resource: String in RESOURCES:
+				if int(workers.get(resource, 0)) > int(workers.get(_source, 0)):
+					_source = resource
 	_refresh_allocation_buttons()
 
 
@@ -867,12 +885,16 @@ func set_surface(surface: String) -> void:
 		_clear_feedback()
 		_scroll.scroll_vertical = 0
 		_details_page = false
+		if surface == "economy" and not _production_page and not _research_page:
+			_enter_workers()
 	_refresh_pages()
 
 
 func _set_production_page(enabled: bool) -> void:
 	if _production_page != enabled or _research_page:
 		_clear_feedback()
+		if not enabled and _surface == "economy":
+			_enter_workers()
 	_research_page = false
 	_production_page = enabled
 	_details_page = false
