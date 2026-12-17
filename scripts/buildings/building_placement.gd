@@ -50,9 +50,10 @@ const TAP_TO_PLACE_SLOP_PX: float = 12.0
 const GHOST_DRAG_SLOP_PX: float = 6.0
 ## Extra screen pixels around the drawn ghost that still count as "on it".
 const GHOST_HIT_MARGIN_PX: float = 8.0
-## Ignore a confirm this soon after another one (a nervous double tap).
+## Ignore a rapid repeat of the same building (a nervous double tap).
 const CONFIRM_DEBOUNCE_MSEC: int = 350
 var _last_confirm_msec: int = -100000
+var _last_confirm_type: int = -1
 var _uses_touch_input: bool = false
 var _assisted_preview_active: bool = false
 var _preview_refresh_elapsed: float = 0.0
@@ -950,9 +951,10 @@ func get_preview_hint() -> String:
 func confirm_preview() -> bool:
 	if not active:
 		return false
-	# A second confirm right after a placement (a double tap that reached a new
-	# ghost) must not buy another building.
-	if _uses_touch_input and Time.get_ticks_msec() - _last_confirm_msec < CONFIRM_DEBOUNCE_MSEC:
+	# A different building needs a fresh choice. Only a repeat can carry
+	# the same purchase across two separate taps on successive ghosts.
+	if _uses_touch_input and current_building_type == _last_confirm_type \
+			and Time.get_ticks_msec() - _last_confirm_msec < CONFIRM_DEBOUNCE_MSEC:
 		return false
 	_refresh_preview_state()
 	if not is_valid_placement:
@@ -1230,6 +1232,7 @@ func _confirm_placement() -> void:
 		return
 	var pos := ghost_position
 	_last_confirm_msec = Time.get_ticks_msec()
+	_last_confirm_type = current_building_type
 	_set_assisted_preview(false)
 	active = false
 	_hide_placement_grid()
