@@ -63,6 +63,18 @@ This file provides guidance to Claude Code when working in this repository.
 /Applications/Godot.app/Contents/MacOS/Godot --path .
 ```
 
+Use the isolated runners for tests. When the Godot editor executable runs
+headlessly or launches a `res://tools/` fixture with the default profile,
+SoloSave uses temporary slots. Other `user://` files, including preferences,
+still need an isolated profile.
+
+```bash
+export GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot
+python3 tools/run_focused_tests.py --only test_release_save
+python3 tools/run_solo_save_tests.py  # Private profile shared across restarts
+python3 tools/run_native_save_guard.py  # Verify isolation against disposable saves
+```
+
 ## MCP Setup For Test / Play Loops
 
 This project already has MCP wiring:
