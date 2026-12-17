@@ -153,3 +153,23 @@ custom_minimum_size = Vector2(0, 48)
 size_flags_horizontal = 3
 text = "Play Again"
 theme_override_font_sizes/font_size = 18
+
+[node name="RematchButton" type="Button" parent="GameOverPanel/Margin/VBox/ButtonRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+custom_minimum_size = Vector2(0, 48)
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.2
+text = "Rematch"
+tooltip_text = "Start fresh on this map against the same opponent"
+
+[node name="SameMap" type="Label" parent="GameOverPanel/Margin/VBox/ButtonRow/RematchButton"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 24.0
+offset_bottom = 40.0
+grow_horizontal = 2
+text = "Same map"
+horizontal_alignment = 1
