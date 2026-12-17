@@ -1996,6 +1996,15 @@ func set_placement_assisted_preview(active: bool) -> void:
 		apply_mobile_layout(viewport_size, _get_safe_area_rect(viewport_size))
 
 
+## A passing scout can reveal and hide the same footprint. Leave space for
+## the hint even when it is hidden so Build and Cancel stay under the thumb.
+func get_placement_card_safe_rect() -> Rect2:
+	var field := get_hold_safe_rect()
+	if _placement_mode_active and _placement_status_panel != null:
+		field.end.y = minf(field.end.y, _placement_status_panel.get_global_rect().position.y)
+	return field
+
+
 func get_placement_search_safe_rect() -> Rect2:
 	var field: Rect2 = get_world_safe_rect()
 	# Reserve the entire bottom action band. A successful mouse search exposes
@@ -2234,7 +2243,8 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 		var status_width: float = minf(minf(420.0, safe_area.size.x - 16.0), maxf(float(metrics["action_right"]) - float(metrics["action_left"]), status_text_width + 40.0))
 		_placement_status_panel.offset_left = safe_pos.x + (safe_area.size.x - status_width) * 0.5 - viewport_size.x * 0.5
 		_placement_status_panel.offset_right = _placement_status_panel.offset_left + status_width
-		_placement_status_panel.offset_bottom = metrics["action_top"] - 8.0
+		# Touch has no bottom actions. Use that space for the hint itself.
+		_placement_status_panel.offset_bottom = metrics["action_top"] - 8.0 if _mobile_action_panel.visible else metrics["action_bottom"]
 		_placement_status_panel.offset_top = _placement_status_panel.offset_bottom - 32.0
 	var side_button_size := Vector2(metrics["side_button_width"], metrics["side_button_height"])
 	build_menu_button.custom_minimum_size = side_button_size

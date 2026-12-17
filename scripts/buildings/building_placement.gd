@@ -956,7 +956,7 @@ func confirm_preview() -> bool:
 		return false
 	_refresh_preview_state()
 	if not is_valid_placement:
-		_emit_invalid_feedback()
+		explain_invalid_preview()
 		return false
 	_confirm_placement()
 	return not active
@@ -1201,7 +1201,10 @@ func _tile_to_world(tile_pos: Vector2i) -> Vector2:
 	return Vector2((tile_pos.x - tile_pos.y) * half_w, (tile_pos.x + tile_pos.y) * half_h)
 
 
-func _emit_invalid_feedback() -> void:
+## The reason on a red ghost is a feedback action, never a confirmation.
+func explain_invalid_preview() -> void:
+	if not active or is_valid_placement:
+		return
 	var now: int = Time.get_ticks_msec()
 	if now - _last_invalid_feedback_msec < 300:
 		return
@@ -1223,7 +1226,7 @@ func _confirm_placement() -> void:
 			_ghost_sprite.modulate = PREVIEW_INVALID_TINT
 		queue_redraw()
 		preview_changed.emit(false, get_invalid_reason())
-		_emit_invalid_feedback()
+		explain_invalid_preview()
 		return
 	var pos := ghost_position
 	_last_confirm_msec = Time.get_ticks_msec()
