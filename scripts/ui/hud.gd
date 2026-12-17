@@ -253,6 +253,9 @@ var _unit_stop_button: Button = null
 var _unit_stance_button: Button = null
 var _unit_clear_button: Button = null
 var _unit_more_button: Button = null
+var _more_hold: HUDHoldControl
+var _more_context_revision: int = 0
+var _more_reserves_build_space: bool = false
 var _unit_recruit_button: Button = null
 var _advanced_command_panel: PanelContainer = null
 var _advanced_command_container: HBoxContainer = null
@@ -1568,6 +1571,14 @@ func _create_unit_command_buttons() -> void:
 	_worker_idle_button.visible = false
 
 
+## Explicitly reselecting the same group keeps its identity but retires orders.
+func cancel_unit_order_contact() -> void:
+	if _advanced_commands_open and not _is_build_hold(_active_hold_component):
+		close_secondary_surface()
+	elif _more_hold.is_gesture_active():
+		_more_hold.cancel_gesture("selection replaced")
+
+
 func _on_unit_more_pressed() -> void:
 	_set_secondary_surface(SecondarySurface.NONE if _secondary_surface == SecondarySurface.MORE else SecondarySurface.MORE)
 
@@ -1675,7 +1686,7 @@ func configure_unit_commands(
 	_unit_patrol_button.visible = has_military
 	_unit_stance_button.visible = authorized
 	if _advanced_command_panel:
-		_advanced_command_panel.visible = _advanced_commands_open and _unit_command_container.visible
+		_advanced_command_panel.visible = _advanced_commands_open and not _hold_chooser_active and _unit_command_container.visible
 	_refresh_command_icons()
 	_queue_mobile_layout_refresh()
 	_refresh_touch_target_diagnostics()
@@ -2202,7 +2213,7 @@ func _calculate_mobile_layout_metrics(viewport_size: Vector2, safe_area: Rect2, 
 	var short_side: float = minf(safe_area.size.x, safe_area.size.y)
 	var phone: bool = short_side <= MOBILE_TOP_BAR_COMPACT_SHORT_SIDE
 	var side_button_width: float = 48.0
-	var side_count: int = int(build_menu_button.visible)
+	var side_count: int = int(build_menu_button.visible or _more_reserves_build_space)
 	var side_width: float = side_button_width * float(side_count) + 6.0 * float(maxi(0, side_count - 1))
 	var bottom_right_right: float = -right_inset - MOBILE_ACTION_MARGIN
 	var bottom_right_left: float = bottom_right_right - side_width
@@ -5400,10 +5411,18 @@ func close_secondary_surface() -> bool:
 	return had_surface
 
 
-func set_selection_context_revision(revision: int, automatic_cleanup: bool = false) -> void:
+func set_selection_context_revision(revision: int, automatic_cleanup: bool = false, fighters_remain: bool = false) -> void:
 	if revision == _selection_context_revision:
 		return
 	_selection_context_revision = revision
+	# Only the orders for surviving fighters share a contact across revisions.
+	# Quick Build also uses MORE for its chooser and must still be canceled.
+	if automatic_cleanup and fighters_remain and _unit_commands_authorized and not _is_build_hold(_active_hold_component) \
+			and (_secondary_surface == SecondarySurface.MORE or _more_hold.is_gesture_active()):
+		_cancel_queue_navigation_press()
+		_cancel_hud_holds("selection changed", _more_hold)
+		return
+	_more_context_revision = revision
 	# Management orders belong to the player. Casualties must not remove a
 	# paid target from under a finger or reset the production scroll.
 	if automatic_cleanup and _secondary_surface in [SecondarySurface.ECONOMY, SecondarySurface.ARMY, SecondarySurface.RECRUIT]:
@@ -5579,6 +5598,13 @@ func _create_secondary_surface_controls() -> void:
 	$Root.add_child(_selection_info_button)
 	_hotkey_panel.z_index = 60
 	_attach_hud_hold(_unit_more_button, _selection_information, _more_hold_choices)
+	_more_hold = _unit_more_button.get_meta("hud_hold_control")
+	# The last worker can die between More down and up. Hide Build immediately
+	# but wait until release to move the dock into its old slot.
+	_more_hold.ownership_started.connect(func(_id: int) -> void: _more_reserves_build_space = build_menu_button.visible)
+	_more_hold.ownership_finished.connect(func(_id: int) -> void:
+		_more_reserves_build_space = false
+		_queue_mobile_layout_refresh())
 	_attach_hud_hold(age_up_button, _age_up_information)
 	_attach_hud_hold(build_menu_button, _quick_build_information, _quick_build_choices)
 
@@ -5905,7 +5931,7 @@ func _prune_hold_components() -> void:
 
 
 func _hud_hold_context(button: Button) -> Dictionary:
-	var context: Dictionary = {"revision": _selection_context_revision}
+	var context: Dictionary = {"revision": _more_context_revision if button == _unit_more_button else _selection_context_revision}
 	if not is_instance_valid(button):
 		return context
 	if String(button.name).begins_with("Queue"):
