@@ -3,7 +3,7 @@ extends "res://tools/garrison_fixture.gd"
 ## the player's escort selected and a miner carrying gold back to town.
 
 const MINE := Vector2i(25, 46)
-const OFFER := "Gold is running out · tap: next gold"
+const OFFER := "Gold mine low · Tap to view next mine"
 
 
 func boot() -> bool:
@@ -69,7 +69,7 @@ func run_cases() -> void:
 	await get_tree().create_timer(0.5, true, false, true).timeout
 	expect(map.camera.position.is_equal_approx(target.global_position), "center the exact remembered mine")
 	expect(not placement.active and not main._placement_active and not main.hud._placement_mode_active, "leave no red ghost or placement controls")
-	expect(lane.is_showing("Scout the gold before building a Camp"), "explain how to unlock the Camp")
+	expect(lane.is_showing("Scout the mine before building a Camp"), "explain how to unlock the Camp")
 	expect(map.selection_mgr.is_processing_unhandled_input() and escort.is_selected and escort.get_command_generation() == order, "the selected escort can still take an order")
 	expect(not fog.is_tile_visible(MINE) and not target.visible, "camera grants no sight")
 	expect(ResourceManager.get_resource(0, "wood") == wood and main._player_buildings[0].size() == buildings, "tap spends nothing")

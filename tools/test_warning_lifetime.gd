@@ -54,7 +54,7 @@ func _check_shortage(resource: String, point: Vector2, shortcut: String) -> void
 	expect(target != null, "another explored " + resource + " patch exists")
 	if target == null:
 		return
-	var offer := "%s is running out · tap: next %s" % [resource.capitalize(), resource]
+	var offer := "Gold mine low · Tap to view next mine" if resource == "gold" else "Few trees left · Tap to view next grove"
 	_lane.clear()
 	_lane.push("Town under attack", Color.WHITE, 4.0)
 	_hints.refresh()

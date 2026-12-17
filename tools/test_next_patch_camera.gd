@@ -58,7 +58,7 @@ func run_cases() -> void:
 	lane.clear()
 	expect(hints.show_next_patch("gold"), "explored gold stays actionable under full fog")
 	expect(map.camera.position.is_equal_approx(target.global_position) and not placement.active, "the alert shows the mine without trapping the player in placement")
-	expect(lane.is_showing("Scout the gold before building a Camp"), "the alert explains how to reveal a site")
+	expect(lane.is_showing("Scout the mine before building a Camp"), "the alert explains how to reveal a site")
 	expect(ResourceManager.get_all_resources(0) == balance and main._player_buildings[0].size() == buildings, "scouting guidance spends and builds nothing")
 
 	# Direct planning still shows only the visibility explanation and even
