@@ -291,20 +291,22 @@ func _restore_worker(worker: Villager, saved: Dictionary) -> void:
 	_write(worker, WORKER_FIELDS, saved)
 	# Resolve only saved identities. A harvested tree can have left the map
 	# before the worker's next think; its old ID may now name an unrelated node.
-	var service := _references.get(saved._service_target_id) as Node2D
+	var service_id := int(saved.get("_service_target_id", 0))
+	var service := _references.get(service_id) as Node2D if service_id > 0 else null
 	if service != null:
 		worker._reserve_service_position(service, worker._service_destination, worker._service_kind)
 	else:
 		if (worker.current_state == UnitBase.State.GATHERING and worker.carried_amount > 0
 				and worker._service_kind == "work" and worker.gather_target == null
-				and saved._service_target_id == saved._gather_last_known_instance_id):
+				and service_id > 0 and service_id == saved.get("_gather_last_known_instance_id", 0)):
 			# Keep the normal depletion/queue logic on the next visible think.
 			# A position-only fog order never reserved this work point.
 			worker._gather_last_known_instance_id = 0
 		worker._release_service_position()
 	# Arrival signals aren't serialized. Reconnect the existing route without
 	# issuing a new order, changing its destination or crediting cargo early.
-	if worker._dropoff_route_active and worker.current_state == UnitBase.State.MOVING:
+	if (worker._dropoff_route_active and worker.current_state == UnitBase.State.MOVING
+			and not worker.arrived_at_destination.is_connected(worker._on_arrived_for_dropoff)):
 		worker.arrived_at_destination.connect(worker._on_arrived_for_dropoff, CONNECT_ONE_SHOT)
 
 

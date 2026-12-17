@@ -69,6 +69,8 @@ func _write_checkpoint() -> void:
 	if not await _wait_main():
 		return
 	await get_tree().process_frame # flush opening assignment and deferred checkpoint
+	if _case == "before":
+		_check_older_record()
 	var map: Node = _main.game_map
 	var worker: Villager = _main._player_units[0][0]
 	var first: ResourceNode
@@ -144,6 +146,31 @@ func _write_checkpoint() -> void:
 	file.store_var(expected, false)
 	file.close()
 	print("WROTE ", _case, " cargo=", expected.cargo, " trees=", expected.left, " path=", worker.path.size())
+
+
+func _check_older_record() -> void:
+	const STATE = preload("res://scripts/main/solo_match_state.gd")
+	var codec := STATE.new()
+	var snapshot: Dictionary = codec.capture(_main)
+	for actor: Dictionary in snapshot.actors:
+		if actor.has("worker"):
+			actor.worker.erase("_service_target_id")
+			actor.worker.erase("_gather_last_known_instance_id")
+			break
+	_check(STATE.validate(snapshot) == "Incomplete worker job.", "incomplete save rejected before restore")
+	# The field reader also supports partial records. Missing or zero IDs
+	# cannot prove that a worker's observed resource has been exhausted.
+	var probe := Villager.new()
+	probe.current_state = UnitBase.State.GATHERING
+	probe._gather_last_known_instance_id = 123
+	for record: Dictionary in [{"_service_kind": "work", "carried_amount": 3}, {"_service_kind": "work", "_service_target_id": 0}, {"_service_kind": "work", "_service_target_id": 999}]:
+		codec._restore_worker(probe, record)
+		_check(probe._gather_last_known_instance_id == 123, "partial record preserves last observation")
+	probe.current_state = UnitBase.State.MOVING
+	for i: int in 2:
+		codec._restore_worker(probe, {"_dropoff_route_active": true})
+	_check(probe.arrived_at_destination.get_connections().size() == 1, "repeat restore connects arrival only once")
+	probe.free()
 
 
 func _read_checkpoint() -> void:
