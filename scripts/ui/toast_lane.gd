@@ -12,10 +12,12 @@ extends VBoxContainer
 ## message only restarts its timer.
 ##
 ## Contextual hints (offers with a `keep_while`, or pushed with `hint = true`)
-## rank below the guided step and below any feedback or alert: they show only
+## wait behind the guided step, feedback and alerts. They show only
 ## while the lane is empty and not held (the HUD holds it while the guidance
 ## card shows), and otherwise wait for as long as they still apply. A plain tip
 ## that has appeared once is not brought back after being pushed aside.
+## Once a tappable hint is fully visible, routine feedback waits briefly so
+## the player has time to read it and reach the target. Urgent alerts still win.
 ##
 ## Children are PanelContainers whose first child is the message Label.
 
@@ -31,6 +33,8 @@ const MIN_READ_MSEC: int = 1500
 const PENDING_LIFETIME_MSEC: int = 5000
 const FADE_SECONDS: float = 0.4
 const ACTION_HEIGHT: float = 48.0
+const ACTION_READ_SECONDS: float = 6.0
+const RETIRED_TARGET_MSEC: int = 300
 const FONT_SIZE: int = 13
 const KEEP_CHECK_SECONDS: float = 0.5
 const KEEP_MAX_SECONDS: float = 90.0
@@ -40,6 +44,7 @@ var _pending: Array[Dictionary] = []
 var _waiting_hints: Array[Dictionary] = []
 var _hints_held: bool = false
 var _lane_width: float = MAX_WIDTH
+var _retired_targets: Dictionary[Rect2, int] = {}
 
 
 func _init() -> void:
@@ -205,7 +210,6 @@ func _live_pills() -> Array[PanelContainer]:
 
 func _victim_for(live: Array[PanelContainer], priority: int) -> PanelContainer:
 	## The oldest of the least important pills, if the newcomer matters as much.
-	## A contextual hint always yields to feedback or an alert (it waits to return).
 	var victim: PanelContainer = null
 	for pill: PanelContainer in live:
 		if victim == null or _rank(pill) < _rank(victim):
@@ -221,7 +225,10 @@ func _victim_for(live: Array[PanelContainer], priority: int) -> PanelContainer:
 
 
 func _rank(pill: PanelContainer) -> int:
-	return -1 if bool(pill.get_meta("toast_hint", false)) else int(pill.get_meta("toast_priority", 0))
+	if bool(pill.get_meta("toast_hint", false)):
+		if not bool(pill.get_meta("toast_reading", false)) or bool(pill.get_meta("toast_answered", false)):
+			return -1
+	return int(pill.get_meta("toast_priority", 0))
 
 
 func _completed_tap(panel: PanelContainer, event: InputEvent, started: Callable) -> bool:
@@ -255,7 +262,7 @@ func _show(entry: Dictionary) -> void:
 				panel.accept_event()
 				return
 			var activate: bool = (event is InputEventScreenTouch and event.pressed and not event.canceled) or (
-				event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed
+				event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed and not event.canceled
 			)
 			if tap_started.is_valid():
 				activate = _completed_tap(panel, event, tap_started)
@@ -273,7 +280,7 @@ func _show(entry: Dictionary) -> void:
 				get_tree().create_timer(0.35, true, false, true).timeout.connect(func() -> void:
 					var pill := answered.get_ref() as PanelContainer
 					if pill != null and pill.get_parent() == self:
-						_retire(pill))
+						_expire(pill))
 				action.call()
 			elif (event is InputEventScreenTouch or event is InputEventMouseButton) and not event.pressed:
 				panel.accept_event()
@@ -305,6 +312,7 @@ func _show(entry: Dictionary) -> void:
 	panel.set_meta("toast_text", entry.text)
 	panel.set_meta("toast_priority", int(entry.priority))
 	panel.set_meta("toast_shown_msec", Time.get_ticks_msec())
+	panel.set_meta("toast_shown_frame", Engine.get_process_frames())
 	panel.set_meta("toast_tappable", action.is_valid())
 	panel.set_meta("toast_keep_while", entry.get("keep_while", Callable()))
 	panel.set_meta("toast_hint", bool(entry.get("hint", false)))
@@ -336,14 +344,33 @@ func _schedule(pill: PanelContainer, duration: float, fade_in: bool) -> void:
 	var previous: Variant = pill.get_meta("toast_tween") if pill.has_meta("toast_tween") else null
 	if previous is Tween and (previous as Tween).is_valid():
 		(previous as Tween).kill()
-	var tween: Tween = pill.create_tween()
+	var tappable: bool = pill.get_meta("toast_tappable")
+	var tween: Tween = pill.create_tween().set_ignore_time_scale(tappable)
 	if fade_in:
 		tween.tween_property(pill, "modulate:a", 1.0, 0.12)
 	else:
 		pill.modulate.a = 1.0
+	if tappable and bool(pill.get_meta("toast_hint")):
+		# Same-frame feedback still wins before the offer has appeared.
+		var reading := minf(duration, ACTION_READ_SECONDS)
+		tween.tween_callback(pill.set_meta.bind("toast_reading", true))
+		tween.tween_interval(reading)
+		tween.tween_callback(_end_reading.bind(pill))
+		duration -= reading
 	tween.tween_interval(duration)
 	tween.tween_callback(_hold_or_fade.bind(pill))
 	pill.set_meta("toast_tween", tween)
+
+
+func _end_reading(pill: PanelContainer) -> void:
+	pill.remove_meta("toast_reading")
+	if _pending.is_empty():
+		return
+	if Time.get_ticks_msec() - int(_pending[0].queued_msec) > PENDING_LIFETIME_MSEC:
+		_pending.clear()
+		return
+	_park_hint(pill)
+	_expire(pill)
 
 
 ## I2: a pill whose `keep_while` still holds waits on; otherwise it fades out.
@@ -352,7 +379,7 @@ func _hold_or_fade(pill: PanelContainer) -> void:
 		return
 	var keep: Variant = pill.get_meta("toast_keep_while", Callable())
 	var age: float = float(Time.get_ticks_msec() - int(pill.get_meta("toast_shown_msec", 0))) / 1000.0
-	var tween: Tween = pill.create_tween()
+	var tween: Tween = pill.create_tween().set_ignore_time_scale(bool(pill.get_meta("toast_tappable")))
 	if keep is Callable and (keep as Callable).is_valid() and age < KEEP_MAX_SECONDS and bool((keep as Callable).call()):
 		tween.tween_interval(KEEP_CHECK_SECONDS)
 		tween.tween_callback(_hold_or_fade.bind(pill))
@@ -428,6 +455,11 @@ func _promote() -> void:
 func _retire(pill: PanelContainer) -> void:
 	if not is_instance_valid(pill) or pill.is_queued_for_deletion():
 		return
+	if pill.is_visible_in_tree() and bool(pill.get_meta("toast_tappable")) \
+			and Engine.get_process_frames() > int(pill.get_meta("toast_shown_frame")):
+		var bounds := pill.get_global_transform_with_canvas() * Rect2(Vector2.ZERO, pill.size)
+		_prune_targets()
+		_retired_targets[bounds] = Time.get_ticks_msec() + RETIRED_TARGET_MSEC
 	# Stay in the tree until any input dispatch has unwound, out of the layout.
 	pill.set_meta("toast_retired", true)
 	pill.visible = false
@@ -436,6 +468,29 @@ func _retire(pill: PanelContainer) -> void:
 	pill.queue_free()
 	# The slot is free once this unwinds (a replacement may already be in it).
 	_promote.call_deferred()
+
+
+func _prune_targets() -> void:
+	var now := Time.get_ticks_msec()
+	for bounds: Rect2 in _retired_targets.keys():
+		if now >= _retired_targets[bounds]:
+			_retired_targets.erase(bounds)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# After GUI routing, live controls have already had first refusal. Both
+	# selection and camera require a world press to own a drag or release.
+	if _retired_targets.is_empty() or not is_visible_in_tree():
+		return
+	if not (event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT)):
+		return
+	if not event.pressed:
+		return
+	_prune_targets()
+	for bounds: Rect2 in _retired_targets:
+		if bounds.has_point(event.position):
+			get_viewport().set_input_as_handled()
+			return
 
 
 func _fit(pill: PanelContainer) -> void:
