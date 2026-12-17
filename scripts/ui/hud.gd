@@ -271,6 +271,8 @@ var _select_half_button: Button
 var _select_wounded_button: Button
 var _wounded_ids := PackedInt64Array()
 var _wounded_selection_confirmed := false
+var _wounded_retry := false
+var _retreat_review_until := 0
 var _unit_fall_back_button: Button
 var _fall_back_hold: HUDHoldControl
 var _fall_back_home_id: int = 0
@@ -578,6 +580,9 @@ func _process_hud(_delta: float) -> void:
 		if gm and (not _age_up_was_idle or not gm.get_age_up_state(0).is_empty()):
 			_update_age_display()
 	var now_msec: int = Time.get_ticks_msec()
+	if _retreat_review_until > 0 and now_msec >= _retreat_review_until:
+		_retreat_review_until = 0
+		_layout_fighter_commands()
 	if _fighter_receipt_until > 0 and now_msec >= _fighter_receipt_until:
 		_fighter_receipt_until = 0
 		_unit_fall_back_button.hide()
@@ -1694,10 +1699,29 @@ func update_wounded_selection(ids: PackedInt64Array) -> void:
 		_layout_fighter_commands()
 
 
+# Arm on contact, including a disabled slot. A casualty can cancel the
+# button before pressed fires. Only a successful filter (which replaces
+# the selection) or an explicit review can restore the full retreat.
+func _begin_wounded_filter() -> void:
+	if not _advanced_commands_open or not _select_wounded_button.is_visible_in_tree():
+		return
+	if _wounded_selection_confirmed and _wounded_ids.size() == _sacred_army_count:
+		return  # A repeat on the receipt is inert.
+	_wounded_retry = true
+	_retreat_review_until = 0
+
+
+func _refresh_wounded_retry() -> void:
+	if _wounded_retry and _advanced_commands_open:
+		_layout_fighter_commands()
+
+
 func _on_select_wounded_pressed() -> void:
 	if not _advanced_commands_open or not _select_wounded_button.is_visible_in_tree() or _select_wounded_button.disabled:
 		return
+	_begin_wounded_filter()  # Keyboard activation has no pointer contact.
 	select_wounded_requested.emit(_selection_context_revision, _wounded_ids)
+	_refresh_wounded_retry()
 
 
 func report_selected_wounded() -> void:
@@ -1723,6 +1747,13 @@ func report_selected_half(selected: int, remaining: int) -> void:
 
 func _on_unit_fall_back_pressed() -> void:
 	if not _advanced_commands_open or not _unit_fall_back_button.is_visible_in_tree() or _unit_fall_back_button.disabled:
+		return
+	if _wounded_retry:
+		# The selection never narrowed. Keep More open so a new Wounded
+		# tap can still rescue the group. Swallow a rapid repeat as well.
+		_wounded_retry = false
+		_retreat_review_until = Time.get_ticks_msec() + 450
+		_layout_fighter_commands()
 		return
 	var home_id := _fall_back_home_id
 	close_secondary_surface()
@@ -1769,6 +1800,9 @@ func _layout_fighter_commands() -> void:
 		wounded.disabled = n == 0 or all_wounded
 		wounded.text = "Wounded · %d\n≤60%% HP" % n
 		wounded.tooltip_text = "Select only fighters at 60%% health or less (%d). Orders stay unchanged." % n
+		if _wounded_retry and not wounded.disabled:
+			wounded.text = "Wounded · %d\nTap again" % n
+			wounded.tooltip_text = "Selection unchanged. Tap again to select %d fighters at 60%% health or less." % n
 		if all_wounded:
 			if _wounded_selection_confirmed:
 				wounded.text = "%d selected\nWounded" % n
@@ -1787,8 +1821,15 @@ func _layout_fighter_commands() -> void:
 	# The Sacred march count is nonzero only for an entirely armed selection.
 	half.visible = _advanced_command_panel.visible and _sacred_army_count >= 2 and width >= 54.0
 	if back.visible:
-		back.text = "Fall back\nto town"
-		back.tooltip_text = "Move selected fighters to your Town Center without attacking on the way"
+		var total := _sacred_army_count
+		back.text = "Fall back\n%d to town" % total if width >= 76.0 else "Fall back\n(%d)" % total
+		back.tooltip_text = "Move %d selected fighters to your Town Center without attacking on the way." % total
+		if _wounded_retry:
+			back.text = "Review\nall %d" % total
+			back.tooltip_text = "Selection unchanged. Review all %d before sending them to town, or retry Wounded." % total
+		elif _retreat_review_until > 0:
+			back.text = "Still %d\nselected" % total
+			back.tooltip_text = "All %d still selected. No retreat sent." % total
 	if half.visible:
 		var count := floori(_sacred_army_count * 0.5)
 		half.text = ("Select half\n(%d)" if width >= 76.0 else "Select\nhalf (%d)") % count
@@ -1796,7 +1837,7 @@ func _layout_fighter_commands() -> void:
 	for button: Button in [back, half]:
 		if not button.visible:
 			continue
-		button.disabled = false
+		button.disabled = button == back and _retreat_review_until > 0
 		button.accessibility_name = button.tooltip_text
 		button.add_theme_font_size_override("font_size", 12 if width < 68.0 else 14)
 		button.custom_minimum_size = Vector2(width if width >= 54.0 else 84.0, 48)
@@ -6076,6 +6117,8 @@ func _set_secondary_surface(surface: SecondarySurface, preserve_queue_scroll: bo
 	_select_half_button.hide()
 	_select_wounded_button.hide()
 	_wounded_selection_confirmed = false
+	_wounded_retry = false
+	_retreat_review_until = 0
 	if surface != SecondarySurface.NONE:
 		_sacred_march.retire()
 	_refresh_progression_hint_visibility()
@@ -6211,7 +6254,12 @@ func _create_secondary_surface_controls() -> void:
 	_attach_hud_hold(_select_half_button, Callable())
 	(_select_half_button.get_meta("hud_hold_control") as HUDHoldControl).hold_enabled = false
 	_attach_hud_hold(_select_wounded_button, Callable())
-	(_select_wounded_button.get_meta("hud_hold_control") as HUDHoldControl).hold_enabled = false
+	var wounded_hold := _select_wounded_button.get_meta("hud_hold_control") as HUDHoldControl
+	wounded_hold.hold_enabled = false
+	wounded_hold.ownership_started.connect(_begin_wounded_filter.unbind(1))
+	# Mouse and touch releases can fire in either order. Allow the ordinary
+	# pressed signal to apply a valid selection before showing the retry.
+	wounded_hold.ownership_finished.connect(_refresh_wounded_retry.unbind(1), CONNECT_DEFERRED)
 	_attach_hud_hold(_unit_fall_back_button, Callable())
 	_fall_back_hold = _unit_fall_back_button.get_meta("hud_hold_control")
 	_fall_back_hold.hold_enabled = false

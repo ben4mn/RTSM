@@ -37,6 +37,7 @@ func _run() -> void:
 			_profile = "%dx%d-scale%.2f" % [phone.x, phone.y, scale]
 			await _frames(6)
 			await _rescue()
+		await _check_rushed_rescue()
 		await _check_stale_contacts()
 		await _tear_down_match()
 	for failure: String in _failures:
@@ -106,12 +107,14 @@ func _rescue() -> void:
 	var bounds := _wounded.get_global_rect()
 	var back_bounds := _back.get_global_rect()
 	var half_bounds := _half.get_global_rect()
+	_expect("8" in _back.text, "retreat names all eight before filtering")
 	_expect("Wounded" in _wounded.text and "3" in _wounded.text and "60%" in _wounded.text, "visible count and cutoff")
 	_expect("Select" in _wounded.accessibility_name and "60%" in _wounded.accessibility_name, "spoken action and cutoff")
 	await _capture("wounded-menu")
 	var order_targets := _check_more_fit()
 	await _button(_wounded)
 	_expect(_selection.selected == _archers and _requests == 1, "exactly three archers, including 60% and excluding the other wounded archer")
+	_expect("3" in _back.text and "Fall back" in _back.text, "retreat now names just the three selected")
 	_expect(_hud.get_secondary_surface_name() == "more" and _wounded.disabled and "3 selected" in _wounded.text, "local confirmation with orders still available")
 	_expect(_wounded.get_global_rect() == bounds and _back.get_global_rect() == back_bounds and _half.get_global_rect() == half_bounds, "same slots after narrowing")
 	_check_filter_bounds()
@@ -176,7 +179,70 @@ func _check_filter_bounds() -> void:
 		_expect(width + 8.0 <= rect.size.x, "unclipped " + line)
 
 
+# Replay two real full-army withdrawals. The next touch after a failed
+# filter is on Fall back, without waiting for the player to read the count.
+func _check_rushed_rescue() -> void:
+	_retreats = 0
+	for fighter: UnitBase in _army:
+		fighter.hp = fighter.max_hp
+		fighter.command_attack(_enemy)
+	_archers[0].hp *= 0.5
+	var seven: Array[Node2D] = _army.slice(0, 7)
+	_selection.select_many(seven)
+	await _button(_more)
+	var point := _wounded.get_global_rect().get_center()
+	var back := _back.get_global_rect()
+	await _contact(point, true)
+	_archers[0].hp = _archers[0].max_hp
+	_archers[1].hp *= 0.45
+	_main._on_selection_changed(seven)
+	await _contact(point, false)
+	_expect(_selection.selected == seven and "Tap again" in _wounded.text, "same count different identities signals retry")
+	await _capture("wounded-retry")
+	await _check_retreat_blocked(seven, "one of seven changed")
+	await _tap(point)
+	_expect(_selection.selected == [_archers[1]] and _back.get_global_rect() == back, "fresh tap confirms only the current patient")
+	await _tap(back.get_center())
+	_expect(_retreats == 1 and "Sent 1" in _back.text, "fresh filter restores immediate retreat")
+	_check_move(_archers[1])
+
+	_retreats = 0
+	for fighter: UnitBase in _archers:
+		fighter.hp = fighter.max_hp * 0.4
+		fighter.command_attack(_enemy)
+	_selection.select_many(_army)
+	await _button(_more)
+	await _contact(point, true)
+	# A fourth wound is newer than the last HUD frame. Main must reject it.
+	_army[0].hp *= 0.5
+	await _contact(point, false)
+	_expect(_selection.selected == _army and "4" in _wounded.text, "late fourth wound keeps eight selected")
+	_army.pop_back().take_damage(10000)
+	await _frames(4)
+	await _check_retreat_blocked(_army, "four of eight then casualty")
+	# Ordinary full retreat remains available after reviewing the whole force.
+	await get_tree().create_timer(0.55, true, false, true).timeout
+	_check_plate()
+	_expect("Fall back" in _back.text and "7" in _back.text, "seven survivors named before deliberate withdrawal")
+	await _button(_back)
+	_expect(_retreats == 1 and "Sent 7" in _back.text, "deliberate full retreat still works")
+	for fighter: UnitBase in _army:
+		_check_move(fighter)
+
+
+func _check_retreat_blocked(troops: Array[Node2D], reason: String) -> void:
+	_check_plate()
+	var back := _back.get_global_rect()
+	_expect("Review" in _back.text and str(troops.size()) in _back.text, reason + " shows affected count")
+	await _tap(back.get_center())
+	_expect(_retreats == 0 and _selection.selected == troops and _hud.get_secondary_surface_name() == "more", reason + " never retreats on the follow-up tap")
+	_expect(_back.is_visible_in_tree() and _back.get_global_rect() == back, reason + " preserves the slot")
+	for fighter: UnitBase in troops:
+		_expect(not fighter._force_move_active, reason + " preserves orders")
+
+
 func _check_stale_contacts() -> void:
+	_retreats = 0
 	var troops := await _stage()
 	var worker: UnitBase = _main.get("_player_units")[0][0]
 	var scout: UnitBase = _main._spawn_unit(UnitData.UnitType.SCOUT, 0, _home.global_position)
@@ -205,6 +271,7 @@ func _check_stale_contacts() -> void:
 	_main._on_selection_changed(troops)
 	await _contact(point, false)
 	_expect(_requests == 0 and not _wounded.disabled, "a new wound cannot enable a held press")
+	await _check_retreat_blocked(troops, "disabled at contact")
 	await _contact(point, true)
 	await _contact(point, false, true)
 	await _contact(point, true)
@@ -243,6 +310,7 @@ func _check_stale_contacts() -> void:
 	await _frames(4)
 	await _contact(point, false)
 	_expect(_selection.selected == troops and _wounded.get_global_rect().get_center() == point, "casualty requires a fresh tap in the same slot")
+	await _check_retreat_blocked(troops, "death during contact")
 	await _contact(point, true)
 	_hud.set_ui_modal_state(_hud.UIModalState.PAUSE_MENU)
 	_hud.set_ui_modal_state(_hud.UIModalState.NONE)
