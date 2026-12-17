@@ -25,14 +25,17 @@ func check(ok: bool, label: String) -> void:
 		failures.append(label)
 
 
-func _wait_main() -> bool:
+func _wait_main(restoring: bool = false) -> bool:
 	main = null
 	for frame: int in 900:
 		await get_tree().process_frame
 		var scene: Node = get_tree().current_scene
 		if scene != null and scene.get("_building_placement") != null:
 			main = scene
-			await get_tree().process_frame
+			# A new match needs its deferred assignments. A restored match is
+			# already running, so inspect it before its first simulation tick.
+			if not restoring:
+				await get_tree().process_frame
 			main.process_mode = Node.PROCESS_MODE_DISABLED
 			return true
 	check(false, "Main initialized within bounded frames")
@@ -180,7 +183,7 @@ func _run() -> void:
 	var fallow_tile: Vector2i = map.world_to_tile(fallow.global_position)
 	var growing_tile: Vector2i = map.world_to_tile(growing.global_position)
 	check(SoloSave.resume_match(), "the checkpoint resumes through Main")
-	if not await _wait_main():
+	if not await _wait_main(true):
 		await _finish()
 		return
 
@@ -214,14 +217,19 @@ func _run() -> void:
 	check(director != null and director.nodes.size() == animals, "every animal restored once")
 	var restored_carcass: WildlifeNode = director.by_id.get(carcass_id) as WildlifeNode if director != null else null
 	check(restored_carcass != null and restored_carcass.remaining == carcass_left and restored_carcass.phase == WildlifeNode.Phase.CARCASS, "opened carcass keeps its stock")
+	# Let the ordinary resume path advance before accelerating the rest of Loom.
+	check(GameManager.current_state == GameManager.GameState.PLAYING and not get_tree().paused, "resume starts unpaused")
+	var restored_time: float = GameManager.game_time
+	var restored_progress: float = restored_tc.research_progress
+	main.process_mode = Node.PROCESS_MODE_INHERIT
+	await get_tree().process_frame
+	check(GameManager.game_time > restored_time and restored_tc.research_progress > restored_progress, "clock and Loom advance on the first resumed frame")
 	# The restored world keeps running: Loom finishes exactly once.
-	GameManager.set_paused(false)
 	var hp_before: float = 0.0
 	for unit: Node in main._player_units[0]:
 		if unit is Villager and unit.current_state != UnitBase.State.GARRISONED:
 			hp_before = (unit as Villager).max_hp
 			break
-	main.process_mode = Node.PROCESS_MODE_INHERIT
 	Engine.time_scale = 3.0
 	var deadline: int = Time.get_ticks_msec() + 30000
 	while Time.get_ticks_msec() < deadline and not "loom" in GameManager.researched_upgrades.get(0, []):
