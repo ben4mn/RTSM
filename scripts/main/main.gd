@@ -893,6 +893,11 @@ func _on_sacred_site_pressed() -> void:
 	# Locating the public objective preserves an army selection for the next
 	# move order. Inspection by tapping the site itself still follows fog rules.
 	_on_minimap_clicked(game_map.sacred_site.global_position)
+	hud.remember_sacred_view(game_map.sacred_site.global_position)
+	_offer_sacred_march()
+
+
+func _offer_sacred_march() -> void:
 	_sacred_march_roster.clear()
 	for unit: Variant in game_map.selection_mgr.selected:
 		if not _is_live_owned_fighter(unit) or unit.current_state == UnitBase.State.GARRISONED:
@@ -1239,13 +1244,17 @@ func _is_live_owned_fighter(entry: Variant) -> bool:
 	return is_instance_valid(entry) and entry is UnitBase and entry.player_owner == 0 and entry.is_inside_tree() and not entry.is_queued_for_deletion() and entry.current_state != UnitBase.State.DEAD and entry.hp > 0.0 and not entry is Villager and entry.unit_type != UnitData.UnitType.SCOUT and entry.damage > 0.0
 
 
-func _select_all_military() -> void:
+func _select_all_military(from_hud: bool = false) -> void:
+	# Consume the view before select_many retires the old selection's contacts.
+	var preview: bool = from_hud and hud.take_sacred_view_for_army()
 	var fighters: Array[Node2D] = []
 	for entry: Variant in _player_units[0]:
 		if _is_live_owned_fighter(entry):
 			fighters.append(entry as Node2D)
 	if not fighters.is_empty():
 		game_map.selection_mgr.select_many(fighters)
+		if preview and is_instance_valid(game_map.sacred_site):
+			_offer_sacred_march()
 	else:
 		hud.show_notification("No fighters yet. Recruit Warriors from a Barracks.", KingdomTheme.AMBER)
 	_military_shortcut_invocation_count += 1
@@ -3285,7 +3294,7 @@ func _setup_hud() -> void:
 	hud.sacred_site_pressed.connect(_on_sacred_site_pressed)
 	hud.sacred_march_requested.connect(_on_sacred_march_requested)
 	hud.cancel_queue_requested.connect(_on_cancel_queue_requested)
-	hud.select_all_military_pressed.connect(_select_all_military)
+	hud.select_all_military_pressed.connect(_select_all_military.bind(true))
 	hud.find_army_pressed.connect(_find_army)
 	hud.unit_move_requested.connect(_arm_move_command)
 	hud.unit_fall_back_requested.connect(_on_unit_fall_back_requested)

@@ -6,6 +6,10 @@ signal contact_started()
 signal march_requested()
 
 const NO_CONTACT := -2
+const ARMY_VIEW_MSEC := 4000
+var _army_bounds := Rect2()
+var _army_contact := NO_CONTACT
+var _army_until := 0
 var slot_available := false
 var _contact := NO_CONTACT
 var _destination := Vector2.ZERO
@@ -45,6 +49,22 @@ func place(bounds: Rect2) -> void:
 	size = bounds.size
 	if visible:
 		_refresh_caption()
+
+
+## Only the very next tap may carry a deliberate View through Army selection.
+## While hidden this observes input, without owning a GUI target on the map.
+func remember_view(destination: Vector2, army_bounds: Rect2) -> void:
+	_destination = destination
+	_army_bounds = army_bounds
+	_army_until = Time.get_ticks_msec() + ARMY_VIEW_MSEC
+	set_process(true)
+	set_process_input(true)
+
+
+func take_army_view() -> bool:
+	var fresh := _army_contact != NO_CONTACT and Time.get_ticks_msec() <= _army_until and _centered()
+	retire()
+	return fresh
 
 
 func offer(destination: Vector2, count: int) -> void:
@@ -91,6 +111,8 @@ func _refresh_caption() -> void:
 
 
 func retire() -> void:
+	_army_bounds = Rect2()
+	_army_contact = NO_CONTACT
 	_contact = NO_CONTACT
 	set_pressed_no_signal(false)
 	hide()
@@ -101,11 +123,34 @@ func retire() -> void:
 func _input(event: InputEvent) -> void:
 	# Observe outside presses without claiming them. The next map tap, minimap
 	# pan or dock gesture keeps exactly its normal meaning.
-	if event is InputEventKey and event.pressed and not event.echo:
+	if event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if (event is InputEventKey or event is InputEventAction) and event.is_pressed() and not event.is_echo():
 		retire()
-	elif (event is InputEventScreenTouch or event is InputEventMouseButton) and event.pressed:
-		if not get_global_rect().has_point(event.position):
+	if not (event is InputEventScreenTouch or event is InputEventMouseButton):
+		return
+	if event.pressed:
+		if visible and get_global_rect().has_point(event.position):
+			_army_bounds = Rect2()
+			return
+		if _contact == NO_CONTACT and _army_contact == NO_CONTACT and _army_bounds.has_point(event.position) \
+				and (event is InputEventScreenTouch or event.button_index == MOUSE_BUTTON_LEFT):
+			_army_contact = event.index if event is InputEventScreenTouch else -1
+			hide()
+		else:
 			retire()
+	elif _army_contact != NO_CONTACT:
+		var id: int = event.index if event is InputEventScreenTouch else -1
+		if id != _army_contact or event.canceled or not _army_bounds.has_point(event.position):
+			retire()
+		else:
+			# The real Army button must emit its selection on this same release.
+			_expire_army_contact.call_deferred()
+
+
+func _expire_army_contact() -> void:
+	if _army_contact != NO_CONTACT:
+		retire()
 
 
 func _on_contact(event: InputEvent) -> void:
@@ -136,9 +181,13 @@ func _on_contact(event: InputEvent) -> void:
 
 func _process(_delta: float) -> void:
 	# Keyboard centering and other camera jumps also end a preview.
-	var target := get_viewport().get_canvas_transform() * _destination
-	if target.distance_to(get_viewport_rect().get_center()) > 32.0:
+	if not _centered() or (not visible and Time.get_ticks_msec() > _army_until):
 		retire()
+
+
+func _centered() -> bool:
+	var target := get_viewport().get_canvas_transform() * _destination
+	return target.distance_to(get_viewport_rect().get_center()) <= 32.0
 
 
 func _draw() -> void:
