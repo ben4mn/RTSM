@@ -145,11 +145,11 @@ func _choose_lesson(buildings: Array, site_status: Dictionary) -> Dictionary:
 	var text: String = ""
 	if worker_losses > worker_replacements:
 		lesson = "recovery"
-		text = "Recover · Open Economy and train a Villager. Keep food staffed."
+		text = "Recover · Tap Home, then Villager to train a replacement."
 		unit_type = UnitData.UnitType.VILLAGER
 	elif _injured_army and retreats_completed == 0:
 		lesson = "retreat"
-		text = "Retreat · Tap safe ground. Hold ground to fight on the way."
+		text = "Retreat · Select hurt troops. Double-tap ground away from enemies."
 	elif paid_army == 0:
 		lesson = "army"
 		building_type = BuildingData.BuildingType.BARRACKS
@@ -163,7 +163,7 @@ func _choose_lesson(buildings: Array, site_status: Dictionary) -> Dictionary:
 				break
 	elif army_losses > army_replacements:
 		lesson = "recovery"
-		text = "Recover · Recruit replacement troops. Keep Food + Wood workers gathering."
+		text = "Recover · Hold Army, open Recruit and tap a fighter."
 	elif not _counter_demonstrated:
 		lesson = "counters"
 		unit_type = _recommended_counter()
@@ -177,17 +177,57 @@ func _choose_lesson(buildings: Array, site_status: Dictionary) -> Dictionary:
 			text = "Counters · Add %s at an Archery Range. They beat Warriors; Warriors beat cavalry." % ranged_name
 	else:
 		lesson = "objective"
-		if str(site_status.get("phase", "")) == "contested":
-			text = "Sacred · Both sides are in the ring. The held time is draining; reinforce."
-		elif int(site_status.get("owner", -1)) == 0:
-			if int(site_status.get("match_mode", SkirmishData.MatchMode.STANDARD)) != SkirmishData.MatchMode.STANDARD:
-				text = "Sacred · Bank control across captures. Rally paid replacements and protect your workers."
-			else:
-				var target_seconds: int = ceili(float(site_status.get("total", SkirmishData.SACRED_VICTORY_HOLD_SECONDS)))
-				text = "Sacred · Hold for %d:%02d. Rally replacements nearby and protect your workers." % [int(target_seconds / 60.0), target_seconds % 60]
-		else:
-			text = "Sacred · Tap the Site locator; send your army into its ring to capture or contest."
+		text = _objective_text(site_status)
 	return {"text": text, "focus": focus, "building_type": building_type, "unit_type": unit_type, "lesson": lesson}
+
+
+# A claimant is already listed as owner. Only a captured site can score.
+# Leave the live countdown to the Sacred clock so the lesson stays still.
+func _objective_text(status: Dictionary) -> String:
+	var phase := str(status.get("phase", "neutral"))
+	var owner := int(status.get("owner", -1))
+	var ours := owner == 0
+	var mode := int(status.get("match_mode", SkirmishData.MatchMode.STANDARD))
+	var race := mode == SkirmishData.MatchMode.QUICK_CONTROL
+	var total := float(status.get("total", SkirmishData.get_sacred_target(mode)))
+	var target := _clock(total)
+	if not race and (phase == "waiting" or float(status.get("wake_remaining", 0.0)) > 0.0):
+		var wake := _clock(SkirmishData.get_sacred_wake_seconds(mode))
+		if phase == "waiting" and ours:
+			return "Sacred · Gold now. From %s, keep a fighter in the ring for %s." % [wake, target]
+		if phase == "contested":
+			return "Sacred · Drive enemies out. Hold time starts at %s." % wake
+		return "Sacred · Get fighters into the ring. Hold time starts at %s." % wake
+
+	var draining := bool(status.get("draining", false))
+	if phase == "contested":
+		if race:
+			return "Sacred · Contest pauses scoring. Drive enemies out."
+		if draining:
+			return "Sacred · Your time is draining. Drive enemies out." if ours else "Sacred · Their time is draining. Stay in the ring."
+		return "Sacred · Contested. Drive enemies out of the ring."
+	if phase == "neutralizing" and ours:
+		return "Sacred · Losing the site. Send fighters back into the ring."
+	if phase == "unguarded" and ours:
+		return "Sacred · Time is draining. Send a fighter into the ring." if draining else "Sacred · Send a fighter into the ring to start the clock."
+	if phase == "holding" and ours:
+		if bool(status.get("clock_ticking", false)) or float(status.get("remaining", total)) < total:
+			return "Sacred · You bank time even if you leave." if race else "Sacred · Keep a fighter in the ring."
+		if race:
+			return "Sacred · Bank %s across captures. You can leave the ring." % target
+		return "Sacred · Hold for %s. Keep a fighter in the ring." % target
+	if phase == "capturing" and ours:
+		return "Sacred · Keep troops in the ring to finish capturing."
+	if owner == 1:
+		return "Sacred · Send fighters into the ring to contest."
+	if race:
+		return "Sacred · Take the ring to bank %s across captures." % target
+	return "Sacred · Select fighters, tap the Sacred clock, then March."
+
+
+func _clock(seconds: float) -> String:
+	var whole := ceili(seconds)
+	return "%d:%02d" % [int(whole / 60.0), whole % 60]
 
 
 func _recommended_counter() -> int:
