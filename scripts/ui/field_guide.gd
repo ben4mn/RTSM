@@ -46,6 +46,7 @@ const ORDERS: Array = [
 	["garrison", "Garrison", "With soldiers selected, tap your Town Center or Watch Tower, then the Garrison offer. They heal inside. Out releases them."],
 	["repair", "Repair", "With villagers selected, tap your damaged building. Costs a little wood."],
 	["more", "Compact dock", "Double-tap the dock background to tuck orders into a pill. Tap the pill to bring them back. Double-tap the workers panel or the build menu to tuck it into its button. Tap the selected portrait for its name, health, role and current task. Icon tiles keep costs and progress visible."],
+	["move", "Scouts", "Select only Scouts and drag their dock portrait onto the field. Release to move there, even over another unit. Slide back to cancel. Scouts explore and can capture the Sacred Site. They cannot attack."],
 	["attack", "Attack-move", "Select only fighters. Drag their dock portrait onto the field and release to fight along the way. Slide back to cancel. You can also tap More, then Attack and a destination, or hold the destination and pull down. Tap an enemy to attack it directly."],
 	["select_area", "Select area", "Hold empty ground until the ring appears, then drag a box around your units and release. A normal drag pans the map."],
 	["clear", "Clear selection", "Tap with two fingers or use Clear in the dock to deselect. Tap a selected building again to put it away. This leaves existing unit orders running."],
