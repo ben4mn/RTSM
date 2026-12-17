@@ -43,6 +43,7 @@ func setup(main: Node, hud: CanvasLayer, map: Node2D) -> void:
 	_map = map
 	_overview = hud.call("setup_strategy_overview") as StrategyOverview
 	_overview.army_selection_needed = _army_selection_needed
+	_overview.scouts_requested.connect(_select_scouts)
 	_overview.allocation_requested.connect(_allocate_worker)
 	_overview.repeat_requested.connect(_set_repeat)
 	_overview.rally_requested.connect(_rally_to_army)
@@ -88,6 +89,30 @@ func _army_selection_needed(repeat: bool) -> bool:
 		if _main.call("_is_live_owned_fighter", entry) and (not repeat or entry not in selected):
 			return true
 	return false
+
+
+func _commandable_scout(entry: Variant) -> bool:
+	return is_instance_valid(entry) and entry is UnitBase and entry.player_owner == 0 \
+		and entry.unit_type == UnitData.UnitType.SCOUT and entry.is_inside_tree() and not entry.is_queued_for_deletion() \
+		and entry.hp > 0.0 and entry.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED] \
+		and (not NetworkSession.is_client() or (NetworkSession.state == "playing" and NetworkSession.entity_id(entry) > 0))
+
+
+func _select_scouts() -> void:
+	if not _playing():
+		return
+	# Recheck on release. A loss since the last badge update must not
+	# clear the player's existing selection or overwrite a saved group.
+	var scouts: Array[Node2D] = []
+	for entry: Variant in (_main.get("_player_units") as Array)[0]:
+		if _commandable_scout(entry):
+			scouts.append(entry as Node2D)
+	_overview.set_scout_count(scouts.size())
+	if scouts.is_empty():
+		return
+	_overview.show_scout_selection(scouts.size())
+	_hud.call("close_secondary_surface")
+	_map.selection_mgr.select_many(scouts)
 
 
 func _own_workers(owner: int = 0) -> Array[Villager]:
@@ -165,6 +190,7 @@ func _refresh(periodic: bool = false) -> void:
 			available_builders += 1
 	var military: int = 0
 	var fighters: int = 0
+	var scouts: int = 0
 	var traders: Array[Trader] = _own_traders()
 	var waiting_traders: int = 0
 	for trader: Trader in traders:
@@ -173,8 +199,11 @@ func _refresh(periodic: bool = false) -> void:
 	for entry: Variant in (_main.get("_player_units") as Array)[0]:
 		if is_instance_valid(entry) and entry is UnitBase and not entry is Villager and entry.player_owner == 0 and entry.current_state != UnitBase.State.DEAD:
 			military += 1
+			if entry.unit_type == UnitData.UnitType.SCOUT and _commandable_scout(entry):
+				scouts += 1
 			if entry.damage > 0.0 and entry.unit_type != UnitData.UnitType.SCOUT and entry.hp > 0.0 and entry.is_inside_tree() and not entry.is_queued_for_deletion():
 				fighters += 1
+	_overview.set_scout_count(scouts)
 	var producers: Array[Dictionary] = []
 	var idle_producers: int = 0
 	var queued_workers: int = 0
