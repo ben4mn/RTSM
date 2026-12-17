@@ -926,6 +926,45 @@ func _dispatch_sacred_march() -> int:
 	return _on_touch_attack_move_command(game_map.world_to_tile(game_map.sacred_site.global_position))
 
 
+func _fall_back_home() -> BuildingBase:
+	# Starting town first, then the oldest surviving expansion. Training,
+	# research and custom rallies never change which town the order means.
+	for building: Variant in _player_buildings[0]:
+		if is_instance_valid(building) and building is BuildingBase and building.player_owner == 0 \
+				and building.building_type == BuildingData.BuildingType.TOWN_CENTER \
+				and building.is_inside_tree() and not building.is_queued_for_deletion() \
+				and building.state == BuildingBase.State.ACTIVE and building.hp > 0:
+			return building
+	return null
+
+
+func _on_unit_fall_back_requested(home_id: int) -> void:
+	hud.report_fall_back(_dispatch_fall_back(home_id))
+
+
+func _dispatch_fall_back(home_id: int) -> int:
+	var selection: SelectionManager = game_map.selection_mgr
+	if GameManager.current_state != GameManager.GameState.PLAYING or _placement_active \
+			or selection.unit_command_armed or selection.touch_area_selection_armed or _current_unit_command_mode() != "smart":
+		return 0
+	selection._prune_stale_selection()
+	var home := _fall_back_home()
+	if not home or home.get_instance_id() != home_id or selection.selected.is_empty():
+		return 0
+	for unit: Variant in selection.selected:
+		if not _is_live_owned_fighter(unit) or unit.unit_type == UnitData.UnitType.VILLAGER or unit.current_state == UnitBase.State.GARRISONED:
+			return 0
+	if NetworkSession.is_client() and NetworkSession.selection_ids(selection.selected).size() != selection.selected.size():
+		return 0
+	# Aim just outside the footprint on the connected side. The same Move
+	# command as a tap handles formation, navigation and the client request.
+	var exit_tile := _resolve_production_egress(home)
+	if not exit_tile.valid:
+		return 0
+	_move_command_armed = true
+	return _on_move_command(exit_tile.tile)
+
+
 # =========================================================================
 #  KEYBOARD INPUT
 # =========================================================================
@@ -2271,6 +2310,10 @@ func _on_selection_changed(selected_units: Array[Node2D]) -> void:
 			stats["stance"] = stance_name
 		stats["selected_fighters"] = selected_fighters
 		stats["marching_fighters"] = marching_fighters
+		if selected_fighters > 0 and selected_fighters == selected_units.size():
+			var home := _fall_back_home()
+			if home:
+				stats["fall_back_home_id"] = home.get_instance_id()
 		hud.show_unit_selection(selection_title, total_hp, total_max_hp, action_text, count, stats)
 		_refresh_unit_command_hud()
 	elif first is BuildingBase:
@@ -3195,6 +3238,7 @@ func _setup_hud() -> void:
 	hud.select_all_military_pressed.connect(_select_all_military)
 	hud.find_army_pressed.connect(_find_army)
 	hud.unit_move_requested.connect(_arm_move_command)
+	hud.unit_fall_back_requested.connect(_on_unit_fall_back_requested)
 	hud.unit_attack_move_requested.connect(_arm_attack_move_command)
 	hud.unit_patrol_requested.connect(_arm_patrol_command)
 	hud.unit_stop_requested.connect(_stop_selected_units)

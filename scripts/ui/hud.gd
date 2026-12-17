@@ -19,6 +19,7 @@ signal select_all_military_pressed()
 signal find_army_pressed()
 signal town_center_pressed()
 signal unit_move_requested()
+signal unit_fall_back_requested(home_id: int)
 signal unit_attack_move_requested()
 signal unit_patrol_requested()
 signal unit_stop_requested()
@@ -261,6 +262,10 @@ var _unit_stance_button: Button = null
 var _unit_clear_button: Button = null
 var _unit_more_button: Button = null
 var _more_hold: HUDHoldControl
+var _unit_fall_back_button: Button
+var _fall_back_hold: HUDHoldControl
+var _fall_back_home_id: int = 0
+var _fall_back_receipt_until: int = 0
 var _more_context_revision: int = 0
 var _more_reserves_build_space: bool = false
 var _unit_recruit_button: Button = null
@@ -563,6 +568,9 @@ func _process_hud(_delta: float) -> void:
 		if gm and (not _age_up_was_idle or not gm.get_age_up_state(0).is_empty()):
 			_update_age_display()
 	var now_msec: int = Time.get_ticks_msec()
+	if _fall_back_receipt_until > 0 and now_msec >= _fall_back_receipt_until:
+		_fall_back_receipt_until = 0
+		_unit_fall_back_button.hide()
 	if not OS.has_feature("production") and now_msec >= _next_touch_diagnostics_refresh_msec:
 		_next_touch_diagnostics_refresh_msec = now_msec + 250
 		_refresh_touch_target_diagnostics()
@@ -1335,7 +1343,7 @@ func get_world_occlusion_rects() -> Array[Rect2]:
 	_prune_hold_components()
 	var build_menu_panel: Control = get_node_or_null("BuildMenu") as Control
 	for control: Control in [top_bar, minimap_bg, _command_dock,
-		_progression_hint_panel, _sacred_site_panel, _sacred_march, _advanced_command_panel, _placement_status_panel,
+		_progression_hint_panel, _sacred_site_panel, _sacred_march, _advanced_command_panel, _unit_fall_back_button, _placement_status_panel,
 		_hotkey_panel, _info_panel, _worker_undo_button, build_menu_panel]:
 		if control != null and control.is_visible_in_tree() and control.size.x > 0.0 and control.size.y > 0.0:
 			obstacles.append(control.get_global_rect())
@@ -1603,6 +1611,60 @@ func _create_unit_command_buttons() -> void:
 	_worker_idle_button.pressed.connect(_on_idle_villager_pressed)
 	_advanced_command_container.add_child(_worker_idle_button)
 	_worker_idle_button.visible = false
+	_unit_fall_back_button = _make_unit_command_button("UnitFallBackButton", "Fall back\nto town", "")
+	_unit_fall_back_button.hide()
+	_unit_fall_back_button.pressed.connect(_on_unit_fall_back_pressed)
+	$Root.add_child(_unit_fall_back_button)
+	KingdomTheme.apply_primary(_unit_fall_back_button)
+	for state: String in ["normal", "hover", "pressed", "disabled"]:
+		var style := KingdomTheme.button_style("primary", state)
+		style.set_content_margin_all(4.0)
+		_unit_fall_back_button.add_theme_stylebox_override(state, style)
+	_unit_fall_back_button.add_theme_color_override("font_disabled_color", KingdomTheme.TEAL)
+	_unit_fall_back_button.custom_minimum_size = Vector2(84, 48)
+	_unit_fall_back_button.reset_size()
+
+
+func _on_unit_fall_back_pressed() -> void:
+	if not _advanced_commands_open or not _unit_fall_back_button.is_visible_in_tree() or _unit_fall_back_button.disabled:
+		return
+	var home_id := _fall_back_home_id
+	close_secondary_surface()
+	unit_fall_back_requested.emit(home_id)
+
+
+func report_fall_back(count: int) -> void:
+	# Leave a short, inert receipt at the same spot. A quick second tap must
+	# not turn the retreat into an attack-move on the ground underneath.
+	_fall_back_receipt_until = Time.get_ticks_msec() + 1400
+	_unit_fall_back_button.disabled = true
+	_unit_fall_back_button.text = "Sent %d\nto town" % count if count > 0 else "Order\nnot sent"
+	_unit_fall_back_button.tooltip_text = _unit_fall_back_button.text.replace("\n", " ")
+	_unit_fall_back_button.accessibility_name = _unit_fall_back_button.tooltip_text
+	_unit_fall_back_button.show()
+
+
+func _layout_fall_back() -> void:
+	# Use the spare dock space below More. Keep all five standing orders,
+	# the management rail and the minimap in their ordinary positions.
+	var button := _unit_fall_back_button
+	var available := _unit_commands_authorized and _fall_back_home_id != 0 and _unit_command_mode == "smart" \
+		and not _area_selection_armed and not _placement_mode_active and _ui_modal_state == UIModalState.NONE
+	var right := selection_panel.position.x - 12.0
+	if not available or right - button.size.x < minimap_bg.get_rect().end.x + 8.0:
+		button.hide()
+		_fall_back_receipt_until = 0
+		return
+	if _fall_back_receipt_until > 0:
+		return
+	button.visible = _advanced_command_panel.visible
+	if not button.visible:
+		return
+	button.position = Vector2(right - button.size.x, selection_panel.get_rect().get_center().y - button.size.y * 0.5)
+	button.disabled = false
+	button.text = "Fall back\nto town"
+	button.tooltip_text = "Move selected fighters to your Town Center without attacking on the way"
+	button.accessibility_name = button.tooltip_text
 
 
 ## Explicitly reselecting the same group keeps its identity but retires orders.
@@ -2127,6 +2189,7 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 		_advanced_command_panel.offset_bottom = advanced_bottom
 		_advanced_command_panel.offset_top = _advanced_command_panel.offset_bottom - 56.0
 		_advanced_command_panel.visible = _advanced_commands_open and not _hold_chooser_active and _unit_command_container.visible and standard_field_chrome_visible
+		_layout_fall_back()
 	if _placement_status_panel:
 		# The hint hugs its words, never narrower than the actions below it.
 		var status_font: Font = _placement_status_label.get_theme_font("font")
@@ -3073,6 +3136,7 @@ func show_unit_selection(unit_name: String, current_hp: int, max_hp: int, action
 	_selection_role_text = ""
 	_selection_unit_owner = int(unit_stats.get("player_owner", 0))
 	_selection_selected_fighters = maxi(0, int(unit_stats.get("selected_fighters", 0))) if _selection_unit_owner == 0 else 0
+	_fall_back_home_id = int(unit_stats.get("fall_back_home_id", 0)) if _selection_selected_fighters == count else 0
 	_set_sacred_army_count(count if _selection_selected_fighters == count else 0)
 	_selection_marching_fighters = clampi(int(unit_stats.get("marching_fighters", 0)), 0, _selection_selected_fighters)
 	_selection_role_counts = unit_stats.get("role_counts", {}).duplicate()
@@ -5669,11 +5733,12 @@ func set_selection_context_revision(revision: int, automatic_cleanup: bool = fal
 	if not automatic_cleanup:
 		_reset_selection_type_chips()
 	# Only the orders for surviving fighters share a contact across revisions.
+	# Preserve their receipt too, so a repeat after another loss stays on it.
 	# Quick Build also uses MORE for its chooser and must still be canceled.
 	if automatic_cleanup and fighters_remain and _unit_commands_authorized and not _is_build_hold(_active_hold_component) \
-			and (_secondary_surface == SecondarySurface.MORE or _more_hold.is_gesture_active()):
+			and (_secondary_surface == SecondarySurface.MORE or _more_hold.is_gesture_active() or _fall_back_receipt_until > 0):
 		_cancel_queue_navigation_press()
-		_cancel_hud_holds("selection changed", _more_hold)
+		_cancel_hud_holds("selection changed", _fall_back_hold if _fall_back_hold.is_gesture_active() else _more_hold)
 		return
 	_more_context_revision = revision
 	# Management orders belong to the player. Casualties must not remove a
@@ -5737,6 +5802,8 @@ func _set_secondary_surface(surface: SecondarySurface, preserve_queue_scroll: bo
 	if surface in [SecondarySurface.MORE, SecondarySurface.INFO, SecondarySurface.HELP, SecondarySurface.WORLD_CONTEXT]:
 		_cancel_queue_navigation_press()
 	_secondary_surface = surface
+	_fall_back_receipt_until = 0
+	_unit_fall_back_button.hide()
 	if surface != SecondarySurface.NONE:
 		_sacred_march.retire()
 	_refresh_progression_hint_visibility()
@@ -5869,6 +5936,9 @@ func _create_secondary_surface_controls() -> void:
 	$Root.add_child(_selection_info_button)
 	_attach_hud_hold(_unit_more_button, _selection_information, _more_hold_choices)
 	_more_hold = _unit_more_button.get_meta("hud_hold_control")
+	_attach_hud_hold(_unit_fall_back_button, Callable())
+	_fall_back_hold = _unit_fall_back_button.get_meta("hud_hold_control")
+	_fall_back_hold.hold_enabled = false
 	# The last worker can die between More down and up. Hide Build immediately
 	# but wait until release to move the dock into its old slot.
 	_more_hold.ownership_started.connect(func(_id: int) -> void: _more_reserves_build_space = build_menu_button.visible)
@@ -6201,6 +6271,8 @@ func _prune_hold_components() -> void:
 
 
 func _hud_hold_context(button: Button) -> Dictionary:
+	if button == _unit_fall_back_button:
+		return {"revision": _more_context_revision, "home": _fall_back_home_id, "bounds": button.get_global_rect(), "disabled": button.disabled}
 	var context: Dictionary = {"revision": _more_context_revision if button == _unit_more_button else _selection_context_revision}
 	if not is_instance_valid(button):
 		return context
