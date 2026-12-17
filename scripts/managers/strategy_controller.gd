@@ -32,6 +32,9 @@ const FOOD_ALERT_STARTUP_GRACE := 12.0
 const FOOD_ALERT_GAP_GRACE := 6.0
 const FOOD_LOW_GRACE := 3.0
 const FOOD_NEARBY_RADIUS_WORLD: float = 192.0
+# Limit automatic recruitment to the home settlement. Distant crews can
+# still build through manual placement or an explicit +Food assignment.
+const FARM_CREW_RADIUS_TILES := 2 * TouchEconomy.SITE_SEARCH_RADIUS
 
 
 func setup(main: Node, hud: CanvasLayer, map: Node2D) -> void:
@@ -447,29 +450,74 @@ func _plan_farm() -> void:
 	if _playing() and ResourceManager.can_afford(0, BuildingData.get_building_cost(BuildingData.BuildingType.FARM, 0)):
 		var economy: TouchEconomy = TouchEconomy.of(_main)
 		var farmer: Villager = _free_farmer(economy.home_town_center(0)) if economy != null else null
+		var source := _worker_source(farmer) if farmer != null else ""
 		if farmer != null and economy.place_farm_for(farmer, true):
-			_overview.show_feedback("Farm requested by the Town Center." if NetworkSession.is_client() else "Farm placed by the Town Center · its builder farms it.")
+			var prefix := "Requested · " if NetworkSession.is_client() else ""
+			_overview.show_feedback(prefix + "%s worker → Farm by Town Center" % source.capitalize())
 			_refresh()
 			return
 	_plan_building(BuildingData.BuildingType.FARM)
 
 
-## Prefer idle workers, then minimize the walk home within each group.
 func _free_farmer(center: BuildingBase) -> Villager:
-	if center == null:
+	if not is_instance_valid(center):
 		return null
-	var best: Villager = null
-	var best_idle: bool = false
-	var best_distance: float = INF
-	for worker: Villager in _own_workers():
-		if not _can_plan_with_worker(worker):
+	# A Farm keeps its worker even on the walk to the drop-off. The worker's
+	# current gather target alone is not proof that the plot is vacant.
+	var reserved := {}
+	var has_farms := false
+	for entry: Variant in (_main.get("_player_buildings") as Array)[0]:
+		if not FarmPlots.is_farm(entry) or not entry.is_harvestable_by(0):
 			continue
-		var idle: bool = _worker_source(worker) == "idle"
-		var distance: float = worker.global_position.distance_squared_to(center.global_position)
-		if (idle and not best_idle) or (idle == best_idle and distance < best_distance):
-			best_distance = distance
-			best_idle = idle
-			best = worker
+		has_farms = true
+		var farmer: UnitBase = entry.get_assigned_worker()
+		if farmer != null:
+			reserved[farmer] = true
+
+	var online := NetworkSession.is_client()
+	var candidates := {}
+	var crew := {"wood": 0, "gold": 0}
+	for worker: Villager in _own_workers():
+		if not _field_unit_available(worker) or not _can_plan_with_worker(worker) or reserved.has(worker):
+			continue
+		if worker.attack_move or not worker.queued_orders.is_empty() or (online and NetworkSession.entity_id(worker) <= 0):
+			continue
+		var source := _worker_source(worker)
+		if source not in StrategyOverview.SOURCES:
+			continue  # Leave explicit movement alone.
+		if source == "food" and FarmPlots.is_farm(worker.gather_target):
+			continue
+		if online:
+			# The pose updates more often than the job, and replicas lack
+			# reservation IDs. Protect ambiguous food trips once Farms exist.
+			var action := int(worker.get_work_presentation().x)
+			if action == UnitActionPresentation.Action.FARM or (has_farms and source == "food" and action != UnitActionPresentation.Action.FORAGE):
+				continue
+		if crew.has(source):
+			crew[source] += 1
+		candidates[worker] = source
+
+	var home := Rect2i(_map.world_to_tile(center.global_position), center.footprint).get_center()
+	var best: Villager = null
+	var best_rank := 4
+	var best_distance := INF
+	for worker: Villager in candidates:
+		var distance := home.distance_squared_to(_map.world_to_tile(worker.global_position))
+		if distance > FARM_CREW_RADIUS_TILES * FARM_CREW_RADIUS_TILES:
+			continue
+		var source: String = candidates[worker]
+		var rank := 0 if source == "idle" else 1
+		if crew.has(source):
+			rank = 2 if crew[source] > 1 else 3
+		# Within a job tier, minimize travel, then cargo. Equal choices
+		# retain roster order, including consecutive taps in the same frame.
+		if rank > best_rank or (rank == best_rank and distance > best_distance):
+			continue
+		if rank == best_rank and distance == best_distance and worker.carried_amount >= best.carried_amount:
+			continue
+		best = worker
+		best_rank = rank
+		best_distance = distance
 	return best
 
 
