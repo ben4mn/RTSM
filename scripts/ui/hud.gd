@@ -121,6 +121,8 @@ var _save_status: Dictionary = {}
 var _save_status_label: Label
 var _save_exit_button: Button
 var _selection_info_button: Button = null
+const ATTACK_DRAG := preload("res://scripts/ui/portrait_attack_drag.gd")
+var _portrait_drag: ATTACK_DRAG
 const PORTRAIT_DOUBLE_TAP_MSEC: int = 400
 var _portrait_last_tap_msec: int = 0
 var _selection_name_header: HBoxContainer = null
@@ -600,8 +602,12 @@ func _input(event: InputEvent) -> void:
 	if not Rect2(Vector2.ZERO, _selection_info_button.size).has_point(point):
 		_portrait_last_tap_msec = 0
 		return
-	_portrait_last_tap_msec = 0
 	get_viewport().set_input_as_handled()
+	# Godot sends the emulated press first. Center on the original press so
+	# its paired event cannot start a new portrait gesture after Info closes.
+	if event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	_portrait_last_tap_msec = 0
 	close_secondary_surface()
 	center_selection_requested.emit()
 
@@ -1707,6 +1713,7 @@ func _layout_fighter_commands() -> void:
 
 ## Explicitly reselecting the same group keeps its identity but retires orders.
 func cancel_unit_order_contact() -> void:
+	_portrait_drag.cancel_gesture("selection replaced")
 	_sacred_march.retire()
 	_reset_selection_type_chips()
 	if _advanced_commands_open and not _is_build_hold(_active_hold_component):
@@ -2180,7 +2187,7 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 	selection_panel.position = Vector2(metrics["selection_left"], viewport_size.y + metrics["selection_top"])
 	if _selection_info_button:
 		_selection_info_button.visible = _selection_context_active and standard_field_chrome_visible
-		_selection_info_button.accessibility_name = "Information about " + _selection_full_name
+		_selection_info_button.accessibility_name = _selection_info_button.tooltip_text
 		_selection_info_button.position = selection_info_column.get_global_rect().position
 		_selection_info_button.size = Vector2(float(metrics["selection_info_width"]), maxf(48.0, selection_info_column.size.y))
 		call_deferred("_layout_summary_info_target")
@@ -6066,6 +6073,30 @@ func _create_compact_dock_controls() -> void:
 	_selection_info_button.expand_icon = true
 	_selection_info_button.add_theme_constant_override("icon_max_width", 34)
 	_selection_info_button.tooltip_text = "Tap portrait for details"
+	var selection := get_node_or_null("../GameMap/SelectionManager") as SelectionManager
+	_portrait_drag = ATTACK_DRAG.new(_selection_info_button, selection, _portrait_order_revision, get_hold_safe_rect, _portrait_drop_allowed)
+	add_child(_portrait_drag)
+	register_hold_component(_portrait_drag)
+
+
+func _portrait_order_revision() -> int:
+	if GameManager.current_state != GameManager.GameState.PLAYING or not _selection_context_active or _selection_kind != "unit" \
+			or _sacred_army_count <= 0 or not _unit_commands_authorized or _unit_command_mode != "smart" \
+			or _ui_modal_state != UIModalState.NONE or _secondary_surface != SecondarySurface.NONE \
+			or _placement_mode_active or _area_selection_armed or _rally_armed or _dock_collapsed:
+		return -1
+	return _selection_context_revision
+
+
+func _portrait_drop_allowed(point: Vector2) -> bool:
+	if not get_hold_safe_rect().has_point(point):
+		return false
+	if is_instance_valid(_selection_type_chips) and _selection_type_chips.is_visible_in_tree() and _selection_type_chips.get_global_rect().has_point(point):
+		return false
+	for bounds: Rect2 in get_world_occlusion_rects():
+		if bounds.has_point(point):
+			return false
+	return true
 
 
 func set_dock_collapsed(collapsed: bool) -> void:
@@ -6090,7 +6121,9 @@ func _refresh_selection_avatar() -> void:
 	if _selection_meter_label: _selection_meter_label.hide()
 	if _selection_info_button:
 		_selection_info_button.icon = _selection_portrait if _selection_portrait != null else CommandIcons.get_icon("info")
-		_selection_info_button.tooltip_text = _selection_full_name + " · tap for details"
+		var can_aim := _portrait_order_revision() >= 0
+		_portrait_drag.show_hint(can_aim)
+		_selection_info_button.tooltip_text = _selection_full_name + " · tap for details" + (" · drag to attack-move" if can_aim else "")
 		CommandIcons.set_badge(_selection_info_button, _selection_badge)
 
 
@@ -6116,7 +6149,7 @@ func set_save_status(status: Dictionary) -> void:
 func _layout_summary_info_target() -> void:
 	if _selection_info_button == null:
 		return
-	_selection_info_button.accessibility_name = "Information about " + _selection_full_name
+	_selection_info_button.accessibility_name = _selection_info_button.tooltip_text
 	_selection_info_button.position = selection_info_column.get_global_rect().position
 	_selection_info_button.size = Vector2(selection_info_column.size.x, maxf(48.0, selection_info_column.size.y))
 
@@ -6189,6 +6222,8 @@ func _selection_information() -> Dictionary:
 	elif not selection_details.text.is_empty():
 		lines.append(selection_details.text)
 	if _selection_kind == "unit":
+		if _sacred_army_count > 0:
+			lines.append("Drag this portrait onto the field to attack-move. Slide back to cancel.")
 		if _selection_is_worker:
 			lines.append("Hold a friendly Town Center or Resource Camp to queue a delivery. When no later destinations remain, a gathering worker returns to its previous resource. A fresh Move or Stop cancels that return.")
 		if _selection_is_scout:
