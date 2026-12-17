@@ -125,13 +125,23 @@ func get_display_routes() -> Array[Dictionary]:
 	return routes
 
 
+## At overview zoom full brackets can cover the next rank. Ease into smaller
+## marks as the group grows so a casualty never switches the whole army at once.
+static func _foot_scale(count: int, zoom: float) -> float:
+	var crowd := smoothstep(2.0, 14.0, float(count))
+	var overview := 1.0 - smoothstep(0.50, 0.90, zoom)
+	return lerpf(1.0, 0.58, crowd * overview)
+
+
 ## Geometry for render fixtures. The renderer only needs one anchor per unit.
 func get_selected_unit_cue_points() -> PackedVector2Array:
 	var points := PackedVector2Array()
 	var zoom: float = maxf(0.1, get_canvas_transform().x.length())
-	for anchor: Vector2 in _selected_unit_anchors():
+	var feet := _selected_unit_anchors()
+	var scale_per_pixel := _foot_scale(feet.size(), zoom) / zoom
+	for anchor: Vector2 in feet:
 		for offset: Vector2 in SELECTION_CUE_SEGMENTS:
-			points.append(anchor + offset / zoom)
+			points.append(anchor + offset * scale_per_pixel)
 	return points
 
 
@@ -218,8 +228,8 @@ func _draw() -> void:
 				arrow,
 				arrow - direction * 5.0 / zoom - side * 4.0 / zoom,
 			]), color, 2.0 / zoom, true)
-	# Adjacent texture regions batch together. Both remain hollow, fixed
-	# in screen pixels and independent of the route preview lifetime.
+	# Adjacent texture regions batch together. Only the friendly foot marks
+	# compact at overview. Targets keep their full size and original order.
 	var targets := get_combat_target_cues()
 	var feet := _selected_unit_anchors()
 	if feet.is_empty() and targets.is_empty():
@@ -229,7 +239,7 @@ func _draw() -> void:
 	var size := TARGET_CELL.size / zoom
 	for target: Vector2 in targets:
 		draw_texture_rect_region(_cue_texture, Rect2(to_local(target) - size * 0.5, size), TARGET_REGION)
-	size = FOOT_CELL.size / zoom
+	size = FOOT_CELL.size / zoom * _foot_scale(feet.size(), zoom)
 	for foot: Vector2 in feet:
 		draw_texture_rect_region(_cue_texture, Rect2(foot - size * 0.5, size), FOOT_REGION)
 
