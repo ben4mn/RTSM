@@ -214,6 +214,7 @@ var _selection_role_counts: Dictionary = {}
 # Train buttons
 var _train_buttons_container: HBoxContainer = null
 var _selected_building_ref: Node2D = null
+var _next_bell_tap_msec: Dictionary[int, int] = {}
 var _auto_queue_button: Button = null
 var _train_relayout_pending: bool = false
 var _train_tap_streak: int = 0
@@ -4523,6 +4524,17 @@ func _arrange_production_row(actions: Array[Dictionary]) -> void:
 func _on_context_action_pressed(action_id: String) -> void:
 	if not _is_human_owned_building(_selected_building_ref):
 		return
+	# Ring and All Clear occupy the same tile. Match the raid shortcut's
+	# real-time guard without delaying a first tap at another Town Center.
+	if action_id == Garrison.ACTION_BELL:
+		var gm := _get_game_manager()
+		if gm == null or gm.current_state != gm.GameState.PLAYING or _ui_modal_state != UIModalState.NONE or _placement_mode_active:
+			return
+		var town_id := _selected_building_ref.get_instance_id()
+		var now := Time.get_ticks_msec()
+		if now < _next_bell_tap_msec.get(town_id, 0):
+			return
+		_next_bell_tap_msec[town_id] = now + Garrison.BELL_REPEAT_MSEC
 	var running: String = (_selected_building_ref as BuildingBase).research_id
 	if not running.is_empty() and action_id == BuildingBase.RESEARCH_ACTION_PREFIX + running:
 		# A running research is cancelled by a second, separate tap ("Cancel?").
@@ -5926,6 +5938,10 @@ func _hud_hold_context(button: Button) -> Dictionary:
 	var context: Dictionary = {"revision": _more_context_revision if button == _unit_more_button else _selection_context_revision}
 	if not is_instance_valid(button):
 		return context
+	# A repeat that straddles the deadline loses its press context, so its
+	# release cannot toggle the Bell even with hold shortcuts turned off.
+	if button.get_meta("action_id", "") == Garrison.ACTION_BELL and is_instance_valid(_selected_building_ref):
+		context["bell_ready"] = Time.get_ticks_msec() >= _next_bell_tap_msec.get(_selected_building_ref.get_instance_id(), 0)
 	if String(button.name).begins_with("Queue"):
 		if button.has_meta("unit_type"):
 			var unit_type: int = int(button.get_meta("unit_type"))
