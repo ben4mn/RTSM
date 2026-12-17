@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-battle-totals",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.29",
+      "title": "Compare your kingdom with the AI",
+      "summary": "After a solo match, see both kingdoms’ crests and compare fighters trained, losses and resources gathered with side-by-side bars. Online matches show your own totals.",
+      "changes": [
+        "If a Standard match ends before the Sacred Site clock opens, the results show when it would have opened.",
+        "Two chevrons replace the red X when you order an attack. Look for the same mark at the end of your army’s attack route."
+      ]
+    },
+    {
       "id": "2026-12-17-pinch-zoom",
       "date": "2026-12-17",
       "version": "0.5.0-beta.28",
