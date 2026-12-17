@@ -47,9 +47,12 @@ func _needs_temporary_slots() -> bool:
 	# shared by multiple processes to verify persistence across restarts.
 	if ProjectSettings.get_setting("application/config/use_custom_user_dir", false):
 		return false
-	if DisplayServer.get_name() == "headless": return true
-	for argument: String in OS.get_cmdline_args():
-		if ProjectSettings.localize_path(argument).begins_with("res://tools/"):
+	return DisplayServer.get_name() == "headless" or _launches_tool(OS.get_cmdline_args())
+
+func _launches_tool(arguments: PackedStringArray) -> bool:
+	for argument: String in arguments:
+		var path: String = ProjectSettings.localize_path(argument)
+		if path.begins_with("res://") and path.trim_prefix("res://").get_slice("/", 0) == "tools":
 			return true
 	return false
 
