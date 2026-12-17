@@ -38,7 +38,7 @@ func _check_site_contacts(compact: bool) -> void:
 	var to_view := get_viewport().get_final_transform().affine_inverse()
 	var choice := to_view * (Vector2(324, 324) if compact else Vector2(311, 335))
 	var ground := to_view * (Vector2(380, 240) if compact else Vector2(298, 251))
-	await _button(_hud.build_menu_button)
+	await _tap(_hud.build_menu_button.get_global_rect().get_center())
 	var menu: Node = _main.get("_build_menu")
 	menu.call("_on_category_pressed", "Economy")
 	await _frames(4)
@@ -126,7 +126,21 @@ func _check_edge(card: PlacementGhostCard, placement: BuildingPlacement) -> void
 	var row := build.merge(cancel)
 	_expect(card.is_build_visible() and card.is_cancel_visible() and not _hud.get("_placement_cancel_button").is_visible_in_tree(), "one Build and one Cancel")
 	_expect(safe.encloses(row) and row.position.x - safe.position.x <= 16 and safe.end.y - row.end.y <= 16, "bottom left inside safe field: %s / %s" % [row, safe])
-	_expect(build.size.y >= 48 and cancel.size.y >= 48 and cancel.position.x - build.end.x >= 16, "separate thumb targets")
+	_expect(build.size.y >= 48 and cancel.size.y >= 48 and build.position.x - cancel.end.x >= 16, "separate thumb targets")
 	_expect(not row.intersects(placement.get_ghost_screen_rect()), "site visible beside actions")
 	for obstacle: Rect2 in _hud.get_world_occlusion_rects():
 		_expect(not row.intersects(obstacle), "actions %s clear of %s" % [row, obstacle])
+
+
+# The Build launcher and cards support a real-time hold. Keep quick taps
+# quick even when drawing a single software-rendered frame takes 400 ms.
+func _tap(position: Vector2) -> void:
+	_contact_id += 1
+	for pressed: bool in [true, false]:
+		var event := InputEventScreenTouch.new()
+		event.index = _contact_id
+		event.position = get_viewport().get_final_transform() * position
+		event.pressed = pressed
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+	await _frames(4)

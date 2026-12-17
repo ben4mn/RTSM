@@ -7,7 +7,7 @@ signal confirm_requested()
 signal cancel_requested()
 signal repeat_requested(building_type: int, anchor: Node2D)
 
-const BUILD_WIDTH: float = 144.0
+const BUILD_WIDTH: float = 132.0
 const BUTTON_HEIGHT: float = 48.0
 const CANCEL_SIZE: float = 48.0
 ## Cancel sits beside Build, so keep a clear thumb gap between them.
@@ -64,7 +64,6 @@ func _ready() -> void:
 	build_button.button_up.connect(_on_build_up)
 	build_button.gui_input.connect(_on_build_input)
 	build_button.pressed.connect(_on_build_pressed)
-	row.add_child(build_button)
 	cancel_button = Button.new()
 	cancel_button.name = "GhostCancelButton"
 	cancel_button.focus_mode = Control.FOCUS_NONE
@@ -73,7 +72,10 @@ func _ready() -> void:
 	KingdomTheme.apply_secondary(cancel_button)
 	CommandIcons.apply(cancel_button, "close", "Cancel placement [Esc]")
 	cancel_button.pressed.connect(_on_cancel_pressed)
+	# Keep the paid target inward, away from the minimap that returns
+	# immediately after purchase. A repeated tap should not move the camera.
 	row.add_child(cancel_button)
+	row.add_child(build_button)
 	_dock.visible = false
 	set_process(true)
 
@@ -261,11 +263,6 @@ func _on_build_pressed() -> void:
 
 func _on_cancel_pressed() -> void:
 	cancel_requested.emit()
-
-
-func _input(event: InputEvent) -> void:
-	if (event is InputEventMouseButton or event is InputEventScreenTouch) and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION:
-		print("ANCHOR gui ", event.position, " dock=", _dock.get_global_rect(), " visible=", _dock.visible, " repeat=", _repeat_type, " build=", get_build_button_rect(), " cancel=", get_cancel_button_rect())
 
 
 func _process(_delta: float) -> void:
