@@ -24,6 +24,7 @@ var _paid_unit_ids: Dictionary = {}
 var _contesting: bool = false
 var _counter_demonstrated: bool = false
 var _injured_army: bool = false
+var _fall_back_demonstrated: bool = false
 var _capture_lesson_started := -1.0
 var _guard_lesson_until := -1.0
 
@@ -74,6 +75,12 @@ func observe_damage(unit: UnitBase, elapsed: float) -> void:
 
 func observe_deposit(resource: String, amount: int) -> void:
 	deposits[resource] = int(deposits.get(resource, 0)) + amount
+
+
+# Knowing the More action is independent of surviving the trip. Only the
+# existing damage, threat and arrival receipts count towards the debrief.
+func observe_fall_back() -> void:
+	_fall_back_demonstrated = true
 
 
 func observe_retreat_order(unit: UnitBase, destination: Vector2, elapsed: float, visible_enemies: Array) -> void:
@@ -248,7 +255,7 @@ func _choose_lesson(buildings: Array, site_status: Dictionary, attacking_town: b
 		else:
 			text = "Recover · Tap Home, then train one Villager."
 			unit_type = UnitData.UnitType.VILLAGER
-	elif _injured_army and retreats_completed == 0 and not attacking_town:
+	elif _injured_army and not _fall_back_demonstrated and retreats_completed == 0 and not attacking_town:
 		lesson = "retreat"
 		text = "Retreat · Select hurt fighters. Double-tap safe ground."
 		for building in buildings:
