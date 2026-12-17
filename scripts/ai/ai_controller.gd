@@ -1918,7 +1918,7 @@ func _check_military_production() -> void:
 			if trains_done >= trains_allowed:
 				break
 
-	if trains_done == 0 and _is_under_pressure and int(resources.wood) < EmergencyLevy.WOOD_LIMIT:
+	if trains_done == 0 and _is_under_pressure and int(resources.wood) < EmergencyLevy.wood_limit(player_id):
 		_try_defensive_levy()
 
 

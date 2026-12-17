@@ -76,8 +76,16 @@ func _test_purchase(home: BuildingBase) -> void:
 	GameManager.release_population_reservation(reserved)
 	_bank(0, 199, 9)
 	_check(not queue.enqueue_levy(), "199 food")
-	_bank(0, 200, 10)
-	_check(not queue.enqueue_levy(), "10 wood")
+	for wood: int in [10, 15, 19]:
+		_bank(0, 200, wood)
+		_check(not queue.enqueue_unit(INFANTRY), "ordinary training blocked at %d wood" % wood)
+		_check(queue.enqueue_levy() and queue.get_paid_cost(0) == EmergencyLevy.COST, "levy available at %d wood" % wood)
+		queue.cancel_last()
+		_check(ResourceManager.get_all_resources(0) == {"food": 200, "wood": wood, "gold": 334}, "full levy refund at %d wood" % wood)
+	_bank(0, 200, 20)
+	_check(not queue.enqueue_levy(), "20 wood excludes levy")
+	_check(queue.enqueue_unit(INFANTRY) and queue.get_paid_cost(0) == UnitData.get_unit_cost(INFANTRY, 0), "20 wood buys ordinary infantry")
+	queue.cancel_last()
 	_bank(0, 200, 9)
 	GameManager.current_state = GameManager.GameState.PAUSED
 	_check(not queue.enqueue_levy(), "paused match")
@@ -138,6 +146,10 @@ func _test_defence(away: BuildingBase) -> void:
 	ai._check_military_production()
 	_check(queue.get_paid_cost(0) == EmergencyLevy.COST and ResourceManager.get_resource(1, "food") == 50, "AI pays same price under pressure")
 	queue.cancel_all()
+	_bank(1, 250, 19)
+	ai._check_military_production()
+	_check(queue.get_paid_cost(0) == EmergencyLevy.COST and ResourceManager.get_resource(1, "food") == 50, "AI can levy at 19 wood and keeps a worker reserve")
+	queue.cancel_all()
 
 
 func _test_limit(home: BuildingBase, site: Vector2i) -> void:
@@ -164,6 +176,14 @@ func _test_limit(home: BuildingBase, site: Vector2i) -> void:
 	Garrison.eject(main._player_town_center, sheltered)
 	range_queue.cancel_all()
 	queue.cancel_all()
+	# Phone replay at 03:29. Five live fighters, upgraded Barracks, only 15 wood.
+	GameManager.players[0].age = 3
+	main._spawn_unit(INFANTRY, 0, home.global_position)
+	_bank(0, 730, 15)
+	_check(UnitData.get_unit_name(INFANTRY, 0) == "Man-at-Arms" and not queue.enqueue_unit(INFANTRY), "upgraded infantry still needs 20 wood")
+	_check(home.perform_context_action(0, EmergencyLevy.ACTION).is_empty() and ResourceManager.get_all_resources(0) == {"food": 530, "wood": 15, "gold": 334}, "730 food, 15 wood, five fighters can levy the sixth")
+	_check(not second.enqueue_levy(), "queued sixth defender closes the offer")
+	queue.cancel_last()
 	_bank(0, 200, 0)
 	# No spawn consumer means the ordinary completion path must roll back.
 	var callback := Callable(main, "_on_unit_trained").bind(0, second)

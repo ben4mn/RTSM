@@ -5,7 +5,6 @@ extends RefCounted
 
 const ACTION := "levy:warrior"
 const FOOD_COST := 200
-const WOOD_LIMIT := 10
 const FIGHTER_LIMIT := 6
 const COST := {"food": FOOD_COST, "wood": 0, "gold": 0}
 const FIGHTERS := [UnitData.UnitType.INFANTRY, UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY, UnitData.UnitType.SIEGE]
@@ -18,6 +17,10 @@ static func install(main: Node) -> void:
 	BuildingBase.register_context_provider("levy", _actions, _perform)
 
 
+static func wood_limit(player_id: int) -> int:
+	return int(UnitData.get_unit_cost(UnitData.UnitType.INFANTRY, player_id).wood)
+
+
 static func blocked_reason(building: BuildingBase, player_id: int) -> String:
 	if not is_instance_valid(building) or building.player_owner != player_id or building.building_type != BuildingData.BuildingType.BARRACKS:
 		return "Select your Barracks"
@@ -28,8 +31,9 @@ static func blocked_reason(building: BuildingBase, player_id: int) -> String:
 	var queue := building.get_production_queue() as ProductionQueue
 	if queue == null or building.is_researching() or queue.is_training or not queue.queue.is_empty():
 		return "Busy"
-	if ResourceManager.get_resource(player_id, "wood") >= WOOD_LIMIT:
-		return "Under %dW only" % WOOD_LIMIT
+	var wood_needed := wood_limit(player_id)
+	if ResourceManager.get_resource(player_id, "wood") >= wood_needed:
+		return "Under %dW only" % wood_needed
 	if not GameManager.can_reserve_population(player_id, 1):
 		return "Need housing"
 	var main: Node = _match_ref.get_ref() if _match_ref != null else null
@@ -72,7 +76,7 @@ static func _actions(building: BuildingBase, player_id: int) -> Array:
 		"time": stats.build_time, "progress": -1.0,
 		"disabled_reason": blocked_reason(building, player_id),
 		"desc": "Train one %s for food alone." % stats.name,
-		"details": "From Feudal, an idle Barracks can train one for %d food when you have less than %d wood and fewer than %d fighters, including queued troops. Uses one population slot." % [FOOD_COST, WOOD_LIMIT, FIGHTER_LIMIT],
+		"details": "From Feudal, an idle Barracks can train one for %d food when you have less than %d wood and fewer than %d fighters, including queued troops. Uses one population slot." % [FOOD_COST, wood_limit(player_id), FIGHTER_LIMIT],
 	}]
 
 
