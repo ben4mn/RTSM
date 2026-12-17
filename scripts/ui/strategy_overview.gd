@@ -794,6 +794,11 @@ func _layout_field_rally(metrics: Dictionary, right: float) -> void:
 	_field_rally.position = origin.round()
 
 
+## A finished producer can still be short on resources or population room.
+func has_field_producer(unit_type: int) -> bool:
+	return FIELD_ROLES.has(unit_type) and _field_offer(unit_type).building != null
+
+
 func _field_offer(unit_type: int) -> Dictionary:
 	# Producers arrive in player building order. Comparing strictly preserves
 	# the first on a tie. Check live queues again when the contact is released.
