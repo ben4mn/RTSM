@@ -14,6 +14,7 @@ func _run() -> void:
 		await _check_field()
 		await _tear_down_match()
 		await _set_up_match(phone)
+		await _check_reserved_space_info()
 		await _check_losses(7 if phone.x == 667 else 13)
 		await _tear_down_match()
 	_finish("field_recruit")
@@ -175,6 +176,25 @@ func _check_geometry(tray: PanelContainer, tiles: Dictionary) -> void:
 		_expect(button.get_node("TileCosts").get_combined_minimum_size().x <= target.size.x, "costs fit")
 		previous = target
 	print("FIELD_RECRUIT_GEOMETRY ", _profile, " tray=", bounds, " dock=", _hud.get("selection_panel").get_global_rect())
+
+
+## Fill all but two slots and buy both. The next order is blocked, but
+## the two Warriors already training do not need to be refunded.
+func _check_reserved_space_info() -> void:
+	var extra := int(GameManager.players[0].population_cap) - GameManager.get_committed_population(0) - 2
+	_expect(GameManager.add_population(0, extra), "reserve room for two orders")
+	var queue := _barracks.get_production_queue() as ProductionQueue
+	for index: int in 2:
+		_main.call("_on_train_unit_requested", _barracks, WARRIOR)
+	_controller.call("_refresh")
+	var army: Button = _overview.rail.get_node("ArmyButton")
+	await _button(army)
+	await _button(_overview._info_button)
+	var detail := _visible_detail_text(_overview)
+	_expect(detail.contains("Next order: Full · queued units reserve space") and not detail.contains("refund"), "Info explains reserved space without telling the player to refund")
+	_expect(queue.queue == [WARRIOR, WARRIOR] and detail.contains("Warrior ×2"), "Info keeps both paid Warriors in view")
+	await _button(army)
+	GameManager.remove_population(0, extra)
 
 
 ## Stage a funded midgame fight. Every tap still pays the normal queue price.

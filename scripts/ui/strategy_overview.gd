@@ -1581,7 +1581,10 @@ func _producer_details(producer: Dictionary) -> PackedStringArray:
 			role += "; beats " + counter
 		lines.append("%s · %s · %s" % [UnitData.get_unit_name(unit_type, 0), " ".join(costs), role])
 		var blocker: String = str((producer.get("unit_status", {}) as Dictionary).get(unit_type, "ready"))
-		blocker = blocker.replace("population blocked — ", "Population: ").replace("; refunds alone cannot help", "").replace("living units must free a slot", "living slot must open")
+		if blocker == "population blocked — refund paid slots":
+			blocker = "Full · queued units reserve space"
+		else:
+			blocker = blocker.replace("population blocked — ", "Population: ").replace("; refunds alone cannot help", "").replace("living units must free a slot", "living slot must open")
 		if blocker not in blockers:
 			blockers.append(blocker)
 		named_blockers.append(UnitData.get_unit_name(unit_type, 0) + ": " + blocker)
