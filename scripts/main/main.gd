@@ -3055,16 +3055,16 @@ func _get_camera_subject_bounds(subject: Node2D, include_ground: bool = true, _i
 
 
 func _on_cancel_queue_requested(building: Node2D, index: int) -> void:
-	if NetworkSession.is_client():
-		NetworkSession.send_command("cancel", {"target": NetworkSession.entity_id(building), "index": index})
-		return
 	if not is_instance_valid(building) or not (building is BuildingBase):
 		return
 	var b: BuildingBase = building as BuildingBase
 	if b.player_owner != 0:
 		return
-	var pq: Node = b.get_production_queue()
+	var pq := b.get_production_queue() as ProductionQueue
 	if pq:
+		if NetworkSession.is_client():
+			NetworkSession.send_command("cancel", {"target": NetworkSession.entity_id(building), "index": index, "queue_revision": pq.order_revision})
+			return
 		if index == ProductionQueue.CANCEL_ALL_INDEX:
 			pq.cancel_all()
 		else:

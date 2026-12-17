@@ -223,6 +223,7 @@ func _test_network(producers: Array[BuildingBase]) -> void:
 			_check(visible.size() == 1 and not visible[0].has("queue"), "visible enemy has no queue or receipts")
 		captures.append(JSON.parse_string(JSON.stringify(packet)))
 		_check(server.execute_command(slot, {"command": "cancel", "target": id, "index": -1}).is_empty() and ResourceManager.get_all_resources(slot) == {"food": 400, "wood": 25, "gold": 334}, "authority refunds exact prices")
+		_test_delayed_refunds(server, slot, producers[slot])
 	NetworkSession.server_mode = false
 	for slot: int in 2:
 		NetworkSession.player_slot = slot
@@ -236,6 +237,7 @@ func _test_network(producers: Array[BuildingBase]) -> void:
 		var id := int(packet.actors[0].id)
 		var replica: BuildingBase = client.entities[id]
 		var queue: ProductionQueue = replica.get_production_queue()
+		_check(queue.order_revision == int(packet.actors[0].queue.revision) and queue.order_revision > 0, "private revision round trip")
 		_check(replica.player_owner == 0 and queue.get_paid_cost(0) == EmergencyLevy.COST and queue.get_paid_cost(1) == UnitData.get_unit_cost(INFANTRY, 0), "private receipt round trip")
 		packet.actors[0].queue.items = []
 		packet.actors[0].queue.erase("paid")
@@ -244,3 +246,34 @@ func _test_network(producers: Array[BuildingBase]) -> void:
 		_check(queue.paid_costs.is_empty() and not queue.enqueue_levy(), "no stale receipt or client purchase")
 		client._remove_replica(id)
 		client.free()
+
+
+func _test_delayed_refunds(server: Node, slot: int, producer: BuildingBase) -> void:
+	var queue: ProductionQueue = producer.get_production_queue()
+	_bank(slot, 400, 15)
+	_check(queue.enqueue_levy(), "delayed refund setup")
+	ResourceManager.add_resource(slot, "wood", 20)
+	_check(queue.enqueue_unit(INFANTRY), "delayed ordinary order")
+	var undo := {"command": "cancel", "target": NetworkSession.entity_id(producer), "index": 1, "queue_revision": float(queue.order_revision)}
+	var clear := undo.duplicate()
+	clear.index = -1
+	_check(not server.execute_command(1 - slot, clear).is_empty(), "other seat cannot refund")
+	_check(not server.execute_command(slot, {"command": "cancel", "target": undo.target}).is_empty(), "missing index never implies Clear")
+	_check(not server.execute_command(slot, undo.merged({"index": -1.1}, true)).is_empty(), "fractional index never rounds to Clear")
+	_check(not server.execute_command(slot, undo.merged({"queue_revision": "invalid"}, true)).is_empty(), "invalid revision rejected")
+	_check(server.execute_command(slot, undo).is_empty() and queue.queue == [INFANTRY] and ResourceManager.get_resource(slot, "food") == 200, "first tap returns ordinary price")
+	_check(not server.execute_command(slot, undo).is_empty() and queue.get_paid_cost(0) == EmergencyLevy.COST, "second tap on the same snapshot cannot refund the levy")
+	_check(queue.enqueue_unit(INFANTRY) and not server.execute_command(slot, undo).is_empty(), "a replacement at the same index with the same price is safe")
+	_check(not server.execute_command(slot, clear).is_empty() and queue.queue.size() == 2, "stale clear denied")
+	clear.queue_revision = queue.order_revision
+	_check(server.execute_command(slot, clear).is_empty() and queue.queue.is_empty() and ResourceManager.get_all_resources(slot) == {"food": 400, "wood": 35, "gold": 334}, "fresh clear refunds both prices")
+	_bank(slot, 400, 15)
+	_check(queue.enqueue_levy(), "head completion setup")
+	ResourceManager.add_resource(slot, "wood", 20)
+	_check(queue.enqueue_unit(INFANTRY), "head completion follower")
+	undo.queue_revision = queue.order_revision
+	queue.advance(queue.current_train_time)
+	_check(not server.execute_command(slot, undo).is_empty() and queue.queue == [INFANTRY], "in-flight Undo reports a changed queue after the levy finishes")
+	undo.queue_revision = queue.order_revision
+	undo.index = 0
+	_check(server.execute_command(slot, undo).is_empty() and queue.queue.is_empty() and ResourceManager.get_all_resources(slot) == {"food": 200, "wood": 35, "gold": 334}, "fresh Undo returns only the new head's ordinary price")

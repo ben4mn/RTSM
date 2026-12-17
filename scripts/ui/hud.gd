@@ -3713,22 +3713,30 @@ func _on_cancel_queue_pressed(index: int) -> void:
 		cancel_queue_requested.emit(_selected_building_ref, index)
 
 
+func _selected_production_queue() -> ProductionQueue:
+	if not _is_human_owned_building(_selected_building_ref):
+		return null
+	return (_selected_building_ref as BuildingBase).get_production_queue() as ProductionQueue
+
+
+# Hold quotes and short taps resolve against the same live queue. Undo may
+# refund the active order, but a grouped tile may only refund waiting units.
+func _refund_index(queue: ProductionQueue, unit_type: int) -> int:
+	if unit_type == -1:
+		return queue.get_queue_size() - 1
+	return queue.queue.find(unit_type, 1 if queue.is_training else 0)
+
+
 func _on_cancel_queued_unit_pressed(unit_type: int) -> void:
-	# The queue may advance or reorder while the user is holding the button.
-	# Resolve the first currently queued (non-training) unit of this type now.
-	for index in range(_last_queue_items.size()):
-		var item: Variant = _last_queue_items[index]
-		if not (item is Dictionary) or bool((item as Dictionary).get("is_training", false)):
-			continue
-		if int((item as Dictionary).get("unit_type", -1)) == unit_type:
+	var queue := _selected_production_queue()
+	if queue != null:
+		var index := _refund_index(queue, unit_type)
+		if index >= 0:  # -1 sent to a producer means Clear, never "not found".
 			_on_cancel_queue_pressed(index)
-			return
 
 
 func _on_clear_last_queue_pressed() -> void:
-	if _last_queue_items.is_empty():
-		return
-	_on_cancel_queue_pressed(_last_queue_items.size() - 1)
+	_on_cancel_queued_unit_pressed(-1)
 
 
 func _on_clear_all_queue_pressed() -> void:
@@ -6104,6 +6112,9 @@ func _hud_hold_context(button: Button) -> Dictionary:
 	if button.get_meta("action_id", "") == Garrison.ACTION_BELL and is_instance_valid(_selected_building_ref):
 		context["bell_ready"] = Time.get_ticks_msec() >= _next_bell_tap_msec.get(_selected_building_ref.get_instance_id(), 0)
 	if String(button.name).begins_with("Queue"):
+		var queue := _selected_production_queue()
+		if queue != null:
+			context["order_revision"] = queue.order_revision
 		if button.has_meta("unit_type"):
 			var unit_type: int = int(button.get_meta("unit_type"))
 			context["waiting_count"] = int(_queue_counts_by_unit.get(unit_type, 0))
@@ -6242,19 +6253,13 @@ func _research_information(research_id: String) -> Dictionary:
 ## A Levy and ordinary training have the same unit type. Use the receipt
 ## for the actual cancellation target. A missing receipt has no quoted sum.
 func _queue_refund_amount(unit_type: int) -> Dictionary:
-	if not _is_human_owned_building(_selected_building_ref):
-		return {}
-	var queue := (_selected_building_ref as BuildingBase).get_production_queue() as ProductionQueue
+	var queue := _selected_production_queue()
 	if queue == null or queue.queue.is_empty():
 		return {}
-	if unit_type == -1:
-		return queue.get_paid_cost(queue.queue.size() - 1)
+	if unit_type != -2:
+		return queue.get_paid_cost(_refund_index(queue, unit_type))
 	var total := {}
 	for index: int in queue.queue.size():
-		if unit_type >= 0:
-			if queue.queue[index] == unit_type and not (index == 0 and queue.is_training):
-				return queue.get_paid_cost(index)
-			continue
 		var paid := queue.get_paid_cost(index)
 		if paid.is_empty():
 			return {}

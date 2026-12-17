@@ -20,6 +20,9 @@ const CANCEL_ALL_INDEX := -1
 # A second order must not see the same last fighter slot at another Barracks.
 static var _paying: Dictionary = {}
 
+# Local to this producer. A refund must not act on a new order that inherited
+# the same index, unit type and price during a press or network round trip.
+var order_revision: int = 0
 var queue: Array[int] = []  # Array of UnitData.UnitType values
 var paid_costs: Array[Dictionary] = []  # Immutable-by-copy receipts, aligned with queue.
 var current_progress: float = 0.0
@@ -123,6 +126,7 @@ func _enqueue(unit_type: int, levy: bool) -> bool:
 		GameManager.release_population_reservation(reservation_id)
 		return false
 
+	order_revision += 1
 	queue.append(unit_type)
 	paid_costs.append(cost.duplicate(true))
 	_population_reservation_ids.append(reservation_id)
@@ -146,6 +150,7 @@ func cancel_unit(index: int) -> bool:
 	var reservation_id: int = _population_reservation_ids[index] if index < _population_reservation_ids.size() else -1
 
 	# Remove the paid entry before resource signals can inspect or cancel it again.
+	order_revision += 1
 	queue.remove_at(index)
 	if index < paid_costs.size():
 		paid_costs.remove_at(index)
@@ -182,6 +187,7 @@ func cancel_all() -> void:
 	var cancelled_units: Array[int] = queue.duplicate()
 	var cancelled_costs: Array[Dictionary] = paid_costs.duplicate(true)
 	var reservation_ids: Array[int] = _population_reservation_ids.duplicate()
+	order_revision += 1
 	queue.clear()
 	paid_costs.clear()
 	_population_reservation_ids.clear()
@@ -239,6 +245,7 @@ func _complete_current_unit() -> void:
 	var unit_type: int = queue[0]
 	var reservation_id: int = _population_reservation_ids[0] if not _population_reservation_ids.is_empty() else -1
 	var paid_cost: Dictionary = paid_costs[0] if not paid_costs.is_empty() else {}
+	order_revision += 1
 	queue.remove_at(0)
 	if not paid_costs.is_empty():
 		paid_costs.remove_at(0)
@@ -340,6 +347,7 @@ func reject_completed_unit() -> bool:
 
 func _on_building_destroyed(_destroyed_building: BuildingBase) -> void:
 	_release_all_population_reservations()
+	order_revision += 1
 	queue.clear()
 	paid_costs.clear()
 	is_training = false

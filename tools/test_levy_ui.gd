@@ -163,3 +163,32 @@ func _check_barracks() -> void:
 	_expect("Refund: 250 food · 20 wood" in _hud._refund_information(-2).body, "Clear sums the two different receipts")
 	_controller.call("_refresh", true)
 	_expect(_overview._snapshot.economy_facts.refund_food == 250, "worker recovery counts actual refundable food")
+	await _check_refund_transition()
+
+
+func _check_refund_transition() -> void:
+	await _button(_hud.get("_queue_navigation_button"))
+	await _frames(4)
+	var undo: Button = _hud.get("queue_container").get_node("QueueClearLastButton")
+	var point := undo.get_global_rect().get_center()
+	var bank := ResourceManager.get_all_resources(0)
+	await _contact(point, true)
+	_expect(_queue.cancel_last() and _queue.enqueue_unit(WARRIOR), "same type and price replacement setup")
+	await _contact(point, false)
+	_expect(_queue.queue.size() == 2 and ResourceManager.get_all_resources(0) == bank, "held Undo cannot refund a replacement order")
+	# A replica advances before the next half-second selection refresh. Model
+	# that window with the still-rendered two-entry row and one live receipt.
+	var rendered := _queue.get_queue_info()
+	_queue.advance(_queue.current_train_time)
+	_hud._update_queue_display(rendered)
+	await _frames(4)
+	var grouped: Button = _hud.get("queue_container").get_node("QueueUnit_%d" % WARRIOR)
+	_expect(_queue.queue == [WARRIOR] and _queue.is_training and _hud._last_queue_items.size() == 2, "levy completed before row refresh")
+	_expect(not "Refund:" in _hud._refund_information(WARRIOR).body, "stale waiting tile quotes no refund")
+	await _button(grouped)
+	_expect(_queue.queue == [WARRIOR] and ResourceManager.get_all_resources(0) == bank, "grouped refund cannot cancel active unit or fall through to Clear")
+	_expect("Refund: 50 food · 20 wood" in _hud._refund_information(-1).body, "live Undo quote after levy completes")
+	await _button(undo)
+	_expect(_queue.queue.is_empty() and GameManager.get_reserved_population(0) == 0, "Undo resolves index zero after the levy finishes")
+	_expect(ResourceManager.get_resource(0, "food") == int(bank.food) + 50 and ResourceManager.get_resource(0, "wood") == int(bank.wood) + 20, "actual refund matches ordinary quote")
+	await _frames(4)  # Allow the two-frame Queue scroll restoration to finish before teardown.

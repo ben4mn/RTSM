@@ -158,7 +158,7 @@ func _snapshot_for(slot: int) -> Dictionary:
 				actor["rally_orders"] = _serialize_orders(node.rally_orders)
 				var queue: ProductionQueue = node.get_production_queue()
 				if queue != null:
-					actor["queue"] = {"items": queue.queue, "progress": queue.current_progress, "time": queue.current_train_time, "training": queue.is_training, "repeat": false, "repeat_type": queue.auto_queue_unit_type}
+					actor["queue"] = {"items": queue.queue, "revision": queue.order_revision, "progress": queue.current_progress, "time": queue.current_train_time, "training": queue.is_training, "repeat": false, "repeat_type": queue.auto_queue_unit_type}
 					if not queue.paid_costs.is_empty():
 						actor.queue["paid"] = queue.paid_costs.duplicate(true)
 		actors.append(actor)
@@ -312,6 +312,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			if queue != null and actor.has("queue"):
 				var data: Dictionary = actor.queue
 				queue.queue.assign(data.items)
+				queue.order_revision = int(data.get("revision", 0))
 				# A client displays exact refunds, including mixed-price infantry.
 				# JSON numbers arrive as floats. Never reuse an older queue's receipts.
 				queue.paid_costs.clear()
@@ -526,7 +527,7 @@ func _deserialize_orders(serialized: Variant) -> Array[Dictionary]:
 func _valid_packet(packet: Dictionary) -> bool:
 	if packet.has("enabled") and typeof(packet.enabled) != TYPE_BOOL:
 		return false
-	for key: String in ["target", "type", "index", "sequence", "match", "undo_id"]:
+	for key: String in ["target", "type", "index", "sequence", "match", "undo_id", "queue_revision"]:
 		if packet.has(key) and typeof(packet[key]) not in [TYPE_INT, TYPE_FLOAT]:
 			return false
 	if packet.has("undo_id"):
@@ -693,9 +694,16 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 					if not UnitData.UNITS.has(type) or GameManager.get_player_age(owner) < int(UnitData.UNITS[type].get("age_required", 1)) or queue == null or not queue.enqueue_unit(type):
 						return "Cannot train · check resources and population"
 				"cancel":
-					if queue != null:
-						var index: int = int(packet.get("index", -1))
-						queue.cancel_all() if index == -1 else queue.cancel_unit(index)
+					var requested := float(packet.get("index", -2))
+					if queue == null or not is_finite(requested) or requested < ProductionQueue.CANCEL_ALL_INDEX or requested >= ProductionQueue.MAX_QUEUE_SIZE or requested != floorf(requested):
+						return "Invalid refund"
+					if packet.has("queue_revision") and packet.queue_revision != queue.order_revision:
+						return "Queue changed · check again"
+					var index := int(requested)
+					if index == ProductionQueue.CANCEL_ALL_INDEX:
+						queue.cancel_all()
+					elif not queue.cancel_unit(index):
+						return "Queue changed · check again"
 				"repeat":
 					return "Hold Train for a finite paid queue"
 				"research":
