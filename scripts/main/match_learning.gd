@@ -25,6 +25,7 @@ var _contesting: bool = false
 var _counter_demonstrated: bool = false
 var _injured_army: bool = false
 var _capture_lesson_started := -1.0
+var _guard_lesson_until := -1.0
 
 
 func start() -> void:
@@ -34,6 +35,7 @@ func start() -> void:
 func stop() -> void:
 	active = false
 	_capture_lesson_started = -1.0
+	_guard_lesson_until = -1.0
 
 
 func _is_fighter(unit_type: int) -> bool:
@@ -155,7 +157,7 @@ func observe_state(units: Array, enemies: Array, buildings: Array, site: Node2D,
 	var earning_gold := phase == "waiting" and int(status.get("owner", -1)) == 0
 	if not earning_gold:
 		_capture_lesson_started = -1.0
-	var guidance := _choose_lesson(buildings, status)
+	var guidance := _choose_lesson(buildings, status, attacking_town)
 	if not active or lesson != "objective":
 		return guidance
 	# Leave the Town Center's health bar clear during a push. Urgent lessons
@@ -169,6 +171,8 @@ func observe_state(units: Array, enemies: Array, buildings: Array, site: Node2D,
 			_capture_lesson_started = elapsed
 		elif elapsed - _capture_lesson_started >= CAPTURE_LESSON_SECONDS:
 			guidance.text = ""
+	elif _guard_lesson_finished(status, elapsed):
+		guidance.text = ""
 	elif phase == "neutral":
 		if controls.get("blocked", false):
 			guidance.text = ""
@@ -182,6 +186,23 @@ func observe_state(units: Array, enemies: Array, buildings: Array, site: Node2D,
 			if not controls.get("selected", false):
 				guidance.focus = "military_button"
 	return guidance
+
+
+# Teach the guard rule once. Count progress already earned if Lessons starts
+# mid-hold. Drains and reclaims must never extend this deadline.
+func _guard_lesson_finished(status: Dictionary, elapsed: float) -> bool:
+	if status.get("owner") != 0 or status.get("match_mode") != SkirmishData.MatchMode.STANDARD:
+		return false
+	var phase: String = status.get("phase", "")
+	# A contest can briefly pass through a full capture bar before scoring resumes.
+	if phase != "holding" and not (phase == "capturing" and float(status.get("capture_progress", 0.0)) >= 1.0):
+		return false
+	if _guard_lesson_until < 0.0:
+		var held := float(status.total) - float(status.remaining)
+		if held <= 0.0:
+			return false
+		_guard_lesson_until = elapsed + maxf(0.0, CAPTURE_LESSON_SECONDS - held)
+	return elapsed >= _guard_lesson_until
 
 
 func _attacking_visible_town(unit: UnitBase) -> bool:
@@ -214,7 +235,7 @@ func _replacement_queued(buildings: Array, worker: bool) -> bool:
 	return false
 
 
-func _choose_lesson(buildings: Array, site_status: Dictionary) -> Dictionary:
+func _choose_lesson(buildings: Array, site_status: Dictionary, attacking_town: bool = false) -> Dictionary:
 	var focus: String = ""
 	var building_type: int = -1
 	var unit_type: int = -1
@@ -227,7 +248,7 @@ func _choose_lesson(buildings: Array, site_status: Dictionary) -> Dictionary:
 		else:
 			text = "Recover · Tap Home, then train one Villager."
 			unit_type = UnitData.UnitType.VILLAGER
-	elif _injured_army and retreats_completed == 0:
+	elif _injured_army and retreats_completed == 0 and not attacking_town:
 		lesson = "retreat"
 		text = "Retreat · Select hurt fighters. Double-tap safe ground."
 		for building in buildings:
@@ -318,7 +339,7 @@ func _objective_text(status: Dictionary, route: String = "") -> String:
 		return "Sacred · Progress is draining. Send a fighter into the ring." if draining else "Sacred · Send a fighter into the ring to start the clock."
 	if phase == "holding" and ours:
 		if bool(status.get("clock_ticking", false)) or float(status.get("remaining", total)) < total:
-			return "Sacred · You bank time even if you leave." if race else "Sacred · Keep a fighter in the ring."
+			return "Sacred · You bank time even if you leave." if race else "Keep a fighter in the ring or lose time."
 		if race:
 			return "Sacred · Bank %s across captures. You can leave the ring." % target
 		return "Sacred · Hold for %s. Keep a fighter in the ring." % target
