@@ -126,7 +126,10 @@ func _check_upgrade() -> void:
 	var recruit: UnitBase = _unit(infantry, 0, Vector2(88, 0))
 	check(recruit.max_hp == float(upgraded[0]) and recruit.hp == recruit.max_hp and recruit.damage == float(upgraded[1]) and recruit.get_node_or_null("TierBadge") != null, "new recruits arrive at the researched tier with a chevron")
 	check(Combat.calculate_unit_damage(veteran, enemy) > Combat.calculate_unit_damage(enemy, veteran), "combat uses the upgraded attack and armor")
-	check(barracks.get_context_actions(0).map(func(action: Dictionary) -> String: return action.id) == ["research:champion"], "Champion takes the Man-at-Arms card")
+	var actions := barracks.get_context_actions(0)
+	check(actions.map(func(action: Dictionary) -> String: return action.id) == ["research:champion", EmergencyLevy.ACTION], "Champion takes the Man-at-Arms card alongside the separate Levy")
+	check(actions.size() == 2 and actions[0].get("reason") == "age_required" and not actions[0].disabled_reason.is_empty(), "Champion is the sole upgrade and remains locked until Castle Age")
+	check(actions.size() == 2 and actions[1].label == "Levy · Man-at-Arms" and ResourceManager.get_resource(0, "wood") == 5000 and actions[1].disabled_reason == "Under %dW only" % EmergencyLevy.wood_limit(0), "a well-supplied Feudal Barracks shows a disabled Levy for the upgraded line")
 	GameManager.players[0]["age"] = 3
 	wounded.hp = 1.0
 	check(GameManager.try_research(0, barracks, "champion"), "Champion completes (instant fixture path)")

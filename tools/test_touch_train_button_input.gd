@@ -4,10 +4,13 @@ extends Node
 
 const HUD_SCENE := preload("res://scenes/ui/hud.tscn")
 const PHONE_SIZE := Vector2i(844, 390)
+const VILLAGER := UnitData.UnitType.VILLAGER
+const SCOUT := UnitData.UnitType.SCOUT
 
 var _failures: Array[String] = []
 var _emitted_unit_type: int = -1
 var _cancelled_queue_index: int = -1
+var _cancel_requests: int = 0
 var _emitted_research_id: String = ""
 var _research_requests: int = 0
 var _research_accepted: bool = false
@@ -39,16 +42,26 @@ func _run() -> void:
 	town_center.player_owner = 0
 	town_center.state = BuildingBase.State.ACTIVE
 	viewport.add_child(town_center)
-	var queue_items: Array = [
-		{"unit_type": UnitData.UnitType.VILLAGER, "name": "Villager", "is_training": true, "progress": 0.25},
-		{"unit_type": UnitData.UnitType.VILLAGER, "name": "Villager", "is_training": false},
-		{"unit_type": UnitData.UnitType.SCOUT, "name": "Scout", "is_training": false},
-	]
+	var queue := ProductionQueue.new()
+	town_center.add_child(queue)
+	var starting_bank := ResourceManager.get_all_resources(0)
+	_expect(queue.enqueue_unit(VILLAGER) and queue.enqueue_unit(VILLAGER), "pay for two Villagers")
+	var villager_bank := ResourceManager.get_all_resources(0)
+	_expect(queue.enqueue_unit(SCOUT) and queue.get_paid_cost(2) == UnitData.get_unit_cost(SCOUT, 0), "pay for the waiting Scout")
+	var paid_bank := ResourceManager.get_all_resources(0)
+	queue.advance(queue.current_train_time * 0.25)
+	var queue_items := queue.get_queue_info()
 	hud.train_unit_requested.connect(func(_building: Node2D, unit_type: int) -> void:
 		_emitted_unit_type = unit_type
 	)
-	hud.cancel_queue_requested.connect(func(_building: Node2D, queue_index: int) -> void:
+	hud.cancel_queue_requested.connect(func(building: Node2D, queue_index: int) -> void:
+		_expect(building == town_center, "refund targets the selected Town Center")
+		_cancel_requests += 1
 		_cancelled_queue_index = queue_index
+		if queue_index == ProductionQueue.CANCEL_ALL_INDEX:
+			queue.cancel_all()
+		else:
+			_expect(queue.cancel_unit(queue_index), "refund targets a live paid order")
 	)
 	hud.research_requested.connect(func(building: Node2D, research_id: String) -> void:
 		_emitted_research_id = research_id
@@ -116,9 +129,8 @@ func _run() -> void:
 			)
 			_expect_eq(_emitted_unit_type, UnitData.UnitType.SCOUT, "touch at reported train-button center")
 
-	# A grouped queue button survives the same mid-gesture refresh. Reorder the
-	# underlying queue while held to ensure its release resolves the new index,
-	# rather than an index captured when the Button was first constructed.
+	# A change to the live orders invalidates a press. A delayed selection
+	# refresh of the same orders must still preserve the grouped button.
 	var queue_container: HBoxContainer = hud.get("queue_container") as HBoxContainer
 	hud.call("show_building_selection", "Town Center", 5000, 5000, queue_items, [], town_center)
 	await get_tree().process_frame
@@ -130,18 +142,24 @@ func _run() -> void:
 		command_scroll.ensure_control_visible(queue_button)
 		await get_tree().process_frame
 		var queue_button_id: int = queue_button.get_instance_id()
-		var reordered_queue_items: Array = [
-			{"unit_type": UnitData.UnitType.VILLAGER, "name": "Villager", "is_training": true, "progress": 0.3},
-			{"unit_type": UnitData.UnitType.SCOUT, "name": "Scout", "is_training": false},
-			{"unit_type": UnitData.UnitType.VILLAGER, "name": "Villager", "is_training": false},
-		]
 		await _tap(viewport, queue_button.get_global_rect().get_center(), func() -> void:
+			_expect(queue.cancel_unit(1) and queue.enqueue_unit(VILLAGER), "move the waiting Villager behind the Scout")
+		)
+		_expect_eq(_cancel_requests, 0, "a stale press cannot refund a changed queue")
+		_expect(queue.queue == [VILLAGER, SCOUT, VILLAGER] and queue.is_training, "Scout moves to live index one")
+		_expect(ResourceManager.get_all_resources(0) == paid_bank and GameManager.get_reserved_population(0) == 3, "stale release preserves all three payments and reservations")
+
+		# The replica already has the new orders. Its half-second HUD refresh
+		# moves the displayed Scout from index two to one during the next tap.
+		_expect_eq(hud.get("_last_queue_items"), queue_items, "display still shows Scout at the old index")
+		await _tap(viewport, queue_button.get_global_rect().get_center(), func() -> void:
+			queue.advance(queue.current_train_time * 0.05)
 			hud.call(
 				"show_building_selection",
 				"Town Center",
 				5000,
 				5000,
-				reordered_queue_items,
+				queue.get_queue_info(),
 				[],
 				town_center
 			)
@@ -152,17 +170,30 @@ func _run() -> void:
 			"grouped Scout queue button instance changed during refresh"
 		)
 		_expect_eq(_cancelled_queue_index, 1, "grouped queue touch resolves the current Scout index")
+		var rendered: Array = hud.get("_last_queue_items")
+		_expect(rendered.size() == 3 and rendered[1].unit_type == SCOUT, "mid-gesture refresh displays Scout at index one")
+		_expect_eq(_cancel_requests, 1, "grouped Scout touch emits exactly one request")
+		_expect(queue.queue == [VILLAGER, VILLAGER] and queue.is_training and is_equal_approx(queue.get_current_progress(), 0.3), "Scout refund preserves both Villagers and training progress")
+		_expect(ResourceManager.get_all_resources(0) == villager_bank and GameManager.get_reserved_population(0) == 2, "only the Scout payment and reservation are returned")
+		# Before the next refresh a second tap on the stale tile must not
+		# refund another order or dispatch the Clear sentinel.
+		await _tap(viewport, queue_button.get_global_rect().get_center())
+		_expect_eq(_cancel_requests, 1, "a stale Scout tile cannot request a second refund")
+		_expect(queue.queue == [VILLAGER, VILLAGER] and ResourceManager.get_all_resources(0) == villager_bank and GameManager.get_reserved_population(0) == 2, "a second tap leaves both Villagers paid")
 
 	# Reconcile empty and populated states in one frame. The retired instance must
 	# vacate the canonical name without leaving the tree, and the replacement must
 	# be uniquely addressable before end-of-frame deletion.
 	var retiring_scout_button: Button = queue_container.get_node_or_null(queue_button_name) as Button
-	hud.call("show_building_selection", "Town Center", 5000, 5000, [], [], town_center)
+	queue.cancel_all()
+	hud.call("show_building_selection", "Town Center", 5000, 5000, queue.get_queue_info(), [], town_center)
 	_expect(retiring_scout_button != null and retiring_scout_button.is_inside_tree(), "retired queue control detached synchronously")
 	_expect(
 		retiring_scout_button != null and String(retiring_scout_button.name).begins_with("RetiredControl_"),
 		"retired queue control kept its canonical name"
 	)
+	_expect(queue.enqueue_unit(VILLAGER) and queue.enqueue_unit(VILLAGER) and queue.enqueue_unit(SCOUT), "repopulate the paid queue in the same frame")
+	queue_items = queue.get_queue_info()
 	hud.call("show_building_selection", "Town Center", 5000, 5000, queue_items, [], town_center)
 	var replacement_scout_button: Button = queue_container.get_node_or_null(queue_button_name) as Button
 	_expect(replacement_scout_button != null, "same-frame reconciliation did not create a canonical replacement")
@@ -189,11 +220,13 @@ func _run() -> void:
 		command_scroll.ensure_control_visible(clear_button)
 		await get_tree().process_frame
 		hud.cancel_queue_requested.connect(func(_building: Node2D, _queue_index: int) -> void:
-			hud.call("show_building_selection", "Town Center", 5000, 5000, [], [], town_center)
+			hud.call("show_building_selection", "Town Center", 5000, 5000, queue.get_queue_info(), [], town_center)
 			_clear_button_survived_signal = clear_button.is_inside_tree()
 		, CONNECT_ONE_SHOT)
 		await _tap(viewport, clear_button.get_global_rect().get_center())
 		_expect_eq(_cancelled_queue_index, ProductionQueue.CANCEL_ALL_INDEX, "Clear touch emits one whole-producer stop request")
+		_expect_eq(_cancel_requests, 2, "Clear emits exactly one additional request")
+		_expect(queue.queue.is_empty() and ResourceManager.get_all_resources(0) == starting_bank and GameManager.get_reserved_population(0) == 0, "Clear returns all remaining payments and reservations once")
 		_expect(_clear_button_survived_signal, "Clear queue button left the SceneTree during its pressed signal")
 		_expect(not is_instance_valid(clear_button), "retired Clear queue button was not freed after input dispatch")
 
