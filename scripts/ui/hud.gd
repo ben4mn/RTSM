@@ -3824,7 +3824,9 @@ func _update_train_buttons(trainable_units: Array) -> void:
 	var viewport_size_for_cards: Vector2 = get_viewport().get_visible_rect().size
 	var compact_producer: bool = _is_town_center_production_context() or minf(viewport_size_for_cards.x, viewport_size_for_cards.y) <= 520.0
 	var compact_town_center: bool = _is_town_center_production_context() and compact_producer
-	_train_buttons_container.add_theme_constant_override("separation", 2 if compact_town_center else 8)
+	# Keep both infantry prices beside Tech even on the narrowest phone.
+	var compact_barracks := compact_producer and _selected_building_ref is BuildingBase and (_selected_building_ref as BuildingBase).building_type == BuildingData.BuildingType.BARRACKS
+	_train_buttons_container.add_theme_constant_override("separation", 2 if compact_town_center or compact_barracks else 8)
 	var child_index := 0
 	for ut: int in desired_unit_types:
 		var unit_name: String = UnitData.get_unit_name(ut, 0)
@@ -4355,7 +4357,7 @@ func _update_research_buttons(building_ref: Node2D) -> void:
 		# Card-sized reason: "Need Feudal", "Need 50G +", "Busy".
 		var blocked_short: String = "Busy" if str(action.get("reason", "")) == "building_busy" else blocked_reason.trim_suffix(" Age")
 		if action_id == EmergencyLevy.ACTION:
-			blocked_short = blocked_reason.replace("Under ", "<").replace("Need housing", "Need House")
+			blocked_short = EmergencyLevy.short_reason(blocked_reason)
 		var status_line: String = " · ".join(costs)
 		# Cancelling takes two separate taps: the first arms the card.
 		var cancel_armed: bool = progress >= 0.0 and bool(action.get("cancel", false)) and not research_running.is_empty() and CommandRow.is_cancel_armed(CommandRow.cancel_key(building_ref, research_running))
@@ -4388,7 +4390,8 @@ func _update_research_buttons(building_ref: Node2D) -> void:
 				ACTION_TILE.apply(btn, tile_icon, {}, CommandRow.PINNED_SIZE)
 				CommandRow.center_tile_icon(btn, str(action.get("icon", "")) == Garrison.ICON_BELL_CLEAR)
 			else:
-				ACTION_TILE.apply(btn, tile_icon, action_cost, CommandRow.TILE_SIZE, tile_caption)
+				var extent := CommandRow.PINNED_SIZE if CommandRow.is_pinned(action_id) else CommandRow.TILE_SIZE
+				ACTION_TILE.apply(btn, tile_icon, action_cost, extent, tile_caption)
 			var tile_note: String = str(action.get("desc", "")) if tile_status.is_empty() and action_cost.is_empty() and not tile_caption.is_empty() else ""
 			if tile_note.is_empty():
 				CommandRow.set_note(btn, "")

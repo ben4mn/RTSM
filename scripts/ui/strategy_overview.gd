@@ -705,6 +705,8 @@ func _build_field_recruit() -> void:
 		ACTION_TILE.apply(button, load(UnitData.get_unit_icon_path(unit_type, 0)), UnitData.get_unit_cost(unit_type, 0), Vector2(width, 56))
 		button.pressed.connect(_request_field_recruit.bind(unit_type))
 		_field_tiles[unit_type] = button
+	# Between Warrior and Archer, Levy misses all four old recruit centers.
+	row.move_child(_field_levy, 1)
 	var close := _icon_button("close", "Close recruitment", "CloseFieldRecruit", 48)
 	close.pressed.connect(func() -> void: surface_requested.emit(""))
 	row.add_child(close)
@@ -948,8 +950,7 @@ func _refresh_field_levy(barracks: BuildingBase) -> void:
 	_field_levy.tooltip_text = "%s · %d food\n%s" % [info.title, EmergencyLevy.FOOD_COST, reason if _field_levy.disabled else info.body]
 	_field_levy.accessibility_name = _field_levy.tooltip_text
 	_field_levy.get_node("TilePortrait").modulate = Color(0.6, 0.6, 0.6) if _field_levy.disabled else Color.WHITE
-	var short := reason.replace("Under ", "<").replace(" only", "").replace("Need ", "").replace("housing", "House")
-	ACTION_TILE.set_status(_field_levy, short)
+	ACTION_TILE.set_status(_field_levy, EmergencyLevy.short_reason(reason))
 
 
 func _levy_context() -> Array:
@@ -1237,6 +1238,7 @@ func set_surface(surface: String) -> void:
 		_field_recruit.visible = surface == "recruit"
 		_field_rally.visible = surface == "recruit"
 		if surface != "recruit":
+			_levy_hold.cancel_gesture("tray_closed")
 			_field_advice.hide()
 	_economy.visible = surface == "economy"
 	_army.visible = surface == "army"

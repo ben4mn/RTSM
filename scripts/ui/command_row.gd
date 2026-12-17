@@ -2,7 +2,7 @@ class_name CommandRow
 extends RefCounted
 ## A production building's command row, planned for a thumb.
 ##
-## Order: unit cards, pinned one-tap actions (the town bell), the rally flag,
+## Order: unit cards, pinned actions (the town bell or Levy), the rally flag,
 ## then every other context action (research, toggles). When all of it fits
 ## the phone, it is one row. When it does not, the row becomes pages of one
 ## width: "Train" (units, bell, rally and a Tech button saying what waits
@@ -17,7 +17,7 @@ extends RefCounted
 ## The HUD owns the buttons; this file only decides, styles and guards.
 
 ## Context actions that stay beside the unit cards on every page layout.
-const PINNED_ACTION_IDS: PackedStringArray = ["garrison:bell"]
+const PINNED_ACTION_IDS: PackedStringArray = ["garrison:bell", EmergencyLevy.ACTION]
 ## Instant actions that stay on the Train page of a paged row while they fit
 ## ("Out" after a raid should not hide behind Tech on a wide phone).
 const URGENT_ACTION_IDS: PackedStringArray = ["garrison:release"]

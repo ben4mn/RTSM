@@ -9,13 +9,15 @@ func _run() -> void:
 	AudioManager.set_all_enabled(false)
 	GameManager.hold_shortcuts_enabled = true
 	Input.emulate_mouse_from_touch = true
-	for phone: Vector2i in [Vector2i(667, 375), Vector2i(844, 390)]:
+	for profile: Array in [[Vector2i(667, 375), true], [Vector2i(667, 375), false], [Vector2i(844, 390), true]]:
+		var phone: Vector2i = profile[0]
+		var physical: bool = profile[1]
 		for scale: float in [1.0, 1.15]:
 			await _prepare(phone)
 			_synthetic_notch = scale > 1.0
 			GameManager.ui_scale = scale
-			get_window().content_scale_factor = scale
-			_profile += " scale %.2f" % scale
+			get_window().content_scale_factor = GameManager.display_scale_for_screen(Vector2(phone), Vector2(get_window().content_scale_size), scale) if physical else scale
+			_profile += " scale %.2f %s" % [scale, "physical" if physical else "authored"]
 			_queue = _barracks.get_production_queue()
 			_queue.set_process(false)
 			_requests = 0
@@ -23,7 +25,7 @@ func _run() -> void:
 				if action == EmergencyLevy.ACTION:
 					_requests += 1)
 			await _check_field_levy(scale == 1.0)
-			await _check_barracks()
+			await _check_barracks(physical and phone.x == 667 and scale == 1.0)
 			await _tear_down_match()
 	_finish("levy_ui")
 
@@ -56,6 +58,19 @@ func _check_field_levy(with_advice: bool) -> void:
 	var target := levy.get_global_rect()
 	var point := target.get_center()
 	_check_geometry(_overview._field_recruit, _overview._field_tiles)
+	var transform := get_viewport().get_final_transform()
+	var tray := _overview._field_recruit.get_global_rect()
+	var centers := {}
+	var index := 0
+	for role: int in targets:
+		# beta.14 used four 76px tiles with 4px gaps, starting at x + 4.
+		var prior := tray.position + Vector2(42 + 80 * index, 32)
+		_expect(targets[role].has_point(prior), "old center still belongs to " + UnitData.get_unit_name(role, 0))
+		centers[UnitData.get_unit_name(role, 0)] = (transform * targets[role].get_center()).round()
+		index += 1
+	centers["Levy"] = (transform * point).round()
+	centers["Close"] = (transform * _overview._field_recruit.find_child("CloseFieldRecruit", true, false).get_global_rect().get_center()).round()
+	print("LEVY_TARGETS ", _profile, " levy=", transform * target, " centers=", centers)
 	_expect(levy.is_visible_in_tree() and not levy.disabled and target.size.x >= 48 and target.size.y >= 48, "ready field Levy")
 	_expect(_overview._field_recruit.get_global_rect().encloses(target) and _hud.get_world_safe_rect().encloses(target), "levy inside tray and safe area")
 	_expect(levy.get_node("TileName").text == "Levy" and levy.get_node("TileCosts/food/Amount").text == "200" and levy.get_node("TileCosts").is_visible_in_tree(), "readable field Levy price")
@@ -72,12 +87,18 @@ func _check_field_levy(with_advice: bool) -> void:
 	_lane.clear()
 	_expect(normal.disabled and normal.is_visible_in_tree(), "normal field price remains blocked")
 	await _tap(normal.get_global_rect().get_center())
+	await _tap(tray.position + Vector2(42, 32))
 	_expect(_requests == 0 and _queue.queue.is_empty(), "normal Warrior never buys a levy")
 	await _contact(point, true)
 	await _contact(point, false, true)
 	await _contact(point, true)
 	await _contact(point + Vector2(0, 70), false)
 	await _inspect_levy(levy)
+	await _contact(point, true)
+	_hud.close_secondary_surface()
+	_hud.call("_set_secondary_surface", _hud.SecondarySurface.RECRUIT)
+	await _frames(4)
+	await _contact(point, false)
 	_expect(_requests == 0 and ResourceManager.get_all_resources(0) == bank, "canceled, outside and held contacts never buy")
 	await _contact(point, true)
 	ResourceManager.add_resource(0, "wood", 75)
@@ -130,7 +151,15 @@ func _inspect_levy(button: Button) -> void:
 	await _frames(4)
 
 
-func _check_barracks() -> void:
+func _check_barracks(replay_shortage: bool) -> void:
+	if replay_shortage:
+		# The 03:29 phone capture had five live fighters and upgraded infantry.
+		for index: int in 4:
+			_troop(WARRIOR, 0, _barracks.global_position + Vector2(130, index * 20))
+		GameManager.set_modifier(0, UnitData.tier_modifier_key(WARRIOR), 2.0)
+		ResourceManager.initialize_player(0, {"food": 730, "wood": 15, "gold": 60})
+		_controller.call("_refresh", true)
+		_expect(_overview._snapshot.fighters == 5 and UnitData.get_unit_name(WARRIOR, 0) == "Man-at-Arms", "upgraded phone replay with five fighters")
 	_selection.select_single(_barracks)
 	_lane.clear()
 	await _frames(5)
@@ -138,10 +167,15 @@ func _check_barracks() -> void:
 	var levy: Button = row.get_node_or_null(_hud._context_action_button_name(EmergencyLevy.ACTION))
 	var normal: Button = row.get_node("TrainButton_%d" % WARRIOR)
 	_expect(levy != null and levy.is_visible_in_tree() and not levy.disabled, "separate Barracks action")
-	if levy == null:
+	if levy == null or not levy.is_visible_in_tree():
 		return
 	var target := levy.get_global_rect()
+	var transform := get_viewport().get_final_transform()
+	print("LEVY_BARRACKS ", _profile, " levy=", transform * target, " center=", (transform * target.get_center()).round(), " warrior=", (transform * normal.get_global_rect().get_center()).round())
 	var scroll: Control = _hud.get("command_scroll")
+	for other: Button in row.find_children("*", "Button", true, false):
+		if other.is_visible_in_tree() and other != levy:
+			_expect(not other.get_global_rect().intersects(target) and scroll.get_global_rect().encloses(other.get_global_rect()), "Barracks tile clear of " + other.name)
 	_expect(scroll.get_global_rect().encloses(target) and _hud.get_world_safe_rect().encloses(target) and not target.intersects(normal.get_global_rect()), "distinct unclipped Barracks tile")
 	_expect(levy.get_node("TileName").text == "Levy" and levy.get_node("TileCosts/food/Amount").text == "200" and levy.get_node("TileCosts").is_visible_in_tree(), "readable Levy and price")
 	await _tap(normal.get_global_rect().get_center())
@@ -151,6 +185,8 @@ func _check_barracks() -> void:
 	await _button(levy)
 	_expect(_requests == 2 and _queue.get_paid_cost(0) == EmergencyLevy.COST, "Barracks order uses same price")
 	_expect(levy.disabled and levy.get_global_rect() == target, "busy tile stays put")
+	if replay_shortage:
+		_expect(ResourceManager.get_all_resources(0) == {"food": 530, "wood": 15, "gold": 60}, "phone replay debits food only")
 	_expect("Refund: 200 food" in _hud._refund_information(-1).body, "Undo quotes the levy")
 	ResourceManager.add_resource(0, "food", 50)
 	ResourceManager.add_resource(0, "wood", 20)
