@@ -8,7 +8,8 @@
       "summary": "Select your fighters and tap More → Wounded to keep only those at 60% health or less. Everyone keeps their orders until you choose a new one.",
       "changes": [
         "Look for the red and gold health bar under the three dots when you can split off wounded fighters.",
-        "More stays open. Tap Fall back to send them to town, or Move to choose a safe spot."
+        "More stays open. Tap Fall back to send them to town, or Move to choose a safe spot.",
+        "If your thumb slips just below a troop count, release to cancel or keep dragging to move."
       ]
     },
     {

@@ -4,6 +4,7 @@ extends "res://scripts/ui/hud_hold_control.gd"
 
 const DRAG_SLOP := 16.0
 const MIN_DRAG_DISTANCE := 36.0
+const CHIP_SLIP_DISTANCE := 60.0
 const MOVE_COLOR := preload("res://scripts/ui/command_path_overlay.gd").MOVE_COLOR
 
 var _selection: SelectionManager
@@ -179,7 +180,17 @@ func _process(delta: float) -> void:
 
 
 func _valid_destination(point: Vector2) -> bool:
-	return _press_position.distance_to(point) >= MIN_DRAG_DISTANCE and bool(_field_hit.call(point))
+	var offset := point - _press_position
+	if offset.length() < MIN_DRAG_DISTANCE:
+		return false
+	# A thumb can slip straight down past a count onto exposed ground beside
+	# the dock. Keep this reversible and local to the press. At the smallest
+	# phone scale a 45 CSS pixel slip spans about 49 logical pixels.
+	if _role >= 0 and absf(offset.x) <= DRAG_SLOP and offset.y <= CHIP_SLIP_DISTANCE:
+		var below := point.y - _button.get_global_rect().end.y
+		if below >= 0.0 and below <= MIN_DRAG_DISTANCE:
+			return false
+	return bool(_field_hit.call(point))
 
 
 func _release_contact(point: Vector2, touch: bool) -> void:
@@ -219,6 +230,9 @@ func _draw_preview() -> void:
 		label = "Move %s ×%d" % [UnitData.get_unit_name(_role, 0), _members.size()]
 		caption.x = ceilf(KingdomTheme.FONT_MEDIUM.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x) + 38.0
 	var origin := _current_position - Vector2(caption.x * 0.5, 66.0)
+	if not _can_send and _role >= 0 and _current_position.y >= _button.get_global_rect().end.y:
+		# Keep the source count visible when the thumb is just below it.
+		origin.y = minf(origin.y, _button.get_global_rect().position.y - caption.y - 4.0)
 	if origin.y < safe.position.y:
 		origin = _current_position + Vector2(56 if _current_position.x < safe.get_center().x else -56 - caption.x, -14)
 	origin = origin.clamp(safe.position, safe.end - caption) - _current_position
