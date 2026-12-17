@@ -58,11 +58,26 @@ func _process(_delta: float) -> void:
 
 
 func _ready() -> void:
-	selection_manager.selection_changed.connect(func(_selection: Array[Node2D]) -> void:
+	selection_manager.selection_changed.connect(func(selection: Array[Node2D]) -> void:
+		_update_formation_marks(selection)
 		# Changing or clearing the selection ends every preview, noted ones too.
 		_observed_orders.clear()
 		_noted_orders.clear()
 		queue_redraw())
+
+
+## The selection manager emits once per replacement or casualty batch.
+## Removed units clear their own formation state on deselection.
+func _update_formation_marks(selection: Array[Node2D]) -> void:
+	var fighters: Array[UnitBase] = []
+	for entry: Variant in selection:
+		if not is_instance_valid(entry) or not entry is UnitBase:
+			continue
+		var unit := entry as UnitBase
+		if unit.player_owner == 0 and unit.is_selected and unit.unit_type != UnitData.UnitType.VILLAGER and unit.damage > 0.0:
+			fighters.append(unit)
+	for unit: UnitBase in fighters:
+		unit.in_selected_formation = fighters.size() >= 3
 
 
 ## Public for render fixtures and regressions; every route is world-space.

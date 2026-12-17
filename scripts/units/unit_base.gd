@@ -59,6 +59,8 @@ var is_selected: bool = false:
 	set(value):
 		if is_selected != value:
 			is_selected = value
+			if not value:
+				in_selected_formation = false
 			if _ground_shadow != null:
 				_ground_shadow.queue_redraw()
 			queue_redraw()
@@ -237,6 +239,13 @@ var _marks_revision: int = -1
 var _ground_shadow: Node2D = null
 var _owner_marker: Node2D = null
 var _health_bar: Node2D = null
+## Presentation only. CommandPaths updates this on selection changes, so
+## quiet ranks never have to count their neighbours on a redraw.
+var in_selected_formation: bool = false:
+	set(value):
+		if in_selected_formation != value:
+			in_selected_formation = value
+			queue_redraw()
 
 # Artwork shares a y104 foot baseline in a 128px canvas. Movement/attack
 # excursion is included in framing, so a moving miniature stays in the field.
@@ -668,10 +677,10 @@ func _draw() -> void:
 	if PerfProbe.on: PerfProbe.add(&"unit.draw", _pp)
 
 
-## Wounded, selected and just-struck units carry a bar; a healthy idle army has
-## none (the bar item is hidden, so it costs nothing to draw).
+## A formation's rings and brackets show membership. Reserve the space over
+## helmets for wounds and recent hits. Singles and pairs retain full detail.
 func _health_bar_shown() -> bool:
-	return current_state != State.DEAD and (is_selected or _health_feedback_remaining > 0.0 or hp < max_hp)
+	return current_state != State.DEAD and ((is_selected and not in_selected_formation) or _health_feedback_remaining > 0.0 or hp < max_hp)
 
 
 func _refresh_health_bar() -> void:
@@ -693,7 +702,7 @@ func _draw_health_bar() -> void:
 	var bar_height: float = 3.0
 	var bar_y: float = _health_bar_y
 	var bar_alpha: float = 1.0
-	if not is_selected and hp_ratio > 0.35:
+	if (not is_selected or (in_selected_formation and hp >= max_hp)) and hp_ratio > 0.35:
 		bar_alpha = clampf(_health_feedback_remaining / 0.5, 0.0, 1.0) if hp >= max_hp else lerpf(0.62, 1.0, clampf(_health_feedback_remaining / 0.5, 0.0, 1.0))
 	_health_bar.draw_rect(Rect2(-bar_width / 2.0 - 1.0, bar_y - 1.0, bar_width + 2.0, bar_height + 2.0), Color("293235", bar_alpha))
 	var hp_color := Color("9fd08a") if hp_ratio > 0.6 else Color("e6cf7a") if hp_ratio > 0.35 else Color("e5846a")
