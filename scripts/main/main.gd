@@ -828,20 +828,19 @@ func _on_sacred_site_captured(player_id: int) -> void:
 		_sacred_last_remaining = clampf(hold_time - elapsed_time, 0.0, hold_time)
 	else:
 		_sacred_last_remaining = -1.0
-	if player_id == 0:
-		var remaining_seconds: int = ceili(_sacred_last_remaining if _sacred_last_remaining >= 0.0 else SkirmishData.SACRED_VICTORY_HOLD_SECONDS)
-		var remaining_text: String = "%d:%02d" % [int(remaining_seconds / 60.0), remaining_seconds % 60]
-		var claim_message: String = "Sacred claimed. Keep a fighter in the ring · %s to win." if GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD else "Sacred Site secured! Hold %s more to win."
-		var own_text: String = claim_message % remaining_text
-		if _sacred_wake_remaining() > 0.0:
-			own_text = "Sacred claimed: it pays gold now. Its clock opens in %s; then keep a fighter there %s to win." % [_clock_text(_sacred_wake_remaining()), remaining_text]
-		hud.show_notification(own_text, Color(0.9, 0.8, 0.2))
-	else:
-		var enemy_claim: String = "Enemy claimed Sacred. Enter its ring to drain their clock." if GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD else "Enemy holds Sacred Site. Enter its ring to pause victory. Tap to view."
-		if _sacred_wake_remaining() > 0.0:
-			enemy_claim = "Enemy claimed Sacred and its gold. Its clock opens in %s; enter the ring to contest. Tap to view." % _clock_text(_sacred_wake_remaining())
-		hud.show_notification(enemy_claim, Color(1.0, 0.4, 0.2), 8.0, Callable(self, "_on_sacred_site_pressed"))
 	_refresh_sacred_site_status()
+	var standard := GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD
+	var early: bool = game_map.sacred_site.victory_wake_remaining() > 0.0
+	if player_id == 0:
+		var claim := "Sacred claimed. Keep a fighter in the ring · %s to win." if standard else "Sacred Site secured! Hold %s more to win."
+		if early:
+			claim = "Sacred claimed. Earn gold while the clock is closed."
+		hud.show_sacred_notice(claim, Color(0.9, 0.8, 0.2))
+	else:
+		var claim := "Enemy claimed Sacred. Enter the ring to contest." if standard else "Enemy holds Sacred Site. Enter its ring to pause victory. Tap to view."
+		if early:
+			claim = "Enemy claimed Sacred for gold. Enter the ring to contest."
+		hud.show_sacred_notice(claim, Color(1.0, 0.4, 0.2), _on_sacred_site_pressed)
 
 
 func _on_shrine_captured(player_id: int, shrine: Node2D) -> void:
@@ -852,21 +851,12 @@ func _on_shrine_captured(player_id: int, shrine: Node2D) -> void:
 		hud.show_notification("Rival took a shrine · tap to view", Color(1.0, 0.4, 0.2), 6.0, _on_minimap_clicked.bind(shrine.global_position))
 
 
-func _sacred_wake_remaining() -> float:
-	return float(game_map.sacred_site.call("victory_wake_remaining")) if game_map != null and game_map.sacred_site != null else 0.0
-
-
-func _clock_text(seconds: float) -> String:
-	var whole: int = maxi(0, ceili(seconds))
-	return "%d:%02d" % [int(whole / 60.0), whole % 60]
-
-
 func _on_sacred_site_neutralized() -> void:
 	_sacred_control_owner = -1
 	_sacred_last_remaining = -1.0
-	hud.show_notification("Sacred Site neutralized", Color(0.7, 0.7, 0.7))
 	_sacred_site_victory_notified = false
 	_refresh_sacred_site_status()
+	hud.show_sacred_notice("Sacred Site neutralized", Color(0.7, 0.7, 0.7))
 
 
 func _on_sacred_site_timer_tick(player_id: int, remaining: float, total: float) -> void:
@@ -880,13 +870,15 @@ func _on_sacred_site_timer_tick(player_id: int, remaining: float, total: float) 
 		_conclude_match(player_id, victory_rule % _format_duration_seconds(total))
 	elif remaining > 90.0:
 		_sacred_site_victory_notified = false  # Round 2 E2: a drained clock warns again.
-	# Warn at 60 seconds remaining
-	elif remaining <= 60.0 and not _sacred_site_victory_notified:
+	# Draining also emits timer ticks. Only warn while approaching victory.
+	elif remaining <= 60.0 and not _sacred_site_victory_notified and game_map.sacred_site.clock_ticking:
 		_sacred_site_victory_notified = true
+		_refresh_sacred_site_status()
+		var standard := GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD
 		if player_id == 0:
-			hud.show_notification("Sacred Site victory in 1 minute!", Color(0.9, 0.8, 0.2))
+			hud.show_sacred_notice("Sacred victory is close. Keep a fighter in the ring." if standard else "Sacred victory is close. Hold the site.", Color(0.9, 0.8, 0.2))
 		else:
-			hud.show_notification("Enemy Sacred win in 1:00! Enter the ring to drain it. Tap to view." if GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD else "Enemy victory in 1:00! Enter Sacred ring to pause. Tap to view.", Color(1.0, 0.3, 0.2), 8.0, Callable(self, "_on_sacred_site_pressed"))
+			hud.show_sacred_notice("Enemy near Sacred victory. Enter the ring to contest.", Color(1.0, 0.3, 0.2), _on_sacred_site_pressed)
 
 
 func _refresh_sacred_site_status() -> void:

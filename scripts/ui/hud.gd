@@ -284,6 +284,7 @@ var _sacred_site_panel: PanelContainer = null
 var _sacred_site_button: Button = null
 var _sacred_site_status: Dictionary = {}
 var _sacred_claim_falling: bool = false
+var _sacred_notice_format := ""
 
 # Score label
 var _score_label: Label = null
@@ -5155,6 +5156,33 @@ func update_sacred_site_timer(player_id: int, remaining: float, total: float) ->
 	})
 
 
+## A notice belongs to one phase and owner. Use the same public status as
+## the chip, including on replicas where no local capture signal fires.
+func show_sacred_notice(message: String, color: Color, action: Callable = Callable()) -> void:
+	if not _sacred_notice_format.is_empty():
+		dismiss_notification(_sacred_notice_text(_sacred_site_status))
+	_sacred_notice_format = message
+	show_notification(_sacred_notice_text(_sacred_site_status), color, 8.0 if action.is_valid() else NOTIFICATION_DURATION, action)
+
+
+func _sacred_notice_text(status: Dictionary) -> String:
+	return _sacred_notice_format.replace("%s", _sacred_clock(float(status.get("remaining", 0.0))))
+
+
+func _refresh_sacred_notice(status: Dictionary) -> void:
+	if _sacred_notice_format.is_empty():
+		return
+	var previous := _sacred_notice_text(_sacred_site_status)
+	if status.get("phase") != _sacred_site_status.get("phase") or status.get("owner") != _sacred_site_status.get("owner") \
+			or status.get("match_mode") != _sacred_site_status.get("match_mode") or float(status.get("remaining", 0.0)) <= 0.0:
+		dismiss_notification(previous)
+		_sacred_notice_format = ""
+		return
+	var current := _sacred_notice_text(status)
+	if current != previous and not _notification_container.update_text(previous, current):
+		_sacred_notice_format = ""
+
+
 func update_sacred_site_status(status: Dictionary) -> void:
 	if _sacred_site_label == null:
 		return
@@ -5167,6 +5195,7 @@ func update_sacred_site_status(status: Dictionary) -> void:
 		_sacred_claim_falling = false
 	elif status.get("capture_progress") != _sacred_site_status.get("capture_progress"):
 		_sacred_claim_falling = float(status.get("capture_progress", 0.0)) < float(_sacred_site_status.get("capture_progress", 0.0))
+	_refresh_sacred_notice(status)
 	_sacred_site_status = status.duplicate()
 	var clock_text := _sacred_site_status_line(status)
 	_sacred_site_label.text = clock_text
@@ -5238,9 +5267,15 @@ func _sacred_site_status_line(status: Dictionary) -> String:
 	elif phase == "holding" and owner >= 0 and bool(status.get("clock_ticking", false)):
 		title = ("You win in " if owner == 0 else "Rival wins in ") + _sacred_clock(remaining)
 		action = "Keep a fighter" if owner == 0 else "Enter to contest"
-	elif not race and bool(status.get("draining", false)):
-		# Count down the time still held, not the increasing time to victory.
-		action = _sacred_clock(float(status.get("total", 0.0)) - remaining) + " draining"
+	elif not race and owner >= 0 and (bool(status.get("draining", false)) or phase == "holding"):
+		# Keep the same time to victory on the first frame of a claim and
+		# when the countdown reverses. Neither state is scoring yet.
+		title = ("You need " if owner == 0 else "Rival needs ") + _sacred_clock(remaining)
+		match phase:
+			"contested": action = "Contested · drain"
+			"unguarded": action = "No guard · drain"
+			"neutralizing": action = "Losing site · drain"
+			_: action = "Keep a fighter" if owner == 0 else "Enter to contest"
 	if race and owner in [0, 1] and phase in ["holding", "contested", "neutralizing"]:
 		var banks: Array = status.get("control_banks", [0.0, 0.0])
 		action = _sacred_clock(floorf(float(banks[owner]))) + " banked"
@@ -5263,7 +5298,7 @@ func _sacred_site_instructions(status: Dictionary) -> String:
 	var headline := _sacred_site_status_line(status).replace("\n", " · ")
 	if mode == SkirmishData.MatchMode.QUICK_CONTROL:
 		return "%s\nBanked time · %s\n\nBank %s to win. Any unit can capture. Control keeps scoring even if you leave. Contests and takeovers pause scoring. Both sides keep their bank when the site changes hands." % [headline, _sacred_bank_summary(status), total]
-	return "%s\n\nScouts, villagers and fighters can capture. Uncontested control pays gold. Scoring opens at %s. Keep a fighter inside and enemies out for %s to win. An unguarded or contested site loses earned time. Losing the site resets it." % [headline, _sacred_clock(SkirmishData.SACRED_VICTORY_WAKE_SECONDS), total]
+	return "%s\n\nScouts, villagers and fighters can capture. Uncontested control pays gold. Scoring opens at %s. Keep a fighter inside and enemies out for %s to win. An unguarded or contested site drains progress, increasing the time needed. Losing the site resets it." % [headline, _sacred_clock(SkirmishData.SACRED_VICTORY_WAKE_SECONDS), total]
 
 
 func show_sacred_site_selection(status: Dictionary) -> void:
