@@ -1608,7 +1608,8 @@ func _create_unit_command_buttons() -> void:
 	_scout_orders_hint.text = "Scouts are unarmed\nExplore or claim sites"
 	_scout_orders_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_scout_orders_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	KingdomTheme.apply_eyebrow(_scout_orders_hint, 13)
+	KingdomTheme.apply_eyebrow(_scout_orders_hint)
+	_scout_orders_hint.add_theme_font_size_override("font_size", 13)
 	_scout_orders_hint.hide()
 	orders.add_child(_scout_orders_hint)
 	_advanced_command_container = HBoxContainer.new()
@@ -4102,7 +4103,7 @@ func _update_train_buttons(trainable_units: Array) -> void:
 			var caption: Label = btn.get_node("TileName")
 			caption.offset_top = 21
 			caption.offset_bottom = 36
-			KingdomTheme.apply_eyebrow(caption, 12)
+			KingdomTheme.apply_eyebrow(caption)
 			(btn.get_node("CommandIconBadge") as Label).offset_left = -24
 		population_cost.hide()
 		btn.get_node("TilePortrait").modulate = Color(0.65, 0.65, 0.65) if blocked else Color.WHITE
