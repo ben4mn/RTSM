@@ -276,6 +276,7 @@ var _more_reserves_build_space: bool = false
 var _unit_recruit_button: Button = null
 var _advanced_command_panel: PanelContainer = null
 var _advanced_command_container: HBoxContainer = null
+var _scout_orders_hint: Label
 var _advanced_commands_open: bool = false
 var _unit_commands_authorized: bool = false
 var _unit_commands_have_military: bool = false
@@ -1599,9 +1600,20 @@ func _create_unit_command_buttons() -> void:
 	_advanced_command_panel.visible = false
 	_advanced_command_panel.add_theme_stylebox_override("panel", FieldStyle.surface())
 	$Root.add_child(_advanced_command_panel)
+	var orders := HBoxContainer.new()
+	orders.add_theme_constant_override("separation", 6)
+	_advanced_command_panel.add_child(orders)
+	_scout_orders_hint = Label.new()
+	_scout_orders_hint.name = "ScoutOrdersHint"
+	_scout_orders_hint.text = "Scouts are unarmed\nExplore or claim sites"
+	_scout_orders_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_scout_orders_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	KingdomTheme.apply_eyebrow(_scout_orders_hint, 13)
+	_scout_orders_hint.hide()
+	orders.add_child(_scout_orders_hint)
 	_advanced_command_container = HBoxContainer.new()
 	_advanced_command_container.add_theme_constant_override("separation", 6)
-	_advanced_command_panel.add_child(_advanced_command_container)
+	orders.add_child(_advanced_command_container)
 	# On touch a ground tap already moves (soldiers attack-move) and a held
 	# pull-down attack-moves. Armed orders stay under More, leaving space for
 	# quick recruitment alongside an owned fighter selection.
@@ -1829,7 +1841,11 @@ func configure_unit_commands(
 		_worker_idle_button.visible = not has_military and _selection_is_worker
 		_worker_idle_button.disabled = _last_idle_villager_count <= 0
 	_unit_patrol_button.visible = has_military
-	_unit_stance_button.visible = authorized
+	# A Scout can patrol or contest a site, but cannot engage an enemy.
+	# Mixed selections still expose the orders of their armed members.
+	_scout_orders_hint.visible = authorized and _selection_is_scout
+	_unit_attack_move_button.visible = not _selection_is_scout
+	_unit_stance_button.visible = authorized and not _selection_is_scout
 	if _advanced_command_panel:
 		_advanced_command_panel.visible = _advanced_commands_open and not _hold_chooser_active and _unit_command_container.visible
 	_refresh_command_icons()
@@ -2228,6 +2244,8 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 		var advanced_width: float = 0.0
 		for slim: bool in [false, true]:
 			advanced_width = 8.0 - advanced_separation
+			if _scout_orders_hint.visible:
+				advanced_width += _scout_orders_hint.get_combined_minimum_size().x + advanced_separation
 			for child in _advanced_command_container.get_children():
 				if child is Button:
 					var tray_button := child as Button
@@ -4073,7 +4091,19 @@ func _update_train_buttons(trainable_units: Array) -> void:
 				training_progress = float(queued.get("progress", 0.0))
 				break
 		# Beta 29: a 54px tile keeps 3px of cloth above and below in the 60px dock.
-		ACTION_TILE.apply(btn, load(icon_path) if not icon_path.is_empty() else null, cost, Vector2(76, 54))
+		var scout_caption := "Unarmed" if ut == UnitData.UnitType.SCOUT else ""
+		ACTION_TILE.apply(btn, load(icon_path) if not icon_path.is_empty() else null, cost, Vector2(76, 54), scout_caption)
+		if not scout_caption.is_empty():
+			# Stack role and price below the rider. Keep the upper right free
+			# for up to two queued digits and the bottom seam for training.
+			var rider: TextureRect = btn.get_node("TilePortrait")
+			rider.offset_top = 1
+			rider.offset_bottom = -32
+			var caption: Label = btn.get_node("TileName")
+			caption.offset_top = 21
+			caption.offset_bottom = 36
+			KingdomTheme.apply_eyebrow(caption, 12)
+			(btn.get_node("CommandIconBadge") as Label).offset_left = -24
 		population_cost.hide()
 		btn.get_node("TilePortrait").modulate = Color(0.65, 0.65, 0.65) if blocked else Color.WHITE
 		btn.get_node("TileCosts").modulate = KingdomTheme.RUST if blocked else Color.WHITE
@@ -6290,7 +6320,8 @@ func _more_hold_choices() -> Array[Dictionary]:
 	]
 	if _unit_commands_have_military:
 		choices.append({"id": "patrol", "label": "Patrol", "description": "Arm Patrol, then tap a world destination.", "enabled": true})
-	choices.append({"id": "stance", "label": "Stance", "description": _unit_stance_button.tooltip_text, "enabled": _unit_commands_authorized})
+	if not _selection_is_scout:
+		choices.append({"id": "stance", "label": "Stance", "description": _unit_stance_button.tooltip_text, "enabled": _unit_commands_authorized})
 	if _selection_is_worker and not _unit_commands_have_military:
 		choices.append({"id": "idle", "label": "Idle workers", "description": "Select the next idle worker.", "enabled": _last_idle_villager_count > 0})
 	return choices
