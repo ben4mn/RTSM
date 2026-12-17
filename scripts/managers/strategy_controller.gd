@@ -437,8 +437,9 @@ func _buy_timber() -> void:
 		_overview.show_feedback(reason, false)
 		_refresh()
 		return
-	# Online receipts come only from the authority. Close first so the field
-	# notification lane is visible when that confirmation or rejection arrives.
+	# Capture the target before closing Workers. Only the authority confirms
+	# payment online, through the existing field notification lane.
+	_overview.show_timber_receipt(online)
 	_hud.call("close_secondary_surface")
 	if not online:
 		_hud.call("show_notification", "Bought %d wood for %d gold" % [ResourceManager.TIMBER_WOOD, ResourceManager.TIMBER_GOLD_COST], KingdomTheme.TEAL)

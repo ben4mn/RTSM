@@ -47,6 +47,7 @@ const JOB_CHIP_MIN_WIDTH := 54.0
 const TRAIN_CARD_WIDTH := 84.0
 const SHEET_MAX_WIDTH := 300.0
 const BUILD_TILE_SIZE := Vector2(64, 56)
+const TIMBER_RECEIPT_SECONDS := 1.2
 var rail: HBoxContainer
 var panel: PanelContainer
 var _title: Label
@@ -68,6 +69,8 @@ var _trader_button: Button
 var _timber_button: Button
 var _timber_hold: HUDHoldControl
 var _timber_pressed_at: int = -1
+var _timber_receipt: Label
+var _timber_timer: Timer
 var _population: Label
 var _feedback: Label
 var _feedback_until_msec: int = 0
@@ -512,6 +515,41 @@ func _build_timber_button() -> void:
 		if not _timber_button.is_visible_in_tree():
 			_timber_pressed_at = -1
 			_timber_hold.cancel_gesture("workers_closed"))
+	# Workers closes on a successful tap. Keep just its former trade target
+	# over the field so the next contact there cannot redirect the army.
+	_timber_receipt = _label("", 13)
+	_timber_receipt.name = "TimberReceipt"
+	_timber_receipt.hide()
+	_timber_receipt.z_index = panel.z_index
+	_timber_receipt.mouse_filter = Control.MOUSE_FILTER_STOP
+	_timber_receipt.mouse_force_pass_scroll_events = false
+	_timber_receipt.gui_input.connect(_on_gui_contact)
+	_timber_receipt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_timber_receipt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_timber_receipt.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_timber_receipt.add_theme_stylebox_override("normal", FieldStyle.surface(10))
+	_timber_receipt.add_theme_font_override("font", KingdomTheme.FONT_MEDIUM)
+	add_child(_timber_receipt)
+	_timber_timer = Timer.new()
+	_timber_timer.one_shot = true
+	_timber_timer.ignore_time_scale = true
+	_timber_timer.timeout.connect(_timber_receipt.hide)
+	_timber_receipt.add_child(_timber_timer)
+	get_viewport().size_changed.connect(_timber_receipt.hide)
+
+
+func show_timber_receipt(requested: bool) -> void:
+	var bounds := _timber_button.get_global_rect()
+	if requested:
+		_timber_receipt.text = "Requested\n%d wood\nfor %d gold" % [ResourceManager.TIMBER_WOOD, ResourceManager.TIMBER_GOLD_COST]
+	else:
+		_timber_receipt.text = "Paid %d gold\n+%d wood" % [ResourceManager.TIMBER_GOLD_COST, ResourceManager.TIMBER_WOOD]
+	_timber_receipt.add_theme_color_override("font_color", KingdomTheme.AMBER if requested else KingdomTheme.TEAL)
+	_timber_receipt.accessibility_name = _timber_receipt.text.replace("\n", " ")
+	_timber_receipt.global_position = bounds.position
+	_timber_receipt.size = bounds.size
+	_timber_receipt.show()
+	_timber_timer.start(TIMBER_RECEIPT_SECONDS)
 
 
 func _on_timber_pressed() -> void:
@@ -1446,6 +1484,8 @@ func _clear_rail_repeat() -> void:
 
 func set_surface(surface: String) -> void:
 	_clear_rail_repeat()
+	if surface not in ["", "none"]:
+		_timber_receipt.hide()
 	var changed: bool = _surface != surface
 	_surface = surface
 	if surface == "army" and not _army_page_initialized:
@@ -2084,6 +2124,8 @@ func _trade_help() -> String:
 
 
 func apply_layout(safe: Rect2, field_visible: bool, card_area: Rect2, dock_height: float = 72.0, placing: bool = false) -> void:
+	if _timber_receipt.visible and (not field_visible or placing or not safe.encloses(_timber_receipt.get_global_rect())):
+		_timber_receipt.hide()
 	# Beta 32: while a building is being placed the rail stays where it was,
 	# dimmed and inert. A tap there used to land on the map and move (or even
 	# place) the preview where Home and Army had just been.
@@ -2329,6 +2371,8 @@ func get_back_to_work_count() -> int:
 
 func get_visible_bounds() -> Array[Rect2]:
 	var bounds: Array[Rect2] = []
+	if _timber_receipt.is_visible_in_tree():
+		bounds.append(_timber_receipt.get_global_rect())
 	if rail.is_visible_in_tree():
 		bounds.append(rail.get_global_rect())
 	if group_chips != null and group_chips.is_visible_in_tree():
