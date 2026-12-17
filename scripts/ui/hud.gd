@@ -3441,6 +3441,7 @@ const SELECTION_TYPE_CHIP_GAP := 4.0
 const SELECTION_TYPE_CHIP_GRACE_MSEC := 2000
 var _selection_type_chips: Control = null
 var _selection_chip_roles: Array[int] = []
+var _selection_chip_drags: Dictionary[int, ATTACK_DRAG] = {}
 var _selection_chip_narrowing := false
 var _selection_chip_grace_type: int = -1
 var _selection_chip_grace_until: int = 0
@@ -3454,6 +3455,9 @@ func _reset_selection_type_chips() -> void:
 		return
 	_selection_chip_grace_type = -1
 	_selection_chip_roles.clear()
+	for drag: ATTACK_DRAG in _selection_chip_drags.values():
+		drag.detach()
+	_selection_chip_drags.clear()
 	if _selection_type_chips != null:
 		_selection_type_chips.hide()
 		_selection_type_chips.get_parent().remove_child(_selection_type_chips)
@@ -3491,6 +3495,12 @@ func _build_selection_type_chips() -> void:
 		chip.button_down.connect(func() -> void: world_gesture_cancel_requested.emit())
 		chip.position.x = _selection_type_chips.get_child_count() * stride
 		_selection_type_chips.add_child(chip)
+		if role_type == UnitData.UnitType.SCOUT or (role_type != UnitData.UnitType.VILLAGER and UnitData.UNITS[role_type].damage > 0):
+			var selection := get_node_or_null("../GameMap/SelectionManager") as SelectionManager
+			var drag := ATTACK_DRAG.new(chip, selection, _unit_drag_revision, get_hold_safe_rect, _portrait_drop_allowed, role_type)
+			_selection_chip_drags[role_type] = drag
+			add_child(drag)
+			register_hold_component(drag)
 
 
 func _sync_selection_type_chips(count: int) -> void:
@@ -3509,7 +3519,7 @@ func _sync_selection_type_chips(count: int) -> void:
 		var amount := count if role == _selection_uniform_type else int(_selection_role_counts.get(role, 0))
 		chip.disabled = amount == 0
 		chip.visible = amount > 0
-		if amount == 0 or chip.text == "×%d" % amount:
+		if amount == 0:
 			continue
 		chip.text = "×%d" % amount
 		# Reserve every digit first. Only the artwork gives up space when a
@@ -3522,6 +3532,8 @@ func _sync_selection_type_chips(count: int) -> void:
 		chip.add_theme_constant_override("icon_max_width", clampi(icon_room, 1, 26))
 		var unit_name := UnitData.get_unit_name(role, _selection_unit_owner)
 		chip.tooltip_text = "Select only the %d %s. Double-tap for every %s on the map." % [amount, unit_name, unit_name]
+		if _selection_chip_drags.has(role) and _selection_roster.size() >= 2:
+			chip.tooltip_text += " Drag onto the field to move only this group."
 		chip.accessibility_name = chip.tooltip_text
 	_refresh_selection_type_chips()
 
@@ -3546,6 +3558,9 @@ func _refresh_selection_type_chips() -> void:
 	if minimap_bg.is_visible_in_tree() and origin.x < minimap_bg.get_global_rect().end.x:
 		origin.y = minf(origin.y, minimap_bg.global_position.y - _selection_type_chips.size.y - 4.0)
 	_selection_type_chips.global_position = origin
+	var show_arrows := _selection_roster.size() >= 2 and _unit_drag_revision() >= 0
+	for drag: ATTACK_DRAG in _selection_chip_drags.values():
+		drag.show_chip_hint(show_arrows)
 	_selection_type_chips.show()
 
 
@@ -5884,6 +5899,11 @@ func set_selection_context_revision(revision: int, automatic_cleanup: bool = fal
 		_cancel_hud_holds("selection changed", _fall_back_hold if _fall_back_hold.is_gesture_active() else _more_hold)
 		return
 	_more_context_revision = revision
+	if automatic_cleanup and _secondary_surface == SecondarySurface.NONE:
+		for drag: ATTACK_DRAG in _selection_chip_drags.values():
+			if drag.keep_chip_tap_after_loss():
+				_cancel_hud_holds("selection changed", drag)
+				return
 	# Management orders belong to the player. Casualties must not remove a
 	# paid target from under a finger or reset the production scroll.
 	if automatic_cleanup and _secondary_surface in [SecondarySurface.ECONOMY, SecondarySurface.ARMY, SecondarySurface.RECRUIT]:
@@ -6121,8 +6141,12 @@ func _create_compact_dock_controls() -> void:
 
 
 func _portrait_order_revision() -> int:
+	return _unit_drag_revision() if _sacred_army_count > 0 or _selection_is_scout else -1
+
+
+func _unit_drag_revision() -> int:
 	if GameManager.current_state != GameManager.GameState.PLAYING or not _selection_context_active or _selection_kind != "unit" \
-			or (_sacred_army_count <= 0 and not _selection_is_scout) or not _unit_commands_authorized or _unit_command_mode != "smart" \
+			or not _unit_commands_authorized or _unit_command_mode != "smart" \
 			or _ui_modal_state != UIModalState.NONE or _secondary_surface != SecondarySurface.NONE \
 			or _placement_mode_active or _area_selection_armed or _rally_armed or _dock_collapsed:
 		return -1

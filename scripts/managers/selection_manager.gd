@@ -7,6 +7,8 @@ extends Node2D
 signal selection_changed(selected_units: Array[Node2D])
 ## Emitted when a move command is issued to a tile.
 signal move_command(target_tile: Vector2i)
+## A chip drag keeps the full selection and sends only these recipients.
+signal type_move_command(target_tile: Vector2i, units: Array[UnitBase])
 ## Hold ground is the deliberate fighting journey; tap ground is passive.
 signal attack_move_command(target_tile: Vector2i)
 signal queue_order_command(world_position: Vector2, target: Node2D)
@@ -1388,15 +1390,49 @@ func _world_to_tile(world_pos: Vector2) -> Vector2i:
 
 
 ## Never adopt a field contact or change an in-progress Move into an attack.
+func _can_aim_portrait() -> bool:
+	return not selected.is_empty() and is_instance_valid(game_map) and can_process() and is_processing_unhandled_input() \
+		and not unit_command_armed and not touch_area_selection_armed and _active_touch_indices.is_empty() and _mouse_contact_tokens.is_empty() and not _touch_context_open
+
+
+func _valid_order_unit(entry: Variant) -> bool:
+	return is_instance_valid(entry) and entry is UnitBase and entry.player_owner == 0 \
+		and entry.is_inside_tree() and not entry.is_queued_for_deletion() and entry.hp > 0.0 \
+		and entry.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]
+
+
+## The second-tap grace chip on a uniform selection is never a drag source.
+## Never rebuild a wing from the map roster or silently drop an invalid actor.
+func type_move_units(role: int) -> Array[UnitBase]:
+	var units: Array[UnitBase] = []
+	if not _can_aim_portrait() or selected.size() < 2:
+		return []
+	for entry: Variant in selected:
+		if not _valid_order_unit(entry):
+			return []
+		if entry.unit_type != role:
+			continue
+		if role == UnitData.UnitType.VILLAGER or (role != UnitData.UnitType.SCOUT and entry.damage <= 0.0):
+			return []
+		units.append(entry)
+	if units.size() == selected.size():
+		return []
+	if NetworkSession.is_client() and (NetworkSession.state != "playing" or NetworkSession.selection_ids(units).size() != units.size()):
+		return []
+	return units
+
+
+func drag_type_to(screen_pos: Vector2, role: int, original: Array[UnitBase]) -> void:
+	if not original.is_empty() and original == type_move_units(role):
+		type_move_command.emit(_world_to_tile(_screen_to_world(screen_pos)), original)
+
+
 func get_portrait_order() -> PortraitOrder:
-	if selected.is_empty() or not is_instance_valid(game_map) or not can_process() or not is_processing_unhandled_input() \
-			or unit_command_armed or touch_area_selection_armed or not _active_touch_indices.is_empty() or not _mouse_contact_tokens.is_empty() or _touch_context_open:
+	if not _can_aim_portrait():
 		return PortraitOrder.NONE
 	var order := PortraitOrder.NONE
 	for entry: Variant in selected:
-		if not is_instance_valid(entry) or not entry is UnitBase or entry.player_owner != 0 \
-				or not entry.is_inside_tree() or entry.is_queued_for_deletion() or entry.hp <= 0.0 \
-				or entry.current_state in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]:
+		if not _valid_order_unit(entry):
 			return PortraitOrder.NONE
 		if entry.unit_type == UnitData.UnitType.SCOUT:
 			if order == PortraitOrder.ATTACK_MOVE:

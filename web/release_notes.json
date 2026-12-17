@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-flank",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.36",
+      "title": "Send cavalry around the flank",
+      "summary": "Select a mixed army and drag the cavalry count onto the field. Your riders move past enemies without stopping to fight. Your archers keep their orders and the whole army stays selected.",
+      "changes": [
+        "Look for the teal arrow on a troop or Scout count. Drag to move just that group, or slide back to cancel.",
+        "Tap a count to select that type. Tap again to select every unit of that type on the map."
+      ]
+    },
+    {
       "id": "2026-12-17-scout-role",
       "date": "2026-12-17",
       "version": "0.5.0-beta.35",
