@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-drag-to-attack",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.30",
+      "title": "Drag a portrait to attack on the move",
+      "summary": "Select only fighters, then drag their portrait onto the field. Release to send them to that spot, fighting enemies along the way. Slide back to the portrait to cancel.",
+      "changes": [
+        "If you run short of resources while placing a building, the preview stays where you put it and shows what you need. Tap Build once you have enough.",
+        "Capture the Sacred Site early and you’ll earn gold right away. The countdown shows when you can start scoring toward victory."
+      ]
+    },
+    {
       "id": "2026-12-17-battle-totals",
       "date": "2026-12-17",
       "version": "0.5.0-beta.29",
