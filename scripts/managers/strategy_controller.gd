@@ -35,6 +35,9 @@ const FOOD_NEARBY_RADIUS_WORLD: float = 192.0
 # Limit automatic recruitment to the home settlement. Distant crews can
 # still build through manual placement or an explicit +Food assignment.
 const FARM_CREW_RADIUS_TILES := 2 * TouchEconomy.SITE_SEARCH_RADIUS
+const FORAGE_PER_WORKER := 40
+var _forage_low_since := -1.0
+var _forage_threshold := 0
 
 
 func setup(main: Node, hud: CanvasLayer, map: Node2D) -> void:
@@ -62,6 +65,7 @@ func setup(main: Node, hud: CanvasLayer, map: Node2D) -> void:
 		var roster := _hud.get("_selection_type_chips") as Control
 		return roster.get_combined_minimum_size().x if is_instance_valid(roster) and roster.is_visible_in_tree() else 0.0
 	_overview.farm_requested.connect(_plan_farm)
+	_overview.home_farm_requested.connect(_send_forager_home)
 	_overview.trader_requested.connect(_find_trader)
 	_overview.timber_requested.connect(_buy_timber)
 	_overview.barracks_requested.connect(_plan_barracks)
@@ -321,6 +325,7 @@ func _refresh(periodic: bool = false) -> void:
 	var battle_lesson: Dictionary = BATTLE_RECEIPTS.get_counter_lesson(receipts.call("get_field_summary", 0), GameManager.get_player_civilization(0), GameManager.get_player_civilization(1)) if receipts != null else {}
 	var _pq: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	var snapshot: Dictionary = {"traders": traders.size(), "waiting_traders": waiting_traders, "has_trade": has_trade, "workers": workers, "military": military, "fighters": fighters, "producers": producers, "population_text": population_text, "groups": groups, "group_icons": group_icons, "group_has_buildings": group_has_buildings, "selection_count": selection_count, "selected_military": selected_military, "selected_fighters": selected_fighters, "economy": economy, "economy_facts": economy_facts, "battle_lesson": battle_lesson, "food_attention_ready": _update_food_attention(own_workers.size(), int(workers.food), int(workers.recovering)), "food_low_attention_ready": _update_food_low_attention(economy, int(workers.recovering)), "can_plan_farm": available_builders > 0 and farm_missing.is_empty(), "farm_blocker": farm_blocker, "can_plan_barracks": available_builders > 0 and barracks_missing.is_empty(), "barracks_blocker": barracks_blocker}
+	snapshot["home_farm_price"] = _home_farm_price(economy_facts)
 	_overview.update_snapshot(snapshot, periodic)  # periodic + closed sheet: rail badges only (E2 perf)
 	if is_instance_valid(_hud) and _hud.has_method("update_battle_lesson"):
 		_hud.call("update_battle_lesson", battle_lesson)
@@ -410,7 +415,71 @@ func _observed_food_stock(workers: Array[Villager]) -> Dictionary:
 			if position.distance_squared_to(anchor) <= radius_squared:
 				nearby += int(known[id])
 				break
-	return {"berry_food": berries, "permanent_farms": farms, "visible_food": berries + farms, "worked_food": worked, "nearby_food": nearby, "permanent_food_worked": permanent_worked}
+	# A scout revealing a grove across the map must not hide a shortage at
+	# home. Only reuse the finite sources that passed the visibility checks.
+	var home_sources := {}
+	var home_stock := 0
+	var economy := TouchEconomy.of(_main)
+	var center := economy.home_town_center(0) if economy != null and not NetworkSession.is_client() else null
+	if center != null:
+		var home := Rect2i(_map.world_to_tile(center.global_position), center.footprint).get_center()
+		for id: int in known_berry_positions:
+			if home.distance_squared_to(_map.world_to_tile(known_berry_positions[id])) <= FARM_CREW_RADIUS_TILES * FARM_CREW_RADIUS_TILES:
+				home_sources[id] = true
+				home_stock += int(known[id])
+	return {"berry_food": berries, "permanent_farms": farms, "visible_food": berries + farms, "worked_food": worked, "nearby_food": nearby, "permanent_food_worked": permanent_worked, "home_sources": home_sources, "home_stock": home_stock}
+
+
+# A local cohort gets one warning while it consumes its last two loads per
+# worker. Keep the original threshold through a burst of paid Farm orders.
+# No network replica knows both the source and any queued orders.
+func _home_farm_price(facts: Dictionary) -> int:
+	var sources: Dictionary = facts.get("home_sources", {})
+	var stock := int(facts.get("home_stock", 0))
+	var count := 0
+	if _playing() and not NetworkSession.is_client() and stock > 0 and stock <= 240:
+		for worker: Villager in _own_workers():
+			if _is_home_forager(worker, sources):
+				count += 1
+	var threshold := maxi(_forage_threshold, mini(240, count * FORAGE_PER_WORKER))
+	if count == 0 or stock > threshold or GameManager.game_time < _forage_low_since:
+		_forage_low_since = -1.0
+		_forage_threshold = 0
+		return 0
+	if _forage_low_since < 0.0:
+		_forage_low_since = GameManager.game_time
+	_forage_threshold = threshold
+	if GameManager.game_time < FOOD_ALERT_STARTUP_GRACE or GameManager.game_time - _forage_low_since < FOOD_LOW_GRACE:
+		return 0
+	var cost := BuildingData.get_building_cost(BuildingData.BuildingType.FARM, 0)
+	if not ResourceManager.can_afford(0, cost) or Garrison.is_base_threatened(_main, 0):
+		return 0
+	var economy := TouchEconomy.of(_main)
+	if economy == null or _free_farmer(economy.home_town_center(0), sources) == null:
+		return 0
+	return int(cost.wood)
+
+
+func _is_home_forager(worker: Villager, sources: Dictionary) -> bool:
+	return worker.has_active_gather_order() and _worker_source(worker) == "food" \
+		and is_instance_valid(worker.gather_target) and sources.has(worker.gather_target.get_instance_id())
+
+
+func _send_forager_home(price: int) -> void:
+	# Check the live source, crew and bank on release. A closed ring never
+	# falls back to a ghost, changes selection or recruits a different job.
+	if not _playing() or price <= 0 or NetworkSession.is_client() or _main.get("_placement_active") \
+			or _hud.call("get_secondary_surface_name") != "none" or _map.selection_mgr.unit_command_armed:
+		return
+	var facts := _observed_food_stock(_own_workers())
+	if _home_farm_price(facts) == price:
+		var economy := TouchEconomy.of(_main)
+		var worker := _free_farmer(economy.home_town_center(0), facts.home_sources)
+		if worker != null and economy.place_farm_for(worker, true):
+			_overview.home_farm_built()
+		else:
+			_hud.call("show_notification", "No safe Farm site at home", KingdomTheme.AMBER, 3.0)
+	_refresh()
 
 
 func _rally_status(building: BuildingBase) -> String:
@@ -498,7 +567,7 @@ func _plan_farm() -> void:
 	_plan_building(BuildingData.BuildingType.FARM)
 
 
-func _free_farmer(center: BuildingBase) -> Villager:
+func _free_farmer(center: BuildingBase, forage_sources: Dictionary = {}) -> Villager:
 	if not is_instance_valid(center):
 		return null
 	# A Farm keeps its worker even on the walk to the drop-off. The worker's
@@ -518,6 +587,8 @@ func _free_farmer(center: BuildingBase) -> Villager:
 	var crew := {"wood": 0, "gold": 0}
 	for worker: Villager in _own_workers():
 		if not _field_unit_available(worker) or not _can_plan_with_worker(worker) or reserved.has(worker):
+			continue
+		if not forage_sources.is_empty() and not _is_home_forager(worker, forage_sources):
 			continue
 		if worker.attack_move or not worker.queued_orders.is_empty() or (online and NetworkSession.entity_id(worker) <= 0):
 			continue
