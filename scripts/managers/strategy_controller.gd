@@ -475,8 +475,8 @@ func _build_from_economy(building_type: int) -> void:
 
 
 ## I2 (EconomyHints): the Economy sheet's own paths, callable from a toast.
-func plan_building(building_type: int) -> void:
-	_plan_building(building_type)
+func plan_building(building_type: int, anchor: ResourceNode = null) -> void:
+	_plan_building(building_type, anchor)
 
 
 func allocate_workers(source: String, destination: String, count: int) -> int:
@@ -499,7 +499,7 @@ func _back_to_work() -> void:
 		economy.call("request_back_to_work")
 
 
-func _plan_building(building_type: int) -> void:
+func _plan_building(building_type: int, anchor: ResourceNode = null) -> void:
 	if not _playing():
 		return
 	var available: bool = false
@@ -514,6 +514,9 @@ func _plan_building(building_type: int) -> void:
 	# Enter the same placement flow as the Build palette. Planning spends
 	# nothing: Main's confirmation still validates terrain, workers and payment.
 	_hud.call("close_secondary_surface")
+	if is_instance_valid(anchor) and building_type == BuildingData.BuildingType.RESOURCE_CAMP:
+		_main.call("_on_building_selected_for_placement", building_type, anchor)
+		return
 	var menu: Node = _main.get("_build_menu") as Node
 	if is_instance_valid(menu):
 		menu.emit_signal("building_selected", building_type)
