@@ -45,10 +45,14 @@ static func _available(worker: Villager) -> bool:
 		return false
 	if worker.current_state == UnitBase.State.IDLE:
 		return true
-	# Leave movement, deliveries, hunts and reserved Farm plots alone.
-	return worker.current_state == UnitBase.State.GATHERING and worker.has_active_gather_order() \
-			and worker.carried_amount < worker.carry_capacity and is_instance_valid(worker.gather_target) \
-			and worker.gather_target is ResourceNode and not worker.gather_target is WildlifeNode
+	# Keep deliveries, reserved Farm plots and boar fights intact. The
+	# opening flock is ordinary food work, just like berries.
+	if worker.current_state != UnitBase.State.GATHERING or not worker.has_active_gather_order() \
+			or worker.carried_amount >= worker.carry_capacity or not worker._is_gather_order_position_visible() \
+			or not worker._is_new_gather_target_currently_visible(worker.gather_target):
+		return false
+	var target := worker.gather_target as ResourceNode
+	return target != null and not (target is WildlifeNode and target.is_fighting())
 
 
 static func _offer(site: BuildingBase, owner: int) -> Dictionary:
