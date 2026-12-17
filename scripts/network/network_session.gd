@@ -12,8 +12,8 @@ signal snapshots_broadcast(tick: int)
 ## Client: the authority refused one of our orders (also shown as a toast).
 signal command_rejected(reason: String)
 
-## Keep peers on the same release as the Easy Sacred Site regroup changes.
-const PROTOCOL := 26
+## Both peers must understand the paid timber order and its confirmation.
+const PROTOCOL := 27
 const MAP_CATALOG_VERSION := 7
 const DEFAULT_ENDPOINT := "wss://game.4mn.org/match"
 const MAX_CLIENT_PACKET := 8192
@@ -470,6 +470,9 @@ func _client_packet(packet: Dictionary) -> void:
 			else:
 				_pending_snapshot = packet
 			snapshot_received.emit(packet)
+		"timber_bought":
+			if state == "playing" and is_instance_valid(adapter):
+				adapter.show_feedback("Bought %d wood for %d gold" % [ResourceManager.TIMBER_WOOD, ResourceManager.TIMBER_GOLD_COST])
 		"rejected":
 			command_rejected.emit(str(packet.get("reason", "Order unavailable")))
 			if is_instance_valid(adapter):
@@ -636,6 +639,8 @@ func _server_packet(id: int, packet: Dictionary) -> void:
 			var reason: String = adapter.execute_command(_players.find(id), packet)
 			if not reason.is_empty():
 				_send_peer(id, {"op": "rejected", "match": match_id, "reason": reason})
+			elif packet.get("command") == "buy_timber":
+				_send_peer(id, {"op": "timber_bought", "match": match_id})
 
 func _start_match() -> void:
 	var peers: Array[int] = [_queue.pop_front(), _queue.pop_front()]

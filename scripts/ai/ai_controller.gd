@@ -243,6 +243,7 @@ const SECOND_TC_DELAYS: Dictionary = {
 }
 ## A fallow Farm is reseeded once the bank holds this much wood.
 const FARM_RESEED_WOOD: int = 100
+const TIMBER_TRADE_START_SECONDS := 600.0
 ## Units below this HP share walk home to heal and rejoin above HEAL_RESUME_RATIO.
 const HEAL_RETREAT_RATIO: float = 0.35
 const HEAL_RESUME_RATIO: float = 0.85
@@ -1923,6 +1924,9 @@ func _check_military_production() -> void:
 			if _find_trainable_building_of_type(building_type) != null and not ResourceManager.can_afford(player_id, UnitData.get_unit_cost(unit_type, player_id)):
 				if _uses_strategy_opening() and ResourceManager.get_resource(player_id, "gold") < int(UnitData.get_unit_cost(unit_type, player_id).get("gold", 0)):
 					continue  # No-gold Warrior remains a useful exhausted-mine fallback.
+				# Only the ranked recruit may break this wait, with one paid trade.
+				if _game_time >= TIMBER_TRADE_START_SECONDS:
+					_try_train_from_building(building_type, unit_type)
 				return
 		if _try_train_from_building(building_type, unit_type):
 			trains_done += 1
@@ -1985,10 +1989,31 @@ func _try_train_from_building(building_type: int, unit_type: int) -> bool:
 		var unlock_wood: int = int(BuildingData.get_building_cost(role_unlock, player_id).get("wood", 0))
 		if int(cost.get("wood", 0)) > 0 and ResourceManager.get_resource(player_id, "wood") - int(cost.get("wood", 0)) < unlock_wood:
 			return false
-	if ResourceManager.can_afford(player_id, cost):
+	if ResourceManager.can_afford(player_id, cost) or _try_timber_for_recruit(building, cost):
 		ai_wants_to_train.emit(building, unit_type)
 		return true
 	return false
+
+
+func _try_timber_for_recruit(building: Node, cost: Dictionary) -> bool:
+	# Only rescue an idle line when no wood is coming and one lot pays the
+	# whole shortfall. Keep the existing age, siege and replacement reserves.
+	if _game_time < TIMBER_TRADE_START_SECONDS or _is_under_pressure or _saving_for_age_up or _timed_age_up_reserve_active:
+		return false
+	var wood := ResourceManager.get_resource(player_id, "wood")
+	if wood >= mini(20, int(cost.wood)) or wood + ResourceManager.TIMBER_WOOD < int(cost.wood):
+		return false
+	if ResourceManager.get_resource(player_id, "food") < int(cost.food):
+		return false
+	var gold_left := ResourceManager.get_resource(player_id, "gold") - ResourceManager.TIMBER_GOLD_COST - int(cost.gold)
+	if gold_left < maxi(200, _get_gold_bank_target()) or _needs_compact_worker_recovery():
+		return false
+	if not building is BuildingBase or building.is_researching() or int(_get_economy_work_counts().wood) > 0:
+		return false
+	var queue: ProductionQueue = building.get_production_queue()
+	if queue == null or not queue.queue.is_empty():
+		return false
+	return ResourceManager.try_buy_timber(player_id).is_empty()
 
 
 # ═════════════════════════════════════════════════════════════════════════

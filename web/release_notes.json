@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-buy-wood",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.20",
+      "title": "Buy wood from Workers",
+      "summary": "From the Feudal Age, trade 200 gold for 80 wood without a Trade Post.",
+      "changes": [
+        "Close Train with the X or tap outside it. The bag reopens on Workers so you can assign villagers safely.",
+        "Tap a resource warning to visit the next patch. If a Camp preview opens nearby, tap to choose the spot.",
+        "During raids, Bell and All clear stay on the same side as alerts change, without covering them.",
+        "Both players should refresh the game before playing online."
+      ]
+    },
+    {
       "id": "2026-12-17-field-reinforcements",
       "date": "2026-12-17",
       "version": "0.5.0-beta.19",

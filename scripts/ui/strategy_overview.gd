@@ -10,6 +10,7 @@ signal army_requested()
 signal army_focus_requested()
 signal idle_requested()
 signal trader_requested()
+signal timber_requested()
 signal allocation_requested(source: String, destination: String)
 signal levy_requested(building: BuildingBase)
 signal training_requested(building: Node2D, unit_type: int)
@@ -64,6 +65,9 @@ var _farm_blocker: Label
 var _farm_button: Button
 var _trade_actions: HBoxContainer
 var _trader_button: Button
+var _timber_button: Button
+var _timber_hold: HUDHoldControl
+var _timber_pressed_at: int = -1
 var _population: Label
 var _feedback: Label
 var _feedback_until_msec: int = 0
@@ -85,6 +89,7 @@ var _field_advice_role: int = -1
 var field_build_offer: Callable
 var _field_build: Button
 var _field_build_role: int = -1
+var _field_suggests_timber: bool = false
 var _field_build_holds: Array[HUDHoldControl] = []
 var field_roster_width: Callable
 var _field_roster_reserve: float = 0.0
@@ -149,6 +154,7 @@ var _details_page: bool = false
 var _sheet_stale: bool = true
 var _last_panel_minimum := Vector2(-1.0, -1.0)
 var _tucking: bool = false
+var _tucked_train: bool = false
 ## H: army group chips above the rail (control groups 1-3, shared with the
 ## keyboard and the Army sheet). Tap selects (twice: camera), hold saves the
 ## current selection. Only saved groups show; empty slots stay hidden.
@@ -290,6 +296,7 @@ func _ready() -> void:
 	_economy.add_theme_constant_override("separation", int(CommandIcons.GAP))
 	content.add_child(_economy)
 	_build_economy()
+	_build_timber_button()
 	_trade_actions = HBoxContainer.new()
 	_trade_actions.name = "TradeActions"
 	header.add_child(_trade_actions)
@@ -465,6 +472,86 @@ func _build_economy() -> void:
 	_build_research()
 
 
+func _build_timber_button() -> void:
+	# Workers can already have six header targets. Anchor a tab to the cloth
+	# itself, in the gap above Work and left of the saved groups. A plain
+	# Control keeps its minimum out of both the header and the scrolling grid.
+	var anchor := Control.new()
+	anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(anchor)
+	_timber_button = _button("", "BuyTimber", 96)
+	anchor.add_child(_timber_button)
+	KingdomTheme.apply_primary(_timber_button)
+	CommandIcons.apply_labeled(_timber_button, "wood", "Buy wood", "")
+	_timber_button.add_theme_font_size_override("font_size", 12)
+	_timber_button.add_theme_constant_override("icon_max_width", 16)
+	_timber_button.add_theme_constant_override("h_separation", 0)
+	_timber_button.add_theme_color_override("font_disabled_color", KingdomTheme.MUTED)
+	# The Trade header can grow four pixels. Measure from the fixed left
+	# edge so a trader appearing under a held thumb cannot move this button.
+	_timber_button.position = Vector2(SHEET_MAX_WIDTH + 2, 0)
+	_timber_button.custom_minimum_size = Vector2(96, 66)
+	_timber_button.size = _timber_button.custom_minimum_size
+	_timber_button.pressed.connect(_on_timber_pressed)
+	_timber_hold = HUDHoldControl.attach_to(_timber_button, self, Callable(), func() -> Array:
+		return [_timber_button.get_global_rect(), _timber_button.disabled, _tucking,
+			ResourceManager.timber_blocker(0), NetworkSession.is_client(), NetworkSession.match_id, NetworkSession.player_slot])
+	_timber_hold.hold_enabled = false
+	_timber_hold.ownership_started.connect(func(_contact: int) -> void:
+		_timber_pressed_at = Time.get_ticks_msec()
+		world_gesture_cancel_requested.emit())
+	_timber_button.visibility_changed.connect(func() -> void:
+		if not _timber_button.is_visible_in_tree():
+			_timber_pressed_at = -1
+			_timber_hold.cancel_gesture("workers_closed"))
+
+
+func _on_timber_pressed() -> void:
+	# Only a fresh short tap may spend, even with hold shortcuts disabled.
+	var started := _timber_pressed_at
+	_timber_pressed_at = -1
+	if started < 0 or Time.get_ticks_msec() - started >= HUDHoldControl.HOLD_MSEC:
+		return
+	if not _tucking and _timber_button.is_visible_in_tree() and not _timber_button.disabled:
+		timber_requested.emit()
+
+
+func _refresh_timber_button() -> void:
+	var blocker := ResourceManager.timber_blocker(0)
+	var price := "Buy %d wood\nfor %d gold" % [ResourceManager.TIMBER_WOOD, ResourceManager.TIMBER_GOLD_COST]
+	var caption := price
+	if not blocker.is_empty():
+		var reason := "Unavailable"
+		if blocker == "Need Feudal Age":
+			reason = "Need Feudal"
+		elif blocker.ends_with("more gold"):
+			reason = "%d gold short" % (ResourceManager.TIMBER_GOLD_COST - ResourceManager.get_resource(0, "gold"))
+		caption += "\n" + reason
+	_timber_button.disabled = not blocker.is_empty()
+	_timber_button.icon = null if _timber_button.disabled else CommandIcons.get_icon("wood")
+	_timber_button.text = caption
+	_timber_button.accessibility_name = price.replace("\n", " ") + (". " + blocker if not blocker.is_empty() else "")
+	if not _timber_hold.is_gesture_active():
+		_timber_button.tooltip_text = _timber_button.accessibility_name
+
+
+func _show_timber_cue() -> bool:
+	var short_for_build := _surface == "recruit" and _field_build_role >= 0 and _field_suggests_timber
+	return _surface != "economy" and (short_for_build or ResourceManager.get_resource(0, "wood") < ResourceManager.TIMBER_WOOD) \
+		and ResourceManager.timber_blocker(0).is_empty()
+
+
+func _refresh_economy_launcher(description: String) -> void:
+	var food_alert := bool(_snapshot.get("food_attention_ready", false)) or bool(_snapshot.get("food_low_attention_ready", false))
+	if _show_timber_cue() and not food_alert:
+		# The regular face keeps the caption inside the original 48px target.
+		if not _economy_button.has_theme_font_override("font"):
+			_economy_button.add_theme_font_override("font", KingdomTheme.FONT_BODY)
+		CommandIcons.apply_labeled(_economy_button, "economy", description, "Buy wood")
+	else:
+		CommandIcons.apply(_economy_button, "food" if food_alert and _surface != "economy" else "economy", description)
+
+
 func _build_army() -> void:
 	# Group buttons carry accessible names; keep three action rows visible.
 	var actions := HBoxContainer.new()
@@ -590,7 +677,9 @@ func update_snapshot(snapshot: Dictionary, light: bool = false) -> void:
 		economy_description += "\n" + attention
 	if int(economy.get("severity", 0)) > 0:
 		economy_description += "\n%s\n%s" % [str(economy.get("title", "")), str(economy.get("detail", ""))]
-	CommandIcons.apply(_economy_button, "economy", economy_description)
+	if _show_timber_cue():
+		economy_description += "\nOpen Workers to buy %d wood for %d gold." % [ResourceManager.TIMBER_WOOD, ResourceManager.TIMBER_GOLD_COST]
+	_refresh_economy_launcher(economy_description)
 	# Keep unused workers visible even when another worker still staffs each job.
 	# This is a count of observed idle workers, never an automatic assignment.
 	# Declutter: an unstaffed job ("No wood workers") is normal in the opening,
@@ -781,6 +870,8 @@ func _refresh_field_build() -> void:
 	if _field_build_role < 0:
 		return
 	var offer: Dictionary = field_build_offer.call(_field_build_role)
+	_field_suggests_timber = bool(offer.get("suggest_timber", false))
+	_refresh_economy_launcher(_economy_button.accessibility_name)
 	if offer.is_empty():
 		_field_build_role = -1
 		_field_build.hide()
@@ -1313,14 +1404,33 @@ func tuck() -> void:
 		panel.scale = Vector2.ONE
 		panel.modulate.a = 1.0
 		panel.mouse_filter = Control.MOUSE_FILTER_STOP
-		surface_requested.emit(""))
+		var resume_train := _surface == "economy" and _showing_production()
+		surface_requested.emit("")
+		# Only the deliberate tuck gesture grants one return to Train.
+		# Ordinary closes and subsequent sheets invalidate it in set_surface.
+		if resume_train and _surface in ["", "none"]:
+			_tucked_train = true
+			set_process_input(true))
 
 
 func is_tucking() -> bool:
 	return _tucking
 
 
+func _input(event: InputEvent) -> void:
+	# Listen only while Train is tucked. An intervening field action ends
+	# that gesture, even when it leaves the selection and HUD unchanged.
+	if not event.is_pressed():
+		return
+	if (event is InputEventScreenTouch or event is InputEventMouseButton) and _economy_button.get_global_rect().has_point(event.position):
+		return
+	_tucked_train = false
+	set_process_input(false)
+
+
 func set_surface(surface: String) -> void:
+	_tucked_train = false
+	set_process_input(false)
 	var changed: bool = _surface != surface
 	_surface = surface
 	if surface == "army" and not _army_page_initialized:
@@ -1434,6 +1544,10 @@ func _on_research_rail_pressed() -> void:
 
 
 func _on_economy_rail_pressed() -> void:
+	# Refunds on Train can sit directly under the job grid. An ordinary bag
+	# opening must land on Workers before the very first assignment tap.
+	if _surface != "economy":
+		_production_page = _tucked_train and not _show_timber_cue()
 	surface_requested.emit("" if _surface == "economy" else "economy")
 
 
@@ -1750,11 +1864,7 @@ func _refresh_pages() -> void:
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	var ids: Array[int] = _visible_producer_ids()
 	var empty_recruit: bool = recruiting and ids.is_empty()
-	var food_alert: bool = bool(_snapshot.get("food_attention_ready", false)) and not economy_open
-	var food_low_alert: bool = bool(_snapshot.get("food_low_attention_ready", false)) and not economy_open
-	var economy_caption: String = "No food" if food_alert else "Food low" if food_low_alert else "Economy"
-	if _economy_button.text != economy_caption:
-		CommandIcons.apply(_economy_button, "food" if food_alert or food_low_alert else "economy", _economy_button.accessibility_name)
+	_refresh_economy_launcher(_economy_button.accessibility_name)
 	_economy.visible = (economy_open or recruiting) and not _details_page and not empty_recruit
 	_details.visible = (economy_open or recruiting) and _details_page
 	_army.visible = army_open and not _army_recruit_page and not _details_page
@@ -1797,6 +1907,9 @@ func _refresh_pages() -> void:
 	if research:
 		_info_button.visible = false
 		_farm_button.visible = false
+	_timber_button.visible = _farm_button.visible
+	if _timber_button.visible:
+		_refresh_timber_button()
 	# Details have their own touch-accessible page, keeping actions unscrolled.
 	_economy_health.hide()
 	_food_stock.hide()
@@ -2222,6 +2335,8 @@ func get_visible_bounds() -> Array[Rect2]:
 			bounds.append(_field_build.get_global_rect())
 	if panel.is_visible_in_tree():
 		bounds.append(panel.get_global_rect())
+		if _timber_button.is_visible_in_tree():
+			bounds.append(_timber_button.get_global_rect())
 	return bounds
 
 

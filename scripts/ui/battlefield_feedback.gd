@@ -19,10 +19,14 @@ var _site: Node2D
 var _last_interaction_bounds: Array[Rect2] = []
 var _last_ping_index: int = -1
 var _ping_count: int = 0
-## Response shortcuts under the alert cards: id -> {"button": Button, "action": Callable}.
+## Response shortcuts beside the alert cards: id -> {"button": Button, "action": Callable}.
 var _responses: Dictionary = {}
 var _held_responses: Dictionary = {}
 var _orphaned_response_release := false
+# A tap already on its way to a departing card must not become a map order.
+const RETIRED_TARGET_MSEC := 300
+var _retired_targets: Dictionary[Rect2, int] = {}
+var _blocked_contacts: Dictionary[int, bool] = {}
 
 
 func setup(hud: CanvasLayer, map: Node2D, focus: Callable) -> void:
@@ -87,6 +91,10 @@ func report_attack(target_name: String, world_position: Vector2) -> bool:
 
 func _process(_delta: float) -> void:
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
+	if not _retired_targets.is_empty():
+		for bounds: Rect2 in _retired_targets.keys():
+			if Time.get_ticks_msec() >= _retired_targets[bounds]:
+				_retired_targets.erase(bounds)
 	for index: int in range(fronts.size() - 1, -1, -1):
 		if GameManager.game_time - float(fronts[index]["last_hit"]) > FRONT_LIFETIME:
 			fronts.remove_at(index)
@@ -97,9 +105,8 @@ func _process(_delta: float) -> void:
 
 # --- Response shortcuts (supported hook) --------------------------------------
 # A stream that can answer an attack with one tap (the town bell) offers a
-# button here instead of reaching into the lane. It stands beside the alert
-# cards as one gold plate as tall as they are (so the column never grows into
-# the map controls below). Only an explicit standalone action, such as
+# button here instead of reaching into the lane. The gold plate stays beside
+# row one even as row two appears or expires. Only a standalone action, such as
 # recalling sheltered workers, keeps its slot after the last card expires.
 
 const RESPONSE_WIDTH: float = 58.0
@@ -190,6 +197,39 @@ func _input(event: InputEvent) -> void:
 		if not event.pressed:
 			get_viewport().set_input_as_handled()
 
+	if _retired_targets.is_empty() and _blocked_contacts.is_empty():
+		return
+	# Own a late press through release, including its emulated mouse stream.
+	# A fresh contact on a live alert always belongs to that alert.
+	var contact := -1
+	if event is InputEventScreenTouch or event is InputEventScreenDrag:
+		contact = event.index
+	elif not (event is InputEventMouseMotion or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT)):
+		return
+	if event is InputEventScreenTouch or event is InputEventMouseButton:
+		if event.pressed:
+			_blocked_contacts.erase(contact)
+			if _is_retired_target(get_canvas_transform().affine_inverse() * event.position):
+				_blocked_contacts[contact] = true
+		elif _blocked_contacts.erase(contact):
+			get_viewport().set_input_as_handled()
+			return
+	if _blocked_contacts.has(contact):
+		get_viewport().set_input_as_handled()
+
+
+func _is_retired_target(point: Vector2) -> bool:
+	# Build already owns every outside press through dismissal.
+	if not visible or (_hud.has_method("is_build_menu_open") and _hud.call("is_build_menu_open")):
+		return false
+	for bounds: Rect2 in _last_interaction_bounds:
+		if bounds.has_point(point):
+			return false
+	for bounds: Rect2 in _retired_targets:
+		if bounds.has_point(point) and Time.get_ticks_msec() < _retired_targets[bounds]:
+			return true
+	return false
+
 
 func _offered_response() -> Button:
 	## One response at a time: the first still on offer.
@@ -228,6 +268,7 @@ func _refresh() -> void:
 	var field: bool = GameManager.current_state == GameManager.GameState.PLAYING
 	visible = field
 	var safe: Rect2 = _hud.call("get_hold_safe_rect")
+	var previous_lane := _lane.position
 	_lane.position = safe.position + Vector2(8, 0)
 	# At Extra Large UI with a notch, only 96px remain above map navigation.
 	# Preserve both 48px targets by using the top rail's four-pixel inset.
@@ -235,21 +276,38 @@ func _refresh() -> void:
 	_lane.add_theme_constant_override("separation", 0 if compact else 4)
 	if compact:
 		_lane.position.y -= 4.0
-	var width: float = minf(224.0, safe.size.x * 0.34)
-	var guidance: Control = _hud.get("_progression_hint_panel") as Control
-	if is_instance_valid(guidance) and guidance.is_visible_in_tree():
-		width = minf(width, guidance.get_global_rect().position.x - _lane.position.x - 8.0)
-	var overview: Control = _hud.get("_strategy_overview") as Control
-	if is_instance_valid(overview) and overview.get("panel").is_visible_in_tree():
-		# Management leaves its right-hand launchers exposed. Keep attacks in
-		# that same lane so the card never covers an urgent response target.
-		var rail: Control = overview.get("rail")
-		_lane.position.x = rail.get_global_rect().position.x
-		width = rail.size.x
-	width = maxf(120.0, width)
-	# A response plate takes the right end of the column; the cards make room.
 	var cards: int = mini(fronts.size(), _buttons.size())
 	var response: Button = _offered_response()
+	# Never grow a card under a thumb reaching for the departing plate.
+	_response_slot_held = response != null or (cards > 0 and _response_slot_held)
+	var width: float = minf(224.0, safe.size.x * 0.34)
+	if _response_slot_held and _hud.has_method("get_response_column_width"):
+		width = _hud.call("get_response_column_width", safe.size.x)
+		# At 667px / XL only 60 logical pixels remain beside Research.
+		# Spend the inset before shrinking a touch target.
+		_lane.position.x = maxf(safe.position.x, _lane.position.x + minf(0.0, width - RESPONSE_WIDTH))
+		width = maxf(RESPONSE_WIDTH, width)
+	else:
+		var guidance: Control = _hud.get("_progression_hint_panel") as Control
+		if is_instance_valid(guidance) and guidance.is_visible_in_tree():
+			width = minf(width, guidance.get_global_rect().position.x - _lane.position.x - 8.0)
+		width = maxf(120.0, width)
+	var overview: Control = _hud.get("_strategy_overview") as Control
+	var panel: Control = overview.get("panel") if is_instance_valid(overview) else null
+	if is_instance_valid(panel) and panel.is_visible_in_tree():
+		# Workers has Buy wood beside the sheet. Keep its entire tab and the
+		# saved groups free, stacking in the left margin on narrow phones.
+		var right := panel.get_global_rect().position.x
+		_lane.position.x = maxf(safe.position.x, minf(_lane.position.x, right - RESPONSE_WIDTH - RESPONSE_GAP))
+		width = minf(width, maxf(RESPONSE_WIDTH, right - _lane.position.x - RESPONSE_GAP))
+	var response_position := _lane.position + Vector2(width - RESPONSE_WIDTH, 0.0)
+	if _response_slot_held and width < 120.0:
+		_lane.position.y += 48.0 if compact else 52.0
+	elif _response_slot_held:
+		width -= RESPONSE_WIDTH + RESPONSE_GAP
+	if previous_lane != _lane.position:
+		for held: Dictionary in _held_fronts.values():
+			held["canceled"] = true
 	for id: String in _responses:
 		var entry: Dictionary = _responses[id]
 		# Retire every card-bound offer, including ones behind another plate.
@@ -259,21 +317,16 @@ func _refresh() -> void:
 			entry.erase("action")
 		var plate: Button = entry["button"]
 		if is_instance_valid(plate):
+			if plate == response and plate.position != response_position and id in _held_responses:
+				_held_responses[id] = Callable()
 			if plate != response and _held_responses.erase(id):
 				_orphaned_response_release = true
 			# Disabling also resets BaseButton's held state before reuse.
 			plate.disabled = plate != response
 			plate.visible = plate == response
-	# Once a plate has stood beside these cards its slot stays empty after it
-	# goes: a card never grows under a thumb that was reaching for the plate.
-	_response_slot_held = response != null or (cards > 0 and _response_slot_held)
-	if _response_slot_held:
-		width -= RESPONSE_WIDTH + RESPONSE_GAP
 	if response != null:
-		var separation: float = 0.0 if compact else 4.0
-		response.position = _lane.position + Vector2(width + RESPONSE_GAP, 0.0)
-		var rows := maxi(1, cards)
-		response.size = Vector2(RESPONSE_WIDTH, float(rows) * 48.0 + float(rows - 1) * separation)
+		response.position = response_position
+		response.size = response.custom_minimum_size
 	_lane.size = Vector2(width, 100)
 	for index: int in _buttons.size():
 		var button: Button = _buttons[index]
@@ -291,6 +344,10 @@ func _refresh() -> void:
 	_hud.call("set_battlefield_alerts_active", cards > 0 or response != null)
 	var bounds: Array[Rect2] = get_visible_bounds()
 	if bounds != _last_interaction_bounds:
+		if field:
+			for old: Rect2 in _last_interaction_bounds:
+				if old.has_area() and old not in bounds:
+					_retired_targets[old] = Time.get_ticks_msec() + RETIRED_TARGET_MSEC
 		_last_interaction_bounds = bounds
 		interaction_bounds_changed.emit()
 

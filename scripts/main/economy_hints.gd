@@ -267,7 +267,7 @@ func show_next_patch(resource: String) -> bool:
 	if needs_camp_near(target.global_position) and ResourceManager.can_afford(0, BuildingData.get_building_cost(BuildingData.BuildingType.RESOURCE_CAMP, 0)):
 		var strategy: Node = main.get_node_or_null("StrategyController")
 		if strategy != null and strategy.has_method("plan_building"):
-			strategy.call("plan_building", BuildingData.BuildingType.RESOURCE_CAMP)
+			strategy.call("plan_building", BuildingData.BuildingType.RESOURCE_CAMP, target)
 			_hud().call("show_notification", "Tap beside the %s for a Camp" % resource, KingdomTheme.PARCHMENT, 3.0)
 	return true
 
