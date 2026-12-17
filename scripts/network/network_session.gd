@@ -12,8 +12,8 @@ signal snapshots_broadcast(tick: int)
 ## Client: the authority refused one of our orders (also shown as a toast).
 signal command_rejected(reason: String)
 
-## Keep peers on the same rules for Easy squads contesting the Sacred Site.
-const PROTOCOL := 30
+## Keep peers on the same version of Villager refuge scoring.
+const PROTOCOL := 29
 const MAP_CATALOG_VERSION := 7
 const DEFAULT_ENDPOINT := "wss://game.4mn.org/match"
 const MAX_CLIENT_PACKET := 8192
