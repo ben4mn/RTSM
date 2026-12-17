@@ -236,9 +236,10 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	main._apply_network_worker_undo(snapshot.get("worker_undo", {}), snapshot.get("worker_undo_result", {}))
 	var bank: Dictionary = snapshot.get("bank", {})
 	for resource: String in ResourceManager.RESOURCE_NAMES:
-		var amount: int = int(bank.get(resource, 0))
-		ResourceManager._player_resources[0][resource] = amount
-		ResourceManager.resources_changed.emit(0, resource, amount)
+		ResourceManager._player_resources[0][resource] = int(bank.get(resource, 0))
+	# Listeners must see the whole authoritative bank, including both sides of a trade.
+	for resource: String in ResourceManager.RESOURCE_NAMES:
+		ResourceManager.resources_changed.emit(0, resource, ResourceManager.get_resource(0, resource))
 	var seen: Dictionary = {}
 	for actor: Dictionary in snapshot.get("actors", []):
 		var id: int = int(actor.id)
@@ -553,8 +554,10 @@ func _valid_packet(packet: Dictionary) -> bool:
 func execute_command(owner: int, packet: Dictionary) -> String:
 	if not _valid_packet(packet) or owner not in [0, 1] or GameManager.current_state != GameManager.GameState.PLAYING:
 		return "Invalid order"
-	_register_server_entities()
 	var operation: String = str(packet.get("command", ""))
+	if operation == "buy_timber":
+		return ResourceManager.try_buy_timber(owner)
+	_register_server_entities()
 	var units: Array[UnitBase] = []
 	for id: Variant in packet.get("ids", []):
 		var unit: Node2D = _owned(int(id), owner)
