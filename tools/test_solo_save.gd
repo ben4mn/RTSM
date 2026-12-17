@@ -30,6 +30,10 @@ func _wait_main() -> void:
 		if main != null and main.get("_building_placement") != null: break
 	check(main != null and main.get("_building_placement") != null, "main initialized")
 	main.process_mode = Node.PROCESS_MODE_DISABLED
+func _opening_scout() -> UnitBase:
+	for unit: UnitBase in main._player_units[0]:
+		if unit.unit_type == UnitData.UnitType.SCOUT: return unit
+	return null
 func _writer() -> void:
 	var save: Node = get_tree().root.get_node("SoloSave")
 	var gm: Node = get_tree().root.get_node("GameManager")
@@ -49,8 +53,16 @@ func _writer() -> void:
 	var worker: Villager = units[0]
 	var builder: Villager = units[1]
 	var farmer: Villager = units[2]
-	var resource: ResourceNode = worker.gather_target
-	check(resource != null, "starting worker has real gather assignment")
+	# The opening flock uses the wildlife registry, separate from tile deposits.
+	var shepherd: Villager = units[3]
+	var sheep: WildlifeNode = worker.gather_target as WildlifeNode
+	check(worker.gather_target != null, "starting worker has real gather assignment")
+	check(sheep != null and sheep.kind == WildlifeData.SHEEP and sheep.owner_id == 0 and shepherd.gather_target == sheep, "opening workers share an owned sheep")
+	if sheep == null: return
+	check(sheep.harvest(17) == 17, "opening sheep partly harvested")
+	var resource: ResourceNode = map.get_nearest_resource_node("wood", worker.global_position, 0, worker)
+	check(resource != null and map.resource_nodes.get(resource.tile_position) == resource and worker.command_gather(resource), "worker assigned to a visible stationary deposit")
+	if resource == null: return
 	# Distinct from any regenerated default, as an existing match's stock is.
 	resource.total_amount += 137
 	resource.remaining = resource.total_amount - 17
@@ -90,7 +102,9 @@ func _writer() -> void:
 	queue.current_progress = 7.25
 	tc.set_resource_rally(resource)
 	tc.enqueue_rally_order({"kind": "move", "position": worker.global_position + Vector2(80, 0)})
-	var scout: UnitBase = units[3]
+	var scout: UnitBase = _opening_scout()
+	check(scout != null, "opening Scout available for patrol")
+	if scout == null: return
 	scout.command_patrol(scout.global_position + Vector2(100, 100))
 	scout.enqueue_order({"kind": "move", "position": scout.global_position + Vector2(150, 100)})
 	worker.enqueue_order({"kind": "dropoff", "target_id": tc.get_instance_id()})
@@ -138,6 +152,11 @@ func _writer() -> void:
 	check(save.has_save() and save.get_status().durable, "saved status means durable native checkpoint")
 	var expected: Dictionary = {"bank": bank._player_resources.duplicate(true), "population": gm.players[0].population, "reserved": gm.players[0].population_reserved, "cap": gm.players[0].population_cap, "units": main._player_units[0].size(), "buildings": main._player_buildings[0].size(), "deposits": map.resource_nodes.size(), "deleted": deleted_tile, "resource_tile": resource.tile_position, "resource_remaining": resource.remaining, "trade_cargo": trader.carried_gold, "camera": map.camera.position, "defender_hp": defender.hp, "shot_damage": shot.final_damage}
 	expected.resource_total = resource.total_amount
+	expected.sheep_id = sheep.wildlife_id
+	expected.sheep_remaining = sheep.remaining
+	expected.sheep_total = sheep.total_amount
+	expected.sheep_position = sheep.global_position
+	expected.sheep_count = map.get_wildlife_for_player(0).size()
 	var file := FileAccess.open("user://expected.bin", FileAccess.WRITE)
 	file.store_var(expected, false)
 	file.close()
@@ -170,6 +189,8 @@ func _reader() -> void:
 	var map: Node = main.game_map
 	check(map.resource_nodes.size() == expected.deposits and not map.resource_nodes.has(expected.deleted), "depleted deposit stays depleted")
 	check(not map._pending_depleted_terrain_tiles.has(expected.deleted) and map.terrain_layer.get_cell_atlas_coords(expected.deleted) == map._tile_type_to_atlas(MapData.TileType.GRASS), "revealed depletion keeps grass artwork")
+	check(map.resource_nodes.has(expected.resource_tile), "stationary deposit present at saved tile")
+	if not map.resource_nodes.has(expected.resource_tile): return
 	check(map.resource_nodes[expected.resource_tile].remaining == expected.resource_remaining, "partly gathered deposit exact")
 	check(map.resource_nodes[expected.resource_tile].total_amount == expected.resource_total, "captured total stock overrides regenerated resource defaults")
 	check(map.resource_nodes[expected.resource_tile].total_amount != map.map_generator.get_resource_amount(expected.resource_tile), "stock assertion exercises a different regenerated default")
@@ -179,6 +200,11 @@ func _reader() -> void:
 	var worker: Villager = main._player_units[0][0]
 	var builder: Villager = main._player_units[0][1]
 	var farmer: Villager = main._player_units[0][2]
+	var shepherd: Villager = main._player_units[0][3]
+	var sheep: WildlifeNode = map.get_wildlife_director().by_id.get(expected.sheep_id)
+	check(sheep != null and sheep in map.get_wildlife_for_player(0) and map.get_wildlife_for_player(0).size() == expected.sheep_count, "owned flock restored without duplicates")
+	check(sheep != null and sheep.phase == WildlifeNode.Phase.CARCASS and sheep.global_position == expected.sheep_position and sheep.remaining == expected.sheep_remaining and sheep.total_amount == expected.sheep_total, "opening sheep position, phase and food exact")
+	check(sheep != null and shepherd.gather_target == sheep and shepherd.has_active_gather_order(), "opening sheep assignment remapped to restored animal")
 	check(worker._cargo == {"food": 4, "gold": 3} and worker.carried_amount == 7 and is_equal_approx(worker.gather_timer, 0.41) and is_equal_approx(worker._fractional_harvest, 0.7), "mixed cargo and fractional harvest exact")
 	check(worker.gather_target == map.resource_nodes[expected.resource_tile], "worker resource reference remapped")
 	check(worker.attack_target == null, "defeated target becomes null on fresh-process resume without disturbing gathering")
@@ -187,7 +213,9 @@ func _reader() -> void:
 	var tc: BuildingBase = main._player_town_center
 	check(is_instance_valid(tc) and tc.rally_resource_instance_id == worker.gather_target.get_instance_id() and tc.rally_orders.size() == 2, "rally identity and finite continuation restored")
 	check(worker.queued_orders.size() == 1 and worker.queued_orders[0].target_id == tc.get_instance_id(), "queued dropoff references new process actor")
-	var scout: UnitBase = main._player_units[0][3]
+	var scout: UnitBase = _opening_scout()
+	check(scout != null, "opening Scout restored")
+	if scout == null: return
 	check(scout._patrol_active and scout.queued_orders.size() == 1, "patrol and finite movement queue preserved")
 	check(main._control_groups[1] == [scout, worker], "control group references remapped")
 	check(main.ai_controller._enemy_memory.has(worker.get_instance_id()) and is_equal_approx(main.ai_controller._last_harass_time, 112.0), "AI knowledge and cadence restored")
@@ -218,6 +246,13 @@ func _reader() -> void:
 	check(trader != null and trader.carried_gold == expected.trade_cargo and trader.trade_post != null and trader.home_town_center == tc and is_equal_approx(trader._handling_left, 1.25), "trade cargo endpoints and handling preserved")
 	var gold_before: int = bank.get_resource(0, "gold")
 	gm.set_paused(false)
+	if sheep != null:
+		var food_before: int = shepherd._cargo.get("food", 0)
+		for tick: int in 600:
+			shepherd._process(0.05)
+			if sheep.remaining < expected.sheep_remaining: break
+		var harvested: int = expected.sheep_remaining - sheep.remaining
+		check(harvested > 0 and shepherd._cargo.get("food", 0) == food_before + harvested, "resumed shepherd gathers food from the saved sheep")
 	var foundation: BuildingBase = builder.build_target
 	var initial_cap: int = gm.players[0].population_cap
 	var before_build: Dictionary = bank._player_resources.duplicate(true)
