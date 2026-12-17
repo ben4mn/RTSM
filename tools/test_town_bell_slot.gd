@@ -25,12 +25,13 @@ func _run() -> void:
 		_row = _hud.get("_train_buttons_container")
 		await _check_alert()
 		await _check_production()
+		await _check_independent_bells()
 		await _check_tower()
 		await _tear_down_match()
 	for failure: String in _failures:
 		push_error("[FAIL] town_bell_slot: " + failure)
 	if _failures.is_empty():
-		print("[PASS] town_bell_slot: Bell remains through raid expiry, Barrow completion and paid training at 667x375 and 844x390")
+		print("[PASS] town_bell_slot: per-center repeat protection, raid expiry, Barrow completion and paid training at 667x375 and 844x390")
 	get_tree().quit(0 if _failures.is_empty() else 1)
 
 
@@ -75,8 +76,19 @@ func _check_alert() -> void:
 	print("BELL_SLOT ", _profile, " point=", get_viewport().get_final_transform() * point, " requests=", _actions, " gold=", gold)
 	_expect(_actions == [Garrison.ACTION_BELL] and _tc.bell_active and gold == 367 and _tc.research_id.is_empty(), "old Bell point rings once without buying Loom")
 	if _tc.bell_active:
+		# Real time passes even when the simulation clock stands still.
+		var speed := Engine.time_scale
+		Engine.time_scale = 0.0
+		await _tap(point)
+		_expect(_tc.bell_active and _actions == [Garrison.ACTION_BELL], "double tap cannot undo shelter")
+		await _wait_for_fresh_tap()
+		_expect(_tc.bell_active and _actions.size() == 1, "ignored tap never replays")
 		await _tap(point)
 		_expect(not _tc.bell_active and _actions == [Garrison.ACTION_BELL, Garrison.ACTION_BELL], "same spot calls All Clear")
+		await _tap(point)
+		_expect(not _tc.bell_active and _actions.size() == 2, "double tap cannot re-ring")
+		await _wait_for_fresh_tap()
+		Engine.time_scale = speed
 		_feedback.report_attack("House", _tc.global_position)
 		await _frames(4)
 		var press := InputEventScreenTouch.new()
@@ -91,7 +103,44 @@ func _check_alert() -> void:
 		Input.parse_input_event(press)
 		await _frames(4)
 		_expect(_tc.bell_active and _actions.size() == 3 and ResourceManager.get_resource(0, "gold") == 367, "expiry during press preserves one Bell release")
+		# A second contact begun during the guard cannot become a fresh tap
+		# just because it ends later, even with hold inspection disabled.
+		var shortcuts := GameManager.hold_shortcuts_enabled
+		GameManager.hold_shortcuts_enabled = false
+		_contact_id += 1
+		press.index = _contact_id
+		press.pressed = true
+		Input.parse_input_event(press)
+		await _wait_for_fresh_tap()
+		press.pressed = false
+		Input.parse_input_event(press)
+		await _frames(3)
+		GameManager.hold_shortcuts_enabled = shortcuts
+		_expect(_tc.bell_active and _actions.size() == 3, "late release of repeated contact stays suppressed")
 		await _tap(point)
+		_expect(not _tc.bell_active and _actions.size() == 4, "fresh All Clear after expiry")
+
+
+func _wait_for_fresh_tap() -> void:
+	await get_tree().create_timer(0.46, true, false, true).timeout
+
+
+func _check_independent_bells() -> void:
+	var other: BuildingBase = _main.call("_spawn_building", BuildingData.BuildingType.TOWN_CENTER, 0, _map.world_to_tile(_barracks_position()))
+	other.complete_instantly()
+	await _wait_for_fresh_tap()
+	_actions.clear()
+	# Isolate the per-building key from renderer timing. The journeys above
+	# dispatch real contacts, but three full layouts can outlast a double tap.
+	for town: BuildingBase in [_tc, other, _tc]:
+		_selection.select_single(town)
+		_hud.call("_on_context_action_pressed", Garrison.ACTION_BELL)
+	_expect(_tc.bell_active and other.bell_active and _actions == [Garrison.ACTION_BELL, Garrison.ACTION_BELL], "another center can ring without resetting the first center's guard")
+	await _wait_for_fresh_tap()
+	for town: BuildingBase in [_tc, other]:
+		_selection.select_single(town)
+		_hud.call("_on_context_action_pressed", Garrison.ACTION_BELL)
+	_expect(not _tc.bell_active and not other.bell_active and _actions.size() == 4, "independent All Clear at both centers")
 
 
 func _check_production() -> void:
