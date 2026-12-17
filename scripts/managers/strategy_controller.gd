@@ -33,6 +33,10 @@ func setup(main: Node, hud: CanvasLayer, map: Node2D) -> void:
 	_overview.repeat_requested.connect(_set_repeat)
 	_overview.rally_requested.connect(_rally_to_army)
 	_overview.sacred_rally_requested.connect(_rally_to_sacred)
+	_overview.field_rally_requested.connect(_rally_field_recruits)
+	_overview.field_roster_width = func() -> float:
+		var roster := _hud.get("_selection_type_chips") as Control
+		return roster.get_combined_minimum_size().x if is_instance_valid(roster) and roster.is_visible_in_tree() else 0.0
 	_overview.farm_requested.connect(_plan_farm)
 	_overview.trader_requested.connect(_find_trader)
 	_overview.barracks_requested.connect(_plan_barracks)
@@ -633,6 +637,109 @@ func _recall_group(index: int) -> void:
 		_main.call("_recall_control_group", index)
 		_hud.call("close_secondary_surface")
 		_refresh()
+
+
+func _rally_field_recruits(destination: String) -> void:
+	if not _playing() or _hud.call("get_secondary_surface_name") != "recruit":
+		return
+	# Read live ownership and completion at release. A held tap can outlast
+	# a producer, the selected army or the last replica of a building.
+	var producers: Array[BuildingBase] = []
+	var home: BuildingBase
+	for entry: Variant in (_main.get("_player_buildings") as Array)[0]:
+		if not is_instance_valid(entry) or not entry is BuildingBase or entry.player_owner != 0:
+			continue
+		var building := entry as BuildingBase
+		if building.state != BuildingBase.State.ACTIVE or building.hp <= 0 or not building.is_inside_tree() or building.is_queued_for_deletion():
+			continue
+		if building.building_type == BuildingData.BuildingType.TOWN_CENTER:
+			if home == null:
+				home = building
+			continue
+		if building.trainable_units.is_empty() or building.get_production_queue() == null:
+			continue
+		# A building with even one civilian or Scout option is never eligible.
+		if building.trainable_units.all(func(role: int) -> bool: return role in StrategyOverview.FIELD_ROLES):
+			producers.append(building)
+	if producers.is_empty():
+		_overview.show_field_rally_result("Build a\nBarracks")
+		return
+	var target: Vector2i
+	match destination:
+		"Home":
+			if home == null:
+				_overview.show_field_rally_result("No Town\nCenter")
+				return
+			target = _nearby_rally_ground(Rect2i(_map.world_to_tile(home.global_position), home.footprint))
+			if target == Vector2i(-1, -1):
+				_overview.show_field_rally_result("Home\nblocked")
+				return
+		"Army spot":
+			var center := Vector2.ZERO
+			var count := 0
+			for unit: Variant in _map.selection_mgr.selected:
+				if _main.call("_is_live_owned_fighter", unit):
+					center += unit.global_position
+					count += 1
+			if count == 0:
+				_overview.show_field_rally_result("Select\nfighters")
+				return
+			target = _map.world_to_tile(center / float(count))
+			if _map.is_tile_visible_to_player(target, 0) and not _clear_rally_ground(target):
+				target = _nearby_rally_ground(Rect2i(target, Vector2i.ONE))
+		"Sacred":
+			var site: Variant = _map.get("sacred_site")
+			if not is_instance_valid(site) or site.is_queued_for_deletion() or not site.is_inside_tree():
+				_overview.show_field_rally_result("No Sacred\nSite")
+				return
+			target = _map.world_to_tile(site.global_position)
+		_:
+			return
+	# Online requests use the same visible-ground rule as the local setter.
+	# Never inspect walkability in fog, even for the public Sacred marker.
+	var in_bounds := Rect2i(0, 0, MapData.MAP_WIDTH, MapData.MAP_HEIGHT).has_point(target)
+	if not in_bounds or (_map.is_tile_visible_to_player(target, 0) and not _clear_rally_ground(target)):
+		_overview.show_field_rally_result(destination + "\nblocked")
+		return
+	var online := NetworkSession.is_client()
+	var accepted := 0
+	for building: BuildingBase in producers:
+		if online and NetworkSession.entity_id(building) <= 0:
+			continue
+		if _main.call("_set_production_rally", building, target, false):
+			accepted += 1
+	if accepted == 0:
+		_overview.show_field_rally_result("Not sent\nTry again" if online else "Rally\nfailed")
+		return
+	VFX.rally_indicator(get_tree(), _map.tile_to_world(target))
+	var result := "sent" if online else "set"
+	if accepted < producers.size():
+		_overview.show_field_rally_result("%d/%d\n%s" % [accepted, producers.size(), result])
+	else:
+		_overview.show_field_rally_result("%s\n%d %s" % [destination, accepted, result], true)
+
+
+func _clear_rally_ground(tile: Vector2i) -> bool:
+	# Call only on visible tiles. Even a walkable forest can turn a network
+	# rally into a resource order, which this ground-only action must avoid.
+	return _map.is_tile_walkable(tile) and _map.get_resource_node_at(tile) == null
+
+
+func _nearby_rally_ground(footprint: Rect2i) -> Vector2i:
+	# Search visible ground only. A path query could expose hidden blockers.
+	var nearby := footprint.grow(2)
+	var best := Vector2i(-1, -1)
+	var best_distance := INF
+	for y: int in range(nearby.position.y, nearby.end.y):
+		for x: int in range(nearby.position.x, nearby.end.x):
+			var tile := Vector2i(x, y)
+			if footprint.has_point(tile) or not _map.is_tile_visible_to_player(tile, 0) or not _clear_rally_ground(tile):
+				continue
+			var distance := tile.distance_squared_to(footprint.get_center())
+			if distance < best_distance:
+				best = tile
+				best_distance = distance
+	return best
 
 
 func _rally_to_army(building: Node2D) -> void:
