@@ -4,6 +4,7 @@ extends "res://tools/test_attack_drag.gd"
 ## between press and release. The same fixture can run on the prior release.
 
 var _completed: Array[String] = []
+var _work_requests := 0
 
 
 func _run() -> void:
@@ -72,16 +73,48 @@ func _work_journey(army: Array[Node2D]) -> void:
 	_expect(_overview.get_back_to_work_count() == 0 and chip.disabled and chip.is_visible_in_tree(), "no action during the bell")
 	_expect(chip.get_global_rect() == slot and chip.text == "2 hiding" and _overview.get_visible_bounds().has(slot), "shelter status occupies the same slot")
 	await _capture("work-shelter")
+	var plate := chip.get_theme_stylebox("disabled") as StyleBoxFlat
+	_expect(plate != null and is_equal_approx(plate.bg_color.a, 1.0), "solid plate over the battlefield")
+	var lane: ToastLane = _hud.get("_notification_container")
+	lane.clear()
+	_work_requests = 0
+	_overview.back_to_work_requested.connect(func() -> void: _work_requests += 1)
+	var sequence: int = NetworkSession._sequence
+	var bank := ResourceManager.get_all_resources(0).duplicate()
+	await _contact(point, true)
+	_expect(lane.current_text().is_empty(), "no explanation on press")
+	await _contact(point, false, true)
+	await _contact(point, true)
+	await _contact(point + Vector2(0, -48), false)
+	_expect(lane.current_text().is_empty(), "cancel and release outside stay quiet")
 	_tap_now(point)
 	await _frames(3)
+	var explanation := lane.current_text()
+	_expect("inside" in explanation and "fleeing danger" in explanation and "All clear" in explanation and "gold Work" in explanation, "field tap explains both counts and how jobs resume")
+	_expect(chip.accessibility_name.contains(explanation) and not explanation.is_empty(), "spoken explanation matches the visible help")
+	await _capture("work-help")
+	lane.clear()
+	await _button(_overview._economy_button)
+	var timber := _overview._timber_button.get_global_rect()
+	_tap_now(point)
+	await _frames(4)
+	_expect(_overview._feedback.is_visible_in_tree() and "fleeing" in _overview._feedback.text and "Work" in _overview._feedback.text, "Workers tap explains shelter in the sheet")
+	_expect(_overview._timber_button.get_global_rect() == timber and _hud.get_secondary_surface_name() == "economy", "keep the shop and Workers in place")
+	await _capture("work-help-workers")
+	await _button(_overview._economy_button)
+	_expect(_work_requests == 0 and NetworkSession._sequence == sequence and ResourceManager.get_all_resources(0) == bank, "shelter explanation sends no requests or purchases")
 	_expect(_orders == 0 and _selection.selected == army, "a stale Work tap leaves the army alone")
 	print("WORK_SHELTER ", _profile, " pixel=", get_viewport().get_final_transform() * point, " world_orders=", _orders)
 	_hud.set_placement_mode(true, "House")
 	await _frames(3)
 	_expect(not chip.is_visible_in_tree(), "placement hides the status")
 	_hud.set_placement_mode(false)
+	await _frames(3)
+	await _contact(point, true)
 	town.bell_active = false
 	_poll_workers()
+	await _contact(point, false)
+	_expect(_work_requests == 0 and workers.all(func(worker: Villager) -> bool: return worker.is_auto_recovering()), "a held shelter tap cannot turn into Work")
 	await _frames(3)
 	_expect(chip.is_visible_in_tree() and not chip.disabled and chip.get_global_rect() == slot, "quiet restores the gold chip")
 	_tap_now(point)
