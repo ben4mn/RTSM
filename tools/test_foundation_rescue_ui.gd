@@ -57,7 +57,7 @@ func _start_match(phone: Vector2i) -> void:
 	_workers.assign(_main._player_units[0].filter(func(u: UnitBase) -> bool: return u is Villager))
 	_requests = 0
 	_hud.building_action_requested.connect(func(_b: Node2D, action: String) -> void:
-		if action == SEND: _requests += 1)
+		if FoundationRescue.is_action(action): _requests += 1)
 	_selection.move_command.connect(func(_tile: Vector2i) -> void: _orders += 1)
 	_selection.build_command.connect(func(_target: Node2D) -> void: _orders += 1)
 	_selection.gather_command.connect(func(_target: Node2D) -> void: _orders += 1)
@@ -127,8 +127,29 @@ func _opening() -> void:
 	_workers[1].command_stop()
 	_main._on_selection_changed(_selection.selected)
 	await _frames(4)
+	var idle_button := _tile("Idle worker", false)
+	if idle_button == null: return
+	var idle_point := idle_button.get_global_rect().get_center()
+	await _contact(idle_point, true)
+	_workers[1].command_move(_main._player_town_center.global_position)
+	_main._on_selection_changed(_selection.selected)
+	await _frames(3)
+	await _contact(idle_point, false)
+	_expect(_assigned(farm).is_empty() and _requests == 1, "Idle press cannot take a Gatherer after refresh")
+	_tile("Gatherer", false)
+	_workers[1].command_stop()
+	_main._on_selection_changed(_selection.selected)
+	await _frames(3)
+	await _contact(idle_point, true)
+	_workers[1].command_move(_main._player_town_center.global_position)
+	await _contact(idle_point, false)
+	_expect(_assigned(farm).is_empty(), "Idle press cannot take a Gatherer before the next refresh")
+	_workers[1].command_stop()
+	_main._on_selection_changed(_selection.selected)
+	await _frames(3)
+	var prior_requests := _requests
 	await _button(_tile("Idle worker", false))
-	_expect(_workers[1].build_target == farm and _requests == 2, "idle before gatherers")
+	_expect(_workers[1].build_target == farm and _requests == prior_requests + 1, "idle before gatherers")
 	# Drive the production worker's normal travel and work clock at 20 Hz.
 	var elapsed := 0.0
 	var started := -1.0
@@ -190,7 +211,10 @@ func _assigned(site: BuildingBase) -> Array[Villager]:
 
 
 func _find_tile() -> Button:
-	return _hud.command_scroll.find_child(_hud._context_action_button_name(SEND), true, false) as Button
+	for action: String in [SEND, FoundationRescue.GATHER_ACTION]:
+		var button := _hud.command_scroll.find_child(_hud._context_action_button_name(action), true, false) as Button
+		if button != null: return button
+	return null
 
 
 func _tile(status: String, disabled: bool) -> Button:
