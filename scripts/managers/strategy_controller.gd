@@ -53,6 +53,7 @@ func setup(main: Node, hud: CanvasLayer, map: Node2D) -> void:
 		return roster.get_combined_minimum_size().x if is_instance_valid(roster) and roster.is_visible_in_tree() else 0.0
 	_overview.farm_requested.connect(_plan_farm)
 	_overview.trader_requested.connect(_find_trader)
+	_overview.timber_requested.connect(_buy_timber)
 	_overview.barracks_requested.connect(_plan_barracks)
 	_overview.build_requested.connect(_build_from_economy)
 	_overview.back_to_work_requested.connect(_back_to_work)
@@ -418,6 +419,29 @@ func _training_blocker(building: BuildingBase, unit_type: int) -> String:
 	return "need " + ", ".join(parts) if not parts.is_empty() else "ready"
 
 
+func _buy_timber() -> void:
+	if not _playing() or _hud.call("get_secondary_surface_name") != "economy":
+		return
+	var reason := ResourceManager.timber_blocker(0)
+	var online := NetworkSession.is_client()
+	if reason.is_empty():
+		if online:
+			if not NetworkSession.send_command("buy_timber"):
+				reason = "Connection unavailable. Try again."
+		else:
+			reason = ResourceManager.try_buy_timber(0)
+	if not reason.is_empty():
+		_overview.show_feedback(reason, false)
+		_refresh()
+		return
+	# Online receipts come only from the authority. Close first so the field
+	# notification lane is visible when that confirmation or rejection arrives.
+	_hud.call("close_secondary_surface")
+	if not online:
+		_hud.call("show_notification", "Bought %d wood for %d gold" % [ResourceManager.TIMBER_WOOD, ResourceManager.TIMBER_GOLD_COST], KingdomTheme.TEAL)
+		_refresh()
+
+
 func _plan_farm() -> void:
 	# I2: one tap founds a Farm on the tidy ring around the Town Center / Mill
 	# (with Undo), like the House offer; the builder then farms it. Playtest: a
@@ -687,15 +711,20 @@ func _field_build_offer(unit_type: int) -> Dictionary:
 	var age := int(BuildingData.get_building_stats(kind).age_required)
 	var missing := ResourceManager.get_missing_resources(0, cost)
 	var blocker := ""
+	var suggest_timber := false
 	if home == null:
 		blocker = "No Town Center · use Build"
 	elif GameManager.get_player_age(0) < age:
 		blocker = "Advance to the " + GameManager.get_age_name(age)
 	elif not missing.is_empty():
-		blocker = "Gather " + str(_main.call("_format_missing_resources", missing))
+		suggest_timber = missing.size() == 1 and missing.has("wood") and ResourceManager.timber_blocker(0).is_empty()
+		if suggest_timber:
+			blocker = "%d more wood · Buy in Workers" % int(missing.wood)
+		else:
+			blocker = "Gather " + str(_main.call("_format_missing_resources", missing))
 	elif not _own_workers().any(func(worker: Villager) -> bool: return _field_unit_available(worker) and _can_plan_with_worker(worker)):
 		blocker = "Free or train a Villager"
-	return {"kind": kind, "home": home, "price": " · ".join(price), "blocker": blocker}
+	return {"kind": kind, "home": home, "price": " · ".join(price), "blocker": blocker, "suggest_timber": suggest_timber}
 
 
 func _plan_field_producer(unit_type: int, source: Rect2) -> void:
