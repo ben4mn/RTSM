@@ -230,6 +230,10 @@ var _queue_navigation_revision: int = 0
 
 # Notification feed
 var _notification_container: ToastLane = null
+const COUNTER_WAIT_MSEC := 5000
+var _counter_loss_peak: int = -1
+var _counter_roles_seen: Array[int] = []
+var _counter_offer: Dictionary = {}
 var _worker_undo_button: Button = null
 var _worker_undo_id: int = 0
 var _worker_undo_count: int = 0
@@ -390,10 +394,12 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_SIZE_CHANGED and is_node_ready():
+		_retire_counter_offer()
 		close_secondary_surface()
 		_cancel_hud_holds("resize")
 		_queue_mobile_layout_refresh()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
+		_retire_counter_offer()
 		close_secondary_surface()
 		_cancel_hud_holds("focus loss")
 		_refresh_dismissal_shield()
@@ -401,6 +407,7 @@ func _notification(what: int) -> void:
 
 func _on_web_safe_area_changed() -> void:
 	# Reversing landscape can move the cutout without resizing the canvas.
+	_retire_counter_offer()
 	close_secondary_surface()
 	_cancel_hud_holds("safe area changed")
 	_queue_mobile_layout_refresh()
@@ -2126,7 +2133,8 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 				_worker_undo_button.position = Vector2(undo_left, metrics["safe_top"] + MOBILE_TOP_RAIL_HEIGHT + 8.0)
 				_worker_undo_button.size = Vector2(128, 48)
 				if _battlefield_alerts_active and _worker_undo_button.visible:
-					toast_left = undo_left + 128.0 + 8.0
+					# Named refunds can make Undo wider than its 128px minimum.
+					toast_left = undo_left + _worker_undo_button.size.x + 8.0
 			var guidance_rect := Rect2(Vector2(hint_left, _progression_hint_panel.offset_top), Vector2(hint_width, MOBILE_GUIDANCE_HEIGHT)) if _progression_hint_panel.visible else Rect2()
 			_notification_container.place(safe_area, metrics["safe_top"] + MOBILE_TOP_RAIL_HEIGHT + 8.0, toast_left, guidance_rect)
 			var toast_rect := Rect2(_notification_container.position, Vector2(_notification_container.size.x, ToastLane.ACTION_HEIGHT + 4.0))
@@ -2786,6 +2794,10 @@ func _population_information() -> Dictionary:
 func refresh_match_state() -> void:
 	# Children become ready before Main resets the previous match's players.
 	# Main calls this again after initialization and starting population setup.
+	# A solo restore installs its receipts after strategy setup. Baseline the
+	# next sample here so loading that history never announces a new casualty.
+	_counter_loss_peak = -1
+	_retire_counter_offer()
 	_update_age_display()
 	var gm: Node = _get_game_manager()
 	if gm:
@@ -2960,6 +2972,7 @@ func _age_up_information() -> Dictionary:
 func _on_game_state_changed(new_state: int) -> void:
 	var gm: Node = _get_game_manager()
 	if gm and new_state in [gm.GameState.GAME_OVER, gm.GameState.MENU]:
+		_retire_counter_offer()
 		close_secondary_surface()
 		_cancel_hud_holds("match ended")
 		return
@@ -4840,6 +4853,9 @@ func _create_notification_feed() -> void:
 	KingdomTheme.apply_primary(_worker_undo_button)
 	CommandIcons.apply(_worker_undo_button, "undo", "Undo the last group worker order", "Undo")
 	_worker_undo_button.pressed.connect(_on_undo_button_pressed)
+	_worker_undo_button.minimum_size_changed.connect(func() -> void:
+		if _battlefield_alerts_active and _worker_undo_button.visible:
+			_queue_mobile_layout_refresh())
 	_worker_undo_button.hide()
 
 
@@ -4872,6 +4888,68 @@ func dismiss_notification(text: String) -> void:
 		_notification_container.dismiss(text)
 
 
+## Only the strongest witnessed matchup reaches the field. A change of leader
+## at the same count can expose old losses, so require a new high and offer
+## each counter at most once. Keep waiting offers out of the lane's long queue.
+func update_battle_lesson(lesson: Dictionary) -> void:
+	var count: int = int(lesson.get("count", 0))
+	var role: int = int(lesson.get("unit_type", -1))
+	var previous: int = _counter_loss_peak
+	_counter_loss_peak = maxi(count, previous)
+	if not _counter_offer.is_empty() and (role != _counter_offer.role or count < previous):
+		_retire_counter_offer()
+	if role < 0 or _strategy_overview == null:
+		return
+	var now := Time.get_ticks_msec()
+	if count > previous and role not in _counter_roles_seen:
+		if previous < 0:
+			_counter_roles_seen.append(role)
+			return
+		# New evidence renews the brief wait while the player is busy. Only
+		# a hint actually seen consumes this role's opportunity.
+		_counter_offer = {"role": role, "until": now + COUNTER_WAIT_MSEC, "text": "", "recruit": false}
+	if _counter_offer.is_empty():
+		return
+	if not _counter_offer.text.is_empty():
+		if not _notification_container.is_showing(_counter_offer.text) or (_counter_offer.recruit and not _strategy_overview.has_field_producer(role)):
+			_retire_counter_offer()
+		return
+	if now > _counter_offer.until:
+		_retire_counter_offer()
+		return
+	if not _counter_field_available() or _notification_container.visible_count() > 0:
+		return
+	# Keep the exact civilization names and count from the private field note.
+	var text: String = str(lesson.field_text).trim_prefix("Enemy ").replace(" finished ", " beat ").replace(". Add ", ".\nTry ")
+	var action := Callable()
+	var started := Callable()
+	var has_producer := _strategy_overview.has_field_producer(role)
+	_counter_offer.recruit = has_producer and _secondary_surface != SecondarySurface.RECRUIT
+	if _counter_offer.recruit:
+		text += "  Tap for Recruit +"
+		action = _set_secondary_surface.bind(SecondarySurface.RECRUIT, false, false, role)
+		started = func() -> void: world_gesture_cancel_requested.emit()
+	elif not has_producer:
+		text = text.trim_suffix(".") + " from the %s." % StrategyOverview.FIELD_ROLES[role]
+	_counter_roles_seen.append(role)
+	_counter_offer.text = text
+	_notification_container.push(text, KingdomTheme.AMBER, 6.0, action, -1, Callable(), true, started)
+
+
+func _counter_field_available() -> bool:
+	return GameManager.current_state == GameManager.GameState.PLAYING and not _placement_mode_active \
+		and _ui_modal_state == UIModalState.NONE and _secondary_surface in [SecondarySurface.NONE, SecondarySurface.RECRUIT] \
+		and _notification_container.is_visible_in_tree() and not _notification_container.are_hints_held()
+
+
+func _retire_counter_offer() -> void:
+	if _counter_offer.is_empty():
+		return
+	if not _counter_offer.text.is_empty():
+		dismiss_notification(_counter_offer.text)
+	_counter_offer.clear()
+
+
 func set_battlefield_alerts_active(active: bool) -> void:
 	if active != _battlefield_alerts_active and _worker_undo_button != null and _worker_undo_button.visible:
 		_queue_mobile_layout_refresh()
@@ -4892,6 +4970,9 @@ func _refresh_notification_visibility() -> void:
 	# the status line, and the lane returns (lifetimes kept) once it is placed.
 	_notification_container.visible = not sheet_open and _ui_modal_state == UIModalState.NONE and not _placement_mode_active
 	_refresh_advisory_hold()
+	if not _counter_offer.is_empty() and not _counter_offer.text.is_empty():
+		if not _counter_field_available() or (_counter_offer.recruit and _secondary_surface == SecondarySurface.RECRUIT):
+			_retire_counter_offer()
 
 
 ## True while the guided lesson banner is showing its instruction.
@@ -5466,14 +5547,22 @@ func set_world_context_rect(bounds: Rect2) -> void:
 	_world_context_rect = bounds
 
 
-func _set_secondary_surface(surface: SecondarySurface, preserve_queue_scroll: bool = false, keep_hold: bool = false) -> void:
+func _set_secondary_surface(surface: SecondarySurface, preserve_queue_scroll: bool = false, keep_hold: bool = false, counter_role: int = -1) -> void:
 	var modal_inspection: bool = (surface == SecondarySurface.INFO and (_active_hold_component != null or _info_from_build_menu) and _ui_modal_state == UIModalState.BUILD_MENU) or (surface == SecondarySurface.HELP and _ui_modal_state == UIModalState.PAUSE_MENU)
 	if surface != SecondarySurface.NONE and (_placement_mode_active or (_ui_modal_state != UIModalState.NONE and not modal_inspection)):
 		return
 	if surface == SecondarySurface.MORE and not _unit_commands_authorized and not _is_build_hold(_active_hold_component):
 		return
-	if surface == SecondarySurface.RECRUIT and (not _unit_commands_authorized or _selection_selected_fighters <= 0 or not _unit_recruit_button.is_visible_in_tree()):
-		return
+	if surface == SecondarySurface.RECRUIT:
+		# A witnessed counter can outlive the last selected fighter. Only its
+		# still-visible offer may open the tray without the ordinary launcher.
+		if counter_role >= 0:
+			if not _counter_field_available() or _counter_offer.get("role", -1) != counter_role \
+					or not _counter_offer.recruit or not _notification_container.is_showing(_counter_offer.text) \
+					or not _strategy_overview.has_field_producer(counter_role):
+				return
+		elif not _unit_commands_authorized or _selection_selected_fighters <= 0 or not _unit_recruit_button.is_visible_in_tree():
+			return
 	if surface == SecondarySurface.QUEUE and (not queue_container.visible or not is_instance_valid(_selected_building_ref)):
 		return
 	var previous: SecondarySurface = _secondary_surface

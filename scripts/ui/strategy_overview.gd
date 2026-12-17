@@ -16,6 +16,7 @@ signal cancellation_requested(building: Node2D, index: int)
 signal repeat_requested(building: Node2D, enabled: bool)
 signal rally_requested(building: Node2D)
 signal sacred_rally_requested(building: Node2D)
+signal field_rally_requested(destination: String)
 signal farm_requested()
 signal barracks_requested()
 ## I2: the Economy sheet's build row. `building_type` < 0 opens the full Build
@@ -36,6 +37,7 @@ const RAIL_GAP := CommandIcons.GAP
 const RAIL_BUTTON_COUNT := 3
 const RAIL_WIDTH := RAIL_BUTTON_SIZE * RAIL_BUTTON_COUNT + RAIL_GAP * (RAIL_BUTTON_COUNT - 1)
 const ACTION_TILE := preload("res://scripts/ui/compact_action_tile.gd")
+const BATTLE_RECEIPTS := preload("res://scripts/main/battle_receipts.gd")
 const DOUBLE_TAP := preload("res://scripts/ui/double_tap_gesture.gd")
 const JOB_CHIP_WIDTH := 64.0
 const JOB_CHIP_MIN_WIDTH := 54.0
@@ -71,6 +73,14 @@ var field_recruit_raised: bool = false
 var _field_recruit: PanelContainer
 var _field_dock_inset: float = 0.0
 var _field_tiles: Dictionary = {}
+var _field_advice: Label
+var _field_advice_role: int = -1
+var field_roster_width: Callable
+var _field_roster_reserve: float = 0.0
+var _field_rally: PanelContainer
+var _field_rally_label: Label
+var _field_rally_until_msec: int = 0
+var _held_field_rally: String = ""
 const FIELD_ROLES := {
 	UnitData.UnitType.INFANTRY: "Barracks",
 	UnitData.UnitType.ARCHER: "Range",
@@ -686,6 +696,125 @@ func _build_field_recruit() -> void:
 	var close := _icon_button("close", "Close recruitment", "CloseFieldRecruit", 48)
 	close.pressed.connect(func() -> void: surface_requested.emit(""))
 	row.add_child(close)
+	_build_field_rally()
+	_build_field_advice()
+
+
+func _build_field_advice() -> void:
+	# A sibling never contributes to the minimum size of either touch row.
+	_field_advice = _label("", 13)
+	_field_advice.name = "FieldAdvice"
+	_field_advice.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_field_advice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_field_advice.mouse_filter = Control.MOUSE_FILTER_STOP
+	_field_advice.gui_input.connect(_on_gui_contact)
+	_field_advice.add_theme_font_override("font", KingdomTheme.FONT_MEDIUM)
+	_field_advice.add_theme_color_override("font_color", KingdomTheme.GOLD)
+	var cloth := KingdomTheme.panel_style(KingdomTheme.INK, KingdomTheme.BORDER, 12)
+	cloth.content_margin_left = 10
+	cloth.content_margin_right = 10
+	_field_advice.add_theme_stylebox_override("normal", cloth)
+	add_child(_field_advice)
+	var outline := KingdomTheme.panel_style(Color.TRANSPARENT, KingdomTheme.GOLD, KingdomTheme.soft_radius(14))
+	outline.set_border_width_all(2)
+	for button: Button in _field_tiles.values():
+		var ring := Panel.new()
+		ring.name = "CounterOutline"
+		ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ring.add_theme_stylebox_override("panel", outline)
+		button.add_child(ring)
+		ring.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		ring.hide()
+
+
+func _refresh_field_advice() -> void:
+	# Use only the strongest witnessed matchup. Its lifetime is independent of
+	# the short-lived, tappable field tip and any other message in that lane.
+	var lesson: Dictionary = _snapshot.get("battle_lesson", {})
+	var role := int(lesson.get("unit_type", -1))
+	if role != _field_advice_role:
+		for unit_type: int in _field_tiles:
+			_field_tiles[unit_type].get_node("CounterOutline").visible = unit_type == role
+		_field_advice_role = role
+	_field_advice.visible = role in _field_tiles
+	if not _field_advice.visible:
+		return
+	var own := GameManager.get_player_civilization(0)
+	var enemy := GameManager.get_player_civilization(1)
+	_field_advice.text = "%s beat %d %s · Try %s" % [
+		BATTLE_RECEIPTS._plural_unit_name(lesson.attacker_type, enemy), lesson.count,
+		BATTLE_RECEIPTS._plural_unit_name(lesson.victim_type, own),
+		BATTLE_RECEIPTS._plural_unit_name(role, own)]
+	_layout_field_advice()
+
+
+func _layout_field_advice() -> void:
+	if not _field_advice.visible:
+		return
+	var extent := _field_advice.get_combined_minimum_size()
+	extent.x = maxf(extent.x, _field_rally.size.x)
+	var paid := _field_recruit.get_rect()
+	var rally := _field_rally.get_rect()
+	var origin := Vector2(rally.position.x, minf(paid.position.y, rally.position.y) - extent.y - 4.0)
+	# A high tray on a notched phone leaves a gap below it. Otherwise keep
+	# the text clear of the battlefield center even with a very wide roster.
+	if rally.position.y - paid.end.y >= extent.y + 8.0:
+		origin.y = paid.end.y + 4.0
+	var center := get_viewport_rect().get_center()
+	if absf(origin.y + extent.y * 0.5 - center.y) < 36.0:
+		origin.x = minf(origin.x, center.x - extent.x - 36.0)
+	_field_advice.size = extent
+	_field_advice.position = origin.round()
+
+
+func _build_field_rally() -> void:
+	# A sibling keeps the four paid targets and Close independent of this row.
+	_field_rally = PanelContainer.new()
+	_field_rally.name = "FieldRally"
+	_field_rally.mouse_filter = Control.MOUSE_FILTER_STOP
+	_field_rally.gui_input.connect(_on_gui_contact)
+	var style := FieldStyle.surface()
+	style.set_content_margin_all(3)
+	_field_rally.add_theme_stylebox_override("panel", style)
+	add_child(_field_rally)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 2)
+	_field_rally.add_child(row)
+	_field_rally_label = _label("Rally\nrecruits", 11)
+	_field_rally_label.name = "RallyReceipt"
+	_field_rally_label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_field_rally_label.clip_text = true
+	_field_rally_label.custom_minimum_size.x = 48
+	_field_rally_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_field_rally_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_field_rally_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_field_rally_label.add_theme_font_override("font", KingdomTheme.FONT_MEDIUM)
+	row.add_child(_field_rally_label)
+	_add_field_rally(row, "Home", "base", "near your Town Center")
+	_add_field_rally(row, "Army spot", "rally", "to the selected fighters’ current spot, fixed until changed")
+	_add_field_rally(row, "Sacred", "sacred", "to the Sacred Site")
+
+
+func _add_field_rally(row: HBoxContainer, destination: String, icon: String, target: String) -> void:
+	var button := _button("", "FieldRally" + destination.replace(" ", ""), 48)
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(button)
+	CommandIcons.apply_labeled(button, icon, "Rally new troops from all finished military buildings %s. Existing units keep their orders." % target, destination)
+	# A canceled touch can still produce pressed via mouse emulation.
+	button.button_down.connect(func() -> void: _held_field_rally = destination)
+	button.gui_input.connect(func(event: InputEvent) -> void:
+		if (event is InputEventMouseButton or event is InputEventScreenTouch) and event.canceled:
+			_held_field_rally = "")
+	button.pressed.connect(func() -> void:
+		if _surface == "recruit" and _held_field_rally == destination:
+			_held_field_rally = ""
+			field_rally_requested.emit(destination))
+
+
+func show_field_rally_result(message: String, success: bool = false) -> void:
+	_field_rally_label.text = message
+	_field_rally_label.add_theme_color_override("font_color", KingdomTheme.TEAL if success else KingdomTheme.RUST)
+	_field_rally_until_msec = Time.get_ticks_msec() + 2500
 
 
 func layout_field_recruit(metrics: Dictionary) -> void:
@@ -705,6 +834,41 @@ func layout_field_recruit(metrics: Dictionary) -> void:
 			corner.y = minf(corner.y, float(metrics.viewport_height) + float(metrics.minimap_top) - 6.0)
 	_field_recruit.size = extent
 	_field_recruit.position = (corner - extent).round()
+	_layout_field_rally(metrics, right)
+	_layout_field_advice()
+
+
+func _layout_field_rally(metrics: Dictionary, right: float) -> void:
+	var left := float(metrics.minimap_right) + 4.0
+	var bottom := float(metrics.viewport_height) + float(metrics.selection_bottom)
+	var space := right - _field_dock_inset - 4.0 - left
+	var extent := _field_rally.get_combined_minimum_size()
+	# If Recruit rose above the dock, use the vacant strip underneath it.
+	# This leaves the center of even a short, notched battlefield playable.
+	var below := field_recruit_raised and space >= extent.x
+	extent.x = minf(space, 268.0) if below else 268.0
+	var font_size := 10 if extent.x < 232.0 else 11
+	if _field_rally_label.get_theme_font_size("font_size") != font_size:
+		_field_rally_label.add_theme_font_size_override("font_size", font_size)
+	var origin := _field_recruit.position - Vector2(0, extent.y + 4.0)
+	if below:
+		origin.x = clampf(origin.x, left, left + space - extent.x)
+		origin.y = bottom - extent.y - 4.0
+	elif not field_recruit_raised and field_roster_width.is_valid():
+		# Reserve the widest mixed roster seen this opening, even as fighters die.
+		_field_roster_reserve = maxf(_field_roster_reserve, field_roster_width.call())
+		var end := rail.position.x - 12.0 - _field_roster_reserve
+		if end - extent.x >= left:
+			origin.x = minf(origin.x, end - extent.x)
+		else:
+			origin.y -= CommandIcons.TARGET_SIZE + 4.0
+	_field_rally.size = extent
+	_field_rally.position = origin.round()
+
+
+## A finished producer can still be short on resources or population room.
+func has_field_producer(unit_type: int) -> bool:
+	return FIELD_ROLES.has(unit_type) and _field_offer(unit_type).building != null
 
 
 func _field_offer(unit_type: int) -> Dictionary:
@@ -736,6 +900,11 @@ func _field_offer(unit_type: int) -> Dictionary:
 
 
 func _refresh_field_recruit() -> void:
+	_refresh_field_advice()
+	if _field_rally_until_msec >= 0 and Time.get_ticks_msec() >= _field_rally_until_msec:
+		_field_rally_until_msec = -1
+		_field_rally_label.text = "Rally\nrecruits"
+		_field_rally_label.add_theme_color_override("font_color", KingdomTheme.GOLD)
 	for unit_type: int in _field_tiles:
 		var button: Button = _field_tiles[unit_type]
 		var offer := _field_offer(unit_type)
@@ -1009,11 +1178,16 @@ func set_surface(surface: String) -> void:
 	if surface == "recruit":
 		if changed:
 			_field_dock_inset = 0.0
+			_field_roster_reserve = 0.0
+			_field_rally_until_msec = 0
 		if _field_recruit == null:
 			_build_field_recruit()
 		_refresh_field_recruit()
 	if _field_recruit != null:
 		_field_recruit.visible = surface == "recruit"
+		_field_rally.visible = surface == "recruit"
+		if surface != "recruit":
+			_field_advice.hide()
 	_economy.visible = surface == "economy"
 	_army.visible = surface == "army"
 	if surface != "economy":
@@ -1026,6 +1200,7 @@ func set_surface(surface: String) -> void:
 	if panel.visible and _sheet_stale and not _snapshot.is_empty():
 		update_snapshot(_snapshot)
 	if changed:
+		_held_field_rally = ""
 		_clear_feedback()
 		_scroll.scroll_vertical = 0
 		_details_page = false
@@ -1872,6 +2047,9 @@ func get_visible_bounds() -> Array[Rect2]:
 		bounds.append(work_chip.get_global_rect())
 	if _field_recruit != null and _field_recruit.is_visible_in_tree():
 		bounds.append(_field_recruit.get_global_rect())
+		bounds.append(_field_rally.get_global_rect())
+		if _field_advice.visible:
+			bounds.append(_field_advice.get_global_rect())
 	if panel.is_visible_in_tree():
 		bounds.append(panel.get_global_rect())
 	return bounds
