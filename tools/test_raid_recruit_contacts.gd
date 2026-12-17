@@ -35,6 +35,27 @@ func _run() -> void:
 	await _frames(4)
 	await _contact(point, false)
 	_expect(queue.queue.is_empty() and ResourceManager.get_all_resources(0) == bank, "tray replacement cancels the old press")
+	# Recreate the raid after the canceled contact. Let both cards lay out at
+	# full width before the bell takes its slot, independent of director ticks.
+	var director := Garrison.get_director()
+	director.set_process(false)
+	for front: Dictionary in feedback.fronts:
+		front.last_hit = GameManager.game_time - feedback.FRONT_LIFETIME - 1.0
+	feedback._process(0.0)
+	_main._show_under_attack_alert("Town Center", home)
+	_main._show_under_attack_alert("Villager", home + Vector2(800, 0))
+	await _frames(4)
+	# Finish the bell's queued layout synchronously. No frame waits between
+	# retiring the old bounds and dispatching the press against the 300 ms guard.
+	var card: Button = feedback._buttons[1]
+	var wide := card.get_global_rect()
+	director._offer_raid_prompt()
+	var shifted := card.get_global_rect()
+	feedback._lane.notification(Container.NOTIFICATION_SORT_CHILDREN)
+	feedback._refresh()
+	var narrow := card.get_global_rect()
+	_expect(feedback.has_response(Garrison.RESPONSE_BELL) and narrow.size.x < wide.size.x, "the bell narrows the second alert")
+	_expect((wide.has_point(point) or shifted.has_point(point)) and not narrow.has_point(point), "second alert clears Levy at %s from %s / %s to %s" % [point, wide, shifted, narrow])
 	_expect(feedback._is_retired_target(point) and levy.get_global_rect().has_point(point), "the live Levy center lies under the previous alert width")
 	await _contact(point, true)
 	_expect(queue.queue.is_empty() and not feedback._blocked_contacts.has(-1), "fresh press reaches the live control without spending")
