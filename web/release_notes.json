@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "id": "2026-12-16-rally-recruits",
+      "date": "2026-12-16",
+      "version": "0.5.0-beta.12",
+      "title": "Rally the reinforcements",
+      "summary": "Choose where your next troops go and what to train when the fight turns.",
+      "changes": [
+        "Tap Recruit + → Rally recruits to send new troops toward Home, Sacred or your selected army’s current spot. That spot stays put when your army moves.",
+        "The order covers every military building you’ve already finished. Fighters in the field and villagers keep their orders.",
+        "When you see your troops fall to a unit that counters them, a hint suggests what to train next. Use the shortcut to recruit when available.",
+        "Your last battle taps won’t trigger a choice as the results fade in. The button for sending a private game log now says “Report a bug”."
+      ]
+    },
+    {
       "id": "2026-12-16-raid-orders",
       "date": "2026-12-16",
       "version": "0.5.0-beta.11",
