@@ -13,6 +13,8 @@ var _map: Node2D
 var _focus: Callable
 var _lane: VBoxContainer
 var _buttons: Array[Button] = []
+var _held_fronts: Dictionary = {}
+var _card_keys: Array[String] = ["", ""]
 var _site: Node2D
 var _last_interaction_bounds: Array[Rect2] = []
 var _last_ping_index: int = -1
@@ -39,19 +41,19 @@ func setup(hud: CanvasLayer, map: Node2D, focus: Callable) -> void:
 		button.custom_minimum_size = Vector2(0, 48)
 		button.focus_mode = Control.FOCUS_NONE
 		button.add_theme_font_size_override("font_size", 12)
-		# Slim side padding: the card keeps its two lines unclipped when a
-		# response plate takes the end of the column.
-		for state: String in ["normal", "hover", "pressed"]:
-			var card_style: StyleBoxFlat = KingdomTheme.button_style("secondary", state)
-			card_style.content_margin_left = 8.0
-			card_style.content_margin_right = 8.0
+		button.add_theme_font_override("font", KingdomTheme.FONT_MEDIUM)
+		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+			var card_style: StyleBoxFlat = KingdomTheme.button_style("secondary", "pressed" if state == "hover_pressed" else state)
+			card_style.set_content_margin_all(3.0)
+			if state == "normal":
+				card_style.bg_color = KingdomTheme.INK_PANEL
+				card_style.border_color = KingdomTheme.RUST
 			button.add_theme_stylebox_override(state, card_style)
-		button.add_theme_color_override("font_color", KingdomTheme.RUST)
+		button.add_theme_color_override("font_color", KingdomTheme.PARCHMENT)
+		button.button_down.connect(_hold_front.bind(index))
+		button.gui_input.connect(_check_cancel.bind(index))
 		button.pressed.connect(_view_front.bind(index))
-		button.button_down.connect(func() -> void:
-			if _hud.has_signal("world_gesture_cancel_requested"):
-				_hud.emit_signal("world_gesture_cancel_requested")
-		)
+		button.button_up.connect(func() -> void: _held_fronts.erase(index))
 		_lane.add_child(button)
 		_buttons.append(button)
 	_refresh()
@@ -247,11 +249,13 @@ func _refresh() -> void:
 		if button.visible:
 			var front: Dictionary = fronts[index]
 			var age: int = maxi(0, int(GameManager.game_time - float(front["last_hit"])))
-			var detail: String = "Under attack" if age < 3 else "%ds ago" % age
-			if int(front.get("losses", 0)) > 0:
-				detail = "%d losses here" % int(front["losses"])
-			button.text = "%s %d · %s\n%s · view" % [_front_kind(str(front["target"])), index + 1, str(front["target"]), detail]
-			button.tooltip_text = "Recent attack on your %s. View location without changing selection." % str(front["target"])
+			var losses: int = int(front.get("losses", 0))
+			var target: String = str(front["target"])
+			# Only measure and reshape on a change, not every frame of combat.
+			var key := "%s:%d:%d:%d" % [target, age, losses, floori(width)]
+			if _card_keys[index] != key:
+				_card_keys[index] = key
+				_set_card_copy(button, index, target, age, losses, floori(width))
 	_hud.call("set_battlefield_alerts_active", not fronts.is_empty())
 	var bounds: Array[Rect2] = get_visible_bounds()
 	if bounds != _last_interaction_bounds:
@@ -259,10 +263,55 @@ func _refresh() -> void:
 		interaction_bounds_changed.emit()
 
 
+func _set_card_copy(button: Button, index: int, target: String, age: int, losses: int, width: int) -> void:
+	var kind: String = _front_kind(target)
+	var heading := "%s %d · %s" % [kind, index + 1, target]
+	var when := "Under fire" if age < 3 else "%ds ago" % age
+	var lost := " · %d lost" % losses if losses > 0 else ""
+	var detail := when + lost + " · view"
+	button.accessibility_name = "%s. %s%s. Tap to view." % [heading, when, lost]
+	button.tooltip_text = "Recent attack on your %s. View location without changing selection." % target
+	var available: float = width - button.get_theme_stylebox("normal").get_minimum_size().x
+	var font: Font = button.get_theme_font("font")
+	var size_px: int = button.get_theme_font_size("font_size")
+	# At the management rail, a bell can leave only 94px for both lines.
+	if font.get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x > available:
+		heading = target if font.get_string_size(target, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x <= available else "%s %d" % [kind, index + 1]
+	if font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x > available:
+		detail = when + lost
+		if font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x > available:
+			detail = ("Hit now" if age < 3 else "%ds" % age) + lost
+		if font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x > available:
+			heading = ("Raid" if kind == "RAID" else "Fight") + (" now" if age < 3 else " %ds" % age)
+			detail = "%d lost" % losses if losses else "Tap to view"
+	button.text = heading + "\n" + detail
+
+
+func _hold_front(index: int) -> void:
+	if index < fronts.size():
+		var front: Dictionary = fronts[index]
+		_held_fronts[index] = {"front": front, "position": front["position"]}
+	if _hud.has_signal("world_gesture_cancel_requested"):
+		_hud.emit_signal("world_gesture_cancel_requested")
+
+
+func _check_cancel(event: InputEvent, index: int) -> void:
+	# Godot also emits pressed for a canceled emulated mouse release.
+	if index in _held_fronts and (event is InputEventMouseButton or event is InputEventScreenTouch) and event.canceled:
+		_held_fronts[index]["canceled"] = true
+
+
 func _view_front(index: int) -> void:
-	if index < fronts.size() and GameManager.current_state == GameManager.GameState.PLAYING:
-		_hud.call("close_secondary_surface")
-		_focus.call(fronts[index]["position"])
+	if GameManager.current_state != GameManager.GameState.PLAYING or index >= fronts.size():
+		return
+	# A third raid can reorder the lane under a finger. Preserve the down
+	# location; an activation without a pointer uses the current card.
+	var held: Dictionary = _held_fronts.get(index, {})
+	var front: Dictionary = held.get("front", fronts[index])
+	if held.get("canceled", false) or GameManager.game_time - float(front["last_hit"]) > FRONT_LIFETIME:
+		return
+	_hud.call("close_secondary_surface")
+	_focus.call(held.get("position", front["position"]))
 
 
 func get_visible_bounds() -> Array[Rect2]:
@@ -309,17 +358,51 @@ func _draw() -> void:
 	draw_arc(center, 23, 0, TAU, 32, color, 2.5, true)
 	draw_line(center + Vector2(-5, 12), center + Vector2(-5, -13), color, 3, true)
 	draw_colored_polygon(PackedVector2Array([center + Vector2(-4,-13),center + Vector2(13,-7),center + Vector2(-4,0)]), color)
-	var title: String = "SACRED SITE · enter ring"
-	if phase == "contested" or phase == "neutralizing":
-		title = "SACRED SITE · clock fading"
-	elif phase == "holding":
-		title = "SACRED SITE · " + ("defend" if owner == 0 else "enter to contest")
+	var title: String = _site_caption(status)
 	var font: Font = KingdomTheme.FONT_MEDIUM
 	var text_size: Vector2 = font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
-	var label_rect := Rect2(center + Vector2(-text_size.x * 0.5 - 6, 27), text_size + Vector2(12, 8))
-	label_rect.position.x = clampf(label_rect.position.x, safe.position.x, maxf(safe.position.x, safe.end.x - label_rect.size.x))
+	var label_rect := _site_caption_rect(center, safe, text_size + Vector2(12, 8))
+	if not safe.encloses(label_rect):
+		return
 	draw_style_box(KingdomTheme.panel_style(Color(KingdomTheme.INK, 0.95), color, 4), label_rect)
 	draw_string(font, label_rect.position + Vector2(6, 17), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, color)
+
+
+static func _site_caption(status: Dictionary) -> String:
+	const SITE := "SACRED SITE · "
+	var phase: String = str(status.get("phase", "neutral"))
+	var yours: bool = int(status.get("owner", -1)) == 0
+	var wake: int = ceili(float(status.get("wake_remaining", 0.0)))
+	if wake > 0:
+		if phase == "neutral":
+			return SITE + "capture for gold"
+		return SITE + "victory clock in %d:%02d" % [wake / 60, wake % 60]
+	if bool(status.get("draining", false)):
+		return SITE + ("your time fading" if yours else "rival’s time fading")
+	match phase:
+		"capturing":
+			var progress: int = floori(float(status.get("capture_progress", 0.0)) * 100.0)
+			return SITE + ("You" if yours else "Rival") + " · %d%%" % progress
+		"contested", "neutralizing":
+			var banked: bool = float(status.get("remaining", 0.0)) < float(status.get("total", 0.0))
+			if banked and int(status.get("match_mode", 0)) == SkirmishData.MatchMode.QUICK_CONTROL:
+				return SITE + "clock paused"
+			return SITE + ("contested" if phase == "contested" else "changing hands")
+		"unguarded":
+			return SITE + ("bring a fighter" if yours else "rival unguarded")
+		"holding":
+			if bool(status.get("clock_ticking", false)):
+				return SITE + ("defend" if yours else "enter to contest")
+			return SITE + ("yours" if yours else "rival holds")
+	return SITE + "enter ring"
+
+
+static func _site_caption_rect(center: Vector2, safe: Rect2, label_size: Vector2) -> Rect2:
+	var x := clampf(center.x - label_size.x * 0.5, safe.position.x, maxf(safe.position.x, safe.end.x - label_size.x))
+	var y := center.y + 27.0
+	if y + label_size.y > safe.end.y:
+		y = center.y - 27.0 - label_size.y
+	return Rect2(Vector2(x, y), label_size)
 
 
 ## Soldiers being hit is a battle you chose; workers, traders and buildings

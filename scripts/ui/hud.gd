@@ -275,6 +275,7 @@ var _sacred_site_label: Label = null
 var _sacred_site_panel: PanelContainer = null
 var _sacred_site_button: Button = null
 var _sacred_site_status: Dictionary = {}
+var _sacred_claim_falling: bool = false
 
 # Score label
 var _score_label: Label = null
@@ -2126,8 +2127,13 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 
 	if _sacred_site_panel:
 		_sacred_site_panel.visible = _sacred_chip_relevant() and standard_field_chrome_visible
-		var sacred_width: float = _sacred_chip_width()
-		var sacred_left: float = minf(top_bar.offset_right + 8.0, safe_area.end.x - 172.0 - sacred_width)
+		# Reserve the actual pause pill. The old speed button is no longer on
+		# this rail, and reserving it pushed the clock over the age button.
+		var sacred_left: float = top_bar.offset_right + 8.0
+		var sacred_width: float = minf(148.0, safe_area.end.x - PAUSE_PILL_SIZE.x - 16.0 - sacred_left)
+		var show_icon: bool = sacred_width >= 140.0
+		_sacred_site_button.icon = CommandIcons.get_icon("sacred") if show_icon else null
+		_sacred_site_label.offset_left = 34.0 if show_icon else 4.0
 		_sacred_site_panel.offset_left = sacred_left - viewport_size.x * 0.5
 		_sacred_site_panel.offset_right = _sacred_site_panel.offset_left + sacred_width
 		_sacred_site_panel.offset_top = metrics["safe_top"] + 4.0
@@ -5012,7 +5018,7 @@ func _create_sacred_site_label() -> void:
 	_sacred_site_panel.mouse_filter = Control.MOUSE_FILTER_PASS
 	_sacred_site_panel.visible = false
 	var chip_style := StyleBoxFlat.new()
-	chip_style.bg_color = KingdomTheme.INK_LIGHT
+	chip_style.bg_color = KingdomTheme.INK
 	chip_style.border_color = KingdomTheme.BORDER
 	chip_style.set_border_width_all(1)
 	chip_style.set_corner_radius_all(12)
@@ -5029,19 +5035,23 @@ func _create_sacred_site_label() -> void:
 	_sacred_site_label.name = "SacredSiteLabel"
 	_sacred_site_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_sacred_site_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_sacred_site_label.add_theme_font_size_override("font_size", 12)
+	_sacred_site_label.add_theme_font_override("font", KingdomTheme.FONT_MEDIUM)
+	_sacred_site_label.add_theme_font_size_override("font_size", 13)
 	_sacred_site_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_sacred_site_label.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_sacred_site_label.offset_right = -4.0
 	_sacred_site_button.add_child(_sacred_site_label)
 	root_ctrl.add_child(_sacred_site_panel)
 	CommandIcons.apply(_sacred_site_button, "sacred", "Sacred Site")
+	_sacred_site_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 
 
 func update_sacred_site_timer(player_id: int, remaining: float, total: float) -> void:
-	# Keep this API for HUD-only previews. Runtime feedback uses the site's
-	# authoritative phase, including holds paused by a contest or takeover.
+	# HUD-only previews simulate a live clock. Gameplay publishes its actual
+	# clock and phase independently, including the first frame after capture.
 	update_sacred_site_status({
 		"phase": "holding" if player_id >= 0 else "neutral",
+		"clock_ticking": player_id >= 0,
 		"owner": player_id,
 		"remaining": remaining,
 		"total": total,
@@ -5052,44 +5062,31 @@ func update_sacred_site_timer(player_id: int, remaining: float, total: float) ->
 func update_sacred_site_status(status: Dictionary) -> void:
 	if _sacred_site_label == null:
 		return
-	var first_status: bool = _sacred_site_status.is_empty() or int(_sacred_site_status.get("owner", -1)) != int(status.get("owner", -1))
 	var was_relevant: bool = _sacred_chip_relevant()
-	_sacred_site_status = status.duplicate()
-	if was_relevant != _sacred_chip_relevant():
-		first_status = true
 	var phase: String = str(status.get("phase", "neutral"))
-	var controlled: bool = int(status.get("owner", -1)) >= 0
-	# Whose clock it is must read at a glance: the owner's name leads the time.
-	var owner_word: String = "You" if int(status.get("owner", -1)) == 0 else "Rival"
-	var clock_text: String = "%s %s" % [owner_word, _sacred_clock(float(status.get("remaining", 0.0)))] if controlled else ""
-	if controlled and bool(status.get("draining", false)):
-		clock_text += " · fading"  # Round 2 E2: an unguarded or contested clock drains.
-	elif controlled and phase != "holding":
-		clock_text += " | |"
-	var wake_remaining: float = float(status.get("wake_remaining", 0.0))
-	if wake_remaining > 0.0 and phase not in ["contested", "neutralizing"]:
-		# Before 8:00 the chip counts down to the clock opening, not to a win.
-		clock_text = ("%s · opens %s" % [owner_word, _sacred_clock(wake_remaining)]) if controlled else "Opens %s" % _sacred_clock(wake_remaining)
-	var width_changed: bool = _sacred_site_label.text.length() != clock_text.length()
-	_sacred_site_label.text = clock_text
-	var labelled: bool = clock_text != ""
-	_sacred_site_label.offset_left = 28.0 if labelled else 0.0
-	_sacred_site_button.icon = CommandIcons.get_icon("sacred")
-	_sacred_site_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT if labelled else HORIZONTAL_ALIGNMENT_CENTER
-	_sacred_site_button.add_theme_constant_override("icon_max_width", 28)
-	_sacred_site_button.tooltip_text = _sacred_site_instructions(status)
 	var owner: int = int(status.get("owner", -1))
+	# Capture and its decay share one public phase. Compare only consecutive
+	# readings for the same claimant, never units hidden in the fog.
+	if phase != "capturing" or _sacred_site_status.get("phase") != phase or _sacred_site_status.get("owner") != owner:
+		_sacred_claim_falling = false
+	elif status.get("capture_progress") != _sacred_site_status.get("capture_progress"):
+		_sacred_claim_falling = float(status.get("capture_progress", 0.0)) < float(_sacred_site_status.get("capture_progress", 0.0))
+	_sacred_site_status = status.duplicate()
+	var clock_text := _sacred_site_status_line(status)
+	_sacred_site_label.text = clock_text
+	_sacred_site_button.accessibility_name = "Sacred Site. " + clock_text.replace("\n", ". ") + ". Tap to view."
+	_sacred_site_button.tooltip_text = _sacred_site_instructions(status)
 	var color := KingdomTheme.PARCHMENT
-	if phase in ["contested", "neutralizing"]:
-		color = KingdomTheme.RUST
+	if phase in ["contested", "neutralizing", "unguarded"]:
+		color = KingdomTheme.AMBER
 	elif owner == 0:
-		color = KingdomTheme.AMBER if phase == "unguarded" else KingdomTheme.TEAL
+		color = KingdomTheme.TEAL
 	elif owner == 1:
-		color = KingdomTheme.RUST
+		color = KingdomTheme.RUST.lightened(0.36)
 	_sacred_site_label.add_theme_color_override("font_color", color)
 	if _selection_kind == "sacred":
 		show_sacred_site_selection(status)
-	if first_status or width_changed:
+	if was_relevant != _sacred_chip_relevant():
 		_queue_mobile_layout_refresh()
 
 
@@ -5109,46 +5106,68 @@ func _sacred_chip_relevant() -> bool:
 	return float(_sacred_site_status.get("wake_remaining", 0.0)) <= SACRED_CHIP_LEAD_SECONDS
 
 
-## The chip fits its words: icon only while neutral and silent, wider for
-## "Rival · opens 6:44". The 112px floor keeps owned clocks where they were.
-func _sacred_chip_width() -> float:
-	if _sacred_site_label == null or _sacred_site_label.text == "":
-		return 48.0
-	var font: Font = _sacred_site_label.get_theme_font("font")
-	var text_width: float = font.get_string_size(_sacred_site_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _sacred_site_label.get_theme_font_size("font_size")).x
-	return clampf(text_width + 44.0, 112.0, 180.0)
-
-
+## The owner can also be a claimant. A capture percentage, a countdown to
+## opening and a countdown to victory describe three different things.
 func _sacred_site_status_line(status: Dictionary) -> String:
-	if int(status.get("match_mode", SkirmishData.MatchMode.STANDARD)) != SkirmishData.MatchMode.STANDARD:
+	var owner: int = int(status.get("owner", -1))
+	var side := "You" if owner == 0 else "Rival"
+	var race: bool = int(status.get("match_mode", SkirmishData.MatchMode.STANDARD)) == SkirmishData.MatchMode.QUICK_CONTROL
+	var phase: String = str(status.get("phase", "neutral"))
+	var percent := clampi(floori(float(status.get("capture_progress", 0.0)) * 100.0), 0, 100)
+	var title := "Neutral"
+	var action := "Tap to view"
+	match phase:
+		"capturing":
+			title = "%s claim %d%%" % ["Your" if owner == 0 else "Rival", percent]
+			action = "Stay in the ring" if owner == 0 else "Enter to contest"
+			if _sacred_claim_falling:
+				title = "%s · %d%% left" % [side, percent]
+				action = "Return to ring" if owner == 0 else "Take the site"
+		"contested":
+			title = side + " · contested" if owner >= 0 else "Contested"
+			action = "Clear the ring"
+		"neutralizing":
+			title = side + " · losing site"
+			action = "%d%% left" % percent
+		"unguarded":
+			title = side + " · no guard"
+			action = "Bring a fighter" if owner == 0 else "Take the site"
+		"waiting", "holding":
+			title = "You hold" if owner == 0 else "Rival holds"
+			action = "Clock paused"
+	var wake: float = float(status.get("wake_remaining", 0.0))
+	var remaining: float = float(status.get("remaining", 0.0))
+	if not race and wake > 0.0:
+		action = "Opens in " + _sacred_clock(wake)
+	elif phase == "holding" and owner >= 0 and bool(status.get("clock_ticking", false)):
+		title = ("You win in " if owner == 0 else "Rival wins in ") + _sacred_clock(remaining)
+		action = "Keep a fighter" if owner == 0 else "Enter to contest"
+	elif not race and bool(status.get("draining", false)):
+		# Count down the time still held, not the increasing time to victory.
+		action = _sacred_clock(float(status.get("total", 0.0)) - remaining) + " draining"
+	if race and owner in [0, 1] and phase in ["holding", "contested", "neutralizing"]:
 		var banks: Array = status.get("control_banks", [0.0, 0.0])
-		return "You %s · Enemy %s" % [_sacred_clock(float(banks[0])), _sacred_clock(float(banks[1]))]
-	var owner_name: String = "You" if int(status.get("owner", -1)) == 0 else "Enemy"
-	var remaining: int = maxi(0, ceili(float(status.get("remaining", 0.0))))
-	var remaining_text: String = "%d:%02d" % [int(remaining / 60.0), remaining % 60]
-	match str(status.get("phase", "neutral")):
-		"capturing": return "%s capturing · %d%%" % [owner_name, floori(float(status.get("capture_progress", 0.0)) * 100.0)]
-		"holding": return "%s win in %s" % [owner_name, remaining_text]
-		"waiting": return "%s hold · clock opens %s" % [owner_name, _sacred_clock(float(status.get("wake_remaining", 0.0)))]
-		"unguarded": return "%s %s fading" % [owner_name, remaining_text]
-		"contested": return "%s %s fading" % [owner_name, remaining_text]
-		"neutralizing": return "%s %s fading" % [owner_name, remaining_text]
-	return "Neutral · enter the ring"
+		action = _sacred_clock(floorf(float(banks[owner]))) + " banked"
+	return title + "\n" + action
 
 
 func _sacred_clock(seconds: float) -> String:
-	var whole_seconds: int = maxi(0, floori(seconds))
+	var whole_seconds: int = maxi(0, ceili(seconds))
 	return "%d:%02d" % [int(whole_seconds / 60.0), whole_seconds % 60]
 
 
+func _sacred_bank_summary(status: Dictionary) -> String:
+	var banks: Array = status.get("control_banks", [0.0, 0.0])
+	return "You %s · Enemy %s" % [_sacred_clock(floorf(float(banks[0]))), _sacred_clock(floorf(float(banks[1])))]
+
+
 func _sacred_site_instructions(status: Dictionary) -> String:
-	var total_seconds: int = maxi(0, ceili(float(status.get("total", 0.0))))
-	var total_text: String = "%d:%02d" % [int(total_seconds / 60.0), total_seconds % 60]
 	var mode: int = int(status.get("match_mode", SkirmishData.MatchMode.STANDARD))
-	if mode != SkirmishData.MatchMode.STANDARD:
-		var scoring_rule: String = "Contests pause scoring. Clear the ring to resume."
-		return "Any living unit can capture. Bank %s of Sacred control to win; each side keeps its earned time across captures. %s Barracks, Range and Stable cost 100 wood; Feudal costs 250 food / 125 gold." % [total_text, scoring_rule]
-	return "Destroy every enemy Town Center to win. The Sacred Site is the late tiebreaker: any living unit, including Scouts and villagers, can capture it, and the owner earns gold from the start. Its victory clock opens at %s. Keep an armed fighter inside your owned ring with no enemies to advance the %s clock. Leaving the ring, or letting an enemy in, drains the held time; losing the site resets it." % [_sacred_clock(SkirmishData.SACRED_VICTORY_WAKE_SECONDS), total_text]
+	var total := _sacred_clock(float(status.get("total", SkirmishData.get_sacred_target(mode))))
+	var headline := _sacred_site_status_line(status).replace("\n", " · ")
+	if mode == SkirmishData.MatchMode.QUICK_CONTROL:
+		return "%s\nBanked time · %s\n\nBank %s to win. Any unit can capture. Control keeps scoring even if you leave. Contests and takeovers pause scoring. Both sides keep their bank when the site changes hands." % [headline, _sacred_bank_summary(status), total]
+	return "%s\n\nScouts, villagers and fighters can capture. Uncontested control pays gold. Scoring opens at %s. Keep a fighter inside and enemies out for %s to win. An unguarded or contested site loses earned time. Losing the site resets it." % [headline, _sacred_clock(SkirmishData.SACRED_VICTORY_WAKE_SECONDS), total]
 
 
 func show_sacred_site_selection(status: Dictionary) -> void:
@@ -5168,19 +5187,29 @@ func show_sacred_site_selection(status: Dictionary) -> void:
 	var phase: String = str(status.get("phase", "neutral"))
 	_set_selection_meter_color(KingdomTheme.RUST if int(status.get("owner", -1)) == 1 else KingdomTheme.TEAL)
 	var owner_name: String = "You" if int(status.get("owner", -1)) == 0 else "Enemy"
-	var remaining: int = maxi(0, ceili(float(status.get("remaining", 0.0))))
-	var clock: String = "%d:%02d" % [int(remaining / 60.0), remaining % 60]
-	match phase:
-		"capturing": selection_details.text = "%s %d%%\n%s" % [owner_name, floori(float(status.get("capture_progress", 0.0)) * 100.0), "Stay in ring" if int(status.get("owner", -1)) == 0 else "Enter to contest"]
-		"holding": selection_details.text = "%s · %s\n%s" % [owner_name, clock, "Keep a fighter" if int(status.get("owner", -1)) == 0 else "Enter to drain"]
-		"unguarded": selection_details.text = "%s %s fading\n%s" % [owner_name, clock, "Bring a fighter" if int(status.get("owner", -1)) == 0 else "No enemy fighter"]
-		"waiting": selection_details.text = "%s · gold\nClock opens %s" % [owner_name, _sacred_clock(float(status.get("wake_remaining", 0.0)))]
-		"contested": selection_details.text = "Contested\nClear enemies"
-		"neutralizing": selection_details.text = "Disrupted\nStay in ring"
-		_: selection_details.text = "Neutral\nEnter ring"
-	if int(status.get("match_mode", SkirmishData.MatchMode.STANDARD)) != SkirmishData.MatchMode.STANDARD:
-		selection_details.text = "%s\nBank %s · %s" % [_sacred_site_status_line(status), _sacred_clock(float(status.get("total", 240.0))), phase.capitalize()]
-	selection_details.tooltip_text = _sacred_site_instructions(status)
+	var mode: int = int(status.get("match_mode", SkirmishData.MatchMode.STANDARD))
+	if mode == SkirmishData.MatchMode.QUICK_CONTROL:
+		var target := _sacred_clock(float(status.get("total", SkirmishData.get_sacred_target(mode))))
+		selection_details.text = "%s\nBank %s · %s" % [_sacred_bank_summary(status), target, phase.capitalize()]
+	elif float(status.get("wake_remaining", 0.0)) > 0.0 or _sacred_claim_falling:
+		selection_details.text = _sacred_site_status_line(status)
+	else:
+		match phase:
+			"capturing": selection_details.text = "%s %d%%\n%s" % [owner_name, capture_percent, "Stay in ring" if int(status.get("owner", -1)) == 0 else "Enter to contest"]
+			"holding":
+				if bool(status.get("clock_ticking", false)):
+					var clock := _sacred_clock(float(status.get("remaining", 0.0)))
+					selection_details.text = "%s · %s\n%s" % [owner_name, clock, "Keep a fighter" if int(status.get("owner", -1)) == 0 else "Enter to contest"]
+				else:
+					selection_details.text = _sacred_site_status_line(status)
+			"unguarded": selection_details.text = "%s · no guard\n%s" % [owner_name, "Bring a fighter" if int(status.get("owner", -1)) == 0 else "Take the site"]
+			"contested": selection_details.text = "Contested\nClear enemies"
+			"neutralizing": selection_details.text = "Disrupted\nStay in ring"
+			"neutral": selection_details.text = "Neutral\nEnter ring"
+			_: selection_details.text = _sacred_site_status_line(status)
+	selection_details.tooltip_text = selection_name.tooltip_text
+	if _secondary_surface == SecondarySurface.INFO and _info_title.text == _selection_full_name:
+		_info_body.text = selection_details.tooltip_text
 	if first_selection:
 		_queue_mobile_layout_refresh()
 
@@ -5686,6 +5715,8 @@ func show_card_information(info: Dictionary) -> void:
 
 
 func _selection_information() -> Dictionary:
+	if _selection_kind == "sacred":
+		return {"title": _selection_full_name, "body": selection_details.tooltip_text}
 	var lines: PackedStringArray = []
 	if not _selection_meter_information.is_empty():
 		lines.append(_selection_meter_information)
