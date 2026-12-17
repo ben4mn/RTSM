@@ -203,17 +203,23 @@ func _draw() -> void:
 		var points := PackedVector2Array()
 		for point: Vector2 in world_points:
 			points.append(to_local(point))
-		var color: Color = ATTACK_COLOR if route["mode"] == "attack" else (WORK_COLOR if route["mode"] == "work" else MOVE_COLOR)
-		color.a = 0.55 * float(route.get("opacity", 1.0))
+		var attack: bool = route["mode"] == "attack"
+		var opacity: float = route["opacity"]
+		var color: Color = VFX.MARCH_COLOR if attack else (WORK_COLOR if route["mode"] == "work" else MOVE_COLOR)
+		color.a = 0.55 * opacity
 		# One continuous stroke avoids restarting a dash at every tiny A*
 		# segment, which made the same route look jagged at different zooms.
 		if points.size() >= 2:
 			draw_polyline(points, color, 1.25 / zoom, true)
-		_draw_destination(to_local(route["destination"]), color, zoom, route["mode"] == "attack")
+		var destination := to_local(route["destination"])
+		if attack:
+			VFX.draw_march_marker(self, destination, 0.75 / zoom, opacity)
+		else:
+			_draw_destination(destination, color, zoom)
 		# Engagement temporarily replaces the live route with a chase. Keep the
 		# attack-move goal marked so the player knows where troops will resume.
 		if (route["order_destination"] as Vector2).distance_to(route["destination"]) > 8.0:
-			_draw_destination(to_local(route["order_destination"]), color, zoom, true)
+			VFX.draw_march_marker(self, to_local(route["order_destination"]), 0.75 / zoom, opacity)
 		# A direction arrow near the next waypoint distinguishes the start from
 		# the destination without covering the selected unit's feet.
 		if points.size() < 2:
@@ -329,11 +335,7 @@ func _draw_queued_destinations(zoom: float) -> void:
 			draw_set_transform(Vector2.ZERO)
 
 
-func _draw_destination(destination: Vector2, color: Color, zoom: float, attack: bool) -> void:
+func _draw_destination(destination: Vector2, color: Color, zoom: float) -> void:
 	draw_circle(destination, 9.0 / zoom, Color(0.04, 0.10, 0.12, color.a * 0.7))
 	draw_arc(destination, 7.0 / zoom, 0.0, TAU, 24, color, 2.0 / zoom, true)
-	if attack:
-		draw_line(destination + Vector2(-3, -3) / zoom, destination + Vector2(3, 3) / zoom, color, 1.5 / zoom, true)
-		draw_line(destination + Vector2(-3, 3) / zoom, destination + Vector2(3, -3) / zoom, color, 1.5 / zoom, true)
-	else:
-		draw_circle(destination, 2.5 / zoom, color)
+	draw_circle(destination, 2.5 / zoom, color)
