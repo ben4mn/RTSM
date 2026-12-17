@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-select-half",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.25",
+      "title": "Select half your army",
+      "summary": "Select two or more fighters, tap More, then choose Select half. Your next order goes only to those still selected.",
+      "changes": [
+        "The button shows how many fighters you’ll select. After you tap, it shows how many are selected and how many are left out.",
+        "Select half splits each troop type as evenly as possible, favoring fighters outside the Sacred Site ring and those with more health.",
+        "Villagers reuse danger checks when choosing shelter during a raid.",
+        "Both players should refresh the game before playing online."
+      ]
+    },
+    {
       "id": "2026-12-17-army-taps",
       "date": "2026-12-17",
       "version": "0.5.0-beta.24",
