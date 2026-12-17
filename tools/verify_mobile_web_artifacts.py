@@ -9,6 +9,7 @@ import json
 import os
 import re
 import stat
+import struct
 import sys
 import zipfile
 from html.parser import HTMLParser
@@ -17,6 +18,9 @@ from pathlib import Path
 from package_mobile_web_pwa import png_dimensions
 
 
+# Reviewed CC0 provenance. A change to the credits requires a new review.
+AUDIO_MANIFEST_PATH = b"assets/audio/identity/manifest.json"
+AUDIO_MANIFEST_SHA256 = "9cc5097ac09a10a253cd8b6a9a85ea35cf9ceebaaf6328b3709794045a5cce76"
 MANIFEST_LINE = re.compile(r"^([0-9a-f]{64})  \./(.+)$")
 URL_PATTERN = re.compile(rb"https?://[^\x00-\x20\"'<>\\]+", re.IGNORECASE)
 ALLOWED_URL_PREFIXES = (
@@ -168,27 +172,73 @@ def installed_template_archive(template_version: str) -> Path:
     return data_root / "export_templates" / template_version / "web_nothreads_release.zip"
 
 
+def audio_manifest_span(pack: bytes) -> tuple[int, int] | None:
+    """Locate the reviewed entry in a standalone Godot v3 Web pack."""
+    if AUDIO_MANIFEST_PATH not in pack:
+        return None
+    # Godot FileAccessPack reads a relative file base and a trailing directory.
+    # Never infer provenance from a bare copy of the JSON or from its hosts.
+    header = struct.Struct("<4sI12xIQQ")
+    entry = struct.Struct("<QQ16xI")  # Relative offset, size, skip MD5, flags.
+    if len(pack) < header.size:
+        raise VerificationError("truncated pack header")
+    magic, version, flags, base, directory = header.unpack_from(pack)
+    if (magic, version, flags) != (b"GDPC", 3, 2) or not header.size <= base <= directory <= len(pack) - 4:
+        raise VerificationError("unsupported pack directory")
+    count, = struct.unpack_from("<I", pack, directory)
+    cursor = directory + 4
+    reviewed = None
+    others = []
+    for _ in range(count):
+        if cursor + 4 > len(pack):
+            raise VerificationError("truncated pack directory")
+        length, = struct.unpack_from("<I", pack, cursor)
+        cursor += 4
+        if not length or cursor + length + entry.size > len(pack):
+            raise VerificationError("invalid pack path length")
+        name = pack[cursor:cursor + length].rstrip(b"\0")
+        cursor += length
+        offset, size, file_flags = entry.unpack_from(pack, cursor)
+        cursor += entry.size
+        start = base + offset
+        end = start + size
+        if file_flags or end > directory:
+            raise VerificationError("invalid pack file extent")
+        if name == AUDIO_MANIFEST_PATH:
+            if reviewed is not None or hashlib.sha256(pack[start:end]).hexdigest() != AUDIO_MANIFEST_SHA256:
+                raise VerificationError("duplicate or unreviewed audio manifest")
+            reviewed = (start, end)
+        elif size:
+            others.append((start, end))
+    if reviewed and any(start < reviewed[1] and end > reviewed[0] for start, end in others):
+        raise VerificationError("overlapping audio manifest")
+    return reviewed
+
+
 def scan_content(root: Path) -> dict[str, int]:
     corpus = b""
     pem_header_non_wasm = 0
     unexpected_urls: set[bytes] = set()
     dev_symbols = 0
-    stock_wasm_template_match = int(sha256(root / "index.wasm") == installed_template_wasm_sha(root))
+    wasm_path = root / "index.wasm"
+    stock_wasm_template_match = int(sha256(wasm_path) == installed_template_wasm_sha(root))
     for path in regular_files(root):
         payload = path.read_bytes()
         corpus += payload + b"\n"
-        if path.name != "index.wasm":
+        if path != wasm_path:
             pem_header_non_wasm += len(PEM_HEADER_PATTERN.findall(payload))
-        if path.name != "index.wasm" or not stock_wasm_template_match:
+        if path != wasm_path or not stock_wasm_template_match:
             allowed_prefixes = ALLOWED_URL_PREFIXES
             if path.name == "kingdom_company_v2.png":
                 allowed_prefixes += COMPANY_CREDENTIAL_URL_PREFIXES
-            unexpected_urls.update(
-                url
-                for url in URL_PATTERN.findall(payload)
-                if url.lower() not in ALLOWED_EXACT_URLS
-                and not any(url.lower().startswith(prefix.lower()) for prefix in allowed_prefixes)
-            )
+            # Only the URL check is scoped. All other scans see every byte.
+            reviewed = audio_manifest_span(payload) if path == root / "index.pck" else None
+            for match in URL_PATTERN.finditer(payload):
+                if reviewed and reviewed[0] <= match.start() and match.end() <= reviewed[1]:
+                    continue
+                url = match.group().lower()
+                if url not in ALLOWED_EXACT_URLS and not any(url.startswith(prefix.lower()) for prefix in allowed_prefixes):
+                    unexpected_urls.add(match.group())
         if path.name not in {"CONTENT_AUDIT.txt", "SOURCE_SHA256SUMS.txt", "SHA256SUMS.txt"}:
             dev_symbols += len(DEV_SYMBOL_PATTERN.findall(payload))
     return {
