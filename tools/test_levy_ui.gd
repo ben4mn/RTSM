@@ -1,13 +1,13 @@
 extends "res://tools/test_field_counter.gd"
 ## Replay the 08:33 wood shortage in a funded, frozen Main scene. Selection,
 ## GUI contacts, orders, reservations, receipts and refunds are live.
-const OFFER := "Levy Warrior · 200 food · Tap to train"
 var _queue: ProductionQueue
 var _requests := 0
 
 
 func _run() -> void:
 	AudioManager.set_all_enabled(false)
+	GameManager.hold_shortcuts_enabled = true
 	Input.emulate_mouse_from_touch = true
 	for phone: Vector2i in [Vector2i(667, 375), Vector2i(844, 390)]:
 		for scale: float in [1.0, 1.15]:
@@ -22,21 +22,16 @@ func _run() -> void:
 			_hud.building_action_requested.connect(func(_b: Node2D, action: String) -> void:
 				if action == EmergencyLevy.ACTION:
 					_requests += 1)
-			await _check_field_offer(scale == 1.0)
+			await _check_field_levy(scale == 1.0)
 			await _check_barracks()
 			await _tear_down_match()
 	_finish("levy_ui")
 
 
-func _check_field_offer(open_tray: bool) -> void:
-	var troops: Array[Node2D] = []
-	if open_tray:
-		troops.append(_troop(WARRIOR, 0, _barracks.global_position + Vector2(130, 0)))
-		_selection.select_many(troops)
-		await _frames(4)
-		await _button(_hud.get("_unit_recruit_button"))
-	else:
-		_selection.deselect_all()
+func _check_field_levy(with_advice: bool) -> void:
+	var troop := _troop(WARRIOR, 0, _barracks.global_position + Vector2(130, 0))
+	_selection.select_single(troop)
+	await _frames(4)
 	_lane.clear()
 	ResourceManager.initialize_player(0, {"food": 210, "wood": 5, "gold": 334})
 	GameManager.game_time = 513.0
@@ -45,47 +40,60 @@ func _check_field_offer(open_tray: bool) -> void:
 	_main._show_under_attack_alert("Villager", home + Vector2(800, 0))
 	_hud.show_notification("Under attack", Color.WHITE, 8.0)
 	_controller.call("_refresh", true)
-	_expect(_lane.current_text() == "Under attack", "offer yields to active messages")
-	if open_tray:
-		_summary([[CAVALRY, WARRIOR, 8]])
-		_expect(_overview._field_advice.is_visible_in_tree(), "counter advice active beside the raid controls")
+	_expect(_lane.current_text() == "Under attack", "attack messages undisturbed")
+	_lane.clear()
+	for index: int in 3:
+		_controller.call("_refresh", true)
+	_expect(_lane.current_text().is_empty(), "no unsolicited field offer")
 	var camera: Vector2 = _map.camera.position
 	var bank := ResourceManager.get_all_resources(0)
 	var reserved := GameManager.get_reserved_population(0)
-	_lane.dismiss("Under attack")
-	_controller.call("_refresh", true)
-	await _frames(3)
-	var pill := _counter_pill(OFFER, true)
-	if pill == null:
-		return
-	var point := pill.get_global_rect().get_center()
-	print("LEVY_OFFER ", _profile, " safe=", _hud.get_world_safe_rect(), " button=", pill.get_global_rect(), " tray=", open_tray)
-	await _contact(point, true)
-	await get_tree().create_timer(0.6).timeout
-	await _contact(point, false)
-	_expect(_requests == 0 and ResourceManager.get_all_resources(0) == bank, "press during arrival stays inert after settling")
-	await get_tree().create_timer(0.4).timeout
-	_controller.call("_refresh", true)
+	await _button(_hud.get("_unit_recruit_button"))
 	await _frames(4)
-	await get_tree().create_timer(0.55).timeout
+	var levy := _overview._field_levy
+	var normal: Button = _overview._field_tiles[WARRIOR]
+	var targets := _field_targets(_overview._field_tiles)
+	var target := levy.get_global_rect()
+	var point := target.get_center()
+	_check_geometry(_overview._field_recruit, _overview._field_tiles)
+	_expect(levy.is_visible_in_tree() and not levy.disabled and target.size.x >= 48 and target.size.y >= 48, "ready field Levy")
+	_expect(_overview._field_recruit.get_global_rect().encloses(target) and _hud.get_world_safe_rect().encloses(target), "levy inside tray and safe area")
+	_expect(levy.get_node("TileName").text == "Levy" and levy.get_node("TileCosts/food/Amount").text == "200" and levy.get_node("TileCosts").is_visible_in_tree(), "readable field Levy price")
+	for button: Button in _overview._field_recruit.find_children("*", "Button", true, false):
+		_expect(button == levy or not button.get_global_rect().intersects(target), "separate from " + button.name)
+		var label := button.get_node_or_null("TileStatus") as Label
+		if label != null and label.is_visible_in_tree():
+			var font := label.get_theme_font("font")
+			_expect(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x <= button.size.x, "unclipped " + label.text)
+	if with_advice:
+		_summary([[CAVALRY, WARRIOR, 8]])
+		await _frames(4)
+		_expect(_overview._field_advice.is_visible_in_tree() and not _overview._field_advice.get_global_rect().intersects(target), "counter advice alongside levy")
+	_lane.clear()
+	_expect(normal.disabled and normal.is_visible_in_tree(), "normal field price remains blocked")
+	await _tap(normal.get_global_rect().get_center())
+	_expect(_requests == 0 and _queue.queue.is_empty(), "normal Warrior never buys a levy")
 	await _contact(point, true)
 	await _contact(point, false, true)
 	await _contact(point, true)
 	await _contact(point + Vector2(0, 70), false)
-	_expect(_requests == 0 and _lane.current_text() == OFFER, "cancelled and outside releases keep the offer")
-	if open_tray:
-		var normal: Button = _overview._field_tiles[WARRIOR]
-		_expect(normal.disabled and normal.is_visible_in_tree(), "normal field price remains blocked")
-		await _tap(normal.get_global_rect().get_center())
-		_expect(_requests == 0 and _queue.queue.is_empty(), "normal Warrior never buys a levy")
+	await _inspect_levy(levy)
+	_expect(_requests == 0 and ResourceManager.get_all_resources(0) == bank, "canceled, outside and held contacts never buy")
 	await _contact(point, true)
-	ResourceManager.add_resource(0, "wood", 5)
+	ResourceManager.add_resource(0, "wood", 75)
 	await _contact(point, false)
 	_expect(_requests == 0 and _queue.queue.is_empty(), "release checks live wood before the next survey")
-	ResourceManager.initialize_player(0, bank)
 	_controller.call("_refresh", true)
 	await _frames(4)
-	await get_tree().create_timer(0.55).timeout
+	_expect(levy.disabled and levy.get_global_rect() == target and _field_targets(_overview._field_tiles) == targets, "wood return never moves prices")
+	_expect(not normal.disabled and normal.get_node("TileCosts").is_visible_in_tree(), "normal Warrior available at catalog price")
+	await _tap(point)
+	_expect(_requests == 0 and _queue.queue.is_empty() and _orders == 0 and _overview._field_recruit.visible, "late tap on disabled Levy cannot buy, dismiss or issue a world order")
+	await _contact(point, true)
+	ResourceManager.initialize_player(0, bank)
+	_controller.call("_refresh", true)
+	await _contact(point, false)
+	_expect(_requests == 0 and _queue.queue.is_empty(), "press while disabled cannot turn into purchase")
 	await _contact(point, true)
 	_expect(_requests == 0 and ResourceManager.get_all_resources(0) == bank, "no spending on press")
 	await _contact(point, false)
@@ -94,7 +102,8 @@ func _check_field_offer(open_tray: bool) -> void:
 	_expect(_requests == 1 and _queue.queue == [WARRIOR] and _queue.get_paid_cost(0) == EmergencyLevy.COST, "matching release issues one ordinary Warrior at the advertised price")
 	_expect(ResourceManager.get_all_resources(0) == {"food": 10, "wood": 5, "gold": 334} and GameManager.get_reserved_population(0) == reserved + 1, "one 200-food debit and one reservation")
 	_expect(_lane.current_text().contains("queued for 200 food"), "confirmed field receipt")
-	_expect(_selection.selected == troops and _map.camera.position == camera and (_overview._field_recruit != null and _overview._field_recruit.visible) == open_tray, "selection, camera and field tray preserved")
+	_expect(_selection.selected == [troop] and _map.camera.position == camera and _overview._field_recruit.visible, "selection, camera and field tray preserved")
+	_expect(levy.disabled and levy.get_global_rect() == target and _field_targets(_overview._field_tiles) == targets, "busy field tile stays put")
 	_hud.close_secondary_surface()
 	await _frames(4)
 	await _button(_overview.rail.get_node("ArmyButton"))
@@ -108,6 +117,16 @@ func _check_field_offer(open_tray: bool) -> void:
 	_expect(_queue.queue.is_empty() and ResourceManager.get_all_resources(0) == bank and GameManager.get_reserved_population(0) == reserved, "refund releases exactly the amount paid")
 	_expect(row.paid.text == "Refunded 200 food", "no catalog-cost refund shown")
 	_hud.close_secondary_surface()
+	await _frames(4)
+
+
+func _inspect_levy(button: Button) -> void:
+	var hold := button.get_meta("hud_hold_control") as HUDHoldControl
+	var point := button.get_global_rect().get_center()
+	await _contact(point, true)
+	await get_tree().create_timer(0.55).timeout
+	_expect(hold.has_node("HoldInfo") and "200 food" in hold.get_info().body and "20 wood" in hold.get_info().body, "hold shows price and wood limit")
+	await _contact(point, false)
 	await _frames(4)
 
 
@@ -127,6 +146,8 @@ func _check_barracks() -> void:
 	_expect(levy.get_node("TileName").text == "Levy" and levy.get_node("TileCosts/food/Amount").text == "200" and levy.get_node("TileCosts").is_visible_in_tree(), "readable Levy and price")
 	await _tap(normal.get_global_rect().get_center())
 	_expect(_requests == 1 and _queue.queue.is_empty(), "Barracks Warrior keeps its catalog price")
+	await _inspect_levy(levy)
+	_expect(_requests == 1 and _queue.queue.is_empty(), "Barracks hold only inspects")
 	await _button(levy)
 	_expect(_requests == 2 and _queue.get_paid_cost(0) == EmergencyLevy.COST, "Barracks order uses same price")
 	_expect(levy.disabled and levy.get_global_rect() == target, "busy tile stays put")

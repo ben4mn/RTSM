@@ -66,6 +66,10 @@ static func _at_fighter_limit(main: Node, player_id: int) -> bool:
 	return false
 
 
+static func details(player_id: int) -> String:
+	return "From Feudal, an idle Barracks can train one for %d food when you have less than %d wood and fewer than %d fighters, including queued troops. Uses one population slot." % [FOOD_COST, wood_limit(player_id), FIGHTER_LIMIT]
+
+
 static func _actions(building: BuildingBase, player_id: int) -> Array:
 	if building.building_type != BuildingData.BuildingType.BARRACKS or building.state != BuildingBase.State.ACTIVE or GameManager.get_player_age(player_id) < 2:
 		return []
@@ -76,7 +80,7 @@ static func _actions(building: BuildingBase, player_id: int) -> Array:
 		"time": stats.build_time, "progress": -1.0,
 		"disabled_reason": blocked_reason(building, player_id),
 		"desc": "Train one %s for food alone." % stats.name,
-		"details": "From Feudal, an idle Barracks can train one for %d food when you have less than %d wood and fewer than %d fighters, including queued troops. Uses one population slot." % [FOOD_COST, wood_limit(player_id), FIGHTER_LIMIT],
+		"details": details(player_id),
 	}]
 
 

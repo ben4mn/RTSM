@@ -4924,51 +4924,6 @@ func dismiss_notification(text: String) -> void:
 		_notification_container.dismiss(text)
 
 
-# A field purchase must never inherit the tap intended for a fading message
-# or for the ground underneath it. Reserve the contact, then check that the
-# same offer was already readable on press and is still valid on release.
-const LEVY_SETTLE_MSEC := 500
-var _levy_barracks: BuildingBase
-var _levy_text := ""
-var _levy_ready_at := 0
-var _levy_press_valid := false
-
-
-func update_levy_offer(barracks: BuildingBase) -> void:
-	if not _levy_text.is_empty():
-		if is_instance_valid(barracks) and barracks == _levy_barracks and _counter_field_available() and _notification_container.is_showing(_levy_text):
-			return
-		_retire_levy_offer()
-	if not is_instance_valid(barracks) or not _counter_field_available() or _notification_container.visible_count() > 0:
-		return
-	_levy_barracks = barracks
-	_levy_ready_at = Time.get_ticks_msec() + LEVY_SETTLE_MSEC
-	_levy_text = "Levy %s · %d food · Tap to train" % [UnitData.get_unit_name(UnitData.UnitType.INFANTRY, 0), EmergencyLevy.FOOD_COST]
-	_notification_container.push(_levy_text, KingdomTheme.AMBER, 20.0, _order_levy, -1, Callable(), true, _begin_levy)
-
-
-func _retire_levy_offer() -> void:
-	dismiss_notification(_levy_text)
-	_levy_text = ""
-	_levy_barracks = null
-	_levy_press_valid = false
-
-
-func _begin_levy() -> void:
-	world_gesture_cancel_requested.emit()
-	_levy_press_valid = Time.get_ticks_msec() >= _levy_ready_at and _counter_field_available() \
-		and is_instance_valid(_levy_barracks) and EmergencyLevy.blocked_reason(_levy_barracks, 0).is_empty()
-
-
-func _order_levy() -> void:
-	if not _levy_press_valid or not _counter_field_available() or not _notification_container.is_showing(_levy_text):
-		return
-	var barracks := _levy_barracks
-	_retire_levy_offer()
-	if is_instance_valid(barracks) and EmergencyLevy.blocked_reason(barracks, 0).is_empty():
-		building_action_requested.emit(barracks, EmergencyLevy.ACTION)
-
-
 ## Only the strongest witnessed matchup reaches the field. A change of leader
 ## at the same count can expose old losses, so require a new high and offer
 ## each counter at most once. Keep waiting offers out of the lane's long queue.
@@ -5051,8 +5006,6 @@ func _refresh_notification_visibility() -> void:
 	# the status line, and the lane returns (lifetimes kept) once it is placed.
 	_notification_container.visible = not sheet_open and _ui_modal_state == UIModalState.NONE and not _placement_mode_active
 	_refresh_advisory_hold()
-	if not _levy_text.is_empty() and not _counter_field_available():
-		_retire_levy_offer()
 	if not _counter_offer.is_empty() and not _counter_offer.text.is_empty():
 		if not _counter_field_available() or (_counter_offer.recruit and _secondary_surface == SecondarySurface.RECRUIT):
 			_retire_counter_offer()
@@ -6378,6 +6331,8 @@ func setup_strategy_overview() -> StrategyOverview:
 		close_secondary_surface()
 		find_army_pressed.emit())
 	_strategy_overview.idle_requested.connect(_on_idle_villager_pressed)
+	_strategy_overview.levy_requested.connect(func(building: BuildingBase) -> void:
+		building_action_requested.emit(building, EmergencyLevy.ACTION))
 	# Round 2 B: the Research page starts techs through the same context-action
 	# route as a building's own card (solo and online).
 	_strategy_overview.research_requested.connect(func(building: Node2D, research_id: String) -> void:

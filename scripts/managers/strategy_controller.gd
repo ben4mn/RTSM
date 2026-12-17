@@ -162,7 +162,6 @@ func _refresh(periodic: bool = false) -> void:
 	var queued_workers: int = 0
 	var refund_food: int = 0
 	var active_worker_producer: bool = false
-	var levy_barracks: BuildingBase = null
 	for entry: Variant in (_main.get("_player_buildings") as Array)[0]:
 		if not is_instance_valid(entry) or not entry is BuildingBase or entry.player_owner != 0 or entry.state == BuildingBase.State.DESTROYED:
 			continue
@@ -171,8 +170,6 @@ func _refresh(periodic: bool = false) -> void:
 		var queue := building.get_production_queue() as ProductionQueue
 		if queue == null or building.trainable_units.is_empty():
 			continue
-		if levy_barracks == null and building.building_type == BuildingData.BuildingType.BARRACKS and EmergencyLevy.blocked_reason(building, 0).is_empty():
-			levy_barracks = building
 		var paid: Array[String] = []
 		for index: int in queue.queue.size():
 			var unit_type: int = queue.queue[index]
@@ -268,7 +265,6 @@ func _refresh(periodic: bool = false) -> void:
 	var _pq: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	var snapshot: Dictionary = {"traders": traders.size(), "waiting_traders": waiting_traders, "has_trade": has_trade, "workers": workers, "military": military, "fighters": fighters, "producers": producers, "population_text": population_text, "groups": groups, "group_icons": group_icons, "group_has_buildings": group_has_buildings, "selection_count": selection_count, "selected_military": selected_military, "selected_fighters": selected_fighters, "economy": economy, "economy_facts": economy_facts, "battle_lesson": battle_lesson, "food_attention_ready": _update_food_attention(own_workers.size(), int(workers.food), int(workers.recovering)), "food_low_attention_ready": _update_food_low_attention(economy, int(workers.recovering)), "can_plan_farm": available_builders > 0 and farm_missing.is_empty(), "farm_blocker": farm_blocker, "can_plan_barracks": available_builders > 0 and barracks_missing.is_empty(), "barracks_blocker": barracks_blocker}
 	_overview.update_snapshot(snapshot, periodic)  # periodic + closed sheet: rail badges only (E2 perf)
-	_hud.update_levy_offer(levy_barracks)
 	if is_instance_valid(_hud) and _hud.has_method("update_battle_lesson"):
 		_hud.call("update_battle_lesson", battle_lesson)
 	if PerfProbe.on: PerfProbe.add(&"strategy.update_snapshot", _pq)
