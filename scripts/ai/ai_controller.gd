@@ -2926,9 +2926,14 @@ func _waiting_for_easy_site_squad() -> bool:
 	var site := _get_sacred_site()
 	if site == null or int(site.get("owning_player")) != enemy_id:
 		return false
-	# The enemy claim is public. Never count hidden defenders or send a lone
-	# replacement Scout to drain the clock while the squad is still forming.
-	return _game_time < _easy_regroup_until or _get_fighting_units().size() < int(SACRED_CONTEST_FORCES[Difficulty.EASY])
+	# A fresh public claim still calls for immediate interception. A real loss
+	# takes priority even if the site briefly returns to CAPTURING after combat.
+	if _game_time < _easy_regroup_until:
+		return true
+	const SITE_CAPTURING: int = 1
+	if int(site.get("state")) == SITE_CAPTURING:
+		return false
+	return _get_fighting_units().size() < int(SACRED_CONTEST_FORCES[Difficulty.EASY])
 
 
 func _is_easy_sacred_response_delayed() -> bool:
