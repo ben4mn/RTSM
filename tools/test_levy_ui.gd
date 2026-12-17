@@ -136,7 +136,11 @@ func _check_field_levy(with_advice: bool) -> void:
 	_expect(levy.disabled and levy.get_global_rect() == target and _field_targets(_overview._field_tiles) == targets, "busy field tile stays put")
 	_hud.close_secondary_surface()
 	await _frames(4)
-	await _button(_overview.rail.get_node("ArmyButton"))
+	var army: Button = _overview.rail.get_node("ArmyButton")
+	await _button(army)
+	_expect(not _overview.panel.visible and _selection.selected == [troop], "first Army tap stays on the field with the sole fighter")
+	await _button(army)
+	_expect(_overview.panel.visible and _selection.selected == [troop], "second Army tap opens the sheet without changing selection")
 	if not _overview._army_recruit_page:
 		await _button(_overview._recruit_tab)
 	await _frames(4)
