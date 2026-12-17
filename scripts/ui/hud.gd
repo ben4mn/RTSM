@@ -4168,7 +4168,7 @@ func _context_actions_for(building_ref: Node2D) -> Array[Dictionary]:
 		# while it runs, as the meter that cancels it.
 		if str(action.get("id", "")).begins_with(BuildingBase.RESEARCH_ACTION_PREFIX + TechData.AGE_RESEARCH_PREFIX) and float(action.get("progress", -1.0)) < 0.0:
 			continue
-		if not _earns_command_bar_place(building, action):
+		if not _earns_command_bar_place(action):
 			continue
 		actions.append(action)
 	return actions
@@ -4178,18 +4178,14 @@ func _context_actions_for(building_ref: Node2D) -> Array[Dictionary]:
 const INFO_CARD_ACTION_IDS: PackedStringArray = [WildlifeDirector.ACTION_WALK_HOME]
 
 
-## Every card on the bar must be something a tap can do now (or is doing):
-## age-locked research waits in the Research sheet, toggles sit on the Info
-## card, and the town bell steps forward while a raid is on (or it is ringing
-## or someone is inside to call out), since the raid alert carries it too.
-func _earns_command_bar_place(building: BuildingBase, action: Dictionary) -> bool:
+## CommandRow pins the Bell whenever the building offers it. An alert
+## appearing or expiring must never move paid research into that slot.
+func _earns_command_bar_place(action: Dictionary) -> bool:
 	var id: String = str(action.get("id", ""))
 	if id in INFO_CARD_ACTION_IDS:
 		return false
 	if str(action.get("reason", "")) == "age_required" and float(action.get("progress", -1.0)) < 0.0:
 		return false
-	if id == Garrison.ACTION_BELL:
-		return _battlefield_alerts_active or building.bell_active or Garrison.count(building) > 0
 	return true
 
 
@@ -4867,12 +4863,8 @@ func dismiss_notification(text: String) -> void:
 func set_battlefield_alerts_active(active: bool) -> void:
 	if active != _battlefield_alerts_active and _worker_undo_button != null and _worker_undo_button.visible:
 		_queue_mobile_layout_refresh()
-	var changed: bool = active != _battlefield_alerts_active
 	_battlefield_alerts_active = active
 	_refresh_notification_visibility()
-	# A raid brings the town bell forward on a selected Town Center's bar.
-	if changed and _is_town_center_production_context():
-		_update_research_buttons(_selected_building_ref)
 
 
 func _refresh_notification_visibility() -> void:
