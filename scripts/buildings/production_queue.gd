@@ -16,6 +16,13 @@ const MAX_QUEUE_SIZE := 50
 const AUTO_QUEUE_RETRY_INTERVAL := 0.5
 const CANCEL_ALL_INDEX := -1
 
+# Resource notifications run synchronously before the paid entry is visible.
+# A second order must not see the same last fighter slot at another Barracks.
+static var _paying: Dictionary = {}
+
+# Local to this producer. A refund must not act on a new order that inherited
+# the same index, unit type and price during a press or network round trip.
+var order_revision: int = 0
 var queue: Array[int] = []  # Array of UnitData.UnitType values
 var paid_costs: Array[Dictionary] = []  # Immutable-by-copy receipts, aligned with queue.
 var current_progress: float = 0.0
@@ -74,7 +81,25 @@ func retry_auto_queue(_delta: float) -> bool:
 	return false
 
 
+func get_paid_cost(index: int) -> Dictionary:
+	if index < 0 or index >= queue.size() or index >= paid_costs.size():
+		return {}
+	return paid_costs[index].duplicate()
+
+
 func enqueue_unit(unit_type: int) -> bool:
+	return _enqueue(unit_type, false)
+
+
+func enqueue_levy() -> bool:
+	if NetworkSession.is_client() or GameManager.current_state != GameManager.GameState.PLAYING:
+		return false
+	if not is_instance_valid(_building) or not EmergencyLevy.blocked_reason(_building, _building.player_owner).is_empty():
+		return false
+	return _enqueue(UnitData.UnitType.INFANTRY, true)
+
+
+func _enqueue(unit_type: int, levy: bool) -> bool:
 	if queue.size() >= MAX_QUEUE_SIZE:
 		return false
 	if not is_instance_valid(_building) or _building.state != BuildingBase.State.ACTIVE:
@@ -84,17 +109,24 @@ func enqueue_unit(unit_type: int) -> bool:
 
 	# Resource spending and population reservation form one transaction. If
 	# either side rejects the unit, roll the other side back before returning.
-	var cost: Dictionary = UnitData.get_unit_cost(unit_type, _building.player_owner)
+	var owner := _building.player_owner
+	if _paying.has(owner):
+		return false
+	var cost: Dictionary = EmergencyLevy.COST if levy else UnitData.get_unit_cost(unit_type, owner)
 	if not _can_afford(cost):
 		return false
 	var pop_cost: int = int(UnitData.UNITS.get(unit_type, {}).get("pop_cost", 1))
 	var reservation_id: int = GameManager.reserve_population(_building.player_owner, pop_cost)
 	if reservation_id < 0:
 		return false
-	if not _deduct_resources(cost):
+	_paying[owner] = true
+	var paid := _deduct_resources(cost)
+	_paying.erase(owner)
+	if not paid:
 		GameManager.release_population_reservation(reservation_id)
 		return false
 
+	order_revision += 1
 	queue.append(unit_type)
 	paid_costs.append(cost.duplicate(true))
 	_population_reservation_ids.append(reservation_id)
@@ -118,6 +150,7 @@ func cancel_unit(index: int) -> bool:
 	var reservation_id: int = _population_reservation_ids[index] if index < _population_reservation_ids.size() else -1
 
 	# Remove the paid entry before resource signals can inspect or cancel it again.
+	order_revision += 1
 	queue.remove_at(index)
 	if index < paid_costs.size():
 		paid_costs.remove_at(index)
@@ -154,6 +187,7 @@ func cancel_all() -> void:
 	var cancelled_units: Array[int] = queue.duplicate()
 	var cancelled_costs: Array[Dictionary] = paid_costs.duplicate(true)
 	var reservation_ids: Array[int] = _population_reservation_ids.duplicate()
+	order_revision += 1
 	queue.clear()
 	paid_costs.clear()
 	_population_reservation_ids.clear()
@@ -211,6 +245,7 @@ func _complete_current_unit() -> void:
 	var unit_type: int = queue[0]
 	var reservation_id: int = _population_reservation_ids[0] if not _population_reservation_ids.is_empty() else -1
 	var paid_cost: Dictionary = paid_costs[0] if not paid_costs.is_empty() else {}
+	order_revision += 1
 	queue.remove_at(0)
 	if not paid_costs.is_empty():
 		paid_costs.remove_at(0)
@@ -312,6 +347,7 @@ func reject_completed_unit() -> bool:
 
 func _on_building_destroyed(_destroyed_building: BuildingBase) -> void:
 	_release_all_population_reservations()
+	order_revision += 1
 	queue.clear()
 	paid_costs.clear()
 	is_training = false
