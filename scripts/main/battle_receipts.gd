@@ -7,6 +7,8 @@ extends RefCounted
 const CORE_TYPES: Array[int] = [UnitData.UnitType.INFANTRY, UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY]
 const MAX_COUNT: int = 9999
 const MIN_LESSON_LOSSES: int = 3
+const FIELD_WINDOW_SECONDS := 90.0
+const FIELD_WINDOW_SIZE := MIN_LESSON_LOSSES * 2 - 1
 var _losses: Array[Dictionary] = [{}, {}]
 
 
@@ -15,6 +17,49 @@ func record_loss(victim_owner: int, victim_type: int, attacker_type: int, attack
 		return
 	var key: int = victim_type * 10 + attacker_type
 	_losses[victim_owner][key] = mini(MAX_COUNT, int(_losses[victim_owner].get(key, 0)) + 1)
+	_remember_counter(victim_owner, victim_type, attacker_type, 1)
+
+
+# Solo saves reflect every script variable. Keep the short-lived field evidence
+# on this match's recorder only, outside both save fields and wire summaries.
+func _recent(owner: int) -> Array:
+	const KEYS := [&"recent_home", &"recent_away"]
+	if not has_meta(KEYS[owner]):
+		set_meta(KEYS[owner], [])
+	return get_meta(KEYS[owner])
+
+
+# The debrief loader can preload this script before autoloads are available.
+static func _game_time() -> float:
+	var tree := Engine.get_main_loop() as SceneTree
+	return float(tree.root.get_node("GameManager").game_time)
+
+
+func _remember_counter(owner: int, victim: int, attacker: int, count: int) -> void:
+	if count <= 0 or float(UnitData.COUNTER_BONUSES.get(attacker, {}).get(victim, 1.0)) <= 1.0:
+		return
+	var recent := _recent(owner)
+	var now := _game_time()
+	for index: int in mini(count, FIELD_WINDOW_SIZE):
+		recent.append({"key": victim * 10 + attacker, "time": now})
+		if recent.size() > FIELD_WINDOW_SIZE:
+			recent.pop_front()
+
+
+func get_field_summary(owner: int) -> Dictionary:
+	# Three of the last five witnessed counter losses is a strict majority.
+	# Recency selects the matchup. The text still reports its exact match total.
+	var counts := {}
+	var now := _game_time()
+	if owner in [0, 1]:
+		for loss: Dictionary in _recent(owner):
+			var age: float = now - loss.time
+			if age >= 0.0 and age < FIELD_WINDOW_SECONDS:
+				counts[loss.key] = int(counts.get(loss.key, 0)) + 1
+		for record: Array in get_summary(owner).losses_by_matchup:
+			if int(counts.get(record[0] * 10 + record[1], 0)) >= MIN_LESSON_LOSSES:
+				return {"losses_by_matchup": [record]}
+	return {"losses_by_matchup": []}
 
 
 func get_summary(owner: int) -> Dictionary:
@@ -30,9 +75,27 @@ func get_summary(owner: int) -> Dictionary:
 
 func apply_local_summary(raw: Variant) -> void:
 	# A client receives only its own summary, mapped to local player zero.
-	_losses[0].clear()
-	for record: Array in sanitize_summary(raw)["losses_by_matchup"]:
-		_losses[0][int(record[0]) * 10 + int(record[1])] = int(record[2])
+	# The server sends cumulative counts, never timestamps. Repeated packets
+	# must not refresh advice. A late join or long gap only sets a baseline.
+	var previous := _losses[0]
+	var now := _game_time()
+	var elapsed := now - float(get_meta(&"last_snapshot_time", 0.0))
+	set_meta(&"last_snapshot_time", now)
+	var records: Array = sanitize_summary(raw)["losses_by_matchup"]
+	_losses[0] = {}
+	for record: Array in records:
+		_losses[0][record[0] * 10 + record[1]] = record[2]
+	var recent := _recent(0)
+	if elapsed < 0.0 or elapsed >= FIELD_WINDOW_SECONDS:
+		recent.clear()
+		return
+	for index: int in range(recent.size() - 1, -1, -1):
+		var key: int = recent[index].key
+		if int(_losses[0].get(key, 0)) < int(previous.get(key, 0)):
+			recent.remove_at(index)
+	for record: Array in records:
+		var delta := int(record[2]) - int(previous.get(record[0] * 10 + record[1], 0))
+		_remember_counter(0, record[0], record[1], delta)
 
 
 static func sanitize_summary(raw: Variant) -> Dictionary:

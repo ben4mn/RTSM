@@ -81,9 +81,18 @@ func _check_field_levy(with_advice: bool) -> void:
 			var font := label.get_theme_font("font")
 			_expect(font.get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x <= button.size.x, "unclipped " + label.text)
 	if with_advice:
+		# A late join at 08:33 establishes a baseline. Only subsequent
+		# increases in the private summary count as fresh witnessed losses.
+		_summary([[CAVALRY, WARRIOR, 5]])
+		await _frames(4)
+		_expect(not _overview._field_advice.is_visible_in_tree() and _history.get_summary(0).losses_by_matchup == [[CAVALRY, WARRIOR, 5]], "late join keeps totals without stale advice")
+		_summary([[CAVALRY, WARRIOR, 7]])
+		await _frames(4)
+		_expect(not _overview._field_advice.is_visible_in_tree(), "two fresh counter losses stay quiet")
 		_summary([[CAVALRY, WARRIOR, 8]])
 		await _frames(4)
 		_expect(_overview._field_advice.is_visible_in_tree() and not _overview._field_advice.get_global_rect().intersects(target), "counter advice alongside levy")
+		_expect(_overview._field_advice.text == "Warriors beat 8 Chevaliers · Try Archers", "fresh advice shows the exact match total")
 	_lane.clear()
 	_expect(normal.disabled and normal.is_visible_in_tree(), "normal field price remains blocked")
 	await _tap(normal.get_global_rect().get_center())
