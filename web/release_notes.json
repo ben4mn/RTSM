@@ -8,7 +8,8 @@
       "summary": "Send fighters to the Sacred Site from the clock and find House faster when space runs low.",
       "changes": [
         "Select fighters and tap the Sacred clock to look at the site. Tap March to send them there, fighting along the way.",
-        "With two population slots or fewer left, the hammer opens on Economy so you can find House. This works when you can afford one and no extra housing is under construction."
+        "With two population slots or fewer left, the hammer opens on Economy so you can find House. This works when you can afford one and no extra housing is under construction.",
+        "Battle tips flag a matchup when it accounts for 3 of your last 5 counter losses within 90 seconds. The debrief keeps full match totals."
       ]
     },
     {
