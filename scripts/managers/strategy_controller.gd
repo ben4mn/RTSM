@@ -6,10 +6,21 @@ signal worker_allocation_accepted(resource_type: String)
 const ECONOMY_ASSESSMENT = preload("res://scripts/managers/economy_assessment.gd")
 const BATTLE_RECEIPTS = preload("res://scripts/main/battle_receipts.gd")
 
+const FIELD_PRODUCERS := {
+	UnitData.UnitType.INFANTRY: BuildingData.BuildingType.BARRACKS,
+	UnitData.UnitType.ARCHER: BuildingData.BuildingType.ARCHERY_RANGE,
+	UnitData.UnitType.CAVALRY: BuildingData.BuildingType.STABLE,
+	UnitData.UnitType.SIEGE: BuildingData.BuildingType.SIEGE_WORKSHOP,
+}
+
 var _main: Node
 var _hud: CanvasLayer
 var _map: Node2D
 var _overview: StrategyOverview
+var _field_return_camera: Vector2
+var _field_return_selection: Array[Node2D] = []
+var _field_build_source: Rect2
+var _field_guard_until: int = 0
 var _elapsed: float = 0.0
 var _food_survey: Dictionary = {}
 var _food_survey_msec: int = 0
@@ -34,6 +45,9 @@ func setup(main: Node, hud: CanvasLayer, map: Node2D) -> void:
 	_overview.rally_requested.connect(_rally_to_army)
 	_overview.sacred_rally_requested.connect(_rally_to_sacred)
 	_overview.field_rally_requested.connect(_rally_field_recruits)
+	_overview.field_build_offer = _field_build_offer
+	_overview.field_build_requested.connect(_plan_field_producer)
+	set_process_input(false)
 	_overview.field_roster_width = func() -> float:
 		var roster := _hud.get("_selection_type_chips") as Control
 		return roster.get_combined_minimum_size().x if is_instance_valid(roster) and roster.is_visible_in_tree() else 0.0
@@ -644,6 +658,116 @@ func _recall_group(index: int) -> void:
 		_main.call("_recall_control_group", index)
 		_hud.call("close_secondary_surface")
 		_refresh()
+
+
+## Always read live ownership here. A new foundation or a finished producer
+## can arrive between a press and its release, before the next tray refresh.
+func _field_build_offer(unit_type: int) -> Dictionary:
+	if not _playing() or not FIELD_PRODUCERS.has(unit_type):
+		return {}
+	var kind: int = FIELD_PRODUCERS[unit_type]
+	var home: BuildingBase
+	for entry: Variant in (_main.get("_player_buildings") as Array)[0]:
+		if not is_instance_valid(entry) or not entry is BuildingBase or entry.player_owner != 0:
+			continue
+		if not entry.is_inside_tree() or entry.is_queued_for_deletion() or entry.state == BuildingBase.State.DESTROYED:
+			continue
+		if entry.building_type == kind:
+			return {}
+		if home == null and entry.building_type == BuildingData.BuildingType.TOWN_CENTER and entry.state == BuildingBase.State.ACTIVE and entry.hp > 0:
+			home = entry
+	var cost := BuildingData.get_building_cost(kind, 0)
+	var price: PackedStringArray = []
+	for resource: String in cost:
+		if cost[resource] > 0:
+			price.append("%d %s" % [cost[resource], resource])
+	var age := int(BuildingData.get_building_stats(kind).age_required)
+	var missing := ResourceManager.get_missing_resources(0, cost)
+	var blocker := ""
+	if home == null:
+		blocker = "No Town Center · use Build"
+	elif GameManager.get_player_age(0) < age:
+		blocker = "Advance to the " + GameManager.get_age_name(age)
+	elif not missing.is_empty():
+		blocker = "Gather " + str(_main.call("_format_missing_resources", missing))
+	elif not _own_workers().any(func(worker: Villager) -> bool: return _field_unit_available(worker) and _can_plan_with_worker(worker)):
+		blocker = "Free or train a Villager"
+	return {"kind": kind, "home": home, "price": " · ".join(price), "blocker": blocker}
+
+
+func _plan_field_producer(unit_type: int, source: Rect2) -> void:
+	if not _playing() or _main.get("_placement_active") or _hud.call("get_secondary_surface_name") != "recruit":
+		return
+	var offer := _field_build_offer(unit_type)
+	if offer.is_empty() or not offer.blocker.is_empty():
+		_refresh(true)
+		return
+	# Check the home anchor before moving the camera. Main's ordinary fallback
+	# can search other settlements when the chosen Town Center is boxed in.
+	var economy := TouchEconomy.of(_main)
+	var site: Variant = economy.find_site(offer.kind, 0, [offer.home]) if economy != null else null
+	if site == null:
+		_hud.call("show_notification", "No room at home · scout or use Build", KingdomTheme.AMBER)
+		return
+	_field_return_camera = _map.camera.position
+	_hud.call("close_secondary_surface")
+	# Main treats every selected Villager as an explicit construction order.
+	# Leave only the army selected so paid placement uses its free-worker path.
+	var selected: Array[Node2D] = _map.selection_mgr.selected.duplicate()
+	var troops := selected.filter(func(unit: Variant) -> bool: return _field_unit_available(unit) and not unit is Villager)
+	if troops.size() != selected.size():
+		_field_return_selection = selected
+		_map.selection_mgr.select_many(troops)
+	_main.call("_on_minimap_clicked", _map.tile_to_world(site))
+	_map.camera.force_update_scroll()
+	_main.call("_on_building_selected_for_placement", offer.kind, offer.home)
+	var placement := _main.get("_building_placement") as BuildingPlacement
+	placement.placement_cancelled.connect(_finish_field_placement)
+	placement.placement_confirmed.connect(_finish_field_placement)
+	_field_build_source = source.grow(6.0)
+	_field_guard_until = Time.get_ticks_msec() + BuildingPlacement.CONFIRM_DEBOUNCE_MSEC
+	set_process_input(true)
+
+
+func _input(event: InputEvent) -> void:
+	# A second tap where the offer just was may now hit the ghost, its Build
+	# button or open ground. Swallow repeats there until the thumb has paused.
+	if Time.get_ticks_msec() >= _field_guard_until:
+		set_process_input(false)
+		return
+	if not (event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT)):
+		return
+	if event.pressed and _field_build_source.has_point(event.position):
+		_field_guard_until = Time.get_ticks_msec() + BuildingPlacement.CONFIRM_DEBOUNCE_MSEC
+		get_viewport().set_input_as_handled()
+
+
+func _finish_field_placement(kind: int = -1, _position: Vector2 = Vector2.ZERO) -> void:
+	set_process_input(false)
+	var placement := _main.get("_building_placement") as BuildingPlacement
+	placement.placement_cancelled.disconnect(_finish_field_placement)
+	placement.placement_confirmed.disconnect(_finish_field_placement)
+	if kind < 0 and _playing():
+		_map.note_camera_interaction()
+		_map.camera.position = _field_return_camera
+		_map._clamp_camera()
+		_map.camera.reset_smoothing()
+	if not _field_return_selection.is_empty():
+		# A sheltered unit can be detached locally or still in-tree online.
+		# select_many rejects dead units but accepts both kinds of shelter.
+		var roster: Array = _main.get("_player_units")[0]
+		var survivors: Array[Node2D] = []
+		for entry: Variant in _field_return_selection:
+			if _field_unit_available(entry) and entry in roster:
+				survivors.append(entry)
+		_field_return_selection.clear()
+		_map.selection_mgr.select_many(survivors)
+
+
+func _field_unit_available(entry: Variant) -> bool:
+	return is_instance_valid(entry) and entry is UnitBase and entry.player_owner == 0 \
+		and entry.is_inside_tree() and not entry.is_queued_for_deletion() and entry.hp > 0 \
+		and entry.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]
 
 
 func _rally_field_recruits(destination: String) -> void:
