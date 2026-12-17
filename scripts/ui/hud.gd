@@ -243,6 +243,7 @@ var _counter_loss_peak: int = -1
 var _counter_roles_seen: Array[int] = []
 var _counter_offer: Dictionary = {}
 var _worker_undo_button: Button = null
+var _compact_undo := false
 var _worker_undo_id: int = 0
 var _worker_undo_count: int = 0
 var _worker_undo_until: int = 0
@@ -2385,8 +2386,21 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 				# Undo normally heads the alert column. While raid cards hold that
 				# spot it steps beside them, and toasts start after it.
 				var undo_left: float = alert_right + 8.0 if _battlefield_alerts_active else alert_left
-				_worker_undo_button.position = Vector2(undo_left, metrics["safe_top"] + MOBILE_TOP_RAIL_HEIGHT + 8.0)
-				_worker_undo_button.size = Vector2(128, 48)
+				# The guide owns the entire upper right. A toast also reserves at
+				# least 200px. Keep a narrow two-line refund below both when
+				# battle cards occupy the left side on a small phone.
+				var crowded := _battlefield_alerts_active and safe_area.end.x - undo_left < 390.0
+				var compact := crowded or (_progression_hint_panel.visible and hint_left - undo_left < 186.0)
+				if compact != _compact_undo:
+					_compact_undo = compact
+					_worker_undo_button.icon = null if compact else CommandIcons.get_icon("undo")
+					_worker_undo_button.custom_minimum_size.x = 100.0 if compact else 128.0
+					_update_worker_undo_button()
+				var undo_top: float = _progression_hint_panel.offset_top
+				if compact and _battlefield_alerts_active:
+					undo_top = _progression_hint_panel.offset_bottom + 6.0
+				_worker_undo_button.position = Vector2(undo_left, undo_top)
+				_worker_undo_button.size = _worker_undo_button.custom_minimum_size
 				if _battlefield_alerts_active and _worker_undo_button.visible:
 					# Named refunds can make Undo wider than its 128px minimum.
 					toast_left = undo_left + _worker_undo_button.size.x + 8.0
@@ -6910,6 +6924,8 @@ func _update_worker_undo_button() -> void:
 			_worker_undo_button.visible = surfaces_clear
 			_queue_mobile_layout_refresh()
 		var action_text: String = "Undo %s · %ds" % [_action_undo_label, action_seconds]
+		if _compact_undo:
+			action_text = "Undo %s\n%ds" % [_action_undo_label, action_seconds] if _action_undo_label.length() <= 7 else "Undo · %ds" % action_seconds
 		if _worker_undo_button.text != action_text:
 			_worker_undo_button.text = action_text
 			_worker_undo_button.tooltip_text = "Undo: %s, full refund (%ds left)" % [_action_undo_label, action_seconds]
@@ -6923,6 +6939,6 @@ func _update_worker_undo_button() -> void:
 		_worker_undo_button.visible = available
 		_queue_mobile_layout_refresh()
 	if available:
-		_worker_undo_button.text = "Undo %d · %ds" % [_worker_undo_count, seconds]
+		_worker_undo_button.text = ("Undo %d\n%ds" if _compact_undo else "Undo %d · %ds") % [_worker_undo_count, seconds]
 		_worker_undo_button.tooltip_text = "Restore %d workers' previous orders (%ds left). Current cargo is kept. Unavailable old jobs stop safely." % [_worker_undo_count, seconds]
 		_worker_undo_button.accessibility_name = _worker_undo_button.tooltip_text

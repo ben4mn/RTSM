@@ -793,7 +793,6 @@ func update_snapshot(snapshot: Dictionary, light: bool = false) -> void:
 		# Absorb a follow-up tap when the last worker, wood or berries go.
 		_home_farm_exit.start(1.1)
 	_snapshot = snapshot
-	_show_home_farm()
 	if _surface == "recruit":
 		_refresh_field_recruit()
 	_refresh_research()
@@ -841,6 +840,7 @@ func update_snapshot(snapshot: Dictionary, light: bool = false) -> void:
 	else:
 		_refresh_army_launcher()
 	_refresh_group_chips()
+	_show_home_farm()
 	var worker_count: int = 0
 	for amount: Variant in workers.values():
 		worker_count += int(amount)
@@ -2346,8 +2346,10 @@ func apply_layout(safe: Rect2, field_visible: bool, card_area: Rect2, dock_heigh
 	work_chip.size = work_chip.custom_minimum_size
 	work_chip.position = Vector2(idle_chip.position.x - RAIL_GAP - work_chip.size.x, idle_chip.position.y)
 	_show_work_chip()
-	# Keep the same spot above Work and Idle even when either goes away.
-	_home_farm.position = Vector2(idle_chip.position.x + GROUP_CHIP_SIZE.x - _home_farm.size.x, idle_chip.position.y - _home_farm.size.y - RAIL_GAP)
+	# Reserve the tutorial's full row even when it closes. On short screens
+	# defer to Work and Idle if the two rows no longer fit together.
+	var forage_y := maxf(safe.position.y + 116.0, idle_chip.position.y - _home_farm.size.y - RAIL_GAP)
+	_home_farm.position = Vector2(idle_chip.position.x + GROUP_CHIP_SIZE.x - _home_farm.size.x - 4.0, forage_y)
 	_show_home_farm()
 	# The sheet leaves its launchers reachable for switching and tap-to-collapse.
 	var card_left: float = card_area.position.x + 8.0
@@ -2697,6 +2699,8 @@ func _on_shelter_contact(event: InputEvent) -> void:
 
 func _show_work_chip() -> void:
 	work_chip.visible = _chips_field_visible and (_work_count > 0 or _recovering_count > 0 or not _work_exit.is_stopped())
+	if _home_farm != null and _home_farm.visible and work_chip.visible and work_chip.get_rect().intersects(_home_farm.get_rect()):
+		_home_farm.hide()
 
 
 func get_back_to_work_count() -> int:

@@ -78,6 +78,14 @@ func _check_slot(chip: Button, slot: Rect2, label: String) -> void:
 		_expect(other == slot or not slot.intersects(other), "clear of %s at %s / %s" % [label, slot, other])
 
 
+func _check_refund(label: String) -> void:
+	var undo: Button = _hud.get("_worker_undo_button")
+	var bounds := undo.get_global_rect()
+	_expect(undo.is_visible_in_tree() and _hud.get_world_safe_rect().encloses(bounds) and bounds.size.y >= 48.0, label + " reachable")
+	for other: Rect2 in _hud.get_world_occlusion_rects():
+		_expect(other == bounds or not bounds.intersects(other), "%s clear at %s / %s" % [label, bounds, other])
+
+
 func _forage_journey(army: Array[Node2D]) -> void:
 	ResourceManager.add_resource(0, "wood", 400)
 	_stage_drought()
@@ -97,6 +105,14 @@ func _forage_journey(army: Array[Node2D]) -> void:
 	_expect("Forage low" in chip.text and "Home Farm %dW" % price in chip.text, "clear offer at the local price")
 	if not chip.is_visible_in_tree():
 		return
+	_hud.open_build_menu()
+	var menu: Control = _main.get("_build_menu")
+	menu._on_category_pressed("Defence")
+	await _frames(4)
+	_expect(menu.visible and not chip.is_visible_in_tree(), "Defence gets its full row")
+	_hud.close_build_menu()
+	_selection.select_many(army)
+	await _frames(5)
 	var slot := chip.get_global_rect()
 	var point := slot.get_center()
 	var camera: Vector2 = _map.camera.position
@@ -108,12 +124,14 @@ func _forage_journey(army: Array[Node2D]) -> void:
 	await _frames(5)
 	_controller.call("_refresh")
 	_check_slot(chip, slot, "tutorial, alert and Undo")
+	_check_refund("House Undo below tutorial")
 	await _capture("forage-tutorial")
 	_hud.set_progression_hint("")
 	_hud.show_notification("2 room left · tap: House", KingdomTheme.AMBER, 8.0, func() -> void: pass)
 	await _frames(4)
 	_controller.call("_refresh")
 	_check_slot(chip, slot, "House")
+	_check_refund("House Undo beside housing reminder")
 	await _capture("forage-house")
 	await _button(_hud.get("_unit_more_button"))
 	_expect(not chip.is_visible_in_tree(), "More owns the field")
@@ -143,6 +161,10 @@ func _forage_journey(army: Array[Node2D]) -> void:
 	GameManager.game_time += 5.0
 	_controller.call("_refresh")
 	_check_slot(chip, slot, "next drought")
+	_hud.dismiss_notification("2 room left · tap: House")
+	_hud.set_progression_hint("Sacred · Stay in the ring. Hold time starts at 12:00.")
+	await _frames(4)
+	_check_slot(chip, slot, "tutorial restored")
 	for count: int in range(1, 5):
 		_tap_now(point)
 		_expect(_main._count_player_buildings_of_type(0, FARM) == count, "one foundation per tap %d" % count)
@@ -161,6 +183,8 @@ func _forage_journey(army: Array[Node2D]) -> void:
 			_expect(worker.has_active_gather_order() and worker.gather_target == _gold, "miners stay put")
 	_expect(_selection.selected == army and camera.is_equal_approx(_map.camera.position), "selection and camera unchanged")
 	_expect(_hud.has_action_undo(), "latest placement has Undo")
+	await _frames(2)
+	_check_refund("Farm Undo during tutorial")
 	await _capture("forage-burst")
 	await _button(_hud.get("_worker_undo_button"))
 	_expect(_main._count_player_buildings_of_type(0, FARM) == 3 and ResourceManager.get_resource(0, "wood") == bank.wood - price * 3, "Undo refunds only the last Farm")
