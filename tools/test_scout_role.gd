@@ -37,7 +37,7 @@ func _scout_journey() -> void:
 		await _button(tile)
 		_expect(queue.get_queue_size() == paid and ResourceManager.get_resource(0, "food") == bank - paid * price, "one paid Scout per tap")
 		_check_tile(tile, paid, price, paid == room)
-		if paid == 1:
+		if paid == 2:
 			await _capture("scout-queued")
 	await _capture("scout-blocked")
 	queue.advance(queue.current_train_time)
@@ -74,7 +74,12 @@ func _check_tile(tile: Button, count: int, price: int, blocked: bool) -> void:
 	var role := tile.get_node_or_null("TileName") as Label
 	var costs: Control = tile.get_node("TileCosts")
 	_expect(portrait.is_visible_in_tree() and portrait.texture != null and portrait.size.y >= 20.0, "rider remains recognizable")
-	_expect(badge.visible == (count > 0) and (count == 0 or badge.text == str(count)), "correct paid count")
+	# One paid unit is training. Only the other paid units are waiting.
+	var seam: ProgressBar = tile.get_node("ProductionSeam")
+	var waiting := maxi(0, count - 1)
+	_expect(seam.is_visible_in_tree() == (count > 0), "one active training seam for %d paid" % count)
+	_expect(badge.is_visible_in_tree() == (waiting > 0) and badge.text == (str(waiting) if waiting > 0 else ""), "exact waiting count %d" % waiting)
+	_expect(int(seam.is_visible_in_tree()) + badge.text.to_int() == count, "correct total paid count %d" % count)
 	_expect(role != null and role.is_visible_in_tree() and role.text == "Unarmed", "unarmed role visible directly on the card")
 	var detail: Control = costs
 	if blocked:
