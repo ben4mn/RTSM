@@ -47,11 +47,21 @@ var current_state: int = State.IDLE:
 		var life_changed: bool = (current_state == State.DEAD) != (value == State.DEAD)
 		current_state = value
 		if life_changed and _live_unit_index != null: _live_unit_index.invalidate_vision(self)
-var stance: int = Stance.AGGRESSIVE
+var stance: int = Stance.AGGRESSIVE:
+	set(value):
+		if stance != value:
+			stance = value
+			queue_redraw()
 var move_target: Vector2 = Vector2.ZERO
 var attack_target: UnitBase = null
 var attack_building_target: BuildingBase = null
-var is_selected: bool = false
+var is_selected: bool = false:
+	set(value):
+		if is_selected != value:
+			is_selected = value
+			if _ground_shadow != null:
+				_ground_shadow.queue_redraw()
+			queue_redraw()
 var attack_cooldown: float = 0.0
 var path: PackedVector2Array = PackedVector2Array()
 var path_index: int = 0
@@ -216,9 +226,8 @@ var _uses_network_work_pose: bool = false
 var _health_bar_y: float = -43.0
 var _puppet: UnitPuppet = null
 static var _sprite_opaque_rect_cache: Dictionary = {}
-## Ground marks (shadow + owner marker) draw in one layer under the y-sorted
-## world; health bars in one layer above it, below occlusion echoes (5 is the
-## echo layer, fog is 10).
+## Shadow, selection ring and owner marker share a layer above the terrain
+## and under the y-sorted world. Health bars sit above echoes (5), below fog (10).
 const GROUND_MARK_Z: int = -1
 const HEALTH_BAR_Z: int = 6
 static var marks_revision: int = 0
@@ -621,24 +630,21 @@ func _process(delta: float) -> void:
 	_presentation_delta = -1.0
 	if PerfProbe.on: PerfProbe.add(&"unit.sprite", _pp)
 
-	# Continuous redraw for pulsing selection
-	if is_selected:
+	# A selected worker's cargo gauge follows its load. Fighter marks are
+	# static in local space and travel with the unit's canvas transform.
+	if is_selected and unit_type == UnitData.UnitType.VILLAGER:
 		queue_redraw()
 
 
-## The contact shadow and ownership marker are baked sprites one z layer below
-## the y-sorted world (UnitGroundMarks), and the health bar is its own canvas
-## item above it, so a crowd's marks and bars batch into a few draw calls and
-## this item usually draws nothing (only a selected or stand-ground unit adds
-## commands here). Every existing `queue_redraw()` still refreshes the bar.
+## Selection, damage, healing and stance changes invalidate this item.
+## The foreground foot brackets remain independent on CommandPaths.
 func _draw() -> void:
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	var size: float = get_visual_radius()
 	_refresh_health_bar()
 
-	# A stable ivory selection line stays readable without permanent bright
-	# team rings or pulsing graphics beneath every miniature.
-	if is_selected:
+	# A custom scene without the shared ground layer still needs a ring.
+	if is_selected and _ground_shadow == null:
 		var ground_ring := PackedVector2Array()
 		for i in range(33):
 			var angle: float = float(i) / 32.0 * TAU
@@ -696,6 +702,12 @@ func _draw_health_bar() -> void:
 	_health_bar.draw_rect(Rect2(-bar_width / 2.0, bar_y, bar_width * hp_ratio, bar_height), Color(hp_color, bar_alpha))
 
 
+func _draw_ground_shadow() -> void:
+	UnitGroundMarks.draw_cell(_ground_shadow, UnitGroundMarks.SHADOW_RECT)
+	if is_selected:
+		UnitGroundMarks.draw_cell(_ground_shadow, UnitGroundMarks.RING_RECT)
+
+
 func _setup_ground_marks() -> void:
 	var size: float = get_visual_radius()
 	# Plain canvas items drawing one textured rect each (drawn once; not
@@ -703,7 +715,7 @@ func _setup_ground_marks() -> void:
 	# sees only the figure).
 	_ground_shadow = Node2D.new()
 	_ground_shadow.name = "GroundShadow"
-	_ground_shadow.draw.connect(UnitGroundMarks.draw_cell.bind(_ground_shadow, UnitGroundMarks.SHADOW_RECT))
+	_ground_shadow.draw.connect(_draw_ground_shadow)
 	_ground_shadow.position = UnitGroundMarks.shadow_offset()
 	_ground_shadow.scale = UnitGroundMarks.shadow_scale(size)
 	_ground_shadow.z_as_relative = false
@@ -2063,13 +2075,11 @@ func select() -> void:
 	is_selected = true
 	unit_selected.emit(self)
 	AudioManager.play_sfx("select_unit")
-	queue_redraw()
 
 
 func deselect() -> void:
 	is_selected = false
 	unit_deselected.emit(self)
-	queue_redraw()
 
 
 # --- Team Color ---

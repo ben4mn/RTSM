@@ -284,6 +284,7 @@ var _sacred_site_panel: PanelContainer = null
 var _sacred_site_button: Button = null
 var _sacred_site_status: Dictionary = {}
 var _sacred_claim_falling: bool = false
+var _sacred_notice_format := ""
 
 # Score label
 var _score_label: Label = null
@@ -545,8 +546,8 @@ func _process_hud(_delta: float) -> void:
 	if gm and gm.current_state == gm.GameState.PLAYING:
 		game_time_label.text = gm.get_formatted_time()
 	_update_worker_undo_button()
-	if _selection_type_chips != null and _selection_type_chips.visible:
-		_refresh_selection_type_chips()
+	if _selection_type_chips != null and _selection_roster.is_empty() and Time.get_ticks_msec() >= _selection_chip_grace_until:
+		_reset_selection_type_chips()
 	_focus_pulse_time += _delta
 	_refresh_primary_action_visuals()
 	_age_refresh_elapsed += _delta
@@ -1581,6 +1582,7 @@ func _create_unit_command_buttons() -> void:
 
 ## Explicitly reselecting the same group keeps its identity but retires orders.
 func cancel_unit_order_contact() -> void:
+	_reset_selection_type_chips()
 	if _advanced_commands_open and not _is_build_hold(_active_hold_component):
 		close_secondary_surface()
 	elif _more_hold.is_gesture_active():
@@ -1972,7 +1974,6 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 		_strategy_overview.apply_layout(safe_area, standard_field_chrome_visible and _ui_modal_state == UIModalState.NONE, get_hold_safe_rect(), float(metrics["selection_height"]), _placement_mode_active and not build_sheet_open)
 		if _secondary_surface == SecondarySurface.RECRUIT:
 			_strategy_overview.layout_field_recruit(metrics)
-			_refresh_selection_type_chips()
 	var top_bar_margin: MarginContainer = top_bar.get_node_or_null("TopBarMargin")
 	if top_bar_margin:
 		top_bar_margin.add_theme_constant_override("margin_left", 10)
@@ -2162,6 +2163,7 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 		metrics["sacred_top"] = _sacred_site_panel.offset_top
 		metrics["sacred_bottom"] = _sacred_site_panel.offset_bottom
 
+	_refresh_selection_type_chips()
 	if not OS.has_feature("production"):
 		metrics["safe_area_source"] = _safe_area_diagnostics.duplicate(true)
 		mobile_layout_diagnostics = metrics
@@ -3025,7 +3027,7 @@ func show_unit_selection(unit_name: String, current_hp: int, max_hp: int, action
 	for role_type: int in _selection_role_counts:
 		if UnitData.UNITS.has(role_type) and int(_selection_role_counts[role_type]) > 0:
 			_selection_roster.append(role_type)
-	# Stable ordering prevents the roster jumping when selection order changes.
+	# Rank the summary by count. Buttons keep the initial rank until reselection.
 	_selection_roster.sort_custom(func(a: int, b: int) -> bool:
 		var a_count: int = int(_selection_role_counts[a])
 		var b_count: int = int(_selection_role_counts[b])
@@ -3051,7 +3053,7 @@ func show_unit_selection(unit_name: String, current_hp: int, max_hp: int, action
 	selection_name.tooltip_text = _selection_full_name + "\n" + _selection_unit_information
 	selection_details.tooltip_text = _selection_unit_information
 	_refresh_unit_selection_details()
-	_refresh_selection_type_chips()
+	_sync_selection_type_chips(count)
 	queue_container.visible = false
 	_last_queue_items = []
 	_queue_counts_by_unit.clear()
@@ -3236,100 +3238,131 @@ func _refresh_unit_selection_details() -> void:
 # A mixed own selection is summarised by type, never one card per unit: one
 # chip per unit type with its count, sitting just above the selection panel.
 # Tapping a chip narrows the selection to that type; the chip then stays under
-# the finger for two seconds, and a second tap (a double tap) selects every unit
-# of that type on the map. The row is rebuilt only when the composition
-# changes, so the half-second refresh costs nothing.
-const SELECTION_TYPE_CHIP_SIZE := Vector2(60.0, 44.0)
+# the finger for two seconds, and a second tap selects that type map-wide.
+const SELECTION_TYPE_CHIP_SIZE := Vector2(60.0, 48.0)
+const SELECTION_TYPE_CHIP_GAP := 4.0
 const SELECTION_TYPE_CHIP_GRACE_MSEC := 2000
-var _selection_type_chips: HBoxContainer = null
-var _selection_type_chip_signature: Array = []
+var _selection_type_chips: Control = null
+var _selection_chip_roles: Array[int] = []
+var _selection_chip_narrowing := false
 var _selection_chip_grace_type: int = -1
 var _selection_chip_grace_until: int = 0
 var _selection_uniform_type: int = -1
 
 
-func _refresh_selection_type_chips() -> void:
-	var own_units: bool = _selection_kind == "unit" and _selection_unit_owner == 0 and selection_panel.visible and _unit_command_mode not in ["move", "attack_move", "patrol"]
-	if _secondary_surface == SecondarySurface.RECRUIT and _strategy_overview.field_recruit_raised:
-		own_units = false
-	# After a chip narrowed the selection (a one-type selection has no roster),
-	# the row stays exactly where it was for a moment with only that chip lit.
-	var grace: bool = own_units and _selection_roster.is_empty() and _selection_uniform_type == _selection_chip_grace_type and _selection_type_chips != null \
-		and Time.get_ticks_msec() < _selection_chip_grace_until and _selection_type_chips.has_node("TypeChip%d" % _selection_chip_grace_type)
-	if grace and not _advanced_commands_open:
-		for chip: Node in _selection_type_chips.get_children():
-			var kept: bool = String(chip.name) == "TypeChip%d" % _selection_chip_grace_type
-			(chip as Button).modulate.a = 1.0 if kept else 0.0
-			(chip as Button).disabled = not kept
-		_selection_type_chips.visible = true
+func _reset_selection_type_chips() -> void:
+	# A chip tap synchronously replaces the selection through Main. That one
+	# replacement keeps its original targets for the follow-up tap.
+	if _selection_chip_narrowing:
 		return
-	# The More tray (Stop, Stance, Patrol) opens in the same strip above the dock.
-	var wanted: bool = own_units and _selection_roster.size() >= 2 and not _advanced_commands_open
-	if not wanted:
-		if _selection_type_chips != null:
-			_selection_type_chips.visible = false
-		return
-	if _selection_type_chips == null:
-		_selection_type_chips = HBoxContainer.new()
-		_selection_type_chips.name = "SelectionTypeChips"
-		_selection_type_chips.add_theme_constant_override("separation", 4)
-		_selection_type_chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		selection_panel.get_parent().add_child(_selection_type_chips)
-	var signature: Array = []
-	for role_type: int in _selection_roster:
-		signature.append(role_type)
-		signature.append(int(_selection_role_counts[role_type]))
-	if signature != _selection_type_chip_signature:
-		_selection_type_chip_signature = signature
-		for child: Node in _selection_type_chips.get_children():
-			_selection_type_chips.remove_child(child)
-			child.queue_free()
-		for role_type: int in _selection_roster:
-			var chip := Button.new()
-			chip.name = "TypeChip%d" % role_type
-			chip.custom_minimum_size = SELECTION_TYPE_CHIP_SIZE
-			chip.focus_mode = Control.FOCUS_NONE
-			chip.icon = load(UnitData.get_unit_icon_path(role_type, _selection_unit_owner))
-			chip.expand_icon = true
-			chip.text = "×%d" % int(_selection_role_counts[role_type])
-			chip.clip_text = true
-			chip.add_theme_font_size_override("font_size", 14)
-			chip.add_theme_constant_override("icon_max_width", 26)
-			chip.add_theme_constant_override("h_separation", 2)
-			for state: String in ["normal", "hover", "pressed"]:
-				var style: StyleBox = KingdomTheme.button_style("secondary", state)
-				style.set_content_margin(SIDE_LEFT, 5.0)
-				style.set_content_margin(SIDE_RIGHT, 6.0)
-				chip.add_theme_stylebox_override(state, style)
-			var chip_name: String = UnitData.get_unit_name(role_type, _selection_unit_owner)
-			chip.tooltip_text = "Select only the %d %s. Double-tap: every %s on the map." % [int(_selection_role_counts[role_type]), chip_name, chip_name]
-			chip.accessibility_name = chip.tooltip_text
-			chip.pressed.connect(_on_selection_type_chip_pressed.bind(role_type))
-			chip.button_down.connect(func() -> void: world_gesture_cancel_requested.emit())
-			_selection_type_chips.add_child(chip)
-	for chip: Node in _selection_type_chips.get_children():
-		(chip as Button).modulate.a = 1.0
-		(chip as Button).disabled = false
-	_selection_type_chips.visible = true
+	_selection_chip_grace_type = -1
+	_selection_chip_roles.clear()
+	if _selection_type_chips != null:
+		_selection_type_chips.hide()
+		_selection_type_chips.get_parent().remove_child(_selection_type_chips)
+		_selection_type_chips.queue_free()
+		_selection_type_chips = null
+
+
+func _build_selection_type_chips() -> void:
+	# Keep one fixed slot per initial role for the life of this selection.
+	# Hidden roles leave no GUI target in their old slot.
+	_selection_chip_roles = _selection_roster.duplicate()
+	_selection_type_chips = Control.new()
+	_selection_type_chips.name = "SelectionTypeChips"
+	_selection_type_chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	selection_panel.get_parent().add_child(_selection_type_chips)
+	var stride := SELECTION_TYPE_CHIP_SIZE.x + SELECTION_TYPE_CHIP_GAP
+	_selection_type_chips.custom_minimum_size = Vector2(stride * _selection_chip_roles.size() - SELECTION_TYPE_CHIP_GAP, SELECTION_TYPE_CHIP_SIZE.y)
 	_selection_type_chips.reset_size()
-	# Left-aligned with the panel and resting on its top edge; kept on screen
-	# and clear of the strategy rail on the right.
-	var anchor: Vector2 = selection_panel.global_position
-	var row_size: Vector2 = _selection_type_chips.get_combined_minimum_size()
-	var view_scale: float = maxf(0.01, _selection_type_chips.get_global_transform().get_scale().x)
-	var right_limit: float = get_viewport().get_visible_rect().size.x / view_scale - 4.0
+	for role_type: int in _selection_chip_roles:
+		var chip := Button.new()
+		chip.name = "TypeChip%d" % role_type
+		chip.custom_minimum_size = SELECTION_TYPE_CHIP_SIZE
+		chip.focus_mode = Control.FOCUS_NONE
+		chip.icon = load(UnitData.get_unit_icon_path(role_type, _selection_unit_owner))
+		chip.expand_icon = true
+		chip.clip_text = true
+		chip.add_theme_font_size_override("font_size", 14)
+		chip.add_theme_constant_override("icon_max_width", 26)
+		chip.add_theme_constant_override("h_separation", 2)
+		for state: String in ["normal", "hover", "pressed"]:
+			var style: StyleBox = KingdomTheme.button_style("secondary", state)
+			style.set_content_margin(SIDE_LEFT, 5.0)
+			style.set_content_margin(SIDE_RIGHT, 6.0)
+			chip.add_theme_stylebox_override(state, style)
+		chip.pressed.connect(_on_selection_type_chip_pressed.bind(role_type))
+		chip.button_down.connect(func() -> void: world_gesture_cancel_requested.emit())
+		chip.position.x = _selection_type_chips.get_child_count() * stride
+		_selection_type_chips.add_child(chip)
+
+
+func _sync_selection_type_chips(count: int) -> void:
+	if _selection_unit_owner != 0:
+		_reset_selection_type_chips()
+		return
+	if _selection_roster.size() >= 2:
+		if _selection_type_chips == null:
+			_build_selection_type_chips()
+	elif _selection_uniform_type != _selection_chip_grace_type or _selection_type_chips == null:
+		_reset_selection_type_chips()
+		return
+	for index: int in _selection_chip_roles.size():
+		var role: int = _selection_chip_roles[index]
+		var chip := _selection_type_chips.get_child(index) as Button
+		var amount := count if role == _selection_uniform_type else int(_selection_role_counts.get(role, 0))
+		chip.disabled = amount == 0
+		chip.visible = amount > 0
+		if amount == 0 or chip.text == "×%d" % amount:
+			continue
+		chip.text = "×%d" % amount
+		var unit_name := UnitData.get_unit_name(role, _selection_unit_owner)
+		chip.tooltip_text = "Select only the %d %s. Double-tap for every %s on the map." % [amount, unit_name, unit_name]
+		chip.accessibility_name = chip.tooltip_text
+	_refresh_selection_type_chips()
+
+
+func _refresh_selection_type_chips() -> void:
+	if _selection_type_chips == null:
+		return
+	var available := _selection_kind == "unit" and selection_panel.visible and _ui_modal_state == UIModalState.NONE \
+		and _unit_command_mode not in ["move", "attack_move", "patrol"] and _secondary_surface in [SecondarySurface.NONE, SecondarySurface.RECRUIT]
+	if not available or (_secondary_surface == SecondarySurface.RECRUIT and _strategy_overview.field_recruit_raised):
+		_selection_type_chips.hide()
+		return
+	var safe := get_world_safe_rect()
+	var right := safe.end.x - 4.0
 	if _strategy_overview != null and _strategy_overview.rail.is_visible_in_tree():
-		right_limit = minf(right_limit, _strategy_overview.rail.global_position.x - 6.0)
-	_selection_type_chips.global_position = Vector2(clampf(anchor.x, 4.0, maxf(4.0, right_limit - row_size.x)), anchor.y - row_size.y - 4.0)
+		right = minf(right, _strategy_overview.rail.global_position.x - 6.0)
+	var origin := Vector2(right, selection_panel.global_position.y - 4.0) - _selection_type_chips.size
+	if origin.x < safe.position.x:
+		origin.x = safe.position.x + 4.0
+		if _strategy_overview != null:
+			origin.y = minf(origin.y, _strategy_overview.rail.global_position.y - _selection_type_chips.size.y - 4.0)
+	if minimap_bg.is_visible_in_tree() and origin.x < minimap_bg.get_global_rect().end.x:
+		origin.y = minf(origin.y, minimap_bg.global_position.y - _selection_type_chips.size.y - 4.0)
+	_selection_type_chips.global_position = origin
+	_selection_type_chips.show()
 
 
 func _on_selection_type_chip_pressed(unit_type: int) -> void:
+	if _selection_type_chips == null or not _selection_type_chips.is_visible_in_tree():
+		return
+	if unit_type in _selection_roster:
+		# Input can precede SelectionManager's casualty cleanup for this frame.
+		# Resolve after processing, only if the original mixed row survived.
+		var row := _selection_type_chips
+		await get_tree().create_timer(0.0).timeout
+		if not is_instance_valid(row) or row != _selection_type_chips or not row.is_visible_in_tree():
+			return
+	if unit_type not in _selection_roster and (unit_type != _selection_chip_grace_type or Time.get_ticks_msec() >= _selection_chip_grace_until):
+		return
 	AudioManager.play_ui("button_click")
-	# Keep this chip where it is while the selection narrows, so the second tap
-	# of a double tap lands on it (and asks for the whole map), not on the field.
 	_selection_chip_grace_type = unit_type
 	_selection_chip_grace_until = Time.get_ticks_msec() + SELECTION_TYPE_CHIP_GRACE_MSEC
+	_selection_chip_narrowing = true
 	selection_type_requested.emit(unit_type)
+	_selection_chip_narrowing = false
 
 
 func _compact_roster_entry(unit_type: int) -> String:
@@ -3490,6 +3523,7 @@ func _set_selection_meter_color(color: Color) -> void:
 
 
 func clear_selection() -> void:
+	_reset_selection_type_chips()
 	_close_advanced_commands()
 	_selection_context_active = false
 	_selection_kind = "none"
@@ -5155,6 +5189,33 @@ func update_sacred_site_timer(player_id: int, remaining: float, total: float) ->
 	})
 
 
+## A notice belongs to one phase and owner. Use the same public status as
+## the chip, including on replicas where no local capture signal fires.
+func show_sacred_notice(message: String, color: Color, action: Callable = Callable()) -> void:
+	if not _sacred_notice_format.is_empty():
+		dismiss_notification(_sacred_notice_text(_sacred_site_status))
+	_sacred_notice_format = message
+	show_notification(_sacred_notice_text(_sacred_site_status), color, 8.0 if action.is_valid() else NOTIFICATION_DURATION, action)
+
+
+func _sacred_notice_text(status: Dictionary) -> String:
+	return _sacred_notice_format.replace("%s", _sacred_clock(float(status.get("remaining", 0.0))))
+
+
+func _refresh_sacred_notice(status: Dictionary) -> void:
+	if _sacred_notice_format.is_empty():
+		return
+	var previous := _sacred_notice_text(_sacred_site_status)
+	if status.get("phase") != _sacred_site_status.get("phase") or status.get("owner") != _sacred_site_status.get("owner") \
+			or status.get("match_mode") != _sacred_site_status.get("match_mode") or float(status.get("remaining", 0.0)) <= 0.0:
+		dismiss_notification(previous)
+		_sacred_notice_format = ""
+		return
+	var current := _sacred_notice_text(status)
+	if current != previous and not _notification_container.update_text(previous, current):
+		_sacred_notice_format = ""
+
+
 func update_sacred_site_status(status: Dictionary) -> void:
 	if _sacred_site_label == null:
 		return
@@ -5167,6 +5228,7 @@ func update_sacred_site_status(status: Dictionary) -> void:
 		_sacred_claim_falling = false
 	elif status.get("capture_progress") != _sacred_site_status.get("capture_progress"):
 		_sacred_claim_falling = float(status.get("capture_progress", 0.0)) < float(_sacred_site_status.get("capture_progress", 0.0))
+	_refresh_sacred_notice(status)
 	_sacred_site_status = status.duplicate()
 	var clock_text := _sacred_site_status_line(status)
 	_sacred_site_label.text = clock_text
@@ -5238,9 +5300,15 @@ func _sacred_site_status_line(status: Dictionary) -> String:
 	elif phase == "holding" and owner >= 0 and bool(status.get("clock_ticking", false)):
 		title = ("You win in " if owner == 0 else "Rival wins in ") + _sacred_clock(remaining)
 		action = "Keep a fighter" if owner == 0 else "Enter to contest"
-	elif not race and bool(status.get("draining", false)):
-		# Count down the time still held, not the increasing time to victory.
-		action = _sacred_clock(float(status.get("total", 0.0)) - remaining) + " draining"
+	elif not race and owner >= 0 and (bool(status.get("draining", false)) or phase == "holding"):
+		# Keep the same time to victory on the first frame of a claim and
+		# when the countdown reverses. Neither state is scoring yet.
+		title = ("You need " if owner == 0 else "Rival needs ") + _sacred_clock(remaining)
+		match phase:
+			"contested": action = "Contested · drain"
+			"unguarded": action = "No guard · drain"
+			"neutralizing": action = "Losing site · drain"
+			_: action = "Keep a fighter" if owner == 0 else "Enter to contest"
 	if race and owner in [0, 1] and phase in ["holding", "contested", "neutralizing"]:
 		var banks: Array = status.get("control_banks", [0.0, 0.0])
 		action = _sacred_clock(floorf(float(banks[owner]))) + " banked"
@@ -5263,7 +5331,7 @@ func _sacred_site_instructions(status: Dictionary) -> String:
 	var headline := _sacred_site_status_line(status).replace("\n", " · ")
 	if mode == SkirmishData.MatchMode.QUICK_CONTROL:
 		return "%s\nBanked time · %s\n\nBank %s to win. Any unit can capture. Control keeps scoring even if you leave. Contests and takeovers pause scoring. Both sides keep their bank when the site changes hands." % [headline, _sacred_bank_summary(status), total]
-	return "%s\n\nScouts, villagers and fighters can capture. Uncontested control pays gold. Scoring opens at %s. Keep a fighter inside and enemies out for %s to win. An unguarded or contested site loses earned time. Losing the site resets it." % [headline, _sacred_clock(SkirmishData.SACRED_VICTORY_WAKE_SECONDS), total]
+	return "%s\n\nScouts, villagers and fighters can capture. Uncontested control pays gold. Scoring opens at %s. Keep a fighter inside and enemies out for %s to win. An unguarded or contested site drains progress, increasing the time needed. Losing the site resets it." % [headline, _sacred_clock(SkirmishData.SACRED_VICTORY_WAKE_SECONDS), total]
 
 
 func show_sacred_site_selection(status: Dictionary) -> void:
@@ -5500,6 +5568,8 @@ func set_selection_context_revision(revision: int, automatic_cleanup: bool = fal
 	if revision == _selection_context_revision:
 		return
 	_selection_context_revision = revision
+	if not automatic_cleanup:
+		_reset_selection_type_chips()
 	# Only the orders for surviving fighters share a contact across revisions.
 	# Quick Build also uses MORE for its chooser and must still be canceled.
 	if automatic_cleanup and fighters_remain and _unit_commands_authorized and not _is_build_hold(_active_hold_component) \
@@ -5597,7 +5667,7 @@ func _set_secondary_surface(surface: SecondarySurface, preserve_queue_scroll: bo
 		_unit_more_button.set_pressed_no_signal(_advanced_commands_open)
 	if _unit_recruit_button:
 		_unit_recruit_button.set_pressed_no_signal(surface == SecondarySurface.RECRUIT)
-	if previous != surface and SecondarySurface.RECRUIT in [previous, surface]:
+	if previous != surface:
 		_refresh_selection_type_chips()
 	if _advanced_command_panel:
 		_advanced_command_panel.visible = _advanced_commands_open and not _hold_chooser_active and _unit_commands_authorized

@@ -115,6 +115,24 @@ func dismiss(text: String) -> void:
 			_expire(pill)
 
 
+## Refresh an existing message without restarting its lifetime, changing its
+## priority or reviving it after expiry. A higher-priority alert may be ahead.
+func update_text(previous: String, text: String) -> bool:
+	for entry: Dictionary in _pending:
+		if entry.text == previous:
+			entry.text = text
+			return true
+	for pill: PanelContainer in _live_pills():
+		if pill.get_meta("toast_text") == previous:
+			var entry: Dictionary = pill.get_meta("toast_entry")
+			entry.text = text
+			pill.set_meta("toast_text", text)
+			(pill.get_child(0) as Label).text = text
+			_fit(pill)
+			return true
+	return false
+
+
 func visible_count() -> int:
 	return _live_pills().size()
 
