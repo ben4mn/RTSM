@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-sacred-march",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.27",
+      "title": "View the Sacred Site before choosing your army",
+      "summary": "Tap View Sacred, then immediately tap Army. Your fighters keep their orders until you tap March.",
+      "changes": [
+        "On phones, a foundation left without a builder for a few seconds can show a one-time notice when other alerts are clear. Tap View to select it, then Send builder to resume work.",
+        "In Standard matches with a population limit of 80 or more, an Easy rival that loses a fight for the Sacred Site can pick troops it already trained to reach the ring together on its next attempt.",
+        "Both players should refresh the game before playing online."
+      ]
+    },
+    {
       "id": "2026-12-17-workers-and-building",
       "date": "2026-12-17",
       "version": "0.5.0-beta.26",
