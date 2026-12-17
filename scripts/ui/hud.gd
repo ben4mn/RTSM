@@ -3248,7 +3248,7 @@ func show_unit_selection(unit_name: String, current_hp: int, max_hp: int, action
 	selection_name.tooltip_text = _selection_full_name + "\n" + _selection_unit_information
 	selection_details.tooltip_text = _selection_unit_information
 	_refresh_unit_selection_details()
-	_sync_selection_type_chips(count)
+	_sync_selection_type_chips(count, unit_stats.get("army_slots", []))
 	queue_container.visible = false
 	_last_queue_items = []
 	_queue_counts_by_unit.clear()
@@ -3466,10 +3466,20 @@ func _reset_selection_type_chips() -> void:
 		_selection_type_chips = null
 
 
-func _build_selection_type_chips() -> void:
-	# Keep one fixed slot per initial role for the life of this selection.
-	# Hidden roles leave no GUI target in their old slot.
-	_selection_chip_roles = _selection_roster.duplicate()
+func get_army_chip_slots() -> Array[int]:
+	if _sacred_army_count <= 0 or _selection_roster.size() < 2:
+		return []
+	return _selection_chip_roles.duplicate()
+
+
+func _build_selection_type_chips(army_slots: Array) -> void:
+	# The row is right-aligned. Prepend new types in rank order and keep
+	# every old slot, including gaps from losses, at its distance from the right.
+	_selection_chip_roles.clear()
+	for role: int in _selection_roster:
+		if role not in army_slots:
+			_selection_chip_roles.append(role)
+	_selection_chip_roles.append_array(army_slots)
 	_selection_type_chips = Control.new()
 	_selection_type_chips.name = "SelectionTypeChips"
 	_selection_type_chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3492,10 +3502,12 @@ func _build_selection_type_chips() -> void:
 			style.set_content_margin(SIDE_LEFT, 4.0)
 			style.set_content_margin(SIDE_RIGHT, 4.0)
 			chip.add_theme_stylebox_override(state, style)
-		chip.pressed.connect(_on_selection_type_chip_pressed.bind(role_type))
-		chip.button_down.connect(func() -> void: world_gesture_cancel_requested.emit())
 		chip.position.x = _selection_type_chips.get_child_count() * stride
 		_selection_type_chips.add_child(chip)
+		if role_type not in _selection_roster:
+			continue
+		chip.pressed.connect(_on_selection_type_chip_pressed.bind(role_type))
+		chip.button_down.connect(func() -> void: world_gesture_cancel_requested.emit())
 		if role_type == UnitData.UnitType.SCOUT or (role_type != UnitData.UnitType.VILLAGER and UnitData.UNITS[role_type].damage > 0):
 			var selection := get_node_or_null("../GameMap/SelectionManager") as SelectionManager
 			var drag := ATTACK_DRAG.new(chip, selection, _unit_drag_revision, get_hold_safe_rect, _portrait_drop_allowed, role_type)
@@ -3504,13 +3516,13 @@ func _build_selection_type_chips() -> void:
 			register_hold_component(drag)
 
 
-func _sync_selection_type_chips(count: int) -> void:
+func _sync_selection_type_chips(count: int, army_slots: Array) -> void:
 	if _selection_unit_owner != 0:
 		_reset_selection_type_chips()
 		return
 	if _selection_roster.size() >= 2:
 		if _selection_type_chips == null:
-			_build_selection_type_chips()
+			_build_selection_type_chips(army_slots)
 	elif _selection_uniform_type != _selection_chip_grace_type or _selection_type_chips == null:
 		_reset_selection_type_chips()
 		return
