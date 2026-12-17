@@ -5470,6 +5470,14 @@ func update_sacred_site_status(status: Dictionary) -> void:
 		_sacred_claim_falling = false
 	elif status.get("capture_progress") != _sacred_site_status.get("capture_progress"):
 		_sacred_claim_falling = float(status.get("capture_progress", 0.0)) < float(_sacred_site_status.get("capture_progress", 0.0))
+	# The lesson also refreshes once a second. Match the public clock's
+	# direction immediately, without refreshing on every percentage or tick.
+	var lesson_changed := _match_learning_active and (
+		phase != _sacred_site_status.get("phase") or owner != _sacred_site_status.get("owner")
+		or status.get("draining") != _sacred_site_status.get("draining")
+		or status.get("clock_ticking") != _sacred_site_status.get("clock_ticking")
+		or (float(status.get("wake_remaining", 0.0)) > 0.0) != (float(_sacred_site_status.get("wake_remaining", 0.0)) > 0.0)
+	)
 	_refresh_sacred_notice(status)
 	_sacred_site_status = status.duplicate()
 	_refresh_sacred_locator()
@@ -5485,6 +5493,8 @@ func update_sacred_site_status(status: Dictionary) -> void:
 		show_sacred_site_selection(status)
 	if was_relevant != _sacred_chip_relevant():
 		_queue_mobile_layout_refresh()
+	if lesson_changed:
+		sacred_lesson_changed.emit()
 
 
 ## The Sacred chip earns its place only when the site matters: someone owns
@@ -5537,7 +5547,9 @@ func _sacred_site_status_line(status: Dictionary, army_locator: bool = false) ->
 		title = "View Sacred" if wake > 0.0 else "Sacred Site"
 	var remaining: float = float(status.get("remaining", 0.0))
 	if not race and wake > 0.0:
-		action = "Opens in " + _sacred_clock(wake)
+		if phase == "waiting":
+			title = "You earn gold" if owner == 0 else "Rival earns gold"
+		action = "Scoring in " + _sacred_clock(wake)
 	elif phase == "holding" and owner >= 0 and bool(status.get("clock_ticking", false)):
 		title = ("You win in " if owner == 0 else "Rival wins in ") + _sacred_clock(remaining)
 		action = "Keep a fighter" if owner == 0 else "Enter to contest"
