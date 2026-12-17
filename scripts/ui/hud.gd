@@ -5472,7 +5472,7 @@ func update_sacred_site_status(status: Dictionary) -> void:
 		_sacred_claim_falling = float(status.get("capture_progress", 0.0)) < float(_sacred_site_status.get("capture_progress", 0.0))
 	# The lesson also refreshes once a second. Match the public clock's
 	# direction immediately, without refreshing on every percentage or tick.
-	var lesson_changed := _match_learning_active and (
+	var lesson_changed: bool = _match_learning_active and (
 		phase != _sacred_site_status.get("phase") or owner != _sacred_site_status.get("owner")
 		or status.get("draining") != _sacred_site_status.get("draining")
 		or status.get("clock_ticking") != _sacred_site_status.get("clock_ticking")
