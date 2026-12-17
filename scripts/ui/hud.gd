@@ -2167,26 +2167,23 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 		# this rail, and reserving it pushed the clock over the age button.
 		var sacred_left: float = top_bar.offset_right + 8.0
 		var sacred_right := safe_area.end.x - PAUSE_PILL_SIZE.x - 16.0
+		# Reserve the same space beside Pause before and after selecting
+		# fighters. The location a player was aiming at must still be View.
+		var wide := safe_area.size.x >= (550.0 if _resource_grid_compact else 710.0)
+		var width := 76.0 if wide else 48.0
+		if not wide:
+			sacred_right += 4.0
+		var march_bounds := Rect2()
+		if sacred_right - sacred_left >= width + 6.0 + 96.0:
+			march_bounds = Rect2(sacred_right - width, metrics["safe_top"] + 4.0, width, MOBILE_ACTION_BUTTON_HEIGHT)
+			sacred_right -= width + 6.0
 		if _sacred_army_count > 0:
-			# Reserve the companion before the first tap. Even the far edge
-			# of the locator must stay view-only after the camera jumps.
-			# Pin the target to Pause. Changes in bank or population digits
-			# may resize the clock but must never slide March under a finger.
 			var had_slot := _sacred_march.slot_available
-			var wide := safe_area.size.x >= (550.0 if _resource_grid_compact else 710.0)
-			var width := 76.0 if wide else 48.0
-			if not wide:
-				sacred_right += 4.0
-			if sacred_right - sacred_left >= width + 6.0 + 96.0:
-				_sacred_march.place(Rect2(sacred_right - width, metrics["safe_top"] + 4.0, width, MOBILE_ACTION_BUTTON_HEIGHT))
-				sacred_right -= width + 6.0
-			else:
-				_sacred_march.place(Rect2())
+			_sacred_march.place(march_bounds)
 			if had_slot != _sacred_march.slot_available and not _sacred_site_status.is_empty():
 				_refresh_sacred_locator()
 		var sacred_width := minf(148.0, sacred_right - sacred_left)
-		if _sacred_army_count > 0:
-			sacred_left = sacred_right - sacred_width
+		sacred_left = sacred_right - sacred_width
 		var show_icon: bool = sacred_width >= 140.0
 		var tight := sacred_width < 108.0
 		_sacred_site_label.add_theme_font_size_override("font_size", 12 if tight else 13)
