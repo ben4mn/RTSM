@@ -61,6 +61,14 @@ func remember_view(destination: Vector2, army_bounds: Rect2) -> void:
 	set_process_input(true)
 
 
+func invalidate_army_view() -> void:
+	# A layout pass can change the safe rect as a receipt settles. Drop the
+	# old Army bounds, but leave the inert receipt to absorb a repeat tap.
+	_army_bounds = Rect2()
+	if not visible or _contact != NO_CONTACT:
+		retire()
+
+
 func take_army_view() -> bool:
 	var fresh := _army_contact != NO_CONTACT and Time.get_ticks_msec() <= _army_until and _centered()
 	retire()

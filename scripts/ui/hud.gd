@@ -2028,8 +2028,8 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 	if _mobile_action_panel == null:
 		return
 
-	if not _world_safe_rect.is_equal_approx(safe_area):
-		_sacred_march.retire()
+	if _sacred_march and not _world_safe_rect.is_equal_approx(safe_area):
+		_sacred_march.invalidate_army_view()
 	var safe_pos: Vector2 = safe_area.position
 	_world_safe_rect = safe_area
 	_refresh_progression_hint_visibility()
