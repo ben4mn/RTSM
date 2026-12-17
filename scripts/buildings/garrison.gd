@@ -97,6 +97,8 @@ static func install(match_main: Node) -> void:
 	director.main = match_main
 	match_main.add_child(director)
 	_director_ref = weakref(director)
+	if not NetworkSession.server_mode:
+		GameManager.town_bell_changed.connect(director._on_town_bell_changed)
 	var extensions: RefCounted = match_main.get("ext") as RefCounted
 	if extensions == null:
 		return
@@ -551,6 +553,9 @@ static func _announce_bell(town_center: BuildingBase, active: bool) -> void:
 	if active:
 		AudioManager.play_town_bell()
 	var director: Garrison = get_director()
+	# A replica announces the owner's bell without emitting the simulation signal.
+	if NetworkSession.is_client() and director != null:
+		director._on_town_bell_changed(town_center.player_owner, town_center, active)
 	var hud: Node = director.main.get("hud") as Node if director != null and is_instance_valid(director.main) else null
 	if is_instance_valid(hud) and hud.has_method("show_notification"):
 		hud.call("show_notification", TEXT_BELL if active else TEXT_ALL_CLEAR, KingdomTheme.GOLD if active else KingdomTheme.TEAL)
@@ -1073,6 +1078,13 @@ func _pulse(source: Object, world_position: Vector2) -> void:
 		main.game_map.add_child(mark)
 		_marks.append(mark)
 	mark.start(world_position)
+
+
+func _on_town_bell_changed(owner: int, _town_center: Node2D, _active: bool) -> void:
+	# Town Center orders and destruction can change the bell between ticks.
+	# An obsolete standalone All clear would otherwise outlive the last alert.
+	if owner == 0 and is_instance_valid(main):
+		_offer_raid_prompt()
 
 
 func _raid_prompt_target(feedback: Node) -> BuildingBase:

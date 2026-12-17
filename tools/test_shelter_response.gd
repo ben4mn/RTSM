@@ -39,11 +39,6 @@ func run_cases() -> void:
 	_refresh()
 	expect("12 inside" in _plate.text and Garrison.count(tc) == 13, "only the twelve sheltered villagers count toward All clear")
 	_check_size(100)
-	tc.set_meta("network_garrison", 13)
-	_refresh()
-	expect("13 inside" in _plate.text and "includes soldiers" in _plate.accessibility_name, "owner replica uses only the known total")
-	tc.remove_meta("network_garrison")
-	_refresh()
 	_feedback.fronts.pop_back()
 	_feedback._refresh()
 	await _frames()
@@ -62,7 +57,52 @@ func run_cases() -> void:
 	expect(not tc.bell_active and Garrison.count(tc) == 1 and not archer.is_inside_tree(), "manual release leaves the archer in place")
 	expect(map.selection_mgr.selected == [_army] and not _plate.visible, "army stays selected and plate retires")
 	await _check_stale_contacts()
+	await _check_context_release()
+	_check_replica_release()
 	Engine.time_scale = 4.0
+
+
+func _check_replica_release() -> void:
+	# Client updates announce the bell directly rather than running local orders.
+	var adapter: Node = load("res://scripts/network/network_match.gd").new()
+	adapter.entities[31] = tc
+	NetworkSession.adapter = adapter
+	NetworkSession.online = true
+	Garrison.get_director()._apply_snapshot_rows([[31, 13, 1, 0]])
+	expect(_plate.visible and "13 inside" in _plate.text and "includes soldiers" in _plate.accessibility_name, "owner replica immediately shows the known total")
+	Garrison.get_director()._apply_snapshot_rows([])
+	expect(not _plate.visible and not main.hud._battlefield_alerts_active, "replicated release immediately retires All clear")
+	NetworkSession.online = false
+	NetworkSession.adapter = null
+	adapter.free()
+
+
+func _check_context_release() -> void:
+	# No director tick between the ordinary Town Center action and expiry.
+	_feedback.fronts.clear()
+	_feedback.report_attack("House", tc.global_position)
+	_refresh()
+	expect(tc.perform_context_action(0, Garrison.ACTION_BELL) == "" and tc.bell_active, "Town Center rings directly")
+	expect(_plate.visible and "All clear" in _plate.text, "direct ring updates the plate immediately")
+	await _expire_front()
+	expect(_plate.visible and "All clear" in _plate.text and main.hud._battlefield_alerts_active, "last alert expires with an active bell")
+	expect(tc.perform_context_action(0, Garrison.ACTION_BELL) == "" and not tc.bell_active, "Town Center releases directly")
+	expect(not _plate.visible and not main.hud._battlefield_alerts_active, "direct release immediately retires the standalone response")
+	_feedback.report_attack("House", tc.global_position)
+	await _expire_front()
+	expect(not _plate.visible and not main.hud._battlefield_alerts_active, "expiry after direct release leaves no stale All clear")
+
+	_feedback.report_attack("House", tc.global_position)
+	_refresh()
+	expect(_plate.visible and _plate.text == "Ring bell", "a fresh raid offers a new ring")
+	await _expire_front()
+	expect(not _plate.visible and not main.hud._battlefield_alerts_active, "an expired raid retires Ring bell")
+
+
+func _expire_front() -> void:
+	_feedback.fronts[0].last_hit = GameManager.game_time - _feedback.FRONT_LIFETIME - 1.0
+	await _frames()
+	expect(_feedback.fronts.is_empty(), "the last card expired between director ticks")
 
 
 func _check_stale_contacts() -> void:
