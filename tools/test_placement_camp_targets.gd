@@ -64,6 +64,10 @@ func _check_camp() -> void:
 	_expect(placement.active and placement.is_valid_placement and ResourceManager.get_all_resources(0) == bank, "a held explanation never becomes a purchase")
 	_expect(card.get_build_button_rect().is_equal_approx(build) and card.get_cancel_button_rect().is_equal_approx(cancel), "renewed sight keeps both slots fixed")
 	await _contact(build.get_center(), true)
+	await _contact(build.get_center(), false, true)
+	_expect(placement.active and ResourceManager.get_all_resources(0) == bank, "a canceled Build spends nothing")
+	_check_activation(placement, home, site)
+	await _contact(build.get_center(), true)
 	camera.position.x += 180.0
 	camera.force_update_scroll()
 	await _frames(3)
@@ -73,3 +77,34 @@ func _check_camp() -> void:
 	var last: BuildingBase = _main.get("_player_buildings")[0].back()
 	_expect(not placement.active and last.building_type == CAMP and last.global_position == site, "fresh Build places at the previewed site")
 	_expect(_main.get("_player_buildings")[0].size() == buildings + 1 and ResourceManager.get_all_resources(0) == bank, "exactly one paid Camp")
+
+
+func _check_activation(placement: BuildingPlacement, home: Vector2, site: Vector2) -> void:
+	# Observe confirmations without spending the real Camp needed by the touch test.
+	var probe := PlacementGhostCard.new()
+	add_child(probe)
+	probe.set_placement_source(placement)
+	probe.set_placement(CAMP)
+	probe.set_preview(true, "")
+	var confirmations: Array[bool] = []
+	probe.confirm_requested.connect(func() -> void: confirmations.append(true))
+	var button := probe.build_button
+	button.button_down.emit()
+	placement.update_preview_at_world(home)
+	placement.update_preview_at_world(site)
+	button.pressed.emit()
+	button.button_up.emit()
+	_expect(confirmations.is_empty(), "leaving and returning to the same tile revokes the held Build")
+	button.button_down.emit()
+	probe.set_placement(-1)
+	probe.set_placement(CAMP)
+	button.pressed.emit()
+	button.button_up.emit()
+	_expect(confirmations.is_empty(), "restarting placement revokes a held Build")
+	button.button_down.emit()
+	probe.set_preview(false, "Blocked")
+	probe.set_preview(true, "")
+	button.button_up.emit()
+	button.pressed.emit()
+	_expect(confirmations.size() == 1, "a fresh standalone activation can confirm after a revoked contact")
+	probe.free()

@@ -35,6 +35,7 @@ var _uses_touch: bool = true
 var _valid: bool = false
 var _reason: String = ""
 var _building_type: int = -1
+var _build_held: bool = false
 var _pressed_site := Vector2.INF
 ## Post-placement "+1" state.
 var _repeat_type: int = -1
@@ -62,6 +63,8 @@ func _ready() -> void:
 	build_button.custom_minimum_size = Vector2(112.0, BUTTON_HEIGHT)
 	build_button.add_theme_font_size_override("font_size", 16)
 	build_button.button_down.connect(_on_build_down)
+	build_button.button_up.connect(_on_build_up)
+	build_button.gui_input.connect(_on_build_input)
 	build_button.pressed.connect(_on_build_pressed)
 	_row.add_child(build_button)
 	cancel_button = Button.new()
@@ -78,7 +81,13 @@ func _ready() -> void:
 
 
 func set_placement_source(placement: BuildingPlacement) -> void:
+	if is_instance_valid(_placement):
+		_placement.preview_changed.disconnect(_invalidate_build_site.unbind(2))
 	_placement = placement
+	_invalidate_build_site()
+	if _placement != null:
+		# A move or restart can return to the same valid tile between frames.
+		_placement.preview_changed.connect(_invalidate_build_site.unbind(2))
 
 
 ## Placement started or ended. `building_type` < 0 ends it.
@@ -203,16 +212,34 @@ func _short_reason(reason: String) -> String:
 	return reason if reason.length() <= 18 else reason.substr(0, 17) + "…"
 
 
+func _invalidate_build_site() -> void:
+	_pressed_site = Vector2.INF
+
+
 func _on_build_down() -> void:
-	_pressed_site = _placement.ghost_position if _building_type >= 0 and _valid else Vector2.INF
+	_build_held = true
+	_pressed_site = _placement.ghost_position if _building_type >= 0 and _valid and _placement.is_valid_placement else Vector2.INF
+
+
+func _on_build_input(event: InputEvent) -> void:
+	# A canceled touch can still produce an emulated mouse release.
+	if (event is InputEventMouseButton or event is InputEventScreenTouch) and event.canceled:
+		_invalidate_build_site()
+
+
+func _on_build_up() -> void:
+	_build_held = false
 
 
 func _on_build_pressed() -> void:
 	if _building_type >= 0:
-		# Pressing a reason is never consent to buy if vision returns mid-tap.
-		if not _valid:
+		if not _placement.active or _placement.current_building_type != _building_type:
+			return
+		# A standalone activation uses the current preview. A held button
+		# must still refer to the valid site shown when contact began.
+		if not _valid or not _placement.is_valid_placement:
 			_placement.explain_invalid_preview()
-		elif _pressed_site == _placement.ghost_position:
+		elif not _build_held or _pressed_site == _placement.ghost_position:
 			confirm_requested.emit()
 		return
 	if _repeat_type >= 0:
