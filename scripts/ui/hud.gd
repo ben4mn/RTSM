@@ -276,6 +276,7 @@ var _more_reserves_build_space: bool = false
 var _unit_recruit_button: Button = null
 var _advanced_command_panel: PanelContainer = null
 var _advanced_command_container: HBoxContainer = null
+var _scout_orders_hint: Label
 var _advanced_commands_open: bool = false
 var _unit_commands_authorized: bool = false
 var _unit_commands_have_military: bool = false
@@ -1584,7 +1585,7 @@ func _create_unit_command_buttons() -> void:
 	$Root.add_child(_unit_recruit_button)
 	CommandIcons.apply_labeled(_unit_recruit_button, "army", _unit_recruit_button.tooltip_text, "Recruit +")
 	FieldStyle.soften(_unit_recruit_button, 12, true)
-	_unit_more_button = _make_unit_command_button("UnitMoreButton", "More", "Stop, Patrol and Stance")
+	_unit_more_button = _make_unit_command_button("UnitMoreButton", "More", "More orders")
 	_unit_more_button.toggle_mode = true
 	_unit_more_button.focus_mode = Control.FOCUS_ALL
 	_unit_more_button.pressed.connect(_on_unit_more_pressed)
@@ -1599,9 +1600,21 @@ func _create_unit_command_buttons() -> void:
 	_advanced_command_panel.visible = false
 	_advanced_command_panel.add_theme_stylebox_override("panel", FieldStyle.surface())
 	$Root.add_child(_advanced_command_panel)
+	var orders := HBoxContainer.new()
+	orders.add_theme_constant_override("separation", 6)
+	_advanced_command_panel.add_child(orders)
+	_scout_orders_hint = Label.new()
+	_scout_orders_hint.name = "ScoutOrdersHint"
+	_scout_orders_hint.text = "Scouts are unarmed\nExplore or claim sites"
+	_scout_orders_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_scout_orders_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	KingdomTheme.apply_eyebrow(_scout_orders_hint)
+	_scout_orders_hint.add_theme_font_size_override("font_size", 13)
+	_scout_orders_hint.hide()
+	orders.add_child(_scout_orders_hint)
 	_advanced_command_container = HBoxContainer.new()
 	_advanced_command_container.add_theme_constant_override("separation", 6)
-	_advanced_command_panel.add_child(_advanced_command_container)
+	orders.add_child(_advanced_command_container)
 	# On touch a ground tap already moves (soldiers attack-move) and a held
 	# pull-down attack-moves. Armed orders stay under More, leaving space for
 	# quick recruitment alongside an owned fighter selection.
@@ -1829,7 +1842,11 @@ func configure_unit_commands(
 		_worker_idle_button.visible = not has_military and _selection_is_worker
 		_worker_idle_button.disabled = _last_idle_villager_count <= 0
 	_unit_patrol_button.visible = has_military
-	_unit_stance_button.visible = authorized
+	# A Scout can patrol or contest a site, but cannot engage an enemy.
+	# Mixed selections still expose the orders of their armed members.
+	_scout_orders_hint.visible = authorized and _selection_is_scout
+	_unit_attack_move_button.visible = not _selection_is_scout
+	_unit_stance_button.visible = authorized and not _selection_is_scout
 	if _advanced_command_panel:
 		_advanced_command_panel.visible = _advanced_commands_open and not _hold_chooser_active and _unit_command_container.visible
 	_refresh_command_icons()
@@ -2228,6 +2245,8 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 		var advanced_width: float = 0.0
 		for slim: bool in [false, true]:
 			advanced_width = 8.0 - advanced_separation
+			if _scout_orders_hint.visible:
+				advanced_width += _scout_orders_hint.get_combined_minimum_size().x + advanced_separation
 			for child in _advanced_command_container.get_children():
 				if child is Button:
 					var tray_button := child as Button
@@ -3461,13 +3480,12 @@ func _build_selection_type_chips() -> void:
 		chip.icon = load(UnitData.get_unit_icon_path(role_type, _selection_unit_owner))
 		chip.expand_icon = true
 		chip.clip_text = true
-		chip.add_theme_font_size_override("font_size", 14)
-		chip.add_theme_constant_override("icon_max_width", 26)
+		chip.add_theme_font_override("font", KingdomTheme.FONT_MEDIUM)
 		chip.add_theme_constant_override("h_separation", 2)
-		for state: String in ["normal", "hover", "pressed"]:
+		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
 			var style: StyleBox = KingdomTheme.button_style("secondary", state)
-			style.set_content_margin(SIDE_LEFT, 5.0)
-			style.set_content_margin(SIDE_RIGHT, 6.0)
+			style.set_content_margin(SIDE_LEFT, 4.0)
+			style.set_content_margin(SIDE_RIGHT, 4.0)
 			chip.add_theme_stylebox_override(state, style)
 		chip.pressed.connect(_on_selection_type_chip_pressed.bind(role_type))
 		chip.button_down.connect(func() -> void: world_gesture_cancel_requested.emit())
@@ -3494,6 +3512,14 @@ func _sync_selection_type_chips(count: int) -> void:
 		if amount == 0 or chip.text == "×%d" % amount:
 			continue
 		chip.text = "×%d" % amount
+		# Reserve every digit first. Only the artwork gives up space when a
+		# count grows, so the same finger still lands on the same group.
+		var font_size := 13 if amount >= 100 else 14
+		chip.add_theme_font_size_override("font_size", font_size)
+		var text_width := chip.get_theme_font("font").get_string_size(chip.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var usable := SELECTION_TYPE_CHIP_SIZE.x - chip.get_theme_stylebox("normal").get_minimum_size().x
+		var icon_room := floori(usable - chip.get_theme_constant("h_separation") - text_width) - 2
+		chip.add_theme_constant_override("icon_max_width", clampi(icon_room, 1, 26))
 		var unit_name := UnitData.get_unit_name(role, _selection_unit_owner)
 		chip.tooltip_text = "Select only the %d %s. Double-tap for every %s on the map." % [amount, unit_name, unit_name]
 		chip.accessibility_name = chip.tooltip_text
@@ -3572,14 +3598,16 @@ func _unit_selection_information(selected_type: int, unit_stats: Dictionary, cou
 			stats.append(("Base attack %d" if stats_are_base else "Attack %d") % int(unit_stats.damage))
 		if unit_stats.has("armor"):
 			stats.append(("Base armor %d" if stats_are_base else "Armor %d") % int(unit_stats.armor))
-		if unit_stats.has("range"):
+		if _selection_is_scout:
+			stats.append("Wide vision")
+		elif unit_stats.has("range"):
 			var attack_range: int = int(unit_stats.range)
 			stats.append("Range %d %s" % [attack_range, "tile" if attack_range == 1 else "tiles"])
 		if not stats.is_empty():
 			lines.append(" · ".join(stats))
 		if stats_are_base:
 			lines.append("Enemy research is not shown online.")
-		if unit_stats.has("stance"):
+		if not _selection_is_scout and unit_stats.has("stance"):
 			lines.append(("First unit stance: " if count > 1 else "Stance: ") + str(unit_stats.stance))
 		lines.append(("First unit order: " if count > 1 and not _selection_is_worker else "Current order: ") + _selection_action_text)
 		if not _selection_cargo_text.is_empty():
@@ -4073,7 +4101,19 @@ func _update_train_buttons(trainable_units: Array) -> void:
 				training_progress = float(queued.get("progress", 0.0))
 				break
 		# Beta 29: a 54px tile keeps 3px of cloth above and below in the 60px dock.
-		ACTION_TILE.apply(btn, load(icon_path) if not icon_path.is_empty() else null, cost, Vector2(76, 54))
+		var scout_caption := "Unarmed" if ut == UnitData.UnitType.SCOUT else ""
+		ACTION_TILE.apply(btn, load(icon_path) if not icon_path.is_empty() else null, cost, Vector2(76, 54), scout_caption)
+		if not scout_caption.is_empty():
+			# Stack role and price below the rider. Keep the upper right free
+			# for up to two queued digits and the bottom seam for training.
+			var rider: TextureRect = btn.get_node("TilePortrait")
+			rider.offset_top = 1
+			rider.offset_bottom = -32
+			var caption: Label = btn.get_node("TileName")
+			caption.offset_top = 21
+			caption.offset_bottom = 36
+			KingdomTheme.apply_eyebrow(caption)
+			(btn.get_node("CommandIconBadge") as Label).offset_left = -24
 		population_cost.hide()
 		btn.get_node("TilePortrait").modulate = Color(0.65, 0.65, 0.65) if blocked else Color.WHITE
 		btn.get_node("TileCosts").modulate = KingdomTheme.RUST if blocked else Color.WHITE
@@ -6221,23 +6261,21 @@ func _selection_information() -> Dictionary:
 	var lines: PackedStringArray = []
 	if not _selection_meter_information.is_empty():
 		lines.append(_selection_meter_information)
-	if _selection_kind == "unit" and _selection_is_scout:
-		lines.append("Scouts are unarmed and cannot attack. Keep them clear of enemies because they cannot fight back.")
-		if _unit_commands_authorized:
-			lines.append("Drag this portrait onto the field to move, even over a unit. Slide back to cancel.")
 	if _selection_kind == "unit" and not _selection_unit_information.is_empty():
 		lines.append(_selection_unit_information)
 	elif not selection_details.text.is_empty():
 		lines.append(selection_details.text)
 	if _selection_kind == "unit":
+		if _selection_is_scout:
+			lines.append("Scouts are unarmed and cannot attack. They can capture or contest the Sacred Site but cannot fight back. A fighter must guard it to score.")
+			if _unit_commands_authorized:
+				lines.append("Drag this portrait onto the field to move. Slide back to cancel. Tap the three dots for Move, Patrol or Stop.")
+			return {"title": _selection_full_name, "body": "\n\n".join(lines)}
 		if _sacred_army_count > 0:
 			lines.append("Drag this portrait onto the field to attack-move. Slide back to cancel.")
 		if _selection_is_worker:
 			lines.append("Hold a friendly Town Center or Resource Camp to queue a delivery. When no later destinations remain, a gathering worker returns to its previous resource. A fresh Move or Stop cancels that return.")
-		if _selection_is_scout:
-			lines.append("Scouts reveal the map and can capture or contest the Sacred Site.")
-		else:
-			lines.append("Arrow: Move to a destination. Sword: Attack-move; armed units fight on the way. A highlighted icon means the command is armed; tap it again to cancel.")
+		lines.append("Arrow: Move to a destination. Sword: Attack-move; armed units fight on the way. A highlighted icon means the command is armed; tap it again to cancel.")
 		lines.append("Up chevron: expand Stop, Stance and %s. Hold the chevron, slide to preview, release to choose; return to the center to cancel." % ("Patrol" if _unit_commands_have_military else "Idle workers"))
 	elif is_instance_valid(_selected_building_ref):
 		if _selected_building_ref is BuildingBase and (_selected_building_ref as BuildingBase).provides_food:
@@ -6290,7 +6328,8 @@ func _more_hold_choices() -> Array[Dictionary]:
 	]
 	if _unit_commands_have_military:
 		choices.append({"id": "patrol", "label": "Patrol", "description": "Arm Patrol, then tap a world destination.", "enabled": true})
-	choices.append({"id": "stance", "label": "Stance", "description": _unit_stance_button.tooltip_text, "enabled": _unit_commands_authorized})
+	if not _selection_is_scout:
+		choices.append({"id": "stance", "label": "Stance", "description": _unit_stance_button.tooltip_text, "enabled": _unit_commands_authorized})
 	if _selection_is_worker and not _unit_commands_have_military:
 		choices.append({"id": "idle", "label": "Idle workers", "description": "Select the next idle worker.", "enabled": _last_idle_villager_count > 0})
 	return choices

@@ -8,6 +8,7 @@ signal world_gesture_cancel_requested()
 signal base_requested()
 signal army_requested()
 signal army_focus_requested()
+signal scouts_requested()
 signal idle_requested()
 signal trader_requested()
 signal timber_requested()
@@ -73,7 +74,6 @@ var _timber_button: Button
 var _timber_hold: HUDHoldControl
 var _timber_pressed_at: int = -1
 var _timber_receipt: Label
-var _timber_timer: Timer
 var _population: Label
 var _feedback: Label
 var _feedback_until_msec: int = 0
@@ -129,6 +129,9 @@ var _army_held: bool = false
 var _idle_button: Button
 var _select_army_button: Button
 var _focus_army_button: Button
+var _select_scouts_button: Button
+var _scout_count: int = -1
+var _scout_receipt: Label
 var _source: String = "idle"
 var _preferred_source: String = ""
 var _surface: String = ""
@@ -532,27 +535,42 @@ func _build_timber_button() -> void:
 		if not _timber_button.is_visible_in_tree():
 			_timber_pressed_at = -1
 			_timber_hold.cancel_gesture("workers_closed"))
-	# Workers closes on a successful tap. Keep just its former trade target
-	# over the field so the next contact there cannot redirect the army.
-	_timber_receipt = _label("", 13)
-	_timber_receipt.name = "TimberReceipt"
-	_timber_receipt.hide()
-	_timber_receipt.z_index = panel.z_index
-	_timber_receipt.mouse_filter = Control.MOUSE_FILTER_STOP
-	_timber_receipt.mouse_force_pass_scroll_events = false
-	_timber_receipt.gui_input.connect(_on_gui_contact)
-	_timber_receipt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_timber_receipt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_timber_receipt.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_timber_receipt.add_theme_stylebox_override("normal", FieldStyle.surface(10))
-	_timber_receipt.add_theme_font_override("font", KingdomTheme.FONT_MEDIUM)
-	add_child(_timber_receipt)
-	_timber_timer = Timer.new()
-	_timber_timer.one_shot = true
-	_timber_timer.ignore_time_scale = true
-	_timber_timer.timeout.connect(_timber_receipt.hide)
-	_timber_receipt.add_child(_timber_timer)
-	get_viewport().size_changed.connect(_timber_receipt.hide)
+	_timber_receipt = _make_field_receipt("TimberReceipt")
+
+
+## When an action closes the sheet, keep only its visible confirmation
+## over the old button so a second tap cannot redirect the selection.
+func _make_field_receipt(control_name: String) -> Label:
+	var receipt := _label("", 13)
+	receipt.name = control_name
+	receipt.hide()
+	receipt.z_index = panel.z_index
+	receipt.mouse_filter = Control.MOUSE_FILTER_STOP
+	receipt.mouse_force_pass_scroll_events = false
+	receipt.gui_input.connect(_on_gui_contact)
+	receipt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	receipt.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	receipt.autowrap_mode = TextServer.AUTOWRAP_OFF
+	receipt.add_theme_stylebox_override("normal", FieldStyle.surface(10))
+	receipt.add_theme_font_override("font", KingdomTheme.FONT_MEDIUM)
+	add_child(receipt)
+	var timer := Timer.new()
+	timer.name = "Expiry"
+	timer.one_shot = true
+	timer.ignore_time_scale = true
+	timer.timeout.connect(receipt.hide)
+	receipt.add_child(timer)
+	get_viewport().size_changed.connect(receipt.hide)
+	return receipt
+
+
+func _show_field_receipt(receipt: Label, bounds: Rect2, color: Color, seconds: float) -> void:
+	receipt.add_theme_color_override("font_color", color)
+	receipt.accessibility_name = receipt.text.replace("\n", " ")
+	receipt.global_position = bounds.position
+	receipt.size = bounds.size
+	receipt.show()
+	(receipt.get_node("Expiry") as Timer).start(seconds)
 
 
 func show_timber_receipt(requested: bool) -> void:
@@ -561,12 +579,7 @@ func show_timber_receipt(requested: bool) -> void:
 		_timber_receipt.text = "Requested\n%d wood\nfor %d gold" % [ResourceManager.TIMBER_WOOD, ResourceManager.TIMBER_GOLD_COST]
 	else:
 		_timber_receipt.text = "Paid %d gold\n+%d wood" % [ResourceManager.TIMBER_GOLD_COST, ResourceManager.TIMBER_WOOD]
-	_timber_receipt.add_theme_color_override("font_color", KingdomTheme.AMBER if requested else KingdomTheme.TEAL)
-	_timber_receipt.accessibility_name = _timber_receipt.text.replace("\n", " ")
-	_timber_receipt.global_position = bounds.position
-	_timber_receipt.size = bounds.size
-	_timber_receipt.show()
-	_timber_timer.start(TIMBER_RECEIPT_SECONDS)
+	_show_field_receipt(_timber_receipt, bounds, KingdomTheme.AMBER if requested else KingdomTheme.TEAL, TIMBER_RECEIPT_SECONDS)
 
 
 func _on_timber_pressed() -> void:
@@ -623,9 +636,26 @@ func _build_army() -> void:
 	_select_army_button = _icon_button("army", "Select all armed fighters. Scouts keep their own orders.", "SelectAllArmy", 120, "Select fighters")
 	_select_army_button.pressed.connect(func() -> void: army_requested.emit())
 	actions.add_child(_select_army_button)
-	_focus_army_button = _icon_button("find", "View your fighters. Scouts keep exploring independently.", "FindArmy", 120, "Find")
+	_focus_army_button = _icon_button("find", "View your fighters. Scouts keep exploring independently.", "FindArmy", 66, "Find")
 	_focus_army_button.pressed.connect(func() -> void: army_focus_requested.emit())
 	actions.add_child(_focus_army_button)
+	# Keep this slot even without Scouts. Save and Recall must never move
+	# under a thumb as a unit trains or falls.
+	_select_scouts_button = _button("", "SelectScouts", 68)
+	CommandIcons.apply_labeled(_select_scouts_button, "move", "Select Scouts", "Scouts")
+	# Let the art fit whatever the 48px row leaves above the count. An
+	# AtlasTexture must not enlarge the button and scroll its top edge away.
+	_select_scouts_button.expand_icon = true
+	_select_scouts_button.icon = load(UnitData.get_unit_icon_path(UnitData.UnitType.SCOUT, 0))
+	_select_scouts_button.add_theme_constant_override("icon_max_width", 24)
+	_select_scouts_button.add_theme_font_size_override("font_size", 12)
+	_select_scouts_button.pressed.connect(func() -> void:
+		if not _tucking and _select_scouts_button.is_visible_in_tree() and not _select_scouts_button.disabled:
+			scouts_requested.emit())
+	actions.add_child(_select_scouts_button)
+	_scout_receipt = _make_field_receipt("ScoutReceipt")
+	_scout_receipt.add_theme_font_size_override("font_size", 12)
+	set_scout_count(0)
 	for index: int in [1, 2]:
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", int(CommandIcons.GAP))
@@ -642,6 +672,25 @@ func _build_army() -> void:
 		recall.pressed.connect(func() -> void: recall_group_requested.emit(index))
 		row.add_child(recall)
 		_group_rows[index] = {"label": label, "save": save, "recall": recall}
+
+
+func set_scout_count(count: int) -> void:
+	if _scout_count == count:
+		return
+	_scout_count = count
+	_select_scouts_button.disabled = count <= 0
+	_select_scouts_button.text = "Scouts %d" % count if count < 100 else "Scouts 99+"
+	var description := "Select %d unarmed Scout%s. Keep the current view and routes." % [count, "" if count == 1 else "s"] if count > 0 else "No Scouts. Train one at your Town Center."
+	_select_scouts_button.tooltip_text = description
+	_select_scouts_button.accessibility_name = description
+
+
+func show_scout_selection(count: int) -> void:
+	_scout_receipt.text = "%d Scout%s\nselected" % [count, "" if count == 1 else "s"]
+	# A hidden Label can still have a pending minimum from its previous
+	# text. Settle its actual content before it owns a possible second tap.
+	_scout_receipt.reset_size()
+	_show_field_receipt(_scout_receipt, _select_scouts_button.get_global_rect(), KingdomTheme.TEAL, 0.55)
 
 
 func _build_army_notes() -> void:
@@ -1536,6 +1585,7 @@ func set_surface(surface: String) -> void:
 	_clear_rail_repeat()
 	if surface not in ["", "none"]:
 		_timber_receipt.hide()
+		_scout_receipt.hide()
 	var changed: bool = _surface != surface
 	_surface = surface
 	if surface == "army" and not _army_page_initialized:
@@ -2175,8 +2225,9 @@ func _trade_help() -> String:
 
 
 func apply_layout(safe: Rect2, field_visible: bool, card_area: Rect2, dock_height: float = 72.0, placing: bool = false) -> void:
-	if _timber_receipt.visible and (not field_visible or placing or not safe.encloses(_timber_receipt.get_global_rect())):
-		_timber_receipt.hide()
+	for receipt: Label in [_timber_receipt, _scout_receipt]:
+		if receipt.visible and (not field_visible or placing or not safe.encloses(receipt.get_global_rect())):
+			receipt.hide()
 	# Beta 32: while a building is being placed the rail stays where it was,
 	# dimmed and inert. A tap there used to land on the map and move (or even
 	# place) the preview where Home and Army had just been.
@@ -2494,8 +2545,9 @@ func get_back_to_work_count() -> int:
 
 func get_visible_bounds() -> Array[Rect2]:
 	var bounds: Array[Rect2] = []
-	if _timber_receipt.is_visible_in_tree():
-		bounds.append(_timber_receipt.get_global_rect())
+	for receipt: Label in [_timber_receipt, _scout_receipt]:
+		if receipt.is_visible_in_tree():
+			bounds.append(receipt.get_global_rect())
 	if rail.is_visible_in_tree():
 		bounds.append(rail.get_global_rect())
 	if group_chips != null and group_chips.is_visible_in_tree():
