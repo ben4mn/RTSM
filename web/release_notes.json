@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "id": "2026-12-16-raid-orders",
+      "date": "2026-12-16",
+      "version": "0.5.0-beta.11",
+      "title": "Orders during a raid",
+      "summary": "Send villagers back to work while keeping your army selected.",
+      "changes": [
+        "After you ring the bell, All clear shows how many are inside. Tap it to send villagers back to work, even after the alert fades.",
+        "The Town Bell stays in the same spot on the Town Center bar as alerts come and go.",
+        "With Build open, tap a visible alert once to go straight to the fight.",
+        "More stays open when a fighter falls, so you can finish giving orders to the survivors."
+      ]
+    },
+    {
       "id": "2026-12-16-same-map",
       "date": "2026-12-16",
       "version": "0.5.0-beta.10",
