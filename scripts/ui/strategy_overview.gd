@@ -111,9 +111,11 @@ var _army_button: Button
 ## in the top bar. The tile's badge counts what could be started right now.
 var _research_button: Button
 var _research_ready: int = 0
-## Beta 32: one tap on Army selects every field fighter; tapping again (or
-## holding) opens the panel. The hold timer and the tap that it consumed.
+## An Army selection arms one quick repeat. A field order can leave the
+## whole army selected, so selection alone cannot identify that repeat.
+const ARMY_REPEAT_MSEC: int = 1000
 const ARMY_HOLD_MSEC: int = 450
+var _army_selected_msec: int = -1
 var army_selection_needed: Callable
 var _army_hold_timer: Timer
 var _army_hold_consumed: bool = false
@@ -207,12 +209,18 @@ func _ready() -> void:
 	_economy_button.pressed.connect(_on_economy_rail_pressed)
 	rail.add_child(_economy_button)
 	CommandIcons.apply(_economy_button, "economy", _economy_button.accessibility_name)
-	_army_button = _icon_button("army", "Army: recruit fighters and manage two groups", "ArmyButton", RAIL_BUTTON_SIZE)
+	_army_button = _icon_button("army", "Army: select fighters. Tap twice or hold for recruiting and groups.", "ArmyButton", RAIL_BUTTON_SIZE)
 	_army_button.custom_minimum_size.y = RAIL_BUTTON_SIZE
 	_army_button.toggle_mode = true
 	_army_button.pressed.connect(_on_army_rail_pressed)
 	_army_button.button_down.connect(_on_army_rail_down)
 	_army_button.button_up.connect(func() -> void: _army_held = false)
+	_army_button.gui_input.connect(func(event: InputEvent) -> void:
+		if (event is InputEventScreenTouch or event is InputEventMouseButton) and event.canceled:
+			# Touch cancellation may still produce an emulated mouse release.
+			_army_held = false
+			_army_hold_consumed = true
+			_clear_rail_repeat())
 	rail.add_child(_army_button)
 	CommandIcons.apply(_army_button, "army", _army_button.accessibility_name)
 	_build_group_chips()
@@ -326,7 +334,7 @@ func _ready() -> void:
 	_build_army()
 	_army_notes = VBoxContainer.new()
 	_army_notes.name = "ArmyFieldNotes"
-	_army_notes.add_theme_constant_override("separation", 12)
+	_army_notes.add_theme_constant_override("separation", 6)
 	content.add_child(_army_notes)
 	_build_army_notes()
 	_details = VBoxContainer.new()
@@ -585,8 +593,8 @@ func _build_army_notes() -> void:
 	# A deliberate Info page: tactics stay available without another field banner.
 	var notes: Array[Dictionary] = [
 		{"icon": "move", "title": "01  Assemble", "body": "Tap ground to assemble. Let Warriors catch up with cavalry."},
-		{"icon": "attack", "title": "02  Commit together", "body": "Tap the swords, then ground to attack-move. Hold ground to add a movement waypoint."},
-		{"icon": "rally", "title": "03  Preserve your army", "body": "Tap safe ground to withdraw. Rally fresh recruits nearby."},
+		{"icon": "attack", "title": "02  Commit together", "body": "Tap ground to attack-move. Hold to add a waypoint."},
+		{"icon": "rally", "title": "03  Preserve your army", "body": "Double-tap safe ground to retreat."},
 	]
 	for note: Dictionary in notes:
 		var row := HBoxContainer.new()
@@ -689,7 +697,8 @@ func update_snapshot(snapshot: Dictionary, light: bool = false) -> void:
 	var idle_on_chip: bool = idle > 0 and _chips_field_visible
 	var economy_badge: String = (str(idle) if idle < 100 else "99+") if idle > 0 and not idle_on_chip else ("!" if not attention.is_empty() else "")
 	CommandIcons.set_badge(_economy_button, economy_badge, true)
-	CommandIcons.apply(_army_button, "army", "Army: %d fighters. Recruit fighters and manage two groups. Scouts keep their own orders." % fighters)
+	var army_hint := "Tap to select all fighters. Tap twice or hold for recruiting and groups." if fighters > 0 else "Tap to open recruiting and groups."
+	CommandIcons.apply(_army_button, "army", "Army: %d fighters. %s Scouts keep their own orders." % [fighters, army_hint])
 	# No "0" badge on an empty army.
 	CommandIcons.set_badge(_army_button, str(fighters) if fighters > 0 else "")
 	_refresh_group_chips()
@@ -1418,19 +1427,25 @@ func is_tucking() -> bool:
 
 
 func _input(event: InputEvent) -> void:
-	# Listen only while Train is tucked. An intervening field action ends
-	# that gesture, even when it leaves the selection and HUD unchanged.
+	# Observe the next press without claiming it from the field or HUD.
 	if not event.is_pressed():
 		return
-	if (event is InputEventScreenTouch or event is InputEventMouseButton) and _economy_button.get_global_rect().has_point(event.position):
-		return
+	if event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT):
+		if _tucked_train and _economy_button.get_global_rect().has_point(event.position):
+			return
+		if _army_selected_msec >= 0 and _army_button.get_global_rect().has_point(event.position):
+			return
+	_clear_rail_repeat()
+
+
+func _clear_rail_repeat() -> void:
 	_tucked_train = false
+	_army_selected_msec = -1
 	set_process_input(false)
 
 
 func set_surface(surface: String) -> void:
-	_tucked_train = false
-	set_process_input(false)
+	_clear_rail_repeat()
 	var changed: bool = _surface != surface
 	_surface = surface
 	if surface == "army" and not _army_page_initialized:
@@ -2376,10 +2391,11 @@ func _on_army_rail_down() -> void:
 	if _army_hold_timer == null:
 		_army_hold_timer = Timer.new()
 		_army_hold_timer.one_shot = true
+		_army_hold_timer.ignore_time_scale = true
 		_army_hold_timer.process_mode = Node.PROCESS_MODE_ALWAYS
 		_army_hold_timer.timeout.connect(func() -> void:
 			# Still held: open the panel instead of selecting.
-			if _army_held and _surface != "army":
+			if _army_held and _surface != "army" and _army_button.is_visible_in_tree() and not _army_button.disabled:
 				_army_hold_consumed = true
 				surface_requested.emit("army"))
 		add_child(_army_hold_timer)
@@ -2396,11 +2412,14 @@ func _on_army_rail_pressed() -> void:
 	if _surface == "army":
 		surface_requested.emit("")
 		return
-	# A second tap opens the panel because the first selected every fighter.
-	# A Scout tap, group recall or new recruit can change that between frames.
-	if army_selection_needed.is_valid() and army_selection_needed.call():
+	var now := Time.get_ticks_msec()
+	var repeat := _army_selected_msec >= 0 and now - _army_selected_msec <= ARMY_REPEAT_MSEC
+	if army_selection_needed.is_valid() and army_selection_needed.call(repeat):
 		_army_button.set_pressed_no_signal(false)
 		army_requested.emit()
+		# Selection closes any previous sheet synchronously. Arm only after it.
+		_army_selected_msec = now
+		set_process_input(true)
 		return
 	surface_requested.emit("army")
 

@@ -69,7 +69,12 @@ func _check_profile(phone: Vector2i, scale: float) -> void:
 			_overview.open_research()
 			await _frames()
 		else:
-			await _tap(_overview.rail.get_node(launcher).get_global_rect().get_center())
+			var point: Vector2 = _overview.rail.get_node(launcher).get_global_rect().get_center()
+			if launcher == "ArmyButton":
+				await _tap(point)
+				expect(not _overview.panel.visible, _profile + " first Army tap keeps the field clear")
+				_check_bounds(anchor, "Army selection")
+			await _tap(point)
 		expect(_overview.panel.is_visible_in_tree(), _profile + " opened " + launcher)
 		_check_bounds(anchor, launcher)
 		await _contact(anchor.get_center(), true)
