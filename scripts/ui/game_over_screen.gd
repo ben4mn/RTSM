@@ -335,9 +335,11 @@ func _add_stat_row(label_text: String, key: String, stats: Dictionary) -> void:
 		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		label.size_flags_vertical = Control.SIZE_FILL
 		row.add_child(label)
-	stats_container.add_child(row)
-	KingdomTheme.apply_heading(left)
-	KingdomTheme.apply_heading(right)
+	# Start at the smallest supported sizes. A visible container can grow to a
+	# transient minimum while replacing rows and keep that size after fitting.
+	KingdomTheme.apply_heading(left, 13)
+	KingdomTheme.apply_heading(right, 13)
+	center.add_theme_font_size_override("font_size", 12)
 	left.text = _stat_value(player, timed)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.text = label_text
@@ -360,6 +362,7 @@ func _add_stat_row(label_text: String, key: String, stats: Dictionary) -> void:
 		var peak := float(maxi(player, rival))
 		_add_bar(left, player / peak, true)
 		_add_bar(right, rival / peak, false)
+	stats_container.add_child(row)
 
 
 # Bars share one scale per pair and grow away from the metric. Zero earns no
