@@ -25,13 +25,21 @@ func run_cases() -> void:
 	map.selection_mgr.move_command.connect(func(_tile: Vector2i) -> void: _orders += 1)
 	map.selection_mgr.attack_move_command.connect(func(_tile: Vector2i) -> void: _orders += 1)
 	for phone: Vector2i in [Vector2i(667, 375), Vector2i(844, 390)]:
-		get_window().size = phone
-		get_window().content_scale_size = phone
-		_profile = "%dx%d" % [phone.x, phone.y]
-		await _scenario()
+		await _scenario(phone, 1.0)
+	await _scenario(Vector2i(667, 375), 1.15)
 
 
-func _scenario() -> void:
+func _scenario(phone: Vector2i, scale: float) -> void:
+	# A native resize immediately computes touch scaling from the authored
+	# size. Set that first so the previous profile cannot leak into this one.
+	GameManager.ui_scale = scale
+	get_window().content_scale_size = phone
+	get_window().size = phone
+	get_window().content_scale_factor = scale
+	_profile = "%dx%d" % [phone.x, phone.y] + ("-xl" if scale > 1.0 else "")
+	await _frames()
+	var view := get_viewport().get_visible_rect().size
+	expect((view * scale).distance_to(Vector2(phone)) < 2.0, _profile + " viewport matches profile: " + str(view))
 	_feedback.fronts.clear()
 	_feedback._refresh()
 	_visits.clear()
@@ -54,7 +62,9 @@ func _scenario() -> void:
 	var raid := second.get_global_rect()
 	var ring := bell.get_global_rect()
 	expect(bell.visible and not raid.intersects(ring) and not old.intersects(ring), _profile + " bell beside two rows")
-	expect("RAID 2" in second.text and "Under fire" in second.text, _profile + " active raid identified beside bell: " + second.text)
+	var active_copy := "Hit now" if scale > 1.0 else "Under fire"
+	expect("RAID 2" in second.text and active_copy in second.text, _profile + " active raid identified beside bell: " + second.text)
+	expect((ring.end.y <= old.position.y) == (scale > 1.0), _profile + " stack the bell only for the compact column")
 	expect("Villager" in second.accessibility_name and "Tap to view" in second.accessibility_name, _profile + " full accessible target")
 	var fresh: Color = second.get_theme_stylebox("normal").bg_color
 	expect(first.get_theme_stylebox("normal").bg_color != fresh, _profile + " raid distinct from history")
@@ -67,14 +77,19 @@ func _scenario() -> void:
 	var army: Button = main.hud._strategy_overview.rail.get_node("ArmyButton")
 	await _tap(army.get_global_rect().get_center())
 	var defenders: Array = map.selection_mgr.selected.duplicate()
-	expect(defenders.size() == 7, _profile + " Army selects seven defenders")
+	expect(defenders.size() == 7 and tc not in defenders, _profile + " Army selects seven defenders, got " + str(defenders))
+	expect(not main.hud._strategy_overview.panel.visible, _profile + " Army tap leaves the field open")
 	main._on_minimap_clicked(battle)
 	_feedback.fronts[0].last_hit -= 6.0
 	_feedback._process(0.0)
 	expect(_feedback._is_retired_target(old.get_center()), _profile + " departed row gets the brief guard")
 	await _contact(old.get_center(), true)
 	expect(map._touch_points.is_empty() and map.selection_mgr._active_touch_indices.is_empty(), _profile + " late press stays off ground")
-	await get_tree().create_timer(0.4, true, false, true).timeout
+	# The guard uses real ticks even when rendering runs at a fixed FPS.
+	var deadline: int = Time.get_ticks_msec() + _feedback.RETIRED_TARGET_MSEC + 20
+	while Time.get_ticks_msec() < deadline:
+		OS.delay_msec(5)
+		await get_tree().process_frame
 	await _contact(old.get_center(), false)
 	expect(not first.visible and second.visible and second.get_global_rect() == raid, _profile + " surviving raid keeps its row past the guard")
 	expect(bell.get_global_rect() == ring and _feedback.get_visible_bounds() == [raid, ring], _profile + " no invisible occlusion")
@@ -90,8 +105,15 @@ func _scenario() -> void:
 	# Build captures the same lone lower row through its dismissal shield.
 	main.hud.open_build_menu()
 	await _frames()
-	await _tap(raid.get_center())
-	expect(not main.hud.is_build_menu_open() and _visits == [home, home], _profile + " dismissal visits lone lower row once")
+	# At XL the sheet overlays the middle of the stacked lower row. Its
+	# controls win there, so use the visible strip to the left of the sheet.
+	var sheet: Rect2 = main._build_menu.get_global_rect()
+	var exposed := raid.get_center()
+	if sheet.has_point(exposed):
+		exposed.x = (sheet.position.x + raid.position.x) * 0.5
+	expect(main.hud.is_build_menu_open() and raid.has_point(exposed) and not sheet.has_point(exposed), _profile + " Build exposes the alert at " + str(exposed))
+	await _tap(exposed)
+	expect(not main.hud.is_build_menu_open() and _visits == [home, home], _profile + " dismissal visits lone lower row once: " + str(_visits))
 	main.hud.close_build_menu()
 	_feedback.fronts[0].last_hit -= 4.0
 	await _frames()
@@ -105,26 +127,36 @@ func _scenario() -> void:
 	expect(second.get_global_rect() == raid and bell.get_global_rect() == ring, _profile + " refill keeps raid and bell anchored")
 	await _capture("battle")
 	_feedback.fronts[1].last_hit -= 5.0
+	_visits.clear()
 	await _contact(old.get_center(), true)
+	expect(first.is_pressed(), _profile + " first card has the press before replacement")
 	_feedback.report_attack("House", map.tile_to_world(Vector2i(75, 13)))
 	await _contact(old.get_center(), false)
-	expect(_visits == [home, home, battle], _profile + " replacing a held card preserves the down location")
+	expect(_visits == [battle], _profile + " replacing a held card preserves the down location: " + str(_visits))
 	expect(second.get_global_rect() == raid and "RAID 2 · Villager" in second.accessibility_name, _profile + " third front replaces only the oldest row")
 	expect(_orders == 0 and not tc.bell_active, _profile + " no accidental movement or shelter")
 
 
 func _tap(point: Vector2) -> void:
-	await _contact(point, true)
-	await _contact(point, false)
+	# Five software-rendered frames can cross Army's 450 ms hold threshold.
+	# Flush both halves of a tap before advancing, and stage holds separately.
+	_send_touch(point, true)
+	_send_touch(point, false)
+	await _frames()
 
 
 func _contact(point: Vector2, pressed: bool, canceled: bool = false) -> void:
+	_send_touch(point, pressed, canceled)
+	await _frames()
+
+
+func _send_touch(point: Vector2, pressed: bool, canceled: bool = false) -> void:
 	var event := InputEventScreenTouch.new()
 	event.position = get_viewport().get_final_transform() * point
 	event.pressed = pressed
 	event.canceled = canceled
 	Input.parse_input_event(event)
-	await _frames()
+	Input.flush_buffered_events()
 
 
 func _frames() -> void:
