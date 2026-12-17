@@ -11,6 +11,9 @@ extends Node2D
 ## Mouse keeps the desktop idiom: the ghost follows the cursor, left click
 ## builds there, Shift+click builds and keeps placing, right click cancels.
 
+## Main accepts a request only after validating the site and paying. Other
+## listeners (including the return to the field army) observe completion.
+signal placement_requested(building_type: int, position: Vector2)
 signal placement_confirmed(building_type: int, position: Vector2)
 signal placement_cancelled()
 signal placement_invalid(reason: String)
@@ -23,7 +26,12 @@ var current_building_type: int = -1
 var current_footprint: Vector2i = Vector2i(2, 2)
 var current_color: Color = Color.WHITE
 var ghost_position: Vector2 = Vector2.ZERO
+## Keep footprint validity independent of the bank. A shortage must never
+## make a tap nudge an otherwise legal site to another tile.
 var is_valid_placement: bool = false
+var budget_shortfall: String = ""
+var confirmation_pending: bool = false
+var _ghost_tap_funded: bool = false
 var _invalid_reason: String = ""
 var _invalid_tiles: Array[Vector2i] = []
 var _clearance_tiles: Array[Vector2i] = []
@@ -141,6 +149,7 @@ func start_placement(building_type: int, player_owner: int = 0) -> void:
 	if stats.is_empty():
 		return
 	current_building_type = building_type
+	budget_shortfall = ""
 	current_footprint = stats.get("footprint", Vector2i(2, 2))
 	current_color = stats.get("color", Color(0.5, 0.5, 0.5))
 	_player_owner = player_owner
@@ -523,6 +532,12 @@ func _initial_preview_fits_world_area(tile: Vector2i, world_pos: Vector2, world_
 
 func cancel_placement() -> void:
 	keep_placing_requested = false
+	_end_preview()
+	placement_cancelled.emit()
+
+
+func _end_preview() -> void:
+	budget_shortfall = ""
 	_set_assisted_preview(false)
 	active = false
 	_hide_placement_grid()
@@ -535,7 +550,6 @@ func cancel_placement() -> void:
 	if _ghost_sprite != null:
 		_ghost_sprite.queue_free()
 		_ghost_sprite = null
-	placement_cancelled.emit()
 	queue_redraw()
 
 
@@ -647,6 +661,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				# The finger landed on the ghost: it may carry it or tap it.
 				var finger_world: Vector2 = get_canvas_transform().affine_inverse() * touch.position
 				_ghost_grabs[touch.index] = ghost_position - finger_world
+				_ghost_tap_funded = budget_shortfall.is_empty()
 		else:
 			var owned_press: bool = _touch_points.has(touch.index) or _released_touch_inputs.has(touch.index)
 			var was_camera_gesture: bool = bool(_released_touch_inputs.get(touch.index, _touch_camera_gesture))
@@ -665,8 +680,11 @@ func _unhandled_input(event: InputEvent) -> void:
 				if grabbed:
 					# Tap on the ghost: build it where it is drawn (or, if that
 					# spot is red, on the nearest fitting one).
-					nudge_to_valid_footprint()
-					confirm_preview()
+					if not budget_shortfall.is_empty():
+						explain_invalid_preview()
+					elif _ghost_tap_funded:
+						nudge_to_valid_footprint()
+						confirm_preview()
 				else:
 					# Tap elsewhere: the ghost moves there. It never builds.
 					update_preview_centered_at_screen(touch.position)
@@ -940,12 +958,30 @@ func _refresh_preview_state(force_signal: bool = false) -> void:
 
 	queue_redraw()
 	if force_signal or was_valid != is_valid_placement or previous_hint != get_preview_hint():
-		preview_changed.emit(is_valid_placement, get_preview_hint())
+		preview_changed.emit(can_confirm_preview(), get_preview_hint())
+
+
+func can_confirm_preview() -> bool:
+	return active and is_valid_placement and budget_shortfall.is_empty()
+
+
+func set_budget_shortfall(reason: String) -> void:
+	if not active or reason == budget_shortfall:
+		return
+	budget_shortfall = reason
+	# A held explanation can never buy, even if the bank recovers before
+	# release. preview_changed also revokes the card's held Build.
+	if not reason.is_empty():
+		_ghost_tap_funded = false
+	preview_changed.emit(can_confirm_preview(), get_preview_hint())
+	queue_redraw()
 
 
 func get_preview_hint() -> String:
 	if not is_valid_placement:
 		return get_invalid_reason()
+	if not budget_shortfall.is_empty():
+		return budget_shortfall
 	if current_building_type != BuildingData.BuildingType.TRADE_POST:
 		return ""
 	if not _trade_preview.get("has_town_center", false):
@@ -964,11 +1000,25 @@ func confirm_preview() -> bool:
 	if _uses_touch_input and current_building_type == _last_confirm_type \
 			and Time.get_ticks_msec() - _last_confirm_msec < CONFIRM_DEBOUNCE_MSEC:
 		return false
+	return _confirm_placement()
+
+
+func _confirm_placement() -> bool:
+	if not active or confirmation_pending:
+		return false
 	_refresh_preview_state()
-	if not is_valid_placement:
+	if not can_confirm_preview():
 		explain_invalid_preview()
 		return false
-	_confirm_placement()
+	if placement_requested.has_connections():
+		# Spending publishes resource signals synchronously. A listener cannot
+		# submit the same ghost again before the first transaction completes.
+		confirmation_pending = true
+		placement_requested.emit(current_building_type, ghost_position)
+		confirmation_pending = false
+	else:
+		# Standalone previews have no gameplay transaction to authorize.
+		finish_confirmation()
 	return not active
 
 
@@ -1211,52 +1261,34 @@ func _tile_to_world(tile_pos: Vector2i) -> Vector2:
 	return Vector2((tile_pos.x - tile_pos.y) * half_w, (tile_pos.x + tile_pos.y) * half_h)
 
 
-## The reason on a red ghost is a feedback action, never a confirmation.
+## Tapping a reason gives feedback, never a confirmation.
 func explain_invalid_preview() -> void:
-	if not active or is_valid_placement:
+	if not active or can_confirm_preview():
 		return
 	var now: int = Time.get_ticks_msec()
 	if now - _last_invalid_feedback_msec < 300:
 		return
 	_last_invalid_feedback_msec = now
-	var reason: String = get_invalid_reason()
-	placement_invalid.emit(reason)
+	# Main's invalid-ground advice would tell the player to move a valid site.
+	# The card and status line already show the live shortfall.
+	if not is_valid_placement:
+		placement_invalid.emit(get_invalid_reason())
 	HAPTICS.refuse()
 	AudioManager.play_sfx("building_invalid")
 
 
-func _confirm_placement() -> void:
+func finish_confirmation(play_feedback: bool = true) -> void:
 	if not active:
 		return
-	# Input may arrive a frame after the green preview was calculated. Recheck
-	# fog, terrain, and occupancy before emitting any gameplay-side request.
-	is_valid_placement = _check_validity()
-	if not is_valid_placement:
-		if _ghost_sprite != null:
-			_ghost_sprite.modulate = PREVIEW_INVALID_TINT
-		queue_redraw()
-		preview_changed.emit(false, get_invalid_reason())
-		explain_invalid_preview()
-		return
 	var pos := ghost_position
+	var kind := current_building_type
 	_last_confirm_msec = Time.get_ticks_msec()
-	_last_confirm_type = current_building_type
-	_set_assisted_preview(false)
-	active = false
-	_hide_placement_grid()
-	visible = false
-	set_process(false)
-	set_process_unhandled_input(false)
-	cancel_touch_gesture()
-	_restore_conflicting_world_input()
-	if _ghost_sprite != null:
-		_ghost_sprite.queue_free()
-		_ghost_sprite = null
-	HAPTICS.tap()
-	placement_confirmed.emit(current_building_type, pos)
-	AudioManager.play_sfx("building_place")
-	current_building_type = -1
-	queue_redraw()
+	_last_confirm_type = kind
+	_end_preview()
+	placement_confirmed.emit(kind, pos)
+	if play_feedback:
+		HAPTICS.tap()
+		AudioManager.play_sfx("building_place")
 
 
 func _footprint_world_polygon(origin: Vector2i, footprint: Vector2i) -> PackedVector2Array:
@@ -1277,6 +1309,8 @@ func _footprint_local_polygon(origin: Vector2i, footprint: Vector2i) -> PackedVe
 
 
 func get_preview_state_label() -> String:
+	if is_valid_placement and not budget_shortfall.is_empty():
+		return budget_shortfall
 	if is_valid_placement:
 		if current_building_type == BuildingData.BuildingType.TRADE_POST:
 			if not _trade_preview.get("has_town_center", false):
@@ -1345,7 +1379,7 @@ func _draw() -> void:
 		return
 	var trade_warning: bool = is_valid_placement and current_building_type == BuildingData.BuildingType.TRADE_POST and not _trade_preview.get("usable_distance", false)
 	_draw_preview_label(font, font_size, get_preview_state_label(), Vector2(center.x, bounds.end.y + 20.0 * pixel), FOOTPRINT_GOLD if trade_warning else FOOTPRINT_INK, pixel)
-	if is_valid_placement and current_building_type != BuildingData.BuildingType.TRADE_POST:
+	if can_confirm_preview() and current_building_type != BuildingData.BuildingType.TRADE_POST:
 		var tick_center := Vector2(center.x - 24.0 * pixel, bounds.end.y + 15.0 * pixel)
 		draw_line(tick_center + Vector2(-4, 0) * pixel, tick_center + Vector2(-1, 3) * pixel, FOOTPRINT_INK, 2.2 * pixel, true)
 		draw_line(tick_center + Vector2(-1, 3) * pixel, tick_center + Vector2(5, -4) * pixel, FOOTPRINT_INK, 2.2 * pixel, true)

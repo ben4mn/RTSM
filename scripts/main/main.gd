@@ -3356,7 +3356,7 @@ func _setup_hud() -> void:
 	# Set up building placement ghost.
 	_building_placement = BuildingPlacement.new()
 	game_map.add_child(_building_placement)
-	_building_placement.placement_confirmed.connect(_on_placement_confirmed)
+	_building_placement.placement_requested.connect(_on_placement_confirmed)
 	_building_placement.placement_cancelled.connect(_on_cancel_placement)
 	_building_placement.placement_invalid.connect(_on_placement_invalid)
 	_building_placement.preview_changed.connect(_on_placement_preview_changed)
@@ -3493,7 +3493,8 @@ func _on_building_selected_for_placement(building_type: int, anchor: Node2D = nu
 	_sync_hud_modal_state()
 	# L2: the ghost opens on a good spot, so the common case is one more tap.
 	_snap_placement_to_best_spot(building_type, anchor)
-	_on_placement_preview_changed(_building_placement.is_valid_placement, _building_placement.get_preview_hint())
+	_refresh_placement_budget()
+	_on_placement_preview_changed(_building_placement.can_confirm_preview(), _building_placement.get_preview_hint())
 	if _guided_opening_active and _guided_stage == GuidedOpeningStage.BUILD_HOUSE and building_type == BuildingData.BuildingType.HOUSE:
 		_show_guided_toast("Tap Build to place it · drag to move")
 	_refresh_first_session_diagnostics()
@@ -3666,6 +3667,14 @@ func _on_placement_repeat_requested(building_type: int, anchor: Node2D) -> void:
 	_on_building_selected_for_placement(building_type, anchor)
 
 
+func _refresh_placement_budget() -> void:
+	if not _placement_active or not _building_placement.active:
+		return
+	var cost := BuildingData.get_building_cost(_placement_type, 0)
+	var missing := ResourceManager.get_missing_resources(0, cost)
+	_building_placement.set_budget_shortfall("" if missing.is_empty() else "Need " + _format_missing_resources(missing))
+
+
 func _on_placement_preview_changed(valid: bool, reason: String) -> void:
 	if hud != null:
 		hud.update_placement_preview(valid, reason)
@@ -3807,6 +3816,8 @@ func _announce_age_reached(player_id: int, new_age: int) -> void:
 func _on_placement_confirmed(building_type: int, world_pos: Vector2) -> void:
 	if NetworkSession.is_client():
 		_send_network_selection("place", {"type": building_type, "position": [world_pos.x, world_pos.y]})
+		# Dispatch ends the local preview. Only the server can approve the order.
+		_building_placement.finish_confirmation(false)
 		_cancel_placement()
 		return
 	var tile_pos: Vector2i = game_map.world_to_tile(world_pos)
@@ -3821,10 +3832,13 @@ func _on_placement_confirmed(building_type: int, world_pos: Vector2) -> void:
 		return
 	if not ResourceManager.try_spend(0, cost):
 		var missing: Dictionary = ResourceManager.get_missing_resources(0, cost)
-		_last_placement_feedback = "Need %s to place %s. Gather resources, then reopen Build." % [_format_missing_resources(missing), BuildingData.get_building_name(building_type)]
-		hud.show_notification(_last_placement_feedback, Color(1.0, 0.4, 0.3))
+		_last_placement_feedback = "Need %s to place %s." % [_format_missing_resources(missing), BuildingData.get_building_name(building_type)]
+		if _placement_active:
+			_refresh_placement_budget()
+			_building_placement.explain_invalid_preview()
+		else:
+			hud.show_notification(_last_placement_feedback, Color(1.0, 0.4, 0.3))
 		_refresh_first_session_diagnostics()
-		_cancel_placement()
 		return
 
 	var building := _spawn_building(building_type, 0, tile_pos)
@@ -3848,6 +3862,7 @@ func _on_placement_confirmed(building_type: int, world_pos: Vector2) -> void:
 		_last_placement_feedback = "Placed %s. Select a free villager, then %s the foundation to build it." % [BuildingData.get_building_name(building_type), command_action]
 		hud.show_notification(_last_placement_feedback, Color(1.0, 0.75, 0.3))
 	var keep_placing: bool = _building_placement.consume_keep_placing() and not _building_placement.uses_touch_input()
+	_building_placement.finish_confirmation()
 	_cancel_placement()
 	if keep_placing and ResourceManager.can_afford(0, BuildingData.get_building_cost(building_type, 0)):
 		# Shift+click (desktop): the same building stays in hand.
@@ -4531,6 +4546,9 @@ func _update_minimap() -> void:
 func _on_resource_changed(player_id: int, _resource_type: String, _new_amount: int) -> void:
 	if player_id == 0:
 		_refresh_hud_resources(player_id)
+		# Paying for this very preview also publishes a bank change.
+		if _placement_active and not _building_placement.confirmation_pending:
+			_refresh_placement_budget()
 
 
 func _refresh_hud_resources(player_id: int) -> void:
