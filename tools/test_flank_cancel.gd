@@ -2,6 +2,8 @@ extends "res://tools/test_type_move.gd"
 ## Replay two short downward slips through Main's real GUI. The phone traces
 ## are CSS pixels, while Control bounds and contact helpers are viewport units.
 
+var _completed: Array[String] = []
+
 
 func _run() -> void:
 	AudioManager.set_all_enabled(false)
@@ -21,6 +23,7 @@ func _run() -> void:
 		_targets.clear()
 		await _check_slips(phone)
 		await _tear_down_match()
+	_expect(_completed == ["667x375", "844x390"], "both profiles reached the final tap, completed %s" % str(_completed))
 	_finish("flank_cancel")
 
 
@@ -29,7 +32,7 @@ func _check_slips(phone: Vector2i) -> void:
 	for index: int in 6:
 		riders.append(_troop(HORSE))
 	var bow := _troop(BOW)
-	var army := riders.duplicate()
+	var army: Array[Node2D] = riders.duplicate()
 	army.append(bow)
 	army.append(_troop(UnitData.UnitType.INFANTRY))
 	_main._on_minimap_clicked(_barracks.global_position)
@@ -44,7 +47,7 @@ func _check_slips(phone: Vector2i) -> void:
 	await _contact(slip, false)
 	_assert_no_dispatch(army, camera, "six riders")
 
-	army = [riders[0], riders[1], bow]
+	army.assign([riders[0], riders[1], bow])
 	_selection.select_many(army)
 	await _frames(5)
 	origin = Vector2(425, 284) * css if phone.x == 667 else _chip(HORSE).get_global_rect().get_center()
@@ -100,6 +103,7 @@ func _check_slips(phone: Vector2i) -> void:
 		_expect(_selection.selected == army and not bow._force_move_active and not riders[2]._force_move_active, "other troops and selection unchanged")
 	await _tap(origin)
 	_expect(_narrowed == [HORSE] and _selection.selected == riders.slice(0, 2), "next tap selects the riders")
+	_completed.append(_profile)
 
 
 func _slip(origin: Vector2, slip: Vector2, army: Array[Node2D]) -> void:
