@@ -90,7 +90,7 @@ func observe_retreat_order(unit: UnitBase, destination: Vector2, elapsed: float,
 	_retreat_orders[id] = {"unit": weakref(unit), "start": unit.global_position, "destination": destination, "time": elapsed}
 
 
-func observe_state(units: Array, enemies: Array, buildings: Array, site: Node2D, elapsed: float) -> Dictionary:
+func observe_state(units: Array, enemies: Array, buildings: Array, site: Node2D, elapsed: float, controls: Dictionary = {}) -> Dictionary:
 	visible_enemy_roles.clear()
 	for enemy in enemies:
 		if is_instance_valid(enemy) and enemy is UnitBase and enemy.current_state != UnitBase.State.DEAD:
@@ -125,16 +125,60 @@ func observe_state(units: Array, enemies: Array, buildings: Array, site: Node2D,
 			retreats_completed += 1
 			_retreat_orders.erase(id)
 	var status: Dictionary = site.get_status() if is_instance_valid(site) else {}
-	var human_in_ring: bool = false
+	var human_in_ring := false
+	var attacking_town := false
+	var approaching := false
+	var has_fighters := false
 	if is_instance_valid(site):
+		var radius: float = site.get_capture_radius_world()
 		for unit in units:
-			if is_instance_valid(unit) and unit is UnitBase and unit.current_state != UnitBase.State.DEAD and unit.global_position.distance_to(site.global_position) <= site.get_capture_radius_world():
+			if not is_instance_valid(unit) or not unit is UnitBase or unit.current_state == UnitBase.State.DEAD:
+				continue
+			if unit.global_position.distance_to(site.global_position) <= radius:
 				human_in_ring = true
+			if not active or unit.current_state == UnitBase.State.GARRISONED or not _is_fighter(unit.unit_type):
+				continue
+			has_fighters = true
+			if unit.current_state == UnitBase.State.MOVING and unit.move_target.distance_to(site.global_position) <= radius:
+				approaching = true
+			if not attacking_town and unit.current_state == UnitBase.State.ATTACKING:
+				attacking_town = _attacking_visible_town(unit)
 	var contesting: bool = human_in_ring and str(status.get("phase", "")) == "contested"
 	if contesting and not _contesting:
 		objective_contests += 1
 	_contesting = contesting
-	return _choose_lesson(buildings, status)
+	var guidance := _choose_lesson(buildings, status)
+	if not active or lesson != "objective":
+		return guidance
+	var phase := str(status.get("phase", "neutral"))
+	# Leave the Town Center's health bar clear during a push. Urgent lessons
+	# and rival claims still take priority. No Skip or completion is recorded.
+	if attacking_town and int(status.get("owner", -1)) != 1 and phase in ["neutral", "holding", "waiting", "unguarded"]:
+		guidance.text = ""
+	elif phase == "neutral":
+		if controls.get("blocked", false):
+			guidance.text = ""
+		elif not has_fighters:
+			guidance.text = "Sacred · Tap Army to recruit a fighter."
+			guidance.focus = "military_button"
+		elif approaching and not controls.get("offered", false):
+			guidance.text = _objective_text(status, "Heading to the ring.")
+		else:
+			guidance.text = _objective_text(status, _sacred_route(status, controls))
+			if not controls.get("selected", false):
+				guidance.focus = "military_button"
+	return guidance
+
+
+func _attacking_visible_town(unit: UnitBase) -> bool:
+	var town := unit.attack_building_target
+	if not is_instance_valid(town) or not town.is_visible_in_tree() or not unit._is_valid_building_target(town):
+		return false
+	if town.player_owner != 1 or town.building_type != BuildingData.BuildingType.TOWN_CENTER:
+		return false
+	# ATTACKING also covers the approach. Match the weapon reach used by UnitBase.
+	return unit._get_building_attack_distance(town) <= unit.attack_range + 24.0 \
+		and town.get_viewport_rect().intersects(town.get_canvas_transform() * town.get_visual_bounds(false))
 
 
 func observe_capture(player_id: int) -> void:
@@ -211,9 +255,18 @@ func _choose_lesson(buildings: Array, site_status: Dictionary) -> Dictionary:
 	return {"text": text, "focus": focus, "building_type": building_type, "unit_type": unit_type, "lesson": lesson}
 
 
+func _sacred_route(status: Dictionary, controls: Dictionary) -> String:
+	if controls.get("offered", false):
+		return "Tap March to enter the ring."
+	var locator := "View Sacred" if float(status.get("wake_remaining", 0.0)) > 0.0 else "Sacred Site"
+	var first := "" if controls.get("selected", false) else "Army, "
+	var destination := "March" if controls.get("slot", true) else "the ring"
+	return "Tap %s%s, then %s." % [first, locator, destination]
+
+
 # A claimant is already listed as owner. Only a captured site can score.
 # Leave the live countdown to the Sacred clock so the lesson stays still.
-func _objective_text(status: Dictionary) -> String:
+func _objective_text(status: Dictionary, route: String = "") -> String:
 	var phase := str(status.get("phase", "neutral"))
 	var owner := int(status.get("owner", -1))
 	var ours := owner == 0
@@ -221,13 +274,22 @@ func _objective_text(status: Dictionary) -> String:
 	var race := mode == SkirmishData.MatchMode.QUICK_CONTROL
 	var total := float(status.get("total", SkirmishData.get_sacred_target(mode)))
 	var target := _clock(total)
+	if phase == "neutral" and owner == -1:
+		if route.is_empty():
+			route = _sacred_route(status, {})
+		var timing := "Bank %s to win." % target if race else "Hold for %s." % target
+		if not race and float(status.get("wake_remaining", 0.0)) > 0.0:
+			timing = "Hold from %s." % _clock(SkirmishData.get_sacred_wake_seconds(mode))
+		return "Sacred · %s %s" % [route, timing]
 	if not race and (phase == "waiting" or float(status.get("wake_remaining", 0.0)) > 0.0):
 		var wake := _clock(SkirmishData.get_sacred_wake_seconds(mode))
 		if phase == "waiting" and ours:
 			return "Sacred · Gold now. From %s, keep a fighter in the ring for %s." % [wake, target]
 		if phase == "contested":
 			return "Sacred · Drive enemies out. Hold time starts at %s." % wake
-		return "Sacred · Get fighters into the ring. Hold time starts at %s." % wake
+		if phase == "capturing" and ours:
+			return "Sacred · Stay in the ring. Hold time starts at %s." % wake
+		return "Sacred · Enter the ring to contest. Hold time starts at %s." % wake
 
 	var draining := bool(status.get("draining", false))
 	if phase == "contested":
@@ -250,9 +312,7 @@ func _objective_text(status: Dictionary) -> String:
 		return "Sacred · Keep troops in the ring to finish capturing."
 	if owner == 1:
 		return "Sacred · Send fighters into the ring to contest."
-	if race:
-		return "Sacred · Take the ring to bank %s across captures." % target
-	return "Sacred · Select fighters, tap the Sacred clock, then March."
+	return "Sacred · Send fighters into the ring."
 
 
 func _clock(seconds: float) -> String:
