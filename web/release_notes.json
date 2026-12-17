@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-army-shortcut",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.38",
+      "title": "Find Groups after selecting your army",
+      "summary": "Tap Army to select your fighters. For one second, the same button shows Groups or Recruit in gold. Tap again to open that tab.",
+      "changes": [
+        "Missed the gold label? Hold Army to open the panel without changing your selection.",
+        "When a new fighter joins, tap Army to add them before opening the panel."
+      ]
+    },
+    {
       "id": "2026-12-17-raid-alerts",
       "date": "2026-12-17",
       "version": "0.5.0-beta.37",
