@@ -52,7 +52,16 @@ func _ready() -> void:
 	GameManager.players[1].max_population = 60
 	_expect(not ai._uses_easy_site_squads(), "compact unchanged")
 	GameManager.players[1].max_population = 80
-	var scout := _unit(ai, 1, site.position, "scout")
+	var scout := _unit(ai, 1, ai._base_position, "scout")
+	ai._game_time = 899.0
+	site.state = site.SiteState.CAPTURING
+	ai._check_scouting()
+	ai._check_attack_or_defend()
+	_expect(ai._objective_mode == AIController.ObjectiveMode.CONTEST and ai._objective_units == [scout], "fresh claim preempts neutral initiative even without a visible enemy")
+	_expect(scout.current_state == UnitBase.State.MOVING and scout.move_target.distance_to(site.position) < site.get_capture_radius_world(), "lone scout intercepts the capture")
+	scout.position = site.position
+	site.state = site.SiteState.CAPTURED
+	ai._game_time = 900.0
 	for index in 2:
 		_unit(ai, 1, site.position + Vector2(12 * index, 0))
 	ai._check_scouting()
@@ -71,7 +80,11 @@ func _ready() -> void:
 		var until := ai._easy_regroup_until
 		ai._game_time += 1.0
 		squad[1].take_damage(10000.0)
-		_expect(until > ai._game_time and ai._easy_regroup_until == until, "casualties start one bounded recovery")
+		_expect(is_equal_approx(until, 975.0) and ai._easy_regroup_until == until, "casualties start one 75-second recovery")
+		site.state = site.SiteState.CAPTURING
+		ai._check_attack_or_defend()
+		_expect(ai._last_strategy_decision == "regroup_for_site", "recapture cannot bypass a real loss")
+		site.state = site.SiteState.CAPTURED
 		var saved := codec._read(ai, SAVE.AI_FIELDS)
 		ai._easy_regroup_until = -INF
 		codec._write(ai, SAVE.AI_FIELDS, {"_easy_regroup_until": saved._easy_regroup_until})
