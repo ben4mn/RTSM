@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-16-clear-orders",
+      "date": "2026-12-16",
+      "version": "0.5.0-beta.7",
+      "title": "Clear orders",
+      "summary": "Get your first workers moving and keep rival income hidden in the fog.",
+      "changes": [
+        "Open Workers to reassign a villager right away. Idle villagers get first pick when available.",
+        "The opening guide makes the recommended House easier to read and shows you how to select your Scout before sending it out.",
+        "Rival deliveries show resource amounts only while you can see the villager."
+      ]
+    },
+    {
       "id": "2026-11-17-quiet-field",
       "date": "2026-11-17",
       "version": "0.5.0-beta.6",
