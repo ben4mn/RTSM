@@ -54,6 +54,8 @@ func setup(main: Node, hud: CanvasLayer, map: Node2D) -> void:
 	_overview.rally_requested.connect(_rally_to_army)
 	_overview.sacred_rally_requested.connect(_rally_to_sacred)
 	_overview.field_rally_requested.connect(_rally_field_recruits)
+	_overview.recruit_rally = _recruit_rally
+	_overview.rally_destinations = _rally_destinations
 	_overview.field_build_offer = _field_build_offer
 	_overview.field_build_requested.connect(_plan_field_producer)
 	set_process_input(false)
@@ -886,11 +888,9 @@ func _field_unit_available(entry: Variant) -> bool:
 		and entry.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]
 
 
-func _rally_field_recruits(destination: String) -> void:
-	if not _playing() or _hud.call("get_secondary_surface_name") != "recruit":
-		return
-	# Read live ownership and completion at release. A held tap can outlast
-	# a producer, the selected army or the last replica of a building.
+# Both the marker and the order use this live roster. The periodic economy
+# snapshot can predate a new producer, a loss or an incoming replica.
+func _rally_buildings() -> Dictionary:
 	var producers: Array[BuildingBase] = []
 	var home: BuildingBase
 	for entry: Variant in (_main.get("_player_buildings") as Array)[0]:
@@ -908,6 +908,87 @@ func _rally_field_recruits(destination: String) -> void:
 		# A building with even one civilian or Scout option is never eligible.
 		if building.trainable_units.all(func(role: int) -> bool: return role in StrategyOverview.FIELD_ROLES):
 			producers.append(building)
+	return {"producers": producers, "home": home}
+
+
+func _recruit_rally(producer_id: int) -> Dictionary:
+	# Zero asks for the whole field tray. The full card names one producer
+	# and shows how many share its orders when the army has split rallies.
+	var roster := _rally_buildings()
+	var producers: Array[BuildingBase] = roster.producers
+	var current: BuildingBase
+	for building: BuildingBase in producers:
+		if producer_id == 0 or producer_id == building.get_instance_id():
+			current = building
+			break
+	if current == null:
+		return {}
+	var matches := 0
+	for building: BuildingBase in producers:
+		# Different default exits are the same policy. Two custom tiles
+		# (even within Home) and different waypoint routes are distinct.
+		if building.rally_orders != current.rally_orders or building.has_custom_rally_point() != current.has_custom_rally_point():
+			continue
+		if current.has_custom_rally_point() and building.rally_point != current.rally_point:
+			continue
+		matches += 1
+	if producer_id == 0 and matches != producers.size():
+		return {"short": "Mixed", "detail": "View each building’s rally point."}
+	var result := _rally_description(current, roster.home)
+	if matches != producers.size():
+		result["share"] = "%d of %d buildings" % [matches, producers.size()]
+	return result
+
+
+func _rally_destinations() -> Array[Dictionary]:
+	var roster := _rally_buildings()
+	var counts := {}
+	for building: BuildingBase in roster.producers:
+		counts[building.building_type] = int(counts.get(building.building_type, 0)) + 1
+	var rows: Array[Dictionary] = []
+	for building: BuildingBase in roster.producers:
+		var row := _rally_description(building, roster.home)
+		var source := building.building_name
+		if counts[building.building_type] > 1:
+			var tile: Vector2i = _map.world_to_tile(building.global_position)
+			source += " %d,%d" % [tile.x, tile.y]
+		row["source"] = source
+		rows.append(row)
+	return rows
+
+
+func _rally_description(current: BuildingBase, home: BuildingBase) -> Dictionary:
+	var title := "Local"
+	var detail := "Beside building"
+	if current.has_custom_rally_point():
+		var endpoint := current.rally_point
+		var route := not current.rally_orders.is_empty()
+		if route:
+			endpoint = current.rally_orders.back().get("position", endpoint)
+		var tile: Vector2i = _map.world_to_tile(endpoint)
+		var site: Node2D = _map.get("sacred_site")
+		title = "Fixed"
+		if is_instance_valid(site) and site.is_inside_tree() and not site.is_queued_for_deletion() and tile == _map.world_to_tile(site.global_position):
+			title = "Sacred"
+		elif home != null:
+			# Home is a place, never the last button pressed. Use the Home
+			# search ring without testing visibility, pathing or resources.
+			var footprint := Rect2i(_map.world_to_tile(home.global_position), home.footprint)
+			if footprint.grow(2).has_point(tile) and not footprint.has_point(tile):
+				title = "Home"
+		detail = title if title != "Fixed" else "Fixed %d,%d" % [tile.x, tile.y]
+		if route:
+			detail = "Route to " + (title if title != "Fixed" else "%d,%d" % [tile.x, tile.y])
+			title = "Route"
+	return {"short": title, "detail": detail}
+
+
+func _rally_field_recruits(destination: String) -> void:
+	if not _playing() or _hud.call("get_secondary_surface_name") != "recruit":
+		return
+	var roster := _rally_buildings()
+	var producers: Array[BuildingBase] = roster.producers
+	var home: BuildingBase = roster.home
 	if producers.is_empty():
 		_overview.show_field_rally_result("Build a\nBarracks")
 		return
@@ -1003,7 +1084,10 @@ func _rally_to_army(building: Node2D) -> void:
 		return
 	var target: Vector2i = _map.world_to_tile(center / float(count))
 	var accepted: bool = bool(_main.call("_set_production_rally", building, target))
-	_overview.show_feedback("Rally set at this army’s current position." if accepted else "Army center is blocked. Move the group onto clear ground and try again.", accepted)
+	if NetworkSession.is_client():
+		_overview.show_feedback("Army spot request sent." if accepted else "Rally request failed.", accepted)
+	else:
+		_overview.show_feedback("Rally set at this army’s current position." if accepted else "Army center is blocked. Move the group onto clear ground and try again.", accepted)
 	_refresh()
 
 
@@ -1017,5 +1101,8 @@ func _rally_to_sacred(building: Node2D) -> void:
 	# Sacred's public location is known even through fog. The canonical setter
 	# handles bounds and visible blockers without inspecting hidden terrain.
 	var accepted: bool = bool(_main.call("_set_production_rally", building, _map.world_to_tile(site.global_position)))
-	_overview.show_feedback("Rally set at Sacred for future recruits." if accepted else "Sacred rally is blocked. Choose another rally point on the map.", accepted)
+	if NetworkSession.is_client():
+		_overview.show_feedback("Sacred request sent." if accepted else "Rally request failed.", accepted)
+	else:
+		_overview.show_feedback("Rally set at Sacred for future recruits." if accepted else "Sacred rally is blocked. Choose another rally point on the map.", accepted)
 	_refresh()

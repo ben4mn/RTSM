@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-rally-destination",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.40",
+      "title": "See where your recruits will go",
+      "summary": "Open Recruit + to check your rally point before you train more fighters. If they’re headed to Sacred and your town is under attack, tap Home.",
+      "changes": [
+        "Local means recruits stay near the building that trained them. Army spot stays fixed when your army moves.",
+        "If you see Mixed, open Army → Recruit and use the arrows to check each building’s rally point.",
+        "In online matches, the marker changes when the server confirms your order."
+      ]
+    },
+    {
       "id": "2026-12-17-wounded",
       "date": "2026-12-17",
       "version": "0.5.0-beta.39",
