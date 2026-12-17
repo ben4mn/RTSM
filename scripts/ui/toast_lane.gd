@@ -228,9 +228,12 @@ func _show(entry: Dictionary) -> void:
 				# cannot fall through to the map as a ground tap).
 				panel.set_meta("toast_answered", true)
 				panel.modulate.a = 0.45
+				# The action may replace and free this pill before the timer fires.
+				var answered: WeakRef = weakref(panel)
 				get_tree().create_timer(0.35, true, false, true).timeout.connect(func() -> void:
-					if is_instance_valid(panel) and panel.get_parent() == self:
-						_retire(panel))
+					var pill := answered.get_ref() as PanelContainer
+					if pill != null and pill.get_parent() == self:
+						_retire(pill))
 				action.call()
 			elif (event is InputEventScreenTouch or event is InputEventMouseButton) and not event.pressed:
 				panel.accept_event()
