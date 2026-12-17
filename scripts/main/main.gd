@@ -122,6 +122,7 @@ const GROUP_DOUBLE_TAP_TIME: float = 0.35
 
 # --- Sacred site victory tracking ---
 var _sacred_site_victory_notified: bool = false
+var _sacred_march_roster: Dictionary = {}
 
 # --- Early game hints ---
 enum GuidedOpeningStage {
@@ -892,6 +893,37 @@ func _on_sacred_site_pressed() -> void:
 	# Locating the public objective preserves an army selection for the next
 	# move order. Inspection by tapping the site itself still follows fog rules.
 	_on_minimap_clicked(game_map.sacred_site.global_position)
+	_sacred_march_roster.clear()
+	for unit: Variant in game_map.selection_mgr.selected:
+		if not _is_live_owned_fighter(unit) or unit.current_state == UnitBase.State.GARRISONED:
+			return
+		_sacred_march_roster[unit.get_instance_id()] = true
+	if not _sacred_march_roster.is_empty():
+		hud.offer_sacred_march(game_map.sacred_site.global_position)
+
+
+func _on_sacred_march_requested() -> void:
+	hud.report_sacred_march(_dispatch_sacred_march())
+	_sacred_march_roster.clear()
+
+
+func _dispatch_sacred_march() -> int:
+	var selection: SelectionManager = game_map.selection_mgr
+	if GameManager.current_state != GameManager.GameState.PLAYING or _placement_active or not is_instance_valid(game_map.sacred_site) \
+			or selection.unit_command_armed or selection.touch_area_selection_armed or _current_unit_command_mode() != "smart":
+		return 0
+	# Release may precede this frame's casualty cleanup. Only the original
+	# selection's living fighters can receive this ordinary attack-move.
+	selection._prune_stale_selection()
+	if selection.selected.is_empty():
+		return 0
+	for unit: Variant in selection.selected:
+		if not _is_live_owned_fighter(unit) or unit.current_state == UnitBase.State.GARRISONED \
+				or not _sacred_march_roster.has(unit.get_instance_id()):
+			return 0
+	if NetworkSession.is_client() and NetworkSession.selection_ids(selection.selected).size() != selection.selected.size():
+		return 0
+	return _on_touch_attack_move_command(game_map.world_to_tile(game_map.sacred_site.global_position))
 
 
 # =========================================================================
@@ -2281,11 +2313,11 @@ func _set_production_rally(building: BuildingBase, target_tile: Vector2i, show_f
 	return true
 
 
-func _on_touch_attack_move_command(target_tile: Vector2i) -> void:
+func _on_touch_attack_move_command(target_tile: Vector2i) -> int:
 	_attack_move_command_armed = true
 	_move_command_armed = false
 	_patrol_command_armed = false
-	_on_move_command(target_tile)
+	return _on_move_command(target_tile)
 
 
 func _on_cancel_queue_command() -> void:
@@ -2460,10 +2492,10 @@ func _queue_movement_orders(units: Array[UnitBase], target_tile: Vector2i, owner
 	return accepted
 
 
-func _on_move_command(target_tile: Vector2i) -> void:
+func _on_move_command(target_tile: Vector2i) -> int:
 	target_tile = game_map.clamp_tile_to_map(target_tile)  # L1: a tap past the edge goes to the rim.
 	if WildlifeDirector.try_herd_selection(self, target_tile):  # Workstream A: herd selected sheep.
-		return
+		return 0
 	var selected: Array = game_map.selection_mgr.selected
 	var issue_patrol: bool = _patrol_command_armed
 	var issue_force_move: bool = not _attack_move_command_armed and not _patrol_command_armed
@@ -2481,7 +2513,7 @@ func _on_move_command(target_tile: Vector2i) -> void:
 		var b: BuildingBase = selected[0] as BuildingBase
 		if b.player_owner == 0 and b.trainable_units.size() > 0:
 			_set_production_rally(b, target_tile)
-			return
+			return 0
 
 	if NetworkSession.is_client():
 		var world: Vector2 = game_map.tile_to_world(target_tile)
@@ -2493,13 +2525,13 @@ func _on_move_command(target_tile: Vector2i) -> void:
 					only_soldiers = false
 			issue_attack_move = only_soldiers
 		var operation: String = "patrol" if issue_patrol else ("attack_move" if issue_attack_move else "move")
-		_send_network_selection(operation, {"position": [world.x, world.y]})
+		var sent := _dispatch_network_selection(operation, {"position": [world.x, world.y]})
 		if issue_attack_move:
 			VFX.attack_move_indicator(get_tree(), world)
 		else:
 			VFX.move_indicator(get_tree(), world)
 		_refresh_unit_command_hud()
-		return
+		return selected.size() if sent else 0
 
 	# Collect moveable units
 	var moveable: Array[UnitBase] = []
@@ -2511,7 +2543,7 @@ func _on_move_command(target_tile: Vector2i) -> void:
 			if unit.unit_type != UnitData.UnitType.VILLAGER:
 				has_military = true
 	if moveable.is_empty():
-		return
+		return 0
 	if issue_patrol and not has_military:
 		issue_patrol = false
 	if has_military and _guided_opening_active and _guided_stage == GuidedOpeningStage.MOVE_MILITARY:
@@ -2579,6 +2611,7 @@ func _on_move_command(target_tile: Vector2i) -> void:
 	if not orders.is_empty():
 		AudioManager.play_ui("command_attack" if not issue_force_move and not issue_patrol and issue_attack_move else "command_move")
 	_refresh_unit_command_hud()
+	return orders.size()
 
 
 func _on_attack_command(target: Node2D) -> void:
@@ -3157,6 +3190,7 @@ func _setup_hud() -> void:
 	hud.train_unit_requested.connect(_on_train_unit_requested)
 	hud.minimap_clicked.connect(_on_minimap_clicked)
 	hud.sacred_site_pressed.connect(_on_sacred_site_pressed)
+	hud.sacred_march_requested.connect(_on_sacred_march_requested)
 	hud.cancel_queue_requested.connect(_on_cancel_queue_requested)
 	hud.select_all_military_pressed.connect(_select_all_military)
 	hud.find_army_pressed.connect(_find_army)
@@ -4729,9 +4763,15 @@ func _on_main_menu() -> void:
 func _send_network_selection(operation: String, payload: Dictionary = {}) -> bool:
 	if not NetworkSession.is_client():
 		return false
-	payload["ids"] = NetworkSession.selection_ids(game_map.selection_mgr.selected)
-	NetworkSession.send_command(operation, payload)
+	_dispatch_network_selection(operation, payload)
 	return true
+
+
+## Existing input handlers use _send_network_selection to decide if the
+## client owns dispatch. A receipt also needs to know if the send succeeded.
+func _dispatch_network_selection(operation: String, payload: Dictionary) -> bool:
+	payload["ids"] = NetworkSession.selection_ids(game_map.selection_mgr.selected)
+	return NetworkSession.send_command(operation, payload)
 
 
 func _apply_network_worker_undo(status: Dictionary, result: Dictionary = {}) -> void:
