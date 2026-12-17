@@ -963,6 +963,8 @@ func _refresh_producers(producers: Array) -> void:
 		(row.sacred as Button).disabled = not bool(producer.get("sacred_available", false)) or not bool(producer.get("active", false))
 		(row.rally_status as Label).text = str(producer.get("rally_status", ""))
 		row["queue_size"] = queue.size()
+		var current := building.get_production_queue() as ProductionQueue
+		row["levy_paid"] = current != null and not current.queue.is_empty() and current.queue[0] == UnitData.UnitType.INFANTRY and current.get_paid_cost(0) == EmergencyLevy.COST
 		CommandIcons.set_badge(row.queue_toggle, str(queue.size()) if not queue.is_empty() else "")
 		(row.status as Label).tooltip_text = "%s\nQueue includes the unit currently training.\n%s\n%s" % [str(producer.get("status", "")), " / ".join(queue), str(producer.get("rally_status", ""))]
 		for unit_type: int in row.train:
@@ -1654,7 +1656,10 @@ func _refresh_pages() -> void:
 	if production and bool(_producer_rows.get(selected_id, {}).get("military", false)):
 		var receipt: Label = _producer_rows[selected_id].paid
 		var unit_type: int = _producer_rows[selected_id].train.keys()[0]
-		receipt.text = _feedback.text if _feedback.visible else UnitData.get_unit_name(unit_type, 0) + "\nHold to queue more"
+		var detail := UnitData.get_unit_name(unit_type, 0) + "\nHold to queue more"
+		if _producer_rows[selected_id].get("levy_paid", false):
+			detail = "Levy · %s\nPaid %d food" % [UnitData.get_unit_name(unit_type, 0), EmergencyLevy.FOOD_COST]
+		receipt.text = _feedback.text if _feedback.visible else detail
 		receipt.tooltip_text = receipt.text
 		receipt.add_theme_color_override("font_color", _feedback.get_theme_color("font_color") if _feedback.visible else KingdomTheme.MUTED)
 		_feedback.hide()

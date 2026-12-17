@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-emergency-levy",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.15",
+      "title": "An emergency levy",
+      "summary": "Short on wood? From Feudal Age, an idle Barracks can train one Warrior for 200 food.",
+      "changes": [
+        "Tap Levy on the battlefield or at your Barracks when you have less than 10 wood and fewer than 6 fighters, counting queued troops. Your rival can use it too.",
+        "Regular training keeps its usual price. Canceling a Levy returns the full 200 food.",
+        "Refresh the game before playing online so both players have the new rules."
+      ]
+    },
+    {
       "id": "2026-12-17-army-selection",
       "date": "2026-12-17",
       "version": "0.5.0-beta.14",

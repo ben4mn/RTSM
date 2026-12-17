@@ -4,6 +4,7 @@ extends RefCounted
 const ENTRIES: Array = [
 	# The newest verbs first, each in a breath.
 	["sacred", "Victory", "Destroy every enemy Town Center to win. From 12:00 the Sacred Site clock opens: keep a fighter in its ring with no enemy inside for 5:00. An empty or contested ring drains the held time."],
+	["army", "Emergency levy", "From Feudal, an idle Barracks can train one Warrior for 200 food if you have less than 10 wood and fewer than 6 fighters, including queued troops. Tap Levy on the field or at the Barracks. Regular training keeps its usual cost."],
 	["food", "Sheep & boar", "Sheep follow the Scout that finds them; bring it near a Town Center and they graze there. A boar fights back: lure it to the Town Center, then strike together."],
 	["research", "Research", "Each building has its own. Tap a tile on the building (under Tech on a small screen) or open Research on the rail. A ring over the building shows progress. Tap a running one twice to cancel; full refund."],
 	["age_up", "Age up", "Feudal Age costs 400 food. Castle Age costs 600 food and 150 gold, and needs an Archery Range, Stable or Blacksmith. Advancing takes time, but villagers keep training meanwhile."],

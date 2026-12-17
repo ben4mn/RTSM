@@ -4346,6 +4346,8 @@ func _update_research_buttons(building_ref: Node2D) -> void:
 		var blocked_reason: String = str(action.get("disabled_reason", ""))
 		# Card-sized reason: "Need Feudal", "Need 50G +", "Busy".
 		var blocked_short: String = "Busy" if str(action.get("reason", "")) == "building_busy" else blocked_reason.trim_suffix(" Age")
+		if action_id == EmergencyLevy.ACTION:
+			blocked_short = blocked_reason.replace("Under ", "<").replace("Need housing", "Need House")
 		var status_line: String = " · ".join(costs)
 		# Cancelling takes two separate taps: the first arms the card.
 		var cancel_armed: bool = progress >= 0.0 and bool(action.get("cancel", false)) and not research_running.is_empty() and CommandRow.is_cancel_armed(CommandRow.cancel_key(building_ref, research_running))
@@ -4922,6 +4924,51 @@ func dismiss_notification(text: String) -> void:
 		_notification_container.dismiss(text)
 
 
+# A field purchase must never inherit the tap intended for a fading message
+# or for the ground underneath it. Reserve the contact, then check that the
+# same offer was already readable on press and is still valid on release.
+const LEVY_SETTLE_MSEC := 500
+var _levy_barracks: BuildingBase
+var _levy_text := ""
+var _levy_ready_at := 0
+var _levy_press_valid := false
+
+
+func update_levy_offer(barracks: BuildingBase) -> void:
+	if not _levy_text.is_empty():
+		if is_instance_valid(barracks) and barracks == _levy_barracks and _counter_field_available() and _notification_container.is_showing(_levy_text):
+			return
+		_retire_levy_offer()
+	if not is_instance_valid(barracks) or not _counter_field_available() or _notification_container.visible_count() > 0:
+		return
+	_levy_barracks = barracks
+	_levy_ready_at = Time.get_ticks_msec() + LEVY_SETTLE_MSEC
+	_levy_text = "Levy %s · %d food · Tap to train" % [UnitData.get_unit_name(UnitData.UnitType.INFANTRY, 0), EmergencyLevy.FOOD_COST]
+	_notification_container.push(_levy_text, KingdomTheme.AMBER, 20.0, _order_levy, -1, Callable(), true, _begin_levy)
+
+
+func _retire_levy_offer() -> void:
+	dismiss_notification(_levy_text)
+	_levy_text = ""
+	_levy_barracks = null
+	_levy_press_valid = false
+
+
+func _begin_levy() -> void:
+	world_gesture_cancel_requested.emit()
+	_levy_press_valid = Time.get_ticks_msec() >= _levy_ready_at and _counter_field_available() \
+		and is_instance_valid(_levy_barracks) and EmergencyLevy.blocked_reason(_levy_barracks, 0).is_empty()
+
+
+func _order_levy() -> void:
+	if not _levy_press_valid or not _counter_field_available() or not _notification_container.is_showing(_levy_text):
+		return
+	var barracks := _levy_barracks
+	_retire_levy_offer()
+	if is_instance_valid(barracks) and EmergencyLevy.blocked_reason(barracks, 0).is_empty():
+		building_action_requested.emit(barracks, EmergencyLevy.ACTION)
+
+
 ## Only the strongest witnessed matchup reaches the field. A change of leader
 ## at the same count can expose old losses, so require a new high and offer
 ## each counter at most once. Keep waiting offers out of the lane's long queue.
@@ -5004,6 +5051,8 @@ func _refresh_notification_visibility() -> void:
 	# the status line, and the lane returns (lifetimes kept) once it is placed.
 	_notification_container.visible = not sheet_open and _ui_modal_state == UIModalState.NONE and not _placement_mode_active
 	_refresh_advisory_hold()
+	if not _levy_text.is_empty() and not _counter_field_available():
+		_retire_levy_offer()
 	if not _counter_offer.is_empty() and not _counter_offer.text.is_empty():
 		if not _counter_field_available() or (_counter_offer.recruit and _secondary_surface == SecondarySurface.RECRUIT):
 			_retire_counter_offer()
@@ -6237,6 +6286,30 @@ func _research_information(research_id: String) -> Dictionary:
 	return {"title": research.get("name", "Research"), "body": "%s\nCost: %s · %d seconds\n%s\nThe building trains no units while it researches.\n%s\nTap to research. Holding only inspects." % [research.get("desc", ""), _full_cost_text(research.get("cost", {})), ceili(float(research.get("time", 0.0))), research.get("details", "Completed research cannot be bought again."), status]}
 
 
+## A Levy and ordinary training have the same unit type. Use the receipt
+## for the actual cancellation target. A missing receipt has no quoted sum.
+func _queue_refund_amount(unit_type: int) -> Dictionary:
+	if not _is_human_owned_building(_selected_building_ref):
+		return {}
+	var queue := (_selected_building_ref as BuildingBase).get_production_queue() as ProductionQueue
+	if queue == null or queue.queue.is_empty():
+		return {}
+	if unit_type == -1:
+		return queue.get_paid_cost(queue.queue.size() - 1)
+	var total := {}
+	for index: int in queue.queue.size():
+		if unit_type >= 0:
+			if queue.queue[index] == unit_type and not (index == 0 and queue.is_training):
+				return queue.get_paid_cost(index)
+			continue
+		var paid := queue.get_paid_cost(index)
+		if paid.is_empty():
+			return {}
+		for resource: String in paid:
+			total[resource] = int(total.get(resource, 0)) + int(paid[resource])
+	return total
+
+
 func _refund_information(unit_type: int) -> Dictionary:
 	var title: String = "Cancel queued %s" % UnitData.get_unit_name(unit_type, 0) if unit_type >= 0 else ("Clear production" if unit_type == -2 else "Undo last queued unit")
 	var body: String = "Refunds the full paid resource cost and releases reserved population.\n"
@@ -6245,7 +6318,10 @@ func _refund_information(unit_type: int) -> Dictionary:
 	elif unit_type == -1:
 		body += "Cancels the last queue item. Repeat stays at its current setting."
 	else:
-		body += "Cancels the first waiting unit of this type; current training continues. Repeat stays at its current setting.\nRefund: " + _full_cost_text(UnitData.get_unit_cost(unit_type, 0))
+		body += "Cancels the first waiting unit of this type; current training continues. Repeat stays at its current setting."
+	var paid := _queue_refund_amount(unit_type)
+	if not paid.is_empty():
+		body += "\nRefund: " + _full_cost_text(paid)
 	body += "\nTap to cancel. Holding only inspects and refunds nothing."
 	return {"title": title, "body": body}
 

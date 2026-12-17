@@ -16,6 +16,10 @@ const MAX_QUEUE_SIZE := 50
 const AUTO_QUEUE_RETRY_INTERVAL := 0.5
 const CANCEL_ALL_INDEX := -1
 
+# Resource notifications run synchronously before the paid entry is visible.
+# A second order must not see the same last fighter slot at another Barracks.
+static var _paying: Dictionary = {}
+
 var queue: Array[int] = []  # Array of UnitData.UnitType values
 var paid_costs: Array[Dictionary] = []  # Immutable-by-copy receipts, aligned with queue.
 var current_progress: float = 0.0
@@ -74,7 +78,25 @@ func retry_auto_queue(_delta: float) -> bool:
 	return false
 
 
+func get_paid_cost(index: int) -> Dictionary:
+	if index < 0 or index >= queue.size() or index >= paid_costs.size():
+		return {}
+	return paid_costs[index].duplicate()
+
+
 func enqueue_unit(unit_type: int) -> bool:
+	return _enqueue(unit_type, false)
+
+
+func enqueue_levy() -> bool:
+	if NetworkSession.is_client() or GameManager.current_state != GameManager.GameState.PLAYING:
+		return false
+	if not is_instance_valid(_building) or not EmergencyLevy.blocked_reason(_building, _building.player_owner).is_empty():
+		return false
+	return _enqueue(UnitData.UnitType.INFANTRY, true)
+
+
+func _enqueue(unit_type: int, levy: bool) -> bool:
 	if queue.size() >= MAX_QUEUE_SIZE:
 		return false
 	if not is_instance_valid(_building) or _building.state != BuildingBase.State.ACTIVE:
@@ -84,14 +106,20 @@ func enqueue_unit(unit_type: int) -> bool:
 
 	# Resource spending and population reservation form one transaction. If
 	# either side rejects the unit, roll the other side back before returning.
-	var cost: Dictionary = UnitData.get_unit_cost(unit_type, _building.player_owner)
+	var owner := _building.player_owner
+	if _paying.has(owner):
+		return false
+	var cost: Dictionary = EmergencyLevy.COST if levy else UnitData.get_unit_cost(unit_type, owner)
 	if not _can_afford(cost):
 		return false
 	var pop_cost: int = int(UnitData.UNITS.get(unit_type, {}).get("pop_cost", 1))
 	var reservation_id: int = GameManager.reserve_population(_building.player_owner, pop_cost)
 	if reservation_id < 0:
 		return false
-	if not _deduct_resources(cost):
+	_paying[owner] = true
+	var paid := _deduct_resources(cost)
+	_paying.erase(owner)
+	if not paid:
 		GameManager.release_population_reservation(reservation_id)
 		return false
 
