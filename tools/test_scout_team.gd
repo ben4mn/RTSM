@@ -107,6 +107,11 @@ func _scout_journey() -> void:
 	scouts[3].hp = 0
 	scouts[4].player_owner = 1
 	_roster_contact_now(point, false)
+	# Exercise the HP guard independently of DEAD, then finish the lethal
+	# transition before yielding, as UnitBase.take_damage does. The Town
+	# Center's healing director still runs when unit processing is frozen.
+	_expect(scouts[3].hp == 0 and scouts[3].current_state == UnitBase.State.MOVING and _selection.selected == [scouts.front()], "zero HP alone excludes a moving Scout on release")
+	scouts[3].current_state = UnitBase.State.DEAD
 	await _frames(3)
 	_trace_roster("four gone", army, button)
 	_expect(_selection.selected == [scouts.front()] and "1" in button.text, "held selection rechecks garrison, death, health and ownership")
@@ -124,7 +129,7 @@ func _scout_journey() -> void:
 	_tap_now(_army_target(army))
 	await _frames(3)
 	_trace_roster("second Groups", army, button)
-	_expect(_overview.panel.visible and button.is_visible_in_tree() and not button.disabled, "Army repeat opens Groups with one Scout")
+	_expect(_overview.panel.visible and button.is_visible_in_tree() and not button.disabled and button.text == "Scouts 1", "Army repeat opens Groups with one Scout")
 	point = button.get_global_rect().get_center()
 	_begin_roster_contact(button, point)
 	scouts[0].current_state = UnitBase.State.DEAD
