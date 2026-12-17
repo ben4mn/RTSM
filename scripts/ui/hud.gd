@@ -22,6 +22,7 @@ signal town_center_pressed()
 signal unit_move_requested()
 signal unit_fall_back_requested(home_id: int)
 signal select_half_requested(revision: int)
+signal select_wounded_requested(revision: int, wounded_ids: PackedInt64Array)
 signal unit_attack_move_requested()
 signal unit_patrol_requested()
 signal unit_stop_requested()
@@ -267,6 +268,9 @@ var _unit_clear_button: Button = null
 var _unit_more_button: Button = null
 var _more_hold: HUDHoldControl
 var _select_half_button: Button
+var _select_wounded_button: Button
+var _wounded_ids := PackedInt64Array()
+var _wounded_selection_confirmed := false
 var _unit_fall_back_button: Button
 var _fall_back_hold: HUDHoldControl
 var _fall_back_home_id: int = 0
@@ -1354,7 +1358,7 @@ func get_world_occlusion_rects() -> Array[Rect2]:
 	_prune_hold_components()
 	var build_menu_panel: Control = get_node_or_null("BuildMenu") as Control
 	for control: Control in [top_bar, minimap_bg, _command_dock,
-		_progression_hint_panel, _sacred_site_panel, _sacred_march, _advanced_command_panel, _unit_fall_back_button, _select_half_button, _placement_status_panel,
+		_progression_hint_panel, _sacred_site_panel, _sacred_march, _advanced_command_panel, _unit_fall_back_button, _select_half_button, _select_wounded_button, _placement_status_panel,
 		_hotkey_panel, _info_panel, _worker_undo_button, build_menu_panel]:
 		if control != null and control.is_visible_in_tree() and control.size.x > 0.0 and control.size.y > 0.0:
 			obstacles.append(control.get_global_rect())
@@ -1641,15 +1645,69 @@ func _create_unit_command_buttons() -> void:
 	_select_half_button = _make_unit_command_button("SelectHalfButton", "", "")
 	_select_half_button.focus_mode = Control.FOCUS_ALL
 	_select_half_button.pressed.connect(_on_select_half_pressed)
-	for button: Button in [_unit_fall_back_button, _select_half_button]:
+	_select_wounded_button = _make_unit_command_button("SelectWoundedButton", "", "")
+	_select_wounded_button.focus_mode = Control.FOCUS_ALL
+	_select_wounded_button.pressed.connect(_on_select_wounded_pressed)
+	_select_wounded_button.draw.connect(_draw_wounded_gauge.bind(_select_wounded_button))
+	_unit_more_button.draw.connect(_draw_wounded_gauge.bind(_unit_more_button))
+	for button: Button in [_unit_fall_back_button, _select_half_button, _select_wounded_button]:
 		button.hide()
 		$Root.add_child(button)
 		for state: String in ["normal", "hover", "pressed", "disabled", "focus"]:
 			var style := KingdomTheme.button_style("primary" if button == _unit_fall_back_button else "secondary", state)
 			style.set_content_margin_all(4.0)
+			if button == _select_wounded_button:
+				style.content_margin_top = 2.0
+				style.content_margin_bottom = 9.0
+				if state == "normal":
+					style.bg_color = KingdomTheme.INK_PANEL
+					style.border_color = KingdomTheme.RUST
 			button.add_theme_stylebox_override(state, style)
 		button.add_theme_color_override("font_disabled_color", KingdomTheme.TEAL)
 	_unit_more_button.focus_next = _unit_more_button.get_path_to(_select_half_button)
+	_select_half_button.focus_next = _select_half_button.get_path_to(_select_wounded_button)
+	_select_wounded_button.custom_minimum_size = Vector2(100, 48)
+	_select_wounded_button.add_theme_constant_override("line_spacing", 0)
+	_select_wounded_button.add_theme_font_size_override("font_size", 13)
+
+
+func _draw_wounded_gauge(button: Button) -> void:
+	# Echo the world bars on More and on its matching filter. Keep all of
+	# the ink inside existing targets and leave the armed-order badge alone.
+	var hint := button == _unit_more_button
+	if hint and (_advanced_commands_open or _unit_command_mode != "smart" or _wounded_ids.is_empty() or _wounded_ids.size() >= _sacred_army_count):
+		return
+	var length := 24.0 if hint else 52.0
+	var origin := Vector2(floorf((button.size.x - length) * 0.5), button.size.y - 9.0)
+	var alpha := 0.5 if _wounded_ids.is_empty() else 1.0
+	button.draw_rect(Rect2(origin - Vector2.ONE, Vector2(length + 2, 6)), KingdomTheme.INK)
+	button.draw_rect(Rect2(origin, Vector2(roundf(length * 0.6), 4)), Color("e6cf7a", alpha))
+	button.draw_rect(Rect2(origin, Vector2(roundf(length * 0.35), 4)), Color("e5846a", alpha))
+
+
+func update_wounded_selection(ids: PackedInt64Array) -> void:
+	if ids == _wounded_ids:
+		return
+	_wounded_ids = ids
+	_unit_more_button.queue_redraw()
+	_select_wounded_button.queue_redraw()
+	if _advanced_commands_open:
+		_layout_fighter_commands()
+
+
+func _on_select_wounded_pressed() -> void:
+	if not _advanced_commands_open or not _select_wounded_button.is_visible_in_tree() or _select_wounded_button.disabled:
+		return
+	select_wounded_requested.emit(_selection_context_revision, _wounded_ids)
+
+
+func report_selected_wounded() -> void:
+	# select_many retires all old contacts and closes More. Reopen on the
+	# new selection so Fall back and Move are each just one deliberate tap.
+	_set_secondary_surface(SecondarySurface.MORE)
+	AudioManager.play_ui("button_click")
+	_wounded_selection_confirmed = true
+	_layout_fighter_commands()
 
 
 func _on_select_half_pressed() -> void:
@@ -1687,7 +1745,7 @@ func _show_fighter_receipt(button: Button, message: String) -> void:
 
 
 func _layout_fighter_commands() -> void:
-	# Keep both slots fixed even if a casualty or losing town removes one.
+	# Keep the original slots fixed even if a casualty or losing town removes one.
 	var right := selection_panel.position.x - 8.0
 	var room := right - minimap_bg.get_rect().end.x - 4.0
 	var available := _unit_commands_authorized and _unit_command_mode == "smart" \
@@ -1695,6 +1753,7 @@ func _layout_fighter_commands() -> void:
 	if not available or room < 84.0:
 		_unit_fall_back_button.hide()
 		_select_half_button.hide()
+		_select_wounded_button.hide()
 		_fighter_receipt_until = 0
 		return
 	if _fighter_receipt_until > 0:
@@ -1702,6 +1761,29 @@ func _layout_fighter_commands() -> void:
 	var width := minf(84.0, floorf((room - 6.0) * 0.5))
 	var back := _unit_fall_back_button
 	var half := _select_half_button
+	var wounded := _select_wounded_button
+	wounded.visible = _advanced_command_panel.visible and _sacred_army_count > 0 and room >= wounded.custom_minimum_size.x \
+		and (_sacred_army_count >= 2 or _wounded_selection_confirmed)
+	if wounded.visible:
+		var n := _wounded_ids.size()
+		var all_wounded := n == _sacred_army_count
+		wounded.disabled = n == 0 or all_wounded
+		wounded.text = "Wounded · %d\n≤60%% HP" % n
+		wounded.tooltip_text = "Select only fighters at 60%% health or less (%d). Orders stay unchanged." % n
+		if all_wounded:
+			if _wounded_selection_confirmed:
+				wounded.text = "%d selected\nWounded" % n
+			wounded.tooltip_text = "All selected fighters are at 60% health or less. Choose Move or Fall back to retreat."
+		wounded.accessibility_name = wounded.tooltip_text
+		wounded.reset_size()
+		var edge := right - 2.0 * (width + 6.0)
+		var center_y := selection_panel.get_rect().get_center().y
+		if room < 2.0 * (width + 6.0) + wounded.size.x:
+			# At large interface scales the orders tray sits above the rail.
+			# Use the free row below it without shrinking either existing action.
+			edge = right - (2.0 * width + 6.0 - wounded.size.x) * 0.5
+			center_y = selection_panel.position.y - 4.0 - wounded.size.y * 0.5
+		wounded.position = Vector2(edge - wounded.size.x, center_y - wounded.size.y * 0.5)
 	back.visible = _advanced_command_panel.visible and _fall_back_home_id != 0
 	# The Sacred march count is nonzero only for an entirely armed selection.
 	half.visible = _advanced_command_panel.visible and _sacred_army_count >= 2 and width >= 54.0
@@ -3216,6 +3298,7 @@ func show_unit_selection(unit_name: String, current_hp: int, max_hp: int, action
 	_selection_selected_fighters = maxi(0, int(unit_stats.get("selected_fighters", 0))) if _selection_unit_owner == 0 else 0
 	_fall_back_home_id = int(unit_stats.get("fall_back_home_id", 0)) if _selection_selected_fighters == count else 0
 	_set_sacred_army_count(count if _selection_selected_fighters == count else 0)
+	update_wounded_selection(unit_stats.get("wounded_ids", PackedInt64Array()))
 	_selection_marching_fighters = clampi(int(unit_stats.get("marching_fighters", 0)), 0, _selection_selected_fighters)
 	_selection_role_counts = unit_stats.get("role_counts", {}).duplicate()
 	_selection_roster.clear()
@@ -5432,6 +5515,7 @@ func _set_sacred_army_count(count: int) -> void:
 	if _sacred_army_count == count:
 		return
 	_sacred_army_count = count
+	_unit_more_button.queue_redraw()
 	if count > 0:
 		_sacred_march.update_count(count)
 	else:
@@ -5903,6 +5987,8 @@ func set_selection_context_revision(revision: int, automatic_cleanup: bool = fal
 	_selection_context_revision = revision
 	if _select_half_button.has_focus():
 		_select_half_button.release_focus()
+	if _select_wounded_button.has_focus():
+		_select_wounded_button.release_focus()
 	if not automatic_cleanup or not fighters_remain:
 		_sacred_march.retire()
 	if not automatic_cleanup:
@@ -5985,6 +6071,8 @@ func _set_secondary_surface(surface: SecondarySurface, preserve_queue_scroll: bo
 	_fighter_receipt_until = 0
 	_unit_fall_back_button.hide()
 	_select_half_button.hide()
+	_select_wounded_button.hide()
+	_wounded_selection_confirmed = false
 	if surface != SecondarySurface.NONE:
 		_sacred_march.retire()
 	_refresh_progression_hint_visibility()
@@ -6119,6 +6207,8 @@ func _create_secondary_surface_controls() -> void:
 	_more_hold = _unit_more_button.get_meta("hud_hold_control")
 	_attach_hud_hold(_select_half_button, Callable())
 	(_select_half_button.get_meta("hud_hold_control") as HUDHoldControl).hold_enabled = false
+	_attach_hud_hold(_select_wounded_button, Callable())
+	(_select_wounded_button.get_meta("hud_hold_control") as HUDHoldControl).hold_enabled = false
 	_attach_hud_hold(_unit_fall_back_button, Callable())
 	_fall_back_hold = _unit_fall_back_button.get_meta("hud_hold_control")
 	_fall_back_hold.hold_enabled = false
@@ -6312,6 +6402,8 @@ func _selection_information() -> Dictionary:
 			return {"title": _selection_full_name, "body": "\n\n".join(lines)}
 		if _sacred_army_count > 0:
 			lines.append("Drag this portrait onto the field to attack-move. Slide back to cancel.")
+			if _sacred_army_count >= 2:
+				lines.append("More → Wounded selects fighters at 60% health or less. Tap Fall back to send them to town, or Move to choose a safe spot.")
 		if _selection_is_worker:
 			lines.append("Hold a friendly Town Center or Resource Camp to queue a delivery. When no later destinations remain, a gathering worker returns to its previous resource. A fresh Move or Stop cancels that return.")
 		lines.append("Arrow: Move to a destination. Sword: Attack-move; armed units fight on the way. A highlighted icon means the command is armed; tap it again to cancel.")
@@ -6491,6 +6583,8 @@ func _prune_hold_components() -> void:
 
 
 func _hud_hold_context(button: Button) -> Dictionary:
+	if button == _select_wounded_button:
+		return {"revision": _selection_context_revision, "wounded": _wounded_ids, "bounds": button.get_global_rect(), "disabled": button.disabled}
 	if button == _select_half_button:
 		return {"revision": _selection_context_revision, "bounds": button.get_global_rect(), "disabled": button.disabled}
 	if button == _unit_fall_back_button:

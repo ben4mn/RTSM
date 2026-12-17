@@ -940,6 +940,48 @@ func _dispatch_sacred_march() -> int:
 	return _on_touch_attack_move_command(game_map.world_to_tile(game_map.sacred_site.global_position))
 
 
+# Match the yellow/red range of a fighter's world health bar.
+func _is_wounded(fighter: UnitBase) -> bool:
+	return fighter.max_hp > 0.0 and fighter.hp <= fighter.max_hp * 0.6
+
+
+func _wounded_fighter_ids(fighters: Array[Node2D]) -> PackedInt64Array:
+	var ids := PackedInt64Array()
+	for entry: Variant in game_map.selection_mgr.selected:
+		if not _is_live_owned_fighter(entry) or entry.unit_type == UnitData.UnitType.VILLAGER or entry.current_state == UnitBase.State.GARRISONED:
+			fighters.clear()
+			return PackedInt64Array()
+		if _is_wounded(entry):
+			fighters.append(entry)
+			ids.append(entry.get_instance_id())
+	return ids
+
+
+func _refresh_wounded_preview(surface: String) -> void:
+	# A hit since the last half-second status update should be visible on open.
+	if surface == "more":
+		hud.update_wounded_selection(_wounded_fighter_ids([]))
+
+
+func _on_select_wounded_requested(revision: int, shown: PackedInt64Array) -> void:
+	var selection: SelectionManager = game_map.selection_mgr
+	if GameManager.current_state != GameManager.GameState.PLAYING or _placement_active \
+			or selection.unit_command_armed or selection.touch_area_selection_armed or _current_unit_command_mode() != "smart" \
+			or revision != _selection_context_revision or hud.get_secondary_surface_name() != "more":
+		return
+	# Damage and healing can change membership between HUD ticks, even when
+	# the count stays the same. Never substitute a newly wounded fighter.
+	var wounded: Array[Node2D] = []
+	var current := _wounded_fighter_ids(wounded)
+	if current != shown:
+		hud.update_wounded_selection(current)
+		return
+	if wounded.is_empty() or wounded.size() == selection.selected.size():
+		return
+	selection.select_many(wounded)
+	hud.report_selected_wounded()
+
+
 func _on_select_half_requested(revision: int) -> void:
 	var selection: SelectionManager = game_map.selection_mgr
 	if GameManager.current_state != GameManager.GameState.PLAYING or _placement_active \
@@ -2268,12 +2310,15 @@ func _on_selection_changed(selected_units: Array[Node2D]) -> void:
 	var identities: PackedStringArray = []
 	var selected_fighters: int = 0
 	var marching_fighters: int = 0
+	var wounded_ids := PackedInt64Array()
 	for node: Node2D in selected_units:
 		if not is_instance_valid(node):
 			continue
 		identities.append("%d:%s" % [node.get_instance_id(), str(node.get("player_owner"))])
 		if _is_live_owned_fighter(node) and node.unit_type != UnitData.UnitType.VILLAGER and node.current_state != UnitBase.State.GARRISONED:
 			selected_fighters += 1
+			if _is_wounded(node):
+				wounded_ids.append(node.get_instance_id())
 			if node.is_attack_marching():
 				marching_fighters += 1
 	identities.sort()
@@ -2394,6 +2439,7 @@ func _on_selection_changed(selected_units: Array[Node2D]) -> void:
 		stats["selected_fighters"] = selected_fighters
 		stats["marching_fighters"] = marching_fighters
 		if selected_fighters > 0 and selected_fighters == selected_units.size():
+			stats["wounded_ids"] = wounded_ids
 			var home := _fall_back_home()
 			if home:
 				stats["fall_back_home_id"] = home.get_instance_id()
@@ -3341,6 +3387,8 @@ func _setup_hud() -> void:
 	hud.unit_move_requested.connect(_arm_move_command)
 	hud.unit_fall_back_requested.connect(_on_unit_fall_back_requested)
 	hud.select_half_requested.connect(_on_select_half_requested)
+	hud.select_wounded_requested.connect(_on_select_wounded_requested)
+	hud.secondary_surface_changed.connect(_refresh_wounded_preview)
 	hud.unit_attack_move_requested.connect(_arm_attack_move_command)
 	hud.unit_patrol_requested.connect(_arm_patrol_command)
 	hud.unit_stop_requested.connect(_stop_selected_units)

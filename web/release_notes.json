@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-wounded",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.39",
+      "title": "Pull wounded fighters out of battle",
+      "summary": "Select your fighters and tap More → Wounded to keep only those at 60% health or less. Everyone keeps their orders until you choose a new one.",
+      "changes": [
+        "Look for the red and gold health bar under the three dots when you can split off wounded fighters.",
+        "More stays open. Tap Fall back to send them to town, or Move to choose a safe spot."
+      ]
+    },
+    {
       "id": "2026-12-17-army-shortcut",
       "date": "2026-12-17",
       "version": "0.5.0-beta.38",
