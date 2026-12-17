@@ -621,7 +621,7 @@ func _rally_to_army(building: Node2D) -> void:
 		return
 	var target: Vector2i = _map.world_to_tile(center / float(count))
 	var accepted: bool = bool(_main.call("_set_production_rally", building, target))
-	_overview.show_feedback("Future recruits will join this army location. Rally stays here until changed." if accepted else "Army center is blocked. Move the group onto clear ground and try again.", accepted)
+	_overview.show_feedback("Rally set at this army’s current position." if accepted else "Army center is blocked. Move the group onto clear ground and try again.", accepted)
 	_refresh()
 
 
@@ -635,5 +635,5 @@ func _rally_to_sacred(building: Node2D) -> void:
 	# Sacred's public location is known even through fog. The canonical setter
 	# handles bounds and visible blockers without inspecting hidden terrain.
 	var accepted: bool = bool(_main.call("_set_production_rally", building, _map.world_to_tile(site.global_position)))
-	_overview.show_feedback("Future recruits rally to Sacred. Existing units keep their orders; the destination stays fixed." if accepted else "Sacred rally is blocked. Choose another rally point on the map.", accepted)
+	_overview.show_feedback("Rally set at Sacred for future recruits." if accepted else "Sacred rally is blocked. Choose another rally point on the map.", accepted)
 	_refresh()
