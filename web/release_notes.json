@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-buy-wood",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.20",
+      "title": "Buy wood from Workers",
+      "summary": "Keep building while your villagers head for the next forest.",
+      "changes": [
+        "From the Feudal Age, open Workers to buy 80 wood for 200 gold. No Trade Post needed.",
+        "Tap a resource warning to visit the next patch. If a Camp preview opens, it stays near that patch. Tap to choose the exact spot before you build.",
+        "Both players should refresh the game before playing online."
+      ]
+    },
+    {
       "id": "2026-12-17-field-reinforcements",
       "date": "2026-12-17",
       "version": "0.5.0-beta.19",
