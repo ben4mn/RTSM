@@ -571,7 +571,13 @@ func _train(building: Node2D, unit_type: int) -> void:
 		return
 	_hud.emit_signal("train_unit_requested", building, unit_type)
 	if NetworkSession.is_client():
-		_overview.show_feedback(str(_main.get("_last_train_feedback")), str(_main.get("_last_train_request_result")) == "requested")
+		var requested: bool = str(_main.get("_last_train_request_result")) == "requested"
+		var message: String = str(_main.get("_last_train_feedback"))
+		if _hud.call("get_secondary_surface_name") == "recruit":
+			# A sent request is not a paid unit. The badge waits for the server.
+			_hud.call("show_notification", message, KingdomTheme.TEAL if requested else KingdomTheme.AMBER)
+		else:
+			_overview.show_feedback(message, requested)
 		return
 	var queued: bool = str(_main.get("_last_train_request_result")) == "queued"
 	_overview.show_feedback("Paid training: " + UnitData.get_unit_name(unit_type, 0) if queued else str(_main.get("_last_train_feedback")), queued)
@@ -586,7 +592,18 @@ func _cancel(building: Node2D, index: int) -> void:
 	var current_index: int = ProductionQueue.CANCEL_ALL_INDEX if index == ProductionQueue.CANCEL_ALL_INDEX else queue.queue.size() - 1
 	if current_index == ProductionQueue.CANCEL_ALL_INDEX and index != ProductionQueue.CANCEL_ALL_INDEX:
 		return
+	var before_count := queue.get_queue_size()
+	var before_bank := ResourceManager.get_all_resources(0)
 	_hud.emit_signal("cancel_queue_requested", building, current_index)
+	# Use actual credits, including orders paid at older prices. A client
+	# request alone is not evidence that any resources have returned.
+	var returned := PackedStringArray()
+	if not NetworkSession.is_client() and queue.get_queue_size() < before_count:
+		for resource: String in ResourceManager.RESOURCE_NAMES:
+			var amount := ResourceManager.get_resource(0, resource) - int(before_bank[resource])
+			if amount > 0:
+				returned.append("%d %s" % [amount, resource])
+	_overview.show_queue_refund(returned)
 	_refresh()
 
 
@@ -621,7 +638,7 @@ func _rally_to_army(building: Node2D) -> void:
 		return
 	var target: Vector2i = _map.world_to_tile(center / float(count))
 	var accepted: bool = bool(_main.call("_set_production_rally", building, target))
-	_overview.show_feedback("Future recruits will join this army location. Rally stays here until changed." if accepted else "Army center is blocked. Move the group onto clear ground and try again.", accepted)
+	_overview.show_feedback("Rally set at this army’s current position." if accepted else "Army center is blocked. Move the group onto clear ground and try again.", accepted)
 	_refresh()
 
 
@@ -635,5 +652,5 @@ func _rally_to_sacred(building: Node2D) -> void:
 	# Sacred's public location is known even through fog. The canonical setter
 	# handles bounds and visible blockers without inspecting hidden terrain.
 	var accepted: bool = bool(_main.call("_set_production_rally", building, _map.world_to_tile(site.global_position)))
-	_overview.show_feedback("Future recruits rally to Sacred. Existing units keep their orders; the destination stays fixed." if accepted else "Sacred rally is blocked. Choose another rally point on the map.", accepted)
+	_overview.show_feedback("Rally set at Sacred for future recruits." if accepted else "Sacred rally is blocked. Choose another rally point on the map.", accepted)
 	_refresh()

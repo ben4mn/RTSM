@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-16-steady-taps",
+      "date": "2026-12-16",
+      "version": "0.5.0-beta.8",
+      "title": "Steady taps",
+      "summary": "Pick your buildings and manage reinforcements with fewer stray taps.",
+      "changes": [
+        "Tap a doorway as a villager walks past to select the building. Tap the villager’s silhouette to select them.",
+        "Queue stays put. Tap it again to close without a refund. Tap the Army spot flag to fix the rally point where your selected troops are now.",
+        "With fighters selected, tap Recruit + and then a unit to train reinforcements without leaving the battle."
+      ]
+    },
+    {
       "id": "2026-12-16-clear-orders",
       "date": "2026-12-16",
       "version": "0.5.0-beta.7",

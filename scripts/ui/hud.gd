@@ -90,7 +90,7 @@ enum UIModalState {
 	AGE_UP,
 }
 
-enum SecondarySurface { NONE, MORE, QUEUE, INFO, HELP, WORLD_CONTEXT, ECONOMY, ARMY }
+enum SecondarySurface { NONE, MORE, QUEUE, INFO, HELP, WORLD_CONTEXT, ECONOMY, ARMY, RECRUIT }
 var _strategy_overview: StrategyOverview = null
 const HUD_HOLD_SCRIPT := preload("res://scripts/ui/hud_hold_control.gd")
 const DISMISS_SHIELD_SCRIPT := preload("res://scripts/ui/modal_dismiss_shield.gd")
@@ -253,6 +253,7 @@ var _unit_stop_button: Button = null
 var _unit_stance_button: Button = null
 var _unit_clear_button: Button = null
 var _unit_more_button: Button = null
+var _unit_recruit_button: Button = null
 var _advanced_command_panel: PanelContainer = null
 var _advanced_command_container: HBoxContainer = null
 var _advanced_commands_open: bool = false
@@ -1516,6 +1517,17 @@ func _create_unit_command_buttons() -> void:
 	_unit_attack_move_button = _make_unit_command_button("UnitAttackMoveButton", "Attack", "Attack-move: tap a destination; armed units fight on the way")
 	_unit_attack_move_button.toggle_mode = true
 	_unit_attack_move_button.pressed.connect(_on_unit_attack_move_pressed)
+	_unit_recruit_button = _make_unit_command_button("UnitRecruitButton", "", "Recruit reinforcements without changing selection or rally")
+	_unit_recruit_button.toggle_mode = true
+	_unit_recruit_button.visible = false
+	_unit_recruit_button.disabled = true
+	_unit_recruit_button.custom_minimum_size.x = 56.0
+	_unit_recruit_button.button_down.connect(func() -> void: world_gesture_cancel_requested.emit())
+	_unit_recruit_button.pressed.connect(func() -> void:
+		_set_secondary_surface(SecondarySurface.NONE if _secondary_surface == SecondarySurface.RECRUIT else SecondarySurface.RECRUIT))
+	$Root.add_child(_unit_recruit_button)
+	CommandIcons.apply_labeled(_unit_recruit_button, "army", _unit_recruit_button.tooltip_text, "Recruit +")
+	FieldStyle.soften(_unit_recruit_button, 12, true)
 	_unit_more_button = _make_unit_command_button("UnitMoreButton", "More", "Stop, Patrol and Stance")
 	_unit_more_button.toggle_mode = true
 	_unit_more_button.pressed.connect(_on_unit_more_pressed)
@@ -1534,8 +1546,8 @@ func _create_unit_command_buttons() -> void:
 	_advanced_command_container.add_theme_constant_override("separation", 6)
 	_advanced_command_panel.add_child(_advanced_command_container)
 	# On touch a ground tap already moves (soldiers attack-move) and a held
-	# pull-down attack-moves, so the bar keeps only More and Clear; the armed
-	# Move / Attack-move orders stay one sheet away for mouse and tests.
+	# pull-down attack-moves. Armed orders stay under More, leaving space for
+	# quick recruitment alongside an owned fighter selection.
 	_advanced_command_container.add_child(_unit_move_button)
 	_advanced_command_container.add_child(_unit_attack_move_button)
 	_unit_stop_button = _make_unit_command_button("UnitStopButton", "Stop", "Stop the selected units")
@@ -1644,6 +1656,7 @@ func configure_unit_commands(
 	for button in [_unit_move_button, _unit_attack_move_button, _unit_stop_button, _unit_stance_button, _unit_clear_button, _unit_more_button]:
 		if button:
 			button.disabled = not authorized
+	_set_recruit_available(authorized and _strategy_overview != null and _selection_selected_fighters > 0)
 	if _unit_patrol_button:
 		_unit_patrol_button.disabled = not authorized or not has_military
 	if _unit_move_button:
@@ -1667,7 +1680,26 @@ func configure_unit_commands(
 	_refresh_touch_target_diagnostics()
 
 
+func _set_recruit_available(available: bool) -> void:
+	if _unit_recruit_button == null or _unit_recruit_button.visible == available:
+		return
+	# Keep the ordinary two-button rail intact for workers and Scouts. Reuse
+	# one owned button so changing selection never accumulates callbacks.
+	if available:
+		_unit_recruit_button.reparent(_unit_command_container, false)
+		_unit_command_container.move_child(_unit_recruit_button, 0)
+		_unit_recruit_button.disabled = false
+		_unit_recruit_button.show()
+	else:
+		if _secondary_surface == SecondarySurface.RECRUIT:
+			close_secondary_surface()
+		_unit_recruit_button.disabled = true
+		_unit_recruit_button.hide()
+		_unit_recruit_button.reparent($Root, false)
+
+
 func _hide_unit_commands() -> void:
+	_set_recruit_available(false)
 	_unit_commands_authorized = false
 	_unit_commands_have_military = false
 	_unit_command_mode = "smart"
@@ -1874,7 +1906,8 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 	if _unit_command_container:
 		for child in _unit_command_container.get_children():
 			if child is Button:
-				(child as Button).custom_minimum_size = Vector2(MOBILE_UNIT_COMMAND_WIDTH if child in [_unit_move_button, _unit_attack_move_button] else 48.0, MOBILE_ACTION_BUTTON_HEIGHT)
+				var width: float = MOBILE_UNIT_COMMAND_WIDTH if child in [_unit_move_button, _unit_attack_move_button] else 48.0
+				(child as Button).custom_minimum_size = Vector2(56.0 if child == _unit_recruit_button else width, MOBILE_ACTION_BUTTON_HEIGHT)
 
 	var compact_labels: bool = metrics["compact_labels"]
 	if compact_labels != _mobile_compact_labels:
@@ -1917,6 +1950,9 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 	_layout_secondary_cards()
 	if _strategy_overview:
 		_strategy_overview.apply_layout(safe_area, standard_field_chrome_visible and _ui_modal_state == UIModalState.NONE, get_hold_safe_rect(), float(metrics["selection_height"]), _placement_mode_active and not build_sheet_open)
+		if _secondary_surface == SecondarySurface.RECRUIT:
+			_strategy_overview.layout_field_recruit(metrics)
+			_refresh_selection_type_chips()
 	var top_bar_margin: MarginContainer = top_bar.get_node_or_null("TopBarMargin")
 	if top_bar_margin:
 		top_bar_margin.add_theme_constant_override("margin_left", 10)
@@ -3183,6 +3219,8 @@ var _selection_uniform_type: int = -1
 
 func _refresh_selection_type_chips() -> void:
 	var own_units: bool = _selection_kind == "unit" and _selection_unit_owner == 0 and selection_panel.visible and _unit_command_mode not in ["move", "attack_move", "patrol"]
+	if _secondary_surface == SecondarySurface.RECRUIT and _strategy_overview.field_recruit_raised:
+		own_units = false
 	# After a chip narrowed the selection (a one-type selection has no roster),
 	# the row stays exactly where it was for a moment with only that chip lit.
 	var grace: bool = own_units and _selection_roster.is_empty() and _selection_uniform_type == _selection_chip_grace_type and _selection_type_chips != null \
@@ -5353,7 +5391,7 @@ func notify_world_gesture_started() -> bool:
 	_cancel_queue_navigation_press()
 	# Called only after actual world admission; GUI contacts cannot collapse a
 	# reading surface. Blocking outside contacts belong to the dismissal shield.
-	if _secondary_surface in [SecondarySurface.MORE, SecondarySurface.QUEUE]:
+	if _secondary_surface in [SecondarySurface.MORE, SecondarySurface.QUEUE, SecondarySurface.RECRUIT]:
 		close_secondary_surface()
 	return false
 
@@ -5381,6 +5419,8 @@ func _set_secondary_surface(surface: SecondarySurface, preserve_queue_scroll: bo
 	if surface != SecondarySurface.NONE and (_placement_mode_active or (_ui_modal_state != UIModalState.NONE and not modal_inspection)):
 		return
 	if surface == SecondarySurface.MORE and not _unit_commands_authorized and not _is_build_hold(_active_hold_component):
+		return
+	if surface == SecondarySurface.RECRUIT and (not _unit_commands_authorized or _selection_selected_fighters <= 0 or not _unit_recruit_button.is_visible_in_tree()):
 		return
 	if surface == SecondarySurface.QUEUE and (not queue_container.visible or not is_instance_valid(_selected_building_ref)):
 		return
@@ -5414,6 +5454,10 @@ func _set_secondary_surface(surface: SecondarySurface, preserve_queue_scroll: bo
 	_advanced_commands_open = surface == SecondarySurface.MORE
 	if _unit_more_button:
 		_unit_more_button.set_pressed_no_signal(_advanced_commands_open)
+	if _unit_recruit_button:
+		_unit_recruit_button.set_pressed_no_signal(surface == SecondarySurface.RECRUIT)
+	if previous != surface and SecondarySurface.RECRUIT in [previous, surface]:
+		_refresh_selection_type_chips()
 	if _advanced_command_panel:
 		_advanced_command_panel.visible = _advanced_commands_open and not _hold_chooser_active and _unit_commands_authorized
 	if _hotkey_panel:
