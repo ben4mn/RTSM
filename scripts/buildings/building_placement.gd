@@ -50,9 +50,10 @@ const TAP_TO_PLACE_SLOP_PX: float = 12.0
 const GHOST_DRAG_SLOP_PX: float = 6.0
 ## Extra screen pixels around the drawn ghost that still count as "on it".
 const GHOST_HIT_MARGIN_PX: float = 8.0
-## Ignore a confirm this soon after another one (a nervous double tap).
+## Ignore a rapid repeat of the same building (a nervous double tap).
 const CONFIRM_DEBOUNCE_MSEC: int = 350
 var _last_confirm_msec: int = -100000
+var _last_confirm_type: int = -1
 var _uses_touch_input: bool = false
 var _assisted_preview_active: bool = false
 var _preview_refresh_elapsed: float = 0.0
@@ -950,13 +951,14 @@ func get_preview_hint() -> String:
 func confirm_preview() -> bool:
 	if not active:
 		return false
-	# A second confirm right after a placement (a double tap that reached a new
-	# ghost) must not buy another building.
-	if _uses_touch_input and Time.get_ticks_msec() - _last_confirm_msec < CONFIRM_DEBOUNCE_MSEC:
+	# A different building needs a fresh choice. Only a repeat can carry
+	# the same purchase across two separate taps on successive ghosts.
+	if _uses_touch_input and current_building_type == _last_confirm_type \
+			and Time.get_ticks_msec() - _last_confirm_msec < CONFIRM_DEBOUNCE_MSEC:
 		return false
 	_refresh_preview_state()
 	if not is_valid_placement:
-		_emit_invalid_feedback()
+		explain_invalid_preview()
 		return false
 	_confirm_placement()
 	return not active
@@ -1201,7 +1203,10 @@ func _tile_to_world(tile_pos: Vector2i) -> Vector2:
 	return Vector2((tile_pos.x - tile_pos.y) * half_w, (tile_pos.x + tile_pos.y) * half_h)
 
 
-func _emit_invalid_feedback() -> void:
+## The reason on a red ghost is a feedback action, never a confirmation.
+func explain_invalid_preview() -> void:
+	if not active or is_valid_placement:
+		return
 	var now: int = Time.get_ticks_msec()
 	if now - _last_invalid_feedback_msec < 300:
 		return
@@ -1223,10 +1228,11 @@ func _confirm_placement() -> void:
 			_ghost_sprite.modulate = PREVIEW_INVALID_TINT
 		queue_redraw()
 		preview_changed.emit(false, get_invalid_reason())
-		_emit_invalid_feedback()
+		explain_invalid_preview()
 		return
 	var pos := ghost_position
 	_last_confirm_msec = Time.get_ticks_msec()
+	_last_confirm_type = current_building_type
 	_set_assisted_preview(false)
 	active = false
 	_hide_placement_grid()

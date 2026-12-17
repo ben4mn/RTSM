@@ -437,8 +437,9 @@ func _buy_timber() -> void:
 		_overview.show_feedback(reason, false)
 		_refresh()
 		return
-	# Online receipts come only from the authority. Close first so the field
-	# notification lane is visible when that confirmation or rejection arrives.
+	# Capture the target before closing Workers. Only the authority confirms
+	# payment online, through the existing field notification lane.
+	_overview.show_timber_receipt(online)
 	_hud.call("close_secondary_surface")
 	if not online:
 		_hud.call("show_notification", "Bought %d wood for %d gold" % [ResourceManager.TIMBER_WOOD, ResourceManager.TIMBER_GOLD_COST], KingdomTheme.TEAL)
@@ -452,8 +453,7 @@ func _plan_farm() -> void:
 		var farmer: Villager = _free_farmer(economy.home_town_center(0)) if economy != null else null
 		var source := _worker_source(farmer) if farmer != null else ""
 		if farmer != null and economy.place_farm_for(farmer, true):
-			var receipt := "%s worker requested for a Farm at home" if NetworkSession.is_client() else "%s worker building a Farm at home"
-			_overview.show_feedback(receipt % source.capitalize())
+			_overview.show_farm_receipt(source, NetworkSession.is_client())
 			_refresh()
 			return
 	_plan_building(BuildingData.BuildingType.FARM)

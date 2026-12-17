@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-workers-and-building",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.26",
+      "title": "Buy wood without redirecting your army",
+      "summary": "When Workers closes, a receipt briefly appears where you tapped Buy wood. Tapping it again leaves your army’s orders alone.",
+      "changes": [
+        "In solo matches, tap Farm in Workers several times quickly. You’ll see how many Farms you placed and how many woodcutters or miners switched jobs. Undo cancels only the last Farm.",
+        "Build and Cancel stay in place when a Camp site slips out of sight. If you’re pressing the warning when the site reappears, tap Build to confirm.",
+        "You can confirm a different building right after placing one. The +1 shortcut stays clear of the minimap."
+      ]
+    },
+    {
       "id": "2026-12-17-select-half",
       "date": "2026-12-17",
       "version": "0.5.0-beta.25",
