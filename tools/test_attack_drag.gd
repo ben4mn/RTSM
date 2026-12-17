@@ -48,6 +48,25 @@ func _run() -> void:
 	get_tree().quit(0 if _failures.is_empty() else 1)
 
 
+# _button uses _tap after checking reachability and layout. Keep the wait for
+# the next layout after release. On a slow renderer, three frames between
+# press and release can turn a tap on More into the 450 ms hold chooser.
+func _tap(position: Vector2) -> void:
+	_tap_now(position)
+	await _frames(3)
+
+
+func _tap_now(point: Vector2) -> void:
+	_contact_id += 1
+	for down: bool in [true, false]:
+		var event := InputEventScreenTouch.new()
+		event.index = _contact_id
+		event.position = get_viewport().get_final_transform() * point
+		event.pressed = down
+		Input.parse_input_event(event)
+		Input.flush_buffered_events()
+
+
 func _slide(start: Vector2, point: Vector2) -> void:
 	var drag := InputEventScreenDrag.new()
 	drag.index = _contact_id
@@ -146,7 +165,9 @@ func _check_exclusions(fighters: Array[Node2D], field: Vector2, worker: UnitBase
 		_assert_clear("ineligible portrait")
 	_selection.select_many(fighters)
 	await _button(_hud.get("_unit_more_button"))
+	_expect(_hud.get_secondary_surface_name() == "more", "short tap opens More")
 	await _button(_hud.get("_unit_move_button"))
+	_expect(_selection.unit_command_armed, "Move arms before the portrait drag")
 	await _contact_drag(_portrait.get_global_rect().get_center(), field)
 	_expect(_targets.size() == before and _selection.unit_command_armed, "armed Move keeps its destination")
 	_main._clear_armed_unit_commands()
@@ -158,9 +179,12 @@ func _check_taps(fighters: Array[Node2D], field: Vector2) -> void:
 	var before := _targets.size()
 	var centers := _centers
 	var point := _portrait.get_global_rect().get_center()
-	await _tap(point)
+	# Route all four edges in the same frame. The second press must arrive
+	# within the portrait's real 400 ms window, even under software rendering.
+	_tap_now(point)
 	_expect(_hud.get_secondary_surface_name() == "info", "single tap opens Info")
-	await _tap(point)
+	_tap_now(point)
+	await _frames(3)
 	_expect(_centers == centers + 1 and _targets.size() == before, "double tap centers once without ordering")
 	_assert_clear("double tap")
 	Input.emulate_mouse_from_touch = false
