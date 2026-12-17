@@ -291,9 +291,28 @@ func _create_repeat_button() -> void:
 func _create_dismiss_shield() -> void:
 	_dismiss_shield = preload("res://scripts/ui/modal_dismiss_shield.gd").new()
 	_dismiss_shield.name = "BuildOutsideDismissShield"
+	_dismiss_shield.capture_tap = _capture_alert_tap
 	get_parent().add_child.call_deferred(_dismiss_shield)
 	call_deferred("_position_dismiss_shield")
 	_dismiss_shield.dismiss_requested.connect(func() -> void: close_requested.emit())
+
+
+func _capture_alert_tap(point: Vector2) -> Callable:
+	# Native hit testing gives the sheet and its controls first refusal. Keep
+	# the shield between the exposed alert and the world for the whole tap.
+	var hud := get_parent()
+	var feedback := hud.get_node_or_null("Root/BattlefieldFeedback")
+	if feedback == null:
+		return Callable()
+	var visit: Callable = feedback.capture_front_tap(point)
+	if not visit.is_valid():
+		return Callable()
+	var blocked: bool = hud.get_secondary_surface_name() != "none"
+	return func(release: Vector2) -> void:
+		if blocked or hud.get_secondary_surface_name() != "none" or get_global_rect().has_point(release):
+			return
+		if visit.is_valid() and visit.call(release):
+			close_requested.emit()
 
 
 func _create_info_button() -> void:
