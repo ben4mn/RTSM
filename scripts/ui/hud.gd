@@ -848,7 +848,6 @@ func _refresh_command_icons() -> void:
 			button.vertical_icon_alignment = VERTICAL_ALIGNMENT_CENTER
 			button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER if String(entry[3]).is_empty() else HORIZONTAL_ALIGNMENT_LEFT
 			button.alignment = HORIZONTAL_ALIGNMENT_CENTER if String(entry[3]).is_empty() else HORIZONTAL_ALIGNMENT_LEFT
-			button.custom_minimum_size = Vector2(80.0, 48.0)
 			button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	CommandIcons.set_badge(_worker_idle_button, str(_last_idle_villager_count) if _last_idle_villager_count > 0 else "")
 	if _unit_move_button:
@@ -2317,27 +2316,31 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 	_layout_queue_page()
 	if _advanced_command_panel:
 		# The tray shares the rail's row, between the minimap and the rail. When
-		# that gap is short (a narrow screen and four launchers) its icon-only
+		# that gap is short on a narrow screen its icon-only
 		# buttons slim to 48px; only if that is still not enough does it stand
 		# above the rail instead of covering either neighbour.
 		var advanced_right: float = _strategy_overview.rail.position.x - 8.0 if _strategy_overview else metrics["selection_right"]
 		var advanced_bottom: float = metrics["selection_top"] - 4.0
 		var advanced_room: float = advanced_right - (float(metrics["minimap_right"]) + 8.0)
 		var advanced_separation: float = float(_advanced_command_container.get_theme_constant("separation"))
-		var advanced_width: float = 0.0
-		for slim: bool in [false, true]:
-			advanced_width = 8.0 - advanced_separation
-			if _scout_orders_hint.visible:
-				advanced_width += _scout_orders_hint.get_combined_minimum_size().x + advanced_separation
-			for child in _advanced_command_container.get_children():
-				if child is Button:
-					var tray_button := child as Button
-					tray_button.custom_minimum_size = Vector2(48.0 if slim and tray_button.text.is_empty() else 80.0, MOBILE_ACTION_BUTTON_HEIGHT)
-					if tray_button.visible:
-						tray_button.size.x = tray_button.custom_minimum_size.x
-						advanced_width += tray_button.custom_minimum_size.x + advanced_separation
-			if advanced_width <= advanced_room or _strategy_overview == null:
-				break
+		# Decide compactness before assigning any minimums. Widening Stop
+		# to 80 and shrinking it back to 48 in one status refresh can leave
+		# the HBox reserving 80, pushing Patrol and Stance off the right edge.
+		var advanced_width := 8.0 - advanced_separation
+		if _scout_orders_hint.visible:
+			advanced_width += _scout_orders_hint.get_combined_minimum_size().x + advanced_separation
+		var tray_buttons := _advanced_command_container.get_children()
+		for button: Button in tray_buttons:
+			if button.visible:
+				advanced_width += 80.0 + advanced_separation
+		var slim := _strategy_overview != null and advanced_width > advanced_room
+		for button: Button in tray_buttons:
+			var width := 48.0 if slim and button.text.is_empty() else 80.0
+			if button.custom_minimum_size.x != width:
+				button.custom_minimum_size = Vector2(width, MOBILE_ACTION_BUTTON_HEIGHT)
+				_advanced_command_container.queue_sort()
+			if button.visible:
+				advanced_width -= 80.0 - width
 		if _strategy_overview and advanced_width > advanced_room:
 			advanced_right = _strategy_overview.rail.position.x + _strategy_overview.rail.size.x
 			advanced_bottom = _strategy_overview.rail.position.y - 6.0 - viewport_size.y

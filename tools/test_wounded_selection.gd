@@ -109,11 +109,13 @@ func _rescue() -> void:
 	_expect("Wounded" in _wounded.text and "3" in _wounded.text and "60%" in _wounded.text, "visible count and cutoff")
 	_expect("Select" in _wounded.accessibility_name and "60%" in _wounded.accessibility_name, "spoken action and cutoff")
 	await _capture("wounded-menu")
+	var order_targets := _check_more_fit()
 	await _button(_wounded)
 	_expect(_selection.selected == _archers and _requests == 1, "exactly three archers, including 60% and excluding the other wounded archer")
 	_expect(_hud.get_secondary_surface_name() == "more" and _wounded.disabled and "3 selected" in _wounded.text, "local confirmation with orders still available")
 	_expect(_wounded.get_global_rect() == bounds and _back.get_global_rect() == back_bounds and _half.get_global_rect() == half_bounds, "same slots after narrowing")
 	_check_filter_bounds()
+	_expect(_check_more_fit() == order_targets, "order targets stay in place after narrowing")
 	await _tap(bounds.get_center())
 	_expect(_requests == 1 and _retreats == 0 and _orders == 0 and not _selection.unit_command_armed, "repeat never orders or rearms")
 	_expect(_selection.selected == _archers and _map.camera.position == camera and _main.get("_control_groups")[4] == _army, "selection, camera and saved group")
@@ -121,6 +123,10 @@ func _rescue() -> void:
 		_expect(fighter.attack_target == _enemy and fighter.get_command_generation() == generations[fighter], "selection preserves every fighter's attack")
 	_expect(not queue.is_empty() and queue == _archers[0].queued_orders, "queued destination intact")
 	await _capture("wounded-selected")
+	_expect(_check_more_fit() == order_targets, "receipt keeps all orders in place")
+	_main._on_selection_changed(_selection.selected)
+	await _frames(4)
+	_expect(_check_more_fit() == order_targets, "status refresh keeps all orders in place")
 	await _tap(back_bounds.get_center())
 	_expect(_retreats == 1 and _back.disabled and "Sent 3" in _back.text and not _wounded.visible, "one explicit retreat")
 	for fighter: UnitBase in _army + [_reserve]:
@@ -130,6 +136,30 @@ func _rescue() -> void:
 			_expect(fighter.attack_target == _enemy and not fighter._force_move_active, "rest of army still fighting")
 	await _capture("wounded-retreat")
 	print("WOUNDED_SELECTION ", _profile, " target=", bounds, " half=", half_bounds, " retreat=", back_bounds)
+
+
+func _check_more_fit() -> Dictionary:
+	var safe: Rect2 = _hud.get_world_safe_rect()
+	var tray: Rect2 = _hud._advanced_command_panel.get_global_rect()
+	var targets := {}
+	_expect(safe.encloses(tray), "More tray %s inside %s" % [tray, safe])
+	for control: Control in [_half, _back, _wounded, _hud.selection_panel, _hud.minimap_bg]:
+		if control.is_visible_in_tree():
+			_expect(not tray.intersects(control.get_global_rect()), "tray clear of " + str(control.name))
+	for bounds: Rect2 in _overview.get_visible_bounds():
+		_expect(not tray.intersects(bounds), "tray clear of management controls " + str(bounds))
+	for button: Button in _hud._advanced_command_container.get_children():
+		if not button.is_visible_in_tree():
+			continue
+		var rect := button.get_global_rect()
+		var name_text := str(button.name)
+		_expect(safe.encloses(rect) and tray.encloses(rect), "%s %s inside actual tray %s" % [name_text, rect, tray])
+		_expect(rect.size.x >= 48 and rect.size.y >= 48 and not button.disabled, "reachable " + name_text)
+		for other: Rect2 in targets.values():
+			_expect(not rect.intersects(other), "separate target for " + name_text)
+		targets[button.name] = rect
+	_expect(targets.size() == 5, "five visible orders")
+	return targets
 
 
 func _check_filter_bounds() -> void:
