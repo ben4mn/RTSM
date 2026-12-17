@@ -571,7 +571,13 @@ func _train(building: Node2D, unit_type: int) -> void:
 		return
 	_hud.emit_signal("train_unit_requested", building, unit_type)
 	if NetworkSession.is_client():
-		_overview.show_feedback(str(_main.get("_last_train_feedback")), str(_main.get("_last_train_request_result")) == "requested")
+		var requested: bool = str(_main.get("_last_train_request_result")) == "requested"
+		var message: String = str(_main.get("_last_train_feedback"))
+		if _hud.call("get_secondary_surface_name") == "recruit":
+			# A sent request is not a paid unit. The badge waits for the server.
+			_hud.call("show_notification", message, KingdomTheme.TEAL if requested else KingdomTheme.AMBER)
+		else:
+			_overview.show_feedback(message, requested)
 		return
 	var queued: bool = str(_main.get("_last_train_request_result")) == "queued"
 	_overview.show_feedback("Paid training: " + UnitData.get_unit_name(unit_type, 0) if queued else str(_main.get("_last_train_feedback")), queued)

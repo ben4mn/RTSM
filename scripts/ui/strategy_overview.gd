@@ -67,6 +67,15 @@ var _source_buttons: Dictionary = {}
 var _destination_buttons: Dictionary = {}
 var _producer_list: VBoxContainer
 var _producer_rows: Dictionary = {}
+var field_recruit_raised: bool = false
+var _field_recruit: PanelContainer
+var _field_tiles: Dictionary = {}
+const FIELD_ROLES := {
+	UnitData.UnitType.INFANTRY: "Barracks",
+	UnitData.UnitType.ARCHER: "Range",
+	UnitData.UnitType.CAVALRY: "Stable",
+	UnitData.UnitType.SIEGE: "Workshop",
+}
 var _group_rows: Dictionary = {}
 var _economy_button: Button
 var _army_button: Button
@@ -534,6 +543,8 @@ func update_snapshot(snapshot: Dictionary, light: bool = false) -> void:
 	if _feedback_until_msec > 0 and Time.get_ticks_msec() >= _feedback_until_msec:
 		_clear_feedback()
 	_snapshot = snapshot
+	if _surface == "recruit":
+		_refresh_field_recruit()
 	_refresh_research()
 	var battle_lesson: Dictionary = snapshot.get("battle_lesson", {})
 	var field_text: String = str(battle_lesson.get("field_text", ""))
@@ -648,6 +659,94 @@ func _refresh_allocation_buttons() -> void:
 		CommandIcons.apply(button, resource, "%s: %d workers. Choose this current job before assigning one worker." % [resource.capitalize(), count], str(count))
 	for resource: String in RESOURCES:
 		(_destination_buttons[resource] as Button).disabled = resource == _source or int(workers.get(_source, 0)) <= 0
+
+
+## The field tray is nonmodal. Its four roles never reorder as buildings
+## complete or fall, and each contact requests exactly one ordinary paid unit.
+func _build_field_recruit() -> void:
+	_field_recruit = PanelContainer.new()
+	_field_recruit.name = "FieldRecruit"
+	_field_recruit.mouse_filter = Control.MOUSE_FILTER_STOP
+	_field_recruit.gui_input.connect(_on_gui_contact)
+	var style := FieldStyle.surface()
+	style.set_content_margin_all(4)
+	_field_recruit.add_theme_stylebox_override("panel", style)
+	add_child(_field_recruit)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	_field_recruit.add_child(row)
+	for unit_type: int in FIELD_ROLES:
+		var button := _button("", "FieldTrain_%d" % unit_type, TRAIN_CARD_WIDTH)
+		row.add_child(button)
+		ACTION_TILE.apply(button, load(UnitData.get_unit_icon_path(unit_type, 0)), UnitData.get_unit_cost(unit_type, 0), Vector2(TRAIN_CARD_WIDTH, 56))
+		button.pressed.connect(_request_field_recruit.bind(unit_type))
+		_field_tiles[unit_type] = button
+
+
+func layout_field_recruit(metrics: Dictionary) -> void:
+	var extent := _field_recruit.get_combined_minimum_size()
+	var corner := Vector2(float(metrics.selection_left) - 10.0, float(metrics.viewport_height) + float(metrics.selection_bottom))
+	# Use the unused bottom strip first. At large interface scales the tray
+	# replaces the temporary type chips above the dock, clear of the rail.
+	field_recruit_raised = corner.x - extent.x < float(metrics.minimap_right) + 6.0
+	if field_recruit_raised:
+		corner.x = rail.position.x - 6.0
+		corner.y = float(metrics.viewport_height) + float(metrics.selection_top) - 6.0
+		if corner.x - extent.x < float(metrics.minimap_right) + 6.0:
+			corner.y = minf(corner.y, float(metrics.viewport_height) + float(metrics.minimap_top) - 6.0)
+	_field_recruit.size = extent
+	_field_recruit.position = (corner - extent).round()
+
+
+func _field_offer(unit_type: int) -> Dictionary:
+	# Producers arrive in player building order. Comparing strictly preserves
+	# the first on a tie. Check live queues again when the contact is released.
+	var offer := {"building": null, "blocker": "Build " + FIELD_ROLES[unit_type], "paid": 0, "progress": -1.0}
+	var shortest: int = ProductionQueue.MAX_QUEUE_SIZE + 1
+	for producer: Dictionary in _snapshot.get("producers", []):
+		if not producer.military or unit_type not in producer.trainable or not is_instance_valid(producer.building):
+			continue
+		var building: BuildingBase = producer.building
+		if building.player_owner != 0 or building.is_queued_for_deletion() or building.state == BuildingBase.State.DESTROYED:
+			continue
+		if building.state != BuildingBase.State.ACTIVE:
+			if offer.building == null:
+				offer.blocker = "under construction"
+			continue
+		var queue := building.get_production_queue() as ProductionQueue
+		if queue == null or unit_type not in building.trainable_units:
+			continue
+		offer.paid += queue.queue.count(unit_type)
+		if not queue.queue.is_empty() and queue.queue[0] == unit_type:
+			offer.progress = maxf(offer.progress, queue.get_current_progress())
+		if queue.get_queue_size() < shortest:
+			shortest = queue.get_queue_size()
+			offer.building = building
+			offer.blocker = producer.unit_status[unit_type]
+	return offer
+
+
+func _refresh_field_recruit() -> void:
+	for unit_type: int in _field_tiles:
+		var button: Button = _field_tiles[unit_type]
+		var offer := _field_offer(unit_type)
+		button.disabled = offer.blocker != "ready"
+		button.tooltip_text = "%s · %s" % [UnitData.get_unit_name(unit_type, 0), offer.blocker]
+		button.accessibility_name = button.tooltip_text
+		button.get_node("TilePortrait").modulate = Color(0.60, 0.60, 0.60) if button.disabled else Color.WHITE
+		ACTION_TILE.set_status(button, _short_blocker(offer.blocker))
+		CommandIcons.set_badge(button, str(offer.paid) if offer.paid > 0 else "")
+		FieldStyle.production_meter(button, offer.progress)
+
+
+func _request_field_recruit(unit_type: int) -> void:
+	if _surface != "recruit" or _field_tiles[unit_type].disabled:
+		return
+	var offer := _field_offer(unit_type)
+	if offer.building != null and offer.blocker == "ready":
+		training_requested.emit(offer.building, unit_type)
+	else:
+		_refresh_field_recruit()
 
 
 func _refresh_producers(producers: Array) -> void:
@@ -890,6 +989,12 @@ func set_surface(surface: String) -> void:
 		_army_recruit_page = int(_snapshot.get("fighters", 0)) == 0
 		_army_page_initialized = true
 	panel.visible = surface in ["economy", "army"]
+	if surface == "recruit":
+		if _field_recruit == null:
+			_build_field_recruit()
+		_refresh_field_recruit()
+	if _field_recruit != null:
+		_field_recruit.visible = surface == "recruit"
 	_economy.visible = surface == "economy"
 	_army.visible = surface == "army"
 	if surface != "economy":
@@ -1740,6 +1845,8 @@ func get_visible_bounds() -> Array[Rect2]:
 		bounds.append(idle_chip.get_global_rect())
 	if work_chip != null and work_chip.is_visible_in_tree():
 		bounds.append(work_chip.get_global_rect())
+	if _field_recruit != null and _field_recruit.is_visible_in_tree():
+		bounds.append(_field_recruit.get_global_rect())
 	if panel.is_visible_in_tree():
 		bounds.append(panel.get_global_rect())
 	return bounds
