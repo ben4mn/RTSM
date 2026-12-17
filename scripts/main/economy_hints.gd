@@ -23,6 +23,7 @@ const CAMP_NEAR_TILES: float = 5.0
 const RUNNING_OUT_PER_WORKER: int = 45
 const RUNNING_OUT_FLOOR: int = 120
 const RUNNING_OUT_COOLDOWN_MSEC: int = 75000
+const CREW_FOCUS_SECONDS: float = 5.0
 const BOTTLENECK_LOW: int = 60
 const BOTTLENECK_HIGH: int = 650
 const BOTTLENECK_SECONDS: float = 20.0
@@ -148,8 +149,12 @@ func assess(resource: String, workers: Array[Villager] = []) -> Dictionary:
 	for worker: Villager in workers:
 		if worker.get_economy_task() != resource:
 			continue
-		on_it += 1
+		# A position-only order is still approaching remembered ground. Empty
+		# terrain along the route says nothing about that unseen patch.
 		var target: Variant = worker.gather_target
+		if not is_instance_valid(target) and worker._has_gather_last_known_position:
+			continue
+		on_it += 1
 		points.append((target as Node2D).global_position if is_instance_valid(target) and target is Node2D else worker.global_position)
 	var idle_crew: Array[Dictionary] = stranded(resource, workers)
 	for entry: Dictionary in idle_crew:
@@ -200,8 +205,9 @@ func _refresh_running_out(resource: String, workers: Array[Villager]) -> void:
 	var showing: Dictionary = _running_out.get(resource, {})
 	if not bool(facts.running_out):
 		if not showing.is_empty():
-			hud.call("dismiss_notification", str(showing.text))
 			_running_out.erase(resource)
+			if not _offer_crew_focus(resource, showing, workers):
+				hud.call("dismiss_notification", str(showing.text))
 		# Stock recovered (a new patch is worked): the next shortage may warn again.
 		if int(facts.local) >= maxi(RUNNING_OUT_FLOOR, int(facts.workers) * RUNNING_OUT_PER_WORKER) * 2:
 			_running_out_msec.erase(resource)
@@ -232,6 +238,28 @@ func _refresh_running_out(resource: String, workers: Array[Villager]) -> void:
 	_running_out[resource] = {"text": text, "target": offer, "ran_out": bool(facts.ran_out)}
 	hud.call("show_notification", text, KingdomTheme.AMBER, 8.0, show_next_patch.bind(resource, offer), 2,
 		func() -> bool: return _running_out.has(resource) and _running_out[resource].target == offer)
+
+
+## A new patch can come into range between two polls while the player is
+## reaching for the warning. Keep a visible, camera-only target in its place.
+func _offer_crew_focus(resource: String, showing: Dictionary, workers: Array[Villager]) -> bool:
+	if showing.target == null or bool(showing.ran_out):
+		return false
+	var lane := _hud().get("_notification_container") as ToastLane
+	if lane == null:
+		return false
+	for worker: Villager in workers:
+		if worker.get_economy_task() == resource:
+			var label := "Gold · tap: show my miners" if resource == "gold" else "Wood · tap: show my woodcutters"
+			return lane.finish_offer(showing.text, label, _focus_crew.bind(resource), CREW_FOCUS_SECONDS)
+	return false
+
+
+func _focus_crew(resource: String) -> void:
+	for worker: Villager in _workers():
+		if worker.get_economy_task() == resource:
+			main.call("_on_minimap_clicked", worker.global_position)
+			return
 
 
 ## The original offer can expire or be replaced between polls. A late tap
