@@ -3,7 +3,6 @@ extends Node
 
 var _failures: Array[String] = []
 var _match_scene: Node = null
-var _saved_units: Array[Node] = []
 @onready var root: Window = get_tree().root
 
 
@@ -33,17 +32,17 @@ func _run() -> void:
 	var hud: CanvasLayer = _match_scene.get("hud") as CanvasLayer
 	var selection: SelectionManager = map.get("selection_mgr") as SelectionManager
 	var label: Label = hud.get("_sacred_site_label") as Label
+	var details: Label = hud.get("selection_details") as Label
 	var button: Button = hud.get("_sacred_site_button") as Button
 	var panel: PanelContainer = hud.get("_sacred_site_panel") as PanelContainer
 	site.process_mode = Node.PROCESS_MODE_DISABLED
-	site.set("victory_wake_time", 0.0)  # The 8:00 opening has its own test (test_sacred_wake).
+	_expect(site.get("victory_wake_time") == 720.0, "Standard opens at 12:00")
+	site.set("victory_wake_time", 0.0)  # test_sacred_wake covers the opening transition.
 	_match_scene.set_process(false)
 	(_match_scene.get("ai_controller") as Node).process_mode = Node.PROCESS_MODE_DISABLED
-	# Separate the fixture's participants from live starting villagers. Their
-	# ownership/vision remains in the real match, but cannot alter site counts.
-	for unit: Node in get_tree().get_nodes_in_group("units"):
-		_saved_units.append(unit)
-		unit.remove_from_group("units")
+	# Starting units must stay grouped while the live map indexes them.
+	# Seed 42 keeps them clear of the ring used by the two participants.
+	_expect(site.call("_count_nearby_players") == [0, 0], "starting units are outside the capture ring")
 	var friendly: Node2D = _participant(site.global_position, 0)
 	var enemy: Node2D = _participant(site.global_position + Vector2(500, 0), 1)
 	# HUD declutter: the chip hides while the site is quiet and its clock is
@@ -54,8 +53,8 @@ func _run() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	_expect(panel.visible and button.size.y >= 48.0, "neutral locator is visible and at least 48px tall")
-	_expect("Neutral" in label.text and "tap to view" in label.text, "neutral status explains discovery")
-	_expect("Scouts" in button.tooltip_text and "villagers" in button.tooltip_text, "capture instructions cover all living unit types")
+	_expect(label.text == "Neutral\nTap to view", "neutral status explains discovery")
+	_expect("Scouts, villagers and fighters can capture." in button.tooltip_text, "capture instructions cover all living unit types")
 
 	# The visual boundary and detector share one radius, including its edge.
 	var radius: float = float(site.call("get_capture_radius_world"))
@@ -67,28 +66,34 @@ func _run() -> void:
 	friendly.position = site.global_position
 	_expect(map.get_node("FogLayer").z_index > site.z_index, "capture boundary remains beneath the existing fog overlay")
 
-	site.call("_process", 0.0)
-	_expect("You capturing" in label.text, "entry immediately exposes capturing state")
+	# A move is visible at the next 0.2-second ring census.
+	site.call("_process", 0.2)
+	_expect(label.text == "Your claim 0%\nStay in the ring", "entry exposes capture on the first census")
 	selection.call("_add_to_selection", site)
 	_expect(selection.selected == [site] and hud.get("_selection_kind") == "sacred", "visible site can be inspected")
 	site.call("_process", 6.0)
-	_expect("20%" in (hud.get("selection_details") as Label).text, "selected inspector refreshes capture progress without reselection")
+	_expect(details.text == "You 20%\nStay in ring", "selected inspector refreshes capture progress without reselection")
 	site.call("_process", 24.0)
-	_expect("You win in 3:00" in label.text, "capture starts the actual three-minute hold")
+	_expect_clock(site, 0, "holding", 0.0, false, false)
+	_expect(label.text == "You need 5:00\nKeep a fighter", "newly captured site shows all five minutes still to earn")
 	site.call("_process", 12.0)
-	_expect("2:48" in label.text, "holding countdown follows authoritative time")
+	_expect_clock(site, 0, "holding", 12.0, true, false)
+	_expect(label.text == "You win in 4:48\nKeep a fighter", "holding countdown follows authoritative time")
 	var gold_before: int = ResourceManager.get_resource(0, "gold")
 	friendly.position = site.global_position + Vector2(500, 0)
 	site.call("_process", 5.0)
-	_expect("Held · bring a fighter" in label.text and "2:48 paused" in label.text, "unguarded Standard clock visibly pauses without losing progress")
-	_expect("Bring a fighter" in (hud.get("selection_details") as Label).text, "inspector explains paused garrison clock")
+	_expect_clock(site, 0, "unguarded", 7.0, false, true)
+	_expect(label.text == "You need 4:53\nNo guard · drain", "five unguarded seconds drain five held seconds")
+	_expect(details.text == "You · no guard\nBring a fighter", "inspector explains how to restore the guard")
 	_expect(int(site.get("owning_player")) == 0 and is_equal_approx(float(site.get("capture_progress")), 1.0) and ResourceManager.get_resource(0, "gold") == gold_before + 10, "leaving preserves ownership/capture and normal gold income")
-	_expect("gold income continues" in button.tooltip_text, "inspection states the unchanged income rule")
+	_expect("Uncontested control pays gold." in button.tooltip_text, "inspection states the unchanged income rule")
+	_expect("Scoring opens at 12:00. Keep a fighter inside and enemies out for 5:00 to win. An unguarded or contested site drains progress, increasing the time needed. Losing the site resets it." in button.tooltip_text, "inspection describes the Standard clock and drain")
 	friendly.position = site.global_position
-	site.call("_process", 0.0)
-	_expect("You win in 2:48" in label.text, "returning fighter resumes feedback immediately")
+	site.call("_process", 0.2)
+	_expect_clock(site, 0, "holding", 7.2, true, false)
+	_expect(label.text == "You win in 4:53\nKeep a fighter", "returning fighter resumes scoring on the next census")
 	var hint := {"context": "sacred", "text": "Control unchanged"}
-	_expect("Keep a fighter" in str(_match_scene.call("_timed_hint_text", hint)), "Standard guide describes guarded clock")
+	_expect(str(_match_scene.call("_timed_hint_text", hint)) == "Destroy the enemy Town Center to win. Late on, a fighter held in the Sacred ring can also win.", "Standard guide describes guarded clock")
 	# Copy-only fixture: inspect both latched rules without initializing a second match.
 	var original_mode: int = GameManager.get_match_mode()
 	GameManager.set("_match_mode", SkirmishData.MatchMode.QUICK_CONTROL)
@@ -96,41 +101,60 @@ func _run() -> void:
 	GameManager.set("_match_mode", original_mode)
 	enemy.position = site.global_position + Vector2(10, 0)
 	site.call("_process", 0.5)
-	_expect("Contested" in label.text and "2:48 paused" in label.text, "contest explicitly pauses the preserved clock")
-	_expect(selection.selected == [site] and "Contested" in (hud.get("selection_details") as Label).text, "selected inspector follows contest without being cleared")
+	_expect_clock(site, 0, "contested", 7.2, false, true)
+	_expect(label.text == "You need 4:53\nContested · drain", "contest immediately identifies the drain")
+	_expect(selection.selected == [site] and details.text == "Contested\nClear enemies", "selected inspector follows contest without being cleared")
+	# Entry changes phase. A full second spent contested then costs one second.
+	site.call("_process", 1.0)
+	_expect_clock(site, 0, "contested", 6.2, false, true)
+	_expect(label.text == "You need 4:54\nContested · drain", "contested time runs the countdown backwards")
 	enemy.position = site.global_position + Vector2(500, 0)
-	site.call("_process", 0.0)
-	site.call("_process", 0.0)
+	site.call("_process", 0.2)  # Reclaim the uncontested ring.
+	site.call("_process", 0.2)  # Complete the full claim.
+	_expect_clock(site, 0, "holding", 6.2, false, false)
 	site.call("_process", 5.0)
-	_expect("You win in 2:43" in label.text, "same-owner recovery resumes rather than restarting the hold")
+	_expect_clock(site, 0, "holding", 11.2, true, false)
+	_expect(label.text == "You win in 4:49\nKeep a fighter", "same-owner recovery adds five seconds to the retained progress")
 
 	# Opponent takeover earns its own full hold instead of inheriting the clock.
 	_match_scene.set("_sacred_site_victory_notified", true)
 	enemy.position = site.global_position + Vector2(10, 0)
-	site.call("_process", 0.0)
+	site.call("_process", 0.2)
+	_expect_clock(site, 0, "contested", 11.2, false, true)
 	friendly.position = site.global_position + Vector2(500, 0)
 	site.call("_process", 30.0)
+	_expect_clock(site, 1, "capturing", 0.0, false, false)
+	_expect(site.get("capture_progress") == 0.0, "overturning the previous claim leaves a full capture to earn")
 	site.call("_process", 30.0)
+	_expect_clock(site, 1, "holding", 0.0, false, false)
+	_expect(label.text == "Rival needs 5:00\nEnter to contest", "opponent ownership uses a new hold clock")
+	_expect(not bool(_match_scene.get("_sacred_site_victory_notified")), "takeover clears the previous owner’s final-minute warning")
 	site.call("_process", 2.0)
-	_expect("Enemy win in 2:58" in label.text, "opponent ownership uses a new hold clock")
-	_expect(not bool(_match_scene.get("_sacred_site_victory_notified")), "new owner receives its own final-minute warning")
-	_expect("Enter to pause" in (hud.get("selection_details") as Label).text, "enemy site inspection explains how to interrupt victory")
+	_expect_clock(site, 1, "holding", 2.0, true, false)
+	_expect(not bool(_match_scene.get("_sacred_site_victory_notified")), "the new owner has no premature final-minute warning")
+	_expect(label.text == "Rival wins in 4:58\nEnter to contest", "rival advances only on its own guard time")
+	_expect(details.text == "Enemy · 4:58\nEnter to contest", "enemy site inspection explains how to interrupt victory")
 	friendly.position = site.global_position
 	enemy.position = site.global_position + Vector2(500, 0)
 	site.call("_process", 0.5)
-	_expect("Disrupted" in label.text and "2:58 paused" in label.text, "undefended enemy site also reports its paused clock")
-	# A partially neutralized site resumes when attackers retreat; its capture
-	# progress alone must not make the UI claim the clock is still paused.
+	_expect_clock(site, 1, "neutralizing", 1.5, false, true)
+	_expect(details.text == "Disrupted\nStay in ring", "inspector identifies the interrupted enemy hold")
+	_expect(label.text == "Rival needs 4:59\nLosing site · drain", "an attacker drains the undefended rival clock")
+	# After retreat, the partial claim remains but only a guard can resume scoring.
 	friendly.position = site.global_position + Vector2(500, 0)
 	site.call("_process", 1.0)
-	_expect("Enemy held · unguarded" in label.text and "2:58 paused" in label.text, "attacker retreat leaves an unguarded enemy clock paused")
+	_expect_clock(site, 1, "unguarded", 0.5, false, true)
+	_expect(label.text == "Rival needs 5:00\nNo guard · drain", "attacker retreat leaves an unguarded rival clock draining")
 	enemy.position = site.global_position
 	site.call("_process", 1.0)
-	_expect("Enemy win in 2:57" in label.text, "returning enemy guard resumes the preserved clock")
+	_expect_clock(site, 1, "holding", 1.5, true, false)
+	_expect(is_equal_approx(float(site.get("capture_progress")), 59.0 / 60.0), "guard resumes scoring without refilling the partial claim")
+	_expect(label.text == "Rival wins in 4:59\nEnter to contest", "returning enemy guard resumes the remaining clock")
 	enemy.position = site.global_position + Vector2(500, 0)
 	friendly.position = site.global_position
 	site.call("_process", 30.0)
-	_expect("Neutral" in label.text and panel.visible, "neutralization preserves the locator")
+	_expect_clock(site, -1, "neutral", 0.0, false, false)
+	_expect(site.get("capture_progress") == 0.0 and label.text == "Neutral\nTap to view" and panel.visible, "neutralization clears the claim and preserves the locator")
 
 	friendly.free()
 	enemy.free()
@@ -169,6 +193,15 @@ func _run() -> void:
 	_expect(selection.selected == [site] and hud.get("_selection_kind") == "sacred", "touch without troops opens the visible site inspector")
 	await _check_phone_status_layout()
 	_finish()
+
+
+func _expect_clock(site: Node2D, owner: int, phase: String, held: float, ticking: bool, draining: bool) -> void:
+	var status: Dictionary = site.call("get_status")
+	var context := "%s with %.1fs held by player %d" % [phase, held, owner]
+	_expect(status.owner == owner and status.phase == phase, context + " has the expected owner and phase")
+	_expect(is_equal_approx(float(site.get("victory_timer")), held), context + " has the expected earned time")
+	_expect(status.total == 300.0 and is_equal_approx(status.remaining, 300.0 - held), context + " publishes the exact five-minute countdown")
+	_expect(status.clock_ticking == ticking and status.draining == draining, context + " publishes the correct scoring direction")
 
 
 func _participant(position: Vector2, player_id: int) -> Node2D:
@@ -219,13 +252,10 @@ func _expect(condition: bool, message: String) -> void:
 
 
 func _finish() -> void:
-	for unit: Node in _saved_units:
-		if is_instance_valid(unit):
-			unit.add_to_group("units")
 	get_tree().paused = false
 	if is_instance_valid(_match_scene):
 		_match_scene.free()
 	get_tree().current_scene = null
 	if _failures.is_empty():
-		print("[PASS] sacred_site_mobile: locator, capture radius, preserved clocks, inspector updates, fog rules, and touch orders")
+		print("[PASS] sacred_site_mobile: locator, capture radius, guard and drain clocks, inspector updates, fog rules, and touch orders")
 	get_tree().quit(0 if _failures.is_empty() else 1)
