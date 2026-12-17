@@ -69,6 +69,7 @@ var _producer_list: VBoxContainer
 var _producer_rows: Dictionary = {}
 var field_recruit_raised: bool = false
 var _field_recruit: PanelContainer
+var _field_dock_inset: float = 0.0
 var _field_tiles: Dictionary = {}
 const FIELD_ROLES := {
 	UnitData.UnitType.INFANTRY: "Barracks",
@@ -87,11 +88,10 @@ var _research_ready: int = 0
 ## Beta 32: one tap on Army selects every field fighter; tapping again (or
 ## holding) opens the panel. The hold timer and the tap that it consumed.
 const ARMY_HOLD_MSEC: int = 450
-const ARMY_AGAIN_MSEC: int = 4000
+var army_selection_needed: Callable
 var _army_hold_timer: Timer
 var _army_hold_consumed: bool = false
 var _army_held: bool = false
-var _army_selected_msec: int = -ARMY_AGAIN_MSEC
 var _idle_button: Button
 var _select_army_button: Button
 var _focus_army_button: Button
@@ -675,17 +675,26 @@ func _build_field_recruit() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
 	_field_recruit.add_child(row)
+	# Four prices plus an independent exit still fit beside a mixed dock.
+	const TILE_WIDTH := 76.0
 	for unit_type: int in FIELD_ROLES:
-		var button := _button("", "FieldTrain_%d" % unit_type, TRAIN_CARD_WIDTH)
+		var button := _button("", "FieldTrain_%d" % unit_type, TILE_WIDTH)
 		row.add_child(button)
-		ACTION_TILE.apply(button, load(UnitData.get_unit_icon_path(unit_type, 0)), UnitData.get_unit_cost(unit_type, 0), Vector2(TRAIN_CARD_WIDTH, 56))
+		ACTION_TILE.apply(button, load(UnitData.get_unit_icon_path(unit_type, 0)), UnitData.get_unit_cost(unit_type, 0), Vector2(TILE_WIDTH, 56))
 		button.pressed.connect(_request_field_recruit.bind(unit_type))
 		_field_tiles[unit_type] = button
+	var close := _icon_button("close", "Close recruitment", "CloseFieldRecruit", 48)
+	close.pressed.connect(func() -> void: surface_requested.emit(""))
+	row.add_child(close)
 
 
 func layout_field_recruit(metrics: Dictionary) -> void:
 	var extent := _field_recruit.get_combined_minimum_size()
-	var corner := Vector2(float(metrics.selection_left) - 10.0, float(metrics.viewport_height) + float(metrics.selection_bottom))
+	# Hold the dock space while this tray is open. Casualties can remove
+	# Build, Recruit or the entire dock. A resize still follows the safe edge.
+	var right := float(metrics.safe_left) + float(metrics.safe_width)
+	_field_dock_inset = maxf(_field_dock_inset, right - float(metrics.selection_left))
+	var corner := Vector2(right - _field_dock_inset - 10.0, float(metrics.viewport_height) + float(metrics.selection_bottom))
 	# Use the unused bottom strip first. At large interface scales the tray
 	# replaces the temporary type chips above the dock, clear of the rail.
 	field_recruit_raised = corner.x - extent.x < float(metrics.minimap_right) + 6.0
@@ -998,6 +1007,8 @@ func set_surface(surface: String) -> void:
 		_army_page_initialized = true
 	panel.visible = surface in ["economy", "army"]
 	if surface == "recruit":
+		if changed:
+			_field_dock_inset = 0.0
 		if _field_recruit == null:
 			_build_field_recruit()
 		_refresh_field_recruit()
@@ -1570,12 +1581,18 @@ func _producer_details(producer: Dictionary) -> PackedStringArray:
 			role += "; beats " + counter
 		lines.append("%s · %s · %s" % [UnitData.get_unit_name(unit_type, 0), " ".join(costs), role])
 		var blocker: String = str((producer.get("unit_status", {}) as Dictionary).get(unit_type, "ready"))
-		blocker = blocker.replace("population blocked — ", "Population: ").replace("; refunds alone cannot help", "").replace("living units must free a slot", "living slot must open")
+		if blocker == "population blocked — refund paid slots":
+			blocker = "Full · queued units reserve space"
+		else:
+			blocker = blocker.replace("population blocked — ", "Population: ").replace("; refunds alone cannot help", "").replace("living units must free a slot", "living slot must open")
 		if blocker not in blockers:
 			blockers.append(blocker)
 		named_blockers.append(UnitData.get_unit_name(unit_type, 0) + ": " + blocker)
-	lines.append("Training: " + "; ".join(blockers) if blockers.size() <= 1 else "; ".join(named_blockers))
 	var queue: Array = producer.get("queue", [])
+	# The producer header already shows the current unit's progress. Its
+	# availability checks apply to the next purchase, even while training.
+	var availability := "; ".join(blockers if blockers.size() <= 1 else named_blockers)
+	lines.append(("Training: " if queue.is_empty() else "Next order: ") + availability)
 	var counts: Dictionary = {}
 	for unit_name: String in queue:
 		counts[unit_name] = int(counts.get(unit_name, 0)) + 1
@@ -1916,15 +1933,11 @@ func _on_army_rail_pressed() -> void:
 	if _surface == "army":
 		surface_requested.emit("")
 		return
-	var fighters: int = int(_snapshot.get("fighters", 0))
-	var all_selected: bool = int(_snapshot.get("selected_fighters", 0)) >= fighters
-	var again: bool = Time.get_ticks_msec() - _army_selected_msec <= ARMY_AGAIN_MSEC
-	if fighters > 0 and not all_selected and not again:
-		# First tap: select the field army, keep the panel shut.
-		_army_selected_msec = Time.get_ticks_msec()
+	# A second tap opens the panel because the first selected every fighter.
+	# A Scout tap, group recall or new recruit can change that between frames.
+	if army_selection_needed.is_valid() and army_selection_needed.call():
 		_army_button.set_pressed_no_signal(false)
 		army_requested.emit()
 		return
-	_army_selected_msec = -ARMY_AGAIN_MSEC
 	surface_requested.emit("army")
 
