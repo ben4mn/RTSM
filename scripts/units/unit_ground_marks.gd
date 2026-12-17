@@ -1,6 +1,6 @@
 class_name UnitGroundMarks
 extends RefCounted
-## Baked unit ground art (contact shadow and ownership marker) in one small
+## Baked ground art (shadow, selection ring and owner marker) in one small
 ## shared texture, so every unit's marks are plain sprites that the canvas
 ## renderer batches into a single draw call per frame. They sit one z layer
 ## below the y-sorted world (above terrain at -10), exactly where the old
@@ -12,6 +12,10 @@ const MARKER_DENSITY: float = 4.0
 const SHADOW_RECT := Rect2(0, 0, 64, 32)
 const MARKER_BAR_RECT := Rect2(64, 0, 48, 24)
 const MARKER_CHEVRON_RECT := Rect2(112, 0, 48, 24)
+## The ring shares the shadow's transform. Eight extra texels on each side
+## leave space for the outline beyond the ellipse.
+const RING_RECT := Rect2(160, 0, 80, 48)
+const IVORY := Color("e8e5db")
 const INK := Color("293235")
 const OWN_LIGHT := Color("88b7ad")
 const RIVAL_LIGHT := Color("d69477")
@@ -59,7 +63,7 @@ static func _coverage(image_size: Vector2i, sample: Callable) -> PackedFloat32Ar
 
 
 static func _bake() -> Image:
-	var image := Image.create(160, 32, false, Image.FORMAT_RGBA8)
+	var image := Image.create(int(RING_RECT.end.x), int(RING_RECT.end.y), false, Image.FORMAT_RGBA8)
 	image.fill(Color(0, 0, 0, 0))
 	# Shadow: outer ring at 0.14 and the contact core (0.72 x 0.58 of it, one
 	# world unit higher) layered at 0.20, as the two old polygons composited.
@@ -75,7 +79,28 @@ static func _bake() -> Image:
 			image.set_pixel(x, y, Color(SHADOW_RGB, a))
 	_bake_marker(image, MARKER_BAR_RECT, [Vector2(-3, 0), Vector2(3, 0)], OWN_LIGHT)
 	_bake_marker(image, MARKER_CHEVRON_RECT, [Vector2(-3, -1.5), Vector2(0, 1.5), Vector2(3, -1.5)], RIVAL_LIGHT)
+	_bake_ring(image)
 	return image
+
+
+static func _bake_ring(image: Image) -> void:
+	# Estimate distance along the ellipse normal so both sides and the
+	# flatter top keep an even stroke. At infantry size the ivory stroke is
+	# 1.8 world units over a 3.4-unit ink edge. Both scale with the footprint.
+	var radii := SHADOW_RECT.size * 0.5
+	var scale := shadow_scale(14.0 * UnitData.WORLD_VISUAL_SCALE)
+	for y: int in int(RING_RECT.size.y):
+		for x: int in int(RING_RECT.size.x):
+			var p := (Vector2(x + 0.5, y + 0.5) - RING_RECT.size * 0.5) / radii
+			var gradient: float = (p.normalized() / (radii * scale)).length()
+			var distance: float = absf(p.length() - 1.0) / gradient
+			var dark := 0.55 * clampf((2.05 - distance) / 0.7, 0.0, 1.0)
+			if dark <= 0.0:
+				continue
+			var light := clampf((1.25 - distance) / 0.7, 0.0, 1.0)
+			var alpha := light + dark * (1.0 - light)
+			var rgb := INK.lerp(IVORY, light / alpha)
+			image.set_pixel(int(RING_RECT.position.x) + x, int(RING_RECT.position.y) + y, Color(rgb, alpha))
 
 
 ## A dark 3-unit stroke under a light 1.5-unit stroke along `points` (world
