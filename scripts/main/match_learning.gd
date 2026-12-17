@@ -175,7 +175,7 @@ func _choose_lesson(buildings: Array, site_status: Dictionary) -> Dictionary:
 		for building in buildings:
 			if is_instance_valid(building) and building.building_type == BuildingData.BuildingType.TOWN_CENTER \
 					and building.state == BuildingBase.State.ACTIVE and building.hp > 0:
-				text = "Retreat · Select fighters. More (…) → Fall back to town or double-tap safe ground."
+				text = "Retreat · Select fighters. In More, tap Fall back to town. Or double-tap safe ground."
 				break
 	elif paid_army == 0:
 		lesson = "army"
@@ -193,7 +193,7 @@ func _choose_lesson(buildings: Array, site_status: Dictionary) -> Dictionary:
 		if _replacement_queued(buildings, false):
 			text = "Recover · Fighter queued. Watch the Sacred clock."
 		else:
-			text = "Recover · Hold Army → Recruit. Train one fighter."
+			text = "Recover · Hold Army to open the panel. Tap Recruit, then one fighter."
 	elif not _counter_demonstrated:
 		lesson = "counters"
 		unit_type = _recommended_counter()
