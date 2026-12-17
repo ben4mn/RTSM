@@ -159,6 +159,8 @@ func _snapshot_for(slot: int) -> Dictionary:
 				var queue: ProductionQueue = node.get_production_queue()
 				if queue != null:
 					actor["queue"] = {"items": queue.queue, "progress": queue.current_progress, "time": queue.current_train_time, "training": queue.is_training, "repeat": false, "repeat_type": queue.auto_queue_unit_type}
+					if not queue.paid_costs.is_empty():
+						actor.queue["paid"] = queue.paid_costs.duplicate(true)
 		actors.append(actor)
 		if node is BuildingBase and node.player_owner != slot:
 			var id: int = NetworkSession.entity_id(node)
@@ -310,6 +312,12 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			if queue != null and actor.has("queue"):
 				var data: Dictionary = actor.queue
 				queue.queue.assign(data.items)
+				# A client displays exact refunds, including mixed-price infantry.
+				# JSON numbers arrive as floats. Never reuse an older queue's receipts.
+				queue.paid_costs.clear()
+				if node.player_owner == 0:
+					for receipt: Dictionary in data.get("paid", []):
+						queue.paid_costs.append({"food": int(receipt.food), "wood": int(receipt.wood), "gold": int(receipt.gold)})
 				queue.current_progress = float(data.progress)
 				queue.current_train_time = float(data.time)
 				queue.is_training = bool(data.training)
