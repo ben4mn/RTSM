@@ -13,11 +13,14 @@ enum Offer { IDLE, GATHERER, BUSY, BELL, BLOCKED }
 static var _main_ref: WeakRef
 static var _replica_offers: Dictionary = {}
 static var _dispatching := false
+# Exact-position egress results only for workers standing on a solid tile.
+static var _egress: Array[Dictionary] = [{}, {}]
 
 
 static func install(main: Node) -> void:
 	_main_ref = weakref(main)
 	_replica_offers.clear()
+	_egress = [{}, {}]
 	BuildingBase.register_context_provider("foundation", _actions, _perform)
 	main.ext.register_snapshot(SECTION, _snapshot, _apply_snapshot)
 
@@ -46,13 +49,10 @@ static func needs_builder(site: BuildingBase) -> bool:
 	return true
 
 
-static func _available(worker: Villager) -> bool:
-	return available(worker)
-
-
 ## Use only for an implicit builder choice. Explicit player orders still win.
 static func available(worker: Villager) -> bool:
-	if not worker.is_inside_tree() or worker.hp <= 0 or worker.is_queued_for_deletion() or worker.is_auto_recovering() \
+	if not is_instance_valid(worker) or not worker.is_inside_tree() or worker.hp <= 0 \
+			or worker.is_queued_for_deletion() or worker.is_auto_recovering() \
 			or is_instance_valid(worker._garrison_target) or not worker.queued_orders.is_empty() or worker.attack_move or worker._patrol_active:
 		return false
 	if worker.current_state == UnitBase.State.IDLE:
@@ -67,32 +67,47 @@ static func available(worker: Villager) -> bool:
 	return target != null and not (target is WildlifeNode and target.is_fighting())
 
 
-static func _offer(site: BuildingBase, owner: int) -> Dictionary:
-	var main := _match()
-	if main == null or owner not in [0, 1] or site.player_owner != owner or site.state != BuildingBase.State.CONSTRUCTING \
-			or site.hp <= 0 or site.is_queued_for_deletion() or not site.is_inside_tree() or site not in main._player_buildings[owner] \
-			or not needs_builder(site):
-		return {}
-	if NetworkSession.is_client():
-		return {"status": int(_replica_offers[str(NetworkSession.entity_id(site))])}
-	for town: Variant in main._player_buildings[owner]:
-		if is_instance_valid(town) and town.bell_active:
-			return {"status": Offer.BELL}
+static func _eligible_pools(main: Node, owner: int) -> Array[Array]:
 	var idle: Array[Villager] = []
 	var gathering: Array[Villager] = []
 	for unit: Variant in main._player_units[owner]:
-		if is_instance_valid(unit) and unit is Villager and unit.player_owner == owner and _available(unit):
+		if is_instance_valid(unit) and unit is Villager and unit.player_owner == owner and available(unit):
 			if unit.current_state == UnitBase.State.IDLE:
 				idle.append(unit)
 			else:
 				gathering.append(unit)
-	for pool: Array[Villager] in [idle, gathering]:
+	return [idle, gathering]
+
+
+static func _bell_active(main: Node, owner: int) -> bool:
+	for town: Variant in main._player_buildings[owner]:
+		if is_instance_valid(town) and town.bell_active:
+			return true
+	return false
+
+
+static func _foundation(site: BuildingBase, owner: int) -> bool:
+	return site.player_owner == owner and site.state == BuildingBase.State.CONSTRUCTING \
+			and site.hp > 0 and not site.is_queued_for_deletion() and site.is_inside_tree()
+
+
+static func _offer(site: BuildingBase, owner: int) -> Dictionary:
+	var main := _match()
+	if main == null or owner not in [0, 1] or not _foundation(site, owner) \
+			or site not in main._player_buildings[owner] or not needs_builder(site):
+		return {}
+	if NetworkSession.is_client():
+		return {"status": int(_replica_offers[str(NetworkSession.entity_id(site))])}
+	if _bell_active(main, owner):
+		return {"status": Offer.BELL}
+	var pools := _eligible_pools(main, owner)
+	for pool: Array in pools:
 		pool.sort_custom(func(a: Villager, b: Villager) -> bool:
 			return a.global_position.distance_squared_to(site.global_position) < b.global_position.distance_squared_to(site.global_position))
 		for worker: Villager in pool:
 			if main._can_ai_builder_reach(worker, site.global_position, site.footprint):
 				return {"status": Offer.IDLE if worker.current_state == UnitBase.State.IDLE else Offer.GATHERER, "worker": worker}
-	return {"status": Offer.BUSY if idle.is_empty() and gathering.is_empty() else Offer.BLOCKED}
+	return {"status": Offer.BUSY if pools[Offer.IDLE].is_empty() and pools[Offer.GATHERER].is_empty() else Offer.BLOCKED}
 
 
 static func _actions(site: BuildingBase, owner: int) -> Array:
@@ -140,18 +155,78 @@ static func _perform(site: BuildingBase, owner: int, action: String) -> String:
 
 
 static func _snapshot(owner: int) -> Dictionary:
-	# A complete replacement each tick, including empty after a dispatch.
-	# No worker IDs, locations, routes or enemy assignments cross the wire.
+	# Full replacement including empty after dispatch. No worker IDs, routes
+	# or enemy assignments cross the wire. Do no navigation for staffed sites.
+	var main := _match()
+	var sites: Array[BuildingBase] = []
+	for site: Variant in main._player_buildings[owner]:
+		if is_instance_valid(site) and _foundation(site, owner) and NetworkSession.entity_id(site) > 0 and needs_builder(site):
+			sites.append(site)
+	var previous := _egress[owner]
+	var displaced := {}
+	_egress[owner] = displaced
+	if sites.is_empty():
+		return {}
 	var offers := {}
-	for site: Variant in _match()._player_buildings[owner]:
-		if not is_instance_valid(site) or site.state != BuildingBase.State.CONSTRUCTING:
-			continue
-		var id := NetworkSession.entity_id(site)
-		if id > 0:
-			var offer := _offer(site, owner)
-			if not offer.is_empty():
-				offers[str(id)] = offer.status
+	var bell := _bell_active(main, owner)
+	var pools := _eligible_pools(main, owner) if not bell else []
+	# Region IDs are valid only for the current terrain. Group this seat's
+	# eligible workers once and discard the grouping after this snapshot.
+	var map: Node2D = main.game_map
+	var grid: Pathfinding = map.pathfinding
+	var regions := {}
+	for source: int in pools.size():
+		for worker: Villager in pools[source]:
+			var region := grid.region_of(map.world_to_tile(worker.global_position))
+			if region == 0:
+				var position := worker.global_position
+				var cached: Dictionary = previous.get(position, {})
+				if cached.get("revision", -1) != grid.walkability_revision:
+					cached = {"revision": grid.walkability_revision}
+				displaced[position] = cached
+			elif not regions.has(region):
+				regions[region] = source
+	for site: BuildingBase in sites:
+		offers[str(NetworkSession.entity_id(site))] = Offer.BELL if bell else _preview(main, site, pools, regions, displaced)
 	return offers
+
+
+static func _preview(main: Node, site: BuildingBase, pools: Array, regions: Dictionary, displaced: Dictionary) -> int:
+	if pools[Offer.IDLE].is_empty() and pools[Offer.GATHERER].is_empty():
+		return Offer.BUSY
+	# The same work perimeter as GameMap.get_building_work_world_path.
+	# Two walkable tiles are reachable iff they share a pathfinding region.
+	var map: Node2D = main.game_map
+	var grid: Pathfinding = map.pathfinding
+	var anchor := site.global_position
+	var origin: Vector2i = map.world_to_tile(anchor)
+	var size := site.footprint
+	var best := Offer.BLOCKED
+	for y: int in range(-1, size.y + 1):
+		for x: int in range(-1, size.x + 1):
+			if x >= 0 and x < size.x and y >= 0 and y < size.y: continue
+			var tile := origin + Vector2i(x, y)
+			var source := int(regions.get(grid.region_of(tile), Offer.BLOCKED))
+			if source < best and map.get_building_work_distance(map.tile_to_world(tile), anchor, size) <= Villager.BUILD_APPROACH_DISTANCE:
+				best = source
+				if best == Offer.IDLE: return best
+	# A worker already in range can work without a route. Only a worker
+	# standing on a newly solid tile needs the map's bounded egress search.
+	var nearby := size.length() * MapData.TILE_WIDTH + Villager.BUILD_APPROACH_DISTANCE
+	for source: int in pools.size():
+		if source >= best: break
+		for worker: Villager in pools[source]:
+			if worker.global_position.distance_squared_to(anchor) <= nearby * nearby \
+					and map.get_building_work_distance(worker.global_position, anchor, size) <= Villager.BUILD_APPROACH_DISTANCE:
+				return source
+			if displaced.has(worker.global_position):
+				var cache: Dictionary = displaced[worker.global_position]
+				var id := site.get_instance_id()
+				if not cache.has(id):
+					cache[id] = main._can_ai_builder_reach(worker, anchor, size)
+				if cache[id]:
+					return source
+	return best
 
 
 static func _apply_snapshot(data: Variant) -> void:

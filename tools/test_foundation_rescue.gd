@@ -160,9 +160,11 @@ func _check_authority(farm: BuildingBase, house: BuildingBase) -> void:
 		var villagers: Array = _main._player_units[slot].filter(func(unit: UnitBase) -> bool: return unit is Villager)
 		for villager: Villager in villagers:
 			villager.command_move(site.global_position)
+		_expect(FoundationRescue._snapshot(slot)[str(id)] == FoundationRescue.Offer.BUSY, "protected jobs disable the owner preview")
 		var worker: Villager = villagers[0]
 		var wood: Node2D = _map.get_nearest_reachable_resource_node("wood", worker.global_position, slot)
 		_expect(worker.command_gather(wood), "authority gather job")
+		_expect(FoundationRescue._snapshot(slot)[str(id)] == FoundationRescue.Offer.GATHERER, "owner preview switches to Gatherer")
 		_expect(not server.execute_command(slot, command).is_empty() and worker.gather_target == wood and worker.has_active_gather_order(), "stale Idle request cannot take a Gatherer")
 		_expect(server.execute_command(slot, gather_order).is_empty() and worker.build_target == site, "current Gatherer offer accepted")
 		_expect(server.execute_command(slot, {"command": "undo_workers", "undo_id": _main._worker_order_undo.status(slot).id}).is_empty(), "gatherer Undo")
@@ -220,12 +222,16 @@ func _check_blocked_snapshot(farm: BuildingBase) -> void:
 			_workers.append(_main._spawn_unit(UnitData.UnitType.VILLAGER, 0, position, null, true))
 		_workers[index].global_position = position
 		_workers[index].command_stop()
+	var sample: BuildingBase
 	for index: int in 24:
 		var anchor := Vector2i(30 + index % 6 * 5, 30 + floori(index / 6.0) * 5)
 		var site: BuildingBase = _main._spawn_building(BuildingData.BuildingType.HOUSE, 0, anchor)
 		site.start_construction()
+		if index == 0: sample = site
 	var server := NETWORK.new()
 	_main.add_child(server)
+	server.main = _main
+	server.game_map = _map
 	server._register_server_entities()
 	PerfProbe.reset()
 	PerfProbe.on = true
@@ -237,9 +243,29 @@ func _check_blocked_snapshot(farm: BuildingBase) -> void:
 		_expect(offers.size() == 24 and offers.values().all(func(s: int) -> bool: return s == FoundationRescue.Offer.BLOCKED), "all sites blocked")
 	PerfProbe.on = false
 	var calls := int(PerfProbe.calls.get(&"path.work", 0))
+	_expect(calls == 0, "no per-worker route searches for blocked walkable starts")
 	var cold := timings.pop_front() as int
 	timings.sort()
 	print("RESCUE_SNAPSHOT 40 workers x 24 sites x 20 ticks: work_paths=", calls, " cold_us=", cold, " warm_median_us=", timings[9], " warm_max_us=", timings.back())
 	grid.set_solid(Vector2i(11, 5), false)
 	var open := FoundationRescue._snapshot(0)
 	_expect(open.size() == 24 and open.values().all(func(s: int) -> bool: return s == FoundationRescue.Offer.IDLE), "opening the channel immediately updates all offers")
+	var id := NetworkSession.entity_id(sample)
+	var command := {"command": "building_action", "action": SEND, "target": id}
+	grid.set_solid(Vector2i(11, 5))
+	_expect(not server.execute_command(0, command).is_empty() and _assigned(sample).is_empty(), "closed route rechecked at dispatch")
+	# A footprint can solidify under a villager. The canonical bounded start
+	# recovery must be honored without repeating it every snapshot.
+	grid.set_solid(Vector2i(6, 5))
+	for worker: Villager in _workers:
+		worker.global_position = _map.tile_to_world(Vector2i(6, 5))
+	PerfProbe.reset()
+	PerfProbe.on = true
+	for tick: int in 4:
+		var current := FoundationRescue._snapshot(0)
+		_expect(current[str(id)] == FoundationRescue.Offer.BLOCKED, "displaced worker cannot leave island")
+	PerfProbe.on = false
+	_expect(int(PerfProbe.calls.get(&"path.work", 0)) <= 24, "displaced workers share one recovery check per start and site")
+	grid.set_solid(Vector2i(11, 5), false)
+	_expect(FoundationRescue._snapshot(0)[str(id)] == FoundationRescue.Offer.IDLE, "recovery cache invalidates when a route opens")
+	_expect(server.execute_command(0, command).is_empty() and _assigned(sample).size() == 1, "reachable displaced worker can take the job")
