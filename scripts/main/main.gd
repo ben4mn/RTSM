@@ -3697,7 +3697,7 @@ func _on_placement_input_mode_changed(uses_touch: bool) -> void:
 
 func _house_placement_instruction() -> String:
 	if _building_placement != null and _building_placement.uses_touch_input():
-		return "2 / 4 · Tap Build under the House. Drag it first to move it."
+		return "2 / 4 · Drag the House to move it. Tap Build to place it."
 	return "2 / 4 · Click clear ground to place your House."
 
 

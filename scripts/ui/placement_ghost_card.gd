@@ -1,21 +1,13 @@
 class_name PlacementGhostCard
 extends Control
-## L2: the building placement controls live on the ghost itself.
-##
-## While placing (touch): a big "Build" button with the cost sits right under
-## the ghost's footprint, and a small x beside it cancels. When the ground does
-## not fit, the same button names the reason instead (tapping it explains).
-## After a House or Farm is placed: a "+1 House" button appears on the new
-## foundation for a few seconds, so a row of them is Build, +1, Build, +1 ...
-## with the thumb in one place, and never a silent repeat.
-##
-## The card follows the ghost every frame and keeps clear of HUD panels and
-## the screen edge (below the footprint, else above the art, else beside it).
+## Build and Cancel stay on a safe edge while a touch preview moves.
+## The optional +1 offer alone follows the new foundation.
 
 signal confirm_requested()
 signal cancel_requested()
 signal repeat_requested(building_type: int, anchor: Node2D)
 
+const BUILD_WIDTH: float = 144.0
 const BUTTON_HEIGHT: float = 48.0
 const CANCEL_SIZE: float = 48.0
 ## Cancel sits beside Build, so keep a clear thumb gap between them.
@@ -28,7 +20,9 @@ const REPEATABLE: Array[int] = [BuildingData.BuildingType.HOUSE, BuildingData.Bu
 
 var _hud: Node = null
 var _placement: BuildingPlacement = null
-var _row: HBoxContainer = null
+var _dock: PanelContainer
+var _dock_style := KingdomTheme.panel_style()
+var _repeat_style := StyleBoxEmpty.new()
 var build_button: Button = null
 var cancel_button: Button = null
 var _uses_touch: bool = true
@@ -41,7 +35,6 @@ var _pressed_site := Vector2.INF
 var _repeat_type: int = -1
 var _repeat_anchor: WeakRef = null
 var _repeat_until_msec: int = 0
-var _repeat_rect := Rect2()
 
 
 func _init(hud: Node = null) -> void:
@@ -52,11 +45,16 @@ func _ready() -> void:
 	name = "PlacementGhostCard"
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_row = HBoxContainer.new()
-	_row.name = "Row"
-	_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_row.add_theme_constant_override("separation", int(GAP))
-	add_child(_row)
+	_dock = PanelContainer.new()
+	_dock.name = "PlacementActions"
+	# A miss between the two buttons must never go through to the world.
+	_dock.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_dock)
+	var row := HBoxContainer.new()
+	row.name = "Row"
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", int(GAP))
+	_dock.add_child(row)
 	build_button = Button.new()
 	build_button.name = "GhostBuildButton"
 	build_button.focus_mode = Control.FOCUS_NONE
@@ -66,7 +64,7 @@ func _ready() -> void:
 	build_button.button_up.connect(_on_build_up)
 	build_button.gui_input.connect(_on_build_input)
 	build_button.pressed.connect(_on_build_pressed)
-	_row.add_child(build_button)
+	row.add_child(build_button)
 	cancel_button = Button.new()
 	cancel_button.name = "GhostCancelButton"
 	cancel_button.focus_mode = Control.FOCUS_NONE
@@ -75,8 +73,8 @@ func _ready() -> void:
 	KingdomTheme.apply_secondary(cancel_button)
 	CommandIcons.apply(cancel_button, "close", "Cancel placement [Esc]")
 	cancel_button.pressed.connect(_on_cancel_pressed)
-	_row.add_child(cancel_button)
-	_row.visible = false
+	row.add_child(cancel_button)
+	_dock.visible = false
 	set_process(true)
 
 
@@ -95,6 +93,8 @@ func set_placement(building_type: int) -> void:
 	_building_type = building_type
 	_pressed_site = Vector2.INF
 	if building_type >= 0:
+		if _dock != null:
+			_dock.hide()
 		_clear_repeat()
 	_refresh_build_button()
 	_update_layout()
@@ -116,7 +116,7 @@ func set_preview(valid: bool, reason: String) -> void:
 
 
 func is_build_visible() -> bool:
-	return _row != null and _row.visible and _building_type >= 0
+	return _dock != null and _dock.visible and _building_type >= 0
 
 
 func is_cancel_visible() -> bool:
@@ -124,7 +124,7 @@ func is_cancel_visible() -> bool:
 
 
 func is_repeat_visible() -> bool:
-	return _row != null and _row.visible and _repeat_type >= 0
+	return _dock != null and _dock.visible and _repeat_type >= 0
 
 
 ## Offer "+1 <building>" on a foundation the player just placed.
@@ -149,7 +149,6 @@ func dismiss_repeat() -> void:
 func _clear_repeat() -> void:
 	_repeat_type = -1
 	_repeat_anchor = null
-	_repeat_rect = Rect2()
 
 
 func _refresh_build_button() -> void:
@@ -159,19 +158,20 @@ func _refresh_build_button() -> void:
 		var cost: Dictionary = BuildingData.get_building_cost(_building_type, 0)
 		var name_text: String = BuildingData.get_building_name(_building_type)
 		_style(_valid)
-		# Keep both targets the same width when "Not in sight" replaces the price.
+		_dock.add_theme_stylebox_override("panel", _dock_style)
+		# Reserve the priced label even while explaining an obstacle or shortfall.
 		CommandIcons.apply(build_button, "check", "Build %s here (%s)" % [name_text, _cost_text(cost)], "Build  %s" % _cost_text(cost))
-		build_button.custom_minimum_size.x = maxf(112.0, build_button.get_minimum_size().x)
+		build_button.custom_minimum_size.x = maxf(BUILD_WIDTH, build_button.get_minimum_size().x)
 		if not _valid and _placement != null and _placement.is_valid_placement and not _placement.budget_shortfall.is_empty():
 			var missing := ResourceManager.get_missing_resources(0, cost)
 			CommandIcons.apply(build_button, "", "%s. %s. Keep this site or cancel." % [name_text, _reason], "Need " + _cost_text(missing))
 		elif not _valid:
 			var why: String = _reason if not _reason.is_empty() else "Choose clear ground"
 			CommandIcons.apply(build_button, "", "%s cannot go here: %s. Drag it or tap clear ground." % [name_text, why], _short_reason(why))
-		cancel_button.visible = true
 		cancel_button.tooltip_text = "Cancel %s" % name_text
 		cancel_button.accessibility_name = cancel_button.tooltip_text
 	elif _repeat_type >= 0:
+		_dock.add_theme_stylebox_override("panel", _repeat_style)
 		build_button.custom_minimum_size.x = 112.0
 		var repeat_name: String = BuildingData.get_building_name(_repeat_type)
 		var affordable: bool = ResourceManager.can_afford(0, BuildingData.get_building_cost(_repeat_type, 0))
@@ -206,13 +206,19 @@ func _short_reason(reason: String) -> String:
 	match reason:
 		BuildingPlacement.CLEARANCE_INVALID_REASON:
 			return "Keep a gap"
-		"Move all tiles into sight":
+		BuildingPlacement.FOG_INVALID_REASON:
 			return "Not in sight"
-		"Overlaps building":
+		BuildingPlacement.SHORE_INVALID_REASON:
+			return "Near shore"
+		BuildingPlacement.GENERIC_INVALID_REASON:
 			return "Blocked"
-		"Blocked terrain":
+		"Animal in the way":
+			return "Animal nearby"
+		"Overlaps building", "Blocked terrain":
 			return "Blocked"
-	return reason if reason.length() <= 18 else reason.substr(0, 17) + "…"
+	if reason.begins_with("Limit reached"):
+		return "Limit reached"
+	return reason if reason.length() <= 14 else "Choose a site"
 
 
 func _invalidate_build_site() -> void:
@@ -249,7 +255,7 @@ func _on_build_pressed() -> void:
 		var anchor: Node2D = _repeat_anchor.get_ref() as Node2D if _repeat_anchor != null else null
 		var building_type: int = _repeat_type
 		_clear_repeat()
-		_row.visible = false
+		_dock.visible = false
 		repeat_requested.emit(building_type, anchor)
 
 
@@ -278,37 +284,29 @@ func _process(_delta: float) -> void:
 
 
 func _update_layout() -> void:
-	if _row == null:
+	if _dock == null:
 		return
-	var anchor_rect := Rect2()
-	var footprint_rect := Rect2()
-	if _building_type >= 0 and _uses_touch and _placement != null and _placement.active:
-		footprint_rect = _placement.get_ghost_footprint_screen_rect()
-		anchor_rect = _placement.get_ghost_screen_rect()
-		if anchor_rect.has_area():
-			# Remember the ghost's look for a later "+1" over its foundation.
-			_repeat_rect = anchor_rect
-	elif _repeat_type >= 0:
-		var anchor: Node2D = _repeat_anchor.get_ref() as Node2D if _repeat_anchor != null else null
-		if anchor != null:
-			footprint_rect = _foundation_screen_rect(anchor)
-			# The walls rise about two footprint-heights above the ground.
-			anchor_rect = Rect2(footprint_rect.position - Vector2(0.0, footprint_rect.size.y * 2.0), footprint_rect.size + Vector2(0.0, footprint_rect.size.y * 2.0))
-	if not footprint_rect.has_area():
-		_row.visible = false
+	var placing := _building_type >= 0 and _uses_touch and is_instance_valid(_placement) and _placement.active
+	if not placing and _repeat_type < 0:
+		_dock.hide()
 		return
-	# Camera easing must not pull a held button out from under the finger.
-	if _row.visible and (build_button.is_pressed() or cancel_button.is_pressed()):
+	# A mouse placement can switch to touch with its bottom Cancel still
+	# visible. On entry, ask the HUD before exposing our own copy.
+	if placing and not _dock.visible:
+		cancel_button.visible = not (_hud != null and _hud.has_method("is_placement_cancel_visible") and _hud.call("is_placement_cancel_visible"))
+	# Camera easing must not pull a held +1 out from under the finger.
+	if _dock.visible and (build_button.is_pressed() or cancel_button.is_pressed()):
 		return
-	_row.visible = true
-	_row.reset_size()
-	var row_size: Vector2 = _row.get_combined_minimum_size()
-	_row.size = row_size
-	var slot := _choose_position(footprint_rect, anchor_rect, row_size)
+	_dock.show()
+	_dock.reset_size()
+	var slot := _choose_position(_dock.size)
 	if not slot.is_finite():
-		_row.visible = false
+		_dock.hide()
 		return
-	_row.position = slot
+	_dock.position = slot
+	# Panning or dragging behind the controls must never chase the finger
+	# with a paid action. Let the preview show through instead.
+	_dock.modulate.a = 0.65 if placing and _dock.get_global_rect().intersects(_placement.get_ghost_screen_rect()) else 1.0
 
 
 func _foundation_screen_rect(anchor: Node2D) -> Rect2:
@@ -328,7 +326,7 @@ func _foundation_screen_rect(anchor: Node2D) -> Rect2:
 	return rect
 
 
-func _choose_position(footprint_rect: Rect2, art_rect: Rect2, row_size: Vector2) -> Vector2:
+func _choose_position(row_size: Vector2) -> Vector2:
 	var safe: Rect2 = get_viewport_rect()
 	var obstacles: Array[Rect2] = []
 	if _hud != null:
@@ -340,43 +338,52 @@ func _choose_position(footprint_rect: Rect2, art_rect: Rect2, row_size: Vector2)
 			for rect: Rect2 in _hud.call("get_world_occlusion_rects"):
 				obstacles.append(rect)
 	safe = safe.grow(-EDGE_MARGIN)
+	if _building_type >= 0:
+		# The lower right is reserved for the dimmed strategy rail. Work
+		# upwards along each edge if another HUD surface occupies the corner.
+		for x: float in [safe.position.x, safe.end.x - row_size.x]:
+			var corner := Vector2(x, safe.end.y - row_size.y)
+			while safe.encloses(Rect2(corner, row_size)):
+				var obstacle := _first_overlap(Rect2(corner, row_size), obstacles)
+				if not obstacle.has_area():
+					return corner
+				corner.y = obstacle.position.y - EDGE_MARGIN - row_size.y
+		return Vector2.INF
+
+	var anchor: Node2D = _repeat_anchor.get_ref() as Node2D if _repeat_anchor != null else null
+	var footprint_rect := _foundation_screen_rect(anchor)
+	if not footprint_rect.has_area():
+		return Vector2.INF
 	var center_x: float = footprint_rect.get_center().x - row_size.x * 0.5
+	# The walls rise about two footprint-heights above the ground.
+	var roof: float = footprint_rect.position.y - footprint_rect.size.y * 2.0
 	var candidates: Array[Vector2] = [
 		Vector2(center_x, footprint_rect.end.y + GHOST_GAP),
-		Vector2(center_x, art_rect.position.y - GHOST_GAP - row_size.y - 18.0),
-		Vector2(art_rect.end.x + GHOST_GAP, footprint_rect.get_center().y - row_size.y * 0.5),
-		Vector2(art_rect.position.x - GHOST_GAP - row_size.x, footprint_rect.get_center().y - row_size.y * 0.5),
+		Vector2(center_x, roof - GHOST_GAP - row_size.y - 18.0),
+		Vector2(footprint_rect.end.x + GHOST_GAP, footprint_rect.get_center().y - row_size.y * 0.5),
+		Vector2(footprint_rect.position.x - GHOST_GAP - row_size.x, footprint_rect.get_center().y - row_size.y * 0.5),
 	]
 	# A remotely ordered Farm or House can be well outside the camera.
 	# Try its nearest screen edge too, subject to the same HUD exclusions.
-	if _repeat_type >= 0:
-		for index: int in candidates.size():
-			candidates.append(candidates[index].clamp(safe.position, safe.end - row_size))
+	for index: int in candidates.size():
+		candidates.append(candidates[index].clamp(safe.position, safe.end - row_size))
 	for candidate: Vector2 in candidates:
 		var rect := Rect2(candidate, row_size)
-		if not safe.encloses(rect):
-			continue
-		var clear: bool = true
-		for obstacle: Rect2 in obstacles:
-			if obstacle.has_area() and obstacle.intersects(rect.grow(2.0)):
-				clear = false
-				break
-		if clear:
+		if safe.encloses(rect) and not _first_overlap(rect, obstacles).has_area():
 			return candidate
-	# A repeat is optional. Keep the offer alive while the camera moves,
-	# but never take a minimap or command tap when all its slots are busy.
-	if _repeat_type >= 0:
-		return Vector2.INF
-	# Nothing is fully clear: stay just under the ghost, inside the screen.
-	var fallback: Vector2 = candidates[0]
-	fallback.x = clampf(fallback.x, safe.position.x, maxf(safe.position.x, safe.end.x - row_size.x))
-	fallback.y = clampf(fallback.y, safe.position.y, maxf(safe.position.y, safe.end.y - row_size.y))
-	return fallback
+	return Vector2.INF
+
+
+func _first_overlap(rect: Rect2, obstacles: Array[Rect2]) -> Rect2:
+	for obstacle: Rect2 in obstacles:
+		if obstacle.has_area() and obstacle.intersects(rect.grow(2.0)):
+			return obstacle
+	return Rect2()
 
 
 func get_build_button_rect() -> Rect2:
-	return build_button.get_global_rect() if build_button != null and _row.visible else Rect2()
+	return build_button.get_global_rect() if build_button != null and _dock.visible else Rect2()
 
 
 func get_cancel_button_rect() -> Rect2:
-	return cancel_button.get_global_rect() if cancel_button != null and _row.visible and cancel_button.visible else Rect2()
+	return cancel_button.get_global_rect() if cancel_button != null and _dock.visible and cancel_button.visible else Rect2()

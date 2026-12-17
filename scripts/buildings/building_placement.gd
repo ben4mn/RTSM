@@ -4,7 +4,7 @@ extends Node2D
 ##
 ## L2 — one placement language on a phone:
 ## - Picking a building shows the ghost already on a valid spot in view.
-## - Tapping the ghost itself (or the Build button attached to it) builds.
+## - Tap the visible ghost or the fixed Build button to build.
 ## - Tapping anywhere else moves the ghost there (centred under the finger);
 ##   it never builds. Dragging that starts on the ghost carries it; a drag
 ##   that starts elsewhere pans the map; two fingers pinch.
@@ -32,6 +32,7 @@ var is_valid_placement: bool = false
 var budget_shortfall: String = ""
 var confirmation_pending: bool = false
 var _ghost_tap_funded: bool = false
+var _ghost_tap_on_site: bool = false
 var _invalid_reason: String = ""
 var _invalid_tiles: Array[Vector2i] = []
 var _clearance_tiles: Array[Vector2i] = []
@@ -59,7 +60,7 @@ var _ghost_dragging: Dictionary = {}
 ## finger that pans the map is never also a tap.
 const TAP_TO_PLACE_SLOP_PX: float = 12.0
 const GHOST_DRAG_SLOP_PX: float = 6.0
-## Extra screen pixels around the drawn ghost that still count as "on it".
+## Extra grab area for dragging only. A tap here still counts as ground.
 const GHOST_HIT_MARGIN_PX: float = 8.0
 ## Ignore a rapid repeat of the same building (a nervous double tap).
 const CONFIRM_DEBOUNCE_MSEC: int = 350
@@ -661,6 +662,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				# The finger landed on the ghost: it may carry it or tap it.
 				var finger_world: Vector2 = get_canvas_transform().affine_inverse() * touch.position
 				_ghost_grabs[touch.index] = ghost_position - finger_world
+				_ghost_tap_on_site = _hits_drawn_site(touch.position)
 				_ghost_tap_funded = budget_shortfall.is_empty()
 		else:
 			var owned_press: bool = _touch_points.has(touch.index) or _released_touch_inputs.has(touch.index)
@@ -677,7 +679,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_touch_camera_gesture = false
 			var is_tap: bool = start.distance_to(touch.position) < TAP_TO_PLACE_SLOP_PX
 			if not touch.canceled and not was_camera_gesture and owned_press and not dragged_ghost and is_tap and _touch_points.is_empty():
-				if grabbed:
+				if grabbed and _ghost_tap_on_site:
 					# Tap on the ghost: build it where it is drawn (or, if that
 					# spot is red, on the nearest fitting one).
 					if not budget_shortfall.is_empty():
@@ -842,7 +844,18 @@ func get_ghost_footprint_screen_rect() -> Rect2:
 	return rect
 
 
-## True when a screen point lands on the drawn ghost (art or footprint).
+## A generous drag handle is useful on a phone. Charging for the empty
+## corners of the art or the padding around the diamond is not.
+func _hits_drawn_site(screen_pos: Vector2) -> bool:
+	var local := get_global_transform_with_canvas().affine_inverse() * screen_pos
+	if Geometry2D.is_point_in_polygon(local, _footprint_local_polygon(_get_ghost_tile(), current_footprint)):
+		return true
+	if _ghost_sprite == null or _ghost_sprite.texture == null:
+		return false
+	return _ghost_sprite.is_pixel_opaque(_ghost_sprite.transform.affine_inverse() * local)
+
+
+## Includes the margin in which a drag can pick up the ghost.
 func is_screen_point_on_ghost(screen_pos: Vector2) -> bool:
 	if not active:
 		return false
@@ -1374,8 +1387,7 @@ func _draw() -> void:
 		label_y = minf(label_y, (_ghost_sprite.transform * _ghost_art_rect).position.y - 10.0 * pixel)
 	_draw_preview_label(font, font_size, name_text, Vector2(center.x, label_y), FOOTPRINT_INK, pixel)
 	if _uses_touch_input:
-		# L2: on touch the Build button attached under the ghost carries the
-		# state ("Build" or the reason), so the ground stays uncluttered.
+		# The touch controls carry the state ("Build" or the reason).
 		return
 	var trade_warning: bool = is_valid_placement and current_building_type == BuildingData.BuildingType.TRADE_POST and not _trade_preview.get("usable_distance", false)
 	_draw_preview_label(font, font_size, get_preview_state_label(), Vector2(center.x, bounds.end.y + 20.0 * pixel), FOOTPRINT_GOLD if trade_warning else FOOTPRINT_INK, pixel)
