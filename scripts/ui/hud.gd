@@ -6084,7 +6084,7 @@ func _create_compact_dock_controls() -> void:
 
 func _portrait_order_revision() -> int:
 	if GameManager.current_state != GameManager.GameState.PLAYING or not _selection_context_active or _selection_kind != "unit" \
-			or _sacred_army_count <= 0 or not _unit_commands_authorized or _unit_command_mode != "smart" \
+			or (_sacred_army_count <= 0 and not _selection_is_scout) or not _unit_commands_authorized or _unit_command_mode != "smart" \
 			or _ui_modal_state != UIModalState.NONE or _secondary_surface != SecondarySurface.NONE \
 			or _placement_mode_active or _area_selection_armed or _rally_armed or _dock_collapsed:
 		return -1
@@ -6125,8 +6125,9 @@ func _refresh_selection_avatar() -> void:
 	if _selection_info_button:
 		_selection_info_button.icon = _selection_portrait if _selection_portrait != null else CommandIcons.get_icon("info")
 		var can_aim := _portrait_order_revision() >= 0
-		_portrait_drag.show_hint(can_aim)
-		_selection_info_button.tooltip_text = _selection_full_name + " · tap for details" + (" · drag to attack-move" if can_aim else "")
+		_portrait_drag.show_hint(can_aim, _selection_is_scout)
+		var gesture := " · drag to move" if _selection_is_scout else " · drag to attack-move"
+		_selection_info_button.tooltip_text = _selection_full_name + " · tap for details" + (gesture if can_aim else "")
 		CommandIcons.set_badge(_selection_info_button, _selection_badge)
 
 
@@ -6220,6 +6221,10 @@ func _selection_information() -> Dictionary:
 	var lines: PackedStringArray = []
 	if not _selection_meter_information.is_empty():
 		lines.append(_selection_meter_information)
+	if _selection_kind == "unit" and _selection_is_scout:
+		lines.append("Scouts are unarmed and cannot attack. Keep them clear of enemies because they cannot fight back.")
+		if _unit_commands_authorized:
+			lines.append("Drag this portrait onto the field to move, even over a unit. Slide back to cancel.")
 	if _selection_kind == "unit" and not _selection_unit_information.is_empty():
 		lines.append(_selection_unit_information)
 	elif not selection_details.text.is_empty():
@@ -6230,8 +6235,9 @@ func _selection_information() -> Dictionary:
 		if _selection_is_worker:
 			lines.append("Hold a friendly Town Center or Resource Camp to queue a delivery. When no later destinations remain, a gathering worker returns to its previous resource. A fresh Move or Stop cancels that return.")
 		if _selection_is_scout:
-			lines.append("Scouts are unarmed: they reveal ground and can capture or contest the Sacred Site, but cannot fight back. Move away from attackers and reinforce with Warriors or %ss." % UnitData.get_unit_name(UnitData.UnitType.ARCHER, 0))
-		lines.append("Arrow: Move to a destination. Sword: Attack-move; armed units fight on the way. A highlighted icon means the command is armed; tap it again to cancel.")
+			lines.append("Scouts reveal the map and can capture or contest the Sacred Site.")
+		else:
+			lines.append("Arrow: Move to a destination. Sword: Attack-move; armed units fight on the way. A highlighted icon means the command is armed; tap it again to cancel.")
 		lines.append("Up chevron: expand Stop, Stance and %s. Hold the chevron, slide to preview, release to choose; return to the center to cancel." % ("Patrol" if _unit_commands_have_military else "Idle workers"))
 	elif is_instance_valid(_selected_building_ref):
 		if _selected_building_ref is BuildingBase and (_selected_building_ref as BuildingBase).provides_food:

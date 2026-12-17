@@ -43,6 +43,8 @@ signal world_gesture_started(index: int, screen_position: Vector2)
 signal touch_context_opened()
 signal touch_context_closed()
 
+enum PortraitOrder { NONE, MOVE, ATTACK_MOVE }
+
 ## Currently selected units/buildings.
 var selected: Array[Node2D] = []
 var _emitting_selection_cleanup: bool = false
@@ -1385,24 +1387,39 @@ func _world_to_tile(world_pos: Vector2) -> Vector2i:
 	return Vector2i(tile_x, tile_y)
 
 
-## The portrait owns its whole contact. Never adopt an existing field finger
-## or resolve a fighter destination by inspecting the object under the finger.
-func can_drag_attack_move() -> bool:
+## Never adopt a field contact or change an in-progress Move into an attack.
+func get_portrait_order() -> PortraitOrder:
 	if selected.is_empty() or not is_instance_valid(game_map) or not can_process() or not is_processing_unhandled_input() \
 			or unit_command_armed or touch_area_selection_armed or not _active_touch_indices.is_empty() or not _mouse_contact_tokens.is_empty() or _touch_context_open:
-		return false
+		return PortraitOrder.NONE
+	var order := PortraitOrder.NONE
 	for entry: Variant in selected:
 		if not is_instance_valid(entry) or not entry is UnitBase or entry.player_owner != 0 \
-				or not entry.is_inside_tree() or entry.is_queued_for_deletion() or entry.hp <= 0.0 or entry.damage <= 0.0 \
-				or entry.unit_type in [UnitData.UnitType.VILLAGER, UnitData.UnitType.SCOUT] \
+				or not entry.is_inside_tree() or entry.is_queued_for_deletion() or entry.hp <= 0.0 \
 				or entry.current_state in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]:
-			return false
-	return not NetworkSession.is_client() or (NetworkSession.state == "playing" and NetworkSession.selection_ids(selected).size() == selected.size())
+			return PortraitOrder.NONE
+		if entry.unit_type == UnitData.UnitType.SCOUT:
+			if order == PortraitOrder.ATTACK_MOVE:
+				return PortraitOrder.NONE
+			order = PortraitOrder.MOVE
+		else:
+			if order == PortraitOrder.MOVE or entry.unit_type == UnitData.UnitType.VILLAGER or entry.damage <= 0.0:
+				return PortraitOrder.NONE
+			order = PortraitOrder.ATTACK_MOVE
+	if NetworkSession.is_client() and (NetworkSession.state != "playing" or NetworkSession.selection_ids(selected).size() != selected.size()):
+		return PortraitOrder.NONE
+	return order
 
 
-func drag_attack_move_to(screen_pos: Vector2) -> void:
-	if can_drag_attack_move():
-		attack_move_command.emit(_world_to_tile(_screen_to_world(screen_pos)))
+func drag_portrait_to(screen_pos: Vector2, order: PortraitOrder) -> void:
+	if order == PortraitOrder.NONE or order != get_portrait_order():
+		return
+	# Both commands aim through units and buildings at the tile under the finger.
+	var tile := _world_to_tile(_screen_to_world(screen_pos))
+	if order == PortraitOrder.MOVE:
+		move_command.emit(tile)
+	else:
+		attack_move_command.emit(tile)
 
 
 func _has_selected_fighter() -> bool:

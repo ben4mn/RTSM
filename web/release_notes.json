@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-scout-portrait",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.32",
+      "title": "Drag a Scout portrait to explore",
+      "summary": "Select only Scouts and drag their portrait onto the field. The teal arrow marks a Move order. Release to move to that spot, even over another unit. Scouts cannot attack.",
+      "changes": [
+        "Build stays near the lower left while you drag a building preview. Tap Build or the preview itself once to confirm. You can still drag from the edges, but tapping just outside the preview no longer spends resources."
+      ]
+    },
+    {
       "id": "2026-12-17-sacred-reinforcements",
       "date": "2026-12-17",
       "version": "0.5.0-beta.31",

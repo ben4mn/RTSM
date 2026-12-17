@@ -154,15 +154,22 @@ func _check_cancellations(fighters: Array[Node2D], field: Vector2) -> void:
 
 func _check_exclusions(fighters: Array[Node2D], field: Vector2, worker: UnitBase, scout: UnitBase) -> void:
 	var before := _targets.size()
+	var moves: Array[Vector2i] = []
+	_selection.move_command.connect(func(tile: Vector2i) -> void: moves.append(tile))
 	for group: Array in [[worker], [scout], [_barracks], [fighters[0], worker], [scout, fighters[0]]]:
 		var chosen: Array[Node2D] = []
 		chosen.assign(group)
 		_selection.select_many(chosen)
 		await _frames(4)
-		_expect(not _portrait.get_node("DragHint").visible, "ineligible portrait has no drag cue")
+		_expect(not _portrait.get_node("DragHint").visible, "ineligible portrait has no attack-move cue")
+		_expect(_portrait.get_node("MoveHint").visible == (chosen == [scout]), "only Scouts have the Move cue")
 		await _contact_drag(_portrait.get_global_rect().get_center(), field)
-		_expect(_targets.size() == before and _selection.selected == chosen, "only all-fighter selections can drag")
-		_assert_clear("ineligible portrait")
+		_expect(_targets.size() == before and _selection.selected == chosen, "only all-fighter selections can attack-move")
+		if chosen == [scout]:
+			_expect(_orders == 1 and moves == [_map.world_to_tile(worker.global_position)], "Scout sends only one Move beneath the worker")
+			_expect(scout._force_move_active and not scout.attack_move and scout.attack_target == null, "Scout cannot attack from the portrait")
+			_orders = 0
+		_assert_clear("attack-move exclusion")
 	_selection.select_many(fighters)
 	await _button(_hud.get("_unit_more_button"))
 	_expect(_hud.get_secondary_surface_name() == "more", "short tap opens More")
