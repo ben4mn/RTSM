@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-sacred-compass",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.33",
+      "title": "See your riders at the Sacred Site",
+      "summary": "A compass rose now sits beneath your troops. Its rim fills as you capture the site, teal for you and rust for your rival. The gold arc shows time held toward victory.",
+      "changes": [
+        "Stand anywhere inside the large outer circle to capture or contest the site."
+      ]
+    },
+    {
       "id": "2026-12-17-scout-portrait",
       "date": "2026-12-17",
       "version": "0.5.0-beta.32",
