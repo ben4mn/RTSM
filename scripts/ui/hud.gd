@@ -14,6 +14,7 @@ signal save_and_exit_requested()
 signal minimap_clicked(world_pos: Vector2)
 signal sacred_site_pressed()
 signal sacred_march_requested()
+signal sacred_lesson_changed()
 signal cancel_queue_requested(building: Node2D, index: int)
 signal select_all_military_pressed()
 signal find_army_pressed()
@@ -2309,6 +2310,8 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 		_sacred_march.place(march_bounds)
 		if had_slot != _sacred_march.slot_available and not _sacred_site_status.is_empty():
 			_refresh_sacred_locator()
+			if _match_learning_active:
+				sacred_lesson_changed.emit()
 		var sacred_width := minf(148.0, sacred_right - sacred_left)
 		sacred_left = sacred_right - sacred_width
 		var show_icon: bool = sacred_width >= 140.0
@@ -5337,6 +5340,9 @@ func _create_sacred_site_label() -> void:
 	_sacred_site_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_sacred_march = SacredMarch.new()
 	root_ctrl.add_child(_sacred_march)
+	_sacred_march.visibility_changed.connect(func() -> void:
+		if _match_learning_active and is_inside_tree():
+			sacred_lesson_changed.emit())
 	_sacred_march.contact_started.connect(func() -> void: world_gesture_cancel_requested.emit())
 	_sacred_march.march_requested.connect(func() -> void:
 		if _can_march_to_sacred():
@@ -5387,6 +5393,17 @@ func offer_sacred_march(destination: Vector2) -> void:
 
 func report_sacred_march(count: int) -> void:
 	_sacred_march.report(count)
+	if _match_learning_active:
+		sacred_lesson_changed.emit()
+
+
+func get_sacred_lesson_controls() -> Dictionary:
+	return {
+		"selected": _sacred_army_count > 0,
+		"slot": _sacred_march.slot_available,
+		"offered": _sacred_march.visible and not _sacred_march.disabled and _can_march_to_sacred(),
+		"blocked": _placement_mode_active or _unit_command_mode != "smart",
+	}
 
 
 func _refresh_sacred_locator() -> void:

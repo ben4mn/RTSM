@@ -1172,6 +1172,8 @@ func _on_resume_requested() -> void:
 		return
 	GameManager.set_paused(false)
 	_sync_hud_modal_state()
+	if _match_learning.active:
+		_update_progression_hint()
 	_refresh_first_session_diagnostics()
 
 
@@ -3293,6 +3295,8 @@ func _setup_hud() -> void:
 	hud.minimap_clicked.connect(_on_minimap_clicked)
 	hud.sacred_site_pressed.connect(_on_sacred_site_pressed)
 	hud.sacred_march_requested.connect(_on_sacred_march_requested)
+	# Wait for the selection or gesture that changed the March offer to settle.
+	hud.sacred_lesson_changed.connect(_update_progression_hint, CONNECT_DEFERRED)
 	hud.cancel_queue_requested.connect(_on_cancel_queue_requested)
 	hud.select_all_military_pressed.connect(_select_all_military.bind(true))
 	hud.find_army_pressed.connect(_find_army)
@@ -3372,7 +3376,8 @@ func _get_visible_learning_enemies() -> Array:
 
 
 func _refresh_match_learning() -> Dictionary:
-	var guidance: Dictionary = _match_learning.observe_state(_player_units[0], _get_visible_learning_enemies(), _player_buildings[0], game_map.sacred_site, GameManager.game_time)
+	var controls: Dictionary = hud.get_sacred_lesson_controls() if _match_learning.active else {}
+	var guidance: Dictionary = _match_learning.observe_state(_player_units[0], _get_visible_learning_enemies(), _player_buildings[0], game_map.sacred_site, GameManager.game_time, controls)
 	if not OS.has_feature("production"):
 		match_learning_diagnostics = _match_learning.get_summary()
 	return guidance
