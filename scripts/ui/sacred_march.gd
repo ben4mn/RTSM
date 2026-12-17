@@ -6,6 +6,7 @@ signal contact_started()
 signal march_requested()
 
 const NO_CONTACT := -2
+var slot_available := false
 var _contact := NO_CONTACT
 var _destination := Vector2.ZERO
 var _count := 0
@@ -29,10 +30,16 @@ func _ready() -> void:
 
 
 func place(bounds: Rect2) -> void:
+	# The rail owns availability. A hidden Button can retain its previous
+	# rectangle or be clamped to a theme minimum even with no slot allocated.
+	slot_available = bounds.size.x >= 48.0 and bounds.size.y >= 48.0
+	if not slot_available:
+		retire()
+		return
 	if get_rect().is_equal_approx(bounds):
 		return
 	# A finger resting on the old layout cannot own the new destination.
-	if _contact != NO_CONTACT or not bounds.has_area():
+	if _contact != NO_CONTACT:
 		retire()
 	position = bounds.position
 	size = bounds.size
@@ -41,7 +48,7 @@ func place(bounds: Rect2) -> void:
 
 
 func offer(destination: Vector2, count: int) -> void:
-	if size.x < 48.0 or size.y < 48.0:
+	if not slot_available:
 		return
 	_destination = destination
 	disabled = false
