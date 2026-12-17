@@ -4,7 +4,7 @@ extends Node
 ## tappable toast that stays while it still applies (ToastLane keep_while).
 ##
 ## - Running out: wood or gold workers are on their last local patch. The toast
-##   names it ("Gold is running out · tap: next gold"); a tap jumps the camera
+##   names the work site and what tapping will do. A tap jumps the camera
 ##   to the nearest explored patch elsewhere and, when no drop-off stands near
 ##   it and a Resource Camp is affordable, previews a visible site or asks
 ##   the player to scout the patch.
@@ -34,9 +34,10 @@ const RESOURCES: PackedStringArray = ["food", "wood", "gold"]
 
 var main: Node = null
 var _poll: float = 0.0
-## resource -> {"text": String, "target": WeakRef}
+## A tap is bound to the advertised patch and the specific idle workers.
 var _running_out: Dictionary = {}
 var _running_out_msec: Dictionary = {}
+var _last_local_stock: Dictionary[Vector2i, int] = {}
 var _bottleneck_text: String = ""
 var _bottleneck_pair: Array = []
 var _bottleneck_since: float = -1.0
@@ -167,7 +168,7 @@ func assess(resource: String, workers: Array[Villager] = []) -> Dictionary:
 				break
 		if not duplicate:
 			anchors.append(anchor)
-	var radius: float = LOCAL_RADIUS_TILES * float(MapData.TILE_WIDTH)
+	var map: Node2D = _map()
 	var local: int = 0
 	var next_node: ResourceNode = null
 	var next_distance: float = INF
@@ -177,26 +178,65 @@ func assess(resource: String, workers: Array[Villager] = []) -> Dictionary:
 	if not anchors.is_empty():
 		centre /= float(anchors.size())
 	for node: ResourceNode in _resource_nodes(resource):
-		var near: bool = false
-		for anchor: Vector2 in anchors:
-			if node.global_position.distance_squared_to(anchor) <= radius * radius:
-				near = true
-				break
-		if near:
-			local += node.remaining
-			continue
 		if anchors.is_empty() or not _known(node):
+			continue
+		if _near_crew(node.global_position, anchors):
+			if map.is_tile_visible_to_player(node.tile_position, 0):
+				_last_local_stock[node.tile_position] = node.remaining
+				local += node.remaining
 			continue
 		var distance: float = node.global_position.distance_squared_to(centre)
 		if distance < next_distance:
 			next_distance = distance
 			next_node = node
+	# Include last sightings even if the live node was depleted behind fog.
+	# The last poll can be newer than FogMemory's snapshot during delivery.
+	if not anchors.is_empty() and map != null and is_instance_valid(map.fog_memory):
+		for seen: Dictionary in map.fog_memory.resources.values():
+			var tile: Vector2i = seen.tile
+			if seen.resource_type != resource or map.is_tile_visible_to_player(tile, 0) or not map.fog_of_war.is_explored(tile):
+				continue
+			if _near_crew(map.tile_to_world(tile), anchors):
+				var amount := int(seen.remaining)
+				local += mini(amount, _last_local_stock.get(tile, amount))
 	var crew: int = on_it + idle_crew.size()
 	var limit: int = maxi(RUNNING_OUT_FLOOR, crew * RUNNING_OUT_PER_WORKER)
 	# A lone parked villager is the player's choice; two or more idle from one
 	# job is a crew whose patch ran out.
 	var stranded_crew: bool = idle_crew.size() >= 2
 	return {"workers": on_it, "stranded": idle_crew, "local": local, "running_out": (on_it > 0 or stranded_crew) and local < limit, "ran_out": stranded_crew and local < limit, "next": next_node}
+
+
+func _near_crew(point: Vector2, anchors: Array[Vector2]) -> bool:
+	var radius := LOCAL_RADIUS_TILES * float(MapData.TILE_WIDTH)
+	for anchor: Vector2 in anchors:
+		if point.distance_squared_to(anchor) <= radius * radius:
+			return true
+	return false
+
+
+func _idle_ids(facts: Dictionary) -> Array[int]:
+	var ids: Array[int] = []
+	for entry: Dictionary in facts.stranded:
+		ids.append(entry.worker.get_instance_id())
+	return ids
+
+
+func _patch_text(resource: String, facts: Dictionary) -> String:
+	var gold := resource == "gold"
+	var site := "Gold mine low" if gold else "Few trees left"
+	if int(facts.local) == 0:
+		site = "Gold mine empty" if gold else "Grove cleared"
+	var idle: int = facts.stranded.size()
+	if facts.next == null:
+		var count := " · %d idle" % idle if idle > 0 else ""
+		return "%s%s · Scout for %s" % [site, count, "gold" if gold else "trees"]
+	var next_site := "mine" if gold else "grove"
+	if idle == 0:
+		return "%s · Tap to view next %s" % [site, next_site]
+	if NetworkSession.is_client():
+		return "%s · Select %d idle · View next %s" % [site, idle, next_site]
+	return "%s · Send %d idle to next %s" % [site, idle, next_site]
 
 
 func _refresh_running_out(resource: String, workers: Array[Villager]) -> void:
@@ -213,29 +253,31 @@ func _refresh_running_out(resource: String, workers: Array[Villager]) -> void:
 			_running_out_msec.erase(resource)
 			_running_out_msec.erase(resource + ":out")
 		return
-	# A shown "running out" gives way to "ran out" once the crew stands idle.
-	if not showing.is_empty() and (bool(showing.get("ran_out", false)) or not bool(facts.ran_out)):
-		return
+	var next := facts.next as ResourceNode
+	var idle_ids := _idle_ids(facts)
+	var text := _patch_text(resource, facts)
+	var now := Time.get_ticks_msec()
+	var key := resource + (":out" if bool(facts.ran_out) else "")
 	if not showing.is_empty():
-		hud.call("dismiss_notification", str(showing.text))
+		var same_target: bool = next == null if showing.target == null else showing.target.get_ref() == next and next != null
+		if same_target and showing.text == text and showing.idle_ids == idle_ids:
+			return
+		# A queued offer can wait behind another alert. Replace its action
+		# as well as its label, without reviving a long-expired warning.
+		var lane := hud.get("_notification_container") as ToastLane
+		var live := lane != null and (lane.is_showing(showing.text) or lane.is_hint_waiting(showing.text))
 		_running_out.erase(resource)
-	var now: int = Time.get_ticks_msec()
-	var key: String = resource + (":out" if bool(facts.ran_out) else "")
-	if _running_out_msec.has(key) and now - int(_running_out_msec[key]) < RUNNING_OUT_COOLDOWN_MSEC:
+		hud.call("dismiss_notification", str(showing.text))
+		if not live and showing.target != null and not (facts.ran_out and not showing.ran_out):
+			return
+	elif _running_out_msec.has(key) and now - int(_running_out_msec[key]) < RUNNING_OUT_COOLDOWN_MSEC:
 		return
 	_running_out_msec[key] = now
-	var next: ResourceNode = facts.next as ResourceNode
-	var idle: int = (facts.stranded as Array).size()
-	var opening: String = "%s ran out · %d idle" % [resource.capitalize(), idle] if bool(facts.ran_out) else "%s is running out" % resource.capitalize()
-	var text: String
+	var offer: WeakRef = weakref(next) if next != null else null
+	_running_out[resource] = {"text": text, "target": offer, "ran_out": bool(facts.ran_out), "idle_ids": idle_ids}
 	if next == null:
-		text = "%s · scout for more" % opening
 		hud.call("show_notification", text, KingdomTheme.AMBER, 6.0, Callable(), 1)
-		_running_out[resource] = {"text": text, "target": null, "ran_out": bool(facts.ran_out)}
 		return
-	text = "%s · tap: %s" % [opening, "send them to the next %s" % resource if bool(facts.ran_out) else "next %s" % resource]
-	var offer: WeakRef = weakref(next)
-	_running_out[resource] = {"text": text, "target": offer, "ran_out": bool(facts.ran_out)}
 	hud.call("show_notification", text, KingdomTheme.AMBER, 8.0, show_next_patch.bind(resource, offer), 2,
 		func() -> bool: return _running_out.has(resource) and _running_out[resource].target == offer)
 
@@ -243,7 +285,7 @@ func _refresh_running_out(resource: String, workers: Array[Villager]) -> void:
 ## A new patch can come into range between two polls while the player is
 ## reaching for the warning. Keep a visible, camera-only target in its place.
 func _offer_crew_focus(resource: String, showing: Dictionary, workers: Array[Villager]) -> bool:
-	if showing.target == null or bool(showing.ran_out):
+	if showing.target == null or not showing.idle_ids.is_empty():
 		return false
 	var lane := _hud().get("_notification_container") as ToastLane
 	if lane == null:
@@ -271,7 +313,9 @@ func show_next_patch(resource: String, offer: WeakRef = null) -> bool:
 	_running_out.erase(resource)
 	var facts: Dictionary = assess(resource)
 	var target := facts.next as ResourceNode
-	if not facts.running_out or target == null or (offer != null and offer.get_ref() != target):
+	if not facts.running_out or target == null:
+		return false
+	if offer != null and (offer.get_ref() != target or entry.idle_ids != _idle_ids(facts)):
 		return false
 	if main.has_method("_on_minimap_clicked"):
 		main.call("_on_minimap_clicked", target.global_position)
@@ -313,10 +357,11 @@ func _preview_camp(target: ResourceNode, resource: String, crew_sent: bool) -> v
 		return
 	if not placement.is_valid_placement and placement.get_invalid_reason() == BuildingPlacement.FOG_INVALID_REASON:
 		placement.cancel_placement()
-		var guidance := "Build a Camp when the workers arrive" if crew_sent else "Scout the %s before building a Camp" % resource
+		var guidance := "Build a Camp when the workers arrive" if crew_sent else "Scout the %s before building a Camp" % ("mine" if resource == "gold" else "grove")
 		_hud().call("show_notification", guidance, KingdomTheme.AMBER, 5.0)
 		return
-	_hud().call("show_notification", "Tap beside the %s for a Camp" % resource, KingdomTheme.PARCHMENT, 3.0)
+	if placement.can_confirm_preview():
+		_hud().call("show_notification", "Camp site found · Tap Build to confirm", KingdomTheme.PARCHMENT, 3.0)
 
 
 func needs_camp_near(position: Vector2) -> bool:

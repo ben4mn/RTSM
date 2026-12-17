@@ -45,7 +45,7 @@ func run_cases() -> void:
 	lane.set_hints_held(false)
 	hints.refresh()
 	await step(0.1)
-	expect(lane.is_showing("Gold is running out · tap: next gold"), "next gold offer is visible")
+	expect(lane.is_showing("Gold mine low · Tap to view next mine"), "next gold offer is visible")
 	if lane.visible_count() == 0:
 		return
 	var panel := lane._live_pills()[0]
@@ -61,7 +61,7 @@ func run_cases() -> void:
 	await get_tree().create_timer(0.55, true, false, true).timeout
 	OS.remove_logger(log_capture)
 	expect(not is_instance_valid(panel), "the original offer was freed")
-	expect(lane.is_showing("Tap beside the gold for a Camp"), "the replacement survives the retirement delay")
+	expect(lane.is_showing("Camp site found · Tap Build to confirm"), "the replacement survives the retirement delay")
 	expect(main._placement_active and main._placement_type == BuildingData.BuildingType.RESOURCE_CAMP, "Camp placement opens")
 	expect(map.world_to_tile(map.camera.position) == destination, "the camera jumps to explored gold")
 	expect(log_capture.errors.is_empty(), "no stale lambda capture: " + str(log_capture.errors))

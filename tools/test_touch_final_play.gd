@@ -207,7 +207,7 @@ func _running_out() -> void:
 	# HUD declutter: an offer is a contextual hint. It shows at once on a free
 	# channel, or waits behind the guided step / a live message and shows the
 	# moment that channel frees.
-	var offer_text: String = "Gold is running out · tap: next gold"
+	var offer_text: String = "Gold mine low · Tap to view next mine"
 	expect(lane.is_showing(offer_text) or lane.is_hint_waiting(offer_text), "the running-out toast shows or waits its turn")
 	lane.set_hints_held(false)
 	for attempt: int in 4:
@@ -241,7 +241,7 @@ func _running_out() -> void:
 	hints._running_out.clear()
 	hints._running_out_msec.clear()
 	hints.refresh()
-	expect(str((hints._running_out.get("gold", {}) as Dictionary).get("text", "")).begins_with("Gold ran out · "), "the toast says it ran out (%s)" % str(hints._running_out.get("gold", {})))
+	expect(str((hints._running_out.get("gold", {}) as Dictionary).get("text", "")) == "Gold mine low · Send %d idle to next mine" % stranded.stranded.size(), "the toast names the mine and idle crew (%s)" % str(hints._running_out.get("gold", {})))
 	expect(hints.stranded("gold").size() >= 2, "both idle miners count as the stranded crew")
 	expect(hints.show_next_patch("gold"), "a tap sends the crew on (out of sight: the remembered patch)")
 	await step(0.3)
