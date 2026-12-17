@@ -99,13 +99,13 @@ func _destinations(check_client: bool) -> void:
 	_check_marker(marker, "Mixed", bounds)
 	await _capture("rally-field-mixed")
 	_expect(bounds == row.get_global_rect() and targets == [_home.get_global_rect(), _army_spot.get_global_rect(), _sacred.get_global_rect()] and paid == _field_targets(_overview._field_tiles), "no tap target moved")
-	await _open_full()
+	await _inspect_mixed(marker, spare)
 	var first: Dictionary = _overview._producer_rows[_barracks.get_instance_id()]
 	var other: Dictionary = _overview._producer_rows[spare.get_instance_id()]
-	_check_marker(first.rally_status, "Rally · Sacred  (1/2)", first.training.get_global_rect())
+	_check_marker(first.rally_status, "Rally · Sacred · 1 of 2 buildings", first.training.get_global_rect())
 	await _capture("rally-full-split")
 	await _button(_overview._next_producer)
-	_check_marker(other.rally_status, "Rally · Beside building  (1/2)", other.training.get_global_rect())
+	_check_marker(other.rally_status, "Rally · Local · 1 of 2 buildings", other.training.get_global_rect())
 	await _button(other.sacred)
 	_check_marker(other.rally_status, "Rally · Sacred", other.training.get_global_rect())
 	_expect(other.paid.visible and not other.rally_status.get_global_rect().intersects(other.paid.get_global_rect()), "destination remains distinct from receipt")
@@ -122,17 +122,24 @@ func _destinations(check_client: bool) -> void:
 	await _frames(4)
 	_expect(rally_target == other.rally.get_global_rect() and strip == other.rally_status.get_global_rect(), "long feedback leaves actions and destination fixed")
 	await _button(other.rally)
-	_check_marker(other.rally_status, "Rally · Fixed 42,38  (1/2)", other.training.get_global_rect())
+	_check_marker(other.rally_status, "Rally · Fixed 42,38 · 1 of 2 buildings", other.training.get_global_rect())
 	_hud.call("close_secondary_surface")
 	await _button(launcher)
 	_barracks.set_rally_point(_map.tile_to_world(Vector2i(41, 38)))
 	_controller.call("_refresh", true)
 	await _frames(4)
 	_check_marker(marker, "Mixed", bounds)
+	await _tap(_receipt.get_global_rect().get_center())
+	await _frames(4)
+	_check_list(["Barracks", "Fixed 41,38", "Archery Range", "Fixed 42,38"])
 	spare.take_damage(10000)
 	_controller.call("_refresh", true)
 	await _frames(4)
+	_check_list(["Barracks", "Fixed 41,38"])
+	_hud.call("close_secondary_surface")
+	await _button(launcher)
 	_check_marker(marker, "Fixed", bounds)
+	_expect(_overview._inspect_rallies.disabled, "no stale inspection target after loss")
 	_barracks.enqueue_rally_order({"kind": "move", "position": _map.sacred_site.global_position})
 	_controller.call("_refresh", true)
 	await _frames(3)
@@ -147,6 +154,40 @@ func _destinations(check_client: bool) -> void:
 	_controller.call("_refresh", true)
 	await _frames(4)
 	_expect(not marker.visible, "no stale rally after last producer loss")
+
+
+func _inspect_mixed(marker: Label, spare: BuildingBase) -> void:
+	var inspect := _overview._inspect_rallies
+	var target := inspect.get_global_rect()
+	_expect(not inspect.disabled and target.size.x >= 48 and target.size.y >= 48 and target.encloses(marker.get_global_rect()) and target.encloses(_receipt.get_global_rect()), "complete Mixed readout is a single 48px target")
+	_expect(_receipt.text == "View\nrallies" and not target.intersects(_home.get_global_rect()), "inspect and Home are distinct")
+	var buildings: Array[BuildingBase] = [_barracks, spare]
+	var paid := _paid_state(buildings)
+	var selected := _selection.selected.duplicate()
+	var camera: Vector2 = _map.camera.position
+	var sacred := _barracks.rally_point
+	await _tap(marker.get_global_rect().get_center())
+	await _frames(4)
+	_check_list(["Barracks", "Sacred", "Archery Range", "Beside building"])
+	await _capture("rally-breakdown")
+	_expect(_paid_state(buildings) == paid and selected == _selection.selected and camera == _map.camera.position, "inspection preserves orders, bank, selection and camera")
+	_expect(_barracks.rally_point == sacred and not spare.has_custom_rally_point(), "inspection cannot reroute either producer")
+	await _button(_overview._recruit_tab)
+	await _frames(4)
+	_expect(is_instance_valid(_overview._rally_list) and not _overview._rally_list.is_visible_in_tree() and _overview._next_producer.is_visible_in_tree(), "Recruit restores producer controls")
+
+
+func _check_list(expected: Array[String]) -> void:
+	var list := _overview._rally_list
+	_expect(is_instance_valid(list) and list.is_visible_in_tree() and not _overview._producer_list.is_visible_in_tree() and not _overview._next_producer.is_visible_in_tree(), "read-only rally list")
+	if not is_instance_valid(list):
+		return
+	var actual: Array[String] = []
+	for cell: Label in list.get_children():
+		if cell.is_visible_in_tree():
+			actual.append(cell.text)
+			_expect(_overview._scroll.get_global_rect().encloses(cell.get_global_rect()), "visible rally cell " + cell.text)
+	_expect(actual == ["Building", "Rally point"] + expected, "live building destinations " + str(actual))
 
 
 func _check_authority(marker: Label, first: Dictionary) -> void:
