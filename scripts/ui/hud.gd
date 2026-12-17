@@ -1520,10 +1520,12 @@ func _create_unit_command_buttons() -> void:
 	_unit_recruit_button = _make_unit_command_button("UnitRecruitButton", "", "Recruit reinforcements without changing selection or rally")
 	_unit_recruit_button.toggle_mode = true
 	_unit_recruit_button.visible = false
+	_unit_recruit_button.disabled = true
+	_unit_recruit_button.custom_minimum_size.x = 56.0
 	_unit_recruit_button.button_down.connect(func() -> void: world_gesture_cancel_requested.emit())
 	_unit_recruit_button.pressed.connect(func() -> void:
 		_set_secondary_surface(SecondarySurface.NONE if _secondary_surface == SecondarySurface.RECRUIT else SecondarySurface.RECRUIT))
-	_unit_command_container.add_child(_unit_recruit_button)
+	$Root.add_child(_unit_recruit_button)
 	CommandIcons.apply_labeled(_unit_recruit_button, "army", _unit_recruit_button.tooltip_text, "Recruit +")
 	FieldStyle.soften(_unit_recruit_button, 12, true)
 	_unit_more_button = _make_unit_command_button("UnitMoreButton", "More", "Stop, Patrol and Stance")
@@ -1654,10 +1656,7 @@ func configure_unit_commands(
 	for button in [_unit_move_button, _unit_attack_move_button, _unit_stop_button, _unit_stance_button, _unit_clear_button, _unit_more_button]:
 		if button:
 			button.disabled = not authorized
-	_unit_recruit_button.visible = authorized and _strategy_overview != null and _selection_selected_fighters > 0
-	_unit_recruit_button.disabled = not _unit_recruit_button.visible
-	if _secondary_surface == SecondarySurface.RECRUIT and not _unit_recruit_button.visible:
-		close_secondary_surface()
+	_set_recruit_available(authorized and _strategy_overview != null and _selection_selected_fighters > 0)
 	if _unit_patrol_button:
 		_unit_patrol_button.disabled = not authorized or not has_military
 	if _unit_move_button:
@@ -1681,7 +1680,26 @@ func configure_unit_commands(
 	_refresh_touch_target_diagnostics()
 
 
+func _set_recruit_available(available: bool) -> void:
+	if _unit_recruit_button == null or _unit_recruit_button.visible == available:
+		return
+	# Keep the ordinary two-button rail intact for workers and Scouts. Reuse
+	# one owned button so changing selection never accumulates callbacks.
+	if available:
+		_unit_recruit_button.reparent(_unit_command_container, false)
+		_unit_command_container.move_child(_unit_recruit_button, 0)
+		_unit_recruit_button.disabled = false
+		_unit_recruit_button.show()
+	else:
+		if _secondary_surface == SecondarySurface.RECRUIT:
+			close_secondary_surface()
+		_unit_recruit_button.disabled = true
+		_unit_recruit_button.hide()
+		_unit_recruit_button.reparent($Root, false)
+
+
 func _hide_unit_commands() -> void:
+	_set_recruit_available(false)
 	_unit_commands_authorized = false
 	_unit_commands_have_military = false
 	_unit_command_mode = "smart"

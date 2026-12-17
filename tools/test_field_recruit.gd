@@ -59,14 +59,15 @@ func _check_field() -> void:
 	await _button(warrior)
 	_expect(first.queue == [WARRIOR] and second.queue.is_empty(), "one extra paid Warrior in the active building")
 	_expect(ResourceManager.get_resource(0, "food") == int(bank.food) - 50 and ResourceManager.get_resource(0, "wood") == int(bank.wood) - 20 and GameManager.get_committed_population(0) == population + 1, "exact spend and population reservation")
-	_expect(warrior.get_node("CommandIconBadge").text == "1", "paid count visible immediately")
+	var badge: Label = warrior.get_node("CommandIconBadge")
+	_expect(badge.is_visible_in_tree() and badge.text == "1" and target.encloses(badge.get_global_rect()), "paid count visible immediately")
 	spare.complete_instantly()
 	_controller.call("_refresh", true)
 	await _frames(4)
 	_expect(warrior.get_global_rect() == target, "second producer leaves targets fixed")
 	await _tap(target.get_center())
 	_expect(first.queue == [WARRIOR] and second.queue == [WARRIOR], "shortest active queue gets the next order")
-	_expect(warrior.get_node("CommandIconBadge").text == "2" and warrior.get_node("TileStatus").visible, "both paid and now blocked")
+	_expect(badge.is_visible_in_tree() and badge.text == "2" and warrior.get_node("TileStatus").visible, "both paid and now blocked")
 	var spent := ResourceManager.get_all_resources(0).duplicate()
 	await _tap(target.get_center())
 	await _tap(archer.get_global_rect().get_center())
@@ -113,6 +114,48 @@ func _check_field() -> void:
 	_selection.select_single(worker)
 	await _frames(3)
 	_expect(not tray.is_visible_in_tree() and not launcher.is_visible_in_tree(), "selection change closes tray and revokes shortcut")
+	await _check_scout_switch(fighter, launcher, tray)
+
+
+func _check_scout_switch(fighter: UnitBase, launcher: Button, tray: PanelContainer) -> void:
+	var tc: BuildingBase = _main.get("_player_buildings")[0][0]
+	var queue := tc.get_production_queue() as ProductionQueue
+	_main.call("_on_train_unit_requested", tc, UnitData.UnitType.SCOUT)
+	_expect(queue.queue == [UnitData.UnitType.SCOUT], "switch fixture uses a paid Scout")
+	queue.advance(queue.current_train_time)
+	var scout: UnitBase = _main.get("_player_units")[0].back()
+	scout.set_process(false)
+	var commands: HBoxContainer = _hud.get("_unit_command_container")
+	var more: Button = _hud.get("_unit_more_button")
+	var clear: Button = _hud.get("_unit_clear_button")
+	_selection.select_single(fighter)
+	await _frames(6)
+	var more_rect := more.get_global_rect()
+	var clear_rect := clear.get_global_rect()
+	_contact_id += 1
+	var contact := InputEventScreenTouch.new()
+	contact.index = _contact_id
+	contact.position = get_viewport().get_final_transform() * launcher.get_global_rect().get_center()
+	contact.pressed = true
+	Input.parse_input_event(contact)
+	await _frames(2)
+	_selection.select_single(scout)
+	await _frames(6)
+	_expect(commands.get_children() == [more, clear], "Scout rail has only More and Clear")
+	_expect(not launcher.is_visible_in_tree() and launcher.is_inside_tree() and launcher.disabled, "unavailable shortcut remains safely owned")
+	_expect(more.get_global_rect() == more_rect and clear.get_global_rect() == clear_rect, "More and Clear stay put on Scout")
+	_selection.select_single(fighter)
+	await _frames(6)
+	contact.pressed = false
+	Input.parse_input_event(contact)
+	await _frames(4)
+	_expect(not tray.is_visible_in_tree(), "a press interrupted by a selection change cannot open Recruit on release")
+	_expect(commands.get_children() == [launcher, more, clear] and launcher.is_visible_in_tree(), "fighter restores the same shortcut once")
+	_expect(more.get_global_rect() == more_rect and clear.get_global_rect() == clear_rect, "More and Clear stay put on fighter")
+	await _button(launcher)
+	_expect(tray.is_visible_in_tree(), "first tap reopens the tray after selection switch")
+	await _button(launcher)
+	_expect(not tray.is_visible_in_tree(), "one toggle callback per tap")
 
 
 func _check_geometry(tray: PanelContainer, tiles: Dictionary) -> void:
