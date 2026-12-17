@@ -7,8 +7,22 @@ class HaulMap extends "res://scripts/map/game_map.gd":
 	var blocked := Vector2.INF
 	var probes := 0
 	var whole_map_lookups := 0
+	var watched := Vector2.INF
+	var approaches := 0
+	var edge_routes := 0
+	var long_edges := false
+	var reject_new_routes := false
 
 	func get_navigation_world_path(start: Vector2, target: Vector2, radius: float = 4.0, limit: int = NAVIGATION_MAX_GOAL_RADIUS_TILES) -> PackedVector2Array:
+		if watched.is_finite() and target.distance_to(watched) <= MapData.TILE_WIDTH:
+			if radius == Villager.GATHER_APPROACH_DISTANCE and target == watched:
+				approaches += 1
+			elif radius == UnitBase.NAVIGATION_POINT_TOLERANCE:
+				edge_routes += 1
+				if long_edges:
+					return PackedVector2Array([start, start + Vector2(160, 0), target])
+			if reject_new_routes:
+				return PackedVector2Array()
 		if target == blocked:
 			probes += 1
 			# An ordinary move can return a fallback endpoint out of work range.
@@ -61,7 +75,10 @@ func _run() -> void:
 	_long_haul(1)
 	for mode: String in ["camp", "hidden", "unreachable", "mixed", "queued", "distant", "opening", "gold", "food", "danger"]:
 		_first_trip(mode)
+	for mode: String in ["reuse", "occupied", "detour"]:
+		_handoff(mode)
 	_competing_workers()
+	_urgent_dropoff()
 	_interrupt()
 	for failure: String in _failures:
 		push_error("[FAIL] wood_haul " + failure)
@@ -143,6 +160,48 @@ func _first_trip(mode: String) -> void:
 	_world.free()
 
 
+func _handoff(mode: String) -> void:
+	_start()
+	var worker := _worker()
+	var first := _source(FIRST, 3)
+	var other := _source(FIRST + Vector2i.RIGHT, 75)
+	_world.watched = other.position
+	if mode != "reuse":
+		var neighbor := _worker()
+		neighbor.position = other.position
+		_world.long_edges = mode == "detour"
+	_check(worker.command_gather(first), mode + " starts work")
+	for tick: int in 150:
+		_step(worker)
+		if first.remaining == 0:
+			break
+	var prior_edges := _world.edge_routes
+	if mode == "detour":
+		_check(prior_edges > 0 and worker.gather_target != other, "long detour to an unoccupied edge rejected before handoff")
+	else:
+		_check(worker.gather_target == other and worker._service_target_id == other.get_instance_id(), mode + " reserves the inspected work point at handoff")
+		_check(not worker.path.is_empty() and worker.path[-1] == worker._service_destination, mode + " installs the actual route")
+		if mode == "occupied":
+			_check(prior_edges > 0 and worker._service_destination.distance_to(other.position) >= Villager.SERVICE_SPACING, "crowded tree uses an available edge")
+		# Any duplicate lookup would fail. The reserved route must suffice.
+		_world.reject_new_routes = true
+	for tick: int in 1200:
+		_step(worker)
+		if worker.is_returning_resources():
+			break
+	_check(worker.is_returning_resources() and _world.whole_map_lookups == 0, mode + " delivers without a global retarget")
+	_check(_world.approaches == 1 and _world.edge_routes == prior_edges, mode + " does not plan the same leg twice")
+	_world.reject_new_routes = false
+	for tick: int in 600:
+		_step(worker)
+		if not _loads.is_empty():
+			break
+	var expected := 3 if mode == "detour" else 20
+	_check(_loads == [expected] and other.remaining == 78 - expected, mode + " only delivered stock was removed")
+	print("Handoff ", mode, " 3 to 75, first load ", _loads, " at ", _times, " edge probes ", prior_edges)
+	_world.free()
+
+
 func _competing_workers() -> void:
 	_start()
 	for i: int in 12:
@@ -165,6 +224,28 @@ func _competing_workers() -> void:
 	_check(_time < 180.0 and _world.resource_nodes.is_empty() and ResourceManager.get_resource(0, "wood") == 36, "shared forest terminates with exactly its finite stock")
 	for worker: Villager in crew:
 		_check(worker.carried_amount == 0 and worker.current_state == UnitBase.State.IDLE, "no worker chases a depleted tree")
+	_world.free()
+
+
+func _urgent_dropoff() -> void:
+	_start()
+	var worker := _worker()
+	var first := _source(FIRST, 3)
+	var other := _source(FIRST + Vector2i.RIGHT, 75)
+	_check(worker.command_gather(first), "start a distant low-bank trip")
+	for tick: int in 150:
+		_step(worker)
+		if worker.gather_target == other:
+			break
+	var tc := get_tree().get_first_node_in_group("dropoff_buildings") as BuildingBase
+	_check(worker.gather_target == other and worker.command_dropoff(tc), "direct depot order interrupts a chain")
+	for tick: int in 600:
+		_step(worker)
+		if not _loads.is_empty():
+			break
+	_check(_loads == [3] and _time < 10.0 and other.remaining == 75, "urgent credit is never held for a full bag")
+	_check(worker.gather_target == other and worker.has_active_gather_order(), "urgent drop-off resumes the chosen work")
+	print("Direct TC order, first load ", _loads, " at ", _times)
 	_world.free()
 
 
