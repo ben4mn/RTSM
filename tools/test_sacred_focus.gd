@@ -87,9 +87,19 @@ func _check_hold() -> void:
 	_hud.set_pause_display(false)
 	await _frames(3)
 	_expect(_chip.is_visible_in_tree() and not _hint.is_visible_in_tree(), "resume keeps the quiet clock visible")
-	_step(_site.victory_hold_time - 70.0)
-	_expect("victory" in _lane.current_text() and "fighter" not in _lane.current_text() and not _hint.is_visible_in_tree(), "single concise final minute event")
+	_step(_site.victory_hold_time - 71.0)
+	_expect(not _main._sacred_site_victory_notified and _lane.current_text().is_empty() and "1:01" in _chip.text, "no early minute warning")
+	_step(1.0)
+	_expect(_main._sacred_site_victory_notified and "1:00" in _chip.text, "minute event coincides with the clock")
+	_expect(_hint.text.is_empty() and not _hint.is_visible_in_tree(), "no lesson at the boundary: " + _hint.text)
+	var at_tick := _lane.current_text()
+	# _capture yields for HUD layout and the deferred lesson refresh even
+	# without a display. Check the same frame the player sees.
 	await _capture("sacred-minute")
+	var notice := _lane.current_text()
+	print("SACRED_MINUTE ", _profile, " at_tick=", at_tick, " rendered=", notice)
+	_expect(_lane.visible_count() == 1 and _lane.is_visible_in_tree() and notice == "Sacred victory · Final minute", "single concise final minute event, got " + notice)
+	_expect(_hint.text.is_empty() and not _hint.is_visible_in_tree(), "no lesson over the minute notice: " + _hint.text)
 	_rival.global_position = _site.global_position
 	_step()
 	_expect("drain" in _hint.text and _lane.current_text().is_empty(), "contest interrupts the warning")
