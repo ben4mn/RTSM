@@ -271,9 +271,7 @@ func restore_world(main: Node, data: Dictionary) -> bool:
 		else:
 			_write(actor, UNIT_FIELDS, record.fields)
 			if record.has("worker"):
-				_write(actor, WORKER_FIELDS, record.worker)
-				var service: Object = instance_from_id(actor._service_target_id) if actor._service_target_id > 0 else null
-				if is_instance_valid(service): actor._reserve_service_position(service, actor._service_destination, actor._service_kind)
+				_restore_worker(actor, record.worker)
 			if record.has("trader"): _write(actor, TRADER_FIELDS, record.trader)
 	# Reapply ledgers only after every identity exists; spawning must not purchase,
 	# grant cap, finish construction, or emit production a second time.
@@ -288,6 +286,27 @@ func restore_world(main: Node, data: Dictionary) -> bool:
 			shot.z_index = 80
 		if record.kind == "defensive": shot.add_to_group("defensive_projectiles")
 	return true
+
+func _restore_worker(worker: Villager, saved: Dictionary) -> void:
+	_write(worker, WORKER_FIELDS, saved)
+	# Resolve only saved identities. A harvested tree can have left the map
+	# before the worker's next think; its old ID may now name an unrelated node.
+	var service := _references.get(saved._service_target_id) as Node2D
+	if service != null:
+		worker._reserve_service_position(service, worker._service_destination, worker._service_kind)
+	else:
+		if (worker.current_state == UnitBase.State.GATHERING and worker.carried_amount > 0
+				and worker._service_kind == "work" and worker.gather_target == null
+				and saved._service_target_id == saved._gather_last_known_instance_id):
+			# Keep the normal depletion/queue logic on the next visible think.
+			# A position-only fog order never reserved this work point.
+			worker._gather_last_known_instance_id = 0
+		worker._release_service_position()
+	# Arrival signals aren't serialized. Reconnect the existing route without
+	# issuing a new order, changing its destination or crediting cargo early.
+	if worker._dropoff_route_active and worker.current_state == UnitBase.State.MOVING:
+		worker.arrived_at_destination.connect(worker._on_arrived_for_dropoff, CONNECT_ONE_SHOT)
+
 
 func restore_context(main: Node, data: Dictionary) -> void:
 	var map: Node = main.game_map
