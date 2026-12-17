@@ -3093,7 +3093,7 @@ func _on_building_action_requested(building: Node2D, action_id: String) -> void:
 	## Every HUD context-row button (BuildingBase.get_context_actions) lands here.
 	if NetworkSession.is_client():
 		var sent := NetworkSession.send_command("building_action", {"target": NetworkSession.entity_id(building), "action": action_id})
-		if action_id == FoundationRescue.ACTION:
+		if FoundationRescue.is_action(action_id):
 			hud.show_notification("Builder requested" if sent else "Order not sent · check connection", KingdomTheme.TEAL if sent else KingdomTheme.AMBER)
 		elif action_id == EmergencyLevy.ACTION:
 			hud.show_notification("Levy requested" if sent else "Levy not sent · check connection", KingdomTheme.TEAL if sent else KingdomTheme.AMBER)
@@ -3105,7 +3105,7 @@ func _on_building_action_requested(building: Node2D, action_id: String) -> void:
 	var reason: String = (building as BuildingBase).perform_context_action(0, action_id)
 	if not reason.is_empty():
 		hud.show_notification(reason, Color(1.0, 0.4, 0.3))
-	elif action_id == FoundationRescue.ACTION:
+	elif FoundationRescue.is_action(action_id):
 		hud.show_notification("Builder sent", KingdomTheme.TEAL)
 	elif action_id == EmergencyLevy.ACTION:
 		var queue := (building as BuildingBase).get_production_queue() as ProductionQueue

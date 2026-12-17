@@ -4354,7 +4354,7 @@ func _update_research_buttons(building_ref: Node2D) -> void:
 		btn.tooltip_text = "%s\n%s" % [information.get("title", "Research"), information.get("body", "")]
 		btn.accessibility_name = btn.tooltip_text.replace("\n", ". ")
 		btn.disabled = done or (not blocked_reason.is_empty() and progress < 0.0)
-		if in_train_row or action_id == FoundationRescue.ACTION:
+		if in_train_row or FoundationRescue.is_action(action_id):
 			# Same tile as the unit cards beside it: icon, name, cost or reason.
 			var tile_icon_path: String = str(action.get("icon", ""))
 			var tile_status: String = ""
@@ -6095,7 +6095,7 @@ func _hud_hold_context(button: Button) -> Dictionary:
 	# release cannot toggle the Bell even with hold shortcuts turned off.
 	if button.get_meta("action_id", "") == Garrison.ACTION_BELL and is_instance_valid(_selected_building_ref):
 		context["bell_ready"] = Time.get_ticks_msec() >= _next_bell_tap_msec.get(_selected_building_ref.get_instance_id(), 0)
-	if button.get_meta("action_id", "") == FoundationRescue.ACTION:
+	if FoundationRescue.is_action(button.get_meta("action_id", "")):
 		# A finger resting on a blocked tile cannot dispatch a villager
 		# when the next selection refresh or authority snapshot enables it.
 		context["builder_disabled"] = button.disabled

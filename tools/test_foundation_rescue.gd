@@ -18,6 +18,7 @@ func _run() -> void:
 		_check_protected(farm, house)
 		_check_routes(farm)
 		_check_authority(farm, house)
+		_check_blocked_snapshot(farm)
 	NetworkSession.online = false
 	NetworkSession.server_mode = false
 	NetworkSession.player_slot = 0
@@ -32,7 +33,7 @@ func _run() -> void:
 
 func _rescue_action(site: BuildingBase, player: int = 0) -> Dictionary:
 	for action: Dictionary in site.get_context_actions(player):
-		if action.id == SEND: return action
+		if FoundationRescue.is_action(action.id): return action
 	return {}
 
 
@@ -75,12 +76,13 @@ func _check_protected(farm: BuildingBase, house: BuildingBase) -> void:
 	gatherer.carried_amount = 4
 	gatherer._cargo = {"wood": 4}
 	var close_job: Node2D = gatherer.gather_target
+	_expect(not farm.perform_context_action(0, SEND).is_empty(), "stale idle order cannot take a gatherer")
 	var nested := func(_building: Node2D) -> void:
-		_expect(not farm.perform_context_action(0, SEND).is_empty(), "no reentrant dispatch from building_started")
+		_expect(not farm.perform_context_action(0, FoundationRescue.GATHER_ACTION).is_empty(), "no reentrant dispatch from building_started")
 	gatherer.building_started.connect(nested, CONNECT_ONE_SHOT)
-	_expect(farm.perform_context_action(0, SEND).is_empty() and _assigned(farm) == [gatherer], "one eligible woodcutter")
+	_expect(farm.perform_context_action(0, FoundationRescue.GATHER_ACTION).is_empty() and _assigned(farm) == [gatherer], "one eligible woodcutter")
 	var undo: Dictionary = _main._worker_order_undo.status(0)
-	_expect(not farm.perform_context_action(0, SEND).is_empty() and _main._worker_order_undo.status(0).id == undo.id, "duplicate has no effect on Undo")
+	_expect(not farm.perform_context_action(0, FoundationRescue.GATHER_ACTION).is_empty() and _main._worker_order_undo.status(0).id == undo.id, "duplicate has no effect on Undo")
 	_main._on_worker_order_undo(undo.id)
 	_expect(gatherer.gather_target == close_job and gatherer.has_active_gather_order() and gatherer.get_carried_resources() == {"wood": 4}, "Undo restores exact job and current cargo")
 	_expect(ResourceManager.get_all_resources(0) == bank, "dispatch and Undo preserve bank")
@@ -150,7 +152,22 @@ func _check_authority(farm: BuildingBase, house: BuildingBase) -> void:
 		_expect(offers == {str(id): FoundationRescue.Offer.IDLE}, "only own abandoned site and availability, seat %d" % slot)
 		packet.actors = packet.actors.filter(func(actor: Dictionary) -> bool: return actor.id == id)
 		captures.append(JSON.parse_string(JSON.stringify(packet)))
+		for invalid: Variant in [false, 1, 2.0, [], {}, null]:
+			_expect(_main.ext.run_command("building_action", slot, {"action": invalid, "target": id}, [], site, Vector2.ZERO) == "Invalid order", "reject non-string action before comparing")
 		_expect(not server.execute_command(1 - slot, command).is_empty(), "opponent cannot send")
+		var gather_order := command.merged({"action": FoundationRescue.GATHER_ACTION}, true)
+		_expect(not server.execute_command(slot, gather_order).is_empty(), "forged Gatherer cannot bypass idle priority")
+		var villagers: Array = _main._player_units[slot].filter(func(unit: UnitBase) -> bool: return unit is Villager)
+		for villager: Villager in villagers:
+			villager.command_move(site.global_position)
+		var worker: Villager = villagers[0]
+		var wood: Node2D = _map.get_nearest_reachable_resource_node("wood", worker.global_position, slot)
+		_expect(worker.command_gather(wood), "authority gather job")
+		_expect(not server.execute_command(slot, command).is_empty() and worker.gather_target == wood and worker.has_active_gather_order(), "stale Idle request cannot take a Gatherer")
+		_expect(server.execute_command(slot, gather_order).is_empty() and worker.build_target == site, "current Gatherer offer accepted")
+		_expect(server.execute_command(slot, {"command": "undo_workers", "undo_id": _main._worker_order_undo.status(slot).id}).is_empty(), "gatherer Undo")
+		for villager: Villager in villagers:
+			villager.command_stop()
 		_expect(not server.execute_command(slot, command.merged({"target": id + 0.5}, true)).is_empty(), "invalid target cannot round down to a real site")
 		_expect(not server.execute_command(slot, command.merged({"target": NetworkSession.entity_id(house)}, true)).is_empty(), "completed structure rejected")
 		_expect(server.execute_command(slot, command).is_empty(), "owner dispatch")
@@ -186,3 +203,43 @@ func _check_authority(farm: BuildingBase, house: BuildingBase) -> void:
 		_expect(_rescue_action(replica).is_empty() and _hud._building_purpose(replica) == "Building 0%", "cleared snapshot never infers missing labor")
 		client._remove_replica(id)
 		client.free()
+
+
+func _check_blocked_snapshot(farm: BuildingBase) -> void:
+	# Forty workers on their own island. All 24 foundations have open work
+	# edges across the channel, so missing space cannot short-circuit routes.
+	NetworkSession.server_mode = true
+	farm.complete_instantly()
+	var grid: Pathfinding = _map.pathfinding
+	grid.set_area_solid(Vector2i.ZERO, Vector2i(MapData.MAP_WIDTH, MapData.MAP_HEIGHT), false)
+	grid.set_area_solid(Vector2i(2, 2), Vector2i(10, 7))
+	grid.set_area_solid(Vector2i(3, 3), Vector2i(8, 5), false)
+	for index: int in 40:
+		var position: Vector2 = _map.tile_to_world(Vector2i(3 + index % 8, 3 + floori(index / 8.0)))
+		if index >= _workers.size():
+			_workers.append(_main._spawn_unit(UnitData.UnitType.VILLAGER, 0, position, null, true))
+		_workers[index].global_position = position
+		_workers[index].command_stop()
+	for index: int in 24:
+		var anchor := Vector2i(30 + index % 6 * 5, 30 + floori(index / 6.0) * 5)
+		var site: BuildingBase = _main._spawn_building(BuildingData.BuildingType.HOUSE, 0, anchor)
+		site.start_construction()
+	var server := NETWORK.new()
+	_main.add_child(server)
+	server._register_server_entities()
+	PerfProbe.reset()
+	PerfProbe.on = true
+	var timings: Array[int] = []
+	for tick: int in 20:
+		var started := Time.get_ticks_usec()
+		var offers := FoundationRescue._snapshot(0)
+		timings.append(Time.get_ticks_usec() - started)
+		_expect(offers.size() == 24 and offers.values().all(func(s: int) -> bool: return s == FoundationRescue.Offer.BLOCKED), "all sites blocked")
+	PerfProbe.on = false
+	var calls := int(PerfProbe.calls.get(&"path.work", 0))
+	var cold := timings.pop_front() as int
+	timings.sort()
+	print("RESCUE_SNAPSHOT 40 workers x 24 sites x 20 ticks: work_paths=", calls, " cold_us=", cold, " warm_median_us=", timings[9], " warm_max_us=", timings.back())
+	grid.set_solid(Vector2i(11, 5), false)
+	var open := FoundationRescue._snapshot(0)
+	_expect(open.size() == 24 and open.values().all(func(s: int) -> bool: return s == FoundationRescue.Offer.IDLE), "opening the channel immediately updates all offers")

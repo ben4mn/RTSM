@@ -744,20 +744,32 @@ func _place_building(owner: int, type: int, position: Vector2, selected: Array[U
 		return "Building limit reached"
 	if not main._building_placement.revalidate_confirmation(type, position, owner):
 		return "Choose clear, visible ground"
-	# Every selected villager that can reach the site builds it, as in solo.
-	# With none selected or none able to reach, the first reachable worker goes.
+	# Selected villagers are deliberate reassignment orders. Recruit placement
+	# sends only the army, so its automatic choice must preserve existing jobs.
 	var footprint: Vector2i = definition.get("footprint", Vector2i.ONE)
 	var builders: Array[Villager] = []
-	for unit: Node in selected:
-		if _can_build_at(unit, owner, position, footprint):
-			builders.append(unit as Villager)
+	var has_candidate := false
+	for unit: UnitBase in selected:
+		if not is_instance_valid(unit) or not unit is Villager or unit.player_owner != owner or unit.hp <= 0 \
+				or not unit.is_inside_tree() or unit.is_queued_for_deletion() or unit.current_state in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]:
+			continue
+		var worker := unit as Villager
+		if worker.is_auto_recovering():
+			continue
+		has_candidate = true
+		if main._can_ai_builder_reach(worker, position, footprint):
+			builders.append(worker)
 	if builders.is_empty():
-		for unit: Node in main._player_units[owner]:
-			if _can_build_at(unit, owner, position, footprint):
-				builders.append(unit as Villager)
+		for town: Variant in main._player_buildings[owner]:
+			if is_instance_valid(town) and town.bell_active:
+				return "Town Bell active · use All clear"
+		for worker: Villager in _automatic_builders(owner):
+			has_candidate = true
+			if main._can_ai_builder_reach(worker, position, footprint):
+				builders.append(worker)
 				break
 	if builders.is_empty():
-		return "No worker can reach this site"
+		return "No worker can reach this site" if has_candidate else "No free worker · stop a villager or train one"
 	if not ResourceManager.try_spend(owner, BuildingData.get_building_cost(type, owner)):
 		return "Not enough resources"
 	var building: BuildingBase = main._spawn_building(type, owner, game_map.world_to_tile(position))
@@ -768,6 +780,16 @@ func _place_building(owner: int, type: int, position: Vector2, selected: Array[U
 	return ""
 
 
-func _can_build_at(unit: Node, owner: int, position: Vector2, footprint: Vector2i) -> bool:
-	return is_instance_valid(unit) and unit is Villager and (unit as Villager).player_owner == owner \
-		and (unit as Villager).hp > 0 and main._can_ai_builder_reach(unit, position, footprint)
+func _automatic_builders(owner: int) -> Array[Villager]:
+	var idle: Array[Villager] = []
+	var gatherers: Array[Villager] = []
+	# Share Send builder's job protections and prefer idle workers.
+	for unit: Variant in main._player_units[owner]:
+		if not is_instance_valid(unit) or not unit is Villager or unit.player_owner != owner or not FoundationRescue.available(unit):
+			continue
+		if unit.current_state == UnitBase.State.IDLE:
+			idle.append(unit)
+		else:
+			gatherers.append(unit)
+	idle.append_array(gatherers)
+	return idle
