@@ -48,6 +48,7 @@ const TRAIN_CARD_WIDTH := 84.0
 const SHEET_MAX_WIDTH := 300.0
 const BUILD_TILE_SIZE := Vector2(64, 56)
 const TIMBER_RECEIPT_SECONDS := 1.2
+const FARM_BURST_MSEC := 1500
 var rail: HBoxContainer
 var panel: PanelContainer
 var _title: Label
@@ -64,6 +65,8 @@ var _economy_health: Label
 var _food_stock: Label
 var _farm_blocker: Label
 var _farm_button: Button
+var _farm_sources: Array[String] = []
+var _farm_burst_until_msec: int = 0
 var _trade_actions: HBoxContainer
 var _trader_button: Button
 var _timber_button: Button
@@ -471,6 +474,15 @@ func _build_economy() -> void:
 	# not shift Train (or let Info slide under a second Train tap).
 	_workers_tab.get_parent().add_child(_farm_button)
 	_workers_tab.get_parent().move_child(_farm_button, _production_tab.get_index() + 1)
+	# A canceled touch can still produce an emulated mouse release.
+	var farm_hold := HUDHoldControl.attach_to(_farm_button, self, Callable(), func() -> Array:
+		return [_farm_button.get_global_rect(), _farm_button.disabled, _tucking, NetworkSession.is_client(), NetworkSession.match_id])
+	farm_hold.hold_enabled = false
+	farm_hold.ownership_started.connect(func(_contact: int) -> void: world_gesture_cancel_requested.emit())
+	_farm_button.visibility_changed.connect(func() -> void:
+		if not _farm_button.is_visible_in_tree():
+			_farm_burst_until_msec = 0
+			farm_hold.cancel_gesture("workers_closed"))
 	_farm_blocker = _label("", 12)
 	_farm_blocker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	farm_row.add_child(_farm_blocker)
@@ -1414,7 +1426,35 @@ func _create_producer(producer: Dictionary) -> void:
 	_producer_rows[id] = {"card": card, "training": training, "queue_toggle": queue_toggle, "status": status, "paid": paid, "repeat": repeat_button, "undo": undo, "clear": clear, "rally": rally, "sacred": sacred, "rallies": rallies, "rally_status": rally_status, "train": train_buttons, "train_status": train_status, "queue_size": 0}
 
 
+func show_farm_receipt(source: String, requested: bool) -> void:
+	# The client can request the same worker and site more than once before
+	# the next snapshot. Only count foundations placed by the local authority.
+	if requested:
+		show_feedback("%s worker requested for a Farm at home" % source.capitalize())
+		return
+	var now := Time.get_ticks_msec()
+	if now >= _farm_burst_until_msec:
+		_farm_sources.clear()
+	_farm_sources.append(source)
+	var message := "%s worker building a Farm at home" % source.capitalize()
+	if _farm_sources.size() > 1:
+		message = "+%d Farms" % _farm_sources.size()
+		var transfers: PackedStringArray = []
+		for job: String in ["wood", "gold"]:
+			var count := _farm_sources.count(job)
+			if count > 0:
+				var role := "woodcutter" if job == "wood" else "miner"
+				transfers.append("%d %s%s" % [count, role, "" if count == 1 else "s"])
+		if not transfers.is_empty():
+			message += " · " + ", ".join(transfers)
+		message += " · Undo last only"
+	show_feedback(message)
+	if _farm_button.is_visible_in_tree():
+		_farm_burst_until_msec = now + FARM_BURST_MSEC
+
+
 func show_feedback(message: String, success: bool = true) -> void:
+	_farm_burst_until_msec = 0
 	_feedback_until_msec = Time.get_ticks_msec() + 6000
 	_feedback.text = message
 	_feedback.tooltip_text = message
@@ -1430,6 +1470,7 @@ func show_queue_refund(returned: PackedStringArray) -> void:
 
 
 func _clear_feedback() -> void:
+	_farm_burst_until_msec = 0
 	_feedback_until_msec = 0
 	_feedback.text = ""
 	_feedback.tooltip_text = ""
@@ -2001,7 +2042,7 @@ func _refresh_pages() -> void:
 	# production uses spare room beside its sole unit card, never another row.
 	_header.add_theme_constant_override("separation", 0 if _trade_actions.visible and trade_parent == _header else 2)
 	_refresh_details()
-	var signature: String = "%s:%s:%s:%s:%s:%s" % [_surface, production, selected_id, ids.size(), _details_page, research]
+	var signature: String = "%s:%s:%s:%s:%s:%s:%s" % [_surface, production, selected_id, ids.size(), _details_page, research, _farm_button.visible and _feedback.visible]
 	if signature != _page_layout_signature:
 		_page_layout_signature = signature
 		if panel.visible and get_parent().has_method("_queue_mobile_layout_refresh"):
@@ -2159,7 +2200,10 @@ func apply_layout(safe: Rect2, field_visible: bool, card_area: Rect2, dock_heigh
 	var card_right: float = minf(card_area.end.x - 8.0, rail.position.x - 8.0)
 	_sheet_width = minf(220.0 if _recruit_empty.visible else (RESEARCH_SHEET_WIDTH if _showing_research() else SHEET_MAX_WIDTH), card_right - card_left)
 	_fit_economy_rows(_sheet_width)
-	var sheet_slot_height: float = minf(310.0, card_area.size.y - 16.0)
+	# Give the single Workers receipt line the bottom inset on short screens.
+	# The fixed top edge keeps Farm and the job rows in place during a burst.
+	var bottom_inset := 4.0 if _farm_button.visible and _feedback.visible else 16.0
+	var sheet_slot_height: float = minf(310.0, card_area.size.y - bottom_inset)
 	var content_height: float = (_scroll.get_child(0) as Control).get_combined_minimum_size().y
 	# The sheet's cloth padding grew from 4 to 8px; its height grows with it.
 	var extra_padding: float = maxf(0.0, panel.get_theme_stylebox("panel").get_minimum_size().y - 8.0)

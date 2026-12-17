@@ -453,8 +453,7 @@ func _plan_farm() -> void:
 		var farmer: Villager = _free_farmer(economy.home_town_center(0)) if economy != null else null
 		var source := _worker_source(farmer) if farmer != null else ""
 		if farmer != null and economy.place_farm_for(farmer, true):
-			var receipt := "%s worker requested for a Farm at home" if NetworkSession.is_client() else "%s worker building a Farm at home"
-			_overview.show_feedback(receipt % source.capitalize())
+			_overview.show_farm_receipt(source, NetworkSession.is_client())
 			_refresh()
 			return
 	_plan_building(BuildingData.BuildingType.FARM)
