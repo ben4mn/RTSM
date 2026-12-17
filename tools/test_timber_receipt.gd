@@ -7,6 +7,7 @@ var _world_presses: Array[Vector2] = []
 func _run() -> void:
 	AudioManager.set_all_enabled(false)
 	Input.emulate_mouse_from_touch = true
+	await _replay_sacred_trade()
 	for phone: Vector2i in [Vector2i(667, 375), Vector2i(844, 390)]:
 		await _prepare(phone)
 		_map.set("_touch_input_detected", true)
@@ -26,6 +27,41 @@ func _run() -> void:
 		await _trade_and_repeat(fighter)
 		await _tear_down_match()
 	_finish("timber_receipt")
+
+
+func _replay_sacred_trade() -> void:
+	var phone := Vector2i(667, 375)
+	await _prepare(phone)
+	get_window().content_scale_factor = GameManager.display_scale_for_screen(Vector2(phone), Vector2(844, 390), 1.0)
+	_map.set("_touch_input_detected", true)
+	var army: Array[Node2D] = []
+	var site: Vector2 = _map.sacred_site.global_position
+	for index: int in 8:
+		var fighter := _troop(WARRIOR, 0, _barracks.global_position + Vector2(100 + index * 4, 0))
+		fighter.command_attack_move(site)
+		army.append(fighter)
+	_selection.select_many(army)
+	_fund(10, 600)
+	await _frames(6)
+	await _button(_hud.get("_unit_recruit_button"))
+	await _button(_overview._economy_button)
+	var target := get_viewport().get_final_transform().affine_inverse() * Vector2(519, 103)
+	var bounds := _overview._timber_button.get_global_rect()
+	_expect(bounds.has_point(target), "recorded contact lies on Buy wood at phone scale")
+	var speed := GameManager.game_speed
+	GameManager.game_speed = 1.5
+	var repeat_at := Time.get_ticks_msec() + 445
+	await _tap(target)
+	while Time.get_ticks_msec() < repeat_at:
+		await get_tree().process_frame
+	_check_receipt(bounds)
+	await _tap(target)
+	GameManager.game_speed = speed
+	_expect(_orders == 0 and _selection.selected == army, "the second tap leaves all eight selected without a field order")
+	for fighter: UnitBase in army:
+		_expect(fighter.attack_move and fighter.move_target == site, "each fighter keeps marching to Sacred")
+	_expect(ResourceManager.get_resource(0, "wood") == 90 and ResourceManager.get_resource(0, "gold") == 400, "one trade from Recruit")
+	await _tear_down_match()
 
 
 func _trade_and_repeat(fighter: UnitBase) -> void:
