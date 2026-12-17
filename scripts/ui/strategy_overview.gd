@@ -67,6 +67,15 @@ var _source_buttons: Dictionary = {}
 var _destination_buttons: Dictionary = {}
 var _producer_list: VBoxContainer
 var _producer_rows: Dictionary = {}
+var field_recruit_raised: bool = false
+var _field_recruit: PanelContainer
+var _field_tiles: Dictionary = {}
+const FIELD_ROLES := {
+	UnitData.UnitType.INFANTRY: "Barracks",
+	UnitData.UnitType.ARCHER: "Range",
+	UnitData.UnitType.CAVALRY: "Stable",
+	UnitData.UnitType.SIEGE: "Workshop",
+}
 var _group_rows: Dictionary = {}
 var _economy_button: Button
 var _army_button: Button
@@ -534,6 +543,8 @@ func update_snapshot(snapshot: Dictionary, light: bool = false) -> void:
 	if _feedback_until_msec > 0 and Time.get_ticks_msec() >= _feedback_until_msec:
 		_clear_feedback()
 	_snapshot = snapshot
+	if _surface == "recruit":
+		_refresh_field_recruit()
 	_refresh_research()
 	var battle_lesson: Dictionary = snapshot.get("battle_lesson", {})
 	var field_text: String = str(battle_lesson.get("field_text", ""))
@@ -650,6 +661,94 @@ func _refresh_allocation_buttons() -> void:
 		(_destination_buttons[resource] as Button).disabled = resource == _source or int(workers.get(_source, 0)) <= 0
 
 
+## The field tray is nonmodal. Its four roles never reorder as buildings
+## complete or fall, and each contact requests exactly one ordinary paid unit.
+func _build_field_recruit() -> void:
+	_field_recruit = PanelContainer.new()
+	_field_recruit.name = "FieldRecruit"
+	_field_recruit.mouse_filter = Control.MOUSE_FILTER_STOP
+	_field_recruit.gui_input.connect(_on_gui_contact)
+	var style := FieldStyle.surface()
+	style.set_content_margin_all(4)
+	_field_recruit.add_theme_stylebox_override("panel", style)
+	add_child(_field_recruit)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 4)
+	_field_recruit.add_child(row)
+	for unit_type: int in FIELD_ROLES:
+		var button := _button("", "FieldTrain_%d" % unit_type, TRAIN_CARD_WIDTH)
+		row.add_child(button)
+		ACTION_TILE.apply(button, load(UnitData.get_unit_icon_path(unit_type, 0)), UnitData.get_unit_cost(unit_type, 0), Vector2(TRAIN_CARD_WIDTH, 56))
+		button.pressed.connect(_request_field_recruit.bind(unit_type))
+		_field_tiles[unit_type] = button
+
+
+func layout_field_recruit(metrics: Dictionary) -> void:
+	var extent := _field_recruit.get_combined_minimum_size()
+	var corner := Vector2(float(metrics.selection_left) - 10.0, float(metrics.viewport_height) + float(metrics.selection_bottom))
+	# Use the unused bottom strip first. At large interface scales the tray
+	# replaces the temporary type chips above the dock, clear of the rail.
+	field_recruit_raised = corner.x - extent.x < float(metrics.minimap_right) + 6.0
+	if field_recruit_raised:
+		corner.x = rail.position.x - 6.0
+		corner.y = float(metrics.viewport_height) + float(metrics.selection_top) - 6.0
+		if corner.x - extent.x < float(metrics.minimap_right) + 6.0:
+			corner.y = minf(corner.y, float(metrics.viewport_height) + float(metrics.minimap_top) - 6.0)
+	_field_recruit.size = extent
+	_field_recruit.position = (corner - extent).round()
+
+
+func _field_offer(unit_type: int) -> Dictionary:
+	# Producers arrive in player building order. Comparing strictly preserves
+	# the first on a tie. Check live queues again when the contact is released.
+	var offer := {"building": null, "blocker": "Build " + FIELD_ROLES[unit_type], "paid": 0, "progress": -1.0}
+	var shortest: int = ProductionQueue.MAX_QUEUE_SIZE + 1
+	for producer: Dictionary in _snapshot.get("producers", []):
+		if not producer.military or unit_type not in producer.trainable or not is_instance_valid(producer.building):
+			continue
+		var building: BuildingBase = producer.building
+		if building.player_owner != 0 or building.is_queued_for_deletion() or building.state == BuildingBase.State.DESTROYED:
+			continue
+		if building.state != BuildingBase.State.ACTIVE:
+			if offer.building == null:
+				offer.blocker = "under construction"
+			continue
+		var queue := building.get_production_queue() as ProductionQueue
+		if queue == null or unit_type not in building.trainable_units:
+			continue
+		offer.paid += queue.queue.count(unit_type)
+		if not queue.queue.is_empty() and queue.queue[0] == unit_type:
+			offer.progress = maxf(offer.progress, queue.get_current_progress())
+		if queue.get_queue_size() < shortest:
+			shortest = queue.get_queue_size()
+			offer.building = building
+			offer.blocker = producer.unit_status[unit_type]
+	return offer
+
+
+func _refresh_field_recruit() -> void:
+	for unit_type: int in _field_tiles:
+		var button: Button = _field_tiles[unit_type]
+		var offer := _field_offer(unit_type)
+		button.disabled = offer.blocker != "ready"
+		button.tooltip_text = "%s · %s" % [UnitData.get_unit_name(unit_type, 0), offer.blocker]
+		button.accessibility_name = button.tooltip_text
+		button.get_node("TilePortrait").modulate = Color(0.60, 0.60, 0.60) if button.disabled else Color.WHITE
+		ACTION_TILE.set_status(button, _short_blocker(offer.blocker))
+		CommandIcons.set_badge(button, str(offer.paid) if offer.paid > 0 else "")
+		FieldStyle.production_meter(button, offer.progress)
+
+
+func _request_field_recruit(unit_type: int) -> void:
+	if _surface != "recruit" or _field_tiles[unit_type].disabled:
+		return
+	var offer := _field_offer(unit_type)
+	if offer.building != null and offer.blocker == "ready":
+		training_requested.emit(offer.building, unit_type)
+	else:
+		_refresh_field_recruit()
+
+
 func _refresh_producers(producers: Array) -> void:
 	var live_ids: Array[int] = []
 	for producer: Dictionary in producers:
@@ -666,9 +765,6 @@ func _refresh_producers(producers: Array) -> void:
 		row["military"] = bool(producer.get("military", false))
 		(row.status as Label).text = str(producer.get("status", ""))
 		var queue: Array = producer.get("queue", [])
-		(row.paid as Label).text = "%d queued · hold a unit to add" % queue.size()
-		(row.paid as Label).tooltip_text = "Every queued unit is paid. Release to stop adding."
-		(row.paid as Label).hide()
 		(row.status as Label).hide()
 		(row.rally_status as Label).hide()
 		(row.repeat as Button).hide()
@@ -678,12 +774,14 @@ func _refresh_producers(producers: Array) -> void:
 		var active: bool = bool(producer.get("active", false))
 		var army_selected: bool = int(_snapshot.get("selected_military", 0)) > 0
 		rally.disabled = not army_selected or not active
-		var rally_caption: String = "Rally to army" if army_selected else "Select army\nfirst"
 		var rally_help: String = "Rally future recruits to the selected army's current location. Existing units keep their orders." if army_selected else "Select your own troops first, then rally future recruits to their current location."
 		if not active:
-			rally_caption = "Finish building\nfirst"
 			rally_help = "Rally becomes available when this building is complete. Select your own troops to choose their location."
-		CommandIcons.apply(rally, "rally", rally_help)
+		if row.military:
+			var caption: String = "Army spot" if army_selected else "Select army"
+			CommandIcons.apply_labeled(rally, "rally", rally_help, caption if active else "Building…")
+		else:
+			CommandIcons.apply(rally, "rally", rally_help)
 		(row.sacred as Button).disabled = not bool(producer.get("sacred_available", false)) or not bool(producer.get("active", false))
 		(row.rally_status as Label).text = str(producer.get("rally_status", ""))
 		row["queue_size"] = queue.size()
@@ -734,10 +832,13 @@ func _create_producer(producer: Dictionary) -> void:
 	status.autowrap_mode = TextServer.AUTOWRAP_OFF
 	status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	content.add_child(status)
-	var paid := _label("", 12)
-	paid.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var military: bool = bool(producer.get("military", false))
+	var paid := _label("", 13)
+	paid.name = "RecruitReceipt"
 	paid.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	content.add_child(paid)
+	paid.max_lines_visible = 3
+	paid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	paid.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	var training := HBoxContainer.new()
 	training.add_theme_constant_override("separation", 6)
 	content.add_child(training)
@@ -776,15 +877,22 @@ func _create_producer(producer: Dictionary) -> void:
 		unit_card.add_child(unit_status)
 		unit_status.hide()
 		train_status[unit_type] = unit_status
+	# Military producers train one role each. Keep the receipt in the spare
+	# space beside that portrait, so its expiry cannot move a touch target.
+	training.add_child(paid)
+	paid.visible = military
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 6)
-	content.add_child(actions)
 	actions.hide()
 	var queue_toggle := _icon_button("queue", "Expand queue refunds", "QueueDisclosure", 48)
-	content.add_child(queue_toggle)
+	if not military:
+		content.add_child(actions)
+		content.add_child(queue_toggle)
 	queue_toggle.pressed.connect(func() -> void:
 		actions.visible = not actions.visible
-		queue_toggle.set_pressed_no_signal(actions.visible))
+		queue_toggle.set_pressed_no_signal(actions.visible)
+		if military and get_parent().has_method("_queue_mobile_layout_refresh"):
+			get_parent().call("_queue_mobile_layout_refresh"))
 	var repeat_button := _icon_button("repeat", "Repeat paid training while resources and population room allow", "Repeat", 120, "Repeat\nOFF")
 	repeat_button.toggle_mode = true
 	repeat_button.toggled.connect(func(enabled: bool) -> void:
@@ -811,6 +919,15 @@ func _create_producer(producer: Dictionary) -> void:
 	var rallies := HBoxContainer.new()
 	rallies.add_theme_constant_override("separation", 6)
 	content.add_child(rallies)
+	if military:
+		# Put refunds below their disclosure. A second tap at the same point
+		# closes the row instead of cancelling the last paid order.
+		rallies.add_child(queue_toggle)
+		content.add_child(actions)
+		queue_toggle.custom_minimum_size.x = TRAIN_CARD_WIDTH
+		CommandIcons.apply_labeled(queue_toggle, "queue", queue_toggle.tooltip_text, "Queue")
+		CommandIcons.apply_labeled(undo, "undo", undo.tooltip_text, "Refund last")
+		CommandIcons.apply_labeled(clear, "clear", clear.tooltip_text, "Refund all")
 	var rally := _icon_button("rally", "Rally future recruits to the selected army", "RallyToArmy", TRAIN_CARD_WIDTH, "Rally to army")
 	rally.tooltip_text = "Send future trained units to the selected army’s current location. Existing units keep their orders."
 	rally.pressed.connect(func() -> void:
@@ -823,6 +940,8 @@ func _create_producer(producer: Dictionary) -> void:
 		if is_instance_valid(building):
 			sacred_rally_requested.emit(building))
 	rallies.add_child(sacred)
+	if military:
+		CommandIcons.apply_labeled(sacred, "sacred", sacred.tooltip_text, "Sacred")
 	_producer_rows[id] = {"card": card, "training": training, "queue_toggle": queue_toggle, "status": status, "paid": paid, "repeat": repeat_button, "undo": undo, "clear": clear, "rally": rally, "sacred": sacred, "rallies": rallies, "rally_status": rally_status, "train": train_buttons, "train_status": train_status, "queue_size": 0}
 
 
@@ -831,6 +950,14 @@ func show_feedback(message: String, success: bool = true) -> void:
 	_feedback.text = message
 	_feedback.tooltip_text = message
 	_feedback.add_theme_color_override("font_color", KingdomTheme.TEAL if success else KingdomTheme.AMBER)
+
+
+func show_queue_refund(returned: PackedStringArray) -> void:
+	# Remove the earlier payment even when the server has not confirmed a
+	# refund. Only the military card has room for an inline receipt.
+	_clear_feedback()
+	if not returned.is_empty() and bool(_producer_rows.get(_selected_producer_id(), {}).get("military", false)):
+		show_feedback("Refunded " + " · ".join(returned))
 
 
 func _clear_feedback() -> void:
@@ -870,6 +997,12 @@ func set_surface(surface: String) -> void:
 		_army_recruit_page = int(_snapshot.get("fighters", 0)) == 0
 		_army_page_initialized = true
 	panel.visible = surface in ["economy", "army"]
+	if surface == "recruit":
+		if _field_recruit == null:
+			_build_field_recruit()
+		_refresh_field_recruit()
+	if _field_recruit != null:
+		_field_recruit.visible = surface == "recruit"
 	_economy.visible = surface == "economy"
 	_army.visible = surface == "army"
 	if surface != "economy":
@@ -1332,6 +1465,13 @@ func _refresh_pages() -> void:
 	var selected_id: int = _selected_producer_id()
 	for id: int in _producer_rows:
 		(_producer_rows[id].card as Control).visible = id == selected_id
+	if production and bool(_producer_rows.get(selected_id, {}).get("military", false)):
+		var receipt: Label = _producer_rows[selected_id].paid
+		var unit_type: int = _producer_rows[selected_id].train.keys()[0]
+		receipt.text = _feedback.text if _feedback.visible else UnitData.get_unit_name(unit_type, 0) + "\nHold to queue more"
+		receipt.tooltip_text = receipt.text
+		receipt.add_theme_color_override("font_color", _feedback.get_theme_color("font_color") if _feedback.visible else KingdomTheme.MUTED)
+		_feedback.hide()
 	var trade_production: bool = production and bool(_producer_rows.get(selected_id, {}).get("trade", false))
 	var trade_parent: HBoxContainer = _producer_rows[selected_id].training if economy_open and trade_production else _header
 	if _trade_actions.get_parent() != trade_parent:
@@ -1713,6 +1853,8 @@ func get_visible_bounds() -> Array[Rect2]:
 		bounds.append(idle_chip.get_global_rect())
 	if work_chip != null and work_chip.is_visible_in_tree():
 		bounds.append(work_chip.get_global_rect())
+	if _field_recruit != null and _field_recruit.is_visible_in_tree():
+		bounds.append(_field_recruit.get_global_rect())
 	if panel.is_visible_in_tree():
 		bounds.append(panel.get_global_rect())
 	return bounds

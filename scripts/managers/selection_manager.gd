@@ -1433,15 +1433,19 @@ func _get_node_at(world_pos: Vector2, use_touch_radius: bool = false) -> Node2D:
 	# body overlaps it. Keep this deliberate disk much tighter than discovery.
 	if best_echo_hit != null:
 		return best_echo_hit
+	var figure_hit: Node2D = best_body_hit
 	if best_unit != null and best_unit_dist <= 6.0:
-		return best_unit
-	if best_body_hit != null:
-		return best_body_hit
-	# A tap right beside a figure (half the touch radius from its outline
-	# spine) is that unit even when a roof is drawn behind it.
-	if use_touch_radius and not legacy_picking and best_unit != null \
+		figure_hit = best_unit
+	elif figure_hit == null and use_touch_radius and not legacy_picking and best_unit != null \
 			and best_unit_dist <= _screen_px_to_world_radius(touch_unit_hit_radius_px * 0.5):
-		return best_unit
+		figure_hit = best_unit
+	# On a fresh touch, a Villager's movement trail can cross a doorway
+	# after the worker has left it. Resolve that overlap against the art.
+	var check_trail: bool = use_touch_radius and not legacy_picking and selected.is_empty() \
+		and not touch_area_selection_armed and figure_hit is Villager and figure_hit.player_owner == 0 \
+		and not figure_hit.get_drawn_velocity().is_zero_approx()
+	if figure_hit != null and not check_trail:
+		return figure_hit
 
 	# The central visible wall is a deliberate building target. A nearby unit's
 	# broad feet ring must not steal production buildings from the player.
@@ -1465,6 +1469,13 @@ func _get_node_at(world_pos: Vector2, use_touch_radius: bool = false) -> Node2D:
 		if dist < best_building_dist:
 			best_building_dist = dist
 			best_building = node as Node2D
+	if figure_hit != null:
+		if not best_facade_hit is BuildingBase or best_facade_hit.player_owner != 0:
+			return figure_hit
+		var sprite := figure_hit.get_node_or_null("UnitSprite") as Sprite2D
+		var drawn_point := world_pos - _drawn_position(figure_hit) + figure_hit.global_position
+		if sprite != null and sprite.is_pixel_opaque(sprite.to_local(drawn_point)):
+			return figure_hit
 	if best_facade_hit != null:
 		return best_facade_hit
 	if best_unit != null:
