@@ -1,0 +1,181 @@
+extends "res://tools/test_field_rally.gd"
+## Touch the real controls against a frozen match. The phone captures use
+## the inherited AOEM_CAPTURE_UX_DIR helper. Only loopback receives requests.
+
+func _run() -> void:
+	AudioManager.set_all_enabled(false)
+	Input.emulate_mouse_from_touch = true
+	for phone: Vector2i in [Vector2i(667, 375), Vector2i(844, 390)]:
+		for enlarged: bool in [false, true]:
+			_synthetic_notch = false
+			await _set_up_match(phone)
+			if enlarged:
+				_synthetic_notch = true
+				get_window().content_scale_factor = 1.15
+				GameManager.ui_scale = 1.15
+				_profile += "-large"
+			await _destinations(phone.x == 844 and not enlarged)
+			await _tear_down_match()
+	_finish("rally_destination")
+
+
+func _check_marker(label: Label, expected: String, bounds: Rect2) -> void:
+	_expect(label.is_visible_in_tree() and label.text == expected, "expected " + expected + ", got " + label.text)
+	_expect(label.mouse_filter == Control.MOUSE_FILTER_IGNORE and bounds.encloses(label.get_global_rect()), "noninteractive marker inside existing bounds")
+	var text_size := label.get_theme_font("font").get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size"))
+	var available := label.size - label.get_theme_stylebox("normal").get_minimum_size()
+	_expect(text_size.x <= available.x and text_size.y <= available.y, "unclipped marker " + expected)
+
+
+func _open_full() -> void:
+	_overview.surface_requested.emit("army")
+	await _frames(5)
+	await _button(_overview._recruit_tab)
+	await _frames(5)
+
+
+func _destinations(check_client: bool) -> void:
+	var fighter: UnitBase = _main.call("_spawn_unit", WARRIOR, 0, _map.tile_to_world(Vector2i(39, 37)))
+	fighter.set_process(false)
+	_selection.select_single(fighter)
+	_controller.call("_refresh", true)
+	var launcher: Button = _hud.get("_unit_recruit_button")
+	await _button(launcher)
+	var row := _overview._field_rally
+	_home = row.find_child("FieldRallyHome", true, false)
+	_army_spot = row.find_child("FieldRallyArmyspot", true, false)
+	_sacred = row.find_child("FieldRallySacred", true, false)
+	_receipt = row.find_child("RallyReceipt", true, false)
+	var marker: Label = row.find_child("RallyDestination", true, false)
+	await _frames(4)
+	var bounds := row.get_global_rect()
+	var paid := _field_targets(_overview._field_tiles)
+	var targets := [_home.get_global_rect(), _army_spot.get_global_rect(), _sacred.get_global_rect()]
+	_check_rally_geometry()
+	_expect(bounds.size.y == 54, "existing 48px row plus panel margins")
+	_check_marker(marker, "Local", bounds)
+	await _button(_army_spot)
+	fighter.global_position = _map.tile_to_world(Vector2i(42, 38))
+	_overview._field_rally_until_msec = 1
+	_controller.call("_refresh", true)
+	await _frames(3)
+	_check_marker(marker, "Fixed", bounds)
+	_expect(marker.accessibility_name.contains("39,37"), "fixed location survives army movement")
+	await _button(_home)
+	_check_marker(marker, "Home", bounds)
+	await _button(_sacred)
+	_overview._field_rally_until_msec = 1
+	_controller.call("_refresh", true)
+	await _frames(3)
+	_check_marker(marker, "Sacred", bounds)
+	await _button(launcher)
+	await _button(launcher)
+	await _frames(4)
+	_check_marker(marker, "Sacred", bounds)
+	await _capture("rally-field-sacred")
+	var spare := _producer(BuildingData.BuildingType.ARCHERY_RANGE)
+	spare.start_construction()
+	_controller.call("_refresh", true)
+	await _frames(3)
+	_check_marker(marker, "Sacred", bounds)
+	spare.complete_instantly()
+	_controller.call("_refresh", true)
+	await _frames(3)
+	_check_marker(marker, "Mixed", bounds)
+	await _capture("rally-field-mixed")
+	_expect(bounds == row.get_global_rect() and targets == [_home.get_global_rect(), _army_spot.get_global_rect(), _sacred.get_global_rect()] and paid == _field_targets(_overview._field_tiles), "no tap target moved")
+	await _open_full()
+	var first: Dictionary = _overview._producer_rows[_barracks.get_instance_id()]
+	var other: Dictionary = _overview._producer_rows[spare.get_instance_id()]
+	_check_marker(first.rally_status, "Rally · Sacred  (1/2)", first.training.get_global_rect())
+	await _capture("rally-full-split")
+	await _button(_overview._next_producer)
+	_check_marker(other.rally_status, "Rally · Beside building  (1/2)", other.training.get_global_rect())
+	await _button(other.sacred)
+	_check_marker(other.rally_status, "Rally · Sacred", other.training.get_global_rect())
+	_expect(other.paid.visible and not other.rally_status.get_global_rect().intersects(other.paid.get_global_rect()), "destination remains distinct from receipt")
+	_overview._feedback_until_msec = 1
+	_controller.call("_refresh", true)
+	await _frames(4)
+	_check_marker(other.rally_status, "Rally · Sacred", other.training.get_global_rect())
+	_expect(other.training.size.y == 64 and not _overview._scroll.get_v_scroll_bar().visible, "portrait row retains its height")
+	await _capture("rally-full-sacred")
+	await _button(other.rally)
+	_check_marker(other.rally_status, "Rally · Fixed 42,38  (1/2)", other.training.get_global_rect())
+	_hud.call("close_secondary_surface")
+	await _button(launcher)
+	_barracks.set_rally_point(_map.tile_to_world(Vector2i(41, 38)))
+	_controller.call("_refresh", true)
+	await _frames(4)
+	_check_marker(marker, "Mixed", bounds)
+	spare.take_damage(10000)
+	_controller.call("_refresh", true)
+	await _frames(4)
+	_check_marker(marker, "Fixed", bounds)
+	_barracks.enqueue_rally_order({"kind": "move", "position": _map.sacred_site.global_position})
+	_controller.call("_refresh", true)
+	await _frames(3)
+	_check_marker(marker, "Route", bounds)
+	_expect(marker.accessibility_name.contains("Sacred"), "route names final waypoint")
+	await _button(_home)
+	if check_client:
+		await _check_authority(marker, first)
+		_hud.call("close_secondary_surface")
+		await _button(launcher)
+	_barracks.take_damage(10000)
+	_controller.call("_refresh", true)
+	await _frames(4)
+	_expect(not marker.visible, "no stale rally after last producer loss")
+
+
+func _check_authority(marker: Label, first: Dictionary) -> void:
+	var server := TCPServer.new()
+	var client := WebSocketPeer.new()
+	var peer := WebSocketPeer.new()
+	if server.listen(0, "127.0.0.1") != OK or client.connect_to_url("ws://127.0.0.1:%d" % server.get_local_port()) != OK:
+		_expect(false, "loopback setup")
+		return
+	var accepted := false
+	for frame: int in 200:
+		client.poll()
+		if not accepted and server.is_connection_available():
+			accepted = peer.accept_stream(server.take_connection()) == OK
+		if accepted:
+			peer.poll()
+		if client.get_ready_state() == WebSocketPeer.STATE_OPEN and peer.get_ready_state() == WebSocketPeer.STATE_OPEN:
+			break
+		await get_tree().process_frame
+	# Capture an authoritative Sacred snapshot before restoring Home on the
+	# local replica. Delay its delivery through both unconfirmed contacts.
+	var adapter := preload("res://scripts/network/network_match.gd").new()
+	_main.add_child(adapter)
+	adapter.main = _main
+	adapter.game_map = _map
+	adapter.set_process(false)
+	_barracks.set_meta("network_id", 1)
+	adapter.entities[1] = _barracks
+	var prior := _barracks.rally_point
+	_barracks.set_rally_point(_map.sacred_site.global_position)
+	var packet: Dictionary = adapter._snapshot_for(0)
+	_barracks.set_rally_point(prior)
+	NetworkSession.set_process(false)
+	NetworkSession.online = true
+	NetworkSession.state = "playing"
+	NetworkSession._socket = client
+	await _button(_sacred)
+	_expect(_receipt.text == "Sacred\n1 sent" and marker.text == "Home", "field request leaves confirmed Home visible")
+	await _open_full()
+	await _button(first.sacred)
+	_expect(first.paid.text.contains("sent") and not first.paid.text.contains("set"), "full request pending")
+	_check_marker(first.rally_status, "Rally · Home", first.training.get_global_rect())
+	adapter.apply_snapshot(packet)
+	_controller.call("_refresh", true)
+	await _frames(4)
+	_check_marker(first.rally_status, "Rally · Sacred", first.training.get_global_rect())
+	NetworkSession._socket = null
+	NetworkSession.online = false
+	NetworkSession.state = "idle"
+	NetworkSession.set_process(true)
+	client.close()
+	peer.close()
+	server.stop()

@@ -101,6 +101,8 @@ var field_roster_width: Callable
 var _field_roster_reserve: float = 0.0
 var _field_rally: PanelContainer
 var _field_rally_label: Label
+var _field_destination: Label
+var recruit_rally: Callable
 var _field_rally_until_msec: int = 0
 var _held_field_rally: String = ""
 const FIELD_ROLES := {
@@ -1109,16 +1111,24 @@ func _build_field_rally() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 2)
 	_field_rally.add_child(row)
+	var readout := VBoxContainer.new()
+	readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	readout.alignment = BoxContainer.ALIGNMENT_CENTER
+	readout.add_theme_constant_override("separation", 1)
+	readout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(readout)
 	_field_rally_label = _label("Rally\nrecruits", 11)
 	_field_rally_label.name = "RallyReceipt"
 	_field_rally_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_field_rally_label.clip_text = true
 	_field_rally_label.custom_minimum_size.x = 48
-	_field_rally_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_field_rally_label.add_theme_constant_override("line_spacing", 0)
 	_field_rally_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_field_rally_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_field_rally_label.add_theme_font_override("font", KingdomTheme.FONT_MEDIUM)
-	row.add_child(_field_rally_label)
+	readout.add_child(_field_rally_label)
+	_field_destination = _destination_label()
+	readout.add_child(_field_destination)
 	_add_field_rally(row, "Home", "base", "near your Town Center")
 	_add_field_rally(row, "Army spot", "rally", "to the selected fighters’ current spot, fixed until changed")
 	_add_field_rally(row, "Sacred", "sacred", "to the Sacred Site")
@@ -1140,7 +1150,38 @@ func _add_field_rally(row: HBoxContainer, destination: String, icon: String, tar
 			field_rally_requested.emit(destination))
 
 
+# A noninteractive strip in the existing receipt space. Keep it visible
+# during a receipt, especially while a network request is still in flight.
+func _destination_label() -> Label:
+	var label := _label("", 11)
+	label.name = "RallyDestination"
+	label.autowrap_mode = TextServer.AUTOWRAP_OFF
+	label.clip_text = true
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_override("font", KingdomTheme.FONT_MEDIUM)
+	label.add_theme_color_override("font_color", KingdomTheme.INK)
+	var style := KingdomTheme.panel_style(KingdomTheme.GOLD, Color.TRANSPARENT, 7)
+	style.set_content_margin_all(1)
+	style.set_border_width_all(0)
+	label.add_theme_stylebox_override("normal", style)
+	return label
+
+
+func _refresh_destination(label: Label, producer_id: int = 0) -> void:
+	var destination: Dictionary = recruit_rally.call(producer_id) if recruit_rally.is_valid() else {}
+	label.visible = not destination.is_empty()
+	if destination.is_empty():
+		return
+	var title: String = destination.short
+	var detail: String = destination.detail
+	label.text = title if producer_id == 0 else "Rally · " + detail
+	label.accessibility_name = "Current rally · " + detail
+	var style := label.get_theme_stylebox("normal") as StyleBoxFlat
+	style.bg_color = KingdomTheme.RUST if title == "Mixed" else (KingdomTheme.TEAL if title == "Local" else KingdomTheme.GOLD)
+
+
 func show_field_rally_result(message: String, success: bool = false) -> void:
+	_refresh_destination(_field_destination)
 	_field_rally_label.text = message
 	_field_rally_label.add_theme_color_override("font_color", KingdomTheme.TEAL if success else KingdomTheme.RUST)
 	_field_rally_until_msec = Time.get_ticks_msec() + 2500
@@ -1234,6 +1275,7 @@ func _field_offer(unit_type: int) -> Dictionary:
 func _refresh_field_recruit() -> void:
 	_refresh_field_build()
 	_refresh_field_advice()
+	_refresh_destination(_field_destination)
 	if _field_rally_until_msec >= 0 and Time.get_ticks_msec() >= _field_rally_until_msec:
 		_field_rally_until_msec = -1
 		_field_rally_label.text = "Rally\nrecruits"
@@ -1323,7 +1365,6 @@ func _refresh_producers(producers: Array) -> void:
 		(row.status as Label).text = str(producer.get("status", ""))
 		var queue: Array = producer.get("queue", [])
 		(row.status as Label).hide()
-		(row.rally_status as Label).hide()
 		(row.repeat as Button).hide()
 		(row.undo as Button).disabled = queue.is_empty()
 		(row.clear as Button).disabled = queue.is_empty()
@@ -1340,7 +1381,8 @@ func _refresh_producers(producers: Array) -> void:
 		else:
 			CommandIcons.apply(rally, "rally", rally_help)
 		(row.sacred as Button).disabled = not bool(producer.get("sacred_available", false)) or not bool(producer.get("active", false))
-		(row.rally_status as Label).text = str(producer.get("rally_status", ""))
+		if not row.military:
+			(row.rally_status as Label).text = str(producer.get("rally_status", ""))
 		row["queue_size"] = queue.size()
 		var current := building.get_production_queue() as ProductionQueue
 		row["levy_paid"] = current != null and not current.queue.is_empty() and current.queue[0] == UnitData.UnitType.INFANTRY and current.get_paid_cost(0) == EmergencyLevy.COST
@@ -1395,6 +1437,7 @@ func _create_producer(producer: Dictionary) -> void:
 	var paid := _label("", 13)
 	paid.name = "RecruitReceipt"
 	paid.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	paid.add_theme_constant_override("line_spacing", 0)
 	paid.max_lines_visible = 3
 	paid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	paid.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1438,8 +1481,22 @@ func _create_producer(producer: Dictionary) -> void:
 		train_status[unit_type] = unit_status
 	# Military producers train one role each. Keep the receipt in the spare
 	# space beside that portrait, so its expiry cannot move a touch target.
-	training.add_child(paid)
-	paid.visible = military
+	var rally_status := _destination_label() if military else _label("", 12)
+	if military:
+		var readout := VBoxContainer.new()
+		readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		readout.alignment = BoxContainer.ALIGNMENT_CENTER
+		readout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		readout.add_theme_constant_override("separation", 1)
+		training.add_child(readout)
+		readout.add_child(paid)
+		readout.add_child(rally_status)
+	else:
+		training.add_child(paid)
+		paid.hide()
+		rally_status.name = "RallyStatus"
+		content.add_child(rally_status)
+		rally_status.hide()
 	var actions := HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 6)
 	actions.hide()
@@ -1471,10 +1528,6 @@ func _create_producer(producer: Dictionary) -> void:
 		if is_instance_valid(building):
 			cancellation_requested.emit(building, ProductionQueue.CANCEL_ALL_INDEX))
 	actions.add_child(clear)
-	var rally_status := _label("", 12)
-	rally_status.name = "RallyStatus"
-	content.add_child(rally_status)
-	rally_status.hide()
 	var rallies := HBoxContainer.new()
 	rallies.add_theme_constant_override("separation", 6)
 	content.add_child(rallies)
@@ -2105,6 +2158,7 @@ func _refresh_pages() -> void:
 	for id: int in _producer_rows:
 		(_producer_rows[id].card as Control).visible = id == selected_id
 	if production and bool(_producer_rows.get(selected_id, {}).get("military", false)):
+		_refresh_destination(_producer_rows[selected_id].rally_status, selected_id)
 		var receipt: Label = _producer_rows[selected_id].paid
 		var unit_type: int = _producer_rows[selected_id].train.keys()[0]
 		var detail := UnitData.get_unit_name(unit_type, 0) + "\nHold to queue more"
