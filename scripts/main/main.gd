@@ -833,9 +833,9 @@ func _on_sacred_site_captured(player_id: int) -> void:
 	var standard := GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD
 	var early: bool = game_map.sacred_site.victory_wake_remaining() > 0.0
 	if player_id == 0:
-		# The live lesson and chip already acknowledge the hold, including
-		# reclaims after a brief contest. Keep the separate early gold notice.
-		if standard and not early and _match_learning.active and not NetworkSession.is_network_match():
+		# The lesson and accessible clock already cover income and scoring,
+		# including reclaims after a brief contest.
+		if standard and _match_learning.active and not NetworkSession.is_network_match():
 			return
 		var claim := "Sacred claimed. Keep a fighter in the ring · %s to win." if standard else "Sacred Site secured! Hold %s more to win."
 		if early:
@@ -1024,7 +1024,15 @@ func _dispatch_fall_back(home_id: int) -> int:
 	if not exit_tile.valid:
 		return 0
 	_move_command_armed = true
-	return _on_move_command(exit_tile.tile)
+	var sent := _on_move_command(exit_tile.tile)
+	if sent > 0 and _match_learning.active and GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD and not NetworkSession.is_network_match():
+		# Move also acknowledges fighters already settled in their town slots.
+		for fighter: UnitBase in selection.selected:
+			if fighter.global_position.distance_to(fighter.move_target) > GROUP_ORDER_PLANNER.SETTLED_SLOT_RADIUS_WORLD:
+				_match_learning.observe_fall_back()
+				_update_progression_hint()
+				break
+	return sent
 
 
 # =========================================================================
