@@ -3,6 +3,7 @@ extends "res://tools/test_attack_drag.gd"
 ## repeat with guest-side replicas and no network connection.
 
 var _profiles: Array[String] = []
+var _scout_presses := 0
 
 
 func _run() -> void:
@@ -45,6 +46,7 @@ func _scout_journey() -> void:
 	_expect(button != null and button.is_visible_in_tree(), "separate Scouts action on Groups")
 	if not is_instance_valid(button):
 		return
+	button.button_down.connect(func() -> void: _scout_presses += 1)
 	_check_row(button)
 	_expect(_overview._select_army_button.disabled and _overview._focus_army_button.disabled, "unarmed roster keeps battle shortcuts disabled")
 	_expect(not button.disabled and "5" in button.text and "5 unarmed Scouts" in button.accessibility_name, "five live Scouts")
@@ -95,31 +97,71 @@ func _scout_journey() -> void:
 	_check_row(button)
 	_check_caption_fit(_overview._select_army_button)
 	await _capture("notched")
-	# No snapshot refresh between down and up. Drop four ineligible entries.
+	# The renderer can return from capture after the HUD has reapplied the
+	# physical safe area. Start from the synthetic cutout for the whole press.
+	_apply_profile_layout()
 	point = button.get_global_rect().get_center()
-	await _contact(point, true)
+	_begin_roster_contact(button, point)
 	scouts[1].current_state = UnitBase.State.GARRISONED
 	scouts[2].current_state = UnitBase.State.DEAD
 	scouts[3].hp = 0
 	scouts[4].player_owner = 1
-	await _contact(point, false)
+	_roster_contact_now(point, false)
+	await _frames(3)
+	_trace_roster("four gone", army, button)
 	_expect(_selection.selected == [scouts.front()] and "1" in button.text, "held selection rechecks garrison, death, health and ownership")
+	# Selection feedback re-reads the platform safe area. Stop alternating
+	# two different layouts between successive taps on the same Army rail.
+	_synthetic_notch = false
+	_hud.call("_apply_mobile_layout_for_current_viewport")
 	scouts[4].player_owner = 0
 	scouts[4].current_state = UnitBase.State.DEAD
 	_controller._refresh()
 	await _frames(3)
 	_tap_now(_army_target(army))
+	_trace_roster("back to fighters", army, button)
+	_expect(_selection.selected == [fighter] and not _overview.panel.visible, "Army switches from last Scout to fighter")
 	_tap_now(_army_target(army))
 	await _frames(3)
+	_trace_roster("second Groups", army, button)
+	_expect(_overview.panel.visible and button.is_visible_in_tree() and not button.disabled, "Army repeat opens Groups with one Scout")
 	point = button.get_global_rect().get_center()
-	await _contact(point, true)
+	_begin_roster_contact(button, point)
 	scouts[0].current_state = UnitBase.State.DEAD
-	await _contact(point, false)
+	_roster_contact_now(point, false)
+	await _frames(3)
+	_trace_roster("none left", army, button)
 	_expect(button.disabled and _overview.panel.visible and _selection.selected == [fighter], "no target keeps previous selection")
 	await _tap(point)
 	_expect(_selection.selected == [fighter] and _main.get("_control_groups") == groups and _orders == 0, "empty control inert")
 	await _check_guest(button)
 	_profiles.append(_profile)
+
+
+func _begin_roster_contact(button: Button, point: Vector2) -> void:
+	var before := _scout_presses
+	_contact_id += 1
+	_roster_contact_now(point, true)
+	_expect(_scout_presses == before + 1 and not _selection._active_touch_indices.has(_contact_id), "Scout button owns touch before roster changes: %s at %s" % [button.get_global_rect(), point])
+
+
+# Inject a roster change strictly between dispatched down and up, without
+# a second snapshot or a synthetic safe-area change midway through the tap.
+func _roster_contact_now(point: Vector2, down: bool) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = _contact_id
+	event.position = get_viewport().get_final_transform() * point
+	event.pressed = down
+	Input.parse_input_event(event)
+	Input.flush_buffered_events()
+
+
+func _trace_roster(stage: String, army: Button, button: Button) -> void:
+	print("SCOUT_TEAM ", _profile, " ", stage, " surface=", _hud.get_secondary_surface_name(),
+		" selected=", _selection.selected, " orders=", _orders, " army=", army.get_global_rect(),
+		" repeat=", _overview._army_selected_msec, " now=", Time.get_ticks_msec(),
+		" Scouts=", button.text, " visible=", button.is_visible_in_tree(), " disabled=", button.disabled,
+		" bounds=", button.get_global_rect())
 
 
 func _army_target(army: Button) -> Vector2:
