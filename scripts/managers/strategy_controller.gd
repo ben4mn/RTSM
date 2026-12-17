@@ -28,6 +28,7 @@ func setup(main: Node, hud: CanvasLayer, map: Node2D) -> void:
 	_hud = hud
 	_map = map
 	_overview = hud.call("setup_strategy_overview") as StrategyOverview
+	_overview.army_selection_needed = _army_selection_needed
 	_overview.allocation_requested.connect(_allocate_worker)
 	_overview.repeat_requested.connect(_set_repeat)
 	_overview.rally_requested.connect(_rally_to_army)
@@ -55,6 +56,16 @@ func _process(delta: float) -> void:
 
 func _playing() -> bool:
 	return is_instance_valid(_main) and GameManager.current_state == GameManager.GameState.PLAYING
+
+
+func _army_selection_needed() -> bool:
+	# Use the same eligibility as Select fighters. The badge snapshot can be
+	# 350 ms old, long enough to miss both taps of a quick change of target.
+	var selected: Array = _map.selection_mgr.selected
+	for entry: Variant in (_main.get("_player_units") as Array)[0]:
+		if _main.call("_is_live_owned_fighter", entry) and entry not in selected:
+			return true
+	return false
 
 
 func _own_workers(owner: int = 0) -> Array[Villager]:
@@ -174,7 +185,7 @@ func _refresh(periodic: bool = false) -> void:
 				status += " · IDLE"
 				idle_producers += 1
 		else:
-			status += " · %s %d%%" % [UnitData.get_unit_name(queue.queue[0], 0), roundi(queue.get_current_progress() * 100.0)]
+			status += " · Training: %s %d%%" % [UnitData.get_unit_name(queue.queue[0], 0), floori(queue.get_current_progress() * 100.0)]
 		var unit_status: Dictionary = {}
 		var military_producer: bool = false
 		for unit_type: int in building.trainable_units:

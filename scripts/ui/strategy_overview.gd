@@ -87,11 +87,10 @@ var _research_ready: int = 0
 ## Beta 32: one tap on Army selects every field fighter; tapping again (or
 ## holding) opens the panel. The hold timer and the tap that it consumed.
 const ARMY_HOLD_MSEC: int = 450
-const ARMY_AGAIN_MSEC: int = 4000
+var army_selection_needed: Callable
 var _army_hold_timer: Timer
 var _army_hold_consumed: bool = false
 var _army_held: bool = false
-var _army_selected_msec: int = -ARMY_AGAIN_MSEC
 var _idle_button: Button
 var _select_army_button: Button
 var _focus_army_button: Button
@@ -1574,8 +1573,11 @@ func _producer_details(producer: Dictionary) -> PackedStringArray:
 		if blocker not in blockers:
 			blockers.append(blocker)
 		named_blockers.append(UnitData.get_unit_name(unit_type, 0) + ": " + blocker)
-	lines.append("Training: " + "; ".join(blockers) if blockers.size() <= 1 else "; ".join(named_blockers))
 	var queue: Array = producer.get("queue", [])
+	# The producer header already shows the current unit's progress. Its
+	# availability checks apply to the next purchase, even while training.
+	var availability := "; ".join(blockers if blockers.size() <= 1 else named_blockers)
+	lines.append(("Training: " if queue.is_empty() else "Next order: ") + availability)
 	var counts: Dictionary = {}
 	for unit_name: String in queue:
 		counts[unit_name] = int(counts.get(unit_name, 0)) + 1
@@ -1916,15 +1918,11 @@ func _on_army_rail_pressed() -> void:
 	if _surface == "army":
 		surface_requested.emit("")
 		return
-	var fighters: int = int(_snapshot.get("fighters", 0))
-	var all_selected: bool = int(_snapshot.get("selected_fighters", 0)) >= fighters
-	var again: bool = Time.get_ticks_msec() - _army_selected_msec <= ARMY_AGAIN_MSEC
-	if fighters > 0 and not all_selected and not again:
-		# First tap: select the field army, keep the panel shut.
-		_army_selected_msec = Time.get_ticks_msec()
+	# A second tap opens the panel because the first selected every fighter.
+	# A Scout tap, group recall or new recruit can change that between frames.
+	if army_selection_needed.is_valid() and army_selection_needed.call():
 		_army_button.set_pressed_no_signal(false)
 		army_requested.emit()
 		return
-	_army_selected_msec = -ARMY_AGAIN_MSEC
 	surface_requested.emit("army")
 
