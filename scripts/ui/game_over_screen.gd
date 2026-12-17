@@ -15,6 +15,8 @@ signal problem_report_requested()
 @onready var score_bar: HBoxContainer = %ScoreBar
 @onready var player_score_label: Label = %PlayerScoreLabel
 @onready var ai_score_label: Label = %AIScoreLabel
+@onready var _stats_header: HBoxContainer = panel.get_node("Margin/VBox/StatsHeader")
+@onready var _debrief_label: Label = %MatchDebriefLabel
 @onready var stats_container: VBoxContainer = %StatsContainer
 @onready var play_again_button: Button = %PlayAgainButton
 @onready var rematch_button: Button = %RematchButton
@@ -23,10 +25,9 @@ signal problem_report_requested()
 
 @export var summary_diagnostics: Dictionary = {}
 
-const COLOR_WIN := KingdomTheme.TEAL
-const COLOR_LOSE := KingdomTheme.RUST
-const COLOR_TIE := KingdomTheme.MUTED
-var _debrief_label: Label = null
+# Colours identify sides throughout, including on rows where fewer is better.
+const HOME := Color("a4d9c0")
+const RIVAL := Color("f2ae98")
 var _online_result: bool = false
 var _accept_actions_at_msec: int = 0
 var _blocked_presses: Dictionary[Button, bool] = {}
@@ -45,9 +46,21 @@ func _ready() -> void:
 		# Same scrim as Pause: the field stays faintly visible behind the result.
 		scrim.color = Color(KingdomTheme.INK, 0.78)
 	KingdomTheme.apply_title(result_label, 36)
-	panel.get_node("Margin/VBox/StatsHeader/Left").add_theme_color_override("font_color", KingdomTheme.TEAL)
-	panel.get_node("Margin/VBox/StatsHeader/Right").add_theme_color_override("font_color", KingdomTheme.RUST)
-	KingdomTheme.apply_note(time_label, 14)
+	KingdomTheme.apply_heading(time_label, 14)
+	for heading: Label in _stats_header.get_children():
+		KingdomTheme.apply_section_label(heading)
+	_stats_header.get_node("Left").add_theme_color_override("font_color", HOME)
+	_stats_header.get_node("Right").add_theme_color_override("font_color", RIVAL)
+	KingdomTheme.apply_heading(player_score_label)
+	KingdomTheme.apply_heading(ai_score_label)
+	KingdomTheme.apply_section_label(score_bar.get_node("VSLabel"))
+	KingdomTheme.apply_heading(_debrief_label, 14)
+	var lesson := KingdomTheme.panel_style(KingdomTheme.INK, KingdomTheme.GOLD, 8)
+	lesson.set_border_width_all(0)
+	lesson.border_width_left = 3
+	lesson.content_margin_left = 36.0
+	lesson.content_margin_right = 10.0
+	_debrief_label.add_theme_stylebox_override("normal", lesson)
 	KingdomTheme.apply_menu_primary(rematch_button)
 	var cue: Label = rematch_button.get_node("SameMap")
 	KingdomTheme.apply_note(cue, 12)
@@ -71,16 +84,6 @@ func _ready() -> void:
 	play_again_button.pressed.connect(_on_play_again)
 	main_menu_button.pressed.connect(_on_main_menu)
 	report_button.pressed.connect(_on_report)
-	_debrief_label = Label.new()
-	_debrief_label.name = "MatchDebriefLabel"
-	_debrief_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_debrief_label.max_lines_visible = 3
-	_debrief_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_debrief_label.add_theme_color_override("font_color", KingdomTheme.PARCHMENT)
-	var vbox: VBoxContainer = panel.get_node("Margin/VBox")
-	vbox.add_child(_debrief_label)
-	vbox.move_child(_debrief_label, vbox.get_node("Spacer").get_index())
-	_debrief_label.visible = false
 	get_viewport().size_changed.connect(_fit_panel_to_viewport)
 	preload("res://scripts/ui/web_shell_bridge.gd").watch_safe_area(self, _fit_panel_to_viewport)
 	_fit_panel_to_viewport()
@@ -96,10 +99,9 @@ func _fit_panel_to_size(viewport_size: Vector2, safe_area: Rect2 = Rect2(), web_
 	var safe_bounds: Rect2 = safe_area.intersection(viewport_rect) if safe_area.has_area() else viewport_rect
 	if not safe_bounds.has_area():
 		safe_bounds = viewport_rect
-	var compact: bool = viewport_size.y <= 500.0
 	var target_size := Vector2(
-		minf(480.0, safe_bounds.size.x - 16.0),
-		minf(440.0, safe_bounds.size.y - 16.0)
+		minf(560.0, safe_bounds.size.x - 16.0),
+		minf(510.0, safe_bounds.size.y - 16.0)
 	)
 	var panel_center: Vector2 = safe_bounds.position + safe_bounds.size * 0.5
 	# Beta 30: the browser's Updates / Full screen buttons sit top-right over
@@ -109,11 +111,14 @@ func _fit_panel_to_size(viewport_size: Vector2, safe_area: Rect2 = Rect2(), web_
 	if web_tools_clearance > 0.0:
 		var tools_left: float = viewport_size.x - WEB_TOOLS_WIDTH - 16.0
 		if panel_center.x + target_size.x * 0.5 > tools_left:
-			if tools_left - target_size.x >= safe_bounds.position.x + 8.0:
+			var beside_tools := tools_left - safe_bounds.position.x - 8.0
+			if beside_tools >= 480.0:
+				target_size.x = minf(target_size.x, beside_tools)
 				panel_center.x = tools_left - target_size.x * 0.5
 			elif safe_bounds.end.y - web_tools_clearance >= 200.0:
 				target_size.y = minf(target_size.y, safe_bounds.end.y - web_tools_clearance - 8.0)
 				panel_center.y = web_tools_clearance + (safe_bounds.end.y - web_tools_clearance) * 0.5
+	var compact := target_size.y < 470.0 or viewport_size.y <= 500.0
 	var margin: MarginContainer = panel.get_node("Margin")
 	var vbox: VBoxContainer = margin.get_node("VBox")
 	var button_row: BoxContainer = vbox.get_node("ButtonRow")
@@ -124,27 +129,38 @@ func _fit_panel_to_size(viewport_size: Vector2, safe_area: Rect2 = Rect2(), web_
 	var centered := Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
 	button_row.size_flags_vertical = centered if compact else Control.SIZE_FILL
 	_debrief_label.size_flags_vertical = centered if compact else Control.SIZE_FILL
-	var tight: bool = target_size.y < 320.0
+	# Fit the longest three-line lesson. Refit existing rows on rotation,
+	# after a safe-area change, and when browser controls return.
+	var tight := target_size.y < 305.0
+	var roomy := target_size.y >= 350.0
+	var body_size := 12 if tight else (14 if roomy else 13)
+	var value_size := 13 if tight else (16 if roomy else 15)
 	var style: StyleBox = panel.get_theme_stylebox("panel")
-	style.content_margin_top = 4.0 if tight else (KingdomTheme.SPACE_S if compact else KingdomTheme.SPACE_L)
+	style.content_margin_top = 4.0 if tight else (8.0 if roomy else 6.0)
 	style.content_margin_bottom = style.content_margin_top
-	stats_container.add_theme_constant_override("separation", 0 if tight else 4)
-	vbox.get_node("Separator").visible = not tight
-	time_label.add_theme_constant_override("line_spacing", 0 if tight else 3)
-	_debrief_label.add_theme_constant_override("line_spacing", 0 if tight else 3)
-	var show_scores: bool = not _online_result and (not compact or not _debrief_label.visible) and not (tight and rematch_button.visible)
+	var lesson: StyleBox = _debrief_label.get_theme_stylebox("normal")
+	lesson.content_margin_top = 0.0 if tight else (6.0 if roomy else 3.0)
+	lesson.content_margin_bottom = lesson.content_margin_top
+	stats_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	stats_container.add_theme_constant_override("separation", 0 if tight else 2)
+	for row: HBoxContainer in stats_container.get_children():
+		row.get_child(0).add_theme_font_size_override("font_size", value_size)
+		row.get_child(1).add_theme_font_size_override("font_size", body_size)
+		row.get_child(2).add_theme_font_size_override("font_size", value_size)
+	time_label.add_theme_constant_override("line_spacing", 0 if tight else 1)
+	_debrief_label.add_theme_constant_override("line_spacing", 0 if tight else 1)
+	var show_scores := not _online_result and (not compact or not _debrief_label.visible) and summary_diagnostics.has_all(["score", "ai_score"])
 	score_bar.visible = show_scores
 	vbox.get_node("Separator2").visible = show_scores
 	margin.add_theme_constant_override("margin_left", 14 if compact else 24)
 	margin.add_theme_constant_override("margin_right", 14 if compact else 24)
-	var padding: int = 0 if tight else (3 if compact else 20)
-	margin.add_theme_constant_override("margin_top", padding)
-	margin.add_theme_constant_override("margin_bottom", padding)
-	vbox.add_theme_constant_override("separation", 0 if tight else (2 if compact else 12))
+	margin.add_theme_constant_override("margin_top", 0 if compact else 6)
+	margin.add_theme_constant_override("margin_bottom", 0 if compact else 6)
+	vbox.add_theme_constant_override("separation", 0 if tight else (3 if roomy else 1))
 	button_row.add_theme_constant_override("separation", 4 if compact or rematch_button.visible else 10)
-	result_label.add_theme_font_size_override("font_size", 20 if tight else (24 if compact else 36))
-	_debrief_label.add_theme_font_size_override("font_size", 12 if tight else (13 if compact else 14))
-	time_label.add_theme_font_size_override("font_size", 12 if compact else 14)
+	result_label.add_theme_font_size_override("font_size", 36 if not compact else (20 if tight else (30 if roomy else 26)))
+	_debrief_label.add_theme_font_size_override("font_size", body_size)
+	time_label.add_theme_font_size_override("font_size", body_size)
 	player_score_label.add_theme_font_size_override("font_size", 16 if compact else 20)
 	ai_score_label.add_theme_font_size_override("font_size", 16 if compact else 20)
 	for action: Button in [play_again_button, main_menu_button, report_button, rematch_button]:
@@ -181,11 +197,11 @@ func _get_safe_area_rect(viewport_size: Vector2) -> Rect2:
 
 
 func show_victory(stats: Dictionary) -> void:
-	_show_result("VICTORY", KingdomTheme.TEAL, stats)
+	_show_result("VICTORY", KingdomTheme.GOLD, stats)
 
 
 func show_defeat(stats: Dictionary) -> void:
-	_show_result("DEFEAT", KingdomTheme.RUST, stats)
+	_show_result("DEFEAT", RIVAL, stats)
 
 
 func _show_result(text: String, color: Color, stats: Dictionary) -> void:
@@ -205,7 +221,6 @@ func _show_result(text: String, color: Color, stats: Dictionary) -> void:
 	var ai_age: int = stats.get("ai_age", 1)
 	var age_names: Array = ["", "Dark Age", "Feudal Age", "Castle Age"]
 	var p_age_name: String = age_names[clampi(player_age, 1, 3)]
-	var a_age_name: String = age_names[clampi(ai_age, 1, 3)]
 	var reason: String = str(stats.get("victory_reason", "Match concluded"))
 	# H: say what each side reached and when ("Feudal — vs —" read as broken).
 	time_label.text = "%s  •  %s\nYou: %s  •  Rival: %s" % [time_str, reason,
@@ -215,31 +230,21 @@ func _show_result(text: String, color: Color, stats: Dictionary) -> void:
 		time_label.text = "%s  •  %s\nYour age: %s" % [time_str, reason, p_age_name]
 	# Opponent economy and statistics remain private during online play.
 	# Display only our authoritative statistics, without fabricated comparisons.
-	panel.get_node("Margin/VBox/StatsHeader/Right").visible = not _online_result
-
-	# Scores
-	var player_score: int = stats.get("score", 0)
-	var ai_score: int = stats.get("ai_score", 0)
-	player_score_label.text = "You: %d" % player_score
-	ai_score_label.text = "AI: %d" % ai_score
-	if player_score == ai_score:
-		player_score_label.add_theme_color_override("font_color", COLOR_TIE)
-		ai_score_label.add_theme_color_override("font_color", COLOR_TIE)
-	else:
-		player_score_label.add_theme_color_override("font_color",
-			COLOR_WIN if player_score > ai_score else COLOR_LOSE)
-		ai_score_label.add_theme_color_override("font_color",
-			COLOR_WIN if ai_score > player_score else COLOR_LOSE)
-
-	# Stat comparison rows
+	_stats_header.get_node("Right").visible = not _online_result
+	_stats_header.get_node("Center").text = "YOUR TOTALS" if _online_result else "MATCH TOTALS"
+	_stats_header.get_node("Center").horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if _online_result else HORIZONTAL_ALIGNMENT_CENTER
+	_set_kingdom(true, int(stats.get("player_civilization", -1)))
+	_set_kingdom(false, int(stats.get("opponent_civilization", -1)))
+	player_score_label.text = "" if _online_result else "You: %d" % stats.get("score", 0)
+	ai_score_label.text = "" if _online_result else "AI: %d" % stats.get("ai_score", 0)
 	for child in stats_container.get_children():
-		child.queue_free()
-	_add_stat_row("Army Produced", stats.get("army_trained", 0), stats.get("ai_army_trained", 0))
-	_add_stat_row("Units Lost", stats.get("units_lost", 0), stats.get("ai_units_lost", 0), true)
-	_add_stat_row("Buildings Lost", stats.get("buildings_lost", 0), stats.get("ai_buildings_lost", 0), true)
-	_add_stat_row("Resources Gathered", stats.get("resources_gathered", 0), stats.get("ai_resources_gathered", 0))
+		child.free()
+	_add_stat_row("Army Produced", "army_trained", stats)
+	_add_stat_row("Units Lost", "units_lost", stats)
+	_add_stat_row("Buildings Lost", "buildings_lost", stats)
+	_add_stat_row("Resources Gathered", "resources_gathered", stats)
 	if not _online_result:
-		_add_stat_row("Sacred Control", stats.get("sacred_control_seconds", 0), stats.get("ai_sacred_control_seconds", 0))
+		_add_stat_row("Sacred Control", "sacred_control_seconds", stats)
 
 	var debrief_stats: Dictionary = stats
 	if _online_result:
@@ -277,50 +282,111 @@ func _format_timing(seconds_value: float) -> String:
 	return "%d:%02d" % [total_seconds / 60, total_seconds % 60]
 
 
-func _add_stat_row(label_text: String, player_val: int, ai_val: int, lower_is_better: bool = false) -> void:
+func _set_kingdom(home: bool, civilization: int) -> void:
+	var heading: Label = _stats_header.get_node("Left" if home else "Right")
+	var crest: TextureRect = result_label.get_node("PlayerCrest" if home else "RivalCrest")
+	heading.text = "YOU" if home else "AI"
+	crest.visible = not _online_result and CivilizationData.is_valid(civilization)
+	if crest.visible:
+		var kingdom: Dictionary = CivilizationData.DEFINITIONS[civilization]
+		crest.texture = load(kingdom.icon_path)
+		heading.text = ("YOU · %s" if home else "%s · AI") % str(kingdom.name).to_upper()
+
+
+func _closed_clock_note(stats: Dictionary) -> String:
+	# Use the finished match's latched mode and MM:SS clock, never the next
+	# game's preferences. Missing receipts and actual earned time take priority.
+	if stats.get("match_mode", -1) != SkirmishData.MatchMode.STANDARD:
+		return ""
+	if stats.get("sacred_control_seconds", -1) != 0 or stats.get("ai_sacred_control_seconds", -1) != 0:
+		return ""
+	var clock := str(stats.get("game_time", ""))
+	var parts := clock.split(":")
+	if parts.size() != 2 or not parts[0].is_valid_int() or not parts[1].is_valid_int():
+		return ""
+	var minutes := int(parts[0])
+	var seconds := int(parts[1])
+	if minutes < 0 or seconds < 0 or seconds >= 60 or clock != "%02d:%02d" % [minutes, seconds]:
+		return ""
+	var wake := SkirmishData.get_sacred_wake_seconds(stats.match_mode)
+	return "Clock opens at %s" % _format_timing(wake) if minutes * 60 + seconds < wake else ""
+
+
+func _stat_value(value: int, timed: bool) -> String:
+	if value < 0:
+		return "—"
+	if timed:
+		@warning_ignore("integer_division")
+		return "%02d:%02d" % [value / 60, value % 60]
+	return str(value)
+
+
+func _add_stat_row(label_text: String, key: String, stats: Dictionary) -> void:
 	var row := HBoxContainer.new()
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-
-	var p_label := Label.new()
-	p_label.text = str(player_val)
-	p_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	p_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var compact: bool = get_viewport().get_visible_rect().size.y <= 500.0
-	p_label.add_theme_font_size_override("font_size", 13 if compact else 16)
-
+	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_theme_constant_override("separation", 8)
+	var timed := key == "sacred_control_seconds"
+	var player := int(stats.get(key, -1))
+	var rival := -1 if _online_result else int(stats.get("ai_" + key, -1))
+	var left := Label.new()
 	var center := Label.new()
-	center.text = label_text
-	center.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	center.add_theme_font_size_override("font_size", 12 if compact else 14)
-	center.add_theme_color_override("font_color", KingdomTheme.MUTED)
-
-	var a_label := Label.new()
-	a_label.text = str(ai_val)
-	a_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	a_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	a_label.add_theme_font_size_override("font_size", 13 if compact else 16)
-
-	# Color code: green for winner, red for loser
-	if _online_result:
-		p_label.add_theme_color_override("font_color", KingdomTheme.PARCHMENT)
-		a_label.visible = false
-	elif player_val != ai_val:
-		var player_wins: bool
-		if lower_is_better:
-			player_wins = player_val < ai_val
-		else:
-			player_wins = player_val > ai_val
-		p_label.add_theme_color_override("font_color", COLOR_WIN if player_wins else COLOR_LOSE)
-		a_label.add_theme_color_override("font_color", COLOR_LOSE if player_wins else COLOR_WIN)
-	else:
-		p_label.add_theme_color_override("font_color", COLOR_TIE)
-		a_label.add_theme_color_override("font_color", COLOR_TIE)
-
-	row.add_child(p_label)
-	row.add_child(center)
-	row.add_child(a_label)
+	var right := Label.new()
+	for label: Label in [left, center, right]:
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		label.size_flags_vertical = Control.SIZE_FILL
+		row.add_child(label)
 	stats_container.add_child(row)
+	KingdomTheme.apply_heading(left)
+	KingdomTheme.apply_heading(right)
+	left.text = _stat_value(player, timed)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.text = label_text
+	center.custom_minimum_size.x = 148.0
+	center.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if _online_result else HORIZONTAL_ALIGNMENT_CENTER
+	right.text = _stat_value(rival, timed)
+	right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.visible = not _online_result
+	var note := _closed_clock_note(stats) if timed else ""
+	if not note.is_empty():
+		# A single shared rule in place of two apparent scores.
+		left.visible = false
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		center.custom_minimum_size.x = 0.0
+		right.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		right.text = "·  " + note
+		right.add_theme_color_override("font_color", KingdomTheme.GOLD)
+	elif player >= 0 and rival >= 0 and maxi(player, rival) > 0:
+		var peak := float(maxi(player, rival))
+		_add_bar(left, player / peak, true)
+		_add_bar(right, rival / peak, false)
+
+
+# Bars share one scale per pair and grow away from the metric. Zero earns no
+# fill. Plain anchored rectangles track layout without a redraw or frame loop.
+func _add_bar(label: Label, fraction: float, home: bool) -> void:
+	var track := ColorRect.new()
+	track.name = "Track"
+	track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	track.color = KingdomTheme.INK
+	label.add_child(track)
+	track.anchor_top = 0.5
+	track.anchor_bottom = 0.5
+	track.anchor_right = 1.0
+	track.offset_left = 58.0 if home else 0.0
+	track.offset_right = 0.0 if home else -58.0
+	track.offset_top = -2.0
+	track.offset_bottom = 2.0
+	if fraction <= 0.0:
+		return
+	var fill := ColorRect.new()
+	fill.name = "Fill"
+	fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	fill.color = Color(HOME if home else RIVAL, 0.72)
+	fill.anchor_right = 1.0 if home else fraction
+	fill.anchor_left = 1.0 - fraction if home else 0.0
+	fill.anchor_bottom = 1.0
+	track.add_child(fill)
 
 
 func _animate_in() -> void:
