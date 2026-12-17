@@ -44,6 +44,12 @@ func _journey_to_ring() -> void:
 		var fighter: UnitBase = _main._player_units[0].back()
 		fighter.set_process(false)
 		troop.append(fighter)
+	# Production already gives newborn fighters an attack-move to their rally.
+	# Check both an idle Warrior and the rest of the recruits still on that order.
+	troop[0].command_stop()
+	var orders: Array[int] = []
+	for fighter: UnitBase in troop:
+		orders.append(fighter.get_command_generation())
 	_selection.deselect_all()
 	_controller._refresh(true)
 	_main._update_progression_hint()
@@ -58,6 +64,8 @@ func _journey_to_ring() -> void:
 	await _button(_clock)
 	_check_hint("Tap March to enter the ring")
 	_expect(_march.is_visible_in_tree() and not troop[0].attack_move, "View sends no troops")
+	for index: int in troop.size():
+		_expect(troop[index].get_command_generation() == orders[index], "Army and View preserve order %d" % index)
 	_hud.set_ui_modal_state(_hud.UIModalState.PAUSE_MENU)
 	await _frames(3)
 	_expect(not _hint.is_visible_in_tree() and _hud.get("_match_learning_button").button_pressed, "Pause keeps Lessons on")
@@ -65,8 +73,12 @@ func _journey_to_ring() -> void:
 	await _frames(3)
 	_check_hint("Tap View Sacred, then March")
 	await _button(_clock)
+	for index: int in troop.size():
+		_expect(troop[index].get_command_generation() == orders[index], "second View preserves order %d" % index)
 	await _button(_march)
 	_check_hint("Heading to the ring")
+	for fighter: UnitBase in troop:
+		_expect(fighter.attack_move and fighter.move_target.distance_to(_site.global_position) <= _site.get_capture_radius_world(), "March orders every fighter into the ring")
 	_expect(troop[0].attack_move and coach.objective_captures == 0 and coach.objective_contests == 0, "orders alone earn no objective credit")
 	_expect(not _map.is_tile_visible_to_player(_map.world_to_tile(_site.global_position), 0), "viewing and sending preserve fog")
 	for fighter: UnitBase in troop:
