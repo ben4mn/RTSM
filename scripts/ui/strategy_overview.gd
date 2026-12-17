@@ -18,6 +18,7 @@ signal repeat_requested(building: Node2D, enabled: bool)
 signal rally_requested(building: Node2D)
 signal sacred_rally_requested(building: Node2D)
 signal field_rally_requested(destination: String)
+signal field_build_requested(unit_type: int, source: Rect2)
 signal farm_requested()
 signal barracks_requested()
 ## I2: the Economy sheet's build row. `building_type` < 0 opens the full Build
@@ -80,6 +81,10 @@ var _levy_hold: HUDHoldControl
 var _field_safe_rect: Rect2
 var _field_advice: Label
 var _field_advice_role: int = -1
+var field_build_offer: Callable
+var _field_build: Button
+var _field_build_role: int = -1
+var _field_build_holds: Array[HUDHoldControl] = []
 var field_roster_width: Callable
 var _field_roster_reserve: float = 0.0
 var _field_rally: PanelContainer
@@ -704,6 +709,7 @@ func _build_field_recruit() -> void:
 		row.add_child(button)
 		ACTION_TILE.apply(button, load(UnitData.get_unit_icon_path(unit_type, 0)), UnitData.get_unit_cost(unit_type, 0), Vector2(width, 56))
 		button.pressed.connect(_request_field_recruit.bind(unit_type))
+		_add_field_build_hint(button, unit_type)
 		_field_tiles[unit_type] = button
 	# Between Warrior and Archer, Levy misses all four old recruit centers.
 	row.move_child(_field_levy, 1)
@@ -712,6 +718,72 @@ func _build_field_recruit() -> void:
 	row.add_child(close)
 	_build_field_rally()
 	_build_field_advice()
+	_field_build = _button("", "PlaceFieldProducer", 216)
+	add_child(_field_build)
+	KingdomTheme.apply_primary(_field_build)
+	_field_build.add_theme_color_override("font_disabled_color", KingdomTheme.PARCHMENT)
+	_field_build.hide()
+	_field_build.pressed.connect(_request_field_build)
+	_guard_field_build(_field_build)
+
+
+func _add_field_build_hint(train: Button, unit_type: int) -> void:
+	# A missing producer owns a different contact from its paid recruit. Never
+	# reinterpret a held training press as a build request (or vice versa).
+	var hint := Button.new()
+	hint.name = "PlanProducer"
+	hint.focus_mode = Control.FOCUS_NONE
+	hint.icon = CommandIcons.get_icon("build")
+	hint.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hint.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	hint.add_theme_constant_override("icon_max_width", 14)
+	var clear := StyleBoxEmpty.new()
+	clear.set_content_margin_all(5)
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		hint.add_theme_stylebox_override(state, clear)
+		hint.add_theme_color_override("icon_" + state + "_color", KingdomTheme.GOLD)
+	hint.tooltip_text = "Show cost to build %s at home" % FIELD_ROLES[unit_type]
+	hint.accessibility_name = hint.tooltip_text
+	train.add_child(hint)
+	hint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hint.pressed.connect(_show_field_build.bind(unit_type))
+	_guard_field_build(hint)
+
+
+func _guard_field_build(button: Button) -> void:
+	var hold := HUDHoldControl.attach_to(button, self, Callable(), func() -> Array:
+		return [_surface, _field_build_role, button.disabled, button.text])
+	hold.hold_enabled = false
+	hold.ownership_started.connect(func(_contact: int) -> void: world_gesture_cancel_requested.emit())
+	_field_build_holds.append(hold)
+
+
+func _show_field_build(unit_type: int) -> void:
+	if _surface == "recruit" and _field_tiles[unit_type].get_node("PlanProducer").is_visible_in_tree():
+		_field_build_role = unit_type
+		_refresh_field_recruit()
+
+
+func _refresh_field_build() -> void:
+	if _field_build_role < 0:
+		return
+	var offer: Dictionary = field_build_offer.call(_field_build_role)
+	if offer.is_empty():
+		_field_build_role = -1
+		_field_build.hide()
+		return
+	var title: String = FIELD_ROLES[_field_build_role]
+	var ready: bool = offer.blocker.is_empty()
+	var copy := "Place %s at home\n%s · Pay on Build" % [title, offer.price] if ready else "%s · %s\n%s" % [title, offer.price, offer.blocker]
+	_field_build.disabled = not ready
+	if _field_build.text != copy:
+		CommandIcons.apply(_field_build, "build", copy, copy)
+	_field_build.show()
+
+
+func _request_field_build() -> void:
+	if _surface == "recruit" and _field_build_role >= 0 and _field_build.is_visible_in_tree() and not _field_build.disabled:
+		field_build_requested.emit(_field_build_role, _field_build.get_global_rect())
 
 
 func _build_field_advice() -> void:
@@ -750,8 +822,9 @@ func _refresh_field_advice() -> void:
 		for unit_type: int in _field_tiles:
 			_field_tiles[unit_type].get_node("CounterOutline").visible = unit_type == role
 		_field_advice_role = role
-	_field_advice.visible = role in _field_tiles
+	_field_advice.visible = role in _field_tiles and not _field_build.visible
 	if not _field_advice.visible:
+		_layout_field_advice()
 		return
 	var own := GameManager.get_player_civilization(0)
 	var enemy := GameManager.get_player_civilization(1)
@@ -763,9 +836,10 @@ func _refresh_field_advice() -> void:
 
 
 func _layout_field_advice() -> void:
-	if not _field_advice.visible:
+	var control: Control = _field_build if _field_build.visible else _field_advice
+	if not control.visible:
 		return
-	var extent := _field_advice.get_combined_minimum_size()
+	var extent := control.get_combined_minimum_size()
 	extent.x = maxf(extent.x, _field_rally.size.x)
 	var paid := _field_recruit.get_rect()
 	var rally := _field_rally.get_rect()
@@ -776,9 +850,9 @@ func _layout_field_advice() -> void:
 		origin.y = paid.end.y + 4.0
 	var center := get_viewport_rect().get_center()
 	if absf(origin.y + extent.y * 0.5 - center.y) < 36.0:
-		origin.x = minf(origin.x, center.x - extent.x - 36.0)
-	_field_advice.size = extent
-	_field_advice.position = origin.round()
+		origin.x = maxf(_field_safe_rect.position.x, minf(origin.x, center.x - extent.x - 36.0))
+	control.size = extent
+	control.position = origin.round()
 
 
 func _build_field_rally() -> void:
@@ -888,7 +962,7 @@ func has_field_producer(unit_type: int) -> bool:
 func _field_offer(unit_type: int) -> Dictionary:
 	# Producers arrive in player building order. Comparing strictly preserves
 	# the first on a tie. Check live queues again when the contact is released.
-	var offer := {"building": null, "blocker": "Build " + FIELD_ROLES[unit_type], "paid": 0, "progress": -1.0}
+	var offer := {"building": null, "missing": true, "blocker": "Build " + FIELD_ROLES[unit_type], "paid": 0, "progress": -1.0}
 	var shortest: int = ProductionQueue.MAX_QUEUE_SIZE + 1
 	for producer: Dictionary in _snapshot.get("producers", []):
 		if not producer.military or unit_type not in producer.trainable or not is_instance_valid(producer.building):
@@ -896,6 +970,7 @@ func _field_offer(unit_type: int) -> Dictionary:
 		var building: BuildingBase = producer.building
 		if building.player_owner != 0 or building.is_queued_for_deletion() or building.state == BuildingBase.State.DESTROYED:
 			continue
+		offer.missing = false
 		if building.state != BuildingBase.State.ACTIVE:
 			if offer.building == null:
 				offer.blocker = "under construction"
@@ -916,6 +991,7 @@ func _field_offer(unit_type: int) -> Dictionary:
 
 
 func _refresh_field_recruit() -> void:
+	_refresh_field_build()
 	_refresh_field_advice()
 	if _field_rally_until_msec >= 0 and Time.get_ticks_msec() >= _field_rally_until_msec:
 		_field_rally_until_msec = -1
@@ -934,6 +1010,13 @@ func _refresh_field_recruit() -> void:
 		if status in ["Build Barracks", "Build Workshop"]:
 			status = status.replace("Build ", "+ ")
 		ACTION_TILE.set_status(button, status)
+		var missing: bool = offer.missing and field_build_offer.is_valid()
+		button.get_node("PlanProducer").visible = missing
+		var label := button.get_node_or_null("TileStatus") as Label
+		if label != null:
+			var color := KingdomTheme.GOLD if missing else KingdomTheme.RUST.lightened(0.25)
+			if label.get_theme_color("font_color") != color:
+				label.add_theme_color_override("font_color", color)
 		CommandIcons.set_badge(button, str(offer.paid) if offer.paid > 0 else "")
 		FieldStyle.production_meter(button, offer.progress)
 
@@ -1239,6 +1322,10 @@ func set_surface(surface: String) -> void:
 		_field_rally.visible = surface == "recruit"
 		if surface != "recruit":
 			_levy_hold.cancel_gesture("tray_closed")
+			for hold: HUDHoldControl in _field_build_holds:
+				hold.cancel_gesture("tray_closed")
+			_field_build_role = -1
+			_field_build.hide()
 			_field_advice.hide()
 	_economy.visible = surface == "economy"
 	_army.visible = surface == "army"
@@ -2107,6 +2194,8 @@ func get_visible_bounds() -> Array[Rect2]:
 		bounds.append_array(_levy_hold.get_visible_bounds())
 		if _field_advice.visible:
 			bounds.append(_field_advice.get_global_rect())
+		if _field_build.visible:
+			bounds.append(_field_build.get_global_rect())
 	if panel.is_visible_in_tree():
 		bounds.append(panel.get_global_rect())
 	return bounds
