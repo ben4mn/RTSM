@@ -3,12 +3,16 @@ extends "res://tools/test_attack_drag.gd"
 ## staged Scout and a visible enemy to distinguish Move from target picking.
 
 var _moves: Array[Vector2i] = []
+var _completed_steps: Array[String] = []
 
 
 func _run() -> void:
-	AudioManager.set_all_enabled(false)
+	# Disable the music decks as well as muting the master bus.
+	GameManager.audio_enabled = false
+	AudioManager.apply_preferences()
 	SoloSave.set_process(false)
 	Input.emulate_mouse_from_touch = true
+	var completed_profiles: Array[String] = []
 	for phone: Vector2i in [Vector2i(667, 375), Vector2i(844, 390)]:
 		await _set_up_match(phone)
 		get_window().content_scale_size = phone
@@ -31,6 +35,7 @@ func _run() -> void:
 		_main._on_minimap_clicked(worker.global_position)
 		await _frames(4)
 		_expect(_map.is_entity_visible_to_player(enemy, 0), "enemy inside ordinary friendly vision")
+		_completed_steps.clear()
 		await _check_move([scout], enemy)
 		Input.emulate_mouse_from_touch = false
 		await _check_move([scout, second], worker)
@@ -38,7 +43,10 @@ func _run() -> void:
 		await _check_interruptions(scout, second, worker)
 		await _check_scout_info(scout)
 		_expect(_targets.is_empty() and _moves.is_empty(), "no extra moves or attack-moves")
+		if _completed_steps == ["single", "group", "interruptions", "info"]:
+			completed_profiles.append(_profile)
 		await _tear_down_match()
+	_expect(completed_profiles == ["667x375", "844x390"], "both Scout portrait profiles completed all steps")
 	for failure: String in _failures:
 		push_error("[FAIL] scout_portrait: " + failure)
 	if _failures.is_empty():
@@ -71,6 +79,7 @@ func _check_move(scouts: Array[Node2D], target: UnitBase) -> void:
 	_moves.clear()
 	_assert_clear("Scout Move")
 	_main._stop_selected_units()
+	_completed_steps.append("single" if scouts.size() == 1 else "group")
 
 
 func _check_interruptions(scout: UnitBase, second: UnitBase, worker: UnitBase) -> void:
@@ -109,6 +118,7 @@ func _check_interruptions(scout: UnitBase, second: UnitBase, worker: UnitBase) -
 	_expect(not _portrait.get_node("MoveHint").visible, "worker mix has no Move hint")
 	await _contact_drag(_portrait.get_global_rect().get_center(), field)
 	_assert_clear("worker mix")
+	_completed_steps.append("interruptions")
 
 
 func _check_scout_info(scout: UnitBase) -> void:
@@ -123,3 +133,4 @@ func _check_scout_info(scout: UnitBase) -> void:
 	await _frames(3)
 	_expect(_centers == centers + 1 and _selection.selected == [scout], "double tap centers exactly once")
 	_assert_clear("Scout center")
+	_completed_steps.append("info")
