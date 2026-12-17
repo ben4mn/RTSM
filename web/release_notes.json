@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-woodcutters",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.13",
+      "title": "Fewer trips for wood",
+      "summary": "Woodcutters can bring back fuller loads from distant forests.",
+      "changes": [
+        "After felling a small tree far from camp, villagers can keep chopping at a neighboring tree if the route looks safe.",
+        "If you’re on an older version, refresh the game before playing online."
+      ]
+    },
+    {
       "id": "2026-12-16-rally-recruits",
       "date": "2026-12-16",
       "version": "0.5.0-beta.12",
