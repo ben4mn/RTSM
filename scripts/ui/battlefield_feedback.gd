@@ -287,10 +287,28 @@ func _set_card_copy(button: Button, index: int, target: String, age: int, losses
 	button.text = heading + "\n" + detail
 
 
+## A modal shield can own the contact without forwarding input through the HUD.
+## Use the same down location and lifetime check as a native card press.
+func capture_front_tap(point: Vector2) -> Callable:
+	for index: int in mini(fronts.size(), _buttons.size()):
+		var button := _buttons[index]
+		if button.is_visible_in_tree() and button.get_global_rect().has_point(point):
+			var held := _capture_front(index)
+			return func(release: Vector2) -> bool:
+				if not button.is_visible_in_tree() or not button.get_global_rect().has_point(release):
+					return false
+				return _visit_front(held)
+	return Callable()
+
+
+func _capture_front(index: int) -> Dictionary:
+	var front: Dictionary = fronts[index]
+	return {"front": front, "position": front["position"]}
+
+
 func _hold_front(index: int) -> void:
 	if index < fronts.size():
-		var front: Dictionary = fronts[index]
-		_held_fronts[index] = {"front": front, "position": front["position"]}
+		_held_fronts[index] = _capture_front(index)
 	if _hud.has_signal("world_gesture_cancel_requested"):
 		_hud.emit_signal("world_gesture_cancel_requested")
 
@@ -302,16 +320,22 @@ func _check_cancel(event: InputEvent, index: int) -> void:
 
 
 func _view_front(index: int) -> void:
-	if GameManager.current_state != GameManager.GameState.PLAYING or index >= fronts.size():
+	if index >= fronts.size():
 		return
 	# A third raid can reorder the lane under a finger. Preserve the down
 	# location; an activation without a pointer uses the current card.
-	var held: Dictionary = _held_fronts.get(index, {})
-	var front: Dictionary = held.get("front", fronts[index])
-	if held.get("canceled", false) or GameManager.game_time - float(front["last_hit"]) > FRONT_LIFETIME:
-		return
+	_visit_front(_held_fronts[index] if index in _held_fronts else _capture_front(index))
+
+
+func _visit_front(held: Dictionary) -> bool:
+	var front: Dictionary = held["front"]
+	if GameManager.current_state != GameManager.GameState.PLAYING or held.get("canceled", false):
+		return false
+	if GameManager.game_time - float(front["last_hit"]) > FRONT_LIFETIME:
+		return false
 	_hud.call("close_secondary_surface")
-	_focus.call(held.get("position", front["position"]))
+	_focus.call(held["position"])
+	return true
 
 
 func get_visible_bounds() -> Array[Rect2]:
