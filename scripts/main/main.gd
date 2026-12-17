@@ -926,6 +926,56 @@ func _dispatch_sacred_march() -> int:
 	return _on_touch_attack_move_command(game_map.world_to_tile(game_map.sacred_site.global_position))
 
 
+func _on_select_half_requested(revision: int) -> void:
+	var selection: SelectionManager = game_map.selection_mgr
+	if GameManager.current_state != GameManager.GameState.PLAYING or _placement_active \
+			or selection.unit_command_armed or selection.touch_area_selection_armed or _current_unit_command_mode() != "smart" \
+			or revision != _selection_context_revision or selection.selected.size() < 2:
+		return
+	var total := selection.selected.size()
+	var wing := _balanced_half(selection.selected)
+	if wing.is_empty():
+		return
+	selection.select_many(wing)
+	hud.report_selected_half(wing.size(), total - wing.size())
+
+
+func _balanced_half(roster: Array[Node2D]) -> Array[Node2D]:
+	var ranked: Array[UnitBase] = []
+	var counts: Dictionary = {}
+	var inside: Dictionary = {}
+	var site: Node2D = game_map.sacred_site
+	var radius: float = site.get_capture_radius_world() if is_instance_valid(site) else 0.0
+	for unit: Variant in roster:
+		# A casualty can arrive before SelectionManager's next cleanup. Wait
+		# for a fresh tap on the updated count instead of silently substituting.
+		if not _is_live_owned_fighter(unit) or unit.unit_type == UnitData.UnitType.VILLAGER or unit.current_state == UnitBase.State.GARRISONED:
+			return []
+		ranked.append(unit)
+		counts[unit.unit_type] = int(counts.get(unit.unit_type, 0)) + 1
+		if radius > 0.0 and unit.global_position.distance_to(site.global_position) <= radius:
+			inside[unit] = true
+	ranked.sort_custom(func(a: UnitBase, b: UnitBase) -> bool:
+		if inside.has(a) != inside.has(b):
+			return not inside.has(a)
+		var health_a := a.hp / a.max_hp
+		var health_b := b.hp / b.max_hp
+		return health_a > health_b if health_a != health_b else a.get_instance_id() < b.get_instance_id())
+	# Take one per pair of each type. Fill remaining places from odd roles
+	# in the same priority order, leaving the extra fighter behind.
+	var wing: Array[Node2D] = []
+	var extras: Array[Node2D] = []
+	for unit: UnitBase in ranked:
+		var left: int = counts[unit.unit_type]
+		if left >= 2:
+			wing.append(unit)
+		elif left == 1:
+			extras.append(unit)
+		counts[unit.unit_type] = maxi(0, left - 2)
+	wing.append_array(extras.slice(0, floori(roster.size() * 0.5) - wing.size()))
+	return wing
+
+
 func _fall_back_home() -> BuildingBase:
 	# Starting town first, then the oldest surviving expansion. Training,
 	# research and custom rallies never change which town the order means.
@@ -3239,6 +3289,7 @@ func _setup_hud() -> void:
 	hud.find_army_pressed.connect(_find_army)
 	hud.unit_move_requested.connect(_arm_move_command)
 	hud.unit_fall_back_requested.connect(_on_unit_fall_back_requested)
+	hud.select_half_requested.connect(_on_select_half_requested)
 	hud.unit_attack_move_requested.connect(_arm_attack_move_command)
 	hud.unit_patrol_requested.connect(_arm_patrol_command)
 	hud.unit_stop_requested.connect(_stop_selected_units)
