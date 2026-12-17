@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-kingdom-choice",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.43",
+      "title": "Choose your army at a glance",
+      "summary": "See the French Chevalier, English Longbow and Mongol Outrider side by side before you pick a kingdom.",
+      "changes": [
+        "Tap a soldier to compare the kingdom’s advantage and tradeoff.",
+        "Open Abilities for exact combat bonuses, unique research and each village’s story."
+      ]
+    },
+    {
       "id": "2026-12-17-home-forage",
       "date": "2026-12-17",
       "version": "0.5.0-beta.42",
