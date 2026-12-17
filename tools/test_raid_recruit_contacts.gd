@@ -45,17 +45,20 @@ func _run() -> void:
 	_main._show_under_attack_alert("Town Center", home)
 	_main._show_under_attack_alert("Villager", home + Vector2(800, 0))
 	await _frames(4)
-	# Finish the bell's queued layout synchronously. No frame waits between
-	# retiring the old bounds and dispatching the press against the 300 ms guard.
+	# The bell shifts the cards before their shorter labels finish resizing.
+	# Refresh on the first frame that clears Levy, then press without waiting
+	# out any of the real 300 ms protection for the previous card bounds.
 	var card: Button = feedback._buttons[1]
-	var wide := card.get_global_rect()
 	director._offer_raid_prompt()
-	var shifted := card.get_global_rect()
-	feedback._lane.notification(Container.NOTIFICATION_SORT_CHILDREN)
+	var wide := card.get_global_rect()
+	for frame: int in 4:
+		await _frames(1)
+		if not card.get_global_rect().has_point(point):
+			break
 	feedback._refresh()
 	var narrow := card.get_global_rect()
 	_expect(feedback.has_response(Garrison.RESPONSE_BELL) and narrow.size.x < wide.size.x, "the bell narrows the second alert")
-	_expect((wide.has_point(point) or shifted.has_point(point)) and not narrow.has_point(point), "second alert clears Levy at %s from %s / %s to %s" % [point, wide, shifted, narrow])
+	_expect(wide.has_point(point) and not narrow.has_point(point), "second alert clears Levy at %s from %s to %s" % [point, wide, narrow])
 	_expect(feedback._is_retired_target(point) and levy.get_global_rect().has_point(point), "the live Levy center lies under the previous alert width")
 	await _contact(point, true)
 	_expect(queue.queue.is_empty() and not feedback._blocked_contacts.has(-1), "fresh press reaches the live control without spending")
