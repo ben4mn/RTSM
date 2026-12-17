@@ -74,7 +74,10 @@ var _calm: Dictionary = {}  # unit instance id -> {"hp": float, "quiet": float}
 var _next_pulse: Dictionary = {}  # instance id -> game time of the next "+"
 var _replica_hp: Dictionary = {}  # client only: instance id -> last seen hp
 var _marks: Array[HealMark] = []
-var _raid_target: WeakRef = null
+# The same spot changes from Ring bell to All clear. Absorb a second tap
+# even when the simulation is sped up or awaiting a server snapshot.
+const BELL_REPEAT_MSEC: int = 450
+var _next_bell_tap_msec: int = 0
 var _selection_hooked: bool = false
 const OFFER_WINDOW_MSEC: int = 400
 var _recent_soldiers: Array[WeakRef] = []
@@ -715,14 +718,21 @@ static func _perform_context_action(building: BuildingBase, _player_id: int, act
 	return "Action unavailable"
 
 
-static func request_bell(match_main: Node, town_center: BuildingBase) -> void:
-	## One-tap shortcut under the raid alert card.
-	if not is_instance_valid(town_center) or town_center.player_owner != 0:
+static func request_bell(match_main: Node, town_center: BuildingBase, clearing: bool = false) -> void:
+	## The shortcut always requests the action the player saw at touch-down.
+	if not accepts(town_center) or town_center.player_owner != 0 or town_center.bell_active != clearing:
+		return
+	if town_center.building_type != BuildingData.BuildingType.TOWN_CENTER:
+		return
+	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return
 	if NetworkSession.is_client():
-		if not town_center.bell_active:
-			NetworkSession.send_command("bell", {"target": NetworkSession.entity_id(town_center)})
-	elif not town_center.bell_active and GameManager.current_state == GameManager.GameState.PLAYING:
+		var id: int = NetworkSession.entity_id(town_center)
+		if id > 0:
+			NetworkSession.send_command("bell", {"target": id})
+	elif clearing:
+		release(town_center)
+	else:
 		ring(town_center)
 	if is_instance_valid(match_main) and match_main.has_method("_on_selection_changed") and is_instance_valid(match_main.get("game_map")):
 		match_main.call("_on_selection_changed", match_main.game_map.selection_mgr.selected)
@@ -1065,32 +1075,65 @@ func _pulse(source: Object, world_position: Vector2) -> void:
 	mark.start(world_position)
 
 
+func _raid_prompt_target(feedback: Node) -> BuildingBase:
+	# A fresh raid near a silent bell takes priority over returning workers.
+	var ringing: BuildingBase = null
+	var silent: Array[BuildingBase] = []
+	for entry: Variant in main._player_buildings[0]:
+		if not accepts(entry):
+			continue
+		var town := entry as BuildingBase
+		if town.player_owner != 0 or town.building_type != BuildingData.BuildingType.TOWN_CENTER or town.is_queued_for_deletion():
+			continue
+		if not town.bell_active:
+			silent.append(town)
+		elif ringing == null:
+			ringing = town
+	for raid_position: Vector2 in feedback.call("get_live_raid_positions", RAID_SHORTCUT_SECONDS):
+		for town: BuildingBase in silent:
+			if tile_distance(town, raid_position) <= BELL_RADIUS_TILES:
+				return town
+	return ringing
+
+
 func _offer_raid_prompt() -> void:
-	## One-tap "Ring town bell" under the RAID alert cards (the alert lane's
-	## response hook): offered while a raid front is live within bell range of a
-	## silent Town Center, withdrawn as soon as that stops being true.
 	var feedback: Node = main.get("_battlefield_feedback") as Node
 	if not is_instance_valid(feedback) or not feedback.has_method("offer_response"):
 		return
-	var target: BuildingBase = null
-	for raid_position: Vector2 in feedback.call("get_live_raid_positions", RAID_SHORTCUT_SECONDS):
-		for entry: Variant in main._player_buildings[0]:
-			if accepts(entry) and (entry as BuildingBase).building_type == BuildingData.BuildingType.TOWN_CENTER and not (entry as BuildingBase).bell_active 					and tile_distance(entry as BuildingBase, raid_position) <= BELL_RADIUS_TILES:
-				target = entry as BuildingBase
-				break
-		if target != null:
-			break
-	if target == null:
+	var town: BuildingBase = _raid_prompt_target(feedback)
+	if town == null:
 		feedback.call("withdraw_response", RESPONSE_BELL)
 		return
-	_raid_target = weakref(target)
-	feedback.call("offer_response", RESPONSE_BELL, "Ring bell", _icon(ICON_BELL), _on_raid_button_pressed, "Ring the town bell: villagers near the Town Center shelter inside and add arrows.")
+	var action: Callable = _on_raid_button_pressed.bind(weakref(town), town.bell_active)
+	# The lane consumes a response on release. During the repeat window
+	# re-offer it without issuing another order, even if the tap was held.
+	if Time.get_ticks_msec() < _next_bell_tap_msec:
+		action = _offer_raid_prompt
+	if not town.bell_active:
+		feedback.call("offer_response", RESPONSE_BELL, "Ring bell", _icon(ICON_BELL), action, "Ring the town bell: villagers near the Town Center shelter inside and add arrows.")
+		return
+	# Replicas have only a total, never label it as a villager count.
+	var inside: int = count(town)
+	var hint: String = "Send villagers back to work. Soldiers stay inside."
+	if town.has_meta("network_garrison"):
+		hint += " Count includes soldiers."
+	else:
+		inside -= _soldiers_inside(town)
+		hint += " Count shows sheltered villagers."
+	feedback.call("offer_response", RESPONSE_BELL, "All clear\n%d inside" % inside, null, action, hint, true)
 
 
-func _on_raid_button_pressed() -> void:
-	var target: BuildingBase = _raid_target.get_ref() as BuildingBase if _raid_target != null else null
-	if is_instance_valid(target):
-		request_bell(main, target)
+func _on_raid_button_pressed(town_ref: WeakRef, clearing: bool) -> void:
+	# The lane captures this action on contact. Recheck both the exact centre
+	# and intended direction in case of an auto-clear or a new raid mid-tap.
+	var town: BuildingBase = town_ref.get_ref() as BuildingBase
+	var feedback: Node = main.get("_battlefield_feedback") as Node
+	if not is_instance_valid(feedback) or GameManager.current_state != GameManager.GameState.PLAYING:
+		return
+	if town != null and town.bell_active == clearing and _raid_prompt_target(feedback) == town:
+		_next_bell_tap_msec = Time.get_ticks_msec() + BELL_REPEAT_MSEC
+		request_bell(main, town, clearing)
+	_offer_raid_prompt()
 
 
 static func _refresh_badge(building: BuildingBase) -> void:
