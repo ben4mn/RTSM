@@ -62,6 +62,12 @@ func _scout_journey() -> void:
 		var hint: Label = _hud.find_child("ScoutOrdersHint", true, false)
 		_expect(not is_instance_valid(hint) or not hint.is_visible_in_tree(), "no Scout-only guidance on armed selections")
 		_expect(_hud.get("_unit_stance_button").is_visible_in_tree(), "stance returns for armed units")
+		var orders: String = _hud.get("_more_hold").get_info().body
+		_expect("Attack-move" in orders and "Stance" in orders, "combat guidance returns for armed selections")
+		if chosen.size() == 1:
+			_expect("Stance: " in orders and "Range 1 tile" in orders, "Warrior keeps combat stats")
+		else:
+			_expect("Scout ×1" in orders and "Warrior ×1" in orders, "mixed inspection shows both roles")
 		await _button(_hud.get("_unit_attack_move_button"))
 		_expect(_main.get("_attack_move_command_armed"), "armed groups retain attack-move")
 		_main.call("_clear_armed_unit_commands")
@@ -96,6 +102,18 @@ func _check_tile(tile: Button, count: int, price: int, blocked: bool) -> void:
 
 func _scout_orders(scouts: Array[Node2D], tag: String) -> void:
 	_selection.select_many(scouts)
+	await _button(_hud.get("_selection_info_button"))
+	var body: String = _hud.get("_info_body").text
+	_expect(_hud.get_secondary_surface_name() == "info" and body == _hud.get("_more_hold").get_info().body, "portrait and More describe the same Scouts")
+	var health := "Health " if scouts.size() == 1 else "Combined health "
+	var order := "Current order: " if scouts.size() == 1 else "First unit order: "
+	_expect(health in body and "Armor " in body and order in body, "Scout health, armor and order")
+	_expect("Wide vision" in body and "capture or contest" in body and "fighter must guard" in body, "Scout vision and capture limits")
+	_expect("Move" in body and "Patrol" in body and "Stop" in body, "Scout orders explained")
+	for combat_hint: String in ["stance", "aggressive", "range ", "attack-move"]:
+		_expect(not body.to_lower().contains(combat_hint), "Scout inspection omits " + combat_hint)
+	await _capture(tag + "-info")
+	await _button(_hud.get("_info_panel").find_child("InfoCloseButton", true, false))
 	await _button(_hud.get("_unit_more_button"))
 	var panel: Control = _hud.get("_advanced_command_panel")
 	var hint := panel.find_child("ScoutOrdersHint", true, false) as Label

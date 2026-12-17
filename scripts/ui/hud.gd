@@ -1585,7 +1585,7 @@ func _create_unit_command_buttons() -> void:
 	$Root.add_child(_unit_recruit_button)
 	CommandIcons.apply_labeled(_unit_recruit_button, "army", _unit_recruit_button.tooltip_text, "Recruit +")
 	FieldStyle.soften(_unit_recruit_button, 12, true)
-	_unit_more_button = _make_unit_command_button("UnitMoreButton", "More", "Stop, Patrol and Stance")
+	_unit_more_button = _make_unit_command_button("UnitMoreButton", "More", "More orders")
 	_unit_more_button.toggle_mode = true
 	_unit_more_button.focus_mode = Control.FOCUS_ALL
 	_unit_more_button.pressed.connect(_on_unit_more_pressed)
@@ -3598,14 +3598,16 @@ func _unit_selection_information(selected_type: int, unit_stats: Dictionary, cou
 			stats.append(("Base attack %d" if stats_are_base else "Attack %d") % int(unit_stats.damage))
 		if unit_stats.has("armor"):
 			stats.append(("Base armor %d" if stats_are_base else "Armor %d") % int(unit_stats.armor))
-		if unit_stats.has("range"):
+		if _selection_is_scout:
+			stats.append("Wide vision")
+		elif unit_stats.has("range"):
 			var attack_range: int = int(unit_stats.range)
 			stats.append("Range %d %s" % [attack_range, "tile" if attack_range == 1 else "tiles"])
 		if not stats.is_empty():
 			lines.append(" · ".join(stats))
 		if stats_are_base:
 			lines.append("Enemy research is not shown online.")
-		if unit_stats.has("stance"):
+		if not _selection_is_scout and unit_stats.has("stance"):
 			lines.append(("First unit stance: " if count > 1 else "Stance: ") + str(unit_stats.stance))
 		lines.append(("First unit order: " if count > 1 and not _selection_is_worker else "Current order: ") + _selection_action_text)
 		if not _selection_cargo_text.is_empty():
@@ -6259,23 +6261,21 @@ func _selection_information() -> Dictionary:
 	var lines: PackedStringArray = []
 	if not _selection_meter_information.is_empty():
 		lines.append(_selection_meter_information)
-	if _selection_kind == "unit" and _selection_is_scout:
-		lines.append("Scouts are unarmed and cannot attack. Keep them clear of enemies because they cannot fight back.")
-		if _unit_commands_authorized:
-			lines.append("Drag this portrait onto the field to move, even over a unit. Slide back to cancel.")
 	if _selection_kind == "unit" and not _selection_unit_information.is_empty():
 		lines.append(_selection_unit_information)
 	elif not selection_details.text.is_empty():
 		lines.append(selection_details.text)
 	if _selection_kind == "unit":
+		if _selection_is_scout:
+			lines.append("Scouts are unarmed and cannot attack. They can capture or contest the Sacred Site but cannot fight back. A fighter must guard it to score.")
+			if _unit_commands_authorized:
+				lines.append("Drag this portrait onto the field to move. Slide back to cancel. Tap the three dots for Move, Patrol or Stop.")
+			return {"title": _selection_full_name, "body": "\n\n".join(lines)}
 		if _sacred_army_count > 0:
 			lines.append("Drag this portrait onto the field to attack-move. Slide back to cancel.")
 		if _selection_is_worker:
 			lines.append("Hold a friendly Town Center or Resource Camp to queue a delivery. When no later destinations remain, a gathering worker returns to its previous resource. A fresh Move or Stop cancels that return.")
-		if _selection_is_scout:
-			lines.append("Scouts reveal the map and can capture or contest the Sacred Site.")
-		else:
-			lines.append("Arrow: Move to a destination. Sword: Attack-move; armed units fight on the way. A highlighted icon means the command is armed; tap it again to cancel.")
+		lines.append("Arrow: Move to a destination. Sword: Attack-move; armed units fight on the way. A highlighted icon means the command is armed; tap it again to cancel.")
 		lines.append("Up chevron: expand Stop, Stance and %s. Hold the chevron, slide to preview, release to choose; return to the center to cancel." % ("Patrol" if _unit_commands_have_military else "Idle workers"))
 	elif is_instance_valid(_selected_building_ref):
 		if _selected_building_ref is BuildingBase and (_selected_building_ref as BuildingBase).provides_food:
