@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-fall-back",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.22",
+      "title": "Fall back to town",
+      "summary": "Send fighters back to your Town Center without stopping to attack along the way.",
+      "changes": [
+        "Select only fighters, tap More, then choose Fall back to town.",
+        "Tap Army to select all fighters and keep the battlefield in view, even after giving an order. Scouts keep their own orders.",
+        "Tap Army again within a second or hold it to open recruiting and groups. With no fighters, one tap opens the panel."
+      ]
+    },
+    {
       "id": "2026-12-17-scout-a-camp",
       "date": "2026-12-17",
       "version": "0.5.0-beta.21",
