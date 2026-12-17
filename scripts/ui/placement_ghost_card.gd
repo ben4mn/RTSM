@@ -257,7 +257,11 @@ func _update_layout() -> void:
 	_row.reset_size()
 	var row_size: Vector2 = _row.get_combined_minimum_size()
 	_row.size = row_size
-	_row.position = _choose_position(footprint_rect, anchor_rect, row_size)
+	var slot := _choose_position(footprint_rect, anchor_rect, row_size)
+	if not slot.is_finite():
+		_row.visible = false
+		return
+	_row.position = slot
 
 
 func _foundation_screen_rect(anchor: Node2D) -> Rect2:
@@ -294,6 +298,11 @@ func _choose_position(footprint_rect: Rect2, art_rect: Rect2, row_size: Vector2)
 		Vector2(art_rect.end.x + GHOST_GAP, footprint_rect.get_center().y - row_size.y * 0.5),
 		Vector2(art_rect.position.x - GHOST_GAP - row_size.x, footprint_rect.get_center().y - row_size.y * 0.5),
 	]
+	# A remotely ordered Farm or House can be well outside the camera.
+	# Try its nearest screen edge too, subject to the same HUD exclusions.
+	if _repeat_type >= 0:
+		for index: int in candidates.size():
+			candidates.append(candidates[index].clamp(safe.position, safe.end - row_size))
 	for candidate: Vector2 in candidates:
 		var rect := Rect2(candidate, row_size)
 		if not safe.encloses(rect):
@@ -305,6 +314,10 @@ func _choose_position(footprint_rect: Rect2, art_rect: Rect2, row_size: Vector2)
 				break
 		if clear:
 			return candidate
+	# A repeat is optional. Keep the offer alive while the camera moves,
+	# but never take a minimap or command tap when all its slots are busy.
+	if _repeat_type >= 0:
+		return Vector2.INF
 	# Nothing is fully clear: stay just under the ghost, inside the screen.
 	var fallback: Vector2 = candidates[0]
 	fallback.x = clampf(fallback.x, safe.position.x, maxf(safe.position.x, safe.end.x - row_size.x))
