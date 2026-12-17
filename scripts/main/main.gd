@@ -76,6 +76,7 @@ var _patrol_command_armed: bool = false
 var _move_command_armed: bool = false
 var _attack_move_command_armed: bool = false
 var _selection_context_key: String = ""
+var _army_refresh_slots: Array[int] = []
 var _selection_context_revision: int = 0
 var _selection_has_fighters: bool = false
 var _last_playtest_sample_msec: int = 0
@@ -1270,7 +1271,11 @@ func _select_all_military(from_hud: bool = false) -> void:
 		if _is_live_owned_fighter(entry):
 			fighters.append(entry as Node2D)
 	if not fighters.is_empty():
+		# Only carry layout through this synchronous replacement. The old
+		# buttons and all their pending contacts still retire normally.
+		_army_refresh_slots = hud.get_army_chip_slots()
 		game_map.selection_mgr.select_many(fighters)
+		_army_refresh_slots.clear()
 		if preview and is_instance_valid(game_map.sacred_site):
 			_offer_sacred_march()
 	else:
@@ -2371,6 +2376,7 @@ func _on_selection_changed(selected_units: Array[Node2D]) -> void:
 					var role_type: int = (node as UnitBase).unit_type
 					role_counts[role_type] = int(role_counts.get(role_type, 0)) + 1
 			stats["role_counts"] = role_counts
+			stats["army_slots"] = _army_refresh_slots
 		if not mixed_selection and not (u is Villager):
 			# Enemy research is deliberately absent from client snapshots. Do not
 			# present locally absent (or stale) enemy bonuses as observed stats.
