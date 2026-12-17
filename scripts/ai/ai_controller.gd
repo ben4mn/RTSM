@@ -1918,6 +1918,25 @@ func _check_military_production() -> void:
 			if trains_done >= trains_allowed:
 				break
 
+	if trains_done == 0 and _is_under_pressure and int(resources.wood) < EmergencyLevy.WOOD_LIMIT:
+		_try_defensive_levy()
+
+
+func _try_defensive_levy() -> void:
+	# Only as a last defence. Keep one replacement worker's food and never
+	# displace planned age advances or spend through the Easy fighter limit.
+	if _saving_for_age_up or _timed_age_up_reserve_active or _needs_compact_worker_recovery() or not _has_easy_compact_fighter_room():
+		return
+	var worker_cost := UnitData.get_unit_cost(UnitData.UnitType.VILLAGER, player_id)
+	if ResourceManager.get_resource(player_id, "food") < EmergencyLevy.FOOD_COST + int(worker_cost.food):
+		return
+	if _get_fighting_units().size() >= 2 or _count_queued_military_units() > _count_queued_unit(UnitData.UnitType.SCOUT):
+		return
+	for barracks: BuildingBase in _get_buildings_of_type(BuildingData.BuildingType.BARRACKS):
+		if EmergencyLevy.blocked_reason(barracks, player_id).is_empty():
+			barracks.perform_context_action(player_id, EmergencyLevy.ACTION)
+			return
+
 
 func _try_train_from_building(building_type: int, unit_type: int) -> bool:
 	if unit_type not in [UnitData.UnitType.SCOUT, UnitData.UnitType.SIEGE] and not _has_easy_compact_fighter_room():
