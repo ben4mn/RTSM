@@ -119,22 +119,20 @@ func _apply_compact_layout() -> void:
 		safe_area = viewport_rect
 	var safe_end: Vector2 = safe_area.position + safe_area.size
 	var bottom_inset: float = maxf(0.0, viewport_size.y - safe_end.y)
-	var maximum_width: float = minf(SHEET_MAX_WIDTH, maxf(320.0, safe_area.size.x - SHEET_VIEWPORT_MARGIN * 2.0))
+	var sheet_width: float = minf(SHEET_MAX_WIDTH, maxf(320.0, safe_area.size.x - SHEET_VIEWPORT_MARGIN * 2.0))
 	var visible_count: int = _visible_card_count()
-	title_label.visible = viewport_size.y > 520.0 and maximum_width >= 590.0 and visible_count > 1
+	title_label.visible = viewport_size.y > 520.0 and sheet_width >= 590.0
 	title_label.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	var panel_padding: Vector2 = get_theme_stylebox("panel").get_minimum_size()
 	var margin: MarginContainer = $Margin
 	var horizontal_padding: float = panel_padding.x + float(margin.get_theme_constant("margin_left") + margin.get_theme_constant("margin_right"))
 	var vertical_padding: float = panel_padding.y + float(margin.get_theme_constant("margin_top") + margin.get_theme_constant("margin_bottom"))
-	var sheet_width: float = maximum_width
-	if visible_count == 1:
-		# The header sets the compact sheet width; its single building keeps the
-		# same card proportions as every other category.
-		sheet_width = minf(maximum_width, _header_minimum_width() + horizontal_padding)
+	# The header owns the width, even over a single card. Keep both the
+	# tabs and the actions at the right edge fixed when Defence opens.
+	var content_width: float = sheet_width - horizontal_padding
+	header.custom_minimum_size.x = content_width
 	# Keep every Castle unlock reachable without squeezing its card text.
 	# Narrow Army rows can scroll inside the sheet; other rows still fit.
-	var content_width: float = sheet_width - horizontal_padding
 	_card_width = maxf(80.0, minf(CARD_WIDTH, (content_width - CARD_GAP * float(visible_count - 1)) / float(visible_count)))
 	var needs_scroll: bool = _card_width * visible_count + CARD_GAP * (visible_count - 1) > content_width + 0.5
 	# Keep a five-card row scroll-capable even while it fits. Otherwise its old
@@ -143,9 +141,7 @@ func _apply_compact_layout() -> void:
 	scroll_container.accessibility_name = "%s buildings; swipe horizontally for more" % _active_category if needs_scroll else "%s buildings" % _active_category
 	scroll_container.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_sheet_height = vertical_padding + HEADER_HEIGHT + float(($Margin/VBox as VBoxContainer).get_theme_constant("separation")) + CARD_HEIGHT
-	# Keep the category tabs and first card under the same thumb. Defence
-	# can drop unused space at the right without shifting the row on open.
-	var sheet_left: float = safe_area.position.x + (safe_area.size.x - maximum_width) * 0.5
+	var sheet_left: float = safe_area.position.x + (safe_area.size.x - sheet_width) * 0.5
 	anchor_left = 0.5
 	anchor_top = 1.0
 	anchor_right = 0.5
@@ -154,7 +150,7 @@ func _apply_compact_layout() -> void:
 	offset_right = offset_left + sheet_width
 	offset_bottom = -bottom_inset - SHEET_BOTTOM_MARGIN
 	offset_top = offset_bottom - _sheet_height
-	custom_minimum_size = Vector2(sheet_width, _sheet_height)
+	custom_minimum_size = Vector2(0.0, _sheet_height)
 
 	grid.columns = visible_count
 	grid.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
@@ -173,16 +169,6 @@ func _visible_card_count() -> int:
 		if building_type in BUILDING_CATEGORIES.get(_active_category, []):
 			visible_count += 1
 	return maxi(1, visible_count)
-
-
-func _header_minimum_width() -> float:
-	var width: float = 0.0
-	var control_count: int = 0
-	for child: Node in header.get_children():
-		if child is Control and (child as Control).visible:
-			width += (child as Control).get_combined_minimum_size().x
-			control_count += 1
-	return width + float(header.get_theme_constant("separation") * maxi(0, control_count - 1))
 
 
 func set_safe_area_rect(safe_area: Rect2) -> void:
@@ -531,6 +517,8 @@ func _rebuild_grid() -> void:
 		btn.pressed.connect(_on_building_button_pressed.bind(building_type))
 		grid.add_child(btn)
 		_button_map[building_type] = btn
+		if building_type == BuildingData.BuildingType.WATCH_TOWER:
+			_add_tower_tip(btn, stats)
 		var hold: Node = preload("res://scripts/ui/hud_hold_control.gd").attach_to(btn, get_parent(), _build_info.bind(building_type), func() -> Variant: return building_type, _hold_safe_area)
 		hold.set("admission_provider", func() -> bool:
 			var hud_layer: Node = get_parent()
@@ -541,6 +529,27 @@ func _rebuild_grid() -> void:
 	_refresh_categories()
 	_refresh_affordability()
 	_refresh_touch_target_diagnostics()
+
+
+func _add_tower_tip(tower: Button, stats: Dictionary) -> void:
+	# Explain the lone Defence card without extending its touch target.
+	var tip := VBoxContainer.new()
+	tip.name = "TowerTip"
+	tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	tip.alignment = BoxContainer.ALIGNMENT_CENTER
+	tower.add_child(tip)
+	tip.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+	tip.offset_left = 16.0
+	tip.offset_right = 16.0
+	var heading := Label.new()
+	KingdomTheme.apply_heading(heading, 16)
+	heading.text = "Protect exposed workers"
+	tip.add_child(heading)
+	var reach := Label.new()
+	reach.add_theme_font_size_override("font_size", 14)
+	reach.add_theme_color_override("font_color", KingdomTheme.MUTED)
+	reach.text = "Fires within %d tiles  ·  Sees %d tiles" % [stats.attack_range, stats.vision_radius]
+	tip.add_child(reach)
 
 
 func _format_button_text(stats: Dictionary, age_locked: bool, building_type: int = -1) -> String:
