@@ -59,7 +59,8 @@ func _check_swapping_ranks() -> void:
 	var other := bows.get_global_rect()
 	_expect(target.end.x < other.position.x and cavalry.text == "×6" and bows.text == "×5", "larger contingent first")
 	_check_bounds([cavalry, bows])
-	print("CHIP_TARGET ", _profile, " Cavalry=", target, " Archers=", other)
+	var screen := get_viewport().get_final_transform()
+	print("CHIP_TARGET ", _profile, " window pixels Cavalry=", screen * target, " Archers=", screen * other)
 	await _button(_hud.get("_unit_recruit_button"))
 	await _frames(4)
 	if _overview.field_recruit_raised:
@@ -110,6 +111,7 @@ func _check_vanishing_roles() -> void:
 	var archer_rect := _chip(BOW).get_global_rect()
 	var lost := _chip(FOOT).get_global_rect()
 	await _touch(lost.get_center(), true)
+	_expect(_chip(FOOT).is_pressed(), "press reached infantry before both soldiers died")
 	for fighter: UnitBase in foot:
 		fighter.take_damage(10000)
 	await _frames(2)
@@ -118,17 +120,21 @@ func _check_vanishing_roles() -> void:
 	_expect(_chip(FOOT) == null or not _chip(FOOT).is_visible_in_tree(), "vacated slot has no hit target")
 	_expect(_chip(HORSE).get_global_rect() == cavalry_rect and _chip(BOW).get_global_rect() == archer_rect, "survivors keep their own slots")
 	await _touch(archer_rect.get_center(), true)
+	_expect(_chip(BOW).is_pressed(), "press reached archers before the last cavalry died")
 	horse.front().take_damage(10000)
 	await _frames(2)
+	_expect(_selection.selected == archers, "cleanup keeps exactly the archers before release: %s" % [_selection.selected])
 	await _touch(archer_rect.get_center(), false)
 	var row: Control = _hud.get("_selection_type_chips")
-	_expect(_requests.is_empty() and _selection.selected == archers, "automatic uniform selection cannot turn a held tap into map-wide selection")
+	_expect(_requests.is_empty(), "automatic uniform selection cannot turn a held tap into map-wide selection: %s" % [_requests])
+	_expect(_selection.selected == archers, "release keeps the surviving archers: %s" % [_selection.selected])
 	_expect(not is_instance_valid(row) or not row.is_visible_in_tree(), "last remaining role does not retain a grace chip")
 	var replacement := _spawn(HORSE, 1)
 	_selection.select_many(archers + replacement)
 	await _frames(3)
 	var point := _chip(BOW).get_global_rect().get_center()
 	await _touch(point, true)
+	_expect(_chip(BOW).is_pressed(), "press reached the old selection")
 	_selection.select_single(replacement.front())
 	_selection.select_many(archers + replacement)
 	await _frames(3)
@@ -140,6 +146,20 @@ func _check_vanishing_roles() -> void:
 	await _frames(2)
 	row = _hud.get("_selection_type_chips")
 	_expect(not is_instance_valid(row) or not row.is_visible_in_tree(), "second-tap window expires")
+
+	# A release can arrive before the first selection cleanup after a death.
+	_selection.select_many(archers + replacement)
+	await _frames(3)
+	point = _chip(BOW).get_global_rect().get_center()
+	_requests.clear()
+	await _touch(point, true)
+	_expect(_chip(BOW).is_pressed(), "press reached archers before same-frame release")
+	replacement.front().take_damage(10000)
+	_send_touch(point, false)
+	Input.flush_buffered_events()
+	await _frames(2)
+	_expect(_requests.is_empty() and _selection.selected == archers, "same-frame casualty and release cannot request a role")
+	_expect(_chip(BOW) == null, "same-frame casualty cannot arm a map-wide second tap")
 
 
 func _check_full_row() -> void:
@@ -156,18 +176,28 @@ func _check_full_row() -> void:
 
 func _check_bounds(chips: Array[Button]) -> void:
 	var safe: Rect2 = _hud.get_world_safe_rect()
+	var screen_safe := Rect2(Vector2.ZERO, Vector2(get_window().size))
+	if _synthetic_notch:
+		screen_safe = screen_safe.grow_individual(-44, 0, -44, -18)
 	var occupied: Array[Rect2] = _overview.get_visible_bounds()
 	occupied.append(_hud.selection_panel.get_global_rect())
 	occupied.append(_hud.minimap_bg.get_global_rect())
 	for chip: Button in chips:
 		var bounds := chip.get_global_rect()
 		_expect(chip.is_visible_in_tree() and not chip.disabled and safe.encloses(bounds) and bounds.size.x >= 48 and bounds.size.y >= 48, "safe role target " + str(bounds))
+		var screen_bounds := get_viewport().get_final_transform() * bounds
+		_expect(screen_safe.encloses(screen_bounds), "window target %s inside %s" % [screen_bounds, screen_safe])
 		for obstacle: Rect2 in occupied:
 			_expect(not obstacle.intersects(bounds), "%s clear of %s" % [bounds, obstacle])
 		occupied.append(bounds)
 
 
 func _touch(point: Vector2, pressed: bool) -> void:
+	_send_touch(point, pressed)
+	await _frames(2)
+
+
+func _send_touch(point: Vector2, pressed: bool) -> void:
 	if pressed:
 		_contact_id += 1
 	var event := InputEventScreenTouch.new()
@@ -175,4 +205,3 @@ func _touch(point: Vector2, pressed: bool) -> void:
 	event.position = get_viewport().get_final_transform() * point
 	event.pressed = pressed
 	Input.parse_input_event(event)
-	await _frames(2)

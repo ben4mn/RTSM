@@ -3348,6 +3348,13 @@ func _refresh_selection_type_chips() -> void:
 func _on_selection_type_chip_pressed(unit_type: int) -> void:
 	if _selection_type_chips == null or not _selection_type_chips.is_visible_in_tree():
 		return
+	if unit_type in _selection_roster:
+		# Input can precede SelectionManager's casualty cleanup for this frame.
+		# Resolve after processing, only if the original mixed row survived.
+		var row := _selection_type_chips
+		await get_tree().create_timer(0.0).timeout
+		if not is_instance_valid(row) or row != _selection_type_chips or not row.is_visible_in_tree():
+			return
 	if unit_type not in _selection_roster and (unit_type != _selection_chip_grace_type or Time.get_ticks_msec() >= _selection_chip_grace_until):
 		return
 	AudioManager.play_ui("button_click")
