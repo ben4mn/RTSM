@@ -34,6 +34,9 @@ var _ghost_art_rect: Rect2 = Rect2()
 var _terrain_layer: TileMapLayer = null
 var _last_invalid_feedback_msec: int = -10000
 var _suspended_world_inputs: Array[Dictionary] = []
+## Godot Web also sends each finger's pointermove as ordinary mouse motion.
+## Track HUD fingers here too, without granting them world input in _touch_points.
+var _held_touch_ids: Dictionary[int, bool] = {}
 var _touch_points: Dictionary = {}
 var _released_touch_inputs: Dictionary = {}
 var _touch_camera_gesture: bool = false
@@ -537,6 +540,7 @@ func cancel_placement() -> void:
 
 
 func cancel_touch_gesture() -> void:
+	_held_touch_ids.clear()
 	_touch_points.clear()
 	_released_touch_inputs.clear()
 	_touch_starts.clear()
@@ -551,7 +555,10 @@ func _input(event: InputEvent) -> void:
 	# unhandled input. Only clear ownership here: never move or confirm a ghost.
 	if active and event is InputEventScreenTouch and event.device != InputEvent.DEVICE_ID_EMULATION:
 		var touch := event as InputEventScreenTouch
-		if not touch.pressed:
+		if touch.pressed:
+			_held_touch_ids[touch.index] = true
+		else:
+			_held_touch_ids.erase(touch.index)
 			if _touch_points.has(touch.index):
 				_released_touch_inputs[touch.index] = _touch_camera_gesture
 				# This record belongs only to this input dispatch. A GUI-consumed
@@ -578,7 +585,7 @@ func _observe_input_mode(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed:
 		uses_touch = false
 		_real_pointer_seen = true
-	elif event is InputEventMouseMotion and (event as InputEventMouseMotion).relative != Vector2.ZERO:
+	elif event is InputEventMouseMotion and _held_touch_ids.is_empty() and event.relative != Vector2.ZERO:
 		uses_touch = false
 	if uses_touch == _uses_touch_input:
 		return
@@ -698,7 +705,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventMouseMotion:
-		if event.device == InputEvent.DEVICE_ID_EMULATION:
+		# Only a real mouse movement can switch out of touch mode above.
+		if event.device == InputEvent.DEVICE_ID_EMULATION or _uses_touch_input:
 			return
 		var motion := event as InputEventMouseMotion
 		# L2: no Place button waits at the bottom any more, so a found spot is
