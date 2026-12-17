@@ -641,7 +641,13 @@ func _refresh_affordability() -> void:
 			btn.modulate = Color.WHITE
 		else:
 			btn.modulate = Color(0.85, 0.85, 0.85, 1.0)
-		if building_type == _recommended_building_type and not btn.disabled:
+		# These are child controls, so the button's primary ink never reaches
+		# them. Reset both when the same card returns to a cloth background.
+		var recommended: bool = building_type == _recommended_building_type and not btn.disabled
+		var ink: Color = KingdomTheme.INK if recommended else Color.WHITE
+		btn.get_node("TileName").modulate = ink
+		btn.get_node("TileCosts").modulate = ink
+		if recommended:
 			KingdomTheme.apply_primary(btn)
 			# Recommendation colour must not change the common card shape.
 			for state: String in ["normal", "hover", "pressed"]:
