@@ -121,7 +121,19 @@ func _snapshot(data: Dictionary) -> void:
 
 func _ended(winner: int, reason: String) -> void:
 	print("ONLINE_TIMBER_RESULT slot=%d winner=%d reason=%s verified=%s" % [session.player_slot, winner, reason, verified])
-	quit(0 if verified and winner == 0 and reason == "Surrender" else 1)
+	call_deferred("_finish", 0 if verified and winner == 0 and reason == "Surrender" else 1)
+
+
+func _finish(code: int) -> void:
+	# Let the result alert release the mixer's playback references before exit.
+	root.get_node("AudioManager").stop_all()
+	paused = false
+	if is_instance_valid(current_scene):
+		current_scene.queue_free()
+		current_scene = null
+	await process_frame
+	await create_timer(0.15, true, false, true).timeout
+	quit(code)
 
 
 func _fail(message: String) -> void:
