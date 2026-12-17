@@ -33,8 +33,8 @@ func _choose_farm(recorded: bool) -> void:
 	var buildings: int = _main.get("_player_buildings")[0].size()
 	await _button(_hud.build_menu_button)
 	var anchors: Dictionary = {}
-	for category: String in tabs:
-		anchors[category] = tabs[category].get_global_rect()
+	for action: Button in [tabs.Economy, tabs.Army, tabs.Defence, menu.get("_info_button"), menu.get("cancel_button")]:
+		anchors[action] = action.get_global_rect()
 	var house: Button = menu.get("_button_map")[HOUSE]
 	var farm: Button = menu.get("_button_map")[FARM]
 	var first := house.get_global_rect()
@@ -45,12 +45,20 @@ func _choose_farm(recorded: bool) -> void:
 	await _capture("house")
 	await _button(card.cancel_button)
 	await _button(_hud.build_menu_button)
+	var again: Button = menu.get("_repeat_button")
+	anchors[again] = again.get_global_rect()
+	_check_tabs(menu, anchors, "Economy")
 	await _button(tabs.Army)
 	_check_tabs(menu, anchors, "Army")
 	await _button(tabs.Defence)
 	_check_tabs(menu, anchors, "Defence")
 	var tower: Button = menu.get("_button_map")[TOWER]
 	_expect(tower.get_global_rect().position.is_equal_approx(first.position), "Tower shares the first card origin")
+	var tip := tower.get_node_or_null("TowerTip") as Control
+	_expect(tip != null and tip.is_visible_in_tree() and menu.get("scroll_container").get_global_rect().encloses(tip.get_global_rect()) and not tower.get_global_rect().intersects(tip.get_global_rect()), "Tower tip fits beside the card")
+	if tip != null:
+		await _tap(tip.get_global_rect().get_center())
+		_expect(menu.is_visible_in_tree() and not card.is_build_visible(), "Tower tip does not start a preview")
 	await _button(tower)
 	_check_price(TOWER, "Tower", card)
 	await _capture("tower")
@@ -59,7 +67,7 @@ func _choose_farm(recorded: bool) -> void:
 	_check_tabs(menu, anchors, "Defence")
 	await _capture("defence")
 	var to_view := get_viewport().get_final_transform().affine_inverse()
-	var economy_point: Vector2 = to_view * Vector2(138, 265) if recorded else anchors.Economy.get_center()
+	var economy_point: Vector2 = to_view * Vector2(138, 265) if recorded else anchors[tabs.Economy].get_center()
 	var farm_point := to_view * Vector2(233, 322) if recorded else farm_slot.get_center()
 	await _tap(economy_point)
 	_check_tabs(menu, anchors, "Economy")
@@ -82,9 +90,8 @@ func _choose_farm(recorded: bool) -> void:
 
 func _check_tabs(menu: Control, anchors: Dictionary, expected: String) -> void:
 	_expect(menu.is_visible_in_tree() and menu.get("_active_category") == expected, "opened " + expected)
-	for category: String in anchors:
-		var button: Button = menu.get("_category_buttons")[category]
-		_expect(button.get_global_rect().is_equal_approx(anchors[category]), "%s stays fixed in %s" % [category, expected])
+	for button: Button in anchors:
+		_expect(button.is_visible_in_tree() and button.get_global_rect().is_equal_approx(anchors[button]), "%s stays fixed in %s" % [button.name, expected])
 
 
 func _check_price(kind: int, caption: String, card: PlacementGhostCard) -> void:
