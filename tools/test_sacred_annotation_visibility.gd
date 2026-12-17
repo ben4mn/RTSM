@@ -12,7 +12,11 @@ func _ready() -> void:
 
 
 func _run() -> void:
-	AudioManager.set_all_enabled(false)
+	GameManager.audio_enabled = false
+	AudioManager.apply_preferences()
+	# Compare only the annotation. Reduced motion snaps the fog texture to
+	# the live vision grid and stops cloud shadows drifting between frames.
+	GameManager.reduced_motion = true
 	output_dir = OS.get_environment("AOEM_CAPTURE_UX_DIR")
 	if output_dir.is_empty() or DisplayServer.get_name() == "headless":
 		push_error("Rendered annotation fixture requires AOEM_CAPTURE_UX_DIR and a native renderer")
@@ -38,6 +42,7 @@ func _profile(phone: Vector2i, interface_scale: float) -> void:
 	get_window().content_scale_factor = interface_scale
 	GameManager.selected_map_seed = 101
 	GameManager.selected_map_archetype = 1
+	GameManager.selected_match_mode = SkirmishData.MatchMode.STANDARD
 	GameManager.guided_opening_enabled = false
 	var main: Node2D = load("res://scenes/main/main.tscn").instantiate()
 	add_child(main)
@@ -56,6 +61,10 @@ func _profile(phone: Vector2i, interface_scale: float) -> void:
 	var worker: UnitBase = main.get("_player_units")[0][0]
 	var home: Vector2 = worker.global_position
 	site.set_process(false)
+	# Early neutral sites intentionally have no chip. Stage at scoring time
+	# so both neutral and owned sites must have a public status.
+	GameManager.game_time = SkirmishData.SACRED_VICTORY_WAKE_SECONDS
+	map.set_process(false)  # Disable pointer edge scrolling during each pair.
 	map.call("note_camera_interaction")
 	await _frames(4)
 	var middle: Vector2 = get_viewport().get_visible_rect().size * 0.5
@@ -73,6 +82,10 @@ func _profile(phone: Vector2i, interface_scale: float) -> void:
 		if phase == "owned-explored":
 			site.set("owning_player", 0)
 			site.set("state", 2)
+			site.set("capture_progress", 1.0)
+			site.call("_update_visuals")
+		# The site's clock and capture loop are frozen in this fixture.
+		site.call("_publish_status")
 		main.call("_update_fog_of_war")
 		main.call("_update_fog_entity_visibility")
 		var tile: Vector2i = map.call("world_to_tile", site.global_position)
