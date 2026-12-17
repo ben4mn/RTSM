@@ -7,6 +7,7 @@ signal confirm_requested()
 signal cancel_requested()
 signal repeat_requested(building_type: int, anchor: Node2D)
 
+const BUILD_MENU := preload("res://scripts/ui/build_menu.gd")
 const BUILD_WIDTH: float = 132.0
 const BUTTON_HEIGHT: float = 48.0
 const CANCEL_SIZE: float = 48.0
@@ -161,9 +162,12 @@ func _refresh_build_button() -> void:
 		var name_text: String = BuildingData.get_building_name(_building_type)
 		_style(_valid)
 		_dock.add_theme_stylebox_override("panel", _dock_style)
-		# Reserve the priced label even while explaining an obstacle or shortfall.
-		CommandIcons.apply(build_button, "check", "Build %s here (%s)" % [name_text, _cost_text(cost)], "Build  %s" % _cost_text(cost))
-		build_button.custom_minimum_size.x = maxf(BUILD_WIDTH, build_button.get_minimum_size().x)
+		# Repeat the card name where the player spends. A French Farm and a
+		# House both say 40W. Reserve both lines through obstacles and shortages.
+		var price := _cost_text(cost)
+		var caption := "Build %s\n%s" % [BUILD_MENU.tile_caption(name_text), price]
+		CommandIcons.apply(build_button, "check", "Build %s here (%s)" % [name_text, price], caption)
+		build_button.custom_minimum_size = Vector2(BUILD_WIDTH, BUTTON_HEIGHT).max(build_button.get_minimum_size())
 		if not _valid and _placement != null and _placement.is_valid_placement and not _placement.budget_shortfall.is_empty():
 			var missing := ResourceManager.get_missing_resources(0, cost)
 			CommandIcons.apply(build_button, "", "%s. %s. Keep this site or cancel." % [name_text, _reason], "Need " + _cost_text(missing))
@@ -174,7 +178,7 @@ func _refresh_build_button() -> void:
 		cancel_button.accessibility_name = cancel_button.tooltip_text
 	elif _repeat_type >= 0:
 		_dock.add_theme_stylebox_override("panel", _repeat_style)
-		build_button.custom_minimum_size.x = 112.0
+		build_button.custom_minimum_size = Vector2(112.0, BUTTON_HEIGHT)
 		var repeat_name: String = BuildingData.get_building_name(_repeat_type)
 		var affordable: bool = ResourceManager.can_afford(0, BuildingData.get_building_cost(_repeat_type, 0))
 		_style(false)

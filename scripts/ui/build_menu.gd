@@ -143,13 +143,15 @@ func _apply_compact_layout() -> void:
 	scroll_container.accessibility_name = "%s buildings; swipe horizontally for more" % _active_category if needs_scroll else "%s buildings" % _active_category
 	scroll_container.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_sheet_height = vertical_padding + HEADER_HEIGHT + float(($Margin/VBox as VBoxContainer).get_theme_constant("separation")) + CARD_HEIGHT
-	var sheet_center_x: float = safe_area.position.x + safe_area.size.x * 0.5
+	# Keep the category tabs and first card under the same thumb. Defence
+	# can drop unused space at the right without shifting the row on open.
+	var sheet_left: float = safe_area.position.x + (safe_area.size.x - maximum_width) * 0.5
 	anchor_left = 0.5
 	anchor_top = 1.0
 	anchor_right = 0.5
 	anchor_bottom = 1.0
-	offset_left = sheet_center_x - viewport_size.x * 0.5 - sheet_width * 0.5
-	offset_right = sheet_center_x - viewport_size.x * 0.5 + sheet_width * 0.5
+	offset_left = sheet_left - viewport_size.x * 0.5
+	offset_right = offset_left + sheet_width
 	offset_bottom = -bottom_inset - SHEET_BOTTOM_MARGIN
 	offset_top = offset_bottom - _sheet_height
 	custom_minimum_size = Vector2(sheet_width, _sheet_height)
@@ -562,11 +564,11 @@ func _format_button_text(stats: Dictionary, age_locked: bool, building_type: int
 
 
 ## Tile captions share the card's top edge with the age badge; keep them short.
-func _tile_caption(building_name: String) -> String:
+static func tile_caption(building_name: String) -> String:
 	return {"Trade Post": "Trade", "Town Center": "Town", "Watch Tower": "Tower", "Blacksmith": "Smithy"}.get(building_name, _compact_building_name(building_name))
 
 
-func _compact_building_name(building_name: String) -> String:
+static func _compact_building_name(building_name: String) -> String:
 	return {"Resource Camp": "Camp", "Archery Range": "Archery", "Siege Workshop": "Siege", "Town Center": "Town Center"}.get(building_name, building_name)
 
 
@@ -674,7 +676,7 @@ func _refresh_affordability() -> void:
 		btn.tooltip_text = _format_tooltip(stats, building_type)
 		btn.accessibility_name = btn.tooltip_text
 		_apply_card_style(btn)
-		ACTION_TILE.apply(btn, load(BuildingBase.get_sprite_texture_path(building_type, 0)), cost, Vector2(_card_width, CARD_HEIGHT), _tile_caption(String(stats.get("name", ""))))
+		ACTION_TILE.apply(btn, load(BuildingBase.get_sprite_texture_path(building_type, 0)), cost, Vector2(_card_width, CARD_HEIGHT), tile_caption(String(stats.get("name", ""))))
 		CommandIcons.set_badge(btn, ["I", "II", "III", "IV"][clampi(int(stats.get("age_required", 1)) - 1, 0, 3)] if age_locked else "")
 		btn.disabled = _placement_mode_active or (not _info_mode and (age_locked or not can_afford))
 		if age_locked:
