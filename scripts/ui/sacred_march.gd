@@ -125,8 +125,14 @@ func _input(event: InputEvent) -> void:
 	# pan or dock gesture keeps exactly its normal meaning.
 	if event.device == InputEvent.DEVICE_ID_EMULATION:
 		return
-	if (event is InputEventKey or event is InputEventAction) and event.is_pressed() and not event.is_echo():
+	if event is InputEventGesture or ((event is InputEventKey or event is InputEventAction) and event.is_pressed() and not event.is_echo()):
 		retire()
+		return
+	if event is InputEventScreenDrag or (event is InputEventMouseMotion and event.button_mask != 0):
+		# A drag out and back may still activate a normal Button on release.
+		if _contact == NO_CONTACT and (_army_contact == NO_CONTACT or not _army_bounds.has_point(event.position)):
+			retire()
+		return
 	if not (event is InputEventScreenTouch or event is InputEventMouseButton):
 		return
 	if event.pressed:

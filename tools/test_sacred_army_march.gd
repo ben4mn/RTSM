@@ -12,6 +12,8 @@ func _run() -> void:
 		GameManager.selected_match_mode = SkirmishData.MatchMode.STANDARD
 		await _set_up_match(phone)
 		get_window().content_scale_size = phone
+		GameManager.increase_population_cap(0, 8)
+		GameManager.increase_population_cap(1, 8)
 		_clock = _hud.get("_sacred_site_button")
 		_march = _hud.get("_sacred_march")
 		_army = _overview.rail.get_node("ArmyButton")
@@ -25,8 +27,12 @@ func _run() -> void:
 		_selection.attack_move_command.connect(func(_target: Vector2i) -> void: _orders += 1)
 		var scout: UnitBase = _main._spawn_unit(UnitData.UnitType.SCOUT, 0, _barracks.global_position)
 		scout.set_process(false)
+		var enemy: UnitBase = _main._spawn_unit(UnitData.UnitType.INFANTRY, 1, _site.global_position)
+		enemy.set_process(false)
+		_main._update_fog_entity_visibility()
 		var fighters := await _stage(3)
 		await _check_both_sequences(fighters, scout)
+		_expect(not enemy.visible and not enemy.attack_move and not _map.is_tile_visible_to_player(_map.world_to_tile(_site.global_position), 0), "enemy at Sacred remains unseen and untouched")
 		await _check_interruption(fighters)
 		await _tear_down_match()
 	_finish("sacred_army_march")
@@ -81,7 +87,7 @@ func _check_interruption(fighters: Array[Node2D]) -> void:
 	await _button(_clock)
 	await _action("select_all_military")
 	_expect(not _march.visible and _selection.selected == fighters, "keyboard selection stays independent")
-	for interruption: String in ["camera", "pause", "placement", "resize", "expired", "cancel"]:
+	for interruption: String in ["camera", "pinch", "pause", "placement", "resize", "expired", "cancel"]:
 		_selection.deselect_all()
 		await _button(_clock)
 		match interruption:
@@ -89,6 +95,12 @@ func _check_interruption(fighters: Array[Node2D]) -> void:
 				_main._on_minimap_clicked(_barracks.global_position)
 				await _frames(4)
 				_main._on_minimap_clicked(_site.global_position)
+			"pinch":
+				var zoom := InputEventMagnifyGesture.new()
+				zoom.position = get_viewport().get_final_transform() * get_viewport().get_visible_rect().get_center()
+				zoom.factor = 1.05
+				Input.parse_input_event(zoom)
+				await _frames(3)
 			"pause":
 				_hud.set_ui_modal_state(_hud.UIModalState.PAUSE_MENU)
 				_hud.set_ui_modal_state(_hud.UIModalState.NONE)
@@ -108,10 +120,23 @@ func _check_interruption(fighters: Array[Node2D]) -> void:
 		await _button(_army)
 		_expect(not _march.visible and _selection.selected == fighters, interruption + " prevents revival")
 	await _button(_clock)
+	var rail := _army.get_global_rect().get_center()
+	await _contact(rail, true)
+	var drag := InputEventScreenDrag.new()
+	drag.index = _contact_id
+	drag.position = get_viewport().get_final_transform() * (rail + Vector2(0, -80))
+	drag.relative = Vector2(0, -80)
+	Input.parse_input_event(drag)
+	await _frames(3)
+	await _contact(rail, false)
+	_expect(not _march.visible, "drag away and release back on Army cannot restore March")
+	await _button(_clock)
 	await _button(_army)
 	await _button(_army)
 	_expect(_overview.panel.visible and _overview._groups_tab.button_pressed and not _march.visible, "second Army tap opens Groups")
-	_hud.close_secondary_surface()
+	if _overview.panel.visible:
+		await _overview_button(_overview, _overview._select_army_button)
+		_expect(not _march.visible and _selection.selected == fighters, "selecting in Groups does not revive March")
 	_selection.deselect_all()
 	await _button(_clock)
 	var army_point := _army.get_global_rect().get_center()
