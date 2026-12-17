@@ -69,6 +69,7 @@ var _producer_list: VBoxContainer
 var _producer_rows: Dictionary = {}
 var field_recruit_raised: bool = false
 var _field_recruit: PanelContainer
+var _field_dock_inset: float = 0.0
 var _field_tiles: Dictionary = {}
 const FIELD_ROLES := {
 	UnitData.UnitType.INFANTRY: "Barracks",
@@ -674,17 +675,26 @@ func _build_field_recruit() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4)
 	_field_recruit.add_child(row)
+	# Four prices plus an independent exit still fit beside a mixed dock.
+	const TILE_WIDTH := 76.0
 	for unit_type: int in FIELD_ROLES:
-		var button := _button("", "FieldTrain_%d" % unit_type, TRAIN_CARD_WIDTH)
+		var button := _button("", "FieldTrain_%d" % unit_type, TILE_WIDTH)
 		row.add_child(button)
-		ACTION_TILE.apply(button, load(UnitData.get_unit_icon_path(unit_type, 0)), UnitData.get_unit_cost(unit_type, 0), Vector2(TRAIN_CARD_WIDTH, 56))
+		ACTION_TILE.apply(button, load(UnitData.get_unit_icon_path(unit_type, 0)), UnitData.get_unit_cost(unit_type, 0), Vector2(TILE_WIDTH, 56))
 		button.pressed.connect(_request_field_recruit.bind(unit_type))
 		_field_tiles[unit_type] = button
+	var close := _icon_button("close", "Close recruitment", "CloseFieldRecruit", 48)
+	close.pressed.connect(func() -> void: surface_requested.emit(""))
+	row.add_child(close)
 
 
 func layout_field_recruit(metrics: Dictionary) -> void:
 	var extent := _field_recruit.get_combined_minimum_size()
-	var corner := Vector2(float(metrics.selection_left) - 10.0, float(metrics.viewport_height) + float(metrics.selection_bottom))
+	# Hold the dock space while this tray is open. Casualties can remove
+	# Build, Recruit or the entire dock. A resize still follows the safe edge.
+	var right := float(metrics.safe_left) + float(metrics.safe_width)
+	_field_dock_inset = maxf(_field_dock_inset, right - float(metrics.selection_left))
+	var corner := Vector2(right - _field_dock_inset - 10.0, float(metrics.viewport_height) + float(metrics.selection_bottom))
 	# Use the unused bottom strip first. At large interface scales the tray
 	# replaces the temporary type chips above the dock, clear of the rail.
 	field_recruit_raised = corner.x - extent.x < float(metrics.minimap_right) + 6.0
@@ -997,6 +1007,8 @@ func set_surface(surface: String) -> void:
 		_army_page_initialized = true
 	panel.visible = surface in ["economy", "army"]
 	if surface == "recruit":
+		if changed:
+			_field_dock_inset = 0.0
 		if _field_recruit == null:
 			_build_field_recruit()
 		_refresh_field_recruit()

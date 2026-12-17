@@ -1692,8 +1692,8 @@ func _set_recruit_available(available: bool) -> void:
 		_unit_recruit_button.disabled = false
 		_unit_recruit_button.show()
 	else:
-		if _secondary_surface == SecondarySurface.RECRUIT:
-			close_secondary_surface()
+		# Losing the last fighter revokes the launcher, but the open tray
+		# still orders from owned producers and has its own close button.
 		_unit_recruit_button.disabled = true
 		_unit_recruit_button.hide()
 		_unit_recruit_button.reparent($Root, false)
@@ -5404,9 +5404,9 @@ func set_selection_context_revision(revision: int, automatic_cleanup: bool = fal
 	if revision == _selection_context_revision:
 		return
 	_selection_context_revision = revision
-	# Economy and Army manage the whole player, so casualties must not remove
-	# the sheet from beneath the next contact or reset its production scroll.
-	if automatic_cleanup and _secondary_surface in [SecondarySurface.ECONOMY, SecondarySurface.ARMY]:
+	# Management orders belong to the player. Casualties must not remove a
+	# paid target from under a finger or reset the production scroll.
+	if automatic_cleanup and _secondary_surface in [SecondarySurface.ECONOMY, SecondarySurface.ARMY, SecondarySurface.RECRUIT]:
 		_cancel_queue_navigation_press()
 	else:
 		close_secondary_surface()

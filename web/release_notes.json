@@ -9,7 +9,8 @@
       "changes": [
         "After a solo battle, tap Rematch to start fresh on the same map, even if you chose Random. New game still opens setup.",
         "Tap Army right after Scout to switch straight back to your fighters.",
-        "Info shows what’s already training and what you need for your next order."
+        "Info shows what’s already training and what you need for your next order.",
+        "Recruit + stays open when fighters fall, so you can finish ordering reinforcements without moving your army."
       ]
     },
     {

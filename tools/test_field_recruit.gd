@@ -1,8 +1,9 @@
 extends "res://tools/test_recruit_stability.gd"
-## A paid sub-group reinforcement journey. A second foundation is injected to
-## test same-type routing with the otherwise unchanged starting bank.
+## A paid sub-group reinforcement journey with a second foundation and the
+## normal starting bank, followed by a separate funded midgame casualty test.
 
 const WARRIOR := UnitData.UnitType.INFANTRY
+const CAVALRY := UnitData.UnitType.CAVALRY
 
 
 func _run() -> void:
@@ -11,6 +12,9 @@ func _run() -> void:
 	for phone: Vector2i in [Vector2i(667, 375), Vector2i(844, 390)]:
 		await _set_up_match(phone)
 		await _check_field()
+		await _tear_down_match()
+		await _set_up_match(phone)
+		await _check_losses(7 if phone.x == 667 else 13)
 		await _tear_down_match()
 	_finish("field_recruit")
 
@@ -171,3 +175,131 @@ func _check_geometry(tray: PanelContainer, tiles: Dictionary) -> void:
 		_expect(button.get_node("TileCosts").get_combined_minimum_size().x <= target.size.x, "costs fit")
 		previous = target
 	print("FIELD_RECRUIT_GEOMETRY ", _profile, " tray=", bounds, " dock=", _hud.get("selection_panel").get_global_rect())
+
+
+## Stage a funded midgame fight. Every tap still pays the normal queue price.
+func _check_losses(count: int) -> void:
+	GameManager.increase_population_cap(0, 40)
+	for resource: String in ["food", "wood", "gold"]:
+		ResourceManager.add_resource(0, resource, 1000)
+	var stable: BuildingBase = _main.call("_spawn_building", BuildingData.BuildingType.STABLE, 0, _map.world_to_tile(_barracks_position()))
+	stable.complete_instantly()
+	var queue := stable.get_production_queue() as ProductionQueue
+	var troops: Array[Node2D] = []
+	for index: int in count:
+		var unit: UnitBase = _main.call("_spawn_unit", UnitData.UnitType.ARCHER if index == 0 else WARRIOR, 0, _barracks_position())
+		unit.set_process(false)
+		troops.append(unit)
+	_selection.attack_move_command.connect(func(_tile: Vector2i) -> void: _orders += 1)
+	_selection.select_many(troops)
+	_controller.call("_refresh", true)
+	var launcher: Button = _hud.get("_unit_recruit_button")
+	await _button(launcher)
+	await _frames(4)
+	var tray: PanelContainer = _overview.get("_field_recruit")
+	var tiles: Dictionary = _overview.get("_field_tiles")
+	if tray == null:
+		_expect(false, "field tray opens for battle")
+		return
+	var targets := _field_targets(tiles)
+	var point: Vector2 = targets[CAVALRY].get_center()
+	var bank := ResourceManager.get_all_resources(0).duplicate()
+	var cost := UnitData.get_unit_cost(CAVALRY, 0)
+	var reserved := GameManager.get_reserved_population(0)
+	# Losing the only Archer removes the roster. Replay the original physical
+	# target, never the button's new position after a layout pass.
+	troops.pop_front().take_damage(10000)
+	await _frames(5)
+	_expect(_selection.selected == troops and troops.size() == count - 1, "casualty pruned by live selection manager")
+	_expect(tray.is_visible_in_tree() and _field_targets(tiles) == targets, "stable tray after %d to %d fighters" % [count, count - 1])
+	for index: int in 4:
+		await _tap(point)
+	_expect(queue.queue.count(CAVALRY) == 4 and _orders == 0, "four paid cavalry contacts after casualty, world orders=%d" % _orders)
+	# Another death while the fifth finger is down, then a sixth order.
+	await _touch_during_loss(point, troops.pop_back())
+	await _tap(point)
+	_expect(queue.queue.count(CAVALRY) == 6 and GameManager.get_reserved_population(0) == reserved + 6, "six exact cavalry reservations across two losses")
+	for resource: String in cost:
+		_expect(ResourceManager.get_resource(0, resource) == int(bank[resource]) - 6 * int(cost[resource]), "exact six cavalry payments in " + resource)
+	_expect(_selection.selected == troops and _orders == 0, "surviving army receives no world orders")
+	var worker: UnitBase = _main.get("_player_units")[0][0]
+	await _tap(_empty_ground(worker))
+	_expect(not tray.is_visible_in_tree() and _orders == 1, "first deliberate outside tap still commands survivors")
+	_orders = 0
+
+	# Losing a worker hides Build and shifts the dock. Losing the last
+	# fighter retires the whole dock. Neither can move the purchase row.
+	if count == 13:
+		GameManager.ui_scale = 1.15
+		get_window().content_scale_factor = GameManager.ui_scale
+		await _frames(5)
+	_selection.select_many([worker, troops[0]])
+	await _button(launcher)
+	await _frames(4)
+	_check_geometry(tray, tiles)
+	_expect(_overview.field_recruit_raised == (count == 13), "exercise both raised and bottom-row trays")
+	targets = _field_targets(tiles)
+	point = targets[CAVALRY].get_center()
+	worker.take_damage(10000)
+	await _frames(5)
+	_expect(tray.is_visible_in_tree() and _field_targets(tiles) == targets, "worker loss keeps all four purchase positions")
+	await _tap(point)
+	_expect(queue.queue.count(CAVALRY) == 7 and _orders == 0, "same tap after Build disappears buys cavalry")
+	await _touch_during_loss(point, troops.pop_front())
+	_expect(_selection.selected.is_empty() and not launcher.is_visible_in_tree() and not _hud.get("_unit_commands_authorized"), "last casualty retires unit commands")
+	_expect(tray.is_visible_in_tree() and _field_targets(tiles) == targets, "last casualty retains purchase positions without a selection")
+	await _tap(point)
+	_expect(queue.queue.count(CAVALRY) == 9 and _orders == 0 and _selection.selected.is_empty(), "finish order with no surviving selection")
+	var close := tray.find_child("CloseFieldRecruit", true, false) as Button
+	_expect(close != null and tray.get_global_rect().encloses(close.get_global_rect()), "tray owns its exit")
+	await _button(close)
+	_expect(not tray.is_visible_in_tree() and not launcher.is_visible_in_tree(), "standalone close dismisses without restoring fighter controls")
+
+	var survivor: UnitBase = _main.get("_player_units")[0][0]
+	_selection.select_many([troops[0], survivor])
+	await _button(launcher)
+	await _frames(4)
+	targets = _field_targets(tiles)
+	troops.pop_front().take_damage(10000)
+	await _frames(5)
+	_expect(_selection.selected == [survivor] and not launcher.is_visible_in_tree(), "worker alone cannot launch Recruit")
+	_expect(tray.is_visible_in_tree() and _field_targets(tiles) == targets, "worker survivor keeps open purchase targets")
+	stable.take_damage(10000)
+	bank = ResourceManager.get_all_resources(0).duplicate()
+	await _tap(targets[CAVALRY].get_center())
+	_expect(tiles[CAVALRY].disabled and ResourceManager.get_all_resources(0) == bank and _orders == 0, "destroyed Stable cannot charge or leak a move")
+	await _button(_hud.get("_unit_clear_button"))
+	_expect(_selection.selected.is_empty() and not tray.is_visible_in_tree(), "explicit Clear retires the surviving tray")
+	_selection.select_many(troops)
+	await _button(launcher)
+	# Exercise the HUD callbacks directly to avoid saving/erasing a real match.
+	_expect(tray.is_visible_in_tree(), "reopen before pause")
+	_hud.call("_on_game_state_changed", GameManager.GameState.PAUSED)
+	_expect(not tray.is_visible_in_tree(), "pause closes Recruit")
+	_hud.call("_on_game_state_changed", GameManager.GameState.PLAYING)
+	await _button(launcher)
+	_expect(tray.is_visible_in_tree(), "reopen before game over")
+	_hud.call("_on_game_state_changed", GameManager.GameState.GAME_OVER)
+	_expect(not tray.is_visible_in_tree(), "match end closes Recruit")
+
+
+func _field_targets(tiles: Dictionary) -> Dictionary:
+	var targets := {}
+	for role: int in tiles:
+		targets[role] = tiles[role].get_global_rect()
+	return targets
+
+
+func _touch_during_loss(point: Vector2, casualty: UnitBase) -> void:
+	_contact_id += 1
+	var event := InputEventScreenTouch.new()
+	event.index = _contact_id
+	event.position = get_viewport().get_final_transform() * point
+	event.pressed = true
+	Input.parse_input_event(event)
+	await _frames(2)
+	casualty.take_damage(10000)
+	await _frames(5)
+	event.pressed = false
+	Input.parse_input_event(event)
+	await _frames(3)
