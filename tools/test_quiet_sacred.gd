@@ -17,6 +17,9 @@ func _initialize() -> void:
 
 
 func _run() -> void:
+	# AudioManager auto-connects every Site's capture signal, even in a
+	# SubViewport. Keep the fixture from starting playback during teardown.
+	root.get_node("AudioManager").set_all_enabled(false)
 	_manager = root.get_node("GameManager")
 	_manager.set_process(false)
 	root.get_node("ResourceManager").initialize_player(0)
@@ -39,7 +42,17 @@ func _run() -> void:
 		_hud.sacred_lesson_changed.connect(func() -> void: _changes += 1)
 		await _check_capture()
 		_check_interruptions()
-		viewport.free()
+		_coach.stop()
+		_coach = null
+		_clock = null
+		_hint = null
+		_hud = null
+		_site = null
+		# Finish deferred layout and button setup before freeing the subtree.
+		await process_frame
+		viewport.queue_free()
+		await process_frame
+	_manager = null
 	for failure: String in _failures:
 		push_error("[FAIL] quiet_sacred: " + failure)
 	if _failures.is_empty():
