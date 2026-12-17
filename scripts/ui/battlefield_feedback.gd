@@ -7,6 +7,8 @@ signal interaction_bounds_changed()
 const FRONT_RADIUS: float = 320.0
 const FRONT_LIFETIME: float = 20.0
 const FRONT_SOUND_COOLDOWN: float = 8.0
+const RAID_MARK_INSET := 25.0
+const EMPTY_SLOT := {}
 var fronts: Array[Dictionary] = []
 var _hud: CanvasLayer
 var _map: Node2D
@@ -14,6 +16,7 @@ var _focus: Callable
 var _lane: VBoxContainer
 var _buttons: Array[Button] = []
 var _held_fronts: Dictionary = {}
+var _ping_tweens: Array[Tween] = [null, null]
 var _card_keys: Array[String] = ["", ""]
 var _site: Node2D
 var _last_interaction_bounds: Array[Rect2] = []
@@ -22,7 +25,7 @@ var _ping_count: int = 0
 ## Response shortcuts beside the alert cards: id -> {"button": Button, "action": Callable}.
 var _responses: Dictionary = {}
 var _held_responses: Dictionary = {}
-var _orphaned_response_release := false
+var _orphaned_button_release := false
 # A tap already on its way to a departing card must not become a map order.
 const RETIRED_TARGET_MSEC := 300
 var _retired_targets: Dictionary[Rect2, int] = {}
@@ -51,11 +54,9 @@ func setup(hud: CanvasLayer, map: Node2D, focus: Callable) -> void:
 		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
 			var card_style: StyleBoxFlat = KingdomTheme.button_style("secondary", "pressed" if state == "hover_pressed" else state)
 			card_style.set_content_margin_all(3.0)
-			if state == "normal":
-				card_style.bg_color = KingdomTheme.INK_PANEL
-				card_style.border_color = KingdomTheme.RUST
 			button.add_theme_stylebox_override(state, card_style)
 		button.add_theme_color_override("font_color", KingdomTheme.PARCHMENT)
+		button.draw.connect(_draw_raid_mark.bind(button))
 		button.button_down.connect(_hold_front.bind(index))
 		button.gui_input.connect(_check_cancel.bind(index))
 		button.pressed.connect(_view_front.bind(index))
@@ -82,10 +83,13 @@ func report_attack(target_name: String, world_position: Vector2) -> bool:
 	if fronts.size() >= 2:
 		fronts.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["last_hit"]) < float(b["last_hit"]))
 		fronts.pop_front()
-	fronts.append({"position": world_position, "target": target_name, "last_hit": now, "last_sound": now})
+	# Recency decides which front leaves, never where the survivor sits.
+	var slot := 0 if fronts.is_empty() else 1 - int(fronts[0]["slot"])
+	_stop_ping(slot)
+	fronts.append({"slot": slot, "position": world_position, "target": target_name, "last_hit": now, "last_sound": now})
 	_refresh()
 	if _front_kind(target_name) == "BATTLE" and not _is_on_screen(world_position):
-		_ping_front(fronts.size() - 1)
+		_ping_front(slot)
 	return true
 
 
@@ -192,8 +196,8 @@ func _on_response_pressed(id: String) -> void:
 func _input(event: InputEvent) -> void:
 	# Hiding a held Button drops Godot's mouse capture, including the mouse
 	# event emulated by touch. Retire that release before it reaches the world.
-	if _orphaned_response_release and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		_orphaned_response_release = false
+	if _orphaned_button_release and event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		_orphaned_button_release = false
 		if not event.pressed:
 			get_viewport().set_input_as_handled()
 
@@ -328,19 +332,26 @@ func _refresh() -> void:
 			if plate == response and plate.position != response_position and id in _held_responses:
 				_held_responses[id] = Callable()
 			if plate != response and _held_responses.erase(id):
-				_orphaned_response_release = true
+				_orphaned_button_release = true
 			# Disabling also resets BaseButton's held state before reuse.
 			plate.disabled = plate != response
 			plate.visible = plate == response
 	if response != null:
 		response.position = response_position
 		response.size = response.custom_minimum_size
-	_lane.size = Vector2(width, 100)
+	# With just row two occupied, align it to the bottom of the two-row
+	# lane. Its empty sibling is hidden and takes no input or camera space.
+	_lane.size = Vector2(width, 96 if compact else 100)
+	_lane.alignment = BoxContainer.ALIGNMENT_END if cards == 1 and fronts[0]["slot"] == 1 else BoxContainer.ALIGNMENT_BEGIN
 	for index: int in _buttons.size():
 		var button: Button = _buttons[index]
-		button.visible = index < fronts.size()
+		var front := _front_in_slot(index)
+		if front.is_empty() and button.visible:
+			_stop_ping(index)
+			if _held_fronts.erase(index):
+				_orphaned_button_release = true
+		button.visible = not front.is_empty()
 		if button.visible:
-			var front: Dictionary = fronts[index]
 			var age: int = maxi(0, int(GameManager.game_time - float(front["last_hit"])))
 			var losses: int = int(front.get("losses", 0))
 			var target: String = str(front["target"])
@@ -362,7 +373,22 @@ func _refresh() -> void:
 
 func _set_card_copy(button: Button, index: int, target: String, age: int, losses: int, width: int) -> void:
 	var kind: String = _front_kind(target)
-	var heading := "%s %d · %s" % [kind, index + 1, target]
+	# A warm enamel plate and flame distinguish a fresh home raid from a
+	# field battle. Both settle to the same quiet history after "Under fire".
+	var raid := kind == "RAID" and age < 3
+	if raid:
+		_stop_ping(index)
+	var normal: StyleBoxFlat = button.get_theme_stylebox("normal")
+	normal.bg_color = Color("63362e") if raid else KingdomTheme.INK_PANEL
+	normal.border_color = KingdomTheme.GOLD if raid else (KingdomTheme.RUST if age < 3 else KingdomTheme.BORDER)
+	var hover: StyleBoxFlat = button.get_theme_stylebox("hover")
+	hover.bg_color = Color("784336") if raid else KingdomTheme.INK_LIGHT
+	# Narrow plates prioritize the words and keep the same touch footprint.
+	for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
+		var style: StyleBoxFlat = button.get_theme_stylebox(state)
+		style.content_margin_left = RAID_MARK_INSET if raid and width >= 120 else 3.0
+	var label := "%s %d" % [kind, index + 1]
+	var heading := "%s · %s" % [label, target]
 	var when := "Under fire" if age < 3 else "%ds ago" % age
 	var lost := " · %d lost" % losses if losses > 0 else ""
 	var detail := when + lost + " · view"
@@ -373,7 +399,9 @@ func _set_card_copy(button: Button, index: int, target: String, age: int, losses
 	var size_px: int = button.get_theme_font_size("font_size")
 	# At the management rail, a bell can leave only 94px for both lines.
 	if font.get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x > available:
-		heading = target if font.get_string_size(target, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x <= available else "%s %d" % [kind, index + 1]
+		heading = "%s %s" % [label, target]
+		if font.get_string_size(heading, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x > available:
+			heading = label
 	if font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x > available:
 		detail = when + lost
 		if font.get_string_size(detail, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x > available:
@@ -384,10 +412,36 @@ func _set_card_copy(button: Button, index: int, target: String, age: int, losses
 	button.text = heading + "\n" + detail
 
 
+func _draw_raid_mark(button: Button) -> void:
+	if button.get_theme_stylebox("normal").content_margin_left < RAID_MARK_INSET:
+		return
+	var flame := Color("ef8956")
+	var core := Color("ffdc8b")
+	if button.is_pressed():
+		flame = Color("87422e")
+		core = KingdomTheme.GOLD
+	button.draw_colored_polygon(PackedVector2Array([
+		Vector2(14, 13), Vector2(19, 20), Vector2(19, 23), Vector2(22, 21),
+		Vector2(22, 28), Vector2(19, 33), Vector2(15, 35), Vector2(10, 33),
+		Vector2(7, 28), Vector2(8, 21), Vector2(11, 24), Vector2(14, 18),
+	]), flame)
+	button.draw_colored_polygon(PackedVector2Array([
+		Vector2(16, 23), Vector2(19, 29), Vector2(18, 33), Vector2(15, 35),
+		Vector2(12, 33), Vector2(11, 29), Vector2(14, 30),
+	]), core)
+
+
+func _front_in_slot(slot: int) -> Dictionary:
+	for front: Dictionary in fronts:
+		if front["slot"] == slot:
+			return front
+	return EMPTY_SLOT
+
+
 ## A modal shield can own the contact without forwarding input through the HUD.
 ## Use the same down location and lifetime check as a native card press.
 func capture_front_tap(point: Vector2) -> Callable:
-	for index: int in mini(fronts.size(), _buttons.size()):
+	for index: int in _buttons.size():
 		var button := _buttons[index]
 		if button.is_visible_in_tree() and button.get_global_rect().has_point(point):
 			var held := _capture_front(index)
@@ -399,13 +453,14 @@ func capture_front_tap(point: Vector2) -> Callable:
 
 
 func _capture_front(index: int) -> Dictionary:
-	var front: Dictionary = fronts[index]
+	var front := _front_in_slot(index)
+	if front.is_empty():
+		return {}
 	return {"front": front, "position": front["position"]}
 
 
 func _hold_front(index: int) -> void:
-	if index < fronts.size():
-		_held_fronts[index] = _capture_front(index)
+	_held_fronts[index] = _capture_front(index)
 	if _hud.has_signal("world_gesture_cancel_requested"):
 		_hud.emit_signal("world_gesture_cancel_requested")
 
@@ -417,14 +472,14 @@ func _check_cancel(event: InputEvent, index: int) -> void:
 
 
 func _view_front(index: int) -> void:
-	if index >= fronts.size():
-		return
-	# A third raid can reorder the lane under a finger. Preserve the down
+	# A third raid can replace a front under a finger. Preserve the down
 	# location; an activation without a pointer uses the current card.
 	_visit_front(_held_fronts[index] if index in _held_fronts else _capture_front(index))
 
 
 func _visit_front(held: Dictionary) -> bool:
+	if held.is_empty():
+		return false
 	var front: Dictionary = held["front"]
 	if GameManager.current_state != GameManager.GameState.PLAYING or held.get("canceled", false):
 		return false
@@ -542,6 +597,14 @@ func _is_on_screen(world_position: Vector2) -> bool:
 	return get_viewport().get_visible_rect().grow(-24.0).has_point(screen)
 
 
+func _stop_ping(slot: int) -> void:
+	if _ping_tweens[slot] != null:
+		if _ping_tweens[slot].is_valid():
+			_ping_tweens[slot].kill()
+		_ping_tweens[slot] = null
+		_buttons[slot].scale = Vector2.ONE
+
+
 ## A fight you are not looking at must still be noticed: the card swells twice
 ## and the phone gives one short buzz where the browser allows it.
 func _ping_front(index: int) -> void:
@@ -552,6 +615,7 @@ func _ping_front(index: int) -> void:
 	var button: Button = _buttons[index]
 	button.pivot_offset = button.size * 0.5
 	var tween: Tween = button.create_tween()
+	_ping_tweens[index] = tween
 	for pulse: int in 2:
 		tween.tween_property(button, "scale", Vector2(1.08, 1.08), 0.12)
 		tween.tween_property(button, "scale", Vector2.ONE, 0.16)

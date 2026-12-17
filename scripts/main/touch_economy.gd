@@ -245,7 +245,7 @@ func _maybe_found_farm(worker: Villager, job: Dictionary) -> void:
 			var now: int = Time.get_ticks_msec()
 			if hud != null and now - _farm_note_msec > 20000:
 				_farm_note_msec = now
-				hud.call("show_notification", "Food ran out · a Farm is going up", Color(0.62, 0.86, 0.6), 3.0)
+				hud.call("show_notification", "No food in reach · Starting a Farm", Color(0.62, 0.86, 0.6), 3.0)
 	else:
 		_place_for_seat(worker)
 
