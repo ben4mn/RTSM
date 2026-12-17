@@ -197,24 +197,32 @@ func _input(event: InputEvent) -> void:
 		if not event.pressed:
 			get_viewport().set_input_as_handled()
 
-	if _retired_targets.is_empty() and _blocked_contacts.is_empty():
+	if _blocked_contacts.is_empty():
 		return
-	# Own a late press through release, including its emulated mouse stream.
-	# A fresh contact on a live alert always belongs to that alert.
+	# Keep an admitted contact through release even if a new control appears
+	# under it or the grace period expires while the finger is still down.
 	var contact := -1
 	if event is InputEventScreenTouch or event is InputEventScreenDrag:
 		contact = event.index
 	elif not (event is InputEventMouseMotion or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT)):
 		return
 	if event is InputEventScreenTouch or event is InputEventMouseButton:
-		if event.pressed:
-			_blocked_contacts.erase(contact)
-			if _is_retired_target(get_canvas_transform().affine_inverse() * event.position):
-				_blocked_contacts[contact] = true
-		elif _blocked_contacts.erase(contact):
+		if _blocked_contacts.erase(contact) and not event.pressed:
 			get_viewport().set_input_as_handled()
-			return
-	if _blocked_contacts.has(contact):
+	elif _blocked_contacts.has(contact):
+		get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# Retired alerts protect the world. Let live GUI controls (including
+	# Recruit + under a narrowing alert) accept a fresh press first.
+	if _retired_targets.is_empty() or not event.is_pressed():
+		return
+	if not (event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT)):
+		return
+	if _is_retired_target(get_canvas_transform().affine_inverse() * event.position):
+		var contact: int = event.index if event is InputEventScreenTouch else -1
+		_blocked_contacts[contact] = true
 		get_viewport().set_input_as_handled()
 
 
