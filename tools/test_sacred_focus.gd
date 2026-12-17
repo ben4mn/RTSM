@@ -44,6 +44,14 @@ func _prepare_fighters() -> void:
 	range_building.complete_instantly()
 	_warrior = _train_fighter(_barracks, UnitData.UnitType.INFANTRY)
 	_guard = _train_fighter(range_building, UnitData.UnitType.ARCHER)
+	# Only the Site advances in this fixture. Keep production busy so the
+	# jump in match time cannot put an idle-town offer ahead of the warning.
+	var home: BuildingBase = _main._player_buildings[0][0]
+	var workers := home.get_production_queue() as ProductionQueue
+	var food := ResourceManager.get_resource(0, "food")
+	_main._on_train_unit_requested(home, UnitData.UnitType.VILLAGER)
+	_expect(workers.queue == [UnitData.UnitType.VILLAGER] and workers.is_training, "Town Center is training a Villager")
+	_expect(food - ResourceManager.get_resource(0, "food") == int(UnitData.get_unit_cost(UnitData.UnitType.VILLAGER, 0).food), "Villager paid for")
 	_guard.global_position = _site.global_position
 	_rival = _main._spawn_unit(UnitData.UnitType.INFANTRY, 1, _site.global_position + Vector2(500, 0))
 	_rival.set_process(false)
@@ -93,6 +101,7 @@ func _check_hold() -> void:
 	_expect(_main._sacred_site_victory_notified and "1:00" in _chip.text, "minute event coincides with the clock")
 	_expect(_hint.text.is_empty() and not _hint.is_visible_in_tree(), "no lesson at the boundary: " + _hint.text)
 	var at_tick := _lane.current_text()
+	_expect(_lane.visible_count() == 1 and at_tick == "Sacred victory · Final minute", "minute notice appears on the scoring tick, got " + at_tick)
 	# _capture yields for HUD layout and the deferred lesson refresh even
 	# without a display. Check the same frame the player sees.
 	await _capture("sacred-minute")
