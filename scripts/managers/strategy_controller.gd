@@ -55,6 +55,7 @@ func setup(main: Node, hud: CanvasLayer, map: Node2D) -> void:
 	_overview.sacred_rally_requested.connect(_rally_to_sacred)
 	_overview.field_rally_requested.connect(_rally_field_recruits)
 	_overview.recruit_rally = _recruit_rally
+	_overview.rally_destinations = _rally_destinations
 	_overview.field_build_offer = _field_build_offer
 	_overview.field_build_requested.connect(_plan_field_producer)
 	set_process_input(false)
@@ -932,7 +933,31 @@ func _recruit_rally(producer_id: int) -> Dictionary:
 			continue
 		matches += 1
 	if producer_id == 0 and matches != producers.size():
-		return {"short": "Mixed", "detail": "Mixed rallies. Check each building in Army → Recruit."}
+		return {"short": "Mixed", "detail": "View each building’s rally point."}
+	var result := _rally_description(current, roster.home)
+	if matches != producers.size():
+		result["share"] = "%d of %d buildings" % [matches, producers.size()]
+	return result
+
+
+func _rally_destinations() -> Array[Dictionary]:
+	var roster := _rally_buildings()
+	var counts := {}
+	for building: BuildingBase in roster.producers:
+		counts[building.building_type] = int(counts.get(building.building_type, 0)) + 1
+	var rows: Array[Dictionary] = []
+	for building: BuildingBase in roster.producers:
+		var row := _rally_description(building, roster.home)
+		var source := building.building_name
+		if counts[building.building_type] > 1:
+			var tile: Vector2i = _map.world_to_tile(building.global_position)
+			source += " %d,%d" % [tile.x, tile.y]
+		row["source"] = source
+		rows.append(row)
+	return rows
+
+
+func _rally_description(current: BuildingBase, home: BuildingBase) -> Dictionary:
 	var title := "Local"
 	var detail := "Beside building"
 	if current.has_custom_rally_point():
@@ -942,7 +967,6 @@ func _recruit_rally(producer_id: int) -> Dictionary:
 			endpoint = current.rally_orders.back().get("position", endpoint)
 		var tile: Vector2i = _map.world_to_tile(endpoint)
 		var site: Node2D = _map.get("sacred_site")
-		var home: BuildingBase = roster.home
 		title = "Fixed"
 		if is_instance_valid(site) and site.is_inside_tree() and not site.is_queued_for_deletion() and tile == _map.world_to_tile(site.global_position):
 			title = "Sacred"
@@ -956,8 +980,6 @@ func _recruit_rally(producer_id: int) -> Dictionary:
 		if route:
 			detail = "Route to " + (title if title != "Fixed" else "%d,%d" % [tile.x, tile.y])
 			title = "Route"
-	if matches != producers.size():
-		detail += "  (%d/%d)" % [matches, producers.size()]
 	return {"short": title, "detail": detail}
 
 

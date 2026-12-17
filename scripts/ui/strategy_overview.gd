@@ -103,6 +103,10 @@ var _field_rally: PanelContainer
 var _field_rally_label: Label
 var _field_destination: Label
 var recruit_rally: Callable
+var rally_destinations: Callable
+var _inspect_rallies: Button
+var _show_rallies := false
+var _rally_list: GridContainer
 var _field_rally_until_msec: int = 0
 var _held_field_rally: String = ""
 const FIELD_ROLES := {
@@ -1111,12 +1115,17 @@ func _build_field_rally() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 2)
 	_field_rally.add_child(row)
+	_inspect_rallies = _button("", "InspectRallies", 48)
+	_inspect_rallies.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_inspect_rallies.add_theme_stylebox_override("disabled", StyleBoxEmpty.new())
+	row.add_child(_inspect_rallies)
+	_bind_field_rally(_inspect_rallies, "Mixed")
 	var readout := VBoxContainer.new()
 	readout.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	readout.alignment = BoxContainer.ALIGNMENT_CENTER
 	readout.add_theme_constant_override("separation", 1)
-	readout.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.add_child(readout)
+	_inspect_rallies.add_child(readout)
+	readout.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_field_rally_label = _label("Rally\nrecruits", 11)
 	_field_rally_label.name = "RallyReceipt"
 	_field_rally_label.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -1139,6 +1148,10 @@ func _add_field_rally(row: HBoxContainer, destination: String, icon: String, tar
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(button)
 	CommandIcons.apply_labeled(button, icon, "Rally new troops from all finished military buildings %s. Existing units keep their orders." % target, destination)
+	_bind_field_rally(button, destination)
+
+
+func _bind_field_rally(button: Button, destination: String) -> void:
 	# A canceled touch can still produce pressed via mouse emulation.
 	button.button_down.connect(func() -> void: _held_field_rally = destination)
 	button.gui_input.connect(func(event: InputEvent) -> void:
@@ -1147,7 +1160,17 @@ func _add_field_rally(row: HBoxContainer, destination: String, icon: String, tar
 	button.pressed.connect(func() -> void:
 		if _surface == "recruit" and _held_field_rally == destination:
 			_held_field_rally = ""
-			field_rally_requested.emit(destination))
+			if button == _inspect_rallies:
+				# Reuse the Army sheet's scroll area, dismissal shield and
+				# Back button. No training or rally action on this page.
+				surface_requested.emit("army")
+				if _surface == "army":
+					_army_recruit_page = true
+					_details_page = true
+					_show_rallies = true
+					_refresh_pages()
+			else:
+				field_rally_requested.emit(destination))
 
 
 # A noninteractive strip in the existing receipt space. Keep it visible
@@ -1169,13 +1192,33 @@ func _destination_label() -> Label:
 
 func _refresh_destination(label: Label, producer_id: int = 0) -> void:
 	var destination: Dictionary = recruit_rally.call(producer_id) if recruit_rally.is_valid() else {}
+	if producer_id == 0:
+		var mixed: bool = destination.get("short", "") == "Mixed"
+		_inspect_rallies.disabled = not mixed
+		_inspect_rallies.tooltip_text = "View each building’s rally point" if mixed else ""
+		_inspect_rallies.accessibility_name = _inspect_rallies.tooltip_text
+		if not mixed and _held_field_rally == "Mixed":
+			_held_field_rally = ""
+		if _field_rally_until_msec < 0:
+			_field_rally_label.text = "View\nrallies" if mixed else "Rally\nrecruits"
 	label.visible = not destination.is_empty()
 	if destination.is_empty():
 		return
-	var title: String = destination.short
 	var detail: String = destination.detail
-	label.text = title if producer_id == 0 else "Rally · " + detail
-	label.accessibility_name = "Current rally · " + detail
+	var caption := "Rally · " + detail
+	if destination.has("share"):
+		# The count describes buildings using this order, not the page.
+		if destination.short == "Local":
+			caption = "Rally · Local"
+		elif destination.short == "Route":
+			caption = detail
+		caption += " · " + str(destination.share)
+	_set_destination(label, destination.short, destination.short if producer_id == 0 else caption)
+	label.accessibility_name = "Current rally · " + detail + (" · " + str(destination.share) if destination.has("share") else "")
+
+
+func _set_destination(label: Label, title: String, caption: String) -> void:
+	label.text = caption
 	var style := label.get_theme_stylebox("normal") as StyleBoxFlat
 	style.bg_color = KingdomTheme.RUST if title == "Mixed" else (KingdomTheme.TEAL if title == "Local" else KingdomTheme.GOLD)
 
@@ -1275,11 +1318,10 @@ func _field_offer(unit_type: int) -> Dictionary:
 func _refresh_field_recruit() -> void:
 	_refresh_field_build()
 	_refresh_field_advice()
-	_refresh_destination(_field_destination)
 	if _field_rally_until_msec >= 0 and Time.get_ticks_msec() >= _field_rally_until_msec:
 		_field_rally_until_msec = -1
-		_field_rally_label.text = "Rally\nrecruits"
 		_field_rally_label.add_theme_color_override("font_color", KingdomTheme.GOLD)
+	_refresh_destination(_field_destination)
 	for unit_type: int in _field_tiles:
 		var button: Button = _field_tiles[unit_type]
 		var offer := _field_offer(unit_type)
@@ -2094,6 +2136,7 @@ func _refresh_pages() -> void:
 	var economy_open: bool = _surface == "economy"
 	var army_open: bool = _surface == "army"
 	var recruiting: bool = army_open and _army_recruit_page
+	_show_rallies = _show_rallies and recruiting and _details_page
 	var production: bool = _showing_production()
 	# Expanded finite queue controls must stay reachable in the bounded sheet.
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
@@ -2130,8 +2173,8 @@ func _refresh_pages() -> void:
 	_groups_tab.set_pressed_no_signal(not _army_recruit_page)
 	# Research has its own rail launcher, so the Train header has room for both
 	# producer arrows again (Workers, Train, previous, next, Info, Close).
-	_previous_producer.visible = (economy_open or army_open) and production and ids.size() > 1
-	_next_producer.visible = (economy_open or army_open) and production and ids.size() > 1
+	_previous_producer.visible = (economy_open or army_open) and production and ids.size() > 1 and not _show_rallies
+	_next_producer.visible = (economy_open or army_open) and production and ids.size() > 1 and not _show_rallies
 	_previous_producer.disabled = ids.size() <= 1
 	_next_producer.disabled = ids.size() <= 1
 	_workers_tab.set_pressed_no_signal(not _production_page and not research)
@@ -2189,9 +2232,44 @@ func _refresh_pages() -> void:
 			get_parent().call("_queue_mobile_layout_refresh")
 
 
+func _refresh_rally_list() -> void:
+	if _rally_list == null:
+		_rally_list = GridContainer.new()
+		_rally_list.name = "RallyBreakdown"
+		_rally_list.columns = 2
+		_rally_list.add_theme_constant_override("h_separation", 8)
+		_rally_list.add_theme_constant_override("v_separation", 6)
+		_details.add_child(_rally_list)
+		_details.move_child(_rally_list, 0)
+		for heading: String in ["Building", "Rally point"]:
+			var header := _label(heading)
+			KingdomTheme.apply_eyebrow(header)
+			header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			if heading == "Rally point":
+				header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			_rally_list.add_child(header)
+	var rows: Array[Dictionary] = rally_destinations.call()
+	_rally_list.visible = not rows.is_empty()
+	for index: int in rows.size():
+		var cell := 2 + index * 2
+		if cell == _rally_list.get_child_count():
+			_rally_list.add_child(_label("", 12))
+			_rally_list.add_child(_destination_label())
+		var source: Label = _rally_list.get_child(cell)
+		source.text = rows[index].source
+		_set_destination(_rally_list.get_child(cell + 1), rows[index].short, rows[index].detail)
+	for index: int in _rally_list.get_child_count():
+		_rally_list.get_child(index).visible = index < 2 + rows.size() * 2
+
+
 func _refresh_details() -> void:
 	var lines: PackedStringArray = []
-	if not _showing_production():
+	if _rally_list != null and not _show_rallies:
+		_rally_list.hide()
+	if _show_rallies:
+		_refresh_rally_list()
+		lines.append("Tap Recruit to change a rally point." if _rally_list.visible else "No finished military buildings.")
+	elif not _showing_production():
 		var economy: Dictionary = _snapshot.get("economy", {})
 		var facts: Dictionary = _snapshot.get("economy_facts", {})
 		var workers: Dictionary = _snapshot.get("workers", {})
