@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-16-same-map",
+      "date": "2026-12-16",
+      "version": "0.5.0-beta.10",
+      "title": "Same map, new plan",
+      "summary": "Challenge the same rival again with a different opening.",
+      "changes": [
+        "After a solo battle, tap Rematch to start fresh on the same map, even if you chose Random. New game still opens setup.",
+        "Tap Army right after Scout to switch straight back to your fighters.",
+        "Info shows what’s already training and what you need for your next order."
+      ]
+    },
+    {
       "id": "2026-12-16-battle-alerts",
       "date": "2026-12-16",
       "version": "0.5.0-beta.9",

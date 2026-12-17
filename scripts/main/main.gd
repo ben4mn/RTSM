@@ -105,6 +105,9 @@ var _stats: Array[Dictionary] = [
 # --- Match conclusion evidence ---
 var _victory_reason: String = "Landmark destroyed"
 var _game_over_shown: bool = false
+# Set only on the fresh Main instance created from a solo result.
+var _rematch_settings: Dictionary = {}
+var _next_game_settings: Dictionary = {}
 var _age_reached_at: Array[Dictionary] = [{1: 0.0}, {1: 0.0}]
 var _sacred_control_seconds: Array[float] = [0.0, 0.0]
 var _sacred_control_owner: int = -1
@@ -217,6 +220,24 @@ var _battle_receipts: RefCounted = BATTLE_RECEIPTS_SCRIPT.new()
 @export var balance_ai_sacred_control_seconds: float = 0.0
 var _balance_snapshot_timer: float = 0.0
 const BALANCE_SNAPSHOT_INTERVAL: float = 1.0
+
+
+func _enter_tree() -> void:
+	# GameMap resolves its seed in its own _ready, before Main._ready. Scope
+	# the replay settings to startup, just as Continue does for a checkpoint.
+	if _rematch_settings.is_empty():
+		return
+	for field: String in _rematch_settings:
+		_next_game_settings[field] = GameManager.get(field)
+		GameManager.set(field, _rematch_settings[field])
+	_rematch_settings.clear()
+	tree_exiting.connect(_restore_next_game_settings, CONNECT_ONE_SHOT)
+
+
+func _restore_next_game_settings() -> void:
+	for field: String in _next_game_settings:
+		GameManager.set(field, _next_game_settings[field])
+	_next_game_settings.clear()
 
 
 func _ready() -> void:
@@ -619,6 +640,7 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 	# Wire up AI.
 	if not NetworkSession.is_network_match():
 		_setup_ai(map_gen)
+		_restore_next_game_settings()
 	else:
 		ai_controller.process_mode = Node.PROCESS_MODE_DISABLED
 	if not OS.has_feature("production"):
@@ -4578,6 +4600,10 @@ func _show_game_over() -> void:
 	match_summary_diagnostics = stats.duplicate(true)
 	match_summary_diagnostics["winner_id"] = winner_id
 	match_summary_diagnostics["is_victory"] = is_victory
+	var rematch: Dictionary = _solo_rematch_settings()
+	if not rematch.is_empty():
+		# Do not replace the scene until the releasing contact has unwound.
+		game_over.rematch_requested.connect(_start_solo_rematch.bind(game_over, rematch), CONNECT_DEFERRED)
 	if is_victory:
 		game_over.show_victory(stats)
 	else:
@@ -4624,6 +4650,49 @@ func _calculate_score(player_id: int = 0) -> int:
 	var researched: Array = GameManager.researched_upgrades.get(player_id, [])
 	score += researched.size() * 20
 	return score
+
+
+func _solo_rematch_settings() -> Dictionary:
+	if NetworkSession.is_network_match() or NetworkSession.server_mode or SoloSave.is_restoring():
+		return {}
+	if GameManager.current_state != GameManager.GameState.GAME_OVER or not _game_over_shown:
+		return {}
+	if not GameManager.players.has(0) or not GameManager.players.has(1) or GameManager.players[0].is_defeated == GameManager.players[1].is_defeated:
+		return {}
+	if game_map.map_seed < 0 or not is_instance_valid(ai_controller) or GameManager.has_meta("auto_solo_opponent"):
+		return {}
+	# Use the generated seed and latched participants, never the next setup
+	# draft. A resumed game may have completely different menu preferences.
+	return {
+		"selected_map_seed": game_map.map_seed,
+		"selected_map_archetype": game_map.map_archetype,
+		"selected_difficulty": ai_controller.difficulty,
+		"selected_population_limit": GameManager.get_match_population_limit(),
+		"selected_match_mode": GameManager.get_match_mode(),
+		"selected_civilization": GameManager.get_player_civilization(0),
+		"selected_opponent_civilization": GameManager.get_player_civilization(1),
+	}
+
+
+func _start_solo_rematch(result: CanvasLayer, settings: Dictionary) -> void:
+	if settings != _solo_rematch_settings() or SoloSave.has_save() or SoloSave.has_outdated_save():
+		result.rematch_unavailable()
+		return
+	var scene: PackedScene = load("res://scenes/main/main.tscn")
+	var fresh: Node = scene.instantiate() if scene != null else null
+	if fresh != null:
+		fresh._rematch_settings = settings
+		# Let the old HUD and audio director receive LOADING while still
+		# in the tree. The new map_ready starts both players from scratch.
+		GameManager.set_state(GameManager.GameState.LOADING)
+		if get_tree().change_scene_to_node(fresh) == OK:
+			Engine.time_scale = 1.0
+			return
+		fresh.free()
+		GameManager.set_state(GameManager.GameState.GAME_OVER)
+		get_tree().paused = true
+	# The current scene is still present if a replacement could not load.
+	result.rematch_unavailable()
 
 
 func _on_restart() -> void:
