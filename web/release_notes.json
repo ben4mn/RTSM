@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-raid-alerts",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.37",
+      "title": "Keep your raid in reach",
+      "summary": "Tap Army, then tap the raid to see where your defenders are needed. The alert stays in the same row when another fight ends or a new one starts.",
+      "changes": [
+        "Fresh raids on workers, traders and buildings stand out in warm red. The color fades after three seconds without a hit."
+      ]
+    },
+    {
       "id": "2026-12-17-flank",
       "date": "2026-12-17",
       "version": "0.5.0-beta.36",

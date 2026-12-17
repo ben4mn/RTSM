@@ -154,9 +154,11 @@ func _check_touch() -> void:
 	_expect(second.is_pressed() and _views.is_empty(), "second front held until release")
 	_feedback.report_attack("House", NORTH)
 	await _contact(point, false)
-	_expect(_views == [EAST], "third attack reorders cards during contact: " + str(_views))
+	_expect(_views == [EAST], "third attack keeps the held front: " + str(_views))
+	# North replaces West in row one. East stays in row two, including for
+	# a fresh tap after replacement and a press held across a moving target.
+	_expect(second.get_global_rect().get_center() == point and "RAID 2 · Villager" in second.accessibility_name, "third attack leaves East in row two")
 	_views.clear()
-	point = first.get_global_rect().get_center()
 	await _contact(point, true)
 	_feedback.report_attack("Trader", EAST + Vector2(60, 0))
 	await _contact(point, false)
@@ -167,6 +169,8 @@ func _check_touch() -> void:
 	await _frames()
 	await _contact(point, false)
 	_expect(_views.is_empty(), "expired front never redirects to its replacement")
+	_expect(not second.visible and first.visible and "RAID 1 · House" in first.accessibility_name, "North still occupies row one")
+	point = first.get_global_rect().get_center()
 	_views.clear()
 	await _contact(point, true)
 	await _contact(point, false, true)
