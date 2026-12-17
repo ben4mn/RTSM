@@ -43,7 +43,8 @@ func _check_site_contacts(compact: bool) -> void:
 	menu.call("_on_category_pressed", "Economy")
 	await _frames(4)
 	var tile: Button = menu.get("_button_map")[kind]
-	_expect(tile.is_visible_in_tree() and tile.get_global_rect().has_point(choice), "recorded first tap selects " + tile.text)
+	await _capture("placement-anchor-menu")
+	_expect(tile.is_visible_in_tree() and tile.get_global_rect().has_point(choice), "recorded card %s visible %s rect %s choice %s viewport %s" % [kind, tile.is_visible_in_tree(), tile.get_global_rect(), choice, get_viewport().get_visible_rect()])
 	await _tap(choice)
 	_expect(placement.active and placement.current_building_type == kind and placement.can_confirm_preview(), "one card tap gives a legal site")
 	if not placement.active or not placement.can_confirm_preview():

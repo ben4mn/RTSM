@@ -263,6 +263,11 @@ func _on_cancel_pressed() -> void:
 	cancel_requested.emit()
 
 
+func _input(event: InputEvent) -> void:
+	if (event is InputEventMouseButton or event is InputEventScreenTouch) and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION:
+		print("ANCHOR gui ", event.position, " dock=", _dock.get_global_rect(), " visible=", _dock.visible, " repeat=", _repeat_type, " build=", get_build_button_rect(), " cancel=", get_cancel_button_rect())
+
+
 func _process(_delta: float) -> void:
 	# The ghost is the source of truth; the card only mirrors it.
 	var placing: bool = _placement != null and is_instance_valid(_placement) and _placement.active

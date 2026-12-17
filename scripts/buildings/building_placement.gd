@@ -565,6 +565,8 @@ func cancel_touch_gesture() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if active and (event is InputEventMouseButton or event is InputEventScreenTouch) and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION:
+		print("ANCHOR input ", current_building_type, " ", event.position, " foot=", get_ghost_footprint_screen_rect(), " site=", ghost_position, " valid=", is_valid_placement, " ", _invalid_reason)
 	_observe_input_mode(event)
 	# A world finger can lift over a HUD Control, which owns the release before
 	# unhandled input. Only clear ownership here: never move or confirm a ghost.
@@ -620,6 +622,8 @@ func _clear_released_touch_inputs() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if active and (event is InputEventMouseButton or event is InputEventScreenTouch) and event.pressed and event.device != InputEvent.DEVICE_ID_EMULATION:
+		print("ANCHOR world ", current_building_type, " ", event.position, " valid=", is_valid_placement)
 	if not active:
 		return
 	_observe_input_mode(event)
