@@ -13,6 +13,7 @@ signal building_rally_requested(building: Node2D)
 signal save_and_exit_requested()
 signal minimap_clicked(world_pos: Vector2)
 signal sacred_site_pressed()
+signal sacred_march_requested()
 signal cancel_queue_requested(building: Node2D, index: int)
 signal select_all_military_pressed()
 signal find_army_pressed()
@@ -283,6 +284,9 @@ var _sacred_site_label: Label = null
 var _sacred_site_panel: PanelContainer = null
 var _sacred_site_button: Button = null
 var _sacred_site_status: Dictionary = {}
+const SacredMarch := preload("res://scripts/ui/sacred_march.gd")
+var _sacred_march: SacredMarch
+var _sacred_army_count := 0
 var _sacred_claim_falling: bool = false
 var _sacred_notice_format := ""
 
@@ -395,11 +399,13 @@ func _ready() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_SIZE_CHANGED and is_node_ready():
+		_sacred_march.retire()
 		_retire_counter_offer()
 		close_secondary_surface()
 		_cancel_hud_holds("resize")
 		_queue_mobile_layout_refresh()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
+		_sacred_march.retire()
 		_retire_counter_offer()
 		close_secondary_surface()
 		_cancel_hud_holds("focus loss")
@@ -407,6 +413,7 @@ func _notification(what: int) -> void:
 
 
 func _on_web_safe_area_changed() -> void:
+	_sacred_march.retire()
 	# Reversing landscape can move the cutout without resizing the canvas.
 	_retire_counter_offer()
 	close_secondary_surface()
@@ -652,6 +659,8 @@ func _create_game_control_buttons() -> void:
 ## selection portrait centers the camera on the selection (Space on desktop).
 func set_area_selection_armed(armed: bool) -> void:
 	_area_selection_armed = armed
+	if armed:
+		_sacred_march.retire()
 	set_progression_hint("Drag to select" if armed else "")
 	_queue_mobile_layout_refresh()
 
@@ -1228,6 +1237,7 @@ func set_ui_modal_state(state: int) -> void:
 	if clamped_state == _ui_modal_state:
 		return
 	_ui_modal_state = clamped_state
+	_sacred_march.retire()
 	close_secondary_surface()
 	_cancel_hud_holds("modal transition")
 	var paused: bool = _ui_modal_state == UIModalState.PAUSE_MENU
@@ -1310,7 +1320,7 @@ func get_world_occlusion_rects() -> Array[Rect2]:
 	_prune_hold_components()
 	var build_menu_panel: Control = get_node_or_null("BuildMenu") as Control
 	for control: Control in [top_bar, minimap_bg, _command_dock,
-		_progression_hint_panel, _sacred_site_panel, _advanced_command_panel, _placement_status_panel,
+		_progression_hint_panel, _sacred_site_panel, _sacred_march, _advanced_command_panel, _placement_status_panel,
 		_hotkey_panel, _info_panel, _worker_undo_button, build_menu_panel]:
 		if control != null and control.is_visible_in_tree() and control.size.x > 0.0 and control.size.y > 0.0:
 			obstacles.append(control.get_global_rect())
@@ -1582,6 +1592,7 @@ func _create_unit_command_buttons() -> void:
 
 ## Explicitly reselecting the same group keeps its identity but retires orders.
 func cancel_unit_order_contact() -> void:
+	_sacred_march.retire()
 	_reset_selection_type_chips()
 	if _advanced_commands_open and not _is_build_hold(_active_hold_component):
 		close_secondary_surface()
@@ -1669,6 +1680,8 @@ func configure_unit_commands(
 	_unit_commands_authorized = authorized
 	_unit_commands_have_military = has_military
 	_unit_command_mode = armed_mode
+	if not authorized or armed_mode != "smart":
+		_sacred_march.retire()
 	_refresh_unit_selection_details()
 	_unit_command_container.visible = (
 		authorized
@@ -1721,6 +1734,7 @@ func _set_recruit_available(available: bool) -> void:
 
 
 func _hide_unit_commands() -> void:
+	_set_sacred_army_count(0)
 	_set_recruit_available(false)
 	_unit_commands_authorized = false
 	_unit_commands_have_military = false
@@ -1764,6 +1778,7 @@ func set_placement_mode(active: bool, building_name: String = "") -> void:
 		return
 	var was_active: bool = _placement_mode_active
 	if active and not was_active:
+		_sacred_march.retire()
 		close_secondary_surface()
 		_cancel_hud_holds("placement")
 	_placement_mode_active = active
@@ -2151,10 +2166,30 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 		# Reserve the actual pause pill. The old speed button is no longer on
 		# this rail, and reserving it pushed the clock over the age button.
 		var sacred_left: float = top_bar.offset_right + 8.0
-		var sacred_width: float = minf(148.0, safe_area.end.x - PAUSE_PILL_SIZE.x - 16.0 - sacred_left)
+		var sacred_right := safe_area.end.x - PAUSE_PILL_SIZE.x - 16.0
+		if _sacred_army_count > 0:
+			# Reserve the companion before the first tap. Even the far edge
+			# of the locator must stay view-only after the camera jumps.
+			# Pin the target to Pause. Changes in bank or population digits
+			# may resize the clock but must never slide March under a finger.
+			var wide := safe_area.size.x >= (550.0 if _resource_grid_compact else 710.0)
+			var width := 76.0 if wide else 48.0
+			if not wide:
+				sacred_right += 4.0
+			if sacred_right - sacred_left >= width + 6.0 + 96.0:
+				_sacred_march.place(Rect2(sacred_right - width, metrics["safe_top"] + 4.0, width, MOBILE_ACTION_BUTTON_HEIGHT))
+				sacred_right -= width + 6.0
+			else:
+				_sacred_march.place(Rect2())
+		var sacred_width := minf(148.0, sacred_right - sacred_left)
+		if _sacred_army_count > 0:
+			sacred_left = sacred_right - sacred_width
 		var show_icon: bool = sacred_width >= 140.0
+		var tight := sacred_width < 108.0
+		_sacred_site_label.add_theme_font_size_override("font_size", 12 if tight else 13)
+		_sacred_site_label.offset_right = -2.0 if tight else -4.0
 		_sacred_site_button.icon = CommandIcons.get_icon("sacred") if show_icon else null
-		_sacred_site_label.offset_left = 34.0 if show_icon else 4.0
+		_sacred_site_label.offset_left = 34.0 if show_icon else (2.0 if tight else 4.0)
 		_sacred_site_panel.offset_left = sacred_left - viewport_size.x * 0.5
 		_sacred_site_panel.offset_right = _sacred_site_panel.offset_left + sacred_width
 		_sacred_site_panel.offset_top = metrics["safe_top"] + 4.0
@@ -2499,6 +2534,7 @@ func _refresh_touch_target_diagnostics() -> void:
 	diag["repeat_training_button"] = _control_touch_diag(_auto_queue_button, "repeat_training")
 	diag["repeat_training_enabled"] = _auto_queue_button.button_pressed if _auto_queue_button else false
 	diag["sacred_site_button"] = _control_touch_diag(_sacred_site_button, "sacred_site")
+	diag["sacred_march"] = _control_touch_diag(_sacred_march, "sacred_march")
 	diag["sacred_site_status"] = _sacred_site_label.text if _sacred_site_label else ""
 	diag["research_buttons"] = _collect_button_diags(_research_container, "research")
 	diag["minimap_bg"] = _control_touch_diag(minimap_bg, "minimap_bg")
@@ -2974,6 +3010,7 @@ func _age_up_information() -> Dictionary:
 func _on_game_state_changed(new_state: int) -> void:
 	var gm: Node = _get_game_manager()
 	if gm and new_state in [gm.GameState.GAME_OVER, gm.GameState.MENU]:
+		_sacred_march.retire()
 		_retire_counter_offer()
 		close_secondary_surface()
 		_cancel_hud_holds("match ended")
@@ -3021,6 +3058,7 @@ func show_unit_selection(unit_name: String, current_hp: int, max_hp: int, action
 	_selection_role_text = ""
 	_selection_unit_owner = int(unit_stats.get("player_owner", 0))
 	_selection_selected_fighters = maxi(0, int(unit_stats.get("selected_fighters", 0))) if _selection_unit_owner == 0 else 0
+	_set_sacred_army_count(count if _selection_selected_fighters == count else 0)
 	_selection_marching_fighters = clampi(int(unit_stats.get("marching_fighters", 0)), 0, _selection_selected_fighters)
 	_selection_role_counts = unit_stats.get("role_counts", {}).duplicate()
 	_selection_roster.clear()
@@ -5168,6 +5206,55 @@ func _create_sacred_site_label() -> void:
 	root_ctrl.add_child(_sacred_site_panel)
 	CommandIcons.apply(_sacred_site_button, "sacred", "Sacred Site")
 	_sacred_site_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_sacred_march = SacredMarch.new()
+	root_ctrl.add_child(_sacred_march)
+	_sacred_march.contact_started.connect(func() -> void: world_gesture_cancel_requested.emit())
+	_sacred_march.march_requested.connect(func() -> void:
+		if _can_march_to_sacred():
+			sacred_march_requested.emit()
+		else:
+			_sacred_march.retire())
+
+
+func _set_sacred_army_count(count: int) -> void:
+	if _sacred_army_count == count:
+		return
+	_sacred_army_count = count
+	if count > 0:
+		_sacred_march.update_count(count)
+	else:
+		_sacred_march.retire()
+	if not _sacred_site_status.is_empty():
+		_refresh_sacred_locator()
+
+
+func _can_march_to_sacred() -> bool:
+	return GameManager.current_state == GameManager.GameState.PLAYING and _sacred_army_count > 0 \
+		and _unit_commands_authorized and _unit_command_mode == "smart" \
+		and _sacred_site_panel.is_visible_in_tree() and _ui_modal_state == UIModalState.NONE \
+		and _secondary_surface == SecondarySurface.NONE and not _placement_mode_active \
+		and not _area_selection_armed and not _hold_chooser_active and _active_hold_component == null
+
+
+func offer_sacred_march(destination: Vector2) -> void:
+	if _can_march_to_sacred():
+		_sacred_march.offer(destination, _sacred_army_count)
+
+
+func report_sacred_march(count: int) -> void:
+	_sacred_march.report(count)
+
+
+func _refresh_sacred_locator() -> void:
+	var clock_text := _sacred_site_status_line(_sacred_site_status, _sacred_army_count > 0)
+	var cue := "Tap to view."
+	if _sacred_army_count > 0:
+		cue += " Then tap March to send your selected fighters."
+	_sacred_site_label.text = clock_text
+	_sacred_site_button.accessibility_name = "Sacred Site. " + clock_text.replace("\n", ". ") + ". " + cue
+	_sacred_site_button.tooltip_text = _sacred_site_instructions(_sacred_site_status)
+	if _sacred_army_count > 0:
+		_sacred_site_button.tooltip_text += "\n" + cue
 
 
 func update_sacred_site_timer(player_id: int, remaining: float, total: float) -> void:
@@ -5224,10 +5311,7 @@ func update_sacred_site_status(status: Dictionary) -> void:
 		_sacred_claim_falling = float(status.get("capture_progress", 0.0)) < float(_sacred_site_status.get("capture_progress", 0.0))
 	_refresh_sacred_notice(status)
 	_sacred_site_status = status.duplicate()
-	var clock_text := _sacred_site_status_line(status)
-	_sacred_site_label.text = clock_text
-	_sacred_site_button.accessibility_name = "Sacred Site. " + clock_text.replace("\n", ". ") + ". Tap to view."
-	_sacred_site_button.tooltip_text = _sacred_site_instructions(status)
+	_refresh_sacred_locator()
 	var color := KingdomTheme.PARCHMENT
 	if phase in ["contested", "neutralizing", "unguarded"]:
 		color = KingdomTheme.AMBER
@@ -5244,14 +5328,14 @@ func update_sacred_site_status(status: Dictionary) -> void:
 
 ## The Sacred chip earns its place only when the site matters: someone owns
 ## or is taking it, a fight is on, or its victory clock opens within two
-## minutes (or already has). A quiet neutral site early on stays off the rail;
-## the site itself and the minimap still show where it is.
+## minutes (or already has). Selecting fighters also makes a quiet early
+## site locatable. Its ring and minimap marker are public in either mode.
 const SACRED_CHIP_LEAD_SECONDS := 120.0
 
 func _sacred_chip_relevant() -> bool:
 	if _sacred_site_status.is_empty():
 		return false
-	if int(_sacred_site_status.get("owner", -1)) >= 0:
+	if _sacred_army_count > 0 or int(_sacred_site_status.get("owner", -1)) >= 0:
 		return true
 	if str(_sacred_site_status.get("phase", "neutral")) != "neutral":
 		return true
@@ -5260,7 +5344,7 @@ func _sacred_chip_relevant() -> bool:
 
 ## The owner can also be a claimant. A capture percentage, a countdown to
 ## opening and a countdown to victory describe three different things.
-func _sacred_site_status_line(status: Dictionary) -> String:
+func _sacred_site_status_line(status: Dictionary, army_locator: bool = false) -> String:
 	var owner: int = int(status.get("owner", -1))
 	var side := "You" if owner == 0 else "Rival"
 	var race: bool = int(status.get("match_mode", SkirmishData.MatchMode.STANDARD)) == SkirmishData.MatchMode.QUICK_CONTROL
@@ -5288,6 +5372,8 @@ func _sacred_site_status_line(status: Dictionary) -> String:
 			title = "You hold" if owner == 0 else "Rival holds"
 			action = "Clock paused"
 	var wake: float = float(status.get("wake_remaining", 0.0))
+	if army_locator and phase == "neutral":
+		title = "View Sacred" if wake > 0.0 else "Sacred Site"
 	var remaining: float = float(status.get("remaining", 0.0))
 	if not race and wake > 0.0:
 		action = "Opens in " + _sacred_clock(wake)
@@ -5562,6 +5648,8 @@ func set_selection_context_revision(revision: int, automatic_cleanup: bool = fal
 	if revision == _selection_context_revision:
 		return
 	_selection_context_revision = revision
+	if not automatic_cleanup or not fighters_remain:
+		_sacred_march.retire()
 	if not automatic_cleanup:
 		_reset_selection_type_chips()
 	# Only the orders for surviving fighters share a contact across revisions.
@@ -5633,6 +5721,8 @@ func _set_secondary_surface(surface: SecondarySurface, preserve_queue_scroll: bo
 	if surface in [SecondarySurface.MORE, SecondarySurface.INFO, SecondarySurface.HELP, SecondarySurface.WORLD_CONTEXT]:
 		_cancel_queue_navigation_press()
 	_secondary_surface = surface
+	if surface != SecondarySurface.NONE:
+		_sacred_march.retire()
 	_refresh_progression_hint_visibility()
 	_refresh_notification_visibility()
 	if surface != SecondarySurface.INFO:
