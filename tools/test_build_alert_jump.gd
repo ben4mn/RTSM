@@ -62,6 +62,7 @@ func _run() -> void:
 		await _check_emulation()
 		await _check_menu_priority()
 		await _check_standalone_response()
+		await _check_response_expiry()
 		_expect(_probe.events == 0, "no press, drag or release passed through to world input: %d" % _probe.events)
 	_main.free()
 	for failure: String in _failures:
@@ -246,6 +247,22 @@ func _check_standalone_response() -> void:
 	_feedback.withdraw_response("test")
 	await _touch(target, false)
 	_expect(calls == ["recall"] and _feedback.get_visible_bounds().is_empty(), "withdrawal prevents a stale release")
+
+
+func _check_response_expiry() -> void:
+	var speed := Engine.time_scale
+	Engine.time_scale = 0.0
+	var tc: Node2D = _main.get("_player_town_center")
+	_feedback.report_attack("House", tc.global_position)
+	_feedback.offer_response("bell", "Ring bell", null, func() -> void: pass)
+	_expect(_feedback.has_response("bell"), "ordinary response available for the original raid")
+	_feedback.fronts[0].last_hit = GameManager.game_time - _feedback.FRONT_LIFETIME - 1.0
+	await _frames()
+	_expect(_feedback.fronts.is_empty() and not _feedback.has_response("bell"), "raid expiry removes the response")
+	_feedback.report_attack("Warrior", _map.tile_to_world(BATTLE))
+	_expect(not _feedback.has_response("bell"), "an unrelated battle cannot revive the old raid response")
+	_feedback.withdraw_response("bell")
+	Engine.time_scale = speed
 
 
 func _touch(point: Vector2, down: bool, index: int = 7, canceled: bool = false) -> void:
