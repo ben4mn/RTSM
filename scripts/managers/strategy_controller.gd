@@ -77,12 +77,12 @@ func _playing() -> bool:
 	return is_instance_valid(_main) and GameManager.current_state == GameManager.GameState.PLAYING
 
 
-func _army_selection_needed() -> bool:
+func _army_selection_needed(repeat: bool) -> bool:
 	# Use the same eligibility as Select fighters. The badge snapshot can be
 	# 350 ms old, long enough to miss both taps of a quick change of target.
 	var selected: Array = _map.selection_mgr.selected
 	for entry: Variant in (_main.get("_player_units") as Array)[0]:
-		if _main.call("_is_live_owned_fighter", entry) and entry not in selected:
+		if _main.call("_is_live_owned_fighter", entry) and (not repeat or entry not in selected):
 			return true
 	return false
 
