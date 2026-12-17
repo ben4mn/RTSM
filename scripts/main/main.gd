@@ -474,7 +474,8 @@ func _refresh_first_session_diagnostics() -> void:
 		"house_complete": _opening_house_complete,
 		"scout_queued": _opening_scout_queued,
 		"military_move_complete": _opening_military_move_complete,
-		"opening_loop_complete": _opening_gather_complete and _opening_house_complete and _opening_scout_queued and _opening_military_move_complete,
+		# Moving the starting Scout completes the guide without a recruitment.
+		"opening_loop_complete": _opening_gather_complete and _opening_house_complete and _opening_military_move_complete,
 		"guidance_dismissed": _guidance_dismissed_in_match,
 		"military_count": military_count,
 		"fighter_count": fighter_count,
@@ -4389,10 +4390,10 @@ func _update_progression_hint() -> void:
 		return
 	_refresh_guided_opening_stage()
 
-	var military: int = 0
 	var has_tc_selected: bool = false
 	var has_villager_selected: bool = false
 	var has_selected_military: bool = false
+	var has_selected_scout: bool = false
 	var selected: Array = game_map.selection_mgr.selected
 	if selected.size() == 1 and selected[0] is BuildingBase:
 		var selected_building: BuildingBase = selected[0] as BuildingBase
@@ -4404,11 +4405,8 @@ func _update_progression_hint() -> void:
 			has_villager_selected = true
 		elif node is UnitBase and node.player_owner == 0 and node.unit_type != UnitData.UnitType.VILLAGER:
 			has_selected_military = true
-	for unit in _player_units[0]:
-		if not is_instance_valid(unit) or unit.current_state == UnitBase.State.DEAD:
-			continue
-		if not unit is Villager:
-			military += 1
+			if node.unit_type == UnitData.UnitType.SCOUT:
+				has_selected_scout = true
 
 	if _guided_opening_active:
 		match _guided_stage:
@@ -4479,12 +4477,14 @@ func _update_progression_hint() -> void:
 			GuidedOpeningStage.MOVE_MILITARY:
 				if _build_menu and _build_menu.has_method("set_recommended_building"):
 					_build_menu.call("set_recommended_building", -1)
-				if military <= 0:
-					_apply_primary_guidance("4 / 4 · Your Scout is training…", "military_button", -1)
-				elif has_selected_military:
+				if has_selected_scout:
 					_apply_primary_guidance("4 / 4 · Tap open ground to explore. Scouts claim sheep.", "", -1)
+				elif has_selected_military:
+					_apply_primary_guidance("4 / 4 · Tap open ground to send your troops.", "", -1)
+				elif _has_living_scout(0):
+					_apply_primary_guidance("3 / 4 · Tap your Scout on horseback.", "", -1)
 				else:
-					_apply_primary_guidance("4 / 4 · Tap your Scout, then open ground.", "", -1)
+					_apply_primary_guidance("3 / 4 · Your Scout is training…", "", -1)
 				return
 			GuidedOpeningStage.FREE_PLAY:
 				pass
