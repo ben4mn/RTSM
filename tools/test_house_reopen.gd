@@ -53,9 +53,18 @@ func _run() -> void:
 	GameManager.add_population(0, 3)
 	_reopen(TYPE.HOUSE, "full at 10/10")
 	_menu._category_buttons.Army.pressed.emit()
+	# SceneTree timers run before tweens. A slow frame can expire a timer
+	# before the tuck callback has had its turn. Step only the new animation.
+	var previous := get_tree().get_processed_tweens()
 	_menu.tuck()
-	await get_tree().create_timer(0.25).timeout
+	_expect(_menu.is_tucking() and _menu.visible, "tuck did not start")
+	for tween: Tween in get_tree().get_processed_tweens():
+		if tween not in previous:
+			tween.custom_step(0.10)
+			_expect(_menu.is_tucking() and _menu.visible and _menu.scale.x < 1.0, "sheet did not animate while tucking")
+			tween.custom_step(0.15)
 	_expect(not _menu.visible, "sheet did not tuck")
+	_expect(not _menu.is_tucking() and _menu.scale == Vector2.ONE and _menu.modulate.a == 1.0 and _menu.mouse_filter == Control.MOUSE_FILTER_STOP, "tuck did not restore input and appearance within 0.25s")
 	_menu.open_menu()
 	_expect(_menu._button_map[TYPE.BARRACKS].visible, "tuck lost Army")
 	_menu.set_recommended_building(TYPE.STABLE)
