@@ -116,12 +116,13 @@ var tile_position: Vector2i = Vector2i.ZERO
 var _last_status_key: String = ""
 var _being_neutralized: bool = false
 
-## Visual indicator node.
-@onready var progress_bar: Node2D = $ProgressIndicator if has_node("ProgressIndicator") else null
-@onready var sprite: Node2D = $Sprite if has_node("Sprite") else null
-
 
 func _ready() -> void:
+	# The perimeter inlay keeps a fine screen width through a pinch, even
+	# when no capture or clock changes are invalidating the ground art.
+	var map := get_parent().get_parent()
+	if map != null and map.has_signal("zoom_changed"):
+		map.connect("zoom_changed", queue_redraw.unbind(3))
 	if not victory_enabled:
 		add_to_group("shrines")
 		return
@@ -349,68 +350,68 @@ static func is_armed_garrison_unit(unit: UnitBase) -> bool:
 	return is_instance_valid(unit) and unit.current_state != UnitBase.State.DEAD and unit.hp > 0.0 and unit.damage > 0.0 and unit.unit_type not in [UnitData.UnitType.VILLAGER, UnitData.UnitType.SCOUT]
 
 
-var _visual_key: Vector4 = Vector4(-1.0, -1.0, -1.0, -1.0)
+# A shallow compass rose is set into the soil. Its rim fills as the site
+# changes hands. The slimmer gold inlay measures held time independently.
+const RIM_RADIUS := 54.0
+const BRONZE := Color("493d32")
+const GILT := Color("f0c779")
+const CLAIM_TEAL := Color("4ad8c7")
+const CLAIM_RUST := Color("f18459")
+const RIM_SCALE := Vector2(1.0, 0.55)
+var _visual_key := Vector4i(-1, -1, -1, -1)
 
 
 func _update_visuals() -> void:
-	# Color the sprite based on state.
-	if sprite == null:
-		return
-	# Presentation only: rebuild the bar and redraw the ring when what they
-	# show changed, not on every frame.
-	var key := Vector4(float(state), float(owning_player), capture_progress, victory_timer)
-	if key == _visual_key:
-		return
-	_visual_key = key
-	match state:
-		SiteState.NEUTRAL:
-			sprite.modulate = NEUTRAL_COLOR
-		SiteState.CAPTURING:
-			var owner_color := FRIENDLY_COLOR if owning_player == 0 else ENEMY_COLOR
-			sprite.modulate = owner_color.lerp(NEUTRAL_COLOR, 1.0 - capture_progress)
-		SiteState.CAPTURED:
-			sprite.modulate = FRIENDLY_COLOR if owning_player == 0 else ENEMY_COLOR
-		SiteState.CONTESTED:
-			sprite.modulate = CONTESTED_COLOR
-
-	# Update progress indicator bar.
-	var fill_node: Node = get_node_or_null("ProgressIndicator/ProgressFill")
-	if fill_node and fill_node is Polygon2D:
-		var bar_w: float = 40.0 * capture_progress
-		(fill_node as Polygon2D).polygon = PackedVector2Array([
-			Vector2(0, 0), Vector2(bar_w, 0), Vector2(bar_w, 4), Vector2(0, 4)
-		])
-		# Color the fill bar based on owner
-		if owning_player == 0:
-			(fill_node as Polygon2D).color = FRIENDLY_COLOR
-		elif owning_player == 1:
-			(fill_node as Polygon2D).color = ENEMY_COLOR
-
-	queue_redraw()
+	# One step is less than half a world pixel along the longest part of the rim.
+	var key := Vector4i(state, owning_player, roundi(capture_progress * 720.0), roundi(victory_timer / victory_hold_time * 720.0))
+	if key != _visual_key:
+		_visual_key = key
+		queue_redraw()
 
 
 func _draw() -> void:
-	# A quiet field marker, with ownership carried by the same colors as units.
-	var site_color: Color = NEUTRAL_COLOR
-	match state:
-		SiteState.CAPTURING:
-			site_color = FRIENDLY_COLOR if owning_player == 0 else ENEMY_COLOR
-		SiteState.CAPTURED:
-			site_color = FRIENDLY_COLOR if owning_player == 0 else ENEMY_COLOR
-		SiteState.CONTESTED:
-			site_color = CONTESTED_COLOR
-	draw_arc(Vector2.ZERO, 48.0, 0, TAU, 48, Color(site_color, 0.22), 1.0, true)
-	# This boundary is the actual distance at
-	# which troops capture or pause a hold, using the same radius as detection.
-	var boundary_color := Color(site_color, 0.24)
-	draw_arc(Vector2.ZERO, get_capture_radius_world(), 0, TAU, 96, boundary_color, 1.2, true)
+	var owner_color := FRIENDLY_COLOR if owning_player == 0 else ENEMY_COLOR
+	var site_color := NEUTRAL_COLOR if state == SiteState.NEUTRAL else owner_color
+	if state == SiteState.CONTESTED:
+		site_color = CONTESTED_COLOR
+	# Flank shrines shrink their compass art, but their radius, like the
+	# public circle drawn above fog, is measured in world units.
+	var radius := get_capture_radius_world() / scale.x
+	draw_arc(Vector2.ZERO, radius, 0, TAU, 96, Color(site_color, 0.24), 1.2, true)
+	# A crowd can cover the whole compass. Repeat its clockwise claim just
+	# inside the pale boundary, still beneath the troops and the fog.
+	if state != SiteState.NEUTRAL and capture_progress > 0.0 and owning_player in [0, 1]:
+		var pixel := 1.0 / get_global_transform_with_canvas().x.length()
+		var inset := radius - 3.0 * pixel
+		var end := -PI * 0.5 + TAU * clampf(capture_progress, 0.0, 1.0)
+		var claim := CLAIM_TEAL if owning_player == 0 else CLAIM_RUST
+		draw_arc(Vector2.ZERO, inset, -PI * 0.5, end, 96, Color(BRONZE, 0.76), 4.0 * pixel, true)
+		draw_arc(Vector2.ZERO, inset, -PI * 0.5, end, 96, claim, 2.0 * pixel, true)
 
-	# Victory timer ring (when captured, shows progress toward victory)
+	draw_set_transform(Vector2.ZERO, 0.0, RIM_SCALE)
+	draw_arc(Vector2.ZERO, RIM_RADIUS, 0, TAU, 64, Color(BRONZE, 0.72), 9.0, true)
+	var stone := NEUTRAL_COLOR if state == SiteState.NEUTRAL else Color("938366")
+	draw_arc(Vector2.ZERO, RIM_RADIUS, 0, TAU, 64, stone, 5.0, true)
+	if capture_progress > 0.0:
+		var end := -PI * 0.5 + TAU * clampf(capture_progress, 0.0, 1.0)
+		draw_arc(Vector2.ZERO, RIM_RADIUS, -PI * 0.5, end, 64, site_color, 5.0, true)
 	if state == SiteState.CAPTURED and victory_timer > 0.0:
-		var timer_ratio := clampf(victory_timer / victory_hold_time, 0.0, 1.0)
-		var ring_color := FRIENDLY_COLOR if owning_player == 0 else ENEMY_COLOR
-		var arc_end := TAU * timer_ratio - PI * 0.5
-		draw_arc(Vector2.ZERO, 35.0, -PI * 0.5, arc_end, 48, ring_color, 3.0)
+		var end := -PI * 0.5 + TAU * clampf(victory_timer / victory_hold_time, 0.0, 1.0)
+		draw_arc(Vector2.ZERO, 43.0, -PI * 0.5, end, 48, Color(BRONZE, 0.72), 6.0, true)
+		draw_arc(Vector2.ZERO, 43.0, -PI * 0.5, end, 48, GILT, 3.5, true)
+	draw_set_transform(Vector2.ZERO)
+	# Break the rim with pointed, gilt stones along the two axes.
+	_keystone(Vector2(RIM_RADIUS, 0))
+	_keystone(Vector2(-RIM_RADIUS, 0))
+	_keystone(Vector2(0, RIM_RADIUS * RIM_SCALE.y))
+	_keystone(Vector2(0, -RIM_RADIUS * RIM_SCALE.y))
+
+
+func _keystone(at: Vector2) -> void:
+	var x := Vector2(9, 0)
+	var y := Vector2(0, 5)
+	draw_colored_polygon(PackedVector2Array([at - x, at - y, at + x, at + y]), BRONZE)
+	draw_colored_polygon(PackedVector2Array([at - x * 0.65, at - y * 0.65, at + x * 0.65, at + y * 0.65]), GILT)
 
 
 ## API for external systems.
