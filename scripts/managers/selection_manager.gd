@@ -1385,6 +1385,26 @@ func _world_to_tile(world_pos: Vector2) -> Vector2i:
 	return Vector2i(tile_x, tile_y)
 
 
+## The portrait owns its whole contact. Never adopt an existing field finger
+## or resolve a fighter destination by inspecting the object under the finger.
+func can_drag_attack_move() -> bool:
+	if selected.is_empty() or not is_instance_valid(game_map) or not can_process() or not is_processing_unhandled_input() \
+			or unit_command_armed or touch_area_selection_armed or not _active_touch_indices.is_empty() or not _mouse_contact_tokens.is_empty() or _touch_context_open:
+		return false
+	for entry: Variant in selected:
+		if not is_instance_valid(entry) or not entry is UnitBase or entry.player_owner != 0 \
+				or not entry.is_inside_tree() or entry.is_queued_for_deletion() or entry.hp <= 0.0 or entry.damage <= 0.0 \
+				or entry.unit_type in [UnitData.UnitType.VILLAGER, UnitData.UnitType.SCOUT] \
+				or entry.current_state in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]:
+			return false
+	return not NetworkSession.is_client() or (NetworkSession.state == "playing" and NetworkSession.selection_ids(selected).size() == selected.size())
+
+
+func drag_attack_move_to(screen_pos: Vector2) -> void:
+	if can_drag_attack_move():
+		attack_move_command.emit(_world_to_tile(_screen_to_world(screen_pos)))
+
+
 func _has_selected_fighter() -> bool:
 	for entry: Variant in selected:
 		if _is_current_selection_entry(entry) and entry is UnitBase and entry.player_owner == 0 \

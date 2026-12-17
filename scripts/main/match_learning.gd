@@ -2,6 +2,8 @@ extends RefCounted
 ## Optional match lessons and receipt-based human telemetry. No resources, units,
 ## damage, orders or visibility are changed by this observer.
 
+const CAPTURE_LESSON_SECONDS := 10.0
+
 var active: bool = false
 var lesson: String = "army"
 var paid_army: int = 0
@@ -22,6 +24,7 @@ var _paid_unit_ids: Dictionary = {}
 var _contesting: bool = false
 var _counter_demonstrated: bool = false
 var _injured_army: bool = false
+var _capture_lesson_started := -1.0
 
 
 func start() -> void:
@@ -30,6 +33,7 @@ func start() -> void:
 
 func stop() -> void:
 	active = false
+	_capture_lesson_started = -1.0
 
 
 func _is_fighter(unit_type: int) -> bool:
@@ -147,14 +151,24 @@ func observe_state(units: Array, enemies: Array, buildings: Array, site: Node2D,
 	if contesting and not _contesting:
 		objective_contests += 1
 	_contesting = contesting
+	var phase := str(status.get("phase", "neutral"))
+	var earning_gold := phase == "waiting" and int(status.get("owner", -1)) == 0
+	if not earning_gold:
+		_capture_lesson_started = -1.0
 	var guidance := _choose_lesson(buildings, status)
 	if not active or lesson != "objective":
 		return guidance
-	var phase := str(status.get("phase", "neutral"))
 	# Leave the Town Center's health bar clear during a push. Urgent lessons
 	# and rival claims still take priority. No Skip or completion is recorded.
 	if attacking_town and int(status.get("owner", -1)) != 1 and phase in ["neutral", "holding", "waiting", "unguarded"]:
 		guidance.text = ""
+	elif earning_gold:
+		# Game time stops during pause. Repeated refreshes and other lessons
+		# must not restart the same capture notice or dismiss Lessons.
+		if _capture_lesson_started < 0.0:
+			_capture_lesson_started = elapsed
+		elif elapsed - _capture_lesson_started >= CAPTURE_LESSON_SECONDS:
+			guidance.text = ""
 	elif phase == "neutral":
 		if controls.get("blocked", false):
 			guidance.text = ""
@@ -281,10 +295,12 @@ func _objective_text(status: Dictionary, route: String = "") -> String:
 		if not race and float(status.get("wake_remaining", 0.0)) > 0.0:
 			timing = "Hold from %s." % _clock(SkirmishData.get_sacred_wake_seconds(mode))
 		return "Sacred · %s %s" % [route, timing]
+	if phase == "neutralizing" and ours:
+		return "Sacred · Losing the site. Send fighters back into the ring."
 	if not race and (phase == "waiting" or float(status.get("wake_remaining", 0.0)) > 0.0):
 		var wake := _clock(SkirmishData.get_sacred_wake_seconds(mode))
 		if phase == "waiting" and ours:
-			return "Sacred · Gold now. From %s, keep a fighter in the ring for %s." % [wake, target]
+			return "Sacred captured! You earn gold now.\nAt %s, guard it with a fighter for %s to win." % [wake, target]
 		if phase == "contested":
 			return "Sacred · Drive enemies out. Hold time starts at %s." % wake
 		if phase == "capturing" and ours:
@@ -296,12 +312,10 @@ func _objective_text(status: Dictionary, route: String = "") -> String:
 		if race:
 			return "Sacred · Contest pauses scoring. Drive enemies out."
 		if draining:
-			return "Sacred · Your time is draining. Drive enemies out." if ours else "Sacred · Their time is draining. Stay in the ring."
+			return "Sacred · Your progress is draining. Drive enemies out." if ours else "Sacred · Their progress is draining. Stay in the ring."
 		return "Sacred · Contested. Drive enemies out of the ring."
-	if phase == "neutralizing" and ours:
-		return "Sacred · Losing the site. Send fighters back into the ring."
 	if phase == "unguarded" and ours:
-		return "Sacred · Time is draining. Send a fighter into the ring." if draining else "Sacred · Send a fighter into the ring to start the clock."
+		return "Sacred · Progress is draining. Send a fighter into the ring." if draining else "Sacred · Send a fighter into the ring to start the clock."
 	if phase == "holding" and ours:
 		if bool(status.get("clock_ticking", false)) or float(status.get("remaining", total)) < total:
 			return "Sacred · You bank time even if you leave." if race else "Sacred · Keep a fighter in the ring."
