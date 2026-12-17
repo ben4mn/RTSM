@@ -20,6 +20,15 @@ const LESSON_TEXTS: Array[String] = [
 ]
 
 
+# Showing a lesson queues a fresh platform safe-area lookup. Supply the
+# synthetic phone bounds there so deferred layouts see the same cutout.
+class NotchedHUD extends "res://scripts/ui/hud.gd":
+	var phone_safe_area: Rect2
+
+	func _get_safe_area_rect(_viewport_size: Vector2) -> Rect2:
+		return phone_safe_area
+
+
 func _ready() -> void:
 	call_deferred("_run")
 
@@ -108,6 +117,9 @@ func _check_profile(physical: Vector2, scale_value: float, notched: bool, instru
 	viewport.gui_disable_input = false
 	add_child(viewport)
 	var hud: CanvasLayer = load("res://scenes/ui/hud.tscn").instantiate()
+	if notched:
+		hud.set_script(NotchedHUD)
+		hud.set("phone_safe_area", safe)
 	viewport.add_child(hud)
 	await get_tree().process_frame
 	hud.set_early_game_ui_state(false)
@@ -119,9 +131,10 @@ func _check_profile(physical: Vector2, scale_value: float, notched: bool, instru
 	var label_sizes: Array[String] = []
 	for text: String in instructions:
 		hud.set_primary_action(text, "", -1, -1, false)
-		hud.apply_mobile_layout(logical, safe)
 		await get_tree().process_frame
 		await get_tree().process_frame
+		if not hud.get_world_safe_rect().is_equal_approx(safe):
+			failures.append("HUD used %s instead of %s for %s" % [hud.get_world_safe_rect(), safe, text])
 		if not label.is_visible_in_tree() or label.text != text:
 			failures.append("Missing lesson: " + text)
 		worst_lines = maxi(worst_lines, label.get_line_count())
@@ -129,11 +142,10 @@ func _check_profile(physical: Vector2, scale_value: float, notched: bool, instru
 			failures.append("%s scale %.3f notch %s clips %d-line lesson: %s" % [physical, scale_value, notched, label.get_line_count(), text])
 		label_sizes.append(str(label.size))
 		if not safe.encloses(panel.get_global_rect()):
-			failures.append("Lesson banner escapes safe bounds: " + text)
+			failures.append("Lesson banner escapes safe bounds: %s vs %s for %s" % [panel.get_global_rect(), safe, text])
 		if skip.size.y * scale_value < 48.0:
 			failures.append("Skip under 48 physical px: " + text)
 	hud.set_ui_modal_state(hud.UIModalState.PAUSE_MENU)
-	hud.apply_mobile_layout(logical, safe)
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var pause_menu: Control = hud.get("_pause_overlay").get_node("PauseMenu")
