@@ -236,7 +236,8 @@ static func resolve_unit_hit(attacker: UnitBase, defender: UnitBase, final_damag
 	if is_instance_valid(attacker):
 		attacker.attack_landed.emit(attacker, defender, maxf(0.0, previous_hp - maxf(0.0, defender.hp)), counter_bonus)
 
-	var tree := defender.get_tree()
+	# A unit may have entered a shelter since release. It stays alive off-tree.
+	var tree: SceneTree = defender.get_tree() if defender.is_inside_tree() else null
 	if BattleFX.get_fx() != null:
 		# Weapon-class impact, flinch direction and the counter-bonus figure.
 		if defender.visible:
