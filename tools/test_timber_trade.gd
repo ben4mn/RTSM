@@ -46,6 +46,7 @@ func _run() -> void:
 	var saved: Dictionary = STATE.new().capture(main)
 	var restored: Dictionary = SoloSave._unpack(SoloSave._envelope(saved, 1))
 	_check(not restored.is_empty() and restored.data.resources == ResourceManager._player_resources, "unchanged save codec preserves both paid banks")
+	_test_ai()
 	_test_network()
 	ResourceManager.resources_changed.disconnect(_record)
 	NetworkSession.online = false
@@ -105,6 +106,57 @@ func _test_solo() -> void:
 	ResourceManager.resources_changed.connect(spend_now, CONNECT_ONE_SHOT)
 	_check(ResourceManager.try_buy_timber(0).is_empty(), "trade with synchronous listener")
 	_check(ResourceManager.get_resource(0, "wood") == 20 and changes.back()[2] == 20, "second notification reflects nested spending")
+
+
+func _test_ai() -> void:
+	var ai: AIController = main.ai_controller
+	var tile: Vector2i = main.game_map.map_generator.get_expansion_pocket_centers()[1]
+	var barracks: BuildingBase = main._spawn_building(BuildingData.BuildingType.BARRACKS, 1, tile)
+	barracks.complete_instantly()
+	var queue: ProductionQueue = barracks.get_production_queue()
+	var reserve := maxi(200, ai._get_gold_bank_target())
+	var before := {"food": 50, "wood": 0, "gold": 200 + reserve}
+	ResourceManager.initialize_player(1, before)
+	ai._game_time = 599.0
+	ai._check_military_production()
+	_check(ResourceManager.get_all_resources(1) == before, "no early AI trade")
+	ai._game_time = 600.0
+	ai._saving_for_age_up = true
+	ai._check_military_production()
+	_check(ResourceManager.get_all_resources(1) == before, "AI preserves age savings")
+	ai._saving_for_age_up = false
+	for shortage: Dictionary in [{"food": 49}, {"gold": 199 + reserve}]:
+		var bank := before.merged(shortage, true)
+		ResourceManager.initialize_player(1, bank)
+		ai._check_military_production()
+		_check(ResourceManager.get_all_resources(1) == bank, "trade needs food and the full gold reserve")
+	ResourceManager.initialize_player(1, before)
+	var reservation := GameManager.reserve_population(1, int(GameManager.players[1].population_cap) - GameManager.get_committed_population(1))
+	ai._check_military_production()
+	_check(ResourceManager.get_all_resources(1) == before, "no trade without housing")
+	GameManager.release_population_reservation(reservation)
+	barracks.research_id = "man_at_arms"
+	ai._check_military_production()
+	_check(ResourceManager.get_all_resources(1) == before, "no trade for busy Barracks")
+	barracks.research_id = ""
+	var worker: Villager = ai._get_villagers()[0]
+	var tree: Node2D = main.game_map.get_nearest_resource_node("wood", worker.global_position, 1, worker)
+	_check(tree != null and worker.command_gather(tree), "AI assigns a woodcutter")
+	ai._check_military_production()
+	_check(ResourceManager.get_all_resources(1) == before, "wait for incoming wood")
+	worker.command_stop()
+	ai._check_military_production()
+	_check(queue.queue == [UnitData.UnitType.INFANTRY], "stranded idle Barracks recruits the planned Warrior")
+	_check(ResourceManager.get_all_resources(1) == {"food": 0, "wood": 60, "gold": reserve}, "same paid trade then ordinary recruit cost")
+	queue.cancel_all()
+	_check(ResourceManager.get_all_resources(1) == {"food": 50, "wood": 80, "gold": reserve}, "cancel returns ordinary cost only")
+	var archery: BuildingBase = main._spawn_building(BuildingData.BuildingType.ARCHERY_RANGE, 1, tile + Vector2i(5, 0))
+	archery.complete_instantly()
+	var archer_bank := {"food": 25, "wood": 20, "gold": 210 + reserve}
+	ResourceManager.initialize_player(1, archer_bank)
+	_check(not ai._try_train_from_building(archery.building_type, UnitData.UnitType.ARCHER) and ResourceManager.get_all_resources(1) == archer_bank, "20 wood prevents a trade for a 40-wood Archer")
+	ResourceManager.add_resource(1, "wood", -1)
+	_check(ai._try_train_from_building(archery.building_type, UnitData.UnitType.ARCHER) and ResourceManager.get_all_resources(1) == {"food": 0, "wood": 59, "gold": reserve}, "19 wood allows a trade and protects reserve after Archer gold")
 
 
 func _test_network() -> void:
