@@ -134,8 +134,8 @@ theme_override_constants/separation = 10
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(96, 48)
-text = "Report"
-tooltip_text = "Report this match using its private playtest log"
+text = "Report a bug"
+tooltip_text = "Open a bug report and send a private game log"
 theme_override_font_sizes/font_size = 18
 
 [node name="MainMenuButton" type="Button" parent="GameOverPanel/Margin/VBox/ButtonRow"]

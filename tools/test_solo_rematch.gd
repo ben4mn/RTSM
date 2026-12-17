@@ -45,7 +45,7 @@ func _profiles(screen: CanvasLayer) -> void:
 	_expect(not screen.rematch_button.visible and screen.play_again_button.text == "New game", "online results keep their three actions")
 	NetworkSession.online = false
 	for phone: Vector2i in [Vector2i(667, 375), Vector2i(844, 390)]:
-		for scale_factor: float in [1.0, 1.15]:
+		for scale_factor: float in [1.0, 1.075, 1.15]:
 			get_window().size = phone
 			get_window().content_scale_size = Vector2i(844, 390)
 			get_window().content_scale_factor = GameManager.display_scale_for_screen(Vector2(phone), Vector2(844, 390), scale_factor)
@@ -64,11 +64,16 @@ func _profiles(screen: CanvasLayer) -> void:
 				var prefix := "%s x %.2f, notch %s: " % [phone, scale_factor, notch]
 				_expect(safe.grow(0.5).encloses(panel), prefix + "safe result panel " + str(panel))
 				_expect(panel.position.y >= 68.0 * ratio.y - 0.5 or panel.end.x <= logical.x - 290.0, prefix + "clear of browser tools")
+				_expect(screen.report_button.text == "Report a bug", prefix + "identify the private bug report")
 				var edge := panel.position.x
 				for button: Button in [screen.report_button, screen.main_menu_button, screen.play_again_button, screen.rematch_button]:
 					var box := button.get_global_rect()
 					_expect(button.is_visible_in_tree() and button.can_process() and box.size.x >= 48 and box.size.y >= 48, prefix + button.name + " available while paused")
 					_expect(panel.grow(0.5).encloses(box) and box.position.x >= edge, prefix + button.name + " in row")
+					var font_size := button.get_theme_font_size("font_size")
+					var text_width := button.get_theme_font("font").get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+					var content_width := box.size.x - button.get_theme_stylebox("normal").get_minimum_size().x
+					_expect(font_size >= 16 and text_width <= content_width + 0.5, prefix + button.text + " fits at full size")
 					edge = box.end.x
 				var point: Vector2 = screen.rematch_button.get_global_rect().get_center()
 				var before: int = _requests
