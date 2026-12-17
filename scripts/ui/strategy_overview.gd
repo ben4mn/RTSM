@@ -154,6 +154,7 @@ var _details_page: bool = false
 var _sheet_stale: bool = true
 var _last_panel_minimum := Vector2(-1.0, -1.0)
 var _tucking: bool = false
+var _tucked_train: bool = false
 ## H: army group chips above the rail (control groups 1-3, shared with the
 ## keyboard and the Army sheet). Tap selects (twice: camera), hold saves the
 ## current selection. Only saved groups show; empty slots stay hidden.
@@ -1403,14 +1404,33 @@ func tuck() -> void:
 		panel.scale = Vector2.ONE
 		panel.modulate.a = 1.0
 		panel.mouse_filter = Control.MOUSE_FILTER_STOP
-		surface_requested.emit(""))
+		var resume_train := _surface == "economy" and _showing_production()
+		surface_requested.emit("")
+		# Only the deliberate tuck gesture grants one return to Train.
+		# Ordinary closes and subsequent sheets invalidate it in set_surface.
+		if resume_train and _surface in ["", "none"]:
+			_tucked_train = true
+			set_process_input(true))
 
 
 func is_tucking() -> bool:
 	return _tucking
 
 
+func _input(event: InputEvent) -> void:
+	# Listen only while Train is tucked. An intervening field action ends
+	# that gesture, even when it leaves the selection and HUD unchanged.
+	if not event.is_pressed():
+		return
+	if (event is InputEventScreenTouch or event is InputEventMouseButton) and _economy_button.get_global_rect().has_point(event.position):
+		return
+	_tucked_train = false
+	set_process_input(false)
+
+
 func set_surface(surface: String) -> void:
+	_tucked_train = false
+	set_process_input(false)
 	var changed: bool = _surface != surface
 	_surface = surface
 	if surface == "army" and not _army_page_initialized:
@@ -1524,9 +1544,10 @@ func _on_research_rail_pressed() -> void:
 
 
 func _on_economy_rail_pressed() -> void:
-	# A shortage cue always leads straight to Workers, even after browsing Train.
-	if _show_timber_cue():
-		_production_page = false
+	# Refunds on Train can sit directly under the job grid. An ordinary bag
+	# opening must land on Workers before the very first assignment tap.
+	if _surface != "economy":
+		_production_page = _tucked_train and not _show_timber_cue()
 	surface_requested.emit("" if _surface == "economy" else "economy")
 
 
