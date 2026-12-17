@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-scout-a-camp",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.21",
+      "title": "Scout a Camp site",
+      "summary": "Tap a wood or gold warning to see the next known patch.",
+      "changes": [
+        "If fog blocks the Camp preview, you can give orders right away. Scout the area or wait for workers already on their way before building.",
+        "You have more time to read tappable hints. A tap just after a hint disappears won’t issue an order on the ground beneath it."
+      ]
+    },
+    {
       "id": "2026-12-17-buy-wood",
       "date": "2026-12-17",
       "version": "0.5.0-beta.20",

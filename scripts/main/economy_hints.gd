@@ -6,7 +6,8 @@ extends Node
 ## - Running out: wood or gold workers are on their last local patch. The toast
 ##   names it ("Gold is running out · tap: next gold"); a tap jumps the camera
 ##   to the nearest explored patch elsewhere and, when no drop-off stands near
-##   it and a Resource Camp is affordable, opens Camp placement there.
+##   it and a Resource Camp is affordable, previews a visible site or asks
+##   the player to scout the patch.
 ## - Bottleneck: one resource is nearly empty while another piles up. The
 ##   toast offers to move three workers from the full stock to the short one
 ##   (the Economy sheet's own allocation path, so online it is the existing
@@ -227,31 +228,33 @@ func _refresh_running_out(resource: String, workers: Array[Villager]) -> void:
 		_running_out[resource] = {"text": text, "target": null, "ran_out": bool(facts.ran_out)}
 		return
 	text = "%s · tap: %s" % [opening, "send them to the next %s" % resource if bool(facts.ran_out) else "next %s" % resource]
-	_running_out[resource] = {"text": text, "target": weakref(next), "ran_out": bool(facts.ran_out)}
-	hud.call("show_notification", text, KingdomTheme.AMBER, 8.0, show_next_patch.bind(resource), 2,
-		func() -> bool: return _running_out.has(resource) and str((_running_out[resource] as Dictionary).text) == text)
+	var offer: WeakRef = weakref(next)
+	_running_out[resource] = {"text": text, "target": offer, "ran_out": bool(facts.ran_out)}
+	hud.call("show_notification", text, KingdomTheme.AMBER, 8.0, show_next_patch.bind(resource, offer), 2,
+		func() -> bool: return _running_out.has(resource) and _running_out[resource].target == offer)
 
 
-## Tap: camera to the next known patch; a Camp placement starts there when no
-## drop-off is close and one is affordable.
-func show_next_patch(resource: String) -> bool:
+## The original offer can expire or be replaced between polls. A late tap
+## must never take a newer offer or quietly redirect to a different mine.
+func show_next_patch(resource: String, offer: WeakRef = null) -> bool:
 	var entry: Dictionary = _running_out.get(resource, {})
+	if offer != null and offer != entry.get("target"):
+		return false
 	_running_out.erase(resource)
-	var target_ref: Variant = entry.get("target")
-	var target: ResourceNode = (target_ref as WeakRef).get_ref() as ResourceNode if target_ref is WeakRef else null
-	if target == null or not is_instance_valid(target):
-		target = assess(resource).next as ResourceNode
-	if target == null:
+	var facts: Dictionary = assess(resource)
+	var target := facts.next as ResourceNode
+	if not facts.running_out or target == null or (offer != null and offer.get_ref() != target):
 		return false
 	if main.has_method("_on_minimap_clicked"):
 		main.call("_on_minimap_clicked", target.global_position)
 	# A crew whose patch ran out walks to the next one (online: selected, so the
 	# player's next tap on the patch or a Camp spot is their order).
 	var crew: Array[Node2D] = []
-	for idle_entry: Dictionary in stranded(resource):
+	for idle_entry: Dictionary in facts.stranded:
 		crew.append(idle_entry.worker as Node2D)
 	var map: Node2D = _map()
-	if not crew.is_empty() and not NetworkSession.is_client():
+	var send_crew: bool = not crew.is_empty() and not NetworkSession.is_client()
+	if send_crew:
 		var in_sight: bool = map != null and bool(map.call("is_resource_target_visible_to_player", target, 0))
 		for worker: Node2D in crew:
 			var villager := worker as Villager
@@ -265,11 +268,27 @@ func show_next_patch(resource: String) -> bool:
 	if not crew.is_empty() and map != null and map.get("selection_mgr") != null:
 		map.selection_mgr.select_many(crew)
 	if needs_camp_near(target.global_position) and ResourceManager.can_afford(0, BuildingData.get_building_cost(BuildingData.BuildingType.RESOURCE_CAMP, 0)):
-		var strategy: Node = main.get_node_or_null("StrategyController")
-		if strategy != null and strategy.has_method("plan_building"):
-			strategy.call("plan_building", BuildingData.BuildingType.RESOURCE_CAMP, target)
-			_hud().call("show_notification", "Tap beside the %s for a Camp" % resource, KingdomTheme.PARCHMENT, 3.0)
+		_preview_camp(target, resource, send_crew)
 	return true
+
+
+func _preview_camp(target: ResourceNode, resource: String, crew_sent: bool) -> void:
+	var strategy: Node = main.get_node_or_null("StrategyController")
+	if strategy == null or not strategy.has_method("plan_building"):
+		return
+	strategy.call("plan_building", BuildingData.BuildingType.RESOURCE_CAMP, target)
+	# A hidden resource can still have a legal, visible site beside it.
+	# Let the normal search check the entire footprint, then retire a
+	# fog-blocked preview before the tap returns control to the field.
+	var placement := main.get("_building_placement") as BuildingPlacement
+	if placement == null or not placement.active or placement.current_building_type != BuildingData.BuildingType.RESOURCE_CAMP:
+		return
+	if not placement.is_valid_placement and placement.get_invalid_reason() == BuildingPlacement.FOG_INVALID_REASON:
+		placement.cancel_placement()
+		var guidance := "Build a Camp when the workers arrive" if crew_sent else "Scout the %s before building a Camp" % resource
+		_hud().call("show_notification", guidance, KingdomTheme.AMBER, 5.0)
+		return
+	_hud().call("show_notification", "Tap beside the %s for a Camp" % resource, KingdomTheme.PARCHMENT, 3.0)
 
 
 func needs_camp_near(position: Vector2) -> bool:
