@@ -36,6 +36,7 @@ var _has_safe_area_override: bool = false
 var _category_buttons: Dictionary = {}
 var _header_action_spacer: Control = null
 var _active_category: String = "Economy"
+var _remembered_category: String = "Economy"
 var _dismiss_shield: Control = null
 var _hold_components: Array[Node] = []
 var _tucking: bool = false
@@ -245,6 +246,7 @@ func _create_category_buttons() -> void:
 
 
 func _on_category_pressed(category: String) -> void:
+	_remembered_category = category
 	_active_category = category
 	_refresh_categories()
 	scroll_container.scroll_horizontal = 0
@@ -376,6 +378,22 @@ func get_hold_occlusion_rects() -> Array[Rect2]:
 	return bounds
 
 
+func _needs_house(gm: Node) -> bool:
+	if not gm or not gm.players.has(player_owner):
+		return false
+	var stats: Dictionary = BuildingData.get_building_stats(BuildingData.BuildingType.HOUSE, player_owner)
+	var housing: Dictionary = _housing_gain(stats)
+	if housing.gain <= 0 or housing.cap - gm.get_committed_population(player_owner) > TouchEconomy.HOUSE_WARNING_SLOTS:
+		return false
+	if stats.age_required > _current_age or not _can_afford(stats.cost):
+		return false
+	# Both Houses and expansion Town Centers can already be adding room.
+	for building: BuildingBase in gm.get_player_buildings(player_owner):
+		if building.state == BuildingBase.State.CONSTRUCTING and building.pop_provided > 0:
+			return false
+	return true
+
+
 func open_menu() -> void:
 	var gm: Node = get_node_or_null("/root/GameManager")
 	if gm:
@@ -383,8 +401,13 @@ func open_menu() -> void:
 	if not _keep_category_once:
 		for category: String in BUILDING_CATEGORIES:
 			if _recommended_building_type in BUILDING_CATEGORIES[category]:
-				_active_category = category
+				_remembered_category = category
 				break
+		# Only borrow Economy on open. Never move a live row or forget the
+		# player's tab when a House starts going up.
+		_active_category = _remembered_category
+		if _recommended_building_type < 0 and _active_category != "Economy" and _needs_house(gm):
+			_active_category = "Economy"
 	_keep_category_once = false
 	visible = true
 	if _dismiss_shield != null:
