@@ -72,7 +72,10 @@ async function main() {
   const check = (condition, label) => {receipt.checks.push({label, passed:!!condition}); assert(condition, label);};
   let host;
   if(!process.argv.includes('--url')||process.argv.includes('--serve-local')) {host=await sealedHost(artifact,output,receipt);url=host.url;receipt.url=url;receipt.host_scope='Fixture-owned byte-verified static server and local-only bounded diagnostics collector; artifact files unchanged';}
+  // This fixture requires CDP noDefaults to leave real tab focus alone.
+  // Playwright 1.62.1 does so. 1.66.0 forces focus even with noDefaults.
   const {chromium} = moduleFrom('playwright');
+  receipt.playwright_version = moduleFrom('playwright/package.json').version;
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'pocket-export-background-'));
   const chrome = arg('chrome', path.join(process.env.PROGRAMFILES || '', 'Google/Chrome/Application/chrome.exe'));
   const child = spawn(chrome, ['--headless=new','--remote-debugging-port=0','--remote-debugging-address=127.0.0.1','--user-data-dir='+profile,'--no-first-run','--no-default-browser-check','--disable-background-networking','about:blank'], {windowsHide:true,stdio:'ignore'});
@@ -104,15 +107,53 @@ async function main() {
     const capture = async label => {const filename=path.join(output,label+'.png');await page.screenshot({path:filename});receipt.captures.push({label,path:filename,sha256:digest(fs.readFileSync(filename))});console.log('CAPTURE '+filename);return filename;};
     const click = async (label,x,y) => {receipt.inputs.push({label,x,y,unix:Date.now(),method:'page.mouse.click'});await page.mouse.click(x,y);await delay(300);};
     const samples = observation => (observation.stored?.latest?.events||[]).filter(e=>e.kind==='game_sample');
+    // The landing page and the Godot canvas can both be loading long after
+    // Play now. Wait for the visible gold action on each phone screen.
+    const waitForGoldButton = async (label, x, y, width) => {
+      const end = Date.now() + 90000;
+      do {
+        const image = PNG.sync.read(await page.screenshot({clip:{x,y,width,height:12}}));
+        let gold = 0;
+        for (let i=0; i<image.data.length; i+=4) {
+          const [r,g,b] = image.data.subarray(i,i+3);
+          if (Math.abs(r-232)<12 && Math.abs(g-191)<12 && Math.abs(b-119)<12) gold++;
+        }
+        if (gold > image.width * image.height * 0.65) return capture(label);
+        await delay(500);
+      } while (Date.now() < end);
+      throw Error('Timed out waiting for '+label+' button');
+    };
     await page.goto(url,{waitUntil:'domcontentloaded'});
     await page.getByRole('button',{name:'Play now',exact:true}).click({timeout:20000});
     receipt.inputs.push({label:'Play now',method:'semantic HTML button',unix:Date.now()});
-    await delay(7000);await capture('01-home');
-    await click('New Game',747,288);await capture('02-setup');
-    await click('Start solo match',827,392);await delay(5000);await capture('03-started');
-    await click('Base selects Town Center',778,305);await capture('04-before-paid-training');
-    await click('Paid Villager one',638,375);await click('Paid Villager two',638,375);
-    await click('Economy',837,298);await click('Train producer page',331,109);await capture('05-paid-queue');
+    await waitForGoldButton('01-home',640,230,240);
+    // Ambient terrain and the pause card intentionally animate while paused.
+    // Choose the shipped Reduced motion setting, keeping exact pixel checks.
+    await click('Settings',892,39);
+    await capture('01b-settings');
+    await click('Display',555,78);
+    await capture('01c-display');
+    await click('Reduced motion',793,193);
+    await capture('01d-reduced-motion');
+    await click('Done',732,383);
+    await waitForGoldButton('01e-ready',640,230,240);
+    await click('Play solo',747,236);
+    await waitForGoldButton('02-setup',764,374,136);
+    await click('Begin skirmish',831,388);
+    await page.waitForFunction(()=>{
+      const stored=JSON.parse(localStorage.getItem('pocket.playtest.v1')||'null');
+      return stored?.latest?.events?.some(e=>e.kind==='game_sample');
+    },null,{timeout:90000,polling:250});
+    await capture('03-started');
+    await click('Base selects Town Center',778,319);
+    await capture('04-before-paid-training');
+    await click('Paid Villager one',246,385);
+    await click('Paid Villager two',246,385);
+    await capture('04b-trained');
+    await click('Economy',837,318);
+    await capture('04c-economy');
+    await click('Train producer page',391,106);
+    await capture('05-paid-queue');
     const before=await read('before-hide');
     check(before.visibility==='visible','Game page is truly visible before background');
     check(samples(before).length>0,'Exported game produced existing game_sample diagnostics');
@@ -128,10 +169,14 @@ async function main() {
     await delay(6000);
     const pausedLater=await capture('07-still-paused');const held=await read('still-paused');
     check(JSON.stringify(samples(returned))===JSON.stringify(samples(held)),'No new playing-clock samples during six visible paused seconds');
+    // The shell persists the final taps when the document is hidden.
+    const trainTaps=(held.stored?.latest?.events||[]).filter(e=>
+      e.kind==='gui_contact_release' && e.fields.control==='TrainButton_0' && e.fields.outcome==='tap');
+    check(trainTaps.length===2,'Both Villager train taps reached the Town Center');
     const regions={header:{x:0,y:0,width:932,height:48},selection_and_queue:{x:0,y:355,width:932,height:70},pause_menu:{x:310,y:90,width:312,height:240}};
     receipt.pixel_regions=regions;
     for(const [name,rect] of Object.entries(regions))check(regionHash(pausedFirst,rect)===regionHash(pausedLater,rect),name+' pixels remain exactly frozen while foregrounded');
-    let resume={x:Number(arg('resume-x',466)),y:Number(arg('resume-y',170))};
+    let resume={x:Number(arg('resume-x',577)),y:Number(arg('resume-y',177))};
     if(process.argv.includes('--review-resume')) {
       console.log('WAITING_FOR_RESUME_COORDINATES '+path.join(output,'resume.json'));
       while(!fs.existsSync(path.join(output,'resume.json'))){if(Date.now()>deadline)throw Error('Resume review exceeded total scenario bound');await delay(100);}
@@ -156,7 +201,7 @@ async function main() {
     receipt.browser_clean=receipt.warnings.length===0;
     receipt.automated_checks_passed=true;
     receipt.passed=false; // Human image inspection must verify paid queue + Pause/Resume text.
-    receipt.visual_review_required=['04-before-paid-training','05-paid-queue','06-returned-pause','07-still-paused','08-after-resume'];
+    receipt.visual_review_required=['01d-reduced-motion','04-before-paid-training','04b-trained','05-paid-queue','06-returned-pause','07-still-paused','08-after-resume'];
   } catch(error) {
     receipt.failure=String(error.stack||error);console.error(receipt.failure);process.exitCode=1;
     if(page)try{await page.screenshot({path:path.join(output,'failure.png')});}catch{}
