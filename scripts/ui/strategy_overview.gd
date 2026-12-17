@@ -122,7 +122,9 @@ var _research_ready: int = 0
 const ARMY_REPEAT_MSEC: int = 1000
 const ARMY_HOLD_MSEC: int = 450
 var _army_selected_msec: int = -1
-var army_selection_needed: Callable
+var army_roster: Callable
+var _army_cue: Label
+var _army_cue_style: StyleBoxFlat
 var _army_hold_timer: Timer
 var _army_hold_consumed: bool = false
 var _army_held: bool = false
@@ -204,6 +206,7 @@ var _build_camp_button: Button
 
 
 func _ready() -> void:
+	set_process(false)
 	theme = KingdomTheme.create_theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -237,6 +240,23 @@ func _ready() -> void:
 			_clear_rail_repeat())
 	rail.add_child(_army_button)
 	CommandIcons.apply(_army_button, "army", _army_button.accessibility_name)
+	_army_cue = _label("", 12)
+	_army_cue.name = "ArmyNextAction"
+	_army_cue.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_army_cue.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_army_cue.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_army_cue.add_theme_font_override("font", KingdomTheme.FONT_MEDIUM)
+	_army_cue.add_theme_color_override("font_color", KingdomTheme.INK)
+	_army_cue_style = KingdomTheme.panel_style(KingdomTheme.GOLD, Color.TRANSPARENT, 10)
+	_army_cue_style.set_content_margin_all(0)
+	_army_cue.add_theme_stylebox_override("normal", _army_cue_style)
+	_army_cue.hide()
+	_army_button.add_child(_army_cue)
+	_army_cue.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_army_cue.offset_left = 2
+	_army_cue.offset_right = -2
+	_army_cue.offset_top = -23
+	_army_cue.offset_bottom = -3
 	_build_group_chips()
 	panel = PanelContainer.new()
 	panel.name = "StrategyPanel"
@@ -805,10 +825,10 @@ func update_snapshot(snapshot: Dictionary, light: bool = false) -> void:
 	var idle_on_chip: bool = idle > 0 and _chips_field_visible
 	var economy_badge: String = (str(idle) if idle < 100 else "99+") if idle > 0 and not idle_on_chip else ("!" if not attention.is_empty() else "")
 	CommandIcons.set_badge(_economy_button, economy_badge, true)
-	var army_hint := "Tap to select all fighters. Tap twice or hold for recruiting and groups." if fighters > 0 else "Tap to open recruiting and groups."
-	CommandIcons.apply(_army_button, "army", "Army: %d fighters. %s Scouts keep their own orders." % [fighters, army_hint])
-	# No "0" badge on an empty army.
-	CommandIcons.set_badge(_army_button, str(fighters) if fighters > 0 else "")
+	if _army_cue.visible and (fighters == 0 or int(snapshot.get("selected_fighters", 0)) < fighters):
+		_clear_rail_repeat()
+	else:
+		_refresh_army_launcher()
 	_refresh_group_chips()
 	var worker_count: int = 0
 	for amount: Variant in workers.values():
@@ -1579,6 +1599,10 @@ func _clear_rail_repeat() -> void:
 	_tucked_train = false
 	_army_selected_msec = -1
 	set_process_input(false)
+	set_process(false)
+	if _army_cue.visible:
+		_army_cue.hide()
+		_refresh_army_launcher()
 
 
 func set_surface(surface: String) -> void:
@@ -1590,7 +1614,7 @@ func set_surface(surface: String) -> void:
 	_surface = surface
 	if surface == "army" and not _army_page_initialized:
 		# The opening Scout is unarmed: first-time players need recruitment.
-		_army_recruit_page = int(_snapshot.get("fighters", 0)) == 0
+		_army_recruit_page = _next_army_page_is_recruit()
 		_army_page_initialized = true
 	panel.visible = surface in ["economy", "army"]
 	if surface == "recruit":
@@ -2604,6 +2628,60 @@ static func _short_blocker(blocker: String) -> String:
 	return blocker.capitalize()
 
 
+func _next_army_page_is_recruit() -> bool:
+	return _army_recruit_page if _army_page_initialized else int(_snapshot.get("fighters", 0)) == 0
+
+
+func _refresh_army_launcher() -> void:
+	var fighters := int(_snapshot.get("fighters", 0))
+	var hint := "Tap to select all fighters. Tap twice or hold for recruiting and groups." if fighters > 0 else "Tap to open recruiting and groups."
+	if _army_cue.visible:
+		var page := "Recruit" if _next_army_page_is_recruit() else "Groups"
+		var repeat := _army_selected_msec >= 0
+		_army_cue.text = page if repeat else "Hold…"
+		var background := KingdomTheme.GOLD if repeat else KingdomTheme.MUTED
+		if _army_cue_style.bg_color != background:
+			_army_cue_style.bg_color = background
+		hint = "Tap again for %s." % page if repeat else "Tap to select all fighters. Hold for %s." % page
+	var description := "Army: %d fighters. %s Scouts keep their own orders." % [fighters, hint]
+	if _army_button.accessibility_name == description:
+		return
+	_army_button.accessibility_name = description
+	_army_button.tooltip_text = description
+	# Leave the native badge in its corner. The caption occupies the bottom
+	# of this same target, with the shield in the free space beside the count.
+	_army_button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT if _army_cue.visible else HORIZONTAL_ALIGNMENT_CENTER
+	_army_button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP if _army_cue.visible else VERTICAL_ALIGNMENT_CENTER
+	var width := 17 if _army_cue.visible else CommandIcons.GLYPH_SIZE
+	if _army_button.get_theme_constant("icon_max_width") != width:
+		_army_button.add_theme_constant_override("icon_max_width", width)
+	CommandIcons.set_badge(_army_button, str(fighters) if fighters > 0 else "")
+
+
+func refresh_army_cue() -> void:
+	if not _army_cue.visible:
+		return
+	var roster: Dictionary = army_roster.call()
+	_snapshot["fighters"] = roster.fighters
+	if roster.missing or roster.fighters == 0:
+		_clear_rail_repeat()
+	else:
+		_refresh_army_launcher()
+
+
+func _army_repeat_active(now: int) -> bool:
+	return _army_selected_msec >= 0 and now - _army_selected_msec <= ARMY_REPEAT_MSEC
+
+
+func _process(_delta: float) -> void:
+	# Use precisely the release handler's wall clock, including at 2× speed.
+	# The quieter hold reminder lasts only until the next action.
+	if not _army_repeat_active(Time.get_ticks_msec()):
+		set_process(false)
+		_army_selected_msec = -1
+		_refresh_army_launcher()
+
+
 func _on_army_rail_down() -> void:
 	_army_hold_consumed = false
 	_army_held = true
@@ -2632,13 +2710,21 @@ func _on_army_rail_pressed() -> void:
 		surface_requested.emit("")
 		return
 	var now := Time.get_ticks_msec()
-	var repeat := _army_selected_msec >= 0 and now - _army_selected_msec <= ARMY_REPEAT_MSEC
-	if army_selection_needed.is_valid() and army_selection_needed.call(repeat):
+	if not army_roster.is_valid():
+		surface_requested.emit("army")
+		return
+	var roster: Dictionary = army_roster.call()
+	_snapshot["fighters"] = roster.fighters
+	if roster.fighters > 0 and (not _army_repeat_active(now) or roster.missing):
 		_army_button.set_pressed_no_signal(false)
 		army_requested.emit()
 		# Selection closes any previous sheet synchronously. Arm only after it.
 		_army_selected_msec = now
+		_army_cue.show()
+		_refresh_army_launcher()
+		set_process(true)
 		set_process_input(true)
 		return
+	_refresh_army_launcher()
 	surface_requested.emit("army")
 
