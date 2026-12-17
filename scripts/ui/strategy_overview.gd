@@ -75,6 +75,7 @@ var field_recruit_raised: bool = false
 var _field_recruit: PanelContainer
 var _field_dock_inset: float = 0.0
 var _field_tiles: Dictionary = {}
+var _field_train_holds: Dictionary[int, HUDHoldControl] = {}
 var _field_levy: Button
 var _levy_barracks: BuildingBase
 var _levy_hold: HUDHoldControl
@@ -710,6 +711,7 @@ func _build_field_recruit() -> void:
 		ACTION_TILE.apply(button, load(UnitData.get_unit_icon_path(unit_type, 0)), UnitData.get_unit_cost(unit_type, 0), Vector2(width, 56))
 		button.pressed.connect(_request_field_recruit.bind(unit_type))
 		_add_field_build_hint(button, unit_type)
+		_attach_field_repeat(button, unit_type)
 		_field_tiles[unit_type] = button
 	# Between Warrior and Archer, Levy misses all four old recruit centers.
 	row.move_child(_field_levy, 1)
@@ -725,6 +727,17 @@ func _build_field_recruit() -> void:
 	_field_build.hide()
 	_field_build.pressed.connect(_request_field_build)
 	_guard_field_build(_field_build)
+
+
+func _attach_field_repeat(button: Button, unit_type: int) -> void:
+	# Own a role, not a building. Each purchase can pick a new shortest queue.
+	var hold := HUDHoldControl.attach_to(button, self, Callable(), func() -> Array:
+		return [_surface, button.disabled, GameManager.current_state, NetworkSession.is_client()])
+	hold.admission_provider = func() -> bool:
+		return _surface == "recruit" and GameManager.current_state == GameManager.GameState.PLAYING and not button.get_node("PlanProducer").visible
+	hold.repeat_action = _request_field_recruit.bind(unit_type)
+	hold.ownership_started.connect(func(_contact: int) -> void: world_gesture_cancel_requested.emit())
+	_field_train_holds[unit_type] = hold
 
 
 func _add_field_build_hint(train: Button, unit_type: int) -> void:
@@ -1003,6 +1016,8 @@ func _refresh_field_recruit() -> void:
 		if unit_type == UnitData.UnitType.INFANTRY:
 			_refresh_field_levy(offer.get("idle", offer.building))
 		button.disabled = offer.blocker != "ready"
+		# Client taps await server confirmation. Never repeat speculative orders.
+		_field_train_holds[unit_type].hold_enabled = not button.disabled and not NetworkSession.is_client()
 		button.tooltip_text = "%s · %s" % [UnitData.get_unit_name(unit_type, 0), offer.blocker]
 		button.accessibility_name = button.tooltip_text
 		button.get_node("TilePortrait").modulate = Color(0.60, 0.60, 0.60) if button.disabled else Color.WHITE
@@ -1049,14 +1064,18 @@ func _request_field_levy() -> void:
 	_refresh_field_recruit()
 
 
-func _request_field_recruit(unit_type: int) -> void:
-	if _surface != "recruit" or _field_tiles[unit_type].disabled:
-		return
+func _request_field_recruit(unit_type: int) -> bool:
+	if _surface != "recruit" or _field_tiles[unit_type].disabled or GameManager.current_state != GameManager.GameState.PLAYING:
+		return false
 	var offer := _field_offer(unit_type)
-	if offer.building != null and offer.blocker == "ready":
-		training_requested.emit(offer.building, unit_type)
-	else:
+	if offer.building == null or offer.blocker != "ready":
 		_refresh_field_recruit()
+		return false
+	var queue := offer.building.get_production_queue() as ProductionQueue
+	var before := queue.get_queue_size()
+	training_requested.emit(offer.building, unit_type)
+	# Only a confirmed addition earns the hold receipt and another repeat.
+	return is_instance_valid(queue) and queue.get_queue_size() > before
 
 
 func _refresh_producers(producers: Array) -> void:
@@ -1322,6 +1341,8 @@ func set_surface(surface: String) -> void:
 		_field_rally.visible = surface == "recruit"
 		if surface != "recruit":
 			_levy_hold.cancel_gesture("tray_closed")
+			for hold: HUDHoldControl in _field_train_holds.values():
+				hold.cancel_gesture("tray_closed")
 			for hold: HUDHoldControl in _field_build_holds:
 				hold.cancel_gesture("tray_closed")
 			_field_build_role = -1
@@ -2192,6 +2213,9 @@ func get_visible_bounds() -> Array[Rect2]:
 		bounds.append(_field_recruit.get_global_rect())
 		bounds.append(_field_rally.get_global_rect())
 		bounds.append_array(_levy_hold.get_visible_bounds())
+		for hold: HUDHoldControl in _field_train_holds.values():
+			if hold.is_gesture_active():
+				bounds.append_array(hold.get_visible_bounds())
 		if _field_advice.visible:
 			bounds.append(_field_advice.get_global_rect())
 		if _field_build.visible:
