@@ -3259,19 +3259,6 @@ func _assign_objective_force(
 	)
 	var selected_count: int = mini(desired_force, candidates.size())
 	var selected: Array = candidates.slice(0, selected_count)
-	if (
-		_uses_easy_site_squads() and _objective_mode == ObjectiveMode.CONTEST
-		and int(sacred_site.get("owning_player")) == enemy_id and int(sacred_site.get("state")) == 2
-		and is_finite(_easy_regroup_until) and _game_time >= _easy_regroup_until
-	):
-		# The saved -INF deadline means Easy has never lost a challenge. Leave
-		# that first response alone. Only choose a new column at departure.
-		if mode_changed:
-			selected = _choose_easy_relief_squad(sacred_site, candidates, selected)
-		elif _objective_units.size() == selected_count and _objective_units.all(func(unit: Variant) -> bool: return unit in candidates):
-			# Retain the same soldiers and slots on the way in. A new recruit
-			# closer to the site must not split a squad already marching.
-			selected = _objective_units.duplicate()
 	if _uses_easy_learning_policy() and not urgent:
 		# Nonurgent capture/guard duties share the same fighter budget as an
 		# active raid. A harmless Scout does not consume a combat squad slot.
@@ -3323,39 +3310,6 @@ func _assign_objective_force(
 		# a newly selected objective squad after its tracking array is cleared.
 		_recall_easy_unassigned_units(_objective_units + _attack_wave_units)
 	_issue_objective_orders(sacred_site, urgent, mode_changed, site_threats)
-
-
-func _choose_easy_relief_squad(site: Node2D, candidates: Array, usual: Array) -> Array:
-	# A lone rider can die and trigger the next retreat before the foot
-	# soldiers reach the ring. Estimate travel from our own positions and
-	# speeds only. Do not wait for production or peek at routes through fog.
-	if usual.size() < 3 or candidates.size() <= usual.size():
-		return usual
-	var radius := _get_sacred_capture_world_radius(site)
-	var arrival: Dictionary = {}
-	for unit: UnitBase in candidates:
-		if unit.speed <= 0.0:
-			return usual
-		arrival[unit] = (unit.global_position.distance_to(site.global_position) - radius) / unit.speed
-	var earlier := func(a: UnitBase, b: UnitBase) -> bool: return arrival[a] < arrival[b]
-	var original := usual.duplicate()
-	original.sort_custom(earlier)
-	var lead: float = arrival[original[0]]
-	# Preserve imminent contact and a vanguard already arriving together.
-	if lead <= _decision_interval or arrival[original[1]] - lead <= _decision_interval:
-		return usual
-	var ready := candidates.filter(func(unit: UnitBase) -> bool:
-		return not _healing_ids.has(unit.get_instance_id()) and unit.current_state != UnitBase.State.ATTACKING
-	)
-	ready.sort_custom(earlier)
-	var remaining := float(site.get("victory_hold_time")) - float(site.get("victory_timer"))
-	for start in range(ready.size() - usual.size() + 1):
-		var last: float = arrival[ready[start + usual.size() - 1]]
-		if last >= remaining:
-			break
-		if last - arrival[ready[start]] <= _decision_interval:
-			return ready.slice(start, start + usual.size())
-	return usual
 
 
 func _ensure_standard_sacred_guard(selected: Array, military: Array, reserve: Array, site: Node2D, desired_force: int) -> Array:
