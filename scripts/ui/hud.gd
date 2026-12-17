@@ -6095,6 +6095,10 @@ func _hud_hold_context(button: Button) -> Dictionary:
 	# release cannot toggle the Bell even with hold shortcuts turned off.
 	if button.get_meta("action_id", "") == Garrison.ACTION_BELL and is_instance_valid(_selected_building_ref):
 		context["bell_ready"] = Time.get_ticks_msec() >= _next_bell_tap_msec.get(_selected_building_ref.get_instance_id(), 0)
+	if button.get_meta("action_id", "") == FoundationRescue.ACTION:
+		# A finger resting on a blocked tile cannot dispatch a villager
+		# when the next selection refresh or authority snapshot enables it.
+		context["builder_disabled"] = button.disabled
 	if String(button.name).begins_with("Queue"):
 		var queue := _selected_production_queue()
 		if queue != null:
