@@ -162,7 +162,10 @@ func _refresh_build_button() -> void:
 		# Keep both targets the same width when "Not in sight" replaces the price.
 		CommandIcons.apply(build_button, "check", "Build %s here (%s)" % [name_text, _cost_text(cost)], "Build  %s" % _cost_text(cost))
 		build_button.custom_minimum_size.x = maxf(112.0, build_button.get_minimum_size().x)
-		if not _valid:
+		if not _valid and _placement != null and _placement.is_valid_placement and not _placement.budget_shortfall.is_empty():
+			var missing := ResourceManager.get_missing_resources(0, cost)
+			CommandIcons.apply(build_button, "", "%s. %s. Keep this site or cancel." % [name_text, _reason], "Need " + _cost_text(missing))
+		elif not _valid:
 			var why: String = _reason if not _reason.is_empty() else "Choose clear ground"
 			CommandIcons.apply(build_button, "", "%s cannot go here: %s. Drag it or tap clear ground." % [name_text, why], _short_reason(why))
 		cancel_button.visible = true
@@ -218,7 +221,7 @@ func _invalidate_build_site() -> void:
 
 func _on_build_down() -> void:
 	_build_held = true
-	_pressed_site = _placement.ghost_position if _building_type >= 0 and _valid and _placement.is_valid_placement else Vector2.INF
+	_pressed_site = _placement.ghost_position if _building_type >= 0 and _valid and _placement.can_confirm_preview() else Vector2.INF
 
 
 func _on_build_input(event: InputEvent) -> void:
@@ -237,7 +240,7 @@ func _on_build_pressed() -> void:
 			return
 		# A standalone activation uses the current preview. A held button
 		# must still refer to the valid site shown when contact began.
-		if not _valid or not _placement.is_valid_placement:
+		if not _valid or not _placement.can_confirm_preview():
 			_placement.explain_invalid_preview()
 		elif not _build_held or _pressed_site == _placement.ghost_position:
 			confirm_requested.emit()
@@ -262,7 +265,7 @@ func _process(_delta: float) -> void:
 		set_placement(building_type)
 	if placing:
 		_uses_touch = _placement.uses_touch_input()
-		set_preview(_placement.is_valid_placement, _placement.get_preview_hint())
+		set_preview(_placement.can_confirm_preview(), _placement.get_preview_hint())
 	if _repeat_type >= 0:
 		var anchor: Node2D = _repeat_anchor.get_ref() as Node2D if _repeat_anchor != null else null
 		if Time.get_ticks_msec() > _repeat_until_msec or anchor == null or not anchor.is_inside_tree():
