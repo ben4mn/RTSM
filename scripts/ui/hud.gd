@@ -3248,7 +3248,7 @@ func show_unit_selection(unit_name: String, current_hp: int, max_hp: int, action
 	selection_name.tooltip_text = _selection_full_name + "\n" + _selection_unit_information
 	selection_details.tooltip_text = _selection_unit_information
 	_refresh_unit_selection_details()
-	_sync_selection_type_chips(count)
+	_sync_selection_type_chips(count, unit_stats.get("army_slots", []))
 	queue_container.visible = false
 	_last_queue_items = []
 	_queue_counts_by_unit.clear()
@@ -3441,6 +3441,7 @@ const SELECTION_TYPE_CHIP_GAP := 4.0
 const SELECTION_TYPE_CHIP_GRACE_MSEC := 2000
 var _selection_type_chips: Control = null
 var _selection_chip_roles: Array[int] = []
+var _selection_chip_drags: Dictionary[int, ATTACK_DRAG] = {}
 var _selection_chip_narrowing := false
 var _selection_chip_grace_type: int = -1
 var _selection_chip_grace_until: int = 0
@@ -3454,6 +3455,10 @@ func _reset_selection_type_chips() -> void:
 		return
 	_selection_chip_grace_type = -1
 	_selection_chip_roles.clear()
+	for drag: ATTACK_DRAG in _selection_chip_drags.values():
+		_hold_components.erase(drag)
+		drag.detach()
+	_selection_chip_drags.clear()
 	if _selection_type_chips != null:
 		_selection_type_chips.hide()
 		_selection_type_chips.get_parent().remove_child(_selection_type_chips)
@@ -3461,10 +3466,20 @@ func _reset_selection_type_chips() -> void:
 		_selection_type_chips = null
 
 
-func _build_selection_type_chips() -> void:
-	# Keep one fixed slot per initial role for the life of this selection.
-	# Hidden roles leave no GUI target in their old slot.
-	_selection_chip_roles = _selection_roster.duplicate()
+func get_army_chip_slots() -> Array[int]:
+	if _sacred_army_count <= 0 or _selection_roster.size() < 2:
+		return []
+	return _selection_chip_roles.duplicate()
+
+
+func _build_selection_type_chips(army_slots: Array) -> void:
+	# The row is right-aligned. Prepend new types in rank order and keep
+	# every old slot, including gaps from losses, at its distance from the right.
+	_selection_chip_roles.clear()
+	for role: int in _selection_roster:
+		if role not in army_slots:
+			_selection_chip_roles.append(role)
+	_selection_chip_roles.append_array(army_slots)
 	_selection_type_chips = Control.new()
 	_selection_type_chips.name = "SelectionTypeChips"
 	_selection_type_chips.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -3487,19 +3502,27 @@ func _build_selection_type_chips() -> void:
 			style.set_content_margin(SIDE_LEFT, 4.0)
 			style.set_content_margin(SIDE_RIGHT, 4.0)
 			chip.add_theme_stylebox_override(state, style)
-		chip.pressed.connect(_on_selection_type_chip_pressed.bind(role_type))
-		chip.button_down.connect(func() -> void: world_gesture_cancel_requested.emit())
 		chip.position.x = _selection_type_chips.get_child_count() * stride
 		_selection_type_chips.add_child(chip)
+		if role_type not in _selection_roster:
+			continue
+		chip.pressed.connect(_on_selection_type_chip_pressed.bind(role_type))
+		chip.button_down.connect(func() -> void: world_gesture_cancel_requested.emit())
+		if role_type == UnitData.UnitType.SCOUT or (role_type != UnitData.UnitType.VILLAGER and UnitData.UNITS[role_type].damage > 0):
+			var selection := get_node_or_null("../GameMap/SelectionManager") as SelectionManager
+			var drag := ATTACK_DRAG.new(chip, selection, _unit_drag_revision, get_hold_safe_rect, _portrait_drop_allowed, role_type)
+			_selection_chip_drags[role_type] = drag
+			add_child(drag)
+			register_hold_component(drag)
 
 
-func _sync_selection_type_chips(count: int) -> void:
+func _sync_selection_type_chips(count: int, army_slots: Array) -> void:
 	if _selection_unit_owner != 0:
 		_reset_selection_type_chips()
 		return
 	if _selection_roster.size() >= 2:
 		if _selection_type_chips == null:
-			_build_selection_type_chips()
+			_build_selection_type_chips(army_slots)
 	elif _selection_uniform_type != _selection_chip_grace_type or _selection_type_chips == null:
 		_reset_selection_type_chips()
 		return
@@ -3509,8 +3532,10 @@ func _sync_selection_type_chips(count: int) -> void:
 		var amount := count if role == _selection_uniform_type else int(_selection_role_counts.get(role, 0))
 		chip.disabled = amount == 0
 		chip.visible = amount > 0
-		if amount == 0 or chip.text == "×%d" % amount:
+		var draggable := _selection_chip_drags.has(role) and _selection_roster.size() >= 2
+		if amount == 0 or (chip.text == "×%d" % amount and chip.get_meta("draggable", false) == draggable):
 			continue
+		chip.set_meta("draggable", draggable)
 		chip.text = "×%d" % amount
 		# Reserve every digit first. Only the artwork gives up space when a
 		# count grows, so the same finger still lands on the same group.
@@ -3522,6 +3547,8 @@ func _sync_selection_type_chips(count: int) -> void:
 		chip.add_theme_constant_override("icon_max_width", clampi(icon_room, 1, 26))
 		var unit_name := UnitData.get_unit_name(role, _selection_unit_owner)
 		chip.tooltip_text = "Select only the %d %s. Double-tap for every %s on the map." % [amount, unit_name, unit_name]
+		if draggable:
+			chip.tooltip_text += " Drag onto the field to move only this group."
 		chip.accessibility_name = chip.tooltip_text
 	_refresh_selection_type_chips()
 
@@ -3546,6 +3573,9 @@ func _refresh_selection_type_chips() -> void:
 	if minimap_bg.is_visible_in_tree() and origin.x < minimap_bg.get_global_rect().end.x:
 		origin.y = minf(origin.y, minimap_bg.global_position.y - _selection_type_chips.size.y - 4.0)
 	_selection_type_chips.global_position = origin
+	var show_arrows := _selection_roster.size() >= 2 and _unit_drag_revision() >= 0
+	for drag: ATTACK_DRAG in _selection_chip_drags.values():
+		drag.show_chip_hint(show_arrows)
 	_selection_type_chips.show()
 
 
@@ -5886,6 +5916,11 @@ func set_selection_context_revision(revision: int, automatic_cleanup: bool = fal
 		_cancel_hud_holds("selection changed", _fall_back_hold if _fall_back_hold.is_gesture_active() else _more_hold)
 		return
 	_more_context_revision = revision
+	if automatic_cleanup and _secondary_surface == SecondarySurface.NONE:
+		for drag: ATTACK_DRAG in _selection_chip_drags.values():
+			if drag.keep_chip_tap_after_loss():
+				_cancel_hud_holds("selection changed", drag)
+				return
 	# Management orders belong to the player. Casualties must not remove a
 	# paid target from under a finger or reset the production scroll.
 	if automatic_cleanup and _secondary_surface in [SecondarySurface.ECONOMY, SecondarySurface.ARMY, SecondarySurface.RECRUIT]:
@@ -6123,8 +6158,12 @@ func _create_compact_dock_controls() -> void:
 
 
 func _portrait_order_revision() -> int:
+	return _unit_drag_revision() if _sacred_army_count > 0 or _selection_is_scout else -1
+
+
+func _unit_drag_revision() -> int:
 	if GameManager.current_state != GameManager.GameState.PLAYING or not _selection_context_active or _selection_kind != "unit" \
-			or (_sacred_army_count <= 0 and not _selection_is_scout) or not _unit_commands_authorized or _unit_command_mode != "smart" \
+			or not _unit_commands_authorized or _unit_command_mode != "smart" \
 			or _ui_modal_state != UIModalState.NONE or _secondary_surface != SecondarySurface.NONE \
 			or _placement_mode_active or _area_selection_armed or _rally_armed or _dock_collapsed:
 		return -1

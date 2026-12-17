@@ -76,6 +76,7 @@ var _patrol_command_armed: bool = false
 var _move_command_armed: bool = false
 var _attack_move_command_armed: bool = false
 var _selection_context_key: String = ""
+var _army_refresh_slots: Array[int] = []
 var _selection_context_revision: int = 0
 var _selection_has_fighters: bool = false
 var _last_playtest_sample_msec: int = 0
@@ -602,6 +603,7 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 	# Connect selection manager signals.
 	var selection_mgr: Node = game_map.selection_mgr
 	selection_mgr.move_command.connect(_on_move_command)
+	selection_mgr.type_move_command.connect(_on_type_move_command)
 	selection_mgr.attack_move_command.connect(_on_touch_attack_move_command)
 	selection_mgr.queue_order_command.connect(_on_queue_order_command)
 	selection_mgr.cancel_queue_command.connect(_on_cancel_queue_command)
@@ -1269,7 +1271,11 @@ func _select_all_military(from_hud: bool = false) -> void:
 		if _is_live_owned_fighter(entry):
 			fighters.append(entry as Node2D)
 	if not fighters.is_empty():
+		# Only carry layout through this synchronous replacement. The old
+		# buttons and all their pending contacts still retire normally.
+		_army_refresh_slots = hud.get_army_chip_slots()
 		game_map.selection_mgr.select_many(fighters)
+		_army_refresh_slots.clear()
 		if preview and is_instance_valid(game_map.sacred_site):
 			_offer_sacred_march()
 	else:
@@ -2370,6 +2376,7 @@ func _on_selection_changed(selected_units: Array[Node2D]) -> void:
 					var role_type: int = (node as UnitBase).unit_type
 					role_counts[role_type] = int(role_counts.get(role_type, 0)) + 1
 			stats["role_counts"] = role_counts
+			stats["army_slots"] = _army_refresh_slots
 		if not mixed_selection and not (u is Villager):
 			# Enemy research is deliberately absent from client snapshots. Do not
 			# present locally absent (or stale) enemy bonuses as observed stats.
@@ -2620,7 +2627,6 @@ func _on_move_command(target_tile: Vector2i) -> int:
 		return 0
 	var selected: Array = game_map.selection_mgr.selected
 	var issue_patrol: bool = _patrol_command_armed
-	var issue_force_move: bool = not _attack_move_command_armed and not _patrol_command_armed
 	var issue_attack_move: bool = _attack_move_command_armed
 	# H: a plain touch ground tap sends soldiers as an attack-move (villagers
 	# still walk); tapping the same spot again is a plain move to fall back.
@@ -2637,6 +2643,18 @@ func _on_move_command(target_tile: Vector2i) -> int:
 			_set_production_rally(b, target_tile)
 			return 0
 
+	return _dispatch_unit_movement(selected, target_tile, issue_patrol, issue_attack_move, soldiers_attack_move)
+
+
+## A type drag is an explicit Move, independent of Smart tap and retreat history.
+func _on_type_move_command(target_tile: Vector2i, units: Array[UnitBase]) -> void:
+	if GameManager.current_state != GameManager.GameState.PLAYING or _placement_active or _current_unit_command_mode() != "smart" or units.is_empty():
+		return
+	_dispatch_unit_movement(units, game_map.clamp_tile_to_map(target_tile), false, false, false)
+
+
+func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patrol: bool, issue_attack_move: bool, soldiers_attack_move: bool) -> int:
+	var issue_force_move: bool = not issue_attack_move and not issue_patrol
 	if NetworkSession.is_client():
 		var world: Vector2 = game_map.tile_to_world(target_tile)
 		if soldiers_attack_move:
@@ -2647,7 +2665,7 @@ func _on_move_command(target_tile: Vector2i) -> int:
 					only_soldiers = false
 			issue_attack_move = only_soldiers
 		var operation: String = "patrol" if issue_patrol else ("attack_move" if issue_attack_move else "move")
-		var sent := _dispatch_network_selection(operation, {"position": [world.x, world.y]})
+		var sent := _dispatch_network_units(operation, {"position": [world.x, world.y]}, selected)
 		if sent:
 			if issue_attack_move:
 				VFX.attack_move_indicator(get_tree(), world)
@@ -4927,7 +4945,11 @@ func _send_network_selection(operation: String, payload: Dictionary = {}) -> boo
 ## Existing input handlers use _send_network_selection to decide if the
 ## client owns dispatch. A receipt also needs to know if the send succeeded.
 func _dispatch_network_selection(operation: String, payload: Dictionary) -> bool:
-	payload["ids"] = NetworkSession.selection_ids(game_map.selection_mgr.selected)
+	return _dispatch_network_units(operation, payload, game_map.selection_mgr.selected)
+
+
+func _dispatch_network_units(operation: String, payload: Dictionary, units: Array) -> bool:
+	payload["ids"] = NetworkSession.selection_ids(units)
 	# Keep dispatch unchanged. A packet with no surviving recipients cannot
 	# warrant a visual receipt even when the socket accepted it.
 	return NetworkSession.send_command(operation, payload) and not payload["ids"].is_empty()

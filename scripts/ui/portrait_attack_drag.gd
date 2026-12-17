@@ -9,8 +9,12 @@ const MOVE_COLOR := preload("res://scripts/ui/command_path_overlay.gd").MOVE_COL
 var _selection: SelectionManager
 var _field_hit: Callable
 var _order := SelectionManager.PortraitOrder.NONE
-var _hint := Label.new()
-var _move_hint := Label.new()
+var _hint: Label
+var _move_hint: Label
+var _role := -1
+var _members: Array[UnitBase] = []
+var _chip_hint: Control
+var _outline: StyleBoxFlat
 var _reticle := Control.new()
 var _can_send := false
 var _move_plate := KingdomTheme.panel_style(KingdomTheme.INK, MOVE_COLOR, 14)
@@ -18,7 +22,7 @@ var _march_plate := KingdomTheme.panel_style(KingdomTheme.INK, KingdomTheme.GOLD
 var _cancel_plate := KingdomTheme.panel_style(KingdomTheme.INK, KingdomTheme.RUST, 14)
 
 
-func _init(button: Button, selection: SelectionManager, revision: Callable, safe_area: Callable, field_hit: Callable) -> void:
+func _init(button: Button, selection: SelectionManager, revision: Callable, safe_area: Callable, field_hit: Callable, role: int = -1) -> void:
 	name = "PortraitAttackDrag"
 	_button = button
 	_selection = selection
@@ -27,6 +31,47 @@ func _init(button: Button, selection: SelectionManager, revision: Callable, safe
 	_field_hit = field_hit
 	hold_enabled = false
 	move_tolerance = DRAG_SLOP
+	_role = role
+	if _role >= 0:
+		_build_chip_hint()
+	else:
+		_build_portrait_hints()
+	_reticle.name = "MarchPreview"
+	_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_reticle.z_index = 200
+	_reticle.hide()
+	add_child(_reticle)
+	_reticle.draw.connect(_draw_preview)
+
+
+func _build_chip_hint() -> void:
+	_outline = KingdomTheme.panel_style(Color.TRANSPARENT, MOVE_COLOR, KingdomTheme.BUTTON_RADIUS)
+	_outline.set_border_width_all(3)
+	_chip_hint = Control.new()
+	_chip_hint.name = "MoveArrow"
+	_chip_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_button.add_child(_chip_hint)
+	_chip_hint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_chip_hint.draw.connect(_draw_chip_hint)
+	_reticle.visibility_changed.connect(_chip_hint.queue_redraw)
+
+
+func _draw_chip_hint() -> void:
+	# Keep the count and full 48px hit area, even with three digits.
+	if _reticle.visible:
+		_chip_hint.draw_style_box(_outline, Rect2(Vector2.ZERO, _chip_hint.size))
+	var center := Vector2(_chip_hint.size.x * 0.5, 6.0)
+	_chip_hint.draw_circle(center, 8.0, KingdomTheme.INK, true, -1.0, true)
+	_chip_hint.draw_texture_rect(CommandIcons.get_icon("move"), Rect2(center - Vector2(9, 9), Vector2(18, 18)), false, MOVE_COLOR)
+
+
+func show_chip_hint(enabled: bool) -> void:
+	_chip_hint.visible = enabled
+
+
+func _build_portrait_hints() -> void:
+	_hint = Label.new()
+	_move_hint = Label.new()
 	_hint.name = "DragHint"
 	_move_hint.name = "MoveHint"
 	for hint: Label in [_hint, _move_hint]:
@@ -49,12 +94,6 @@ func _init(button: Button, selection: SelectionManager, revision: Callable, safe
 	arrow.position = Vector2(-12, 0)
 	arrow.size = Vector2(16, 16)
 	_move_hint.add_child(arrow)
-	_reticle.name = "MarchPreview"
-	_reticle.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_reticle.z_index = 200
-	_reticle.hide()
-	add_child(_reticle)
-	_reticle.draw.connect(_draw_preview)
 
 
 func show_hint(enabled: bool, scout: bool) -> void:
@@ -69,12 +108,32 @@ func show_hint(enabled: bool, scout: bool) -> void:
 func _can_admit(point: Vector2) -> bool:
 	if not super._can_admit(point) or int(_context_provider.call()) < 0 or not is_instance_valid(_selection):
 		return false
+	if _role >= 0:
+		_members = _selection.type_move_units(_role)
+		_order = SelectionManager.PortraitOrder.MOVE
+		return not _members.is_empty()
 	_order = _selection.get_portrait_order()
 	return _order != SelectionManager.PortraitOrder.NONE
 
 
 func _context_valid() -> bool:
-	return super._context_valid() and is_instance_valid(_selection) and _selection.get_portrait_order() == _order
+	if not super._context_valid() or not is_instance_valid(_selection):
+		return false
+	if _role >= 0:
+		return not _consumed or _members == _selection.type_move_units(_role)
+	return _selection.get_portrait_order() == _order
+
+
+## Preserve a stationary chip tap through casualty cleanup. An aimed Move
+## always belongs to its original roster and is canceled on a revision.
+func keep_chip_tap_after_loss() -> bool:
+	if _contact == NO_CONTACT or _consumed or _canceled:
+		return false
+	_members = _selection.type_move_units(_role)
+	if _members.is_empty():
+		return false
+	_context = _context_provider.call()
+	return int(_context) >= 0
 
 
 func cancel_gesture(reason: String = "external") -> void:
@@ -130,7 +189,10 @@ func _release_contact(point: Vector2, touch: bool) -> void:
 	_reticle.hide()
 	super._release_contact(point, touch)
 	if send:
-		_selection.drag_portrait_to(point, _order)
+		if _role >= 0:
+			_selection.drag_type_to(point, _role, _members)
+		else:
+			_selection.drag_portrait_to(point, _order)
 
 
 func _draw_preview() -> void:
@@ -153,6 +215,9 @@ func _draw_preview() -> void:
 	var safe := _get_safe_rect().grow(-4.0)
 	var label := ("Move %d" if moving else "March %d") % _selection.selected.size() if _can_send else "Release to cancel"
 	var caption := Vector2(102 if _can_send else 132, 28)
+	if _can_send and _role >= 0:
+		label = "Move %s ×%d" % [UnitData.get_unit_name(_role, 0), _members.size()]
+		caption.x = ceilf(KingdomTheme.FONT_MEDIUM.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x) + 38.0
 	var origin := _current_position - Vector2(caption.x * 0.5, 66.0)
 	if origin.y < safe.position.y:
 		origin = _current_position + Vector2(56 if _current_position.x < safe.get_center().x else -56 - caption.x, -14)
