@@ -8,7 +8,9 @@
       "summary": "Check what it costs to advance and how to win under your match rules.",
       "changes": [
         "Swipe up or down in the Field Guide without closing it. Age prices, population limits and Sacred Site timing now match your game.",
-        "On phones, the results buttons sit higher up, away from your last taps on Recruit + and Army."
+        "On phones, the results buttons sit higher up, away from your last taps on Recruit + and Army.",
+        "In Standard matches with an 80 population limit, the Easy opponent regroups after losing a fighter at your Sacred Site before trying again.",
+        "Both players should refresh the game before playing online."
       ]
     },
     {
