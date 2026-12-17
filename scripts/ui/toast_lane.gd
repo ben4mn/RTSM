@@ -138,6 +138,28 @@ func update_text(previous: String, text: String) -> bool:
 	return false
 
 
+## A visible offer that just resolved can briefly become a camera shortcut.
+## Keep its hit area and input ownership, but never revive a hidden, parked
+## or answered offer. The replacement has no keep-alive or second turn.
+func finish_offer(previous: String, text: String, action: Callable, duration: float) -> bool:
+	if not is_visible_in_tree() or not action.is_valid():
+		return false
+	for pill: PanelContainer in _live_pills():
+		if pill.get_meta("toast_text") != previous or bool(pill.get_meta("toast_answered", false)):
+			continue
+		var entry: Dictionary = pill.get_meta("toast_entry")
+		if not entry.keep_while.is_valid() or not entry.action.is_valid() or entry.tap_started.is_valid():
+			return false
+		pill.custom_minimum_size = pill.size
+		entry.action = action
+		entry.keep_while = Callable()
+		pill.set_meta("toast_keep_while", Callable())
+		update_text(previous, text)
+		_schedule(pill, duration, false)
+		return true
+	return false
+
+
 func visible_count() -> int:
 	return _live_pills().size()
 
@@ -281,7 +303,10 @@ func _show(entry: Dictionary) -> void:
 					var pill := answered.get_ref() as PanelContainer
 					if pill != null and pill.get_parent() == self:
 						_expire(pill))
-				action.call()
+				# A resolved offer can change its action in place.
+				var current: Callable = entry.action
+				if current.is_valid():
+					current.call()
 			elif (event is InputEventScreenTouch or event is InputEventMouseButton) and not event.pressed:
 				panel.accept_event()
 		)
