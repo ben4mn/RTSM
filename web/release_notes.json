@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-battle-clarity",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.34",
+      "title": "Spot wounds and sheltering workers",
+      "summary": "Select three or more fighters and healthy ranks leave the view clear. Wounds and recent hits still show health bars. Overlapping allies have softer outlines.",
+      "changes": [
+        "During a raid, the Work button can show how many villagers are taking shelter. Tap when it turns gold to send waiting villagers back to their jobs.",
+        "When Work ends, its label stays dim for a moment so a quick second tap won’t send your army marching."
+      ]
+    },
+    {
       "id": "2026-12-17-sacred-compass",
       "date": "2026-12-17",
       "version": "0.5.0-beta.33",

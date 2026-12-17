@@ -189,6 +189,8 @@ var _idle_count: int = 0
 ## bell, sheltered, or idled beside an exhausted resource). Fed by TouchEconomy.
 var work_chip: Button
 var _work_count: int = 0
+var _recovering_count: int = 0
+var _work_exit: Timer
 var _build_row: HBoxContainer
 var _build_menu_button: Button
 var _build_house_button: Button
@@ -723,6 +725,10 @@ func update_snapshot(snapshot: Dictionary, light: bool = false) -> void:
 		if int(workers.get(resource, 0)) == 0:
 			warnings.append("No " + resource + " workers")
 	var idle: int = int(workers.get("idle", 0))
+	var recovering := int(workers.get("recovering", 0))
+	if recovering != _recovering_count:
+		_recovering_count = recovering
+		_refresh_work_chip()
 	var fighters: int = maxi(0, int(snapshot.get("fighters", 0)))
 	var economy: Dictionary = snapshot.get("economy", {})
 	var attention: String = str(economy.get("attention", ""))
@@ -2194,7 +2200,7 @@ func apply_layout(safe: Rect2, field_visible: bool, card_area: Rect2, dock_heigh
 	# could resume a remembered job, so a raid's aftermath has a fixed home.
 	work_chip.size = work_chip.custom_minimum_size
 	work_chip.position = Vector2(idle_chip.position.x - RAIL_GAP - work_chip.size.x, idle_chip.position.y)
-	work_chip.visible = _work_count > 0 and _chips_field_visible
+	_show_work_chip()
 	# The sheet leaves its launchers reachable for switching and tap-to-collapse.
 	var card_left: float = card_area.position.x + 8.0
 	var card_right: float = minf(card_area.end.x - 8.0, rail.position.x - 8.0)
@@ -2309,14 +2315,23 @@ func _build_group_chips() -> void:
 	add_child(idle_chip)
 	work_chip = _button("", "BackToWorkChip", GROUP_CHIP_SIZE.x + 12.0)
 	work_chip.custom_minimum_size = Vector2(GROUP_CHIP_SIZE.x + 12.0, GROUP_CHIP_SIZE.y)
-	work_chip.icon = CommandIcons.get_icon("economy")
-	work_chip.expand_icon = true
-	work_chip.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	work_chip.add_theme_constant_override("icon_max_width", 20)
-	work_chip.add_theme_font_size_override("font_size", 13)
 	KingdomTheme.apply_primary(work_chip)
+	# Keep the hit rectangle fixed as the count or caption changes.
+	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		var style := work_chip.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+		style.content_margin_left = 3
+		style.content_margin_right = 3
+		work_chip.add_theme_stylebox_override(state, style)
+	work_chip.add_theme_color_override("font_disabled_color", KingdomTheme.PARCHMENT)
 	work_chip.visible = false
-	work_chip.pressed.connect(func() -> void: back_to_work_requested.emit())
+	work_chip.pressed.connect(func() -> void:
+		if _work_count > 0:
+			back_to_work_requested.emit())
+	_work_exit = Timer.new()
+	_work_exit.one_shot = true
+	_work_exit.ignore_time_scale = true
+	_work_exit.timeout.connect(_show_work_chip)
+	add_child(_work_exit)
 	add_child(work_chip)
 	_group_chip_timer = Timer.new()
 	_group_chip_timer.one_shot = true
@@ -2398,15 +2413,36 @@ func _refresh_group_chips() -> void:
 	idle_chip.visible = _idle_count > 0 and _chips_field_visible
 
 
-## I2: how many villagers "Back to work" would send (0 hides the chip).
+## The gold action counts only villagers who can be sent right now.
 func set_back_to_work_count(count: int) -> void:
 	if count == _work_count:
 		return
 	_work_count = maxi(0, count)
-	work_chip.text = "Work %d" % _work_count if _work_count < 100 else "Work 99+"
-	work_chip.tooltip_text = "Back to work: send %d villager%s back to their last jobs" % [_work_count, "" if _work_count == 1 else "s"]
+	_refresh_work_chip()
+
+
+func _refresh_work_chip() -> void:
+	work_chip.disabled = _work_count == 0
+	if _work_count > 0:
+		_work_exit.stop()
+		work_chip.text = "Work %d" % _work_count if _work_count < 100 else "Work 99+"
+		work_chip.tooltip_text = "Back to work: send %d villager%s back to their last jobs" % [_work_count, "" if _work_count == 1 else "s"]
+	elif _recovering_count > 0:
+		_work_exit.stop()
+		work_chip.text = "%d hiding" % _recovering_count if _recovering_count < 100 else "99+ hiding"
+		work_chip.tooltip_text = "%d villager%s taking shelter. Work is paused." % [_recovering_count, "" if _recovering_count == 1 else "s"]
+	elif work_chip.is_visible_in_tree():
+		# A tap already aimed at Work must not move a selected army into fog.
+		# Use real seconds so double speed still allows a follow-up tap.
+		work_chip.text = "Work —"
+		work_chip.tooltip_text = "No villagers can be sent back right now."
+		_work_exit.start(0.85)
 	work_chip.accessibility_name = work_chip.tooltip_text
-	work_chip.visible = _work_count > 0 and _chips_field_visible
+	_show_work_chip()
+
+
+func _show_work_chip() -> void:
+	work_chip.visible = _chips_field_visible and (_work_count > 0 or _recovering_count > 0 or not _work_exit.is_stopped())
 
 
 func get_back_to_work_count() -> int:

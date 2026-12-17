@@ -420,9 +420,14 @@ func _retire_offer(hud: Node) -> void:
 
 ## Local player: one tap. Online the authority picks who has a job.
 func request_back_to_work() -> int:
-	_offer_text = ""
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return 0
+	# A raid or bell can start between this chip's half-second polls.
+	# Revalidate both the field shortcut and the toast on release.
+	if Garrison.is_base_threatened(main, 0):
+		_refresh_back_to_work_offer(0.0)
+		return 0
+	_offer_text = ""
 	var hud: Node = main.get("hud") as Node
 	var sent: int = 0
 	if NetworkSession.is_client():
