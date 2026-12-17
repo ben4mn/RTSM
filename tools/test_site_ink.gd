@@ -16,7 +16,9 @@ func _run() -> void:
 	get_window().size = PHONE
 	get_window().content_scale_size = Vector2i(844, 390)
 	get_window().content_scale_factor = 1.0
-	AudioManager.set_all_enabled(false)
+	# Muting the master bus alone leaves the menu and match music decks running.
+	GameManager.audio_enabled = false
+	AudioManager.apply_preferences()
 	GameManager.ui_scale = 1.0
 	GameManager.selected_map_seed = 101
 	GameManager.selected_map_archetype = 1
@@ -35,7 +37,9 @@ func _run() -> void:
 		await _stage()
 		for zoom: float in [1.20, 0.42]:
 			await _view(zoom)
-	main.free()
+		selection.deselect_all()
+	main.queue_free()
+	await _frames(3)
 	if not output_dir.is_empty():
 		var receipt := {"renderer": DisplayServer.get_name(), "profiles": profiles, "failures": failures}
 		FileAccess.open(output_dir.path_join("receipt.json"), FileAccess.WRITE).store_string(JSON.stringify(receipt, "  "))
