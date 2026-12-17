@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-field-guide",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.18",
+      "title": "Swipe through the Field Guide",
+      "summary": "Check what it costs to advance and how to win under your match rules.",
+      "changes": [
+        "Swipe up or down in the Field Guide without closing it. Age prices, population limits and Sacred Site timing now match your game.",
+        "On phones, the results buttons sit higher up, away from your last taps on Recruit + and Army.",
+        "In Standard matches with an 80 population limit, the Easy opponent regroups after losing a fighter at your Sacred Site before trying again.",
+        "Both players should refresh the game before playing online."
+      ]
+    },
+    {
       "id": "2026-12-17-sacred-march",
       "date": "2026-12-17",
       "version": "0.5.0-beta.17",

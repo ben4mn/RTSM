@@ -232,6 +232,9 @@ const EASY_WAVE_GROWTH_SECONDS: float = 300.0
 ## or visibly outmatched by this ratio.
 const EASY_RETREAT_SHARE: float = 0.6
 const EASY_OUTMATCHED_RATIO: float = 0.8
+## After a failed challenge, let the defenders hold the ground while Easy
+## rebuilds. This uses the same saved regroup deadline as compact Easy.
+const EASY_SITE_REGROUP_SECONDS: float = 75.0
 ## Seconds after reaching Feudal before the second Town Center (-1 = never).
 const SECOND_TC_DELAYS: Dictionary = {
 	Difficulty.EASY: -1.0,
@@ -550,6 +553,14 @@ func _on_unit_died(unit: UnitBase) -> void:
 		and (unit in _attack_wave_units or unit in _objective_units)
 	):
 		_easy_regroup_until = _game_time + SkirmishData.EASY_REGROUP_SECONDS
+	elif (
+		_uses_easy_site_squads() and _game_time >= _easy_regroup_until
+		and _objective_mode == ObjectiveMode.CONTEST and unit in _objective_units
+		and unit.unit_type != UnitData.UnitType.SCOUT
+	):
+		var site := _get_sacred_site()
+		if site != null and int(site.get("owning_player")) == enemy_id:
+			_easy_regroup_until = _game_time + EASY_SITE_REGROUP_SECONDS
 	_my_units.erase(unit)
 	_attack_wave_units.erase(unit)
 	_objective_units.erase(unit)
@@ -2901,7 +2912,33 @@ func _is_sacred_timing_ready() -> bool:
 	return _game_time >= float(SACRED_SITE_START_TIMES.get(difficulty, 150.0))
 
 
+func _uses_easy_site_squads() -> bool:
+	return (
+		difficulty == Difficulty.EASY and not _uses_compact_population_policy()
+		and GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD
+		and _game_time >= SkirmishData.SACRED_VICTORY_WAKE_SECONDS
+	)
+
+
+func _waiting_for_easy_site_squad() -> bool:
+	if not _uses_easy_site_squads():
+		return false
+	var site := _get_sacred_site()
+	if site == null or int(site.get("owning_player")) != enemy_id:
+		return false
+	# A fresh public claim still calls for immediate interception. A real loss
+	# takes priority even if the site briefly returns to CAPTURING after combat.
+	if _game_time < _easy_regroup_until:
+		return true
+	const SITE_CAPTURING: int = 1
+	if int(site.get("state")) == SITE_CAPTURING:
+		return false
+	return _get_fighting_units().size() < int(SACRED_CONTEST_FORCES[Difficulty.EASY])
+
+
 func _is_easy_sacred_response_delayed() -> bool:
+	if _waiting_for_easy_site_squad():
+		return true
 	# Recon and fighter orders must agree about when an opponent's claim can
 	# be challenged. Base raids and uncontested initiative have later gates.
 	return _uses_easy_learning_policy() and (
@@ -2922,6 +2959,8 @@ func _should_hold_sacred_recon(sacred_site: Node2D) -> bool:
 	var owner: int = int(sacred_site.get("owning_player"))
 	if owner == enemy_id and site_state in [SITE_CAPTURING, SITE_CAPTURED, SITE_CONTESTED]:
 		return false
+	if _uses_easy_site_squads() and owner == player_id and site_state == SITE_CAPTURED:
+		return false  # Recon must not replace an established guard before neutral initiative.
 	if site_state == SITE_CONTESTED or not _get_visible_site_threats(sacred_site).is_empty():
 		return false
 	return true
@@ -2931,8 +2970,7 @@ func _maintain_safe_sacred_recon(unit: UnitBase, sacred_site: Node2D) -> void:
 	unit.stance = UnitBase.Stance.STAND_GROUND
 	var recon_position: Vector2 = _get_sacred_recon_position(sacred_site)
 	if (
-		_uses_easy_learning_policy()
-		and _game_time < _easy_regroup_until
+		((_uses_easy_learning_policy() and _game_time < _easy_regroup_until) or _waiting_for_easy_site_squad())
 		and unit.global_position.distance_to(sacred_site.global_position) <= _get_sacred_capture_world_radius(sacred_site) + SACRED_RECON_ROUTE_CLEARANCE
 	):
 		# Regroup can begin after the Scout has already captured the site. That
@@ -3110,6 +3148,10 @@ func _check_sacred_site_strategy() -> bool:
 			# A contested/near-expiry clock must not silently turn Easy into the
 			# Medium all-army response. A Scout can still capture an empty site.
 			desired_force = mini(desired_force, SkirmishData.get_easy_pressure_squad_size(_game_time))
+	elif _uses_easy_site_squads() and new_mode == ObjectiveMode.DEFEND:
+		# Keep the small contest squad nearby instead of dispersing it after
+		# each skirmish. One stays inside the ring even when the others engage.
+		desired_force = int(SACRED_CONTEST_FORCES[Difficulty.EASY])
 	elif _uses_large_army_objective_policy() and new_mode == ObjectiveMode.CONTEST:
 		var fighters: int = _get_fighting_units().size()
 		desired_force = maxi(_get_attack_threshold(), ceili(float(fighters) * 0.75))
@@ -3207,9 +3249,20 @@ func _assign_objective_force(
 				fighter_room -= 1
 	selected = _ensure_standard_sacred_guard(selected, all_military, reserve, sacred_site, desired_force)
 	_objective_units = selected
+	var easy_guard := _uses_easy_site_squads() and int(sacred_site.get("owning_player")) == player_id
+	if easy_guard and _objective_mode == ObjectiveMode.CONTEST:
+		for candidate in selected:
+			if _is_armed_sacred_guard(candidate):
+				_sacred_armed_guard = candidate
+				break
 	for unit in _objective_units:
 		if is_instance_valid(unit) and unit is UnitBase:
-			(unit as UnitBase).stance = UnitBase.Stance.AGGRESSIVE
+			if easy_guard and unit == _sacred_armed_guard:
+				if unit.stance != UnitBase.Stance.STAND_GROUND:
+					unit.command_stop()  # Cancel any forced chase inherited from the fight.
+					unit.stance = UnitBase.Stance.STAND_GROUND
+			else:
+				(unit as UnitBase).stance = UnitBase.Stance.AGGRESSIVE
 
 	if urgent and _attack_in_progress:
 		_clear_attack_wave()
@@ -3342,6 +3395,11 @@ func _issue_objective_orders(
 			continue
 		var angle: float = TAU * float(index) / float(maxi(1, _objective_units.size()))
 		var slot_position: Vector2 = sacred_site.global_position + Vector2.from_angle(angle) * 38.0
+		if unit == _sacred_armed_guard and _uses_easy_site_squads():
+			var returning := unit.current_state == UnitBase.State.MOVING and unit.move_target.distance_to(sacred_site.global_position) <= SACRED_SITE_HOLD_RADIUS
+			if not returning and unit.global_position.distance_to(sacred_site.global_position) > SACRED_SITE_HOLD_RADIUS:
+				unit.command_move(slot_position)
+			continue
 		# A Sacred contest authorizes fighting around the site, not chasing a
 		# retreating defender into its home during the opening raid grace period.
 		var current_target: Node2D = unit.attack_target if is_instance_valid(unit.attack_target) else unit.attack_building_target
@@ -3806,6 +3864,15 @@ func _check_attack_or_defend() -> void:
 			_rally_defense([])
 			_last_strategy_decision = "search_last_base_threat"
 			return
+	if _waiting_for_easy_site_squad():
+		# A normal field wave would immediately reacquire the very same fight.
+		# Keep any live home defence orders ahead of this retreat.
+		if defense_threats.is_empty() and not _has_recent_defense_threat():
+			_clear_attack_wave()
+			_release_objective_units()
+			_recall_easy_unassigned_units([])
+			_last_strategy_decision = "regroup_for_site"
+		return
 	if _uses_easy_learning_policy() and _game_time < _easy_regroup_until:
 		_clear_attack_wave()
 		_release_objective_units()
@@ -3976,7 +4043,7 @@ func _count_easy_objective_fighters() -> int:
 
 func _recall_easy_unassigned_units(assigned: Array) -> void:
 	for unit: UnitBase in _get_fighting_units():
-		if unit in assigned:
+		if unit in assigned or (_uses_easy_site_squads() and _healing_ids.has(unit.get_instance_id())):
 			continue
 		# Local in-range self-defense is allowed; a held reserve cannot pursue
 		# a distant sighting and become an untracked extra pressure squad.
@@ -4293,7 +4360,7 @@ func _has_recent_defense_threat() -> bool:
 func _rally_defense(threats: Array = [], defenders: Variant = null) -> void:
 	## `defenders` (Round 2 E2): only these soldiers answer; null = every fighter.
 	var military: Array = _get_fighting_units() if defenders == null else (defenders as Array)
-	if _uses_easy_learning_policy():
+	if _uses_easy_learning_policy() or _uses_easy_site_squads():
 		for unit: UnitBase in military:
 			unit.stance = UnitBase.Stance.AGGRESSIVE
 	if threats.is_empty():
@@ -4567,7 +4634,7 @@ func _issue_attack_orders(units: Array, target: Vector2) -> void:
 	for unit in units:
 		if not is_instance_valid(unit):
 			continue
-		if _uses_easy_learning_policy():
+		if _uses_easy_learning_policy() or _uses_easy_site_squads():
 			unit.stance = UnitBase.Stance.AGGRESSIVE
 		if unit.has_method("command_attack_move"):
 			unit.command_attack_move(target)
