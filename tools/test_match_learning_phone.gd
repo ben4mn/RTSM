@@ -92,6 +92,9 @@ func _recovery_texts() -> Array[String]:
 
 	var cues := ["Fall back to town", "Double-tap", "Hold Army", "Fighter queued", "Tap Home", "Villager queued"]
 	for i: int in cues.size():
+		# The web export shows a missing glyph for U+2192 without system fallback.
+		if "\u2192" in texts[i]:
+			failures.append("Unsupported arrow in live lesson: " + texts[i])
 		if cues[i] not in texts[i]:
 			failures.append("Expected %s prompt, got %s" % [cues[i], texts[i]])
 	return texts

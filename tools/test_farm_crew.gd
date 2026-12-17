@@ -64,7 +64,7 @@ func run_cases() -> void:
 		overview.farm_requested.emit()
 		expect(main._count_player_buildings_of_type(0, FARM) == count, "one new foundation per tap %d" % count)
 		expect(ResourceManager.get_resource(0, "wood") == bank - count * cost, "one payment per tap %d" % count)
-		expect(overview._feedback.text.contains("Food worker → Farm by Town Center"), "receipt identifies the switch")
+		expect(overview._feedback.text == "Food worker building a Farm at home", "receipt identifies the switch")
 	for index: int in workers.size():
 		var worker := workers[index]
 		if index >= 3 and index < 7:
