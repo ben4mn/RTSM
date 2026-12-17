@@ -3,7 +3,10 @@ extends RefCounted
 ## One explicit order for an abandoned, already paid foundation. Authority
 ## chooses the worker. The owner sees only the availability of the action.
 
+# The action bound to a press includes the source the player saw. A new
+# source retires the old button. The authority accepts only its current offer.
 const ACTION := "foundation:send_builder"
+const GATHER_ACTION := "foundation:send_gatherer"
 const SECTION := "foundations"
 enum Offer { IDLE, GATHERER, BUSY, BELL, BLOCKED }
 
@@ -21,6 +24,10 @@ static func install(main: Node) -> void:
 
 static func _match() -> Node:
 	return _main_ref.get_ref() if _main_ref != null else null
+
+
+static func is_action(action: String) -> bool:
+	return action == ACTION or action == GATHER_ACTION
 
 
 static func needs_builder(site: BuildingBase) -> bool:
@@ -97,18 +104,22 @@ static func _actions(site: BuildingBase, owner: int) -> Array:
 		Offer.BLOCKED: reason = "No route"
 		_: return []
 	return [{
-		"id": ACTION, "label": "Send builder", "icon": "res://assets/ui/icons/build.svg",
+		"id": GATHER_ACTION if int(offer.status) == Offer.GATHERER else ACTION,
+		"label": "Send builder", "icon": "res://assets/ui/icons/build.svg",
 		"cost": {}, "time": 0.0, "progress": -1.0, "disabled_reason": reason, "desc": source,
 		"details": "Send the nearest idle villager who can reach this site, or a gatherer if needed. Construction is already paid for.",
 	}]
 
 
-static func _perform(site: BuildingBase, owner: int, _action: String) -> String:
+static func _perform(site: BuildingBase, owner: int, action: String) -> String:
 	if NetworkSession.is_client() or GameManager.current_state != GameManager.GameState.PLAYING or _dispatching:
 		return "Order unavailable"
-	var worker: Villager = _offer(site, owner).get("worker")
+	var offer := _offer(site, owner)
+	var worker: Villager = offer.get("worker")
 	if worker == null:
 		return "No builder available"
+	if action != (GATHER_ACTION if int(offer.status) == Offer.GATHERER else ACTION):
+		return "Builder changed · try again"
 	var main := _match()
 	var before: Array[Dictionary] = main._worker_order_undo.capture(owner, [worker])
 	# command_build emits building_started before entering BUILDING.
