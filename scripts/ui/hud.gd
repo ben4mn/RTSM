@@ -3480,13 +3480,12 @@ func _build_selection_type_chips() -> void:
 		chip.icon = load(UnitData.get_unit_icon_path(role_type, _selection_unit_owner))
 		chip.expand_icon = true
 		chip.clip_text = true
-		chip.add_theme_font_size_override("font_size", 14)
-		chip.add_theme_constant_override("icon_max_width", 26)
+		chip.add_theme_font_override("font", KingdomTheme.FONT_MEDIUM)
 		chip.add_theme_constant_override("h_separation", 2)
-		for state: String in ["normal", "hover", "pressed"]:
+		for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
 			var style: StyleBox = KingdomTheme.button_style("secondary", state)
-			style.set_content_margin(SIDE_LEFT, 5.0)
-			style.set_content_margin(SIDE_RIGHT, 6.0)
+			style.set_content_margin(SIDE_LEFT, 4.0)
+			style.set_content_margin(SIDE_RIGHT, 4.0)
 			chip.add_theme_stylebox_override(state, style)
 		chip.pressed.connect(_on_selection_type_chip_pressed.bind(role_type))
 		chip.button_down.connect(func() -> void: world_gesture_cancel_requested.emit())
@@ -3513,6 +3512,14 @@ func _sync_selection_type_chips(count: int) -> void:
 		if amount == 0 or chip.text == "×%d" % amount:
 			continue
 		chip.text = "×%d" % amount
+		# Reserve every digit first. Only the artwork gives up space when a
+		# count grows, so the same finger still lands on the same group.
+		var font_size := 13 if amount >= 100 else 14
+		chip.add_theme_font_size_override("font_size", font_size)
+		var text_width := chip.get_theme_font("font").get_string_size(chip.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var usable := SELECTION_TYPE_CHIP_SIZE.x - chip.get_theme_stylebox("normal").get_minimum_size().x
+		var icon_room := floori(usable - chip.get_theme_constant("h_separation") - text_width) - 2
+		chip.add_theme_constant_override("icon_max_width", clampi(icon_room, 1, 26))
 		var unit_name := UnitData.get_unit_name(role, _selection_unit_owner)
 		chip.tooltip_text = "Select only the %d %s. Double-tap for every %s on the map." % [amount, unit_name, unit_name]
 		chip.accessibility_name = chip.tooltip_text
