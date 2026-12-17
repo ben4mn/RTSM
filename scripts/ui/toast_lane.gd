@@ -155,9 +155,25 @@ func finish_offer(previous: String, text: String, action: Callable, duration: fl
 		entry.keep_while = Callable()
 		pill.set_meta("toast_keep_while", Callable())
 		update_text(previous, text)
-		_schedule(pill, duration, false)
+		pill.modulate.a = 1.0
+		pill.set_meta("toast_reading", true)
+		_finish_offer_at(pill, Time.get_ticks_msec() + ceili(duration * 1000.0))
 		return true
 	return false
+
+
+## An unscaled tween can inherit the entire frame in which it was created,
+## including time spent loading before the shortcut appeared. Recheck the
+## original wall-clock deadline before yielding the target to the field.
+func _finish_offer_at(pill: PanelContainer, deadline: int) -> void:
+	var remaining := deadline - Time.get_ticks_msec()
+	if remaining > 0:
+		var tween := _new_tween(pill)
+		tween.tween_interval(float(remaining) / 1000.0)
+		tween.tween_callback(_finish_offer_at.bind(pill, deadline))
+		return
+	_end_reading(pill)
+	_hold_or_fade(pill)
 
 
 func visible_count() -> int:
@@ -365,12 +381,18 @@ func _restart(pill: PanelContainer, entry: Dictionary) -> void:
 	_schedule(pill, float(entry.duration), false)
 
 
-func _schedule(pill: PanelContainer, duration: float, fade_in: bool) -> void:
+func _new_tween(pill: PanelContainer) -> Tween:
 	var previous: Variant = pill.get_meta("toast_tween") if pill.has_meta("toast_tween") else null
 	if previous is Tween and (previous as Tween).is_valid():
 		(previous as Tween).kill()
+	var tween := pill.create_tween().set_ignore_time_scale(bool(pill.get_meta("toast_tappable")))
+	pill.set_meta("toast_tween", tween)
+	return tween
+
+
+func _schedule(pill: PanelContainer, duration: float, fade_in: bool) -> void:
 	var tappable: bool = pill.get_meta("toast_tappable")
-	var tween: Tween = pill.create_tween().set_ignore_time_scale(tappable)
+	var tween := _new_tween(pill)
 	if fade_in:
 		tween.tween_property(pill, "modulate:a", 1.0, 0.12)
 	else:
@@ -384,7 +406,6 @@ func _schedule(pill: PanelContainer, duration: float, fade_in: bool) -> void:
 		duration -= reading
 	tween.tween_interval(duration)
 	tween.tween_callback(_hold_or_fade.bind(pill))
-	pill.set_meta("toast_tween", tween)
 
 
 func _end_reading(pill: PanelContainer) -> void:

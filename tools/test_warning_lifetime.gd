@@ -82,7 +82,13 @@ func _check_shortage(resource: String, point: Vector2, shortcut: String) -> void
 	_hints.refresh()
 	expect(_lane.is_showing(shortcut) and not old_answer.call(), "resolved offer retires its patch action")
 	expect(map.camera.position.is_equal_approx(away) and not main._placement_active, "resolution alone does nothing")
-	await get_tree().create_timer(4.25, true, false, true).timeout
+	# A long startup frame can advance a newly created unscaled tween by
+	# time spent loading the map. Force that case on faster machines too.
+	var started := Time.get_ticks_msec()
+	var shortcut_tween := panel.get_meta("toast_tween") as Tween
+	shortcut_tween.custom_step(4.4)
+	await _wait_until(started + 4250)
+	print("SHORTCUT ", resource, " reach after ", Time.get_ticks_msec() - started, "ms: ", _lane.current_text())
 	expect(_lane.is_showing(shortcut) and is_instance_valid(panel) and panel.get_global_rect().encloses(bounds), "same target after the recorded delay at 1.5x")
 	var generation := _escort.get_command_generation()
 	await _touch(point, true)
@@ -110,9 +116,8 @@ func _check_shortage(resource: String, point: Vector2, shortcut: String) -> void
 		_hints.refresh()
 		expect(_lane.is_showing(shortcut), "unanswered camera shortcut is visible")
 		if _lane.is_showing(shortcut):
-			var tween := _lane._live_pills()[0].get_meta("toast_tween") as Tween
-			tween.custom_step(EconomyHints.CREW_FOCUS_SECONDS + 0.1)
-			await get_tree().create_timer(0.95, true, false, true).timeout
+			var deadline := Time.get_ticks_msec() + int(EconomyHints.CREW_FOCUS_SECONDS * 1000.0)
+			await _wait_until(deadline + 950)
 			expect(_lane.current_text().is_empty(), "unanswered shortcut expires without another poll")
 			await _touch(point, true)
 			expect(not map.selection_mgr._active_touch_indices.is_empty(), "the field owns a fresh press at the same spot")
@@ -122,6 +127,11 @@ func _check_shortage(resource: String, point: Vector2, shortcut: String) -> void
 	patch.remaining = 1
 	expect(_worker.command_gather_last_observed(resource, target.global_position, target.get_instance_id(), false), "crew heads to a remembered patch")
 	expect(_worker.gather_target == null and not _hints.assess(resource).running_out, "terrain en route is not a worked patch")
+
+
+func _wait_until(deadline: int) -> void:
+	while Time.get_ticks_msec() < deadline:
+		await get_tree().process_frame
 
 
 func _touch(point: Vector2, pressed: bool, canceled: bool = false) -> void:
