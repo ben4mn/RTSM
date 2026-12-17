@@ -47,6 +47,11 @@ static func needs_builder(site: BuildingBase) -> bool:
 
 
 static func _available(worker: Villager) -> bool:
+	return available(worker)
+
+
+## Use only for an implicit builder choice. Explicit player orders still win.
+static func available(worker: Villager) -> bool:
 	if not worker.is_inside_tree() or worker.hp <= 0 or worker.is_queued_for_deletion() or worker.is_auto_recovering() \
 			or is_instance_valid(worker._garrison_target) or not worker.queued_orders.is_empty() or worker.attack_move or worker._patrol_active:
 		return false
