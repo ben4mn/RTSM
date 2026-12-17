@@ -45,7 +45,7 @@ func _profiles(screen: CanvasLayer) -> void:
 	_expect(not screen.rematch_button.visible and screen.play_again_button.text == "New game", "online results keep their three actions")
 	NetworkSession.online = false
 	for phone: Vector2i in [Vector2i(667, 375), Vector2i(844, 390)]:
-		for scale_factor: float in [1.0, 1.15]:
+		for scale_factor: float in [1.0, 1.075, 1.15]:
 			get_window().size = phone
 			get_window().content_scale_size = Vector2i(844, 390)
 			get_window().content_scale_factor = GameManager.display_scale_for_screen(Vector2(phone), Vector2(844, 390), scale_factor)
@@ -56,6 +56,8 @@ func _profiles(screen: CanvasLayer) -> void:
 				var inset := Vector2(44, 18) * ratio if notch else Vector2.ZERO
 				var safe := Rect2(Vector2(inset.x, 0), logical - Vector2(2 * inset.x, inset.y))
 				screen.show_defeat(stats)
+				# Result layout precedes the guard, so exclude it from the fade clock.
+				var shown := Time.get_ticks_msec()
 				# Reserve the mobile Web shell's 68 CSS pixels above the result.
 				screen._fit_panel_to_size(logical, safe, 68.0 * ratio.y)
 				await _frames()
@@ -63,14 +65,26 @@ func _profiles(screen: CanvasLayer) -> void:
 				var prefix := "%s x %.2f, notch %s: " % [phone, scale_factor, notch]
 				_expect(safe.grow(0.5).encloses(panel), prefix + "safe result panel " + str(panel))
 				_expect(panel.position.y >= 68.0 * ratio.y - 0.5 or panel.end.x <= logical.x - 290.0, prefix + "clear of browser tools")
+				_expect(screen.report_button.text == "Report a bug", prefix + "identify the private bug report")
 				var edge := panel.position.x
 				for button: Button in [screen.report_button, screen.main_menu_button, screen.play_again_button, screen.rematch_button]:
 					var box := button.get_global_rect()
 					_expect(button.is_visible_in_tree() and button.can_process() and box.size.x >= 48 and box.size.y >= 48, prefix + button.name + " available while paused")
 					_expect(panel.grow(0.5).encloses(box) and box.position.x >= edge, prefix + button.name + " in row")
+					var font_size := button.get_theme_font_size("font_size")
+					var text_width := button.get_theme_font("font").get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+					var content_width := box.size.x - button.get_theme_stylebox("normal").get_minimum_size().x
+					_expect(font_size >= 16 and text_width <= content_width + 0.5, prefix + button.text + " fits at full size")
 					edge = box.end.x
 				var point: Vector2 = screen.rematch_button.get_global_rect().get_center()
 				var before: int = _requests
+				var held_down := Time.get_ticks_msec()
+				await _touch(point, true)
+				_expect(Time.get_ticks_msec() - shown < 400 and held_down < screen._accept_actions_at_msec,
+					prefix + "contact began during fade (down %d ms, deadline %d ms)" % [held_down, screen._accept_actions_at_msec])
+				await _after_fade(shown)
+				await _touch(point, false)
+				_expect(_requests == before and not screen.rematch_button.disabled and get_tree().paused, prefix + "early hold cannot start a rematch")
 				await _touch(point, true)
 				await _touch(point, false, true)
 				_expect(_requests == before and not screen.rematch_button.disabled and get_tree().paused, prefix + "cancel keeps the result")
@@ -123,11 +137,13 @@ func _real_matches() -> void:
 			_expect(GameManager.game_time >= 511.0 and _match_facts(main) == original, "resumed game retained its map and progress")
 		var old: int = main.get_instance_id()
 		main._conclude_match(0 if resumed else 1, "Sacred control banked for 3:00")
+		var shown := Time.get_ticks_msec()
 		await _frames()
 		var screen: CanvasLayer = main.get_node("GameOverScreen")
 		var button: Button = screen.get_node_or_null("%RematchButton")
 		_expect(button != null and button.is_visible_in_tree(), "finished solo match offers Rematch")
 		if button == null or not button.is_visible_in_tree(): return
+		await _after_fade(shown)
 		var tap: Vector2 = button.get_global_rect().get_center()
 		await _touch(tap, true)
 		_expect(get_tree().current_scene == main and get_tree().paused, "press preserves result until release")
@@ -143,8 +159,10 @@ func _real_matches() -> void:
 		_expect(SoloSave.has_save() and SoloSave.get_summary().game_time < 3.0, "fresh rematch saved from the opening")
 		print("[REMATCH] resumed=", resumed, " start=", original, " new=", _match_facts(main))
 	main._conclude_match(1, "Defeat")
+	var last_shown := Time.get_ticks_msec()
 	await _frames()
 	var result: CanvasLayer = main.get_node("GameOverScreen")
+	await _after_fade(last_shown)
 	var setup_point: Vector2 = result.play_again_button.get_global_rect().get_center()
 	await _touch(setup_point, true)
 	await _touch(setup_point, false)
@@ -173,6 +191,11 @@ func _wait_main(old_id: int) -> Node:
 			return current
 	_expect(false, "a fresh active Main scene loaded")
 	return null
+
+
+func _after_fade(started: int) -> void:
+	while Time.get_ticks_msec() - started < 410:
+		await get_tree().process_frame
 
 
 func _touch(point: Vector2, down: bool, canceled: bool = false) -> void:

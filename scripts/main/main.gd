@@ -2265,10 +2265,12 @@ func _on_selection_changed(selected_units: Array[Node2D]) -> void:
 	_update_progression_hint()
 
 
-func _set_production_rally(building: BuildingBase, target_tile: Vector2i) -> bool:
+func _set_production_rally(building: BuildingBase, target_tile: Vector2i, show_feedback: bool = true) -> bool:
+	# Field recruitment gives the whole group one marker and one receipt.
 	if NetworkSession.is_client():
 		var world: Vector2 = game_map.tile_to_world(target_tile)
-		VFX.rally_indicator(get_tree(), world)
+		if show_feedback:
+			VFX.rally_indicator(get_tree(), world)
 		return NetworkSession.send_command("rally", {"target": NetworkSession.entity_id(building), "position": [world.x, world.y]})
 	if GameManager.current_state != GameManager.GameState.PLAYING or not is_instance_valid(building) or building.player_owner != 0 or building.state != BuildingBase.State.ACTIVE or building.trainable_units.is_empty():
 		return false
@@ -2276,12 +2278,14 @@ func _set_production_rally(building: BuildingBase, target_tile: Vector2i) -> boo
 	# Hidden terrain never changes acceptance. The normal paid birth and rally
 	# path later resolve its legal endpoint without exposing unseen blockers.
 	if not in_bounds or (game_map.is_tile_visible_to_player(target_tile, 0) and not game_map.is_tile_walkable(target_tile)):
-		hud.show_notification("Can't rally there", Color(1.0, 0.62, 0.32))
+		if show_feedback:
+			hud.show_notification("Can't rally there", Color(1.0, 0.62, 0.32))
 		return false
 	var world: Vector2 = game_map.tile_to_world(target_tile)
 	building.set_rally_point(world)
-	VFX.rally_indicator(get_tree(), world)
-	hud.show_notification("Rally point set: %s" % building.building_name, Color(0.58, 0.82, 1.0))
+	if show_feedback:
+		VFX.rally_indicator(get_tree(), world)
+		hud.show_notification("Rally point set: %s" % building.building_name, Color(0.58, 0.82, 1.0))
 	return true
 
 

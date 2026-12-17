@@ -55,12 +55,14 @@ func _init() -> void:
 ## KEEP_MAX_SECONDS in all), so an offer that still applies does not vanish
 ## before a slow thumb reaches it.
 ## `hint` (or a valid `keep_while`) marks a contextual hint: see the class note.
-func push(text: String, color: Color = Color.WHITE, duration: float = 3.5, action: Callable = Callable(), priority: int = -1, keep_while: Callable = Callable(), hint: bool = false) -> void:
+## Providing `tap_started` reserves the contact on press and runs `action` only
+## on a matching, uncanceled release inside the pill. Other offers act on press.
+func push(text: String, color: Color = Color.WHITE, duration: float = 3.5, action: Callable = Callable(), priority: int = -1, keep_while: Callable = Callable(), hint: bool = false, tap_started: Callable = Callable()) -> void:
 	if text.is_empty():
 		return
 	if priority < 0:
 		priority = Priority.HIGH if action.is_valid() or duration > 3.75 else Priority.NORMAL
-	var entry: Dictionary = {"text": text, "color": color, "duration": maxf(0.05, duration), "action": action, "priority": priority, "queued_msec": Time.get_ticks_msec(), "keep_while": keep_while, "hint": hint or keep_while.is_valid()}
+	var entry: Dictionary = {"text": text, "color": color, "duration": maxf(0.05, duration), "action": action, "priority": priority, "queued_msec": Time.get_ticks_msec(), "keep_while": keep_while, "hint": hint or keep_while.is_valid(), "tap_started": tap_started}
 	for pill: PanelContainer in _live_pills():
 		if str(pill.get_meta("toast_text", "")) == text:
 			_restart(pill, entry)
@@ -204,11 +206,28 @@ func _rank(pill: PanelContainer) -> int:
 	return -1 if bool(pill.get_meta("toast_hint", false)) else int(pill.get_meta("toast_priority", 0))
 
 
+func _completed_tap(panel: PanelContainer, event: InputEvent, started: Callable) -> bool:
+	panel.accept_event()
+	if not (event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT)):
+		return false
+	var contact: int = event.index if event is InputEventScreenTouch else -1
+	if event.pressed and not event.canceled:
+		if not panel.has_meta("toast_contact"):
+			panel.set_meta("toast_contact", contact)
+			started.call()
+		return false
+	if int(panel.get_meta("toast_contact", -2)) != contact:
+		return false
+	panel.remove_meta("toast_contact")
+	return not event.canceled and Rect2(Vector2.ZERO, panel.size).has_point(event.position)
+
+
 func _show(entry: Dictionary) -> void:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var action: Callable = entry.action
+	var tap_started: Callable = entry.tap_started
 	if action.is_valid():
 		panel.mouse_filter = Control.MOUSE_FILTER_STOP
 		panel.custom_minimum_size.y = ACTION_HEIGHT
@@ -217,9 +236,12 @@ func _show(entry: Dictionary) -> void:
 			if event.device == InputEvent.DEVICE_ID_EMULATION:
 				panel.accept_event()
 				return
-			if (event is InputEventScreenTouch and event.pressed and not event.canceled) or (
+			var activate: bool = (event is InputEventScreenTouch and event.pressed and not event.canceled) or (
 				event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed
-			):
+			)
+			if tap_started.is_valid():
+				activate = _completed_tap(panel, event, tap_started)
+			if activate:
 				panel.accept_event()
 				if bool(panel.get_meta("toast_answered", false)):
 					return
