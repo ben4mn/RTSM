@@ -61,6 +61,7 @@ func _run() -> void:
 		await _check_drag_and_reorder()
 		await _check_emulation()
 		await _check_menu_priority()
+		await _check_standalone_response()
 		_expect(_probe.events == 0, "no press, drag or release passed through to world input: %d" % _probe.events)
 	_main.free()
 	for failure: String in _failures:
@@ -208,6 +209,43 @@ func _check_menu_priority() -> void:
 	_feedback.position = Vector2.ZERO
 	_hud.close_build_menu()
 	_expect(not _main.get("_placement_active") and _map._touch_points.is_empty() and _map.selection_mgr._active_touch_indices.is_empty(), "no world or placement contacts")
+
+
+func _check_standalone_response() -> void:
+	var calls: Array[String] = []
+	var recall := func() -> void: calls.append("recall")
+	var ring := func() -> void: calls.append("ring")
+	var label := "All clear\n12 inside"
+	_feedback.offer_response("test", label, null, recall, "Recall workers", true)
+	_hud.show_action_undo("Build", 30.0, func() -> void: pass)
+	await _frames()
+	var plate: Button = _feedback.get_node("Response_test")
+	var bounds := plate.get_global_rect()
+	_expect(plate.is_visible_in_tree() and bounds.size == Vector2(58, 48), "two-line response fits beside a live card: %s" % bounds)
+	_feedback.fronts[0].last_hit -= 21.0
+	await _frames()
+	_expect(_feedback.fronts.is_empty() and _feedback.get_visible_bounds() == [bounds], "standalone plate keeps its slot after expiry")
+	_expect(_hud._worker_undo_button.visible and not bounds.intersects(_hud._worker_undo_button.get_global_rect()), "standalone plate clear of Undo")
+	for obstacle: Rect2 in _hud.get_world_occlusion_rects():
+		_expect(obstacle == bounds or not bounds.intersects(obstacle), "standalone action clear of %s" % obstacle)
+	_hud.clear_action_undo()
+	_feedback.offer_response("test", "Bell", null, ring)
+	_expect(not plate.visible, "ordinary response disappears without a card")
+	_feedback.offer_response("test", label, null, recall, "", true)
+	await _frames()
+	var target := bounds.get_center()
+	await _touch(target, true)
+	await _touch(target, false, 7, true)
+	_expect(calls.is_empty() and plate.visible, "cancel keeps the response available")
+	await _touch(target, true)
+	_feedback.offer_response("test", "Changed", null, ring, "", true)
+	await _touch(target, false)
+	_expect(calls == ["recall"] and not plate.visible, "one tap uses the original action and dismisses the plate")
+	_feedback.offer_response("test", label, null, recall, "", true)
+	await _touch(target, true)
+	_feedback.withdraw_response("test")
+	await _touch(target, false)
+	_expect(calls == ["recall"] and _feedback.get_visible_bounds().is_empty(), "withdrawal prevents a stale release")
 
 
 func _touch(point: Vector2, down: bool, index: int = 7, canceled: bool = false) -> void:
