@@ -55,8 +55,9 @@ func _profiles(screen: CanvasLayer) -> void:
 			for notch: bool in [false, true]:
 				var inset := Vector2(44, 18) * ratio if notch else Vector2.ZERO
 				var safe := Rect2(Vector2(inset.x, 0), logical - Vector2(2 * inset.x, inset.y))
-				var shown := Time.get_ticks_msec()
 				screen.show_defeat(stats)
+				# Result layout precedes the guard, so exclude it from the fade clock.
+				var shown := Time.get_ticks_msec()
 				# Reserve the mobile Web shell's 68 CSS pixels above the result.
 				screen._fit_panel_to_size(logical, safe, 68.0 * ratio.y)
 				await _frames()
@@ -77,8 +78,10 @@ func _profiles(screen: CanvasLayer) -> void:
 					edge = box.end.x
 				var point: Vector2 = screen.rematch_button.get_global_rect().get_center()
 				var before: int = _requests
+				var held_down := Time.get_ticks_msec()
 				await _touch(point, true)
-				_expect(Time.get_ticks_msec() - shown < 400, prefix + "contact began during fade")
+				_expect(Time.get_ticks_msec() - shown < 400 and held_down < screen._accept_actions_at_msec,
+					prefix + "contact began during fade (down %d ms, deadline %d ms)" % [held_down, screen._accept_actions_at_msec])
 				await _after_fade(shown)
 				await _touch(point, false)
 				_expect(_requests == before and not screen.rematch_button.disabled and get_tree().paused, prefix + "early hold cannot start a rematch")

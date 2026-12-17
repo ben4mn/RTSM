@@ -61,8 +61,9 @@ func _check_transition() -> void:
 		GameManager.reduced_motion = reduced
 		Engine.time_scale = 4.0 if reduced else 0.5
 		var before: int = _reports
-		var started := Time.get_ticks_msec()
 		screen.show_defeat({"winner_id": 1, "victory_reason": "Town Center destroyed"})
+		# The guard starts at the end of show_defeat, after building the result.
+		var started := Time.get_ticks_msec()
 		screen._fit_panel_to_size(logical, Rect2(), 68.0 * logical.y / 375.0)
 		await _frames(3)
 		var report: Button = screen.report_button
@@ -75,7 +76,9 @@ func _check_transition() -> void:
 			await _mouse(button.get_global_rect().get_center(), false)
 		while Time.get_ticks_msec() - started < 320:
 			await get_tree().process_frame
-		_expect(Time.get_ticks_msec() - started < 400, "fixture missed the opening guard")
+		var held_down := Time.get_ticks_msec()
+		_expect(held_down - started < 400 and held_down < screen._accept_actions_at_msec,
+			"fixture missed the opening guard (down %d ms, deadline %d ms, reduced motion %s)" % [held_down, screen._accept_actions_at_msec, reduced])
 		await _contact_event(point, true)
 		await _after_fade(started)
 		await _contact_event(point, false)
@@ -131,8 +134,8 @@ func _check_profile(phone: Vector2i, interface_scale: float, notched: bool) -> v
 	screen.restart_requested.connect(func() -> void: _restarts += 1)
 	screen.main_menu_requested.connect(func() -> void: _menus += 1)
 	var stats: Dictionary = {"game_time": "09:42", "victory_reason": "Sacred Site held for 10:00", "winner_id": 1, "is_victory": false, "learning": {"paid_army": 8, "worker_losses": 3, "objective_contests": 4}}
-	var shown := Time.get_ticks_msec()
 	screen.show_defeat(stats)
+	var shown := Time.get_ticks_msec()
 	screen.call("_fit_panel_to_size", logical, safe)
 	await _frames(4)
 	var panel: Control = screen.get("panel")
@@ -159,15 +162,19 @@ func _check_profile(phone: Vector2i, interface_scale: float, notched: bool) -> v
 	await _tap((screen.get("play_again_button") as Button).get_global_rect().get_center())
 	_expect(_restarts == restarts_before + 1 and not screen.visible and not get_tree().paused, "Play Again contact did not request restart")
 	_expect(report_button.disabled, "Report remained active during restart transition")
-	shown = Time.get_ticks_msec()
 	screen.show_victory(stats)
+	shown = Time.get_ticks_msec()
 	screen.call("_fit_panel_to_size", logical, safe)
 	await _frames(4)
 	await _after_fade(shown)
 	var menus_before: int = _menus
-	await _tap((screen.get("main_menu_button") as Button).get_global_rect().get_center())
-	_expect(_menus == menus_before + 1 and not screen.visible and not get_tree().paused, "Main Menu contact did not request exit")
-	_expect(report_button.disabled, "Report remained active during menu transition")
+	var menu_rect: Rect2 = screen.main_menu_button.get_global_rect()
+	var down := Time.get_ticks_msec()
+	await _tap(menu_rect.get_center())
+	var detail := " (down %d ms, deadline %d ms, target %s, exits %d, visible %s, paused %s)" % [
+		down, screen._accept_actions_at_msec, menu_rect, _menus - menus_before, screen.visible, get_tree().paused]
+	_expect(_menus == menus_before + 1 and not screen.visible and not get_tree().paused, "Main Menu contact did not request exit" + detail)
+	_expect(report_button.disabled, "Report remained active during menu transition" + detail)
 	_records.append({"profile": _profile, "safe": str(safe), "buttons": buttons, "report_contact_count": _reports - reports_before})
 	screen.free()
 	await _frames(2)
