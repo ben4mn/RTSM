@@ -3,7 +3,6 @@ extends Node
 
 var _failures: Array[String] = []
 var _match_scene: Node = null
-var _saved_units: Array[Node] = []
 @onready var root: Window = get_tree().root
 
 
@@ -39,11 +38,9 @@ func _run() -> void:
 	site.set("victory_wake_time", 0.0)  # The 8:00 opening has its own test (test_sacred_wake).
 	_match_scene.set_process(false)
 	(_match_scene.get("ai_controller") as Node).process_mode = Node.PROCESS_MODE_DISABLED
-	# Separate the fixture's participants from live starting villagers. Their
-	# ownership/vision remains in the real match, but cannot alter site counts.
-	for unit: Node in get_tree().get_nodes_in_group("units"):
-		_saved_units.append(unit)
-		unit.remove_from_group("units")
+	# Starting units must stay grouped while the live map indexes them.
+	# Seed 42 keeps them clear of the ring used by the two participants.
+	_expect(site.call("_count_nearby_players") == [0, 0], "starting units are outside the capture ring")
 	var friendly: Node2D = _participant(site.global_position, 0)
 	var enemy: Node2D = _participant(site.global_position + Vector2(500, 0), 1)
 	# HUD declutter: the chip hides while the site is quiet and its clock is
@@ -219,9 +216,6 @@ func _expect(condition: bool, message: String) -> void:
 
 
 func _finish() -> void:
-	for unit: Node in _saved_units:
-		if is_instance_valid(unit):
-			unit.add_to_group("units")
 	get_tree().paused = false
 	if is_instance_valid(_match_scene):
 		_match_scene.free()
