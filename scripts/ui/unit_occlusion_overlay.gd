@@ -63,11 +63,14 @@ func _process(delta: float) -> void:
 			if echo.flip_h != source.flip_h: echo.flip_h = source.flip_h
 			if echo.flip_v != source.flip_v: echo.flip_v = source.flip_v
 			var edge: float = clampf(1.6 / maxf(0.05, absf(source.scale.x)), 3.0, 12.0)
-			if not is_equal_approx(edge, float(entry.edge)):
-				# Per-echo edge rides in self_modulate (see the shader), so the
-				# echoes share one material per owner and batch.
-				echo.self_modulate = Color(edge / 16.0, 1.0, 1.0, 1.0)
+			# Thin only the echo behind a fellow selected fighter. A lone unit,
+			# a critical wound or cover from scenery keeps the ivory outline.
+			var compact: bool = unit.in_selected_formation and entry.ally_cover and unit.hp > unit.max_hp * 0.35
+			if not is_equal_approx(edge, float(entry.edge)) or compact != entry.compact:
+				# Width and finish ride in self_modulate so echoes still batch.
+				echo.self_modulate = Color(edge / 16.0, 0.0 if compact else 1.0, 1.0, 1.0)
 				entry.edge = edge
+				entry.compact = compact
 	if PerfProbe.on: PerfProbe.add(&"occlusion.sync", _pp)
 
 
@@ -148,6 +151,7 @@ func _scan_units(budget: int) -> void:
 		var body_points: PackedVector2Array = _body_points(source)
 		var checked: Dictionary = {}
 		var occluded: bool = false
+		var ally_cover: bool = false
 		for cell: Vector2i in _cells(rect):
 			if occluded: break
 			for candidate: Dictionary in _bins.get(cell, []):
@@ -164,10 +168,13 @@ func _scan_units(budget: int) -> void:
 				last_candidate_checks += 1
 				if _points_covered(body_points, foreground):
 					occluded = true
+					ally_cover = other is UnitBase and (other as UnitBase).in_selected_formation
 					break
 		var id: int = unit.get_instance_id()
 		if occluded and not _entries.has(id): _create_echo(unit)
-		if _entries.has(id): _entries[id].occluded = occluded
+		if _entries.has(id):
+			_entries[id].occluded = occluded
+			_entries[id].ally_cover = ally_cover
 
 
 func _create_echo(unit: UnitBase) -> void:
@@ -184,7 +191,7 @@ func _create_echo(unit: UnitBase) -> void:
 		_materials[owner_index] = material
 	echo.material = _materials[owner_index]
 	unit.add_child(echo)
-	_entries[unit.get_instance_id()] = {"unit": weakref(unit), "echo": weakref(echo), "occluded": true, "edge": 0.0}
+	_entries[unit.get_instance_id()] = {"unit": weakref(unit), "echo": weakref(echo), "occluded": true, "edge": 0.0, "ally_cover": false, "compact": false}
 
 
 func _ink_rect(sprite: Sprite2D) -> Rect2:
