@@ -17,6 +17,15 @@ const SELECTION_CUE_SEGMENTS: Array[Vector2] = [
 	Vector2(6, -2), Vector2(6, 4), Vector2(6, 4), Vector2(3, 4),
 ]
 
+# One shared texture for both marks. Cells are in logical screen pixels,
+# including transparent gutters. The source texture is twice that size.
+const FOOT_CELL := Rect2(0, 0, 20, 16)
+const TARGET_CELL := Rect2(20, 0, 30, 20)
+const CUE_DENSITY := 2
+const FOOT_REGION := Rect2(FOOT_CELL.position * CUE_DENSITY, FOOT_CELL.size * CUE_DENSITY)
+const TARGET_REGION := Rect2(TARGET_CELL.position * CUE_DENSITY, TARGET_CELL.size * CUE_DENSITY)
+static var _cue_texture: ImageTexture
+
 var _observed_orders: Dictionary = {}
 
 @onready var selection_manager: SelectionManager = get_parent().get_node("SelectionManager") as SelectionManager
@@ -36,13 +45,16 @@ func note_ordered(units: Array) -> void:
 
 
 func _process(_delta: float) -> void:
-	# Updating reads existing paths only; rendering never runs pathfinding.
+	if _noted_orders.is_empty():
+		if not selection_manager.selected.is_empty():
+			queue_redraw()
+		return
 	var now: float = Time.get_ticks_msec() / 1000.0
 	for id: Variant in _noted_orders.keys():
 		if now - float(_noted_orders[id]["time"]) > PREVIEW_SECONDS + FADE_SECONDS + 1.0 or (_noted_orders[id]["unit"] as WeakRef).get_ref() == null:
 			_noted_orders.erase(id)
-	if not selection_manager.selected.is_empty() or not _noted_orders.is_empty():
-		queue_redraw()
+	# Clear the last preview too if its unselected unit just disappeared.
+	queue_redraw()
 
 
 func _ready() -> void:
@@ -56,45 +68,47 @@ func _ready() -> void:
 ## Public for render fixtures and regressions; every route is world-space.
 func get_display_routes() -> Array[Dictionary]:
 	var routes: Array[Dictionary] = []
-	var candidates: Array = selection_manager.selected.duplicate()
-	for entry: Dictionary in _noted_orders.values():
-		var noted: Variant = (entry["unit"] as WeakRef).get_ref()
-		if noted != null and noted not in candidates:
-			candidates.append(noted)
+	var candidates: Array = selection_manager.selected
+	if not _noted_orders.is_empty():
+		candidates = candidates.duplicate()
+		for entry: Dictionary in _noted_orders.values():
+			var noted: Variant = (entry["unit"] as WeakRef).get_ref()
+			if noted != null and noted not in candidates:
+				candidates.append(noted)
+	var now: float = Time.get_ticks_msec() / 1000.0
 	for selected_node: Variant in candidates:
 		if not is_instance_valid(selected_node) or not (selected_node is UnitBase):
 			continue
 		var unit := selected_node as UnitBase
 		if unit.player_owner != 0 or not unit.is_visible_in_tree():
 			continue
-		var points: PackedVector2Array = unit.get_remaining_navigation_path()
-		if not points.is_empty():
-			# The route leaves from the drawn figure, not the 20 Hz simulated
-			# point a step ahead of it (which made the line's tail stutter).
-			points[0] = unit.get_visual_position()
 		var resuming_attack_move: bool = unit.attack_move and unit.current_state == UnitBase.State.ATTACKING
-		if points.is_empty() and not resuming_attack_move:
+		if unit.current_state == UnitBase.State.IDLE or unit.current_state == UnitBase.State.DEAD:
+			continue
+		if not resuming_attack_move and unit.path_index >= unit.path.size():
 			continue
 		var mode: String = "move"
 		if unit.attack_move or unit.current_state == UnitBase.State.ATTACKING:
 			mode = "attack"
 		elif unit.current_state in [UnitBase.State.GATHERING, UnitBase.State.BUILDING] or (unit is Villager and (unit as Villager).get_work_status() not in ["Idle", "Moving"]):
 			mode = "work"
-		var destination: Vector2 = points[points.size() - 1] if not points.is_empty() else unit.move_target
-		var order_destination: Vector2 = unit.move_target if resuming_attack_move else destination
+		# Check intent before copying any live waypoints. Repaths and shuttles
+		# with unchanged intent must not restart the two-second preview.
 		var id: int = unit.get_instance_id()
-		# A new destination or selecting the unit previews its route once. Walking,
-		# gathering shuttles and combat repaths do not continually restart the flash.
-		var signature: String = "%s:%s" % [mode, unit.move_target]
-		var now: float = Time.get_ticks_msec() / 1000.0
 		var observed: Dictionary = _observed_orders.get(id, {})
-		if observed.get("signature", "") != signature:
-			observed = {"signature": signature, "started": now}
-			_observed_orders[id] = observed
-		var elapsed: float = now - float(observed.started)
-		var opacity: float = clampf((PREVIEW_SECONDS + FADE_SECONDS - elapsed) / FADE_SECONDS, 0.0, 1.0)
-		if opacity <= 0.0:
+		var same_order: bool = not observed.is_empty() and observed.mode == mode and observed.goal == unit.move_target
+		var elapsed: float = now - float(observed.started) if same_order else 0.0
+		if elapsed >= PREVIEW_SECONDS + FADE_SECONDS:
 			continue
+		var points: PackedVector2Array = unit.get_remaining_navigation_path()
+		if points.is_empty() and not resuming_attack_move:
+			continue
+		# Only start the clock when a route or retained attack goal can show.
+		if not same_order:
+			_observed_orders[id] = {"mode": mode, "goal": unit.move_target, "started": now}
+		var opacity: float = clampf((PREVIEW_SECONDS + FADE_SECONDS - elapsed) / FADE_SECONDS, 0.0, 1.0)
+		var destination: Vector2 = points[-1] if not points.is_empty() else unit.move_target
+		var order_destination: Vector2 = unit.move_target if resuming_attack_move else destination
 		var represented: bool = false
 		for route: Dictionary in routes:
 			if route["mode"] == mode and (route["order_destination"] as Vector2).distance_to(order_destination) <= FORMATION_GOAL_RADIUS:
@@ -102,21 +116,32 @@ func get_display_routes() -> Array[Dictionary]:
 				break
 		if represented:
 			continue
+		if not points.is_empty():
+			# Start at the drawn figure, not the next 20 Hz simulation step.
+			points[0] = unit.get_visual_position()
 		routes.append({"points": points, "destination": destination, "order_destination": order_destination, "mode": mode, "opacity": opacity})
 		if routes.size() >= MAX_ROUTE_GROUPS:
 			break
 	return routes
 
 
-## Selected own positions only. No target discovery, simulation or input change.
+## Geometry for render fixtures. The renderer only needs one anchor per unit.
 func get_selected_unit_cue_points() -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var zoom: float = maxf(0.1, get_canvas_transform().x.length())
+	for anchor: Vector2 in _selected_unit_anchors():
+		for offset: Vector2 in SELECTION_CUE_SEGMENTS:
+			points.append(anchor + offset / zoom)
+	return points
+
+
+func _selected_unit_anchors() -> PackedVector2Array:
 	var points := PackedVector2Array()
 	if selection_manager == null or not GameManager.clearer_player_markers:
 		return points
 	var map: Node2D = selection_manager.game_map
 	if not is_instance_valid(map):
 		return points
-	var zoom: float = maxf(0.1, get_canvas_transform().x.length())
 	for entry: Variant in selection_manager.selected:
 		if not is_instance_valid(entry) or not entry is UnitBase:
 			continue
@@ -128,9 +153,7 @@ func get_selected_unit_cue_points() -> PackedVector2Array:
 		var tile: Vector2i = map.call("world_to_tile", unit.global_position)
 		if not bool(map.call("is_tile_visible_to_player", tile, 0)):
 			continue
-		var anchor: Vector2 = to_local(unit.get_visual_position())
-		for offset: Vector2 in SELECTION_CUE_SEGMENTS:
-			points.append(anchor + offset / zoom)
+		points.append(to_local(unit.get_visual_position()))
 	return points
 
 
@@ -195,18 +218,52 @@ func _draw() -> void:
 				arrow,
 				arrow - direction * 5.0 / zoom - side * 4.0 / zoom,
 			]), color, 2.0 / zoom, true)
-	for target: Vector2 in get_combat_target_cues():
-		var center: Vector2 = to_local(target)
+	# Adjacent texture regions batch together. Both remain hollow, fixed
+	# in screen pixels and independent of the route preview lifetime.
+	var targets := get_combat_target_cues()
+	var feet := _selected_unit_anchors()
+	if feet.is_empty() and targets.is_empty():
+		return
+	if _cue_texture == null:
+		_cue_texture = ImageTexture.create_from_image(_bake_cues())
+	var size := TARGET_CELL.size / zoom
+	for target: Vector2 in targets:
+		draw_texture_rect_region(_cue_texture, Rect2(to_local(target) - size * 0.5, size), TARGET_REGION)
+	size = FOOT_CELL.size / zoom
+	for foot: Vector2 in feet:
+		draw_texture_rect_region(_cue_texture, Rect2(foot - size * 0.5, size), FOOT_REGION)
+
+
+## Bake at 4x so the original 3 and 1.5 pixel strokes have exact boundaries.
+## Downsample once for antialiasing. Transparent texels keep ink RGB so
+## filtering at fractional screen positions does not introduce a black halo.
+static func _bake_cues() -> Image:
+	var size := Vector2i(TARGET_CELL.end) * CUE_DENSITY
+	var image := Image.create(size.x * 2, size.y * 2, false, Image.FORMAT_RGBA8)
+	image.fill(Color(SELECTION_CUE_INK, 0.0))
+	for width: float in [3.0, 1.5]:
+		var half := width * 0.5
+		var bone := SELECTION_CUE_INK if width == 3.0 else SELECTION_CUE_BONE
+		var attack := SELECTION_CUE_INK if width == 3.0 else ATTACK_COLOR
+		for i: int in range(0, SELECTION_CUE_SEGMENTS.size(), 2):
+			var a := FOOT_CELL.get_center() + SELECTION_CUE_SEGMENTS[i]
+			var b := FOOT_CELL.get_center() + SELECTION_CUE_SEGMENTS[i + 1]
+			var pad := Vector2(half, 0) if a.x == b.x else Vector2(0, half)
+			_fill_stroke(image, a.min(b) - pad, a.max(b) + pad, bone)
 		for side: float in [-1.0, 1.0]:
-			var bracket := PackedVector2Array([center + Vector2(side * 8, -6) / zoom, center + Vector2(side * 11, -6) / zoom, center + Vector2(side * 11, 4) / zoom, center + Vector2(side * 8, 4) / zoom])
-			draw_polyline(bracket, SELECTION_CUE_INK, 3.0 / zoom, true)
-			draw_polyline(bracket, ATTACK_COLOR, 1.5 / zoom, true)
-	# Persist independently of brief order previews. Only the hollow cue paints
-	# above crowded bodies; unit artwork, world rings and health stay in place.
-	var cues: PackedVector2Array = get_selected_unit_cue_points()
-	if not cues.is_empty():
-		draw_multiline(cues, SELECTION_CUE_INK, 3.0 / zoom, true)
-		draw_multiline(cues, SELECTION_CUE_BONE, 1.5 / zoom, true)
+			var center := TARGET_CELL.get_center()
+			var x := center.x + side * 11.0
+			_fill_stroke(image, Vector2(x - half, center.y - 6 - half), Vector2(x + half, center.y + 4 + half), attack)
+			for dy: float in [-6.0, 4.0]:
+				var y := center.y + dy
+				_fill_stroke(image, Vector2(x, y - half), Vector2(center.x + side * 8, y + half), attack)
+	image.resize(size.x, size.y, Image.INTERPOLATE_BILINEAR)
+	return image
+
+
+static func _fill_stroke(image: Image, a: Vector2, b: Vector2, color: Color) -> void:
+	var scale := CUE_DENSITY * 2
+	image.fill_rect(Rect2i(a * scale, (b - a) * scale).abs(), color)
 
 
 func get_queued_destination_markers() -> Array[Dictionary]:

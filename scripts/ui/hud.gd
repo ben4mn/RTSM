@@ -111,7 +111,7 @@ var _dock_gesture: RefCounted = null
 var _building_rally_button: Button
 var _rally_armed: bool = false
 var _selection_portrait: Texture2D
-var _selection_badge: String = ""  # Group count only; no standing "i" badge.
+var _selection_badge: String = ""  # Group count or unfinished construction.
 var _save_status: Dictionary = {}
 var _save_status_label: Label
 var _save_exit_button: Button
@@ -3087,6 +3087,8 @@ func show_building_selection(building_name: String, current_hp: int, max_hp: int
 	if is_instance_valid(building_ref) and building_ref is BuildingBase and (building_ref as BuildingBase).state == BuildingBase.State.CONSTRUCTING:
 		var foundation := building_ref as BuildingBase
 		var progress: int = clampi(int(foundation.build_progress * 100.0), 0, 100)
+		if foundation.player_owner == 0:
+			_selection_badge = "%d%%" % progress
 		_set_selection_meter(progress, 100, "Build %d%%" % progress, "Construction %d%%\nHealth %d / %d" % [progress, current_hp, max_hp])
 		_set_selection_meter_color(KingdomTheme.GOLD)
 	# Show building details
@@ -3425,12 +3427,7 @@ func _building_purpose(building_ref: Node2D) -> String:
 		return ""
 	var building: BuildingBase = building_ref as BuildingBase
 	if building.state == BuildingBase.State.CONSTRUCTING:
-		# A stopped foundation cannot make progress without an accepted Build
-		# order. Keep travel and protective recovery assigned; never infer enemy
-		# labor behind fog from this human construction hint.
-		# Online snapshots carry completion, but no worker-to-foundation link.
-		# An absent local build_target cannot establish that labor is missing.
-		if building.player_owner == 0 and not NetworkSession.is_network_match() and not _has_foundation_builder(building):
+		if building.player_owner == 0 and FoundationRescue.needs_builder(building):
 			return "Needs builder"
 		return "Building %d%%" % int(building.build_progress * 100.0)
 	match building.building_type:
@@ -3461,22 +3458,6 @@ func _building_purpose(building_ref: Node2D) -> String:
 		BuildingData.BuildingType.BLACKSMITH: return "Unit + worker\nupgrades"
 		BuildingData.BuildingType.WATCH_TOWER: return "Base defence"
 	return ""
-
-
-func _has_foundation_builder(building: BuildingBase) -> bool:
-	for candidate: Node in get_tree().get_nodes_in_group("units"):
-		if not is_instance_valid(candidate) or candidate.is_queued_for_deletion() or not candidate is Villager:
-			continue
-		var worker: Villager = candidate as Villager
-		if worker.player_owner != building.player_owner or worker.current_state == UnitBase.State.DEAD:
-			continue
-		if worker.build_target != building:
-			continue
-		# Build travel itself stays BUILDING. Manual Move keeps stale target
-		# memory but cancels that work; only recovery's MOVING preserves it.
-		if worker.has_active_build_order():
-			return true
-	return false
 
 
 func _update_hp_bar_color(current: int, maximum: int) -> void:
@@ -4373,7 +4354,7 @@ func _update_research_buttons(building_ref: Node2D) -> void:
 		btn.tooltip_text = "%s\n%s" % [information.get("title", "Research"), information.get("body", "")]
 		btn.accessibility_name = btn.tooltip_text.replace("\n", ". ")
 		btn.disabled = done or (not blocked_reason.is_empty() and progress < 0.0)
-		if in_train_row:
+		if in_train_row or FoundationRescue.is_action(action_id):
 			# Same tile as the unit cards beside it: icon, name, cost or reason.
 			var tile_icon_path: String = str(action.get("icon", ""))
 			var tile_status: String = ""
@@ -6114,6 +6095,10 @@ func _hud_hold_context(button: Button) -> Dictionary:
 	# release cannot toggle the Bell even with hold shortcuts turned off.
 	if button.get_meta("action_id", "") == Garrison.ACTION_BELL and is_instance_valid(_selected_building_ref):
 		context["bell_ready"] = Time.get_ticks_msec() >= _next_bell_tap_msec.get(_selected_building_ref.get_instance_id(), 0)
+	if FoundationRescue.is_action(button.get_meta("action_id", "")):
+		# A finger resting on a blocked tile cannot dispatch a villager
+		# when the next selection refresh or authority snapshot enables it.
+		context["builder_disabled"] = button.disabled
 	if String(button.name).begins_with("Queue"):
 		var queue := _selected_production_queue()
 		if queue != null:

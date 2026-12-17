@@ -159,6 +159,9 @@ func _check_context_actions() -> void:
 	var center: Vector2i = main.game_map.map_generator.get_expansion_pocket_centers()[0]
 	var smith: BuildingBase = main._spawn_building(BuildingData.BuildingType.BLACKSMITH, 0, center)
 	smith.start_construction()
+	var foundation_actions := smith.get_context_actions(0)
+	check(foundation_actions.size() == 1 and FoundationRescue.is_action(foundation_actions[0].id) and _research_ids(smith).is_empty(), "an abandoned foundation offers only Send builder, never research")
+	check(foundation_actions.size() == 1 and smith.perform_context_action(0, foundation_actions[0].id).is_empty(), "the owner can staff the foundation")
 	check(smith.get_context_actions(0).is_empty(), "a foundation offers no research")
 	smith.complete_instantly()
 	# Round 2 B: Blacksmith research is timed and starts in the Feudal Age.
