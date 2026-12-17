@@ -640,6 +640,9 @@ func _build_army() -> void:
 	# under a thumb as a unit trains or falls.
 	_select_scouts_button = _button("", "SelectScouts", 68)
 	CommandIcons.apply_labeled(_select_scouts_button, "move", "Select Scouts", "Scouts")
+	# Let the art fit whatever the 48px row leaves above the count. An
+	# AtlasTexture must not enlarge the button and scroll its top edge away.
+	_select_scouts_button.expand_icon = true
 	_select_scouts_button.icon = load(UnitData.get_unit_icon_path(UnitData.UnitType.SCOUT, 0))
 	_select_scouts_button.add_theme_constant_override("icon_max_width", 24)
 	_select_scouts_button.add_theme_font_size_override("font_size", 12)
@@ -681,6 +684,9 @@ func set_scout_count(count: int) -> void:
 
 func show_scout_selection(count: int) -> void:
 	_scout_receipt.text = "%d Scout%s\nselected" % [count, "" if count == 1 else "s"]
+	# A hidden Label can still have a pending minimum from its previous
+	# text. Settle its actual content before it owns a possible second tap.
+	_scout_receipt.reset_size()
 	_show_field_receipt(_scout_receipt, _select_scouts_button.get_global_rect(), KingdomTheme.TEAL, 0.55)
 
 

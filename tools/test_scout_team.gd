@@ -55,15 +55,21 @@ func _scout_journey() -> void:
 	var groups: Array = _main.get("_control_groups").duplicate(true)
 	await _contact_drag(point, _overview._group_rows[1].save.get_global_rect().get_center())
 	_expect(_selection.selected == [town] and _overview.panel.visible and _main.get("_control_groups") == groups, "sliding onto Save neither saves nor selects")
+	_expect(button.get_global_rect() == bounds, "canceled slide keeps button still: %s -> %s" % [bounds, button.get_global_rect()])
 	_tap_now(point)
 	var receipt := _overview.find_child("ScoutReceipt", true, false) as Label
 	_expect(not _overview.panel.visible and _selection.selected == scouts, "one tap switches from town to all five")
-	_expect(receipt.visible and receipt.get_global_rect() == bounds and _overview.get_visible_bounds().has(bounds), "confirmation covers exactly the old slot")
+	_expect(receipt.visible and receipt.get_global_rect() == bounds and _overview.get_visible_bounds().has(bounds), "confirmation covers exactly the old slot: wanted %s, visible=%s, actual=%s" % [bounds, receipt.visible, receipt.get_global_rect()])
 	_tap_now(point)
 	_expect(_orders == 0 and _selection.selected == scouts and _map.camera.position.is_equal_approx(camera), "double tap preserves Scouts and camera")
 	_expect(_main.get("_control_groups") == groups and ResourceManager.get_all_resources(0) == bank, "no accidental Save or purchase")
 	_check_routes(scouts, routes)
-	await _capture("selected")
+	# Capture the first presented frame before the short confirmation
+	# expires, even on a machine that draws fewer than five frames a second.
+	var folder := OS.get_environment("AOEM_CAPTURE_UX_DIR")
+	if DisplayServer.get_name() != "headless" and not folder.is_empty():
+		await RenderingServer.frame_post_draw
+		_expect(get_viewport().get_texture().get_image().save_png(folder.path_join(_profile + "-selected.png")) == OK, "selected frame saved")
 	await get_tree().create_timer(0.65, true, false, true).timeout
 	_expect(not receipt.visible and not _overview.get_visible_bounds().has(bounds), "confirmation clears")
 	await _contact(point, true)
@@ -72,10 +78,15 @@ func _scout_journey() -> void:
 	var fighter: UnitBase = _main._spawn_unit(UnitData.UnitType.INFANTRY, 0, _barracks.global_position)
 	fighter.set_process(false)
 	_controller._refresh()
-	await _button(army)
+	# Each helper that waits six rendered frames can exceed the real-time
+	# repeat window. Deliver both complete contacts before yielding instead.
+	await _frames(3)
+	var army_point := _army_target(army)
+	_tap_now(army_point)
 	_expect(_selection.selected == [fighter], "ordinary Army still selects just the fighter")
 	_check_routes(scouts, routes)
-	await _button(army)
+	_tap_now(_army_target(army))
+	await _frames(3)
 	_expect(_overview.panel.visible and not _overview._select_army_button.disabled and not _overview._focus_army_button.disabled, "all three controls with fighters")
 	_synthetic_notch = true
 	get_window().content_scale_factor = 1.15
@@ -96,8 +107,10 @@ func _scout_journey() -> void:
 	scouts[4].player_owner = 0
 	scouts[4].current_state = UnitBase.State.DEAD
 	_controller._refresh()
-	await _button(army)
-	await _button(army)
+	await _frames(3)
+	_tap_now(_army_target(army))
+	_tap_now(_army_target(army))
+	await _frames(3)
 	point = button.get_global_rect().get_center()
 	await _contact(point, true)
 	scouts[0].current_state = UnitBase.State.DEAD
@@ -109,6 +122,12 @@ func _scout_journey() -> void:
 	_profiles.append(_profile)
 
 
+func _army_target(army: Button) -> Vector2:
+	_expect(army.is_visible_in_tree() and not army.disabled, "Army shortcut reachable")
+	_expect(army.size.x >= 48 and army.size.y >= 48, "Army target remains 48px")
+	return army.get_global_rect().get_center()
+
+
 func _check_row(button: Button) -> void:
 	var safe: Rect2 = _hud.get_world_safe_rect()
 	var scroll: ScrollContainer = _overview._scroll
@@ -116,7 +135,8 @@ func _check_row(button: Button) -> void:
 	_expect(safe.encloses(_overview.panel.get_global_rect()), "panel within safe area")
 	for action: Button in actions:
 		var bounds := action.get_global_rect()
-		_expect(action.is_visible_in_tree() and scroll.get_global_rect().encloses(bounds), "row fits " + action.name)
+		_expect(action.is_visible_in_tree() and scroll.get_global_rect().encloses(bounds), "row fits %s: scroll=%s button=%s" % [action.name, scroll.get_global_rect(), bounds])
+		_expect(bounds.size.y == _overview._select_army_button.size.y, "aligned row " + action.name)
 		_expect(bounds.size.x >= 48 and bounds.size.y >= 48, "48px target " + action.name)
 		for other: Button in actions:
 			_expect(other == action or not bounds.intersects(other.get_global_rect()), "actions stay separate")
