@@ -65,12 +65,15 @@ func invalidate_army_view() -> void:
 	# A layout pass can change the safe rect as a receipt settles. Drop the
 	# old Army bounds, but leave the inert receipt to absorb a repeat tap.
 	_army_bounds = Rect2()
-	if not visible or _contact != NO_CONTACT:
+	if not visible or _contact != NO_CONTACT or _army_contact != NO_CONTACT:
 		retire()
 
 
 func take_army_view() -> bool:
-	var fresh := _army_contact != NO_CONTACT and Time.get_ticks_msec() <= _army_until and _centered()
+	# Only a hidden View expires. A visible March is still being offered,
+	# even if the player waited for reinforcements before tapping Army.
+	var available := not disabled if visible else Time.get_ticks_msec() <= _army_until
+	var fresh := _army_contact != NO_CONTACT and available and _centered()
 	retire()
 	return fresh
 
@@ -100,6 +103,7 @@ func update_count(count: int) -> void:
 func report(count: int) -> void:
 	# A fixed, inert receipt catches repeat taps. A fresh view lets the player
 	# deliberately send another order after a failed request or a change of plan.
+	_army_bounds = Rect2()
 	disabled = true
 	_count = count
 	_refresh_caption()
@@ -145,12 +149,10 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.pressed:
 		if visible and get_global_rect().has_point(event.position):
-			_army_bounds = Rect2()
 			return
 		if _contact == NO_CONTACT and _army_contact == NO_CONTACT and _army_bounds.has_point(event.position) \
 				and (event is InputEventScreenTouch or event.button_index == MOUSE_BUTTON_LEFT):
 			_army_contact = event.index if event is InputEventScreenTouch else -1
-			hide()
 		else:
 			retire()
 	elif _army_contact != NO_CONTACT:
@@ -180,7 +182,9 @@ func _on_contact(event: InputEvent) -> void:
 		return
 	var id: int = event.index if event is InputEventScreenTouch else -1
 	if event.pressed and not event.canceled:
-		if _contact != NO_CONTACT:
+		# The slot stays on screen during Army. A second finger cannot
+		# order either roster while the selection is changing.
+		if _contact != NO_CONTACT or _army_contact != NO_CONTACT:
 			retire()
 			return
 		_contact = id
