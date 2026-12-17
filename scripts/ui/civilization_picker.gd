@@ -10,6 +10,7 @@ const BANNER := preload("res://scripts/ui/kingdom_banner.gd")
 var selected: int = 0
 var heading: String = "Choose your kingdom"
 var _panel: PanelContainer
+var _panel_size := Vector2.ZERO
 var _cards: Array[Button] = []
 var _title: Label
 var _row: HBoxContainer
@@ -53,6 +54,7 @@ func _ready() -> void:
 	_panel.name = "KingdomComparison"
 	_panel.add_theme_stylebox_override("panel", THEME.modal_style())
 	add_child(_panel)
+	_panel.minimum_size_changed.connect(_fit_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	_panel.add_child(column)
@@ -207,12 +209,17 @@ func select_civilization(id: int) -> void:
 	_detail.accessibility_name = "Economy. %s. Tradeoff. %s." % [definition.strengths, definition.weakness]
 	var tech: Dictionary = TechData.get_research_definition(CivilizationData.get_unique_tech(selected))
 	var age := clampi(int(tech.age_required) - 1, 0, SkirmishData.AGE_NAMES.size() - 1)
-	var ability := UnitAbilities.describe_for_civilization(selected)
-	_ability.text = "%s · %s" % [str(definition.signature).get_slice(" — ", 0), ability.get_slice(":", 0)]
-	var action := ability.trim_prefix(ability.get_slice(":", 0) + ": ")
+	# Emplace contains a second colon and research can span several sentences.
+	# Only peel off the heading, keeping the complete rule if there isn't one.
+	var ability := UnitAbilities.describe_for_civilization(selected).split(": ", true, 1)
+	_ability.text = str(definition.signature).get_slice(" — ", 0)
+	if ability.size() == 2:
+		_ability.text += " · " + ability[0]
+	var action := ability[-1]
 	_ability_text.text = action.left(1).to_upper() + action.substr(1)
 	_research.text = "%s · %s · %s" % [tech.name, BuildingData.get_building_name(int(tech.building_type)), SkirmishData.AGE_NAMES[age]]
-	_research_text.text = str(tech.details).substr(str(tech.details).find(". ") + 2)
+	var research := str(tech.details).split(". ", true, 1)
+	_research_text.text = research[1] if research.size() == 2 and research[0].ends_with("unique technology") else str(tech.details)
 	_lore.text = definition.tagline
 	_lore_text.text = definition.description
 	_confirm.text = "Choose " + str(definition.name)
@@ -247,8 +254,17 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 	_tagline.add_theme_font_size_override("font_size", px + 2)
 	for label: Label in [_ability_text, _research_text, _lore_text]:
 		label.add_theme_font_size_override("font_size", 14 if compact else 17)
-	_panel.position = available.get_center() - Vector2(width_value, height_value) * 0.5
-	_panel.size = Vector2(width_value, height_value)
+	_panel_size = Vector2(width_value, height_value)
+	_panel.position = available.get_center() - _panel_size * 0.5
+	_fit_panel()
+
+
+func _fit_panel() -> void:
+	# A newly arrived safe area can shrink the label font. Containers drop
+	# their previous minimum one layout pass later. Refit after that signal
+	# without discarding the host's insets or changing the font again.
+	if _panel_size != Vector2.ZERO and not _panel.size.is_equal_approx(_panel_size):
+		_panel.size = _panel_size
 
 
 func _facts_fit(px: int, width: float) -> bool:

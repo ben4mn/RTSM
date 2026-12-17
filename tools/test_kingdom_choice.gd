@@ -62,7 +62,9 @@ func _journey() -> void:
 		_expect(target.get_node(target.focus_next) == controls[(i + 1) % controls.size()], "forward focus from " + str(target.name))
 		_expect(target.get_node(target.focus_previous) == controls[posmod(i - 1, controls.size())], "reverse focus from " + str(target.name))
 		_bounds(target)
-	_bounds(picker.get("_panel"))
+	var panel: Control = picker.get("_panel")
+	_bounds(panel)
+	_expect(_safe.grow(-7.5).encloses(panel.get_global_rect()), "retains both side gutters after inset change %s" % panel.get_global_rect())
 	var roles := [UnitData.UnitType.CAVALRY, UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY]
 	for id: int in CivilizationData.ORDERED_IDS:
 		var card: Button = cards[id]
@@ -96,11 +98,16 @@ func _journey() -> void:
 		_expect((picker.get("_ability") as Label).text.contains(ability.get_slice(":", 0)), "ability heading")
 		_expect((picker.get("_ability_text") as Label).text.to_lower() == ability.substr(ability.find(": ") + 2).to_lower(), "exact ability rules")
 		_expect((picker.get("_research") as Label).text.contains(tech.name) and str(tech.details).ends_with((picker.get("_research_text") as Label).text), "technology and effects")
+		var tech_copy: Label = picker.get("_research_text")
+		_expect(tech_copy.text == str(tech.details).substr(str(tech.details).find(". ") + 2), "every research sentence")
+		_expect(tech_copy.get_global_rect().end.x <= scroll.get_global_rect().end.x + 0.5 and not tech_copy.clip_text, "research wraps within the panel")
 		_expect((picker.get("_lore_text") as Label).text == definition.description, "kingdom story")
 		_expect(scroll.scroll_vertical == 0, "start each kingdom at first line")
 		_expect((picker.get("_portrait") as TextureRect).texture == card.get("hero"), "same unit in ability view")
 		if id == 1:
 			await _capture("abilities")
+		elif _profile.begins_with("667x375-scale1.15"):
+			await _capture("abilities-" + str(definition.name))
 		scroll.scroll_vertical = 1000
 		await _settle()
 	_bounds(abilities)
