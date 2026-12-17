@@ -12,8 +12,8 @@ signal snapshots_broadcast(tick: int)
 ## Client: the authority refused one of our orders (also shown as a toast).
 signal command_rejected(reason: String)
 
-## The emergency levy and private production receipts require matching peers.
-const PROTOCOL := 24
+## Send builder and private foundation staffing require matching peers.
+const PROTOCOL := 25
 const MAP_CATALOG_VERSION := 7
 const DEFAULT_ENDPOINT := "wss://game.4mn.org/match"
 const MAX_CLIENT_PACKET := 8192

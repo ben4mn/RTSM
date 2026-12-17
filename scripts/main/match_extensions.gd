@@ -185,6 +185,10 @@ func restore_saves(saved: Variant, codec: RefCounted, phase: String = "restore")
 # --- Built-in: building context actions --------------------------------------
 
 static func valid_building_action(packet: Dictionary) -> bool:
+	if packet.get("action") == FoundationRescue.ACTION:
+		# The generic adapter resolves IDs as ints. A fractional target must
+		# never be rounded down to an unrelated foundation.
+		return NetworkSession._whole_number(packet.get("target")) and packet.target > 0
 	return packet.get("action") is String and not packet.action.is_empty()
 
 

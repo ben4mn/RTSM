@@ -3085,6 +3085,7 @@ func _register_match_extensions() -> void:
 	ResearchPips.install(self)  # HUD pass: world progress ring over researching buildings
 	FarmPlots.install(self)  # Round 2 E: finite Farms, reseed, auto-reseed
 	EmergencyLevy.install(self)
+	FoundationRescue.install(self)
 	TouchEconomy.install(self)  # H: back to work, housing warning, TC idle mark, farm ring
 
 
@@ -3092,7 +3093,9 @@ func _on_building_action_requested(building: Node2D, action_id: String) -> void:
 	## Every HUD context-row button (BuildingBase.get_context_actions) lands here.
 	if NetworkSession.is_client():
 		var sent := NetworkSession.send_command("building_action", {"target": NetworkSession.entity_id(building), "action": action_id})
-		if action_id == EmergencyLevy.ACTION:
+		if action_id == FoundationRescue.ACTION:
+			hud.show_notification("Builder requested" if sent else "Order not sent · check connection", KingdomTheme.TEAL if sent else KingdomTheme.AMBER)
+		elif action_id == EmergencyLevy.ACTION:
 			hud.show_notification("Levy requested" if sent else "Levy not sent · check connection", KingdomTheme.TEAL if sent else KingdomTheme.AMBER)
 		return
 	if GameManager.current_state != GameManager.GameState.PLAYING:
@@ -3102,6 +3105,8 @@ func _on_building_action_requested(building: Node2D, action_id: String) -> void:
 	var reason: String = (building as BuildingBase).perform_context_action(0, action_id)
 	if not reason.is_empty():
 		hud.show_notification(reason, Color(1.0, 0.4, 0.3))
+	elif action_id == FoundationRescue.ACTION:
+		hud.show_notification("Builder sent", KingdomTheme.TEAL)
 	elif action_id == EmergencyLevy.ACTION:
 		var queue := (building as BuildingBase).get_production_queue() as ProductionQueue
 		if queue != null and queue.get_paid_cost(0) == EmergencyLevy.COST:
@@ -4757,7 +4762,10 @@ func _on_worker_order_undo(record_id: int) -> void:
 		return
 	var result: Dictionary = _worker_order_undo.restore(0, record_id, game_map)
 	_refresh_worker_undo_hud()
-	_refresh_unit_command_hud()
+	if not game_map.selection_mgr.selected.is_empty() and game_map.selection_mgr.selected.front() is BuildingBase:
+		_on_selection_changed(game_map.selection_mgr.selected)
+	else:
+		_refresh_unit_command_hud()
 	hud.show_notification(_worker_undo_result_message(result))
 
 
