@@ -81,6 +81,7 @@ const MOBILE_DOCK_CAPTION_HEIGHT := 24.0
 const MOBILE_TOP_RAIL_HEIGHT := 48.0
 const MOBILE_UNIT_COMMAND_WIDTH := 48.0
 const MOBILE_GUIDANCE_WIDTH := 360.0
+const LESSON_GUIDANCE_WIDTH := 444.0
 const MOBILE_GUIDANCE_HEIGHT := 54.0
 const PHONE_LAYOUT_KEYS: PackedStringArray = ["844x390", "932x430"]
 
@@ -1313,6 +1314,21 @@ func get_hold_safe_rect() -> Rect2:
 	return Rect2(Vector2(safe.position.x, card_top), Vector2(safe.size.x, safe.end.y - card_top))
 
 
+func _guidance_width(safe_width: float, lessons: bool) -> float:
+	return minf(LESSON_GUIDANCE_WIDTH if lessons else MOBILE_GUIDANCE_WIDTH, safe_width - 140.0)
+
+
+func get_response_column_width(safe_width: float) -> float:
+	# Keep the bell out of the widest lesson even as guidance hides or returns.
+	# Two edge insets and the gap between the two columns each take eight pixels.
+	var available := safe_width - _guidance_width(safe_width, true) - 24.0
+	# Match the widest management page, including its shift to clear the rail.
+	# Reserve only the width. The empty column never blocks the battlefield.
+	var sheet_left := minf((safe_width - StrategyOverview.RESEARCH_SHEET_WIDTH) * 0.5,
+		safe_width - StrategyOverview.RAIL_WIDTH - 16.0 - StrategyOverview.RESEARCH_SHEET_WIDTH)
+	return minf(MOBILE_NOTIFICATION_MAX_WIDTH, minf(available, sheet_left - 12.0))
+
+
 func get_world_occlusion_rects() -> Array[Rect2]:
 	# Camera framing consumes actual rendered cards, never transparent containers.
 	var obstacles: Array[Rect2] = []
@@ -2124,7 +2140,7 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 	build_menu_button.custom_minimum_size = side_button_size
 
 	if _progression_hint_panel:
-		var hint_width: float = minf(444.0 if _match_learning_active else MOBILE_GUIDANCE_WIDTH, safe_area.size.x - 140.0)
+		var hint_width: float = _guidance_width(safe_area.size.x, _match_learning_active)
 		var hint_left: float = safe_area.end.x - 8.0 - hint_width
 		var hint_right: float = hint_left + hint_width
 		_progression_hint_panel.offset_left = hint_left - viewport_size.x * 0.5
