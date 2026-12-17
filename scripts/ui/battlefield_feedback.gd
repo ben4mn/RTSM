@@ -251,7 +251,13 @@ func _refresh() -> void:
 	var cards: int = mini(fronts.size(), _buttons.size())
 	var response: Button = _offered_response()
 	for id: String in _responses:
-		var plate: Button = _responses[id]["button"]
+		var entry: Dictionary = _responses[id]
+		# Retire every card-bound offer, including ones behind another plate.
+		# A later battle must receive a fresh offer from its owner.
+		if cards == 0 and entry["offered"] and not entry["standalone"]:
+			entry["offered"] = false
+			entry.erase("action")
+		var plate: Button = entry["button"]
 		if is_instance_valid(plate):
 			if plate != response and _held_responses.erase(id):
 				_orphaned_response_release = true
