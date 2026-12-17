@@ -46,6 +46,9 @@ func run_cases() -> void:
 	if _lane.visible_count() == 0:
 		return
 	var view: Callable = _lane._live_pills()[0].get_meta("toast_entry").action
+	expect(view.is_valid(), "the view offer is actionable")
+	if not view.is_valid():
+		return
 	for i: int in 2:
 		workers[i].command_stop()
 	_hints.refresh()
@@ -55,11 +58,17 @@ func run_cases() -> void:
 	map.selection_mgr.select_single(workers[0])
 	_hints.refresh()
 	expect(_lane.is_hint_waiting("Gold mine low · Send 1 idle to next mine"), "exclude the selected miner while the offer waits")
+	# Selecting our first unit also queues the one-time movement tutorial.
+	# Retire just that hint so the replacement must survive the held lane.
+	_lane.dismiss(main.hud.MOVEMENT_CONTROLS_HINT)
 	_lane.set_hints_held(false)
 	_check_line("Gold mine low · Send 1 idle to next mine")
 	if _lane.visible_count() == 0:
 		return
 	var send: Callable = _lane._live_pills()[0].get_meta("toast_entry").action
+	expect(send.is_valid(), "the send offer is actionable")
+	if not send.is_valid():
+		return
 	map.selection_mgr.select_single(workers[1])
 	expect(not send.call(), "a different idle worker cannot inherit an old tap")
 	expect(workers[0].current_state == UnitBase.State.IDLE and workers[1].current_state == UnitBase.State.IDLE, "a stale tap gives no orders")
