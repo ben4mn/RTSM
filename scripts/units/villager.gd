@@ -770,7 +770,8 @@ func _deposit_resources() -> bool:
 	carried_amount = 0
 	dropoff_target = null
 	_avoid_recovery_dropoff_danger = false
-	if get_tree() and get_tree().current_scene:
+	# The label lives above the fog, so check the worker's sight tile at delivery.
+	if get_tree() and get_tree().current_scene and AudioManager.is_source_visible(self):
 		VFX.resource_float(get_tree(), global_position, "+%d" % deposited_amount, Color(0.7, 0.85, 0.5))
 	return true
 
