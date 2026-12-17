@@ -6,6 +6,7 @@ var _feedback: Control
 var _tc: BuildingBase
 var _row: HBoxContainer
 var _actions: Array[String] = []
+var _last_wait_msec: int = 0
 
 
 func _run() -> void:
@@ -16,6 +17,7 @@ func _run() -> void:
 		_feedback = _main.get("_battlefield_feedback")
 		_tc = _main.get("_player_town_center")
 		_actions.clear()
+		_last_wait_msec = 0
 		_hud.building_action_requested.connect(func(_building: Node2D, id: String) -> void: _actions.append(id))
 		GameManager.players[0].age = 2
 		ResourceManager.initialize_player(0, {"food": 600, "wood": 300, "gold": 367})
@@ -122,7 +124,25 @@ func _check_alert() -> void:
 
 
 func _wait_for_fresh_tap() -> void:
-	await get_tree().create_timer(0.46, true, false, true).timeout
+	# SceneTree timers can advance by a full frame before that much wall time
+	# has passed. Set a deadline one guard interval away on the Bell's clock.
+	var start := Time.get_ticks_msec()
+	var deadline := start + Garrison.BELL_REPEAT_MSEC
+	var remaining := deadline - start
+	while remaining > 0:
+		# Fixed FPS can otherwise simulate thousands of frames and auto-clear
+		# the Bell during the wait. Keep dispatching pending touch events.
+		OS.delay_msec(mini(remaining, 8))
+		await get_tree().process_frame
+		remaining = deadline - Time.get_ticks_msec()
+	_last_wait_msec = Time.get_ticks_msec() - start
+
+
+func _expect(condition: bool, message: String) -> void:
+	if not condition and is_instance_valid(_hud):
+		message += " (now=%d ms, last wait=%d ms, Bell deadlines=%s, actions=%s)" % [
+			Time.get_ticks_msec(), _last_wait_msec, _hud.get("_next_bell_tap_msec"), _actions]
+	super._expect(condition, message)
 
 
 func _check_independent_bells() -> void:
