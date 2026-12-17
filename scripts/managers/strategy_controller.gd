@@ -592,7 +592,18 @@ func _cancel(building: Node2D, index: int) -> void:
 	var current_index: int = ProductionQueue.CANCEL_ALL_INDEX if index == ProductionQueue.CANCEL_ALL_INDEX else queue.queue.size() - 1
 	if current_index == ProductionQueue.CANCEL_ALL_INDEX and index != ProductionQueue.CANCEL_ALL_INDEX:
 		return
+	var before_count := queue.get_queue_size()
+	var before_bank := ResourceManager.get_all_resources(0)
 	_hud.emit_signal("cancel_queue_requested", building, current_index)
+	# Use actual credits, including orders paid at older prices. A client
+	# request alone is not evidence that any resources have returned.
+	var returned := PackedStringArray()
+	if not NetworkSession.is_client() and queue.get_queue_size() < before_count:
+		for resource: String in ResourceManager.RESOURCE_NAMES:
+			var amount := ResourceManager.get_resource(0, resource) - int(before_bank[resource])
+			if amount > 0:
+				returned.append("%d %s" % [amount, resource])
+	_overview.show_queue_refund(returned)
 	_refresh()
 
 

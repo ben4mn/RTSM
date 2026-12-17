@@ -778,7 +778,7 @@ func _refresh_producers(producers: Array) -> void:
 		if not active:
 			rally_help = "Rally becomes available when this building is complete. Select your own troops to choose their location."
 		if row.military:
-			var caption: String = "Rally here" if army_selected else "Select army"
+			var caption: String = "Army spot" if army_selected else "Select army"
 			CommandIcons.apply_labeled(rally, "rally", rally_help, caption if active else "Building…")
 		else:
 			CommandIcons.apply(rally, "rally", rally_help)
@@ -950,6 +950,14 @@ func show_feedback(message: String, success: bool = true) -> void:
 	_feedback.text = message
 	_feedback.tooltip_text = message
 	_feedback.add_theme_color_override("font_color", KingdomTheme.TEAL if success else KingdomTheme.AMBER)
+
+
+func show_queue_refund(returned: PackedStringArray) -> void:
+	# Remove the earlier payment even when the server has not confirmed a
+	# refund. Only the military card has room for an inline receipt.
+	_clear_feedback()
+	if not returned.is_empty() and bool(_producer_rows.get(_selected_producer_id(), {}).get("military", false)):
+		show_feedback("Refunded " + " · ".join(returned))
 
 
 func _clear_feedback() -> void:
