@@ -35,6 +35,8 @@ var _uses_touch: bool = true
 var _valid: bool = false
 var _reason: String = ""
 var _building_type: int = -1
+var _build_held: bool = false
+var _pressed_site := Vector2.INF
 ## Post-placement "+1" state.
 var _repeat_type: int = -1
 var _repeat_anchor: WeakRef = null
@@ -60,6 +62,9 @@ func _ready() -> void:
 	build_button.focus_mode = Control.FOCUS_NONE
 	build_button.custom_minimum_size = Vector2(112.0, BUTTON_HEIGHT)
 	build_button.add_theme_font_size_override("font_size", 16)
+	build_button.button_down.connect(_on_build_down)
+	build_button.button_up.connect(_on_build_up)
+	build_button.gui_input.connect(_on_build_input)
 	build_button.pressed.connect(_on_build_pressed)
 	_row.add_child(build_button)
 	cancel_button = Button.new()
@@ -76,12 +81,19 @@ func _ready() -> void:
 
 
 func set_placement_source(placement: BuildingPlacement) -> void:
+	if is_instance_valid(_placement):
+		_placement.preview_changed.disconnect(_invalidate_build_site.unbind(2))
 	_placement = placement
+	_invalidate_build_site()
+	if _placement != null:
+		# A move or restart can return to the same valid tile between frames.
+		_placement.preview_changed.connect(_invalidate_build_site.unbind(2))
 
 
 ## Placement started or ended. `building_type` < 0 ends it.
 func set_placement(building_type: int) -> void:
 	_building_type = building_type
+	_pressed_site = Vector2.INF
 	if building_type >= 0:
 		_clear_repeat()
 	_refresh_build_button()
@@ -97,6 +109,8 @@ func set_preview(valid: bool, reason: String) -> void:
 	if valid == _valid and reason == _reason:
 		return
 	_valid = valid
+	if not valid:
+		_pressed_site = Vector2.INF
 	_reason = reason
 	_refresh_build_button()
 
@@ -144,17 +158,18 @@ func _refresh_build_button() -> void:
 	if _building_type >= 0:
 		var cost: Dictionary = BuildingData.get_building_cost(_building_type, 0)
 		var name_text: String = BuildingData.get_building_name(_building_type)
-		if _valid:
-			_style(true)
-			CommandIcons.apply(build_button, "check", "Build %s here (%s)" % [name_text, _cost_text(cost)], "Build  %s" % _cost_text(cost))
-		else:
-			_style(false)
+		_style(_valid)
+		# Keep both targets the same width when "Not in sight" replaces the price.
+		CommandIcons.apply(build_button, "check", "Build %s here (%s)" % [name_text, _cost_text(cost)], "Build  %s" % _cost_text(cost))
+		build_button.custom_minimum_size.x = maxf(112.0, build_button.get_minimum_size().x)
+		if not _valid:
 			var why: String = _reason if not _reason.is_empty() else "Choose clear ground"
 			CommandIcons.apply(build_button, "", "%s cannot go here: %s. Drag it or tap clear ground." % [name_text, why], _short_reason(why))
 		cancel_button.visible = true
 		cancel_button.tooltip_text = "Cancel %s" % name_text
 		cancel_button.accessibility_name = cancel_button.tooltip_text
 	elif _repeat_type >= 0:
+		build_button.custom_minimum_size.x = 112.0
 		var repeat_name: String = BuildingData.get_building_name(_repeat_type)
 		var affordable: bool = ResourceManager.can_afford(0, BuildingData.get_building_cost(_repeat_type, 0))
 		_style(false)
@@ -197,9 +212,35 @@ func _short_reason(reason: String) -> String:
 	return reason if reason.length() <= 18 else reason.substr(0, 17) + "…"
 
 
+func _invalidate_build_site() -> void:
+	_pressed_site = Vector2.INF
+
+
+func _on_build_down() -> void:
+	_build_held = true
+	_pressed_site = _placement.ghost_position if _building_type >= 0 and _valid and _placement.is_valid_placement else Vector2.INF
+
+
+func _on_build_input(event: InputEvent) -> void:
+	# A canceled touch can still produce an emulated mouse release.
+	if (event is InputEventMouseButton or event is InputEventScreenTouch) and event.canceled:
+		_invalidate_build_site()
+
+
+func _on_build_up() -> void:
+	_build_held = false
+
+
 func _on_build_pressed() -> void:
 	if _building_type >= 0:
-		confirm_requested.emit()
+		if not _placement.active or _placement.current_building_type != _building_type:
+			return
+		# A standalone activation uses the current preview. A held button
+		# must still refer to the valid site shown when contact began.
+		if not _valid or not _placement.is_valid_placement:
+			_placement.explain_invalid_preview()
+		elif not _build_held or _pressed_site == _placement.ghost_position:
+			confirm_requested.emit()
 		return
 	if _repeat_type >= 0:
 		var anchor: Node2D = _repeat_anchor.get_ref() as Node2D if _repeat_anchor != null else null
@@ -253,11 +294,18 @@ func _update_layout() -> void:
 	if not footprint_rect.has_area():
 		_row.visible = false
 		return
+	# Camera easing must not pull a held button out from under the finger.
+	if _row.visible and (build_button.is_pressed() or cancel_button.is_pressed()):
+		return
 	_row.visible = true
 	_row.reset_size()
 	var row_size: Vector2 = _row.get_combined_minimum_size()
 	_row.size = row_size
-	_row.position = _choose_position(footprint_rect, anchor_rect, row_size)
+	var slot := _choose_position(footprint_rect, anchor_rect, row_size)
+	if not slot.is_finite():
+		_row.visible = false
+		return
+	_row.position = slot
 
 
 func _foundation_screen_rect(anchor: Node2D) -> Rect2:
@@ -281,7 +329,9 @@ func _choose_position(footprint_rect: Rect2, art_rect: Rect2, row_size: Vector2)
 	var safe: Rect2 = get_viewport_rect()
 	var obstacles: Array[Rect2] = []
 	if _hud != null:
-		if _hud.has_method("get_hold_safe_rect"):
+		if _building_type >= 0 and _hud.has_method("get_placement_card_safe_rect"):
+			safe = _hud.call("get_placement_card_safe_rect")
+		elif _hud.has_method("get_hold_safe_rect"):
 			safe = _hud.call("get_hold_safe_rect")
 		if _hud.has_method("get_world_occlusion_rects"):
 			for rect: Rect2 in _hud.call("get_world_occlusion_rects"):
@@ -294,6 +344,11 @@ func _choose_position(footprint_rect: Rect2, art_rect: Rect2, row_size: Vector2)
 		Vector2(art_rect.end.x + GHOST_GAP, footprint_rect.get_center().y - row_size.y * 0.5),
 		Vector2(art_rect.position.x - GHOST_GAP - row_size.x, footprint_rect.get_center().y - row_size.y * 0.5),
 	]
+	# A remotely ordered Farm or House can be well outside the camera.
+	# Try its nearest screen edge too, subject to the same HUD exclusions.
+	if _repeat_type >= 0:
+		for index: int in candidates.size():
+			candidates.append(candidates[index].clamp(safe.position, safe.end - row_size))
 	for candidate: Vector2 in candidates:
 		var rect := Rect2(candidate, row_size)
 		if not safe.encloses(rect):
@@ -305,6 +360,10 @@ func _choose_position(footprint_rect: Rect2, art_rect: Rect2, row_size: Vector2)
 				break
 		if clear:
 			return candidate
+	# A repeat is optional. Keep the offer alive while the camera moves,
+	# but never take a minimap or command tap when all its slots are busy.
+	if _repeat_type >= 0:
+		return Vector2.INF
 	# Nothing is fully clear: stay just under the ghost, inside the screen.
 	var fallback: Vector2 = candidates[0]
 	fallback.x = clampf(fallback.x, safe.position.x, maxf(safe.position.x, safe.end.x - row_size.x))
