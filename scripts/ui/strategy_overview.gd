@@ -22,6 +22,7 @@ signal sacred_rally_requested(building: Node2D)
 signal field_rally_requested(destination: String)
 signal field_build_requested(unit_type: int, source: Rect2)
 signal farm_requested()
+signal home_farm_requested(price: int)
 signal barracks_requested()
 ## I2: the Economy sheet's build row. `building_type` < 0 opens the full Build
 ## menu; otherwise that building goes straight to placement. The nearest free
@@ -68,6 +69,9 @@ var _farm_blocker: Label
 var _farm_button: Button
 var _farm_sources: Array[String] = []
 var _farm_burst_until_msec: int = 0
+var _home_farm: Button
+var _home_farm_exit: Timer
+var _home_farm_count := 0
 var _trade_actions: HBoxContainer
 var _trader_button: Button
 var _timber_button: Button
@@ -264,6 +268,7 @@ func _ready() -> void:
 	_army_cue.offset_top = -23
 	_army_cue.offset_bottom = -3
 	_build_group_chips()
+	_build_home_farm()
 	panel = PanelContainer.new()
 	panel.name = "StrategyPanel"
 	panel.z_index = 60
@@ -788,6 +793,9 @@ func update_snapshot(snapshot: Dictionary, light: bool = false) -> void:
 	CommandIcons.set_badge(_trader_button, str(traders) if traders < 100 else "99+", waiting > 0)
 	if _feedback_until_msec > 0 and Time.get_ticks_msec() >= _feedback_until_msec:
 		_clear_feedback()
+	if int(_snapshot.get("home_farm_price", 0)) > 0 and int(snapshot.get("home_farm_price", 0)) == 0 and _home_farm.visible:
+		# Absorb a follow-up tap when the last worker, wood or berries go.
+		_home_farm_exit.start(1.1)
 	_snapshot = snapshot
 	if _surface == "recruit":
 		_refresh_field_recruit()
@@ -836,6 +844,7 @@ func update_snapshot(snapshot: Dictionary, light: bool = false) -> void:
 	else:
 		_refresh_army_launcher()
 	_refresh_group_chips()
+	_show_home_farm()
 	var worker_count: int = 0
 	for amount: Variant in workers.values():
 		worker_count += int(amount)
@@ -1709,6 +1718,7 @@ func set_surface(surface: String) -> void:
 		_scout_receipt.hide()
 	var changed: bool = _surface != surface
 	_surface = surface
+	_show_home_farm()
 	if surface == "army" and not _army_page_initialized:
 		# The opening Scout is unarmed: first-time players need recruitment.
 		_army_recruit_page = _next_army_page_is_recruit()
@@ -2414,6 +2424,11 @@ func apply_layout(safe: Rect2, field_visible: bool, card_area: Rect2, dock_heigh
 	work_chip.size = work_chip.custom_minimum_size
 	work_chip.position = Vector2(idle_chip.position.x - RAIL_GAP - work_chip.size.x, idle_chip.position.y)
 	_show_work_chip()
+	# Reserve the tutorial's full row even when it closes. On short screens
+	# defer to Work and Idle if the two rows no longer fit together.
+	var forage_y := maxf(safe.position.y + 116.0, idle_chip.position.y - _home_farm.size.y - RAIL_GAP)
+	_home_farm.position = Vector2(idle_chip.position.x + GROUP_CHIP_SIZE.x - _home_farm.size.x - 4.0, forage_y)
+	_show_home_farm()
 	# The sheet leaves its launchers reachable for switching and tap-to-collapse.
 	var card_left: float = card_area.position.x + 8.0
 	var card_right: float = minf(card_area.end.x - 8.0, rail.position.x - 8.0)
@@ -2560,6 +2575,73 @@ func _build_group_chips() -> void:
 	add_child(_group_chip_timer)
 
 
+func _build_home_farm() -> void:
+	_home_farm = _button("", "HomeFarm", 124)
+	KingdomTheme.apply_primary(_home_farm)
+	_home_farm.custom_minimum_size = Vector2(124, 48)
+	_home_farm.size = _home_farm.custom_minimum_size
+	_home_farm.icon = CommandIcons.get_icon("farm")
+	_home_farm.expand_icon = true
+	_home_farm.add_theme_constant_override("icon_max_width", 22)
+	_home_farm.add_theme_constant_override("h_separation", 2)
+	_home_farm.add_theme_color_override("font_disabled_color", KingdomTheme.PARCHMENT)
+	for state: String in ["normal", "hover", "pressed", "disabled"]:
+		var style := KingdomTheme.button_style("primary", state)
+		style.set_content_margin_all(4)
+		_home_farm.add_theme_stylebox_override(state, style)
+		_home_farm.add_theme_color_override("icon_" + state + "_color", KingdomTheme.PARCHMENT if state == "disabled" else KingdomTheme.INK)
+	_home_farm.hide()
+	add_child(_home_farm)
+	_home_farm.pressed.connect(func() -> void:
+		if _home_farm.is_visible_in_tree() and not _home_farm.disabled:
+			home_farm_requested.emit(int(_snapshot.get("home_farm_price", 0))))
+	var hold := HUDHoldControl.attach_to(_home_farm, self, Callable(), func() -> Array:
+		return [_home_farm.get_global_rect(), _home_farm.disabled, _snapshot.get("home_farm_price", 0), NetworkSession.is_client()])
+	hold.hold_enabled = false
+	hold.ownership_started.connect(func(_contact: int) -> void: world_gesture_cancel_requested.emit())
+	_home_farm.visibility_changed.connect(func() -> void:
+		if not _home_farm.is_visible_in_tree():
+			hold.cancel_gesture("home_farm_hidden"))
+	_home_farm_exit = Timer.new()
+	_home_farm_exit.one_shot = true
+	_home_farm_exit.ignore_time_scale = true
+	_home_farm_exit.timeout.connect(func() -> void:
+		_home_farm_count = 0
+		_show_home_farm())
+	add_child(_home_farm_exit)
+
+
+func home_farm_built() -> void:
+	_home_farm_count += 1
+	_home_farm_exit.start(1.5)
+
+
+func _show_home_farm() -> void:
+	var price := int(_snapshot.get("home_farm_price", 0))
+	if not _chips_field_visible or _surface not in ["", "none"] or (price <= 0 and _home_farm_exit.is_stopped()):
+		_home_farm.hide()
+		return
+	var bounds := _home_farm.get_global_rect()
+	if bounds.position.y < _chips_top_limit:
+		_home_farm.hide()
+		return
+	var hud := get_parent()
+	if hud.has_method("get_world_occlusion_rects"):
+		for other: Rect2 in hud.call("get_world_occlusion_rects"):
+			if other != bounds and other.intersects(bounds):
+				_home_farm.hide()
+				return
+	_home_farm.disabled = price <= 0
+	if price > 0:
+		var headline := "Forage low" if _home_farm_count == 0 else "+%d building" % _home_farm_count
+		_home_farm.text = "%s\nHome Farm %dW" % [headline, price]
+		_home_farm.accessibility_name = "Forage low. Send a local forager to build a Farm at home for %d wood." % price
+	else:
+		_home_farm.text = "Farm ×%d\nBuilding" % _home_farm_count if _home_farm_count > 0 else "Home Farm\nUnavailable"
+		_home_farm.accessibility_name = _home_farm.text.replace("\n", " ")
+	_home_farm.show()
+
+
 func _place_group_chips() -> void:
 	if group_chips == null:
 		return
@@ -2695,6 +2777,8 @@ func _on_shelter_contact(event: InputEvent) -> void:
 
 func _show_work_chip() -> void:
 	work_chip.visible = _chips_field_visible and (_work_count > 0 or _recovering_count > 0 or not _work_exit.is_stopped())
+	if _home_farm != null and _home_farm.visible and work_chip.visible and work_chip.get_rect().intersects(_home_farm.get_rect()):
+		_home_farm.hide()
 
 
 func get_back_to_work_count() -> int:
@@ -2714,6 +2798,8 @@ func get_visible_bounds() -> Array[Rect2]:
 		bounds.append(idle_chip.get_global_rect())
 	if work_chip != null and work_chip.is_visible_in_tree():
 		bounds.append(work_chip.get_global_rect())
+	if _home_farm != null and _home_farm.is_visible_in_tree():
+		bounds.append(_home_farm.get_global_rect())
 	if _field_recruit != null and _field_recruit.is_visible_in_tree():
 		bounds.append(_field_recruit.get_global_rect())
 		bounds.append(_field_rally.get_global_rect())

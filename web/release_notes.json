@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-home-forage",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.42",
+      "title": "Keep your foragers close to home",
+      "summary": "In solo games, look above Workers when nearby food runs low. Tap Home Farm to send a local forager to build and work a Farm beside your Town Center.",
+      "changes": [
+        "Each tap spends the wood shown and sends one forager. Your miners, woodcutters and army keep their orders.",
+        "Tap Undo to refund the last foundation, or ignore the offer if you want to keep gathering in the wild."
+      ]
+    },
+    {
       "id": "2026-12-17-build-choice",
       "date": "2026-12-17",
       "version": "0.5.0-beta.41",
