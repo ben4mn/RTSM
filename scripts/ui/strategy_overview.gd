@@ -194,6 +194,9 @@ var work_chip: Button
 var _work_count: int = 0
 var _recovering_count: int = 0
 var _work_exit: Timer
+const SHELTER_HELP := "Hiding includes villagers inside and those fleeing danger. When safe, tap All clear or gold Work to resume."
+const NO_SHELTER_CONTACT := -2
+var _shelter_contact := NO_SHELTER_CONTACT
 var _build_row: HBoxContainer
 var _build_menu_button: Button
 var _build_house_button: Button
@@ -1622,6 +1625,7 @@ func set_surface(surface: String) -> void:
 	if panel.visible and _sheet_stale and not _snapshot.is_empty():
 		update_snapshot(_snapshot)
 	if changed:
+		_shelter_contact = NO_SHELTER_CONTACT
 		_held_field_rally = ""
 		_clear_feedback()
 		_scroll.scroll_vertical = 0
@@ -2369,12 +2373,19 @@ func _build_group_chips() -> void:
 	KingdomTheme.apply_primary(work_chip)
 	# Keep the hit rectangle fixed as the count or caption changes.
 	for state: String in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		# Before tree entry a disabled lookup can freeze the engine's
+		# translucent fallback over the battlefield. Use opaque cloth.
 		var style := work_chip.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+		if state == "disabled":
+			style = KingdomTheme.button_style("secondary", "disabled")
+			style.border_color = KingdomTheme.TEAL
 		style.content_margin_left = 3
 		style.content_margin_right = 3
 		work_chip.add_theme_stylebox_override(state, style)
 	work_chip.add_theme_color_override("font_disabled_color", KingdomTheme.PARCHMENT)
 	work_chip.visible = false
+	work_chip.gui_input.connect(_on_shelter_contact)
+	work_chip.visibility_changed.connect(func() -> void: _shelter_contact = NO_SHELTER_CONTACT)
 	work_chip.pressed.connect(func() -> void:
 		if _work_count > 0:
 			back_to_work_requested.emit())
@@ -2473,6 +2484,7 @@ func set_back_to_work_count(count: int) -> void:
 
 
 func _refresh_work_chip() -> void:
+	_shelter_contact = NO_SHELTER_CONTACT
 	work_chip.disabled = _work_count == 0
 	if _work_count > 0:
 		_work_exit.stop()
@@ -2481,7 +2493,7 @@ func _refresh_work_chip() -> void:
 	elif _recovering_count > 0:
 		_work_exit.stop()
 		work_chip.text = "%d hiding" % _recovering_count if _recovering_count < 100 else "99+ hiding"
-		work_chip.tooltip_text = "%d villager%s taking shelter. Work is paused." % [_recovering_count, "" if _recovering_count == 1 else "s"]
+		work_chip.tooltip_text = "%d hiding. %s" % [_recovering_count, SHELTER_HELP]
 	elif work_chip.is_visible_in_tree():
 		# A tap already aimed at Work must not move a selected army into fog.
 		# Use real seconds so double speed still allows a follow-up tap.
@@ -2490,6 +2502,37 @@ func _refresh_work_chip() -> void:
 		_work_exit.start(0.85)
 	work_chip.accessibility_name = work_chip.tooltip_text
 	_show_work_chip()
+
+
+## A disabled chip can explain shelter, never issue an order. Only a tap
+## that starts and ends on that status gets a reply in the existing lane.
+func _on_shelter_contact(event: InputEvent) -> void:
+	if not work_chip.disabled or _recovering_count <= 0 or event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	if event is InputEventScreenDrag or event is InputEventMouseMotion:
+		if not Rect2(Vector2.ZERO, work_chip.size).has_point(event.position):
+			_shelter_contact = NO_SHELTER_CONTACT
+		return
+	if not (event is InputEventScreenTouch or (event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT)):
+		return
+	var contact: int = event.index if event is InputEventScreenTouch else -1
+	if event.pressed and not event.canceled:
+		_shelter_contact = contact if _shelter_contact == NO_SHELTER_CONTACT else NO_SHELTER_CONTACT
+		return
+	if _shelter_contact != contact:
+		return
+	_shelter_contact = NO_SHELTER_CONTACT
+	if event.canceled or not Rect2(Vector2.ZERO, work_chip.size).has_point(event.position):
+		return
+	if panel.visible:
+		# The Workers sheet hides field messages. Preserve active receipts.
+		if _farm_button.is_visible_in_tree() and _feedback_until_msec <= Time.get_ticks_msec():
+			show_feedback("Inside or fleeing danger. Use All clear or gold Work.")
+			_refresh_pages()
+		return
+	var hud := get_parent()
+	if hud != null and hud.has_method("show_notification"):
+		hud.call("show_notification", SHELTER_HELP, KingdomTheme.PARCHMENT, 5.0, Callable(), ToastLane.Priority.NORMAL)
 
 
 func _show_work_chip() -> void:
