@@ -177,10 +177,32 @@ func _check_invalidations() -> void:
 	_expect(_requests == 1 and soldier.attack_move and not scout.attack_move and _selection.selected == [soldier], "crowded rival ring does not select the Scout")
 
 
+func _check_short_rail() -> void:
+	var logical := get_viewport().get_visible_rect().size
+	var narrow := Rect2((logical.x - 460.0) * 0.5, 0, 460.0, logical.y)
+	await _button(_clock)
+	_expect(_march.visible and "March" in _clock.accessibility_name and "March" in _clock.tooltip_text, "normal rail advertises March")
+	# A theme minimum can leave a full-size rectangle on a hidden button.
+	_march.custom_minimum_size = Vector2(48, 48)
+	_hud.apply_mobile_layout(logical, narrow)
+	await _frames(3)
+	_hud.apply_mobile_layout(logical, narrow)
+	await _button(_clock)
+	_expect(_clock.is_visible_in_tree() and "Tap to view" in _clock.accessibility_name and "March" not in _clock.accessibility_name and "March" not in _clock.tooltip_text, "short rail describes only the available locator")
+	_expect(_march.size.x >= 48 and not _march.visible and _requests == 0, "stale button size cannot offer a command")
+	_march.custom_minimum_size = Vector2.ZERO
+	_hud._apply_mobile_layout_for_current_viewport()
+	await _frames(3)
+	_expect(not _march.visible and "March" in _clock.accessibility_name and "March" in _clock.tooltip_text, "restored space updates cues without opening an order")
+	await _button(_clock)
+	_expect(_march.visible and not _march.disabled and _requests == 0, "fresh view offers March after layout recovery")
+
+
 func _check_notch() -> void:
 	await _stage(3)
 	_hud._update_resource_display({"food": 99999, "wood": 99999, "gold": 99999})
 	_hud.update_population(120, 120)
+	await _check_short_rail()
 	for scale: float in [1.0, 1.15]:
 		GameManager.ui_scale = scale
 		get_window().content_scale_factor = scale
