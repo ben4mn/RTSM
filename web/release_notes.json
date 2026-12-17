@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-build-choice",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.41",
+      "title": "Check your building before you spend",
+      "summary": "The gold Build button now names the building above its price. You can tell a French Farm from a House even when both cost 40 wood.",
+      "changes": [
+        "Economy, Army and Defence stay under your thumb when you switch tabs or reopen Build after choosing a Tower."
+      ]
+    },
+    {
       "id": "2026-12-17-rally-destination",
       "date": "2026-12-17",
       "version": "0.5.0-beta.40",
