@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-sacred-reinforcements",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.31",
+      "title": "Add reinforcements before you march",
+      "summary": "If March to Sacred is still visible after a few seconds of watching the ring, tap Army to add reinforcements. March stays ready. Tap it to send your fighters.",
+      "changes": [
+        "In Standard matches with Battle lessons on, the guard tip clears after ten seconds of scoring. The Sacred clock stays visible and the lesson warns you if you start losing time.",
+        "While your fighters attack an enemy Town Center on screen, the retreat tip hides so you can see its health bar."
+      ]
+    },
+    {
       "id": "2026-12-17-drag-to-attack",
       "date": "2026-12-17",
       "version": "0.5.0-beta.30",

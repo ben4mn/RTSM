@@ -833,6 +833,10 @@ func _on_sacred_site_captured(player_id: int) -> void:
 	var standard := GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD
 	var early: bool = game_map.sacred_site.victory_wake_remaining() > 0.0
 	if player_id == 0:
+		# The live lesson and chip already acknowledge the hold, including
+		# reclaims after a brief contest. Keep the separate early gold notice.
+		if standard and not early and _match_learning.active and not NetworkSession.is_network_match():
+			return
 		var claim := "Sacred claimed. Keep a fighter in the ring · %s to win." if standard else "Sacred Site secured! Hold %s more to win."
 		if early:
 			claim = "Sacred claimed. Earn gold while the clock is closed."
@@ -877,7 +881,10 @@ func _on_sacred_site_timer_tick(player_id: int, remaining: float, total: float) 
 		_refresh_sacred_site_status()
 		var standard := GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD
 		if player_id == 0:
-			hud.show_sacred_notice("Sacred victory is close. Keep a fighter in the ring." if standard else "Sacred victory is close. Hold the site.", Color(0.9, 0.8, 0.2))
+			var warning := "Sacred victory is close. Keep a fighter in the ring." if standard else "Sacred victory is close. Hold the site."
+			if standard and _match_learning.active and not NetworkSession.is_network_match():
+				warning = "Sacred victory · Final minute"
+			hud.show_sacred_notice(warning, Color(0.9, 0.8, 0.2))
 		else:
 			hud.show_sacred_notice("Enemy near Sacred victory. Enter the ring to contest.", Color(1.0, 0.3, 0.2), _on_sacred_site_pressed)
 

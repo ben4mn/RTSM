@@ -5395,6 +5395,9 @@ func _can_march_to_sacred() -> bool:
 
 func offer_sacred_march(destination: Vector2) -> void:
 	if _can_march_to_sacred():
+		# Army selection retires the old roster and its rail bounds. The
+		# refreshed offer must also follow a later reinforcement tap.
+		remember_sacred_view(destination)
 		_sacred_march.offer(destination, _sacred_army_count)
 
 
