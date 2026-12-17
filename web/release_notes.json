@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-field-reinforcements",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.19",
+      "title": "Hold to train reinforcements",
+      "summary": "Queue troops from the battlefield and see more of your army when you zoom out.",
+      "changes": [
+        "In solo matches, open Recruit + and hold a unit portrait to queue more of that type. Each recruit costs the usual price. Release to stop.",
+        "Levy and online orders in Recruit + still train one unit per tap.",
+        "When you zoom out with a large army selected, the brackets at your fighters’ feet shrink so you can see the troops behind them."
+      ]
+    },
+    {
       "id": "2026-12-17-field-guide",
       "date": "2026-12-17",
       "version": "0.5.0-beta.18",
