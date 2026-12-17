@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-17-send-builder",
+      "date": "2026-12-17",
+      "version": "0.5.0-beta.16",
+      "title": "Send a builder",
+      "summary": "Get a stalled building moving again or build what you need to counter a rival’s army.",
+      "changes": [
+        "Select a foundation marked Needs builder and tap Send builder. The nearest idle villager who can reach it takes the job, or a gatherer steps in. There’s no extra cost.",
+        "In Recruit +, tap a suggested unit to see the cost of its missing building. Choose where to place it near home. You only pay when you tap Build.",
+        "Both players should refresh the game before playing online."
+      ]
+    },
+    {
       "id": "2026-12-17-emergency-levy",
       "date": "2026-12-17",
       "version": "0.5.0-beta.15",
