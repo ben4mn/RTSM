@@ -8,6 +8,7 @@ extends Node2D
 ##   tap. Never saved; a restored match simply starts with an empty memory.
 ## - "Back to work" offer (local player): a tappable toast when two or more
 ##   unselected villagers stand idle but still have a job to return to.
+## - Unstaffed foundation (phone): one shortcut to inspect a stalled site.
 ## - Housing warning (local player): two population slots before being housed,
 ##   a tappable "House" toast that places a House beside the existing ones
 ##   (nearest free worker builds it) with an Undo toast in solo.
@@ -26,6 +27,7 @@ const JOB_POLL_SECONDS: float = 1.0
 const OFFER_MIN_IDLE: int = 2
 const OFFER_COOLDOWN_MSEC: int = 25000
 const OFFER_SETTLE_SECONDS: float = 2.5
+const FOUNDATION_GRACE_SECONDS := 8.0
 const HOUSE_WARNING_SLOTS: int = 2
 const HOUSE_WARNING_GRACE_SECONDS: float = 20.0
 const HOUSE_REPEAT_MSEC: int = 15000
@@ -63,6 +65,10 @@ var _offer_count: int = 0
 var _offer_msec: int = -OFFER_COOLDOWN_MSEC
 var _offer_pending_seconds: float = 0.0
 var _waiting_count: int = 0
+var _foundation_due: Dictionary[int, float] = {}  # Once shown, INF until staffed.
+var _foundation_id := 0
+var _foundation_text := ""
+var _foundation_press_revision := -1
 var _house_warned_cap: int = -1
 var _house_toast: String = ""
 var _house_toast_until_msec: int = 0
@@ -128,6 +134,7 @@ func _process(delta: float) -> void:
 	_refresh_idle_centers()
 	_refresh_back_to_work_offer(POLL_SECONDS)
 	_refresh_house_warning()
+	_refresh_foundation_notice()
 
 
 func _headless() -> bool:
@@ -541,6 +548,78 @@ func _advance_lures() -> void:
 		if worker.current_state == UnitBase.State.IDLE and worker.global_position.distance_to(boar.global_position) <= LURE_REENGAGE_TILES * MapData.TILE_WIDTH:
 			worker.command_gather(boar)
 			_lures.remove_at(index)
+
+
+# =============================================================================
+#  Abandoned foundations (local presentation only)
+# =============================================================================
+
+func _refresh_foundation_notice() -> void:
+	var hud: Node = main.hud
+	var lane: ToastLane = hud.get("_notification_container")
+	if lane == null or (_foundation_id == 0 and not hud._is_phone_context()):
+		return
+	var current: BuildingBase = null
+	var pending: Dictionary[int, float] = {}
+	var next: BuildingBase = null
+	var now := GameManager.game_time
+	for site: Variant in _buildings_of(0):
+		if not is_instance_valid(site) or not site is BuildingBase or not FoundationRescue._foundation(site, 0) \
+				or not FoundationRescue.needs_builder(site):
+			continue
+		var id: int = site.get_instance_id()
+		pending[id] = _foundation_due.get(id, now + FOUNDATION_GRACE_SECONDS)
+		if site.is_selected:
+			pending[id] = INF  # The player already has Send builder in sight.
+		elif site.is_visible_in_tree():
+			if id == _foundation_id:
+				current = site
+			elif next == null and now >= pending[id]:
+				next = site
+	_foundation_due = pending
+	if _foundation_id != 0:
+		if current != null and lane.is_showing(_foundation_text) and _foundation_field_clear(hud, lane):
+			return
+		lane.dismiss(_foundation_text)
+		_foundation_id = 0
+		_foundation_text = ""
+	if next == null or lane.visible_count() > 0 or not _foundation_field_clear(hud, lane):
+		return
+	# A plain hint has one turn. Feedback can replace it without parking an
+	# old action behind a newer foundation with the same building name.
+	_foundation_id = next.get_instance_id()
+	_foundation_due[_foundation_id] = INF
+	_foundation_text = "%s needs a builder · View" % next.building_name
+	lane.push(_foundation_text, KingdomTheme.AMBER, 8.0, _view_foundation.bind(weakref(next)),
+		ToastLane.Priority.LOW, Callable(), true, _begin_foundation_tap)
+
+
+func _foundation_field_clear(hud: Node, lane: ToastLane) -> bool:
+	var selection: SelectionManager = _map().selection_mgr
+	return GameManager.current_state == GameManager.GameState.PLAYING and hud._is_phone_context() \
+		and lane.is_visible_in_tree() and not lane.are_hints_held() and not hud._battlefield_alerts_active \
+		and hud.get_secondary_surface_name() == "none" and hud._active_hold_component == null \
+		and not main._placement_active and not selection.unit_command_armed and not selection.touch_area_selection_armed \
+		and not hud._rally_armed and main._current_unit_command_mode() == "smart" and not FoundationRescue._bell_active(main, 0)
+
+
+func _begin_foundation_tap() -> void:
+	_foundation_press_revision = -1
+	var hud: Node = main.hud
+	if _foundation_field_clear(hud, hud._notification_container):
+		_foundation_press_revision = main._selection_context_revision
+		hud.world_gesture_cancel_requested.emit()
+
+
+func _view_foundation(ref: WeakRef) -> void:
+	var site := ref.get_ref() as BuildingBase
+	var hud: Node = main.hud
+	if site == null or site.get_instance_id() != _foundation_id or not FoundationRescue._foundation(site, 0) \
+			or site not in _buildings_of(0) or site.is_selected or not site.is_visible_in_tree() or not FoundationRescue.needs_builder(site) \
+			or _foundation_press_revision != main._selection_context_revision or not _foundation_field_clear(hud, hud._notification_container):
+		return
+	_map().selection_mgr.select_single(site)
+	hud.center_selection_requested.emit()
 
 
 # =============================================================================
