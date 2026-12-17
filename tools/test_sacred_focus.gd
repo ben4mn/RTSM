@@ -8,6 +8,7 @@ var _lane: ToastLane
 var _guard: UnitBase
 var _warrior: UnitBase
 var _rival: UnitBase
+var _completed: Array[String] = []
 
 
 func _run() -> void:
@@ -24,9 +25,12 @@ func _run() -> void:
 		_hint = _hud.get("_progression_hint_label")
 		_chip = _hud.get("_sacred_site_label")
 		_lane = _hud.get("_notification_container")
+		# An error can abort an awaited helper and still resume this runner.
+		_completed.clear()
 		_prepare_fighters()
 		await _check_hold()
 		await _check_siege()
+		_expect(_completed == ["hold", "siege"], "both checks must run to completion, got %s" % str(_completed))
 		GameManager.set_process(true)
 		await _tear_down_match()
 	_finish("sacred_focus")
@@ -75,7 +79,14 @@ func _check_hold() -> void:
 	_expect(_hint.is_visible_in_tree(), "lesson stays up while learning the rule")
 	_step(1.0)
 	_expect(not _hint.is_visible_in_tree() and _chip.is_visible_in_tree() and "Keep a fighter" in _chip.text, "chip stands alone after ten seconds")
-	_expect(_main._match_learning.active and _hud.get("_match_learning_button").button_pressed, "quiet hold keeps Lessons on in Pause")
+	# The pause overlay creates the Lessons button on first open.
+	_hud.set_pause_display(true)
+	await _frames(3)
+	var lessons: Button = _hud.get("_match_learning_button")
+	_expect(_main._match_learning.active and is_instance_valid(lessons) and lessons.is_visible_in_tree() and lessons.button_pressed, "quiet hold keeps Lessons on in Pause")
+	_hud.set_pause_display(false)
+	await _frames(3)
+	_expect(_chip.is_visible_in_tree() and not _hint.is_visible_in_tree(), "resume keeps the quiet clock visible")
 	_step(_site.victory_hold_time - 70.0)
 	_expect("victory" in _lane.current_text() and "fighter" not in _lane.current_text() and not _hint.is_visible_in_tree(), "single concise final minute event")
 	await _capture("sacred-minute")
@@ -95,6 +106,7 @@ func _check_hold() -> void:
 	_step()
 	_expect(_hint.text.is_empty() and _lane.current_text().is_empty(), "guard return restores quiet hold")
 	await _capture("sacred-reclaim")
+	_completed.append("hold")
 
 
 func _check_siege() -> void:
@@ -117,6 +129,7 @@ func _check_siege() -> void:
 	await _button(_hud.get("_guidance_dismiss_button"))
 	_step()
 	_expect(not _main._match_learning.active and not _hint.is_visible_in_tree(), "Skip remains effective after the hold")
+	_completed.append("siege")
 
 
 func _step(seconds: float = 0.25) -> void:
