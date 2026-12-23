@@ -19,7 +19,8 @@ enum Hold { NONE, ONCE, REPEAT, CONFIRM }
 enum Layout { CARD, PAD, WIDE }
 ## LIT: its bar is open, or it waits for its place. GOLD: do this now.
 ## GREY: named, but not possible yet. PICKED and UNPICKED: soldiers.
-enum Look { NORMAL, LIT, GOLD, GREY, PICKED, UNPICKED }
+## ALARM: somebody attacks you.
+enum Look { NORMAL, LIT, GOLD, GREY, PICKED, UNPICKED, ALARM }
 
 const HAPTICS := preload("res://scripts/ui/haptics.gd")
 const FACE: FontFile = preload("res://assets/fonts/BarlowCondensed-SemiBold.ttf")
@@ -31,6 +32,7 @@ const REACH := 6.0
 const TEXT_SIZE := 14
 const TEXT_MIN := 13
 const LACK := Color("ff9d8a")
+const ALARM_FILL := Color("5b302a")
 const MINT := Color("8fe3b4")
 const NO_FINGER := -1
 
@@ -73,6 +75,9 @@ var star: bool = false: set = _set_star
 var progress: float = -1.0: set = _set_progress
 ## 0 to 1 around the icon; below 0 draws nothing.
 var ring: float = -1.0: set = _set_ring
+var ring_color: Color = MINT: set = _set_ring_color
+## A one-colour picture on a WIDE card: it takes the ink on a light plate.
+var plain_icon: bool = false
 ## The guided start points here.
 var pointed: bool = false: set = _set_pointed
 ## Drawn, swallows touches, does nothing.
@@ -388,6 +393,12 @@ func _set_ring(value: float) -> void:
 		queue_redraw()
 
 
+func _set_ring_color(value: Color) -> void:
+	if value != ring_color:
+		ring_color = value
+		queue_redraw()
+
+
 func _set_pointed(value: bool) -> void:
 	if value != pointed:
 		pointed = value
@@ -434,6 +445,10 @@ func _draw() -> void:
 			ink = KingdomTheme.MUTED
 			edge_width = 0
 			art.a = 0.6
+		Look.ALARM:
+			fill = ALARM_FILL
+			edge = LACK
+			edge_width = 2
 	if look == Look.GREY or inert:
 		art.a = 0.42
 	if is_held():
@@ -535,7 +550,7 @@ func _draw_wide(ink: Color, art: Color, light: bool) -> void:
 	var side: float = minf(24.0, size.y - 12.0)
 	var picture := Rect2(5, (size.y - side) * 0.5, side, side)
 	if icon != null:
-		_draw_picture(icon, picture, art)
+		_draw_picture(icon, picture, Color(ink, art.a) if light and plain_icon else art)
 		if ring >= 0.0:
 			_draw_ring(picture.get_center(), side * 0.5 + 2.0, ring, ink, light)
 	var left: float = picture.end.x + 4.0 if icon != null else 5.0
@@ -567,7 +582,7 @@ func _draw_wide(ink: Color, art: Color, light: bool) -> void:
 func _draw_ring(center: Vector2, radius: float, share: float, ink: Color, light: bool) -> void:
 	draw_arc(center, radius, 0, TAU, 32, Color(ink, 0.35), 2.0, true)
 	if share > 0.0:
-		draw_arc(center, radius, -PI * 0.5, -PI * 0.5 + TAU * clampf(share, 0, 1), 32, ink if light else MINT, 3.0, true)
+		draw_arc(center, radius, -PI * 0.5, -PI * 0.5 + TAU * clampf(share, 0, 1), 32, ink if light else ring_color, 3.0, true)
 
 
 func _draw_picture(picture: Texture2D, area: Rect2, tint: Color) -> void:

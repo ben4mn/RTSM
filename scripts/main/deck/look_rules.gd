@@ -4,15 +4,17 @@ extends RefCounted
 ## view. It moves the camera and nothing else.
 
 ## How long after a hit a town still counts as attacked.
-const HIT_MSEC := 10000
-## Soldiers this near to each other are one group, in units of the map.
-const GROUP_CELL := 420.0
+const HIT_SECONDS := 10.0
+## A hit farther away than this is no attack on a town, in tiles.
+const TOWN_TILES := 18.0
+## A group of soldiers fits into two by two of these squares.
+const GROUP_CELL := 240.0
 ## A place this close to the edge of the screen is not yet seen well.
 const EDGE := Vector2(70, 56)
 
 var main: Node2D
 ## Town Center instance id -> when something near it was last hit.
-var _hit_at: Dictionary[int, int] = {}
+var _hit_at: Dictionary[int, float] = {}
 
 
 func setup(for_main: Node2D) -> void:
@@ -22,7 +24,7 @@ func setup(for_main: Node2D) -> void:
 ## {"kind": "town" | "army" | "", "place": Vector2}. An attacked town out of
 ## view always wins. "" while there is nothing else to see.
 func goal() -> Dictionary:
-	var towns: Array[BuildingBase] = _towns()
+	var towns: Array[BuildingBase] = towns()
 	var attacked: BuildingBase = _attacked_out_of_view(towns)
 	if attacked != null:
 		return {"kind": "town", "place": attacked.global_position}
@@ -77,32 +79,32 @@ func army_place() -> Vector2:
 
 func note_attack(place: Vector2) -> void:
 	var nearest: BuildingBase = null
-	for town: BuildingBase in _towns():
+	for town: BuildingBase in towns():
 		if nearest == null or town.global_position.distance_squared_to(place) < nearest.global_position.distance_squared_to(place):
 			nearest = town
-	if nearest != null:
-		_hit_at[nearest.get_instance_id()] = Time.get_ticks_msec()
+	if nearest != null and FieldOrders.tiles_between(nearest.global_position, place) <= TOWN_TILES:
+		_hit_at[nearest.get_instance_id()] = GameManager.game_time
 
 
-## The middle of the fullest square of the map, so that two armies far apart
-## never lead to the empty field between them.
+## The middle of the fullest part of the field, so that two armies far apart
+## never lead to the empty ground between them. Every two by two squares are
+## tried, so a group is never cut at the edge of one.
 func _thickest(units: Array[UnitBase]) -> Vector2:
-	var cells: Dictionary[Vector2i, Array] = {}
+	var blocks: Dictionary[Vector2i, Array] = {}
+	var best: Array = [0, Vector2.ZERO]
 	for unit: UnitBase in units:
 		var cell := Vector2i((unit.global_position / GROUP_CELL).floor())
-		if not cells.has(cell):
-			cells[cell] = [0, Vector2.ZERO]
-		cells[cell][0] += 1
-		cells[cell][1] += unit.global_position
-	var best: Array = [0, Vector2.ZERO]
-	for cell: Vector2i in cells:
-		if cells[cell][0] > best[0]:
-			best = cells[cell]
+		for corner: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i.ONE]:
+			var block: Array = blocks.get_or_add(cell - corner, [0, Vector2.ZERO])
+			block[0] += 1
+			block[1] += unit.global_position
+			if block[0] > best[0]:
+				best = block
 	return best[1] / float(best[0])
 
 
 ## The capital first, then in the order they were built.
-func _towns() -> Array[BuildingBase]:
+func towns() -> Array[BuildingBase]:
 	var towns: Array[BuildingBase] = []
 	for entry: Variant in main._player_buildings[0]:
 		if is_instance_valid(entry) and entry is BuildingBase and entry.building_type == BuildingData.BuildingType.TOWN_CENTER \
@@ -113,9 +115,9 @@ func _towns() -> Array[BuildingBase]:
 
 func _attacked_out_of_view(towns: Array[BuildingBase]) -> BuildingBase:
 	var found: BuildingBase = null
-	var latest: int = Time.get_ticks_msec() - HIT_MSEC
+	var latest: float = GameManager.game_time - HIT_SECONDS
 	for town: BuildingBase in towns:
-		var hit: int = _hit_at.get(town.get_instance_id(), -HIT_MSEC)
+		var hit: float = _hit_at.get(town.get_instance_id(), -INF)
 		if hit > latest and not is_seen(town.global_position):
 			latest = hit
 			found = town

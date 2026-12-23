@@ -340,6 +340,9 @@ var _world_safe_rect := Rect2()
 
 ## The touch controls; null while `pocket/deck_enabled` is off or without a match.
 var deck: ControlDeck = null
+## With the deck: (text) for everything the match announces, and for what is no longer true.
+var notice_router: Callable = Callable()
+var notice_retirer: Callable = Callable()
 
 # MCP-readable diagnostics for phone layout checks.
 @export var mobile_layout_diagnostics: Dictionary = {}
@@ -1496,7 +1499,7 @@ func set_placement_ghost_source(placement: BuildingPlacement) -> void:
 
 ## "+1 House" on a foundation the player just placed (see PlacementGhostCard).
 func offer_placement_repeat(building_type: int, anchor: Node2D) -> void:
-	if _placement_ghost_card != null:
+	if _placement_ghost_card != null and deck == null:
 		_placement_ghost_card.offer_repeat(building_type, anchor)
 
 
@@ -2379,7 +2382,7 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 
 	_refresh_selection_type_chips()
 	if deck != null:
-		HudDeck.arrange(self, deck)
+		HudDeck.arrange(self)
 	if not OS.has_feature("production"):
 		metrics["safe_area_source"] = _safe_area_diagnostics.duplicate(true)
 		mobile_layout_diagnostics = metrics
@@ -4923,6 +4926,9 @@ const MINIMAP_PALETTE := preload("res://scripts/ui/minimap_palette.gd")
 func update_minimap(grid: Array, player_units: Array, enemy_units: Array, player_buildings: Array = [], enemy_buildings: Array = [], camera_rect: Rect2 = Rect2(), fog: Node = null, shrines: Array = []) -> void:
 	if grid.is_empty():
 		return
+	if deck != null:
+		(deck.panel(ControlDeck.MINIMAP_AREA) as FieldMinimap).show_field(grid, fog.fog_grid if fog != null else [], player_units, enemy_units, player_buildings, enemy_buildings, shrines, _sacred_marker_color())
+		return
 
 	var map_h: int = grid.size()
 	var map_w: int = grid[0].size() if map_h > 0 else 0
@@ -4993,14 +4999,7 @@ func update_minimap(grid: Array, player_units: Array, enemy_units: Array, player
 	var sacred_x: int = map_w / 2
 	@warning_ignore("integer_division")
 	var sacred_y: int = map_h / 2
-	var sacred_color := KingdomTheme.PARCHMENT
-	var sacred_phase: String = str(_sacred_site_status.get("phase", "neutral"))
-	if sacred_phase in ["contested", "neutralizing"]:
-		sacred_color = KingdomTheme.RUST
-	elif int(_sacred_site_status.get("owner", -1)) == 0:
-		sacred_color = KingdomTheme.TEAL
-	elif int(_sacred_site_status.get("owner", -1)) == 1:
-		sacred_color = KingdomTheme.RUST
+	var sacred_color: Color = _sacred_marker_color()
 	# Objective location is public; terrain and enemies remain fogged. A gold
 	# ring sets it apart from every building square and shrine diamond.
 	_draw_minimap_marker(Vector2i(sacred_x, sacred_y), MINIMAP_PALETTE.SACRED_RING, 2)
@@ -5017,6 +5016,13 @@ func update_minimap(grid: Array, player_units: Array, enemy_units: Array, player
 
 	_minimap_texture.update(_minimap_image)
 	minimap_rect.texture = _minimap_texture
+
+
+func _sacred_marker_color() -> Color:
+	var owner_id: int = int(_sacred_site_status.get("owner", -1))
+	if str(_sacred_site_status.get("phase", "neutral")) in ["contested", "neutralizing"] or owner_id == 1:
+		return KingdomTheme.RUST
+	return KingdomTheme.TEAL if owner_id == 0 else KingdomTheme.PARCHMENT
 
 
 func _draw_minimap_marker(point: Vector2i, color: Color, radius: int) -> void:
@@ -5110,6 +5116,8 @@ func _screen_to_minimap_local(screen_pos: Vector2) -> Vector2:
 
 ## The place on the map under a point of the minimap; INF outside it.
 func get_minimap_world(point: Vector2) -> Vector2:
+	if deck != null:
+		return (deck.panel(ControlDeck.MINIMAP_AREA) as FieldMinimap).world_at(point)
 	var game_map: Node = get_node_or_null("../GameMap")
 	var rect: Rect2 = minimap_rect.get_global_rect()
 	if game_map == null or not minimap_rect.is_visible_in_tree() or not rect.has_point(point):
@@ -5178,6 +5186,9 @@ func show_notification(text: String, color: Color = Color.WHITE, duration: float
 	## messages are HIGH). The lane shows at most two and queues the rest.
 	## I2: `keep_while` (optional) keeps the toast after `duration` for as long
 	## as it returns true (bounded by ToastLane.KEEP_MAX_SECONDS).
+	if notice_router.is_valid():
+		notice_router.call(text)
+		return
 	if _notification_container == null:
 		return
 	_notification_container.push(text, color, duration, action, priority, keep_while)
@@ -5190,6 +5201,9 @@ func show_notification(text: String, color: Color = Color.WHITE, duration: float
 ## (`keep_while`) or ToastLane.HINT_WAIT_MSEC. Offers pushed through
 ## show_notification with a `keep_while` are treated the same way.
 func show_hint(text: String, color: Color = KingdomTheme.PARCHMENT, duration: float = 6.0, action: Callable = Callable(), keep_while: Callable = Callable()) -> void:
+	if notice_router.is_valid():
+		notice_router.call(text)
+		return
 	if _notification_container == null:
 		return
 	_notification_container.push(text, color, duration, action, -1, keep_while, true)
@@ -5198,6 +5212,8 @@ func show_hint(text: String, color: Color = KingdomTheme.PARCHMENT, duration: fl
 
 func dismiss_notification(text: String) -> void:
 	## Retire a toast early (an offer that was taken or no longer applies).
+	if notice_retirer.is_valid():
+		notice_retirer.call(text)
 	if _notification_container != null:
 		_notification_container.dismiss(text)
 

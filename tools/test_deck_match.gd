@@ -67,18 +67,15 @@ func _test_old_interface_is_gone() -> void:
 			widget.show()
 			_expect(not widget.is_visible_in_tree(), "%s is back" % field)
 	_hud.apply_mobile_layout(Vector2(844, 390), Rect2(0, 0, 844, 390))
-	for place: Array in [["minimap_rect", "minimap"], ["minimap_bg", "minimap"], ["_sacred_site_panel", "sacred"]]:
-		_expect((_deck.geometry[place[1]] as Rect2).encloses((_hud.get(place[0]) as Control).get_global_rect()),
-			"%s leaves its place: %s" % [place[0], (_hud.get(place[0]) as Control).get_global_rect()])
-	_expect((_hud.get_node("Root/GameControlButtons") as Control).get_global_rect().is_equal_approx(_deck.geometry["pause"]), "the pause button left its place")
+	_expect(not (_hud.get_node("Root/GameControlButtons") as Control).is_visible_in_tree(), "the old pause button is back")
+	for place: Array in [[&"minimap", "minimap"], [&"clock", "pause"], [&"sacred", "sacred"], [&"notices", "notices"]]:
+		_expect(_deck.panel(place[0]).get_global_rect().is_equal_approx(_deck.geometry[place[1]]), "%s left its place" % place[0])
 	_expect(not (_hud.get("build_menu_button") as Control).is_visible_in_tree(), "the old Build button is back")
 	_expect(not (_hud.get("_strategy_overview").get("rail") as Control).is_visible_in_tree(), "the old rail is back")
 
 
 ## Every point of the screen belongs to a card or panel one can see, or to the map.
-func _test_every_touch_has_an_owner() -> void:
-	var known: Array[Control] = [_deck, _hud.get("minimap_bg"), _hud.get_node("Root/GameControlButtons"), _hud.get("_sacred_site_panel"),
-		_hud.get("_notification_container"), _hud.get_node_or_null("Root/BattlefieldFeedback")]
+func _test_every_touch_has_an_owner(least: float = 0.7) -> void:
 	var open: int = 0
 	for y: int in range(3, 390, 12):
 		for x: int in range(3, 844, 12):
@@ -91,9 +88,9 @@ func _test_every_touch_has_an_owner() -> void:
 				open += 1
 				_expect(not _deck.owns_point(Vector2(x, y)), "the deck says it owns %d,%d but takes no touch there" % [x, y])
 			else:
-				_expect(taker.is_visible_in_tree() and known.any(func(one: Control) -> bool: return one != null and (one == taker or one.is_ancestor_of(taker))),
+				_expect(taker.is_visible_in_tree() and _deck.is_ancestor_of(taker),
 					"%s takes the touch at %d,%d" % [taker.get_path(), x, y])
-	_expect(open > 71 * 33 * 0.7, "only %d of %d points reach the map" % [open, 71 * 33])
+	_expect(open > 71 * 33 * least, "only %d of %d points reach the map" % [open, 71 * 33])
 
 
 func _test_strip() -> void:

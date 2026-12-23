@@ -25,6 +25,7 @@ func setup(main: Node2D, deck: ControlDeck) -> void:
 	add_handler(&"town", TownOrders.new())
 	add_handler(&"upgrades", UpgradeOrders.new())
 	add_handler(&"building", BuildingOrders.new())
+	add_handler(&"field", FieldOrders.new())
 	_main.game_map.selection_mgr.selection_changed.connect(_on_selection_changed)
 	_main.game_map.selection_mgr.deck_owns_point = _deck.owns_point
 	refresh()

@@ -1,0 +1,146 @@
+class_name NoticeRules
+extends RefCounted
+## What the match has to say, sorted: news for the notice row, a short answer
+## for the line above the bar, or nothing. It also decides which news is on
+## the screen now. It knows no nodes, only texts and the time.
+
+enum To { LANE, LINE, DROP }
+
+## Smaller is more important. The raid and the bell have places of their own
+## and always come first.
+const SACRED := 3
+const AGE := 4
+const OTHER := 5
+
+const QUIET_MSEC := 20000
+## How long one piece of news is on the screen.
+const SHOW_MSEC := 5000
+## How long it may wait for room, or for the end of a fight.
+const WAIT_MSEC: Dictionary[int, int] = {SACRED: 12000, AGE: 40000, OTHER: 10000}
+
+## [how the old text begins ("*" in front: a part of it), where it goes, the
+## new text ("" keeps it, "%" is the rest of the old one), rank, picture].
+## The first row that fits counts. A text without a row goes to the line.
+const TABLE: Array[Array] = [
+	["Sacred claimed", To.LANE, "You hold the Sacred Site", SACRED, "sacred"],
+	["Sacred Site secured", To.LANE, "You hold the Sacred Site", SACRED, "sacred"],
+	["Enemy claimed Sacred", To.LANE, "They hold the Sacred Site", SACRED, "sacred"],
+	["Enemy holds Sacred", To.LANE, "They hold the Sacred Site", SACRED, "sacred"],
+	["Sacred Site neutralized", To.LANE, "Nobody holds the Sacred Site", SACRED, "sacred"],
+	["Sacred victory", To.LANE, "You win in a minute", SACRED, "sacred"],
+	["Enemy near Sacred victory", To.LANE, "They win in a minute", SACRED, "sacred"],
+	["Sacred Site wakes", To.LANE, "", SACRED, "sacred"],
+	["Sacred Site is awake", To.LANE, "", SACRED, "sacred"],
+	["Research complete: ", To.LANE, "% is ready", AGE, "research"],
+	["You reached", To.LANE, "", AGE, "age_up"],
+	["Enemy reached the ", To.LANE, "They reached the %", AGE, "age_up"],
+	["Shrine taken", To.LANE, "Shrine taken", OTHER, "gold"],
+	["Rival took a shrine", To.LANE, "They took a shrine", OTHER, "gold"],
+	["Gold mine low", To.LANE, "Gold mine nearly empty", OTHER, "gold"],
+	["Gold mine empty", To.LANE, "Gold mine empty", OTHER, "gold"],
+	["Few trees left", To.LANE, "Few trees left", OTHER, "wood"],
+	["Grove cleared", To.LANE, "No trees left here", OTHER, "wood"],
+	["A boar killed", To.LANE, "A boar killed a villager", OTHER, "food"],
+	["A rival scout stole", To.LANE, "They stole your sheep", OTHER, "food"],
+	["Boar is dangerous", To.LANE, "Boar attack", OTHER, "food"],
+	["Farm fallow", To.LANE, "A farm lies empty", OTHER, "farm"],
+	# The buttons say these: Homes, Idle, Undo, the bell, the Train bar.
+	["Housed", To.DROP],
+	["* room left", To.DROP],
+	["Town Center idle", To.DROP],
+	["Back to work", To.DROP],
+	["* back to work", To.LINE, "They go back to work"],
+	["* placed · undo", To.DROP],
+	["Garrison ", To.DROP],
+	["* banked, ", To.DROP],
+	["Raided?", To.DROP],
+	["Repeat ", To.DROP],
+	["+1 ", To.DROP],
+	# The ceremony, the card itself or the unit on the map shows these.
+	["Milestone", To.DROP],
+	["* is the final age", To.DROP],
+	["Placed: ", To.DROP],
+	["Hiding includes", To.DROP],
+	["Slide to choose", To.DROP],
+	["Holding only", To.DROP],
+	["Camp site found", To.DROP],
+	["Waypoint added", To.DROP],
+	["Command mode", To.DROP],
+	["Stance: ", To.DROP],
+	["Town bell", To.LINE, "Villagers run inside"],
+	["All clear", To.LINE, "They go back to work"],
+	["Opening complete", To.LINE, "You know the basics. More lessons are in Pause."],
+	["Advancing to ", To.LINE, "On the way to the %"],
+]
+
+## {key, text, icon, rank, came, shown (msec on the screen so far)}
+var _news: Array[Dictionary] = []
+var _on_screen: Array[Dictionary] = []
+## Key -> when it was last on the screen.
+var _seen: Dictionary[String, int] = {}
+var _now: int = 0
+
+
+static func sort(text: String) -> Dictionary:
+	for row: Array in TABLE:
+		var pattern: String = row[0]
+		var part: bool = pattern.begins_with("*")
+		if part and not text.contains(pattern.substr(1)) or not part and not text.begins_with(pattern):
+			continue
+		var words: String = row[2] if row.size() > 2 else ""
+		words = plain(text) if words.is_empty() else words.replace("%", text.trim_prefix(pattern).trim_suffix("!").get_slice("…", 0))
+		return {"to": row[1], "text": words, "rank": row[3] if row.size() > 3 else OTHER, "icon": row[4] if row.size() > 4 else ""}
+	return {"to": To.LINE, "text": plain(text), "rank": OTHER, "icon": ""}
+
+
+## Old texts join their parts with dots and end in "tap to view". In the line
+## nothing can be tapped.
+static func plain(text: String) -> String:
+	var parts: PackedStringArray = []
+	for part: String in text.split(" · "):
+		if not part.to_lower().begins_with("tap"):
+			parts.append(part.left(1).to_upper() + part.substr(1))
+	return ". ".join(parts)
+
+
+func offer(text: String, icon: String, rank: int) -> void:
+	for entry: Dictionary in _news:
+		if entry["key"] == text:
+			return
+	if not is_rested(text):
+		return
+	_news.append({"key": text, "text": text, "icon": icon, "rank": rank, "came": _now, "shown": 0})
+
+
+## No longer true: it goes at once.
+func forget(text: String) -> void:
+	_news = _news.filter(func(entry: Dictionary) -> bool: return entry["key"] != text)
+
+
+## True unless this was on the screen less than 20 s ago.
+func is_rested(key: String) -> bool:
+	return not _seen.has(key) or _now - _seen[key] >= QUIET_MSEC
+
+
+## For the raid, which is not in the list: it is on the screen now.
+func note_shown(key: String) -> void:
+	_seen[key] = _now
+
+
+## Goes on by `msec` and returns what is on the screen now, best first. While
+## you watch a fight only Sacred news appears; the rest waits.
+func advance(msec: int, fighting: bool, room: int) -> Array[Dictionary]:
+	_now += msec
+	for entry: Dictionary in _on_screen:
+		entry["shown"] += msec
+		_seen[entry["key"]] = _now
+	_news = _news.filter(func(entry: Dictionary) -> bool:
+		if entry["shown"] >= SHOW_MSEC:
+			return false
+		return entry in _on_screen or _now - int(entry["came"]) <= WAIT_MSEC[entry["rank"]])
+	var ready: Array[Dictionary] = _news.filter(func(entry: Dictionary) -> bool: return not fighting or entry["rank"] <= SACRED)
+	var order: Array[Dictionary] = _news.duplicate()
+	ready.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a["rank"] < b["rank"] if a["rank"] != b["rank"] else order.find(a) < order.find(b))
+	_on_screen = ready.slice(0, maxi(0, room))
+	return _on_screen

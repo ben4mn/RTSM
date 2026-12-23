@@ -1,3 +1,4 @@
+class_name AgeCeremony
 extends RefCounted
 ## The on-screen age-up moment (Round 2 workstream B): a short banner with the
 ## new age's name over the upper third of the field. It never takes input, so
@@ -14,6 +15,9 @@ const UNLOCK_COPY: Dictionary = {
 static func play(hud: Node, age: int) -> void:
 	if hud == null or not hud.is_inside_tree():
 		return
+	var deck: ControlDeck = hud.get("deck") as ControlDeck
+	if deck != null and deck.snapshot.get("fighting", false):
+		return  # It would hide the soldiers. FieldOrders tells it later.
 	var previous: Node = hud.get_node_or_null(NODE_NAME)
 	if previous != null:
 		previous.name = "RetiredAgeCeremony"

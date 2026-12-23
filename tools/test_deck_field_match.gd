@@ -1,0 +1,186 @@
+extends "res://tools/test_deck_match.gd"
+## The minimap, the notice row and the bell in a real match, through fingers.
+
+
+func _run() -> void:
+	AudioManager.set_all_enabled(false)
+	get_window().size = Vector2i(844, 390)
+	GameManager.guided_opening_enabled = false
+	await _start()
+	_deck = _hud.get("deck")
+	_look_at(_main.get("_player_town_center").global_position)
+	_test_every_touch_has_an_owner()
+	await _test_minimap()
+	await _test_pause_button()
+	await _test_news()
+	await _test_raid()
+	await _test_bell()
+	await _test_fight()
+	_main.free()
+	_finish()
+
+
+func _test_minimap() -> void:
+	var map := _deck.panel(&"minimap") as FieldMinimap
+	var box: Rect2 = _deck.geometry["minimap"]
+	var soldier: Node2D = _spawn(UnitData.UnitType.INFANTRY, _main.get("_player_town_center").global_position + Vector2(80, 90))
+	_map.selection_mgr.select_single(soldier)
+	soldier.command_stop()
+	var spot: Vector2 = box.get_center() + Vector2(12, 6)
+	var there: Vector2 = map.world_at(spot)
+	_touch(0, spot, true)
+	_touch(0, spot, false)
+	_expect(_map.camera.position.distance_to(there) < 40.0, "a tap on the minimap shows %s, not %s" % [_map.camera.position, there])
+	_expect(_map.selection_mgr.selected == [soldier] and soldier.current_state == UnitBase.State.IDLE, "with soldiers picked a tap only looks")
+	_touch(0, spot, true)
+	_drag(0, box.get_center(), box.get_center() - spot)
+	_expect(_map.camera.position.distance_to(map.world_at(box.get_center())) < 40.0, "the camera does not follow a drag")
+	_touch(1, _center(&"pad:train"), true)
+	_touch(1, _center(&"pad:train"), false)
+	_expect(_deck.bar_name == &"train", "a card is dead while a thumb rests on the minimap")
+	_touch(0, box.get_center(), false)
+	_deck.close_bar()
+	_expect(_main.deck_orders.handlers[&"field"].world_at(spot).distance_to(there) < 0.1, "a drop on the minimap lands elsewhere")
+	_expect(_map.selection_mgr.get("_active_touch_indices").is_empty(), "the minimap left a finger on the field")
+	_main.call("_update_minimap")
+	_expect((map.get("_dots") as Array).any(func(dot: Array) -> bool: return dot[2] == FieldMinimap.PICKED), "picked soldiers do not stand out")
+	var started: int = Time.get_ticks_usec()
+	for turn: int in 20:
+		_main.call("_update_minimap")
+	print("[METRIC] minimap update: %.2f ms" % (float(Time.get_ticks_usec() - started) / 20000.0))
+	_remove(soldier)
+
+
+func _test_pause_button() -> void:
+	_tap(&"field:pause")
+	_expect(GameManager.current_state == GameManager.GameState.PAUSED, "the clock does not pause")
+	_main.call("_on_resume_requested")
+	await _frames(3)
+
+
+func _test_news() -> void:
+	_look_at(_main.get("_player_town_center").global_position)
+	_hud.call("show_notification", "Research complete: Loom")
+	await _wait(0.5)
+	var news: DeckCard = _card(&"news:first")
+	_expect(news.is_visible_in_tree() and news.caption == "Loom is ready", "research is not told")
+	_test_every_touch_has_an_owner()
+	var soldier: Node2D = _spawn(UnitData.UnitType.INFANTRY, _main.get("_player_town_center").global_position + Vector2(80, 90))
+	_map.selection_mgr.select_single(soldier)
+	soldier.command_stop()
+	_look_at(_main.get("_player_town_center").global_position + Vector2(0, 200))
+	_touch(0, news.get_global_rect().get_center(), true)
+	_touch(0, news.get_global_rect().get_center(), false)
+	await _frames(3)
+	_expect(soldier.current_state != UnitBase.State.IDLE, "a tap on news must reach the map")
+	_remove(soldier)
+	_hud.call("show_notification", "Need 30 more wood")
+	_expect(_deck.line_shown() == "Need 30 more wood", "an answer belongs to the line")
+
+
+## A raid on a second town while one looks at home.
+func _test_raid() -> void:
+	var town: BuildingBase = _main.get("_player_town_center")
+	var tile: Vector2i = _map.world_to_tile(town.global_position) + Vector2i(18, -18)
+	var second: BuildingBase = _main.call("_spawn_building", BuildingData.BuildingType.TOWN_CENTER, 0, tile)
+	second.state = BuildingBase.State.ACTIVE
+	second.hp = second.max_hp
+	GameManager.players[1]["max_population"] = 300
+	GameManager.players[1]["population_cap"] = 300
+	var place: Vector2 = second.global_position + Vector2(150, 90)
+	var home: Array[Node2D] = [_spawn(UnitData.UnitType.INFANTRY, town.global_position + Vector2(80, 90))]
+	var there: Array[Node2D] = []
+	for index: int in 2:
+		there.append(_spawn(UnitData.UnitType.INFANTRY, second.global_position + Vector2(-140 - index * 20, 60)))
+	var worker: Node2D = _spawn(UnitData.UnitType.VILLAGER, second.global_position + Vector2(-60, 110))
+	var raiders: Array[Node2D] = []
+	for index: int in 4:
+		raiders.append(_main.call("_spawn_unit", UnitData.UnitType.INFANTRY, 1, place + Vector2(index * 14, 0)))
+	_look_at(town.global_position)
+	_map.selection_mgr.select_many(home)
+	await _frames(12)
+	_main.home_attacked.emit(place)
+	await _wait(0.75)
+	var raid: DeckCard = _card(&"field:raid")
+	_expect(raid.is_visible_in_tree() and raid.caption == "4 enemies at 2nd town", "the raid says: %s" % raid.caption)
+	_expect(_card(&"field:bell").is_visible_in_tree() and _card(&"field:bell").caption == "Hide villagers", "no bell beside the raid")
+	_test_every_touch_has_an_owner()
+	_deck.open_bar(&"build")
+	_test_every_touch_has_an_owner(0.55)
+	_deck.close_bar()
+	_tap(&"field:raid")
+	_expect(_shows(place), "a tap on the raid does not go there")
+	there = there.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))
+	var picked: Array = _map.selection_mgr.selected
+	_expect(picked.size() == there.size() and there.all(func(unit: Node2D) -> bool: return unit in picked), "the soldiers there are not picked: %s" % [picked])
+	await _wait(0.6)
+	_expect(not raid.is_visible_in_tree(), "a raid one looks at needs no notice")
+	_look_at(town.global_position)
+	_main.home_attacked.emit(place)
+	await _wait(0.4)
+	_expect(not raid.is_visible_in_tree(), "the same raid is told twice within 20 s")
+	# Nobody there to fight: what is picked stays picked.
+	for unit: Node2D in there:
+		_remove(unit)
+	_map.selection_mgr.select_many(home)
+	(_main.deck_orders.handlers[&"field"] as FieldOrders).notices.get("_seen").clear()
+	_main.home_attacked.emit(place)
+	await _wait(0.75)
+	_tap(&"field:raid")
+	_expect(_shows(place) and _map.selection_mgr.selected == home, "a raid without soldiers changed what is picked")
+	for unit: Variant in raiders + [worker] + home:
+		_remove(unit)
+	_main.get("_player_buildings")[0].erase(second)
+	second.free()
+	(_main.deck_orders.handlers[&"field"] as FieldOrders).get("_hits").clear()
+
+
+func _test_bell() -> void:
+	var town: BuildingBase = _main.get("_player_town_center")
+	_look_at(town.global_position)
+	_main.home_attacked.emit(town.global_position + Vector2(90, 60))
+	await _wait(0.75)
+	var bell: DeckCard = _card(&"field:bell")
+	_expect(bell.is_visible_in_tree() and not _card(&"field:raid").is_visible_in_tree(), "in view only the bell is offered")
+	var place: Vector2 = bell.position
+	_tap(&"field:bell")
+	_expect(town.bell_active, "the bell did not ring")
+	(_main.deck_orders.handlers[&"field"] as FieldOrders).get("_hits").clear()
+	await _wait(0.6)
+	_expect(bell.is_visible_in_tree() and bell.caption == "Back to work" and bell.position == place, "then it says: %s" % bell.caption)
+	_tap(&"field:bell")
+	_expect(not town.bell_active, "back to work did not end the bell")
+	await _wait(0.8)
+
+
+func _test_fight() -> void:
+	var town: BuildingBase = _main.get("_player_town_center")
+	var mine: Node2D = _spawn(UnitData.UnitType.INFANTRY, town.global_position + Vector2(-120, 130))
+	var other: Node2D = _main.call("_spawn_unit", UnitData.UnitType.INFANTRY, 1, mine.global_position + Vector2(20, 0))
+	mine.command_attack(other)
+	for frame: int in 60:
+		_main.deck_orders.refresh()
+		if _deck.snapshot["fighting"]:
+			break
+		await get_tree().process_frame
+	_expect(_deck.snapshot["fighting"], "the fight did not begin")
+	GameManager.players[0]["age"] = 2
+	AgeCeremony.play(_hud, 2)
+	_expect(_hud.get_node_or_null(AgeCeremony.NODE_NAME) == null, "the big banner covers a fight")
+	await _wait(0.5)
+	_expect(not _card(&"news:first").is_visible_in_tree(), "the new age is told in the middle of a fight")
+	_test_every_touch_has_an_owner()
+	_remove(other)
+	mine.command_stop()
+	await _wait(0.6)
+	_expect(NoticeLane.NEWS.any(func(id: StringName) -> bool: return _card(id).is_visible_in_tree() and _card(id).caption.begins_with("You reached the")), "after the fight the new age is not told")
+	_remove(mine)
+
+
+func _remove(unit: Variant) -> void:
+	if not is_instance_valid(unit):
+		return
+	_map.selection_mgr.selected.erase(unit)
+	for roster: Array in _main.get("_player_units").values() if _main.get("_player_units") is Dictionary else _main.get("_player_units"):
+		roster.erase(unit)
+	unit.free()

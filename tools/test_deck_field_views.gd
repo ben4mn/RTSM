@@ -1,0 +1,136 @@
+extends Node
+## What the notice row, the Sacred chip and the minimap show, without a match:
+## which news comes when, and that nothing overlaps or is cut at any size.
+
+const SIZES: Array[Vector2] = [Vector2(633, 357), Vector2(728, 409), Vector2(740, 508), Vector2(750, 369), Vector2(844, 390), Vector2(844, 594), Vector2(550, 310)]
+
+var _failures: Array[String] = []
+
+
+func _ready() -> void:
+	_run.call_deferred()
+
+
+func _run() -> void:
+	AudioManager.set_all_enabled(false)
+	_test_sorting()
+	_test_order()
+	_test_sacred()
+	await _test_views()
+	if _failures.is_empty():
+		print("[PASS] deck_field_views")
+	for failure: String in _failures:
+		push_error("[FAIL] deck_field_views: " + failure)
+	get_tree().quit(0 if _failures.is_empty() else 1)
+
+
+func _test_sorting() -> void:
+	for row: Array in [
+		["Enemy claimed Sacred. Enter the ring to contest.", NoticeRules.To.LANE, "They hold the Sacred Site"],
+		["Research complete: Loom", NoticeRules.To.LANE, "Loom is ready"],
+		["Enemy reached the Castle Age!", NoticeRules.To.LANE, "They reached the Castle Age"],
+		["Gold mine low · Tap to view next mine", NoticeRules.To.LANE, "Gold mine nearly empty"],
+		["Need 30 more wood", NoticeRules.To.LINE, "Need 30 more wood"],
+		["Order not sent · check connection", NoticeRules.To.LINE, "Order not sent. Check connection"],
+		["3 room left · tap: House", NoticeRules.To.DROP, ""],
+		["Housed · tap: House", NoticeRules.To.DROP, ""],
+		["Back to work · 3 · tap", NoticeRules.To.DROP, ""],
+		["Castle Age is the final age. Siege breaks bases; holding Sacred wins.", NoticeRules.To.DROP, ""],
+		["House placed · undo", NoticeRules.To.DROP, ""],
+	]:
+		var said: Dictionary = NoticeRules.sort(row[0])
+		_expect(said["to"] == row[1] and (row[2] == "" or said["text"] == row[2]), "%s became %s" % [row[0], said])
+
+
+func _test_order() -> void:
+	var rules := NoticeRules.new()
+	rules.offer("A farm lies empty", "farm", NoticeRules.OTHER)
+	rules.offer("Loom is ready", "research", NoticeRules.AGE)
+	rules.offer("You hold the Sacred Site", "sacred", NoticeRules.SACRED)
+	_expect(_texts(rules.advance(200, false, 2)) == ["You hold the Sacred Site", "Loom is ready"], "the two most important come first")
+	_expect(_texts(rules.advance(200, true, 2)) == ["You hold the Sacred Site"], "in a fight only Sacred news")
+	_expect(rules.advance(200, true, 0).is_empty(), "a raid and the bell leave no room")
+	for step: int in 60:
+		rules.advance(500, true, 2)
+	_expect(_texts(rules.advance(200, false, 2)) == ["Loom is ready"], "after the fight the age and research are told, small news is old")
+	for step: int in 12:
+		rules.advance(500, false, 2)
+	_expect(rules.advance(200, false, 2).is_empty(), "news leaves after its time")
+	rules.offer("Loom is ready", "research", NoticeRules.AGE)
+	_expect(rules.advance(200, false, 2).is_empty(), "the same news twice within 20 s")
+	for step: int in 41:
+		rules.advance(500, false, 2)
+	rules.offer("Loom is ready", "research", NoticeRules.AGE)
+	_expect(_texts(rules.advance(200, false, 2)) == ["Loom is ready"], "and again after 20 s")
+	rules.forget("Loom is ready")
+	_expect(rules.advance(200, false, 2).is_empty(), "what is no longer true leaves at once")
+
+
+func _texts(news: Array[Dictionary]) -> Array:
+	return news.map(func(entry: Dictionary) -> String: return entry["text"])
+
+
+func _test_sacred() -> void:
+	var asleep: Dictionary = {"phase": "neutral", "owner": -1, "wake_remaining": 200.0, "wake_total": 480.0, "remaining": 180.0, "total": 180.0, "seen": false}
+	_expect(SacredChip.describe(asleep).is_empty(), "an unseen, sleeping site does not matter")
+	_expect(SacredChip.describe(asleep.merged({"seen": true}, true)).get("caption") == "3:20", "a seen site shows when it wakes")
+	_expect(not SacredChip.describe(asleep.merged({"wake_remaining": 60.0}, true)).is_empty(), "it shows in the last minute")
+	_expect(not SacredChip.describe(asleep.merged({"owner": 1, "phase": "waiting"}, true)).is_empty(), "it shows once somebody holds it")
+	var held: Dictionary = {"phase": "holding", "owner": 0, "wake_remaining": 0.0, "remaining": 61.0, "total": 180.0, "clock_ticking": true}
+	_expect(SacredChip.describe(held)["look"] == DeckCard.Look.NORMAL, "more than a minute is not gold")
+	_expect(SacredChip.describe(held.merged({"remaining": 48.0}, true))["look"] == DeckCard.Look.GOLD, "gold when you can win within a minute")
+	_expect(SacredChip.describe(held.merged({"remaining": 48.0, "owner": 1}, true))["look"] == DeckCard.Look.ALARM, "red when they can")
+	_expect(SacredChip.describe(held.merged({"remaining": 48.0, "clock_ticking": false}, true))["look"] == DeckCard.Look.NORMAL, "not while the clock stands")
+
+
+func _test_views() -> void:
+	var deck := ControlDeck.new()
+	add_child(deck)
+	var lane := deck.panel(&"notices") as NoticeLane
+	var map := deck.panel(&"minimap") as FieldMinimap
+	var news: Array = [{"text": "They reached the Imperial Age", "icon": "age_up"}, {"text": "Nobody holds the Sacred Site", "icon": "sacred"}]
+	var sacred: Dictionary = {"phase": "holding", "owner": 1, "wake_remaining": 0.0, "remaining": 200.0, "total": 480.0, "clock_ticking": true}
+	for screen: Vector2 in SIZES:
+		deck.apply_layout(Rect2(Vector2.ZERO, screen))
+		for state: Array in [["raid and bell", {"raid": {"count": "14 enemies", "where": "at 2nd town"}, "bell": "hide", "news": news}, 2],
+				["work", {"bell": "work", "news": news}, 2], ["news", {"news": news}, 2], ["raid", {"raid": {"count": "9 enemies", "where": "at your workers"}, "news": news}, 2]]:
+			var field: Dictionary = {"clock": "12:05", "sacred": sacred}
+			field.merge(state[1])
+			deck.refresh({"field": field})
+			await get_tree().create_timer(0.32).timeout
+			deck.refresh({"field": field})
+			var shown: Array[DeckCard] = []
+			for card: DeckCard in lane.cards.values():
+				if card.visible:
+					shown.append(card)
+			var where: String = "%s at %s" % [state[0], screen]
+			var narrow: bool = screen.x < 600.0
+			_expect(shown.size() == (state[2] if not narrow else (2 if state[0] == "raid and bell" else 1)), "%d notices, %s" % [shown.size(), where])
+			for card: DeckCard in shown + [deck.card(&"field:pause"), deck.card(&"field:sacred")]:
+				var rect: Rect2 = card.get_global_rect()
+				if card in shown:
+					_expect((deck.geometry["notices"] as Rect2).grow(0.5).encloses(rect) and rect.size.x <= NoticeLane.MAX_WIDTH, "%s leaves the row, %s" % [card.id, where])
+				if card.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+					_expect(rect.size.x >= 48.0 and rect.size.y >= 48.0, "%s is too small, %s: %s" % [card.id, where, rect.size])
+				for text: String in [card.caption, card.note]:
+					var room: float = rect.size.x - (33.0 if card.icon != null else 5.0) - 4.0
+					_expect(DeckCard.FACE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, DeckCard.TEXT_MIN).x * 0.8 <= room + 0.5, "%s is cut, %s" % [text, where])
+			if shown.size() == 2:
+				_expect(not shown[0].get_global_rect().intersects(shown[1].get_global_rect()), "two notices overlap, %s" % where)
+			for id: StringName in NoticeLane.NEWS:
+				_expect(lane.cards[id].mouse_filter == Control.MOUSE_FILTER_IGNORE, "news takes touches")
+		# The diamond: its corners belong to the field, its middle to the map.
+		var box: Rect2 = deck.geometry["minimap"]
+		_expect(map.is_inside(box.get_center()) and not map.is_inside(box.position + Vector2(8, 8)) and not map.world_at(box.position + Vector2(8, 8)).is_finite(), "the corners are not the map, %s" % screen)
+		_expect(not deck.owns_point(box.position + Vector2(8, 8)) and deck.owns_point(box.get_center()), "the corners take touches, %s" % screen)
+		_expect(deck.owns_point(Vector2(box.get_center().x, box.end.y + 5.0)), "6 units around the diamond belong to it, %s" % screen)
+		for spot: Vector2 in [box.get_center(), box.get_center() + Vector2(20, 9), box.get_center() - Vector2(31, 5)]:
+			_expect((map.spot_of(map.world_at(spot)) + box.position).distance_to(spot) < 0.1, "a place on the map does not lead back, %s" % screen)
+		var up: Vector2 = map.world_at(box.get_center() - Vector2(0, 10)) - map.world_at(box.get_center())
+		_expect(absf(up.x) < 0.1 and up.y < 0.0, "up on the map must be up on the screen")
+	deck.free()
+
+
+func _expect(condition: bool, message: String) -> void:
+	if not condition:
+		_failures.append(message)

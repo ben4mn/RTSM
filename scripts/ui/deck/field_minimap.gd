@@ -1,7 +1,257 @@
 class_name FieldMinimap
 extends DeckPanel
-## The minimap in `geo["minimap"]`. The HUD's own map stands there until this one draws.
+## The whole field, small, turned like the field itself: up here is up on the
+## screen. A tap looks there, a drag takes the camera along. Terrain and dots
+## are drawn once a second from what the match hands over; only the camera's
+## outline and the flash of an attack are drawn in between.
+
+const LOOK := &"field:look"
+const TILES := Vector2(MapData.MAP_WIDTH, MapData.MAP_HEIGHT)
+const REACH := 6.0
+## Touches go to the diamond, cut into bands this high.
+const BAND := 4.0
+const NO_FINGER := -1
+const MINE := Color("7be0ff")
+const PICKED := Color.WHITE
+const ENEMY := Color("ff6a4d")
+const FLASH_MSEC := 80
+const PALETTE := preload("res://scripts/ui/minimap_palette.gd")
+
+## Where tile (0, 0) lies in the world.
+var origin := Vector2(MapData.TILE_WIDTH, MapData.TILE_HEIGHT) * 0.5
+
+var _finger: int = NO_FINGER
+var _bands: Array[Rect2] = []
+var _colors := PackedInt32Array()
+var _texture: ImageTexture
+## [place in the box, radius, color, square] in drawing order.
+var _dots: Array[Array] = []
+var _overlay: Control
+var _view: Rect2
+var _alarms: Array = []
+var _next_flash: int = 0
 
 
 func build() -> void:
-	hide()
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	accessibility_name = "Map of the field"
+	_overlay = Control.new()
+	_overlay.name = "Overlay"
+	_overlay.mouse_filter = MOUSE_FILTER_IGNORE
+	_overlay.draw.connect(_draw_overlay)
+	add_child(_overlay)
+
+
+func layout(geo: Dictionary) -> void:
+	place(geo["minimap"])
+	_overlay.size = size
+	_bands.clear()
+	var y: float = -REACH
+	while y < size.y + REACH:
+		var middle: float = clampf(y + BAND * 0.5, 0.0, size.y)
+		var half: float = size.x * 0.5 * (1.0 - absf(middle / size.y * 2.0 - 1.0)) + REACH
+		_bands.append(Rect2(size.x * 0.5 - half, y, half * 2.0, BAND))
+		y += BAND
+	queue_redraw()
+	_overlay.queue_redraw()
+
+
+func refresh(snapshot: Dictionary) -> void:
+	_alarms = (snapshot.get("field", {}) as Dictionary).get("alarms", [])
+
+
+## True on the diamond itself.
+func is_inside(screen_pos: Vector2) -> bool:
+	if not is_visible_in_tree() or not size.x > 0.0:
+		return false
+	var part: Vector2 = ((screen_pos - global_position) / size - Vector2(0.5, 0.5)).abs()
+	return part.x + part.y <= 0.5
+
+
+## The place on the field under a point of the screen, for a drop. INF beside
+## the diamond.
+func world_at(screen_pos: Vector2) -> Vector2:
+	return _world(screen_pos) if is_inside(screen_pos) else Vector2.INF
+
+
+## Where a place on the field lies in the box.
+func spot_of(world: Vector2) -> Vector2:
+	var rel: Vector2 = world - origin
+	return Vector2(rel.x / (TILES.x * MapData.TILE_WIDTH) + 0.5, (rel.y + MapData.TILE_HEIGHT * 0.5) / (TILES.y * MapData.TILE_HEIGHT)) * size
+
+
+func _world(screen_pos: Vector2) -> Vector2:
+	var part: Vector2 = (screen_pos - global_position) / size
+	return origin + Vector2((part.x - 0.5) * TILES.x * MapData.TILE_WIDTH, part.y * TILES.y * MapData.TILE_HEIGHT - MapData.TILE_HEIGHT * 0.5)
+
+
+func _has_point(point: Vector2) -> bool:
+	return _bands.any(func(band: Rect2) -> bool: return band.has_point(point))
+
+
+func get_bounds() -> Array[Rect2]:
+	var bounds: Array[Rect2] = []
+	if is_visible_in_tree():
+		for band: Rect2 in _bands:
+			bounds.append(Rect2(band.position + global_position, band.size))
+	return bounds
+
+
+# --- Fingers ---
+
+func _gui_input(event: InputEvent) -> void:
+	accept_event()
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if touch.pressed and _finger == NO_FINGER:
+			_finger = touch.index
+			_look(&"down", touch.position)
+		elif not touch.pressed and touch.index == _finger:
+			_finger = NO_FINGER
+	elif event is InputEventScreenDrag and (event as InputEventScreenDrag).index == _finger:
+		_look(&"drag_move", (event as InputEventScreenDrag).position)
+
+
+func cancel_presses() -> void:
+	super()
+	_finger = NO_FINGER
+
+
+## A finger that slides off the diamond keeps leading the camera along its edge.
+func _look(kind: StringName, point: Vector2) -> void:
+	var from_middle: Vector2 = point / size - Vector2(0.5, 0.5)
+	var far: float = absf(from_middle.x) + absf(from_middle.y)
+	if far > 0.49:
+		from_middle *= 0.49 / far
+	order.emit(LOOK, {"kind": kind, "position": global_position + (from_middle + Vector2(0.5, 0.5)) * size, "count": 1})
+
+
+# --- Drawing ---
+
+## `grid` holds the terrain you know, `fog` the fog of each tile (or nothing).
+## Enemies show only on ground you see now.
+func show_field(grid: Array, fog: Array, units: Array, enemies: Array, buildings: Array, enemy_buildings: Array, shrines: Array, site_color: Color) -> void:
+	if grid.is_empty():
+		return
+	_paint_terrain(grid, fog)
+	_dots.clear()
+	for building: Variant in buildings:
+		if is_instance_valid(building):
+			_dot(building.global_position, 2.5, MINE, true)
+	for building: Variant in enemy_buildings:
+		if is_instance_valid(building) and _sees(fog, building.global_position):
+			_dot(building.global_position, 2.5, ENEMY, true)
+	for shrine: Variant in shrines:
+		if is_instance_valid(shrine):
+			_dot(shrine.global_position, 2.5, _owner_color(shrine), false)
+	_dot(origin + Vector2(0, float(MapData.MAP_HEIGHT * MapData.TILE_HEIGHT) * 0.5), 4.0, site_color, false)
+	var picked: Array[Vector2] = []
+	for unit: Variant in units:
+		if is_instance_valid(unit):
+			if unit.is_selected:
+				picked.append(unit.global_position)
+			else:
+				_dot(unit.global_position, 1.5, MINE, true)
+	for unit: Variant in enemies:
+		if is_instance_valid(unit) and _sees(fog, unit.global_position):
+			_dot(unit.global_position, 1.5, ENEMY, true)
+	for place: Vector2 in picked:
+		_dot(place, 2.0, PICKED, true)
+	queue_redraw()
+
+
+static func _owner_color(shrine: Object) -> Color:
+	if int(shrine.get("state")) != 2:
+		return KingdomTheme.PARCHMENT
+	match int(shrine.get("owning_player")):
+		0: return MINE
+		1: return ENEMY
+	return KingdomTheme.PARCHMENT
+
+
+func _sees(fog: Array, world: Vector2) -> bool:
+	if fog.is_empty():
+		return true
+	var rel: Vector2 = (world - origin) / Vector2(MapData.TILE_WIDTH, MapData.TILE_HEIGHT)
+	var tile := Vector2i(roundi(rel.x + rel.y), roundi(rel.y - rel.x))
+	return Rect2i(0, 0, MapData.MAP_WIDTH, MapData.MAP_HEIGHT).has_point(tile) and fog[tile.y][tile.x] == MapData.FogState.VISIBLE
+
+
+func _dot(world: Vector2, radius: float, color: Color, square: bool) -> void:
+	_dots.append([spot_of(world), radius, color, square])
+
+
+## One table look-up a tile: every color is mixed once.
+func _paint_terrain(grid: Array, fog: Array) -> void:
+	const KINDS := 16
+	if _colors.is_empty():
+		_colors.resize(KINDS * 12)
+		for index: int in _colors.size():
+			var step: int = index / KINDS
+			var at := Vector2i(0, step % 2) if step / 2 % 2 == 1 else Vector2i(2, 2 + step % 2)
+			_colors[index] = PALETTE.terrain(index % KINDS, step / 4, at.x, at.y).to_abgr32()
+	var wide: int = MapData.MAP_WIDTH
+	var high: int = MapData.MAP_HEIGHT
+	var pixels := PackedInt32Array()
+	pixels.resize(wide * high)
+	var next: int = 0
+	for y: int in high:
+		var kinds: Array = grid[y]
+		var fogs: Array = fog[y] if not fog.is_empty() else []
+		var edge: bool = y == 0 or y == high - 1
+		for x: int in wide:
+			var state: int = fogs[x] if not fogs.is_empty() else MapData.FogState.VISIBLE
+			var rim: int = 1 if edge or x == 0 or x == wide - 1 else 0
+			pixels[next] = _colors[(state * 4 + rim * 2 + (x + y) % 2) * KINDS + int(kinds[x])]
+			next += 1
+	var image := Image.create_from_data(wide, high, false, Image.FORMAT_RGBA8, pixels.to_byte_array())
+	if _texture == null:
+		_texture = ImageTexture.create_from_image(image)
+	else:
+		_texture.update(image)
+
+
+func _draw() -> void:
+	var corners := PackedVector2Array([Vector2(size.x * 0.5, 0), Vector2(size.x, size.y * 0.5), Vector2(size.x * 0.5, size.y), Vector2(0, size.y * 0.5)])
+	if _texture == null:
+		draw_colored_polygon(corners, KingdomTheme.INK_PANEL)
+	else:
+		var across := Vector2(size.x / TILES.x, size.y / TILES.y) * 0.5
+		draw_set_transform_matrix(Transform2D(across, Vector2(-across.x, across.y), Vector2(size.x * 0.5, 0)))
+		draw_texture(_texture, Vector2.ZERO)
+		draw_set_transform_matrix(Transform2D.IDENTITY)
+	corners.append(corners[0])
+	draw_polyline(corners, KingdomTheme.INK, 3.0, true)
+	for dot: Array in _dots:
+		var place: Vector2 = dot[0]
+		var radius: float = dot[1]
+		if dot[3]:
+			draw_rect(Rect2(place - Vector2.ONE * (radius + 0.75), Vector2.ONE * (radius + 0.75) * 2.0), KingdomTheme.INK)
+			draw_rect(Rect2(place - Vector2.ONE * radius, Vector2.ONE * radius * 2.0), dot[2])
+		else:
+			draw_circle(place, radius + 1.0, KingdomTheme.INK)
+			draw_circle(place, radius, dot[2])
+
+
+func _process(_delta: float) -> void:
+	if not is_visible_in_tree():
+		return
+	var viewport: Viewport = get_viewport()
+	var seen: Rect2 = viewport.get_canvas_transform().affine_inverse() * viewport.get_visible_rect()
+	var view := Rect2(spot_of(seen.position), Vector2.ZERO).expand(spot_of(seen.end)).intersection(Rect2(Vector2.ZERO, size))
+	var now: int = Time.get_ticks_msec()
+	if not view.is_equal_approx(_view) or (now >= _next_flash and (not _alarms.is_empty() or _next_flash > 0)):
+		_view = view
+		_next_flash = now + FLASH_MSEC if not _alarms.is_empty() else 0
+		_overlay.queue_redraw()
+
+
+func _draw_overlay() -> void:
+	if _view.has_area():
+		_overlay.draw_rect(_view, KingdomTheme.INK, false, 3.0)
+		_overlay.draw_rect(_view, KingdomTheme.PARCHMENT, false, 1.5)
+	var beat: float = 0.6 if GameManager.reduced_flashes or GameManager.reduced_motion else fposmod(float(Time.get_ticks_msec()) / 800.0, 1.0)
+	for place: Vector2 in _alarms:
+		var spot: Vector2 = spot_of(place)
+		_overlay.draw_circle(spot, 3.0, ENEMY)
+		_overlay.draw_arc(spot, 4.0 + 7.0 * beat, 0.0, TAU, 20, Color(ENEMY, 1.0 - beat * 0.7), 2.0, true)

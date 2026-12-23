@@ -279,6 +279,10 @@ func _refresh() -> void:
 		return
 	var field: bool = GameManager.current_state == GameManager.GameState.PLAYING
 	visible = field
+	if _hud.get("deck") != null:
+		# The notice row says it. The rings on the ground stay.
+		_lane.hide()
+		return
 	var safe: Rect2 = _hud.call("get_hold_safe_rect")
 	var previous_lane := _lane.position
 	_lane.position = safe.position + Vector2(8, 0)
