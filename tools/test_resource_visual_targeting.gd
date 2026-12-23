@@ -27,7 +27,6 @@ func _run() -> void:
 	world.add_child(camera)
 	var picker := SelectionManager.new()
 	picker.game_map = world
-	picker.touch_context_enabled = false
 	world.add_child(picker)
 	picker.gather_command.connect(func(target: Node2D) -> void: _gather_target = target)
 	picker.attack_command.connect(func(target: Node2D) -> void: _attack_target = target)
@@ -74,9 +73,12 @@ func _run() -> void:
 	enemy.position = canopy
 	world.add_child(enemy)
 	enemy.set_process(false)
+	var soldier: UnitBase = load("res://scenes/units/infantry.tscn").instantiate() as UnitBase
+	soldier.position = Vector2(-140, 60)
+	world.add_child(soldier)
+	soldier.set_process(false)
 	await get_tree().process_frame
-	picker.select_single(worker)
-	picker.set("_last_tap_time", 0.0)
+	picker.select_single(soldier)
 	_gather_target = null
 	_attack_target = null
 	_expect(picker.call("_get_node_at", canopy, true) == enemy, "overlapping enemy feet must remain a deliberate visible unit target")
@@ -108,7 +110,6 @@ func _run() -> void:
 	_expect(picker.call("_get_resource_at", farm_outer_body, false) == farm, "desktop opaque Farm artwork missed the active owned food source")
 	_expect(picker.call("_get_resource_at", farm_body, true) == farm, "touch opaque Farm artwork missed the active owned food source")
 	picker.select_single(worker)
-	picker.set("_last_tap_time", 0.0)
 	_gather_target = null
 	var farm_screen: Vector2 = picker.call("_world_to_screen", farm_body) as Vector2
 	for pressed: bool in [true, false]:
@@ -148,8 +149,7 @@ func _run() -> void:
 	farm.state = BuildingBase.State.ACTIVE
 	enemy.position = farm_body
 	enemy.visible = true
-	picker.select_single(worker)
-	picker.set("_last_tap_time", 0.0)
+	picker.select_single(soldier)
 	_gather_target = null
 	_attack_target = null
 	_expect(picker.call("_get_node_at", farm_body, true) == enemy, "enemy feet over Farm art must remain a deliberate unit target")

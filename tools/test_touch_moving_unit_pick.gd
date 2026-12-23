@@ -26,7 +26,6 @@ func _run() -> void:
 	camera.name = "Camera2D"
 	game_map.add_child(camera)
 	var selection_manager := SelectionManager.new()
-	selection_manager.touch_context_enabled = false
 	selection_manager.game_map = game_map
 	game_map.add_child(selection_manager)
 

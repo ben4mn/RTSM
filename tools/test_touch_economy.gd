@@ -2,7 +2,7 @@ extends "res://tools/garrison_fixture.gd"
 ## Workstream H: touch economy helpers in a real seeded match.
 ## Back to work, the housing warning and one-tap House (with Undo), the Farm
 ## ring for "+ Food", the Town Center idle mark, Auto-reseed on by default,
-## soldiers' attack-move ground tap (double tap falls back), villagers tapped
+## soldiers' attack-move ground tap, villagers tapped
 ## onto their Town Center (deliver / lure), and the army group chips.
 
 
@@ -156,10 +156,10 @@ func _ground_taps() -> void:
 	main._on_move_command(target_tile)
 	map.selection_mgr.ground_tap_order = ""
 	expect(soldier.attack_move, "a plain ground tap sends soldiers as an attack-move")
-	map.selection_mgr.ground_tap_order = "retreat"
+	map.selection_mgr.ground_tap_order = ""
 	main._on_move_command(target_tile)
 	map.selection_mgr.ground_tap_order = ""
-	expect(not soldier.attack_move and soldier.current_state == UnitBase.State.MOVING, "tapping the spot again falls back with a plain move")
+	expect(not soldier.attack_move and soldier.current_state == UnitBase.State.MOVING, "a run is a plain move")
 	main._on_move_command(target_tile)
 	expect(not soldier.attack_move, "the Move button (no ground tap) stays a plain move")
 	map.selection_mgr.deselect_all()
@@ -215,22 +215,20 @@ func _group_chips() -> void:
 func _selection_taps() -> void:
 	var selection: Node = map.selection_mgr
 	var canvas: Transform2D = map.get_viewport().get_canvas_transform()
-	# Tapping the selected Town Center again puts it away.
+	# Tapping the selected Town Center again changes nothing.
 	map.note_camera_interaction()
 	map.camera.position = tc.global_position
 	await step(0.2)
 	canvas = map.get_viewport().get_canvas_transform()
 	selection.select_single(tc)
-	selection.set("_last_tap_time", 0.0)
 	selection.call("_handle_tap", canvas * tc.global_position, true)
-	expect(selection.selected.is_empty(), "tapping the selected Town Center again deselects it")
+	expect(selection.selected == [tc], "tapping the selected Town Center again changes nothing")
 	# A tap on a member of a selected army orders that spot.
 	var soldiers: Array[Node2D] = []
 	for index: int in 3:
 		soldiers.append(spawn(UnitData.UnitType.INFANTRY, 0, Vector2i(-4, 4), index))
 	await step(0.3)
 	selection.select_many(soldiers)
-	selection.set("_last_tap_time", 0.0)
 	canvas = map.get_viewport().get_canvas_transform()
 	var member: UnitBase = soldiers[1] as UnitBase
 	selection.call("_handle_tap", canvas * member.global_position, true)

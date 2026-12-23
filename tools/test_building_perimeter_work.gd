@@ -202,7 +202,6 @@ func _paid_place(kind: int, tile: Vector2i) -> BuildingBase:
 func _tap_farm(worker: Villager, farm: BuildingBase) -> void:
 	var picker: SelectionManager = _map.selection_mgr
 	picker.select_single(worker)
-	picker.set("_last_tap_time", 0.0)
 	var physical: Vector2 = get_viewport().get_final_transform() * get_viewport().get_canvas_transform() * farm.global_position + Vector2(6, 6)
 	for pressed: bool in [true, false]:
 		var tap := InputEventScreenTouch.new()

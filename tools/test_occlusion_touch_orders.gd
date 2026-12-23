@@ -77,7 +77,6 @@ func _run() -> void:
 					_expect(echo!=null and echo.visible,occluder+" silhouette visible")
 					for band: Vector2 in [Vector2(0.12,0.35),Vector2(0.40,0.65)]:
 						_selection.deselect_all()
-						_selection.set("_last_tap_time",0.0)
 						var point: Vector2 = _opaque_point(worker.get("_sprite"),band)
 						await _tap(get_viewport().get_canvas_transform()*point)
 						_expect(_selection.selected.size()==1 and _selection.selected[0]==worker,"touch intended "+occluder+" silhouette band"+str(band))
@@ -90,7 +89,6 @@ func _run() -> void:
 				await _center(origin)
 				_overlay.call("_process",0.11)
 				_selection.deselect_all()
-				_selection.set("_last_tap_time",0.0)
 				await _tap(get_viewport().get_canvas_transform()*_opaque_point(fighter.get("_sprite"),Vector2(0.3,0.6)))
 				_expect(_selection.selected.size()==1 and _selection.selected[0]==fighter,"select fighter before orders")
 				var ground: Vector2=_empty_ground(fighter)
@@ -119,7 +117,6 @@ func _run() -> void:
 				for fog_state: int in [MapData.FogState.EXPLORED,MapData.FogState.UNEXPLORED]:
 					_map.fog_of_war.fog_grid[tile.y][tile.x]=fog_state
 					_overlay.call("_process",0.0)
-					_selection.set("_last_tap_time",0.0)
 					await _tap(get_viewport().get_canvas_transform()*enemy_point)
 					_expect(fighter.attack_target!=front and front not in _selection.selected,"hidden enemy cannot be targeted")
 				_map.fog_of_war.fog_grid[tile.y][tile.x]=MapData.FogState.VISIBLE

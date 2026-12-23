@@ -72,7 +72,6 @@ func _scenario(phone: Vector2i, scale_factor: float, notched: bool) -> void:
 	for unit: Node in get_tree().get_nodes_in_group("units"):
 		unit.set_process(false)
 	_selection.move_command.connect(func(_tile: Vector2i) -> void: _orders += 1)
-	_selection.touch_context_enabled = false
 	await _settle()
 	var hud: CanvasLayer = _main.get("hud")
 	var view: Vector2 = get_viewport().get_visible_rect().size
@@ -132,7 +131,6 @@ func _scenario(phone: Vector2i, scale_factor: float, notched: bool) -> void:
 	# An ordinary hold-capable HUD control must cancel an earlier world finger
 	# before that finger can reach its hold threshold or release into a command.
 	_prepare_world()
-	_selection.touch_context_enabled = true
 	# Keep the production hold delay. An 80ms shortcut can expire during the
 	# two real frames used to dispatch the first finger on a loaded host.
 	var hold_threshold: float = _selection.long_press_threshold
@@ -156,15 +154,13 @@ func _scenario(phone: Vector2i, scale_factor: float, notched: bool) -> void:
 	_prepare_world()
 	GameManager.hold_shortcuts_enabled = false
 	before = _orders
-	var hold_executions: int = int(_selection.get("_touch_context_execution_count"))
 	index = _new_contact()
 	await _touch(index, ground, true)
 	await get_tree().create_timer(hold_threshold + 0.05).timeout
 	_expect(_orders == before, "disabled hold preference still activated a world hold")
 	await _touch(index, ground, false)
-	_expect(_orders == before + 1 and int(_selection.get("_touch_context_execution_count")) == hold_executions, "disabled hold did not preserve ordinary tap semantics")
+	_expect(_orders == before + 1, "disabled hold did not preserve ordinary tap semantics")
 	GameManager.hold_shortcuts_enabled = true
-	_selection.touch_context_enabled = false
 	# GUI-origin contact dragged off its button and unknown releases stay owned
 	# by GUI even when their endpoint is a valid world destination.
 	_prepare_world()
@@ -234,7 +230,7 @@ func _stable_target_radii(ground: Vector2) -> void:
 		target.free()
 		var building := BuildingBase.new()
 		building.player_owner = 0
-		building.building_type = BuildingData.BuildingType.TOWN_CENTER
+		building.building_type = BuildingData.BuildingType.HOUSE
 		_map.add_child(building)
 		building.state = BuildingBase.State.ACTIVE
 		building.global_position = get_viewport().get_canvas_transform().affine_inverse() * ground
@@ -245,14 +241,8 @@ func _stable_target_radii(ground: Vector2) -> void:
 		await _tap(_new_contact(), ground + Vector2(31, 0))
 		_expect(_selection.selected.size() == 1 and _selection.selected[0] == building, "building discovery missed 31px target at zoom %.2f" % zoom)
 		_selection.select_single(_worker)
-		# A worker tapped onto its Town Center recruits a worker there and keeps
-		# the selection (touch-controls pass); the reach is what is under test.
-		var trained: Array[Node2D] = []
-		var on_train := func(target: Node2D, _unit_type: int) -> void: trained.append(target)
-		_selection.train_from_selection_command.connect(on_train)
 		await _tap(_new_contact(), ground + Vector2(31, 0))
-		_selection.train_from_selection_command.disconnect(on_train)
-		_expect(trained == [building] and _selection.selected == [_worker] and _orders == before, "building reselection radius changed at zoom %.2f" % zoom)
+		_expect(_selection.selected == [building] and _orders == before, "building reselection radius changed at zoom %.2f" % zoom)
 		building.free()
 	_camera.zoom = original_zoom
 	_camera.force_update_scroll()

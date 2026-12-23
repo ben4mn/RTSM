@@ -186,11 +186,9 @@ func _run() -> void:
 	selection.attack_command.connect(func(target: Node2D) -> void: attacks.append(target))
 	selection.call("_handle_tap", selection.call("_world_to_screen", site.global_position), true)
 	_expect(moves == [site_tile] and attacks.is_empty(), "touch on Sacred Site orders units into its ring")
-	var actions: Array = selection.call("_build_touch_context_actions", site, null)
-	_expect(actions.size() == 1 and int(actions[0]["id"]) == SelectionManager.TouchContextAction.MOVE, "Sacred context action offers movement instead of attack")
 	selection.call("_clear_selection")
 	selection.call("_handle_tap", selection.call("_world_to_screen", site.global_position), true)
-	_expect(selection.selected == [site] and hud.get("_selection_kind") == "sacred", "touch without troops opens the visible site inspector")
+	_expect(selection.selected.is_empty() and hud.deck._said.begins_with("Sacred Site."), "touch without troops says whose site it is")
 	await _check_phone_status_layout()
 	_finish()
 

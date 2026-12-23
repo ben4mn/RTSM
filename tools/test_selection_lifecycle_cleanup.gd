@@ -19,7 +19,6 @@ func _run() -> void:
 
 	_selection_manager = SelectionManager.new()
 	_selection_manager.name = "SelectionManager"
-	_selection_manager.touch_context_enabled = false
 	_selection_manager.game_map = _game_map
 	_game_map.add_child(_selection_manager)
 	_selection_manager.selection_changed.connect(_on_selection_changed)
@@ -98,7 +97,6 @@ func _assert_cleanup_once(label: String) -> void:
 	# must remain no-ops after the stale Object has left the array.
 	_selection_manager.call("_prune_stale_selection")
 	_selection_manager.deselect_all()
-	_selection_manager.set("_last_tap_time", 0.0)
 	_selection_manager.call("_handle_tap", Vector2(10000.0, 10000.0), false)
 	_expect(_selection_manager.selected.is_empty(), "%s stays cleared after later input" % label)
 	_expect_eq(_selection_change_count, 1, "%s later clear/tap paths do not emit again" % label)

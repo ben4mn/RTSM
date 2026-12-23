@@ -19,7 +19,6 @@ func _run() -> void:
 	await get_tree().process_frame
 	game_map.set_process(false)
 	var selection: SelectionManager = game_map.get("selection_mgr") as SelectionManager
-	selection.touch_context_enabled = false
 	selection.set_process_unhandled_input(false)
 	var camera: Camera2D = game_map.get("camera") as Camera2D
 	game_map.zoom_changed.connect(func(_current: float, _minimum: float, _maximum: float) -> void: _zoom_notifications += 1)

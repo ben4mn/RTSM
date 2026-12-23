@@ -33,7 +33,7 @@ func setup(for_main: Node2D, for_orders: DeckOrders, for_resting: Resting) -> vo
 ##   here     ready and in view, guards too
 func census() -> Dictionary:
 	var sorted: Dictionary = {"all": [], "resting": [], "guards": [], "free": [], "here": []}
-	var site: Node2D = main.game_map.sacred_site
+	var site: Variant = main.game_map.sacred_site
 	var ours: bool = is_instance_valid(site) and site.owning_player == 0
 	var reach: float = site.get_capture_radius_world() if ours else 0.0
 	for entry: Variant in main._player_units[0]:

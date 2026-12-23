@@ -415,7 +415,6 @@ func _touch_ownership() -> void:
     viewport.add_child(map)
     var selection := SelectionManager.new()
     selection.game_map = map
-    selection.touch_context_enabled = false
     map.add_child(selection)
     var soldier: UnitBase = load("res://scenes/units/infantry.tscn").instantiate()
     map.add_child(soldier)

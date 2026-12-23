@@ -1,9 +1,9 @@
 extends Node
-## Real viewport dispatch for the 350ms world hold and contact cancellation.
+## Real viewport dispatch for the 300 ms world hold (a box, or a slow tap) and contact cancellation.
 ## Timing observations use the monotonic clock, without injecting hold timestamps.
 
 const GROUND := Vector2(440.0, 240.0)
-const HOLD_MSEC := 350
+const HOLD_MSEC := 300
 
 class FakeGameMap extends Node2D:
 	func world_to_tile(world_pos: Vector2) -> Vector2i:
@@ -17,8 +17,6 @@ var _orders: Array[Dictionary] = []
 var _admissions: Array[int] = []
 var _failures: Array[String] = []
 var _timing: Array[Dictionary] = []
-var _popup_open_count := 0
-var _popup_close_count := 0
 var _consume_release_index := -1
 var _consumed_releases := 0
 
@@ -69,8 +67,6 @@ func _run() -> void:
 	_selection.gather_command.connect(func(_target: Node2D) -> void:
 		_orders.append({"action": "gather", "time_msec": Time.get_ticks_msec()}))
 	_selection.world_gesture_started.connect(func(index: int, _position: Vector2) -> void: _admissions.append(index))
-	_selection.touch_context_opened.connect(func() -> void: _popup_open_count += 1)
-	_selection.touch_context_closed.connect(func() -> void: _popup_close_count += 1)
 	await _frames(3)
 	for emulate_mouse: bool in [false, true]:
 		Input.emulate_mouse_from_touch = emulate_mouse
@@ -79,8 +75,8 @@ func _run() -> void:
 			_reset_case()
 			var start: int = Time.get_ticks_msec()
 			_contact(41, GROUND, true)
-			await _wait_until(start + 300)
-			_expect(_orders.is_empty() and not _selection.is_hold_gesture_active(), "speed %.1f / emulation %s activated before 350 real ms" % [speed, emulate_mouse])
+			await _wait_until(start + 240)
+			_expect(_orders.is_empty() and not _selection.is_hold_gesture_active(), "speed %.1f / emulation %s activated before 300 real ms" % [speed, emulate_mouse])
 			while not _selection.is_hold_gesture_active() and Time.get_ticks_msec() < start + 550:
 				await get_tree().process_frame
 			var elapsed: int = Time.get_ticks_msec() - start if _selection.is_hold_gesture_active() else -1
@@ -88,7 +84,7 @@ func _run() -> void:
 			_expect(elapsed >= HOLD_MSEC and elapsed <= 500, "speed %.1f / emulation %s hold elapsed %dms" % [speed, emulate_mouse, elapsed])
 			_contact(41, GROUND, false)
 			await _frames(2)
-			_expect(_orders.size() == 1 and _orders[0]["action"] == "queue", "hold release must issue exactly one queued destination")
+			_expect(_orders.size() == 1 and _orders[0]["action"] == "move", "a slow finger that did not move gives the normal order, once")
 			_expect(_admissions == [41], "touch gesture was admitted more than once or acquired synthetic mouse ownership")
 			_expect_clean("timed hold")
 			_timing.append({"speed": speed, "mouse_emulation": emulate_mouse, "elapsed_msec": elapsed, "orders": _orders.size()})
@@ -96,19 +92,19 @@ func _run() -> void:
 			start = Time.get_ticks_msec()
 			_contact(58, GROUND, true)
 			# Keep scheduling slack under browser-play load. The timed hold above
-			# independently verifies the real 350ms threshold at every speed.
-			await _wait_until(start + 250)
+			# independently verifies the real 300ms threshold at every speed.
+			await _wait_until(start + 200)
 			_expect(_orders.is_empty(), "below-threshold short tap activated during hold")
 			_contact(58, GROUND, false)
 			await _frames(2)
-			_expect(_orders.size() == 1 and _orders[0]["action"] == "move" and _selection.touch_context_diagnostics.get("execution_count", 0) == _context_count_before, "short tap changed its passive Move meaning")
+			_expect(_orders.size() == 1 and _orders[0]["action"] == "move", "short tap changed its passive Move meaning")
 			_expect_clean("short tap")
 	Engine.time_scale = 1.0
 	Input.emulate_mouse_from_touch = true
 	await _test_movement_cancel()
 	await _test_contact_ownership()
 	await _test_sparse_release()
-	await _test_popup_contract()
+	await _test_slow_targets()
 	await _test_lifecycle_cancel()
 	game_map.queue_free()
 	_blocker.hide()
@@ -124,11 +120,8 @@ func _run() -> void:
 	for failure: String in _failures:
 		push_error("[FAIL] world_hold_real_time: " + failure)
 	if _failures.is_empty():
-		print("[PASS] world_hold_real_time: all speeds/emulation, short taps, movement latch/boundary, sparse release, arbitrary/reused/GUI/OS contacts, popup lifecycle, armed destination, resize/focus, actual Main selection replacement")
+		print("[PASS] world_hold_real_time: all speeds/emulation, short taps, movement latch/boundary, sparse release, arbitrary/reused/GUI/OS contacts, armed destination, resize/focus, actual Main selection replacement")
 	get_tree().quit(0 if _failures.is_empty() else 1)
-
-
-var _context_count_before := 0
 
 
 func _reset_case() -> void:
@@ -138,7 +131,6 @@ func _reset_case() -> void:
 	_selection.select_single(_unit)
 	_orders.clear()
 	_admissions.clear()
-	_context_count_before = int(_selection.touch_context_diagnostics.get("execution_count", 0))
 	_blocker.position = Vector2(30.0, 30.0)
 	_blocker.show()
 	_consume_release_index = -1
@@ -233,7 +225,7 @@ func _test_contact_ownership() -> void:
 	await _wait_until(Time.get_ticks_msec() + 390)
 	_contact(734, GROUND, false)
 	await _frames(2)
-	_expect(_orders.is_empty() and not _selection.touch_area_selection_armed, "Area hold became a world context command")
+	_expect(_orders.is_empty() and not _selection.touch_area_selection_armed, "Area hold became an order")
 	_expect_clean("Area")
 
 
@@ -245,7 +237,7 @@ func _test_sparse_release() -> void:
 	await _wait_until(Time.get_ticks_msec() + 370)
 	_contact(809, GROUND + Vector2(11.0, 0.0), false)
 	await _frames(2)
-	_expect(_orders.size() == 1 and int(_selection.touch_context_diagnostics.get("execution_count", 0)) == _context_count_before + 1, "sparse-frame release missed the real-time hold below the 12px pan boundary")
+	_expect(_orders.size() == 1 and _orders[0]["action"] == "move", "sparse-frame release below the 12px boundary lost its order")
 	_expect_clean("sparse release")
 	_reset_case()
 	_selection.set_process(false)
@@ -257,32 +249,21 @@ func _test_sparse_release() -> void:
 	_expect_clean("release displacement")
 
 
-func _test_popup_contract() -> void:
+func _test_slow_targets() -> void:
 	_reset_case()
-	var opened_before: int = _popup_open_count
-	var closed_before: int = _popup_close_count
 	_contact(911, _resource.position, true)
-	var popup_deadline: int = Time.get_ticks_msec() + 550
-	while not _selection.is_hold_gesture_active() and Time.get_ticks_msec() < popup_deadline:
-		await get_tree().process_frame
-	_expect(not _selection.is_touch_context_open() and _orders.is_empty(), "a multi-action hold opened or acted before the finger lifted")
+	await _wait_until(Time.get_ticks_msec() + 390)
+	_expect(_orders.is_empty(), "a held resource acted before the finger lifted")
 	_contact(911, _resource.position, false)
 	await _frames(2)
-	_expect(_selection.is_touch_context_open() and _popup_open_count == opened_before + 1, "multi-action world hold did not publish one popup opening")
-	_expect(_selection.get_touch_context_rect().has_area(), "visible popup exposed no actual obstacle rectangle")
-	_expect(_orders.is_empty(), "opening multi-action popup executed a command")
-	_selection.close_touch_context()
-	_selection.close_touch_context()
-	_expect(not _selection.is_touch_context_open() and _selection.get_touch_context_rect() == Rect2() and _popup_close_count == closed_before + 1, "idempotent popup close emitted duplicate lifecycle events or retained bounds")
-	await _frames(2)
-	_expect(_orders.is_empty(), "closing the popup leaked a tap")
+	_expect(_orders.size() == 1 and _orders[0]["action"] == "gather", "a slow tap on a resource must gather: %s" % [_orders])
 	_reset_case()
 	_selection.set_unit_command_armed(true)
 	_contact(923, _resource.position, true)
 	await _wait_until(Time.get_ticks_msec() + 390)
 	_contact(923, _resource.position, false)
 	await _frames(2)
-	_expect(_orders.size() == 1 and _orders[0]["action"] == "move" and not _selection.is_touch_context_open(), "armed destination hold offered or executed a conflicting Gather meaning")
+	_expect(_orders.size() == 1 and _orders[0]["action"] == "move", "armed destination hold offered or executed a conflicting Gather meaning")
 
 
 func _test_lifecycle_cancel() -> void:

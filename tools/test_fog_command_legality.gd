@@ -183,11 +183,7 @@ func _test_hidden_targets_are_not_live_inputs() -> void:
 	)
 
 	selection.select_single(friendly)
-	var emitted_attacks: Array[Node2D] = []
-	selection.attack_command.connect(func(target: Node2D) -> void: emitted_attacks.append(target))
-	selection.set("_context_target", enemy)
-	selection.call("_execute_touch_context_action", SelectionManager.TouchContextAction.ATTACK)
-	_expect(emitted_attacks.is_empty(), "stale touch context cannot command an attack on a hidden enemy")
+	_expect(selection.enemy_at(selection.call("_world_to_screen", enemy.global_position)) == null, "a tap cannot find a hidden enemy")
 
 	visibility_map.set_entity_visible(enemy, true)
 	friendly.command_attack(enemy)

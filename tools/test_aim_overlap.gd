@@ -116,11 +116,11 @@ func _check_overlaps(point: Vector2, flank: Vector2) -> void:
 			_expect(facade.global_position.y > _enemy.global_position.y, "roof is in front")
 			await _army()
 			await _tap(screen)
-			_expect(_attacks.is_empty() and _selection.selected == [building], "covered rider cannot steal the roof")
+			_expect(_attacks.is_empty() and _moves.size() == 1 and _selection.selected == _fighters, "a rider covered by the roof, out of a thumb's reach, is not attacked")
 		_enemy.global_position += Vector2(300, 0)
 		await _army()
 		await _tap(screen)
-		_expect(_selection.selected == [building] and _attacks.is_empty(), kind + " unobstructed wall still selects")
+		_expect(_selection.selected == _fighters and _attacks.is_empty() and _moves.size() == 1, kind + " wall is ground for soldiers")
 		building.free()
 		_enemy.global_position = point - flank
 
@@ -153,7 +153,7 @@ func _check_overlaps(point: Vector2, flank: Vector2) -> void:
 	await _contact(screen, true)
 	_map.fog_of_war.fog_grid[tile.y][tile.x] = MapData.FogState.EXPLORED
 	await _contact(screen, false)
-	_expect(_attacks.is_empty() and _selection.selected == [_worker], "fog on release invalidates enemy art")
+	_expect(_attacks.is_empty() and _moves.size() == 1 and _selection.selected == _fighters, "fog on release invalidates enemy art")
 	_map.fog_of_war.fog_grid[tile.y][tile.x] = MapData.FogState.VISIBLE
 	await _army()
 	_selection.set_unit_command_armed(true)
@@ -165,7 +165,7 @@ func _check_overlaps(point: Vector2, flank: Vector2) -> void:
 		await _contact(screen, true)
 		_enemy.set_state(UnitBase.State.DEAD)
 		await _contact(screen, false)
-		_expect(_attacks.is_empty() and _selection.selected == [_worker], "death on release invalidates enemy art")
+		_expect(_attacks.is_empty() and _moves.size() == 1 and _selection.selected == _fighters, "death on release invalidates enemy art")
 
 
 func _check_sacred() -> void:
@@ -180,7 +180,7 @@ func _check_sacred() -> void:
 	await _army()
 	var scout_art := _opaque_point(_scout.get_node("UnitSprite"), Vector2(0.3, 0.6))
 	await _tap(_selection._world_to_screen(scout_art))
-	_expect(_selection.selected == [_scout] and _moves.is_empty(), "Scout away from center still selects")
+	_expect(_selection.selected == _fighters and _moves.size() == 1, "an own Scout is ground for soldiers")
 	_selection.deselect_all()
 	await _tap(screen)
 	_expect(_selection.selected == [_scout], "ordinary discovery still finds Scout at center")

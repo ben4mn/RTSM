@@ -66,7 +66,6 @@ func _check_refusals(tile: Vector2i, army: Array[Node2D]) -> void:
 	_expect(_main._on_touch_attack_move_command(tile) == 0, "failed network send")
 	_expect(_main._on_move_command(tile) == 0, "failed move")
 	_main._on_queue_order_command(_site.global_position, null)
-	_main._on_queue_attack_command(_barracks)
 	_main._on_attack_command(_barracks)
 	_expect(not _main._set_production_rally(_barracks, tile), "failed rally")
 	NetworkSession.online = false

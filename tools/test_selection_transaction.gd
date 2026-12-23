@@ -68,9 +68,6 @@ func _run() -> void:
 	_selection.select_all_own_units()
 	_expect(_signals == 1 and _selection.selected.size() == 74, "select all emits once including own workers/scout")
 	_signals = 0
-	_selection._handle_double_tap(_selection._world_to_screen(army[0].global_position), false)
-	_expect(_signals == 1 and _selection.selected.size() == 69, "double tap emits once for same type on screen")
-	_signals = 0
 	_selection.set("_drag_start", Vector2(120, 80))
 	_selection.set("_drag_end", Vector2(1150, 510))
 	_selection._finish_drag_select()

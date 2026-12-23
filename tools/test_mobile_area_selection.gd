@@ -45,7 +45,7 @@ func _run() -> void:
 	_selection.queue_order_command.connect(func(_position: Vector2, _target: Node2D) -> void: _orders += 1)
 	await _frames(4)
 	var worker: Villager = _main.get("_player_units")[0][0] as Villager
-	# Area includes the starting Scout; same-type double tap includes workers only.
+	# The box takes the workers and leaves the starting Scout.
 	var worker_count: int = (_main.get("_player_units")[0] as Array).filter(func(unit: UnitBase) -> bool: return unit is Villager).size()
 	var camera: Camera2D = _map.get("camera")
 	var army_center := Vector2.ZERO
@@ -71,24 +71,14 @@ func _run() -> void:
 	_expect(_orders == 0, "area drag emitted a movement or long-press order")
 	_expect(camera.position.is_equal_approx(initial_camera), "area drag panned the camera")
 	await _touch(17, box.end, false)
-	_expect(_selection.selected.size() == points.size(), "area did not select the enclosed workers")
+	_expect(_selection.selected.size() == worker_count, "area did not select the enclosed workers")
 	_expect(not _selection.touch_area_selection_armed, "area mode remained armed after selection")
 	_expect_clean("completed area")
-	# Loop 2: a tap on a selected worker drops just that worker (it no longer
-	# narrows the group to it); the quick second tap is still the type select.
-	await _tap(21, points[0])
-	_expect(_selection.selected.size() == points.size() - 1 and not _selection.selected.has(worker) and _orders == 0, "first tap on a selected worker did not drop just that worker")
-	await _tap(23, points[0])
-	_expect(_selection.selected.size() == worker_count and _orders == 0, "same-type double-tap selection was broken by ground-clear gesture")
-	_expect_clean("same-type double tap after area")
-	# A first unit tap also changes identity from no selection; its synchronous
-	# HUD revision must leave the completed tap available for the second tap.
-	_selection.deselect_all()
-	await _tap(25, points[0])
-	_expect(_selection.selected == [worker] and _orders == 0, "first unit tap from empty selection did not select one worker")
-	await _tap(27, points[0])
-	_expect(_selection.selected.size() == worker_count and _orders == 0, "same-type double tap from empty selection lost its first tap")
-	_expect_clean("same-type double tap from empty selection")
+	# A tap on one of the picked workers picks just him, however often.
+	for index: int in [21, 23]:
+		await _tap(index, points[0])
+		_expect(_selection.selected == [worker] and _orders == 0, "a tap on a picked worker did not pick just him")
+	_expect_clean("taps after area")
 
 	# A second contact aborts the box; neither finger may command on release.
 	var selected_before: Array[Node2D] = _selection.selected.duplicate()
@@ -140,17 +130,10 @@ func _run() -> void:
 	await _frames(3)
 	await _tap(93, ground)
 	_expect(_selection.selected.is_empty() and _orders == 0, "tapping away from a resource did not clear inspection")
-	var producer: BuildingBase = _main.get("_player_town_center")
-	_selection.select_single(producer)
-	await _frames(3)
-	await _touch(97, ground, true)
-	await _hold_duration()
-	await _touch(97, ground, false)
-	_expect(producer.has_custom_rally_point() and _selection.selected == [producer] and _orders == 1, "holding ground did not retain mobile producer rally access")
 	_selection.select_single(worker)
 	await _frames(3)
 	await _tap(101, ground)
-	_expect(_orders == 2 and worker.current_state == UnitBase.State.MOVING, "first ground tap did not move the selected worker")
+	_expect(_orders == 1 and worker.current_state == UnitBase.State.MOVING, "first ground tap did not move the selected worker")
 	await _tap(103, ground)
 	_expect(_selection.selected == [worker] and _orders == 3, "repeated ground tap must remain an order and retain selection")
 	_expect(worker.current_state == UnitBase.State.MOVING, "repeated destination stopped movement")
@@ -171,7 +154,7 @@ func _run() -> void:
 	await _tap(114, more.get_global_rect().get_center())
 	await _tap(115, attack.get_global_rect().get_center())
 	await _tap(117, ground)
-	_expect(_orders == 4 and worker.attack_move and not _selection.unit_command_armed, "Attack destination did not execute one-shot attack-move")
+	_expect(_orders == 3 and worker.attack_move and not _selection.unit_command_armed, "Attack destination did not execute one-shot attack-move")
 	_expect(_selection.selected.size() == 1, "attack-move destination unexpectedly cleared selection")
 	_expect(not attack.button_pressed and not (_hud.get("selection_details") as Label).text.contains("Tap attack-move"), "completed Attack retains stale destination instructions")
 
@@ -179,7 +162,7 @@ func _run() -> void:
 	for failure: String in _failures:
 		push_error("[FAIL] mobile_area_selection: " + failure)
 	if _failures.is_empty():
-		print("[PASS] mobile_area_selection: real phone box/one-shot/camera isolation; arbitrary IDs; pinch/OS/GUI/mode cancellation; same-type double tap; tap-away inspection and hold-ground rally; repeated ground orders retain selection; primary Attack toggle and destination")
+		print("[PASS] mobile_area_selection: real phone box/one-shot/camera isolation; arbitrary IDs; pinch/OS/GUI/mode cancellation; tap-away inspection; repeated ground orders retain selection; primary Attack toggle and destination")
 	get_tree().quit(0 if _failures.is_empty() else 1)
 
 
