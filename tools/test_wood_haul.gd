@@ -182,7 +182,7 @@ func _handoff(mode: String) -> void:
 		_check(worker.gather_target == other and worker._service_target_id == other.get_instance_id(), mode + " reserves the inspected work point at handoff")
 		_check(not worker.path.is_empty() and worker.path[-1] == worker._service_destination, mode + " installs the actual route")
 		if mode == "occupied":
-			_check(prior_edges > 0 and worker._service_destination.distance_to(other.position) >= Villager.SERVICE_SPACING, "crowded tree uses an available edge")
+			_check(prior_edges > 0 and worker._service_destination.distance_to(other.position) >= StandingPlaces.SPACING, "crowded tree uses an available edge")
 		# Any duplicate lookup would fail. The reserved route must suffice.
 		_world.reject_new_routes = true
 	for tick: int in 1200:
