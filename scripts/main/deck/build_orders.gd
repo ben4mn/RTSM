@@ -167,7 +167,7 @@ func _refusal(type: int) -> String:
 		return "%s needs %s" % [_name(type), AGES[_age_needed(type)]]
 	var lack: Dictionary = ResourceManager.get_missing_resources(0, BuildingData.get_building_cost(type, 0))
 	if not lack.is_empty():
-		return "%s: you need %s" % [_name(type), _amounts(lack)]
+		return "You need %s" % _amounts(lack)
 	if not _has_free_villager():
 		return "No free villager. Stop one or train one."
 	return ""
@@ -212,7 +212,7 @@ func _buy_wood() -> void:
 		return
 	var lack: Dictionary = ResourceManager.get_missing_resources(0, {"gold": ResourceManager.TIMBER_GOLD_COST})
 	if not lack.is_empty():
-		deck.say("Buy wood: you need %s" % _amounts(lack))
+		deck.say("You need %s" % _amounts(lack))
 		return
 	var reason: String = ResourceManager.timber_blocker(0)
 	if reason.is_empty() and NetworkSession.is_client():

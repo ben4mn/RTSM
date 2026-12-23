@@ -22,7 +22,7 @@ func build() -> void:
 		var row: Array[StringName] = []
 		for entry: Array in line:
 			if entry[0] == WOOD:
-				add_card(WOOD, {"caption": entry[1], "icon": CommandIcons.get_icon("wood"), "badge": "+%d" % ResourceManager.TIMBER_WOOD,
+				add_card(WOOD, {"caption": entry[1], "icon": CommandIcons.get_icon("wood"),
 					"cost": {"gold": ResourceManager.TIMBER_GOLD_COST}})
 			else:
 				add_card(entry[0], {"caption": entry[1], "draggable": true,
