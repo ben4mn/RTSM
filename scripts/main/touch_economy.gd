@@ -920,8 +920,7 @@ func _refresh_idle_centers() -> void:
 		var base: Button = hud.call("get_base_navigation_button") as Button
 		if base != null:
 			CommandIcons.set_badge(base, "zz" if not _idle_centers.is_empty() else "", false)
-	if hud == null or hud.get("deck") == null:  # The deck marks its Train button instead.
-		_refresh_idle_center_offer(hud)
+	_refresh_idle_center_offer(hud)
 
 
 ## I2: an idle Town Center is the costliest silent mistake on a phone (playtest:
@@ -1002,6 +1001,8 @@ func get_idle_town_centers() -> Array[BuildingBase]:
 ## mark appears only when that button is off screen (one cue, never two).
 func _idle_badge_on_screen() -> bool:
 	var hud: Node = main.get("hud") as Node if main != null else null
+	if hud != null and hud.get("deck") != null:
+		return true  # The gold dot on its Train button.
 	if hud == null or not hud.has_method("get_base_navigation_button"):
 		return false
 	var base: Button = hud.call("get_base_navigation_button") as Button
