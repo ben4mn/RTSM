@@ -38,7 +38,7 @@ func _run() -> void:
 		session.adapter.main.get_node("MatchEnding").finish()
 		await process_frame
 		var result: CanvasLayer = session.adapter.main.get_node("GameOverScreen")
-		_check(result.result_label.text == ("MATCH ENDED" if connection_failure else "VICTORY"), "Result misrepresents unknown winner")
+		_check(result.result_label.text == ("Match ended" if connection_failure else "Victory"), "Result misrepresents unknown winner")
 		# Results return to the shared New Game flow introduced with private rooms.
 		_check(result.play_again_button.text == "New game", "Online replay action is unclear")
 		_check(not result.score_bar.visible and not result.panel.get_node("Margin/VBox/StatsHeader/Right").visible, "Online result fabricated opponent comparisons")
