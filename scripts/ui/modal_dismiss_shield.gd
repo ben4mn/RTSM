@@ -9,10 +9,6 @@ var _mouse_owned: bool = false
 static var _owning_shields: Dictionary = {}
 
 
-static func has_owned_contact() -> bool:
-	return not _owning_shields.is_empty()
-
-
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP

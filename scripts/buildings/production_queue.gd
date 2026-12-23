@@ -8,7 +8,6 @@ signal unit_training_started(unit_type: int)
 signal unit_training_progress(unit_type: int, progress: float)
 signal unit_trained(unit_type: int)
 signal unit_cancelled(unit_type: int)
-signal queue_changed()
 
 ## Only a safety bound: resources and housing decide how many you can queue.
 ## A 100-population match cannot reserve more than 50 two-slot units.
@@ -133,7 +132,6 @@ func _enqueue(unit_type: int, levy: bool) -> bool:
 	auto_queue_unit_type = unit_type
 	_auto_queue_retry_elapsed = 0.0
 	unit_queued.emit(unit_type)
-	queue_changed.emit()
 
 	if not is_training:
 		_start_next_unit()
@@ -165,7 +163,6 @@ func cancel_unit(index: int) -> bool:
 		GameManager.release_population_reservation(reservation_id)
 	_refund_resources(cost)
 	unit_cancelled.emit(unit_type)
-	queue_changed.emit()
 	if index == 0 and not queue.is_empty() and not is_training:
 		_start_next_unit()
 
@@ -202,7 +199,6 @@ func cancel_all() -> void:
 		_refund_resources(cancelled_costs[index] if index < cancelled_costs.size() else {})
 		unit_cancelled.emit(unit_type)
 	# Keep auto_queue_unit_type so a deliberate Repeat ON can resume that unit.
-	queue_changed.emit()
 
 
 func get_queue_size() -> int:
@@ -271,7 +267,6 @@ func _complete_current_unit() -> void:
 		# An unclaimed synchronous completion is a failed spawn transaction. Return
 		# both its population slot and unit cost instead of silently losing either.
 		reject_completed_unit()
-	queue_changed.emit()
 
 
 	if not queue.is_empty() and not is_training:
@@ -355,7 +350,6 @@ func _on_building_destroyed(_destroyed_building: BuildingBase) -> void:
 	current_train_time = 0.0
 	auto_queue_enabled = false
 	_auto_queue_retry_elapsed = 0.0
-	queue_changed.emit()
 
 
 func _release_all_population_reservations() -> void:

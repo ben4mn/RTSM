@@ -28,32 +28,3 @@ static func soften(button: Button, radius: int = 12, cloth: bool = false) -> voi
 			style.bg_color = CLOTH_LIGHT if state == "hover" else CLOTH
 			style.border_color = KingdomTheme.GOLD if state == "hover" else STITCH
 		button.add_theme_stylebox_override(state, style)
-
-
-static func production_meter(button: Button, progress: float) -> void:
-	## A quiet inset seam shows active training beside its portrait. Queued count
-	## remains separate; no progress is inferred for waiting or blocked units.
-	var meter := button.get_node_or_null("ProductionSeam") as ProgressBar
-	if meter == null:
-		meter = ProgressBar.new()
-		meter.name = "ProductionSeam"
-		meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		meter.show_percentage = false
-		meter.max_value = 1.0
-		meter.add_theme_stylebox_override("background", KingdomTheme.panel_style(KingdomTheme.INK, Color.TRANSPARENT, 3))
-		meter.add_theme_stylebox_override("fill", KingdomTheme.panel_style(KingdomTheme.GOLD, Color.TRANSPARENT, 3))
-		button.add_child(meter)
-		meter.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-		meter.offset_left = 10
-		meter.offset_right = -10
-		meter.offset_top = -6
-		meter.offset_bottom = -2
-		# Border/margins must not set a minimum larger than the three-pixel seam.
-		for state: String in ["background", "fill"]:
-			var style := meter.get_theme_stylebox(state) as StyleBoxFlat
-			style.set_content_margin_all(0)
-			style.set_border_width_all(0)
-		meter.custom_minimum_size = Vector2.ZERO
-	meter.visible = progress >= 0.0
-	meter.value = clampf(progress, 0.0, 1.0)
-	meter.accessibility_name = "Training %d percent" % int(meter.value * 100)
