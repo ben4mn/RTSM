@@ -1,4 +1,4 @@
-extends "res://tools/test_foundation_rescue_ui.gd"
+extends "res://tools/foundation_fixture.gd"
 ## Real Main, roster, navigation and network adapters. Synthetic obstructions
 ## isolate a closer idle worker. Both owner snapshots cross a JSON boundary.
 
