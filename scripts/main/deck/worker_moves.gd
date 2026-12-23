@@ -32,9 +32,10 @@ func setup(for_main: Node2D, for_deck: ControlDeck) -> void:
 
 ## Index of the villager who goes, or -1. Each of `workers` is {"job": food,
 ## wood, gold, idle, build, moving or recovering, "heavy": more than half a
-## load, or enemies beside him so that he would run, "distance": to the place}. Without `from`: an idle one, else one from
-## the largest job, but never the last of a job. With `from` that job gives,
-## its last one too: the player named it.
+## load, or enemies beside him so that he would run, "distance": to the place}.
+## Without `from`: an idle one, else one from the largest job, but never the
+## last of a job. With `from` that job gives, its last one too: the player
+## named it.
 static func donor(workers: Array[Dictionary], job: String, from: String = "") -> int:
 	if from != "":
 		return -1 if from == job or from not in JOBS else _best(workers, from)
