@@ -25,6 +25,7 @@ func run_cases() -> void:
 	await _test_age_prices()
 	await _test_upgrades()
 	await _test_levy()
+	await _test_old_repeat()
 
 
 ## Housing for four of seven: four are paid and trained, and a House opens the rest.
@@ -199,6 +200,17 @@ func _test_levy() -> void:
 	tap(&"building:special")
 	expect(_queue(_barracks).is_empty() and line().contains("fewer than %d soldiers" % EmergencyLevy.FIGHTER_LIMIT), "with an army: %s" % line())
 	remove(men)
+
+
+## Saves from before may have a building on Repeat. It must not spend by itself.
+func _test_old_repeat() -> void:
+	_bank(5000, 5000, 5000)
+	_room(20)
+	var queue := _barracks.get_production_queue() as ProductionQueue
+	queue.auto_queue_unit_type = U.INFANTRY
+	queue.auto_queue_enabled = true
+	await wait(1.2)
+	expect(queue.queue.is_empty() and _stores() == [5000, 5000, 5000], "a building on Repeat bought %d by itself" % queue.queue.size())
 
 
 # --- Help ---

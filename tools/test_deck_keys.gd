@@ -1,5 +1,5 @@
 extends "res://tools/deck_fixture.gd"
-## Escape, P, B and F2 in a real match, sent through the viewport: each press
+## Escape, P, B, F2, plus and minus in a real match, sent through the viewport: each press
 ## of Back takes away one layer, from the building in hand to the pause menu,
 ## its Guide and its Settings. A finished match hears none of them.
 
@@ -15,6 +15,7 @@ func run_cases() -> void:
 	await _test_pause_layers()
 	await _test_guide()
 	await _test_pause_menu_fits()
+	await _test_speed()
 	await _test_after_the_end()
 
 
@@ -95,6 +96,24 @@ func _test_pause_menu_fits() -> void:
 		_button("ResumeButton").pressed.emit()
 		await frames(2)
 		expect(_playing(), "%s: Resume does not go on" % size)
+
+
+## Alone one may hurry; a match against somebody always runs at its own pace.
+func _test_speed() -> void:
+	Engine.time_scale = 1.0
+	await _key(KEY_EQUAL)
+	expect(Engine.time_scale == 2.0, "plus sets the speed to %s" % Engine.time_scale)
+	await _key(KEY_MINUS)
+	expect(Engine.time_scale == 1.0, "minus sets the speed to %s" % Engine.time_scale)
+	var session: Node = load("res://scripts/network/network_session.gd").new()
+	for side: Array in [[true, false], [false, true], [true, true]]:
+		session.online = side[0]
+		session.server_mode = side[1]
+		Engine.time_scale = 3.0
+		GameManager.game_speed = 3.0
+		session._physics_process(0.01)
+		expect(Engine.time_scale == 1.0 and GameManager.game_speed == 1.0, "online %s, server %s: the match runs at %s" % [side[0], side[1], Engine.time_scale])
+	session.free()
 
 
 func _test_after_the_end() -> void:

@@ -32,6 +32,8 @@ var _came: Dictionary[StringName, int] = {}
 var _goes: Dictionary[StringName, int] = {}
 ## News card -> the entry of NoticeRules it shows.
 var _told: Dictionary[StringName, Dictionary] = {}
+## News card -> until when it still catches the tap meant for the button it was.
+var _guarded: Dictionary[StringName, int] = {}
 
 
 func build() -> void:
@@ -74,8 +76,15 @@ func refresh(snapshot: Dictionary) -> void:
 	for id: StringName in NEWS:
 		var index: int = free.find(id)
 		var there: bool = index >= 0 and index < news.size()
-		cards[id].visible = there
-		if there:
+		if not there:
+			if cards[id].mouse_filter == MOUSE_FILTER_STOP and id in free:
+				_show(id, false)
+			else:
+				cards[id].hide()
+		else:
+			cards[id].show()
+			cards[id].inert = false
+			_goes.erase(id)
 			cards[id].caption = news[index]["text"]
 			cards[id].icon = CommandIcons.get_icon(news[index]["icon"])
 			cards[id].note = news[index].get("note", "")
@@ -98,8 +107,12 @@ func _let_tap(id: StringName, entry: Dictionary) -> void:
 	if _told.get(id, {}).get("key", "") != entry.get("key", ""):
 		_came[id] = now
 		cards[id].cancel_press()
+		if cards[id].mouse_filter == MOUSE_FILTER_STOP:
+			_guarded[id] = now + LEAVE_MSEC
+			cards[id].ignore_presses(LEAVE_MSEC)
 	_told[id] = entry
-	cards[id].mouse_filter = MOUSE_FILTER_STOP if (entry.get("action", Callable()) as Callable).is_valid() and now - _came.get(id, now) >= ARRIVE_MSEC else MOUSE_FILTER_IGNORE
+	var ready: bool = (entry.get("action", Callable()) as Callable).is_valid() and now - _came.get(id, now) >= ARRIVE_MSEC
+	cards[id].mouse_filter = MOUSE_FILTER_STOP if ready or now < _guarded.get(id, 0) else MOUSE_FILTER_IGNORE
 
 
 ## How many news fit beside a raid and the bell.
