@@ -569,7 +569,7 @@ func _draw() -> void:
 		_draw_text(badge, place, KingdomTheme.PARCHMENT if light else KingdomTheme.PAPER_INK, TEXT_MIN)
 	if plus and layout != Layout.CARD:
 		_draw_plus(Vector2(size.x - 8, 8), KingdomTheme.INK if light else MINT)
-	if dot:
+	if dot and not hushed:
 		draw_circle(Vector2(size.x - 9, 9), 5.0, KingdomTheme.INK, true, -1.0, true)
 		draw_circle(Vector2(size.x - 9, 9), 4.0, KingdomTheme.GOLD, true, -1.0, true)
 

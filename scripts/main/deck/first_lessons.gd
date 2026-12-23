@@ -16,8 +16,8 @@ const MIN_HURT := 2
 
 ## The lesson that fits now, {"id", "text", "target": the card to point at}, or {}.
 ## `facts`: hurt, squad_up, wake (seconds until the site wakes, INF when it does
-## not sleep), hold (seconds to hold it), answer {type, against, count}, train_open,
-## age_ready, age_name, age_brings, walkers ("3 cutters" or "").
+## not sleep), hold (seconds to hold it), bar (the open one), answer {type, against,
+## count}, age_ready (Age II can be paid), age_name, age_brings, walkers ("3 cutters" or "").
 static func next(facts: Dictionary, left: Array[String]) -> Dictionary:
 	for id: String in ALL:
 		if id in left:
@@ -44,12 +44,12 @@ static func tell(id: String, facts: Dictionary) -> Dictionary:
 				target = &"field:sacred"
 		ANSWER:
 			var answer: Dictionary = facts.get("answer", {})
-			if not answer.is_empty():
+			if not answer.is_empty() and facts.get("bar", &"") != &"train":
 				text = "They have %d %s. %s beat them. Look for the star in Train." % [answer["count"],
 					DeckWords.units(answer["against"], 1) if answer["count"] > 1 else DeckWords.unit(answer["against"], 1), DeckWords.units(answer["type"])]
 				target = &"pad:train"
 		AGE:
-			if facts.get("age_ready", false):
+			if facts.get("age_ready", false) and facts.get("bar", &"") != &"upgrades":
 				text = "You can pay for %s. Tap Age up. It brings %s." % [facts["age_name"], facts["age_brings"]]
 				target = &"town:age"
 		CAMP:

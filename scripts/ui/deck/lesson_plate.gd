@@ -5,7 +5,7 @@ extends DeckPanel
 ## line. Only the button takes touches. `snapshot["start"]`: text, button, quiet (no other gold).
 
 const BUTTON := &"start:done"
-const SKIP_ICON: Texture2D = preload("res://assets/ui/icons/close.svg")
+const SKIP_ICON: Texture2D = preload("res://assets/ui/icons/play.svg")
 const OK_ICON: Texture2D = preload("res://assets/ui/icons/check.svg")
 const HEIGHT := 48.0
 const BUTTON_WIDTH := 56.0

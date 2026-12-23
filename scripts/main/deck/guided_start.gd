@@ -302,7 +302,7 @@ func _is_busy() -> bool:
 func _facts(wanted: Array) -> Dictionary:
 	var facts: Dictionary = {"hurt": deck.snapshot.get("army", {}).get("hurt", 0), "squad_up": deck.snapshot.get("selection", {}).get("fighters", 0) > 0}
 	var age: Dictionary = deck.snapshot.get("upgrades", {}).get("age", {})
-	facts.merge({"age_ready": age.get("ready", false), "age_name": age.get("name", ""), "age_brings": age.get("brings", "")})
+	facts.merge({"bar": deck.bar_name, "age_ready": age.get("ready", false) and age.get("target", 0) == 2, "age_name": age.get("name", ""), "age_brings": " and ".join(str(age.get("brings", "")).rsplit(", ", true, 1))})
 	var site: Variant = main.game_map.sacred_site
 	if FirstLessons.SITE in wanted and is_instance_valid(site):
 		facts.merge({"wake": site.victory_wake_remaining(), "hold": SkirmishData.get_sacred_target(GameManager.get_match_mode())})
