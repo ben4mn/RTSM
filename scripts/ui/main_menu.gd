@@ -15,6 +15,8 @@ const MUTED := Color("bec9b8")
 const GOLD := Color("e8bf77")
 const TEAL := Color("b1ceb4")
 const BORDER := Color("617467")
+const SOLO_RECORDS := preload("res://scripts/managers/solo_records.gd")
+const MATCH_STORY := preload("res://scripts/main/match_story.gd")
 const DIFFICULTY_NAMES: Array[String] = ["Easy", "Medium", "Hard"]
 const DIFFICULTY_DESCRIPTIONS: Array[String] = ["Time to build. Light pressure.", "Regular raids. Balanced pressure.", "Early raids. Relentless pressure."]
 const MAP_TRAITS: Array[String] = ["Room to manoeuvre", "Control the crossings", "Find the side routes", "Raid around the lakes", "Contest the central gold"]
@@ -59,6 +61,8 @@ var _hero_art: Control
 var _home_actions: VBoxContainer
 var _home_intro: Label
 var _home_note: Label
+## Said once when the game closed before the results card opened.
+var _missed_result: String = ""
 var _new_game_button: Button
 var _resume_button: Button
 var _save_service: Node
@@ -128,6 +132,9 @@ func _ready() -> void:
 	_selected_population_limit = GameManager.selected_population_limit
 	_session = get_node_or_null("/root/NetworkSession")
 	_save_service = get_node_or_null("/root/SoloSave")
+	var missed: Dictionary = SOLO_RECORDS.take_unseen()
+	if not missed.is_empty():
+		_missed_result = "Last match: %s in %s" % ["victory" if missed.won else "defeat", MATCH_STORY.clock(missed.seconds)]
 	_build_interface()
 	if _save_service != null and _save_service.has_signal("save_changed"):
 		_save_service.connect("save_changed", _on_solo_save_changed)
@@ -315,8 +322,8 @@ func _refresh_resume() -> void:
 	var available: bool = _has_solo_save()
 	# A checkpoint from an older version cannot resume; say so once, here.
 	var outdated: bool = not available and _has_outdated_save()
-	_home_note.text = OUTDATED_SAVE_NOTE if outdated else HOME_NOTE
-	if outdated:
+	_home_note.text = OUTDATED_SAVE_NOTE if outdated else HOME_NOTE if _missed_result.is_empty() else _missed_result
+	if outdated or not _missed_result.is_empty():
 		_home_note.visible = true
 	_resume_button.visible = available
 	_new_game_button.text = "New solo" if available else "Play solo"
@@ -1201,7 +1208,7 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2, shell_top_cle
 	var compact: bool = _compact_layout
 	_page_title.visible = true
 	_home_intro.visible = not compact and not _has_solo_save()
-	_home_note.visible = not compact or (_has_outdated_save() and not _has_solo_save())
+	_home_note.visible = not compact or not _missed_result.is_empty() or (_has_outdated_save() and not _has_solo_save())
 	_home_eyebrow.visible = not compact
 	var margin: float = 12.0 if compact else 32.0
 	var available: Rect2 = _menu_frame_rect(_active_safe_area, margin, web_clearance)

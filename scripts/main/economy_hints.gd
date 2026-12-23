@@ -276,7 +276,7 @@ func _refresh_running_out(resource: String, workers: Array[Villager]) -> void:
 	var offer: WeakRef = weakref(next) if next != null else null
 	_running_out[resource] = {"text": text, "target": offer, "ran_out": bool(facts.ran_out), "idle_ids": idle_ids}
 	if next == null:
-		hud.call("show_notification", text, KingdomTheme.AMBER, 6.0, Callable(), 1)
+		hud.call("show_hint", text, KingdomTheme.AMBER)
 		return
 	hud.call("show_notification", text, KingdomTheme.AMBER, 8.0, show_next_patch.bind(resource, offer), 2,
 		func() -> bool: return _running_out.has(resource) and _running_out[resource].target == offer)

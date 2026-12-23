@@ -244,6 +244,7 @@ func _run_case(case_index: int) -> bool:
 		_write_case()
 		return false
 	_set_phase("result")
+	if main.has_node("MatchEnding"): main.get_node("MatchEnding").finish()
 	await _settle(35)
 	await _capture("90-result")
 	var result: Node = main.get_node_or_null("GameOverScreen")

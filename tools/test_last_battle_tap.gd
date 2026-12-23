@@ -85,6 +85,9 @@ func _check_battle() -> void:
 	await _until(shown + 960)
 	await _contact(rematch, false)
 	_expect(_actions.is_empty(), "holding through the deadline requested an action")
+	# Each tap during the guard asks for a short pause; the dimmed buttons light up after it.
+	await _until(Time.get_ticks_msec() + screen.TAP_PAUSE_MSEC + 60)
+	_expect(is_equal_approx(screen.rematch_button.self_modulate.a, 1.0), "Rematch still dimmed after the pause")
 	await _tap(rematch)
 	_expect(_actions == ["rematch"] and screen.rematch_button.disabled, "fresh tap must start exactly one rematch")
 	screen.free()

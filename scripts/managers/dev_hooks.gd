@@ -15,7 +15,7 @@ const DIFFICULTY_IDS: Dictionary = {"easy": 0, "medium": 1, "hard": 2}
 const MAP_IDS: Dictionary = {"open_plains": 0, "river_crossings": 1, "woodland_flanks": 2}
 const RESOURCES: Array[String] = ["food", "wood", "gold"]
 const UNDER_ATTACK_COOLDOWN: float = 10.0
-const COMMANDS: Array[String] = ["camera_to", "set_speed", "pause", "reveal_map", "give", "spawn", "age", "build", "screenshot_safe_ui", "perf", "motion", "order", "probe", "wildlife"]
+const COMMANDS: Array[String] = ["camera_to", "set_speed", "pause", "reveal_map", "give", "spawn", "age", "build", "screenshot_safe_ui", "conclude", "perf", "motion", "order", "probe", "wildlife"]
 ## Read-only commands that are polled often and stay out of the event log.
 const QUIET_COMMANDS: Array[String] = ["probe", "wildlife"]
 
@@ -841,6 +841,12 @@ func _unit_by_id(id: Variant) -> UnitBase:
 		return null
 	var node: Object = instance_from_id(int(id))
 	return node as UnitBase if is_instance_valid(node) and node is UnitBase else null
+
+
+func _cmd_conclude(_arguments: Array, named: Dictionary = {}) -> Dictionary:
+	## End the match at once, to look at its ending and results.
+	match_scene._conclude_match(clampi(int(named.get("winner", 0)), 0, 1), str(named.get("reason", "Sacred Site held for 5:00")))
+	return {"ok": true}
 
 
 func _cmd_screenshot_safe_ui(arguments: Array, named: Dictionary = {}) -> Dictionary:

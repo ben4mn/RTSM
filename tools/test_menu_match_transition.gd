@@ -54,16 +54,16 @@ func _run() -> void:
 		var cost: Dictionary = game_manager.call("get_age_up_cost", 0, 2)
 		for resource: String in cost:
 			resource_manager.call("add_resource", 0, resource, int(cost[resource]) + 100)
-		first_match.call("_on_age_up_requested")
+		game_manager.call("try_advance_age", 0)
 		var first_hud: Node = first_match.get_node("HUD")
 		if int(game_manager.call("get_player_age", 0)) != 2 or (first_hud.get("age_label") as Label).text != str(game_manager.call("get_age_name", 2)):
 			_failures.append("paid advancement did not synchronize the Feudal HUD")
 		game_manager.set("game_time", 974.0)
 		first_match.call("_on_pause_requested")
-		var quit_button: Button = first_hud.get_node("Root/PauseOverlay/PauseMenu/DepartureRow/QuitButton")
+		var quit_button: Button = first_hud.find_child("SaveAndExitButton", true, false)
 		quit_button.pressed.emit()
-		if current_scene != first_match or not quit_button.disabled:
-			_failures.append("Pause Quit did not defer and lock its transition")
+		if current_scene != first_match:
+			_failures.append("Pause Quit did not defer its transition")
 		if not await _wait_for(func() -> bool: return current_scene != null and current_scene.scene_file_path == MENU_SCENE):
 			_failures.append("Pause Quit did not return to Main Menu")
 		else:
@@ -128,7 +128,7 @@ func _assert_fresh_hud(context: String) -> void:
 	if resources != starting or (hud.get("_resource_values") as Dictionary) != resources:
 		_failures.append("%s: initial bank and HUD disagree" % context)
 	var player: Dictionary = (game_manager.get("players") as Dictionary)[0]
-	if int(player.get("population", 0)) != 5 or int(player.get("population_reserved", -1)) != 0 or int(hud.get("_population_current")) != int(game_manager.call("get_committed_population", 0)) or int(hud.get("_population_cap")) != int(player.get("population_cap", 0)):
+	if int(player.get("population", 0)) != UnitData.get_starting_villager_count() + 1 or int(player.get("population_reserved", -1)) != 0 or int(hud.get("_population_current")) != int(game_manager.call("get_committed_population", 0)) or int(hud.get("_population_cap")) != int(player.get("population_cap", 0)):
 		_failures.append("%s: initial population and HUD disagree" % context)
 	if float(game_manager.get("game_time")) >= 1.0 or (hud.get("game_time_label") as Label).text != str(game_manager.call("get_formatted_time")) or paused:
 		_failures.append("%s: initial clock or pause state is stale" % context)

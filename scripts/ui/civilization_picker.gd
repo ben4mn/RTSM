@@ -218,8 +218,7 @@ func select_civilization(id: int) -> void:
 	var action := ability[-1]
 	_ability_text.text = action.left(1).to_upper() + action.substr(1)
 	_research.text = "%s · %s · %s" % [tech.name, BuildingData.get_building_name(int(tech.building_type)), SkirmishData.AGE_NAMES[age]]
-	var research := str(tech.details).split(". ", true, 1)
-	_research_text.text = research[1] if research.size() == 2 and research[0].ends_with("unique technology") else str(tech.details)
+	_research_text.text = TechData.get_effect_line(str(tech.id))
 	_lore.text = definition.tagline
 	_lore_text.text = definition.description
 	_confirm.text = "Choose " + str(definition.name)

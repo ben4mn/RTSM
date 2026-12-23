@@ -78,7 +78,7 @@ func _run() -> void:
 		var button := (_hud.get("_research_container") as Control).get_node("ResearchButton_" + research_id) as Button
 		_expect(str(information.body).contains("Ready to research"), research_id + " Info reflects affordable readiness")
 		_expect(button.tooltip_text.contains(str(information.body)) and button.accessibility_name.contains("Ready to research"), research_id + " hover/accessibility reuse the inspected details")
-		_expect(not str(TechData.get_research_definition(research_id).get("details", "")).is_empty(), research_id + " has data-defined scope and timing details")
+		_expect(str(information.body).begins_with(TechData.get_effect_line(research_id, 0)), research_id + " Info starts with what the upgrade does")
 	await _capture("blacksmith-ready.png")
 	await _open_info("blacksmith-details.png")
 	_expect((_hud.get("_info_body") as Label).text.contains("Forge Weapons") and (_hud.get("_info_body") as Label).text.contains("Wheelbarrow"), "Blacksmith tap Info includes army and worker upgrades")

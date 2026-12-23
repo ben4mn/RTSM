@@ -107,6 +107,14 @@ var _stats: Array[Dictionary] = [
 # --- Match conclusion evidence ---
 var _victory_reason: String = "Landmark destroyed"
 var _game_over_shown: bool = false
+const MATCH_ENDING := preload("res://scripts/main/match_ending.gd")
+const MATCH_STORY := preload("res://scripts/main/match_story.gd")
+const SOLO_RECORDS := preload("res://scripts/managers/solo_records.gd")
+var _match_story: Node = null
+const FIGHT_REPORT := preload("res://scripts/main/fight_report.gd")
+## Null on a match server, which has nobody to tell.
+var _fight_report: Node = null
+var _fallen_town_center: BuildingBase = null
 # Set only on the fresh Main instance created from a solo result.
 var _rematch_settings: Dictionary = {}
 var _next_game_settings: Dictionary = {}
@@ -266,7 +274,8 @@ func _on_game_state_changed(state: int) -> void:
 	var is_modal: bool = state == GameManager.GameState.PAUSED or state == GameManager.GameState.GAME_OVER or state == GameManager.GameState.MENU
 	# The browser's Updates / Full screen buttons stay hidden while paused in a
 	# match: the pause card is the only surface (updates are unsafe mid-match).
-	WEB_SHELL_BRIDGE.set_controls_visible(is_modal and state != GameManager.GameState.PAUSED)
+	# After a match they wait for the results card.
+	WEB_SHELL_BRIDGE.set_controls_visible(state == GameManager.GameState.MENU)
 	if state == GameManager.GameState.PAUSED:
 		SoloSave.save_current("pause")
 	elif state == GameManager.GameState.GAME_OVER and not NetworkSession.is_network_match():
@@ -723,7 +732,7 @@ func _set_guided_stage(new_stage: GuidedOpeningStage) -> void:
 			hud.set_guided_military_shortcuts_visible(false)
 			hud.set_pending_military_shortcut(false)
 			_clear_guidance_state()
-			hud.show_notification(
+			hud.show_hint(
 				"Opening complete. Tap for optional army, counter, recovery and Sacred lessons. Also available in Pause.",
 				Color(0.68, 0.86, 1.0),
 				12.0,
@@ -1241,6 +1250,19 @@ func _on_problem_report_requested() -> void:
 	KingdomTheme.apply_primary(dialog.get_ok_button())
 	var report_size: Vector2 = get_viewport().get_visible_rect().size - Vector2(32, 64)
 	dialog.popup_centered(Vector2i(minf(460, report_size.x), minf(230, report_size.y)))
+
+
+func _on_surrender_requested() -> void:
+	if NetworkSession.is_client():
+		# The server ends the match for both, like any other result.
+		if not NetworkSession.send_command("surrender"):
+			hud.show_notification("Not sent · check connection", KingdomTheme.AMBER)
+		_on_resume_requested()
+		return
+	if GameManager.current_state not in [GameManager.GameState.PLAYING, GameManager.GameState.PAUSED]:
+		return
+	_on_resume_requested()
+	_conclude_match(1, "Surrender")
 
 
 func _on_quit_to_menu_requested() -> void:
@@ -1772,6 +1794,7 @@ func _spawn_unit(
 	# Track unit death.
 	unit.unit_died.connect(_on_unit_died.bind(player_id))
 	unit.attack_landed.connect(_on_unit_attack_landed)
+	unit.damage_received.connect(_on_unit_damaged)
 
 	# Under-attack detection for player units.
 	if player_id == 0:
@@ -1790,6 +1813,11 @@ func _spawn_unit(
 	return unit
 
 
+func _on_unit_damaged(unit: UnitBase, _hp_loss: float) -> void:
+	if _fight_report != null:
+		_fight_report.note_hit(unit)
+
+
 func _on_unit_attack_landed(attacker: UnitBase, defender: UnitBase, hp_loss: float, _counter_bonus: float) -> void:
 	# Only real lethal impacts observed by the victim's side become a lesson.
 	# A final score or a hidden enemy never supplies a guessed killer.
@@ -1799,6 +1827,8 @@ func _on_unit_attack_landed(attacker: UnitBase, defender: UnitBase, hp_loss: flo
 		return
 	if attacker.player_owner not in [0, 1] or defender.player_owner not in [0, 1]:
 		return
+	if _fight_report != null:
+		_fight_report.note_kill(attacker, defender)
 	if attacker.unit_type not in BATTLE_RECEIPTS_SCRIPT.CORE_TYPES or defender.unit_type not in BATTLE_RECEIPTS_SCRIPT.CORE_TYPES:
 		return
 	var observed: bool = is_instance_valid(game_map) and game_map.is_entity_visible_to_player(attacker, defender.player_owner)
@@ -2041,6 +2071,10 @@ func _on_unit_died(unit: UnitBase, player_id: int) -> void:
 	var enemy_id: int = 1 if player_id == 0 else 0
 	_stats[enemy_id]["units_killed"] += 1
 	if player_id == 0:
+		_match_story.consider_best_unit(unit)
+	if _fight_report != null:
+		_fight_report.note_death(unit)
+	if player_id == 0:
 		if unit.get("wildlife_hit") == true:
 			if hud != null:
 				hud.show_notification("A boar killed a Villager", KingdomTheme.RUST, 4.0)
@@ -2184,7 +2218,7 @@ func _on_building_constructed(building: BuildingBase, player_id: int) -> void:
 		if building.building_type == BuildingData.BuildingType.HOUSE and not _milestone_first_house:
 			_milestone_first_house = true
 			if not hud.is_guidance_on_screen():
-				hud.show_notification("Milestone: First House complete.", KingdomTheme.PARCHMENT)
+				hud.show_hint("Milestone: First House complete.")
 		if building.building_type in [
 			BuildingData.BuildingType.BARRACKS,
 			BuildingData.BuildingType.ARCHERY_RANGE,
@@ -2223,6 +2257,7 @@ func _on_building_destroyed(building: BuildingBase, player_id: int, tile_pos: Ve
 				has_tc = true
 				break
 		if not has_tc:
+			_fallen_town_center = building
 			var winner_id: int = 1 if player_id == 0 else 0
 			_conclude_match(winner_id, "%s destroyed" % building.building_name)
 
@@ -3261,6 +3296,9 @@ func _register_match_extensions() -> void:
 	FarmPlots.install(self)  # Round 2 E: finite Farms, reseed, auto-reseed
 	EmergencyLevy.install(self)
 	FoundationRescue.install(self)
+	_match_story = MATCH_STORY.install(self)
+	if not NetworkSession.server_mode:
+		_fight_report = FIGHT_REPORT.install(self)
 	TouchEconomy.install(self)  # H: back to work, housing warning, TC idle mark, farm ring
 
 
@@ -3363,6 +3401,7 @@ func _setup_hud() -> void:
 	hud.pause_requested.connect(_on_pause_requested)
 	hud.resume_requested.connect(_on_resume_requested)
 	hud.quit_to_menu_requested.connect(_on_quit_to_menu_requested)
+	hud.surrender_requested.connect(_on_surrender_requested)
 	if hud.has_signal("save_and_exit_requested"):
 		hud.save_and_exit_requested.connect(_on_quit_to_menu_requested)
 	if hud.has_method("set_save_status"):
@@ -3831,14 +3870,14 @@ func _announce_age_reached(player_id: int, new_age: int) -> void:
 		return
 	_update_population_display()
 	if new_age == GameManager.MAX_AGE:
-		var final_age_copy: String = "%s is the final age. Siege breaks bases; guard Sacred with a fighter to win." if GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD else "%s is the final age. Siege breaks bases; holding Sacred wins."
-		hud.show_notification(final_age_copy % age_name, Color(1.0, 0.85, 0.2), 8.0)
+		var final_age_copy: String = "%s is the final age. Siege breaks bases. Guard Sacred with a fighter to win." if GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD else "%s is the final age. Siege breaks bases. Holding Sacred wins."
+		hud.show_hint(final_age_copy % age_name, Color(1.0, 0.85, 0.2), 8.0)
 	if new_age >= 2 and not _milestone_first_age_up:
 		_milestone_first_age_up = true
 		# The age ceremony banner already marks this moment; a milestone toast
 		# would only repeat it.
 		if hud.get_node_or_null(ResearchEffects.AGE_CEREMONY_SCRIPT.NODE_NAME) == null and not hud.is_guidance_on_screen():
-			hud.show_notification("Milestone: First Age Up reached.", Color(1.0, 0.9, 0.45))
+			hud.show_hint("Milestone: First Age Up reached.", Color(1.0, 0.9, 0.45))
 	_update_progression_hint()
 
 
@@ -4769,6 +4808,8 @@ func _show_game_over() -> void:
 	if _game_over_shown:
 		return
 	_game_over_shown = true
+	if _placement_active:
+		_cancel_placement()
 	_match_learning.stop()
 	hud.set_match_learning_active(false)
 	_clear_guidance_state()
@@ -4779,10 +4820,6 @@ func _show_game_over() -> void:
 			break
 
 	var is_victory: bool = winner_id == 0
-	var game_over_scene := preload("res://scenes/ui/game_over_screen.tscn")
-	var game_over: CanvasLayer = game_over_scene.instantiate()
-	add_child(game_over)
-
 	var stats: Dictionary = {
 		"match_mode": GameManager.get_match_mode(),
 		"match_mode_name": SkirmishData.get_mode_name(GameManager.get_match_mode()),
@@ -4818,26 +4855,61 @@ func _show_game_over() -> void:
 		"battle": _battle_receipts.get_summary(0),
 		"player_civilization": GameManager.get_player_civilization(0),
 		"opponent_civilization": GameManager.get_player_civilization(1),
+		"facts": _match_story.summary(),
 	}
-	match_summary_diagnostics = stats.duplicate(true)
-	match_summary_diagnostics["winner_id"] = winner_id
-	match_summary_diagnostics["is_victory"] = is_victory
 	var rematch: Dictionary = _solo_rematch_settings()
 	if not rematch.is_empty():
+		stats["difficulty"] = int(rematch.selected_difficulty)
+		stats["record"] = SOLO_RECORDS.finish(is_victory, GameManager.game_time, int(rematch.selected_difficulty), GameManager.get_match_mode())
+	match_summary_diagnostics = stats.duplicate(true)
+	get_tree().paused = true
+	if winner_id < 0 or NetworkSession.server_mode:
+		_show_result_card(stats, rematch)
+		return
+	var ending: CanvasLayer = MATCH_ENDING.new()
+	ending.name = "MatchEnding"
+	add_child(ending)
+	ending.finished.connect(func() -> void: _show_result_card(stats, rematch, ending.was_tapped_lately()), CONNECT_ONE_SHOT)
+	ending.play(self, _ending_scene(winner_id))
+
+
+func _show_result_card(stats: Dictionary, rematch: Dictionary, after_tap: bool = false) -> void:
+	var game_over: CanvasLayer = preload("res://scenes/ui/game_over_screen.tscn").instantiate()
+	add_child(game_over)
+	WEB_SHELL_BRIDGE.set_controls_visible(true)
+	game_over.restart_requested.connect(_on_restart)
+	game_over.main_menu_requested.connect(_on_main_menu)
+	game_over.problem_report_requested.connect(_on_problem_report_requested)
+	if not rematch.is_empty():
+		SOLO_RECORDS.mark_seen()
 		# Do not replace the scene until the releasing contact has unwound.
 		game_over.rematch_requested.connect(_start_solo_rematch.bind(game_over, rematch), CONNECT_DEFERRED)
-	if is_victory:
+		game_over.harder_requested.connect(func() -> void: _start_solo_rematch(game_over, rematch, true), CONNECT_DEFERRED)
+	game_over.opened_by_tap = after_tap
+	if bool(stats.is_victory):
 		game_over.show_victory(stats)
 	else:
 		game_over.show_defeat(stats)
 
-	# Connect restart and main menu.
-	if game_over.has_signal("restart_requested"):
-		game_over.restart_requested.connect(_on_restart)
-	if game_over.has_signal("main_menu_requested"):
-		game_over.main_menu_requested.connect(_on_main_menu)
-	if game_over.has_signal("problem_report_requested"):
-		game_over.problem_report_requested.connect(_on_problem_report_requested)
+
+## What the last seconds show, and where.
+func _ending_scene(winner_id: int) -> Dictionary:
+	var victory: bool = winner_id == 0
+	var rival: String = CivilizationData.get_civilization_name(GameManager.get_player_civilization(1))
+	var scene: Dictionary = {"victory": victory, "winner_id": winner_id, "title": "Victory" if victory else "Defeat", "line": _victory_reason, "place": Vector2.INF, "fallen": null, "sacred": false}
+	if "Sacred" in _victory_reason and is_instance_valid(game_map.sacred_site):
+		scene.sacred = true
+		scene.place = game_map.sacred_site.global_position
+		scene.line = "The Sacred Site is yours" if victory else "The %s hold the Sacred Site" % rival
+	elif "Town Center" in _victory_reason:
+		var loser_id: int = 1 - winner_id
+		# Online, the replica may still stand when the result arrives.
+		scene.fallen = _fallen_town_center if is_instance_valid(_fallen_town_center) else _match_story.find_town_center(loser_id)
+		scene.place = scene.fallen.global_position if scene.fallen != null else _match_story.town_center_places[loser_id]
+		scene.line = "The %s Town Center has fallen" % rival.trim_suffix("s") if victory else "Your Town Center has fallen"
+	elif _victory_reason == "Surrender":
+		scene.line = "The %s surrendered" % rival if victory else "You surrendered"
+	return scene
 
 
 func _format_duration_seconds(duration: float) -> String:
@@ -4896,10 +4968,14 @@ func _solo_rematch_settings() -> Dictionary:
 	}
 
 
-func _start_solo_rematch(result: CanvasLayer, settings: Dictionary) -> void:
+func _start_solo_rematch(result: CanvasLayer, settings: Dictionary, harder: bool = false) -> void:
 	if settings != _solo_rematch_settings() or SoloSave.has_save() or SoloSave.has_outdated_save():
 		result.rematch_unavailable()
 		return
+	if harder:
+		settings = settings.duplicate()
+		settings.selected_difficulty = mini(int(settings.selected_difficulty) + 1, 2)
+		settings.selected_map_seed = -1
 	var scene: PackedScene = load("res://scenes/main/main.tscn")
 	var fresh: Node = scene.instantiate() if scene != null else null
 	if fresh != null:

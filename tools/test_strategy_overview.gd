@@ -275,7 +275,7 @@ func _check_info_page(overview: StrategyOverview, production: bool) -> void:
 	_expect(scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_AUTO, "expanded details must scroll when narrow")
 	var text: String = _visible_detail_text(overview)
 	if production:
-		_expect(text.contains("Villager") and text.contains("%dF" % int(UnitData.get_unit_cost(UnitData.UnitType.VILLAGER).food)) and text.contains("Unarmed") and text.contains("vision") and text.contains("Training:") and text.contains("Queue: Villager ×1") and text.contains("Rally:"), "producer Info omits roles, cost, blockers, paid queue or rally: " + text)
+		_expect(text.contains("Villager") and text.contains("%dF" % int(UnitData.get_unit_cost(UnitData.UnitType.VILLAGER).food)) and text.contains("Gathers and builds") and text.contains("Sees far") and text.contains("Training:") and text.contains("Queue: Villager ×1") and text.contains("Rally:"), "producer Info omits roles, cost, blockers, paid queue or rally: " + text)
 	else:
 		_expect(text.contains("recovering") and text.contains("Population") and text.contains("Visible berry food") and text.contains("permanent Farms"), "worker Info omits recovery, population or observed food stock")
 	for line: Label in overview.get("_detail_lines"):
