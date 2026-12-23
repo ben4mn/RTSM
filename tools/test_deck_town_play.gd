@@ -161,6 +161,16 @@ func _test_danger() -> void:
 	for worker: Villager in sent:
 		_expect(not _town.moves.is_dangerous(worker.gather_target.global_position), "he was sent beside the enemy")
 	_expect(_jobs()["wood"] > before["wood"] or _deck.line_shown().contains("No safe"), "either a safe grove or a word: %s" % _deck.line_shown())
+	# He who stands beside the enemy would run first, so he goes last.
+	var near: Villager = _workers()[0]
+	var stood: Vector2 = near.global_position
+	var load_before: int = near.carried_amount
+	near.carried_amount = 0
+	_expect(not _town.moves._describe([near] as Array[Villager], goal.global_position)[0]["heavy"], "away from the enemy he may go at once")
+	near.global_position = enemy.global_position
+	_expect(_town.moves._describe([near] as Array[Villager], goal.global_position)[0]["heavy"], "beside the enemy he is chosen last")
+	near.global_position = stood
+	near.carried_amount = load_before
 	enemy.global_position = _town.moves._home() + Vector2(60, 0)
 	_expect(_town.moves._places("gold")["danger"], "enemies at the door count as danger for every job")
 	_main._player_units[1].erase(enemy)
