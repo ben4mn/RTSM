@@ -50,7 +50,7 @@ static func describe(status: Dictionary) -> Dictionary:
 		"contested":
 			note = "Fight"
 		"capturing":
-			note = "Taking" if owner == 0 else "Theirs"
+			note = "Taking" if owner == 0 else "They take"
 			ring = float(status.get("capture_progress", 0.0))
 		"neutralizing":
 			note = "Losing" if owner == 0 else "Taking"

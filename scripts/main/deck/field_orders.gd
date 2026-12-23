@@ -191,7 +191,11 @@ func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 			raids.append(_name_place(front["position"], true))
 	raids = raids.filter(func(raid: Dictionary) -> bool: return not main._battlefield_feedback._is_on_screen(raid["place"]))
 	for raid: Dictionary in raids:
-		raid["enemies"] = enemies.filter(func(enemy: UnitBase) -> bool: return tiles_between(enemy.global_position, raid["place"]) <= RAID_TILES).size()
+		var near: Array[UnitBase] = enemies.filter(func(enemy: UnitBase) -> bool: return tiles_between(enemy.global_position, raid["place"]) <= RAID_TILES)
+		raid["enemies"] = near.size()
+		# The edge of a battle you watch is no news.
+		raid["watched"] = raid["soldiers"] and near.any(func(enemy: UnitBase) -> bool: return orders.is_in_view(enemy.global_position))
+	raids = raids.filter(func(raid: Dictionary) -> bool: return not raid["watched"])
 	raids.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a["rank"] != b["rank"]:
 			return a["rank"] < b["rank"]
@@ -217,14 +221,14 @@ func _name_place(place: Vector2, soldiers: bool) -> Dictionary:
 		if far <= (RAID_TILES if soldiers else TOWN_TILES) and (nearest < 0 or far < tiles_between(towns[nearest].global_position, place)):
 			nearest = index
 	if nearest >= 0:
-		return {"key": "raid:%d" % towns[nearest].get_instance_id(), "rank": 0, "place": place, "where": "at " + town_name(nearest),
+		return {"key": "raid:%d" % towns[nearest].get_instance_id(), "rank": 0, "place": place, "soldiers": soldiers, "where": "at " + town_name(nearest),
 			"view": place + (towns[nearest].global_position - place).limit_length(LEAN)}
 	if not soldiers:
-		return {"key": "raid:villagers", "rank": 1, "place": place, "where": "at your workers"}
+		return {"key": "raid:villagers", "rank": 1, "place": place, "soldiers": false, "where": "at your workers"}
 	var site: Node2D = main.game_map.sacred_site
 	if is_instance_valid(site) and tiles_between(site.global_position, place) <= SITE_TILES:
-		return {"key": "raid:site", "rank": 2, "place": place, "where": "at the Site"}
-	return {"key": "raid:army", "rank": 3, "place": place, "where": "at your army"}
+		return {"key": "raid:site", "rank": 2, "place": place, "soldiers": true, "where": "at the Site"}
+	return {"key": "raid:army", "rank": 3, "place": place, "soldiers": true, "where": "at your army"}
 
 
 static func town_name(index: int) -> String:
