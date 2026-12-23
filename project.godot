@@ -162,6 +162,10 @@ camera_right={
 
 pointing/emulate_touch_from_mouse=true
 
+[pocket]
+
+deck_enabled=true
+
 [rendering]
 
 renderer/rendering_method="mobile"

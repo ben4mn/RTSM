@@ -2,6 +2,9 @@ extends Node2D
 ## Main game scene controller.
 ## Wires together the map, units, buildings, HUD, build menu, fog of war, and AI.
 
+## A building or villager of the local player was hit there.
+signal home_attacked(place: Vector2)
+
 const WEB_SHELL_BRIDGE := preload("res://scripts/ui/web_shell_bridge.gd")
 const GROUP_ORDER_PLANNER := preload("res://scripts/main/group_order_planner.gd")
 const ATTACK_MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
@@ -15,6 +18,8 @@ var _worker_order_undo: RefCounted = WORKER_ORDER_UNDO.new()
 ## See docs/round2_contracts.md; streams register in _register_match_extensions().
 const MATCH_EXTENSIONS := preload("res://scripts/main/match_extensions.gd")
 var ext: RefCounted = MATCH_EXTENSIONS.new()
+## Carries out what the touch deck asks; null while the deck is off.
+var deck_orders: DeckOrders = null
 var _network_worker_undo: Dictionary = {}
 var _network_worker_undo_until: int = 0
 var _last_network_worker_undo_result: int = 0
@@ -1147,6 +1152,8 @@ func _handle_escape() -> void:
 	if game_map.selection_mgr.touch_area_selection_armed:
 		game_map.selection_mgr.set_touch_area_selection_armed(false)
 		return
+	if deck_orders != null and deck_orders.back():
+		return
 	if not game_map.selection_mgr.selected.is_empty():
 		game_map.selection_mgr.deselect_all()
 		return
@@ -2086,6 +2093,8 @@ func _on_player_unit_damaged(unit: UnitBase, _hp_loss: float) -> void:
 		return  # A boar bite is not a raid; WildlifeDirector warns about the boar.
 	_match_learning.observe_damage(unit, GameManager.game_time)
 	_show_under_attack_alert(UnitData.get_unit_name(unit.unit_type, unit.player_owner), unit.global_position)
+	if unit is Villager:
+		home_attacked.emit(unit.global_position)
 
 
 func _on_player_unit_navigation_failed(unit: UnitBase, _target_position: Vector2) -> void:
@@ -2110,6 +2119,7 @@ func _on_player_unit_navigation_failed(unit: UnitBase, _target_position: Vector2
 
 func _on_player_building_damaged(building: BuildingBase, _hp_loss: int) -> void:
 	_show_under_attack_alert(building.building_name, building.global_position)
+	home_attacked.emit(building.global_position)
 
 
 func _show_under_attack_alert(target_name: String, world_position: Vector2) -> void:
@@ -2288,7 +2298,8 @@ func _on_selection_changed(selected_units: Array[Node2D]) -> void:
 		_selection_has_fighters = selected_fighters > 0
 		if lost_last_fighter:
 			_clear_armed_unit_commands(false)
-		if not cleanup or lost_last_fighter:
+		var from_deck: bool = deck_orders != null and deck_orders.is_ordering()
+		if (not cleanup or lost_last_fighter) and not (from_deck and game_map.selection_mgr.keep_touch_for_new_pick()):
 			game_map.selection_mgr.cancel_touch_gesture(true)
 		hud.set_selection_context_revision(_selection_context_revision, cleanup, _selection_has_fighters)
 	if selected_units.is_empty():
@@ -3314,6 +3325,7 @@ func _on_research_completed(player_id: int, research_id: String) -> void:
 # =========================================================================
 
 func _setup_hud() -> void:
+	hud.install_deck()
 	hud.set_match_population_limit(GameManager.get_player_population_limit(0))
 	# Find the build menu inside the HUD (if nested) or create reference.
 	_build_menu = hud.get_node_or_null("BuildMenu")
@@ -3403,6 +3415,10 @@ func _setup_hud() -> void:
 	add_child(strategy)
 	strategy.worker_allocation_accepted.connect(_on_player_gather_accepted)
 	strategy.setup(self, hud, game_map)
+	if hud.deck != null:
+		deck_orders = DeckOrders.new()
+		add_child(deck_orders)
+		deck_orders.setup(self, hud.deck)
 
 
 func _get_visible_learning_enemies() -> Array:

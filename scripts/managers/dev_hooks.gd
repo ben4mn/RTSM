@@ -324,6 +324,9 @@ func snapshot() -> Dictionary:
 			"touch": placement.uses_touch_input(), "ghost": rect_list.call(placement.get_ghost_footprint_screen_rect()),
 			"build": rect_list.call((card as PlacementGhostCard).get_build_button_rect()), "cancel": rect_list.call((card as PlacementGhostCard).get_cancel_button_rect()),
 			"repeat": (card as PlacementGhostCard).is_repeat_visible()}
+	var deck: ControlDeck = match_scene.hud.get("deck") as ControlDeck
+	if deck != null:
+		state["deck"] = {"bar": String(deck.bar_name), "line": deck.line_shown(), "undo": deck.undo.newest_label(), "cards": deck.describe()}
 	if GameManager.current_state == GameManager.GameState.GAME_OVER:
 		state["result"] = {"winner": winner, "reason": str(match_scene.get("_victory_reason"))}
 	return state

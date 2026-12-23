@@ -1,0 +1,156 @@
+class_name DeckOrders
+extends Node
+## The deck's link to the match: registers a handler for every area and hands
+## the deck fresh numbers 5 times a second and right after every order.
+
+const STRATEGY := preload("res://scripts/managers/strategy_controller.gd")
+const REFRESH_SECONDS := 0.2
+
+var handlers: Dictionary[StringName, DeckHandler] = {}
+
+var _main: Node2D
+var _deck: ControlDeck
+var _elapsed: float = 0.0
+var _ordering: bool = false
+
+
+func setup(main: Node2D, deck: ControlDeck) -> void:
+	name = "DeckOrders"
+	_main = main
+	_deck = deck
+	add_handler(&"pad", PadOrders.new())
+	add_handler(&"army", ArmyOrders.new())
+	add_handler(&"train", TrainOrders.new())
+	add_handler(&"build", BuildOrders.new())
+	add_handler(&"town", TownOrders.new())
+	add_handler(&"upgrades", UpgradeOrders.new())
+	add_handler(&"building", BuildingOrders.new())
+	_main.game_map.selection_mgr.selection_changed.connect(_on_selection_changed)
+	_main.game_map.selection_mgr.deck_owns_point = _deck.owns_point
+	refresh()
+
+
+## One area, one handler. A second one for the same area takes its place.
+func add_handler(area: StringName, handler: DeckHandler) -> void:
+	handlers[area] = handler
+	handler.setup(_main, _deck, self)
+	_deck.register_handler(area, _carry_out.bind(handler))
+
+
+## True while an order from the deck runs. A finger on the map keeps its tap
+## through a pick made on the deck: it is an order for the newly picked.
+func is_ordering() -> bool:
+	return _ordering
+
+
+func refresh() -> void:
+	_elapsed = 0.0
+	_deck.refresh(build_snapshot())
+
+
+## X, Back and Escape. One step: a lit card or an armed mode, then the bar,
+## then what is picked. False when there was nothing to go back from.
+func back() -> bool:
+	var went: bool = _go_back()
+	if went:
+		refresh()
+	return went
+
+
+## The numbers every panel draws from:
+##   resources {food, wood, gold}    workers {food, wood, gold, idle, build, moving, recovering}
+##   population, population_cap      with what is in training; the cap from Homes
+##   population_limit                the most this match allows
+##   age 1-3    idle    fighters     (fighters without Scouts)
+##   selection {kind: "" | "units" | "building" | "resource" | "other", count,
+##              fighters, workers, types {UnitType: count}, node: the building or null}
+##   placing    a building is being placed by hand
+##   online     this match is played over the network
+##   holds      long presses are switched on in Settings
+## Handlers add keys of their own, named after their area.
+func build_snapshot() -> Dictionary:
+	var workers: Dictionary = {"food": 0, "wood": 0, "gold": 0, "idle": 0, "build": 0, "moving": 0, "recovering": 0}
+	var fighters: int = 0
+	for entry: Variant in _main._player_units[0]:
+		if not is_instance_valid(entry):
+			continue
+		if entry is Villager:
+			if entry.current_state != UnitBase.State.DEAD:
+				workers[STRATEGY._worker_source(entry)] += 1
+		elif _main._is_live_owned_fighter(entry):
+			fighters += 1
+	var snapshot: Dictionary = {
+		"resources": ResourceManager.get_all_resources(0), "workers": workers, "idle": workers["idle"], "fighters": fighters,
+		"population": GameManager.get_committed_population(0), "population_cap": int(GameManager.players.get(0, {}).get("population_cap", 0)),
+		"population_limit": GameManager.get_player_population_limit(0), "age": GameManager.get_player_age(0),
+		"selection": _describe_selection(), "placing": _main._placement_active,
+		"online": NetworkSession.is_network_match(), "holds": GameManager.hold_shortcuts_enabled,
+	}
+	for handler: DeckHandler in handlers.values():
+		handler.add_to_snapshot(snapshot)
+	return snapshot
+
+
+func _process(delta: float) -> void:
+	_elapsed += delta / maxf(0.01, Engine.time_scale)
+	if _elapsed < REFRESH_SECONDS:
+		return
+	var started: int = Time.get_ticks_usec() if PerfProbe.on else 0
+	for handler: DeckHandler in handlers.values():
+		handler.tick()
+	refresh()
+	if PerfProbe.on:
+		PerfProbe.add(&"deck.refresh", started)
+
+
+func _carry_out(id: StringName, args: Dictionary, handler: DeckHandler) -> void:
+	if GameManager.current_state != GameManager.GameState.PLAYING:
+		return
+	_ordering = true
+	handler.handle(id, args)
+	_ordering = false
+	if args["kind"] != &"drag_move":
+		refresh()
+
+
+func _go_back() -> bool:
+	if _main._placement_active:
+		_main._cancel_placement()
+		return true
+	for handler: DeckHandler in handlers.values():
+		if handler.back():
+			return true
+	if _deck.back():
+		return true
+	if _main.game_map.selection_mgr.selected.is_empty():
+		return false
+	_main._deselect_from_hud()
+	return true
+
+
+func _on_selection_changed(selected: Array[Node2D]) -> void:
+	for handler: DeckHandler in handlers.values():
+		handler.on_selection(selected)
+	if not _ordering:
+		refresh()
+
+
+func _describe_selection() -> Dictionary:
+	var picked: Dictionary = {"kind": "", "count": 0, "fighters": 0, "workers": 0, "types": {}, "node": null}
+	for node: Variant in _main.game_map.selection_mgr.selected:
+		if not is_instance_valid(node):
+			continue
+		picked["count"] += 1
+		if node is UnitBase:
+			picked["kind"] = "units"
+			picked["types"][node.unit_type] = int(picked["types"].get(node.unit_type, 0)) + 1
+			if node is Villager:
+				picked["workers"] += 1
+			elif _main._is_live_owned_fighter(node):
+				picked["fighters"] += 1
+		elif node is BuildingBase:
+			picked["kind"] = "building"
+			picked["node"] = node
+		else:
+			picked["kind"] = "resource" if node is ResourceNode else "other"
+	return picked

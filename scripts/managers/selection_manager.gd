@@ -182,6 +182,9 @@ const TAP_TRAIL_MAX_PX := 48.0
 ## Dev A/B switch (PocketDev cmd('probe', {legacy_pick: true})): the pre-G1
 ## picking against the current drawn position only. Never set in play.
 static var legacy_picking: bool = false
+## (point) -> bool: a touch there belongs to the deck. It is no part of what
+## another finger is doing on the map.
+var deck_owns_point: Callable = Callable()
 
 
 func arm_building_rally(building: BuildingBase) -> bool:
@@ -346,7 +349,7 @@ func _input(event: InputEvent) -> void:
 		var new_touch := event as InputEventScreenTouch
 		# This only cancels existing world intent. It never admits a GUI finger
 		# into world selection or camera ownership.
-		if not _active_touch_indices.is_empty() and not _active_touch_indices.has(new_touch.index):
+		if not _active_touch_indices.is_empty() and not _active_touch_indices.has(new_touch.index) and not (deck_owns_point.is_valid() and deck_owns_point.call(new_touch.position)):
 			_touch_pan_gesture = true
 			_cancel_pending_touch_hold()
 	# HUD controls can consume a finger release before unhandled input. Keep
@@ -1211,6 +1214,16 @@ func is_selection_cleanup() -> bool:
 
 ## A replacement retains the old clear-selection command reset, while observers
 ## see the completed army once instead of every intermediate one-unit addition.
+## A pick made on the deck while a finger is on the map: that finger's tap is
+## an order for the new pick, so only the unit it began on is forgotten.
+## False when no finger is there.
+func keep_touch_for_new_pick() -> bool:
+	if _active_touch_indices.is_empty():
+		return false
+	_touch_press_unit = null
+	return true
+
+
 func is_selection_replacement() -> bool:
 	return _emitting_selection_replacement
 

@@ -338,6 +338,9 @@ var _command_dock: Panel = null
 var _worker_idle_button: Button = null
 var _world_safe_rect := Rect2()
 
+## The touch controls; null while `pocket/deck_enabled` is off or without a match.
+var deck: ControlDeck = null
+
 # MCP-readable diagnostics for phone layout checks.
 @export var mobile_layout_diagnostics: Dictionary = {}
 @export var mobile_layout_profiles: Dictionary = {}
@@ -406,6 +409,13 @@ func _ready() -> void:
 	refresh_match_state()
 	_apply_mobile_layout_for_current_viewport()
 	_refresh_touch_target_diagnostics()
+
+
+## Called once by the match, before anything else uses the HUD.
+func install_deck() -> void:
+	if deck == null and HudDeck.is_enabled():
+		deck = HudDeck.install(self)
+		_apply_mobile_layout_for_current_viewport()
 
 
 func _notification(what: int) -> void:
@@ -1265,6 +1275,8 @@ func set_ui_modal_state(state: int) -> void:
 		build_menu_button.text = "Build"
 		build_menu_toggled.emit(false)
 	_toggle_pause_overlay(paused)
+	if deck != null and paused:
+		deck.cancel_presses()
 	_set_gameplay_ui_interactable(not paused)
 	if not paused:
 		_update_age_display()
@@ -1329,6 +1341,8 @@ func get_hold_safe_rect() -> Rect2:
 	var card_top: float = safe.position.y
 	if is_instance_valid(top_bar) and top_bar.is_visible_in_tree():
 		card_top = maxf(card_top, top_bar.get_global_rect().end.y + 8.0)
+	if deck != null and not deck.geometry.is_empty():
+		card_top = HudDeck.notice_area(deck).position.y
 	card_top = minf(card_top, safe.end.y)
 	return Rect2(Vector2(safe.position.x, card_top), Vector2(safe.size.x, safe.end.y - card_top))
 
@@ -1338,6 +1352,9 @@ func _guidance_width(safe_width: float, lessons: bool) -> float:
 
 
 func get_response_column_width(safe_width: float) -> float:
+	if deck != null:
+		var area: Rect2 = HudDeck.notice_area(deck)
+		return minf(MOBILE_NOTIFICATION_MAX_WIDTH, area.size.x - _guidance_width(area.size.x, true) - 24.0)
 	# Keep the bell out of the widest lesson even as guidance hides or returns.
 	# Two edge insets and the gap between the two columns each take eight pixels.
 	var available := safe_width - _guidance_width(safe_width, true) - 24.0
@@ -1375,6 +1392,8 @@ func get_world_occlusion_rects() -> Array[Rect2]:
 		for bounds: Rect2 in build_menu_panel.call("get_hold_occlusion_rects"):
 			if bounds.has_area() and not obstacles.has(bounds):
 				obstacles.append(bounds)
+	if deck != null:
+		obstacles.append_array(deck.get_occlusion_rects())
 	if _strategy_overview:
 		obstacles.append_array(_strategy_overview.get_visible_bounds())
 	var battlefield: Node = get_node_or_null("Root/BattlefieldFeedback")
@@ -2278,13 +2297,17 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 	var side_button_size := Vector2(metrics["side_button_width"], metrics["side_button_height"])
 	build_menu_button.custom_minimum_size = side_button_size
 
+	if deck != null:
+		deck.apply_layout(safe_area)
+	var notice_area: Rect2 = safe_area if deck == null else HudDeck.notice_area(deck)
+	var notice_top: float = metrics["safe_top"] + MOBILE_TOP_RAIL_HEIGHT + 8.0 if deck == null else notice_area.position.y
 	if _progression_hint_panel:
-		var hint_width: float = _guidance_width(safe_area.size.x, _match_learning_active)
-		var hint_left: float = safe_area.end.x - 8.0 - hint_width
+		var hint_width: float = _guidance_width(notice_area.size.x, _match_learning_active)
+		var hint_left: float = notice_area.end.x - 8.0 - hint_width
 		var hint_right: float = hint_left + hint_width
 		_progression_hint_panel.offset_left = hint_left - viewport_size.x * 0.5
 		_progression_hint_panel.offset_right = hint_right - viewport_size.x * 0.5
-		_progression_hint_panel.offset_top = metrics["safe_top"] + MOBILE_TOP_RAIL_HEIGHT + 8.0
+		_progression_hint_panel.offset_top = notice_top
 		_progression_hint_panel.offset_bottom = _progression_hint_panel.offset_top + MOBILE_GUIDANCE_HEIGHT
 		metrics["guidance_left"] = hint_left
 		metrics["guidance_right"] = hint_right
@@ -2293,20 +2316,20 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 		if _notification_container:
 			# Alerts own the left column (Undo, RAID cards, the bell shortcut);
 			# toasts have their own centred lane, clear of it and of the guide.
-			var alert_left: float = safe_pos.x + 8.0
-			var alert_right: float = alert_left + minf(MOBILE_NOTIFICATION_MAX_WIDTH, safe_area.size.x * 0.34)
+			var alert_left: float = notice_area.position.x + 8.0
+			var alert_right: float = alert_left + minf(MOBILE_NOTIFICATION_MAX_WIDTH, notice_area.size.x * 0.34)
 			var toast_left: float = alert_right + 8.0
 			if _worker_undo_button:
 				# Undo normally heads the alert column. While raid cards hold that
 				# spot it steps beside them, and toasts start after it.
 				var undo_left: float = alert_right + 8.0 if _battlefield_alerts_active else alert_left
-				_worker_undo_button.position = Vector2(undo_left, metrics["safe_top"] + MOBILE_TOP_RAIL_HEIGHT + 8.0)
+				_worker_undo_button.position = Vector2(undo_left, notice_top)
 				_worker_undo_button.size = Vector2(128, 48)
 				if _battlefield_alerts_active and _worker_undo_button.visible:
 					# Named refunds can make Undo wider than its 128px minimum.
 					toast_left = undo_left + _worker_undo_button.size.x + 8.0
 			var guidance_rect := Rect2(Vector2(hint_left, _progression_hint_panel.offset_top), Vector2(hint_width, MOBILE_GUIDANCE_HEIGHT)) if _progression_hint_panel.visible else Rect2()
-			_notification_container.place(safe_area, metrics["safe_top"] + MOBILE_TOP_RAIL_HEIGHT + 8.0, toast_left, guidance_rect)
+			_notification_container.place(notice_area, notice_top, toast_left, guidance_rect)
 			var toast_rect := Rect2(_notification_container.position, Vector2(_notification_container.size.x, ToastLane.ACTION_HEIGHT + 4.0))
 			metrics["notification_left"] = toast_rect.position.x
 			metrics["notification_right"] = toast_rect.end.x
@@ -2355,6 +2378,8 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 		metrics["sacred_bottom"] = _sacred_site_panel.offset_bottom
 
 	_refresh_selection_type_chips()
+	if deck != null:
+		HudDeck.arrange(self, deck)
 	if not OS.has_feature("production"):
 		metrics["safe_area_source"] = _safe_area_diagnostics.duplicate(true)
 		mobile_layout_diagnostics = metrics
@@ -2887,7 +2912,9 @@ func close_build_menu() -> void:
 
 ## I2: the Economy sheet's Build tile opens the same menu as the Build button.
 func open_build_menu() -> void:
-	if not _build_menu_open:
+	if deck != null:
+		deck.open_bar(&"build")
+	elif not _build_menu_open:
 		_on_build_menu_pressed()
 
 
@@ -4870,6 +4897,9 @@ func _context_action_information(action_id: String) -> Dictionary:
 func _on_build_menu_pressed() -> void:
 	if _ui_modal_state == UIModalState.PAUSE_MENU:
 		return
+	if deck != null:
+		deck.toggle_bar(&"build")
+		return
 	AudioManager.play_ui("button_click")
 	_build_menu_open = !_build_menu_open
 	build_menu_toggled.emit(_build_menu_open)
@@ -5076,6 +5106,16 @@ func _screen_to_minimap_local(screen_pos: Vector2) -> Vector2:
 	if screen_pos.x >= 0.0 and screen_pos.y >= 0.0 and screen_pos.x <= minimap_rect.size.x and screen_pos.y <= minimap_rect.size.y:
 		return screen_pos
 	return local_from_global
+
+
+## The place on the map under a point of the minimap; INF outside it.
+func get_minimap_world(point: Vector2) -> Vector2:
+	var game_map: Node = get_node_or_null("../GameMap")
+	var rect: Rect2 = minimap_rect.get_global_rect()
+	if game_map == null or not minimap_rect.is_visible_in_tree() or not rect.has_point(point):
+		return Vector2.INF
+	var share: Vector2 = (point - rect.position) / rect.size
+	return game_map.call("tile_to_world", Vector2i(share * Vector2(MapData.MAP_WIDTH, MapData.MAP_HEIGHT)))
 
 
 func _handle_minimap_click(local_pos: Vector2) -> void:
@@ -5961,6 +6001,8 @@ func set_world_context_rect(bounds: Rect2) -> void:
 
 
 func _set_secondary_surface(surface: SecondarySurface, preserve_queue_scroll: bool = false, keep_hold: bool = false, counter_role: int = -1) -> void:
+	if deck != null and surface not in [SecondarySurface.NONE, SecondarySurface.INFO, SecondarySurface.HELP, SecondarySurface.WORLD_CONTEXT]:
+		return
 	var modal_inspection: bool = (surface == SecondarySurface.INFO and (_active_hold_component != null or _info_from_build_menu) and _ui_modal_state == UIModalState.BUILD_MENU) or (surface == SecondarySurface.HELP and _ui_modal_state == UIModalState.PAUSE_MENU)
 	if surface != SecondarySurface.NONE and (_placement_mode_active or (_ui_modal_state != UIModalState.NONE and not modal_inspection)):
 		return
@@ -6766,6 +6808,9 @@ var _action_undo_until: int = 0
 
 
 func show_action_undo(label: String, seconds: float, callback: Callable) -> void:
+	if deck != null:
+		deck.undo.push(label, seconds, callback)
+		return
 	_action_undo = callback
 	_action_undo_label = label
 	_action_undo_until = Time.get_ticks_msec() + int(seconds * 1000.0)
@@ -6794,6 +6839,14 @@ func _on_undo_button_pressed() -> void:
 
 func set_worker_order_undo(status: Dictionary) -> void:
 	var new_id: int = int(status.get("id", 0))
+	if deck != null:
+		var count: int = int(status.get("count", 0))
+		if new_id <= 0 or count <= 0:
+			deck.undo.remove(&"workers")
+		elif new_id != _worker_undo_id:
+			deck.undo.push("%d moved" % count, float(status.get("remaining_ms", 0)) / 1000.0, worker_order_undo_requested.emit.bind(new_id), &"workers")
+		_worker_undo_id = new_id
+		return
 	if new_id > 0 and new_id != _worker_undo_id:
 		# A newer worker order replaces a placement's Undo.
 		_action_undo = Callable()

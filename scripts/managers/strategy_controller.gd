@@ -132,7 +132,7 @@ func _own_workers(owner: int = 0) -> Array[Villager]:
 	return workers
 
 
-func _worker_source(worker: Villager) -> String:
+static func _worker_source(worker: Villager) -> String:
 	if bool(worker.get_meta("network_recovering", worker.is_auto_recovering())):
 		return "recovering"
 	if bool(worker.get_meta("network_building", worker.has_active_build_order())):
