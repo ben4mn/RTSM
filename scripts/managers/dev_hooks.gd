@@ -73,6 +73,7 @@ static func menu_ready(menu: Node) -> void:
 	GameManager.selected_difficulty = int(DIFFICULTY_IDS.get(str(_params.get("difficulty", "")).to_lower(), GameManager.selected_difficulty))
 	GameManager.selected_map_archetype = int(MAP_IDS.get(str(_params.get("map", "")).to_lower(), GameManager.selected_map_archetype))
 	GameManager.selected_map_seed = maxi(-1, int(seed_text)) if seed_text.is_valid_int() else -1
+	GameManager.selected_rival = maxi(0, ["", "wolf", "mason"].find(str(_params.get("rival", "")).to_lower()))
 	if str(_params.get("pop", "")).is_valid_int():
 		GameManager.selected_population_limit = SkirmishData.normalize_population_limit(int(_params["pop"]))
 	if str(_params.get("skip_tutorial", "")) == "1":
@@ -119,7 +120,7 @@ static func _on_js_call(arguments: Array) -> void:
 	var result: Variant = {"error": "no active match"}
 	var op: String = str(arguments[0])
 	if op == "help":
-		result = {"commands": COMMANDS, "params": ["dev", "autostart", "civ", "opp", "map", "difficulty", "seed", "speed", "pop", "skip_tutorial"]}
+		result = {"commands": COMMANDS, "params": ["dev", "autostart", "civ", "opp", "map", "difficulty", "rival", "seed", "speed", "pop", "skip_tutorial"]}
 	elif is_instance_valid(_active):
 		match op:
 			"state": result = _active.snapshot()
@@ -153,6 +154,7 @@ func bind(target_match: Node) -> void:
 
 func watch_ai(controller: AIController, player_id: int) -> void:
 	controller.ai_war_horn.connect(func(_from: Vector2) -> void: log_event("war_horn", {"player": player_id}))
+	controller.ai_last_charge.connect(func() -> void: log_event("last_charge", {"player": player_id}))
 	controller.ai_attack_launched.connect(func(units: Array, target: Vector2) -> void:
 		totals[player_id].attacks_launched += 1
 		log_event("attack_started", {"player": player_id, "units": units.size(), "tile": _tile_of(target)})

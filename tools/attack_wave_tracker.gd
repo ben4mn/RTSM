@@ -25,9 +25,15 @@ func _on_launched(units: Array, target: Vector2, controller: AIController) -> vo
 		if is_instance_valid(unit):
 			members.append(weakref(unit))
 	var enemy_home: Vector2 = controller._tile_to_world(controller._get_symmetric_enemy_spawn_tile())
-	var record: Dictionary = {"player": controller.player_id, "t": snappedf(GameManager.game_time, 0.1), "size": members.size(), "arrivals": []}
+	var record: Dictionary = {"player": controller.player_id, "t": snappedf(GameManager.game_time, 0.1), "size": members.size(), "arrivals": [],
+		"defenders": _fighters(controller.enemy_id), "army": _fighters(controller.player_id)}
 	waves.append(record)
 	_live.append({"record": record, "members": members, "target": target, "home": controller._base_position, "enemy_home": enemy_home})
+
+
+func _fighters(player: int) -> int:
+	return get_parent()._player_units[player].filter(func(unit: Variant) -> bool:
+		return is_instance_valid(unit) and not unit is Villager and (unit as UnitBase).unit_type != UnitData.UnitType.SCOUT and (unit as UnitBase).current_state != UnitBase.State.DEAD).size()
 
 
 func _process(_delta: float) -> void:
@@ -67,6 +73,6 @@ func rows() -> Array[Dictionary]:
 	for record: Dictionary in waves:
 		var arrivals: Array = record.arrivals
 		var first: float = float(arrivals.min()) if not arrivals.is_empty() else -1.0
-		result.append({"player": record.player, "t": record.t, "size": record.size, "reached": arrivals.size(), "first_arrival_after": first,
+		result.append({"player": record.player, "t": record.t, "size": record.size, "army": record.army, "defenders": record.defenders, "reached": arrivals.size(), "first_arrival_after": first,
 			"together": arrivals.filter(func(at: float) -> bool: return at - first <= TOGETHER_SECONDS).size()})
 	return result

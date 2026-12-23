@@ -13,12 +13,15 @@ const PENDING_ATTACK_MARCH := preload("res://scripts/main/pending_attack_march.g
 const ARMY_MUSTER := preload("res://scripts/ai/army_muster.gd")
 const RAID_ANSWER := preload("res://scripts/ai/raid_answer.gd")
 const SHRINE_SQUAD := preload("res://scripts/ai/shrine_squad.gd")
+const RIVAL_PLAN := preload("res://scripts/ai/rival_plan.gd")
+const LAST_STAND := preload("res://scripts/ai/last_stand.gd")
 
 signal ai_wants_to_build(building_type: int, tile_pos: Vector2i, is_rebuild: bool)
 signal ai_wants_to_train(building: Node, unit_type: int)
 signal ai_wants_to_age_up()
 signal ai_attack_launched(units: Array, target_pos: Vector2)
 signal ai_war_horn(from: Vector2)  # the army set off from here and is about ten seconds away
+signal ai_last_charge()
 
 # ── Difficulty ───────────────────────────────────────────────────────────
 enum Difficulty { EASY, MEDIUM, HARD }
@@ -56,6 +59,8 @@ var _attack_wave_units: Array = []
 var _muster := ARMY_MUSTER.new(self)
 var _raid_answer := RAID_ANSWER.new(self)
 var _shrine := SHRINE_SQUAD.new(self)
+var _plan := RIVAL_PLAN.new(self)
+var _last_stand := LAST_STAND.new(self)
 var _attack_wave_target_position: Vector2 = Vector2(-1, -1)
 var _attack_wave_target_ref: WeakRef = null
 var _attack_wave_best_distance: float = INF
@@ -1634,7 +1639,7 @@ func _check_building_construction() -> void:
 			)
 		return
 	var target_counts: Dictionary = _get_target_building_counts(age)
-	var build_order: Array = _get_build_order(age)
+	var build_order: Array = _plan.arrange(_get_build_order(age))
 
 	for b_type in build_order:
 		if _needs_compact_worker_recovery() and not _is_recovery_building(b_type):
@@ -1914,8 +1919,8 @@ func _check_military_production() -> void:
 	if difficulty == Difficulty.EASY and not _uses_compact_population_policy() and not _is_under_pressure and military_count + queued_military_count >= EASY_ARMY_CAP:
 		return  # Round 2 E: Easy stays beatable for a new player.
 	var early_cap: int = 4 if difficulty == Difficulty.HARD and not _uses_compact_population_policy() else 3
-	if GameManager.get_player_age(player_id) <= 1 and not _is_under_pressure and military_count >= early_cap:
-		return  # In the Dark Age, cap military production
+	if not _is_under_pressure and military_count >= _plan.soldier_cap(early_cap):
+		return
 
 	var resources: Dictionary = ResourceManager.get_all_resources(player_id)
 	var training_plan: Array = _get_military_training_plan(resources)
@@ -2094,14 +2099,14 @@ func _check_age_up() -> void:
 
 func _get_age_up_target_time(target_age: int) -> float:
 	if target_age == 3 and not _uses_compact_population_policy():
-		return CASTLE_TARGET_TIMES.get(difficulty, 470.0)
+		return _plan.value("castle_at", CASTLE_TARGET_TIMES.get(difficulty, 470.0))
 	if target_age != 2:
 		return INF
-	return AGE_UP_TARGET_TIMES.get(difficulty, 180.0)
+	return _plan.value("feudal_at", AGE_UP_TARGET_TIMES.get(difficulty, 180.0))
 
 
 func _get_min_villagers_for_age_up(target_age: int) -> int:
-	var by_age: Dictionary = AGE_UP_MIN_VILLAGERS.get(difficulty, {})
+	var by_age: Dictionary = _plan.value("age_villagers", AGE_UP_MIN_VILLAGERS.get(difficulty, {}))
 	var fallback: int = 5 if target_age == 2 else 8
 	var minimum: int = int(by_age.get(target_age, fallback))
 	if _uses_compact_population_policy():
@@ -2111,7 +2116,7 @@ func _get_min_villagers_for_age_up(target_age: int) -> int:
 
 
 func _get_min_military_for_age_up(target_age: int) -> int:
-	var by_age: Dictionary = AGE_UP_MIN_MILITARY.get(difficulty, {})
+	var by_age: Dictionary = _plan.value("age_soldiers", AGE_UP_MIN_MILITARY.get(difficulty, {}))
 	var fallback: int = 1 if target_age == 2 else 5
 	var minimum: int = int(by_age.get(target_age, fallback))
 	if target_age == 3 and _uses_strategy_opening() and get_opening_strategy() == "castle_priority" and not _is_under_pressure:
@@ -2148,6 +2153,7 @@ func _uses_strategy_opening() -> bool:
 
 func get_opening_strategy() -> String:
 	if not _uses_strategy_opening(): return "adaptive"
+	if _plan.is_active(): return RIVAL_PLAN.OPENINGS[_plan.id]
 	var match_seed: int = GameManager.selected_map_seed
 	if is_instance_valid(game_map) and "map_seed" in game_map: match_seed = int(game_map.get("map_seed"))
 	var identity: int = match_seed ^ (player_id * 104729) ^ (GameManager.get_player_civilization(player_id) * 13007)
@@ -2194,7 +2200,7 @@ func _get_feudal_farm_capacity_target() -> int:
 
 
 func _get_attack_threshold() -> int:
-	var threshold: int = int(ARMY_ATTACK_THRESHOLDS.get(difficulty, 8))
+	var threshold: int = int(_plan.value("first_wave", ARMY_ATTACK_THRESHOLDS.get(difficulty, 8)))
 	if _uses_compact_population_policy():
 		threshold = mini(threshold, clampi(int(GameManager.get_player_population_limit(player_id) / 16), 2, 3))
 		if _uses_easy_learning_policy():
@@ -2203,9 +2209,9 @@ func _get_attack_threshold() -> int:
 		# Round 2 E: after the first wave, wait for a real army; in Castle the
 		# army masses to CASTLE_WAVE_THRESHOLDS (E2), never above the room the
 		# villager target leaves under the population limit.
-		threshold = int(LATER_WAVE_THRESHOLDS.get(difficulty, 20))
+		threshold = int(_plan.value("later_wave", LATER_WAVE_THRESHOLDS.get(difficulty, 20)))
 		if GameManager.get_player_age(player_id) >= 3:
-			threshold = int(CASTLE_WAVE_THRESHOLDS.get(difficulty, 28))
+			threshold = int(_plan.value("castle_wave", CASTLE_WAVE_THRESHOLDS.get(difficulty, 28)))
 		var room: int = GameManager.get_player_population_limit(player_id) - _get_target_villager_count() - 4
 		threshold = mini(threshold, maxi(4, room))
 	return threshold
@@ -2228,12 +2234,12 @@ func _get_target_villager_count() -> int:
 		return mini(economy_target, target)
 	# Round 2 E: Dark Age target, then the mature target from Feudal, plus a
 	# Castle bonus; never more than MAX_VILLAGER_SHARE of the population limit.
-	var base_target: int = VILLAGER_TARGETS.get(difficulty, 16)
+	var base_target: int = _plan.value("villagers_dark", VILLAGER_TARGETS.get(difficulty, 16))
 	var age: int = GameManager.get_player_age(player_id)
 	if age >= 2:
-		base_target = int(MATURE_VILLAGER_TARGETS.get(difficulty, 32))
+		base_target = int(_plan.value("villagers_feudal", MATURE_VILLAGER_TARGETS.get(difficulty, 32)))
 	if age >= 3:
-		base_target += int(CASTLE_VILLAGER_BONUS.get(difficulty, 0))
+		base_target += int(_plan.value("villagers_castle", CASTLE_VILLAGER_BONUS.get(difficulty, 0)))
 	var limit: int = GameManager.get_player_population_limit(player_id)
 	base_target = mini(base_target, maxi(10, int(float(limit) * MAX_VILLAGER_SHARE)))
 	if _is_under_pressure:
@@ -2347,7 +2353,7 @@ func _apply_scale_building_targets(targets: Dictionary, age: int, villagers: int
 	## Round 2 E: Town Centers, production buildings and camps grow with the
 	## economy so dozens of villagers have somewhere to spend.
 	var town_centers: int = 1
-	var delay: float = float(SECOND_TC_DELAYS.get(difficulty, -1.0))
+	var delay: float = float(_plan.value("second_tc_delay", SECOND_TC_DELAYS.get(difficulty, -1.0)))
 	if delay >= 0.0 and _feudal_reached_at >= 0.0 and _game_time >= _feudal_reached_at + delay:
 		town_centers = 2
 	if age >= 3 and difficulty == Difficulty.HARD and villagers >= 28:
@@ -2358,6 +2364,7 @@ func _apply_scale_building_targets(targets: Dictionary, age: int, villagers: int
 		town_centers = clampi(_town_center_count, 1, town_centers)
 	targets[BuildingData.BuildingType.TOWN_CENTER] = mini(town_centers, BuildingData.get_max_count(BuildingData.BuildingType.TOWN_CENTER))
 	if age >= 2:
+		targets[BuildingData.BuildingType.WATCH_TOWER] = maxi(int(targets[BuildingData.BuildingType.WATCH_TOWER]), int(_plan.value("towers", 0)))
 		# Round 2 E2: enough production to spend a 35-40 villager income on a
 		# massing army (two of each line by about 20 villagers, three in Castle).
 		var lines: int = 1
@@ -2580,7 +2587,7 @@ func _get_scale_training_plan(plan: Array) -> Array:
 		if total >= 10:
 			wanted_siege = 2
 		if total >= 24:
-			wanted_siege = 4
+			wanted_siege = int(_plan.value("siege", 4))
 	if siege < wanted_siege:
 		ranked.push_front(UnitData.UnitType.SIEGE)
 	return ranked
@@ -3885,7 +3892,7 @@ func _check_attack_or_defend() -> void:
 	# map objectives and offense. This prevents armies from marching away while
 	# production, population, or drop-off infrastructure is being dismantled.
 	var defense_threats: Array = _find_defense_threats()
-	if _raid_answer.try_strike(defense_threats):
+	if _last_stand.tick() or _raid_answer.try_strike(defense_threats):
 		return
 	# Round 2 E2: a raid that the soldiers already at home can answer does not
 	# recall a field army (a lone rider used to pull 30 soldiers back home).
@@ -4008,11 +4015,9 @@ func _check_attack_or_defend() -> void:
 	if not _uses_compact_population_policy():
 		# Round 2 E: first fights at about 4-6 minutes, with a real squad.
 		match difficulty:
-			Difficulty.EASY: force_attack_time = 420.0
-			Difficulty.MEDIUM: force_attack_time = 300.0
-			Difficulty.HARD: force_attack_time = 255.0
-		match difficulty:
-			Difficulty.EASY: force_attack_time = EASY_FIRST_ATTACK_SECONDS  # K: Easy's first push waits for 14:00.
+			Difficulty.EASY: force_attack_time = EASY_FIRST_ATTACK_SECONDS
+			Difficulty.MEDIUM: force_attack_time = _plan.value("first_attack_at", 300.0)
+			Difficulty.HARD: force_attack_time = _plan.value("first_attack_at", 255.0)
 		# Round 2 E2: the threshold measures the whole army (guards, healers and
 		# shrine pickets included); the free field army then marches. Healing
 		# soldiers above HEAL_JOIN_RATIO rejoin for the push.
@@ -4023,7 +4028,7 @@ func _check_attack_or_defend() -> void:
 		if army_size > _mass_peak:
 			_mass_peak = army_size
 			_mass_peak_time = _game_time
-		if _has_launched_field_attack and army_size >= maxi(6, ceili(float(threshold) * 0.7)) and _game_time - _mass_peak_time >= MASS_STALL_SECONDS:
+		if _has_launched_field_attack and army_size >= maxi(6, ceili(float(threshold) * 0.7)) and _game_time - _mass_peak_time >= float(_plan.value("stall_seconds", MASS_STALL_SECONDS)):
 			force_attack = true
 		if army_size >= threshold:
 			force_attack = true
@@ -4610,7 +4615,7 @@ func _get_base_reserve_units(military: Array) -> Array:
 	candidates.sort_custom(func(a: UnitBase, b: UnitBase) -> bool:
 		return a.global_position.distance_to(_base_position) < b.global_position.distance_to(_base_position)
 	)
-	var reserve_count: int = int(BASE_DEFENSE_RESERVES.get(difficulty, 2))
+	var reserve_count: int = int(_plan.value("home_guard", BASE_DEFENSE_RESERVES.get(difficulty, 2)))
 	if _uses_compact_population_policy():
 		# Keep the first three field fighters together. A permanent home guard is
 		# useful once the force can still launch its normal packet without it.
