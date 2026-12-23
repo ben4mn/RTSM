@@ -62,6 +62,7 @@ func _fill_the_town(title: String) -> void:
 		worst = maxf(worst, walks_after[index] - walks_before[index])
 	print("[METRIC] %s: %d placed, median walk %.1f -> %.1f tiles, worst single way +%.1f, slowest tap %.1f ms" %
 		[title, placed, _median(walks_before), _median(walks_after), worst, slowest / 1000.0])
+	await _measure_open_bar(title)
 	expect(placed == TAPS.size(), "%s: %d of %d taps built" % [title, placed, TAPS.size()])
 	expect(sources.size() - shut.size() >= reached_before, "%s: %d sources cannot be reached any more" % [title, reached_before - sources.size() + shut.size()])
 	expect(_median(walks_after) <= _median(walks_before) + 0.01, "%s: the median walk grew" % title)
@@ -91,3 +92,28 @@ static func _median(values: Array[float]) -> float:
 	var sorted: Array[float] = values.duplicate()
 	sorted.sort()
 	return sorted[sorted.size() / 2]
+
+
+## The plan for the Camp runs once a second while the bar is open, a refresh five times.
+func _measure_open_bar(title: String) -> void:
+	var extra: Array[Villager] = []
+	for index: int in 60:
+		var worker: Villager = main._spawn_unit(UnitData.UnitType.VILLAGER, 0, tc.global_position + Vector2(200 + index * 3, 160))
+		var source: Node2D = map.get_nearest_resource_node(["wood", "gold", "food"][index % 3], worker.global_position, 0, worker)
+		if source != null:
+			worker.command_gather(source)
+		extra.append(worker)
+	main.deck_orders._deck.open_bar(&"build")
+	var started: int = Time.get_ticks_usec()
+	for turn: int in 10:
+		_orders.sites.camp_plan()
+	var plan: float = float(Time.get_ticks_usec() - started) / 10000.0
+	main.deck_orders.refresh()
+	started = Time.get_ticks_usec()
+	for turn: int in 20:
+		main.deck_orders.refresh()
+	print("[METRIC] %s, Build open, %d villagers: Camp plan %.2f ms, refresh %.2f ms" % [title, own_villagers().size(), plan, float(Time.get_ticks_usec() - started) / 20000.0])
+	expect(plan < 25.0, "%s: planning a Camp costs %.1f ms" % [title, plan])
+	for worker: Villager in extra:
+		main._player_units[0].erase(worker)
+		worker.free()
