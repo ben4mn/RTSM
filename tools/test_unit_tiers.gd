@@ -79,7 +79,7 @@ func _check_data() -> void:
 	var archer: int = UnitData.UnitType.ARCHER
 	var cavalry: int = UnitData.UnitType.CAVALRY
 	var base_infantry: Dictionary = UnitData.UNITS[infantry]
-	check(_stats(infantry, 0) == [int(base_infantry.hp), int(base_infantry.damage), int(base_infantry.armor)] and UnitData.get_unit_name(infantry, 0) == "Warrior" and not UnitData.get_unit_stats(infantry, 0).has("tier"), "an unresearched line reads its base data")
+	check(_stats(infantry, 0) == [int(base_infantry.hp), int(base_infantry.damage), int(base_infantry.armor)] and UnitData.get_kingdom_name(infantry, 0) == "Warrior" and not UnitData.get_unit_stats(infantry, 0).has("tier"), "an unresearched line reads its base data")
 	# Ratios relative to the base line, so the spec numbers hold at either scale.
 	for entry: Array in [[infantry, 2, [120, 16, 4], [150, 19, 5], [60, 8, 2], [75, 10, 3]], [infantry, 3, [120, 16, 4], [190, 23, 6], [60, 8, 2], [95, 12, 3]], [archer, 2, [80, 18, 0], [104, 25, 0], [40, 9, 0], [52, 13, 0]], [cavalry, 2, [160, 20, 2], [210, 25, 4], [80, 10, 1], [105, 13, 2]]]:
 		var overlay: Dictionary = UnitData.UNIT_TIERS[entry[0]][entry[1]]
@@ -121,7 +121,7 @@ func _check_upgrade() -> void:
 	check(wounded.max_hp == float(upgraded[0]) and is_equal_approx(wounded.hp, round(wounded.max_hp * 0.5)), "a wounded unit keeps its HP ratio (%.0f/%.0f)" % [wounded.hp, wounded.max_hp])
 	var badge: Sprite2D = veteran.get_node_or_null("TierBadge") as Sprite2D
 	check(badge != null and badge.visible and badge.texture != null and badge.texture.resource_path == str(UnitData.TIER_ICONS[2]), "upgraded units wear the tier-2 chevron")
-	check(UnitData.get_unit_name(infantry, 0) == "Man-at-Arms" and UnitData.get_unit_name(infantry, 1) == "Warrior", "the line is renamed for its owner only")
+	check(UnitData.get_kingdom_name(infantry, 0) == "Man-at-Arms" and UnitData.get_kingdom_name(infantry, 1) == "Warrior", "the line is renamed for its owner only")
 	check(enemy.max_hp == float(_stats(infantry, 1)[0]) and enemy.get_node_or_null("TierBadge") == null and enemy.max_hp < veteran.max_hp, "the opponent's Warriors are untouched")
 	var recruit: UnitBase = _unit(infantry, 0, Vector2(88, 0))
 	check(recruit.max_hp == float(upgraded[0]) and recruit.hp == recruit.max_hp and recruit.damage == float(upgraded[1]) and recruit.get_node_or_null("TierBadge") != null, "new recruits arrive at the researched tier with a chevron")
@@ -133,14 +133,14 @@ func _check_upgrade() -> void:
 	GameManager.players[0]["age"] = 3
 	wounded.hp = 1.0
 	check(GameManager.try_research(0, barracks, "champion"), "Champion completes (instant fixture path)")
-	check(UnitData.get_unit_tier(infantry, 0) == 3 and UnitData.get_unit_name(infantry, 0) == "Champion" and veteran.max_hp == float(_stats(infantry, 0, 3)[0]) and wounded.hp >= 1.0, "the third tier upgrades the same units again and never kills a survivor")
+	check(UnitData.get_unit_tier(infantry, 0) == 3 and UnitData.get_kingdom_name(infantry, 0) == "Champion" and veteran.max_hp == float(_stats(infantry, 0, 3)[0]) and wounded.hp >= 1.0, "the third tier upgrades the same units again and never kills a survivor")
 	check((veteran.get_node("TierBadge") as Sprite2D).texture.resource_path == str(UnitData.TIER_ICONS[3]), "and swaps in the tier-3 chevrons")
 	check(_tier_events == [[0, infantry, 2], [0, infantry, 3]], "one event per tier: " + str(_tier_events))
 	# The other lines.
 	var archer: UnitBase = _unit(UnitData.UnitType.ARCHER, 0, Vector2(0, 40))
 	var rider: UnitBase = _unit(UnitData.UnitType.CAVALRY, 0, Vector2(0, 64))
 	check(GameManager.try_research(0, _building(BuildingData.BuildingType.ARCHERY_RANGE, Vector2i(8, 0)), "crossbowman") and GameManager.try_research(0, _building(BuildingData.BuildingType.STABLE, Vector2i(-8, 0)), "knight"), "Crossbowman and Knight research at their own buildings")
-	check(archer.max_hp == float(_stats(UnitData.UnitType.ARCHER, 0, 2)[0]) and UnitData.get_unit_name(UnitData.UnitType.ARCHER, 0) == "Crossbowman" and rider.armor == float(_stats(UnitData.UnitType.CAVALRY, 0, 2)[2]) and UnitData.get_unit_name(UnitData.UnitType.CAVALRY, 0) == "Chevalier II", "archers and cavalry upgrade as their own lines")
+	check(archer.max_hp == float(_stats(UnitData.UnitType.ARCHER, 0, 2)[0]) and UnitData.get_kingdom_name(UnitData.UnitType.ARCHER, 0) == "Crossbowman" and rider.armor == float(_stats(UnitData.UnitType.CAVALRY, 0, 2)[2]) and UnitData.get_kingdom_name(UnitData.UnitType.CAVALRY, 0) == "Chevalier II", "archers and cavalry upgrade as their own lines")
 	check(not GameManager.try_research(0, barracks, "knight") and UnitData.get_unit_tier(UnitData.UnitType.SCOUT, 0) == 1, "line upgrades belong to their building and their line")
 
 
@@ -156,8 +156,8 @@ func _check_civilization_and_client() -> void:
 	check(str(tiered.name) == "Longbow II" and int(tiered.hp) == int(round(int(longbow_base.hp) * 1.3)) and int(tiered.attack_range) == int(longbow_base.attack_range), "a civilization unit keeps its name, with the tier applied on its own stats: %s %d" % [tiered.name, tiered.hp])
 	check(longbow.get_node_or_null("TierBadge") != null and (longbow.get_node("TierBadge") as Sprite2D).visible, "the client shows the opponent's chevron")
 	check(GameManager.get_player_age(1) == 3 and main._player_buildings[1][0].get_node_or_null("AgeBanner") != null, "and the banner of a visible enemy Town Center")
-	check(UnitData.get_unit_counter_name(UnitData.UnitType.INFANTRY, 1) == "Chevaliers", "counter copy names the French base line: " + UnitData.get_unit_counter_name(UnitData.UnitType.INFANTRY, 1))
-	check(UnitData.get_unit_counter_name(UnitData.UnitType.CAVALRY, 0) == "Longbows", "counter copy names the base line: " + UnitData.get_unit_counter_name(UnitData.UnitType.CAVALRY, 0))
+	check(UnitData.get_unit_counter_name(UnitData.UnitType.INFANTRY, 1) == "Riders", "counter copy uses the plain word: " + UnitData.get_unit_counter_name(UnitData.UnitType.INFANTRY, 1))
+	check(UnitData.get_unit_counter_name(UnitData.UnitType.CAVALRY, 0) == "Archers", "counter copy uses the plain word: " + UnitData.get_unit_counter_name(UnitData.UnitType.CAVALRY, 0))
 
 
 func _finish() -> void:

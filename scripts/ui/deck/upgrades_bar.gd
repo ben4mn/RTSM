@@ -15,6 +15,11 @@ const HEADROOM := 6.0
 const SETTLE_MSEC := 200
 ## Card of a building that is needed first: this and its type.
 const SITE := "upgrades:site_"
+## Buildings that make upgrades, in the order of their cards.
+const SITES: Array[BuildingData.BuildingType] = [
+	BuildingData.BuildingType.RESOURCE_CAMP, BuildingData.BuildingType.BLACKSMITH, BuildingData.BuildingType.BARRACKS,
+	BuildingData.BuildingType.ARCHERY_RANGE, BuildingData.BuildingType.STABLE,
+]
 
 var _window: Control
 var _sheet: Control
@@ -42,7 +47,7 @@ func build() -> void:
 	add_card(&"upgrades:age", {"layout": DeckCard.Layout.TEXT, "hold": DeckCard.Hold.ONCE})
 	for definition: Dictionary in TechData.RESEARCH_DEFS:
 		_add_sliding(StringName("upgrades:" + str(definition["id"])), {"layout": DeckCard.Layout.TEXT, "hold": DeckCard.Hold.ONCE})
-	for type: int in TechData.RESEARCH_BUILDING_ORDER:
+	for type: int in SITES:
 		_add_sliding(StringName(SITE + str(type)), {})
 
 

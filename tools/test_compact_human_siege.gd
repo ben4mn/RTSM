@@ -96,7 +96,7 @@ func _paid_mobile_workshop(population: int) -> void:
 		return
 	var card: Button = cards[WORKSHOP]
 	_expect(card.visible and card.disabled and card.tooltip_text.contains(GameManager.get_age_name(3)), label + " locked card exposes its Castle requirement through Info/accessibility")
-	_expect(str(hud.call("_get_age_up_preview", 3)).contains("Siege Engine"), label + " Castle preview promises reachable Siege recruitment")
+	_expect(str(hud.call("_get_age_up_preview", 3)).contains("Siege"), label + " Castle preview promises reachable Siege recruitment")
 	for target_age: int in [2, 3]:
 		var before: Dictionary = ResourceManager.get_all_resources(0).duplicate()
 		var cost: Dictionary = GameManager.get_age_up_cost(0, target_age)

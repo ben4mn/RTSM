@@ -136,9 +136,8 @@ func _describe_all(upgrades: Dictionary) -> void:
 			"left": ceili(float(definition["time"]) * (1.0 - running.get(id, 0.0)))})
 	upgrades["rows"] = rows
 	var sites: Array[Dictionary] = []
-	for type: int in TechData.RESEARCH_BUILDING_ORDER:
-		# A lost Town Center is no matter of upgrades.
-		if waiting.has(type) and type != BuildingData.BuildingType.TOWN_CENTER:
+	for type: int in UpgradesBar.SITES:
+		if waiting.has(type):
 			var cost: Dictionary = BuildingData.get_building_cost(type, PLAYER)
 			sites.append({"type": type, "count": waiting[type], "cost": cost, "missing": ResourceManager.get_missing_resources(PLAYER, cost), "progress": _site_progress(type)})
 	upgrades["sites"] = sites

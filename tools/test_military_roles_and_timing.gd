@@ -64,7 +64,7 @@ func _test_shared_role_data() -> void:
 		_expect(not UnitData.get_unit_counter_description(role).is_empty(), "military role exposes its counter explanation")
 		arena.free()
 	_expect(UnitData.get_unit_name(UnitData.UnitType.INFANTRY) == "Warrior", "spear infantry display name is Warrior")
-	_expect(UnitData.get_unit_name(UnitData.UnitType.CAVALRY) == "Horseman", "battle cavalry display name is Horseman")
+	_expect(UnitData.get_unit_name(UnitData.UnitType.CAVALRY) == "Rider", "battle cavalry is called Rider")
 	_expect(Combat.get_counter_bonus(UnitData.UnitType.INFANTRY, UnitData.UnitType.CAVALRY) > 1.0, "Warrior counters Horseman")
 	_expect(Combat.get_counter_bonus(UnitData.UnitType.CAVALRY, UnitData.UnitType.ARCHER) > 1.0, "Horseman counters Archer")
 	_expect(Combat.get_counter_bonus(UnitData.UnitType.ARCHER, UnitData.UnitType.INFANTRY) > 1.0, "Archer counters Warrior")

@@ -14,11 +14,11 @@ func _ready() -> void:
 		_expect(line.ends_with(".") and line.length() <= 60, "unit %d: %s" % [unit_type, line])
 		for other: int in UnitData.UNITS:
 			if float(UnitData.COUNTER_BONUSES.get(unit_type, {}).get(other, 1.0)) > 1.0:
-				_expect(UnitData.get_unit_name(other, 1) + "s" in line.get_slice("Loses", 0) or UnitData.get_unit_name(other, 1) == "Horseman", "%s hides a bonus" % line)
-	_expect_line(UnitData.get_matchup_line(UnitData.UnitType.INFANTRY, 0), "Beats Outriders. Loses to Archers.")
-	_expect_line(UnitData.get_matchup_line(UnitData.UnitType.INFANTRY, 1), "Beats Horsemen. Loses to Longbows.")
-	_expect_line(UnitData.get_matchup_line(UnitData.UnitType.ARCHER), "Beats Warriors. Loses to Horsemen.")
-	_expect_line(UnitData.get_matchup_line(UnitData.UnitType.SIEGE, 0), "Breaks buildings. Loses to Outriders.")
+				_expect(UnitData.plural_name(UnitData.get_unit_name(other)) in line.get_slice("Loses", 0), "%s hides a bonus" % line)
+	_expect_line(UnitData.get_matchup_line(UnitData.UnitType.INFANTRY, 0), "Beats Riders. Loses to Archers.")
+	_expect_line(UnitData.get_matchup_line(UnitData.UnitType.INFANTRY, 1), "Beats Riders. Loses to Archers.")
+	_expect_line(UnitData.get_matchup_line(UnitData.UnitType.ARCHER), "Beats Warriors. Loses to Riders.")
+	_expect_line(UnitData.get_matchup_line(UnitData.UnitType.SIEGE, 0), "Breaks buildings. Loses to Riders.")
 	for definition: Dictionary in TechData.RESEARCH_DEFS:
 		var line: String = TechData.get_effect_line(definition["id"])
 		_expect(line.ends_with(".") and "%" not in line.replace("% ", ""), "%s: %s" % [definition["id"], line])
@@ -30,16 +30,16 @@ func _ready() -> void:
 	_expect_line(TechData.get_effect_line("man_at_arms"), "Warriors hit 20% harder, have 25% more health and 1 more armor.")
 	# The second step is told against the first, not against the plain unit.
 	_expect_line(TechData.get_effect_line("champion"), "Warriors hit 21% harder and have 27% more health.")
-	# The names of the kingdom that buys it.
+	# One word per soldier, whoever buys it.
 	_expect(TechData.get_effect_line("crossbowman", 1).begins_with("Archers ") and TechData.get_effect_line("crossbowman").begins_with("Archers "), "plain archers lost their name")
 	for id: String in ["man_at_arms", "champion", "crossbowman", "knight"]:
 		var tier: Dictionary = TechData.get_research_definition(id)["tier"]
 		for owner_id: int in [0, 1]:
 			var line: String = TechData.get_effect_line(id, owner_id)
-			_expect(line.begins_with(UnitData.get_line_plural(tier.unit_type, owner_id) + " "), "another kingdom's name: " + line)
+			_expect(line.begins_with(UnitData.plural_name(UnitData.get_unit_name(tier.unit_type)) + " "), "not the plain word: " + line)
 			var armor: int = UnitData.get_unit_stats(tier.unit_type, owner_id, tier.tier).armor - UnitData.get_unit_stats(tier.unit_type, owner_id, tier.tier - 1).armor
 			_expect(line.ends_with(" and %d more armor." % armor) if armor > 0 else "armor" not in line, "armor of %d: %s" % [armor, line])
-	_expect_line(TechData.get_effect_line("yam"), "Outriders and Scouts ride 10% faster. Pillage pays 100% more gold.")
+	_expect_line(TechData.get_effect_line("yam"), "Riders and Scouts ride 10% faster. Pillage pays 100% more gold.")
 	_expect_line(TechData.get_effect_line("age_2"), "Opens the Feudal Age: new buildings, units and upgrades.")
 	for failure: String in _failures:
 		push_error("[FAIL] matchup_lines: " + failure)

@@ -80,6 +80,8 @@ func _test_bar(screen: Vector2) -> void:
 		var card: DeckCard = _card(StringName("upgrades:" + rows[index]["id"]))
 		for text: String in [card.caption, card.note] + DeckCard.break_text(card.need, card.size.x - 6.0, DeckCard.TEXT_MIN):
 			_fits(text, card.size.x - 6.0, DeckCard.TEXT_MIN, "%s: %s" % [screen, card.id])
+	for definition: Dictionary in TechData.RESEARCH_DEFS:
+		_expect(definition["building_type"] in UpgradesBar.SITES + [BuildingData.BuildingType.TOWN_CENTER], "%s has no card for its building" % definition["id"])
 	# The card of a missing building: all its words fit.
 	few["upgrades"]["rows"] = rows.slice(0, 1)
 	few["upgrades"]["sites"] = []

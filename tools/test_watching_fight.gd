@@ -89,8 +89,8 @@ func _advice() -> void:
 	_expect(not "beat" in _deck.line_shown(), "advice covers the fight")
 	_main._fight_report.watching = false
 	_main.hud.set_watching_fight(false)
-	await _until(func() -> bool: return "beat 3 Chevaliers" in _deck.line_shown())
-	_expect("beat 3 Chevaliers" in _deck.line_shown(), "advice from the fight is lost: " + _deck.line_shown())
+	await _until(func() -> bool: return "beat 3 Riders" in _deck.line_shown())
+	_expect("beat 3 Riders" in _deck.line_shown(), "advice from the fight is lost: " + _deck.line_shown())
 
 
 func _news() -> String:

@@ -37,7 +37,7 @@ func _run() -> void:
 	_screen.rematch_requested.connect(func() -> void: pass)
 	await _profile("early-defeat", Vector2i(667, 375), 1.0, false, true, DEFEAT)
 	_expect(not _cell(4, 0).visible and "Clock opens at 12:00" in _cell(4, 2).text, "early Standard result showed a score")
-	_expect("Longbows killed 13" in _screen.story_label.text and "Outriders" in _screen._debrief_label.text, "missing observed counter")
+	_expect("Archers killed 13" in _screen.story_label.text and "Riders" in _screen._debrief_label.text, "missing observed counter")
 	_check_pair(0, 36, 53)
 	_check_pair(1, 37, 15)
 	_check_pair(2, 1, 0)

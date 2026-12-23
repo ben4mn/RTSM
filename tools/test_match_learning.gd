@@ -37,13 +37,13 @@ func _run() -> void:
 	gm.players[0]["civilization"] = CivilizationData.Civilization.VERDANT_LEAGUE
 	gm.players[1]["civilization"] = CivilizationData.Civilization.SUNSTRIDE_CLANS
 	var unscouted_lesson: Dictionary = names_coach.call("_choose_lesson", [], {})
-	_expect("Add Longbows" in str(unscouted_lesson.text), "Unscouted counter lesson names the local kingdom recruit")
+	_expect("Add Archers" in str(unscouted_lesson.text), "Unscouted counter lesson uses the plain word")
 	names_coach.visible_enemy_roles = {UnitData.UnitType.CAVALRY: true}
 	var cavalry_lesson: Dictionary = names_coach.call("_choose_lesson", [], {})
-	_expect("Enemy Outrider: recruit Warrior" in str(cavalry_lesson.text), "Observed cavalry lesson names the public rival signature")
+	_expect("Enemy Rider: recruit Warrior" in str(cavalry_lesson.text), "Observed cavalry lesson uses the plain word")
 	names_coach.visible_enemy_roles = {UnitData.UnitType.INFANTRY: true}
 	var infantry_lesson: Dictionary = names_coach.call("_choose_lesson", [], {})
-	_expect("Enemy Warrior: recruit Longbow" in str(infantry_lesson.text), "Observed infantry lesson names the local signature counter")
+	_expect("Enemy Warrior: recruit Archer" in str(infantry_lesson.text), "Observed infantry lesson uses the plain word")
 	gm.players[0]["civilization"] = own_civilization
 	gm.players[1]["civilization"] = enemy_civilization
 	_expect(not coach.active and not hud.get("_progression_hint_panel").visible, "Free play starts without lessons")
