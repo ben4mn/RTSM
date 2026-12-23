@@ -10,6 +10,8 @@ const SHORT_MSEC := 1000
 const EMPTY_SECONDS := 20.0
 const PACE_SECONDS := 10
 const LOW_STOCK := 120
+## One large purchase is no trend: it has to sink this often in that time.
+const SINKS := 3
 const WARN_AGAIN_MSEC := 90000
 const WARN_SECONDS := 6.0
 ## The hint about idle villagers stops after so many moves.
@@ -113,7 +115,7 @@ func _send(job: String, from: String = "", quiet: bool = false) -> void:
 func _why_not(why: String, job: String, from: String) -> String:
 	match why:
 		"danger":
-			return "Enemies are near the %s. Not safe now." % job
+			return "Enemies are too close. No safe %s now." % job
 		"offline":
 			return "No connection. Try again."
 		"nothing":
@@ -169,8 +171,10 @@ func _build_house() -> void:
 	if site == null:
 		deck.say("No room for a House near home. Tap Build to place one.")
 		return
-	var builder: Villager = moves.nearest_free(main.game_map.tile_to_world(site))
-	if builder == null:
+	# A picked villager is the builder: without a name `place_at` takes him.
+	var picked: bool = deck.snapshot["selection"]["workers"] > 0
+	var builder: Villager = null if picked else moves.builder_for(main.game_map.tile_to_world(site), BuildingData.get_building_stats(HOUSE)["footprint"])
+	if builder == null and not picked:
 		deck.say("No villager is free to build a House")
 		return
 	if NetworkSession.is_client():
@@ -181,7 +185,7 @@ func _build_house() -> void:
 		return
 	var before: Array[Dictionary] = moves.note_orders(moves.villagers())
 	var cost: Dictionary = BuildingData.get_building_cost(HOUSE, 0)
-	if not economy.place_at(HOUSE, site):
+	if not economy.place_at(HOUSE, site, builder):
 		return
 	var house: BuildingBase = main._player_buildings[0].back()
 	before = before.filter(func(entry: Dictionary) -> bool: return entry["worker"].get_ref().build_target == house)
@@ -261,7 +265,8 @@ func _falling() -> Dictionary:
 	for kind: String in WorkerMoves.JOBS:
 		var stock: float = ResourceManager.get_resource(0, kind)
 		var lost: float = (float(_pace[0][kind]) - stock) / float(PACE_SECONDS)
-		if stock > 0.0 and stock < LOW_STOCK and lost > 0.0 and stock / lost < EMPTY_SECONDS:
+		var sinks: int = range(1, _pace.size()).filter(func(second: int) -> bool: return _pace[second][kind] < _pace[second - 1][kind]).size()
+		if sinks >= SINKS and stock > 0.0 and stock < LOW_STOCK and lost > 0.0 and stock / lost < EMPTY_SECONDS:
 			falling[kind] = true
 	return falling
 

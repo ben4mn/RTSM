@@ -752,7 +752,8 @@ func _draw_price(kind: String, amount: String, area: Rect2, ink: Color, light: b
 	var side: float = 10.0 if text_size == TEXT_MIN else 16.0
 	var lacking: bool = missing.has(kind)
 	var color: Color = ink if not lacking else (KingdomTheme.RUST.darkened(0.35) if light else LACK)
-	draw_texture_rect(CommandIcons.get_icon(kind), Rect2(area.position.x, area.get_center().y - side * 0.5, side, side), false, Color(1, 1, 1, 0.5 if look == Look.GREY else 1.0))
+	draw_texture_rect(CommandIcons.get_icon(kind), Rect2(area.position.x, area.get_center().y - side * 0.5, side, side), false,
+		Color(0.55, 0.5, 0.5) if light else Color(1, 1, 1, 0.5 if look == Look.GREY else 1.0))  # Darker, to stand out on gold.
 	var at := Vector2(area.position.x + side + 1.0, _baseline(area, text_size))
 	draw_string(FACE, at, amount, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, color)
 	if lacking:

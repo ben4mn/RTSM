@@ -104,16 +104,23 @@ func send(job: String, from: String = "") -> Dictionary:
 	return sent
 
 
-## The nearest villager who may be sent to build: idle, else from a job.
-func nearest_free(place: Vector2) -> Villager:
+## Who builds at `place`, by the same rule: an idle one, else one from the
+## largest job. Only when every job has one man left does the nearest go.
+func builder_for(place: Vector2, footprint: Vector2i) -> Villager:
 	var units: Array[Villager] = villagers()
-	var facts: Array[Dictionary] = _describe(units, place)
-	var best: int = _best(facts, "idle")
-	if best < 0:
-		for index: int in facts.size():
-			if facts[index]["job"] in JOBS and (best < 0 or facts[index]["distance"] < facts[best]["distance"]):
-				best = index
-	return units[best] if best >= 0 else null
+	for check: int in mini(ROUTE_CHECKS, units.size()):
+		var facts: Array[Dictionary] = _describe(units, place)
+		var chosen: int = donor(facts, "build")
+		if chosen < 0:
+			for index: int in facts.size():
+				if facts[index]["job"] in JOBS and (chosen < 0 or facts[index]["distance"] < facts[chosen]["distance"]):
+					chosen = index
+		if chosen < 0:
+			return null
+		if main._can_ai_builder_reach(units[chosen], place, footprint):
+			return units[chosen]
+		units.remove_at(chosen)
+	return null
 
 
 ## What the moves of the current Undo add up to: "Wood: 2 idle, 1 from Food".
@@ -213,7 +220,8 @@ func _places(job: String) -> Dictionary:
 			else:
 				ranked.append({"score": haul_from.call(seen["tile"]), "at": seen["position"], "seen": seen["id"]})
 	ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["score"] < b["score"])
-	return {"places": ranked, "danger": danger}
+	# With enemies at the door it is no time for a new Farm or a Scout either.
+	return {"places": ranked, "danger": danger or _near_danger(map.world_to_tile(_home()), dangers)}
 
 
 ## [[tile, radius], ...]

@@ -45,6 +45,7 @@ func _run() -> void:
 	await _test_danger()
 	_test_nobody_free()
 	_test_seen_before()
+	_test_falling()
 	await _test_shelter()
 	await _test_homes()
 	await _test_age_and_upgrades()
@@ -159,7 +160,9 @@ func _test_danger() -> void:
 	var sent: Array[Villager] = _on("wood").filter(func(worker: Villager) -> bool: return is_instance_valid(worker.gather_target) and worker.gather_target != goal)
 	for worker: Villager in sent:
 		_expect(not _town.moves.is_dangerous(worker.gather_target.global_position), "he was sent beside the enemy")
-	_expect(_jobs()["wood"] > before["wood"] or _deck.line_shown().contains("Not safe"), "either a safe grove or a word: %s" % _deck.line_shown())
+	_expect(_jobs()["wood"] > before["wood"] or _deck.line_shown().contains("No safe"), "either a safe grove or a word: %s" % _deck.line_shown())
+	enemy.global_position = _town.moves._home() + Vector2(60, 0)
+	_expect(_town.moves._places("gold")["danger"], "enemies at the door count as danger for every job")
 	_main._player_units[1].erase(enemy)
 	enemy.free()
 	_deck.undo.clear()
@@ -206,6 +209,23 @@ func _test_seen_before() -> void:
 	worker.command_stop()
 
 
+## The small arrow is for a stock that keeps sinking, not for one purchase.
+func _test_falling() -> void:
+	var stock: Dictionary = ResourceManager._player_resources[0].duplicate()
+	ResourceManager._player_resources[0]["food"] = 50
+	var once: Array[Dictionary] = []
+	var steadily: Array[Dictionary] = []
+	for second: int in TownOrders.PACE_SECONDS + 1:
+		once.append({"food": 550 if second < 5 else 50, "wood": 200, "gold": 100})
+		steadily.append({"food": 150 - 10 * second, "wood": 200, "gold": 100})
+	_town._pace = once
+	_expect(_town._falling().is_empty(), "one purchase is called a falling stock")
+	_town._pace = steadily
+	_expect(_town._falling() == {"food": true}, "a sinking stock is not marked: %s" % _town._falling())
+	_town._pace = []
+	ResourceManager._player_resources[0] = stock
+
+
 ## Villagers inside after the bell are not on the map and take no orders.
 func _test_shelter() -> void:
 	var town: BuildingBase = _main._player_town_center
@@ -242,6 +262,21 @@ func _test_homes() -> void:
 	await _frames(2)
 	_expect(_count(BuildingData.BuildingType.HOUSE) == houses and ResourceManager.get_resource(0, "wood") == 500, "Undo gives the House back")
 	_expect(_jobs() == jobs, "and the builder goes back to his job: %s to %s" % [jobs, _jobs()])
+	# One lone woodcutter beside the site, all others on food: he stays.
+	var trees: Node2D = _map.get_nearest_reachable_resource_node("wood", _workers()[0].global_position, 0, {}, _workers()[0])
+	var sheep: Node2D = _map.get_nearest_reachable_resource_node("food", _workers()[0].global_position, 0, {}, _workers()[0])
+	for worker: Villager in _workers():
+		worker.command_gather(sheep)
+	_workers()[0].command_gather(trees)
+	_tap(&"town:homes")
+	_expect(_jobs()["wood"] == 1 and _jobs()["build"] == 1, "the only one on wood is not the builder: %s" % _jobs())
+	_deck.undo.pop()
+	_map.selection_mgr.select_single(_on("wood")[0])
+	_main.deck_orders.refresh()
+	_tap(&"town:homes")
+	_expect(_jobs()["wood"] == 0 and _jobs()["build"] == 1, "unless he is picked: %s" % _jobs())
+	_deck.undo.pop()
+	_map.selection_mgr.deselect_all()
 	# A villager sent, then made builder: the two Undos take him home step by step.
 	for worker: Villager in _workers():
 		worker.command_stop()
