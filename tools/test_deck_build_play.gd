@@ -110,8 +110,10 @@ func _lit_card() -> void:
 	expect(card(&"build:watch_tower").look == DeckCard.Look.NORMAL and _count() == before, "a second tap must put the card down")
 	tap(&"build:watch_tower")
 	tap(&"pad:back")
-	expect(card(&"build:watch_tower").look == DeckCard.Look.NORMAL and deck.bar_name == &"build", "X puts the card down and leaves the bar")
+	expect(deck.bar_name == &"" and not map.selection_mgr.deck_tap.is_valid(), "X closes the bar and puts the card down")
 	await wait(0.45)
+	await _open()
+	expect(card(&"build:watch_tower").look == DeckCard.Look.NORMAL, "the card is still lit when the bar opens again")
 	var towns: Vector2 = tc.global_position
 	await look_at_place(towns)
 	tap(&"build:watch_tower")

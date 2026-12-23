@@ -70,14 +70,6 @@ func handle(id: StringName, args: Dictionary) -> void:
 		_put_down()
 
 
-func back() -> bool:
-	if _lit == &"" and _dragged == &"":
-		return false
-	_put_down()
-	deck.card(&"pad:back").ignore_presses(ControlDeck.BACK_GUARD_MSEC)
-	return true
-
-
 func tick() -> void:
 	if _dragged != &"" and not deck.card(_dragged).is_held():
 		_put_down()
