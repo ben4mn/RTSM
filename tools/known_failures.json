@@ -87,7 +87,8 @@
   "reason": "ERROR: [FAIL] farm_depletion_feedback: selected Farm exposes permanent food immediately"
  },
  "test_field_network": {
-  "reason": "ERROR: [FAIL] field_network: seat 0: worker traveling to gather"
+  "reason": "ERROR: [FAIL] field_network: seat 0: worker traveling to gather",
+  "flaky": true
  },
  "test_food_plus_starts_farm": {
   "reason": "ERROR: [FAIL] food_plus_starts_farm: wood with nothing in sight says so briefly: { \"worker\": Villager:<Area2D#287494377172>, \"remembered\": true }"

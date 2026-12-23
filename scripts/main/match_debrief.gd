@@ -16,9 +16,9 @@ static func explain(stats: Dictionary) -> Dictionary:
 	if "Sacred" in reason:
 		return _sacred(stats, learning)
 	if "Town Center" in reason:
-		return _town_center(learning)
+		return _losses(learning, "your Town Center fell", "Bring your army home at the first attack warning.")
 	if "urrender" in reason:
-		return {"why": "You surrendered.", "try": ""}
+		return _losses(learning, "you surrendered", "Play on when you are behind. One good fight can turn a match.")
 	return {}
 
 
@@ -35,14 +35,19 @@ static func _sacred(stats: Dictionary, learning: Dictionary) -> Dictionary:
 	return {"why": "The rival held the Sacred Site, though you fought for it %s." % ("once" if contests == 1 else "%d times" % contests), "try": advice}
 
 
-static func _town_center(learning: Dictionary) -> Dictionary:
+## What went wrong before the end, or only the end with its own advice.
+static func _losses(learning: Dictionary, end: String, advice: String) -> Dictionary:
 	var army_losses: int = int(learning.get("army_losses", 0))
 	var army_replacements: int = int(learning.get("army_replacements", 0))
 	var worker_losses: int = int(learning.get("worker_losses", 0))
 	if learning.has("paid_army") and int(learning.paid_army) == 0:
-		return {"why": "Your Town Center fell before you trained a soldier.", "try": "Build a Barracks early and recruit Warriors."}
+		return {"why": "%s before you trained a soldier." % _sentence(end), "try": "Build a Barracks early and recruit Warriors."}
 	if worker_losses >= 3 and worker_losses > int(learning.get("worker_replacements", 0)):
-		return {"why": "You lost %d Villagers, then your Town Center." % worker_losses, "try": "Ring the town bell when raiders reach your Villagers."}
+		return {"why": "You lost %d Villagers. Then %s." % [worker_losses, end], "try": "Ring the town bell when raiders reach your Villagers."}
 	if army_losses > army_replacements:
-		return {"why": "You lost %d soldiers and replaced %s. Then your Town Center fell." % [army_losses, "none" if army_replacements == 0 else str(army_replacements)], "try": "Keep recruiting while your army fights."}
-	return {"why": "Your Town Center fell.", "try": "Bring your army home at the first attack warning."}
+		return {"why": "You lost %d soldiers and replaced %s. Then %s." % [army_losses, "none" if army_replacements == 0 else str(army_replacements), end], "try": "Keep recruiting while your army fights."}
+	return {"why": _sentence(end) + ".", "try": advice}
+
+
+static func _sentence(words: String) -> String:
+	return words[0].to_upper() + words.substr(1)

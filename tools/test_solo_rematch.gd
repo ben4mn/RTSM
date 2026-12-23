@@ -82,7 +82,7 @@ func _profiles(screen: CanvasLayer) -> void:
 				await _touch(point, true)
 				_expect(Time.get_ticks_msec() - shown < 400 and held_down < screen._accept_actions_at_msec,
 					prefix + "contact began during fade (down %d ms, deadline %d ms)" % [held_down, screen._accept_actions_at_msec])
-				await _after_fade(shown)
+				await _after_fade(shown, screen)
 				await _touch(point, false)
 				_expect(_requests == before and not screen.rematch_button.disabled and get_tree().paused, prefix + "early hold cannot start a rematch")
 				await _touch(point, true)
@@ -144,7 +144,7 @@ func _real_matches() -> void:
 		var button: Button = screen.get_node_or_null("%RematchButton")
 		_expect(button != null and button.is_visible_in_tree(), "finished solo match offers Rematch")
 		if button == null or not button.is_visible_in_tree(): return
-		await _after_fade(shown)
+		await _after_fade(shown, screen)
 		var tap: Vector2 = button.get_global_rect().get_center()
 		await _touch(tap, true)
 		_expect(get_tree().current_scene == main and get_tree().paused, "press preserves result until release")
@@ -167,7 +167,7 @@ func _real_matches() -> void:
 	await _frames()
 	var result: CanvasLayer = main.get_node("GameOverScreen")
 	_expect(result.harder_button.is_visible_in_tree() and not result.play_again_button.visible, "a Medium win offers a harder rival")
-	await _after_fade(last_shown)
+	await _after_fade(last_shown, result)
 	var harder: Vector2 = result.harder_button.get_global_rect().get_center()
 	await _touch(harder, true)
 	await _touch(harder, false)
@@ -205,8 +205,9 @@ func _wait_main(old_id: int) -> Node:
 	return null
 
 
-func _after_fade(started: int) -> void:
-	while Time.get_ticks_msec() - started < 410:
+## An ignored press holds the card shut a little longer.
+func _after_fade(started: int, card: Node) -> void:
+	while Time.get_ticks_msec() - started < 410 or Time.get_ticks_msec() <= card._accept_actions_at_msec:
 		await get_tree().process_frame
 
 

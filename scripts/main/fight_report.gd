@@ -9,15 +9,20 @@ const QUIET_SECONDS := 6.0
 const MIN_FALLEN := 3
 const CHECK_SECONDS := 0.25
 const LINE_SECONDS := 6.0
+const SECTION := "fights"
 ## How fast the middle of a fight follows the blows.
 const DRIFT := 0.1
 const STORY := preload("res://scripts/main/match_story.gd")
 
 var main: Node
-## Each: place, last, down, lost, workers, down_value, lost_value and
-## best {soldier id: {name, kills}}.
+## Each: at, place, last, down, lost, workers, down_value, lost_value,
+## best {soldier id: {name, kills}} and, in solo, lead_before.
 var _fights: Array[Dictionary] = []
 var _next_check: float = 0.0
+## Results still to be told, each {line, place}, and how long the one on the
+## screen still has. The lane shows one message, so a second result waits.
+var _results: Array[Dictionary] = []
+var _line_left: float = 0.0
 ## Online: rivals that left the last snapshot. Its kill count says how many died.
 var _vanished: Array[Dictionary] = []
 
@@ -27,11 +32,16 @@ static func install(target_main: Node) -> Node:
 	report.name = "FightReport"
 	report.main = target_main
 	target_main.add_child(report)
+	target_main.ext.register_save(SECTION, report._capture, report._restore)
 	return report
 
 
-func _process(_delta: float) -> void:
-	if GameManager.current_state != GameManager.GameState.PLAYING or absf(GameManager.game_time - _next_check) < CHECK_SECONDS:
+func _process(delta: float) -> void:
+	if GameManager.current_state != GameManager.GameState.PLAYING:
+		return
+	# The lane counts real time at any game speed.
+	tell(delta / maxf(0.01, Engine.time_scale))
+	if absf(GameManager.game_time - _next_check) < CHECK_SECONDS:
 		return
 	_next_check = GameManager.game_time
 	var view: Transform2D = get_viewport().get_canvas_transform()
@@ -46,9 +56,31 @@ func check(view: Rect2) -> void:
 			_fights.remove_at(index)
 			var line: String = describe(fight)
 			if not line.is_empty():
-				main.hud.show_notification(line, KingdomTheme.TEAL if line.begins_with("Fight won") else KingdomTheme.PARCHMENT, LINE_SECONDS, main._on_minimap_clicked.bind(fight.place))
+				_results.append({"line": line, "place": fight.place})
 				main._battlefield_feedback.settle_battle(fight.place)
+			main._match_story.consider_fight(fight)
+	tell(0.0)
 	main.hud.set_watching_fight(_is_watching(view))
+
+
+## Shows the next result once the one before has had its time.
+func tell(seconds: float) -> void:
+	_line_left = maxf(0.0, _line_left - seconds)
+	if _line_left > 0.0 or _results.is_empty():
+		return
+	var result: Dictionary = _results.pop_front()
+	_line_left = LINE_SECONDS
+	main.hud.show_notification(result.line, KingdomTheme.TEAL if result.line.begins_with("Fight won") else KingdomTheme.PARCHMENT, LINE_SECONDS, _look_at.bind(result.place))
+
+
+func _look_at(place: Vector2) -> void:
+	_line_left = minf(_line_left, 0.5)  # A tapped line leaves the lane.
+	main._on_minimap_clicked(place)
+
+
+## Fights without a result yet, for the story of a match that ends in one.
+func get_open_fights() -> Array[Dictionary]:
+	return _fights
 
 
 func _is_watching(view: Rect2) -> bool:
@@ -106,6 +138,8 @@ func describe(fight: Dictionary) -> String:
 	if int(fight.down) == 0 or fight.down_value < fight.lost_value or not _is_ground_seen(fight.place) or _has_fighter_near(1, fight.place):
 		return tally
 	var best: Dictionary = {}
+	if fight.has("resumed"):
+		return "Fight won: %s." % tally
 	for entry: Dictionary in fight.best.values():
 		if int(entry.kills) > int(best.get("kills", 1)):
 			best = entry
@@ -136,7 +170,9 @@ func _fight_at(place: Vector2) -> Dictionary:
 				and (nearest.is_empty() or place.distance_to(fight.place) < place.distance_to(nearest.place)):
 			nearest = fight
 	if nearest.is_empty():
-		nearest = {"place": place, "down": 0, "lost": 0, "workers": 0, "down_value": 0, "lost_value": 0, "best": {}}
+		nearest = {"at": GameManager.game_time, "place": place, "down": 0, "lost": 0, "workers": 0, "down_value": 0, "lost_value": 0, "best": {}}
+		if not NetworkSession.is_client():
+			nearest.lead_before = main._match_story.army_lead()
 		_fights.append(nearest)
 	nearest.place = (nearest.place as Vector2).lerp(place, DRIFT)
 	nearest.last = GameManager.game_time
@@ -156,3 +192,28 @@ func _is_seen(unit: UnitBase) -> bool:
 
 func _is_ground_seen(place: Vector2) -> bool:
 	return main.game_map.is_tile_visible_to_player(main.game_map.world_to_tile(place), 0)
+
+
+func _capture(_codec: RefCounted) -> Dictionary:
+	var open: Array[Dictionary] = []
+	for fight: Dictionary in _fights:
+		var saved: Dictionary = fight.duplicate()
+		saved.place = [fight.place.x, fight.place.y]
+		# Soldiers get new ids. Half a count would name the wrong one.
+		saved.erase("best")
+		open.append(saved)
+	return {"open": open}
+
+
+func _restore(saved: Dictionary, _codec: RefCounted) -> void:
+	_fights.clear()
+	var open: Variant = saved.get("open")
+	if not open is Array:
+		return
+	for entry: Variant in open:
+		if entry is Dictionary and entry.has_all(["at", "last", "down", "lost", "workers", "down_value", "lost_value"]) and entry.get("place") is Array and entry.place.size() == 2:
+			var fight: Dictionary = entry.duplicate()
+			fight.place = Vector2(entry.place[0], entry.place[1])
+			fight.best = {}
+			fight.resumed = true
+			_fights.append(fight)

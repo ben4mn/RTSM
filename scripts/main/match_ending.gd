@@ -7,8 +7,11 @@ signal finished()
 
 const VICTORY_SECONDS := 3.0
 const DEFEAT_SECONDS := 2.0
-## Taps this early belong to the fight.
-const TAP_GUARD_SECONDS := 0.5
+## A tap skips only after this long without one: until then the player is
+## still busy with the fight.
+const TAP_PAUSE_SECONDS := 0.5
+## Taps this close to the card may go on over it.
+const LATE_TAP_SECONDS := 0.9
 const INTERFACE_FADE_SECONDS := 0.35
 const GLIDE_SECONDS := 0.7
 const CHEER_SECONDS := 6.0
@@ -24,6 +27,7 @@ var victory: bool = false
 var done: bool = false
 var skipped: bool = false
 var _elapsed: float = 0.0
+var _last_press: float = -INF
 var _match_speed: float = 1.0
 var _last_msec: int = 0
 var _place: Vector2 = Vector2.INF
@@ -88,9 +92,18 @@ func _input(event: InputEvent) -> void:
 		return
 	var press: bool = (event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventKey) and event.is_pressed() and not event.is_echo()
 	get_viewport().set_input_as_handled()
-	if press and _elapsed >= TAP_GUARD_SECONDS:
+	if not press:
+		return
+	var quiet: float = minf(_elapsed, _elapsed - _last_press)
+	_last_press = _elapsed
+	if quiet >= TAP_PAUSE_SECONDS:
 		skipped = true
 		finish()
+
+
+## Whether the finger that was busy a moment ago may land on the card.
+func was_tapped_lately() -> bool:
+	return _elapsed - _last_press < LATE_TAP_SECONDS
 
 
 ## Opens the card. Safe to call twice.

@@ -109,6 +109,9 @@ func _surrender() -> void:
 	button.pressed.emit()
 	_expect(not _main._game_over_shown, "a question from before is still open")
 	button.pressed.emit()
+	_expect(not _main._game_over_shown and button.text == "Sure? Surrender", "a double tap gives up")
+	await get_tree().create_timer(0.6, true, false, true).timeout
+	button.pressed.emit()
 	await _frames(2)
 	_expect(_main._game_over_shown and _main._victory_reason == "Surrender" and GameManager.players[0].is_defeated, "Surrender does not end the match")
 	_expect(not _main.hud._pause_overlay.visible and _main.has_node("MatchEnding"), "the ending is not shown")

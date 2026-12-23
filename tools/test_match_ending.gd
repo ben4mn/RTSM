@@ -21,13 +21,14 @@ func _run() -> void:
 	GameManager.selected_opponent_civilization = 2
 	await _town_center_win()
 	await _defeat()
+	await _still_tapping()
 	await _sacred_win()
 	await _reduced_motion()
 	await _surrender()
 	for failure: String in _failures:
 		push_error("[FAIL] match_ending: " + failure)
 	if _failures.is_empty():
-		print("[PASS] match_ending: glide, collapse, cheer, frozen rules, tap guard, skip, speed, records and reduced motion")
+		print("[PASS] match_ending: glide, collapse, cheer, frozen rules, tap guard, steady tapping, placement, skip, speed, records and reduced motion")
 	get_tree().paused = false
 	get_tree().quit(0 if _failures.is_empty() else 1)
 
@@ -44,8 +45,11 @@ func _town_center_win() -> void:
 	GameManager.game_time = 200.0
 	Engine.time_scale = 2.0
 	var bank: Dictionary = ResourceManager.get_all_resources(0).duplicate()
+	main._on_building_selected_for_placement(BuildingData.BuildingType.HOUSE)
+	_expect(main._building_placement.active, "no House preview to begin with")
 	rival.take_damage(1000000.0)
 	var ending: Node = main.get_node("MatchEnding")
+	_expect(not main._building_placement.active and not main._building_placement.visible and main._building_placement._ghost_sprite == null, "the House preview stays over the ending")
 	_expect(get_tree().paused and GameManager.current_state == GameManager.GameState.GAME_OVER, "the result was not final at once")
 	_expect(ending._title.text == "Victory" and _line(ending) == "The Mongol Town Center has fallen", "wrong words: " + _line(ending))
 	_expect(SoloSave.SLOTS.is_empty() or FileAccess.file_exists(main.SOLO_RECORDS.file_path()), "the record waits for the card")
@@ -97,6 +101,42 @@ func _defeat() -> void:
 	var card: Node = main.get_node("GameOverScreen")
 	_expect(card._accept_actions_at_msec - Time.get_ticks_msec() > 450, "the skipping tap can fall through to the card")
 	await _close(main)
+
+
+## A player who goes on tapping the field sees the ending and keeps the card.
+func _still_tapping() -> void:
+	_case = "still tapping"
+	var main: Node = await _start()
+	main._match_story.find_town_center(1).take_damage(1000000.0)
+	var ending: Node = main.get_node("MatchEnding")
+	var began: int = Time.get_ticks_msec()
+	while not ending.done and Time.get_ticks_msec() - began < 8000:
+		await _tap()
+		await _pause(250)
+	_expect(not ending.skipped and ending._elapsed >= ending.VICTORY_SECONDS, "steady tapping skipped the ending")
+	var card: Node = main.get_node("GameOverScreen")
+	var asked: Array[String] = []
+	for request: Signal in [card.rematch_requested, card.harder_requested, card.main_menu_requested]:
+		for connection: Dictionary in request.get_connections():
+			request.disconnect(connection.callable)
+		request.connect(func() -> void: asked.append(request.get_name()))
+	await _pause(20)
+	var button: Vector2 = card.harder_button.get_global_transform_with_canvas() * (card.harder_button.size * 0.5)
+	for tap: int in 10:
+		await _tap(button)
+		await _pause(250)
+	_expect(asked.is_empty() and card.visible, "steady tapping pressed a button: %s" % [asked])
+	await _pause(800)
+	await _tap(button)
+	await _pause(50)
+	_expect(asked == ["harder_requested"], "a tap after a pause does nothing: %s" % [asked])
+	await _close(main)
+
+
+func _pause(msec: int) -> void:
+	var until: int = Time.get_ticks_msec() + msec
+	while Time.get_ticks_msec() < until:
+		await get_tree().process_frame
 
 
 func _sacred_win() -> void:
@@ -180,11 +220,11 @@ func _cards(main: Node) -> int:
 	return main.get_children().filter(func(child: Node) -> bool: return child.scene_file_path.ends_with("game_over_screen.tscn")).size()
 
 
-func _tap() -> void:
+func _tap(place: Vector2 = Vector2(300, 200)) -> void:
 	for down: bool in [true, false]:
 		var event := InputEventScreenTouch.new()
 		event.index = 77
-		event.position = Vector2(300, 200)
+		event.position = get_viewport().get_final_transform() * place
 		event.pressed = down
 		Input.parse_input_event(event)
 		await get_tree().process_frame

@@ -1950,7 +1950,7 @@ func _refresh_research() -> void:
 		FieldStyle.production_meter(tile, float(building.call("get_research_ratio")) if running else -1.0)
 		tile.disabled = not running and not reason.is_empty()
 		(tile.get_node("TilePortrait") as CanvasItem).modulate = Color.WHITE if reason.is_empty() or running or reason == "already_researched" else Color(0.6, 0.6, 0.6)
-		tile.tooltip_text = "%s\n%s\n%d seconds · %s" % [str(definition.get("name", research_id)), TechData.get_effect_line(research_id), ceili(float(definition.get("time", 0.0))), blocked_copy if not blocked_copy.is_empty() else "Tap to research"]
+		tile.tooltip_text = "%s\n%s\n%d seconds · %s" % [str(definition.get("name", research_id)), TechData.get_effect_line(research_id, 0), ceili(float(definition.get("time", 0.0))), blocked_copy if not blocked_copy.is_empty() else "Tap to research"]
 		tile.accessibility_name = tile.tooltip_text.replace("\n", ". ")
 
 

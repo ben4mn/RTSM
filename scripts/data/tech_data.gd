@@ -112,13 +112,14 @@ static func get_research_name(research_id: String) -> String:
 
 
 ## What an upgrade does, with its numbers, in one line. Built from the row's
-## own effects, so the words follow the tuning.
-static func get_effect_line(research_id: String) -> String:
+## own effects, so the words follow the tuning. With a player, a unit upgrade
+## uses the names of that kingdom.
+static func get_effect_line(research_id: String, player_id: int = -1) -> String:
 	if is_age_research(research_id):
 		return "Opens the %s: new buildings, units and upgrades." % get_research_name(research_id)
 	var definition: Dictionary = get_research_definition(research_id)
 	if definition.has("tier"):
-		return _tier_line(int(definition["tier"]["unit_type"]), int(definition["tier"]["tier"]))
+		return _tier_line(int(definition["tier"]["unit_type"]), int(definition["tier"]["tier"]), player_id)
 	var effects: Dictionary = definition.get("effects", {})
 	var lines: PackedStringArray = []
 	var together: Array = []
@@ -139,14 +140,19 @@ static func _effect_number(key: String, amount: float) -> int:
 	return roundi(absf(amount) * (100.0 if fraction else 1.0))
 
 
-static func _tier_line(unit_type: int, tier: int) -> String:
+static func _tier_line(unit_type: int, tier: int, player_id: int) -> String:
 	var tiers: Dictionary = UnitData.UNIT_TIERS.get(unit_type, {})
 	var now: Dictionary = tiers.get(tier, {})
 	var before: Dictionary = tiers.get(tier - 1, {})
 	var gains: Array[int] = []
 	for key: String in ["hp_mult", "damage_mult"]:
 		gains.append(roundi((float(now.get(key, 1.0)) / float(before.get(key, 1.0)) - 1.0) * 100.0))
-	return "%s hit %d%% harder and have %d%% more health." % [UnitData.plural_name(str(UnitData.UNITS[unit_type]["name"])), gains[1], gains[0]]
+	var names: String = UnitData.get_line_plural(unit_type, player_id)
+	# Armor is a few whole points, so it is told in points and after rounding.
+	var armor: int = int(UnitData.get_unit_stats(unit_type, player_id, tier)["armor"]) - int(UnitData.get_unit_stats(unit_type, player_id, tier - 1)["armor"])
+	if armor > 0:
+		return "%s hit %d%% harder, have %d%% more health and %d more armor." % [names, gains[1], gains[0], armor]
+	return "%s hit %d%% harder and have %d%% more health." % [names, gains[1], gains[0]]
 
 
 static func get_successor_id(research_id: String) -> String:

@@ -312,9 +312,12 @@ var _score_label: Label = null
 # Pause menu overlay
 var _pause_overlay: ColorRect = null
 const SURRENDER_ASK_SECONDS := 3.0
+## The second half of a double tap is not an answer.
+const SURRENDER_GUARD_MSEC := 500
 var _surrender_button: Button = null
 var _surrender_asked: bool = false
 var _surrender_question: int = 0
+var _surrender_asked_msec: int = 0
 var _resource_node_legend: HBoxContainer = null
 var _progression_hint_panel: PanelContainer = null
 var _progression_hint_label: Label = null
@@ -1158,6 +1161,8 @@ func _on_surrender_pressed() -> void:
 			if question == _surrender_question:
 				_ask_surrender(false))
 		return
+	if Time.get_ticks_msec() - _surrender_asked_msec < SURRENDER_GUARD_MSEC:
+		return
 	_ask_surrender(false)
 	surrender_requested.emit()
 
@@ -1165,6 +1170,7 @@ func _on_surrender_pressed() -> void:
 func _ask_surrender(asked: bool) -> void:
 	_surrender_asked = asked
 	_surrender_question += 1
+	_surrender_asked_msec = Time.get_ticks_msec()
 	_surrender_button.text = "Sure? Surrender" if asked else "Surrender"
 	_surrender_button.accessibility_name = "Tap again to give up this match" if asked else "Surrender: give up this match"
 	_surrender_button.add_theme_color_override("font_color", KingdomTheme.GOLD if asked else KingdomTheme.RUST.lightened(0.25))
@@ -6693,7 +6699,7 @@ func _research_information(research_id: String) -> Dictionary:
 			"building_incomplete": status = "Finish your %s before researching." % building_name
 			"purchase_in_progress": status = "Another purchase is being processed."
 			"match_inactive": status = "Return to the match to research."
-	return {"title": research.get("name", "Research"), "body": "%s\nCost: %s · %d seconds\nThe building trains no units while it researches.\n%s\nTap to research. Holding only inspects." % [TechData.get_effect_line(research_id), _full_cost_text(research.get("cost", {})), ceili(float(research.get("time", 0.0))), status]}
+	return {"title": research.get("name", "Research"), "body": "%s\nCost: %s · %d seconds\nThe building trains no units while it researches.\n%s\nTap to research. Holding only inspects." % [TechData.get_effect_line(research_id, 0), _full_cost_text(research.get("cost", {})), ceili(float(research.get("time", 0.0))), status]}
 
 
 ## A Levy and ordinary training have the same unit type. Use the receipt

@@ -47,16 +47,23 @@ func _tracking() -> void:
 	main._player_units[0].append(hero)
 	GameManager.game_time = 100.0
 	story.sample()
+	var fight: Dictionary = {"at": 100.0, "down": 0, "lost": 0, "lead_before": story.army_lead()}
+	main._fight_report.fights.append(fight)
 	for foe: UnitBase in foes:
 		main._player_units[1].erase(foe)
 		GameManager.game_time += 2.0
-		story.record_death(foe, 1)
+		fight.down += 1
 		hero.kills += 1
 	GameManager.game_time += 30.0
 	story.sample()
+	_expect(int(story.summary().best_fight.get("down", 0)) == 8, "a fight still going on at the end is forgotten")
+	main._fight_report.fights.clear()
+	story.consider_fight(fight)
+	story.consider_fight({"at": 150.0, "down": 6, "lost": 0})
+	story.consider_fight({"at": 160.0, "down": 14, "lost": 9})
 	# The best soldier still counts after falling.
 	main._player_units[0].erase(hero)
-	story.record_death(hero, 0)
+	story.consider_best_unit(hero)
 	var saved: Dictionary = JSON.parse_string(JSON.stringify(story._capture(null)))
 	var resumed: Node = STORY.new()
 	resumed.main = main
@@ -117,7 +124,14 @@ func _expect(ok: bool, message: String) -> void:
 		_failures.append(message)
 
 
+class FakeReport extends RefCounted:
+	var fights: Array[Dictionary] = []
+	func get_open_fights() -> Array[Dictionary]:
+		return fights
+
+
 class FakeMain extends Node:
+	var _fight_report := FakeReport.new()
 	var _stats: Array[Dictionary] = [{}, {}]
 	var _player_units: Array[Array] = [[], []]
 	var _player_buildings: Array[Array] = [[], []]

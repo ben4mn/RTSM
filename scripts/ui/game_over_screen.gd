@@ -7,6 +7,8 @@ const WEB_TOOLS_WIDTH := 290.0
 const RESULT_FADE_MSEC := 400
 const RECENT_WORLD_TOUCH_MSEC := 450
 const BATTLE_INPUT_GUARD_MSEC := 900
+## A press the card ignored keeps it closed to presses until the tapping stops.
+const TAP_PAUSE_MSEC := 700
 const CARD_WIDTH := 560.0
 const FRONT_HEIGHT := 296.0
 const HARDEST := 2
@@ -42,7 +44,7 @@ signal problem_report_requested()
 # Colours identify sides throughout, including on rows where fewer is better.
 const HOME := Color("a4d9c0")
 const RIVAL := Color("f2ae98")
-## The tap that closed the ending may be followed by one meant for the field.
+## Taps from the end of the fight may still be coming.
 var opened_by_tap: bool = false
 var _online_result: bool = false
 var _details_open: bool = false
@@ -117,6 +119,15 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_fit_panel_to_viewport)
 	preload("res://scripts/ui/web_shell_bridge.gd").watch_safe_area(self, _fit_panel_to_viewport)
 	_fit_panel_to_viewport()
+
+
+## Runs before the buttons see the press, wherever on the screen it lands.
+func _input(event: InputEvent) -> void:
+	if not visible or not (event is InputEventScreenTouch or event is InputEventMouseButton or event is InputEventKey) or not event.is_pressed() or event.is_echo():
+		return
+	var now: int = Time.get_ticks_msec()
+	if now < _accept_actions_at_msec:
+		_accept_actions_at_msec = maxi(_accept_actions_at_msec, now + TAP_PAUSE_MSEC)
 
 
 func _actions() -> Array[Button]:
@@ -217,7 +228,7 @@ func show_defeat(stats: Dictionary) -> void:
 
 func _show_result(text: String, color: Color, stats: Dictionary) -> void:
 	# Sample once, before layout. A field command may already be on its way
-	# when the town falls. Tapping the result itself never extends this guard.
+	# when the town falls.
 	var guard_msec := BATTLE_INPUT_GUARD_MSEC if opened_by_tap else RESULT_FADE_MSEC
 	var selection := get_node_or_null("../GameMap/SelectionManager") as SelectionManager
 	if selection != null:
