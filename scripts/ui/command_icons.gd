@@ -3,14 +3,13 @@ extends RefCounted
 ## Original, shared command glyphs. Button behavior belongs to the caller.
 
 const ICON_KEYS: PackedStringArray = [
-	"build", "base", "economy", "army", "food", "wood", "gold", "population",
+	"build", "base", "army", "food", "wood", "gold", "population",
 	"pause", "resume", "view", "select_area", "clear", "more", "back",
-	"zoom_in", "zoom_out", "reset", "center", "move", "attack", "stop",
-	"patrol", "stance", "idle", "repeat", "queue", "age_up", "info", "close",
-	"check", "group_save", "group_recall", "find", "undo", "rally", "sacred", "farm",
+	"move", "attack", "stop",
+	"patrol", "stance", "idle", "queue", "age_up", "info", "close",
+	"check", "undo", "rally", "sacred", "farm",
 	"research", "bell", "garrison", "repair", "hurt", "run_home", "half", "charge",
 ]
-const BADGE_NODE_NAME := "CommandIconBadge"
 const GLYPH_SIZE := 24
 const GAP := 6
 const CORNER_RADIUS := 16
