@@ -64,8 +64,9 @@ func refresh(snapshot: Dictionary) -> void:
 	if army["hurt"] > 0:
 		_hurt_until = now + HURT_LINGER_MSEC
 	hurt.visible = now < _hurt_until
-	hurt.inert = army["hurt"] == 0
-	hurt.badge = str(army["hurt"])
+	# Not inert: a bar that has just turned red is saved before the next refresh.
+	hurt.look = DeckCard.Look.GREY if army["hurt"] == 0 else DeckCard.Look.NORMAL
+	hurt.badge = str(army["hurt"]) if army["hurt"] > 0 else ""
 
 
 func is_up() -> bool:

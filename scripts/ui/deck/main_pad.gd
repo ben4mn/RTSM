@@ -23,6 +23,8 @@ func layout(geo: Dictionary) -> void:
 	place(geo["pad"])
 	for id: StringName in PLACES:
 		cards[id].place(geo[PLACES[id]])
+	# A thumb that slips off Army inside the pad must not march everybody.
+	cards[&"army:all"].drag_from = (geo["pad"] as Rect2).grow(TOUCH_MARGIN)
 
 
 func refresh(snapshot: Dictionary) -> void:
@@ -47,8 +49,9 @@ func refresh(snapshot: Dictionary) -> void:
 	var fighters: int = snapshot.get("fighters", 0)
 	var army: DeckCard = cards[&"army:all"]
 	army.visible = fighters > 0
-	army.badge = str(int((snapshot.get("army", {}) as Dictionary).get("free", fighters)))
-	army.look = DeckCard.Look.PICKED if soldiers > 0 else DeckCard.Look.NORMAL
+	var numbers: Dictionary = snapshot.get("army", {})
+	army.badge = str(int(numbers.get("free", fighters)))
+	army.look = DeckCard.Look.PICKED if numbers.get("whole", soldiers > 0) else DeckCard.Look.NORMAL
 
 
 func _add(id: StringName, caption: String, icon: String, spoken: String) -> DeckCard:

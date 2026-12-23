@@ -18,6 +18,8 @@ var picker := ArmyPicker.new()
 var resting: Resting
 var marks: OrderMarks
 var _dragged: Array[Node2D] = []
+## Who was picked before, to tell a new pick from one of them leaving.
+var _known: Array[Node2D] = []
 
 
 func ready() -> void:
@@ -64,7 +66,9 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 ## A soldier picked by hand is no longer resting, and the line says what the
 ## picked people can do.
 func on_selection(selected: Array[Node2D]) -> void:
-	if orders.is_ordering() or main.game_map.selection_mgr.is_selection_cleanup():
+	var nobody_new: bool = selected.all(func(unit: Node2D) -> bool: return unit in _known)
+	_known = selected.duplicate()
+	if nobody_new or orders.is_ordering() or main.game_map.selection_mgr.is_selection_cleanup():
 		return
 	var fighters: int = 0
 	var workers: int = 0
@@ -127,6 +131,8 @@ func _helps() -> bool:
 
 func _drag(id: StringName, args: Dictionary) -> void:
 	var at: Vector2 = args["position"]
+	# Over the deck letting go does nothing, and the line says so by its color.
+	var target: Dictionary = {} if args.has("over_deck") else _target_at(at)
 	match args["kind"]:
 		&"drag_start":
 			_dragged.clear()
@@ -140,26 +146,24 @@ func _drag(id: StringName, args: Dictionary) -> void:
 			if _dragged.is_empty():
 				deck.card(id).cancel_press()
 			else:
-				_aim(at)
+				_aim(at, target)
 		&"drag_move":
-			_aim(at)
+			_aim(at, target)
 		&"drag_cancel":
 			marks.stop_aiming()
 			_dragged.clear()
 		&"drop":
 			marks.stop_aiming()
-			_drop(at)
+			_drop(target)
 			_dragged.clear()
 
 
-func _aim(at: Vector2) -> void:
-	var target: Dictionary = _target_at(at)
+func _aim(at: Vector2, target: Dictionary) -> void:
 	marks.aim(_alive_dragged(), at, target.get("kind", &""), target.get("node"), main.hud.get_minimap_world(at).is_finite())
 
 
-func _drop(at: Vector2) -> void:
+func _drop(target: Dictionary) -> void:
 	var units: Array[Node2D] = _alive_dragged()
-	var target: Dictionary = _target_at(at)
 	if units.is_empty() or target.is_empty():
 		return
 	_select(units)
@@ -214,26 +218,23 @@ func _alive_dragged() -> Array[Node2D]:
 # --- Going home ---
 
 func _save_hurt() -> void:
-	var hurt: Array = picker.hurt(picker.census())
-	if hurt.is_empty():
-		return
-	var saved: int = 0
-	var towns: Dictionary = {}
-	for unit: UnitBase in hurt:
+	var towns: Dictionary[BuildingBase, Array] = {}
+	for unit: UnitBase in picker.hurt(picker.census()):
 		var home: BuildingBase = _home_for(unit.global_position)
 		if home == null:
 			deck.say("No town to run to")
 			return
-		if not towns.has(home):
-			towns[home] = []
-		towns[home].append(unit)
-	_select(_picked().filter(func(unit: Node2D) -> bool: return unit not in hurt))
+		towns.get_or_add(home, []).append(unit)
+	var saved: Array = []
 	for home: BuildingBase in towns:
 		if _send_running(towns[home], home):
-			saved += towns[home].size()
-			for unit: UnitBase in towns[home]:
-				resting.rest(unit, home)
-	deck.say("%d hurt %s home to heal" % [saved, "runs" if saved == 1 else "run"])
+			resting.rest(towns[home], home)
+			saved.append_array(towns[home])
+	if not saved.is_empty():
+		_select(_picked().filter(func(unit: Node2D) -> bool: return unit not in saved))
+		deck.say("%d hurt %s home to heal" % [saved.size(), "runs" if saved.size() == 1 else "run"])
+	elif not towns.is_empty():
+		deck.say("The way home is blocked")
 
 
 func _run_home() -> void:

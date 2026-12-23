@@ -279,8 +279,9 @@ func _adopt(area: StringName, each: DeckPanel) -> void:
 
 func _route(id: StringName, args: Dictionary) -> void:
 	# A drag that ends on the deck was called off. The minimap is a place on
-	# the map, so a drop there counts.
-	if args["kind"] in [&"drag_move", &"drop"] and _off_the_map(args["position"]):
+	# the map, so a drop there counts. The gaps of the pad a drag started from
+	# are no place to drop: coming back there means never mind.
+	if args["kind"] in [&"drag_move", &"drop"] and (_off_the_map(args["position"]) or card(id).drag_from.has_point(args["position"])):
 		if args["kind"] == &"drag_move":
 			args["over_deck"] = true
 		else:

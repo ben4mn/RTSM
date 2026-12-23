@@ -247,6 +247,7 @@ func _move(point: Vector2) -> void:
 	elif not _spent and (not Rect2(Vector2.ZERO, size).grow(REACH).has_point(point) or (slides and absf(_position.x - _landed.x) > SLIDE)):
 		if draggable and not (drag_from.has_area() and drag_from.has_point(_position)):
 			_dragging = true
+			_fill = 0.0
 			set_process(false)
 			queue_redraw()
 			_report(&"drag_start", _position)

@@ -90,8 +90,27 @@ func _test_picks() -> void:
 	_expect(first.size() == 3 and second.size() == 3 and _same(first + second, here), "two taps on Half give two halves: %d and %d" % [first.size(), second.size()])
 	_tap(&"army:half")
 	_expect(_same(_sel.selected, first), "and the third the first again")
+	_tap(&"army:all")
+	_expect(_card(&"army:all").look == DeckCard.Look.PICKED, "Army is outlined when all in view are picked")
+	_tap(&"army:archer")
+	_expect(_card(&"army:all").look == DeckCard.Look.NORMAL, "Army is outlined with only the Archers picked")
+	# One of the picked leaves, as when he steps inside: the line keeps what it said.
+	_deck.say("kept")
+	_sel._remove_from_selection(_sel.selected[0])
+	_sel.selection_changed.emit(_sel.selected)
+	_expect(_line() == "kept", "one of the picked left and the line says '%s'" % _line())
 	_tap(&"pad:back")
 	_expect(_sel.selected.is_empty(), "X lets go")
+	# Men who are still taking the Sacred Site stay there too.
+	var site: Node2D = _map.sacred_site
+	for unit: UnitBase in far:
+		unit.global_position = site.global_position + Vector2(far.find(unit) * 12, 0)
+	await _frames(20)
+	_expect(site.owning_player != 0 or site.state == site.SiteState.CAPTURING, "the site is not being taken")
+	await _hold(&"army:all", 0.45)
+	_expect(_same(_sel.selected, here) and _line().contains("5 stay at the Site"), "a held Army takes the men off the site: '%s'" % _line())
+	_sel.deselect_all()
+	await _wait(0.2)
 	_remove(far)
 	_remove(here)
 
@@ -178,6 +197,20 @@ func _test_two_thumbs() -> void:
 	_touch(0, _center(&"army:archer"), false)
 	_tap_map(_spot)
 	_expect(_all(_sel.selected, func(unit: UnitBase) -> bool: return unit.attack_move), "and marches again once it is let go")
+	# The last Archers fall while their button is held.
+	var archers: Array = men.filter(func(unit: UnitBase) -> bool: return unit.unit_type == T.ARCHER)
+	_touch(0, _center(&"army:archer"), true)
+	await _wait(0.4)
+	for unit: UnitBase in archers:
+		unit.take_damage(9999.0)
+		men.erase(unit)
+	await _wait(0.4)
+	_stop(men)
+	_tap_map(_spot, 1)
+	_touch(0, _center(&"army:archer"), false)
+	_expect(_deck.armed_ids().is_empty() and _all(men, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), "a button whose men are dead still gives orders")
+	_tap(&"army:all")
+	_expect(_same(_sel.selected, men), "Army after the Archers fell")
 	_remove(men)
 
 
@@ -231,6 +264,19 @@ func _test_drags() -> void:
 	_drag(0, _center(&"army:half"))
 	_touch(0, _center(&"army:half"), false)
 	_expect(_all(men, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), "a slip inside the pad is no order")
+	# Out on the map and back again is never mind, also between the buttons.
+	var gap: Vector2 = (_deck.geometry["squad_siege"] as Rect2).get_center()
+	_expect(not _deck.owns_point(gap), "the place of Siege must be free here")
+	_touch(0, _center(&"army:infantry"), true)
+	_drag(0, _spot)
+	_drag(0, gap)
+	_touch(0, gap, false)
+	_expect(not _marks().is_aiming() and _all(men, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), "a drag back into a gap of the pad is an order")
+	# The thumb rolls off Army into the free place beside it.
+	_touch(0, _center(&"army:all"), true)
+	_drag(0, (_deck.geometry["pad_idle"] as Rect2).get_center())
+	_touch(0, (_deck.geometry["pad_idle"] as Rect2).get_center(), false)
+	_expect(_all(men, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), "a slip off Army inside the pad marched everybody")
 	_drag_to(&"army:infantry", (_deck.geometry["minimap"] as Rect2).get_center())
 	_expect(_sel.selected.size() == 3 and _all(_sel.selected, func(unit: UnitBase) -> bool: return unit.attack_move), "a type dropped on the minimap marches")
 	var enemy: UnitBase = _spawn(T.INFANTRY, 1, _world(_spot))
@@ -259,7 +305,9 @@ func _test_going_home() -> void:
 	var men: Array[Node2D] = _squad({T.INFANTRY: 5}, 0, Vector2(500, 260))
 	await _show(men[2].global_position)
 	for index: int in 2:
-		men[index].hp = men[index].max_hp * 0.3
+		men[index].hp = men[index].max_hp * 0.35
+	# Yellow is not red.
+	men[2].hp = men[2].max_hp * 0.45
 	_main.deck_orders.refresh()
 	_tap(&"army:all")
 	await _wait(0.15)
@@ -292,13 +340,23 @@ func _test_going_home() -> void:
 	_remove([enemy])
 	_sel.select_single(men[1])
 	_expect(not resting.is_resting(men[1]) and not men[1].has_node(Resting.MARK_NAME), "picked by hand, he is ready again")
-	resting.rest(men[1], _town)
+	resting.rest([men[1]], _town)
 	men[1].global_position = _town.global_position + Vector2(40, 90)
 	resting.step(44.0)
 	_expect(resting.is_resting(men[1]), "44 s are not enough")
 	resting.step(1.5)
 	_expect(not resting.is_resting(men[1]), "45 s at home are")
-	resting.rest(men[1], _town)
+	resting.rest([men[1]], _town)
+	men[1].hp = men[1].max_hp * 0.3
+	men[1].command_stop()
+	men[1].global_position = _town.global_position + Vector2(700, 300)
+	for turn: int in Resting.NUDGES + 1:
+		men[1].command_stop()
+		resting.step(Resting.NUDGE_SECONDS)
+	men[1].command_stop()
+	resting.step(Resting.HOME_SECONDS + 1.0)
+	_expect(not resting.is_resting(men[1]), "one who finds no room near the town rests for ever")
+	resting.rest([men[1]], _town)
 	men[1].hp = men[1].max_hp * 0.92
 	resting.step(0.25)
 	_expect(not resting.is_resting(men[1]), "healed, he is ready")
@@ -364,7 +422,7 @@ func _test_no_holds_and_pause() -> void:
 func _test_reload() -> void:
 	var men: Array[Node2D] = _squad({T.INFANTRY: 2}, 0, Vector2(400, 200))
 	men[0].hp = men[0].max_hp * 0.3
-	(_main.get_node("Resting") as Resting).rest(men[0], _town)
+	(_main.get_node("Resting") as Resting).rest([men[0]], _town)
 	_expect(SoloSave.save_current("deck_fighting"), "the match does not save: %s" % [SoloSave.get_status()])
 	_expect(SoloSave.resume_match(), "the match does not load")
 	await _frames(2)

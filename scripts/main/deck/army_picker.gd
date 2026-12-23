@@ -8,7 +8,6 @@ const NAMES: Dictionary[int, Array] = {
 	UnitData.UnitType.ARCHER: ["Archer", "Archers"], UnitData.UnitType.CAVALRY: ["Horseman", "Horsemen"],
 	UnitData.UnitType.INFANTRY: ["Warrior", "Warriors"], UnitData.UnitType.SIEGE: ["Siege", "Siege"],
 }
-const HURT_SHARE := 0.5
 const HELP := " Tap a place or an enemy."
 const HELP_FIGHT := " Tap an enemy to fight."
 
@@ -28,14 +27,13 @@ func setup(for_main: Node2D, for_orders: DeckOrders, for_resting: Resting) -> vo
 ## Everybody sorted once:
 ##   all      living fighters on the field
 ##   resting  sent home to heal
-##   guards   ready, inside the ring of the Sacred Site while it is ours
+##   guards   ready, inside the ring of the Sacred Site: they hold it or take it
 ##   free     ready and no guard, wherever they are
 ##   here     ready and in view, guards too
 func census() -> Dictionary:
 	var sorted: Dictionary = {"all": [], "resting": [], "guards": [], "free": [], "here": []}
 	var site: Variant = main.game_map.sacred_site
-	var ours: bool = is_instance_valid(site) and site.owning_player == 0
-	var reach: float = site.get_capture_radius_world() if ours else 0.0
+	var reach: float = site.get_capture_radius_world() if is_instance_valid(site) else 0.0
 	for entry: Variant in main._player_units[0]:
 		if not is_fighter(entry):
 			continue
@@ -43,7 +41,7 @@ func census() -> Dictionary:
 		if resting.is_resting(entry):
 			sorted["resting"].append(entry)
 			continue
-		if ours and entry.global_position.distance_to(site.global_position) <= reach:
+		if reach > 0.0 and entry.global_position.distance_to(site.global_position) <= reach:
 			sorted["guards"].append(entry)
 		else:
 			sorted["free"].append(entry)
@@ -114,12 +112,13 @@ func half(picked: Array[Node2D]) -> Dictionary:
 	return {"units": other, "line": "The other half. %d picked." % other.size()}
 
 
-## Ready and in view, below half health.
+## Ready and in view with a red health bar.
 func hurt(who: Dictionary) -> Array:
-	return who["here"].filter(func(unit: UnitBase) -> bool: return unit.hp < unit.max_hp * HURT_SHARE)
+	return who["here"].filter(func(unit: UnitBase) -> bool: return unit.hp <= unit.max_hp * UnitBase.RED_HEALTH_SHARE)
 
 
-## What the pads draw from: {free, hurt, resting, half, types {type: {have, picked, would}}}
+## What the pads draw from: {free, hurt, half, whole: everybody Army would pick
+## is picked, types {type: {have, picked, would}}}
 func numbers(picked: Array[Node2D]) -> Dictionary:
 	var who: Dictionary = census()
 	var types: Dictionary = {}
@@ -132,7 +131,8 @@ func numbers(picked: Array[Node2D]) -> Dictionary:
 			if types.has(entry.unit_type):
 				types[entry.unit_type]["picked"] += 1
 	var other: int = _other_half(picked).size()
-	return {"free": who["free"].size(), "hurt": hurt(who).size(), "resting": who["resting"].size(),
+	var taken: Array = who["here"] if not who["here"].is_empty() else who["free"] if not who["free"].is_empty() else who["guards"]
+	return {"free": who["free"].size(), "hurt": hurt(who).size(), "whole": fighters > 0 and _without(taken, picked) == 0,
 		"half": other if other > 0 else floori(fighters * 0.5), "types": types}
 
 

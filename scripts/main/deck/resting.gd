@@ -18,7 +18,7 @@ const MARK_SIZE := 13.0
 signal changed
 
 var main: Node2D
-## unit instance id -> {"unit": WeakRef, "home": WeakRef, "at_home": bool, "seconds": float, "nudges": int}
+## unit instance id -> {"unit": WeakRef, "home": WeakRef, "at_home": bool, "seconds": float, "nudges": int, "wait": float}
 var _rows: Dictionary[int, Dictionary] = {}
 var _elapsed: float = 0.0
 
@@ -32,9 +32,10 @@ static func install(for_main: Node2D) -> void:
 	for_main.ext.register_save(SAVE_NAME, resting._capture, func(_saved: Dictionary, _codec: RefCounted) -> void: pass, resting._finalize)
 
 
-func rest(unit: UnitBase, home: BuildingBase) -> void:
-	_rows[unit.get_instance_id()] = {"unit": weakref(unit), "home": weakref(home), "at_home": false, "seconds": 0.0, "nudges": 0}
-	_mark(unit)
+func rest(units: Array, home: BuildingBase) -> void:
+	for unit: UnitBase in units:
+		_rows[unit.get_instance_id()] = {"unit": weakref(unit), "home": weakref(home), "at_home": false, "seconds": 0.0, "nudges": 0, "wait": 0.0}
+		_mark(unit)
 	changed.emit()
 
 
@@ -86,12 +87,16 @@ func _is_over(row: Dictionary, enemies: Array[UnitBase], seconds: float) -> bool
 		return false
 	if Garrison.tile_distance(home, unit.global_position) <= Garrison.HOME_HEAL_RADIUS_TILES:
 		row["at_home"] = true
-	elif unit.current_state == UnitBase.State.IDLE and row["nudges"] < NUDGES:
-		row["wait"] = float(row.get("wait", 0.0)) + seconds
+	elif unit.current_state == UnitBase.State.IDLE:
+		row["wait"] += seconds
 		if row["wait"] >= NUDGE_SECONDS:
 			row["wait"] = 0.0
 			row["nudges"] += 1
-			_nudge(unit, home)
+			if row["nudges"] <= NUDGES:
+				_nudge(unit, home)
+			else:
+				# No room near the town: the time counts here too, or he would rest for ever.
+				row["at_home"] = true
 	if not row["at_home"]:
 		return false
 	row["seconds"] += seconds
@@ -154,6 +159,6 @@ func _finalize(saved: Dictionary, codec: RefCounted) -> void:
 		var home: BuildingBase = codec.decode(entry.get("home")) as BuildingBase
 		if unit == null or home == null:
 			continue
-		rest(unit, home)
+		rest([unit], home)
 		_rows[unit.get_instance_id()]["at_home"] = bool(entry.get("at_home", false))
 		_rows[unit.get_instance_id()]["seconds"] = float(entry.get("seconds", 0.0))
