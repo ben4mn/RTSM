@@ -45,7 +45,7 @@ func _run() -> void:
 	for check: Callable in [
 		_test_next_enemy_same_think, _test_next_enemy_order, _test_target_goes_inside, _test_queued_order_comes_first,
 		_test_no_arrows_for_the_dying, _test_crowded_target, _test_order_survives_opportunity,
-		_test_friends_help, _test_who_does_not_help, _test_run_is_saved, _test_surround,
+		_test_runner_is_let_go, _test_friends_help, _test_who_does_not_help, _test_run_is_saved, _test_surround,
 	]:
 		check.call()
 		_clear()
@@ -78,6 +78,26 @@ func _test_next_enemy_order() -> void:
 	_expect(UnitAutoTargeting.best_unit(bow, 90.0) == countered, "without an attacker the countered type comes before the nearest")
 	shooter.attack_target = friend
 	_expect(UnitAutoTargeting.best_unit(bow, 90.0) == shooter, "whoever is attacking a neighbour comes first")
+
+
+func _test_runner_is_let_go() -> void:
+	var bow: UnitBase = _unit(A, 0, Vector2.ZERO)
+	var hurt: UnitBase = _unit(W, 1, Vector2(40, 0))
+	var other: UnitBase = _unit(H, 1, Vector2(60, 0))
+	hurt.attack_target = bow
+	hurt.current_state = UnitBase.State.ATTACKING
+	bow.command_attack(hurt, false, false)
+	hurt.command_move(_center + Vector2(600, 0))
+	_expect(hurt.is_running_away(), "fixture: a Move order out of a fight means run")
+	bow._auto_attack_timer = 0.0
+	bow._process(STEP)
+	_expect(bow.attack_target == other, "a bow turns from a man running home to one who still fights")
+	bow.command_attack(hurt)
+	bow._auto_attack_timer = 0.0
+	bow._process(STEP)
+	_expect(bow.attack_target == hurt, "unless the player ordered that target")
+	other.current_state = UnitBase.State.DEAD
+	_expect(UnitAutoTargeting.best_unit(bow, 90.0) == hurt, "and with nobody else there he is still a target")
 
 
 func _test_target_goes_inside() -> void:

@@ -24,11 +24,11 @@ const SCENES: Dictionary = {
 ## mine, enemy: [Warriors, Archers, Horsemen, Siege]. Plain soldiers without a
 ## kingdom ability, except "french": mine are Chevaliers that can charge.
 const FIGHTS: Dictionary = {
-	"mix": {"mine": [4, 4, 0, 0], "enemy": [4, 4, 0, 0], "policies": ["walk", "focus", "counter", "pull"]},
-	"archers": {"mine": [0, 8, 0, 0], "enemy": [0, 8, 0, 0], "policies": ["walk", "focus", "pull"]},
-	"warriors": {"mine": [8, 0, 0, 0], "enemy": [8, 0, 0, 0], "policies": ["walk", "focus", "pull"]},
-	"full": {"mine": [5, 5, 5, 0], "enemy": [5, 5, 5, 0], "policies": ["walk", "focus", "counter", "flank", "pull"]},
-	"outnumbered": {"mine": [4, 4, 0, 0], "enemy": [6, 6, 0, 0], "policies": ["walk", "focus", "counter", "pull"]},
+	"mix": {"mine": [4, 4, 0, 0], "enemy": [4, 4, 0, 0], "policies": ["walk", "focus", "counter", "pull", "save"]},
+	"archers": {"mine": [0, 8, 0, 0], "enemy": [0, 8, 0, 0], "policies": ["walk", "focus", "pull", "save"]},
+	"warriors": {"mine": [8, 0, 0, 0], "enemy": [8, 0, 0, 0], "policies": ["walk", "focus", "pull", "save"]},
+	"full": {"mine": [5, 5, 5, 0], "enemy": [5, 5, 5, 0], "policies": ["walk", "focus", "counter", "flank", "pull", "save"]},
+	"outnumbered": {"mine": [4, 4, 0, 0], "enemy": [6, 6, 0, 0], "policies": ["walk", "focus", "counter", "pull", "save"]},
 	"horse": {"mine": [0, 4, 4, 0], "enemy": [4, 4, 0, 0], "policies": ["walk", "focus", "counter", "flank"]},
 	"chevaliers": {"mine": [0, 0, 8, 0], "enemy": [8, 0, 0, 0], "french": true, "policies": ["walk", "charge", "hitrun"]},
 	"chevaliers_v_a": {"mine": [0, 0, 6, 0], "enemy": [0, 10, 0, 0], "french": true, "policies": ["walk", "charge"]},
@@ -149,7 +149,7 @@ func _fight(fight: String, policy: String, seed_value: int) -> Dictionary:
 		GameManager.set_modifier(owner, "armor", upgrades)
 	_units.clear()
 	_pending.clear()
-	_memory = {"pulled": {}, "target": null, "group": {}, "phase": "", "at": 0.0, "kite": {}}
+	_memory = {"pulled": {}, "target": null, "group": {}, "phase": "", "at": 0.0, "kite": {}, "saved": {}}
 	_clock = 0.0
 	_last_hit = 0.0
 	_building = null
@@ -195,12 +195,13 @@ func _fight(fight: String, policy: String, seed_value: int) -> Dictionary:
 		if _building != null:
 			if not is_instance_valid(_building) or _building.state == BuildingBase.State.DESTROYED:
 				break
-		elif _alive(0).is_empty() or _alive(1).is_empty():
+		elif _staying(0).is_empty() or _alive(1).is_empty():
 			break
 	var row: Dictionary = {
 		"fight": fight, "policy": policy, "seed": seed_value, "seconds": snappedf(_clock, 0.1),
 		"start": started_value, "left": [_value(0), _value(1)], "health": [_health_value(0), _health_value(1)],
 		"idle": snappedf(idle_near / maxf(1.0, alive_seconds), 0.001), "gap": _smallest_gap() if _building != null else -1.0,
+		"sent_home": _memory.saved.size(), "got_home": _alive(0).size() - _staying(0).size(),
 	}
 	for unit: Variant in _units:
 		if is_instance_valid(unit): unit.free()
@@ -219,7 +220,12 @@ func _march(owner: int) -> void:
 	var foes: Array[UnitBase] = _alive(1 - owner)
 	if foes.is_empty() or _alive(owner).is_empty():
 		return
-	_order_ground(_alive(owner), _mean(foes), true)
+	_order_ground(_staying(owner), _mean(foes), true)
+
+
+## Who still fights: soldiers sent home for good do not count.
+func _staying(owner: int) -> Array[UnitBase]:
+	return _alive(owner).filter(func(unit: UnitBase) -> bool: return not _memory.saved.has(unit.get_instance_id()))
 
 
 func _order_ground(units: Array[UnitBase], at: Vector2, attack: bool) -> void:
@@ -275,6 +281,8 @@ func _play(policy: String) -> void:
 					# Once nobody chases it any more it comes back.
 					_pending.append({"at": _clock + 3.0, "do": func() -> void:
 						if is_instance_valid(unit) and not _alive(1).is_empty(): unit.command_attack_move(_mean(_alive(1)))})
+		"save":
+			_play_save(mine, foes)
 		"charge":
 			_play_charge(mine)
 		"kite":
@@ -310,6 +318,17 @@ func _play_flank(mine: Array[UnitBase], foes: Array[UnitBase]) -> void:
 			_memory.phase = "strike"
 	else:
 		_keep_target(H, riders, bows)
+
+
+## The Save hurt button, pressed as soon as somebody's health bar turns red:
+## they run home for good.
+func _play_save(mine: Array[UnitBase], foes: Array[UnitBase]) -> void:
+	var home: Vector2 = _center + (_mean(mine) - _mean(foes)).normalized() * 700.0
+	for unit: UnitBase in mine:
+		if unit.hp <= unit.max_hp * 0.35 and not _memory.saved.has(unit.get_instance_id()):
+			_memory.saved[unit.get_instance_id()] = true
+			_soon(func() -> void:
+				if is_instance_valid(unit): unit.command_move(home))
 
 
 ## Step back from a Warrior in reach, then shoot again.

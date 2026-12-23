@@ -22,7 +22,8 @@ static func find_target(attacker: UnitBase, unit_radius: float, building_radius:
 
 
 ## The enemy worth fighting within `radius`: first those attacking our side,
-## then those this unit counters, then the nearest. A melee opponent already
+## then those this unit counters, then the nearest. Workers and soldiers
+## running away come last. A melee opponent already
 ## ringed by friends is taken only when there is nobody else.
 static func best_unit(attacker: UnitBase, radius: float, skip_doomed: bool = false) -> UnitBase:
 	# Most scans find nobody: armies wait at home and march through empty land.
@@ -69,6 +70,8 @@ static func _unit_priority(attacker: UnitBase, target: UnitBase) -> int:
 		return 3
 	if is_instance_valid(target.attack_building_target) and target.attack_building_target.player_owner == attacker.player_owner:
 		return 3
+	if target.is_running_away():
+		return 1
 	if target.damage > 0.0 and target.unit_type != UnitData.UnitType.VILLAGER:
 		return 2
 	return 1

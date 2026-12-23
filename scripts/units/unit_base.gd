@@ -1597,12 +1597,13 @@ func respond_to_attacker(attacker: UnitBase) -> void:
 
 
 func _consider_nearby_threat() -> void:
-	# Stay committed to a target in weapon range. A normal fighter chasing a
+	# Stay committed to a target in weapon range, unless it runs away while
+	# others are still fighting. A normal fighter chasing a
 	# distant target or hitting a building can help an immediate nearby fight;
 	# siege retains its deliberate building role and explicit orders always win.
 	if _forced_attack or _suspended_building_target != null or _auto_attack_timer > 0.0 or _attack_windup_remaining >= 0.0:
 		return
-	if _is_valid_target(attack_target) and global_position.distance_to(attack_target.global_position) <= attack_range + 8.0:
+	if _is_valid_target(attack_target) and not attack_target.is_running_away() and global_position.distance_to(attack_target.global_position) <= attack_range + 8.0:
 		return
 	if attack_building_target != null and bool(UnitData.UNITS.get(unit_type, {}).get("auto_target_buildings_first", false)):
 		return
@@ -1613,6 +1614,11 @@ func _consider_nearby_threat() -> void:
 	if PerfProbe.on: PerfProbe.add(&"unit.state.autotarget", _pp)
 	if threat != null and threat != attack_target:
 		command_attack(threat, false, false)
+
+
+## Told to run and still on the way.
+func is_running_away() -> bool:
+	return _told_to_run and current_state == State.MOVING
 
 
 func _should_abandon_auto_chase(target: Node2D, delta: float) -> bool:
