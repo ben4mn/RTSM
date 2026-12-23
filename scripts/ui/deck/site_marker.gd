@@ -6,6 +6,8 @@ extends Control
 const SECONDS := 8.0
 const RADIUS := 19.0
 const LIMIT := 3
+## Middle to middle of two markers.
+const APART := RADIUS * 2.0 + 6.0
 ## Room for the arrow between the disc and the edge of the free area.
 const INSET := 32.0
 
@@ -63,9 +65,25 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
-func _draw() -> void:
+## Where each marker is drawn, INF for a place in view. Two buildings beyond
+## the same edge stand side by side, not on top of each other.
+func places() -> Array[Vector2]:
+	var spots: Array[Vector2] = []
+	var middle: Vector2 = get_viewport().get_visible_rect().get_center()
 	for entry: Dictionary in _entries:
 		var at: Vector2 = place_of(entry["world"])
+		for other: Vector2 in spots:
+			if at.is_finite() and at.distance_to(other) < APART:
+				at = other + (middle - other).normalized() * APART
+		spots.append(at)
+	return spots
+
+
+func _draw() -> void:
+	var spots: Array[Vector2] = places()
+	for index: int in _entries.size():
+		var entry: Dictionary = _entries[index]
+		var at: Vector2 = spots[index]
 		if not at.is_finite():
 			continue
 		var out: Vector2 = (get_viewport().get_canvas_transform() * (entry["world"] as Vector2) - at).normalized()

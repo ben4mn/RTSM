@@ -57,8 +57,8 @@ func _sentences() -> Array[String]:
 		GameManager.players[0].age = age
 		for type: int in [B.HOUSE, B.FARM, B.RESOURCE_CAMP, B.TRADE_POST, B.TOWN_CENTER, B.BARRACKS, B.ARCHERY_RANGE, B.STABLE, B.SIEGE_WORKSHOP, B.BLACKSMITH, B.WATCH_TOWER]:
 			texts.append(_orders._refusal(type))
-			texts.append("Too close to your %s" % BuildOrders._name(type))
-			texts.append("%s: now tap the map" % BuildOrders._name(type))
+			texts.append("Too close to your %s" % BuildSites.name_of(type))
+			texts.append("%s: now tap the map" % BuildSites.name_of(type))
 	return texts
 
 

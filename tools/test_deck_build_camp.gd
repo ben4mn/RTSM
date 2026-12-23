@@ -65,6 +65,9 @@ func _beside_a_crew() -> void:
 	tap(&"build:camp")
 	expect(card(&"build:camp").look == DeckCard.Look.LIT, "then the Camp waits for a place: %s" % deck.line_shown())
 	tap(&"build:camp")
+	await _cut_at(tc_tile() + Vector2i(2, -18), 1)
+	var lone: Dictionary = _plan()
+	expect(lone.get("kind") == "beside" and card(&"build:camp").look == DeckCard.Look.NORMAL and deck.line_shown().is_empty(), "one cutter alone is no news: %s" % deck.line_shown())
 	# A wood far from the Town Center.
 	var tree: ResourceNode = await _cut_at(tc_tile() + Vector2i(2, -18), 4)
 	var plan: Dictionary = _plan()
@@ -168,6 +171,7 @@ func _over_a_save() -> void:
 		return
 	tap(&"build:camp")
 	await step(0.5)
+	var crew: int = _orders._walk["crew"].size()
 	var wood: int = ResourceManager.get_resource(0, "wood")
 	var camps: int = _camps().size()
 	var data: Dictionary = bytes_to_var(var_to_bytes(CODEC.new().capture(main)))
@@ -179,7 +183,7 @@ func _over_a_save() -> void:
 	# boot() fills the bank; the price was paid before the save.
 	ResourceManager._player_resources[0]["wood"] = wood
 	await _setup()
-	expect(not _orders._walk.is_empty() and (_orders._walk["crew"] as Array).size() == 4, "the waiting Camp was lost: %s" % _orders._walk)
+	expect(not _orders._walk.is_empty() and (_orders._walk["crew"] as Array).size() == crew, "the waiting Camp was lost: %s" % _orders._walk)
 	expect(deck.undo.size() == 1, "it cannot be undone any more")
 	var built: bool = await step_until(func() -> bool: return _camps().size() == camps + 1, 100.0)
 	expect(built and _orders._walk.is_empty(), "the crew arrived and built nothing: %s" % deck.line_shown())

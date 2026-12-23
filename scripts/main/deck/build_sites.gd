@@ -12,6 +12,9 @@ const HOME_GAPS: Dictionary[int, Vector2i] = {
 	B.HOUSE: Vector2i(3, 14), B.FARM: Vector2i(1, 9), B.BARRACKS: Vector2i(4, 16), B.ARCHERY_RANGE: Vector2i(4, 16),
 	B.STABLE: Vector2i(4, 16), B.SIEGE_WORKSHOP: Vector2i(4, 16), B.BLACKSMITH: Vector2i(4, 14),
 }
+const SHORT_NAMES: Dictionary[int, String] = {
+	B.RESOURCE_CAMP: "Camp", B.ARCHERY_RANGE: "Range", B.SIEGE_WORKSHOP: "Workshop", B.BLACKSMITH: "Smithy",
+}
 const MILITARY: Array[int] = [B.BARRACKS, B.ARCHERY_RANGE, B.STABLE, B.SIEGE_WORKSHOP]
 ## Full checks one tap may cost at most.
 const MAX_CHECKS := 1500
@@ -68,18 +71,38 @@ func tile_around(type: int, world: Vector2) -> Vector2i:
 	return _map.world_to_tile(world - (center_of(type, Vector2i.ZERO) - _map.tile_to_world(Vector2i.ZERO)))
 
 
+## What the player calls it: the name on its card, or the full one where the
+## card has room for half of it only.
+static func name_of(type: int) -> String:
+	return SHORT_NAMES.get(type, BuildingData.get_building_name(type))
+
+
 func is_legal(type: int, tile: Vector2i) -> bool:
-	return _main._building_placement.revalidate_confirmation(type, _map.tile_to_world(tile), 0)
+	return _main._building_placement.revalidate_confirmation(type, _map.tile_to_world(tile), 0) and not _trades_nothing(type, tile)
+
+
+## No Trader earns anything on a way this short.
+func _trades_nothing(type: int, tile: Vector2i) -> bool:
+	return type == B.TRADE_POST and trade_offer(tile)["reason"] == "too_close"
+
+
+## What a Trade Post there would bring: see trade_preview.gd.
+func trade_offer(tile: Vector2i) -> Dictionary:
+	var towns: Array = _own_buildings([B.TOWN_CENTER], true).map(func(town: BuildingBase) -> Dictionary:
+		return {"position": town.global_position, "owner": 0, "active": true})
+	return BuildingPlacement.TRADE_PREVIEW.candidate(_map.tile_to_world(tile), 0, towns)
 
 
 ## Why the last is_legal() said no, in the player's words.
 func why_not(type: int, tile: Vector2i) -> String:
+	if _main._building_placement.revalidate_confirmation(type, _map.tile_to_world(tile), 0) and _trades_nothing(type, tile):
+		return "Too near a Town Center to trade"
 	return explain(_main._building_placement.get_invalid_reason(), type, tile)
 
 
 func explain(reason: String, type: int, tile: Vector2i) -> String:
 	if reason.begins_with("Limit reached"):
-		return "You have %d %ss already" % [BuildingData.get_max_count(type), BuildingData.get_building_name(type)]
+		return "You have %d %ss already" % [BuildingData.get_max_count(type), name_of(type)]
 	match reason:
 		"Move all tiles into sight":
 			return "You cannot see that ground"
@@ -89,7 +112,7 @@ func explain(reason: String, type: int, tile: Vector2i) -> String:
 			return "An animal is in the way"
 	var near: BuildingBase = _own_building_at(Rect2i(tile, footprint_of(type)).grow(BuildingData.BUILDING_CLEARANCE_TILES))
 	if near != null:
-		return "Too close to your %s" % BuildingData.get_building_name(near.building_type)
+		return "Too close to your %s" % name_of(near.building_type)
 	return _what_blocks(Rect2i(tile, footprint_of(type)))
 
 
@@ -319,24 +342,24 @@ static func _around(place: Rect2i) -> Array[Vector2i]:
 ##   crew cuts next    source: the tree or its id    old, new: tiles to walk
 ##   glows: it saves a third of the walk or more
 func camp_plan() -> Dictionary:
-	var best: Dictionary = {}
 	var crews: Array[Dictionary] = crews_at_work()
-	for crew: Dictionary in crews:
-		if crew["resource"] == "wood" and _wood_near(crew["spot"], CREW_TILES) < WOOD_LOW * (crew["crew"] as Array).size():
-			var move: Dictionary = _plan_move(crew)
-			if not move.is_empty():
-				return move
 	crews.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["old"] > b["old"])
+	var several: Callable = func(crew: Dictionary) -> bool: return (crew["crew"] as Array).size() > 1
 	# A lone worker counts only when no crew needs the Camp.
-	for least: int in [2, 1]:
-		for crew: Dictionary in crews:
-			if (crew["crew"] as Array).size() < least or crew["old"] < CAMP_MIN_WALK:
+	for group: Array in [crews.filter(several), crews.filter(func(crew: Dictionary) -> bool: return not several.call(crew))]:
+		for crew: Dictionary in group:
+			if crew["resource"] == "wood" and _wood_near(crew["spot"], CREW_TILES) < WOOD_LOW * (crew["crew"] as Array).size():
+				var move: Dictionary = _plan_move(crew)
+				if not move.is_empty():
+					return move
+		for crew: Dictionary in group:
+			if crew["old"] < CAMP_MIN_WALK:
 				continue
-			best = _plan_beside(crew, crew["spot"], crew["old"])
-			if not best.is_empty():
-				best["kind"] = "beside"
-				return best
-	return best
+			var plan: Dictionary = _plan_beside(crew, crew["spot"], crew["old"])
+			if not plan.is_empty():
+				plan["kind"] = "beside"
+				return plan
+	return {}
 
 
 ## Villagers who work together: {crew, resource, spot (tile), old (walk to the

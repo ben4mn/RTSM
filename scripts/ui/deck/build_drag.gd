@@ -10,6 +10,10 @@ const LIFT := 56.0
 const SNAP_TILES := 1
 ## Within this distance of the edge the map scrolls, faster nearer the edge.
 const EDGE := 40.0
+## At the top it reaches below the town strip, which hides the edge itself.
+const TOP_EDGE := 64.0
+## Above the fog, so a red ghost is seen over dark ground too.
+const LAYER := 16
 const SCROLL_SPEED := 620.0
 ## A red ghost after a tap that found no place stays this long.
 const FLASH_SECONDS := 1.4
@@ -57,6 +61,7 @@ func show_type(type: int) -> void:
 	hide_ghost()
 	_uses_touch_input = true
 	start_placement(type, 0)
+	z_index = LAYER
 	set_process_input(false)
 	set_process_unhandled_input(false)
 	_armed_edges.clear()
@@ -84,7 +89,9 @@ func follow(point: Vector2) -> void:
 
 
 ## Hidden while the finger is over the deck: letting go there builds nothing.
-func rest() -> void:
+## The strip along the top still scrolls the map.
+func rest(point: Vector2) -> void:
+	_finger = point
 	_following = false
 	visible = false
 	fits = false
@@ -110,8 +117,8 @@ func _refresh_preview_state(force_signal: bool = false) -> void:
 	super(force_signal)
 	fits = is_valid_placement
 	reason = "" if fits else sites.explain(get_invalid_reason(), current_building_type, tile)
-	# The limit on Town Centers is no matter of ground, so the ghost asks for it.
-	if fits and BuildingData.get_max_count(current_building_type) > 0 and not sites.is_legal(current_building_type, tile):
+	# The limit on Town Centers and a pointless Trade Post are no matter of ground.
+	if fits and not sites.is_legal(current_building_type, tile):
 		fits = false
 		is_valid_placement = false
 		reason = sites.why_not(current_building_type, tile)
@@ -125,14 +132,15 @@ func _process(delta: float) -> void:
 		if _flash_left <= 0.0:
 			hide_ghost()
 		return
-	if _following:
+	if active:
 		_scroll(seconds)
 
 
 func _scroll(seconds: float) -> void:
 	var push := Vector2.ZERO
 	for edge: Vector2 in _armed_edges:
-		push += edge * maxf(0.0, _depth(edge))
+		if _following or edge == Vector2.UP:
+			push += edge * maxf(0.0, _depth(edge))
 	if push == Vector2.ZERO:
 		return
 	var map: Node2D = get_parent()
@@ -143,7 +151,8 @@ func _scroll(seconds: float) -> void:
 	if map.camera.position != before:
 		map.camera.reset_smoothing()
 		map.camera.force_update_scroll()
-		aim(_finger - Vector2(0, LIFT), SNAP_TILES)
+		if _following:
+			aim(_finger - Vector2(0, LIFT), SNAP_TILES)
 
 
 ## 0 outside the scrolling strip of this edge, 1 at the edge itself.
@@ -159,4 +168,5 @@ func _depth(edge: Vector2) -> float:
 			away = _finger.y - view.position.y
 		Vector2.DOWN:
 			away = view.end.y - _finger.y
-	return clampf((EDGE - away) / EDGE, 0.0, 1.0)
+	var reach: float = TOP_EDGE if edge == Vector2.UP else EDGE
+	return clampf((reach - away) / reach, 0.0, 1.0)
