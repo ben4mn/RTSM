@@ -21,6 +21,8 @@ const FIGHT_SECONDS := 3.0
 ## A longer step than this between two looks is a loaded match: what is new in
 ## it is no news.
 const JUMP_SECONDS := 3.0
+## The site is being lost if its hold fell this short a time ago.
+const FALL_SECONDS := 1.0
 ## One short buzz for a new raid you do not see.
 const BUZZ_MSEC := 80
 
@@ -38,6 +40,9 @@ var _bell_now: bool = false
 var _news: Array[Dictionary] = []
 var _ticked_at: int = 0
 var _wake: float = INF
+## How far the site is held, and when that last fell.
+var _hold: float = 0.0
+var _hold_fell_at: float = -INF
 var _age: int = 0
 var _played: float = 0.0
 var _fought_at: float = -INF
@@ -115,6 +120,7 @@ func tick() -> void:
 	if loaded:
 		_hits.clear()
 		_fought_at = -INF
+		_hold_fell_at = -INF
 		_wake = INF
 		_age = GameManager.get_player_age(0)
 	_watch_site()
@@ -139,6 +145,10 @@ func _sacred() -> Dictionary:
 	if not is_instance_valid(site):
 		return {}
 	var status: Dictionary = site.get_status()
+	# After a fight the site still says "contested" while the winner takes it,
+	# and "capturing" while your half-made hold runs out with nobody there.
+	if (status["phase"] == "contested" or status["phase"] == "capturing" and status["owner"] == 0) and GameManager.game_time - _hold_fell_at <= FALL_SECONDS:
+		status["phase"] = "neutralizing"
 	status["seen"] = main.game_map.fog_of_war.is_explored(main.game_map.world_to_tile(site.global_position))
 	status["wake_total"] = SkirmishData.get_sacred_wake_seconds(GameManager.get_match_mode())
 	return status
@@ -148,6 +158,9 @@ func _watch_site() -> void:
 	var site: Node2D = main.game_map.sacred_site
 	if not is_instance_valid(site):
 		return
+	if site.capture_progress < _hold:
+		_hold_fell_at = GameManager.game_time
+	_hold = site.capture_progress
 	var wake: float = site.victory_wake_remaining()
 	if is_finite(_wake):
 		if _wake > SacredChip.NEAR_SECONDS and wake <= SacredChip.NEAR_SECONDS and wake > 0.0:

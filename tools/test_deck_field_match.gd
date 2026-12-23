@@ -21,6 +21,7 @@ func _run() -> void:
 	await _test_loss()
 	await _test_fight()
 	await _test_site_wakes()
+	await _test_site_lost_after_a_fight()
 	await _test_looking()
 	_main.free()
 	_finish()
@@ -317,6 +318,22 @@ func _test_site_wakes() -> void:
 	GameManager.game_time = site.victory_wake_time - 1.5
 	await _until_news("Sacred Site is awake. Hold it to win.")
 	_expect(_card(&"news:first").caption.begins_with("Sacred Site is awake"), "nobody says that the site is awake: %s" % _card(&"news:first").caption)
+
+
+## Your men in the ring died: the site is no longer a fight, you are losing it.
+func _test_site_lost_after_a_fight() -> void:
+	var site: Node2D = _map.sacred_site
+	var enemy: Node2D = _main.call("_spawn_unit", UnitData.UnitType.INFANTRY, 1, site.global_position)
+	await _wait(0.6)
+	site.state = site.SiteState.CONTESTED
+	site.owning_player = 0
+	site.capture_progress = 1.0
+	for turn: int in 15:
+		await _wait(0.2)
+		if _card(&"field:sacred").note == "Losing":
+			break
+	_expect(site.get_status()["phase"] == "contested" and _card(&"field:sacred").note == "Losing", "while they take it the site says %s" % _card(&"field:sacred").note)
+	_remove(enemy)
 
 
 ## Two groups far apart, a second town and a raid on it out of view.
