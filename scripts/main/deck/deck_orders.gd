@@ -27,6 +27,7 @@ func setup(main: Node2D, deck: ControlDeck) -> void:
 	add_handler(&"building", BuildingOrders.new())
 	_main.game_map.selection_mgr.selection_changed.connect(_on_selection_changed)
 	_main.game_map.selection_mgr.deck_owns_point = _deck.owns_point
+	GameManager.game_state_changed.connect(_on_game_state_changed)
 	refresh()
 
 
@@ -48,8 +49,8 @@ func refresh() -> void:
 	_deck.refresh(build_snapshot())
 
 
-## X, Back and Escape. One step: a lit card or an armed mode, then the bar,
-## then what is picked. False when there was nothing to go back from.
+## X, Back and Escape. One step, the one X names: Close the bar, Cancel the
+## building in hand, Unpick. False when there was nothing to go back from.
 func back() -> bool:
 	var went: bool = _go_back()
 	if went:
@@ -114,23 +115,27 @@ func _process(delta: float) -> void:
 
 
 func _carry_out(id: StringName, args: Dictionary, handler: DeckHandler) -> void:
-	if GameManager.current_state != GameManager.GameState.PLAYING:
+	# A drag that is called off is heard in every state: its marks must go.
+	if GameManager.current_state != GameManager.GameState.PLAYING and args["kind"] != &"drag_cancel":
 		return
+	var within: bool = _ordering
 	_ordering = true
 	handler.handle(id, args)
-	_ordering = false
+	_ordering = within
 	if args["kind"] != &"drag_move":
 		refresh()
 
 
+func _on_game_state_changed(state: int) -> void:
+	if state != GameManager.GameState.PLAYING:
+		_deck.cancel_presses()
+
+
 func _go_back() -> bool:
+	if _deck.back():
+		return true
 	if _main._placement_active:
 		_main._cancel_placement()
-		return true
-	for handler: DeckHandler in handlers.values():
-		if handler.back():
-			return true
-	if _deck.back():
 		return true
 	if _main.game_map.selection_mgr.selected.is_empty():
 		return false

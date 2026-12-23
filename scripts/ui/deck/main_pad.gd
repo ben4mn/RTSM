@@ -33,7 +33,12 @@ func refresh(snapshot: Dictionary) -> void:
 	cards[&"town:idle"].badge = str(idle)
 	var back: DeckCard = cards[&"pad:back"]
 	back.visible = deck.bar_name != &"" or bool(snapshot.get("placing", false)) or int(picked.get("count", 0)) > 0
-	back.caption = "Close" if deck.bar_name != &"" else ("Cancel" if snapshot.get("placing", false) else "Unpick")
+	var says: String = "Close" if deck.bar_name != &"" else ("Cancel" if snapshot.get("placing", false) else "Unpick")
+	if says != back.caption:
+		# A tap meant for Close or Cancel must not unpick.
+		back.caption = says
+		back.cancel_press()
+		back.ignore_presses(ControlDeck.BACK_GUARD_MSEC if says == "Unpick" else 0)
 	back.accessibility_name = {"Close": "Close the bar", "Cancel": "Do not build"}.get(back.caption, "Let go of what is picked")
 	var look: DeckCard = cards[&"pad:look"]
 	look.visible = snapshot.get("look", "") != ""
