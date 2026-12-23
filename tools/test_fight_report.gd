@@ -3,6 +3,7 @@ extends Node
 ## Run via tools/run_focused_tests.py --only test_fight_report.
 
 const REPORT := preload("res://scripts/main/fight_report.gd")
+const STORY := preload("res://scripts/main/match_story.gd")
 const HERE := Vector2(1000, 1000)
 const VIEW := Rect2(500, 500, 1000, 1000)
 const W := UnitData.UnitType.INFANTRY
@@ -94,7 +95,37 @@ func _ready() -> void:
 	_report.check(VIEW)
 	_expect(not _main.hud.watching, "a fight elsewhere silences the hints")
 	_wait(7.0)
+	_expect(_main.hud.lines.size() == 1, "the second result pushes the first away: %s" % [_main.hud.lines])
+	_report.tell(5.5)
+	_expect(_main.hud.lines.size() == 1, "the first result was cut short")
+	_report.tell(1.0)
 	_expect(_main.hud.lines.size() == 2 and "Fight won: 3 down, 0 lost." in _main.hud.lines and "0 down, 3 lost" in _main.hud.lines, "two fights: %s" % [_main.hud.lines])
+	# The card at the end tells the same fights, not a sum of both places.
+	_start()
+	for index: int in 7:
+		if index < 6:
+			_kill(_unit(W, 1))
+		_kill(_unit(W, 1, HERE + Vector2(3000, 0)))
+	_wait(7.0)
+	var best: Dictionary = _main._match_story.summary().best_fight
+	_expect(int(best.get("down", 0)) == 7 and int(best.get("lost", -1)) == 0, "two fights became one: %s" % best)
+	# A tapped line makes room for the next.
+	_main.hud.action.call()
+	_report.tell(0.6)
+	_expect(_main.hud.lines.size() == 2, "the next result waits for a line that is gone")
+	# A fight goes on after a reload, without a best soldier from half a count.
+	_start()
+	hero = _unit(A, 0)
+	for index: int in 3:
+		_kill(_unit(W, 1), hero)
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(_report._capture(null)))
+	_report._restore(saved, null)
+	for index: int in 2:
+		_kill(_unit(W, 1), hero)
+	_wait(7.0)
+	_expect_line("Fight won: 5 down, 0 lost.")
+	_report._restore({"open": [4, {"down": 3}]}, null)
+	_expect(_report.get_open_fights().is_empty(), "a damaged save invents a fight")
 	# Online: the kill count tells the dead from those who walked away.
 	_start()
 	var leaving: Array[UnitBase] = []
@@ -124,6 +155,9 @@ func _start() -> void:
 	_main = FakeMain.new()
 	_report = REPORT.new()
 	_report.main = _main
+	_main._fight_report = _report
+	_main._match_story = STORY.new()
+	_main._match_story.main = _main
 
 
 func _stop() -> void:
@@ -133,6 +167,7 @@ func _stop() -> void:
 		for unit: UnitBase in units:
 			unit.free()
 	_report.free()
+	_main._match_story.free()
 	_main.hud.free()
 	_main.game_map.free()
 	_main.free()
@@ -177,6 +212,8 @@ func _expect(ok: bool, message: String) -> void:
 
 class FakeMain extends Node:
 	var _player_units: Array[Array] = [[], []]
+	var _fight_report: Node
+	var _match_story: Node
 	var hud := FakeHud.new()
 	var _battlefield_feedback := FakeCards.new()
 	var game_map := FakeMap.new()

@@ -172,7 +172,7 @@ func _test_guest_terminal_snapshot(server_snapshot: Dictionary) -> void:
 	without_receipt["battle"] = {}
 	without_receipt["learning"] = {"paid_army": 0, "worker_losses": 99, "worker_replacements": 0}
 	screen.show_defeat(without_receipt)
-	_expect(not label.visible and label.text.is_empty(), "Online screen never falls back to incomplete local learning telemetry")
+	_expect(screen.story_label.text == "You surrendered." and label.text == "Next time: " + DEBRIEF.explain({"victory_reason": "Surrender"})["try"], "Online screen never falls back to incomplete local learning telemetry")
 	session.leave_match()
 	get_tree().paused = false
 	client_main.free()

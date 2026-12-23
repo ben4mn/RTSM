@@ -108,11 +108,11 @@ func _snapshot(data: Dictionary) -> void:
 		print("ONLINE_CLIENT_VERIFIED slot=%d actors=%d destination=true production=true construction=true deposits=true" % [session.player_slot, own_count])
 	if completed and session.player_slot == 1 and float(data.time) > 60.0 and not end_sent:
 		end_sent = true
-		# The way a player gives up: the pause menu, two taps.
+		# The way a player gives up: the pause menu, two taps with a breath between.
 		current_scene._on_pause_requested()
 		var button: Button = current_scene.hud._surrender_button
 		button.pressed.emit()
-		button.pressed.emit()
+		create_timer(0.7, true, false, true).timeout.connect(button.pressed.emit)
 
 func _ended(winner: int, reason: String) -> void:
 	print("CLIENT_FINAL_CHECKS moved=%s house=%s deposits=%s trained=%s" % [saw_move, house_finished, gathered, own_count > initial_count])

@@ -1078,7 +1078,7 @@ func get_research_actions(player_id: int) -> Array[Dictionary]:
 			"reason": reason,
 			"cancel": running,
 			"desc": str(definition.get("desc", "")),
-			"details": TechData.get_effect_line(id),
+			"details": TechData.get_effect_line(id, player_id),
 			"done": reason == "already_researched",
 		})
 	return actions

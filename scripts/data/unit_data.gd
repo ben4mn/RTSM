@@ -306,7 +306,7 @@ static func get_unit_icon_path(unit_type: int, player_id: int = -1) -> String:
 static func get_unit_counter_name(unit_type: int, player_id: int = -1) -> String:
 	for target: int in COUNTER_BONUSES.get(unit_type, {}):
 		if float(COUNTER_BONUSES[unit_type][target]) > 1.0:
-			return _line_plural(target, 1 - player_id if player_id in [0, 1] else -1)
+			return get_line_plural(target, 1 - player_id if player_id in [0, 1] else -1)
 	return str(UNITS.get(unit_type, {}).get("counter_name", ""))
 
 
@@ -329,9 +329,9 @@ static func get_matchup_line(unit_type: int, player_id: int = -1) -> String:
 	var loses_to: PackedStringArray = []
 	for other: int in UNITS:
 		if float(COUNTER_BONUSES.get(unit_type, {}).get(other, 1.0)) > 1.0:
-			beats.append(_line_plural(other, rival))
+			beats.append(get_line_plural(other, rival))
 		if float(COUNTER_BONUSES.get(other, {}).get(unit_type, 1.0)) > 1.0:
-			loses_to.append(_line_plural(other, rival))
+			loses_to.append(get_line_plural(other, rival))
 	var parts: PackedStringArray = []
 	if unit_type == UnitType.SIEGE:
 		parts.append("Breaks buildings.")
@@ -344,7 +344,7 @@ static func get_matchup_line(unit_type: int, player_id: int = -1) -> String:
 
 ## The base name of a unit line in the plural: a matchup is about the line,
 ## not its tier.
-static func _line_plural(unit_type: int, player_id: int) -> String:
+static func get_line_plural(unit_type: int, player_id: int) -> String:
 	return plural_name(str(get_unit_stats(unit_type, player_id, 1)["name"]))
 
 

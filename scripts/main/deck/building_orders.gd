@@ -42,7 +42,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 	elif id in UPGRADES and kind == &"tap":
 		_act(_shown("upgrades", UPGRADES.find(id)))
 	elif id in UPGRADES and kind == &"hold":
-		deck.say(TechData.get_effect_line(_shown("upgrades", UPGRADES.find(id)).get("research", "")), UpgradeOrders.READ_SECONDS)
+		deck.say(TechData.get_effect_line(_shown("upgrades", UPGRADES.find(id)).get("research", ""), 0), UpgradeOrders.READ_SECONDS)
 	elif id == SPECIAL and kind == &"tap":
 		_act(_shown("specials", 0))
 	elif id == CANCEL:
@@ -180,7 +180,7 @@ func _carry_out(action: Dictionary, research: String) -> void:
 	main._on_building_action_requested(building, action["id"])
 	if not research.is_empty():
 		if building.research_id == research or NetworkSession.is_client():
-			deck.say(TechData.get_effect_line(research), UpgradeOrders.READ_SECONDS)
+			deck.say(TechData.get_effect_line(research, 0), UpgradeOrders.READ_SECONDS)
 		if building.research_id == research:
 			var site: WeakRef = weakref(building)
 			deck.undo.push(action["title"], UndoStack.SECONDS, _stop_research.bind(site, research), &"",

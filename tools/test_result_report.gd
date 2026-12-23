@@ -80,7 +80,7 @@ func _check_transition() -> void:
 		_expect(held_down - started < 400 and held_down < screen._accept_actions_at_msec,
 			"fixture missed the opening guard (down %d ms, deadline %d ms, reduced motion %s)" % [held_down, screen._accept_actions_at_msec, reduced])
 		await _contact_event(point, true)
-		await _after_fade(started)
+		await _after_fade(started, screen)
 		await _contact_event(point, false)
 		_expect(_reports == before and _restarts == 0 and _menus == 0 and screen.visible and get_tree().paused, "early or held contact activated a result action")
 		for button: Button in [report, screen.main_menu_button, screen.harder_button, screen.rematch_button]:
@@ -113,8 +113,9 @@ func _mouse(point: Vector2, down: bool) -> void:
 	await _frames(1)
 
 
-func _after_fade(started: int) -> void:
-	while Time.get_ticks_msec() - started < 410:
+## An ignored press holds the card shut a little longer.
+func _after_fade(started: int, card: Node) -> void:
+	while Time.get_ticks_msec() - started < 410 or Time.get_ticks_msec() <= card._accept_actions_at_msec:
 		await get_tree().process_frame
 
 
@@ -150,7 +151,7 @@ func _check_profile(phone: Vector2i, interface_scale: float, notched: bool) -> v
 		buttons[button_name] = str(button.get_global_rect())
 	var summary: Dictionary = screen.get("summary_diagnostics").duplicate(true)
 	var report_button: Button = screen.get("report_button")
-	await _after_fade(shown)
+	await _after_fade(shown, screen)
 	var reports_before: int = _reports
 	await _tap(report_button.get_global_rect().get_center())
 	_expect(_reports == reports_before + 1, "Report contact did not emit exactly one request")
@@ -166,7 +167,7 @@ func _check_profile(phone: Vector2i, interface_scale: float, notched: bool) -> v
 	shown = Time.get_ticks_msec()
 	screen.call("_fit_panel_to_size", logical, safe)
 	await _frames(4)
-	await _after_fade(shown)
+	await _after_fade(shown, screen)
 	var menus_before: int = _menus
 	var menu_rect: Rect2 = screen.main_menu_button.get_global_rect()
 	var down := Time.get_ticks_msec()
@@ -215,7 +216,7 @@ func _check_real_match_report() -> void:
 	var camera_zoom: Vector2 = camera.zoom
 	var before: Dictionary = PlaytestDiagnostics.get_report()
 	_expect(before.events[0].kind != "match_start", "fixture failed to evict initial match event")
-	await _after_fade(shown)
+	await _after_fade(shown, screen)
 	await _tap((screen.get("report_button") as Button).get_global_rect().get_center())
 	var report: Dictionary = PlaytestDiagnostics.get_report()
 	_expect(int(report.counters.get("problem_marked", 0)) == int(before.counters.get("problem_marked", 0)) + 1, "real result Report did not use existing mark_report flow")

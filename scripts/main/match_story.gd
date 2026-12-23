@@ -1,26 +1,19 @@
 extends Node
 ## A few facts about this match for the results card: the worst moment, the
-## best fight and the best soldier. Read only after the match has ended.
+## best fight (as fight_report.gd saw it) and the best soldier. Read only after
+## the match has ended.
 
 const SECTION := "story"
 const SAMPLE_SECONDS := 1.0
-## Deaths this close together belong to one fight.
-const FIGHT_GAP_SECONDS := 10.0
-## A longer silence (a reconnect) restarts the online counters.
-const MAX_SAMPLE_GAP_SECONDS := 5.0
 
 var main: Node
 ## Where each side's Town Center stood when it was last known.
 var town_center_places: Array[Vector2] = [Vector2.INF, Vector2.INF]
 var _behind: Dictionary = {}
 var _best_fight: Dictionary = {}
-var _fight: Dictionary = {}
 var _best_unit: Dictionary = {}
 var _most_villagers: int = 0
 var _next_sample: float = 0.0
-var _own_losses: int = -1
-var _own_kills: int = -1
-var _sampled_at: float = 0.0
 
 
 static func install(target_main: Node) -> Node:
@@ -39,45 +32,44 @@ func _process(_delta: float) -> void:
 
 
 func sample() -> void:
-	var now: float = GameManager.game_time
 	for owner_id: int in [0, 1]:
 		var center: BuildingBase = find_town_center(owner_id)
 		if center != null:
 			town_center_places[owner_id] = center.global_position
 	_most_villagers = maxi(_most_villagers, _villager_count())
-	if NetworkSession.is_client():
-		# A client knows its own totals, never the rival's army.
-		var kills: int = int(main._stats[0].units_killed)
-		var losses: int = int(main._stats[0].units_lost)
-		if _own_kills >= 0 and now - _sampled_at <= MAX_SAMPLE_GAP_SECONDS and (kills > _own_kills or losses > _own_losses):
-			_add_to_fight(maxi(0, kills - _own_kills), maxi(0, losses - _own_losses), 0)
-		_own_kills = kills
-		_own_losses = losses
-		_sampled_at = now
-	else:
+	# A client never knows the rival's army.
+	if not NetworkSession.is_client():
 		var mine: int = _army_size(0)
 		var rival: int = _army_size(1)
 		if rival - mine >= 6 and rival * 2 >= mine * 3 and rival - mine > int(_behind.get("rival", 0)) - int(_behind.get("mine", 0)):
-			_behind = {"mine": mine, "rival": rival, "at": now}
-	if not _fight.is_empty() and now - float(_fight.last) > FIGHT_GAP_SECONDS:
-		_close_fight()
+			_behind = {"mine": mine, "rival": rival, "at": GameManager.game_time}
 
 
-## Main calls this after the unit has left its owner's list.
-func record_death(unit: UnitBase, owner_id: int) -> void:
-	if owner_id == 0:
-		_consider_best_unit(unit)
-	if is_fighter(unit):
-		_add_to_fight(1 if owner_id == 1 else 0, 1 if owner_id == 0 else 0, 1 if owner_id == 0 else -1)
+## The report hands over every fight once it is over.
+func consider_fight(fight: Dictionary) -> void:
+	var down: int = int(fight.down)
+	var lost: int = int(fight.lost)
+	if down < 5 or down < lost * 2 or down - lost <= int(_best_fight.get("down", 0)) - int(_best_fight.get("lost", 0)):
+		return
+	_best_fight = {"at": fight.at, "down": down, "lost": lost}
+	if fight.has("lead_before"):
+		_best_fight.lead_before = fight.lead_before
+		_best_fight.lead_after = army_lead()
+
+
+## How many more soldiers you have than the rival.
+func army_lead() -> int:
+	return _army_size(0) - _army_size(1)
 
 
 func summary() -> Dictionary:
-	if not _fight.is_empty():
-		_close_fight()
+	if main._fight_report != null:
+		for fight: Dictionary in main._fight_report.get_open_fights():
+			consider_fight(fight)
 	if not NetworkSession.is_client():
 		for unit: Variant in main._player_units[0]:
 			if is_instance_valid(unit) and unit.current_state != UnitBase.State.DEAD:
-				_consider_best_unit(unit)
+				consider_best_unit(unit)
 	return {"villagers_left": _villager_count(), "most_villagers": _most_villagers, "behind": _behind.duplicate(), "best_fight": _best_fight.duplicate(), "best_unit": _best_unit.duplicate()}
 
 
@@ -148,42 +140,19 @@ func _army_size(owner_id: int) -> int:
 	return count
 
 
-func _add_to_fight(down: int, lost: int, lead_correction: int) -> void:
-	var now: float = GameManager.game_time
-	if not _fight.is_empty() and now - float(_fight.last) > FIGHT_GAP_SECONDS:
-		_close_fight()
-	if _fight.is_empty():
-		_fight = {"at": now, "down": 0, "lost": 0}
-		if not NetworkSession.is_client():
-			_fight.lead_before = _army_size(0) - _army_size(1) + lead_correction
-	_fight.down += down
-	_fight.lost += lost
-	_fight.last = now
-
-
-func _close_fight() -> void:
-	var down: int = int(_fight.down)
-	var lost: int = int(_fight.lost)
-	if down >= 5 and down >= lost * 2 and down - lost > int(_best_fight.get("down", 0)) - int(_best_fight.get("lost", 0)):
-		_best_fight = _fight.duplicate()
-		if _fight.has("lead_before"):
-			_best_fight.lead_after = _army_size(0) - _army_size(1)
-	_fight = {}
-
-
-func _consider_best_unit(unit: UnitBase) -> void:
+## Asked when one of your units falls, and for the living at the end.
+func consider_best_unit(unit: UnitBase) -> void:
 	if unit.kills > int(_best_unit.get("kills", 0)):
 		_best_unit = {"name": UnitData.get_unit_name(unit.unit_type, unit.player_owner), "kills": unit.kills}
 
 
 func _capture(_codec: RefCounted) -> Dictionary:
-	return {"behind": _behind, "best_fight": _best_fight, "fight": _fight, "best_unit": _best_unit, "most_villagers": _most_villagers}.duplicate(true)
+	return {"behind": _behind, "best_fight": _best_fight, "best_unit": _best_unit, "most_villagers": _most_villagers}.duplicate(true)
 
 
 func _restore(saved: Dictionary, _codec: RefCounted) -> void:
 	_behind = _restored(saved, "behind", ["mine", "rival", "at"])
 	_best_fight = _restored(saved, "best_fight", ["down", "lost", "at"])
-	_fight = _restored(saved, "fight", ["down", "lost", "at", "last"])
 	_most_villagers = int(saved.get("most_villagers", 0))
 	_best_unit = _restored(saved, "best_unit", ["name", "kills"])
 

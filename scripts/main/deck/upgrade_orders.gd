@@ -19,7 +19,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 		var research: String = String(id).get_slice(":", 1)
 		if research == "age":
 			research = TechData.age_research_id(GameManager.get_player_age(PLAYER) + 1)
-		deck.say(TechData.get_effect_line(research), READ_SECONDS)
+		deck.say(TechData.get_effect_line(research, 0), READ_SECONDS)
 	if args["kind"] != &"tap":
 		return
 	if id == &"upgrades:age":
@@ -165,7 +165,7 @@ func _research(id: String) -> void:
 		main._on_research_requested(maker, id)
 	elif not GameManager.try_start_research(PLAYER, maker, id):
 		return
-	deck.say(TechData.get_effect_line(id), READ_SECONDS)
+	deck.say(TechData.get_effect_line(id, 0), READ_SECONDS)
 	deck.undo.push(title, UndoStack.SECONDS, _cancel.bind(id))
 
 

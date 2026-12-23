@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-23-victory",
+      "date": "2026-12-23",
+      "version": "0.5.0-beta.39",
+      "title": "Watch your victory land",
+      "summary": "When the last Town Center falls, you see it collapse and your soldiers cheer before the results appear. The new results card tells your best fight and your time, and offers a harder rival.",
+      "changes": [
+        "Every fight ends with one line that says who won, how many fell and who fought best. Tap it to look at the place.",
+        "Compare three illustrated kingdoms before you choose one. One line tells what each soldier beats and what each upgrade does.",
+        "Fold or open your phone during a match: the game stays on the screen and fills it. Surrender is in the pause menu."
+      ]
+    },
+    {
       "id": "2026-12-17-army-shortcut",
       "date": "2026-12-17",
       "version": "0.5.0-beta.38",

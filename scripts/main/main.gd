@@ -2074,7 +2074,8 @@ func _on_unit_died(unit: UnitBase, player_id: int) -> void:
 	# The opposing player gets a kill credit
 	var enemy_id: int = 1 if player_id == 0 else 0
 	_stats[enemy_id]["units_killed"] += 1
-	_match_story.record_death(unit, player_id)
+	if player_id == 0:
+		_match_story.consider_best_unit(unit)
 	if _fight_report != null:
 		_fight_report.note_death(unit)
 	if player_id == 0:
@@ -4745,6 +4746,8 @@ func _show_game_over() -> void:
 	if _game_over_shown:
 		return
 	_game_over_shown = true
+	if _placement_active:
+		_cancel_placement()
 	_match_learning.stop()
 	hud.set_match_learning_active(false)
 	_clear_guidance_state()
@@ -4804,7 +4807,7 @@ func _show_game_over() -> void:
 	var ending: CanvasLayer = MATCH_ENDING.new()
 	ending.name = "MatchEnding"
 	add_child(ending)
-	ending.finished.connect(func() -> void: _show_result_card(stats, rematch, ending.skipped), CONNECT_ONE_SHOT)
+	ending.finished.connect(func() -> void: _show_result_card(stats, rematch, ending.was_tapped_lately()), CONNECT_ONE_SHOT)
 	ending.play(self, _ending_scene(winner_id))
 
 

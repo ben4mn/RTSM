@@ -25,7 +25,9 @@ func _run() -> void:
 		{"victory_reason": town, "learning": {"paid_army": 5, "army_losses": 12, "army_replacements": 3}, "expect": "You lost 12 soldiers and replaced 3", "advice": "recruiting"},
 		{"victory_reason": town, "learning": {"paid_army": 5, "worker_losses": 2}, "expect": "Your Town Center fell"},
 		{"victory_reason": town, "expect": "Your Town Center fell."},
-		{"victory_reason": "Surrender", "expect": "You surrendered."},
+		{"victory_reason": "Surrender", "expect": "You surrendered.", "advice": "Play on"},
+		{"victory_reason": "Surrender", "learning": {"paid_army": 0}, "expect": "You surrendered before you trained a soldier.", "advice": "Barracks"},
+		{"victory_reason": "Surrender", "learning": {"paid_army": 5, "army_losses": 12, "army_replacements": 0}, "expect": "You lost 12 soldiers and replaced none. Then you surrendered.", "advice": "recruiting"},
 	]
 	_expect(DEBRIEF.explain({}).is_empty(), "Absent telemetry produces no invented facts")
 	for example: Dictionary in examples:

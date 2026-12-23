@@ -102,6 +102,10 @@ body {
 }
 /* The scene fills the viewport; only interactive UI uses the safe bounds. */
 html, body { width: 100%; height: 100%; background: #171c1d; overscroll-behavior: none; }
+/* The installed game on a folding iPhone: after the phone was opened, iOS goes on
+   taking the old status bar off the page and leaves a black band. A page as tall
+   as the large viewport gets the whole screen back. */
+@media (display-mode: standalone) { html, body { height: 100lvh; } }
 #pocket-app {
 	position: fixed;
 	left: var(--pocket-viewport-left, 0px);
@@ -465,15 +469,20 @@ window.PocketSoloStorage = createPocketSoloStorage(window);
 		help.hidden = false;
 		closeButton.focus();
 	}
+	// The visual viewport leaves out a keyboard. After a folding iPhone was closed
+	// iOS can report one of height 0 and stay there: no keyboard takes that much.
+	function visibleBox() {
+		const viewport = window.visualViewport;
+		if (viewport && viewport.width * 5 > window.innerWidth && viewport.height * 5 > window.innerHeight) return viewport;
+		return {width: window.innerWidth, height: window.innerHeight, offsetLeft: 0, offsetTop: 0};
+	}
 	function resizeCanvas() {
 		resizeFrame = 0;
-		const viewport = window.visualViewport;
-		const width = viewport ? viewport.width : window.innerWidth;
-		const height = viewport ? viewport.height : window.innerHeight;
-		app.style.setProperty('--pocket-viewport-width', `${width}px`);
-		app.style.setProperty('--pocket-viewport-height', `${height}px`);
-		app.style.setProperty('--pocket-viewport-left', `${viewport ? viewport.offsetLeft : 0}px`);
-		app.style.setProperty('--pocket-viewport-top', `${viewport ? viewport.offsetTop : 0}px`);
+		const box = visibleBox();
+		app.style.setProperty('--pocket-viewport-width', `${box.width}px`);
+		app.style.setProperty('--pocket-viewport-height', `${box.height}px`);
+		app.style.setProperty('--pocket-viewport-left', `${box.offsetLeft}px`);
+		app.style.setProperty('--pocket-viewport-top', `${box.offsetTop}px`);
 		const rect = game.getBoundingClientRect();
 		const ratio = window.devicePixelRatio || 1;
 		const backingWidth = Math.max(1, Math.round(rect.width * ratio));

@@ -27,9 +27,18 @@ func _ready() -> void:
 	_expect_line(TechData.get_effect_line("double_bit_axe"), "Villagers chop wood 20% faster.")
 	_expect_line(TechData.get_effect_line("wheelbarrow"), "Villagers carry 35% more and walk 10% faster.")
 	_expect_line(TechData.get_effect_line("stone_keep"), "Watch Towers have 300 more health and deal 3 more damage.")
-	_expect_line(TechData.get_effect_line("man_at_arms"), "Warriors hit 20% harder and have 25% more health.")
+	_expect_line(TechData.get_effect_line("man_at_arms"), "Warriors hit 20% harder, have 25% more health and 1 more armor.")
 	# The second step is told against the first, not against the plain unit.
 	_expect_line(TechData.get_effect_line("champion"), "Warriors hit 21% harder and have 27% more health.")
+	# The names of the kingdom that buys it.
+	_expect(TechData.get_effect_line("crossbowman", 1).begins_with("Archers ") and TechData.get_effect_line("crossbowman").begins_with("Archers "), "plain archers lost their name")
+	for id: String in ["man_at_arms", "champion", "crossbowman", "knight"]:
+		var tier: Dictionary = TechData.get_research_definition(id)["tier"]
+		for owner_id: int in [0, 1]:
+			var line: String = TechData.get_effect_line(id, owner_id)
+			_expect(line.begins_with(UnitData.get_line_plural(tier.unit_type, owner_id) + " "), "another kingdom's name: " + line)
+			var armor: int = UnitData.get_unit_stats(tier.unit_type, owner_id, tier.tier).armor - UnitData.get_unit_stats(tier.unit_type, owner_id, tier.tier - 1).armor
+			_expect(line.ends_with(" and %d more armor." % armor) if armor > 0 else "armor" not in line, "armor of %d: %s" % [armor, line])
 	_expect_line(TechData.get_effect_line("yam"), "Outriders and Scouts ride 10% faster. Pillage pays 100% more gold.")
 	_expect_line(TechData.get_effect_line("age_2"), "Opens the Feudal Age: new buildings, units and upgrades.")
 	for failure: String in _failures:
