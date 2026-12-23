@@ -93,6 +93,9 @@ func tell(text: String, action: Callable = Callable(), hint: bool = false) -> vo
 		_hint = [text, action, GameManager.game_time]
 		return
 	var said: Dictionary = NoticeRules.sort(text)
+	var site: Variant = main.game_map.sacred_site
+	if said["rank"] == NoticeRules.SACRED and is_instance_valid(site) and site.victory_wake_remaining() > SacredChip.NEAR_SECONDS:
+		return
 	match said["to"]:
 		NoticeRules.To.LANE:
 			notices.offer(said["text"], said["icon"], said["rank"], said["note"], action if said["rank"] == NoticeRules.FIGHT else Callable())
@@ -166,7 +169,6 @@ func _sacred() -> Dictionary:
 	# and "capturing" while your half-made hold runs out with nobody there.
 	if (status["phase"] == "contested" or status["phase"] == "capturing" and status["owner"] == 0) and GameManager.game_time - _hold_fell_at <= FALL_SECONDS:
 		status["phase"] = "neutralizing"
-	status["seen"] = main.game_map.fog_of_war.is_explored(main.game_map.world_to_tile(site.global_position))
 	status["wake_total"] = SkirmishData.get_sacred_wake_seconds(GameManager.get_match_mode())
 	return status
 
@@ -181,9 +183,7 @@ func _watch_site() -> void:
 	var wake: float = site.victory_wake_remaining()
 	if is_finite(_wake):
 		if _wake > SacredChip.NEAR_SECONDS and wake <= SacredChip.NEAR_SECONDS and wake > 0.0:
-			tell("Sacred Site wakes in a minute")
-		elif _wake > 0.0 and wake <= 0.0:
-			tell("Sacred Site is awake. Hold it to win.")
+			tell("Sacred Site opens in %s. Hold it to win." % SacredChip.clock(SacredChip.NEAR_SECONDS))
 	_wake = wake
 
 

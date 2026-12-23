@@ -17,6 +17,7 @@ func run_cases() -> void:
 	await _test_runaways()
 	await _test_loss()
 	await _test_fight()
+	await _test_site_asleep()
 	await _test_site_wakes()
 	await _test_site_lost_after_a_fight()
 	await _test_looking()
@@ -312,16 +313,36 @@ func _test_site_wakes() -> void:
 	var field: FieldOrders = main.deck_orders.handlers[&"field"]
 	field.notices = NoticeRules.new()
 	GameManager.game_time = site.victory_wake_time - 61.5
-	await _until_news("Sacred Site wakes in a minute")
-	expect(card(&"news:first").caption == "Sacred Site wakes in a minute" and card(&"news:first").is_visible_in_tree(), "nobody says that the site wakes")
+	await _until_news("Sacred Site opens in 1:00")
+	expect(card(&"news:first").caption == "Sacred Site opens in 1:00" and card(&"news:first").note == "Hold it to win" and card(&"news:first").is_visible_in_tree(), "nobody says that the site opens")
 	expect(card(&"field:sacred").is_visible_in_tree(), "no chip in the last minute")
 	var before: Array = map.selection_mgr.selected.duplicate()
 	tap(&"field:sacred")
 	expect(_shows(site.global_position) and map.selection_mgr.selected == before, "the chip does not show the site")
 	field.notices = NoticeRules.new()
 	GameManager.game_time = site.victory_wake_time - 1.5
-	await _until_news("Sacred Site is awake. Hold it to win.")
-	expect(card(&"news:first").caption.begins_with("Sacred Site is awake"), "nobody says that the site is awake: %s" % card(&"news:first").caption)
+	await wait(2.5)
+	expect(field.notices._news.is_empty() and field.notices._on_screen.is_empty(), "it was said once, and is said again when it opens")
+
+
+## Long before it opens nobody hears of the site, whoever stands there.
+func _test_site_asleep() -> void:
+	var site: Node2D = map.sacred_site
+	var field: FieldOrders = main.deck_orders.handlers[&"field"]
+	var time: float = GameManager.game_time
+	var owner: int = site.owning_player
+	GameManager.game_time = site.victory_wake_time - 300.0
+	map.fog_of_war.reveal_all()
+	site.owning_player = 1
+	await wait(0.5)
+	field.notices = NoticeRules.new()
+	for text: String in ["Enemy claimed Sacred. Enter the ring to contest.", "Sacred Site lost. Nobody holds it.", "You hold the Sacred Site"]:
+		field.tell(text)
+	await wait(0.4)
+	expect(field.notices._news.is_empty() and not card(&"news:first").visible, "news of a site that sleeps: %s" % [notices()])
+	expect(not card(&"field:sacred").is_visible_in_tree(), "a chip for a site that sleeps")
+	site.owning_player = owner
+	GameManager.game_time = time
 
 
 ## Your men in the ring died: the site is no longer a fight, you are losing it.

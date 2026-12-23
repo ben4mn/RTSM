@@ -38,8 +38,7 @@ const TABLE: Array[Array] = [
 	["Sacred Site neutralized", To.LANE, "Nobody holds the Sacred Site", SACRED, "sacred"],
 	["Sacred victory", To.LANE, "You win in a minute", SACRED, "sacred"],
 	["Enemy near Sacred victory", To.LANE, "They win in a minute", SACRED, "sacred"],
-	["Sacred Site wakes", To.LANE, "", SACRED, "sacred"],
-	["Sacred Site is awake", To.LANE, "", SACRED, "sacred"],
+	["Sacred Site opens", To.LANE, "", SACRED, "sacred"],
 	["Research complete: ", To.LANE, "% is ready", AGE, "research"],
 	["You reached the Feudal", To.LANE, "You reached Age II", AGE, "age_up"],
 	["You reached the Castle", To.LANE, "You reached Age III", AGE, "age_up"],
@@ -95,7 +94,7 @@ const TABLE: Array[Array] = [
 ]
 
 ## Their second sentence stands small under the first.
-const TWO_LINES: Array[String] = ["Fight won: ", "Rival: "]
+const TWO_LINES: Array[String] = ["Fight won: ", "Rival: ", "Sacred Site opens"]
 
 ## {key, text, note, icon, rank, action, came, shown (msec on the screen so far)}
 var _news: Array[Dictionary] = []

@@ -93,13 +93,12 @@ func _texts(news: Array[Dictionary]) -> Array:
 
 
 func _test_sacred() -> void:
-	var asleep: Dictionary = {"phase": "neutral", "owner": -1, "wake_remaining": 200.0, "wake_total": 480.0, "remaining": 180.0, "total": 180.0, "seen": false}
-	_expect(SacredChip.describe(asleep).is_empty(), "an unseen, sleeping site does not matter")
-	_expect(SacredChip.describe(asleep.merged({"seen": true}, true)).get("caption") == "3:20", "a seen site shows when it wakes")
-	_expect(not SacredChip.describe(asleep.merged({"wake_remaining": 60.0}, true)).is_empty(), "it shows in the last minute")
-	_expect(not SacredChip.describe(asleep.merged({"owner": 1, "phase": "waiting"}, true)).is_empty(), "it shows once somebody holds it")
+	var asleep: Dictionary = {"phase": "neutral", "owner": -1, "wake_remaining": 61.0, "wake_total": 480.0, "remaining": 180.0, "total": 180.0}
 	for owner: int in [-1, 0, 1]:
-		_expect(SacredChip.describe(asleep.merged({"seen": true, "owner": owner, "phase": "waiting"}, true)).get("note") == "Wakes", "a sleeping site says that it wakes, held by %d" % owner)
+		var status: Dictionary = asleep.merged({"owner": owner, "phase": "waiting"}, true)
+		_expect(SacredChip.describe(status).is_empty(), "a sleeping site does not matter, held by %d" % owner)
+		status["wake_remaining"] = 60.0
+		_expect(SacredChip.describe(status).get("caption") == "1:00" and SacredChip.describe(status).get("note") == "Opens", "it shows in the last minute, held by %d" % owner)
 	var held: Dictionary = {"phase": "holding", "owner": 0, "wake_remaining": 0.0, "remaining": 61.0, "total": 180.0, "clock_ticking": true}
 	_expect(SacredChip.describe(held)["look"] == DeckCard.Look.NORMAL, "more than a minute is not gold")
 	_expect(SacredChip.describe(held.merged({"remaining": 48.0}, true))["look"] == DeckCard.Look.GOLD, "gold when you can win within a minute")
