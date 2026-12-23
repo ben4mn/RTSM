@@ -135,7 +135,7 @@ func _run() -> void:
 	await _tap(101, ground)
 	_expect(_orders == 1 and worker.current_state == UnitBase.State.MOVING, "first ground tap did not move the selected worker")
 	await _tap(103, ground)
-	_expect(_selection.selected == [worker] and _orders == 3, "repeated ground tap must remain an order and retain selection")
+	_expect(_selection.selected == [worker] and _orders == 2, "repeated ground tap must remain an order and retain selection")
 	_expect(worker.current_state == UnitBase.State.MOVING, "repeated destination stopped movement")
 	worker.command_stop()
 	_selection.select_single(worker)
@@ -220,7 +220,8 @@ func _find_empty_ground(worker: Villager) -> Vector2:
 				continue
 			var world: Vector2 = _map.tile_to_world(tile)
 			var screen: Vector2 = get_viewport().get_canvas_transform() * world
-			if not Rect2(Vector2(155, 105), Vector2(480, 135)).has_point(screen) or world.distance_to(worker.global_position) < 64:
+			# Right of this the first walk order opens the Undo card.
+			if not Rect2(Vector2(155, 105), Vector2(380, 135)).has_point(screen) or world.distance_to(worker.global_position) < 64:
 				continue
 			if _selection.call("_get_node_at", world, true) != null or _selection.call("_get_resource_at", world, true) != null:
 				continue
