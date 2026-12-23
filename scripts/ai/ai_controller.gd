@@ -775,6 +775,7 @@ func _on_decision_tick() -> void:
 		_saving_for_age_up = false
 		_check_military_production()
 	else:
+		_shrine.recruit_first_pair()
 		_check_villager_production()
 		_check_age_up()
 	var rebuilding: bool = _check_rebuilding()

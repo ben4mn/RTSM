@@ -62,6 +62,15 @@ func tick() -> void:
 	_send(shrine.global_position)
 
 
+## The first two Warriors are ordered as soon as the Barracks stands, ahead of
+## the next villager: some openings would not have them until after 2:00.
+func recruit_first_pair() -> void:
+	if not _as_group() or ai._game_time > float(ARRIVE_SECONDS.get(ai.difficulty, 112.0)) or GameManager.get_player_age(ai.player_id) > 1:
+		return
+	if ai._get_fighting_units().size() + ai._count_queued_unit(UnitData.UnitType.INFANTRY) < EARLY_SQUAD_SIZE:
+		ai._try_train_from_building(BuildingData.BuildingType.BARRACKS, UnitData.UnitType.INFANTRY)
+
+
 func _form(shrine: Vector2) -> void:
 	if ai._game_time < _retry_at:
 		return

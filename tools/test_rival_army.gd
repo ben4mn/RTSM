@@ -15,6 +15,7 @@ func run_cases() -> void:
 	await _check_small_party()
 	await _check_at_the_gates()
 	await _check_losing()
+	_check_first_pair()
 	await _check_shrine_squad()
 	_check_easy()
 
@@ -94,6 +95,24 @@ func _check_losing() -> void:
 	for unit: UnitBase in alive:
 		expect(unit.current_state == UnitBase.State.MOVING and not unit.attack_move and unit.move_target.distance_to(home.global_position) < 420.0, "everyone walks home at the same moment")
 	await clear_soldiers()
+
+
+## With a Barracks up, the first two Warriors come before the next villager.
+func _check_first_pair() -> void:
+	ai.difficulty = AIController.Difficulty.HARD
+	ai._game_time = 60.0
+	var barracks: BuildingBase = main._spawn_building(BuildingData.BuildingType.BARRACKS, 1, free_tile(map.world_to_tile(home.global_position) + Vector2i(-7, 2)))
+	barracks.complete_instantly()
+	GameManager.increase_population_cap(1, 20)
+	ai._update_building_counts()
+	home.get_production_queue().queue.clear()
+	ResourceManager.initialize_player(1, {"food": 60, "wood": 30, "gold": 0})
+	ai._on_decision_tick()
+	ai._decision_timer.stop()
+	expect(barracks.get_production_queue().get_queue_size() == 1 and home.get_production_queue().queue.is_empty(), "the food for one recruit buys a Warrior for the shrine")
+	barracks.get_production_queue().queue.clear()
+	ResourceManager.initialize_player(1, {"food": 1000, "wood": 1000, "gold": 1000})
+	ai.difficulty = AIController.Difficulty.MEDIUM
 
 
 func _check_shrine_squad() -> void:
