@@ -140,7 +140,7 @@ func _audit(physical: Vector2i) -> void:
 			_selection.select_single(target)
 			switching.append({"context":"base" if target==tc else "unit","synchronous_ms":float(Time.get_ticks_usec()-start)/1000.0})
 	var methods: Array[Dictionary]=[]
-	for entry: Array in [[_hud,"_refresh_command_icons",[]],[_hud,"_apply_mobile_layout_for_current_viewport",[]],[_hud,"_refresh_touch_target_diagnostics",[]],[_hud,"_refresh_primary_action_visuals",[]],[_main,"_on_selection_changed",[_selection.selected]],[_main,"_update_progression_hint",[]],[_main,"_refresh_unit_command_hud",[]],[_hud,"_update_train_buttons",[tc.trainable_units]],[_hud,"_update_research_buttons",[tc]],[_hud,"_update_queue_display",[tc.get_production_queue().get_queue_info()]],[_hud,"_refresh_auto_queue_button",[tc.get_production_queue()]],[_hud,"_hide_unit_commands",[]],[_hud,"_refresh_unit_selection_details",[]]]:
+	for entry: Array in [[_hud,"_refresh_command_icons",[]],[_hud,"_apply_mobile_layout_for_current_viewport",[]],[_hud,"_refresh_touch_target_diagnostics",[]],[_hud,"_refresh_primary_action_visuals",[]],[_main,"_on_selection_changed",[_selection.selected]],[_main,"_refresh_unit_command_hud",[]],[_hud,"_update_train_buttons",[tc.trainable_units]],[_hud,"_update_research_buttons",[tc]],[_hud,"_update_queue_display",[tc.get_production_queue().get_queue_info()]],[_hud,"_refresh_auto_queue_button",[tc.get_production_queue()]],[_hud,"_hide_unit_commands",[]],[_hud,"_refresh_unit_selection_details",[]]]:
 		var timings: Array[float]=[]
 		for iteration: int in 5:
 			var start: int=Time.get_ticks_usec()

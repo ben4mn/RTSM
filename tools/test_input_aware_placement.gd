@@ -58,9 +58,6 @@ func _exercise(viewport_size: Vector2i) -> void:
 	_map.set_process(false)
 	for unit: Node in get_tree().get_nodes_in_group("units"):
 		unit.set_physics_process(false)
-	_main.set("_guided_stage", 1)
-	_main.set("_opening_gather_complete", true)
-	_main.call("_update_progression_hint")
 	await _frames()
 	await _mouse_click((_hud.call("get_base_navigation_button") as Button).get_global_rect().get_center())
 	_map.get("selection_mgr").deselect_all()

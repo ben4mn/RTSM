@@ -55,7 +55,6 @@ func _notes_journey(phone: Vector2i, interface_scale: float, notched: bool, logi
 		unit.set_process(false)
 	var worker: UnitBase = _main.get("_player_units")[0][0]
 	_selection.select_single(worker)
-	_main.call("_update_progression_hint")
 	await _frames(5)
 	var overview: StrategyOverview = _hud.get("_strategy_overview")
 	var notes: Control = overview.get("_army_notes")

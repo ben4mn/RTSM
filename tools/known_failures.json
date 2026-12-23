@@ -96,9 +96,6 @@
  "test_foundation_builder_feedback": {
   "reason": "ERROR: [FAIL] foundation_builder_feedback: 844x390-standard: enroute caption does not fit the compact 88px building column (text 62.00, column 1.00)"
  },
- "test_guided_optional_actions": {
-  "reason": "SCRIPT ERROR: Invalid access to property or key 'gold' on a base object of type 'Dictionary'."
- },
  "test_hold_center_occlusion": {
   "reason": "ERROR: [FAIL] hold_center_occlusion: 844x390-scale1.000-full held Train Center does not spend or queue"
  },

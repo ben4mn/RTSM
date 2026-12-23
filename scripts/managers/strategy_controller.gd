@@ -1,7 +1,6 @@
 extends Node
 ## Bridges the selection-independent overview to existing paid, fog-legal orders.
 
-signal worker_allocation_accepted(resource_type: String)
 
 const ECONOMY_ASSESSMENT = preload("res://scripts/managers/economy_assessment.gd")
 const BATTLE_RECEIPTS = preload("res://scripts/main/battle_receipts.gd")
@@ -642,7 +641,6 @@ func _allocate_worker(source: String, destination: String) -> void:
 	var result: Dictionary = try_allocate_worker(0, source, destination)
 	if result.has("worker"):
 		var worker: Villager = result.worker
-		worker_allocation_accepted.emit(destination)
 		if bool(result.get("remembered", false)):
 			_overview.show_feedback("None in sight. Sent one to %s you've seen." % destination)
 		else:

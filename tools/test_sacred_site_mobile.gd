@@ -92,13 +92,6 @@ func _run() -> void:
 	site.call("_process", 0.2)
 	_expect_clock(site, 0, "holding", 7.2, true, false)
 	_expect(label.text == "You win in 4:53\nKeep a fighter", "returning fighter resumes scoring on the next census")
-	var hint := {"context": "sacred", "text": "Control unchanged"}
-	_expect(str(_match_scene.call("_timed_hint_text", hint)) == "Destroy the enemy Town Center to win. Late on, a fighter held in the Sacred ring can also win.", "Standard guide describes guarded clock")
-	# Copy-only fixture: inspect both latched rules without initializing a second match.
-	var original_mode: int = GameManager.get_match_mode()
-	GameManager.set("_match_mode", SkirmishData.MatchMode.QUICK_CONTROL)
-	_expect(str(_match_scene.call("_timed_hint_text", hint)) == "Control unchanged", "Control guide copy remains unchanged")
-	GameManager.set("_match_mode", original_mode)
 	enemy.position = site.global_position + Vector2(10, 0)
 	site.call("_process", 0.5)
 	_expect_clock(site, 0, "contested", 7.2, false, true)

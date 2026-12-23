@@ -45,7 +45,9 @@ static func _table() -> String:
 
 static func _places(mode: int) -> String:
 	var wake: float = SkirmishData.get_sacred_wake_seconds(mode)
-	var rule: String = "Keep soldiers in the ring of the Sacred Site%s and its clock runs for you. " % (" after minute %d" % roundi(wake / 60.0) if wake > 0.0 else "")
+	var rule: String = "Take the Sacred Site and its clock runs for you, even when you leave. "
+	if wake > 0.0:
+		rule = "Keep soldiers in the ring of the Sacred Site after minute %d and its clock runs for you. Leave and you lose time. " % roundi(wake / 60.0)
 	return rule + "A shrine pays %d gold a second. The first to take it gets %d wood." % [roundi(preload("res://scripts/map/game_map.gd").SHRINE_GOLD_PER_SECOND), ShrineBonus.WOOD]
 
 

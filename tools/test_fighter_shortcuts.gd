@@ -125,16 +125,11 @@ func _fighter_journey(phone: Vector2i, scale: float, notched: bool) -> void:
 	var portrait: Button = _hud.get("_selection_info_button")
 	await _button(portrait)
 	await _tap(portrait.get_global_rect().get_center())
-	# Modeled final Guide stage: the same explicit Scout touch must still finish it.
-	_main.set("_guided_opening_active", true)
-	_main.set("_guided_stage", 3) # GuidedOpeningStage.MOVE_MILITARY
-	_main.set("_opening_military_move_complete", false)
 	await _button(_hud.get("_unit_more_button")) # Loop 3: Move lives in More
 	await _button(_hud.get("_unit_move_button"))
 	destination = _empty_ground(scout)
 	await _tap(destination)
 	_expect(scout.current_state == UnitBase.State.MOVING and not scout.path.is_empty(), "deliberate Scout Move still works after recall/Center")
-	_expect(bool(_main.get("_opening_military_move_complete")) and not bool(_main.get("_guided_opening_active")), "accepted direct Scout touch still completes the final Guide stage")
 	recon = _intent(scout)
 	# Pending/incomplete zero-damage setup must not enable battle shortcuts.
 	var first_damage: float = first.damage

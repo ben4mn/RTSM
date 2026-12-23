@@ -75,9 +75,9 @@ func _check_phone(size: Vector2i, mode: int, limit: int) -> void:
 	var settings: Control = pause.get_node("SettingsPanel")
 	await _tap(settings.find_child("GuideTab", true, false))
 	_check_text(settings, mode, limit)
-	var row: Control = settings.find_child("Guide_sacred", true, false)
+	var row: Control = settings.find_child("Guide_food", true, false)
 	await _tap(row.get_node("LearnButton"))
-	_expect(row.get_node("Explanation").visible, "tap expands Victory")
+	_expect(row.get_node("Explanation").visible, "tap expands an entry")
 	scroll = settings.get("_scroll")
 	var next: Button = row.get_parent().get_child(row.get_index() + 1).get_node("LearnButton")
 	var center := next.get_global_rect().get_center()
@@ -106,14 +106,14 @@ func _check_text(panel: Control, mode: int, limit: int) -> void:
 		copy += label.text + "\n"
 	var feudal := SkirmishData.get_age_up_cost(2, limit, mode)
 	var castle := SkirmishData.get_age_up_cost(3, limit, mode)
-	_expect("Feudal Age costs %d food" % feudal.food in copy, "Feudal price")
-	_expect("Castle Age costs %d food and %d gold" % [castle.food, castle.gold] in copy, "Castle price")
-	_expect("15 housing" in copy and "limit of %d per player" % limit in copy and "2 spaces" in copy, "housing and siege")
+	_expect("Age II costs %d food" % feudal.food in copy, "Age II price")
+	_expect("Age III %d food and %d gold" % [castle.food, castle.gold] in copy, "Age III price")
+	_expect("15 places" in copy and "up to %d in all" % limit in copy, "homes")
 	if mode == SkirmishData.MatchMode.QUICK_CONTROL:
-		_expect("Control race" in copy and "3:00" in copy and "12:00" not in copy, "banked Control race")
+		_expect("3 minutes" in copy and "even when you leave" in copy and "minute 12" not in copy, "banked Control race")
 	else:
-		_expect("12:00" in copy and "5:00" in copy and "drains" in copy, "Standard clock")
-	for action: String in ["March", "Recruit +", "Army spot", "Send builder"]:
+		_expect("minute 12" in copy and "5 minutes" in copy and "you lose time" in copy, "Standard clock")
+	for action: String in ["Train", "Meet at", "Run home", "Save hurt", "Undo"]:
 		_expect(action in copy, "missing " + action)
 
 
