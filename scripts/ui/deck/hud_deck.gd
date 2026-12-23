@@ -46,6 +46,7 @@ static func arrange(hud: CanvasLayer, deck: ControlDeck) -> void:
 	var minimap: Control = hud.get("minimap_bg")
 	minimap.visible = not deck.panel(ControlDeck.MINIMAP_AREA).visible
 	_put(minimap, Rect2(box.end.x - box.size.y, box.position.y, box.size.y, box.size.y))
+	(hud.get("minimap_rect") as TextureRect).expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	var sacred: Control = hud.get("_sacred_site_panel")
 	if is_instance_valid(sacred):
 		_put(sacred, geo["sacred"])

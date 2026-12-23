@@ -34,6 +34,7 @@ func _run() -> void:
 	await _test_two_fingers()
 	_test_undo()
 	await _test_pause()
+	_measure()
 	_main.free()
 	await get_tree().process_frame
 
@@ -66,6 +67,10 @@ func _test_old_interface_is_gone() -> void:
 			widget.show()
 			_expect(not widget.is_visible_in_tree(), "%s is back" % field)
 	_hud.apply_mobile_layout(Vector2(844, 390), Rect2(0, 0, 844, 390))
+	for place: Array in [["minimap_rect", "minimap"], ["minimap_bg", "minimap"], ["_sacred_site_panel", "sacred"]]:
+		_expect((_deck.geometry[place[1]] as Rect2).encloses((_hud.get(place[0]) as Control).get_global_rect()),
+			"%s leaves its place: %s" % [place[0], (_hud.get(place[0]) as Control).get_global_rect()])
+	_expect((_hud.get_node("Root/GameControlButtons") as Control).get_global_rect().is_equal_approx(_deck.geometry["pause"]), "the pause button left its place")
 	_expect(not (_hud.get("build_menu_button") as Control).is_visible_in_tree(), "the old Build button is back")
 	_expect(not (_hud.get("_strategy_overview").get("rail") as Control).is_visible_in_tree(), "the old rail is back")
 
@@ -252,6 +257,18 @@ func _find_open_ground() -> void:
 				field_spot = spot
 				return
 	_failures.append("no open ground on the screen")
+
+
+## The deck refreshes 5 times a second, so 1 ms here is 5 ms in every second.
+func _measure() -> void:
+	for index: int in 100:
+		_main.call("_spawn_unit", UnitData.UnitType.INFANTRY, 0, _main.get("_player_town_center").global_position + Vector2(200 + index * 4, 200))
+	var started: int = Time.get_ticks_usec()
+	for turn: int in 50:
+		_main.deck_orders.refresh()
+	var each: float = float(Time.get_ticks_usec() - started) / 50000.0
+	print("[METRIC] deck refresh with 100 soldiers: %.3f ms" % each)
+	_expect(each < 3.0, "a refresh costs %.2f ms" % each)
 
 
 func _reset(fighters: Array) -> void:
