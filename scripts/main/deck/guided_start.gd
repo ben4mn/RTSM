@@ -18,9 +18,13 @@ const NEXT: Dictionary[int, int] = {
 const SECTION := "first_steps"
 const NEW_VILLAGERS := 2
 const CUTTERS := 2
+## As many go when the wood for the Barracks was spent on something else.
+const MORE_CUTTERS := 4
 const SOLDIERS := 3
 ## Run home is told after this long in match seconds when no fight went badly.
 const NO_BAD_FIGHT_SECONDS := 120.0
+## The way back is told while the first march lasts.
+const MARCH_SECONDS := 40.0
 ## A fight goes badly when those in view have less than this of their health.
 const BAD_HEALTH := 0.5
 ## How long a sentence stays that asks for nothing, or that nobody follows.
@@ -47,6 +51,7 @@ var _read: float = 0.0
 var _ran_home: bool = false
 var _went_badly: bool = false
 var _shrine_shown: bool = false
+var _shrine: Node2D
 var _site_shown: bool = false
 var _popped: Array[StringName] = []
 var _lesson: Dictionary = {}
@@ -85,7 +90,7 @@ func tick() -> void:
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
-	snapshot["start"] = {"text": _text, "button": "Skip" if is_guiding() else "OK"}
+	snapshot["start"] = {"text": _text, "button": "Skip" if is_guiding() else "OK", "quiet": is_guiding() and _target != &""}
 	# The Scout that stands at the start is no reason for one more button.
 	if is_guiding() and main._guided_stage != Stage.RUN_HOME and main._guided_stage != Stage.HOW_TO_WIN and snapshot["workers"]["idle"] == 0:
 		snapshot["idle"] = 0
@@ -165,7 +170,9 @@ func _sentence(stage: int) -> Array:
 		Stage.BUILD_BARRACKS:
 			var missing: String = _missing(BuildingData.get_building_cost(BuildingData.BuildingType.BARRACKS, 0))
 			if not missing.is_empty():
-				return ["Soldiers come from a Barracks. It needs %s. Wait for it." % missing, &""]
+				if _cutters() < MORE_CUTTERS:
+					return ["A Barracks needs %s. Tap Wood to send more villagers." % missing, &"town:wood"]
+				return ["A Barracks needs %s. Your villagers are on it." % missing, &""]
 			return ["Tap Barracks. Your soldiers come from there." if deck.bar_name == &"build" else "Soldiers come from a Barracks. Tap Build, then Barracks.", &"build:barracks"]
 		Stage.TRAIN_WARRIORS:
 			return _say_warriors()
@@ -220,7 +227,7 @@ func _say_shrine() -> Array:
 	if ready_now == 0 and _soldiers_coming() == 0:
 		return ["Your soldiers fell. Tap Train for new ones.", &"train:infantry"]
 	if ready_now < SOLDIERS and _soldiers_coming() > 0:
-		return ["%d of %d soldiers are ready. They wait at the Barracks." % [ready_now, ready_now + _soldiers_coming()], &""]
+		return ["%d of %d soldiers are ready. They gather at home." % [ready_now, ready_now + _soldiers_coming()], &""]
 	if deck.snapshot.get("selection", {}).get("fighters", 0) == 0:
 		return ["Tap Army. It picks your soldiers.", &"army:all"]
 	var shrine: Node2D = _nearest_shrine()
@@ -236,6 +243,9 @@ func _say_run_home() -> Array:
 	if not _went_badly and _is_losing():
 		_went_badly = true
 	if not _went_badly and GameManager.game_time - _since < NO_BAD_FIGHT_SECONDS:
+		_read = 0.0
+		if GameManager.game_time - _since < MARCH_SECONDS and deck.snapshot.get("look", "") == "town":
+			return ["They are on their way. Tap See town to go back home.", &"pad:look"]
 		return ["", &""]
 	var losing: bool = _is_losing()
 	if deck.snapshot.get("fighting", false) and not losing and not _went_badly:
@@ -308,6 +318,9 @@ func _facts(wanted: Array) -> Dictionary:
 func _show(text: String, target: StringName) -> void:
 	_text = text
 	# Something else may point for a moment (Homes, when there is no room).
+	if is_guiding() and target != _target:
+		# The next step is the best answer to the last one.
+		deck.say("", 0.0)
 	if deck.highlighted() != target and deck.highlighted() in [_target, &""]:
 		deck.highlight(target)
 	_target = target
@@ -379,14 +392,18 @@ func _missing(cost: Dictionary) -> String:
 	return DeckWords.more(ResourceManager.get_missing_resources(0, cost))
 
 
-## The one nearest to your soldiers that is not yours yet.
+## The one nearest to your soldiers that is not yours yet. Both lie equally far
+## from the town, so the first choice stays.
 func _nearest_shrine() -> Node2D:
+	if is_instance_valid(_shrine) and _shrine.get_player_id() != 0:
+		return _shrine
 	var from: Vector2 = (orders.handlers[&"pad"] as PadOrders).look.army_place()
 	var best: Node2D = null
 	for shrine: Node2D in main.game_map.shrines:
 		if is_instance_valid(shrine) and shrine.get_player_id() != 0 and (best == null or not from.is_finite()
 				or shrine.global_position.distance_squared_to(from) < best.global_position.distance_squared_to(from)):
 			best = shrine
+	_shrine = best
 	return best
 
 

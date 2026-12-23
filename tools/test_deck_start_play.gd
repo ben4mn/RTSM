@@ -58,8 +58,8 @@ func run_cases() -> void:
 
 	ResourceManager._player_resources[0] = {"food": 0, "wood": 20, "gold": 0}
 	await wait(3.2)
-	expect(line().begins_with("Soldiers come from a Barracks. It needs ") and line().ends_with(" more wood. Wait for it."), "no wood: %s" % line())
-	expect(deck.highlighted() == &"", "nothing glows while there is nothing to do")
+	expect(line().begins_with("A Barracks needs ") and line().ends_with(" more wood. Tap Wood to send more villagers."), "no wood: %s" % line())
+	expect(card(&"town:wood").pointed, "Wood glows again")
 	give(600)
 	await wait(0.4)
 	expect(line() == "Soldiers come from a Barracks. Tap Build, then Barracks.", "barracks: %s" % line())
@@ -96,20 +96,27 @@ func run_cases() -> void:
 	tap_at(at)
 	await wait(0.6)
 	expect(main._guided_stage == GuidedStart.Stage.RUN_HOME, "the march ends the step: %d" % main._guided_stage)
-	expect(not guide.beacon.visible and guide._text == "", "nothing is said while they march: %s" % guide._text)
+	expect(guide._text == "They are on their way. Tap See town to go back home.", "the way back: %s" % guide._text)
+	expect(card(&"pad:look").pointed, "See town glows")
+	tap(&"pad:look")
+	await wait(0.5)
+	expect(not guide.beacon.visible and guide._text == "", "nothing is said after that: %s" % guide._text)
 	expect(not deck.panel(&"start").visible, "the plate is gone")
 
 	GameManager.game_time += GuidedStart.NO_BAD_FIGHT_SECONDS
 	await wait(0.5)
+	expect(guide._text.begins_with("Losing a fight?"), "it is told after two quiet minutes: %s" % guide._text)
+	if snap()["selection"]["fighters"] == 0:
+		tap(&"army:all")
+		await wait(0.5)
 	expect(guide._text == "Losing a fight? Hold Run home. They stay picked.", "run home: %s" % guide._text)
 	expect(card(&"army:home").pointed, "Run home glows")
 	await hold(&"army:home", 0.5)
 	await wait(1.0)
 	expect(guide._text == "To win, destroy their last Town Center or hold the Sacred Site.", "goal: %s" % guide._text)
 	expect(main.deck_orders.is_in_view(map.sacred_site.global_position), "the Site is shown")
-	var home: Vector2 = shrine.global_position
 	await wait(GuidedStart.SITE_SECONDS + GuidedStart.GLIDE_SECONDS + 0.6)
-	expect(map.camera.position.distance_to(home) < 400.0 or not main.deck_orders.is_in_view(map.sacred_site.global_position), "and the view comes back")
+	expect(not main.deck_orders.is_in_view(map.sacred_site.global_position), "and the view comes back")
 	await wait(GuidedStart.READ_SECONDS)
 	expect(not main._guided_opening_active and not GameManager.guided_opening_enabled, "the guide ends for good")
 	expect(GameManager.lessons_left.size() == FirstLessons.ALL.size(), "the lessons follow")
@@ -118,7 +125,8 @@ func run_cases() -> void:
 func _check_plate(label: String) -> void:
 	var plate: Control = deck.panel(&"start")
 	var words: Label = plate._words
-	expect(words.get_line_count() <= 2 and words.get_minimum_size().y <= LessonPlate.HEIGHT, "%s: two lines at most: %d" % [label, words.get_line_count()])
+	expect(plate.get_global_rect().encloses(words.get_global_rect()), "%s: the words stand on the plate: %s" % [label, words.get_global_rect()])
+	expect(words.get_line_count() <= 2, "%s: two lines at most: %d" % [label, words.get_line_count()])
 	expect(card(LessonPlate.BUTTON).size.y >= 48.0 and card(LessonPlate.BUTTON).size.x >= 48.0, "%s: Skip is large enough" % label)
 	for row: Dictionary in deck.describe():
 		if row["id"] != String(LessonPlate.BUTTON):

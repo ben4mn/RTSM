@@ -2,9 +2,11 @@ class_name LessonPlate
 extends DeckPanel
 ## The sentence of a lesson and the button that ends it, just above the bar.
 ## While it is there, everything the deck says stands here instead of in the
-## line. Only the button takes touches. `snapshot["start"]`: text, button.
+## line. Only the button takes touches. `snapshot["start"]`: text, button, quiet (no other gold).
 
 const BUTTON := &"start:done"
+const SKIP_ICON: Texture2D = preload("res://assets/ui/icons/close.svg")
+const OK_ICON: Texture2D = preload("res://assets/ui/icons/check.svg")
 const HEIGHT := 48.0
 const BUTTON_WIDTH := 56.0
 const PADDING := 12.0
@@ -34,8 +36,10 @@ func build() -> void:
 	_words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_words.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# Else it keeps the height it needed at its first, narrow width.
+	_words.clip_text = true
 	add_child(_words)
-	add_card(BUTTON, {"layout": DeckCard.Layout.PAD, "caption": "Skip"})
+	add_card(BUTTON, {"layout": DeckCard.Layout.PAD, "caption": "Skip", "icon": SKIP_ICON})
 	hide()
 
 
@@ -43,6 +47,7 @@ func refresh(snapshot: Dictionary) -> void:
 	var start: Dictionary = snapshot.get("start", {})
 	_lesson = start.get("text", "")
 	cards[BUTTON].caption = start.get("button", "Skip")
+	cards[BUTTON].icon = SKIP_ICON if cards[BUTTON].caption == "Skip" else OK_ICON
 	cards[BUTTON].accessibility_name = "Skip all lessons" if cards[BUTTON].caption == "Skip" else "Close this lesson"
 	if visible == _lesson.is_empty():
 		visible = not _lesson.is_empty()
