@@ -107,6 +107,7 @@ func _check_first_pair() -> void:
 	ai._update_building_counts()
 	home.get_production_queue().queue.clear()
 	ResourceManager.initialize_player(1, {"food": 60, "wood": 30, "gold": 0})
+	ai._saving_for_age_up = true
 	ai._on_decision_tick()
 	ai._decision_timer.stop()
 	expect(barracks.get_production_queue().get_queue_size() == 1 and home.get_production_queue().queue.is_empty(), "the food for one recruit buys a Warrior for the shrine")
