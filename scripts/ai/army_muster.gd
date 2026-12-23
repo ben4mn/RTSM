@@ -8,8 +8,12 @@ const PLANNER := preload("res://scripts/main/group_order_planner.gd")
 
 enum Phase { NONE, GATHER, MARCH }
 
-## The horn sounds this long before the first soldiers reach the target.
-const WARNING_SECONDS: float = 10.0
+## The horn sounds this long before the first soldiers can be seen. The first
+## blows fall a few seconds later.
+const WARNING_SECONDS: float = 7.0
+const MARCH_SPEED: float = 55.0
+## An army that already stands this near its next target goes on without a halt.
+const AT_THE_GATES: float = 900.0
 ## Smaller parties are harassment and come unannounced.
 const HORN_MIN_SIZE: int = 4
 const GATHERED_SHARE: float = 0.85
@@ -65,6 +69,13 @@ func begin(units: Array, target_position: Vector2, target_node: Node) -> bool:
 	if route.size() < 2:
 		return false
 	cancel()
+	var front: Array = units.filter(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(target_position) <= AT_THE_GATES)
+	if front.size() * 2 >= units.size():
+		# Whoever is still at home comes with the next army.
+		ai._send_attack(front, target_position)
+		ai._begin_attack_wave(front, target_position, target_node)
+		departed_size = front.size()
+		return true
 	target = target_position
 	ai._begin_attack_wave(units, target_position, target_node)
 	var index: int = _stage_index(route)
@@ -91,16 +102,29 @@ func begin(units: Array, target_position: Vector2, target_node: Node) -> bool:
 	return true
 
 
-## The last point of the route that is far enough back for the warning and that
-## the target's owner cannot see. 0 when the army already stands closer.
+## A point of the route far enough outside the sight of the target's owner for
+## the warning. 0 when the army already stands closer.
 func _stage_index(route: PackedVector2Array) -> int:
-	var needed: float = 55.0 * WARNING_SECONDS
-	var length: float = 0.0
+	var dark: float = 0.0
 	for index: int in range(route.size() - 1, 0, -1):
-		length += route[index].distance_to(route[index - 1])
-		if length >= needed and not _seen_by_enemy(route[index - 1]):
+		if _seen_by_enemy(route[index - 1]):
+			dark = 0.0
+			continue
+		dark += route[index].distance_to(route[index - 1])
+		if dark >= MARCH_SPEED * WARNING_SECONDS:
 			return index - 1
 	return 0
+
+
+## How far an army at `from` walks before the target's owner can see it.
+func _hidden_length(from: Vector2) -> float:
+	var route: PackedVector2Array = ai.game_map.get_navigation_world_path(from, target, 64.0)
+	var length: float = 0.0
+	for index: int in range(1, route.size()):
+		length += route[index].distance_to(route[index - 1])
+		if ai.game_map.is_tile_visible_to_player(ai._world_to_tile(route[index]), ai.enemy_id):
+			break
+	return length
 
 
 func _seen_by_enemy(position: Vector2) -> bool:
@@ -157,9 +181,13 @@ func _depart(units: Array) -> void:
 		travel[unit.get_instance_id()] = seconds
 		longest = maxf(longest, seconds)
 	leave_at.clear()
-	for id: int in travel:
+	horn_at = INF
+	var hidden: float = _hidden_length(ai._average_node_position(units))
+	for unit: UnitBase in units:
+		var id: int = unit.get_instance_id()
 		leave_at[id] = ai._game_time + longest - float(travel[id])
-	horn_at = ai._game_time + longest - WARNING_SECONDS if units.size() >= HORN_MIN_SIZE else INF
+		if units.size() >= HORN_MIN_SIZE:
+			horn_at = minf(horn_at, float(leave_at[id]) + hidden / maxf(1.0, unit.speed) - WARNING_SECONDS)
 	departed_size = units.size()
 	phase = Phase.MARCH
 	ai._begin_attack_wave(units, target, node)

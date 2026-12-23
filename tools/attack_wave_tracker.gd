@@ -8,10 +8,14 @@ const TOGETHER_SECONDS: float = 6.0
 const WATCH_SECONDS: float = 100.0
 
 var waves: Array[Dictionary] = []
+## Player -> second at which two of its soldiers first stood at a flank shrine.
+var shrine_arrivals: Dictionary = {}
 var _live: Array[Dictionary] = []
+var _controllers: Array[AIController] = []
 
 
 func watch(controller: AIController) -> void:
+	_controllers.append(controller)
 	controller.ai_attack_launched.connect(_on_launched.bind(controller))
 
 
@@ -27,6 +31,13 @@ func _on_launched(units: Array, target: Vector2, controller: AIController) -> vo
 
 
 func _process(_delta: float) -> void:
+	for controller: AIController in _controllers:
+		if shrine_arrivals.has(controller.player_id):
+			continue
+		for shrine: Node2D in controller.game_map.shrines:
+			if controller._get_fighting_units().filter(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(shrine.global_position) < 120.0).size() >= 2:
+				shrine_arrivals[controller.player_id] = snappedf(GameManager.game_time, 0.1)
+				break
 	for index: int in range(_live.size() - 1, -1, -1):
 		var live: Dictionary = _live[index]
 		var elapsed: float = GameManager.game_time - float(live.record.t)

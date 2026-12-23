@@ -152,6 +152,7 @@ func bind(target_match: Node) -> void:
 
 
 func watch_ai(controller: AIController, player_id: int) -> void:
+	controller.ai_war_horn.connect(func(_from: Vector2) -> void: log_event("war_horn", {"player": player_id}))
 	controller.ai_attack_launched.connect(func(units: Array, target: Vector2) -> void:
 		totals[player_id].attacks_launched += 1
 		log_event("attack_started", {"player": player_id, "units": units.size(), "tile": _tile_of(target)})

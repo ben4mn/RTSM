@@ -176,6 +176,7 @@ def aggregate(matches: list[dict]) -> dict:
         'buildings_built': totals('buildings_built'), 'buildings_lost': totals('buildings_lost'),
         'attacks_launched_per_player': mean([player['totals']['attacks_launched'] for player in players]),
         'first_wave_seconds': spread([min((w['t'] for w in match.get('waves', []) if w['player'] == slot and w['size'] >= 4), default=None) for match in matches for slot in (0, 1)]),
+        'shrine_arrival_seconds': spread([at for match in matches for at in match.get('shrine_arrivals', {}).values()]),
         'wave_size': spread([wave['size'] for wave in waves]),
         'wave_reached': spread([wave['reached'] for wave in waves]),
         'wave_together': spread([wave['together'] for wave in waves if wave['reached']]),

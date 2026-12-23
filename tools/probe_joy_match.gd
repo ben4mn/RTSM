@@ -108,7 +108,7 @@ func _run() -> void:
 		"speedup": snappedf(GameManager.game_time / maxf(0.001, wall_seconds), 0.1),
 		"first_combat_time": final.first_combat_time, "first_building_lost_time": final.first_building_lost_time,
 		"players": players, "timeline": timeline, "sacred_events": sacred_events, "sacred_final": final.get("sacred_site", {}),
-		"events": hooks.events, "waves": tracker.rows(),
+		"events": hooks.events, "waves": tracker.rows(), "shrine_arrivals": tracker.shrine_arrivals,
 	}
 	var file: FileAccess = FileAccess.open(str(options["output"]), FileAccess.WRITE)
 	if file != null:

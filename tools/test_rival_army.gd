@@ -13,6 +13,7 @@ func run_cases() -> void:
 	take_over(AIController.Difficulty.MEDIUM, 400.0)
 	await _check_attack()
 	await _check_small_party()
+	await _check_at_the_gates()
 	await _check_losing()
 	await _check_shrine_squad()
 	_check_easy()
@@ -28,10 +29,14 @@ func _check_attack() -> void:
 	expect(not map.is_tile_visible_to_player(map.world_to_tile(ai._muster.stage), 0), "the gathering place is out of the player's sight")
 	var seen_while_gathering: Array[int] = [0]
 	var arrivals: Dictionary = {}
+	var seen_at: Array[float] = [-1.0]
 	var watch := func() -> void:
 		for unit: UnitBase in army:
-			if ai._muster.is_gathering() and map.is_entity_visible_to_player(unit, 0):
-				seen_while_gathering[0] += 1
+			if map.is_entity_visible_to_player(unit, 0):
+				if ai._muster.is_gathering():
+					seen_while_gathering[0] += 1
+				elif seen_at[0] < 0.0:
+					seen_at[0] = GameManager.game_time
 			if unit.global_position.distance_to(target) < 200.0 and not arrivals.has(unit):
 				arrivals[unit] = GameManager.game_time
 	await drive(ai._check_attack_or_defend, func() -> bool: return arrivals.size() >= army.size() - 1, 200.0, watch)
@@ -40,7 +45,8 @@ func _check_attack() -> void:
 	if launches.is_empty() or horns.is_empty() or arrivals.is_empty():
 		return
 	var first: float = arrivals.values().min()
-	expect(first - horns[0] >= 6.0 and first - horns[0] <= 13.0, "the horn comes about ten seconds ahead (%.1f)" % (first - horns[0]))
+	expect(seen_at[0] - horns[0] >= 4.0 and seen_at[0] - horns[0] <= 13.0, "the horn sounds some seconds before anyone is seen (%.1f)" % (seen_at[0] - horns[0]))
+	expect(first - horns[0] >= 8.0, "and well before the first blow at the town (%.1f)" % (first - horns[0]))
 	var together: int = arrivals.values().filter(func(at: float) -> bool: return at - first <= 6.0).size()
 	expect(together >= ceili(launches[0].units.size() * 0.8), "the army lands together (%d of %d within 6 s)" % [together, launches[0].units.size()])
 	var line: Node = main.hud.minimap_rect.get_node_or_null("WarHorn")
@@ -54,6 +60,18 @@ func _check_small_party() -> void:
 	expect(ai._muster.begin(riders, map.tile_to_world(tc_tile() + Vector2i(4, -8)), null), "a small party still rides together")
 	await drive(ai._check_attack_or_defend, func() -> bool: return not launches.is_empty() and ai._muster.phase == ai._muster.Phase.NONE, 120.0)
 	expect(launches.size() == 1 and horns.is_empty(), "three riders come without a horn")
+	await clear_soldiers()
+
+
+## An army that already stands in the enemy town takes its next target at once.
+func _check_at_the_gates() -> void:
+	var army: Array[UnitBase] = rival_units([INF_, INF_, INF_, INF_, INF_, INF_])
+	var late: UnitBase = army[5]
+	for index: int in 5:
+		army[index].global_position = map.tile_to_world(free_tile(tc_tile() + Vector2i(9, -9), index))
+	expect(ai._muster.begin(army, map.tile_to_world(tc_tile() + Vector2i(3, -3)), null) and not ai._muster.is_gathering(), "it does not walk back to gather")
+	expect(launches.size() == 1 and horns.is_empty() and army[0].attack_move, "it goes on at once, without a second horn")
+	expect(late not in ai._attack_wave_units, "a soldier still at home waits for the next army")
 	await clear_soldiers()
 
 
