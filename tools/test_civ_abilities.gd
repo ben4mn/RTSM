@@ -514,7 +514,7 @@ func _check_ai() -> void:
 			started = true
 			break
 		main._advance_production_queues(60.0)
-	check(started, "the Mongol AI starts Yam at its Stable (researched: %s, reason: %s, trade %s, boom %s, recovery %s)" % [str(GameManager.researched_upgrades[1]), GameManager.get_research_failure_reason(1, stable, "yam"), str(ai._allows_trade_capital_spend({"food": 150, "gold": 100})), str(ai._allows_boom_spend({"food": 150, "gold": 100})), str(ai._needs_compact_worker_recovery())])
+	check(started, "the Mongol AI starts Yam at its Stable (researched: %s, reason: %s, boom %s, recovery %s)" % [str(GameManager.researched_upgrades[1]), GameManager.get_research_failure_reason(1, stable, "yam"), str(ai._allows_boom_spend({"food": 150, "gold": 100})), str(ai._needs_compact_worker_recovery())])
 	check(not GameManager.has_research(1, "chivalry") and not GameManager.has_research(1, "yeomen"), "and never another kingdom's technology")
 
 
