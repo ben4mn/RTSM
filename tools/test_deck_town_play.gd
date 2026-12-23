@@ -166,6 +166,7 @@ func _test_danger() -> void:
 	var stood: Vector2 = near.global_position
 	var load_before: int = near.carried_amount
 	near.carried_amount = 0
+	near.global_position = _map.tile_to_world(_map.world_to_tile(enemy.global_position) + Vector2i(ceili(WorkerMoves.DANGER_TILES) + 1, 0))
 	_expect(not _town.moves._describe([near] as Array[Villager], goal.global_position)[0]["heavy"], "away from the enemy he may go at once")
 	near.global_position = enemy.global_position
 	_expect(_town.moves._describe([near] as Array[Villager], goal.global_position)[0]["heavy"], "beside the enemy he is chosen last")
