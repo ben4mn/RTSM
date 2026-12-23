@@ -3885,14 +3885,14 @@ func _check_attack_or_defend() -> void:
 	# map objectives and offense. This prevents armies from marching away while
 	# production, population, or drop-off infrastructure is being dismantled.
 	var defense_threats: Array = _find_defense_threats()
-	# Round 2 E2: a raid that the soldiers already at home can answer does not
-	# recall a field army (a lone rider used to pull 30 soldiers back home).
 	if _raid_answer.try_strike(defense_threats):
 		return
+	# Round 2 E2: a raid that the soldiers already at home can answer does not
+	# recall a field army (a lone rider used to pull 30 soldiers back home).
 	var home_defenders: Array = []
 	var army_away: bool = _attack_in_progress or not _objective_units.is_empty()
-	if not _uses_compact_population_policy() and (army_away or not _shrine.units.is_empty()):
-		home_defenders = _get_fighting_units().filter(func(unit: Variant) -> bool: return unit not in _attack_wave_units and unit not in _objective_units and unit not in _shrine.units)
+	if not _uses_compact_population_policy() and (army_away or not _shrine.detached().is_empty()):
+		home_defenders = _get_fighting_units().filter(func(unit: Variant) -> bool: return unit not in _attack_wave_units and unit not in _objective_units and unit not in _shrine.detached())
 	var local_defense: bool = _raid_answer.striking or (not home_defenders.is_empty() and _evaluate_units_strength(home_defenders) >= 1.5 * _evaluate_units_strength(defense_threats))
 	if not defense_threats.is_empty():
 		if local_defense:
@@ -4597,7 +4597,7 @@ func _get_base_reserve_units(military: Array) -> Array:
 		return []
 	var candidates: Array = []
 	for unit in military:
-		if not is_instance_valid(unit) or unit in _objective_units or unit in _shrine.units:
+		if not is_instance_valid(unit) or unit in _objective_units or unit in _shrine.detached():
 			continue
 		if _uses_large_army_objective_policy() and unit in _attack_wave_units:
 			continue

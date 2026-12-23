@@ -107,6 +107,11 @@ func _is_outmatched() -> bool:
 	return ai._evaluate_units_strength(near) > OUTMATCHED_RATIO * ai._evaluate_units_strength(units)
 
 
+## Soldiers who count neither as home defenders nor as the home reserve.
+func detached() -> Array:
+	return units if _as_group() else []
+
+
 func _as_group() -> bool:
 	return ai._muster.enabled() and not ai._uses_compact_population_policy()
 
