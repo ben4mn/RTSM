@@ -31,6 +31,7 @@ const SECOND_TAP_MSEC := 1000
 const REACH := 6.0
 const TEXT_SIZE := 14
 const TEXT_MIN := 13
+const PRICE_LARGE := 18
 const LACK := Color("ff9d8a")
 const MINT := Color("8fe3b4")
 const NO_FINGER := -1
@@ -615,20 +616,20 @@ func _draw_wide(ink: Color, art: Color, light: bool) -> void:
 ## On a large card the lines are larger and the prices stand side by side.
 func _draw_words(ink: Color, light: bool) -> void:
 	var large: bool = size.y > 80.0
-	var top: float = 8.0 if large else 1.0
-	var line: float = 22.0 if large else 15.0
+	var top: float = 10.0 if large else 1.0
+	var line: float = 24.0 if large else 15.0
 	var width: float = size.x - 6.0
 	_draw_text(caption, Rect2(3, top, width, line), ink, 20 if large else TEXT_SIZE)
 	_draw_text(note, Rect2(3, top + line, width, line), ink if light or look == Look.GREY else MINT, 15 if large else TEXT_SIZE)
 	var room := Rect2(3, top + line * 2.0, width, size.y - top - line * 2.0 - (6.0 if progress >= 0.0 else 3.0))
 	var kinds: Array = ["food", "wood", "gold"].filter(func(kind: String) -> bool: return int(cost.get(kind, 0)) > 0)
 	if large and not kinds.is_empty():
-		var widths: Array = kinds.map(func(kind: String) -> float: return 11.0 + _text_width(str(int(cost[kind])), TEXT_MIN))
-		var x: float = room.get_center().x - (widths.reduce(func(sum: float, each: float) -> float: return sum + each, 0.0) + 10.0 * (kinds.size() - 1)) * 0.5
+		var widths: Array = kinds.map(func(kind: String) -> float: return 18.0 + _text_width(str(int(cost[kind])), PRICE_LARGE))
+		var x: float = room.get_center().x - (widths.reduce(func(sum: float, each: float) -> float: return sum + each, 0.0) + 12.0 * (kinds.size() - 1)) * 0.5
 		for index: int in kinds.size():
-			_draw_price(kinds[index], str(int(cost[kinds[index]])), Rect2(x, room.position.y, widths[index], 18), ink, light)
-			x += widths[index] + 10.0
-		room = room.grow_individual(0, -20, 0, 0)
+			_draw_price(kinds[index], str(int(cost[kinds[index]])), Rect2(x, room.position.y + 3, widths[index], 20), ink, light, PRICE_LARGE)
+			x += widths[index] + 12.0
+		room = room.grow_individual(0, -25, 0, 0)
 	if not need.is_empty():
 		_draw_lines(need, room, LACK if large else ink)
 	elif not large and not kinds.is_empty():
@@ -695,15 +696,15 @@ func _baseline(area: Rect2, text_size: int) -> float:
 	return area.get_center().y + (FACE.get_ascent(text_size) - FACE.get_descent(text_size)) * 0.5
 
 
-func _draw_price(kind: String, amount: String, area: Rect2, ink: Color, light: bool) -> void:
-	const SIDE := 10.0
+func _draw_price(kind: String, amount: String, area: Rect2, ink: Color, light: bool, text_size: int = TEXT_MIN) -> void:
+	var side: float = 10.0 if text_size == TEXT_MIN else 16.0
 	var lacking: bool = missing.has(kind)
 	var color: Color = ink if not lacking else (KingdomTheme.RUST.darkened(0.35) if light else LACK)
-	draw_texture_rect(CommandIcons.get_icon(kind), Rect2(area.position.x, area.get_center().y - SIDE * 0.5, SIDE, SIDE), false, Color(1, 1, 1, 0.5 if look == Look.GREY else 1.0))
-	var at := Vector2(area.position.x + SIDE + 1.0, _baseline(area, TEXT_MIN))
-	draw_string(FACE, at, amount, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_MIN, color)
+	draw_texture_rect(CommandIcons.get_icon(kind), Rect2(area.position.x, area.get_center().y - side * 0.5, side, side), false, Color(1, 1, 1, 0.5 if look == Look.GREY else 1.0))
+	var at := Vector2(area.position.x + side + 1.0, _baseline(area, text_size))
+	draw_string(FACE, at, amount, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, color)
 	if lacking:
-		draw_line(at + Vector2(0, 2), at + Vector2(_text_width(amount, TEXT_MIN), 2), color, 1.5)
+		draw_line(at + Vector2(0, 2), at + Vector2(_text_width(amount, text_size), 2), color, 1.5)
 
 
 func _draw_plus(center: Vector2, color: Color) -> void:

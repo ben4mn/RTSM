@@ -18,6 +18,12 @@ func boot() -> bool:
 	return await super.boot()
 
 
+## These notices belong to the old interface; the deck marks the stock itself.
+func boot() -> bool:
+	ProjectSettings.set_setting(HudDeck.SETTING, false)
+	return await super()
+
+
 func run_cases() -> void:
 	case_name = "scout_camp"
 	await step(0.5)

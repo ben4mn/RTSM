@@ -6,6 +6,12 @@ extends "res://tools/garrison_fixture.gd"
 ## onto their Town Center (deliver / lure), and the army group chips.
 
 
+## These notices belong to the old interface; the deck marks the stock itself.
+func boot() -> bool:
+	ProjectSettings.set_setting(HudDeck.SETTING, false)
+	return await super()
+
+
 func run_cases() -> void:
 	case_name = "touch_economy"
 	await step(1.0)
