@@ -56,6 +56,11 @@ func _check_defence_and_strike() -> void:
 	ai._raid_answer.seen_open[camp.get_instance_id()] = {"position": camp.global_position, "time": ai._game_time, "value": 600.0, "building": true}
 	kill(raider)
 	var hit_at: float = ai._raid_answer.raid_started
+	ai._raid_answer.raid_started = ai._game_time - 10.0
+	ai._plan.id = ai.RIVAL_PLAN.Id.MASON
+	expect(not ai._raid_answer.try_strike([]) and not ai._raid_answer.answered, "the Mason keeps its few soldiers at home while it builds")
+	ai._plan.id = ai.RIVAL_PLAN.Id.NONE
+	ai._raid_answer.raid_started = hit_at
 	await drive(ai._check_attack_or_defend, func() -> bool: return ai._raid_answer.striking, 70.0)
 	expect(ai._raid_answer.striking and ai._game_time - hit_at <= 60.0, "within a minute it strikes back")
 	expect(ai._attack_wave_units.size() >= 4 and ai._muster.target.distance_to(camp.global_position) < 200.0, "four or more go for the open Camp (%d)" % ai._attack_wave_units.size())

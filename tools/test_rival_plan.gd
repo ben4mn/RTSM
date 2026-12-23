@@ -75,7 +75,7 @@ func _check_mason() -> void:
 	var usual_villagers: int = ai._get_target_villager_count()
 	ai._plan.id = PLAN.Id.MASON
 	expect(ai._get_target_villager_count() > usual_villagers, "the Mason wants many villagers")
-	expect(_soldiers_wanted(240.0, 2) <= 5 and _soldiers_wanted(400.0, 2) > 50, "few soldiers before about six minutes, then no limit")
+	expect(_soldiers_wanted(240.0, 2) <= 7 and _soldiers_wanted(400.0, 2) > 50, "few soldiers before about six minutes, then no limit")
 	ai._game_time = 240.0
 	ai._feudal_reached_at = 160.0
 	var targets: Dictionary = ai._get_target_building_counts(2)

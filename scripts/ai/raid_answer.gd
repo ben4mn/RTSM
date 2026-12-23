@@ -124,6 +124,8 @@ func try_strike(threats: Array) -> bool:
 		return false
 	if ai._attack_in_progress or (not threats.is_empty() and since < STRIKE_ANYWAY_SECONDS):
 		return false
+	if ai._game_time < float(ai._plan.value("strikes_from", 0.0)):
+		return false  # A builder keeps its few soldiers at home.
 	var party: Array = ai._get_fighting_units().filter(func(unit: UnitBase) -> bool:
 		return unit.unit_type != UnitData.UnitType.SIEGE and unit.hp >= unit.max_hp * 0.5 and unit not in ai._objective_units and unit not in ai._raid_units and unit not in ai._shrine.units)
 	if party.size() < STRIKE_MIN:

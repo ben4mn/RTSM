@@ -32,14 +32,14 @@ const NUMBERS: Dictionary = {
 		AIController.Difficulty.MEDIUM: {
 			"villagers_dark": 14, "villagers_feudal": 25, "villagers_castle": 7,
 			"castle_at": 400.0, "age_villagers": {2: 11, 3: 18}, "age_soldiers": {2: 2, 3: 2},
-			"army_from": 345.0, "guard_soldiers": 4,
+			"army_from": 330.0, "guard_soldiers": 7, "strikes_from": 540.0,
 			"first_attack_at": 540.0, "first_wave": 26, "later_wave": 30, "castle_wave": 34,
 			"second_tc_delay": 0.0, "towers": 2, "siege": 4,
 		},
 		AIController.Difficulty.HARD: {
 			"villagers_dark": 15, "villagers_feudal": 28, "villagers_castle": 8,
 			"castle_at": 360.0, "age_villagers": {2: 12, 3: 20}, "age_soldiers": {2: 2, 3: 2},
-			"army_from": 330.0, "guard_soldiers": 4,
+			"army_from": 300.0, "guard_soldiers": 8, "strikes_from": 480.0,
 			"first_attack_at": 480.0, "first_wave": 28, "later_wave": 32, "castle_wave": 38,
 			"second_tc_delay": 0.0, "towers": 3, "siege": 6,
 		},
