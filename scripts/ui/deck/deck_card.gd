@@ -533,8 +533,9 @@ func _draw() -> void:
 		draw_rect(Rect2(6, size.y - 4, size.x - 12, 3), Color(ink, 0.25))
 		draw_rect(Rect2(6, size.y - 4, (size.x - 12) * clampf(progress, 0, 1), 3), ink if light else MINT)
 	if star:
-		# The plus of a missing building stands in that corner.
-		_draw_star(Vector2(7, size.y - 10.0 if plus else 5.0))
+		# The plus of a missing building stands on the left. It has no queue yet,
+		# so the corner of the number is free.
+		_draw_star(Vector2(size.x - 4.0 if plus else 7.0, 5))
 	if draw_extra.is_valid():
 		draw_extra.call(self)
 	if layout != Layout.PAD and not badge.is_empty():
