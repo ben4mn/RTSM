@@ -2784,8 +2784,8 @@ func _on_attack_command(target: Node2D) -> void:
 	for node in selected:
 		if node is UnitBase and node.player_owner == 0:
 			if target is UnitBase:
-				node.command_attack(target as UnitBase)
-				accepted = accepted or (node.current_state == UnitBase.State.ATTACKING and node.attack_target == target and node.damage > 0.0 and target.hp > 0.0)
+				UnitBattleSense.order_attack(node, target as UnitBase, selected)
+				accepted = accepted or (node.current_state == UnitBase.State.ATTACKING and node.damage > 0.0 and target.hp > 0.0)
 			elif target is BuildingBase:
 				node.command_attack_building(target as BuildingBase)
 				accepted = accepted or (node.current_state == UnitBase.State.ATTACKING and node.attack_building_target == target and node.damage > 0.0 and target.hp > 0)

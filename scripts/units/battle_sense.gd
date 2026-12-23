@@ -10,6 +10,9 @@ const HELP_RADIUS: float = 8.0 * MapData.WORLD_UNITS_PER_RANGE_TILE
 const RUN_AFTER_HIT_SECONDS: float = 3.0
 ## Badly hurt soldiers beside their own Town Center rest instead of joining in.
 const RESTING_HEALTH: float = 0.5
+## A group order leaves a soldier this close (px beyond its reach) to an enemy
+## it beats with that enemy.
+const OWN_MATCH_REACH: float = 40.0
 const SECTION: String = "told_to_run"
 
 
@@ -71,10 +74,37 @@ static func enemy_of_friend(unit: UnitBase) -> UnitBase:
 	return null if best != null and _is_resting_at_home(unit) else best
 
 
+## An attack order for `unit` as one of the `group` it was given to. A soldier
+## at grips with a kind it beats finishes that enemy first when the
+## tapped one is not of such a kind. A soldier ordered alone always goes.
+static func order_attack(unit: UnitBase, target: UnitBase, group: Array) -> void:
+	var own: UnitBase = unit.attack_target if group.size() > 1 and unit._is_valid_target(unit.attack_target) else null
+	if own == null or own == target or not unit._is_valid_target(target) or Combat.get_counter_bonus(unit.unit_type, own.unit_type) <= 1.0 or Combat.get_counter_bonus(unit.unit_type, target.unit_type) > 1.0 \
+			or unit.global_position.distance_to(own.global_position) > unit.attack_range + OWN_MATCH_REACH:
+		unit.command_attack(target)
+		return
+	unit.command_attack(own)
+	unit.enqueue_order({"kind": "attack", "target_id": target.get_instance_id(), "position": target.global_position})
+
+
 ## Asked when a Move order arrives. Leaving a fight means "run", and a soldier
-## told to run does not turn back to help until it gets another order.
-static func is_leaving_fight(unit: UnitBase) -> bool:
-	return unit.damage > 0.0 and (unit.current_state == UnitBase.State.ATTACKING or unit.get_seconds_since_hit() < RUN_AFTER_HIT_SECONDS)
+## told to run does not turn back to help until it gets another order. A move
+## through the enemy, or toward others of them, is no retreat, and neither is
+## the next leg of a route.
+static func is_leaving_fight(unit: UnitBase, destination: Vector2) -> bool:
+	if unit._executing_queued_order or unit.damage <= 0.0 or (unit.current_state != UnitBase.State.ATTACKING and unit.get_seconds_since_hit() >= RUN_AFTER_HIT_SECONDS):
+		return false
+	var away: Vector2 = Vector2.ZERO
+	for node: Node in unit.get_nearby_units(HELP_RADIUS):
+		var enemy := node as UnitBase
+		if enemy != null and enemy.player_owner != unit.player_owner and enemy.global_position.distance_to(unit.global_position) <= HELP_RADIUS:
+			away += unit.global_position - enemy.global_position
+	if away.dot(destination - unit.global_position) < 0.0:
+		return false
+	var map: Node2D = unit._get_navigation_map()
+	if map == null or not map.has_method("get_units_near"):
+		return true
+	return not map.get_units_near(destination, HELP_RADIUS).any(func(other: UnitBase) -> bool: return other.player_owner != unit.player_owner and other.global_position.distance_to(destination) < minf(HELP_RADIUS, other.global_position.distance_to(unit.global_position)))
 
 
 static func _is_resting_at_home(unit: UnitBase) -> bool:
