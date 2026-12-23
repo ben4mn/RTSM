@@ -116,8 +116,6 @@ func _quiet_field() -> void:
 			# A resting state lets the ordinary puppet settle and breathe.
 			unit.current_state = UnitBase.State.IDLE
 			unit.is_selected = false
-			if unit._health_bar != null:
-				unit._health_bar.hide()
 			_units.append(unit)
 	for building: Variant in main._player_buildings[0]:
 		if is_instance_valid(building) and building.is_selected:
@@ -150,6 +148,8 @@ func _present_units(step: float) -> void:
 			continue
 		var unit: UnitBase = entry
 		unit._update_sprite_motion(step)
+		if unit._health_bar != null:
+			unit._health_bar.hide()
 		var time: float = _elapsed - float(_cheering.get(unit, INF))
 		if time > 0.0 and _elapsed < CHEER_SECONDS and unit.visible and unit._sprite != null:
 			# Crouch, leap with the weapon thrown up, land, breathe.

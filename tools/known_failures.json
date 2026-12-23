@@ -125,22 +125,7 @@
  "test_map_style_menu": {
   "reason": "timeout"
  },
- "test_match_endings:defeat_restart": {
-  "reason": "ERROR: [FAIL] match_ending_defeat_restart: initial match: starting population or reservations did not reset"
- },
- "test_match_endings:elimination_menu": {
-  "reason": "ERROR: [FAIL] match_ending_elimination_menu: initial match: starting population or reservations did not reset"
- },
- "test_match_endings:pause_quit": {
-  "reason": "timeout"
- },
- "test_match_endings:victory_menu": {
-  "reason": "ERROR: [FAIL] match_ending_victory_menu: initial match: starting population or reservations did not reset"
- },
  "test_match_hud_pointer_input": {
-  "reason": "timeout"
- },
- "test_menu_match_transition": {
   "reason": "timeout"
  },
  "test_menu_mode_reflow": {
