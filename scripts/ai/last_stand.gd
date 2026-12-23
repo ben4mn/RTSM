@@ -1,0 +1,169 @@
+extends RefCounted
+## The end of a war that is already won: the beaten rival throws in everything
+## it has once, then raises a white flag. The flag is only an offer. The war
+## goes on until the player accepts it. Easy raises the flag without a charge.
+
+enum Phase { FIGHTING, CHARGE, FLAG }
+
+const FEW_FIGHTERS: int = 2
+const FEW_SECONDS: float = 45.0
+const NONE_SECONDS: float = 90.0
+const OUTNUMBERED_RATIO: int = 4
+const OUTNUMBERED_BY: int = 8
+const PLAYER_KILLS: int = 8
+const CHARGE_SECONDS: float = 40.0
+## Villagers join the charge when the player's soldiers are this near, and
+## this many stay at work: the war may go on.
+const VILLAGER_CHARGE_RADIUS: float = 700.0
+const VILLAGERS_KEPT: int = 4
+const DANGER_RADIUS: float = 480.0
+const DANGER_HP_SHARE: float = 0.5
+
+var ai: AIController
+## The match, for the player's army and kills. Nothing happens without it.
+var main: Node = null
+var phase: Phase = Phase.FIGHTING
+var few_since: float = INF
+var none_since: float = INF
+var charge_until: float = 0.0
+var charging: Array = []
+
+
+func _init(controller: AIController) -> void:
+	ai = controller
+
+
+## Once per decision. True while the last charge has every soldier.
+func tick() -> bool:
+	if main == null or phase == Phase.FLAG:
+		return false
+	if phase == Phase.CHARGE:
+		return _tick_charge()
+	if not _is_beaten() or not may_surrender():
+		return false
+	if ai.difficulty == AIController.Difficulty.EASY:
+		phase = Phase.FLAG
+		return false
+	return _charge()
+
+
+## The offer stands now. It is taken back while the player is in danger.
+func is_offered() -> bool:
+	return phase == Phase.FLAG and may_surrender()
+
+
+func _is_beaten() -> bool:
+	var now: float = ai._game_time
+	var own: int = ai._get_fighting_units().size()
+	var theirs: int = _player_fighters().size()
+	few_since = minf(few_since, now) if own <= FEW_FIGHTERS else INF
+	none_since = minf(none_since, now) if own == 0 else INF
+	if ai._plan.is_still_building():
+		return false
+	if now - none_since >= NONE_SECONDS and theirs >= OUTNUMBERED_BY:
+		return true
+	return now - few_since >= FEW_SECONDS and theirs >= own * OUTNUMBERED_RATIO and theirs - own >= OUTNUMBERED_BY and int(main._stats[ai.enemy_id].units_killed) >= PLAYER_KILLS
+
+
+func _player_fighters() -> Array:
+	return main._player_units[ai.enemy_id].filter(func(unit: Variant) -> bool:
+		return is_instance_valid(unit) and (unit as UnitBase).current_state != UnitBase.State.DEAD and (unit as UnitBase).damage > 0.0 and (unit as UnitBase).unit_type not in [UnitData.UnitType.VILLAGER, UnitData.UnitType.SCOUT])
+
+
+## Never while its Sacred countdown can still win, or while the player's own
+## Town Center could fall.
+func may_surrender() -> bool:
+	var site: Node2D = ai._get_sacred_site()
+	if site != null and int(site.get("owning_player")) == ai.player_id:
+		return false
+	return not _player_in_danger()
+
+
+func _player_in_danger() -> bool:
+	var stands: bool = false
+	for building: Variant in main._player_buildings[ai.enemy_id]:
+		if not is_instance_valid(building) or building.building_type != BuildingData.BuildingType.TOWN_CENTER or building.state != BuildingBase.State.ACTIVE:
+			continue
+		stands = true
+		var near := func(unit: UnitBase) -> bool: return unit.global_position.distance_to(building.global_position) <= DANGER_RADIUS
+		var attackers: Array = ai._get_fighting_units().filter(near)
+		if not attackers.is_empty() and (building.hp < building.max_hp * DANGER_HP_SHARE or ai._evaluate_units_strength(attackers) > ai._evaluate_units_strength(_player_fighters().filter(near))):
+			return true
+	return not stands
+
+
+func _charge() -> bool:
+	var goal: Vector2 = _charge_goal()
+	charging = ai._get_fighting_units()
+	var hands: Array = ai._get_villagers()
+	hands.sort_custom(func(a: UnitBase, b: UnitBase) -> bool: return a.global_position.distance_squared_to(goal) < b.global_position.distance_squared_to(goal))
+	charging.append_array(hands.slice(0, maxi(0, hands.size() - VILLAGERS_KEPT)).filter(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(goal) <= VILLAGER_CHARGE_RADIUS))
+	if charging.is_empty():
+		phase = Phase.FLAG  # Nobody is left to charge.
+		return false
+	ai._clear_attack_wave()
+	ai._release_objective_units()
+	ai._raid_units.clear()
+	ai._shrine.units.clear()
+	ai._healing_ids.clear()
+	ai._raid_answer.militia.clear()
+	phase = Phase.CHARGE
+	charge_until = ai._game_time + CHARGE_SECONDS
+	_send(charging, goal)
+	ai.ai_last_charge.emit()
+	return true
+
+
+func _tick_charge() -> bool:
+	charging = charging.filter(func(unit: Variant) -> bool: return ai._is_live_tree_node(unit) and (unit as UnitBase).current_state != UnitBase.State.DEAD)
+	if charging.is_empty() or ai._game_time >= charge_until:
+		for unit: UnitBase in charging:
+			if unit is Villager:
+				unit.command_stop()  # Back to work.
+		charging.clear()
+		phase = Phase.FLAG
+		return false
+	# Whoever finished training meanwhile joins, and nobody stands around.
+	for unit: UnitBase in ai._get_fighting_units():
+		if unit not in charging:
+			charging.append(unit)
+	# Nobody walks home to heal either.
+	_send(charging.filter(func(unit: UnitBase) -> bool: return unit.current_state not in [UnitBase.State.MOVING, UnitBase.State.ATTACKING] or ai._healing_ids.has(unit.get_instance_id())), _charge_goal())
+	ai._healing_ids.clear()
+	ai._last_strategy_decision = "last_charge"
+	return true
+
+
+func _send(units: Array, goal: Vector2) -> void:
+	var foes: Array = ai._get_visible_enemies()
+	for unit: UnitBase in units:
+		if unit is Villager:
+			var nearest: UnitBase = null
+			for foe: UnitBase in foes:
+				if nearest == null or foe.global_position.distance_squared_to(unit.global_position) < nearest.global_position.distance_squared_to(unit.global_position):
+					nearest = foe
+			if nearest != null:
+				unit.command_attack(nearest)
+		else:
+			unit.command_attack_move(goal)
+
+
+## The player's soldiers in sight nearest to its town, else its usual target.
+func _charge_goal() -> Vector2:
+	var best: Vector2 = Vector2(-1, -1)
+	for foe: UnitBase in ai._get_visible_enemies():
+		if foe.unit_type != UnitData.UnitType.VILLAGER and (best == Vector2(-1, -1) or foe.global_position.distance_to(ai._base_position) < best.distance_to(ai._base_position)):
+			best = foe.global_position
+	return best if best != Vector2(-1, -1) else ai._find_enemy_target()
+
+
+func capture() -> Dictionary:
+	return {"phase": phase, "few_since": few_since, "none_since": none_since, "charge_until": charge_until, "charging": charging.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))}
+
+
+func restore(saved: Dictionary) -> void:
+	phase = int(saved.get("phase", Phase.FIGHTING)) as Phase
+	few_since = float(saved.get("few_since", INF))
+	none_since = float(saved.get("none_since", INF))
+	charge_until = float(saved.get("charge_until", 0.0))
+	charging = (saved.get("charging", []) as Array).filter(func(unit: Variant) -> bool: return is_instance_valid(unit))

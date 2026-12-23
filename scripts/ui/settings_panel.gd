@@ -371,7 +371,7 @@ func _save() -> void:
 
 func _reset_application_preferences() -> void:
 	# Reset application preferences without changing the draft game being created.
-	var match_keys: Array[String] = ["selected_difficulty", "selected_population_limit", "selected_map_seed", "selected_map_archetype", "selected_match_mode", "guided_opening_enabled"]
+	var match_keys: Array[String] = ["selected_difficulty", "selected_rival", "selected_population_limit", "selected_map_seed", "selected_map_archetype", "selected_match_mode", "guided_opening_enabled"]
 	var draft: Dictionary = {}
 	for key: String in match_keys:
 		draft[key] = GameManager.get(key)

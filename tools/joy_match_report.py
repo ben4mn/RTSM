@@ -37,6 +37,9 @@ parser.add_argument('--jobs', type=int, default=4)
 parser.add_argument('--out', type=Path, required=True, help='aggregate JSON; raw per-match files go beside it')
 parser.add_argument('--keep-events', action='store_true', help='keep the full event log in the aggregate file')
 parser.add_argument('--difficulty1', choices=DIFFICULTIES, default=None, help='give seat 1 its own level (e.g. easy vs hard)')
+parser.add_argument('--plan0', type=int, default=0, help='rival plan of seat 0: 0 standard, 1 the Wolf, 2 the Mason')
+parser.add_argument('--plan1', type=int, default=0, help='rival plan of seat 1')
+parser.add_argument('--passive0', action='store_true', help='seat 0 does nothing')
 parser.add_argument('--swap-alternate', action='store_true', help='odd matches play the same kingdoms from swapped seats')
 args = parser.parse_args()
 civs = [name.strip() for name in args.civs.split(',') if name.strip()]
@@ -64,7 +67,7 @@ def run_match(index: int) -> dict:
     command = [godot, '--headless', '--fixed-fps', '60', '--path', str(ROOT), 'res://tools/probe_joy_match.tscn', '--',
                f'--seed={seed}', f'--difficulty={DIFFICULTIES[args.difficulty]}', f'--civ={CIVS[civ]}', f'--opp={CIVS[opp]}',
                f'--map={MAPS[map_name]}', f'--pop={args.pop}', f'--max-seconds={args.max_seconds}', f'--output={report}',
-               f'--swap={swap}', f'--difficulty1={DIFFICULTIES[args.difficulty1] if args.difficulty1 else -1}']
+               f'--swap={swap}', f'--plan0={args.plan0}', f'--plan1={args.plan1}', f'--passive0={int(args.passive0)}', f'--difficulty1={DIFFICULTIES[args.difficulty1] if args.difficulty1 else -1}']
     environment = os.environ.copy()
     # Environment overrides in main.gd/game_manager.gd must not skew a run; a
     # private HOME keeps parallel matches away from saved player preferences.
@@ -146,12 +149,30 @@ def aggregate(matches: list[dict]) -> dict:
     for match in decided:
         for player in match['players']:
             plays_by_civ[player['civ']] = plays_by_civ.get(player['civ'], 0) + 1
+    waves = [wave for match in matches for wave in match.get('waves', []) if wave['size'] >= 4]
     wins_by_level: dict = {}
     for match in decided:
         levels = [match.get('difficulty'), match.get('difficulty_seat1', match.get('difficulty'))]
         level = levels[match['winner']]
         wins_by_level[str(level)] = wins_by_level.get(str(level), 0) + 1
+    by_seat = []
+    for slot in (0, 1):  # two different plans must not be averaged together
+        mine = [match['players'][slot] for match in matches]
+        firsts = [next((w for w in match.get('waves', []) if w['player'] == slot and w['size'] >= 4), None) for match in matches]
+        rows = {}
+        for minute in (3, 4, 5, 6, 8, 10, 12):
+            pairs = [(p['villagers'], sum(n for unit, n in p['military'].items() if unit != 'scout'), p['buildings'])
+                     for match in matches for sample in match['timeline'] if sample['t'] == minute * 60 for p in [sample['players'][slot]]]
+            if pairs:
+                rows[f'{minute}m'] = {'n': len(pairs), 'villagers': mean([p[0] for p in pairs]), 'army': mean([p[1] for p in pairs]),
+                                      'town_centers': mean([p[2].get('town_center', 0) for p in pairs]), 'towers': mean([p[2].get('watch_tower', 0) for p in pairs])}
+        by_seat.append({'feudal': spread([p['age_times'].get('2') for p in mine]), 'castle': spread([p['age_times'].get('3') for p in mine]),
+                        'first_wave_at': spread([w['t'] for w in firsts if w]), 'first_wave_size': spread([w['size'] for w in firsts if w]),
+                        'defenders_then': spread([w['defenders'] for w in firsts if w]),
+                        'waves': mean([sum(1 for w in match.get('waves', []) if w['player'] == slot and w['size'] >= 4) for match in matches]),
+                        'by_minute': rows})
     return {
+        'by_seat': by_seat, 'white_flag_seconds': spread([match.get('white_flag_time', -1) for match in matches]),
         'matches': len(matches), 'decided': len(decided), 'win_reasons': reasons, 'wins_by_civ': wins_by_civ,
         'civ_win_rate': {civ: round(wins_by_civ.get(civ, 0) / plays, 2) for civ, plays in plays_by_civ.items()},
         'town_center_win_share': round(tc_wins / len(decided), 2) if decided else None,
@@ -174,6 +195,13 @@ def aggregate(matches: list[dict]) -> dict:
         'units_trained': totals('trained'), 'units_lost': totals('lost'),
         'buildings_built': totals('buildings_built'), 'buildings_lost': totals('buildings_lost'),
         'attacks_launched_per_player': mean([player['totals']['attacks_launched'] for player in players]),
+        'first_wave_seconds': spread([min((w['t'] for w in match.get('waves', []) if w['player'] == slot and w['size'] >= 4), default=None) for match in matches for slot in (0, 1)]),
+        'shrine_arrival_seconds': spread([at for match in matches for at in match.get('shrine_arrivals', {}).values()]),
+        'wave_size': spread([wave['size'] for wave in waves]),
+        'wave_reached': spread([wave['reached'] for wave in waves]),
+        'wave_together': spread([wave['together'] for wave in waves if wave['reached']]),
+        'wave_together_share': spread([round(100 * wave['together'] / wave['size']) for wave in waves if wave['reached']]),
+        'wave_first_arrival_after': spread([wave['first_arrival_after'] for wave in waves]),
         'by_minute_per_player': per_minute,
     }
 
