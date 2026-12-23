@@ -82,6 +82,7 @@ func _test_old_interface_is_gone() -> void:
 ## Every point of the screen belongs to a card or panel one can see, or to the map.
 func _test_every_touch_has_an_owner(least: float = 0.7) -> void:
 	var open: int = 0
+	var takers: Dictionary[String, int] = {}
 	for y: int in range(3, 390, 12):
 		for x: int in range(3, 844, 12):
 			var motion := InputEventMouseMotion.new()
@@ -93,9 +94,11 @@ func _test_every_touch_has_an_owner(least: float = 0.7) -> void:
 				open += 1
 				_expect(not _deck.owns_point(Vector2(x, y)), "the deck says it owns %d,%d but takes no touch there" % [x, y])
 			else:
+				var owner_name: String = String(_deck.get_path_to(taker)).get_slice("/", 0)
+				takers[owner_name] = takers.get(owner_name, 0) + 1
 				_expect(taker.is_visible_in_tree() and _deck.is_ancestor_of(taker),
 					"%s takes the touch at %d,%d" % [taker.get_path(), x, y])
-	_expect(open > 71 * 33 * least, "only %d of %d points reach the map" % [open, 71 * 33])
+	_expect(open > 71 * 33 * least, "only %d of %d points reach the map, the rest: %s" % [open, 71 * 33, takers])
 
 
 func _test_strip() -> void:

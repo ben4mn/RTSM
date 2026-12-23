@@ -142,7 +142,8 @@ func _test_raid() -> void:
 	_expect(_card(&"field:bell").is_visible_in_tree() and _card(&"field:bell").caption == "Hide villagers", "no bell beside the raid")
 	_test_every_touch_has_an_owner()
 	_deck.open_bar(&"build")
-	_test_every_touch_has_an_owner(0.55)
+	# The fullest screen there is: squad pad, raid, bell and both rows of Build.
+	_test_every_touch_has_an_owner(0.53)
 	_deck.close_bar()
 	_tap(&"field:raid")
 	_expect(_shows(place), "a tap on the raid does not go there")

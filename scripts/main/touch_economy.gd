@@ -990,7 +990,7 @@ func train_at_idle_center(center_ref: WeakRef) -> int:
 
 ## Town Centers that stand still although a Villager could be paid and housed.
 func count_wasted_town_centers() -> int:
-	return _idle_centers.filter(func(center: BuildingBase) -> bool: return is_instance_valid(center) and _idle_offer_count(center) > 0).size()
+	return _idle_centers.filter(func(center: Variant) -> bool: return is_instance_valid(center) and _idle_offer_count(center) > 0).size()
 
 
 func get_idle_town_centers() -> Array[BuildingBase]:

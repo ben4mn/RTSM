@@ -71,7 +71,8 @@ func _connect() -> void:
 	listener.stop()
 
 
-## Runs what arrived as the server would; the number of packets.
+## Runs what arrived as the server would; the number of packets. Buildings that
+## get ready send their meeting place too: those are not counted.
 func _serve() -> int:
 	for turn: int in 6:
 		NetworkSession._socket.poll()
@@ -80,8 +81,11 @@ func _serve() -> int:
 	var count: int = 0
 	NetworkSession.server_mode = true
 	while _far.get_available_packet_count() > 0:
-		count += 1
-		_answers.append(_server.execute_command(0, JSON.parse_string(_far.get_packet().get_string_from_utf8())))
+		var packet: Dictionary = JSON.parse_string(_far.get_packet().get_string_from_utf8())
+		var answer: String = _server.execute_command(0, packet)
+		if not str(packet.get("type", packet.get("command", ""))).contains("rally"):
+			count += 1
+			_answers.append(answer)
 	_server._register_server_entities()
 	NetworkSession.server_mode = false
 	return count
