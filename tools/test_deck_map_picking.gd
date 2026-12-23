@@ -31,6 +31,7 @@ func run_cases() -> void:
 	for unit: UnitBase in get_tree().get_nodes_in_group("units"):
 		unit.set_process(false)
 		unit.command_stop()
+		unit._visual_offset = Vector2.ZERO # frozen in mid-step, he would be drawn beside where he stands
 	for zoom: float in [0.42, 1.25, 2.2]:
 		map.camera.zoom = Vector2.ONE * zoom
 		await _test_rider_before_a_wall(middle, zoom)
@@ -39,6 +40,8 @@ func run_cases() -> void:
 	map.reset_zoom()
 	await _test_man_behind_a_wall()
 	await _test_pan_between_orders()
+	await _test_soldiers_do_no_work()
+	await _test_enemy_building()
 
 
 func _test_rider_before_a_wall(at: Vector2, zoom: float) -> void:
@@ -122,7 +125,7 @@ func _test_man_behind_a_wall() -> void:
 		overlay._process(0.11)
 		_selection.deselect_all()
 		tap_at(screen_of(_opaque(worker.get("_sprite"), Vector2(0.12, 0.35))))
-		expect(_selection.selected == [worker], "the Villager behind the %s is not found" % behind)
+		expect(_selection.selected == [worker], "the Villager behind the %s is not found, but %s" % [behind, _selection.selected])
 	_enemy.global_position = tc.get("_sprite").global_position + Vector2(0, -8)
 	worker.global_position = tc.global_position + Vector2(300, 0)
 	await look_at_place(_enemy.global_position)
@@ -149,6 +152,56 @@ func _test_pan_between_orders() -> void:
 	spot = open_ground()
 	tap_at(spot)
 	expect(_marches == 2 and _men[0].move_target != goal, "a tap right after a pan gave no new order")
+
+
+## A tree or a building site under the finger is ground for soldiers, marching
+## and running alike.
+func _test_soldiers_do_no_work() -> void:
+	var site: BuildingBase = main._spawn_building(B.HOUSE, 0, map.world_to_tile(world_of(open_ground())))
+	site.start_construction()
+	site.set_process(false)
+	var tree: ResourceNode = null
+	for node: ResourceNode in map.resource_nodes.values():
+		if node.resource_type == "wood" and (tree == null or node.global_position.distance_to(tc.global_position) < tree.global_position.distance_to(tc.global_position)):
+			tree = node
+	var gathers: Array[int] = [0]
+	_selection.gather_command.connect(func(_node: Node2D) -> void: gathers[0] += 1)
+	_selection.build_command.connect(func(_building: Node2D) -> void: gathers[0] += 1)
+	for target: Node2D in [site, tree]:
+		await look_at_place(target.global_position)
+		for run: bool in [false, true]:
+			_ready_men()
+			main.deck_orders.refresh()
+			await wait(0.2)
+			if run:
+				touch(1, center(&"army:infantry"), true)
+				await wait(0.4)
+			tap_at(screen_of(target.global_position))
+			if run:
+				touch(1, center(&"army:infantry"), false)
+			expect(_marches == 1 and gathers[0] == 0 and _men[0].attack_move != run, "run %s: soldiers sent to %s work there" % [run, target.name])
+	expect(site.state == BuildingBase.State.CONSTRUCTING and site.build_progress == 0.0, "soldiers worked on the building site")
+	main._player_buildings[0].erase(site)
+	site.free()
+
+
+## With nobody picked it is told about; its owner's orders are never offered.
+func _test_enemy_building() -> void:
+	var theirs: BuildingBase = main._player_buildings[1][0]
+	theirs.get_production_queue().enqueue_unit(T.VILLAGER)
+	_selection.deselect_all()
+	await look_at_place(theirs.global_position)
+	var food: int = ResourceManager.get_resource(0, "food")
+	tap_at(screen_of(theirs.global_position + Vector2(0, -20)))
+	main.deck_orders.refresh()
+	await frames(2)
+	expect(_selection.selected.is_empty() and line().begins_with("Enemy Town Center."), "a tap on the enemy's Town Center: %s '%s'" % [_selection.selected, line()])
+	for row: Dictionary in deck.describe():
+		expect(not str(row["id"]).begins_with("building:"), "the enemy's building offers %s" % row["id"])
+	expect(theirs.get_production_queue().queue.size() == 1 and ResourceManager.get_resource(0, "food") == food, "a look at an enemy building changed a queue or a bank")
+	_ready_men()
+	tap_at(screen_of(theirs.global_position + Vector2(0, -20)))
+	expect(_attacks == [theirs], "soldiers do not attack the building under the finger")
 
 
 # --- Helpers ---
