@@ -549,12 +549,15 @@ func _draw_wide(ink: Color, art: Color, light: bool) -> void:
 	if crew < 0:
 		_draw_text(note, second, soft)
 		return
-	# The word gives way first: the number of villagers matters more.
+	# On a narrow phone the word goes first: the number of villagers matters more.
 	const HEAD := 9.0
 	var number: float = _text_width(str(crew), TEXT_SIZE)
-	var word: float = minf(_text_width(note, TEXT_MIN), second.size.x - HEAD - 3.0 - number)
+	var word: float = _text_width(note, TEXT_MIN)
+	var spare: float = second.size.x - HEAD - 3.0 - number
+	word = 0.0 if spare < word * 0.8 else minf(word, spare)
 	var x: float = left + maxf(0.0, (second.size.x - word - HEAD - 3.0 - number) * 0.5)
-	_draw_text(note, Rect2(x, 27, word, 16), soft, TEXT_MIN)
+	if word > 0.0:
+		_draw_text(note, Rect2(x, 27, word, 16), soft, TEXT_MIN)
 	x += word + 2.0
 	draw_circle(Vector2(x + HEAD * 0.5, 31.5), 2.6, soft, true, -1.0, true)
 	draw_colored_polygon(PackedVector2Array([Vector2(x, 41), Vector2(x + 1.5, 36), Vector2(x + HEAD - 1.5, 36), Vector2(x + HEAD, 41)]), soft)

@@ -49,14 +49,15 @@ static func solve(safe: Rect2) -> Dictionary:
 	# The strip gives up width first on a narrow phone, never below 48 a cell.
 	geo["pause"] = Rect2(right - PAUSE_WIDTH, top, PAUSE_WIDTH, TOP_HEIGHT)
 	var full: float = STOCK_WIDTH * 3.0 + HOMES_WIDTH + AGE_WIDTH
-	var strip_width: float = clampf(right - PAUSE_WIDTH - GAP * 2.0 - SACRED_MIN_WIDTH - left, 48.0 * 5.0, full)
-	var shrink: float = strip_width / full
+	var gaps: float = GAP * 4.0
+	var strip_width: float = clampf(right - PAUSE_WIDTH - GAP * 2.0 - SACRED_MIN_WIDTH - left, 48.0 * 5.0 + gaps, full + gaps)
+	var shrink: float = (strip_width - gaps) / full
 	geo["strip"] = Rect2(left, top, strip_width, TOP_HEIGHT)
 	var x: float = left
 	for cell: Array in [["food", STOCK_WIDTH], ["wood", STOCK_WIDTH], ["gold", STOCK_WIDTH], ["homes", HOMES_WIDTH], ["age", AGE_WIDTH]]:
 		var width: float = float(cell[1]) * shrink
 		geo[cell[0]] = Rect2(x, top, width, TOP_HEIGHT)
-		x += width
+		x += width + GAP
 	var sacred_width: float = clampf(right - PAUSE_WIDTH - GAP * 2.0 - (left + strip_width), 48.0, SACRED_WIDTH)
 	geo["sacred"] = Rect2(right - PAUSE_WIDTH - GAP - sacred_width, top, sacred_width, TOP_HEIGHT)
 
