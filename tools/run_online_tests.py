@@ -24,7 +24,7 @@ parser.add_argument('--stand-ground-combat', action='store_true', help='Also ver
 parser.add_argument('--combat-only', action='store_true', help='Run just the two paid combat clients')
 parser.add_argument('--combat-wall-timeout', type=float, default=160.0, help='Wall-clock allowance per combat client; multiplayer remains at fixed 1x speed')
 parser.add_argument('--strategy-only', action='store_true', help='Only exercise real Strategy controls on two clients')
-parser.add_argument('--deck-only', action='store_true', help='Two clients buy, build, set Meet and cancel through the touch deck')
+parser.add_argument('--deck-only', action='store_true', help='Two clients buy, build, set Meet, cancel and command soldiers through the touch deck')
 parser.add_argument('--timber-only', action='store_true', help='Earn Feudal and buy timber once per seat in a private match')
 parser.add_argument('--rooms-only', action='store_true', help='Only exercise host/join lobby, map agreement, cancellation and recovery')
 parser.add_argument('--maps-only', action='store_true', help='Only exercise legacy/mixed/current map catalog pairs')
@@ -211,10 +211,12 @@ try:
         check('probe-two', second, 620)
         compare_digests()
     elif args.deck_only:
-        first = launch('deck-one', 'probe_online_deck', env=env)
-        second = launch('deck-two', 'probe_online_deck', env=env)
-        check('deck-one', first, 170)
-        check('deck-two', second, 170)
+        # Buying, building and Meet first, then the squad pad.
+        for name in ('deck', 'pad'):
+            first = launch(f'{name}-one', f'probe_online_{name}', env=env)
+            second = launch(f'{name}-two', f'probe_online_{name}', env=env)
+            check(f'{name}-one', first, 190)
+            check(f'{name}-two', second, 190)
     elif args.timber_only:
         with tempfile.TemporaryDirectory(prefix='aoem-timber-pair-') as pair:
             first = launch('timber-host', 'test_online_timber', env=dict(env, AOEM_TIMBER_PAIR=pair, AOEM_TIMBER_SEAT='0'))

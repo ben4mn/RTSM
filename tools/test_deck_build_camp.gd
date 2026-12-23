@@ -1,0 +1,192 @@
+extends "res://tools/deck_fixture.gd"
+## Camps by one tap: beside the crew that walks farthest, along to the next
+## trees in sight, and to trees that were seen earlier; also over a save.
+
+const CODEC: GDScript = preload("res://scripts/main/solo_match_state.gd")
+const B := BuildingData.BuildingType
+
+var _orders: BuildOrders
+
+
+func run_cases() -> void:
+	case_name = "deck_build_camp"
+	await _setup()
+	await _beside_a_crew()
+	await _to_the_next_trees()
+	await _to_trees_out_of_sight()
+	await _over_a_save()
+
+
+func _setup() -> void:
+	await resize(Vector2i(844, 390))
+	await step(1.0)
+	_orders = main.deck_orders.handlers[&"build"]
+
+
+func _camps() -> Array:
+	return main._player_buildings[0].filter(func(one: BuildingBase) -> bool: return one.building_type == B.RESOURCE_CAMP and not one.is_queued_for_deletion())
+
+
+func _plan() -> Dictionary:
+	_orders._plan_until = 0
+	deck.say("", 0.0)
+	main.deck_orders.refresh()
+	return _orders._plan
+
+
+## All villagers cut the tree nearest to `tile`; nobody works elsewhere.
+func _cut_at(tile: Vector2i, count: int) -> ResourceNode:
+	var tree: ResourceNode = null
+	for spot: Vector2i in map.resource_nodes:
+		var source: ResourceNode = map.resource_nodes[spot] as ResourceNode
+		if source != null and source.resource_type == "wood" and (tree == null or (spot - tile).length_squared() < (tree.tile_position - tile).length_squared()):
+			tree = source
+	var index: int = 0
+	for worker: Villager in own_villagers():
+		worker.command_stop()
+		if index < count:
+			worker.global_position = map.tile_to_world(tree.tile_position + Vector2i(0, 1))
+		index += 1
+	await step(1.0)
+	index = 0
+	for worker: Villager in own_villagers():
+		if index < count:
+			expect(worker.command_gather(tree), "a villager refused the tree")
+		index += 1
+	return tree
+
+
+func _beside_a_crew() -> void:
+	deck.open_bar(&"build")
+	await wait(0.25)
+	for worker: Villager in own_villagers():
+		worker.command_stop()
+	expect(_plan().is_empty(), "nobody works, so there is nothing to offer: %s" % _plan())
+	tap(&"build:camp")
+	expect(card(&"build:camp").look == DeckCard.Look.LIT, "then the Camp waits for a place: %s" % deck.line_shown())
+	tap(&"build:camp")
+	await _cut_at(tc_tile() + Vector2i(2, -18), 1)
+	var lone: Dictionary = _plan()
+	expect(lone.get("kind") == "beside" and card(&"build:camp").look == DeckCard.Look.NORMAL and deck.line_shown().is_empty(), "one cutter alone is no news: %s" % deck.line_shown())
+	# A wood far from the Town Center.
+	var tree: ResourceNode = await _cut_at(tc_tile() + Vector2i(2, -18), 4)
+	var plan: Dictionary = _plan()
+	print("[METRIC] a camp for the far wood: %.1f -> %.1f tiles" % [plan.get("old", 0.0), plan.get("new", 0.0)])
+	expect(plan.get("kind") == "beside" and plan["glows"] and (plan["crew"] as Array).size() == 4, "no plan for the far crew: %s" % plan)
+	expect(card(&"build:camp").look == DeckCard.Look.GOLD, "the Camp does not glow")
+	expect("4 cutters" in deck.line_shown(), "the line says: %s" % deck.line_shown())
+	tap(&"build:camp")
+	await frames(2)
+	expect(_camps().size() == 1 and deck.line_shown() == "Camp beside 4 cutters", "no Camp: %s" % deck.line_shown())
+	if _camps().is_empty():
+		return
+	expect(map.world_to_tile(_camps()[0].global_position).distance_to(tree.tile_position) < 5.0, "the Camp stands %s from the tree" % (map.world_to_tile(_camps()[0].global_position) - tree.tile_position))
+	var builder: Array = own_villagers().filter(func(worker: Villager) -> bool: return worker.build_target == _camps()[0])
+	expect(builder.size() == 1 and builder[0]._saved_gather_target == tree, "one of the crew builds and goes back to cut")
+	_camps()[0].complete_instantly()
+	await step(1.0)
+	expect(not _plan().get("glows", false), "a served crew needs no second Camp")
+
+
+func _to_the_next_trees() -> void:
+	# What is left around the crew is nearly nothing.
+	var crew_tile: Vector2i = _orders.sites.crews_at_work()[0]["spot"]
+	for spot: Vector2i in map.resource_nodes.keys():
+		var source: ResourceNode = map.resource_nodes[spot] as ResourceNode
+		if source != null and source.resource_type == "wood" and Vector2(spot - crew_tile).length() <= BuildSites.CREW_TILES:
+			source.remaining = 8
+	await _see(crew_tile + Vector2i(12, 2))
+	var plan: Dictionary = _plan()
+	expect(plan.get("kind") == "move", "no move planned: %s" % [plan.get("kind")])
+	if plan.get("kind") != "move":
+		return
+	expect(deck.line_shown() == "Camp and 4 cutters to the next trees", "the line says: %s" % deck.line_shown())
+	var wood: int = ResourceManager.get_resource(0, "wood")
+	var old_targets: Array = plan["crew"].map(func(worker: Villager) -> Variant: return worker.gather_target)
+	tap(&"build:camp")
+	await frames(2)
+	expect(_camps().size() == 2, "no second Camp: %s" % deck.line_shown())
+	expect(plan["crew"].all(func(worker: Villager) -> bool: return worker.gather_target == plan["source"] or worker._saved_gather_target == plan["source"]), "the crew did not move")
+	await wait(0.45)
+	tap(&"undo:last")
+	await frames(2)
+	expect(_camps().size() == 1 and ResourceManager.get_resource(0, "wood") >= wood, "Undo left the Camp or kept the wood")
+	expect(plan["crew"].map(func(worker: Villager) -> Variant: return worker.gather_target) == old_targets, "Undo left the crew at the new trees")
+
+
+## A scout shows the ground around `tile` for good.
+func _see(tile: Vector2i) -> UnitBase:
+	var scout: UnitBase = spawn_at(UnitData.UnitType.SCOUT, 0, free_tile(tile))
+	await step(1.0)
+	return scout
+
+
+func _to_trees_out_of_sight() -> void:
+	# A scout sees more trees and is gone: they are remembered but not seen.
+	var from: Vector2i = _orders.sites.crews_at_work()[0]["spot"]
+	for spot: Vector2i in map.resource_nodes.keys():
+		if map.resource_nodes[spot].resource_type == "wood" and Vector2(spot - from).length() > 22.0 and Vector2(spot - from).length() < 30.0:
+			await _see(spot)
+			break
+	for unit: Variant in main._player_units[0].duplicate():
+		if is_instance_valid(unit) and unit is UnitBase and not unit is Villager:
+			kill(unit)
+	await step(3.0)
+	var here: Vector2i = _orders.sites.crews_at_work()[0]["spot"]
+	_thin_out()
+	var plan: Dictionary = _plan()
+	expect(plan.get("kind") == "walk", "no walk planned from %s: %s" % [here, plan.get("kind")])
+	if plan.get("kind") != "walk":
+		return
+	var wood: int = ResourceManager.get_resource(0, "wood")
+	var price: int = int(BuildingData.get_building_cost(B.RESOURCE_CAMP, 0)["wood"])
+	tap(&"build:camp")
+	expect(not _orders._walk.is_empty() and ResourceManager.get_resource(0, "wood") == wood - price, "the crew did not set out: %s" % deck.line_shown())
+	expect(plan["crew"].all(func(worker: Villager) -> bool: return worker.get_economy_task() == "wood"), "the crew does not go for wood")
+	await wait(0.45)
+	tap(&"undo:last")
+	expect(_orders._walk.is_empty() and ResourceManager.get_resource(0, "wood") >= wood, "Undo kept the wood")
+	await step(0.5)
+
+
+## Every tree in sight is nearly gone.
+func _thin_out() -> void:
+	for spot: Vector2i in map.resource_nodes.keys():
+		var source: ResourceNode = map.resource_nodes[spot] as ResourceNode
+		if source != null and source.resource_type == "wood" and map.is_tile_visible_to_player(spot):
+			source.remaining = mini(source.remaining, 3)
+	for worker: Villager in own_villagers():
+		if worker.gather_target is ResourceNode:
+			worker.gather_target.remaining = 22
+			for record: Dictionary in map.fog_memory.resources.values():
+				if Vector2(record.tile - worker.gather_target.tile_position).length() < 9.0:
+					record.remaining = 3
+
+
+func _over_a_save() -> void:
+	_thin_out()
+	var plan: Dictionary = _plan()
+	if plan.get("kind") != "walk":
+		expect(false, "no walk to save: %s" % plan.get("kind"))
+		return
+	tap(&"build:camp")
+	await step(0.5)
+	var crew: int = _orders._walk["crew"].size()
+	var wood: int = ResourceManager.get_resource(0, "wood")
+	var camps: int = _camps().size()
+	var data: Dictionary = bytes_to_var(var_to_bytes(CODEC.new().capture(main)))
+	expect(CODEC.validate(data) == "", "the save does not validate: %s" % CODEC.validate(data))
+	main.free()
+	await get_tree().process_frame
+	SoloSave._pending_restore = data
+	expect(await boot(), "the match did not come back")
+	# boot() fills the bank; the price was paid before the save.
+	ResourceManager._player_resources[0]["wood"] = wood
+	await _setup()
+	expect(not _orders._walk.is_empty() and (_orders._walk["crew"] as Array).size() == crew, "the waiting Camp was lost: %s" % _orders._walk)
+	expect(deck.undo.size() == 1, "it cannot be undone any more")
+	var built: bool = await step_until(func() -> bool: return _camps().size() == camps + 1, 100.0)
+	expect(built and _orders._walk.is_empty(), "the crew arrived and built nothing: %s" % deck.line_shown())
+	if built:
+		var finished: bool = await step_until(func() -> bool: return _camps().back().state == BuildingBase.State.ACTIVE, 60.0)
+		expect(finished, "nobody finished the Camp")

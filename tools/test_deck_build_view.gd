@@ -1,0 +1,83 @@
+extends "res://tools/deck_fixture.gd"
+## The Build bar at every size: cards big enough to hit, nothing on top of
+## anything else, no text cut off, and every sentence fits its line.
+
+const SIZES: Array[Vector2i] = [Vector2i(633, 357), Vector2i(728, 409), Vector2i(740, 508), Vector2i(750, 369), Vector2i(844, 390), Vector2i(844, 594)]
+## A card may squeeze a long name this much before it cuts it.
+const SQUEEZE := 0.8
+const B := BuildingData.BuildingType
+
+var _orders: BuildOrders
+
+
+func run_cases() -> void:
+	case_name = "deck_build_view"
+	await step(1.0)
+	_orders = main.deck_orders.handlers[&"build"]
+	for size: Vector2i in SIZES:
+		deck.apply_layout(Rect2(Vector2.ZERO, size))
+		_check(size)
+	_outline()
+	await _marker()
+
+
+func _check(size: Vector2i) -> void:
+	deck.open_bar(&"build")
+	var bar: BuildBar = deck.panel(&"build")
+	expect(bar.rows.size() == 2 and bar.rows.all(func(row: Array) -> bool: return row.size() == 6) and bar.rows[0][5] == BuildBar.WOOD, "two rows of six, Buy wood last")
+	for age: int in [1, 3]:
+		for rich: bool in [true, false]:
+			GameManager.players[0].age = age
+			ResourceManager._player_resources[0] = {"food": 5000, "wood": 5000, "gold": 5000} if rich else {"food": 0, "wood": 0, "gold": 0}
+			main.deck_orders.refresh()
+			for id: StringName in bar.cards:
+				var one: DeckCard = bar.cards[id]
+				var rect: Rect2 = one.get_global_rect()
+				expect(minf(rect.size.x, rect.size.y) >= 48.0, "%s: %s is %s" % [size, id, rect.size])
+				expect(Rect2(Vector2.ZERO, size).encloses(rect), "%s: %s leaves the screen" % [size, id])
+				expect(one._text_width(one.caption, DeckCard.TEXT_MIN) * SQUEEZE <= rect.size.x - (15.0 if not one.badge.is_empty() else 6.0), "%s: the name %s is cut off (%.0f in %.0f)" % [size, one.caption, one._text_width(one.caption, DeckCard.TEXT_MIN), rect.size.x])
+				expect(one._text_width(one.note, DeckCard.TEXT_MIN) * SQUEEZE <= rect.size.x - 6.0, "%s: %s is cut off" % [size, one.note])
+				for other: StringName in bar.cards:
+					expect(other == id or not rect.intersects(bar.cards[other].get_global_rect()), "%s: %s lies on %s" % [size, id, other])
+				for name: String in ["pad", "minimap", "undo", "strip"]:
+					expect(not rect.intersects(deck.geometry[name]), "%s: %s lies on the %s" % [size, id, name])
+	for text: String in _sentences():
+		var width: float = DeckCard.FACE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+		expect(width <= bar.line_rect.size.x and text.length() <= 60, "%s: too long, %.0f of %.0f: %s" % [size, width, bar.line_rect.size.x, text])
+	deck.close_bar()
+
+
+func _sentences() -> Array[String]:
+	var texts: Array[String] = ["No free villager. Stop one or train one.", "No room near home. Drag it onto the map.", "A crew is on its way to new trees already",
+		"No room for a Camp there. You got the wood back.", "Camp called off. You got the wood back.", "The Town Bell rings. Call them out first.",
+		"Camp and 12 gatherers to the next trees", "Drag the Camp to the next trees", "A Camp saves 12 gatherers a long walk", "You have 3 Town Centers already",
+		"Too close to the Sacred Site", "The Camp goes up at the new trees", "Not sent. Check your connection."]
+	ResourceManager._player_resources[0] = {"food": 0, "wood": 0, "gold": 0}
+	for age: int in [1, 3]:
+		GameManager.players[0].age = age
+		for type: int in [B.HOUSE, B.FARM, B.RESOURCE_CAMP, B.TRADE_POST, B.TOWN_CENTER, B.BARRACKS, B.ARCHERY_RANGE, B.STABLE, B.SIEGE_WORKSHOP, B.BLACKSMITH, B.WATCH_TOWER]:
+			texts.append(_orders._refusal(type))
+			texts.append("Too close to your %s" % BuildSites.name_of(type))
+			texts.append("%s: now tap the map" % BuildSites.name_of(type))
+	return texts
+
+
+func _outline() -> void:
+	var bar: BuildBar = deck.panel(&"build")
+	bar.outline([B.BARRACKS, B.BLACKSMITH])
+	deck.highlight(&"build:house")
+	deck.open_bar(&"build")
+	expect(bar.cards[&"build:barracks"].pointed and bar.cards[&"build:smithy"].pointed and bar.cards[&"build:house"].pointed and not bar.cards[&"build:farm"].pointed, "the marks of the next age are wrong")
+	deck.highlight(&"")
+	bar.outline([])
+	expect(not bar.cards.values().any(func(one: DeckCard) -> bool: return one.pointed), "marks were left behind")
+
+
+func _marker() -> void:
+	main.hud.apply_mobile_layout(get_viewport().get_visible_rect().size, get_viewport().get_visible_rect())
+	await look_at_place(tc.global_position)
+	var marker: SiteMarker = _orders.marker
+	expect(marker.place_of(tc.global_position) == Vector2.INF, "no marker for a place in view")
+	for side: Vector2 in [Vector2(2000, 0), Vector2(-2000, 0), Vector2(0, 1200), Vector2(0, -1200), Vector2(1500, 900)]:
+		var at: Vector2 = marker.place_of(tc.global_position + side)
+		expect(at.is_finite() and (deck.geometry["safe"] as Rect2).grow(-SiteMarker.RADIUS).has_point(at) and not deck.owns_point(at) and not (deck.geometry["minimap"] as Rect2).has_point(at) and not (deck.geometry["undo"] as Rect2).has_point(at), "the marker for %s stands at %s" % [side, at])
