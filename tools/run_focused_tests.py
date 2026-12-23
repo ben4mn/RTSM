@@ -235,7 +235,7 @@ def run_suite(args: argparse.Namespace, project: Path) -> int:
         # intentionally saves Settings. The user's ordinary game is untouched.
         user_dir = "aoem-focused-probes/" + uuid.uuid4().hex
         config = base_config.replace("[application]", '[application]\nconfig/use_custom_user_dir=true\nconfig/custom_user_dir_name="' + user_dir + '"', 1)
-        (copy / "project.godot").write_text(config + "\n", encoding="utf-8", newline="\n")
+        (copy / "project.godot").write_bytes((config + "\n").encode("utf-8"))
         environment = dict(
             os.environ, GODOT_AUDIO_DRIVER="Dummy", HOME=str(home), XDG_DATA_HOME=str(home / "data"),
             XDG_CONFIG_HOME=str(home / "config"), XDG_CACHE_HOME=str(home / "cache"),
