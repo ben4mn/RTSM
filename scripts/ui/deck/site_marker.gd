@@ -72,11 +72,11 @@ func places() -> Array[Vector2]:
 	var middle: Vector2 = get_viewport().get_visible_rect().get_center()
 	for entry: Dictionary in _entries:
 		var at: Vector2 = place_of(entry["world"])
-		for other: Vector2 in spots:
-			if at.is_finite() and at.distance_to(other) < APART:
-				# Along the edge, towards its middle.
-				var off: Vector2 = (middle - other) / middle
-				at = other + (Vector2(0, APART if off.y > 0.0 else -APART) if absf(off.x) > absf(off.y) else Vector2(APART if off.x > 0.0 else -APART, 0))
+		# Along the edge, towards its middle.
+		var off: Vector2 = (middle - at) / middle
+		var aside := Vector2(0, APART if off.y > 0.0 else -APART) if absf(off.x) > absf(off.y) else Vector2(APART if off.x > 0.0 else -APART, 0)
+		while at.is_finite() and spots.any(func(other: Vector2) -> bool: return at.distance_to(other) < APART - 1.0):
+			at += aside
 		spots.append(at)
 	return spots
 
