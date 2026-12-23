@@ -21,6 +21,7 @@ func _run() -> void:
 	AudioManager.set_all_enabled(false)
 	get_window().size = Vector2i(844, 390)
 	GameManager.guided_opening_enabled = false
+	ProjectSettings.set_setting(HudDeck.SETTING, true)
 	await _start()
 	_deck = _hud.get("deck")
 	_expect(_deck != null, "the match has no deck")
@@ -71,6 +72,7 @@ func _test_old_interface_is_gone() -> void:
 		_expect((_deck.geometry[place[1]] as Rect2).encloses((_hud.get(place[0]) as Control).get_global_rect()),
 			"%s leaves its place: %s" % [place[0], (_hud.get(place[0]) as Control).get_global_rect()])
 	_expect((_hud.get_node("Root/GameControlButtons") as Control).get_global_rect().is_equal_approx(_deck.geometry["pause"]), "the pause button left its place")
+	_expect(not (_hud.get("top_bar") as Control).is_visible_in_tree(), "the old top bar is back")
 	_expect(not (_hud.get("build_menu_button") as Control).is_visible_in_tree(), "the old Build button is back")
 	_expect(not (_hud.get("_strategy_overview").get("rail") as Control).is_visible_in_tree(), "the old rail is back")
 
