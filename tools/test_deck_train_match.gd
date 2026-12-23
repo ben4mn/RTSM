@@ -239,7 +239,7 @@ func _test_building_bar() -> void:
 	expect(deck.card(&"building:special").visible and deck.card(&"building:special").caption == "Bell", "no Bell")
 	tap(&"building:special")
 	expect(tc.bell_active, "the Bell did not ring")
-	await wait(0.3)
+	await wait(Garrison.BELL_REPEAT_MSEC / 1000.0 + 0.1)
 	tap(&"building:special")
 	expect(not tc.bell_active, "All clear did not end the Bell")
 	map.selection_mgr.deselect_all()
