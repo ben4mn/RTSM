@@ -9,6 +9,9 @@ const RECENT_WORLD_TOUCH_MSEC := 450
 const BATTLE_INPUT_GUARD_MSEC := 900
 ## A press the card ignored keeps it closed to presses until the tapping stops.
 const TAP_PAUSE_MSEC := 700
+## But never longer than this: the card has been read by then.
+const LONGEST_GUARD_MSEC := 2000
+const WAITING_ALPHA := 0.45
 const CARD_WIDTH := 560.0
 const FRONT_HEIGHT := 296.0
 const HARDEST := 2
@@ -49,6 +52,7 @@ var opened_by_tap: bool = false
 var _online_result: bool = false
 var _details_open: bool = false
 var _accept_actions_at_msec: int = 0
+var _accept_latest_at_msec: int = 0
 var _blocked_presses: Dictionary[Button, bool] = {}
 const MATCH_DEBRIEF := preload("res://scripts/main/match_debrief.gd")
 const MATCH_STORY := preload("res://scripts/main/match_story.gd")
@@ -127,7 +131,15 @@ func _input(event: InputEvent) -> void:
 		return
 	var now: int = Time.get_ticks_msec()
 	if now < _accept_actions_at_msec:
-		_accept_actions_at_msec = maxi(_accept_actions_at_msec, now + TAP_PAUSE_MSEC)
+		_accept_actions_at_msec = clampi(now + TAP_PAUSE_MSEC, _accept_actions_at_msec, _accept_latest_at_msec)
+
+
+## Buttons that do not answer yet look like it.
+func _process(_delta: float) -> void:
+	var waiting: bool = Time.get_ticks_msec() < _accept_actions_at_msec
+	for button: Button in _actions():
+		button.self_modulate.a = WAITING_ALPHA if waiting else 1.0
+	set_process(waiting)
 
 
 func _actions() -> Array[Button]:
@@ -487,6 +499,8 @@ func _add_bar(label: Label, fraction: float, home: bool) -> void:
 func _animate_in(guard_msec: int) -> void:
 	# Wall time keeps the guard independent of speed, pause and reduced motion.
 	_accept_actions_at_msec = Time.get_ticks_msec() + guard_msec
+	_accept_latest_at_msec = Time.get_ticks_msec() + maxi(guard_msec, LONGEST_GUARD_MSEC)
+	set_process(true)
 	# Keep all actions at their full 48px target size throughout the transition.
 	panel.scale = Vector2.ONE
 	panel.modulate = Color.WHITE

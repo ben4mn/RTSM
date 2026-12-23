@@ -122,14 +122,25 @@ func _still_tapping() -> void:
 		request.connect(func() -> void: asked.append(request.get_name()))
 	await _pause(20)
 	var button: Vector2 = card.harder_button.get_global_transform_with_canvas() * (card.harder_button.size * 0.5)
-	for tap: int in 10:
+	for tap: int in 5:
 		await _tap(button)
 		await _pause(250)
 	_expect(asked.is_empty() and card.visible, "steady tapping pressed a button: %s" % [asked])
+	_expect(card.harder_button.self_modulate.a < 0.9, "a button that does not answer yet looks ready")
 	await _pause(800)
+	_expect(card.harder_button.self_modulate.a == 1.0, "a ready button looks dim")
 	await _tap(button)
 	await _pause(50)
 	_expect(asked == ["harder_requested"], "a tap after a pause does nothing: %s" % [asked])
+	# Somebody who never pauses is heard two seconds after the card opened.
+	asked.clear()
+	card._configure_actions(true, true)
+	card._animate_in(card.BATTLE_INPUT_GUARD_MSEC)
+	var opened: int = Time.get_ticks_msec()
+	while asked.is_empty() and Time.get_ticks_msec() - opened < 6000:
+		await _tap(button)
+		await _pause(200)
+	_expect(not asked.is_empty() and Time.get_ticks_msec() - opened >= card.LONGEST_GUARD_MSEC, "impatient tapping is never heard, or too early")
 	await _close(main)
 
 
