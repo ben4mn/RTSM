@@ -128,12 +128,26 @@ func _run() -> void:
 	_panel.cards[&"t:drag"].consume_press()
 	_touch(0, drag, false)
 	_heard_only([], "a held card that gave the map its order is no tap")
-	# The second finger lands on a card that is already held: ignored.
+	# Two fingers drum on one card: every landing counts once.
 	_touch(0, tap, true)
 	_touch(1, tap, true)
-	_touch(1, tap, false)
+	_heard_only(["t:tap tap 1"], "the first finger has tapped when the next one lands")
 	_touch(0, tap, false)
-	_heard_only(["t:tap tap 1"], "one card, one finger")
+	_expect(_heard.is_empty() and _panel.cards[&"t:tap"].is_held(), "the card follows the second finger")
+	_touch(1, tap, false)
+	_heard_only(["t:tap tap 1"], "and the second taps when it lifts")
+	_touch(0, repeat, true)
+	await _wait(HOLD)
+	_touch(1, repeat, true)
+	_touch(1, repeat, false)
+	_touch(0, repeat, false)
+	_heard_only(["t:repeat repeat 1"], "a second finger does not disturb a hold that has begun")
+	_touch(0, confirm, true)
+	_touch(1, confirm, true)
+	_touch(1, confirm, false)
+	_expect(_panel.cards[&"t:confirm"].is_held(), "a second finger does not disturb a ring")
+	_touch(0, confirm, false)
+	_heard_only(["t:confirm tap 1"], "one ring, one finger")
 
 	await _test_down(field)
 	_touch(0, drag, true)
@@ -165,7 +179,10 @@ func _run() -> void:
 	GameManager.hold_shortcuts_enabled = true
 
 	_test_undo()
+	_test_spoken_name()
+	_test_taken_touch()
 	_test_own_panel()
+	await _test_undo_pill()
 	if _failures.is_empty():
 		print("[PASS] deck_cards")
 	for failure: String in _failures:
@@ -217,6 +234,86 @@ func _test_undo() -> void:
 	_expect(stack.size() == 5 and stack.pop() == "b" and stack.newest_label() == "n4", "a key keeps one entry")
 	stack.tick(8.1)
 	_expect(stack.size() == 0 and stack.pop() == "", "time runs out")
+
+
+func _test_spoken_name() -> void:
+	var card := DeckCard.new(&"t:name")
+	card.caption = "Warrior"
+	card.caption = "Barracks"
+	_expect(card.accessibility_name == "Barracks", "the spoken name must follow the caption, says %s" % card.accessibility_name)
+	card.accessibility_name = "Build a Barracks"
+	card.caption = "Coming"
+	_expect(card.accessibility_name == "Build a Barracks", "a name of its own must stay")
+	card.free()
+
+
+## The browser reports a touch that was taken away as a lift; the page knows.
+func _test_taken_touch() -> void:
+	var taken: Array[int] = [7]
+	var guard: RefCounted = preload("res://scripts/managers/touch_cancel.gd").new()
+	guard.take_cancelled = func(index: int) -> bool:
+		var found: bool = index in taken
+		taken.erase(index)
+		return found
+	var heard: Array[bool] = []
+	for step: Array in [["mouse", true], [7, true], [3, true], [3, false], ["mouse", false], [7, false], ["mouse", true], [7, true], ["mouse", false], [7, false]]:
+		var event: InputEvent
+		if step[0] is String:
+			event = InputEventMouseButton.new()
+			event.device = InputEvent.DEVICE_ID_EMULATION
+		else:
+			event = InputEventScreenTouch.new()
+			event.index = step[0]
+		event.pressed = step[1]
+		guard.mark(event)
+		if not step[1]:
+			heard.append(event.canceled)
+	_expect(heard == [false, true, true, false, false], "only the lift that was none is marked, with its mouse: %s" % [heard])
+
+
+func _test_undo_pill() -> void:
+	var deck := ControlDeck.new()
+	add_child(deck)
+	deck.apply_layout(Rect2(0, 0, 844, 390))
+	var undone: Array[String] = []
+	var push: Callable = func(label: String, key: StringName = &"") -> void:
+		deck.undo.push(label, 8.0, func() -> void: undone.append(label), key)
+	var pill: DeckCard = deck.card(&"undo:last")
+	var at: Vector2 = pill.get_global_rect().get_center()
+	push.call("House")
+	await _wait(0.45)
+	_touch(0, at, true)
+	push.call("Farm")
+	_touch(0, at, false)
+	_expect(undone.is_empty(), "a finger that landed on Undo House must not undo the Farm: %s" % [undone])
+	await _wait(0.45)
+	for turn: int in 2:
+		_touch(0, at, true)
+		_touch(0, at, false)
+	_expect(undone == ["Farm"], "a double tap undoes one action: %s" % [undone])
+	push.call("1 to Wood", &"wood")
+	await _wait(0.45)
+	push.call("2 to Wood", &"wood")
+	_touch(0, at, true)
+	_touch(0, at, false)
+	_expect(undone.back() == "2 to Wood", "an action that only grew can be undone at once: %s" % [undone])
+	deck.undo.clear()
+	for callback: Callable in [Callable(), func() -> bool: return false]:
+		deck.undo.push("Dead", 8.0, callback)
+		pill.press()
+		_expect(deck.line_shown() == "Too late to undo", "it must not claim an undo: %s" % deck.line_shown())
+	# A new safe area moves the whole deck: a drag does not go on over it.
+	var heard: Array[String] = []
+	deck.register_handler(&"army", func(_id: StringName, args: Dictionary) -> void: heard.append(String(args["kind"])))
+	deck.refresh({"fighters": 3})
+	_touch(0, deck.card(&"army:all").get_global_rect().get_center(), true)
+	_move(0, Vector2(400, 100))
+	deck.apply_layout(Rect2(0, 0, 844, 390))
+	_expect(deck.held_ids().size() == 1, "the same layout again must not end a drag")
+	deck.apply_layout(Rect2(40, 0, 760, 390))
+	_expect(heard.back() == "drag_cancel" and deck.held_ids().is_empty(), "a new safe area must end the drag: %s" % [heard])
+	_touch(0, Vector2(400, 100), false)
+	deck.free()
 
 
 ## What every builder does: a panel and an area of their own, without a match.

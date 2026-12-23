@@ -20,7 +20,8 @@ enum Hold { NONE, ONCE, REPEAT, CONFIRM }
 enum Layout { CARD, PAD, WIDE, TEXT }
 ## LIT: its bar is open, or it waits for its place. GOLD: do this now.
 ## GREY: named, but not possible yet. PICKED and UNPICKED: soldiers.
-enum Look { NORMAL, LIT, GOLD, GREY, PICKED, UNPICKED }
+## ALARM: somebody attacks you.
+enum Look { NORMAL, LIT, GOLD, GREY, PICKED, UNPICKED, ALARM }
 
 const HAPTICS := preload("res://scripts/ui/haptics.gd")
 const FACE: FontFile = preload("res://assets/fonts/BarlowCondensed-SemiBold.ttf")
@@ -33,6 +34,7 @@ const TEXT_SIZE := 14
 const TEXT_MIN := 13
 const PRICE_LARGE := 18
 const LACK := Color("ff9d8a")
+const ALARM_FILL := Color("5b302a")
 const MINT := Color("8fe3b4")
 const NO_FINGER := -1
 ## A sideways slide this long starts the drag of a card that `slides`.
@@ -87,6 +89,9 @@ var star: bool = false: set = _set_star
 var progress: float = -1.0: set = _set_progress
 ## 0 to 1 around the icon; below 0 draws nothing.
 var ring: float = -1.0: set = _set_ring
+var ring_color: Color = MINT: set = _set_ring_color
+## A one-colour picture on a WIDE card: it takes the ink on a light plate.
+var plain_icon: bool = false
 ## The guided start points here.
 var pointed: bool = false: set = _set_pointed
 ## Drawn, swallows touches, does nothing.
@@ -95,6 +100,9 @@ var inert: bool = false: set = _set_inert
 var hushed: bool = false: set = _set_hushed
 ## Stays gold all the same (the bell).
 var loud: bool = false
+## Called with this card once its picture and words are drawn, for a mark only
+## one panel needs. Its owner calls `queue_redraw()` when the mark changes.
+var draw_extra: Callable = Callable()
 
 var _finger: int = NO_FINGER
 var _pressed_at: int = 0
@@ -149,6 +157,15 @@ func is_armed() -> bool:
 	return is_held() and hold == Hold.ONCE and _repeats > 0 and not _dragging
 
 
+## The hold of this press was already reported.
+func has_fired() -> bool:
+	return is_held() and _repeats > 0
+
+
+func is_dragging() -> bool:
+	return _dragging
+
+
 func hold_time() -> int:
 	return hold_msec if hold_msec > 0 else HOLD_MSEC[hold]
 
@@ -175,7 +192,8 @@ func ignore_presses(msec: int) -> void:
 	_ignore_until = Time.get_ticks_msec() + msec
 
 
-## `rect` is in viewport units. A card that moves drops its press.
+## `rect` is in viewport units. A card that moves in its panel drops its press;
+## when the whole screen changes the deck drops them all.
 func place(rect: Rect2) -> void:
 	var local := Rect2(rect.position - (get_parent() as Control).global_position, rect.size)
 	if not local.is_equal_approx(Rect2(position, size)):
@@ -203,7 +221,11 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _begin(finger: int, point: Vector2) -> void:
-	if _finger != NO_FINGER or inert or Time.get_ticks_msec() < _ignore_until:
+	# Two fingers drumming on one card: the next one lands before the first
+	# lifts. The first has tapped, and the card follows the new one.
+	if _finger != NO_FINGER and hold in [Hold.NONE, Hold.REPEAT] and _repeats == 0 and not _dragging:
+		_lift()
+	if _finger != NO_FINGER or inert or not is_visible_in_tree() or Time.get_ticks_msec() < _ignore_until:
 		return
 	_finger = finger
 	_pressed_at = Time.get_ticks_msec()
@@ -319,9 +341,10 @@ func _set_look(value: Look) -> void:
 
 func _set_caption(value: String) -> void:
 	if value != caption:
-		caption = value
-		if accessibility_name.is_empty():
+		# A name of its own, set by the panel, stays.
+		if accessibility_name == caption:
 			accessibility_name = value
+		caption = value
 		queue_redraw()
 
 
@@ -428,6 +451,12 @@ func _set_ring(value: float) -> void:
 		queue_redraw()
 
 
+func _set_ring_color(value: Color) -> void:
+	if value != ring_color:
+		ring_color = value
+		queue_redraw()
+
+
 func _set_pointed(value: bool) -> void:
 	if value != pointed:
 		pointed = value
@@ -474,6 +503,10 @@ func _draw() -> void:
 			ink = KingdomTheme.MUTED
 			edge_width = 0
 			art.a = 0.6
+		Look.ALARM:
+			fill = ALARM_FILL
+			edge = LACK
+			edge_width = 2
 	if look == Look.GREY or inert:
 		art.a = 0.42
 	if is_held():
@@ -501,6 +534,8 @@ func _draw() -> void:
 		draw_rect(Rect2(6, size.y - 4, (size.x - 12) * clampf(progress, 0, 1), 3), ink if light else MINT)
 	if star:
 		_draw_star(Vector2(7, 5))
+	if draw_extra.is_valid():
+		draw_extra.call(self)
 	if layout != Layout.PAD and not badge.is_empty():
 		var width: float = maxf(16.0, _text_width(badge, TEXT_MIN) + 8.0)
 		var pill := StyleBoxFlat.new()
@@ -530,27 +565,34 @@ func _draw_card(ink: Color, art: Color, light: bool) -> void:
 		_draw_text(note, Rect2(room.position.x, room.end.y - 15, room.size.x, 15), ink)
 		return
 	var prices: Array[Array] = []
-	var column: float = 17.0 if leads_to != null else 0.0
+	var column: float = 0.0
 	for kind: String in ["food", "wood", "gold"]:
 		if int(cost.get(kind, 0)) > 0:
 			prices.append([kind, str(int(cost[kind]))])
 			column = maxf(column, 11.0 + _text_width(prices.back()[1], TEXT_MIN))
 	if prices.is_empty() and leads_to == null:
+		if hold == Hold.CONFIRM:
+			var radius: float = minf(room.size.x, room.size.y) * 0.5 - 2.0
+			_draw_ring(room.get_center(), radius, _fill if is_held() else 0.0, ink, light)
+			room = Rect2(room.get_center() - Vector2.ONE * radius * 0.7, Vector2.ONE * radius * 1.4)
 		_draw_picture(icon, room, art)
 		return
 	# The picture may reach a little under the prices: art has air around it.
 	column = minf(column, room.size.x * 0.62)
-	_draw_picture(icon, room.grow_individual(0, 0, 4.0 - column, 0), art)
-	var small: float = 14.0 if leads_to != null else 0.0
-	var line: float = minf(13.5, (room.size.y - small) / maxf(1.0, prices.size()))
-	var y: float = room.position.y + (room.size.y - small - line * prices.size()) * 0.5
+	var picture: Rect2 = room.grow_individual(0, 0, 4.0 - column if column > 0.0 else 0.0, 0)
+	_draw_picture(icon, picture, art)
+	var line: float = minf(13.5, room.size.y / maxf(1.0, prices.size()))
+	var y: float = room.position.y + (room.size.y - line * prices.size()) * 0.5
 	for price: Array in prices:
 		_draw_price(price[0], price[1], Rect2(room.end.x - column, y, column, line), ink, light)
 		y += line
 	if leads_to != null:
-		var foot := Rect2(room.end.x - small, room.end.y - small, small, small)
+		# On the lower corner of the building, so the prices keep the full height.
+		const SMALL := 17.0
+		var foot := Rect2(picture.position.x + 6.0, picture.end.y - SMALL, SMALL, SMALL)
+		draw_circle(foot.get_center(), SMALL * 0.5 + 1.0, KingdomTheme.PARCHMENT if light else KingdomTheme.INK_PANEL, true, -1.0, true)
 		_draw_picture(leads_to, foot, art)
-		var tip := Vector2(foot.position.x - 1, foot.get_center().y)
+		var tip := Vector2(foot.position.x - 0.5, foot.get_center().y)
 		draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-5, -4), tip + Vector2(-5, 4)]), ink)
 
 
@@ -580,7 +622,7 @@ func _draw_wide(ink: Color, art: Color, light: bool) -> void:
 	var side: float = minf(24.0, size.y - 12.0)
 	var picture := Rect2(5, (size.y - side) * 0.5, side, side)
 	if icon != null:
-		_draw_picture(icon, picture, art)
+		_draw_picture(icon, picture, Color(ink, art.a) if light and plain_icon else art)
 		if ring >= 0.0:
 			_draw_ring(picture.get_center(), side * 0.5 + 2.0, ring, ink, light)
 	var left: float = picture.end.x + 4.0 if icon != null else 5.0
@@ -664,7 +706,7 @@ func _draw_lines(text: String, area: Rect2, color: Color) -> void:
 func _draw_ring(center: Vector2, radius: float, share: float, ink: Color, light: bool) -> void:
 	draw_arc(center, radius, 0, TAU, 32, Color(ink, 0.35), 2.0, true)
 	if share > 0.0:
-		draw_arc(center, radius, -PI * 0.5, -PI * 0.5 + TAU * clampf(share, 0, 1), 32, ink if light else MINT, 3.0, true)
+		draw_arc(center, radius, -PI * 0.5, -PI * 0.5 + TAU * clampf(share, 0, 1), 32, ink if light else ring_color, 3.0, true)
 
 
 func _draw_picture(picture: Texture2D, area: Rect2, tint: Color) -> void:
