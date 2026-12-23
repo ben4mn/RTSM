@@ -21,6 +21,7 @@ func _run() -> void:
 	AudioManager.set_all_enabled(false)
 	get_window().size = Vector2i(844, 390)
 	GameManager.guided_opening_enabled = false
+	ProjectSettings.set_setting(HudDeck.SETTING, true)
 	await _start()
 	_deck = _hud.get("deck")
 	_expect(_deck != null, "the match has no deck")
@@ -32,8 +33,11 @@ func _run() -> void:
 	await _test_look()
 	await _test_bars_and_back()
 	await _test_two_fingers()
+	if _deck.panel(&"clock") != null:
+		await _test_field_panels()
 	await _test_undo()
 	await _test_pause()
+	await _test_drag_called_off()
 	_measure()
 	_main.free()
 	await get_tree().process_frame
@@ -71,6 +75,7 @@ func _test_old_interface_is_gone() -> void:
 		_expect((_deck.geometry[place[1]] as Rect2).encloses((_hud.get(place[0]) as Control).get_global_rect()),
 			"%s leaves its place: %s" % [place[0], (_hud.get(place[0]) as Control).get_global_rect()])
 	_expect((_hud.get_node("Root/GameControlButtons") as Control).get_global_rect().is_equal_approx(_deck.geometry["pause"]), "the pause button left its place")
+	_expect(not (_hud.get("top_bar") as Control).is_visible_in_tree(), "the old top bar is back")
 	_expect(not (_hud.get("build_menu_button") as Control).is_visible_in_tree(), "the old Build button is back")
 	_expect(not (_hud.get("_strategy_overview").get("rail") as Control).is_visible_in_tree(), "the old rail is back")
 
@@ -200,12 +205,46 @@ func _test_bars_and_back() -> void:
 	_main.call("_handle_escape")
 	_expect(_map.selection_mgr.selected.is_empty() and GameManager.current_state == GameManager.GameState.PLAYING, "Back then lets go of the soldiers")
 	_expect(not _card(&"pad:back").visible, "X has nothing left to do")
+	await _test_back_guard()
 	_deck.highlight(&"train:archer")
 	_expect(_card(&"pad:train").pointed, "a card in a closed bar is pointed at through its opener")
 	_tap(&"pad:train")
 	_expect(_card(&"train:archer").pointed and not _card(&"pad:train").pointed, "and by itself once the bar is open")
 	_deck.highlight(&"")
 	_deck.close_bar()
+
+
+## X says Close or Unpick; a tap meant for the one never does the other.
+func _test_back_guard() -> void:
+	var picked: Callable = func() -> int: return _map.selection_mgr.selected.size()
+	_tap(&"army:all")
+	_tap(&"pad:train")
+	_tap(&"pad:train")
+	_tap(&"pad:back")
+	_expect(_deck.bar_name == &"" and picked.call() == 3, "X just after Train closed its own bar dropped the army")
+	await _wait(0.45)
+	_tap(&"pad:train")
+	_touch(0, _center(&"pad:back"), true)
+	_tap(&"pad:train", 1)
+	_touch(0, _center(&"pad:back"), false)
+	_expect(_deck.bar_name == &"" and picked.call() == 3, "a finger that landed on Close dropped the army")
+	_tap(&"pad:train")
+	_tap(&"pad:back")
+	_tap(&"pad:build")
+	_tap(&"pad:back")
+	_expect(_deck.bar_name == &"" and picked.call() == 3, "X must close the next bar at once")
+	await _wait(0.45)
+	_tap(&"pad:back")
+	_expect(picked.call() == 0, "X must unpick once it has said so for a while")
+	_main.call("_on_building_selected_for_placement", BuildingData.BuildingType.HOUSE)
+	_main.deck_orders.refresh()
+	_expect(_main.get("_placement_active") and _card(&"pad:back").caption == "Cancel", "X must offer to cancel the building in hand")
+	_tap(&"pad:train")
+	_expect(_card(&"pad:back").caption == "Close", "over a bar X says Close")
+	_tap(&"pad:back")
+	_expect(_deck.bar_name == &"" and _main.get("_placement_active"), "and then closes the bar, not the building in hand")
+	_main.deck_orders.back()
+	_expect(not _main.get("_placement_active"), "then X puts the building away")
 
 
 func _test_two_fingers() -> void:
@@ -267,6 +306,36 @@ func _test_two_fingers() -> void:
 	_main.deck_orders.add_handler(&"army", ArmyOrders.new())
 
 
+## Pause, minimap and notices are deck panels too, once the field's part is in.
+func _test_field_panels() -> void:
+	_tap(&"army:all")
+	var fighters: Array = _map.selection_mgr.selected.duplicate()
+	_reset(fighters)
+	var minimap: Vector2 = (_deck.geometry["minimap"] as Rect2).get_center()
+	var home: Vector2 = _map.camera.position
+	_touch(0, field_spot, true)
+	_touch(1, minimap, true)
+	_touch(1, minimap, false)
+	_touch(0, field_spot, false)
+	await _frames(2)
+	_expect(_deck.owns_point(minimap) and _moving(fighters), "a tap on the minimap swallowed the order of the map finger")
+	_look_at(home)
+	_deck.panel(&"notices").refresh({"field": {"raid": {"count": "4 enemies", "where": "at home"}, "bell": "hide"}})
+	_expect(_card(&"field:raid").is_visible_in_tree(), "the raid notice does not show")
+	for area: StringName in [&"notices", &"sacred", &"clock"]:
+		# News is only read: it takes no touch, so its place is the map's.
+		for each: DeckCard in _deck.panel(area).cards.values():
+			if each.is_visible_in_tree() and each.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+				var middle: Vector2 = each.get_global_rect().get_center()
+				_expect(_deck.owns_point(middle) and _deck.call("_off_the_map", middle), "%s is not the deck's" % each.id)
+	_touch(0, _center(&"army:all"), true)
+	_tap(&"field:pause", 1)
+	_expect(GameManager.current_state == GameManager.GameState.PAUSED, "pause must answer beside a held card")
+	_touch(0, _center(&"army:all"), false)
+	_main.call("_on_resume_requested")
+	await _frames(3)
+
+
 func _test_undo() -> void:
 	var undone: Array[String] = []
 	_expect(_card(&"undo:last") != null and not _card(&"undo:last").is_visible_in_tree(), "Undo shows with nothing to undo")
@@ -291,6 +360,36 @@ func _test_pause() -> void:
 	await _frames(3)
 	_tap(&"pad:train")
 	_expect(_deck.bar_name == &"train", "the deck is dead after a pause")
+	_deck.close_bar()
+
+
+## Whatever ends a drag, its handler hears of it and can clear its marks.
+func _test_drag_called_off() -> void:
+	var spy := Spy.new()
+	_main.deck_orders.add_handler(&"army", spy)
+	var army: Vector2 = _center(&"army:all")
+	_touch(0, army, true)
+	_drag(0, field_spot, field_spot - army)
+	_main.call("_on_pause_requested")
+	_expect(spy.heard == ["drag_start", "drag_cancel"], "a pause during a drag: %s" % [spy.heard])
+	_touch(0, field_spot, false)
+	_main.call("_on_resume_requested")
+	await _frames(3)
+	spy.heard.clear()
+	_touch(0, army, true)
+	_drag(0, field_spot, field_spot - army)
+	GameManager.set_state(GameManager.GameState.GAME_OVER)
+	_expect(spy.heard == ["drag_start", "drag_cancel"] and _deck.held_ids().is_empty(), "the end of the match during a drag: %s" % [spy.heard])
+	_touch(0, field_spot, false)
+	GameManager.set_state(GameManager.GameState.PLAYING)
+	_main.deck_orders.add_handler(&"army", ArmyOrders.new())
+
+
+class Spy extends DeckHandler:
+	var heard: Array[String] = []
+
+	func handle(_id: StringName, args: Dictionary) -> void:
+		heard.append(String(args["kind"]))
 
 
 func _find_open_ground() -> void:

@@ -1828,7 +1828,7 @@ func configure_unit_commands(
 ) -> void:
 	if _unit_command_container == null:
 		return
-	if authorized and not _movement_controls_hint_shown:
+	if authorized and not _movement_controls_hint_shown and deck == null:
 		_movement_controls_hint_shown = true
 		show_hint(MOVEMENT_CONTROLS_HINT, KingdomTheme.MUTED, 4.0)
 	_unit_commands_authorized = authorized
