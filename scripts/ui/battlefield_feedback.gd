@@ -93,6 +93,14 @@ func report_attack(target_name: String, world_position: Vector2) -> bool:
 	return true
 
 
+## The battle around this place is over and its result was told.
+func settle_battle(world_position: Vector2) -> void:
+	for index: int in range(fronts.size() - 1, -1, -1):
+		if _front_kind(str(fronts[index]["target"])) == "BATTLE" and (fronts[index]["position"] as Vector2).distance_to(world_position) <= FRONT_RADIUS:
+			fronts.remove_at(index)
+	_refresh()
+
+
 func _process(_delta: float) -> void:
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	if not _retired_targets.is_empty():

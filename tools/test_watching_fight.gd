@@ -52,6 +52,7 @@ func _fight() -> void:
 		foes.append(_main._spawn_unit(UnitData.UnitType.INFANTRY, 1, place + Vector2(index * 20, 30)))
 	await _frames(3)
 	Combat.resolve_unit_hit(mine[0], foes[0], 5.0, 1.0)
+	Combat.resolve_unit_hit(foes[0], mine[0], 5.0, 1.0)
 	await _until(func() -> bool: return _lane.are_hints_held())
 	_expect(_lane.current_text().is_empty() and _lane.is_hint_waiting("A tip"), "the tip stays over the fight")
 	_main.hud.show_notification("An offer", Color.WHITE, 8.0, func() -> void: pass, 2, func() -> bool: return true)
@@ -60,12 +61,14 @@ func _fight() -> void:
 	_expect(_lane.is_showing("House"), "the House offer waits")
 	_lane.dismiss("House")
 	_main._battlefield_feedback._refresh()
+	_expect(not _main._battlefield_feedback.fronts.is_empty(), "the hit on your soldier is not noted")
 	_expect(_main._battlefield_feedback.fronts.all(func(front: Dictionary) -> bool: return not _main._battlefield_feedback._needs_card(front)), "a card reports the fight you are watching")
 	for foe: UnitBase in foes:
 		Combat.resolve_unit_hit(mine[0], foe, 500.0, 1.0)
 	GameManager.game_time += 7.0
 	await _until(func() -> bool: return not _lane.are_hints_held())
 	_expect(_lane.current_text() == "Fight won: 3 down, 0 lost. Best: Warrior, 3.", "the result line: " + _lane.current_text())
+	_expect(_main._battlefield_feedback.fronts.is_empty(), "the battle card outlives the result")
 	_expect(_lane.is_hint_waiting("A tip") and _lane.is_hint_waiting("An offer"), "hints are lost after the fight")
 	_lane.dismiss(_lane.current_text())
 	_expect(_lane.current_text() in ["A tip", "An offer"], "nothing follows the fight")

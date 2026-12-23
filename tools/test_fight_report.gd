@@ -178,10 +178,16 @@ func _expect(ok: bool, message: String) -> void:
 class FakeMain extends Node:
 	var _player_units: Array[Array] = [[], []]
 	var hud := FakeHud.new()
+	var _battlefield_feedback := FakeCards.new()
 	var game_map := FakeMap.new()
 	var visited := Vector2.INF
 	func _on_minimap_clicked(place: Vector2) -> void:
 		visited = place
+
+
+class FakeCards extends RefCounted:
+	func settle_battle(_place: Vector2) -> void:
+		pass
 
 
 class FakeHud extends Node:

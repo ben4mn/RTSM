@@ -47,6 +47,7 @@ func check(view: Rect2) -> void:
 			var line: String = describe(fight)
 			if not line.is_empty():
 				main.hud.show_notification(line, KingdomTheme.TEAL if line.begins_with("Fight won") else KingdomTheme.PARCHMENT, LINE_SECONDS, main._on_minimap_clicked.bind(fight.place))
+				main._battlefield_feedback.settle_battle(fight.place)
 	main.hud.set_watching_fight(_is_watching(view))
 
 

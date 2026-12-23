@@ -3869,7 +3869,7 @@ func _announce_age_reached(player_id: int, new_age: int) -> void:
 		return
 	_update_population_display()
 	if new_age == GameManager.MAX_AGE:
-		var final_age_copy: String = "%s is the final age. Siege breaks bases; guard Sacred with a fighter to win." if GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD else "%s is the final age. Siege breaks bases; holding Sacred wins."
+		var final_age_copy: String = "%s is the final age. Siege breaks bases. Guard Sacred with a fighter to win." if GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD else "%s is the final age. Siege breaks bases. Holding Sacred wins."
 		hud.show_hint(final_age_copy % age_name, Color(1.0, 0.85, 0.2), 8.0)
 	if new_age >= 2 and not _milestone_first_age_up:
 		_milestone_first_age_up = true
