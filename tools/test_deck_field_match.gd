@@ -11,6 +11,7 @@ func _run() -> void:
 	_look_at(_main.get("_player_town_center").global_position)
 	_test_every_touch_has_an_owner()
 	await _test_minimap()
+	_test_drop_on_the_minimap()
 	await _test_pause_button()
 	await _test_news()
 	await _test_raid()
@@ -61,6 +62,28 @@ func _test_minimap() -> void:
 	print("[METRIC] old minimap update: %.2f ms" % (float(Time.get_ticks_usec() - started) / 20000.0))
 	_hud.set("deck", _deck)
 	_remove(soldier)
+
+
+## Army dragged onto the diamond, onto its rim, and into the corner of its box, which is field.
+func _test_drop_on_the_minimap() -> void:
+	var soldier: Node2D = _spawn(UnitData.UnitType.INFANTRY, _main.get("_player_town_center").global_position + Vector2(80, 90))
+	_main.deck_orders.refresh()
+	var box: Rect2 = _deck.geometry["minimap"]
+	var orders: DeckOrders = _main.deck_orders
+	var heard: Array = []
+	_deck.register_handler(&"army", func(_id: StringName, args: Dictionary) -> void:
+		if args["kind"] in [&"drop", &"drag_cancel"]:
+			heard.append([args["kind"], orders.handlers[&"army"].world_at(args["position"])]))
+	var from: Vector2 = _center(&"army:all")
+	for to: Vector2 in [box.get_center() + Vector2(12, 6), box.position + box.size * 0.25 - Vector2(3, 4), box.position + Vector2(5, 5)]:
+		_touch(0, from, true)
+		_drag(0, from.lerp(to, 0.5), (to - from) * 0.5)
+		_drag(0, to, (to - from) * 0.5)
+		_touch(0, to, false)
+	_expect(heard.size() == 3 and heard.all(func(one: Array) -> bool: return one[0] == &"drop" and one[1].is_finite()), "a drop on the minimap is lost: %s" % [heard])
+	orders.add_handler(&"army", ArmyOrders.new())
+	_remove(soldier)
+	orders.refresh()
 
 
 func _test_pause_button() -> void:
