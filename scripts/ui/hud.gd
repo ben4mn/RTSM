@@ -3648,14 +3648,9 @@ func _unit_selection_information(selected_type: int, unit_stats: Dictionary, cou
 
 
 func _unit_role_information(unit_type: int) -> String:
-	if unit_type == UnitData.UnitType.VILLAGER:
-		return "Worker · gathers and builds"
-	if unit_type == UnitData.UnitType.SCOUT:
-		return "Reconnaissance · unarmed"
-	var role: String = UnitData.get_unit_role_description(unit_type, _selection_unit_owner)
-	var counter: String = UnitData.get_unit_counter_name(unit_type, _selection_unit_owner)
+	var line: String = UnitData.get_matchup_line(unit_type, _selection_unit_owner)
 	var ability: String = UnitAbilities.card_line(unit_type, _selection_unit_owner)  # Round 2 C
-	return role + (" · damage bonus against " + counter if not counter.is_empty() else "") + ("\n" + ability if not ability.is_empty() else "")
+	return line + ("\n" + ability if not ability.is_empty() else "")
 
 
 func _building_purpose(building_ref: Node2D) -> String:
@@ -6538,14 +6533,12 @@ func _train_information(unit_type: int) -> Dictionary:
 	body += "\nSpeed %d" % int(stats.get("speed", 50))
 	if int(stats.get("attack_range", 1)) > 1:
 		body += " · Range %d" % int(stats.get("attack_range", 1))
-	var role: String = UnitData.get_unit_counter_description(unit_type, player_id)
-	if not role.is_empty():
-		body += "\n" + role
+	body += "\n" + UnitData.get_matchup_line(unit_type, player_id)
 	var ability: String = UnitAbilities.card_line(unit_type, player_id)  # Round 2 C
 	if not ability.is_empty():
 		body += "\n" + ability
 	if unit_type == UnitData.UnitType.SCOUT:
-		body += "\nReveals ground and contests the Sacred Site.\nCannot attack or fight back; retreat from enemies."
+		body += "\nReveals ground and contests the Sacred Site."
 	var shortcut: String = ""
 	if _is_human_owned_building(_selected_building_ref):
 		var trainable: Array = (_selected_building_ref as BuildingBase).trainable_units
@@ -6644,7 +6637,7 @@ func _research_information(research_id: String) -> Dictionary:
 			"building_incomplete": status = "Finish your %s before researching." % building_name
 			"purchase_in_progress": status = "Another purchase is being processed."
 			"match_inactive": status = "Return to the match to research."
-	return {"title": research.get("name", "Research"), "body": "%s\nCost: %s · %d seconds\n%s\nThe building trains no units while it researches.\n%s\nTap to research. Holding only inspects." % [research.get("desc", ""), _full_cost_text(research.get("cost", {})), ceili(float(research.get("time", 0.0))), research.get("details", "Completed research cannot be bought again."), status]}
+	return {"title": research.get("name", "Research"), "body": "%s\nCost: %s · %d seconds\nThe building trains no units while it researches.\n%s\nTap to research. Holding only inspects." % [TechData.get_effect_line(research_id), _full_cost_text(research.get("cost", {})), ceili(float(research.get("time", 0.0))), status]}
 
 
 ## A Levy and ordinary training have the same unit type. Use the receipt

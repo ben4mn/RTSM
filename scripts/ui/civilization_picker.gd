@@ -159,7 +159,7 @@ func select_civilization(id: int) -> void:
 	# Economy bonus, the unique unit with what its ability does, the unique
 	# technology, then the tradeoff: what a player needs before committing.
 	var tech: Dictionary = TechData.get_research_definition(CivilizationData.get_unique_tech(selected))
-	var tech_text: String = "%s (%s, %s) — %s" % [tech.get("name", ""), BuildingData.get_building_name(int(tech.get("building_type", -1))), SkirmishData.AGE_NAMES[clampi(int(tech.get("age_required", 1)) - 1, 0, SkirmishData.AGE_NAMES.size() - 1)], str(tech.get("details", "")).get_slice(". ", 1)] if not tech.is_empty() else ""
+	var tech_text: String = "%s (%s, %s) — %s" % [tech.get("name", ""), BuildingData.get_building_name(int(tech.get("building_type", -1))), SkirmishData.AGE_NAMES[clampi(int(tech.get("age_required", 1)) - 1, 0, SkirmishData.AGE_NAMES.size() - 1)], TechData.get_effect_line(str(tech["id"]))] if not tech.is_empty() else ""
 	# Compact on purpose: all four facts fit a 390 px tall phone without scrolling.
 	_detail.text = "Economy: %s\nUnique unit: %s\n%s\nUnique technology: %s\nTradeoff: %s\n\n%s\n%s" % [strength_text, definition.signature, UnitAbilities.describe_for_civilization(selected), tech_text, definition.weakness, definition.tagline, definition.description]
 	# The crest identifies the choice; its actual illustrated town connects it to play.

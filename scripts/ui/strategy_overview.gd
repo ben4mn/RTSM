@@ -1352,7 +1352,7 @@ func _refresh_producers(producers: Array) -> void:
 			var blocker: String = str((producer.get("unit_status", {}) as Dictionary).get(unit_type, ""))
 			var status_label: Label = row.train_status[unit_type]
 			var role: String = "Gather & build" if unit_type == UnitData.UnitType.VILLAGER else UnitData.get_unit_counter_description(unit_type, 0)
-			button.tooltip_text = "%s\n%s\n%s" % [UnitData.get_unit_name(unit_type, 0), role, blocker.capitalize()]
+			button.tooltip_text = "%s\n%s\n%s" % [UnitData.get_unit_name(unit_type, 0), UnitData.get_matchup_line(unit_type, 0), blocker.capitalize()]
 			var paid_queue: ProductionQueue = building.get_production_queue()
 			var count: int = paid_queue.queue.count(unit_type) if paid_queue != null else 0
 			CommandIcons.set_badge(button, str(count) if count > 0 else "")
@@ -1950,7 +1950,7 @@ func _refresh_research() -> void:
 		FieldStyle.production_meter(tile, float(building.call("get_research_ratio")) if running else -1.0)
 		tile.disabled = not running and not reason.is_empty()
 		(tile.get_node("TilePortrait") as CanvasItem).modulate = Color.WHITE if reason.is_empty() or running or reason == "already_researched" else Color(0.6, 0.6, 0.6)
-		tile.tooltip_text = "%s\n%s\n%d seconds · %s" % [str(definition.get("name", research_id)), str(definition.get("desc", "")), ceili(float(definition.get("time", 0.0))), blocked_copy if not blocked_copy.is_empty() else "Tap to research"]
+		tile.tooltip_text = "%s\n%s\n%d seconds · %s" % [str(definition.get("name", research_id)), TechData.get_effect_line(research_id), ceili(float(definition.get("time", 0.0))), blocked_copy if not blocked_copy.is_empty() else "Tap to research"]
 		tile.accessibility_name = tile.tooltip_text.replace("\n", ". ")
 
 
@@ -2204,13 +2204,7 @@ func _producer_details(producer: Dictionary) -> PackedStringArray:
 		for resource: String in RESOURCES:
 			if int(cost.get(resource, 0)) > 0:
 				costs.append("%d%s" % [int(cost[resource]), resource.left(1).to_upper()])
-		var role: String = "Gather & build" if unit_type == UnitData.UnitType.VILLAGER else UnitData.get_unit_role_description(unit_type, 0)
-		if unit_type == UnitData.UnitType.SCOUT:
-			role = UnitData.get_unit_counter_description(unit_type, 0)
-		var counter: String = UnitData.get_unit_counter_name(unit_type, 0)
-		if not counter.is_empty():
-			role += "; beats " + counter
-		lines.append("%s · %s · %s" % [UnitData.get_unit_name(unit_type, 0), " ".join(costs), role])
+		lines.append("%s · %s · %s" % [UnitData.get_unit_name(unit_type, 0), " ".join(costs), UnitData.get_matchup_line(unit_type, 0)])
 		var blocker: String = str((producer.get("unit_status", {}) as Dictionary).get(unit_type, "ready"))
 		if blocker == "population blocked — refund paid slots":
 			blocker = "Full · queued units reserve space"
