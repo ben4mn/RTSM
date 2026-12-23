@@ -99,7 +99,7 @@ const UNITS: Dictionary = {
 		"can_build": false,
 	},
 	UnitType.CAVALRY: {
-		"name": "Horseman",
+		"name": "Rider",
 		"bonus_vs_buildings": 0.4,
 		"hp": 80,
 		"damage": 10,
@@ -137,7 +137,7 @@ const UNITS: Dictionary = {
 	},
 
 	UnitType.SIEGE: {
-		"name": "Siege Engine",
+		"name": "Siege",
 		"counter_name": "Buildings",
 		"auto_target_buildings_first": true,
 		"hp": 100,
@@ -285,10 +285,15 @@ static func get_unit_cost(unit_type: int, player_id: int = -1) -> Dictionary:
 	return { "food": 0, "wood": 0, "gold": 0 }
 
 
-static func get_unit_name(unit_type: int, player_id: int = -1) -> String:
-	if UNITS.has(unit_type):
-		return str(get_unit_stats(unit_type, player_id)["name"])
-	return "Unknown"
+## The one word a player reads for this unit, whoever owns it.
+static func get_unit_name(unit_type: int, _player_id: int = -1) -> String:
+	return str(UNITS[unit_type]["name"]) if UNITS.has(unit_type) else "Unknown"
+
+
+## What the kingdom itself calls it, by the rank it has reached: Chevalier,
+## Longbow, Knight. For its held card and its building's bar.
+static func get_kingdom_name(unit_type: int, player_id: int) -> String:
+	return str(get_unit_stats(unit_type, player_id)["name"])
 
 
 static func get_unit_icon_path(unit_type: int, player_id: int = -1) -> String:
@@ -303,10 +308,10 @@ static func get_unit_icon_path(unit_type: int, player_id: int = -1) -> String:
 	return ""
 
 
-static func get_unit_counter_name(unit_type: int, player_id: int = -1) -> String:
+static func get_unit_counter_name(unit_type: int, _player_id: int = -1) -> String:
 	for target: int in COUNTER_BONUSES.get(unit_type, {}):
 		if float(COUNTER_BONUSES[unit_type][target]) > 1.0:
-			return get_line_plural(target, 1 - player_id if player_id in [0, 1] else -1)
+			return plural_name(get_unit_name(target))
 	return str(UNITS.get(unit_type, {}).get("counter_name", ""))
 
 
@@ -317,21 +322,19 @@ static func get_unit_counter_description(unit_type: int, player_id: int = -1) ->
 	return "Beats %s" % counter_name if not counter_name.is_empty() else ""
 
 
-## What this unit is good and bad against, in one line. The names are those of
-## the rival `player_id` faces; without a player, the plain ones.
-static func get_matchup_line(unit_type: int, player_id: int = -1) -> String:
+## What this unit is good and bad against, in one line.
+static func get_matchup_line(unit_type: int, _player_id: int = -1) -> String:
 	match unit_type:
 		UnitType.VILLAGER: return "Gathers and builds. Weak in a fight."
 		UnitType.SCOUT: return "Sees far. Cannot fight."
 		UnitType.TRADER: return "Trades with distant towns for gold. Cannot fight."
-	var rival: int = 1 - player_id if player_id in [0, 1] else -1
 	var beats: PackedStringArray = []
 	var loses_to: PackedStringArray = []
 	for other: int in UNITS:
 		if float(COUNTER_BONUSES.get(unit_type, {}).get(other, 1.0)) > 1.0:
-			beats.append(get_line_plural(other, rival))
+			beats.append(plural_name(get_unit_name(other)))
 		if float(COUNTER_BONUSES.get(other, {}).get(unit_type, 1.0)) > 1.0:
-			loses_to.append(get_line_plural(other, rival))
+			loses_to.append(plural_name(get_unit_name(other)))
 	var parts: PackedStringArray = []
 	if unit_type == UnitType.SIEGE:
 		parts.append("Breaks buildings.")
@@ -342,14 +345,8 @@ static func get_matchup_line(unit_type: int, player_id: int = -1) -> String:
 	return " ".join(parts)
 
 
-## The base name of a unit line in the plural: a matchup is about the line,
-## not its tier.
-static func get_line_plural(unit_type: int, player_id: int) -> String:
-	return plural_name(str(get_unit_stats(unit_type, player_id, 1)["name"]))
-
-
 static func plural_name(unit_name: String) -> String:
-	return "Horsemen" if unit_name == "Horseman" else unit_name + "s"
+	return unit_name if unit_name == "Siege" else unit_name + "s"
 
 
 static func get_starting_villager_count() -> int:

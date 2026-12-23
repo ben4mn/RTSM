@@ -17,7 +17,7 @@ static func entries() -> Array:
 		["move", "Move & waypoints", "Tap ground to move. Fighters engage enemies along the way. Double-tap ground to retreat. Hold ground to add a destination. A new tap or Stop clears the route."],
 		["age_up", "Age up", "Feudal Age costs %d food. Castle Age costs %d food and %d gold. Finish an Archery Range, Stable or Blacksmith first. Villager training continues as you advance." % [feudal.food, castle.food, castle.gold]],
 		["wood", "Buy wood", "From the Feudal Age, tap the economy bag to open Workers. Tap Buy %d wood to spend %d gold. No Trade Post needed." % [ResourceManager.TIMBER_WOOD, ResourceManager.TIMBER_GOLD_COST]],
-		["population", "Population & housing", "Each House adds %d housing up to the limit of %d per player. Siege Engines take %d spaces each. Other units take one. Paid queues reserve space." % [house, limit, siege]],
+		["population", "Population & housing", "Each House adds %d housing up to the limit of %d per player. Siege takes %d spaces each. Other units take one. Paid queues reserve space." % [house, limit, siege]],
 	] + ORDERS
 
 

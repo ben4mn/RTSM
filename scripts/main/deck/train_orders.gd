@@ -73,7 +73,8 @@ func is_answered() -> bool:
 ## A held card trains on and says what this unit is for.
 func held(id: StringName, offer: Dictionary, going: bool) -> void:
 	if going:
-		deck.say(UnitData.get_matchup_line(offer["type"], 0))
+		var own: String = UnitData.get_kingdom_name(offer["type"], 0)
+		deck.say(("" if own == DeckWords.unit(offer["type"]) else own + ". ") + UnitData.get_matchup_line(offer["type"]))
 	else:
 		deck.card(id).consume_press()
 
@@ -192,11 +193,11 @@ func _line(offers: Dictionary[int, Dictionary], answer: Dictionary) -> String:
 		var title: String = DeckWords.building(next["kind"]) if next["state"] == STATE.BUILD else DeckWords.unit(next["type"])
 		return "Next: %s in %s" % [title, DeckWords.amounts(next["missing"])]
 	if not answer.is_empty():
-		var enemies: String = DeckWords.units(answer["against"], 1)
+		var enemies: String = DeckWords.units(answer["against"])
 		var ours: String = DeckWords.units(answer["type"])
 		if answer["count"] == 0:
 			return "Their %s hurt you. %s beat them." % [enemies, ours]
-		return "They have %d %s. %s beat them." % [answer["count"], enemies if answer["count"] > 1 else DeckWords.unit(answer["against"], 1), ours]
+		return "They have %d %s. %s beat them." % [answer["count"], enemies if answer["count"] > 1 else DeckWords.unit(answer["against"]), ours]
 	if offers[UnitData.UnitType.INFANTRY]["state"] == STATE.BUILD and offers[UnitData.UnitType.INFANTRY]["missing"].is_empty():
 		return "Tap Barracks to build one near home"
 	return ""

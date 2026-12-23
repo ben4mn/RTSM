@@ -4,7 +4,7 @@ extends RefCounted
 ## The whole sentence is TechData.get_effect_line.
 
 ## Tells it from Fletching, which has the same effect.
-const NAMES: Dictionary[String, String] = {"yeomen": "Longbows"}
+const NAMES: Dictionary[String, String] = {"yeomen": "Bows"}
 ## effect key -> [who, what with %d, one unit of the amount]
 const EFFECTS: Dictionary[String, Array] = {
 	"villager_hp": ["Villagers", "+%d health", 1.0],
@@ -20,8 +20,8 @@ const EFFECTS: Dictionary[String, Array] = {
 	"tower_hp": ["Towers", "+%d health", 1.0],
 	"tower_damage": ["Towers", "+%d hit", 1.0],
 	"civ_charge_recharge": ["Charge", "%ds sooner", -1.0],
-	"hp_mult_3": ["Horsemen", "+%d%% health", 0.01],
-	"speed_mult_3": ["Horsemen", "+%d%% speed", 0.01],
+	"hp_mult_3": ["Riders", "+%d%% health", 0.01],
+	"speed_mult_3": ["Riders", "+%d%% speed", 0.01],
 	"speed_mult_4": ["Scouts", "+%d%% speed", 0.01],
 	"civ_pillage": ["Pillage", "pays double", 0.0],
 }

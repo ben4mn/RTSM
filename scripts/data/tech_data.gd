@@ -45,7 +45,7 @@ const RESEARCH_DEFS: Array[Dictionary] = [
 	{"id": "man_at_arms", "name": "Man-at-Arms", "short": "Man-at-Arms", "desc": "Stronger infantry", "cost": {"food": 100, "gold": 40}, "time": 30.0, "building_type": BuildingData.BuildingType.BARRACKS, "age_required": 2, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.INFANTRY, "tier": 2}},
 	{"id": "champion", "name": "Champion", "short": "Champion", "desc": "Elite infantry", "cost": {"food": 300, "gold": 150}, "time": 45.0, "building_type": BuildingData.BuildingType.BARRACKS, "age_required": 3, "requires": "man_at_arms", "icon": ICON_DIR + "tier3.svg", "tier": {"unit_type": UnitData.UnitType.INFANTRY, "tier": 3}},
 	{"id": "crossbowman", "name": "Crossbowman", "short": "Crossbow", "desc": "Stronger archers", "cost": {"food": 200, "gold": 125}, "time": 45.0, "building_type": BuildingData.BuildingType.ARCHERY_RANGE, "age_required": 3, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.ARCHER, "tier": 2}},
-	{"id": "knight", "name": "Knight", "short": "Knight", "desc": "Stronger cavalry", "cost": {"food": 400, "gold": 200}, "time": 50.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 3, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.CAVALRY, "tier": 2}},
+	{"id": "knight", "name": "Knight", "short": "Knight", "desc": "Stronger Riders", "cost": {"food": 400, "gold": 200}, "time": 50.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 3, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.CAVALRY, "tier": 2}},
 	# --- Unique technologies (Round 2 workstream C) ---
 	# "civilization" limits a row to one kingdom: it is hidden from, and cannot
 	# be researched by, anyone else (TechData.is_available_to). Effects use the
@@ -76,8 +76,8 @@ const EFFECT_LINES: Array[Array] = [
 	["Units take %d less damage from every hit.", "armor"],
 	["Archers, Watch Towers and Town Centers shoot %d tile farther.", "range_ranged"],
 	["Watch Towers have %d more health and deal %d more damage.", "tower_hp", "tower_damage"],
-	["Chevaliers rest %d seconds less and have %d%% more health.", "civ_charge_recharge", "hp_mult_3"],
-	["Outriders and Scouts ride %d%% faster.", "speed_mult_3"],
+	["Riders rest %d seconds less and have %d%% more health.", "civ_charge_recharge", "hp_mult_3"],
+	["Riders and Scouts ride %d%% faster.", "speed_mult_3"],
 	["Pillage pays %d%% more gold.", "civ_pillage"],
 ]
 
@@ -111,8 +111,8 @@ static func get_research_name(research_id: String) -> String:
 
 
 ## What an upgrade does, with its numbers, in one line. Built from the row's
-## own effects, so the words follow the tuning. With a player, a unit upgrade
-## uses the names of that kingdom.
+## own effects, so the words follow the tuning. With a player, the numbers of a
+## unit upgrade are those of that kingdom.
 static func get_effect_line(research_id: String, player_id: int = -1) -> String:
 	if is_age_research(research_id):
 		return "Opens the %s: new buildings, units and upgrades." % get_research_name(research_id)
@@ -146,7 +146,7 @@ static func _tier_line(unit_type: int, tier: int, player_id: int) -> String:
 	var gains: Array[int] = []
 	for key: String in ["hp_mult", "damage_mult"]:
 		gains.append(roundi((float(now.get(key, 1.0)) / float(before.get(key, 1.0)) - 1.0) * 100.0))
-	var names: String = UnitData.get_line_plural(unit_type, player_id)
+	var names: String = UnitData.plural_name(UnitData.get_unit_name(unit_type))
 	# Armor is a few whole points, so it is told in points and after rounding.
 	var armor: int = int(UnitData.get_unit_stats(unit_type, player_id, tier)["armor"]) - int(UnitData.get_unit_stats(unit_type, player_id, tier - 1)["armor"])
 	if armor > 0:

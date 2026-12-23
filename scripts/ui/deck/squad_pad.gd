@@ -5,7 +5,7 @@ extends DeckPanel
 
 const TYPES: Dictionary[StringName, Array] = {
 	&"army:archer": ["squad_archer", UnitData.UnitType.ARCHER, "Archers"],
-	&"army:cavalry": ["squad_cavalry", UnitData.UnitType.CAVALRY, "Horsemen"],
+	&"army:cavalry": ["squad_cavalry", UnitData.UnitType.CAVALRY, "Riders"],
 	&"army:infantry": ["squad_infantry", UnitData.UnitType.INFANTRY, "Warriors"],
 	&"army:siege": ["squad_siege", UnitData.UnitType.SIEGE, "Siege"],
 }
@@ -36,7 +36,7 @@ func build() -> void:
 		"accessibility_name": "Hold to run home", "tooltip_text": "Hold: everyone picked runs to the nearest safe town"})
 	# Never gold: when to charge is the player's own idea.
 	add_card(&"army:charge", {"caption": "Charge", "layout": DeckCard.Layout.PAD, "icon": CommandIcons.get_icon("charge"), "visible": false,
-		"accessibility_name": "Charge the nearest enemies", "tooltip_text": "Rested Chevaliers strike hard once, then rest"})
+		"accessibility_name": "Charge the nearest enemies", "tooltip_text": "Rested Riders strike hard once, then rest"})
 	hide()
 
 

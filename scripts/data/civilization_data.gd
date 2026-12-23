@@ -59,7 +59,7 @@ const DEFINITIONS: Dictionary = {
 		"tagline": "Thatched cottages and yew bows",
 		"description": "Warm timber frames and ochre thatch shelter a village green. A bowyer checks a long yew stave while woollen hoods dry by the door. Dusty red cloth and a little rose badge identify the English company.",
 		"strengths": "+20% wood gathering · Resource Camps cost half",
-		"weakness": "Longbows are fragile and must stand still to excel · weaker Horsemen",
+		"weakness": "Longbows are fragile and must stand still to excel · weaker Riders",
 		"signature": "Longbow — archer that digs in when it stands still",
 		"play_style": "Timber & longbow lines",
 		"preview_unit_icon": "res://assets/units/longbow.svg",

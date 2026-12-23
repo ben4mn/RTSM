@@ -5,10 +5,12 @@ extends RefCounted
 const B := BuildingData.BuildingType
 const U := UnitData.UnitType
 const AGES: Array[String] = ["", "Age I", "Age II", "Age III"]
-## One and many of a type, whatever the kingdom calls it.
+## One and many of a type, whatever the kingdom calls it: the only words a
+## player reads for a soldier, but for his held card and his building's bar
+## (UnitData.get_kingdom_name).
 const PLAIN: Dictionary[int, Array] = {
 	U.VILLAGER: ["Villager", "Villagers"], U.SCOUT: ["Scout", "Scouts"], U.TRADER: ["Trader", "Traders"],
-	U.INFANTRY: ["Warrior", "Warriors"], U.ARCHER: ["Archer", "Archers"], U.CAVALRY: ["Horseman", "Horsemen"], U.SIEGE: ["Siege", "Siege"],
+	U.INFANTRY: ["Warrior", "Warriors"], U.ARCHER: ["Archer", "Archers"], U.CAVALRY: ["Rider", "Riders"], U.SIEGE: ["Siege", "Siege"],
 }
 const SHORT_BUILDINGS: Dictionary[int, String] = {
 	B.RESOURCE_CAMP: "Camp", B.ARCHERY_RANGE: "Range", B.SIEGE_WORKSHOP: "Workshop", B.BLACKSMITH: "Smithy",
@@ -21,13 +23,12 @@ static func building(type: int) -> String:
 	return SHORT_BUILDINGS.get(type, BuildingData.get_building_name(type))
 
 
-## The kingdom's own word for the type, without the rank it has reached.
-static func unit(type: int, player: int = 0) -> String:
-	return str(UnitData.get_unit_stats(type, player, 1)["name"])
+static func unit(type: int) -> String:
+	return PLAIN[type][0]
 
 
-static func units(type: int, player: int = 0) -> String:
-	return UnitData.plural_name(unit(type, player))
+static func units(type: int) -> String:
+	return PLAIN[type][1]
 
 
 ## "20 more food and 10 more wood"

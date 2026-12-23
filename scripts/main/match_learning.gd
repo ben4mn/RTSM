@@ -290,7 +290,7 @@ func _choose_lesson(buildings: Array, site_status: Dictionary, attacking_town: b
 			building_type = BuildingData.BuildingType.ARCHERY_RANGE
 			unit_type = UnitData.UnitType.ARCHER
 			var ranged_name: String = UnitData.get_unit_name(unit_type, 0) + "s"
-			text = "Counters · Add %s at an Archery Range. They beat Warriors; Warriors beat cavalry." % ranged_name
+			text = "Counters · Add %s at an Archery Range. They beat Warriors; Warriors beat Riders." % ranged_name
 	else:
 		lesson = "objective"
 		text = _objective_text(site_status)

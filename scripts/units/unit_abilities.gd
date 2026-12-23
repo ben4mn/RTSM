@@ -294,9 +294,9 @@ static func recharge_fraction(units: Array) -> float:
 ## Charge. Returns "" or a short reason for the player.
 static func order_charge(units: Array) -> String:
 	if not has_charge(units):
-		return "Select Chevaliers to charge"
+		return "Select Riders to charge"
 	if not can_charge(units):
-		return "Your Chevaliers are still resting"
+		return "Your Riders are still resting"
 	var started: bool = false
 	for unit: Variant in units:
 		if not _is_rested(unit):
