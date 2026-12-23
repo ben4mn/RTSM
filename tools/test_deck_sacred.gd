@@ -1,0 +1,207 @@
+extends "res://tools/deck_fixture.gd"
+## The Sacred Site from first look to victory: the clock counts for whoever
+## stands in the ring, the chip always says whose it is and what the clock
+## does, and a tap on the chip looks there and nothing else.
+
+const T := UnitData.UnitType
+
+var _site: Node2D
+var _ours: UnitBase
+var _theirs: UnitBase
+
+
+func _init() -> void:
+	speed = 1.0
+
+
+func run_cases() -> void:
+	case_name = "deck_sacred"
+	_site = map.sacred_site
+	_site.process_mode = Node.PROCESS_MODE_DISABLED
+	main.set_process(false)
+	await _test_look()
+	await _test_send()
+	_test_ring()
+	_test_clock()
+	_test_wake()
+	_test_control()
+	_test_chip_size()
+
+
+## One tap, one look: no order, no new pick, and the fog stays.
+func _test_look() -> void:
+	expect(not card(&"field:sacred").is_visible_in_tree(), "the chip is there before the site matters")
+	_site.owning_player = 1
+	_site.state = _site.SiteState.CAPTURED
+	main.deck_orders.refresh()
+	var men: Array[Node2D] = [place(T.INFANTRY, 0, tc.global_position + Vector2(60, 110))]
+	map.selection_mgr.select_many(men)
+	await wait(0.3)
+	var orders: Array[int] = [0]
+	map.selection_mgr.order_given.connect(func(_order: TapRules.Order, _target: Node2D) -> void: orders[0] += 1)
+	var fog: Array = map.fog_of_war.fog_grid.duplicate(true)
+	expect(not map.fog_of_war.is_explored(_site.tile_position), "the site must start behind the fog here")
+	for turn: int in 2:
+		tap(&"field:sacred")
+		expect(map.camera.position.distance_to(_site.global_position) < 0.1, "the chip does not look at the site")
+	expect(map.selection_mgr.selected == men and orders[0] == 0 and men[0].current_state == UnitBase.State.IDLE, "the chip gave an order or changed the pick")
+	expect(map.fog_of_war.fog_grid == fog, "the chip lifted the fog")
+	expect(line() == "Tap the site to send them", "with soldiers picked it says '%s'" % line())
+	remove(men)
+
+
+## Look, tap the site, and the army stands in the ring. The minimap does it too.
+func _test_send() -> void:
+	map.fog_of_war.reveal_all()
+	var men: Array[Node2D] = []
+	for index: int in 5:
+		men.append(place(T.INFANTRY if index < 3 else T.ARCHER, 0, tc.global_position + Vector2(60 + index * 26, 110)))
+	for on_minimap: bool in [false, true]:
+		await look_at_place(tc.global_position)
+		for unit: UnitBase in men:
+			unit.command_stop()
+		tap(&"army:all")
+		await wait(0.2)
+		if on_minimap:
+			var map_panel := deck.panel(&"minimap") as FieldMinimap
+			await drag_card(&"army:all", (deck.geometry["minimap"] as Rect2).position + map_panel.spot_of(_site.global_position))
+		else:
+			tap(&"field:sacred")
+			await frames(2)
+			tap_at(screen_of(_site.global_position))
+		for unit: UnitBase in men:
+			expect(unit.attack_move and unit.move_target.distance_to(_site.global_position) <= _site.get_capture_radius_world(), "minimap %s: a soldier is sent outside the ring" % on_minimap)
+	remove(men)
+
+
+func _test_ring() -> void:
+	_site.owning_player = -1
+	_site.state = _site.SiteState.NEUTRAL
+	_ours = place(T.INFANTRY, 0, _site.global_position)
+	_theirs = place(T.INFANTRY, 1, _site.global_position + Vector2(500, 0))
+	for unit: UnitBase in get_tree().get_nodes_in_group("units"):
+		unit.set_process(false)
+	var radius: float = _site.get_capture_radius_world()
+	_ours.position = _site.global_position + Vector2(radius, 0)
+	expect(_site._count_nearby_players()[0] == 1, "a soldier on the edge of the ring does not count")
+	_ours.position.x += 0.01
+	expect(_site._count_nearby_players()[0] == 0, "a soldier outside the ring counts")
+
+
+## The victory clock, from both sides, and what the chip says to it.
+func _test_clock() -> void:
+	_site.victory_wake_time = 0.0
+	_stand(true, false)
+	_pass(0.2)
+	_says("Taking", "5:00")
+	_pass(30.0)
+	_says("Yours", "5:00")
+	_pass(12.0)
+	_says("Yours", "4:48", 12.0)
+	var gold: int = ResourceManager.get_resource(0, "gold")
+	_stand(false, false)
+	_pass(5.0)
+	_says("Empty", "4:53", 7.0)
+	expect(SacredChip.sentence(_site.get_status(), 0).begins_with("Nobody guards it"), "a tap does not say that nobody guards it")
+	expect(ResourceManager.get_resource(0, "gold") == gold + 10, "an owned site without a guard must go on paying")
+	_stand(true, false)
+	_pass(0.2)
+	_says("Yours", "4:53", 7.2)
+	_stand(true, true)
+	_pass(0.5)
+	_pass(1.0)
+	_says("Fight", "4:54", 6.2)
+	_stand(true, false)
+	_pass(0.2)
+	_pass(0.2)
+	_pass(5.0)
+	_says("Yours", "4:49", 11.2)
+	# They take it over and start with a clock of their own.
+	_stand(true, true)
+	_pass(0.2)
+	_stand(false, true)
+	_pass(0.2)
+	_pass(30.0)
+	_pass(30.0)
+	_says("Theirs", "5:00", 0.0)
+	_pass(2.0)
+	_says("Theirs", "4:58", 2.0)
+	_stand(true, false)
+	_pass(0.5)
+	_says("Taking", "4:59", 1.5)
+	_stand(false, false)
+	_pass(1.0)
+	_says("Theirs", "5:00", 0.5)
+	_stand(true, false)
+	_pass(30.0)
+	_says("Free", "5:00", 0.0)
+	# The last minute is loud, and it never says 0:00 too early.
+	for owner: int in [0, 1]:
+		_site.owning_player = owner
+		_site.state = _site.SiteState.CAPTURED
+		_site.capture_progress = 1.0
+		_site.victory_timer = 240.25
+		_stand(owner == 0, owner == 1)
+		_pass(0.01)
+		_says("Yours" if owner == 0 else "Theirs", "1:00")
+		expect(card(&"field:sacred").look == (DeckCard.Look.GOLD if owner == 0 else DeckCard.Look.ALARM), "the last minute of %d looks like any other" % owner)
+		_pass(59.5)
+		_says("Yours" if owner == 0 else "Theirs", "0:01")
+
+
+## Before it wakes nobody wins by it, whoever stands there.
+func _test_wake() -> void:
+	_site.victory_wake_time = GameManager.game_time + 482.6
+	_site.victory_timer = 0.0
+	for owner: int in [0, 1]:
+		_site.owning_player = owner
+		for state: int in [_site.SiteState.CAPTURED, _site.SiteState.CONTESTED, _site.SiteState.CAPTURING]:
+			_site.state = state
+			_says("Wakes", "8:03")
+	expect(SacredChip.sentence(_site.get_status(), 0).contains("8:03"), "a tap on a sleeping site does not say when it wakes")
+
+
+## In a Control match the site scores without a guard.
+func _test_control() -> void:
+	_site.configure_match_mode(SkirmishData.MatchMode.QUICK_CONTROL)
+	_site.victory_wake_time = 0.0
+	_site.owning_player = 0
+	_site.state = _site.SiteState.CAPTURED
+	_site.capture_progress = 1.0
+	_stand(false, false)
+	var before: float = _site.get_status()["remaining"]
+	_pass(10.0)
+	expect(is_equal_approx(_site.get_status()["remaining"], before - 10.0), "Control does not score without a guard")
+	_says("Yours", SacredChip.clock(before - 10.0))
+	_site.configure_match_mode(SkirmishData.MatchMode.STANDARD)
+
+
+func _test_chip_size() -> void:
+	for size: Vector2 in [Vector2(667, 375), Vector2(844, 390), Vector2(648, 508), Vector2(594, 368)]:
+		deck.apply_layout(Rect2(Vector2.ZERO, size))
+		var chip: DeckCard = card(&"field:sacred")
+		var rect: Rect2 = chip.get_global_rect()
+		expect(rect.size.x >= 47.9 and rect.size.y >= 47.9 and Rect2(Vector2.ZERO, size).encloses(rect), "%s: the chip is %s" % [size, rect])
+		for other: Dictionary in deck.describe():
+			expect(other["id"] == "field:sacred" or not card(other["id"]).get_global_rect().grow(-0.6).intersects(rect), "%s: %s lies on the chip" % [size, other["id"]])
+		for note: String in ["Empty", "Enemy", "Losing", "Wakes"]:
+			expect(DeckCard.FACE.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, DeckCard.TEXT_MIN).x * 0.8 <= rect.size.x - 37.0, "%s: '%s' is cut: %s in %s" % [size, note, DeckCard.FACE.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, DeckCard.TEXT_MIN).x, rect.size.x - 37.0])
+
+
+# --- Helpers ---
+
+func _stand(ours: bool, theirs: bool) -> void:
+	_ours.position = _site.global_position + Vector2(0 if ours else 500, 0)
+	_theirs.position = _site.global_position + Vector2(10 if theirs else 500, 0)
+	_site.set("_census_cooldown", 0.0)
+
+
+func _pass(seconds: float) -> void:
+	_site._process(seconds)
+
+
+func _says(note: String, time: String, held: float = -1.0) -> void:
+	var facts: Dictionary = SacredChip.describe(_site.get_status().merged({"seen": true}))
+	expect(facts["note"] == note and facts["caption"] == time, "%s: the chip should say %s %s, not %s %s" % [_site.get_status()["phase"], note, time, facts["note"], facts["caption"]])
+	expect(held < 0.0 or is_equal_approx(_site.victory_timer, held), "%s: held for %s, not %s" % [note, _site.victory_timer, held])
+	deck.panel(&"sacred").refresh({"field": {"sacred": _site.get_status().merged({"seen": true})}})

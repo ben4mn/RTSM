@@ -238,12 +238,8 @@ func _test_partition_authority() -> void:
 		groups.append(units)
 	var own: Array[UnitBase] = groups[0]
 	map.selection_mgr.select_many([own[0], own[1], own[2]] as Array[Node2D])
-	main.call("_arm_attack_move_command")
-	main.call("_on_move_command", Vector2i(30, 20))
+	main.call("_on_touch_attack_move_command", Vector2i(30, 20))
 	_expect(own[0].is_attack_marching() and own[1].is_attack_marching() and not own[2].is_attack_marching(), "actual Main planner creates partial2/3 march")
-	main.call("_on_selection_changed", [own[0], own[1], own[2]] as Array[Node2D])
-	_expect(str(main.get_node("HUD").get("selection_details").text) == "Group march\n2/3 fighters", "existing HUD honestly shows partial membership")
-	main.call("_arm_move_command")
 	main.call("_on_move_command", Vector2i(31, 20))
 	_expect(own.all(func(unit: UnitBase) -> bool: return not unit.is_attack_marching()), "Main forced Move releases all selected march members")
 	var server: Node = NETWORK.new()

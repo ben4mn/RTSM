@@ -74,7 +74,6 @@ func _run() -> void:
 	worker.command_stop()
 	worker.global_position = _map.tile_to_world(START)
 	_selection.select_single(worker)
-	_main.call("_arm_move_command")
 	_main.call("_on_move_command", GOAL)
 	var issued_path: PackedVector2Array = worker.path.duplicate()
 	_expect(issued_path.has(_map.tile_to_world(GAP)), "Main-issued path did not use the only barrier gap")
@@ -139,8 +138,7 @@ func _test_attack_intent() -> void:
 		for x: int in MapData.MAP_WIDTH:
 			fog.fog_grid[y][x] = MapData.FogState.VISIBLE
 	_selection.select_single(troop)
-	_main.call("_arm_attack_move_command")
-	_main.call("_on_move_command", GOAL)
+	_main.call("_on_touch_attack_move_command", GOAL)
 	var accepted_destination: Vector2 = troop.move_target
 	_expect(troop.attack_move and _routes()[0]["mode"] == "attack", "deliberate attack-move must expose attack-move feedback")
 	troop.command_attack(enemy, false)

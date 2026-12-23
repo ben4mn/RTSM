@@ -94,11 +94,11 @@ func _run() -> void:
 	var occupied: UnitBase = _spawn(Vector2i(30, 30))
 	(_main.get("_player_units")[0] as Array).append(occupied)
 	var arriving: Array[UnitBase] = _group(8, Vector2i(22, 22))
-	_order(arriving, Vector2i(30, 30), "smart", "friendly-occupied-center")
+	_order(arriving, Vector2i(30, 30), "force", "friendly-occupied-center")
 	_check_legal_unique(arriving, Vector2i(30, 30))
 	for unit: UnitBase in arriving:
 		_expect(unit.move_target.distance_to(occupied.global_position) >= PLANNER.FRIENDLY_CLEARANCE_WORLD, "group order must not stack onto an unselected friendly")
-		_expect(not unit.attack_move and bool(unit.get("_force_move_active")), "ordinary military ground tap must preserve passive movement")
+		_expect(not unit.attack_move and bool(unit.get("_force_move_active")), "Move must preserve passive movement")
 	(_main.get("_player_units")[0] as Array).erase(occupied)
 	_clear()
 	_flat()
@@ -109,7 +109,6 @@ func _run() -> void:
 	var queued: UnitBase = _spawn(Vector2i(20, 23))
 	queued.queue_free()
 	_selection.selected.assign([live, dead, hostile, queued])
-	_main.call("_arm_move_command")
 	_main.call("_on_move_command", Vector2i(26, 26))
 	_expect(live.current_state == UnitBase.State.MOVING and live.move_target == _map.tile_to_world(Vector2i(26, 26)), "only live owned unit must consume the nearest slot")
 	_expect(dead.current_state == UnitBase.State.DEAD and hostile.current_state == UnitBase.State.IDLE, "foreign/dead selections must receive no group order")
@@ -164,7 +163,7 @@ func _run() -> void:
 	for failure: String in _failures:
 		push_error("[FAIL] group_order_topology: " + failure)
 	if _failures.is_empty():
-		print("[PASS] group_order_topology: 1/8/20/40 unique legal group slots, solid-footprint/gap/occupied goals, stale ownership filtering, sealed blind fallback, smart/Move/A-Move/Patrol semantics")
+		print("[PASS] group_order_topology: 1/8/20/40 unique legal group slots, solid-footprint/gap/occupied goals, stale ownership filtering, sealed blind fallback, Move/A-Move/Patrol semantics")
 	get_tree().quit(0 if _failures.is_empty() else 1)
 
 func _flat() -> void:
@@ -193,14 +192,10 @@ func _order(units: Array[UnitBase], target: Vector2i, mode: String, name: String
 	for unit: UnitBase in units:
 		selection.append(unit)
 	_selection.select_many(selection)
-	if mode == "force":
-		_main.call("_arm_move_command")
-	elif mode == "attack":
-		_main.call("_arm_attack_move_command")
-	elif mode == "patrol":
+	if mode == "patrol":
 		_main.call("_arm_patrol_command")
 	var started: int = Time.get_ticks_usec()
-	_main.call("_on_move_command", target)
+	_main.call("_on_touch_attack_move_command" if mode == "attack" else "_on_move_command", target)
 	var elapsed: int = Time.get_ticks_usec() - started
 	var destinations: Array[String] = []
 	for unit: UnitBase in units:

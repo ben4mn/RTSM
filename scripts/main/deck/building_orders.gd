@@ -177,6 +177,11 @@ func _act(action: Dictionary) -> void:
 
 func _carry_out(action: Dictionary, research: String) -> void:
 	var building: BuildingBase = _picked
+	if action["id"] == Garrison.ACTION_BELL:
+		# The same place rings and calls back: a double tap must not do both.
+		Garrison.request_bell(main, building, action["active"])
+		deck.card(SPECIAL).ignore_presses(Garrison.BELL_REPEAT_MSEC)
+		return
 	main._on_building_action_requested(building, action["id"])
 	if not research.is_empty():
 		if building.research_id == research or NetworkSession.is_client():
