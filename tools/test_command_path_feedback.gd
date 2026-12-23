@@ -74,7 +74,6 @@ func _run() -> void:
 	worker.command_stop()
 	worker.global_position = _map.tile_to_world(START)
 	_selection.select_single(worker)
-	_main.call("_arm_move_command")
 	_main.call("_on_move_command", GOAL)
 	var issued_path: PackedVector2Array = worker.path.duplicate()
 	_expect(issued_path.has(_map.tile_to_world(GAP)), "Main-issued path did not use the only barrier gap")
