@@ -65,9 +65,10 @@ func refresh(snapshot: Dictionary) -> void:
 		var card: DeckCard = cards[id]
 		card.caption = row["who"]
 		card.note = row["effect"]
-		card.cost = row["cost"]
+		var running: bool = row["progress"] >= 0.0
+		card.cost = {} if running else row["cost"]
 		card.missing = row["missing"]
-		card.need = row["need"]
+		card.need = "%d s" % row["left"] if running else row["need"]
 		card.progress = row["progress"]
 		card.look = DeckCard.Look.GREY if row["need"] != "" else DeckCard.Look.NORMAL
 		card.accessibility_name = "%s %s" % [row["who"], row["effect"]]

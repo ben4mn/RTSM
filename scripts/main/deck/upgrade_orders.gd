@@ -95,7 +95,7 @@ func _age_up() -> void:
 # --- Upgrades ---
 
 ## What can be bought now, then what waits for a building or an age:
-## [{"id", "who", "effect", "cost", "missing", "need", "progress"}]
+## [{"id", "who", "effect", "cost", "missing", "need", "progress", "left"}]
 func _describe_all() -> Array[Dictionary]:
 	var age: int = GameManager.get_player_age(PLAYER)
 	var have: Dictionary[int, bool] = {}
@@ -120,7 +120,8 @@ func _describe_all() -> Array[Dictionary]:
 			need = UpgradeText.BUILDINGS[int(definition["building_type"])]
 		var words: Array[String] = UpgradeText.short_effect(definition, PLAYER)
 		(open if need.is_empty() else waiting).append({"id": id, "who": words[0], "effect": words[1], "cost": definition["cost"], "need": need,
-			"missing": ResourceManager.get_missing_resources(PLAYER, definition["cost"]), "progress": running.get(id, -1.0)})
+			"missing": ResourceManager.get_missing_resources(PLAYER, definition["cost"]), "progress": running.get(id, -1.0),
+			"left": ceili(float(definition["time"]) * (1.0 - running.get(id, 0.0)))})
 	return open + waiting
 
 

@@ -198,6 +198,7 @@ func _test_age_and_upgrades() -> void:
 	_expect(GameManager.get_age_up_state(0).is_empty() and ResourceManager.get_resource(0, "food") == 900, "Undo gives the price back")
 	_tap(&"upgrades:loom")
 	_expect(GameManager.find_researching_building(0, "loom") != null and _card(&"upgrades:loom").progress >= 0.0, "Loom runs")
+	_expect(_card(&"upgrades:loom").cost.is_empty() and _card(&"upgrades:loom").need.ends_with(" s"), "and shows its time, not its price: %s" % _card(&"upgrades:loom").need)
 	_deck.undo.pop()
 	_expect(GameManager.find_researching_building(0, "loom") == null and ResourceManager.get_resource(0, "gold") == 900, "and can be undone")
 	_tap(&"town:age")
