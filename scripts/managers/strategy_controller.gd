@@ -324,8 +324,6 @@ func _refresh(periodic: bool = false) -> void:
 	var snapshot: Dictionary = {"traders": traders.size(), "waiting_traders": waiting_traders, "has_trade": has_trade, "workers": workers, "military": military, "fighters": fighters, "producers": producers, "population_text": population_text, "groups": groups, "group_icons": group_icons, "group_has_buildings": group_has_buildings, "selection_count": selection_count, "selected_military": selected_military, "selected_fighters": selected_fighters, "economy": economy, "economy_facts": economy_facts, "battle_lesson": battle_lesson, "food_attention_ready": _update_food_attention(own_workers.size(), int(workers.food), int(workers.recovering)), "food_low_attention_ready": _update_food_low_attention(economy, int(workers.recovering)), "can_plan_farm": available_builders > 0 and farm_missing.is_empty(), "farm_blocker": farm_blocker, "can_plan_barracks": available_builders > 0 and barracks_missing.is_empty(), "barracks_blocker": barracks_blocker}
 	economy_status = {"attention": economy["attention"], "no_food": snapshot["food_attention_ready"], "food_low": snapshot["food_low_attention_ready"]}
 	_overview.update_snapshot(snapshot, periodic)  # periodic + closed sheet: rail badges only (E2 perf)
-	if is_instance_valid(_hud) and _hud.has_method("update_battle_lesson"):
-		_hud.call("update_battle_lesson", battle_lesson)
 	if PerfProbe.on: PerfProbe.add(&"strategy.update_snapshot", _pq)
 
 

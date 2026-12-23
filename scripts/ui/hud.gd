@@ -44,7 +44,6 @@ signal pause_requested()
 signal resume_requested()
 signal quit_to_menu_requested()
 signal guidance_dismissed()
-signal match_learning_requested()
 signal problem_report_requested()
 signal world_context_close_requested()
 signal secondary_surface_changed(surface: String)
@@ -336,7 +335,6 @@ var _primary_action_building_type: int = -1
 var _early_game_ui_active: bool = false
 var _guided_military_shortcuts_visible: bool = false
 var _match_learning_active: bool = false
-var _match_learning_button: Button = null
 var _pending_military_shortcut: bool = false
 var _focus_pulse_time: float = 0.0
 var _next_touch_diagnostics_refresh_msec: int = 0
@@ -1079,21 +1077,12 @@ func _create_pause_overlay() -> void:
 			settings.connect("closed", _hide_web_tools_while_paused)
 	)
 	utility_row.add_child(sound_btn)
-	var guide_btn := _pause_tool("FieldGuideButton", "info", "Field guide: learn icons, orders and resource costs", "Guide")
+	var guide_btn := _pause_tool("FieldGuideButton", "info", "Guide: how to play", "Guide")
 	guide_btn.pressed.connect(func() -> void: _set_secondary_surface(SecondarySurface.HELP))
 	utility_row.add_child(guide_btn)
 	var report_btn := _pause_tool("ReportProblemButton", "queue", "Report a problem", "Report")
 	report_btn.pressed.connect(func() -> void: problem_report_requested.emit())
 	utility_row.add_child(report_btn)
-	# Lessons is the fourth round tool rather than a lone row of its own; its
-	# pressed (lit) state says lessons are on.
-	_match_learning_button = _pause_tool("MatchLearningButton", "age_up", "Battle lessons", "Lessons")
-	_match_learning_button.toggle_mode = true
-	_match_learning_button.set_pressed_no_signal(_match_learning_active)
-	_match_learning_button.pressed.connect(func() -> void: match_learning_requested.emit())
-	utility_row.add_child(_match_learning_button)
-	_match_learning_button.visible = not online
-	_refresh_match_learning_button()
 	var departure_row := HBoxContainer.new()
 	departure_row.name = "DepartureRow"
 	departure_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -1208,15 +1197,6 @@ func _pause_tool(node_name: String, icon: String, accessible: String, caption: S
 	button.add_theme_font_size_override("font_size", 11)
 	FieldStyle.soften(button, 18, true)
 	return button
-
-
-func _refresh_match_learning_button() -> void:
-	if not is_instance_valid(_match_learning_button):
-		return
-	_match_learning_button.set_pressed_no_signal(_match_learning_active)
-	_match_learning_button.text = "Lessons on" if _match_learning_active else "Lessons"
-	_match_learning_button.tooltip_text = "Stop battle lessons" if _match_learning_active else "Learn full match: tips through the whole battle"
-	_match_learning_button.accessibility_name = _match_learning_button.tooltip_text
 
 
 func _layout_pause_menu(viewport_size: Vector2, safe_area: Rect2) -> void:
@@ -2779,7 +2759,6 @@ func _refresh_touch_target_diagnostics() -> void:
 		var quit_btn: Control = _pause_overlay.get_node_or_null("PauseMenu/DepartureRow/QuitButton")
 		diag["pause_menu_resume"] = _control_touch_diag(resume_btn, "pause_menu_resume")
 		diag["pause_menu_quit"] = _control_touch_diag(quit_btn, "pause_menu_quit")
-		diag["pause_menu_learning"] = _control_touch_diag(_match_learning_button, "pause_menu_learning")
 	touch_target_diagnostics = diag
 
 
@@ -2838,7 +2817,6 @@ func set_match_learning_active(active: bool) -> void:
 	if _guidance_dismiss_button:
 		_guidance_dismiss_button.visible = active or _early_game_ui_active
 		_guidance_dismiss_button.tooltip_text = "Stop battle lessons" if active else "End guided opener"
-	_refresh_match_learning_button()
 	_queue_mobile_layout_refresh()
 
 
@@ -5401,11 +5379,10 @@ func _create_hotkey_panel() -> void:
 	vbox.add_theme_constant_override("separation", 2)
 
 	var title := Label.new()
-	title.text = "Field guide"
+	title.text = "Guide"
 	KingdomTheme.apply_heading(title, 20)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vbox.add_child(title)
-	# Ordinary tap-access rows teach symbols without a hover or long press.
 	for entry: Array in preload("res://scripts/ui/field_guide.gd").entries():
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
@@ -5419,16 +5396,20 @@ func _create_hotkey_panel() -> void:
 		glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(glyph)
 		var explanation := Label.new()
-		explanation.text = "%s — %s" % [entry[1], entry[2]]
+		explanation.text = "%s\n%s" % [entry[1], entry[2]]
 		explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		explanation.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		explanation.add_theme_font_size_override("font_size", 13)
 		row.add_child(explanation)
 		vbox.add_child(row)
+	var keyboard := VBoxContainer.new()
+	keyboard.name = "Keyboard"
+	keyboard.visible = not DisplayServer.is_touchscreen_available()
+	vbox.add_child(keyboard)
 	var keyboard_heading := Label.new()
 	keyboard_heading.text = "Keyboard shortcuts [F2]"
 	KingdomTheme.apply_eyebrow(keyboard_heading)
-	vbox.add_child(keyboard_heading)
+	keyboard.add_child(keyboard_heading)
 
 	var hotkeys: Array = [
 		["Q", "Train unit (from selected building)"],
@@ -5462,7 +5443,7 @@ func _create_hotkey_panel() -> void:
 		desc_lbl.text = pair[1]
 		desc_lbl.add_theme_font_size_override("font_size", 13)
 		hbox.add_child(desc_lbl)
-		vbox.add_child(hbox)
+		keyboard.add_child(hbox)
 
 	var outer := VBoxContainer.new()
 	var guide_header := HBoxContainer.new()
@@ -5480,11 +5461,6 @@ func _create_hotkey_panel() -> void:
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.mouse_force_pass_scroll_events = false
 	outer.add_child(scroll)
-	var hold_help := Label.new()
-	hold_help.text = "Hold recruitment to queue; release to stop. Hold Age Up for requirements.\nHold More, slide to preview, release to choose.\nReturn to the center or outside to cancel.\nInfo opens these explanations by tapping.\nDisable hold shortcuts in Settings."
-	hold_help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	hold_help.add_theme_font_size_override("font_size", 12)
-	vbox.add_child(hold_help)
 	scroll.add_child(vbox)
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hotkey_panel.add_child(outer)

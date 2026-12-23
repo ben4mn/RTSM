@@ -137,6 +137,15 @@ func _hint(free: bool) -> String:
 	return ""
 
 
+## "3 cutters" while a Camp would save a crew a long walk and can be paid, or "".
+func long_walkers() -> String:
+	if deck.bar_name != &"build":
+		_plan = sites.camp_plan()
+	if not _plan_is_news() or _plan["kind"] != "beside" or not ResourceManager.can_afford(0, BuildingData.get_building_cost(B.RESOURCE_CAMP, 0)):
+		return ""
+	return _crew_name(_plan)
+
+
 ## A tap serves a lone worker too, but nobody is told to pay a Camp for one.
 func _plan_is_news() -> bool:
 	return not _plan.is_empty() and (_plan["crew"] as Array).size() > 1 and (_plan["kind"] != "beside" or _plan["glows"])

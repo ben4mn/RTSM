@@ -140,42 +140,12 @@ const GROUP_DOUBLE_TAP_TIME: float = 0.35
 var _sacred_site_victory_notified: bool = false
 var _sacred_march_roster: Dictionary = {}
 
-# --- Early game hints ---
-enum GuidedOpeningStage {
-	GATHER_FOOD,
-	BUILD_HOUSE,
-	TRAIN_SCOUT,
-	MOVE_MILITARY,
-	FREE_PLAY,
-}
-
-var _hint_timer: float = 0.0
-var _hints_shown: int = 0
+# --- The guided start (GuidedStart leads it, the save keeps it) ---
 var _guided_opening_active: bool = true
-var _guided_stage: GuidedOpeningStage = GuidedOpeningStage.GATHER_FOOD
-const HINTS: Array = [
-	{"time": 42.0, "text": "Drag to pan. Tap the minimap to jump.", "color": Color(0.7, 0.8, 1.0)},
-	{"time": 105.0, "context": "scout", "text": "Train a Scout to explore fast.", "color": Color(0.7, 0.8, 1.0)},
-	{"time": 122.0, "context": "sheep", "text": "Sheep follow the Scout that finds them. Lead them home.", "color": Color(0.80, 0.92, 0.70)},
-	{"time": 150.0, "context": "research", "text": "Every building has research. Try Loom at the Town Center.", "color": Color(0.5, 0.8, 1.0)},
-	{"time": 180.0, "context": "sacred", "text": "Hold the central Sacred Site to win, or raze their Town Center.", "color": Color(0.85, 0.7, 1.0)},
-	{"time": 215.0, "context": "bell", "text": "Raided? Ring the town bell at the Town Center.", "color": Color(0.95, 0.86, 0.56)},
-	{"time": 250.0, "context": "repair", "text": "Villagers repair: select them, tap a damaged building.", "color": Color(0.7, 0.8, 1.0)},
-]
-var _milestone_first_house: bool = false
-var _milestone_first_military_building: bool = false
-var _milestone_first_age_up: bool = false
-var _opening_gather_complete: bool = false
-var _opening_house_complete: bool = false
-var _opening_scout_queued: bool = false
-var _opening_military_move_complete: bool = false
-var _guidance_dismissed_in_match: bool = false
+var _guided_stage: int = GuidedStart.Stage.GATHER_FOOD
 var _pause_open_count: int = 0
 var _last_invalid_placement_reason: String = ""
 var _invalid_placement_count: int = 0
-var _first_session_hint_text: String = ""
-var _first_session_focus_target: String = ""
-var _first_session_hint_emphasis: bool = false
 var _production_tick_counter: int = 0
 var _production_active_queue_count: int = 0
 var _production_latest_progress: float = 0.0
@@ -193,7 +163,6 @@ const MATCH_LEARNING_SCRIPT := preload("res://scripts/main/match_learning.gd")
 const BATTLE_RECEIPTS_SCRIPT := preload("res://scripts/main/battle_receipts.gd")
 var _match_learning: RefCounted = MATCH_LEARNING_SCRIPT.new()
 var _battle_receipts: RefCounted = BATTLE_RECEIPTS_SCRIPT.new()
-@export var match_learning_diagnostics: Dictionary = {}
 
 # --- First-session telemetry (read via MCP node.get_properties on /root/Main) ---
 @export var first_session_diagnostics: Dictionary = {}
@@ -441,56 +410,6 @@ func _update_balance_snapshot() -> void:
 	balance_ai_sacred_control_seconds = _sacred_control_seconds[ai_id]
 
 
-func _guided_stage_name(stage: int = -1) -> String:
-	var stage_value: int = _guided_stage if stage < 0 else stage
-	match stage_value:
-		GuidedOpeningStage.GATHER_FOOD:
-			return "gather_food"
-		GuidedOpeningStage.BUILD_HOUSE:
-			return "build_house"
-		GuidedOpeningStage.TRAIN_SCOUT:
-			return "train_scout"
-		GuidedOpeningStage.MOVE_MILITARY:
-			return "move_military"
-		GuidedOpeningStage.FREE_PLAY:
-			return "free_play"
-	return "unknown"
-
-
-func _apply_primary_guidance(
-	text: String,
-	focus_target: String = "",
-	unit_type: int = -1,
-	building_type: int = -1,
-	emphasis: bool = true
-) -> void:
-	_first_session_hint_text = text.strip_edges()
-	_first_session_focus_target = focus_target
-	_first_session_hint_emphasis = emphasis
-	hud.set_primary_action(text, focus_target, unit_type, building_type, emphasis)
-	_refresh_first_session_diagnostics()
-
-
-func _apply_progression_guidance(text: String, emphasis: bool = false) -> void:
-	_first_session_hint_text = text.strip_edges()
-	_first_session_focus_target = ""
-	_first_session_hint_emphasis = emphasis
-	hud.clear_primary_action()
-	hud.set_progression_hint(text, emphasis)
-	_refresh_first_session_diagnostics()
-
-
-func _clear_guidance_state() -> void:
-	_first_session_hint_text = ""
-	_first_session_focus_target = ""
-	_first_session_hint_emphasis = false
-	hud.clear_primary_action()
-	hud.set_progression_hint("")
-	if _build_menu and _build_menu.has_method("set_recommended_building"):
-		_build_menu.call("set_recommended_building", -1)
-	_refresh_first_session_diagnostics()
-
-
 func _refresh_first_session_diagnostics() -> void:
 	# MCP/editor evidence only. Keep the production build's hot paths free of
 	# diagnostic collection and path-string allocation.
@@ -509,14 +428,6 @@ func _refresh_first_session_diagnostics() -> void:
 		"guided_opening_enabled": bool(GameManager.guided_opening_enabled),
 		"guided_opening_active": _guided_opening_active,
 		"guided_stage": _guided_stage,
-		"guided_stage_name": _guided_stage_name(),
-		"gather_complete": _opening_gather_complete,
-		"house_complete": _opening_house_complete,
-		"scout_queued": _opening_scout_queued,
-		"military_move_complete": _opening_military_move_complete,
-		# Moving the starting Scout completes the guide without a recruitment.
-		"opening_loop_complete": _opening_gather_complete and _opening_house_complete and _opening_military_move_complete,
-		"guidance_dismissed": _guidance_dismissed_in_match,
 		"military_count": military_count,
 		"fighter_count": fighter_count,
 		"pause_open_count": _pause_open_count,
@@ -526,9 +437,6 @@ func _refresh_first_session_diagnostics() -> void:
 		"placement_cancel_visible": hud != null and hud.is_placement_cancel_visible(),
 		"last_invalid_placement_reason": _last_invalid_placement_reason,
 		"invalid_placement_count": _invalid_placement_count,
-		"guidance_hint_text": _first_session_hint_text,
-		"guidance_focus_target": _first_session_focus_target,
-		"guidance_emphasis": _first_session_hint_emphasis,
 		"production_tick_counter": _production_tick_counter,
 		"production_active_queue_count": _production_active_queue_count,
 		"production_latest_progress": _production_latest_progress,
@@ -576,19 +484,11 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 	_sacred_last_remaining = -1.0
 	_match_learning = MATCH_LEARNING_SCRIPT.new()
 	_battle_receipts = BATTLE_RECEIPTS_SCRIPT.new()
-	match_learning_diagnostics = {}
 	_guided_opening_active = bool(GameManager.guided_opening_enabled) and not NetworkSession.is_network_match()
-	_guided_stage = GuidedOpeningStage.GATHER_FOOD
-	_opening_gather_complete = false
-	_opening_house_complete = false
-	_opening_scout_queued = false
-	_opening_military_move_complete = false
+	_guided_stage = GuidedStart.Stage.GATHER_FOOD
 	_pause_open_count = 0
 	_last_invalid_placement_reason = ""
 	_invalid_placement_count = 0
-	_first_session_hint_text = ""
-	_first_session_focus_target = ""
-	_first_session_hint_emphasis = false
 	_production_tick_counter = 0
 	_production_active_queue_count = 0
 	_production_latest_progress = 0.0
@@ -668,11 +568,7 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 	hud.refresh_match_state()
 	_refresh_hud_resources(0)
 	_update_population_display()
-	_milestone_first_house = false
-	_milestone_first_military_building = false
-	_milestone_first_age_up = false
 	_refresh_first_session_diagnostics()
-	if not restoring_solo: _bootstrap_opening_guidance()
 	NetworkSession.attach_match(self)
 	SoloSave.attach_match(self)
 	DEV_HOOKS.attach(self)  # Inert outside localhost ?dev=1 sessions.
@@ -700,55 +596,6 @@ func _frame_starting_economy(player_spawn: Vector2, camera_revision: int) -> voi
 	game_map.camera.force_update_scroll()
 
 
-func _bootstrap_opening_guidance() -> void:
-	hud.set_early_game_ui_state(_guided_opening_active)
-	hud.set_guided_military_shortcuts_visible(false)
-	hud.set_pending_military_shortcut(false)
-	if _guided_opening_active:
-		call_deferred("_update_progression_hint")
-	else:
-		_clear_guidance_state()
-		_update_progression_hint()
-
-
-func _set_guided_stage(new_stage: GuidedOpeningStage) -> void:
-	if _guided_stage == new_stage:
-		return
-	_guided_stage = new_stage
-	hud.set_guided_military_shortcuts_visible(new_stage == GuidedOpeningStage.MOVE_MILITARY)
-	hud.set_pending_military_shortcut(false)
-	match new_stage:
-		GuidedOpeningStage.BUILD_HOUSE:
-			_show_guided_toast("Gathering · next, a House")
-		GuidedOpeningStage.TRAIN_SCOUT:
-			_show_guided_toast("House placed · next, a Scout")
-			call_deferred("_select_town_center")
-		GuidedOpeningStage.MOVE_MILITARY:
-			_show_guided_toast("Scout ready · send it out" if _has_living_scout(0) else "Objective complete: Scout queued. Next: move it onto the map.")
-		GuidedOpeningStage.FREE_PLAY:
-			_guided_opening_active = false
-			hud.set_early_game_ui_state(false)
-			hud.set_guided_military_shortcuts_visible(false)
-			hud.set_pending_military_shortcut(false)
-			_clear_guidance_state()
-			hud.show_hint(
-				"Opening complete. Tap for optional army, counter, recovery and Sacred lessons. Also available in Pause.",
-				Color(0.68, 0.86, 1.0),
-				12.0,
-				_start_match_learning
-			)
-	_refresh_first_session_diagnostics()
-	_update_progression_hint()
-
-
-## A guided-step toast says what the lesson banner already says; show it only
-## when that banner is not on screen, so one instruction appears at a time.
-func _show_guided_toast(text: String) -> void:
-	if hud.is_guidance_on_screen():
-		return
-	hud.show_notification(text, Color(0.95, 0.86, 0.42))
-
-
 func _on_age_advanced_for_summary(player_id: int, new_age: int) -> void:
 	if player_id < 0 or player_id >= _age_reached_at.size():
 		return
@@ -765,57 +612,6 @@ func _has_player_building_started(player_id: int, building_type: int) -> bool:
 		if building.state == BuildingBase.State.DESTROYED:
 			continue
 		if building.building_type == building_type:
-			return true
-	return false
-
-
-func _has_queued_unit(building_type: int, unit_type: int) -> bool:
-	for building in _player_buildings[0]:
-		if not is_instance_valid(building):
-			continue
-		if building.building_type != building_type:
-			continue
-		var pq: Node = building.get_production_queue()
-		if pq == null or not pq.has_method("get_queue_info"):
-			continue
-		for item in pq.get_queue_info():
-			if item is Dictionary and int(item.get("unit_type", -1)) == unit_type:
-				return true
-	return false
-
-
-func _refresh_guided_opening_stage() -> void:
-	if not _guided_opening_active:
-		if not OS.has_feature("production"):
-			_refresh_first_session_diagnostics()
-		return
-	match _guided_stage:
-		GuidedOpeningStage.GATHER_FOOD:
-			# Starting workers already herd the flock, so the first lesson is
-			# growing the economy: a queued Villager (or a food order) completes it.
-			if _opening_gather_complete or _has_queued_unit(BuildingData.BuildingType.TOWN_CENTER, UnitData.UnitType.VILLAGER):
-				_opening_gather_complete = true
-				_set_guided_stage(GuidedOpeningStage.BUILD_HOUSE)
-		GuidedOpeningStage.BUILD_HOUSE:
-			if _opening_house_complete or _has_player_building_started(0, BuildingData.BuildingType.HOUSE):
-				_opening_house_complete = true
-				_set_guided_stage(GuidedOpeningStage.MOVE_MILITARY if _has_living_scout(0) else GuidedOpeningStage.TRAIN_SCOUT)
-		GuidedOpeningStage.TRAIN_SCOUT:
-			if _has_living_scout(0) or _opening_scout_queued or _has_queued_unit(BuildingData.BuildingType.TOWN_CENTER, UnitData.UnitType.SCOUT):
-				_opening_scout_queued = true
-				_set_guided_stage(GuidedOpeningStage.MOVE_MILITARY)
-		GuidedOpeningStage.MOVE_MILITARY:
-			if _opening_military_move_complete:
-				_set_guided_stage(GuidedOpeningStage.FREE_PLAY)
-			elif not _has_living_scout(0) and not _has_queued_unit(BuildingData.BuildingType.TOWN_CENTER, UnitData.UnitType.SCOUT):
-				_opening_scout_queued = false
-				_set_guided_stage(GuidedOpeningStage.TRAIN_SCOUT)
-	_refresh_first_session_diagnostics()
-
-
-func _has_living_scout(player_id: int) -> bool:
-	for unit: UnitBase in _player_units[player_id]:
-		if is_instance_valid(unit) and not unit.is_queued_for_deletion() and unit.unit_type == UnitData.UnitType.SCOUT and unit.current_state != UnitBase.State.DEAD and unit.hp > 0.0:
 			return true
 	return false
 
@@ -843,10 +639,6 @@ func _on_sacred_site_captured(player_id: int) -> void:
 	var standard := GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD
 	var early: bool = game_map.sacred_site.victory_wake_remaining() > 0.0
 	if player_id == 0:
-		# The lesson and accessible clock already cover income and scoring,
-		# including reclaims after a brief contest.
-		if standard and _match_learning.active and not NetworkSession.is_network_match():
-			return
 		var claim := "Sacred claimed. Keep a fighter in the ring · %s to win." if standard else "Sacred Site secured! Hold %s more to win."
 		if early:
 			claim = "Sacred claimed. Earn gold while the clock is closed."
@@ -884,8 +676,6 @@ func _on_sacred_site_timer_tick(player_id: int, remaining: float, total: float) 
 		var standard := GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD
 		if player_id == 0:
 			var warning := "Sacred victory is close. Keep a fighter in the ring." if standard else "Sacred victory is close. Hold the site."
-			if standard and _match_learning.active and not NetworkSession.is_network_match():
-				warning = "Sacred victory · Final minute"
 			hud.show_sacred_notice(warning, Color(0.9, 0.8, 0.2))
 		else:
 			hud.show_sacred_notice("Enemy near Sacred victory. Enter the ring to contest.", Color(1.0, 0.3, 0.2), _on_sacred_site_pressed)
@@ -1026,15 +816,7 @@ func _dispatch_fall_back(home_id: int) -> int:
 	if not exit_tile.valid:
 		return 0
 	_move_command_armed = true
-	var sent := _on_move_command(exit_tile.tile)
-	if sent > 0 and _match_learning.active and GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD and not NetworkSession.is_network_match():
-		# Move also acknowledges fighters already settled in their town slots.
-		for fighter: UnitBase in selection.selected:
-			if fighter.global_position.distance_to(fighter.move_target) > GROUP_ORDER_PLANNER.SETTLED_SLOT_RADIUS_WORLD:
-				_match_learning.observe_fall_back()
-				_update_progression_hint()
-				break
-	return sent
+	return _on_move_command(exit_tile.tile)
 
 
 # =========================================================================
@@ -1191,8 +973,6 @@ func _on_resume_requested() -> void:
 		return
 	GameManager.set_paused(false)
 	_sync_hud_modal_state()
-	if _match_learning.active:
-		_update_progression_hint()
 	_refresh_first_session_diagnostics()
 
 
@@ -1593,7 +1373,6 @@ func _select_town_center() -> void:
 		game_map.selection_mgr.select_single(_player_town_center)
 		game_map.camera.position = _get_initial_camera_focus(_player_town_center.global_position)
 		game_map._clamp_camera()
-		_update_progression_hint()
 		return
 	for building in _player_buildings[0]:
 		if is_instance_valid(building) and building.building_type == BuildingData.BuildingType.TOWN_CENTER:
@@ -1602,7 +1381,6 @@ func _select_town_center() -> void:
 			game_map.selection_mgr.select_single(building)
 			game_map.camera.position = _get_initial_camera_focus(building.global_position)
 			game_map._clamp_camera()
-			_update_progression_hint()
 			return
 
 
@@ -1855,7 +1633,7 @@ func _on_unit_trained(unit_type: int, player_id: int, source_queue: ProductionQu
 		return
 	_update_population_display()
 	if player_id == 0:
-		_match_learning.observe_training(unit, GameManager.game_time)
+		_match_learning.observe_training(unit)
 	_stats[player_id]["units_trained"] += 1
 	if unit_type != UnitData.UnitType.VILLAGER:
 		_stats[player_id]["army_trained"] += 1
@@ -1876,18 +1654,6 @@ func _on_unit_trained(unit_type: int, player_id: int, source_queue: ProductionQu
 		_update_idle_villager_count()
 		_on_selection_changed(game_map.selection_mgr.selected)
 		AudioManager.play_sfx("unit_trained")
-		if (
-			unit != null
-			and unit_type == UnitData.UnitType.SCOUT
-			and _guided_opening_active
-			and _guided_stage == GuidedOpeningStage.MOVE_MILITARY
-		):
-			game_map.selection_mgr.select_single(unit)
-			game_map.note_camera_interaction()
-			game_map.camera.position = unit.global_position
-			game_map.camera.reset_smoothing()
-			_show_guided_toast("Scout ready · tap ground to explore")
-			_update_progression_hint()
 		# Auto-assign new villagers to gather the most needed resource
 		if unit and unit_type == UnitData.UnitType.VILLAGER and use_default_villager_assignment:
 			_auto_assign_new_villager(unit)
@@ -2088,8 +1854,6 @@ func _on_unit_died(unit: UnitBase, player_id: int) -> void:
 
 func _on_resource_deposited(_resource_type: String, amount: int, player_id: int = 0) -> void:
 	_stats[player_id]["resources_gathered"] += amount
-	if player_id == 0:
-		_match_learning.observe_deposit(_resource_type, amount)
 
 
 func _auto_assign_new_villager(villager: UnitBase) -> void:
@@ -2122,7 +1886,6 @@ func _auto_assign_new_villager(villager: UnitBase) -> void:
 func _on_player_unit_damaged(unit: UnitBase, _hp_loss: float) -> void:
 	if unit.get("wildlife_hit") == true:
 		return  # A boar bite is not a raid; WildlifeDirector warns about the boar.
-	_match_learning.observe_damage(unit, GameManager.game_time)
 	_show_under_attack_alert(UnitData.get_unit_name(unit.unit_type, unit.player_owner), unit.global_position)
 	if unit is Villager:
 		home_attacked.emit(unit.global_position)
@@ -2157,7 +1920,6 @@ func _show_under_attack_alert(target_name: String, world_position: Vector2) -> v
 	if is_instance_valid(_battlefield_feedback):
 		if bool(_battlefield_feedback.call("report_attack", target_name, world_position)):
 			AudioManager.play_sfx("under_attack")
-
 
 
 # =========================================================================
@@ -2219,21 +1981,6 @@ func _on_building_constructed(building: BuildingBase, player_id: int) -> void:
 	_stats[player_id]["buildings_built"] += 1
 	if player_id == 0:
 		AudioManager.play_sfx("building_complete")
-		# Routine completions are told by the sound and the building itself; no
-		# toast. The first House milestone yields to the guided banner, which
-		# already narrates that step.
-		if building.building_type == BuildingData.BuildingType.HOUSE and not _milestone_first_house:
-			_milestone_first_house = true
-			if not hud.is_guidance_on_screen():
-				hud.show_hint("Milestone: First House complete.")
-		if building.building_type in [
-			BuildingData.BuildingType.BARRACKS,
-			BuildingData.BuildingType.ARCHERY_RANGE,
-			BuildingData.BuildingType.STABLE,
-		] and not _milestone_first_military_building:
-			_milestone_first_military_building = true
-		_refresh_guided_opening_stage()
-		_update_progression_hint()
 
 
 func _on_building_destroyed(building: BuildingBase, player_id: int, tile_pos: Vector2i) -> void:
@@ -2332,19 +2079,16 @@ func _on_selection_changed(selected_units: Array[Node2D]) -> void:
 	if selected_units.is_empty():
 		_clear_armed_unit_commands(false)
 		hud.clear_selection()
-		_update_progression_hint()
 		return
 
 	var first: Node2D = selected_units[0]
 	if first.is_in_group("sacred_sites"):
 		_clear_armed_unit_commands(false)
 		hud.show_sacred_site_selection(first.get_status())
-		_update_progression_hint()
 		return
 	if first is WildlifeNode:  # Workstream A: animals describe themselves.
 		_clear_armed_unit_commands(false)
 		WildlifeDirector.show_selection(hud, first as WildlifeNode)
-		_update_progression_hint()
 		return
 	if first is ResourceNode:
 		_clear_armed_unit_commands(false)
@@ -2352,7 +2096,6 @@ func _on_selection_changed(selected_units: Array[Node2D]) -> void:
 		var type_name: String = r.resource_type.capitalize()
 		var pct: int = int(float(r.remaining) / float(r.total_amount) * 100.0)
 		hud.show_resource_info(type_name, r.remaining, r.total_amount, pct)
-		_update_progression_hint()
 		return
 	if first is UnitBase:
 		var u: UnitBase = first as UnitBase
@@ -2450,7 +2193,6 @@ func _on_selection_changed(selected_units: Array[Node2D]) -> void:
 				queue_info = pq.get_queue_info()
 			trainable_units = b.trainable_units
 		hud.show_building_selection(b.building_name, b.hp, b.max_hp, queue_info, trainable_units, b)
-	_update_progression_hint()
 
 
 func _set_production_rally(building: BuildingBase, target_tile: Vector2i, show_feedback: bool = true) -> bool:
@@ -2646,9 +2388,6 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 		return 0
 	if issue_patrol and not has_military:
 		issue_patrol = false
-	if has_military and _guided_opening_active and _guided_stage == GuidedOpeningStage.MOVE_MILITARY:
-		_opening_military_move_complete = true
-		call_deferred("_refresh_guided_opening_stage")
 
 	var worker_before: Array[Dictionary] = []
 	if issue_force_move: worker_before = _worker_order_undo.capture(0, moveable)
@@ -2657,8 +2396,6 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 		var unit: UnitBase = order["unit"]
 		var world_pos: Vector2 = order["destination"]
 		var world_path: PackedVector2Array = order["path"]
-		if issue_force_move:
-			_match_learning.observe_retreat_order(unit, world_pos, GameManager.game_time, _get_visible_learning_enemies())
 		# A ground tap travels without acquiring enemies. Holding ground or the
 		# Attack button explicitly requests engagement along the route.
 		var is_military: bool = unit.unit_type != UnitData.UnitType.VILLAGER
@@ -2799,17 +2536,7 @@ func _on_gather_command(resource_node: Node2D) -> void:
 		VFX.gather_indicator(get_tree(), resource_node.global_position)
 	if occupied_farm_rejections > 0:
 		hud.show_notification("One worker per Farm. Other workers keep their orders." if assigned_any else "Farm occupied. Choose an empty Farm or another food source.", KingdomTheme.RUST)
-	if assigned_any:
-		_on_player_gather_accepted(resource_node.get_resource_type())
 	_refresh_unit_command_hud()
-
-
-func _on_player_gather_accepted(resource_type: String) -> void:
-	# Only confirmed player orders reach this hook. Automatic starting/newborn
-	# assignments and unacknowledged online requests do not complete a lesson.
-	if resource_type == "food":
-		_opening_gather_complete = true
-	_refresh_guided_opening_stage()
 
 
 func _on_trade_command(post: Node2D) -> void:
@@ -2939,31 +2666,9 @@ func _on_train_unit_requested(building: Node2D, unit_type: int) -> void:
 			hud.show_notification(_last_train_feedback, Color(1.0, 0.4, 0.3))
 		else:
 			_last_train_request_result = "queued"
-			var guided_scout_fast_track: bool = (
-				b.player_owner == 0
-				and unit_type == UnitData.UnitType.SCOUT
-				and _guided_opening_active
-				and _guided_stage == GuidedOpeningStage.TRAIN_SCOUT
-			)
 			# The tile's queue badge confirms the tap; no toast for it.
-			if unit_type == UnitData.UnitType.SCOUT:
-				_opening_scout_queued = true
-			_refresh_guided_opening_stage()
-			# Guided fast-track is a best-effort onboarding convenience. A unit was
-			# still queued successfully when another item is already at the head, so
-			# retain the truthful `queued` result unless this Scout completes now.
-			if guided_scout_fast_track and pq is ProductionQueue:
-				var scout_queue: ProductionQueue = pq as ProductionQueue
-				if (
-					scout_queue.is_training
-					and not scout_queue.queue.is_empty()
-					and int(scout_queue.queue[0]) == unit_type
-				):
-					scout_queue._complete_current_unit()
-					_last_train_request_result = "fast_track_completed"
 		# Refresh selection display to show updated queue
 		_on_selection_changed(game_map.selection_mgr.selected)
-		_update_progression_hint()
 		_refresh_first_session_diagnostics()
 	else:
 		_last_train_request_result = "missing_queue"
@@ -3033,11 +2738,6 @@ func _get_initial_camera_focus(player_spawn: Vector2, safe_area: Rect2 = Rect2()
 		var obstacles: Array[Rect2] = []
 		for obstacle: Rect2 in hud.get_world_occlusion_rects():
 			obstacles.append(obstacle.grow(6.0))
-		var guidance_panel: Control = hud.get("_progression_hint_panel") as Control
-		# The first instruction is populated after initial framing. Reserve its
-		# actual card without pretending the integrated objective moves below it.
-		if _guided_opening_active and guidance_panel != null and not guidance_panel.is_visible_in_tree() and guidance_panel.size.x > 0.0:
-			obstacles.append(guidance_panel.get_global_rect().grow(6.0))
 		if not bool(game_map.get("_user_zoom_override")):
 			# A seed can put berries far above the landmark. Fit the opening only
 			# until the player deliberately chooses a zoom; keep the configured
@@ -3303,8 +3003,6 @@ func _setup_hud() -> void:
 	hud.minimap_clicked.connect(_on_minimap_clicked)
 	hud.sacred_site_pressed.connect(_on_sacred_site_pressed)
 	hud.sacred_march_requested.connect(_on_sacred_march_requested)
-	# Wait for the selection or gesture that changed the March offer to settle.
-	hud.sacred_lesson_changed.connect(_update_progression_hint, CONNECT_DEFERRED)
 	hud.cancel_queue_requested.connect(_on_cancel_queue_requested)
 	hud.select_all_military_pressed.connect(_select_all_military.bind(true))
 	hud.find_army_pressed.connect(_find_army)
@@ -3342,8 +3040,6 @@ func _setup_hud() -> void:
 	if hud.has_signal("building_rally_requested") and game_map.selection_mgr.has_method("arm_building_rally"):
 		hud.building_rally_requested.connect(game_map.selection_mgr.arm_building_rally)
 		game_map.selection_mgr.building_rally_armed_changed.connect(hud.set_rally_armed)
-	hud.guidance_dismissed.connect(_on_guidance_dismissed)
-	hud.match_learning_requested.connect(_toggle_match_learning)
 	hud.problem_report_requested.connect(_on_problem_report_requested)
 	hud.world_gesture_cancel_requested.connect(func() -> void:
 		game_map.selection_mgr.cancel_touch_gesture()
@@ -3372,72 +3068,12 @@ func _setup_hud() -> void:
 	var strategy := preload("res://scripts/managers/strategy_controller.gd").new()
 	strategy.name = "StrategyController"
 	add_child(strategy)
-	strategy.worker_allocation_accepted.connect(_on_player_gather_accepted)
 	strategy.setup(self, hud, game_map)
 	if hud.deck != null:
 		deck_orders = DeckOrders.new()
 		add_child(deck_orders)
 		deck_orders.setup(self, hud.deck)
 
-
-func _get_visible_learning_enemies() -> Array:
-	var visible: Array = []
-	for unit in _player_units[1]:
-		if is_instance_valid(unit) and unit.current_state != UnitBase.State.DEAD and game_map.is_tile_visible_to_player(game_map.world_to_tile(unit.global_position), 0):
-			visible.append(unit)
-	return visible
-
-
-func _refresh_match_learning() -> Dictionary:
-	var controls: Dictionary = hud.get_sacred_lesson_controls() if _match_learning.active else {}
-	var guidance: Dictionary = _match_learning.observe_state(_player_units[0], _get_visible_learning_enemies(), _player_buildings[0], game_map.sacred_site, GameManager.game_time, controls)
-	if not OS.has_feature("production"):
-		match_learning_diagnostics = _match_learning.get_summary()
-	return guidance
-
-
-func _start_match_learning() -> void:
-	if _game_over_shown or GameManager.current_state == GameManager.GameState.GAME_OVER:
-		return
-	_guided_opening_active = false
-	_guided_stage = GuidedOpeningStage.FREE_PLAY
-	hud.set_early_game_ui_state(false)
-	hud.set_guided_military_shortcuts_visible(false)
-	hud.set_pending_military_shortcut(false)
-	_match_learning.start()
-	hud.set_match_learning_active(true)
-	if GameManager.current_state == GameManager.GameState.PAUSED:
-		_on_resume_requested()
-	_update_progression_hint()
-
-
-func _toggle_match_learning() -> void:
-	if _match_learning.active:
-		_on_guidance_dismissed()
-	else:
-		_start_match_learning()
-
-
-func _on_guidance_dismissed() -> void:
-	if _match_learning.active:
-		_match_learning.stop()
-		hud.set_match_learning_active(false)
-		_clear_guidance_state()
-		_refresh_match_learning()
-		return
-	if not _guided_opening_active:
-		return
-	_guided_opening_active = false
-	_guidance_dismissed_in_match = true
-	GameManager.guided_opening_enabled = false
-	GameManager.save_preferences()
-	hud.set_early_game_ui_state(false)
-	hud.set_guided_military_shortcuts_visible(false)
-	hud.set_pending_military_shortcut(false)
-	_clear_guidance_state()
-	hud.show_notification("Guide off · everything unlocked", Color(0.68, 0.86, 1.0))
-	_refresh_first_session_diagnostics()
-	_update_progression_hint()
 
 func _on_build_menu_toggled(is_open: bool) -> void:
 	if GameManager.current_state == GameManager.GameState.PAUSED:
@@ -3447,7 +3083,6 @@ func _on_build_menu_toggled(is_open: bool) -> void:
 			_build_menu.close_menu()
 			_cancel_placement()
 		_sync_hud_modal_state()
-		_update_progression_hint()
 		return
 	if is_open:
 		# Reopening Build while a ghost is active is an explicit mode switch:
@@ -3460,7 +3095,6 @@ func _on_build_menu_toggled(is_open: bool) -> void:
 		_build_menu.close_menu()
 		_cancel_placement()
 	_sync_hud_modal_state()
-	_update_progression_hint()
 
 
 ## Build opened over a building (or other non-worker) selection: drop it, so
@@ -3481,7 +3115,6 @@ func _on_build_menu_close_requested() -> void:
 	else:
 		_build_menu.close_menu()
 		_sync_hud_modal_state()
-	_update_progression_hint()
 
 
 func _on_building_selected_for_placement(building_type: int, anchor: Node2D = null) -> void:
@@ -3503,10 +3136,7 @@ func _on_building_selected_for_placement(building_type: int, anchor: Node2D = nu
 	_snap_placement_to_best_spot(building_type, anchor)
 	_refresh_placement_budget()
 	_on_placement_preview_changed(_building_placement.can_confirm_preview(), _building_placement.get_preview_hint())
-	if _guided_opening_active and _guided_stage == GuidedOpeningStage.BUILD_HOUSE and building_type == BuildingData.BuildingType.HOUSE:
-		_show_guided_toast("Tap Build to place it · drag to move")
 	_refresh_first_session_diagnostics()
-	_update_progression_hint()
 
 
 func _on_quick_build_requested(building_type: int) -> void:
@@ -3693,13 +3323,6 @@ func _on_placement_input_mode_changed(uses_touch: bool) -> void:
 	# button. A first touch cannot confirm an action invisible at touch-down.
 	if hud != null:
 		hud.call_deferred("set_placement_input_mode", uses_touch)
-	call_deferred("_update_progression_hint")
-
-
-func _house_placement_instruction() -> String:
-	if _building_placement != null and _building_placement.uses_touch_input():
-		return "2 / 4 · Drag the House to move it. Tap Build to place it."
-	return "2 / 4 · Click clear ground to place your House."
 
 
 func _cancel_placement() -> void:
@@ -3712,7 +3335,6 @@ func _cancel_placement() -> void:
 		_build_menu.set_placement_mode(false)
 	hud.set_placement_mode(false)
 	_refresh_first_session_diagnostics()
-	_update_progression_hint()
 
 
 func _sync_hud_modal_state() -> void:
@@ -3733,14 +3355,11 @@ func _on_placement_invalid(reason: String) -> void:
 	_last_invalid_placement_reason = reason
 	_invalid_placement_count += 1
 	var message: String = "Cannot place here: %s." % reason
-	if _guided_opening_active and _guided_stage == GuidedOpeningStage.BUILD_HOUSE:
-		message += " Try open ground near your Town Center, or choose Cancel."
-	elif _placement_active:
+	if _placement_active:
 		message += " Try open ground, or choose Cancel."
 	_last_placement_feedback = message
 	hud.show_notification(message, Color(1.0, 0.45, 0.35))
 	_refresh_first_session_diagnostics()
-	_update_progression_hint()
 
 
 func _on_age_up_requested() -> void:
@@ -3774,7 +3393,6 @@ func _on_age_up_requested() -> void:
 			copy += " to advance."
 		hud.show_notification(copy, Color(1.0, 0.5, 0.35))
 	hud.refresh_age_display()
-	_update_progression_hint()
 
 
 ## "Need +150 food to age up.": only the resources actually short are named.
@@ -3808,13 +3426,6 @@ func _announce_age_reached(player_id: int, new_age: int) -> void:
 	if new_age == GameManager.MAX_AGE:
 		var final_age_copy: String = "%s is the final age. Siege breaks bases. Guard Sacred with a fighter to win." if GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD else "%s is the final age. Siege breaks bases. Holding Sacred wins."
 		hud.show_hint(final_age_copy % age_name, Color(1.0, 0.85, 0.2), 8.0)
-	if new_age >= 2 and not _milestone_first_age_up:
-		_milestone_first_age_up = true
-		# The age ceremony banner already marks this moment; a milestone toast
-		# would only repeat it.
-		if hud.get_node_or_null(ResearchEffects.AGE_CEREMONY_SCRIPT.NODE_NAME) == null and not hud.is_guidance_on_screen():
-			hud.show_hint("Milestone: First Age Up reached.", Color(1.0, 0.9, 0.45))
-	_update_progression_hint()
 
 
 # =========================================================================
@@ -3853,10 +3464,7 @@ func _on_placement_confirmed(building_type: int, world_pos: Vector2) -> void:
 	building.start_construction()
 	hud.set_last_built_type(building_type)
 	_last_placement_feedback = ""
-	if building_type == BuildingData.BuildingType.HOUSE:
-		_opening_house_complete = true
 	_last_invalid_placement_reason = ""
-	_refresh_guided_opening_stage()
 
 	var economy: TouchEconomy = TouchEconomy.of(self)
 	if _send_villager_to_build(building):
@@ -3877,7 +3485,6 @@ func _on_placement_confirmed(building_type: int, world_pos: Vector2) -> void:
 		_on_building_selected_for_placement(building_type, building)
 	else:
 		hud.offer_placement_repeat(building_type, building)
-	_update_progression_hint()
 
 
 func _send_villager_to_build(building: BuildingBase) -> bool:
@@ -4308,50 +3915,6 @@ func _on_ai_attack_launched(_units: Array, _target_pos: Vector2) -> void:
 var _minimap_timer: float = 0.0
 var _selection_refresh_timer: float = 0.0
 
-func _update_timed_hints(delta: float) -> void:
-	if _hints_shown >= HINTS.size():
-		return
-	# Feel pass: a player who turned the guide off has asked for quiet.
-	if _guidance_dismissed_in_match or not GameManager.guided_opening_enabled:
-		return
-	_hint_timer += delta
-	while _hints_shown < HINTS.size() and _hint_timer >= HINTS[_hints_shown]["time"]:
-		var hint: Dictionary = HINTS[_hints_shown]
-		if _is_timed_hint_relevant(hint):
-			# Contextual tips wait behind the guided step and any live message.
-			hud.show_hint(_timed_hint_text(hint), hint["color"])
-		_hints_shown += 1
-
-
-func _timed_hint_text(hint: Dictionary) -> String:
-	if str(hint.get("context", "")) == "sacred" and GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD:
-		return "Destroy the enemy Town Center to win. Late on, a fighter held in the Sacred ring can also win."
-	return str(hint.get("text", ""))
-
-
-func _is_timed_hint_relevant(hint: Dictionary) -> bool:
-	match str(hint.get("context", "")):
-		"scout":
-			if _opening_scout_queued or _has_queued_unit(BuildingData.BuildingType.TOWN_CENTER, UnitData.UnitType.SCOUT):
-				return false
-			for unit: UnitBase in _player_units[0]:
-				if is_instance_valid(unit) and unit.current_state != UnitBase.State.DEAD and unit.unit_type == UnitData.UnitType.SCOUT:
-					return false
-		"sheep":
-			# Only while there are sheep left to find.
-			if game_map == null or not game_map.has_method("get_wildlife_nodes"):
-				return false
-			for sheep: Variant in game_map.get_wildlife_nodes("sheep"):
-				if is_instance_valid(sheep) and int(sheep.get("owner_id")) < 0:
-					return true
-			return false
-		"research":
-			return (GameManager.researched_upgrades.get(0, []) as Array).is_empty()
-		"bell":
-			return GameManager.get_age_up_town_center(0) != null
-	return true
-
-
 func _process(delta: float) -> void:
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return
@@ -4391,16 +3954,14 @@ func _process(delta: float) -> void:
 	# Tick under-attack cooldown
 	if _under_attack_cooldown > 0.0:
 		_under_attack_cooldown -= delta
-	_update_timed_hints(delta)
 	# Update minimap, idle count, and score once per second
 	_minimap_timer += delta
 	if _minimap_timer >= 1.0:
 		_minimap_timer = 0.0
 		_update_minimap()
-		_refresh_match_learning()
+		_match_learning.observe_site(_player_units[0], game_map.sacred_site)
 		_update_idle_villager_count()
 		hud.update_score(_calculate_score(0), _calculate_score(1))
-		_update_progression_hint()
 		if not OS.has_feature("production") and not NetworkSession.server_mode:
 			_refresh_first_session_diagnostics()
 	if PerfProbe.on: _pp = PerfProbe.add(&"main.second_tick", _pp)
@@ -4603,128 +4164,6 @@ func _has_player_building_of_types(player_id: int, building_types: Array[int]) -
 	return false
 
 
-func _update_progression_hint() -> void:
-	if hud == null:
-		return
-	if GameManager.current_state != GameManager.GameState.PLAYING:
-		_clear_guidance_state()
-		return
-	_refresh_guided_opening_stage()
-
-	var has_tc_selected: bool = false
-	var has_villager_selected: bool = false
-	var has_selected_military: bool = false
-	var has_selected_scout: bool = false
-	var selected: Array = game_map.selection_mgr.selected
-	if selected.size() == 1 and selected[0] is BuildingBase:
-		var selected_building: BuildingBase = selected[0] as BuildingBase
-		has_tc_selected = selected_building.player_owner == 0 and selected_building.building_type == BuildingData.BuildingType.TOWN_CENTER
-	for node in selected:
-		if not is_instance_valid(node):
-			continue
-		if node is Villager and node.player_owner == 0:
-			has_villager_selected = true
-		elif node is UnitBase and node.player_owner == 0 and node.unit_type != UnitData.UnitType.VILLAGER:
-			has_selected_military = true
-			if node.unit_type == UnitData.UnitType.SCOUT:
-				has_selected_scout = true
-
-	if _guided_opening_active:
-		match _guided_stage:
-			GuidedOpeningStage.GATHER_FOOD:
-				if _build_menu and _build_menu.has_method("set_recommended_building"):
-					_build_menu.call("set_recommended_building", -1)
-				if has_tc_selected:
-					_apply_primary_guidance(
-						"1 / 4 · Recruit a Villager. Your workers already tend the sheep.",
-						"train_unit",
-						UnitData.UnitType.VILLAGER
-					)
-				elif has_villager_selected:
-					_apply_primary_guidance(
-						"1 / 4 · Workers gather on their own. Recruit more at the Town Center.",
-						"",
-						UnitData.UnitType.VILLAGER
-					)
-				else:
-					_apply_primary_guidance(
-						"1 / 4 · Tap the Town Center, then Villager.",
-						"",
-						UnitData.UnitType.VILLAGER
-					)
-				return
-			GuidedOpeningStage.BUILD_HOUSE:
-				if _build_menu and _build_menu.has_method("set_recommended_building"):
-					_build_menu.call("set_recommended_building", BuildingData.BuildingType.HOUSE)
-				if _placement_active and _placement_type == BuildingData.BuildingType.HOUSE and _building_placement != null and bool(_building_placement.get("is_valid_placement")):
-					_last_invalid_placement_reason = ""
-				if _placement_active and _placement_type == BuildingData.BuildingType.HOUSE:
-					if _last_invalid_placement_reason != "":
-						_apply_primary_guidance(
-							"2 / 4 · Move the House onto clear ground.",
-							"placement_cancel",
-							-1,
-							BuildingData.BuildingType.HOUSE,
-							true
-						)
-					else:
-						_apply_primary_guidance(
-							_house_placement_instruction(),
-							"",
-							-1,
-							BuildingData.BuildingType.HOUSE
-						)
-				elif hud.is_build_menu_open():
-					_apply_primary_guidance("2 / 4 · Choose the House in Economy.", "", -1, BuildingData.BuildingType.HOUSE)
-				else:
-					_apply_primary_guidance("2 / 4 · Build a House for room to grow.", "build_button", -1, BuildingData.BuildingType.HOUSE)
-				return
-			GuidedOpeningStage.TRAIN_SCOUT:
-				if _build_menu and _build_menu.has_method("set_recommended_building"):
-					_build_menu.call("set_recommended_building", -1)
-				if has_tc_selected:
-					_apply_primary_guidance(
-						"3 / 4 · Recruit a Scout to explore.",
-						"train_unit",
-						UnitData.UnitType.SCOUT
-					)
-				else:
-					_apply_primary_guidance(
-						"3 / 4 · Tap Base, then recruit a Scout.",
-						"",
-						UnitData.UnitType.SCOUT
-					)
-				return
-			GuidedOpeningStage.MOVE_MILITARY:
-				if _build_menu and _build_menu.has_method("set_recommended_building"):
-					_build_menu.call("set_recommended_building", -1)
-				if has_selected_scout:
-					_apply_primary_guidance("4 / 4 · Tap open ground to explore. Scouts claim sheep.", "", -1)
-				elif has_selected_military:
-					_apply_primary_guidance("4 / 4 · Tap open ground to send your troops.", "", -1)
-				elif _has_living_scout(0):
-					_apply_primary_guidance("3 / 4 · Tap your Scout on horseback.", "", -1)
-				else:
-					_apply_primary_guidance("3 / 4 · Your Scout is training…", "", -1)
-				return
-			GuidedOpeningStage.FREE_PLAY:
-				pass
-
-	if _match_learning.active:
-		var guidance: Dictionary = _refresh_match_learning()
-		_apply_primary_guidance(guidance["text"], guidance["focus"], guidance["unit_type"], guidance["building_type"], false)
-		if _build_menu and _build_menu.has_method("set_recommended_building"):
-			_build_menu.call("set_recommended_building", guidance["building_type"])
-		return
-	_clear_guidance_state()
-	if _build_menu and _build_menu.has_method("set_recommended_building"):
-		_build_menu.call("set_recommended_building", -1)
-
-	# Opening help ends with the optional tutorial. Persistent economy/age
-	# reminders used to cover the battle and repeat after every casualty.
-	# Training and construction already report actionable shortages locally.
-
-
 # =========================================================================
 #  GAME OVER
 # =========================================================================
@@ -4748,9 +4187,6 @@ func _show_game_over() -> void:
 	_game_over_shown = true
 	if _placement_active:
 		_cancel_placement()
-	_match_learning.stop()
-	hud.set_match_learning_active(false)
-	_clear_guidance_state()
 	var winner_id: int = -1
 	for pid in GameManager.players:
 		if not GameManager.players[pid]["is_defeated"]:

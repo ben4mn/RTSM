@@ -1,0 +1,430 @@
+class_name GuidedStart
+extends DeckHandler
+## The first match: one sentence and one glowing target at a time, `start:*`.
+## A step is over as soon as the thing is done, however it was done, and one
+## tap on Skip ends them all. Nothing else is ever held back. Afterwards it
+## tells the five FirstLessons. Solo matches only.
+
+## Saved as numbers in main._guided_stage: the first five keep their values.
+## TRAIN_SCOUT and MOVE_MILITARY are only found in old saves.
+enum Stage { GATHER_FOOD, BUILD_HOUSE, TRAIN_SCOUT, MOVE_MILITARY, FREE_PLAY,
+	SEND_TO_WOOD, BUILD_BARRACKS, TRAIN_WARRIORS, TAKE_SHRINE, RUN_HOME, HOW_TO_WIN }
+
+const NEXT: Dictionary[int, int] = {
+	Stage.GATHER_FOOD: Stage.BUILD_HOUSE, Stage.BUILD_HOUSE: Stage.SEND_TO_WOOD, Stage.TRAIN_SCOUT: Stage.SEND_TO_WOOD,
+	Stage.MOVE_MILITARY: Stage.SEND_TO_WOOD, Stage.SEND_TO_WOOD: Stage.BUILD_BARRACKS, Stage.BUILD_BARRACKS: Stage.TRAIN_WARRIORS,
+	Stage.TRAIN_WARRIORS: Stage.TAKE_SHRINE, Stage.TAKE_SHRINE: Stage.RUN_HOME, Stage.RUN_HOME: Stage.HOW_TO_WIN, Stage.HOW_TO_WIN: Stage.FREE_PLAY,
+}
+const SECTION := "first_steps"
+const NEW_VILLAGERS := 2
+const CUTTERS := 2
+const SOLDIERS := 3
+## Run home is told after this long in match seconds when no fight went badly.
+const NO_BAD_FIGHT_SECONDS := 120.0
+## A fight goes badly when those in view have less than this of their health.
+const BAD_HEALTH := 0.5
+## How long a sentence stays that asks for nothing, or that nobody follows.
+const READ_SECONDS := 12.0
+const SITE_SECONDS := 2.0
+const GLIDE_SECONDS := 0.6
+## A soldier on his way to a place this near to a shrine goes there, in tiles.
+const SHRINE_TILES := 3.5
+## Between two lessons, and between two looks for the next one.
+const LESSON_PAUSE := 20.0
+const LESSON_LOOK := 1.0
+const POPS: Array[StringName] = [&"army:all", &"town:idle", &"field:sacred", &"army:home", &"train:meet"]
+
+var beacon := MapBeacon.new()
+
+var _text: String = ""
+var _target: StringName = &""
+## Villagers, with those in training, that end the first step. 0: not known yet.
+var _villagers_goal: int = 0
+## Game time when this step began.
+var _since: float = 0.0
+## Real seconds its sentence has been on the screen.
+var _read: float = 0.0
+var _ran_home: bool = false
+var _went_badly: bool = false
+var _shrine_shown: bool = false
+var _site_shown: bool = false
+var _popped: Array[StringName] = []
+var _lesson: Dictionary = {}
+var _lesson_wait: float = 0.0
+
+
+func ready() -> void:
+	main.game_map.add_child(beacon)
+	(orders.handlers[&"army"] as ArmyOrders).ran_home.connect(func() -> void: _ran_home = true)
+	if main.ext != null:
+		main.ext.register_save(SECTION, _capture, func(_saved: Dictionary, _codec: RefCounted) -> void: pass, _restore)
+
+
+func handle(id: StringName, args: Dictionary) -> void:
+	if id != LessonPlate.BUTTON or args["kind"] != &"tap":
+		return
+	if is_guiding():
+		_end()
+		deck.say("No more lessons. The Guide is behind the pause button.")
+	else:
+		_close_lesson()
+	_show("", &"")
+
+
+func is_guiding() -> bool:
+	return main._guided_opening_active and not NetworkSession.is_network_match()
+
+
+func tick() -> void:
+	if NetworkSession.is_network_match():
+		return
+	if is_guiding():
+		_guide()
+	else:
+		_teach()
+
+
+func add_to_snapshot(snapshot: Dictionary) -> void:
+	snapshot["start"] = {"text": _text, "button": "Skip" if is_guiding() else "OK"}
+	# The Scout that stands at the start is no reason for one more button.
+	if is_guiding() and main._guided_stage != Stage.RUN_HOME and main._guided_stage != Stage.HOW_TO_WIN and snapshot["workers"]["idle"] == 0:
+		snapshot["idle"] = 0
+
+
+# --- The steps ---
+
+func _guide() -> void:
+	_pop_new_buttons()
+	if _villagers_goal == 0:
+		_villagers_goal = _villagers() + NEW_VILLAGERS
+	_read += DeckOrders.REFRESH_SECONDS if _text != "" else 0.0
+	while is_guiding() and _is_done(main._guided_stage):
+		_go_on(NEXT[main._guided_stage])
+	if not is_guiding():
+		return
+	var step: Array = _sentence(main._guided_stage)
+	_show(step[0], step[1])
+
+
+func _go_on(stage: int) -> void:
+	main._guided_stage = stage
+	_since = GameManager.game_time
+	_read = 0.0
+	if stage == Stage.FREE_PLAY:
+		_end()
+		GameManager.lessons_left.assign(FirstLessons.ALL)
+		GameManager.save_preferences()
+		_lesson_wait = LESSON_PAUSE
+		_show("", &"")
+		deck.say("Now it is your kingdom. The Guide is behind the pause button.", 6.0)
+
+
+func _end() -> void:
+	main._guided_stage = Stage.FREE_PLAY
+	main._guided_opening_active = false
+	GameManager.guided_opening_enabled = false
+	GameManager.lessons_left.clear()
+	GameManager.save_preferences()
+
+
+func _is_done(stage: int) -> bool:
+	match stage:
+		Stage.TRAIN_SCOUT, Stage.MOVE_MILITARY:
+			return true
+		Stage.GATHER_FOOD:
+			# Without room for more people a House is the next step anyway.
+			return _villagers() >= _villagers_goal or _offer(UnitData.UnitType.VILLAGER)["state"] == TrainOffers.State.ROOM
+		Stage.BUILD_HOUSE:
+			return main._has_player_building_started(0, BuildingData.BuildingType.HOUSE)
+		Stage.SEND_TO_WOOD:
+			return _cutters() >= CUTTERS
+		Stage.BUILD_BARRACKS:
+			return main._has_player_building_started(0, BuildingData.BuildingType.BARRACKS)
+		Stage.TRAIN_WARRIORS:
+			return _soldiers() + _soldiers_coming() >= SOLDIERS
+		Stage.TAKE_SHRINE:
+			return _is_shrine_taken()
+		Stage.RUN_HOME:
+			return _ran_home or _read >= READ_SECONDS
+		Stage.HOW_TO_WIN:
+			return _read >= READ_SECONDS
+	return false
+
+
+## [what the line says, the card that glows]. One thing to do at a time: a
+## step in two taps names the second one once the first is done.
+func _sentence(stage: int) -> Array:
+	match stage:
+		Stage.GATHER_FOOD:
+			return _say_villagers()
+		Stage.BUILD_HOUSE:
+			var missing: String = _missing(BuildingData.get_building_cost(BuildingData.BuildingType.HOUSE, 0))
+			return ["Tap Homes to build a House. Everyone needs a place to live." if missing.is_empty() else "A House needs %s." % missing, &"town:homes"]
+		Stage.SEND_TO_WOOD:
+			return ["Tap Wood twice. Two villagers go and chop." if _cutters() == 0 else "Tap Wood. One more villager goes and chops.", &"town:wood"]
+		Stage.BUILD_BARRACKS:
+			var missing: String = _missing(BuildingData.get_building_cost(BuildingData.BuildingType.BARRACKS, 0))
+			if not missing.is_empty():
+				return ["Soldiers come from a Barracks. It needs %s. Wait for it." % missing, &""]
+			return ["Tap Barracks. Your soldiers come from there." if deck.bar_name == &"build" else "Soldiers come from a Barracks. Tap Build, then Barracks.", &"build:barracks"]
+		Stage.TRAIN_WARRIORS:
+			return _say_warriors()
+		Stage.TAKE_SHRINE:
+			return _say_shrine()
+		Stage.RUN_HOME:
+			return _say_run_home()
+		Stage.HOW_TO_WIN:
+			return _say_goal()
+	return ["", &""]
+
+
+func _say_villagers() -> Array:
+	var offer: Dictionary = _offer(UnitData.UnitType.VILLAGER)
+	if offer["state"] == TrainOffers.State.PRICE:
+		return ["The next Villager needs %s. Wait for it." % DeckWords.more(offer["missing"]), &""]
+	var left: int = _villagers_goal - _villagers()
+	if left < NEW_VILLAGERS:
+		return ["Good. One more Villager.", &"train:villager"]
+	if deck.bar_name == &"train":
+		return ["Tap Villager twice. They bring in food, wood and gold.", &"train:villager"]
+	return ["Tap Train, then Villager. They bring in food, wood and gold.", &"train:villager"]
+
+
+func _say_warriors() -> Array:
+	var offer: Dictionary = _offer(UnitData.UnitType.INFANTRY)
+	var title: String = DeckWords.unit(UnitData.UnitType.INFANTRY)
+	match offer["state"]:
+		TrainOffers.State.COMING:
+			return ["They build your Barracks. Drag the map to look around.", &""]
+		TrainOffers.State.BUILD:
+			return ["Your Barracks is gone. Tap Build, then Barracks.", &"build:barracks"]
+		TrainOffers.State.ROOM:
+			if main._house_under_construction(0):
+				return ["No room for soldiers yet. Your House is on its way.", &""]
+			return ["No room for soldiers. Tap Homes to build a House.", &"town:homes"]
+		TrainOffers.State.PRICE:
+			var lack: Dictionary = offer["missing"]
+			var kind: String = "food" if int(lack.get("food", 0)) > 0 else "wood"
+			return ["The next %s needs %s. Tap %s to send help." % [title, DeckWords.more(lack), kind.capitalize()], StringName("town:" + kind)]
+	var have: int = _soldiers() + _soldiers_coming()
+	var how: String = "hold %s until you have three" % title
+	if not GameManager.hold_shortcuts_enabled:
+		how = "tap %s until you have three" % title
+	if have > 0:
+		return ["%d of %d. %s." % [have, SOLDIERS, "One more" if SOLDIERS - have == 1 else "Two more"], &"train:infantry"]
+	return ["%s." % (how.left(1).to_upper() + how.substr(1)) if deck.bar_name == &"train" else "Tap Train, then %s." % how, &"train:infantry"]
+
+
+func _say_shrine() -> Array:
+	var ready_now: int = _soldiers()
+	if ready_now == 0 and _soldiers_coming() == 0:
+		return ["Your soldiers fell. Tap Train for new ones.", &"train:infantry"]
+	if ready_now < SOLDIERS and _soldiers_coming() > 0:
+		return ["%d of %d soldiers are ready. They wait at the Barracks." % [ready_now, ready_now + _soldiers_coming()], &""]
+	if deck.snapshot.get("selection", {}).get("fighters", 0) == 0:
+		return ["Tap Army. It picks your soldiers.", &"army:all"]
+	var shrine: Node2D = _nearest_shrine()
+	if shrine == null:
+		return ["Now tap the map. They march there and fight.", &""]
+	if not _shrine_shown:
+		_shrine_shown = true
+		_glide_to(shrine.global_position)
+	return ["Now tap the shrine. They march there and it pays you gold.", &""]
+
+
+func _say_run_home() -> Array:
+	if not _went_badly and _is_losing():
+		_went_badly = true
+	if not _went_badly and GameManager.game_time - _since < NO_BAD_FIGHT_SECONDS:
+		return ["", &""]
+	var losing: bool = _is_losing()
+	if deck.snapshot.get("fighting", false) and not losing and not _went_badly:
+		return ["", &""]
+	var how: String = "hold Run home" if GameManager.hold_shortcuts_enabled else "tap Run home twice"
+	if deck.snapshot.get("selection", {}).get("fighters", 0) == 0:
+		return ["Losing a fight? Tap Army, then %s." % how, &"army:all" if _soldiers() > 0 else &""]
+	return ["Losing a fight? %s. They stay picked." % (how.left(1).to_upper() + how.substr(1)), &"army:home"]
+
+
+func _say_goal() -> Array:
+	if deck.snapshot.get("fighting", false):
+		return ["", &""]
+	if not _site_shown and deck.held_ids().is_empty():
+		_site_shown = true
+		_show_site()
+	return ["To win, destroy their last Town Center or hold the Sacred Site.", &""]
+
+
+# --- After the first match ---
+
+func _teach() -> void:
+	if GameManager.lessons_left.is_empty() and _lesson.is_empty():
+		return
+	_lesson_wait -= DeckOrders.REFRESH_SECONDS
+	if not _lesson.is_empty():
+		_read += DeckOrders.REFRESH_SECONDS
+		var now: Dictionary = {} if _is_busy() or _read >= READ_SECONDS else FirstLessons.tell(_lesson["id"], _facts([_lesson["id"]]))
+		if now.is_empty():
+			_close_lesson()
+			_show("", &"")
+		else:
+			_show(now["text"], now["target"])
+	elif _lesson_wait <= 0.0 and not _is_busy():
+		_lesson_wait = LESSON_LOOK
+		_lesson = FirstLessons.next(_facts(GameManager.lessons_left), GameManager.lessons_left)
+		if not _lesson.is_empty():
+			_read = 0.0
+			GameManager.lessons_left.erase(_lesson["id"])
+			GameManager.save_preferences()
+			_show(_lesson["text"], _lesson["target"])
+
+
+func _close_lesson() -> void:
+	_lesson = {}
+	_lesson_wait = LESSON_PAUSE
+
+
+func _is_busy() -> bool:
+	return deck.snapshot.get("fighting", false) or not (deck.snapshot.get("field", {}) as Dictionary).get("raid", {}).is_empty() or main._placement_active
+
+
+## Only what the lessons in `wanted` ask for: some of it takes a search.
+func _facts(wanted: Array) -> Dictionary:
+	var facts: Dictionary = {"hurt": deck.snapshot.get("army", {}).get("hurt", 0), "squad_up": deck.snapshot.get("selection", {}).get("fighters", 0) > 0}
+	var age: Dictionary = deck.snapshot.get("upgrades", {}).get("age", {})
+	facts.merge({"age_ready": age.get("ready", false), "age_name": age.get("name", ""), "age_brings": age.get("brings", "")})
+	var site: Variant = main.game_map.sacred_site
+	if FirstLessons.SITE in wanted and is_instance_valid(site):
+		facts.merge({"wake": site.victory_wake_remaining(), "hold": SkirmishData.get_sacred_target(GameManager.get_match_mode())})
+	if FirstLessons.ANSWER in wanted:
+		facts["answer"] = (orders.handlers[&"train"] as TrainOrders).answer_in_sight()
+	if FirstLessons.CAMP in wanted:
+		facts["walkers"] = (orders.handlers[&"build"] as BuildOrders).long_walkers()
+	return facts
+
+
+# --- What is shown ---
+
+func _show(text: String, target: StringName) -> void:
+	_text = text
+	# Something else may point for a moment (Homes, when there is no room).
+	if deck.highlighted() != target and deck.highlighted() in [_target, &""]:
+		deck.highlight(target)
+	_target = target
+	var place := Vector2.INF
+	if _text != "" and is_guiding():
+		if main._guided_stage == Stage.TAKE_SHRINE and _shrine_shown and deck.snapshot.get("selection", {}).get("fighters", 0) > 0:
+			var shrine: Node2D = _nearest_shrine()
+			place = shrine.global_position if shrine != null else Vector2.INF
+		elif main._guided_stage == Stage.HOW_TO_WIN and is_instance_valid(main.game_map.sacred_site):
+			place = main.game_map.sacred_site.global_position
+	beacon.point_to(place)
+
+
+func _pop_new_buttons() -> void:
+	for id: StringName in POPS:
+		if id not in _popped and deck.card(id).is_visible_in_tree():
+			_popped.append(id)
+			deck.card(id).pop()
+
+
+func _glide_to(place: Vector2) -> Tween:
+	var look: LookRules = (orders.handlers[&"pad"] as PadOrders).look
+	var tween: Tween = main.create_tween().set_ignore_time_scale().set_trans(Tween.TRANS_SINE)
+	tween.tween_method(look.show, main.game_map.camera.position, place, 0.01 if GameManager.reduced_motion else GLIDE_SECONDS)
+	return tween
+
+
+## There, two seconds, and back, unless the player has moved the view himself.
+func _show_site() -> void:
+	var site: Variant = main.game_map.sacred_site
+	if not is_instance_valid(site) or orders.is_in_view(site.global_position):
+		return
+	var before: Vector2 = main.game_map.camera.position
+	var tween: Tween = _glide_to(site.global_position)
+	var there: Array[int] = [0]
+	tween.tween_callback(func() -> void: there[0] = main.game_map.get_camera_interaction_revision())
+	tween.tween_interval(SITE_SECONDS)
+	tween.tween_callback(func() -> void:
+		if main.game_map.get_camera_interaction_revision() == there[0]:
+			_glide_to(before))
+
+
+# --- Facts ---
+
+func _offer(type: int) -> Dictionary:
+	return TrainOffers.survey(main, (orders.handlers[&"build"] as BuildOrders).asked_types())[type]
+
+
+func _villagers() -> int:
+	return main._player_units[0].filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit is Villager and unit.current_state != UnitBase.State.DEAD).size() \
+		+ int(_offer(UnitData.UnitType.VILLAGER)["queued"])
+
+
+func _cutters() -> int:
+	return int(deck.snapshot.get("workers", {}).get("wood", 0))
+
+
+func _soldiers() -> int:
+	return int(deck.snapshot.get("fighters", 0))
+
+
+func _soldiers_coming() -> int:
+	var offers: Dictionary[int, Dictionary] = TrainOffers.survey(main)
+	return int(offers[UnitData.UnitType.INFANTRY]["queued"]) + int(offers[UnitData.UnitType.ARCHER]["queued"]) + int(offers[UnitData.UnitType.CAVALRY]["queued"])
+
+
+## " more" amounts that a price lacks, or "".
+func _missing(cost: Dictionary) -> String:
+	return DeckWords.more(ResourceManager.get_missing_resources(0, cost))
+
+
+## The one nearest to your soldiers that is not yours yet.
+func _nearest_shrine() -> Node2D:
+	var from: Vector2 = (orders.handlers[&"pad"] as PadOrders).look.army_place()
+	var best: Node2D = null
+	for shrine: Node2D in main.game_map.shrines:
+		if is_instance_valid(shrine) and shrine.get_player_id() != 0 and (best == null or not from.is_finite()
+				or shrine.global_position.distance_squared_to(from) < best.global_position.distance_squared_to(from)):
+			best = shrine
+	return best
+
+
+## One is yours, or soldiers are on their way to one.
+func _is_shrine_taken() -> bool:
+	for shrine: Node2D in main.game_map.shrines:
+		if shrine.get_player_id() == 0:
+			return true
+		for entry: Variant in main._player_units[0]:
+			if main._is_live_owned_fighter(entry) and entry.current_state != UnitBase.State.IDLE \
+					and FieldOrders.tiles_between(entry.move_target, shrine.global_position) <= SHRINE_TILES:
+				return true
+	return false
+
+
+## You watch a fight in which your men are nearly dead, or more of them fell.
+func _is_losing() -> bool:
+	if not deck.snapshot.get("fighting", false):
+		return false
+	for fight: Dictionary in main._fight_report.get_open_fights():
+		if int(fight["lost"]) > int(fight["down"]):
+			return true
+	var health: float = 0.0
+	var full: float = 0.0
+	for unit: UnitBase in (orders.handlers[&"army"] as ArmyOrders).picker.census()["here"]:
+		health += unit.hp
+		full += unit.max_hp
+	return full > 0.0 and health < full * BAD_HEALTH
+
+
+# --- Saves ---
+
+func _capture(_codec: RefCounted) -> Dictionary:
+	return {"villagers": _villagers_goal, "since": _since}
+
+
+## A save from before this guide has no goal: it counts from now.
+func _restore(saved: Dictionary, _codec: RefCounted) -> void:
+	_villagers_goal = int(saved.get("villagers", 0))
+	_since = float(saved.get("since", GameManager.game_time))
+	_read = 0.0

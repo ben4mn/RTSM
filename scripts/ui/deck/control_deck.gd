@@ -15,6 +15,7 @@ const SAY_SECONDS := 3.0
 const LINE_TEXT := 16
 const LINE_TEXT_MIN := 11
 const MINIMAP_AREA := &"minimap"
+const LESSON_AREA := &"start"
 
 var undo := UndoStack.new()
 ## The open bar, or &"".
@@ -52,6 +53,7 @@ func _ready() -> void:
 	add_panel(&"sacred", SacredChip.new())
 	add_panel(&"notices", NoticeLane.new())
 	add_panel(&"offer", OfferCard.new())
+	add_panel(LESSON_AREA, LessonPlate.new())
 	add_bar(&"train", TrainBar.new(), &"pad:train")
 	add_bar(&"build", BuildBar.new(), &"pad:build")
 	add_bar(&"upgrades", UpgradesBar.new(), &"town:age")
@@ -212,6 +214,11 @@ func highlight(id: StringName) -> bool:
 	return found
 
 
+## The id last pointed at, also when its bar is closed.
+func highlighted() -> StringName:
+	return _highlighted
+
+
 # --- Fingers ---
 
 ## Ids of the cards under a finger now, for "keep the button down and tap the map".
@@ -347,7 +354,8 @@ func _light_opener() -> void:
 func _show_line() -> void:
 	if geometry.is_empty():
 		return
-	var text: String = _said if _said_left > 0.0 else ""
+	var lesson: LessonPlate = _panels[LESSON_AREA]
+	var text: String = _said if _said_left > 0.0 else lesson.line_text()
 	if text.is_empty() and bar_name != &"":
 		text = _bars[bar_name].line_text()
 	if text.is_empty():
@@ -356,6 +364,9 @@ func _show_line() -> void:
 				text = each.line_text()
 	_line.text = text
 	var place: Rect2 = geometry["line"] if bar_name == &"" else _bars[bar_name].line_rect
+	_line.visible = not lesson.visible
+	if lesson.visible:
+		lesson.tell(text, place, geometry["bar"])
 	_line.position = place.position
 	_line.size = place.size
 	# A long sentence gets smaller before it is cut.

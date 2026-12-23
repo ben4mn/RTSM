@@ -37,13 +37,11 @@ func setup(controller: Node) -> void:
 		_resource_tiles.append(tile)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	main.ai_controller.process_mode = Node.PROCESS_MODE_DISABLED
-	main._hints_shown = main.HINTS.size()
 	if NetworkSession.is_client():
 		game_map.sacred_site.set_process(false)
 		for shrine: Node in game_map.shrines:
 			shrine.set_process(false)
 		main._guided_opening_active = false
-		main._clear_guidance_state()
 	else:
 		GameManager.game_over.connect(_on_server_game_over)
 
