@@ -91,7 +91,7 @@ func _advice() -> void:
 	_main.hud.set_watching_fight(false)
 	_main.hud.show_notification("Result", Color.WHITE, 6.0, func() -> void: pass)
 	await get_tree().create_timer(7.5, true, false, true).timeout
-	_expect("beat 3 Horsemen" in _lane.current_text(), "advice from the fight is lost: " + _lane.current_text())
+	_expect("beat 3 Chevaliers" in _lane.current_text(), "advice from the fight is lost: " + _lane.current_text())
 
 
 func _surrender() -> void:
