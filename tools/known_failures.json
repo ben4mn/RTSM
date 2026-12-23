@@ -20,9 +20,6 @@
  "test_army_recruit": {
   "reason": "ERROR: [FAIL] army_recruit: 844x390-scale1.000-plain: empty recruitment must expose affordable Barracks cost"
  },
- "test_army_selection_readability": {
-  "reason": "ERROR: [FAIL] army_selection_readability: 1280x800-100-ordinary: archer complete line at96px minimum: Attacking width=51.0 available=1.0"
- },
  "test_attack_march_status": {
   "reason": "ERROR: [FAIL] attack_march_status: 844x390-85 complete march line fits96px: Marching"
  },
@@ -99,9 +96,6 @@
  "test_guided_optional_actions": {
   "reason": "SCRIPT ERROR: Invalid access to property or key 'gold' on a base object of type 'Dictionary'."
  },
- "test_hold_center_occlusion": {
-  "reason": "ERROR: [FAIL] hold_center_occlusion: 844x390-scale1.000-full held Train Center does not spend or queue"
- },
  "test_hud_secondary_surfaces": {
   "reason": "ERROR: [FAIL] hud_secondary_surfaces: (844, 390) 1.000 notch=false Stable purpose must name its owner's actual troops with the correct plural"
  },
@@ -135,9 +129,6 @@
  "test_menu_update_safety": {
   "reason": "ERROR: [FAIL] menu_update_safety: idle: options restore launch-page focus"
  },
- "test_mobile_hold_journey": {
-  "reason": "ERROR: [FAIL] mobile_hold_journey: 844x390-scale1.000-ordinary: Train inspect spent resources"
- },
  "test_mobile_hud_composition": {
   "reason": "ERROR: [FAIL] mobile_hud_composition: (667, 375) scale1.000 notchfalse target outside safe: IdleVillagerButton"
  },
@@ -146,9 +137,6 @@
  },
  "test_mobile_production_feedback": {
   "reason": "SCRIPT ERROR: Cannot call method 'get_global_rect' on a null value."
- },
- "test_mouse_right_after_emulated_touch": {
-  "reason": "ERROR: [FAIL] mouse_right_after_emulated_touch: (844, 390) scale1.000 immediate native right was lost after emulated left selection"
  },
  "test_moving_target_pursuit": {
   "reason": "ERROR: [FAIL] moving_target_pursuit: pursuer connects after naturally closing the initial gap"
@@ -177,20 +165,8 @@
  "test_repeat_production": {
   "reason": "SCRIPT ERROR: Invalid access to property or key 'button_pressed' on a base object of type 'Nil'."
  },
- "test_sacred_site_profiles": {
-  "reason": "timeout"
- },
  "test_selected_builder": {
   "reason": "ERROR: [FAIL] selected_builder: a House should house 10 (one body per unit)"
- },
- "test_selection_dock_geometry": {
-  "reason": "ERROR: [FAIL] selection_dock_geometry: (844, 390) scale 1.00 notch false empty Queue remains visible"
- },
- "test_selection_state_clarity": {
-  "reason": "ERROR: [FAIL] selection_state_clarity: 1100x700-scale100-ordinary: worker complete text: Returning Wood"
- },
- "test_selection_transaction": {
-  "reason": "ERROR: [FAIL] selection_transaction:  select all emits once including own workers/scout"
  },
  "test_starting_scouts": {
   "reason": "ERROR: [FAIL] starting_scouts: solo map=0 civ=0 mode=0 two workers plus one Scout for owner 0"
