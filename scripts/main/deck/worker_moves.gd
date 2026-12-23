@@ -32,7 +32,7 @@ func setup(for_main: Node2D, for_deck: ControlDeck) -> void:
 
 ## Index of the villager who goes, or -1. Each of `workers` is {"job": food,
 ## wood, gold, idle, build, moving or recovering, "heavy": more than half a
-## load, "distance": to the place}. Without `from`: an idle one, else one from
+## load, or enemies beside him so that he would run, "distance": to the place}. Without `from`: an idle one, else one from
 ## the largest job, but never the last of a job. With `from` that job gives,
 ## its last one too: the player named it.
 static func donor(workers: Array[Dictionary], job: String, from: String = "") -> int:
@@ -257,13 +257,15 @@ func villagers() -> Array[Villager]:
 func _describe(units: Array[Villager], goal: Vector2) -> Array[Dictionary]:
 	var now: int = Time.get_ticks_msec()
 	_pending = _pending.filter(func(each: Dictionary) -> bool: return each["until"] > now)
+	var dangers: Array[Vector2i] = _dangers()
 	var facts: Array[Dictionary] = []
 	for worker: Villager in units:
 		var job: String = STRATEGY._worker_source(worker)
 		for move: Dictionary in _pending:
 			if move["id"] == worker.get_instance_id():
 				job = move["to"]
-		facts.append({"job": job, "heavy": worker.carried_amount * 2 > worker.carry_capacity, "distance": worker.global_position.distance_to(goal)})
+		facts.append({"job": job, "distance": worker.global_position.distance_to(goal),
+			"heavy": worker.carried_amount * 2 > worker.carry_capacity or _near_danger(main.game_map.world_to_tile(worker.global_position), dangers)})
 	return facts
 
 
