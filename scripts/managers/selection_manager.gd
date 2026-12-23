@@ -133,11 +133,10 @@ static var legacy_picking: bool = false
 ## (point) -> bool: a touch there belongs to the deck. It is no part of what
 ## another finger is doing on the map.
 var deck_owns_point: Callable = Callable()
-## () -> bool: the other thumb keeps a soldier type down past its ring.
-var is_run_held: Callable = Callable()
+## (world position) -> bool: it leads the picked soldiers out of their fight.
+var leads_away: Callable = Callable()
 ## Called before a tap is read: a button that is still down may pick first.
 var before_tap: Callable = Callable()
-var _touch_runs: bool = false
 ## Set while a lit card waits for a place: the next tap on the map goes there
 ## (Callable(screen_point)) and selects or orders nothing.
 var deck_tap: Callable = Callable()
@@ -394,7 +393,6 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 		if not unit_command_armed and not _touch_pan_gesture and not _touch_area_gesture:
 			var unit: UnitBase = _unit_pressed(event.position)
 			_touch_press_unit = weakref(unit) if unit != null else null
-			_touch_runs = is_run_held.is_valid() and bool(is_run_held.call())
 		if _touch_area_gesture:
 			get_viewport().set_input_as_handled()
 			queue_redraw()
@@ -614,7 +612,9 @@ func _handle_tap(screen_pos: Vector2, is_touch_input: bool, pressed_unit: Node2D
 	else:
 		var picked: TapRules.Picked = picked_kind()
 		var found: Dictionary = _find_under(world_pos, is_touch_input, picked, pressed_unit)
-		_carry_out(TapRules.order(picked, found["under"], _touch_runs), found["node"], screen_pos)
+		var place: Vector2 = found["node"].global_position if found["node"] != null else world_pos
+		var away: bool = picked == TapRules.Picked.SOLDIERS and leads_away.is_valid() and bool(leads_away.call(place))
+		_carry_out(TapRules.order(picked, found["under"], away), found["node"], screen_pos)
 	if is_touch_input:
 		get_viewport().set_input_as_handled()
 
@@ -641,6 +641,16 @@ func picked_kind() -> TapRules.Picked:
 	return TapRules.Picked.HERD if _has_selected_herd() else TapRules.Picked.BUILDING
 
 
+## One of the picked people is on the screen, from the hips up at least.
+func _is_picked_in_view() -> bool:
+	var screen: Rect2 = get_viewport().get_visible_rect()
+	return selected.any(func(entry: Variant) -> bool:
+		if not _is_current_selection_entry(entry) or not entry is UnitBase:
+			return false
+		var feet: Vector2 = _drawn_position(entry)
+		return screen.has_point(_world_to_screen(feet)) or screen.has_point(_world_to_screen(feet + ArmyPicker.BODY)))
+
+
 ## {"under": TapRules.Under, "node": what was touched, or null for the ground}.
 func _find_under(world_pos: Vector2, touch: bool, picked: TapRules.Picked, pressed_unit: Node2D) -> Dictionary:
 	var pressed: Node2D = pressed_unit if _is_current_selection_entry(pressed_unit) else null
@@ -650,6 +660,10 @@ func _find_under(world_pos: Vector2, touch: bool, picked: TapRules.Picked, press
 			enemy = pressed
 		if enemy != null:
 			return {"under": TapRules.Under.ENEMY, "node": enemy}
+		if not _is_picked_in_view():
+			var own: Node2D = pressed if pressed != null else _get_node_at(world_pos, touch)
+			if own is UnitBase or own is BuildingBase:
+				return {"under": TapRules.Under.OWN_UNIT if own is UnitBase else TapRules.Under.OWN_BUILDING, "node": own}
 		var site: Node2D = _site_near(world_pos)
 		return {"under": TapRules.Under.SITE if site != null else TapRules.Under.GROUND, "node": site}
 	if picked == TapRules.Picked.WALKERS:
@@ -740,7 +754,10 @@ func _was_refused(node: Node2D) -> bool:
 ## on while the finger is still down.
 func _unit_pressed(screen_pos: Vector2) -> UnitBase:
 	match picked_kind():
-		TapRules.Picked.SOLDIERS: return enemy_at(screen_pos) as UnitBase
+		TapRules.Picked.SOLDIERS:
+			var enemy: Node2D = enemy_at(screen_pos)
+			if enemy != null or _is_picked_in_view():
+				return enemy as UnitBase
 		TapRules.Picked.WALKERS: return null
 	return _get_node_at(_screen_to_world(screen_pos), true) as UnitBase
 

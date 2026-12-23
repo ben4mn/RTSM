@@ -11,7 +11,6 @@ const TYPES: Dictionary[StringName, Array] = {
 }
 const FADE_SECONDS := 0.12
 const APPEAR_GUARD_MSEC := 100
-const RUN_MSEC := 300
 const HOME_MSEC := 250
 ## Save hurt goes away under the thumb that tapped it. Its place still takes
 ## touches this long, so that a double tap sends nobody to the edge of the map.
@@ -29,8 +28,8 @@ func build() -> void:
 		"accessibility_name": "Keep half of the soldiers", "tooltip_text": "Keep half. Again for the other half"})
 	for id: StringName in TYPES:
 		add_card(id, {"caption": TYPES[id][2], "layout": DeckCard.Layout.PAD, "on_down": true, "draggable": true,
-			"hold": DeckCard.Hold.ONCE, "hold_msec": RUN_MSEC, "held_caption": "Run", "visible": false,
-			"accessibility_name": "Pick " + TYPES[id][2], "tooltip_text": "Pick them. Drag them to a place. Hold to run"})
+			"visible": false,
+			"accessibility_name": "Pick " + TYPES[id][2], "tooltip_text": "Pick them. Drag them to a place"})
 	add_card(&"army:home", {"caption": "Run home", "layout": DeckCard.Layout.PAD, "icon": CommandIcons.get_icon("run_home"), "note": "hold",
 		"hold": DeckCard.Hold.CONFIRM, "hold_msec": HOME_MSEC,
 		"accessibility_name": "Hold to run home", "tooltip_text": "Hold: everyone picked runs to the nearest safe town"})

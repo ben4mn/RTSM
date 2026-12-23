@@ -13,13 +13,15 @@ enum Under { GROUND, ENEMY, SITE, RESOURCE, OWN_UNIT, OWN_BUILDING, WORK, SHELTE
 enum Order { NONE, MARCH, ATTACK, RUN, WALK, GATHER, WORK, SHELTER, TRADE, PICK, GATHER_POINT, LET_GO, TELL }
 
 
-## `run`: a soldier type is held down past its ring by the other thumb.
-static func order(picked: Picked, under: Under, run: bool = false) -> Order:
+## `away`: the place leads soldiers out of the fight they are in. They have
+## something of their own under the finger only while none of them is on the screen.
+static func order(picked: Picked, under: Under, away: bool = false) -> Order:
 	match picked:
 		Picked.SOLDIERS:
-			if run:
-				return Order.RUN
-			return Order.ATTACK if under == Under.ENEMY else Order.MARCH
+			match under:
+				Under.ENEMY: return Order.ATTACK
+				Under.OWN_UNIT, Under.OWN_BUILDING: return Order.PICK
+			return Order.RUN if away else Order.MARCH
 		Picked.WALKERS:
 			return Order.TRADE if under == Under.TRADE_POST else Order.WALK
 		Picked.VILLAGERS:

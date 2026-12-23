@@ -224,12 +224,6 @@ func held_ids() -> Array[StringName]:
 	return held
 
 
-## Ids of the cards held past their time: a tap of the other thumb on the map
-## has the held meaning now ("Run").
-func armed_ids() -> Array[StringName]:
-	return held_ids().filter(func(id: StringName) -> bool: return card(id).is_armed())
-
-
 func cancel_presses() -> void:
 	for each: DeckPanel in _all():
 		each.cancel_presses()
@@ -260,7 +254,7 @@ func describe() -> Array:
 			rows.append({"id": String(id), "rect": [rect.position.x, rect.position.y, rect.size.x, rect.size.y],
 				"state": {"look": DeckCard.Look.keys()[one.look].to_lower(), "caption": one.caption, "note": one.note,
 					"badge": one.badge, "star": one.star, "progress": one.progress, "held": one.is_held(),
-					"armed": one.is_armed(), "inert": one.inert, "pointed": one.pointed, "cost": one.cost, "missing": one.missing.keys(),
+					"inert": one.inert, "pointed": one.pointed, "cost": one.cost, "missing": one.missing.keys(),
 					"need": one.need, "plus": one.plus, "dot": one.dot, "short": one.short, "falling": one.falling, "ring": one.ring, "crew": one.crew}})
 	return rows
 

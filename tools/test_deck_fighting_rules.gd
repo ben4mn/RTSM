@@ -9,10 +9,12 @@ var _failures: Array[String] = []
 
 
 func _init() -> void:
-	# Soldiers: every tap is an order. It never picks, buys or drops anybody.
+	# Soldiers: a tap is an order. It never buys or drops anybody.
 	for under: int in U.values():
-		_check(P.SOLDIERS, under, O.ATTACK if under == U.ENEMY else O.MARCH)
-		_expect(TapRules.order(P.SOLDIERS, under, true) == O.RUN, "a held type button makes a tap on %s a run" % U.keys()[under])
+		# Something of their own is under the finger only while none of them is on the screen.
+		var own: bool = under in [U.OWN_UNIT, U.OWN_BUILDING]
+		_check(P.SOLDIERS, under, O.PICK if own else O.ATTACK if under == U.ENEMY else O.MARCH)
+		_expect(TapRules.order(P.SOLDIERS, under, true) == (O.PICK if own else O.ATTACK if under == U.ENEMY else O.RUN), "a tap on %s that leads out of the fight" % U.keys()[under])
 		_check(P.WALKERS, under, O.TRADE if under == U.TRADE_POST else O.WALK)
 	var table: Dictionary = {
 		P.VILLAGERS: {U.GROUND: O.WALK, U.ENEMY: O.WALK, U.SITE: O.WALK, U.RESOURCE: O.GATHER, U.WORK: O.WORK, U.SHELTER: O.SHELTER,

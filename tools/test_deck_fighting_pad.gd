@@ -68,9 +68,8 @@ func _check_pad(deck: ControlDeck, at: String) -> void:
 	for card: DeckCard in shown:
 		_expect(card.is_visible_in_tree() and card.size.x >= 48 and card.size.y >= 48, "%s: %s is %s" % [at, card.name, card.size])
 		_expect(Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size).encloses(card.get_global_rect()), "%s: %s leaves the screen" % [at, card.name])
-		for text: String in [card.caption, card.held_caption]:
-			var width: float = DeckCard.FACE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, DeckCard.TEXT_MIN).x
-			_expect(width * 0.8 <= card.size.x - 6.0, "%s: '%s' does not fit" % [at, text])
+		var width: float = DeckCard.FACE.get_string_size(card.caption, HORIZONTAL_ALIGNMENT_LEFT, -1, DeckCard.TEXT_MIN).x
+		_expect(width * 0.8 <= card.size.x - 6.0, "%s: '%s' does not fit" % [at, card.caption])
 		for other: DeckCard in deck.panel(&"pad").cards.values() + shown:
 			_expect(other == card or not other.is_visible_in_tree() or not other.get_global_rect().intersects(card.get_global_rect()), "%s: %s covers %s" % [at, other.name, card.name])
 	# Charge comes only with Chevaliers, shows how far they have rested, and is never gold.

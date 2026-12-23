@@ -30,7 +30,7 @@ func _run() -> void:
 	_card(&"t:repeat", 180, {"hold": DeckCard.Hold.REPEAT})
 	_card(&"t:confirm", 250, {"hold": DeckCard.Hold.CONFIRM})
 	_card(&"t:drag", 320, {"draggable": true, "hold": DeckCard.Hold.ONCE})
-	_card(&"t:down", 390, {"on_down": true, "draggable": true, "hold": DeckCard.Hold.ONCE, "hold_msec": 300, "held_caption": "Run",
+	_card(&"t:down", 390, {"on_down": true, "draggable": true, 
 		"drag_from": Rect2(100, 100, 400, 100)})
 	await get_tree().process_frame
 	var tap := Vector2(140, 130)
@@ -190,27 +190,22 @@ func _run() -> void:
 	get_tree().quit(0 if _failures.is_empty() else 1)
 
 
-## A soldier type: picks when the finger lands, runs while it stays, marches
-## when it is pulled off the whole pad.
+## A soldier type: picks when the finger lands, does nothing more while it
+## stays, marches when it is pulled off the whole pad.
 func _test_down(field: Vector2) -> void:
 	var type := Vector2(420, 130)
-	var card: DeckCard = _panel.cards[&"t:down"]
 	_touch(0, type, true)
 	_expect(_heard == ["t:down down 1"], "it must act when the finger lands: %s" % [_heard])
 	_touch(0, type, false)
 	_heard_only(["t:down down 1"], "and not again when it lifts")
 	_touch(0, type, true)
-	await _wait(0.15)
-	_expect(not card.is_armed(), "too early to run")
-	await _wait(0.2)
-	_expect(card.is_armed(), "held 0.3 s it must be armed")
+	await _wait(0.5)
 	_map_touches.clear()
 	_touch(1, field, true)
 	_touch(1, field, false)
-	_expect(_map_touches == [1] and card.is_armed(), "the other thumb taps the map while it stays armed")
+	_expect(_map_touches == [1], "the other thumb taps the map while it is held")
 	_touch(0, type, false)
-	_expect(not card.is_armed(), "lifting ends it")
-	_heard_only(["t:down down 1", "t:down hold 1"], "hold on a type")
+	_heard_only(["t:down down 1"], "holding a type is one touch")
 	_touch(0, type, true)
 	_move(0, Vector2(140, 150))
 	_touch(0, Vector2(140, 150), false)
