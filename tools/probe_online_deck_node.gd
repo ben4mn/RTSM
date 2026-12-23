@@ -1,6 +1,6 @@
 extends Node
-## Plays the Train bar and a building's own bar against the real server, with
-## fingers on the glass: hold, Undo, the missing Barracks, Meet, Cancel.
+## Plays the deck against the real server, with fingers on the glass: villagers
+## from one job to another, hold, Undo, the missing Barracks, Meet, Cancel.
 
 const U := UnitData.UnitType
 const B := BuildingData.BuildingType
@@ -11,6 +11,8 @@ var _main: Node2D
 var _deck: ControlDeck
 var _elapsed: float = 0.0
 var _finished: bool = false
+## The newest word of the server.
+var _told: Dictionary = {}
 
 
 func _ready() -> void:
@@ -18,6 +20,7 @@ func _ready() -> void:
 	get_window().size = Vector2i(844, 390)
 	NetworkSession.match_ended.connect(func(_winner: int, _reason: String) -> void: _finished = true)
 	NetworkSession.command_rejected.connect(func(reason: String) -> void: print("REJECTED %s" % reason))
+	NetworkSession.snapshot_received.connect(func(data: Dictionary) -> void: _told = data)
 	NetworkSession.find_match()
 	_play()
 
@@ -34,6 +37,8 @@ func _play() -> void:
 	_main = NetworkSession.adapter.main
 	_deck = _main.hud.deck
 	await _wait(1.0)
+	await _workers()
+	await _payment()
 	await _villagers()
 	await _barracks()
 	await _meet()
@@ -47,6 +52,83 @@ func _play() -> void:
 		NetworkSession.send_command("surrender")
 	await _until(func() -> bool: return _finished, 60.0, "the match did not end")
 	get_tree().quit(0 if _failures.is_empty() else 1)
+
+
+## The server moves the villagers; the screen only asks.
+func _workers() -> void:
+	var worth: int = _worth()
+	for job: String in ["wood", "gold", "food"]:
+		var before: int = _working(job)
+		_tap(StringName("town:" + job))
+		_expect(_working(job) == before, "the screen sent a villager to %s before the server" % job)
+		await _until(func() -> bool: return _working(job) > before, 6.0, "nobody was sent to %s" % job)
+		await _wait(0.6)
+	var wood: int = _working("wood")
+	var from: Vector2 = _center(&"town:food")
+	var target: Vector2 = _center(&"town:wood")
+	_touch(from, true)
+	for step: int in 8:
+		var drag := InputEventScreenDrag.new()
+		drag.position = from.lerp(target, (step + 1) / 8.0)
+		drag.relative = (target - from) / 8.0
+		get_viewport().push_input(drag, true)
+		await get_tree().process_frame
+	_touch(target, false)
+	await _until(func() -> bool: return _working("wood") > wood, 6.0, "food dragged to wood sent nobody")
+	_main.game_map.selection_mgr.select_single(_own_villagers()[0])
+	_main._stop_selected_units()
+	await _until(func() -> bool: return _working("idle") > 0, 6.0, "the stopped villager works on")
+	_main.game_map.selection_mgr.deselect_all()
+	await _wait(0.4)
+	_tap(&"town:food")
+	await _until(func() -> bool: return _working("idle") == 0, 6.0, "the one without work was not taken first")
+	_expect(_worth() == worth, "moving villagers cost %d" % (worth - _worth()))
+	_deck.undo.clear()
+
+
+## To the last piece of food: one Villager paid, one place taken, all of it back.
+func _payment() -> void:
+	var town: BuildingBase = _own(B.TOWN_CENTER)[0]
+	var worth: int = _worth()
+	var price: int = int(UnitData.get_unit_cost(U.VILLAGER, 0)["food"])
+	_main.game_map.selection_mgr.select_single(town)
+	await _wait(0.5)
+	_tap(&"building:make_0")
+	_expect(_queue(town).is_empty(), "the screen queued a Villager before the server")
+	await _until(func() -> bool: return _queue(town).size() == 1, 5.0, "the Villager was not queued")
+	_expect(worth - _worth() == price, "a Villager of %d cost %d" % [price, worth - _worth()])
+	_expect(int(_told["player"]["population_reserved"]) == 1, "no place is kept for the Villager")
+	await _wait(0.4)
+	_tap(&"building:cancel")
+	_expect(_queue(town).size() == 1, "the screen cancelled before the server")
+	await _until(func() -> bool: return _queue(town).is_empty(), 5.0, "Cancel left the Villager")
+	_expect(_worth() == worth, "Cancel paid back %d too little" % (worth - _worth()))
+	_expect(int(_told["player"]["population_reserved"]) == 0, "his place stays taken")
+	_deck.close_bar()
+	_deck.undo.clear()
+	await _wait(0.5)
+
+
+## What the stores would hold if nothing had been gathered since the start.
+func _worth() -> int:
+	var total: int = -int(_told["stats"]["resources_gathered"])
+	for amount: Variant in _told["bank"].values():
+		total += int(amount)
+	return total
+
+
+func _own_villagers() -> Array[Node2D]:
+	var found: Array[Node2D] = []
+	for entry: Variant in NetworkSession.adapter.entities.values():
+		if is_instance_valid(entry) and entry is Villager and entry.player_owner == 0 and entry.current_state != UnitBase.State.DEAD:
+			found.append(entry)
+	return found
+
+
+func _working(job: String) -> int:
+	return _own_villagers().filter(func(worker: Villager) -> bool:
+		var task: String = worker.get_economy_task()
+		return task == job or (job == "idle" and task.is_empty() and worker.current_state == UnitBase.State.IDLE)).size()
 
 
 func _villagers() -> void:
