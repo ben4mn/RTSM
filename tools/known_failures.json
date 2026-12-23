@@ -20,9 +20,6 @@
  "test_army_recruit": {
   "reason": "ERROR: [FAIL] army_recruit: 844x390-scale1.000-plain: empty recruitment must expose affordable Barracks cost"
  },
- "test_attack_march_status": {
-  "reason": "ERROR: [FAIL] attack_march_status: 844x390-85 complete march line fits96px: Marching"
- },
  "test_build_menu_age_ownership": {
   "reason": "ERROR: [FAIL] build_menu_age_ownership: resource changes refresh an unchanged recommendation"
  },
