@@ -26,7 +26,6 @@ signal age_advance_started(player_id: int, target_age: int, duration: float)
 signal age_advance_cancelled(player_id: int)
 ## Town bell rung (`active` true) or all-clear (`active` false) at one Town Center.
 @warning_ignore("unused_signal")
-signal town_bell_changed(player_id: int, town_center: Node2D, active: bool)
 ## A stray wildlife node (sheep) now belongs to `player_id`.
 @warning_ignore("unused_signal")
 signal wildlife_claimed(player_id: int, node: Node2D)

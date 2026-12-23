@@ -163,7 +163,6 @@ func attach_match(main: Node) -> void:
 		# card was a needless extra tap). A load that finishes while the app
 		# is backgrounded is still paused by the background guard.
 		GameManager.set_paused(false)
-		main._sync_hud_modal_state()
 		_set_status("saved")
 	else:
 		_set_status("unsaved")
