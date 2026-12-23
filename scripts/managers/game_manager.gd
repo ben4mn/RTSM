@@ -88,6 +88,8 @@ var clearer_player_markers: bool = true
 var camera_speed_scale: float = 1.0
 var ui_scale: float = 1.0
 var _display_window_size: Vector2i = Vector2i.ZERO
+const TOUCH_CANCEL := preload("res://scripts/managers/touch_cancel.gd")
+var _touch_cancel: RefCounted  # null outside the browser
 var hold_shortcuts_enabled: bool = true
 ## L2: short taps of vibration on key confirmations, where the browser allows.
 var haptics_enabled: bool = true
@@ -130,6 +132,9 @@ func _ready() -> void:
 	_load_preferences()
 	get_window().size_changed.connect(_on_display_window_resized)
 	_apply_display_preferences()
+	_touch_cancel = TOUCH_CANCEL.for_browser()
+	if _touch_cancel != null:
+		_touch_cancel.watch(get_window())
 	var seed_override: String = OS.get_environment("AOEM_MAP_SEED").strip_edges()
 	if seed_override.is_valid_int():
 		selected_map_seed = int(seed_override)

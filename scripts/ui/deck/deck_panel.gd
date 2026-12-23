@@ -49,12 +49,6 @@ func line_text() -> String:
 	return ""
 
 
-## Override: undo one step inside the panel (a lit card, an armed drag).
-## Return true when there was one; X then goes no further.
-func back() -> bool:
-	return false
-
-
 ## Creates a card. `state` takes any DeckCard field, for example
 ## {"caption": "Idle", "layout": DeckCard.Layout.PAD, "hold": DeckCard.Hold.ONCE}.
 func add_card(id: StringName, state: Dictionary = {}) -> DeckCard:

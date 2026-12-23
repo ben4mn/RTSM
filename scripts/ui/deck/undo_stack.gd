@@ -22,15 +22,19 @@ func push(label: String, seconds: float, callback: Callable, key: StringName = &
 	changed.emit()
 
 
-## Undoes the newest action. Returns its label, or "" when there was none.
+## Undoes the newest action. Returns its label, or "" when nothing was undone:
+## there was none, its callback is gone, or the callback returned false. One
+## that returns nothing counts as done.
 func pop() -> String:
 	if _entries.is_empty():
 		return ""
 	var entry: Dictionary = _entries.pop_back()
 	changed.emit()
-	if (entry["callback"] as Callable).is_valid():
-		(entry["callback"] as Callable).call()
-	return entry["label"]
+	var callback: Callable = entry["callback"]
+	if not callback.is_valid():
+		return ""
+	var answer: Variant = callback.call()
+	return "" if answer is bool and not answer else str(entry["label"])
 
 
 func remove(key: StringName) -> void:
@@ -42,6 +46,11 @@ func clear() -> void:
 	if not _entries.is_empty():
 		_entries.clear()
 		changed.emit()
+
+
+## The entry itself, to tell with `is_same()` whether another one is on top.
+func newest() -> Dictionary:
+	return {} if _entries.is_empty() else _entries.back()
 
 
 func newest_label() -> String:

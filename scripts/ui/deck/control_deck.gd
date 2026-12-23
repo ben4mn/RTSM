@@ -8,7 +8,7 @@ extends Control
 signal bar_changed(name: StringName)
 
 const OPEN_GUARD_MSEC := 200
-## X closes the bar and then stands for "Unpick": not with the same double tap.
+## How long X is deaf once it has turned into "Unpick".
 const BACK_GUARD_MSEC := 400
 const UNDO_GUARD_MSEC := 400
 const SAY_SECONDS := 3.0
@@ -31,6 +31,7 @@ var _said_left: float = 0.0
 var _highlighted: StringName = &""
 var _fighting: bool = false
 var _undo_card: DeckCard
+var _undo_shown: Dictionary = {}
 
 
 func _init() -> void:
@@ -55,7 +56,9 @@ func _ready() -> void:
 		"icon": CommandIcons.get_icon("undo")})
 	undo_panel.hide()
 	undo.changed.connect(_show_undo)
-	register_handler(&"undo", func(_id: StringName, _args: Dictionary) -> void: say("Undone: " + undo.pop()))
+	register_handler(&"undo", func(_id: StringName, _args: Dictionary) -> void:
+		var undone: String = undo.pop()
+		say("Too late to undo" if undone.is_empty() else "Undone: " + undone))
 	_line = Label.new()
 	_line.name = "Line"
 	_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -146,14 +149,11 @@ func toggle_bar(bar: StringName) -> void:
 		open_bar(bar)
 
 
-## One step back inside the deck. False when there was nothing to go back from.
+## Closes the open bar. False when there was none.
 func back() -> bool:
-	if bar_name == &"":
-		return false
-	if not _bars[bar_name].back():
-		close_bar()
-	card(&"pad:back").ignore_presses(BACK_GUARD_MSEC)
-	return true
+	var open: bool = bar_name != &""
+	close_bar()
+	return open
 
 
 # --- What is shown ---
@@ -171,6 +171,8 @@ func refresh(numbers: Dictionary) -> void:
 
 
 func apply_layout(safe: Rect2) -> void:
+	if geometry.get("safe", safe) != safe:
+		cancel_presses()
 	geometry = DeckGeometry.solve(safe)
 	for each: DeckPanel in _all():
 		each.layout(geometry)
@@ -252,7 +254,8 @@ func describe() -> Array:
 			rows.append({"id": String(id), "rect": [rect.position.x, rect.position.y, rect.size.x, rect.size.y],
 				"state": {"look": DeckCard.Look.keys()[one.look].to_lower(), "caption": one.caption, "note": one.note,
 					"badge": one.badge, "star": one.star, "progress": one.progress, "held": one.is_held(),
-					"armed": one.is_armed(), "inert": one.inert, "pointed": one.pointed, "cost": one.cost, "missing": one.missing.keys()}})
+					"armed": one.is_armed(), "inert": one.inert, "pointed": one.pointed, "cost": one.cost, "missing": one.missing.keys(),
+					"need": one.need, "plus": one.plus, "dot": one.dot, "short": one.short, "falling": one.falling, "ring": one.ring, "crew": one.crew}})
 	return rows
 
 
@@ -281,7 +284,9 @@ func _route(id: StringName, args: Dictionary) -> void:
 		if args["kind"] == &"drag_move":
 			args["over_deck"] = true
 		else:
+			# With this a handler can tell a drop on another card from a lost finger.
 			args["kind"] = &"drag_cancel"
+			args["over_deck"] = true
 	for bar: StringName in _openers:
 		if _openers[bar] == id:
 			if args["kind"] == &"tap":
@@ -349,8 +354,13 @@ func _show_line() -> void:
 
 func _show_undo() -> void:
 	var count: int = undo.size()
-	if count > 0 and not _panels[&"undo"].visible:
+	var newest: Dictionary = undo.newest()
+	# The pill now stands for another action: a finger that is on it, or already
+	# on its way, meant the one before. An action that only grew is the same one.
+	if not is_same(newest, _undo_shown) and (newest.get("key", &"") == &"" or newest["key"] != _undo_shown.get("key", &"")):
+		_undo_card.cancel_press()
 		_undo_card.ignore_presses(UNDO_GUARD_MSEC)
+	_undo_shown = newest
 	_panels[&"undo"].visible = count > 0
 	_undo_card.note = undo.newest_label()
 	_undo_card.badge = str(count) if count > 1 else ""
