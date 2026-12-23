@@ -128,12 +128,6 @@ func is_sprite_body_hit(world_position: Vector2) -> bool:
 	return _sprite != null and _sprite.texture != null and _sprite.is_pixel_opaque(_sprite.to_local(world_position))
 
 
-func get_display_name() -> String:
-	if phase == Phase.CARCASS:
-		return "%s Carcass" % str(WildlifeData.NAMES.get(kind, "Animal"))
-	return str(WildlifeData.NAMES.get(kind, "Animal"))
-
-
 func is_alive() -> bool:
 	return phase == Phase.ALIVE and remaining > 0
 

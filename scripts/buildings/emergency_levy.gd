@@ -66,10 +66,6 @@ static func _at_fighter_limit(main: Node, player_id: int) -> bool:
 	return false
 
 
-static func short_reason(reason: String) -> String:
-	return reason.replace("Under ", "<").replace(" only", "").replace("Need Feudal", "Feudal").replace("Need housing", "House")
-
-
 static func details(player_id: int) -> String:
 	return "From Feudal, an idle Barracks can train one for %d food when you have less than %d wood and fewer than %d fighters, including queued troops. Uses one population slot." % [FOOD_COST, wood_limit(player_id), FIGHTER_LIMIT]
 

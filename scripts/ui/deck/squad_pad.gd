@@ -78,10 +78,6 @@ func refresh(snapshot: Dictionary) -> void:
 	hurt.badge = str(army["hurt"]) if army["hurt"] > 0 else ""
 
 
-func is_up() -> bool:
-	return _up
-
-
 ## While it fades out its places already belong to the map.
 func _has_point(point: Vector2) -> bool:
 	return _up and super(point)

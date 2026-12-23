@@ -153,10 +153,6 @@ func get_owned_nodes(player_id: int) -> Array[WildlifeNode]:
 	return result
 
 
-func is_walk_home_enabled(player_id: int) -> bool:
-	return player_id >= 0 and player_id < walk_home.size() and walk_home[player_id]
-
-
 func set_walk_home(player_id: int, enabled: bool) -> void:
 	if player_id < 0 or player_id >= walk_home.size():
 		return
