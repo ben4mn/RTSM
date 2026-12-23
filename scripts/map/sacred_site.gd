@@ -43,6 +43,9 @@ var capture_progress: float = 0.0
 ## victory clock, no objective HUD and no building/objective groups.
 @export var victory_enabled: bool = true
 
+## True once anybody has taken this shrine (ShrineBonus pays the first one).
+var first_taken: bool = false
+
 ## Time to hold sacred site for a victory (seconds).
 @export var victory_hold_time: float = SkirmishData.SACRED_VICTORY_HOLD_SECONDS
 
