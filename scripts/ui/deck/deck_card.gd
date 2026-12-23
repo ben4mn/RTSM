@@ -100,8 +100,8 @@ var inert: bool = false: set = _set_inert
 var hushed: bool = false: set = _set_hushed
 ## Stays gold all the same (the bell).
 var loud: bool = false
-## Called with this card at the end of its drawing, for a mark only one panel
-## needs. Its owner calls `queue_redraw()` when the mark changes.
+## Called with this card once its picture and words are drawn, for a mark only
+## one panel needs. Its owner calls `queue_redraw()` when the mark changes.
 var draw_extra: Callable = Callable()
 
 var _finger: int = NO_FINGER
@@ -534,6 +534,8 @@ func _draw() -> void:
 		draw_rect(Rect2(6, size.y - 4, (size.x - 12) * clampf(progress, 0, 1), 3), ink if light else MINT)
 	if star:
 		_draw_star(Vector2(7, 5))
+	if draw_extra.is_valid():
+		draw_extra.call(self)
 	if layout != Layout.PAD and not badge.is_empty():
 		var width: float = maxf(16.0, _text_width(badge, TEXT_MIN) + 8.0)
 		var pill := StyleBoxFlat.new()
@@ -549,8 +551,6 @@ func _draw() -> void:
 	if dot:
 		draw_circle(Vector2(size.x - 9, 9), 5.0, KingdomTheme.INK, true, -1.0, true)
 		draw_circle(Vector2(size.x - 9, 9), 4.0, KingdomTheme.GOLD, true, -1.0, true)
-	if draw_extra.is_valid():
-		draw_extra.call(self)
 
 
 func _draw_card(ink: Color, art: Color, light: bool) -> void:
