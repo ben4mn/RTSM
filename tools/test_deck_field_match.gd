@@ -181,7 +181,11 @@ func _test_fight() -> void:
 	_test_every_touch_has_an_owner()
 	_remove(other)
 	mine.command_stop()
-	await _wait(0.6)
+	# A fight counts for a moment after the last blow.
+	for turn: int in 30:
+		await _wait(0.2)
+		if _card(&"news:first").is_visible_in_tree():
+			break
 	_expect(NoticeLane.NEWS.any(func(id: StringName) -> bool: return _card(id).is_visible_in_tree() and _card(id).caption.begins_with("You reached the")), "after the fight the new age is not told")
 	_remove(mine)
 
