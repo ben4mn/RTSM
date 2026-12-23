@@ -85,7 +85,7 @@ func _test_actors_and_paid_queue() -> void:
 	_expect(longbow.get_unit_type() == "Longbow" and longbow.hp == float(UnitData.get_unit_stats(UnitData.UnitType.ARCHER, 0).hp) and longbow.hp < float(UnitData.UNITS[UnitData.UnitType.ARCHER].hp) and longbow.attack_range == MapData.range_tiles_to_world(5), "Longbow actual name, HP and (un-emplaced) range")
 	_expect(outrider.get_unit_type() == "Outrider" and outrider.hp == float(UnitData.get_unit_stats(UnitData.UnitType.CAVALRY, 1).hp) and outrider.hp < float(UnitData.UNITS[UnitData.UnitType.CAVALRY].hp) and outrider.speed == 110.0, "Outrider actual name, HP and speed")
 	_expect(fragile_cavalry.hp == float(UnitData.get_unit_stats(UnitData.UnitType.CAVALRY, 0).hp) and fragile_cavalry.hp < float(UnitData.UNITS[UnitData.UnitType.CAVALRY].hp), "Verdant cavalry weakness applies to actual unit")
-	_expect(Combat.get_counter_bonus(UnitData.UnitType.CAVALRY, UnitData.UnitType.ARCHER) == 1.5, "signature units retain familiar counter roles")
+	_expect(Combat.get_counter_bonus(UnitData.UnitType.CAVALRY, UnitData.UnitType.ARCHER) == 1.25, "signature units retain familiar counter roles")
 	GameManager.set_modifier(0, "attack", 2.0)
 	_expect(Combat.get_effective_attack(longbow) == float(UnitData.UNITS[UnitData.UnitType.ARCHER].damage) + 2.0, "shared research stacks once on signature unit")
 	var preview: Dictionary = Combat.get_effective_unit_type_stats(UnitData.UnitType.ARCHER, 0)

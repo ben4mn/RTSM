@@ -3651,7 +3651,7 @@ func _unit_role_information(unit_type: int) -> String:
 	if unit_type == UnitData.UnitType.SCOUT:
 		return "Reconnaissance · unarmed"
 	var role: String = UnitData.get_unit_role_description(unit_type, _selection_unit_owner)
-	var counter: String = UnitData.get_unit_counter_name(unit_type, _selection_unit_owner)
+	var counter: String = UnitData.get_unit_counter_names(unit_type, _selection_unit_owner)
 	var ability: String = UnitAbilities.card_line(unit_type, _selection_unit_owner)  # Round 2 C
 	return role + (" · damage bonus against " + counter if not counter.is_empty() else "") + ("\n" + ability if not ability.is_empty() else "")
 
@@ -6537,6 +6537,8 @@ func _train_information(unit_type: int) -> Dictionary:
 	if int(stats.get("attack_range", 1)) > 1:
 		body += " · Range %d" % int(stats.get("attack_range", 1))
 	var role: String = UnitData.get_unit_counter_description(unit_type, player_id)
+	if unit_type in UnitData.COUNTER_BONUSES:
+		role = "Beats " + UnitData.get_unit_counter_names(unit_type, player_id)
 	if not role.is_empty():
 		body += "\n" + role
 	var ability: String = UnitAbilities.card_line(unit_type, player_id)  # Round 2 C

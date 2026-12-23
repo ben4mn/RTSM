@@ -65,7 +65,6 @@ const UNITS: Dictionary = {
 	UnitType.INFANTRY: {
 		"name": "Warrior",
 		"role": "Spear infantry",
-		"counter_name": "Horsemen",
 		# Round 2 E2: masonry shrugs off blades and arrows; siege razes towns.
 		"bonus_vs_buildings": 0.5,
 		"hp": 60,
@@ -85,10 +84,9 @@ const UNITS: Dictionary = {
 	UnitType.ARCHER: {
 		"name": "Archer",
 		"role": "Ranged infantry",
-		"counter_name": "Warriors",
-		"bonus_vs_buildings": 0.3,
-		"hp": 35,
-		"damage": 7,
+		"bonus_vs_buildings": 0.25,
+		"hp": 40,
+		"damage": 9,
 		"armor": 0,
 		"speed": 55.0,
 		"cost": { "food": 25, "wood": 40, "gold": 10 },
@@ -105,7 +103,6 @@ const UNITS: Dictionary = {
 	UnitType.CAVALRY: {
 		"name": "Horseman",
 		"role": "Fast cavalry",
-		"counter_name": "Archers",
 		"bonus_vs_buildings": 0.4,
 		"hp": 80,
 		"damage": 10,
@@ -163,12 +160,16 @@ const UNITS: Dictionary = {
 	},
 }
 
-# Compact battles use spear infantry rather than a generic heavy swordsman.
-# These are our small-army multipliers, inspired by the AoE counter roles.
+# The one counter table: attacker -> target -> damage multiplier. Above 1 is a
+# counter (texts, targeting, recruiting advice and the rival all read it);
+# siege is slow to aim at soldiers, so it only pays against walls.
+# Tuned with tools/bench_fights.py so that at equal cost each counter wins and
+# no unit beats two others, before and after upgrades.
 const COUNTER_BONUSES: Dictionary = {
-	UnitType.INFANTRY: { UnitType.CAVALRY: 2.0 },
-	UnitType.ARCHER: { UnitType.INFANTRY: 2.0 },
-	UnitType.CAVALRY: { UnitType.ARCHER: 1.5 },
+	UnitType.INFANTRY: { UnitType.CAVALRY: 1.2 },
+	UnitType.ARCHER: { UnitType.INFANTRY: 1.5 },
+	UnitType.CAVALRY: { UnitType.ARCHER: 1.25, UnitType.SIEGE: 1.5 },
+	UnitType.SIEGE: { UnitType.INFANTRY: 0.6, UnitType.ARCHER: 0.6 },
 }
 
 const UNIT_ICONS: Dictionary = {
@@ -187,7 +188,7 @@ const UNIT_ICONS: Dictionary = {
 # "tier" rows) and stored per player in the modifier registry as
 # `tier_<unit_type>` (1 = base). Values are ratios of the line's own stats, so
 # they stay right when the base numbers are rescaled: at the Round 2 E scale
-# they give Man-at-Arms 75/10/3, Champion 95/12/3, Crossbowman 43/9 and Knight
+# they give Man-at-Arms 75/10/3, Champion 95/12/3, Crossbowman 52/13 and Knight
 # 105/13/2 (tools/test_unit_tiers pins the ratios, not the numbers).
 # The ratios apply on top of civilization overrides, and a civilization's own
 # unit name (Longbow, Outrider) wins over the tier name.
@@ -197,7 +198,7 @@ const UNIT_TIERS: Dictionary = {
 		3: {"name": "Champion", "hp_mult": 1.5834, "damage_mult": 1.45, "armor_mult": 1.5},
 	},
 	UnitType.ARCHER: {
-		2: {"name": "Crossbowman", "hp_mult": 1.22, "damage_mult": 1.22},
+		2: {"name": "Crossbowman", "hp_mult": 1.3, "damage_mult": 1.4},
 	},
 	UnitType.CAVALRY: {
 		2: {"name": "Knight", "hp_mult": 1.3125, "damage_mult": 1.25, "armor_mult": 2.0},
@@ -311,18 +312,21 @@ static func get_unit_role_description(unit_type: int, player_id: int = -1) -> St
 	return str(get_unit_stats(unit_type, player_id).get("role", ""))
 
 
-static func get_unit_counter_name(unit_type: int, player_id: int = -1) -> String:
-	if player_id in [0, 1]:
-		var target_type: int = -1
-		match unit_type:
-			UnitType.INFANTRY: target_type = UnitType.CAVALRY
-			UnitType.ARCHER: target_type = UnitType.INFANTRY
-			UnitType.CAVALRY: target_type = UnitType.ARCHER
-		if target_type >= 0:
+## The soldiers this line is made to beat, by the names of the opponent's
+## kingdom: "Archers and Siege Engines".
+static func get_unit_counter_names(unit_type: int, player_id: int = -1) -> String:
+	var names := PackedStringArray()
+	for target_type: int in COUNTER_BONUSES.get(unit_type, {}):
+		if float(COUNTER_BONUSES[unit_type][target_type]) > 1.0:
 			# The base line name: counters are about the line, not its tier.
-			var target_name: String = str(get_unit_stats(target_type, 1 - player_id, 1)["name"])
-			return "Horsemen" if target_name == "Horseman" else target_name + "s"
-	return str(UNITS.get(unit_type, {}).get("counter_name", ""))
+			var target_name: String = str(get_unit_stats(target_type, 1 - player_id if player_id in [0, 1] else -1, 1)["name"])
+			names.append("Horsemen" if target_name == "Horseman" else target_name + "s")
+	return " and ".join(names) if not names.is_empty() else str(UNITS.get(unit_type, {}).get("counter_name", ""))
+
+
+## Its main counter only, for tight places.
+static func get_unit_counter_name(unit_type: int, player_id: int = -1) -> String:
+	return get_unit_counter_names(unit_type, player_id).get_slice(" and ", 0)
 
 
 static func get_unit_counter_description(unit_type: int, player_id: int = -1) -> String:

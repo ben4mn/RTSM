@@ -21,7 +21,8 @@ const SCENES: Dictionary = {
 	H: preload("res://scenes/units/cavalry.tscn"),
 	S: preload("res://scenes/units/siege.tscn"),
 }
-## mine, enemy: [Warriors, Archers, Horsemen, Siege]. French: mine are Chevaliers.
+## mine, enemy: [Warriors, Archers, Horsemen, Siege]. Plain soldiers without a
+## kingdom ability, except "french": mine are Chevaliers that can charge.
 const FIGHTS: Dictionary = {
 	"mix": {"mine": [4, 4, 0, 0], "enemy": [4, 4, 0, 0], "policies": ["walk", "focus", "counter", "pull"]},
 	"archers": {"mine": [0, 8, 0, 0], "enemy": [0, 8, 0, 0], "policies": ["walk", "focus", "pull"]},
@@ -29,13 +30,30 @@ const FIGHTS: Dictionary = {
 	"full": {"mine": [5, 5, 5, 0], "enemy": [5, 5, 5, 0], "policies": ["walk", "focus", "counter", "flank", "pull"]},
 	"outnumbered": {"mine": [4, 4, 0, 0], "enemy": [6, 6, 0, 0], "policies": ["walk", "focus", "counter", "pull"]},
 	"horse": {"mine": [0, 4, 4, 0], "enemy": [4, 4, 0, 0], "policies": ["walk", "focus", "counter", "flank"]},
-	"chevaliers": {"mine": [0, 0, 8, 0], "enemy": [8, 0, 0, 0], "french": true, "policies": ["walk", "hitrun"]},
+	"chevaliers": {"mine": [0, 0, 8, 0], "enemy": [8, 0, 0, 0], "french": true, "policies": ["walk", "charge", "hitrun"]},
+	"chevaliers_v_a": {"mine": [0, 0, 6, 0], "enemy": [0, 10, 0, 0], "french": true, "policies": ["walk", "charge"]},
+	"chevaliers_mix": {"mine": [4, 0, 5, 0], "enemy": [5, 5, 0, 0], "french": true, "policies": ["walk", "charge"]},
 	"bows": {"mine": [0, 8, 0, 0], "enemy": [12, 0, 0, 0], "policies": ["walk", "focus", "kite"]},
-	# Equal cost, both sides walk in: the counter table as it plays.
-	"w_v_a": {"mine": [16, 0, 0, 0], "enemy": [0, 15, 0, 0], "policies": ["walk"]},
-	"a_v_h": {"mine": [0, 15, 0, 0], "enemy": [0, 0, 12, 0], "policies": ["walk"]},
-	"h_v_w": {"mine": [0, 0, 12, 0], "enemy": [16, 0, 0, 0], "policies": ["walk"]},
+	# Equal cost, both sides walk in: the counter table as it plays, in a small
+	# and a large fight, and with half ("mid") or all ("late")
+	# of the upgrades on both sides.
+	"w_v_a": {"mine": [11, 0, 0, 0], "enemy": [0, 10, 0, 0], "policies": ["walk"]},
+	"w_v_a_big": {"mine": [16, 0, 0, 0], "enemy": [0, 15, 0, 0], "policies": ["walk"]},
+	"a_v_h": {"mine": [0, 10, 0, 0], "enemy": [0, 0, 8, 0], "policies": ["walk"]},
+	"a_v_h_big": {"mine": [0, 15, 0, 0], "enemy": [0, 0, 12, 0], "policies": ["walk"]},
+	"h_v_w": {"mine": [0, 0, 8, 0], "enemy": [11, 0, 0, 0], "policies": ["walk"]},
+	"h_v_w_big": {"mine": [0, 0, 12, 0], "enemy": [16, 0, 0, 0], "policies": ["walk"]},
 	"h_v_s": {"mine": [0, 0, 8, 0], "enemy": [0, 0, 0, 3], "policies": ["walk"]},
+	"s_v_w": {"mine": [0, 0, 0, 3], "enemy": [11, 0, 0, 0], "policies": ["walk"]},
+	"a_v_s": {"mine": [0, 10, 0, 0], "enemy": [0, 0, 0, 3], "policies": ["walk"]},
+	"w_v_a_mid": {"mine": [11, 0, 0, 0], "enemy": [0, 10, 0, 0], "upgrades": 1, "policies": ["walk"]},
+	"w_v_a_late": {"mine": [11, 0, 0, 0], "enemy": [0, 10, 0, 0], "upgrades": 2, "policies": ["walk"]},
+	"a_v_h_mid": {"mine": [0, 10, 0, 0], "enemy": [0, 0, 8, 0], "upgrades": 1, "policies": ["walk"]},
+	"a_v_h_late": {"mine": [0, 10, 0, 0], "enemy": [0, 0, 8, 0], "upgrades": 2, "policies": ["walk"]},
+	"h_v_w_mid": {"mine": [0, 0, 8, 0], "enemy": [11, 0, 0, 0], "upgrades": 1, "policies": ["walk"]},
+	"h_v_w_late": {"mine": [0, 0, 8, 0], "enemy": [11, 0, 0, 0], "upgrades": 2, "policies": ["walk"]},
+	"h_v_s_mid": {"mine": [0, 0, 8, 0], "enemy": [0, 0, 0, 3], "upgrades": 1, "policies": ["walk"]},
+	"h_v_s_late": {"mine": [0, 0, 8, 0], "enemy": [0, 0, 0, 3], "upgrades": 2, "policies": ["walk"]},
 	# Soldiers sent at one building: seconds until it falls.
 	"raze": {"mine": [12, 0, 0, 0], "enemy": [0, 0, 0, 0], "building": true, "policies": ["walk"]},
 }
@@ -51,6 +69,7 @@ var _holder: Node2D
 var _center: Vector2
 var _units: Array[UnitBase] = []
 var _building: BuildingBase = null
+var _fight_name: String = ""
 var _clock: float = 0.0
 var _last_hit: float = 0.0
 var _pending: Array[Dictionary] = []
@@ -116,11 +135,18 @@ func _freeze(node: Node) -> void:
 
 func _fight(fight: String, policy: String, seed_value: int) -> Dictionary:
 	seed(seed_value)
+	_fight_name = fight
 	var setup: Dictionary = FIGHTS[fight]
 	GameManager.selected_civilization = CivilizationData.Civilization.CROWNLANDS
 	GameManager.selected_opponent_civilization = CivilizationData.Civilization.VERDANT_LEAGUE if setup.has("french") else CivilizationData.Civilization.CROWNLANDS
 	GameManager.initialize_game(2)
 	GameManager.current_state = GameManager.GameState.PLAYING
+	var upgrades: int = int(setup.get("upgrades", 0))
+	for owner: int in 2:
+		for type: int in COUNTERS:
+			GameManager.set_modifier(owner, UnitData.tier_modifier_key(type), mini(upgrades + 1, UnitData.get_max_tier(type)))
+		GameManager.set_modifier(owner, "attack", upgrades)
+		GameManager.set_modifier(owner, "armor", upgrades)
 	_units.clear()
 	_pending.clear()
 	_memory = {"pulled": {}, "target": null, "group": {}, "phase": "", "at": 0.0, "kite": {}}
@@ -249,6 +275,8 @@ func _play(policy: String) -> void:
 					# Once nobody chases it any more it comes back.
 					_pending.append({"at": _clock + 3.0, "do": func() -> void:
 						if is_instance_valid(unit) and not _alive(1).is_empty(): unit.command_attack_move(_mean(_alive(1)))})
+		"charge":
+			_play_charge(mine)
 		"kite":
 			_play_kite(mine, foes)
 		"hitrun":
@@ -299,9 +327,18 @@ func _play_kite(mine: Array[UnitBase], foes: Array[UnitBase]) -> void:
 	_pending.append({"at": _clock + HUMAN_DELAY + 1.3, "do": _march.bind(0)})
 
 
+## Tap Charge whenever somebody is rested and an enemy is near.
+func _play_charge(mine: Array[UnitBase]) -> void:
+	if _clock >= float(_memory.get("charge_at", 0.0)) and UnitAbilities.can_charge(mine):
+		_memory["charge_at"] = _clock + 1.0
+		_soon(func() -> void: UnitAbilities.order_charge(_alive(0)))
+
+
 ## Ride in, strike for two seconds, ride out until rested, three times.
-func _play_hitrun(mine: Array[UnitBase], foes: Array[UnitBase], _contact: bool) -> void:
+func _play_hitrun(mine: Array[UnitBase], foes: Array[UnitBase], contact: bool) -> void:
 	var touching: bool = mine.any(func(unit: UnitBase) -> bool: return _nearest(unit.global_position, foes, 30.0) != null)
+	if _memory.phase == "" and contact:
+		_play_charge(mine)
 	if _memory.phase == "" and touching:
 		_memory.phase = "strike"
 		_memory.at = _clock + 2.2
@@ -331,6 +368,10 @@ func _spawn_army(owner: int, counts: Array, side: float) -> void:
 			unit.position = _center + at
 			_holder.add_child(unit)
 			unit.set_process(false)
+			if not FIGHTS[_fight_name].has("french"):
+				unit._ability_kind = UnitAbilities.Kind.NONE
+			elif unit._ability_kind == UnitAbilities.Kind.CHARGE:
+				unit._ability_ready = true
 			unit.attack_landed.connect(func(_a: UnitBase, _d: UnitBase, _loss: float, _c: float) -> void: _last_hit = _clock)
 			_units.append(unit)
 		rank += ceili(int(counts[slot]) / 5.0)

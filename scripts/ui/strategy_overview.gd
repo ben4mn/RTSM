@@ -2207,7 +2207,7 @@ func _producer_details(producer: Dictionary) -> PackedStringArray:
 		var role: String = "Gather & build" if unit_type == UnitData.UnitType.VILLAGER else UnitData.get_unit_role_description(unit_type, 0)
 		if unit_type == UnitData.UnitType.SCOUT:
 			role = UnitData.get_unit_counter_description(unit_type, 0)
-		var counter: String = UnitData.get_unit_counter_name(unit_type, 0)
+		var counter: String = UnitData.get_unit_counter_names(unit_type, 0)
 		if not counter.is_empty():
 			role += "; beats " + counter
 		lines.append("%s · %s · %s" % [UnitData.get_unit_name(unit_type, 0), " ".join(costs), role])

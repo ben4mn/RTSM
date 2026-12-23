@@ -111,7 +111,7 @@ func _test_actual_combat_and_private_snapshots() -> void:
 	for _i in 3:
 		var cavalry: UnitBase = main.call("_spawn_unit", UnitData.UnitType.CAVALRY, 1, guest_home)
 		cavalry.set_process(false)
-		for _hit in 5:
+		for _hit in 10:
 			Combat.deal_damage(warrior, cavalry)
 	var adapter: Node = ADAPTER.new()
 	main.add_child(adapter)
