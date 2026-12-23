@@ -3,7 +3,7 @@ extends SceneTree
 
 const MAIN_SCENE := "res://scenes/main/main.tscn"
 const MENU_SCENE := "res://scenes/ui/main_menu.tscn"
-const READY_FRAME_LIMIT := 900
+const READY_LIMIT_MSEC := 15000
 const GAME_STATE_MENU := 0
 const GAME_STATE_PLAYING := 2
 const GAME_STATE_GAME_OVER := 4
@@ -52,16 +52,16 @@ func _run() -> void:
 		match_scene.call("_on_pause_requested")
 		await process_frame
 		var hud: CanvasLayer = match_scene.get_node("HUD") as CanvasLayer
-		var quit_button: Button = hud.get_node("Root/PauseOverlay/PauseMenu/DepartureRow/QuitButton") as Button
+		var quit_button: Button = hud.find_child("SaveAndExitButton", true, false) as Button
 		quit_button.pressed.emit()
 		if current_scene != match_scene or not match_scene.is_inside_tree():
 			_fail("Pause Quit removed the focused match synchronously")
-		if not quit_button.disabled:
-			_fail("Pause Quit remained enabled during the deferred transition")
 		if not await _wait_for(func() -> bool: return current_scene != null and current_scene.scene_file_path == MENU_SCENE):
 			_fail("Pause Quit did not load %s" % MENU_SCENE)
 		elif int(game_manager.get("current_state")) != GAME_STATE_MENU:
 			_fail("Pause Quit left GameManager outside MENU")
+		elif not bool(root.get_node("SoloSave").call("has_save")):
+			_fail("Save & exit left no match to resume")
 		await process_frame
 		_finish()
 		return
@@ -73,7 +73,8 @@ func _run() -> void:
 	for resource: String in age_cost:
 		resource_manager.call("add_resource", 0, resource, int(age_cost[resource]) + 100)
 	var resources_before_age: Dictionary = resource_manager.call("get_all_resources", 0)
-	match_scene.call("_on_age_up_requested")
+	if not bool(game_manager.call("try_advance_age", 0)):
+		_fail("a funded Town Center could not advance")
 	_assert_progression(match_scene, 2, "paid Feudal advancement")
 	for resource: String in age_cost:
 		if int(resource_manager.call("get_resource", 0, resource)) != int(resources_before_age[resource]) - int(age_cost[resource]):
@@ -83,8 +84,10 @@ func _run() -> void:
 	if int(game_manager.call("get_reserved_population", 0)) != 1:
 		_fail("previous match failed to reserve population for the queued Villager")
 	game_manager.set("game_time", 974.0)
+	if not bool(root.get_node("SoloSave").call("save_current")):
+		_fail("the running match could not be saved")
 	var winner_id: int = 1 if _scenario == "defeat_restart" else 0
-	var expected_result: String = "VICTORY" if winner_id == 0 else "DEFEAT"
+	var expected_result: String = "Victory" if winner_id == 0 else "Defeat"
 	var sacred_site: Node = match_scene.get_node("GameMap").get("sacred_site")
 	var sacred_hold: float = float(sacred_site.get("victory_hold_time"))
 	var expected_reason: String = "Sacred Site held for %s" % str(match_scene.call("_format_duration_seconds", sacred_hold))
@@ -94,20 +97,22 @@ func _run() -> void:
 		# This injects the ending callback, not a full ten-minute simulation.
 		match_scene.call("_on_sacred_site_timer_tick", winner_id, 0.0, sacred_hold)
 	else:
-		var defeated_player_id: int = 0 if _scenario == "defeat_restart" else 1
-		var player_buildings: Array = (match_scene.get("_player_buildings") as Array)[defeated_player_id]
-		var town_center: Node2D = null
-		for building in player_buildings:
-			if int(building.get("building_type")) == 0:
-				town_center = building as Node2D
-				break
-		if town_center == null:
-			_fail("player %d Town Center unavailable for destruction scenario" % defeated_player_id)
-			_finish()
-			return
-		var game_map: Node = match_scene.get_node("GameMap")
-		var tile_position: Vector2i = game_map.call("world_to_tile", town_center.global_position)
-		match_scene.call("_on_building_destroyed", town_center, defeated_player_id, tile_position)
+		# The real last blow: nothing is announced by hand.
+		var town_center: Node2D = match_scene.get("_match_story").call("find_town_center", 1)
+		town_center.call("take_damage", 1000000.0)
+	# The result is final in the same call, long before the card opens.
+	if int(game_manager.get("current_state")) != GAME_STATE_GAME_OVER or not paused:
+		_fail("the match went on after its result")
+	if bool(root.get_node("SoloSave").call("has_save")):
+		_fail("a finished match can still be resumed")
+	if match_scene.get_node_or_null("GameOverScreen") != null:
+		_fail("the card covered the ending")
+	var ending_began: int = Time.get_ticks_msec()
+	if not await _wait_for(func() -> bool: return match_scene.has_node("GameOverScreen")):
+		_fail("the card never opened")
+	var hold_seconds: float = (Time.get_ticks_msec() - ending_began) / 1000.0
+	if hold_seconds < (2.9 if winner_id == 0 else 1.9) or hold_seconds > 6.0:
+		_fail("the ending lasted %.1f s" % hold_seconds)
 	await process_frame
 
 	var game_over: Node = match_scene.get_node_or_null("GameOverScreen")
@@ -161,25 +166,19 @@ func _run() -> void:
 			else:
 				_assert_fresh_match(current_scene, "Main Menu -> Start")
 	else:
-		var restart_button: Button = game_over.get_node("GameOverPanel/Margin/VBox/ButtonRow/PlayAgainButton")
-		restart_button.pressed.emit()
+		var seed_before: int = int(match_scene.get_node("GameMap").get("map_seed"))
+		var rematch_button: Button = game_over.get("rematch_button")
+		rematch_button.pressed.emit()
 		if current_scene != match_scene or not match_scene.is_inside_tree():
-			_fail("Play Again removed the focused match synchronously")
-		if not restart_button.disabled:
-			_fail("Play Again remained enabled during the deferred transition")
-		if not await _wait_for(func() -> bool: return current_scene != null and current_scene.scene_file_path == MENU_SCENE):
-			_fail("New game did not return to setup")
+			_fail("Rematch removed the focused match synchronously")
+		if not rematch_button.disabled:
+			_fail("Rematch remained enabled during the deferred transition")
+		if not await _wait_for(func() -> bool: return _is_ready_match() and current_scene.get_instance_id() != old_match_id):
+			_fail("Rematch did not start a fresh match")
 		else:
-			var setup: Control = current_scene as Control
-			if str(setup.get("_screen")) != "setup":
-				_fail("New game did not open map selection")
-			var next_start: Button = setup.get("start_button")
-			next_start.pressed.emit()
-			if not await _wait_for(func() -> bool: return _is_ready_match() and current_scene.get_instance_id() != old_match_id):
-				_fail("New game setup did not start a fresh match")
-			else:
-				_assert_fresh_match(current_scene, "New game")
-
+			_assert_fresh_match(current_scene, "Rematch")
+			if int(current_scene.get_node("GameMap").get("map_seed")) != seed_before:
+				_fail("Rematch changed the map")
 
 	await process_frame
 	await process_frame
@@ -228,7 +227,7 @@ func _assert_fresh_match(match_scene: Node, context: String) -> void:
 	if resources != starting or (hud.get("_resource_values") as Dictionary) != resources:
 		_fail("%s: resources or HUD bank did not reset to starting stock" % context)
 	var player: Dictionary = (game_manager.get("players") as Dictionary)[0]
-	if int(player.get("population", 0)) != 5 or int(player.get("population_reserved", -1)) != 0:
+	if int(player.get("population", 0)) != UnitData.get_starting_villager_count() + 1 or int(player.get("population_reserved", -1)) != 0:
 		_fail("%s: starting population or reservations did not reset" % context)
 	if int(hud.get("_population_current")) != int(game_manager.call("get_committed_population", 0)) or int(hud.get("_population_cap")) != int(player.get("population_cap", 0)):
 		_fail("%s: HUD population differs from authoritative state" % context)
@@ -261,7 +260,8 @@ func _assert_fresh_match(match_scene: Node, context: String) -> void:
 
 
 func _wait_for(predicate: Callable) -> bool:
-	for _frame in READY_FRAME_LIMIT:
+	var deadline: int = Time.get_ticks_msec() + READY_LIMIT_MSEC
+	while Time.get_ticks_msec() < deadline:
 		if predicate.call():
 			return true
 		await process_frame

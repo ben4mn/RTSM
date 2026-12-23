@@ -1,28 +1,39 @@
 extends CanvasLayer
-## Game over screen. Shows victory/defeat with player vs AI comparison.
+## The results card: one true line about the match, a few numbers and what to do
+## next. The full comparison is one tap away.
 
 ## Width of the browser shell's Updates + Full screen buttons (as in HUD).
 const WEB_TOOLS_WIDTH := 290.0
 const RESULT_FADE_MSEC := 400
 const RECENT_WORLD_TOUCH_MSEC := 450
 const BATTLE_INPUT_GUARD_MSEC := 900
+const CARD_WIDTH := 560.0
+const HARDEST := 2
+const DIFFICULTY_NAMES: Array[String] = ["Easy", "Medium", "Hard"]
 signal restart_requested()
 signal rematch_requested()
+signal harder_requested()
 signal main_menu_requested()
 signal problem_report_requested()
 
 @onready var panel: PanelContainer = %GameOverPanel
 @onready var result_label: Label = %ResultLabel
+@onready var story_label: Label = %StoryLabel
+@onready var facts: HBoxContainer = %Facts
 @onready var time_label: Label = %TimeLabel
 @onready var score_bar: HBoxContainer = %ScoreBar
 @onready var player_score_label: Label = %PlayerScoreLabel
 @onready var ai_score_label: Label = %AIScoreLabel
+@onready var _separator: HSeparator = panel.get_node("Margin/VBox/Separator2")
 @onready var _stats_header: HBoxContainer = panel.get_node("Margin/VBox/StatsHeader")
+@onready var _button_row: HBoxContainer = panel.get_node("Margin/VBox/ButtonRow")
 @onready var _debrief_label: Label = %MatchDebriefLabel
 @onready var stats_container: VBoxContainer = %StatsContainer
 @onready var play_again_button: Button = %PlayAgainButton
+@onready var harder_button: Button = %HarderButton
 @onready var rematch_button: Button = %RematchButton
 @onready var main_menu_button: Button = %MainMenuButton
+@onready var stats_button: Button = %StatsButton
 @onready var report_button: Button = %ReportButton
 
 @export var summary_diagnostics: Dictionary = {}
@@ -30,10 +41,14 @@ signal problem_report_requested()
 # Colours identify sides throughout, including on rows where fewer is better.
 const HOME := Color("a4d9c0")
 const RIVAL := Color("f2ae98")
+## The tap that closed the ending may be followed by one meant for the field.
+var opened_by_tap: bool = false
 var _online_result: bool = false
+var _details_open: bool = false
 var _accept_actions_at_msec: int = 0
 var _blocked_presses: Dictionary[Button, bool] = {}
 const MATCH_DEBRIEF := preload("res://scripts/main/match_debrief.gd")
+const MATCH_STORY := preload("res://scripts/main/match_story.gd")
 
 const HUD_LAYOUT_SCRIPT := preload("res://scripts/ui/hud.gd")
 
@@ -43,11 +58,10 @@ func _ready() -> void:
 	visible = false
 	panel.theme = KingdomTheme.create_menu_theme()
 	panel.add_theme_stylebox_override("panel", KingdomTheme.modal_style())
-	var scrim := get_node_or_null("Background") as ColorRect
-	if scrim != null:
-		# Same scrim as Pause: the field stays faintly visible behind the result.
-		scrim.color = Color(KingdomTheme.INK, 0.78)
+	# Same scrim as Pause: the field stays faintly visible behind the result.
+	(get_node("Background") as ColorRect).color = Color(KingdomTheme.INK, 0.62)
 	KingdomTheme.apply_title(result_label, 36)
+	KingdomTheme.apply_heading(story_label, 18)
 	KingdomTheme.apply_heading(time_label, 14)
 	for heading: Label in _stats_header.get_children():
 		KingdomTheme.apply_section_label(heading)
@@ -56,24 +70,33 @@ func _ready() -> void:
 	KingdomTheme.apply_heading(player_score_label)
 	KingdomTheme.apply_heading(ai_score_label)
 	KingdomTheme.apply_section_label(score_bar.get_node("VSLabel"))
-	KingdomTheme.apply_heading(_debrief_label, 14)
+	KingdomTheme.apply_heading(_debrief_label, 15)
 	var lesson := KingdomTheme.panel_style(KingdomTheme.INK, KingdomTheme.GOLD, 8)
 	lesson.set_border_width_all(0)
 	lesson.border_width_left = 3
 	lesson.content_margin_left = 36.0
 	lesson.content_margin_right = 10.0
+	lesson.content_margin_top = 8.0
+	lesson.content_margin_bottom = 8.0
 	_debrief_label.add_theme_stylebox_override("normal", lesson)
 	KingdomTheme.apply_menu_primary(rematch_button)
-	var cue: Label = rematch_button.get_node("SameMap")
-	KingdomTheme.apply_note(cue, 12)
-	cue.add_theme_color_override("font_color", KingdomTheme.INK)
-	for state: String in KingdomTheme.FLAT_STATES:
-		var plaque: StyleBox = rematch_button.get_theme_stylebox(state)
-		plaque.content_margin_top = 3
-		plaque.content_margin_bottom = 17
+	KingdomTheme.apply_menu_secondary(harder_button)
+	KingdomTheme.apply_menu_secondary(main_menu_button)
+	KingdomTheme.apply_tertiary(stats_button)
+	KingdomTheme.apply_tertiary(report_button)
+	# Two-line buttons: the caption moves up, the note sits below it.
+	for button: Button in [rematch_button, harder_button]:
+		var cue: Label = button.get_child(0)
+		KingdomTheme.apply_note(cue, 12)
+		if button == rematch_button:
+			cue.add_theme_color_override("font_color", KingdomTheme.INK)
+		for state: String in KingdomTheme.FLAT_STATES:
+			var plate: StyleBox = button.get_theme_stylebox(state)
+			plate.content_margin_top = 3
+			plate.content_margin_bottom = 17
 	# A final battlefield tap can land on the result row as it fades in.
 	# Decide on down so holding past the deadline cannot turn it into a choice.
-	for button: Button in [rematch_button, play_again_button, main_menu_button, report_button]:
+	for button: Button in _actions():
 		button.button_down.connect(func() -> void:
 			_blocked_presses[button] = Time.get_ticks_msec() < _accept_actions_at_msec
 		)
@@ -82,13 +105,19 @@ func _ready() -> void:
 			if (event is InputEventMouseButton or event is InputEventScreenTouch) and event.canceled:
 				_blocked_presses[button] = true
 		)
-	rematch_button.pressed.connect(_on_rematch)
+	rematch_button.pressed.connect(_leave_with.bind(rematch_button, rematch_requested))
+	harder_button.pressed.connect(_leave_with.bind(harder_button, harder_requested))
 	play_again_button.pressed.connect(_on_play_again)
 	main_menu_button.pressed.connect(_on_main_menu)
+	stats_button.pressed.connect(_on_stats)
 	report_button.pressed.connect(_on_report)
 	get_viewport().size_changed.connect(_fit_panel_to_viewport)
 	preload("res://scripts/ui/web_shell_bridge.gd").watch_safe_area(self, _fit_panel_to_viewport)
 	_fit_panel_to_viewport()
+
+
+func _actions() -> Array[Button]:
+	return [rematch_button, harder_button, play_again_button, main_menu_button, stats_button, report_button]
 
 
 func _fit_panel_to_viewport() -> void:
@@ -101,80 +130,50 @@ func _fit_panel_to_size(viewport_size: Vector2, safe_area: Rect2 = Rect2(), web_
 	var safe_bounds: Rect2 = safe_area.intersection(viewport_rect) if safe_area.has_area() else viewport_rect
 	if not safe_bounds.has_area():
 		safe_bounds = viewport_rect
-	var target_size := Vector2(
-		minf(560.0, safe_bounds.size.x - 16.0),
-		minf(510.0, safe_bounds.size.y - 16.0)
-	)
-	var panel_center: Vector2 = safe_bounds.position + safe_bounds.size * 0.5
+	var width: float = minf(CARD_WIDTH, safe_bounds.size.x - 16.0)
+	var height: float = safe_bounds.size.y - 16.0
+	var panel_center: Vector2 = safe_bounds.get_center()
 	# Beta 30: the browser's Updates / Full screen buttons sit top-right over
 	# this card on phones. Move the card left of them when it fits, else below.
 	if web_tools_clearance < 0.0:
 		web_tools_clearance = preload("res://scripts/ui/web_shell_bridge.gd").get_menu_top_clearance(viewport_size)
 	if web_tools_clearance > 0.0:
 		var tools_left: float = viewport_size.x - WEB_TOOLS_WIDTH - 16.0
-		if panel_center.x + target_size.x * 0.5 > tools_left:
+		if panel_center.x + width * 0.5 > tools_left:
 			var beside_tools := tools_left - safe_bounds.position.x - 8.0
 			if beside_tools >= 480.0:
-				target_size.x = minf(target_size.x, beside_tools)
-				panel_center.x = tools_left - target_size.x * 0.5
+				width = minf(width, beside_tools)
+				panel_center.x = tools_left - width * 0.5
 			elif safe_bounds.end.y - web_tools_clearance >= 200.0:
-				target_size.y = minf(target_size.y, safe_bounds.end.y - web_tools_clearance - 8.0)
+				height = minf(height, safe_bounds.end.y - web_tools_clearance - 8.0)
 				panel_center.y = web_tools_clearance + (safe_bounds.end.y - web_tools_clearance) * 0.5
-	var compact := target_size.y < 470.0 or viewport_size.y <= 500.0
-	var margin: MarginContainer = panel.get_node("Margin")
-	var vbox: VBoxContainer = margin.get_node("VBox")
-	var button_row: BoxContainer = vbox.get_node("ButtonRow")
-	# On phones the footer is still under the player's last recruit/army taps.
-	# Put actions just after the outcome, leaving only the breakdown below.
-	vbox.move_child(button_row, time_label.get_index() + 1 if compact else -1)
-	vbox.get_node("Spacer").visible = not compact
-	var centered := Control.SIZE_EXPAND | Control.SIZE_SHRINK_CENTER
-	button_row.size_flags_vertical = centered if compact else Control.SIZE_FILL
-	_debrief_label.size_flags_vertical = centered if compact else Control.SIZE_FILL
-	# Fit the longest three-line lesson. Refit existing rows on rotation,
-	# after a safe-area change, and when browser controls return.
-	var tight := target_size.y < 305.0
-	var roomy := target_size.y >= 350.0
-	var body_size := 12 if tight else (14 if roomy else 13)
-	var value_size := 13 if tight else (16 if roomy else 15)
+	var tight := height < 305.0
+	var roomy := height >= 350.0
+	var body_size := 13 if tight else 14
 	var style: StyleBox = panel.get_theme_stylebox("panel")
-	style.content_margin_top = 4.0 if tight else (8.0 if roomy else 6.0)
-	style.content_margin_bottom = style.content_margin_top
-	var lesson: StyleBox = _debrief_label.get_theme_stylebox("normal")
-	lesson.content_margin_top = 0.0 if tight else (6.0 if roomy else 3.0)
-	lesson.content_margin_bottom = lesson.content_margin_top
-	stats_container.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	style.content_margin_top = 4.0 if tight else 10.0
+	style.content_margin_bottom = 2.0 if tight else 6.0
+	var margin: MarginContainer = panel.get_node("Margin")
+	for side: String in ["margin_left", "margin_right"]:
+		margin.add_theme_constant_override(side, 14)
+	for side: String in ["margin_top", "margin_bottom"]:
+		margin.add_theme_constant_override(side, 0)
+	margin.get_node("VBox").add_theme_constant_override("separation", (1 if _details_open else 6) if tight else (3 if _details_open else 10))
 	stats_container.add_theme_constant_override("separation", 0 if tight else 2)
 	for row: HBoxContainer in stats_container.get_children():
-		row.get_child(0).add_theme_font_size_override("font_size", value_size)
+		row.get_child(0).add_theme_font_size_override("font_size", body_size + 1)
 		row.get_child(1).add_theme_font_size_override("font_size", body_size)
-		row.get_child(2).add_theme_font_size_override("font_size", value_size)
-	time_label.add_theme_constant_override("line_spacing", 0 if tight else 1)
-	_debrief_label.add_theme_constant_override("line_spacing", 0 if tight else 1)
-	var show_scores := not _online_result and (not compact or not _debrief_label.visible) and summary_diagnostics.has_all(["score", "ai_score"])
-	score_bar.visible = show_scores
-	vbox.get_node("Separator2").visible = show_scores
-	margin.add_theme_constant_override("margin_left", 14 if compact else 24)
-	margin.add_theme_constant_override("margin_right", 14 if compact else 24)
-	margin.add_theme_constant_override("margin_top", 0 if compact else 6)
-	margin.add_theme_constant_override("margin_bottom", 0 if compact else 6)
-	vbox.add_theme_constant_override("separation", 0 if tight else (3 if roomy else 1))
-	button_row.add_theme_constant_override("separation", 4 if compact or rematch_button.visible else 10)
-	result_label.add_theme_font_size_override("font_size", 36 if not compact else (20 if tight else (30 if roomy else 26)))
-	_debrief_label.add_theme_font_size_override("font_size", body_size)
+		row.get_child(2).add_theme_font_size_override("font_size", body_size + 1)
+	result_label.add_theme_font_size_override("font_size", (22 if tight else 28) if _details_open else (30 if tight else (44 if roomy else 38)))
+	story_label.add_theme_font_size_override("font_size", 17 if tight else 19)
 	time_label.add_theme_font_size_override("font_size", body_size)
-	player_score_label.add_theme_font_size_override("font_size", 16 if compact else 20)
-	ai_score_label.add_theme_font_size_override("font_size", 16 if compact else 20)
-	for action: Button in [play_again_button, main_menu_button, report_button, rematch_button]:
-		action.add_theme_font_size_override("font_size", 16 if compact or rematch_button.visible else 18)
 
-	# Fit after updating minimum sizes, including when browser controls return.
-	var center_offset: Vector2 = panel_center - viewport_size * 0.5
-	panel.custom_minimum_size = target_size
-	panel.offset_left = center_offset.x - target_size.x * 0.5
-	panel.offset_right = center_offset.x + target_size.x * 0.5
-	panel.offset_top = center_offset.y - target_size.y * 0.5
-	panel.offset_bottom = center_offset.y + target_size.y * 0.5
+	# The card is as tall as its contents and grows from its own middle.
+	panel.custom_minimum_size = Vector2(width, 0.0)
+	panel.offset_left = panel_center.x - viewport_size.x * 0.5 - width * 0.5
+	panel.offset_right = panel.offset_left + width
+	panel.offset_top = panel_center.y - viewport_size.y * 0.5
+	panel.offset_bottom = panel.offset_top
 
 
 func _get_safe_area_rect(viewport_size: Vector2) -> Rect2:
@@ -199,45 +198,110 @@ func _get_safe_area_rect(viewport_size: Vector2) -> Rect2:
 
 
 func show_victory(stats: Dictionary) -> void:
-	_show_result("VICTORY", KingdomTheme.GOLD, stats)
+	_show_result("Victory", KingdomTheme.GOLD, stats)
 
 
 func show_defeat(stats: Dictionary) -> void:
-	_show_result("DEFEAT", RIVAL, stats)
+	_show_result("Defeat", RIVAL, stats)
 
 
 func _show_result(text: String, color: Color, stats: Dictionary) -> void:
 	# Sample once, before layout. A field command may already be on its way
 	# when the town falls. Tapping the result itself never extends this guard.
-	var guard_msec := RESULT_FADE_MSEC
+	var guard_msec := BATTLE_INPUT_GUARD_MSEC if opened_by_tap else RESULT_FADE_MSEC
 	var selection := get_node_or_null("../GameMap/SelectionManager") as SelectionManager
 	if selection != null:
 		var last_touch := selection.get_last_world_touch_msec()
 		if last_touch >= 0 and Time.get_ticks_msec() - last_touch < RECENT_WORLD_TOUCH_MSEC:
 			guard_msec = BATTLE_INPUT_GUARD_MSEC
 	_online_result = NetworkSession.is_client()
-	if _online_result and int(stats.get("winner_id", -1)) < 0:
-		text = "MATCH ENDED"
+	var decided: bool = not _online_result or int(stats.get("winner_id", -1)) >= 0
+	if not decided:
+		text = "Match ended"
 		color = KingdomTheme.PARCHMENT
-	_configure_actions(not _online_result and rematch_requested.has_connections())
-	summary_diagnostics = stats.duplicate(true)
-	summary_diagnostics["result"] = text
+	var won: bool = decided and color == KingdomTheme.GOLD
+	_configure_actions(not _online_result and rematch_requested.has_connections(), won and int(stats.get("difficulty", HARDEST)) < HARDEST)
+	if harder_button.visible:
+		(harder_button.get_child(0) as Label).text = "%s, new map" % DIFFICULTY_NAMES[int(stats.difficulty) + 1]
 	result_label.text = text
 	result_label.add_theme_color_override("font_color", color)
+	_fill_front(stats, won, decided)
+	_fill_details(stats)
+	summary_diagnostics = stats.duplicate(true)
+	summary_diagnostics["result"] = text
+	summary_diagnostics["story"] = story_label.text
+	summary_diagnostics["debrief"] = _debrief_label.text
+	_show_details(false)
+	visible = true
+	get_tree().paused = true
+	_animate_in(guard_msec)
 
-	# Time and age
-	var time_str: String = stats.get("game_time", "00:00")
+
+## A win tells its best moment. A defeat says why, and one thing to try.
+func _fill_front(stats: Dictionary, won: bool, decided: bool) -> void:
+	for child: Node in facts.get_children():
+		child.free()
+	var reason: String = str(stats.get("victory_reason", ""))
+	story_label.text = reason
+	_debrief_label.text = ""
+	if won:
+		var line: String = MATCH_STORY.win_line(stats)
+		if not line.is_empty():
+			story_label.text = line
+		var game_time: String = str(stats.get("game_time", "00:00")).trim_prefix("0")
+		_add_fact(game_time, _record_note(stats.get("record", {})), bool(stats.get("record", {}).get("is_new", false)))
+		_add_fact("%d down, %d lost" % [int(stats.get("units_killed", 0)), int(stats.get("units_lost", 0))], "Units")
+		var best: Dictionary = stats.get("facts", {}).get("best_unit", {})
+		if not _online_result and not best.is_empty():
+			_add_fact(str(best.name), "Best soldier, %d down" % int(best.kills))
+	elif decided:
+		var known: Dictionary = stats
+		if _online_result:
+			# Never infer lessons from a client's own incomplete records.
+			known = stats.duplicate()
+			known.erase("learning")
+		var lesson: Dictionary = MATCH_DEBRIEF.explain(known)
+		if not lesson.is_empty():
+			story_label.text = lesson.why
+			if not str(lesson["try"]).is_empty():
+				_debrief_label.text = "Next time: " + str(lesson["try"])
+
+
+func _record_note(record: Dictionary) -> String:
+	if record.is_empty():
+		return "Match time"
+	if not record.is_new:
+		return "Best %s" % MATCH_STORY.clock(record.best)
+	return "New best" if float(record.previous) > 0.0 else "First win here"
+
+
+func _add_fact(value: String, note: String, bright: bool = false) -> void:
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", -2)
+	var number := Label.new()
+	number.text = value
+	KingdomTheme.apply_heading(number, 19)
+	var caption := Label.new()
+	caption.text = note
+	KingdomTheme.apply_note(caption, 13)
+	if bright:
+		caption.add_theme_color_override("font_color", KingdomTheme.GOLD)
+	for label: Label in [number, caption]:
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(label)
+	facts.add_child(column)
+
+
+func _fill_details(stats: Dictionary) -> void:
 	var player_age: int = stats.get("player_age", 1)
-	var ai_age: int = stats.get("ai_age", 1)
-	var age_names: Array = ["", "Dark Age", "Feudal Age", "Castle Age"]
-	var p_age_name: String = age_names[clampi(player_age, 1, 3)]
-	var reason: String = str(stats.get("victory_reason", "Match concluded"))
-	# H: say what each side reached and when ("Feudal — vs —" read as broken).
-	time_label.text = "%s  •  %s\nYou: %s  •  Rival: %s" % [time_str, reason,
-		_age_line(player_age, float(stats.get("player_feudal_seconds", -1.0)), float(stats.get("player_castle_seconds", -1.0))),
-		_age_line(ai_age, float(stats.get("ai_feudal_seconds", -1.0)), float(stats.get("ai_castle_seconds", -1.0)))]
+	var times: String = "%s  •  %s" % [stats.get("game_time", "00:00"), stats.get("victory_reason", "Match concluded")]
 	if _online_result:
-		time_label.text = "%s  •  %s\nYour age: %s" % [time_str, reason, p_age_name]
+		time_label.text = "%s\nYour age: %s" % [times, _age_line(player_age, -1.0, -1.0)]
+	else:
+		time_label.text = "%s\nYou: %s  •  Rival: %s" % [times,
+			_age_line(player_age, float(stats.get("player_feudal_seconds", -1.0)), float(stats.get("player_castle_seconds", -1.0))),
+			_age_line(int(stats.get("ai_age", 1)), float(stats.get("ai_feudal_seconds", -1.0)), float(stats.get("ai_castle_seconds", -1.0)))]
 	# Opponent economy and statistics remain private during online play.
 	# Display only our authoritative statistics, without fabricated comparisons.
 	_stats_header.get_node("Right").visible = not _online_result
@@ -245,6 +309,7 @@ func _show_result(text: String, color: Color, stats: Dictionary) -> void:
 	_stats_header.get_node("Center").horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if _online_result else HORIZONTAL_ALIGNMENT_CENTER
 	_set_kingdom(true, int(stats.get("player_civilization", -1)))
 	_set_kingdom(false, int(stats.get("opponent_civilization", -1)))
+	score_bar.set_meta("known", not _online_result and stats.has_all(["score", "ai_score"]))
 	player_score_label.text = "" if _online_result else "You: %d" % stats.get("score", 0)
 	ai_score_label.text = "" if _online_result else "AI: %d" % stats.get("ai_score", 0)
 	for child in stats_container.get_children():
@@ -256,22 +321,19 @@ func _show_result(text: String, color: Color, stats: Dictionary) -> void:
 	if not _online_result:
 		_add_stat_row("Sacred Control", "sacred_control_seconds", stats)
 
-	var debrief_stats: Dictionary = stats
-	if _online_result:
-		# Only the recipient's authority receipts and public kingdom identities
-		# are complete online. Never infer lessons from client-local learning.
-		debrief_stats = {
-			"battle": stats.get("battle", {}),
-			"player_civilization": stats.get("player_civilization", 0),
-			"opponent_civilization": stats.get("opponent_civilization", 0),
-		}
-	_debrief_label.text = MATCH_DEBRIEF.describe(debrief_stats)
-	_debrief_label.visible = not _debrief_label.text.is_empty()
-	summary_diagnostics["debrief"] = _debrief_label.text
+
+func _show_details(open: bool) -> void:
+	_details_open = open
+	for part: Control in [time_label, _stats_header, stats_container]:
+		part.visible = open
+	score_bar.visible = open and bool(score_bar.get_meta("known", false))
+	_separator.visible = score_bar.visible
+	story_label.visible = not open and not story_label.text.is_empty()
+	facts.visible = not open and facts.get_child_count() > 0
+	_debrief_label.visible = not open and not _debrief_label.text.is_empty()
+	_button_row.visible = not open
+	stats_button.text = "Back" if open else "Statistics"
 	_fit_panel_to_viewport()
-	visible = true
-	get_tree().paused = true
-	_animate_in(guard_msec)
 
 
 func _age_line(age: int, feudal_seconds: float, castle_seconds: float) -> String:
@@ -333,7 +395,6 @@ func _stat_value(value: int, timed: bool) -> String:
 
 func _add_stat_row(label_text: String, key: String, stats: Dictionary) -> void:
 	var row := HBoxContainer.new()
-	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.add_theme_constant_override("separation", 8)
 	var timed := key == "sacred_control_seconds"
 	var player := int(stats.get(key, -1))
@@ -421,31 +482,21 @@ func _animate_in(guard_msec: int) -> void:
 	tween.tween_property(panel, "modulate", Color(1, 1, 1, 1), RESULT_FADE_MSEC / 1000.0)
 
 
-func _configure_actions(can_rematch: bool) -> void:
+func _configure_actions(can_rematch: bool, can_go_harder: bool) -> void:
 	rematch_button.visible = can_rematch
-	play_again_button.text = "New game"
-	KingdomTheme.apply_menu_secondary(main_menu_button)
-	KingdomTheme.apply_tertiary(report_button)
-	report_button.custom_minimum_size.x = 70 if can_rematch else 96
-	if can_rematch:
-		KingdomTheme.apply_menu_secondary(play_again_button)
-		for button: Button in [main_menu_button, play_again_button, report_button]:
-			for state: String in KingdomTheme.FLAT_STATES:
-				var style: StyleBox = button.get_theme_stylebox(state)
-				style.content_margin_left = 10.0
-				style.content_margin_right = 10.0
-	else:
-		KingdomTheme.apply_menu_primary(play_again_button)
+	harder_button.visible = can_rematch and can_go_harder
+	play_again_button.visible = not can_rematch
+	KingdomTheme.apply_menu_primary(play_again_button)
 	_lock_actions(false)
 
 
 func _lock_actions(locked: bool) -> void:
-	for button: Button in [rematch_button, play_again_button, main_menu_button, report_button]:
+	for button: Button in _actions():
 		button.disabled = locked
 
 
 func rematch_unavailable() -> void:
-	_configure_actions(false)
+	_configure_actions(false, false)
 	_fit_panel_to_viewport()
 
 
@@ -453,14 +504,14 @@ func _can_activate(button: Button) -> bool:
 	return button.is_visible_in_tree() and not button.disabled and not _blocked_presses.get(button, false)
 
 
-func _on_rematch() -> void:
-	if not _can_activate(rematch_button):
+func _leave_with(button: Button, request: Signal) -> void:
+	if not _can_activate(button):
 		return
 	if not preload("res://scripts/ui/web_shell_bridge.gd").begin_match():
 		return
 	_lock_actions(true)
 	AudioManager.play_ui("button_click")
-	rematch_requested.emit()
+	request.emit()
 
 
 func _on_play_again() -> void:
@@ -489,3 +540,10 @@ func _on_report() -> void:
 	# The existing private report flow keeps this concluded match and its
 	# result available when the player closes the report card.
 	problem_report_requested.emit()
+
+
+func _on_stats() -> void:
+	if not _can_activate(stats_button):
+		return
+	AudioManager.play_ui("button_click")
+	_show_details(not _details_open)
