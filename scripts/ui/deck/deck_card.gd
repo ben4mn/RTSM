@@ -588,7 +588,8 @@ func _draw_wide(ink: Color, art: Color, light: bool) -> void:
 	if note.is_empty() and crew < 0:
 		_draw_text(caption, column, ink, 19)
 		return
-	var amount := Rect2(left, 5, column.size.x, 21)
+	# A wide number makes room for the plus in the corner.
+	var amount := Rect2(left, 5, column.size.x - (8.0 if plus else 0.0), 21)
 	_draw_text(caption, amount, LACK if short and not light else ink, 19)
 	if falling:
 		var tip := Vector2(minf(amount.end.x, amount.get_center().x + _text_width(caption, 19) * 0.5 + 6.0), 20)
