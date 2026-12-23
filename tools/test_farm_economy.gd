@@ -171,7 +171,6 @@ func _test_human_input_targeting(game_map: Node2D) -> void:
 	selection_manager.connect("gather_command", func(target: Node2D) -> void: gather_targets.append(target))
 	selection_manager.call("_handle_right_click", friendly.global_position)
 	_expect_eq(gather_targets.size(), 1, "friendly active farm emits a right-click gather command")
-	selection_manager.set("_last_tap_time", -10.0)
 	selection_manager.call("_handle_tap", friendly.global_position, true)
 	if gather_targets.size() != 2:
 		print("[DEBUG] farm touch diagnostics: %s" % str(selection_manager.get("touch_input_diagnostics")))
@@ -181,9 +180,7 @@ func _test_human_input_targeting(game_map: Node2D) -> void:
 		_expect_same(gather_targets[1], friendly, "touch gather targets friendly farm")
 
 	var command_count: int = gather_targets.size()
-	selection_manager.set("_last_tap_time", -10.0)
 	selection_manager.call("_handle_tap", enemy.global_position, true)
-	selection_manager.set("_last_tap_time", -10.0)
 	selection_manager.call("_handle_tap", constructing.global_position, true)
 	_expect_eq(gather_targets.size(), command_count, "enemy and constructing farms never emit gather commands")
 	_expect_same(selection_manager.call("_get_resource_at", friendly.global_position, true), friendly, "friendly farm is touch-discoverable")

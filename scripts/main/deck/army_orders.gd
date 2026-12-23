@@ -1,8 +1,295 @@
 class_name ArmyOrders
 extends DeckHandler
-## Who fights: `army:*`.
+## Who fights and how: `army:*`. Army, the type buttons, Half, Save hurt and
+## Run home, their drags onto the map, and what a map tap means beside them.
+
+const TYPE_OF: Dictionary[StringName, int] = {
+	&"army:archer": UnitData.UnitType.ARCHER, &"army:cavalry": UnitData.UnitType.CAVALRY,
+	&"army:infantry": UnitData.UnitType.INFANTRY, &"army:siege": UnitData.UnitType.SIEGE,
+}
+## The sentences stop explaining after this many orders on the map.
+const HELP_ORDERS := 6
+## An enemy this near makes a town a bad place to run to.
+const TOWN_DANGER_TILES := 10.0
+
+static var _orders_given: int = 0
+
+var picker := ArmyPicker.new()
+var resting: Resting
+var marks: OrderMarks
+var _dragged: Array[Node2D] = []
+## Who was picked before, to tell a new pick from one of them leaving.
+var _known: Array[Node2D] = []
+
+
+func ready() -> void:
+	resting = main.get_node("Resting")
+	picker.setup(main, orders, resting)
+	if not resting.changed.is_connected(orders.refresh):
+		resting.changed.connect(orders.refresh)
+	marks = OrderMarks.new()
+	main.game_map.add_child(marks)
+	marks.setup(deck)
+	var selection: SelectionManager = main.game_map.selection_mgr
+	selection.is_run_held = is_run_held
+	selection.before_tap = _finish_army_press
+	selection.told.connect(_tell)
+	selection.order_given.connect(_on_order_given)
 
 
 func handle(id: StringName, args: Dictionary) -> void:
-	if id == &"army:all" and args["kind"] in [&"tap", &"hold"]:
-		main._select_all_military()
+	var kind: StringName = args["kind"]
+	if kind in [&"drag_start", &"drag_move", &"drop", &"drag_cancel"]:
+		_drag(id, args)
+	elif TYPE_OF.has(id):
+		if kind == &"down":
+			_pick(picker.of_type(TYPE_OF[id], _helps()))
+		elif kind == &"hold":
+			deck.say("Tap the map. They run there without fighting.")
+	elif id == &"army:all" and kind in [&"tap", &"hold"]:
+		_pick(picker.army(kind == &"hold", _helps()))
+	elif id == &"army:half" and kind == &"down":
+		_pick(picker.half(_picked()))
+	elif id == &"army:hurt" and kind == &"tap":
+		_save_hurt()
+	elif id == &"army:home":
+		if kind == &"confirm":
+			_run_home()
+		elif kind == &"tap":
+			deck.say("Hold to run home" if GameManager.hold_shortcuts_enabled else "Tap again to run home")
+
+
+func add_to_snapshot(snapshot: Dictionary) -> void:
+	snapshot["army"] = picker.numbers(_picked())
+
+
+## A soldier picked by hand is no longer resting, and the line says what the
+## picked people can do.
+func on_selection(selected: Array[Node2D]) -> void:
+	var nobody_new: bool = selected.all(func(unit: Node2D) -> bool: return unit in _known)
+	_known = selected.duplicate()
+	if nobody_new or orders.is_ordering() or main.game_map.selection_mgr.is_selection_cleanup():
+		return
+	var fighters: int = 0
+	var workers: int = 0
+	var type: int = -1
+	for unit: Node2D in selected:
+		if picker.is_fighter(unit):
+			resting.wake(unit)
+			fighters += 1
+			type = unit.unit_type if type in [-1, unit.unit_type] else -2
+		elif unit is Villager:
+			workers += 1
+	if fighters > 0:
+		var who: String = ArmyPicker.name_of(type, fighters) if type >= 0 else str(fighters)
+		deck.say("%s picked.%s" % [who, ArmyPicker.HELP if _helps() else ""])
+	elif workers > 0:
+		deck.say("%s picked. Tap food, a tree or gold." % ("Villager" if workers == 1 else "%d Villagers" % workers))
+	elif not selected.is_empty() and selected[0] is UnitBase and selected[0].player_owner == 0:
+		var scout: bool = selected[0].unit_type == UnitData.UnitType.SCOUT
+		deck.say("Scout picked. Tap a place. Hold to add a stop." if scout else "%s picked. Tap a place." % selected[0].get_unit_type())
+
+
+## True while the other thumb keeps a soldier type down past its ring.
+func is_run_held() -> bool:
+	return deck.armed_ids().any(func(id: StringName) -> bool: return TYPE_OF.has(id))
+
+
+# --- Picking ---
+
+func _picked() -> Array[Node2D]:
+	return main.game_map.selection_mgr.selected
+
+
+func _pick(choice: Dictionary) -> void:
+	if not choice["units"].is_empty():
+		_select(choice["units"])
+	deck.say(choice["line"])
+
+
+func _select(units: Array) -> void:
+	var nodes: Array[Node2D] = []
+	nodes.assign(units)
+	if nodes != _picked():
+		main.game_map.selection_mgr.select_many(nodes)
+
+
+## Two quick thumbs: Army is still down when the map tap lifts. The tap is an
+## order for the army, so Army picks now and its own lifting does nothing.
+func _finish_army_press() -> void:
+	var army: DeckCard = deck.card(&"army:all")
+	if army.is_held() and not army.has_fired() and not army.is_dragging():
+		army.consume_press()
+		army.press(&"tap")
+
+
+func _helps() -> bool:
+	return _orders_given < HELP_ORDERS
+
+
+# --- Dragging a button onto the map ---
+
+func _drag(id: StringName, args: Dictionary) -> void:
+	var at: Vector2 = args["position"]
+	# Over the deck letting go does nothing, and the line says so by its color.
+	var target: Dictionary = {} if args.has("over_deck") else _target_at(at)
+	match args["kind"]:
+		&"drag_start":
+			_dragged.clear()
+			if id == &"army:all":
+				_dragged.assign(picker.army(deck.card(id).has_fired(), false)["units"])
+				# Held a moment ago: everyone who was picked goes, not only those in view.
+				if _dragged.all(func(unit: Node2D) -> bool: return unit in _picked()):
+					_dragged.assign(_picked().filter(picker.is_fighter))
+			elif TYPE_OF.has(id):
+				_dragged.assign(picker.of_type(TYPE_OF[id], false)["units"])
+			if _dragged.is_empty():
+				deck.card(id).cancel_press()
+			else:
+				_aim(at, target)
+		&"drag_move":
+			_aim(at, target)
+		&"drag_cancel":
+			marks.stop_aiming()
+			_dragged.clear()
+		&"drop":
+			marks.stop_aiming()
+			_drop(target)
+			_dragged.clear()
+
+
+func _aim(at: Vector2, target: Dictionary) -> void:
+	marks.aim(_alive_dragged(), at, target.get("kind", &""), target.get("node"), main.hud.get_minimap_world(at).is_finite())
+
+
+func _drop(target: Dictionary) -> void:
+	var units: Array[Node2D] = _alive_dragged()
+	if units.is_empty() or target.is_empty():
+		return
+	_select(units)
+	var selection: SelectionManager = main.game_map.selection_mgr
+	match target["kind"]:
+		&"attack":
+			selection.attack_command.emit(target["node"])
+			selection.order_given.emit(TapRules.Order.ATTACK, target["node"])
+		&"inside":
+			_send_inside(units, target["node"])
+		&"march":
+			main._on_touch_attack_move_command(main.game_map.world_to_tile(target["place"]))
+			selection.order_given.emit(TapRules.Order.MARCH, null)
+
+
+func _send_inside(units: Array[Node2D], shelter: BuildingBase) -> void:
+	var room: int = maxi(0, Garrison.capacity_of(shelter) - Garrison.count(shelter))
+	var able: int = units.filter(func(unit: Node2D) -> bool: return Garrison.can_garrison_unit(unit, shelter)).size()
+	if mini(room, able) == 0:
+		deck.say("%s is full" % shelter.building_name if able > 0 else "Siege does not fit inside")
+		return
+	main.game_map.selection_mgr.garrison_command.emit(shelter)
+	main.game_map.selection_mgr.order_given.emit(TapRules.Order.SHELTER, shelter)
+	deck.say("%d go inside" % able if able <= room else "Room for %d. The others wait outside." % room)
+
+
+## {"kind": &"march" | &"attack" | &"inside", "place": Vector2, "node": Node2D},
+## or empty over the deck.
+func _target_at(at: Vector2) -> Dictionary:
+	var place: Vector2 = world_at(at)
+	if not place.is_finite():
+		return {}
+	if not main.hud.get_minimap_world(at).is_finite():
+		var selection: SelectionManager = main.game_map.selection_mgr
+		var enemy: Node2D = selection.enemy_at(at)
+		if enemy != null:
+			return {"kind": &"attack", "place": place, "node": enemy}
+		var shelter: BuildingBase = selection.own_building_at(at)
+		if Garrison.accepts(shelter):
+			return {"kind": &"inside", "place": place, "node": shelter}
+	return {"kind": &"march", "place": place}
+
+
+func _alive_dragged() -> Array[Node2D]:
+	var living: Array[Node2D] = []
+	for unit: Variant in _dragged:
+		if picker.is_fighter(unit):
+			living.append(unit)
+	return living
+
+
+# --- Going home ---
+
+func _save_hurt() -> void:
+	var towns: Dictionary[BuildingBase, Array] = {}
+	for unit: UnitBase in picker.hurt(picker.census()):
+		var home: BuildingBase = _home_for(unit.global_position)
+		if home == null:
+			deck.say("No town to run to")
+			return
+		towns.get_or_add(home, []).append(unit)
+	var saved: Array = []
+	for home: BuildingBase in towns:
+		if _send_running(towns[home], home):
+			resting.rest(towns[home], home)
+			saved.append_array(towns[home])
+	if not saved.is_empty():
+		_select(_picked().filter(func(unit: Node2D) -> bool: return unit not in saved))
+		deck.say("%d hurt %s home to heal" % [saved.size(), "runs" if saved.size() == 1 else "run"])
+	elif not towns.is_empty():
+		deck.say("The way home is blocked")
+
+
+func _run_home() -> void:
+	var units: Array = _picked().filter(picker.is_fighter)
+	if units.is_empty():
+		return
+	var middle: Vector2 = units.reduce(func(sum: Vector2, unit: Node2D) -> Vector2: return sum + unit.global_position, Vector2.ZERO) / units.size()
+	var home: BuildingBase = _home_for(middle)
+	if home == null or not _send_running(units, home):
+		deck.say("No town to run to" if home == null else "The way home is blocked")
+		return
+	if main._match_learning.active and not NetworkSession.is_network_match():
+		main._match_learning.observe_fall_back()
+	deck.say("Running home. Tap the map to turn them round.")
+
+
+## A plain walk: nobody stops to fight.
+func _send_running(units: Array, home: BuildingBase) -> bool:
+	var exit: Dictionary = main._resolve_production_egress(home)
+	return exit["valid"] and main._dispatch_unit_movement(units, exit["tile"], false, false, false) > 0
+
+
+## The nearest Town Center that is not under attack, else the nearest.
+func _home_for(place: Vector2) -> BuildingBase:
+	var best: BuildingBase = null
+	var best_score: Array = []
+	for entry: Variant in main._player_buildings[0]:
+		if not is_instance_valid(entry) or entry.building_type != BuildingData.BuildingType.TOWN_CENTER \
+				or entry.state != BuildingBase.State.ACTIVE or entry.hp <= 0:
+			continue
+		var score: Array = [entry.bell_active or Garrison._armed_enemy_near(entry, TOWN_DANGER_TILES), entry.global_position.distance_squared_to(place)]
+		if best == null or score < best_score:
+			best = entry
+			best_score = score
+	return best
+
+
+# --- What a tap on the map says and shows ---
+
+func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
+	if order in [TapRules.Order.MARCH, TapRules.Order.ATTACK, TapRules.Order.RUN]:
+		_orders_given += 1
+	marks.confirm(_picked(), target if order != TapRules.Order.MARCH else null)
+
+
+## One line about something one cannot pick.
+func _tell(node: Node2D) -> void:
+	if node is UnitBase:
+		deck.say("Enemy %s. %d of %d health." % [node.get_unit_type(), ceili(node.hp), ceili(node.max_hp)])
+	elif node.is_in_group("sacred_sites"):
+		deck.say({0: "Sacred Site. It is yours. Keep soldiers on it.", 1: "Sacred Site. The enemy holds it."}.get(node.get_player_id(),
+			"Sacred Site. Send soldiers to take it."))
+	elif node is WildlifeNode:
+		deck.say("%s. %d food left." % [String(node.kind).capitalize(), node.remaining])
+	elif node is BuildingBase:
+		deck.say("Enemy %s. %d of %d health." % [node.building_name, ceili(node.hp), ceili(node.max_hp)])
+	elif node is ResourceNode:
+		deck.say("%d %s left here." % [node.remaining, node.resource_type])

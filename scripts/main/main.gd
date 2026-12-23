@@ -6,6 +6,7 @@ extends Node2D
 signal home_attacked(place: Vector2)
 
 const WEB_SHELL_BRIDGE := preload("res://scripts/ui/web_shell_bridge.gd")
+const MAX_NETWORK_IDS := 64
 const GROUP_ORDER_PLANNER := preload("res://scripts/main/group_order_planner.gd")
 const ATTACK_MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
 const MATCH_BACKGROUND_GUARD := preload("res://scripts/main/match_background_guard.gd")
@@ -620,20 +621,12 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 	selection_mgr.type_move_command.connect(_on_type_move_command)
 	selection_mgr.attack_move_command.connect(_on_touch_attack_move_command)
 	selection_mgr.queue_order_command.connect(_on_queue_order_command)
-	selection_mgr.cancel_queue_command.connect(_on_cancel_queue_command)
-	selection_mgr.queue_gather_command.connect(_on_queue_gather_command)
-	selection_mgr.queue_attack_command.connect(_on_queue_attack_command)
-	selection_mgr.train_from_selection_command.connect(_on_train_from_selection)
-	selection_mgr.two_finger_tap_clear_requested.connect(_on_two_finger_tap_clear)
 	selection_mgr.attack_command.connect(_on_attack_command)
 	selection_mgr.gather_command.connect(_on_gather_command)
 	selection_mgr.build_command.connect(_on_build_command)
 	selection_mgr.trade_command.connect(_on_trade_command)
 	selection_mgr.selection_changed.connect(_on_selection_changed)
 	selection_mgr.world_gesture_started.connect(_on_world_gesture_started)
-	selection_mgr.touch_context_opened.connect(_on_world_context_opened)
-	selection_mgr.touch_context_closed.connect(hud.end_world_context)
-	hud.world_context_close_requested.connect(selection_mgr.close_touch_context)
 
 	# Connect sacred site signals.
 	if game_map.sacred_site:
@@ -2281,13 +2274,6 @@ func _on_world_gesture_started(_contact_id: int, _screen_position: Vector2) -> v
 	hud.notify_world_gesture_started()
 
 
-func _on_world_context_opened() -> void:
-	if hud.begin_world_context():
-		hud.set_world_context_rect(game_map.selection_mgr.get_touch_context_rect())
-	else:
-		game_map.selection_mgr.close_touch_context()
-
-
 ## Tapping a type chip of a mixed selection keeps only that unit type.
 func _on_selection_type_requested(unit_type: int) -> void:
 	var kept: Array[Node2D] = []
@@ -2336,7 +2322,7 @@ func _on_selection_changed(selected_units: Array[Node2D]) -> void:
 			_clear_armed_unit_commands(false)
 		var from_deck: bool = deck_orders != null and deck_orders.is_ordering()
 		if (not cleanup or lost_last_fighter) and not (from_deck and game_map.selection_mgr.keep_touch_for_new_pick()):
-			game_map.selection_mgr.cancel_touch_gesture(true)
+			game_map.selection_mgr.cancel_touch_gesture()
 		hud.set_selection_context_revision(_selection_context_revision, cleanup, _selection_has_fighters)
 	if selected_units.is_empty():
 		_clear_armed_unit_commands(false)
@@ -2494,22 +2480,6 @@ func _on_touch_attack_move_command(target_tile: Vector2i) -> int:
 	return _on_move_command(target_tile)
 
 
-func _on_cancel_queue_command() -> void:
-	var selected: Array = game_map.selection_mgr.selected
-	if NetworkSession.is_client():
-		if selected.size() == 1 and selected[0] is BuildingBase:
-			NetworkSession.send_command("cancel_orders", {"target": NetworkSession.entity_id(selected[0])})
-		else:
-			_send_network_selection("cancel_orders")
-		return
-	for entry: Node2D in selected:
-		if entry is UnitBase and entry.player_owner == 0:
-			entry.cancel_queued_orders()
-		elif entry is BuildingBase and entry.player_owner == 0:
-			entry.cancel_rally_orders()
-	hud.show_notification("Queued destinations cleared.")
-
-
 func _on_queue_order_command(world_position: Vector2, target: Node2D) -> void:
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return
@@ -2561,25 +2531,6 @@ func _on_queue_order_command(world_position: Vector2, target: Node2D) -> void:
 		HAPTICS.refuse()
 
 
-## A held resource while workers walk a route: gather it after their waypoints.
-func _on_queue_gather_command(resource_node: Node2D) -> void:
-	if GameManager.current_state != GameManager.GameState.PLAYING or not is_instance_valid(resource_node):
-		return
-	if NetworkSession.is_client():
-		if _dispatch_network_selection("queue_gather", NetworkSession.target_payload(resource_node)):
-			VFX.gather_indicator(get_tree(), resource_node.global_position)
-			HAPTICS.tap()
-		return
-	if not game_map.is_resource_target_visible_to_player(resource_node, 0) or not game_map.is_resource_target_valid(resource_node, "", 0):
-		return
-	if queue_gather_for_units(game_map.selection_mgr.selected, resource_node, 0) > 0:
-		VFX.gather_indicator(get_tree(), resource_node.global_position)
-		HAPTICS.tap()
-		hud.show_notification("Gather queued")
-	else:
-		HAPTICS.refuse()
-
-
 ## Shared by local play and the match authority. Workers already walking a
 ## route (or holding waypoints) append the gather; the others start it now.
 func queue_gather_for_units(units: Array, resource_node: Node2D, owner: int) -> int:
@@ -2597,26 +2548,6 @@ func queue_gather_for_units(units: Array, resource_node: Node2D, owner: int) -> 
 
 
 ## A held enemy while units walk a route: attack it after their waypoints.
-func _on_queue_attack_command(target: Node2D) -> void:
-	if GameManager.current_state != GameManager.GameState.PLAYING or not is_instance_valid(target):
-		return
-	_clear_armed_unit_commands(false)
-	if NetworkSession.is_client():
-		if _dispatch_network_selection("queue_attack", NetworkSession.target_payload(target)):
-			VFX.attack_move_indicator(get_tree(), target.global_position)
-			HAPTICS.tap()
-		return
-	if target.player_owner == 0 or not game_map.is_entity_visible_to_player(target, 0):
-		return
-	if queue_attack_for_units(game_map.selection_mgr.selected, target, 0) > 0:
-		VFX.attack_move_indicator(get_tree(), target.global_position)
-		HAPTICS.tap()
-		hud.show_notification("Attack queued")
-	else:
-		HAPTICS.refuse()
-	_refresh_unit_command_hud()
-
-
 ## Shared by local play and the match authority. Units already walking a route
 ## (or holding waypoints) append the attack; the others attack it now.
 func queue_attack_for_units(units: Array, target: Node2D, owner: int) -> int:
@@ -2639,26 +2570,6 @@ func queue_attack_for_units(units: Array, target: Node2D, owner: int) -> int:
 	return accepted
 
 
-## Selected troops tapped onto their producer (or workers onto a Town Center):
-## the same paid, pop-capped path as the recruit tile, online included.
-func _on_train_from_selection(building: Node2D, unit_type: int) -> void:
-	if GameManager.current_state != GameManager.GameState.PLAYING:
-		return
-	_on_train_unit_requested(building, unit_type)
-	if _last_train_request_result in ["queued", "requested", "fast_track_completed"]:
-		HAPTICS.tap()
-		hud.show_notification("+1 %s" % UnitData.get_unit_name(unit_type, 0), KingdomTheme.TEAL, 1.2)
-	else:
-		HAPTICS.refuse()
-
-
-## Two-finger tap in the world: the gesture that always clears the selection.
-func _on_two_finger_tap_clear() -> void:
-	if _placement_active or GameManager.current_state != GameManager.GameState.PLAYING:
-		return
-	_deselect_from_hud()
-
-
 func _queue_movement_orders(units: Array[UnitBase], target_tile: Vector2i, owner: int) -> int:
 	var accepted: int = 0
 	var orders: Array[Dictionary] = GROUP_ORDER_PLANNER.plan(game_map, units, target_tile, _player_units[owner], owner)
@@ -2675,12 +2586,8 @@ func _on_move_command(target_tile: Vector2i) -> int:
 	var selected: Array = game_map.selection_mgr.selected
 	var issue_patrol: bool = _patrol_command_armed
 	var issue_attack_move: bool = _attack_move_command_armed
-	# H: a plain touch ground tap sends soldiers as an attack-move (villagers
-	# still walk); tapping the same spot again is a plain move to fall back.
-	var ground_order: String = str(game_map.selection_mgr.get("ground_tap_order"))
-	var soldiers_attack_move: bool = ground_order == "attack" and not _move_command_armed and not issue_attack_move and not issue_patrol
-	if ground_order == "retreat" and _guided_opening_active == false:
-		hud.show_notification("Fall back", Color(0.62, 0.86, 0.6), 1.2)
+	# A tap on the ground sends soldiers to march and fight; villagers walk.
+	var soldiers_attack_move: bool = game_map.selection_mgr.ground_tap_order == "attack" and not _move_command_armed and not issue_attack_move and not issue_patrol
 	_clear_armed_unit_commands(false)
 
 	# Check if a production building is selected — set rally point
@@ -3317,6 +3224,7 @@ func _register_match_extensions() -> void:
 	preload("res://scripts/ai/rival_state.gd").install(self)
 	preload("res://scripts/ui/war_horn.gd").install(self)
 	preload("res://scripts/ui/white_flag.gd").install(self)
+	Resting.install(self)  # Hurt soldiers sent home by Save hurt
 
 
 func _on_building_action_requested(building: Node2D, action_id: String) -> void:
@@ -5048,10 +4956,14 @@ func _dispatch_network_selection(operation: String, payload: Dictionary) -> bool
 
 
 func _dispatch_network_units(operation: String, payload: Dictionary, units: Array) -> bool:
-	payload["ids"] = NetworkSession.selection_ids(units)
-	# Keep dispatch unchanged. A packet with no surviving recipients cannot
-	# warrant a visual receipt even when the socket accepted it.
-	return NetworkSession.send_command(operation, payload) and not payload["ids"].is_empty()
+	# The authority refuses a packet with more ids than this, so a large army
+	# goes in several. Without a living recipient there is no visual receipt.
+	var ids: Array = NetworkSession.selection_ids(units)
+	var sent: bool = true
+	for first: int in range(0, maxi(1, ids.size()), MAX_NETWORK_IDS):
+		payload["ids"] = ids.slice(first, first + MAX_NETWORK_IDS)
+		sent = NetworkSession.send_command(operation, payload) and sent
+	return sent and not ids.is_empty()
 
 
 func _apply_network_worker_undo(status: Dictionary, result: Dictionary = {}) -> void:

@@ -244,6 +244,8 @@ static var _sprite_opaque_rect_cache: Dictionary = {}
 ## and under the y-sorted world. Health bars sit above echoes (5), below fog (10).
 const GROUND_MARK_Z: int = -1
 const HEALTH_BAR_Z: int = 6
+## At or below this share the health bar is red, and Save hurt sends him home.
+const RED_HEALTH_SHARE: float = 0.35
 static var marks_revision: int = 0
 static var marker_inverse_zoom: float = 1.0
 static var markers_clearer: bool = true
@@ -724,12 +726,12 @@ func _draw_health_bar() -> void:
 	var bar_height: float = 3.0
 	var bar_y: float = _health_bar_y
 	var bar_alpha: float = 1.0
-	if (not is_selected or (in_selected_formation and hp >= max_hp)) and hp_ratio > 0.35:
+	if (not is_selected or (in_selected_formation and hp >= max_hp)) and hp_ratio > RED_HEALTH_SHARE:
 		bar_alpha = clampf(_health_feedback_remaining / 0.5, 0.0, 1.0) if hp >= max_hp else lerpf(0.62, 1.0, clampf(_health_feedback_remaining / 0.5, 0.0, 1.0))
 	_health_bar.draw_rect(Rect2(-bar_width / 2.0 - 1.0, bar_y - 1.0, bar_width + 2.0, bar_height + 2.0), Color("293235", bar_alpha))
-	var hp_color := Color("9fd08a") if hp_ratio > 0.6 else Color("e6cf7a") if hp_ratio > 0.35 else Color("e5846a")
+	var hp_color := Color("9fd08a") if hp_ratio > 0.6 else Color("e6cf7a") if hp_ratio > RED_HEALTH_SHARE else Color("e5846a")
 	if player_owner != 0:
-		hp_color = Color("e8e5db") if hp_ratio > 0.35 else Color("e5846a")
+		hp_color = Color("e8e5db") if hp_ratio > RED_HEALTH_SHARE else Color("e5846a")
 	_health_bar.draw_rect(Rect2(-bar_width / 2.0, bar_y, bar_width * hp_ratio, bar_height), Color(hp_color, bar_alpha))
 
 

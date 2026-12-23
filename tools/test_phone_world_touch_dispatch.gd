@@ -166,17 +166,16 @@ func _scenario(phone: Vector2i, interface_scale: float, mouse_emulation: bool) -
 		await _contact(fresh_index,ground,false,true)
 		_expect_clean("fresh contact")
 	# Natural movement changed target hit geometry since the opening tap.
-	# Re-admit empty ground before testing its single-action hold semantics.
+	# Re-admit empty ground before testing a slow press.
 	ground=_find_empty_ground()
 	_expect(ground!=Vector2.ZERO,"no empty reachable ground after natural movement for long hold")
-	var context_before: int=int(_selection.get("_touch_context_execution_count"))
 	var orders_before_hold: int=_orders
 	await _contact(119,ground,true)
 	await _wait_sim_seconds(0.42)
 	# The hold arms at the threshold and acts when the finger lifts in place.
 	_expect(_orders==orders_before_hold and _selection.is_hold_gesture_active(),"nonzero long press acted before the finger lifted")
 	await _contact(119,ground,false)
-	_expect(_orders==orders_before_hold+1 and _attack_orders==1 and not _worker.attack_move and int(_selection.get("_touch_context_execution_count"))==context_before+1,"nonzero long press did not queue ground destination exactly once")
+	_expect(_orders==orders_before_hold+1 and _attack_orders==0 and not _worker.attack_move,"a slow nonzero press did not order the ground exactly once")
 	_expect_clean("long press")
 	var orders_before_hold_pinch: int=_orders
 	await _contact(127,ground,true)
@@ -186,7 +185,7 @@ func _scenario(phone: Vector2i, interface_scale: float, mouse_emulation: bool) -
 	_expect(bool(_selection.get("_touch_pan_gesture")),"armed long press lost the later multi-touch latch")
 	await _contact(139,ground,false)
 	# A second finger turns an armed hold into a pinch: nothing is ordered.
-	_expect(_orders==orders_before_hold_pinch and _attack_orders==1,"long-press-then-pinch issued a world order")
+	_expect(_orders==orders_before_hold_pinch and _attack_orders==0,"long-press-then-pinch issued a world order")
 	_expect_clean("long press then pinch")
 	_records.append({"profile":_profile,"emulated_mouse":mouse_emulation,"screen":str(screen),"ground":str(ground),"final_transform":str(get_viewport().get_final_transform()),"selected_nonzero":selected,"natural_move_distance":natural_distance,"world_orders":_orders,"touches":_events.duplicate(true),"diagnostics":_selection.touch_input_diagnostics.duplicate(true)})
 	_main.free()

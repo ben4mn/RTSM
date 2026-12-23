@@ -26,7 +26,6 @@ func _run() -> void:
 	var camera: Camera2D = game_map.get("camera")
 	var hud: CanvasLayer = main.get_node("HUD")
 	var selection: SelectionManager = game_map.get("selection_mgr")
-	selection.touch_context_enabled = false
 	camera.position = (game_map.get("_camera_world_bounds") as Rect2).get_center()
 	camera.reset_smoothing()
 	camera.force_update_scroll()

@@ -1,7 +1,7 @@
 class_name SelectionManager
 extends Node2D
-## Handles unit and building selection via tap, drag-box, and double-tap.
-## Issues move/attack commands based on what is tapped while units are selected.
+## Finds what a finger touches on the map. What the tap then means is one table
+## in TapRules. Holding the ground and dragging draws a box round people.
 
 ## Emitted when the selection set changes.
 signal selection_changed(selected_units: Array[Node2D])
@@ -12,16 +12,10 @@ signal type_move_command(target_tile: Vector2i, units: Array[UnitBase])
 ## Hold ground is the deliberate fighting journey; tap ground is passive.
 signal attack_move_command(target_tile: Vector2i)
 signal queue_order_command(world_position: Vector2, target: Node2D)
-signal cancel_queue_command()
-## Hold on a resource with villagers: gather after their current waypoints.
-signal queue_gather_command(resource_node: Node2D)
-## Hold on a visible enemy while units walk a route: attack after the waypoints.
-signal queue_attack_command(target: Node2D)
-## Selected troops tapped onto an own producer that trains their type (or
-## workers onto their Town Center): recruit one more of `unit_type` there.
-signal train_from_selection_command(building: Node2D, unit_type: int)
-## A quick two-finger tap in the world: put the current selection away.
-signal two_finger_tap_clear_requested()
+## One of the taps on an enemy, a resource or the Sacred Site that picks nothing.
+signal told(node: Node2D)
+## An order went out. `target` is null for a place on the ground.
+signal order_given(order: TapRules.Order, target: Node2D)
 ## Emitted when an attack command is issued against a target.
 signal attack_command(target: Node2D)
 ## Emitted when a gather command is issued on a resource node.
@@ -42,9 +36,6 @@ signal touch_area_selection_changed(armed: bool)
 ## Emitted only after a fresh contact is admitted by the world dispatcher.
 ## Physical left mouse presses use index -1; GUI bookkeeping never emits this.
 signal world_gesture_started(index: int, screen_position: Vector2)
-signal touch_context_opened()
-signal touch_context_closed()
-
 enum PortraitOrder { NONE, MOVE, ATTACK_MOVE }
 
 ## Currently selected units/buildings.
@@ -77,43 +68,22 @@ var _left_mouse_max_displacement := 0.0
 var _right_mouse_start := Vector2.ZERO
 var _right_mouse_max_displacement := 0.0
 
-## --- Double-tap detection ---
-var _last_tap_time := 0.0
-var _last_tap_position := Vector2.ZERO
-var _last_tap_was_ground_move := false
-var _last_tap_canvas_transform := Transform2D.IDENTITY
-var _double_tap_interval := 0.35  # seconds
-var _double_tap_radius := 30.0  # pixels
-## H: a plain ground tap sends soldiers as an attack-move; a second tap on the
-## same spot right after turns that order into a plain move (fall back, ignore
-## enemies on the way). Set only while `move_command` is emitted for a plain
-## touch ground tap: "attack", "retreat" or "" (plain move).
+## Set only while `move_command` is emitted for a touch: "attack" sends
+## soldiers to march and fight, "" is a plain walk.
 var ground_tap_order: String = ""
-## H: soldiers' default ground order. Main reads it; tests and settings may
-## turn it off to restore the older plain-move tap.
-var ground_tap_attack_move: bool = true
 
 ## Visual drag-box rectangle.
 var _drag_rect: Rect2 = Rect2()
 
-## --- Touch long-press context ---
-enum TouchContextAction { MOVE = 100, ATTACK = 101, GATHER = 102, BUILD = 103, SELECT = 104, CLEAR = 105, ATTACK_MOVE = 106, QUEUE = 107, CANCEL_QUEUE = 108, GARRISON = 109 }
+## --- Holding the ground ---
 var _touch_hold_active := false
 var _touch_hold_elapsed := 0.0
 var _touch_hold_started_at_msec: int = 0
-var _touch_long_press_consumed := false
 var _touch_hold_canceled := false
 var _touch_max_displacement_px := 0.0
-# A hold that has passed the threshold waits for the finger to lift. Lifting in
-# place runs the hold action (queue, gather, ...); dragging first turns the hold
-# into a gesture: a rally line from a producer, a pull-down attack-move, or a box.
+## Held long enough: moving now draws a box, lifting in place is still a tap.
 var _hold_gesture_armed := false
-var _hold_gesture_origin := Vector2.ZERO
-var _hold_gesture_node: WeakRef = null
-@export var hold_gesture_slop_px: float = 18.0
-@export var hold_pull_down_min_px: float = 48.0
-@export var touch_context_enabled: bool = true
-@export var long_press_threshold: float = 0.35
+@export var long_press_threshold: float = 0.3
 @export var touch_tap_slop_px: float = 12.0
 @export var touch_pan_threshold: float = 12.0
 @export var touch_unit_hit_radius_px: float = 24.0
@@ -124,26 +94,9 @@ var _hold_gesture_node: WeakRef = null
 ## Discovery and reselection use the same target; visible facades also count.
 @export var touch_building_reselect_radius_px: float = 34.0
 @export var touch_resource_hit_radius_px: float = 28.0
-@export var touch_context_diagnostics: Dictionary = {}
 @export var touch_input_diagnostics: Dictionary = {}
 @export var touch_target_diagnostics: Dictionary = {}
 var _touch_pan_gesture := false
-## Two-finger tap (both contacts down and up quickly, barely moving, no real
-## pinch) clears the selection: the one gesture that never means "move here".
-const TWO_FINGER_TAP_LAND_MSEC: int = 180
-const TWO_FINGER_TAP_MAX_MSEC: int = 400
-const TWO_FINGER_TAP_SLOP_PX: float = 24.0
-const TWO_FINGER_TAP_MAX_ZOOM_CHANGE: float = 0.04
-var _two_finger_tap_starts: Dictionary = {}  # contact index -> press position
-var _two_finger_tap_max_px: float = 0.0
-var _two_finger_tap_started_msec: int = 0
-var _two_finger_tap_zoom: float = 1.0
-var _two_finger_tap_valid: bool = false
-var _touch_context_open := false
-var _touch_context_menu: PopupMenu = null
-var _context_world_pos := Vector2.ZERO
-var _context_target: Node2D = null
-var _context_resource: Node2D = null
 var _active_touch_indices: Dictionary = {}
 var _released_world_touch_indices: Dictionary = {}
 ## Browser contact identifiers need not start at zero or be reused. The first
@@ -154,12 +107,7 @@ var _primary_touch_index: int = -1
 var _touch_press_unit: WeakRef = null
 var _last_touch_input_msec: int = 0
 var _last_world_touch_msec: int = -1
-var _last_tap_target_id: int = 0
 var _next_touch_target_refresh_msec: int = 0
-var _last_touch_context_action: String = ""
-var _last_touch_context_action_id: int = -1
-var _last_touch_context_timestamp_ms: int = 0
-var _touch_context_execution_count: int = 0
 var _building_facade_art_bounds: Dictionary = {}  # texture instance id -> opaque art bounds
 ## Observational records are separate from gesture ownership. They never admit
 ## a contact or change a target; production reports retain the route and result.
@@ -185,6 +133,11 @@ static var legacy_picking: bool = false
 ## (point) -> bool: a touch there belongs to the deck. It is no part of what
 ## another finger is doing on the map.
 var deck_owns_point: Callable = Callable()
+## () -> bool: the other thumb keeps a soldier type down past its ring.
+var is_run_held: Callable = Callable()
+## Called before a tap is read: a button that is still down may pick first.
+var before_tap: Callable = Callable()
+var _touch_runs: bool = false
 
 
 func arm_building_rally(building: BuildingBase) -> bool:
@@ -199,7 +152,6 @@ func arm_building_rally(building: BuildingBase) -> bool:
 	cancel_touch_gesture()
 	unit_command_armed = false
 	_rally_producer = weakref(building)
-	_last_tap_time = 0.0
 	building_rally_armed_changed.emit(true)
 	return true
 
@@ -227,9 +179,6 @@ func set_unit_command_armed(armed: bool) -> void:
 	_touch_press_unit = null
 	if armed:
 		set_touch_area_selection_armed(false)
-		# The destination tap starts a new one-shot gesture; it must not combine
-		# with the selection tap that preceded the HUD button press.
-		_last_tap_time = 0.0
 
 
 func set_touch_area_selection_armed(armed: bool) -> void:
@@ -244,19 +193,8 @@ func set_touch_area_selection_armed(armed: bool) -> void:
 
 ## A modal world interaction owns any fingers already down. Cancel its prior
 ## gesture so a delayed long press cannot issue an order during placement.
-func cancel_touch_gesture(preserve_completed_tap: bool = false) -> void:
+func cancel_touch_gesture() -> void:
 	_playtest_cancel_contacts("context_or_selection_change")
-	# Selection signals can run synchronously inside a successful tap release.
-	# Keep that completed tap available for double-tap selection while still
-	# discarding history whenever a live contact or another cancellation owns it.
-	var keep_completed_tap: bool = (
-		preserve_completed_tap
-		and _active_touch_indices.is_empty()
-		and _released_world_touch_indices.is_empty()
-		and not _touch_hold_active
-		and _touch_hold_started_at_msec == 0
-		and not _is_dragging
-	)
 	if touch_area_selection_armed:
 		touch_area_selection_armed = false
 		touch_area_selection_changed.emit(false)
@@ -265,11 +203,9 @@ func cancel_touch_gesture(preserve_completed_tap: bool = false) -> void:
 	_touch_hold_active = false
 	_touch_hold_elapsed = 0.0
 	_touch_hold_started_at_msec = 0
-	_touch_long_press_consumed = false
 	_touch_hold_canceled = false
 	_touch_max_displacement_px = 0.0
 	_touch_pan_gesture = false
-	_reset_two_finger_tap()
 	_active_touch_indices.clear()
 	_released_world_touch_indices.clear()
 	_primary_touch_index = -1
@@ -278,9 +214,6 @@ func cancel_touch_gesture(preserve_completed_tap: bool = false) -> void:
 	_mouse_contact_tokens.clear()
 	_left_mouse_max_displacement = 0.0
 	_right_mouse_max_displacement = 0.0
-	if not keep_completed_tap:
-		_last_tap_time = 0.0
-	_hide_touch_context()
 	queue_redraw()
 
 
@@ -293,9 +226,6 @@ func _ready() -> void:
 	touch_pan_threshold = touch_tap_slop_px
 	touch_unit_reselect_radius_px = touch_unit_hit_radius_px
 	touch_building_reselect_radius_px = touch_building_hit_radius_px
-	if touch_context_enabled:
-		_ensure_touch_context_menu()
-	_refresh_touch_context_diagnostics()
 	get_viewport().size_changed.connect(cancel_touch_gesture)
 
 
@@ -328,19 +258,12 @@ func _process(_delta: float) -> void:
 		_touch_hold_active = false
 		_touch_hold_started_at_msec = 0
 		_is_dragging = false
-		_arm_hold_gesture(_drag_end)
+		_arm_hold_gesture()
 		get_viewport().set_input_as_handled()
 
 
 func _input(event: InputEvent) -> void:
 	_playtest_observe_input(event)
-	# Two-finger tap travel is tracked here: GUI can consume a drag or release.
-	if event is InputEventScreenDrag and _two_finger_tap_starts.has((event as InputEventScreenDrag).index):
-		_note_two_finger_tap_position((event as InputEventScreenDrag).index, (event as InputEventScreenDrag).position)
-	elif event is InputEventScreenTouch and not (event as InputEventScreenTouch).pressed and _two_finger_tap_starts.has((event as InputEventScreenTouch).index):
-		_note_two_finger_tap_position((event as InputEventScreenTouch).index, (event as InputEventScreenTouch).position)
-		if (event as InputEventScreenTouch).canceled:
-			_two_finger_tap_valid = false
 	if event is InputEventMouseButton:
 		var mouse := event as InputEventMouseButton
 		if not mouse.pressed and mouse.device != InputEvent.DEVICE_ID_EMULATION:
@@ -406,7 +329,6 @@ func _finish_released_touch(index: int) -> void:
 		_touch_hold_active = false
 		_touch_hold_elapsed = 0.0
 		_touch_hold_started_at_msec = 0
-		_touch_long_press_consumed = false
 		_touch_hold_canceled = false
 		_touch_max_displacement_px = 0.0
 		_touch_pan_gesture = false
@@ -439,22 +361,7 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 			_primary_touch_index = event.index
 			_touch_press_unit = null
 			_touch_pan_gesture = false
-			_reset_two_finger_tap()
-			_two_finger_tap_starts[event.index] = event.position
-			_two_finger_tap_started_msec = Time.get_ticks_msec()
-			_two_finger_tap_zoom = _get_camera_zoom_scalar()
 		_active_touch_indices[event.index] = true
-		if _active_touch_indices.size() == 2 and event.index != _primary_touch_index and _two_finger_tap_starts.size() == 1:
-			_two_finger_tap_starts[event.index] = event.position
-			_two_finger_tap_valid = (
-				Time.get_ticks_msec() - _two_finger_tap_started_msec <= TWO_FINGER_TAP_LAND_MSEC
-				and _two_finger_tap_max_px < TWO_FINGER_TAP_SLOP_PX
-				and not _hold_gesture_armed
-				and not touch_area_selection_armed
-				and not _touch_context_open
-			)
-		elif _active_touch_indices.size() > 2:
-			_two_finger_tap_valid = false
 		if _active_touch_indices.size() > 1:
 			_playtest_classify_contacts("pinch", "additional_world_contact")
 			_touch_pan_gesture = true
@@ -469,7 +376,6 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 				queue_redraw()
 		if event.index != _primary_touch_index:
 			return
-		_hide_touch_context()
 		_drag_start = event.position
 		_drag_end = event.position
 		# Once a second contact arrives, camera ownership stays latched even
@@ -480,15 +386,12 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 		_touch_hold_active = _holds_allowed() and not _touch_pan_gesture and not _touch_area_gesture
 		_touch_hold_elapsed = 0.0
 		_touch_hold_started_at_msec = Time.get_ticks_msec()
-		_touch_long_press_consumed = false
 		_touch_hold_canceled = _touch_pan_gesture or _touch_area_gesture
 		_touch_max_displacement_px = 0.0
 		if not unit_command_armed and not _touch_pan_gesture and not _touch_area_gesture:
-			var point := _screen_to_world(event.position)
-			var army_tap := _has_selected_fighter()
-			var pressed_node := _get_node_at(point, true, army_tap)
-			if pressed_node is UnitBase and _keep_pressed_unit(pressed_node, event.position, army_tap):
-				_touch_press_unit = weakref(pressed_node)
+			var unit: UnitBase = _unit_pressed(event.position)
+			_touch_press_unit = weakref(unit) if unit != null else null
+			_touch_runs = is_run_held.is_valid() and bool(is_run_held.call())
 		if _touch_area_gesture:
 			get_viewport().set_input_as_handled()
 			queue_redraw()
@@ -499,16 +402,6 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 		_released_world_touch_indices.erase(event.index)
 		_active_touch_indices.erase(event.index)
 		if event.canceled or not owned_world_press:
-			_two_finger_tap_valid = false
-		elif _two_finger_tap_starts.has(event.index):
-			_note_two_finger_tap_position(event.index, event.position)
-			if _active_touch_indices.is_empty() and _finish_two_finger_tap():
-				_playtest_classify_contact(event.index, "two_finger_tap", "clear_selection")
-				get_viewport().set_input_as_handled()
-				_finish_released_touch(event.index)
-				queue_redraw()
-				return
-		if event.canceled or not owned_world_press:
 			_playtest_classify_contact(event.index, "cancel" if event.canceled else "suppressed", "os_canceled" if event.canceled else "no_world_press")
 			if _touch_area_gesture and touch_area_selection_armed:
 				touch_area_selection_armed = false
@@ -516,7 +409,6 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 			if event.index == _primary_touch_index:
 				_touch_hold_active = false
 				_touch_hold_started_at_msec = 0
-				_touch_long_press_consumed = false
 				_disarm_hold_gesture()
 			if _active_touch_indices.is_empty():
 				_finish_released_touch(event.index)
@@ -542,7 +434,6 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 				_clear_selection()
 				if node != null and node.is_in_group("units") and not _is_enemy(node):
 					_add_to_selection(node)
-			_last_tap_time = 0.0
 			get_viewport().set_input_as_handled()
 			_finish_released_touch(event.index)
 			queue_redraw()
@@ -550,48 +441,25 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 		if _hold_gesture_armed:
 			_playtest_classify_contact(event.index, "hold", "hold_gesture_release")
 			_touch_hold_started_at_msec = 0
-			_touch_long_press_consumed = false
 			_finish_hold_gesture(event.position)
 			get_viewport().set_input_as_handled()
 			_finish_released_touch(event.index)
 			queue_redraw()
-			return
-		if _touch_context_open:
-			_playtest_classify_contact(event.index, "hold", "context_menu_open")
-			_touch_hold_started_at_msec = 0
-			_touch_long_press_consumed = false
-			_is_dragging = false
-			queue_redraw()
-			_finish_released_touch(event.index)
-			return
-		if _touch_long_press_consumed:
-			_playtest_classify_contact(event.index, "hold", "context_already_executed")
-			# The threshold callback already opened the context action. A
-			# single-action menu executes immediately, so its release must not
-			# run the long-press fallback (or the normal tap path) a second time.
-			_touch_hold_started_at_msec = 0
-			_touch_long_press_consumed = false
-			_is_dragging = false
-			queue_redraw()
-			get_viewport().set_input_as_handled()
-			_finish_released_touch(event.index)
 			return
 		_record_touch_displacement(event.position)
 		var held_long_enough: bool = _touch_hold_has_elapsed(Time.get_ticks_msec())
 		_touch_hold_started_at_msec = 0
 		if _active_touch_indices.is_empty() and not _touch_pan_gesture and not _touch_hold_canceled and held_long_enough and _holds_allowed():
 			_playtest_classify_contact(event.index, "hold", "release_threshold")
-			_touch_long_press_consumed = true
-			_open_touch_context(event.position)
-			_touch_long_press_consumed = false
+			_arm_hold_gesture()
+			_finish_hold_gesture(event.position)
 			queue_redraw()
 			get_viewport().set_input_as_handled()
 			_finish_released_touch(event.index)
 			return
 		if _active_touch_indices.is_empty() and not _touch_pan_gesture and _touch_max_displacement_px < touch_tap_slop_px:
 			_playtest_classify_contact(event.index, "tap", "below_tap_slop")
-			var pressed_unit: Node2D = _touch_press_unit.get_ref() as Node2D if _touch_press_unit != null else null
-			_handle_tap(event.position, true, pressed_unit)
+			_handle_tap(event.position, true, _pressed_unit())
 		elif _touch_pan_gesture:
 			_playtest_classify_contact(event.index, "pan" if _active_touch_indices.is_empty() else "pinch", "camera_owned_movement")
 		else:
@@ -601,47 +469,11 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 		queue_redraw()
 
 
-func _reset_two_finger_tap() -> void:
-	_two_finger_tap_starts.clear()
-	_two_finger_tap_max_px = 0.0
-	_two_finger_tap_started_msec = 0
-	_two_finger_tap_valid = false
-
-
-func _note_two_finger_tap_position(index: int, position: Vector2) -> void:
-	var start: Vector2 = _two_finger_tap_starts.get(index, position)
-	_two_finger_tap_max_px = maxf(_two_finger_tap_max_px, start.distance_to(position))
-	if _two_finger_tap_max_px >= TWO_FINGER_TAP_SLOP_PX:
-		_two_finger_tap_valid = false
-
-
-## Called when the last world contact lifts. True when both fingers formed a
-## quick, still tap with no meaningful zoom; requests a selection clear.
-func _finish_two_finger_tap() -> bool:
-	var valid: bool = (
-		_two_finger_tap_valid
-		and _two_finger_tap_starts.size() == 2
-		and Time.get_ticks_msec() - _two_finger_tap_started_msec <= TWO_FINGER_TAP_MAX_MSEC
-		and _two_finger_tap_max_px < TWO_FINGER_TAP_SLOP_PX
-		and absf(_get_camera_zoom_scalar() / maxf(0.001, _two_finger_tap_zoom) - 1.0) <= TWO_FINGER_TAP_MAX_ZOOM_CHANGE
-	)
-	_reset_two_finger_tap()
-	if not valid or (selected.is_empty() and not unit_command_armed and _rally_producer == null):
-		return false
-	_last_tap_time = 0.0
-	_playtest_record("two_finger_tap_clear", {"selected_count": selected.size()})
-	two_finger_tap_clear_requested.emit()
-	return true
-
-
 func _handle_drag(event: InputEventScreenDrag) -> void:
 	_last_touch_input_msec = Time.get_ticks_msec()
 	if not _active_touch_indices.has(event.index):
 		# A GUI-owned or unknown contact cannot enter a world gesture by dragging.
 		_playtest_note_suppressed_drag(event.index, "gui_or_unknown_contact")
-		return
-	if _touch_context_open:
-		_playtest_note_suppressed_drag(event.index, "world_context_menu_open")
 		return
 	if event.index != _primary_touch_index:
 		_touch_pan_gesture = true
@@ -672,7 +504,7 @@ func _handle_drag(event: InputEventScreenDrag) -> void:
 
 
 func _holds_allowed() -> bool:
-	return touch_context_enabled and GameManager.hold_shortcuts_enabled
+	return GameManager.hold_shortcuts_enabled
 
 
 func _touch_hold_has_elapsed(now_msec: int) -> bool:
@@ -681,9 +513,6 @@ func _touch_hold_has_elapsed(now_msec: int) -> bool:
 
 
 func _cancel_pending_touch_hold() -> void:
-	# A pan/pinch separates taps even if the next tap uses the same screen
-	# coordinates. Its destination belongs to the newly rendered map view.
-	_last_tap_time = 0.0
 	_touch_press_unit = null
 	_touch_hold_active = false
 	_touch_hold_canceled = true
@@ -722,7 +551,6 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 			_right_mouse_max_displacement = 0.0
 			return
 		world_gesture_started.emit(-1, event.position)
-		_hide_touch_context()
 		_drag_start = event.position
 		_drag_end = event.position
 		_left_mouse_max_displacement = 0.0
@@ -762,349 +590,240 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 func _handle_tap(screen_pos: Vector2, is_touch_input: bool, pressed_unit: Node2D = null) -> void:
 	_playtest_pointer_source = "touch" if is_touch_input else "mouse"
 	_prune_stale_selection()
-	var consumed: bool = false
+	if is_touch_input and before_tap.is_valid():
+		before_tap.call()
 	var world_pos := _screen_to_world(screen_pos)
-	var army_tap := is_touch_input and not unit_command_armed and _has_selected_fighter()
-	var tapped_node := _get_node_at(world_pos, is_touch_input, army_tap)
-	var retained_unit: bool = is_touch_input and not unit_command_armed and pressed_unit is UnitBase and _is_current_selection_entry(pressed_unit) and _is_visible_to_local_player(pressed_unit)
-	if retained_unit:
-		tapped_node = pressed_unit
-	var resource_node: Node2D = _get_resource_at(world_pos, is_touch_input)
-	# H (G1): with a group selected, a tap that lands on one of its own members
-	# (a crowd, a walker crossing the spot) is an order to that spot, not a
-	# request to shrink the army to that one soldier. Type chips and double
-	# tap still narrow the selection on purpose.
-	if is_touch_input and not unit_command_armed and selected.size() >= 2 and tapped_node is UnitBase \
-			and selected.has(tapped_node) and not _is_enemy(tapped_node) and not (tapped_node is Villager and resource_node != null):
-		var group_soldiers: int = 0
-		for entry: Node2D in selected:
-			if entry is UnitBase and not entry is Villager:
-				group_soldiers += 1
-		if group_soldiers >= 2:
-			tapped_node = null
-			retained_unit = false
-	# The explicit flag owns one destination, even if a friendly worker stands
-	# on the resource. Existing gather/move handlers retain authority and costs.
+	# A building's armed flag and a one-shot command from the keyboard own the
+	# next tap, whatever lies under it.
 	if is_building_rally_armed():
 		cancel_building_rally()
-		_last_tap_time = 0.0
-		if resource_node != null and _has_selected_villager_producer():
-			gather_command.emit(resource_node)
+		var rally_node: Node2D = _get_resource_at(world_pos, is_touch_input)
+		if rally_node != null and _has_selected_villager_producer():
+			gather_command.emit(rally_node)
 		else:
 			move_command.emit(_world_to_tile(world_pos))
-		get_viewport().set_input_as_handled()
-		return
-	# Selected workers keep their resource intent even when another worker's
-	# body or discovery ring sits over the node. Hold > Select remains an
-	# explicit way to inspect that worker; a plain worker away from a resource
-	# still selects normally. Resolve before double-tap so repeat gathers
-	# never turn into an accidental select-all.
-	if is_touch_input and not unit_command_armed and _has_selected_villagers() \
-			and resource_node != null and tapped_node is Villager and not _is_enemy(tapped_node):
-		_record_touch_input(screen_pos, world_pos, "gather", tapped_node, resource_node)
-		gather_command.emit(resource_node)
-		_last_tap_time = 0.0
-		get_viewport().set_input_as_handled()
-		return
-	var tap_target_id: int = tapped_node.get_instance_id() if tapped_node != null else 0
-	# Camera movement between contacts starts a new intent even when it came
-	# from a minimap, keyboard, or zoom rather than a world pan gesture.
-	if is_touch_input and not _last_tap_canvas_transform.is_equal_approx(get_viewport().get_canvas_transform()):
-		_last_tap_time = 0.0
-	# Check double-tap.
-	var now := Time.get_ticks_msec() / 1000.0
-	# Repeated destinations remain orders. Double-tap grouping belongs only
-	# to friendly units; a second enemy tap must never replace the army.
-	if not unit_command_armed and tapped_node is UnitBase and not _is_enemy(tapped_node) and tap_target_id != 0 and tap_target_id == _last_tap_target_id \
-			and _last_tap_time > 0.0 \
-			and now - _last_tap_time < _double_tap_interval \
-			and screen_pos.distance_to(_last_tap_position) < _double_tap_radius:
-		_handle_double_tap(screen_pos, is_touch_input, tapped_node)
-		_last_tap_time = 0.0
-		if is_touch_input:
-			get_viewport().set_input_as_handled()
-		return
-	var repeated_ground_tap: bool = (
-		_last_tap_was_ground_move and tapped_node == null and _last_tap_time > 0.0
-		and now - _last_tap_time < _double_tap_interval * 1.4
-		and screen_pos.distance_to(_last_tap_position) < _double_tap_radius
-	)
-	_last_tap_time = now
-	_last_tap_position = screen_pos
-	_last_tap_canvas_transform = get_viewport().get_canvas_transform()
-	_last_tap_target_id = tap_target_id
-	_last_tap_was_ground_move = false
-
-	var shift_held: bool = Input.is_key_pressed(KEY_SHIFT)
-	var has_selected_villagers: bool = _has_selected_villagers()
-	var has_selected_units: bool = _has_selected_units()
-	_record_touch_input(screen_pos, world_pos, "pending", tapped_node, resource_node)
-
-	if unit_command_armed and has_selected_units:
-		# An explicit command mode owns the next world tap regardless of what is
-		# underneath it. Main applies the armed Move/A-Move/Patrol semantics after
-		# receiving this common destination signal.
-		var armed_tile_pos := _world_to_tile(world_pos)
-		_record_touch_input(
-			screen_pos,
-			world_pos,
-			"armed_command",
-			tapped_node,
-			resource_node,
-			armed_tile_pos
-		)
-		# This completes an explicit one-shot gesture. A quick following tap
-		# may select a production building rather than double-select a unit type.
-		_last_tap_time = 0.0
-		move_command.emit(armed_tile_pos)
-		if is_touch_input:
-			get_viewport().set_input_as_handled()
-		return
-
-	# H: with a Town Center selected, a resource tap is its rally even when a
-	# worker stands on the sheep or bush (that worker can be held > Select).
-	if is_touch_input and resource_node != null and _has_selected_villager_producer() \
-			and (tapped_node == null or tapped_node == resource_node or (tapped_node is Villager and not _is_enemy(tapped_node))):
-		_record_touch_input(screen_pos, world_pos, "resource_rally", tapped_node, resource_node)
-		gather_command.emit(resource_node)
-		_last_tap_time = 0.0
-		get_viewport().set_input_as_handled()
-		return
-
-	if _try_trade_target(tapped_node):
-		get_viewport().set_input_as_handled()
-		return
-
-	if is_touch_input and has_selected_units and ((retained_unit and not _is_enemy(tapped_node)) or _is_direct_friendly_unit_reselection(tapped_node, screen_pos)):
-		if selected.has(tapped_node):
-			# One rule for every selection outside the G1 soldier-crowd order
-			# above: tapping a unit that is already selected drops just that
-			# unit (the sole unit -> empty selection, like a building). It never
-			# silently shrinks a group to one member. The tap stays armed, so a
-			# quick second tap is the usual double-tap "every one of this type";
-			# a later tap on the dropped unit selects it alone.
-			_record_touch_input(screen_pos, world_pos, "deselect", tapped_node, resource_node)
-			if selected.size() == 1:
-				_clear_selection()
-			else:
-				_remove_from_selection(tapped_node)
-			get_viewport().set_input_as_handled()
-			return
-		_clear_selection()
-		_add_to_selection(tapped_node)
-		_record_touch_input(screen_pos, world_pos, "select_unit", tapped_node, resource_node)
-		get_viewport().set_input_as_handled()
-		return
-
-	# Selected troops tapped onto their own producer recruit one more of their
-	# kind; workers tapped onto a Town Center with no home order recruit a
-	# worker. The unit selection stays, so repeated taps queue more.
-	if is_touch_input and has_selected_units and tapped_node != resource_node \
-			and _is_direct_friendly_building_reselection(tapped_node, screen_pos) \
-			and not (has_selected_villagers and (_is_under_construction(tapped_node) or _home_building_order(tapped_node) != "")):
-		var train_type: int = _selection_train_type(tapped_node)
-		if train_type >= 0:
-			_record_touch_input(screen_pos, world_pos, "train", tapped_node, resource_node)
-			_last_tap_time = 0.0
-			train_from_selection_command.emit(tapped_node, train_type)
-			get_viewport().set_input_as_handled()
-			return
-
-	if is_touch_input and has_selected_units \
-			and _is_direct_friendly_building_reselection(tapped_node, screen_pos) \
-			and _is_touch_on_building_facade(tapped_node, world_pos) \
-			and tapped_node != resource_node:
-		# A visible wall is deliberate production/construction intent, even
-		# when an adjacent resource has a generous overview discovery ring.
-		# A Farm that is itself the resource keeps its normal gather meaning.
-		var home_order: String = _home_building_order(tapped_node) if has_selected_villagers and not _is_under_construction(tapped_node) else ""
-		if has_selected_villagers and _is_under_construction(tapped_node):
-			_record_touch_input(screen_pos, world_pos, "build", tapped_node, resource_node)
-			build_command.emit(tapped_node)
-		elif home_order == "garrison":
-			_record_touch_input(screen_pos, world_pos, "garrison", tapped_node, resource_node)
-			garrison_command.emit(tapped_node)
-		elif home_order == "dropoff":
-			_record_touch_input(screen_pos, world_pos, "dropoff", tapped_node, resource_node)
-			dropoff_command.emit(tapped_node)
-		elif home_order == "lure":
-			_record_touch_input(screen_pos, world_pos, "lure", tapped_node, resource_node)
-			lure_command.emit(tapped_node)
-		else:
-			_clear_selection()
-			_add_to_selection(tapped_node)
-			_record_touch_input(screen_pos, world_pos, "select_building", tapped_node, resource_node)
-		get_viewport().set_input_as_handled()
-		return
-
-	if is_touch_input and has_selected_villagers and resource_node != null \
-			and (tapped_node == null or not _is_enemy(tapped_node)):
-		# On touch, resource intent should win over nearby friendly-unit hitboxes.
-		_record_touch_input(screen_pos, world_pos, "gather", tapped_node, resource_node)
-		gather_command.emit(resource_node)
-		get_viewport().set_input_as_handled()
-		return
-
-	if tapped_node != null and tapped_node.is_in_group("sacred_sites"):
-		# The objective cannot take attack damage. A troop tap means enter its
-		# capture ring; other selections can inspect the visible site normally.
-		if is_touch_input and has_selected_units:
-			var sacred_tile: Vector2i = _world_to_tile(tapped_node.global_position)
-			_record_touch_input(screen_pos, world_pos, "move", tapped_node, resource_node, sacred_tile)
-			move_command.emit(sacred_tile)
-		else:
-			_clear_selection()
-			_add_to_selection(tapped_node)
-			_record_touch_input(screen_pos, world_pos, "select", tapped_node, resource_node)
-		_last_tap_time = 0.0
-		if is_touch_input:
-			get_viewport().set_input_as_handled()
-		return
-
-	if tapped_node != null:
-		if is_touch_input and tapped_node is BuildingBase and selected.size() == 1 and selected[0] == tapped_node:
-			# H: tapping the selected building again puts it away. On a phone a
-			# ground tap with a producer selected sets its rally, so this is the
-			# one-tap way back to the Build button.
-			_record_touch_input(screen_pos, world_pos, "deselect", tapped_node, resource_node)
-			_clear_selection()
-			get_viewport().set_input_as_handled()
-			return
-		if selected.size() > 0 and _is_enemy(tapped_node):
-			# Attack command.
-			_record_touch_input(screen_pos, world_pos, "attack", tapped_node, resource_node)
-			attack_command.emit(tapped_node)
-			consumed = true
-		elif has_selected_villagers and _is_under_construction(tapped_node):
-			# Send selected villagers to build.
-			_record_touch_input(screen_pos, world_pos, "build", tapped_node, resource_node)
-			build_command.emit(tapped_node)
-			consumed = true
-		elif is_touch_input and has_selected_villagers and _home_building_order(tapped_node) != "":
-			var order: String = _home_building_order(tapped_node)
-			_record_touch_input(screen_pos, world_pos, order, tapped_node, resource_node)
-			if order == "garrison":
-				garrison_command.emit(tapped_node)
-			elif order == "lure":
-				lure_command.emit(tapped_node)
-			else:
-				dropoff_command.emit(tapped_node)
-			consumed = true
-		elif is_touch_input and has_selected_units and _is_direct_friendly_building_reselection(tapped_node, screen_pos):
-			# A deliberate tap near the center of an owned building changes context
-			# immediately with the same target as initial discovery.
-			_clear_selection()
-			_add_to_selection(tapped_node)
-			_record_touch_input(screen_pos, world_pos, "select_building", tapped_node, resource_node)
-			consumed = true
-		elif is_touch_input and has_selected_units:
-			# Neutral/unselectable objects keep their ground destination meaning.
-			var touched_tile_pos := _world_to_tile(world_pos)
-			_record_touch_input(screen_pos, world_pos, "move", tapped_node, resource_node, touched_tile_pos)
-			move_command.emit(touched_tile_pos)
-			consumed = true
-		elif shift_held and not _is_enemy(tapped_node):
-			# Shift+click: add/remove from selection
-			if tapped_node in selected:
-				_remove_from_selection(tapped_node)
-			else:
-				_add_to_selection(tapped_node)
-			_record_touch_input(screen_pos, world_pos, "multi_select", tapped_node, resource_node)
-			consumed = true
-		else:
-			# Select the tapped unit/building.
-			_clear_selection()
-			_add_to_selection(tapped_node)
-			_record_touch_input(screen_pos, world_pos, "select", tapped_node, resource_node)
-			consumed = true
-		if consumed and is_touch_input:
-			get_viewport().set_input_as_handled()
-		return
-
-	if resource_node != null:
-		if has_selected_villagers:
-			# Touch parity: villagers can gather by tapping a resource target.
-			_record_touch_input(screen_pos, world_pos, "gather", tapped_node, resource_node)
-			gather_command.emit(resource_node)
-			consumed = true
-		elif is_touch_input and has_selected_units:
-			# When units are already selected, a touch on a resource should still issue
-			# a ground command instead of becoming a no-op.
-			var resource_tile_pos := _world_to_tile(world_pos)
-			_record_touch_input(screen_pos, world_pos, "move", tapped_node, resource_node, resource_tile_pos)
-			move_command.emit(resource_tile_pos)
-			consumed = true
-		elif selected.is_empty() or _has_selected_wildlife():
-			# Wildlife: tapping from one inspected animal to the next reselects.
-			_clear_selection()
-			_add_to_selection(resource_node)
-			_record_touch_input(screen_pos, world_pos, "select_resource", tapped_node, resource_node)
-			consumed = true
-		if consumed and is_touch_input:
-			get_viewport().set_input_as_handled()
-		return
-
-	if is_touch_input and has_selected_units:
-		# Touch parity: tapping empty ground while selected issues a move command.
-		# Soldiers attack-move; tapping the same spot again falls back instead.
-		_last_tap_was_ground_move = not repeated_ground_tap
-		var tile_pos := _world_to_tile(world_pos)
-		_record_touch_input(screen_pos, world_pos, "retreat" if repeated_ground_tap else "move", tapped_node, resource_node, tile_pos)
-		ground_tap_order = "retreat" if repeated_ground_tap else ("attack" if ground_tap_attack_move else "")
-		move_command.emit(tile_pos)
-		ground_tap_order = ""
-		consumed = true
-	elif _has_selected_herd():
-		# Wildlife: a ground tap with own sheep selected herds them there. Main
-		# turns this destination into the `herd` order; nothing else listens.
-		var herd_tile := _world_to_tile(world_pos)
-		_record_touch_input(screen_pos, world_pos, "herd", tapped_node, resource_node, herd_tile)
-		move_command.emit(herd_tile)
-		consumed = true
-	elif not shift_held:
-		# An inspected building, resource, or objective needs no ground order.
-		# Tapping away dismisses its card on phones as well as on desktop.
-		_record_touch_input(screen_pos, world_pos, "clear", tapped_node, resource_node)
-		_clear_selection()
-		consumed = true
-	if not consumed:
-		_record_touch_input(screen_pos, world_pos, "ignored", tapped_node, resource_node)
-	if consumed and is_touch_input:
-		get_viewport().set_input_as_handled()
-
-
-func _handle_double_tap(screen_pos: Vector2, is_touch_input: bool, preferred_target: Node2D = null) -> void:
-	var world_pos := _screen_to_world(screen_pos)
-	var tapped_node: Node2D = preferred_target if preferred_target != null else _get_node_at(world_pos, is_touch_input)
-	if tapped_node == null:
-		return
-
-	# Select all own units of the same type that are visible on screen.
-	var unit_type: String = ""
-	if tapped_node.has_method("get_unit_type"):
-		unit_type = tapped_node.get_unit_type()
-	elif tapped_node.has_meta("unit_type"):
-		unit_type = tapped_node.get_meta("unit_type")
+	elif unit_command_armed and _has_selected_units():
+		_record_touch_input(screen_pos, world_pos, "armed_command", null, null, _world_to_tile(world_pos))
+		move_command.emit(_world_to_tile(world_pos))
 	else:
-		return
+		var picked: TapRules.Picked = picked_kind()
+		var found: Dictionary = _find_under(world_pos, is_touch_input, picked, pressed_unit)
+		_carry_out(TapRules.order(picked, found["under"], _touch_runs), found["node"], screen_pos)
+	if is_touch_input:
+		get_viewport().set_input_as_handled()
 
-	_begin_selection_batch()
-	_clear_selection()
 
-	for node in get_tree().get_nodes_in_group("units"):
-		if not _is_current_selection_entry(node):
+func picked_kind() -> TapRules.Picked:
+	var soldiers: int = 0
+	var walkers: int = 0
+	var villagers: int = 0
+	for entry: Variant in selected:
+		if not _is_current_selection_entry(entry) or not entry is UnitBase or entry.player_owner != 0:
 			continue
-		if _is_enemy(node as Node2D):
+		if entry is Villager:
+			villagers += 1
+		elif entry.damage > 0.0 and entry.unit_type != UnitData.UnitType.SCOUT:
+			soldiers += 1
+		else:
+			walkers += 1
+	if soldiers + walkers + villagers > 0:
+		return TapRules.who(soldiers, walkers, villagers)
+	if selected.is_empty():
+		return TapRules.Picked.NOTHING
+	if _has_selected_villager_producer():
+		return TapRules.Picked.TOWN
+	return TapRules.Picked.HERD if _has_selected_herd() else TapRules.Picked.BUILDING
+
+
+## {"under": TapRules.Under, "node": what was touched, or null for the ground}.
+func _find_under(world_pos: Vector2, touch: bool, picked: TapRules.Picked, pressed_unit: Node2D) -> Dictionary:
+	var pressed: Node2D = pressed_unit if _is_current_selection_entry(pressed_unit) else null
+	if picked == TapRules.Picked.SOLDIERS:
+		var enemy: Node2D = _enemy_near(world_pos)
+		if enemy == null and _is_enemy(pressed):
+			enemy = pressed
+		if enemy != null:
+			return {"under": TapRules.Under.ENEMY, "node": enemy}
+		var site: Node2D = _site_near(world_pos)
+		return {"under": TapRules.Under.SITE if site != null else TapRules.Under.GROUND, "node": site}
+	if picked == TapRules.Picked.WALKERS:
+		var post: BuildingBase = _own_building_near(world_pos)
+		var trades: bool = post != null and post.building_type == BuildingData.BuildingType.TRADE_POST \
+			and selected.any(func(unit: Node2D) -> bool: return unit is Trader)
+		return {"under": TapRules.Under.TRADE_POST if trades else TapRules.Under.GROUND, "node": post if trades else null}
+	var node: Node2D = pressed if pressed != null else _get_node_at(world_pos, touch)
+	var resource: Node2D = _get_resource_at(world_pos, touch)
+	if node != null and _is_enemy(node) and not node.is_in_group("sacred_sites"):
+		return {"under": TapRules.Under.ENEMY, "node": node}
+	var gathers: bool = picked in [TapRules.Picked.VILLAGERS, TapRules.Picked.TOWN]
+	# A worker standing on the bush does not hide the bush from other workers.
+	if gathers and resource != null and (node == null or node == resource or node is Villager):
+		return {"under": TapRules.Under.RESOURCE, "node": resource}
+	if node is BuildingBase:
+		var building := node as BuildingBase
+		if picked == TapRules.Picked.VILLAGERS:
+			if resource != null and not _is_touch_on_building_facade(building, world_pos):
+				return {"under": TapRules.Under.RESOURCE, "node": resource}
+			if _is_under_construction(building):
+				return {"under": TapRules.Under.WORK, "node": building}
+			if _home_building_order(building) != "":
+				return {"under": TapRules.Under.SHELTER, "node": building}
+		return {"under": TapRules.Under.OWN_BUILDING, "node": building}
+	if node is UnitBase:
+		return {"under": TapRules.Under.OWN_UNIT, "node": node}
+	if resource != null:
+		var own_sheep: bool = resource is WildlifeNode and (resource as WildlifeNode).is_herdable_by(0)
+		return {"under": TapRules.Under.OWN_UNIT if own_sheep else TapRules.Under.RESOURCE, "node": resource}
+	if node != null and node.is_in_group("sacred_sites"):
+		return {"under": TapRules.Under.SITE, "node": node}
+	return {"under": TapRules.Under.GROUND, "node": null}
+
+
+func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2) -> void:
+	var world_pos := _screen_to_world(screen_pos)
+	var tile: Vector2i = _world_to_tile(world_pos)
+	if order == TapRules.Order.MARCH and node != null:
+		tile = _world_to_tile(node.global_position)
+	_record_touch_input(screen_pos, world_pos, String(TapRules.Order.find_key(order)).to_lower(), node, null, tile)
+	match order:
+		TapRules.Order.MARCH, TapRules.Order.RUN, TapRules.Order.WALK:
+			ground_tap_order = "attack" if order == TapRules.Order.MARCH else ""
+			move_command.emit(tile)
+			ground_tap_order = ""
+		TapRules.Order.ATTACK:
+			attack_command.emit(node)
+		TapRules.Order.GATHER, TapRules.Order.GATHER_POINT:
+			gather_command.emit(node)
+		TapRules.Order.WORK:
+			build_command.emit(node)
+		TapRules.Order.SHELTER:
+			match _home_building_order(node):
+				"garrison": garrison_command.emit(node)
+				"lure": lure_command.emit(node)
+				_: dropoff_command.emit(node)
+		TapRules.Order.TRADE:
+			_try_trade_target(node)
+		TapRules.Order.PICK:
+			if selected.size() != 1 or selected[0] != node:
+				select_single(node)
+			return
+		TapRules.Order.LET_GO:
+			_clear_selection()
+			return
+		TapRules.Order.TELL:
+			if told.has_connections():
+				told.emit(node)
+			else:
+				select_single(node)
+			return
+		TapRules.Order.NONE:
+			return
+	order_given.emit(order, node)
+	if order in [TapRules.Order.GATHER, TapRules.Order.WORK, TapRules.Order.SHELTER] and not _was_refused(node):
+		_clear_selection()
+
+
+## A Farm that has its worker takes nobody else: they stay picked for a better one.
+func _was_refused(node: Node2D) -> bool:
+	return node is BuildingBase and (node as BuildingBase).provides_food and (node as BuildingBase).state == BuildingBase.State.ACTIVE \
+		and not NetworkSession.is_client() \
+		and not selected.any(func(unit: Node2D) -> bool: return unit is Villager and (unit as Villager).gather_target == node)
+
+
+## The unit under a finger that just landed. It stays the target when it walks
+## on while the finger is still down.
+func _unit_pressed(screen_pos: Vector2) -> UnitBase:
+	match picked_kind():
+		TapRules.Picked.SOLDIERS: return enemy_at(screen_pos) as UnitBase
+		TapRules.Picked.WALKERS: return null
+	return _get_node_at(_screen_to_world(screen_pos), true) as UnitBase
+
+
+func _pressed_unit() -> Node2D:
+	return _touch_press_unit.get_ref() as Node2D if _touch_press_unit != null else null
+
+
+## A visible enemy within a thumb's reach of this point of the screen.
+func enemy_at(screen_pos: Vector2) -> Node2D:
+	return _enemy_near(_screen_to_world(screen_pos))
+
+
+func own_building_at(screen_pos: Vector2) -> BuildingBase:
+	return _own_building_near(_screen_to_world(screen_pos))
+
+
+## Drawn bodies first, then whoever is nearest within the radius, then buildings.
+func _enemy_near(world_pos: Vector2) -> Node2D:
+	var direct: Node2D = _enemy_under(world_pos)
+	if direct is UnitBase:
+		return direct
+	var radius: float = _screen_px_to_world_radius(touch_unit_hit_radius_px)
+	var nearest: Node2D = null
+	var painted: Node2D = null
+	var distance: float = radius
+	for entry: Node in get_tree().get_nodes_in_group("units"):
+		if not _is_current_selection_entry(entry) or not _is_enemy(entry):
 			continue
-		var n_type := ""
-		if node.has_method("get_unit_type"):
-			n_type = node.get_unit_type()
-		elif node.has_meta("unit_type"):
-			n_type = node.get_meta("unit_type")
-		if n_type == unit_type and _is_on_screen(node as Node2D):
-			_add_to_selection(node as Node2D)
-	_end_selection_batch()
-	_record_touch_input(screen_pos, world_pos, "double_tap_select_type", tapped_node, null)
+		var away: float = _unit_figure_distance(entry as Node2D, world_pos)
+		if away <= distance:
+			distance = away
+			nearest = entry
+		elif nearest == null and _is_touch_on_unit_art(entry, world_pos):
+			painted = entry
+	if nearest == null and painted != null and not _unit_art_covered(painted, world_pos):
+		nearest = painted
+	if nearest != null or direct != null:
+		return nearest if nearest != null else direct
+	for entry: Node in get_tree().get_nodes_in_group("buildings"):
+		if not entry is BuildingBase or not _is_current_selection_entry(entry) or not _is_enemy(entry):
+			continue
+		for step: int in 16:
+			if _is_touch_on_building_facade(entry, world_pos + Vector2.from_angle(TAU * float(step) / 8.0) * radius * (0.5 if step < 8 else 1.0)):
+				return entry
+	return null
+
+
+## The enemy whose drawn body or wall is exactly here.
+func _enemy_under(world_pos: Vector2) -> Node2D:
+	for group: String in ["units", "buildings"]:
+		var hit: Node2D = null
+		var distance: float = INF
+		for entry: Node in get_tree().get_nodes_in_group(group):
+			if not _is_current_selection_entry(entry) or not _is_enemy(entry):
+				continue
+			var enemy := entry as Node2D
+			var touched: bool = _is_touch_on_unit_body(enemy, world_pos) or _is_touch_on_unit_echo(enemy, world_pos) if group == "units" else _is_touch_on_building_facade(enemy, world_pos)
+			var away: float = _drawn_position(enemy).distance_squared_to(world_pos)
+			if touched and away < distance:
+				distance = away
+				hit = enemy
+		if hit != null:
+			return hit
+	return null
+
+
+func _own_building_near(world_pos: Vector2) -> BuildingBase:
+	var nearest: BuildingBase = null
+	var distance: float = _screen_px_to_world_radius(touch_building_hit_radius_px)
+	for entry: Node in get_tree().get_nodes_in_group("buildings"):
+		if not entry is BuildingBase or not _is_current_selection_entry(entry) or _is_enemy(entry):
+			continue
+		if _is_touch_on_building_facade(entry, world_pos):
+			return entry
+		var away: float = entry.global_position.distance_to(world_pos)
+		if away < distance:
+			distance = away
+			nearest = entry
+	return nearest
+
+
+## The stone at the middle of the Sacred Site, not its whole ring.
+func _site_near(world_pos: Vector2) -> Node2D:
+	var site := get_tree().get_first_node_in_group("sacred_sites") as Node2D
+	if site == null or not _is_visible_to_local_player(site) \
+			or site.global_position.distance_to(world_pos) > _screen_px_to_world_radius(touch_building_hit_radius_px):
+		return null
+	return site
 
 
 ## --- Drag-box selection ---
@@ -1113,89 +832,53 @@ func is_hold_gesture_active() -> bool:
 	return _hold_gesture_armed
 
 
-func _arm_hold_gesture(screen_pos: Vector2) -> void:
+func _arm_hold_gesture() -> void:
 	_hold_gesture_armed = true
-	_hold_gesture_origin = screen_pos
-	var node: Node2D = _get_node_at(_screen_to_world(screen_pos), true)
-	_hold_gesture_node = weakref(node) if node != null else null
-	_playtest_record("hold_gesture_armed", {"screen": [screen_pos.x, screen_pos.y]})
+	_playtest_record("hold_gesture_armed", {"screen": [_drag_start.x, _drag_start.y]})
 	queue_redraw()
 
 
 func _disarm_hold_gesture() -> void:
-	if not _hold_gesture_armed:
-		return
-	_hold_gesture_armed = false
-	_hold_gesture_node = null
-	queue_redraw()
+	if _hold_gesture_armed:
+		_hold_gesture_armed = false
+		queue_redraw()
 
 
-## What a held finger would do if it lifted at `screen_pos`:
-## "context" (lift in place), "rally", "attack_move" or "box".
-func hold_gesture_kind(screen_pos: Vector2) -> String:
-	var delta: Vector2 = screen_pos - _hold_gesture_origin
-	if delta.length() < hold_gesture_slop_px:
-		return "context"
-	var held: Variant = _hold_gesture_node.get_ref() if _hold_gesture_node != null else null
-	if _is_rally_producer(held):
-		return "rally"
-	if _has_selected_units() and delta.y >= hold_pull_down_min_px and delta.y >= absf(delta.x) * 1.5:
-		return "attack_move"
-	return "box"
-
-
-func _is_rally_producer(node: Variant) -> bool:
-	return node is BuildingBase and is_instance_valid(node) and (node as BuildingBase).player_owner == 0 \
-		and (node as BuildingBase).state == BuildingBase.State.ACTIVE and not (node as BuildingBase).trainable_units.is_empty()
+## A slow finger never loses its order: only one that moved drew a box.
+func _is_box(release_pos: Vector2) -> bool:
+	return _drag_start.distance_to(release_pos) >= touch_tap_slop_px
 
 
 func _finish_hold_gesture(release_pos: Vector2) -> void:
-	var kind: String = hold_gesture_kind(release_pos)
-	var origin: Vector2 = _hold_gesture_origin
-	var held: Variant = _hold_gesture_node.get_ref() if _hold_gesture_node != null else null
 	_disarm_hold_gesture()
-	_last_tap_time = 0.0
-	_playtest_record("hold_gesture_finished", {"kind": kind, "start": [origin.x, origin.y], "end": [release_pos.x, release_pos.y]})
-	match kind:
-		"context":
-			_touch_long_press_consumed = true
-			_open_touch_context(origin)
-			_touch_long_press_consumed = false
-		"rally":
-			var producer := held as BuildingBase
-			if selected.size() != 1 or selected[0] != producer:
-				_begin_selection_batch()
-				_clear_selection()
-				_add_to_selection(producer)
-				_end_selection_batch()
-			var world_pos := _screen_to_world(release_pos)
-			var resource_node: Node2D = _get_resource_at(world_pos, true)
-			if resource_node != null and _has_selected_villager_producer():
-				gather_command.emit(resource_node)
-			else:
-				move_command.emit(_world_to_tile(world_pos))
-		"attack_move":
-			attack_move_command.emit(_world_to_tile(_screen_to_world(origin)))
-		_:
-			_drag_start = origin
-			_drag_end = release_pos
-			_finish_drag_select()
+	if _is_box(release_pos):
+		_drag_end = release_pos
+		_finish_drag_select()
+	elif picked_kind() == TapRules.Picked.WALKERS and selected.all(func(unit: Node2D) -> bool: return unit is UnitBase and (unit as UnitBase).unit_type == UnitData.UnitType.SCOUT):
+		queue_order_command.emit(_screen_to_world(_drag_start), null)
+	else:
+		_handle_tap(_drag_start, true, _pressed_unit())
 
 
+## Soldiers if there are any in the box, else villagers. An empty box changes
+## nothing.
 func _finish_drag_select() -> void:
 	_drag_rect = Rect2(_drag_start, _drag_end - _drag_start).abs()
-	_begin_selection_batch()
-	_clear_selection()
-
-	for node in get_tree().get_nodes_in_group("units"):
-		if not _is_current_selection_entry(node):
+	var soldiers: Array[Node2D] = []
+	var villagers: Array[Node2D] = []
+	var walkers: Array[Node2D] = []
+	for node: Node in get_tree().get_nodes_in_group("units"):
+		if not _is_current_selection_entry(node) or _is_enemy(node) or not _drag_rect.has_point(_world_to_screen(_drawn_position(node as Node2D))):
 			continue
-		var screen_pos := _world_to_screen(_drawn_position(node as Node2D))
-		if _drag_rect.has_point(screen_pos):
-			# Only select own units during drag.
-			if not _is_enemy(node as Node2D):
-				_add_to_selection(node as Node2D)
-	_end_selection_batch()
+		if node is Villager:
+			villagers.append(node)
+		elif node is UnitBase and (node as UnitBase).damage > 0.0 and (node as UnitBase).unit_type != UnitData.UnitType.SCOUT:
+			soldiers.append(node)
+		else:
+			walkers.append(node)
+	var people: Array[Node2D] = TapRules.box(soldiers, villagers, walkers)
+	if not people.is_empty():
+		select_many(people)
 	_playtest_record("selection_area_result", {
 		"screen_start": [_drag_start.x, _drag_start.y],
 		"screen_end": [_drag_end.x, _drag_end.y],
@@ -1262,7 +945,6 @@ func _clear_selection() -> void:
 		selected.remove_at(index)
 	if changed:
 		_emit_selection_changed()
-		_refresh_touch_context_diagnostics()
 
 
 func _add_to_selection(node: Node2D) -> void:
@@ -1289,7 +971,6 @@ func _remove_from_selection(node: Node2D) -> void:
 
 func select_all_own_units() -> void:
 	set_touch_area_selection_armed(false)
-	_last_tap_time = 0.0
 	_begin_selection_batch()
 	_clear_selection()
 	for node in get_tree().get_nodes_in_group("units"):
@@ -1304,14 +985,12 @@ func select_single(node: Node2D) -> void:
 	if not _is_current_selection_entry(node):
 		return
 	set_touch_area_selection_armed(false)
-	_last_tap_time = 0.0
 	_clear_selection()
 	_add_to_selection(node)
 
 
 func select_many(nodes: Array[Node2D]) -> void:
 	set_touch_area_selection_armed(false)
-	_last_tap_time = 0.0
 	_begin_selection_batch()
 	_clear_selection()
 	for node in nodes:
@@ -1323,7 +1002,6 @@ func select_many(nodes: Array[Node2D]) -> void:
 
 func deselect_all() -> void:
 	set_touch_area_selection_armed(false)
-	_last_tap_time = 0.0
 	_clear_selection()
 
 
@@ -1340,7 +1018,6 @@ func _prune_stale_selection() -> bool:
 		changed = true
 	if changed:
 		_emit_selection_changed(true)
-		_refresh_touch_context_diagnostics()
 	return changed
 
 
@@ -1405,7 +1082,7 @@ func _world_to_tile(world_pos: Vector2) -> Vector2i:
 ## Never adopt a field contact or change an in-progress Move into an attack.
 func _can_aim_portrait() -> bool:
 	return not selected.is_empty() and is_instance_valid(game_map) and can_process() and is_processing_unhandled_input() \
-		and not unit_command_armed and not touch_area_selection_armed and _active_touch_indices.is_empty() and _mouse_contact_tokens.is_empty() and not _touch_context_open
+		and not unit_command_armed and not touch_area_selection_armed and _active_touch_indices.is_empty() and _mouse_contact_tokens.is_empty()
 
 
 func _valid_order_unit(entry: Variant) -> bool:
@@ -1471,47 +1148,14 @@ func drag_portrait_to(screen_pos: Vector2, order: PortraitOrder) -> void:
 		attack_move_command.emit(tile)
 
 
-func _has_selected_fighter() -> bool:
-	for entry: Variant in selected:
-		if _is_current_selection_entry(entry) and entry is UnitBase and entry.player_owner == 0 \
-				and not entry is Villager and entry.hp > 0.0 and entry.damage > 0.0 and entry.current_state != UnitBase.State.GARRISONED:
-			return true
-	return false
-
-
 ## Prefer deliberate hits on people and building facades over discovery rings.
-## Only ordinary army touches opt in, never desktop, hold or selection gestures.
-func _get_node_at(world_pos: Vector2, use_touch_radius: bool = false, army_tap: bool = false) -> Node2D:
+func _get_node_at(world_pos: Vector2, use_touch_radius: bool = false) -> Node2D:
 	# When issuing orders, visible enemy ink wins over overlapping friendly
 	# discovery rings. Discovery without a selection retains normal hit order.
 	if _has_selected_units() and not unit_command_armed:
-		var enemy_hit: Node2D = null
-		var enemy_distance: float = INF
-		var painted_enemy: Node2D = null
-		for group: String in ["units", "buildings"]:
-			for entry: Node in get_tree().get_nodes_in_group(group):
-				if not _is_current_selection_entry(entry) or not _is_enemy(entry):
-					continue
-				var enemy: Node2D = entry as Node2D
-				var direct_hit: bool = _is_touch_on_unit_body(enemy, world_pos) or _is_touch_on_unit_echo(enemy, world_pos) if group == "units" else _is_touch_on_building_facade(enemy, world_pos)
-				if direct_hit and _drawn_position(enemy).distance_squared_to(world_pos) < enemy_distance:
-					enemy_distance = _drawn_position(enemy).distance_squared_to(world_pos)
-					enemy_hit = enemy
-				elif army_tap and group == "units" and enemy_hit == null and _is_touch_on_unit_art(enemy, world_pos):
-					if painted_enemy == null or _drawn_position(enemy).y > _drawn_position(painted_enemy).y:
-						painted_enemy = enemy
-			if enemy_hit != null:
-				return enemy_hit
-		if painted_enemy != null and not _unit_art_covered(painted_enemy, world_pos):
-			return painted_enemy
-		# Sacred uses a polygon, not a BuildingSprite. Reserve only the small
-		# center emblem for marching through a friendly crowd, never the ring.
-		if army_tap:
-			var site := get_tree().get_first_node_in_group("sacred_sites") as Node2D
-			if _is_current_selection_entry(site) and _is_visible_to_local_player(site):
-				var icon := site.get_node_or_null("Sprite/Icon") as Polygon2D
-				if icon != null and icon.is_visible_in_tree() and Geometry2D.is_point_in_polygon(icon.to_local(world_pos), icon.polygon):
-					return site
+		var enemy_hit: Node2D = _enemy_under(world_pos)
+		if enemy_hit != null:
+			return enemy_hit
 	# Check units first with a tight radius so clicking near units registers ground clicks.
 	var best_unit: Node2D = null
 	var best_unit_dist := DESKTOP_UNIT_HIT_RADIUS_WORLD
@@ -1739,61 +1383,6 @@ func _has_selected_villagers() -> bool:
 	return false
 
 
-## The unit type a tap on `building` would recruit for the current unit
-## selection, or -1. Troops: their most common kind, if the building is a
-## military producer that trains it (never the Town Center, and never Scouts:
-## a scout or soldier tapping the Town Center selects it instead).
-## Workers only (or troops it cannot train): a villager at a producer of them.
-func _selection_train_type(building: Variant) -> int:
-	if not _is_current_selection_entry(building) or not building is BuildingBase:
-		return -1
-	var producer := building as BuildingBase
-	if producer.player_owner != 0 or producer.state != BuildingBase.State.ACTIVE or producer.trainable_units.is_empty():
-		return -1
-	var counts: Dictionary = {}
-	var has_villager: bool = false
-	for entry: Variant in selected:
-		if not _is_current_selection_entry(entry) or not entry is UnitBase or (entry as UnitBase).player_owner != 0:
-			continue
-		var kind: int = (entry as UnitBase).unit_type
-		if kind == UnitData.UnitType.VILLAGER:
-			has_villager = true
-			continue
-		if kind == UnitData.UnitType.SCOUT:
-			continue
-		counts[kind] = int(counts.get(kind, 0)) + 1
-	var best: int = -1
-	for kind: int in counts:
-		if best < 0 or int(counts[kind]) > int(counts[best]) or (int(counts[kind]) == int(counts[best]) and kind < best):
-			best = kind
-	if best >= 0 and best in producer.trainable_units \
-			and producer.building_type != BuildingData.BuildingType.TOWN_CENTER:
-		return best
-	if has_villager and UnitData.UnitType.VILLAGER in producer.trainable_units:
-		return UnitData.UnitType.VILLAGER
-	return -1
-
-
-## True when a selected worker is walking somewhere or has queued waypoints,
-## so a held resource becomes the next leg instead of replacing the route.
-func _selected_villagers_have_waypoints() -> bool:
-	for entry: Variant in selected:
-		if _is_current_selection_entry(entry) and entry is Villager and (entry as Villager).player_owner == 0 \
-				and ((entry as Villager).current_state == UnitBase.State.MOVING or not (entry as Villager).queued_orders.is_empty()):
-			return true
-	return false
-
-
-## True when a selected own unit is walking somewhere or has queued orders,
-## so a held enemy becomes the next leg instead of replacing the route.
-func _selected_units_have_waypoints() -> bool:
-	for entry: Variant in selected:
-		if _is_current_selection_entry(entry) and entry is UnitBase and (entry as UnitBase).player_owner == 0 \
-				and ((entry as UnitBase).current_state == UnitBase.State.MOVING or not (entry as UnitBase).queued_orders.is_empty()):
-			return true
-	return false
-
-
 func _has_selected_villager_producer() -> bool:
 	if selected.size() != 1 or not selected[0] is BuildingBase:
 		return false
@@ -1807,10 +1396,6 @@ func _has_selected_herd() -> bool:
 		if _is_current_selection_entry(entry) and entry is WildlifeNode and (entry as WildlifeNode).is_herdable_by(0):
 			return true
 	return false
-
-
-func _has_selected_wildlife() -> bool:
-	return selected.size() == 1 and _is_current_selection_entry(selected[0]) and selected[0] is WildlifeNode
 
 
 func _has_selected_units() -> bool:
@@ -1829,9 +1414,7 @@ func _is_under_construction(entry: Variant) -> bool:
 	return false
 
 
-## Round 2 D1: holding an own Town Center / Watch Tower offers "Garrison" to
-## selected soldiers. A villagers-only hold on a drop-off keeps its one-step
-## "Queue drop-off"; the town bell is how villagers take shelter there.
+## A right click on an own shelter sends the picked people inside.
 func _can_offer_garrison(target: Variant) -> bool:
 	if not _is_current_selection_entry(target) or not target is BuildingBase or _is_enemy(target) or not Garrison.accepts(target):
 		return false
@@ -1877,19 +1460,6 @@ func _home_building_order(building: Variant) -> String:
 	return "dropoff" if carries else ""
 
 
-func _is_direct_friendly_building_reselection(entry: Variant, screen_pos: Vector2) -> bool:
-	if not _is_current_selection_entry(entry) or not entry is BuildingBase:
-		return false
-	var building := entry as BuildingBase
-	if _is_enemy(building) or building.state == BuildingBase.State.DESTROYED:
-		return false
-	var building_screen_pos: Vector2 = _world_to_screen(building.global_position)
-	return (
-		building_screen_pos.distance_to(screen_pos) <= maxf(12.0, touch_building_hit_radius_px)
-		or _is_touch_on_building_facade(building, _screen_to_world(screen_pos))
-	)
-
-
 func _is_touch_on_building_facade(building: Node2D, world_pos: Vector2) -> bool:
 	var sprite: Sprite2D = building.get_node_or_null("BuildingSprite") as Sprite2D
 	if sprite == null or sprite.texture == null:
@@ -1920,30 +1490,6 @@ func _building_touch_facade_rect(sprite: Sprite2D) -> Rect2:
 		art_rect.size * Vector2(0.44, 0.60)
 	)
 	return facade_rect
-
-
-## A worker's discovery radius alone must not lock out an army's direct
-## target on release. Keep actual moving figures under the finger as before.
-func _keep_pressed_unit(unit: UnitBase, screen_pos: Vector2, army_tap: bool) -> bool:
-	if not _has_selected_units() or _is_enemy(unit):
-		return true
-	if not army_tap:
-		return _is_direct_friendly_unit_reselection(unit, screen_pos)
-	var point := _screen_to_world(screen_pos)
-	return _is_touch_on_unit_body(unit, point) or _is_touch_on_unit_echo(unit, point) or _is_touch_on_unit_art(unit, point)
-
-
-func _is_direct_friendly_unit_reselection(entry: Variant, screen_pos: Vector2) -> bool:
-	if not _is_current_selection_entry(entry) or not entry is UnitBase:
-		return false
-	var unit := entry as UnitBase
-	if _is_enemy(unit):
-		return false
-	return (
-		_unit_figure_distance(unit, _screen_to_world(screen_pos)) <= _screen_px_to_world_radius(maxf(12.0, touch_unit_hit_radius_px))
-		or _is_touch_on_unit_body(unit, _screen_to_world(screen_pos))
-		or _is_touch_on_unit_echo(unit, _screen_to_world(screen_pos))
-	)
 
 
 func _is_touch_on_unit_echo(unit: Node2D, world_pos: Vector2) -> bool:
@@ -2039,264 +1585,6 @@ func _unit_touch_body_rect(sprite: Sprite2D) -> Rect2:
 	body_rect.position += body_rect.size * Vector2(0.26, 0.12)
 	body_rect.size *= Vector2(0.48, 0.64)
 	return body_rect
-
-
-## --- Touch context menu ---
-
-func _ensure_touch_context_menu() -> void:
-	if _touch_context_menu != null:
-		return
-	_touch_context_menu = PopupMenu.new()
-	_touch_context_menu.name = "TouchContextMenu"
-	_touch_context_menu.hide_on_item_selection = true
-	_touch_context_menu.add_theme_constant_override("v_separation", 26)
-	_touch_context_menu.add_theme_font_size_override("font_size", 18)
-	_touch_context_menu.id_pressed.connect(_on_touch_context_pressed)
-	_touch_context_menu.popup_hide.connect(_on_touch_context_hidden)
-	add_child(_touch_context_menu)
-
-
-func _open_touch_context(screen_pos: Vector2) -> void:
-	_prune_stale_selection()
-	_ensure_touch_context_menu()
-	var world_pos := _screen_to_world(screen_pos)
-	var tapped_node: Node2D = _get_node_at(world_pos, true)
-	var resource_node: Node2D = _get_resource_at(world_pos, true)
-	var actions := _build_touch_context_actions(tapped_node, resource_node)
-	var action_labels: Array[String] = []
-	for action: Dictionary in actions:
-		action_labels.append(String(action.get("label", "")))
-	_playtest_record("selection_context_open", {
-		"screen": [screen_pos.x, screen_pos.y],
-		"world": [world_pos.x, world_pos.y],
-		"actions": action_labels,
-		"presentation": "automatic_single_action" if actions.size() <= 1 else "menu",
-		"selected_count": selected.size(),
-	})
-	if actions.size() <= 1:
-		_refresh_touch_context_diagnostics(actions, false, screen_pos)
-		if actions.size() == 1:
-			_context_world_pos = world_pos
-			_context_target = tapped_node
-			_context_resource = resource_node
-			_execute_touch_context_action(actions[0]["id"])
-		return
-
-	_touch_context_menu.clear()
-	for action in actions:
-		_touch_context_menu.add_item(action["label"], action["id"])
-
-	_context_world_pos = world_pos
-	_context_target = tapped_node
-	_context_resource = resource_node
-
-	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
-	var popup_pos := screen_pos + Vector2(12, 8)
-	popup_pos.x = clampf(popup_pos.x, 8.0, maxf(8.0, viewport_size.x - 180.0))
-	popup_pos.y = clampf(popup_pos.y, 8.0, maxf(8.0, viewport_size.y - 160.0))
-
-	_touch_context_menu.popup(Rect2i(Vector2i(popup_pos), Vector2i(180, 1)))
-	_touch_context_open = true
-	_refresh_touch_context_diagnostics(actions, true, popup_pos)
-	touch_context_opened.emit()
-
-
-func _build_touch_context_actions(tapped_node: Node2D, resource_node: Node2D) -> Array[Dictionary]:
-	_prune_stale_selection()
-	var actions: Array[Dictionary] = []
-	var has_selection: bool = selected.size() > 0
-	if unit_command_armed and _has_selected_units():
-		# Main owns the armed Move/A-Move/Patrol meaning, just as for a short tap.
-		# Do not offer Gather/Build labels whose execution would be rerouted there.
-		actions.append({"id": TouchContextAction.MOVE, "label": "Command destination"})
-		return actions
-
-	if has_selection:
-		var selected_producer: bool = selected.size() == 1 and selected[0] is BuildingBase and selected[0].player_owner == 0 and selected[0].can_train()
-		var dropoff: bool = _has_selected_villagers() and tapped_node is BuildingBase and not _is_enemy(tapped_node) and tapped_node.is_in_group("dropoff_buildings")
-		if (tapped_node == null and resource_node == null and (_has_selected_units() or selected_producer)) or dropoff:
-			actions.append({"id": TouchContextAction.QUEUE, "label": "Queue drop-off" if dropoff else ("Queue rally point" if selected_producer else "Queue move")})
-			if dropoff and _can_offer_garrison(tapped_node):
-				actions.append({"id": TouchContextAction.GARRISON, "label": "Garrison"})
-			return actions
-		if tapped_node != null and tapped_node.is_in_group("sacred_sites"):
-			if _has_selected_units():
-				actions.append({"id": TouchContextAction.MOVE, "label": "Move to Sacred Site"})
-			else:
-				actions.append({"id": TouchContextAction.SELECT, "label": "Inspect Sacred Site"})
-			return actions
-		if tapped_node != null and _is_enemy(tapped_node):
-			actions.append({"id": TouchContextAction.ATTACK, "label": "Attack"})
-		if resource_node != null and tapped_node is Villager and not _is_enemy(tapped_node) and _has_selected_villagers():
-			actions.append({"id": TouchContextAction.SELECT, "label": "Select worker"})
-		if resource_node != null and (_has_selected_villagers() or _has_selected_villager_producer()):
-			var gather_label: String = "Rally to gather" if _has_selected_villager_producer() else "Gather"
-			actions.append({"id": TouchContextAction.GATHER, "label": gather_label})
-		if tapped_node != null and _has_selected_villagers() and _is_under_construction(tapped_node):
-			actions.append({"id": TouchContextAction.BUILD, "label": "Repair" if Garrison.needs_repair(tapped_node) else "Build"})
-		if _can_offer_garrison(tapped_node):
-			actions.append({"id": TouchContextAction.GARRISON, "label": "Garrison"})
-		if tapped_node == null and resource_node == null and _has_selected_units():
-			actions.append({"id": TouchContextAction.ATTACK_MOVE, "label": "Attack-move"})
-			return actions
-		if tapped_node == null:
-			var ground_action: String = "Move"
-			if selected.size() == 1 and selected[0] is BuildingBase:
-				var producer := selected[0] as BuildingBase
-				if producer.player_owner == 0 and producer.can_train():
-					ground_action = "Set rally point"
-			actions.append({"id": TouchContextAction.MOVE, "label": ground_action})
-		elif not _is_enemy(tapped_node):
-			actions.append({"id": TouchContextAction.SELECT, "label": "Select"})
-			for entry: Node2D in selected:
-				if (entry is UnitBase and not entry.queued_orders.is_empty()) or (entry is BuildingBase and not entry.rally_orders.is_empty()):
-					actions.append({"id": TouchContextAction.CANCEL_QUEUE, "label": "Clear queued destinations"})
-					break
-		return actions
-
-	if tapped_node != null or resource_node != null:
-		actions.append({"id": TouchContextAction.SELECT, "label": "Select"})
-	else:
-		actions.append({"id": TouchContextAction.CLEAR, "label": "Clear Selection"})
-	return actions
-
-
-func _on_touch_context_pressed(action_id: int) -> void:
-	_set_touch_context_closed()
-	_execute_touch_context_action(action_id)
-
-
-func _on_touch_context_hidden() -> void:
-	_set_touch_context_closed()
-	_refresh_touch_context_diagnostics()
-
-
-func _execute_touch_context_action(action_id: int) -> void:
-	_prune_stale_selection()
-	var executed_action: String = ""
-	match action_id:
-		TouchContextAction.CANCEL_QUEUE:
-			cancel_queue_command.emit()
-			executed_action = "Clear queued destinations"
-		TouchContextAction.QUEUE:
-			queue_order_command.emit(_context_world_pos, _context_target if is_instance_valid(_context_target) else null)
-			executed_action = "Queue destination"
-		TouchContextAction.ATTACK:
-			if _is_current_selection_entry(_context_target) and _is_enemy(_context_target):
-				if _selected_units_have_waypoints():
-					# A hold appends: units walking a route attack after it.
-					queue_attack_command.emit(_context_target)
-					executed_action = "Queue attack"
-				else:
-					attack_command.emit(_context_target)
-					executed_action = "Attack"
-		TouchContextAction.GATHER:
-			if (
-				_context_resource != null
-				and (_has_selected_villagers() or _has_selected_villager_producer())
-				and _is_resource_target_valid_for_local_player(_context_resource)
-			):
-				if not _has_selected_villager_producer() and _selected_villagers_have_waypoints():
-					# A hold appends: workers walking a route gather after it.
-					queue_gather_command.emit(_context_resource)
-					executed_action = "Queue gather"
-				else:
-					gather_command.emit(_context_resource)
-					executed_action = "Gather"
-		TouchContextAction.BUILD:
-			if _is_current_selection_entry(_context_target) and _has_selected_villagers() and _is_under_construction(_context_target):
-				build_command.emit(_context_target)
-				executed_action = "Build"
-		TouchContextAction.GARRISON:
-			if _can_offer_garrison(_context_target):
-				garrison_command.emit(_context_target)
-				executed_action = "Garrison"
-		TouchContextAction.ATTACK_MOVE:
-			if _has_selected_units():
-				attack_move_command.emit(_world_to_tile(_context_world_pos))
-				executed_action = "Attack-move"
-		TouchContextAction.MOVE:
-			if not selected.is_empty():
-				var tile_pos := _world_to_tile(_context_world_pos)
-				move_command.emit(tile_pos)
-				executed_action = "Move"
-		TouchContextAction.SELECT:
-			if _is_current_selection_entry(_context_target):
-				_clear_selection()
-				_add_to_selection(_context_target)
-				executed_action = "Select"
-			elif _is_resource_target_valid_for_local_player(_context_resource):
-				_clear_selection()
-				_add_to_selection(_context_resource)
-				executed_action = "Select"
-		TouchContextAction.CLEAR:
-			_clear_selection()
-			executed_action = "Clear Selection"
-	if not executed_action.is_empty():
-		_last_touch_context_action = executed_action
-		_last_touch_context_action_id = action_id
-		_last_touch_context_timestamp_ms = Time.get_ticks_msec()
-		_touch_context_execution_count += 1
-	_playtest_record("selection_context_action", {
-		"action_id": action_id,
-		"action": executed_action,
-		"outcome": "emitted" if not executed_action.is_empty() else "no_longer_actionable",
-		"selected_count": selected.size(),
-		"world": [_context_world_pos.x, _context_world_pos.y],
-	})
-	get_viewport().set_input_as_handled()
-	_refresh_touch_context_diagnostics()
-
-
-func _hide_touch_context() -> void:
-	if _touch_context_menu != null and _touch_context_menu.visible:
-		_touch_context_menu.hide()
-	_set_touch_context_closed()
-	_refresh_touch_context_diagnostics()
-
-
-func _set_touch_context_closed() -> void:
-	if not _touch_context_open:
-		return
-	_touch_context_open = false
-	_playtest_record("selection_context_close")
-	touch_context_closed.emit()
-
-
-func close_touch_context() -> void:
-	_hide_touch_context()
-
-
-func is_touch_context_open() -> bool:
-	return _touch_context_open
-
-
-func get_touch_context_rect() -> Rect2:
-	if not _touch_context_open or _touch_context_menu == null or not _touch_context_menu.visible:
-		return Rect2()
-	return Rect2(Vector2(_touch_context_menu.position), Vector2(_touch_context_menu.size))
-
-
-func _refresh_touch_context_diagnostics(actions: Array[Dictionary] = [], visible_override: bool = false, popup_pos: Vector2 = Vector2.ZERO) -> void:
-	if OS.has_feature("production"):
-		return
-	var labels: PackedStringArray = PackedStringArray()
-	var ids: Array[int] = []
-	for action in actions:
-		labels.append(String(action.get("label", "")))
-		ids.append(int(action.get("id", -1)))
-	touch_context_diagnostics = {
-		"visible": visible_override,
-		"actions": labels,
-		"action_ids": ids,
-		"selection_count": selected.size(),
-		"popup_x": popup_pos.x,
-		"popup_y": popup_pos.y,
-		"last_executed_action": _last_touch_context_action,
-		"last_executed_action_id": _last_touch_context_action_id,
-		"last_executed_timestamp_ms": _last_touch_context_timestamp_ms,
-		"execution_count": _touch_context_execution_count,
-	}
 
 
 func _record_touch_input(
@@ -2716,21 +2004,11 @@ func _draw() -> void:
 
 func _draw_hold_gesture() -> void:
 	var canvas_inv: Transform2D = get_viewport().get_canvas_transform().affine_inverse()
-	var origin: Vector2 = canvas_inv * _hold_gesture_origin
-	var finger: Vector2 = canvas_inv * _drag_end
-	var scale_px: float = 1.0 / maxf(0.01, get_viewport().get_canvas_transform().get_scale().x)
-	var kind: String = hold_gesture_kind(_drag_end)
-	var gold := Color(0.95, 0.78, 0.36, 0.95)
-	draw_arc(origin, 22.0 * scale_px, 0.0, TAU, 32, gold, 2.5 * scale_px)
-	match kind:
-		"rally":
-			draw_line(origin, finger, Color(0.55, 0.85, 1.0, 0.9), 3.0 * scale_px)
-			draw_circle(finger, 6.0 * scale_px, Color(0.55, 0.85, 1.0, 0.9))
-		"attack_move":
-			var red := Color(0.95, 0.35, 0.3, 0.95)
-			draw_line(origin, Vector2(origin.x, finger.y), red, 3.0 * scale_px)
-			draw_arc(origin, 30.0 * scale_px, 0.0, TAU, 32, red, 3.0 * scale_px)
-		"box":
-			var rect := Rect2(origin, finger - origin).abs()
-			draw_rect(rect, Color(0.3, 0.7, 1.0, 0.25), true)
-			draw_rect(rect, Color(0.3, 0.7, 1.0, 0.8), false, 1.5 * scale_px)
+	var origin: Vector2 = canvas_inv * _drag_start
+	var pixel: float = 1.0 / maxf(0.01, get_viewport().get_canvas_transform().get_scale().x)
+	if _is_box(_drag_end):
+		var rect := Rect2(origin, canvas_inv * _drag_end - origin).abs()
+		draw_rect(rect, Color(0.3, 0.7, 1.0, 0.25), true)
+		draw_rect(rect, Color(0.3, 0.7, 1.0, 0.8), false, 1.5 * pixel)
+	else:
+		draw_arc(origin, 34.0 * pixel, 0.0, TAU, 32, Color(0.3, 0.7, 1.0, 0.8), 2.0 * pixel)

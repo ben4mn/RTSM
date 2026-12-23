@@ -1,0 +1,59 @@
+class_name TapRules
+extends RefCounted
+## What one tap on the map means: who is picked, what lies under the finger,
+## and the order that follows. Pure, so the whole table is one small test.
+## A repeated tap always gives the same order.
+
+## WALKERS are Scouts and Traders: they never fight. A TOWN is a building
+## that trains villagers. HERD is a sheep of your own.
+enum Picked { NOTHING, SOLDIERS, WALKERS, VILLAGERS, TOWN, BUILDING, HERD }
+## WORK is an own building site or damaged building. SHELTER is an own Town
+## Center or Camp that takes what the picked villagers carry, or takes them in.
+enum Under { GROUND, ENEMY, SITE, RESOURCE, OWN_UNIT, OWN_BUILDING, WORK, SHELTER, TRADE_POST }
+enum Order { NONE, MARCH, ATTACK, RUN, WALK, GATHER, WORK, SHELTER, TRADE, PICK, GATHER_POINT, LET_GO, TELL }
+
+
+## `run`: a soldier type is held down past its ring by the other thumb.
+static func order(picked: Picked, under: Under, run: bool = false) -> Order:
+	match picked:
+		Picked.SOLDIERS:
+			if run:
+				return Order.RUN
+			return Order.ATTACK if under == Under.ENEMY else Order.MARCH
+		Picked.WALKERS:
+			return Order.TRADE if under == Under.TRADE_POST else Order.WALK
+		Picked.VILLAGERS:
+			match under:
+				Under.RESOURCE: return Order.GATHER
+				Under.WORK: return Order.WORK
+				Under.SHELTER: return Order.SHELTER
+				Under.OWN_UNIT, Under.OWN_BUILDING, Under.TRADE_POST: return Order.PICK
+			return Order.WALK
+	# Nothing, a building or a sheep is picked.
+	if under in [Under.OWN_UNIT, Under.OWN_BUILDING, Under.WORK, Under.SHELTER, Under.TRADE_POST]:
+		return Order.PICK
+	if picked == Picked.HERD and under == Under.GROUND:
+		return Order.WALK
+	if picked == Picked.TOWN and under == Under.RESOURCE:
+		return Order.GATHER_POINT
+	if under == Under.GROUND or (picked == Picked.BUILDING and under == Under.RESOURCE):
+		return Order.NONE if picked == Picked.NOTHING else Order.LET_GO
+	return Order.TELL
+
+
+## Soldiers go before villagers when both are picked.
+static func who(soldiers: int, walkers: int, villagers: int) -> Picked:
+	if soldiers > 0:
+		return Picked.SOLDIERS
+	if villagers > 0:
+		return Picked.VILLAGERS
+	return Picked.WALKERS if walkers > 0 else Picked.NOTHING
+
+
+## The people a box takes: the soldiers in it, else the villagers, else the
+## Scouts and Traders. An empty box takes nobody.
+static func box(soldiers: Array[Node2D], villagers: Array[Node2D], walkers: Array[Node2D]) -> Array[Node2D]:
+	for group: Array[Node2D] in [soldiers, villagers, walkers]:
+		if not group.is_empty():
+			return group
+	return []

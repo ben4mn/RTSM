@@ -298,10 +298,19 @@ func _test_two_fingers() -> void:
 	# A drag from a card ends where the finger lifts, unless that is the deck.
 	var heard: Array[String] = []
 	_deck.register_handler(&"army", func(_id: StringName, args: Dictionary) -> void: heard.append(String(args["kind"])))
-	for target: Vector2 in [field_spot, _center(&"pad:build"), (_deck.geometry["minimap"] as Rect2).get_center()]:
+	# A slide to a neighbour on the pad is neither a tap nor a drag.
+	var build: Vector2 = _center(&"pad:build")
+	_touch(0, army, true)
+	_drag(0, build, build - army)
+	_touch(0, build, false)
+	_expect(heard.filter(func(kind: String) -> bool: return kind != "down").is_empty() and _deck.bar_name == &"", "a slide on the pad: %s" % [heard])
+	heard.clear()
+	for target: Vector2 in [field_spot, build, (_deck.geometry["minimap"] as Rect2).get_center()]:
 		_touch(0, army, true)
+		_drag(0, field_spot, field_spot - army)
 		_drag(0, target, target - army)
 		_touch(0, target, false)
+	heard.assign(heard.filter(func(kind: String) -> bool: return kind != "drag_move"))
 	_expect(heard == ["drag_start", "drop", "drag_start", "drag_cancel", "drag_start", "drop"], "drops: %s" % [heard])
 	_main.deck_orders.add_handler(&"army", ArmyOrders.new())
 

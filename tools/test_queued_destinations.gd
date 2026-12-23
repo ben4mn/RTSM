@@ -55,8 +55,6 @@ func _run() -> void:
 	_check(overlay.get_queued_destination_markers().size() == 2, "separate destinations retain distinct numbered routes")
 	companion.queued_orders.clear()
 	map.selection_mgr.select_single(worker)
-	main._on_cancel_queue_command()
-	_check(worker.queued_orders.is_empty() and worker.current_state == UnitBase.State.MOVING, "clear queue retains active leg")
 
 	worker.command_stop()
 	worker.carried_resource_type = "wood"
@@ -102,12 +100,13 @@ func _run() -> void:
 	enemy.visible = true
 	var ink: Vector2 = enemy.get_node("UnitSprite").to_global(map.selection_mgr._unit_touch_body_rect(enemy.get_node("UnitSprite")).get_center())
 	recruit.global_position = ink
-	map.selection_mgr.select_single(worker)
+	var archer: UnitBase = main._spawn_unit(UnitData.UnitType.ARCHER, 0, first)
+	map.selection_mgr.select_single(archer)
 	var attacks: Array[Node2D] = []
 	map.selection_mgr.attack_command.connect(func(target: Node2D) -> void: attacks.append(target))
 	map.selection_mgr._handle_tap(map.selection_mgr._world_to_screen(ink), true)
 	map.selection_mgr._handle_tap(map.selection_mgr._world_to_screen(ink), true)
-	_check(attacks == [enemy, enemy] and map.selection_mgr.selected == [worker], "repeated enemy ink taps attack through overlapping friendly hitbox without clearing selection")
+	_check(attacks == [enemy, enemy] and map.selection_mgr.selected == [archer], "repeated enemy ink taps attack through overlapping friendly hitbox without clearing selection")
 
 	var adapter: Node = load("res://scripts/network/network_match.gd").new()
 	add_child(adapter)

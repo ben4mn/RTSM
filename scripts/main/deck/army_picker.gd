@@ -1,0 +1,176 @@
+class_name ArmyPicker
+extends RefCounted
+## Who a button picks, and the sentence that says who was left out.
+## It reads the soldiers, never what is picked now (Half excepted).
+
+const TYPES: Array[int] = [UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.SIEGE]
+const NAMES: Dictionary[int, Array] = {
+	UnitData.UnitType.ARCHER: ["Archer", "Archers"], UnitData.UnitType.CAVALRY: ["Horseman", "Horsemen"],
+	UnitData.UnitType.INFANTRY: ["Warrior", "Warriors"], UnitData.UnitType.SIEGE: ["Siege", "Siege"],
+}
+## Up from the feet: a man whose body shows at the bottom edge counts as seen.
+const BODY := Vector2(0, -20)
+const HELP := " Tap a place or an enemy."
+const HELP_FIGHT := " Tap an enemy to fight."
+
+var main: Node2D
+var orders: DeckOrders
+var resting: Resting
+## The two halves of the last split. A second tap on Half gives the other one.
+var _halves: Array[Array] = []
+
+
+func setup(for_main: Node2D, for_orders: DeckOrders, for_resting: Resting) -> void:
+	main = for_main
+	orders = for_orders
+	resting = for_resting
+
+
+## Everybody sorted once:
+##   all      living fighters on the field
+##   resting  sent home to heal
+##   guards   ready, inside the ring of the Sacred Site: they hold it or take it
+##   free     ready and no guard, wherever they are
+##   here     ready and in view, guards too
+func census() -> Dictionary:
+	var sorted: Dictionary = {"all": [], "resting": [], "guards": [], "free": [], "here": []}
+	var site: Variant = main.game_map.sacred_site
+	var reach: float = site.get_capture_radius_world() if is_instance_valid(site) else 0.0
+	for entry: Variant in main._player_units[0]:
+		if not is_fighter(entry):
+			continue
+		sorted["all"].append(entry)
+		if resting.is_resting(entry):
+			sorted["resting"].append(entry)
+			continue
+		if reach > 0.0 and entry.global_position.distance_to(site.global_position) <= reach:
+			sorted["guards"].append(entry)
+		else:
+			sorted["free"].append(entry)
+		var feet: Vector2 = entry.get_visual_position()
+		if orders.is_in_view(feet) or orders.is_in_view(feet + BODY):
+			sorted["here"].append(entry)
+	return sorted
+
+
+func is_fighter(entry: Variant) -> bool:
+	return main._is_live_owned_fighter(entry) and entry.current_state != UnitBase.State.GARRISONED
+
+
+## {"units": Array, "line": String}. `everyone` is a held Army button.
+## `help`: end the sentence with what to do next.
+func army(everyone: bool, help: bool) -> Dictionary:
+	var who: Dictionary = census()
+	if who["all"].is_empty():
+		return {"units": [], "line": "No soldiers yet. Train some first."}
+	var nobody_here: bool = not everyone and who["here"].is_empty()
+	var units: Array = who["here"]
+	if everyone or nobody_here:
+		units = who["free"]
+	if units.is_empty():
+		if who["guards"].is_empty():
+			return {"units": [], "line": "All %d are healing. Tap one to pick him." % who["resting"].size()}
+		return {"units": who["guards"], "line": "%d at the Site picked. No one else is free." % who["guards"].size()}
+	var free_left: int = _without(who["free"], units)
+	var guards_left: int = _without(who["guards"], units)
+	var healing: int = who["resting"].size()
+	var line: String = ""
+	if free_left > 0:
+		line = "%d here. Hold Army for %d." % [units.size(), who["free"].size()]
+	elif healing > 0 and guards_left == 0:
+		return {"units": units, "line": "%d ready, %d healing.%s" % [units.size(), healing, HELP_FIGHT if help else ""]}
+	else:
+		line = "%d picked.%s" % [units.size(), " No one here." if nobody_here else ""]
+	if guards_left > 0:
+		line += " %d %s at the Site." % [guards_left, "stays" if guards_left == 1 else "stay"]
+	elif healing > 0:
+		line += " %d healing." % healing
+	elif help and free_left == 0 and not nobody_here:
+		line += HELP
+	return {"units": units, "line": line}
+
+
+## One type: those in view, else every free one.
+func of_type(type: int, help: bool) -> Dictionary:
+	var who: Dictionary = census()
+	var units: Array = _type_from(who, type)
+	if not units.is_empty():
+		return {"units": units, "line": "%s picked.%s" % [name_of(type, units.size()), HELP if help else ""]}
+	var guards: int = _count(who["guards"], type)
+	if guards > 0:
+		return {"units": [], "line": "%s at the Site. Look there to pick them." % name_of(type, guards)}
+	var healing: int = _count(who["resting"], type)
+	return {"units": [], "line": "%s healing." % name_of(type, healing) if healing > 0 else "No %s left." % NAMES[type][1]}
+
+
+## Half of each type; the other half while the soldiers are still the same.
+func half(picked: Array[Node2D]) -> Dictionary:
+	var other: Array[Node2D] = _other_half(picked)
+	if other.is_empty():
+		var kept: Array[Node2D] = main._balanced_half(picked)
+		if kept.is_empty():
+			return {"units": [], "line": "One soldier has no half."}
+		_halves = [kept, picked.filter(func(unit: Node2D) -> bool: return unit not in kept)]
+		return {"units": kept, "line": "%d picked. Tap Half for the other %d." % [kept.size(), picked.size() - kept.size()]}
+	return {"units": other, "line": "The other half. %d picked." % other.size()}
+
+
+## Ready and in view with a red health bar.
+func hurt(who: Dictionary) -> Array:
+	return who["here"].filter(func(unit: UnitBase) -> bool: return unit.hp <= unit.max_hp * UnitBase.RED_HEALTH_SHARE)
+
+
+## What the pads draw from: {free, hurt, half, whole: everybody Army would pick
+## is picked, types {type: {have, picked, would}}}
+func numbers(picked: Array[Node2D]) -> Dictionary:
+	var who: Dictionary = census()
+	var types: Dictionary = {}
+	for type: int in TYPES:
+		types[type] = {"have": _count(who["all"], type), "would": _type_from(who, type).size(), "picked": 0}
+	var fighters: int = 0
+	for entry: Variant in picked:
+		if is_fighter(entry):
+			fighters += 1
+			if types.has(entry.unit_type):
+				types[entry.unit_type]["picked"] += 1
+	var other: int = _other_half(picked).size()
+	var taken: Array = who["here"] if not who["here"].is_empty() else who["free"] if not who["free"].is_empty() else who["guards"]
+	return {"free": who["free"].size(), "hurt": hurt(who).size(), "whole": fighters > 0 and _without(taken, picked) == 0,
+		"half": other if other > 0 else floori(fighters * 0.5), "types": types}
+
+
+static func name_of(type: int, count: int) -> String:
+	return "%d %s" % [count, NAMES[type][0 if count == 1 else 1]]
+
+
+func _type_from(who: Dictionary, type: int) -> Array:
+	var is_type: Callable = func(unit: UnitBase) -> bool: return unit.unit_type == type
+	var here: Array = who["here"].filter(is_type)
+	return here if not here.is_empty() else who["free"].filter(is_type)
+
+
+func _count(units: Array, type: int) -> int:
+	return units.reduce(func(sum: int, unit: UnitBase) -> int: return sum + int(unit.unit_type == type), 0)
+
+
+func _without(units: Array, taken: Array) -> int:
+	var known: Dictionary = {}
+	for unit: UnitBase in taken:
+		known[unit] = true
+	return units.reduce(func(sum: int, unit: UnitBase) -> int: return sum + int(not known.has(unit)), 0)
+
+
+func _other_half(picked: Array[Node2D]) -> Array[Node2D]:
+	for index: int in _halves.size():
+		var mine: Array[Node2D] = _alive(_halves[index])
+		if not mine.is_empty() and mine.size() == picked.size() and mine.all(func(unit: Node2D) -> bool: return unit in picked):
+			return _alive(_halves[1 - index])
+	return []
+
+
+func _alive(units: Array) -> Array[Node2D]:
+	var living: Array[Node2D] = []
+	for unit: Variant in units:
+		if is_fighter(unit) and not resting.is_resting(unit):
+			living.append(unit)
+	return living

@@ -42,7 +42,6 @@ func _run() -> void:
 	world.add_child(camera)
 	var selection := SelectionManager.new()
 	selection.name = "SelectionManager"
-	selection.touch_context_enabled = false
 	world.add_child(selection)
 	var placement := BuildingPlacement.new()
 	world.add_child(placement)

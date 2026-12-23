@@ -44,22 +44,11 @@ func run_cases() -> void:
 	expect(home.visible and get_tree().get_nodes_in_group("units").has(home), "released soldier is a normal unit again")
 
 	# --- Ungarrison action and the ext command.
-	# --- Touch flow: hold an own shelter with soldiers selected -> "Garrison".
+	# --- Army dropped on an own shelter: the garrison order.
 	var selection: Node = map.selection_mgr
-	var label_of: Callable = func(offered: Dictionary) -> String: return str(offered.label)
-	var worker: Villager = own_villagers()[0]
-	selection.select_single(worker)
-	expect(selection._build_touch_context_actions(tc, null).map(label_of) == ["Queue drop-off"], "villagers alone keep the one-step Queue drop-off on the Town Center")
-	var mixed: Array[Node2D] = [home, worker]
-	selection.select_many(mixed)
-	expect(selection._build_touch_context_actions(tc, null).map(label_of) == ["Queue drop-off", "Garrison"], "a mixed selection is offered both")
 	selection.select_single(home)
-	var soldier_menu: Array = selection._build_touch_context_actions(tc, null).map(label_of)
-	expect(soldier_menu.has("Garrison") and soldier_menu.has("Select"), "soldiers are offered Garrison beside Select: " + str(soldier_menu))
-	expect(not selection._build_touch_context_actions(main._player_buildings[1][0], null).map(label_of).has("Garrison"), "never on a rival building")
-	selection._context_target = tc
-	selection._execute_touch_context_action(selection.TouchContextAction.GARRISON)
-	expect(home._garrison_target == tc, "choosing Garrison sends the selected soldier to the Town Center")
+	selection.garrison_command.emit(tc)
+	expect(home._garrison_target == tc, "the garrison order sends the selected soldier to the Town Center")
 	await step_until(func() -> bool: return home.current_state == UnitBase.State.GARRISONED, 20.0)
 	# HUD pass: the row is paged by CommandRow, so the bell stays and "Out" joins it.
 	expect(tc.get_context_actions(0).filter(func(a: Dictionary) -> bool: return str(a.id).begins_with("garrison:")).map(func(a: Dictionary) -> String: return str(a.id)) == [Garrison.ACTION_BELL, Garrison.ACTION_RELEASE], "with soldiers inside and no bell the Town Center offers the bell and Ungarrison")

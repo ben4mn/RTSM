@@ -4,6 +4,8 @@ extends "res://tools/test_occlusion_touch_orders.gd"
 var _orders: int = 0
 var _scout: UnitBase
 var _fighter: UnitBase
+## Tapping another own unit picks it while a villager is picked, never for soldiers.
+var _worker: UnitBase
 
 func _run() -> void:
 	AudioManager.set_all_enabled(false)
@@ -41,6 +43,7 @@ func _run() -> void:
 		_scout = (_main.get("_player_units")[0] as Array).filter(func(unit: UnitBase) -> bool: return unit.unit_type == UnitData.UnitType.SCOUT)[0]
 		_fighter = _main.call("_spawn_unit", UnitData.UnitType.INFANTRY, 0, _map.tile_to_world(Vector2i(38, 30)))
 		_fighter.set_process(false)
+		_worker = _main.get("_player_units")[0].filter(func(unit: UnitBase) -> bool: return unit is Villager)[0]
 		for physical: Vector2i in [Vector2i(844, 390), Vector2i(951, 669)]:
 			get_window().size = physical
 			get_window().content_scale_size = physical
@@ -99,7 +102,7 @@ func _moving_unit_tap(reselect: bool) -> void:
 	_scout.command_stop()
 	_fighter.global_position = route[0] + Vector2(-90, 50)
 	await _center(route[0])
-	if reselect: _selection.select_single(_fighter)
+	if reselect: _selection.select_single(_worker)
 	else: _selection.deselect_all()
 	await _frames(2)
 	_scout.command_move(route[1])
@@ -128,7 +131,7 @@ func _echo_reselection() -> void:
 	_fighter.global_position = tree.global_position + Vector2(-80, 45)
 	await _center(_scout.global_position)
 	_overlay.call("_process", 0.2)
-	_selection.select_single(_fighter)
+	_selection.select_single(_worker)
 	await _frames(3)
 	var sprite: Sprite2D = _scout.get("_sprite")
 	var ink: Rect2 = KingdomArt.ink_rect(sprite.texture)
