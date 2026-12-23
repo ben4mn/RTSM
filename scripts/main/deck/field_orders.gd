@@ -108,8 +108,6 @@ func tick() -> void:
 		_raid = _find_raid(enemies)
 		if not _raid.is_empty() and _raid["key"] != before and (OS.has_feature("mobile") or OS.has_feature("web")):
 			Input.vibrate_handheld(BUZZ_MSEC)
-		if not _raid.is_empty():
-			notices.note_shown(_raid["key"])
 	if not deck.card(&"field:bell").is_held():
 		_find_bell(enemies)
 	var loaded: bool = absf(GameManager.game_time - _played) > JUMP_SECONDS
@@ -180,7 +178,8 @@ func _note_hit(place: Vector2) -> void:
 
 
 ## The attack you do not see: on a town first, then on villagers elsewhere,
-## then on soldiers. The one that is already shown stays while it goes on.
+## then on soldiers. The one that is already shown stays while it goes on. One
+## that you looked at is not told again for a while.
 func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 	var shown: String = _raid.get("key", "")
 	var raids: Array[Dictionary] = []
@@ -189,7 +188,11 @@ func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 	for front: Dictionary in main._battlefield_feedback.fronts:
 		if GameManager.game_time - float(front["last_hit"]) <= RAID_SECONDS and main._battlefield_feedback._front_kind(front["target"]) == "BATTLE":
 			raids.append(_name_place(front["position"], true))
-	raids = raids.filter(func(raid: Dictionary) -> bool: return not main._battlefield_feedback._is_on_screen(raid["place"]))
+	raids = raids.filter(func(raid: Dictionary) -> bool:
+		if main._battlefield_feedback._is_on_screen(raid["place"]):
+			notices.note_shown(raid["key"])
+			return false
+		return true)
 	for raid: Dictionary in raids:
 		var near: Array[UnitBase] = enemies.filter(func(enemy: UnitBase) -> bool: return tiles_between(enemy.global_position, raid["place"]) <= RAID_TILES)
 		raid["enemies"] = near.size()

@@ -174,6 +174,13 @@ func _test_battle_near_a_town() -> void:
 	_main.home_attacked.emit(town.global_position + Vector2(60, 40))
 	await _wait(0.9)
 	_expect(raid.caption.ends_with("at home") and raid.note == "also at your army", "two attacks at once: %s, %s" % [raid.caption, raid.note])
+	# A pause in the raid. It goes on before anybody looked there.
+	field.get("_hits").clear()
+	_main._battlefield_feedback.fronts.clear()
+	await _wait(0.7)
+	_main.home_attacked.emit(town.global_position + Vector2(60, 40))
+	await _wait(0.9)
+	_expect(raid.is_visible_in_tree() and raid.caption.ends_with("at home"), "a raid nobody looked at is hushed up")
 	_tap(&"field:raid")
 	_expect(_shows(town.global_position), "with two attacks the tap must go to the first")
 	field.get("_hits").clear()
@@ -260,28 +267,32 @@ func _test_fight() -> void:
 	_remove(other)
 	mine.command_stop()
 	# A fight counts for a moment after the last blow.
-	for turn: int in 30:
-		await _wait(0.2)
-		if _card(&"news:first").is_visible_in_tree():
-			break
+	await _until_news("You reached Age II")
 	_expect(NoticeLane.NEWS.any(func(id: StringName) -> bool: return _card(id).is_visible_in_tree() and _card(id).caption.begins_with("You reached Age")), "after the fight the new age is not told")
 	_remove(mine)
+
+
+func _until_news(text: String) -> void:
+	for turn: int in 30:
+		await _wait(0.2)
+		if NoticeLane.NEWS.any(func(id: StringName) -> bool: return _card(id).is_visible_in_tree() and _card(id).caption == text):
+			return
 
 
 func _test_site_wakes() -> void:
 	var site: Node2D = _map.sacred_site
 	var field: FieldOrders = _main.deck_orders.handlers[&"field"]
 	field.notices = NoticeRules.new()
-	GameManager.game_time = site.victory_wake_time - 60.2
-	await _wait(1.2)
+	GameManager.game_time = site.victory_wake_time - 61.5
+	await _until_news("Sacred Site wakes in a minute")
 	_expect(_card(&"news:first").caption == "Sacred Site wakes in a minute" and _card(&"news:first").is_visible_in_tree(), "nobody says that the site wakes")
 	_expect(_card(&"field:sacred").is_visible_in_tree(), "no chip in the last minute")
 	var before: Array = _map.selection_mgr.selected.duplicate()
 	_tap(&"field:sacred")
 	_expect(_shows(site.global_position) and _map.selection_mgr.selected == before, "the chip does not show the site")
 	field.notices = NoticeRules.new()
-	GameManager.game_time = site.victory_wake_time - 1.0
-	await _wait(1.8)
+	GameManager.game_time = site.victory_wake_time - 1.5
+	await _until_news("Sacred Site is awake. Hold it to win.")
 	_expect(_card(&"news:first").caption.begins_with("Sacred Site is awake"), "nobody says that the site is awake: %s" % _card(&"news:first").caption)
 
 

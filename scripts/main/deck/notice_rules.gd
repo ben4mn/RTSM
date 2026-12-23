@@ -138,7 +138,7 @@ func is_rested(key: String) -> bool:
 	return not _seen.has(key) or _now - _seen[key] >= QUIET_MSEC
 
 
-## For the raid, which is not in the list: it is on the screen now.
+## For the raid, which is not in the list: the player looks at it now.
 func note_shown(key: String) -> void:
 	_seen[key] = _now
 
