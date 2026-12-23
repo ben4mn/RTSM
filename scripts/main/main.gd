@@ -1249,6 +1249,19 @@ func _on_problem_report_requested() -> void:
 	dialog.popup_centered(Vector2i(minf(460, report_size.x), minf(230, report_size.y)))
 
 
+func _on_surrender_requested() -> void:
+	if NetworkSession.is_client():
+		# The server ends the match for both, like any other result.
+		if not NetworkSession.send_command("surrender"):
+			hud.show_notification("Not sent · check connection", KingdomTheme.AMBER)
+		_on_resume_requested()
+		return
+	if GameManager.current_state not in [GameManager.GameState.PLAYING, GameManager.GameState.PAUSED]:
+		return
+	_on_resume_requested()
+	_conclude_match(1, "Surrender")
+
+
 func _on_quit_to_menu_requested() -> void:
 	if not NetworkSession.is_network_match() and GameManager.current_state in [GameManager.GameState.PLAYING, GameManager.GameState.PAUSED]:
 		if not await SoloSave.save_and_wait("exit"):
@@ -3372,6 +3385,7 @@ func _setup_hud() -> void:
 	hud.pause_requested.connect(_on_pause_requested)
 	hud.resume_requested.connect(_on_resume_requested)
 	hud.quit_to_menu_requested.connect(_on_quit_to_menu_requested)
+	hud.surrender_requested.connect(_on_surrender_requested)
 	if hud.has_signal("save_and_exit_requested"):
 		hud.save_and_exit_requested.connect(_on_quit_to_menu_requested)
 	if hud.has_method("set_save_status"):

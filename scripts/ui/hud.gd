@@ -10,6 +10,7 @@ signal age_up_requested()
 signal idle_villager_pressed()
 signal train_unit_requested(building: Node2D, unit_type: int)
 signal building_rally_requested(building: Node2D)
+signal surrender_requested()
 signal save_and_exit_requested()
 signal minimap_clicked(world_pos: Vector2)
 signal sacred_site_pressed()
@@ -307,6 +308,10 @@ var _score_label: Label = null
 
 # Pause menu overlay
 var _pause_overlay: ColorRect = null
+const SURRENDER_ASK_SECONDS := 3.0
+var _surrender_button: Button = null
+var _surrender_asked: bool = false
+var _surrender_question: int = 0
 var _resource_node_legend: HBoxContainer = null
 var _progression_hint_panel: PanelContainer = null
 var _progression_hint_label: Label = null
@@ -933,6 +938,7 @@ func _toggle_pause_overlay(show: bool) -> void:
 		if show and help != null and not NetworkSession.is_client():
 			var clock: String = game_time_label.text.strip_edges() if game_time_label != null else ""
 			help.text = ("%s · Esc or P to resume" % clock) if not clock.is_empty() else "Esc or P to resume"
+		_ask_surrender(false)
 		if show:
 			var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 			_layout_pause_menu(viewport_size, _get_safe_area_rect(viewport_size))
@@ -1069,17 +1075,28 @@ func _create_pause_overlay() -> void:
 	utility_row.add_child(_match_learning_button)
 	_match_learning_button.visible = not online
 	_refresh_match_learning_button()
+	var departure_row := HBoxContainer.new()
+	departure_row.name = "DepartureRow"
+	departure_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	departure_row.add_theme_constant_override("separation", 8)
+	utility_row.add_sibling(departure_row)
+	_surrender_button = Button.new()
+	_surrender_button.name = "SurrenderButton"
+	_surrender_button.theme = root_theme
+	_surrender_button.custom_minimum_size = Vector2((PAUSE_MENU_WIDTH - 8.0) * 0.5, 48)
+	_surrender_button.focus_mode = Control.FOCUS_NONE
+	_surrender_button.process_mode = Node.PROCESS_MODE_ALWAYS
+	_surrender_button.add_theme_font_size_override("font_size", 13)
+	_surrender_button.pressed.connect(_on_surrender_pressed)
+	FieldStyle.soften(_surrender_button, 24, true)
+	departure_row.add_child(_surrender_button)
+	_ask_surrender(false)
 	if online:
-		# Online, Lessons give way to the one way out of the match.
-		var departure_row := HBoxContainer.new()
-		departure_row.name = "DepartureRow"
-		departure_row.alignment = BoxContainer.ALIGNMENT_CENTER
-		departure_row.add_theme_constant_override("separation", 8)
-		utility_row.add_sibling(departure_row)
+		# Online, Lessons give way to leaving the match.
 		var quit_btn := Button.new()
 		quit_btn.name = "QuitButton"
 		quit_btn.text = "Leave match"
-		quit_btn.custom_minimum_size = Vector2(144, 48)
+		quit_btn.custom_minimum_size = _surrender_button.custom_minimum_size
 		quit_btn.add_theme_font_size_override("font_size", 14)
 		quit_btn.add_theme_color_override("font_color", KingdomTheme.RUST)
 		quit_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -1127,6 +1144,27 @@ func _create_pause_overlay() -> void:
 	_layout_pause_menu(viewport_size, _get_safe_area_rect(viewport_size))
 	_refresh_touch_target_diagnostics()
 	call_deferred("_refresh_touch_target_diagnostics")
+
+
+## The first tap asks, a second one within SURRENDER_ASK_SECONDS gives up.
+func _on_surrender_pressed() -> void:
+	if not _surrender_asked:
+		_ask_surrender(true)
+		var question: int = _surrender_question
+		get_tree().create_timer(SURRENDER_ASK_SECONDS, true, false, true).timeout.connect(func() -> void:
+			if question == _surrender_question:
+				_ask_surrender(false))
+		return
+	_ask_surrender(false)
+	surrender_requested.emit()
+
+
+func _ask_surrender(asked: bool) -> void:
+	_surrender_asked = asked
+	_surrender_question += 1
+	_surrender_button.text = "Sure? Surrender" if asked else "Surrender"
+	_surrender_button.accessibility_name = "Tap again to give up this match" if asked else "Surrender: give up this match"
+	_surrender_button.add_theme_color_override("font_color", KingdomTheme.GOLD if asked else KingdomTheme.RUST.lightened(0.25))
 
 
 func _hide_web_tools_while_paused() -> void:
