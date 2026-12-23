@@ -26,12 +26,6 @@
  "test_attack_march_status": {
   "reason": "ERROR: [FAIL] attack_march_status: 844x390-85 complete march line fits96px: Marching"
  },
- "test_build_menu_age_ownership": {
-  "reason": "ERROR: [FAIL] build_menu_age_ownership: resource changes refresh an unchanged recommendation"
- },
- "test_build_menu_mobile_layout": {
-  "reason": "ERROR: [FAIL] build_menu_mobile_layout: narrow Castle row must scroll to its actual last Blacksmith card"
- },
  "test_building_character_presentation": {
   "reason": "ERROR: [FAIL] building_character: Town Center canonical source ground anchor"
  },
@@ -49,9 +43,6 @@
  },
  "test_compact_ai_policy": {
   "reason": "ERROR: [FAIL] compact_ai_policy: both players receive selected budget 20"
- },
- "test_compact_human_siege": {
-  "reason": "ERROR: [FAIL] compact_human_siege: 20-pop legal Workshop enables explicit Place"
  },
  "test_company_building_art": {
   "reason": "ERROR: [FAIL] company_building_art: Town Center uses imported SVG"
@@ -77,24 +68,12 @@
  "test_easy_learning_pressure": {
   "reason": "ERROR: 20-pop Easy threshold fits its actual pressure squad at 481s"
  },
- "test_economy_resilience": {
-  "reason": "ERROR: Must be an ancestor of the control."
- },
- "test_farm_command_integration": {
-  "reason": "ERROR: [FAIL] farm_command_integration: Main placement charges the normal75 Wood"
- },
- "test_farm_depletion_feedback": {
-  "reason": "ERROR: [FAIL] farm_depletion_feedback: selected Farm exposes permanent food immediately"
- },
  "test_field_network": {
   "reason": "ERROR: [FAIL] field_network: seat 0: worker traveling to gather",
   "flaky": true
  },
  "test_food_plus_starts_farm": {
   "reason": "ERROR: [FAIL] food_plus_starts_farm: wood with nothing in sight says so briefly: { \"worker\": Villager:<Area2D#287494377172>, \"remembered\": true }"
- },
- "test_foundation_builder_feedback": {
-  "reason": "ERROR: [FAIL] foundation_builder_feedback: 844x390-standard: enroute caption does not fit the compact 88px building column (text 62.00, column 1.00)"
  },
  "test_hold_center_occlusion": {
   "reason": "ERROR: [FAIL] hold_center_occlusion: 844x390-scale1.000-full held Train Center does not spend or queue"
@@ -192,9 +171,6 @@
  "test_starting_scouts": {
   "reason": "ERROR: [FAIL] starting_scouts: solo map=0 civ=0 mode=0 two workers plus one Scout for owner 0"
  },
- "test_strategy_idle_attention": {
-  "reason": "ERROR: [FAIL] strategy_idle_attention: 844x390-scale1.000-ordinary: regression requires staffed wood"
- },
  "test_strategy_selection_death": {
   "reason": "ERROR: [FAIL] strategy_selection_death: 844x390-scale1.000-ordinary: unreachable action ClearAndStop"
  },
@@ -203,9 +179,6 @@
  },
  "test_ux_redesign_journey": {
   "reason": "ERROR: [FAIL] ux_redesign_journey: 844x390-scale1.000-ordinary: required Button missing"
- },
- "test_worker_status_feedback": {
-  "reason": "ERROR: [FAIL] worker_status_feedback: (844, 390)/1.000 default rally cue line clipped: Tap resource"
  },
  "test_world_proportions": {
   "reason": "SCRIPT ERROR: Out of bounds get index '11' (on base: 'Dictionary')"

@@ -20,6 +20,8 @@ const CAMP_PLAN_MSEC := 1000
 const WALK_SECONDS := 120.0
 const WALK_KEY := &"build:walk"
 const DRAG_FIRST := "Drag it onto the map"
+## Match seconds a site stands without a builder before the notice row says so.
+const DESERTED_SECONDS := 8.0
 
 var sites: BuildSites
 var ghost: BuildDrag
@@ -40,6 +42,10 @@ var _plan_until: int = 0
 var _walk: Dictionary = {}
 ## Site key -> what its builders did before, as long as it can be undone.
 var _site_crews: Dictionary[StringName, Array] = {}
+## Site id -> match time from which nobody built it; INF once it was told.
+var _deserted: Dictionary[int, float] = {}
+## Text in the notice row -> id of the site it means.
+var _telling: Dictionary[String, int] = {}
 var _seconds_tile: Vector2i = BuildSites.NONE
 var _seconds_text: String = ""
 
@@ -74,6 +80,7 @@ func tick() -> void:
 	if _dragged != &"" and not deck.card(_dragged).is_held():
 		_put_down()
 	_advance_walk()
+	_watch_sites()
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
@@ -610,6 +617,42 @@ func send_builder(site: BuildingBase) -> void:
 		main._supersede_worker_orders(0, sent.map(func(entry: Dictionary) -> Villager: return entry["worker"].get_ref()))
 		_moves().seal_orders(sent)
 		WorkerMoves.join(_site_crews[key], sent)
+
+
+## A paid site whose builder died or was called away is easy to forget. The
+## notice row says it once each time, and a tap there leads to Send builder.
+func _watch_sites() -> void:
+	var notices: NoticeRules = (orders.handlers[&"field"] as FieldOrders).notices
+	var alone: Dictionary[int, float] = {}
+	for entry: Variant in main._player_buildings[0]:
+		if not is_instance_valid(entry) or not FoundationRescue._foundation(entry, 0) or not FoundationRescue.needs_builder(entry):
+			continue
+		var site := entry as BuildingBase
+		var id: int = site.get_instance_id()
+		alone[id] = _deserted.get(id, GameManager.game_time)
+		var text: String = "%s has no builder" % DeckWords.building(site.building_type)
+		if site.is_selected or _telling.get(text, 0) == id and not notices.is_rested(text):
+			alone[id] = INF
+		elif GameManager.game_time - alone[id] >= DESERTED_SECONDS and notices.is_rested(text) and _telling.get(text, id) == id:
+			_telling[text] = id
+			notices.offer(text, "build", NoticeRules.OTHER, "", _show_site.bind(weakref(site)))
+	for text: String in _telling.keys():
+		if not alone.has(_telling[text]):
+			notices.forget(text)
+			_telling.erase(text)
+		elif alone[_telling[text]] == INF and notices.is_rested(text):
+			_telling.erase(text)
+	_deserted = alone
+
+
+func _show_site(kept: WeakRef) -> void:
+	var site := kept.get_ref() as BuildingBase
+	if site == null or not FoundationRescue._foundation(site, 0):
+		return
+	main.game_map.selection_mgr.select_single(site)
+	var look: LookRules = (orders.handlers[&"pad"] as PadOrders).look
+	if not look.is_seen(site.global_position):
+		look.show(site.global_position)
 
 
 # --- Camps ---
