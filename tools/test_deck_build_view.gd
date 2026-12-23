@@ -24,7 +24,9 @@ func run_cases() -> void:
 func _check(size: Vector2i) -> void:
 	deck.open_bar(&"build")
 	var bar: BuildBar = deck.panel(&"build")
-	expect(bar.rows.size() == 2 and bar.rows.all(func(row: Array) -> bool: return row.size() == 6) and bar.rows[0][5] == BuildBar.WOOD, "two rows of six, Buy wood last")
+	expect(bar.rows.size() == 2 and bar.rows[0] == [&"build:house", &"build:farm", &"build:camp", &"build:town_center", BuildBar.WOOD] and bar.rows[1].size() == 6, "five above six, Buy wood last")
+	for column: int in bar.rows[0].size():
+		expect(is_equal_approx(bar.cards[bar.rows[0][column]].position.x, bar.cards[bar.rows[1][column]].position.x), "%s: column %d is crooked" % [size, column])
 	for age: int in [1, 3]:
 		for rich: bool in [true, false]:
 			GameManager.players[0].age = age
@@ -55,7 +57,7 @@ func _sentences() -> Array[String]:
 	ResourceManager._player_resources[0] = {"food": 0, "wood": 0, "gold": 0}
 	for age: int in [1, 3]:
 		GameManager.players[0].age = age
-		for type: int in [B.HOUSE, B.FARM, B.RESOURCE_CAMP, B.TRADE_POST, B.TOWN_CENTER, B.BARRACKS, B.ARCHERY_RANGE, B.STABLE, B.SIEGE_WORKSHOP, B.BLACKSMITH, B.WATCH_TOWER]:
+		for type: int in [B.HOUSE, B.FARM, B.RESOURCE_CAMP, B.TOWN_CENTER, B.BARRACKS, B.ARCHERY_RANGE, B.STABLE, B.SIEGE_WORKSHOP, B.BLACKSMITH, B.WATCH_TOWER]:
 			texts.append(_orders._refusal(type))
 			texts.append("Too close to your %s" % DeckWords.building(type))
 			texts.append("%s: now tap the map" % DeckWords.building(type))

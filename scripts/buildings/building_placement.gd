@@ -76,9 +76,7 @@ var _grid_view_rect: Rect2 = Rect2()
 var _grid_tile_bounds: Rect2i = Rect2i()
 var _grid_cache_valid: bool = false
 var _grid_preview_tile := Vector2i(-1000, -1000)
-var _trade_preview: Dictionary = {}
 
-const TRADE_PREVIEW = preload("res://scripts/units/trade_preview.gd")
 const HAPTICS = preload("res://scripts/ui/haptics.gd")
 
 const FIND_SPACE_RADIUS: int = 12
@@ -953,14 +951,6 @@ func _refresh_preview_state(force_signal: bool = false) -> void:
 	var was_valid: bool = is_valid_placement
 	var previous_hint: String = get_preview_hint()
 	is_valid_placement = _check_validity()
-	_trade_preview.clear()
-	if is_valid_placement and current_building_type == BuildingData.BuildingType.TRADE_POST:
-		var towns: Array = []
-		for node: Node in get_tree().get_nodes_in_group("buildings"):
-			if node is BuildingBase and get_parent().is_ancestor_of(node) and node.building_type == BuildingData.BuildingType.TOWN_CENTER and node.player_owner == _player_owner:
-				towns.append({"position": node.global_position, "owner": node.player_owner, "active": node.state == BuildingBase.State.ACTIVE})
-		# Geometry only. Looking for a path here could disclose unseen blockades.
-		_trade_preview = TRADE_PREVIEW.candidate(ghost_position, _player_owner, towns)
 
 	# Update ghost sprite tint
 	if _ghost_sprite != null:
@@ -995,13 +985,7 @@ func get_preview_hint() -> String:
 		return get_invalid_reason()
 	if not budget_shortfall.is_empty():
 		return budget_shortfall
-	if current_building_type != BuildingData.BuildingType.TRADE_POST:
-		return ""
-	if not _trade_preview.get("has_town_center", false):
-		return "Needs a Town Center"
-	if not _trade_preview.get("usable_distance", false):
-		return "Move farther from town"
-	return "Up to %d gold / trip · clear road needed" % int(_trade_preview.get("payout", 0))
+	return ""
 
 
 ## Called by the explicit touch Place action. Always revalidates the footprint.
@@ -1078,7 +1062,7 @@ func _check_validity() -> bool:
 func revalidate_confirmation(building_type: int, world_pos: Vector2, player_owner: int = 0) -> bool:
 	_try_find_terrain_layer()
 	var stats: Dictionary = BuildingData.get_building_stats(building_type)
-	if stats.is_empty():
+	if stats.is_empty() or not BuildingData.is_for_sale(building_type):
 		_invalid_reason = GENERIC_INVALID_REASON
 		_invalid_tiles.clear()
 		_clearance_tiles.clear()
@@ -1325,12 +1309,6 @@ func get_preview_state_label() -> String:
 	if is_valid_placement and not budget_shortfall.is_empty():
 		return budget_shortfall
 	if is_valid_placement:
-		if current_building_type == BuildingData.BuildingType.TRADE_POST:
-			if not _trade_preview.get("has_town_center", false):
-				return "Needs town"
-			if not _trade_preview.get("usable_distance", false):
-				return "Too near town"
-			return "Up to %d gold" % int(_trade_preview.get("payout", 0))
 		return "Fits"
 	if _invalid_reason == FOG_INVALID_REASON:
 		return "Needs sight"
@@ -1389,9 +1367,8 @@ func _draw() -> void:
 	if _uses_touch_input:
 		# The touch controls carry the state ("Build" or the reason).
 		return
-	var trade_warning: bool = is_valid_placement and current_building_type == BuildingData.BuildingType.TRADE_POST and not _trade_preview.get("usable_distance", false)
-	_draw_preview_label(font, font_size, get_preview_state_label(), Vector2(center.x, bounds.end.y + 20.0 * pixel), FOOTPRINT_GOLD if trade_warning else FOOTPRINT_INK, pixel)
-	if can_confirm_preview() and current_building_type != BuildingData.BuildingType.TRADE_POST:
+	_draw_preview_label(font, font_size, get_preview_state_label(), Vector2(center.x, bounds.end.y + 20.0 * pixel), FOOTPRINT_INK, pixel)
+	if can_confirm_preview():
 		var tick_center := Vector2(center.x - 24.0 * pixel, bounds.end.y + 15.0 * pixel)
 		draw_line(tick_center + Vector2(-4, 0) * pixel, tick_center + Vector2(-1, 3) * pixel, FOOTPRINT_INK, 2.2 * pixel, true)
 		draw_line(tick_center + Vector2(-1, 3) * pixel, tick_center + Vector2(5, -4) * pixel, FOOTPRINT_INK, 2.2 * pixel, true)

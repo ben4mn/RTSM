@@ -155,10 +155,11 @@ const BUILDINGS: Dictionary = {
 		"color": Color(0.45, 0.35, 0.35),
 		"has_research": true,
 	},
+	# Only old saves hold one: see is_for_sale.
 	BuildingType.TRADE_POST: {
 		"name": "Trade Post", "hp": 850, "cost": {"food": 0, "wood": 200, "gold": 0},
 		"build_time": 30.0, "pop_provided": 0, "footprint": Vector2i(2, 2),
-		"can_train": [UnitData.UnitType.TRADER], "age_required": 2, "drop_off": [],
+		"can_train": [], "age_required": 2, "drop_off": [],
 		"color": Color(0.72, 0.54, 0.22),
 	},
 
@@ -246,9 +247,15 @@ static func is_drop_off_for(building_type: int, resource: String) -> bool:
 	return false
 
 
+## A Trade Post in an old save keeps working, but nobody can buy another one
+## or its Traders.
+static func is_for_sale(building_type: int) -> bool:
+	return BUILDINGS.has(building_type) and building_type != BuildingType.TRADE_POST
+
+
 static func get_buildings_for_age(age: int) -> Array:
 	var result: Array = []
 	for key in BUILDINGS:
-		if BUILDINGS[key]["age_required"] <= age:
+		if is_for_sale(key) and BUILDINGS[key]["age_required"] <= age:
 			result.append(key)
 	return result

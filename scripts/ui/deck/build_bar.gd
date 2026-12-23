@@ -7,7 +7,7 @@ const B := BuildingData.BuildingType
 const WOOD := &"build:buy_wood"
 const CARDS: Array[Array] = [
 	[[&"build:house", "House", B.HOUSE], [&"build:farm", "Farm", B.FARM], [&"build:camp", "Camp", B.RESOURCE_CAMP],
-		[&"build:trade_post", "Trade", B.TRADE_POST], [&"build:town_center", "Town", B.TOWN_CENTER], [WOOD, "Buy wood", -1]],
+		[&"build:town_center", "Town", B.TOWN_CENTER], [WOOD, "Buy wood", -1]],
 	[[&"build:barracks", "Barracks", B.BARRACKS], [&"build:range", "Range", B.ARCHERY_RANGE], [&"build:stable", "Stable", B.STABLE],
 		[&"build:workshop", "Workshop", B.SIEGE_WORKSHOP], [&"build:smithy", "Smithy", B.BLACKSMITH], [&"build:watch_tower", "Tower", B.WATCH_TOWER]],
 ]

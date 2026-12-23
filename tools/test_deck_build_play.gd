@@ -123,7 +123,7 @@ func _lit_card() -> void:
 		"on the Town Center it must explain itself and stay lit: %s" % deck.line_shown())
 	expect(map.selection_mgr.selected.is_empty(), "the tap picked something")
 	# Another building's card lies there, but it has faded: the map is free.
-	var open: Vector2 = _open_ground(B.WATCH_TOWER, [center(&"build:trade_post")])
+	var open: Vector2 = _open_ground(B.WATCH_TOWER, [center(&"build:town_center")])
 	tap_at(open)
 	await frames(2)
 	expect(_count() == before + 1 and _last().building_type == B.WATCH_TOWER, "no Tower: %s" % deck.line_shown())

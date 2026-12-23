@@ -16,7 +16,7 @@ static func entries() -> Array:
 		["sacred", "Victory", _victory(mode)],
 		["move", "Move & waypoints", "Tap ground to move. Fighters engage enemies along the way. Double-tap ground to retreat. Hold ground to add a destination. A new tap or Stop clears the route."],
 		["age_up", "Age up", "Feudal Age costs %d food. Castle Age costs %d food and %d gold. Finish an Archery Range, Stable or Blacksmith first. Villager training continues as you advance." % [feudal.food, castle.food, castle.gold]],
-		["wood", "Buy wood", "From the Feudal Age, tap the economy bag to open Workers. Tap Buy %d wood to spend %d gold. No Trade Post needed." % [ResourceManager.TIMBER_WOOD, ResourceManager.TIMBER_GOLD_COST]],
+		["wood", "Buy wood", "From the Feudal Age, tap the economy bag to open Workers. Tap Buy %d wood to spend %d gold." % [ResourceManager.TIMBER_WOOD, ResourceManager.TIMBER_GOLD_COST]],
 		["population", "Population & housing", "Each House adds %d housing up to the limit of %d per player. Siege Engines take %d spaces each. Other units take one. Paid queues reserve space." % [house, limit, siege]],
 	] + ORDERS
 
@@ -56,7 +56,6 @@ const ORDERS: Array = [
 	["undo", "Cancel queued unit", "Open Queue, then tap Cancel one for the unit type to refund one pending recruit. Undo cancels the newest queued recruit; Clear refunds every queued recruit. Reserved population becomes available immediately."],
 	["queue", "Hold to recruit", "Hold a unit portrait to keep adding paid recruits while you can afford them. Release to stop. Drag away to cancel the hold; resources and housing limit purchases. Queue options expand for refunds."],
 	["gold", "Shrines", "Two shrines stand on the flank lanes, equally far from both towns. Bring any unit into a shrine's ring to take it; it pays 1 gold a second until the rival takes it back. The first side to take a shrine also gets 100 wood. Shrines never win the match. The minimap marks each with a small diamond: teal when it is yours, rust when the rival holds it."],
-	["gold", "Trade", "Build a distant Trade Post and train Traders there. They carry gold between the post and a Town Center; longer routes pay more. Protect the road. Select a paused Trader and tap your post to resume."],
 	["more", "More orders", "Tap More for Move, Attack, Stop, Stance and Patrol or Idle workers. With only fighters selected, Fall back sends them to your Town Center without attacking. For two or more fighters, tap More, then Select half. With five, you’ll see 2 selected and 3 left out. Your next order goes to those two. The other three keep their orders. Hold More, slide to preview and release to choose."],
 	["stop", "Stop", "Stop selected units at their current position. Their stance still decides how they respond to nearby enemies."],
 	["stance", "Stance", "Aggro lets armed units pursue nearby enemies. Guard keeps them in place while fighting enemies within reach. The button always shows the current stance."],

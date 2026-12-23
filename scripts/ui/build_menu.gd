@@ -53,7 +53,7 @@ const CARD_WIDTH := 94.0
 const CARD_HEIGHT := 76.0
 const CARD_GAP := 8.0
 const BUILDING_CATEGORIES: Dictionary = {
-	"Economy": [BuildingData.BuildingType.HOUSE, BuildingData.BuildingType.FARM, BuildingData.BuildingType.RESOURCE_CAMP, BuildingData.BuildingType.TRADE_POST, BuildingData.BuildingType.TOWN_CENTER],
+	"Economy": [BuildingData.BuildingType.HOUSE, BuildingData.BuildingType.FARM, BuildingData.BuildingType.RESOURCE_CAMP, BuildingData.BuildingType.TOWN_CENTER],
 	"Army": [BuildingData.BuildingType.BARRACKS, BuildingData.BuildingType.ARCHERY_RANGE, BuildingData.BuildingType.STABLE, BuildingData.BuildingType.SIEGE_WORKSHOP, BuildingData.BuildingType.BLACKSMITH],
 	"Defence": [BuildingData.BuildingType.WATCH_TOWER],
 }
@@ -62,7 +62,6 @@ const BUILDING_PURPOSES: Dictionary = {
 	BuildingData.BuildingType.FARM: "Food for 1 worker · reseed when fallow",
 	BuildingData.BuildingType.RESOURCE_CAMP: "All resource drop-off",
 	BuildingData.BuildingType.TOWN_CENTER: "Train workers",
-	BuildingData.BuildingType.TRADE_POST: "Train traders · distant TC route",
 	BuildingData.BuildingType.BARRACKS: "Train Warriors",
 	BuildingData.BuildingType.BLACKSMITH: "Unit and worker upgrades",
 	BuildingData.BuildingType.SIEGE_WORKSHOP: "Siege production",
@@ -355,8 +354,6 @@ func _build_info(building_type: int) -> Dictionary:
 	var stats: Dictionary = BuildingData.get_building_stats(building_type, player_owner)
 	var lines: PackedStringArray = _format_tooltip(stats, building_type).split("\n")
 	lines.remove_at(0)
-	if building_type == BuildingData.BuildingType.TRADE_POST:
-		lines.append("Build away from your Town Center. The preview estimates gold per trip; a clear road is still needed. Train Traders here: gold arrives only after they return to town. Defend the road or lose the cargo.")
 	if int(stats.get("age_required", 0)) <= _current_age and _can_afford(stats.get("cost", {})):
 		lines.append("Close this panel and turn off Info to choose a placement." if _info_mode else "Tap the card to preview a placement.")
 	lines.append("Build spends the cost; Cancel spends nothing.")

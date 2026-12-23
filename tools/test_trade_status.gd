@@ -108,21 +108,6 @@ func _run() -> void:
 	trader._process(0.05)
 	_expect(trader.get_trade_status() == "Needs an active Town Center", "lost home reports home instead of farther post")
 	home.state = BuildingBase.State.ACTIVE
-	# Replicas use wire metadata rather than stale/unassigned local route fields.
-	NetworkSession.online = true
-	NetworkSession.server_mode = false
-	trader.set_meta("network_trade_income", 32)
-	trader.set_meta("network_trade_status", "Travelling to Trade Post · 32 gold per round trip")
-	_expect(not trader.needs_trade_attention() and trader.get_trade_status().begins_with("Travelling"), "client uses authoritative activity")
-	trader.set_meta("network_trade_status", "Trade route blocked · retrying")
-	_expect(trader.needs_trade_attention() and trader.get_trade_status().contains("blocked"), "client blocked route needs attention despite positive potential income")
-	trader.set_meta("network_trade_status", "Trade paused · tap your Trade Post to resume")
-	_expect(trader.needs_trade_attention(), "client paused route needs attention")
-	trader.set_meta("network_trade_status", "")
-	_expect(trader.needs_trade_attention() and trader.get_trade_status() == "Finding route", "missing client diagnostic stays safely unknown")
-	trader.set_meta("network_trade_status", "0 gold aboard · 32 gold per round trip")
-	_expect(not trader.needs_trade_attention(), "existing protocol's healthy status remains compatible")
-	NetworkSession.online = false
 	for failure: String in failures: push_error("[FAIL] trade_status: " + failure)
 	print(JSON.stringify({"test":"trade_status", "checks":checks, "failures":failures, "path_queries":paths.queries}))
 	main.queue_free()

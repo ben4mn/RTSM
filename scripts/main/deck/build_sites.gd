@@ -73,25 +73,11 @@ func tile_around(type: int, world: Vector2) -> Vector2i:
 ## What the player calls it: the name on its card, or the full one where the
 ## card has room for half of it only.
 func is_legal(type: int, tile: Vector2i) -> bool:
-	return _main._building_placement.revalidate_confirmation(type, _map.tile_to_world(tile), 0) and not _trades_nothing(type, tile)
-
-
-## No Trader earns anything on a way this short.
-func _trades_nothing(type: int, tile: Vector2i) -> bool:
-	return type == B.TRADE_POST and trade_offer(tile)["reason"] == "too_close"
-
-
-## What a Trade Post there would bring: see trade_preview.gd.
-func trade_offer(tile: Vector2i) -> Dictionary:
-	var towns: Array = _own_buildings([B.TOWN_CENTER], true).map(func(town: BuildingBase) -> Dictionary:
-		return {"position": town.global_position, "owner": 0, "active": true})
-	return BuildingPlacement.TRADE_PREVIEW.candidate(_map.tile_to_world(tile), 0, towns)
+	return _main._building_placement.revalidate_confirmation(type, _map.tile_to_world(tile), 0)
 
 
 ## Why the last is_legal() said no, in the player's words.
 func why_not(type: int, tile: Vector2i) -> String:
-	if _main._building_placement.revalidate_confirmation(type, _map.tile_to_world(tile), 0) and _trades_nothing(type, tile):
-		return "Too near a Town Center to trade"
 	return explain(_main._building_placement.get_invalid_reason(), type, tile)
 
 

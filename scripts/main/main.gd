@@ -2816,9 +2816,6 @@ func _on_player_gather_accepted(resource_type: String) -> void:
 func _on_trade_command(post: Node2D) -> void:
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return
-	if NetworkSession.is_client():
-		_send_network_selection("trade", NetworkSession.target_payload(post))
-		return
 	var accepted: bool = false
 	for unit: Node2D in game_map.selection_mgr.selected:
 		if unit is Trader and unit.player_owner == 0:
