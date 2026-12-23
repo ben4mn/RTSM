@@ -57,12 +57,14 @@ func _play() -> void:
 ## The server moves the villagers; the screen only asks.
 func _workers() -> void:
 	var worth: int = _worth()
-	for job: String in ["wood", "gold", "food"]:
+	# The last one on wood or gold would stay, so wood gets two.
+	for job: String in ["wood", "gold", "wood", "food"]:
+		await _settled()
 		var before: int = _working(job)
 		_tap(StringName("town:" + job))
 		_expect(_working(job) == before, "the screen sent a villager to %s before the server" % job)
 		await _until(func() -> bool: return _working(job) > before, 6.0, "nobody was sent to %s" % job)
-		await _wait(0.6)
+	await _settled()
 	var wood: int = _working("wood")
 	var from: Vector2 = _center(&"town:food")
 	var target: Vector2 = _center(&"town:wood")
@@ -75,6 +77,7 @@ func _workers() -> void:
 		await get_tree().process_frame
 	_touch(target, false)
 	await _until(func() -> bool: return _working("wood") > wood, 6.0, "food dragged to wood sent nobody")
+	await _settled()
 	_main.game_map.selection_mgr.select_single(_own_villagers()[0])
 	_main._stop_selected_units()
 	await _until(func() -> bool: return _working("idle") > 0, 6.0, "the stopped villager works on")
@@ -123,6 +126,17 @@ func _own_villagers() -> Array[Node2D]:
 		if is_instance_valid(entry) and entry is Villager and entry.player_owner == 0 and entry.current_state != UnitBase.State.DEAD:
 			found.append(entry)
 	return found
+
+
+## What a villager works on comes a little after his order, one by one.
+func _settled() -> void:
+	var last: Array[int] = []
+	for turn: int in 20:
+		var now: Array[int] = [_working("food"), _working("wood"), _working("gold"), _working("idle")]
+		if now == last:
+			return
+		last = now
+		await _wait(1.5)
 
 
 func _working(job: String) -> int:
