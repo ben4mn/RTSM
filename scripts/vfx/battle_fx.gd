@@ -15,7 +15,11 @@ const TEXT_PATCH_PX: float = 48.0
 const TEXT_RISE_PX: float = 20.0
 const TEXT_POP: float = 1.18
 const TEXT_OUTLINE: int = 3
-const CHARGE_PX: int = 17
+const TEXT_PX: int = 15
+const TEXT_SECONDS: float = 0.85
+## Gold from one raider within this time grows one figure.
+const TEXT_MERGE_SECONDS: float = 0.5
+const GAIN_COLOR := Color("ffd45e")
 const MAX_SHOTS: int = 24
 const MAX_STUCK: int = 36
 const MAX_RINGS: int = 8
@@ -35,7 +39,6 @@ const CORPSE_SHADER: Shader = preload("res://assets/shaders/corpse.gdshader")
 const COLLAPSE_SHADER: Shader = preload("res://assets/shaders/building_collapse.gdshader")
 
 const INK := Color("293235")
-const IVORY := Color("e8e5db")
 const DUST := Color(0.95, 0.91, 0.80)
 const DUST_DARK := Color(0.50, 0.45, 0.36)
 
@@ -70,11 +73,8 @@ var _t_text: Array[String] = []
 var _t_pos := PackedVector2Array()
 var _t_age := PackedFloat32Array()
 var _t_life := PackedFloat32Array()
-var _t_amount := PackedFloat32Array()
-var _t_px := PackedFloat32Array()
-var _t_color := PackedColorArray()
+var _t_amount := PackedInt32Array()
 var _t_host := PackedInt64Array()
-var _t_bonus := PackedFloat32Array()
 # Indices and measured bounds are reused across hits and redraws.
 var _t_ink: Array[Rect2] = []
 var _t_boxes: Array[Rect2] = []
@@ -192,7 +192,7 @@ func _init() -> void:
 	_p_pos.resize(MAX_PARTICLES); _p_vel.resize(MAX_PARTICLES); _p_age.resize(MAX_PARTICLES); _p_life.resize(MAX_PARTICLES)
 	_p_size.resize(MAX_PARTICLES); _p_phys.resize(MAX_PARTICLES); _p_c0.resize(MAX_PARTICLES); _p_c1.resize(MAX_PARTICLES); _p_hard.resize(MAX_PARTICLES)
 	_t_text.resize(MAX_TEXTS); _t_pos.resize(MAX_TEXTS); _t_age.resize(MAX_TEXTS); _t_life.resize(MAX_TEXTS); _t_amount.resize(MAX_TEXTS)
-	_t_px.resize(MAX_TEXTS); _t_color.resize(MAX_TEXTS); _t_host.resize(MAX_TEXTS); _t_bonus.resize(MAX_TEXTS)
+	_t_host.resize(MAX_TEXTS)
 	_t_ink.resize(MAX_TEXTS); _t_boxes.resize(MAX_TEXTS); _t_order.resize(MAX_TEXTS); _t_priority.resize(MAX_TEXTS); _t_hidden.resize(MAX_TEXTS)
 	_s_from.resize(MAX_SHOTS); _s_to.resize(MAX_SHOTS); _s_age.resize(MAX_SHOTS); _s_flight.resize(MAX_SHOTS); _s_arc.resize(MAX_SHOTS); _s_kind.resize(MAX_SHOTS); _s_host.resize(MAX_SHOTS)
 	_k_pos.resize(MAX_STUCK); _k_angle.resize(MAX_STUCK); _k_age.resize(MAX_STUCK); _k_life.resize(MAX_STUCK); _k_host.resize(MAX_STUCK)
@@ -291,19 +291,8 @@ static func weapon_of(unit: UnitBase) -> int:
 	return Weapon.ARROW if unit.is_ranged else Weapon.BLADE
 
 
-## A unit lost HP (any source, including replicas). Number only; the unit's own
-## puppet handles flash and flinch.
-static func unit_damaged(unit: UnitBase, hp_loss: float) -> void:
-	var fx: BattleFX = get_fx()
-	if fx == null or hp_loss <= 0.0 or not fx.can_show(unit):
-		return
-	var color: Color = Color("ff9d85") if unit.player_owner == 0 else IVORY
-	fx._number(unit.get_instance_id(), unit.global_position + Vector2(0.0, unit.get_health_bar_y() - 4.0), hp_loss, color, 13.0)
-
-
-## A resolved unit-vs-unit hit: weapon-class impact, flinch direction and the
-## larger coloured number for a counter bonus.
-static func unit_struck(attacker: UnitBase, defender: UnitBase, counter_bonus: float) -> void:
+## A resolved unit-vs-unit hit: weapon-class impact and flinch direction.
+static func unit_struck(attacker: UnitBase, defender: UnitBase) -> void:
 	var fx: BattleFX = get_fx()
 	if fx == null or not is_instance_valid(defender) or not fx.can_show(defender):
 		return
@@ -316,12 +305,10 @@ static func unit_struck(attacker: UnitBase, defender: UnitBase, counter_bonus: f
 	if weapon == Weapon.STONE:
 		fx.ground_burst(defender.global_position, 1.0)
 		fx.add_shake(0.42, defender.global_position)
-	if counter_bonus > 1.0:
-		fx._mark_counter(defender.get_instance_id(), counter_bonus)
 
 
 ## Round 2 C: a Chevalier's Charge landed. Call
-## after the ordinary hit presentation: the figure grows, the ground jumps and
+## after the ordinary hit presentation: the ground jumps and
 ## the camera takes a small knock.
 static func charge_struck(attacker: UnitBase, target: UnitBase) -> void:
 	var fx: BattleFX = get_fx()
@@ -333,7 +320,6 @@ static func charge_struck(attacker: UnitBase, target: UnitBase) -> void:
 	fx.impact(contact, direction, Weapon.HOOF)
 	fx.ground_burst(target.global_position, 0.7)
 	fx.add_shake(0.3, contact)
-	fx._mark_heavy(target.get_instance_id())
 
 
 ## Round 2 C: an Outrider pillaged gold. A small golden "+n" rises from the
@@ -345,8 +331,7 @@ static func loot_gained(raider: UnitBase, victim: Node2D, gold: int) -> void:
 	var from: Vector2 = raider.global_position + Vector2(0.0, raider.get_health_bar_y() - 2.0)
 	if is_instance_valid(victim) and victim is BuildingBase:
 		from = fx.facade_point(victim as BuildingBase, raider.global_position) + Vector2(0.0, -18.0)
-	# A negative host keeps gains apart from damage figures on the same target.
-	fx._number(-raider.get_instance_id(), from, float(gold), Color("ffd45e"), 15.0, 0.5, true)
+	fx._number(raider.get_instance_id(), from, gold)
 	if not GameManager.reduced_motion:
 		fx._emit(from + Vector2(0.0, 6.0), 3, Color(1.0, 0.86, 0.36), Color(1.0, 0.74, 0.2, 0.0), 30.0, 70.0, -PI * 0.5, 0.8, 260.0, 0.4, 2.6, 1.4, true)
 
@@ -387,17 +372,6 @@ static func tower_shot(tower: BuildingBase, target: Node2D) -> void:
 	var from: Vector2 = tower.call("_get_defensive_fire_position")
 	var to: Vector2 = fx.facade_point(target as BuildingBase, from) if target is BuildingBase else target.global_position + Vector2(0, -20)
 	fx.launch(from, to, Weapon.ARROW, target.get_instance_id(), -1)
-
-
-## A building lost HP (local or replica).
-static func building_damaged(building: BuildingBase, hp_loss: float) -> void:
-	var fx: BattleFX = get_fx()
-	if fx == null or hp_loss <= 0.0 or not is_instance_valid(building) or not fx.can_show(building):
-		return
-	var top: Vector2 = building.get_visual_bounds(false).position
-	var center_x: float = building.get_visual_bounds(false).get_center().x
-	var color: Color = Color("ff9d85") if building.player_owner == 0 else IVORY
-	fx._number(building.get_instance_id(), Vector2(center_x, top.y - 12.0), hp_loss, color, 13.0, 0.45)
 
 
 ## An in-flight sim arrow lost its target: let the shaft finish into the ground.
@@ -745,14 +719,14 @@ func _ring(position: Vector2, radius: float, life: float) -> void:
 
 
 # ---------------------------------------------------------------------------
-# Floating numbers
+# Floating gains ("+3" gold). Blows show no figure: flash, sound, shake and the
+# health bar tell them.
 # ---------------------------------------------------------------------------
 
-func _number(host: int, position: Vector2, amount: float, color: Color, px: float, merge_window: float = 0.3, gain: bool = false) -> void:
+func _number(host: int, position: Vector2, amount: int) -> void:
 	if not on_screen(position, 10.0):
 		return
-	# Keep a few candidates per screen patch. A counter or charge is marked
-	# AFTER the HP change, so let a new hit replace the weakest ordinary one.
+	# Keep a few figures per screen patch. A new one replaces the smallest.
 	var slot: int = -1
 	var weakest: int = -1
 	var nearby: int = -1
@@ -764,7 +738,7 @@ func _number(host: int, position: Vector2, amount: float, color: Color, px: floa
 			if slot < 0:
 				slot = i
 			continue
-		if _t_host[i] == host and _t_age[i] < merge_window:
+		if _t_host[i] == host and _t_age[i] < TEXT_MERGE_SECONDS:
 			_t_amount[i] += amount
 			_t_pos[i] = position
 			_t_age[i] = minf(_t_age[i], 0.06)
@@ -782,34 +756,22 @@ func _number(host: int, position: Vector2, amount: float, color: Color, px: floa
 		slot = weakest
 	if _t_age[slot] >= _t_life[slot]:
 		_t_live += 1
-	elif not gain and (_t_bonus[slot] != 1.0 or _t_px[slot] >= CHARGE_PX):
-		return
 	_t_next = (slot + 1) % MAX_TEXTS
 	_t_host[slot] = host
 	_t_amount[slot] = amount
-	_t_bonus[slot] = -1.0 if gain else 1.0  # Negative marks a gain ("+n").
-	# Freeze the visible impact point. Never follow an actor into fog.
+	# Freeze the visible place. Never follow an actor into fog.
 	_t_pos[slot] = position
 	_t_age[slot] = 0.0
-	_t_life[slot] = 0.85
-	_t_px[slot] = px
-	_t_color[slot] = color
+	_t_life[slot] = TEXT_SECONDS
 	_refresh_number(slot)
 
 
 func _refresh_number(i: int) -> void:
-	_t_text[i] = _format_number(_t_amount[i], _t_bonus[i])
-	# Gold, charged counters, counters, charges, ordinary hits. Use damage
-	# within each class, without letting a large building total bury a counter.
-	var tier: int = 1 if _t_px[i] >= CHARGE_PX else 0
-	if _t_bonus[i] > 1.0:
-		tier += 2
-	elif _t_bonus[i] < 0.0:
-		tier = 4
-	# A one-point tie break keeps an already visible hit ahead of a new equal hit.
-	_t_priority[i] = (tier * 1000 + mini(999, roundi(_t_amount[i]))) * 2
+	_t_text[i] = "+%d" % _t_amount[i]
+	# A one-point tie break keeps a visible figure ahead of a new equal one.
+	_t_priority[i] = _t_amount[i] * 2
 	_t_hidden[i] = 0
-	_t_ink[i] = Rect2() # Measure the final text once, after any promotions.
+	_t_ink[i] = Rect2() # Measure the final text once, after merging.
 	_t_layout_zoom = 0.0
 
 
@@ -829,7 +791,7 @@ func _layout_numbers(font: Font, reduced: bool) -> void:
 		_t_order[j] = i
 		count += 1
 	# Reserve the entire animation, outline included. A shrinking pop or a
-	# rising baseline mustn't make suppressed hits blink back into a melee.
+	# rising baseline mustn't make suppressed figures blink back.
 	# Pan moves all anchors equally and doesn't invalidate these rectangles.
 	var peak: float = 1.0 if reduced else TEXT_POP
 	var rise: float = 0.0 if reduced else TEXT_RISE_PX
@@ -837,9 +799,8 @@ func _layout_numbers(font: Font, reduced: bool) -> void:
 	for n: int in count:
 		var i: int = _t_order[n]
 		if _t_ink[i].size.x == 0.0:
-			var px: int = roundi(_t_px[i])
-			var size: Vector2 = font.get_string_size(_t_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, px)
-			_t_ink[i] = Rect2(Vector2(-size.x * 0.5, -font.get_ascent(px)), size)
+			var size: Vector2 = font.get_string_size(_t_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_PX)
+			_t_ink[i] = Rect2(Vector2(-size.x * 0.5, -font.get_ascent(TEXT_PX)), size)
 		var ink: Rect2 = _t_ink[i].grow(TEXT_OUTLINE + 1.0)
 		var box := Rect2(_t_pos[i] * _zoom + ink.position * peak, ink.size * peak)
 		box = box.grow_individual(0.0, rise, 0.0, 0.0)
@@ -857,39 +818,6 @@ func _layout_numbers(font: Font, reduced: bool) -> void:
 			# Keep the reading available for a merge, never resurface stale text.
 			_t_hidden[i] = 1
 			_t_priority[i] &= ~1
-
-
-func _format_number(amount: float, bonus: float) -> String:
-	var value: int = maxi(1, roundi(amount))
-	if bonus < 0.0:
-		return "+%d" % value
-	if bonus > 1.0:
-		return ("-%d ×%d" % [value, roundi(bonus)]) if is_equal_approx(bonus, roundf(bonus)) else ("-%d ×%.1f" % [value, bonus])
-	return "-%d" % value
-
-
-func _mark_heavy(host: int) -> void:
-	## The freshest figure on `host` becomes a big one (a Charge landed).
-	for i: int in MAX_TEXTS:
-		if _t_host[i] == host and _t_age[i] < minf(0.3, _t_life[i]):
-			_t_px[i] = CHARGE_PX
-			if _t_bonus[i] <= 1.0:
-				_t_color[i] = Color("fff0c4")
-			_t_life[i] = maxf(_t_life[i], 1.1)
-			_t_age[i] = 0.0
-			_refresh_number(i)
-			return
-
-
-func _mark_counter(host: int, bonus: float) -> void:
-	for i: int in MAX_TEXTS:
-		if _t_host[i] == host and _t_age[i] < minf(0.3, _t_life[i]):
-			_t_bonus[i] = bonus
-			_t_px[i] = maxf(_t_px[i], 15.0)
-			_t_color[i] = Color("ffd166")
-			_t_life[i] = maxf(_t_life[i], 1.05)
-			_refresh_number(i)
-			return
 
 
 # ---------------------------------------------------------------------------
@@ -1090,13 +1018,12 @@ func _draw_air() -> void:
 		var rise: float = 0.0 if reduced else (1.0 - (1.0 - t) * (1.0 - t)) * TEXT_RISE_PX
 		var pop: float = 1.0 if reduced else 1.0 + (TEXT_POP - 1.0) * maxf(0.0, 1.0 - _t_age[i] / 0.12)
 		var alpha: float = clampf((1.0 - t) / 0.35, 0.0, 1.0)
-		var px: int = roundi(_t_px[i])
 		var text: String = _t_text[i]
 		var baseline := Vector2(_t_ink[i].position.x, 0.0)
 		# Constant on-screen size at every zoom keeps figures legible on a phone.
 		_air.draw_set_transform(_t_pos[i] + Vector2(0.0, -rise * inverse), 0.0, Vector2(inverse, inverse) * pop)
-		_air.draw_string_outline(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, TEXT_OUTLINE, Color(0.05, 0.07, 0.08, 0.85 * alpha))
-		_air.draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, px, Color(_t_color[i], alpha))
+		_air.draw_string_outline(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_PX, TEXT_OUTLINE, Color(0.05, 0.07, 0.08, 0.85 * alpha))
+		_air.draw_string(font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_PX, Color(GAIN_COLOR, alpha))
 	_air.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 

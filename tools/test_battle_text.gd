@@ -1,6 +1,6 @@
 extends Node2D
-## Synthetic phone-sized volleys through the actual BattleFX pool and layout.
-## No renderer required. Compare measured glyphs at different animation phases.
+## The figures over the battlefield: only gold that was gained ("+3"). They
+## stay apart, few, readable at every zoom and out of the fog. No blow shows one.
 
 const PHONE := Vector2(667, 375)
 var _failures: int = 0
@@ -24,103 +24,52 @@ func _pool(zoom: float) -> BattleFX:
 	return fx
 
 
-func _verify(fx: BattleFX, reduced: bool) -> int:
+## Lays the figures out and measures the drawn strings through their whole life.
+func _verify(fx: BattleFX, reduced: bool) -> void:
 	var font: Font = ThemeDB.fallback_font
 	fx._layout_numbers(font, reduced)
-	# Independently measure the actual outlined strings, not just reserved boxes.
-	var collisions: int = 0
 	for phase: float in [0.0, 0.07, 0.27, 0.65, 0.84]:
 		var drawn: Array[Rect2] = []
 		for n: int in fx._t_shown:
 			var i: int = fx._t_order[n]
-			var px: int = roundi(fx._t_px[i])
-			var size: Vector2 = font.get_string_size(fx._t_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, px)
-			var glyphs := Rect2(Vector2(-size.x * 0.5, -font.get_ascent(px)), size)
-			glyphs = glyphs.grow(BattleFX.TEXT_OUTLINE)
+			var size: Vector2 = font.get_string_size(fx._t_text[i], HORIZONTAL_ALIGNMENT_LEFT, -1, BattleFX.TEXT_PX)
+			var glyphs := Rect2(Vector2(-size.x * 0.5, -font.get_ascent(BattleFX.TEXT_PX)), size).grow(BattleFX.TEXT_OUTLINE)
 			var t: float = phase / fx._t_life[i]
 			var rise: float = 0.0 if reduced else t * (2.0 - t) * BattleFX.TEXT_RISE_PX
-			var scale_factor: float = 1.0 if reduced else lerpf(BattleFX.TEXT_POP, 1.0, minf(phase / 0.12, 1.0))
+			var grown: float = 1.0 if reduced else lerpf(BattleFX.TEXT_POP, 1.0, minf(phase / 0.12, 1.0))
 			var at: Vector2 = fx._t_pos[i] * fx._zoom - Vector2(0, rise)
-			var ink := Rect2(at + glyphs.position * scale_factor, glyphs.size * scale_factor)
-			_check(fx._t_boxes[n].encloses(ink), "drawn label left its reservation")
-			_check(Rect2(-PHONE * 0.5, PHONE).encloses(ink), "test data left phone viewport")
-			for previous: Rect2 in drawn:
-				if previous.intersects(ink):
-					collisions += 1
+			var ink := Rect2(at + glyphs.position * grown, glyphs.size * grown)
+			_check(fx._t_boxes[n].encloses(ink), "a figure left its reserved place")
+			_check(not drawn.any(func(other: Rect2) -> bool: return other.intersects(ink)), "figures collide at zoom %.2f" % fx._zoom)
 			drawn.append(ink)
-	_check(collisions == 0, "outlined text collisions at zoom %.2f" % fx._zoom)
-	return collisions
 
 
 func _density(zoom: float, reduced: bool) -> int:
 	var fx: BattleFX = _pool(zoom)
-	var rng_before: int = fx._rng.state
 	for y: int in 4:
 		for x: int in 6:
-			var at := Vector2((x - 2.5) * 22.0, (y - 1.5) * 21.0)
-			fx._number(1 + y * 6 + x, at, 10.0 + x, Color.WHITE, 13.0)
-	# Marked after HP loss, when both patch and pool may already be full.
-	fx._number(100, Vector2.ZERO, 8.0, Color.WHITE, 13.0)
-	fx._mark_counter(100, 1.5)
-	var overlaps: int = _verify(fx, reduced)
+			fx._number(1 + y * 6 + x, Vector2((x - 2.5) * 22.0, (y - 1.5) * 21.0), 1 + x)
+	_verify(fx, reduced)
 	var count: int = fx._t_shown
-	_check(count > 0 and fx._t_host[fx._t_order[0]] == 100, "late counter lost to ordinary hits")
-	_check(fx._t_live == fx._count_live(fx._t_age, fx._t_life), "pool count drifted on replacement")
-	_check(fx._rng.state == rng_before, "numbers consumed cosmetic RNG")
+	_check(count > 0 and fx._t_live == fx._count_live(fx._t_age, fx._t_life), "the pool lost count")
 	if zoom < 0.5:
-		_check(count <= 3, "too many labels in a 47 by 27 pixel melee")
-	fx.free()
-	fx = _pool(zoom)
-	for n: int in 5:
-		var at := Vector2((n - 2) * 110.0 / zoom, 0)
-		fx._number(n + 1, at, 12.0, Color.WHITE, 13.0)
-	fx._mark_counter(1, 2.0)
-	fx._mark_heavy(3)
-	overlaps += _verify(fx, reduced)
-	_check(fx._t_shown == 5, "sparse labels suppressed")
-	print("battle_text zoom=%.2f reduced=%s dense=%d/25 sparse=%d/5 collisions=%d" % [zoom, reduced, count, fx._t_shown, overlaps])
+		_check(count <= 3, "%d figures over a 47 by 27 pixel raid" % count)
 	fx.free()
 	return count
 
 
-func _priority_and_zoom() -> void:
-	var fx: BattleFX = _pool(2.2)
-	var first := Vector2(-35, 0)
-	var second := Vector2(35, 0)
-	fx._number(1, first, 420.0, Color.WHITE, 13.0)
-	fx._number(2, second, 9.0, Color.WHITE, 13.0)
-	fx._mark_heavy(2)
-	_verify(fx, false)
-	_check(fx._t_shown == 2, "duel should retain both readings")
-	fx._zoom = 0.42
-	_verify(fx, false)
-	_check(fx._t_shown == 1 and fx._t_host[fx._t_order[0]] == 2, "charge lost during pinch")
-	fx._zoom = 2.2
-	_verify(fx, false)
-	_check(fx._t_shown == 1, "pinch resurrected stale suppressed text")
-	fx._number(1, first + Vector2.RIGHT, 9.0, Color.WHITE, 13.0)
-	fx._mark_counter(1, 1.5)
-	fx._mark_heavy(1)
-	_verify(fx, false)
-	var winner: int = fx._t_order[0]
-	_check(fx._t_shown == 2 and fx._t_text[winner] == "-429 ×1.5", "merged charge lost its counter or total")
-	_check(fx._t_pos[winner] == first + Vector2.RIGHT, "merge detached from latest impact")
-	fx._number(-1, first, 3.0, Color.GOLD, 15.0, 0.5, true)
-	fx._number(-1, first, 4.0, Color.GOLD, 15.0, 0.5, true)
-	_verify(fx, false)
-	_check(fx._t_live == 3 and fx._t_shown == 2 and fx._t_text[fx._t_order[0]] == "+7", "gold lost, stacked, or combined with damage")
-	fx.free()
-
-
-func _stability() -> void:
+func _merging() -> void:
 	var fx: BattleFX = _pool(1.0)
-	fx._number(1, Vector2.ZERO, 8.0, Color.WHITE, 13.0)
-	fx._layout_numbers(ThemeDB.fallback_font, false)
+	fx._number(1, Vector2.ZERO, 3)
+	fx._number(1, Vector2.RIGHT, 4)
+	_verify(fx, false)
+	_check(fx._t_live == 1 and fx._t_text[0] == "+7" and fx._t_pos[0] == Vector2.RIGHT, "gold of one raider does not add up")
 	for host: int in range(2, 40):
-		fx._number(host, Vector2(host % 7, 0), 8.0, Color.WHITE, 13.0)
+		fx._number(host, Vector2(host % 7, 0), 7)
 		fx._layout_numbers(ThemeDB.fallback_font, false)
-		_check(fx._t_shown == 1 and fx._t_host[fx._t_order[0]] == 1, "equal chip hits displaced the visible reading")
-	_check(fx._t_live <= 3, "single patch monopolized pool")
+		_check(fx._t_shown == 1 and fx._t_host[fx._t_order[0]] == 1, "an equal gain pushed the visible one away")
+	fx._step_pool(fx._t_age, fx._t_life, 1.2)
+	_check(fx._count_live(fx._t_age, fx._t_life) == 0, "old figures stay")
 	fx.free()
 
 
@@ -128,38 +77,46 @@ func is_entity_visible_to_player(_actor: Node2D, _player: int) -> bool:
 	return _visible
 
 
-func _visibility() -> void:
+func _raids_and_blows() -> void:
 	var fx: BattleFX = _pool(1.0)
 	add_child(fx)
-	var unit: UnitBase = load("res://scenes/units/archer.tscn").instantiate() as UnitBase
-	unit.player_owner = 1
-	add_child(unit)
+	var raider: UnitBase = load("res://scenes/units/cavalry.tscn").instantiate() as UnitBase
+	var victim: UnitBase = load("res://scenes/units/archer.tscn").instantiate() as UnitBase
+	victim.player_owner = 1
+	victim.position = Vector2(20, 0)
+	add_child(raider)
+	add_child(victim)
+	var house := BuildingBase.new()
+	house.building_type = BuildingData.BuildingType.HOUSE
+	house.player_owner = 1
+	house.state = BuildingBase.State.ACTIVE
+	add_child(house)
+	_check(Combat.get_counter_bonus(raider.unit_type, victim.unit_type) > 1.0, "the staged blow has no bonus")
+	Combat.deal_damage(raider, victim)
+	Combat.deal_damage_to_building(raider, house)
+	BattleFX.charge_struck(raider, victim)
+	_check(victim.hp < victim.max_hp and house.hp < house.max_hp, "the blows did not land")
+	_check(fx._p_live > 0, "a blow has no picture at all")
+	_check(fx._t_live == 0, "a blow shows a figure")
 	_visible = false
-	BattleFX.unit_damaged(unit, 6.0)
-	_check(fx._t_live == 0, "hidden unit admitted")
+	BattleFX.loot_gained(raider, victim, 3)
+	_check(fx._t_live == 0, "gold shows out of the fog")
 	_visible = true
-	BattleFX.unit_damaged(unit, 6.0)
-	var anchor: Vector2 = fx._t_pos[0]
-	unit.position += Vector2(80, 0)
-	_visible = false
-	BattleFX.unit_damaged(unit, 10.0)
-	_verify(fx, false)
-	_check(fx._t_shown == 1 and fx._t_amount[0] == 6.0 and fx._t_pos[0] == anchor, "hidden motion or damage leaked")
-	fx._process_fx(1.2)
-	_check(fx._t_live == 0 and fx._t_shown == 0, "expired readings survived")
-	unit.free()
-	fx.free()
+	BattleFX.loot_gained(raider, victim, 3)
+	_check(fx._t_live == 1 and fx._t_text[0] == "+3", "gold gained is not shown")
+	for node: Node in [raider, victim, house, fx]:
+		node.free()
 
 
 func _run() -> void:
+	AudioManager.set_all_enabled(false)
+	GameManager.reduced_motion = false
 	for reduced: bool in [false, true]:
 		var wide: int = _density(0.42, reduced)
 		_density(1.25, reduced)
-		var close: int = _density(2.2, reduced)
-		_check(close > wide, "zoomed-in melee did not recover separated readings")
-	_priority_and_zoom()
-	_stability()
-	_visibility()
+		_check(_density(2.2, reduced) > wide, "zooming in does not bring the figures back")
+	_merging()
+	_raids_and_blows()
 	if _failures == 0:
-		print("[PASS] battle_text: phone density, zoom, priority, pooling, visibility and reduced motion")
+		print("[PASS] battle_text")
 	get_tree().quit(0 if _failures == 0 else 1)

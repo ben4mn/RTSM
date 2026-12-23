@@ -690,7 +690,6 @@ func take_damage(amount: int) -> void:
 	if hp < previous_hp:
 		damage_received.emit(self, previous_hp - hp)
 		_flash_damage()
-		BattleFX.building_damaged(self, float(previous_hp - hp))
 		if state == State.ACTIVE:
 			_update_sprite_appearance()
 	if hp <= 0:
