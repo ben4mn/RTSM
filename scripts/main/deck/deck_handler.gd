@@ -41,12 +41,6 @@ func tick() -> void:
 	pass
 
 
-## Override: take back a mode this handler armed (a rally, a lit building).
-## X asks before it closes the bar. Return true when there was one.
-func back() -> bool:
-	return false
-
-
 ## The place on the map under a point of the screen, or on the minimap.
 ## Vector2.INF when the point is on the deck itself.
 func world_at(point: Vector2) -> Vector2:

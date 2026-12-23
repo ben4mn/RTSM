@@ -506,6 +506,14 @@ window.PocketSoloStorage = createPocketSoloStorage(window);
 	function scheduleResize() {
 		if (!resizeFrame) resizeFrame = window.requestAnimationFrame(resizeCanvas);
 	}
+	// Godot's web export reports a cancelled touch as an ordinary lift. This runs
+	// before its own listener, so the game can ask which lifts were none.
+	const cancelledTouches = new Set();
+	window.addEventListener('touchcancel', function (event) {
+		for (const touch of event.changedTouches) {
+			if (touch.target === canvas) cancelledTouches.add(touch.identifier);
+		}
+	}, true);
 	// MainMenu/GameManager call this hook; live play hides every shell control.
 	window.PocketWebShell = Object.freeze({
 		// Normalized CSS insets map once into Godot's UI-scaled viewport.
@@ -534,6 +542,7 @@ window.PocketSoloStorage = createPocketSoloStorage(window);
 			const bottom = (parseFloat(style.top) || 0) + (parseFloat(style.minHeight) || 48) + 8;
 			return bottom / Math.max(1, game.getBoundingClientRect().height);
 		},
+		takeCancelledTouch: function (id) { return cancelledTouches.delete(id); },
 		addSafeAreaListener: function (callback) { safeAreaListeners.add(callback); },
 		removeSafeAreaListener: function (callback) { safeAreaListeners.delete(callback); },
 		setControlsVisible: function (visible) {
