@@ -104,7 +104,8 @@ func _follow_finger(id: StringName, args: Dictionary) -> void:
 	_carried.visible = dragging
 	var over: String = stock_at(args["position"]) if dragging else ""
 	if dragging:
-		_carried.global_position = (args["position"] as Vector2) + CARRIED_OFFSET - FLYER * 0.5
+		var at: Vector2 = (args["position"] as Vector2) + CARRIED_OFFSET - FLYER * 0.5
+		_carried.global_position = at.max(Vector2(at.x, global_position.y - DeckGeometry.GAP))
 	for kind: String in STOCKS:
 		var card: DeckCard = cards[StringName("town:" + kind)]
 		card.look = DeckCard.Look.PICKED if kind == over and card.id != id else DeckCard.Look.NORMAL

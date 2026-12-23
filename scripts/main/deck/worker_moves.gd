@@ -8,10 +8,8 @@ const JOBS: Array[String] = ["food", "wood", "gold"]
 ## In tiles from the nearest building that takes the food.
 const ANIMAL_TILES := 11.0
 const BERRY_TILES := 16.0
-## No place with an armed enemy this near, in tiles.
-const DANGER_TILES := 7.0
-## Beside an enemy Town Center or Watch Tower it is never safe.
-const TOWER_TILES := 9.0
+## No place this near to an armed enemy, an enemy Town Center or Watch Tower.
+const DANGER_TILES := 9.0
 ## The walk there is made once, the walk to the drop-off again and again.
 const WALK_WEIGHT := 0.25
 const ROUTE_CHECKS := 8
@@ -184,7 +182,7 @@ func _places(job: String) -> Dictionary:
 			nodes.append(entry)
 	if job == "food":
 		nodes.append_array(map.get_wildlife_nodes())
-	var dangers: Array[Array] = _dangers()
+	var dangers: Array[Vector2i] = _dangers()
 	var ranked: Array[Dictionary] = []
 	var danger: bool = false
 	var haul_from: Callable = func(tile: Vector2i) -> float:
@@ -224,24 +222,23 @@ func _places(job: String) -> Dictionary:
 	return {"places": ranked, "danger": danger or _near_danger(map.world_to_tile(_home()), dangers)}
 
 
-## [[tile, radius], ...]
-func _dangers() -> Array[Array]:
+func _dangers() -> Array[Vector2i]:
 	var map: Node2D = main.game_map
-	var found: Array[Array] = []
+	var found: Array[Vector2i] = []
 	for enemy: UnitBase in map.get_visible_enemy_units_for_player(0):
 		if is_instance_valid(enemy) and enemy.current_state != UnitBase.State.DEAD and enemy.damage > 0.0 \
 				and enemy.unit_type != UnitData.UnitType.SCOUT and not (enemy is Villager and enemy.current_state != UnitBase.State.ATTACKING):
-			found.append([map.world_to_tile(enemy.global_position), DANGER_TILES])
+			found.append(map.world_to_tile(enemy.global_position))
 	var memory: Node = map.get("fog_memory") as Node
 	if is_instance_valid(memory):
 		for seen: Dictionary in memory.buildings.values():
 			if int(seen.type) in [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.WATCH_TOWER]:
-				found.append([seen.tile, TOWER_TILES])
+				found.append(seen.tile)
 	return found
 
 
-static func _near_danger(tile: Vector2i, dangers: Array[Array]) -> bool:
-	return dangers.any(func(danger: Array) -> bool: return Vector2(tile - (danger[0] as Vector2i)).length() <= danger[1])
+static func _near_danger(tile: Vector2i, dangers: Array[Vector2i]) -> bool:
+	return dangers.any(func(danger: Vector2i) -> bool: return Vector2(tile - danger).length() <= DANGER_TILES)
 
 
 func _home() -> Vector2:
