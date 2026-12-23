@@ -160,8 +160,11 @@ func _camp() -> void:
 	_all_accepted("a Camp")
 	expect(_count() == before + 1 and main._player_buildings[0].back().building_type == B.RESOURCE_CAMP, "no Camp")
 	# Trees out of sight: online the player drags.
-	_orders._plan = {"kind": "walk"}
-	expect(_orders._walk.is_empty(), "a crew walks ahead online")
+	_orders._plan = {"kind": "walk", "crew": own_villagers()}
+	_orders._plan_until = Time.get_ticks_msec() + 5000
+	deck.say("", 0.0)
+	main.deck_orders.refresh()
+	expect(deck.line_shown() == "Drag the Camp to the next trees", "online the Camp says: %s" % deck.line_shown())
 
 
 func _wood() -> void:
