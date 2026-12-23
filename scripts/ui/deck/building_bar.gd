@@ -17,6 +17,8 @@ const HEAD_WIDTH := 150.0
 
 var _line: String = ""
 var _head := Head.new()
+## What each place that can change its order stands for now.
+var _meaning: Dictionary[StringName, String] = {}
 
 
 func build() -> void:
@@ -64,17 +66,27 @@ func refresh(snapshot: Dictionary) -> void:
 		card.visible = index < data["upgrades"].size()
 		if card.visible:
 			var action: Dictionary = data["upgrades"][index]
+			_keep_meaning(UPGRADES[index], action["id"])
 			card.apply(_action_state(action, TrainBar.fitting(UpgradeText.names(action["research"]), card.size.x + TrainBar.NUMBER)))
 			card.tooltip_text = "%s. %s" % [action["title"], action["about"]]
 	var special: DeckCard = cards[BuildingOrders.SPECIAL]
 	special.visible = not data["specials"].is_empty()
 	if special.visible:
+		_keep_meaning(BuildingOrders.SPECIAL, "%s %s" % [data["specials"][0]["id"], data["specials"][0].get("active", "")])
 		special.apply(_special_state(data["specials"][0]))
 	_show_cancel(data["cancel"])
 
 
 func line_text() -> String:
 	return _line
+
+
+## An upgrade is done or a bell falls silent under a thumb: the card now means
+## something else, so lifting does nothing.
+func _keep_meaning(id: StringName, meaning: String) -> void:
+	if _meaning.get(id, "") != meaning:
+		_meaning[id] = meaning
+		cards[id].cancel_press()
 
 
 func _action_state(action: Dictionary, title: String) -> Dictionary:
@@ -114,6 +126,7 @@ func _show_cancel(cancel: Dictionary) -> void:
 	card.visible = not cancel.is_empty()
 	if not card.visible:
 		return
+	_keep_meaning(BuildingOrders.CANCEL, cancel["what"])
 	match cancel["what"]:
 		"site":
 			card.apply({"caption": "Cancel", "note": "", "icon": CommandIcons.get_icon("clear"), "hold": DeckCard.Hold.CONFIRM, "hold_msec": DEMOLISH_MSEC})
