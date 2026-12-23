@@ -127,7 +127,8 @@ var _last_visual_position: Vector2 = Vector2.ZERO
 var _health_feedback_remaining: float = 0.0
 # Round 2 C: kingdom unit ability (scripts/units/unit_abilities.gd). The kind
 # comes from data; timer and ready are saved (UNIT_FIELDS) and `ready` is the
-# visible flag (pennon / stakes / loot sack) sent to clients.
+# visible flag (pennon / stakes / loot sack) sent to clients. The timer runs
+# below zero while a Chevalier charges.
 var _ability_kind: int = 0
 var _ability_timer: float = 0.0
 var _ability_ready: bool = false
@@ -1276,7 +1277,7 @@ func get_movement_speed() -> float:
 		if cap > 0.0:
 			return minf(speed, cap)
 		_attack_march = null
-	return speed
+	return speed * UnitAbilities.CHARGE_SPEED if current_state == State.ATTACKING and UnitAbilities.is_charging(self) else speed
 
 
 func _process_attacking(delta: float) -> void:
@@ -1615,7 +1616,7 @@ func _consider_nearby_threat() -> void:
 
 
 func _should_abandon_auto_chase(target: Node2D, delta: float) -> bool:
-	if _forced_attack:
+	if _forced_attack or UnitAbilities.is_charging(self):
 		return false
 	if stance == Stance.STAND_GROUND and not attack_move:
 		return true
@@ -1663,7 +1664,7 @@ func _perform_attack() -> void:
 func _strike(target: UnitBase) -> void:
 	attack_cooldown = 1.0 / attack_speed
 	_begin_attack_windup(target, false)
-	_attack_windup_pledge = Combat.calculate_unit_damage(self, target)
+	_attack_windup_pledge = Combat.calculate_unit_damage(self, target) + UnitAbilities.pending_charge_damage(self)
 	target.pledge_damage(_attack_windup_pledge)
 
 

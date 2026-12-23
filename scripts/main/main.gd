@@ -1395,6 +1395,16 @@ func _stop_selected_units() -> void:
 	_refresh_unit_command_hud()
 
 
+## The rested Chevaliers in the selection charge (UnitAbilities.order_charge).
+func request_charge() -> void:
+	if _send_network_selection("charge"):
+		return
+	var riders: Array = game_map.selection_mgr.selected.filter(_is_own_control_group_entry)
+	var refusal: String = UnitAbilities.order_charge(riders)
+	if not refusal.is_empty():
+		hud.show_notification(refusal, Color(0.7, 0.7, 0.7))
+
+
 func _delete_selected_building() -> void:
 	if NetworkSession.is_client():
 		var selection: Array = game_map.selection_mgr.selected

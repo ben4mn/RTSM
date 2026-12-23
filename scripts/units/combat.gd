@@ -10,11 +10,6 @@ extends RefCounted
 ## - Buildings currently have no armor. Towers use their data-defined attack,
 ##   do not inherit unit weapon upgrades, and subtract a unit's effective armor.
 
-# Counter bonus table: attacker_type -> target_type -> bonus multiplier
-# Warriors +100% vs Horsemen
-# Archers +100% vs Warriors
-# Horsemen +50% vs Archers
-# Siege x3 vs Buildings (handled via bonus_vs_buildings stat)
 const COUNTER_BONUSES: Dictionary = UnitData.COUNTER_BONUSES
 
 
@@ -200,7 +195,7 @@ static func queue_melee_attack(attacker: UnitBase, defender: UnitBase) -> void:
 	hit.defender_ref = weakref(defender)
 	hit.final_damage = calculate_unit_damage(attacker, defender)
 	hit.counter_bonus = get_counter_bonus(attacker.unit_type, defender.unit_type)
-	# Round 2 C: a rested Chevalier's Charge rides on this blow.
+	# A charging Chevalier's first blow is a heavy one.
 	var ability_bonus: float = UnitAbilities.melee_bonus_damage(attacker)
 	hit.final_damage += ability_bonus
 	hit.charged = ability_bonus > 0.0
@@ -270,8 +265,8 @@ static func resolve_unit_hit(attacker: UnitBase, defender: UnitBase, final_damag
 
 
 static func deal_damage_to_building(attacker: UnitBase, defender: BuildingBase) -> void:
-	# Round 2 C: a spent Charge adds damage; an Outrider's hit pillages gold.
-	defender.take_damage(calculate_building_damage(attacker) + UnitAbilities.on_building_hit(attacker, defender))
+	defender.take_damage(calculate_building_damage(attacker))
+	UnitAbilities.on_building_hit(attacker, defender)  # An Outrider's hit pillages gold.
 
 
 static func deal_tower_damage(attacker: BuildingBase, defender: UnitBase) -> void:
