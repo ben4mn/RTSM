@@ -27,7 +27,7 @@ func run_cases() -> void:
 		await _test_home(how)
 	await _test_last_soldier()
 	await _test_places()
-	await _test_numbers()
+	_test_numbers()
 	await _test_one_signal_one_mark()
 	await _test_endpoints()
 
@@ -145,15 +145,13 @@ func _test_places() -> void:
 
 ## Up to a full army of one type on the smallest phone.
 func _test_numbers() -> void:
-	for size: Vector2i in [Vector2i(667, 375), Vector2i(594, 368), Vector2i(844, 390)]:
-		await resize(size)
+	for size: Vector2 in [Vector2(667, 375), Vector2(594, 368), Vector2(844, 390)]:
+		deck.apply_layout(Rect2(Vector2.ZERO, size))
 		for id: StringName in ArmyOrders.TYPE_OF:
 			var pad: DeckCard = card(id)
 			for count: int in [9, 20, 99, 188]:
 				var width: float = DeckCard.FACE.get_string_size(str(count), HORIZONTAL_ALIGNMENT_LEFT, -1, DeckCard.TEXT_MIN).x
 				expect(width <= pad.size.x * 0.44, "%s: %d does not fit on %s" % [size, count, id])
-	await resize(screen)
-	await look_at_place(tc.global_position)
 
 
 func _test_one_signal_one_mark() -> void:

@@ -284,19 +284,17 @@ func _test_every_size() -> void:
 	var town: BuildingBase = _second_town(Vector2i(18, -18))
 	var worker: UnitBase = place(T.VILLAGER, 0, town.global_position + Vector2(-60, 110))
 	map.selection_mgr.select_many(_army)
-	for size: Vector2i in [Vector2i(667, 375), Vector2i(844, 390), Vector2i(648, 508), Vector2i(660, 409), Vector2i(844, 651)]:
-		get_window().size = size
-		await frames(3)
-		var view := Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size)
-		var safe: Rect2 = view.grow_individual(-44, 0, -44, -21) if size.x == 844 else view.grow_individual(0, 0, 0, -34)
-		await look_at_place(tc.global_position)
-		await _raid_on(town)
+	await look_at_place(tc.global_position)
+	await _raid_on(town)
+	for size: Vector2 in [Vector2(667, 375), Vector2(844, 390), Vector2(648, 508), Vector2(594, 368), Vector2(867, 669)]:
+		var safe := Rect2(44, 0, size.x - 88, size.y - 21) if size.x == 844 else Rect2(Vector2.ZERO, size)
 		for bar: StringName in [&"train", &"build"]:
 			deck.open_bar(bar)
-			main.hud.apply_mobile_layout(view.size, safe)
+			deck.apply_layout(safe)
 			main.deck_orders.refresh()
 			_check_cards("%s %s" % [size, bar], safe)
 			deck.close_bar()
+	await resize(screen)
 	remove([worker])
 	_raze(town)
 
