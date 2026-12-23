@@ -25,7 +25,7 @@ func _ready() -> void:
 		for key: String in definition.get("effects", {}):
 			_expect(TechData.EFFECT_LINES.any(func(group: Array) -> bool: return key in group) or key == "speed_mult_4", "no words for " + key)
 	_expect_line(TechData.get_effect_line("double_bit_axe"), "Villagers chop wood 20% faster.")
-	_expect_line(TechData.get_effect_line("wheelbarrow"), "Villagers carry 34% more and walk 10% faster.")
+	_expect_line(TechData.get_effect_line("wheelbarrow"), "Villagers carry 35% more and walk 10% faster.")
 	_expect_line(TechData.get_effect_line("stone_keep"), "Watch Towers have 300 more health and deal 3 more damage.")
 	_expect_line(TechData.get_effect_line("man_at_arms"), "Warriors hit 20% harder and have 25% more health.")
 	# The second step is told against the first, not against the plain unit.

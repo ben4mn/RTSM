@@ -28,7 +28,7 @@ const AGE_UP_REQUIREMENTS: Dictionary = {
 const RESEARCH_DEFS: Array[Dictionary] = [
 	# --- Town Center ---
 	{"id": "loom", "name": "Loom", "desc": "+10 Villager HP", "cost": {"gold": 50}, "time": 15.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 1, "icon": ICON_DIR + "tech_loom.svg", "effects": {"villager_hp": 10.0}},
-	{"id": "wheelbarrow", "name": "Wheelbarrow", "short": "Barrow", "desc": "Carry +33%, walk +10%", "cost": {"food": 175, "wood": 50}, "time": 35.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 2, "icon": ICON_DIR + "tech_cart.svg", "effects": {"carry": 0.34, "villager_speed": 0.10}},
+	{"id": "wheelbarrow", "name": "Wheelbarrow", "short": "Barrow", "desc": "Carry +35%, walk +10%", "cost": {"food": 175, "wood": 50}, "time": 35.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 2, "icon": ICON_DIR + "tech_cart.svg", "effects": {"carry": 0.35, "villager_speed": 0.10}},
 	{"id": "hand_cart", "name": "Hand Cart", "short": "Hand Cart", "desc": "+15% all gathering", "cost": {"food": 300, "wood": 200}, "time": 45.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 3, "requires": "wheelbarrow", "icon": ICON_DIR + "tech_cart2.svg", "effects": {"gather_all": 0.15}},
 	# --- Resource Camp ---
 	{"id": "double_bit_axe", "name": "Double-Bit Axe", "short": "Axe", "desc": "+20% wood", "cost": {"food": 100, "wood": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_axe.svg", "effects": {"gather_wood": 0.20}},

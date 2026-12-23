@@ -326,7 +326,7 @@ func _check_network() -> void:
 	check(server.execute_command(0, action) == "" and not GameManager.has_research(0, "wheelbarrow") and ResourceManager.get_all_resources(0) == {"food": 825, "wood": 950, "gold": 1000}, "authority starts Wheelbarrow through building_action at its exact cost")
 	main._advance_production_queues(35.5)
 	check(GameManager.has_research(0, "wheelbarrow"), "the timed research completes on the authority")
-	check(is_equal_approx(GameManager.get_modifier(0, "carry"), 0.34) and is_equal_approx(GameManager.get_modifier(0, "villager_speed"), 0.1) and GameManager.get_modifier(0, "gather_all") == 0.0, "its effect lands in the registry")
+	check(is_equal_approx(GameManager.get_modifier(0, "carry"), 0.35) and is_equal_approx(GameManager.get_modifier(0, "villager_speed"), 0.1) and GameManager.get_modifier(0, "gather_all") == 0.0, "its effect lands in the registry")
 	check(server.execute_command(0, action) == "Research unavailable" and ResourceManager.get_resource(0, "food") == 825, "authority refuses a repeat purchase")
 	check(server.execute_command(0, {"command": "research", "target": tc_id, "research": "loom"}) == "" and GameManager.get_villager_hp_bonus(0) == 0, "the original research command starts a timed research")
 	main._advance_production_queues(15.5)
