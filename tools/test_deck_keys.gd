@@ -15,6 +15,7 @@ func run_cases() -> void:
 	await _test_pause_layers()
 	await _test_guide()
 	await _test_pause_menu_fits()
+	await _test_saving_is_told()
 	await _test_speed()
 	await _test_after_the_end()
 
@@ -96,6 +97,26 @@ func _test_pause_menu_fits() -> void:
 		_button("ResumeButton").pressed.emit()
 		await frames(2)
 		expect(_playing(), "%s: Resume does not go on" % size)
+
+
+## A save that failed says why, in full, and can be tried again.
+func _test_saving_is_told() -> void:
+	main._on_pause_requested()
+	await frames(3)
+	var leave: Button = _button("SaveAndExitButton")
+	var told: Label = main.hud._save_status_label
+	main.hud.set_save_status({"state": "saving"})
+	expect(leave.disabled, "one can leave twice while it saves")
+	main.hud.set_save_status({"state": "saved"})
+	expect(not leave.disabled and told.text == "Saved", "a save is told as %s" % told.text)
+	var reason := "Could not save. Storage may be full or blocked, or this save changed in another window. Keep the game open and retry; the previous save is kept."
+	main.hud.set_save_status({"state": "failed", "error": reason})
+	await frames(6)
+	expect(not leave.disabled and told.text == reason, "a failed save says %s" % told.text)
+	expect(told.get_visible_line_count() == told.get_line_count(), "the reason is cut off")
+	for name: String in ["ResumeButton", "SaveAndExitButton", "SurrenderButton"]:
+		_inside(_button(name))
+	await _key(KEY_P)
 
 
 ## Alone one may hurry; a match against somebody always runs at its own pace.
