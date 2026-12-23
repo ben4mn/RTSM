@@ -291,6 +291,10 @@ func _refresh() -> void:
 		return
 	var field: bool = GameManager.current_state == GameManager.GameState.PLAYING
 	visible = field
+	if _hud.get("deck") != null:
+		# The notice row says it. The rings on the ground stay.
+		_lane.hide()
+		return
 	var safe: Rect2 = _hud.call("get_hold_safe_rect")
 	var previous_lane := _lane.position
 	_lane.position = safe.position + Vector2(8, 0)
@@ -549,7 +553,8 @@ func _draw() -> void:
 	draw_arc(center, 23, 0, TAU, 32, color, 2.5, true)
 	draw_line(center + Vector2(-5, 12), center + Vector2(-5, -13), color, 3, true)
 	draw_colored_polygon(PackedVector2Array([center + Vector2(-4,-13),center + Vector2(13,-7),center + Vector2(-4,0)]), color)
-	var title: String = _site_caption(status)
+	# With the deck the chip beside pause says the rest.
+	var title: String = "Sacred Site" if _hud.get("deck") != null else _site_caption(status)
 	var font: Font = KingdomTheme.FONT_MEDIUM
 	var text_size: Vector2 = font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
 	var label_rect := _site_caption_rect(center, safe, text_size + Vector2(12, 8))

@@ -2248,6 +2248,8 @@ func _on_building_destroyed(building: BuildingBase, player_id: int, tile_pos: Ve
 	game_map.remove_building_obstacle(tile_pos, building.footprint)
 	if player_id == 0 and is_instance_valid(_battlefield_feedback):
 		_battlefield_feedback.call("report_loss", building.building_name, building.global_position)
+		if hud.deck != null:
+			hud.show_notification("Lost: " + building.building_name)
 
 	if building.pop_provided > 0:
 		# Existing units and reservations survive an over-cap state. The cap ledger

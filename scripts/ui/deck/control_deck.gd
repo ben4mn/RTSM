@@ -46,6 +46,9 @@ func _ready() -> void:
 	add_panel(MINIMAP_AREA, FieldMinimap.new())
 	add_panel(&"squad", SquadPad.new())
 	add_panel(&"pad", MainPad.new())
+	add_panel(&"clock", ClockButton.new())
+	add_panel(&"sacred", SacredChip.new())
+	add_panel(&"notices", NoticeLane.new())
 	add_bar(&"train", TrainBar.new(), &"pad:train")
 	add_bar(&"build", BuildBar.new(), &"pad:build")
 	add_bar(&"upgrades", UpgradesBar.new(), &"town:age")
@@ -299,7 +302,7 @@ func _route(id: StringName, args: Dictionary) -> void:
 
 
 func _off_the_map(point: Vector2) -> bool:
-	if geometry.is_empty() or (geometry["minimap"] as Rect2).has_point(point):
+	if geometry.is_empty() or (_panels[MINIMAP_AREA] as FieldMinimap).is_inside(point):
 		return false
 	return (geometry["pause"] as Rect2).has_point(point) or owns_point(point)
 
