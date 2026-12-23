@@ -71,7 +71,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 		&"field:pause":
 			main._on_pause_requested()
 		&"field:sacred":
-			var site: Node2D = main.game_map.sacred_site
+			var site: Variant = main.game_map.sacred_site
 			if is_instance_valid(site):
 				_look_at(site.global_position)
 				deck.say(SacredChip.sentence(site.get_status(), deck.snapshot.get("selection", {}).get("fighters", 0)))
@@ -158,7 +158,7 @@ func _look_at(place: Vector2) -> void:
 
 
 func _sacred() -> Dictionary:
-	var site: Node2D = main.game_map.sacred_site
+	var site: Variant = main.game_map.sacred_site
 	if not is_instance_valid(site):
 		return {}
 	var status: Dictionary = site.get_status()
@@ -172,7 +172,7 @@ func _sacred() -> Dictionary:
 
 
 func _watch_site() -> void:
-	var site: Node2D = main.game_map.sacred_site
+	var site: Variant = main.game_map.sacred_site
 	if not is_instance_valid(site):
 		return
 	if site.capture_progress < _hold:
@@ -258,7 +258,7 @@ func _name_place(place: Vector2, soldiers: bool) -> Dictionary:
 			"view": place + (towns[nearest].global_position - place).limit_length(LEAN)}
 	if not soldiers:
 		return {"key": "raid:villagers", "rank": 1, "place": place, "soldiers": false, "where": "at your workers"}
-	var site: Node2D = main.game_map.sacred_site
+	var site: Variant = main.game_map.sacred_site
 	if is_instance_valid(site) and tiles_between(site.global_position, place) <= SITE_TILES:
 		return {"key": "raid:site", "rank": 2, "place": place, "soldiers": true, "where": "at the Site"}
 	return {"key": "raid:army", "rank": 3, "place": place, "soldiers": true, "where": "at your army"}
