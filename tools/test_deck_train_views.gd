@@ -1,8 +1,8 @@
 extends Node
-## The Train bar and a building's bar on three phones: every state of a card,
+## The Train bar and a building's bar on six phones: every state of a card,
 ## nothing overlaps, no name is cut, every target is large enough.
 
-const SIZES: Array[Vector2] = [Vector2(633, 357), Vector2(740, 508), Vector2(844, 390)]
+const SIZES: Array[Vector2] = [Vector2(633, 357), Vector2(728, 409), Vector2(740, 508), Vector2(750, 369), Vector2(844, 390), Vector2(844, 594)]
 const U := UnitData.UnitType
 const S := TrainOffers.State
 

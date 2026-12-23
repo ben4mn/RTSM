@@ -3,6 +3,7 @@ extends Node
 ## buying, holding, undo, the missing building, a building's own bar, Meet.
 
 const MAIN := preload("res://scenes/main/main.tscn")
+const SAVE := preload("res://scripts/main/solo_match_state.gd")
 const U := UnitData.UnitType
 const B := BuildingData.BuildingType
 const FAR := Vector2(1500, 500)
@@ -22,15 +23,7 @@ func _run() -> void:
 	AudioManager.set_all_enabled(false)
 	get_window().size = Vector2i(844, 390)
 	GameManager.guided_opening_enabled = false
-	_main = MAIN.instantiate()
-	add_child(_main)
-	for frame: int in 900:
-		if _main.get("_building_placement") != null and GameManager.current_state == GameManager.GameState.PLAYING:
-			break
-		await get_tree().process_frame
-	_map = _main.game_map
-	_deck = _main.hud.deck
-	_town = _main._player_town_center
+	await _start()
 	_main.ai_controller.process_mode = Node.PROCESS_MODE_DISABLED
 	await _frames(10)
 	_give(5000)
@@ -54,12 +47,25 @@ func _run() -> void:
 	await _test_edges()
 	await _test_online()
 	_measure()
+	await _test_reload()
 	_main.free()
 	if _failures.is_empty():
 		print("[PASS] deck_train_match")
 	for failure: String in _failures:
 		push_error("[FAIL] deck_train_match: " + failure)
 	get_tree().quit(0 if _failures.is_empty() else 1)
+
+
+func _start() -> void:
+	_main = MAIN.instantiate()
+	add_child(_main)
+	for frame: int in 900:
+		if _main.get("_building_placement") != null and GameManager.current_state == GameManager.GameState.PLAYING:
+			break
+		await get_tree().process_frame
+	_map = _main.game_map
+	_deck = _main.hud.deck
+	_town = _main._player_town_center
 
 
 func _test_villagers() -> void:
@@ -395,6 +401,31 @@ func _test_online() -> void:
 	client.close()
 	peer.close()
 	server.stop()
+
+
+## A fixed place and a queue, through a real save into a fresh match.
+func _test_reload() -> void:
+	_main.free()
+	await get_tree().process_frame
+	await _start()
+	var spot: Vector2 = _town.global_position + _open_place(Vector2(400, 300))
+	_main.rally_mode.set_spot(spot)
+	spot = _main.rally_mode.spot
+	await _open_train()
+	_tap(&"train:villager")
+	var codec := SAVE.new()
+	var data: Dictionary = bytes_to_var(var_to_bytes(codec.capture(_main)))
+	_expect(SAVE.validate(data) == "", "the save is refused: %s" % SAVE.validate(data))
+	_main.free()
+	await get_tree().process_frame
+	SoloSave._pending_restore = data
+	await _start()
+	await _open_train()
+	_expect(_main.rally_mode.mode == RallyMode.Mode.HERE and _main.rally_mode.spot.is_equal_approx(spot), "the flag was lost with the reload")
+	_expect(is_instance_valid(_main.rally_mode._flag) and _main.rally_mode._flag.visible, "the flag does not show after a reload")
+	var before: int = _queue(_main._player_town_center).size()
+	_tap(&"train:villager")
+	_expect(before == 1 and _queue(_main._player_town_center).size() == 2, "training is dead after a reload")
 
 
 func _sent(client: WebSocketPeer, peer: WebSocketPeer, operation: String) -> int:

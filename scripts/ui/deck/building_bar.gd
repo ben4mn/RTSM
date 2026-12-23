@@ -60,7 +60,7 @@ func refresh(snapshot: Dictionary) -> void:
 			card.visible = false
 		_head.show_building("", 0, 1)
 		return
-	_head.show_building(data["name"], data["hp"], data["max_hp"])
+	_head.show_building(data["name"], data["hp"], data["max_hp"], data["cancel"].get("what", "") == "site")
 	cards[BuildingOrders.DEMOLISH].visible = data["demolish"]
 	for index: int in MAKES.size():
 		var card: DeckCard = cards[MAKES[index]]
@@ -137,22 +137,24 @@ func _show_cancel(cancel: Dictionary) -> void:
 class Head extends Control:
 	var _title: String = ""
 	var _share: float = 1.0
+	var _is_site: bool = false
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 
-	func show_building(title: String, hp: int, max_hp: int) -> void:
+	func show_building(title: String, hp: int, max_hp: int, is_site: bool = false) -> void:
 		var share: float = snappedf(clampf(float(hp) / maxf(1.0, float(max_hp)), 0.0, 1.0), 0.01)
-		if title != _title or share != _share:
+		if title != _title or share != _share or is_site != _is_site:
 			_title = title
+			_is_site = is_site
 			_share = share
 			queue_redraw()
 
 	func _draw() -> void:
 		if _title.is_empty():
 			return
-		draw_string_outline(DeckCard.FACE, Vector2(2, 14), _title, HORIZONTAL_ALIGNMENT_LEFT, size.x, 16, 6, KingdomTheme.INK)
-		draw_string(DeckCard.FACE, Vector2(2, 14), _title, HORIZONTAL_ALIGNMENT_LEFT, size.x, 16, KingdomTheme.PARCHMENT)
+		draw_string_outline(DeckCard.FACE, Vector2(2, 12), _title, HORIZONTAL_ALIGNMENT_LEFT, size.x, 15, 6, KingdomTheme.INK)
+		draw_string(DeckCard.FACE, Vector2(2, 12), _title, HORIZONTAL_ALIGNMENT_LEFT, size.x, 15, KingdomTheme.PARCHMENT)
 		var bar := Rect2(2, 17, 90, 5)
 		draw_rect(bar.grow(1), KingdomTheme.INK)
-		draw_rect(Rect2(bar.position, Vector2(bar.size.x * _share, bar.size.y)), DeckCard.MINT if _share > 0.5 else DeckCard.LACK)
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * _share, bar.size.y)), DeckCard.MINT if _is_site or _share > 0.5 else DeckCard.LACK)
