@@ -30,7 +30,7 @@ func wait_out(seconds: float) -> void:
 
 func reset() -> void:
 	stand.phase = stand.Phase.FIGHTING
-	stand.few_since = INF
+	stand.outnumbered_since = INF
 	stand.none_since = INF
 	stand.charging.clear()
 
@@ -49,18 +49,20 @@ func _check_not_beaten() -> void:
 	rival_units([INF_])
 	wait_out(80.0)
 	expect(stand.phase == stand.Phase.FIGHTING, "few kills and one soldier left: not beaten yet")
-	main._stats[0].units_killed = 8
+	main._stats[0].units_killed = 12
 	reset()
-	wait_out(40.0)
+	wait_out(25.0)
 	expect(stand.phase == stand.Phase.FIGHTING, "a short gap in its army is no defeat")
-	ai._plan.id = PLAN.Id.MASON
-	ai._game_time = 200.0
+	rival_units([INF_])
 	reset()
-	for index: int in 6:
-		main._spawn_unit(UnitData.UnitType.VILLAGER, 1, map.tile_to_world(free_tile(map.world_to_tile(home.global_position) + Vector2i(4, 4), index)))
 	wait_out(60.0)
-	expect(stand.phase == stand.Phase.FIGHTING, "the Mason is not beaten while it only builds")
-	ai._plan.id = PLAN.Id.WOLF
+	expect(stand.phase == stand.Phase.FIGHTING, "nine soldiers against two do not decide a war")
+	await clear_soldiers()
+	army(9)
+	ai._game_time = 300.0
+	reset()
+	wait_out(100.0)
+	expect(stand.phase == stand.Phase.FIGHTING, "nobody gives up in the first seven minutes")
 	ai._game_time = 500.0
 	await clear_soldiers()
 
@@ -74,7 +76,10 @@ func _check_charge_and_flag() -> void:
 		soldier.max_hp = 4000.0
 		soldier.hp = 4000.0
 		soldiers.append(soldier)
-	var last: Array[UnitBase] = rival_units([INF_, INF_], Vector2i(5, 5))
+	var last: Array[UnitBase] = rival_units([INF_, INF_, INF_, INF_, INF_], Vector2i(5, 5))
+	wait_out(60.0)
+	expect(stand.phase == stand.Phase.FIGHTING, "twelve against five is not over")
+	kill(last.pop_back())
 	await step(0.5)
 	# A Sacred countdown of its own can still win the match.
 	map.sacred_site.owning_player = 1
@@ -83,9 +88,9 @@ func _check_charge_and_flag() -> void:
 	map.sacred_site.owning_player = -1
 	var villagers: int = ai._get_villagers().size()
 	ai._game_time += 1.5
-	expect(stand.tick() and stand.phase == stand.Phase.CHARGE and charges.size() == 1, "beaten, it makes its last charge")
+	expect(stand.tick() and stand.phase == stand.Phase.CHARGE and charges.size() == 1, "twelve against four for half a minute is: it makes its last charge")
 	expect(last.all(func(unit: UnitBase) -> bool: return unit in stand.charging), "with every soldier")
-	expect(stand.charging.size() > 2 and stand.charging.size() <= 2 + villagers - stand.VILLAGERS_KEPT, "and villagers, but not all of them")
+	expect(stand.charging.size() > last.size() and stand.charging.size() <= last.size() + villagers - stand.VILLAGERS_KEPT, "and villagers, but not all of them")
 	expect(not stand.is_offered(), "the flag waits for the end of the charge")
 	await drive(ai._check_attack_or_defend, func() -> bool: return stand.phase == stand.Phase.FLAG, 60.0)
 	expect(stand.phase == stand.Phase.FLAG and stand.is_offered(), "then the white flag goes up")
@@ -119,7 +124,10 @@ func _check_easy() -> void:
 	await clear_soldiers()
 	army(9)
 	main._stats[0].units_killed = 0
-	wait_out(95.0)
+	wait_out(50.0)
+	expect(stand.phase == stand.Phase.FIGHTING, "a rival that never fought does not surrender")
+	main._stats[0].units_killed = 5
+	wait_out(1.5)
 	expect(stand.phase == stand.Phase.FLAG and charges.is_empty(), "Easy without soldiers raises the flag and does not charge")
 	ai.difficulty = AIController.Difficulty.MEDIUM
 

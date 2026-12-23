@@ -77,11 +77,6 @@ func soldier_cap(dark_standard: int) -> int:
 	return int(value("dark_soldiers", dark_standard) if GameManager.get_player_age(ai.player_id) <= 1 else value("soldiers", 1000))
 
 
-## True while the few soldiers are the plan and not a defeat.
-func is_still_building() -> bool:
-	return ai._game_time < float(value("army_from", 0.0)) and ai._get_villagers().size() > int(value("villagers_dark", 0)) / 2
-
-
 ## Towers come right after the second Town Center.
 func arrange(order: Array) -> Array:
 	if int(value("towers", 0)) > 0 and not ai._is_under_pressure and ai._town_center_count >= 2:

@@ -5,12 +5,19 @@ extends RefCounted
 
 enum Phase { FIGHTING, CHARGE, FLAG }
 
-const FEW_FIGHTERS: int = 2
-const FEW_SECONDS: float = 45.0
-const NONE_SECONDS: float = 90.0
-const OUTNUMBERED_RATIO: int = 4
+## The war is decided when the player's army stays this much bigger for this
+## long. In 120 recorded matches nobody came back from there, and it comes half
+## a minute after the fight that settled it.
+const OUTNUMBERED_RATIO: float = 2.5
 const OUTNUMBERED_BY: int = 8
-const PLAYER_KILLS: int = 8
+const OUTNUMBERED_SECONDS: float = 30.0
+const PLAYER_KILLS: int = 12
+## Nobody gives up earlier: a rush that failed is not yet a lost war, and the
+## Mason has few soldiers until then because it builds.
+const EARLIEST_SECONDS: float = 420.0
+## A rival without any soldier needs fewer lost fights.
+const NONE_SECONDS: float = 45.0
+const NONE_KILLS: int = 5
 const CHARGE_SECONDS: float = 40.0
 ## Villagers join the charge when the player's soldiers are this near, and
 ## this many stay at work: the war may go on.
@@ -23,7 +30,7 @@ var ai: AIController
 ## The match, for the player's army and kills. Nothing happens without it.
 var main: Node = null
 var phase: Phase = Phase.FIGHTING
-var few_since: float = INF
+var outnumbered_since: float = INF
 var none_since: float = INF
 var charge_until: float = 0.0
 var charging: Array = []
@@ -56,13 +63,13 @@ func _is_beaten() -> bool:
 	var now: float = ai._game_time
 	var own: int = ai._get_fighting_units().size()
 	var theirs: int = _player_fighters().size()
-	few_since = minf(few_since, now) if own <= FEW_FIGHTERS else INF
-	none_since = minf(none_since, now) if own == 0 else INF
-	if ai._plan.is_still_building():
+	var outnumbered: bool = theirs - own >= OUTNUMBERED_BY
+	none_since = minf(none_since, now) if own == 0 and outnumbered else INF
+	outnumbered_since = minf(outnumbered_since, now) if outnumbered and theirs >= own * OUTNUMBERED_RATIO else INF
+	if now < EARLIEST_SECONDS:
 		return false
-	if now - none_since >= NONE_SECONDS and theirs >= OUTNUMBERED_BY:
-		return true
-	return now - few_since >= FEW_SECONDS and theirs >= own * OUTNUMBERED_RATIO and theirs - own >= OUTNUMBERED_BY and int(main._stats[ai.enemy_id].units_killed) >= PLAYER_KILLS
+	var kills: int = int(main._stats[ai.enemy_id].units_killed)
+	return (now - none_since >= NONE_SECONDS and kills >= NONE_KILLS) or (now - outnumbered_since >= OUTNUMBERED_SECONDS and kills >= PLAYER_KILLS)
 
 
 func _player_fighters() -> Array:
@@ -158,12 +165,12 @@ func _charge_goal() -> Vector2:
 
 
 func capture() -> Dictionary:
-	return {"phase": phase, "few_since": few_since, "none_since": none_since, "charge_until": charge_until, "charging": charging.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))}
+	return {"phase": phase, "outnumbered_since": outnumbered_since, "none_since": none_since, "charge_until": charge_until, "charging": charging.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))}
 
 
 func restore(saved: Dictionary) -> void:
 	phase = int(saved.get("phase", Phase.FIGHTING)) as Phase
-	few_since = float(saved.get("few_since", INF))
+	outnumbered_since = float(saved.get("outnumbered_since", INF))
 	none_since = float(saved.get("none_since", INF))
 	charge_until = float(saved.get("charge_until", 0.0))
 	charging = (saved.get("charging", []) as Array).filter(func(unit: Variant) -> bool: return is_instance_valid(unit))
