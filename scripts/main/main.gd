@@ -6,6 +6,7 @@ extends Node2D
 signal home_attacked(place: Vector2)
 
 const WEB_SHELL_BRIDGE := preload("res://scripts/ui/web_shell_bridge.gd")
+const MAX_NETWORK_IDS := 64
 const GROUP_ORDER_PLANNER := preload("res://scripts/main/group_order_planner.gd")
 const ATTACK_MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
 const MATCH_BACKGROUND_GUARD := preload("res://scripts/main/match_background_guard.gd")
@@ -4872,10 +4873,14 @@ func _dispatch_network_selection(operation: String, payload: Dictionary) -> bool
 
 
 func _dispatch_network_units(operation: String, payload: Dictionary, units: Array) -> bool:
-	payload["ids"] = NetworkSession.selection_ids(units)
-	# Keep dispatch unchanged. A packet with no surviving recipients cannot
-	# warrant a visual receipt even when the socket accepted it.
-	return NetworkSession.send_command(operation, payload) and not payload["ids"].is_empty()
+	# The authority refuses a packet with more ids than this, so a large army
+	# goes in several. Without a living recipient there is no visual receipt.
+	var ids: Array = NetworkSession.selection_ids(units)
+	var sent: bool = true
+	for first: int in range(0, maxi(1, ids.size()), MAX_NETWORK_IDS):
+		payload["ids"] = ids.slice(first, first + MAX_NETWORK_IDS)
+		sent = NetworkSession.send_command(operation, payload) and sent
+	return sent and not ids.is_empty()
 
 
 func _apply_network_worker_undo(status: Dictionary, result: Dictionary = {}) -> void:

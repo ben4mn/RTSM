@@ -8,6 +8,8 @@ const NAMES: Dictionary[int, Array] = {
 	UnitData.UnitType.ARCHER: ["Archer", "Archers"], UnitData.UnitType.CAVALRY: ["Horseman", "Horsemen"],
 	UnitData.UnitType.INFANTRY: ["Warrior", "Warriors"], UnitData.UnitType.SIEGE: ["Siege", "Siege"],
 }
+## Up from the feet: a man whose body shows at the bottom edge counts as seen.
+const BODY := Vector2(0, -20)
 const HELP := " Tap a place or an enemy."
 const HELP_FIGHT := " Tap an enemy to fight."
 
@@ -45,7 +47,8 @@ func census() -> Dictionary:
 			sorted["guards"].append(entry)
 		else:
 			sorted["free"].append(entry)
-		if orders.is_in_view(entry.get_visual_position()):
+		var feet: Vector2 = entry.get_visual_position()
+		if orders.is_in_view(feet) or orders.is_in_view(feet + BODY):
 			sorted["here"].append(entry)
 	return sorted
 

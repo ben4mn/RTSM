@@ -37,6 +37,7 @@ func _run() -> void:
 	await _test_drags()
 	await _test_going_home()
 	await _test_hammer()
+	_test_large_army_online()
 	await _test_no_holds_and_pause()
 	await _test_reload()
 	if _failures.is_empty():
@@ -71,6 +72,12 @@ func _test_picks() -> void:
 	_expect(_line() == "6 here. Hold Army for 11.", "says '%s'" % _line())
 	_tap(&"army:all")
 	_expect(_same(_sel.selected, here), "a second tap changes nothing")
+	# His feet are below the edge of the screen, his body is not.
+	var stood: Vector2 = here[0].global_position
+	here[0].global_position = _world(Vector2(420, 400))
+	_tap(&"army:all")
+	_expect(_same(_sel.selected, here), "a man seen from the hips up is left out")
+	here[0].global_position = stood
 	await _hold(&"army:all", 0.45)
 	_expect(_same(_sel.selected, here + far) and _map.camera.position == camera, "a held Army takes all 11 and leaves the camera: %d" % _sel.selected.size())
 	await _wait(0.15)
@@ -390,6 +397,25 @@ func _test_hammer() -> void:
 	_expect((_main.get_node("Resting") as Resting).count() == 0 and _all(here, func(unit: UnitBase) -> bool: return unit.current_state != UnitBase.State.GARRISONED), "somebody went home")
 	_remove(here)
 	_remove(far)
+
+
+## The authority refuses an order for more than 64 units.
+func _test_large_army_online() -> void:
+	var men: Array[Node2D] = _squad({T.INFANTRY: 70}, 0, Vector2(60, 110))
+	for index: int in men.size():
+		men[index].set_meta("network_id", index + 1)
+	NetworkSession.set_process(false)
+	NetworkSession.online = true
+	NetworkSession.state = "playing"
+	NetworkSession._socket = WebSocketPeer.new()
+	var before: int = NetworkSession._sequence
+	_main.call("_dispatch_network_units", "move", {"position": [0.0, 0.0]}, men)
+	_expect(NetworkSession._sequence == before + 2, "70 men need two orders online, sent %d" % (NetworkSession._sequence - before))
+	NetworkSession._socket = null
+	NetworkSession.online = false
+	NetworkSession.state = "idle"
+	NetworkSession.set_process(true)
+	_remove(men)
 
 
 func _test_no_holds_and_pause() -> void:
