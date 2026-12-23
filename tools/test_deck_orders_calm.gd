@@ -60,12 +60,18 @@ func _test_whole_group() -> void:
 	remove(row + ([resting] as Array[Node2D]))
 
 
-## The enemies stand five tiles east of the soldiers.
+## The enemies stand five tiles east of the soldiers, home lies south.
 func _test_away() -> void:
 	for row: Array in [[Vector2(-2, 0), true], [Vector2(-1.5, 0), false], [Vector2(-3, 5), true], [Vector2(0.5, 9), false], [Vector2(0, -9), false],
 			[Vector2(4, 0), false], [Vector2(20, 0), false], [Vector2(-20, 3), true]]:
-		expect(PullBack.is_away(_world(Vector2(30, 30)), _world(Vector2(35, 30)), _world(Vector2(30, 30) + row[0])) == row[1],
+		expect(PullBack.is_away(_world(Vector2(30, 30)), _world(Vector2(35, 30)), _world(Vector2(30, 60)), _world(Vector2(30, 30) + row[0])) == row[1],
 			"a place %s tiles from the soldiers leads away: %s" % [row[0], not row[1]])
+	# Mixed up with them, wherever their middle is by chance: back is where home is.
+	for foe: Vector2 in [Vector2(0, 0), Vector2(0.5, 0), Vector2(0, 0.7), Vector2(-0.6, 0)]:
+		for row: Array in [[Vector2(0, 6), true], [Vector2(2, 6), true], [Vector2(-2, 6), true], [Vector2(0, -6), false], [Vector2(2, -6), false]]:
+			expect(PullBack.is_away(_world(Vector2(30, 30)), _world(Vector2(30, 30) + foe), _world(Vector2(30, 60)), _world(Vector2(30, 30) + row[0])) == row[1],
+				"in a melee with the enemies at %s a place at %s leads away: %s" % [foe, row[0], not row[1]])
+	expect(PullBack.is_away(_world(Vector2(30, 30)), _world(Vector2(35, 30)), Vector2.INF, _world(Vector2(25, 30))), "without a town there is no way back")
 
 
 func _world(tile: Vector2) -> Vector2:
@@ -107,7 +113,6 @@ func _test_pull_back() -> void:
 	expect(_middle(mine).x < from.x - 40.0, "they did not get away: %s to %s" % [from, _middle(mine)])
 	# One tap turns them round.
 	theirs = _alive(theirs)
-	print("LEFT mine %d theirs %d" % [mine.size(), theirs.size()])
 	tap_at(screen_of(theirs[0].get_visual_position()))
 	expect(_all(mine, func(unit: UnitBase) -> bool: return unit.current_state == S.ATTACKING and not unit._told_to_run), "a tap on an enemy does not turn them round")
 	# Ahead is march and fight.
@@ -157,6 +162,13 @@ func _test_other_ways_back() -> void:
 	_stop(men)
 	await drag_card(&"army:infantry", screen_of(middle + Vector2(150, 40)))
 	expect(not men[0].current_state == S.IDLE and not _runs(men[0]), "a type dropped ahead runs")
+	# They have closed round him, and he stands on the side of their home.
+	_stop(men)
+	enemy.global_position = middle - Vector2(12, 0)
+	enemy.command_stop()
+	_sel.select_many(men)
+	tap_at(screen_of(middle - Vector2(170, 0)))
+	expect(_all(men, _runs), "in a melee a tap towards home does not pull back")
 	remove(men + ([enemy, late] as Array[Node2D]))
 
 

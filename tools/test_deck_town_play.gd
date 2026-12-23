@@ -82,10 +82,11 @@ func _test_sliding_finger() -> void:
 		await drag(from, to)
 		touch(0, to, false)
 	expect(_jobs() == before, "a finger that leaves a chip moves nobody: %s to %s" % [before, _jobs()])
-	await drag(from - Vector2(25, 0), from + Vector2(25, 0))
-	touch(0, from + Vector2(25, 0), false)
-	expect(_jobs()["food"] == before["food"] + 1, "a finger that slides on a chip is a tap: %s to %s" % [before, _jobs()])
-	deck.undo.pop()
+	var wood: Vector2 = center(&"town:wood")
+	await drag(wood - Vector2(25, 0), wood + Vector2(25, 0))
+	touch(0, wood + Vector2(25, 0), false)
+	expect(_jobs()["wood"] == before["wood"] + 1, "a finger that slides on a chip is a tap: %s to %s" % [before, _jobs()])
+	deck.undo.clear()
 
 
 func _test_holds_and_pause() -> void:

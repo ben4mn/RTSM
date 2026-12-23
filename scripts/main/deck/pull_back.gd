@@ -9,11 +9,14 @@ const NEAR_TILES := 6.0
 const HIT_SECONDS := 2.5
 ## The place must be this much farther from the enemies than the soldiers are.
 const FARTHER_TILES := 2.0
+## Nearer than this the two sides stand among each other, and where the enemies
+## are says less and less about which way is back. Then the way home does.
+const MIXED_TILES := 2.0
 
 
 ## One answer for all `units`. `enemies` are the visible ones who fight,
-## `buildings` may shoot.
-static func leads_away(units: Array, enemies: Array[UnitBase], buildings: Array, place: Vector2) -> bool:
+## `buildings` may shoot. `home`: the nearest town, Vector2.INF without one.
+static func leads_away(units: Array, enemies: Array[UnitBase], buildings: Array, home: Vector2, place: Vector2) -> bool:
 	# Measured from those in the fight: men still on their way there do not
 	# move the middle.
 	var fighting: Dictionary[Node2D, bool] = {}
@@ -22,13 +25,17 @@ static func leads_away(units: Array, enemies: Array[UnitBase], buildings: Array,
 		for foe: Node2D in _foes_of(unit, enemies, buildings):
 			fighting[unit] = true
 			against[foe] = true
-	return not against.is_empty() and is_away(_middle(fighting.keys()), _middle(against.keys()), place)
+	return not against.is_empty() and is_away(middle(fighting.keys()), middle(against.keys()), home, place)
 
 
 ## Farther from the enemies than now, and not past them or to the side.
-static func is_away(group: Vector2, enemies: Vector2, place: Vector2) -> bool:
-	return FieldOrders.tiles_between(place, enemies) >= FieldOrders.tiles_between(group, enemies) + FARTHER_TILES \
-		and FieldOrders.on_ground(place - group).dot(FieldOrders.on_ground(enemies - group)) < 0.0
+static func is_away(group: Vector2, enemies: Vector2, home: Vector2, place: Vector2) -> bool:
+	var ahead: Vector2 = FieldOrders.on_ground(enemies - group)
+	if FieldOrders.tiles_between(place, enemies) < ahead.length() + FARTHER_TILES:
+		return false
+	if home.is_finite():
+		ahead += FieldOrders.on_ground(group - home).normalized() * maxf(0.0, MIXED_TILES - ahead.length())
+	return FieldOrders.on_ground(place - group).dot(ahead) < 0.0
 
 
 static func _foes_of(unit: UnitBase, enemies: Array[UnitBase], buildings: Array) -> Array[Node2D]:
@@ -48,5 +55,5 @@ static func _foes_of(unit: UnitBase, enemies: Array[UnitBase], buildings: Array)
 	return foes
 
 
-static func _middle(nodes: Array) -> Vector2:
+static func middle(nodes: Array) -> Vector2:
 	return nodes.reduce(func(sum: Vector2, node: Node2D) -> Vector2: return sum + node.global_position, Vector2.ZERO) / nodes.size()

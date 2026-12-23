@@ -246,8 +246,7 @@ func _run_home() -> void:
 	var units: Array = _picked().filter(picker.is_fighter)
 	if units.is_empty():
 		return
-	var middle: Vector2 = units.reduce(func(sum: Vector2, unit: Node2D) -> Vector2: return sum + unit.global_position, Vector2.ZERO) / units.size()
-	var home: BuildingBase = _home_for(middle)
+	var home: BuildingBase = _home_for(PullBack.middle(units))
 	if home == null or not _send_running(units, home):
 		deck.say("No town to run to" if home == null else "The way home is blocked")
 		return
@@ -280,7 +279,12 @@ func _home_for(place: Vector2) -> BuildingBase:
 # --- What a tap on the map means, says and shows ---
 
 func _leads_away(place: Vector2) -> bool:
-	return PullBack.leads_away(_picked().filter(picker.is_fighter), (orders.handlers[&"field"] as FieldOrders).armed_enemies(), main._player_buildings[1], place)
+	var units: Array = _picked().filter(picker.is_fighter)
+	if units.is_empty():
+		return false
+	var home: BuildingBase = _home_for(PullBack.middle(units))
+	return PullBack.leads_away(units, (orders.handlers[&"field"] as FieldOrders).armed_enemies(), main._player_buildings[1],
+		home.global_position if home != null else Vector2.INF, place)
 
 
 func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
