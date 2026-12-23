@@ -187,6 +187,9 @@ func _markers_apart() -> void:
 		for other: int in index:
 			expect(spots[index].distance_to(spots[other]) >= SiteMarker.RADIUS * 2.0, "markers %d and %d lie on each other: %s" % [other, index, spots])
 	_orders.marker._entries.clear()
+	# Below the screen: not on the sentence above the bar.
+	var below: Vector2 = _orders.marker.place_of(tc.global_position + Vector2(200, 3000))
+	expect(not (deck.get_node("Line") as Control).get_global_rect().grow(SiteMarker.RADIUS - 1.0).has_point(below), "the marker lies on the line: %s" % below)
 
 
 func _all_inside() -> void:

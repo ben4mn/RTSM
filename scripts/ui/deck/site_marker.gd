@@ -47,9 +47,9 @@ func place_of(world: Vector2) -> Vector2:
 	free = free.grow_individual(-INSET, -INSET - DeckGeometry.TOP_HEIGHT - DeckGeometry.MARGIN, -INSET, -INSET)
 	var middle: Vector2 = free.get_center()
 	var at: Vector2 = spot.clamp(free.position, free.end)
-	# Off the cards, the minimap and Undo, along the line to the middle.
+	# Off the cards, the sentence, the minimap and Undo, along the line to the middle.
 	var taken: Array = _deck.get_occlusion_rects()
-	taken.append_array([_deck.geometry["minimap"], _deck.geometry["undo"]])
+	taken.append_array([_deck.geometry["minimap"], _deck.geometry["undo"], (_deck.get_node("Line") as Control).get_global_rect()])
 	for step: int in 12:
 		if not taken.any(func(rect: Rect2) -> bool: return rect.grow(RADIUS).has_point(at)):
 			break
