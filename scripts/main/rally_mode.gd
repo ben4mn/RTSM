@@ -23,7 +23,8 @@ const CLEAR_SEARCH := 4
 const TICK_MSEC := 400
 const ONLINE_MSEC := 2000
 
-signal army_ran_home
+## Meet is back at the town: the army runs home (alive) or is dead.
+signal army_lost(alive: bool)
 
 var mode: Mode = Mode.TOWN
 ## The fixed place of HERE.
@@ -35,6 +36,7 @@ var _joining: Dictionary[int, Dictionary] = {}
 ## Building instance id -> when its last online order went out.
 var _told: Dictionary[int, int] = {}
 var _next_tick: int = 0
+var _had_army: bool = false
 var _flag: Flag
 
 
@@ -49,6 +51,7 @@ func set_mode(value: Mode, place: Vector2 = Vector2.ZERO) -> void:
 	mode = value
 	spot = place
 	_told.clear()
+	_had_army = false
 	# The newest word counts: a flag of a single building gives way to it.
 	if not NetworkSession.is_network_match():
 		for building: BuildingBase in producers():
@@ -156,10 +159,13 @@ func tick() -> void:
 	if now < _next_tick:
 		return
 	_next_tick = now + TICK_MSEC
-	if mode == Mode.ARMY and is_army_running_home():
-		mode = Mode.TOWN
-		_call_back()
-		army_ran_home.emit()
+	if mode == Mode.ARMY:
+		var alive: bool = not army_group().is_empty()
+		var fell: bool = _had_army and not alive
+		_had_army = alive
+		if fell or is_army_running_home():
+			mode = Mode.TOWN
+			army_lost.emit(not fell)
 	if NetworkSession.is_client():
 		_tell_buildings(now)
 	else:
@@ -193,28 +199,25 @@ func _is_joining(unit: UnitBase) -> bool:
 	return not trip.is_empty() and trip["order"] == unit.get_command_generation() and unit.current_state != UnitBase.State.IDLE
 
 
-## A man who arrives where the army was goes on to where it is now.
+## Whoever is on his way turns with the meeting place: the army moved on, fell or
+## ran home. A man who arrives where the army was goes on to where it is now.
 func _follow_up() -> void:
+	if _joining.is_empty():
+		return
+	var place: Vector2 = place_now()
 	for id: int in _joining.keys():
-		var unit: UnitBase = _joining[id]["unit"].get_ref() as UnitBase
-		if unit == null or unit.current_state == UnitBase.State.DEAD:
+		var trip: Dictionary = _joining[id]
+		var unit: UnitBase = trip["unit"].get_ref() as UnitBase
+		if unit == null or unit.current_state == UnitBase.State.DEAD or trip["order"] != unit.get_command_generation():
 			_joining.erase(id)
-		elif not _is_joining(unit):
-			var arrived: bool = unit.current_state == UnitBase.State.IDLE
+			continue
+		var walks: bool = unit.current_state == UnitBase.State.MOVING
+		var target: Vector2 = trip["place"] if walks else unit.global_position
+		if unit.current_state == UnitBase.State.IDLE:
 			_joining.erase(id)
-			if arrived and mode == Mode.ARMY:
-				var place: Vector2 = place_now(unit)
-				if place.is_finite() and place.distance_to(unit.global_position) > MOVED_ON:
-					_send_to(unit, place)
-
-
-## The army gave up: whoever is still on the way to it turns round too.
-func _call_back() -> void:
-	var place: Vector2 = _town_place()
-	for id: int in _joining.keys():
-		var unit: UnitBase = _joining[id]["unit"].get_ref() as UnitBase
-		if unit != null and _is_joining(unit) and place.is_finite():
-			_send_to(unit, place)
+			walks = mode == Mode.ARMY
+		if walks and place.is_finite() and target.distance_to(place) > MOVED_ON and not _send_to(unit, place):
+			_joining.erase(id)
 
 
 func _tell_buildings(now: int) -> void:

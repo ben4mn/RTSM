@@ -537,8 +537,8 @@ func _draw() -> void:
 
 	_draw_drop_off_badges(pixel_w, pixel_h)
 
-	# Only the selected producer shows its rally flag; no battlefield-spanning line.
-	if is_selected and state == State.ACTIVE and not trainable_units.is_empty():
+	# Only the selected producer shows its own rally flag; without one Meet decides.
+	if is_selected and rally_point_is_custom and state == State.ACTIVE and not trainable_units.is_empty():
 		var rp_local: Vector2 = to_local(rally_point)
 		var camera: Camera2D = get_viewport().get_camera_2d()
 		var scale_factor: float = 1.0 / maxf(0.1, camera.zoom.x) if camera != null else 1.0

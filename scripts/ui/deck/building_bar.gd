@@ -104,7 +104,7 @@ func _special_state(action: Dictionary) -> Dictionary:
 	match action["id"]:
 		Garrison.ACTION_BELL:
 			var state: Dictionary = _action_state(action, "Bell")
-			state["note"] = "All clear" if action["active"] else "Hide all"
+			state["note"] = "To work" if action["active"] else "Hide all"
 			return state
 		Garrison.ACTION_RELEASE:
 			var state: Dictionary = _action_state(action, "Out")

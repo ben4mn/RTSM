@@ -44,7 +44,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 	elif id == CANCEL:
 		_cancel(kind, args["count"])
 	elif id == DEMOLISH and kind == &"confirm":
-		main._delete_selected_building()
+		_demolish()
 	elif id == DEMOLISH and kind == &"tap":
 		deck.say(("Hold to tear it down. Half the price comes back." if GameManager.hold_shortcuts_enabled
 			else "Tap again to tear it down. Half the price comes back."))
@@ -58,9 +58,13 @@ func on_selection(selected: Array[Node2D]) -> void:
 		else:
 			deck.say("Enemy %s" % selected[0].building_name)
 	if building == null:
+		var fallen: bool = is_instance_valid(_picked) and _picked.state == BuildingBase.State.DESTROYED
+		var title: String = _picked.building_name if fallen else ""
 		_picked = null
 		if deck.bar_name == &"building":
 			deck.close_bar()
+			if fallen:
+				deck.say("Your %s fell" % title)
 	elif building != _picked:
 		_picked = building
 		_cancel_revision = -1
@@ -68,6 +72,13 @@ func on_selection(selected: Array[Node2D]) -> void:
 			deck.panel(&"building").ignore_presses(ControlDeck.OPEN_GUARD_MSEC)
 		else:
 			deck.open_bar(&"building")
+
+
+## A site that Undo took off the map leaves the selection without a word.
+func tick() -> void:
+	if deck.bar_name == &"building" and (not is_instance_valid(_picked) or _picked.is_queued_for_deletion()):
+		main.game_map.selection_mgr.deselect_all()
+		deck.close_bar()
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
@@ -162,7 +173,9 @@ func _carry_out(action: Dictionary, research: String) -> void:
 		if building.research_id == research or NetworkSession.is_client():
 			deck.say("%s: %s" % [action["title"], action["about"]])
 		if building.research_id == research:
-			deck.undo.push(action["title"], UndoStack.SECONDS, _stop_research.bind(weakref(building), research))
+			var site: WeakRef = weakref(building)
+			deck.undo.push(action["title"], UndoStack.SECONDS, _stop_research.bind(site, research), &"",
+				func() -> bool: return site.get_ref() != null and site.get_ref().research_id == research)
 	elif action["id"] == EmergencyLevy.ACTION and not NetworkSession.is_client():
 		_train().offer_undo(building, "Levy")
 
@@ -187,6 +200,16 @@ func _refusal(action: Dictionary) -> String:
 			return "Levy is for when you have less than %d wood" % EmergencyLevy.wood_limit(0)
 		return LEVY_REASONS.get(reason, reason)
 	return SITE_REASONS.get(action["block"], "Not possible now")
+
+
+## What was paid for units and upgrades inside comes back in full first.
+func _demolish() -> void:
+	var queue := _picked.get_production_queue() as ProductionQueue
+	if queue != null and not queue.queue.is_empty():
+		main._on_cancel_queue_requested(_picked, ProductionQueue.CANCEL_ALL_INDEX)
+	if _picked.is_researching():
+		main._on_building_action_requested(_picked, BuildingBase.CANCEL_RESEARCH_ACTION)
+	main._delete_selected_building()
 
 
 # --- Cancel ---

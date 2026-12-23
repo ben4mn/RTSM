@@ -11,11 +11,12 @@ var _entries: Array[Dictionary] = []
 
 
 ## `callback` takes no arguments and does the undoing. A second push with the
-## same `key` replaces the first, for an action that keeps growing.
-func push(label: String, seconds: float, callback: Callable, key: StringName = &"") -> void:
+## same `key` replaces the first, for an action that keeps growing. The entry
+## goes as soon as `still_possible` (no arguments) says false.
+func push(label: String, seconds: float, callback: Callable, key: StringName = &"", still_possible: Callable = Callable()) -> void:
 	if key != &"":
 		_drop(key)
-	_entries.push_back({"label": label, "left": seconds, "callback": callback, "key": key})
+	_entries.push_back({"label": label, "left": seconds, "callback": callback, "key": key, "still_possible": still_possible})
 	if _entries.size() > LIMIT:
 		_entries.pop_front()
 	changed.emit()
@@ -55,7 +56,8 @@ func tick(seconds: float) -> void:
 	var before: int = _entries.size()
 	for entry: Dictionary in _entries:
 		entry["left"] = float(entry["left"]) - seconds
-	_entries = _entries.filter(func(entry: Dictionary) -> bool: return entry["left"] > 0.0)
+	_entries = _entries.filter(func(entry: Dictionary) -> bool:
+		return entry["left"] > 0.0 and (not entry["still_possible"].is_valid() or entry["still_possible"].call()))
 	if _entries.size() != before:
 		changed.emit()
 

@@ -11,6 +11,7 @@ const LOOK_MSEC := 1000
 ## How long an online order may stay unanswered before the next one goes out.
 const ANSWER_MSEC := 2000
 const GLOW_MSEC := 3000
+const RUNS_HOME := "Your army runs home. New soldiers meet in town."
 const STATE := TrainOffers.State
 
 var sightings := EnemySightings.new()
@@ -28,15 +29,17 @@ func ready() -> void:
 	for id: StringName in TYPES:
 		deck.card(id).repeat_gate = is_answered
 	deck.bar_changed.connect(_on_bar_changed)
-	main.rally_mode.army_ran_home.connect(func() -> void: deck.say("Your army runs home. New soldiers meet in town."))
+	main.rally_mode.army_lost.connect(func(alive: bool) -> void: deck.say(RUNS_HOME if alive else "Your army fell. New soldiers meet in town."))
 
 
 func handle(id: StringName, args: Dictionary) -> void:
 	if id == MEET:
 		_handle_meet(args)
 	elif TYPES.has(id) and args["kind"] in [&"tap", &"repeat"]:
-		var bought: bool = buy(TrainOffers.survey(main, _asked.keys())[TYPES[id]])
-		if args["kind"] == &"repeat" and not bought:
+		var offer: Dictionary = TrainOffers.survey(main, _asked.keys())[TYPES[id]]
+		# A finger that held Warrior must not build a Barracks when the old one falls.
+		var turned: bool = offer["state"] == STATE.BUILD and args["count"] > 1
+		if (turned or not buy(offer)) and args["kind"] == &"repeat":
 			deck.card(id).consume_press()
 
 
@@ -97,7 +100,8 @@ func offer_undo(building: BuildingBase, label: String) -> void:
 	var queue := building.get_production_queue() as ProductionQueue
 	if queue == null or queue.queue.is_empty() or queue.paid_costs.size() != queue.queue.size():
 		return
-	deck.undo.push(label, UndoStack.SECONDS, _take_back.bind(weakref(building), queue.paid_costs.back(), queue.queue.back()))
+	var unit: Array = [weakref(building), queue.paid_costs.back(), queue.queue.back()]
+	deck.undo.push(label, UndoStack.SECONDS, _take_back.bindv(unit), &"", func() -> bool: return _place_in_queue.callv(unit) >= 0)
 
 
 func _train(building: BuildingBase, type: int) -> bool:
@@ -116,18 +120,23 @@ func _train(building: BuildingBase, type: int) -> bool:
 	return false
 
 
-## The receipt finds this very unit, also after others were taken back. A
-## client gets new receipts with every snapshot: there the last one of its type goes.
 func _take_back(building_ref: WeakRef, receipt: Dictionary, type: int) -> void:
+	var index: int = _place_in_queue(building_ref, receipt, type)
+	if index >= 0:
+		main._on_cancel_queue_requested(building_ref.get_ref(), index)
+
+
+## The receipt finds this very unit, also after others were taken back; -1 when
+## it is gone. A client gets new receipts with every snapshot: there it is the
+## last one of its type.
+func _place_in_queue(building_ref: WeakRef, receipt: Dictionary, type: int) -> int:
 	var building: BuildingBase = building_ref.get_ref() as BuildingBase
 	var queue: ProductionQueue = building.get_production_queue() as ProductionQueue if building != null else null
-	if queue == null:
-		return
-	for index: int in range(queue.queue.size() - 1, -1, -1):
-		if queue.queue[index] == type and (NetworkSession.is_client() or is_same(queue.paid_costs[index], receipt)):
-			main._on_cancel_queue_requested(building, index)
-			return
-	deck.say.call_deferred("Too late. It is trained already.")
+	if queue != null:
+		for index: int in range(queue.queue.size() - 1, -1, -1):
+			if queue.queue[index] == type and (NetworkSession.is_client() or is_same(queue.paid_costs[index], receipt)):
+				return index
+	return -1
 
 
 func _build(kind: int) -> void:
@@ -243,7 +252,7 @@ func _handle_meet(args: Dictionary) -> void:
 				meet.set_mode(RallyMode.Mode.TOWN)
 				deck.say("New soldiers meet in town")
 			elif meet.is_army_running_home():
-				deck.say("Your army runs home. New soldiers meet in town.")
+				deck.say(RUNS_HOME)
 			else:
 				meet.set_mode(RallyMode.Mode.ARMY)
 				deck.say("New soldiers run to your largest group")
