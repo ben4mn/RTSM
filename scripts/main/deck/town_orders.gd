@@ -86,18 +86,12 @@ func _handle_stock(kind: String, args: Dictionary) -> void:
 		&"tap":
 			_send(kind)
 		&"repeat":
-			_send(kind, "", args["count"] > 1)
-		&"drop":
-			deck.say("Drop it on another stock to move a villager")
-		&"drag_cancel":
-			var target: String = _strip().stock_at(args["position"]) if args.get("over_deck", false) else ""
-			if target != "" and target != kind:
-				_send(target, kind)
+			_send(kind, args["count"] > 1)
 
 
 ## A hold that runs out of villagers is `quiet`: the line keeps saying who went.
-func _send(job: String, from: String = "", quiet: bool = false) -> void:
-	var result: Dictionary = moves.send(job, from)
+func _send(job: String, quiet: bool = false) -> void:
+	var result: Dictionary = moves.send(job)
 	if result.has("worker"):
 		_sent += 1
 		deck.say(moves.summary(job, result["source"]))
@@ -109,10 +103,10 @@ func _send(job: String, from: String = "", quiet: bool = false) -> void:
 	if result["why"] == "nothing" and job == "food":
 		(orders.handlers[&"upgrades"] as UpgradeOrders).show_in_build([BuildingData.BuildingType.FARM], "No food left nearby. Tap Farm to build one.")
 	else:
-		deck.say(_why_not(result["why"], job, from))
+		deck.say(_why_not(result["why"], job))
 
 
-func _why_not(why: String, job: String, from: String) -> String:
+func _why_not(why: String, job: String) -> String:
 	match why:
 		"danger":
 			return "Enemies are too close. No safe %s now." % job
@@ -120,12 +114,10 @@ func _why_not(why: String, job: String, from: String) -> String:
 			return DeckWords.NOT_SENT
 		"nothing":
 			return "No %s in sight. Send a Scout to find some." % job
-	if from != "":
-		return "Nobody works on %s" % from
 	var workers: Dictionary = deck.snapshot["workers"]
 	var others: Array = WorkerMoves.JOBS.filter(func(each: String) -> bool: return each != job and workers[each] > 0)
 	if not others.is_empty():
-		return "The last one on %s stays. Drag %s here to move him." % [others[0], others[0].capitalize()]
+		return "The last one on %s stays. Tap him to send him." % others[0]
 	if workers["recovering"] + workers["moving"] > 0:
 		return "Nobody is free. They hide or are on their way."
 	if workers["build"] > 0:

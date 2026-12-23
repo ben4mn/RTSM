@@ -33,12 +33,8 @@ func setup(for_main: Node2D, for_deck: ControlDeck) -> void:
 ## Index of the villager who goes, or -1. Each of `workers` is {"job": food,
 ## wood, gold, idle, build, moving or recovering, "heavy": more than half a
 ## load, or enemies beside him so that he would run, "distance": to the place}.
-## Without `from`: an idle one, else one from the largest job, but never the
-## last of a job. With `from` that job gives, its last one too: the player
-## named it.
-static func donor(workers: Array[Dictionary], job: String, from: String = "") -> int:
-	if from != "":
-		return -1 if from == job or from not in JOBS else _best(workers, from)
+## An idle one, else one from the largest job, but never the last of a job.
+static func donor(workers: Array[Dictionary], job: String) -> int:
 	var idle: int = _best(workers, "idle")
 	if idle >= 0:
 		return idle
@@ -74,13 +70,13 @@ static func _best(workers: Array[Dictionary], job: String) -> int:
 
 ## Sends one more villager to `job`. Returns {"worker", "source", "at"} or
 ## {"why": "busy" | "danger" | "nothing" | "offline"}.
-func send(job: String, from: String = "") -> Dictionary:
+func send(job: String) -> Dictionary:
 	var found: Dictionary = _places(job)
 	var places: Array[Dictionary] = found["places"]
 	var units: Array[Villager] = villagers()
 	var goal: Vector2 = places[0]["at"] if not places.is_empty() else _home()
 	var facts: Array[Dictionary] = _describe(units, goal)
-	var chosen: int = donor(facts, job, from)
+	var chosen: int = donor(facts, job)
 	if chosen < 0:
 		return {"why": "busy"}
 	var worker: Villager = units[chosen]
