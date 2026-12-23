@@ -24,7 +24,7 @@ var _finger: int = NO_FINGER
 var _bands: Array[Rect2] = []
 var _colors := PackedInt32Array()
 var _texture: ImageTexture
-## [place in the box, radius, color, square] in drawing order.
+## [place on the field, radius, color, square] in drawing order.
 var _dots: Array[Array] = []
 var _overlay: Control
 var _view: Rect2
@@ -47,9 +47,11 @@ func layout(geo: Dictionary) -> void:
 	_overlay.size = size
 	_bands.clear()
 	var y: float = -REACH
+	# REACH counts straight out from the slanted edge, so sideways it is more.
+	var aside: float = REACH * size.length() / size.y
 	while y < size.y + REACH:
 		var middle: float = clampf(y + BAND * 0.5, 0.0, size.y)
-		var half: float = size.x * 0.5 * (1.0 - absf(middle / size.y * 2.0 - 1.0)) + REACH
+		var half: float = minf(size.x * 0.5 * (1.0 - absf(middle / size.y * 2.0 - 1.0)) + aside, size.x * 0.5 + REACH)
 		_bands.append(Rect2(size.x * 0.5 - half, y, half * 2.0, BAND))
 		y += BAND
 	queue_redraw()
@@ -60,16 +62,14 @@ func refresh(snapshot: Dictionary) -> void:
 	_alarms = (snapshot.get("field", {}) as Dictionary).get("alarms", [])
 
 
-## True on the diamond itself.
+## True where the map takes a touch, and so a drop: the diamond and a little
+## around it.
 func is_inside(screen_pos: Vector2) -> bool:
-	if not is_visible_in_tree() or not size.x > 0.0:
-		return false
-	var part: Vector2 = ((screen_pos - global_position) / size - Vector2(0.5, 0.5)).abs()
-	return part.x + part.y <= 0.5
+	return is_visible_in_tree() and _has_point(screen_pos - global_position)
 
 
-## The place on the field under a point of the screen, for a drop. INF beside
-## the diamond.
+## The place on the field under a point of the screen, for a drop. Just beside
+## the diamond it is the nearest edge, farther away INF.
 func world_at(screen_pos: Vector2) -> Vector2:
 	return _world(screen_pos) if is_inside(screen_pos) else Vector2.INF
 
@@ -81,8 +81,13 @@ func spot_of(world: Vector2) -> Vector2:
 
 
 func _world(screen_pos: Vector2) -> Vector2:
-	var part: Vector2 = (screen_pos - global_position) / size
+	var part: Vector2 = _onto_diamond(screen_pos - global_position) / size
 	return origin + Vector2((part.x - 0.5) * TILES.x * MapData.TILE_WIDTH, part.y * TILES.y * MapData.TILE_HEIGHT - MapData.TILE_HEIGHT * 0.5)
+
+
+func _onto_diamond(point: Vector2) -> Vector2:
+	var from_middle: Vector2 = point / size - Vector2(0.5, 0.5)
+	return (from_middle * minf(1.0, 0.49 / maxf(0.001, absf(from_middle.x) + absf(from_middle.y))) + Vector2(0.5, 0.5)) * size
 
 
 func _has_point(point: Vector2) -> bool:
@@ -119,11 +124,7 @@ func cancel_presses() -> void:
 
 ## A finger that slides off the diamond keeps leading the camera along its edge.
 func _look(kind: StringName, point: Vector2) -> void:
-	var from_middle: Vector2 = point / size - Vector2(0.5, 0.5)
-	var far: float = absf(from_middle.x) + absf(from_middle.y)
-	if far > 0.49:
-		from_middle *= 0.49 / far
-	order.emit(LOOK, {"kind": kind, "position": global_position + (from_middle + Vector2(0.5, 0.5)) * size, "count": 1})
+	order.emit(LOOK, {"kind": kind, "position": global_position + _onto_diamond(point), "count": 1})
 
 
 # --- Drawing ---
@@ -144,7 +145,8 @@ func show_field(grid: Array, fog: Array, units: Array, enemies: Array, buildings
 	for shrine: Variant in shrines:
 		if is_instance_valid(shrine):
 			_dot(shrine.global_position, 2.5, _owner_color(shrine), false)
-	_dot(origin + Vector2(0, float(MapData.MAP_HEIGHT * MapData.TILE_HEIGHT) * 0.5), 4.0, site_color, false)
+	_dot(origin + Vector2(0, float(MapData.MAP_HEIGHT * MapData.TILE_HEIGHT) * 0.5), 5.0, PALETTE.SACRED_RING, false)
+	_dots.append([_dots[-1][0], 2.5, site_color, false])
 	var picked: Array[Vector2] = []
 	for unit: Variant in units:
 		if is_instance_valid(unit):
@@ -178,7 +180,7 @@ func _sees(fog: Array, world: Vector2) -> bool:
 
 
 func _dot(world: Vector2, radius: float, color: Color, square: bool) -> void:
-	_dots.append([spot_of(world), radius, color, square])
+	_dots.append([world, radius, color, square])
 
 
 ## One table look-up a tile: every color is mixed once.
@@ -221,9 +223,10 @@ func _draw() -> void:
 		draw_texture(_texture, Vector2.ZERO)
 		draw_set_transform_matrix(Transform2D.IDENTITY)
 	corners.append(corners[0])
-	draw_polyline(corners, KingdomTheme.INK, 3.0, true)
+	draw_polyline(corners, KingdomTheme.INK, 4.0, true)
+	draw_polyline(corners, Color(KingdomTheme.PARCHMENT, 0.45), 1.0, true)
 	for dot: Array in _dots:
-		var place: Vector2 = dot[0]
+		var place: Vector2 = spot_of(dot[0])
 		var radius: float = dot[1]
 		if dot[3]:
 			draw_rect(Rect2(place - Vector2.ONE * (radius + 0.75), Vector2.ONE * (radius + 0.75) * 2.0), KingdomTheme.INK)

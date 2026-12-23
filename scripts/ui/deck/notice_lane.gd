@@ -21,7 +21,7 @@ const BELL := &"field:bell"
 const NEWS: Array[StringName] = [&"news:first", &"news:second"]
 const BELL_WORDS: Dictionary[String, Array] = {
 	"hide": ["Hide", "villagers", preload("res://assets/ui/icons/bell.svg")],
-	"work": ["Back", "to work", preload("res://assets/ui/icons/bell_clear.svg")],
+	"work": ["Back", "to work", preload("res://assets/ui/icons/repair.svg")],
 }
 
 var _first: Rect2
@@ -56,7 +56,7 @@ func refresh(snapshot: Dictionary) -> void:
 	var raid: Dictionary = field.get("raid", {})
 	if not raid.is_empty():
 		cards[RAID].icon = CommandIcons.get_icon("attack")
-		_words(RAID, raid["count"], raid["where"])
+		_words(RAID, raid["count"], raid["where"], raid.get("also", ""))
 		cards[RAID].tooltip_text = "Show it and pick the soldiers there"
 	_show(RAID, not raid.is_empty())
 	var bell: String = field.get("bell", "")
@@ -101,12 +101,13 @@ func _is_narrow() -> bool:
 	return _first.size.x < SHORT_WIDTH
 
 
-## One line where there is room, else two short ones without a picture.
-func _words(id: StringName, head: String, tail: String) -> void:
+## One line where there is room (`more` goes small below it), else two short
+## ones without a picture.
+func _words(id: StringName, head: String, tail: String, more: String = "") -> void:
 	var card: DeckCard = cards[id]
 	card.caption = head if _is_narrow() else "%s %s" % [head, tail]
-	card.note = tail if _is_narrow() else ""
-	card.accessibility_name = "%s %s" % [head, tail]
+	card.note = tail if _is_narrow() else more
+	card.accessibility_name = "%s %s %s" % [head, tail, more]
 	_fit(id)
 
 

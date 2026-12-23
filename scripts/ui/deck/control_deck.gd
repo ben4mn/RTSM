@@ -296,7 +296,7 @@ func _route(id: StringName, args: Dictionary) -> void:
 
 
 func _off_the_map(point: Vector2) -> bool:
-	if geometry.is_empty() or (geometry["minimap"] as Rect2).has_point(point):
+	if geometry.is_empty() or (_panels[MINIMAP_AREA] as FieldMinimap).is_inside(point):
 		return false
 	return (geometry["pause"] as Rect2).has_point(point) or owns_point(point)
 

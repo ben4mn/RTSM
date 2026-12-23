@@ -14,7 +14,10 @@ func _run() -> void:
 	await _test_pause_button()
 	await _test_news()
 	await _test_raid()
+	await _test_battle_near_a_town()
 	await _test_bell()
+	await _test_runaways()
+	await _test_loss()
 	await _test_fight()
 	await _test_site_wakes()
 	await _test_looking()
@@ -144,6 +147,62 @@ func _test_raid() -> void:
 	(_main.deck_orders.handlers[&"field"] as FieldOrders).get("_hits").clear()
 
 
+## A battle 14 tiles from a town is no raid on it. A second raid is named under the first.
+func _test_battle_near_a_town() -> void:
+	var field: FieldOrders = _main.deck_orders.handlers[&"field"]
+	var town: BuildingBase = _main.get("_player_town_center")
+	var origin: Vector2i = _map.world_to_tile(town.global_position)
+	field.notices = NoticeRules.new()
+	_look_at(_map.tile_to_world(origin + Vector2i(40, 0)))
+	_main._battlefield_feedback.report_attack("Warrior", _map.tile_to_world(origin + Vector2i(14, 0)))
+	await _wait(0.5)
+	var raid: DeckCard = _card(&"field:raid")
+	_expect(raid.is_visible_in_tree() and raid.caption.ends_with("at your army"), "a battle far from the town says: %s" % raid.caption)
+	_main.home_attacked.emit(town.global_position + Vector2(60, 40))
+	await _wait(0.5)
+	_expect(raid.caption.ends_with("at home") and raid.note == "also at your army", "two attacks at once: %s, %s" % [raid.caption, raid.note])
+	_tap(&"field:raid")
+	_expect(_shows(town.global_position), "with two attacks the tap must go to the first")
+	field.get("_hits").clear()
+	_main._battlefield_feedback.fronts.clear()
+	_map.selection_mgr.deselect_all()
+	await _wait(0.6)
+
+
+## Villagers who ran by themselves and still wait.
+func _test_runaways() -> void:
+	var town: BuildingBase = _main.get("_player_town_center")
+	_look_at(town.global_position)
+	var crew: Array[Node2D] = []
+	for index: int in 2:
+		var worker: Node2D = _spawn(UnitData.UnitType.VILLAGER, town.global_position + Vector2(-140 - index * 20, 60))
+		worker.call("command_gather", _map.get_nearest_reachable_resource_node("wood", worker.global_position, 0, {}, worker))
+		crew.append(worker)
+	for worker: Node2D in crew:
+		worker.call("_begin_recovery")
+		worker.set("_recovery_waiting", true)
+		worker.set("_recovery_damage_remaining", 60.0)
+	await _wait(1.2)
+	var bell: DeckCard = _card(&"field:bell")
+	_expect(bell.is_visible_in_tree() and bell.caption == "Back to work" and bell.look == DeckCard.Look.GOLD, "nobody calls back the villagers who ran: %s" % bell.caption)
+	_tap(&"field:bell")
+	_expect(crew.all(func(worker: Node2D) -> bool: return not worker.call("is_auto_recovering")), "they do not go back to work")
+	for worker: Node2D in crew:
+		_remove(worker)
+	await _wait(1.0)
+
+
+func _test_loss() -> void:
+	(_main.deck_orders.handlers[&"field"] as FieldOrders).notices = NoticeRules.new()
+	var town: BuildingBase = _main.get("_player_town_center")
+	var house: BuildingBase = _main.call("_spawn_building", BuildingData.BuildingType.HOUSE, 0, _map.world_to_tile(town.global_position) + Vector2i(8, -8))
+	house.call("_destroy")
+	await _wait(0.5)
+	_expect(_card(&"news:first").is_visible_in_tree() and _card(&"news:first").caption == "House lost", "nobody says that a building is lost")
+	(_main.deck_orders.handlers[&"field"] as FieldOrders).notices = NoticeRules.new()
+	await _wait(0.5)
+
+
 func _test_bell() -> void:
 	var town: BuildingBase = _main.get("_player_town_center")
 	_look_at(town.global_position)
@@ -176,6 +235,12 @@ func _test_fight() -> void:
 	GameManager.players[0]["age"] = 2
 	AgeCeremony.play(_hud, 2)
 	_expect(_hud.get_node_or_null(AgeCeremony.NODE_NAME) == null, "the big banner covers a fight")
+	# Between two blows nobody attacks. The fight still goes on.
+	mine.command_stop()
+	_main.deck_orders.refresh()
+	AgeCeremony.play(_hud, 2)
+	_expect(not _deck.snapshot["fighting"] and _hud.get_node_or_null(AgeCeremony.NODE_NAME) == null, "the banner comes between two blows")
+	mine.command_attack(other)
 	await _wait(0.5)
 	_expect(not _card(&"news:first").is_visible_in_tree(), "the new age is told in the middle of a fight")
 	_test_every_touch_has_an_owner()
@@ -186,7 +251,7 @@ func _test_fight() -> void:
 		await _wait(0.2)
 		if _card(&"news:first").is_visible_in_tree():
 			break
-	_expect(NoticeLane.NEWS.any(func(id: StringName) -> bool: return _card(id).is_visible_in_tree() and _card(id).caption.begins_with("You reached the")), "after the fight the new age is not told")
+	_expect(NoticeLane.NEWS.any(func(id: StringName) -> bool: return _card(id).is_visible_in_tree() and _card(id).caption.begins_with("You reached Age")), "after the fight the new age is not told")
 	_remove(mine)
 
 

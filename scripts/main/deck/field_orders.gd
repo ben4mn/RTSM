@@ -7,7 +7,8 @@ extends DeckHandler
 const RAID_SECONDS := 8.0
 ## Hits closer together than this are one raid, in tiles.
 const RAID_TILES := 9.0
-## A raid this near to a Town Center is a raid on that town.
+## Villagers or buildings hit this near to a Town Center: a raid on that town.
+## Two armies that fight must be nearer than RAID_TILES to count as one.
 const TOWN_TILES := 18.0
 const SITE_TILES := 6.0
 ## Two enemies this near to a town put villagers in danger before the first hit.
@@ -15,6 +16,8 @@ const DANGER_TILES := 9.0
 const DANGER_ENEMIES := 2
 ## The camera leans this far from a raid towards the town, so both are seen.
 const LEAN := 140.0
+## A battle has pauses between two blows. It counts as going on this long.
+const FIGHT_SECONDS := 3.0
 ## A longer step than this between two looks is a loaded match: what is new in
 ## it is no news.
 const JUMP_SECONDS := 3.0
@@ -25,7 +28,8 @@ var notices := NoticeRules.new()
 
 ## {place: Vector2, at: game seconds}, one for each raid on villagers or buildings.
 var _hits: Array[Dictionary] = []
-## {key, place, count, where} of the raid in the notice row, or {}.
+## {key, rank, place, view, count, where, also} of the raid in the notice row,
+## or {}. `also` names a second place that is attacked now.
 var _raid: Dictionary = {}
 ## "hide", "work" or "", and the town whose bell it is (null: no bell rang).
 var _bell: String = ""
@@ -36,6 +40,7 @@ var _ticked_at: int = 0
 var _wake: float = INF
 var _age: int = 0
 var _played: float = 0.0
+var _fought_at: float = -INF
 
 
 func ready() -> void:
@@ -80,11 +85,14 @@ func tell(text: String) -> void:
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
+	if snapshot["fighting"]:
+		_fought_at = GameManager.game_time
 	var alarms: Array[Vector2] = []
 	for hit: Dictionary in _hits:
 		alarms.append(hit["place"])
 	snapshot["field"] = {"clock": SacredChip.clock(floorf(GameManager.game_time)), "sacred": _sacred(),
-		"raid": _raid, "bell": _bell, "bell_now": _bell_now, "news": _news, "alarms": alarms}
+		"raid": _raid, "bell": _bell, "bell_now": _bell_now, "news": _news, "alarms": alarms,
+		"fight": GameManager.game_time - _fought_at <= FIGHT_SECONDS}
 
 
 func tick() -> void:
@@ -108,11 +116,12 @@ func tick() -> void:
 	_played = GameManager.game_time
 	if loaded:
 		_hits.clear()
+		_fought_at = -INF
 		_wake = INF
 		_age = GameManager.get_player_age(0)
 	_watch_site()
 	_watch_age()
-	_news = notices.advance(passed, deck.snapshot.get("fighting", false), (deck.panel(&"notices") as NoticeLane).room())
+	_news = notices.advance(passed, deck.snapshot.get("field", {}).get("fight", false), (deck.panel(&"notices") as NoticeLane).room())
 
 
 ## Distance on the ground in tiles: the field is seen from an angle.
@@ -155,7 +164,7 @@ func _watch_site() -> void:
 func _watch_age() -> void:
 	var age: int = GameManager.get_player_age(0)
 	if age > _age and main.hud.get_node_or_null(AgeCeremony.NODE_NAME) == null:
-		tell("You reached the %s" % GameManager.get_age_name(age))
+		tell("You reached the %s!" % GameManager.get_age_name(age))
 	_age = age
 
 
@@ -173,27 +182,30 @@ func _note_hit(place: Vector2) -> void:
 ## The attack you do not see: on a town first, then on villagers elsewhere,
 ## then on soldiers. The one that is already shown stays while it goes on.
 func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
-	var best: Dictionary = {}
-	var look: LookRules = (orders.handlers[&"pad"] as PadOrders).look
-	var places: Array[Dictionary] = _hits.duplicate()
+	var shown: String = _raid.get("key", "")
+	var raids: Array[Dictionary] = []
+	for hit: Dictionary in _hits:
+		raids.append(_name_place(hit["place"], false))
 	for front: Dictionary in main._battlefield_feedback.fronts:
 		if GameManager.game_time - float(front["last_hit"]) <= RAID_SECONDS and main._battlefield_feedback._front_kind(front["target"]) == "BATTLE":
-			places.append({"place": front["position"], "soldiers": true})
-	for hit: Dictionary in places:
-		var place: Vector2 = hit["place"]
-		if look.is_seen(place):
-			continue
-		var raid: Dictionary = _name_place(place, hit.get("soldiers", false))
-		if raid["key"] != _raid.get("key", "") and not notices.is_rested(raid["key"]):
-			continue
-		if best.is_empty() or raid["rank"] < best["rank"] or raid["rank"] == best["rank"] and raid["key"] == _raid.get("key", ""):
-			best = raid
-	if not best.is_empty():
-		var count: int = 0
-		for enemy: UnitBase in enemies:
-			if tiles_between(enemy.global_position, best["place"]) <= RAID_TILES:
-				count += 1
-		best["count"] = "Attack" if count == 0 else ("1 enemy" if count == 1 else "%d enemies" % count)
+			raids.append(_name_place(front["position"], true))
+	raids = raids.filter(func(raid: Dictionary) -> bool: return not main._battlefield_feedback._is_on_screen(raid["place"]))
+	for raid: Dictionary in raids:
+		raid["enemies"] = enemies.filter(func(enemy: UnitBase) -> bool: return tiles_between(enemy.global_position, raid["place"]) <= RAID_TILES).size()
+	raids.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a["rank"] != b["rank"]:
+			return a["rank"] < b["rank"]
+		if a["key"] != b["key"]:
+			return a["key"] == shown or b["key"] != shown and a["key"] < b["key"]
+		return a["enemies"] > b["enemies"])
+	var fresh: int = raids.find_custom(func(raid: Dictionary) -> bool: return raid["key"] == shown or notices.is_rested(raid["key"]))
+	if fresh < 0:
+		return {}
+	var best: Dictionary = raids[fresh]
+	best["count"] = "Attack" if best["enemies"] == 0 else ("1 enemy" if best["enemies"] == 1 else "%d enemies" % best["enemies"])
+	var other: int = raids.find_custom(func(raid: Dictionary) -> bool: return raid["key"] != best["key"])
+	if other >= 0:
+		best["also"] = "also " + raids[other]["where"]
 	return best
 
 
@@ -202,7 +214,7 @@ func _name_place(place: Vector2, soldiers: bool) -> Dictionary:
 	var nearest: int = -1
 	for index: int in towns.size():
 		var far: float = tiles_between(towns[index].global_position, place)
-		if far <= TOWN_TILES and (nearest < 0 or far < tiles_between(towns[nearest].global_position, place)):
+		if far <= (RAID_TILES if soldiers else TOWN_TILES) and (nearest < 0 or far < tiles_between(towns[nearest].global_position, place)):
 			nearest = index
 	if nearest >= 0:
 		return {"key": "raid:%d" % towns[nearest].get_instance_id(), "rank": 0, "place": place, "where": "at " + town_name(nearest),

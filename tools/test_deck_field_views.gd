@@ -28,7 +28,10 @@ func _test_sorting() -> void:
 	for row: Array in [
 		["Enemy claimed Sacred. Enter the ring to contest.", NoticeRules.To.LANE, "They hold the Sacred Site"],
 		["Research complete: Loom", NoticeRules.To.LANE, "Loom is ready"],
-		["Enemy reached the Castle Age!", NoticeRules.To.LANE, "They reached the Castle Age"],
+		["Enemy reached the Castle Age!", NoticeRules.To.LANE, "They reached Age III"],
+		["Lost: House", NoticeRules.To.LANE, "House lost"],
+		["Town Bell active · use All clear", NoticeRules.To.LINE, "Tap Back to work first"],
+		["Tap: move · Hold: waypoint", NoticeRules.To.DROP, ""],
 		["Gold mine low · Tap to view next mine", NoticeRules.To.LANE, "Gold mine nearly empty"],
 		["Need 30 more wood", NoticeRules.To.LINE, "Need 30 more wood"],
 		["Order not sent · check connection", NoticeRules.To.LINE, "Order not sent. Check connection"],
@@ -50,7 +53,7 @@ func _test_order() -> void:
 	_expect(_texts(rules.advance(200, false, 2)) == ["You hold the Sacred Site", "Loom is ready"], "the two most important come first")
 	_expect(_texts(rules.advance(200, true, 2)) == ["You hold the Sacred Site"], "in a fight only Sacred news")
 	_expect(rules.advance(200, true, 0).is_empty(), "a raid and the bell leave no room")
-	for step: int in 60:
+	for step: int in 300:
 		rules.advance(500, true, 2)
 	_expect(_texts(rules.advance(200, false, 2)) == ["Loom is ready"], "after the fight the age and research are told, small news is old")
 	for step: int in 12:
@@ -62,6 +65,12 @@ func _test_order() -> void:
 		rules.advance(500, false, 2)
 	rules.offer("Loom is ready", "research", NoticeRules.AGE)
 	_expect(_texts(rules.advance(200, false, 2)) == ["Loom is ready"], "and again after 20 s")
+	rules.offer("You hold the Sacred Site", "sacred", NoticeRules.SACRED)
+	rules.advance(200, false, 2)
+	rules.offer("They hold the Sacred Site", "sacred", NoticeRules.SACRED)
+	_expect(_texts(rules.advance(200, false, 2)) == ["They hold the Sacred Site", "Loom is ready"], "two holders at once")
+	rules.offer("You hold the Sacred Site", "sacred", NoticeRules.SACRED)
+	_expect(_texts(rules.advance(200, false, 2)) == ["Loom is ready"], "the old holder stays because the new one was just told")
 	rules.forget("Loom is ready")
 	_expect(rules.advance(200, false, 2).is_empty(), "what is no longer true leaves at once")
 
@@ -92,7 +101,7 @@ func _test_views() -> void:
 	var sacred: Dictionary = {"phase": "holding", "owner": 1, "wake_remaining": 0.0, "remaining": 200.0, "total": 480.0, "clock_ticking": true}
 	for screen: Vector2 in SIZES:
 		deck.apply_layout(Rect2(Vector2.ZERO, screen))
-		for state: Array in [["raid and bell", {"raid": {"count": "14 enemies", "where": "at 2nd town"}, "bell": "hide", "news": news}, 2],
+		for state: Array in [["raid and bell", {"raid": {"count": "14 enemies", "where": "at 2nd town", "also": "also at your workers"}, "bell": "hide", "news": news}, 2],
 				["work", {"bell": "work", "news": news}, 2], ["news", {"news": news}, 2], ["raid", {"raid": {"count": "9 enemies", "where": "at your workers"}, "news": news}, 2]]:
 			var field: Dictionary = {"clock": "12:05", "sacred": sacred}
 			field.merge(state[1])
@@ -124,6 +133,9 @@ func _test_views() -> void:
 		_expect(map.is_inside(box.get_center()) and not map.is_inside(box.position + Vector2(8, 8)) and not map.world_at(box.position + Vector2(8, 8)).is_finite(), "the corners are not the map, %s" % screen)
 		_expect(not deck.owns_point(box.position + Vector2(8, 8)) and deck.owns_point(box.get_center()), "the corners take touches, %s" % screen)
 		_expect(deck.owns_point(Vector2(box.get_center().x, box.end.y + 5.0)), "6 units around the diamond belong to it, %s" % screen)
+		# A drop there lands on the nearest edge.
+		var beside: Vector2 = box.position + box.size * 0.25 - Vector2(box.size.y, box.size.x).normalized() * 5.0
+		_expect(deck.owns_point(beside) and map.world_at(beside).is_finite() and map.world_at(beside).distance_to(map.world_at(box.position + box.size * 0.26)) < 500.0, "a drop just beside the diamond is lost, %s" % screen)
 		for spot: Vector2 in [box.get_center(), box.get_center() + Vector2(20, 9), box.get_center() - Vector2(31, 5)]:
 			_expect((map.spot_of(map.world_at(spot)) + box.position).distance_to(spot) < 0.1, "a place on the map does not lead back, %s" % screen)
 		var up: Vector2 = map.world_at(box.get_center() - Vector2(0, 10)) - map.world_at(box.get_center())

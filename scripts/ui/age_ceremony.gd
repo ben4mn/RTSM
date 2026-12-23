@@ -16,7 +16,7 @@ static func play(hud: Node, age: int) -> void:
 	if hud == null or not hud.is_inside_tree():
 		return
 	var deck: ControlDeck = hud.get("deck") as ControlDeck
-	if deck != null and (deck.snapshot.get("fighting", false) or deck.card(&"field:raid").visible):
+	if deck != null and (deck.snapshot.get("field", {}).get("fight", false) or deck.card(&"field:raid").visible):
 		return  # It would hide the soldiers. FieldOrders tells it later.
 	var previous: Node = hud.get_node_or_null(NODE_NAME)
 	if previous != null:
@@ -33,6 +33,9 @@ static func play(hud: Node, age: int) -> void:
 	center.anchor_right = 1.0
 	center.anchor_top = 0.16
 	center.anchor_bottom = 0.52
+	if deck != null:
+		center.anchor_top = 0.0
+		center.offset_top = (deck.geometry["notices"] as Rect2).end.y
 	root.add_child(center)
 
 	var panel := PanelContainer.new()

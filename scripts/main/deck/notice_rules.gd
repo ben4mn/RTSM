@@ -15,8 +15,9 @@ const OTHER := 5
 const QUIET_MSEC := 20000
 ## How long one piece of news is on the screen.
 const SHOW_MSEC := 5000
-## How long it may wait for room, or for the end of a fight.
-const WAIT_MSEC: Dictionary[int, int] = {SACRED: 12000, AGE: 40000, OTHER: 10000}
+## How long it may wait for room. A new age and research also wait for the end
+## of a fight, however long it is.
+const WAIT_MSEC: Dictionary[int, int] = {SACRED: 12000, AGE: 20000, OTHER: 10000}
 
 ## [how the old text begins ("*" in front: a part of it), where it goes, the
 ## new text ("" keeps it, "%" is the rest of the old one), rank, picture].
@@ -32,8 +33,11 @@ const TABLE: Array[Array] = [
 	["Sacred Site wakes", To.LANE, "", SACRED, "sacred"],
 	["Sacred Site is awake", To.LANE, "", SACRED, "sacred"],
 	["Research complete: ", To.LANE, "% is ready", AGE, "research"],
-	["You reached", To.LANE, "", AGE, "age_up"],
-	["Enemy reached the ", To.LANE, "They reached the %", AGE, "age_up"],
+	["You reached the Feudal", To.LANE, "You reached Age II", AGE, "age_up"],
+	["You reached the Castle", To.LANE, "You reached Age III", AGE, "age_up"],
+	["Enemy reached the Feudal", To.LANE, "They reached Age II", AGE, "age_up"],
+	["Enemy reached the Castle", To.LANE, "They reached Age III", AGE, "age_up"],
+	["Lost: ", To.LANE, "% lost", AGE, "attack"],
 	["Shrine taken", To.LANE, "Shrine taken", OTHER, "gold"],
 	["Rival took a shrine", To.LANE, "They took a shrine", OTHER, "gold"],
 	["Gold mine low", To.LANE, "Gold mine nearly empty", OTHER, "gold"],
@@ -65,12 +69,21 @@ const TABLE: Array[Array] = [
 	["Holding only", To.DROP],
 	["Camp site found", To.DROP],
 	["Waypoint added", To.DROP],
+	["Tap: move", To.DROP],
 	["Command mode", To.DROP],
 	["Stance: ", To.DROP],
+	["Town Bell active", To.LINE, "Tap Back to work first"],
 	["Town bell", To.LINE, "Villagers run inside"],
 	["All clear", To.LINE, "They go back to work"],
 	["Opening complete", To.LINE, "You know the basics. More lessons are in Pause."],
-	["Advancing to ", To.LINE, "On the way to the %"],
+	["Advancing to Feudal", To.LINE, "On the way to Age II"],
+	["Advancing to Castle", To.LINE, "On the way to Age III"],
+	# Lessons of the old buttons, and those too long for the line.
+	["Every building has research", To.LINE, "Upgrades are behind Age up. Try Loom first."],
+	["Villagers repair", To.LINE, "Tap a villager, then a damaged building to repair it"],
+	["Hold the central Sacred", To.LINE, "To win, hold the Sacred Site or destroy their Town Center"],
+	["Destroy the enemy Town Center to win", To.LINE, "Destroy their Town Center to win"],
+	["Maximum population", To.LINE, "This match allows no more people"],
 ]
 
 ## {key, text, icon, rank, came, shown (msec on the screen so far)}
@@ -104,6 +117,9 @@ static func plain(text: String) -> String:
 
 
 func offer(text: String, icon: String, rank: int) -> void:
+	# The site has one state: what was said about it before is no longer true.
+	if rank == SACRED:
+		_news = _news.filter(func(entry: Dictionary) -> bool: return entry["rank"] != SACRED or entry["key"] == text)
 	for entry: Dictionary in _news:
 		if entry["key"] == text:
 			return
@@ -134,6 +150,10 @@ func advance(msec: int, fighting: bool, room: int) -> Array[Dictionary]:
 	for entry: Dictionary in _on_screen:
 		entry["shown"] += msec
 		_seen[entry["key"]] = _now
+	if fighting:
+		for entry: Dictionary in _news:
+			if entry["rank"] == AGE:
+				entry["came"] += msec
 	_news = _news.filter(func(entry: Dictionary) -> bool:
 		if entry["shown"] >= SHOW_MSEC:
 			return false
