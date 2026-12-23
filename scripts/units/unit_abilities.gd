@@ -172,10 +172,6 @@ static func _describe_charge(bonus: int, rest: float) -> String:
 	return "Charge: on your order they gallop in, and the first hit deals +%d damage. Then they rest for %d s. A raised pennon means rested." % [bonus, int(round(rest))]
 
 
-static func card_line(unit_type: int, player_id: int) -> String:
-	return describe(kind_of(unit_type, player_id), player_id, unit_type)
-
-
 static func describe_for_civilization(civilization: int) -> String:
 	## Picker copy, before any match exists: the base numbers.
 	for unit_type: int in CivilizationData.DEFINITIONS[CivilizationData.normalize(civilization)]["unit_overrides"]:

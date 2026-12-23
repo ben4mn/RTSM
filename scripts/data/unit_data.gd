@@ -310,13 +310,6 @@ static func get_unit_counter_name(unit_type: int, player_id: int = -1) -> String
 	return str(UNITS.get(unit_type, {}).get("counter_name", ""))
 
 
-static func get_unit_counter_description(unit_type: int, player_id: int = -1) -> String:
-	if unit_type == UnitType.SCOUT:
-		return "Unarmed · wide vision"
-	var counter_name: String = get_unit_counter_name(unit_type, player_id)
-	return "Beats %s" % counter_name if not counter_name.is_empty() else ""
-
-
 ## What this unit is good and bad against, in one line. The names are those of
 ## the rival `player_id` faces; without a player, the plain ones.
 static func get_matchup_line(unit_type: int, player_id: int = -1) -> String:

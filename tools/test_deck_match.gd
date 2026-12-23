@@ -1,5 +1,5 @@
 extends "res://tools/deck_fixture.gd"
-## The deck in a real match: what replaces the old interface, the main pad,
+## The deck in a real match: its panels, the main pad,
 ## and two fingers working on the map and on cards at the same time.
 
 ## Open ground on the screen, away from everything one can tap.
@@ -16,7 +16,7 @@ func _init() -> void:
 func run_cases() -> void:
 	case_name = "deck_match"
 	_hud = main.hud
-	_test_old_interface_is_gone()
+	_test_panels_in_place()
 	_test_every_touch_has_an_owner()
 	_test_strip()
 	await _test_look()
@@ -27,31 +27,11 @@ func run_cases() -> void:
 	await _test_pause()
 	await _test_drag_called_off()
 	_measure()
-	main.free()
-	await get_tree().process_frame
-
-	ProjectSettings.set_setting(HudDeck.SETTING, false)
-	await boot()
-	_hud = main.hud
-	expect(deck == null and _hud.get_node_or_null("Root/ControlDeck") == null, "the setting must turn the deck off")
-	expect((_hud.get("top_bar") as Control).is_visible_in_tree() and (_hud.get("build_menu_button") as Control).is_visible_in_tree()
-		and (_hud.get("_strategy_overview").get("rail") as Control).is_visible_in_tree(), "the old interface must come back")
-	ProjectSettings.set_setting(HudDeck.SETTING, true)
 
 
-func _test_old_interface_is_gone() -> void:
-	for field: String in HudDeck.REPLACED:
-		var widget: Control = _hud.get(field)
-		if widget != null:
-			widget.show()
-			expect(not widget.is_visible_in_tree(), "%s is back" % field)
-	_hud.apply_mobile_layout(Vector2(844, 390), Rect2(0, 0, 844, 390))
-	expect(not (_hud.get_node("Root/GameControlButtons") as Control).is_visible_in_tree(), "the old pause button is back")
+func _test_panels_in_place() -> void:
 	for panel: Array in [[&"minimap", "minimap"], [&"clock", "pause"], [&"sacred", "sacred"], [&"notices", "notices"]]:
 		expect(deck.panel(panel[0]).get_global_rect().is_equal_approx(deck.geometry[panel[1]]), "%s left its place" % panel[0])
-	expect(not (_hud.get("top_bar") as Control).is_visible_in_tree(), "the old top bar is back")
-	expect(not (_hud.get("build_menu_button") as Control).is_visible_in_tree(), "the old Build button is back")
-	expect(not (_hud.get("_strategy_overview").get("rail") as Control).is_visible_in_tree(), "the old rail is back")
 
 
 ## Every point of the screen belongs to a card or panel one can see, or to the map.
@@ -202,15 +182,6 @@ func _test_back_guard() -> void:
 	await wait(0.45)
 	tap(&"pad:back")
 	expect(picked.call() == 0, "X must unpick once it has said so for a while")
-	main.call("_on_building_selected_for_placement", BuildingData.BuildingType.HOUSE)
-	main.deck_orders.refresh()
-	expect(main.get("_placement_active") and card(&"pad:back").caption == "Cancel", "X must offer to cancel the building in hand")
-	tap(&"pad:train")
-	expect(card(&"pad:back").caption == "Close", "over a bar X says Close")
-	tap(&"pad:back")
-	expect(deck.bar_name == &"" and main.get("_placement_active"), "and then closes the bar, not the building in hand")
-	main.deck_orders.back()
-	expect(not main.get("_placement_active"), "then X puts the building away")
 
 
 func _test_two_fingers() -> void:

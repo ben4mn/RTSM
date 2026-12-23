@@ -411,7 +411,6 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	if extensions != null:
 		extensions.apply_snapshot(snapshot.get("ext"))
 	main._refresh_sacred_site_status()
-	main._update_population_display()
 	if not _camera_initialized and is_instance_valid(main._player_town_center):
 		_camera_initialized = true
 		game_map.camera.position = main._get_initial_camera_focus(main._player_town_center.global_position)

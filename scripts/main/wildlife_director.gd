@@ -31,7 +31,6 @@ var _clock: float = 0.0
 var _home_retry: Dictionary = {}
 var _boar_warned_at: Dictionary = {}
 var _last_claim_toast: float = -100.0
-var _ping_layer: Control = null
 
 
 # --- Setup ----------------------------------------------------------------------
@@ -152,10 +151,6 @@ func get_owned_nodes(player_id: int) -> Array[WildlifeNode]:
 		if is_instance_valid(node) and node.remaining > 0 and node.kind == WildlifeData.SHEEP and node.owner_id == player_id:
 			result.append(node)
 	return result
-
-
-func is_walk_home_enabled(player_id: int) -> bool:
-	return player_id >= 0 and player_id < walk_home.size() and walk_home[player_id]
 
 
 func set_walk_home(player_id: int, enabled: bool) -> void:
@@ -551,40 +546,6 @@ static func assign_opening_villagers(match_main: Node, villagers: Array) -> bool
 	return assigned
 
 
-## The selection card for an animal, built from the stock resource card.
-static func show_selection(hud: Node, node: WildlifeNode) -> void:
-	var percent: int = int(float(node.remaining) / float(maxi(1, node.total_amount)) * 100.0)
-	hud.call("show_resource_info", "Food", node.remaining, node.total_amount, percent)
-	var title: String = node.get_display_name()
-	if node.kind == WildlifeData.SHEEP and node.phase == WildlifeNode.Phase.ALIVE:
-		title = "Your Sheep" if node.owner_id == 0 else ("Rival Sheep" if node.owner_id == 1 else "Stray Sheep")
-	hud.set("_selection_full_name", title)
-	var name_label: Label = hud.get("selection_name") as Label
-	if name_label != null:
-		name_label.text = title
-	var portrait: String = node.get_presentation_texture_path()
-	if ResourceLoader.exists(portrait):
-		hud.set("_selection_portrait", load(portrait))
-	var details: String = "%d / %d food" % [node.remaining, node.total_amount]
-	if node.is_fighting():
-		details = "HP %d / %d · %d food\nDangerous: lure it to your Town Center" % [ceili(node.hp), int(node.max_hp), node.remaining]
-		if hud.has_method("_set_selection_meter"):
-			hud.call("_set_selection_meter", node.hp, node.max_hp, "HP %d" % ceili(node.hp), "Boar health: %d / %d" % [ceili(node.hp), int(node.max_hp)])
-	elif node.phase == WildlifeNode.Phase.CARCASS:
-		details += "\nSpoils while nobody gathers it"
-	elif node.kind == WildlifeData.SHEEP and node.owner_id == 0:
-		var leader: UnitBase = node.get_leader()
-		if leader != null:
-			details += "\nFollowing your %s home" % ("Scout" if leader.unit_type == UnitData.UnitType.SCOUT else ("villager" if leader is Villager else "troops"))
-		elif node.is_following():
-			details += "\nFollowing you home"
-		else:
-			details += "\nTap ground to herd"
-	var details_label: Label = hud.get("selection_details") as Label
-	if details_label != null:
-		details_label.text = details
-
-
 # --- Presentation (local player only) -------------------------------------------------
 
 func _local_hud() -> Node:
@@ -625,7 +586,6 @@ func _present_claim(sheep: WildlifeNode, previous_owner: int, new_owner: int) ->
 		VFX.gather_indicator(get_tree(), sheep.global_position)
 	else:
 		hud.call("show_notification", "A rival scout stole your sheep", KingdomTheme.RUST, 4.0, jump)
-	_ping(sheep.global_position, new_owner == 0)
 
 
 func _on_enraged(boar: WildlifeNode, target: Node2D) -> void:
@@ -663,50 +623,6 @@ func _present_felled(boar: WildlifeNode, by_local_player: bool) -> void:
 	var hud: Node = _local_hud()
 	if hud != null and by_local_player:
 		hud.call("show_notification", "Boar felled · %d food" % boar.remaining, Color(0.95, 0.86, 0.55), 4.0)
-
-
-## A short ring on the minimap; no permanent HUD element is added.
-func _ping(world_position: Vector2, friendly: bool) -> void:
-	var hud: Node = _local_hud()
-	if hud == null:
-		return
-	var rect: Control = hud.get("minimap_rect") as Control
-	if rect == null:
-		return
-	if not is_instance_valid(_ping_layer):
-		_ping_layer = MinimapPings.new()
-		_ping_layer.name = "WildlifePings"
-		_ping_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_ping_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-		rect.add_child(_ping_layer)
-	var tile: Vector2i = game_map.world_to_tile(world_position)
-	(_ping_layer as MinimapPings).add(Vector2(float(tile.x) / MapData.MAP_WIDTH, float(tile.y) / MapData.MAP_HEIGHT), Color("f3e7b0") if friendly else Color("e58a6a"))
-
-
-class MinimapPings extends Control:
-	var _pings: Array[Dictionary] = []
-
-	func add(normalized: Vector2, color: Color) -> void:
-		_pings.append({"at": normalized, "color": color, "age": 0.0})
-		set_process(true)
-		queue_redraw()
-
-	func _process(delta: float) -> void:
-		for index: int in range(_pings.size() - 1, -1, -1):
-			_pings[index].age = float(_pings[index].age) + delta
-			if float(_pings[index].age) > 2.4:
-				_pings.remove_at(index)
-		if _pings.is_empty():
-			set_process(false)
-		queue_redraw()
-
-	func _draw() -> void:
-		for ping: Dictionary in _pings:
-			var point: Vector2 = (ping.at as Vector2) * size
-			var phase: float = fposmod(float(ping.age), 0.8) / 0.8
-			var fade: float = 1.0 - clampf(float(ping.age) / 2.4, 0.0, 1.0)
-			draw_arc(point, 3.0 + phase * 9.0, 0.0, TAU, 20, Color(ping.color as Color, fade * (1.0 - phase * 0.6)), 1.6, true)
-			draw_circle(point, 2.0, Color(ping.color as Color, fade))
 
 
 # --- Town Center context action --------------------------------------------------------

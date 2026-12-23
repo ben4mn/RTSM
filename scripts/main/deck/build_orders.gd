@@ -406,7 +406,6 @@ func _start_site(type: int, tile: Vector2i, builders: Array[Villager], hands: Ar
 		worker.command_build(site)
 	main._supersede_worker_orders(0, hands)
 	_moves().seal_orders(before)
-	main.hud.set_last_built_type(type)
 	var key: StringName = _undo_key(site)
 	_site_crews[key] = before
 	var middle: Vector2 = sites.center_of(type, tile)

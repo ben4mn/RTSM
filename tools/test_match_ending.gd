@@ -45,11 +45,8 @@ func _town_center_win() -> void:
 	GameManager.game_time = 200.0
 	Engine.time_scale = 2.0
 	var bank: Dictionary = ResourceManager.get_all_resources(0).duplicate()
-	main._on_building_selected_for_placement(BuildingData.BuildingType.HOUSE)
-	_expect(main._building_placement.active, "no House preview to begin with")
 	rival.take_damage(1000000.0)
 	var ending: Node = main.get_node("MatchEnding")
-	_expect(not main._building_placement.active and not main._building_placement.visible and main._building_placement._ghost_sprite == null, "the House preview stays over the ending")
 	_expect(get_tree().paused and GameManager.current_state == GameManager.GameState.GAME_OVER, "the result was not final at once")
 	_expect(ending._title.text == "Victory" and _line(ending) == "The Mongol Town Center has fallen", "wrong words: " + _line(ending))
 	_expect(SoloSave.SLOTS.is_empty() or FileAccess.file_exists(main.SOLO_RECORDS.file_path()), "the record waits for the card")
