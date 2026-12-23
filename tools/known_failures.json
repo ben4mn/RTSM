@@ -1,0 +1,230 @@
+{
+ "test_ai_assembly_2026_10_23": {
+  "reason": "ERROR: [FAIL] ai_assembly_2026_10_23: ordinary opening bank pays for five Warriors"
+ },
+ "test_ai_construction_timing": {
+  "reason": "ERROR: [FAIL] ai_construction_timing: one Villager reaches half progress at half build time (expected 0.500, got 1.000)"
+ },
+ "test_ai_economy_recovery": {
+  "reason": "ERROR: [FAIL] ai_economy_recovery: Medium Feudal reserve activates at t55 to fund paid infrastructure"
+ },
+ "test_ai_recovery_composition": {
+  "reason": "ERROR: [FAIL] ai_recovery_composition: six idle survivors receive replacement food plus one real wood job in the same decision"
+ },
+ "test_ai_resource_deficit_search": {
+  "reason": "[FAIL] ai_resource_deficit_search {\"criteria_failures\":[\"one empty worker searches for missing Wood while another remains productive\",\"one active deficit search leaves the second worker on safe visibl"
+ },
+ "test_ai_trade_sustained": {
+  "reason": "{\"checks\":1,\"failures\":[\"support infrastructure is built by paid Main construction\"],\"scope\":\"controlled funded Castle economy with finite gold absent; paid support setup, then full _on_decision_tick "
+ },
+ "test_army_recruit": {
+  "reason": "ERROR: [FAIL] army_recruit: 844x390-scale1.000-plain: empty recruitment must expose affordable Barracks cost"
+ },
+ "test_army_selection_readability": {
+  "reason": "ERROR: [FAIL] army_selection_readability: 1280x800-100-ordinary: archer complete line at96px minimum: Attacking width=51.0 available=1.0"
+ },
+ "test_attack_march_status": {
+  "reason": "ERROR: [FAIL] attack_march_status: 844x390-85 complete march line fits96px: Marching"
+ },
+ "test_build_menu_age_ownership": {
+  "reason": "ERROR: [FAIL] build_menu_age_ownership: resource changes refresh an unchanged recommendation"
+ },
+ "test_build_menu_mobile_layout": {
+  "reason": "ERROR: [FAIL] build_menu_mobile_layout: narrow Castle row must scroll to its actual last Blacksmith card"
+ },
+ "test_building_character_presentation": {
+  "reason": "ERROR: [FAIL] building_character: Town Center canonical source ground anchor"
+ },
+ "test_building_perimeter_work": {
+  "reason": "ERROR: [FAIL] building_perimeter_work: paid Farm placement at(14, 78) failed: Cannot place here: Animal in the way."
+ },
+ "test_civilization_art": {
+  "reason": "ERROR: [FAIL] civilization_art: signature keeps shared world scale and ground offset"
+ },
+ "test_combat_progression_matrix": {
+  "reason": "ERROR: [FAIL] combat_progression_matrix: owned active Blacksmith accepts forging at age 1"
+ },
+ "test_command_icons": {
+  "reason": "ERROR: [FAIL] command_icons: decoration changed caller's vertical alignment"
+ },
+ "test_compact_ai_policy": {
+  "reason": "ERROR: [FAIL] compact_ai_policy: both players receive selected budget 20"
+ },
+ "test_compact_human_siege": {
+  "reason": "ERROR: [FAIL] compact_human_siege: 20-pop legal Workshop enables explicit Place"
+ },
+ "test_company_building_art": {
+  "reason": "ERROR: [FAIL] company_building_art: Town Center uses imported SVG"
+ },
+ "test_company_building_replica": {
+  "reason": "ERROR: [FAIL] company_building_replica: All ten Company families retain neutral materials, including Farm and Tower"
+ },
+ "test_company_industry": {
+  "reason": "ERROR: [FAIL] company_industry: seeded opening should have four human workers"
+ },
+ "test_company_mounted_art": {
+  "reason": "ERROR: [FAIL] company_mounted_art: villager unchanged scale"
+ },
+ "test_company_scout_art": {
+  "reason": "ERROR: [FAIL] company_scout_art: live Scout preserves the canvas"
+ },
+ "test_company_specialist_buildings": {
+  "reason": "ERROR: [FAIL] company_specialist_buildings: seeded opening should have four human workers"
+ },
+ "test_company_unit_art": {
+  "reason": "ERROR: [FAIL] company_unit_art: Builder retains128px canvas"
+ },
+ "test_easy_learning_pressure": {
+  "reason": "ERROR: 20-pop Easy threshold fits its actual pressure squad at 481s"
+ },
+ "test_economy_resilience": {
+  "reason": "ERROR: Must be an ancestor of the control."
+ },
+ "test_farm_command_integration": {
+  "reason": "ERROR: [FAIL] farm_command_integration: Main placement charges the normal75 Wood"
+ },
+ "test_farm_depletion_feedback": {
+  "reason": "ERROR: [FAIL] farm_depletion_feedback: selected Farm exposes permanent food immediately"
+ },
+ "test_field_network": {
+  "reason": "ERROR: [FAIL] field_network: seat 0: worker traveling to gather"
+ },
+ "test_food_plus_starts_farm": {
+  "reason": "ERROR: [FAIL] food_plus_starts_farm: wood with nothing in sight says so briefly: { \"worker\": Villager:<Area2D#287494377172>, \"remembered\": true }"
+ },
+ "test_foundation_builder_feedback": {
+  "reason": "ERROR: [FAIL] foundation_builder_feedback: 844x390-standard: enroute caption does not fit the compact 88px building column (text 62.00, column 1.00)"
+ },
+ "test_guided_optional_actions": {
+  "reason": "SCRIPT ERROR: Invalid access to property or key 'gold' on a base object of type 'Dictionary'."
+ },
+ "test_hold_center_occlusion": {
+  "reason": "ERROR: [FAIL] hold_center_occlusion: 844x390-scale1.000-full held Train Center does not spend or queue"
+ },
+ "test_hud_secondary_surfaces": {
+  "reason": "ERROR: [FAIL] hud_secondary_surfaces: (844, 390) 1.000 notch=false Stable purpose must name its owner's actual troops with the correct plural"
+ },
+ "test_human_construction_assignment": {
+  "reason": "ERROR: [FAIL] human_construction_assignment: seeded opening should have four human workers"
+ },
+ "test_large_army_objectives": {
+  "reason": "ERROR: [FAIL] large_army_objectives: mode0 difficulty1 fighters20 75 percent commits without blocking surplus"
+ },
+ "test_map_archetypes": {
+  "reason": "ERROR: [FAIL] map_archetypes: map contract includes richer berry groves"
+ },
+ "test_map_homesteads": {
+  "reason": "[FAIL] map_homesteads: 42685 checks across9 maps; reportres://output/map-homesteads.json"
+ },
+ "test_map_opening_fairness": {
+  "reason": "ERROR: [FAIL] map_opening_fairness: seed 0 finite expansion stocks are present and reflected"
+ },
+ "test_map_selection": {
+  "reason": "SCRIPT ERROR: Out of bounds get index '3' (on base: 'Array[Control]')"
+ },
+ "test_map_style_menu": {
+  "reason": "timeout"
+ },
+ "test_match_endings:defeat_restart": {
+  "reason": "ERROR: [FAIL] match_ending_defeat_restart: initial match: starting population or reservations did not reset"
+ },
+ "test_match_endings:elimination_menu": {
+  "reason": "ERROR: [FAIL] match_ending_elimination_menu: initial match: starting population or reservations did not reset"
+ },
+ "test_match_endings:pause_quit": {
+  "reason": "timeout"
+ },
+ "test_match_endings:victory_menu": {
+  "reason": "ERROR: [FAIL] match_ending_victory_menu: initial match: starting population or reservations did not reset"
+ },
+ "test_match_hud_pointer_input": {
+  "reason": "timeout"
+ },
+ "test_menu_match_transition": {
+  "reason": "timeout"
+ },
+ "test_menu_mode_reflow": {
+  "reason": "ERROR: [FAIL] menu_mode_reflow: (1280, 720) shell=0.0 direct=true initial online Create room inside [P: (692.0, 124.0), S: (544.0, 0.0)]: [P: (692.0, 177.0), S: (536.0, 48.0)]"
+ },
+ "test_menu_update_safety": {
+  "reason": "ERROR: [FAIL] menu_update_safety: idle: options restore launch-page focus"
+ },
+ "test_mobile_hold_journey": {
+  "reason": "ERROR: [FAIL] mobile_hold_journey: 844x390-scale1.000-ordinary: Train inspect spent resources"
+ },
+ "test_mobile_hud_composition": {
+  "reason": "ERROR: [FAIL] mobile_hud_composition: (667, 375) scale1.000 notchfalse target outside safe: IdleVillagerButton"
+ },
+ "test_mobile_iteration_readability": {
+  "reason": "SCRIPT ERROR: Out of bounds get index '6' (on base: 'Dictionary')"
+ },
+ "test_mobile_production_feedback": {
+  "reason": "SCRIPT ERROR: Cannot call method 'get_global_rect' on a null value."
+ },
+ "test_mouse_right_after_emulated_touch": {
+  "reason": "ERROR: [FAIL] mouse_right_after_emulated_touch: (844, 390) scale1.000 immediate native right was lost after emulated left selection"
+ },
+ "test_moving_target_pursuit": {
+  "reason": "ERROR: [FAIL] moving_target_pursuit: pursuer connects after naturally closing the initial gap"
+ },
+ "test_network_resource_rally": {
+  "reason": "ERROR: one exact100F debit"
+ },
+ "test_paid_builder_cargo_return": {
+  "reason": "ERROR: [FAIL] paid_builder_cargo_return: return: old cargo must deposit exactly once under its original type"
+ },
+ "test_paid_proactive_worker_raid": {
+  "reason": "ERROR: Lambda capture at index 1 was freed. Passed \"null\" instead."
+ },
+ "test_paid_worker_recovery": {
+  "reason": "ERROR: Lambda capture at index 1 was freed. Passed \"null\" instead."
+ },
+ "test_queued_destinations": {
+  "reason": "ERROR: [FAIL] queued_destinations: deposit_move: accepted original gather job"
+ },
+ "test_quick_skirmish_rules": {
+  "reason": "ERROR: Can't take value from empty array."
+ },
+ "test_recruitment_availability": {
+  "reason": "ERROR: [FAIL] recruitment_availability: resource-blocked Scout remains tappable with a compact shortage"
+ },
+ "test_repeat_production": {
+  "reason": "SCRIPT ERROR: Invalid access to property or key 'button_pressed' on a base object of type 'Nil'."
+ },
+ "test_sacred_site_profiles": {
+  "reason": "timeout"
+ },
+ "test_selected_builder": {
+  "reason": "ERROR: [FAIL] selected_builder: a House should house 10 (one body per unit)"
+ },
+ "test_selection_dock_geometry": {
+  "reason": "ERROR: [FAIL] selection_dock_geometry: (844, 390) scale 1.00 notch false empty Queue remains visible"
+ },
+ "test_selection_state_clarity": {
+  "reason": "ERROR: [FAIL] selection_state_clarity: 1100x700-scale100-ordinary: worker complete text: Returning Wood"
+ },
+ "test_selection_transaction": {
+  "reason": "ERROR: [FAIL] selection_transaction:  select all emits once including own workers/scout"
+ },
+ "test_starting_scouts": {
+  "reason": "ERROR: [FAIL] starting_scouts: solo map=0 civ=0 mode=0 two workers plus one Scout for owner 0"
+ },
+ "test_strategy_idle_attention": {
+  "reason": "ERROR: [FAIL] strategy_idle_attention: 844x390-scale1.000-ordinary: regression requires staffed wood"
+ },
+ "test_strategy_selection_death": {
+  "reason": "ERROR: [FAIL] strategy_selection_death: 844x390-scale1.000-ordinary: unreachable action ClearAndStop"
+ },
+ "test_technology_information": {
+  "reason": "timeout"
+ },
+ "test_ux_redesign_journey": {
+  "reason": "ERROR: [FAIL] ux_redesign_journey: 844x390-scale1.000-ordinary: required Button missing"
+ },
+ "test_worker_status_feedback": {
+  "reason": "ERROR: [FAIL] worker_status_feedback: (844, 390)/1.000 default rally cue line clipped: Tap resource"
+ },
+ "test_world_proportions": {
+  "reason": "SCRIPT ERROR: Out of bounds get index '11' (on base: 'Dictionary')"
+ }
+}
