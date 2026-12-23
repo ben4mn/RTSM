@@ -74,7 +74,7 @@ func _run() -> void:
 					await _center(worker.global_position)
 					_overlay.call("_process",0.11)
 					var echo: Sprite2D = worker.get_node_or_null("OccludedUnitEcho")
-					_expect(echo!=null and echo.visible,occluder+" silhouette visible")
+					_expect((echo!=null and echo.visible)==(occluder!="enemy"),occluder+" silhouette")
 					for band: Vector2 in [Vector2(0.12,0.35),Vector2(0.40,0.65)]:
 						_selection.deselect_all()
 						var point: Vector2 = _opaque_point(worker.get("_sprite"),band)
