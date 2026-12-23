@@ -31,6 +31,7 @@ func refresh(snapshot: Dictionary) -> void:
 	var idle: int = snapshot.get("idle", 0)
 	cards[&"town:idle"].visible = idle > 0 and soldiers == 0
 	cards[&"town:idle"].badge = str(idle)
+	cards[&"pad:train"].dot = int((snapshot.get("town", {}) as Dictionary).get("idle_centers", 0)) > 0
 	var back: DeckCard = cards[&"pad:back"]
 	back.visible = deck.bar_name != &"" or bool(snapshot.get("placing", false)) or int(picked.get("count", 0)) > 0
 	back.caption = "Close" if deck.bar_name != &"" else ("Cancel" if snapshot.get("placing", false) else "Unpick")

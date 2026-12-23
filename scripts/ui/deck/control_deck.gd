@@ -252,7 +252,8 @@ func describe() -> Array:
 			rows.append({"id": String(id), "rect": [rect.position.x, rect.position.y, rect.size.x, rect.size.y],
 				"state": {"look": DeckCard.Look.keys()[one.look].to_lower(), "caption": one.caption, "note": one.note,
 					"badge": one.badge, "star": one.star, "progress": one.progress, "held": one.is_held(),
-					"armed": one.is_armed(), "inert": one.inert, "pointed": one.pointed, "cost": one.cost, "missing": one.missing.keys()}})
+					"armed": one.is_armed(), "inert": one.inert, "pointed": one.pointed, "cost": one.cost, "missing": one.missing.keys(),
+					"need": one.need, "plus": one.plus, "dot": one.dot, "short": one.short, "falling": one.falling, "ring": one.ring, "crew": one.crew}})
 	return rows
 
 
@@ -281,7 +282,9 @@ func _route(id: StringName, args: Dictionary) -> void:
 		if args["kind"] == &"drag_move":
 			args["over_deck"] = true
 		else:
+			# With this a handler can tell a drop on another card from a lost finger.
 			args["kind"] = &"drag_cancel"
+			args["over_deck"] = true
 	for bar: StringName in _openers:
 		if _openers[bar] == id:
 			if args["kind"] == &"tap":

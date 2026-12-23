@@ -1,8 +1,170 @@
 class_name UpgradesBar
 extends DeckBar
-## The next age and the upgrades. Orders go to `upgrades:*`.
+## The next age, then what can be researched, each named by its effect.
+## Orders go to `upgrades:*`. Two rows; when they do not fit, they slide
+## sideways and a cut card shows that there is more.
+
+const ROWS := 2
+## The next age takes this many places of both rows.
+const AGE_COLUMNS := 2
+## How much of the cut card one sees.
+const PEEK := 0.45
+## Badges stand a little above their card.
+const HEADROOM := 6.0
+const SETTLE_MSEC := 200
+
+var _window: Control
+var _sheet: Control
+## Upgrade ids in the order shown.
+var _shown: Array[StringName] = []
+var _places: Dictionary = {}
+var _with_age: bool = true
+var _slide: float = 0.0
+var _slide_limit: float = 0.0
+var _finger_x: float = 0.0
+var _bar_finger: int = DeckCard.NO_FINGER
+var _line: String = ""
 
 
 func build() -> void:
-	add_card(&"upgrades:age", {"caption": "Age Up", "icon": CommandIcons.get_icon("age_up"), "look": DeckCard.Look.GREY})
-	rows = [[&"upgrades:age"]]
+	_window = Control.new()
+	_window.name = "Window"
+	_window.clip_contents = true
+	_window.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_window)
+	_sheet = Control.new()
+	_sheet.name = "Sheet"
+	_sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_window.add_child(_sheet)
+	add_card(&"upgrades:age", {"layout": DeckCard.Layout.TEXT})
+	for definition: Dictionary in TechData.RESEARCH_DEFS:
+		var card: DeckCard = add_card(StringName("upgrades:" + str(definition["id"])), {"layout": DeckCard.Layout.TEXT, "draggable": true, "slides": true})
+		card.acted.disconnect(order.emit)
+		card.acted.connect(_on_card)
+		card.reparent(_sheet, false)
+		card.hide()
+
+
+func layout(geo: Dictionary) -> void:
+	var columns: int = geo["columns"]
+	var counts: Array[int] = [columns, columns]
+	_places = DeckGeometry.bar(geo, counts)
+	place(_places["area"])
+	line_rect = _places["line"]
+	_arrange()
+
+
+func refresh(snapshot: Dictionary) -> void:
+	var upgrades: Dictionary = snapshot.get("upgrades", {})
+	var age: Dictionary = upgrades.get("age", {})
+	_refresh_age(age)
+	var shown: Array[StringName] = []
+	for row: Dictionary in upgrades.get("rows", []):
+		var id := StringName("upgrades:" + str(row["id"]))
+		shown.append(id)
+		var card: DeckCard = cards[id]
+		card.caption = row["who"]
+		card.note = row["effect"]
+		card.cost = row["cost"]
+		card.missing = row["missing"]
+		card.need = row["need"]
+		card.progress = row["progress"]
+		card.look = DeckCard.Look.GREY if row["need"] != "" else DeckCard.Look.NORMAL
+		card.accessibility_name = "%s %s" % [row["who"], row["effect"]]
+	if shown != _shown or _with_age == age.get("last", false):
+		# A thumb on its way down must not buy the card that has just moved in.
+		if is_visible_in_tree() and not _shown.is_empty():
+			ignore_presses(SETTLE_MSEC)
+		_shown = shown
+		_with_age = not age.get("last", false)
+		_arrange()
+	_line = "Everything is researched" if shown.is_empty() and not _with_age and not upgrades.is_empty() and bool(is_visible_in_tree()) else ""
+
+
+func line_text() -> String:
+	return _line
+
+
+func _refresh_age(age: Dictionary) -> void:
+	var card: DeckCard = cards[&"upgrades:age"]
+	card.visible = not age.is_empty() and not age.get("last", false)
+	if not card.visible:
+		return
+	var running: bool = age["progress"] >= 0.0
+	card.caption = age["name"]
+	card.note = age["brings"]
+	card.cost = {} if running else age["cost"]
+	card.missing = age["missing"]
+	card.need = "Ready in %d s" % age["left"] if running else age["need"]
+	card.progress = age["progress"]
+	card.look = DeckCard.Look.GOLD if age["ready"] else DeckCard.Look.NORMAL
+	card.accessibility_name = "%s: %s" % [age["name"], age["brings"]]
+
+
+func _arrange() -> void:
+	if _places.is_empty():
+		return
+	var slots: Array[Rect2] = _places["slots"]
+	var all: Rect2 = _places["cards"]
+	var columns: int = slots.size() / ROWS
+	var from: int = AGE_COLUMNS if _with_age else 0
+	cards[&"upgrades:age"].place(slots[0].merge(slots[columns + AGE_COLUMNS - 1]))
+	var view := Rect2(slots[from].position, all.end - slots[from].position)
+	_window.global_position = view.position - Vector2(0, HEADROOM)
+	_window.size = view.size + Vector2(0, HEADROOM)
+	var needed: int = ceili(float(_shown.size()) / float(ROWS))
+	var fitting: int = columns - from
+	var width: float = slots[0].size.x
+	if needed > fitting:
+		width = _cut_width(view.size.x, fitting)
+	var step: float = width + DeckGeometry.GAP
+	_slide_limit = maxf(0.0, step * needed - DeckGeometry.GAP - view.size.x) if needed > fitting else 0.0
+	_sheet.position = Vector2.ZERO
+	for id: StringName in cards:
+		if id != &"upgrades:age" and id not in _shown:
+			cards[id].hide()
+	# Down the first column, then the next: the first ones never need a slide.
+	for index: int in _shown.size():
+		var at := Vector2(float(index / ROWS) * step, HEADROOM + float(index % ROWS) * (slots[0].size.y + DeckGeometry.GAP))
+		cards[_shown[index]].place(Rect2(_window.global_position + at, Vector2(width, slots[0].size.y)))
+	_slide_to(_slide)
+
+
+## Cards a little narrower than a place, or wider where they are as narrow as
+## a finger allows, so that the last one is cut and tells there is more.
+static func _cut_width(room: float, fitting: int) -> float:
+	var narrower: float = (room - DeckGeometry.GAP * fitting) / (fitting + PEEK)
+	if narrower >= DeckGeometry.SLOT_MIN:
+		return narrower
+	return (room - DeckGeometry.GAP * (fitting - 1)) / (fitting - 1 + PEEK)
+
+
+func _slide_to(offset: float) -> void:
+	_slide = clampf(offset, 0.0, _slide_limit)
+	_sheet.position.x = -_slide
+	for id: StringName in _shown:
+		var card: DeckCard = cards[id]
+		card.visible = card.is_held() or (card.position.x + card.size.x > _slide and card.position.x < _slide + _window.size.x)
+
+
+func _on_card(id: StringName, args: Dictionary) -> void:
+	match args["kind"]:
+		&"drag_start":
+			_finger_x = args["position"].x
+		&"drag_move":
+			_slide_to(_slide + _finger_x - args["position"].x)
+			_finger_x = args["position"].x
+		&"tap":
+			order.emit(id, args)
+
+
+## A finger between two cards slides them as well.
+func _gui_input(event: InputEvent) -> void:
+	super(event)
+	if event is InputEventScreenTouch:
+		if event.pressed and _bar_finger == DeckCard.NO_FINGER:
+			_bar_finger = event.index
+		elif not event.pressed and event.index == _bar_finger:
+			_bar_finger = DeckCard.NO_FINGER
+	elif event is InputEventScreenDrag and event.index == _bar_finger:
+		_slide_to(_slide - event.relative.x)

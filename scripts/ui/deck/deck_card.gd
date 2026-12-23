@@ -15,8 +15,9 @@ signal acted(id: StringName, args: Dictionary)
 
 enum Hold { NONE, ONCE, REPEAT, CONFIRM }
 ## CARD: name on top, picture left, prices stacked right. PAD: icon over a
-## name, a number beside the icon. WIDE: icon beside two lines.
-enum Layout { CARD, PAD, WIDE }
+## name, a number beside the icon. WIDE: icon beside two lines. TEXT: caption,
+## note, then the prices or what is needed, without a picture.
+enum Layout { CARD, PAD, WIDE, TEXT }
 ## LIT: its bar is open, or it waits for its place. GOLD: do this now.
 ## GREY: named, but not possible yet. PICKED and UNPICKED: soldiers.
 enum Look { NORMAL, LIT, GOLD, GREY, PICKED, UNPICKED }
@@ -33,6 +34,8 @@ const TEXT_MIN := 13
 const LACK := Color("ff9d8a")
 const MINT := Color("8fe3b4")
 const NO_FINGER := -1
+## A sideways slide this long starts the drag of a card that `slides`.
+const SLIDE := 12.0
 
 var id: StringName
 var hold: Hold = Hold.NONE
@@ -45,6 +48,9 @@ var draggable: bool = false
 ## A drag begins only once the finger has left this rectangle (viewport
 ## units); lifting inside it does nothing. Empty: the card itself.
 var drag_from: Rect2
+## A short sideways slide starts a drag before the finger has left the card,
+## for a bar that scrolls.
+var slides: bool = false
 ## Asked before each repeat; false waits (online, until the queue has grown).
 var repeat_gate: Callable = Callable()
 
@@ -62,6 +68,13 @@ var missing: Dictionary = {}: set = _set_missing
 ## A number: beside the icon on a PAD, in the top right corner elsewhere.
 var badge: String = "": set = _set_badge
 var badge_warn: bool = false: set = _set_badge_warn
+## On a TEXT card, in the place of the prices: "Smithy", "Age II".
+var need: String = "": set = _set_need
+## On a WIDE card: a purchase failed because of this stock, or it runs to zero.
+var short: bool = false: set = _set_short
+var falling: bool = false: set = _set_falling
+## A small gold dot: something here stands idle.
+var dot: bool = false: set = _set_dot
 ## A small plus: this adds a building, or one more villager.
 var plus: bool = false: set = _set_plus
 ## On a CARD: an arrow to this picture, for a building that is needed first.
@@ -85,6 +98,7 @@ var loud: bool = false
 var _finger: int = NO_FINGER
 var _pressed_at: int = 0
 var _position: Vector2
+var _landed: Vector2
 ## The finger is beside the card but inside `drag_from`.
 var _left: bool = false
 var _spent: bool = false
@@ -194,6 +208,7 @@ func _begin(finger: int, point: Vector2) -> void:
 	_pressed_at = Time.get_ticks_msec()
 	_next_repeat = _pressed_at + hold_time()
 	_position = get_global_transform() * point
+	_landed = _position
 	set_process(hold != Hold.NONE and GameManager.hold_shortcuts_enabled)
 	queue_redraw()
 	if on_down:
@@ -206,7 +221,7 @@ func _move(point: Vector2) -> void:
 	if _dragging:
 		if _position != before:
 			_report(&"drag_move", _position)
-	elif not Rect2(Vector2.ZERO, size).grow(REACH).has_point(point) and not _spent:
+	elif not _spent and (not Rect2(Vector2.ZERO, size).grow(REACH).has_point(point) or (slides and absf(_position.x - _landed.x) > SLIDE)):
 		if draggable and not (drag_from.has_area() and drag_from.has_point(_position)):
 			_dragging = true
 			set_process(false)
@@ -345,6 +360,30 @@ func _set_badge_warn(value: bool) -> void:
 		queue_redraw()
 
 
+func _set_need(value: String) -> void:
+	if value != need:
+		need = value
+		queue_redraw()
+
+
+func _set_short(value: bool) -> void:
+	if value != short:
+		short = value
+		queue_redraw()
+
+
+func _set_falling(value: bool) -> void:
+	if value != falling:
+		falling = value
+		queue_redraw()
+
+
+func _set_dot(value: bool) -> void:
+	if value != dot:
+		dot = value
+		queue_redraw()
+
+
 func _set_plus(value: bool) -> void:
 	if value != plus:
 		plus = value
@@ -454,6 +493,8 @@ func _draw() -> void:
 			_draw_pad(ink, art, light)
 		Layout.WIDE:
 			_draw_wide(ink, art, light)
+		Layout.TEXT:
+			_draw_words(ink, light)
 	if progress >= 0.0:
 		draw_rect(Rect2(6, size.y - 4, size.x - 12, 3), Color(ink, 0.25))
 		draw_rect(Rect2(6, size.y - 4, (size.x - 12) * clampf(progress, 0, 1), 3), ink if light else MINT)
@@ -471,6 +512,9 @@ func _draw() -> void:
 		_draw_text(badge, place, KingdomTheme.PARCHMENT if light else KingdomTheme.PAPER_INK, TEXT_MIN)
 	if plus and layout != Layout.CARD:
 		_draw_plus(Vector2(size.x - 8, 8), KingdomTheme.INK if light else MINT)
+	if dot:
+		draw_circle(Vector2(size.x - 9, 9), 5.0, KingdomTheme.INK, true, -1.0, true)
+		draw_circle(Vector2(size.x - 9, 9), 4.0, KingdomTheme.GOLD, true, -1.0, true)
 
 
 func _draw_card(ink: Color, art: Color, light: bool) -> void:
@@ -543,7 +587,11 @@ func _draw_wide(ink: Color, art: Color, light: bool) -> void:
 	if note.is_empty() and crew < 0:
 		_draw_text(caption, column, ink, 19)
 		return
-	_draw_text(caption, Rect2(left, 5, column.size.x, 21), ink, 19)
+	var amount := Rect2(left, 5, column.size.x, 21)
+	_draw_text(caption, amount, LACK if short and not light else ink, 19)
+	if falling:
+		var tip := Vector2(minf(amount.end.x, amount.get_center().x + _text_width(caption, 19) * 0.5 + 6.0), 20)
+		draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-4, -6), tip + Vector2(4, -6)]), LACK)
 	var soft: Color = ink if light or look == Look.GREY else KingdomTheme.MUTED
 	var second := Rect2(left, 27, column.size.x, 16)
 	if crew < 0:
@@ -562,6 +610,53 @@ func _draw_wide(ink: Color, art: Color, light: bool) -> void:
 	draw_circle(Vector2(x + HEAD * 0.5, 31.5), 2.6, soft, true, -1.0, true)
 	draw_colored_polygon(PackedVector2Array([Vector2(x, 41), Vector2(x + 1.5, 36), Vector2(x + HEAD - 1.5, 36), Vector2(x + HEAD, 41)]), soft)
 	_draw_text(str(crew), Rect2(x + HEAD + 1.0, 27, number + 1.0, 16), ink)
+
+
+## On a large card the lines are larger and the prices stand side by side.
+func _draw_words(ink: Color, light: bool) -> void:
+	var large: bool = size.y > 80.0
+	var top: float = 8.0 if large else 1.0
+	var line: float = 22.0 if large else 15.0
+	var width: float = size.x - 6.0
+	_draw_text(caption, Rect2(3, top, width, line), ink, 20 if large else TEXT_SIZE)
+	_draw_text(note, Rect2(3, top + line, width, line), ink if light or look == Look.GREY else MINT, 15 if large else TEXT_SIZE)
+	var room := Rect2(3, top + line * 2.0, width, size.y - top - line * 2.0 - (6.0 if progress >= 0.0 else 3.0))
+	var kinds: Array = ["food", "wood", "gold"].filter(func(kind: String) -> bool: return int(cost.get(kind, 0)) > 0)
+	if large and not kinds.is_empty():
+		var widths: Array = kinds.map(func(kind: String) -> float: return 11.0 + _text_width(str(int(cost[kind])), TEXT_MIN))
+		var x: float = room.get_center().x - (widths.reduce(func(sum: float, each: float) -> float: return sum + each, 0.0) + 10.0 * (kinds.size() - 1)) * 0.5
+		for index: int in kinds.size():
+			_draw_price(kinds[index], str(int(cost[kinds[index]])), Rect2(x, room.position.y, widths[index], 18), ink, light)
+			x += widths[index] + 10.0
+		room = room.grow_individual(0, -20, 0, 0)
+	if not need.is_empty():
+		_draw_lines(need, room, LACK if large else ink)
+	elif not large and not kinds.is_empty():
+		var step: float = minf(13.0, room.size.y / kinds.size())
+		var column: float = 0.0
+		for kind: String in kinds:
+			column = maxf(column, 11.0 + _text_width(str(int(cost[kind])), TEXT_MIN))
+		var y: float = room.get_center().y - step * kinds.size() * 0.5
+		for kind: String in kinds:
+			_draw_price(kind, str(int(cost[kind])), Rect2(room.get_center().x - column * 0.5, y, column, step), ink, light)
+			y += step
+
+
+## At most two centred lines, broken where they come out most even.
+func _draw_lines(text: String, area: Rect2, color: Color) -> void:
+	var words: PackedStringArray = text.split(" ")
+	var best: Array[String] = [text]
+	var widest: float = _text_width(text, TEXT_MIN)
+	if widest > area.size.x:
+		for cut: int in range(1, words.size()):
+			var lines: Array[String] = [" ".join(words.slice(0, cut)), " ".join(words.slice(cut))]
+			var width: float = maxf(_text_width(lines[0], TEXT_MIN), _text_width(lines[1], TEXT_MIN))
+			if width < widest:
+				widest = width
+				best = lines
+	var step: float = minf(15.0, area.size.y / best.size())
+	for index: int in best.size():
+		_draw_text(best[index], Rect2(area.position.x, area.get_center().y + step * (index - best.size() * 0.5), area.size.x, step), color, TEXT_MIN)
 
 
 func _draw_ring(center: Vector2, radius: float, share: float, ink: Color, light: bool) -> void:

@@ -36,6 +36,8 @@ var main: Node = null
 var _poll: float = 0.0
 ## A tap is bound to the advertised patch and the specific idle workers.
 var _running_out: Dictionary = {}
+## "wood" and "gold" -> what assess() found last, for the deck.
+var facts_by_resource: Dictionary = {}
 var _running_out_msec: Dictionary = {}
 var _last_local_stock: Dictionary[Vector2i, int] = {}
 var _bottleneck_text: String = ""
@@ -241,7 +243,10 @@ func _patch_text(resource: String, facts: Dictionary) -> String:
 
 func _refresh_running_out(resource: String, workers: Array[Villager]) -> void:
 	var facts: Dictionary = assess(resource, workers)
+	facts_by_resource[resource] = facts
 	var hud: Node = _hud()
+	if hud.get("deck") != null:
+		return  # The stock itself says so.
 	var showing: Dictionary = _running_out.get(resource, {})
 	if not bool(facts.running_out):
 		if not showing.is_empty():

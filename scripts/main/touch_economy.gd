@@ -133,7 +133,8 @@ func _process(delta: float) -> void:
 	_poll = POLL_SECONDS
 	_refresh_idle_centers()
 	_refresh_back_to_work_offer(POLL_SECONDS)
-	_refresh_house_warning()
+	if main.hud.get("deck") == null:  # Homes turns gold instead.
+		_refresh_house_warning()
 	_refresh_foundation_notice()
 
 
@@ -736,7 +737,7 @@ func place_at(building_type: int, tile: Vector2i, builder: Villager = null, offe
 	if offer_undo:
 		offer_placement_undo(building, tile, cost)
 		# L2: same language as a hand-placed one: "+1 House" on the foundation.
-		if hud != null and hud.has_method("offer_placement_repeat"):
+		if hud != null and hud.get("deck") == null and hud.has_method("offer_placement_repeat"):
 			hud.call("offer_placement_repeat", building_type, building)
 	return true
 
@@ -919,7 +920,8 @@ func _refresh_idle_centers() -> void:
 		var base: Button = hud.call("get_base_navigation_button") as Button
 		if base != null:
 			CommandIcons.set_badge(base, "zz" if not _idle_centers.is_empty() else "", false)
-	_refresh_idle_center_offer(hud)
+	if hud == null or hud.get("deck") == null:  # The deck marks its Train button instead.
+		_refresh_idle_center_offer(hud)
 
 
 ## I2: an idle Town Center is the costliest silent mistake on a phone (playtest:
@@ -985,6 +987,11 @@ func train_at_idle_center(center_ref: WeakRef) -> int:
 	if count > 0:
 		_tc_busy_at[center.get_instance_id()] = GameManager.game_time
 	return count
+
+
+## Town Centers that stand still although a Villager could be paid and housed.
+func count_wasted_town_centers() -> int:
+	return _idle_centers.filter(func(center: BuildingBase) -> bool: return is_instance_valid(center) and _idle_offer_count(center) > 0).size()
 
 
 func get_idle_town_centers() -> Array[BuildingBase]:

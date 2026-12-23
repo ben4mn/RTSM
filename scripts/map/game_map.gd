@@ -1871,19 +1871,14 @@ func get_nearest_reachable_resource_node(
 		if excluded_instance_ids.has(candidate.get_instance_id()):
 			continue
 		checked += 1
-		var is_farm: bool = candidate is BuildingBase and (candidate as BuildingBase).provides_food
-		var route: PackedVector2Array
-		if is_farm:
-			route = get_building_work_world_path(from, candidate.global_position, (candidate as BuildingBase).footprint, Villager.BUILD_APPROACH_DISTANCE)
-		else:
-			route = get_navigation_world_path(from, candidate.global_position, MapData.RESOURCE_GATHER_INTERACTION_RADIUS_WORLD)
-		if route.is_empty():
-			continue
-		if is_farm:
-			return candidate
-		if (
-			route[route.size() - 1].distance_to(candidate.global_position)
-			<= MapData.RESOURCE_GATHER_INTERACTION_RADIUS_WORLD
-		):
+		if can_reach_resource(from, candidate):
 			return candidate
 	return null
+
+
+## True when a villager at `from` finds a way to work on `node`.
+func can_reach_resource(from: Vector2, node: Node2D) -> bool:
+	if node is BuildingBase and (node as BuildingBase).provides_food:
+		return not get_building_work_world_path(from, node.global_position, (node as BuildingBase).footprint, Villager.BUILD_APPROACH_DISTANCE).is_empty()
+	var route: PackedVector2Array = get_navigation_world_path(from, node.global_position, MapData.RESOURCE_GATHER_INTERACTION_RADIUS_WORLD)
+	return not route.is_empty() and route[route.size() - 1].distance_to(node.global_position) <= MapData.RESOURCE_GATHER_INTERACTION_RADIUS_WORLD
