@@ -85,14 +85,13 @@ func _run() -> void:
 		var points: PackedVector2Array = routes[0]["points"]
 		_expect(points.has(_map.tile_to_world(GAP)), "feedback replaced the obstacle detour with a straight line")
 		_expect(points[0].is_equal_approx(worker.global_position), "feedback must start at the unit's current position")
-		_expect(routes[0]["destination"] == worker.move_target and routes[0]["order_destination"] == worker.move_target, "regular movement endpoint metadata disagrees with the accepted order")
-		_expect(routes[0]["mode"] == "move", "forced Move is displayed as attack-move")
+		_expect(points[-1] == worker.move_target and not routes[0]["work"], "the line does not end where the villager was sent")
 	_record("issued_detour", routes, worker)
-	var observed: Dictionary = _overlay.get("_observed_orders")
-	(observed[worker.get_instance_id()] as Dictionary)["started"] = Time.get_ticks_msec() / 1000.0 - 1.7
+	var shown: Dictionary = _overlay.get("_shown_order")
+	shown["started"] = Time.get_ticks_msec() / 1000.0 - 1.7
 	var fading: Array[Dictionary] = _routes()
 	_expect(fading.size() == 1 and float(fading[0]["opacity"]) > 0.0 and float(fading[0]["opacity"]) < 0.6, "route preview does not fade gently after its brief display")
-	(observed[worker.get_instance_id()] as Dictionary)["started"] = Time.get_ticks_msec() / 1000.0 - 2.1
+	shown["started"] = Time.get_ticks_msec() / 1000.0 - 2.1
 	_expect(_routes().is_empty(), "route lines remain visible beyond two seconds")
 	_selection.deselect_all()
 	_selection.select_single(worker)
@@ -126,100 +125,39 @@ func _run() -> void:
 	_expect(worker.current_state == UnitBase.State.IDLE, "bounded runtime movement did not arrive")
 	_expect(_routes().is_empty(), "arrival leaves a command path visible")
 	_record("arrival", _routes(), worker)
-	_test_attack_intent()
-	_test_grouping_and_visibility()
+	_test_who_has_a_line()
 	_finish()
 
 
-func _test_attack_intent() -> void:
-	var troop := _fixture_unit(0, START)
-	var enemy := _fixture_unit(1, Vector2i(21, 26))
-	var fog: FogManager = _map.get("fog_of_war") as FogManager
-	for y: int in MapData.MAP_HEIGHT:
-		for x: int in MapData.MAP_WIDTH:
-			fog.fog_grid[y][x] = MapData.FogState.VISIBLE
-	_selection.select_single(troop)
-	_main.call("_arm_attack_move_command")
-	_main.call("_on_move_command", GOAL)
-	var accepted_destination: Vector2 = troop.move_target
-	_expect(troop.attack_move and _routes()[0]["mode"] == "attack", "deliberate attack-move must expose attack-move feedback")
-	troop.command_attack(enemy, false)
-	_expect(_overlay.call("get_combat_target_cues") == [enemy.global_position], "selected fighter exposes its actual attack target")
-	enemy.hide()
-	_expect((_overlay.call("get_combat_target_cues") as Array).is_empty(), "hidden target cannot leak through combat cue")
-	enemy.show()
-	_expect(troop.current_state == UnitBase.State.ATTACKING and troop.attack_move, "auto-acquisition discarded attack-move intent")
-	var engaged: Array[Dictionary] = _routes()
-	_expect(engaged.size() == 1, "combat replanning hides the pending attack-move destination")
-	if engaged.size() == 1:
-		_expect((engaged[0]["points"] as PackedVector2Array).is_empty(), "combat with no accepted chase path invents a straight-line route")
-		_expect(engaged[0]["order_destination"] == accepted_destination, "combat marker lost the original attack-move destination")
-	_record("combat_replanning", engaged, troop)
-	troop.call("_process_attacking", 0.05)
-	engaged = _routes()
-	if engaged.size() == 1:
-		_expect(engaged[0]["order_destination"] == accepted_destination, "chase route replaced the original attack-move destination")
-		var chase_points: PackedVector2Array = engaged[0]["points"]
-		_expect(chase_points.size() >= 2, "runtime combat chase did not create an accepted navigation path")
-		if chase_points.size() >= 2:
-			_expect(engaged[0]["destination"] == chase_points[chase_points.size() - 1], "live combat endpoint disagrees with chase navigation")
-	_record("combat_chase", engaged, troop)
-	var accepted_chase: PackedVector2Array = troop.get_remaining_navigation_path()
-	troop.command_attack(enemy, true)
-	_expect(not troop.attack_move, "explicit Attack retains a stale attack-move destination")
-	_expect(not bool(troop.call("_resume_post_combat_movement")), "explicit Attack resumes an obsolete attack-move order")
-	_expect(troop.get_remaining_navigation_path() == accepted_chase, "same-target explicit Attack restarts the accepted chase route")
-	engaged = _routes()
-	_expect(engaged.size() == 1, "same-target explicit Attack hides its valid chase route")
-	if engaged.size() == 1:
-		_expect(engaged[0]["order_destination"] == engaged[0]["destination"], "explicit Attack exposes the obsolete attack-move destination marker")
-	_record("explicit_same_target", engaged, troop)
-	var enemy_building: BuildingBase = load("res://scenes/buildings/watch_tower.tscn").instantiate() as BuildingBase
-	enemy_building.player_owner = 1
-	enemy_building.position = _map.tile_to_world(Vector2i(21, 27))
-	_map.get_node("BuildingsContainer").add_child(enemy_building)
-	enemy_building.state = BuildingBase.State.ACTIVE
-	enemy_building.set_process(false)
-	troop.command_attack_move_path(PackedVector2Array([troop.global_position, accepted_destination]))
-	troop.command_attack_building(enemy_building, true)
-	_expect(troop.attack_building_target == enemy_building and not troop.attack_move, "explicit building Attack fails to replace attack-move intent")
-	_expect(not bool(troop.call("_resume_post_combat_movement")), "explicit building Attack resumes an obsolete attack-move order")
-	troop.command_move_path(PackedVector2Array([troop.global_position, _map.tile_to_world(Vector2i(21, 29))]))
-	troop.die()
-	_expect(_routes().is_empty() and troop.get_remaining_navigation_path().is_empty(), "death leaves a pending route visible before queue_free")
-	_selection.deselect_all()
-
-
-func _test_grouping_and_visibility() -> void:
-	var first := _fixture_unit(0, Vector2i(10, 10))
-	var second := _fixture_unit(0, Vector2i(10, 11))
+## Only one villager or Scout: no soldier, no group, no enemy, nobody hidden.
+func _test_who_has_a_line() -> void:
 	var goal: Vector2 = _map.tile_to_world(Vector2i(15, 15))
-	first.command_move_path(PackedVector2Array([first.global_position, goal]))
-	second.command_move_path(PackedVector2Array([second.global_position, goal + Vector2(24, 0)]))
-	_selection.select_many([first, second])
-	_expect(_routes().size() == 1, "nearby same-mode formation goals are not grouped")
-	second.command_attack_move_path(PackedVector2Array([second.global_position, goal + Vector2(24, 0)]))
-	_expect(_routes().size() == 2, "nearby Move and Attack goals lose their different intent")
-	var group: Array[Node2D] = []
-	for index: int in 8:
-		var unit := _fixture_unit(0, Vector2i(10, 10 + index))
-		unit.command_move_path(PackedVector2Array([unit.global_position, goal + Vector2(index * 160, 0)]))
-		group.append(unit)
-	_selection.select_many(group)
-	_expect(_routes().size() == 3, "independent route groups are not capped at three")
-	_record("capped_groups", _routes(), first)
-	var enemy := _fixture_unit(1, Vector2i(12, 12))
-	enemy.command_move_path(PackedVector2Array([enemy.global_position, goal]))
-	# Deliberately inject an enemy-only selection to test the overlay's own
-	# ownership guard even if normal selection rejects a hidden hostile.
-	_selection.selected.assign([enemy])
-	_expect(_routes().is_empty(), "enemy selection exposes hostile navigation")
-	_selection.select_single(first)
-	first.hide()
-	_expect(_routes().is_empty(), "hidden selected unit exposes navigation")
-	first.show()
+	var walk := func(unit: UnitBase) -> UnitBase:
+		unit.command_move_path(PackedVector2Array([unit.global_position, goal]))
+		return unit
+	var warrior: UnitBase = walk.call(_fixture_unit(0, Vector2i(10, 10)))
+	var archer: UnitBase = walk.call(_fixture_unit(0, Vector2i(10, 11)))
+	_selection.select_single(warrior)
+	_expect(_routes().is_empty(), "a soldier shows a line")
+	_selection.select_many([warrior, archer])
+	_expect(_routes().is_empty(), "a group shows a line")
+	var scout: UnitBase = load("res://scenes/units/scout.tscn").instantiate()
+	scout.position = _map.tile_to_world(Vector2i(10, 12))
+	_map.get_node("UnitsContainer").add_child(scout)
+	scout.set_process(false)
+	walk.call(scout)
+	_selection.select_single(scout)
+	_expect(_routes().size() == 1, "a Scout sent by hand has no line")
+	scout.hide()
+	_expect(_routes().is_empty(), "a hidden Scout shows his way")
+	scout.show()
+	scout.player_owner = 1
+	_expect(_routes().is_empty(), "an enemy shows his way")
+	scout.player_owner = 0
+	_selection.select_many([scout, warrior])
+	_expect(_routes().is_empty(), "a Scout among soldiers shows a line")
 	_selection.deselect_all()
-	_expect(_routes().is_empty(), "cleared selection retains grouped feedback")
+	_expect(_routes().is_empty(), "nobody is picked and a line is left")
 
 
 func _fixture_unit(owner: int, tile: Vector2i) -> UnitBase:
@@ -233,7 +171,11 @@ func _fixture_unit(owner: int, tile: Vector2i) -> UnitBase:
 
 
 func _routes() -> Array[Dictionary]:
-	return _overlay.call("get_display_routes")
+	var route: Dictionary = _overlay.call("get_display_route")
+	var routes: Array[Dictionary] = []
+	if not route.is_empty():
+		routes.append(route)
+	return routes
 
 
 func _polyline_length(points: PackedVector2Array) -> float:
@@ -249,7 +191,7 @@ func _record(name: String, routes: Array[Dictionary], unit: UnitBase) -> void:
 		var points: Array = []
 		for point: Vector2 in route["points"]:
 			points.append([point.x, point.y])
-		serialized.append({"mode": route["mode"], "points": points, "destination": str(route["destination"]), "order_destination": str(route["order_destination"])})
+		serialized.append({"work": route["work"], "points": points})
 	_records.append({"state": name, "unit_position": str(unit.global_position), "path_index": unit.path_index, "routes": serialized, "navigation_requests": _navigation.requests})
 
 
@@ -267,5 +209,5 @@ func _finish() -> void:
 	for failure: String in _failures:
 		push_error("[FAIL] command_path_feedback: " + failure)
 	if _failures.is_empty():
-		print("[PASS] command_path_feedback: real Main detour and live progress; two-second fade/reselection; no feedback A*; Stop/arrival/death/deselect; combat order retention and explicit Attack replacement; ownership and three-group cap")
+		print("[PASS] command_path_feedback")
 	get_tree().quit(0 if _failures.is_empty() else 1)

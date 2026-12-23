@@ -771,31 +771,17 @@ func _record_motion() -> void:
 	if unit == null or _motion_rows.size() >= 3600:
 		return
 	var drawn: Vector2 = unit.get_visual_position()
-	# L1: where the overlays that are not children of the unit put their mark
-	# for it, relative to the drawn figure. The selection cue (foot brackets)
-	# and the route's first point should both sit exactly on it.
-	var cue := Vector2(NAN, NAN)
-	var route := Vector2(NAN, NAN)
+	# Where the overlay starts this unit's line, relative to the drawn figure.
+	var route: float = -1.0
 	var overlay: Node = match_scene.game_map.get_node_or_null("CommandPaths")
 	if overlay != null and unit.is_selected:
-		var points: PackedVector2Array = overlay.call("get_selected_unit_cue_points")
-		var zoom: float = maxf(0.1, (overlay as CanvasItem).get_canvas_transform().x.length())
-		for index: int in range(0, points.size(), 8):
-			var center := Vector2.ZERO
-			for k: int in 8:
-				center += points[index + k]
-			center = (overlay as Node2D).to_global(center / 8.0 - Vector2(0.0, 2.5 / zoom))
-			if not cue.is_finite() or center.distance_to(drawn) < cue.length():
-				cue = center - drawn
-		for entry: Dictionary in overlay.call("get_display_routes"):
-			var line: PackedVector2Array = entry.points
-			if not line.is_empty() and (not route.is_finite() or line[0].distance_to(drawn) < route.length()):
-				route = line[0] - drawn
+		var shown: Dictionary = overlay.call("get_display_route")
+		if not shown.is_empty():
+			route = shown["points"][0].distance_to(drawn)
 	_motion_rows.append([Engine.get_process_frames(), snappedf(Time.get_ticks_usec() / 1000.0, 0.01), snappedf(GameManager.game_time, 0.0001),
 		snappedf(drawn.x, 0.001), snappedf(drawn.y, 0.001), snappedf(unit.global_position.x, 0.001), snappedf(unit.global_position.y, 0.001), unit.current_state,
 		1 if unit._sprite != null and unit._sprite.flip_h else 0,
-		snappedf(cue.length(), 0.01) if cue.is_finite() else -1.0,
-		snappedf(route.length(), 0.01) if route.is_finite() else -1.0])
+		snappedf(route, 0.01)])
 
 
 ## Glitch counters over a motion recording: per-frame drawn steps (a jump is a

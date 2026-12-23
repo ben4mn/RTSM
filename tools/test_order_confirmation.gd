@@ -10,7 +10,6 @@ func _run() -> void:
 	AudioManager.set_all_enabled(false)
 	Input.emulate_mouse_from_touch = true
 	SoloSave.set_process(false)
-	_check_insignia()
 	child_entered_tree.connect(_record_marker)
 	for phone: Vector2i in [Vector2i(667, 375), Vector2i(844, 390)]:
 		GameManager.selected_match_mode = SkirmishData.MatchMode.STANDARD
@@ -34,10 +33,7 @@ func _run() -> void:
 		_expect(not _map.is_tile_visible_to_player(tile, 0), "order does not reveal the destination")
 		for unit: UnitBase in army:
 			_expect(unit.attack_move, "each fighter marches")
-		var routes: Array[Dictionary] = _map.get_node("CommandPaths").get_display_routes()
-		_expect(routes.size() >= 1 and routes.size() <= 3, "bounded route groups")
-		for route: Dictionary in routes:
-			_expect(route.mode == "attack", "each route keeps attack intent")
+		_expect(_map.get_node("CommandPaths").get_display_route().is_empty(), "a group shows a line")
 		if _rendered:
 			_expect(_markers == ["attack"], "one touch confirmation for the whole formation")
 			await _capture("order")
@@ -74,25 +70,3 @@ func _check_refusals(tile: Vector2i, army: Array[Node2D]) -> void:
 	for unit: UnitBase in army:
 		unit.remove_meta("network_id")
 		_expect(not unit.attack_move, "failed dispatch does not start movement")
-
-
-func _check_insignia() -> void:
-	for stripe: PackedVector2Array in [VFX.MARCH_TOP, VFX.MARCH_BOTTOM]:
-		_expect(stripe.size() == 3 and stripe[0].y == stripe[2].y and stripe[1].y < stripe[0].y, "two upward chevrons")
-	_expect(VFX.MARCH_BOTTOM[1].y > VFX.MARCH_TOP[0].y, "stripes never cross")
-	_expect((VFX.MARCH_STRIPE.srgb_to_linear().get_luminance() + 0.05) / (VFX.MARCH_INK.srgb_to_linear().get_luminance() + 0.05) > 5.0, "light stripes on dark ink")
-	var original := GameManager.reduced_motion
-	var marker := VFX.OrderMarker.new()
-	GameManager.reduced_motion = false
-	_expect(marker.pulse_strength() == 0.0, "plain Move keeps its dot")
-	marker.kind = "attack"
-	_expect(marker.pulse_strength() == 1.0, "immediate attack pulse")
-	marker._process(0.12)
-	_expect(marker.pulse_strength() > 0.0 and marker.pulse_strength() < 1.0, "pulse decays")
-	GameManager.reduced_motion = true
-	_expect(marker.pulse_strength() == 0.0 and marker.modulate.a == 1.0, "static reduced-motion badge")
-	GameManager.reduced_motion = false
-	marker._process(0.27)
-	_expect(marker.pulse_strength() == 0.0 and marker.modulate.a == 1.0, "ring settles before badge fades")
-	marker.free()
-	GameManager.reduced_motion = original

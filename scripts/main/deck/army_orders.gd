@@ -281,7 +281,7 @@ func _home_for(place: Vector2) -> BuildingBase:
 func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 	if order in [TapRules.Order.MARCH, TapRules.Order.ATTACK, TapRules.Order.RUN]:
 		_orders_given += 1
-	marks.confirm(_picked(), target if order != TapRules.Order.MARCH else null)
+	marks.confirm(target if order != TapRules.Order.MARCH else null)
 	if order == TapRules.Order.ATTACK and is_instance_valid(target):
 		deck.say("Attacking the %s" % (target.get_unit_type() if target is UnitBase else target.building_name))
 

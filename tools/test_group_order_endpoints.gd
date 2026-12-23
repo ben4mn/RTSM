@@ -211,10 +211,8 @@ func _capture_native(main: Node, game_map: Node2D, workers: Array[Node2D], phone
 			_expect(bitmap.get_size() == phone, "native image must match actual phone pixel size")
 			var filename: String = "%dx%d-scale%.2f-zoom%.2f-%s.png" % [phone.x, phone.y, interface_scale, zoom, state]
 			bitmap.save_png(OUTPUT + "/native/" + filename)
-			var routes: Array[Dictionary] = overlay.call("get_display_routes")
-			if state == "approach":
-				_expect(not routes.is_empty(), "approaching natural group must display its accepted navigation route")
-			_captures.append({"image": filename, "phone": str(phone), "pixels": str(bitmap.get_size()), "ui_scale": interface_scale, "synthetic_notch": interface_scale > 1.0, "safe_area": str(safe), "safe_area_preserved": is_equal_approx(float(metrics.get("safe_left", -1.0)), inset), "worker_visual_bounds": worker_bounds, "playable_field": str(field), "zoom": zoom, "state": state, "display_routes": routes.size(), "physical_camera_limits": [camera.limit_left, camera.limit_top, camera.limit_right, camera.limit_bottom], "selection_details": (hud.get("selection_details") as Label).text})
+			_expect(overlay.call("get_display_route").is_empty(), "a group shows a line")
+			_captures.append({"image": filename, "phone": str(phone), "pixels": str(bitmap.get_size()), "ui_scale": interface_scale, "synthetic_notch": interface_scale > 1.0, "safe_area": str(safe), "safe_area_preserved": is_equal_approx(float(metrics.get("safe_left", -1.0)), inset), "worker_visual_bounds": worker_bounds, "playable_field": str(field), "zoom": zoom, "state": state, "physical_camera_limits": [camera.limit_left, camera.limit_top, camera.limit_right, camera.limit_bottom], "selection_details": (hud.get("selection_details") as Label).text})
 			print("GROUP_NATIVE_CAPTURE ", filename)
 	GameManager.ui_scale = 1.0
 	GameManager.apply_preferences()

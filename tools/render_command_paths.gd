@@ -100,7 +100,8 @@ func _profile(phone: Vector2i) -> void:
 					troop.call("_process_moving", 0.01)
 			for toast: Node in (hud.get("_notification_container") as Control).get_children():
 				hud.call("_retire_dynamic_control", toast)
-			var routes: Array[Dictionary] = overlay.call("get_display_routes")
+			var routes: Array[Dictionary] = [overlay.call("get_display_route")]
+			routes = routes.filter(func(route: Dictionary) -> bool: return not route.is_empty())
 			if routes.is_empty():
 				_failures.append("%s %s %s produced no live navigation feedback" % [phone, zoom_name, state])
 				continue
