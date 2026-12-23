@@ -175,8 +175,11 @@ func hold_time() -> int:
 
 
 ## The finger stays, but lifting it is no longer a tap and no hold will fire.
-## For a second finger that gave the order while this card was held.
+## For a second finger that gave the order while this card was held. Without a
+## finger there is nothing to take: the next tap must count.
 func consume_press() -> void:
+	if _finger == NO_FINGER:
+		return
 	_spent = true
 	_fill = 0.0
 	queue_redraw()

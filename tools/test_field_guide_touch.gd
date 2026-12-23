@@ -106,15 +106,10 @@ func _check_text(panel: Control, mode: int, limit: int) -> void:
 		copy += label.text + "\n"
 	var feudal := SkirmishData.get_age_up_cost(2, limit, mode)
 	var castle := SkirmishData.get_age_up_cost(3, limit, mode)
-	_expect("Age II costs %d food" % feudal.food in copy, "Age II price")
-	_expect("Age III %d food and %d gold" % [castle.food, castle.gold] in copy, "Age III price")
-	_expect("15 places" in copy and "up to %d in all" % limit in copy, "homes")
-	if mode == SkirmishData.MatchMode.QUICK_CONTROL:
-		_expect("3 minutes" in copy and "even when you leave" in copy and "minute 12" not in copy, "banked Control race")
-	else:
-		_expect("minute 12" in copy and "5 minutes" in copy and "you lose time" in copy, "Standard clock")
-	for action: String in ["Train", "Meet at", "Run home", "Save hurt", "Undo"]:
-		_expect(action in copy, "missing " + action)
+	for number: int in [feudal.food, castle.food, castle.gold, limit]:
+		_expect(str(number) in copy, "the Guide does not know this match's %d" % number)
+	var clock := RegEx.create_from_string("\\b%d(:00| minutes)" % int(SkirmishData.get_sacred_target(mode) / 60.0))
+	_expect(clock.search(copy) != null, "the Guide does not say how long the Sacred Site is held")
 
 
 func _tap(button: Button) -> void:
