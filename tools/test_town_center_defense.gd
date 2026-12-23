@@ -58,21 +58,21 @@ func _test_data_foundation_and_armor() -> void:
 	_expect(_arrows().is_empty(), "foundation creates no committed arrows")
 	tc.complete_instantly()
 	_expect(tc._tower_try_attack(), "completion enables defense")
-	_expect(is_equal_approx(warrior.hp, 60.0), "release causes no instant HP loss")
+	_expect(is_equal_approx(warrior.hp, warrior.max_hp), "release causes no instant HP loss")
 	var arrow := _arrows()[0] as BuildingBase.DefensiveArrow
 	arrow.advance_projectile(0.1)
-	_expect(is_equal_approx(warrior.hp, 60.0), "arrow must travel before hitting")
+	_expect(is_equal_approx(warrior.hp, warrior.max_hp), "arrow must travel before hitting")
 	arrow.advance_projectile(1.0)
-	_expect(is_equal_approx(warrior.hp, 56.0), "base armor subtracts once at arrow release")
+	_expect(is_equal_approx(warrior.hp, warrior.max_hp - 4.0), "base armor subtracts once at arrow release")
 	arrow.advance_projectile(1.0)
-	_expect(is_equal_approx(warrior.hp, 56.0), "finished arrow cannot damage twice")
+	_expect(is_equal_approx(warrior.hp, warrior.max_hp - 4.0), "finished arrow cannot damage twice")
 	GameManager.apply_attack_upgrade(0, 3)
 	GameManager.apply_armor_upgrade(1, 1)
 	tc._tower_try_attack()
 	var upgraded_arrow := _arrows()[1] as BuildingBase.DefensiveArrow
 	GameManager.apply_armor_upgrade(1, 2)
 	upgraded_arrow.advance_projectile(1.0)
-	_expect(is_equal_approx(warrior.hp, 53.0), "building arrow ignores unit attack upgrade and snapshots effective armor once")
+	_expect(is_equal_approx(warrior.hp, warrior.max_hp - 7.0), "building arrow ignores unit attack upgrade and snapshots effective armor once")
 	GameManager.initialize_game(2)
 	world.free()
 
@@ -93,7 +93,7 @@ func _test_owner_visibility_and_projectile_fog() -> void:
 		arrow.advance_projectile(0.05)
 		_expect(not arrow.visible, "owner %d flight rendering respects human fog" % owner)
 		arrow.advance_projectile(1.0)
-		_expect(is_equal_approx(enemy.hp, 56.0), "owner %d committed arrow can finish after vision loss" % owner)
+		_expect(is_equal_approx(enemy.hp, enemy.max_hp - 4.0), "owner %d committed arrow can finish after vision loss" % owner)
 		world.free()
 
 
@@ -112,7 +112,7 @@ func _test_military_priority_and_range() -> void:
 	_expect(tc._tower_try_attack(), "target on exact range boundary is eligible")
 	_expect(fired_at[0] == warrior, "military raider takes priority over nearer Scout or ally")
 	(_arrows()[0] as BuildingBase.DefensiveArrow).advance_projectile(1.0)
-	_expect(is_equal_approx(ally.hp, 60.0), "allied units never take defense damage")
+	_expect(is_equal_approx(ally.hp, ally.max_hp), "allied units never take defense damage")
 	warrior.position.x += 0.01
 	scout.position.x = tc.tower_attack_range + 0.01
 	_expect(not tc._tower_try_attack(), "targets beyond exact range boundary are ineligible")

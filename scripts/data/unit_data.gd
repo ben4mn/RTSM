@@ -66,7 +66,7 @@ const UNITS: Dictionary = {
 		"name": "Warrior",
 		# Round 2 E2: masonry shrugs off blades and arrows; siege razes towns.
 		"bonus_vs_buildings": 0.5,
-		"hp": 60,
+		"hp": 55,
 		"damage": 8,
 		"armor": 2,
 		"speed": 55.0,
@@ -84,7 +84,7 @@ const UNITS: Dictionary = {
 		"name": "Archer",
 		"bonus_vs_buildings": 0.25,
 		"hp": 40,
-		"damage": 9,
+		"damage": 10,
 		"armor": 0,
 		"speed": 55.0,
 		"cost": { "food": 25, "wood": 40, "gold": 10 },
@@ -102,7 +102,7 @@ const UNITS: Dictionary = {
 		"name": "Horseman",
 		"bonus_vs_buildings": 0.4,
 		"hp": 80,
-		"damage": 10,
+		"damage": 9,
 		"armor": 1,
 		"speed": 95.0,
 		"cost": { "food": 65, "wood": 10, "gold": 20 },
@@ -159,11 +159,14 @@ const UNITS: Dictionary = {
 # counter (texts, targeting, recruiting advice and the rival all read it);
 # siege is slow to aim at soldiers, so it only pays against walls.
 # Tuned with tools/bench_fights.py so that at equal cost each counter wins and
-# no unit beats two others, before and after upgrades.
+# no unit beats two others, before and after upgrades. What decides is how many
+# hits a kill takes, so one point of health, damage or bonus can turn a fight:
+# measure again after any change (tools/test_equal_cost_fights has the limits).
+# Horsemen need little bonus on Archers: they beat them by reaching them.
 const COUNTER_BONUSES: Dictionary = {
-	UnitType.INFANTRY: { UnitType.CAVALRY: 1.2 },
-	UnitType.ARCHER: { UnitType.INFANTRY: 1.5 },
-	UnitType.CAVALRY: { UnitType.ARCHER: 1.25, UnitType.SIEGE: 1.5 },
+	UnitType.INFANTRY: { UnitType.CAVALRY: 1.1 },
+	UnitType.ARCHER: { UnitType.INFANTRY: 1.25 },
+	UnitType.CAVALRY: { UnitType.ARCHER: 1.04, UnitType.SIEGE: 1.5 },
 	UnitType.SIEGE: { UnitType.INFANTRY: 0.6, UnitType.ARCHER: 0.6 },
 }
 
@@ -183,20 +186,20 @@ const UNIT_ICONS: Dictionary = {
 # "tier" rows) and stored per player in the modifier registry as
 # `tier_<unit_type>` (1 = base). Values are ratios of the line's own stats, so
 # they stay right when the base numbers are rescaled: at the Round 2 E scale
-# they give Man-at-Arms 75/10/3, Champion 95/12/3, Crossbowman 52/13 and Knight
+# they give Man-at-Arms 75/11/3, Champion 90/12/3, Crossbowman 55/14 and Knight
 # 105/13/2 (tools/test_unit_tiers pins the ratios, not the numbers).
 # The ratios apply on top of civilization overrides, and a civilization's own
 # unit name (Longbow, Outrider) wins over the tier name.
 const UNIT_TIERS: Dictionary = {
 	UnitType.INFANTRY: {
-		2: {"name": "Man-at-Arms", "hp_mult": 1.25, "damage_mult": 1.2, "armor_mult": 1.25},
-		3: {"name": "Champion", "hp_mult": 1.5834, "damage_mult": 1.45, "armor_mult": 1.5},
+		2: {"name": "Man-at-Arms", "hp_mult": 1.3637, "damage_mult": 1.375, "armor_mult": 1.25},
+		3: {"name": "Champion", "hp_mult": 1.6364, "damage_mult": 1.5, "armor_mult": 1.5},
 	},
 	UnitType.ARCHER: {
-		2: {"name": "Crossbowman", "hp_mult": 1.3, "damage_mult": 1.4},
+		2: {"name": "Crossbowman", "hp_mult": 1.375, "damage_mult": 1.4},
 	},
 	UnitType.CAVALRY: {
-		2: {"name": "Knight", "hp_mult": 1.3125, "damage_mult": 1.25, "armor_mult": 2.0},
+		2: {"name": "Knight", "hp_mult": 1.3125, "damage_mult": 1.4445, "armor_mult": 2.0},
 	},
 }
 const TIER_ICONS: Dictionary = {2: "res://assets/ui/icons/tier2.svg", 3: "res://assets/ui/icons/tier3.svg"}

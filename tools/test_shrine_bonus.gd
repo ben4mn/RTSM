@@ -2,7 +2,8 @@ extends Node
 ## The first side to take each flank shrine gets 100 wood, once per match: not
 ## for a second capture, not for the other side, not again after a reload, and
 ## a client only announces it. The Charge order also goes through the real
-## command rules here, because both need the same server fixture.
+## command rules here, and so does one order for 90 soldiers, because they need
+## the same server fixture.
 
 const NETWORK := preload("res://scripts/network/network_match.gd")
 const SOLO_STATE := preload("res://scripts/main/solo_match_state.gd")
@@ -18,6 +19,7 @@ func _run() -> void:
 	AudioManager.set_all_enabled(false)
 	GameManager.guided_opening_enabled = false
 	GameManager.selected_map_seed = 101
+	GameManager.selected_population_limit = SkirmishData.MAX_POPULATION
 	main = load("res://scenes/main/main.tscn").instantiate()
 	add_child(main)
 	for frame: int in 900:
@@ -73,7 +75,11 @@ func _check_save() -> void:
 	main.ext.restore_saves({}, SOLO_STATE.new())
 	main.ext.restore_saves({"shrine_bonus": {"taken": "x"}}, SOLO_STATE.new())
 	_expect(not shrines[0].first_taken, "a save without the marks still loads")
-	shrines[0].first_taken = true
+	var codec: RefCounted = SOLO_STATE.new()
+	var old_save: Dictionary = codec.capture(main)
+	old_save.ext.erase("shrine_bonus")
+	codec.restore_context(main, old_save)
+	_expect(shrines[0].first_taken and not shrines[1].first_taken, "a shrine already held in an older save counts as taken")
 	_expect(_take(shrines[1], 1) == 100, "the second shrine pays the rival who takes it first")
 	_expect(_notice().contains("Rival took a shrine first"), "and the player hears of it")
 
@@ -127,6 +133,25 @@ func _check_charge_command() -> void:
 	var own: Dictionary = _actor(server, 1, riders[1])
 	_expect(is_equal_approx(float(own.get("rest", 0.0)), 5.0), "its owner sees the rest: %s" % str(own.get("rest")))
 	_expect(not _actor(server, 0, riders[1]).has("rest"), "the opponent does not")
+	_check_big_army(server, spot)
+
+
+func _check_big_army(server: Node, spot: Vector2) -> void:
+	GameManager.increase_population_cap(1, SkirmishData.MAX_POPULATION)
+	var army: Array[UnitBase] = []
+	for index: int in 90:
+		army.append(main._spawn_unit(UnitData.UnitType.CAVALRY, 1, spot + Vector2(index % 10, index / 10) * 6.0))
+		UnitAbilities.tick(army[index], UnitAbilities.CHARGE_RECHARGE_SECONDS)
+	server._register_server_entities()
+	var ids: Array = army.map(func(unit: UnitBase) -> int: return NetworkSession.entity_id(unit))
+	var goal: Vector2 = spot + Vector2(0, 160)
+	for operation: String in ["attack_move", "move"]:
+		var packet: Dictionary = JSON.parse_string(JSON.stringify({"command": operation, "ids": ids, "position": [goal.x, goal.y]}))
+		_expect(server.execute_command(1, packet).is_empty() and army.all(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING and unit.attack_move == (operation == "attack_move")), "one %s order moves all 90 soldiers" % operation)
+	_expect(server.execute_command(1, {"command": "charge", "ids": ids}).is_empty() and army.all(func(unit: UnitBase) -> bool: return UnitAbilities.is_charging(unit)), "one Charge order takes all 90 along")
+	ids.resize(SkirmishData.MAX_POPULATION + 1)
+	ids.fill(1)
+	_expect(server.execute_command(1, {"command": "move", "ids": ids, "position": [goal.x, goal.y]}) == "Invalid order", "more than a full population is refused")
 
 
 func _actor(server: Node, slot: int, unit: UnitBase) -> Dictionary:

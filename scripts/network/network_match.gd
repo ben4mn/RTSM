@@ -548,7 +548,7 @@ func _valid_packet(packet: Dictionary) -> bool:
 		if packet.has(key) and not packet[key] is String:
 			return false
 	if packet.has("ids"):
-		if not packet.ids is Array or packet.ids.size() > NetworkSession.MAX_ORDER_UNITS:
+		if not packet.ids is Array or packet.ids.size() > SkirmishData.MAX_POPULATION:
 			return false
 		for id: Variant in packet.ids:
 			if typeof(id) not in [TYPE_INT, TYPE_FLOAT]:
@@ -664,7 +664,7 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 			affected_workers = units
 			for unit: UnitBase in units:
 				if target is UnitBase:
-					unit.command_attack(target)
+					UnitBattleSense.order_attack(unit, target, units)
 				elif target is BuildingBase:
 					unit.command_attack_building(target)
 		"gather":

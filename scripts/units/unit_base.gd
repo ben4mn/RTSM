@@ -1193,6 +1193,7 @@ func _advance_queued_order() -> bool:
 			if is_instance_valid(resource) and resource is Node2D and not (resource as Node2D).is_queued_for_deletion():
 				call("command_gather", resource)
 		elif order_kind == "attack":
+			_told_to_run = false
 			# A dead or vanished target is skipped; the route continues.
 			var foe: Object = instance_from_id(int(order.get("target_id", 0)))
 			if is_instance_valid(foe) and foe is Node2D and not (foe as Node2D).is_queued_for_deletion():
@@ -1608,7 +1609,7 @@ func _consider_nearby_threat() -> void:
 	# siege retains its deliberate building role and explicit orders always win.
 	if _forced_attack or _suspended_building_target != null or _auto_attack_timer > 0.0 or _attack_windup_remaining >= 0.0:
 		return
-	if _is_valid_target(attack_target) and not attack_target.is_running_away() and global_position.distance_to(attack_target.global_position) <= attack_range + 8.0:
+	if _is_valid_target(attack_target) and not attack_target.is_running_from(self) and global_position.distance_to(attack_target.global_position) <= attack_range + 8.0:
 		return
 	if attack_building_target != null and bool(UnitData.UNITS.get(unit_type, {}).get("auto_target_buildings_first", false)):
 		return
@@ -1621,9 +1622,9 @@ func _consider_nearby_threat() -> void:
 		command_attack(threat, false, false)
 
 
-## Told to run and still on the way.
-func is_running_away() -> bool:
-	return _told_to_run and current_state == State.MOVING
+## Told to run, still on the way, and getting away from this enemy.
+func is_running_from(enemy: UnitBase) -> bool:
+	return _told_to_run and current_state == State.MOVING and (move_target - global_position).dot(global_position - enemy.global_position) > 0.0
 
 
 func _should_abandon_auto_chase(target: Node2D, delta: float) -> bool:
@@ -1882,7 +1883,7 @@ func get_remaining_navigation_path() -> PackedVector2Array:
 func command_move(target_pos: Vector2) -> void:
 	if current_state == State.DEAD:
 		return
-	var leaving_fight: bool = UnitBattleSense.is_leaving_fight(self)
+	var leaving_fight: bool = UnitBattleSense.is_leaving_fight(self, target_pos)
 	_before_new_command()
 	_told_to_run = _told_to_run or leaving_fight
 	_cancel_attack_windup()
@@ -1903,7 +1904,7 @@ func command_move_path(nav_path: PackedVector2Array) -> void:
 		return
 	if nav_path.is_empty():
 		return
-	var leaving_fight: bool = UnitBattleSense.is_leaving_fight(self)
+	var leaving_fight: bool = UnitBattleSense.is_leaving_fight(self, nav_path[nav_path.size() - 1])
 	_before_new_command()
 	_told_to_run = _told_to_run or leaving_fight
 	_cancel_attack_windup()

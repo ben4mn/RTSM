@@ -7,7 +7,7 @@ extends RefCounted
 const MAX_NAME_LENGTH: int = 48
 const MAX_PACKET_KEYS: int = 16
 const MAX_PACKET_STRING: int = 64
-const MAX_PACKET_ARRAY: int = 64
+const MAX_PACKET_ARRAY: int = SkirmishData.MAX_POPULATION
 const UNKNOWN_COMMAND: String = "Unknown order"
 
 ## Callables run as `installer.call(main)` whenever a match builds its registry,

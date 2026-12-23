@@ -40,7 +40,7 @@ const CHARGE_SPEED: float = 1.7
 ## World pixels within which a rider finds somebody to charge.
 const CHARGE_REACH: float = 240.0
 ## Bonus HP loss of the charged hit, as a ratio of the attacker's own base
-## damage: +20 at the Chevalier's 10 damage (+26 as a Knight).
+## damage: +18 at the Chevalier's 9 damage (+26 as a Knight).
 const CHARGE_DAMAGE_RATIO: float = 2.0
 ## Registry key: seconds added to the rest (Chivalry writes -11).
 const CHARGE_RECHARGE_KEY: String = "civ_charge_recharge"
@@ -212,7 +212,7 @@ static func tick(unit: UnitBase, delta: float) -> void:
 				if unit._ability_timer >= get_charge_recharge(unit.player_owner):
 					unit._ability_timer = 0.0
 					_set_ready(unit, true)
-			elif unit.current_state == UnitBase.State.ATTACKING and _charges_by_itself(unit.player_owner) and _can_reach_with_charge(unit, unit.attack_target):
+			elif unit.current_state == UnitBase.State.ATTACKING and _charges_by_itself(unit.player_owner) and _can_reach_with_charge(unit.attack_target, unit):
 				_begin_charge(unit)
 		Kind.EMPLACE:
 			var position: Vector2 = unit.global_position
@@ -296,12 +296,15 @@ static func order_charge(units: Array) -> String:
 	if not has_charge(units):
 		return "Select Chevaliers to charge"
 	if not can_charge(units):
+		# A second tap during the gallop asks for what is already happening.
+		if units.any(func(unit: Variant) -> bool: return _has_charge(unit) and is_charging(unit)):
+			return ""
 		return "Your Chevaliers are still resting"
 	var started: bool = false
 	for unit: Variant in units:
 		if not _is_rested(unit):
 			continue
-		var target: UnitBase = unit.attack_target if _can_reach_with_charge(unit, unit.attack_target) else UnitAutoTargeting.best_unit(unit, CHARGE_REACH)
+		var target: UnitBase = unit.attack_target if _can_reach_with_charge(unit.attack_target, unit) else UnitAutoTargeting.best_unit(unit, CHARGE_REACH, false, _can_reach_with_charge.bind(unit))
 		if target == null:
 			continue
 		if unit.current_state != UnitBase.State.ATTACKING or unit.attack_target != target:
@@ -320,8 +323,25 @@ static func _is_rested(unit: Variant) -> bool:
 	return _has_charge(unit) and unit._ability_ready and unit._ability_timer >= 0.0
 
 
-static func _can_reach_with_charge(unit: UnitBase, target: Variant) -> bool:
-	return unit._is_valid_target(target) and unit.global_position.distance_to(target.global_position) <= CHARGE_REACH
+## Near enough, and one gallop gets there by a way the rider can take.
+static func _can_reach_with_charge(target: Variant, unit: UnitBase) -> bool:
+	if not unit._is_valid_target(target):
+		return false
+	var from: Vector2 = unit.global_position
+	var to: Vector2 = target.global_position
+	var map: Node2D = unit._get_navigation_map()
+	if from.distance_to(to) > CHARGE_REACH:
+		return false
+	if map == null or not map.has_method("get_navigation_world_path") or unit._is_navigation_segment_clear(from, to, map):
+		return true
+	var reach: float = unit.attack_range + 8.0
+	var route: PackedVector2Array = map.get_navigation_world_path(from, to, reach)
+	if route.is_empty() or route[route.size() - 1].distance_to(to) > reach + MapData.TILE_WIDTH * 0.5:
+		return false
+	var length: float = 0.0
+	for index: int in range(1, route.size()):
+		length += route[index - 1].distance_to(route[index])
+	return length <= unit.speed * CHARGE_SPEED * CHARGE_SECONDS
 
 
 static func _charges_by_itself(player_id: int) -> bool:
@@ -330,7 +350,9 @@ static func _charges_by_itself(player_id: int) -> bool:
 
 static func _begin_charge(unit: UnitBase) -> void:
 	unit._ability_timer = -CHARGE_SECONDS
-	unit.attack_cooldown = 0.0
+	# A swing under way becomes the heavy hit; the next one waits its turn.
+	if unit._attack_windup_remaining < 0.0:
+		unit.attack_cooldown = 0.0
 
 
 static func _end_charge(unit: UnitBase) -> void:

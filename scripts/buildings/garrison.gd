@@ -929,7 +929,7 @@ func _accept_offer(building_ref: WeakRef, soldiers: Array[WeakRef]) -> void:
 		var ids: Array = []
 		for unit: UnitBase in candidates:
 			ids.append(NetworkSession.entity_id(unit))
-		NetworkSession.send_command("garrison", {"ids": ids.slice(0, 64), "target": NetworkSession.entity_id(building)})
+		NetworkSession.send_command("garrison", {"ids": ids, "target": NetworkSession.entity_id(building)})
 		AudioManager.play_ui("command_move")
 	elif order_garrison(candidates, building) > 0:
 		AudioManager.play_ui("command_move")

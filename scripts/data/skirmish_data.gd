@@ -30,8 +30,10 @@ static func get_sacred_target(mode: int) -> float:
 
 ## Bodies per player (Round 2 E: one population per ordinary unit). The default
 ## is the one constant to change if performance work recommends another size.
-const POPULATION_OPTIONS: Array[int] = [30, 40, 60, 80, 100, 120]
+const POPULATION_OPTIONS: Array[int] = [30, 40, 60, 80, 100, MAX_POPULATION]
 const DEFAULT_POPULATION_LIMIT: int = 80
+## The largest army one order can name; nothing online cuts an order below it.
+const MAX_POPULATION: int = 120
 ## Version 2: limits are bodies. A limit saved by an older build counted two
 ## slots per unit, so it is reset to the default once. Version 3 (Round 2 E2):
 ## the default fell from 100 to 80 bodies (phone frame rate in a full clash),
