@@ -9,6 +9,9 @@ var case_name: String = "garrison"
 var main: Node = null
 var map: Node2D = null
 var tc: BuildingBase = null
+## Set these in `_init()`: match seconds per real second, and 5000 of everything.
+var speed: float = 4.0
+var rich: bool = true
 
 
 func _ready() -> void:
@@ -45,10 +48,10 @@ func boot() -> bool:
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return false
 	main.get_node("AIController").process_mode = Node.PROCESS_MODE_DISABLED
-	Engine.time_scale = 4.0
+	Engine.time_scale = speed
 	map = main.game_map
 	tc = main._player_town_center
-	for owner: int in 2:
+	for owner: int in 2 if rich else 0:
 		ResourceManager._player_resources[owner] = {"food": 5000, "wood": 5000, "gold": 5000}
 	return true
 
