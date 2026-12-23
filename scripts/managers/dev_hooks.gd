@@ -15,7 +15,7 @@ const DIFFICULTY_IDS: Dictionary = {"easy": 0, "medium": 1, "hard": 2}
 const MAP_IDS: Dictionary = {"open_plains": 0, "river_crossings": 1, "woodland_flanks": 2}
 const RESOURCES: Array[String] = ["food", "wood", "gold"]
 const UNDER_ATTACK_COOLDOWN: float = 10.0
-const COMMANDS: Array[String] = ["camera_to", "set_speed", "pause", "reveal_map", "give", "spawn", "age", "build", "screenshot_safe_ui", "perf", "motion", "order", "probe", "wildlife"]
+const COMMANDS: Array[String] = ["camera_to", "set_speed", "pause", "reveal_map", "give", "spawn", "age", "build", "screenshot_safe_ui", "perf", "motion", "order", "probe", "wildlife", "deck"]
 ## Read-only commands that are polled often and stay out of the event log.
 const QUIET_COMMANDS: Array[String] = ["probe", "wildlife"]
 
@@ -479,6 +479,27 @@ func _cmd_camera_to(arguments: Array, named: Dictionary = {}) -> Dictionary:
 	game_map.camera.position = game_map.tile_to_world(tile)
 	game_map._clamp_camera()
 	return {"ok": true, "tile": [tile.x, tile.y], "zoom": game_map.camera.zoom.x}
+
+
+## Looks of the controls: {"freeze": true} stops their refresh, {"open": "train"}
+## opens a bar, {"card": id, "state": {field: value}} sets a card's fields
+## (a picture by its res:// path).
+func _cmd_deck(_arguments: Array, named: Dictionary = {}) -> Dictionary:
+	var deck: ControlDeck = match_scene.hud.get("deck") as ControlDeck
+	if deck == null:
+		return {"error": "the deck is off"}
+	if named.has("freeze"):
+		match_scene.deck_orders.set_process(not bool(named["freeze"]))
+	if named.has("open"):
+		deck.open_bar(StringName(str(named["open"])))
+	if named.has("card"):
+		var card: DeckCard = deck.card(StringName(str(named["card"])))
+		if card == null:
+			return {"error": "no such card"}
+		for field: String in named.get("state", {}):
+			var value: Variant = named["state"][field]
+			card.set(field, load(value) if value is String and value.begins_with("res://") else value)
+	return {"ok": true}
 
 
 func _cmd_set_speed(arguments: Array, named: Dictionary = {}) -> Dictionary:

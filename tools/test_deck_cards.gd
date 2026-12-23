@@ -2,8 +2,8 @@ extends Node
 ## Every kind of press on a DeckCard, and several fingers at once, sent through
 ## the viewport the way a phone sends them.
 
-const HOLD := 0.52
-const REPEAT := 0.34
+const HOLD := 0.45
+const REPEAT := 0.3
 
 var _failures: Array[String] = []
 var _heard: Array[String] = []
@@ -30,6 +30,8 @@ func _run() -> void:
 	_card(&"t:repeat", 180, {"hold": DeckCard.Hold.REPEAT})
 	_card(&"t:confirm", 250, {"hold": DeckCard.Hold.CONFIRM})
 	_card(&"t:drag", 320, {"draggable": true, "hold": DeckCard.Hold.ONCE})
+	_card(&"t:down", 390, {"on_down": true, "draggable": true, "hold": DeckCard.Hold.ONCE, "hold_msec": 300, "held_caption": "Run",
+		"drag_from": Rect2(100, 100, 400, 100)})
 	await get_tree().process_frame
 	var tap := Vector2(140, 130)
 	var repeat := Vector2(210, 130)
@@ -42,9 +44,9 @@ func _run() -> void:
 	_touch(0, tap + Vector2(6, 0), false)
 	_heard_only(["t:tap tap 1"], "a tap with a small wobble")
 	_touch(0, tap, true)
-	_move(0, tap + Vector2(14, 0))
-	_touch(0, tap + Vector2(14, 0), false)
-	_heard_only([], "a slide of more than 12 is no tap")
+	_move(0, tap + Vector2(33, 0))
+	_touch(0, tap + Vector2(33, 0), false)
+	_heard_only(["t:tap tap 1"], "a thumb that slides on the card, or just off its edge, still taps")
 	_touch(0, tap, true)
 	_move(0, field)
 	_move(0, tap)
@@ -54,6 +56,17 @@ func _run() -> void:
 	_touch(0, Vector2(175, 130), false)
 	_heard_only([], "a gap does nothing")
 	_expect(_map_touches.is_empty(), "a touch on the panel reached the map: %s" % [_map_touches])
+	_touch(0, Vector2(470, 130), true)
+	_touch(0, Vector2(470, 130), false)
+	_expect(_map_touches == [0], "a place without a card belongs to the map: %s" % [_map_touches])
+	_map_touches.clear()
+	_panel.cards[&"t:tap"].hide()
+	_touch(0, tap, true)
+	_touch(0, tap, false)
+	_expect(_map_touches == [0], "the place of an absent card belongs to the map: %s" % [_map_touches])
+	_map_touches.clear()
+	_panel.cards[&"t:tap"].show()
+	_heard_only([], "touches beside the cards")
 
 	_touch(0, repeat, true)
 	await _wait(HOLD + REPEAT)
@@ -122,6 +135,7 @@ func _run() -> void:
 	_touch(0, tap, false)
 	_heard_only(["t:tap tap 1"], "one card, one finger")
 
+	await _test_down(field)
 	_touch(0, drag, true)
 	_move(0, field)
 	_panel.hide()
@@ -159,6 +173,38 @@ func _run() -> void:
 	get_tree().quit(0 if _failures.is_empty() else 1)
 
 
+## A soldier type: picks when the finger lands, runs while it stays, marches
+## when it is pulled off the whole pad.
+func _test_down(field: Vector2) -> void:
+	var type := Vector2(420, 130)
+	var card: DeckCard = _panel.cards[&"t:down"]
+	_touch(0, type, true)
+	_expect(_heard == ["t:down down 1"], "it must act when the finger lands: %s" % [_heard])
+	_touch(0, type, false)
+	_heard_only(["t:down down 1"], "and not again when it lifts")
+	_touch(0, type, true)
+	await _wait(0.15)
+	_expect(not card.is_armed(), "too early to run")
+	await _wait(0.2)
+	_expect(card.is_armed(), "held 0.3 s it must be armed")
+	_map_touches.clear()
+	_touch(1, field, true)
+	_touch(1, field, false)
+	_expect(_map_touches == [1] and card.is_armed(), "the other thumb taps the map while it stays armed")
+	_touch(0, type, false)
+	_expect(not card.is_armed(), "lifting ends it")
+	_heard_only(["t:down down 1", "t:down hold 1"], "hold on a type")
+	_touch(0, type, true)
+	_move(0, Vector2(140, 150))
+	_touch(0, Vector2(140, 150), false)
+	_heard_only(["t:down down 1"], "a slide over the pad starts no drag")
+	_touch(0, type, true)
+	_move(0, Vector2(140, 150))
+	_move(0, field)
+	_touch(0, field, false)
+	_heard_only(["t:down down 1", "t:down drag_start 1", "t:down drop 1"], "off the pad it is a drag")
+
+
 func _test_undo() -> void:
 	var stack := UndoStack.new()
 	var undone: Array[int] = []
@@ -194,6 +240,17 @@ func _test_own_panel() -> void:
 	deck.open_bar(&"train")
 	deck.say("Hello")
 	_expect(deck.line_shown() == "Hello" and deck.back() and deck.bar_name == &"" and not deck.back(), "a bar, a sentence and back")
+	deck.refresh({"fighting": true})
+	_expect(deck.card(&"bell:ring").hushed, "gold must wait while a fight is on the screen")
+	deck.open_bar(&"build")
+	var bar: DeckBar = deck.panel(&"build") as DeckBar
+	_expect(bar.get_bounds().size() == 1 and bar.get_bounds()[0].size.x > 300.0, "an open bar takes its whole rectangle: %s" % [bar.get_bounds()])
+	bar.alone = &"build:barracks"
+	var camp: Vector2 = deck.card(&"build:camp").get_global_rect().get_center()
+	_expect(not deck.owns_point(camp) and deck.owns_point(deck.card(&"build:barracks").get_global_rect().get_center()), "only the card in hand may cover the map")
+	deck.close_bar()
+	deck.open_bar(&"build")
+	_expect(bar.alone == &"" and deck.owns_point(camp), "a bar opens whole again")
 	deck.free()
 
 

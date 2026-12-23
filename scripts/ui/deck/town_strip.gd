@@ -10,7 +10,8 @@ const PLACES: Dictionary[StringName, String] = {
 func build() -> void:
 	for id: StringName in PLACES:
 		var icon: String = {&"town:homes": "population", &"town:age": "age_up"}.get(id, PLACES[id])
-		add_card(id, {"layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon(icon), "tooltip_text": PLACES[id].capitalize()})
+		add_card(id, {"layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon(icon), "note": PLACES[id].capitalize(), "tooltip_text": PLACES[id].capitalize()})
+	cards[&"town:age"].apply({"layout": DeckCard.Layout.PAD, "note": "", "ring": 0.0})
 
 
 func layout(geo: Dictionary) -> void:
@@ -25,10 +26,9 @@ func refresh(snapshot: Dictionary) -> void:
 	for kind: String in ["food", "wood", "gold"]:
 		var card: DeckCard = cards[StringName("town:" + kind)]
 		card.caption = str(int(stocks.get(kind, 0)))
-		card.note = str(int(workers.get(kind, 0)))
-		card.accessibility_name = "%s %s, villagers %s" % [kind.capitalize(), card.caption, card.note]
+		card.crew = int(workers.get(kind, 0))
+		card.accessibility_name = "%s %s, villagers %d" % [kind.capitalize(), card.caption, card.crew]
 	cards[&"town:homes"].caption = "%d/%d" % [snapshot.get("population", 0), snapshot.get("population_cap", 0)]
 	cards[&"town:homes"].accessibility_name = "Homes " + cards[&"town:homes"].caption
-	cards[&"town:age"].caption = ["", "I", "II", "III"][clampi(snapshot.get("age", 1), 0, 3)]
-	cards[&"town:age"].note = "Age"
-	cards[&"town:age"].accessibility_name = "Age " + cards[&"town:age"].caption
+	cards[&"town:age"].caption = "Age " + ["I", "II", "III"][clampi(int(snapshot.get("age", 1)) - 1, 0, 2)]
+	cards[&"town:age"].accessibility_name = cards[&"town:age"].caption

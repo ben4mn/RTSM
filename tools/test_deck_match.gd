@@ -30,10 +30,10 @@ func _run() -> void:
 	_test_old_interface_is_gone()
 	_test_every_touch_has_an_owner()
 	_test_strip()
-	await _test_home()
+	await _test_look()
 	await _test_bars_and_back()
 	await _test_two_fingers()
-	_test_undo()
+	await _test_undo()
 	await _test_pause()
 	_measure()
 	_main.free()
@@ -104,41 +104,83 @@ func _test_strip() -> void:
 	_expect(not _card(&"army:all").visible and not _card(&"pad:back").visible, "Army and X have nothing to do yet")
 
 
-func _test_home() -> void:
+func _test_look() -> void:
 	var town: BuildingBase = _main.get("_player_town_center")
 	var worker: Node2D = _main.get("_player_units")[0][0]
+	_look_at(town.global_position)
+	_expect(not _card(&"pad:look").visible, "the eye has nothing to show while one looks at the town and has no soldiers")
 	_map.selection_mgr.select_single(worker)
 	var zoom: float = _map.camera.zoom.x
-	_map.camera.position = town.global_position + Vector2(-700, 300)
-	_tap(&"pad:home")
-	_expect(_map.camera.position.distance_to(town.global_position) < 200.0, "Home did not show the town")
-	_expect(_map.selection_mgr.selected == [worker] and is_equal_approx(_map.camera.zoom.x, zoom), "Home may only move the camera")
+	var away: Vector2 = town.global_position + Vector2(-900, 400)
+	_look_at(away)
+	_expect(_card(&"pad:look").visible and _card(&"pad:look").caption == "See town", "away from home it must say See town")
+	_tap(&"pad:look")
+	_expect(_shows(town.global_position), "See town did not show the town")
+	_expect(_map.selection_mgr.selected == [worker] and is_equal_approx(_map.camera.zoom.x, zoom), "the eye may only move the camera")
+	_map.selection_mgr.deselect_all()
+	# Two soldiers far away: the button leads there and back, a double tap does not.
+	var front: Vector2 = town.global_position + Vector2(1500, 500)
+	var soldiers: Array[Node2D] = []
+	for index: int in 2:
+		soldiers.append(_spawn(UnitData.UnitType.INFANTRY, front + Vector2(index * 30, 0)))
+	await _wait(0.45)
+	_main.deck_orders.refresh()
+	_expect(_card(&"pad:look").caption == "See army", "beside the town it must say See army")
+	_tap(&"pad:look")
+	_tap(&"pad:look")
+	_expect(_shows(soldiers[0].global_position), "See army did not show the soldiers, or the second tap went back")
+	_expect(_card(&"pad:look").caption == "See town", "and then See town")
+	# A town under attack that one cannot see wins over the army.
 	var second: BuildingBase = _main.call("_spawn_building", BuildingData.BuildingType.TOWN_CENTER, 0, _map.world_to_tile(town.global_position) + Vector2i(0, -16))
 	if second != null:
 		second.state = BuildingBase.State.ACTIVE
-		var first_view: Vector2 = _map.camera.position
-		_tap(&"pad:home")
-		var second_view: Vector2 = _map.camera.position
-		_expect(second_view.distance_to(second.global_position) < first_view.distance_to(second.global_position), "the second tap must show the next town")
-		_tap(&"pad:home")
-		_expect(_map.camera.position.distance_to(first_view) < 2.0, "the third tap must come round to the first")
-		_map.camera.position = town.global_position + Vector2(-700, 300)
+		_look_at(town.global_position)
 		_main.home_attacked.emit(second.global_position)
-		_tap(&"pad:home")
-		_expect(_map.camera.position.distance_to(second_view) < 2.0, "the attacked town must come first")
+		await _wait(0.45)
+		_main.deck_orders.refresh()
+		_expect(_card(&"pad:look").caption == "See town", "the attacked town must come before the army")
+		_tap(&"pad:look")
+		_expect(_shows(second.global_position), "the eye did not go to the attacked town")
+		_main.get("_player_buildings")[0].erase(second)
+		second.free()
 	else:
 		_failures.append("could not place a second town")
-	_map.selection_mgr.deselect_all()
+	for soldier: Node2D in soldiers:
+		_main.get("_player_units")[0].erase(soldier)
+		soldier.free()
+	_look_at(town.global_position)
 	await _frames(2)
+
+
+## Spawns as many as the test asks for, whatever the Houses allow.
+func _spawn(type: int, at: Vector2) -> Node2D:
+	GameManager.players[0]["max_population"] = 300
+	GameManager.players[0]["population_cap"] = 300
+	var unit: Node2D = _main.call("_spawn_unit", type, 0, at)
+	_expect(unit != null, "a unit was not spawned")
+	return unit
+
+
+func _look_at(place: Vector2) -> void:
+	_map.camera.position = place
+	_map._clamp_camera()
+	_map.camera.reset_smoothing()
+	_map.camera.force_update_scroll()
+	_main.deck_orders.refresh()
+
+
+func _shows(place: Vector2) -> bool:
+	_map.camera.force_update_scroll()
+	return get_viewport().get_visible_rect().has_point(get_viewport().get_canvas_transform() * place)
 
 
 func _test_bars_and_back() -> void:
 	for index: int in 3:
-		_main.call("_spawn_unit", UnitData.UnitType.INFANTRY, 0, _main.get("_player_town_center").global_position + Vector2(60 + index * 20, 90))
+		_spawn(UnitData.UnitType.INFANTRY, _main.get("_player_town_center").global_position + Vector2(60 + index * 20, 90))
 	_main.deck_orders.refresh()
 	_expect(_card(&"army:all").visible and _card(&"army:all").badge == "3", "Army must say 3, says %s" % _card(&"army:all").badge)
 	_tap(&"army:all")
-	_expect(_map.selection_mgr.selected.size() == 3 and _card(&"army:all").look == DeckCard.Look.LIT, "Army did not pick the three")
+	_expect(_map.selection_mgr.selected.size() == 3 and _card(&"army:all").look == DeckCard.Look.PICKED, "Army did not pick the three")
 	_tap(&"pad:train")
 	_expect(_deck.bar_name == &"train" and _card(&"train:infantry").is_visible_in_tree() and _card(&"pad:train").look == DeckCard.Look.LIT, "Train did not open")
 	_tap(&"pad:build")
@@ -152,8 +194,11 @@ func _test_bars_and_back() -> void:
 	_touch(0, field_spot, false)
 	await _frames(2)
 	_expect(_deck.bar_name == &"upgrades" and _map.selection_mgr.selected.size() == 3, "a tap on the map closes and drops nothing")
+	_expect(_card(&"pad:back").caption == "Close", "X must say Close over an open bar, says %s" % _card(&"pad:back").caption)
 	_tap(&"pad:back")
-	_expect(_deck.bar_name == &"" and _map.selection_mgr.selected.size() == 3, "X closes the bar first")
+	_tap(&"pad:back")
+	_expect(_deck.bar_name == &"" and _map.selection_mgr.selected.size() == 3, "X closes the bar first, and its double tap drops nobody")
+	_expect(_card(&"pad:back").caption == "Unpick", "and then says Unpick")
 	_main.call("_handle_escape")
 	_expect(_map.selection_mgr.selected.is_empty() and GameManager.current_state == GameManager.GameState.PLAYING, "Back then lets go of the soldiers")
 	_expect(not _card(&"pad:back").visible, "X has nothing left to do")
@@ -216,7 +261,7 @@ func _test_two_fingers() -> void:
 	# A drag from a card ends where the finger lifts, unless that is the deck.
 	var heard: Array[String] = []
 	_deck.register_handler(&"army", func(_id: StringName, args: Dictionary) -> void: heard.append(String(args["kind"])))
-	for target: Vector2 in [field_spot, _center(&"pad:home"), (_deck.geometry["minimap"] as Rect2).get_center()]:
+	for target: Vector2 in [field_spot, _center(&"pad:build"), (_deck.geometry["minimap"] as Rect2).get_center()]:
 		_touch(0, army, true)
 		_drag(0, target, target - army)
 		_touch(0, target, false)
@@ -229,6 +274,9 @@ func _test_undo() -> void:
 	_expect(_card(&"undo:last") != null and not _card(&"undo:last").is_visible_in_tree(), "Undo shows with nothing to undo")
 	_hud.call("show_action_undo", "House", 8.0, func() -> void: undone.append("house"))
 	_expect(_card(&"undo:last").is_visible_in_tree(), "Undo does not show")
+	_tap(&"undo:last")
+	_expect(undone.is_empty(), "Undo must be deaf while it appears")
+	await _wait(0.45)
 	_tap(&"undo:last")
 	_expect(undone == ["house"] and not _card(&"undo:last").is_visible_in_tree(), "Undo did not undo")
 
@@ -264,7 +312,7 @@ func _find_open_ground() -> void:
 ## The deck refreshes 5 times a second, so 1 ms here is 5 ms in every second.
 func _measure() -> void:
 	for index: int in 100:
-		_main.call("_spawn_unit", UnitData.UnitType.INFANTRY, 0, _main.get("_player_town_center").global_position + Vector2(200 + index * 4, 200))
+		_spawn(UnitData.UnitType.INFANTRY, _main.get("_player_town_center").global_position + Vector2(200 + index * 4, 200))
 	var started: int = Time.get_ticks_usec()
 	for turn: int in 50:
 		_main.deck_orders.refresh()
@@ -310,6 +358,12 @@ func _drag(index: int, at: Vector2, relative: Vector2) -> void:
 	event.position = at
 	event.relative = relative
 	get_viewport().push_input(event, true)
+
+
+func _wait(seconds: float) -> void:
+	var until: int = Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < until:
+		await get_tree().process_frame
 
 
 func _frames(count: int) -> void:

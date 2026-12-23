@@ -1,18 +1,18 @@
 class_name MainPad
 extends DeckPanel
-## The right thumb: Idle and X, Home and Army, Train and Build.
+## The right thumb: Idle and X, See town or army and Army, Train and Build.
 
 const PLACES: Dictionary[StringName, String] = {
-	&"town:idle": "pad_idle", &"pad:back": "pad_back", &"pad:home": "pad_home",
+	&"town:idle": "pad_idle", &"pad:back": "pad_back", &"pad:look": "pad_look",
 	&"army:all": "pad_army", &"pad:train": "pad_train", &"pad:build": "pad_build",
 }
 
 
 func build() -> void:
 	_add(&"town:idle", "Idle", "idle", "Next idle villager")
-	_add(&"pad:back", "Back", "close", "Go back one step")
-	_add(&"pad:home", "Home", "base", "Show your town")
-	var army: DeckCard = _add(&"army:all", "Army", "army", "Pick your fighters")
+	_add(&"pad:back", "Unpick", "close", "Let go of what is picked")
+	_add(&"pad:look", "See town", "view", "Show your town")
+	var army: DeckCard = _add(&"army:all", "Army", "army", "Pick your fighters in view, hold for all")
 	army.hold = DeckCard.Hold.ONCE
 	army.draggable = true
 	_add(&"pad:train", "Train", "population", "Train units")
@@ -20,21 +20,30 @@ func build() -> void:
 
 
 func layout(geo: Dictionary) -> void:
-	place(geo["pad_area"])
+	place(geo["pad"])
 	for id: StringName in PLACES:
 		cards[id].place(geo[PLACES[id]])
 
 
 func refresh(snapshot: Dictionary) -> void:
-	var idle: int = snapshot.get("idle", 0)
-	cards[&"town:idle"].visible = idle > 0
-	cards[&"town:idle"].badge = str(idle)
 	var picked: Dictionary = snapshot.get("selection", {})
-	cards[&"pad:back"].visible = deck.bar_name != &"" or bool(snapshot.get("placing", false)) or int(picked.get("count", 0)) > 0
+	var soldiers: int = picked.get("fighters", 0)
+	var idle: int = snapshot.get("idle", 0)
+	cards[&"town:idle"].visible = idle > 0 and soldiers == 0
+	cards[&"town:idle"].badge = str(idle)
+	var back: DeckCard = cards[&"pad:back"]
+	back.visible = deck.bar_name != &"" or bool(snapshot.get("placing", false)) or int(picked.get("count", 0)) > 0
+	back.caption = "Close" if deck.bar_name != &"" else ("Cancel" if snapshot.get("placing", false) else "Unpick")
+	back.accessibility_name = {"Close": "Close the bar", "Cancel": "Do not build"}.get(back.caption, "Let go of what is picked")
+	var look: DeckCard = cards[&"pad:look"]
+	look.visible = snapshot.get("look", "") != ""
+	look.caption = "See army" if snapshot.get("look", "") == "army" else "See town"
+	look.accessibility_name = "Show your army" if look.caption == "See army" else "Show your town"
 	var fighters: int = snapshot.get("fighters", 0)
-	cards[&"army:all"].visible = fighters > 0
-	cards[&"army:all"].badge = str(fighters)
-	cards[&"army:all"].look = DeckCard.Look.LIT if int(picked.get("fighters", 0)) > 0 else DeckCard.Look.NORMAL
+	var army: DeckCard = cards[&"army:all"]
+	army.visible = fighters > 0
+	army.badge = str(int((snapshot.get("army", {}) as Dictionary).get("free", fighters)))
+	army.look = DeckCard.Look.PICKED if soldiers > 0 else DeckCard.Look.NORMAL
 
 
 func _add(id: StringName, caption: String, icon: String, spoken: String) -> DeckCard:

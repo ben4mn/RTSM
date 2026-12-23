@@ -8,6 +8,9 @@ extends Control
 signal bar_changed(name: StringName)
 
 const OPEN_GUARD_MSEC := 200
+## X closes the bar and then stands for "Unpick": not with the same double tap.
+const BACK_GUARD_MSEC := 400
+const UNDO_GUARD_MSEC := 400
 const SAY_SECONDS := 3.0
 const MINIMAP_AREA := &"minimap"
 
@@ -26,6 +29,7 @@ var _line: Label
 var _said: String = ""
 var _said_left: float = 0.0
 var _highlighted: StringName = &""
+var _fighting: bool = false
 var _undo_card: DeckCard
 
 
@@ -120,7 +124,7 @@ func open_bar(bar: StringName) -> void:
 	if bar == bar_name:
 		return
 	if bar_name != &"":
-		_bars[bar_name].hide()
+		_put_away(bar_name)
 	bar_name = bar
 	_bars[bar].refresh(snapshot)
 	_bars[bar].ignore_presses(OPEN_GUARD_MSEC)
@@ -130,7 +134,7 @@ func open_bar(bar: StringName) -> void:
 
 func close_bar() -> void:
 	if bar_name != &"":
-		_bars[bar_name].hide()
+		_put_away(bar_name)
 		bar_name = &""
 		_after_bar_change()
 
@@ -148,6 +152,7 @@ func back() -> bool:
 		return false
 	if not _bars[bar_name].back():
 		close_bar()
+	card(&"pad:back").ignore_presses(BACK_GUARD_MSEC)
 	return true
 
 
@@ -156,6 +161,7 @@ func back() -> bool:
 ## Takes the match's numbers; see DeckOrders.snapshot() for the keys.
 func refresh(numbers: Dictionary) -> void:
 	snapshot = numbers
+	_hush_gold(snapshot.get("fighting", false))
 	for each: DeckPanel in _panels.values():
 		each.refresh(snapshot)
 	if bar_name != &"":
@@ -210,6 +216,12 @@ func held_ids() -> Array[StringName]:
 	return held
 
 
+## Ids of the cards held past their time: a tap of the other thumb on the map
+## has the held meaning now ("Run").
+func armed_ids() -> Array[StringName]:
+	return held_ids().filter(func(id: StringName) -> bool: return card(id).is_armed())
+
+
 func cancel_presses() -> void:
 	for each: DeckPanel in _all():
 		each.cancel_presses()
@@ -240,7 +252,7 @@ func describe() -> Array:
 			rows.append({"id": String(id), "rect": [rect.position.x, rect.position.y, rect.size.x, rect.size.y],
 				"state": {"look": DeckCard.Look.keys()[one.look].to_lower(), "caption": one.caption, "note": one.note,
 					"badge": one.badge, "star": one.star, "progress": one.progress, "held": one.is_held(),
-					"inert": one.inert, "pointed": one.pointed, "missing": one.missing.keys()}})
+					"armed": one.is_armed(), "inert": one.inert, "pointed": one.pointed, "cost": one.cost, "missing": one.missing.keys()}})
 	return rows
 
 
@@ -286,6 +298,19 @@ func _off_the_map(point: Vector2) -> bool:
 	return (geometry["pause"] as Rect2).has_point(point) or owns_point(point)
 
 
+func _put_away(bar: StringName) -> void:
+	_bars[bar].alone = &""
+	_bars[bar].hide()
+
+
+func _hush_gold(fighting: bool) -> void:
+	if fighting != _fighting:
+		_fighting = fighting
+		for each: DeckPanel in _all():
+			for one: DeckCard in each.cards.values():
+				one.hushed = fighting
+
+
 func _after_bar_change() -> void:
 	_said_left = 0.0
 	_panels[&"pad"].refresh(snapshot)
@@ -324,6 +349,8 @@ func _show_line() -> void:
 
 func _show_undo() -> void:
 	var count: int = undo.size()
+	if count > 0 and not _panels[&"undo"].visible:
+		_undo_card.ignore_presses(UNDO_GUARD_MSEC)
 	_panels[&"undo"].visible = count > 0
 	_undo_card.note = undo.newest_label()
 	_undo_card.badge = str(count) if count > 1 else ""
