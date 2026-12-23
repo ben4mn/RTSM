@@ -155,6 +155,9 @@ func _thin_out() -> void:
 	for worker: Villager in own_villagers():
 		if worker.gather_target is ResourceNode:
 			worker.gather_target.remaining = 22
+			for record: Dictionary in map.fog_memory.resources.values():
+				if Vector2(record.tile - worker.gather_target.tile_position).length() < 9.0:
+					record.remaining = 3
 
 
 func _over_a_save() -> void:

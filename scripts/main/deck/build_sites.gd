@@ -15,6 +15,8 @@ const HOME_GAPS: Dictionary[int, Vector2i] = {
 const MILITARY: Array[int] = [B.BARRACKS, B.ARCHERY_RANGE, B.STABLE, B.SIEGE_WORKSHOP]
 ## Full checks one tap may cost at most.
 const MAX_CHECKS := 1500
+## A place on the screen is worth this many tiles: one sees it go up.
+const OUT_OF_VIEW := 2.0
 ## Resources this close to a drop-off keep their way to it free.
 const LANE_TILES := 16
 const MAX_LANES := 60
@@ -121,6 +123,8 @@ func near_home(type: int, taken: Array[Rect2i] = []) -> Vector2i:
 	var ranked: Array[Array] = []
 	var seen: Dictionary[Vector2i, bool] = {}
 	var turn: int = 0
+	var canvas: Transform2D = _map.get_viewport().get_canvas_transform()
+	var view: Rect2 = _map.get_viewport().get_visible_rect()
 	for anchor: BuildingBase in _anchors(type):
 		var home := Rect2i(_map.world_to_tile(anchor.global_position), anchor.footprint)
 		var gaps: Vector2i = HOME_GAPS[type]
@@ -132,7 +136,8 @@ func near_home(type: int, taken: Array[Rect2i] = []) -> Vector2i:
 				if gap < gaps.x or gap > gaps.y or seen.has(tile):
 					continue
 				seen[tile] = true
-				ranked.append([_score(type, home, Rect2i(tile, footprint), gap) + float(turn) * 3.0, tile])
+				var score: float = _score(type, home, Rect2i(tile, footprint), gap) + float(turn) * 3.0
+				ranked.append([score if view.has_point(canvas * _map.tile_to_world(tile)) else score + OUT_OF_VIEW, tile])
 		turn += 1
 	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
 	_find_lanes()
@@ -435,11 +440,7 @@ func _plan_move(crew: Dictionary) -> Dictionary:
 			return {}
 		plan.merge({"kind": "move", "trees": _map.tile_to_world(grove), "source": _map.resource_nodes[grove]})
 		return plan
-	var remembered: Dictionary = {}
-	for record: Dictionary in _map.fog_memory.resources.values():
-		if str(record.resource_type) == "wood" and int(record.remaining) > 0 and int(record.get("source_id", 0)) > 0 and not _map.is_tile_visible_to_player(record.tile):
-			remembered[record.tile] = int(record.remaining)
-	grove = _next_grove(here, remembered, need)
+	grove = _next_grove(here, _trees_remembered(), need)
 	if grove == NONE:
 		return {}
 	return {"kind": "walk", "crew": crew["crew"], "resource": "wood", "tile": NONE, "trees": _map.tile_to_world(grove),
@@ -455,9 +456,19 @@ func _trees_in_sight() -> Dictionary:
 	return trees
 
 
+## Trees seen before that are out of sight now, as they were then.
+func _trees_remembered() -> Dictionary:
+	var trees: Dictionary = {}
+	for record: Dictionary in _map.fog_memory.resources.values():
+		if str(record.resource_type) == "wood" and int(record.remaining) > 0 and int(record.get("source_id", 0)) > 0 and not _map.is_tile_visible_to_player(record.tile):
+			trees[record.tile] = int(record.remaining)
+	return trees
+
+
 func _wood_near(spot: Vector2i, reach: float) -> int:
 	var sum: int = 0
 	var trees: Dictionary = _trees_in_sight()
+	trees.merge(_trees_remembered())
 	for tile: Vector2i in trees:
 		if Vector2(tile - spot).length() <= reach:
 			sum += trees[tile]

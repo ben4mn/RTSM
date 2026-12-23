@@ -90,7 +90,10 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	var now: int = Time.get_ticks_msec()
 	if now >= _plan_until and _dragged == &"":
 		_plan_until = now + CAMP_PLAN_MSEC
+		var started: int = Time.get_ticks_usec() if PerfProbe.on else 0
 		_plan = sites.camp_plan()
+		if PerfProbe.on:
+			PerfProbe.add(&"build.camp_plan", started)
 	var free: bool = _has_free_villager()
 	var states: Dictionary = {}
 	for line: Array in BuildBar.CARDS:
@@ -367,7 +370,7 @@ func _build(type: int, tile: Vector2i, crew: Array = [], news: String = "") -> b
 	if not news.is_empty():
 		deck.say(news)
 	elif not orders.is_in_view(middle):
-		deck.say("%s goes up over there" % _name(type))
+		deck.say("%s: the builder is on his way" % _name(type))
 	return true
 
 
