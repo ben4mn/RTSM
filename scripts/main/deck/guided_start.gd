@@ -227,7 +227,7 @@ func _say_shrine() -> Array:
 	if ready_now == 0 and _soldiers_coming() == 0:
 		return ["Your soldiers fell. Tap Train for new ones.", &"train:infantry"]
 	if ready_now < SOLDIERS and _soldiers_coming() > 0:
-		return ["%d of %d soldiers are ready. They gather at home." % [ready_now, ready_now + _soldiers_coming()], &""]
+		return ["%d of %d soldiers are ready. They gather at home." % [ready_now, mini(SOLDIERS, ready_now + _soldiers_coming())], &""]
 	if deck.snapshot.get("selection", {}).get("fighters", 0) == 0:
 		return ["Tap Army. It picks your soldiers.", &"army:all"]
 	var shrine: Node2D = _nearest_shrine()

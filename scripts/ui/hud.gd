@@ -231,7 +231,7 @@ func _toggle_pause_overlay(shown: bool) -> void:
 	if not shown:
 		return
 	if not NetworkSession.is_client():
-		(_pause_overlay.get_node("PauseMenu/PauseHelpLabel") as Label).text = "%s · Esc or P to resume" % GameManager.get_formatted_time()
+		(_pause_overlay.get_node("PauseMenu/PauseHelpLabel") as Label).text = GameManager.get_formatted_time() + ("" if DisplayServer.is_touchscreen_available() else " · Esc or P to resume")
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	_layout_pause_menu(viewport_size, _get_safe_area_rect(viewport_size))
 
@@ -266,7 +266,7 @@ func _create_pause_overlay() -> void:
 
 	var pause_help := Label.new()
 	pause_help.name = "PauseHelpLabel"
-	pause_help.text = "Still running · leaving forfeits" if online else "Esc or P to resume"
+	pause_help.text = "Still running · leaving forfeits" if online else ""
 	pause_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pause_help.custom_minimum_size = Vector2(PAUSE_MENU_WIDTH, 16)
 	pause_help.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -590,7 +590,7 @@ func _create_hotkey_panel() -> void:
 	_hotkey_panel.process_mode = Node.PROCESS_MODE_ALWAYS
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 2)
+	vbox.add_theme_constant_override("separation", 10)
 
 	var title := Label.new()
 	title.text = "Guide"
@@ -609,12 +609,21 @@ func _create_hotkey_panel() -> void:
 		glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(glyph)
+		var words := VBoxContainer.new()
+		words.add_theme_constant_override("separation", 0)
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(words)
+		var heading := Label.new()
+		heading.text = entry[1]
+		heading.add_theme_font_size_override("font_size", 15)
+		heading.add_theme_color_override("font_color", KingdomTheme.GOLD)
+		words.add_child(heading)
 		var explanation := Label.new()
-		explanation.text = "%s\n%s" % [entry[1], entry[2]]
+		explanation.text = entry[2]
 		explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		explanation.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		explanation.add_theme_font_size_override("font_size", 13)
-		row.add_child(explanation)
+		words.add_child(explanation)
 		vbox.add_child(row)
 	var keyboard := VBoxContainer.new()
 	keyboard.name = "Keyboard"
@@ -660,7 +669,11 @@ func _create_hotkey_panel() -> void:
 		hbox.add_child(desc_lbl)
 		keyboard.add_child(hbox)
 
+	var margin := MarginContainer.new()
+	for side: String in ["margin_left", "margin_right", "margin_bottom"]:
+		margin.add_theme_constant_override(side, 10)
 	var outer := VBoxContainer.new()
+	margin.add_child(outer)
 	var guide_header := HBoxContainer.new()
 	outer.add_child(guide_header)
 	title.reparent(guide_header)
@@ -678,7 +691,7 @@ func _create_hotkey_panel() -> void:
 	outer.add_child(scroll)
 	scroll.add_child(vbox)
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hotkey_panel.add_child(outer)
+	_hotkey_panel.add_child(margin)
 	add_child(_hotkey_panel)
 
 
