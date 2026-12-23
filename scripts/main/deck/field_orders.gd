@@ -8,8 +8,9 @@ const RAID_SECONDS := 8.0
 ## Hits closer together than this are one raid, in tiles.
 const RAID_TILES := 9.0
 ## Villagers or buildings hit this near to a Town Center: a raid on that town.
-## Two armies that fight must be nearer than RAID_TILES to count as one.
 const TOWN_TILES := 18.0
+## Soldiers who fight this near to one fight for the town too.
+const TOWN_FIGHT_TILES := 14.0
 const SITE_TILES := 6.0
 ## Two enemies this near to a town put villagers in danger before the first hit.
 const DANGER_TILES := 9.0
@@ -115,7 +116,7 @@ func tick() -> void:
 	var passed: int = mini(now - _ticked_at, 500)
 	_ticked_at = now
 	_hits = _hits.filter(func(hit: Dictionary) -> bool: return GameManager.game_time - float(hit["at"]) <= RAID_SECONDS)
-	var enemies: Array[UnitBase] = _armed_enemies()
+	var enemies: Array[UnitBase] = armed_enemies()
 	# What a thumb already presses keeps its meaning until it lifts.
 	if not deck.card(&"field:raid").is_held():
 		var before: String = _raid.get("key", "")
@@ -142,8 +143,13 @@ func tick() -> void:
 
 ## Distance on the ground in tiles: the field is seen from an angle.
 static func tiles_between(a: Vector2, b: Vector2) -> float:
-	var step: Vector2 = (a - b) / Vector2(MapData.TILE_WIDTH, MapData.TILE_HEIGHT)
-	return Vector2(step.x + step.y, step.y - step.x).length()
+	return on_ground(a - b).length()
+
+
+## A step in the world as a step on the ground, in tiles.
+static func on_ground(step: Vector2) -> Vector2:
+	var flat: Vector2 = step / Vector2(MapData.TILE_WIDTH, MapData.TILE_HEIGHT)
+	return Vector2(flat.x + flat.y, flat.y - flat.x)
 
 
 ## The rival's white flag; null online.
@@ -251,7 +257,7 @@ func _name_place(place: Vector2, soldiers: bool) -> Dictionary:
 	var nearest: int = -1
 	for index: int in towns.size():
 		var far: float = tiles_between(towns[index].global_position, place)
-		if far <= (RAID_TILES if soldiers else TOWN_TILES) and (nearest < 0 or far < tiles_between(towns[nearest].global_position, place)):
+		if far <= (TOWN_FIGHT_TILES if soldiers else TOWN_TILES) and (nearest < 0 or far < tiles_between(towns[nearest].global_position, place)):
 			nearest = index
 	if nearest >= 0:
 		return {"key": "raid:%d" % towns[nearest].get_instance_id(), "rank": 0, "place": place, "soldiers": soldiers, "where": "at " + town_name(nearest),
@@ -268,18 +274,15 @@ static func town_name(index: int) -> String:
 	return "home" if index == 0 else ["2nd", "3rd"][index - 1] + " town" if index < 3 else "%dth town" % (index + 1)
 
 
-## Looks there and picks the soldiers one then sees and who can fight. Without
-## any, what is picked stays picked.
+## Looks there and picks the group one then sees, as Army does. Without any,
+## what is picked stays picked.
 func _go_to_raid() -> void:
 	if _raid.is_empty():
 		return
 	_look_at(_raid.get("view", _raid["place"]))
 	main.game_map.camera.force_update_scroll()
 	var there: Array[Node2D] = []
-	for entry: Variant in main._player_units[0]:
-		if main._is_live_owned_fighter(entry) and entry.current_state != UnitBase.State.GARRISONED \
-				and orders.is_in_view(entry.global_position) and not entry.is_resting:
-			there.append(entry)
+	there.assign((orders.handlers[&"army"] as ArmyOrders).picker.census()["here"])
 	if there.is_empty():
 		deck.say("No soldiers here. Train some or hide the villagers.")
 		return
@@ -356,7 +359,8 @@ func _towns() -> Array[BuildingBase]:
 	return (orders.handlers[&"pad"] as PadOrders).look.towns()
 
 
-func _armed_enemies() -> Array[UnitBase]:
+## The enemies one can see who fight.
+func armed_enemies() -> Array[UnitBase]:
 	var armed: Array[UnitBase] = []
 	for enemy: UnitBase in main.game_map.get_visible_enemy_units_for_player(0):
 		if is_instance_valid(enemy) and enemy.current_state != UnitBase.State.DEAD and enemy.damage > 0.0 \
