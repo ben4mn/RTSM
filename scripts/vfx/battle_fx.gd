@@ -320,22 +320,18 @@ static func unit_struck(attacker: UnitBase, defender: UnitBase, counter_bonus: f
 		fx._mark_counter(defender.get_instance_id(), counter_bonus)
 
 
-## Round 2 C: a rested Chevalier's Charge landed on a unit or a building. Call
+## Round 2 C: a Chevalier's Charge landed. Call
 ## after the ordinary hit presentation: the figure grows, the ground jumps and
 ## the camera takes a small knock.
-static func charge_struck(attacker: UnitBase, target: Node2D) -> void:
+static func charge_struck(attacker: UnitBase, target: UnitBase) -> void:
 	var fx: BattleFX = get_fx()
 	if fx == null or not is_instance_valid(target) or not is_instance_valid(attacker) or not fx.can_show(target):
 		return
 	var direction: Vector2 = (target.global_position - attacker.global_position).normalized()
-	var contact: Vector2 = target.global_position
-	if target is UnitBase:
-		contact += Vector2(0.0, (target as UnitBase).get_health_bar_y() * 0.45)
-	elif target is BuildingBase:
-		contact = fx.facade_point(target as BuildingBase, attacker.global_position)
+	var contact: Vector2 = target.global_position + Vector2(0.0, target.get_health_bar_y() * 0.45)
 	fx.impact(contact, direction, Weapon.BLADE)
 	fx.impact(contact, direction, Weapon.HOOF)
-	fx.ground_burst(target.global_position if target is UnitBase else contact + Vector2(0.0, 10.0), 0.7)
+	fx.ground_burst(target.global_position, 0.7)
 	fx.add_shake(0.3, contact)
 	fx._mark_heavy(target.get_instance_id())
 

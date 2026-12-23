@@ -646,7 +646,7 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 		game_map.sacred_site.status_changed.connect(_refresh_sacred_site_status)
 		_refresh_sacred_site_status()
 	for shrine: Node2D in game_map.shrines:
-		shrine.captured.connect(_on_shrine_captured.bind(shrine))
+		shrine.captured.connect(ShrineBonus.on_captured.bind(shrine, self))
 
 	# Wire up HUD.
 	_setup_hud()
@@ -862,14 +862,6 @@ func _on_sacred_site_captured(player_id: int) -> void:
 		if early:
 			claim = "Enemy claimed Sacred for gold. Enter the ring to contest."
 		hud.show_sacred_notice(claim, Color(1.0, 0.4, 0.2), _on_sacred_site_pressed)
-
-
-func _on_shrine_captured(player_id: int, shrine: Node2D) -> void:
-	var gold: float = float(shrine.get("gold_per_second"))
-	if player_id == 0:
-		hud.show_notification("Shrine taken · +%d gold/s" % roundi(gold), Color(0.9, 0.8, 0.2))
-	else:
-		hud.show_notification("Rival took a shrine · tap to view", Color(1.0, 0.4, 0.2), 6.0, _on_minimap_clicked.bind(shrine.global_position))
 
 
 func _on_sacred_site_neutralized() -> void:
@@ -1422,6 +1414,16 @@ func _stop_selected_units() -> void:
 	if stopped > 0:
 		hud.show_notification("Units stopped", Color(0.7, 0.7, 0.7))
 	_refresh_unit_command_hud()
+
+
+## The rested Chevaliers in the selection charge (UnitAbilities.order_charge).
+func request_charge() -> void:
+	if _send_network_selection("charge"):
+		return
+	var riders: Array = game_map.selection_mgr.selected.filter(_is_own_control_group_entry)
+	var refusal: String = UnitAbilities.order_charge(riders)
+	if not refusal.is_empty():
+		hud.show_notification(refusal, Color(0.7, 0.7, 0.7))
 
 
 func _delete_selected_building() -> void:
@@ -3302,6 +3304,8 @@ func _register_match_extensions() -> void:
 	WildlifeDirector.install(self)  # Workstream A: sheep, deer, boar.
 	Garrison.install(self)  # D1: town bell, garrison, repair, healing at home
 	UnitAbilities.install(self)
+	UnitBattleSense.install(self)
+	ShrineBonus.install(self)
 	ResearchPips.install(self)  # HUD pass: world progress ring over researching buildings
 	FarmPlots.install(self)  # Round 2 E: finite Farms, reseed, auto-reseed
 	EmergencyLevy.install(self)

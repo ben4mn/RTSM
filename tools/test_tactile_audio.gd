@@ -10,7 +10,7 @@ func _ready() -> void:
 
 func _run() -> void:
 	var bank: Dictionary = preload("res://scripts/audio/sample_palette.gd").build()
-	_expect(bank.size() == 18, "complete action palette")
+	_expect(bank.size() == 19, "complete action palette")
 	for cue: String in bank:
 		var hashes: Array[int] = []
 		for stream: AudioStreamWAV in bank[cue]:

@@ -60,6 +60,15 @@ func _unit(unit_type: int, owner: int, offset: Vector2) -> UnitBase:
 	return main._spawn_unit(unit_type, owner, main._player_units[0][0].global_position + offset)
 
 
+func _blow(attacker: UnitBase, defender: UnitBase) -> float:
+	## HP lost to one melee hit.
+	defender.hp = defender.max_hp
+	Combat.queue_melee_attack(attacker, defender)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return defender.max_hp - defender.hp
+
+
 func _tick(unit: UnitBase, seconds: float) -> void:
 	var left: float = seconds
 	while left > 0.0001:
@@ -136,8 +145,8 @@ func _check_data_and_copy() -> void:
 	check(UnitData.get_unit_name(ARCHER, 1) == "Longbow" and UnitAbilities.kind_of(ARCHER, 1) == UnitAbilities.Kind.EMPLACE and UnitAbilities.kind_of(CAVALRY, 1) == UnitAbilities.Kind.NONE, "English archers are Longbows with Emplace; their Horsemen have no ability")
 	check(UnitAbilities.card_line(CAVALRY, 0).begins_with("Charge:") and UnitAbilities.card_line(ARCHER, 1).begins_with("Emplace:") and UnitAbilities.card_line(UnitData.UnitType.INFANTRY, 0).is_empty(), "unit cards explain the ability in one line: " + UnitAbilities.card_line(CAVALRY, 0))
 	check(CivilizationData.get_ai_unit_weight(FRENCH, CAVALRY) == 1.3 and CivilizationData.get_ai_unit_weight(ENGLISH, ARCHER) > 1.0 and CivilizationData.get_ai_unit_weight(MONGOLS, CAVALRY) > 1.0, "each AI leans toward its signature line")
-	# Ratios hold at the planned halved scale (Horseman 10 damage, Archer 35 HP).
-	check(int(round(20.0 * UnitAbilities.CHARGE_DAMAGE_RATIO)) == 25 and int(round(10.0 * UnitAbilities.CHARGE_DAMAGE_RATIO)) == 13, "Charge is +25 today and +13 after the rescale")
+	# Ratios of the Horseman's 10 damage.
+	check(int(round(10.0 * UnitAbilities.CHARGE_DAMAGE_RATIO)) == 20 and UnitAbilities.CHARGE_RECHARGE_SECONDS >= 20.0 and UnitAbilities.CHARGE_RECHARGE_SECONDS <= 25.0, "a Charge adds +20 to a Horseman's 10 damage and needs 20 to 25 s of rest")
 	check(int(round(160.0 * 1.12)) == 179 and int(round(80.0 * 1.12)) == 90, "Chivalry HP is a ratio of the Chevalier's own HP")
 
 
@@ -206,31 +215,55 @@ func _check_charge() -> void:
 	check(not chevalier._ability_ready and not _overlay_visible(chevalier), "not ready before %d s" % int(recharge))
 	_tick(chevalier, 0.6)
 	check(chevalier._ability_ready and _overlay_visible(chevalier), "ready after %d s without attacking, pennon raised" % int(recharge))
+	check(not UnitAbilities.can_charge([horseman, target]) and UnitAbilities.can_charge([horseman, chevalier]) and UnitAbilities.recharge_fraction([chevalier]) == 1.0, "only a rested Chevalier can charge")
+	# The human's riders wait for the order, even in a fight.
+	chevalier.command_attack(target, false)
+	_tick(chevalier, 0.5)
+	check(not UnitAbilities.is_charging(chevalier) and chevalier._ability_ready, "the player's Chevalier does not charge by itself")
 	var plain: float = Combat.calculate_unit_damage(chevalier, target)
-	var bonus: float = round(chevalier.damage * UnitAbilities.CHARGE_DAMAGE_RATIO)
-	var before: float = target.hp
-	Combat.queue_melee_attack(chevalier, target)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	check(is_equal_approx(before - target.hp, plain + bonus) and bonus == roundf(float(UnitData.UNITS[CAVALRY].damage) * UnitAbilities.CHARGE_DAMAGE_RATIO), "the charged hit deals +%d (%.0f, plain %.0f)" % [int(bonus), before - target.hp, plain])
-	check(not chevalier._ability_ready and chevalier._ability_timer == 0.0 and not _overlay_visible(chevalier), "the Charge is spent and the pennon drops")
-	before = target.hp
-	Combat.queue_melee_attack(chevalier, target)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	check(is_equal_approx(before - target.hp, plain), "the next hit is an ordinary one")
-	_tick(chevalier, recharge * 0.6)
-	Combat.queue_melee_attack(chevalier, target)
-	await get_tree().process_frame
-	_tick(chevalier, recharge * 0.6)
-	check(not chevalier._ability_ready, "every attack restarts the rest")
+	var bonus: float = UnitAbilities.get_charge_bonus(chevalier)
+	check(bonus == roundf(float(UnitData.UNITS[CAVALRY].damage) * UnitAbilities.CHARGE_DAMAGE_RATIO), "the bonus is +%d" % int(bonus))
+	check(await _blow(chevalier, target) == plain and chevalier._ability_ready, "without the order the blow is ordinary and the Charge is kept")
+	var walk: float = chevalier.get_movement_speed()
+	main.game_map.selection_mgr.select_many([chevalier, horseman] as Array[Node2D])
+	main.request_charge()
+	check(UnitAbilities.is_charging(chevalier) and not UnitAbilities.can_charge([chevalier]) and is_equal_approx(chevalier.get_movement_speed(), walk * UnitAbilities.CHARGE_SPEED), "the order makes the selected Chevalier gallop")
+	check(not UnitAbilities.is_charging(horseman), "nobody else")
+	check(await _blow(chevalier, target) == plain + bonus, "the first hit of the gallop is heavy")
+	check(not chevalier._ability_ready and chevalier._ability_timer == 0.0 and not _overlay_visible(chevalier) and is_equal_approx(chevalier.get_movement_speed(), walk), "the Charge is spent: no pennon, no speed")
+	check(await _blow(chevalier, target) == plain, "the next hit is an ordinary one")
+	check(UnitAbilities.order_charge([chevalier]).contains("resting") and UnitAbilities.order_charge([horseman]).contains("Select"), "a tired rider and a stranger are refused with a reason")
 	_tick(chevalier, recharge * 0.5)
-	check(chevalier._ability_ready, "and it recharges from the last attack")
-	# A building takes the Charge too.
+	check(is_equal_approx(snappedf(UnitAbilities.recharge_fraction([chevalier, horseman]), 0.01), 0.5), "half rested reads 0.5")
+	await _blow(chevalier, target)
+	_tick(chevalier, recharge * 0.5 + 0.1)
+	check(chevalier._ability_ready, "fighting on does not delay the rest")
+	# A gallop that hits nobody is spent. With nobody near it does not start.
+	check(UnitAbilities.order_charge([chevalier]).is_empty(), "rested again, it charges again")
+	_tick(chevalier, UnitAbilities.CHARGE_SECONDS + 0.1)
+	check(not chevalier._ability_ready and not UnitAbilities.is_charging(chevalier) and await _blow(chevalier, target) == plain, "a gallop that hits nobody is wasted")
+	_tick(chevalier, recharge)
+	var home: Vector2 = chevalier.global_position
+	chevalier.command_stop()
+	chevalier.global_position += Vector2(9000, 0)
+	check(UnitAbilities.order_charge([chevalier]).contains("No enemy") and UnitAbilities.can_charge([chevalier]), "with no enemy in reach the Charge is kept")
+	chevalier.global_position = home
+	# The computer's riders charge by themselves.
+	_become(1, FRENCH)
+	var rival: UnitBase = _unit(CAVALRY, 1, Vector2(110, 0))
+	_become(1, ENGLISH)
+	_tick(rival, recharge + 0.1)
+	rival.command_attack(chevalier, false)
+	UnitAbilities.tick(rival, 0.05)
+	check(UnitAbilities.is_charging(rival), "the computer's Chevalier charges by itself")
+	rival.global_position += Vector2(0, 3000)
+	# Walls do not feel a Charge, and it is not lost on them.
 	var house: BuildingBase = _building(BuildingData.BuildingType.HOUSE, 1)
 	var house_before: int = house.hp
+	UnitAbilities._begin_charge(chevalier)
 	Combat.deal_damage_to_building(chevalier, house)
-	check(house_before - house.hp == Combat.calculate_building_damage(chevalier) + int(bonus) and not chevalier._ability_ready, "a charged hit on a building adds the same bonus and spends it")
+	check(house_before - house.hp == Combat.calculate_building_damage(chevalier) and UnitAbilities.is_charging(chevalier), "a building takes the ordinary hit")
+	UnitAbilities._end_charge(chevalier)
 	# The unit's own frame drives the timer (one hook in UnitBase._process).
 	chevalier.stance = UnitBase.Stance.STAND_GROUND
 	chevalier.global_position += Vector2(4000, 0)
@@ -254,17 +287,17 @@ func _check_charge() -> void:
 	main._advance_production_queues(39.0)
 	check(chevalier.max_hp == base_hp and UnitAbilities.get_charge_recharge(0) == recharge, "nothing changes until it completes")
 	main._advance_production_queues(1.5)
-	check(GameManager.has_research(0, "chivalry") and UnitAbilities.get_charge_recharge(0) == 5.0 and UnitAbilities.get_charge_recharge(1) == recharge, "Chivalry halves the recharge to 5 s for its owner only")
+	check(GameManager.has_research(0, "chivalry") and UnitAbilities.get_charge_recharge(0) == 11.0 and UnitAbilities.get_charge_recharge(1) == recharge, "Chivalry halves the rest to 11 s for its owner only")
 	check(chevalier.max_hp == round(base_hp * 1.12) and chevalier.hp == chevalier.max_hp and is_equal_approx(wounded.hp, round(wounded.max_hp * 0.5)), "living Chevaliers gain 12%% HP and keep their ratio (%.0f)" % chevalier.max_hp)
 	var recruit: UnitBase = _unit(CAVALRY, 0, Vector2(60, 60))
 	check(recruit.max_hp == chevalier.max_hp and horseman.max_hp == float(UnitData.get_unit_stats(CAVALRY, 1).hp), "new Chevaliers arrive with it; the opponent's Horsemen are untouched")
 	chevalier._ability_ready = false
 	chevalier._ability_timer = 0.0
-	_tick(chevalier, 4.5)
-	check(not chevalier._ability_ready, "with Chivalry: not ready at 4.5 s")
+	_tick(chevalier, 10.5)
+	check(not chevalier._ability_ready, "with Chivalry: not ready at 10.5 s")
 	_tick(chevalier, 0.6)
-	check(chevalier._ability_ready, "with Chivalry: ready at 5 s")
-	check(UnitAbilities.card_line(CAVALRY, 0).contains("after 5 s"), "the card follows the research: " + UnitAbilities.card_line(CAVALRY, 0))
+	check(chevalier._ability_ready, "with Chivalry: ready at 11 s")
+	check(UnitAbilities.card_line(CAVALRY, 0).contains("rest for 11 s"), "the card follows the research: " + UnitAbilities.card_line(CAVALRY, 0))
 	# Knight after Chivalry keeps the bonus on the higher tier.
 	check(GameManager.try_research(0, stable, "knight"), "Knight completes (instant fixture path)")
 	var knight_hp: int = int(round(float(UnitData.UNITS[CAVALRY].hp) * float(UnitData.UNIT_TIERS[CAVALRY][2].hp_mult)))
@@ -432,16 +465,23 @@ func _check_save_and_client() -> void:
 	restored_longbow.global_position += Vector2(40, 0)
 	_tick(restored_longbow, 0.1)
 	check(is_equal_approx(restored_longbow.attack_range, MapData.range_tiles_to_world(float(UnitData.UNITS[ARCHER].attack_range))) and is_equal_approx(restored_longbow.attack_speed, 1.0 / float(UnitData.UNITS[ARCHER].attack_interval)), "packing up after a restore returns exactly to base")
-	_tick(restored_chevalier, 3.0)
-	check(not restored_chevalier._ability_ready, "a restored Chevalier keeps its elapsed rest (9.5 s)")
+	_tick(restored_chevalier, UnitAbilities.CHARGE_RECHARGE_SECONDS - 7.0)
+	check(not restored_chevalier._ability_ready, "a restored Chevalier keeps its elapsed rest")
 	_tick(restored_chevalier, 0.6)
 	check(restored_chevalier._ability_ready, "and is ready on time")
+	UnitAbilities._begin_charge(restored_chevalier)
+	var galloping: Dictionary = {"_ability_timer": restored_chevalier._ability_timer, "_ability_ready": restored_chevalier._ability_ready}
+	var restored_gallop: UnitBase = _unit(CAVALRY, 1, Vector2(-90, -110))
+	state._write(restored_gallop, plain, galloping)
+	check(UnitAbilities.is_charging(restored_gallop), "a save in mid-gallop goes on")
 	# Client: the actor's `ability` flag drives the same overlay on a replica.
 	var replica: UnitBase = _unit(CAVALRY, 1, Vector2(-120, -60))
 	UnitAbilities.set_replica_ready(replica, true)
 	check(replica._ability_ready and _overlay_visible(replica), "a client shows the pennon from the snapshot flag")
 	UnitAbilities.set_replica_ready(replica, false)
 	check(not _overlay_visible(replica), "and lowers it again")
+	UnitAbilities.set_replica_ready(replica, false, UnitAbilities.CHARGE_RECHARGE_SECONDS / 2.0)
+	check(is_equal_approx(UnitAbilities.recharge_fraction([replica]), 0.5), "a client reads the rest of its own rider")
 	var plain_replica: UnitBase = _unit(UnitData.UnitType.INFANTRY, 1, Vector2(-150, -60))
 	UnitAbilities.set_replica_ready(plain_replica, true)
 	check(not _overlay_visible(plain_replica), "a unit without an ability never grows an overlay")

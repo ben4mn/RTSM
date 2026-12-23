@@ -4542,7 +4542,7 @@ func _choose_counter_target(unit: UnitBase, threats: Array, allocations: Diction
 	for threat: UnitBase in threats:
 		if not is_instance_valid(threat) or threat.current_state == UnitBase.State.DEAD:
 			continue
-		var score: float = Combat.get_counter_bonus(unit.unit_type, threat.unit_type) * 120.0
+		var score: float = 240.0 if Combat.get_counter_bonus(unit.unit_type, threat.unit_type) > 1.0 else 120.0
 		score -= minf(500.0, unit.global_position.distance_to(threat.global_position)) * 0.1
 		score -= float(allocations.get(threat.get_instance_id(), 0)) * 80.0
 		if unit.attack_target == threat:

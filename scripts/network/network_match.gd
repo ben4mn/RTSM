@@ -134,6 +134,8 @@ func _snapshot_for(slot: int) -> Dictionary:
 			actor["work_pose"] = [int(work_pose.x), snappedf(work_pose.y, 0.001), snappedf(work_pose.z, 0.001)]
 			if node._ability_ready:
 				actor["ability"] = true  # Round 2 C: pennon / stakes / loot sack.
+			if node.player_owner == slot and UnitAbilities.network_rest(node) != null:
+				actor["rest"] = UnitAbilities.network_rest(node)
 			if detailed and node.player_owner == slot:
 				var points: Array = []
 				var route: PackedVector2Array = node.get_remaining_navigation_path()
@@ -277,7 +279,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 				node.set_meta("network_attack_march", node.player_owner == 0 and _local_owner(int(actor.owner)) == 0 and typeof(marching) == TYPE_BOOL and marching == true)
 			var animation: Array = actor.get("animation", [])
 			node.apply_work_presentation(actor.get("work_pose", []))
-			UnitAbilities.set_replica_ready(node, actor.get("ability", false) == true)
+			UnitAbilities.set_replica_ready(node, actor.get("ability", false) == true, actor.get("rest"))
 			if animation.size() == 5:
 				node._attack_animation_remaining = float(animation[0])
 				node._attack_animation_duration = maxf(0.01, float(animation[1]))

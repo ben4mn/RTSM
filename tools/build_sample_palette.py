@@ -28,6 +28,7 @@ CUES={
  'under_attack':('impact',['impactBell_heavy_000','impactBell_heavy_001'],.75,.7),
  'age_up':('impact',['impactBell_heavy_002','impactBell_heavy_003'],.90,1),
  'victory':('impact',['impactBell_heavy_001','impactBell_heavy_004'],1.18,1),
+ 'coins':('impact',['impactMetal_light_000','impactMetal_light_001'],.50,1),
  'defeat':('impact',['impactBell_heavy_003','impactBell_heavy_004'],1.05,.6),
 }
 
@@ -52,9 +53,9 @@ def build():
   for index,name in enumerate(names):
    source=SOURCE/pack/(name+'.ogg'); data=read_take(source,pitch)
    n=int(seconds*RATE)
-   if cue in ('age_up','victory','under_attack'):
-    # Distinct short sourced bell phrases; no oscillators/no procedural noise.
-    notes={'under_attack':[(0,.7),(.22,.7)],'age_up':[(0,.9),(.25,1.2)],'victory':[(0,1),(.25,1.25),(.5,1.5)]}[cue]
+   if cue in ('age_up','victory','under_attack','coins'):
+    # Distinct short sourced bell phrases, and a handful of coins; no oscillators/no procedural noise.
+    notes={'under_attack':[(0,.7),(.22,.7)],'age_up':[(0,.9),(.25,1.2)],'victory':[(0,1),(.25,1.25),(.5,1.5)],'coins':[(0,1.9),(.08,2.4),(.15,2.1),(.26,2.7)]}[cue]
     mix=np.zeros(n)
     for delay,ratio in notes:
      take=fade(read_take(source,ratio)[:int(.6*RATE)]);start=int(delay*RATE);take=take[:n-start];mix[start:start+len(take)]+=take

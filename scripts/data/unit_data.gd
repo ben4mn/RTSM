@@ -64,7 +64,6 @@ const UNITS: Dictionary = {
 	},
 	UnitType.INFANTRY: {
 		"name": "Warrior",
-		"counter_name": "Horsemen",
 		# Round 2 E2: masonry shrugs off blades and arrows; siege razes towns.
 		"bonus_vs_buildings": 0.5,
 		"hp": 60,
@@ -83,10 +82,9 @@ const UNITS: Dictionary = {
 	},
 	UnitType.ARCHER: {
 		"name": "Archer",
-		"counter_name": "Warriors",
-		"bonus_vs_buildings": 0.3,
-		"hp": 35,
-		"damage": 7,
+		"bonus_vs_buildings": 0.25,
+		"hp": 40,
+		"damage": 9,
 		"armor": 0,
 		"speed": 55.0,
 		"cost": { "food": 25, "wood": 40, "gold": 10 },
@@ -102,7 +100,6 @@ const UNITS: Dictionary = {
 	},
 	UnitType.CAVALRY: {
 		"name": "Horseman",
-		"counter_name": "Archers",
 		"bonus_vs_buildings": 0.4,
 		"hp": 80,
 		"damage": 10,
@@ -158,12 +155,16 @@ const UNITS: Dictionary = {
 	},
 }
 
-# Compact battles use spear infantry rather than a generic heavy swordsman.
-# These are our small-army multipliers, inspired by the AoE counter roles.
+# The one counter table: attacker -> target -> damage multiplier. Above 1 is a
+# counter (texts, targeting, recruiting advice and the rival all read it);
+# siege is slow to aim at soldiers, so it only pays against walls.
+# Tuned with tools/bench_fights.py so that at equal cost each counter wins and
+# no unit beats two others, before and after upgrades.
 const COUNTER_BONUSES: Dictionary = {
-	UnitType.INFANTRY: { UnitType.CAVALRY: 2.0 },
-	UnitType.ARCHER: { UnitType.INFANTRY: 2.0 },
-	UnitType.CAVALRY: { UnitType.ARCHER: 1.5 },
+	UnitType.INFANTRY: { UnitType.CAVALRY: 1.2 },
+	UnitType.ARCHER: { UnitType.INFANTRY: 1.5 },
+	UnitType.CAVALRY: { UnitType.ARCHER: 1.25, UnitType.SIEGE: 1.5 },
+	UnitType.SIEGE: { UnitType.INFANTRY: 0.6, UnitType.ARCHER: 0.6 },
 }
 
 const UNIT_ICONS: Dictionary = {
@@ -182,7 +183,7 @@ const UNIT_ICONS: Dictionary = {
 # "tier" rows) and stored per player in the modifier registry as
 # `tier_<unit_type>` (1 = base). Values are ratios of the line's own stats, so
 # they stay right when the base numbers are rescaled: at the Round 2 E scale
-# they give Man-at-Arms 75/10/3, Champion 95/12/3, Crossbowman 43/9 and Knight
+# they give Man-at-Arms 75/10/3, Champion 95/12/3, Crossbowman 52/13 and Knight
 # 105/13/2 (tools/test_unit_tiers pins the ratios, not the numbers).
 # The ratios apply on top of civilization overrides, and a civilization's own
 # unit name (Longbow, Outrider) wins over the tier name.
@@ -192,7 +193,7 @@ const UNIT_TIERS: Dictionary = {
 		3: {"name": "Champion", "hp_mult": 1.5834, "damage_mult": 1.45, "armor_mult": 1.5},
 	},
 	UnitType.ARCHER: {
-		2: {"name": "Crossbowman", "hp_mult": 1.22, "damage_mult": 1.22},
+		2: {"name": "Crossbowman", "hp_mult": 1.3, "damage_mult": 1.4},
 	},
 	UnitType.CAVALRY: {
 		2: {"name": "Knight", "hp_mult": 1.3125, "damage_mult": 1.25, "armor_mult": 2.0},
@@ -303,10 +304,9 @@ static func get_unit_icon_path(unit_type: int, player_id: int = -1) -> String:
 
 
 static func get_unit_counter_name(unit_type: int, player_id: int = -1) -> String:
-	if player_id in [0, 1]:
-		var beaten: Array = COUNTER_BONUSES.get(unit_type, {}).keys()
-		if not beaten.is_empty():
-			return _line_plural(beaten[0], 1 - player_id)
+	for target: int in COUNTER_BONUSES.get(unit_type, {}):
+		if float(COUNTER_BONUSES[unit_type][target]) > 1.0:
+			return _line_plural(target, 1 - player_id if player_id in [0, 1] else -1)
 	return str(UNITS.get(unit_type, {}).get("counter_name", ""))
 
 
@@ -324,7 +324,6 @@ static func get_matchup_line(unit_type: int, player_id: int = -1) -> String:
 		UnitType.VILLAGER: return "Gathers and builds. Weak in a fight."
 		UnitType.SCOUT: return "Sees far. Cannot fight."
 		UnitType.TRADER: return "Trades with distant towns for gold. Cannot fight."
-		UnitType.SIEGE: return "Breaks buildings. Weak alone."
 	var rival: int = 1 - player_id if player_id in [0, 1] else -1
 	var beats: PackedStringArray = []
 	var loses_to: PackedStringArray = []
@@ -334,6 +333,8 @@ static func get_matchup_line(unit_type: int, player_id: int = -1) -> String:
 		if float(COUNTER_BONUSES.get(other, {}).get(unit_type, 1.0)) > 1.0:
 			loses_to.append(_line_plural(other, rival))
 	var parts: PackedStringArray = []
+	if unit_type == UnitType.SIEGE:
+		parts.append("Breaks buildings.")
 	if not beats.is_empty():
 		parts.append("Beats %s." % " and ".join(beats))
 	if not loses_to.is_empty():

@@ -18,7 +18,7 @@ func _ready() -> void:
 	_expect_line(UnitData.get_matchup_line(UnitData.UnitType.INFANTRY, 0), "Beats Outriders. Loses to Archers.")
 	_expect_line(UnitData.get_matchup_line(UnitData.UnitType.INFANTRY, 1), "Beats Horsemen. Loses to Longbows.")
 	_expect_line(UnitData.get_matchup_line(UnitData.UnitType.ARCHER), "Beats Warriors. Loses to Horsemen.")
-	_expect_line(UnitData.get_matchup_line(UnitData.UnitType.SIEGE, 0), "Breaks buildings. Weak alone.")
+	_expect_line(UnitData.get_matchup_line(UnitData.UnitType.SIEGE, 0), "Breaks buildings. Loses to Outriders.")
 	for definition: Dictionary in TechData.RESEARCH_DEFS:
 		var line: String = TechData.get_effect_line(definition["id"])
 		_expect(line.ends_with(".") and "%" not in line.replace("% ", ""), "%s: %s" % [definition["id"], line])

@@ -401,6 +401,24 @@
       "peak": 0.48
     },
     {
+      "cue": "coins",
+      "file": "assets/audio/kenney/cues/coins_01.wav",
+      "source": "assets/audio/kenney/originals/impact/impactMetal_light_000.ogg",
+      "source_sha256": "33b5e6e37c6e9d54e07bf5a89b12c76e879f40c1ea83cdd82714df1d6f9fec6d",
+      "sha256": "3dd463450f8978bae361f1410c557cada2a4a993a604ba60c41823781b2315a8",
+      "seconds": 0.5,
+      "peak": 0.48
+    },
+    {
+      "cue": "coins",
+      "file": "assets/audio/kenney/cues/coins_02.wav",
+      "source": "assets/audio/kenney/originals/impact/impactMetal_light_001.ogg",
+      "source_sha256": "fba69c467ddd85da7b1d82e259f936b876d9ba6a3d6f1b24bdd10468e46bfe08",
+      "sha256": "6d8ce965c8c64e5d75b5083499350b6d8caf367b116a8a7dd3d5a8520b254584",
+      "seconds": 0.5,
+      "peak": 0.48
+    },
+    {
       "cue": "defeat",
       "file": "assets/audio/kenney/cues/defeat_01.wav",
       "source": "assets/audio/kenney/originals/impact/impactBell_heavy_003.ogg",

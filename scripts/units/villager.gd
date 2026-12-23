@@ -74,13 +74,10 @@ var _pending_gather_last_known_instance_id: int = 0
 var _preserve_pending_gather_on_command: bool = false
 var _building_work_target_id: int = 0
 var _building_work_destination: Vector2 = Vector2.ZERO
-# Positions reserve space, never resource capacity. Claims are weak and scoped
-# to the real navigation map; only route planning scans them, not every frame.
-static var _service_positions: Dictionary = {}
+# The place this worker holds (scripts/units/standing_places.gd).
 var _service_target_id: int = 0
 var _service_destination: Vector2 = Vector2.ZERO
 var _service_kind: String = ""
-const SERVICE_SPACING: float = 22.0
 const WILDLIFE_FOLLOW_DISTANCE: float = 10.0
 
 # Automatic raid recovery retains the economic order independently of the
@@ -558,8 +555,8 @@ func _continue_small_wood_haul(tree: ResourceNode) -> void:
 		route = PackedVector2Array([global_position])
 	else:
 		route = _get_navigation_route(next.global_position, GATHER_APPROACH_DISTANCE)
-	route = _spread_service_route(next, route, GATHER_APPROACH_DISTANCE)
-	if route.is_empty() or route[-1].distance_to(next.global_position) > GATHER_APPROACH_DISTANCE or _service_route_length(route) > 2.0 * MapData.TILE_WIDTH:
+	route = StandingPlaces.spread_route(self, next, route, GATHER_APPROACH_DISTANCE)
+	if route.is_empty() or route[-1].distance_to(next.global_position) > GATHER_APPROACH_DISTANCE or StandingPlaces.route_length(global_position, route) > 2.0 * MapData.TILE_WIDTH:
 		return
 	var threats := _get_visible_recovery_threats()
 	if _position_is_threatened(next.global_position, threats) or _route_is_threatened(route, threats):
@@ -643,7 +640,7 @@ func _get_dropoff_route(building: Node2D) -> PackedVector2Array:
 	var game_map: Node2D = _get_navigation_map()
 	if building is BuildingBase and game_map != null and game_map.has_method("get_building_dropoff_world_path"):
 		var route: PackedVector2Array = game_map.call("get_building_dropoff_world_path", global_position, building.global_position, (building as BuildingBase).footprint, BUILD_APPROACH_DISTANCE)
-		return _spread_service_route(building, route, BUILD_APPROACH_DISTANCE)
+		return StandingPlaces.spread_route(self, building, route, BUILD_APPROACH_DISTANCE)
 	if building is BuildingBase and game_map != null and game_map.has_method("get_building_work_world_path"):
 		return game_map.call("get_building_work_world_path", global_position, building.global_position, (building as BuildingBase).footprint, BUILD_APPROACH_DISTANCE)
 	return _get_navigation_route(building.global_position, BUILD_APPROACH_DISTANCE)
@@ -893,7 +890,7 @@ func _supports_service_positions(game_map: Node2D) -> bool:
 	if game_map != null and game_map == _service_map_checked:
 		return _service_map_supported
 	_service_map_checked = game_map
-	_service_map_supported = game_map != null and game_map.has_method("tile_to_world") and game_map.has_method("world_to_tile") and game_map.has_method("is_tile_walkable") and game_map.has_method("get_navigation_world_path")
+	_service_map_supported = StandingPlaces.supports(game_map)
 	return _service_map_supported
 
 
@@ -910,7 +907,7 @@ func _advance_economic_work_position(target: Node2D, radius: float, delta: float
 		_release_service_position()
 		var distance: float = _building_work_distance(target) if target is BuildingBase else global_position.distance_to(target.global_position)
 		# Existing workers already standing at a free legal edge need no detour.
-		if distance <= radius and bool(game_map.call("is_tile_walkable", game_map.call("world_to_tile", global_position))) and _service_pressure(global_position, _occupied_service_points()) <= 0.0:
+		if distance <= radius and bool(game_map.call("is_tile_walkable", game_map.call("world_to_tile", global_position))) and StandingPlaces.pressure(global_position, StandingPlaces.occupied(self)) <= 0.0:
 			_reserve_service_position(target, global_position, "work")
 			return NavigationResult.ARRIVED
 		var route: PackedVector2Array
@@ -918,7 +915,7 @@ func _advance_economic_work_position(target: Node2D, radius: float, delta: float
 			route = game_map.call("get_building_work_world_path", global_position, target.global_position, (target as BuildingBase).footprint, radius)
 		else:
 			route = _get_navigation_route(target.global_position, radius)
-		route = _spread_service_route(target, route, radius)
+		route = StandingPlaces.spread_route(self, target, route, radius)
 		if route.is_empty():
 			return NavigationResult.UNREACHABLE
 		_reset_navigation()
@@ -942,106 +939,6 @@ func _advance_economic_work_position(target: Node2D, radius: float, delta: float
 	return _navigate_toward(_service_destination, NAVIGATION_POINT_TOLERANCE, delta, false, false)
 
 
-func _spread_service_route(target: Node2D, original: PackedVector2Array, radius: float) -> PackedVector2Array:
-	var game_map: Node2D = _get_navigation_map()
-	if original.is_empty() or not _supports_service_positions(game_map):
-		return original
-	if target is BuildingBase and not game_map.has_method("get_building_work_distance"):
-		return original
-	var occupied: PackedVector2Array = _occupied_service_points()
-	var best_pressure: float = _service_pressure(original[-1], occupied)
-	if best_pressure <= 0.0:
-		return original
-	var candidates: Array[Vector2] = []
-	if target is BuildingBase:
-		var building := target as BuildingBase
-		var origin: Vector2i = game_map.call("world_to_tile", building.global_position)
-		for dx: int in range(-1, building.footprint.x + 1):
-			for dy: int in range(-1, building.footprint.y + 1):
-				if dx >= 0 and dx < building.footprint.x and dy >= 0 and dy < building.footprint.y:
-					continue
-				var point: Vector2 = game_map.call("tile_to_world", origin + Vector2i(dx, dy))
-				if float(game_map.call("get_building_work_distance", point, building.global_position, building.footprint)) <= radius:
-					candidates.append(point)
-	else:
-		# Eight evenly spaced standing points fit inside the unchanged resource
-		# interaction disk. A final within-tile segment preserves these sub-tile
-		# endpoints instead of collapsing them back to one pathfinding cell center.
-		for index: int in 8:
-			var angle: float = TAU * float(index) / 8.0
-			candidates.append(target.global_position + Vector2.from_angle(angle) * maxf(1.0, radius - 8.0))
-		candidates.append(target.global_position)
-	var best: PackedVector2Array = original
-	var best_length: float = _service_route_length(original)
-	candidates.sort_custom(func(a: Vector2, b: Vector2) -> bool:
-		return global_position.distance_squared_to(a) < global_position.distance_squared_to(b)
-	)
-	for point: Vector2 in candidates:
-		# Straight-line distance is a lower bound on path length. Once a free
-		# endpoint is found, farther candidates cannot improve its actual route.
-		if best_pressure <= 0.0 and global_position.distance_to(point) > best_length:
-			break
-		var tile: Vector2i = game_map.call("world_to_tile", point)
-		if not bool(game_map.call("is_tile_walkable", tile)):
-			continue
-		if not target is BuildingBase and not _is_world_position_visible(point):
-			continue
-		var pressure: float = _service_pressure(point, occupied)
-		if pressure > best_pressure:
-			continue
-		var cell_center: Vector2 = game_map.call("tile_to_world", tile)
-		var route: PackedVector2Array = game_map.call("get_navigation_world_path", global_position, cell_center, NAVIGATION_POINT_TOLERANCE)
-		if route.is_empty() or game_map.call("world_to_tile", route[-1]) != tile:
-			continue
-		if not route[-1].is_equal_approx(point):
-			route.append(point)
-		var length: float = _service_route_length(route)
-		if pressure < best_pressure or length < best_length:
-			best = route
-			best_pressure = pressure
-			best_length = length
-	return best
-
-
-func _service_route_length(route: PackedVector2Array) -> float:
-	var length: float = 0.0
-	var previous: Vector2 = global_position
-	for point: Vector2 in route:
-		length += previous.distance_to(point)
-		previous = point
-	return length
-
-
-func _occupied_service_points() -> PackedVector2Array:
-	var points := PackedVector2Array()
-	var game_map: Node2D = _get_navigation_map()
-	for id: int in _service_positions.keys():
-		var entry: Dictionary = _service_positions[id]
-		var worker: Villager = entry.worker.get_ref() as Villager
-		var target: Node2D = entry.target.get_ref() as Node2D
-		if not is_instance_valid(worker) or not is_instance_valid(target) or worker.current_state == State.DEAD:
-			_service_positions.erase(id)
-			continue
-		if worker != self and worker.player_owner == player_owner and entry.map.get_ref() == game_map:
-			points.append(entry.point)
-	# Settled friendly troops and delivery finishers occupy standing space too.
-	# This bounded group scan runs only when choosing a new economic route.
-	for node: Node in get_tree().get_nodes_in_group("units"):
-		var unit := node as UnitBase
-		if unit == null or unit == self or unit.player_owner != player_owner or unit.current_state == State.DEAD or unit._get_navigation_map() != game_map:
-			continue
-		if not unit._navigation_active:
-			points.append(unit.global_position)
-	return points
-
-
-func _service_pressure(point: Vector2, occupied: PackedVector2Array) -> float:
-	var pressure: float = 0.0
-	for other: Vector2 in occupied:
-		pressure += maxf(0.0, 1.0 - point.distance_to(other) / SERVICE_SPACING)
-	return pressure
-
-
 func _reserve_service_position(target: Node2D, point: Vector2, kind: String) -> void:
 	var game_map: Node2D = _get_navigation_map()
 	if not _supports_service_positions(game_map):
@@ -1049,11 +946,11 @@ func _reserve_service_position(target: Node2D, point: Vector2, kind: String) -> 
 	_service_target_id = target.get_instance_id()
 	_service_destination = point
 	_service_kind = kind
-	_service_positions[get_instance_id()] = {"worker":weakref(self), "target":weakref(target), "map":weakref(game_map), "point":point}
+	StandingPlaces.claim(self, target, point)
 
 
 func _release_service_position() -> void:
-	_service_positions.erase(get_instance_id())
+	StandingPlaces.release(self)
 	_service_target_id = 0
 	_service_kind = ""
 

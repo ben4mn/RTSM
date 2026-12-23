@@ -51,7 +51,7 @@ const RESEARCH_DEFS: Array[Dictionary] = [
 	# be researched by, anyone else (TechData.is_available_to). Effects use the
 	# registry: `civ_*` keys are read by UnitAbilities, `<stat>_mult_<unit type>`
 	# fractions by UnitData.get_unit_stats.
-	{"id": "chivalry", "name": "Chivalry", "short": "Chivalry", "desc": "Charge twice as often", "cost": {"food": 200, "gold": 150}, "time": 40.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 3, "civilization": CivilizationData.Civilization.CROWNLANDS, "icon": ICON_DIR + "tech_chivalry.svg", "effects": {"civ_charge_recharge": -5.0, "hp_mult_3": 0.12}},
+	{"id": "chivalry", "name": "Chivalry", "short": "Chivalry", "desc": "Charge twice as often", "cost": {"food": 200, "gold": 150}, "time": 40.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 3, "civilization": CivilizationData.Civilization.CROWNLANDS, "icon": ICON_DIR + "tech_chivalry.svg", "effects": {"civ_charge_recharge": -11.0, "hp_mult_3": 0.12}},
 	{"id": "yeomen", "name": "Yeomen", "short": "Yeomen", "desc": "+1 Range", "cost": {"wood": 150, "gold": 150}, "time": 40.0, "building_type": BuildingData.BuildingType.ARCHERY_RANGE, "age_required": 3, "civilization": CivilizationData.Civilization.VERDANT_LEAGUE, "icon": ICON_DIR + "tech_yeomen.svg", "effects": {"range_ranged": 1.0}},
 	{"id": "yam", "name": "Yam", "short": "Yam", "desc": "Riders +10% speed, Pillage x2", "cost": {"food": 150, "gold": 100}, "time": 30.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 2, "civilization": CivilizationData.Civilization.SUNSTRIDE_CLANS, "icon": ICON_DIR + "tech_yam.svg", "effects": {"speed_mult_3": 0.10, "speed_mult_4": 0.10, "civ_pillage": 1.0}},
 ]
