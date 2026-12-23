@@ -956,6 +956,7 @@ func _refresh_selection() -> void:
 	# Easy and small battles have no named rival.
 	_rival_option.visible = _selected_difficulty > 0 and _selected_population_limit >= 80
 	_rival_option.select(GameManager.selected_rival)
+	_rules_description.visible = not (_compact_layout and _rival_option.visible)  # Room for every choice without scrolling.
 	difficulty_description.text = RIVAL_PLAN.TRAITS.get(GameManager.selected_rival, "") if _rival_option.visible else ""
 	if difficulty_description.text.is_empty():
 		difficulty_description.text = DIFFICULTY_DESCRIPTIONS[_selected_difficulty]
@@ -1257,6 +1258,7 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2, shell_top_cle
 	_options_body.add_theme_constant_override("separation", 6 if compact else 12)
 	_solo_options.add_theme_constant_override("separation", 4 if compact else 8)
 	difficulty_description.visible = not compact
+	_rules_description.visible = not (compact and _rival_option.visible)
 	_columns.vertical = available.size.x < 500
 	_page_title.add_theme_font_size_override("font_size", THEME.TITLE_SIZE_COMPACT if compact else THEME.TITLE_SIZE)
 	_header.add_theme_constant_override("separation", 8 if compact else 16)

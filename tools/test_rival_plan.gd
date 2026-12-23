@@ -15,6 +15,7 @@ func run_cases() -> void:
 	_check_mason()
 	_check_standard()
 	await _check_save_and_rematch()
+	await _check_setup()
 
 
 func _check_choice() -> void:
@@ -125,3 +126,27 @@ func _check_save_and_rematch() -> void:
 	data.ext.rival.erase("last_stand")
 	SoloSave._pending_restore = data
 	expect(await boot() and main.ai_controller._plan.id == PLAN.Id.NONE, "a save from before the plans keeps the rival it had")
+
+
+func _check_setup() -> void:
+	main.free()
+	GameManager.set_state(GameManager.GameState.MENU)
+	GameManager.selected_rival = PLAN.Id.NONE
+	GameManager.selected_population_limit = 80
+	var menu: Control = (load("res://scenes/ui/main_menu.tscn") as PackedScene).instantiate()
+	add_child(menu)
+	await get_tree().process_frame
+	var choice: OptionButton = menu._rival_option
+	menu._on_difficulty_changed(AIController.Difficulty.EASY)
+	expect(not choice.visible, "Easy offers no choice of rival")
+	menu._on_difficulty_changed(AIController.Difficulty.MEDIUM)
+	expect(choice.visible and choice.selected == 0, "Medium does, and starts with a surprise")
+	menu._on_population_selected(40)
+	expect(not choice.visible, "a small battle does not")
+	menu._on_population_selected(80)
+	choice.item_selected.emit(PLAN.Id.MASON)
+	expect(GameManager.selected_rival == PLAN.Id.MASON and GameManager.save_preferences(), "the choice counts for the next match")
+	GameManager.selected_rival = PLAN.Id.NONE
+	GameManager._load_preferences()
+	expect(GameManager.selected_rival == PLAN.Id.MASON, "and is remembered")
+	menu.free()

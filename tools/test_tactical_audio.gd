@@ -68,7 +68,10 @@ func _run() -> void:
 	_expect(_played("under_attack") == alerted, "Explicit alert mute remains respected")
 	AudioManager.stop_all()
 	main.queue_free()
-	await get_tree().process_frame
+	# The audio thread lets go of stopped voices a moment later.
+	await get_tree().create_timer(0.3).timeout
+	AudioManager.stop_all()
+	await get_tree().create_timer(0.7).timeout
 	_finish()
 
 

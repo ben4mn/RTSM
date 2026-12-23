@@ -1918,9 +1918,7 @@ func _check_military_production() -> void:
 			return
 	if difficulty == Difficulty.EASY and not _uses_compact_population_policy() and not _is_under_pressure and military_count + queued_military_count >= EASY_ARMY_CAP:
 		return  # Round 2 E: Easy stays beatable for a new player.
-	var early_cap: int = 4 if difficulty == Difficulty.HARD and not _uses_compact_population_policy() else 3
-	if not _is_under_pressure and military_count >= _plan.soldier_cap(early_cap):
-		return
+	if not _is_under_pressure and military_count >= _plan.soldier_cap(4 if difficulty == Difficulty.HARD and not _uses_compact_population_policy() else 3): return
 
 	var resources: Dictionary = ResourceManager.get_all_resources(player_id)
 	var training_plan: Array = _get_military_training_plan(resources)
@@ -4014,10 +4012,7 @@ func _check_attack_or_defend() -> void:
 	var force_attack: bool = _game_time >= force_attack_time and military.size() >= 3
 	if not _uses_compact_population_policy():
 		# Round 2 E: first fights at about 4-6 minutes, with a real squad.
-		match difficulty:
-			Difficulty.EASY: force_attack_time = EASY_FIRST_ATTACK_SECONDS
-			Difficulty.MEDIUM: force_attack_time = _plan.value("first_attack_at", 300.0)
-			Difficulty.HARD: force_attack_time = _plan.value("first_attack_at", 255.0)
+		force_attack_time = EASY_FIRST_ATTACK_SECONDS if difficulty == Difficulty.EASY else _plan.value("first_attack_at", 255.0 if difficulty == Difficulty.HARD else 300.0)
 		# Round 2 E2: the threshold measures the whole army (guards, healers and
 		# shrine pickets included); the free field army then marches. Healing
 		# soldiers above HEAL_JOIN_RATIO rejoin for the push.
