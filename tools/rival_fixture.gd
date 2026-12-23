@@ -45,6 +45,19 @@ func drive(decide: Callable, done: Callable, seconds: float, watch: Callable = C
 	return bool(done.call())
 
 
+## Hits one villager with a rider beside him. True when the rival noticed a raid.
+func raid_is_noticed(villager: UnitBase) -> bool:
+	var before: float = ai._raid_answer.raid_started
+	var raider: UnitBase = spawn_at(UnitData.UnitType.CAVALRY, 0, free_tile(map.world_to_tile(villager.global_position), 1))
+	raider.process_mode = Node.PROCESS_MODE_DISABLED
+	await step(0.3)
+	villager.take_damage(3.0)
+	var noticed: bool = ai._raid_answer.raid_started > before
+	kill(raider)
+	await step(0.3)
+	return noticed
+
+
 func clear_soldiers() -> void:
 	for owner: int in 2:
 		for unit: Variant in main._player_units[owner].duplicate():

@@ -80,7 +80,7 @@ func _name() -> String:
 
 
 func _process(_delta: float) -> void:
-	if main.ai_controller._last_stand.phase != main.ai_controller._last_stand.Phase.FLAG:
+	if main.ai_controller._last_stand.phase != main.ai_controller._last_stand.Phase.FLAG and not visible and not is_instance_valid(_flag):
 		return
 	var offered: bool = GameManager.current_state in [GameManager.GameState.PLAYING, GameManager.GameState.PAUSED] and main.ai_controller._last_stand.is_offered()
 	_fly(offered)

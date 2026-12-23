@@ -14,6 +14,7 @@ func run_cases() -> void:
 	await _check_attack()
 	await _check_small_party()
 	await _check_at_the_gates()
+	await _check_front()
 	await _check_losing()
 	_check_first_pair()
 	await _check_shrine_squad()
@@ -75,6 +76,37 @@ func _check_at_the_gates() -> void:
 	expect(ai._muster.begin(army, map.tile_to_world(tc_tile() + Vector2i(3, -3)), null) and not ai._muster.is_gathering(), "it does not walk back to gather")
 	expect(launches.size() == 1 and horns.is_empty() and army[0].attack_move, "it goes on at once, without a second horn")
 	expect(late not in ai._attack_wave_units, "a soldier still at home waits for the next army")
+	await clear_soldiers()
+
+
+## The few who still fight in the enemy town stay there while the next army
+## gathers at home, join it when it comes, and leave alone when they are losing.
+func _check_front() -> void:
+	var army: Array[UnitBase] = rival_units([INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_])
+	var target: Vector2 = map.tile_to_world(tc_tile() + Vector2i(5, -7))
+	var ahead: Array[UnitBase] = [army[0], army[1]]
+	for index: int in 2:
+		ahead[index].global_position = map.tile_to_world(free_tile(tc_tile() + Vector2i(7, -9), index))
+		ahead[index].max_hp = 100000.0
+		ahead[index].hp = 100000.0
+	var home_side: bool = ai._muster.begin(army, target, null) and ai._muster.is_gathering()
+	expect(home_side and ai._attack_wave_units.size() == 6 and ahead.all(func(unit: UnitBase) -> bool: return unit not in ai._attack_wave_units), "only the soldiers at home gather")
+	expect(ai._muster.capture().front.size() == 2, "a save remembers who is still in the town")
+	var farthest: Array[float] = [0.0]
+	await drive(ai._check_attack_or_defend, func() -> bool: return ahead[0] in ai._attack_wave_units, 200.0, func() -> void:
+		for unit: UnitBase in ahead:
+			farthest[0] = maxf(farthest[0], unit.global_position.distance_to(target)))
+	expect(farthest[0] < 600.0, "the two in the town never walk back to gather (%.0f)" % farthest[0])
+	expect(ahead.all(func(unit: UnitBase) -> bool: return unit in ai._attack_wave_units), "and they join the army when it arrives")
+	await clear_soldiers()
+	army = rival_units([INF_, INF_, INF_, INF_, INF_, INF_])
+	army[0].global_position = map.tile_to_world(free_tile(tc_tile() + Vector2i(7, -9)))
+	ai._muster.begin(army, target, null)
+	for index: int in 5:
+		spawn_at(CAVALRY, 0, free_tile(tc_tile() + Vector2i(8, -10), index)).process_mode = Node.PROCESS_MODE_DISABLED
+	await step(0.3)
+	ai._muster.tick()
+	expect(army[0].current_state == UnitBase.State.MOVING and army[0].move_target.distance_to(home.global_position) < 420.0 and ai._muster.is_gathering(), "a lone soldier against five riders goes home, and the others still gather")
 	await clear_soldiers()
 
 

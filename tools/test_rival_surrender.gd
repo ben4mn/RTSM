@@ -17,6 +17,7 @@ func run_cases() -> void:
 	ai.ai_last_charge.connect(func() -> void: charges.append(ai._game_time))
 	await _check_not_beaten()
 	await _check_charge_and_flag()
+	await _check_recovery()
 	await _check_easy()
 	await _check_accept()
 
@@ -33,6 +34,7 @@ func reset() -> void:
 	stand.few_since = INF
 	stand.none_since = INF
 	stand.charging.clear()
+	stand.charged = false
 
 
 func army(count: int, offset: Vector2i = Vector2i(6, -6)) -> Array[UnitBase]:
@@ -110,6 +112,32 @@ func _check_charge_and_flag() -> void:
 	reset()
 	stand.restore(saved)
 	expect(stand.phase == stand.Phase.FLAG, "a saved match keeps the offer")
+
+
+## The player ignored the flag and the rival has an army again.
+func _check_recovery() -> void:
+	var view: Control = main.hud.get_node("Root/WhiteFlag")
+	await clear_soldiers()
+	var guards: Array[UnitBase] = army(3)
+	await step(0.5)
+	expect(stand.is_offered() and view.visible, "the player's own losses do not take the offer away")
+	var fresh: Array[UnitBase] = rival_units([INF_, INF_, INF_, INF_, INF_, INF_])
+	await step(0.5)
+	expect(not stand.is_offered() and not view.visible and not home.has_node("SurrenderFlag"), "with an army again it takes the flag down")
+	view.show()
+	view._accept.pressed.emit()
+	expect(GameManager.current_state == GameManager.GameState.PLAYING, "and a late tap does not win")
+	stand.tick()
+	expect(stand.phase == stand.Phase.FIGHTING, "the war is open again")
+	await step(0.3)
+	for unit: UnitBase in fresh + guards:
+		kill(unit)
+	army(9)
+	main._stats[0].units_killed = 20
+	await step(0.5)
+	var before: int = charges.size()
+	wait_out(100.0)
+	expect(stand.phase == stand.Phase.FLAG and charges.size() == before, "beaten again, it raises the flag without a second charge")
 
 
 func _check_easy() -> void:

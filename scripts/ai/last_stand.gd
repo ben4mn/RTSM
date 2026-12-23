@@ -1,7 +1,8 @@
 extends RefCounted
 ## The end of a war that is already won: the beaten rival throws in everything
 ## it has once, then raises a white flag. The flag is only an offer. The war
-## goes on until the player accepts it. Easy raises the flag without a charge.
+## goes on until the player accepts it, or until the rival has an army again.
+## Easy raises the flag without a charge.
 
 enum Phase { FIGHTING, CHARGE, FLAG }
 
@@ -27,6 +28,8 @@ var few_since: float = INF
 var none_since: float = INF
 var charge_until: float = 0.0
 var charging: Array = []
+## There is only one last charge in a match.
+var charged: bool = false
 
 
 func _init(controller: AIController) -> void:
@@ -35,21 +38,36 @@ func _init(controller: AIController) -> void:
 
 ## Once per decision. True while the last charge has every soldier.
 func tick() -> bool:
-	if main == null or phase == Phase.FLAG:
+	if main == null:
+		return false
+	if phase == Phase.FLAG:
+		if _has_recovered():
+			phase = Phase.FIGHTING
+			few_since = INF
+			none_since = INF
 		return false
 	if phase == Phase.CHARGE:
 		return _tick_charge()
 	if not _is_beaten() or not may_surrender():
 		return false
-	if ai.difficulty == AIController.Difficulty.EASY:
+	if charged or ai.difficulty == AIController.Difficulty.EASY:
 		phase = Phase.FLAG
 		return false
 	return _charge()
 
 
-## The offer stands now. It is taken back while the player is in danger.
+## The offer stands now. It is taken back while the player is in danger, and
+## when the rival is no longer beaten.
 func is_offered() -> bool:
-	return phase == Phase.FLAG and may_surrender()
+	return phase == Phase.FLAG and not _has_recovered() and may_surrender()
+
+
+## A soldier or two is no army, unless the player has even fewer. The player's
+## own losses alone do not take the offer away.
+func _has_recovered() -> bool:
+	var own: int = ai._get_fighting_units().size()
+	var theirs: int = _player_fighters().size()
+	return theirs < own * (OUTNUMBERED_RATIO if own > FEW_FIGHTERS else 1)
 
 
 func _is_beaten() -> bool:
@@ -108,6 +126,7 @@ func _charge() -> bool:
 	ai._healing_ids.clear()
 	ai._raid_answer.militia.clear()
 	phase = Phase.CHARGE
+	charged = true
 	charge_until = ai._game_time + CHARGE_SECONDS
 	_send(charging, goal)
 	ai.ai_last_charge.emit()
@@ -158,7 +177,7 @@ func _charge_goal() -> Vector2:
 
 
 func capture() -> Dictionary:
-	return {"phase": phase, "few_since": few_since, "none_since": none_since, "charge_until": charge_until, "charging": charging.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))}
+	return {"phase": phase, "few_since": few_since, "none_since": none_since, "charge_until": charge_until, "charged": charged, "charging": charging.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))}
 
 
 func restore(saved: Dictionary) -> void:
@@ -166,4 +185,5 @@ func restore(saved: Dictionary) -> void:
 	few_since = float(saved.get("few_since", INF))
 	none_since = float(saved.get("none_since", INF))
 	charge_until = float(saved.get("charge_until", 0.0))
+	charged = bool(saved.get("charged", phase != Phase.FIGHTING))
 	charging = (saved.get("charging", []) as Array).filter(func(unit: Variant) -> bool: return is_instance_valid(unit))

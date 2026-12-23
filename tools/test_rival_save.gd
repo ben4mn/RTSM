@@ -27,6 +27,8 @@ func run_cases() -> void:
 	expect(ai._shrine.units.size() == 2 and ai._shrine.units.all(func(unit: Variant) -> bool: return unit in main._player_units[1]), "the shrine squad is the restored soldiers")
 	await drive(ai._check_attack_or_defend, func() -> bool: return not horns.is_empty(), 120.0)
 	expect(horns.size() == 1, "and it sets off with its horn")
+	var workers: Array = ai._get_villagers()
+	expect(not workers.is_empty() and await raid_is_noticed(workers[0]), "a hit on a villager from the save is still a raid")
 	main.free()
 	await get_tree().process_frame
 	data.ext.erase("rival")

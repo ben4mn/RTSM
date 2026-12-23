@@ -19,6 +19,11 @@ func run_cases() -> void:
 	case_name = "rival_raid"
 	take_over(AIController.Difficulty.HARD, 260.0)
 	await step(2.0)
+	expect(await raid_is_noticed(rival_villagers()[0]), "a hit on a villager from the start of the match is a raid")
+	ai._raid_answer = ai.RAID_ANSWER.new(ai)
+	for villager: Villager in rival_villagers():
+		ai._raid_answer.watch(villager)
+	ai._last_defense_threat_time = -INF
 	await _check_defence_and_strike()
 	await _check_militia()
 	await _check_parked_riders()
