@@ -491,6 +491,10 @@ func _draw_card(ink: Color, art: Color, light: bool) -> void:
 			prices.append([kind, str(int(cost[kind]))])
 			column = maxf(column, 11.0 + _text_width(prices.back()[1], TEXT_MIN))
 	if prices.is_empty() and leads_to == null:
+		if hold == Hold.CONFIRM:
+			var radius: float = minf(room.size.x, room.size.y) * 0.5 - 2.0
+			_draw_ring(room.get_center(), radius, _fill if is_held() else 0.0, ink, light)
+			room = Rect2(room.get_center() - Vector2.ONE * radius * 0.7, Vector2.ONE * radius * 1.4)
 		_draw_picture(icon, room, art)
 		return
 	# The picture may reach a little under the prices: art has air around it.
