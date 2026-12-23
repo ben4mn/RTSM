@@ -37,7 +37,7 @@ func _run() -> void:
 	_screen.rematch_requested.connect(func() -> void: pass)
 	await _profile("early-defeat", Vector2i(667, 375), 1.0, false, true, DEFEAT)
 	_expect(not _cell(4, 0).visible and "Clock opens at 12:00" in _cell(4, 2).text, "early Standard result showed a score")
-	_expect("Outriders" in _screen._debrief_label.text, "missing observed counter")
+	_expect("Longbows killed 13" in _screen.story_label.text and "Outriders" in _screen._debrief_label.text, "missing observed counter")
 	_check_pair(0, 36, 53)
 	_check_pair(1, 37, 15)
 	_check_pair(2, 1, 0)
@@ -95,24 +95,18 @@ func _profile(tag: String, phone: Vector2i, scale: float, notch: bool, web: bool
 		_screen.show_victory(stats)
 	else:
 		_screen.show_defeat(stats)
-	_screen._fit_panel_to_size(logical, safe, clearance)
-	for frame: int in 4:
-		await process_frame
+	for details: bool in [false, true]:
+		_screen._show_details(details)
+		_screen._fit_panel_to_size(logical, safe, clearance)
+		for frame: int in 4:
+			await process_frame
+		if not details:
+			_check_front(safe, clearance, ratio, bool(stats.is_victory))
 	var panel: Rect2 = _screen.panel.get_global_rect()
-	var lesson: Label = _screen._debrief_label
 	var totals: Rect2 = _screen.stats_container.get_global_rect()
-	_expect(safe.grow(0.5).encloses(panel), "panel outside safe bounds " + str(panel))
-	_expect(panel.position.y >= clearance - 0.5 or panel.end.x <= logical.x - 290, "web tool overlap")
-	_expect(lesson.visible and lesson.get_line_count() <= 3 and lesson.get_visible_line_count() == lesson.get_line_count(), "clipped lesson")
-	_expect(lesson.get_global_rect().end.y <= totals.position.y and panel.encloses(totals), "lesson and totals overlap or overflow")
-	for button: Button in _screen.rematch_button.get_parent().get_children():
-		if button.visible:
-			var rect := button.get_global_rect()
-			_expect(panel.encloses(rect) and rect.size.x >= 48 and rect.size.y >= 48, "action outside panel or too small")
-			_expect(rect.end.y <= lesson.get_global_rect().position.y and rect.end.y <= safe.end.y - 72.0 * ratio.y, "action overlaps lesson or last command")
-	if _screen.rematch_button.visible:
-		_expect(_screen.result_label.get_node("PlayerCrest").visible and _screen.result_label.get_node("RivalCrest").visible, "missing kingdom crests")
-		_expect(_screen.rematch_button.size.x >= _screen.play_again_button.size.x, "same-map action lost priority")
+	_expect(safe.grow(0.5).encloses(panel), "statistics outside safe bounds " + str(panel))
+	_expect(panel.position.y >= clearance - 0.5 or panel.end.x <= logical.x - 290, "statistics under the web tools")
+	_expect(panel.encloses(totals) and panel.encloses(_screen.stats_button.get_global_rect()), "totals or Back overflow")
 	var folder := OS.get_environment("AOEM_CAPTURE_UX_DIR")
 	if not folder.is_empty() and DisplayServer.get_name() != "headless":
 		DirAccess.make_dir_recursive_absolute(folder)
@@ -120,6 +114,23 @@ func _profile(tag: String, phone: Vector2i, scale: float, notch: bool, web: bool
 		var bitmap := root.get_texture().get_image()
 		_expect(bitmap.get_size() == phone, "unexpected capture dimensions " + str(bitmap.get_size()))
 		_expect(bitmap.save_png(folder.path_join("battle-result-" + tag + ".png")) == OK, "capture failed")
+
+
+func _check_front(safe: Rect2, clearance: float, ratio: Vector2, won: bool) -> void:
+	var panel: Rect2 = _screen.panel.get_global_rect()
+	var lesson: Label = _screen._debrief_label
+	_expect(safe.grow(0.5).encloses(panel), "panel outside safe bounds " + str(panel))
+	_expect(panel.position.y >= clearance - 0.5 or panel.end.x <= root.get_visible_rect().size.x - 290, "web tool overlap")
+	_expect(lesson.visible != won and _screen.facts.visible == won, "a win shows facts, a defeat shows one thing to try")
+	_expect(not _screen.stats_container.visible and not _screen.story_label.text.is_empty(), "the front is not one line and a few facts")
+	for button: Button in _screen.rematch_button.get_parent().get_children():
+		if button.visible:
+			var rect := button.get_global_rect()
+			_expect(panel.encloses(rect) and rect.size.x >= 48 and rect.size.y >= 48, "action outside panel or too small")
+			_expect(rect.end.y <= safe.end.y - 72.0 * ratio.y, "action under the last command %s" % rect)
+	if _screen.rematch_button.visible:
+		_expect(_screen.result_label.get_node("PlayerCrest").visible and _screen.result_label.get_node("RivalCrest").visible, "missing kingdom crests")
+		_expect(_screen.rematch_button.size.x >= _screen.main_menu_button.size.x, "same-map action lost priority")
 
 
 func _cell(row: int, column: int) -> Label:

@@ -37,7 +37,7 @@ func _run() -> void:
 	for failure: String in _failures:
 		push_error("[FAIL] result_report: " + failure)
 	if _failures.is_empty():
-		print("[PASS] result_report: guarded all four actions at 667x375, held/canceled contacts, reduced motion, mouse and keyboard, 12 phone profiles with three result actions >=48 logical px, dispatched Report/restart/menu, ended match and private result context preserved")
+		print("[PASS] result_report: guarded every action at 667x375, held/canceled contacts, reduced motion, mouse and keyboard, 12 phone profiles with three result actions >=48 logical px, dispatched Report/restart/menu, ended match and private result context preserved")
 	get_tree().paused = false
 	get_tree().quit(0 if _failures.is_empty() else 1)
 
@@ -71,7 +71,7 @@ func _check_transition() -> void:
 		# Replay the last HUD contact from the 667x375 battle, then test
 		# each target directly even when native and Web font metrics differ.
 		await _tap(get_viewport().get_final_transform().affine_inverse() * Vector2(143, 335))
-		for button: Button in [report, screen.main_menu_button, screen.play_again_button, screen.rematch_button]:
+		for button: Button in [report, screen.main_menu_button, screen.harder_button, screen.rematch_button]:
 			await _mouse(button.get_global_rect().get_center(), true)
 			await _mouse(button.get_global_rect().get_center(), false)
 		while Time.get_ticks_msec() - started < 320:
@@ -83,7 +83,7 @@ func _check_transition() -> void:
 		await _after_fade(started)
 		await _contact_event(point, false)
 		_expect(_reports == before and _restarts == 0 and _menus == 0 and screen.visible and get_tree().paused, "early or held contact activated a result action")
-		for button: Button in [report, screen.main_menu_button, screen.play_again_button, screen.rematch_button]:
+		for button: Button in [report, screen.main_menu_button, screen.harder_button, screen.rematch_button]:
 			await _contact_event(button.get_global_rect().get_center(), true)
 			await _contact_event(button.get_global_rect().get_center(), false, true)
 		_expect(_reports == before and _restarts == 0 and _menus == 0 and screen.visible and get_tree().paused, "canceled contact activated a result action")
@@ -142,7 +142,7 @@ func _check_profile(phone: Vector2i, interface_scale: float, notched: bool) -> v
 	_expect(safe.grow(0.5).encloses(panel.get_global_rect()), "result panel outside safe area")
 	var buttons: Dictionary = {}
 	for button_name: String in ["PlayAgainButton", "MainMenuButton", "ReportButton"]:
-		var button: Button = screen.get_node("GameOverPanel/Margin/VBox/ButtonRow/" + button_name)
+		var button: Button = screen.get_node("%" + button_name)
 		_expect(button.is_visible_in_tree() and button.can_process(), button_name + " unavailable while paused")
 		_expect(button.size.x >= 48 and button.size.y >= 48, button_name + " smaller than 48 logical px")
 		_expect(button.get_global_rect().size.x >= 48 and button.get_global_rect().size.y >= 48, button_name + " transition shrank its actual touch target")
@@ -195,6 +195,9 @@ func _check_real_match_report() -> void:
 	main.call("_conclude_match", 1, "Report fixture: Sacred Site held")
 	var shown := Time.get_ticks_msec()
 	await _frames(5)
+	main.get_node("MatchEnding").finish()
+	shown = Time.get_ticks_msec()
+	await _frames(3)
 	# A later setup preference and an evicted match_start event must not erase
 	# which latched rules produced the ended match being reported.
 	GameManager.selected_match_mode = SkirmishData.MatchMode.STANDARD

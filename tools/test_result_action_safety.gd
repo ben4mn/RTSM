@@ -1,5 +1,7 @@
 extends Node
-## A late recruit tap must miss every result action, even after the fade.
+## A late recruit tap must not leave the match, even after the fade. Statistics and
+## Report a bug may sit lower: they keep the result, and the ending already
+## holds the card back for seconds after the last blow.
 ## Run via tools/run_focused_tests.py --only test_result_action_safety.
 
 const RESULT := preload("res://scenes/ui/game_over_screen.tscn")
@@ -47,23 +49,23 @@ func _check_phone(phone: Vector2i, preference: float, web: bool, notch: bool) ->
 	var screen: CanvasLayer = RESULT.instantiate()
 	add_child(screen)
 	_actions.clear()
-	screen.problem_report_requested.connect(func() -> void: _actions.append("report"))
 	screen.restart_requested.connect(func() -> void: _actions.append("new"))
 	screen.main_menu_requested.connect(func() -> void: _actions.append("menu"))
 	screen.rematch_requested.connect(func() -> void: _actions.append("rematch"))
 	screen.show_defeat(STATS)
-	# Reserve all three supported lines, independent of platform font wrapping.
+	# Reserve both supported lines, independent of platform font wrapping.
 	var lesson: Label = screen._debrief_label
-	lesson.text = "Lost to the enemy Sacred hold despite 12 contests.\nNext match: rally paid reinforcements to the ring\nand keep troops there to drain their clock."
+	screen.story_label.text = "Enemy Outriders killed 14 of your Longbows."
+	lesson.text = "Next time: Keep soldiers in the ring.\nThat runs their clock down."
 	screen._fit_panel_to_size(logical, safe, clearance)
 	await _settle()
 	var panel: Rect2 = screen.panel.get_global_rect()
 	_expect(safe.grow(0.5).encloses(panel), profile + "panel outside safe area " + str(panel))
 	_expect(panel.position.y >= clearance - 0.5 or panel.end.x <= logical.x - 290.0, profile + "browser overlap")
-	_expect(lesson.visible and lesson.get_line_count() == 3 and lesson.get_visible_line_count() == 3, profile + "clipped or missing long debrief")
+	_expect(lesson.visible and lesson.get_line_count() == 2 and lesson.get_visible_line_count() == 2, profile + "clipped or missing long debrief")
 	_expect(panel.encloses(lesson.get_global_rect()), profile + "debrief outside panel")
 	var bottom := safe.end.y - COMMAND_STRIP_HEIGHT * ratio.y
-	var actions: Array[Button] = [screen.report_button, screen.main_menu_button, screen.play_again_button, screen.rematch_button]
+	var actions: Array[Button] = [screen.main_menu_button, screen.rematch_button]
 	for button: Button in actions:
 		var rect := button.get_global_rect()
 		_expect(rect.end.y <= bottom, profile + button.text + " reaches command strip " + str(rect))
@@ -79,6 +81,9 @@ func _check_phone(phone: Vector2i, preference: float, web: bool, notch: bool) ->
 		var center: Vector2 = get_viewport().get_final_transform() * button.get_global_rect().get_center()
 		await _tap(Vector2(center.x, phone.y - inset.y / ratio.y - 34.0))
 	_expect(_actions.is_empty() and screen.visible and get_tree().paused, profile + "late tap activated " + str(_actions))
+	screen._show_details(false)
+	screen._fit_panel_to_size(logical, safe, clearance)
+	await _settle()
 	await _tap(get_viewport().get_final_transform() * screen.rematch_button.get_global_rect().get_center())
 	_expect(_actions == ["rematch"], profile + "one deliberate tap should request one rematch")
 	screen.rematch_unavailable()

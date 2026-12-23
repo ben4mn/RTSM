@@ -8,6 +8,7 @@ const RESULT_FADE_MSEC := 400
 const RECENT_WORLD_TOUCH_MSEC := 450
 const BATTLE_INPUT_GUARD_MSEC := 900
 const CARD_WIDTH := 560.0
+const FRONT_HEIGHT := 296.0
 const HARDEST := 2
 const DIFFICULTY_NAMES: Array[String] = ["Easy", "Medium", "Hard"]
 signal restart_requested()
@@ -84,6 +85,8 @@ func _ready() -> void:
 	KingdomTheme.apply_menu_secondary(main_menu_button)
 	KingdomTheme.apply_tertiary(stats_button)
 	KingdomTheme.apply_tertiary(report_button)
+	for button: Button in [stats_button, report_button]:
+		button.add_theme_font_size_override("font_size", 16)
 	# Two-line buttons: the caption moves up, the note sits below it.
 	for button: Button in [rematch_button, harder_button]:
 		var cue: Label = button.get_child(0)
@@ -141,12 +144,15 @@ func _fit_panel_to_size(viewport_size: Vector2, safe_area: Rect2 = Rect2(), web_
 		var tools_left: float = viewport_size.x - WEB_TOOLS_WIDTH - 16.0
 		if panel_center.x + width * 0.5 > tools_left:
 			var beside_tools := tools_left - safe_bounds.position.x - 8.0
-			if beside_tools >= 480.0:
+			var below_tools := safe_bounds.end.y - web_tools_clearance
+			# The short front fits below them in the middle. The table does not.
+			if beside_tools >= 480.0 and (_details_open or below_tools < FRONT_HEIGHT):
 				width = minf(width, beside_tools)
 				panel_center.x = tools_left - width * 0.5
-			elif safe_bounds.end.y - web_tools_clearance >= 200.0:
-				height = minf(height, safe_bounds.end.y - web_tools_clearance - 8.0)
-				panel_center.y = web_tools_clearance + (safe_bounds.end.y - web_tools_clearance) * 0.5
+			elif below_tools >= 200.0:
+				height = minf(height, below_tools - 8.0)
+				panel_center.y = web_tools_clearance + below_tools * 0.5
+	var below_browser_tools: bool = web_tools_clearance > 0.0 and is_equal_approx(panel_center.x, safe_bounds.get_center().x)
 	var tight := height < 305.0
 	var roomy := height >= 350.0
 	var body_size := 13 if tight else 14
@@ -172,8 +178,12 @@ func _fit_panel_to_size(viewport_size: Vector2, safe_area: Rect2 = Rect2(), web_
 	panel.custom_minimum_size = Vector2(width, 0.0)
 	panel.offset_left = panel_center.x - viewport_size.x * 0.5 - width * 0.5
 	panel.offset_right = panel.offset_left + width
-	panel.offset_top = panel_center.y - viewport_size.y * 0.5
+	# Under the browser buttons it hangs from them instead, so the choices stay
+	# clear of the bottom strip where the last battle taps land.
+	panel.grow_vertical = Control.GROW_DIRECTION_END if below_browser_tools else Control.GROW_DIRECTION_BOTH
+	panel.offset_top = (web_tools_clearance if below_browser_tools else panel_center.y) - viewport_size.y * 0.5
 	panel.offset_bottom = panel.offset_top
+	result_label.visible = not (_details_open and tight)
 
 
 func _get_safe_area_rect(viewport_size: Vector2) -> Rect2:

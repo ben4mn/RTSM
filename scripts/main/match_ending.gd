@@ -106,7 +106,9 @@ func finish() -> void:
 
 
 func _quiet_field() -> void:
+	# Fighting aids: routes, outlines behind walls, health bars.
 	main.game_map.get_node("CommandPaths").hide()
+	main.game_map.get_node("UnitOcclusionOverlay").queue_free()
 	for owner_id: int in [0, 1]:
 		for unit: Variant in main._player_units[owner_id]:
 			if not is_instance_valid(unit) or not unit.is_inside_tree() or unit.current_state in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]:
@@ -114,6 +116,8 @@ func _quiet_field() -> void:
 			# A resting state lets the ordinary puppet settle and breathe.
 			unit.current_state = UnitBase.State.IDLE
 			unit.is_selected = false
+			if unit._health_bar != null:
+				unit._health_bar.hide()
 			_units.append(unit)
 	for building: Variant in main._player_buildings[0]:
 		if is_instance_valid(building) and building.is_selected:

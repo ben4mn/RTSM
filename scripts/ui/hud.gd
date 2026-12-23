@@ -1117,6 +1117,8 @@ func _create_pause_overlay() -> void:
 	_pause_overlay.add_child(crest)
 	_pause_overlay.add_child(vbox)
 	vbox.minimum_size_changed.connect(func() -> void:
+		if not is_inside_tree():
+			return
 		var current_size: Vector2 = get_viewport().get_visible_rect().size
 		_layout_pause_menu(current_size, _get_safe_area_rect(current_size))
 	, CONNECT_DEFERRED)

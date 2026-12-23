@@ -16,6 +16,7 @@ var _behind: Dictionary = {}
 var _best_fight: Dictionary = {}
 var _fight: Dictionary = {}
 var _best_unit: Dictionary = {}
+var _most_villagers: int = 0
 var _next_sample: float = 0.0
 var _own_losses: int = -1
 var _own_kills: int = -1
@@ -43,6 +44,7 @@ func sample() -> void:
 		var center: BuildingBase = find_town_center(owner_id)
 		if center != null:
 			town_center_places[owner_id] = center.global_position
+	_most_villagers = maxi(_most_villagers, _villager_count())
 	if NetworkSession.is_client():
 		# A client knows its own totals, never the rival's army.
 		var kills: int = int(main._stats[0].units_killed)
@@ -72,15 +74,11 @@ func record_death(unit: UnitBase, owner_id: int) -> void:
 func summary() -> Dictionary:
 	if not _fight.is_empty():
 		_close_fight()
-	var villagers: int = 0
-	for unit: Variant in main._player_units[0]:
-		if not is_instance_valid(unit) or unit.current_state == UnitBase.State.DEAD:
-			continue
-		if unit is Villager:
-			villagers += 1
-		elif not NetworkSession.is_client():
-			_consider_best_unit(unit)
-	return {"villagers_left": villagers, "behind": _behind.duplicate(), "best_fight": _best_fight.duplicate(), "best_unit": _best_unit.duplicate()}
+	if not NetworkSession.is_client():
+		for unit: Variant in main._player_units[0]:
+			if is_instance_valid(unit) and unit.current_state != UnitBase.State.DEAD:
+				_consider_best_unit(unit)
+	return {"villagers_left": _villager_count(), "most_villagers": _most_villagers, "behind": _behind.duplicate(), "best_fight": _best_fight.duplicate(), "best_unit": _best_unit.duplicate()}
 
 
 func find_town_center(owner_id: int) -> BuildingBase:
@@ -115,7 +113,7 @@ static func win_line(stats: Dictionary) -> String:
 	if kills >= 5 and int(stats.get("units_lost", -1)) == 0:
 		lines.append([90, "You did not lose a single unit."])
 	var villagers: int = int(facts.get("villagers_left", -1))
-	if villagers >= 0 and villagers <= 9:
+	if villagers >= 0 and villagers <= 9 and int(facts.get("most_villagers", 0)) - villagers >= 3:
 		lines.append([76 - villagers * 4, "Won with no villagers left." if villagers == 0 else "Won with 1 villager left." if villagers == 1 else "Won with %d villagers left." % villagers])
 	if "Sacred" in str(stats.get("victory_reason", "")):
 		lines.append([36, "You held the Sacred Site to the end."])
@@ -132,6 +130,14 @@ static func clock(seconds: Variant) -> String:
 	var total: int = maxi(0, int(seconds))
 	@warning_ignore("integer_division")
 	return "%d:%02d" % [total / 60, total % 60]
+
+
+func _villager_count() -> int:
+	var count: int = 0
+	for unit: Variant in main._player_units[0]:
+		if is_instance_valid(unit) and unit is Villager and unit.current_state != UnitBase.State.DEAD:
+			count += 1
+	return count
 
 
 func _army_size(owner_id: int) -> int:
@@ -171,13 +177,14 @@ func _consider_best_unit(unit: UnitBase) -> void:
 
 
 func _capture(_codec: RefCounted) -> Dictionary:
-	return {"behind": _behind, "best_fight": _best_fight, "fight": _fight, "best_unit": _best_unit}.duplicate(true)
+	return {"behind": _behind, "best_fight": _best_fight, "fight": _fight, "best_unit": _best_unit, "most_villagers": _most_villagers}.duplicate(true)
 
 
 func _restore(saved: Dictionary, _codec: RefCounted) -> void:
 	_behind = _restored(saved, "behind", ["mine", "rival", "at"])
 	_best_fight = _restored(saved, "best_fight", ["down", "lost", "at"])
 	_fight = _restored(saved, "fight", ["down", "lost", "at", "last"])
+	_most_villagers = int(saved.get("most_villagers", 0))
 	_best_unit = _restored(saved, "best_unit", ["name", "kills"])
 
 

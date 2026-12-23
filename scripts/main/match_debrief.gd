@@ -44,5 +44,5 @@ static func _town_center(learning: Dictionary) -> Dictionary:
 	if worker_losses >= 3 and worker_losses > int(learning.get("worker_replacements", 0)):
 		return {"why": "You lost %d Villagers, then your Town Center." % worker_losses, "try": "Ring the town bell when raiders reach your Villagers."}
 	if army_losses > army_replacements:
-		return {"why": "You lost %d soldiers and replaced %d. Then your Town Center fell." % [army_losses, army_replacements], "try": "Keep recruiting while your army fights."}
+		return {"why": "You lost %d soldiers and replaced %s. Then your Town Center fell." % [army_losses, "none" if army_replacements == 0 else str(army_replacements)], "try": "Keep recruiting while your army fights."}
 	return {"why": "Your Town Center fell.", "try": "Bring your army home at the first attack warning."}

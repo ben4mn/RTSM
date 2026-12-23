@@ -158,6 +158,7 @@ func _run() -> void:
 
 	match_scene.call("_conclude_match", 0, "Process boundary regression")
 	await process_frame
+	match_scene.get_node("MatchEnding").finish()
 	var game_over: CanvasLayer = match_scene.get_node_or_null("GameOverScreen") as CanvasLayer
 	if game_over == null:
 		_fail("game-over overlay was not created")
@@ -166,11 +167,11 @@ func _run() -> void:
 	if int(game_manager.get("current_state")) != GAME_STATE_GAME_OVER or not paused:
 		_fail("match conclusion did not enter paused GAME_OVER state")
 	_check_simulation_processing(false, match_scene, game_map, ai_controller, selection_manager, moving_unit, representative_building, sacred_site)
-	var play_again_button: Button = game_over.get_node("GameOverPanel/Margin/VBox/ButtonRow/PlayAgainButton") as Button
+	var again_button: Button = game_over.get("rematch_button") if game_over.get("rematch_button").visible else game_over.get("play_again_button")
 	var main_menu_button: Button = game_over.get_node("GameOverPanel/Margin/VBox/ButtonRow/MainMenuButton") as Button
 	if game_over.process_mode != Node.PROCESS_MODE_ALWAYS:
 		_fail("GameOverScreen did not retain its independent ALWAYS process mode")
-	if not game_over.can_process() or not play_again_button.can_process() or not main_menu_button.can_process():
+	if not game_over.can_process() or not again_button.can_process() or not main_menu_button.can_process():
 		_fail("game-over controls were not actionable while simulation was frozen")
 
 	var game_over_position: Vector2 = moving_unit.global_position

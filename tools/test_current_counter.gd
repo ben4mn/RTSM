@@ -43,7 +43,7 @@ func _check_switch(first: bool) -> void:
 	_check_advice(before, new_role)
 	var old_summary: Dictionary = _history.get_summary(0)
 	var match_end := {"battle": old_summary, "player_civilization": 2, "opponent_civilization": 1}
-	var original := DEBRIEF.describe(match_end)
+	var original: Dictionary = DEBRIEF.explain(match_end)
 	_expect(not original.is_empty(), "the opening fight earns a debrief")
 	GameManager.game_time = 595.0
 	if first:
@@ -68,7 +68,7 @@ func _check_switch(first: bool) -> void:
 	_expect(_lane.current_text().is_empty(), "the old toast retires when advice switches")
 	_expect(targets == _targets() and ResourceManager.get_all_resources(0) == bank, "no button movement or payment")
 	match_end.battle = _history.get_summary(0)
-	_expect(match_end.battle.losses_by_matchup.size() == 2 and DEBRIEF.describe(match_end) == original, "debrief keeps both fights and the lifetime leader")
+	_expect(match_end.battle.losses_by_matchup.size() == 2 and DEBRIEF.explain(match_end) == original, "debrief keeps both fights and the lifetime leader")
 	print("CURRENT_COUNTER ", _profile, " before=", before, " after=", _overview._field_advice.text, " totals=", match_end.battle)
 	GameManager.set_state(GameManager.GameState.PAUSED)
 	var paused_at := GameManager.game_time
