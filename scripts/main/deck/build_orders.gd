@@ -142,7 +142,7 @@ func _hint(free: bool) -> String:
 				return "Drag the Camp to the next trees" if NetworkSession.is_client() else "%s to the next trees" % _camp_and_crew(_plan)
 			"beside":
 				if _plan["glows"]:
-					return "A Camp saves %s much walking" % _crew_name(_plan)
+					return "A Camp saves %s a long walk" % _crew_name(_plan)
 	return ""
 
 

@@ -50,7 +50,7 @@ func _check(size: Vector2i) -> void:
 func _sentences() -> Array[String]:
 	var texts: Array[String] = ["No free villager. Stop one or train one.", "No room near home. Drag it onto the map.", "A crew is on its way to new trees already",
 		"No room for a Camp there. You got the wood back.", "Camp called off. You got the wood back.", "The Town Bell rings. Call them out first.",
-		"Camp and 12 gatherers to the next trees", "Drag the Camp to the next trees", "A Camp saves 12 gatherers much walking", "You have 3 Town Centers already",
+		"Camp and 12 gatherers to the next trees", "Drag the Camp to the next trees", "A Camp saves 12 gatherers a long walk", "You have 3 Town Centers already",
 		"Too close to the Sacred Site", "The Camp goes up at the new trees", "Not sent. Check your connection."]
 	ResourceManager._player_resources[0] = {"food": 0, "wood": 0, "gold": 0}
 	for age: int in [1, 3]:
@@ -80,4 +80,4 @@ func _marker() -> void:
 	expect(marker.place_of(tc.global_position) == Vector2.INF, "no marker for a place in view")
 	for side: Vector2 in [Vector2(2000, 0), Vector2(-2000, 0), Vector2(0, 1200), Vector2(0, -1200), Vector2(1500, 900)]:
 		var at: Vector2 = marker.place_of(tc.global_position + side)
-		expect(at.is_finite() and (deck.geometry["safe"] as Rect2).grow(-SiteMarker.RADIUS).has_point(at) and not deck.owns_point(at), "the marker for %s stands at %s" % [side, at])
+		expect(at.is_finite() and (deck.geometry["safe"] as Rect2).grow(-SiteMarker.RADIUS).has_point(at) and not deck.owns_point(at) and not (deck.geometry["minimap"] as Rect2).has_point(at) and not (deck.geometry["undo"] as Rect2).has_point(at), "the marker for %s stands at %s" % [side, at])
