@@ -21,6 +21,7 @@ func _run() -> void:
 	await _test_site()
 	await _test_lost_army()
 	await _test_flag_on_the_minimap()
+	await _test_special_orders()
 	_main.free()
 	if _failures.is_empty():
 		print("[PASS] deck_train_trouble")
@@ -175,3 +176,41 @@ func _test_flag_on_the_minimap() -> void:
 			_expect(meet.mode == RallyMode.Mode.TOWN, "a flag dropped on a button moved the meeting place")
 	var world: Vector2 = _main.hud.get_minimap_world(box.get_center())
 	_expect(world.is_finite() and meet.mode == RallyMode.Mode.HERE and meet.spot.distance_to(world) < 400.0, "the minimap set %s, wanted %s" % [meet.spot, world])
+
+
+## Out of a tower, a fallow farm, and the Levy of a poor kingdom.
+func _test_special_orders() -> void:
+	var tower: BuildingBase = _building(B.WATCH_TOWER, Vector2i(6, -9))
+	var guard: UnitBase = _spawn(U.ARCHER, Vector2(200, 200))
+	_expect(Garrison.enter(tower, guard), "the Archer cannot go inside")
+	await _pick(tower)
+	_expect(_deck.card(&"building:special").caption == "Out" and _deck.card(&"building:special").note == "1 inside", "the tower offers %s" % _deck.card(&"building:special").caption)
+	_tap(&"building:special")
+	await _frames(3)
+	_expect(Garrison.count(tower) == 0 and guard.is_inside_tree(), "Out let nobody out")
+	var farm: BuildingBase = _building(B.FARM, Vector2i(-10, -9))
+	farm.farm_fallow = true
+	await _pick(farm)
+	_expect(_deck.card(&"building:special").caption == "Reseed", "a fallow farm offers %s" % _deck.card(&"building:special").caption)
+	_tap(&"building:special")
+	await _frames(2)
+	_expect(not farm.farm_fallow, "Reseed did nothing")
+	while GameManager.get_player_age(0) < 2:
+		GameManager.advance_age(0)
+	for unit: Variant in _main._player_units[0].duplicate():
+		if is_instance_valid(unit) and unit is UnitBase and not unit is Villager:
+			_remove([unit] as Array[Node2D])
+	var barracks: BuildingBase = _own(B.BARRACKS)[0]
+	await _pick(barracks)
+	_tap(&"building:special")
+	_expect(_queue(barracks).is_empty() and "wood" in _deck.line_shown(), "a rich kingdom hears: %s" % _deck.line_shown())
+	ResourceManager._player_resources[0] = {"food": 250, "wood": 0, "gold": 0}
+	await _wait(0.3)
+	_tap(&"building:special")
+	_expect(_queue(barracks) == [U.INFANTRY] and _food() == 50, "the Levy did not come: %s" % _deck.line_shown())
+	_expect(_deck.undo.newest_label() == "Levy", "the Levy cannot be undone")
+
+
+func _pick(building: BuildingBase) -> void:
+	_map.selection_mgr.select_single(building)
+	await _wait(0.45)

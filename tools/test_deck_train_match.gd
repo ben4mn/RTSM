@@ -491,8 +491,7 @@ func _building(kind: int, offset: Vector2i) -> BuildingBase:
 		for x: int in 8:
 			var building: BuildingBase = _main._spawn_building(kind, 0, home + offset + Vector2i(x, y))
 			if building != null:
-				building.add_build_progress(100000.0)
-				building.state = BuildingBase.State.ACTIVE
+				building.complete_instantly()
 				return building
 	_failures.append("no room for a building")
 	return null

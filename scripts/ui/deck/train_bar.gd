@@ -24,6 +24,8 @@ const BUILDING_NAMES: Dictionary[int, String] = {
 const AGES: Array[String] = ["", "Age I", "Age II", "Age III"]
 ## What the margins and the queue number take from the line of the name.
 const NAME_MARGIN := 15.0
+## The part of it for the queue number, free on a card that never has one.
+const NUMBER := 9.0
 ## A name may be drawn this much narrower and still read well.
 const NAME_SQUEEZE := 0.85
 

@@ -100,7 +100,9 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	elif _picked.is_researching() and not TechData.is_age_research(_picked.research_id):
 		data["cancel"] = {"what": "upgrade"}
 	data["demolish"] = _picked.state == BuildingBase.State.ACTIVE and _picked.building_type != BuildingData.BuildingType.TOWN_CENTER
-	if _picked.is_researching() and not TechData.is_age_research(_picked.research_id):
+	if _picked.bell_active:
+		data["line"] = "Villagers hide. Tap Bell to send them back to work."
+	elif _picked.is_researching() and not TechData.is_age_research(_picked.research_id):
 		data["line"] = "%s under way" % TechData.get_research_name(_picked.research_id)
 	elif UnitData.UnitType.VILLAGER in _picked.trainable_units and _picked.state == BuildingBase.State.ACTIVE:
 		data["line"] = "Tap food, a tree or gold for new Villagers"
@@ -134,7 +136,7 @@ func _sort_action(action: Dictionary, data: Dictionary) -> void:
 		shown["active"] = _picked.bell_active
 	elif id == Garrison.ACTION_RELEASE:
 		shown["inside"] = Garrison.count(_picked)
-		# The bell keeps its place while it rings: All clear comes before Out.
+		# The bell keeps its place while it rings: To work comes before Out.
 		if not _picked.bell_active:
 			data["specials"].push_front(shown)
 			return

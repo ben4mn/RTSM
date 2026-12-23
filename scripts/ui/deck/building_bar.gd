@@ -74,7 +74,7 @@ func refresh(snapshot: Dictionary) -> void:
 		if card.visible:
 			var action: Dictionary = data["upgrades"][index]
 			var effect: String = EFFECTS.get(action["research"], action["title"])
-			card.apply(_action_state(action, TrainBar.fitting([effect, effect.replace(" ", "")], card.size.x)))
+			card.apply(_action_state(action, TrainBar.fitting([effect, effect.replace(" ", "")], card.size.x + TrainBar.NUMBER)))
 			card.tooltip_text = "%s. %s" % [action["title"], action["about"]]
 	var special: DeckCard = cards[BuildingOrders.SPECIAL]
 	special.visible = not data["specials"].is_empty()
