@@ -8,7 +8,7 @@ const SETTING := "pocket/deck_enabled"
 const OFF_SWITCH := "POCKET_DECK"
 ## Moved under one hidden parent: the code that still shows and hides them
 ## cannot bring them back, and nothing unseen can take a touch.
-const REPLACED: Array[String] = ["top_bar", "selection_panel", "_command_dock", "_mobile_action_panel", "_advanced_command_panel",
+const REPLACED: Array[String] = ["selection_panel", "_command_dock", "_mobile_action_panel", "_advanced_command_panel",
 	"_selection_info_button", "_unit_fall_back_button", "_select_half_button", "_worker_undo_button", "_sacred_march", "_placement_status_panel",
 	"_sacred_site_panel", "_notification_container", "minimap_bg"]
 
@@ -25,6 +25,7 @@ static func install(hud: CanvasLayer) -> ControlDeck:
 	attic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	attic.hide()
 	root.add_child(attic)
+	(hud.get("top_bar") as Control).hide()
 	for field: String in REPLACED:
 		var widget: Control = hud.get(field)
 		if is_instance_valid(widget):

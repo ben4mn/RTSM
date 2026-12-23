@@ -16,6 +16,8 @@ func _run() -> void:
 	await _test_raid()
 	await _test_bell()
 	await _test_fight()
+	await _test_site_wakes()
+	await _test_looking()
 	_main.free()
 	_finish()
 
@@ -48,6 +50,13 @@ func _test_minimap() -> void:
 	for turn: int in 20:
 		_main.call("_update_minimap")
 	print("[METRIC] minimap update: %.2f ms" % (float(Time.get_ticks_usec() - started) / 20000.0))
+	# The old square map on the same data, for comparison.
+	_hud.set("deck", null)
+	started = Time.get_ticks_usec()
+	for turn: int in 20:
+		_main.call("_update_minimap")
+	print("[METRIC] old minimap update: %.2f ms" % (float(Time.get_ticks_usec() - started) / 20000.0))
+	_hud.set("deck", _deck)
 	_remove(soldier)
 
 
@@ -175,6 +184,54 @@ func _test_fight() -> void:
 	await _wait(0.6)
 	_expect(NoticeLane.NEWS.any(func(id: StringName) -> bool: return _card(id).is_visible_in_tree() and _card(id).caption.begins_with("You reached the")), "after the fight the new age is not told")
 	_remove(mine)
+
+
+func _test_site_wakes() -> void:
+	var site: Node2D = _map.sacred_site
+	var field: FieldOrders = _main.deck_orders.handlers[&"field"]
+	field.notices = NoticeRules.new()
+	GameManager.game_time = site.victory_wake_time - 60.2
+	await _wait(1.2)
+	_expect(_card(&"news:first").caption == "Sacred Site wakes in a minute" and _card(&"news:first").is_visible_in_tree(), "nobody says that the site wakes")
+	_expect(_card(&"field:sacred").is_visible_in_tree(), "no chip in the last minute")
+	var before: Array = _map.selection_mgr.selected.duplicate()
+	_tap(&"field:sacred")
+	_expect(_shows(site.global_position) and _map.selection_mgr.selected == before, "the chip does not show the site")
+	field.notices = NoticeRules.new()
+	GameManager.game_time = site.victory_wake_time - 0.2
+	await _wait(1.0)
+	_expect(_card(&"news:first").caption.begins_with("Sacred Site is awake"), "nobody says that the site is awake: %s" % _card(&"news:first").caption)
+
+
+## Two groups far apart, a second town and a raid on it out of view.
+func _test_looking() -> void:
+	var town: BuildingBase = _main.get("_player_town_center")
+	var look: LookRules = _main.deck_orders.handlers[&"pad"].look
+	var second: BuildingBase = _main.call("_spawn_building", BuildingData.BuildingType.TOWN_CENTER, 0, _map.world_to_tile(town.global_position) + Vector2i(18, -18))
+	second.state = BuildingBase.State.ACTIVE
+	var small: Array[Node2D] = []
+	var large: Array[Node2D] = []
+	var far: Vector2 = town.global_position + Vector2(1500, 0)
+	var near: Vector2 = town.global_position + Vector2(0, -900)
+	for index: int in 3:
+		small.append(_spawn(UnitData.UnitType.INFANTRY, near + Vector2(index * 20, 0)))
+	for index: int in 6:
+		large.append(_spawn(UnitData.UnitType.INFANTRY, far + Vector2(index * 40, 0)))
+	_look_at(town.global_position)
+	_map.selection_mgr.deselect_all()
+	await _frames(3)
+	_expect(look.goal()["kind"] == "army" and look.army_place().distance_to(far) < 260.0, "it does not lead to the larger group: %s" % look.goal())
+	_map.selection_mgr.select_many(small)
+	_expect(look.army_place().distance_to(near) < 100.0, "it does not lead to the picked group")
+	look.go()
+	_expect(look.goal()["kind"] == "town" and look.goal()["place"] == town.global_position, "from the army it leads home")
+	_main.home_attacked.emit(second.global_position + Vector2(60, 40))
+	_look_at(town.global_position)
+	_expect(look.goal()["kind"] == "town" and look.goal()["place"] == second.global_position, "an attacked town out of view does not win")
+	for unit: Node2D in small + large:
+		_remove(unit)
+	_main.get("_player_buildings")[0].erase(second)
+	second.free()
 
 
 func _remove(unit: Variant) -> void:

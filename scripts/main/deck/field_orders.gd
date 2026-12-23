@@ -15,6 +15,9 @@ const DANGER_TILES := 9.0
 const DANGER_ENEMIES := 2
 ## The camera leans this far from a raid towards the town, so both are seen.
 const LEAN := 140.0
+## A longer step than this between two looks is a loaded match: what is new in
+## it is no news.
+const JUMP_SECONDS := 3.0
 
 var notices := NoticeRules.new()
 
@@ -30,6 +33,7 @@ var _news: Array[Dictionary] = []
 var _ticked_at: int = 0
 var _wake: float = INF
 var _age: int = 0
+var _played: float = 0.0
 
 
 func ready() -> void:
@@ -95,6 +99,12 @@ func tick() -> void:
 			notices.note_shown(_raid["key"])
 	if not deck.card(&"field:bell").is_held():
 		_find_bell(enemies)
+	var loaded: bool = absf(GameManager.game_time - _played) > JUMP_SECONDS
+	_played = GameManager.game_time
+	if loaded:
+		_hits.clear()
+		_wake = INF
+		_age = GameManager.get_player_age(0)
 	_watch_site()
 	_watch_age()
 	_news = notices.advance(passed, deck.snapshot.get("fighting", false), (deck.panel(&"notices") as NoticeLane).room())
