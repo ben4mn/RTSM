@@ -245,6 +245,13 @@ func _test_drags() -> void:
 	_drag_to(&"army:all", _screen(_town.global_position + Vector2(0, -20)))
 	_sel.garrison_command.disconnect(listen)
 	_expect(garrison == [_town], "Army dropped on the town goes inside")
+	var far: Array[Node2D] = _squad({T.INFANTRY: 2}, 0, Vector2(1500, 500))
+	_stop(men)
+	await _frames(2)
+	await _hold(&"army:all", 0.45)
+	_drag_to(&"army:all", _spot)
+	_expect(_sel.selected.size() > 2 and _all(far, func(unit: UnitBase) -> bool: return unit.attack_move), "Army dragged after a hold sends everyone picked")
+	_remove(far)
 	_remove(men)
 
 

@@ -27,6 +27,7 @@ func ready() -> void:
 		resting.changed.connect(orders.refresh)
 	marks = OrderMarks.new()
 	main.game_map.add_child(marks)
+	marks.setup(deck)
 	var selection: SelectionManager = main.game_map.selection_mgr
 	selection.is_run_held = is_run_held
 	selection.before_tap = _finish_army_press
@@ -131,6 +132,9 @@ func _drag(id: StringName, args: Dictionary) -> void:
 			_dragged.clear()
 			if id == &"army:all":
 				_dragged.assign(picker.army(deck.card(id).has_fired(), false)["units"])
+				# Held a moment ago: everyone who was picked goes, not only those in view.
+				if _dragged.all(func(unit: Node2D) -> bool: return unit in _picked()):
+					_dragged.assign(_picked().filter(picker.is_fighter))
 			elif TYPE_OF.has(id):
 				_dragged.assign(picker.of_type(TYPE_OF[id], false)["units"])
 			if _dragged.is_empty():
@@ -150,7 +154,7 @@ func _drag(id: StringName, args: Dictionary) -> void:
 
 func _aim(at: Vector2) -> void:
 	var target: Dictionary = _target_at(at)
-	marks.aim(_alive_dragged(), at, target.get("kind", &""), target.get("node"))
+	marks.aim(_alive_dragged(), at, target.get("kind", &""), target.get("node"), main.hud.get_minimap_world(at).is_finite())
 
 
 func _drop(at: Vector2) -> void:

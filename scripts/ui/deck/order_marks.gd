@@ -9,6 +9,9 @@ const MARCH := Color("f1d18a")
 const ATTACK := Color("f07a5a")
 const INSIDE := Color("8cdecf")
 const MAX_RINGS := 80
+## Wide enough to be seen round a thumb.
+const FINGER_RADIUS := 30.0
+const PIN_RADIUS := 22.0
 
 var _units: Array[Node2D] = []
 var _target: Node2D
@@ -16,6 +19,8 @@ var _left: float = 0.0
 var _aiming: bool = false
 var _finger: Vector2
 var _kind: StringName = &""
+## The ring under a finger on the minimap, which lies above the map.
+var _pin := Control.new()
 
 
 func _init() -> void:
@@ -27,9 +32,19 @@ func _ready() -> void:
 	set_process(false)
 
 
+## `deck` lies above the minimap and carries the ring there.
+func setup(deck: Control) -> void:
+	_pin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pin.draw.connect(func() -> void: _pin.draw_arc(Vector2.ZERO, PIN_RADIUS, 0.0, TAU, 32, MARCH, 3.0, true))
+	_pin.hide()
+	deck.add_child(_pin)
+
+
 ## `kind`: march, attack, inside, or "" where letting go does nothing.
 ## `finger` is in viewport units.
-func aim(units: Array[Node2D], finger: Vector2, kind: StringName, target: Node2D) -> void:
+func aim(units: Array[Node2D], finger: Vector2, kind: StringName, target: Node2D, on_minimap: bool) -> void:
+	_pin.visible = on_minimap
+	_pin.global_position = finger
 	_aiming = true
 	_units = units
 	_finger = finger
@@ -40,6 +55,7 @@ func aim(units: Array[Node2D], finger: Vector2, kind: StringName, target: Node2D
 
 func stop_aiming() -> void:
 	_aiming = false
+	_pin.hide()
 	_target = null
 	queue_redraw()
 
@@ -108,9 +124,8 @@ func _draw_aim(pixel: float) -> void:
 	draw_line(middle, finger, color, 3.0 * pixel, true)
 	if is_instance_valid(_target) and _target.is_inside_tree():
 		_target_ring(color, 1.0, pixel)
-	elif _kind == &"march":
-		# Wide enough to be seen round a thumb.
-		draw_arc(finger, 30.0 * pixel, 0.0, TAU, 40, color, 3.0 * pixel, true)
+	elif _kind == &"march" and not _pin.visible:
+		draw_arc(finger, FINGER_RADIUS * pixel, 0.0, TAU, 40, color, 3.0 * pixel, true)
 
 
 func _target_ring(color: Color, fade: float, pixel: float) -> void:
