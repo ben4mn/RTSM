@@ -15,6 +15,7 @@ func run_cases() -> void:
 	await look_at_place(tc.global_position)
 	await _numbers_and_one_load()
 	await _tap_on_the_town()
+	await _wrong_order()
 	await _back_to_work()
 	await _idle_town()
 	await _traders()
@@ -75,6 +76,38 @@ func _tap_on_the_town() -> void:
 	expect(worker._garrison_target == tc, "under the bell he does not hide")
 	tc.bell_active = false
 	worker.command_stop()
+
+
+## A group sent to the wrong place: Undo gives each his own job back, with what
+## he carries by then.
+func _wrong_order() -> void:
+	_rest()
+	var crew: Array[Node2D] = []
+	var jobs: Array[Node2D] = []
+	for worker: Villager in own_villagers():
+		var node: Node2D = map.get_nearest_reachable_resource_node("wood" if crew.size() % 2 == 0 else "food", worker.global_position, 0, {}, worker)
+		expect(node != null and worker.command_gather(node), "no job for villager %d" % crew.size())
+		worker.set_process(false)
+		crew.append(worker)
+		jobs.append(node)
+	await look_at_place(tc.global_position)
+	map.selection_mgr.select_many(crew)
+	tap_at(open_ground())
+	expect(crew.all(func(worker: Villager) -> bool: return worker.current_state == UnitBase.State.MOVING), "a tap on the ground does not move them")
+	var first := crew[0] as Villager
+	first.set("_cargo", {"wood": 5})
+	first.carried_amount = 5
+	var bank: Dictionary = ResourceManager.get_all_resources(0).duplicate()
+	await wait(0.6)
+	expect(undo_label() == "%d moved" % crew.size(), "Undo offers: %s" % undo_label())
+	tap(&"undo:last")
+	for index: int in crew.size():
+		expect(crew[index].has_active_gather_order() and crew[index].gather_target == jobs[index], "villager %d does not get his job back" % index)
+	expect(first.get_carried_resources() == {"wood": 5} and ResourceManager.get_all_resources(0) == bank, "Undo changed a load or the stocks")
+	await wait(0.6)
+	expect(undo_label() == "", "the same order can be undone twice")
+	for worker: Villager in crew:
+		worker.set_process(true)
 
 
 ## One tap sends all who wait to their old work, but never into a raid.

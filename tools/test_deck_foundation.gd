@@ -185,6 +185,10 @@ func _one_from_work() -> void:
 	tap(SEND)
 	var builder: Villager = _builder(site)
 	expect(_crew(site) == 1 and builder != null and builder.get_carried_resources() == {"wood": 3}, "nobody left his trees, or he lost his wood: %s" % line())
+	var trees: Node2D = builder.get("_saved_gather_target")
+	await wait(0.45)
+	tap(&"undo:last")
+	expect(_crew(site) == 0 and builder.gather_target == trees and builder.get_carried_resources() == {"wood": 3}, "Undo does not send him back to his trees")
 	tc.bell_active = true
 	builder.command_stop()
 	main.deck_orders.refresh()
