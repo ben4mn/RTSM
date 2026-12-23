@@ -14,6 +14,8 @@ signal command_rejected(reason: String)
 
 ## Peers must run the same fight rules (scripts/units).
 const PROTOCOL := 30
+## Units one order packet may name. A larger army sends several packets.
+const MAX_ORDER_UNITS := 64
 const MAP_CATALOG_VERSION := 7
 const DEFAULT_ENDPOINT := "wss://game.4mn.org/match"
 const MAX_CLIENT_PACKET := 8192

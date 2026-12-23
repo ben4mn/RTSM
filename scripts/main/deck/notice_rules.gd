@@ -8,21 +8,29 @@ enum To { LANE, LINE, DROP }
 
 ## Smaller is more important. The raid and the bell have places of their own
 ## and always come first.
+const WARNING := 2
 const SACRED := 3
-const AGE := 4
-const OTHER := 5
+const FIGHT := 4
+const AGE := 5
+const OTHER := 6
 
 const QUIET_MSEC := 20000
 ## How long one piece of news is on the screen.
 const SHOW_MSEC := 5000
-## How long it may wait for room. A new age and research also wait for the end
-## of a fight, however long it is.
-const WAIT_MSEC: Dictionary[int, int] = {SACRED: 12000, AGE: 20000, OTHER: 10000}
+## How long it may wait for room. A new age, research and the end of another
+## fight also wait for the end of the one you watch, however long it is.
+const WAIT_MSEC: Dictionary[int, int] = {WARNING: 8000, SACRED: 12000, FIGHT: 12000, AGE: 20000, OTHER: 10000}
 
 ## [how the old text begins ("*" in front: a part of it), where it goes, the
 ## new text ("" keeps it, "%" is the rest of the old one), rank, picture].
 ## The first row that fits counts. A text without a row goes to the line.
 const TABLE: Array[Array] = [
+	["War horn from the", To.LANE, "", WARNING, "attack"],
+	["* a last charge", To.LANE, "", WARNING, "attack"],
+	# What a fight came to, only from FightReport. A tap looks there.
+	["Fight won: ", To.LANE, "", FIGHT, "army"],
+	["* down, ", To.LANE, "", FIGHT, "army"],
+	["Rival: ", To.LANE, "", OTHER, "info"],
 	["Sacred claimed", To.LANE, "You hold the Sacred Site", SACRED, "sacred"],
 	["Sacred Site secured", To.LANE, "You hold the Sacred Site", SACRED, "sacred"],
 	["Enemy claimed Sacred", To.LANE, "They hold the Sacred Site", SACRED, "sacred"],
@@ -86,7 +94,10 @@ const TABLE: Array[Array] = [
 	["Maximum population", To.LINE, "This match allows no more people"],
 ]
 
-## {key, text, icon, rank, came, shown (msec on the screen so far)}
+## Their second sentence stands small under the first.
+const TWO_LINES: Array[String] = ["Fight won: ", "Rival: "]
+
+## {key, text, note, icon, rank, action, came, shown (msec on the screen so far)}
 var _news: Array[Dictionary] = []
 var _on_screen: Array[Dictionary] = []
 ## Key -> when it was last on the screen.
@@ -102,8 +113,12 @@ static func sort(text: String) -> Dictionary:
 			continue
 		var words: String = row[2] if row.size() > 2 else ""
 		words = plain(text) if words.is_empty() else words.replace("%", text.trim_prefix(pattern).trim_suffix("!").get_slice("…", 0))
-		return {"to": row[1], "text": words, "rank": row[3] if row.size() > 3 else OTHER, "icon": row[4] if row.size() > 4 else ""}
-	return {"to": To.LINE, "text": plain(text), "rank": OTHER, "icon": ""}
+		var note: String = ""
+		if pattern in TWO_LINES:
+			note = words.get_slice(". ", 1).trim_suffix(".") if ". " in words else ""
+			words = words.get_slice(". ", 0).trim_suffix(".")
+		return {"to": row[1], "text": words, "note": note, "rank": row[3] if row.size() > 3 else OTHER, "icon": row[4] if row.size() > 4 else ""}
+	return {"to": To.LINE, "text": plain(text), "note": "", "rank": OTHER, "icon": ""}
 
 
 ## Old texts join their parts with dots and end in "tap to view". In the line
@@ -116,16 +131,18 @@ static func plain(text: String) -> String:
 	return ". ".join(parts)
 
 
-func offer(text: String, icon: String, rank: int) -> void:
+func offer(text: String, icon: String, rank: int, note: String = "", action: Callable = Callable()) -> void:
+	# Two fights can end alike, and both are news.
+	var key: String = "%s %d" % [text, _now] if rank == FIGHT else text
 	# The site has one state: what was said about it before is no longer true.
 	if rank == SACRED:
-		_news = _news.filter(func(entry: Dictionary) -> bool: return entry["rank"] != SACRED or entry["key"] == text)
+		_news = _news.filter(func(entry: Dictionary) -> bool: return entry["rank"] != SACRED or entry["key"] == key)
 	for entry: Dictionary in _news:
-		if entry["key"] == text:
+		if entry["key"] == key:
 			return
-	if not is_rested(text):
+	if not is_rested(key):
 		return
-	_news.append({"key": text, "text": text, "icon": icon, "rank": rank, "came": _now, "shown": 0})
+	_news.append({"key": key, "text": text, "note": note, "action": action, "icon": icon, "rank": rank, "came": _now, "shown": 0})
 
 
 ## No longer true: it goes at once.
@@ -144,7 +161,7 @@ func note_shown(key: String) -> void:
 
 
 ## Goes on by `msec` and returns what is on the screen now, best first. While
-## you watch a fight only Sacred news appears; the rest waits.
+## you watch a fight only warnings and Sacred news appear; the rest waits.
 func advance(msec: int, fighting: bool, room: int) -> Array[Dictionary]:
 	_now += msec
 	for entry: Dictionary in _on_screen:
@@ -152,7 +169,7 @@ func advance(msec: int, fighting: bool, room: int) -> Array[Dictionary]:
 		_seen[entry["key"]] = _now
 	if fighting:
 		for entry: Dictionary in _news:
-			if entry["rank"] == AGE:
+			if entry["rank"] in [FIGHT, AGE]:
 				entry["came"] += msec
 	_news = _news.filter(func(entry: Dictionary) -> bool:
 		if entry["shown"] >= SHOW_MSEC:

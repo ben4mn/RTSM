@@ -124,10 +124,8 @@ func _test_site() -> void:
 	_tap(&"building:special")
 	await _frames(2)
 	_expect(_main._player_units[0].any(func(unit: Node2D) -> bool: return unit is Villager and (unit as Villager).build_target == site), "Send builder sent nobody")
-	# First the builder's order is taken back, then the site itself. The pill is
-	# deaf for a moment when it comes to stand for something else.
-	await _wait(0.45)
-	_tap(&"undo:last")
+	# One Undo takes back the builder and the site. The pill is deaf for a
+	# moment when it comes to stand for something else.
 	await _wait(0.45)
 	_tap(&"undo:last")
 	await _wait(0.5)

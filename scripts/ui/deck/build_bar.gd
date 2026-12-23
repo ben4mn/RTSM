@@ -65,5 +65,14 @@ static func type_of(id: StringName) -> int:
 	return -1
 
 
+## The name on its card, the shortest there is.
+static func caption_of(type: int) -> String:
+	for line: Array in CARDS:
+		for entry: Array in line:
+			if entry[2] == type:
+				return entry[1]
+	return DeckWords.building(type)
+
+
 static func icon_of(type: int) -> Texture2D:
 	return load(BuildingBase.get_sprite_texture_path(type, 0))

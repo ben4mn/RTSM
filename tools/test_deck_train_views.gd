@@ -80,7 +80,7 @@ func _test_buildings(size: Vector2) -> void:
 		"cancel": {"what": "unit", "type": U.INFANTRY, "count": 1}})
 	_check_cards(size, "Barracks")
 	_expect(_deck.card(&"building:cancel").hold == DeckCard.Hold.REPEAT, "Cancel last repeats")
-	for id: String in BuildingBar.EFFECTS:
+	for id: String in TechData.RESEARCH_DEFS.map(func(each: Dictionary) -> String: return each["id"]):
 		_show({"upgrades": [_action("research:" + id, {"research": id, "cost": {"food": 100, "gold": 50}})]})
 		_check_cards(size, id)
 

@@ -3,6 +3,8 @@ extends DeckHandler
 ## The next age and research, bought from anywhere: `upgrades:*`.
 
 const PLAYER := 0
+## What an upgrade does stays in the line this long.
+const READ_SECONDS := 4.0
 
 
 func ready() -> void:
@@ -13,6 +15,11 @@ func ready() -> void:
 
 
 func handle(id: StringName, args: Dictionary) -> void:
+	if args["kind"] == &"hold":
+		var research: String = String(id).get_slice(":", 1)
+		if research == "age":
+			research = TechData.age_research_id(GameManager.get_player_age(PLAYER) + 1)
+		deck.say(TechData.get_effect_line(research), READ_SECONDS)
 	if args["kind"] != &"tap":
 		return
 	if id == &"upgrades:age":
@@ -41,7 +48,7 @@ func _describe_age() -> Dictionary:
 		saved += mini(int(cost[kind]), ResourceManager.get_resource(PLAYER, kind))
 	var reason: String = GameManager.get_age_up_failure_reason(PLAYER)
 	var running: Dictionary = GameManager.get_age_up_state(PLAYER) if reason == "in_progress" else {}
-	return {"target": target, "name": UpgradeText.age_name(target), "brings": UpgradeText.age_brings(target, PLAYER), "cost": cost,
+	return {"target": target, "name": DeckWords.AGES[target], "brings": UpgradeText.age_brings(target, PLAYER), "cost": cost,
 		"missing": ResourceManager.get_missing_resources(PLAYER, cost), "paid_share": float(saved) / maxf(1.0, price), "ready": reason.is_empty(),
 		"need": _age_need(target, reason), "progress": float(running.get("progress", -1.0)),
 		"left": ceili(float(running.get("duration", 0.0)) * (1.0 - float(running.get("progress", 0.0))))}
@@ -56,7 +63,7 @@ func _age_need(target: int, reason: String) -> String:
 		return ""
 	var types: Array = TechData.AGE_UP_REQUIREMENTS[target]["types"]
 	var coming: int = _under_construction(types)
-	return "%s on its way" % UpgradeText.BUILDINGS[coming] if coming >= 0 else "Needs %s" % UpgradeText.any_of(types)
+	return "%s on its way" % DeckWords.building(coming) if coming >= 0 else "Needs %s" % UpgradeText.any_of(types)
 
 
 func _age_up() -> void:
@@ -71,12 +78,12 @@ func _age_up() -> void:
 		var types: Array = TechData.AGE_UP_REQUIREMENTS[age["target"]]["types"]
 		var coming: int = _under_construction(types)
 		if coming >= 0:
-			deck.say("Your %s is not finished yet" % UpgradeText.BUILDINGS[coming])
+			deck.say("Your %s is not finished yet" % DeckWords.building(coming))
 		else:
 			show_in_build(types, "Build one of these for %s" % title)
 		return
 	if not (age["missing"] as Dictionary).is_empty():
-		_say_missing(title, age["missing"])
+		orders.say_missing(title, age["missing"])
 		return
 	if not age["ready"]:
 		deck.say("%s: %s" % [title, age["need"] if age["need"] != "" else "wait a moment"])
@@ -84,7 +91,7 @@ func _age_up() -> void:
 	var research: String = TechData.age_research_id(age["target"])
 	if NetworkSession.is_client():
 		if not NetworkSession.send_command("age"):
-			deck.say("No connection. Try again.")
+			deck.say(DeckWords.NOT_SENT)
 			return
 	elif not GameManager.try_start_age_up(PLAYER):
 		return
@@ -115,7 +122,7 @@ func _describe_all() -> Array[Dictionary]:
 				or (before != "" and not GameManager.has_research(PLAYER, before)):
 			continue
 		var type: int = definition["building_type"]
-		var need: String = "" if have.has(type) else "Needs %s" % UpgradeText.BUILDINGS[type].get_slice(" ", 0)
+		var need: String = "" if have.has(type) else "Needs %s" % DeckWords.building(type).get_slice(" ", 0)
 		var words: Array[String] = UpgradeText.short_effect(definition, PLAYER)
 		(open if need.is_empty() else waiting).append({"id": id, "who": words[0], "effect": words[1], "cost": definition["cost"], "need": need,
 			"missing": ResourceManager.get_missing_resources(PLAYER, definition["cost"]), "progress": running.get(id, -1.0),
@@ -143,22 +150,22 @@ func _research(id: String) -> void:
 			maker = entry
 	if maker == null:
 		if _under_construction([type]) >= 0:
-			deck.say("Your %s is not finished yet" % UpgradeText.BUILDINGS[type])
+			deck.say("Your %s is not finished yet" % DeckWords.building(type))
 		else:
-			show_in_build([type], "%s needs a %s" % [title, UpgradeText.BUILDINGS[type]])
+			show_in_build([type], "%s needs a %s" % [title, DeckWords.building(type)])
 		return
 	var missing: Dictionary = ResourceManager.get_missing_resources(PLAYER, definition["cost"])
 	if not missing.is_empty():
-		_say_missing(title, missing)
+		orders.say_missing(title, missing)
 		return
 	if soonest > 0.0:
-		deck.say("The %s is busy for %d s" % [UpgradeText.BUILDINGS[type], ceili(soonest)])
+		deck.say("The %s is busy for %d s" % [DeckWords.building(type), ceili(soonest)])
 		return
 	if NetworkSession.is_client():
 		main._on_research_requested(maker, id)
 	elif not GameManager.try_start_research(PLAYER, maker, id):
 		return
-	deck.say("In %d s: %s" % [ceili(float(definition["time"])), UpgradeText.full_effect(definition, PLAYER)], 4.0)
+	deck.say(TechData.get_effect_line(id), READ_SECONDS)
 	deck.undo.push(title, UndoStack.SECONDS, _cancel.bind(id))
 
 
@@ -173,11 +180,6 @@ func _cancel(id: String) -> bool:
 	else:
 		GameManager.cancel_research(PLAYER, maker)
 	return true
-
-
-func _say_missing(title: String, missing: Dictionary) -> void:
-	(orders.handlers[&"town"] as TownOrders).show_missing(missing)
-	deck.say("%s needs %s" % [title, UpgradeText.shortfall(missing)])
 
 
 ## Opens Build with these buildings marked.

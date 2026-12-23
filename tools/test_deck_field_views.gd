@@ -29,6 +29,11 @@ func _test_sorting() -> void:
 		["Enemy claimed Sacred. Enter the ring to contest.", NoticeRules.To.LANE, "They hold the Sacred Site"],
 		["Research complete: Loom", NoticeRules.To.LANE, "Loom is ready"],
 		["Enemy reached the Castle Age!", NoticeRules.To.LANE, "They reached Age III"],
+		["Fight won: 9 down, 3 lost. Best: Archer, 4.", NoticeRules.To.LANE, "Fight won: 9 down, 3 lost"],
+		["3 down, 5 lost and 2 Villagers", NoticeRules.To.LANE, "3 down, 5 lost and 2 Villagers"],
+		["Rival: the Wolf. Strikes early, lives poor.", NoticeRules.To.LANE, "Rival: the Wolf"],
+		["War horn from the north-east", NoticeRules.To.LANE, "War horn from the north-east"],
+		["The Wolf makes a last charge", NoticeRules.To.LANE, "The Wolf makes a last charge"],
 		["Lost: House", NoticeRules.To.LANE, "House lost"],
 		["Town Bell active · use All clear", NoticeRules.To.LINE, "Tap Back to work first"],
 		["Tap: move · Hold: waypoint", NoticeRules.To.DROP, ""],
@@ -71,6 +76,14 @@ func _test_order() -> void:
 	_expect(_texts(rules.advance(200, false, 2)) == ["They hold the Sacred Site", "Loom is ready"], "two holders at once")
 	rules.offer("You hold the Sacred Site", "sacred", NoticeRules.SACRED)
 	_expect(_texts(rules.advance(200, false, 2)) == ["Loom is ready"], "the old holder stays because the new one was just told")
+	rules = NoticeRules.new()
+	rules.offer("Fight won: 9 down, 3 lost", "army", NoticeRules.FIGHT, "Best: Archer, 4")
+	rules.offer("War horn from the north", "attack", NoticeRules.WARNING)
+	_expect(_texts(rules.advance(200, true, 2)) == ["War horn from the north"], "in a fight a warning comes, the end of another fight waits")
+	_expect(_texts(rules.advance(200, false, 2)) == ["War horn from the north", "Fight won: 9 down, 3 lost"], "and is told afterwards")
+	rules = NoticeRules.new()
+	rules.offer("Loom is ready", "research", NoticeRules.AGE)
+	rules.advance(200, false, 2)
 	rules.forget("Loom is ready")
 	_expect(rules.advance(200, false, 2).is_empty(), "what is no longer true leaves at once")
 
@@ -85,6 +98,8 @@ func _test_sacred() -> void:
 	_expect(SacredChip.describe(asleep.merged({"seen": true}, true)).get("caption") == "3:20", "a seen site shows when it wakes")
 	_expect(not SacredChip.describe(asleep.merged({"wake_remaining": 60.0}, true)).is_empty(), "it shows in the last minute")
 	_expect(not SacredChip.describe(asleep.merged({"owner": 1, "phase": "waiting"}, true)).is_empty(), "it shows once somebody holds it")
+	for owner: int in [-1, 0, 1]:
+		_expect(SacredChip.describe(asleep.merged({"seen": true, "owner": owner, "phase": "waiting"}, true)).get("note") == "Wakes", "a sleeping site says that it wakes, held by %d" % owner)
 	var held: Dictionary = {"phase": "holding", "owner": 0, "wake_remaining": 0.0, "remaining": 61.0, "total": 180.0, "clock_ticking": true}
 	_expect(SacredChip.describe(held)["look"] == DeckCard.Look.NORMAL, "more than a minute is not gold")
 	_expect(SacredChip.describe(held.merged({"remaining": 48.0}, true))["look"] == DeckCard.Look.GOLD, "gold when you can win within a minute")

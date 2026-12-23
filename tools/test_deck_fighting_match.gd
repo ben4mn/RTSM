@@ -37,6 +37,7 @@ func _run() -> void:
 	await _test_drags()
 	await _test_going_home()
 	await _test_hammer()
+	await _test_charge()
 	_test_large_army_online()
 	await _test_no_holds_and_pause()
 	await _test_reload()
@@ -400,6 +401,27 @@ func _test_hammer() -> void:
 
 
 ## The authority refuses an order for more than 64 units.
+## Picked Chevaliers show Charge; a tap sends them, and the ring fills again.
+func _test_charge() -> void:
+	var civ: int = GameManager.players[0]["civilization"]
+	GameManager.players[0]["civilization"] = CivilizationData.Civilization.CROWNLANDS
+	var riders: Array[Node2D] = _squad({T.CAVALRY: 1}, 0, Vector2(60, 110))
+	var target: UnitBase = _spawn(T.INFANTRY, 1, riders[0].global_position + Vector2(130, 0))
+	await _show(riders[0].global_position)
+	riders[0]._ability_ready = true
+	_tap(&"army:all")
+	_main.deck_orders.refresh()
+	var charge: DeckCard = _card(&"army:charge")
+	_expect(charge.is_visible_in_tree() and charge.ring < 0.0 and charge.look == DeckCard.Look.NORMAL, "a rested Chevalier has no Charge")
+	await _wait(0.15)
+	_tap(&"army:charge")
+	_main.deck_orders.refresh()
+	_expect(not UnitAbilities.can_charge(riders) and charge.ring >= 0.0 and charge.look == DeckCard.Look.GREY, "he does not charge, or the ring does not show his rest")
+	_remove(riders + ([target] as Array[Node2D]))
+	GameManager.players[0]["civilization"] = civ
+	_main.deck_orders.refresh()
+
+
 func _test_large_army_online() -> void:
 	var men: Array[Node2D] = _squad({T.INFANTRY: 70}, 0, Vector2(60, 110))
 	for index: int in men.size():

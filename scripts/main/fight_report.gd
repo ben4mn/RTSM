@@ -14,6 +14,9 @@ const DRIFT := 0.1
 const STORY := preload("res://scripts/main/match_story.gd")
 
 var main: Node
+## True while a fight of yours goes on in view, pauses between blows included.
+## Everything that waits for the end of a fight asks this.
+var watching: bool = false
 ## Each: place, last, down, lost, workers, down_value, lost_value and
 ## best {soldier id: {name, kills}}.
 var _fights: Array[Dictionary] = []
@@ -48,7 +51,8 @@ func check(view: Rect2) -> void:
 			if not line.is_empty():
 				main.hud.show_notification(line, KingdomTheme.TEAL if line.begins_with("Fight won") else KingdomTheme.PARCHMENT, LINE_SECONDS, main._on_minimap_clicked.bind(fight.place))
 				main._battlefield_feedback.settle_battle(fight.place)
-	main.hud.set_watching_fight(_is_watching(view))
+	watching = _is_watching(view)
+	main.hud.set_watching_fight(watching)
 
 
 func _is_watching(view: Rect2) -> bool:

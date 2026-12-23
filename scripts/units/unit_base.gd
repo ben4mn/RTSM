@@ -112,6 +112,9 @@ var _attack_windup_pledge: float = 0.0
 var _pledged_damage: float = 0.0
 ## Moved out of a fight by an order; ends with the next order (UnitBattleSense).
 var _told_to_run: bool = false
+## Sent home to heal and left out of everything until then. Only `Resting` sets
+## it, for the player on this device.
+var is_resting: bool = false
 var _helping_friend: bool = false     # Joined a friend's fight: may walk farther from its post.
 var _approach_best: float = INF       # Closest it has come to its target on this approach.
 var _approach_stalled: float = 0.0    # Seconds without coming closer.

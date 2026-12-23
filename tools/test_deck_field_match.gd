@@ -271,34 +271,42 @@ func _test_fight() -> void:
 	var mine: Node2D = _spawn(UnitData.UnitType.INFANTRY, town.global_position + Vector2(-120, 130))
 	var other: Node2D = _main.call("_spawn_unit", UnitData.UnitType.INFANTRY, 1, mine.global_position + Vector2(20, 0))
 	mine.command_attack(other)
-	for frame: int in 60:
+	for turn: int in 40:
 		_main.deck_orders.refresh()
 		if _deck.snapshot["fighting"]:
 			break
-		await get_tree().process_frame
+		await _wait(0.1)
 	_expect(_deck.snapshot["fighting"], "the fight did not begin")
 	GameManager.players[0]["age"] = 2
 	AgeCeremony.play(_hud, 2)
 	_expect(_hud.get_node_or_null(AgeCeremony.NODE_NAME) == null, "the big banner covers a fight")
+	# What another fight came to waits as well.
+	_hud.call("show_notification", "Fight won: 9 down, 3 lost. Best: Archer, 4.", KingdomTheme.TEAL, 6.0, _look_at.bind(town.global_position + Vector2(700, 300)))
 	# Between two blows nobody attacks. The fight still goes on.
 	mine.command_stop()
 	_main.deck_orders.refresh()
 	AgeCeremony.play(_hud, 2)
-	_expect(not _deck.snapshot["fighting"] and _hud.get_node_or_null(AgeCeremony.NODE_NAME) == null, "the banner comes between two blows")
+	_expect(_deck.snapshot["fighting"] and _hud.get_node_or_null(AgeCeremony.NODE_NAME) == null, "the banner comes between two blows")
 	mine.command_attack(other)
 	await _wait(0.5)
 	_expect(not _card(&"news:first").is_visible_in_tree(), "the new age is told in the middle of a fight")
 	_test_every_touch_has_an_owner()
 	_remove(other)
 	mine.command_stop()
-	# A fight counts for a moment after the last blow.
+	# A fight counts for some seconds after the last blow (FightReport).
 	await _until_news("You reached Age II")
 	_expect(NoticeLane.NEWS.any(func(id: StringName) -> bool: return _card(id).is_visible_in_tree() and _card(id).caption.begins_with("You reached Age")), "after the fight the new age is not told")
+	var result: DeckCard = _card(&"news:first")
+	_expect(result.is_visible_in_tree() and result.caption == "Fight won: 9 down, 3 lost" and result.note == "Best: Archer, 4", "what the fight came to is not told: %s, %s" % [result.caption, result.note])
+	await _wait(0.4)
+	_look_at(town.global_position)
+	_tap(&"news:first")
+	_expect(_map.camera.position.distance_to(town.global_position) > 400.0, "a tap on the result does not lead there")
 	_remove(mine)
 
 
 func _until_news(text: String) -> void:
-	for turn: int in 30:
+	for turn: int in 60:
 		await _wait(0.2)
 		if NoticeLane.NEWS.any(func(id: StringName) -> bool: return _card(id).is_visible_in_tree() and _card(id).caption == text):
 			return

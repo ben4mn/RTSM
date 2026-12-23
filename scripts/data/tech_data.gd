@@ -76,8 +76,7 @@ const EFFECT_LINES: Array[Array] = [
 	["Units take %d less damage from every hit.", "armor"],
 	["Archers, Watch Towers and Town Centers shoot %d tile farther.", "range_ranged"],
 	["Watch Towers have %d more health and deal %d more damage.", "tower_hp", "tower_damage"],
-	["Chevaliers can charge again %d seconds sooner.", "civ_charge_recharge"],
-	["They have %d%% more health.", "hp_mult_3"],
+	["Chevaliers rest %d seconds less and have %d%% more health.", "civ_charge_recharge", "hp_mult_3"],
 	["Outriders and Scouts ride %d%% faster.", "speed_mult_3"],
 	["Pillage pays %d%% more gold.", "civ_pillage"],
 ]

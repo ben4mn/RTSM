@@ -348,7 +348,7 @@ var _world_safe_rect := Rect2()
 
 ## The touch controls; null while `pocket/deck_enabled` is off or without a match.
 var deck: ControlDeck = null
-## With the deck: (text) for everything the match announces, and for what is no longer true.
+## With the deck: (text, action, is it a hint) for everything the match announces, and for what is no longer true.
 var notice_router: Callable = Callable()
 var notice_retirer: Callable = Callable()
 
@@ -5226,7 +5226,7 @@ func show_notification(text: String, color: Color = Color.WHITE, duration: float
 	## as it returns true (bounded by ToastLane.KEEP_MAX_SECONDS).
 	## `in_fight`: an offer that also shows while the player watches a fight.
 	if notice_router.is_valid():
-		notice_router.call(text)
+		notice_router.call(text, action, keep_while.is_valid() and not in_fight)
 		return
 	if _notification_container == null:
 		return
@@ -5241,7 +5241,7 @@ func show_notification(text: String, color: Color = Color.WHITE, duration: float
 ## show_notification with a `keep_while` are treated the same way.
 func show_hint(text: String, color: Color = KingdomTheme.PARCHMENT, duration: float = 6.0, action: Callable = Callable(), keep_while: Callable = Callable()) -> void:
 	if notice_router.is_valid():
-		notice_router.call(text)
+		notice_router.call(text, action, true)
 		return
 	if _notification_container == null:
 		return
@@ -5288,6 +5288,11 @@ func update_battle_lesson(lesson: Dictionary) -> void:
 		return
 	if now > _counter_offer.until:
 		_retire_counter_offer()
+		return
+	if notice_router.is_valid():
+		_counter_roles_seen.append(role)
+		_counter_offer.clear()
+		show_hint(str(lesson.field_text).trim_prefix("Enemy ").replace(" finished ", " beat ").replace(". Add ", ". Try "))
 		return
 	if not _counter_field_available() or _notification_container.visible_count() > 0:
 		return

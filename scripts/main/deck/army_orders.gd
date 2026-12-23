@@ -52,6 +52,8 @@ func handle(id: StringName, args: Dictionary) -> void:
 		_pick(picker.half(_picked()))
 	elif id == &"army:hurt" and kind == &"tap":
 		_save_hurt()
+	elif id == &"army:charge" and kind == &"tap":
+		main.request_charge()
 	elif id == &"army:home":
 		if kind == &"confirm":
 			_run_home()
@@ -61,6 +63,8 @@ func handle(id: StringName, args: Dictionary) -> void:
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
 	snapshot["army"] = picker.numbers(_picked())
+	# -1 without Chevaliers among the picked, else how far the best one has rested.
+	snapshot["army"]["charge"] = UnitAbilities.recharge_fraction(_picked()) if UnitAbilities.has_charge(_picked()) else -1.0
 
 
 ## A soldier picked by hand is no longer resting, and the line says what the
@@ -278,6 +282,8 @@ func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 	if order in [TapRules.Order.MARCH, TapRules.Order.ATTACK, TapRules.Order.RUN]:
 		_orders_given += 1
 	marks.confirm(_picked(), target if order != TapRules.Order.MARCH else null)
+	if order == TapRules.Order.ATTACK and is_instance_valid(target):
+		deck.say("Attacking the %s" % (target.get_unit_type() if target is UnitBase else target.building_name))
 
 
 ## One line about something one cannot pick.

@@ -20,7 +20,8 @@ static func for_browser() -> RefCounted:
 	if not OS.has_feature("web"):
 		return null
 	var shell: JavaScriptObject = JavaScriptBridge.get_interface("PocketWebShell")
-	if shell == null:
+	# An older page around a new game does not have it.
+	if shell == null or not bool(JavaScriptBridge.eval("typeof PocketWebShell.takeCancelledTouch === 'function'", true)):
 		return null
 	var guard := new()
 	guard.take_cancelled = func(index: int) -> bool: return bool(shell.takeCancelledTouch(index))

@@ -35,12 +35,13 @@ static func install(for_main: Node2D) -> void:
 func rest(units: Array, home: BuildingBase) -> void:
 	for unit: UnitBase in units:
 		_rows[unit.get_instance_id()] = {"unit": weakref(unit), "home": weakref(home), "at_home": false, "seconds": 0.0, "nudges": 0, "wait": 0.0}
+		unit.is_resting = true
 		_mark(unit)
 	changed.emit()
 
 
 func is_resting(unit: UnitBase) -> bool:
-	return _rows.has(unit.get_instance_id())
+	return unit.is_resting
 
 
 func count() -> int:
@@ -71,7 +72,11 @@ func step(seconds: float) -> void:
 			enemies.append(enemy)
 	for id: int in _rows.keys():
 		if _is_over(_rows[id], enemies, seconds):
+			var unit: UnitBase = _rows[id]["unit"].get_ref() as UnitBase
 			_drop(id)
+			if unit != null:
+				# From now on he helps his friends again.
+				unit._told_to_run = false
 	if _rows.size() != before:
 		changed.emit()
 
@@ -122,6 +127,7 @@ func _drop(id: int) -> void:
 	var unit: UnitBase = _rows[id]["unit"].get_ref() as UnitBase
 	_rows.erase(id)
 	if unit != null:
+		unit.is_resting = false
 		var mark: Node = unit.get_node_or_null(MARK_NAME)
 		if mark != null:
 			mark.queue_free()

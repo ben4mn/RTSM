@@ -85,7 +85,7 @@ func _test_undo() -> void:
 	var food: int = _food()
 	_tap(&"train:villager")
 	_tap(&"train:villager")
-	_expect(_deck.undo.size() == 2 and _deck.undo.newest_label() == TrainOrders.unit_name(U.VILLAGER), "Undo says %s" % _deck.undo.newest_label())
+	_expect(_deck.undo.size() == 2 and _deck.undo.newest_label() == DeckWords.unit(U.VILLAGER), "Undo says %s" % _deck.undo.newest_label())
 	await _wait(0.45)
 	_tap(&"undo:last")
 	_expect(_queue(_town).size() == 1, "one Undo takes back one")
@@ -135,7 +135,7 @@ func _test_refusals() -> void:
 	await _wait(0.3)
 	_expect(_deck.card(&"train:archer").note == "Age II", "the Archer card says %s" % _deck.card(&"train:archer").note)
 	_tap(&"train:archer")
-	_expect(_deck.line_shown() == "Reach the second age first", "Archer says %s" % _deck.line_shown())
+	_expect(_deck.line_shown() == "Archer needs Age II", "Archer says %s" % _deck.line_shown())
 
 
 func _test_missing_building() -> void:

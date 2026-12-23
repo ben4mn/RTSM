@@ -12,8 +12,6 @@ const DEMOLISH := &"building:demolish"
 const TURN_GUARD_MSEC := 600
 const LEVY_REASONS: Dictionary[String, String] = {"Busy": "The Barracks is busy", "Need housing": "Build a House first",
 	"Barracks inactive": "The Barracks is not ready"}
-const SITE_REASONS: Dictionary[String, String] = {"No worker": "No Villager is free", "Bell active": "The bell rings. Villagers stay inside.",
-	"No route": "No Villager can get there"}
 
 var _picked: BuildingBase
 ## Length of the queue when the last cancel went to the server; -1 when answered.
@@ -35,10 +33,16 @@ func handle(id: StringName, args: Dictionary) -> void:
 	if id in MAKES and kind in [&"tap", &"repeat"]:
 		var makes: Array[int] = _makes(_picked)
 		var place: int = MAKES.find(id)
-		if place < makes.size() and not _train().buy(TrainOffers.at(_picked, makes[place])) and kind == &"repeat":
-			deck.card(id).consume_press()
+		if place >= makes.size():
+			return
+		var offer: Dictionary = TrainOffers.at(_picked, makes[place])
+		var going: bool = _train().buy(offer)
+		if kind == &"repeat":
+			_train().held(id, offer, going)
 	elif id in UPGRADES and kind == &"tap":
 		_act(_shown("upgrades", UPGRADES.find(id)))
+	elif id in UPGRADES and kind == &"hold":
+		deck.say(TechData.get_effect_line(_shown("upgrades", UPGRADES.find(id)).get("research", "")), UpgradeOrders.READ_SECONDS)
 	elif id == SPECIAL and kind == &"tap":
 		_act(_shown("specials", 0))
 	elif id == CANCEL:
@@ -157,11 +161,14 @@ func _shown(list: String, place: int) -> Dictionary:
 func _act(action: Dictionary) -> void:
 	if action.is_empty():
 		return
+	if FoundationRescue.is_action(action["id"]):
+		(orders.handlers[&"build"] as BuildOrders).send_builder(_picked)
+		return
 	var research: String = action.get("research", "")
 	if not research.is_empty() and _picked.research_id == research:
 		deck.say("%s is under way" % action["title"])
 	elif not (action["missing"] as Dictionary).is_empty():
-		deck.say(main._format_missing_resources(action["missing"]))
+		orders.say_missing(action["title"], action["missing"])
 	elif not str(action["block"]).is_empty():
 		deck.say(_refusal(action))
 	else:
@@ -173,7 +180,7 @@ func _carry_out(action: Dictionary, research: String) -> void:
 	main._on_building_action_requested(building, action["id"])
 	if not research.is_empty():
 		if building.research_id == research or NetworkSession.is_client():
-			deck.say("%s: %s" % [action["title"], action["about"]])
+			deck.say(TechData.get_effect_line(research), UpgradeOrders.READ_SECONDS)
 		if building.research_id == research:
 			var site: WeakRef = weakref(building)
 			deck.undo.push(action["title"], UndoStack.SECONDS, _stop_research.bind(site, research), &"",
@@ -191,7 +198,7 @@ func _stop_research(building_ref: WeakRef, research: String) -> void:
 func _refusal(action: Dictionary) -> String:
 	match str(action["block"]):
 		"age":
-			return "Reach the %s age first" % TrainOrders.ORDINALS.get(action["age"], "next")
+			return "%s needs %s" % [action["title"], DeckWords.AGES[action["age"]]]
 		"busy":
 			return "One upgrade at a time"
 	if action["id"] == EmergencyLevy.ACTION:
@@ -201,7 +208,7 @@ func _refusal(action: Dictionary) -> String:
 		if reason.ends_with("only"):
 			return "Levy is for when you have less than %d wood" % EmergencyLevy.wood_limit(0)
 		return LEVY_REASONS.get(reason, reason)
-	return SITE_REASONS.get(action["block"], "Not possible now")
+	return "Not possible now"
 
 
 ## What was paid for units and upgrades inside comes back in full first.
@@ -231,7 +238,7 @@ func _cancel(kind: StringName, count: int) -> void:
 		_cancel_revision = queue.order_revision
 		_cancel_until = Time.get_ticks_msec() + TrainOrders.ANSWER_MSEC
 		main._on_cancel_queue_requested(_picked, queue.queue.size() - 1)
-		deck.say("%s cancelled, all paid back" % TrainOrders.unit_name(type))
+		deck.say("%s cancelled, all paid back" % DeckWords.unit(type))
 		if queue.queue.is_empty():
 			deck.card(CANCEL).consume_press()
 			deck.card(CANCEL).ignore_presses(TURN_GUARD_MSEC)

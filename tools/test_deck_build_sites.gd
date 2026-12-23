@@ -29,6 +29,8 @@ func _fill_the_town(title: String) -> void:
 	await step(2.0)
 	_orders = main.deck_orders.handlers[&"build"]
 	GameManager.players[0].age = 3
+	# Room for all the Houses of this test.
+	GameManager.players[0].max_population = 400
 	ResourceManager._player_resources[0] = {"food": 90000, "wood": 90000, "gold": 90000}
 	main.hud.deck.open_bar(&"build")
 	var sources: Array[Vector2i] = []

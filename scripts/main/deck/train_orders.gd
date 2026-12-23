@@ -6,7 +6,6 @@ extends DeckHandler
 const TYPES: Dictionary[StringName, int] = {&"train:villager": UnitData.UnitType.VILLAGER, &"train:infantry": UnitData.UnitType.INFANTRY,
 	&"train:archer": UnitData.UnitType.ARCHER, &"train:cavalry": UnitData.UnitType.CAVALRY, &"train:siege": UnitData.UnitType.SIEGE}
 const MEET := &"train:meet"
-const ORDINALS: Dictionary[int, String] = {2: "second", 3: "third"}
 const LOOK_MSEC := 1000
 ## How long an online order may stay unanswered before the next one goes out.
 const ANSWER_MSEC := 2000
@@ -21,8 +20,6 @@ var _glow_until: int = 0
 var _waiting: Array[Dictionary] = []
 ## Online: building id -> length of its queue at the last look.
 var _lengths: Dictionary[int, int] = {}
-## Online: building type -> until when its order counts as on its way.
-var _asked: Dictionary[int, int] = {}
 
 
 func ready() -> void:
@@ -36,11 +33,12 @@ func handle(id: StringName, args: Dictionary) -> void:
 	if id == MEET:
 		_handle_meet(args)
 	elif TYPES.has(id) and args["kind"] in [&"tap", &"repeat"]:
-		var offer: Dictionary = TrainOffers.survey(main, _asked.keys())[TYPES[id]]
+		var offer: Dictionary = TrainOffers.survey(main, _build_orders().asked_types())[TYPES[id]]
 		# A finger that held Warrior must not build a Barracks when the old one falls.
 		var turned: bool = offer["state"] == STATE.BUILD and args["count"] > 1
-		if (turned or not buy(offer)) and args["kind"] == &"repeat":
-			deck.card(id).consume_press()
+		var going: bool = not turned and buy(offer)
+		if args["kind"] == &"repeat":
+			held(id, offer, going)
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
@@ -48,7 +46,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	snapshot["train"] = data
 	if deck.bar_name != &"train":
 		return
-	var offers: Dictionary[int, Dictionary] = TrainOffers.survey(main, _asked.keys())
+	var offers: Dictionary[int, Dictionary] = TrainOffers.survey(main, _build_orders().asked_types())
 	data["offers"] = offers
 	data["answer"] = _answer(offers)
 	data["line"] = _line(offers, data["answer"])
@@ -63,9 +61,6 @@ func tick() -> void:
 	if _glow_until > 0 and now >= _glow_until:
 		_glow_until = 0
 		deck.highlight(&"")
-	for kind: int in _asked.keys():
-		if now >= _asked[kind]:
-			_asked.erase(kind)
 	if NetworkSession.is_client():
 		_hear_answers(now)
 
@@ -73,6 +68,14 @@ func tick() -> void:
 ## Online the next one of a held card waits for the server's queue.
 func is_answered() -> bool:
 	return _waiting.is_empty()
+
+
+## A held card trains on and says what this unit is for.
+func held(id: StringName, offer: Dictionary, going: bool) -> void:
+	if going:
+		deck.say(UnitData.get_matchup_line(offer["type"], 0))
+	else:
+		deck.card(id).consume_press()
 
 
 ## Trains one, or starts the building that is missing, or says why not.
@@ -83,10 +86,9 @@ func buy(offer: Dictionary) -> bool:
 		STATE.READY:
 			return _train(offer["producer"], type)
 		STATE.BUILD:
-			if offer["missing"].is_empty():
-				_build(offer["kind"])
-			else:
-				deck.say(main._format_missing_resources(offer["missing"]))
+			_build_orders().build_near_home(offer["kind"])
+		STATE.PRICE:
+			orders.say_missing(DeckWords.unit(type), offer["missing"])
 		_:
 			deck.say(_refusal(offer))
 			if offer["state"] == STATE.ROOM and GameManager.players[0]["population_cap"] < GameManager.get_player_population_limit(0):
@@ -108,7 +110,7 @@ func _train(building: BuildingBase, type: int) -> bool:
 	main._on_train_unit_requested(building, type)
 	match str(main._last_train_request_result):
 		"queued":
-			offer_undo(building, unit_name(type))
+			offer_undo(building, DeckWords.unit(type))
 			return true
 		"fast_track_completed":
 			return true
@@ -139,45 +141,18 @@ func _place_in_queue(building_ref: WeakRef, receipt: Dictionary, type: int) -> i
 	return -1
 
 
-func _build(kind: int) -> void:
-	var title: String = TrainBar.BUILDING_NAMES[kind]
-	var home: BuildingBase = main._fall_back_home()
-	var economy: TouchEconomy = TouchEconomy.of(main)
-	var town: Node = main.get_node("StrategyController")
-	var free: Array[Villager] = town._own_workers().filter(town._can_plan_with_worker)
-	if home == null or economy == null:
-		deck.say("Build a Town Center first")
-		return
-	if free.is_empty():
-		deck.say("Train a Villager first")
-		return
-	var site: Variant = economy.find_site(kind, 0, [home])
-	if site == null:
-		deck.say("No room at home. Place it with Build.")
-		return
-	var place: Vector2 = main.game_map.tile_to_world(site)
-	free.sort_custom(func(a: Villager, b: Villager) -> bool:
-		var a_idle: bool = a.current_state == UnitBase.State.IDLE
-		if a_idle != (b.current_state == UnitBase.State.IDLE):
-			return a_idle
-		return a.global_position.distance_squared_to(place) < b.global_position.distance_squared_to(place))
-	# Solo, Main picks: a villager in the selection, else the nearest who can get there.
-	if not economy.place_at(kind, site, free[0] if NetworkSession.is_client() else null, true):
-		deck.say("No room at home. Place it with Build.")
-		return
-	if NetworkSession.is_client():
-		_asked[kind] = Time.get_ticks_msec() + ANSWER_MSEC
-	deck.say("%s: a Villager is on his way" % title)
+func _build_orders() -> BuildOrders:
+	return orders.handlers[&"build"]
 
 
 func _refusal(offer: Dictionary) -> String:
 	match offer["state"]:
 		STATE.AGE:
-			return "Reach the %s age first" % ORDINALS.get(offer["age"], "next")
+			return "%s needs %s" % [DeckWords.unit(offer["type"]), DeckWords.AGES[offer["age"]]]
 		STATE.NO_TOWN:
 			return "Build a Town Center first"
 		STATE.COMING:
-			var title: String = TrainBar.BUILDING_NAMES[offer["kind"]]
+			var title: String = DeckWords.building(offer["kind"])
 			if offer["site"] != null and FoundationRescue.needs_builder(offer["site"]):
 				return "%s has no builder. Tap it to send one." % title
 			return "%s is on its way" % title
@@ -187,7 +162,7 @@ func _refusal(offer: Dictionary) -> String:
 			if GameManager.players[0]["population_cap"] >= GameManager.get_player_population_limit(0):
 				return "You have as many people as one kingdom can hold"
 			return "Your House is on its way" if main._house_under_construction(0) else "Build a House first"
-	return main._format_missing_resources(offer["missing"])
+	return ""
 
 
 # --- What the bar says ---
@@ -214,22 +189,17 @@ func _line(offers: Dictionary[int, Dictionary], answer: Dictionary) -> String:
 			return ""
 		if offers[UnitData.UnitType.VILLAGER]["state"] == STATE.ROOM:
 			return "No room. Your House is on its way." if main._house_under_construction(0) else "No room. Tap Homes for a House."
-		var title: String = TrainBar.BUILDING_NAMES[next["kind"]] if next["state"] == STATE.BUILD else unit_name(next["type"])
-		return "Next: %s in %s" % [title, TrainOffers.amounts(next["missing"])]
+		var title: String = DeckWords.building(next["kind"]) if next["state"] == STATE.BUILD else DeckWords.unit(next["type"])
+		return "Next: %s in %s" % [title, DeckWords.amounts(next["missing"])]
 	if not answer.is_empty():
-		var enemies: String = EnemySightings.plural(answer["against"], 1)
-		var ours: String = EnemySightings.plural(answer["type"], 0)
+		var enemies: String = DeckWords.units(answer["against"], 1)
+		var ours: String = DeckWords.units(answer["type"])
 		if answer["count"] == 0:
 			return "Their %s hurt you. %s beat them." % [enemies, ours]
-		return "They have %d %s. %s beat them." % [answer["count"], enemies if answer["count"] > 1 else unit_name(answer["against"], 1), ours]
+		return "They have %d %s. %s beat them." % [answer["count"], enemies if answer["count"] > 1 else DeckWords.unit(answer["against"], 1), ours]
 	if offers[UnitData.UnitType.INFANTRY]["state"] == STATE.BUILD and offers[UnitData.UnitType.INFANTRY]["missing"].is_empty():
 		return "Tap Barracks to build one near home"
 	return ""
-
-
-## The kingdom's own word for the type, without the rank it has reached.
-static func unit_name(type: int, player: int = 0) -> String:
-	return str(UnitData.get_unit_stats(type, player, 1)["name"])
 
 
 func _on_bar_changed(bar: StringName) -> void:
@@ -294,7 +264,7 @@ func _hear_answers(now: int) -> void:
 		for grown: int in maxi(0, length - _lengths[id]):
 			for index: int in _waiting.size():
 				if _waiting[index]["building"].get_ref() == building:
-					offer_undo(building, unit_name(_waiting[index]["type"]))
+					offer_undo(building, DeckWords.unit(_waiting[index]["type"]))
 					_waiting.remove_at(index)
 					break
 		_lengths[id] = length

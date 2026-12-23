@@ -2,7 +2,8 @@ class_name NoticeLane
 extends DeckPanel
 ## The row under the town strip: at most two notices. A raid stands on the
 ## left and the bell right of it, always in the same places. Both are buttons.
-## News is only read: a tap on it reaches the map.
+## News is only read: a tap on it reaches the map. Only the result of a fight
+## is a button too, and leads there.
 
 const MAX_WIDTH := 260.0
 ## The left place, when both are taken.
@@ -29,6 +30,8 @@ var _second: Rect2
 var _whole: Rect2
 var _came: Dictionary[StringName, int] = {}
 var _goes: Dictionary[StringName, int] = {}
+## News card -> the entry of NoticeRules it shows.
+var _told: Dictionary[StringName, Dictionary] = {}
 
 
 func build() -> void:
@@ -75,10 +78,28 @@ func refresh(snapshot: Dictionary) -> void:
 		if there:
 			cards[id].caption = news[index]["text"]
 			cards[id].icon = CommandIcons.get_icon(news[index]["icon"])
-			cards[id].accessibility_name = news[index]["text"]
+			cards[id].note = news[index].get("note", "")
+			cards[id].accessibility_name = "%s %s" % [news[index]["text"], cards[id].note]
+			_let_tap(id, news[index])
 	for id: StringName in NEWS:
 		if cards[id].visible:
 			_fit(id)
+
+
+## What a tap on this news does.
+func act(id: StringName) -> void:
+	var action: Callable = _told.get(id, {}).get("action", Callable())
+	if action.is_valid():
+		action.call()
+
+
+func _let_tap(id: StringName, entry: Dictionary) -> void:
+	var now: int = Time.get_ticks_msec()
+	if _told.get(id, {}).get("key", "") != entry.get("key", ""):
+		_came[id] = now
+		cards[id].cancel_press()
+	_told[id] = entry
+	cards[id].mouse_filter = MOUSE_FILTER_STOP if (entry.get("action", Callable()) as Callable).is_valid() and now - _came.get(id, now) >= ARRIVE_MSEC else MOUSE_FILTER_IGNORE
 
 
 ## How many news fit beside a raid and the bell.

@@ -60,10 +60,6 @@ static func best_answer(seen: Dictionary[int, int], possible: Array[int]) -> Dic
 	return best
 
 
-static func plural(type: int, player: int) -> String:
-	return RECEIPTS._plural_unit_name(type, GameManager.get_player_civilization(player))
-
-
 static func _beats(type: int, enemy: int) -> bool:
 	return float(UnitData.COUNTER_BONUSES.get(type, {}).get(enemy, 1.0)) > 1.0
 

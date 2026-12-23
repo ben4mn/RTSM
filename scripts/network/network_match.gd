@@ -548,7 +548,7 @@ func _valid_packet(packet: Dictionary) -> bool:
 		if packet.has(key) and not packet[key] is String:
 			return false
 	if packet.has("ids"):
-		if not packet.ids is Array or packet.ids.size() > 64:
+		if not packet.ids is Array or packet.ids.size() > NetworkSession.MAX_ORDER_UNITS:
 			return false
 		for id: Variant in packet.ids:
 			if typeof(id) not in [TYPE_INT, TYPE_FLOAT]:

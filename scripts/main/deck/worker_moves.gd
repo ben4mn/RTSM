@@ -18,7 +18,7 @@ const PENDING_MSEC := 1500
 
 var main: Node2D
 var deck: ControlDeck
-## The moves one Undo takes back: {"job", "label", "entries", "sources", "key"}.
+## The moves one Undo takes back: {"job", "entries", "sources", "key", "until"}.
 var _group: Dictionary = {}
 var _groups: int = 0
 var _restorer: RefCounted = ORDER_UNDO.new()
@@ -103,26 +103,7 @@ func send(job: String, from: String = "") -> Dictionary:
 	return sent
 
 
-## Who builds at `place`, by the same rule: an idle one, else one from the
-## largest job. Only when every job has one man left does the nearest go.
-func builder_for(place: Vector2, footprint: Vector2i) -> Villager:
-	var units: Array[Villager] = villagers()
-	for check: int in mini(ROUTE_CHECKS, units.size()):
-		var facts: Array[Dictionary] = _describe(units, place)
-		var chosen: int = donor(facts, "build")
-		if chosen < 0:
-			for index: int in facts.size():
-				if facts[index]["job"] in JOBS and (chosen < 0 or facts[index]["distance"] < facts[chosen]["distance"]):
-					chosen = index
-		if chosen < 0:
-			return null
-		if main._can_ai_builder_reach(units[chosen], place, footprint):
-			return units[chosen]
-		units.remove_at(chosen)
-	return null
-
-
-## What the moves of the current Undo add up to: "Wood: 2 idle, 1 from Food".
+## What the moves one after another add up to: "Wood: 2 idle, 1 from Food".
 func summary(job: String, source: String) -> String:
 	var sources: Dictionary = _group.get("sources", {}) if _group.get("job", "") == job and _is_open() else {source: 1}
 	var parts: PackedStringArray = []
@@ -286,9 +267,17 @@ func seal_orders(entries: Array[Dictionary]) -> void:
 		entry["mark"] = _order_number(entry)
 
 
+## Those who have no newer order since `seal_orders`.
+static func still_ours(entries: Array[Dictionary]) -> Array[Dictionary]:
+	return entries.filter(func(entry: Dictionary) -> bool: return _order_number(entry) == entry["mark"])
+
+
 ## Only who still does what he was told then goes back. False when nobody does.
 func send_back(entries: Array[Dictionary]) -> bool:
-	var ours: Array[Dictionary] = entries.filter(func(entry: Dictionary) -> bool: return _order_number(entry) == entry["mark"] and not entry["worker"].get_ref().has_active_build_order())
+	return put_back(still_ours(entries).filter(func(entry: Dictionary) -> bool: return not entry["worker"].get_ref().has_active_build_order()))
+
+
+func put_back(ours: Array[Dictionary]) -> bool:
 	_restorer.remember(0, ours, ours.map(func(entry: Dictionary) -> Villager: return entry["worker"].get_ref()))
 	_restorer.restore(0, int(_restorer.status(0).get("id", 0)), main.game_map)
 	for entry: Dictionary in ours:
@@ -303,38 +292,32 @@ static func _order_number(entry: Dictionary) -> int:
 	return int(worker.get_meta(ORDER_UNDO.REVISION_META, 0)) if is_instance_valid(worker) else -1
 
 
+## Adds `later` to `entries`. Who is in there already keeps his older place to go back to.
+static func join(entries: Array, later: Array[Dictionary]) -> void:
+	for entry: Dictionary in later:
+		var again: Array = entries.filter(func(older: Dictionary) -> bool: return older["worker"].get_ref() == entry["worker"].get_ref())
+		if again.is_empty():
+			entries.append(entry)
+		else:
+			again[0]["mark"] = entry["mark"]
+
+
+## The server cannot take a villager's order back, so online there is no Undo:
+## the moves only add up in the line.
 func _remember(job: String, source: String, entries: Array[Dictionary]) -> void:
 	if _group.get("job", "") != job or not _is_open():
 		_groups += 1
-		_group = {"job": job, "label": "", "entries": [] as Array[Dictionary], "sources": {}, "key": StringName("moves:%d" % _groups)}
+		_group = {"job": job, "entries": [] as Array[Dictionary], "sources": {}, "key": StringName("moves:%d" % _groups)}
 	_group["sources"][source] = int(_group["sources"].get(source, 0)) + 1
-	for entry: Dictionary in entries:
-		var again: Array = _group["entries"].filter(func(older: Dictionary) -> bool: return older["worker"].get_ref() == entry["worker"].get_ref())
-		if again.is_empty():
-			_group["entries"].append(entry)
-		else:
-			again[0]["mark"] = entry["mark"]
-	var online: bool = NetworkSession.is_client()
-	var count: int = _group["entries"].size() if not online else _from_jobs(_group["sources"])
-	if count > 0:
-		_group["label"] = "%d to %s" % [count, job.capitalize()]
-		deck.undo.push(_group["label"], UndoStack.SECONDS, (_undo_online.bind(job, _group["sources"]) if online else send_back.bind(_group["entries"])), _group["key"])
+	_group["until"] = Time.get_ticks_msec() + int(UndoStack.SECONDS * 1000.0)
+	if NetworkSession.is_client():
+		return
+	join(_group["entries"], entries)
+	deck.undo.push("%d to %s" % [_group["entries"].size(), job.capitalize()], UndoStack.SECONDS, send_back.bind(_group["entries"]), _group["key"])
 
 
 ## The newest thing that can be undone is still this group.
 func _is_open() -> bool:
+	if NetworkSession.is_client():
+		return Time.get_ticks_msec() < int(_group.get("until", 0))
 	return deck.undo.newest().get("key", &"") == _group.get("key", &"none")
-
-
-static func _from_jobs(sources: Dictionary) -> int:
-	return JOBS.reduce(func(sum: int, job: String) -> int: return sum + int(sources.get(job, 0)), 0)
-
-
-## The server knows no way back to standing idle, so only those who had a job
-## return to it.
-func _undo_online(job: String, sources: Dictionary) -> bool:
-	var sent: bool = false
-	for source: String in JOBS:
-		for turn: int in int(sources.get(source, 0)):
-			sent = NetworkSession.send_command("allocate", {"source": job, "destination": source}) or sent
-	return sent

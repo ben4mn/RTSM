@@ -21,6 +21,7 @@ const APART_GAP := 16.0
 const MINIMAP_SIZE := Vector2(128, 80)
 const UNDO_SIZE := Vector2(114, 48)
 const NOTICE_HEIGHT := 48.0
+const OFFER_SIZE := Vector2(190, 52)
 const BAR_LEFT := 130.0
 const BAR_RIGHT := 132.0
 const BAR_COLUMNS := 7
@@ -36,7 +37,7 @@ const LINE_GAP := 4.0
 ## Keys with a Rect2: strip, food, wood, gold, homes, age, sacred, pause,
 ## minimap, undo, notices, pad, pad_idle, pad_back, pad_look, pad_army,
 ## pad_train, pad_build, squad, squad_hurt, squad_half, squad_archer,
-## squad_cavalry, squad_infantry, squad_siege, run_home, charge, bar (where one
+## squad_cavalry, squad_infantry, squad_siege, run_home, charge, offer, bar (where one
 ## row may go), line (while no bar is open), safe.
 ## Also slot (float, the width of a card) and columns (int, cards in one row).
 static func solve(safe: Rect2) -> Dictionary:
@@ -83,6 +84,12 @@ static func solve(safe: Rect2) -> Dictionary:
 		notice_left = (geo["charge"] as Rect2).end.x + GAP
 	var notice_right: float = (geo["undo"] as Rect2).position.x - GAP
 	geo["notices"] = Rect2(notice_left, second, notice_right - notice_left, NOTICE_HEIGHT)
+
+	# Free ground: between Charge and the main pad, under the notices.
+	var offer_left: float = (geo["charge"] as Rect2).end.x + GAP
+	var offer_right: float = minf(pad.position.x, right - map_width) - GAP
+	var offer_width: float = minf(OFFER_SIZE.x, offer_right - offer_left)
+	geo["offer"] = Rect2(roundf((offer_left + offer_right - offer_width) * 0.5), (geo["notices"] as Rect2).end.y + GAP, offer_width, OFFER_SIZE.y)
 
 	var bar_left: float = safe.position.x + BAR_LEFT
 	var bar_right: float = safe.end.x - BAR_RIGHT

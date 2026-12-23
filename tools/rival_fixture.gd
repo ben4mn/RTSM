@@ -1,4 +1,4 @@
-extends "res://tools/garrison_fixture.gd"
+extends "res://tools/deck_fixture.gd"
 ## A real match in which a test drives the rival's fighting decisions itself:
 ## its economy stays frozen, its soldiers are the ones the test spawns.
 

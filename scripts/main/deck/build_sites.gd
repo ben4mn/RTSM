@@ -12,9 +12,6 @@ const HOME_GAPS: Dictionary[int, Vector2i] = {
 	B.HOUSE: Vector2i(3, 14), B.FARM: Vector2i(1, 9), B.BARRACKS: Vector2i(4, 16), B.ARCHERY_RANGE: Vector2i(4, 16),
 	B.STABLE: Vector2i(4, 16), B.SIEGE_WORKSHOP: Vector2i(4, 16), B.BLACKSMITH: Vector2i(4, 14),
 }
-const SHORT_NAMES: Dictionary[int, String] = {
-	B.RESOURCE_CAMP: "Camp", B.ARCHERY_RANGE: "Range", B.SIEGE_WORKSHOP: "Workshop", B.BLACKSMITH: "Smithy",
-}
 const MILITARY: Array[int] = [B.BARRACKS, B.ARCHERY_RANGE, B.STABLE, B.SIEGE_WORKSHOP]
 ## Full checks one tap may cost at most.
 const MAX_CHECKS := 1500
@@ -48,6 +45,8 @@ const TILE_WALK := 35.8
 
 var _main: Node2D
 var _map: Node2D
+## Online: villager -> [what, where] he was last seen gathering.
+var _worked_at: Dictionary[int, Array] = {}
 var _lanes: Dictionary[Vector2i, bool] = {}
 var _lanes_key: Array = []
 
@@ -73,10 +72,6 @@ func tile_around(type: int, world: Vector2) -> Vector2i:
 
 ## What the player calls it: the name on its card, or the full one where the
 ## card has room for half of it only.
-static func name_of(type: int) -> String:
-	return SHORT_NAMES.get(type, BuildingData.get_building_name(type))
-
-
 func is_legal(type: int, tile: Vector2i) -> bool:
 	return _main._building_placement.revalidate_confirmation(type, _map.tile_to_world(tile), 0) and not _trades_nothing(type, tile)
 
@@ -102,7 +97,7 @@ func why_not(type: int, tile: Vector2i) -> String:
 
 func explain(reason: String, type: int, tile: Vector2i) -> String:
 	if reason.begins_with("Limit reached"):
-		return "You have %d %ss already" % [BuildingData.get_max_count(type), name_of(type)]
+		return "You have %d %ss already" % [BuildingData.get_max_count(type), DeckWords.building(type)]
 	match reason:
 		"Move all tiles into sight":
 			return "You cannot see that ground"
@@ -112,7 +107,7 @@ func explain(reason: String, type: int, tile: Vector2i) -> String:
 			return "An animal is in the way"
 	var near: BuildingBase = _own_building_at(Rect2i(tile, footprint_of(type)).grow(BuildingData.BUILDING_CLEARANCE_TILES))
 	if near != null:
-		return "Too close to your %s" % name_of(near.building_type)
+		return "Too close to your %s" % DeckWords.building(near.building_type)
 	return _what_blocks(Rect2i(tile, footprint_of(type)))
 
 
@@ -391,17 +386,23 @@ func crews_at_work() -> Array[Dictionary]:
 	return crews
 
 
-## A replica does not know its target online: a worker beside a source works it.
+## Where he works, also while he carries a load home. A replica does not know
+## its target online: there it is the source he was last seen beside.
 func _work_tile(worker: Villager, kind: String) -> Vector2i:
 	if not NetworkSession.is_client():
 		var target: Variant = worker.gather_target
-		return target.tile_position if is_instance_valid(target) and target is ResourceNode and not target is WildlifeNode else NONE
+		if is_instance_valid(target):
+			return target.tile_position if target is ResourceNode and not target is WildlifeNode else NONE
+		# His tree fell with this load.
+		return _map.world_to_tile(worker._gather_last_known_position) if worker._has_gather_last_known_position and not worker._gather_last_known_is_building else NONE
 	var here: Vector2i = _map.world_to_tile(worker.global_position)
 	for step: Vector2i in [Vector2i.ZERO] + rings(1):
 		var source: Variant = _map.resource_nodes.get(here + step)
 		if is_instance_valid(source) and source.resource_type == kind:
+			_worked_at[worker.get_instance_id()] = [kind, here + step]
 			return here + step
-	return NONE
+	var last: Array = _worked_at.get(worker.get_instance_id(), [])
+	return last[1] if not last.is_empty() and last[0] == kind else NONE
 
 
 ## The worked tile nearest to the average: always a real tree or mine.

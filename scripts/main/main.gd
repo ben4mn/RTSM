@@ -6,7 +6,6 @@ extends Node2D
 signal home_attacked(place: Vector2)
 
 const WEB_SHELL_BRIDGE := preload("res://scripts/ui/web_shell_bridge.gd")
-const MAX_NETWORK_IDS := 64
 const GROUP_ORDER_PLANNER := preload("res://scripts/main/group_order_planner.gd")
 const ATTACK_MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
 const MATCH_BACKGROUND_GUARD := preload("res://scripts/main/match_background_guard.gd")
@@ -4966,8 +4965,8 @@ func _dispatch_network_units(operation: String, payload: Dictionary, units: Arra
 	# goes in several. Without a living recipient there is no visual receipt.
 	var ids: Array = NetworkSession.selection_ids(units)
 	var sent: bool = true
-	for first: int in range(0, maxi(1, ids.size()), MAX_NETWORK_IDS):
-		payload["ids"] = ids.slice(first, first + MAX_NETWORK_IDS)
+	for first: int in range(0, maxi(1, ids.size()), NetworkSession.MAX_ORDER_UNITS):
+		payload["ids"] = ids.slice(first, first + NetworkSession.MAX_ORDER_UNITS)
 		sent = NetworkSession.send_command(operation, payload) and sent
 	return sent and not ids.is_empty()
 

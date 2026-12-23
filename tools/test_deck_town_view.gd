@@ -56,7 +56,8 @@ func _test_bar(screen: Vector2) -> void:
 	for definition: Dictionary in TechData.RESEARCH_DEFS:
 		var words: Array[String] = UpgradeText.short_effect(definition)
 		_expect(" ".join(words).split(" ").size() <= 3, "%s is more than three words" % [words])
-		_expect(UpgradeText.full_effect(definition).length() <= 60, "too long: " + UpgradeText.full_effect(definition))
+		var line: String = TechData.get_effect_line(definition["id"])
+		_expect(DeckCard.FACE.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, ControlDeck.LINE_TEXT_MIN).x <= (_deck.geometry["line"] as Rect2).size.x, "%s: too long: %s" % [screen, line])
 		rows.append({"id": definition["id"], "who": words[0], "effect": words[1], "cost": definition["cost"], "missing": {}, "progress": -1.0,
 			"need": "Needs Barracks" if rows.size() > 8 else ""})
 	var few: Dictionary = _snapshot({}, {}, _age({}))

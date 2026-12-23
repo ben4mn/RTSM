@@ -206,9 +206,19 @@ func _test_who_does_not_help() -> void:
 	var town: BuildingBase = _building(TOWN_CENTER, 0, Vector2(-100, 0))
 	var hurt: UnitBase = _unit(W, 0, Vector2(0, -20))
 	hurt.hp = hurt.max_hp * 0.3
+	# `Resting` decides it for the player's soldiers.
+	hurt.is_resting = true
 	hurt._process(0.4)
 	_expect(Garrison.tile_distance(town, hurt.global_position) <= Garrison.HOME_HEAL_RADIUS_TILES, "the hurt soldier stands at home")
 	_expect(hurt.current_state == UnitBase.State.IDLE, "a badly hurt soldier resting at home stays there")
+	hurt.is_resting = false
+	hurt._process(0.4)
+	_expect(hurt.attack_target == enemy, "nobody told him to rest, so he helps")
+	var rival_home: BuildingBase = _building(TOWN_CENTER, 1, Vector2(360, 0))
+	var rival: UnitBase = _unit(W, 1, Vector2(240, -20))
+	rival.hp = rival.max_hp * 0.3
+	rival._process(0.4)
+	_expect(Garrison.tile_distance(rival_home, rival.global_position) <= Garrison.HOME_HEAL_RADIUS_TILES and rival.current_state == UnitBase.State.IDLE, "a badly hurt rival at home stays there without being told")
 
 
 class FakeMain extends Node:

@@ -13,15 +13,6 @@ const UPGRADES := BuildingOrders.UPGRADES
 ## The place of each upgrade, in the order the building lists them.
 const UPGRADE_PLACES: Array[int] = [3, 4, 2, 1]
 const DEMOLISH_MSEC := 600
-## What an upgrade does, in the few letters a card has.
-const EFFECTS: Dictionary[String, String] = {
-	"loom": "+10 health", "wheelbarrow": "Carry +33%", "hand_cart": "Work +15%", "double_bit_axe": "Wood +20%", "gold_panning": "Gold +20%",
-	"horse_collar": "Farms +75", "forging": "Attack +1", "iron_casting": "Attack +1", "scale_mail": "Armor +1", "chain_mail": "Armor +1",
-	"fletching": "Range +1", "stone_keep": "Towers +", "man_at_arms": "Stronger", "champion": "Stronger", "crossbowman": "Stronger",
-	"knight": "Stronger", "chivalry": "Charge x2", "yeomen": "Range +1", "yam": "Faster",
-}
-const PLAIN: Dictionary[int, String] = {UnitData.UnitType.VILLAGER: "Villager", UnitData.UnitType.SCOUT: "Scout", UnitData.UnitType.TRADER: "Trader",
-	UnitData.UnitType.INFANTRY: "Warrior", UnitData.UnitType.ARCHER: "Archer", UnitData.UnitType.CAVALRY: "Horseman", UnitData.UnitType.SIEGE: "Siege"}
 const HEAD_WIDTH := 150.0
 
 var _line: String = ""
@@ -34,7 +25,7 @@ func build() -> void:
 	for id: StringName in MAKES:
 		add_card(id, {"hold": DeckCard.Hold.REPEAT, "visible": false})
 	for id: StringName in UPGRADES:
-		add_card(id, {"visible": false})
+		add_card(id, {"visible": false, "hold": DeckCard.Hold.ONCE})
 	add_card(BuildingOrders.SPECIAL, {"visible": false})
 	add_card(BuildingOrders.CANCEL, {"visible": false})
 	rows = [[BuildingOrders.DEMOLISH, MAKES[0], MAKES[1], UPGRADES[0], UPGRADES[1], BuildingOrders.SPECIAL, BuildingOrders.CANCEL]]
@@ -67,14 +58,13 @@ func refresh(snapshot: Dictionary) -> void:
 		card.visible = index < data["makes"].size()
 		if card.visible:
 			var offer: Dictionary = data["makes"][index]
-			card.apply(TrainBar.card_state(offer, PLAIN[offer["type"]], card.size.x))
+			card.apply(TrainBar.card_state(offer, card.size.x))
 	for index: int in UPGRADES.size():
 		var card: DeckCard = cards[UPGRADES[index]]
 		card.visible = index < data["upgrades"].size()
 		if card.visible:
 			var action: Dictionary = data["upgrades"][index]
-			var effect: String = EFFECTS.get(action["research"], action["title"])
-			card.apply(_action_state(action, TrainBar.fitting([effect, effect.replace(" ", "")], card.size.x + TrainBar.NUMBER)))
+			card.apply(_action_state(action, TrainBar.fitting(UpgradeText.names(action["research"]), card.size.x + TrainBar.NUMBER)))
 			card.tooltip_text = "%s. %s" % [action["title"], action["about"]]
 	var special: DeckCard = cards[BuildingOrders.SPECIAL]
 	special.visible = not data["specials"].is_empty()
@@ -96,7 +86,7 @@ func _action_state(action: Dictionary, title: String) -> Dictionary:
 	elif not block.is_empty():
 		state["look"] = DeckCard.Look.GREY
 		if block == "age":
-			state["note"] = TrainBar.AGES[action["age"]]
+			state["note"] = DeckWords.AGES[action["age"]]
 	return state
 
 

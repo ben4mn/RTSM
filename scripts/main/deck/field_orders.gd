@@ -16,13 +16,13 @@ const DANGER_TILES := 9.0
 const DANGER_ENEMIES := 2
 ## The camera leans this far from a raid towards the town, so both are seen.
 const LEAN := 140.0
-## A battle has pauses between two blows. It counts as going on this long.
-const FIGHT_SECONDS := 3.0
 ## A longer step than this between two looks is a loaded match: what is new in
 ## it is no news.
 const JUMP_SECONDS := 3.0
 ## The site is being lost if its hold fell this short a time ago.
 const FALL_SECONDS := 1.0
+## A hint older than this is no help any more.
+const HINT_SECONDS := 60.0
 ## One short buzz for a new raid you do not see.
 const BUZZ_MSEC := 80
 
@@ -39,17 +39,19 @@ var _bell_town: BuildingBase
 var _bell_now: bool = false
 var _news: Array[Dictionary] = []
 var _ticked_at: int = 0
+## [text, action, game seconds] of a hint that waits for the end of a fight.
+var _hint: Array = []
 var _wake: float = INF
 ## How far the site is held, and when that last fell.
 var _hold: float = 0.0
 var _hold_fell_at: float = -INF
 var _age: int = 0
 var _played: float = 0.0
-var _fought_at: float = -INF
 
 
 func ready() -> void:
 	main.home_attacked.connect(_note_hit)
+	deck.register_handler(&"news", orders.carry_out.bind(self))
 	main.hud.notice_router = tell
 	main.hud.notice_retirer = func(text: String) -> void: notices.forget(NoticeRules.sort(text)["text"])
 	_age = GameManager.get_player_age(0)
@@ -77,27 +79,34 @@ func handle(id: StringName, args: Dictionary) -> void:
 			_go_to_raid()
 		&"field:bell":
 			_answer_bell()
+		OfferCard.ACCEPT:
+			_flag().accept()
+		&"news:first", &"news:second":
+			(deck.panel(&"notices") as NoticeLane).act(id)
 
 
 ## Everything the match announces comes through here.
-func tell(text: String) -> void:
+## `action`: what a tap on the notice does, if anything. A hint waits for the
+## end of a fight you watch; the newest one counts.
+func tell(text: String, action: Callable = Callable(), hint: bool = false) -> void:
+	if hint and deck.snapshot.get("fighting", false):
+		_hint = [text, action, GameManager.game_time]
+		return
 	var said: Dictionary = NoticeRules.sort(text)
 	match said["to"]:
 		NoticeRules.To.LANE:
-			notices.offer(said["text"], said["icon"], said["rank"])
+			notices.offer(said["text"], said["icon"], said["rank"], said["note"], action if said["rank"] == NoticeRules.FIGHT else Callable())
 		NoticeRules.To.LINE:
 			deck.say(said["text"])
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
-	if snapshot["fighting"]:
-		_fought_at = GameManager.game_time
 	var alarms: Array[Vector2] = []
 	for hit: Dictionary in _hits:
 		alarms.append(hit["place"])
 	snapshot["field"] = {"clock": SacredChip.clock(floorf(GameManager.game_time)), "sacred": _sacred(),
 		"raid": _raid, "bell": _bell, "bell_now": _bell_now, "news": _news, "alarms": alarms,
-		"fight": GameManager.game_time - _fought_at <= FIGHT_SECONDS}
+		"offer": _flag() != null and _flag().offered}
 
 
 func tick() -> void:
@@ -119,19 +128,27 @@ func tick() -> void:
 	_played = GameManager.game_time
 	if loaded:
 		_hits.clear()
-		_fought_at = -INF
 		_hold_fell_at = -INF
 		_wake = INF
 		_age = GameManager.get_player_age(0)
 	_watch_site()
 	_watch_age()
-	_news = notices.advance(passed, deck.snapshot.get("field", {}).get("fight", false), (deck.panel(&"notices") as NoticeLane).room())
+	if not _hint.is_empty() and not deck.snapshot.get("fighting", false):
+		if GameManager.game_time - float(_hint[2]) <= HINT_SECONDS and not loaded:
+			tell(_hint[0], _hint[1])
+		_hint = []
+	_news = notices.advance(passed, deck.snapshot.get("fighting", false), (deck.panel(&"notices") as NoticeLane).room())
 
 
 ## Distance on the ground in tiles: the field is seen from an angle.
 static func tiles_between(a: Vector2, b: Vector2) -> float:
 	var step: Vector2 = (a - b) / Vector2(MapData.TILE_WIDTH, MapData.TILE_HEIGHT)
 	return Vector2(step.x + step.y, step.y - step.x).length()
+
+
+## The rival's white flag; null online.
+func _flag() -> Node:
+	return main.get_node_or_null("WhiteFlag")
 
 
 # --- Looking ---
@@ -261,19 +278,13 @@ func _go_to_raid() -> void:
 	var there: Array[Node2D] = []
 	for entry: Variant in main._player_units[0]:
 		if main._is_live_owned_fighter(entry) and entry.current_state != UnitBase.State.GARRISONED \
-				and orders.is_in_view(entry.global_position) and _is_ready(entry):
+				and orders.is_in_view(entry.global_position) and not entry.is_resting:
 			there.append(entry)
 	if there.is_empty():
 		deck.say("No soldiers here. Train some or hide the villagers.")
 		return
 	main.game_map.selection_mgr.select_many(there)
 	deck.say("1 soldier here is picked" if there.size() == 1 else "%d soldiers here are picked" % there.size())
-
-
-## Hurt soldiers that were sent home rest; the fighting part knows them.
-func _is_ready(unit: UnitBase) -> bool:
-	var resting: Node = main.get_node_or_null("Resting")
-	return resting == null or not resting.call("is_resting", unit)
 
 
 # --- The bell ---

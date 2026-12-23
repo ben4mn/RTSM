@@ -76,15 +76,6 @@ static func can_buy(offer: Dictionary) -> bool:
 	return offer["state"] == State.READY or (offer["state"] == State.BUILD and offer["missing"].is_empty())
 
 
-## "20 food and 10 wood"
-static func amounts(missing: Dictionary) -> String:
-	var parts := PackedStringArray()
-	for kind: String in ["food", "wood", "gold"]:
-		if int(missing.get(kind, 0)) > 0:
-			parts.append("%d %s" % [int(missing[kind]), kind])
-	return " and ".join(parts)
-
-
 static func _blank(type: int, kind: int) -> Dictionary:
 	return {"type": type, "kind": kind, "state": State.READY, "producer": null, "wait": INF, "queued": 0, "progress": -1.0,
 		"cost": {}, "missing": {}, "age": 0, "site": null, "stands": false}

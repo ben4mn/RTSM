@@ -248,7 +248,7 @@ func _too_dear_and_too_early() -> void:
 	expect(card(&"build:house").missing.has("wood") and card(&"build:range").note == "Age II" and card(&"build:workshop").note == "Age III" and card(&"build:buy_wood").note == "Age II",
 		"cards: %s, %s, %s" % [card(&"build:house").missing, card(&"build:range").note, card(&"build:workshop").note])
 	tap(&"build:house")
-	expect(deck.line_shown().begins_with("You need") and deck.line_shown().ends_with("more wood"), "too dear says: %s" % deck.line_shown())
+	expect(deck.line_shown().contains(" needs ") and deck.line_shown().ends_with("more wood"), "too dear says: %s" % deck.line_shown())
 	tap(&"build:range")
 	expect(deck.line_shown() == "Range needs Age II", "too early says: %s" % deck.line_shown())
 	await drag(center(&"build:house"), Vector2(330, 170))
@@ -274,7 +274,7 @@ func _nobody_free() -> void:
 	var builders: Array[Villager] = own_villagers()
 	for worker: Villager in builders:
 		worker.command_stop()
-	expect(_orders.needs_builder(site), "a site nobody builds needs a builder")
+	expect(FoundationRescue.needs_builder(site), "a site nobody builds needs a builder")
 	_orders.send_builder(site)
 	expect(_builder_of(site) != null, "nobody was sent")
 	await _finish_sites()

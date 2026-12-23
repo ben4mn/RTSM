@@ -51,14 +51,14 @@ func _sentences() -> Array[String]:
 	var texts: Array[String] = ["No free villager. Stop one or train one.", "No room near home. Drag it onto the map.", "A crew is on its way to new trees already",
 		"No room for a Camp there. You got the wood back.", "Camp called off. You got the wood back.", "The Town Bell rings. Call them out first.",
 		"Camp and 12 gatherers to the next trees", "Drag the Camp to the next trees", "A Camp saves 12 gatherers a long walk", "You have 3 Town Centers already",
-		"Too close to the Sacred Site", "The Camp goes up at the new trees", "Not sent. Check your connection."]
+		"Too close to the Sacred Site", "The Camp goes up at the new trees", DeckWords.NOT_SENT]
 	ResourceManager._player_resources[0] = {"food": 0, "wood": 0, "gold": 0}
 	for age: int in [1, 3]:
 		GameManager.players[0].age = age
 		for type: int in [B.HOUSE, B.FARM, B.RESOURCE_CAMP, B.TRADE_POST, B.TOWN_CENTER, B.BARRACKS, B.ARCHERY_RANGE, B.STABLE, B.SIEGE_WORKSHOP, B.BLACKSMITH, B.WATCH_TOWER]:
 			texts.append(_orders._refusal(type))
-			texts.append("Too close to your %s" % BuildSites.name_of(type))
-			texts.append("%s: now tap the map" % BuildSites.name_of(type))
+			texts.append("Too close to your %s" % DeckWords.building(type))
+			texts.append("%s: now tap the map" % DeckWords.building(type))
 	return texts
 
 

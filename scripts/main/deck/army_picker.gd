@@ -4,10 +4,6 @@ extends RefCounted
 ## It reads the soldiers, never what is picked now (Half excepted).
 
 const TYPES: Array[int] = [UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.SIEGE]
-const NAMES: Dictionary[int, Array] = {
-	UnitData.UnitType.ARCHER: ["Archer", "Archers"], UnitData.UnitType.CAVALRY: ["Horseman", "Horsemen"],
-	UnitData.UnitType.INFANTRY: ["Warrior", "Warriors"], UnitData.UnitType.SIEGE: ["Siege", "Siege"],
-}
 ## Up from the feet: a man whose body shows at the bottom edge counts as seen.
 const BODY := Vector2(0, -20)
 const HELP := " Tap a place or an enemy."
@@ -100,7 +96,7 @@ func of_type(type: int, help: bool) -> Dictionary:
 	if guards > 0:
 		return {"units": [], "line": "%s at the Site. Look there to pick them." % name_of(type, guards)}
 	var healing: int = _count(who["resting"], type)
-	return {"units": [], "line": "%s healing." % name_of(type, healing) if healing > 0 else "No %s left." % NAMES[type][1]}
+	return {"units": [], "line": "%s healing." % name_of(type, healing) if healing > 0 else "No %s left." % DeckWords.PLAIN[type][1]}
 
 
 ## Half of each type; the other half while the soldiers are still the same.
@@ -140,7 +136,7 @@ func numbers(picked: Array[Node2D]) -> Dictionary:
 
 
 static func name_of(type: int, count: int) -> String:
-	return "%d %s" % [count, NAMES[type][0 if count == 1 else 1]]
+	return "%d %s" % [count, DeckWords.PLAIN[type][0 if count == 1 else 1]]
 
 
 func _type_from(who: Dictionary, type: int) -> Array:

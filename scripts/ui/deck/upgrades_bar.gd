@@ -36,9 +36,9 @@ func build() -> void:
 	_sheet.name = "Sheet"
 	_sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_window.add_child(_sheet)
-	add_card(&"upgrades:age", {"layout": DeckCard.Layout.TEXT})
+	add_card(&"upgrades:age", {"layout": DeckCard.Layout.TEXT, "hold": DeckCard.Hold.ONCE})
 	for definition: Dictionary in TechData.RESEARCH_DEFS:
-		var card: DeckCard = add_card(StringName("upgrades:" + str(definition["id"])), {"layout": DeckCard.Layout.TEXT, "draggable": true, "slides": true})
+		var card: DeckCard = add_card(StringName("upgrades:" + str(definition["id"])), {"layout": DeckCard.Layout.TEXT, "hold": DeckCard.Hold.ONCE, "draggable": true, "slides": true})
 		card.acted.disconnect(order.emit)
 		card.acted.connect(_on_card)
 		card.reparent(_sheet, false)
@@ -158,7 +158,7 @@ func _on_card(id: StringName, args: Dictionary) -> void:
 		&"drag_move":
 			_slide_to(_slide + _finger_x - args["position"].x)
 			_finger_x = args["position"].x
-		&"tap":
+		&"tap", &"hold":
 			order.emit(id, args)
 
 

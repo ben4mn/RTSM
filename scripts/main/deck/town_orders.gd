@@ -43,7 +43,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 			_handle_stock(String(id).get_slice(":", 1), args)
 		&"town:homes":
 			if args["kind"] == &"tap":
-				_build_house()
+				(orders.handlers[&"build"] as BuildOrders).build_near_home(BuildingData.BuildingType.HOUSE)
 		&"town:idle":
 			if args["kind"] == &"tap":
 				_show_next_idle()
@@ -71,7 +71,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	var economy: TouchEconomy = TouchEconomy.of(main)
 	var hint: String = ""
 	var idle: int = snapshot["workers"]["idle"]
-	if idle > 0 and _sent < HINT_MOVES and snapshot["selection"]["count"] == 0:
+	if idle > 0 and _sent < HINT_MOVES and snapshot["selection"]["count"] == 0 and deck.bar_name == &"":
 		hint = "%s idle. Tap Food to send one." % ("1 villager" if idle == 1 else "%d villagers" % idle)
 	snapshot["town"] = {"short": short, "falling": _falling(), "dry": _dry, "homes": _homes(snapshot), "hint": hint,
 		"idle_centers": economy.count_wasted_town_centers() if economy != null else 0}
@@ -117,7 +117,7 @@ func _why_not(why: String, job: String, from: String) -> String:
 		"danger":
 			return "Enemies are too close. No safe %s now." % job
 		"offline":
-			return "No connection. Try again."
+			return DeckWords.NOT_SENT
 		"nothing":
 			return "No %s in sight. Send a Scout to find some." % job
 	if from != "":
@@ -156,53 +156,6 @@ func _places_in(building: BuildingBase) -> int:
 	return int(BuildingData.get_building_stats(building.building_type).get("pop_provided", 0))
 
 
-func _build_house() -> void:
-	const HOUSE := BuildingData.BuildingType.HOUSE
-	if int(GameManager.players[0]["population_cap"]) >= GameManager.get_player_population_limit(0):
-		deck.say("You have all the homes there can be")
-		return
-	var missing: Dictionary = ResourceManager.get_missing_resources(0, BuildingData.get_building_cost(HOUSE, 0))
-	if not missing.is_empty():
-		show_missing(missing)
-		deck.say("A House needs %s" % UpgradeText.shortfall(missing))
-		return
-	var economy: TouchEconomy = TouchEconomy.of(main)
-	var site: Variant = economy.find_site(HOUSE, 0)
-	if site == null:
-		deck.say("No room for a House near home. Tap Build to place one.")
-		return
-	# A picked villager is the builder: without a name `place_at` takes him.
-	var picked: bool = deck.snapshot["selection"]["workers"] > 0
-	var builder: Villager = null if picked else moves.builder_for(main.game_map.tile_to_world(site), BuildingData.get_building_stats(HOUSE)["footprint"])
-	if builder == null and not picked:
-		deck.say("No villager is free to build a House")
-		return
-	if NetworkSession.is_client():
-		deck.say("House ordered" if economy.place_at(HOUSE, site, builder) else "No connection. Try again.")
-		return
-	if main._placement_active:
-		deck.say("Place the other building first")
-		return
-	var before: Array[Dictionary] = moves.note_orders(moves.villagers())
-	var cost: Dictionary = BuildingData.get_building_cost(HOUSE, 0)
-	if not economy.place_at(HOUSE, site, builder):
-		return
-	var house: BuildingBase = main._player_buildings[0].back()
-	before = before.filter(func(entry: Dictionary) -> bool: return entry["worker"].get_ref().build_target == house)
-	main._supersede_worker_orders(0, before.map(func(entry: Dictionary) -> Villager: return entry["worker"].get_ref()))
-	moves.seal_orders(before)
-	deck.say("House on its way")
-	var key := StringName("house:%d" % house.get_instance_id())
-	var kept: WeakRef = weakref(house)
-	deck.undo.push("House", UndoStack.SECONDS, func() -> bool:
-		if kept.get_ref() == null or kept.get_ref().state != BuildingBase.State.CONSTRUCTING:
-			return false
-		economy._undo_placement(kept, site, cost)
-		moves.send_back(before)
-		return true, key)
-	house.construction_complete.connect(func(_done: Variant = null) -> void: deck.undo.remove(key), CONNECT_ONE_SHOT)
-
-
 # --- Idle ---
 
 ## The next idle villager; without one, a Trader or Scout that stands still.
@@ -227,7 +180,7 @@ func _show_next_idle() -> void:
 	if not look.is_seen(next.global_position):
 		look.show(next.global_position)
 	deck.say("Villager picked. Tap food, a tree or gold." if next is Villager
-		else "%s picked. Tap where to go." % UnitData.get_unit_name(next.unit_type, 0))
+		else "%s picked. Tap where to go." % DeckWords.unit(next.unit_type))
 
 
 func _standing() -> Array[UnitBase]:

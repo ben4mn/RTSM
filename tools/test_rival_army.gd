@@ -50,11 +50,11 @@ func _check_attack() -> void:
 	expect(first - horns[0] >= 8.0, "and well before the first blow at the town (%.1f)" % (first - horns[0]))
 	var together: int = arrivals.values().filter(func(at: float) -> bool: return at - first <= 6.0).size()
 	expect(together >= ceili(launches[0].units.size() * 0.8), "the army lands together (%d of %d within 6 s)" % [together, launches[0].units.size()])
-	var line: Node = main.hud.minimap_rect.get_node_or_null("WarHorn")
+	var line: Node = deck.panel(&"minimap").get_node_or_null("WarHorn")
 	expect(line != null and line.compass_name(Vector2(1, -1)) == "north-east" and line.compass_name(Vector2(-1, 0)) == "west", "directions read as on the minimap")
-	var rect: Vector2 = main.hud.minimap_rect.size
-	var mark: Vector2 = line.edge_point()
-	expect(mark.x > rect.x * 0.5 and mark.x <= rect.x and mark.y >= 0.0 and mark.y < rect.y * 0.5 and (rect.x - mark.x < 12.0 or mark.y < 12.0), "the mark is at the north-east edge of the minimap (%s of %s)" % [mark, rect])
+	var half: Vector2 = deck.panel(&"minimap").size * 0.5
+	var mark: Vector2 = (line.edge_point() - half) / half
+	expect(mark.x > 0.0 and is_equal_approx(absf(mark.x) + absf(mark.y), 1.0), "the mark is on the edge of the diamond on their side (%s)" % mark)
 	await clear_soldiers()
 
 

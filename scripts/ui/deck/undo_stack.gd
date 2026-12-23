@@ -37,6 +37,10 @@ func pop() -> String:
 	return "" if answer is bool and not answer else str(entry["label"])
 
 
+func has(key: StringName) -> bool:
+	return _entries.any(func(entry: Dictionary) -> bool: return entry["key"] == key)
+
+
 func remove(key: StringName) -> void:
 	if _drop(key):
 		changed.emit()

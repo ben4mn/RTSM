@@ -48,7 +48,7 @@ static func has_room(unit: UnitBase, target: UnitBase) -> bool:
 ## For an idle soldier with nobody of its own to fight: the enemy a nearby
 ## friend is trading blows with, or null.
 static func enemy_of_friend(unit: UnitBase) -> UnitBase:
-	if unit._told_to_run or unit.stance == UnitBase.Stance.STAND_GROUND or unit._garrison_target != null or unit.unit_type == UnitData.UnitType.SIEGE:
+	if unit._told_to_run or unit.is_resting or unit.stance == UnitBase.Stance.STAND_GROUND or unit._garrison_target != null or unit.unit_type == UnitData.UnitType.SIEGE:
 		return null
 	if unit._index_listed and not unit._live_unit_index.other_owner_near(unit.global_position, HELP_RADIUS, unit.player_owner):
 		return null
@@ -77,7 +77,11 @@ static func is_leaving_fight(unit: UnitBase) -> bool:
 	return unit.damage > 0.0 and (unit.current_state == UnitBase.State.ATTACKING or unit.get_seconds_since_hit() < RUN_AFTER_HIT_SECONDS)
 
 
+## The rule for those no `Resting` looks after: the computer's soldiers, and
+## everybody on an online server.
 static func _is_resting_at_home(unit: UnitBase) -> bool:
+	if unit.player_owner == 0 and not NetworkSession.server_mode:
+		return false
 	if unit.hp >= unit.max_hp * RESTING_HEALTH:
 		return false
 	for node: Node in unit.get_tree().get_nodes_in_group("buildings"):

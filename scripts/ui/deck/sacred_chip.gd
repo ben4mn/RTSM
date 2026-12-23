@@ -44,8 +44,6 @@ static func describe(status: Dictionary) -> Dictionary:
 	if wake > 0.0:
 		time = wake
 		ring = 1.0 - wake / maxf(1.0, float(status.get("wake_total", wake)))
-		if owner < 0:
-			note = "Asleep"
 	match phase:
 		"contested":
 			note = "Fight"
@@ -55,6 +53,9 @@ static func describe(status: Dictionary) -> Dictionary:
 		"neutralizing":
 			note = "Losing" if owner == 0 else "Taking"
 			ring = float(status.get("capture_progress", 0.0))
+	if wake > 0.0:
+		# It cannot win yet; the ring's color says whose men stand there.
+		note = "Wakes"
 	var look := DeckCard.Look.NORMAL
 	if wake <= 0.0 and remaining <= NEAR_SECONDS and status.get("clock_ticking", false):
 		look = DeckCard.Look.GOLD if owner == 0 else DeckCard.Look.ALARM

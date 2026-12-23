@@ -70,7 +70,7 @@ func _test_nearest() -> void:
 	var later: Dictionary = {"state": TrainOffers.State.AGE, "missing": {}, "type": U.SIEGE}
 	_expect(TrainOffers.nearest({0: barracks, 1: villager, 2: later}) == villager, "the smallest gap is the next step")
 	_expect(not TrainOffers.can_buy(barracks) and not TrainOffers.can_buy(later) and TrainOffers.can_buy(ready), "what can be bought")
-	_expect(TrainOffers.amounts({"wood": 10, "food": 20}) == "20 food and 10 wood", "amounts: %s" % TrainOffers.amounts({"wood": 10, "food": 20}))
+	_expect(DeckWords.amounts({"wood": 10, "food": 20}) == "20 food and 10 wood", "amounts: %s" % DeckWords.amounts({"wood": 10, "food": 20}))
 
 
 func _test_saved_mode() -> void:

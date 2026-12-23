@@ -5,7 +5,7 @@ extends SceneTree
 const SIZES: Array[Vector2] = [Vector2(633, 357), Vector2(728, 409), Vector2(740, 508), Vector2(750, 369), Vector2(844, 390), Vector2(844, 594)]
 const TARGETS: Array[String] = ["food", "wood", "gold", "homes", "age", "sacred", "pause", "minimap", "undo", "notices",
 	"pad_idle", "pad_back", "pad_look", "pad_army", "pad_train", "pad_build",
-	"squad_hurt", "squad_half", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege", "run_home", "charge"]
+	"squad_hurt", "squad_half", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege", "run_home", "charge", "offer"]
 ## Cards in the rows of each bar: Train and a building, Build, Upgrades.
 const BARS: Array[Array] = [[7], [6, 6], [7, 7]]
 

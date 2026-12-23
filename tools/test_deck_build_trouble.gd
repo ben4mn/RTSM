@@ -61,7 +61,7 @@ func _just_enough() -> void:
 	tap(&"build:house")
 	tap(&"build:house")
 	expect(_count() == before + 1 and _wood() == 0, "%d Houses for the price of one" % (_count() - before))
-	expect(deck.line_shown() == "You need %d more wood" % price, "the second tap says: %s" % deck.line_shown())
+	expect(deck.line_shown() == "House needs %d more wood" % price, "the second tap says: %s" % deck.line_shown())
 	await _undo()
 	expect(_count() == before and _wood() == price, "Undo left %d wood" % _wood())
 
@@ -88,7 +88,7 @@ func _money_gone_in_the_air() -> void:
 	await drag(center(&"build:barracks"), Vector2(330, 170))
 	_bank(10)
 	touch(0, Vector2(330, 170), false)
-	expect(_count() == before and deck.line_shown().begins_with("You need"), "with the money gone it says: %s" % deck.line_shown())
+	expect(_count() == before and deck.line_shown().contains(" needs "), "with the money gone it says: %s" % deck.line_shown())
 	_bank(1000)
 
 
@@ -97,15 +97,23 @@ func _builder_dies() -> void:
 	var site: BuildingBase = _last()
 	kill(_builders_of(site)[0])
 	await step(0.3)
-	expect(is_instance_valid(site) and _orders.needs_builder(site), "a site without a builder must ask for one")
+	expect(is_instance_valid(site) and FoundationRescue.needs_builder(site), "a site without a builder must ask for one")
 	_orders.send_builder(site)
 	expect(_builders_of(site).size() == 1, "nobody took over: %s" % deck.line_shown())
+	expect(deck.undo.size() == 1 and deck.undo.newest_label() == "House", "the second builder belongs to the House's own Undo, there are %d" % deck.undo.size())
 	kill(_builders_of(site)[0])
 	var before: int = _count()
-	# Sending the second one can be undone too, as long as he lives.
-	await step_until(func() -> bool: return deck.undo.newest_label() == "House", 8.0)
 	await _undo()
 	expect(_count() == before - 1 and _wood() == 1000, "Undo after two dead builders: %d wood" % _wood())
+	# With both alive one Undo takes back the site and the man who was sent.
+	tap(&"build:house")
+	site = _last()
+	kill(_builders_of(site)[0])
+	await step(0.3)
+	_orders.send_builder(site)
+	var second: Villager = _builders_of(site)[0]
+	await _undo()
+	expect(_count() == before - 1 and _wood() == 1000 and second.build_target == null and deck.undo.size() == 0, "one Undo leaves the site or its builder: %s" % deck.line_shown())
 	for index: int in 2:
 		spawn(UnitData.UnitType.VILLAGER, 0, Vector2i(6, 6), index)
 	await step(0.3)

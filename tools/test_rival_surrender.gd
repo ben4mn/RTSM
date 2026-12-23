@@ -90,22 +90,22 @@ func _check_charge_and_flag() -> void:
 	await drive(ai._check_attack_or_defend, func() -> bool: return stand.phase == stand.Phase.FLAG, 60.0)
 	expect(stand.phase == stand.Phase.FLAG and stand.is_offered(), "then the white flag goes up")
 	await step(1.0)
-	var view: Control = main.hud.get_node("Root/WhiteFlag")
-	expect(view.visible and home.has_node("SurrenderFlag"), "the offer and the flag are seen")
+	var accept: DeckCard = card(&"field:accept")
+	expect(accept.is_visible_in_tree() and home.has_node("SurrenderFlag"), "the offer and the flag are seen")
 	# The war goes on, and the offer steps back while the player is in danger.
 	await step(20.0)
-	expect(GameManager.current_state == GameManager.GameState.PLAYING and view.visible and charges.size() == 1, "without a tap the war goes on, with one charge only")
+	expect(GameManager.current_state == GameManager.GameState.PLAYING and accept.is_visible_in_tree() and charges.size() == 1, "without a tap the war goes on, with one charge only")
 	var hp: float = tc.hp
 	var raider: UnitBase = spawn_at(INF_, 1, free_tile(tc_tile() + Vector2i(3, 3)))
 	raider.process_mode = Node.PROCESS_MODE_DISABLED
 	tc.hp = int(tc.max_hp * 0.3)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	expect(not view.visible and not home.has_node("SurrenderFlag"), "no offer while the player's Town Center could fall")
+	main.deck_orders.refresh()
+	await wait(0.5)
+	expect(not accept.is_visible_in_tree() and not home.has_node("SurrenderFlag"), "no offer while the player's Town Center could fall")
 	tc.hp = int(hp)
 	kill(raider)
 	await step(0.5)
-	expect(view.visible, "and it comes back")
+	expect(accept.is_visible_in_tree(), "and it comes back")
 	var saved: Dictionary = stand.capture()
 	reset()
 	stand.restore(saved)
@@ -125,13 +125,15 @@ func _check_easy() -> void:
 
 
 func _check_accept() -> void:
-	var view: Control = main.hud.get_node("Root/WhiteFlag")
-	view.hide()
-	await get_tree().process_frame
-	await get_tree().process_frame
-	view._accept.pressed.emit()
+	var accept: DeckCard = card(&"field:accept")
+	await frames(2)
+	# It has just appeared.
+	accept.get_parent().hide()
+	main.deck_orders.refresh()
+	expect(accept.is_visible_in_tree(), "the offer is there")
+	tap(&"field:accept")
 	expect(GameManager.current_state == GameManager.GameState.PLAYING, "a tap meant for the field does not end the match")
 	await get_tree().create_timer(0.9, true, false, true).timeout
-	view._accept.pressed.emit()
+	tap(&"field:accept")
 	expect(GameManager.current_state == GameManager.GameState.GAME_OVER and GameManager.players[1].is_defeated, "Accept wins the match")
 	expect(main._victory_reason == "The Wolf surrendered", "and says how")

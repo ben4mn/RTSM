@@ -1,7 +1,7 @@
 class_name SquadPad
 extends DeckPanel
 ## The left thumb: who fights. Orders go to `army:*`. Shown only while soldiers
-## are picked. Save hurt and Half on top, the four types below, Run home apart.
+## are picked. Save hurt and Half on top, the four types below, Run home and Charge apart.
 
 const TYPES: Dictionary[StringName, Array] = {
 	&"army:archer": ["squad_archer", UnitData.UnitType.ARCHER, "Archers"],
@@ -34,14 +34,18 @@ func build() -> void:
 	add_card(&"army:home", {"caption": "Run home", "layout": DeckCard.Layout.PAD, "icon": CommandIcons.get_icon("run_home"), "note": "hold",
 		"hold": DeckCard.Hold.CONFIRM, "hold_msec": HOME_MSEC,
 		"accessibility_name": "Hold to run home", "tooltip_text": "Hold: everyone picked runs to the nearest safe town"})
+	# Never gold: when to charge is the player's own idea.
+	add_card(&"army:charge", {"caption": "Charge", "layout": DeckCard.Layout.PAD, "icon": CommandIcons.get_icon("charge"), "visible": false,
+		"accessibility_name": "Charge the nearest enemies", "tooltip_text": "Rested Chevaliers strike hard once, then rest"})
 	hide()
 
 
 func layout(geo: Dictionary) -> void:
-	place((geo["squad"] as Rect2).merge(geo["run_home"]))
+	place((geo["squad"] as Rect2).merge(geo["run_home"]).merge(geo["charge"]))
 	cards[&"army:hurt"].place(geo["squad_hurt"])
 	cards[&"army:half"].place(geo["squad_half"])
 	cards[&"army:home"].place(geo["run_home"])
+	cards[&"army:charge"].place(geo["charge"])
 	for id: StringName in TYPES:
 		cards[id].place(geo[TYPES[id][0]])
 		cards[id].drag_from = (geo["squad"] as Rect2).grow(TOUCH_MARGIN)
@@ -66,6 +70,11 @@ func refresh(snapshot: Dictionary) -> void:
 	hurt.visible = now < _hurt_until
 	# Not inert: a bar that has just turned red is saved before the next refresh.
 	hurt.look = DeckCard.Look.GREY if army["hurt"] == 0 else DeckCard.Look.NORMAL
+	var charge: DeckCard = cards[&"army:charge"]
+	var rested: float = army.get("charge", -1.0)
+	charge.visible = rested >= 0.0
+	charge.ring = rested if rested < 1.0 else -1.0
+	charge.look = DeckCard.Look.GREY if rested < 1.0 else DeckCard.Look.NORMAL
 	hurt.badge = str(army["hurt"]) if army["hurt"] > 0 else ""
 
 

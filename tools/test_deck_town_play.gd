@@ -404,12 +404,12 @@ func _test_offline() -> void:
 	NetworkSession.online = true
 	var before: Dictionary = _jobs()
 	var result: Dictionary = _town.moves.send("wood")
-	# Who had a job can be sent back to it, who stood idle cannot.
+	# The server cannot take the order back: no pill that does nothing.
 	_deck.undo.clear()
 	_town.moves._remember("wood", "idle", [])
-	_expect(_deck.undo.size() == 0, "online nobody goes back to standing idle")
+	_expect(_deck.undo.size() == 0, "online there is no Undo for an idle one")
 	_town.moves._remember("wood", "food", [])
-	_expect(_deck.undo.newest_label() == "1 to Wood" and _deck.undo.pop() == "", "online Undo is offered, and fails without a connection")
+	_expect(_deck.undo.size() == 0 and _town.moves.summary("wood", "food") == "Wood: 2 idle, 1 from Food", "nor for one with a job, but the line adds them up: %s" % _town.moves.summary("wood", "food"))
 	NetworkSession.online = false
 	var same: bool = _jobs() == before
 	# The server takes the pairs of jobs the deck sends.

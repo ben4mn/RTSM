@@ -61,7 +61,9 @@ func _check_pad(deck: ControlDeck, at: String) -> void:
 	deck.refresh(_snapshot(3, {T.ARCHER: [0, 0, 0], T.INFANTRY: [3, 3, 3]}, 0))
 	_expect(not deck.owns_point((deck.geometry["squad_hurt"] as Rect2).get_center()), "%s: nobody is hurt, and the place still covers the map" % at)
 	# All shown at once: no overlap, nothing under 48, no caption cut.
-	deck.refresh(_snapshot(9, {T.ARCHER: [2, 2, 2], T.INFANTRY: [3, 3, 3], T.CAVALRY: [12, 12, 12], T.SIEGE: [2, 2, 2]}, 12))
+	var full: Dictionary = _snapshot(9, {T.ARCHER: [2, 2, 2], T.INFANTRY: [3, 3, 3], T.CAVALRY: [12, 12, 12], T.SIEGE: [2, 2, 2]}, 12)
+	full["army"]["charge"] = 0.4
+	deck.refresh(full)
 	var shown: Array = pad.cards.values()
 	for card: DeckCard in shown:
 		_expect(card.is_visible_in_tree() and card.size.x >= 48 and card.size.y >= 48, "%s: %s is %s" % [at, card.name, card.size])
@@ -71,6 +73,16 @@ func _check_pad(deck: ControlDeck, at: String) -> void:
 			_expect(width * 0.8 <= card.size.x - 6.0, "%s: '%s' does not fit" % [at, text])
 		for other: DeckCard in deck.panel(&"pad").cards.values() + shown:
 			_expect(other == card or not other.is_visible_in_tree() or not other.get_global_rect().intersects(card.get_global_rect()), "%s: %s covers %s" % [at, other.name, card.name])
+	# Charge comes only with Chevaliers, shows how far they have rested, and is never gold.
+	var charge: DeckCard = pad.cards[&"army:charge"]
+	for row: Array in [[-1.0, false, -1.0, DeckCard.Look.NORMAL], [0.4, true, 0.4, DeckCard.Look.GREY], [1.0, true, -1.0, DeckCard.Look.NORMAL]]:
+		var state: Dictionary = _snapshot(3, {T.CAVALRY: [3, 3, 3]})
+		state["army"]["charge"] = row[0]
+		deck.refresh(state)
+		_expect(charge.visible == row[1] and (not row[1] or is_equal_approx(charge.ring, row[2]) and charge.look == row[3]), "%s: Charge at %s is wrong" % [at, row[0]])
+	_heard.clear()
+	_press(deck, &"army:charge")
+	_expect(_heard == [[&"army:charge", &"tap"]], "%s: Charge does not answer: %s" % [at, _heard])
 	# Run home needs the hold; the pad lets go of its touches as soon as it leaves.
 	_heard.clear()
 	_press(deck, &"army:home")

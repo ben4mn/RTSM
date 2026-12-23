@@ -12,6 +12,8 @@ const OPEN_GUARD_MSEC := 200
 const BACK_GUARD_MSEC := 400
 const UNDO_GUARD_MSEC := 400
 const SAY_SECONDS := 3.0
+const LINE_TEXT := 16
+const LINE_TEXT_MIN := 11
 const MINIMAP_AREA := &"minimap"
 
 var undo := UndoStack.new()
@@ -49,6 +51,7 @@ func _ready() -> void:
 	add_panel(&"clock", ClockButton.new())
 	add_panel(&"sacred", SacredChip.new())
 	add_panel(&"notices", NoticeLane.new())
+	add_panel(&"offer", OfferCard.new())
 	add_bar(&"train", TrainBar.new(), &"pad:train")
 	add_bar(&"build", BuildBar.new(), &"pad:build")
 	add_bar(&"upgrades", UpgradesBar.new(), &"town:age")
@@ -66,7 +69,7 @@ func _ready() -> void:
 	_line.name = "Line"
 	_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_line.add_theme_font_override("font", DeckCard.FACE)
-	_line.add_theme_font_size_override("font_size", 16)
+	_line.add_theme_font_size_override("font_size", LINE_TEXT)
 	_line.add_theme_color_override("font_color", KingdomTheme.PARCHMENT)
 	_line.add_theme_color_override("font_outline_color", KingdomTheme.INK)
 	_line.add_theme_constant_override("outline_size", 6)
@@ -355,6 +358,9 @@ func _show_line() -> void:
 	var place: Rect2 = geometry["line"] if bar_name == &"" else _bars[bar_name].line_rect
 	_line.position = place.position
 	_line.size = place.size
+	# A long sentence gets smaller before it is cut.
+	var wide: float = DeckCard.FACE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LINE_TEXT).x
+	_line.add_theme_font_size_override("font_size", clampi(floori(LINE_TEXT * place.size.x / maxf(1.0, wide)), LINE_TEXT_MIN, LINE_TEXT))
 
 
 func _show_undo() -> void:

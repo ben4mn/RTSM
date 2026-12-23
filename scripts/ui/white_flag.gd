@@ -1,67 +1,28 @@
-extends Control
+extends Node
 ## The voice of the rival in a solo match: who it is at the start, its last
-## charge, and the white flag with the one button that accepts it.
+## charge, and the white flag. The button that accepts it is OfferCard.
 
-const SIZE := Vector2(232, 60)
-## Under the one-line messages of the right-hand column.
-const TOP: float = 116.0
 const RISE_SECONDS: float = 0.9
-## The button appears during a fight: a tap this early was meant for the field.
-const TAP_GUARD_MSEC: int = 700
 const POLE := Vector2(0, -118)
 
 var main: Node
-var _accept: Button
+## True while the player may accept.
+var offered: bool = false
 var _flag: Node2D
-var _shown_msec: int = 0
 var _raised_at: float = -1.0
 
 
 static func install(match_main: Node) -> void:
 	if NetworkSession.is_network_match() or NetworkSession.server_mode:
 		return
-	var view: Control = (load("res://scripts/ui/white_flag.gd") as GDScript).new()
+	var view: Node = (load("res://scripts/ui/white_flag.gd") as GDScript).new()
 	view.name = "WhiteFlag"
 	view.main = match_main
 	match_main.ai_controller._last_stand.main = match_main
 	match_main.ai_controller.ai_last_charge.connect(view._on_last_charge)
-	match_main.hud.get_node("Root").add_child(view)
+	match_main.add_child(view)
 	if not SoloSave.is_restoring():
 		view._introduce.call_deferred()
-
-
-func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	hide()
-	var card := PanelContainer.new()
-	card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var style: StyleBoxFlat = KingdomTheme.panel_style()
-	style.content_margin_left = 14.0
-	style.content_margin_right = 6.0
-	style.content_margin_top = 6.0
-	style.content_margin_bottom = 6.0
-	card.add_theme_stylebox_override("panel", style)
-	add_child(card)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	card.add_child(row)
-	var line := Label.new()
-	line.text = "They surrender"
-	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	line.add_theme_font_size_override("font_size", 15)
-	line.add_theme_color_override("font_color", KingdomTheme.PARCHMENT)
-	row.add_child(line)
-	_accept = Button.new()
-	_accept.name = "AcceptSurrender"
-	_accept.text = "Accept"
-	_accept.custom_minimum_size = Vector2(88, 48)
-	_accept.focus_mode = Control.FOCUS_NONE
-	_accept.accessibility_name = "Accept their surrender and win"
-	KingdomTheme.apply_primary(_accept)
-	_accept.pressed.connect(accept)
-	row.add_child(_accept)
 
 
 func _introduce() -> void:
@@ -81,29 +42,22 @@ func _name() -> String:
 
 func _process(_delta: float) -> void:
 	if main.ai_controller._last_stand.phase != main.ai_controller._last_stand.Phase.FLAG:
+		offered = false
 		return
-	var offered: bool = GameManager.current_state in [GameManager.GameState.PLAYING, GameManager.GameState.PAUSED] and main.ai_controller._last_stand.is_offered()
-	_fly(offered)
-	var on_screen: bool = offered and main.hud._notification_container.visible
-	if on_screen and not visible:
-		_shown_msec = Time.get_ticks_msec()
-	visible = on_screen
-	if visible:
-		var safe: Rect2 = main.hud._get_safe_area_rect(get_viewport_rect().size)
-		size = SIZE
-		position = Vector2(safe.end.x - SIZE.x - 8.0, safe.position.y + TOP)
+	offered = GameManager.current_state in [GameManager.GameState.PLAYING, GameManager.GameState.PAUSED] and main.ai_controller._last_stand.is_offered()
+	_fly()
 
 
 ## The ordinary end of a match, with its own reason.
 func accept() -> void:
-	if not visible or Time.get_ticks_msec() - _shown_msec < TAP_GUARD_MSEC or not main.ai_controller._last_stand.is_offered():
+	if not offered or not main.ai_controller._last_stand.is_offered():
 		return
-	hide()
+	offered = false
 	main._conclude_match(main.ai_controller.enemy_id, "%s surrendered" % _name())
 
 
 ## The flag over the Town Center, or over whatever still stands.
-func _fly(offered: bool) -> void:
+func _fly() -> void:
 	if not offered:
 		if is_instance_valid(_flag):
 			_flag.queue_free()
