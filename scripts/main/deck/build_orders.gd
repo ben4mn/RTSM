@@ -19,11 +19,12 @@ const CAMP_PLAN_MSEC := 1000
 ## Match seconds a crew may look for trees it once saw.
 const WALK_SECONDS := 120.0
 const WALK_KEY := &"build:walk"
+const BUY_WOOD_AGE := 2
 const DRAG_FIRST := "Drag it onto the map"
 
 var sites: BuildSites
 var ghost: BuildDrag
-var marker: SiteMarker
+var _news := NewCards.new(_ages())
 
 var _lit: StringName = &""
 var _dragged: StringName = &""
@@ -48,8 +49,6 @@ func ready() -> void:
 	sites = BuildSites.new(main)
 	ghost = BuildDrag.new(sites)
 	main.game_map.add_child(ghost)
-	marker = SiteMarker.new(deck)
-	deck.add_child(marker)
 	deck.bar_changed.connect(_on_bar_changed)
 	if main.ext != null:
 		main.ext.register_save(SECTION, _capture, func(_saved: Dictionary, _codec: RefCounted) -> void: pass, _restore)
@@ -74,9 +73,11 @@ func tick() -> void:
 	if _dragged != &"" and not deck.card(_dragged).is_held():
 		_put_down()
 	_advance_walk()
+	_news.tick(deck.panel(&"build").cards.keys() if deck.bar_name == &"build" else [], DeckOrders.REFRESH_SECONDS)
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
+	snapshot["build"] = {"news": _news.is_waiting()}
 	if deck.bar_name != &"build":
 		return
 	var now: int = Time.get_ticks_msec()
@@ -91,22 +92,18 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	for line: Array in BuildBar.CARDS:
 		for entry: Array in line:
 			states[entry[0]] = _wood_state(snapshot) if entry[2] < 0 else _state(entry[0], entry[2], snapshot, free)
-	snapshot["build"] = {"cards": states, "line": _line if not _line.is_empty() else _hint(free)}
+	snapshot["build"].merge({"cards": states, "line": _line if not _line.is_empty() else _hint(free)})
 
 
 # --- What the cards say ---
 
 func _state(id: StringName, type: int, snapshot: Dictionary, free: bool) -> Dictionary:
 	var cost: Dictionary = BuildingData.get_building_cost(type, 0)
-	var state: Dictionary = {"cost": cost, "missing": {}, "note": "", "look": DeckCard.Look.NORMAL}
-	var age: int = _age_needed(type)
+	var state: Dictionary = {"visible": _age_needed(type) <= int(snapshot["age"]), "fresh": _news.is_new(id), "cost": cost, "missing": {}, "note": "", "look": DeckCard.Look.NORMAL}
 	if id == _lit or id == _dragged:
 		state["look"] = DeckCard.Look.LIT
 		if id == _dragged:
 			state["note"] = "Cancel"
-	elif age > int(snapshot["age"]):
-		state["look"] = DeckCard.Look.GREY
-		state["note"] = DeckWords.AGES[age]
 	else:
 		state["missing"] = ResourceManager.get_missing_resources(0, cost)
 		if not free:
@@ -117,9 +114,7 @@ func _state(id: StringName, type: int, snapshot: Dictionary, free: bool) -> Dict
 
 
 func _wood_state(snapshot: Dictionary) -> Dictionary:
-	if int(snapshot["age"]) < 2:
-		return {"note": DeckWords.AGES[2], "look": DeckCard.Look.GREY, "missing": {}}
-	return {"note": "", "look": DeckCard.Look.NORMAL,
+	return {"visible": int(snapshot["age"]) >= BUY_WOOD_AGE, "fresh": _news.is_new(BuildBar.WOOD),
 		"missing": ResourceManager.get_missing_resources(0, {"gold": ResourceManager.TIMBER_GOLD_COST})}
 
 
@@ -140,6 +135,15 @@ func _hint(free: bool) -> String:
 ## A tap serves a lone worker too, but nobody is told to pay a Camp for one.
 func _plan_is_news() -> bool:
 	return not _plan.is_empty() and (_plan["crew"] as Array).size() > 1 and (_plan["kind"] != "beside" or _plan["glows"])
+
+
+## Card -> the age it needs.
+static func _ages() -> Dictionary:
+	var ages: Dictionary = {}
+	for line: Array in BuildBar.CARDS:
+		for entry: Array in line:
+			ages[entry[0]] = _age_needed(entry[2]) if entry[2] >= 0 else BUY_WOOD_AGE
+	return ages
 
 
 static func _age_needed(type: int) -> int:
@@ -212,10 +216,16 @@ func build_near_home(type: int) -> bool:
 	return _build(type, tile)
 
 
+## A building that upgrades wait for. A Camp goes where a crew has use of it,
+## else near home like all others.
+func build_needed(type: int) -> void:
+	if type != B.RESOURCE_CAMP or str(sites.camp_plan().get("kind", "")) not in ["beside", "move"]:
+		build_near_home(type)
+	elif not _refuse(type):
+		_tap_camp(&"build:camp")
+
+
 func _buy_wood() -> void:
-	if GameManager.get_player_age(0) < 2:
-		deck.say("Buy wood needs Age II")
-		return
 	var lack: Dictionary = ResourceManager.get_missing_resources(0, {"gold": ResourceManager.TIMBER_GOLD_COST})
 	if not lack.is_empty():
 		orders.say_missing("Buy wood", lack)
@@ -377,7 +387,6 @@ func _build(type: int, tile: Vector2i, crew: Array = [], news: String = "", crew
 			deck.say("It does not fit there any more")
 			return false
 	var middle: Vector2 = sites.center_of(type, tile)
-	marker.point_to(middle, BuildBar.icon_of(type))
 	if not news.is_empty():
 		deck.say(news)
 	else:
@@ -409,7 +418,6 @@ func _start_site(type: int, tile: Vector2i, builders: Array[Villager], hands: Ar
 	main.hud.set_last_built_type(type)
 	var key: StringName = _undo_key(site)
 	_site_crews[key] = before
-	var middle: Vector2 = sites.center_of(type, tile)
 	var kept: WeakRef = weakref(site)
 	deck.undo.push(DeckWords.building(type), UndoStack.SECONDS, func() -> bool:
 		var site_now: Variant = kept.get_ref()
@@ -418,7 +426,6 @@ func _start_site(type: int, tile: Vector2i, builders: Array[Villager], hands: Ar
 		var back: Array[Dictionary] = WorkerMoves.still_ours(before)
 		economy._undo_placement(kept, tile, cost)
 		_moves().put_back(back)
-		marker.forget(middle)
 		return true, key)
 	site.construction_complete.connect(func(_done: Variant = null) -> void: deck.undo.remove(key), CONNECT_ONE_SHOT)
 	for old: StringName in _site_crews.keys():
@@ -648,7 +655,6 @@ func _move_crew(plan: Dictionary) -> void:
 		_moves().send_back(before)
 		deck.say("No villager can get there")
 		return
-	marker.point_to(sites.center_of(B.RESOURCE_CAMP, plan["tile"]), BuildBar.icon_of(B.RESOURCE_CAMP))
 	deck.say(news)
 
 
@@ -667,7 +673,6 @@ func _send_crew_ahead(plan: Dictionary) -> void:
 	main._supersede_worker_orders(0, crew)
 	_moves().seal_orders(before)
 	_begin_walk({"crew": crew.duplicate(), "tile": main.game_map.world_to_tile(plan["trees"]), "paid": paid, "left": WALK_SECONDS}, before)
-	marker.point_to(plan["trees"], BuildBar.icon_of(B.RESOURCE_CAMP))
 	deck.say("%s to the next trees" % _camp_and_crew(plan))
 
 

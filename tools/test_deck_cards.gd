@@ -341,7 +341,10 @@ func _test_own_panel() -> void:
 	_expect(deck.card(&"bell:ring").hushed, "gold must wait while a fight is on the screen")
 	deck.open_bar(&"build")
 	var bar: DeckBar = deck.panel(&"build") as DeckBar
-	_expect(bar.get_bounds().size() == 1 and bar.get_bounds()[0].size.x > 300.0, "an open bar takes its whole rectangle: %s" % [bar.get_bounds()])
+	var barracks: Rect2 = deck.card(&"build:barracks").get_global_rect()
+	_expect(deck.owns_point(barracks.get_center()) and deck.owns_point(Vector2(barracks.end.x + 3.0, barracks.get_center().y)), "a bar takes its cards and the gaps between them")
+	deck.card(&"build:workshop").hide()
+	_expect(not deck.owns_point(deck.card(&"build:workshop").get_global_rect().get_center()), "the place of a card that is not there is the map's")
 	bar.alone = &"build:barracks"
 	var camp: Vector2 = deck.card(&"build:camp").get_global_rect().get_center()
 	_expect(not deck.owns_point(camp) and deck.owns_point(deck.card(&"build:barracks").get_global_rect().get_center()), "only the card in hand may cover the map")

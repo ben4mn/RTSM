@@ -58,13 +58,17 @@ func refresh(snapshot: Dictionary) -> void:
 		card.visible = index < data["makes"].size()
 		if card.visible:
 			var offer: Dictionary = data["makes"][index]
-			card.apply(TrainBar.card_state(offer, card.size.x))
+			card.apply(TrainBar.card_state(offer))
+			card.caption = TrainBar.fitting([UnitData.get_kingdom_name(offer["type"], 0), DeckWords.unit(offer["type"])], card.size.x)
+			card.accessibility_name = card.caption
 	for index: int in UPGRADES.size():
 		var card: DeckCard = cards[UPGRADES[index]]
-		card.visible = index < data["upgrades"].size()
+		# One of a later age keeps its place free.
+		card.visible = index < data["upgrades"].size() and data["upgrades"][index]["block"] != "age"
 		if card.visible:
 			var action: Dictionary = data["upgrades"][index]
 			card.apply(_action_state(action, TrainBar.fitting(UpgradeText.names(action["research"]), card.size.x + TrainBar.NUMBER)))
+			card.fresh = action.get("fresh", false)
 			card.tooltip_text = "%s. %s" % [action["title"], action["about"]]
 	var special: DeckCard = cards[BuildingOrders.SPECIAL]
 	special.visible = not data["specials"].is_empty()
@@ -85,8 +89,6 @@ func _action_state(action: Dictionary, title: String) -> Dictionary:
 		state["note"] = "Coming"
 	elif not block.is_empty():
 		state["look"] = DeckCard.Look.GREY
-		if block == "age":
-			state["note"] = DeckWords.AGES[action["age"]]
 	return state
 
 

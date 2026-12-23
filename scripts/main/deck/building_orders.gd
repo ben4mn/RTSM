@@ -14,6 +14,7 @@ const LEVY_REASONS: Dictionary[String, String] = {"Busy": "The Barracks is busy"
 	"Barracks inactive": "The Barracks is not ready"}
 
 var _picked: BuildingBase
+var _news := NewCards.new(_ages())
 ## Length of the queue when the last cancel went to the server; -1 when answered.
 var _cancel_revision: int = -1
 var _cancel_until: int = 0
@@ -80,6 +81,7 @@ func on_selection(selected: Array[Node2D]) -> void:
 
 ## A site that Undo took off the map leaves the selection without a word.
 func tick() -> void:
+	_news.tick(_researches(), DeckOrders.REFRESH_SECONDS)
 	if deck.bar_name == &"building" and (not is_instance_valid(_picked) or _picked.is_queued_for_deletion()):
 		main.game_map.selection_mgr.deselect_all()
 		deck.close_bar()
@@ -116,16 +118,16 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 func _sort_action(action: Dictionary, data: Dictionary) -> void:
 	var id: String = action["id"]
 	var shown: Dictionary = {"id": id, "cost": action.get("cost", {}), "progress": action.get("progress", -1.0), "icon": action.get("icon", ""),
-		"missing": {}, "block": "", "age": 0, "about": action.get("desc", ""), "title": action.get("label", "")}
+		"missing": {}, "block": "", "about": action.get("desc", ""), "title": action.get("label", "")}
 	if id.begins_with(BuildingBase.RESEARCH_ACTION_PREFIX):
 		var research: String = id.trim_prefix(BuildingBase.RESEARCH_ACTION_PREFIX)
 		if TechData.is_age_research(research) or action.get("done", false):
 			return
 		shown["research"] = research
+		shown["fresh"] = _news.is_new(research)
 		match str(action.get("reason", "")):
 			"age_required":
 				shown["block"] = "age"
-				shown["age"] = int(TechData.get_research_definition(research).get("age_required", 0))
 			"building_busy":
 				shown["block"] = "busy"
 			"unaffordable", "":
@@ -197,8 +199,6 @@ func _stop_research(building_ref: WeakRef, research: String) -> void:
 
 func _refusal(action: Dictionary) -> String:
 	match str(action["block"]):
-		"age":
-			return "%s needs %s" % [action["title"], DeckWords.AGES[action["age"]]]
 		"busy":
 			return "One upgrade at a time"
 	if action["id"] == EmergencyLevy.ACTION:
@@ -274,6 +274,19 @@ func _makes(building: BuildingBase) -> Array[int]:
 	if building.state == BuildingBase.State.ACTIVE and building.get_production_queue() != null:
 		types.assign(building.trainable_units)
 	return types
+
+
+## The upgrades on the screen now.
+func _researches() -> Array:
+	return [] if deck.bar_name != &"building" else ((deck.snapshot.get("building", {}) as Dictionary).get("upgrades", []) as Array).map(func(shown: Dictionary) -> String: return shown["research"])
+
+
+## Upgrade -> the age it needs.
+static func _ages() -> Dictionary:
+	var ages: Dictionary = {}
+	for definition: Dictionary in TechData.RESEARCH_DEFS:
+		ages[definition["id"]] = int(definition["age_required"])
+	return ages
 
 
 func _train() -> TrainOrders:

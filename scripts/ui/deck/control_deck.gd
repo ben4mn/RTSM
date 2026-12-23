@@ -194,6 +194,12 @@ func say(text: String, seconds: float = SAY_SECONDS) -> void:
 	_show_line()
 
 
+## "Scout picked. Tap where to go." has done its work once he has an order.
+func forget_pick() -> void:
+	if " picked" in _said:
+		say("", 0.0)
+
+
 func line_shown() -> String:
 	return _line.text
 
@@ -261,7 +267,7 @@ func describe() -> Array:
 				"state": {"look": DeckCard.Look.keys()[one.look].to_lower(), "caption": one.caption, "note": one.note,
 					"badge": one.badge, "star": one.star, "progress": one.progress, "held": one.is_held(),
 					"armed": one.is_armed(), "inert": one.inert, "pointed": one.pointed, "cost": one.cost, "missing": one.missing.keys(),
-					"need": one.need, "plus": one.plus, "dot": one.dot, "short": one.short, "falling": one.falling, "ring": one.ring, "crew": one.crew}})
+					"need": one.need, "plus": one.plus, "dot": one.dot, "fresh": one.fresh, "short": one.short, "falling": one.falling, "ring": one.ring, "crew": one.crew}})
 	return rows
 
 
@@ -364,7 +370,6 @@ func _show_line() -> void:
 
 
 func _show_undo() -> void:
-	var count: int = undo.size()
 	var newest: Dictionary = undo.newest()
 	# The pill now stands for another action: a finger that is on it, or already
 	# on its way, meant the one before. An action that only grew is the same one.
@@ -372,7 +377,6 @@ func _show_undo() -> void:
 		_undo_card.cancel_press()
 		_undo_card.ignore_presses(UNDO_GUARD_MSEC)
 	_undo_shown = newest
-	_panels[&"undo"].visible = count > 0
+	_panels[&"undo"].visible = undo.size() > 0
 	_undo_card.note = undo.newest_label()
-	_undo_card.badge = str(count) if count > 1 else ""
 	_undo_card.accessibility_name = "Undo " + undo.newest_label()

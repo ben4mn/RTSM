@@ -45,7 +45,7 @@ func _test_stocks() -> void:
 	expect(deck.line_shown().contains("idle"), "the line tells about idle villagers, says %s" % deck.line_shown())
 	tap(&"town:food")
 	expect(_jobs()["food"] == 1 and _jobs()["idle"] == all - 1, "a tap sends one idle villager: %s" % _jobs())
-	expect(deck.line_shown() == "Food: 1 idle villager", "the line says %s" % deck.line_shown())
+	expect(not deck.line_shown().begins_with("Food") and deck.undo.newest_label() == "1 to Food", "Undo names it, the line says %s" % deck.line_shown())
 	var first: Villager = _on("food")[0]
 	expect(first.gather_target is WildlifeNode, "sheep near home come before berries, he went to %s" % first.gather_target)
 	# Holding sends more, one Undo takes the whole hold back.
@@ -64,7 +64,8 @@ func _test_stocks() -> void:
 			worker.command_gather(first.gather_target)
 	tap(&"town:gold")
 	tap(&"town:gold")
-	expect(_jobs()["gold"] == 2 and _jobs()["food"] == all - 2 and deck.line_shown() == "Gold: 2 from Food", "from the largest job: %s, %s" % [_jobs(), deck.line_shown()])
+	expect(_jobs()["gold"] == 2 and _jobs()["food"] == all - 2 and deck.line_shown() == "" and deck.undo.newest_label() == "2 to Gold", "from the largest job, said once: %s, %s" % [_jobs(), deck.line_shown()])
+	expect(card(&"undo:last").badge == "", "Undo has a number")
 	var kept: Villager = _on("gold")[0]
 	kept.command_move(kept.global_position + Vector2(60, 0))
 	main._supersede_worker_orders(0, [kept])
@@ -318,7 +319,7 @@ func _test_age_and_upgrades() -> void:
 	tap(&"town:age")
 	await wait(0.25)
 	expect(not card(&"upgrades:loom").visible, "what is finished is not shown")
-	expect(card(&"upgrades:forging").need == "Needs Smithy" and card(&"upgrades:forging").look == DeckCard.Look.GREY, "Attack waits for a Smithy: %s" % card(&"upgrades:forging").need)
+	await _test_missing_smithy()
 	expect(card(&"upgrades:age").need.begins_with("Needs a Range") and card(&"town:age").look != DeckCard.Look.GOLD, "the third age needs a building: %s" % card(&"upgrades:age").need)
 	tap(&"upgrades:age")
 	expect(deck.bar_name == &"build" and deck.line_shown() == "Build one of these for Age III", "a tap leads to Build: %s" % deck.line_shown())
@@ -330,6 +331,49 @@ func _test_age_and_upgrades() -> void:
 	expect(card(&"town:food").short and deck.line_shown() == "Carry +35% needs 155 more food", "too dear: %s" % deck.line_shown())
 	deck.close_bar()
 	deck.undo.clear()
+
+
+## What waits for a Smithy is one card: it builds one, then says that it comes.
+func _test_missing_smithy() -> void:
+	var smithy := StringName(UpgradesBar.SITE + str(BuildingData.BuildingType.BLACKSMITH))
+	var waiting: int = TechData.RESEARCH_DEFS.filter(func(each: Dictionary) -> bool: return each["building_type"] == BuildingData.BuildingType.BLACKSMITH and int(each["age_required"]) <= 2).size()
+	expect(not card(&"upgrades:forging").visible and not card(&"upgrades:scale_mail").visible, "an upgrade without its building is a card of its own")
+	expect(card(smithy).visible and card(smithy).caption == "Smithy" and card(smithy).plus and card(smithy).need == "%d upgrades" % waiting and not card(smithy).cost.is_empty(), "the Smithy card says %s, %s" % [card(smithy).caption, card(smithy).need])
+	var stores: Dictionary = ResourceManager._player_resources[0].duplicate()
+	var before: int = _count(BuildingData.BuildingType.BLACKSMITH)
+	for index: int in 3:
+		tap(smithy)
+		await frames(2)
+	expect(_count(BuildingData.BuildingType.BLACKSMITH) == before + 1, "three taps built %d" % (_count(BuildingData.BuildingType.BLACKSMITH) - before))
+	main.deck_orders.refresh()
+	expect(deck.bar_name == &"upgrades" and card(smithy).note == "Coming" and not card(smithy).plus and card(smithy).progress >= 0.0, "then it says %s" % card(smithy).note)
+	expect(deck.undo.newest_label() == "Smithy", "Undo says %s" % deck.undo.newest_label())
+	deck.undo.pop()
+	await frames(2)
+	main.deck_orders.refresh()
+	expect(_count(BuildingData.BuildingType.BLACKSMITH) == before and card(smithy).plus and ResourceManager._player_resources[0] == stores, "Undo takes the Smithy back")
+	# A Camp has no place of its own near home, yet its card finds one.
+	var camp := StringName(UpgradesBar.SITE + str(BuildingData.BuildingType.RESOURCE_CAMP))
+	if card(camp).visible:
+		before = _count(BuildingData.BuildingType.RESOURCE_CAMP)
+		await reach(camp)
+		tap(camp)
+		await frames(2)
+		expect(_count(BuildingData.BuildingType.RESOURCE_CAMP) == before + 1 or not deck.undo.newest_label().is_empty(), "the Camp card did nothing: %s" % deck.line_shown())
+		deck.undo.pop()
+		await frames(2)
+		main.deck_orders.refresh()
+
+
+## Slides the bar until a card can be touched.
+func reach(id: StringName) -> void:
+	var window: Rect2 = (deck.panel(&"upgrades").get_node("Window") as Control).get_global_rect()
+	for slide: int in 6:
+		if window.encloses(card(id).get_global_rect()):
+			return
+		await drag(window.get_center(), window.get_center() - Vector2(90, 0))
+		touch(0, window.get_center() - Vector2(90, 0), false)
+		await wait(0.25)
 
 
 func _test_idle() -> void:
@@ -351,6 +395,14 @@ func _test_idle() -> void:
 	expect(not scouts.is_empty() and card(&"town:idle").visible, "then a Scout that stands still")
 	tap(&"town:idle")
 	expect(map.selection_mgr.selected == [scouts[0]], "the Scout is picked")
+	expect(deck.line_shown().begins_with("Scout picked"), "the line says %s" % deck.line_shown())
+	tap_at(open_ground())
+	await frames(2)
+	expect(scouts[0].current_state == UnitBase.State.MOVING and not "picked" in deck.line_shown(), "he has his order and the line still says %s" % deck.line_shown())
+	scouts[0].command_stop()
+	map.selection_mgr.select_many([scouts[0]] as Array[Node2D])
+	await wait(4.0)
+	expect(not "picked" in deck.line_shown(), "after 4 s the line still says %s" % deck.line_shown())
 	map.selection_mgr.deselect_all()
 	main.deck_orders.refresh()
 	expect(not card(&"town:idle").visible, "a Scout left standing on purpose is not named again")

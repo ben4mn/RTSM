@@ -11,6 +11,7 @@ const NONE := Vector2i(-1, -1)
 const HOME_GAPS: Dictionary[int, Vector2i] = {
 	B.HOUSE: Vector2i(3, 14), B.FARM: Vector2i(1, 9), B.BARRACKS: Vector2i(4, 16), B.ARCHERY_RANGE: Vector2i(4, 16),
 	B.STABLE: Vector2i(4, 16), B.SIEGE_WORKSHOP: Vector2i(4, 16), B.BLACKSMITH: Vector2i(4, 14),
+	B.RESOURCE_CAMP: Vector2i(3, 14),
 }
 const MILITARY: Array[int] = [B.BARRACKS, B.ARCHERY_RANGE, B.STABLE, B.SIEGE_WORKSHOP]
 ## Full checks one tap may cost at most.

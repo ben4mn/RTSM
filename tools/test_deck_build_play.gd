@@ -245,12 +245,10 @@ func _too_dear_and_too_early() -> void:
 	ResourceManager._player_resources[0] = {"food": 0, "wood": 10, "gold": 0}
 	GameManager.players[0].age = 1
 	main.deck_orders.refresh()
-	expect(card(&"build:house").missing.has("wood") and card(&"build:range").note == "Age II" and card(&"build:workshop").note == "Age III" and card(&"build:buy_wood").note == "Age II",
-		"cards: %s, %s, %s" % [card(&"build:house").missing, card(&"build:range").note, card(&"build:workshop").note])
+	expect(card(&"build:house").missing.has("wood") and not card(&"build:range").visible and not card(&"build:workshop").visible and not card(&"build:buy_wood").visible,
+		"cards: %s" % card(&"build:house").missing)
 	tap(&"build:house")
 	expect(deck.line_shown().contains(" needs ") and deck.line_shown().ends_with("more wood"), "too dear says: %s" % deck.line_shown())
-	tap(&"build:range")
-	expect(deck.line_shown() == "Range needs Age II", "too early says: %s" % deck.line_shown())
 	await drag(center(&"build:house"), Vector2(330, 170))
 	expect(not _orders.ghost.active, "a building one cannot pay has no ghost")
 	touch(0, Vector2(330, 170), false)

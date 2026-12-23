@@ -2,7 +2,7 @@ class_name DeckBar
 extends DeckPanel
 ## A row or rows of cards along the bottom. Override `build()`: add the cards,
 ## then name their order in `rows`. A hidden card leaves its place empty, so
-## the others never move. An open bar takes every touch on its rectangle.
+## the others never move, and that place belongs to the map.
 
 const FADE_SECONDS := 0.12
 
@@ -30,16 +30,28 @@ func layout(geo: Dictionary) -> void:
 
 
 func _has_point(point: Vector2) -> bool:
-	return super(point) if alone != &"" else Rect2(Vector2.ZERO, size).has_point(point)
+	return _touch_rects().any(func(rect: Rect2) -> bool: return rect.has_point(point))
 
 
 func get_bounds() -> Array[Rect2]:
-	if alone != &"":
-		return super()
 	var bounds: Array[Rect2] = []
-	if is_visible_in_tree() and size.x > 0.0:
-		bounds.append(get_global_rect())
+	if is_visible_in_tree():
+		for rect: Rect2 in _touch_rects():
+			bounds.append(Rect2(global_position + rect.position, rect.size))
 	return bounds
+
+
+## What takes touches, in the bar's own units: each card that is there, the gap
+## around it, and under the lowest row everything down to the edge.
+func _touch_rects() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	for card: DeckCard in cards.values():
+		if card.visible and card.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+			var rect: Rect2 = Rect2(card.position, card.size).grow(TOUCH_MARGIN)
+			if rect.end.y + card.size.y > size.y:
+				rect.end.y = maxf(rect.end.y, size.y)
+			rects.append(rect)
+	return rects
 
 
 func _set_alone(id: StringName) -> void:

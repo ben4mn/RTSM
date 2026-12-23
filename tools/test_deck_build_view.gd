@@ -18,7 +18,7 @@ func run_cases() -> void:
 		deck.apply_layout(Rect2(Vector2.ZERO, size))
 		_check(size)
 	_outline()
-	await _marker()
+	_ages()
 
 
 func _check(size: Vector2i) -> void:
@@ -73,11 +73,27 @@ func _outline() -> void:
 	expect(not bar.cards.values().any(func(one: DeckCard) -> bool: return one.pointed), "marks were left behind")
 
 
-func _marker() -> void:
-	main.hud.apply_mobile_layout(get_viewport().get_visible_rect().size, get_viewport().get_visible_rect())
-	await look_at_place(tc.global_position)
-	var marker: SiteMarker = _orders.marker
-	expect(marker.place_of(tc.global_position) == Vector2.INF, "no marker for a place in view")
-	for side: Vector2 in [Vector2(2000, 0), Vector2(-2000, 0), Vector2(0, 1200), Vector2(0, -1200), Vector2(1500, 900)]:
-		var at: Vector2 = marker.place_of(tc.global_position + side)
-		expect(at.is_finite() and (deck.geometry["safe"] as Rect2).grow(-SiteMarker.RADIUS).has_point(at) and not deck.owns_point(at) and not (deck.geometry["minimap"] as Rect2).has_point(at) and not (deck.geometry["undo"] as Rect2).has_point(at), "the marker for %s stands at %s" % [side, at])
+## A card of a later age is not there, and its place is the map's. No card moves.
+func _ages() -> void:
+	var bar: BuildBar = deck.panel(&"build")
+	expect(bar.rows[1] == [&"build:barracks", &"build:smithy", &"build:range", &"build:stable", &"build:watch_tower", &"build:workshop"], "the lower row is %s" % [bar.rows[1]])
+	for size: Vector2i in SIZES:
+		deck.apply_layout(Rect2(Vector2.ZERO, size))
+		deck.open_bar(&"build")
+		var places: Dictionary = {}
+		for age: int in [3, 2, 1]:
+			GameManager.players[0].age = age
+			main.deck_orders.refresh()
+			for id: StringName in bar.cards:
+				var one: DeckCard = bar.cards[id]
+				if age == 3:
+					places[id] = one.get_global_rect()
+				var needs: int = BuildOrders._ages()[id]
+				expect(one.visible == (needs <= age), "%s: %s in age %d" % [size, id, age])
+				expect(one.get_global_rect() == places[id], "%s: %s moved in age %d" % [size, id, age])
+				expect(deck.owns_point(places[id].get_center()) == one.visible, "%s: the place of %s in age %d" % [size, id, age])
+		expect(bar.cards.values().filter(func(one: DeckCard) -> bool: return one.visible).size() == 5, "five cards in the first age")
+		var last: Rect2 = places[&"build:barracks"]
+		expect(deck.owns_point(Vector2(last.get_center().x, size.y - 1.0)), "%s: a thumb below the Barracks card orders on the map" % size)
+	deck.close_bar()
+	GameManager.players[0].age = 3

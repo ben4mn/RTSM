@@ -27,6 +27,8 @@ func setup(main: Node2D, deck: ControlDeck) -> void:
 	add_handler(&"building", BuildingOrders.new())
 	add_handler(&"field", FieldOrders.new())
 	_main.game_map.selection_mgr.selection_changed.connect(_on_selection_changed)
+	_main.game_map.selection_mgr.order_given.connect(func(_order: TapRules.Order, _target: Node2D) -> void: _deck.forget_pick())
+	_main.game_map.selection_mgr.queue_order_command.connect(func(_place: Vector2, _target: Node2D) -> void: _deck.forget_pick())
 	_main.game_map.selection_mgr.deck_owns_point = _deck.owns_point
 	GameManager.game_state_changed.connect(_on_game_state_changed)
 	refresh()

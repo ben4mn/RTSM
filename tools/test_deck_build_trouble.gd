@@ -24,7 +24,6 @@ func run_cases() -> void:
 	await _trade_post_beside_home()
 	await _fresh_words()
 	await _scroll_under_the_strip()
-	await _markers_apart()
 	await _all_inside()
 
 
@@ -183,21 +182,6 @@ func _scroll_under_the_strip() -> void:
 	await frames(2)
 	expect(_count() == before and not _orders.ghost.active, "a drop on the strip built something")
 	await look_at_place(tc.global_position)
-
-
-func _markers_apart() -> void:
-	_orders.marker._entries.clear()
-	var far: Vector2 = tc.global_position - Vector2(3000, 0)
-	for step_away: int in 3:
-		_orders.marker.point_to(far + Vector2(0, step_away * 10), BuildBar.icon_of(B.HOUSE))
-	var spots: Array[Vector2] = _orders.marker.places()
-	for index: int in 3:
-		for other: int in index:
-			expect(spots[index].distance_to(spots[other]) >= SiteMarker.RADIUS * 2.0, "markers %d and %d lie on each other: %s" % [other, index, spots])
-	_orders.marker._entries.clear()
-	# Below the screen: not on the sentence above the bar.
-	var below: Vector2 = _orders.marker.place_of(tc.global_position + Vector2(200, 3000))
-	expect(not (deck.get_node("Line") as Control).get_global_rect().grow(SiteMarker.RADIUS - 1.0).has_point(below), "the marker lies on the line: %s" % below)
 
 
 func _all_inside() -> void:

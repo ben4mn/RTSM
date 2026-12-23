@@ -58,8 +58,7 @@ func _test_bar(screen: Vector2) -> void:
 		_expect(" ".join(words).split(" ").size() <= 3, "%s is more than three words" % [words])
 		var line: String = TechData.get_effect_line(definition["id"], 0)
 		_expect(DeckCard.FACE.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, ControlDeck.LINE_TEXT_MIN).x <= (_deck.geometry["line"] as Rect2).size.x, "%s: too long: %s" % [screen, line])
-		rows.append({"id": definition["id"], "who": words[0], "effect": words[1], "cost": definition["cost"], "missing": {}, "progress": -1.0,
-			"need": "Needs Barracks" if rows.size() > 8 else ""})
+		rows.append({"id": definition["id"], "who": words[0], "effect": words[1], "cost": definition["cost"], "missing": {}, "progress": -1.0})
 	var few: Dictionary = _snapshot({}, {}, _age({}))
 	var fitting: int = (int(_deck.geometry["columns"]) - 2) * 2
 	few["upgrades"]["rows"] = rows.slice(0, fitting)
@@ -81,6 +80,18 @@ func _test_bar(screen: Vector2) -> void:
 		var card: DeckCard = _card(StringName("upgrades:" + rows[index]["id"]))
 		for text: String in [card.caption, card.note] + DeckCard.break_text(card.need, card.size.x - 6.0, DeckCard.TEXT_MIN):
 			_fits(text, card.size.x - 6.0, DeckCard.TEXT_MIN, "%s: %s" % [screen, card.id])
+	# The card of a missing building: all its words fit.
+	few["upgrades"]["rows"] = rows.slice(0, 1)
+	few["upgrades"]["sites"] = []
+	for type: int in [BuildingData.BuildingType.BLACKSMITH, BuildingData.BuildingType.RESOURCE_CAMP, BuildingData.BuildingType.ARCHERY_RANGE]:
+		few["upgrades"]["sites"].append({"type": type, "count": 8, "cost": {"wood": 120}, "missing": {}, "progress": -1.0})
+	_deck.refresh(few)
+	for site: Dictionary in few["upgrades"]["sites"]:
+		var needed: DeckCard = _card(StringName(UpgradesBar.SITE + str(site["type"])))
+		_expect(needed.visible and needed.plus and needed.need == "8 upgrades", "%s: %s says %s" % [screen, needed.id, needed.need])
+		_fits(needed.caption, needed.size.x - 15.0, DeckCard.TEXT_MIN, "%s: %s" % [screen, needed.id])
+		_fits(needed.need, needed.size.x - 6.0, DeckCard.TEXT_MIN, "%s: %s" % [screen, needed.id])
+	few["upgrades"].erase("sites")
 	# With one upgrade the rest of the row belongs to the map.
 	few["upgrades"]["rows"] = rows.slice(0, 1)
 	_deck.refresh(few)

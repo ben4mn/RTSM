@@ -24,6 +24,7 @@ func run_cases() -> void:
 	await _test_undo()
 	await _test_hold()
 	await _test_refusals()
+	await _test_new_age()
 	await _test_missing_building()
 	await _test_keeps_selection()
 	await _test_two_thumbs()
@@ -103,9 +104,36 @@ func _test_refusals() -> void:
 	expect(deck.line_shown() == "Build a House first" and deck.card(&"town:homes").pointed, "no room says %s" % deck.line_shown())
 	_room(200)
 	await wait(0.3)
-	expect(deck.card(&"train:archer").note == "Age II", "the Archer card says %s" % deck.card(&"train:archer").note)
-	tap(&"train:archer")
-	expect(deck.line_shown() == "Archer needs Age II", "Archer says %s" % deck.line_shown())
+	expect(TrainOrders.TYPES.keys().filter(func(id: StringName) -> bool: return deck.card(id).visible) == [&"train:villager", &"train:infantry"], "the first age has a Villager and the Barracks")
+	expect(not deck.owns_point(center(&"train:archer")), "the place of the Archer takes touches")
+
+
+## Cards that come with an age glow until they were on the screen for 4 s; till
+## then the bar's button has a dot. A loaded match has nothing new.
+func _test_new_age() -> void:
+	deck.close_bar()
+	await wait(0.4)
+	expect(not card(&"pad:train").fresh and not card(&"pad:build").fresh, "a dot before anything came")
+	GameManager.players[0].age = 2
+	await wait(0.4)
+	expect(card(&"pad:train").fresh and card(&"pad:build").fresh, "no dot for the new cards")
+	await _open_train()
+	expect(card(&"train:archer").visible and card(&"train:archer").fresh and not card(&"train:infantry").fresh and not card(&"train:villager").fresh and not card(&"train:siege").visible, "the Archer card is there and glows")
+	await wait(0.4)
+	expect(not card(&"pad:train").fresh and card(&"pad:build").fresh, "the dot goes when its bar opens, the other stays")
+	await wait(1.5)
+	deck.close_bar()
+	await wait(3.0)
+	await _open_train()
+	expect(card(&"train:archer").fresh, "the glow ran out while the bar was closed")
+	await wait(2.8)
+	expect(not card(&"train:archer").fresh, "it still glows after 4 s")
+	GameManager.players[0].age = 3
+	GameManager.game_time += 60.0
+	await wait(0.4)
+	expect(not card(&"train:siege").fresh and card(&"train:siege").visible, "what a loaded match has is not new")
+	GameManager.players[0].age = 1
+	await wait(0.4)
 
 
 func _test_missing_building() -> void:

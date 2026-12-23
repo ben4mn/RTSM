@@ -24,12 +24,16 @@ func handle(id: StringName, args: Dictionary) -> void:
 		return
 	if id == &"upgrades:age":
 		_age_up()
+	elif String(id).begins_with(UpgradesBar.SITE):
+		_build(int(String(id).trim_prefix(UpgradesBar.SITE)))
 	else:
 		_research(String(id).get_slice(":", 1))
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
-	snapshot["upgrades"] = {"age": _describe_age(), "rows": _describe_all() if deck.bar_name == &"upgrades" else []}
+	snapshot["upgrades"] = {"age": _describe_age()}
+	if deck.bar_name == &"upgrades":
+		_describe_all(snapshot["upgrades"])
 
 
 # --- The next age ---
@@ -101,10 +105,11 @@ func _age_up() -> void:
 
 # --- Upgrades ---
 
-## Upgrades of the ages reached: what a building of yours makes, then what
-## still waits for its building:
-## [{"id", "who", "effect", "cost", "missing", "need", "progress", "left"}]
-func _describe_all() -> Array[Dictionary]:
+## Upgrades of the ages reached. "rows": what a building of yours makes,
+## [{"id", "who", "effect", "cost", "missing", "progress", "left"}].
+## "sites": the buildings that are missing for more,
+## [{"type", "count", "cost", "missing", "progress" (-1: not on its way)}].
+func _describe_all(upgrades: Dictionary) -> void:
 	var age: int = GameManager.get_player_age(PLAYER)
 	var have: Dictionary[int, bool] = {}
 	var running: Dictionary[String, float] = {}
@@ -113,8 +118,8 @@ func _describe_all() -> Array[Dictionary]:
 			have[entry.building_type] = true
 			if not entry.research_id.is_empty():
 				running[entry.research_id] = entry.get_research_ratio()
-	var open: Array[Dictionary] = []
-	var waiting: Array[Dictionary] = []
+	var rows: Array[Dictionary] = []
+	var waiting: Dictionary[int, int] = {}
 	for definition: Dictionary in TechData.RESEARCH_DEFS:
 		var id: String = definition["id"]
 		var before: String = definition.get("requires", "")
@@ -122,12 +127,37 @@ func _describe_all() -> Array[Dictionary]:
 				or (before != "" and not GameManager.has_research(PLAYER, before)):
 			continue
 		var type: int = definition["building_type"]
-		var need: String = "" if have.has(type) else "Needs %s" % DeckWords.building(type).get_slice(" ", 0)
+		if not have.has(type):
+			waiting[type] = waiting.get(type, 0) + 1
+			continue
 		var words: Array[String] = UpgradeText.short_effect(definition, PLAYER)
-		(open if need.is_empty() else waiting).append({"id": id, "who": words[0], "effect": words[1], "cost": definition["cost"], "need": need,
+		rows.append({"id": id, "who": words[0], "effect": words[1], "cost": definition["cost"],
 			"missing": ResourceManager.get_missing_resources(PLAYER, definition["cost"]), "progress": running.get(id, -1.0),
 			"left": ceili(float(definition["time"]) * (1.0 - running.get(id, 0.0)))})
-	return open + waiting
+	upgrades["rows"] = rows
+	var sites: Array[Dictionary] = []
+	for type: int in TechData.RESEARCH_BUILDING_ORDER:
+		# A lost Town Center is no matter of upgrades.
+		if waiting.has(type) and type != BuildingData.BuildingType.TOWN_CENTER:
+			var cost: Dictionary = BuildingData.get_building_cost(type, PLAYER)
+			sites.append({"type": type, "count": waiting[type], "cost": cost, "missing": ResourceManager.get_missing_resources(PLAYER, cost), "progress": _site_progress(type)})
+	upgrades["sites"] = sites
+
+
+## How far a building that was ordered has come, -1 without one.
+func _site_progress(type: int) -> float:
+	var progress: float = 0.0 if type in (orders.handlers[&"build"] as BuildOrders).asked_types() else -1.0
+	for entry: Variant in main._player_buildings[0]:
+		if is_instance_valid(entry) and entry.building_type == type and entry.state == BuildingBase.State.CONSTRUCTING:
+			progress = maxf(progress, clampf(entry.build_progress, 0.0, 1.0))
+	return progress
+
+
+func _build(type: int) -> void:
+	if _site_progress(type) >= 0.0:
+		deck.say("%s is on its way" % DeckWords.building(type))
+	else:
+		(orders.handlers[&"build"] as BuildOrders).build_needed(type)
 
 
 func _research(id: String) -> void:
@@ -149,10 +179,8 @@ func _research(id: String) -> void:
 			soonest = left
 			maker = entry
 	if maker == null:
-		if _under_construction([type]) >= 0:
-			deck.say("Your %s is not finished yet" % DeckWords.building(type))
-		else:
-			show_in_build([type], "%s needs a %s" % [title, DeckWords.building(type)])
+		# It fell a moment ago.
+		deck.say("%s needs a %s" % [title, DeckWords.building(type)])
 		return
 	var missing: Dictionary = ResourceManager.get_missing_resources(PLAYER, definition["cost"])
 	if not missing.is_empty():

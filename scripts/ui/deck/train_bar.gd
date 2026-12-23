@@ -2,7 +2,7 @@ class_name TrainBar
 extends DeckBar
 ## Buys soldiers and villagers from anywhere. Orders go to `train:*`.
 ## `snapshot["train"]`: offers {UnitType: TrainOffers offer}, answer (the star),
-## line, meet ("", "town", "army" or "here").
+## fresh (ids that came with the last age), news (one of them was never seen), line, meet ("", "town", "army" or "here").
 
 const STATE := TrainOffers.State
 const CARDS: Array[Array] = [
@@ -49,7 +49,9 @@ func refresh(snapshot: Dictionary) -> void:
 		return
 	for entry: Array in CARDS:
 		var card: DeckCard = cards[entry[0]]
-		card.apply(card_state(data["offers"][entry[1]], card.size.x))
+		card.visible = data["offers"][entry[1]]["state"] != STATE.AGE
+		card.fresh = entry[0] in data.get("fresh", [])
+		card.apply(card_state(data["offers"][entry[1]]))
 		card.star = data["answer"].get("type", -1) == entry[1]
 
 
@@ -58,17 +60,14 @@ func line_text() -> String:
 
 
 ## The fields of a unit card. Shared with a building's own bar.
-static func card_state(offer: Dictionary, width: float) -> Dictionary:
+static func card_state(offer: Dictionary) -> Dictionary:
 	var type: int = offer["type"]
-	var plain: String = DeckWords.PLAIN[type][0]
 	var state: int = offer["state"]
 	var picture: String = UnitData.get_unit_icon_path(type, 0)
-	var shown: Dictionary = {"caption": fitting([DeckWords.unit(type), plain, "Rider" if type == UnitData.UnitType.CAVALRY else plain], width), "note": "", "plus": false, "leads_to": null,
+	var shown: Dictionary = {"caption": DeckWords.unit(type), "note": "", "plus": false, "leads_to": null,
 		"icon": load(picture), "cost": {}, "missing": {}, "progress": offer["progress"],
 		"badge": str(offer["queued"]) if offer["queued"] > 0 else "", "look": DeckCard.Look.NORMAL}
 	match state:
-		STATE.AGE:
-			shown.merge({"note": DeckWords.AGES[offer["age"]], "look": DeckCard.Look.GREY}, true)
 		STATE.NO_TOWN:
 			shown.merge({"note": "No town", "look": DeckCard.Look.GREY}, true)
 		STATE.FULL:
@@ -76,14 +75,11 @@ static func card_state(offer: Dictionary, width: float) -> Dictionary:
 		STATE.ROOM:
 			shown.merge({"note": "No room", "look": DeckCard.Look.GREY}, true)
 		STATE.BUILD, STATE.COMING:
-			var kind: int = offer["kind"]
-			shown.merge({"caption": BuildBar.caption_of(kind), "icon": load(BuildingBase.get_sprite_texture_path(kind, 0))}, true)
+			var site: BuildingBase = offer["site"]
+			var progress: float = -1.0 if state == STATE.BUILD else (clampf(site.build_progress, 0.0, 1.0) if site != null else 0.0)
+			shown.merge(BuildBar.needed_state(offer["kind"], offer["cost"], offer["missing"], progress), true)
 			if state == STATE.BUILD:
-				shown.merge({"plus": true, "leads_to": load(picture), "cost": offer["cost"], "missing": offer["missing"]}, true)
-			else:
-				var site: BuildingBase = offer["site"]
-				shown.merge({"note": "Coming", "look": DeckCard.Look.GREY,
-					"progress": clampf(site.build_progress, 0.0, 1.0) if site != null else 0.0}, true)
+				shown["leads_to"] = load(picture)
 		_:
 			shown.merge({"cost": offer["cost"], "missing": offer["missing"]}, true)
 	shown["accessibility_name"] = shown["caption"]

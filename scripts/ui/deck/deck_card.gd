@@ -72,13 +72,16 @@ var missing: Dictionary = {}: set = _set_missing
 ## A number: beside the icon on a PAD, in the top right corner elsewhere.
 var badge: String = "": set = _set_badge
 var badge_warn: bool = false: set = _set_badge_warn
-## On a TEXT card, in the place of the prices: "Needs Smithy", "12 s".
+## On a TEXT card, in the place of the prices: "12 s". On a CARD, a line under
+## picture and prices: "3 upgrades".
 var need: String = "": set = _set_need
 ## On a WIDE card: a purchase failed because of this stock, or it runs to zero.
 var short: bool = false: set = _set_short
 var falling: bool = false: set = _set_falling
 ## A small gold dot: something here stands idle.
 var dot: bool = false: set = _set_dot
+## It came with the last age: a soft mint glow, on a PAD a small mint dot.
+var fresh: bool = false: set = _set_fresh
 ## A small plus: this adds a building, or one more villager.
 var plus: bool = false: set = _set_plus
 ## On a CARD: an arrow to this picture, for a building that is needed first.
@@ -410,6 +413,12 @@ func _set_dot(value: bool) -> void:
 		queue_redraw()
 
 
+func _set_fresh(value: bool) -> void:
+	if value != fresh:
+		fresh = value
+		queue_redraw()
+
+
 func _set_plus(value: bool) -> void:
 	if value != plus:
 		plus = value
@@ -513,10 +522,16 @@ func _draw() -> void:
 		art.a = 0.42
 	if is_held():
 		fill = fill.darkened(0.12) if light else fill.lightened(0.14)
+	var glows: bool = fresh and layout != Layout.PAD
+	if glows:
+		edge = Color(MINT, 0.6)
 	if pointed:
 		edge = KingdomTheme.GOLD
 		edge_width = 3
 	var plate := StyleBoxFlat.new()
+	if glows:
+		plate.shadow_color = Color(MINT, 0.4)
+		plate.shadow_size = 6
 	plate.bg_color = fill
 	plate.border_color = edge
 	plate.set_border_width_all(edge_width)
@@ -552,9 +567,10 @@ func _draw() -> void:
 		_draw_text(badge, place, KingdomTheme.PARCHMENT if light else KingdomTheme.PAPER_INK, TEXT_MIN)
 	if plus and layout != Layout.CARD:
 		_draw_plus(Vector2(size.x - 8, 8), KingdomTheme.INK if light else MINT)
-	if dot:
+	var news: bool = fresh and layout == Layout.PAD
+	if dot or news:
 		draw_circle(Vector2(size.x - 9, 9), 5.0, KingdomTheme.INK, true, -1.0, true)
-		draw_circle(Vector2(size.x - 9, 9), 4.0, KingdomTheme.GOLD, true, -1.0, true)
+		draw_circle(Vector2(size.x - 9, 9), 4.0, MINT if news else KingdomTheme.GOLD, true, -1.0, true)
 
 
 func _draw_card(ink: Color, art: Color, light: bool) -> void:
@@ -568,6 +584,9 @@ func _draw_card(ink: Color, art: Color, light: bool) -> void:
 		_draw_picture(icon, room.grow_individual(0, 0, 0, -15), art)
 		_draw_text(note, Rect2(room.position.x, room.end.y - 15, room.size.x, 15), ink)
 		return
+	if not need.is_empty():
+		_draw_text(need, Rect2(room.position.x, room.end.y - 14, room.size.x, 14), ink, TEXT_MIN)
+		room = room.grow_individual(0, 0, 0, -14)
 	var prices: Array[Array] = []
 	var column: float = 0.0
 	for kind: String in ["food", "wood", "gold"]:

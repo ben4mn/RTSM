@@ -100,7 +100,8 @@ func _send(job: String, from: String = "", quiet: bool = false) -> void:
 	var result: Dictionary = moves.send(job, from)
 	if result.has("worker"):
 		_sent += 1
-		deck.say(moves.summary(job, result["source"]))
+		# Undo names it. Online there is none for villagers.
+		deck.say(moves.summary(job, result["source"]) if NetworkSession.is_client() else "")
 		_strip().fly(main.get_viewport().get_canvas_transform() * (result["at"] as Vector2), job)
 		main.get_node("StrategyController").worker_allocation_accepted.emit(job)
 		return

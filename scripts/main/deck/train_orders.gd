@@ -14,6 +14,7 @@ const RUNS_HOME := "Your army runs home. New soldiers meet in town."
 const STATE := TrainOffers.State
 
 var sightings := EnemySightings.new()
+var _news := NewCards.new(_ages())
 var _next_look: int = 0
 var _glow_until: int = 0
 ## Online: orders the server has not answered yet, oldest first.
@@ -42,12 +43,13 @@ func handle(id: StringName, args: Dictionary) -> void:
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
-	var data: Dictionary = {"meet": _meet_word()}
+	var data: Dictionary = {"meet": _meet_word(), "news": _news.is_waiting()}
 	snapshot["train"] = data
 	if deck.bar_name != &"train":
 		return
 	var offers: Dictionary[int, Dictionary] = TrainOffers.survey(main, _build_orders().asked_types())
 	data["offers"] = offers
+	data["fresh"] = TYPES.keys().filter(_news.is_new)
 	data["answer"] = _answer(offers)
 	data["line"] = _line(offers, data["answer"])
 
@@ -55,6 +57,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 func tick() -> void:
 	var now: int = Time.get_ticks_msec()
 	main.rally_mode.tick()
+	_news.tick(TYPES.keys() if deck.bar_name == &"train" else [], DeckOrders.REFRESH_SECONDS)
 	if now >= _next_look:
 		_next_look = now + LOOK_MSEC
 		sightings.look(main)
@@ -70,7 +73,8 @@ func is_answered() -> bool:
 	return _waiting.is_empty()
 
 
-## A held card trains on and says what this unit is for.
+## A held card trains on and says what this unit is for, with the name your
+## kingdom has for it.
 func held(id: StringName, offer: Dictionary, going: bool) -> void:
 	if going:
 		var own: String = UnitData.get_kingdom_name(offer["type"], 0)
@@ -142,14 +146,21 @@ func _place_in_queue(building_ref: WeakRef, receipt: Dictionary, type: int) -> i
 	return -1
 
 
+## Card -> the age its building needs. Villagers were always there.
+static func _ages() -> Dictionary:
+	var ages: Dictionary = {}
+	for id: StringName in TYPES:
+		if TYPES[id] != UnitData.UnitType.VILLAGER:
+			ages[id] = int(BuildingData.get_building_stats(TrainOffers.HOMES[TYPES[id]]).get("age_required", 1))
+	return ages
+
+
 func _build_orders() -> BuildOrders:
 	return orders.handlers[&"build"]
 
 
 func _refusal(offer: Dictionary) -> String:
 	match offer["state"]:
-		STATE.AGE:
-			return "%s needs %s" % [DeckWords.unit(offer["type"]), DeckWords.AGES[offer["age"]]]
 		STATE.NO_TOWN:
 			return "Build a Town Center first"
 		STATE.COMING:

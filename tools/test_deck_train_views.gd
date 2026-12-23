@@ -38,7 +38,7 @@ func _test_train(size: Vector2) -> void:
 	var offers: Dictionary[int, Dictionary] = {
 		U.VILLAGER: _offer(U.VILLAGER, S.READY, {"queued": 2, "progress": 0.5}), U.INFANTRY: _offer(U.INFANTRY, S.PRICE, {"missing": {"wood": 20}}),
 		U.ARCHER: _offer(U.ARCHER, S.ROOM), U.CAVALRY: _offer(U.CAVALRY, S.BUILD, {"cost": {"wood": 120}, "missing": {}}),
-		U.SIEGE: _offer(U.SIEGE, S.AGE, {"age": 3})}
+		U.SIEGE: _offer(U.SIEGE, S.AGE)}
 	_deck.refresh({"train": {"offers": offers, "answer": {"type": U.ARCHER}, "line": "They have 8 Warriors. Archers beat them.", "meet": "army"}})
 	_deck.open_bar(&"train")
 	_check_cards(size, "Train")
@@ -46,7 +46,7 @@ func _test_train(size: Vector2) -> void:
 	_expect(_deck.card(&"train:infantry").missing.has("wood") and _deck.card(&"train:infantry").note.is_empty(), "a dear card keeps its price")
 	_expect(_deck.card(&"train:archer").note == "No room" and _deck.card(&"train:archer").star, "no room, and the star")
 	_expect(_deck.card(&"train:cavalry").caption == "Stable" and _deck.card(&"train:cavalry").plus and _deck.card(&"train:cavalry").leads_to != null, "the missing building")
-	_expect(_deck.card(&"train:siege").note == "Age III" and _deck.card(&"train:siege").look == DeckCard.Look.GREY, "Age III")
+	_expect(not _deck.card(&"train:siege").visible and not _deck.owns_point(_deck.card(&"train:siege").get_global_rect().get_center()), "a card of a later age")
 	_expect(_deck.card(&"train:meet").note == "At army", "Meet says %s" % _deck.card(&"train:meet").note)
 	_expect(_deck.line_shown().begins_with("They have 8"), "the line says %s" % _deck.line_shown())
 	var meet: Rect2 = _deck.card(&"train:meet").get_global_rect()
@@ -80,6 +80,12 @@ func _test_buildings(size: Vector2) -> void:
 		"cancel": {"what": "unit", "type": U.INFANTRY, "count": 1}})
 	_check_cards(size, "Barracks")
 	_expect(_deck.card(&"building:cancel").hold == DeckCard.Hold.REPEAT, "Cancel last repeats")
+	# A later one is not there and the next keeps its place.
+	_show({"upgrades": upgrades})
+	var third: Rect2 = _deck.card(&"building:up_2").get_global_rect()
+	upgrades[1]["block"] = "age"
+	_show({"upgrades": upgrades})
+	_expect(not _deck.card(&"building:up_1").visible and _deck.card(&"building:up_2").get_global_rect() == third, "an upgrade of a later age")
 	for id: String in TechData.RESEARCH_DEFS.map(func(each: Dictionary) -> String: return each["id"]):
 		_show({"upgrades": [_action("research:" + id, {"research": id, "cost": {"food": 100, "gold": 50}})]})
 		_check_cards(size, id)
@@ -127,7 +133,7 @@ func _offer(type: int, state: int, more: Dictionary = {}) -> Dictionary:
 
 
 func _action(id: String, more: Dictionary) -> Dictionary:
-	var action: Dictionary = {"id": id, "cost": {}, "progress": -1.0, "icon": "", "missing": {}, "block": "", "age": 0, "about": "", "title": ""}
+	var action: Dictionary = {"id": id, "cost": {}, "progress": -1.0, "icon": "", "missing": {}, "block": "", "about": "", "title": ""}
 	action.merge(more, true)
 	return action
 

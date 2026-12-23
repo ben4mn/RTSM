@@ -1,6 +1,7 @@
 class_name UpgradesBar
 extends DeckBar
-## The next age, then what can be researched, each named by its effect.
+## The next age, then what can be researched, each named by its effect, then
+## one card for each building that is still missing for more of them.
 ## Orders go to `upgrades:*`. Two rows; when they do not fit, they slide
 ## sideways and a cut card shows that there is more.
 
@@ -12,6 +13,8 @@ const PEEK := 0.45
 ## Badges stand a little above their card.
 const HEADROOM := 6.0
 const SETTLE_MSEC := 200
+## Card of a building that is needed first: this and its type.
+const SITE := "upgrades:site_"
 
 var _window: Control
 var _sheet: Control
@@ -38,11 +41,17 @@ func build() -> void:
 	_window.add_child(_sheet)
 	add_card(&"upgrades:age", {"layout": DeckCard.Layout.TEXT, "hold": DeckCard.Hold.ONCE})
 	for definition: Dictionary in TechData.RESEARCH_DEFS:
-		var card: DeckCard = add_card(StringName("upgrades:" + str(definition["id"])), {"layout": DeckCard.Layout.TEXT, "hold": DeckCard.Hold.ONCE, "draggable": true, "slides": true})
-		card.acted.disconnect(order.emit)
-		card.acted.connect(_on_card)
-		card.reparent(_sheet, false)
-		card.hide()
+		_add_sliding(StringName("upgrades:" + str(definition["id"])), {"layout": DeckCard.Layout.TEXT, "hold": DeckCard.Hold.ONCE})
+	for type: int in TechData.RESEARCH_BUILDING_ORDER:
+		_add_sliding(StringName(SITE + str(type)), {})
+
+
+func _add_sliding(id: StringName, state: Dictionary) -> void:
+	var card: DeckCard = add_card(id, state.merged({"draggable": true, "slides": true}))
+	card.acted.disconnect(order.emit)
+	card.acted.connect(_on_card)
+	card.reparent(_sheet, false)
+	card.hide()
 
 
 func layout(geo: Dictionary) -> void:
@@ -68,10 +77,16 @@ func refresh(snapshot: Dictionary) -> void:
 		var running: bool = row["progress"] >= 0.0
 		card.cost = {} if running else row["cost"]
 		card.missing = row["missing"]
-		card.need = "%d s" % row["left"] if running else row["need"]
+		card.need = "%d s" % row["left"] if running else ""
 		card.progress = row["progress"]
-		card.look = DeckCard.Look.GREY if row["need"] != "" else DeckCard.Look.NORMAL
 		card.accessibility_name = "%s %s" % [row["who"], row["effect"]]
+	for site: Dictionary in upgrades.get("sites", []):
+		var id := StringName(SITE + str(site["type"]))
+		shown.append(id)
+		var card: DeckCard = cards[id]
+		card.apply(BuildBar.needed_state(site["type"], site["cost"], site["missing"], site["progress"]))
+		card.need = "1 upgrade" if site["count"] == 1 else "%d upgrades" % site["count"]
+		card.accessibility_name = "%s, %s" % [card.caption, card.need]
 	if shown != _shown or _with_age == age.get("last", false):
 		# A thumb on its way down must not buy the card that has just moved in.
 		if is_visible_in_tree() and not _shown.is_empty():
@@ -80,6 +95,11 @@ func refresh(snapshot: Dictionary) -> void:
 		_with_age = not age.get("last", false)
 		_arrange()
 	_line = "Everything is researched" if shown.is_empty() and not _with_age and not upgrades.is_empty() and bool(is_visible_in_tree()) else ""
+
+
+## The cards lie on a sheet that slides: the whole bar takes the finger.
+func _touch_rects() -> Array[Rect2]:
+	return [Rect2(Vector2.ZERO, size)]
 
 
 func line_text() -> String:

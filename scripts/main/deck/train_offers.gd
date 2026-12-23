@@ -4,7 +4,7 @@ extends RefCounted
 ## types, so the bar and a tap always agree.
 ##
 ## An offer: type, kind (its building), state, producer (free first), wait,
-## queued, progress (of the next one, -1 without), cost, missing, age, site.
+## queued, progress (of the next one, -1 without), cost, missing, site.
 
 ## In the order they are checked. AGE: not yet possible. NO_TOWN: a Villager without a
 ## Town Center. BUILD: its building is missing. COMING: that is on its way.
@@ -78,7 +78,7 @@ static func can_buy(offer: Dictionary) -> bool:
 
 static func _blank(type: int, kind: int) -> Dictionary:
 	return {"type": type, "kind": kind, "state": State.READY, "producer": null, "wait": INF, "queued": 0, "progress": -1.0,
-		"cost": {}, "missing": {}, "age": 0, "site": null, "stands": false}
+		"cost": {}, "missing": {}, "site": null, "stands": false}
 
 
 static func _count(offer: Dictionary, building: BuildingBase, times: Dictionary[int, float]) -> void:
@@ -111,7 +111,6 @@ static func _judge(offer: Dictionary, asked: Array) -> void:
 			offer["state"] = State.NO_TOWN
 		elif GameManager.get_player_age(0) < needed:
 			offer["state"] = State.AGE
-			offer["age"] = needed
 		else:
 			offer["state"] = State.BUILD
 			offer["cost"] = BuildingData.get_building_cost(offer["kind"], 0)
