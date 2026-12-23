@@ -348,8 +348,6 @@ func restore_context(main: Node, data: Dictionary) -> void:
 	main._update_fog_entity_visibility()
 	main._refresh_sacred_site_status()
 	main.hud.refresh_match_state()
-	main._refresh_hud_resources(0)
-	main._update_population_display()
 	_references.clear()
 
 static func _bounded(value: Variant, depth: int = 0) -> bool:

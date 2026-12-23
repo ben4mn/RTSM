@@ -37,8 +37,8 @@ func refresh(snapshot: Dictionary) -> void:
 	for bar: String in ["train", "build"]:
 		cards[StringName("pad:" + bar)].fresh = (snapshot.get(bar, {}) as Dictionary).get("news", false)
 	var back: DeckCard = cards[&"pad:back"]
-	back.visible = deck.bar_name != &"" or bool(snapshot.get("placing", false)) or int(picked.get("count", 0)) > 0
-	var says: String = "Close" if deck.bar_name != &"" else ("Cancel" if snapshot.get("placing", false) else "Unpick")
+	back.visible = deck.bar_name != &"" or int(picked.get("count", 0)) > 0
+	var says: String = "Close" if deck.bar_name != &"" else "Unpick"
 	if says != back.caption:
 		# A tap meant for Close or Cancel must not unpick.
 		back.caption = says

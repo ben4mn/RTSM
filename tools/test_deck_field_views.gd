@@ -36,15 +36,9 @@ func _test_sorting() -> void:
 		["The Wolf makes a last charge", NoticeRules.To.LANE, "The Wolf makes a last charge"],
 		["Lost: House", NoticeRules.To.LANE, "House lost"],
 		["Town Bell active · use All clear", NoticeRules.To.LINE, "Tap Back to work first"],
-		["Tap: move · Hold: waypoint", NoticeRules.To.DROP, ""],
-		["Gold mine low · Tap to view next mine", NoticeRules.To.LANE, "Gold mine nearly empty"],
 		["Need 30 more wood", NoticeRules.To.LINE, "Need 30 more wood"],
 		["Order not sent · check connection", NoticeRules.To.LINE, "Order not sent. Check connection"],
-		["3 room left · tap: House", NoticeRules.To.DROP, ""],
-		["Housed · tap: House", NoticeRules.To.DROP, ""],
-		["Back to work · 3 · tap", NoticeRules.To.DROP, ""],
 		["Castle Age is the final age. Siege breaks bases; holding Sacred wins.", NoticeRules.To.DROP, ""],
-		["House placed · undo", NoticeRules.To.DROP, ""],
 	]:
 		var said: Dictionary = NoticeRules.sort(row[0])
 		_expect(said["to"] == row[1] and (row[2] == "" or said["text"] == row[2]), "%s became %s" % [row[0], said])

@@ -18,12 +18,13 @@ static func install(match_main: Node) -> void:
 	var horn: Control = (load("res://scripts/ui/war_horn.gd") as GDScript).new()
 	horn.name = "WarHorn"
 	horn.main = match_main
-	match_main.add_child(horn)
+	match_main.hud.deck.panel(ControlDeck.MINIMAP_AREA).add_child(horn)
 	match_main.ai_controller.ai_war_horn.connect(horn.sound)
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
 
 
@@ -33,12 +34,7 @@ func sound(from: Vector2) -> void:
 	_origin = home
 	_direction = (from - home).normalized()
 	_until = GameManager.game_time + SHOW_SECONDS
-	if main.hud.deck != null:
-		var minimap: FieldMinimap = main.hud.deck.panel(ControlDeck.MINIMAP_AREA)
-		if get_parent() != minimap:
-			reparent(minimap, false)
-			set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		visible = true
+	visible = true
 	AudioManager.play_ui("war_horn")
 	main.hud.show_notification("War horn from the %s" % compass_name(_direction), KingdomTheme.AMBER, 6.0)
 

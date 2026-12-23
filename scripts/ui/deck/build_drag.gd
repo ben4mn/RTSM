@@ -37,33 +37,10 @@ func _init(for_sites: BuildSites = null) -> void:
 	sites = for_sites
 
 
-func _input(_event: InputEvent) -> void:
-	pass
-
-
-func _unhandled_input(_event: InputEvent) -> void:
-	pass
-
-
-func _suspend_conflicting_world_input() -> void:
-	pass
-
-
-func _restore_conflicting_world_input() -> void:
-	pass
-
-
-func _find_initial_preview_position(center_world: Vector2) -> Vector2:
-	return center_world
-
-
 func show_type(type: int) -> void:
 	hide_ghost()
-	_uses_touch_input = true
 	start_placement(type, 0)
 	z_index = LAYER
-	set_process_input(false)
-	set_process_unhandled_input(false)
 	_armed_edges.clear()
 
 
@@ -113,8 +90,8 @@ func flash(type: int, point: Vector2, reach: int) -> void:
 	_flash_left = FLASH_SECONDS
 
 
-func _refresh_preview_state(force_signal: bool = false) -> void:
-	super(force_signal)
+func _refresh_preview_state() -> void:
+	super()
 	fits = is_valid_placement
 	reason = "" if fits else sites.explain(get_invalid_reason(), current_building_type, tile)
 	# The limit on Town Centers and a pointless Trade Post are no matter of ground.
