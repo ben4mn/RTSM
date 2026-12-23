@@ -29,6 +29,8 @@ const CAMP_TILES := 6
 ## A Camp is worth a tap from here on, and glows from the second number on.
 const CAMP_HELPS := 0.85
 const CAMP_GLOWS := 0.667
+## It glows only when it saves this many tiles too: a third of a short walk is little.
+const CAMP_SAVES := 4.0
 ## Shorter walks than this many tiles need no Camp.
 const CAMP_MIN_WALK := 5.0
 ## Trees with less than this for each cutter are nearly gone.
@@ -413,7 +415,7 @@ func _plan_beside(crew: Dictionary, spot: Vector2i, old: float) -> Dictionary:
 	var walk: float = way_length(steps)
 	if steps.is_empty() or walk > old * CAMP_HELPS:
 		return {}
-	return {"crew": crew["crew"], "resource": crew["resource"], "tile": tile, "old": old, "new": walk, "glows": walk <= old * CAMP_GLOWS}
+	return {"crew": crew["crew"], "resource": crew["resource"], "tile": tile, "old": old, "new": walk, "glows": walk <= old * CAMP_GLOWS and old - walk >= CAMP_SAVES}
 
 
 ## The legal place nearest to the worked tile that shuts nothing in.
