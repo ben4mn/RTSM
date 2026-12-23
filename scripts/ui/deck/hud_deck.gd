@@ -49,6 +49,12 @@ static func arrange(hud: CanvasLayer, deck: ControlDeck) -> void:
 	var sacred: Control = hud.get("_sacred_site_panel")
 	if is_instance_valid(sacred):
 		_put(sacred, geo["sacred"])
+		(hud.get("_sacred_site_button") as Button).icon = null
+		var label: Label = hud.get("_sacred_site_label")
+		label.offset_left = 2.0
+		label.offset_right = -2.0
+		label.clip_text = true
+		label.add_theme_font_size_override("font_size", 11)
 
 
 ## Where notices, guidance and raid cards go, as the safe rectangle the old

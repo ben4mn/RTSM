@@ -326,7 +326,8 @@ func snapshot() -> Dictionary:
 			"repeat": (card as PlacementGhostCard).is_repeat_visible()}
 	var deck: ControlDeck = match_scene.hud.get("deck") as ControlDeck
 	if deck != null:
-		state["deck"] = {"bar": String(deck.bar_name), "line": deck.line_shown(), "undo": deck.undo.newest_label(), "cards": deck.describe()}
+		state["deck"] = {"bar": String(deck.bar_name), "line": deck.line_shown(), "undo": deck.undo.newest_label(),
+			"screen": [deck.size.x, deck.size.y], "cards": deck.describe()}
 	if GameManager.current_state == GameManager.GameState.GAME_OVER:
 		state["result"] = {"winner": winner, "reason": str(match_scene.get("_victory_reason"))}
 	return state

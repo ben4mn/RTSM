@@ -151,6 +151,7 @@ func _run() -> void:
 	GameManager.hold_shortcuts_enabled = true
 
 	_test_undo()
+	_test_own_panel()
 	if _failures.is_empty():
 		print("[PASS] deck_cards")
 	for failure: String in _failures:
@@ -170,6 +171,30 @@ func _test_undo() -> void:
 	_expect(stack.size() == 5 and stack.pop() == "b" and stack.newest_label() == "n4", "a key keeps one entry")
 	stack.tick(8.1)
 	_expect(stack.size() == 0 and stack.pop() == "", "time runs out")
+
+
+## What every builder does: a panel and an area of their own, without a match.
+func _test_own_panel() -> void:
+	var deck := ControlDeck.new()
+	add_child(deck)
+	deck.apply_layout(Rect2(0, 0, 844, 390))
+	var bell := DeckPanel.new()
+	deck.add_panel(&"bell", bell)
+	bell.add_card(&"bell:ring", {"hold": DeckCard.Hold.CONFIRM, "look": DeckCard.Look.GOLD})
+	bell.place(deck.geometry["charge"])
+	bell.cards[&"bell:ring"].place(deck.geometry["charge"])
+	var heard: Array = []
+	deck.register_handler(&"bell", func(id: StringName, args: Dictionary) -> void: heard.append([id, args["kind"]]))
+	deck.refresh({})
+	deck.card(&"bell:ring").press(&"confirm")
+	_expect(heard == [[&"bell:ring", &"confirm"]], "the handler of a new area heard %s" % [heard])
+	_expect(deck.owns_point((deck.geometry["charge"] as Rect2).get_center()), "a new panel must own its place")
+	var rows: Array = deck.describe().filter(func(row: Dictionary) -> bool: return row["id"] == "bell:ring")
+	_expect(rows.size() == 1 and rows[0]["state"]["look"] == "gold", "the card list must have the new card: %s" % [rows])
+	deck.open_bar(&"train")
+	deck.say("Hello")
+	_expect(deck.line_shown() == "Hello" and deck.back() and deck.bar_name == &"" and not deck.back(), "a bar, a sentence and back")
+	deck.free()
 
 
 func _card(id: StringName, left: float, state: Dictionary) -> void:
