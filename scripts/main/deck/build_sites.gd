@@ -30,10 +30,13 @@ const CAMP_GLOWS := 0.667
 ## Shorter walks than this many tiles need no Camp.
 const CAMP_MIN_WALK := 5.0
 ## Trees with less than this for each cutter are nearly gone.
-const WOOD_LOW := 45
-const GROVE_TILES := 4.0
-## New trees must hold this much for each cutter to be worth the move.
-const GROVE_WOOD := 120
+const WOOD_LOW := 30
+const GROVE_TILES := 5.0
+const GROVE_TRIES := 40
+## New trees must hold this much for each cutter to be worth the move, and no
+## more than the second number for a big crew. One tree holds about 24.
+const GROVE_WOOD := 60
+const GROVE_ENOUGH := 400
 const TILE_WALK := 35.8
 
 var _main: Node2D
@@ -80,9 +83,9 @@ func explain(reason: String, type: int, tile: Vector2i) -> String:
 			return "Too close to the water"
 		"Animal in the way":
 			return "An animal is in the way"
-		"Leave a 1-tile path", "Overlaps building":
-			var near: BuildingBase = _own_building_at(Rect2i(tile, footprint_of(type)).grow(BuildingData.BUILDING_CLEARANCE_TILES))
-			return "Too close to your %s" % BuildingData.get_building_name(near.building_type) if near != null else "A building is in the way"
+	var near: BuildingBase = _own_building_at(Rect2i(tile, footprint_of(type)).grow(BuildingData.BUILDING_CLEARANCE_TILES))
+	if near != null:
+		return "Too close to your %s" % BuildingData.get_building_name(near.building_type)
 	return _what_blocks(Rect2i(tile, footprint_of(type)))
 
 
@@ -421,7 +424,7 @@ func camp_place(spot: Vector2i) -> Vector2i:
 # --- The next trees ---
 
 func _plan_move(crew: Dictionary) -> Dictionary:
-	var need: int = GROVE_WOOD * (crew["crew"] as Array).size()
+	var need: int = mini(GROVE_WOOD * (crew["crew"] as Array).size(), GROVE_ENOUGH)
 	var here: Vector2i = crew["spot"]
 	var grove: Vector2i = _next_grove(here, _trees_in_sight(), need)
 	if grove != NONE:
@@ -466,19 +469,19 @@ func _wood_near(spot: Vector2i, reach: float) -> int:
 func _next_grove(here: Vector2i, trees: Dictionary, need: int) -> Vector2i:
 	var tiles: Array = trees.keys()
 	tiles.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - here).length_squared() < (b - here).length_squared())
-	var tried: Array[Vector2i] = []
+	var tried: int = 0
 	for tile: Vector2i in tiles:
-		if Vector2(tile - here).length() <= CREW_TILES or tried.any(func(other: Vector2i) -> bool: return Vector2(other - tile).length() < GROVE_TILES):
+		if Vector2(tile - here).length() <= CREW_TILES:
 			continue
-		tried.append(tile)
+		tried += 1
+		if tried > GROVE_TRIES:
+			break
 		var sum: int = 0
 		for other: Vector2i in tiles:
-			if Vector2(other - tile).length() <= GROVE_TILES:
+			if (other - tile).length_squared() <= GROVE_TILES * GROVE_TILES:
 				sum += trees[other]
 		if sum >= need and _map.pathfinding.region_of(tile) == _map.pathfinding.region_of(here):
 			return tile
-		if tried.size() >= 8:
-			break
 	return NONE
 
 

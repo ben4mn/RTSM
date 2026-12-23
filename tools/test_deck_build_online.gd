@@ -1,0 +1,173 @@
+extends "res://tools/deck_fixture.gd"
+## Building online: the packets the deck sends through a real socket are run
+## by the server's own code. The map shows a new site only after that.
+
+const NETWORK := preload("res://scripts/network/network_match.gd")
+const B := BuildingData.BuildingType
+
+var _orders: BuildOrders
+var _server: Node
+var _far: WebSocketPeer
+var _answers: Array[String] = []
+
+
+func run_cases() -> void:
+	case_name = "deck_build_online"
+	await resize(Vector2i(844, 390))
+	await step(1.0)
+	_orders = main.deck_orders.handlers[&"build"]
+	GameManager.players[0].age = 3
+	_server = NETWORK.new()
+	main.add_child(_server)
+	_server.set_process(false)
+	_server.set_physics_process(false)
+	NetworkSession.set_process(false)
+	NetworkSession.online = true
+	NetworkSession.server_mode = true
+	_server.setup(main)
+	_server._register_server_entities()
+	NetworkSession.server_mode = false
+	NetworkSession.state = "playing"
+	await _connect()
+	expect(NetworkSession._socket.get_ready_state() == WebSocketPeer.STATE_OPEN, "no connection for the test")
+	await _taps()
+	await _by_hand()
+	await _camp()
+	await _wood()
+	NetworkSession._socket.close()
+	NetworkSession._socket = null
+	NetworkSession.state = "offline"
+	NetworkSession.online = false
+
+
+## Only the server's units move, so time runs with the network off.
+func step(seconds: float) -> void:
+	var was: bool = NetworkSession.online
+	NetworkSession.online = false
+	await super(seconds)
+	NetworkSession.online = was
+
+
+func _connect() -> void:
+	var listener := TCPServer.new()
+	var port: int = 0
+	for candidate: int in range(47211, 47311):
+		if listener.listen(candidate, "127.0.0.1") == OK:
+			port = candidate
+			break
+	var near := WebSocketPeer.new()
+	near.connect_to_url("ws://127.0.0.1:%d" % port)
+	NetworkSession._socket = near
+	for turn: int in 600:
+		near.poll()
+		if _far == null and listener.is_connection_available():
+			_far = WebSocketPeer.new()
+			_far.accept_stream(listener.take_connection())
+		if _far != null:
+			_far.poll()
+		if near.get_ready_state() == WebSocketPeer.STATE_OPEN:
+			break
+		await get_tree().process_frame
+	listener.stop()
+
+
+## Runs what arrived as the server would; the number of packets.
+func _serve() -> int:
+	for turn: int in 6:
+		NetworkSession._socket.poll()
+		_far.poll()
+		await get_tree().process_frame
+	var count: int = 0
+	NetworkSession.server_mode = true
+	while _far.get_available_packet_count() > 0:
+		count += 1
+		_answers.append(_server.execute_command(0, JSON.parse_string(_far.get_packet().get_string_from_utf8())))
+	_server._register_server_entities()
+	NetworkSession.server_mode = false
+	return count
+
+
+func _count() -> int:
+	return main._player_buildings[0].size()
+
+
+func _all_accepted(what: String) -> void:
+	expect(_answers.all(func(answer: String) -> bool: return answer.is_empty()), "%s: the server says %s" % [what, _answers])
+	_answers.clear()
+
+
+func _taps() -> void:
+	deck.open_bar(&"build")
+	await wait(0.25)
+	var before: int = _count()
+	# Two Houses before the server has answered must not ask for one place.
+	tap(&"build:house")
+	tap(&"build:house")
+	tap(&"build:barracks")
+	expect(_count() == before, "a client may not build by itself")
+	expect(await _serve() == 3, "three taps did not send three orders")
+	_all_accepted("three taps")
+	expect(_count() == before + 3, "%d of 3 sites" % (_count() - before))
+	expect(deck.undo.size() == 0, "the server cannot take a site back, so Undo must not show")
+	var builders: Dictionary = {}
+	for worker: Villager in own_villagers():
+		if worker.build_target != null:
+			builders[worker.build_target] = true
+	expect(builders.size() == 3, "%d sites have a builder" % builders.size())
+	for building: BuildingBase in main._player_buildings[0]:
+		if building.state == BuildingBase.State.CONSTRUCTING:
+			building.complete_instantly()
+	await step(0.5)
+
+
+func _by_hand() -> void:
+	var before: int = _count()
+	await wait(BuildOrders.PENDING_MSEC / 1000.0)
+	await look_at_place(tc.global_position)
+	tap(&"build:watch_tower")
+	var spot := Vector2.INF
+	for y: int in range(140, 300, 14):
+		for x: int in range(160, 600, 14):
+			var world: Vector2 = get_viewport().get_canvas_transform().affine_inverse() * Vector2(x, y)
+			if spot == Vector2.INF and _orders.sites.is_legal(B.WATCH_TOWER, _orders.sites.tile_around(B.WATCH_TOWER, world)):
+				spot = Vector2(x, y)
+	tap_at(spot)
+	expect(await _serve() == 1, "the Tower was not sent: %s" % deck.line_shown())
+	_all_accepted("a Tower")
+	expect(_count() == before + 1, "no Tower")
+
+
+func _camp() -> void:
+	# On the server the crew cuts far from home; its replica looks the same.
+	var tree: ResourceNode = null
+	for spot: Vector2i in map.resource_nodes:
+		var source: ResourceNode = map.resource_nodes[spot] as ResourceNode
+		if source != null and source.resource_type == "wood" and (tree == null or (spot - tc_tile() - Vector2i(2, -18)).length_squared() < (tree.tile_position - tc_tile() - Vector2i(2, -18)).length_squared()):
+			tree = source
+	for worker: Villager in own_villagers():
+		worker.command_stop()
+		worker.global_position = map.tile_to_world(tree.tile_position + Vector2i(0, 1))
+	await step(1.0)
+	for worker: Villager in own_villagers():
+		worker.command_gather(tree)
+	await step(0.5)
+	_orders._plan_until = 0
+	main.deck_orders.refresh()
+	expect(_orders._plan.get("kind") == "beside", "no Camp for the far crew online: %s" % _orders._plan)
+	var before: int = _count()
+	tap(&"build:camp")
+	expect(await _serve() >= 1, "the Camp was not sent: %s" % deck.line_shown())
+	_all_accepted("a Camp")
+	expect(_count() == before + 1 and main._player_buildings[0].back().building_type == B.RESOURCE_CAMP, "no Camp")
+	# Trees out of sight: online the player drags.
+	_orders._plan = {"kind": "walk"}
+	expect(_orders._walk.is_empty(), "a crew walks ahead online")
+
+
+func _wood() -> void:
+	var wood: int = ResourceManager.get_resource(0, "wood")
+	tap(&"build:buy_wood")
+	expect(ResourceManager.get_resource(0, "wood") == wood, "a client may not trade by itself")
+	expect(await _serve() == 1, "the trade was not sent: %s" % deck.line_shown())
+	_all_accepted("Buy wood")
+	expect(ResourceManager.get_resource(0, "wood") == wood + 80, "no wood was bought")

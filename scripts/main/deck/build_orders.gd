@@ -226,6 +226,7 @@ func _light(id: StringName) -> void:
 	_put_down()
 	_lit = id
 	_line = "%s: now tap the map" % _name(BuildBar.type_of(id))
+	deck.say("", 0.0)
 	(deck.panel(&"build") as DeckBar).alone = id
 	main.game_map.selection_mgr.deck_tap = _place_by_tap
 
@@ -283,6 +284,7 @@ func _begin_drag(id: StringName) -> void:
 	_left_bar = false
 	(deck.panel(&"build") as DeckBar).alone = id
 	ghost.show_type(type)
+	deck.say("", 0.0)
 
 
 func _move_drag(id: StringName, args: Dictionary) -> void:
