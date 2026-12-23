@@ -1,0 +1,247 @@
+extends RefCounted
+## One army with a horn (Medium and Hard). An attack gathers on its route, out
+## of the target owner's sight, and sets off so that slow and fast soldiers land
+## together. The controller keeps owning the wave: `_attack_wave_units` holds
+## the members during the muster as well as during the attack.
+
+const PLANNER := preload("res://scripts/main/group_order_planner.gd")
+
+enum Phase { NONE, GATHER, MARCH }
+
+## The horn sounds this long before the first soldiers reach the target.
+const WARNING_SECONDS: float = 10.0
+## Smaller parties are harassment and come unannounced.
+const HORN_MIN_SIZE: int = 4
+const GATHERED_SHARE: float = 0.85
+const GATHER_RADIUS: float = 240.0
+const GATHER_GRACE_SECONDS: float = 8.0
+## Siege is slow: the rest waits for it, but not for longer than this.
+const LATECOMER_SECONDS: float = 45.0
+const CONTACT_RADIUS: float = 420.0
+## A wave turns home when what it can see near it is this much stronger, or
+## when it is down to LOSS_SHARE of what set off and still the weaker side.
+const OUTMATCHED_RATIO: float = 1.5
+const LOSS_SHARE: float = 0.4
+## Fresh soldiers join a fight at the Sacred Site in groups of this size.
+const JOIN_GROUP: int = 4
+const JOIN_DISTANCE: float = 520.0
+
+var phase: Phase = Phase.NONE
+var stage: Vector2 = Vector2.ZERO
+var target: Vector2 = Vector2.ZERO
+var deadline: float = 0.0
+var horn_at: float = INF
+var leave_at: Dictionary = {}  # unit instance id -> game time
+var departed_size: int = 0
+var ai: AIController
+
+
+func _init(controller: AIController) -> void:
+	ai = controller
+
+
+func enabled() -> bool:
+	## Easy keeps its own small, slow waves. Fixtures without a real map have
+	## no routes to gather on.
+	return ai.difficulty != AIController.Difficulty.EASY and ai.game_map != null and ai.game_map.has_method("get_navigation_world_path")
+
+
+func is_gathering() -> bool:
+	return phase == Phase.GATHER
+
+
+func cancel() -> void:
+	phase = Phase.NONE
+	leave_at.clear()
+	horn_at = INF
+	departed_size = 0
+
+
+## Take over a launch. Returns false when the attack should simply set off.
+func begin(units: Array, target_position: Vector2, target_node: Node) -> bool:
+	if not enabled() or units.is_empty():
+		return false
+	var route: PackedVector2Array = ai.game_map.get_navigation_world_path(ai._average_node_position(units), target_position, 64.0)
+	if route.size() < 2:
+		return false
+	cancel()
+	target = target_position
+	ai._begin_attack_wave(units, target_position, target_node)
+	var index: int = _stage_index(route)
+	if index <= 0:
+		_depart(ai._attack_wave_units.duplicate())
+		return true
+	stage = route[index]
+	phase = Phase.GATHER
+	var travel: Array[float] = []
+	var recipients: Array[UnitBase] = []
+	recipients.assign(ai._attack_wave_units)
+	for order: Dictionary in PLANNER.plan(ai.game_map, recipients, ai._world_to_tile(stage), ai._my_units, ai.player_id):
+		var unit: UnitBase = order.unit
+		var path: PackedVector2Array = order.path
+		if path.is_empty():
+			unit.command_attack_move(stage)
+		else:
+			unit.command_attack_move_path(path)
+		travel.append(_length(path, 0) / maxf(1.0, unit.speed))
+	travel.sort()
+	var usual: float = travel[travel.size() / 2] if not travel.is_empty() else 0.0
+	var longest: float = travel[-1] if not travel.is_empty() else 0.0
+	deadline = ai._game_time + minf(longest + GATHER_GRACE_SECONDS, usual + LATECOMER_SECONDS)
+	return true
+
+
+## The last point of the route that is far enough back for the warning and that
+## the target's owner cannot see. 0 when the army already stands closer.
+func _stage_index(route: PackedVector2Array) -> int:
+	var needed: float = 55.0 * WARNING_SECONDS
+	var length: float = 0.0
+	for index: int in range(route.size() - 1, 0, -1):
+		length += route[index].distance_to(route[index - 1])
+		if length >= needed and not _seen_by_enemy(route[index - 1]):
+			return index - 1
+	return 0
+
+
+func _seen_by_enemy(position: Vector2) -> bool:
+	# Look a little further out than the point itself: the army fills a circle.
+	for offset: Vector2 in [Vector2.ZERO, Vector2(96, 0), Vector2(-96, 0), Vector2(0, 64), Vector2(0, -64)]:
+		if ai.game_map.is_tile_visible_to_player(ai._world_to_tile(position + offset), ai.enemy_id):
+			return true
+	return false
+
+
+## Runs once per decision while a wave exists. True while it still gathers.
+func tick() -> bool:
+	if phase == Phase.GATHER:
+		_tick_gather()
+	if phase == Phase.MARCH:
+		_tick_march()
+	return phase == Phase.GATHER
+
+
+func _tick_gather() -> void:
+	var members: Array = ai._get_attack_wave_survivors()
+	if members.is_empty():
+		ai._clear_attack_wave()
+		return
+	var here: Array = members.filter(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(stage) <= GATHER_RADIUS)
+	var fighting: bool = here.any(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.ATTACKING)
+	if fighting and here.size() * 2 >= members.size() and _enemy_strength_near(stage) > OUTMATCHED_RATIO * ai._evaluate_units_strength(here):
+		retreat()
+		return
+	if here.size() >= ceili(float(members.size()) * GATHERED_SHARE) or ai._game_time >= deadline or (fighting and here.size() * 2 >= members.size()):
+		# Whoever is still far behind goes home: he belongs to the next army.
+		var ready: Array = members.filter(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(stage) <= GATHER_RADIUS * 1.6)
+		if ready.size() * 2 < members.size():
+			retreat()
+			return
+		for unit: UnitBase in members:
+			if unit not in ready:
+				unit.command_move(ai._staging_point)
+		_depart(ready)
+		return
+	for unit: UnitBase in members:
+		if unit.current_state == UnitBase.State.IDLE and unit not in here:
+			unit.command_attack_move(stage)
+
+
+func _depart(units: Array) -> void:
+	var node: Node = ai._get_attack_wave_target_node()
+	if ai._attack_wave_target_ref != null and ai._is_attack_wave_target_valid(node):
+		target = (node as Node2D).global_position
+	var travel: Dictionary = {}
+	var longest: float = 0.0
+	for unit: UnitBase in units:
+		var seconds: float = _length(ai.game_map.get_navigation_world_path(unit.global_position, target, 64.0), 0) / maxf(1.0, unit.speed)
+		travel[unit.get_instance_id()] = seconds
+		longest = maxf(longest, seconds)
+	leave_at.clear()
+	for id: int in travel:
+		leave_at[id] = ai._game_time + longest - float(travel[id])
+	horn_at = ai._game_time + longest - WARNING_SECONDS if units.size() >= HORN_MIN_SIZE else INF
+	departed_size = units.size()
+	phase = Phase.MARCH
+	ai._begin_attack_wave(units, target, node)
+	ai.ai_attack_launched.emit(units, target)
+	_tick_march()
+
+
+func _tick_march() -> void:
+	for unit: UnitBase in ai._get_attack_wave_survivors():
+		var id: int = unit.get_instance_id()
+		# Half a decision early is closer to the plan than half a decision late.
+		if leave_at.has(id) and ai._game_time + ai._decision_interval * 0.5 >= float(leave_at[id]):
+			leave_at.erase(id)
+			ai._issue_attack_orders([unit], ai._attack_wave_target_position)
+	if ai._game_time + ai._decision_interval * 0.5 >= horn_at:
+		horn_at = INF
+		ai.ai_war_horn.emit(ai._average_node_position(ai._get_attack_wave_survivors()))
+	if leave_at.is_empty() and horn_at == INF:
+		phase = Phase.NONE
+
+
+## True when the wave in the field should give up. Judged on the wave and the
+## enemies around it, never on soldiers who stayed at home.
+func is_losing() -> bool:
+	var wave: Array = ai._get_attack_wave_survivors()
+	if wave.is_empty():
+		return false
+	var own: float = ai._evaluate_units_strength(wave)
+	var enemy: float = _enemy_strength_near(ai._average_node_position(wave))
+	return enemy > own * OUTMATCHED_RATIO or (enemy > own and float(wave.size()) <= float(departed_size) * LOSS_SHARE)
+
+
+## Everyone breaks off in the same moment and gathers at the Town Center.
+func retreat() -> void:
+	var members: Array[UnitBase] = []
+	members.assign(ai._get_attack_wave_survivors())
+	ai._clear_attack_wave()
+	for order: Dictionary in PLANNER.plan(ai.game_map, members, ai._world_to_tile(home_point()), ai._my_units, ai.player_id):
+		if (order.path as PackedVector2Array).is_empty():
+			(order.unit as UnitBase).command_move(home_point())
+		else:
+			(order.unit as UnitBase).command_move_path(order.path)
+	ai._last_strategy_decision = "retreat"
+
+
+## In front of the Town Center, under its arrows.
+func home_point() -> Vector2:
+	return ai._base_position + (ai._staging_point - ai._base_position).normalized() * 96.0
+
+
+## Soldiers who are still far from the Sacred Site wait until a group of them
+## can go. `committed` are the ones already sent.
+func hold_back_latecomers(selected: Array, committed: Array, site: Vector2) -> Array:
+	if not enabled():
+		return selected
+	var late: Array = selected.filter(func(unit: UnitBase) -> bool: return unit not in committed and unit.global_position.distance_to(site) > JOIN_DISTANCE)
+	if late.size() >= mini(JOIN_GROUP, selected.size()):
+		return selected
+	return selected.filter(func(unit: UnitBase) -> bool: return unit not in late)
+
+
+func _enemy_strength_near(position: Vector2) -> float:
+	return ai._evaluate_units_strength(ai._get_visible_enemies().filter(func(enemy: UnitBase) -> bool:
+		return enemy.unit_type != UnitData.UnitType.VILLAGER and enemy.global_position.distance_to(position) <= CONTACT_RADIUS))
+
+
+static func _length(route: PackedVector2Array, from: int) -> float:
+	var length: float = 0.0
+	for index: int in range(from + 1, route.size()):
+		length += route[index].distance_to(route[index - 1])
+	return length
+
+
+func capture() -> Dictionary:
+	return {"phase": phase, "stage": stage, "target": target, "deadline": deadline, "horn_at": horn_at, "leave_at": leave_at.duplicate(), "departed_size": departed_size}
+
+
+func restore(saved: Dictionary) -> void:
+	phase = int(saved.get("phase", Phase.NONE)) as Phase
+	stage = saved.get("stage", Vector2.ZERO)
+	target = saved.get("target", Vector2.ZERO)
+	deadline = float(saved.get("deadline", 0.0))
+	horn_at = float(saved.get("horn_at", INF))
+	leave_at = saved.get("leave_at", {})
+	departed_size = int(saved.get("departed_size", 0))

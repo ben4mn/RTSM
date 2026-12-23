@@ -9,6 +9,7 @@ extends Node
 ## the other seats, for seat-fairness checks.
 
 const DEV_HOOKS := preload("res://scripts/managers/dev_hooks.gd")
+const WAVE_TRACKER := preload("res://tools/attack_wave_tracker.gd")
 const SAMPLE_SECONDS: float = 60.0
 const FLOAT_SAMPLE_SECONDS: float = 5.0
 
@@ -67,6 +68,10 @@ func _run() -> void:
 	match_scene.add_child(hooks)
 	hooks.bind(match_scene)
 	hooks.watch_ai(bot, 0)
+	var tracker := WAVE_TRACKER.new()
+	match_scene.add_child(tracker)
+	tracker.watch(bot)
+	tracker.watch(match_scene.ai_controller)
 	var spawn: Vector2i = game_map.map_generator.spawn_positions[0]
 	bot.start_ai(spawn, game_map.tile_to_world(spawn))
 	var started_usec: int = Time.get_ticks_usec()
@@ -103,7 +108,7 @@ func _run() -> void:
 		"speedup": snappedf(GameManager.game_time / maxf(0.001, wall_seconds), 0.1),
 		"first_combat_time": final.first_combat_time, "first_building_lost_time": final.first_building_lost_time,
 		"players": players, "timeline": timeline, "sacred_events": sacred_events, "sacred_final": final.get("sacred_site", {}),
-		"events": hooks.events,
+		"events": hooks.events, "waves": tracker.rows(),
 	}
 	var file: FileAccess = FileAccess.open(str(options["output"]), FileAccess.WRITE)
 	if file != null:

@@ -146,6 +146,7 @@ def aggregate(matches: list[dict]) -> dict:
     for match in decided:
         for player in match['players']:
             plays_by_civ[player['civ']] = plays_by_civ.get(player['civ'], 0) + 1
+    waves = [wave for match in matches for wave in match.get('waves', []) if wave['size'] >= 4]
     wins_by_level: dict = {}
     for match in decided:
         levels = [match.get('difficulty'), match.get('difficulty_seat1', match.get('difficulty'))]
@@ -174,6 +175,12 @@ def aggregate(matches: list[dict]) -> dict:
         'units_trained': totals('trained'), 'units_lost': totals('lost'),
         'buildings_built': totals('buildings_built'), 'buildings_lost': totals('buildings_lost'),
         'attacks_launched_per_player': mean([player['totals']['attacks_launched'] for player in players]),
+        'first_wave_seconds': spread([min((w['t'] for w in match.get('waves', []) if w['player'] == slot and w['size'] >= 4), default=None) for match in matches for slot in (0, 1)]),
+        'wave_size': spread([wave['size'] for wave in waves]),
+        'wave_reached': spread([wave['reached'] for wave in waves]),
+        'wave_together': spread([wave['together'] for wave in waves if wave['reached']]),
+        'wave_together_share': spread([round(100 * wave['together'] / wave['size']) for wave in waves if wave['reached']]),
+        'wave_first_arrival_after': spread([wave['first_arrival_after'] for wave in waves]),
         'by_minute_per_player': per_minute,
     }
 

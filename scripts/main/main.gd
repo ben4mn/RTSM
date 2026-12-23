@@ -3262,6 +3262,8 @@ func _register_match_extensions() -> void:
 	EmergencyLevy.install(self)
 	FoundationRescue.install(self)
 	TouchEconomy.install(self)  # H: back to work, housing warning, TC idle mark, farm ring
+	preload("res://scripts/ai/rival_state.gd").install(self)
+	preload("res://scripts/ui/war_horn.gd").install(self)
 
 
 func _on_building_action_requested(building: Node2D, action_id: String) -> void:

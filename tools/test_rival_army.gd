@@ -1,0 +1,102 @@
+extends "res://tools/rival_fixture.gd"
+## One army with a horn: it gathers out of sight, warns the player about ten
+## seconds ahead, lands together, and breaks off together when it is losing.
+
+const INF_ := UnitData.UnitType.INFANTRY
+const ARCHER := UnitData.UnitType.ARCHER
+const CAVALRY := UnitData.UnitType.CAVALRY
+const SIEGE := UnitData.UnitType.SIEGE
+
+
+func run_cases() -> void:
+	case_name = "rival_army"
+	take_over(AIController.Difficulty.MEDIUM, 400.0)
+	await _check_attack()
+	await _check_small_party()
+	await _check_losing()
+	await _check_shrine_squad()
+	_check_easy()
+
+
+func _check_attack() -> void:
+	var army: Array[UnitBase] = rival_units([INF_, INF_, INF_, INF_, ARCHER, ARCHER, ARCHER, CAVALRY, CAVALRY, CAVALRY, SIEGE])
+	# Two of them start on the far side of the base, as fresh recruits do.
+	army.append_array(rival_units([INF_, INF_], Vector2i(7, -6)))
+	var target: Vector2 = map.tile_to_world(tc_tile() + Vector2i(4, -8))
+	expect(ai._muster.begin(army, target, null), "a Medium attack gathers first")
+	expect(ai._muster.is_gathering() and launches.is_empty(), "nobody has set off for the target yet")
+	expect(not map.is_tile_visible_to_player(map.world_to_tile(ai._muster.stage), 0), "the gathering place is out of the player's sight")
+	var seen_while_gathering: Array[int] = [0]
+	var arrivals: Dictionary = {}
+	var watch := func() -> void:
+		for unit: UnitBase in army:
+			if ai._muster.is_gathering() and map.is_entity_visible_to_player(unit, 0):
+				seen_while_gathering[0] += 1
+			if unit.global_position.distance_to(target) < 200.0 and not arrivals.has(unit):
+				arrivals[unit] = GameManager.game_time
+	await drive(ai._check_attack_or_defend, func() -> bool: return arrivals.size() >= army.size() - 1, 200.0, watch)
+	expect(seen_while_gathering[0] == 0, "the player sees nothing before the army sets off")
+	expect(launches.size() == 1 and horns.size() == 1, "one launch and one horn (%d, %d)" % [launches.size(), horns.size()])
+	if launches.is_empty() or horns.is_empty() or arrivals.is_empty():
+		return
+	var first: float = arrivals.values().min()
+	expect(first - horns[0] >= 6.0 and first - horns[0] <= 13.0, "the horn comes about ten seconds ahead (%.1f)" % (first - horns[0]))
+	var together: int = arrivals.values().filter(func(at: float) -> bool: return at - first <= 6.0).size()
+	expect(together >= ceili(launches[0].units.size() * 0.8), "the army lands together (%d of %d within 6 s)" % [together, launches[0].units.size()])
+	var line: Node = main.hud.minimap_rect.get_node_or_null("WarHorn")
+	expect(line != null and line.compass_name(Vector2(1, -1)) == "north-east" and line.compass_name(Vector2(-1, 0)) == "west", "directions read as on the minimap")
+	expect(Rect2(Vector2.ZERO, main.hud.minimap_rect.size).has_point(line.edge_point()), "the mark stays on the minimap")
+	await clear_soldiers()
+
+
+func _check_small_party() -> void:
+	var riders: Array[UnitBase] = rival_units([CAVALRY, CAVALRY, CAVALRY])
+	expect(ai._muster.begin(riders, map.tile_to_world(tc_tile() + Vector2i(4, -8)), null), "a small party still rides together")
+	await drive(ai._check_attack_or_defend, func() -> bool: return not launches.is_empty() and ai._muster.phase == ai._muster.Phase.NONE, 120.0)
+	expect(launches.size() == 1 and horns.is_empty(), "three riders come without a horn")
+	await clear_soldiers()
+
+
+func _check_losing() -> void:
+	var army: Array[UnitBase] = rival_units([INF_, INF_, INF_, INF_, INF_, INF_])
+	var field: Vector2i = Vector2i(40, 46)
+	for index: int in army.size():
+		army[index].global_position = map.tile_to_world(free_tile(field, index))
+	ai._begin_attack_wave(army, map.tile_to_world(tc_tile()), null)
+	ai._muster.departed_size = army.size()
+	for index: int in 12:
+		spawn_at(CAVALRY, 0, free_tile(field + Vector2i(-2, 2), index)).process_mode = Node.PROCESS_MODE_DISABLED
+	await step(0.5)
+	expect(ai._muster.is_losing(), "six Warriors facing twelve Horsemen are losing")
+	ai._check_attack_or_defend()
+	var alive: Array = army.filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit.current_state != UnitBase.State.DEAD)
+	expect(not ai._attack_in_progress and alive.size() >= 5, "the attack is called off while most still live")
+	for unit: UnitBase in alive:
+		expect(unit.current_state == UnitBase.State.MOVING and not unit.attack_move and unit.move_target.distance_to(home.global_position) < 420.0, "everyone walks home at the same moment")
+	await clear_soldiers()
+
+
+func _check_shrine_squad() -> void:
+	ai._game_time = 60.0
+	ai._has_launched_field_attack = false
+	var soldiers: Array[UnitBase] = rival_units([INF_, INF_])
+	var shrine: Node2D = ai._shrine._pick_shrine()
+	var arrived: Array[float] = [-1.0]
+	await drive(ai._check_attack_or_defend, func() -> bool: return arrived[0] >= 0.0, 90.0, func() -> void:
+		if soldiers.all(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(shrine.global_position) < 90.0):
+			arrived[0] = ai._game_time)
+	expect(arrived[0] >= 100.0 and arrived[0] <= 125.0, "the first two soldiers stand at a shrine between 1:40 and 2:05 (%.0f)" % arrived[0])
+	kill(soldiers[0])
+	kill(soldiers[1])
+	var lone: Array[UnitBase] = rival_units([INF_])
+	ai._game_time = 200.0
+	ai._check_attack_or_defend()
+	expect(ai._shrine.units.is_empty() and lone[0] not in ai._shrine.units, "a lost squad is not replaced by one soldier")
+	await clear_soldiers()
+
+
+func _check_easy() -> void:
+	ai.difficulty = AIController.Difficulty.EASY
+	var army: Array[UnitBase] = rival_units([INF_, INF_, INF_, INF_, INF_])
+	expect(not ai._muster.begin(army, map.tile_to_world(tc_tile()), null) and not ai._attack_in_progress, "Easy attacks as it always did")
+	expect(not ai._raid_answer.enabled(), "Easy keeps its own raid behaviour")

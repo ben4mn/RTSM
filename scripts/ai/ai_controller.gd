@@ -10,11 +10,15 @@ extends Node
 
 const GROUP_ORDER_PLANNER := preload("res://scripts/main/group_order_planner.gd")
 const PENDING_ATTACK_MARCH := preload("res://scripts/main/pending_attack_march.gd")
+const ARMY_MUSTER := preload("res://scripts/ai/army_muster.gd")
+const RAID_ANSWER := preload("res://scripts/ai/raid_answer.gd")
+const SHRINE_SQUAD := preload("res://scripts/ai/shrine_squad.gd")
 
 signal ai_wants_to_build(building_type: int, tile_pos: Vector2i, is_rebuild: bool)
 signal ai_wants_to_train(building: Node, unit_type: int)
 signal ai_wants_to_age_up()
 signal ai_attack_launched(units: Array, target_pos: Vector2)
+signal ai_war_horn(from: Vector2)  # the army set off from here and is about ten seconds away
 
 # ── Difficulty ───────────────────────────────────────────────────────────
 enum Difficulty { EASY, MEDIUM, HARD }
@@ -49,10 +53,9 @@ var _staging_point: Vector2 = Vector2.ZERO
 var _attack_in_progress: bool = false
 var _has_launched_field_attack: bool = false
 var _attack_wave_units: Array = []
-## A small detachment that takes flank shrines for their gold.
-var _shrine_units: Array = []
-const SHRINE_START_SECONDS: Dictionary = {Difficulty.EASY: 600.0, Difficulty.MEDIUM: 180.0, Difficulty.HARD: 120.0}
-const SHRINE_SQUAD_SIZE: Dictionary = {Difficulty.EASY: 2, Difficulty.MEDIUM: 3, Difficulty.HARD: 3}
+var _muster := ARMY_MUSTER.new(self)
+var _raid_answer := RAID_ANSWER.new(self)
+var _shrine := SHRINE_SQUAD.new(self)
 var _attack_wave_target_position: Vector2 = Vector2(-1, -1)
 var _attack_wave_target_ref: WeakRef = null
 var _attack_wave_best_distance: float = INF
@@ -467,6 +470,8 @@ func start_ai(base_tile: Vector2i, base_world_pos: Vector2) -> void:
 	_boar_party_assembling = false
 	_raid_units.clear()
 	_last_raid_time = -INF
+	_raid_answer = RAID_ANSWER.new(self)
+	_shrine = SHRINE_SQUAD.new(self)
 	_feudal_paid_farm_foundations = 0
 	_feudal_paid_farm_foundation_ids.clear()
 	_build_site_search_cursors.clear()
@@ -535,6 +540,7 @@ func register_unit(unit: Node) -> void:
 		_my_units.append(unit)
 		if unit is UnitBase and unit.unit_type in [UnitData.UnitType.INFANTRY, UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY]:
 			_military_role_last_fielded[unit.unit_type] = _game_time
+		_raid_answer.watch(unit)
 		if unit.has_signal("unit_died"):
 			unit.unit_died.connect(_on_unit_died)
 		if unit.has_signal("resource_deposited"):
@@ -754,22 +760,29 @@ func _on_decision_tick() -> void:
 	_cleanup_references()
 	_update_enemy_memory()
 
+	var soldiers_first: bool = _raid_answer.tick()
 	# Update game phase
 	_update_ai_state()
 	_update_pressure_state()
+	_is_under_pressure = _is_under_pressure or soldiers_first
 	_update_age_up_reserve()
 	if _feudal_reached_at < 0.0 and GameManager.get_player_age(player_id) >= 2:
 		_feudal_reached_at = _game_time
 	_prefer_town_centers = _compute_prefers_town_center_targets()
 
 	# Run decision tree in priority order
-	_check_villager_production()
-	_check_age_up()
+	if soldiers_first:
+		_saving_for_age_up = false
+		_check_military_production()
+	else:
+		_check_villager_production()
+		_check_age_up()
 	var rebuilding: bool = _check_rebuilding()
 	if not rebuilding:
 		_check_house_need()
-		_check_trade_economy()
-		_check_building_construction()
+		if not soldiers_first:
+			_check_trade_economy()
+			_check_building_construction()
 	_check_farm_reseeds()  # Round 2 E: finite Farms
 	_check_boar_hunt()  # Round 2 E: Hard lures, Medium hunts with four, Easy skips
 	# Construction transactions need an IDLE/GATHERING builder at synchronous
@@ -778,7 +791,8 @@ func _on_decision_tick() -> void:
 	_rebalance_gathering_villagers()
 	_assign_idle_villagers()
 	_check_repairs()  # Round 2 D1 (garrison.gd)
-	_check_military_production()
+	if not soldiers_first:
+		_check_military_production()
 	_check_research()
 	_check_scouting()
 	_micro_damaged_units()
@@ -1878,6 +1892,8 @@ func _check_military_production() -> void:
 	var queued_scouts: int = _count_queued_unit(UnitData.UnitType.SCOUT)
 	if not _uses_compact_population_policy() and _game_time - _last_scout_order_time < SCOUT_REPLACEMENT_SECONDS:
 		scout_target = 0  # Round 2 E: a lost scout is not replaced in a loop.
+	if _raid_answer.rearming:
+		scout_target = 0
 	if living_scouts + queued_scouts < scout_target:
 		var tc: Node = _find_trainable_building_of_type(BuildingData.BuildingType.TOWN_CENTER)
 		if tc:
@@ -3272,6 +3288,8 @@ func _assign_objective_force(
 			selected.append(candidate)
 			if candidate.unit_type != UnitData.UnitType.SCOUT:
 				fighter_room -= 1
+	if share_large_contest:
+		selected = _muster.hold_back_latecomers(selected, _objective_units, sacred_site.global_position)
 	selected = _ensure_standard_sacred_guard(selected, all_military, reserve, sacred_site, desired_force)
 	_objective_units = selected
 	var easy_guard := _uses_easy_site_squads() and int(sacred_site.get("owning_player")) == player_id
@@ -3868,14 +3886,19 @@ func _check_attack_or_defend() -> void:
 	var defense_threats: Array = _find_defense_threats()
 	# Round 2 E2: a raid that the soldiers already at home can answer does not
 	# recall a field army (a lone rider used to pull 30 soldiers back home).
+	if _raid_answer.try_strike(defense_threats):
+		return
 	var home_defenders: Array = []
-	if not _uses_compact_population_policy() and (_attack_in_progress or not _objective_units.is_empty()):
-		home_defenders = _get_fighting_units().filter(func(unit: Variant) -> bool: return unit not in _attack_wave_units and unit not in _objective_units)
-	var local_defense: bool = not home_defenders.is_empty() and _evaluate_units_strength(home_defenders) >= 1.5 * _evaluate_units_strength(defense_threats)
+	var army_away: bool = _attack_in_progress or not _objective_units.is_empty()
+	if not _uses_compact_population_policy() and (army_away or not _shrine.units.is_empty()):
+		home_defenders = _get_fighting_units().filter(func(unit: Variant) -> bool: return unit not in _attack_wave_units and unit not in _objective_units and unit not in _shrine.units)
+	var local_defense: bool = _raid_answer.striking or (not home_defenders.is_empty() and _evaluate_units_strength(home_defenders) >= 1.5 * _evaluate_units_strength(defense_threats))
 	if not defense_threats.is_empty():
 		if local_defense:
 			_rally_defense(defense_threats, home_defenders)
 			_last_strategy_decision = "local_defense"
+			if not army_away:
+				return
 		else:
 			_clear_attack_wave()
 			_release_objective_units()
@@ -3908,12 +3931,13 @@ func _check_attack_or_defend() -> void:
 	if _check_sacred_site_strategy():
 		return
 
+	_shrine.tick()
 	# Objective guards and a small home reserve are deliberately omitted from
 	# ordinary raids. Difficulty changes cadence and commitment, not resources.
 	var reserve: Array = _get_base_reserve_units(_get_military_units())
 	_rally_base_reserve(reserve)
 	var military: Array = _get_field_military(reserve)
-	military = _check_shrine_strategy(military)
+	military = _shrine.take_from(military)
 	if _uses_easy_learning_policy():
 		# Keep the already assigned squad coherent. Reserves must not join merely
 		# because the battlefield or a retreating defender came into sight.
@@ -3927,9 +3951,16 @@ func _check_attack_or_defend() -> void:
 	var visible_enemy_strength: float = _evaluate_enemy_visible_strength()
 
 	if _attack_in_progress:
+		if _muster.tick():
+			_last_strategy_decision = "gather_army"
+			return
 		if not _refresh_attack_wave_lifecycle():
 			# Ended waves get one decision interval to settle before the same
 			# survivors (or a replacement army) can launch again.
+			return
+		if _muster.enabled():
+			if _muster.is_losing():
+				_muster.retreat()
 			return
 		# Check if we should retreat
 		var outmatched: bool = visible_enemy_strength > own_strength * 1.2 and visible_enemy_strength > 180.0
@@ -4008,7 +4039,7 @@ func _check_attack_or_defend() -> void:
 				if _healing_ids.has(unit.get_instance_id()) and unit.hp >= unit.max_hp * HEAL_JOIN_RATIO:
 					_healing_ids.erase(unit.get_instance_id())
 					military.append(unit)
-			military = military.filter(func(unit: Variant) -> bool: return unit not in _shrine_units)
+			military = military.filter(func(unit: Variant) -> bool: return unit not in _shrine.units)
 			if difficulty == Difficulty.EASY:
 				# K: small waves that grow slowly; the rest of the army stays home.
 				military = military.slice(0, _get_easy_wave_size())
@@ -4023,8 +4054,9 @@ func _check_attack_or_defend() -> void:
 		if not target_selection.is_empty():
 			var target: Vector2 = target_selection.get("position", Vector2(-1, -1))
 			var target_node: Node = target_selection.get("node") as Node
-			_send_attack(military, target)
-			_begin_attack_wave(military, target, target_node)
+			if not _muster.begin(military, target, target_node):
+				_send_attack(military, target)
+				_begin_attack_wave(military, target, target_node)
 			_last_strategy_decision = "full_attack"
 		return
 
@@ -4332,6 +4364,7 @@ func _clear_attack_wave() -> void:
 	_attack_wave_best_distance = INF
 	_attack_wave_best_target_hp = INF
 	_attack_wave_last_progress_time = _game_time
+	_muster.cancel()
 
 
 func _is_base_under_attack() -> bool:
@@ -4340,6 +4373,7 @@ func _is_base_under_attack() -> bool:
 
 func _find_defense_threats() -> Array:
 	var anchors: Array[Vector2] = [_base_position]
+	anchors.append_array(_raid_answer.anchors())
 	for building in _my_buildings:
 		if not is_instance_valid(building) or not (building is BuildingBase):
 			continue
@@ -4400,12 +4434,17 @@ func _rally_defense(threats: Array = [], defenders: Variant = null) -> void:
 	# should reach Archers while spear infantry meet cavalry, rather than all roles
 	# cycling through the same list without regard to their paid counter purpose.
 	var target_allocations: Dictionary = {}
+	var holding: bool = _raid_answer.should_hold(threats, military)
 	for i in military.size():
 		var unit: UnitBase = military[i]
+		if holding:
+			_move_to_assembly_slot(unit, _muster.home_point(), 130.0)
+			continue
 		var target_enemy: UnitBase = _choose_counter_target(unit, threats, target_allocations)
 		if is_instance_valid(target_enemy) and not (unit.current_state == UnitBase.State.ATTACKING and unit.attack_target == target_enemy):
 			unit.command_attack(target_enemy)
-	_ring_bell_if_outmatched(threats, military)  # Round 2 D1 (garrison.gd)
+	if not _raid_answer.raise_militia(threats, military) and _raid_answer.may_ring():
+		_ring_bell_if_outmatched(threats, military)  # Round 2 D1 (garrison.gd)
 
 	# Evacuate villagers actually exposed to the remembered threat, including
 	# gatherers; limiting this by proximity avoids idling the whole economy.
@@ -4557,7 +4596,7 @@ func _get_base_reserve_units(military: Array) -> Array:
 		return []
 	var candidates: Array = []
 	for unit in military:
-		if not is_instance_valid(unit) or unit in _objective_units:
+		if not is_instance_valid(unit) or unit in _objective_units or unit in _shrine.units:
 			continue
 		if _uses_large_army_objective_policy() and unit in _attack_wave_units:
 			continue
@@ -4612,47 +4651,6 @@ func _send_attack(units: Array, target: Vector2) -> void:
 	# Retarget/objective refreshes do not pass this seam or re-form a token.
 	PENDING_ATTACK_MARCH.watch_compact_waves(units, target, player_id)
 	ai_attack_launched.emit(units, target)
-
-
-## Keeps up to SHRINE_SQUAD_SIZE idle field soldiers on the nearest shrine the
-## AI does not own (the rival's first). Returns the field army without them.
-func _check_shrine_strategy(military: Array) -> Array:
-	_shrine_units = _shrine_units.filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit in military)
-	var target: Node2D = _pick_shrine_target()
-	if target == null or _game_time < float(SHRINE_START_SECONDS.get(difficulty, 180.0)):
-		_shrine_units.clear()
-		return military
-	var wanted: int = int(SHRINE_SQUAD_SIZE.get(difficulty, 3))
-	for unit: Variant in _get_idle_units_from(military):
-		if _shrine_units.size() >= wanted:
-			break
-		if unit not in _shrine_units and unit not in _attack_wave_units:
-			_shrine_units.append(unit)
-	var destination: Vector2 = target.global_position
-	var to_send: Array = _shrine_units.filter(func(unit: Variant) -> bool:
-		return (unit as UnitBase).current_state == UnitBase.State.IDLE and (unit as Node2D).global_position.distance_to(destination) > 40.0)
-	if not to_send.is_empty():
-		_issue_attack_orders(to_send, destination)
-		_last_strategy_decision = "shrine"
-	return military.filter(func(unit: Variant) -> bool: return unit not in _shrine_units)
-
-
-func _pick_shrine_target() -> Node2D:
-	if game_map == null or not ("shrines" in game_map):
-		return null
-	var best: Node2D = null
-	var best_score: float = INF
-	for shrine: Node2D in game_map.shrines:
-		if not is_instance_valid(shrine) or int(shrine.get("owning_player")) == player_id:
-			continue
-		# The rival's shrine pays them; taking it back outranks a neutral one.
-		var score: float = shrine.global_position.distance_to(_base_position)
-		if int(shrine.get("owning_player")) >= 0:
-			score *= 0.6
-		if score < best_score:
-			best_score = score
-			best = shrine
-	return best
 
 
 func _issue_attack_orders(units: Array, target: Vector2) -> void:
