@@ -56,13 +56,13 @@ func run_cases() -> void:
 	_hints.refresh()
 	_check_line("Gold mine low · Send 2 idle to next mine")
 	expect(not view.call() and not main._placement_active, "the old view offer cannot send a crew")
-	_lane.set_hints_held(true)
 	map.selection_mgr.select_single(workers[0])
 	_hints.refresh()
-	expect(_lane.is_hint_waiting("Gold mine low · Send 1 idle to next mine"), "exclude the selected miner while the offer waits")
-	# Selecting our first unit also queues the one-time movement tutorial.
-	# Retire just that hint so the replacement must survive the held lane.
+	# On the old interface the first unit picked also brings a one-time lesson.
+	# The offer, now without the picked miner, must outlive a held lane.
 	_lane.dismiss(main.hud.MOVEMENT_CONTROLS_HINT)
+	_lane.set_hints_held(true)
+	expect(_lane.is_hint_waiting("Gold mine low · Send 1 idle to next mine"), "exclude the selected miner while the offer waits")
 	_lane.set_hints_held(false)
 	_check_line("Gold mine low · Send 1 idle to next mine")
 	if _lane.visible_count() == 0:
