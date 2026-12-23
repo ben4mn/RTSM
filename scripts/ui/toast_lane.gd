@@ -18,6 +18,8 @@ extends VBoxContainer
 ## that has appeared once is not brought back after being pushed aside.
 ## Once a tappable hint is fully visible, routine feedback waits briefly so
 ## the player has time to read it and reach the target. Urgent alerts still win.
+## While the player watches a fight (`hold_for_fight`) every hint waits, except
+## one pushed with `in_fight`. That wait does not count against its lifetime.
 ##
 ## Children are PanelContainers whose first child is the message Label.
 
@@ -43,6 +45,8 @@ var _pending: Array[Dictionary] = []
 ## Contextual hints waiting for the channel, oldest first.
 var _waiting_hints: Array[Dictionary] = []
 var _hints_held: bool = false
+## When the fight on the screen began to hold hints back, or -1.
+var _fight_since: int = -1
 var _lane_width: float = MAX_WIDTH
 var _retired_targets: Dictionary[Rect2, int] = {}
 
@@ -62,12 +66,12 @@ func _init() -> void:
 ## `hint` (or a valid `keep_while`) marks a contextual hint: see the class note.
 ## Providing `tap_started` reserves the contact on press and runs `action` only
 ## on a matching, uncanceled release inside the pill. Other offers act on press.
-func push(text: String, color: Color = Color.WHITE, duration: float = 3.5, action: Callable = Callable(), priority: int = -1, keep_while: Callable = Callable(), hint: bool = false, tap_started: Callable = Callable()) -> void:
+func push(text: String, color: Color = Color.WHITE, duration: float = 3.5, action: Callable = Callable(), priority: int = -1, keep_while: Callable = Callable(), hint: bool = false, tap_started: Callable = Callable(), in_fight: bool = false) -> void:
 	if text.is_empty():
 		return
 	if priority < 0:
 		priority = Priority.HIGH if action.is_valid() or duration > 3.75 else Priority.NORMAL
-	var entry: Dictionary = {"text": text, "color": color, "duration": maxf(0.05, duration), "action": action, "priority": priority, "queued_msec": Time.get_ticks_msec(), "keep_while": keep_while, "hint": hint or keep_while.is_valid(), "tap_started": tap_started}
+	var entry: Dictionary = {"text": text, "color": color, "duration": maxf(0.05, duration), "action": action, "priority": priority, "queued_msec": Time.get_ticks_msec(), "keep_while": keep_while, "hint": hint or keep_while.is_valid(), "tap_started": tap_started, "in_fight": in_fight}
 	for pill: PanelContainer in _live_pills():
 		if str(pill.get_meta("toast_text", "")) == text:
 			_restart(pill, entry)
@@ -80,7 +84,7 @@ func push(text: String, color: Color = Color.WHITE, duration: float = 3.5, actio
 		for index: int in range(_waiting_hints.size() - 1, -1, -1):
 			if str(_waiting_hints[index].text) == text:
 				_waiting_hints.remove_at(index)
-		if _hints_held or not live.is_empty():
+		if _is_held(entry) or not live.is_empty():
 			_waiting_hints.append(entry)
 			return
 		_show(entry)
@@ -197,7 +201,29 @@ func set_hints_held(held: bool) -> void:
 
 
 func are_hints_held() -> bool:
-	return _hints_held
+	return _hints_held or _fight_since >= 0
+
+
+func hold_for_fight(held: bool) -> void:
+	var now: int = Time.get_ticks_msec()
+	if held == (_fight_since >= 0):
+		return
+	if held:
+		_fight_since = now
+		for pill: PanelContainer in _live_pills():
+			if bool(pill.get_meta("toast_hint", false)) and not bool((pill.get_meta("toast_entry") as Dictionary).in_fight):
+				# A tip nobody had time to read gets its turn after the fight.
+				_park_hint(pill, now - int(pill.get_meta("toast_shown_msec")) < MIN_READ_MSEC)
+				_retire(pill)
+		return
+	for entry: Dictionary in _waiting_hints:
+		entry.queued_msec += now - maxi(_fight_since, int(entry.queued_msec))
+	_fight_since = -1
+	_promote()
+
+
+func _is_held(entry: Dictionary) -> bool:
+	return _hints_held or (_fight_since >= 0 and not bool(entry.in_fight))
 
 
 ## Whether a contextual hint with this text is waiting for the channel.
@@ -457,11 +483,11 @@ func _expire(pill: PanelContainer) -> void:
 ## guided step) waits to come back if it still applies; a tapped or expired one
 ## does not. A plain tip has had its turn once it appeared: it never returns,
 ## so each tip shows at most once.
-func _park_hint(pill: PanelContainer) -> void:
+func _park_hint(pill: PanelContainer, unread: bool = false) -> void:
 	if not bool(pill.get_meta("toast_hint", false)) or bool(pill.get_meta("toast_answered", false)):
 		return
 	var keep: Variant = pill.get_meta("toast_keep_while", Callable())
-	if not (keep is Callable and (keep as Callable).is_valid()):
+	if not unread and not (keep is Callable and (keep as Callable).is_valid()):
 		return
 	var entry: Dictionary = (pill.get_meta("toast_entry", {}) as Dictionary).duplicate()
 	if entry.is_empty():
@@ -487,9 +513,11 @@ func _promote() -> void:
 	var now: int = Time.get_ticks_msec()
 	var best: int = -1
 	for index: int in range(_waiting_hints.size() - 1, -1, -1):
-		if not _hint_still_applies(_waiting_hints[index], now):
+		if not _is_held(_waiting_hints[index]) and not _hint_still_applies(_waiting_hints[index], now):
 			_waiting_hints.remove_at(index)
 	for index: int in _waiting_hints.size():
+		if _is_held(_waiting_hints[index]):
+			continue
 		if best < 0 or int(_waiting_hints[index].priority) > int(_waiting_hints[best].priority):
 			best = index
 	if best >= 0:

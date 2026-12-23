@@ -111,6 +111,9 @@ const MATCH_ENDING := preload("res://scripts/main/match_ending.gd")
 const MATCH_STORY := preload("res://scripts/main/match_story.gd")
 const SOLO_RECORDS := preload("res://scripts/managers/solo_records.gd")
 var _match_story: Node = null
+const FIGHT_REPORT := preload("res://scripts/main/fight_report.gd")
+## Null on a match server, which has nobody to tell.
+var _fight_report: Node = null
 var _fallen_town_center: BuildingBase = null
 # Set only on the fresh Main instance created from a solo result.
 var _rematch_settings: Dictionary = {}
@@ -729,7 +732,7 @@ func _set_guided_stage(new_stage: GuidedOpeningStage) -> void:
 			hud.set_guided_military_shortcuts_visible(false)
 			hud.set_pending_military_shortcut(false)
 			_clear_guidance_state()
-			hud.show_notification(
+			hud.show_hint(
 				"Opening complete. Tap for optional army, counter, recovery and Sacred lessons. Also available in Pause.",
 				Color(0.68, 0.86, 1.0),
 				12.0,
@@ -1791,6 +1794,7 @@ func _spawn_unit(
 	# Track unit death.
 	unit.unit_died.connect(_on_unit_died.bind(player_id))
 	unit.attack_landed.connect(_on_unit_attack_landed)
+	unit.damage_received.connect(_on_unit_damaged)
 
 	# Under-attack detection for player units.
 	if player_id == 0:
@@ -1809,6 +1813,11 @@ func _spawn_unit(
 	return unit
 
 
+func _on_unit_damaged(unit: UnitBase, _hp_loss: float) -> void:
+	if _fight_report != null:
+		_fight_report.note_hit(unit)
+
+
 func _on_unit_attack_landed(attacker: UnitBase, defender: UnitBase, hp_loss: float, _counter_bonus: float) -> void:
 	# Only real lethal impacts observed by the victim's side become a lesson.
 	# A final score or a hidden enemy never supplies a guessed killer.
@@ -1818,6 +1827,8 @@ func _on_unit_attack_landed(attacker: UnitBase, defender: UnitBase, hp_loss: flo
 		return
 	if attacker.player_owner not in [0, 1] or defender.player_owner not in [0, 1]:
 		return
+	if _fight_report != null:
+		_fight_report.note_kill(attacker, defender)
 	if attacker.unit_type not in BATTLE_RECEIPTS_SCRIPT.CORE_TYPES or defender.unit_type not in BATTLE_RECEIPTS_SCRIPT.CORE_TYPES:
 		return
 	var observed: bool = is_instance_valid(game_map) and game_map.is_entity_visible_to_player(attacker, defender.player_owner)
@@ -2060,6 +2071,8 @@ func _on_unit_died(unit: UnitBase, player_id: int) -> void:
 	var enemy_id: int = 1 if player_id == 0 else 0
 	_stats[enemy_id]["units_killed"] += 1
 	_match_story.record_death(unit, player_id)
+	if _fight_report != null:
+		_fight_report.note_death(unit)
 	if player_id == 0:
 		if unit.get("wildlife_hit") == true:
 			if hud != null:
@@ -2204,7 +2217,7 @@ func _on_building_constructed(building: BuildingBase, player_id: int) -> void:
 		if building.building_type == BuildingData.BuildingType.HOUSE and not _milestone_first_house:
 			_milestone_first_house = true
 			if not hud.is_guidance_on_screen():
-				hud.show_notification("Milestone: First House complete.", KingdomTheme.PARCHMENT)
+				hud.show_hint("Milestone: First House complete.")
 		if building.building_type in [
 			BuildingData.BuildingType.BARRACKS,
 			BuildingData.BuildingType.ARCHERY_RANGE,
@@ -3283,6 +3296,8 @@ func _register_match_extensions() -> void:
 	EmergencyLevy.install(self)
 	FoundationRescue.install(self)
 	_match_story = MATCH_STORY.install(self)
+	if not NetworkSession.server_mode:
+		_fight_report = FIGHT_REPORT.install(self)
 	TouchEconomy.install(self)  # H: back to work, housing warning, TC idle mark, farm ring
 
 
@@ -3855,13 +3870,13 @@ func _announce_age_reached(player_id: int, new_age: int) -> void:
 	_update_population_display()
 	if new_age == GameManager.MAX_AGE:
 		var final_age_copy: String = "%s is the final age. Siege breaks bases; guard Sacred with a fighter to win." if GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD else "%s is the final age. Siege breaks bases; holding Sacred wins."
-		hud.show_notification(final_age_copy % age_name, Color(1.0, 0.85, 0.2), 8.0)
+		hud.show_hint(final_age_copy % age_name, Color(1.0, 0.85, 0.2), 8.0)
 	if new_age >= 2 and not _milestone_first_age_up:
 		_milestone_first_age_up = true
 		# The age ceremony banner already marks this moment; a milestone toast
 		# would only repeat it.
 		if hud.get_node_or_null(ResearchEffects.AGE_CEREMONY_SCRIPT.NODE_NAME) == null and not hud.is_guidance_on_screen():
-			hud.show_notification("Milestone: First Age Up reached.", Color(1.0, 0.9, 0.45))
+			hud.show_hint("Milestone: First Age Up reached.", Color(1.0, 0.9, 0.45))
 	_update_progression_hint()
 
 

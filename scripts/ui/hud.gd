@@ -239,6 +239,7 @@ var _queue_navigation_revision: int = 0
 # Notification feed
 var _notification_container: ToastLane = null
 const COUNTER_WAIT_MSEC := 5000
+var _watching_fight := false
 var _counter_loss_peak: int = -1
 var _counter_roles_seen: Array[int] = []
 var _counter_offer: Dictionary = {}
@@ -2842,7 +2843,7 @@ func _refresh_progression_hint_visibility() -> void:
 		return
 	# Keep the current lesson while management owns the screen. Closing a card
 	# restores the latest instruction without advancing or dismissing the guide.
-	var show_hint: bool = not _progression_hint_label.text.is_empty() and _ui_modal_state == UIModalState.NONE and _secondary_surface == SecondarySurface.NONE
+	var show_hint: bool = not _progression_hint_label.text.is_empty() and _ui_modal_state == UIModalState.NONE and _secondary_surface == SecondarySurface.NONE and (not _watching_fight or _area_selection_armed)
 	if _progression_hint_panel.visible != show_hint:
 		_progression_hint_panel.visible = show_hint
 		_queue_mobile_layout_refresh()
@@ -5168,14 +5169,15 @@ func _create_notification_feed() -> void:
 	_worker_undo_button.hide()
 
 
-func show_notification(text: String, color: Color = Color.WHITE, duration: float = NOTIFICATION_DURATION, action: Callable = Callable(), priority: int = -1, keep_while: Callable = Callable()) -> void:
+func show_notification(text: String, color: Color = Color.WHITE, duration: float = NOTIFICATION_DURATION, action: Callable = Callable(), priority: int = -1, keep_while: Callable = Callable(), in_fight: bool = false) -> void:
 	## `priority` is a ToastLane.Priority; -1 infers it (tappable or long-lived
 	## messages are HIGH). The lane shows at most two and queues the rest.
 	## I2: `keep_while` (optional) keeps the toast after `duration` for as long
 	## as it returns true (bounded by ToastLane.KEEP_MAX_SECONDS).
+	## `in_fight`: an offer that also shows while the player watches a fight.
 	if _notification_container == null:
 		return
-	_notification_container.push(text, color, duration, action, priority, keep_while)
+	_notification_container.push(text, color, duration, action, priority, keep_while, false, Callable(), in_fight)
 	_refresh_notification_visibility()
 
 
@@ -5222,6 +5224,9 @@ func update_battle_lesson(lesson: Dictionary) -> void:
 	if not _counter_offer.text.is_empty():
 		if not _notification_container.is_showing(_counter_offer.text) or (_counter_offer.recruit and not _strategy_overview.has_field_producer(role)):
 			_retire_counter_offer()
+		return
+	if _watching_fight:
+		_counter_offer.until = now + COUNTER_WAIT_MSEC
 		return
 	if now > _counter_offer.until:
 		_retire_counter_offer()
@@ -5282,6 +5287,17 @@ func _refresh_notification_visibility() -> void:
 	if not _counter_offer.is_empty() and not _counter_offer.text.is_empty():
 		if not _counter_field_available() or (_counter_offer.recruit and _secondary_surface == SecondarySurface.RECRUIT):
 			_retire_counter_offer()
+
+
+## While you watch your soldiers fight, tips, lessons and offers wait.
+func set_watching_fight(watching: bool) -> void:
+	if watching == _watching_fight:
+		return
+	_watching_fight = watching
+	# The guided step outranks hints, so it returns first.
+	_refresh_progression_hint_visibility()
+	if _notification_container != null:
+		_notification_container.hold_for_fight(watching)
 
 
 ## True while the guided lesson banner is showing its instruction.

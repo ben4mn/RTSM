@@ -229,7 +229,9 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		GameManager.player_modifiers[0] = {}
 		GameManager.import_legacy_upgrades(0, snapshot.get("upgrades", {}))
 	GameManager.researched_upgrades[0] = snapshot.get("research", [])
+	var kills_before: int = int(main._stats[0].get("units_killed", 0))
 	main._stats[0] = snapshot.get("stats", main._stats[0])
+	var fight_report: Node = main.get("_fight_report")
 	# These are only this recipient's observed losses. No opponent receipt or
 	# hidden attacker identity crosses the authority boundary.
 	main._battle_receipts.apply_local_summary(snapshot.get("battle", {}))
@@ -328,6 +330,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		if was_present and float(actor.hp) < float(node.hp) and node.is_visible_in_tree():
 			if node is UnitBase:
 				(node as UnitBase).present_hit(float(node.hp) - float(actor.hp))
+				if fight_report != null:
+					fight_report.note_hit(node)
 			else:
 				BattleFX.building_damaged(node as BuildingBase, float(node.hp) - float(actor.hp))
 			if not GameManager.reduced_flashes:
@@ -344,7 +348,11 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			game_map.remember_visible_building(node)
 	for id: int in entities.keys():
 		if not seen.has(id):
+			if fight_report != null and is_instance_valid(entities[id]) and entities[id] is UnitBase:
+				fight_report.note_vanished(entities[id])
 			_remove_replica(id)
+	if fight_report != null:
+		fight_report.settle_vanished(int(main._stats[0].get("units_killed", 0)) - kills_before)
 	# Cumulative observations survive skipped/coalesced snapshots. They only
 	# create inert memory art, never live actors or targetable resources.
 	var memories: Dictionary = snapshot.get("memories", {})
