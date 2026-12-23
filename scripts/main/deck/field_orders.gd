@@ -18,6 +18,8 @@ const LEAN := 140.0
 ## A longer step than this between two looks is a loaded match: what is new in
 ## it is no news.
 const JUMP_SECONDS := 3.0
+## One short buzz for a new raid you do not see.
+const BUZZ_MSEC := 80
 
 var notices := NoticeRules.new()
 
@@ -94,7 +96,10 @@ func tick() -> void:
 	var enemies: Array[UnitBase] = _armed_enemies()
 	# What a thumb already presses keeps its meaning until it lifts.
 	if not deck.card(&"field:raid").is_held():
+		var before: String = _raid.get("key", "")
 		_raid = _find_raid(enemies)
+		if not _raid.is_empty() and _raid["key"] != before and (OS.has_feature("mobile") or OS.has_feature("web")):
+			Input.vibrate_handheld(BUZZ_MSEC)
 		if not _raid.is_empty():
 			notices.note_shown(_raid["key"])
 	if not deck.card(&"field:bell").is_held():

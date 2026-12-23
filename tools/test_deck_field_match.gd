@@ -198,8 +198,8 @@ func _test_site_wakes() -> void:
 	_tap(&"field:sacred")
 	_expect(_shows(site.global_position) and _map.selection_mgr.selected == before, "the chip does not show the site")
 	field.notices = NoticeRules.new()
-	GameManager.game_time = site.victory_wake_time - 0.2
-	await _wait(1.0)
+	GameManager.game_time = site.victory_wake_time - 1.0
+	await _wait(1.8)
 	_expect(_card(&"news:first").caption.begins_with("Sacred Site is awake"), "nobody says that the site is awake: %s" % _card(&"news:first").caption)
 
 
