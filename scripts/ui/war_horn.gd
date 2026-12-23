@@ -24,7 +24,7 @@ static func install(match_main: Node) -> void:
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	visible = false
 
 
@@ -69,7 +69,7 @@ func _draw() -> void:
 	var tip: Vector2 = edge_point()
 	var side: Vector2 = _direction.orthogonal() * 7.0 * pulse
 	# An arrowhead pointing into the map, the way the army is coming.
-	var arrow := PackedVector2Array([tip - _direction * 13.0 * pulse, tip + side, tip - side])
+	var arrow := PackedVector2Array([tip - _direction * 18.0 * pulse, tip + side, tip - _direction * 5.0 * pulse, tip - side])
 	draw_colored_polygon(arrow, KingdomTheme.RUST)
 	arrow.append(arrow[0])
 	draw_polyline(arrow, KingdomTheme.PARCHMENT, 1.5, true)

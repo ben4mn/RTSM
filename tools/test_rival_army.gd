@@ -51,7 +51,9 @@ func _check_attack() -> void:
 	expect(together >= ceili(launches[0].units.size() * 0.8), "the army lands together (%d of %d within 6 s)" % [together, launches[0].units.size()])
 	var line: Node = main.hud.minimap_rect.get_node_or_null("WarHorn")
 	expect(line != null and line.compass_name(Vector2(1, -1)) == "north-east" and line.compass_name(Vector2(-1, 0)) == "west", "directions read as on the minimap")
-	expect(Rect2(Vector2.ZERO, main.hud.minimap_rect.size).has_point(line.edge_point()), "the mark stays on the minimap")
+	var rect: Vector2 = main.hud.minimap_rect.size
+	var mark: Vector2 = line.edge_point()
+	expect(mark.x > rect.x * 0.5 and mark.x <= rect.x and mark.y >= 0.0 and mark.y < rect.y * 0.5 and (rect.x - mark.x < 12.0 or mark.y < 12.0), "the mark is at the north-east edge of the minimap (%s of %s)" % [mark, rect])
 	await clear_soldiers()
 
 
