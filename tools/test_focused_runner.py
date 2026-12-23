@@ -156,7 +156,7 @@ class FocusedRunnerTests(unittest.TestCase):
                 "child=subprocess.Popen([sys.executable,'-c','import time; time.sleep(120)'])\n"
                 "Path(sys.argv[1]).write_text(str(child.pid))\n"
                 "print('owned child ready',flush=True)\ntime.sleep(120)\n",
-                encoding="utf-8", newline="\n",
+                encoding="utf-8",
             )
             sentinel = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
             child_pid = None

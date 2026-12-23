@@ -259,7 +259,7 @@ func _fill_front(stats: Dictionary, won: bool, decided: bool) -> void:
 		if not line.is_empty():
 			story_label.text = line
 		var game_time: String = str(stats.get("game_time", "00:00")).trim_prefix("0")
-		_add_fact(game_time, _record_note(stats.get("record", {})), bool(stats.get("record", {}).get("is_new", false)))
+		_add_fact(game_time, _record_note(stats.get("record", {}), int(stats.get("difficulty", 0))), bool(stats.get("record", {}).get("is_new", false)))
 		_add_fact("%d down, %d lost" % [int(stats.get("units_killed", 0)), int(stats.get("units_lost", 0))], "Units")
 		var best: Dictionary = stats.get("facts", {}).get("best_unit", {})
 		if not _online_result and not best.is_empty():
@@ -277,12 +277,12 @@ func _fill_front(stats: Dictionary, won: bool, decided: bool) -> void:
 				_debrief_label.text = "Next time: " + str(lesson["try"])
 
 
-func _record_note(record: Dictionary) -> String:
+func _record_note(record: Dictionary, difficulty: int) -> String:
 	if record.is_empty():
 		return "Match time"
 	if not record.is_new:
 		return "Best %s" % MATCH_STORY.clock(record.best)
-	return "New best" if float(record.previous) > 0.0 else "First win here"
+	return ("New best on %s" if float(record.previous) > 0.0 else "First win on %s") % DIFFICULTY_NAMES[clampi(difficulty, 0, HARDEST)]
 
 
 func _add_fact(value: String, note: String, bright: bool = false) -> void:

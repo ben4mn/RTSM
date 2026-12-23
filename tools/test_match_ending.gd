@@ -16,6 +16,7 @@ func _run() -> void:
 	AudioManager.set_all_enabled(false)
 	GameManager.guided_opening_enabled = false
 	GameManager.selected_map_seed = 101
+	GameManager.selected_difficulty = 1
 	GameManager.selected_civilization = CivilizationData.Civilization.VERDANT_LEAGUE
 	GameManager.selected_opponent_civilization = 2
 	await _town_center_win()
@@ -75,6 +76,9 @@ func _town_center_win() -> void:
 	_expect(_cards(main) == 1, "the ending finished twice")
 	var card: Node = main.get_node("GameOverScreen")
 	_expect(card.visible and card.result_label.text == "Victory" and card.rematch_button.visible, "the card is incomplete")
+	var record: Label = card.facts.get_child(0).get_child(1)
+	_expect(record.text.ends_with(" on Medium"), "the time does not name its difficulty: " + record.text)
+	_expect(card.harder_button.visible, "a Medium win has no harder rival")
 	Engine.time_scale = 1.0
 	await _close(main)
 
