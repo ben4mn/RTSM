@@ -50,13 +50,6 @@ func _test_minimap() -> void:
 	for turn: int in 20:
 		main.call("_update_minimap")
 	print("[METRIC] minimap update: %.2f ms" % (float(Time.get_ticks_usec() - started) / 20000.0))
-	# The old square map on the same data, for comparison.
-	_hud.set("deck", null)
-	started = Time.get_ticks_usec()
-	for turn: int in 20:
-		main.call("_update_minimap")
-	print("[METRIC] old minimap update: %.2f ms" % (float(Time.get_ticks_usec() - started) / 20000.0))
-	_hud.set("deck", deck)
 	remove([soldier])
 
 
