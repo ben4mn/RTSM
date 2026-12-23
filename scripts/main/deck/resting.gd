@@ -1,0 +1,159 @@
+class_name Resting
+extends Node
+## Hurt soldiers sent home to heal. While one rests, Army and the type buttons
+## leave him alone. Kept on this device only, by unit, and saved with the match.
+
+const HEALED_SHARE := 0.9
+const HOME_SECONDS := 45.0
+## An enemy fighter this near wakes him, once he has reached home.
+const DANGER_TILES := 8.0
+const TICK_SECONDS := 0.25
+## Stands still too far from the town to heal: he is sent closer this often.
+const NUDGE_SECONDS := 2.0
+const NUDGES := 4
+const SAVE_NAME := "resting"
+const MARK_NAME := "RestingMark"
+const MARK_SIZE := 13.0
+
+signal changed
+
+var main: Node2D
+## unit instance id -> {"unit": WeakRef, "home": WeakRef, "at_home": bool, "seconds": float, "nudges": int}
+var _rows: Dictionary[int, Dictionary] = {}
+var _elapsed: float = 0.0
+
+
+## Before a save is restored: a save without this part still loads.
+static func install(for_main: Node2D) -> void:
+	var resting := Resting.new()
+	resting.name = "Resting"
+	resting.main = for_main
+	for_main.add_child(resting)
+	for_main.ext.register_save(SAVE_NAME, resting._capture, func(_saved: Dictionary, _codec: RefCounted) -> void: pass, resting._finalize)
+
+
+func rest(unit: UnitBase, home: BuildingBase) -> void:
+	_rows[unit.get_instance_id()] = {"unit": weakref(unit), "home": weakref(home), "at_home": false, "seconds": 0.0, "nudges": 0}
+	_mark(unit)
+	changed.emit()
+
+
+func is_resting(unit: UnitBase) -> bool:
+	return _rows.has(unit.get_instance_id())
+
+
+func count() -> int:
+	return _rows.size()
+
+
+func wake(unit: UnitBase) -> void:
+	if _rows.has(unit.get_instance_id()):
+		_drop(unit.get_instance_id())
+		changed.emit()
+
+
+func _process(delta: float) -> void:
+	if _rows.is_empty() or GameManager.current_state != GameManager.GameState.PLAYING:
+		return
+	_elapsed += delta
+	if _elapsed >= TICK_SECONDS:
+		step(_elapsed)
+		_elapsed = 0.0
+
+
+## One look at everybody who rests, `seconds` of match time after the last.
+func step(seconds: float) -> void:
+	var before: int = _rows.size()
+	var enemies: Array[UnitBase] = []
+	for enemy: UnitBase in main.game_map.get_visible_enemy_units_for_player(0):
+		if is_instance_valid(enemy) and enemy.current_state != UnitBase.State.DEAD and enemy.damage > 0.0 and not enemy is Villager:
+			enemies.append(enemy)
+	for id: int in _rows.keys():
+		if _is_over(_rows[id], enemies, seconds):
+			_drop(id)
+	if _rows.size() != before:
+		changed.emit()
+
+
+func _is_over(row: Dictionary, enemies: Array[UnitBase], seconds: float) -> bool:
+	var unit: UnitBase = row["unit"].get_ref() as UnitBase
+	var home: BuildingBase = row["home"].get_ref() as BuildingBase
+	if unit == null or unit.current_state == UnitBase.State.DEAD or unit.hp >= unit.max_hp * HEALED_SHARE:
+		return true
+	if home == null or home.state != BuildingBase.State.ACTIVE or home.hp <= 0:
+		return true
+	if unit.current_state == UnitBase.State.GARRISONED:
+		return false
+	if Garrison.tile_distance(home, unit.global_position) <= Garrison.HOME_HEAL_RADIUS_TILES:
+		row["at_home"] = true
+	elif unit.current_state == UnitBase.State.IDLE and row["nudges"] < NUDGES:
+		row["wait"] = float(row.get("wait", 0.0)) + seconds
+		if row["wait"] >= NUDGE_SECONDS:
+			row["wait"] = 0.0
+			row["nudges"] += 1
+			_nudge(unit, home)
+	if not row["at_home"]:
+		return false
+	row["seconds"] += seconds
+	if row["seconds"] >= HOME_SECONDS:
+		return true
+	var tile := Vector2(main.game_map.world_to_tile(unit.global_position))
+	return enemies.any(func(enemy: UnitBase) -> bool:
+		return tile.distance_to(Vector2(main.game_map.world_to_tile(enemy.global_position))) <= DANGER_TILES)
+
+
+func _nudge(unit: UnitBase, home: BuildingBase) -> void:
+	var exit: Dictionary = main._resolve_production_egress(home)
+	if not exit["valid"]:
+		return
+	var place: Vector2 = main.game_map.tile_to_world(exit["tile"])
+	if NetworkSession.is_client():
+		main._dispatch_network_units("move", {"position": [place.x, place.y]}, [unit])
+	else:
+		unit.command_move(place)
+
+
+func _drop(id: int) -> void:
+	var unit: UnitBase = _rows[id]["unit"].get_ref() as UnitBase
+	_rows.erase(id)
+	if unit != null:
+		var mark: Node = unit.get_node_or_null(MARK_NAME)
+		if mark != null:
+			mark.queue_free()
+			mark.name = MARK_NAME + "Gone"
+
+
+func _mark(unit: UnitBase) -> void:
+	if unit.has_node(MARK_NAME):
+		return
+	var mark := Sprite2D.new()
+	mark.name = MARK_NAME
+	mark.texture = CommandIcons.get_icon("hurt")
+	mark.scale = Vector2.ONE * MARK_SIZE / mark.texture.get_width()
+	mark.position = Vector2(0, unit.get_health_bar_y() - MARK_SIZE * 0.75)
+	mark.z_as_relative = false
+	mark.z_index = UnitBase.HEALTH_BAR_Z
+	unit.add_child(mark)
+
+
+func _capture(codec: RefCounted) -> Dictionary:
+	var rows: Array = []
+	for row: Dictionary in _rows.values():
+		var unit: UnitBase = row["unit"].get_ref() as UnitBase
+		var home: BuildingBase = row["home"].get_ref() as BuildingBase
+		if unit != null and home != null and unit.current_state != UnitBase.State.DEAD:
+			rows.append({"unit": codec.encode(unit), "home": codec.encode(home), "at_home": row["at_home"], "seconds": row["seconds"]})
+	return {"rows": rows}
+
+
+func _finalize(saved: Dictionary, codec: RefCounted) -> void:
+	for entry: Variant in saved.get("rows", []):
+		if not entry is Dictionary:
+			continue
+		var unit: UnitBase = codec.decode(entry.get("unit")) as UnitBase
+		var home: BuildingBase = codec.decode(entry.get("home")) as BuildingBase
+		if unit == null or home == null:
+			continue
+		rest(unit, home)
+		_rows[unit.get_instance_id()]["at_home"] = bool(entry.get("at_home", false))
+		_rows[unit.get_instance_id()]["seconds"] = float(entry.get("seconds", 0.0))

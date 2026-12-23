@@ -134,6 +134,15 @@ func is_armed() -> bool:
 	return is_held() and hold == Hold.ONCE and _repeats > 0 and not _dragging
 
 
+## The hold of this press was already reported.
+func has_fired() -> bool:
+	return is_held() and _repeats > 0
+
+
+func is_dragging() -> bool:
+	return _dragging
+
+
 func hold_time() -> int:
 	return hold_msec if hold_msec > 0 else HOLD_MSEC[hold]
 
