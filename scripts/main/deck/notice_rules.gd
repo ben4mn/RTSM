@@ -46,6 +46,7 @@ const TABLE: Array[Array] = [
 	["Enemy reached the Feudal", To.LANE, "They reached Age II", AGE, "age_up"],
 	["Enemy reached the Castle", To.LANE, "They reached Age III", AGE, "age_up"],
 	["Lost: ", To.LANE, "% lost", AGE, "attack"],
+	["First to this shrine", To.LANE, "Shrine taken, +100 wood", OTHER, "gold"],
 	["Shrine taken", To.LANE, "Shrine taken", OTHER, "gold"],
 	["Rival took a shrine", To.LANE, "They took a shrine", OTHER, "gold"],
 	["Gold mine low", To.LANE, "Gold mine nearly empty", OTHER, "gold"],

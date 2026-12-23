@@ -9,6 +9,7 @@ const NETWORK := preload("res://scripts/network/network_match.gd")
 const SOLO_STATE := preload("res://scripts/main/solo_match_state.gd")
 var _failures: Array[String] = []
 var main: Node
+var _said: PackedStringArray = []
 
 
 func _ready() -> void:
@@ -27,6 +28,7 @@ func _run() -> void:
 			break
 		await get_tree().process_frame
 	main.process_mode = Node.PROCESS_MODE_DISABLED
+	main.hud.notice_router = func(text: String, _action: Callable, _while_it_applies: bool) -> void: _said.append(text)
 	_check_payment()
 	_check_save()
 	_check_client()
@@ -166,10 +168,9 @@ func _wood(player: int) -> int:
 
 
 func _notice() -> String:
-	## The line on screen, which is then cleared.
-	var lane: ToastLane = main.hud.get("_notification_container")
-	var text: String = lane.current_text()
-	lane.clear()
+	## What the match said since the last look.
+	var text: String = " / ".join(_said)
+	_said.clear()
 	return text
 
 

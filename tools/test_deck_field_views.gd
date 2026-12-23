@@ -35,6 +35,7 @@ func _test_sorting() -> void:
 		["War horn from the north-east", NoticeRules.To.LANE, "War horn from the north-east"],
 		["The Wolf makes a last charge", NoticeRules.To.LANE, "The Wolf makes a last charge"],
 		["Lost: House", NoticeRules.To.LANE, "House lost"],
+		["First to this shrine · +100 wood, +1 gold/s", NoticeRules.To.LANE, "Shrine taken, +100 wood"],
 		["Town Bell active · use All clear", NoticeRules.To.LINE, "Tap Back to work first"],
 		["Tap: move · Hold: waypoint", NoticeRules.To.DROP, ""],
 		["Gold mine low · Tap to view next mine", NoticeRules.To.LANE, "Gold mine nearly empty"],
