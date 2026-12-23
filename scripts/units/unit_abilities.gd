@@ -40,7 +40,7 @@ const CHARGE_SPEED: float = 1.7
 ## World pixels within which a rider finds somebody to charge.
 const CHARGE_REACH: float = 240.0
 ## Bonus HP loss of the charged hit, as a ratio of the attacker's own base
-## damage: +20 at the Chevalier's 10 damage (+26 as a Knight).
+## damage: +18 at the Chevalier's 9 damage (+26 as a Knight).
 const CHARGE_DAMAGE_RATIO: float = 2.0
 ## Registry key: seconds added to the rest (Chivalry writes -11).
 const CHARGE_RECHARGE_KEY: String = "civ_charge_recharge"

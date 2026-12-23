@@ -91,8 +91,8 @@ func _test_actual_combat_and_private_snapshots() -> void:
 		Combat.deal_damage(attacker, defender)
 		var before_records: Array = receipts.get_summary(0).losses_by_matchup
 		_expect((0 if before_records.is_empty() else int(before_records[0][2])) == _i, "Nonlethal damage produces no death attribution")
-		Combat.deal_damage(attacker, defender)
-		Combat.deal_damage(attacker, defender)
+		for _hit in 4:
+			Combat.deal_damage(attacker, defender)
 		_expect(receipts.get_summary(0).losses_by_matchup[0][2] == _i + 1, "Actual lethal counter hit counted once; repeat hit on dead target ignored")
 	var hidden_attacker: UnitBase = main.call("_spawn_unit", UnitData.UnitType.CAVALRY, 1, hidden_position)
 	hidden_attacker.set_process(false)
@@ -111,7 +111,7 @@ func _test_actual_combat_and_private_snapshots() -> void:
 	for _i in 3:
 		var cavalry: UnitBase = main.call("_spawn_unit", UnitData.UnitType.CAVALRY, 1, guest_home)
 		cavalry.set_process(false)
-		for _hit in 10:
+		for _hit in 12:
 			Combat.deal_damage(warrior, cavalry)
 	var adapter: Node = ADAPTER.new()
 	main.add_child(adapter)
