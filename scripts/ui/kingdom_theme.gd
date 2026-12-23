@@ -12,7 +12,6 @@ const GOLD := Color("e8bf77")
 const AMBER := GOLD
 const TEAL := Color("b1ceb4")
 const BORDER := Color("617467")
-const PAPER := Color("e7dfc9")
 const PAPER_INK := Color("354638")
 const FONT_BODY := preload("res://assets/fonts/Barlow-Regular.ttf")
 const FONT_MEDIUM := preload("res://assets/fonts/Barlow-Medium.ttf")
@@ -214,11 +213,9 @@ static func apply_secondary(button: Button) -> void:
 # The older helpers above stay unchanged for the HUD.
 # ---------------------------------------------------------------------------
 
-const SPACE_XS := 4
 const SPACE_S := 8
 const SPACE_M := 12
 const SPACE_L := 16
-const SPACE_XL := 24
 const CONTROL_HEIGHT := 48
 const TITLE_SIZE := 24
 const TITLE_SIZE_COMPACT := 19

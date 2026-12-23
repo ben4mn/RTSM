@@ -82,7 +82,6 @@ const EFFECT_LINES: Array[Array] = [
 ]
 
 ## Order research buildings appear in the Research overview.
-const RESEARCH_BUILDING_ORDER: Array[int] = [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.RESOURCE_CAMP, BuildingData.BuildingType.BLACKSMITH, BuildingData.BuildingType.BARRACKS, BuildingData.BuildingType.ARCHERY_RANGE, BuildingData.BuildingType.STABLE]
 
 
 static func get_research_definition(research_id: String) -> Dictionary:
