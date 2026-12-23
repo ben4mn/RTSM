@@ -271,7 +271,13 @@ func _test_offline() -> void:
 	var before: Dictionary = _jobs()
 	var result: Dictionary = _town.moves.send("wood")
 	NetworkSession.online = false
-	_expect(result == {"why": "offline"} and _jobs() == before, "without a connection nobody moves: %s" % result)
+	var same: bool = _jobs() == before
+	# The server takes the pairs of jobs the deck sends.
+	_workers()[0].command_stop()
+	for source: String in ["idle", "food"]:
+		var answer: Dictionary = _main.get_node("StrategyController").try_allocate_worker(0, source, "wood")
+		_expect(answer.has("worker"), "the server refuses %s to wood: %s" % [source, answer])
+	_expect(result == {"why": "offline"} and same, "without a connection nobody moves: %s" % result)
 
 
 func _workers() -> Array[Villager]:
