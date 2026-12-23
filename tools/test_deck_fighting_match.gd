@@ -399,13 +399,13 @@ func _test_hammer() -> void:
 	remove(far)
 
 
-## The authority refuses an order for more than 64 units.
-## Picked Chevaliers show Charge; a tap sends them, and the ring fills again.
+## Picked Chevaliers show Charge. With only Warriors near, a tap says why not and
+## the button stays lit. At anybody else they go, and the ring fills again.
 func _test_charge() -> void:
 	var civ: int = GameManager.players[0]["civilization"]
 	GameManager.players[0]["civilization"] = CivilizationData.Civilization.CROWNLANDS
 	var riders: Array[Node2D] = _squad({T.CAVALRY: 1}, 0, Vector2(60, 110))
-	var target: UnitBase = place(T.INFANTRY, 1, riders[0].global_position + Vector2(130, 0))
+	var warrior: UnitBase = place(T.INFANTRY, 1, riders[0].global_position + Vector2(130, 0))
 	await _show(riders[0].global_position)
 	riders[0]._ability_ready = true
 	tap(&"army:all")
@@ -415,12 +415,19 @@ func _test_charge() -> void:
 	await wait(0.15)
 	tap(&"army:charge")
 	main.deck_orders.refresh()
+	expect(deck.line_shown() == "Warriors stop a Charge", "the line says: " + deck.line_shown())
+	expect(UnitAbilities.can_charge(riders) and charge.ring < 0.0 and charge.look == DeckCard.Look.NORMAL, "a refused Charge is spent, or the button goes grey")
+	var target: UnitBase = place(T.ARCHER, 1, riders[0].global_position + Vector2(130, 30))
+	await wait(0.15)
+	tap(&"army:charge")
+	main.deck_orders.refresh()
 	expect(not UnitAbilities.can_charge(riders) and charge.ring >= 0.0 and charge.look == DeckCard.Look.GREY, "he does not charge, or the ring does not show his rest")
-	remove(riders + ([target] as Array[Node2D]))
+	remove(riders + ([warrior, target] as Array[Node2D]))
 	GameManager.players[0]["civilization"] = civ
 	main.deck_orders.refresh()
 
 
+## The authority refuses an order for more units than a match can have.
 func _test_large_army_online() -> void:
 	var men: Array[Node2D] = _squad({T.INFANTRY: 70}, 0, Vector2(60, 110))
 	for index: int in men.size():
@@ -431,7 +438,9 @@ func _test_large_army_online() -> void:
 	NetworkSession._socket = WebSocketPeer.new()
 	var before: int = NetworkSession._sequence
 	main.call("_dispatch_network_units", "move", {"position": [0.0, 0.0]}, men)
-	expect(NetworkSession._sequence == before + 2, "70 men need two orders online, sent %d" % (NetworkSession._sequence - before))
+	expect(NetworkSession._sequence == before + 1, "70 men need one order online, sent %d" % (NetworkSession._sequence - before))
+	main.call("_dispatch_network_units", "move", {"position": [0.0, 0.0]}, men + men)
+	expect(NetworkSession._sequence == before + 3, "140 names need two orders, sent %d" % (NetworkSession._sequence - before - 1))
 	NetworkSession._socket = null
 	NetworkSession.online = false
 	NetworkSession.state = "idle"

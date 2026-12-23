@@ -10,6 +10,7 @@ extends RefCounted
 ##   Charge  (French Chevalier)  an order: a rested rider gallops at an enemy
 ##           for up to CHARGE_SECONDS and its first hit is heavy, then it rests
 ##           for CHARGE_RECHARGE_SECONDS. A gallop that hits nobody is wasted.
+##           Warriors stop it: no rider aims at one, and none gets the bonus.
 ##           The computer's riders charge by themselves. Pennon up = rested.
 ##   Emplace (English Longbow)   after EMPLACE_SECONDS standing still: more
 ##           range and a faster bow. Stakes at its feet = emplaced.
@@ -169,7 +170,7 @@ static func describe(kind: int, player_id: int = -1, unit_type: int = UnitData.U
 
 
 static func _describe_charge(bonus: int, rest: float) -> String:
-	return "Charge: on your order they gallop in, and the first hit deals +%d damage. Then they rest for %d s. A raised pennon means rested." % [bonus, int(round(rest))]
+	return "Charge: on your order they gallop in, and the first hit deals +%d damage. Then they rest for %d s. Warriors stop it." % [bonus, int(round(rest))]
 
 
 static func card_line(unit_type: int, player_id: int) -> String:
@@ -312,7 +313,10 @@ static func order_charge(units: Array) -> String:
 		unit._told_to_run = false
 		_begin_charge(unit)
 		started = true
-	return "" if started else "No enemy close enough to charge"
+	if started:
+		return ""
+	var warriors: bool = units.any(func(unit: Variant) -> bool: return _is_rested(unit) and UnitAutoTargeting.best_unit(unit, CHARGE_REACH, false, _gallop_reaches.bind(unit)) != null)
+	return "Warriors stop a Charge" if warriors else "No enemy close enough to charge"
 
 
 static func _has_charge(unit: Variant) -> bool:
@@ -323,8 +327,17 @@ static func _is_rested(unit: Variant) -> bool:
 	return _has_charge(unit) and unit._ability_ready and unit._ability_timer >= 0.0
 
 
-## Near enough, and one gallop gets there by a way the rider can take.
+## Nobody charges at Warriors, neither the player's riders nor the computer's.
 static func _can_reach_with_charge(target: Variant, unit: UnitBase) -> bool:
+	return is_instance_valid(target) and not _stops_charge(target) and _gallop_reaches(target, unit)
+
+
+static func _stops_charge(target: UnitBase) -> bool:
+	return target.unit_type == UnitData.UnitType.INFANTRY
+
+
+## Near enough, and one gallop gets there by a way the rider can take.
+static func _gallop_reaches(target: Variant, unit: UnitBase) -> bool:
 	if not unit._is_valid_target(target):
 		return false
 	var from: Vector2 = unit.global_position
@@ -360,15 +373,17 @@ static func _end_charge(unit: UnitBase) -> void:
 	_set_ready(unit, false)
 
 
-static func pending_charge_damage(attacker: UnitBase) -> float:
-	return get_charge_bonus(attacker) if is_charging(attacker) else 0.0
+## What the gallop adds to a blow on this enemy. The blow itself and the damage
+## promised for it both ask here.
+static func pending_charge_damage(attacker: UnitBase, defender: UnitBase) -> float:
+	return get_charge_bonus(attacker) if is_charging(attacker) and not _stops_charge(defender) else 0.0
 
 
 # --- Combat hooks ------------------------------------------------------------
 
-static func melee_bonus_damage(attacker: UnitBase) -> float:
+static func melee_bonus_damage(attacker: UnitBase, defender: UnitBase) -> float:
 	## Bonus HP loss for the melee blow being released now; spends the Charge.
-	var bonus: float = pending_charge_damage(attacker)
+	var bonus: float = pending_charge_damage(attacker, defender)
 	if bonus > 0.0:
 		_end_charge(attacker)
 		_count(attacker.player_owner, "charge_hits")

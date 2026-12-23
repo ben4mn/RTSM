@@ -32,6 +32,8 @@ const FIGHTS: Dictionary = {
 	"horse": {"mine": [0, 4, 4, 0], "enemy": [4, 4, 0, 0], "policies": ["walk", "focus", "counter", "flank"]},
 	"chevaliers": {"mine": [0, 0, 8, 0], "enemy": [8, 0, 0, 0], "french": true, "policies": ["walk", "charge", "hitrun"]},
 	"chevaliers_v_a": {"mine": [0, 0, 6, 0], "enemy": [0, 10, 0, 0], "french": true, "policies": ["walk", "charge"]},
+	"chevaliers_v_w": {"mine": [0, 0, 8, 0], "enemy": [11, 0, 0, 0], "french": true, "policies": ["walk", "charge"]},
+	"chevaliers_v_wa": {"mine": [0, 0, 8, 0], "enemy": [5, 5, 0, 0], "french": true, "policies": ["walk", "charge"]},
 	"chevaliers_mix": {"mine": [4, 0, 5, 0], "enemy": [5, 5, 0, 0], "french": true, "policies": ["walk", "charge"]},
 	"bows": {"mine": [0, 8, 0, 0], "enemy": [12, 0, 0, 0], "policies": ["walk", "focus", "kite"]},
 	# Equal cost, both sides walk in: the counter table as it plays, in a small

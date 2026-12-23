@@ -1676,7 +1676,7 @@ func _perform_attack() -> void:
 func _strike(target: UnitBase) -> void:
 	attack_cooldown = 1.0 / attack_speed
 	_begin_attack_windup(target, false)
-	_attack_windup_pledge = Combat.calculate_unit_damage(self, target) + UnitAbilities.pending_charge_damage(self)
+	_attack_windup_pledge = Combat.calculate_unit_damage(self, target) + UnitAbilities.pending_charge_damage(self, target)
 	target.pledge_damage(_attack_windup_pledge)
 
 
