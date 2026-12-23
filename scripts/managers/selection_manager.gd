@@ -185,6 +185,9 @@ static var legacy_picking: bool = false
 ## (point) -> bool: a touch there belongs to the deck. It is no part of what
 ## another finger is doing on the map.
 var deck_owns_point: Callable = Callable()
+## Set while a lit card waits for a place: the next tap on the map goes there
+## (Callable(screen_point)) and selects or orders nothing.
+var deck_tap: Callable = Callable()
 
 
 func arm_building_rally(building: BuildingBase) -> bool:
@@ -672,7 +675,7 @@ func _handle_drag(event: InputEventScreenDrag) -> void:
 
 
 func _holds_allowed() -> bool:
-	return touch_context_enabled and GameManager.hold_shortcuts_enabled
+	return touch_context_enabled and GameManager.hold_shortcuts_enabled and not deck_tap.is_valid()
 
 
 func _touch_hold_has_elapsed(now_msec: int) -> bool:
@@ -760,6 +763,9 @@ func _handle_mouse_motion(event: InputEventMouseMotion) -> void:
 ## --- Tap / click logic ---
 
 func _handle_tap(screen_pos: Vector2, is_touch_input: bool, pressed_unit: Node2D = null) -> void:
+	if deck_tap.is_valid():
+		deck_tap.call(screen_pos)
+		return
 	_playtest_pointer_source = "touch" if is_touch_input else "mouse"
 	_prune_stale_selection()
 	var consumed: bool = false
