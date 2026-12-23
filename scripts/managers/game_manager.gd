@@ -85,7 +85,8 @@ var music_muted: bool = false
 var zoom_sensitivity_scale: float = 1.0
 var reduced_motion: bool = false
 var reduced_flashes: bool = false
-var clearer_player_markers: bool = true
+## Small marks under everybody's feet, for people who cannot tell the colors.
+var clearer_player_markers: bool = false
 var camera_speed_scale: float = 1.0
 var ui_scale: float = 1.0
 var _display_window_size: Vector2i = Vector2i.ZERO
@@ -181,7 +182,8 @@ func _load_preferences() -> void:
 	zoom_sensitivity_scale = clampf(float(config.get_value("controls", "zoom_sensitivity_scale", zoom_sensitivity_scale)), 0.75, 1.25)
 	reduced_motion = bool(config.get_value("accessibility", "reduced_motion", reduced_motion))
 	reduced_flashes = bool(config.get_value("accessibility", "reduced_flashes", reduced_flashes))
-	clearer_player_markers = bool(config.get_value("accessibility", "clearer_player_markers", clearer_player_markers))
+	# A new key: the old one was saved as on for everybody.
+	clearer_player_markers = bool(config.get_value("accessibility", "side_marks", clearer_player_markers))
 	_apply_display_preferences()
 
 
@@ -212,7 +214,7 @@ func save_preferences() -> bool:
 	config.set_value("controls", "zoom_sensitivity_scale", zoom_sensitivity_scale)
 	config.set_value("accessibility", "reduced_motion", reduced_motion)
 	config.set_value("accessibility", "reduced_flashes", reduced_flashes)
-	config.set_value("accessibility", "clearer_player_markers", clearer_player_markers)
+	config.set_value("accessibility", "side_marks", clearer_player_markers)
 	return config.save(PREFERENCES_PATH) == OK
 
 
@@ -241,7 +243,7 @@ func reset_preferences() -> void:
 	haptics_enabled = true
 	reduced_motion = false
 	reduced_flashes = false
-	clearer_player_markers = true
+	clearer_player_markers = false
 	guided_opening_enabled = true
 	selected_difficulty = 0
 	selected_rival = 0
