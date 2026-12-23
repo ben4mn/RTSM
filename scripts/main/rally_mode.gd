@@ -1,0 +1,308 @@
+class_name RallyMode
+extends RefCounted
+## Where new soldiers go: "Meet" in the Train bar. One answer for all soldier
+## buildings, worked out when each man is born. Villagers and Scouts never use it.
+## Online the server sends them, so the buildings are told the place instead.
+
+enum Mode { TOWN, ARMY, HERE }
+
+const SECTION := "meet"
+const SAVED_NAMES: Array[String] = ["town", "army", "here"]
+const SOLDIERS: Array[int] = [UnitData.UnitType.INFANTRY, UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY, UnitData.UnitType.SIEGE]
+## Soldiers in the same or a neighbouring square of this size are one group.
+const GROUP_CELL := 200.0
+## The army has moved on when it stands this far from the last place given (6 tiles).
+const MOVED_ON := 384.0
+## A fixed place needs no new order for less than this.
+const SAME_PLACE := 48.0
+## A run that ends this near to a Town Center is a run home.
+const HOME_REACH := 520.0
+## The meeting place in town lies this many tiles from its middle, on the side of the field.
+const TOWN_TILES := 6.0
+const CLEAR_SEARCH := 4
+const TICK_MSEC := 400
+const ONLINE_MSEC := 2000
+
+## Meet is back at the town: the army runs home (alive) or is dead.
+signal army_lost(alive: bool)
+
+var mode: Mode = Mode.TOWN
+## The fixed place of HERE.
+var spot: Vector2 = Vector2.ZERO
+
+var _main: Node2D
+## Unit instance id -> {"unit", "order": its command generation, "place"}: on the way to the meeting place.
+var _joining: Dictionary[int, Dictionary] = {}
+## Building instance id -> when its last online order went out.
+var _told: Dictionary[int, int] = {}
+var _next_tick: int = 0
+var _had_army: bool = false
+var _flag: Flag
+
+
+static func install(main: Node2D) -> void:
+	var meet := RallyMode.new()
+	meet._main = main
+	main.rally_mode = meet
+	main.ext.register_save(SECTION, meet._capture, meet._restore)
+
+
+func set_mode(value: Mode, place: Vector2 = Vector2.ZERO) -> void:
+	mode = value
+	spot = place
+	_told.clear()
+	_had_army = false
+	# The newest word counts: a flag of a single building gives way to it.
+	if not NetworkSession.is_network_match():
+		for building: BuildingBase in producers():
+			building.cancel_rally_orders()
+			building.rally_point_is_custom = false
+	_next_tick = 0
+	tick()
+
+
+## A fixed place, moved to the nearest free ground the player can see.
+func set_spot(world: Vector2) -> void:
+	set_mode(Mode.HERE, _clear_near(world))
+
+
+## Sends a newborn soldier. False when this is not its business: the
+## building's own rally applies then.
+func send(unit: UnitBase, producer: BuildingBase) -> bool:
+	if NetworkSession.is_network_match() or unit.player_owner != 0 or unit.unit_type not in SOLDIERS \
+			or producer.has_custom_rally_point() or not producer.rally_orders.is_empty():
+		return false
+	var place: Vector2 = place_now(unit)
+	return place.is_finite() and _send_to(unit, place)
+
+
+## Where a soldier born now goes; Vector2.INF without a town or an army.
+func place_now(newborn: UnitBase = null) -> Vector2:
+	if mode == Mode.HERE:
+		return spot
+	if mode == Mode.ARMY:
+		var army: Array[UnitBase] = army_group(newborn)
+		if not army.is_empty():
+			return middle_man(army).global_position
+	return _town_place()
+
+
+## The largest group of soldiers; those still walking to it do not count.
+func army_group(leave_out: UnitBase = null) -> Array[UnitBase]:
+	var soldiers: Array[UnitBase] = []
+	for entry: Variant in _main._player_units[0]:
+		if _main._is_live_owned_fighter(entry) and entry != leave_out and not _is_joining(entry):
+			soldiers.append(entry)
+	return largest_group(soldiers)
+
+
+static func largest_group(units: Array[UnitBase]) -> Array[UnitBase]:
+	var cells: Dictionary[Vector2i, Array] = {}
+	for unit: UnitBase in units:
+		var cell := Vector2i((unit.global_position / GROUP_CELL).floor())
+		if not cells.has(cell):
+			cells[cell] = []
+		cells[cell].append(unit)
+	var best: Array[UnitBase] = []
+	while not cells.is_empty():
+		var group: Array[UnitBase] = []
+		var open: Array[Vector2i] = [cells.keys()[0]]
+		while not open.is_empty():
+			var cell: Vector2i = open.pop_back()
+			if not cells.has(cell):
+				continue
+			group.append_array(cells[cell])
+			cells.erase(cell)
+			for y: int in range(-1, 2):
+				for x: int in range(-1, 2):
+					open.append(cell + Vector2i(x, y))
+		if group.size() > best.size():
+			best = group
+	return best
+
+
+## The soldier nearest to the middle: he stands on ground one can walk to.
+static func middle_man(group: Array[UnitBase]) -> UnitBase:
+	var middle := Vector2.ZERO
+	for unit: UnitBase in group:
+		middle += unit.global_position / float(group.size())
+	var best: UnitBase = group[0]
+	for unit: UnitBase in group:
+		if unit.global_position.distance_squared_to(middle) < best.global_position.distance_squared_to(middle):
+			best = unit
+	return best
+
+
+## Active soldier buildings.
+func producers() -> Array[BuildingBase]:
+	var found: Array[BuildingBase] = []
+	for entry: Variant in _main._player_buildings[0]:
+		if is_instance_valid(entry) and entry is BuildingBase and entry.state == BuildingBase.State.ACTIVE and not entry.is_queued_for_deletion() \
+				and entry.trainable_units.any(func(type: int) -> bool: return type in SOLDIERS):
+			found.append(entry)
+	return found
+
+
+## True while most of the largest group runs home without fighting.
+func is_army_running_home() -> bool:
+	var army: Array[UnitBase] = army_group()
+	var running: int = 0
+	for unit: UnitBase in army:
+		if unit.current_state == UnitBase.State.MOVING and not unit.attack_move and not unit.is_attack_marching() and _is_home(unit.move_target):
+			running += 1
+	return running > 0 and running * 2 >= army.size()
+
+
+## Called about 5 times a second while the match runs.
+func tick() -> void:
+	var now: int = Time.get_ticks_msec()
+	if now < _next_tick:
+		return
+	_next_tick = now + TICK_MSEC
+	if mode == Mode.ARMY:
+		var alive: bool = not army_group().is_empty()
+		var fell: bool = _had_army and not alive
+		_had_army = alive
+		if fell or is_army_running_home():
+			mode = Mode.TOWN
+			army_lost.emit(not fell)
+	if NetworkSession.is_client():
+		_tell_buildings(now)
+	else:
+		_follow_up()
+
+
+## Shows the flag at a place while it is dragged, or at the fixed place.
+func show_flag(place: Vector2) -> void:
+	if not is_instance_valid(_flag):
+		_flag = Flag.new()
+		_main.game_map.add_child(_flag)
+	_flag.global_position = place
+	_flag.show()
+
+
+func hide_flag() -> void:
+	if is_instance_valid(_flag):
+		_flag.hide()
+
+
+func _send_to(unit: UnitBase, place: Vector2) -> bool:
+	if not _main._issue_production_rally(unit, place):
+		return false
+	_joining[unit.get_instance_id()] = {"unit": weakref(unit), "order": unit.get_command_generation(), "place": place}
+	return true
+
+
+## Still under the order that sent him, and not there yet.
+func _is_joining(unit: UnitBase) -> bool:
+	var trip: Dictionary = _joining.get(unit.get_instance_id(), {})
+	return not trip.is_empty() and trip["order"] == unit.get_command_generation() and unit.current_state != UnitBase.State.IDLE
+
+
+## Whoever is on his way turns with the meeting place: the army moved on, fell or
+## ran home. A man who arrives where the army was goes on to where it is now.
+func _follow_up() -> void:
+	if _joining.is_empty():
+		return
+	var place: Vector2 = place_now()
+	for id: int in _joining.keys():
+		var trip: Dictionary = _joining[id]
+		var unit: UnitBase = trip["unit"].get_ref() as UnitBase
+		if unit == null or unit.current_state == UnitBase.State.DEAD or trip["order"] != unit.get_command_generation():
+			_joining.erase(id)
+			continue
+		var walks: bool = unit.current_state == UnitBase.State.MOVING
+		var target: Vector2 = trip["place"] if walks else unit.global_position
+		if unit.current_state == UnitBase.State.IDLE:
+			_joining.erase(id)
+			walks = mode == Mode.ARMY
+		if walks and place.is_finite() and target.distance_to(place) > MOVED_ON and not _send_to(unit, place):
+			_joining.erase(id)
+
+
+func _tell_buildings(now: int) -> void:
+	var place: Vector2 = place_now()
+	if not place.is_finite():
+		return
+	var slack: float = MOVED_ON if mode == Mode.ARMY else SAME_PLACE
+	for building: BuildingBase in producers():
+		if building.has_custom_rally_point() and building.rally_point.distance_to(place) <= slack:
+			continue
+		if now - int(_told.get(building.get_instance_id(), -ONLINE_MSEC)) < ONLINE_MSEC:
+			continue
+		_told[building.get_instance_id()] = now
+		_main._set_production_rally(building, _main.game_map.world_to_tile(_clear_near(place)), false)
+
+
+func _is_home(place: Vector2) -> bool:
+	for entry: Variant in _main._player_buildings[0]:
+		if is_instance_valid(entry) and entry is BuildingBase and entry.building_type == BuildingData.BuildingType.TOWN_CENTER \
+				and entry.state == BuildingBase.State.ACTIVE and Garrison.footprint_center(entry).distance_to(place) <= HOME_REACH:
+			return true
+	return false
+
+
+## Before the first Town Center, on the side of the open field.
+func _town_place() -> Vector2:
+	var home: BuildingBase = _main._fall_back_home()
+	if home == null:
+		return Vector2.INF
+	var middle := Vector2(_main.game_map.world_to_tile(home.global_position)) + Vector2(home.footprint) * 0.5
+	var field: Vector2 = Vector2(MapData.MAP_WIDTH, MapData.MAP_HEIGHT) * 0.5
+	var tile := Vector2i(middle + middle.direction_to(field) * TOWN_TILES)
+	return _clear_near(_main.game_map.tile_to_world(tile))
+
+
+## The nearest free ground. Hidden ground is taken as it is: what blocks it
+## must not show.
+func _clear_near(world: Vector2) -> Vector2:
+	var map: Node2D = _main.game_map
+	var middle: Vector2i = map.clamp_tile_to_map(map.world_to_tile(world))
+	var best: Vector2i = middle
+	var nearest: float = INF
+	for y: int in range(-CLEAR_SEARCH, CLEAR_SEARCH + 1):
+		for x: int in range(-CLEAR_SEARCH, CLEAR_SEARCH + 1):
+			var tile: Vector2i = middle + Vector2i(x, y)
+			var away: float = Vector2(x, y).length_squared()
+			if away >= nearest or tile != map.clamp_tile_to_map(tile):
+				continue
+			if not map.is_tile_visible_to_player(tile, 0):
+				if tile == middle:
+					return map.tile_to_world(middle)
+				continue
+			if map.is_tile_walkable(tile) and map.get_resource_node_at(tile) == null:
+				nearest = away
+				best = tile
+	return map.tile_to_world(best)
+
+
+func _capture(_codec: RefCounted) -> Dictionary:
+	return {"mode": SAVED_NAMES[mode], "spot": [spot.x, spot.y]}
+
+
+func _restore(saved: Dictionary, _codec: RefCounted) -> void:
+	var place: Variant = saved.get("spot")
+	mode = maxi(0, SAVED_NAMES.find(str(saved.get("mode", "")))) as Mode
+	if place is Array and place.size() == 2 and place.all(func(value: Variant) -> bool: return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value))):
+		spot = Vector2(float(place[0]), float(place[1]))
+	elif mode == Mode.HERE:
+		mode = Mode.TOWN
+
+
+## The meeting place in the world.
+class Flag extends Node2D:
+	func _init() -> void:
+		name = "MeetFlag"
+		z_index = 60
+
+	func _draw() -> void:
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
+		draw_circle(Vector2.ZERO, 22.0, Color(KingdomTheme.INK, 0.35))
+		draw_arc(Vector2.ZERO, 22.0, 0.0, TAU, 32, KingdomTheme.PARCHMENT, 3.0, true)
+		draw_set_transform(Vector2.ZERO)
+		draw_line(Vector2.ZERO, Vector2(0, -52), KingdomTheme.INK, 6.0)
+		draw_line(Vector2.ZERO, Vector2(0, -52), KingdomTheme.PARCHMENT, 3.0)
+		var cloth := PackedVector2Array([Vector2(1, -52), Vector2(32, -43), Vector2(1, -33)])
+		draw_colored_polygon(cloth, DeckCard.MINT)
+		cloth.append(cloth[0])
+		draw_polyline(cloth, KingdomTheme.INK, 2.0, true)

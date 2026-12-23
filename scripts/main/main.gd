@@ -21,6 +21,8 @@ const MATCH_EXTENSIONS := preload("res://scripts/main/match_extensions.gd")
 var ext: RefCounted = MATCH_EXTENSIONS.new()
 ## Carries out what the touch deck asks; null while the deck is off.
 var deck_orders: DeckOrders = null
+## Where new soldiers go ("Meet" in the Train bar).
+var rally_mode: RallyMode
 var _network_worker_undo: Dictionary = {}
 var _network_worker_undo_until: int = 0
 var _last_network_worker_undo_result: int = 0
@@ -1867,7 +1869,8 @@ func _on_unit_trained(unit_type: int, player_id: int, source_queue: ProductionQu
 	if unit is Trader:
 		(unit as Trader).command_trade(producer)
 	elif not use_default_villager_assignment:
-		_issue_production_rally(unit, producer.rally_point, producer)
+		if deck_orders == null or not rally_mode.send(unit, producer):
+			_issue_production_rally(unit, producer.rally_point, producer)
 	elif player_id != 0 and unit is Villager:
 		_auto_assign_new_villager(unit)
 	if player_id == 0:
@@ -3220,6 +3223,7 @@ func _register_match_extensions() -> void:
 	_match_story = MATCH_STORY.install(self)
 	if not NetworkSession.server_mode:
 		_fight_report = FIGHT_REPORT.install(self)
+	RallyMode.install(self)
 	TouchEconomy.install(self)  # H: back to work, housing warning, TC idle mark, farm ring
 	preload("res://scripts/ai/rival_state.gd").install(self)
 	preload("res://scripts/ui/war_horn.gd").install(self)

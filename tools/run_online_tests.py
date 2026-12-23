@@ -24,6 +24,7 @@ parser.add_argument('--stand-ground-combat', action='store_true', help='Also ver
 parser.add_argument('--combat-only', action='store_true', help='Run just the two paid combat clients')
 parser.add_argument('--combat-wall-timeout', type=float, default=160.0, help='Wall-clock allowance per combat client; multiplayer remains at fixed 1x speed')
 parser.add_argument('--strategy-only', action='store_true', help='Only exercise real Strategy controls on two clients')
+parser.add_argument('--deck-only', action='store_true', help='Two clients buy, build, set Meet and cancel through the touch deck')
 parser.add_argument('--timber-only', action='store_true', help='Earn Feudal and buy timber once per seat in a private match')
 parser.add_argument('--rooms-only', action='store_true', help='Only exercise host/join lobby, map agreement, cancellation and recovery')
 parser.add_argument('--maps-only', action='store_true', help='Only exercise legacy/mixed/current map catalog pairs')
@@ -209,6 +210,11 @@ try:
         check('probe-one', first, 620)
         check('probe-two', second, 620)
         compare_digests()
+    elif args.deck_only:
+        first = launch('deck-one', 'probe_online_deck', env=env)
+        second = launch('deck-two', 'probe_online_deck', env=env)
+        check('deck-one', first, 170)
+        check('deck-two', second, 170)
     elif args.timber_only:
         with tempfile.TemporaryDirectory(prefix='aoem-timber-pair-') as pair:
             first = launch('timber-host', 'test_online_timber', env=dict(env, AOEM_TIMBER_PAIR=pair, AOEM_TIMBER_SEAT='0'))
@@ -242,7 +248,7 @@ try:
         second = launch('strategy-two', 'test_online_strategy', env=env)
         check('strategy-one', first, 50)
         check('strategy-two', second, 50)
-    if not args.timber_only and not args.strategy_only and not args.maps_only and not args.rooms_only and not args.combat_only and not args.civilizations_only and not args.probe_match:
+    if not args.timber_only and not args.deck_only and not args.strategy_only and not args.maps_only and not args.rooms_only and not args.combat_only and not args.civilizations_only and not args.probe_match:
         gate = launch('protocol-gate', 'test_online_protocol_gate', env=env)
         check('protocol-gate', gate, 20)
         unavailable = launch('connection-failure', 'test_online_connection_failure', env=env)
