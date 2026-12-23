@@ -5,7 +5,9 @@ var _hints: EconomyHints
 var _lane: ToastLane
 
 
+## These notices belong to the old interface; the deck marks the stock itself.
 func boot() -> bool:
+	ProjectSettings.set_setting(HudDeck.SETTING, false)
 	get_window().size = Vector2i(667, 375)
 	get_window().content_scale_size = get_window().size
 	return await super.boot()

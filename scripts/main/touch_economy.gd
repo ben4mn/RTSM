@@ -133,7 +133,8 @@ func _process(delta: float) -> void:
 	_poll = POLL_SECONDS
 	_refresh_idle_centers()
 	_refresh_back_to_work_offer(POLL_SECONDS)
-	_refresh_house_warning()
+	if main.hud.get("deck") == null:  # Homes turns gold instead.
+		_refresh_house_warning()
 	_refresh_foundation_notice()
 
 
@@ -736,7 +737,7 @@ func place_at(building_type: int, tile: Vector2i, builder: Villager = null, offe
 	if offer_undo:
 		offer_placement_undo(building, tile, cost)
 		# L2: same language as a hand-placed one: "+1 House" on the foundation.
-		if hud != null and hud.has_method("offer_placement_repeat"):
+		if hud != null and hud.get("deck") == null and hud.has_method("offer_placement_repeat"):
 			hud.call("offer_placement_repeat", building_type, building)
 	return true
 
@@ -987,6 +988,11 @@ func train_at_idle_center(center_ref: WeakRef) -> int:
 	return count
 
 
+## Town Centers that stand still although a Villager could be paid and housed.
+func count_wasted_town_centers() -> int:
+	return _idle_centers.filter(func(center: BuildingBase) -> bool: return is_instance_valid(center) and _idle_offer_count(center) > 0).size()
+
+
 func get_idle_town_centers() -> Array[BuildingBase]:
 	return _idle_centers
 
@@ -995,6 +1001,8 @@ func get_idle_town_centers() -> Array[BuildingBase]:
 ## mark appears only when that button is off screen (one cue, never two).
 func _idle_badge_on_screen() -> bool:
 	var hud: Node = main.get("hud") as Node if main != null else null
+	if hud != null and hud.get("deck") != null:
+		return true  # The gold dot on its Train button.
 	if hud == null or not hud.has_method("get_base_navigation_button"):
 		return false
 	var base: Button = hud.call("get_base_navigation_button") as Button

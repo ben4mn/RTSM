@@ -22,6 +22,8 @@ var _field_return_selection: Array[Node2D] = []
 var _field_build_source: Rect2
 var _field_guard_until: int = 0
 var _elapsed: float = 0.0
+## What the last look at the economy found, for the deck: {"attention", "no_food", "food_low"}.
+var economy_status: Dictionary = {}
 var _food_survey: Dictionary = {}
 var _food_survey_msec: int = 0
 const FOOD_SURVEY_SECONDS: float = 1.4
@@ -320,6 +322,7 @@ func _refresh(periodic: bool = false) -> void:
 	var battle_lesson: Dictionary = BATTLE_RECEIPTS.get_counter_lesson(receipts.call("get_field_summary", 0), GameManager.get_player_civilization(0), GameManager.get_player_civilization(1)) if receipts != null else {}
 	var _pq: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	var snapshot: Dictionary = {"traders": traders.size(), "waiting_traders": waiting_traders, "has_trade": has_trade, "workers": workers, "military": military, "fighters": fighters, "producers": producers, "population_text": population_text, "groups": groups, "group_icons": group_icons, "group_has_buildings": group_has_buildings, "selection_count": selection_count, "selected_military": selected_military, "selected_fighters": selected_fighters, "economy": economy, "economy_facts": economy_facts, "battle_lesson": battle_lesson, "food_attention_ready": _update_food_attention(own_workers.size(), int(workers.food), int(workers.recovering)), "food_low_attention_ready": _update_food_low_attention(economy, int(workers.recovering)), "can_plan_farm": available_builders > 0 and farm_missing.is_empty(), "farm_blocker": farm_blocker, "can_plan_barracks": available_builders > 0 and barracks_missing.is_empty(), "barracks_blocker": barracks_blocker}
+	economy_status = {"attention": economy["attention"], "no_food": snapshot["food_attention_ready"], "food_low": snapshot["food_low_attention_ready"]}
 	_overview.update_snapshot(snapshot, periodic)  # periodic + closed sheet: rail badges only (E2 perf)
 	if is_instance_valid(_hud) and _hud.has_method("update_battle_lesson"):
 		_hud.call("update_battle_lesson", battle_lesson)

@@ -6,7 +6,9 @@ const MINE := Vector2i(25, 46)
 const OFFER := "Gold mine low · Tap to view next mine"
 
 
+## These notices belong to the old interface; the deck marks the stock itself.
 func boot() -> bool:
+	ProjectSettings.set_setting(HudDeck.SETTING, false)
 	GameManager.selected_map_seed = 1613
 	GameManager.selected_map_archetype = MapData.MapArchetype.WOODLAND_FLANKS
 	GameManager.selected_population_limit = 80
