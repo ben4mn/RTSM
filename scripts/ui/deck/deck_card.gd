@@ -631,7 +631,7 @@ func _draw_words(ink: Color, light: bool) -> void:
 			x += widths[index] + 12.0
 		room = room.grow_individual(0, -25, 0, 0)
 	if not need.is_empty():
-		_draw_lines(need, room, LACK if large else ink)
+		_draw_lines(need, room, LACK if large and progress < 0.0 else ink)
 	elif not large and not kinds.is_empty():
 		var step: float = minf(13.0, room.size.y / kinds.size())
 		var column: float = 0.0

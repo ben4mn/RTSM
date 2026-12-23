@@ -32,6 +32,7 @@ func _run() -> void:
 	await _frames(10)
 	await _test_stocks()
 	await _test_drag()
+	await _test_holds_and_pause()
 	await _test_danger()
 	await _test_homes()
 	await _test_age_and_upgrades()
@@ -109,6 +110,29 @@ func _test_drag() -> void:
 	lost.canceled = true
 	get_viewport().push_input(lost, true)
 	_expect(_jobs() == before, "a drop on the map, on Homes or a lost finger moves nobody: %s" % _jobs())
+	_deck.undo.clear()
+
+
+func _test_holds_and_pause() -> void:
+	var before: Dictionary = _jobs()
+	GameManager.hold_shortcuts_enabled = false
+	_main.deck_orders.refresh()
+	_touch(0, _center(&"town:gold"), true)
+	await _wait(1.1)
+	_touch(0, _center(&"town:gold"), false)
+	GameManager.hold_shortcuts_enabled = true
+	_main.deck_orders.refresh()
+	_expect(_jobs()["gold"] == before["gold"] + 1, "without long presses a hold sends one: %s to %s" % [before, _jobs()])
+	before = _jobs()
+	_touch(0, _center(&"town:wood"), true)
+	_main.call("_on_pause_requested")
+	await _wait(1.0)
+	_touch(0, _center(&"town:wood"), false)
+	_touch(0, _center(&"town:homes"), true)
+	_touch(0, _center(&"town:homes"), false)
+	GameManager.set_paused(false)
+	await _wait(0.5)
+	_expect(_jobs() == before and _count(BuildingData.BuildingType.HOUSE) == 0, "nothing happens while paused: %s to %s" % [before, _jobs()])
 	_deck.undo.clear()
 
 

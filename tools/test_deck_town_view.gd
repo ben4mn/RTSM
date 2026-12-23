@@ -2,7 +2,7 @@ extends Node
 ## The strip and the Upgrades bar on small and large phones: what the cards
 ## say, that nothing is cut off, and that a full bar slides.
 
-const SCREENS: Array[Vector2] = [Vector2(550, 310), Vector2(633, 357), Vector2(740, 508), Vector2(844, 390)]
+const SCREENS: Array[Vector2] = [Vector2(550, 310), Vector2(633, 357), Vector2(728, 409), Vector2(740, 508), Vector2(750, 369), Vector2(844, 390), Vector2(844, 594)]
 const CHIPS: Array[StringName] = [&"town:food", &"town:wood", &"town:gold", &"town:homes", &"town:age"]
 
 var _failures: Array[String] = []
