@@ -35,8 +35,8 @@ func refresh(snapshot: Dictionary) -> void:
 	cards[&"town:idle"].badge = str(idle)
 	cards[&"pad:train"].dot = int((snapshot.get("town", {}) as Dictionary).get("idle_centers", 0)) > 0
 	var back: DeckCard = cards[&"pad:back"]
-	back.visible = deck.bar_name != &"" or bool(snapshot.get("placing", false)) or int(picked.get("count", 0)) > 0
-	var says: String = "Close" if deck.bar_name != &"" else ("Cancel" if snapshot.get("placing", false) else "Unpick")
+	back.visible = deck.bar_name != &"" or int(picked.get("count", 0)) > 0
+	var says: String = "Close" if deck.bar_name != &"" else "Unpick"
 	if says != back.caption:
 		# A tap meant for Close or Cancel must not unpick.
 		back.caption = says

@@ -66,8 +66,6 @@ const TEAM_COLORS: Array[Color] = [
 
 # --- Placement state ---
 var _building_placement: Node = null
-var _placement_active: bool = false
-var _placement_type: int = -1
 
 # --- Player buildings/units tracking ---
 var _player_buildings: Array[Array] = [[], []]  # [player_0_buildings, player_1_buildings]
@@ -163,8 +161,6 @@ var _opening_scout_queued: bool = false
 var _opening_military_move_complete: bool = false
 var _guidance_dismissed_in_match: bool = false
 var _pause_open_count: int = 0
-var _last_invalid_placement_reason: String = ""
-var _invalid_placement_count: int = 0
 var _first_session_hint_text: String = ""
 var _first_session_focus_target: String = ""
 var _first_session_hint_emphasis: bool = false
@@ -174,7 +170,6 @@ var _production_latest_progress: float = 0.0
 var _last_train_request_result: String = "none"
 var _last_train_request_unit_type: int = -1
 var _last_train_feedback: String = ""
-var _last_placement_feedback: String = ""
 var _navigation_feedback_available_msec: int = 0
 
 const MATCH_LEARNING_SCRIPT := preload("res://scripts/main/match_learning.gd")
@@ -279,8 +274,6 @@ func _on_game_state_changed(state: int) -> void:
 		game_map.cancel_camera_touch_gesture()
 		if game_map.selection_mgr != null:
 			game_map.selection_mgr.cancel_touch_gesture()
-		if _building_placement != null:
-			_building_placement.cancel_touch_gesture()
 
 
 func _on_match_background_changed(backgrounded: bool) -> void:
@@ -494,10 +487,6 @@ func _refresh_first_session_diagnostics() -> void:
 		"military_count": military_count,
 		"fighter_count": fighter_count,
 		"pause_open_count": _pause_open_count,
-		"placement_active": _placement_active,
-		"placement_type": _placement_type,
-		"last_invalid_placement_reason": _last_invalid_placement_reason,
-		"invalid_placement_count": _invalid_placement_count,
 		"guidance_hint_text": _first_session_hint_text,
 		"guidance_focus_target": _first_session_focus_target,
 		"guidance_emphasis": _first_session_hint_emphasis,
@@ -508,7 +497,6 @@ func _refresh_first_session_diagnostics() -> void:
 		"last_train_request_result": _last_train_request_result,
 		"last_train_request_unit_type": _last_train_request_unit_type,
 		"last_train_feedback": _last_train_feedback,
-		"last_placement_feedback": _last_placement_feedback,
 	}
 
 
@@ -552,8 +540,6 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 	_opening_scout_queued = false
 	_opening_military_move_complete = false
 	_pause_open_count = 0
-	_last_invalid_placement_reason = ""
-	_invalid_placement_count = 0
 	_first_session_hint_text = ""
 	_first_session_focus_target = ""
 	_first_session_hint_emphasis = false
@@ -584,7 +570,6 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 	# Connect selection manager signals.
 	var selection_mgr: Node = game_map.selection_mgr
 	selection_mgr.move_command.connect(_on_move_command)
-	selection_mgr.attack_move_command.connect(_on_touch_attack_move_command)
 	selection_mgr.queue_order_command.connect(_on_queue_order_command)
 	selection_mgr.attack_command.connect(_on_attack_command)
 	selection_mgr.gather_command.connect(_on_gather_command)
@@ -985,9 +970,6 @@ func _cycle_game_speed(direction: int) -> void:
 func _handle_escape() -> void:
 	if hud.close_secondary_surface():
 		return
-	if _placement_active:
-		_cancel_placement()
-		return
 	if _patrol_command_armed:
 		_clear_armed_unit_commands()
 		hud.show_notification("Command mode canceled", Color(0.75, 0.7, 0.55))
@@ -1016,7 +998,6 @@ func _center_camera_on_selection() -> void:
 func _on_pause_requested() -> void:
 	if GameManager.current_state == GameManager.GameState.PAUSED:
 		return
-	_cancel_placement()
 	_pause_open_count += 1
 	GameManager.set_paused(true)
 	_refresh_first_session_diagnostics()
@@ -2830,12 +2811,8 @@ func _setup_hud() -> void:
 	hud.match_learning_requested.connect(_toggle_match_learning)
 	hud.problem_report_requested.connect(_on_problem_report_requested)
 
-	# Set up building placement ghost.
 	_building_placement = BuildingPlacement.new()
 	game_map.add_child(_building_placement)
-	_building_placement.placement_requested.connect(_on_placement_confirmed)
-	_building_placement.placement_cancelled.connect(_cancel_placement)
-	_building_placement.placement_invalid.connect(_on_placement_invalid)
 	var strategy := preload("res://scripts/managers/strategy_controller.gd").new()
 	strategy.name = "StrategyController"
 	add_child(strategy)
@@ -2900,35 +2877,6 @@ func _on_guidance_dismissed() -> void:
 	_refresh_first_session_diagnostics()
 	_update_progression_hint()
 
-func _on_building_selected_for_placement(building_type: int) -> void:
-	_placement_active = true
-	_placement_type = building_type
-	_last_invalid_placement_reason = ""
-	_building_placement.start_placement(building_type, 0)
-	_refresh_first_session_diagnostics()
-	_update_progression_hint()
-
-
-func _cancel_placement() -> void:
-	_placement_active = false
-	_placement_type = -1
-	_last_invalid_placement_reason = ""
-	if _building_placement.active:
-		_building_placement.cancel_placement()
-	_refresh_first_session_diagnostics()
-	_update_progression_hint()
-
-
-func _on_placement_invalid(reason: String) -> void:
-	_last_invalid_placement_reason = reason
-	_invalid_placement_count += 1
-	var message: String = "Cannot place here: %s." % reason
-	_last_placement_feedback = message
-	hud.show_notification(message, Color(1.0, 0.45, 0.35))
-	_refresh_first_session_diagnostics()
-	_update_progression_hint()
-
-
 func _announce_age_reached(player_id: int, new_age: int) -> void:
 	## Fired from age_advanced (authority) when a timed age-up completes.
 	var age_name: String = GameManager.get_age_name(new_age)
@@ -2952,9 +2900,7 @@ func _announce_age_reached(player_id: int, new_age: int) -> void:
 # =========================================================================
 
 func _on_placement_confirmed(building_type: int, world_pos: Vector2) -> void:
-	var placed: bool = TouchEconomy.of(self).place_at(building_type, game_map.world_to_tile(world_pos))
-	_building_placement.finish_confirmation(placed)
-	_cancel_placement()
+	TouchEconomy.of(self).place_at(building_type, game_map.world_to_tile(world_pos))
 	_refresh_guided_opening_stage()
 
 
@@ -3681,26 +3627,7 @@ func _update_progression_hint() -> void:
 					)
 				return
 			GuidedOpeningStage.BUILD_HOUSE:
-				if _placement_active and _placement_type == BuildingData.BuildingType.HOUSE and _building_placement != null and bool(_building_placement.get("is_valid_placement")):
-					_last_invalid_placement_reason = ""
-				if _placement_active and _placement_type == BuildingData.BuildingType.HOUSE:
-					if _last_invalid_placement_reason != "":
-						_apply_primary_guidance(
-							"2 / 4 · Move the House onto clear ground.",
-							"placement_cancel",
-							-1,
-							BuildingData.BuildingType.HOUSE,
-							true
-						)
-					else:
-						_apply_primary_guidance(
-							"2 / 4 · Place the House on clear ground.",
-							"",
-							-1,
-							BuildingData.BuildingType.HOUSE
-						)
-				else:
-					_apply_primary_guidance("2 / 4 · Build a House for room to grow.", "build_button", -1, BuildingData.BuildingType.HOUSE)
+				_apply_primary_guidance("2 / 4 · Build a House for room to grow.", "build_button", -1, BuildingData.BuildingType.HOUSE)
 				return
 			GuidedOpeningStage.TRAIN_SCOUT:
 				if has_tc_selected:
@@ -3761,8 +3688,6 @@ func _show_game_over() -> void:
 	if _game_over_shown:
 		return
 	_game_over_shown = true
-	if _placement_active:
-		_cancel_placement()
 	_match_learning.stop()
 	hud.set_match_learning_active(false)
 	_clear_guidance_state()

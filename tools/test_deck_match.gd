@@ -182,15 +182,6 @@ func _test_back_guard() -> void:
 	await wait(0.45)
 	tap(&"pad:back")
 	expect(picked.call() == 0, "X must unpick once it has said so for a while")
-	main.call("_on_building_selected_for_placement", BuildingData.BuildingType.HOUSE)
-	main.deck_orders.refresh()
-	expect(main.get("_placement_active") and card(&"pad:back").caption == "Cancel", "X must offer to cancel the building in hand")
-	tap(&"pad:train")
-	expect(card(&"pad:back").caption == "Close", "over a bar X says Close")
-	tap(&"pad:back")
-	expect(deck.bar_name == &"" and main.get("_placement_active"), "and then closes the bar, not the building in hand")
-	main.deck_orders.back()
-	expect(not main.get("_placement_active"), "then X puts the building away")
 
 
 func _test_two_fingers() -> void:

@@ -88,7 +88,7 @@ func build_snapshot() -> Dictionary:
 		"resources": ResourceManager.get_all_resources(0), "workers": workers, "idle": workers["idle"], "fighters": fighters, "fighting": _main._fight_report != null and _main._fight_report.watching,
 		"population": GameManager.get_committed_population(0), "population_cap": int(GameManager.players.get(0, {}).get("population_cap", 0)),
 		"population_limit": GameManager.get_player_population_limit(0), "age": GameManager.get_player_age(0),
-		"selection": _describe_selection(), "placing": _main._placement_active,
+		"selection": _describe_selection(),
 		"online": NetworkSession.is_network_match(), "holds": GameManager.hold_shortcuts_enabled,
 	}
 	for handler: DeckHandler in handlers.values():
@@ -140,9 +140,6 @@ func _on_game_state_changed(state: int) -> void:
 
 func _go_back() -> bool:
 	if _deck.back():
-		return true
-	if _main._placement_active:
-		_main._cancel_placement()
 		return true
 	if _main.game_map.selection_mgr.selected.is_empty():
 		return false
