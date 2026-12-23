@@ -74,7 +74,9 @@ func places() -> Array[Vector2]:
 		var at: Vector2 = place_of(entry["world"])
 		for other: Vector2 in spots:
 			if at.is_finite() and at.distance_to(other) < APART:
-				at = other + (middle - other).normalized() * APART
+				# Along the edge, towards its middle.
+				var off: Vector2 = (middle - other) / middle
+				at = other + (Vector2(0, APART if off.y > 0.0 else -APART) if absf(off.x) > absf(off.y) else Vector2(APART if off.x > 0.0 else -APART, 0))
 		spots.append(at)
 	return spots
 
