@@ -35,6 +35,8 @@ func _run() -> void:
 		_check(bool(manager.players[0].is_defeated) == connection_failure, "Wrong winner for delayed terminal event")
 		_check(session._pending_terminal.is_empty(), "Terminal result was not consumed")
 		_check(not session.send_command("age"), "Ended match accepted gameplay command")
+		session.adapter.main.get_node("MatchEnding").finish()
+		await process_frame
 		var result: CanvasLayer = session.adapter.main.get_node("GameOverScreen")
 		_check(result.result_label.text == ("MATCH ENDED" if connection_failure else "VICTORY"), "Result misrepresents unknown winner")
 		# Results return to the shared New Game flow introduced with private rooms.

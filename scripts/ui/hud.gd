@@ -239,6 +239,8 @@ var _queue_navigation_revision: int = 0
 # Notification feed
 var _notification_container: ToastLane = null
 const COUNTER_WAIT_MSEC := 5000
+## After a fight the advice also has to wait for the line with its result.
+const COUNTER_WAIT_AFTER_FIGHT_MSEC := 15000
 var _watching_fight := false
 var _counter_loss_peak: int = -1
 var _counter_roles_seen: Array[int] = []
@@ -5226,7 +5228,7 @@ func update_battle_lesson(lesson: Dictionary) -> void:
 			_retire_counter_offer()
 		return
 	if _watching_fight:
-		_counter_offer.until = now + COUNTER_WAIT_MSEC
+		_counter_offer.until = now + COUNTER_WAIT_AFTER_FIGHT_MSEC
 		return
 	if now > _counter_offer.until:
 		_retire_counter_offer()

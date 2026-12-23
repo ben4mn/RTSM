@@ -65,7 +65,7 @@ func _check_switch(first: bool) -> void:
 	await _frames(3)
 	var after := "Warriors beat 7 Outriders · Try Archers" if first else "Horsemen beat 9 Archers · Try Warriors"
 	_check_advice(after, answer)
-	_expect(_lane.current_text().is_empty(), "the old toast retires when advice switches")
+	_expect(not _lane.is_showing(before) and not _lane.is_hint_waiting(before), "the old toast retires when advice switches")
 	_expect(targets == _targets() and ResourceManager.get_all_resources(0) == bank, "no button movement or payment")
 	match_end.battle = _history.get_summary(0)
 	_expect(match_end.battle.losses_by_matchup.size() == 2 and DEBRIEF.explain(match_end) == original, "debrief keeps both fights and the lifetime leader")
