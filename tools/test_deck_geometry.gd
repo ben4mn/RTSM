@@ -4,10 +4,10 @@ extends SceneTree
 
 const SIZES: Array[Vector2] = [Vector2(633, 357), Vector2(728, 409), Vector2(740, 508), Vector2(750, 369), Vector2(844, 390), Vector2(844, 594)]
 const TARGETS: Array[String] = ["food", "wood", "gold", "homes", "age", "sacred", "pause", "minimap", "undo", "notices",
-	"pad_idle", "pad_back", "pad_home", "pad_army", "pad_train", "pad_build",
-	"squad_hurt", "squad_half", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege", "fall_back", "charge"]
-## Cards in the rows of each bar: Train, Build and Upgrades, a building.
-const BARS: Array[Array] = [[7], [6, 6], [5]]
+	"pad_idle", "pad_back", "pad_look", "pad_army", "pad_train", "pad_build",
+	"squad_hurt", "squad_half", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege", "run_home", "charge"]
+## Cards in the rows of each bar: Train and a building, Build, Upgrades.
+const BARS: Array[Array] = [[7], [6, 6], [7, 7]]
 
 var _failures: Array[String] = []
 var _checked: int = 0
@@ -38,6 +38,12 @@ func _check(safe: Rect2) -> void:
 		_expect(rect.size.x >= 47.99 and rect.size.y >= 47.99, "%s: %s is too small %s" % [safe, name, rect])
 		_inside(safe, name, rect)
 	_apart(safe, TARGETS, geo)
+	if safe.size.y >= 356.0:
+		_expect((geo["minimap"] as Rect2).size == DeckGeometry.MINIMAP_SIZE, "%s: the minimap shrank to %s" % [safe, geo["minimap"]])
+	_expect((geo["undo"] as Rect2).position.y == (geo["notices"] as Rect2).position.y, "%s: Undo left the row of the notices" % safe)
+	for name: String in ["run_home", "charge"]:
+		_expect((geo["squad"] as Rect2).position.y - (geo[name] as Rect2).end.y >= 15.99, "%s: %s is too near the squad pad" % [safe, name])
+	_expect((geo["charge"] as Rect2).position.x - (geo["run_home"] as Rect2).end.x >= 15.99, "%s: Charge is too near Run home" % safe)
 	for counts: Array in BARS:
 		var rows: Array[int] = []
 		rows.assign(counts)
@@ -54,7 +60,7 @@ func _check(safe: Rect2) -> void:
 			_expect((bar["area"] as Rect2).encloses(slots[index]), "%s: a card sticks out of the bar" % safe)
 			_inside(safe, "card %d" % index, slots[index])
 		# While a bar is open: both pads and Undo stay, the bar covers nothing.
-		for name: String in ["pad_idle", "pad_home", "pad_train", "pad_back", "pad_army", "pad_build", "squad_infantry", "squad_siege",
+		for name: String in ["pad_idle", "pad_look", "pad_train", "pad_back", "pad_army", "pad_build", "squad_infantry", "squad_siege",
 				"squad_archer", "squad_cavalry", "squad_hurt", "squad_half", "undo", "minimap", "strip"]:
 			places[name] = geo[name]
 		_apart(safe, places.keys(), places)

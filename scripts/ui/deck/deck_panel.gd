@@ -2,9 +2,12 @@ class_name DeckPanel
 extends Control
 ## A group of cards with fixed places. It draws what the snapshot says and
 ## reports what was asked. It never touches the match.
-## Touches in the gaps between its cards stop here.
+## Only its visible cards and 6 units around them take touches: the place of
+## a card that is not there belongs to the map.
 
 signal order(id: StringName, args: Dictionary)
+
+const TOUCH_MARGIN := 6.0
 
 var cards: Dictionary[StringName, DeckCard] = {}
 ## The host, set before `build()`. For `deck.say()` and `deck.bar_name` only.
@@ -17,6 +20,13 @@ func _init() -> void:
 
 func _gui_input(_event: InputEvent) -> void:
 	accept_event()
+
+
+func _has_point(point: Vector2) -> bool:
+	for card: DeckCard in cards.values():
+		if card.visible and card.mouse_filter != MOUSE_FILTER_IGNORE and Rect2(card.position, card.size).grow(TOUCH_MARGIN).has_point(point):
+			return true
+	return false
 
 
 ## Override: create the cards once.
@@ -57,7 +67,7 @@ func add_card(id: StringName, state: Dictionary = {}) -> DeckCard:
 	return card
 
 
-## The panel's own rectangle, in viewport units: everything here is swallowed.
+## The panel's own rectangle, in viewport units. Place it before its cards.
 func place(area: Rect2) -> void:
 	global_position = area.position
 	size = area.size
@@ -80,9 +90,12 @@ func highlight(id: StringName) -> bool:
 	return cards.has(id)
 
 
-## What the panel covers now, in viewport units. Empty while hidden.
+## What takes touches now, in viewport units. Empty while hidden. A panel that
+## draws itself overrides this together with `_has_point`.
 func get_bounds() -> Array[Rect2]:
 	var bounds: Array[Rect2] = []
-	if is_visible_in_tree() and size.x > 0.0 and size.y > 0.0:
-		bounds.append(get_global_rect())
+	if is_visible_in_tree():
+		for card: DeckCard in cards.values():
+			if card.visible and card.mouse_filter != MOUSE_FILTER_IGNORE:
+				bounds.append(card.get_global_rect().grow(TOUCH_MARGIN))
 	return bounds

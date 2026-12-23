@@ -64,6 +64,8 @@ func back() -> bool:
 ##   age 1-3    idle    fighters     (fighters without Scouts)
 ##   selection {kind: "" | "units" | "building" | "resource" | "other", count,
 ##              fighters, workers, types {UnitType: count}, node: the building or null}
+##   fighting   one of your soldiers fights on the screen: gold waits
+##   look       "town", "army" or "": what the eye button would show
 ##   placing    a building is being placed by hand
 ##   online     this match is played over the network
 ##   holds      long presses are switched on in Settings
@@ -71,6 +73,7 @@ func back() -> bool:
 func build_snapshot() -> Dictionary:
 	var workers: Dictionary = {"food": 0, "wood": 0, "gold": 0, "idle": 0, "build": 0, "moving": 0, "recovering": 0}
 	var fighters: int = 0
+	var fighting: bool = false
 	for entry: Variant in _main._player_units[0]:
 		if not is_instance_valid(entry):
 			continue
@@ -79,8 +82,10 @@ func build_snapshot() -> Dictionary:
 				workers[STRATEGY._worker_source(entry)] += 1
 		elif _main._is_live_owned_fighter(entry):
 			fighters += 1
+			if not fighting and entry.current_state == UnitBase.State.ATTACKING:
+				fighting = is_in_view(entry.global_position)
 	var snapshot: Dictionary = {
-		"resources": ResourceManager.get_all_resources(0), "workers": workers, "idle": workers["idle"], "fighters": fighters,
+		"resources": ResourceManager.get_all_resources(0), "workers": workers, "idle": workers["idle"], "fighters": fighters, "fighting": fighting,
 		"population": GameManager.get_committed_population(0), "population_cap": int(GameManager.players.get(0, {}).get("population_cap", 0)),
 		"population_limit": GameManager.get_player_population_limit(0), "age": GameManager.get_player_age(0),
 		"selection": _describe_selection(), "placing": _main._placement_active,
@@ -89,6 +94,11 @@ func build_snapshot() -> Dictionary:
 	for handler: DeckHandler in handlers.values():
 		handler.add_to_snapshot(snapshot)
 	return snapshot
+
+
+## True where the player can see the ground: on the screen, whatever lies on it.
+func is_in_view(place: Vector2) -> bool:
+	return _main.get_viewport().get_visible_rect().has_point(_main.get_viewport().get_canvas_transform() * place)
 
 
 func _process(delta: float) -> void:
