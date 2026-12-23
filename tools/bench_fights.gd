@@ -56,6 +56,18 @@ const FIGHTS: Dictionary = {
 	"h_v_w_late": {"mine": [0, 0, 8, 0], "enemy": [11, 0, 0, 0], "upgrades": 2, "policies": ["walk"]},
 	"h_v_s_mid": {"mine": [0, 0, 8, 0], "enemy": [0, 0, 0, 3], "upgrades": 1, "policies": ["walk"]},
 	"h_v_s_late": {"mine": [0, 0, 8, 0], "enemy": [0, 0, 0, 3], "upgrades": 2, "policies": ["walk"]},
+	# One side has bought a better line ("better": owner -> type) and the other
+	# has the price of it in plain soldiers, or in an upgrade of its own.
+	"maa_v_a": {"mine": [10, 0, 0, 0], "enemy": [0, 13, 0, 0], "better": {0: W}, "policies": ["walk"]},
+	"maa_v_a_big": {"mine": [20, 0, 0, 0], "enemy": [0, 23, 0, 0], "better": {0: W}, "policies": ["walk"]},
+	"maa_v_w": {"mine": [10, 0, 0, 0], "enemy": [14, 0, 0, 0], "better": {0: W}, "policies": ["walk"]},
+	"maa_v_w_big": {"mine": [20, 0, 0, 0], "enemy": [24, 0, 0, 0], "better": {0: W}, "policies": ["walk"]},
+	"maa_v_h": {"mine": [10, 0, 0, 0], "enemy": [0, 0, 10, 0], "better": {0: W}, "policies": ["walk"]},
+	"maa_v_h_big": {"mine": [20, 0, 0, 0], "enemy": [0, 0, 18, 0], "better": {0: W}, "policies": ["walk"]},
+	"x_v_maa": {"mine": [0, 10, 0, 0], "enemy": [11, 0, 0, 0], "better": {0: A, 1: W}, "policies": ["walk"]},
+	"x_v_maa_big": {"mine": [0, 20, 0, 0], "enemy": [22, 0, 0, 0], "better": {0: A, 1: W}, "policies": ["walk"]},
+	"x_v_h": {"mine": [0, 10, 0, 0], "enemy": [0, 0, 11, 0], "better": {0: A}, "policies": ["walk"]},
+	"x_v_h_big": {"mine": [0, 20, 0, 0], "enemy": [0, 0, 19, 0], "better": {0: A}, "policies": ["walk"]},
 	# Soldiers sent at one building: seconds until it falls.
 	"raze": {"mine": [12, 0, 0, 0], "enemy": [0, 0, 0, 0], "building": true, "policies": ["walk"]},
 }
@@ -147,6 +159,8 @@ func _fight(fight: String, policy: String, seed_value: int) -> Dictionary:
 	for owner: int in 2:
 		for type: int in COUNTERS:
 			GameManager.set_modifier(owner, UnitData.tier_modifier_key(type), mini(upgrades + 1, UnitData.get_max_tier(type)))
+		if (setup.get("better", {}) as Dictionary).has(owner):
+			GameManager.set_modifier(owner, UnitData.tier_modifier_key(setup.better[owner]), 2)
 		GameManager.set_modifier(owner, "attack", upgrades)
 		GameManager.set_modifier(owner, "armor", upgrades)
 	_units.clear()

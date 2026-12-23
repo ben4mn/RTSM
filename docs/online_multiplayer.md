@@ -33,7 +33,7 @@ python3 tools/run_online_tests.py --combat
 python3 tools/run_online_tests.py --rooms-only
 
 # Scripted ~5.5 minute 1v1 through every system (economy, buildings, timed age,
-# Loom, bell/garrison, hunting, a fallow Farm reseeded, a fight), one client
+# bell/garrison, hunting, a fallow Farm reseeded, a fight), one client
 # dropping and resuming mid-match, and replica digests compared with the
 # authority's own state for the same snapshot tick (output/.../probe-digests.json).
 python3 tools/run_online_tests.py --probe-match

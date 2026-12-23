@@ -91,10 +91,10 @@ func _test_pause_button() -> void:
 
 func _test_news() -> void:
 	_look_at(main.get("_player_town_center").global_position)
-	_hud.call("show_notification", "Research complete: Loom")
+	_hud.call("show_notification", "Research complete: Forging")
 	await wait(0.5)
 	var news: DeckCard = card(&"news:first")
-	expect(news.is_visible_in_tree() and news.caption == "Loom is ready", "research is not told")
+	expect(news.is_visible_in_tree() and news.caption == "Forging is ready", "research is not told")
 	_test_every_touch_has_an_owner()
 	var soldier: Node2D = place(UnitData.UnitType.INFANTRY, 0, main.get("_player_town_center").global_position + Vector2(80, 90))
 	map.selection_mgr.select_single(soldier)

@@ -10,6 +10,8 @@ const WINNER: Dictionary = {
 	"w_v_a": [1, 0.55], "w_v_a_big": [1, 0.6], "w_v_a_mid": [1, 0.55], "w_v_a_late": [1, 0.55],
 	"a_v_h": [1, 0.55], "a_v_h_big": [1, 0.55], "a_v_h_mid": [1, 0.55], "a_v_h_late": [1, 0.55],
 	"h_v_w": [1, 0.6], "h_v_w_big": [1, 0.55], "h_v_w_mid": [1, 0.6], "h_v_w_late": [1, 0.8],
+	# An upgrade is a choice: its price in plain soldiers wins with the counter.
+	"maa_v_a": [1, 0.55], "maa_v_w": [0, 0.85], "maa_v_h": [0, 0.9], "x_v_h": [1, 0.7], "x_v_maa_big": [0, 0.8],
 	"h_v_s": [0, 0.55], "h_v_s_late": [0, 0.92], "s_v_w": [1, 0.55],
 }
 ## Archers against Siege Engines may go either way, but not clearly to Siege.
@@ -47,5 +49,5 @@ func _run() -> void:
 	for failure: String in failures:
 		push_error("[FAIL] equal_cost_fights: " + failure)
 	if failures.is_empty():
-		print("[PASS] equal_cost_fights: Warriors beat Horsemen, Horsemen beat Archers, Archers beat Warriors, Siege beats none")
+		print("[PASS] equal_cost_fights: Warriors beat Horsemen, Horsemen beat Archers, Archers beat Warriors, Siege beats none, and a better line does not beat its counter")
 	get_tree().quit(0 if failures.is_empty() else 1)

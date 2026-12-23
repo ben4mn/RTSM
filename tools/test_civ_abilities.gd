@@ -135,7 +135,7 @@ func _check_data_and_copy() -> void:
 			check(TechData.is_available_to(tech, other) == (other == civilization), "%s belongs to %s only (asked as %d)" % [tech.id, definition.name, other])
 	for kind: int in UnitAbilities.OVERLAY_TEXTURES:
 		check(ResourceLoader.exists(str(UnitAbilities.OVERLAY_TEXTURES[kind])), "overlay art %d is authored" % kind)
-	check(TechData.is_available_to(TechData.get_research_definition("loom"), MONGOLS), "generic research stays open to everyone")
+	check(TechData.is_available_to(TechData.get_research_definition("wheelbarrow"), MONGOLS), "generic research stays open to everyone")
 	# Names and ability kinds through the live player ids.
 	_become(0, FRENCH)
 	_become(1, MONGOLS)
@@ -501,7 +501,7 @@ func _check_ai() -> void:
 	ai._my_buildings = main._player_buildings[1]
 	ai._is_under_pressure = true
 	ai._saving_for_age_up = false
-	ai.difficulty = 0  # Easy keeps to Loom and line upgrades.
+	ai.difficulty = 0  # Easy keeps to line upgrades.
 	for attempt: int in 6:
 		ai._check_research()
 		main._advance_production_queues(60.0)

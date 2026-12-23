@@ -157,7 +157,7 @@ const HINTS: Array = [
 	{"time": 42.0, "text": "Drag to pan. Tap the minimap to jump.", "color": Color(0.7, 0.8, 1.0)},
 	{"time": 105.0, "context": "scout", "text": "Train a Scout to explore fast.", "color": Color(0.7, 0.8, 1.0)},
 	{"time": 122.0, "context": "sheep", "text": "Sheep follow the Scout that finds them. Lead them home.", "color": Color(0.80, 0.92, 0.70)},
-	{"time": 150.0, "context": "research", "text": "Every building has research. Try Loom at the Town Center.", "color": Color(0.5, 0.8, 1.0)},
+	{"time": 150.0, "context": "research", "text": "Every building has research. Better soldiers come with the Feudal Age.", "color": Color(0.5, 0.8, 1.0)},
 	{"time": 180.0, "context": "sacred", "text": "Hold the central Sacred Site to win, or raze their Town Center.", "color": Color(0.85, 0.7, 1.0)},
 	{"time": 215.0, "context": "bell", "text": "Raided? Ring the town bell at the Town Center.", "color": Color(0.95, 0.86, 0.56)},
 	{"time": 250.0, "context": "repair", "text": "Villagers repair: select them, tap a damaged building.", "color": Color(0.7, 0.8, 1.0)},
@@ -752,6 +752,7 @@ func _show_guided_toast(text: String) -> void:
 func _on_age_advanced_for_summary(player_id: int, new_age: int) -> void:
 	if player_id < 0 or player_id >= _age_reached_at.size():
 		return
+	ResearchEffects.give_free_health(self, player_id)
 	ResearchEffects.on_age_advanced(self, player_id, new_age)
 	_announce_age_reached(player_id, new_age)
 	if not _age_reached_at[player_id].has(new_age):

@@ -27,7 +27,7 @@ func _run() -> void:
 func _test_sorting() -> void:
 	for row: Array in [
 		["Enemy claimed Sacred. Enter the ring to contest.", NoticeRules.To.LANE, "They hold the Sacred Site"],
-		["Research complete: Loom", NoticeRules.To.LANE, "Loom is ready"],
+		["Research complete: Forging", NoticeRules.To.LANE, "Forging is ready"],
 		["Enemy reached the Castle Age!", NoticeRules.To.LANE, "They reached Age III"],
 		["Fight won: 9 down, 3 lost. Best: Archer, 4.", NoticeRules.To.LANE, "Fight won: 9 down, 3 lost"],
 		["3 down, 5 lost and 2 Villagers", NoticeRules.To.LANE, "3 down, 5 lost and 2 Villagers"],
@@ -54,38 +54,38 @@ func _test_sorting() -> void:
 func _test_order() -> void:
 	var rules := NoticeRules.new()
 	rules.offer("A farm lies empty", "farm", NoticeRules.OTHER)
-	rules.offer("Loom is ready", "research", NoticeRules.AGE)
+	rules.offer("Forging is ready", "research", NoticeRules.AGE)
 	rules.offer("You hold the Sacred Site", "sacred", NoticeRules.SACRED)
-	_expect(_texts(rules.advance(200, false, 2)) == ["You hold the Sacred Site", "Loom is ready"], "the two most important come first")
+	_expect(_texts(rules.advance(200, false, 2)) == ["You hold the Sacred Site", "Forging is ready"], "the two most important come first")
 	_expect(_texts(rules.advance(200, true, 2)) == ["You hold the Sacred Site"], "in a fight only Sacred news")
 	_expect(rules.advance(200, true, 0).is_empty(), "a raid and the bell leave no room")
 	for step: int in 300:
 		rules.advance(500, true, 2)
-	_expect(_texts(rules.advance(200, false, 2)) == ["Loom is ready"], "after the fight the age and research are told, small news is old")
+	_expect(_texts(rules.advance(200, false, 2)) == ["Forging is ready"], "after the fight the age and research are told, small news is old")
 	for step: int in 12:
 		rules.advance(500, false, 2)
 	_expect(rules.advance(200, false, 2).is_empty(), "news leaves after its time")
-	rules.offer("Loom is ready", "research", NoticeRules.AGE)
+	rules.offer("Forging is ready", "research", NoticeRules.AGE)
 	_expect(rules.advance(200, false, 2).is_empty(), "the same news twice within 20 s")
 	for step: int in 41:
 		rules.advance(500, false, 2)
-	rules.offer("Loom is ready", "research", NoticeRules.AGE)
-	_expect(_texts(rules.advance(200, false, 2)) == ["Loom is ready"], "and again after 20 s")
+	rules.offer("Forging is ready", "research", NoticeRules.AGE)
+	_expect(_texts(rules.advance(200, false, 2)) == ["Forging is ready"], "and again after 20 s")
 	rules.offer("You hold the Sacred Site", "sacred", NoticeRules.SACRED)
 	rules.advance(200, false, 2)
 	rules.offer("They hold the Sacred Site", "sacred", NoticeRules.SACRED)
-	_expect(_texts(rules.advance(200, false, 2)) == ["They hold the Sacred Site", "Loom is ready"], "two holders at once")
+	_expect(_texts(rules.advance(200, false, 2)) == ["They hold the Sacred Site", "Forging is ready"], "two holders at once")
 	rules.offer("You hold the Sacred Site", "sacred", NoticeRules.SACRED)
-	_expect(_texts(rules.advance(200, false, 2)) == ["Loom is ready"], "the old holder stays because the new one was just told")
+	_expect(_texts(rules.advance(200, false, 2)) == ["Forging is ready"], "the old holder stays because the new one was just told")
 	rules = NoticeRules.new()
 	rules.offer("Fight won: 9 down, 3 lost", "army", NoticeRules.FIGHT, "Best: Archer, 4")
 	rules.offer("War horn from the north", "attack", NoticeRules.WARNING)
 	_expect(_texts(rules.advance(200, true, 2)) == ["War horn from the north"], "in a fight a warning comes, the end of another fight waits")
 	_expect(_texts(rules.advance(200, false, 2)) == ["War horn from the north", "Fight won: 9 down, 3 lost"], "and is told afterwards")
 	rules = NoticeRules.new()
-	rules.offer("Loom is ready", "research", NoticeRules.AGE)
+	rules.offer("Forging is ready", "research", NoticeRules.AGE)
 	rules.advance(200, false, 2)
-	rules.forget("Loom is ready")
+	rules.forget("Forging is ready")
 	_expect(rules.advance(200, false, 2).is_empty(), "what is no longer true leaves at once")
 
 

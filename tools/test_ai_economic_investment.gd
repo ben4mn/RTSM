@@ -52,30 +52,33 @@ func _run() -> void:
 	_setup()
 	# Round 2 B: research is timed, one slot per building, chosen from
 	# TechData.AI_PRIORITY over the AI's own idle buildings.
+	_add_soldiers("infantry", 7)
 	ai._is_under_pressure = true
 	var bank: Dictionary = ResourceManager.get_all_resources(1).duplicate()
 	ai._check_research()
-	_expect(_researching() == ["loom"] and not GameManager.has_research(1, "loom"), "visible home pressure starts paid Loom for vulnerable workers: " + str(_researching()))
-	_expect(ResourceManager.get_resource(1, "gold") == int(bank.gold) - 50 and ResourceManager.get_resource(1, "food") == int(bank.food), "Loom uses the exact normal 50-gold transaction")
+	_expect(_researching() == ["man_at_arms"] and not GameManager.has_research(1, "man_at_arms"), "a long line is upgraded even under pressure: " + str(_researching()))
+	_expect(ResourceManager.get_resource(1, "gold") == int(bank.gold) - 100 and ResourceManager.get_resource(1, "food") == int(bank.food) - 200, "it pays the normal price")
 	ai._check_research()
-	_expect(_researching() == ["loom"], "Medium keeps one research running at a time")
+	_expect(_researching() == ["man_at_arms"], "Medium keeps one research running at a time")
 	_finish_research()
-	_expect(GameManager.has_research(1, "loom") and GameManager.researched_upgrades[1].size() == 1, "the timed research completes through the shared path")
+	_expect(GameManager.has_research(1, "man_at_arms") and GameManager.researched_upgrades[1].size() == 1, "the timed research completes through the shared path")
+	_test_line_upgrades()
 	_setup()
+	_add_soldiers("infantry", 7)
 	var decisions: Array[String] = []
 	var wheelbarrow_bank: Dictionary = {}
-	for decision: int in 4:
+	for decision: int in 3:
 		var before: Dictionary = ResourceManager.get_all_resources(1).duplicate()
 		ai._check_research()
 		decisions.append_array(_researching())
 		if _researching() == ["wheelbarrow"]:
 			wheelbarrow_bank = {"food": int(before.food) - ResourceManager.get_resource(1, "food"), "wood": int(before.wood) - ResourceManager.get_resource(1, "wood")}
 		_finish_research()
-	_expect(decisions == ["loom", "double_bit_axe", "wheelbarrow", "man_at_arms"], "a safe mature workforce works down the shared priority list, one at a time: " + str(decisions))
+	_expect(decisions == ["double_bit_axe", "wheelbarrow", "man_at_arms"], "a safe mature workforce works down the shared priority list, one at a time: " + str(decisions))
 	_expect(wheelbarrow_bank == {"food": 175, "wood": 50}, "economic research pays its normal food/wood cost: " + str(wheelbarrow_bank))
 	_expect(is_equal_approx(GameManager.get_modifier(1, "carry"), 0.35) and UnitData.get_unit_tier(UnitData.UnitType.INFANTRY, 1) == 2, "shared completion applies the real upgrades")
 	_setup()
-	for done: String in ["loom", "man_at_arms"]:
+	for done: String in ["man_at_arms", "crossbowman"]:
 		GameManager.complete_research(1, done)
 	ResourceManager.initialize_player(1, {"food": 120, "wood": 200, "gold": 0})
 	ai._check_research()
@@ -94,7 +97,7 @@ func _run() -> void:
 	for decision: int in 6:
 		ai._check_research()
 		_finish_research()
-	_expect(GameManager.researched_upgrades[1].all(func(id: String) -> bool: return id in TechData.AI_EASY_IDS) and GameManager.has_research(1, "man_at_arms"), "Easy researches Loom and line upgrades only: " + str(GameManager.researched_upgrades[1]))
+	_expect(GameManager.researched_upgrades[1].all(func(id: String) -> bool: return id in TechData.AI_EASY_IDS) and GameManager.has_research(1, "man_at_arms"), "Easy researches line upgrades only: " + str(GameManager.researched_upgrades[1]))
 	_setup()
 	if not ai.has_method("_get_expansion_camp_anchor"):
 		_expect(false, "compact economy can identify a worked remote expansion")
@@ -107,7 +110,7 @@ func _run() -> void:
 	for failure: String in failures:
 		push_error("[FAIL] ai_economic_investment: " + failure)
 	if failures.is_empty():
-		print("[PASS] ai_economic_investment: timed Loom/line/economy research in priority order, reserves, active building, age saving, Easy subset, visible worked expansion, danger, resources, spacing, two-camp limit and fair civilization counters")
+		print("[PASS] ai_economic_investment: timed line/economy research in priority order, reserves, active building, age saving, Easy subset, visible worked expansion, danger, resources, spacing, two-camp limit and fair civilization counters")
 	get_tree().quit(0 if failures.is_empty() else 1)
 
 
@@ -187,6 +190,45 @@ func _test_civilization_mix() -> void:
 	plan = ai._rank_compact_military_plan([1, 2, 3])
 	_expect(int(plan[0]) == UnitData.UnitType.ARCHER, "hidden composition never overrides civilization strategy")
 	enemy.free()
+
+
+## Medium and Hard upgrade a line of ten living soldiers of that kind. Easy goes
+## by age alone, and its Crossbow stays in the third.
+func _test_line_upgrades() -> void:
+	for difficulty: int in [AIController.Difficulty.MEDIUM, AIController.Difficulty.HARD]:
+		_setup()
+		ai.difficulty = difficulty
+		ai._is_under_pressure = true
+		_add_soldiers("infantry", 6)
+		_add_soldiers("archer", 9)
+		ai._check_research()
+		_expect(not _lines_bought(), "nine of a kind are too few: " + str(_researching()))
+		_add_soldiers("archer", 1)
+		ai._my_units[-1].current_state = UnitBase.State.DEAD
+		ai._check_research()
+		_expect(not _lines_bought(), "a dead tenth does not count: " + str(_researching()))
+		_add_soldiers("archer", 1)
+		for decision: int in 8:
+			ai._check_research()
+			_finish_research()
+		_expect(GameManager.has_research(1, "crossbowman") and not GameManager.has_research(1, "man_at_arms"), "ten Archers get their Crossbows in the second age, nine Warriors get nothing: " + str(GameManager.researched_upgrades[1]))
+	_setup()
+	ai.difficulty = AIController.Difficulty.EASY
+	for age: int in [2, 3]:
+		GameManager.players[1]["age"] = age
+		for decision: int in 6:
+			ai._check_research()
+			_finish_research()
+		_expect(GameManager.has_research(1, "man_at_arms") and GameManager.has_research(1, "crossbowman") == (age == 3), "Easy in age %d has %s" % [age, GameManager.researched_upgrades[1]])
+
+
+func _lines_bought() -> bool:
+	return _researching().any(func(id: String) -> bool: return TechData.get_research_definition(id).has("tier"))
+
+
+func _add_soldiers(kind: String, count: int) -> void:
+	for index: int in count:
+		ai._my_units.append(_unit(kind, 1))
 
 
 func _researching() -> Array[String]:

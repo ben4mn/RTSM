@@ -60,6 +60,7 @@ func _test_bar(screen: Vector2) -> void:
 		_expect(DeckCard.FACE.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, ControlDeck.LINE_TEXT_MIN).x <= (_deck.geometry["line"] as Rect2).size.x, "%s: too long: %s" % [screen, line])
 		rows.append({"id": definition["id"], "who": words[0], "effect": words[1], "cost": definition["cost"], "missing": {}, "progress": -1.0,
 			"need": "Needs Barracks" if rows.size() > 8 else ""})
+	var first := StringName("upgrades:" + rows[0]["id"])
 	var few: Dictionary = _snapshot({}, {}, _age({}))
 	var fitting: int = (int(_deck.geometry["columns"]) - 2) * 2
 	few["upgrades"]["rows"] = rows.slice(0, fitting)
@@ -84,7 +85,7 @@ func _test_bar(screen: Vector2) -> void:
 	# With one upgrade the rest of the row belongs to the map.
 	few["upgrades"]["rows"] = rows.slice(0, 1)
 	_deck.refresh(few)
-	_expect(_bounds().encloses(_place(&"upgrades:loom")) and not _bounds().intersects(places[3]), "%s: empty places take touches" % screen)
+	_expect(_bounds().encloses(_place(first)) and not _bounds().intersects(places[3]), "%s: empty places take touches" % screen)
 	# More than fit: the last one is cut, and a finger slides to the rest.
 	few["upgrades"]["rows"] = rows
 	_deck.refresh(few)
@@ -93,7 +94,7 @@ func _test_bar(screen: Vector2) -> void:
 	_expect(rows.any(func(row: Dictionary) -> bool: return _visible(row) and _place(StringName("upgrades:" + row["id"])).end.x > window.end.x + 8.0), "%s: nothing tells that there is more" % screen)
 	_expect(not _visible(rows.back()), "%s: the last one cannot be in view yet" % screen)
 	_heard.clear()
-	var from: Vector2 = _place(&"upgrades:loom").get_center()
+	var from: Vector2 = _place(first).get_center()
 	for slide: int in 8:
 		_touch(0, window.get_center(), true)
 		for step: int in 10:
@@ -101,7 +102,7 @@ func _test_bar(screen: Vector2) -> void:
 		_touch(0, window.get_center() - Vector2(120, 0), false)
 	_expect(_heard.is_empty(), "%s: sliding bought something: %s" % [screen, _heard])
 	_expect(_visible(rows.back()) and _place(StringName("upgrades:" + rows.back()["id"])).end.x <= window.end.x + 0.5, "%s: the last one never came into view" % screen)
-	_expect(_place(&"upgrades:loom").get_center().x < from.x - 40.0 and not _card(&"upgrades:loom").visible, "%s: the first one did not leave" % screen)
+	_expect(_place(first).get_center().x < from.x - 40.0 and not _card(first).visible, "%s: the first one did not leave" % screen)
 	var last := StringName("upgrades:" + rows.back()["id"])
 	_touch(0, _place(last).get_center(), true)
 	_touch(0, _place(last).get_center(), false)
@@ -110,7 +111,7 @@ func _test_bar(screen: Vector2) -> void:
 	var late: Dictionary = _snapshot({}, {}, {"last": true})
 	late["upgrades"]["rows"] = rows.slice(0, 4)
 	_deck.refresh(late)
-	_expect(not _card(&"upgrades:age").visible and _place(&"upgrades:loom").position.is_equal_approx(places[0].position), "%s: the last age leaves a hole" % screen)
+	_expect(not _card(&"upgrades:age").visible and _place(first).position.is_equal_approx(places[0].position), "%s: the last age leaves a hole" % screen)
 	_deck.close_bar()
 
 

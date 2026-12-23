@@ -2717,11 +2717,10 @@ func _check_research() -> void:
 		if building == null:
 			continue
 		var cost: Dictionary = definition.get("cost", {})
-		if research_id == "loom":
-			# Protect workers during a real home threat, or once the village is up.
-			if not _is_under_pressure and villager_count < 4:
+		if definition.has("tier"):
+			if not _wants_line_upgrade(research_id, int(definition["tier"]["unit_type"])):
 				continue
-		elif (definition.get("tier", {}) as Dictionary).is_empty() and int(definition["building_type"]) in [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.RESOURCE_CAMP]:
+		elif int(definition["building_type"]) in [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.RESOURCE_CAMP]:
 			# Throughput techs wait for a safe, mature economy and never spend
 			# the next worker's or Archer's bank.
 			if not economy_ready:
@@ -2733,6 +2732,14 @@ func _check_research() -> void:
 		if not _uses_compact_population_policy() and not _respects_age_reserve(cost): continue
 		if GameManager.try_start_research(player_id, building, research_id):
 			return  # One paid research per decision.
+
+
+## An upgraded line pays from about ten soldiers on. Easy buys by age alone, and
+## its Crossbow stays in the third.
+func _wants_line_upgrade(research_id: String, unit_type: int) -> bool:
+	if difficulty == Difficulty.EASY:
+		return research_id != "crossbowman" or GameManager.get_player_age(player_id) >= 3
+	return _get_fighting_units().filter(func(unit: Node2D) -> bool: return unit.unit_type == unit_type).size() >= TechData.AI_LINE_WORTH_UPGRADING
 
 
 func _can_invest_in_economy() -> bool:

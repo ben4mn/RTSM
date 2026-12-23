@@ -876,6 +876,8 @@ func _get_research_requirement_failure_reason(player_id: int, building: Node2D, 
 	else:
 		if has_research(player_id, research_id):
 			return "already_researched"
+		if not TechData.is_for_sale(research_id):
+			return "unknown_research"
 		if get_player_age(player_id) < int(definition["age_required"]):
 			return "age_required"
 		var required: String = str(definition.get("requires", ""))

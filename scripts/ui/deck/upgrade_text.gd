@@ -7,17 +7,15 @@ extends RefCounted
 const NAMES: Dictionary[String, String] = {"yeomen": "Longbows"}
 ## effect key -> [who, what with %d, one unit of the amount]
 const EFFECTS: Dictionary[String, Array] = {
-	"villager_hp": ["Villagers", "+%d health", 1.0],
 	"carry": ["Carry", "+%d%%", 0.01],
 	"villager_speed": ["Walk", "+%d%%", 0.01],
-	"gather_all": ["Gathering", "+%d%%", 0.01],
 	"gather_wood": ["Wood", "+%d%%", 0.01],
 	"gather_gold": ["Gold", "+%d%%", 0.01],
 	"farm_food": ["Farms", "+%d food", 1.0],
 	"attack": ["Attack", "+%d", 1.0],
 	"armor": ["Armor", "+%d", 1.0],
 	"range_ranged": ["Archers", "+%d range", 1.0],
-	"tower_hp": ["Towers", "+%d health", 1.0],
+	"tower_hp": ["Towers", "stronger", 0.0],
 	"tower_damage": ["Towers", "+%d hit", 1.0],
 	"civ_charge_recharge": ["Charge", "%ds sooner", -1.0],
 	"hp_mult_3": ["Horsemen", "+%d%% health", 0.01],

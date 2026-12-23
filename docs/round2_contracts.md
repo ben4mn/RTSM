@@ -13,8 +13,8 @@ Registration point for every stream: ONE line in `main._register_match_extension
 | Key | Meaning | Written today by |
 |---|---|---|
 | `attack`, `armor` | flat unit attack / armor | Forge Weapons, Scale Mail |
-| `gather_all` | fraction added to every villager gather tick (+0.15 = +15%) | Hand Cart |
-| `villager_hp` | flat villager max HP | Loom |
+| `gather_all` | fraction added to every villager gather tick (+0.15 = +15%) | Hand Cart (old saves only) |
+| `villager_hp` | flat villager max HP | the second age, free (`ResearchEffects.give_free_health`) |
 | `range_ranged`, `gather_food_farm`, `gather_wood`, `gather_gold`, `carry`, `villager_speed`, `tower_hp`, `tower_damage` | see section 6 | TechData rows |
 | `tier_<unit_type>` | unit line tier, 1 = base; use `set_modifier` | line upgrades (section 6) |
 | `civ_<name>` | civ ability keys (C) | nobody yet |

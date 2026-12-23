@@ -88,7 +88,7 @@ const TABLE: Array[Array] = [
 	["Advancing to Feudal", To.LINE, "On the way to Age II"],
 	["Advancing to Castle", To.LINE, "On the way to Age III"],
 	# Lessons of the old buttons, and those too long for the line.
-	["Every building has research", To.LINE, "Upgrades are behind Age up. Try Loom first."],
+	["Every building has research", To.LINE, "Upgrades are behind Age up."],
 	["Villagers repair", To.LINE, "Tap a villager, then a damaged building to repair it"],
 	["Hold the central Sacred", To.LINE, "To win, hold the Sacred Site or destroy their Town Center"],
 	["Destroy the enemy Town Center to win", To.LINE, "Destroy their Town Center to win"],

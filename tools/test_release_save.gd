@@ -120,8 +120,8 @@ func _run() -> void:
 			inside_ids.append(worker.get_instance_id())
 	check(Garrison.count(tc) == 2, "two villagers are garrisoned (%d)" % Garrison.count(tc))
 	# Research in progress at the Town Center.
-	var loom_blocked: String = GameManager.get_research_failure_reason(0, tc, "loom")
-	check(GameManager.try_start_research(0, tc, "loom"), "Loom starts (%s)" % loom_blocked)
+	# Loom is no longer sold, but a save from before that may hold it in work.
+	tc.begin_research("loom", 15.0, {"gold": 50})
 	tc.research_progress = 6.5
 	var research_duration: float = tc.research_duration
 	# A fallow Farm, and a growing one with a part-eaten field.

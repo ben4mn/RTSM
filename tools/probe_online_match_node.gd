@@ -3,7 +3,7 @@ extends Node
 ## Scripted online 1v1 client for tools/run_online_tests.py --probe-match.
 ## Two of these play a ~5.5 minute match against the real authority
 ## (tools/probe_online_authority.gd) using only the commands a player's taps
-## send: gather, train, build House/Farm/Barracks, Loom, the timed age, town
+## send: gather, train, build House/Farm/Barracks, the timed age, town
 ## bell, hunting, reseeding a fallow Farm, an army that fights, and (with
 ## AOEM_PROBE_RECONNECT=1) a dropped connection that resumes mid-match.
 ##
@@ -53,7 +53,7 @@ func _ready() -> void:
 		rejections[reason] = int(rejections.get(reason, 0)) + 1
 		if int(rejections[reason]) <= 3:
 			print("PROBE_REJECTED slot=%d at=%.1f %s" % [slot, GameManager.game_time, reason]))
-	for name: String in ["map", "villagers_trained", "house", "barracks", "farm_built", "farm_gathered", "loom", "age_research_seen", "age_2", "bell_garrison", "bell_release", "wildlife_hunted", "farm_fallow", "farm_reseeded", "army", "fight", "replica_digests", "result", "cmd_dropoff", "cmd_back_to_work", "cmd_lure"]:
+	for name: String in ["map", "villagers_trained", "house", "barracks", "farm_built", "farm_gathered", "free_health", "age_research_seen", "age_2", "bell_garrison", "bell_release", "wildlife_hunted", "farm_fallow", "farm_reseeded", "army", "fight", "replica_digests", "result", "cmd_dropoff", "cmd_back_to_work", "cmd_lure"]:
 		checks[name] = false
 	if reconnect_client:
 		checks["reconnect"] = false
@@ -271,20 +271,17 @@ func _drive(now: float, data: Dictionary) -> void:
 		if not done.has("farm_gather") and farm_builder > 0:
 			done["farm_gather"] = true
 			_send("gather", {"ids": [farm_builder], "target": id, "position": [farm.global_position.x, farm.global_position.y]})
-	# Loom, then the timed age at the same Town Center.
-	if now >= 8.0 and not done.has("loom"):
-		done["loom"] = true
-		_send("research", {"target": _id(tc), "research": "loom"})
-	checks["loom"] = "loom" in GameManager.researched_upgrades.get(0, [])
+	# The timed age at the Town Center. It makes the Villagers tougher.
 	if tc.research_id == TechData.age_research_id(2):
 		checks["age_research_seen"] = true
-	if checks["loom"] and checks["barracks"] and not done.has("age") and tc.research_id.is_empty():
+	if checks["barracks"] and not done.has("age") and tc.research_id.is_empty():
 		done["age"] = now
 		_send("age")
 	elif done.has("age") and not checks["age_research_seen"] and now - float(done["age"]) > 6.0 and not done.has("age_retry"):
 		done["age_retry"] = true
 		_send("age")
 	checks["age_2"] = GameManager.get_player_age(0) >= 2
+	checks["free_health"] = checks["age_2"] and main._player_units[0].any(func(unit: UnitBase) -> bool: return unit is Villager and unit.max_hp == float(UnitData.UNITS[UnitData.UnitType.VILLAGER].hp) + TechData.FREE_VILLAGER_HEALTH)
 	# Hunt the nearest visible animal with the fifth villager.
 	var director: WildlifeDirector = WildlifeDirector.of(map)
 	if now >= 15.0 and not done.has("hunt") and director != null:
