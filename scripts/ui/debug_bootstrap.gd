@@ -81,7 +81,6 @@ func _on_spawn_units_requested(unit_type: int, count: int) -> void:
 	for _index in count:
 		var offset := Vector2(randf_range(-50.0, 50.0), randf_range(-50.0, 50.0))
 		main.call("_spawn_unit", unit_type, 0, camera.position + offset)
-	main.call("_update_population_display")
 
 
 func _get_panel() -> Node:

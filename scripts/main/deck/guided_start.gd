@@ -295,7 +295,7 @@ func _close_lesson() -> void:
 
 
 func _is_busy() -> bool:
-	return deck.snapshot.get("fighting", false) or not (deck.snapshot.get("field", {}) as Dictionary).get("raid", {}).is_empty() or main._placement_active
+	return deck.snapshot.get("fighting", false) or not (deck.snapshot.get("field", {}) as Dictionary).get("raid", {}).is_empty()
 
 
 ## Only what the lessons in `wanted` ask for: some of it takes a search.

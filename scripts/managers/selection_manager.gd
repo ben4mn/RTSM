@@ -7,10 +7,6 @@ extends Node2D
 signal selection_changed(selected_units: Array[Node2D])
 ## Emitted when a move command is issued to a tile.
 signal move_command(target_tile: Vector2i)
-## A chip drag keeps the full selection and sends only these recipients.
-signal type_move_command(target_tile: Vector2i, units: Array[UnitBase])
-## Hold ground is the deliberate fighting journey; tap ground is passive.
-signal attack_move_command(target_tile: Vector2i)
 signal queue_order_command(world_position: Vector2, target: Node2D)
 ## One of the taps on an enemy, a resource or the Sacred Site that picks nothing.
 signal told(node: Node2D)
@@ -30,13 +26,6 @@ signal garrison_command(building: Node2D)
 ## back to work; villagers fighting a boar run to the Town Center (the lure).
 signal dropoff_command(building: Node2D)
 signal lure_command(building: Node2D)
-signal building_rally_armed_changed(armed: bool)
-## A phone box gesture is explicit and ends after one selection or cancellation.
-signal touch_area_selection_changed(armed: bool)
-## Emitted only after a fresh contact is admitted by the world dispatcher.
-## Physical left mouse presses use index -1; GUI bookkeeping never emits this.
-signal world_gesture_started(index: int, screen_position: Vector2)
-enum PortraitOrder { NONE, MOVE, ATTACK_MOVE }
 
 ## Currently selected units/buildings.
 var selected: Array[Node2D] = []
@@ -45,12 +34,9 @@ var _selection_batch_depth: int = 0
 var _selection_batch_changed: bool = false
 var _selection_batch_cleared: bool = false
 var _emitting_selection_replacement: bool = false
-## Main mirrors its one-shot Move/A-Move/Patrol state here so a world tap cannot
+## Main mirrors the Patrol key here so a world tap cannot
 ## be reinterpreted as gather, construction, attack, or building reselection.
 var unit_command_armed: bool = false
-var _rally_producer: WeakRef = null
-var touch_area_selection_armed: bool = false
-var _touch_area_gesture: bool = false
 
 ## Reference to the game_map node (set externally by GameMap).
 var game_map: Node2D = null
@@ -95,7 +81,6 @@ var _hold_gesture_armed := false
 @export var touch_building_reselect_radius_px: float = 34.0
 @export var touch_resource_hit_radius_px: float = 28.0
 @export var touch_input_diagnostics: Dictionary = {}
-@export var touch_target_diagnostics: Dictionary = {}
 var _touch_pan_gesture := false
 var _active_touch_indices: Dictionary = {}
 var _released_world_touch_indices: Dictionary = {}
@@ -107,7 +92,6 @@ var _primary_touch_index: int = -1
 var _touch_press_unit: WeakRef = null
 var _last_touch_input_msec: int = 0
 var _last_world_touch_msec: int = -1
-var _next_touch_target_refresh_msec: int = 0
 var _building_facade_art_bounds: Dictionary = {}  # texture instance id -> opaque art bounds
 ## Observational records are separate from gesture ownership. They never admit
 ## a contact or change a target; production reports retain the route and result.
@@ -143,65 +127,15 @@ var _touch_runs: bool = false
 var deck_tap: Callable = Callable()
 
 
-func arm_building_rally(building: BuildingBase) -> bool:
-	if _rally_producer != null and _rally_producer.get_ref() == building:
-		cancel_building_rally()
-		return false
-	cancel_building_rally()
-	if GameManager.current_state != GameManager.GameState.PLAYING or not is_instance_valid(building) or building.player_owner != 0 or building.state != BuildingBase.State.ACTIVE or building.trainable_units.is_empty():
-		return false
-	if selected.size() != 1 or selected[0] != building:
-		return false
-	cancel_touch_gesture()
-	unit_command_armed = false
-	_rally_producer = weakref(building)
-	building_rally_armed_changed.emit(true)
-	return true
-
-
-func cancel_building_rally() -> void:
-	if _rally_producer == null:
-		return
-	_rally_producer = null
-	building_rally_armed_changed.emit(false)
-
-
-func is_building_rally_armed() -> bool:
-	if _rally_producer == null:
-		return false
-	var producer: Variant = _rally_producer.get_ref()
-	if not is_instance_valid(producer) or producer.state != BuildingBase.State.ACTIVE or selected.size() != 1 or selected[0] != producer:
-		cancel_building_rally()
-		return false
-	return true
-
-
 func set_unit_command_armed(armed: bool) -> void:
-	if armed: cancel_building_rally()
 	unit_command_armed = armed
 	_touch_press_unit = null
-	if armed:
-		set_touch_area_selection_armed(false)
-
-
-func set_touch_area_selection_armed(armed: bool) -> void:
-	if touch_area_selection_armed == armed:
-		return
-	cancel_touch_gesture()
-	if armed:
-		touch_area_selection_armed = true
-		touch_area_selection_changed.emit(true)
-	queue_redraw()
 
 
 ## A modal world interaction owns any fingers already down. Cancel its prior
 ## gesture so a delayed long press cannot issue an order during placement.
 func cancel_touch_gesture() -> void:
 	_playtest_cancel_contacts("context_or_selection_change")
-	if touch_area_selection_armed:
-		touch_area_selection_armed = false
-		touch_area_selection_changed.emit(false)
-	_touch_area_gesture = false
 	_disarm_hold_gesture()
 	_touch_hold_active = false
 	_touch_hold_elapsed = 0.0
@@ -246,9 +180,6 @@ func _process(_delta: float) -> void:
 	_prune_stale_selection()
 	if PerfProbe.on: PerfProbe.add(&"selection.prune", _pp)
 	var now_msec: int = Time.get_ticks_msec()
-	if not OS.has_feature("production") and not NetworkSession.server_mode and now_msec >= _next_touch_target_refresh_msec:
-		_next_touch_target_refresh_msec = now_msec + 250
-		_refresh_touch_target_diagnostics()
 	if not _holds_allowed() or not _touch_hold_active:
 		return
 	_record_touch_displacement(_drag_end)
@@ -321,12 +252,6 @@ func _finish_released_touch(index: int) -> void:
 		return
 	_released_world_touch_indices.erase(index)
 	if _active_touch_indices.is_empty():
-		# A release consumed by GUI cancels the box instead of leaving a mode
-		# or rectangle attached to a finger that is no longer down.
-		if _touch_area_gesture and touch_area_selection_armed:
-			touch_area_selection_armed = false
-			touch_area_selection_changed.emit(false)
-		_touch_area_gesture = false
 		_primary_touch_index = -1
 		_touch_press_unit = null
 		_touch_hold_active = false
@@ -360,7 +285,6 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 		_playtest_admit_contact(event.index)
 		_released_world_touch_indices.erase(event.index)
 		if _active_touch_indices.is_empty():
-			world_gesture_started.emit(event.index, event.position)
 			_primary_touch_index = event.index
 			_touch_press_unit = null
 			_touch_pan_gesture = false
@@ -370,13 +294,6 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 			_touch_pan_gesture = true
 			_cancel_pending_touch_hold()
 			_is_dragging = false
-			if touch_area_selection_armed:
-				# Pinch intent cancels selection. Keep both contact identities
-				# admitted until release so neither can become a stray command.
-				touch_area_selection_armed = false
-				touch_area_selection_changed.emit(false)
-				get_viewport().set_input_as_handled()
-				queue_redraw()
 		if event.index != _primary_touch_index:
 			return
 		_drag_start = event.position
@@ -384,20 +301,16 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 		# Once a second contact arrives, camera ownership stays latched even
 		# if one finger lifts or its release is consumed by a GUI control.
 		_touch_pan_gesture = _touch_pan_gesture or _active_touch_indices.size() > 1
-		_touch_area_gesture = touch_area_selection_armed and not _touch_pan_gesture
-		_is_dragging = _touch_area_gesture
-		_touch_hold_active = _holds_allowed() and not _touch_pan_gesture and not _touch_area_gesture
+		_is_dragging = false
+		_touch_hold_active = _holds_allowed() and not _touch_pan_gesture
 		_touch_hold_elapsed = 0.0
 		_touch_hold_started_at_msec = Time.get_ticks_msec()
-		_touch_hold_canceled = _touch_pan_gesture or _touch_area_gesture
+		_touch_hold_canceled = _touch_pan_gesture
 		_touch_max_displacement_px = 0.0
-		if not unit_command_armed and not _touch_pan_gesture and not _touch_area_gesture:
+		if not unit_command_armed and not _touch_pan_gesture:
 			var unit: UnitBase = _unit_pressed(event.position)
 			_touch_press_unit = weakref(unit) if unit != null else null
 			_touch_runs = is_run_held.is_valid() and bool(is_run_held.call())
-		if _touch_area_gesture:
-			get_viewport().set_input_as_handled()
-			queue_redraw()
 	else:
 		# A GUI-owned press or an OS-canceled contact is never a world tap.
 		# _input may already have removed the contact before GUI routing.
@@ -406,9 +319,6 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 		_active_touch_indices.erase(event.index)
 		if event.canceled or not owned_world_press:
 			_playtest_classify_contact(event.index, "cancel" if event.canceled else "suppressed", "os_canceled" if event.canceled else "no_world_press")
-			if _touch_area_gesture and touch_area_selection_armed:
-				touch_area_selection_armed = false
-				touch_area_selection_changed.emit(false)
 			if event.index == _primary_touch_index:
 				_touch_hold_active = false
 				_touch_hold_started_at_msec = 0
@@ -422,25 +332,6 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 				_finish_released_touch(event.index)
 			return
 		_touch_hold_active = false
-		if _touch_area_gesture and touch_area_selection_armed:
-			_playtest_classify_contact(event.index, "area_select", "explicit_selection_mode")
-			_drag_end = event.position
-			_is_dragging = false
-			_touch_area_gesture = false
-			touch_area_selection_armed = false
-			touch_area_selection_changed.emit(false)
-			if _drag_start.distance_to(_drag_end) >= touch_tap_slop_px:
-				_finish_drag_select()
-			else:
-				# Select-mode taps never gather, build, move, or attack.
-				var node: Node2D = _get_node_at(_screen_to_world(event.position), true)
-				_clear_selection()
-				if node != null and node.is_in_group("units") and not _is_enemy(node):
-					_add_to_selection(node)
-			get_viewport().set_input_as_handled()
-			_finish_released_touch(event.index)
-			queue_redraw()
-			return
 		if _hold_gesture_armed:
 			_playtest_classify_contact(event.index, "hold", "hold_gesture_release")
 			_touch_hold_started_at_msec = 0
@@ -484,12 +375,6 @@ func _handle_drag(event: InputEventScreenDrag) -> void:
 		return
 	_drag_end = event.position
 	if _hold_gesture_armed:
-		get_viewport().set_input_as_handled()
-		queue_redraw()
-		return
-	if _touch_area_gesture and touch_area_selection_armed:
-		# The visible box owns this one-finger drag; camera pan and the
-		# long-press action must not interpret the same movement.
 		get_viewport().set_input_as_handled()
 		queue_redraw()
 		return
@@ -553,7 +438,6 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 			_right_mouse_start = event.position
 			_right_mouse_max_displacement = 0.0
 			return
-		world_gesture_started.emit(-1, event.position)
 		_drag_start = event.position
 		_drag_end = event.position
 		_left_mouse_max_displacement = 0.0
@@ -599,16 +483,9 @@ func _handle_tap(screen_pos: Vector2, is_touch_input: bool, pressed_unit: Node2D
 	if is_touch_input and before_tap.is_valid():
 		before_tap.call()
 	var world_pos := _screen_to_world(screen_pos)
-	# A building's armed flag and a one-shot command from the keyboard own the
-	# next tap, whatever lies under it.
-	if is_building_rally_armed():
-		cancel_building_rally()
-		var rally_node: Node2D = _get_resource_at(world_pos, is_touch_input)
-		if rally_node != null and _has_selected_villager_producer():
-			gather_command.emit(rally_node)
-		else:
-			move_command.emit(_world_to_tile(world_pos))
-	elif unit_command_armed and _has_selected_units():
+	# A one-shot command from the keyboard owns the next tap, whatever lies
+	# under it.
+	if unit_command_armed and _has_selected_units():
 		_record_touch_input(screen_pos, world_pos, "armed_command", null, null, _world_to_tile(world_pos))
 		move_command.emit(_world_to_tile(world_pos))
 	else:
@@ -940,7 +817,6 @@ func _emit_selection_changed(automatic_cleanup: bool = false) -> void:
 
 
 func _clear_selection() -> void:
-	cancel_building_rally()
 	var changed := not selected.is_empty()
 	if changed and _selection_batch_depth > 0: _selection_batch_cleared = true
 	# A typed Object array may retain a Variant that points to an already-freed
@@ -976,7 +852,6 @@ func _remove_from_selection(node: Node2D) -> void:
 
 
 func select_all_own_units() -> void:
-	set_touch_area_selection_armed(false)
 	_begin_selection_batch()
 	_clear_selection()
 	for node in get_tree().get_nodes_in_group("units"):
@@ -990,13 +865,11 @@ func select_all_own_units() -> void:
 func select_single(node: Node2D) -> void:
 	if not _is_current_selection_entry(node):
 		return
-	set_touch_area_selection_armed(false)
 	_clear_selection()
 	_add_to_selection(node)
 
 
 func select_many(nodes: Array[Node2D]) -> void:
-	set_touch_area_selection_armed(false)
 	_begin_selection_batch()
 	_clear_selection()
 	for node in nodes:
@@ -1007,7 +880,6 @@ func select_many(nodes: Array[Node2D]) -> void:
 
 
 func deselect_all() -> void:
-	set_touch_area_selection_armed(false)
 	_clear_selection()
 
 
@@ -1085,75 +957,6 @@ func _world_to_tile(world_pos: Vector2) -> Vector2i:
 	return Vector2i(tile_x, tile_y)
 
 
-## Never adopt a field contact or change an in-progress Move into an attack.
-func _can_aim_portrait() -> bool:
-	return not selected.is_empty() and is_instance_valid(game_map) and can_process() and is_processing_unhandled_input() \
-		and not unit_command_armed and not touch_area_selection_armed and _active_touch_indices.is_empty() and _mouse_contact_tokens.is_empty()
-
-
-func _valid_order_unit(entry: Variant) -> bool:
-	return is_instance_valid(entry) and entry is UnitBase and entry.player_owner == 0 \
-		and entry.is_inside_tree() and not entry.is_queued_for_deletion() and entry.hp > 0.0 \
-		and entry.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]
-
-
-## The second-tap grace chip on a uniform selection is never a drag source.
-## Never rebuild a wing from the map roster or silently drop an invalid actor.
-func type_move_units(role: int) -> Array[UnitBase]:
-	var units: Array[UnitBase] = []
-	if not _can_aim_portrait() or selected.size() < 2:
-		return []
-	for entry: Variant in selected:
-		if not _valid_order_unit(entry):
-			return []
-		if entry.unit_type != role:
-			continue
-		if role == UnitData.UnitType.VILLAGER or (role != UnitData.UnitType.SCOUT and entry.damage <= 0.0):
-			return []
-		units.append(entry)
-	if units.size() == selected.size():
-		return []
-	if NetworkSession.is_client() and (NetworkSession.state != "playing" or NetworkSession.selection_ids(units).size() != units.size()):
-		return []
-	return units
-
-
-func drag_type_to(screen_pos: Vector2, role: int, original: Array[UnitBase]) -> void:
-	if not original.is_empty() and original == type_move_units(role):
-		type_move_command.emit(_world_to_tile(_screen_to_world(screen_pos)), original)
-
-
-func get_portrait_order() -> PortraitOrder:
-	if not _can_aim_portrait():
-		return PortraitOrder.NONE
-	var order := PortraitOrder.NONE
-	for entry: Variant in selected:
-		if not _valid_order_unit(entry):
-			return PortraitOrder.NONE
-		if entry.unit_type == UnitData.UnitType.SCOUT:
-			if order == PortraitOrder.ATTACK_MOVE:
-				return PortraitOrder.NONE
-			order = PortraitOrder.MOVE
-		else:
-			if order == PortraitOrder.MOVE or entry.unit_type == UnitData.UnitType.VILLAGER or entry.damage <= 0.0:
-				return PortraitOrder.NONE
-			order = PortraitOrder.ATTACK_MOVE
-	if NetworkSession.is_client() and (NetworkSession.state != "playing" or NetworkSession.selection_ids(selected).size() != selected.size()):
-		return PortraitOrder.NONE
-	return order
-
-
-func drag_portrait_to(screen_pos: Vector2, order: PortraitOrder) -> void:
-	if order == PortraitOrder.NONE or order != get_portrait_order():
-		return
-	# Both commands aim through units and buildings at the tile under the finger.
-	var tile := _world_to_tile(_screen_to_world(screen_pos))
-	if order == PortraitOrder.MOVE:
-		move_command.emit(tile)
-	else:
-		attack_move_command.emit(tile)
-
-
 ## Prefer deliberate hits on people and building facades over discovery rings.
 func _get_node_at(world_pos: Vector2, use_touch_radius: bool = false) -> Node2D:
 	# When issuing orders, visible enemy ink wins over overlapping friendly
@@ -1212,7 +1015,7 @@ func _get_node_at(world_pos: Vector2, use_touch_radius: bool = false) -> Node2D:
 	# On a fresh touch, a Villager's movement trail can cross a doorway
 	# after the worker has left it. Resolve that overlap against the art.
 	var check_trail: bool = use_touch_radius and not legacy_picking and selected.is_empty() \
-		and not touch_area_selection_armed and figure_hit is Villager and figure_hit.player_owner == 0 \
+		and figure_hit is Villager and figure_hit.player_owner == 0 \
 		and not figure_hit.get_drawn_velocity().is_zero_approx()
 	if figure_hit != null and not check_trail:
 		return figure_hit
@@ -1323,7 +1126,6 @@ func _is_on_screen(node: Node2D) -> bool:
 ## --- Right-click command ---
 
 func _handle_right_click(screen_pos: Vector2) -> void:
-	cancel_building_rally()
 	_playtest_pointer_source = "mouse_right"
 	_prune_stale_selection()
 	if selected.is_empty():
@@ -1648,51 +1450,6 @@ func _record_touch_input(
 	}
 
 
-func _refresh_touch_target_diagnostics() -> void:
-	if OS.has_feature("production"):
-		return
-	touch_target_diagnostics = {
-		"units": _collect_touch_targets("units"),
-		"buildings": _collect_touch_targets("buildings"),
-		"resources": _collect_touch_targets("resources"),
-	}
-
-
-func _collect_touch_targets(group_name: String) -> Array[Dictionary]:
-	var targets: Array[Dictionary] = []
-	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
-	for node in get_tree().get_nodes_in_group(group_name):
-		if not _is_current_selection_entry(node):
-			continue
-		var node_2d: Node2D = node as Node2D
-		if group_name == "resources" and not _is_resource_target_valid_for_local_player(node_2d):
-			continue
-		var screen_pos: Vector2 = _world_to_screen(node_2d.global_position)
-		if screen_pos.x < -64.0 or screen_pos.x > viewport_size.x + 64.0:
-			continue
-		if screen_pos.y < -64.0 or screen_pos.y > viewport_size.y + 64.0:
-			continue
-		var target: Dictionary = {
-			"path": str(node_2d.get_path()),
-			"screen_x": screen_pos.x,
-			"screen_y": screen_pos.y,
-			"world_x": node_2d.global_position.x,
-			"world_y": node_2d.global_position.y,
-		}
-		if node_2d is UnitBase:
-			var unit: UnitBase = node_2d as UnitBase
-			target["player_owner"] = unit.player_owner
-			target["unit_type"] = unit.unit_type
-		elif node_2d is BuildingBase:
-			var building: BuildingBase = node_2d as BuildingBase
-			target["player_owner"] = building.player_owner
-		elif node_2d is ResourceNode:
-			var resource: ResourceNode = node_2d as ResourceNode
-			target["resource_type"] = resource.resource_type
-		targets.append(target)
-	return targets
-
-
 func _screen_px_to_world_radius(radius_px: float) -> float:
 	var zoom: float = _get_camera_zoom_scalar()
 	return maxf(MIN_TOUCH_HIT_RADIUS_WORLD, radius_px / zoom)
@@ -1829,7 +1586,6 @@ func _playtest_admit_contact(index: int) -> void:
 		"reason": "unhandled_world_press",
 		"other_world_contacts": _active_touch_indices.size(),
 		"command_armed": unit_command_armed,
-		"area_selection_armed": touch_area_selection_armed,
 	})
 
 
