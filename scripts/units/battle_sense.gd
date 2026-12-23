@@ -1,0 +1,103 @@
+class_name UnitBattleSense
+extends RefCounted
+## What a soldier works out for itself around the player's orders: whom to
+## strike this swing, whom to turn to next, and which friend needs help.
+## Static; the few facts it needs are plain fields on UnitBase.
+
+## An idle soldier walks this far to join a friend who is fighting.
+const HELP_RADIUS: float = 8.0 * MapData.WORLD_UNITS_PER_RANGE_TILE
+## Sent away within this many seconds of being hit: told to run.
+const RUN_AFTER_HIT_SECONDS: float = 3.0
+## Badly hurt soldiers beside their own Town Center rest instead of joining in.
+const RESTING_HEALTH: float = 0.5
+const SECTION: String = "told_to_run"
+
+
+static func install(main: Node) -> void:
+	main.ext.register_save(SECTION, _capture.bind(main), func(_saved: Dictionary, _codec: RefCounted) -> void: pass, _restore)
+
+
+## The enemy this swing should go to. Normally `wanted`; when blows already on
+## their way will finish `wanted`, another enemy in reach. Null: hold the swing.
+static func strike_target(unit: UnitBase, wanted: UnitBase) -> UnitBase:
+	if wanted._pledged_damage < wanted.hp:
+		return wanted
+	return enemy_in_reach(unit)
+
+
+## Best enemy the unit can hit from where it stands, leaving out the doomed.
+static func enemy_in_reach(unit: UnitBase) -> UnitBase:
+	return UnitAutoTargeting.best_unit(unit, unit.attack_range + 8.0, true)
+
+
+## False when blows on their way already finish `target`, or for a melee
+## soldier when enough friends are already hitting it.
+static func has_room(unit: UnitBase, target: UnitBase) -> bool:
+	if target._pledged_damage >= target.hp:
+		return false
+	if unit.is_ranged:
+		return true
+	var friends: int = 0
+	for node: Node in target.get_nearby_units(HELP_RADIUS):
+		var other := node as UnitBase
+		if other != null and other.player_owner == unit.player_owner and other.current_state == UnitBase.State.ATTACKING and other.attack_target == target and other.global_position.distance_to(target.global_position) <= other.attack_range + 8.0:
+			friends += 1
+	return friends < UnitAutoTargeting.MELEE_RING
+
+
+## For an idle soldier with nobody of its own to fight: the enemy a nearby
+## friend is trading blows with, or null.
+static func enemy_of_friend(unit: UnitBase) -> UnitBase:
+	if unit._told_to_run or unit.stance == UnitBase.Stance.STAND_GROUND or unit._garrison_target != null or unit.unit_type == UnitData.UnitType.SIEGE:
+		return null
+	if unit._index_listed and not unit._live_unit_index.other_owner_near(unit.global_position, HELP_RADIUS, unit.player_owner):
+		return null
+	var best: UnitBase = null
+	var best_distance: float = INF
+	for node: Node in unit.get_nearby_units(HELP_RADIUS):
+		var friend := node as UnitBase
+		if friend == null or friend == unit or friend.player_owner != unit.player_owner or friend.current_state != UnitBase.State.ATTACKING:
+			continue
+		if not is_instance_valid(friend.attack_target) or unit.global_position.distance_to(friend.global_position) > HELP_RADIUS:
+			continue
+		var enemy: UnitBase = friend.attack_target
+		# Really fighting, not merely chasing something across the map.
+		if friend.global_position.distance_to(enemy.global_position) > friend.attack_range + 8.0:
+			continue
+		var distance: float = unit.global_position.distance_to(enemy.global_position)
+		if distance < best_distance and unit._is_valid_target(enemy) and not unit._is_auto_target_temporarily_ignored(enemy):
+			best_distance = distance
+			best = enemy
+	return null if best != null and _is_resting_at_home(unit) else best
+
+
+## Asked when a Move order arrives. Leaving a fight means "run", and a soldier
+## told to run does not turn back to help until it gets another order.
+static func is_leaving_fight(unit: UnitBase) -> bool:
+	return unit.damage > 0.0 and (unit.current_state == UnitBase.State.ATTACKING or unit.get_seconds_since_hit() < RUN_AFTER_HIT_SECONDS)
+
+
+static func _is_resting_at_home(unit: UnitBase) -> bool:
+	if unit.hp >= unit.max_hp * RESTING_HEALTH:
+		return false
+	for node: Node in unit.get_tree().get_nodes_in_group("buildings"):
+		var building := node as BuildingBase
+		if building != null and building.player_owner == unit.player_owner and building.building_type == BuildingData.BuildingType.TOWN_CENTER and building.state == BuildingBase.State.ACTIVE and Garrison.tile_distance(building, unit.global_position) <= Garrison.HOME_HEAL_RADIUS_TILES:
+			return true
+	return false
+
+
+static func _capture(codec: RefCounted, main: Node) -> Dictionary:
+	var running: Array = []
+	for roster: Array in main._player_units:
+		for unit: Variant in roster:
+			if is_instance_valid(unit) and unit is UnitBase and unit._told_to_run:
+				running.append(weakref(unit))
+	return {"units": codec.encode(running)}
+
+
+static func _restore(saved: Dictionary, codec: RefCounted) -> void:
+	for entry: Variant in codec.decode(saved.get("units", [])):
+		var unit: UnitBase = (entry as WeakRef).get_ref() as UnitBase if entry is WeakRef else null
+		if unit != null:
+			unit._told_to_run = true

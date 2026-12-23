@@ -107,6 +107,17 @@ var _simulation_elapsed_seconds: float = 0.0
 var _attack_windup_remaining: float = -1.0
 var _attack_windup_target: Node2D = null
 var _attack_windup_building: bool = false
+var _attack_windup_pledge: float = 0.0
+## Damage already on its way to this unit: started swings and flying arrows.
+var _pledged_damage: float = 0.0
+## Moved out of a fight by an order; ends with the next order (UnitBattleSense).
+var _told_to_run: bool = false
+var _helping_friend: bool = false     # Joined a friend's fight: may walk farther from its post.
+var _approach_best: float = INF       # Closest it has come to its target on this approach.
+var _approach_stalled: float = 0.0    # Seconds without coming closer.
+var _wall_place_target_id: int = 0    # Building whose wall this soldier has a place at.
+var _wall_place: Vector2 = Vector2.ZERO
+var _wall_walk_seconds: float = 0.0
 var _attack_animation_remaining: float = 0.0
 var _attack_animation_duration: float = 0.3
 var _attack_animation_direction: Vector2 = Vector2.RIGHT
@@ -274,6 +285,16 @@ const NAVIGATION_MAX_STALL_REPATHS: int = 3
 const AUTO_TARGET_IGNORE_SECONDS: float = 3.0
 const AUTO_CHASE_MAX_SECONDS: float = 6.0
 const AUTO_CHASE_MIN_DISTANCE: float = 128.0
+## A soldier held up this long on the way to its target hits whoever is in
+## reach meanwhile, and after the longer time takes on someone else.
+const APPROACH_BLOCKED_SECONDS: float = 0.25
+const APPROACH_GIVE_UP_SECONDS: float = 1.0
+## A bow this far short of its target shoots at others while it walks.
+const SHOT_ON_THE_WAY_DISTANCE: float = 16.0
+## Soldiers pick their place at a wall this close to it: short routes, and an
+## army arriving one by one spreads the work by itself.
+const WALL_PLACE_DISTANCE: float = 96.0
+const WALL_WALK_MAX_SECONDS: float = 4.0
 
 
 func _ready() -> void:
@@ -1119,10 +1140,12 @@ func _before_new_command() -> void:
 		_garrison_target = null
 	_command_generation += 1
 	detach_attack_march()
+	_release_wall_place()
 	if not _preserve_order_intent:
 		_suspended_building_target = null
 		if not _executing_queued_order:
 			queued_orders.clear()
+			_told_to_run = false
 
 
 ## Append intent, not a stale route. Navigation resolves each leg when started.
@@ -1258,47 +1281,23 @@ func get_movement_speed() -> float:
 
 func _process_attacking(delta: float) -> void:
 	_consider_nearby_threat()
-	# Handle building attacks
-	if attack_building_target != null:
-		if not _is_valid_building_target(attack_building_target):
-			attack_building_target = null
-			_forced_attack = false
-			_reset_navigation()
-			if not _resume_post_combat_movement():
-				set_state(State.IDLE)
-			return
-		var dist: float = _get_building_attack_distance(attack_building_target)
-		if dist > attack_range + 24.0:
-			if _should_abandon_auto_chase(attack_building_target, delta):
-				_abandon_auto_chase()
-				return
-			var building_result: int = _navigate_toward_building_target(attack_building_target, delta)
-			if building_result == NavigationResult.UNREACHABLE:
-				_temporarily_ignore_auto_target(attack_building_target)
-				attack_building_target = null
-				_forced_attack = false
-				_reset_navigation()
-				if not _resume_post_combat_movement():
-					set_state(State.IDLE)
-		else:
-			_auto_chase_elapsed = 0.0
-			_reset_navigation()
-			if attack_cooldown <= 0.0:
-				_perform_building_attack()
+	var building_fight: bool = attack_building_target != null
+	# A swing already started at someone else is finished on the spot.
+	if _attack_windup_remaining >= 0.0 and (_attack_windup_building != building_fight or _attack_windup_target != (attack_building_target if building_fight else attack_target)):
 		return
-
+	if building_fight:
+		_process_attacking_building(delta)
+		return
 	if not _is_valid_target(attack_target):
-		attack_target = null
-		_forced_attack = false
-		_reset_navigation()
-		if not _resume_post_combat_movement():
-			set_state(State.IDLE)
+		_leave_target()
 		return
 
 	var dist: float = global_position.distance_to(attack_target.global_position)
 	if dist > attack_range + 8.0:
 		if _should_abandon_auto_chase(attack_target, delta):
 			_abandon_auto_chase()
+			return
+		if _is_held_up(dist, delta):
 			return
 		var unit_result: int = _navigate_toward(
 			attack_target.global_position,
@@ -1309,13 +1308,10 @@ func _process_attacking(delta: float) -> void:
 		)
 		if unit_result == NavigationResult.UNREACHABLE:
 			_temporarily_ignore_auto_target(attack_target)
-			attack_target = null
-			_forced_attack = false
-			_reset_navigation()
-			if not _resume_post_combat_movement():
-				set_state(State.IDLE)
+			_leave_target()
 	else:
 		_auto_chase_elapsed = 0.0
+		_approach_best = INF
 		# Keep the accepted pursuit route while briefly inside weapon range.
 		# A moving opponent can leave it again next frame; discarding the route
 		# here would ask A* for the same short approach on every other frame.
@@ -1323,6 +1319,75 @@ func _process_attacking(delta: float) -> void:
 		# In range, attack
 		if attack_cooldown <= 0.0:
 			_perform_attack()
+
+
+func _process_attacking_building(delta: float) -> void:
+	if not _is_valid_building_target(attack_building_target):
+		_leave_target()
+		return
+	var reach: float = attack_range + 24.0
+	var dist: float = _get_building_attack_distance(attack_building_target)
+	if dist > reach and _should_abandon_auto_chase(attack_building_target, delta):
+		_abandon_auto_chase()
+		return
+	var result: int = _walk_to_wall_place(attack_building_target, dist, reach, delta)
+	if result == NavigationResult.UNREACHABLE:
+		_temporarily_ignore_auto_target(attack_building_target)
+		_leave_target()
+	elif dist <= reach:
+		_auto_chase_elapsed = 0.0
+		if result == NavigationResult.ARRIVED:
+			_reset_navigation()
+			_relax_wall_spacing(delta, attack_building_target, reach)
+		if attack_cooldown <= 0.0:
+			_perform_building_attack()
+
+
+## The target is dead, hidden, inside or out of reach. Turn to the next enemy
+## in this same think, then to interrupted orders, and only then stand idle.
+func _leave_target() -> void:
+	attack_target = null
+	attack_building_target = null
+	_forced_attack = false
+	_reset_navigation()
+	_release_wall_place()
+	if _suspended_building_target == null and queued_orders.is_empty():
+		# A fresh engagement, measured from here.
+		_auto_engagement_origin = global_position
+		_auto_chase_elapsed = 0.0
+		_auto_attack_timer = 0.0
+		_try_auto_attack()
+		if attack_target != null or attack_building_target != null:
+			return
+	if not _resume_post_combat_movement():
+		set_state(State.IDLE)
+
+
+## On the way to a target it cannot reach yet: strike whoever is in reach
+## without dropping the order (bows at once, others when the crowd holds
+## them up), and take on someone else when there is no room left at the target.
+## True while the unit should not walk on this think.
+func _is_held_up(distance: float, delta: float) -> bool:
+	if distance < _approach_best - 1.0:
+		_approach_best = distance
+		_approach_stalled = 0.0
+	else:
+		_approach_stalled += delta
+	if attack_cooldown <= 0.0 and (_approach_stalled >= APPROACH_BLOCKED_SECONDS or (is_ranged and distance > attack_range + 8.0 + SHOT_ON_THE_WAY_DISTANCE)):
+		var near: UnitBase = UnitBattleSense.enemy_in_reach(self)
+		if near != null:
+			_strike(near)
+			return true
+	if not _forced_attack or _auto_attack_timer > 0.0:
+		return false
+	_auto_attack_timer = 0.3
+	if _approach_stalled < APPROACH_GIVE_UP_SECONDS and UnitBattleSense.has_room(self, attack_target):
+		return false
+	var other: UnitBase = UnitAutoTargeting.best_unit(self, _get_auto_unit_acquisition_radius(maxf(vision_radius, attack_range + 8.0)))
+	if other == null or other == attack_target:
+		return false
+	command_attack(other, false, false)
+	return true
 
 
 func _relax_combat_spacing(delta: float, target_position: Vector2) -> void:
@@ -1354,21 +1419,79 @@ func _relax_combat_spacing(delta: float, target_position: Vector2) -> void:
 		var minimum_distance: float = minf(body_clearance, global_position.distance_to(opponent.global_position))
 		if proposed.distance_squared_to(opponent.global_position) < minimum_distance * minimum_distance:
 			return
+	if _is_standable(proposed):
+		global_position = proposed
+
+
+func _is_standable(point: Vector2) -> bool:
 	var game_map: Node2D = _get_navigation_map()
 	if _navigation_map_typed:
-		if not game_map.is_world_point_walkable(proposed):
-			return
-	elif game_map != null and game_map.has_method("is_tile_walkable") and game_map.has_method("world_to_tile"):
-		if not bool(game_map.call("is_tile_walkable", game_map.call("world_to_tile", proposed))):
-			return
-	global_position = proposed
+		return game_map.is_world_point_walkable(point)
+	if game_map != null and game_map.has_method("is_tile_walkable") and game_map.has_method("world_to_tile"):
+		return bool(game_map.call("is_tile_walkable", game_map.call("world_to_tile", point)))
+	return true
+
+
+## More soldiers than places at a wall still make room for each other.
+func _relax_wall_spacing(delta: float, building: BuildingBase, reach: float) -> void:
+	if stance == Stance.STAND_GROUND and not attack_move and not _forced_attack:
+		return
+	_update_friendly_separation()
+	if _separation_vector.is_zero_approx():
+		return
+	var proposed: Vector2 = global_position + _separation_vector * speed * COMBAT_SPACING_SPEED_FRACTION * delta
+	if _is_standable(proposed) and _wall_distance_from(proposed, building) <= reach:
+		global_position = proposed
 
 
 func _get_building_attack_distance(building: BuildingBase) -> float:
+	return _wall_distance_from(global_position, building)
+
+
+func _wall_distance_from(point: Vector2, building: BuildingBase) -> float:
 	var game_map := _get_navigation_map()
 	if game_map != null and game_map.has_method("get_building_work_distance"):
-		return float(game_map.call("get_building_work_distance", global_position, building.global_position, building.footprint))
-	return global_position.distance_to(building.global_position)
+		return float(game_map.call("get_building_work_distance", point, building.global_position, building.footprint))
+	return point.distance_to(building.global_position)
+
+
+## Melee soldiers each take their own place around the walls; they strike on
+## the way there as soon as they are in reach. Bows and siege stop in range.
+func _walk_to_wall_place(building: BuildingBase, distance: float, reach: float, delta: float) -> int:
+	var game_map: Node2D = _get_navigation_map()
+	var takes_place: bool = not is_ranged and _navigation_map_typed and (stance != Stance.STAND_GROUND or _forced_attack or attack_move)
+	if not takes_place or distance > reach + WALL_PLACE_DISTANCE:
+		return NavigationResult.ARRIVED if distance <= reach else _navigate_toward_building_target(building, delta)
+	if _attack_windup_remaining >= 0.0:
+		return NavigationResult.MOVING
+	if _wall_place_target_id != building.get_instance_id() or not _is_standable(_wall_place):
+		_release_wall_place()
+		var route := PackedVector2Array([global_position])
+		if distance > reach or StandingPlaces.pressure(global_position, StandingPlaces.occupied(self)) > 0.0:
+			route = game_map.get_building_work_world_path(global_position, building.global_position, building.footprint, reach)
+			route = StandingPlaces.spread_route(self, building, route, reach)
+		if route.is_empty():
+			return _navigate_toward_building_target(building, delta)
+		_reset_navigation()
+		_wall_place_target_id = building.get_instance_id()
+		_wall_place = route[-1]
+		StandingPlaces.claim(self, building, _wall_place)
+		path = route
+	_wall_walk_seconds += delta
+	if distance <= reach and _wall_walk_seconds >= WALL_WALK_MAX_SECONDS:
+		return NavigationResult.ARRIVED
+	var result: int = _navigate_toward(_wall_place, NAVIGATION_POINT_TOLERANCE, delta, false, true)
+	if result == NavigationResult.ARRIVED:
+		_wall_walk_seconds = WALL_WALK_MAX_SECONDS
+	return NavigationResult.ARRIVED if result == NavigationResult.UNREACHABLE and distance <= reach else result
+
+
+func _release_wall_place() -> void:
+	if _wall_place_target_id == 0:
+		return
+	_wall_place_target_id = 0
+	_wall_walk_seconds = 0.0
+	StandingPlaces.release(self)
 
 
 func _navigate_toward_building_target(building: BuildingBase, delta: float) -> int:
@@ -1429,6 +1552,11 @@ func _try_auto_attack() -> void:
 		command_attack(target as UnitBase, false, false)
 	elif target is BuildingBase:
 		command_attack_building(target as BuildingBase, false, false)
+	elif current_state != State.MOVING and not attack_move:
+		var enemy: UnitBase = UnitBattleSense.enemy_of_friend(self)
+		if enemy != null:
+			command_attack(enemy, false, false)
+			_helping_friend = true
 
 
 func _get_auto_unit_acquisition_radius(default_radius: float) -> float:
@@ -1492,8 +1620,11 @@ func _should_abandon_auto_chase(target: Node2D, delta: float) -> bool:
 	if stance == Stance.STAND_GROUND and not attack_move:
 		return true
 	_auto_chase_elapsed += delta
-	var leash: float = maxf(AUTO_CHASE_MIN_DISTANCE, maxf(vision_radius * 2.0, attack_range + 64.0))
-	return _auto_chase_elapsed >= AUTO_CHASE_MAX_SECONDS or (not target is BuildingBase and _auto_engagement_origin.distance_to(target.global_position) > leash)
+	return _auto_chase_elapsed >= AUTO_CHASE_MAX_SECONDS or (not target is BuildingBase and _auto_engagement_origin.distance_to(target.global_position) > _get_auto_chase_leash())
+
+
+func _get_auto_chase_leash() -> float:
+	return maxf(AUTO_CHASE_MIN_DISTANCE, maxf(vision_radius * 2.0, attack_range + 64.0)) + (UnitBattleSense.HELP_RADIUS if _helping_friend else 0.0)
 
 
 func _abandon_auto_chase() -> void:
@@ -1502,7 +1633,14 @@ func _abandon_auto_chase() -> void:
 	attack_building_target = null
 	_cancel_attack_windup()
 	_reset_navigation()
+	_release_wall_place()
 	if _resume_post_combat_movement():
+		return
+	# Somebody else may be fighting within the ground it guards.
+	var other: UnitBase = UnitAutoTargeting.best_unit(self, _get_auto_unit_acquisition_radius(maxf(vision_radius, attack_range + 8.0)))
+	if other != null and _auto_engagement_origin.distance_to(other.global_position) <= _get_auto_chase_leash():
+		_auto_chase_elapsed = 0.0
+		command_attack(other, false, false)
 		return
 	# An idle defender returns to the place it was guarding. A fleeing enemy
 	# cannot pull it farther away again on each acquisition cooldown.
@@ -1517,8 +1655,20 @@ func _abandon_auto_chase() -> void:
 func _perform_attack() -> void:
 	if damage <= 0.0 or not _is_valid_target(attack_target) or _attack_windup_remaining >= 0.0:
 		return
+	var target: UnitBase = UnitBattleSense.strike_target(self, attack_target)
+	if target != null:
+		_strike(target)
+
+
+func _strike(target: UnitBase) -> void:
 	attack_cooldown = 1.0 / attack_speed
-	_begin_attack_windup(attack_target, false)
+	_begin_attack_windup(target, false)
+	_attack_windup_pledge = Combat.calculate_unit_damage(self, target)
+	target.pledge_damage(_attack_windup_pledge)
+
+
+func pledge_damage(amount: float) -> void:
+	_pledged_damage = maxf(0.0, _pledged_damage + amount)
 
 
 func _perform_building_attack() -> void:
@@ -1546,15 +1696,14 @@ func _advance_attack_windup(delta: float) -> void:
 	_attack_windup_remaining -= delta
 	if _attack_windup_remaining > 0.0:
 		return
-	var target: Node2D = _attack_windup_target
+	var target: Variant = _attack_windup_target
 	var building_target: bool = _attack_windup_building
-	_cancel_attack_windup()
-	if current_state != State.ATTACKING or not is_instance_valid(target):
+	if current_state != State.ATTACKING or not (_is_valid_building_target(target) if building_target else _is_valid_target(target)):
+		_cancel_attack_windup()
 		return
+	_end_attack_windup()
 	if building_target:
 		var building := target as BuildingBase
-		if building != attack_building_target or not _is_valid_building_target(building):
-			return
 		if _get_building_attack_distance(building) > attack_range + 28.0:
 			return
 		Combat.deal_damage_to_building(self, building)
@@ -1564,8 +1713,6 @@ func _advance_attack_windup(delta: float) -> void:
 			VFX.hit_burst(get_tree(), building.global_position, Color(1.0, 0.7, 0.3))
 	else:
 		var unit := target as UnitBase
-		if unit != attack_target or not _is_valid_target(unit):
-			return
 		if global_position.distance_to(unit.global_position) > attack_range + 12.0:
 			return
 		if is_ranged:
@@ -1574,7 +1721,17 @@ func _advance_attack_windup(delta: float) -> void:
 			Combat.queue_melee_attack(self, unit)
 
 
+## A swing that is called off before the blow costs nothing.
 func _cancel_attack_windup() -> void:
+	if _attack_windup_remaining >= 0.0:
+		attack_cooldown = 0.0
+	_end_attack_windup()
+
+
+func _end_attack_windup() -> void:
+	if _attack_windup_pledge > 0.0 and is_instance_valid(_attack_windup_target):
+		_attack_windup_target.call("pledge_damage", -_attack_windup_pledge)
+	_attack_windup_pledge = 0.0
 	_attack_windup_remaining = -1.0
 	_attack_windup_target = null
 	_attack_windup_building = false
@@ -1713,7 +1870,9 @@ func get_remaining_navigation_path() -> PackedVector2Array:
 func command_move(target_pos: Vector2) -> void:
 	if current_state == State.DEAD:
 		return
+	var leaving_fight: bool = UnitBattleSense.is_leaving_fight(self)
 	_before_new_command()
+	_told_to_run = _told_to_run or leaving_fight
 	_cancel_attack_windup()
 	_attack_animation_remaining = 0.0
 	_clear_patrol()
@@ -1732,7 +1891,9 @@ func command_move_path(nav_path: PackedVector2Array) -> void:
 		return
 	if nav_path.is_empty():
 		return
+	var leaving_fight: bool = UnitBattleSense.is_leaving_fight(self)
 	_before_new_command()
+	_told_to_run = _told_to_run or leaving_fight
 	_cancel_attack_windup()
 	_attack_animation_remaining = 0.0
 	_clear_patrol()
@@ -1759,15 +1920,16 @@ func command_attack(target: UnitBase, force_chase: bool = true, clear_patrol: bo
 	if current_state != State.ATTACKING or _forced_attack or force_chase:
 		_auto_engagement_origin = global_position
 		_auto_chase_elapsed = 0.0
+		_helping_friend = false
 	var preserve_intent: bool = _preserve_order_intent
 	_preserve_order_intent = preserve_intent or not force_chase
 	_before_new_command()
 	_preserve_order_intent = preserve_intent
-	# Reconfirming the same opponent updates intent without interrupting a
-	# strike already winding up or restarting the route to a moving target.
+	# A strike already winding up is always finished first. Reconfirming the
+	# same opponent also keeps the route to a moving target.
 	if not same_target:
-		_cancel_attack_windup()
-		_attack_animation_remaining = 0.0
+		_approach_best = INF
+		_approach_stalled = 0.0
 		_reset_navigation()
 	if clear_patrol:
 		_clear_patrol()
@@ -1793,13 +1955,12 @@ func command_attack_building(target: BuildingBase, force_chase: bool = true, cle
 	if current_state != State.ATTACKING or _forced_attack or force_chase:
 		_auto_engagement_origin = global_position
 		_auto_chase_elapsed = 0.0
+		_helping_friend = false
 	var preserve_intent: bool = _preserve_order_intent
 	_preserve_order_intent = preserve_intent or not force_chase
 	_before_new_command()
 	_preserve_order_intent = preserve_intent
 	if not same_target:
-		_cancel_attack_windup()
-		_attack_animation_remaining = 0.0
 		_reset_navigation()
 	if clear_patrol:
 		_clear_patrol()

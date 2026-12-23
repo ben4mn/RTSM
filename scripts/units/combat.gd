@@ -50,6 +50,8 @@ class RangedProjectile extends Node2D:
 	var flight_seconds: float = 0.2
 	var finished: bool = false
 	var stone: bool = false
+	## What this shot still promises on the target's `_pledged_damage`.
+	var pledged: float = 0.0
 	var _heading: Vector2 = Vector2.RIGHT
 	# Presentation only: the node travels the straight sight line (fog checks
 	# use it); the drawn shaft rides a visible arc above that line.
@@ -92,6 +94,7 @@ class RangedProjectile extends Node2D:
 		queue_redraw()
 		if phase >= 1.0:
 			finished = true
+			defender.pledge_damage(-pledged)
 			var attacker: UnitBase = attacker_ref.get_ref() as UnitBase
 			if visible:
 				BattleFX.arrow_arrived(defender, _heading, stone)
@@ -213,6 +216,8 @@ static func launch_ranged_attack(attacker: UnitBase, defender: UnitBase) -> void
 	if visibility_map != null:
 		projectile.visibility_map_ref = weakref(visibility_map)
 	projectile.final_damage = calculate_unit_damage(attacker, defender)
+	projectile.pledged = projectile.final_damage
+	defender.pledge_damage(projectile.pledged)
 	projectile.counter_bonus = get_counter_bonus(attacker.unit_type, defender.unit_type)
 	projectile.start_position = attacker.get_projectile_origin(defender.global_position)
 	projectile.stone = attacker.unit_type == UnitData.UnitType.SIEGE

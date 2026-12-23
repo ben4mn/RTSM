@@ -1,0 +1,285 @@
+extends Node
+## What soldiers do by themselves around an order: turn to the next enemy at
+## once, waste no blows on the dying, make way at a crowded target, help a
+## friend, and surround a building.
+
+const GAME_MAP: PackedScene = preload("res://scenes/map/game_map.tscn")
+const HOUSE: PackedScene = preload("res://scenes/buildings/house.tscn")
+const TOWN_CENTER: PackedScene = preload("res://scenes/buildings/town_center.tscn")
+const SOLO_STATE: Script = preload("res://scripts/main/solo_match_state.gd")
+const W: int = UnitData.UnitType.INFANTRY
+const A: int = UnitData.UnitType.ARCHER
+const H: int = UnitData.UnitType.CAVALRY
+const SCENES: Dictionary = {
+	W: preload("res://scenes/units/infantry.tscn"),
+	A: preload("res://scenes/units/archer.tscn"),
+	H: preload("res://scenes/units/cavalry.tscn"),
+}
+const STEP: float = 0.05
+
+var _map: Node2D
+var _center: Vector2
+var _spawned: Array[Node] = []
+var _failures: Array[String] = []
+
+
+func _ready() -> void:
+	call_deferred("_run")
+
+
+func _run() -> void:
+	AudioManager.set_all_enabled(false)
+	GameManager.set_process(false)
+	GameManager.initialize_game(2)
+	GameManager.selected_map_seed = 101
+	get_tree().current_scene = null
+	_map = GAME_MAP.instantiate() as Node2D
+	add_child(_map)
+	await get_tree().process_frame
+	_map.process_mode = Node.PROCESS_MODE_DISABLED
+	(_map.get_node("FogOfWar") as FogManager).owning_player = -1
+	for y: int in MapData.MAP_HEIGHT:
+		for x: int in MapData.MAP_WIDTH:
+			_map.pathfinding.update_tile(Vector2i(x, y), MapData.TileType.GRASS)
+	_center = _map.tile_to_world(Vector2i(MapData.MAP_WIDTH / 2, MapData.MAP_HEIGHT / 2))
+	for check: Callable in [
+		_test_next_enemy_same_think, _test_next_enemy_order, _test_target_goes_inside, _test_queued_order_comes_first,
+		_test_no_arrows_for_the_dying, _test_crowded_target, _test_order_survives_opportunity,
+		_test_friends_help, _test_who_does_not_help, _test_run_is_saved, _test_surround,
+	]:
+		check.call()
+		_clear()
+	for failure: String in _failures:
+		push_error("[FAIL] fight_sense: " + failure)
+	if _failures.is_empty():
+		print("[PASS] fight_sense: next enemy, no wasted shots, crowded targets, helping friends, surrounding walls")
+	get_tree().quit(0 if _failures.is_empty() else 1)
+
+
+func _test_next_enemy_same_think() -> void:
+	var fighter: UnitBase = _unit(W, 0, Vector2.ZERO)
+	var first: UnitBase = _unit(W, 1, Vector2(20, 0))
+	var second: UnitBase = _unit(W, 1, Vector2(-40, 0))
+	fighter.command_attack(first)
+	fighter._auto_attack_timer = 0.3
+	first.current_state = UnitBase.State.DEAD
+	fighter._process(STEP)
+	_expect(fighter.current_state == UnitBase.State.ATTACKING and fighter.attack_target == second, "a dead target is replaced in the same think")
+
+
+func _test_next_enemy_order() -> void:
+	# An Archer beats Warriors. Nearest is a Horseman, then a Warrior; an
+	# Archer farther off is shooting at a friend.
+	var bow: UnitBase = _unit(A, 0, Vector2.ZERO)
+	var friend: UnitBase = _unit(W, 0, Vector2(0, 30))
+	_unit(H, 1, Vector2(30, 0))
+	var countered: UnitBase = _unit(W, 1, Vector2(50, 0))
+	var shooter: UnitBase = _unit(A, 1, Vector2(70, 0))
+	_expect(UnitAutoTargeting.best_unit(bow, 90.0) == countered, "without an attacker the countered type comes before the nearest")
+	shooter.attack_target = friend
+	_expect(UnitAutoTargeting.best_unit(bow, 90.0) == shooter, "whoever is attacking a neighbour comes first")
+
+
+func _test_target_goes_inside() -> void:
+	var fighter: UnitBase = _unit(W, 0, Vector2.ZERO)
+	var first: UnitBase = _unit(W, 1, Vector2(20, 0))
+	var second: UnitBase = _unit(W, 1, Vector2(-20, 0))
+	fighter.command_attack(first)
+	first.current_state = UnitBase.State.GARRISONED
+	fighter._process(STEP)
+	_expect(fighter.attack_target == second, "a target that went inside is replaced at once")
+
+
+func _test_queued_order_comes_first() -> void:
+	var fighter: UnitBase = _unit(W, 0, Vector2.ZERO)
+	var first: UnitBase = _unit(W, 1, Vector2(20, 0))
+	_unit(W, 1, Vector2(-40, 0))
+	fighter.command_attack(first)
+	fighter.enqueue_order({"kind": "move", "position": _center + Vector2(0, 200)})
+	first.current_state = UnitBase.State.DEAD
+	fighter._process(STEP)
+	_expect(fighter.current_state == UnitBase.State.MOVING, "the player's next waypoint comes before a new enemy")
+
+
+func _test_no_arrows_for_the_dying() -> void:
+	var dying: UnitBase = _unit(W, 1, Vector2(60, 0))
+	var other: UnitBase = _unit(W, 1, Vector2(60, 30))
+	dying.hp = 1.0
+	var bows: Array[UnitBase] = []
+	for index: int in 4:
+		bows.append(_unit(A, 0, Vector2(0, index * 12.0)))
+		bows[index].command_attack(dying)
+	for tick: int in 30:
+		_step(bows)
+	_expect(dying.hp <= 0.0, "the ordered target dies")
+	_expect(other.hp <= other.max_hp - 3.0 * Combat.calculate_unit_damage(bows[0], other) + 0.01, "arrows the dying target does not need go to the next one")
+	for bow: UnitBase in bows:
+		bow.command_move(bow.global_position + Vector2(-60, 0))
+	for tick: int in 12:
+		_step(bows)
+	_expect(is_zero_approx(dying._pledged_damage) and is_zero_approx(other._pledged_damage), "no promised damage is left over")
+
+
+func _test_crowded_target() -> void:
+	var wanted: UnitBase = _unit(W, 1, Vector2.ZERO)
+	var beside: UnitBase = _unit(W, 1, Vector2(-60, 0))
+	for enemy: UnitBase in [wanted, beside]:
+		enemy.damage = 0.0
+		enemy.hp = 5000.0
+	var crowd: Array[UnitBase] = []
+	for index: int in 10:
+		crowd.append(_unit(W, 0, Vector2(-110.0 - 14.0 * (index / 2), (index % 2) * 24.0 - 12.0)))
+		crowd[index].command_attack(wanted)
+	for tick: int in 120:
+		_step(crowd)
+	_expect(wanted.hp < 5000.0, "soldiers with room at the target hit it")
+	_expect(beside.hp < 5000.0, "soldiers without room fight the enemy in front of them")
+	_expect(crowd.all(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(unit.attack_target.global_position) <= unit.attack_range + 8.5), "nobody is left waiting behind the crowd")
+
+
+func _test_order_survives_opportunity() -> void:
+	var bow: UnitBase = _unit(A, 0, Vector2.ZERO)
+	var near: UnitBase = _unit(W, 1, Vector2(50, 0))
+	var wanted: UnitBase = _unit(W, 1, Vector2(150, 0))
+	near.damage = 0.0
+	bow.command_attack(wanted)
+	for tick: int in 10:
+		_step([bow])
+	_expect(near.hp < near.max_hp, "a bow on its way shoots an enemy in range")
+	_expect(bow.attack_target == wanted and bow._forced_attack, "the shot on the way does not replace the order")
+
+
+func _test_friends_help() -> void:
+	var idle: UnitBase = _unit(W, 0, Vector2.ZERO)
+	var friend: UnitBase = _unit(W, 0, Vector2(110, 0))
+	var enemy: UnitBase = _unit(W, 1, Vector2(130, 0))
+	idle._process(0.4)
+	_expect(idle.current_state == UnitBase.State.IDLE, "a distant enemy nobody fights is left alone")
+	friend.command_attack(enemy)
+	idle._process(0.4)
+	_expect(idle.attack_target == enemy, "an idle soldier joins a friend fighting nearby")
+	enemy.hp = 5000.0
+	for tick: int in 60:
+		_step([idle])
+	_expect(idle.global_position.distance_to(enemy.global_position) <= idle.attack_range + 8.5, "it gets all the way there")
+
+
+func _test_who_does_not_help() -> void:
+	var friend: UnitBase = _unit(W, 0, Vector2(110, 0))
+	var enemy: UnitBase = _unit(W, 1, Vector2(130, 0))
+	friend.command_attack(enemy)
+	var guard: UnitBase = _unit(W, 0, Vector2.ZERO)
+	guard.stance = UnitBase.Stance.STAND_GROUND
+	guard._process(0.4)
+	_expect(guard.current_state == UnitBase.State.IDLE, "Stand Ground stays at its post")
+	var runner: UnitBase = _unit(W, 0, Vector2(100, 10))
+	runner.command_attack(enemy)
+	runner.command_move(_center + Vector2(0, 10))
+	runner.global_position = _center + Vector2(0, 10)
+	for tick: int in 12:
+		runner._process(STEP)
+	_expect(runner.current_state == UnitBase.State.IDLE, "a soldier told to run does not turn back")
+	runner.command_stop()
+	runner._process(0.4)
+	runner._process(0.4)
+	_expect(runner.attack_target == enemy, "its next order ends the running")
+	var town: BuildingBase = _building(TOWN_CENTER, 0, Vector2(-100, 0))
+	var hurt: UnitBase = _unit(W, 0, Vector2(0, -20))
+	hurt.hp = hurt.max_hp * 0.3
+	hurt._process(0.4)
+	_expect(Garrison.tile_distance(town, hurt.global_position) <= Garrison.HOME_HEAL_RADIUS_TILES, "the hurt soldier stands at home")
+	_expect(hurt.current_state == UnitBase.State.IDLE, "a badly hurt soldier resting at home stays there")
+
+
+class FakeMain extends Node:
+	var _player_units: Array[Array] = [[], []]
+
+
+func _test_run_is_saved() -> void:
+	var main := FakeMain.new()
+	var runner: UnitBase = _unit(W, 0, Vector2.ZERO)
+	var other: UnitBase = _unit(W, 0, Vector2(50, 0))
+	runner._told_to_run = true
+	main._player_units[0].assign([runner, other])
+	var codec: RefCounted = SOLO_STATE.new()
+	codec.track(runner)
+	codec.track(other)
+	var saved: Dictionary = UnitBattleSense._capture(codec, main)
+	runner._told_to_run = false
+	UnitBattleSense._restore(saved, codec)
+	_expect(runner._told_to_run and not other._told_to_run, "being told to run survives a save")
+	main.free()
+
+
+func _test_surround() -> void:
+	var house: BuildingBase = _building(HOUSE, 1, Vector2.ZERO)
+	house.max_hp = 100000
+	house.hp = 100000
+	var band: Array[UnitBase] = []
+	for index: int in 9:
+		band.append(_unit(W, 0, Vector2(-150.0 - 10.0 * index, 0)))
+		band[index].command_attack_building(house)
+	for tick: int in 200:
+		_step(band)
+	var middle: Vector2 = Garrison.footprint_center(house)
+	var sides: Dictionary = {}
+	var smallest: float = INF
+	for first: int in band.size():
+		var offset: Vector2 = band[first].global_position - middle
+		sides[Vector2i(int(signf(offset.x)), int(signf(offset.y)))] = true
+		for second: int in range(first + 1, band.size()):
+			smallest = minf(smallest, band[first].global_position.distance_to(band[second].global_position))
+	_expect(house.hp < 100000, "the building is hit")
+	_expect(smallest >= StandingPlaces.SPACING, "soldiers do not stack at a wall (closest pair %.1f)" % smallest)
+	_expect(sides.size() >= 4, "they stand on every side of it (%s)" % [sides.keys()])
+	band[0].command_move(_center + Vector2(-300, 0))
+	_expect(not StandingPlaces._claims.has(band[0].get_instance_id()), "a new order gives the place back")
+
+
+func _unit(type: int, owner: int, at: Vector2) -> UnitBase:
+	var unit: UnitBase = SCENES[type].instantiate() as UnitBase
+	unit.player_owner = owner
+	unit.position = _center + at
+	_map.get_node("UnitsContainer").add_child(unit)
+	_spawned.append(unit)
+	return unit
+
+
+func _building(scene: PackedScene, owner: int, at: Vector2) -> BuildingBase:
+	var building := scene.instantiate() as BuildingBase
+	building.player_owner = owner
+	building.position = _map.tile_to_world(_map.world_to_tile(_center + at))
+	_map.get_node("BuildingsContainer").add_child(building)
+	building.complete_instantly()
+	_map.place_building_obstacle(_map.world_to_tile(building.position), building.footprint)
+	_spawned.append(building)
+	return building
+
+
+func _step(units: Array) -> void:
+	for unit: UnitBase in units:
+		if unit.current_state != UnitBase.State.DEAD:
+			unit._process(STEP)
+	for child: Node in _map.get_node("UnitsContainer").get_children():
+		if child.has_method("advance_committed_hit"):
+			child.call("advance_committed_hit")
+			child.free()
+		elif child.has_method("advance_projectile"):
+			child.call("advance_projectile", STEP)
+			if bool(child.get("finished")):
+				child.free()
+
+
+func _clear() -> void:
+	for node: Variant in _spawned:
+		if not is_instance_valid(node):
+			continue
+		if node is BuildingBase:
+			_map.remove_building_obstacle(_map.world_to_tile(node.position), node.footprint)
+		node.free()
+	_spawned.clear()
+
+
+func _expect(condition: bool, message: String) -> void:
+	if not condition:
+		_failures.append(message)

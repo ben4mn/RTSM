@@ -44,7 +44,7 @@ const TICK: float = 1.0 / 60.0
 const THINK_TICKS: int = 3
 const LIMIT: float = 80.0
 const HUMAN_DELAY: float = 0.35
-const CONTACT: float = 150.0
+const CONTACT: float = 100.0
 
 var _map: Node2D
 var _holder: Node2D
@@ -243,11 +243,11 @@ func _play(policy: String) -> void:
 			for unit: UnitBase in mine:
 				if unit.hp < unit.max_hp * 0.35 and not _memory.pulled.has(unit.get_instance_id()):
 					_memory.pulled[unit.get_instance_id()] = true
-					var away: Vector2 = unit.global_position + (_mean(mine) - _mean(foes)).normalized() * 180.0
+					var away: Vector2 = unit.global_position + (_mean(mine) - _mean(foes)).normalized() * 110.0
 					_soon(func() -> void:
 						if is_instance_valid(unit): unit.command_move(away))
 					# Once nobody chases it any more it comes back.
-					_pending.append({"at": _clock + 5.0, "do": func() -> void:
+					_pending.append({"at": _clock + 3.0, "do": func() -> void:
 						if is_instance_valid(unit) and not _alive(1).is_empty(): unit.command_attack_move(_mean(_alive(1)))})
 		"kite":
 			_play_kite(mine, foes)

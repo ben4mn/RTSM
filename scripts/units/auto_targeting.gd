@@ -4,6 +4,8 @@ extends RefCounted
 ## Explicit target orders keep their authority in UnitBase.
 
 const FOOTPRINT_REACH_PER_TILE: float = float(maxi(MapData.TILE_WIDTH, MapData.TILE_HEIGHT)) * 0.5
+## Soldiers that fit around one opponent within arm's reach.
+const MELEE_RING: int = 5
 
 
 static func find_target(attacker: UnitBase, unit_radius: float, building_radius: float, buildings_first: bool) -> Node2D:
@@ -11,7 +13,7 @@ static func find_target(attacker: UnitBase, unit_radius: float, building_radius:
 		var building: BuildingBase = _nearest_building(attacker, building_radius)
 		if building != null:
 			return building
-	var unit: UnitBase = _nearest_unit(attacker, unit_radius)
+	var unit: UnitBase = best_unit(attacker, unit_radius)
 	if unit != null:
 		return unit
 	if not buildings_first:
@@ -19,36 +21,46 @@ static func find_target(attacker: UnitBase, unit_radius: float, building_radius:
 	return null
 
 
-static func _nearest_unit(attacker: UnitBase, radius: float) -> UnitBase:
-	var nearest: UnitBase = null
-	var nearest_distance: float = radius
-	var best_priority: int = -1
+## The enemy worth fighting within `radius`: first those attacking our side,
+## then those this unit counters, then the nearest. A melee opponent already
+## ringed by friends is taken only when there is nobody else.
+static func best_unit(attacker: UnitBase, radius: float, skip_doomed: bool = false) -> UnitBase:
 	# Most scans find nobody: armies wait at home and march through empty land.
 	if attacker._index_listed and not attacker._live_unit_index.other_owner_near(attacker.global_position, radius, attacker.player_owner):
 		return null
+	var enemies: Array[UnitBase] = []
+	var ringed_by: Dictionary = {}
 	for candidate: Node in attacker.get_nearby_units(radius):
 		if not is_instance_valid(candidate) or not candidate is UnitBase or candidate == attacker:
 			continue
 		var unit: UnitBase = candidate as UnitBase
-		if unit.player_owner == attacker.player_owner:
-			continue
+		if unit.player_owner != attacker.player_owner:
+			enemies.append(unit)
+		elif not unit.is_ranged and unit.current_state == UnitBase.State.ATTACKING and is_instance_valid(unit.attack_target) and unit.global_position.distance_to(unit.attack_target.global_position) <= unit.attack_range + 8.0:
+			ringed_by[unit.attack_target] = int(ringed_by.get(unit.attack_target, 0)) + 1
+	var best: UnitBase = null
+	var best_distance: float = radius
+	var best_rank: int = -1
+	for unit: UnitBase in enemies:
 		var distance: float = attacker.global_position.distance_to(unit.global_position)
 		if distance > radius:
 			continue
-		# Most opponents are elsewhere on the map. Reject them before the live
-		# fog query, which may inspect every vision source for this player.
+		var rank: int = _unit_priority(attacker, unit) * 2 + int(Combat.get_counter_bonus(attacker.unit_type, unit.unit_type) > 1.0)
+		if not attacker.is_ranged and int(ringed_by.get(unit, 0)) >= MELEE_RING and distance > attacker.attack_range + 8.0:
+			rank = 0
+		if rank < best_rank or (rank == best_rank and distance >= best_distance) or (skip_doomed and unit._pledged_damage >= unit.hp):
+			continue
+		# The live fog query may inspect every vision source: ask it last.
 		if not attacker._is_valid_target(unit) or attacker._is_auto_target_temporarily_ignored(unit):
 			continue
-		var priority: int = _unit_priority(attacker, unit)
-		if priority > best_priority or (priority == best_priority and distance < nearest_distance):
-			best_priority = priority
-			nearest_distance = distance
-			nearest = unit
-	return nearest
+		best_rank = rank
+		best_distance = distance
+		best = unit
+	return best
 
 
 static func find_nearby_threat(attacker: UnitBase, radius: float) -> UnitBase:
-	var target := _nearest_unit(attacker, radius)
+	var target := best_unit(attacker, radius)
 	return target if target != null and _unit_priority(attacker, target) >= 2 else null
 
 
