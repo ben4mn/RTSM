@@ -35,8 +35,13 @@ func _run() -> void:
 		_check(bool(manager.players[0].is_defeated) == connection_failure, "Wrong winner for delayed terminal event")
 		_check(session._pending_terminal.is_empty(), "Terminal result was not consumed")
 		_check(not session.send_command("age"), "Ended match accepted gameplay command")
+		var ending: Node = session.adapter.main.get_node_or_null("MatchEnding")
+		_check((ending == null) == connection_failure, "A lost connection has no ending to watch, a result has")
+		if ending != null:
+			ending.finish()
+			await process_frame
 		var result: CanvasLayer = session.adapter.main.get_node("GameOverScreen")
-		_check(result.result_label.text == ("MATCH ENDED" if connection_failure else "VICTORY"), "Result misrepresents unknown winner")
+		_check(result.result_label.text == ("Match ended" if connection_failure else "Victory"), "Result misrepresents unknown winner")
 		# Results return to the shared New Game flow introduced with private rooms.
 		_check(result.play_again_button.text == "New game", "Online replay action is unclear")
 		_check(not result.score_bar.visible and not result.panel.get_node("Margin/VBox/StatsHeader/Right").visible, "Online result fabricated opponent comparisons")

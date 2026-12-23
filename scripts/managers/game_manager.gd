@@ -820,7 +820,7 @@ func get_research_definition(player_id: int, research_id: String) -> Dictionary:
 		return {}
 	return {
 		"id": research_id, "name": get_age_name(target_age), "short": get_age_name(target_age).trim_suffix(" Age"),
-		"desc": "Advance to the next age", "details": "Unlocks the %s buildings, units and research." % get_age_name(target_age),
+		"desc": "Advance to the next age",
 		"cost": cost, "time": float(TechData.AGE_UP_TIMES.get(target_age, 0.0)),
 		"building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": target_age - 1,
 		"icon": TechData.ICON_DIR + "age_up.svg", "target_age": target_age,

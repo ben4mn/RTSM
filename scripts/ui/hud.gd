@@ -10,6 +10,7 @@ signal age_up_requested()
 signal idle_villager_pressed()
 signal train_unit_requested(building: Node2D, unit_type: int)
 signal building_rally_requested(building: Node2D)
+signal surrender_requested()
 signal save_and_exit_requested()
 signal minimap_clicked(world_pos: Vector2)
 signal sacred_site_pressed()
@@ -238,6 +239,9 @@ var _queue_navigation_revision: int = 0
 # Notification feed
 var _notification_container: ToastLane = null
 const COUNTER_WAIT_MSEC := 5000
+## After a fight the advice also has to wait for the line with its result.
+const COUNTER_WAIT_AFTER_FIGHT_MSEC := 15000
+var _watching_fight := false
 var _counter_loss_peak: int = -1
 var _counter_roles_seen: Array[int] = []
 var _counter_offer: Dictionary = {}
@@ -307,6 +311,10 @@ var _score_label: Label = null
 
 # Pause menu overlay
 var _pause_overlay: ColorRect = null
+const SURRENDER_ASK_SECONDS := 3.0
+var _surrender_button: Button = null
+var _surrender_asked: bool = false
+var _surrender_question: int = 0
 var _resource_node_legend: HBoxContainer = null
 var _progression_hint_panel: PanelContainer = null
 var _progression_hint_label: Label = null
@@ -943,6 +951,7 @@ func _toggle_pause_overlay(show: bool) -> void:
 		if show and help != null and not NetworkSession.is_client():
 			var clock: String = game_time_label.text.strip_edges() if game_time_label != null else ""
 			help.text = ("%s · Esc or P to resume" % clock) if not clock.is_empty() else "Esc or P to resume"
+		_ask_surrender(false)
 		if show:
 			var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 			_layout_pause_menu(viewport_size, _get_safe_area_rect(viewport_size))
@@ -1079,17 +1088,28 @@ func _create_pause_overlay() -> void:
 	utility_row.add_child(_match_learning_button)
 	_match_learning_button.visible = not online
 	_refresh_match_learning_button()
+	var departure_row := HBoxContainer.new()
+	departure_row.name = "DepartureRow"
+	departure_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	departure_row.add_theme_constant_override("separation", 8)
+	utility_row.add_sibling(departure_row)
+	_surrender_button = Button.new()
+	_surrender_button.name = "SurrenderButton"
+	_surrender_button.theme = root_theme
+	_surrender_button.custom_minimum_size = Vector2((PAUSE_MENU_WIDTH - 8.0) * 0.5, 48)
+	_surrender_button.focus_mode = Control.FOCUS_NONE
+	_surrender_button.process_mode = Node.PROCESS_MODE_ALWAYS
+	_surrender_button.add_theme_font_size_override("font_size", 13)
+	_surrender_button.pressed.connect(_on_surrender_pressed)
+	FieldStyle.soften(_surrender_button, 24, true)
+	departure_row.add_child(_surrender_button)
+	_ask_surrender(false)
 	if online:
-		# Online, Lessons give way to the one way out of the match.
-		var departure_row := HBoxContainer.new()
-		departure_row.name = "DepartureRow"
-		departure_row.alignment = BoxContainer.ALIGNMENT_CENTER
-		departure_row.add_theme_constant_override("separation", 8)
-		utility_row.add_sibling(departure_row)
+		# Online, Lessons give way to leaving the match.
 		var quit_btn := Button.new()
 		quit_btn.name = "QuitButton"
 		quit_btn.text = "Leave match"
-		quit_btn.custom_minimum_size = Vector2(144, 48)
+		quit_btn.custom_minimum_size = _surrender_button.custom_minimum_size
 		quit_btn.add_theme_font_size_override("font_size", 14)
 		quit_btn.add_theme_color_override("font_color", KingdomTheme.RUST)
 		quit_btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -1127,6 +1147,8 @@ func _create_pause_overlay() -> void:
 	_pause_overlay.add_child(crest)
 	_pause_overlay.add_child(vbox)
 	vbox.minimum_size_changed.connect(func() -> void:
+		if not is_inside_tree():
+			return
 		var current_size: Vector2 = get_viewport().get_visible_rect().size
 		_layout_pause_menu(current_size, _get_safe_area_rect(current_size))
 	, CONNECT_DEFERRED)
@@ -1135,6 +1157,27 @@ func _create_pause_overlay() -> void:
 	_layout_pause_menu(viewport_size, _get_safe_area_rect(viewport_size))
 	_refresh_touch_target_diagnostics()
 	call_deferred("_refresh_touch_target_diagnostics")
+
+
+## The first tap asks, a second one within SURRENDER_ASK_SECONDS gives up.
+func _on_surrender_pressed() -> void:
+	if not _surrender_asked:
+		_ask_surrender(true)
+		var question: int = _surrender_question
+		get_tree().create_timer(SURRENDER_ASK_SECONDS, true, false, true).timeout.connect(func() -> void:
+			if question == _surrender_question:
+				_ask_surrender(false))
+		return
+	_ask_surrender(false)
+	surrender_requested.emit()
+
+
+func _ask_surrender(asked: bool) -> void:
+	_surrender_asked = asked
+	_surrender_question += 1
+	_surrender_button.text = "Sure? Surrender" if asked else "Surrender"
+	_surrender_button.accessibility_name = "Tap again to give up this match" if asked else "Surrender: give up this match"
+	_surrender_button.add_theme_color_override("font_color", KingdomTheme.GOLD if asked else KingdomTheme.RUST.lightened(0.25))
 
 
 func _hide_web_tools_while_paused() -> void:
@@ -2827,7 +2870,7 @@ func _refresh_progression_hint_visibility() -> void:
 		return
 	# Keep the current lesson while management owns the screen. Closing a card
 	# restores the latest instruction without advancing or dismissing the guide.
-	var show_hint: bool = not _progression_hint_label.text.is_empty() and _ui_modal_state == UIModalState.NONE and _secondary_surface == SecondarySurface.NONE
+	var show_hint: bool = not _progression_hint_label.text.is_empty() and _ui_modal_state == UIModalState.NONE and _secondary_surface == SecondarySurface.NONE and (not _watching_fight or _area_selection_armed)
 	if _progression_hint_panel.visible != show_hint:
 		_progression_hint_panel.visible = show_hint
 		_queue_mobile_layout_refresh()
@@ -3673,14 +3716,9 @@ func _unit_selection_information(selected_type: int, unit_stats: Dictionary, cou
 
 
 func _unit_role_information(unit_type: int) -> String:
-	if unit_type == UnitData.UnitType.VILLAGER:
-		return "Worker · gathers and builds"
-	if unit_type == UnitData.UnitType.SCOUT:
-		return "Reconnaissance · unarmed"
-	var role: String = UnitData.get_unit_role_description(unit_type, _selection_unit_owner)
-	var counter: String = UnitData.get_unit_counter_name(unit_type, _selection_unit_owner)
+	var line: String = UnitData.get_matchup_line(unit_type, _selection_unit_owner)
 	var ability: String = UnitAbilities.card_line(unit_type, _selection_unit_owner)  # Round 2 C
-	return role + (" · damage bonus against " + counter if not counter.is_empty() else "") + ("\n" + ability if not ability.is_empty() else "")
+	return line + ("\n" + ability if not ability.is_empty() else "")
 
 
 func _building_purpose(building_ref: Node2D) -> String:
@@ -5173,14 +5211,15 @@ func _create_notification_feed() -> void:
 	_worker_undo_button.hide()
 
 
-func show_notification(text: String, color: Color = Color.WHITE, duration: float = NOTIFICATION_DURATION, action: Callable = Callable(), priority: int = -1, keep_while: Callable = Callable()) -> void:
+func show_notification(text: String, color: Color = Color.WHITE, duration: float = NOTIFICATION_DURATION, action: Callable = Callable(), priority: int = -1, keep_while: Callable = Callable(), in_fight: bool = false) -> void:
 	## `priority` is a ToastLane.Priority; -1 infers it (tappable or long-lived
 	## messages are HIGH). The lane shows at most two and queues the rest.
 	## I2: `keep_while` (optional) keeps the toast after `duration` for as long
 	## as it returns true (bounded by ToastLane.KEEP_MAX_SECONDS).
+	## `in_fight`: an offer that also shows while the player watches a fight.
 	if _notification_container == null:
 		return
-	_notification_container.push(text, color, duration, action, priority, keep_while)
+	_notification_container.push(text, color, duration, action, priority, keep_while, false, Callable(), in_fight)
 	_refresh_notification_visibility()
 
 
@@ -5227,6 +5266,9 @@ func update_battle_lesson(lesson: Dictionary) -> void:
 	if not _counter_offer.text.is_empty():
 		if not _notification_container.is_showing(_counter_offer.text) or (_counter_offer.recruit and not _strategy_overview.has_field_producer(role)):
 			_retire_counter_offer()
+		return
+	if _watching_fight:
+		_counter_offer.until = now + COUNTER_WAIT_AFTER_FIGHT_MSEC
 		return
 	if now > _counter_offer.until:
 		_retire_counter_offer()
@@ -5287,6 +5329,17 @@ func _refresh_notification_visibility() -> void:
 	if not _counter_offer.is_empty() and not _counter_offer.text.is_empty():
 		if not _counter_field_available() or (_counter_offer.recruit and _secondary_surface == SecondarySurface.RECRUIT):
 			_retire_counter_offer()
+
+
+## While you watch your soldiers fight, tips, lessons and offers wait.
+func set_watching_fight(watching: bool) -> void:
+	if watching == _watching_fight:
+		return
+	_watching_fight = watching
+	# The guided step outranks hints, so it returns first.
+	_refresh_progression_hint_visibility()
+	if _notification_container != null:
+		_notification_container.hold_for_fight(watching)
 
 
 ## True while the guided lesson banner is showing its instruction.
@@ -6578,14 +6631,12 @@ func _train_information(unit_type: int) -> Dictionary:
 	body += "\nSpeed %d" % int(stats.get("speed", 50))
 	if int(stats.get("attack_range", 1)) > 1:
 		body += " · Range %d" % int(stats.get("attack_range", 1))
-	var role: String = UnitData.get_unit_counter_description(unit_type, player_id)
-	if not role.is_empty():
-		body += "\n" + role
+	body += "\n" + UnitData.get_matchup_line(unit_type, player_id)
 	var ability: String = UnitAbilities.card_line(unit_type, player_id)  # Round 2 C
 	if not ability.is_empty():
 		body += "\n" + ability
 	if unit_type == UnitData.UnitType.SCOUT:
-		body += "\nReveals ground and contests the Sacred Site.\nCannot attack or fight back; retreat from enemies."
+		body += "\nReveals ground and contests the Sacred Site."
 	var shortcut: String = ""
 	if _is_human_owned_building(_selected_building_ref):
 		var trainable: Array = (_selected_building_ref as BuildingBase).trainable_units
@@ -6684,7 +6735,7 @@ func _research_information(research_id: String) -> Dictionary:
 			"building_incomplete": status = "Finish your %s before researching." % building_name
 			"purchase_in_progress": status = "Another purchase is being processed."
 			"match_inactive": status = "Return to the match to research."
-	return {"title": research.get("name", "Research"), "body": "%s\nCost: %s · %d seconds\n%s\nThe building trains no units while it researches.\n%s\nTap to research. Holding only inspects." % [research.get("desc", ""), _full_cost_text(research.get("cost", {})), ceili(float(research.get("time", 0.0))), research.get("details", "Completed research cannot be bought again."), status]}
+	return {"title": research.get("name", "Research"), "body": "%s\nCost: %s · %d seconds\nThe building trains no units while it researches.\n%s\nTap to research. Holding only inspects." % [TechData.get_effect_line(research_id), _full_cost_text(research.get("cost", {})), ceili(float(research.get("time", 0.0))), status]}
 
 
 ## A Levy and ordinary training have the same unit type. Use the receipt

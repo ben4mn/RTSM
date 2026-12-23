@@ -31,6 +31,8 @@ func _prepare(phone: Vector2i) -> void:
 	_selection.attack_move_command.connect(func(_tile: Vector2i) -> void: _orders += 1)
 	_history = _main.get("_battle_receipts")
 	_lane = _hud.get("_notification_container")
+	# These deaths are staged. test_watching_fight covers advice around a fight.
+	_main.get("_fight_report").set_process(false)
 	_lane.clear()
 	_controller.call("_refresh", true)
 

@@ -46,7 +46,7 @@ theme_override_constants/separation = 12
 [node name="ResultLabel" type="Label" parent="GameOverPanel/Margin/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "VICTORY"
+text = "Victory"
 horizontal_alignment = 1
 theme_override_font_sizes/font_size = 36
 
@@ -71,6 +71,17 @@ offset_bottom = 14.0
 mouse_filter = 2
 expand_mode = 1
 stretch_mode = 5
+
+[node name="StoryLabel" type="Label" parent="GameOverPanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="Facts" type="HBoxContainer" parent="GameOverPanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 8
 
 [node name="TimeLabel" type="Label" parent="GameOverPanel/Margin/VBox"]
 unique_name_in_owner = true
@@ -172,20 +183,12 @@ size_flags_vertical = 3
 layout_mode = 2
 theme_override_constants/separation = 10
 
-[node name="ReportButton" type="Button" parent="GameOverPanel/Margin/VBox/ButtonRow"]
-unique_name_in_owner = true
-layout_mode = 2
-custom_minimum_size = Vector2(96, 48)
-text = "Report a bug"
-tooltip_text = "Open a bug report and send a private game log"
-theme_override_font_sizes/font_size = 18
-
 [node name="MainMenuButton" type="Button" parent="GameOverPanel/Margin/VBox/ButtonRow"]
 unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(0, 48)
 size_flags_horizontal = 3
-text = "Main menu"
+text = "Menu"
 theme_override_font_sizes/font_size = 18
 
 [node name="PlayAgainButton" type="Button" parent="GameOverPanel/Margin/VBox/ButtonRow"]
@@ -193,8 +196,27 @@ unique_name_in_owner = true
 layout_mode = 2
 custom_minimum_size = Vector2(0, 48)
 size_flags_horizontal = 3
-text = "Play Again"
+text = "New game"
 theme_override_font_sizes/font_size = 18
+
+[node name="HarderButton" type="Button" parent="GameOverPanel/Margin/VBox/ButtonRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+custom_minimum_size = Vector2(0, 48)
+size_flags_horizontal = 3
+size_flags_stretch_ratio = 1.35
+text = "Harder rival"
+tooltip_text = "Same settings on a new map against a stronger opponent"
+
+[node name="Next" type="Label" parent="GameOverPanel/Margin/VBox/ButtonRow/HarderButton"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 24.0
+offset_bottom = 40.0
+grow_horizontal = 2
+horizontal_alignment = 1
 
 [node name="RematchButton" type="Button" parent="GameOverPanel/Margin/VBox/ButtonRow"]
 unique_name_in_owner = true
@@ -215,3 +237,22 @@ offset_bottom = 40.0
 grow_horizontal = 2
 text = "Same map"
 horizontal_alignment = 1
+
+[node name="Footer" type="HBoxContainer" parent="GameOverPanel/Margin/VBox"]
+layout_mode = 2
+alignment = 1
+theme_override_constants/separation = 24
+
+[node name="StatsButton" type="Button" parent="GameOverPanel/Margin/VBox/Footer"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(112, 48)
+text = "Statistics"
+
+[node name="ReportButton" type="Button" parent="GameOverPanel/Margin/VBox/Footer"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(96, 48)
+text = "Report a bug"
+tooltip_text = "Open a bug report and send a private game log"
+theme_override_font_sizes/font_size = 18

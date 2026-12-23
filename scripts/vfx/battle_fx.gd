@@ -476,11 +476,11 @@ static func unit_death(unit: UnitBase, force: bool = false) -> void:
 
 
 ## A building was destroyed: collapse a copy of its artwork and leave rubble.
-static func building_collapse(building: BuildingBase) -> void:
+static func building_collapse(building: BuildingBase, force: bool = false) -> void:
 	var fx: BattleFX = get_fx()
 	if fx == null or not is_instance_valid(building) or building._sprite == null or building._sprite.texture == null:
 		return
-	if not fx.can_show(building):
+	if not force and not fx.can_show(building):
 		return
 	fx._begin_collapse(building)
 

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Run every focused Godot regression with per-case isolation and timeouts."""
+"""Run every focused Godot regression with per-case isolation and timeouts.
+
+Fails only for a new failure or for a case in known_failures.json that passes.
+"""
 
 from __future__ import annotations
 
@@ -8,12 +11,14 @@ import fnmatch
 import hashlib
 import json
 import os
+import queue
 import re
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import uuid
 from pathlib import Path
 
@@ -22,6 +27,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 TOOLS_DIR = PROJECT_ROOT / "tools"
 DEFAULT_GODOT = Path("/Applications/Godot.app/Contents/MacOS/Godot")
 ENDING_SCENARIOS = ("victory_menu", "elimination_menu", "defeat_restart", "pause_quit")
+KNOWN_FAILURES = "known_failures.json"
 NATIVE_RENDER_CASES = {
     "test_sacred_annotation_visibility": "Requires native viewport pixels; headless rendering cannot validate annotation visibility",
 }
@@ -75,6 +81,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--timeout", type=float, default=120.0, help="Per-case timeout in seconds")
     parser.add_argument("--log", type=Path, help="Optional combined evidence log")
     parser.add_argument("--only", action="append", default=[], metavar="PATTERN", help="Run matching case names (glob; repeatable). Default runs every discovered case")
+    parser.add_argument("--jobs", type=int, default=1, metavar="N", help="Run N cases at once, each worker in its own frozen copy and private home")
     parser.add_argument("--native-rendering", action="store_true", help="Also run native-only pixel fixtures in visible windows, with private capture directories")
     return parser.parse_args()
 
@@ -143,6 +150,28 @@ def runtime_hashes(project: Path) -> dict[str, str]:
     return {str(path.relative_to(project)): hashlib.sha256(path.read_bytes()).hexdigest() for path in sorted(paths)}
 
 
+def failure_reason(output: str, timed_out: bool = False) -> str:
+    """First failing line, or "timeout". Stored in tools/known_failures.json."""
+    if timed_out:
+        return "timeout"
+    match = re.search(r"^[ \t]*((?:SCRIPT ERROR|ERROR|\[FAIL\]).*)$", output, re.MULTILINE)
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    return (match.group(1).strip() if match else (lines[-1] if lines else "no output"))[:200]
+
+
+def load_known_failures(project: Path) -> dict[str, dict]:
+    path = project / "tools" / KNOWN_FAILURES
+    return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+
+
+def same_failure(known: str, reason: str) -> bool:
+    """A red case can hide a new break, so its message must match too. Numbers
+    vary between runs, and a slow case may stop at a different place."""
+    if "timeout" in (known, reason):
+        return True
+    return re.sub(r"[\d.]+", "#", known) == re.sub(r"[\d.]+", "#", reason)
+
+
 def run_suite(args: argparse.Namespace, project: Path) -> int:
     cases = discover_cases(args.godot, project)
     if args.only:
@@ -156,13 +185,15 @@ def run_suite(args: argparse.Namespace, project: Path) -> int:
         {"case": name, "status": "NOT RUN", "reason": NATIVE_RENDER_CASES[name] + "; enable --native-rendering"}
         for name, _command in cases if name in NATIVE_RENDER_CASES and not native_rendering
     ]
-    cases = [(name, command) for name, command in cases if native_rendering or name not in NATIVE_RENDER_CASES]
+    names = [name for name, _command in cases if native_rendering or name not in NATIVE_RENDER_CASES]
+    jobs = max(1, min(getattr(args, "jobs", 1), len(names)))
+    known = load_known_failures(project)
 
     transcript: list[str] = []
     failures: list[str] = []
+    new_failures: list[str] = []
+    unexpected_passes: list[str] = []
     records: list[dict] = []
-    environment = os.environ.copy()
-    environment["GODOT_AUDIO_DRIVER"] = "Dummy"
     source_hashes = runtime_hashes(project)
     base_config = (project / "project.godot").read_text(encoding="utf-8")
     base_config = "\n".join(line for line in base_config.splitlines() if not line.startswith(("config/use_custom_user_dir=", "config/custom_user_dir_name=")))
@@ -178,10 +209,11 @@ def run_suite(args: argparse.Namespace, project: Path) -> int:
         log_path.with_suffix(".receipt.json").write_text(json.dumps({
             "source_project": str(PROJECT_ROOT), "frozen_runtime_sha256": source_hashes,
             "base_project_sha256": hashlib.sha256(base_config.encode("utf-8")).hexdigest(),
-            "source_unchanged": source_unchanged, "sequential": True, "completed": completed,
+            "source_unchanged": source_unchanged, "jobs": jobs, "completed": completed,
             "private_user_dirs": private_user_dirs,
             "unique_user_dirs": len(private_user_dirs) == len(set(private_user_dirs.values())),
-            "cases": records, "failures": failures, "fixture_artifacts": str(artifact_path),
+            "cases": records, "failures": failures, "new_failures": new_failures,
+            "unexpected_passes": unexpected_passes, "fixture_artifacts": str(artifact_path),
             "not_run": not_run, "native_rendering": native_rendering,
         }, indent=2) + "\n", encoding="utf-8")
 
@@ -192,33 +224,31 @@ def run_suite(args: argparse.Namespace, project: Path) -> int:
         print(line, flush=True)
         transcript.append(line)
 
-    for index, (name, command) in enumerate(cases, start=1):
+    pending: queue.SimpleQueue = queue.SimpleQueue()
+    for name in names:
+        pending.put(name)
+    lock = threading.Lock()
+    errors: list[BaseException] = []
+
+    def run_one(name: str, command: list[str], copy: Path, home: Path) -> None:
         # Each case starts with fresh preferences, even after a preceding test
         # intentionally saves Settings. The user's ordinary game is untouched.
         user_dir = "aoem-focused-probes/" + uuid.uuid4().hex
-        private_user_dirs[name] = user_dir
         config = base_config.replace("[application]", '[application]\nconfig/use_custom_user_dir=true\nconfig/custom_user_dir_name="' + user_dir + '"', 1)
-        (project / "project.godot").write_text(config + "\n", encoding="utf-8", newline="\n")
-        header = f"=== [{index}/{len(cases)}] {name} ==="
-        print(header, flush=True)
-        transcript.append(header)
-        case_environment = environment.copy()
+        (copy / "project.godot").write_bytes((config + "\n").encode("utf-8"))
+        environment = dict(
+            os.environ, GODOT_AUDIO_DRIVER="Dummy", HOME=str(home), XDG_DATA_HOME=str(home / "data"),
+            XDG_CONFIG_HOME=str(home / "config"), XDG_CACHE_HOME=str(home / "cache"),
+        )
         if name in NATIVE_RENDER_CASES:
             command = [argument for argument in command if argument != "--headless"]
             capture = artifact_path / "native" / name
             capture.mkdir(parents=True, exist_ok=True)
-            case_environment["AOEM_CAPTURE_UX_DIR"] = str(capture.resolve())
+            environment["AOEM_CAPTURE_UX_DIR"] = str(capture.resolve())
+        timed_out = False
         try:
-            result = run_case(
-                command,
-                cwd=project,
-                env=case_environment,
-                timeout=args.timeout,
-            )
+            result = run_case(command, cwd=copy, env=environment, timeout=args.timeout)
             output = "\n".join(part.rstrip() for part in (result.stdout, result.stderr) if part.strip())
-            if output:
-                print(output, flush=True)
-                transcript.append(output)
             # Godot can return success after a script fails to parse. Require
             # clean engine diagnostics as well as a successful process exit.
             has_engine_error = re.search(r"^(?:SCRIPT ERROR:|ERROR:)", output, re.MULTILINE) is not None
@@ -228,46 +258,93 @@ def run_suite(args: argparse.Namespace, project: Path) -> int:
                 status = "FAIL (engine diagnostic)"
             else:
                 status = "PASS"
-            if result.returncode != 0 or has_engine_error:
-                failures.append(name)
         except subprocess.TimeoutExpired as exc:
-            captured = "\n".join(
+            timed_out = True
+            output = "\n".join(
                 part.decode(errors="replace").rstrip() if isinstance(part, bytes) else part.rstrip()
                 for part in (exc.stdout or "", exc.stderr or "")
                 if part
             )
-            if captured:
-                print(captured, flush=True)
-                transcript.append(captured)
             status = f"FAIL (timeout after {args.timeout:.0f}s)"
-            failures.append(name)
-        status_line = f"[{status}] {name}"
-        print(status_line, flush=True)
-        transcript.append(status_line)
-        records.append({"case": name, "status": status, "user_dir": user_dir})
-        # Preserve progress when a long suite is interrupted.
-        log_path.write_text("\n".join(transcript) + "\n", encoding="utf-8")
-        save_receipt()
+        record = {"case": name, "status": status, "user_dir": user_dir}
+        expected = known.get(name)
+        note = ""
+        with lock:
+            if status != "PASS":
+                record["reason"] = failure_reason(output, timed_out)
+                failures.append(name)
+                if expected is not None and same_failure(expected["reason"], record["reason"]):
+                    note = " (known)"
+                else:
+                    note = " <-- NEW" if expected is None else " <-- NEW, it used to fail with: " + expected["reason"]
+                    new_failures.append(name)
+            elif expected is not None and not expected.get("flaky", False):
+                note = " <-- PASSES NOW, remove it from " + KNOWN_FAILURES
+                unexpected_passes.append(name)
+            private_user_dirs[name] = user_dir
+            records.append(record)
+            lines = [f"=== [{len(records)}/{len(names)}] {name} ==="] + ([output] if output else []) + [f"[{status}] {name}{note}"]
+            print("\n".join(lines), flush=True)
+            transcript.extend(lines)
+            # Preserve progress when a long suite is interrupted.
+            log_path.write_text("\n".join(transcript) + "\n", encoding="utf-8")
+            save_receipt()
 
-    source_unchanged = runtime_hashes(project) == source_hashes
+    def work(copy: Path, home: Path) -> None:
+        try:
+            commands = dict(discover_cases(args.godot, copy))
+            while not errors:
+                try:
+                    name = pending.get_nowait()
+                except queue.Empty:
+                    return
+                run_one(name, commands[name], copy, home)
+        except BaseException as exc:  # Re-raised below, on the main thread.
+            errors.append(exc)
+
+    with tempfile.TemporaryDirectory(prefix="aoem-focused-jobs-") as folder:
+        copies = [project]
+        for index in range(1, jobs):
+            copies.append(Path(folder) / f"project-{index}")
+            shutil.copytree(project, copies[-1])
+        workers = []
+        for index, copy in enumerate(copies):
+            home = Path(folder) / f"home-{index}"
+            home.mkdir()
+            workers.append(threading.Thread(target=work, args=(copy, home)))
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join()
+        if errors:
+            raise errors[0]
+        source_unchanged = all(runtime_hashes(copy) == source_hashes for copy in copies)
+        for copy in copies:
+            if (copy / "output").is_dir():
+                shutil.copytree(copy / "output", artifact_path, dirs_exist_ok=True)
+
+    failures.sort()
+    new_failures.sort()
+    unexpected_passes.sort()
+    passed = len(names) - len(failures)
     if not source_unchanged:
-        failures.append("frozen_runtime_changed")
-
-    summary = f"FOCUSED_SUITE: {len(cases) - len(failures)}/{len(cases)} passed"
-    if failures:
-        summary += f"; failed: {', '.join(failures)}"
+        new_failures.append("frozen_runtime_changed")
+    summary = f"FOCUSED_SUITE: {passed}/{len(names)} passed; {len(failures)} failed"
     if not_run:
         summary += f"; {len(not_run)} native-only NOT RUN (requires --native-rendering)"
-    print(summary)
-    transcript.append(summary)
+    for line in (
+        summary,
+        "NEW FAILURES: " + (", ".join(new_failures) or "none"),
+        "UNEXPECTED PASSES: " + (", ".join(unexpected_passes) or "none"),
+    ):
+        print(line)
+        transcript.append(line)
 
     log_path.write_text("\n".join(transcript) + "\n", encoding="utf-8")
-    if (project / "output").is_dir():
-        shutil.copytree(project / "output", artifact_path, dirs_exist_ok=True)
     save_receipt(completed=True)
     print(f"Saved log: {log_path}")
 
-    return 1 if failures else (0 if cases else 2)
+    return 1 if new_failures or unexpected_passes else (0 if names else 2)
 
 
 def main() -> int:

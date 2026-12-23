@@ -71,6 +71,7 @@ still need an isolated profile.
 ```bash
 export GODOT_BIN=/Applications/Godot.app/Contents/MacOS/Godot
 python3 tools/run_focused_tests.py --only test_release_save
+python3 tools/run_focused_tests.py --jobs 4  # Everything. Red only for a new failure or a case in tools/known_failures.json that passes
 python3 tools/run_solo_save_tests.py  # Private profile shared across restarts
 python3 tools/run_native_save_guard.py  # Verify isolation against disposable saves
 ```

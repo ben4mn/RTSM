@@ -12,22 +12,26 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var session: Node = root.get_node("NetworkSession")
+	var town := "Town Center destroyed"
+	var sacred := "Sacred Site held for 10:00"
 	var examples: Array[Dictionary] = [
-		{"player_civilization": 1, "opponent_civilization": 2, "battle": {"losses_by_matchup": [[2, 3, 7]]}, "victory_reason": "Sacred Site held for 6:00", "ai_sacred_control_seconds": 360, "learning": {"objective_contests": 8}, "expect": "Outriders landed final blows on 7 of your Longbows"},
-		{"player_civilization": 2, "opponent_civilization": 1, "battle": {"losses_by_matchup": [[3, 1, 9999]]}, "expect": "Warriors landed final blows on 9999 of your Outriders"},
-		{"match_mode": SkirmishData.MatchMode.QUICK_CONTROL, "victory_reason": "Sacred control banked for 4:00", "is_victory": false, "ai_sacred_control_seconds": 240, "learning": {"objective_contests": 4}, "expect": "Both sides keep earned time"},
-		{"victory_reason": "Sacred Site held for 10:00", "learning": {"paid_army": 0}, "expect": "No fighting troops"},
-		{"learning": {"paid_army": 3, "worker_losses": 2, "worker_replacements": 1}, "expect": "Workers lost 2; paid replacements 1"},
-		{"victory_reason": "Sacred Site held for 10:00", "ai_sacred_control_seconds": 600, "learning": {"paid_army": 3, "worker_losses": 8, "worker_replacements": 0}, "expect": "No Sacred capture or contest"},
-		{"victory_reason": "Town Center destroyed", "learning": {"paid_army": 5, "worker_losses": 2}, "expect": "Your Town Center fell"},
-		{"learning": {"paid_army": 3, "army_losses": 2, "army_replacements": 1}, "expect": "Fighting troops lost 2; paid replacements 1"},
-		{"learning": {"paid_army": 3, "counter_demonstrated": false}, "expect": "No counter preparation"},
-		{"learning": {"paid_army": 8, "army_losses": 3, "army_replacements": 3, "first_army_seconds": 144, "objective_contests": 2, "counter_demonstrated": true}, "expect": "First fighting troop 2:24; paid replacements 3; Sacred contests 2"},
+		{"player_civilization": 1, "opponent_civilization": 2, "battle": {"losses_by_matchup": [[2, 3, 7]]}, "victory_reason": "Sacred Site held for 6:00", "learning": {"objective_contests": 8}, "expect": "Enemy Outriders killed 7 of your Longbows"},
+		{"player_civilization": 2, "opponent_civilization": 1, "battle": {"losses_by_matchup": [[3, 1, 9999]]}, "expect": "Warriors killed 9999 of your Outriders"},
+		{"match_mode": SkirmishData.MatchMode.QUICK_CONTROL, "victory_reason": "Sacred control banked for 4:00", "learning": {"objective_contests": 4}, "expect": "you fought for it 4 times", "advice": "stop their clock"},
+		{"victory_reason": sacred, "learning": {"worker_losses": 8}, "expect": "never fought for it", "advice": "runs their clock down"},
+		{"victory_reason": sacred, "learning": {"objective_captures": 1}, "expect": "You held the Sacred Site for a while"},
+		{"victory_reason": town, "learning": {"paid_army": 0}, "expect": "before you trained a soldier", "advice": "Barracks"},
+		{"victory_reason": town, "learning": {"paid_army": 3, "worker_losses": 4, "worker_replacements": 1}, "expect": "You lost 4 Villagers", "advice": "bell"},
+		{"victory_reason": town, "learning": {"paid_army": 5, "army_losses": 12, "army_replacements": 3}, "expect": "You lost 12 soldiers and replaced 3", "advice": "recruiting"},
+		{"victory_reason": town, "learning": {"paid_army": 5, "worker_losses": 2}, "expect": "Your Town Center fell"},
+		{"victory_reason": town, "expect": "Your Town Center fell."},
+		{"victory_reason": "Surrender", "expect": "You surrendered."},
 	]
-	_expect(DEBRIEF.describe({}).is_empty(), "Absent telemetry produces no invented facts")
+	_expect(DEBRIEF.explain({}).is_empty(), "Absent telemetry produces no invented facts")
 	for example: Dictionary in examples:
-		var text: String = DEBRIEF.describe(example)
-		_expect(str(example["expect"]) in text, "Debrief uses observed fact: " + str(example["expect"]))
+		var told: Dictionary = DEBRIEF.explain(example)
+		_expect(str(example["expect"]) in str(told.get("why")), "Debrief uses observed fact: %s, got %s" % [example["expect"], told])
+		_expect(not example.has("advice") or str(example.advice) in str(told.get("try")), "Advice fits the reason: " + str(told))
 	var packed: PackedScene = load("res://scenes/ui/game_over_screen.tscn")
 	for physical: Vector2 in [Vector2(844, 390), Vector2(932, 430)]:
 		for scale_value: float in [1.0, 1.075, 1.15]:
@@ -54,26 +58,26 @@ func _run() -> void:
 					_expect(label.get_line_count() <= 3, "%s %.3f notch%s debrief text fits three lines" % [physical, scale_value, notched])
 					var rect: Rect2 = panel.get_global_rect()
 					_expect(rect.position.x >= safe.position.x - 0.5 and rect.position.y >= safe.position.y - 0.5 and rect.end.x <= safe.end.x + 0.5 and rect.end.y <= safe.end.y + 0.5, "%s %.3f notch%s result fits safe bounds" % [physical, scale_value, notched])
-					for name: String in ["PlayAgainButton", "MainMenuButton", "ReportButton"]:
-						var button: Button = screen.get_node("GameOverPanel/Margin/VBox/ButtonRow/" + name)
+					for name: String in ["PlayAgainButton", "MainMenuButton", "ReportButton", "StatsButton"]:
+						var button: Button = screen.get_node("%" + name)
 						_expect(button.size.x >= 48.0 and button.size.y >= 48.0, "Result action preserves 48 logical px")
 					paused = false
 				# Exercise the actual online visibility branch on each phone profile.
 				session.online = true
-				screen.show_defeat(examples[0])
+				screen.show_defeat(examples[0].merged({"winner_id": 1}))
 				screen.call("_fit_panel_to_size", logical, safe)
 				await process_frame
 				await process_frame
 				var online_label: Label = screen.get("_debrief_label")
-				_expect(online_label.visible and "Outriders landed final blows" in online_label.text, "Online phone result displays the recipient's authority lesson")
+				_expect(online_label.visible and "Outriders killed" in screen.story_label.text, "Online phone result displays the recipient's authority lesson")
 				_expect(online_label.get_line_count() <= 3, "Online authority lesson fits three phone lines")
 				var online_rect: Rect2 = panel.get_global_rect()
 				_expect(online_rect.position.x >= safe.position.x - 0.5 and online_rect.position.y >= safe.position.y - 0.5 and online_rect.end.x <= safe.end.x + 0.5 and online_rect.end.y <= safe.end.y + 0.5, "Online result with lesson fits safe bounds")
-				_expect(not screen.score_bar.visible and not screen.panel.get_node("Margin/VBox/StatsHeader/Right").visible, "Online lesson never exposes opponent comparisons")
-				for name: String in ["PlayAgainButton", "MainMenuButton", "ReportButton"]:
-					var online_button: Button = screen.get_node("GameOverPanel/Margin/VBox/ButtonRow/" + name)
+				_expect(not screen.score_bar.get_meta("known") and not screen.panel.get_node("Margin/VBox/StatsHeader/Right").visible, "Online lesson never exposes opponent comparisons")
+				for name: String in ["PlayAgainButton", "MainMenuButton", "ReportButton", "StatsButton"]:
+					var online_button: Button = screen.get_node("%" + name)
 					_expect(online_button.size.x >= 48.0 and online_button.size.y >= 48.0, "Online result preserves 48 logical px actions")
-				screen.show_defeat({"learning": {"paid_army": 0}})
+				screen.show_defeat({"winner_id": 1, "learning": {"paid_army": 0}})
 				_expect(not online_label.visible, "No trusted online battle receipt means no invented local lesson")
 				session.online = false
 				paused = false

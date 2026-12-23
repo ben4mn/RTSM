@@ -245,7 +245,7 @@ func _maybe_found_farm(worker: Villager, job: Dictionary) -> void:
 			var now: int = Time.get_ticks_msec()
 			if hud != null and now - _farm_note_msec > 20000:
 				_farm_note_msec = now
-				hud.call("show_notification", "No food in reach · Starting a Farm", Color(0.62, 0.86, 0.6), 3.0)
+				hud.call("show_hint", "No food in reach · Starting a Farm", Color(0.62, 0.86, 0.6), 3.0)
 	else:
 		_place_for_seat(worker)
 
@@ -671,7 +671,7 @@ func _refresh_house_warning() -> void:
 		var shown: String = _house_toast
 		# I2: the offer stays while it still applies (no House started, still affordable).
 		hud.call("show_notification", _house_toast, KingdomTheme.AMBER, duration, request_auto_house, 2,
-			func() -> bool: return _house_toast == shown and ResourceManager.can_afford(0, house_cost))
+			func() -> bool: return _house_toast == shown and ResourceManager.can_afford(0, house_cost), true)
 	else:
 		var missing: Dictionary = ResourceManager.get_missing_resources(0, house_cost)
 		_house_toast = "%s · House needs %dW more" % [housing, int(missing.get("wood", 0))]

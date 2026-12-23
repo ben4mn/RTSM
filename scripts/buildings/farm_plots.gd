@@ -383,10 +383,10 @@ func _announce_fallow(farm: BuildingBase) -> void:
 	if _hint_shown or farm.player_owner != 0 or NetworkSession.server_mode or not is_instance_valid(main):
 		return
 	var hud: Node = main.get("hud") as Node
-	if not is_instance_valid(hud) or not hud.has_method("show_notification"):
+	if not is_instance_valid(hud) or not hud.has_method("show_hint"):
 		return
 	_hint_shown = true
-	hud.call("show_notification", "Farm fallow · send its farmer back to reseed (%d wood)" % int(reseed_cost(farm).get("wood", 0)), KingdomTheme.GOLD, 6.0)
+	hud.call("show_hint", "Farm fallow · send its farmer back to reseed (%d wood)" % int(reseed_cost(farm).get("wood", 0)), KingdomTheme.GOLD, 6.0)
 
 
 # =============================================================================
