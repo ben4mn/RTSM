@@ -37,7 +37,8 @@ const LACK := Color("ff9d8a")
 const ALARM_FILL := Color("5b302a")
 const MINT := Color("8fe3b4")
 const NO_FINGER := -1
-## A sideways slide this long starts the drag of a card that `slides`.
+## A sideways slide this long starts the drag of a card that `slides`. A finger
+## that has moved this far is dragging, so it no longer starts a repeat.
 const SLIDE := 12.0
 
 var id: StringName
@@ -71,7 +72,7 @@ var missing: Dictionary = {}: set = _set_missing
 ## A number: beside the icon on a PAD, in the top right corner elsewhere.
 var badge: String = "": set = _set_badge
 var badge_warn: bool = false: set = _set_badge_warn
-## On a TEXT card, in the place of the prices: "Smithy", "Age II".
+## On a TEXT card, in the place of the prices: "Needs Smithy", "12 s".
 var need: String = "": set = _set_need
 ## On a WIDE card: a purchase failed because of this stock, or it runs to zero.
 var short: bool = false: set = _set_short
@@ -292,8 +293,8 @@ func _process(_delta: float) -> void:
 	if _fill < 1.0 and (hold == Hold.CONFIRM or not held_caption.is_empty()):
 		_fill = clampf(float(now - _pressed_at) / float(hold_time()), 0.0, 1.0)
 		queue_redraw()
-	if now < _next_repeat:
-		return
+	if now < _next_repeat or (draggable and _repeats == 0 and hold == Hold.REPEAT and _position.distance_to(_landed) > SLIDE):
+		return  # A slow drag is not a hold.
 	match hold:
 		Hold.CONFIRM:
 			consume_press()
@@ -663,8 +664,12 @@ func _draw_words(ink: Color, light: bool) -> void:
 	var line: float = 24.0 if large else 15.0
 	var width: float = size.x - 6.0
 	_draw_text(caption, Rect2(3, top, width, line), ink, 20 if large else TEXT_SIZE)
-	_draw_text(note, Rect2(3, top + line, width, line), ink if light or look == Look.GREY else MINT, 15 if large else TEXT_SIZE)
-	var room := Rect2(3, top + line * 2.0, width, size.y - top - line * 2.0 - (6.0 if progress >= 0.0 else 3.0))
+	var note_size: int = 15 if large else TEXT_SIZE
+	var note_lines: Array[String] = break_text(note, width, note_size) if large else ([note] as Array[String])
+	var note_height: float = line if note_lines.size() == 1 else 32.0
+	_draw_lines(note_lines, Rect2(3, top + line, width, note_height), ink if light or look == Look.GREY else MINT, note_size)
+	var above: float = top + line + note_height
+	var room := Rect2(3, above, width, size.y - above - (6.0 if progress >= 0.0 else 3.0))
 	var kinds: Array = ["food", "wood", "gold"].filter(func(kind: String) -> bool: return int(cost.get(kind, 0)) > 0)
 	if large and not kinds.is_empty():
 		var widths: Array = kinds.map(func(kind: String) -> float: return 18.0 + _text_width(str(int(cost[kind])), PRICE_LARGE))
@@ -674,7 +679,7 @@ func _draw_words(ink: Color, light: bool) -> void:
 			x += widths[index] + 12.0
 		room = room.grow_individual(0, -25, 0, 0)
 	if not need.is_empty():
-		_draw_lines(need, room, LACK if large and progress < 0.0 else ink)
+		_draw_lines(break_text(need, room.size.x, TEXT_MIN), room, LACK if large and progress < 0.0 else ink, TEXT_MIN)
 	elif not large and not kinds.is_empty():
 		var step: float = minf(13.0, room.size.y / kinds.size())
 		var column: float = 0.0
@@ -686,21 +691,25 @@ func _draw_words(ink: Color, light: bool) -> void:
 			y += step
 
 
-## At most two centred lines, broken where they come out most even.
-func _draw_lines(text: String, area: Rect2, color: Color) -> void:
+## One line, or two when it is wider than `room`, as even as they come out.
+static func break_text(text: String, room: float, text_size: int) -> Array[String]:
 	var words: PackedStringArray = text.split(" ")
 	var best: Array[String] = [text]
-	var widest: float = _text_width(text, TEXT_MIN)
-	if widest > area.size.x:
+	var widest: float = _text_width(text, text_size)
+	if widest > room:
 		for cut: int in range(1, words.size()):
 			var lines: Array[String] = [" ".join(words.slice(0, cut)), " ".join(words.slice(cut))]
-			var width: float = maxf(_text_width(lines[0], TEXT_MIN), _text_width(lines[1], TEXT_MIN))
+			var width: float = maxf(_text_width(lines[0], text_size), _text_width(lines[1], text_size))
 			if width < widest:
 				widest = width
 				best = lines
-	var step: float = minf(15.0, area.size.y / best.size())
-	for index: int in best.size():
-		_draw_text(best[index], Rect2(area.position.x, area.get_center().y + step * (index - best.size() * 0.5), area.size.x, step), color, TEXT_MIN)
+	return best
+
+
+func _draw_lines(lines: Array[String], area: Rect2, color: Color, text_size: int) -> void:
+	var step: float = minf(text_size + 2.0, area.size.y / lines.size())
+	for index: int in lines.size():
+		_draw_text(lines[index], Rect2(area.position.x, area.get_center().y + step * (index - lines.size() * 0.5), area.size.x, step), color, text_size)
 
 
 func _draw_ring(center: Vector2, radius: float, share: float, ink: Color, light: bool) -> void:
@@ -717,7 +726,7 @@ func _draw_picture(picture: Texture2D, area: Rect2, tint: Color) -> void:
 	draw_texture_rect(picture, Rect2(area.get_center() - drawn * 0.5, drawn), false, tint)
 
 
-func _text_width(text: String, text_size: int) -> float:
+static func _text_width(text: String, text_size: int) -> float:
 	return FACE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
 
 

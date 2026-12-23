@@ -81,8 +81,10 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 
 func _handle_stock(kind: String, args: Dictionary) -> void:
 	match args["kind"]:
-		&"tap", &"repeat":
+		&"tap":
 			_send(kind)
+		&"repeat":
+			_send(kind, "", args["count"] > 1)
 		&"drop":
 			deck.say("Drop it on another stock to move a villager")
 		&"drag_cancel":
@@ -91,7 +93,8 @@ func _handle_stock(kind: String, args: Dictionary) -> void:
 				_send(target, kind)
 
 
-func _send(job: String, from: String = "") -> void:
+## A hold that runs out of villagers is `quiet`: the line keeps saying who went.
+func _send(job: String, from: String = "", quiet: bool = false) -> void:
 	var result: Dictionary = moves.send(job, from)
 	if result.has("worker"):
 		_sent += 1
@@ -99,7 +102,12 @@ func _send(job: String, from: String = "") -> void:
 		_strip().fly(main.get_viewport().get_canvas_transform() * (result["at"] as Vector2), job)
 		main.get_node("StrategyController").worker_allocation_accepted.emit(job)
 		return
-	deck.say(_why_not(result["why"], job, from))
+	if quiet:
+		return
+	if result["why"] == "nothing" and job == "food":
+		(orders.handlers[&"upgrades"] as UpgradeOrders).show_in_build([BuildingData.BuildingType.FARM], "No food left nearby. Tap Farm to build one.")
+	else:
+		deck.say(_why_not(result["why"], job, from))
 
 
 func _why_not(why: String, job: String, from: String) -> String:
@@ -109,8 +117,18 @@ func _why_not(why: String, job: String, from: String) -> String:
 		"offline":
 			return "No connection. Try again."
 		"nothing":
-			return "No food left nearby. Tap Build, then Farm." if job == "food" else "No %s in sight. Send a Scout to find some." % job
-	return "Nobody works on %s" % from if from != "" else "No villager is free. Tap Train, then Villager."
+			return "No %s in sight. Send a Scout to find some." % job
+	if from != "":
+		return "Nobody works on %s" % from
+	var workers: Dictionary = deck.snapshot["workers"]
+	var others: Array = WorkerMoves.JOBS.filter(func(each: String) -> bool: return each != job and workers[each] > 0)
+	if not others.is_empty():
+		return "The last one on %s stays. Drag %s here to move him." % [others[0], others[0].capitalize()]
+	if workers["recovering"] + workers["moving"] > 0:
+		return "Nobody is free. They hide or are on their way."
+	if workers["build"] > 0:
+		return "Nobody is free. The others are building."
+	return "They all work on %s already" % job if workers[job] > 0 else "No villagers left. Tap Train, then Villager."
 
 
 func _strip() -> TownStrip:
@@ -157,10 +175,28 @@ func _build_house() -> void:
 		return
 	if NetworkSession.is_client():
 		deck.say("House ordered" if economy.place_at(HOUSE, site, builder) else "No connection. Try again.")
-	elif main._placement_active:
+		return
+	if main._placement_active:
 		deck.say("Place the other building first")
-	elif economy.place_at(HOUSE, site, null, true):
-		deck.say("House on its way")
+		return
+	var before: Array[Dictionary] = moves.note_orders(moves.villagers())
+	var cost: Dictionary = BuildingData.get_building_cost(HOUSE, 0)
+	if not economy.place_at(HOUSE, site):
+		return
+	var house: BuildingBase = main._player_buildings[0].back()
+	before = before.filter(func(entry: Dictionary) -> bool: return entry["worker"].get_ref().build_target == house)
+	main._supersede_worker_orders(0, before.map(func(entry: Dictionary) -> Villager: return entry["worker"].get_ref()))
+	moves.seal_orders(before)
+	deck.say("House on its way")
+	var key := StringName("house:%d" % house.get_instance_id())
+	var kept: WeakRef = weakref(house)
+	deck.undo.push("House", UndoStack.SECONDS, func() -> bool:
+		if kept.get_ref() == null or kept.get_ref().state != BuildingBase.State.CONSTRUCTING:
+			return false
+		economy._undo_placement(kept, site, cost)
+		moves.send_back(before)
+		return true, key)
+	house.construction_complete.connect(func(_done: Variant = null) -> void: deck.undo.remove(key), CONNECT_ONE_SHOT)
 
 
 # --- Idle ---

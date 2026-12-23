@@ -58,7 +58,7 @@ func _test_bar(screen: Vector2) -> void:
 		_expect(" ".join(words).split(" ").size() <= 3, "%s is more than three words" % [words])
 		_expect(UpgradeText.full_effect(definition).length() <= 60, "too long: " + UpgradeText.full_effect(definition))
 		rows.append({"id": definition["id"], "who": words[0], "effect": words[1], "cost": definition["cost"], "missing": {}, "progress": -1.0,
-			"need": "Age II" if rows.size() == 9 else ("Barracks" if rows.size() > 9 else "")})
+			"need": "Needs Barracks" if rows.size() > 8 else ""})
 	var few: Dictionary = _snapshot({}, {}, _age({}))
 	var fitting: int = (int(_deck.geometry["columns"]) - 2) * 2
 	few["upgrades"]["rows"] = rows.slice(0, fitting)
@@ -73,10 +73,17 @@ func _test_bar(screen: Vector2) -> void:
 		for other: int in index:
 			_expect(not places[index].intersects(places[other]), "%s: cards %d and %d overlap" % [screen, index, other])
 	_expect(places[0].size.x > places[1].size.x * 1.9 and places[0].size.y > places[1].size.y * 1.9, "%s: the next age is two places wide and both rows high" % screen)
+	for age: int in [2, 3]:
+		for text: String in DeckCard.break_text(UpgradeText.age_brings(age), places[0].size.x - 6.0, 15):
+			_fits(text, places[0].size.x - 6.0, 15, "%s: age %d" % [screen, age])
 	for index: int in fitting:
 		var card: DeckCard = _card(StringName("upgrades:" + rows[index]["id"]))
-		for text: String in [card.caption, card.note, card.need]:
+		for text: String in [card.caption, card.note] + DeckCard.break_text(card.need, card.size.x - 6.0, DeckCard.TEXT_MIN):
 			_fits(text, card.size.x - 6.0, DeckCard.TEXT_MIN, "%s: %s" % [screen, card.id])
+	# With one upgrade the rest of the row belongs to the map.
+	few["upgrades"]["rows"] = rows.slice(0, 1)
+	_deck.refresh(few)
+	_expect(_bounds().encloses(_place(&"upgrades:loom")) and not _bounds().intersects(places[3]), "%s: empty places take touches" % screen)
 	# More than fit: the last one is cut, and a finger slides to the rest.
 	few["upgrades"]["rows"] = rows
 	_deck.refresh(few)

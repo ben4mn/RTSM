@@ -41,7 +41,7 @@ func _describe_age() -> Dictionary:
 		saved += mini(int(cost[kind]), ResourceManager.get_resource(PLAYER, kind))
 	var reason: String = GameManager.get_age_up_failure_reason(PLAYER)
 	var running: Dictionary = GameManager.get_age_up_state(PLAYER) if reason == "in_progress" else {}
-	return {"target": target, "name": UpgradeText.age_name(target), "brings": UpgradeText.age_brings(target), "cost": cost,
+	return {"target": target, "name": UpgradeText.age_name(target), "brings": UpgradeText.age_brings(target, PLAYER), "cost": cost,
 		"missing": ResourceManager.get_missing_resources(PLAYER, cost), "paid_share": float(saved) / maxf(1.0, price), "ready": reason.is_empty(),
 		"need": _age_need(target, reason), "progress": float(running.get("progress", -1.0)),
 		"left": ceili(float(running.get("duration", 0.0)) * (1.0 - float(running.get("progress", 0.0))))}
@@ -73,7 +73,7 @@ func _age_up() -> void:
 		if coming >= 0:
 			deck.say("Your %s is not finished yet" % UpgradeText.BUILDINGS[coming])
 		else:
-			_show_in_build(types, "Build one of these for %s" % title)
+			show_in_build(types, "Build one of these for %s" % title)
 		return
 	if not (age["missing"] as Dictionary).is_empty():
 		_say_missing(title, age["missing"])
@@ -94,7 +94,8 @@ func _age_up() -> void:
 
 # --- Upgrades ---
 
-## What can be bought now, then what waits for a building or an age:
+## Upgrades of the ages reached: what a building of yours makes, then what
+## still waits for its building:
 ## [{"id", "who", "effect", "cost", "missing", "need", "progress", "left"}]
 func _describe_all() -> Array[Dictionary]:
 	var age: int = GameManager.get_player_age(PLAYER)
@@ -110,14 +111,11 @@ func _describe_all() -> Array[Dictionary]:
 	for definition: Dictionary in TechData.RESEARCH_DEFS:
 		var id: String = definition["id"]
 		var before: String = definition.get("requires", "")
-		if GameManager.has_research(PLAYER, id) or not TechData.is_available_to(definition, GameManager.get_player_civilization(PLAYER)) \
+		if age < int(definition["age_required"]) or GameManager.has_research(PLAYER, id) or not TechData.is_available_to(definition, GameManager.get_player_civilization(PLAYER)) \
 				or (before != "" and not GameManager.has_research(PLAYER, before)):
 			continue
-		var need: String = ""
-		if age < int(definition["age_required"]):
-			need = UpgradeText.age_name(int(definition["age_required"]))
-		elif not have.has(int(definition["building_type"])):
-			need = UpgradeText.BUILDINGS[int(definition["building_type"])]
+		var type: int = definition["building_type"]
+		var need: String = "" if have.has(type) else "Needs %s" % UpgradeText.BUILDINGS[type].get_slice(" ", 0)
 		var words: Array[String] = UpgradeText.short_effect(definition, PLAYER)
 		(open if need.is_empty() else waiting).append({"id": id, "who": words[0], "effect": words[1], "cost": definition["cost"], "need": need,
 			"missing": ResourceManager.get_missing_resources(PLAYER, definition["cost"]), "progress": running.get(id, -1.0),
@@ -131,9 +129,6 @@ func _research(id: String) -> void:
 		return
 	var title: String = " ".join(UpgradeText.short_effect(definition, PLAYER))
 	var type: int = definition["building_type"]
-	if GameManager.get_player_age(PLAYER) < int(definition["age_required"]):
-		deck.say("%s: reach %s first" % [title, UpgradeText.age_name(int(definition["age_required"]))])
-		return
 	var maker: BuildingBase = null
 	var soonest: float = INF
 	for entry: Variant in main._player_buildings[0]:
@@ -150,7 +145,7 @@ func _research(id: String) -> void:
 		if _under_construction([type]) >= 0:
 			deck.say("Your %s is not finished yet" % UpgradeText.BUILDINGS[type])
 		else:
-			_show_in_build([type], "%s needs a %s" % [title, UpgradeText.BUILDINGS[type]])
+			show_in_build([type], "%s needs a %s" % [title, UpgradeText.BUILDINGS[type]])
 		return
 	var missing: Dictionary = ResourceManager.get_missing_resources(PLAYER, definition["cost"])
 	if not missing.is_empty():
@@ -169,14 +164,15 @@ func _research(id: String) -> void:
 
 ## Full refund. Online the same request that starts a research stops it, so it
 ## is only sent while the building really works on it.
-func _cancel(id: String) -> void:
+func _cancel(id: String) -> bool:
 	var maker: Node2D = GameManager.find_researching_building(PLAYER, id)
 	if maker == null:
-		return
+		return false
 	if NetworkSession.is_client():
 		main._on_research_requested(maker, id)
 	else:
 		GameManager.cancel_research(PLAYER, maker)
+	return true
 
 
 func _say_missing(title: String, missing: Dictionary) -> void:
@@ -185,11 +181,13 @@ func _say_missing(title: String, missing: Dictionary) -> void:
 
 
 ## Opens Build with these buildings marked.
-func _show_in_build(types: Array, text: String) -> void:
+func show_in_build(types: Array, text: String) -> void:
 	deck.open_bar(&"build")
 	var bar: DeckPanel = deck.panel(&"build")
 	if bar.has_method("outline"):
-		bar.call("outline", types)
+		var marked: Array[int] = []
+		marked.assign(types)
+		bar.call("outline", marked)
 	deck.say(text, 5.0)
 
 

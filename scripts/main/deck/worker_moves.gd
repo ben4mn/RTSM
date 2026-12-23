@@ -20,7 +20,7 @@ const PENDING_MSEC := 1500
 
 var main: Node2D
 var deck: ControlDeck
-## The moves one Undo takes back: {"job", "label", "entries", "sources"}.
+## The moves one Undo takes back: {"job", "label", "entries", "sources", "key"}.
 var _group: Dictionary = {}
 var _groups: int = 0
 var _restorer: RefCounted = ORDER_UNDO.new()
@@ -77,9 +77,9 @@ static func _best(workers: Array[Dictionary], job: String) -> int:
 ## {"why": "busy" | "danger" | "nothing" | "offline"}.
 func send(job: String, from: String = "") -> Dictionary:
 	var found: Dictionary = _places(job)
-	var places: Array[Array] = found["places"]
-	var units: Array[Villager] = _villagers()
-	var goal: Vector2 = places[0][1].global_position if not places.is_empty() else (main._player_town_center.global_position if is_instance_valid(main._player_town_center) else Vector2.ZERO)
+	var places: Array[Dictionary] = found["places"]
+	var units: Array[Villager] = villagers()
+	var goal: Vector2 = places[0]["at"] if not places.is_empty() else _home()
 	var facts: Array[Dictionary] = _describe(units, goal)
 	var chosen: int = donor(facts, job, from)
 	if chosen < 0:
@@ -92,20 +92,21 @@ func send(job: String, from: String = "") -> Dictionary:
 			return {"why": "danger" if found["danger"] else "nothing"}
 		if not NetworkSession.send_command("allocate", {"source": source, "destination": job}):
 			return {"why": "offline"}
-		_pending.append({"from": source, "to": job, "id": worker.get_instance_id(), "until": Time.get_ticks_msec() + PENDING_MSEC})
+		_pending.append({"to": job, "id": worker.get_instance_id(), "until": Time.get_ticks_msec() + PENDING_MSEC})
+		_remember(job, source, [])
 		return sent
-	var before: Array[Dictionary] = main._worker_order_undo.capture(0, [worker])
+	var before: Array[Dictionary] = note_orders([worker])
 	if not _go(worker, job, places):
 		return {"why": "danger" if found["danger"] else "nothing"}
-	var mark: int = int(worker.get_meta(ORDER_UNDO.REVISION_META, 0))
 	main._supersede_worker_orders(0, [worker])
-	_remember(job, source, before, mark)
+	seal_orders(before)
+	_remember(job, source, before)
 	return sent
 
 
 ## The nearest villager who may be sent to build: idle, else from a job.
 func nearest_free(place: Vector2) -> Villager:
-	var units: Array[Villager] = _villagers()
+	var units: Array[Villager] = villagers()
 	var facts: Array[Dictionary] = _describe(units, place)
 	var best: int = _best(facts, "idle")
 	if best < 0:
@@ -133,17 +134,19 @@ func is_dangerous(place: Vector2) -> bool:
 	return _near_danger(main.game_map.world_to_tile(place), _dangers())
 
 
-func _go(worker: Villager, job: String, places: Array[Array]) -> bool:
+func _go(worker: Villager, job: String, places: Array[Dictionary]) -> bool:
 	var map: Node2D = main.game_map
 	var here: Vector2i = map.world_to_tile(worker.global_position)
-	var ranked: Array[Array] = []
-	for entry: Array in places:
-		var walk: float = Vector2(here - map.world_to_tile(entry[1].global_position)).length()
-		ranked.append([entry[0] + walk * WALK_WEIGHT, entry[1]])
-	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	var cost: Callable = func(entry: Dictionary) -> float: return entry["score"] + Vector2(here - map.world_to_tile(entry["at"])).length() * WALK_WEIGHT
+	var ranked: Array[Dictionary] = places.duplicate()
+	ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return cost.call(a) < cost.call(b))
 	var checks: int = 0
-	for entry: Array in ranked:
-		var place: Node2D = entry[1]
+	for entry: Dictionary in ranked:
+		if entry.has("seen"):
+			if worker.command_gather_last_observed(job, entry["at"], int(entry["seen"]), false):
+				return true
+			continue
+		var place: Node2D = entry["node"]
 		if not map.is_resource_target_available_to_worker(place, job, 0, worker):
 			continue
 		if checks >= ROUTE_CHECKS:
@@ -151,18 +154,13 @@ func _go(worker: Villager, job: String, places: Array[Array]) -> bool:
 		checks += 1
 		if map.can_reach_resource(worker.global_position, place) and worker.command_gather(place):
 			return true
-	if job == "food":
-		return false
-	# Nothing in sight: the nearest one the player has seen before.
-	var memory: Node = map.get("fog_memory") as Node
-	if not is_instance_valid(memory):
-		return false
-	var seen: Dictionary = memory.nearest_remembered_resource(job, worker.global_position, 0)
-	return not seen.is_empty() and not is_dangerous(seen["position"]) and worker.command_gather_last_observed(job, seen["position"], int(seen["id"]), false)
+	return false
 
 
 ## Good places for a job, best first, seen from the building that takes it.
-## {"places": [[score, node], ...], "danger": some were left out because of enemies}
+## {"places": [{"score", "at", "node"}, ...], "danger": some were left out because
+## of enemies}. Wood or gold the player saw earlier has its id in "seen" instead
+## of a "node": out of sight, but often nearer than what the Scout sees now.
 func _places(job: String) -> Dictionary:
 	var map: Node2D = main.game_map
 	var takers: Array[Vector2i] = []
@@ -180,15 +178,15 @@ func _places(job: String) -> Dictionary:
 	if job == "food":
 		nodes.append_array(map.get_wildlife_nodes())
 	var dangers: Array[Array] = _dangers()
-	var ranked: Array[Array] = []
+	var ranked: Array[Dictionary] = []
 	var danger: bool = false
+	var haul_from: Callable = func(tile: Vector2i) -> float:
+		return takers.reduce(func(least: float, taker: Vector2i) -> float: return minf(least, Vector2(tile - taker).length()), 100.0 if takers.is_empty() else INF)
 	for node: Node2D in nodes:
 		if not map.is_resource_target_available_to_worker(node, job, 0):
 			continue
 		var tile: Vector2i = map.world_to_tile(node.global_position)
-		var haul: float = 100.0 if takers.is_empty() else INF
-		for taker: Vector2i in takers:
-			haul = minf(haul, Vector2(tile - taker).length())
+		var haul: float = haul_from.call(tile)
 		var score: float = haul
 		if job == "food":
 			if node is WildlifeNode:
@@ -205,8 +203,16 @@ func _places(job: String) -> Dictionary:
 		if _near_danger(tile, dangers):
 			danger = true
 			continue
-		ranked.append([score, node])
-	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+		ranked.append({"score": score, "at": node.global_position, "node": node})
+	var memory: Node = map.get("fog_memory") as Node
+	if job != "food" and is_instance_valid(memory):
+		var seen: Dictionary = memory.nearest_remembered_resource(job, _home(), 0)
+		if not seen.is_empty():
+			if _near_danger(seen["tile"], dangers):
+				danger = true
+			else:
+				ranked.append({"score": haul_from.call(seen["tile"]), "at": seen["position"], "seen": seen["id"]})
+	ranked.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["score"] < b["score"])
 	return {"places": ranked, "danger": danger}
 
 
@@ -230,10 +236,15 @@ static func _near_danger(tile: Vector2i, dangers: Array[Array]) -> bool:
 	return dangers.any(func(danger: Array) -> bool: return Vector2(tile - (danger[0] as Vector2i)).length() <= danger[1])
 
 
-func _villagers() -> Array[Villager]:
+func _home() -> Vector2:
+	return main._player_town_center.global_position if is_instance_valid(main._player_town_center) else Vector2.ZERO
+
+
+## Those on the map: who shelters in a building takes no orders.
+func villagers() -> Array[Villager]:
 	var units: Array[Villager] = []
 	for entry: Variant in main._player_units[0]:
-		if is_instance_valid(entry) and entry is Villager and entry.current_state != UnitBase.State.DEAD:
+		if is_instance_valid(entry) and entry is Villager and entry.is_inside_tree() and entry.current_state != UnitBase.State.DEAD:
 			units.append(entry)
 	return units
 
@@ -253,40 +264,69 @@ func _describe(units: Array[Villager], goal: Vector2) -> Array[Dictionary]:
 
 # --- Undo ---
 
-func _remember(job: String, source: String, before: Array[Dictionary], mark: int) -> void:
+## What these villagers do now, so that `send_back` can restore it. Call
+## `seal_orders` once they have their new order.
+func note_orders(workers: Array) -> Array[Dictionary]:
+	var entries: Array[Dictionary] = main._worker_order_undo.capture(0, workers)
+	for entry: Dictionary in entries:
+		entry["before"] = _order_number(entry)
+	return entries
+
+
+func seal_orders(entries: Array[Dictionary]) -> void:
+	for entry: Dictionary in entries:
+		entry["mark"] = _order_number(entry)
+
+
+## Only who still does what he was told then goes back. False when nobody does.
+func send_back(entries: Array[Dictionary]) -> bool:
+	var ours: Array[Dictionary] = entries.filter(func(entry: Dictionary) -> bool: return _order_number(entry) == entry["mark"] and not entry["worker"].get_ref().has_active_build_order())
+	_restorer.remember(0, ours, ours.map(func(entry: Dictionary) -> Villager: return entry["worker"].get_ref()))
+	_restorer.restore(0, int(_restorer.status(0).get("id", 0)), main.game_map)
+	for entry: Dictionary in ours:
+		# An older order of the same man can now be undone as well.
+		entry["worker"].get_ref().set_meta(ORDER_UNDO.REVISION_META, entry["before"])
+	return not ours.is_empty()
+
+
+## Every order of the player gives a villager the next number. -1: he is gone.
+static func _order_number(entry: Dictionary) -> int:
+	var worker: Variant = entry["worker"].get_ref()
+	return int(worker.get_meta(ORDER_UNDO.REVISION_META, 0)) if is_instance_valid(worker) else -1
+
+
+func _remember(job: String, source: String, entries: Array[Dictionary]) -> void:
 	if _group.get("job", "") != job or not _is_open():
 		_groups += 1
-		_group = {"job": job, "label": "", "entries": [], "sources": {}, "key": StringName("moves:%d" % _groups)}
+		_group = {"job": job, "label": "", "entries": [] as Array[Dictionary], "sources": {}, "key": StringName("moves:%d" % _groups)}
 	_group["sources"][source] = int(_group["sources"].get(source, 0)) + 1
-	for entry: Dictionary in before:
-		var worker: Villager = entry["worker"].get_ref()
-		for older: Dictionary in _group["entries"]:
-			if older["worker"].get_ref() == worker:
-				entry = older
-		entry["before"] = entry.get("before", mark)
-		entry["mark"] = int(worker.get_meta(ORDER_UNDO.REVISION_META, 0))
-		if entry not in _group["entries"]:
+	for entry: Dictionary in entries:
+		var again: Array = _group["entries"].filter(func(older: Dictionary) -> bool: return older["worker"].get_ref() == entry["worker"].get_ref())
+		if again.is_empty():
 			_group["entries"].append(entry)
-	_group["label"] = "%d to %s" % [_group["entries"].size(), job.capitalize()]
-	deck.undo.push(_group["label"], UndoStack.SECONDS, _undo.bind(_group), _group["key"])
+		else:
+			again[0]["mark"] = entry["mark"]
+	var online: bool = NetworkSession.is_client()
+	var count: int = _group["entries"].size() if not online else _from_jobs(_group["sources"])
+	if count > 0:
+		_group["label"] = "%d to %s" % [count, job.capitalize()]
+		deck.undo.push(_group["label"], UndoStack.SECONDS, (_undo_online.bind(job, _group["sources"]) if online else send_back.bind(_group["entries"])), _group["key"])
 
 
 ## The newest thing that can be undone is still this group.
 func _is_open() -> bool:
-	return deck.undo.newest_label() != "" and deck.undo.newest_label() == _group.get("label", "")
+	return deck.undo.newest().get("key", &"") == _group.get("key", &"none")
 
 
-## Only who still does what this move told him goes back.
-func _undo(group: Dictionary) -> void:
-	var entries: Array[Dictionary] = []
-	var workers: Array = []
-	for entry: Dictionary in group["entries"]:
-		var worker: Variant = entry["worker"].get_ref()
-		if is_instance_valid(worker) and int(worker.get_meta(ORDER_UNDO.REVISION_META, 0)) == entry["mark"] and not worker.has_active_build_order():
-			entries.append(entry)
-			workers.append(worker)
-	_restorer.remember(0, entries, workers)
-	_restorer.restore(0, int(_restorer.status(0).get("id", 0)), main.game_map)
-	for entry: Dictionary in entries:
-		# An older move of the same man can now be undone as well.
-		entry["worker"].get_ref().set_meta(ORDER_UNDO.REVISION_META, entry["before"])
+static func _from_jobs(sources: Dictionary) -> int:
+	return JOBS.reduce(func(sum: int, job: String) -> int: return sum + int(sources.get(job, 0)), 0)
+
+
+## The server knows no way back to standing idle, so only those who had a job
+## return to it.
+func _undo_online(job: String, sources: Dictionary) -> bool:
+	var sent: bool = false
+	for source: String in JOBS:
+		for turn: int in int(sources.get(source, 0)):
+			sent = NetworkSession.send_command("allocate", {"source": job, "destination": source}) or sent
+	return sent

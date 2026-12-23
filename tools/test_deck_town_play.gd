@@ -2,6 +2,15 @@ extends Node
 ## Running the town in a real match with real touches: villagers between jobs,
 ## a House, the second age, an upgrade, Idle, and what each Undo gives back.
 
+class Memory extends Node2D:
+	var tile: Vector2i
+	var position_seen: Vector2
+	var buildings: Dictionary = {}
+
+	func nearest_remembered_resource(_kind: String, _from: Vector2, _viewer: int = 0) -> Dictionary:
+		return {"tile": tile, "position": position_seen, "id": 7}
+
+
 const MAIN := preload("res://scenes/main/main.tscn")
 
 var _failures: Array[String] = []
@@ -34,6 +43,9 @@ func _run() -> void:
 	await _test_drag()
 	await _test_holds_and_pause()
 	await _test_danger()
+	_test_nobody_free()
+	_test_seen_before()
+	await _test_shelter()
 	await _test_homes()
 	await _test_age_and_upgrades()
 	await _test_idle()
@@ -153,12 +165,70 @@ func _test_danger() -> void:
 	_deck.undo.clear()
 
 
+## The last man of a job stays, a hold that runs out keeps its line, and a
+## slow drag is no hold.
+func _test_nobody_free() -> void:
+	var trees: Node2D = _map.get_nearest_reachable_resource_node("wood", _workers()[0].global_position, 0, {}, _workers()[0])
+	for worker: Villager in _workers():
+		worker.command_gather(trees)
+	_tap(&"town:food")
+	_main.deck_orders.refresh()
+	_tap(&"town:wood")
+	_expect(_jobs()["food"] == 1 and _deck.line_shown().begins_with("The last one on food stays"), "the last one stays, and the line says so: %s, %s" % [_jobs(), _deck.line_shown()])
+	_deck.say("kept")
+	_card(&"town:wood").acted.emit(&"town:wood", {"kind": &"repeat", "position": Vector2.ZERO, "count": 2})
+	_expect(_deck.line_shown() == "kept", "a hold that runs out says nothing new: %s" % _deck.line_shown())
+	var card: DeckCard = _card(&"town:food")
+	var before: Dictionary = _jobs()
+	_touch(0, _center(&"town:food"), true)
+	_move(0, _center(&"town:food") + Vector2(20, 0), Vector2(20, 0))
+	card._next_repeat = 0
+	card._process(0.0)
+	_expect(_jobs() == before, "a slow drag sent somebody first: %s to %s" % [before, _jobs()])
+	card.cancel_press()
+	_deck.undo.clear()
+
+
+## Gold near home that is out of sight now is better than gold far away in sight.
+func _test_seen_before() -> void:
+	var memory: Node2D = _map.fog_memory
+	var known := Memory.new()
+	known.tile = _map.world_to_tile(_town.moves._home()) + Vector2i(4, 0)
+	known.position_seen = _map.tile_to_world(known.tile)
+	_map.fog_memory = known
+	_expect(_town.moves._places("gold")["places"][0].get("seen") == 7, "the near gold he remembers comes first")
+	_map.fog_memory = memory
+	known.free()
+	var worker: Villager = _on("wood")[0]
+	var far: Vector2 = _map.tile_to_world(Vector2i(70, 10))
+	var places: Array[Dictionary] = [{"score": 0.0, "at": far, "seen": 7}]
+	_expect(_town.moves._go(worker, "gold", places) and worker.get("_gather_last_known_position") == far and worker.get_economy_task() == "gold", "he walks to a place out of sight")
+	worker.command_stop()
+
+
+## Villagers inside after the bell are not on the map and take no orders.
+func _test_shelter() -> void:
+	var town: BuildingBase = _main._player_town_center
+	var inside: Villager = _workers()[0]
+	var all: int = _workers().size()
+	Garrison.enter(town, inside)
+	await _frames(2)
+	_expect(_workers().size() == all - 1 and inside not in _workers(), "he is inside: %d of %d" % [_workers().size(), all])
+	for turn: int in all + 1:
+		_tap(&"town:gold")
+	_expect(inside.current_state == UnitBase.State.GARRISONED, "nobody calls him out by accident")
+	Garrison.ungarrison(town)
+	await _frames(2)
+	_deck.undo.clear()
+
+
 func _test_homes() -> void:
 	var houses: int = _count(BuildingData.BuildingType.HOUSE)
 	ResourceManager._player_resources[0]["wood"] = 0
 	_tap(&"town:homes")
 	_expect(_count(BuildingData.BuildingType.HOUSE) == houses and _card(&"town:wood").short and not _card(&"town:food").short, "too little wood: the wood turns red")
 	_expect(_deck.line_shown().contains("more wood"), "and the line says how much, says %s" % _deck.line_shown())
+	var jobs: Dictionary = _jobs()
 	await _wait(1.3)
 	_expect(not _card(&"town:wood").short, "for a second only")
 	ResourceManager._player_resources[0]["wood"] = 500
@@ -171,6 +241,22 @@ func _test_homes() -> void:
 	_deck.undo.pop()
 	await _frames(2)
 	_expect(_count(BuildingData.BuildingType.HOUSE) == houses and ResourceManager.get_resource(0, "wood") == 500, "Undo gives the House back")
+	_expect(_jobs() == jobs, "and the builder goes back to his job: %s to %s" % [jobs, _jobs()])
+	# A villager sent, then made builder: the two Undos take him home step by step.
+	for worker: Villager in _workers():
+		worker.command_stop()
+	_tap(&"town:wood")
+	jobs = _jobs()
+	_tap(&"town:homes")
+	_deck.undo.pop()
+	_expect(_jobs() == jobs, "Undo House keeps the villager on wood: %s to %s" % [jobs, _jobs()])
+	_deck.undo.pop()
+	_expect(_jobs()["idle"] == _workers().size(), "and Undo of the move sends him back: %s" % _jobs())
+	_tap(&"town:homes")
+	_main._player_buildings[0].back().complete_instantly()
+	_expect(_deck.undo.newest_label() != "House", "a finished House cannot be undone any more")
+	_deck.undo.clear()
+	houses += 1
 	GameManager.players[0]["population_cap"] = GameManager.get_player_population_limit(0)
 	_tap(&"town:homes")
 	_expect(_count(BuildingData.BuildingType.HOUSE) == houses and _card(&"town:homes").look == DeckCard.Look.NORMAL and not _card(&"town:homes").plus, "at the limit it is quiet")
@@ -185,7 +271,8 @@ func _test_age_and_upgrades() -> void:
 	_expect(_card(&"town:age").look == DeckCard.Look.GOLD, "gold when it can be bought")
 	_tap(&"town:age")
 	_expect(_deck.bar_name == &"upgrades" and _card(&"upgrades:loom").is_visible_in_tree() and _card(&"upgrades:loom").need == "", "Loom can be had at once")
-	_expect(_card(&"upgrades:forging").need == "Age II" and _card(&"upgrades:forging").look == DeckCard.Look.GREY, "Attack waits for the second age")
+	_expect(not _card(&"upgrades:forging").visible, "what a later age brings is not shown")
+	_expect(_card(&"upgrades:age").note.ends_with("upgrades"), "the next age counts it: %s" % _card(&"upgrades:age").note)
 	await _wait(0.25)
 	_tap(&"upgrades:age")
 	_expect(not GameManager.get_age_up_state(0).is_empty() and ResourceManager.get_resource(0, "food") == 400, "the second tap starts the second age")
@@ -208,6 +295,7 @@ func _test_age_and_upgrades() -> void:
 	_tap(&"town:age")
 	await _wait(0.25)
 	_expect(not _card(&"upgrades:loom").visible, "what is finished is not shown")
+	_expect(_card(&"upgrades:forging").need == "Needs Smithy" and _card(&"upgrades:forging").look == DeckCard.Look.GREY, "Attack waits for a Smithy: %s" % _card(&"upgrades:forging").need)
 	_expect(_card(&"upgrades:age").need.begins_with("Needs a Range") and _card(&"town:age").look != DeckCard.Look.GOLD, "the third age needs a building: %s" % _card(&"upgrades:age").need)
 	_tap(&"upgrades:age")
 	_expect(_deck.bar_name == &"build" and _deck.line_shown() == "Build one of these for Age III", "a tap leads to Build: %s" % _deck.line_shown())
@@ -281,7 +369,7 @@ func _test_offline() -> void:
 
 
 func _workers() -> Array[Villager]:
-	return _town.moves._villagers()
+	return _town.moves.villagers()
 
 
 func _on(job: String) -> Array[Villager]:

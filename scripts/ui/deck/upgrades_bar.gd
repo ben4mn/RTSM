@@ -120,6 +120,9 @@ func _arrange() -> void:
 		width = _cut_width(view.size.x, fitting)
 	var step: float = width + DeckGeometry.GAP
 	_slide_limit = maxf(0.0, step * needed - DeckGeometry.GAP - view.size.x) if needed > fitting else 0.0
+	# Beyond the last card the map is free.
+	var area: Rect2 = _places["area"]
+	size.x = area.size.x - step * maxi(0, fitting - needed)
 	_sheet.position = Vector2.ZERO
 	for id: StringName in cards:
 		if id != &"upgrades:age" and id not in _shown:

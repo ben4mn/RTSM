@@ -6,33 +6,33 @@ const PLURALS: Dictionary[int, String] = {
 	UnitData.UnitType.INFANTRY: "Warriors", UnitData.UnitType.ARCHER: "Archers", UnitData.UnitType.CAVALRY: "Horsemen",
 	UnitData.UnitType.SIEGE: "Siege", UnitData.UnitType.SCOUT: "Scouts", UnitData.UnitType.TRADER: "Traders",
 }
-## The short names of the Build bar.
+## Those that research, named as on the Build bar.
 const BUILDINGS: Dictionary[int, String] = {
-	BuildingData.BuildingType.TOWN_CENTER: "Town", BuildingData.BuildingType.RESOURCE_CAMP: "Camp", BuildingData.BuildingType.BLACKSMITH: "Smithy",
+	BuildingData.BuildingType.TOWN_CENTER: "Town Center", BuildingData.BuildingType.RESOURCE_CAMP: "Camp", BuildingData.BuildingType.BLACKSMITH: "Smithy",
 	BuildingData.BuildingType.BARRACKS: "Barracks", BuildingData.BuildingType.ARCHERY_RANGE: "Range", BuildingData.BuildingType.STABLE: "Stable",
-	BuildingData.BuildingType.SIEGE_WORKSHOP: "Workshop", BuildingData.BuildingType.HOUSE: "House", BuildingData.BuildingType.FARM: "Farm",
-	BuildingData.BuildingType.TRADE_POST: "Trade", BuildingData.BuildingType.WATCH_TOWER: "Tower",
 }
+## Tells it from Fletching, which has the same effect.
+const NAMES: Dictionary[String, String] = {"yeomen": "Longbows"}
 const AGES: Array[String] = ["Age I", "Age II", "Age III"]
-## effect key -> [who, what with %d, one unit of the amount, the same for a sentence]
+## effect key -> [who, what with %d, one unit of the amount, the same as a sentence]
 const EFFECTS: Dictionary[String, Array] = {
-	"villager_hp": ["Villagers", "+%d health", 1.0, "Villagers"],
-	"carry": ["Carry", "+%d%%", 0.01, "Villagers carry"],
-	"villager_speed": ["Walk", "+%d%%", 0.01, "walk"],
-	"gather_all": ["Gathering", "+%d%%", 0.01, "Food, wood and gold"],
-	"gather_wood": ["Wood", "+%d%%", 0.01, "Wood"],
-	"gather_gold": ["Gold", "+%d%%", 0.01, "Gold"],
-	"farm_food": ["Farms", "+%d food", 1.0, "Farms"],
-	"attack": ["Attack", "+%d", 1.0, "All fighters, hit"],
-	"armor": ["Armor", "+%d", 1.0, "All units, armor"],
-	"range_ranged": ["Archers", "+%d range", 1.0, "Archers, Towers and Towns"],
-	"tower_hp": ["Towers", "+%d health", 1.0, "Towers"],
-	"tower_damage": ["Towers", "+%d hit", 1.0, "and"],
-	"civ_charge_recharge": ["Charge", "%ds sooner", -1.0, "Charge is ready"],
-	"hp_mult_3": ["Horsemen", "+%d%% health", 0.01, "Horsemen"],
-	"speed_mult_3": ["Horsemen", "+%d%% speed", 0.01, "Horsemen"],
-	"speed_mult_4": ["Scouts", "+%d%% speed", 0.01, "Scouts"],
-	"civ_pillage": ["Pillage", "pays double", 0.0, "Pillage"],
+	"villager_hp": ["Villagers", "+%d health", 1.0, "Villagers get %d more health"],
+	"carry": ["Carry", "+%d%%", 0.01, "Villagers carry %d%% more"],
+	"villager_speed": ["Walk", "+%d%%", 0.01, "walk %d%% faster"],
+	"gather_all": ["Gathering", "+%d%%", 0.01, "Villagers gather %d%% faster"],
+	"gather_wood": ["Wood", "+%d%%", 0.01, "Wood comes in %d%% faster"],
+	"gather_gold": ["Gold", "+%d%%", 0.01, "Gold comes in %d%% faster"],
+	"farm_food": ["Farms", "+%d food", 1.0, "Farms hold %d more food"],
+	"attack": ["Attack", "+%d", 1.0, "All fighters hit for %d more"],
+	"armor": ["Armor", "+%d", 1.0, "All units get %d more armor"],
+	"range_ranged": ["Archers", "+%d range", 1.0, "Archers, Towers and Town Centers reach %d further"],
+	"tower_hp": ["Towers", "+%d health", 1.0, "Towers get %d more health"],
+	"tower_damage": ["Towers", "+%d hit", 1.0, "hit for %d more"],
+	"civ_charge_recharge": ["Charge", "%ds sooner", -1.0, "Charge comes %d s sooner"],
+	"hp_mult_3": ["Horsemen", "+%d%% health", 0.01, "Horsemen +%d%% health"],
+	"speed_mult_3": ["Horsemen", "+%d%% speed", 0.01, "Horsemen +%d%% speed"],
+	"speed_mult_4": ["Scouts", "+%d%% speed", 0.01, "Scouts +%d%% speed"],
+	"civ_pillage": ["Pillage", "pays double", 0.0, "Pillage pays double"],
 }
 
 
@@ -47,23 +47,23 @@ static func short_effect(definition: Dictionary, player: int = 0) -> Array[Strin
 		return [PLURALS[int(definition["tier"]["unit_type"])], gains[0]]
 	for key: String in definition.get("effects", {}):
 		if EFFECTS.has(key):
-			return [EFFECTS[key][0], _amount(key, float(definition["effects"][key]))]
+			return [NAMES.get(definition["id"], EFFECTS[key][0]), _amount(key, 1, float(definition["effects"][key]))]
 	return [str(definition.get("name", "")), ""]
 
 
-## Everything it does, for the line: "Villagers carry +34%, walk +10%".
+## Everything it does, for the line: "Villagers carry 34% more, walk 10% faster".
 static func full_effect(definition: Dictionary, player: int = 0) -> String:
 	if definition.has("tier"):
 		return "%s %s" % [PLURALS[int(definition["tier"]["unit_type"])], ", ".join(_tier_gains(definition["tier"], player))]
 	var parts: PackedStringArray = []
 	for key: String in definition.get("effects", {}):
 		if EFFECTS.has(key):
-			parts.append("%s %s" % [EFFECTS[key][3], _amount(key, float(definition["effects"][key]))])
+			parts.append(_amount(key, 3, float(definition["effects"][key])))
 	return ", ".join(parts)
 
 
-## What the buildings of an age train, and that there is more.
-static func age_brings(age: int) -> String:
+## What the buildings of an age train, and how many upgrades: "Siege, 9 upgrades".
+static func age_brings(age: int, player: int = 0) -> String:
 	var names: PackedStringArray = []
 	for type: int in BuildingData.BUILDINGS:
 		var building: Dictionary = BuildingData.BUILDINGS[type]
@@ -71,7 +71,8 @@ static func age_brings(age: int) -> String:
 			for unit: int in building["can_train"]:
 				if unit in [UnitData.UnitType.INFANTRY, UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY, UnitData.UnitType.SIEGE] and PLURALS[unit] not in names:
 					names.append(PLURALS[unit])
-	names.append("more")
+	var civilization: int = GameManager.get_player_civilization(player)
+	names.append("%d upgrades" % TechData.RESEARCH_DEFS.filter(func(each: Dictionary) -> bool: return int(each["age_required"]) == age and TechData.is_available_to(each, civilization)).size())
 	return ", ".join(names)
 
 
@@ -91,9 +92,10 @@ static func shortfall(missing: Dictionary) -> String:
 	return " and ".join(parts)
 
 
-static func _amount(key: String, amount: float) -> String:
+## `wording` is the place of the text in EFFECTS.
+static func _amount(key: String, wording: int, amount: float) -> String:
 	var unit: float = EFFECTS[key][2]
-	return EFFECTS[key][1] if is_zero_approx(unit) else EFFECTS[key][1] % roundi(amount / unit)
+	return EFFECTS[key][wording] if is_zero_approx(unit) else EFFECTS[key][wording] % roundi(amount / unit)
 
 
 static func _tier_gains(tier: Dictionary, player: int) -> Array[String]:
