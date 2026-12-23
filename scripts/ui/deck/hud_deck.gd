@@ -43,8 +43,9 @@ static func arrange(hud: CanvasLayer) -> void:
 	(hud.get_node("Root/GameControlButtons") as Control).hide()
 
 
-## Where notices, guidance and raid cards go, as the safe rectangle the old
-## code expects: it keeps 8 units free on each side of it.
+## Where the lesson cards go: under the notice row. As the safe rectangle the
+## old layout code expects: it adds its own margin of 8.
 static func notice_area(deck: ControlDeck) -> Rect2:
 	var notices: Rect2 = deck.geometry["notices"]
-	return Rect2(notices.position.x - 8.0, notices.position.y, notices.size.x + 16.0, (deck.geometry["safe"] as Rect2).end.y - notices.position.y)
+	var top: float = notices.end.y + 6.0
+	return Rect2(notices.position.x - 8.0, top, notices.size.x + 16.0, (deck.geometry["safe"] as Rect2).end.y - top)

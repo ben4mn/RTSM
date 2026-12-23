@@ -253,5 +253,5 @@ func _draw_overlay() -> void:
 	var beat: float = 0.6 if GameManager.reduced_flashes or GameManager.reduced_motion else fposmod(float(Time.get_ticks_msec()) / 800.0, 1.0)
 	for place: Vector2 in _alarms:
 		var spot: Vector2 = spot_of(place)
-		_overlay.draw_circle(spot, 3.0, ENEMY)
-		_overlay.draw_arc(spot, 4.0 + 7.0 * beat, 0.0, TAU, 20, Color(ENEMY, 1.0 - beat * 0.7), 2.0, true)
+		_overlay.draw_circle(spot, 2.0, ENEMY)
+		_overlay.draw_arc(spot, 3.0 + 6.0 * beat, 0.0, TAU, 20, Color(ENEMY, 1.0 - beat * 0.7), 1.5, true)

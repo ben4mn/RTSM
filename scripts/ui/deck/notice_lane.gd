@@ -20,7 +20,8 @@ const RAID := &"field:raid"
 const BELL := &"field:bell"
 const NEWS: Array[StringName] = [&"news:first", &"news:second"]
 const BELL_WORDS: Dictionary[String, Array] = {
-	"hide": ["Hide", "villagers", "bell"], "work": ["Back", "to work", "bell_clear"],
+	"hide": ["Hide", "villagers", preload("res://assets/ui/icons/bell.svg")],
+	"work": ["Back", "to work", preload("res://assets/ui/icons/bell_clear.svg")],
 }
 
 var _first: Rect2
@@ -54,14 +55,15 @@ func refresh(snapshot: Dictionary) -> void:
 	var field: Dictionary = snapshot.get("field", {})
 	var raid: Dictionary = field.get("raid", {})
 	if not raid.is_empty():
+		cards[RAID].icon = CommandIcons.get_icon("attack")
 		_words(RAID, raid["count"], raid["where"])
 		cards[RAID].tooltip_text = "Show it and pick the soldiers there"
 	_show(RAID, not raid.is_empty())
 	var bell: String = field.get("bell", "")
 	if bell != "":
 		var words: Array = BELL_WORDS[bell]
+		cards[BELL].icon = words[2]
 		_words(BELL, words[0], words[1])
-		cards[BELL].icon = CommandIcons.get_icon(words[2])
 		cards[BELL].look = DeckCard.Look.GOLD if field.get("bell_now", true) else DeckCard.Look.NORMAL
 	_show(BELL, bell != "")
 	var news: Array = field.get("news", [])

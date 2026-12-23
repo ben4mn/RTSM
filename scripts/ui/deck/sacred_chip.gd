@@ -50,7 +50,10 @@ static func describe(status: Dictionary) -> Dictionary:
 		"contested":
 			note = "Fight"
 		"capturing":
-			note = "Taking" if owner == 0 else "Losing"
+			note = "Taking" if owner == 0 else "Theirs"
+			ring = float(status.get("capture_progress", 0.0))
+		"neutralizing":
+			note = "Losing" if owner == 0 else "Taking"
 			ring = float(status.get("capture_progress", 0.0))
 	var look := DeckCard.Look.NORMAL
 	if wake <= 0.0 and remaining <= NEAR_SECONDS and status.get("clock_ticking", false):

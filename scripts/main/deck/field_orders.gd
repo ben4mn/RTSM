@@ -13,6 +13,8 @@ const SITE_TILES := 6.0
 ## Two enemies this near to a town put villagers in danger before the first hit.
 const DANGER_TILES := 9.0
 const DANGER_ENEMIES := 2
+## The camera leans this far from a raid towards the town, so both are seen.
+const LEAN := 140.0
 
 var notices := NoticeRules.new()
 
@@ -188,7 +190,8 @@ func _name_place(place: Vector2, soldiers: bool) -> Dictionary:
 		if far <= TOWN_TILES and (nearest < 0 or far < tiles_between(towns[nearest].global_position, place)):
 			nearest = index
 	if nearest >= 0:
-		return {"key": "raid:%d" % towns[nearest].get_instance_id(), "rank": 0, "place": place, "where": "at " + town_name(nearest)}
+		return {"key": "raid:%d" % towns[nearest].get_instance_id(), "rank": 0, "place": place, "where": "at " + town_name(nearest),
+			"view": place + (towns[nearest].global_position - place).limit_length(LEAN)}
 	if not soldiers:
 		return {"key": "raid:villagers", "rank": 1, "place": place, "where": "at your workers"}
 	var site: Node2D = main.game_map.sacred_site
@@ -206,7 +209,7 @@ static func town_name(index: int) -> String:
 func _go_to_raid() -> void:
 	if _raid.is_empty():
 		return
-	_look_at(_raid["place"])
+	_look_at(_raid.get("view", _raid["place"]))
 	main.game_map.camera.force_update_scroll()
 	var there: Array[Node2D] = []
 	for entry: Variant in main._player_units[0]:
@@ -222,8 +225,8 @@ func _go_to_raid() -> void:
 
 ## Hurt soldiers that were sent home rest; the fighting part knows them.
 func _is_ready(unit: UnitBase) -> bool:
-	var army: DeckHandler = orders.handlers[&"army"]
-	return not army.has_method("is_resting") or not army.call("is_resting", unit)
+	var resting: Node = main.get_node_or_null("Resting")
+	return resting == null or not resting.call("is_resting", unit)
 
 
 # --- The bell ---

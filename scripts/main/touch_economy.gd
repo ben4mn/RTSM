@@ -995,6 +995,8 @@ func get_idle_town_centers() -> Array[BuildingBase]:
 ## mark appears only when that button is off screen (one cue, never two).
 func _idle_badge_on_screen() -> bool:
 	var hud: Node = main.get("hud") as Node if main != null else null
+	if hud != null and hud.get("deck") != null:
+		return true  # The town strip says it.
 	if hud == null or not hud.has_method("get_base_navigation_button"):
 		return false
 	var base: Button = hud.call("get_base_navigation_button") as Button
