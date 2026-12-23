@@ -135,9 +135,10 @@ func _drag(id: StringName, args: Dictionary) -> void:
 				_dragged.assign(picker.of_type(TYPE_OF[id], false)["units"])
 			if _dragged.is_empty():
 				deck.card(id).cancel_press()
+			else:
+				_aim(at)
 		&"drag_move":
-			var target: Dictionary = _target_at(at)
-			marks.aim(_alive_dragged(), at, target.get("kind", &""), target.get("node"))
+			_aim(at)
 		&"drag_cancel":
 			marks.stop_aiming()
 			_dragged.clear()
@@ -145,6 +146,11 @@ func _drag(id: StringName, args: Dictionary) -> void:
 			marks.stop_aiming()
 			_drop(at)
 			_dragged.clear()
+
+
+func _aim(at: Vector2) -> void:
+	var target: Dictionary = _target_at(at)
+	marks.aim(_alive_dragged(), at, target.get("kind", &""), target.get("node"))
 
 
 func _drop(at: Vector2) -> void:
