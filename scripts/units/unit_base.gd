@@ -112,6 +112,8 @@ var _attack_windup_pledge: float = 0.0
 var _pledged_damage: float = 0.0
 ## Moved out of a fight by an order; ends with the next order (UnitBattleSense).
 var _told_to_run: bool = false
+## Where the enemy it attacks was when this side saw him last.
+var _target_seen_at := Vector2.INF
 ## Sent home to heal and left out of everything until then. Only `Resting` sets
 ## it, for the player on this device.
 var is_resting: bool = false
@@ -1298,6 +1300,7 @@ func _process_attacking(delta: float) -> void:
 		_leave_target()
 		return
 
+	_target_seen_at = attack_target.global_position
 	var dist: float = global_position.distance_to(attack_target.global_position)
 	if dist > attack_range + 8.0:
 		if _should_abandon_auto_chase(attack_target, delta):
@@ -1352,11 +1355,11 @@ func _process_attacking_building(delta: float) -> void:
 ## The target is dead, hidden, inside or out of reach. Turn to the next enemy
 ## in this same think, then to interrupted orders, and only then stand idle.
 func _leave_target() -> void:
-	if _forced_attack and queued_orders.is_empty() and _suspended_building_target == null and _is_out_of_sight(attack_target):
+	if _forced_attack and queued_orders.is_empty() and _suspended_building_target == null and _target_seen_at.is_finite() and _is_out_of_sight(attack_target):
 		# The order was to fight him: go where he was seen last and fight
 		# whoever is there, instead of standing still.
 		attack_move = true
-		move_target = attack_target.global_position
+		move_target = _target_seen_at
 	attack_target = null
 	attack_building_target = null
 	_forced_attack = false
@@ -1960,6 +1963,7 @@ func command_attack(target: UnitBase, force_chase: bool = true, clear_patrol: bo
 		# auto-acquisition keeps that destination so movement resumes after combat.
 		attack_move = false
 	attack_target = target
+	_target_seen_at = target.global_position
 	attack_building_target = null
 	_forced_attack = force_chase
 	_force_move_active = false
