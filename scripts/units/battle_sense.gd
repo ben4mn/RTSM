@@ -133,6 +133,8 @@ static func may_follow(enemy: UnitBase, unit: UnitBase, helping: bool = false) -
 	var way: Vector2 = enemy.global_position - unit._post
 	if unit._ran_here:
 		return tiles_on_ground(way) <= RAN_LEASH_TILES
+	if keeps_post(unit) and TownWatch.covers(unit, enemy):
+		return true
 	if (helping or unit._helping_friend) and tiles_on_ground(way) <= DEFEND_TILES:
 		return true
 	return way.length() <= unit._get_auto_chase_leash() + (HELP_RADIUS if helping and not unit._helping_friend else 0.0)

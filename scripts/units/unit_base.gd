@@ -971,6 +971,9 @@ func _on_reached_destination() -> void:
 		if room.is_finite():
 			move_target = room
 			return
+		# Sent out from the place he guards, and nobody is left to fight.
+		if attack_move and _post.is_finite() and move_target.distance_to(_post) > POST_SLACK and _go_back():
+			return
 	if UnitBattleSense.holds_building_order(self) and global_position.distance_to(_ordered_place) > vision_radius:
 		UnitBattleSense.give_up_building(self)
 	attack_move = false
@@ -1716,6 +1719,8 @@ func _try_auto_attack() -> void:
 		var wall: BuildingBase = UnitBattleSense.next_wall(self)
 		if wall != null:
 			_take_down(wall)
+		else:
+			TownWatch.calls(self)
 
 
 ## In an enemy town nobody guards a place: they go on from wall to wall.
