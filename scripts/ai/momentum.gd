@@ -12,6 +12,7 @@ const LOST_SHARE: float = 0.6
 const READY_SHARE: float = 1.0
 ## An army goes out only when it has at least this share of what it saw last.
 const WORTH_SHARE: float = 0.95
+const GAMBLE_SHARE: float = 0.75
 const REST_SECONDS: float = 75.0
 ## After a rest it has to try something, ready or not.
 const AWAKE_SECONDS: float = 45.0
@@ -78,7 +79,9 @@ func is_far_ahead(units: Array) -> bool:
 
 
 func would_lose(units: Array) -> bool:
-	return _knows() and ai._evaluate_units_strength(units) < seen_strength * WORTH_SHARE
+	# On Hard the first attack comes early, and may be a gamble.
+	var gamble: bool = ai.difficulty == AIController.Difficulty.HARD and not ai._has_launched_field_attack
+	return _knows() and ai._evaluate_units_strength(units) < seen_strength * (GAMBLE_SHARE if gamble else WORTH_SHARE)
 
 
 func is_recovering() -> bool:

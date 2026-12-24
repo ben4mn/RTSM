@@ -3822,7 +3822,10 @@ func _check_attack_or_defend() -> void:
 				if _healing_ids.has(unit.get_instance_id()) and unit.hp >= unit.max_hp * HEAL_JOIN_RATIO:
 					_healing_ids.erase(unit.get_instance_id())
 					military.append(unit)
-			military = _plan.trim_first_wave(military.filter(func(unit: Variant) -> bool: return unit not in _shrine.units))
+			military = military.filter(func(unit: Variant) -> bool: return unit not in _shrine.units)
+			var first: Array = _plan.trim_first_wave(military)
+			if not _momentum.would_lose(first):
+				military = first  # Else everybody goes, or nobody.
 			if difficulty == Difficulty.EASY:
 				# K: small waves that grow slowly; the rest of the army stays home.
 				military = military.slice(0, _get_easy_wave_size())
