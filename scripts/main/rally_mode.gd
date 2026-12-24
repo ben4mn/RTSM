@@ -37,6 +37,8 @@ var _joining: Dictionary[int, Dictionary] = {}
 var _told: Dictionary[int, int] = {}
 var _next_tick: int = 0
 var _had_army: bool = false
+## ARMY was chosen while the army ran home: this run does not end it.
+var _wanted_on_the_run: bool = false
 var _flag: Flag
 
 
@@ -52,6 +54,7 @@ func set_mode(value: Mode, place: Vector2 = Vector2.ZERO) -> void:
 	spot = place
 	_told.clear()
 	_had_army = false
+	_wanted_on_the_run = value == Mode.ARMY and is_army_running_home()
 	# The newest word counts: a flag of a single building gives way to it.
 	if not NetworkSession.is_network_match():
 		clear_flags()
@@ -169,7 +172,9 @@ func tick() -> void:
 		var alive: bool = not army_group().is_empty()
 		var fell: bool = _had_army and not alive
 		_had_army = alive
-		if fell or is_army_running_home():
+		var running: bool = is_army_running_home()
+		_wanted_on_the_run = _wanted_on_the_run and running
+		if fell or running and not _wanted_on_the_run:
 			mode = Mode.TOWN
 			army_lost.emit(not fell)
 	if NetworkSession.is_client():

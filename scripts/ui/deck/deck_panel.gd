@@ -44,6 +44,11 @@ func refresh(_snapshot: Dictionary) -> void:
 	pass
 
 
+## Override: the id under which a tap on this card is remembered (snapshot["kept"]).
+func order_of(id: StringName) -> StringName:
+	return id
+
+
 ## Override: the sentence shown while nothing else is being said.
 func line_text() -> String:
 	return ""
@@ -63,6 +68,10 @@ func add_card(id: StringName, state: Dictionary = {}) -> DeckCard:
 
 ## The panel's own rectangle, in viewport units. Place it before its cards.
 func place(area: Rect2) -> void:
+	if is_visible_in_tree() and not area.position.is_equal_approx(global_position):
+		for card: DeckCard in cards.values():
+			if card.visible:
+				card.left_place.emit(card.get_global_rect(), card.inert)
 	global_position = area.position
 	size = area.size
 

@@ -2322,7 +2322,6 @@ func _get_build_order(age: int) -> Array:
 		BuildingData.BuildingType.FARM,
 		BuildingData.BuildingType.BARRACKS,
 		BuildingData.BuildingType.RESOURCE_CAMP,
-		BuildingData.BuildingType.BLACKSMITH,
 		BuildingData.BuildingType.ARCHERY_RANGE,
 		BuildingData.BuildingType.STABLE,
 		BuildingData.BuildingType.WATCH_TOWER,

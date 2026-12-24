@@ -37,7 +37,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 		if place >= makes.size():
 			return
 		var offer: Dictionary = TrainOffers.at(_picked, makes[place])
-		var going: bool = _train().buy(offer)
+		var going: bool = _train().buy(offer, kind == &"tap")
 		if kind == &"repeat":
 			_train().held(id, offer, going)
 	elif id in UPGRADES and kind == &"tap":
@@ -109,7 +109,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	if _picked.bell_active:
 		data["line"] = "Villagers hide. Tap Bell to send them back to work."
 	elif _picked.is_researching() and not TechData.is_age_research(_picked.research_id):
-		data["line"] = "%s under way" % TechData.get_research_name(_picked.research_id)
+		data["line"] = "%s under way" % UpgradeText.title(_picked.research_id)
 	elif UnitData.UnitType.VILLAGER in _picked.trainable_units and _picked.state == BuildingBase.State.ACTIVE:
 		data["line"] = "Tap food, a tree or gold for new Villagers"
 
@@ -124,6 +124,7 @@ func _sort_action(action: Dictionary, data: Dictionary) -> void:
 		if TechData.is_age_research(research) or action.get("done", false):
 			return
 		shown["research"] = research
+		shown["title"] = UpgradeText.title(research)
 		shown["fresh"] = _news.is_new(research)
 		match str(action.get("reason", "")):
 			"age_required":
@@ -170,7 +171,10 @@ func _act(action: Dictionary) -> void:
 	if not research.is_empty() and _picked.research_id == research:
 		deck.say("%s is under way" % action["title"])
 	elif not (action["missing"] as Dictionary).is_empty():
-		orders.say_missing(action["title"], action["missing"])
+		if research.is_empty() or not _picked.research_id.is_empty():
+			orders.say_missing(action["title"], action["missing"], action["cost"])
+		else:
+			orders.keep_tap(StringName("upgrades:" + research), action["title"], action["cost"])
 	elif not str(action["block"]).is_empty():
 		deck.say(_refusal(action))
 	else:
@@ -246,7 +250,7 @@ func _cancel(kind: StringName, count: int) -> void:
 			deck.card(CANCEL).ignore_presses(TURN_GUARD_MSEC)
 	elif what == "upgrade" and count == 1:
 		deck.card(CANCEL).consume_press()
-		var title: String = TechData.get_research_name(_picked.research_id)
+		var title: String = UpgradeText.title(_picked.research_id)
 		main._on_building_action_requested(_picked, BuildingBase.CANCEL_RESEARCH_ACTION)
 		deck.say("%s cancelled, all paid back" % title)
 

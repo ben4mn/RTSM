@@ -12,12 +12,14 @@ var _main: Node2D
 var _deck: ControlDeck
 var _elapsed: float = 0.0
 var _ordering: bool = false
+var _kept: KeptTap
 
 
 func setup(main: Node2D, deck: ControlDeck) -> void:
 	name = "DeckOrders"
 	_main = main
 	_deck = deck
+	_kept = KeptTap.new(deck)
 	add_handler(&"pad", PadOrders.new())
 	add_handler(&"army", ArmyOrders.new())
 	add_handler(&"train", TrainOrders.new())
@@ -77,6 +79,7 @@ func back() -> bool:
 ##   look       "town", "army" or "": what the eye button would show
 ##   placing    a building is being placed by hand
 ##   online     this match is played over the network
+##   kept       the card whose tap waits for its price, or &""
 ##   holds      long presses are switched on in Settings
 ## Handlers add keys of their own, named after their area.
 func build_snapshot() -> Dictionary:
@@ -95,7 +98,7 @@ func build_snapshot() -> Dictionary:
 		"population": GameManager.get_committed_population(0), "population_cap": int(GameManager.players.get(0, {}).get("population_cap", 0)),
 		"population_limit": GameManager.get_player_population_limit(0), "age": GameManager.get_player_age(0),
 		"selection": _describe_selection(),
-		"online": NetworkSession.is_network_match(), "holds": GameManager.hold_shortcuts_enabled,
+		"online": NetworkSession.is_network_match(), "holds": GameManager.hold_shortcuts_enabled, "kept": _kept.id,
 	}
 	for handler: DeckHandler in handlers.values():
 		handler.add_to_snapshot(snapshot)
@@ -107,11 +110,31 @@ func is_in_view(place: Vector2) -> bool:
 	return _main.get_viewport().get_visible_rect().has_point(_main.get_viewport().get_canvas_transform() * place)
 
 
+## A tap on `card` that failed for nothing but its price: it is remembered, and
+## the line says so.
+func keep_tap(card: StringName, title: String, cost: Dictionary) -> void:
+	var missing: Dictionary = ResourceManager.get_missing_resources(0, cost)
+	(handlers[&"town"] as TownOrders).show_missing(missing)
+	_kept.keep(card, title, cost)
+	var one: bool = missing.size() == 1
+	var advice: String = _wood_advice(missing, cost)
+	_deck.say("%s as soon as %s %s in%s" % [title, DeckWords.amounts(missing), "is" if one else "are", "" if advice.is_empty() else ". " + advice])
+
+
 ## The one answer to a price that is too high: how much is missing, and those
 ## stocks turn red.
-func say_missing(title: String, missing: Dictionary) -> void:
+func say_missing(title: String, missing: Dictionary, cost: Dictionary = {}) -> void:
 	(handlers[&"town"] as TownOrders).show_missing(missing)
-	_deck.say("%s needs %s" % [title, DeckWords.more(missing)])
+	var advice: String = _wood_advice(missing, cost)
+	_deck.say("%s needs %s%s" % [title, DeckWords.more(missing), "" if advice.is_empty() else ". " + advice])
+
+
+## What gold is for, while only wood is missing and there is gold to spare.
+func _wood_advice(missing: Dictionary, cost: Dictionary) -> String:
+	if missing.keys() != ["wood"] or GameManager.get_player_age(0) < BuildOrders.BUY_WOOD_AGE \
+			or ResourceManager.get_resource(0, "gold") - int(cost.get("gold", 0)) < ResourceManager.TIMBER_GOLD_COST:
+		return ""
+	return "%d gold buys %d in Build." % [ResourceManager.TIMBER_GOLD_COST, ResourceManager.TIMBER_WOOD]
 
 
 func _process(delta: float) -> void:
@@ -119,11 +142,21 @@ func _process(delta: float) -> void:
 	if _elapsed < REFRESH_SECONDS:
 		return
 	var started: int = Time.get_ticks_usec() if PerfProbe.on else 0
+	_tap_kept(_elapsed)
 	for handler: DeckHandler in handlers.values():
 		handler.tick()
 	refresh()
 	if PerfProbe.on:
 		PerfProbe.add(&"deck.refresh", started)
+
+
+## The price of the remembered tap may be there now.
+func _tap_kept(seconds: float) -> void:
+	if GameManager.current_state != GameManager.GameState.PLAYING:
+		return
+	var due: StringName = _kept.advance(seconds)
+	if due != &"":
+		carry_out(due, {"kind": &"tap", "position": Vector2.INF, "count": 1, "kept": true}, handlers[StringName(String(due).get_slice(":", 0))])
 
 
 ## One order from the deck: nothing happens in a pause, and the numbers follow at once.
@@ -133,6 +166,8 @@ func carry_out(id: StringName, args: Dictionary, handler: DeckHandler) -> void:
 		return
 	var within: bool = _ordering
 	_ordering = true
+	if id == _kept.id and args["kind"] == &"tap":
+		_kept.forget()  # This tap buys it, or is remembered anew.
 	handler.handle(id, args)
 	_ordering = within
 	if args["kind"] != &"drag_move":
