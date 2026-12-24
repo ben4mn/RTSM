@@ -45,7 +45,7 @@ func _run() -> void:
 	for check: Callable in [
 		_test_next_enemy_same_think, _test_next_enemy_order, _test_target_goes_inside, _test_queued_order_comes_first,
 		_test_no_arrows_for_the_dying, _test_crowded_target, _test_order_survives_opportunity,
-		_test_runner_is_let_go, _test_friends_help, _test_who_does_not_help, _test_run_is_saved, _test_surround,
+		_test_go_on_to_a_lost_enemy, _test_runner_is_let_go, _test_friends_help, _test_who_does_not_help, _test_run_is_saved, _test_surround,
 	]:
 		check.call()
 		_clear()
@@ -65,6 +65,40 @@ func _test_next_enemy_same_think() -> void:
 	first.current_state = UnitBase.State.DEAD
 	fighter._process(STEP)
 	_expect(fighter.current_state == UnitBase.State.ATTACKING and fighter.attack_target == second, "a dead target is replaced in the same think")
+
+
+## An enemy tapped by hand who dies or gets away before the soldiers are there:
+## they march on to where he was last seen. The computer's soldiers stop.
+func _test_go_on_to_a_lost_enemy() -> void:
+	var men: Array = [_unit(W, 0, Vector2(-20, 0)), _unit(W, 0, Vector2(20, 0))]
+	var runner: UnitBase = _unit(W, 1, Vector2(0, -300))
+	_unit(W, 0, Vector2(40, -330))  # Sees him, and stays.
+	_expect(UnitBattleSense.send_at(men, runner) == 2, "both take the order")
+	runner.global_position += Vector2(0, -20)
+	for man: UnitBase in men:
+		man._process(STEP)
+	var last: Vector2 = runner.global_position
+	runner.current_state = UnitBase.State.DEAD
+	for man: UnitBase in men:
+		man._process(STEP)
+		_expect(man.current_state == UnitBase.State.MOVING and man.attack_move and man.move_target.distance_to(last) < 30.0, "he goes on to where the enemy was last seen: state %d, %s to %s" % [man.current_state, man.move_target, last])
+	_expect((men[0] as UnitBase).move_target.x < (men[1] as UnitBase).move_target.x, "side by side as they stood")
+	var next: UnitBase = _unit(W, 1, Vector2(0, -30))
+	(men[0] as UnitBase).command_attack(next)
+	_expect(not (men[0] as UnitBase)._ordered_place.is_finite(), "a new order forgets the old place")
+	next.current_state = UnitBase.State.DEAD
+	var near: UnitBase = _unit(W, 1, (men[1] as UnitBase).global_position - _center + Vector2(24, 0))
+	_expect(UnitBattleSense.send_at([men[1]], near) == 1, "he takes the next order on the way")
+	(men[1] as UnitBase)._process(STEP)
+	near.current_state = UnitBase.State.DEAD
+	(men[1] as UnitBase)._process(STEP)
+	_expect((men[1] as UnitBase).current_state == UnitBase.State.IDLE, "an enemy who dies in front of him leaves him there")
+	var rival: UnitBase = _unit(W, 1, Vector2(0, 600))
+	var prey: UnitBase = _unit(W, 0, Vector2(0, 750))
+	rival.command_attack(prey)
+	prey.current_state = UnitBase.State.DEAD
+	rival._process(STEP)
+	_expect(rival.current_state == UnitBase.State.IDLE, "the computer's soldiers keep their own rule")
 
 
 func _test_next_enemy_order() -> void:

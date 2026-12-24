@@ -84,6 +84,8 @@ var _auto_attack_timer: float = 0.0  # Throttles enemy scanning (seconds until n
 var _stuck_timer: float = 0.0        # Detects stuck units during movement
 var _last_move_pos: Vector2 = Vector2.ZERO
 var _forced_attack: bool = false      # True when explicit player/AI attack command should override stance chase limits.
+var _ordered_place: Vector2 = Vector2.INF   # Where the enemy tapped by hand was last seen (UnitBattleSense.send_at).
+var _ordered_offset: Vector2 = Vector2.ZERO  # And this soldier's place beside the others sent with him.
 var _force_move_active: bool = false  # Explicit Move ignores enemies until arrival, failure, or another command.
 var _auto_engagement_origin: Vector2 = Vector2.ZERO
 var _auto_chase_elapsed: float = 0.0
@@ -1149,6 +1151,7 @@ func _before_new_command() -> void:
 	_release_wall_place()
 	if not _preserve_order_intent:
 		_suspended_building_target = null
+		_ordered_place = Vector2.INF
 		if not _executing_queued_order:
 			queued_orders.clear()
 			_told_to_run = false
@@ -1297,6 +1300,8 @@ func _process_attacking(delta: float) -> void:
 	if not _is_valid_target(attack_target):
 		_leave_target()
 		return
+	if _forced_attack and _ordered_place.is_finite():
+		_ordered_place = attack_target.global_position
 
 	var dist: float = global_position.distance_to(attack_target.global_position)
 	if dist > attack_range + 8.0:
@@ -1342,6 +1347,7 @@ func _process_attacking_building(delta: float) -> void:
 		_leave_target()
 	elif dist <= reach:
 		_auto_chase_elapsed = 0.0
+		_ordered_place = Vector2.INF
 		if result == NavigationResult.ARRIVED:
 			_reset_navigation()
 			_relax_wall_spacing(delta, attack_building_target, reach)
@@ -1350,7 +1356,8 @@ func _process_attacking_building(delta: float) -> void:
 
 
 ## The target is dead, hidden, inside or out of reach. Turn to the next enemy
-## in this same think, then to interrupted orders, and only then stand idle.
+## in this same think, then to interrupted orders, then on to where the enemy
+## the player tapped was last seen, and only then stand idle.
 func _leave_target() -> void:
 	attack_target = null
 	attack_building_target = null
@@ -1365,7 +1372,7 @@ func _leave_target() -> void:
 		_try_auto_attack()
 		if attack_target != null or attack_building_target != null:
 			return
-	if not _resume_post_combat_movement():
+	if not _resume_post_combat_movement() and not UnitBattleSense.go_on(self):
 		set_state(State.IDLE)
 
 

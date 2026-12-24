@@ -28,6 +28,7 @@ func _ready() -> void:
 	for owner in 2:
 		ResourceManager.initialize_player(owner, {"food": 0, "wood": 0, "gold": 0})
 	_test_rules()
+	_test_passing_through()
 	for difficulty in 3:
 		_test_policy(difficulty)
 	if failures.is_empty():
@@ -61,6 +62,33 @@ func _site(parent_node: Node = null) -> Node2D:
 func _step(site: Node, seconds: float) -> void:
 	site.set("_census_cooldown", 0.0)  # Rules test: recount the ring every step (E2 census runs at 5 Hz).
 	site.call("_process", seconds)
+
+## Soldiers on the way to somewhere else cross the ring without claiming it.
+func _test_passing_through() -> void:
+	var site: Node2D = _site()
+	site.state = 0
+	site.owning_player = -1
+	site.capture_progress = 0.0
+	var marcher: UnitBase = _actor("infantry", 0, Vector2(20, 0))
+	marcher.move_target = Vector2(900, 0)
+	marcher.current_state = UnitBase.State.MOVING
+	_step(site, 1.0)
+	_expect(site.state == 0 and is_zero_approx(site.capture_progress), "a march through the ring claims nothing")
+	marcher.move_target = Vector2(100, 0)
+	_step(site, 0.1)
+	_step(site, 1.0)
+	_expect(site.state == 1 and site.owning_player == 0 and site.capture_progress > 0.0, "a march that ends in the ring claims it from the first step inside")
+	var passer: UnitBase = _actor("cavalry", 1, Vector2(-20, 0))
+	passer.move_target = Vector2(-900, 0)
+	passer.current_state = UnitBase.State.MOVING
+	_step(site, 1.0)
+	_expect(site.state == 1, "an enemy riding through does not stop the claim")
+	passer.current_state = UnitBase.State.ATTACKING
+	_step(site, 0.1)
+	_expect(site.state == 3, "an enemy fighting there does")
+	for node: Node in [marcher, passer, site]:
+		node.free()
+
 
 func _test_rules() -> void:
 	var site: Node2D = _site()

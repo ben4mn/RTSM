@@ -2033,18 +2033,10 @@ func _on_attack_command(target: Node2D) -> void:
 		if _dispatch_network_selection("attack", NetworkSession.target_payload(target)):
 			VFX.attack_move_indicator(get_tree(), target.global_position)
 		return
-	var accepted: bool = false
 	_worker_order_undo.supersede(0, selected)
 	_refresh_worker_undo_hud()
-	for node in selected:
-		if node is UnitBase and node.player_owner == 0:
-			if target is UnitBase:
-				node.command_attack(target as UnitBase)
-				accepted = accepted or (node.current_state == UnitBase.State.ATTACKING and node.attack_target == target and node.damage > 0.0 and target.hp > 0.0)
-			elif target is BuildingBase:
-				node.command_attack_building(target as BuildingBase)
-				accepted = accepted or (node.current_state == UnitBase.State.ATTACKING and node.attack_building_target == target and node.damage > 0.0 and target.hp > 0)
-	if accepted:
+	var own: Array = selected.filter(func(node: Variant) -> bool: return node is UnitBase and node.player_owner == 0)
+	if UnitBattleSense.send_at(own, target) > 0:
 		AudioManager.play_ui("command_attack")
 
 func _on_gather_command(resource_node: Node2D) -> void:

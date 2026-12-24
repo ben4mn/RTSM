@@ -659,11 +659,7 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 			if target == null or target.player_owner == owner or not game_map.is_entity_visible_to_player(target, owner):
 				return "Target no longer visible"
 			affected_workers = units
-			for unit: UnitBase in units:
-				if target is UnitBase:
-					unit.command_attack(target)
-				elif target is BuildingBase:
-					unit.command_attack_building(target)
+			UnitBattleSense.send_at(units, target)
 		"gather":
 			if target == null:
 				target = game_map.get_resource_node_at(tile)

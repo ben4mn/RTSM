@@ -11,10 +11,52 @@ const RUN_AFTER_HIT_SECONDS: float = 3.0
 ## Badly hurt soldiers beside their own Town Center rest instead of joining in.
 const RESTING_HEALTH: float = 0.5
 const SECTION: String = "told_to_run"
+## Soldiers sent together keep their places beside each other up to this far.
+const GROUP_SPREAD: float = 60.0
 
 
 static func install(main: Node) -> void:
 	main.ext.register_save(SECTION, _capture.bind(main), func(_saved: Dictionary, _codec: RefCounted) -> void: pass, _restore)
+
+
+## A person gives this unit its orders, not the computer player.
+static func is_led_by_hand(unit: UnitBase) -> bool:
+	return unit.player_owner == 0 or NetworkSession.server_mode
+
+
+## One tap on an enemy, for all who are picked. Should he die or get away
+## before they are there, the soldiers still go: see `go_on`. Returns how many
+## took the order.
+static func send_at(units: Array, target: Node2D) -> int:
+	var accepted: int = 0
+	var sent: Array[UnitBase] = []
+	var middle: Vector2 = Vector2.ZERO
+	for unit: UnitBase in units:
+		if target is UnitBase:
+			unit.command_attack(target)
+		elif target is BuildingBase:
+			unit.command_attack_building(target)
+		if unit.damage <= 0.0 or unit.current_state != UnitBase.State.ATTACKING or target not in [unit.attack_target, unit.attack_building_target]:
+			continue
+		accepted += 1
+		if unit.unit_type != UnitData.UnitType.VILLAGER:
+			sent.append(unit)
+			middle += unit.global_position
+	for unit: UnitBase in sent:
+		unit._ordered_place = target.global_position
+		unit._ordered_offset = (unit.global_position - middle / sent.size()).limit_length(GROUP_SPREAD)
+	return accepted
+
+
+## Nobody left to fight here and no other order: march on to where the enemy
+## the player tapped was last seen, and fight what is there.
+static func go_on(unit: UnitBase) -> bool:
+	var place: Vector2 = unit._ordered_place
+	unit._ordered_place = Vector2.INF
+	if not place.is_finite() or unit.global_position.distance_to(place) <= maxf(unit.attack_range, GROUP_SPREAD) + unit._ordered_offset.length():
+		return false
+	unit.command_attack_move(place + unit._ordered_offset)
+	return true
 
 
 ## The enemy this swing should go to. Normally `wanted`; when blows already on

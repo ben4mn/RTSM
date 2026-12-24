@@ -62,7 +62,16 @@ func _run() -> void:
 			break
 	if enemy != null:
 		_expect(not bool(enemy.call("_try_remembered_resource", map, "wood")), "AI workers never read the player's fog memory")
-	_expect(bool(worker.call("_try_remembered_resource", map, "wood")), "worker accepts the remembered tree")
+	# By himself he only looks around where he stands: a tree far away is the
+	# player's choice. The first one in reach he takes without being asked.
+	for tile: Vector2i in map.resource_nodes:
+		if map.is_tile_visible_to_player(tile, 0):
+			worker.get("_unreachable_resource_ids_until")[(map.resource_nodes[tile] as Node).get_instance_id()] = INF
+	worker.carried_resource_type = "wood"
+	var far: float = worker.call("_tiles_to", map, target.global_position)
+	_expect(far > Villager.NEXT_PATCH_TILES and not bool(worker.call("_try_retarget_resource")), "a tree %.0f tiles away is out of his own reach" % far)
+	_expect(not bool(worker.call("_try_remembered_resource", map, "wood", far - 1.0)) and bool(worker.call("_try_remembered_resource", map, "wood", far + 1.0)), "reach is counted in tiles")
+	_expect(bool(worker.call("_try_remembered_resource", map, "wood")), "worker accepts the remembered tree when he is sent")
 	_expect(worker.current_state == UnitBase.State.GATHERING and worker.gather_target == null and worker.get("_gather_last_known_instance_id") == target.get_instance_id(), "the order is position-only while the tree is hidden")
 	var arrived: bool = false
 	Engine.time_scale = 6.0
