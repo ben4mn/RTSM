@@ -1656,7 +1656,7 @@ func _try_auto_attack() -> void:
 	# A spotter may reveal a target beyond this unit's own sight. Acquisition
 	# must include usable weapon reach; the canonical visibility check still
 	# rejects hidden targets. Stand ground retains its bounded engagement.
-	var search_radius: float = attack_range + 16.0 if stance == Stance.STAND_GROUND else maxf(vision_radius, strike_reach())
+	var search_radius: float = maxf(attack_range + 16.0, strike_reach()) if stance == Stance.STAND_GROUND else maxf(vision_radius, strike_reach())
 	search_radius = _get_auto_unit_acquisition_radius(search_radius)
 	# On a march, or with a next order, a person's soldiers fight people and walk
 	# past walls. Neither does who ran here look for one.
