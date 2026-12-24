@@ -5,11 +5,14 @@
 }(typeof window !== 'undefined' ? window : null, function (w) {
     'use strict';
     const MAX_EVENTS = 600, MAX_PENDING = 8, MAX_BYTES = 240 * 1024;
+    // The whole match in a few words for everything touched. It travels as events
+    // of its own kind, which the collector keeps like any other.
+    const MAX_PAGES = 100, MAX_PAGE = 390;
     const RETENTION = 7 * 24 * 60 * 60 * 1000;
     const STORAGE = 'pocket.playtest.v1';
     const endpoint = '/api/playtest-diagnostics';
     const privateKey = /^(player_?name|user_?name|real_?name|email|address|phone|cookies?|token|authorization|password|ip(_?address)?|latitude|longitude|location|device_?id|user_?id|full_?user_?agent)$/i;
-    let serial = 0, events = [], counters = Object.create(null), context = {}, runtime = {}, served = {};
+    let serial = 0, events = [], diary = [], counters = Object.create(null), context = {}, runtime = {}, served = {};
     let session = randomId(), started = new Date().toISOString(), problem = null;
     let pending = [], inFlight = false, dirty = false, activeReport = null;
     let overlay = null, status = null, code = null, note = null, returnButton = null;
@@ -112,7 +115,7 @@
                     && runtime.runtime_revision !== served.source_revision,
             }),
             device: device(), context: clean(context), counters: Object.assign({}, counters),
-            events: events.slice(-180),
+            events: diary.map((text, index) => ({sequence: index + 1, kind: 'diary', fields: {text}})).concat(events.slice(-180)),
         };
         if (problem) body.problem_window = cleanWindow(problem);
         if (activeReport && reportId === activeReport.report_id) body.note = activeReport.note || '';
@@ -126,7 +129,11 @@
         const result = JSON.parse(JSON.stringify(body));
         let text = JSON.stringify(result);
         while (new TextEncoder().encode(text).length > limit) {
-            if (result.events.length > 1) result.events = result.events.slice(Math.ceil(result.events.length / 3));
+            const pages = result.events.filter(event => event.kind === 'diary');
+            const rest = result.events.slice(pages.length);
+            // The diary goes last: it tells more than the pointer events.
+            if (rest.length > 1) result.events = pages.concat(rest.slice(Math.ceil(rest.length / 3)));
+            else if (pages.length) result.events = pages.slice(Math.ceil(pages.length / 3)).concat(rest);
             else if (result.problem_window && result.problem_window.preceding_events.length > 1)
                 result.problem_window.preceding_events = result.problem_window.preceding_events.slice(Math.ceil(result.problem_window.preceding_events.length / 3));
             else if (result.problem_window && result.problem_window.following_events.length > 1)
@@ -218,6 +225,12 @@
             if (packet.type === 'event' && packet.event) {
                 append(packet.event.kind, Object.assign({}, packet.event.fields,
                     {godot_sequence: packet.event.sequence, godot_elapsed_ms: packet.event.elapsed_ms}), {utc_ms: packet.event.utc_ms});
+            } else if (packet.type === 'diary' && typeof packet.text === 'string') {
+                const last = diary.length - 1;
+                if (last < 0 || diary[last].length + packet.text.length + 2 > MAX_PAGE) diary.push(packet.text.slice(0, MAX_PAGE));
+                else diary[last] += '; ' + packet.text;
+                if (diary.length > MAX_PAGES) diary.shift();
+                dirty = true;
             } else if (packet.type === 'report' && packet.report) {
                 const report = packet.report;
                 append('problem_marked', {origin: reportEntryPoint(report)});

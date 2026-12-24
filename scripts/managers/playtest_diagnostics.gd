@@ -1,6 +1,9 @@
 extends Node
 ## Small, anonymous input history. Diagnostic data never drives gameplay.
 
+## After an event was kept, for the diary of the match.
+signal recorded(kind: String, fields: Dictionary)
+
 const SCHEMA_VERSION: int = 1
 const MAX_EVENTS: int = 600
 const MAX_EVENT_KINDS: int = 64
@@ -10,6 +13,10 @@ const MAX_FIELDS: int = 24
 const MAX_ARRAY_ITEMS: int = 24
 const MAX_STRING_LENGTH: int = 192
 const MAX_VALUES_PER_RECORD: int = 128
+## The diary: a few words for everything touched, so that a whole match fits in
+## a report whose events reach back only some twenty seconds.
+const MAX_DIARY_PAGES: int = 100
+const MAX_PAGE_LENGTH: int = 390
 const SAVE_INTERVAL_MSEC: int = 5000
 const SNAPSHOT_PATH: String = "user://playtest-diagnostics.json"
 const PRIVATE_KEYS: Array[String] = [
@@ -23,6 +30,7 @@ var _started_utc: String = ""
 var _started_msec: int = 0
 var _next_sequence: int = 1
 var _events: Array[Dictionary] = []
+var _diary: PackedStringArray = []
 var _counters: Dictionary = {}
 var _context: Dictionary = {}
 var _build: Dictionary = {}
@@ -88,6 +96,20 @@ func record_event(kind: String, fields: Dictionary = {}) -> void:
 		_problem_following_count += 1
 	_dirty = true
 	_send_web_packet({"type": "event", "event": event})
+	recorded.emit(safe_kind, fields)
+
+
+## Entries fill pages; the oldest page gives way.
+func write_diary(entry: String) -> void:
+	var safe: String = _safe_string(entry)
+	if _diary.is_empty() or _diary[-1].length() + safe.length() + 2 > MAX_PAGE_LENGTH:
+		_diary.append(safe)
+		if _diary.size() > MAX_DIARY_PAGES:
+			_diary.remove_at(0)
+	else:
+		_diary[-1] += "; " + safe
+	_dirty = true
+	_send_web_packet({"type": "diary", "text": safe})
 
 
 func start_match(metadata: Dictionary = {}) -> void:
@@ -108,6 +130,7 @@ func get_report() -> Dictionary:
 		"context": _context.duplicate(true),
 		"counters": _counters.duplicate(true),
 		"events": _events.duplicate(true),
+		"diary": Array(_diary),
 		"dropped_count": _dropped_count,
 		"next_sequence": _next_sequence,
 		"problem": _problem.duplicate(true),
@@ -150,6 +173,7 @@ func _new_session() -> void:
 	_started_msec = Time.get_ticks_msec()
 	_next_sequence = 1
 	_events.clear()
+	_diary.clear()
 	_counters.clear()
 	_context.clear()
 	_build = {
