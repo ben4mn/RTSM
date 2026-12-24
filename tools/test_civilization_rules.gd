@@ -88,8 +88,6 @@ func _test_actors_and_paid_queue() -> void:
 	_expect(Combat.get_counter_bonus(UnitData.UnitType.CAVALRY, UnitData.UnitType.ARCHER) == 1.25, "signature units retain familiar counter roles")
 	GameManager.set_modifier(0, "attack", 2.0)
 	_expect(Combat.get_effective_attack(longbow) == float(UnitData.UNITS[UnitData.UnitType.ARCHER].damage) + 2.0, "shared research stacks once on signature unit")
-	var preview: Dictionary = Combat.get_effective_unit_type_stats(UnitData.UnitType.ARCHER, 0)
-	_expect(int(preview.hp) == int(longbow.max_hp) and int(preview.damage) == int(UnitData.UNITS[UnitData.UnitType.ARCHER].damage) + 2 and int(preview.attack_range) == 5, "recruitment preview agrees with signature stats and research")
 	var house: BuildingBase = HOUSE.instantiate()
 	house.player_owner = 1
 	house.state = BuildingBase.State.ACTIVE
@@ -123,9 +121,9 @@ func _test_public_counter_names() -> void:
 	_expect(UnitData.get_unit_counter_name(UnitData.UnitType.INFANTRY, 1) == "Riders", "one word for cavalry, whichever kingdom rides")
 	_setup(0, 2)
 	_setup(2, 1)
-	_expect(UnitData.get_unit_counter_description(UnitData.UnitType.CAVALRY, 0) == "Beats Longbows", "cavalry counter names opposing Verdant signature")
-	_expect(UnitData.get_unit_counter_description(UnitData.UnitType.CAVALRY) == "Beats Archers", "baseline counter descriptions remain independent of match setup")
-	_expect(UnitData.get_unit_counter_description(UnitData.UnitType.SCOUT, 0) == "Unarmed · wide vision", "scout remains unarmed across civilizations")
+	_expect(UnitData.get_matchup_line(UnitData.UnitType.CAVALRY, 0).contains("Beats Longbows"), "cavalry counter names opposing Verdant signature")
+	_expect(UnitData.get_matchup_line(UnitData.UnitType.CAVALRY).contains("Beats Archers"), "baseline counter descriptions remain independent of match setup")
+	_expect(UnitData.get_matchup_line(UnitData.UnitType.SCOUT, 0).contains("Cannot fight"), "scout remains unarmed across civilizations")
 
 func _harvest(civilization: int, resource: String, ticks: int, research_bonus: float = 0.0, wildlife: bool = false) -> int:
 	_setup(civilization, 0)

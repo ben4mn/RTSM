@@ -61,7 +61,7 @@ func _test_shared_role_data() -> void:
 		# Joy pass: one population per soldier (only Siege takes two).
 		_expect(int(UnitData.UNITS[role]["pop_cost"]) == 1, "military role takes one population")
 		_expect(is_equal_approx(unit.attack_speed, 1.0 / float(UnitData.UNITS[role]["attack_interval"])), "runtime cadence reads shared role data")
-		_expect(not UnitData.get_unit_counter_description(role).is_empty(), "military role exposes its counter explanation")
+		_expect(not UnitData.get_matchup_line(role).is_empty(), "military role exposes its counter explanation")
 		arena.free()
 	_expect(UnitData.get_unit_name(UnitData.UnitType.INFANTRY) == "Warrior", "spear infantry display name is Warrior")
 	_expect(UnitData.get_unit_name(UnitData.UnitType.CAVALRY) == "Rider", "battle cavalry is called Rider")
