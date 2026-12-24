@@ -948,7 +948,9 @@ func _recall_control_group(index: int) -> void:
 		for node in recalled:
 			center += node.global_position
 		center /= float(recalled.size())
-		_on_minimap_clicked(center)
+		game_map.note_camera_interaction()
+		game_map.camera.position = center
+		game_map._clamp_camera()
 
 
 func _is_own_control_group_entry(entry: Variant) -> bool:
