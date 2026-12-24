@@ -49,6 +49,7 @@ func _run() -> void:
 	await _tap_before_the_clip()
 	await _silent_page()
 	await _broken_clip()
+	await _left_in_the_clip()
 	await _no_clip()
 	await _reduced_motion()
 	MATCH_CINEMA.stage = null
@@ -135,6 +136,16 @@ func _broken_clip() -> void:
 	_page.tell.call("failed")
 	_check_card(main, ending, "Victory", "victory_red")
 	await _close(main)
+
+
+func _left_in_the_clip() -> void:
+	_case = "left in the clip"
+	var main: Node = await _start(CivilizationData.Civilization.CROWNLANDS)
+	_conclude(main, 1)
+	await _until(func() -> bool: return not _page.played.is_empty(), 4000)
+	_page.tell.call("playing")
+	await _close(main)
+	_expect(_page.ends == 1, "the video stays over the next screen")
 
 
 func _no_clip() -> void:

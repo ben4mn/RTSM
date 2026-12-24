@@ -67,6 +67,16 @@
 	}
 	// A first download may take minutes. As long as it moves, ask again: that also
 	// keeps the browser from ending the worker in the middle of it.
+	async function installed(worker) {
+		const done = new Promise((resolve) => {
+			worker.addEventListener('statechange', () => { if (['installed', 'activated', 'redundant'].includes(worker.state)) resolve(true); });
+		});
+		// An update must not hold up the game that is here. Without one there is
+		// nothing else to wait for.
+		if (registration.active) return bounded(done, settings.checkTimeout);
+		progressAt = Date.now();
+		while (!await bounded(done, Math.max(1, progressAt + settings.prepareTimeout - Date.now())) && Date.now() - progressAt < settings.prepareTimeout);
+	}
 	async function stage(worker) {
 		progressAt = Date.now();
 		for (;;) {
@@ -230,11 +240,7 @@
 		try {
 			await bounded(check(), settings.checkTimeout);
 			// A first installation may still be fetching its small welcome shell.
-			await bounded(new Promise((resolve) => {
-				if (!registration.installing) { resolve(); return; }
-				const worker = registration.installing;
-				worker.addEventListener('statechange', () => { if (['installed', 'activated', 'redundant'].includes(worker.state)) resolve(); });
-			}), settings.checkTimeout);
+			if (registration.installing) await installed(registration.installing);
 			const target = registration.waiting || registration.active;
 			let info = await rpc(target, 'STATUS');
 			if (info && !info.ready) info = await stage(target);

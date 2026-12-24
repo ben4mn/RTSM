@@ -81,6 +81,17 @@ func _run() -> void:
 			await _profile(clip + "-duo", Vector2i(867, 669), 1.0, false, web, stats)
 			await _profile(clip + "-phone", Vector2i(874, 402), 1.0, true, web, stats)
 			await _profile(clip + "-large-text", Vector2i(844, 390), 1.15, true, web, stats)
+		# The longest words both cards can have.
+		var long: Dictionary = VICTORY.merged({"difficulty": 1, "units_killed": 118, "units_lost": 104, "record": {"is_new": true, "previous": 0.0, "best": 1064.0},
+			"facts": {"best_unit": {"name": "Thierry, Warrior", "kills": 112}, "best_fight": {"at": 754, "down": 34, "lost": 12, "lead_before": 1, "lead_after": 9}}}, true) if clip != "defeat" else DEFEAT.merged({
+			"victory_reason": "Surrender", "battle": {}, "learning": {"army_losses": 114, "army_replacements": 104, "worker_losses": 0, "paid_army": 9}}, true)
+		for web: bool in [true, false]:
+			await _profile(clip + "-long-duo", Vector2i(867, 669), 1.0, false, web, long)
+			await _profile(clip + "-long-phone", Vector2i(874, 402), 1.0, true, web, long)
+			await _profile(clip + "-long-large-text", Vector2i(844, 390), 1.15, true, web, long)
+			for column: Control in _screen.facts.get_children():
+				for label: Label in column.get_children():
+					_expect(label.get_minimum_size().x <= label.size.x + 0.5, "cut off: " + label.text)
 		_screen.free()
 	paused = false
 	for failure in _failures:

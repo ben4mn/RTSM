@@ -167,11 +167,15 @@ html.pocket-gold body::before { content: ""; position: absolute; inset: 0; backg
 #pocket-landscape-prompt {
 	display: none; position: absolute; inset: 0; z-index: 30;
 	box-sizing: border-box; padding: 24px; place-items: center;
-	background: #171c1d; color: #e8e5db; text-align: center;
-	font: 18px/1.4 system-ui, -apple-system, sans-serif;
+	background: radial-gradient(circle at 50% 62%, #33503f, #1f312d 62%); color: #f4eddd; text-align: center;
+	font: 17px/1.4 Barlow, system-ui, -apple-system, sans-serif;
 }
-#pocket-landscape-prompt h1 { margin: 0 0 12px; font-size: 28px; }
+#pocket-landscape-prompt h1 { margin: 0 0 6px; font-size: 27px; font-weight: 600; }
 #pocket-landscape-prompt p { margin: 0; }
+#pocket-landscape-prompt img { display: block; width: min(86vw, 420px); height: auto; margin: 34px auto 0; }
+#pocket-landscape-prompt svg { display: block; width: 84px; height: 84px; margin: 0 auto 20px; transform: rotate(-90deg); animation: pocket-turn 2.6s ease-in-out infinite; }
+@keyframes pocket-turn { 0%, 18% { transform: none; } 48%, 88% { transform: rotate(-90deg); } 100% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { #pocket-landscape-prompt svg { animation: none; } }
 body.pocket-report-open { touch-action: auto; }
 #pocket-report {
 	position: absolute; inset: 0; z-index: 50;
@@ -297,7 +301,7 @@ body.pocket-report-open { touch-action: auto; }
 			</div>
 		</div>
 		<div id="pocket-landscape-prompt" role="status">
-			<div><h1>Turn your phone to play</h1><p>Pocket Kingdoms plays in landscape.</p></div>
+			<div><svg viewBox="0 0 84 84" aria-hidden="true"><rect x="24" y="8" width="36" height="68" rx="8" fill="#2b4239" stroke="#e8bf77" stroke-width="3"/><path d="M37 15h10" stroke="#e8bf77" stroke-width="3" stroke-linecap="round"/></svg><h1>Turn your phone to play</h1><p>Pocket Kingdoms plays in landscape.</p><img src="kingdom_company_v2.png" alt="" width="1536" height="1024"></div>
 		</div>
 		</div>
 		<div id="pocket-release-dialog" class="pk-dialog" role="dialog" aria-modal="true" aria-labelledby="pocket-release-dialog-title" hidden>
