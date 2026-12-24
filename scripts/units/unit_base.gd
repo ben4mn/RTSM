@@ -72,6 +72,9 @@ var attack_move: bool = false
 var _attack_march: RefCounted = null
 var _pending_attack_march: RefCounted = null
 var _command_generation: int = 0
+## Grows with every order from outside, also one for later. The next leg of a
+## queued route does not count, and neither does an answer to an attack.
+var orders_given: int = 0
 var queued_orders: Array[Dictionary] = []
 var _executing_queued_order: bool = false
 var _preserve_order_intent: bool = false
@@ -1159,6 +1162,7 @@ func _before_new_command() -> void:
 	if not _preserve_order_intent:
 		_suspended_building_target = null
 		if not _executing_queued_order:
+			orders_given += 1
 			_ordered_place = Vector2.INF
 			queued_orders.clear()
 			_told_to_run = false
@@ -1181,6 +1185,7 @@ func enqueue_order(order: Dictionary) -> bool:
 	elif kind != "dropoff" or not has_method("command_dropoff") or int(order.get("target_id", 0)) <= 0:
 		return false
 	queued_orders.append(order.duplicate())
+	orders_given += 1
 	if current_state == State.IDLE:
 		return _advance_queued_order()
 	return true

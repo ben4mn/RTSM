@@ -2428,6 +2428,7 @@ func _register_match_extensions() -> void:
 		_fight_report = FIGHT_REPORT.install(self)
 	RallyMode.install(self)
 	TouchEconomy.install(self)  # H: back to work, housing warning, TC idle mark, farm ring
+	ScoutRides.install(self)
 	preload("res://scripts/ai/rival_state.gd").install(self)
 	preload("res://scripts/ui/war_horn.gd").install(self)
 	preload("res://scripts/ui/white_flag.gd").install(self)
