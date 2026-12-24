@@ -110,7 +110,7 @@ var _observed_worker_threat_distances: Dictionary = {}
 ## Of his speed, while he runs from an enemy. See RunDown.
 const FLEE_SPEED: float = 0.8
 ## Who hears the bell knows where to go and drops everything.
-const BELL_SPEED: float = 1.2
+const BELL_SPEED: float = 1.35
 ## The way to a building he can hide in counts for this much of its length.
 const SHELTER_WAY: float = 0.2
 const RECOVERY_CHECK_INTERVAL: float = 0.5
