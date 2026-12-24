@@ -538,12 +538,13 @@ func _screen_height() -> float:
 
 
 ## UP, DOWN, or LOOK for anything that is no pull. A box with people in it is a
-## box.
+## box, and so is a stroke down after a rest when there is nothing to run from.
 func _read_pull() -> PullRules.Stroke:
 	if deck_tap.is_valid() or unit_command_armed:
 		return PullRules.Stroke.LOOK
 	var stroke: PullRules.Stroke = _stroke.read(Time.get_ticks_msec(), _screen_height(), _hold_gesture_armed)
-	if stroke == PullRules.Stroke.TAP or (_hold_gesture_armed and not _people_in_box().is_empty()):
+	if stroke == PullRules.Stroke.TAP or (_hold_gesture_armed and not _people_in_box().is_empty()) \
+			or (_hold_gesture_armed and stroke == PullRules.Stroke.DOWN and is_peace()):
 		return PullRules.Stroke.LOOK
 	return stroke
 

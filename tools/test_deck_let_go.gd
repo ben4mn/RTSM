@@ -141,6 +141,13 @@ func _boxes() -> void:
 	_sel.select_many(men)
 	await _box(_spot + Vector2(0, 40), _spot + Vector2(-19, 122))
 	expect(_sel.selected.is_empty() and _idle(men), "a slow stroke down after a rest became an order")
+	# The same in a hurry: in peace there is nothing to run from.
+	_sel.select_many(men)
+	touch(0, _spot + Vector2(0, 40), true)
+	await wait(0.6)
+	move(0, _spot + Vector2(0, 40), _spot + Vector2(0, 90))
+	touch(0, _spot + Vector2(0, 90), false)
+	expect(_sel.selected.is_empty() and _idle(men), "a quick stroke down after a rest became an order in peace")
 	# A thumb that drifts a little gives its order.
 	_sel.select_many(men)
 	await _box(_spot, _spot + Vector2(12, 12))

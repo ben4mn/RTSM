@@ -238,11 +238,12 @@ func _let_go_when_done() -> void:
 	if moves != _view_moves or _fight_view.is_map_touched() or (orders.handlers[&"start"] as GuidedStart).wants_soldiers():
 		_quiet = 0.0
 	_view_moves = moves
-	if _quiet < QUIET_SECONDS or selection.picked_kind() not in [TapRules.Picked.SOLDIERS, TapRules.Picked.WALKERS, TapRules.Picked.VILLAGERS]:
+	if selection.picked_kind() not in [TapRules.Picked.SOLDIERS, TapRules.Picked.WALKERS, TapRules.Picked.VILLAGERS]:
 		return
 	if not _is_calm():
+		# After a fight he has the whole time again.
 		_quiet = 0.0
-	elif not _fight_view.is_touched():
+	elif _quiet >= QUIET_SECONDS and not _fight_view.is_touched():
 		var soldiers: bool = not _fighters().is_empty()
 		for unit: Node2D in _picked():
 			if unit is UnitBase:
