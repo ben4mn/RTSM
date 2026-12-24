@@ -19,6 +19,7 @@ var _page_since: int = 0
 var _said: String = ""
 var _picked: String = ""
 var _next_state: float = 0.0
+var _begun: bool = false
 
 
 ## Only where somebody plays and somebody could read it.
@@ -49,7 +50,6 @@ func _ready() -> void:
 	GameManager.game_over.connect(_on_game_over)
 	GameManager.age_advanced.connect(func(player: int, age: int) -> void: write("%s age %d" % [_side(player), age]))
 	GameManager.plan_reached.connect(func(player: int, plan: String) -> void: write("%s plan %s" % [_side(player), plan]))
-	write("begin %s against %s, %s" % [_kingdom(0), _kingdom(1), main.named_rival()])
 
 
 func _exit_tree() -> void:
@@ -64,7 +64,7 @@ func _process(_delta: float) -> void:
 			write("says \"%s\"" % _said.left(80))
 	if GameManager.current_state == GameManager.GameState.PLAYING and GameManager.game_time >= _next_state:
 		_next_state = GameManager.game_time + STATE_SECONDS
-		write(_state())
+		_write_state()
 	if not _page.is_empty() and Time.get_ticks_msec() - _page_since >= PAGE_MSEC:
 		_turn_page()
 
@@ -117,9 +117,18 @@ func _on_recorded(kind: String, fields: Dictionary) -> void:
 
 
 func _on_game_over(winner: int) -> void:
-	write(_state())
+	_write_state()
 	write("%s won: %s" % [_side(winner), main._victory_reason])
 	_turn_page()
+
+
+## Who plays is known when the match runs, not yet in `_ready()`.
+func _write_state() -> void:
+	if not _begun:
+		_begun = true
+		var rival: String = main.named_rival()
+		write("begin %s against %s%s" % [_kingdom(0), _kingdom(1), "" if rival.is_empty() else ", " + rival])
+	write(_state())
 
 
 ## me <age> <people>/<homes> v<villagers> s<soldiers> lost <n> f<food> w<wood> g<gold>
@@ -149,4 +158,4 @@ func _side(player: int) -> String:
 
 
 func _kingdom(player: int) -> String:
-	return str(CivilizationData.Civilization.find_key(GameManager.get_player_civilization(player))).to_lower()
+	return CivilizationData.get_civilization_name(GameManager.get_player_civilization(player))
