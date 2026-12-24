@@ -314,6 +314,11 @@ func _process(delta: float) -> void:
 	UnitBase.sim_step = UnitBase.sim_base_step * clampf(Engine.time_scale, 0.5, 2.0)
 	if camera != null and UnitBase.presentation_enabled:
 		UnitBase.view_rect = (get_canvas_transform().affine_inverse() * get_viewport_rect()).grow(96.0)
+		if UnitBase.markers_clearer != GameManager.clearer_player_markers:
+			UnitBase.markers_clearer = GameManager.clearer_player_markers
+			for building: Node2D in get_tree().get_nodes_in_group("buildings"):
+				if building is BuildingBase:
+					(building as BuildingBase).refresh_pennant()
 		UnitBase.set_marker_view(1.0 / maxf(0.5, camera.zoom.x), GameManager.clearer_player_markers)
 		UnitBase.crowd_on_screen = UnitBase._seen_counting
 		UnitBase._seen_counting = 0

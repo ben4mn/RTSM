@@ -24,11 +24,16 @@ func _feet(warrior: UnitBase) -> void:
 	expect(not GameManager.clearer_player_markers, "the marks under the feet are on by default")
 	expect(CivilizationData.for_player(0) == CivilizationData.for_player(1), "the staged kingdoms differ")
 	_look_again(warrior)
+	expect(tc._ownership_marker.visible, "nothing tells two towns of one kingdom apart")
 	expect(warrior._owner_marker.visible, "nothing tells two armies of one kingdom apart")
 	GameManager.players[1]["civilization"] = CivilizationData.Civilization.VERDANT_LEAGUE
 	_look_again(warrior)
+	tc.refresh_pennant()
+	expect(not tc._ownership_marker.visible, "a flag on a town of a clearly different kingdom")
 	expect(not warrior._owner_marker.visible, "a mark under the feet of clearly different kingdoms")
 	GameManager.clearer_player_markers = true
+	map._process(0.0)
+	expect(tc._ownership_marker.visible, "the setting does not bring the flags")
 	_look_again(warrior)
 	expect(warrior._owner_marker.visible, "the setting does not bring the marks")
 	GameManager.clearer_player_markers = false

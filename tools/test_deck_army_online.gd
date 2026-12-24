@@ -69,7 +69,7 @@ func _test_orders(seat: int) -> void:
 	await wait(0.4)
 	tap_at(_spot, 1)
 	touch(0, center(&"army:archer"), false)
-	await _expect_packet(seat, "move", [3, 4], "held Archers and a map tap")
+	await _expect_packet(seat, "attack_move", [3, 4], "held Archers and a map tap")
 	await drag_card(&"army:infantry", _spot)
 	await _expect_packet(seat, "attack_move", [0, 1, 2], "dragged Warriors")
 	await hold(&"army:home", 0.35)
@@ -85,7 +85,7 @@ func _test_lost_one(seat: int) -> void:
 	_men[1].remove_meta("network_id")
 	tap_at(_spot, 1)
 	touch(0, center(&"army:infantry"), false)
-	await _expect_packet(seat, "move", [0, 2], "a Warrior lost under a held button")
+	await _expect_packet(seat, "attack_move", [0, 2], "a Warrior lost under a held button")
 	_men[1].set_meta("network_id", id)
 
 
@@ -107,6 +107,15 @@ func _test_enemy_stays_theirs() -> void:
 	expect(_selection.selected.all(func(unit: Node2D) -> bool: return unit in _men) and not _selection.selected.is_empty(), "Army took soldiers of the enemy")
 	tap_at(screen_of(_twins[0].get_visual_position()))
 	await _expect_packet(0, "attack", [0, 1, 2, 3, 4], "a tap on an enemy")
+	# They stand in a fight now: a tap behind it is one plain move for everybody.
+	var men: Vector2 = PullBack.middle(_men)
+	for index: int in _twins.size():
+		_twins[index].global_position = men + Vector2(100 + index * 20, 0)
+	await frames(2)
+	var back: Vector2 = men + (men - PullBack.middle(_twins)).normalized() * 160.0
+	await look_at_place(back)
+	tap_at(screen_of(back))
+	await _expect_packet(0, "move", [0, 1, 2, 3, 4], "a tap behind the fight")
 
 
 ## Without a connection there is no order.

@@ -12,6 +12,9 @@ const FARTHER_TILES := 2.0
 ## Nearer than this the two sides stand among each other, and where the enemies
 ## are says less and less about which way is back. Then the way home does.
 const MIXED_TILES := 2.0
+## Who stands within this of the middle of the fight is there. Without more than
+## half of the picked there it is somebody else's fight, and they march.
+const AT_FIGHT_TILES := 10.0
 
 
 ## One answer for all `units`. `enemies` are the visible ones who fight,
@@ -25,7 +28,11 @@ static func leads_away(units: Array, enemies: Array[UnitBase], buildings: Array,
 		for foe: Node2D in _foes_of(unit, enemies, buildings):
 			fighting[unit] = true
 			against[foe] = true
-	return not against.is_empty() and is_away(middle(fighting.keys()), middle(against.keys()), home, place)
+	if against.is_empty():
+		return false
+	var center: Vector2 = middle(fighting.keys())
+	var there: int = units.filter(func(unit: UnitBase) -> bool: return FieldOrders.tiles_between(unit.global_position, center) <= AT_FIGHT_TILES).size()
+	return there * 2 > units.size() and is_away(center, middle(against.keys()), home, place)
 
 
 ## Farther from the enemies than now, and not past them or to the side.

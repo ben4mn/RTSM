@@ -779,8 +779,13 @@ func _refresh_owner_marker() -> void:
 	_marks_revision = marks_revision
 	if _owner_marker == null:
 		return
-	_owner_marker.visible = markers_clearer or CivilizationData.for_player(0) == CivilizationData.for_player(1)
+	_owner_marker.visible = shows_side_marks()
 	_owner_marker.scale = Vector2.ONE * (marker_inverse_zoom / UnitGroundMarks.MARKER_DENSITY)
+
+
+## The art follows the kingdom, so two armies of one kingdom need marks.
+static func shows_side_marks() -> bool:
+	return markers_clearer or CivilizationData.for_player(0) == CivilizationData.for_player(1)
 
 
 ## GameMap reports the camera zoom and marker setting; units re-read it lazily.

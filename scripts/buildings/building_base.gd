@@ -349,6 +349,7 @@ func _setup_sprite() -> void:
 	_ownership_marker.z_index = 1
 	_ownership_marker.draw.connect(_draw_ownership_pennant)
 	add_child(_ownership_marker)
+	refresh_pennant()
 	_update_sprite_appearance()
 	if tower_attack_damage > 0:
 		_defensive_flash = Node2D.new()
@@ -546,6 +547,10 @@ func _draw() -> void:
 		draw_arc(rp_local, 5.0 * scale_factor, 0.0, TAU, 20, flag_color, scale_factor)
 		draw_line(rp_local, rp_local + Vector2(0, -14) * scale_factor, flag_color, 1.5 * scale_factor)
 		draw_colored_polygon(PackedVector2Array([rp_local + Vector2(0, -14) * scale_factor, rp_local + Vector2(9, -11) * scale_factor, rp_local + Vector2(0, -8) * scale_factor]), flag_color)
+
+
+func refresh_pennant() -> void:
+	_ownership_marker.visible = UnitBase.shows_side_marks() and state != State.DESTROYED
 
 
 func _draw_ownership_pennant() -> void:

@@ -19,7 +19,7 @@ func _initialize() -> void:
 func _run() -> void:
 	session = root.get_node("NetworkSession")
 	root.get_node("AudioManager").set_all_enabled(false)
-	create_timer(170.0).timeout.connect(func() -> void: _finish("timeout"))
+	create_timer(250.0).timeout.connect(func() -> void: _finish("timeout"))
 	session.find_match()
 	await _until(func() -> bool: return session.state == "playing" and is_instance_valid(session.adapter) and current_scene != null and current_scene.get("deck_orders") != null, 40.0, "no match")
 	await create_timer(2.0).timeout
@@ -62,6 +62,7 @@ func _run() -> void:
 	_expect(resting.is_resting(pair[0]) and select.selected == [pair[1]], "Save hurt online: resting %s, picked %d" % [resting.is_resting(pair[0]), select.selected.size()])
 	await create_timer(1.5).timeout
 	_expect(not resting.is_resting(pair[0]), "whole again by the server's word, he still rests")
+	await _pull_back(main, pair, town)
 	# Dropped on the town they go inside.
 	army._dragged.assign(pair)
 	army._drop({"kind": &"inside", "node": town, "place": town.global_position})
@@ -69,6 +70,31 @@ func _run() -> void:
 	main.deck_orders.refresh()
 	_expect(int(deck.snapshot["army"]["free"]) == 0, "men inside count as free: %s" % [deck.snapshot["army"]])
 	_finish("")
+
+
+## Both pairs march to the site and meet. The first seat taps behind the fight:
+## the server runs them away from it, without a stop.
+func _pull_back(main: Node, pair: Array, town: Node2D) -> void:
+	var map: Node = main.game_map
+	var select: Node = map.selection_mgr
+	select.select_many(pair)
+	main._on_touch_attack_move_command(map.sacred_site.tile_position)
+	var fights: Callable = func() -> bool: return pair.any(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit.current_state == 2)
+	await _until(fights, 90.0, "the two pairs never meet")
+	if session.player_slot == 1 or not failures.is_empty():
+		await create_timer(5.0).timeout
+		return
+	map.camera.position = pair[0].global_position
+	await create_timer(0.3).timeout
+	var start: Vector2 = pair[0].global_position
+	var back: Vector2 = start + (town.global_position - start).normalized() * 170.0
+	var orders: Array = []
+	select.order_given.connect(func(order: int, _target: Node2D) -> void: orders.append(order))
+	select._handle_tap(select._world_to_screen(back), true)
+	_expect(orders == [3], "a tap behind the fight is order %s, not RUN" % [orders])
+	await _until(func() -> bool: return not fights.call(), 2.0, "the server lets them fight on")
+	await _until(func() -> bool: return is_instance_valid(pair[0]) and pair[0].global_position.distance_to(start) > 60.0, 5.0, "the server does not run them back")
+	print("ONLINE_PULL_BACK %.0f px" % (pair[0].global_position.distance_to(start) if is_instance_valid(pair[0]) else -1.0))
 
 
 func _place_barracks(main: Node, map: Node, worker: int) -> void:

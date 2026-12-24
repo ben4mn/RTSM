@@ -154,8 +154,7 @@ func _test_pan_between_orders() -> void:
 	expect(_marches == 2 and _men[0].move_target != goal, "a tap right after a pan gave no new order")
 
 
-## A tree or a building site under the finger is ground for soldiers, marching
-## and running alike.
+## A tree or a building site under the finger is ground for soldiers.
 func _test_soldiers_do_no_work() -> void:
 	var site: BuildingBase = main._spawn_building(B.HOUSE, 0, map.world_to_tile(world_of(open_ground())))
 	site.start_construction()
@@ -168,18 +167,12 @@ func _test_soldiers_do_no_work() -> void:
 	_selection.gather_command.connect(func(_node: Node2D) -> void: gathers[0] += 1)
 	_selection.build_command.connect(func(_building: Node2D) -> void: gathers[0] += 1)
 	for target: Node2D in [site, tree]:
+		# In view: only soldiers on the screen take the own building site for ground.
+		_men[0].global_position = target.global_position + Vector2(0, 90)
 		await look_at_place(target.global_position)
-		for run: bool in [false, true]:
-			_ready_men()
-			main.deck_orders.refresh()
-			await wait(0.2)
-			if run:
-				touch(1, center(&"army:infantry"), true)
-				await wait(0.4)
-			tap_at(screen_of(target.global_position))
-			if run:
-				touch(1, center(&"army:infantry"), false)
-			expect(_marches == 1 and gathers[0] == 0 and _men[0].attack_move != run, "run %s: soldiers sent to %s work there" % [run, target.name])
+		_ready_men()
+		tap_at(screen_of(target.global_position))
+		expect(_marches == 1 and gathers[0] == 0 and _men[0].attack_move, "soldiers sent to %s work there" % target.name)
 	expect(site.state == BuildingBase.State.CONSTRUCTING and site.build_progress == 0.0, "soldiers worked on the building site")
 	main._player_buildings[0].erase(site)
 	site.free()

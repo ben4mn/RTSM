@@ -20,6 +20,7 @@ func run_cases() -> void:
 	await _test_pull_back()
 	await _test_other_ways_back()
 	await _test_town_answers()
+	await _test_fight_elsewhere()
 
 
 func _test_whole_group() -> void:
@@ -199,6 +200,35 @@ func _test_town_answers() -> void:
 	tap_at(house)
 	expect(_sel.selected.size() == 3 and guard.current_state == S.MOVING, "with one of them in view the town must stay ground")
 	remove(men + ([guard, worker] as Array[Node2D]))
+
+
+## Two of five skirmish far away: an order for all five is still a march. And
+## the men who hold the site are counted while you look at them, and send for
+## more by a tap on its middle although one of them stands there.
+func _test_fight_elsewhere() -> void:
+	var middle: Vector2 = _field()
+	var men: Array[Node2D] = [place(T.INFANTRY, 0, middle), place(T.INFANTRY, 0, middle + Vector2(0, 20))]
+	var enemy: UnitBase = place(T.INFANTRY, 1, middle + Vector2(70, 0))
+	for index: int in 3:
+		men.append(place(T.INFANTRY, 0, tc.global_position + Vector2(130, 60 + index * 20)))
+	await look_at_place(tc.global_position)
+	_stop(men)
+	enemy.command_stop()
+	_sel.select_many(men)
+	tap_at(open_ground())
+	expect(men[4].attack_move, "a skirmish far away makes everybody run")
+	remove([enemy])
+	var site: Node2D = map.sacred_site
+	var guard: UnitBase = place(T.INFANTRY, 0, site.global_position)
+	guard.command_stop()
+	_stop(men)
+	await look_at_place(site.global_position)
+	main.deck_orders.refresh()
+	expect(card(&"army:all").badge == "6", "the guard you see is not counted: %s" % card(&"army:all").badge)
+	_sel.select_many(men)
+	tap_at(screen_of(site.global_position))
+	expect(_sel.selected == men and men[4].attack_move, "a tap on the site picks the guard instead of sending help")
+	remove(men + ([guard] as Array[Node2D]))
 
 
 # --- Helpers ---

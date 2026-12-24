@@ -138,7 +138,7 @@ func hurt(who: Dictionary) -> Array:
 	return who["here"].filter(func(unit: UnitBase) -> bool: return unit.hp <= unit.max_hp * UnitBase.RED_HEALTH_SHARE)
 
 
-## What the pads draw from: {free, hurt, half, whole: everybody Army would pick
+## What the pads draw from: {free (the men at the site too while you see them), hurt, half, whole: everybody Army would pick
 ## is picked, types {type: {have, picked, would}}}
 func numbers(picked: Array[Node2D]) -> Dictionary:
 	var who: Dictionary = census()
@@ -153,7 +153,7 @@ func numbers(picked: Array[Node2D]) -> Dictionary:
 				types[entry.unit_type]["picked"] += 1
 	var other: int = _other_half(picked).size()
 	var taken: Array = who["here"] if not who["here"].is_empty() else who["free"] if not who["free"].is_empty() else who["guards"]
-	return {"free": who["free"].size(), "hurt": hurt(who).size(), "whole": fighters > 0 and _without(taken, picked) == 0,
+	return {"free": who["free"].size() + _without(who["here"], who["free"]), "hurt": hurt(who).size(), "whole": fighters > 0 and _without(taken, picked) == 0,
 		"half": other if other > 0 else floori(fighters * 0.5), "types": types}
 
 

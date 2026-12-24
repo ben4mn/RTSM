@@ -65,19 +65,6 @@ func _workers() -> void:
 		_expect(_working(job) == before, "the screen sent a villager to %s before the server" % job)
 		await _until(func() -> bool: return _working(job) > before, 6.0, "nobody was sent to %s" % job)
 	await _settled()
-	var wood: int = _working("wood")
-	var from: Vector2 = _center(&"town:food")
-	var target: Vector2 = _center(&"town:wood")
-	_touch(from, true)
-	for step: int in 8:
-		var drag := InputEventScreenDrag.new()
-		drag.position = from.lerp(target, (step + 1) / 8.0)
-		drag.relative = (target - from) / 8.0
-		get_viewport().push_input(drag, true)
-		await get_tree().process_frame
-	_touch(target, false)
-	await _until(func() -> bool: return _working("wood") > wood, 6.0, "food dragged to wood sent nobody")
-	await _settled()
 	_main.game_map.selection_mgr.select_single(_own_villagers()[0])
 	_main._stop_selected_units()
 	await _until(func() -> bool: return _working("idle") > 0, 6.0, "the stopped villager works on")

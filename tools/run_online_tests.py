@@ -239,8 +239,8 @@ try:
         for name in ('deck', 'pad'):
             first = launch(f'{name}-one', f'probe_online_{name}', env=env)
             second = launch(f'{name}-two', f'probe_online_{name}', env=env)
-            check(f'{name}-one', first, 190)
-            check(f'{name}-two', second, 190)
+            check(f'{name}-one', first, 280)
+            check(f'{name}-two', second, 280)
     if not args.timber_only and not args.deck_only and not args.maps_only and not args.rooms_only and not args.combat_only and not args.civilizations_only and not args.probe_match:
         gate = launch('protocol-gate', 'test_online_protocol_gate', env=env)
         check('protocol-gate', gate, 20)

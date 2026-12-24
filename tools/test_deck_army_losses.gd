@@ -22,7 +22,7 @@ func run_cases() -> void:
 	await wait(0.4)
 	_spot = open_ground()
 	for how: String in ["dies", "goes inside", "is gone"]:
-		await _test_run(how)
+		await _test_two_thumbs(how)
 		await _test_drag(how)
 		await _test_home(how)
 	await _test_last_soldier()
@@ -33,7 +33,7 @@ func run_cases() -> void:
 
 
 ## The other thumb is on Archers when one of them is lost.
-func _test_run(how: String) -> void:
+func _test_two_thumbs(how: String) -> void:
 	var men: Array[Node2D] = _squad({T.ARCHER: 3, T.INFANTRY: 2})
 	tap(&"army:all")
 	await wait(0.2)
@@ -43,9 +43,9 @@ func _test_run(how: String) -> void:
 	_lose(lost, how)
 	tap_at(_spot, 1)
 	touch(0, center(&"army:archer"), false)
-	expect(_goes(men[1]) and _goes(men[2]) and not men[1].attack_move, "Run: one %s and the other Archers stay" % how)
-	expect(not _goes(men[3]) and not _goes(men[4]), "Run: one %s and the Warriors ran too" % how)
-	expect(not is_instance_valid(lost) or not lost in _selection.selected, "Run: he who %s is still picked" % how)
+	expect(_goes(men[1]) and _goes(men[2]) and men[1].attack_move, "Two thumbs: one %s and the other Archers stay" % how)
+	expect(not _goes(men[3]) and not _goes(men[4]), "Two thumbs: one %s and the Warriors went too" % how)
+	expect(not is_instance_valid(lost) or not lost in _selection.selected, "Two thumbs: he who %s is still picked" % how)
 	_away(men)
 
 
