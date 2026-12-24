@@ -36,7 +36,7 @@ func _run() -> void:
 
 
 func _profiles(screen: CanvasLayer) -> void:
-	var stats := {"game_time": "08:31", "victory_reason": "Sacred control banked for 3:00", "winner_id": 1, "learning": {"paid_army": 8, "army_losses": 6, "army_replacements": 0}}
+	var stats := {"difficulty": 1, "game_time": "08:31", "victory_reason": "Sacred control banked for 3:00", "winner_id": 1, "learning": {"paid_army": 8, "army_losses": 6, "army_replacements": 0}}
 	screen.show_defeat(stats)
 	_expect(not screen.rematch_button.visible, "no rematch offered without a complete match")
 	screen.rematch_requested.connect(func() -> void: _requests += 1)
@@ -55,7 +55,7 @@ func _profiles(screen: CanvasLayer) -> void:
 			for notch: bool in [false, true]:
 				var inset := Vector2(44, 18) * ratio if notch else Vector2.ZERO
 				var safe := Rect2(Vector2(inset.x, 0), logical - Vector2(2 * inset.x, inset.y))
-				screen.show_defeat(stats)
+				screen.show_victory(stats)
 				# Result layout precedes the guard, so exclude it from the fade clock.
 				var shown := Time.get_ticks_msec()
 				# Reserve the mobile Web shell's 68 CSS pixels above the result.
@@ -67,7 +67,7 @@ func _profiles(screen: CanvasLayer) -> void:
 				_expect(panel.position.y >= 68.0 * ratio.y - 0.5 or panel.end.x <= logical.x - 290.0, prefix + "clear of browser tools")
 				_expect(screen.report_button.text == "Report a bug", prefix + "identify the private bug report")
 				var edge := panel.position.x
-				for button: Button in [screen.report_button, screen.main_menu_button, screen.play_again_button, screen.rematch_button]:
+				for button: Button in [screen.main_menu_button, screen.harder_button, screen.rematch_button]:
 					var box := button.get_global_rect()
 					_expect(button.is_visible_in_tree() and button.can_process() and box.size.x >= 48 and box.size.y >= 48, prefix + button.name + " available while paused")
 					_expect(panel.grow(0.5).encloses(box) and box.position.x >= edge, prefix + button.name + " in row")
@@ -82,7 +82,7 @@ func _profiles(screen: CanvasLayer) -> void:
 				await _touch(point, true)
 				_expect(Time.get_ticks_msec() - shown < 400 and held_down < screen._accept_actions_at_msec,
 					prefix + "contact began during fade (down %d ms, deadline %d ms)" % [held_down, screen._accept_actions_at_msec])
-				await _after_fade(shown)
+				await _after_fade(shown, screen)
 				await _touch(point, false)
 				_expect(_requests == before and not screen.rematch_button.disabled and get_tree().paused, prefix + "early hold cannot start a rematch")
 				await _touch(point, true)
@@ -91,7 +91,7 @@ func _profiles(screen: CanvasLayer) -> void:
 				await _touch(point, true)
 				_expect(_requests == before and get_tree().paused, prefix + "down leaves result intact")
 				await _touch(point, false)
-				_expect(_requests == before + 1 and screen.rematch_button.disabled and screen.play_again_button.disabled, prefix + "release locks all actions and requests one rematch")
+				_expect(_requests == before + 1 and screen.rematch_button.disabled and screen.harder_button.disabled, prefix + "release locks all actions and requests one rematch")
 				screen.rematch_button.pressed.emit()
 				_expect(_requests == before + 1, prefix + "repeat activation ignored")
 	screen.rematch_unavailable()
@@ -137,13 +137,14 @@ func _real_matches() -> void:
 			_expect(GameManager.game_time >= 511.0 and _match_facts(main) == original, "resumed game retained its map and progress")
 		var old: int = main.get_instance_id()
 		main._conclude_match(0 if resumed else 1, "Sacred control banked for 3:00")
+		main.get_node("MatchEnding").finish()
 		var shown := Time.get_ticks_msec()
 		await _frames()
 		var screen: CanvasLayer = main.get_node("GameOverScreen")
 		var button: Button = screen.get_node_or_null("%RematchButton")
 		_expect(button != null and button.is_visible_in_tree(), "finished solo match offers Rematch")
 		if button == null or not button.is_visible_in_tree(): return
-		await _after_fade(shown)
+		await _after_fade(shown, screen)
 		var tap: Vector2 = button.get_global_rect().get_center()
 		await _touch(tap, true)
 		_expect(get_tree().current_scene == main and get_tree().paused, "press preserves result until release")
@@ -158,17 +159,28 @@ func _real_matches() -> void:
 		_expect(AudioManager.get_audio_diagnostics().music.mode == "peace", "music leaves result and combat")
 		_expect(SoloSave.has_save() and SoloSave.get_summary().game_time < 3.0, "fresh rematch saved from the opening")
 		print("[REMATCH] resumed=", resumed, " start=", original, " new=", _match_facts(main))
-	main._conclude_match(1, "Defeat")
+	# A win offers the next difficulty on a map of its own.
+	var beaten: int = main.get_instance_id()
+	main._conclude_match(0, "Sacred control banked for 3:00")
+	main.get_node("MatchEnding").finish()
 	var last_shown := Time.get_ticks_msec()
 	await _frames()
 	var result: CanvasLayer = main.get_node("GameOverScreen")
-	await _after_fade(last_shown)
-	var setup_point: Vector2 = result.play_again_button.get_global_rect().get_center()
-	await _touch(setup_point, true)
-	await _touch(setup_point, false)
-	await _frames()
-	var menu: Node = get_tree().current_scene
-	_expect(menu != null and menu.scene_file_path == "res://scenes/ui/main_menu.tscn" and menu._screen == "setup" and menu.seed_input.text.is_empty(), "New game still opens setup with Random")
+	_expect(result.harder_button.is_visible_in_tree() and not result.play_again_button.visible, "a Medium win offers a harder rival")
+	await _after_fade(last_shown, result)
+	var harder: Vector2 = result.harder_button.get_global_rect().get_center()
+	await _touch(harder, true)
+	await _touch(harder, false)
+	main = await _wait_main(beaten)
+	if main == null: return
+	var next: Dictionary = _match_facts(main)
+	_expect(next.difficulty == original.difficulty + 1 and next.seed != original.seed, "harder rival, new map: " + str(next))
+	for kept: String in ["style", "you", "rival", "mode", "cap"]:
+		_expect(next[kept] == original[kept], "harder rival keeps " + kept)
+	_expect(_preferences() == preferences, "next-game preferences survive a harder rival")
+	main._conclude_match(0, "Sacred control banked for 3:00")
+	main.get_node("MatchEnding").finish()
+	_expect(not main.get_node("GameOverScreen").harder_button.visible, "nothing is harder than Hard")
 
 
 func _match_facts(main: Node) -> Dictionary:
@@ -193,8 +205,9 @@ func _wait_main(old_id: int) -> Node:
 	return null
 
 
-func _after_fade(started: int) -> void:
-	while Time.get_ticks_msec() - started < 410:
+## An ignored press holds the card shut a little longer.
+func _after_fade(started: int, card: Node) -> void:
+	while Time.get_ticks_msec() - started < 410 or Time.get_ticks_msec() <= card._accept_actions_at_msec:
 		await get_tree().process_frame
 
 

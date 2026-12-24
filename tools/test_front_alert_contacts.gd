@@ -102,7 +102,7 @@ func _check_site() -> void:
 
 func _check_cards() -> void:
 	_reset()
-	_feedback.report_loss("Man-at-Arms", WEST)
+	_feedback.report_loss("Resource Camp", WEST)
 	_feedback.report_attack("Town Center", EAST)
 	await _frames()
 	var first: Button = _feedback._buttons[0]
@@ -113,11 +113,11 @@ func _check_cards() -> void:
 	var foreground: Color = first.get_theme_color("font_color")
 	var contrast: float = (foreground.srgb_to_linear().get_luminance() + 0.05) / (background.srgb_to_linear().get_luminance() + 0.05)
 	_expect(contrast >= 4.5, "normal attack text contrast %.2f" % contrast)
-	_feedback.report_loss("Man-at-Arms", WEST)
+	_feedback.report_loss("Resource Camp", WEST)
 	_feedback.fronts[0].last_hit = GameManager.game_time - 8.0
 	await _frames()
 	_expect("2 lost" in first.text and "8s ago" in first.text, "loss count and recency survive together: " + first.text)
-	_feedback.report_attack("Man-at-Arms", WEST)
+	_feedback.report_attack("Resource Camp", WEST)
 	_expect("2 lost" in first.text and "Under" in first.text, "fresh hit restores danger without erasing losses")
 	_feedback.offer_response("bell", "Bell", null, func() -> void: pass)
 	var bell: Button = _feedback.get_node("Response_bell")
@@ -126,7 +126,7 @@ func _check_cards() -> void:
 		_hud.safe_width = width
 		_feedback.fronts[0].last_hit = GameManager.game_time - 9.0
 		await _frames()
-		_feedback.report_attack("Man-at-Arms", WEST)
+		_feedback.report_attack("Resource Camp", WEST)
 		_expect(("now" in first.text or "Under" in first.text) and "2 lost" in first.text and "ago" not in first.text, "current hit takes priority over a previous loss: " + first.text)
 		for age: float in [0.0, 19.0]:
 			_feedback.fronts[0].last_hit = GameManager.game_time - age

@@ -51,7 +51,7 @@ const DEFINITIONS: Dictionary = {
 		"unique_tech": "chivalry",
 		"unit_overrides": {
 			0: {"build_time_mult": 0.8},
-			3: {"name": "Chevalier", "role": "Charging heavy cavalry", "ability": "charge"},
+			3: {"name": "Chevalier", "ability": "charge"},
 		},
 	},
 	Civilization.VERDANT_LEAGUE: {
@@ -72,7 +72,7 @@ const DEFINITIONS: Dictionary = {
 		"extra_home_sheep": 0,
 		"unique_tech": "yeomen",
 		"unit_overrides": {
-			2: {"name": "Longbow", "role": "Bow infantry that digs in", "hp_mult": 0.857, "vision_radius": 7, "civilization_icon": "res://assets/units/longbow.svg", "ability": "emplace"},
+			2: {"name": "Longbow", "hp_mult": 0.857, "vision_radius": 7, "civilization_icon": "res://assets/units/longbow.svg", "ability": "emplace"},
 			3: {"hp_mult": 0.8125},
 		},
 	},
@@ -94,7 +94,7 @@ const DEFINITIONS: Dictionary = {
 		"extra_home_sheep": 2,
 		"unique_tech": "yam",
 		"unit_overrides": {
-			3: {"name": "Outrider", "role": "Swift raiding cavalry", "hp_mult": 0.875, "speed": 110.0, "civilization_icon": "res://assets/units/outrider.svg", "ability": "pillage"},
+			3: {"name": "Outrider", "hp_mult": 0.875, "speed": 110.0, "civilization_icon": "res://assets/units/outrider.svg", "ability": "pillage"},
 		},
 	},
 }

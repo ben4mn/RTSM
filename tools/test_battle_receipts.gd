@@ -37,7 +37,7 @@ func _test_bounded_receipts() -> void:
 	_expect(receipts.get_summary(0).losses_by_matchup[0][2] == 3, "Published summary cannot mutate recorder")
 	var lesson: Dictionary = RECEIPTS.get_counter_lesson(receipts.get_summary(0), 1, 2)
 	_expect(lesson.count == 3 and lesson.unit_type == UnitData.UnitType.INFANTRY, "Three observed counter kills recommend a matching counter")
-	_expect("Outriders landed final blows on 3 of your Longbows" in lesson.text and "Add Warriors" in lesson.text, "Public civilizations name victim, attacker and recommendation accurately")
+	_expect("Outriders killed 3 of your Longbows" in lesson.why and "Add Warriors" in lesson["try"], "Public civilizations name victim, attacker and recommendation accurately")
 	_expect(lesson.field_text == "Enemy Outriders finished 3 Longbows. Add Warriors.", "Field note summarizes the same observed final blows without claiming current enemy composition")
 	_expect(RECEIPTS.get_counter_lesson(receipts.get_summary(1), 2, 1).is_empty(), "A single observed kill does not imply a repeated tactical pattern")
 	var incoming: String = JSON.stringify(receipts.get_summary(0))
@@ -54,9 +54,9 @@ func _test_bounded_receipts() -> void:
 		_expect(client.get_summary(0).losses_by_matchup.is_empty(), "Malformed replacement receipt is rejected without retaining a stale lesson")
 	_expect(RECEIPTS.get_counter_lesson({"losses_by_matchup": [[2, 1, 30]]}, 1, 0).is_empty(), "Repeated non-counter last hits do not invent a counter disadvantage")
 	var strong: Dictionary = RECEIPTS.get_counter_lesson({"losses_by_matchup": [[2, 3, 4], [3, 1, 7]]}, 2, 1)
-	_expect(strong.count == 7 and strong.unit_type == 2 and "Outriders" in strong.text, "One priority lesson uses the largest recorded counter matchup")
-	_expect(DEBRIEF.describe({"battle": receipts.get_summary(0), "player_civilization": 1, "opponent_civilization": 2, "victory_reason": "Sacred Site held for 6:00"}) == lesson.text, "Measured battle receipt works without incomplete online learning telemetry")
-	_expect(DEBRIEF.describe({"learning": {"paid_army": 3, "army_losses": 9, "army_replacements": 0}, "battle": {"losses_by_matchup": [[2, 3, 2]]}}).begins_with("Fighting troops lost 9"), "Below-threshold facts preserve existing debrief fallback")
+	_expect(strong.count == 7 and strong.unit_type == 2 and "Outriders" in strong.why, "One priority lesson uses the largest recorded counter matchup")
+	_expect(DEBRIEF.explain({"battle": receipts.get_summary(0), "player_civilization": 1, "opponent_civilization": 2, "victory_reason": "Sacred Site held for 6:00"}).get("why") == lesson.why, "Measured battle receipt works without incomplete online learning telemetry")
+	_expect(str(DEBRIEF.explain({"victory_reason": "Town Center destroyed", "learning": {"paid_army": 3, "army_losses": 9, "army_replacements": 0}, "battle": {"losses_by_matchup": [[2, 3, 2]]}}).why).begins_with("You lost 9 soldiers"), "Below-threshold facts preserve existing debrief fallback")
 
 
 func _test_actual_combat_and_private_snapshots() -> void:
@@ -129,7 +129,7 @@ func _test_actual_combat_and_private_snapshots() -> void:
 	main.call("_conclude_match", 1, "Sacred Site held for 6:00")
 	var summary: Dictionary = main.get("match_summary_diagnostics")
 	_expect(summary.battle == first.battle and summary.player_civilization == 1 and summary.opponent_civilization == 2, "Result retains observed receipts and latched public kingdom names")
-	_expect("Outriders landed final blows on 3 of your Longbows" in DEBRIEF.describe(summary), "Real main combat produces precise tactical debrief")
+	_expect("Outriders killed 3 of your Longbows" in DEBRIEF.explain(summary).why, "Real main combat produces precise tactical debrief")
 	get_tree().paused = false
 	main.free()
 	get_tree().current_scene = null
@@ -161,17 +161,18 @@ func _test_guest_terminal_snapshot(server_snapshot: Dictionary) -> void:
 	var result: Dictionary = client_main.match_summary_diagnostics
 	_expect(result.battle.losses_by_matchup == [[3, 1, 3]], "Guest terminal result contains only its own authority battle receipt")
 	_expect(result.player_civilization == 2 and result.opponent_civilization == 1, "Guest terminal names follow public slot remapping")
-	_expect("Warriors landed final blows on 3 of your Outriders" in DEBRIEF.describe(result), "Guest result describes actual own cavalry losses with correct names")
-	_expect("Add Archers" in DEBRIEF.describe(result), "Guest counter recommendation uses its own civilization")
+	_expect("Warriors killed 3 of your Outriders" in DEBRIEF.explain(result).why, "Guest result describes actual own cavalry losses with correct names")
+	_expect("Add Archers" in DEBRIEF.explain(result)["try"], "Guest counter recommendation uses its own civilization")
+	client_main.get_node("MatchEnding").finish()
 	var screen: Node = client_main.get_node("GameOverScreen")
 	var label: Label = screen.get("_debrief_label")
-	_expect(label.visible and "Warriors landed final blows on 3 of your Outriders" in label.text, "Actual online result screen visibly presents its authority battle lesson")
+	_expect("Warriors killed 3 of your Outriders" in screen.story_label.text and label.visible and "Add Archers" in label.text, "Actual online result screen visibly presents its authority battle lesson")
 	_expect(screen.summary_diagnostics.debrief == label.text and not screen.score_bar.visible, "Online diagnostic matches displayed text while opponent comparisons stay private")
 	var without_receipt: Dictionary = result.duplicate(true)
 	without_receipt["battle"] = {}
 	without_receipt["learning"] = {"paid_army": 0, "worker_losses": 99, "worker_replacements": 0}
 	screen.show_defeat(without_receipt)
-	_expect(not label.visible and label.text.is_empty(), "Online screen never falls back to incomplete local learning telemetry")
+	_expect(screen.story_label.text == "You surrendered." and label.text == "Next time: " + DEBRIEF.explain({"victory_reason": "Surrender"})["try"], "Online screen never falls back to incomplete local learning telemetry")
 	session.leave_match()
 	get_tree().paused = false
 	client_main.free()

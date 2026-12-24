@@ -93,6 +93,14 @@ func report_attack(target_name: String, world_position: Vector2) -> bool:
 	return true
 
 
+## The battle around this place is over and its result was told.
+func settle_battle(world_position: Vector2) -> void:
+	for index: int in range(fronts.size() - 1, -1, -1):
+		if _front_kind(str(fronts[index]["target"])) == "BATTLE" and (fronts[index]["position"] as Vector2).distance_to(world_position) <= FRONT_RADIUS:
+			fronts.remove_at(index)
+	_refresh()
+
+
 func _process(_delta: float) -> void:
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	if not _retired_targets.is_empty():
@@ -264,8 +272,12 @@ func get_live_raid_positions(max_age: float) -> Array[Vector2]:
 	return positions
 
 
+## Counts what a raid took. Fallen soldiers are told once, with the result of
+## their fight (scripts/main/fight_report.gd).
 func report_loss(target_name: String, world_position: Vector2) -> void:
 	report_attack(target_name, world_position)
+	if _front_kind(target_name) == "BATTLE":
+		return
 	for front: Dictionary in fronts:
 		if (front["position"] as Vector2).distance_to(world_position) <= FRONT_RADIUS:
 			front["losses"] = int(front.get("losses", 0)) + 1
@@ -288,7 +300,8 @@ func _refresh() -> void:
 	_lane.add_theme_constant_override("separation", 0 if compact else 4)
 	if compact:
 		_lane.position.y -= 4.0
-	var cards: int = mini(fronts.size(), _buttons.size())
+	var shown: Array[Dictionary] = fronts.filter(_needs_card)
+	var cards: int = shown.size()
 	var response: Button = _offered_response()
 	# Never grow a card under a thumb reaching for the departing plate.
 	_response_slot_held = response != null or (cards > 0 and _response_slot_held)
@@ -324,7 +337,7 @@ func _refresh() -> void:
 		var entry: Dictionary = _responses[id]
 		# Retire every card-bound offer, including ones behind another plate.
 		# A later battle must receive a fresh offer from its owner.
-		if cards == 0 and entry["offered"] and not entry["standalone"]:
+		if fronts.is_empty() and entry["offered"] and not entry["standalone"]:
 			entry["offered"] = false
 			entry.erase("action")
 		var plate: Button = entry["button"]
@@ -342,10 +355,12 @@ func _refresh() -> void:
 	# With just row two occupied, align it to the bottom of the two-row
 	# lane. Its empty sibling is hidden and takes no input or camera space.
 	_lane.size = Vector2(width, 96 if compact else 100)
-	_lane.alignment = BoxContainer.ALIGNMENT_END if cards == 1 and fronts[0]["slot"] == 1 else BoxContainer.ALIGNMENT_BEGIN
+	_lane.alignment = BoxContainer.ALIGNMENT_END if cards == 1 and shown[0]["slot"] == 1 else BoxContainer.ALIGNMENT_BEGIN
 	for index: int in _buttons.size():
 		var button: Button = _buttons[index]
 		var front := _front_in_slot(index)
+		if front not in shown:
+			front = EMPTY_SLOT
 		if front.is_empty() and button.visible:
 			_stop_ping(index)
 			if _held_fronts.erase(index):
@@ -590,6 +605,12 @@ static func _front_kind(target_name: String) -> String:
 		if str(stats.get("name", "")) == target_name:
 			return "RAID"
 	return "BATTLE"
+
+
+## A battle you are watching needs no card. A raid keeps its card, and with it
+## the place of the town bell.
+func _needs_card(front: Dictionary) -> bool:
+	return _front_kind(str(front["target"])) == "RAID" or not _is_on_screen(front["position"])
 
 
 func _is_on_screen(world_position: Vector2) -> bool:

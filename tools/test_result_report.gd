@@ -37,7 +37,7 @@ func _run() -> void:
 	for failure: String in _failures:
 		push_error("[FAIL] result_report: " + failure)
 	if _failures.is_empty():
-		print("[PASS] result_report: guarded all four actions at 667x375, held/canceled contacts, reduced motion, mouse and keyboard, 12 phone profiles with three result actions >=48 logical px, dispatched Report/restart/menu, ended match and private result context preserved")
+		print("[PASS] result_report: guarded every action at 667x375, held/canceled contacts, reduced motion, mouse and keyboard, 12 phone profiles with three result actions >=48 logical px, dispatched Report/restart/menu, ended match and private result context preserved")
 	get_tree().paused = false
 	get_tree().quit(0 if _failures.is_empty() else 1)
 
@@ -71,7 +71,7 @@ func _check_transition() -> void:
 		# Replay the last HUD contact from the 667x375 battle, then test
 		# each target directly even when native and Web font metrics differ.
 		await _tap(get_viewport().get_final_transform().affine_inverse() * Vector2(143, 335))
-		for button: Button in [report, screen.main_menu_button, screen.play_again_button, screen.rematch_button]:
+		for button: Button in [report, screen.main_menu_button, screen.harder_button, screen.rematch_button]:
 			await _mouse(button.get_global_rect().get_center(), true)
 			await _mouse(button.get_global_rect().get_center(), false)
 		while Time.get_ticks_msec() - started < 320:
@@ -80,10 +80,10 @@ func _check_transition() -> void:
 		_expect(held_down - started < 400 and held_down < screen._accept_actions_at_msec,
 			"fixture missed the opening guard (down %d ms, deadline %d ms, reduced motion %s)" % [held_down, screen._accept_actions_at_msec, reduced])
 		await _contact_event(point, true)
-		await _after_fade(started)
+		await _after_fade(started, screen)
 		await _contact_event(point, false)
 		_expect(_reports == before and _restarts == 0 and _menus == 0 and screen.visible and get_tree().paused, "early or held contact activated a result action")
-		for button: Button in [report, screen.main_menu_button, screen.play_again_button, screen.rematch_button]:
+		for button: Button in [report, screen.main_menu_button, screen.harder_button, screen.rematch_button]:
 			await _contact_event(button.get_global_rect().get_center(), true)
 			await _contact_event(button.get_global_rect().get_center(), false, true)
 		_expect(_reports == before and _restarts == 0 and _menus == 0 and screen.visible and get_tree().paused, "canceled contact activated a result action")
@@ -113,8 +113,9 @@ func _mouse(point: Vector2, down: bool) -> void:
 	await _frames(1)
 
 
-func _after_fade(started: int) -> void:
-	while Time.get_ticks_msec() - started < 410:
+## An ignored press holds the card shut a little longer.
+func _after_fade(started: int, card: Node) -> void:
+	while Time.get_ticks_msec() - started < 410 or Time.get_ticks_msec() <= card._accept_actions_at_msec:
 		await get_tree().process_frame
 
 
@@ -142,7 +143,7 @@ func _check_profile(phone: Vector2i, interface_scale: float, notched: bool) -> v
 	_expect(safe.grow(0.5).encloses(panel.get_global_rect()), "result panel outside safe area")
 	var buttons: Dictionary = {}
 	for button_name: String in ["PlayAgainButton", "MainMenuButton", "ReportButton"]:
-		var button: Button = screen.get_node("GameOverPanel/Margin/VBox/ButtonRow/" + button_name)
+		var button: Button = screen.get_node("%" + button_name)
 		_expect(button.is_visible_in_tree() and button.can_process(), button_name + " unavailable while paused")
 		_expect(button.size.x >= 48 and button.size.y >= 48, button_name + " smaller than 48 logical px")
 		_expect(button.get_global_rect().size.x >= 48 and button.get_global_rect().size.y >= 48, button_name + " transition shrank its actual touch target")
@@ -150,7 +151,7 @@ func _check_profile(phone: Vector2i, interface_scale: float, notched: bool) -> v
 		buttons[button_name] = str(button.get_global_rect())
 	var summary: Dictionary = screen.get("summary_diagnostics").duplicate(true)
 	var report_button: Button = screen.get("report_button")
-	await _after_fade(shown)
+	await _after_fade(shown, screen)
 	var reports_before: int = _reports
 	await _tap(report_button.get_global_rect().get_center())
 	_expect(_reports == reports_before + 1, "Report contact did not emit exactly one request")
@@ -166,7 +167,7 @@ func _check_profile(phone: Vector2i, interface_scale: float, notched: bool) -> v
 	shown = Time.get_ticks_msec()
 	screen.call("_fit_panel_to_size", logical, safe)
 	await _frames(4)
-	await _after_fade(shown)
+	await _after_fade(shown, screen)
 	var menus_before: int = _menus
 	var menu_rect: Rect2 = screen.main_menu_button.get_global_rect()
 	var down := Time.get_ticks_msec()
@@ -195,6 +196,9 @@ func _check_real_match_report() -> void:
 	main.call("_conclude_match", 1, "Report fixture: Sacred Site held")
 	var shown := Time.get_ticks_msec()
 	await _frames(5)
+	main.get_node("MatchEnding").finish()
+	shown = Time.get_ticks_msec()
+	await _frames(3)
 	# A later setup preference and an evicted match_start event must not erase
 	# which latched rules produced the ended match being reported.
 	GameManager.selected_match_mode = SkirmishData.MatchMode.STANDARD
@@ -212,7 +216,7 @@ func _check_real_match_report() -> void:
 	var camera_zoom: Vector2 = camera.zoom
 	var before: Dictionary = PlaytestDiagnostics.get_report()
 	_expect(before.events[0].kind != "match_start", "fixture failed to evict initial match event")
-	await _after_fade(shown)
+	await _after_fade(shown, screen)
 	await _tap((screen.get("report_button") as Button).get_global_rect().get_center())
 	var report: Dictionary = PlaytestDiagnostics.get_report()
 	_expect(int(report.counters.get("problem_marked", 0)) == int(before.counters.get("problem_marked", 0)) + 1, "real result Report did not use existing mark_report flow")

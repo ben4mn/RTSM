@@ -66,13 +66,66 @@ class FocusedRunnerTests(unittest.TestCase):
                         self.assertNotIn("--headless", native_call.args[0])
                         capture = Path(native_call.kwargs["env"]["AOEM_CAPTURE_UX_DIR"])
                         self.assertTrue(capture.is_dir())
-                        self.assertTrue(capture.is_relative_to(project))
+                        self.assertTrue(capture.is_relative_to(project.resolve()))
                         self.assertTrue(receipt["unique_user_dirs"])
                     else:
                         self.assertEqual(receipt["not_run"][0]["status"], "NOT RUN")
                         self.assertIn("--native-rendering", receipt["not_run"][0]["reason"])
-                        self.assertIn("1/1 passed; 1 native-only NOT RUN", log.read_text())
+                        self.assertIn("1/1 passed; 0 failed; 1 native-only NOT RUN", log.read_text())
                         self.assertTrue(all("--headless" in call.args[0] for call in run.call_args_list))
+
+    def run_fake_suite(self, outputs, known, jobs=1):
+        """Run cases whose process result is (exit code, output) or "timeout"."""
+        with tempfile.TemporaryDirectory() as folder:
+            project = Path(folder)
+            (project / "tools").mkdir()
+            for name in outputs:
+                (project / "tools" / f"{name}.tscn").write_text("fixture")
+            (project / "tools" / "known_failures.json").write_text(json.dumps(known))
+            (project / "project.godot").write_text("[application]\nconfig/name=\"Fixture\"\n")
+            seen = []
+
+            def fake(command, *, cwd, env, timeout):
+                name = Path(command[-1]).stem
+                seen.append((name, str(cwd), env["HOME"]))
+                if outputs[name] == "timeout":
+                    raise subprocess.TimeoutExpired(command, timeout, output="")
+                code, text = outputs[name]
+                return subprocess.CompletedProcess(command, code, text, "")
+
+            args = Namespace(godot=Path("fake-godot"), only=[], timeout=10.0, log=project / "run.log", jobs=jobs)
+            printed = io.StringIO()
+            with mock.patch("run_focused_tests.run_case", side_effect=fake), redirect_stdout(printed):
+                code = run_suite(args, project)
+        return code, printed.getvalue(), seen
+
+    def test_only_new_failures_and_unexpected_passes_fail_the_run(self):
+        broken = {"reason": "ERROR: [FAIL] width 12.5 of 30"}
+        good, red = (0, "ok"), (1, "ERROR: [FAIL] width 14 of 31")
+        cases = [
+            ("known failure", {"test_a": red, "test_b": good}, {"test_a": broken}, 0, []),
+            ("new failure", {"test_a": red, "test_b": red}, {"test_a": broken}, 1, ["NEW FAILURES: test_b"]),
+            ("other message", {"test_a": (1, "ERROR: [FAIL] no button")}, {"test_a": broken}, 1, ["NEW FAILURES: test_a"]),
+            ("unexpected pass", {"test_a": good}, {"test_a": broken}, 1, ["UNEXPECTED PASSES: test_a"]),
+            ("flaky pass", {"test_a": good}, {"test_a": dict(broken, flaky=True)}, 0, []),
+            ("known timeout", {"test_a": "timeout"}, {"test_a": {"reason": "timeout"}}, 0, []),
+            ("new timeout", {"test_a": "timeout"}, {}, 1, ["NEW FAILURES: test_a"]),
+        ]
+        for label, outputs, known, expected, lines in cases:
+            with self.subTest(label):
+                code, printed, _seen = self.run_fake_suite(outputs, known)
+                self.assertEqual(code, expected, printed)
+                for line in lines:
+                    self.assertIn(line, printed)
+
+    def test_jobs_run_every_case_once_in_separate_copies_and_homes(self):
+        outputs = {f"test_{index}": (0, "ok") for index in range(12)}
+        code, printed, seen = self.run_fake_suite(outputs, {}, jobs=3)
+        self.assertEqual(code, 0, printed)
+        self.assertEqual(sorted(name for name, _copy, _home in seen), sorted(outputs))
+        copies = {copy for _name, copy, _home in seen}
+        self.assertEqual(len(copies), len({(copy, home) for _name, copy, home in seen}), "two copies shared a home")
+        self.assertNotIn(os.environ.get("HOME"), {home for _name, _copy, home in seen})
 
     def test_cli_reports_unicode_path_under_legacy_output_encoding(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -103,7 +156,7 @@ class FocusedRunnerTests(unittest.TestCase):
                 "child=subprocess.Popen([sys.executable,'-c','import time; time.sleep(120)'])\n"
                 "Path(sys.argv[1]).write_text(str(child.pid))\n"
                 "print('owned child ready',flush=True)\ntime.sleep(120)\n",
-                encoding="utf-8", newline="\n",
+                encoding="utf-8",
             )
             sentinel = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
             child_pid = None

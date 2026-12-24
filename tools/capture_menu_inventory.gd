@@ -161,6 +161,7 @@ func _profile(profile: Dictionary) -> void:
 	# Result presentation only; retain actual short-session counters, mark its reason.
 	main._victory_reason = "Presentation fixture"
 	main._show_game_over()
+	if main.has_node("MatchEnding"): main.get_node("MatchEnding").finish()
 	await _frames(6)
 	await _capture("17-results-defeat", main)
 	var result: Node = main.get_node("GameOverScreen")

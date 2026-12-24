@@ -6,11 +6,23 @@ signal closed()
 
 const THEME := preload("res://scripts/ui/kingdom_theme.gd")
 const WEB := preload("res://scripts/ui/web_shell_bridge.gd")
+const BANNER := preload("res://scripts/ui/kingdom_banner.gd")
 var selected: int = 0
 var heading: String = "Choose your kingdom"
 var _panel: PanelContainer
+var _panel_size := Vector2.ZERO
 var _cards: Array[Button] = []
 var _title: Label
+var _row: HBoxContainer
+var _summary: VBoxContainer
+var _captions: Label
+var _abilities: Button
+var _ability: Label
+var _ability_text: Label
+var _research: Label
+var _research_text: Label
+var _lore: Label
+var _lore_text: Label
 var _tagline: Label
 var _detail: Label
 var _portrait: TextureRect
@@ -42,68 +54,42 @@ func _ready() -> void:
 	_panel.name = "KingdomComparison"
 	_panel.add_theme_stylebox_override("panel", THEME.modal_style())
 	add_child(_panel)
+	_panel.minimum_size_changed.connect(_fit_panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	_panel.add_child(column)
 	_title = _label(heading, 22)
 	column.add_child(THEME.make_header_bar(_title))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	column.add_child(row)
+	_row = HBoxContainer.new()
+	_row.add_theme_constant_override("separation", 8)
+	_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(_row)
 	for id: int in CivilizationData.ORDERED_IDS:
-		var definition: Dictionary = CivilizationData.get_definition(id)
-		var card := Button.new()
-		card.name = "Civilization%d" % id
-		card.text = str(definition.name)
-		card.tooltip_text = "%s · %s" % [definition.name, definition.tagline]
-		card.accessibility_name = "Compare " + str(definition.name)
-		card.icon = load(str(definition.icon_path))
-		THEME.apply_choice(card)
-		card.expand_icon = true
-		card.add_theme_constant_override("icon_max_width", 36)
-		card.add_theme_font_size_override("font_size", 15)
-		card.custom_minimum_size = Vector2(0, 64)
-		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.clip_text = true
-		card.toggle_mode = true
+		var card := BANNER.new()
+		card.setup(id)
 		card.pressed.connect(select_civilization.bind(id))
-		row.add_child(card)
+		_row.add_child(card)
 		_cards.append(card)
-	_scroll = ScrollContainer.new()
-	_scroll.name = "KingdomDetailsScroll"
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_child(_scroll)
-	var comparison := HBoxContainer.new()
-	comparison.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	comparison.add_theme_constant_override("separation", 14)
-	_scroll.add_child(comparison)
-	var identity := VBoxContainer.new()
-	identity.custom_minimum_size.x = 116
-	comparison.add_child(identity)
-	_portrait = TextureRect.new()
-	_portrait.name = "SignaturePortrait"
-	_portrait.custom_minimum_size = Vector2(116, 116)
-	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	identity.add_child(_portrait)
-	var details := VBoxContainer.new()
-	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	details.add_theme_constant_override("separation", 10)
-	comparison.add_child(details)
-	_tagline = _label("", 20)
-	_tagline.name = "KingdomTagline"
-	_tagline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_tagline.add_theme_font_override("font", THEME.FONT_MEDIUM)
-	_tagline.add_theme_color_override("font_color", THEME.GOLD)
-	details.add_child(_tagline)
+
+	_summary = VBoxContainer.new()
+	_summary.add_theme_constant_override("separation", 4)
+	column.add_child(_summary)
+	_tagline = _heading("Signature")
+	_summary.add_child(_tagline)
+	var facts := HBoxContainer.new()
+	facts.add_theme_constant_override("separation", 12)
+	_summary.add_child(facts)
+	_captions = _label("Economy\nTradeoff", 16)
+	_captions.add_theme_color_override("font_color", THEME.TEAL)
+	facts.add_child(_captions)
 	_detail = _label("", 16)
 	_detail.name = "KingdomTradeoffs"
-	_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_detail.add_theme_color_override("font_color", THEME.PARCHMENT)
-	details.add_child(_detail)
+	facts.add_child(_detail)
+	for label: Label in [_captions, _detail]:
+		label.add_theme_constant_override("line_spacing", 3)
+		label.add_theme_font_override("font", THEME.FONT_MEDIUM)
+	_build_abilities(column)
 	var cancel := Button.new()
 	cancel.name = "CancelKingdomButton"
 	cancel.text = "Back"
@@ -116,11 +102,20 @@ func _ready() -> void:
 	_confirm.name = "ChooseKingdomButton"
 	_confirm.custom_minimum_size = Vector2(220, 48)
 	_confirm.pressed.connect(_choose)
-	column.add_child(THEME.make_footer([cancel], _confirm))
+	_abilities = Button.new()
+	_abilities.name = "KingdomAbilities"
+	_abilities.text = "Abilities"
+	_abilities.icon = load("res://assets/ui/icons/info.svg")
+	_abilities.add_theme_constant_override("icon_max_width", 18)
+	_abilities.custom_minimum_size.x = 120
+	_abilities.pressed.connect(_toggle_abilities)
+	THEME.apply_menu_secondary(_abilities)
+	column.add_child(THEME.make_footer([cancel, _abilities], _confirm))
 	var focus_order: Array[Control] = []
 	for card: Button in _cards:
 		focus_order.append(card)
 	focus_order.append(cancel)
+	focus_order.append(_abilities)
 	focus_order.append(_confirm)
 	for index: int in focus_order.size():
 		var control: Control = focus_order[index]
@@ -144,6 +139,60 @@ func _label(text: String, size_value: int) -> Label:
 	return label
 
 
+func _heading(node_name: String) -> Label:
+	var label := _label("", 17)
+	label.name = node_name
+	label.add_theme_font_override("font", THEME.FONT_MEDIUM)
+	label.add_theme_color_override("font_color", THEME.GOLD)
+	return label
+
+
+func _build_abilities(column: VBoxContainer) -> void:
+	_scroll = ScrollContainer.new()
+	_scroll.name = "KingdomDetailsScroll"
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.hide()
+	column.add_child(_scroll)
+	var comparison := HBoxContainer.new()
+	comparison.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	comparison.add_theme_constant_override("separation", 14)
+	_scroll.add_child(comparison)
+	_portrait = TextureRect.new()
+	_portrait.name = "SignaturePortrait"
+	_portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_portrait.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_portrait.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	comparison.add_child(_portrait)
+	var details := VBoxContainer.new()
+	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	details.add_theme_constant_override("separation", 5)
+	comparison.add_child(details)
+	_ability = _heading("Ability")
+	_ability_text = _label("", 15)
+	_research = _heading("Research")
+	_research_text = _label("", 15)
+	_lore = _heading("Story")
+	_lore_text = _label("", 15)
+	for label: Label in [_ability, _ability_text, _research, _research_text, _lore, _lore_text]:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		details.add_child(label)
+
+
+func _toggle_abilities() -> void:
+	var reading := not _scroll.visible
+	_scroll.visible = reading
+	_summary.visible = not reading
+	_scroll.scroll_vertical = 0
+	_abilities.text = "Compare" if reading else "Abilities"
+	_abilities.accessibility_name = "Compare kingdoms" if reading else "Abilities, research and story"
+	_row.size_flags_vertical = Control.SIZE_FILL if reading else Control.SIZE_EXPAND_FILL
+	for card: Button in _cards:
+		card.call("show_compact", reading)
+
+
 func select_civilization(id: int) -> void:
 	if _closing:
 		return
@@ -152,19 +201,26 @@ func select_civilization(id: int) -> void:
 	for index: int in _cards.size():
 		var is_selected: bool = CivilizationData.ORDERED_IDS[index] == selected
 		_cards[index].set_pressed_no_signal(is_selected)
-		_cards[index].text = CivilizationData.get_civilization_name(CivilizationData.ORDERED_IDS[index]) + ("\nSelected" if is_selected else "")
-	var strengths: Variant = definition.get("strengths", "")
-	var strength_text: String = " · ".join(strengths) if strengths is Array or strengths is PackedStringArray else str(strengths)
-	_tagline.text = str(definition.get("play_style", definition.tagline))
-	# Economy bonus, the unique unit with what its ability does, the unique
-	# technology, then the tradeoff: what a player needs before committing.
+		_cards[index].queue_redraw()
+		if is_selected:
+			_portrait.texture = _cards[index].get("hero") as Texture2D
+	_tagline.text = definition.signature
+	_detail.text = "%s\n%s" % [definition.strengths, definition.weakness]
+	_detail.accessibility_name = "Economy. %s. Tradeoff. %s." % [definition.strengths, definition.weakness]
 	var tech: Dictionary = TechData.get_research_definition(CivilizationData.get_unique_tech(selected))
-	var tech_text: String = "%s (%s, %s) — %s" % [tech.get("name", ""), BuildingData.get_building_name(int(tech.get("building_type", -1))), SkirmishData.AGE_NAMES[clampi(int(tech.get("age_required", 1)) - 1, 0, SkirmishData.AGE_NAMES.size() - 1)], str(tech.get("details", "")).get_slice(". ", 1)] if not tech.is_empty() else ""
-	# Compact on purpose: all four facts fit a 390 px tall phone without scrolling.
-	_detail.text = "Economy: %s\nUnique unit: %s\n%s\nUnique technology: %s\nTradeoff: %s\n\n%s\n%s" % [strength_text, definition.signature, UnitAbilities.describe_for_civilization(selected), tech_text, definition.weakness, definition.tagline, definition.description]
-	# The crest identifies the choice; its actual illustrated town connects it to play.
-	var town_path: String = KingdomArt.building_path(selected, 0)
-	_portrait.texture = load(town_path if not town_path.is_empty() else str(definition.icon_path))
+	var age := clampi(int(tech.age_required) - 1, 0, SkirmishData.AGE_NAMES.size() - 1)
+	# Emplace contains a second colon and research can span several sentences.
+	# Only peel off the heading, keeping the complete rule if there isn't one.
+	var ability := UnitAbilities.describe_for_civilization(selected).split(": ", true, 1)
+	_ability.text = str(definition.signature).get_slice(" — ", 0)
+	if ability.size() == 2:
+		_ability.text += " · " + ability[0]
+	var action := ability[-1]
+	_ability_text.text = action.left(1).to_upper() + action.substr(1)
+	_research.text = "%s · %s · %s" % [tech.name, BuildingData.get_building_name(int(tech.building_type)), SkirmishData.AGE_NAMES[age]]
+	_research_text.text = TechData.get_effect_line(str(tech.id))
+	_lore.text = definition.tagline
+	_lore_text.text = definition.description
 	_confirm.text = "Choose " + str(definition.name)
 	_confirm.accessibility_name = "Confirm " + str(definition.name)
 	_scroll.scroll_vertical = 0
@@ -174,21 +230,53 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 	var safe: Rect2 = safe_area.intersection(Rect2(Vector2.ZERO, viewport_size))
 	if not safe.has_area():
 		safe = Rect2(Vector2.ZERO, viewport_size)
-	var available: Rect2 = safe.grow(-10)
-	var width_value: float = minf(900, available.size.x)
-	var height_value: float = minf(470, available.size.y)
-	_panel.position = available.get_center() - Vector2(width_value, height_value) * 0.5
-	_panel.size = Vector2(width_value, height_value)
-	var compact: bool = height_value < 400 or width_value < 700
+	var available: Rect2 = safe.grow(-8)
+	var width_value := minf(960, available.size.x)
+	var height_value := minf(530, available.size.y)
+	var compact := height_value < 400 or width_value < 700
+	var narrow := width_value < 590
+	var padding := 8 if narrow else (12 if compact else 20)
 	var panel_style: StyleBoxFlat = _panel.get_theme_stylebox("panel")
-	panel_style.set_content_margin_all(12 if compact else 20)
+	panel_style.set_content_margin_all(padding)
+	(_row.get_parent() as VBoxContainer).add_theme_constant_override("separation", 6 if compact else 12)
 	_title.add_theme_font_size_override("font_size", THEME.TITLE_SIZE_COMPACT if compact else THEME.TITLE_SIZE)
-	_tagline.add_theme_font_size_override("font_size", 17 if compact else 21)
-	_detail.add_theme_font_size_override("font_size", 14 if compact else 16)
-	for card: Button in _cards:
-		card.custom_minimum_size.y = 58 if compact else 80
-		card.add_theme_font_size_override("font_size", 13 if width_value < 700 else 15)
-		card.add_theme_constant_override("icon_max_width", 26 if width_value < 700 else 36)
+	_confirm.custom_minimum_size.x = 176 if narrow else 220
+	_portrait.custom_minimum_size = Vector2.ONE * (80 if narrow else (110 if compact else 150))
+	# Size against the longest kingdom, not the current kingdom. Swapping
+	# kingdoms must not shift the illustrations or action targets.
+	var text_width := width_value - padding * 2 - 16
+	var px := 15 if compact else 18
+	while px > 12 and not _facts_fit(px, text_width):
+		px -= 1
+	for label: Label in [_detail, _captions]:
+		label.add_theme_font_size_override("font_size", px)
+	_tagline.add_theme_font_size_override("font_size", px + 2)
+	for label: Label in [_ability_text, _research_text, _lore_text]:
+		label.add_theme_font_size_override("font_size", 14 if compact else 17)
+	_panel_size = Vector2(width_value, height_value)
+	_panel.position = available.get_center() - _panel_size * 0.5
+	_fit_panel()
+
+
+func _fit_panel() -> void:
+	# A newly arrived safe area can shrink the label font. Containers drop
+	# their previous minimum one layout pass later. Refit after that signal
+	# without discarding the host's insets or changing the font again.
+	if _panel_size != Vector2.ZERO and not _panel.size.is_equal_approx(_panel_size):
+		_panel.size = _panel_size
+
+
+func _facts_fit(px: int, width: float) -> bool:
+	var font := THEME.FONT_MEDIUM
+	var key := font.get_string_size("Economy", HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
+	for id: int in CivilizationData.ORDERED_IDS:
+		var data: Dictionary = CivilizationData.DEFINITIONS[id]
+		for line: String in [data.strengths, data.weakness]:
+			if font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + key > width:
+				return false
+		if font.get_string_size(data.signature, HORIZONTAL_ALIGNMENT_LEFT, -1, px + 2).x > width:
+			return false
+	return true
 
 
 func _layout() -> void:

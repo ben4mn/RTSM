@@ -146,9 +146,8 @@ static func get_counter_lesson(summary: Dictionary, own_civilization: int, enemy
 		return {}
 	return {
 		"victim_type": int(strongest[0]), "attacker_type": int(strongest[1]), "count": int(strongest[2]), "unit_type": recommended,
-		"text": "Enemy %s landed final blows on %d of your %s. Add %s to counter them; regroup before your next fight." % [
-			_plural_unit_name(int(strongest[1]), enemy_civilization), int(strongest[2]),
-			_plural_unit_name(int(strongest[0]), own_civilization), _plural_unit_name(recommended, own_civilization)],
+		"why": "Enemy %s killed %d of your %s." % [_plural_unit_name(int(strongest[1]), enemy_civilization), int(strongest[2]), _plural_unit_name(int(strongest[0]), own_civilization)],
+		"try": "Add %s. They beat %s." % [_plural_unit_name(recommended, own_civilization), _plural_unit_name(int(strongest[1]), enemy_civilization)],
 		"field_text": "Enemy %s finished %d %s. Add %s." % [
 			_plural_unit_name(int(strongest[1]), enemy_civilization), int(strongest[2]),
 			_plural_unit_name(int(strongest[0]), own_civilization), _plural_unit_name(recommended, own_civilization)],
@@ -156,5 +155,4 @@ static func get_counter_lesson(summary: Dictionary, own_civilization: int, enemy
 
 
 static func _plural_unit_name(unit_type: int, civilization: int) -> String:
-	var name: String = str(CivilizationData.get_unit_stats(UnitData.UNITS[unit_type], unit_type, civilization)["name"])
-	return "Horsemen" if name == "Horseman" else name + "s"
+	return UnitData.plural_name(str(CivilizationData.get_unit_stats(UnitData.UNITS[unit_type], unit_type, civilization)["name"]))

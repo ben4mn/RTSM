@@ -325,6 +325,7 @@ func _interrupted_result(message: String) -> void:
 
 func _finish() -> void:
 	await process_frame
+	if current_scene.has_node("MatchEnding"): current_scene.get_node("MatchEnding").finish()
 	# The ordinary result panel fades in over 0.4 seconds, even while paused.
 	await create_timer(0.5, true, false, true).timeout
 	await _capture("90-result")
