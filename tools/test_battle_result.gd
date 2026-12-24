@@ -69,6 +69,19 @@ func _run() -> void:
 		_expect(not row.get_child(2).visible and row.find_child("Track", true, false) == null, "online rival value or relative bar")
 	root.get_node("NetworkSession").online = false
 	_screen.free()
+	# Over the picture of a clip the card is narrow and leaves most of it free.
+	for clip: String in ["victory_blue", "defeat"]:
+		_screen = load("res://scenes/ui/game_over_screen.tscn").instantiate()
+		_screen.picture = load("res://assets/ui/cinema/%s.webp" % clip)
+		root.add_child(_screen)
+		_screen.rematch_requested.connect(func() -> void: pass)
+		_screen.harder_rival = "the Mason, Sunstride Clans"
+		var stats: Dictionary = (VICTORY.merged({"difficulty": 1, "facts": {"best_unit": {"name": "Archer Wilhelmina", "kills": 12}}}) if clip != "defeat" else DEFEAT)
+		for web: bool in [true, false]:
+			await _profile(clip + "-duo", Vector2i(867, 669), 1.0, false, web, stats)
+			await _profile(clip + "-phone", Vector2i(874, 402), 1.0, true, web, stats)
+			await _profile(clip + "-large-text", Vector2i(844, 390), 1.15, true, web, stats)
+		_screen.free()
 	paused = false
 	for failure in _failures:
 		push_error("[FAIL] battle_result: " + failure)
@@ -102,6 +115,8 @@ func _profile(tag: String, phone: Vector2i, scale: float, notch: bool, web: bool
 			await process_frame
 		if not details:
 			_check_front(safe, clearance, ratio, bool(stats.is_victory))
+			if _screen.picture != null:
+				_check_picture(safe, logical)
 	var panel: Rect2 = _screen.panel.get_global_rect()
 	var totals: Rect2 = _screen.stats_container.get_global_rect()
 	_expect(safe.grow(0.5).encloses(panel), "statistics outside safe bounds " + str(panel))
@@ -131,6 +146,14 @@ func _check_front(safe: Rect2, clearance: float, ratio: Vector2, won: bool) -> v
 	if _screen.rematch_button.visible:
 		_expect(_screen.result_label.get_node("PlayerCrest").visible and _screen.result_label.get_node("RivalCrest").visible, "missing kingdom crests")
 		_expect(_screen.rematch_button.size.x >= _screen.main_menu_button.size.x, "same-map action lost priority")
+
+
+func _check_picture(safe: Rect2, logical: Vector2) -> void:
+	var panel: Rect2 = _screen.panel.get_global_rect()
+	var title: Rect2 = _screen.result_label.get_global_rect()
+	_expect(safe.grow(0.5).encloses(title) and title.end.y <= panel.position.y, "the word is not in the sky above the card")
+	_expect(panel.end.x <= logical.x * 0.54, "the card covers the middle of the picture: %s" % panel)
+	_expect(panel.get_area() + title.get_area() < logical.x * logical.y * 0.45, "too little of the picture is left")
 
 
 func _cell(row: int, column: int) -> Label:

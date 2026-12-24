@@ -55,6 +55,7 @@ const RIVAL := Color("f2ae98")
 var harder_rival: String = ""
 var opened_by_tap: bool = false
 var picture: Texture2D  # fills the screen behind the card
+var _title_color: Color = KingdomTheme.GOLD
 var _entrance: Tween
 var _online_result: bool = false
 var _details_open: bool = false
@@ -236,7 +237,7 @@ func _fit_beside_picture(safe: Rect2, viewport_size: Vector2) -> void:
 	for side: String in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
 		margin.add_theme_constant_override(side, 0)
 	margin.get_node("VBox").add_theme_constant_override("separation", 5 if tight else 10)
-	result_label.add_theme_font_size_override("font_size", 42 if tight else 56)
+	result_label.add_theme_font_size_override("font_size", 40 if tight else 48)
 	story_label.add_theme_font_size_override("font_size", 16 if tight else 18)
 	result_label.position = corner
 	result_label.size = Vector2(width, 0.0)
@@ -256,9 +257,9 @@ func _place_title(in_sky: bool) -> bool:
 		result_label.reparent(self if in_sky else panel.get_node("Margin/VBox"), false)
 		if not in_sky:
 			result_label.get_parent().move_child(result_label, 0)
-		result_label.add_theme_constant_override("outline_size", 12 if in_sky else 0)
-		result_label.add_theme_color_override("font_outline_color", KingdomTheme.INK)
 		_button_row.move_child(harder_button, 3 if in_sky else 2)
+	# Gold is lost in a golden sky. The sky of a defeat is dark.
+	result_label.add_theme_color_override("font_color", KingdomTheme.INK if in_sky and _title_color == KingdomTheme.GOLD else _title_color)
 	if picture != null:
 		(get_node("Background") as ColorRect).color.a = 0.0 if in_sky else 0.62
 	return in_sky
@@ -324,7 +325,7 @@ func _show_result(text: String, color: Color, stats: Dictionary) -> void:
 		harder_button.text = "Harder: %s" % harder_rival
 		(harder_button.get_child(0) as Label).text = "%s, new map" % DIFFICULTY_NAMES[int(stats.difficulty) + 1]
 	result_label.text = text
-	result_label.add_theme_color_override("font_color", color)
+	_title_color = color
 	_fill_front(stats, won, decided)
 	_fill_details(stats)
 	summary_diagnostics = stats.duplicate(true)
