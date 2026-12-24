@@ -663,8 +663,12 @@ func _build_options() -> void:
 	opponent_note.add_theme_color_override("font_color", MUTED)
 	_advanced_options.add_child(opponent_note)
 	guided_opening_toggle.reparent(_advanced_options)
-	_advanced_options.add_child(_label("Easy gives you time to build and waits until about 8:00 to attack. Medium brings regular raids. Hard brings early, sustained pressure.", 13, true))
+	_advanced_options.add_child(_label("Easy gives you time to build and sends nobody before %s. Medium brings regular raids. Hard brings early, sustained pressure." % _clock(minf(AIController.EASY_FIRST_ATTACK_SECONDS, SkirmishData.AI_RAID_START_SECONDS[0])), 13, true))
 	_build_multiplayer_options()
+
+
+static func _clock(seconds: float) -> String:
+	return "%d:%02d" % [int(seconds) / 60, int(seconds) % 60]
 
 
 func _build_advanced_sheet() -> void:

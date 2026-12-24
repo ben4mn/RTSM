@@ -36,7 +36,7 @@ func _run() -> void:
 	root.add_child(_screen)
 	_screen.rematch_requested.connect(func() -> void: pass)
 	await _profile("early-defeat", Vector2i(667, 375), 1.0, false, true, DEFEAT)
-	_expect(not _cell(4, 0).visible and "Clock opens at 12:00" in _cell(4, 2).text, "early Standard result showed a score")
+	_expect(not _cell(4, 0).visible and "Clock opens at %d:00" % roundi(SkirmishData.SACRED_VICTORY_WAKE_SECONDS / 60.0) in _cell(4, 2).text, "early Standard result showed a score")
 	_expect("Archers killed 13" in _screen.story_label.text and "Riders" in _screen._debrief_label.text, "missing observed counter")
 	_check_pair(0, 36, 53)
 	_check_pair(1, 37, 15)

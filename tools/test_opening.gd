@@ -121,17 +121,21 @@ func _check_first_walk(level: int, rival: int) -> void:
 	for unit: UnitBase in main._player_units[0]:
 		if unit is Villager:
 			unit.damage_received.connect(func(_who: UnitBase, _loss: float) -> void: hit[0] = minf(hit[0], GameManager.game_time))
-	while GameManager.game_time < 50.0:
-		await get_tree().process_frame
 	var near: Node2D = Opening.nearest_shrine(main.game_map)
 	var men: Array = ai._get_fighting_units()
 	var at := func(shrine: Node2D) -> int:
-		return men.filter(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(shrine.global_position) < 160.0).size()
+		return men.filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit.global_position.distance_to(shrine.global_position) < 160.0).size()
 	var other: Node2D = main.game_map.shrines.filter(func(shrine: Node2D) -> bool: return shrine != near)[0]
+	# Once a shrine is theirs they walk on to the next.
+	var most: Dictionary = {near: 0, other: 0}
+	while GameManager.game_time < 50.0:
+		await get_tree().process_frame
+		for shrine: Node2D in most:
+			most[shrine] = maxi(most[shrine], at.call(shrine))
 	if level == 0:
-		_expect(at.call(near) + at.call(other) == 0, label + ": Easy keeps its men at home")
+		_expect(most[near] + most[other] == 0, label + ": Easy keeps its men at home")
 	else:
-		_expect(at.call(near if rival == 1 else other) >= 2, label + ": its men stand at their shrine after 50 seconds")
+		_expect(most[near if rival == 1 else other] >= 2, label + ": its men reach their shrine within 50 seconds")
 	while GameManager.game_time < 89.0:
 		await get_tree().process_frame
 	_expect(hit[0] == INF or level == 2, label + ": nobody hits a villager before 1:30, first at %s" % hit[0])
