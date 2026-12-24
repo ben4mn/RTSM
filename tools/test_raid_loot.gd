@@ -108,10 +108,10 @@ func _test_villagers() -> void:
 
 
 func _test_raiders() -> void:
-	GameManager.set_modifier(0, RaidLoot.LOOT_KEY, 1.0)
-	expect(_burn(B.HOUSE, 1, 0)["gold"] == 2 * RaidLoot.FIRE_GOLD, "Raiders do not get double for a House")
-	expect(_slay({"food": 6}) == {"food": 12, "wood": 0, "gold": 2 * RaidLoot.VILLAGER_GOLD}, "Raiders do not get double for a villager")
-	expect(_burn(B.HOUSE, 0, 1) == FIRE, "the other side gets double too")
+	GameManager.set_modifier(0, RaidLoot.LOOT_KEY, 2.0)
+	expect(_burn(B.HOUSE, 1, 0)["gold"] == 3 * RaidLoot.FIRE_GOLD, "Raiders do not get triple for a House")
+	expect(_slay({"food": 6}) == {"food": 18, "wood": 0, "gold": 3 * RaidLoot.VILLAGER_GOLD}, "Raiders do not get triple for a villager")
+	expect(_burn(B.HOUSE, 0, 1) == FIRE, "the other side gets triple too")
 	GameManager.set_modifier(0, RaidLoot.LOOT_KEY, 0.0)
 	# What pays falls fast to every soldier, a Barracks does not, and nothing to a villager.
 	for entry: Array in [[B.FARM, U.CAVALRY, true], [B.BARRACKS, U.CAVALRY, false], [B.FARM, U.VILLAGER, false]]:

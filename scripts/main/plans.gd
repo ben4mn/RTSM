@@ -54,7 +54,7 @@ static func pay_back_half(building: BuildingBase) -> void:
 		ResourceManager.add_resource(building.player_owner, kind, int(paid[kind] * share))
 
 
-## "Raiders: double loot", for a notice.
+## "Raiders: triple loot", for a notice.
 static func words(plan: Dictionary) -> String:
 	return "%s: %s" % [plan["name"], in_a_sentence(plan["short"])]
 

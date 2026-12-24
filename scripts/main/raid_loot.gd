@@ -4,7 +4,7 @@ extends RefCounted
 ##
 ## A finished House, Farm or Camp pays at the moment soldiers set it on fire,
 ## and not again before it was repaired to full. A slain villager pays a little
-## gold and what he carried. Raiders (Plans) get double. Soldiers' blows on what
+## gold and what he carried. Raiders (Plans) get three times that. Soldiers' blows on what
 ## pays count double, so that a raid is over before the army is home. Online the
 ## server keeps the last payments and the one who earned them sees them. One
 ## instance per match, `main.raid_loot`.
@@ -14,7 +14,7 @@ const VILLAGER_GOLD := 20
 ## A soldier's blow at what pays, as a factor. Siege breaks it fast enough.
 const BLOW := 2.0
 const PAYING_BUILDINGS: Array[int] = [BuildingData.BuildingType.HOUSE, BuildingData.BuildingType.FARM, BuildingData.BuildingType.RESOURCE_CAMP]
-const LOOT_KEY := "raid_loot"  # Registry: 1.0 doubles the pay.
+const LOOT_KEY := "raid_loot"  # Registry: 2.0 triples the pay.
 const SECTION := "loot"
 const KINDS: Array[String] = ["food", "wood", "gold"]
 ## A payment stays in the snapshots this long, so that a skipped one loses nothing.
