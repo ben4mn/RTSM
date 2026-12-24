@@ -256,7 +256,10 @@ func _lead(threats: Array) -> void:
 		return
 	_send_hurt_home()
 	_follow_up()
-	if task == Task.SITE:
+	if task == Task.SITE and _goes_on_to_town(men):
+		var town: Dictionary = ai._momentum.town_center()
+		_set_off(men, town.position, town.node, Task.STRIKE)
+	elif task == Task.SITE:
 		_stand_at_site()
 	elif ai._game_time - set_off_at > STRIKE_SECONDS and not _storms_town(men):
 		_come_home(men)
@@ -532,7 +535,21 @@ func _is_site_held() -> bool:
 ## He goes for the Town Center: with the end in sight, or with a Siege engine
 ## that breaks its walls while the others keep the player's men off it.
 func _storms_town(men: Array) -> bool:
-	return ai._momentum.is_finishing() or ai._may_assault_town_centers() and men.size() >= ai._get_attack_threshold() and men.any(func(unit: UnitBase) -> bool: return unit.unit_type == UnitData.UnitType.SIEGE)
+	return ai._momentum.is_finishing() or ai._may_assault_town_centers() and (_is_winning(men) \
+		or men.size() >= ai._get_attack_threshold() and men.any(func(unit: UnitBase) -> bool: return unit.unit_type == UnitData.UnitType.SIEGE))
+
+
+## A large army, and twice what he knows of.
+func _is_winning(men: Array) -> bool:
+	return men.size() >= SITE_CROWD and ai._evaluate_units_strength(men) >= known_strength() * ai._momentum.FINISH_RATIO
+
+
+## Nobody can stop him: he does not wait at the Sacred Site for its clock but
+## goes for the Town Center. Guardians stay, and so does everybody for the end.
+func _goes_on_to_town(men: Array) -> bool:
+	var site: Node2D = ai._get_sacred_site()
+	return not GameManager.has_research(ai.player_id, "plan_guardians") and ai._may_assault_town_centers() and _is_winning(men) \
+		and (site == null or int(site.owning_player) == ai.player_id and float(site.victory_hold_time) - float(site.victory_timer) > LAST_CALL_SECONDS) and not ai._momentum.town_center().is_empty()
 
 
 ## Shortly before and after the clock of the Sacred Site opens nobody goes elsewhere.
