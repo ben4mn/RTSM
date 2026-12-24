@@ -15,6 +15,7 @@ func run_cases() -> void:
 	await _next_of_the_same_kind()
 	await _nobody_the_player_put_there()
 	await _another_job()
+	await _used_up()
 	await _out_of_food()
 	await _never_into_danger()
 	await _after_a_scare()
@@ -143,6 +144,37 @@ func _another_job() -> void:
 	var newborn := _jobless("", tc_tile() + Vector2i(-3, 4))
 	expect(await step_until(func() -> bool: return newborn.has_active_gather_order(), 8.0), "a newborn without work stands about")
 	remove([newborn])
+
+
+## The mine is empty and there is no other: two go to what the town has least
+## of, a third whom the player has just sent stays, and it is told once with a
+## Camp for more. Raiders near the Town Center do not keep them at the mine.
+func _used_up() -> void:
+	ResourceManager._player_resources[0] = {"food": 900, "wood": 0, "gold": 100}
+	var mine: ResourceNode = _nearest("gold", tc_tile())
+	var men: Array[Villager] = [_jobless("", mine.tile_position), _jobless("", mine.tile_position)]
+	for man: Villager in men:
+		man.command_gather(mine)
+	var raider := spawn_at(UnitData.UnitType.INFANTRY, 1, free_tile(tc_tile() + Vector2i(-9, -9))) as UnitBase
+	raider.set_process(false)
+	await step(8.0)
+	var gold: Dictionary = _stock("gold", 0)
+	expect(await step_until(func() -> bool: return men.all(func(man: Villager) -> bool: return man.get_economy_task() == "food"), 14.0), "they do %s, %s" % [men[0].get_economy_task(), men[1].get_economy_task()])
+	remove([raider])
+	expect(await step_until(func() -> bool: return "Gold is used up here / 2 gather food" in notices(), 30.0), "the notices: %s" % [notices()])
+	(main.deck_orders.handlers[&"build"] as BuildOrders).offer_camp("gold")
+	expect(deck.bar_name == &"build" and card(&"build:camp").wanted, "the notice does not lead to a Camp")
+	deck.close_bar()
+	# The player's own word counts for a while.
+	var told := _jobless("gold", tc_tile() + Vector2i(-3, 4))
+	main._supersede_worker_orders(0, [told])
+	_economy._remember_jobs()
+	await step(4.0)
+	expect(told.current_state == UnitBase.State.IDLE, "one who was sent 4 s ago is taken away")
+	expect(await step_until(func() -> bool: return told.has_active_gather_order(), 6.0), "and later he stands about")
+	remove(men + ([told] as Array[Villager]))
+	_give_back(gold)
+	give(3000)
 
 
 func _out_of_food() -> void:

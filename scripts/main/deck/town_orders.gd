@@ -15,6 +15,7 @@ const IDLE_SECONDS := 6.0
 const SENT_AT_ONCE_ONLINE := 12
 
 var moves := WorkerMoves.new()
+var _moved := MovedOn.new()
 var _sent: int = 0
 ## Resource -> when its number stops being red.
 var _short_until: Dictionary[String, int] = {}
@@ -33,6 +34,7 @@ var _needed: String = ""
 
 func ready() -> void:
 	moves.setup(main, deck)
+	_moved.setup(main, orders)
 
 
 func handle(id: StringName, args: Dictionary) -> void:
@@ -54,6 +56,7 @@ func show_missing(missing: Dictionary) -> void:
 
 func tick() -> void:
 	_find_dry()
+	_moved.tick()
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:

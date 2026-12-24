@@ -317,7 +317,21 @@ static func _sight_of(type: int, tile: Vector2i) -> Vector3:
 	return Vector3(tile.x + size.x * 0.5, tile.y + size.y * 0.5, BuildingData.get_vision_radius(type) + 1.0)
 
 
+func does_bell_ring(seat: int) -> bool:
+	return main._player_buildings[seat].any(func(one: Variant) -> bool: return is_instance_valid(one) and one.building_type == BuildingData.BuildingType.TOWN_CENTER and one.bell_active)
+
+
 # --- Which job needs hands ---
+
+## Where somebody goes whose own source is gone: to what the town has least of,
+## but to the trees only when there is nothing else. Little gold goes a long way,
+## so it counts double.
+func by_stock(seat: int) -> Array[String]:
+	var jobs: Array[String] = ["food", "gold", "wood"]
+	if ResourceManager.get_resource(seat, "gold") * 2 < ResourceManager.get_resource(seat, "food"):
+		jobs = ["gold", "food", "wood"]
+	return jobs
+
 
 ## The jobs, the one that lacks most villagers first. The standard split and
 ## what the player changed about it decide, as for a new villager.

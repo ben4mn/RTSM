@@ -52,6 +52,9 @@ const LONGEST_WALK := 60.0
 ## An idle builder may be this many tiles farther away than one who works.
 const IDLE_TILES := 8.0
 
+## What the notice row has just offered a Camp for, or "".
+var wish: String = ""
+
 var _main: Node2D
 var _map: Node2D
 ## Online: villager -> [what, where] he was last seen gathering.
@@ -359,6 +362,9 @@ func camp_plan() -> Dictionary:
 	var worked: Array = crews.map(func(crew: Dictionary) -> String: return crew["resource"])
 	ending.sort_custom(func(a: String, b: String) -> bool:
 		return a in worked if (a in worked) != (b in worked) else ResourceManager.get_resource(0, a) < ResourceManager.get_resource(0, b))
+	if wish != "":
+		ending.erase(wish)
+		ending.push_front(wish)
 	for kind: String in ending:
 		var next: Dictionary = _plan_move(_crew_of(kind, crews))
 		if not next.is_empty():

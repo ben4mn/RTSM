@@ -149,7 +149,7 @@ func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming:
 	var cost: Dictionary = BuildingData.get_building_cost(type, 0)
 	var bargain: bool = GameManager.pays_half_for_town(0)
 	var state: Dictionary = {"fresh": _news.is_new(id) and not bargain,
-		"wanted": bargain and type == B.TOWN_CENTER, "cost": cost, "missing": {}, "note": "", "look": DeckCard.Look.NORMAL,
+		"wanted": bargain and type == B.TOWN_CENTER or sites.wish != "" and type == B.RESOURCE_CAMP, "cost": cost, "missing": {}, "note": "", "look": DeckCard.Look.NORMAL,
 		"badge": str(coming) if coming > 0 else ""}
 	if type == B.RESOURCE_CAMP:
 		var short: String = BuildBar.caption_of(type)
@@ -423,7 +423,9 @@ func _on_bar_changed(bar: StringName) -> void:
 	_put_down()
 	_plan_until = 0
 	_picked_first.clear()
-	if bar == &"build":
+	if bar != &"build":
+		sites.wish = ""
+	else:
 		_picked_first = _picked_villagers()
 		orders.refresh()
 
@@ -910,6 +912,13 @@ func _show_site(kept: WeakRef) -> void:
 
 
 # --- Camps ---
+
+## Build with its Camp at the next source of this kind.
+func offer_camp(kind: String) -> void:
+	deck.close_bar()
+	sites.wish = kind
+	deck.open_bar(&"build")
+
 
 func _tap_camp(id: StringName) -> void:
 	var plan: Dictionary = sites.camp_plan()
