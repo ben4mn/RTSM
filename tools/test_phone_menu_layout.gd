@@ -122,6 +122,15 @@ func _exercise(profile: Dictionary) -> void:
 		_expect(selected == 1, context + " exactly one selected map")
 	(menu.get("_difficulty_buttons") as Array)[2].pressed.emit()
 	_expect(GameManager.selected_difficulty == 2, context + " difficulty applied")
+	# The scroll area around the settings has no height of its own.
+	var options: ScrollContainer = menu.get("_options_scroll")
+	var choices: Array = (menu.get("_difficulty_buttons") as Array) + [menu.get("_rules_option"), menu.get("_advanced_button")]
+	for choice: Control in choices:
+		options.ensure_control_visible(choice)
+		await get_tree().process_frame
+		_touch(choice, safe, context + " " + choice.name)
+		_bounds(choice, options.get_global_rect(), context + " " + choice.name + " inside its frame")
+	options.scroll_vertical = 0
 	_expect(not (menu.get("_advanced_options") as Control).visible, context + " optional details begin collapsed")
 	(menu.get("_advanced_button") as Button).pressed.emit()
 	await _settle(menu, logical, safe)
