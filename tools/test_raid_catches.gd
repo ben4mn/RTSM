@@ -15,6 +15,8 @@ func run_cases() -> void:
 	await _test_on_foot()
 	await _test_archers()
 	await _test_only_villagers()
+	await _test_alight(U.CAVALRY, 4, B.FARM)
+	await _test_alight(U.INFANTRY, 6, B.HOUSE)
 	await _test_hiding()
 	await _test_gentle()
 	await _test_squad()
@@ -69,6 +71,25 @@ func _test_only_villagers() -> void:
 	expect(is_equal_approx(hunter.get_movement_speed(), hunter.speed) and RunDown.step_of(enemy) == 0.0, "a soldier is hunted like a villager")
 	kill(hunter)
 	kill(enemy)
+
+
+## Four Riders have a Farm alight in about seven seconds, six Warriors a House.
+func _test_alight(kind: int, count: int, target: int) -> void:
+	var building: BuildingBase = main._spawn_building(target, 1, free_tile(_middle()))
+	building.complete_instantly()
+	var men: Array[UnitBase] = []
+	for index: int in count:
+		men.append(spawn_at(kind, 0, free_tile(_middle() + Vector2i(3, 0), index)))
+	await step(0.2)
+	for man: UnitBase in men:
+		man.command_attack_building(building)
+	await step_until(func() -> bool: return building.hp < building.max_hp, 8.0)
+	var since: float = GameManager.game_time
+	expect(await step_until(func() -> bool: return _is_dead_or_burning(building), 10.0), "%d of them need too long" % count)
+	print("alight after %.1f s" % (GameManager.game_time - since))
+	building.take_damage(100000)
+	for man: UnitBase in men:
+		kill(man)
 
 
 ## Without any bell he goes inside, and comes back to his work when it is over.
