@@ -27,6 +27,8 @@ func _run() -> void:
 		for seed_value: int in OPENING_SEEDS:
 			var main: Node = await _open(seed_value, map_type, 1, 1)
 			await _check_towns(main, "map %d seed %d" % [map_type, seed_value])
+			if map_type == 0:
+				_check_guide(main)
 			main.free()
 	for level: int in [0, 1, 2]:
 		for rival: int in [1, 2]:
@@ -97,6 +99,17 @@ func _check_towns(main: Node, label: String) -> void:
 	_expect(layouts[0] == layouts[1], label + ": the towns are reflections: %s" % [layouts])
 	for sheep: Node2D in WildlifeDirector.of(map).nodes:
 		_expect(not occupied.has(map.world_to_tile(sheep.global_position)), label + ": no animal stands in a building")
+
+
+## The guided first match does not ask for what stands already.
+func _check_guide(main: Node) -> void:
+	main.deck_orders.refresh()
+	var guide: GuidedStart = main.deck_orders.handlers[&"start"]
+	guide._villagers_goal = guide._villagers() + GuidedStart.NEW_VILLAGERS
+	for stage: int in [GuidedStart.Stage.BUILD_HOUSE, GuidedStart.Stage.SEND_TO_WOOD, GuidedStart.Stage.BUILD_BARRACKS, GuidedStart.Stage.TRAIN_WARRIORS]:
+		_expect(guide._is_done(stage), "the guide skips step %d" % stage)
+	for stage: int in [GuidedStart.Stage.GATHER_FOOD, GuidedStart.Stage.TAKE_SHRINE]:
+		_expect(not guide._is_done(stage), "the guide still asks for step %d" % stage)
 
 
 func _check_first_walk(level: int, rival: int) -> void:
