@@ -52,6 +52,8 @@ const CAMERA_EDGE_MARGIN_TILES := 3.0
 ## Game seconds of interpolation delay change per game second (see _process).
 const INTERPOLATION_DELAY_SLEW := 0.35
 const CAMERA_PAN_SPEED := 400.0
+## How fast the view springs back after a pull: nearly there in 0.12 seconds.
+const PAN_BACK_SPEED := 26.0
 const EDGE_SCROLL_MARGIN := 8.0  # Pixels from screen edge to trigger scroll
 const TOUCH_PAN_DEADZONE := 12.0  # Fallback; SelectionManager owns the shared boundary.
 const MOBILE_SHORT_SIDE_REFERENCE := 430.0
@@ -75,6 +77,10 @@ var _zoom_transition_target: float = 1.0
 var _zoom_transition_elapsed: float = 0.0
 var _zoom_transition_anchor: Vector2 = Vector2.ZERO
 var _zoom_transition_world: Vector2 = Vector2.ZERO
+## The view when the first finger landed, and where the spring last put it
+## (INF while it rests). Anything else that moves the view ends the spring.
+var _pan_found: Vector2 = Vector2.INF
+var _pan_back: Vector2 = Vector2.INF
 ## Recording state never participates in camera/contact ownership.
 var _playtest_camera_contacts: Dictionary = {}
 var _playtest_last_zoom_sample_ms: int = -200
@@ -337,6 +343,7 @@ func _process(delta: float) -> void:
 		UnitBase.interpolation_delay = move_toward(UnitBase.interpolation_delay, delay_target, delta * INTERPOLATION_DELAY_SLEW)
 	_update_camera_pan(delta)
 	_update_camera_zoom(delta / maxf(0.001, Engine.time_scale))
+	_update_pan_back(delta / maxf(0.001, Engine.time_scale))
 
 
 func _update_camera_pan(delta: float) -> void:
@@ -378,6 +385,23 @@ func _update_camera_pan(delta: float) -> void:
 		camera.position += pan.normalized() * CAMERA_PAN_SPEED * camera_speed_scale * delta / camera.zoom.x
 		_clamp_camera()
 	_playtest_record_continuous_pan(pan, pan_source, camera_before)
+
+
+## The finger that moved the view gave an order after all.
+func take_back_pan() -> void:
+	if camera != null and _pan_found.is_finite():
+		_pan_back = camera.position
+
+
+func _update_pan_back(delta: float) -> void:
+	if not _pan_back.is_finite():
+		return
+	if camera.position != _pan_back:
+		_pan_back = Vector2.INF
+		return
+	var arrived: bool = GameManager.reduced_motion or _pan_back.distance_to(_pan_found) < 1.0
+	camera.position = _pan_found if arrived else _pan_back.lerp(_pan_found, 1.0 - exp(-delta * PAN_BACK_SPEED))
+	_pan_back = Vector2.INF if arrived else camera.position
 
 
 func _clamp_camera() -> void:
@@ -500,6 +524,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_touch_points[touch.index] = touch.position
 			_touch_start_points[touch.index] = touch.position
 			_touch_pan_active[touch.index] = false
+			if _touch_points.size() == 1:
+				_pan_found = camera.position
+				_pan_back = Vector2.INF
 			if _touch_points.size() == 2:
 				_playtest_camera_record("camera_pinch_begin", {"finger_ids": _touch_points.keys(), "zoom": camera.zoom.x})
 				for index: int in _playtest_camera_contacts:

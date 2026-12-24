@@ -17,6 +17,7 @@ func _start() -> void:
 	SoloSave.set_process(false)
 	get_window().size = Vector2i(844, 390)
 	GameManager.guided_opening_enabled = false
+	GameManager.selected_map_seed = 101
 	# The test outlives the match it reloads.
 	get_tree().current_scene = null
 	get_tree().change_scene_to_packed(MAIN)
@@ -237,14 +238,14 @@ func _test_box_and_slow_finger() -> void:
 	expect(not _sel.selected.is_empty() and _sel.selected.all(func(unit: Node2D) -> bool: return unit in men), "a box takes soldiers only, took %s" % [_sel.selected])
 	remove(men)
 	await frames(2)
-	# A Scout alone: holding adds a stop to his route.
+	# A Scout alone: a pull up adds a stop to his route.
 	var scout: UnitBase = place(T.SCOUT, 0, tc.global_position + Vector2(60, 110))
 	_sel.select_single(scout)
 	tap_at(_spot)
 	touch(0, _spot + Vector2(30, 0), true)
-	await wait(0.4)
-	touch(0, _spot + Vector2(30, 0), false)
-	expect(scout.queued_orders.size() == 1, "a Scout's held tap adds a stop, has %d" % scout.queued_orders.size())
+	move(0, _spot + Vector2(30, 0), _spot + Vector2(32, -50))
+	touch(0, _spot + Vector2(32, -50), false)
+	expect(scout.queued_orders.size() == 1, "a Scout's pull up adds a stop, has %d" % scout.queued_orders.size())
 	remove([scout])
 
 
@@ -427,7 +428,7 @@ func _test_large_army_online() -> void:
 	NetworkSession._socket = WebSocketPeer.new()
 	var before: int = NetworkSession._sequence
 	main.call("_dispatch_network_units", "move", {"position": [0.0, 0.0]}, men)
-	expect(NetworkSession._sequence == before + 2, "70 men need two orders online, sent %d" % (NetworkSession._sequence - before))
+	expect(NetworkSession._sequence == before + 1, "70 men are one order online, sent %d" % (NetworkSession._sequence - before))
 	NetworkSession._socket = null
 	NetworkSession.online = false
 	NetworkSession.state = "idle"

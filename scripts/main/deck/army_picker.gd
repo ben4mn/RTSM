@@ -6,8 +6,8 @@ extends RefCounted
 const TYPES: Array[int] = [UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.SIEGE]
 ## Up from the feet: a man whose body shows at the bottom edge counts as seen.
 const BODY := Vector2(0, -20)
-const HELP := " Tap a place or an enemy."
-const HELP_FIGHT := " Tap an enemy to fight."
+const HELP_TAP := " Tap a place or an enemy."
+const HELP_PULL := " Pull up: go there next. Pull down: run."
 ## A free man this near to somebody who is taken belongs to the same group.
 const GROUP_TILES := 8.0
 
@@ -76,8 +76,8 @@ func is_fighter(entry: Variant) -> bool:
 
 
 ## {"units": Array, "line": String}. `everyone` is a held Army button.
-## `help`: end the sentence with what to do next.
-func army(everyone: bool, help: bool) -> Dictionary:
+## `help`: how the sentence ends, or "".
+func army(everyone: bool, help: String) -> Dictionary:
 	var who: Dictionary = census()
 	if who["all"].is_empty():
 		return {"units": [], "line": "No soldiers yet. Train some first."}
@@ -96,24 +96,24 @@ func army(everyone: bool, help: bool) -> Dictionary:
 	if free_left > 0:
 		line = "%d here. Hold Army for %d." % [units.size(), who["free"].size()]
 	elif healing > 0 and guards_left == 0:
-		return {"units": units, "line": "%d ready, %d healing.%s" % [units.size(), healing, HELP_FIGHT if help else ""]}
+		return {"units": units, "line": "%d ready, %d healing.%s" % [units.size(), healing, help]}
 	else:
 		line = "%d picked.%s" % [units.size(), " No one here." if nobody_here else ""]
 	if guards_left > 0:
 		line += " %d %s at the Site." % [guards_left, "stays" if guards_left == 1 else "stay"]
 	elif healing > 0:
 		line += " %d healing." % healing
-	elif help and free_left == 0 and not nobody_here:
-		line += HELP
+	elif free_left == 0 and not nobody_here:
+		line += help
 	return {"units": units, "line": line}
 
 
 ## One type: those of the group in view, else every free one.
-func of_type(type: int, help: bool) -> Dictionary:
+func of_type(type: int, help: String) -> Dictionary:
 	var who: Dictionary = census()
 	var units: Array = _type_from(who, type)
 	if not units.is_empty():
-		return {"units": units, "line": "%s picked.%s" % [name_of(type, units.size()), HELP if help else ""]}
+		return {"units": units, "line": "%s picked.%s" % [name_of(type, units.size()), help]}
 	var guards: int = _count(who["guards"], type)
 	if guards > 0:
 		return {"units": [], "line": "%s at the Site. Look there to pick them." % name_of(type, guards)}

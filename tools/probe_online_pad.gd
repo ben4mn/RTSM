@@ -45,8 +45,12 @@ func _run() -> void:
 	_expect(select.selected.size() == 2, "Army picks both, picked %d" % select.selected.size())
 	var start: Vector2 = pair[0].global_position
 	var goal: Vector2 = map.tile_to_world(map.sacred_site.tile_position)
-	main._on_touch_attack_move_command(map.world_to_tile(start.lerp(goal, 0.35)))
-	await _until(func() -> bool: return pair[0].global_position.distance_to(start) > 60.0, 6.0, "the server does not march them")
+	main._on_touch_attack_move_command(map.world_to_tile(start.lerp(goal, 0.1)))
+	await _until(func() -> bool: return pair[0].global_position.distance_to(start) > 40.0, 6.0, "the server does not march them")
+	# A pull up: the server keeps the second place and sends them on together.
+	select._carry_out(TapRules.Order.NEXT, null, select._world_to_screen(start.lerp(goal, 0.35)))
+	await _until(func() -> bool: return pair.all(func(unit: Node2D) -> bool: return unit.queued_orders.size() == 1), 3.0, "the server does not keep what comes next")
+	await _until(func() -> bool: return pair.all(func(unit: Node2D) -> bool: return unit.queued_orders.is_empty()), 25.0, "they do not go on to the next place")
 	# Run home turns them.
 	await _until(func() -> bool: return pair[0].global_position.distance_to(town.global_position) > 400.0, 20.0, "they never leave the town")
 	var far: float = pair[0].global_position.distance_to(town.global_position)

@@ -1788,6 +1788,25 @@ func _on_touch_attack_move_command(target_tile: Vector2i) -> int:
 func _on_queue_order_command(world_position: Vector2, target: Node2D) -> void:
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return
+	var soldiers: Array = game_map.selection_mgr.selected.filter(_is_live_owned_fighter)
+	if not soldiers.is_empty():
+		var enemy: Node2D = target if is_instance_valid(target) and target.get("player_owner") == 1 else null
+		var goal: Vector2i = game_map.world_to_tile(world_position)
+		if goal != game_map.clamp_tile_to_map(goal):
+			world_position = game_map.tile_to_world(game_map.clamp_tile_to_map(goal))
+		var taken: bool = false
+		if NetworkSession.is_client():
+			var payload: Dictionary = {"position": [world_position.x, world_position.y]} if enemy == null else NetworkSession.target_payload(enemy)
+			taken = _dispatch_network_units("queue_move" if enemy == null else "queue_attack", payload, soldiers)
+		else:
+			taken = NextOrders.give(soldiers, world_position, enemy) > 0
+		if taken:
+			VFX.attack_move_indicator(get_tree(), world_position)
+			AudioManager.play_ui("command_attack")
+			HAPTICS.tap()
+		else:
+			HAPTICS.refuse()
+		return
 	if NetworkSession.is_client():
 		var payload: Dictionary = {"position": [world_position.x, world_position.y]}
 		var selected: Array = game_map.selection_mgr.selected
@@ -1849,29 +1868,6 @@ func queue_gather_for_units(units: Array, resource_node: Node2D, owner: int) -> 
 			if worker.enqueue_order(order): accepted += 1
 		elif worker.command_gather(resource_node):
 			accepted += 1
-	return accepted
-
-
-## A held enemy while units walk a route: attack it after their waypoints.
-## Shared by local play and the match authority. Units already walking a route
-## (or holding waypoints) append the attack; the others attack it now.
-func queue_attack_for_units(units: Array, target: Node2D, owner: int) -> int:
-	if not (target is UnitBase or target is BuildingBase) or target.player_owner == owner:
-		return 0
-	var accepted: int = 0
-	var order: Dictionary = {"kind": "attack", "target_id": target.get_instance_id(), "position": target.global_position}
-	for entry: Variant in units:
-		if not is_instance_valid(entry) or not entry is UnitBase or (entry as UnitBase).player_owner != owner or (entry as UnitBase).damage <= 0.0:
-			continue
-		var unit := entry as UnitBase
-		if unit.current_state == UnitBase.State.MOVING or not unit.queued_orders.is_empty():
-			if unit.enqueue_order(order): accepted += 1
-		elif target is UnitBase:
-			unit.command_attack(target as UnitBase)
-			if unit.current_state == UnitBase.State.ATTACKING: accepted += 1
-		else:
-			unit.command_attack_building(target as BuildingBase)
-			if unit.current_state == UnitBase.State.ATTACKING: accepted += 1
 	return accepted
 
 

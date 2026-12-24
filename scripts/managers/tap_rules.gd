@@ -1,7 +1,7 @@
 class_name TapRules
 extends RefCounted
-## What one tap on the map means: who is picked, what lies under the finger,
-## and the order that follows. Pure, so the whole table is one small test.
+## What one tap or pull on the map means: who is picked, what lies under the
+## finger, and the order that follows. Pure, so the whole table is one small test.
 ## A repeated tap always gives the same order.
 
 ## WALKERS are Scouts and Traders: they never fight. A TOWN is a building
@@ -10,7 +10,8 @@ enum Picked { NOTHING, SOLDIERS, WALKERS, VILLAGERS, TOWN, BUILDING, HERD }
 ## WORK is an own building site or damaged building. SHELTER is an own Town
 ## Center or Camp that takes what the picked villagers carry, or takes them in.
 enum Under { GROUND, ENEMY, SITE, RESOURCE, OWN_UNIT, OWN_BUILDING, WORK, SHELTER, TRADE_POST }
-enum Order { NONE, MARCH, ATTACK, RUN, WALK, GATHER, WORK, SHELTER, TRADE, PICK, GATHER_POINT, LET_GO, TELL }
+## NEXT waits until they have done what they do now.
+enum Order { NONE, MARCH, ATTACK, RUN, WALK, GATHER, WORK, SHELTER, TRADE, PICK, GATHER_POINT, LET_GO, TELL, NEXT }
 
 
 ## `away`: the place leads soldiers out of the fight they are in. They have
@@ -41,6 +42,16 @@ static func order(picked: Picked, under: Under, away: bool = false) -> Order:
 	if under == Under.GROUND or (picked == Picked.BUILDING and under == Under.RESOURCE):
 		return Order.NONE if picked == Picked.NOTHING else Order.LET_GO
 	return Order.TELL
+
+
+## A pull from a place instead of a tap on it: up "there next", down "run
+## there". Only for those who travel: a worker's pull would end his job.
+static func pull(picked: Picked, stroke: PullRules.Stroke) -> Order:
+	if picked not in [Picked.SOLDIERS, Picked.WALKERS] or stroke not in [PullRules.Stroke.UP, PullRules.Stroke.DOWN]:
+		return Order.NONE
+	if stroke == PullRules.Stroke.UP:
+		return Order.NEXT
+	return Order.RUN if picked == Picked.SOLDIERS else Order.WALK
 
 
 ## Soldiers go before villagers when both are picked.

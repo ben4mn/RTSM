@@ -104,7 +104,7 @@ func _test_pull_back() -> void:
 	var from: Vector2 = _middle(mine)
 	tap_at(screen_of(goal))
 	expect(_all(mine, _runs), "a tap behind them: %d of %d run" % [mine.filter(_runs).size(), mine.size()])
-	expect(line() == "They pull back.", "the line says '%s'" % line())
+	expect(line() == "They run and do not fight.", "the line says '%s'" % line())
 	var stayed: int = 0
 	for turn: int in 8:
 		await step(0.25)

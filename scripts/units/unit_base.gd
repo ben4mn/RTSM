@@ -1190,6 +1190,8 @@ func cancel_queued_orders() -> void:
 
 func _advance_queued_order() -> bool:
 	while not queued_orders.is_empty() and current_state != State.DEAD:
+		if NextOrders.waits(self):
+			return NextOrders.start(self)
 		var order: Dictionary = queued_orders.pop_front()
 		_executing_queued_order = true
 		var order_kind: String = str(order.get("kind", ""))
@@ -1370,7 +1372,7 @@ func _leave_target() -> void:
 	_forced_attack = false
 	_reset_navigation()
 	_release_wall_place()
-	if _suspended_building_target == null and queued_orders.is_empty():
+	if _suspended_building_target == null and (queued_orders.is_empty() or NextOrders.waits(self)):
 		# A fresh engagement, measured from here.
 		_auto_engagement_origin = global_position
 		_auto_chase_elapsed = 0.0
@@ -1378,7 +1380,9 @@ func _leave_target() -> void:
 		_try_auto_attack()
 		if attack_target != null or attack_building_target != null:
 			return
-	if not _resume_post_combat_movement() and not UnitBattleSense.go_on(self):
+	if _resume_post_combat_movement():
+		return
+	if not queued_orders.is_empty() or not UnitBattleSense.go_on(self):
 		set_state(State.IDLE)
 
 
@@ -1562,7 +1566,8 @@ func _try_auto_attack() -> void:
 	# rejects hidden targets. Stand ground retains its bounded engagement.
 	var search_radius: float = attack_range + 16.0 if stance == Stance.STAND_GROUND else maxf(vision_radius, attack_range + 8.0)
 	search_radius = _get_auto_unit_acquisition_radius(search_radius)
-	var building_radius: float = maxf(search_radius * 0.5, attack_range + 24.0)
+	# Who has a next order fights people on the way, not walls.
+	var building_radius: float = 0.0 if NextOrders.waits(self) else maxf(search_radius * 0.5, attack_range + 24.0)
 	var buildings_first: bool = bool(UnitData.UNITS.get(unit_type, {}).get("auto_target_buildings_first", false))
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	var target: Node2D = UnitAutoTargeting.find_target(self, search_radius, building_radius, buildings_first)

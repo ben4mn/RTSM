@@ -9,15 +9,18 @@ const TYPE_OF: Dictionary[StringName, int] = {
 	&"army:archer": UnitData.UnitType.ARCHER, &"army:cavalry": UnitData.UnitType.CAVALRY,
 	&"army:infantry": UnitData.UnitType.INFANTRY, &"army:siege": UnitData.UnitType.SIEGE,
 }
-## The sentences stop explaining after this many orders on the map.
-const HELP_ORDERS := 6
-## So often the line says that a tap behind the fight pulls them back.
+## The sentences explain the tap for this many orders on the map, then the pull
+## until that many.
+const HELP_TAPS := 3
+const HELP_ORDERS := 9
+## So often the line says what running and "next" are.
 const HELP_PULLS := 3
 ## An enemy this near makes a town a bad place to run to.
 const TOWN_DANGER_TILES := 10.0
 
 static var _orders_given: int = 0
-static var _pulls_told: int = 0
+static var _runs_told: int = 0
+static var _nexts_told: int = 0
 
 var picker := ArmyPicker.new()
 var resting: Resting
@@ -40,6 +43,7 @@ func ready() -> void:
 	selection.before_tap = _finish_army_press
 	selection.told.connect(_tell)
 	selection.order_given.connect(_on_order_given)
+	selection.pulling.connect(marks.pull)
 
 
 func handle(id: StringName, args: Dictionary) -> void:
@@ -48,9 +52,9 @@ func handle(id: StringName, args: Dictionary) -> void:
 		_drag(id, args)
 	elif TYPE_OF.has(id):
 		if kind == &"down":
-			_pick(picker.of_type(TYPE_OF[id], _helps()))
+			_pick(picker.of_type(TYPE_OF[id], _help()))
 	elif id == &"army:all" and kind in [&"tap", &"hold"]:
-		_pick(picker.army(kind == &"hold", _helps()))
+		_pick(picker.army(kind == &"hold", _help()))
 	elif id == &"army:half" and kind == &"down":
 		_pick(picker.half(_picked()))
 	elif id == &"army:hurt" and kind == &"tap":
@@ -89,12 +93,12 @@ func on_selection(selected: Array[Node2D]) -> void:
 			workers += 1
 	if fighters > 0:
 		var who: String = ArmyPicker.name_of(type, fighters) if type >= 0 else str(fighters)
-		deck.say("%s picked.%s" % [who, ArmyPicker.HELP if _helps() else ""])
+		deck.say("%s picked.%s" % [who, _help()])
 	elif workers > 0:
 		deck.say("%s picked. Tap food, a tree or gold." % ("Villager" if workers == 1 else "%d Villagers" % workers))
 	elif not selected.is_empty() and selected[0] is UnitBase and selected[0].player_owner == 0:
 		var scout: bool = selected[0].unit_type == UnitData.UnitType.SCOUT
-		deck.say("Scout picked. Tap a place. Hold to add a stop." if scout else "%s picked. Tap a place." % selected[0].get_unit_type())
+		deck.say("Scout picked. Tap a place. Pull up to add one." if scout else "%s picked. Tap a place." % selected[0].get_unit_type())
 
 
 # --- Picking ---
@@ -125,8 +129,10 @@ func _finish_army_press() -> void:
 		army.press(&"tap")
 
 
-func _helps() -> bool:
-	return _orders_given < HELP_ORDERS
+func _help() -> String:
+	if _orders_given < HELP_TAPS:
+		return ArmyPicker.HELP_TAP
+	return ArmyPicker.HELP_PULL if _orders_given < HELP_ORDERS else ""
 
 
 # --- Dragging a button onto the map ---
@@ -139,12 +145,12 @@ func _drag(id: StringName, args: Dictionary) -> void:
 		&"drag_start":
 			_dragged.clear()
 			if id == &"army:all":
-				_dragged.assign(picker.army(deck.card(id).has_fired(), false)["units"])
+				_dragged.assign(picker.army(deck.card(id).has_fired(), "")["units"])
 				# Held a moment ago: everyone who was picked goes, not only the group in view.
 				if _dragged.all(func(unit: Node2D) -> bool: return unit in _picked()):
 					_dragged.assign(_picked().filter(picker.is_fighter))
 			elif TYPE_OF.has(id):
-				_dragged.assign(picker.of_type(TYPE_OF[id], false)["units"])
+				_dragged.assign(picker.of_type(TYPE_OF[id], "")["units"])
 			if _dragged.is_empty():
 				deck.card(id).cancel_press()
 			else:
@@ -289,14 +295,22 @@ func _leads_away(place: Vector2) -> bool:
 
 
 func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
-	if order in [TapRules.Order.MARCH, TapRules.Order.ATTACK, TapRules.Order.RUN]:
+	if order in [TapRules.Order.MARCH, TapRules.Order.ATTACK, TapRules.Order.RUN, TapRules.Order.NEXT]:
 		_orders_given += 1
-	if order == TapRules.Order.RUN and _pulls_told < HELP_PULLS:
-		_pulls_told += 1
-		deck.say("They pull back.")
+	if order == TapRules.Order.RUN and _runs_told < HELP_PULLS:
+		_runs_told += 1
+		deck.say("They run and do not fight.")
+	var enemy: bool = is_instance_valid(target) and (target is UnitBase or target is BuildingBase) and target.player_owner != 0
+	if order == TapRules.Order.NEXT and (enemy or _nexts_told < HELP_PULLS):
+		_nexts_told += 1
+		deck.say("Next: the %s." % _name_of(target) if enemy else "They go there next. A tap sends them now.")
 	marks.confirm(target if order not in [TapRules.Order.MARCH, TapRules.Order.RUN] else null)
 	if order == TapRules.Order.ATTACK and is_instance_valid(target):
-		deck.say("Attacking the %s" % (target.get_unit_type() if target is UnitBase else target.building_name))
+		deck.say("Attacking the %s" % _name_of(target))
+
+
+func _name_of(enemy: Node2D) -> String:
+	return enemy.get_unit_type() if enemy is UnitBase else enemy.building_name
 
 
 ## One line about something one cannot pick.

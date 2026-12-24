@@ -510,7 +510,8 @@ func _serialize_orders(orders: Array[Dictionary]) -> Array:
 	var serialized: Array = []
 	for order: Dictionary in orders:
 		var position: Vector2 = order.get("position", Vector2.ZERO)
-		if order.get("kind", "") in ["dropoff", "attack"]:
+		# A wave's enemy may have walked into the fog: it shows where he stood.
+		if order.get("kind", "") in ["dropoff", "attack"] and not order.has("wave"):
 			var target: Object = instance_from_id(int(order.get("target_id", 0)))
 			if not is_instance_valid(target) or not target is Node2D:
 				continue
@@ -587,6 +588,9 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 				unit.cancel_queued_orders()
 			return ""
 		"queue_move", "queue_dropoff", "queue_rally":
+			var soldiers: Array = units.filter(func(unit: UnitBase) -> bool: return unit.damage > 0.0 and unit.unit_type not in [UnitData.UnitType.VILLAGER, UnitData.UnitType.SCOUT])
+			if operation == "queue_move" and packet.has("position") and not soldiers.is_empty():
+				return "" if NextOrders.give(soldiers, position, null) > 0 else "Order queue full or unavailable"
 			if operation != "queue_dropoff" and (not packet.has("position") or (game_map.is_tile_visible_to_player(tile, owner) and not game_map.is_tile_walkable(tile))):
 				return "Destination unavailable"
 			if operation == "queue_rally":
@@ -615,7 +619,8 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 		"queue_attack":
 			if target == null or target.player_owner == owner or not game_map.is_entity_visible_to_player(target, owner):
 				return "Target no longer visible"
-			return "" if main.queue_attack_for_units(units, target, owner) > 0 else "Order queue full or unavailable"
+			var fighters: Array = units.filter(func(unit: UnitBase) -> bool: return unit.damage > 0.0 and unit.unit_type != UnitData.UnitType.VILLAGER)
+			return "" if NextOrders.give(fighters, target.global_position, target) > 0 else "Order queue full or unavailable"
 		"undo_workers":
 			var undo_result: Dictionary = main._worker_order_undo.restore(owner, int(packet.get("undo_id", 0)), game_map)
 			return str(undo_result.get("error", ""))

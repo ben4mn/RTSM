@@ -1,17 +1,23 @@
 class_name SelectionManager
 extends Node2D
 ## Finds what a finger touches on the map. What the tap then means is one table
-## in TapRules. Holding the ground and dragging draws a box round people.
+## in TapRules; PullRules tells a tap, a pull and a look round apart. Holding the
+## ground and dragging draws a box round people.
 
 ## Emitted when the selection set changes.
 signal selection_changed(selected_units: Array[Node2D])
 ## Emitted when a move command is issued to a tile.
 signal move_command(target_tile: Vector2i)
+## What the picked do after what they do now. `target` is an enemy, or null for
+## a place.
 signal queue_order_command(world_position: Vector2, target: Node2D)
 ## One of the taps on an enemy, a resource or the Sacred Site that picks nothing.
 signal told(node: Node2D)
 ## An order went out. `target` is null for a place on the ground.
 signal order_given(order: TapRules.Order, target: Node2D)
+## While a finger pulls: the order it gives if it lifts now, NONE when that
+## would be none. `place` is where it began, in the world.
+signal pulling(order: TapRules.Order, place: Vector2)
 ## Emitted when an attack command is issued against a target.
 signal attack_command(target: Node2D)
 ## Emitted when a gather command is issued on a resource node.
@@ -90,6 +96,11 @@ var _primary_touch_index: int = -1
 ## Keep the unit actually touched while it moves beneath a stationary finger.
 ## This never owns a pan, a hold, or an explicit command destination.
 var _touch_press_unit: WeakRef = null
+## The stroke of the primary finger, and what lay under it when it landed.
+var _stroke := PullRules.new()
+var _pressed_world: Vector2 = Vector2.ZERO
+var _pressed_on: WeakRef = null
+var _pull_shown: TapRules.Order = TapRules.Order.NONE
 var _last_touch_input_msec: int = 0
 var _last_world_touch_msec: int = -1
 var _building_facade_art_bounds: Dictionary = {}  # texture instance id -> opaque art bounds
@@ -146,6 +157,8 @@ func cancel_touch_gesture() -> void:
 	_released_world_touch_indices.clear()
 	_primary_touch_index = -1
 	_touch_press_unit = null
+	_stroke.spoil()
+	_show_pull()
 	_is_dragging = false
 	_mouse_contact_tokens.clear()
 	_left_mouse_max_displacement = 0.0
@@ -178,6 +191,8 @@ func _process(_delta: float) -> void:
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	_prune_stale_selection()
 	if PerfProbe.on: PerfProbe.add(&"selection.prune", _pp)
+	if _pull_shown != TapRules.Order.NONE:
+		_show_pull()
 	var now_msec: int = Time.get_ticks_msec()
 	if not _holds_allowed() or not _touch_hold_active:
 		return
@@ -207,6 +222,7 @@ func _input(event: InputEvent) -> void:
 		# into world selection or camera ownership.
 		if not _active_touch_indices.is_empty() and not _active_touch_indices.has(new_touch.index) and not (deck_owns_point.is_valid() and deck_owns_point.call(new_touch.position)):
 			_touch_pan_gesture = true
+			_stroke.spoil()
 			_cancel_pending_touch_hold()
 	# HUD controls can consume a finger release before unhandled input. Keep
 	# only gesture bookkeeping here so that release never selects the world,
@@ -259,6 +275,8 @@ func _finish_released_touch(index: int) -> void:
 		_touch_hold_canceled = false
 		_touch_max_displacement_px = 0.0
 		_touch_pan_gesture = false
+		_stroke.spoil()
+		_show_pull()
 		_is_dragging = false
 		queue_redraw()
 
@@ -291,6 +309,7 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 		if _active_touch_indices.size() > 1:
 			_playtest_classify_contacts("pinch", "additional_world_contact")
 			_touch_pan_gesture = true
+			_stroke.spoil()
 			_cancel_pending_touch_hold()
 			_is_dragging = false
 		if event.index != _primary_touch_index:
@@ -306,9 +325,14 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 		_touch_hold_started_at_msec = Time.get_ticks_msec()
 		_touch_hold_canceled = _touch_pan_gesture
 		_touch_max_displacement_px = 0.0
-		if not unit_command_armed and not _touch_pan_gesture:
-			var unit: UnitBase = _unit_pressed(event.position)
-			_touch_press_unit = weakref(unit) if unit != null else null
+		_pressed_world = _screen_to_world(event.position)
+		_pressed_on = null
+		if not _touch_pan_gesture:
+			_stroke.press(event.position, _touch_hold_started_at_msec)
+			if not unit_command_armed:
+				var unit: UnitBase = _unit_pressed(event.position)
+				_pressed_on = weakref(unit) if unit != null else null
+				_touch_press_unit = _pressed_on
 	else:
 		# A GUI-owned press or an OS-canceled contact is never a world tap.
 		# _input may already have removed the contact before GUI routing.
@@ -352,8 +376,10 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 		if _active_touch_indices.is_empty() and not _touch_pan_gesture and _touch_max_displacement_px < touch_tap_slop_px:
 			_playtest_classify_contact(event.index, "tap", "below_tap_slop")
 			_handle_tap(event.position, true, _pressed_unit())
+		elif _active_touch_indices.is_empty() and _finish_stroke(event):
+			pass
 		elif _touch_pan_gesture:
-			_playtest_classify_contact(event.index, "pan" if _active_touch_indices.is_empty() else "pinch", "camera_owned_movement")
+			_playtest_classify_contact(event.index, "pan" if _active_touch_indices.is_empty() else "pinch", "camera_owned_movement" if _stroke.is_spoiled() else _stroke.why_not(Time.get_ticks_msec(), _screen_height()))
 		else:
 			_playtest_classify_contact(event.index, "cancel", "contact_no_longer_actionable")
 		if _active_touch_indices.is_empty():
@@ -372,6 +398,8 @@ func _handle_drag(event: InputEventScreenDrag) -> void:
 		_cancel_pending_touch_hold()
 		return
 	_drag_end = event.position
+	_stroke.move(event.position, _last_touch_input_msec)
+	_show_pull()
 	if _hold_gesture_armed:
 		get_viewport().set_input_as_handled()
 		queue_redraw()
@@ -387,6 +415,74 @@ func _handle_drag(event: InputEventScreenDrag) -> void:
 		_touch_pan_gesture = true
 	_record_touch_displacement(_drag_end)
 	queue_redraw()
+
+
+## --- Pulling up or down from a place ---
+
+func _screen_height() -> float:
+	return get_viewport().get_visible_rect().size.y
+
+
+## UP, DOWN, or LOOK for anything that is no pull. A box with people in it is a
+## box.
+func _read_pull() -> PullRules.Stroke:
+	if deck_tap.is_valid() or unit_command_armed:
+		return PullRules.Stroke.LOOK
+	var stroke: PullRules.Stroke = _stroke.read(Time.get_ticks_msec(), _screen_height(), _hold_gesture_armed)
+	if stroke == PullRules.Stroke.TAP or (_hold_gesture_armed and not _people_in_box().is_empty()):
+		return PullRules.Stroke.LOOK
+	return stroke
+
+
+func _show_pull() -> void:
+	var order: TapRules.Order = TapRules.pull(picked_kind(), _read_pull())
+	if order != _pull_shown:
+		_pull_shown = order
+		pulling.emit(order, _pressed_world)
+		queue_redraw()
+
+
+## A finger that moved and lifted: true if it was a tap or an order all the
+## same. The view then goes back to where the finger found it.
+func _finish_stroke(event: InputEventScreenTouch) -> bool:
+	_stroke.move(event.position, Time.get_ticks_msec())
+	if _stroke.read(Time.get_ticks_msec(), _screen_height()) == PullRules.Stroke.TAP:
+		_playtest_classify_contact(event.index, "tap", "slipped")
+		_take_back_pan()
+		_handle_tap(_world_to_screen(_pressed_world), true, _node_pressed_on())
+		return true
+	return _finish_pull(event.index)
+
+
+func _finish_pull(index: int) -> bool:
+	# Read it first: a new pick forgets the finger.
+	var stroke: PullRules.Stroke = _read_pull()
+	if stroke != PullRules.Stroke.LOOK and before_tap.is_valid():
+		before_tap.call()
+	_prune_stale_selection()
+	var order: TapRules.Order = TapRules.pull(picked_kind(), stroke)
+	if order == TapRules.Order.NONE:
+		return false
+	_playtest_classify_contact(index, "pull_up" if stroke == PullRules.Stroke.UP else "pull_down", "held" if _hold_gesture_armed else "quick")
+	_playtest_pointer_source = "touch"
+	_take_back_pan()
+	var node: Node2D = null
+	if order == TapRules.Order.NEXT and picked_kind() == TapRules.Picked.SOLDIERS:
+		var found: Dictionary = _find_under(_pressed_world, true, TapRules.Picked.SOLDIERS, _node_pressed_on())
+		if found["under"] in [TapRules.Under.ENEMY, TapRules.Under.SITE]:
+			node = found["node"]
+	_carry_out(order, node, _world_to_screen(_pressed_world))
+	get_viewport().set_input_as_handled()
+	return true
+
+
+func _node_pressed_on() -> Node2D:
+	return _pressed_on.get_ref() as Node2D if _pressed_on != null else null
+
+
+func _take_back_pan() -> void:
+	if game_map != null and game_map.has_method("take_back_pan"):
+		game_map.take_back_pan()
 
 
 func _holds_allowed() -> bool:
@@ -587,6 +683,9 @@ func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2) -> voi
 			ground_tap_order = "attack" if order == TapRules.Order.MARCH else ""
 			move_command.emit(tile)
 			ground_tap_order = ""
+		TapRules.Order.NEXT:
+			var enemy: Node2D = node if node != null and _is_enemy(node) and not node.is_in_group("sacred_sites") else null
+			queue_order_command.emit(node.global_position if node != null else world_pos, enemy)
 		TapRules.Order.ATTACK:
 			attack_command.emit(node)
 		TapRules.Order.GATHER, TapRules.Order.GATHER_POINT:
@@ -750,12 +849,15 @@ func _is_box(release_pos: Vector2) -> bool:
 
 
 func _finish_hold_gesture(release_pos: Vector2) -> void:
+	_drag_end = release_pos
+	_stroke.move(release_pos, Time.get_ticks_msec())
+	var box: bool = _is_box(release_pos)
+	var pulled: bool = box and _finish_pull(_primary_touch_index)
 	_disarm_hold_gesture()
-	if _is_box(release_pos):
-		_drag_end = release_pos
+	if pulled:
+		return
+	if box:
 		_finish_drag_select()
-	elif picked_kind() == TapRules.Picked.WALKERS and selected.all(func(unit: Node2D) -> bool: return unit is UnitBase and (unit as UnitBase).unit_type == UnitData.UnitType.SCOUT):
-		queue_order_command.emit(_screen_to_world(_drag_start), null)
 	else:
 		_handle_tap(_drag_start, true, _pressed_unit())
 
@@ -763,6 +865,18 @@ func _finish_hold_gesture(release_pos: Vector2) -> void:
 ## Soldiers if there are any in the box, else villagers. An empty box changes
 ## nothing.
 func _finish_drag_select() -> void:
+	var people: Array[Node2D] = _people_in_box()
+	if not people.is_empty():
+		select_many(people)
+	_playtest_record("selection_area_result", {
+		"screen_start": [_drag_start.x, _drag_start.y],
+		"screen_end": [_drag_end.x, _drag_end.y],
+		"selected_count": selected.size(),
+	})
+	_drag_rect = Rect2()
+
+
+func _people_in_box() -> Array[Node2D]:
 	_drag_rect = Rect2(_drag_start, _drag_end - _drag_start).abs()
 	var soldiers: Array[Node2D] = []
 	var villagers: Array[Node2D] = []
@@ -776,15 +890,7 @@ func _finish_drag_select() -> void:
 			soldiers.append(node)
 		else:
 			walkers.append(node)
-	var people: Array[Node2D] = TapRules.box(soldiers, villagers, walkers)
-	if not people.is_empty():
-		select_many(people)
-	_playtest_record("selection_area_result", {
-		"screen_start": [_drag_start.x, _drag_start.y],
-		"screen_end": [_drag_end.x, _drag_end.y],
-		"selected_count": selected.size(),
-	})
-	_drag_rect = Rect2()
+	return TapRules.box(soldiers, villagers, walkers)
 
 
 ## --- Selection management ---
@@ -804,6 +910,7 @@ func keep_touch_for_new_pick() -> bool:
 	if _active_touch_indices.is_empty():
 		return false
 	_touch_press_unit = null
+	_pressed_on = null
 	return true
 
 
@@ -1785,6 +1892,8 @@ func _draw_hold_gesture() -> void:
 	var canvas_inv: Transform2D = get_viewport().get_canvas_transform().affine_inverse()
 	var origin: Vector2 = canvas_inv * _drag_start
 	var pixel: float = 1.0 / maxf(0.01, get_viewport().get_canvas_transform().get_scale().x)
+	if _pull_shown != TapRules.Order.NONE:
+		return
 	if _is_box(_drag_end):
 		var rect := Rect2(origin, canvas_inv * _drag_end - origin).abs()
 		draw_rect(rect, Color(0.3, 0.7, 1.0, 0.25), true)
