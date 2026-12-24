@@ -49,7 +49,12 @@ func _test_stocks() -> void:
 	main.deck_orders.refresh()
 	expect(deck.line_shown().contains("idle"), "the line tells about idle villagers, says %s" % deck.line_shown())
 	tap(&"town:food")
-	expect(_jobs()["food"] == 1 and _jobs()["idle"] == all - 1, "a tap sends one idle villager: %s" % _jobs())
+	expect(_jobs()["food"] == all and _jobs()["idle"] == 0, "a tap sends all who are idle: %s" % _jobs())
+	expect(deck.undo.newest_label() == "%d to Food" % all, "Undo names them all, says %s" % deck.undo.newest_label())
+	deck.undo.pop()
+	expect(_jobs()["food"] == 0 and _jobs()["idle"] == all, "one Undo brings them all back: %s" % _jobs())
+	main.deck_orders.refresh()
+	_town._send("food")
 	expect(not deck.line_shown().begins_with("Food") and deck.undo.newest_label() == "1 to Food", "Undo names it, the line says %s" % deck.line_shown())
 	var first: Villager = _on("food")[0]
 	expect(first.gather_target is WildlifeNode, "sheep near home come before berries, he went to %s" % first.gather_target)
@@ -359,8 +364,8 @@ func _test_waiting() -> void:
 	for index: int in 3:
 		_workers()[index].command_stop()
 	main.deck_orders.refresh()
-	for stock: StringName in [&"town:food", &"town:wood", &"town:gold"]:
-		expect(card(stock).badge == "+3", "three wait and %s says '%s'" % [stock, card(stock).badge])
+	var badges: Array = [&"town:food", &"town:wood", &"town:gold"].map(func(stock: StringName) -> String: return card(stock).badge)
+	expect(badges.count("+3") == 1 and badges.count("") == 2, "three wait and the stocks say %s" % [badges])
 	var before: Dictionary = _jobs()
 	touch(0, center(&"town:wood"), true)
 	await wait(2.2)

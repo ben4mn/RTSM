@@ -99,6 +99,7 @@ var _last_move_pos: Vector2 = Vector2.ZERO
 var _forced_attack: bool = false      # True when explicit player/AI attack command should override stance chase limits.
 var _ordered_id: int = 0                    # The enemy tapped by hand (UnitBattleSense.send_at),
 var _ordered_place: Vector2 = Vector2.INF   # where he was last seen,
+var _sent_at_building: bool = false         # whether it is a building (that order holds until it falls),
 var _ordered_offset: Vector2 = Vector2.ZERO  # and this soldier's place beside the others sent at him.
 var _force_move_active: bool = false  # Explicit Move ignores enemies until arrival, failure, or another command.
 var _auto_engagement_origin: Vector2 = Vector2.ZERO
@@ -910,6 +911,8 @@ func _on_reached_destination() -> void:
 		if room.is_finite():
 			move_target = room
 			return
+	if UnitBattleSense.holds_building_order(self) and global_position.distance_to(_ordered_place) > vision_radius:
+		UnitBattleSense.give_up_building(self)
 	attack_move = false
 	set_state(State.IDLE)
 	if _told_to_run and UnitBattleSense.keeps_post(self):
@@ -1187,6 +1190,7 @@ func _on_navigation_unreachable(target_position: Vector2) -> void:
 	if _post.is_finite():
 		_post = global_position  # No way back: he guards the place he is at.
 	navigation_failed.emit(self, target_position)
+	_ordered_place = Vector2.INF
 	set_state(State.IDLE)
 	if _told_to_run and UnitBattleSense.keeps_post(self):
 		UnitBattleSense.settle(self)
@@ -1376,10 +1380,12 @@ func _process_attacking_building(delta: float) -> void:
 	var result: int = _walk_to_wall_place(attack_building_target, dist, reach, delta)
 	if result == NavigationResult.UNREACHABLE:
 		_temporarily_ignore_auto_target(attack_building_target)
+		UnitBattleSense.give_up_building(self)
 		_leave_target()
 	elif dist <= reach:
 		_auto_chase_elapsed = 0.0
-		_ordered_place = Vector2.INF
+		if not UnitBattleSense.holds_building_order(self):
+			_ordered_place = Vector2.INF
 		if result == NavigationResult.ARRIVED:
 			_reset_navigation()
 			_relax_wall_spacing(delta, attack_building_target, reach)
@@ -1396,6 +1402,8 @@ func _leave_target() -> void:
 	_forced_attack = false
 	_reset_navigation()
 	_release_wall_place()
+	if UnitBattleSense.back_to_building(self):
+		return
 	if _suspended_building_target == null and (queued_orders.is_empty() or NextOrders.waits(self)):
 		if not attack_move and not _post.is_finite() and UnitBattleSense.keeps_post(self):
 			_post = global_position  # The order ends here.
@@ -1639,8 +1647,11 @@ func _take_down(building: BuildingBase) -> void:
 	command_attack_building(building, false, false)
 
 
-## Leaves out the enemies too far from the place it guards.
+## Leaves out the enemies too far from the place it guards, and on the way to a
+## building those who strike nobody.
 func _who_to_follow() -> Callable:
+	if UnitBattleSense.holds_building_order(self):
+		return UnitBattleSense.strikes_side_of.bind(self)
 	return UnitBattleSense.may_follow.bind(self) if _post.is_finite() else Callable()
 
 
@@ -1735,7 +1746,7 @@ func _abandon_auto_chase() -> void:
 	_cancel_attack_windup()
 	_reset_navigation()
 	_release_wall_place()
-	if _resume_post_combat_movement():
+	if UnitBattleSense.back_to_building(self) or _resume_post_combat_movement():
 		return
 	# Somebody else may be fighting within the ground it guards.
 	var other: UnitBase = UnitAutoTargeting.best_unit(self, _get_auto_unit_acquisition_radius(maxf(vision_radius, attack_range + 8.0)), false, _who_to_follow())

@@ -179,6 +179,7 @@ static func send_at(units: Array, target: Node2D) -> int:
 	for unit: UnitBase in sent:
 		unit._ordered_id = target.get_instance_id()
 		unit._ordered_place = target.global_position
+		unit._sent_at_building = target is BuildingBase
 		unit._ordered_offset = (unit.global_position - middle / sent.size()).limit_length(GROUP_SPREAD)
 	return accepted
 
@@ -198,6 +199,7 @@ static func aim(units: Array, goal: Vector2i) -> void:
 		for unit: UnitBase in soldiers:
 			unit._ordered_id = building.get_instance_id()
 			unit._ordered_place = building.global_position
+			unit._sent_at_building = true
 			unit._ordered_offset = Vector2.ZERO
 		return
 
@@ -208,6 +210,66 @@ static func aimed_at(unit: UnitBase, radius: float) -> BuildingBase:
 		return null
 	var building := instance_from_id(unit._ordered_id) as BuildingBase
 	return building if unit._is_valid_building_target(building) and unit._get_building_attack_distance(building) <= radius else null
+
+
+## The player sent him at a building, and it has not fallen before his eyes.
+static func holds_building_order(unit: UnitBase) -> bool:
+	if not unit._sent_at_building or not unit._ordered_place.is_finite() or not keeps_post(unit):
+		return false
+	if _ordered_building(unit) != null or unit.global_position.distance_to(unit._ordered_place) > unit.vision_radius:
+		return true
+	unit._ordered_place = Vector2.INF
+	return false
+
+
+static func _ordered_building(unit: UnitBase) -> BuildingBase:
+	var building: Object = instance_from_id(unit._ordered_id)
+	return building if is_instance_valid(building) and building is BuildingBase and building.state != BuildingBase.State.DESTROYED else null
+
+
+## He has no target any more, but the building he was sent at still stands: he
+## strikes who strikes him, else he goes back to it, also when it is out of sight.
+static func back_to_building(unit: UnitBase) -> bool:
+	if not holds_building_order(unit):
+		return false
+	var building: BuildingBase = _ordered_building(unit)
+	var striker: UnitBase = _striker_of(unit)
+	unit._suspended_building_target = null
+	unit._post = Vector2.INF
+	unit._preserve_order_intent = true
+	if striker != null:
+		unit.command_attack(striker, false, false)
+	elif building != null and unit._is_valid_building_target(building):
+		unit.command_attack_building(building)
+		unit._retaliation_ready_at = unit._simulation_elapsed_seconds + 1.0
+	else:
+		unit.command_attack_move(unit._ordered_place + unit._ordered_offset)
+	unit._preserve_order_intent = false
+	return true
+
+
+## There is no way to it: the order ends, and whoever listens can say so.
+static func give_up_building(unit: UnitBase) -> void:
+	if holds_building_order(unit):
+		unit.navigation_failed.emit(unit, unit._ordered_place)
+		unit._ordered_place = Vector2.INF
+
+
+## The nearest enemy who is striking `unit`.
+static func _striker_of(unit: UnitBase) -> UnitBase:
+	var best: UnitBase = null
+	for node: Node in unit.get_nearby_units(FIGHT_RADIUS):
+		var enemy := node as UnitBase
+		if enemy == null or enemy.player_owner == unit.player_owner or enemy.current_state != UnitBase.State.ATTACKING or enemy.attack_target != unit \
+				or not _is_fighting(enemy) or not unit._is_valid_target(enemy) or unit._is_auto_target_temporarily_ignored(enemy):
+			continue
+		if best == null or unit.global_position.distance_squared_to(enemy.global_position) < unit.global_position.distance_squared_to(best.global_position):
+			best = enemy
+	return best
+
+
+static func strikes_side_of(enemy: UnitBase, unit: UnitBase) -> bool:
+	return enemy.current_state == UnitBase.State.ATTACKING and _strikes(enemy, unit.player_owner)
 
 
 ## Nobody left to fight here and no other order: march on to where the enemy
@@ -399,7 +461,7 @@ static func _capture(codec: RefCounted, main: Node) -> Dictionary:
 				posts.append([weakref(unit), unit._post, unit._ran_here])
 			if unit._ordered_place.is_finite():
 				var target: Object = instance_from_id(unit._ordered_id)
-				sent.append([weakref(unit), weakref(target) if is_instance_valid(target) else null, unit._ordered_place, unit._ordered_offset])
+				sent.append([weakref(unit), weakref(target) if is_instance_valid(target) else null, unit._ordered_place, unit._ordered_offset, unit._sent_at_building])
 	return {"units": codec.encode(running), "posts": codec.encode(posts), "sent": codec.encode(sent)}
 
 
@@ -420,6 +482,7 @@ static func _restore(saved: Dictionary, codec: RefCounted) -> void:
 			unit._ordered_id = target.get_instance_id() if target != null else 0
 			unit._ordered_place = row[2]
 			unit._ordered_offset = row[3]
+			unit._sent_at_building = row[4] if row.size() > 4 else target is BuildingBase
 
 
 static func _unit_of(entry: Variant) -> UnitBase:

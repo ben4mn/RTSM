@@ -34,8 +34,8 @@ func _run() -> void:
 
 
 func _test_strip(screen: Vector2) -> void:
-	_deck.refresh(_snapshot({"idle": 2}, {"homes": {"coming": 0, "progress": 0.0, "full": false, "urgent": true}, "dry": {"food": "x"}, "short": {"wood": true}, "falling": {"gold": true}}, _age({"ready": true})))
-	_expect(_card(&"town:food").badge == "!" and _card(&"town:wood").badge == "+2" and _card(&"town:gold").badge == "+2", "%s: the warning takes the place of those who wait" % screen)
+	_deck.refresh(_snapshot({"idle": 2}, {"homes": {"coming": 0, "progress": 0.0, "full": false, "urgent": true}, "needed": "wood", "dry": {"food": "x"}, "short": {"wood": true}, "falling": {"gold": true}}, _age({"ready": true})))
+	_expect(_card(&"town:food").badge == "!" and _card(&"town:wood").badge == "+2" and _card(&"town:gold").badge == "", "%s: the warning takes the place of those who wait" % screen)
 	_expect(_card(&"town:wood").short and not _card(&"town:food").short and _card(&"town:gold").falling, "%s: red and falling stocks" % screen)
 	_expect(_card(&"town:homes").look == DeckCard.Look.GOLD and _card(&"town:homes").plus and _card(&"town:homes").progress < 0.0, "%s: Homes calls for a House" % screen)
 	_expect(_card(&"town:age").look == DeckCard.Look.GOLD and _card(&"town:age").caption == "Age up", "%s: Age up is gold when it can be bought" % screen)

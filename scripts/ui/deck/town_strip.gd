@@ -41,7 +41,7 @@ func refresh(snapshot: Dictionary) -> void:
 		card.caption = str(int(stocks.get(kind, 0)))
 		card.crew = int(workers.get(kind, 0))
 		var idle: int = workers.get("idle", 0)
-		card.badge = "!" if (town.get("dry", {}) as Dictionary).has(kind) else ("+%d" % idle if idle > 0 else "")
+		card.badge = "!" if (town.get("dry", {}) as Dictionary).has(kind) else ("+%d" % idle if idle > 0 and town.get("needed", "") == kind else "")
 		card.short = (town.get("short", {}) as Dictionary).has(kind)
 		card.falling = (town.get("falling", {}) as Dictionary).has(kind)
 		card.accessibility_name = "%s %s, villagers %d%s" % [kind.capitalize(), card.caption, card.crew, ", idle %d" % idle if idle > 0 else ""]

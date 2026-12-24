@@ -1498,6 +1498,9 @@ func _on_player_unit_damaged(unit: UnitBase, _hp_loss: float) -> void:
 
 
 func _on_player_unit_navigation_failed(unit: UnitBase, _target_position: Vector2) -> void:
+	if is_instance_valid(unit) and unit.current_state == UnitBase.State.ATTACKING and is_instance_valid(unit.attack_building_target):
+		_say_no_way(unit.attack_building_target)
+		return
 	if (
 		GameManager.current_state != GameManager.GameState.PLAYING
 		or not is_instance_valid(unit)
@@ -1515,6 +1518,15 @@ func _on_player_unit_navigation_failed(unit: UnitBase, _target_position: Vector2
 	_navigation_feedback_available_msec = now + 3000
 	# Explain the failed order without disclosing unseen terrain or blockers.
 	hud.show_notification("Route blocked. Try another spot.", KingdomTheme.RUST)
+
+
+## Nobody of those who were sent at it gets there.
+func _say_no_way(building: BuildingBase) -> void:
+	for unit: Variant in _player_units[0]:
+		if is_instance_valid(unit) and unit.current_state == UnitBase.State.ATTACKING and unit.attack_building_target == building \
+				and unit._get_building_attack_distance(building) <= unit.attack_range + UnitBase.WALL_REACH:
+			return
+	hud.deck.say("No way to the %s. Something blocks it." % building.building_name)
 
 
 func _on_player_building_damaged(building: BuildingBase, _hp_loss: int) -> void:
