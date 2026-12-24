@@ -1,7 +1,8 @@
 extends Node
 ## The first 90 seconds of a normal opening, on three maps, villagers first and
-## soldiers first: for every second, can something useful be paid, or does somebody wait for an order? A hole is a
-## stretch in which neither is true. The player here acts once in ACT_SECONDS.
+## soldiers first: for every second, can something useful be paid, or does
+## somebody wait for an order? A hole is a stretch in which neither is true. The
+## player here acts once in ACT_SECONDS.
 
 const U := UnitData.UnitType
 const B := BuildingData.BuildingType
