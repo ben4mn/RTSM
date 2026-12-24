@@ -69,6 +69,7 @@ var _raiders := RAIDERS.new(self)
 var _momentum := preload("res://scripts/ai/momentum.gd").new(self)
 var _judgement := preload("res://scripts/ai/judgement.gd").new(self)
 var _answer := preload("res://scripts/ai/answer.gd").new(self)
+var _war := preload("res://scripts/ai/war_mind.gd").new(self)
 var _attack_wave_target_position: Vector2 = Vector2(-1, -1)
 var _attack_wave_target_ref: WeakRef = null
 var _attack_wave_best_distance: float = INF
@@ -3665,6 +3666,10 @@ func _find_nearest_own_town_center(position: Vector2) -> Node2D:
 # ═════════════════════════════════════════════════════════════════════════
 
 func _check_attack_or_defend() -> void:
+	if _war.enabled():
+		if not _last_stand.tick():
+			_war.tick()
+		return
 	# A current or very recent threat to any critical home structure overrides
 	# map objectives and offense. This prevents armies from marching away while
 	# production, population, or drop-off infrastructure is being dismantled.
@@ -4236,6 +4241,10 @@ func _rally_defense(threats: Array = [], defenders: Variant = null) -> void:
 		var target_enemy: UnitBase = _choose_counter_target(unit, threats, target_allocations)
 		if is_instance_valid(target_enemy) and not (unit.current_state == UnitBase.State.ATTACKING and unit.attack_target == target_enemy):
 			unit.command_attack(target_enemy)
+	_protect_villagers(threats, military)
+
+
+func _protect_villagers(threats: Array, military: Array) -> void:
 	if not _raid_answer.raise_militia(threats, military) and _raid_answer.may_ring():
 		_ring_bell_if_outmatched(threats, military)  # Round 2 D1 (garrison.gd)
 

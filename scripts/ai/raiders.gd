@@ -94,11 +94,11 @@ func _hold_shrine() -> void:
 func _send_raid() -> void:
 	if ai._game_time < float(ai._plan.value("raid_from", FROM[ai.difficulty])) or ai._game_time - maxf(ai._last_raid_time, ai._last_field_attack_time) < float(ai._plan.value("raid_every", EVERY)):
 		return
-	if ai._attack_in_progress or ai._is_under_pressure or ai._has_recent_defense_threat() or ai._momentum.is_recovering() or ai._momentum.is_finishing():
+	if ai._has_recent_defense_threat() or ai._war.enabled() and ai._war._is_site_near() or not ai._war.enabled() and (ai._attack_in_progress or ai._is_under_pressure or ai._momentum.is_recovering() or ai._momentum.is_finishing()):
 		return
 	var size: int = int((ai._plan.value("raid_size", SIZE) as Array)[clampi(GameManager.get_player_age(ai.player_id), 1, 3) - 1])
 	var men: Array = ai._get_field_military([]).filter(func(unit: UnitBase) -> bool:
-		return unit.unit_type != UnitData.UnitType.SIEGE and unit not in ai._shrine.units and unit.current_state in [UnitBase.State.IDLE, UnitBase.State.MOVING] and unit.hp >= unit.max_hp * FIT)
+		return unit.unit_type != UnitData.UnitType.SIEGE and unit not in ai._shrine.units and unit not in ai._attack_wave_units and unit.current_state in [UnitBase.State.IDLE, UnitBase.State.MOVING] and unit.hp >= unit.max_hp * FIT)
 	var target: Dictionary = choose()
 	if men.size() < size or target.is_empty():
 		return

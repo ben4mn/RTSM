@@ -65,6 +65,18 @@ func cancel() -> void:
 	front.clear()
 
 
+## The army met somebody: nobody waits for his turn any more, and the horn
+## sounds now if it has not yet.
+func release() -> void:
+	if phase == Phase.NONE:
+		return
+	if horn_at < INF:
+		ai.ai_war_horn.emit(ai._average_node_position(ai._get_attack_wave_survivors()))
+	phase = Phase.NONE
+	leave_at.clear()
+	horn_at = INF
+
+
 ## Take over a launch. Returns false when the attack should simply set off.
 func begin(units: Array, target_position: Vector2, target_node: Node) -> bool:
 	if not enabled() or units.is_empty():
