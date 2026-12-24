@@ -176,6 +176,8 @@ html.pocket-gold body::before { content: ""; position: absolute; inset: 0; backg
 #pocket-landscape-prompt svg { display: block; width: 84px; height: 84px; margin: 0 auto 20px; transform: rotate(-90deg); animation: pocket-turn 2.6s ease-in-out infinite; }
 @keyframes pocket-turn { 0%, 18% { transform: none; } 48%, 88% { transform: rotate(-90deg); } 100% { transform: none; } }
 @media (prefers-reduced-motion: reduce) { #pocket-landscape-prompt svg { animation: none; } }
+#pocket-landscape-prompt .pocket-locked { margin-top: 14px; font-size: 15px; color: #c3cfc4; visibility: hidden; animation: pocket-locked 0s 5s forwards; }
+@keyframes pocket-locked { to { visibility: visible; } }
 body.pocket-report-open { touch-action: auto; }
 #pocket-report {
 	position: absolute; inset: 0; z-index: 50;
@@ -301,7 +303,7 @@ body.pocket-report-open { touch-action: auto; }
 			</div>
 		</div>
 		<div id="pocket-landscape-prompt" role="status">
-			<div><svg viewBox="0 0 84 84" aria-hidden="true"><rect x="24" y="8" width="36" height="68" rx="8" fill="#2b4239" stroke="#e8bf77" stroke-width="3"/><path d="M37 15h10" stroke="#e8bf77" stroke-width="3" stroke-linecap="round"/></svg><h1>Turn your phone to play</h1><p>Pocket Kingdoms plays in landscape.</p><img src="kingdom_company_v2.png" alt="" width="1536" height="1024"></div>
+			<div><svg viewBox="0 0 84 84" aria-hidden="true"><rect x="24" y="8" width="36" height="68" rx="8" fill="#2b4239" stroke="#e8bf77" stroke-width="3"/><path d="M37 15h10" stroke="#e8bf77" stroke-width="3" stroke-linecap="round"/></svg><h1>Turn your phone to play</h1><p>Pocket Kingdoms plays in landscape.</p><p class="pocket-locked">Nothing happens? Your phone is locked upright.<br>Open Control Center and tap the rotation lock.</p><img src="kingdom_company_v2.png" alt="" width="1536" height="1024"></div>
 		</div>
 		</div>
 		<div id="pocket-release-dialog" class="pk-dialog" role="dialog" aria-modal="true" aria-labelledby="pocket-release-dialog-title" hidden>
