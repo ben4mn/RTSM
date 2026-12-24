@@ -264,7 +264,7 @@ func is_peace() -> bool:
 
 
 func _is_quiet_among(enemies: Array[UnitBase]) -> bool:
-	var people: Array = _picked().filter(func(node: Node2D) -> bool: return node is UnitBase)
+	var people: Array = _picked().filter(func(node: Variant) -> bool: return is_instance_valid(node) and node is UnitBase)
 	return not people.any(func(man: UnitBase) -> bool:
 		return man.current_state == UnitBase.State.ATTACKING or man.get_seconds_since_hit() <= PullBack.HIT_SECONDS \
 			or enemies.any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(man.global_position, enemy.global_position) <= ENEMY_TILES))
