@@ -363,8 +363,8 @@ static func is_armed_garrison_unit(unit: UnitBase) -> bool:
 
 
 # A shallow compass rose is set into the soil. Its rim fills as the site
-# changes hands. The slimmer gold inlay measures held time, on a shrine how full
-# it is; a full one lies in light.
+# changes hands. The slimmer gold inlay measures held time. A full shrine
+# lies in light.
 const RIM_RADIUS := 54.0
 const BRONZE := Color("493d32")
 const GILT := Color("f0c779")
@@ -384,7 +384,7 @@ func _update_visuals() -> void:
 
 func _inlay() -> float:
 	if not victory_enabled:
-		return fill
+		return 1.0 if fill >= 1.0 else 0.0
 	return clampf(victory_timer / victory_hold_time, 0.0, 1.0) if state == SiteState.CAPTURED else 0.0
 
 

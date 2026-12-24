@@ -115,14 +115,17 @@ static func room_beside(unit: UnitBase) -> Vector2:
 	return best
 
 
-## False when `enemy` is too far from the place `unit` guards. Who ran there also
-## leaves alone whom he could only reach under arrows he does not stand in.
+## False when `enemy` is too far from the place `unit` guards, or could only be
+## reached under arrows his order does not lead him into.
 static func may_follow(enemy: UnitBase, unit: UnitBase, helping: bool = false) -> bool:
+	if keeps_post(unit) and unit.global_position.distance_to(enemy.global_position) > unit.strike_reach(enemy) \
+			and _leads_under_arrows(unit, enemy.global_position, unit.global_position.distance_to(enemy.global_position) - unit.attack_range):
+		return false
 	if not unit._post.is_finite():
 		return true
 	var way: Vector2 = enemy.global_position - unit._post
 	if unit._ran_here:
-		return tiles_on_ground(way) <= RAN_LEASH_TILES and not _is_under_arrows(unit, way)
+		return tiles_on_ground(way) <= RAN_LEASH_TILES
 	if (helping or unit._helping_friend) and tiles_on_ground(way) <= DEFEND_TILES:
 		return true
 	return way.length() <= unit._get_auto_chase_leash() + (HELP_RADIUS if helping and not unit._helping_friend else 0.0)
@@ -133,16 +136,43 @@ static func tiles_on_ground(step: Vector2) -> float:
 	return (step / Vector2(MapData.TILE_WIDTH, MapData.TILE_HEIGHT)).length() * sqrt(2.0)
 
 
-## `way`: from his place to the enemy. He stops as soon as he can hit.
-static func _is_under_arrows(unit: UnitBase, way: Vector2) -> bool:
-	var spot: Vector2 = unit._post + way.limit_length(maxf(0.0, way.length() - unit.attack_range))
+## A wall he picks himself must not cost him more than it is worth.
+static func may_raze(building: BuildingBase, unit: UnitBase) -> bool:
+	return not _leads_under_arrows(unit, building.global_position, unit._get_building_attack_distance(building) - unit.attack_range)
+
+
+static func shoots(building: BuildingBase) -> bool:
+	return building.state == BuildingBase.State.ACTIVE and building.tower_attack_damage > 0
+
+
+## He would walk `way` toward `goal` and stand under the arrows of a building
+## that does not reach the place of his order. Only an order leads there.
+static func _leads_under_arrows(unit: UnitBase, goal: Vector2, way: float) -> bool:
+	var spot: Vector2 = unit.global_position.move_toward(goal, maxf(0.0, way))
+	var sent_to: Vector2 = Vector2.INF
 	for node: Node in unit.get_tree().get_nodes_in_group("buildings"):
 		var building := node as BuildingBase
-		if building == null or building.player_owner == unit.player_owner or building.state != BuildingBase.State.ACTIVE or building.tower_attack_damage <= 0:
+		if building == null or building.player_owner == unit.player_owner or not shoots(building) or building.global_position.distance_to(spot) > building.tower_attack_range:
 			continue
-		if building.global_position.distance_to(spot) <= building.tower_attack_range and building.global_position.distance_to(unit._post) > building.tower_attack_range:
+		if not sent_to.is_finite():
+			sent_to = _place_of_order(unit)
+		if building.global_position.distance_to(sent_to) > building.tower_attack_range:
 			return true
 	return false
+
+
+## Where the last order leads, or where he stands since it ended.
+static func _place_of_order(unit: UnitBase) -> Vector2:
+	if unit._ordered_place.is_finite():
+		return unit._ordered_place
+	var building: Variant = unit._suspended_building_target.get_ref() if unit._suspended_building_target != null else null
+	if building == null and unit._forced_attack:
+		building = unit.attack_building_target
+	if is_instance_valid(building):
+		return building.global_position
+	if unit._post.is_finite():
+		return unit._post
+	return unit.move_target if unit.attack_move else unit.global_position
 
 
 ## Drops what he does without an order: a wall he chose himself, or the way back
@@ -308,14 +338,14 @@ static func next_wall(unit: UnitBase) -> BuildingBase:
 	if not one_fell and unit._simulation_elapsed_seconds < unit._wall_look_at:
 		return null
 	unit._wall_look_at = unit._simulation_elapsed_seconds + WALL_LOOK_SECONDS
-	var wall: BuildingBase = UnitAutoTargeting.nearest_building(unit, NEXT_WALL_RADIUS if one_fell else RAZE_RADIUS)
+	var wall: BuildingBase = UnitAutoTargeting.nearest_building(unit, NEXT_WALL_RADIUS if one_fell else RAZE_RADIUS, may_raze.bind(unit))
 	if wall != null:
 		return wall
 	for node: Node in unit.get_nearby_units(FIGHT_RADIUS):
 		var friend := node as UnitBase
 		if friend == null or friend == unit or friend.player_owner != unit.player_owner or friend.current_state != UnitBase.State.ATTACKING:
 			continue
-		if unit._is_valid_building_target(friend.attack_building_target) and not unit._is_auto_target_temporarily_ignored(friend.attack_building_target) and unit.global_position.distance_to(friend.global_position) <= FIGHT_RADIUS:
+		if unit._is_valid_building_target(friend.attack_building_target) and not unit._is_auto_target_temporarily_ignored(friend.attack_building_target) and unit.global_position.distance_to(friend.global_position) <= FIGHT_RADIUS and may_raze(friend.attack_building_target, unit):
 			return friend.attack_building_target
 	return null
 

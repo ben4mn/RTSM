@@ -70,7 +70,7 @@ func _test_real_map_pursuit() -> void:
 		_advance_impacts(attacker.get_parent())
 		if first_hit < 0.0 and target.hp < target.max_hp:
 			first_hit = float(tick + 1) * STEP
-		var outside_reach: bool = attacker.position.distance_to(target.position) > attacker.attack_range + 8.0
+		var outside_reach: bool = attacker.position.distance_to(target.position) > attacker.strike_reach(target)
 		if outside_reach and attacker.position.distance_to(previous) < 0.001:
 			current_wait += STEP
 			longest_wait = maxf(longest_wait, current_wait)

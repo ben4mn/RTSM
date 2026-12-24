@@ -81,7 +81,7 @@ func _test_picks() -> void:
 	tap(&"army:cavalry")
 	expect(_same(_sel.selected, far.filter(func(unit: UnitBase) -> bool: return unit.unit_type == T.CAVALRY)), "no Horseman in view: all free ones")
 	tap(&"army:all")
-	expect(card(&"army:all").badge == "6/11" and card(&"army:all").look == DeckCard.Look.PICKED, "a tap picked 6 of 11 and Army says %s" % card(&"army:all").badge)
+	expect(card(&"army:all").badge == "6" and card(&"army:all").look == DeckCard.Look.PICKED, "a tap picked 6 of 11 and Army says %s" % card(&"army:all").badge)
 	await hold(&"army:all", 0.45)
 	expect(card(&"army:all").look == DeckCard.Look.PICKED, "Army is not outlined with all 11 picked")
 	tap(&"army:archer")

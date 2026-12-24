@@ -157,7 +157,8 @@ func _draw_shrines() -> void:
 		var radius: float = float(shrine.call("get_capture_radius_world")) * camera.zoom.x
 		draw_arc(center, radius, 0, TAU, 64, Color(color, 0.55), 2.0, true)
 		var full: bool = shrine.fill >= 1.0
-		_draw_gift(center - Vector2(0, radius * 0.55 + GIFT_RADIUS), shrine.fill)
+		if full:
+			_draw_gift(center - Vector2(0, radius * 0.55 + GIFT_RADIUS))
 		if bool(_map.call("is_tile_visible_to_player", _map.call("world_to_tile", shrine.global_position), 0)):
 			continue
 		draw_circle(center, 15, Color(KingdomTheme.INK, 0.95))
@@ -179,13 +180,12 @@ func _draw_shrines() -> void:
 		draw_string(font, label_rect.position + Vector2(5, 14), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, color)
 
 
-## What you would get now, the stock you have least of: its ring closes as it fills, and full it is lit and bobs.
-func _draw_gift(at: Vector2, fill: float) -> void:
-	var full: bool = fill >= 1.0
-	if full:
-		if not GameManager.reduced_motion:
-			at.y += sin(float(Time.get_ticks_msec()) / 350.0) * 3.0
-		draw_circle(at, GIFT_RADIUS + 4.0, Color(KingdomTheme.GOLD, 0.25))
-	draw_circle(at, GIFT_RADIUS, Color(KingdomTheme.INK, 0.95 if full else 0.7))
-	draw_arc(at, GIFT_RADIUS, -PI * 0.5, -PI * 0.5 + TAU * fill, 32, KingdomTheme.GOLD, 2.0, true)
-	draw_texture_rect(CommandIcons.get_icon(ShrineBonus.kind_for(0)), Rect2(at - Vector2.ONE * 10.0, Vector2.ONE * 20.0), false, Color(1, 1, 1, 1.0 if full else 0.5))
+## What a full shrine pays you now, the stock you have least of, as a picture
+## and a number.
+func _draw_gift(at: Vector2) -> void:
+	if not GameManager.reduced_motion:
+		at.y += sin(float(Time.get_ticks_msec()) / 350.0) * 3.0
+	var plate := Rect2(at - Vector2(30.0, GIFT_RADIUS), Vector2(60.0, GIFT_RADIUS * 2.0))
+	draw_style_box(KingdomTheme.panel_style(Color(KingdomTheme.INK, 0.95), KingdomTheme.GOLD, 8), plate)
+	draw_texture_rect(CommandIcons.get_icon(ShrineBonus.kind_for(0)), Rect2(at + Vector2(-26.0, -10.0), Vector2.ONE * 20.0), false)
+	draw_string(DeckCard.FACE, at + Vector2(-5.0, 6.0), str(ShrineBonus.GIFT), HORIZONTAL_ALIGNMENT_CENTER, 32.0, 17, KingdomTheme.PARCHMENT)

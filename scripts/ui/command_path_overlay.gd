@@ -119,15 +119,14 @@ func get_queued_destination_markers() -> Array[Dictionary]:
 
 func _draw_queued_destinations(zoom: float) -> void:
 	# A queued destination has no accepted navigation route until that leg
-	# starts. Number the goals without a misleading line through obstacles.
-	var font: Font = ThemeDB.fallback_font
+	# starts. Name the goals without a misleading line through obstacles.
 	for group: Dictionary in get_queued_destination_markers():
 		var index: int = 0
 		for world: Vector2 in group.points:
 			index += 1
-			var point: Vector2 = to_local(world)
-			draw_circle(point, 9.0 / zoom, Color("293235"))
-			draw_arc(point, 9.0 / zoom, 0, TAU, 24, MOVE_COLOR, 1.5 / zoom, true)
-			draw_set_transform(point, 0.0, Vector2.ONE / zoom)
-			draw_string(font, Vector2(-4, 5), str(index), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, MOVE_COLOR)
+			var text: String = "Next" if index == 1 else "Then"
+			var width: float = DeckCard.FACE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x + 14.0
+			draw_set_transform(to_local(world), 0.0, Vector2.ONE / zoom)
+			draw_style_box(KingdomTheme.panel_style(Color(KingdomTheme.INK, 0.9), MOVE_COLOR, 7), Rect2(-width * 0.5, -11.0, width, 22.0))
+			draw_string(DeckCard.FACE, Vector2(-width * 0.5 + 7.0, 5.5), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 15, MOVE_COLOR)
 			draw_set_transform(Vector2.ZERO)

@@ -1,12 +1,17 @@
 class_name SoldierAdvice
 extends RefCounted
-## Two things the line says by itself, when they are news: what beats the enemy
-## army, once for each new main kind in it, and what brings a Town Center down.
+## What the line says by itself, when it is news: what beats the enemy army, once
+## for each new main kind in it, what the arrows of a Town Center do to those
+## sent there without Siege, and what brings it down.
 
 const AGAIN_SECONDS := 90.0
 const READ_SECONDS := 5.0
 ## So many at one Town Center are an attack on it.
 const BESIEGERS := 8
+## So many win under its arrows without Siege.
+const MANY := 20
+const ARROWS := "Its arrows are deadly. Bring Siege, or many men."
+const SECTION := "arrows_told"
 
 var _main: Node2D
 var _deck: ControlDeck
@@ -14,11 +19,33 @@ var _deck: ControlDeck
 var _against: int = -1
 var _told_at: float = -AGAIN_SECONDS
 var _siege_told: bool = false
+var _arrows_told: bool = false
 
 
 func _init(main: Node2D, deck: ControlDeck) -> void:
 	_main = main
 	_deck = deck
+	BattleMarks.install(main)
+	main.game_map.selection_mgr.order_given.connect(_on_order_given)
+	if main.ext != null:
+		main.ext.register_save(SECTION, func(_codec: RefCounted) -> Dictionary: return {"told": _arrows_told},
+			func(_saved: Dictionary, _codec: RefCounted) -> void: pass, func(saved: Dictionary, _codec: RefCounted) -> void: _arrows_told = bool(saved.get("told", false)))
+
+
+## Once in a match. The order stands: it only says what waits for them.
+func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
+	if _arrows_told or order not in [TapRules.Order.ATTACK, TapRules.Order.MARCH, TapRules.Order.NEXT]:
+		return
+	var town := target as BuildingBase
+	var is_town: bool = town != null and town.player_owner != 0 and town.building_type == BuildingData.BuildingType.TOWN_CENTER and UnitBattleSense.shoots(town) and not FallingTown.is_falling(town)
+	var seen: String = _main.game_map.selection_mgr.seen_name
+	if not is_town and seen != str(BuildingData.get_building_stats(BuildingData.BuildingType.TOWN_CENTER)["name"]):
+		return
+	var men: Array = _main.game_map.selection_mgr.selected.filter(_main._is_live_owned_fighter)
+	if men.is_empty() or men.size() >= MANY or men.any(func(man: UnitBase) -> bool: return man.unit_type == UnitData.UnitType.SIEGE):
+		return
+	_arrows_told = true
+	_deck.say(ARROWS, READ_SECONDS)
 
 
 ## About once a second. `answer`: see EnemySightings.best_answer.

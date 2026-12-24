@@ -50,7 +50,7 @@ func _men_at_the_site() -> void:
 	everybody.assign(held["units"])
 	map.selection_mgr.select_many(everybody)
 	main.deck_orders.refresh()
-	expect(card(&"army:all").badge == "4/7", "a tap takes the 4 in view and Army says %s" % card(&"army:all").badge)
+	expect(card(&"army:all").badge == "4", "a tap takes the 4 in view and Army says %s" % card(&"army:all").badge)
 	map.selection_mgr.deselect_all()
 	await look_at_place(tc.global_position)
 	held = _picker().army(true)
@@ -58,7 +58,7 @@ func _men_at_the_site() -> void:
 	expect(tapped["units"].size() == 3 and str(tapped["line"]) == "3 picked. 4 stay at the Site.", "from home a tap takes %d: %s" % [tapped["units"].size(), tapped["line"]])
 	expect(held["units"].size() == 7, "from home Hold takes %d: %s" % [held["units"].size(), held["line"]])
 	main.deck_orders.refresh()
-	expect(card(&"army:all").badge == "3/7", "4 guard the Site, a tap takes the 3 at home, and Army says %s" % card(&"army:all").badge)
+	expect(card(&"army:all").badge == "3", "4 guard the Site, a tap takes the 3 at home, and Army says %s" % card(&"army:all").badge)
 	# A fight there changes nothing. An order does, before he leaves the ring.
 	var enemy: UnitBase = place(U.INFANTRY, 1, guards[0].global_position + Vector2(30, 0))
 	guards[0].command_attack(enemy, false, false)  # As he does by himself.

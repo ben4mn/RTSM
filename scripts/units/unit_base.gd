@@ -164,6 +164,13 @@ var _animation_clock: float = 0.0
 var _gait_phase: float = 0.0
 var _last_visual_position: Vector2 = Vector2.ZERO
 var _health_feedback_remaining: float = 0.0
+## The player sent his men at this one; BattleMarks draws the mark.
+var is_given_target: bool = false:
+	set(value):
+		if value != is_given_target:
+			is_given_target = value
+			_refresh_health_bar()
+var _bar_covered: bool = false
 # Round 2 C: kingdom unit ability (scripts/units/unit_abilities.gd). The kind
 # comes from data; timer and ready are saved (UNIT_FIELDS) and `ready` is the
 # visible flag (pennon / stakes / loot sack) sent to clients. The timer runs
@@ -274,7 +281,8 @@ static var _sprite_opaque_rect_cache: Dictionary = {}
 ## and under the y-sorted world. Health bars sit above echoes (5), below fog (10).
 const GROUND_MARK_Z: int = -1
 const HEALTH_BAR_Z: int = 6
-## At or below this share the health bar is red, and Save hurt sends him home.
+const HEALTH_BAR_HEIGHT: float = 3.0
+## At or below this share the health bar is gold, and Save hurt sends him home.
 const RED_HEALTH_SHARE: float = 0.35
 ## Middle to point, in screen units unless the map is very far away.
 const STAR_REACH: float = 8.0
@@ -310,6 +318,7 @@ const COMBAT_SPACING_SPEED_FRACTION: float = 0.5
 ## Men who fight keep this much more between them than men who walk, and a blade
 ## strikes this much farther, so that both sides can be told apart.
 const COMBAT_ROOM: float = 24.0
+const COMBAT_VIEW := Vector2(1.0, 0.75)
 ## Beyond its range a weapon still reaches this far.
 const REACH_MARGIN: float = 8.0
 const NAVIGATION_POINT_TOLERANCE: float = 4.0
@@ -740,10 +749,36 @@ func _draw() -> void:
 	if PerfProbe.on: PerfProbe.add(&"unit.draw", _pp)
 
 
-## A formation's rings show membership. Reserve the space over
-## helmets for wounds and recent hits. Singles and pairs retain full detail.
+## A formation's rings show membership. The space over helmets is for wounds.
+## Singles and pairs retain full detail.
+func wants_health_bar() -> bool:
+	return current_state != State.DEAD and (is_given_target or (is_selected and not in_selected_formation) or hp < max_hp)
+
+
 func _health_bar_shown() -> bool:
-	return current_state != State.DEAD and ((is_selected and not in_selected_formation) or _health_feedback_remaining > 0.0 or hp < max_hp)
+	return wants_health_bar() and not _bar_covered
+
+
+## Another bar has the place (BattleMarks).
+func set_bar_covered(covered: bool) -> void:
+	if covered != _bar_covered:
+		_bar_covered = covered
+		_refresh_health_bar()
+
+
+func is_bar_covered() -> bool:
+	return _bar_covered
+
+
+## In the world, where the bar is or would be.
+func bar_rect() -> Rect2:
+	var width: float = float(UNIT_SIZES.get(unit_type, 10.0)) * 2.3
+	return Rect2(get_visual_position() + Vector2(-width * 0.5, _health_bar_y), Vector2(width, HEALTH_BAR_HEIGHT))
+
+
+## The top of the bar, from the figure's feet.
+func bar_top() -> float:
+	return _health_bar_y - 1.0
 
 
 func _refresh_health_bar() -> void:
@@ -756,23 +791,29 @@ func _refresh_health_bar() -> void:
 		_health_bar.queue_redraw()
 
 
+## The color says whose it is, on men and buildings alike. Your own turns
+## to gold when Save hurt would send him home.
+static func health_color(owner_id: int, share: float) -> Color:
+	if owner_id != 0:
+		return Color("f0563c")
+	return Color("86d66e") if share > RED_HEALTH_SHARE else Color("ffd257")
+
+
 func _draw_health_bar() -> void:
 	if not hero_name.is_empty():
 		_draw_star()
 	if not _health_bar_shown():
 		return
 	var hp_ratio: float = hp / max_hp if max_hp > 0 else 0.0
-	# A wound that is no longer fresh dims, and a healed bar fades.
+	# A wound that is no longer fresh dims.
 	var bar_width: float = float(UNIT_SIZES.get(unit_type, 10.0)) * 2.3
-	var bar_height: float = 3.0
+	var bar_height: float = HEALTH_BAR_HEIGHT
 	var bar_y: float = _health_bar_y
 	var bar_alpha: float = 1.0
-	if (not is_selected or (in_selected_formation and hp >= max_hp)) and hp_ratio > RED_HEALTH_SHARE:
-		bar_alpha = clampf(_health_feedback_remaining / 0.5, 0.0, 1.0) if hp >= max_hp else lerpf(0.62, 1.0, clampf(_health_feedback_remaining / 0.5, 0.0, 1.0))
+	if not is_selected and not is_given_target and hp_ratio > RED_HEALTH_SHARE:
+		bar_alpha = lerpf(0.75, 1.0, clampf(_health_feedback_remaining / 0.5, 0.0, 1.0))
 	_health_bar.draw_rect(Rect2(-bar_width / 2.0 - 1.0, bar_y - 1.0, bar_width + 2.0, bar_height + 2.0), Color("293235", bar_alpha))
-	var hp_color := Color("9fd08a") if hp_ratio > 0.6 else Color("e6cf7a") if hp_ratio > RED_HEALTH_SHARE else Color("e5846a")
-	if player_owner != 0:
-		hp_color = Color("e8e5db") if hp_ratio > RED_HEALTH_SHARE else Color("e5846a")
+	var hp_color: Color = health_color(player_owner, hp_ratio)
 	_health_bar.draw_rect(Rect2(-bar_width / 2.0, bar_y, bar_width * hp_ratio, bar_height), Color(hp_color, bar_alpha))
 
 
@@ -1450,7 +1491,7 @@ func _is_held_up(distance: float, delta: float) -> bool:
 	_auto_attack_timer = 0.3
 	if _approach_stalled < APPROACH_GIVE_UP_SECONDS and UnitBattleSense.has_room(self, attack_target):
 		return false
-	var other: UnitBase = UnitAutoTargeting.best_unit(self, _get_auto_unit_acquisition_radius(maxf(vision_radius, strike_reach())))
+	var other: UnitBase = UnitAutoTargeting.best_unit(self, _get_auto_unit_acquisition_radius(maxf(vision_radius, strike_reach())), false, _who_to_follow())
 	if other == null or other == attack_target:
 		return false
 	command_attack(other, false, false)
@@ -1623,7 +1664,7 @@ func _try_auto_attack() -> void:
 	var building_radius: float = 0.0 if passes_walls else maxf(search_radius * 0.5, attack_range + WALL_REACH)
 	var buildings_first: bool = bool(UnitData.UNITS.get(unit_type, {}).get("auto_target_buildings_first", false))
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
-	var target: Node2D = UnitAutoTargeting.find_target(self, search_radius, building_radius, buildings_first, _who_to_follow())
+	var target: Node2D = UnitAutoTargeting.find_target(self, search_radius, building_radius, buildings_first, _who_to_follow(), UnitBattleSense.may_raze.bind(self) if UnitBattleSense.keeps_post(self) else Callable())
 	if PerfProbe.on: PerfProbe.add(&"unit.state.autotarget", _pp)
 	var aimed: BuildingBase = UnitBattleSense.aimed_at(self, search_radius) if not target is UnitBase else null
 	if target is UnitBase:
@@ -1653,7 +1694,7 @@ func _take_down(building: BuildingBase) -> void:
 
 ## Leaves out the enemies too far from the place it guards.
 func _who_to_follow() -> Callable:
-	return UnitBattleSense.may_follow.bind(self) if _post.is_finite() else Callable()
+	return UnitBattleSense.may_follow.bind(self) if _post.is_finite() or UnitBattleSense.keeps_post(self) else Callable()
 
 
 func _get_auto_unit_acquisition_radius(default_radius: float) -> float:
@@ -1731,8 +1772,10 @@ func _should_abandon_auto_chase(target: Node2D, delta: float) -> bool:
 	_auto_chase_elapsed += delta
 	if _auto_chase_elapsed >= AUTO_CHASE_MAX_SECONDS:
 		return true
+	if target is UnitBase and not UnitBattleSense.may_follow(target, self):
+		return true
 	if target is UnitBase and _post.is_finite():
-		return not UnitBattleSense.may_follow(target, self)
+		return false
 	return (not target is BuildingBase and _auto_engagement_origin.distance_to(target.global_position) > _get_auto_chase_leash())
 
 
@@ -2226,7 +2269,8 @@ func _update_friendly_separation(movement_direction: Vector2 = Vector2.ZERO) -> 
 	# 18 is the largest current role radius (Siege); exact role checks follow.
 	var own_size: float = UNIT_SIZES.get(unit_type, 12.0)
 	var own_position: Vector2 = global_position
-	var room: float = 8.0 + (COMBAT_ROOM if current_state == State.ATTACKING and movement_direction.is_zero_approx() and unit_type != UnitData.UnitType.VILLAGER else 0.0)
+	var fights: bool = current_state == State.ATTACKING and attack_building_target == null and unit_type != UnitData.UnitType.VILLAGER
+	var room: float = 8.0 + (COMBAT_ROOM if fights else 0.0)
 	var neighborhood: float = maxf(FRIENDLY_SEPARATION_RADIUS, own_size + 18.0 + room)
 	if navigating: neighborhood += NAVIGATION_CROWDED_WAYPOINT_RADIUS
 	for node in get_nearby_units(neighborhood):
@@ -2236,7 +2280,8 @@ func _update_friendly_separation(movement_direction: Vector2 = Vector2.ZERO) -> 
 		if not is_instance_valid(other) or other.current_state == State.DEAD:
 			continue
 		var offset: Vector2 = own_position - other.global_position
-		var dist: float = offset.length()
+		# Figures are taller than wide: one behind the other hides more of him.
+		var dist: float = (offset * COMBAT_VIEW).length() if fights and other.player_owner == player_owner else offset.length()
 		var desired_spacing: float = own_size + UNIT_SIZES.get(other.unit_type, 12.0) + room
 		var separation_radius: float = maxf(FRIENDLY_SEPARATION_RADIUS, desired_spacing)
 		# Reuse the throttled neighborhood scan for crowded waypoint handling.

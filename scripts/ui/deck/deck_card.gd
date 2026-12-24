@@ -101,9 +101,8 @@ var badge_warn: bool = false: set = _set_badge_warn
 ## On a TEXT card, in the place of the prices: "12 s". On a CARD, a line under
 ## picture and prices: "3 upgrades".
 var need: String = "": set = _set_need
-## On a WIDE card: a purchase failed because of this stock, or it runs to zero.
+## On a WIDE card: a purchase failed because of this stock.
 var short: bool = false: set = _set_short
-var falling: bool = false: set = _set_falling
 ## A small gold dot: something here stands idle.
 var dot: bool = false: set = _set_dot
 ## It came with the last age: a soft mint glow, on a PAD a small mint dot.
@@ -574,12 +573,6 @@ func _set_short(value: bool) -> void:
 		queue_redraw()
 
 
-func _set_falling(value: bool) -> void:
-	if value != falling:
-		falling = value
-		queue_redraw()
-
-
 func _set_dot(value: bool) -> void:
 	if value != dot:
 		dot = value
@@ -874,9 +867,6 @@ func _draw_wide(ink: Color, art: Color, light: bool) -> void:
 	# A wide number makes room for the plus in the corner.
 	var amount := Rect2(left, 5, column.size.x - (8.0 if plus else 0.0), 21)
 	_draw_text(caption, amount, LACK if short and not light else ink, 19)
-	if falling:
-		var tip := Vector2(minf(amount.end.x, amount.get_center().x + _text_width(caption, 19) * 0.5 + 6.0), 20)
-		draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-4, -6), tip + Vector2(4, -6)]), LACK)
 	var soft: Color = ink if light or look == Look.GREY else KingdomTheme.MUTED
 	var second := Rect2(left, 27, column.size.x, 16)
 	if crew < 0:

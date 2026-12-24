@@ -340,19 +340,19 @@ func _running() -> void:
 	await wait(0.6)
 	expect(guide()._moment == "" and guide().is_guiding(), "it is told twice")
 
-	# The arrows of a town, for one who has finished the guided start.
+	# Badly beaten under a town, for one who has finished the guided start.
 	guide()._end()
 	guide()._told.clear()
 	GameManager.lessons_left.assign([GuidedStart.FLEE])
 	var town: BuildingBase = main._player_buildings[1].filter(func(entry: BuildingBase) -> bool: return entry.building_type == B.TOWN_CENTER)[0]
 	for man: UnitBase in men:
 		man.max_hp *= 4  # They outlive the test under its arrows.
-		man.hp = man.max_hp - 5
+		man.hp = man.max_hp * 0.45
 		man.position = town.global_position + Vector2(-30 * men.find(man), 110)
 		man.command_stop()
 	await look_at_place(town.global_position + Vector2(-60, 200))
 	await wait(0.5)
-	expect(line().begins_with("Arrows hit them. Pull down on"), "under the arrows of a town: %s" % line())
+	expect(line().begins_with("Losing a fight? Pull down on"), "under the arrows of a town: %s" % line())
 	expect(GuidedStart.FLEE not in GameManager.lessons_left, "it would come again in the next match")
 	await wait(0.4)
 	tap(LessonPlate.BUTTON)

@@ -78,18 +78,12 @@ func refresh(snapshot: Dictionary) -> void:
 	hurt.visible = wanted
 	# Not inert: a bar that has just turned red is saved before the next refresh.
 	hurt.look = DeckCard.Look.GREY if army["hurt"] == 0 else DeckCard.Look.NORMAL
-	# Riders rest after a charge: the ring fills until they can again.
-	var rested: float = army.get("charge", -1.0)
-	cards[&"army:cavalry"].ring = rested if rested < 1.0 else -1.0
 	hurt.badge = str(army["hurt"]) if army["hurt"] > 0 else ""
 
 
-## "20" when a tap takes all 20, "6/20" when it takes the 6 in view, "" when it
-## takes nobody and only says where they are.
-static func share(taken: int, all: int) -> String:
-	if taken == 0:
-		return ""
-	return str(all) if taken == all else "%d/%d" % [taken, all]
+## How many a tap takes, "" when it takes nobody and only says where they are.
+static func share(taken: int) -> String:
+	return "" if taken == 0 else str(taken)
 
 
 ## The men this button picked are out of view: a tap on it leads to them.
@@ -118,7 +112,7 @@ func get_bounds() -> Array[Rect2]:
 func _refresh_type(card: DeckCard, numbers: Dictionary, sees: bool) -> void:
 	# Dead or gone: the tile stays, so nothing moves under the thumb.
 	card.visible = _kept and card.icon != null
-	card.badge = share(numbers["picked"] if sees else numbers["would"], numbers["have"])
+	card.badge = share(numbers["picked"] if sees else numbers["would"])
 	card.look = DeckCard.Look.GREY if numbers["have"] == 0 else (DeckCard.Look.PICKED if numbers["picked"] > 0 else DeckCard.Look.UNPICKED)
 	set_eye(card, sees)
 	# With the eye it leads to them when the finger lifts: a drag from it sends
