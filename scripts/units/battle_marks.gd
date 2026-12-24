@@ -62,6 +62,9 @@ func note_order(order: TapRules.Order, target: Node2D) -> void:
 	if men.is_empty() or order == TapRules.Order.NONE:
 		return
 	var enemy: Node2D = target if is_instance_valid(target) and (target is UnitBase or target is BuildingBase) and target.player_owner != 0 else null
+	# Siege never goes for a man (UnitBattleSense.send_at): its building wears the mark.
+	if enemy is UnitBase and men.all(func(id: int) -> bool: return (instance_from_id(id) as UnitBase).unit_type == UnitData.UnitType.SIEGE):
+		enemy = UnitBattleSense.building_beside(enemy, instance_from_id(men[0]))
 	if order == TapRules.Order.MARCH and enemy == null and main.game_map.selection_mgr.seen_name != "":
 		enemy = _aimed_at(men)
 	if order != TapRules.Order.NEXT:

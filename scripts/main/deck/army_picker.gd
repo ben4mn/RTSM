@@ -301,8 +301,7 @@ func hurt(who: Dictionary) -> Array:
 
 
 ## What the pads draw from: {all, would: how many a tap on Army takes, hurt,
-## whole: those are picked, types {type: {have, picked, would, split: only some of
-## those it takes are picked}}}
+## whole: those are picked, types {type: {have, picked, would, whole}}}
 func numbers(who: Dictionary, picked: Array[Node2D]) -> Dictionary:
 	var have: Dictionary[int, int] = _count_types(who["all"])
 	var in_hand: Dictionary = {}
@@ -314,7 +313,7 @@ func numbers(who: Dictionary, picked: Array[Node2D]) -> Dictionary:
 	for type: int in TYPES:
 		var men: Array = tapped(who, type)["men"]
 		var known: int = men.filter(func(unit: UnitBase) -> bool: return in_hand.has(unit)).size()
-		types[type] = {"have": have[type], "would": men.size(), "picked": held[type], "split": known > 0 and known < men.size()}
+		types[type] = {"have": have[type], "would": men.size(), "picked": held[type], "whole": known > 0 and known == men.size()}
 	var taken: Array = tapped(who)["men"]
 	return {"all": who["all"].size(), "would": taken.size(), "picked": in_hand.size(), "hurt": hurt(who).size(), "types": types,
 		"whole": not taken.is_empty() and taken.all(func(unit: UnitBase) -> bool: return in_hand.has(unit))}

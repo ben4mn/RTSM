@@ -107,15 +107,20 @@ func _siege_keeps_to_buildings() -> void:
 	expect(man.attack_target == foe and ram.attack_building_target == barracks, "Siege leaves its building for a man")
 	# Alone and sent at a man it takes the building beside him.
 	ram.command_stop()
+	remove([man])
+	var eyes: UnitBase = place(T.SCOUT, 0, _field + Vector2(-100, 90))
+	await wait(0.7)
 	await _ready_with([ram])
 	_tap(foe.get_visual_position() + Vector2(0, -10))
 	expect(ram.attack_building_target == barracks and line() == "Siege takes the Barracks.", "alone it does something else: '%s'" % line())
+	expect(_marked() == [barracks], "the mark stands on %s" % [_marked()])
 	_raze(barracks)
 	await _ready_with([ram])
 	ram.command_stop()
 	_tap(foe.get_visual_position() + Vector2(0, -10))
 	expect(ram.current_state == S.MOVING and line() == "Siege only hits buildings. It goes there.", "without a building it says '%s'" % line())
-	remove([ram, man, foe])
+	expect(_marked().is_empty(), "the man wears the mark although Siege does not hit him")
+	remove([ram, foe, eyes])
 
 
 func _no_hopeless_chase() -> void:
@@ -282,6 +287,10 @@ func _a_job_is_a_job() -> void:
 
 
 # --- Helpers ---
+
+func _marked() -> Array:
+	return map.get_node("BattleMarks").given_targets()
+
 
 func _tap(place_of: Vector2) -> void:
 	_sel._sent_spot = Vector2.INF

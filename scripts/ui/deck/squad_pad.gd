@@ -113,7 +113,7 @@ func _refresh_type(card: DeckCard, numbers: Dictionary, sees: bool) -> void:
 	# Dead or gone: the tile stays, so nothing moves under the thumb.
 	card.visible = _kept and card.icon != null
 	card.badge = share(numbers["would"])
-	card.look = DeckCard.Look.GREY if numbers["have"] == 0 else (DeckCard.Look.PICKED if numbers["picked"] > 0 and not numbers.get("split", false) else DeckCard.Look.UNPICKED)
+	card.look = DeckCard.Look.GREY if numbers["have"] == 0 else (DeckCard.Look.PICKED if numbers["picked"] > 0 and numbers.get("whole", true) else DeckCard.Look.UNPICKED)
 	set_eye(card, sees)
 
 

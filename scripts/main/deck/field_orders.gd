@@ -537,11 +537,15 @@ func armed_enemies() -> Array[UnitBase]:
 
 
 ## A man of theirs, but no Scout, or a building of theirs, also one that is only
-## remembered, in the free part of the screen.
+## remembered, stands where a finger can reach it.
 func is_enemy_seen() -> bool:
-	var look: LookRules = (orders.handlers[&"pad"] as PadOrders).look
 	for enemy: UnitBase in main.game_map.get_visible_enemy_units_for_player(0):
-		if is_instance_valid(enemy) and enemy.current_state != UnitBase.State.DEAD and enemy.unit_type != UnitData.UnitType.SCOUT and look.is_seen(enemy.global_position):
+		if is_instance_valid(enemy) and enemy.current_state != UnitBase.State.DEAD and enemy.unit_type != UnitData.UnitType.SCOUT and _is_in_reach(enemy.global_position):
 			return true
-	return main.game_map.fog_memory.buildings.values().any(func(record: Dictionary) -> bool:
-		return int(record.owner) != 0 and look.is_seen(Vector2(record.x, record.y)))
+	return main.game_map._ensure_fog_memory().buildings.values().any(func(record: Dictionary) -> bool:
+		var footprint: Vector2i = BuildingData.get_building_stats(int(record.type)).get("footprint", Vector2i.ONE)
+		return int(record.owner) != 0 and _is_in_reach(main.game_map.tile_to_world_float(Vector2(record.tile) + Vector2(footprint - Vector2i.ONE) * 0.5)))
+
+
+func _is_in_reach(place: Vector2) -> bool:
+	return orders.is_in_view(place) and not deck.owns_point(main.get_viewport().get_canvas_transform() * place)
