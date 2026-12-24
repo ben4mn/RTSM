@@ -54,6 +54,29 @@ func hide_ghost() -> void:
 		_end_preview()
 
 
+## A faint picture of a building at its place, on its ground.
+static func shadow(type: int, at: Vector2i, map: Node2D) -> Node2D:
+	var footprint: Vector2i = BuildSites.footprint_of(type)
+	var place := Node2D.new()
+	place.position = map.tile_to_world(at)
+	var ground := Line2D.new()
+	var half_x: Vector2 = (map.tile_to_world(at + Vector2i.RIGHT) - place.position) * 0.5
+	var half_y: Vector2 = (map.tile_to_world(at + Vector2i.DOWN) - place.position) * 0.5
+	var first: Vector2 = -half_x - half_y
+	ground.points = [first, first + half_x * 2.0 * footprint.x, first + half_x * 2.0 * footprint.x + half_y * 2.0 * footprint.y, first + half_y * 2.0 * footprint.y]
+	ground.closed = true
+	ground.width = 2.0
+	ground.default_color = FOOTPRINT_VALID
+	place.add_child(ground)
+	var art := Sprite2D.new()
+	art.texture = load(BuildingBase.get_sprite_texture_path(type, 0))
+	BuildingBase.configure_art_sprite(art, type, footprint)
+	art.position = BuildingBase.get_footprint_center_offset(footprint, map)
+	art.modulate.a = 0.55
+	place.add_child(art)
+	return place
+
+
 ## The finger moved to `point` (viewport units).
 func follow(point: Vector2) -> void:
 	_finger = point

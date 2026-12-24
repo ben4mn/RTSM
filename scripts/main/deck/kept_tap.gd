@@ -8,6 +8,10 @@ extends RefCounted
 const SECONDS := 20.0
 ## A second tap this soon after the first belongs to it.
 const SAME_TAP_MSEC := 400
+## How its entry on Undo ends. The button shows a clock instead.
+const WAITS := ", waiting"
+
+static var _made: int = 0
 
 ## The card it was, or &"" once it is over.
 var id: StringName
@@ -21,6 +25,7 @@ var _left: float = 0.0
 ## Asked besides the price.
 var _ready: Callable = Callable()
 var _tapped_at: int = Time.get_ticks_msec()
+var _number: int = 0
 
 
 ## With `seconds` INF, for the next age, it stays until it is paid or undone.
@@ -32,11 +37,18 @@ func _init(deck: ControlDeck, card: StringName, for_title: String, cost: Diction
 	_cost = cost.duplicate()
 	_left = seconds
 	_ready = ready
-	_deck.undo.push("%s, waiting" % title, INF, forget, _undo_key())
+	_made += 1
+	_number = _made
+	_deck.undo.push(title + WAITS, INF, forget, _undo_key())
 
 
 func is_same_tap() -> bool:
 	return Time.get_ticks_msec() - _tapped_at < SAME_TAP_MSEC
+
+
+## What it still lacks beyond `promised`, {} once it could be paid.
+func lacks(promised: Dictionary = {}) -> Dictionary:
+	return ResourceManager.get_missing_resources(0, _with(promised))
 
 
 ## The price fell while it waited.
@@ -95,4 +107,4 @@ func _with(promised: Dictionary) -> Dictionary:
 
 
 func _undo_key() -> StringName:
-	return StringName("kept:" + id)
+	return StringName("kept:%d" % _number)

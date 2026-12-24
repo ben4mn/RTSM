@@ -8,6 +8,9 @@ const REFRESH_SECONDS := 0.2
 ## This long before a refresh the handlers begin to look around.
 const PREPARE_SECONDS := 0.08
 const KEPT_MOST := 3
+## "That delays Age III." at most this often, and only for a delay that counts.
+const DELAY_MSEC := 15000
+const DELAY_SECONDS := 3.0
 
 var handlers: Dictionary[StringName, DeckHandler] = {}
 
@@ -19,8 +22,13 @@ var _elapsed: float = 0.0
 var _steps_done: int = 0
 var _ticking: bool = false
 var _ordering: bool = false
-## The taps that wait for their price, one for a card, the oldest first.
+## The taps that wait for their price, the oldest first: one for a card, but
+## each tap on a unit is one more.
 var _kept: Array[KeptTap] = []
+## The oldest of them and the stocks at the last look.
+var _oldest: KeptTap
+var _stocks: Dictionary = {}
+var _delay_told: int = -DELAY_MSEC
 
 
 func setup(main: Node2D, deck: ControlDeck) -> void:
@@ -71,7 +79,9 @@ func refresh() -> void:
 
 
 func _show() -> void:
-	_deck.refresh(build_snapshot())
+	var snapshot: Dictionary = build_snapshot()
+	_deck.refresh(snapshot)
+	_tell_delay(snapshot)
 
 
 ## X, Back and Escape: nothing in his hands any more. In a fight an open bar
@@ -95,7 +105,7 @@ func back() -> bool:
 ##   calm       X closes the bar and lets go of the picked with one tap
 ##   placing    a building is being placed by hand
 ##   online     this match is played over the network
-##   kept       the cards whose tap waits for its price
+##   kept       the cards whose tap waits for its price, once for each tap
 ##   holds      long presses are switched on in Settings
 ## Handlers add keys of their own, named after their area.
 func build_snapshot() -> Dictionary:
@@ -127,18 +137,55 @@ func is_in_view(place: Vector2) -> bool:
 
 
 ## A tap on `card` that came too early, before its price or before the building
-## is free: it is remembered, and the line says what is missing. For `seconds`, `with` and `ready` see KeptTap.
+## is free: it is remembered, and the line says what is missing, with what those
+## before it take. For `seconds`, `with` and `ready` see KeptTap.
 func keep_tap(card: StringName, title: String, cost: Dictionary, seconds: float = KeptTap.SECONDS, with: Dictionary = {}, ready: Callable = Callable()) -> void:
 	var missing: Dictionary = ResourceManager.get_missing_resources(0, cost)
 	(handlers[&"town"] as TownOrders).show_missing(missing)
-	if _waiting().size() >= KEPT_MOST and not is_kept(card):
-		_deck.say("%d taps wait already. Tap one again to drop it." % KEPT_MOST)
+	if _waiting().size() >= KEPT_MOST and (_adds_up(card) or not is_kept(card)):
+		_deck.say("%d wait already. Undo takes one back." % KEPT_MOST)
 		return
-	_forget(card)
+	if not _adds_up(card):
+		_forget(card)
+	var before: Dictionary = {}
+	for each: KeptTap in _kept:
+		each.promise(before)
 	_kept.append(KeptTap.new(_deck, card, title, cost, INF if _is_age(card) else seconds, with, ready))
 	if missing.is_empty():
 		return
-	_deck.say("%s: %s" % [title, DeckWords.more(missing)])
+	_deck.say("%s: %s" % [title, DeckWords.more(_kept[-1].lacks(before))])
+
+
+## Every tap on a unit is one unit, as when the money is there.
+static func _adds_up(card: StringName) -> bool:
+	return card == TrainOrders.SCOUT or TrainOrders.TYPES.has(card)
+
+
+## The buildings that wait at a place chosen by hand: [type, tile].
+func waiting_places() -> Array:
+	return _waiting().filter(func(each: KeptTap) -> bool: return each.args.has("tile")).map(func(each: KeptTap) -> Array: return [BuildBar.type_of(each.id), each.args["tile"]])
+
+
+## Somebody spent what the tap that waits longest still lacks.
+func _tell_delay(snapshot: Dictionary) -> void:
+	var before: Dictionary = _stocks
+	var oldest: KeptTap = _oldest
+	_stocks = snapshot["resources"].duplicate()
+	_oldest = null if _waiting().is_empty() else _kept[0]
+	if oldest == null or oldest != _oldest or Time.get_ticks_msec() - _delay_told < DELAY_MSEC:
+		return
+	var lacks: Dictionary = oldest.lacks()
+	if not lacks.keys().any(func(kind: String) -> bool: return _stocks[kind] < before[kind]):
+		return
+	var now: float = 0.0
+	var then: float = 0.0
+	for kind: String in lacks:
+		var pace: float = maxf(0.01, int(snapshot["workers"][kind]) * EconomyHints._pace(kind))
+		now = maxf(now, lacks[kind] / pace)
+		then = maxf(then, (lacks[kind] + _stocks[kind] - before[kind]) / pace)
+	if now - then >= DELAY_SECONDS:
+		_delay_told = Time.get_ticks_msec()
+		_deck.say("That delays %s." % (DeckWords.AGES[GameManager.get_player_age(0) + 1] if _is_age(oldest.id) else oldest.title))
 
 
 func is_kept(card: StringName) -> bool:
@@ -158,9 +205,12 @@ func _forget(card: StringName) -> void:
 
 
 ## A tap on a card that waits takes it back; true when that is all it did. One
-## whose price is there is bought by this tap, whatever waits before it.
+## whose price is there is bought by this tap, whatever waits before it. On a
+## unit it is one more.
 func _takes_back(card: StringName) -> bool:
 	var order: StringName = _deck.order_of(card)
+	if _adds_up(order):
+		return false
 	for each: KeptTap in _waiting():
 		if each.id == order:
 			if each.is_due():

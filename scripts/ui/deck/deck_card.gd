@@ -40,10 +40,8 @@ const SECOND_TAP_MSEC := 1000
 const REACH := 6.0
 const TEXT_SIZE := 14
 const TEXT_MIN := 13
-## What the star takes from the line of the name, and the clock on a TEXT card
-## from the line under it.
+## What the star takes from the line of the name.
 const STAR_ROOM := 15.0
-const KEPT_ROOM := 17.0
 const PRICE_GAP := 1.0
 const SETTLE_MSEC := 250
 const PRICE_LINE := 13.5
@@ -59,6 +57,7 @@ const LENT := -2
 ## that has moved this far is dragging, so it no longer starts a repeat.
 const SLIDE := 12.0
 const POP_FROM := 0.5
+const DEAF_ALPHA := 0.5
 const POP_SECONDS := 0.35
 
 ## A real finger has touched this screen.
@@ -137,8 +136,12 @@ var hushed: bool = false: set = _set_hushed
 var loud: bool = false
 ## A thin gold edge: a good idea now, but no more than that.
 var wanted: bool = false: set = _set_wanted
-## A tap came too early and is carried out once its price is there.
-var kept: bool = false: set = _set_kept
+## So many taps came too early and are carried out once their price is there.
+var waits: int = 0: set = _set_waits
+var kept: bool:
+	get: return waits > 0
+## Words that did not fit when it was last drawn, for tests.
+var cut: Array[String] = []
 ## On a WIDE card: only its picture, in a circle.
 var is_small: bool = false: set = _set_small
 ## Called with this card once its picture and words are drawn, for a mark only
@@ -158,6 +161,7 @@ var _leading: bool = false
 var _repeats: int = 0
 var _next_repeat: int = 0
 var _ignore_until: int = 0
+var _waking: Tween
 var _seen_since: int = 0
 var _tapped_at: int = -SECOND_TAP_MSEC
 var _fill: float = 0.0
@@ -263,9 +267,17 @@ func end_loan(lifts: bool) -> void:
 
 
 ## Deaf for a moment: a bar that opens under a finger must not take the tail
-## of the same tap.
+## of the same tap. One that is deaf so long that he could wonder looks like it.
 func ignore_presses(msec: int) -> void:
 	_ignore_until = Time.get_ticks_msec() + msec
+	if _waking != null:
+		_waking.kill()
+		_waking = null
+	self_modulate.a = 1.0
+	if msec >= ControlDeck.LEAVE_MSEC and is_inside_tree():
+		self_modulate.a = DEAF_ALPHA
+		_waking = create_tween().set_ignore_time_scale().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		_waking.tween_property(self, "self_modulate:a", 1.0, 0.0).set_delay(msec / 1000.0)
 
 
 ## It means something else now: a finger on its way down did not mean that. In a
@@ -274,6 +286,11 @@ func turned() -> void:
 	if is_settled():
 		cancel_press()
 		ignore_presses(ControlDeck.LEAVE_MSEC)
+
+
+## The number in its corner: a unit that waits counts as those in the queue do.
+func shown_badge() -> String:
+	return str(int(badge) + waits) if kept and hold == Hold.REPEAT and leads_to == null else badge
 
 
 ## The player has seen it here for a while.
@@ -670,9 +687,9 @@ func _set_small(value: bool) -> void:
 		queue_redraw()
 
 
-func _set_kept(value: bool) -> void:
-	if value != kept:
-		kept = value
+func _set_waits(value: int) -> void:
+	if value != waits:
+		waits = value
 		queue_redraw()
 
 
@@ -687,6 +704,7 @@ func _set_inert(value: bool) -> void:
 # --- Drawing ---
 
 func _draw() -> void:
+	cut.clear()
 	if look == Look.EMPTY:
 		_draw_empty()
 		return
@@ -767,23 +785,24 @@ func _draw() -> void:
 		# so the corner of the number is free.
 		_draw_star(Vector2(size.x - 8.0 if plus and layout == Layout.CARD else 8.0, 9.0), 0.75)
 	if kept:
-		# With words at the foot the room is beside the picture.
-		_draw_clock(Vector2(9, size.y - 10) if layout not in [Layout.TALL, Layout.TEXT] and need.is_empty() else Vector2(10, 24), ink, light)
+		# Over the corner where there are only words; with words at the foot beside the picture.
+		_draw_clock(Vector2(size.x - 3, 1) if layout == Layout.TEXT else (Vector2(9, size.y - 10) if layout != Layout.TALL and need.is_empty() else Vector2(10, 24)), ink, light)
 	if draw_extra.is_valid():
 		draw_extra.call(self)
-	if layout != Layout.PAD and not badge.is_empty():
-		var width: float = maxf(16.0, _text_width(badge, TEXT_MIN) + 8.0)
+	var number: String = shown_badge()
+	if layout != Layout.PAD and not number.is_empty():
+		var width: float = maxf(16.0, _text_width(number, TEXT_MIN) + 8.0)
 		var pill := StyleBoxFlat.new()
 		# "+3": so many wait for you, in the gold of "do this now".
-		var calls: bool = badge.begins_with("+") and not hushed
+		var calls: bool = number.begins_with("+") and not hushed
 		pill.bg_color = KingdomTheme.INK if light else (KingdomTheme.GOLD if calls else KingdomTheme.PARCHMENT)
 		pill.border_color = KingdomTheme.INK
 		pill.set_border_width_all(1)
 		pill.set_corner_radius_all(8)
 		var place := Rect2(size.x - width + 4, -5, width, 16)
 		draw_style_box(pill, place)
-		_draw_text(badge, place, KingdomTheme.PARCHMENT if light else KingdomTheme.PAPER_INK, TEXT_MIN)
-	if plus and layout != Layout.CARD:
+		_draw_text(number, place, KingdomTheme.PARCHMENT if light else KingdomTheme.PAPER_INK, TEXT_MIN)
+	if plus and layout != Layout.CARD and not kept:
 		_draw_plus(Vector2(size.x - 8, 8), KingdomTheme.INK if light else MINT)
 	var news: bool = fresh and layout == Layout.PAD
 	if (dot or news) and not hushed:
@@ -925,19 +944,24 @@ func _draw_tall(ink: Color, art: Color, light: bool) -> void:
 	_draw_picture(icon, room, art)
 
 
-## Three lines: name, what it does, and the prices side by side or what is needed.
+## Name, what it does, and the prices or what is needed. Two prices stand below
+## each other where the card is high enough: side by side they are too small to read.
 func _draw_words(ink: Color, light: bool) -> void:
 	const LINE := 14.0
 	var name_left: float = STAR_ROOM if star else 3.0
 	_draw_text(caption, Rect2(name_left, 1, size.x - (14.0 if plus else 3.0) - name_left, LINE), ink)
-	var note_left: float = KEPT_ROOM if kept else 3.0
-	_draw_text(note, Rect2(note_left, 1.0 + LINE, size.x - 3.0 - note_left, LINE), ink if light or look == Look.GREY else MINT)
+	_draw_text(note, Rect2(3, 1.0 + LINE, size.x - 6.0, LINE), ink if light or look == Look.GREY else MINT)
 	var foot := Rect2(3, 1.0 + LINE * 2.0, size.x - 6.0, size.y - 2.0 - LINE * 2.0)
 	if not need.is_empty():
 		_draw_text(need, foot.grow_individual(0, 0, 0, -3.0 if progress >= 0.0 else 0.0), ink, TEXT_MIN)
 		return
 	var prices: Array = ["food", "wood", "gold"].filter(func(kind: String) -> bool: return int(cost.get(kind, 0)) > 0)
 	var widths: Array = prices.map(func(kind: String) -> float: return 11.0 + _text_width(str(int(cost[kind])), TEXT_MIN))
+	if prices.size() > 1 and foot.size.y >= PRICE_LINE * prices.size() - 1.0:
+		var column: float = widths.max()
+		for index: int in prices.size():
+			_draw_price(prices[index], str(int(cost[prices[index]])), Rect2((size.x - column) * 0.5, foot.position.y + index * foot.size.y / prices.size(), column, foot.size.y / prices.size()), ink, light)
+		return
 	var width: float = widths.reduce(func(sum: float, each: float) -> float: return sum + each, 4.0 * (prices.size() - 1))
 	var squeeze: float = minf(1.0, (size.x - 3.0) / maxf(1.0, width))
 	draw_set_transform(Vector2((size.x - width * squeeze) * 0.5, 0), 0.0, Vector2(squeeze, 1.0))
@@ -996,6 +1020,8 @@ func _draw_text(text: String, area: Rect2, color: Color, text_size: int = TEXT_S
 		text_size -= 1
 		width = _text_width(text, text_size)
 	var squeeze: float = clampf(area.size.x / maxf(1.0, width), 0.8, 1.0)
+	if width * squeeze > area.size.x + 0.5:
+		cut.append(text)
 	draw_set_transform(Vector2(area.position.x, _baseline(area, text_size)), 0.0, Vector2(squeeze, 1.0))
 	draw_string(FACE, Vector2.ZERO, text, HORIZONTAL_ALIGNMENT_CENTER, area.size.x / squeeze, text_size, color)
 	draw_set_transform(Vector2.ZERO)

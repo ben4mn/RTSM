@@ -34,6 +34,8 @@ const DRAG_FIRST := "Drag it onto the map"
 const DESERTED_SECONDS := 8.0
 
 var sites: BuildSites
+var waiting: Node2D
+var _shown_waiting: Array = []
 var ghost: BuildDrag
 var _news := NewCards.new(_ages())
 
@@ -69,6 +71,10 @@ func ready() -> void:
 	sites = BuildSites.new(main)
 	ghost = BuildDrag.new(sites)
 	main.game_map.add_child(ghost)
+	waiting = Node2D.new()
+	waiting.name = "WaitingPlaces"
+	waiting.z_index = BuildDrag.LAYER
+	main.game_map.add_child(waiting)
 	deck.bar_changed.connect(_on_bar_changed)
 	if main.ext != null:
 		main.ext.register_save(SECTION, _capture, func(_saved: Dictionary, _codec: RefCounted) -> void: pass, _restore)
@@ -104,6 +110,7 @@ func tick() -> void:
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
 	snapshot["build"] = {"news": _news.is_waiting()}
+	_show_waiting()
 	if deck.bar_name != &"build":
 		return
 	var now: int = Time.get_ticks_msec()
@@ -119,6 +126,19 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	for entry: Array in BuildBar.CARDS:
 		states[entry[0]] = _state(entry[0], entry[2], snapshot, free, coming.get(entry[2], 0))
 	snapshot["build"].merge({"cards": states, "line": _line if not _line.is_empty() else _hint(free)})
+
+
+## What was placed by hand and waits for its price stands there as a shadow.
+func _show_waiting() -> void:
+	var places: Array = orders.waiting_places()
+	if places == _shown_waiting:
+		return
+	_shown_waiting = places
+	for old: Node in waiting.get_children():
+		waiting.remove_child(old)
+		old.queue_free()
+	for place: Array in places:
+		waiting.add_child(BuildDrag.shadow(place[0], place[1], main.game_map))
 
 
 # --- What the cards say ---

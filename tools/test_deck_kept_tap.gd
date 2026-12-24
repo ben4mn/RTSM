@@ -15,6 +15,7 @@ func run_cases() -> void:
 	for worker: Villager in own_villagers():
 		worker.command_stop()
 	await _warrior_waits()
+	await _each_tap_counts()
 	await _undo_keeps_its_place()
 	await _several_wait_in_order()
 	await _barracks_waits()
@@ -28,6 +29,8 @@ func run_cases() -> void:
 	await _undo_of_a_waiting_upgrade()
 	await _age_waits()
 	await _age_holds_up_nobody()
+	await _spending_delays_the_age()
+	await _waiting_place_is_seen()
 	await _cards_that_come_are_deaf()
 	await _meet_while_they_run()
 	await _place_of_undo()
@@ -73,18 +76,79 @@ func _warrior_waits() -> void:
 	await _open(&"train")
 	tap(&"train:infantry")
 	tap(&"train:infantry")
-	expect(line().begins_with("Warrior: 20 more food"), "the line: %s" % line())
-	expect(card(&"train:infantry").kept and undo_label() == "Warrior, waiting", "no mark or no Undo: %s" % undo_label())
+	expect(line().begins_with("Warrior: 70 more food"), "the line: %s" % line())
+	expect(card(&"train:infantry").waits == 2 and card(&"train:infantry").shown_badge() == "2" and undo_label() == "Warrior, waiting", "no mark or no Undo: %s" % undo_label())
+	expect(card(&"undo:last").kept and card(&"undo:last").note == "Warrior", "Undo shows %s" % card(&"undo:last").note)
 	deck.close_bar()
 	_bank(130, 100, 0)
 	await wait(0.5)
-	expect(_queue(barracks) == 1, "two early taps trained %d" % _queue(barracks))
+	expect(_queue(barracks) == 2, "two early taps trained %d" % _queue(barracks))
 	expect(undo_label() == "Warrior", "Undo names %s" % undo_label())
 	_bank(500, 500, 0)
 	await wait(0.5)
-	expect(_queue(barracks) == 1, "one tap became an automatic purchase")
+	expect(_queue(barracks) == 2, "a tap became an automatic purchase")
+	main._on_cancel_queue_requested(barracks, 0)
 	main._on_cancel_queue_requested(barracks, 0)
 	deck.undo.clear()
+
+
+## Each tap on a unit is one, however fast, up to the places there are. Undo
+## takes them back one by one.
+func _each_tap_counts() -> void:
+	_bank(0, 0, 0)
+	await _open(&"train")
+	for turn: int in 4:
+		tap(&"train:villager")
+	expect(card(&"train:villager").waits == 3 and "Undo" in line(), "four taps: %d wait, %s" % [card(&"train:villager").waits, line()])
+	for left: int in [2, 1, 0]:
+		await wait(0.5)
+		tap(&"undo:last")
+		await wait(0.25)
+		expect(card(&"train:villager").waits == left, "Undo leaves %d of %d" % [card(&"train:villager").waits, left])
+	deck.close_bar()
+
+
+## Who spends what a waiting age lacks hears it, once in a while, and not when it
+## makes no difference.
+func _spending_delays_the_age() -> void:
+	tc.clear_research()
+	GameManager.players[0]["age"] = 1
+	_bank(0, 0, 0)
+	await _open(&"upgrades")
+	tap(&"upgrades:age:raiders")
+	_bank(120, 200, 0)
+	_orders._delay_told = -DeckOrders.DELAY_MSEC
+	deck.close_bar()
+	deck.say("", 0.0)
+	await wait(0.4)
+	ResourceManager.try_spend(0, {"wood": 30})
+	await wait(0.4)
+	expect(not "delays" in line(), "wood is not what it lacks: %s" % line())
+	await _open(&"train")
+	tap(&"train:villager")
+	await wait(0.3)
+	expect(line() == "That delays Age II.", "nobody says what the Villager costs: %s" % line())
+	deck.say("", 0.0)
+	tap(&"train:villager")
+	await wait(0.3)
+	expect(not "delays" in line(), "it is said twice")
+	deck.close_bar()
+	deck.undo.clear()
+	while _queue(tc) > 0:
+		main._on_cancel_queue_requested(tc, 0)
+
+
+## A place chosen by hand is seen on the map until it is paid.
+func _waiting_place_is_seen() -> void:
+	var build: BuildOrders = _orders.handlers[&"build"]
+	var tile: Vector2i = build.sites.near_home(B.BARRACKS)
+	_orders.keep_tap(&"build:town_center", "Town Center", {"gold": 9000}, KeptTap.SECONDS, {"tile": tile, "crew": []})
+	_orders.refresh()
+	expect(build.waiting.get_child_count() == 1 and build.waiting.get_child(0).position.is_equal_approx(map.tile_to_world(tile)), "no ghost where it will stand")
+	deck.undo.pop()
+	_orders.refresh()
+	await frames(2)
+	expect(build.waiting.get_child_count() == 0, "the ghost stays")
 
 
 ## What was tapped before is bought behind what was done since: Undo goes on
@@ -126,8 +190,9 @@ func _several_wait_in_order() -> void:
 	expect(_queue(barracks) == 1 and _queue(tc) == 0 and card(&"train:villager").kept, "the first one is not first")
 	_bank(0, 0, 0)
 	await wait(0.5)
-	tap(&"train:villager")
-	expect(not card(&"train:villager").kept and line() == "Villager no longer waits", "a second tap does not take it back: %s" % line())
+	tap(&"undo:last")
+	await wait(0.25)
+	expect(not card(&"train:villager").kept, "Undo does not take it back: %s" % undo_label())
 	_bank(500, 500, 0)
 	await wait(0.5)
 	expect(_queue(tc) == 0, "a tap taken back was carried out")
@@ -396,7 +461,7 @@ func _age_holds_up_nobody() -> void:
 	expect(card(&"train:villager").kept, "the later one was paid first: %s, %s, queue %d, Warrior waits %s" % [line(), ResourceManager.get_all_resources(0), _queue(tc), _orders.is_kept(&"train:infantry")])
 	before = _queue(tc)
 	tap(&"train:villager")
-	expect(_queue(tc) == before + 1 and not card(&"train:villager").kept, "a second tap with the money there: %s" % line())
+	expect(_queue(tc) == before + 1 and card(&"train:villager").kept, "a second tap with the money there: %s" % line())
 	deck.undo.clear()
 	deck.close_bar()
 
@@ -416,7 +481,9 @@ func _cards_that_come_are_deaf() -> void:
 	for id: StringName in UpgradeOrders.LINES:
 		tap(id)
 	expect(ResourceManager.get_all_resources(0) == before, "a tap meant for the map bought something: %s" % line())
+	expect(card(FARMS).self_modulate.a < 1.0, "a card that is deaf looks as if it listens")
 	await wait(0.8)
+	expect(card(FARMS).self_modulate.a == 1.0, "a card that listens looks as if it were deaf")
 	tap(FARMS)
 	expect(ResourceManager.get_all_resources(0) != before, "Farms stays deaf: %s" % line())
 	deck.close_bar()
