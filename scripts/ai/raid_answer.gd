@@ -37,7 +37,7 @@ const MILITIA_RADIUS: float = 360.0
 const MILITIA_MIN_HP_SHARE: float = 0.6
 const MILITIA_QUIT_HP_SHARE: float = 0.35
 ## Soldiers at home hold at the Town Center while the raiders are this much stronger.
-const HOLD_RATIO: float = 1.8
+const HOLD_RATIO: float = 1.2
 const BEHIND_RADIUS: float = 260.0
 
 var ai: AIController

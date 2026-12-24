@@ -203,7 +203,7 @@ func _check_momentum() -> void:
 	expect(not momentum.is_recovering(), "a save without it starts fresh")
 	momentum.restore(saved)
 	expect(momentum.is_recovering(), "a save remembers the rest")
-	own.append_array(rival_units([INF_, INF_, INF_, INF_, INF_]))
+	own.append_array(rival_units([INF_, INF_, INF_, INF_, INF_, INF_]))
 	await step(0.3)
 	momentum.tick()
 	expect(not momentum.is_recovering(), "with an army again the rest is over")
