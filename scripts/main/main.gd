@@ -22,6 +22,7 @@ var ext: RefCounted = MATCH_EXTENSIONS.new()
 var deck_orders: DeckOrders = null
 ## Where new soldiers go ("Meet" in the Train bar).
 var rally_mode: RallyMode
+var worker_split: WorkerSplit
 var _network_worker_undo: Dictionary = {}
 var _network_worker_undo_until: int = 0
 var _last_network_worker_undo_result: int = 0
@@ -1569,7 +1570,8 @@ func _on_resource_deposited(_resource_type: String, amount: int, player_id: int 
 
 func _auto_assign_new_villager(villager: UnitBase) -> void:
 	# A purchase can empty the wood bank without changing long-term labor
-	# needs. Assign only the newborn; preserve every existing player order.
+	# needs. Assign only the newborn; preserve every existing player order and
+	# the split the player made (WorkerSplit).
 	var counts: Dictionary = {"food": 0, "wood": 0, "gold": 0}
 	var total_workers: int = 1
 	for unit: Node in _player_units[villager.player_owner]:
@@ -1581,16 +1583,19 @@ func _auto_assign_new_villager(villager: UnitBase) -> void:
 			Villager.GatherType.WOOD: counts["wood"] += 1
 			Villager.GatherType.GOLD: counts["gold"] += 1
 	var weights: Dictionary = SkirmishData.get_new_worker_weights(GameManager.get_player_age(villager.player_owner))
+	var wanted: Dictionary = worker_split.wanted(villager.player_owner) if worker_split != null else {}
 	var priority: Array[String] = ["food", "wood", "gold"]
 	var ranks: Dictionary = {"food": 0, "wood": 1, "gold": 2}
 	priority.sort_custom(func(a: String, b: String) -> bool:
-		var deficit_a: float = float(weights[a]) * total_workers - int(counts[a])
-		var deficit_b: float = float(weights[b]) * total_workers - int(counts[b])
+		var deficit_a: float = float(weights[a]) * total_workers + int(wanted.get(a, 0)) - int(counts[a])
+		var deficit_b: float = float(weights[b]) * total_workers + int(wanted.get(b, 0)) - int(counts[b])
 		return int(ranks[a]) < int(ranks[b]) if is_equal_approx(deficit_a, deficit_b) else deficit_a > deficit_b
 	)
 	for res_type in priority:
 		var node: Node2D = game_map.get_nearest_reachable_resource_node(res_type, villager.global_position, villager.player_owner, {}, villager)
 		if node != null and bool(villager.call("command_gather", node)):
+			if worker_split != null:
+				worker_split.look()
 			return
 
 
@@ -2449,6 +2454,7 @@ func _register_match_extensions() -> void:
 	UnitAbilities.install(self)
 	UnitBattleSense.install(self)
 	ShrineBonus.install(self)
+	WorkerSplit.install(self)
 	ResearchPips.install(self)  # HUD pass: world progress ring over researching buildings
 	FarmPlots.install(self)  # Round 2 E: finite Farms, reseed, auto-reseed
 	EmergencyLevy.install(self)
