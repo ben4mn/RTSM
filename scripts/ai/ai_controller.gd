@@ -2783,31 +2783,14 @@ func _herd_sheep_with_scout(scout: UnitBase) -> bool:
 		return false
 	var target: WildlifeNode = _sheep_sweep_target.get_ref() as WildlifeNode if _sheep_sweep_target != null else null
 	if target == null or not is_instance_valid(target) or target.owner_id >= 0 or not target.is_alive():
-		target = _find_sweep_sheep(director, scout)
+		var enemy_base: Vector2 = _tile_to_world(_get_symmetric_enemy_spawn_tile()) if map_generator else Vector2(INF, INF)
+		target = director.nearest_stray(scout, _base_position, enemy_base, SHEEP_SWEEP_RADIUS_TILES)
 		_sheep_sweep_target = weakref(target) if target != null else null
 	if target == null:
 		return false
 	if scout.current_state == UnitBase.State.IDLE or scout.move_target.distance_to(target.global_position) > 48.0:
 		scout.command_move(target.global_position)
 	return true
-
-
-func _find_sweep_sheep(director: WildlifeDirector, scout: UnitBase) -> WildlifeNode:
-	var enemy_base: Vector2 = _tile_to_world(_get_symmetric_enemy_spawn_tile()) if map_generator else Vector2(INF, INF)
-	var best: WildlifeNode = null
-	var best_distance: float = INF
-	for node: WildlifeNode in director.get_nodes(WildlifeData.SHEEP):
-		if node.owner_id >= 0 or not node.is_alive() or not game_map.is_resource_target_visible_to_player(node, player_id):
-			continue
-		var from_home: float = WildlifeData.tile_distance(node.global_position, _base_position)
-		# Only our own side of the map: never a race into the rival's pasture.
-		if from_home > SHEEP_SWEEP_RADIUS_TILES or node.global_position.distance_to(enemy_base) < node.global_position.distance_to(_base_position):
-			continue
-		var distance: float = scout.global_position.distance_to(node.global_position)
-		if distance < best_distance:
-			best_distance = distance
-			best = node
-	return best
 
 
 func _is_sacred_timing_ready() -> bool:
