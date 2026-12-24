@@ -168,16 +168,22 @@ func _test_one_signal_one_mark() -> void:
 	tap(&"army:archer")
 	expect(heard[0] == 2, "the same pick again was told")
 	_selection.selection_changed.disconnect(count)
-	# The rings answer an order, not a tap that ordered nothing.
+	# One ring where the order went answers it, not a tap that ordered nothing.
+	VFX.mark_headless = true
 	await wait(0.6)
-	expect(_marks.get("_left") <= 0.0, "the rings of an old order stay")
+	expect(_order_rings() == 0, "the ring of an old order stays")
 	tap_at(_spot)
-	expect(_marks.get("_left") > 0.0 and _marks.get("_units").size() == 3, "an order draws no rings")
+	expect(_order_rings() == 1 and _marks.get("_left") <= 0.0, "an order has %d rings" % _order_rings())
 	await wait(0.6)
 	_selection.deselect_all()
 	tap_at(_spot)
-	expect(_marks.get("_left") <= 0.0, "a tap with nobody picked draws rings")
+	expect(_order_rings() == 0 and _marks.get("_left") <= 0.0, "a tap with nobody picked draws a ring")
+	VFX.mark_headless = false
 	_away(men)
+
+
+func _order_rings() -> int:
+	return get_tree().current_scene.get_children().filter(func(node: Node) -> bool: return node is VFX.OrderMarker and not node.is_queued_for_deletion()).size()
 
 
 ## Twelve men sent to one place stand on twelve places, all of them to be reached.
