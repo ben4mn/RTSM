@@ -356,7 +356,7 @@ func _get_visible_economic_threats() -> Array[UnitBase]:
 			# Neither damage upgrades nor a worker's attacking state invalidate
 			# visibility. Read them now, even between queries in the same frame.
 			if not is_instance_valid(enemy) or enemy.player_owner == player_owner or enemy.current_state == State.DEAD or enemy.damage <= 0.0: continue
-			if enemy is Villager and enemy.current_state != State.ATTACKING: continue
+			if not WorkFinder.is_danger(enemy): continue
 			threats.append(enemy)
 		return threats
 	var candidates: Array[UnitBase] = []
@@ -1373,7 +1373,7 @@ func _get_visible_recovery_threats() -> Array[Node2D]:
 		var unit := node as UnitBase
 		if unit.player_owner == player_owner or unit.current_state == State.DEAD or unit.damage <= 0.0:
 			continue
-		if unit is Villager and unit.current_state != State.ATTACKING:
+		if not WorkFinder.is_danger(unit):
 			continue
 		threats.append(unit)
 	for node: Node in get_tree().get_nodes_in_group("buildings"):

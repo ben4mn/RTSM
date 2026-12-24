@@ -59,9 +59,9 @@ const NATURAL_RESOURCE_BUDGETS: Dictionary = {"food": 4800, "wood": 14000, "gold
 const HOME_TREE_WOOD: int = 120
 const POCKET_TREE_WOOD: int = 70
 const OPENING_BERRY_STOCK: int = 105
-# House and Barracks stand (opening.gd): the bank pays the first four Villagers or
+# House and Barracks stand (opening.gd): the bank pays the first six Villagers or
 # Warriors, in any mix, and a Resource Camp or Farm beside them.
-const STARTING_RESOURCES: Dictionary = {"food": 200, "wood": 150, "gold": 100}
+const STARTING_RESOURCES: Dictionary = {"food": 300, "wood": 150, "gold": 100}
 ## So many of the starting villagers cut wood, the others start on the home flock.
 const STARTING_WOODCUTTERS: int = 3
 ## The fixtures in tools/test_* place their own houses, barracks and soldiers. For

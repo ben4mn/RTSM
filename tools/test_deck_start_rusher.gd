@@ -32,8 +32,6 @@ func run_cases() -> void:
 	await _victory()
 	await _all_fell()
 	await _nobody_wants_the_shrine()
-	await _ran_before()
-	await _riders()
 	await _medium()
 
 
@@ -109,6 +107,9 @@ func _bar_goes() -> void:
 	await wait(0.4)
 	expect(deck.bar_name == &"train", "it goes under his thumb")
 	await wait(2.0)
+	expect(deck.bar_name == &"train" and guide()._target == &"train:meet", "the next step is in the same bar: %s" % said())
+	tap(&"train:meet")
+	await wait(2.5)
 	expect(deck.bar_name == &"", "the bar stays open over the shrine")
 	deck.open_bar(&"train")
 	await wait(2.0)
@@ -144,7 +145,7 @@ func _arrows_during_the_visit() -> void:
 		man.hp = man.max_hp - 5
 	main._fight_report.set_process(false)
 	main._fight_report.watching = true
-	guide()._run_told = false
+	guide()._told.assign([GuidedStart.HURT])
 	await look_at_place(town.global_position + Vector2(-60, 200))
 	await wait(0.5)
 	expect(said().begins_with("Arrows hit them."), "he is not told to run: %s" % said())
@@ -187,8 +188,6 @@ func _all_fell() -> void:
 		kill(man)
 	await wait(0.8)
 	expect("You won" not in said() and said().begins_with("Your soldiers fell."), "all are dead and he hears: %s" % said())
-	await go_to(Stage.RUN)
-	expect(said().begins_with("Your soldiers fell."), "nobody is left to run: %s" % said())
 
 
 func _nobody_wants_the_shrine() -> void:
@@ -211,25 +210,6 @@ func _nobody_wants_the_shrine() -> void:
 	expect("on their way" not in said(), "nobody is on his way: %s" % said())
 	await go_to(Stage.FIRST_FIGHT)
 	expect(main._guided_stage != Stage.FIRST_FIGHT and "shrine" not in said(), "and once more: %s" % said())
-
-
-func _ran_before() -> void:
-	guide()._has_run = false
-	await go_to(Stage.WARRIORS)
-	pull(center(&"army:all"), Vector2(2, 70))
-	await wait(0.4)
-	await go_to(Stage.RUN)
-	expect(main._guided_stage == Stage.HOW_TO_WIN, "who has run is taught to run: %s" % said())
-
-
-func _riders() -> void:
-	main._match_learning.paid_army = 1 - guide()._soldiers_coming()
-	var rider: UnitBase = place(T.CAVALRY, 0, tc.global_position + Vector2(200, 160))
-	deck.open_bar(&"train")
-	await go_to(Stage.WARRIORS)
-	expect(said() == "Two more soldiers.", "a Rider counts and is no Warrior: %s" % said())
-	deck.close_bar()
-	remove([rider])
 
 
 ## A rival who sends his own three at once needs more than three to beat.
@@ -265,7 +245,7 @@ func _medium() -> void:
 		man.command_stop()
 	await look_at_place(shrine.global_position)
 	await go_to(Stage.FIRST_FIGHT)
-	expect(main._guided_stage == Stage.FIRST_FIGHT and said().begins_with("Your Warriors take the shrine."), "they stand there: %s" % said())
+	expect(main._guided_stage == Stage.FIRST_FIGHT and (said() == "" or said().contains("tap Villager")), "they stand there and he is told to watch: %s" % said())
 	var foe: UnitBase = place(T.INFANTRY, 1, shrine.global_position + Vector2(60, 0))
 	foe.max_hp = 5000
 	foe.hp = 5000

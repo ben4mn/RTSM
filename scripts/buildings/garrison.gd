@@ -610,11 +610,7 @@ static func _armed_enemy_near(building: BuildingBase, radius_tiles: float) -> bo
 	if map == null or not map.has_method("get_visible_enemy_units_for_player"):
 		return false
 	for enemy: UnitBase in map.call("get_visible_enemy_units_for_player", building.player_owner):
-		if not is_instance_valid(enemy) or enemy.current_state == UnitBase.State.DEAD or enemy.damage <= 0.0:
-			continue
-		if enemy is Villager and enemy.current_state != UnitBase.State.ATTACKING:
-			continue
-		if tile_distance(building, enemy.global_position) <= radius_tiles:
+		if is_instance_valid(enemy) and WorkFinder.is_danger(enemy) and tile_distance(building, enemy.global_position) <= radius_tiles:
 			return true
 	return false
 

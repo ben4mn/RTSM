@@ -17,6 +17,10 @@ func _ready() -> void:
 						for loads: int in 8:
 							_check_mix({"idle": idle, "food": food, "wood": wood, "gold": gold, "build": builders, "moving": builders, "recovering": builders}, loads)
 	_expect(_checked > 6000, "only %d mixes were checked" % _checked)
+	var crowd: Array[Dictionary] = [_one("gold", false, 5.0), _one("gold", false, 6.0)]
+	for index: int in 5:
+		crowd.append(_one("food", true, 50.0))
+	_expect(crowd[WorkerMoves.donor(crowd, "wood")]["job"] == "food", "gold has the fewest and gives one up")
 	var near: Array[Dictionary] = [_one("idle", false, 90.0), _one("idle", true, 5.0), _one("idle", false, 40.0)]
 	_expect(WorkerMoves.donor(near, "wood") == 2, "the nearest idle one without a load goes")
 	if _failures.is_empty():
@@ -48,7 +52,8 @@ func _check_mix(counts: Dictionary, loads: int) -> void:
 			if chosen >= 0:
 				var most: int = givers.map(func(job: String) -> int: return counts[job]).max()
 				_expect(counts[workers[chosen]["job"]] == most, said + ": not from the largest job")
-				_expect(not workers[chosen]["heavy"], said + ": a loaded one went although another was free")
+				var free: bool = workers.any(func(one: Dictionary) -> bool: return one["job"] in givers and counts[one["job"]] == most and not one["heavy"])
+				_expect(not workers[chosen]["heavy"] or not free, said + ": a loaded one went although another was free")
 
 
 func _one(job: String, heavy: bool, distance: float) -> Dictionary:

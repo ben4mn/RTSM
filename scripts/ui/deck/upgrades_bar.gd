@@ -121,7 +121,7 @@ func _refresh_age(age: Dictionary) -> void:
 	card.accessibility_name = "%s: %s" % [age["name"], age["brings"]]
 	if _with_plans:
 		var blocked: bool = age["need"] != "" and not running
-		card.apply({"cost": {}, "missing": {}, "need": "", "progress": -1.0, "note": age["need"] if blocked else _fitting(age["brings"], card.size.x - 6.0),
+		card.apply({"cost": {}, "missing": {}, "need": "", "progress": -1.0, "note": age["need"] if blocked else fitting(age["brings"], card.size.x - 6.0),
 			"look": DeckCard.Look.GREY if blocked else DeckCard.Look.NORMAL})
 		return
 	card.apply({"cost": {} if running else age["cost"], "missing": age["missing"], "need": "Ready in %d s" % age["left"] if running else age["need"],
@@ -129,7 +129,7 @@ func _refresh_age(age: Dictionary) -> void:
 
 
 ## "Archers, Riders, 9 upgrades", without its end where that would be cut.
-static func _fitting(brings: String, room: float) -> String:
+static func fitting(brings: String, room: float) -> String:
 	while ", " in brings and DeckCard._text_width(brings, DeckCard.TEXT_MIN) * 0.8 > room:
 		brings = brings.left(brings.rfind(", "))
 	return brings

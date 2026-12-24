@@ -11,6 +11,8 @@ const BARRACKS: Vector2i = Vector2i(4, -6)
 const GUARDS: Array[Vector2i] = [Vector2i(5, 0), Vector2i(7, 1), Vector2i(6, 2)]
 ## Two ways to the shrines that differ by less than this are equally long.
 const SAME_WAY: float = 96.0
+## Half the ground around a shrine that is known: the corners of the largest screen lie inside.
+const SHRINE_LOOK := Vector2(620, 480)
 
 static func set_up(main: Node, player_id: int, spawn: Vector2i) -> void:
 	var town_center: BuildingBase = _build(main, BuildingData.BuildingType.TOWN_CENTER, player_id, spawn)
@@ -53,6 +55,21 @@ static func nearest_shrine(game_map: Node2D) -> Node2D:
 	return best
 
 
+## The ground around the shrines is known from the start, with what grows there,
+## so the first look at one shows a place and not the dark.
+static func show_shrines(game_map: Node2D) -> void:
+	for shrine: Node2D in game_map.shrines:
+		for y: int in MapData.MAP_HEIGHT:
+			for x: int in MapData.MAP_WIDTH:
+				var tile := Vector2i(x, y)
+				if (((game_map.tile_to_world(tile) - shrine.global_position) / SHRINE_LOOK).length_squared()) > 1.0:
+					continue
+				game_map.fog_of_war.remember_explored(tile)
+				var source: Variant = game_map.resource_nodes.get(tile)
+				if is_instance_valid(source) and not source is WildlifeNode and not NetworkSession.is_client():
+					game_map._ensure_fog_memory().observe_resource(source)
+
+
 ## The offset as the town at `spawn` sees it.
 static func turned(offset: Vector2i, spawn: Vector2i) -> Vector2i:
 	return Vector2i(offset.y, offset.x) if spawn.x > spawn.y else offset
@@ -81,3 +98,15 @@ static func _send_to_work(main: Node, villagers: Array) -> void:
 		var node: Node2D = main.game_map.get_nearest_resource_node("food" if villager in shepherds else "wood", villager.global_position, villager.player_owner, villager)
 		if node != null:
 			villager.command_gather(node)
+	if not SkirmishData.town_only:
+		_load(shepherds, "food")
+		_load(villagers.filter(func(villager: Villager) -> bool: return villager not in shepherds), "wood")
+
+
+## They stand at different points of their work: the first loads come home one
+## by one, not all in the same second with nothing in between.
+static func _load(crew: Array, kind: String) -> void:
+	for index: int in crew.size():
+		var villager: Villager = crew[index]
+		if villager.carried_resource_type == kind:
+			villager.carried_amount = villager.carry_capacity * index / maxi(1, crew.size() - 1)

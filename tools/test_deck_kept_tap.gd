@@ -359,11 +359,9 @@ func _place_of_skip() -> void:
 	map.selection_mgr.select_single(soldier)
 	soldier.command_stop()
 	main._guided_opening_active = true
-	main._guided_stage = GuidedStart.Stage.WARRIORS
-	for house: BuildingBase in _own(B.HOUSE):
-		main._player_buildings[0].erase(house)
-		house.free()
-	deck.open_bar(&"build")
+	main._guided_stage = GuidedStart.Stage.VILLAGERS
+	main.deck_orders.handlers[&"start"]._villagers_goal = own_villagers().size() + 3
+	deck.open_bar(&"train")
 	await wait(0.8)
 	expect(card(LessonPlate.BUTTON).is_visible_in_tree(), "no lesson")
 	var order: int = soldier.get_command_generation()
