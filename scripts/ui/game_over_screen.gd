@@ -17,6 +17,14 @@ const FRONT_HEIGHT := 296.0
 ## Over the picture the card is a narrow one at the left edge, under the sky.
 const SIDE_WIDTH := 344.0
 const SLIDE := 36.0
+## Where the people begin in each picture, as a share of its width. On a phone
+## the card would stand on their heads: while it slides in, the view moves
+## closer until they are beside it.
+const PEOPLE_FROM: Dictionary[String, float] = {"victory_blue": 0.42, "victory_red": 0.42, "victory_green": 0.475, "defeat": 0.345}
+const CLOSEST := 1.55
+const CLOSER_SECONDS := 1.6
+## What stays where it is meanwhile: the left edge, at their feet.
+const CLOSER_FROM := Vector2(0.0, 0.87)
 const HARDEST := 2
 const DIFFICULTY_NAMES: Array[String] = ["Easy", "Medium", "Hard"]
 signal restart_requested()
@@ -248,6 +256,7 @@ func _fit_beside_picture(safe: Rect2, viewport_size: Vector2) -> void:
 	panel.offset_top = corner.y + result_label.get_combined_minimum_size().y + (2.0 if tight else 8.0) - viewport_size.y * 0.5
 	panel.offset_bottom = panel.offset_top
 	result_label.show()
+	_fit_picture(corner.x + width if tight else 0.0, viewport_size)
 
 
 ## Takes the word out of the card, or puts it back on top. The buttons follow:
@@ -263,6 +272,15 @@ func _place_title(in_sky: bool) -> bool:
 	if picture != null:
 		(get_node("Background") as ColorRect).color.a = 0.0 if in_sky else 0.62
 	return in_sky
+
+
+## `card_end`: where the card ends that stands in front of the people.
+func _fit_picture(card_end: float, viewport_size: Vector2) -> void:
+	var behind: TextureRect = get_node("Picture")
+	var width: float = maxf(viewport_size.x, viewport_size.y * picture.get_size().aspect())
+	var people: float = (viewport_size.x - width) * 0.5 + width * PEOPLE_FROM.get(picture.resource_path.get_file().get_basename(), 1.0)
+	behind.pivot_offset = viewport_size * CLOSER_FROM
+	behind.scale = Vector2.ONE * clampf(card_end / people, 1.0, CLOSEST)
 
 
 func _show_picture() -> void:
@@ -599,6 +617,8 @@ func _animate_in(guard_msec: int) -> void:
 			var there: float = panel.get(side)
 			panel.set(side, there - SLIDE)
 			tween.tween_property(panel, side, there, RESULT_FADE_MSEC / 1000.0)
+		var behind: TextureRect = get_node("Picture")
+		tween.tween_property(behind, "scale", behind.scale, CLOSER_SECONDS).from(Vector2.ONE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 func _configure_actions(can_rematch: bool, can_go_harder: bool) -> void:

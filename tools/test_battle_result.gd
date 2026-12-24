@@ -70,7 +70,7 @@ func _run() -> void:
 	root.get_node("NetworkSession").online = false
 	_screen.free()
 	# Over the picture of a clip the card is narrow and leaves most of it free.
-	for clip: String in ["victory_blue", "defeat"]:
+	for clip: String in ["victory_blue", "victory_red", "victory_green", "defeat"]:
 		_screen = load("res://scenes/ui/game_over_screen.tscn").instantiate()
 		_screen.picture = load("res://assets/ui/cinema/%s.webp" % clip)
 		root.add_child(_screen)
@@ -154,6 +154,16 @@ func _check_picture(safe: Rect2, logical: Vector2) -> void:
 	_expect(safe.grow(0.5).encloses(title) and title.end.y <= panel.position.y, "the word is not in the sky above the card")
 	_expect(panel.end.x <= logical.x * 0.54, "the card covers the middle of the picture: %s" % panel)
 	_expect(panel.get_area() + title.get_area() < logical.x * logical.y * 0.45, "too little of the picture is left")
+	# On a phone the people stand beside the card, and the picture still fills the screen.
+	var behind: TextureRect = _screen.get_node("Picture")
+	var drawn: Vector2 = behind.texture.get_size() * maxf(logical.x / behind.texture.get_width(), logical.y / behind.texture.get_height())
+	var share: float = _screen.PEOPLE_FROM[behind.texture.resource_path.get_file().get_basename()]
+	var people: Vector2 = behind.get_global_transform() * Vector2((logical.x - drawn.x) * 0.5 + drawn.x * share, 0.0)
+	_expect(behind.get_global_rect().grow(0.5).encloses(Rect2(Vector2.ZERO, logical)), "the picture leaves an edge free")
+	if safe.size.y < 400.0:
+		_expect(people.x >= panel.end.x - logical.x * 0.02, "the card stands on the people: %.0f, card to %.0f" % [people.x, panel.end.x])
+	else:
+		_expect(behind.scale == Vector2.ONE, "closer without a need")
 
 
 func _cell(row: int, column: int) -> Label:
