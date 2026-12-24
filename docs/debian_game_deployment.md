@@ -9,6 +9,7 @@ Public rough preview: https://game.4mn.org. The owner authorized public deployme
 - Active relative symlink: `/home/ben/aoem/site/current`.
 - Origin smoke endpoint: `http://127.0.0.1:3062/` on Debian, bound to loopback.
 - Containers: `aoem-game`, `aoem-game-tunnel` and `aoem-playtest-diagnostics`, all restart automatically.
+- What a player did in a match: `ssh debian 'docker exec aoem-playtest-diagnostics tar -C /data -cf - .'` gives one `latest.json` for each visit, and `python3 tools/playtest_diary.py <latest.json>` prints its diary (from beta.43 on): every card, every finger on the map, what the game said and how both sides stood.
 - Private report storage: `/home/ben/aoem/diagnostics-data`, outside the static releases, mode `0700`, owned by collector UID/GID `10001:10001`.
 - Isolated Compose network: `10.33.0.0/24`, selected after checking existing Docker networks and host routes; the server's automatic pools are exhausted.
 - Tunnel: `aoem-game`, UUID `a81df93e-953f-4e38-9e7f-a5d208f1af1d`.

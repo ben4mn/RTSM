@@ -6,6 +6,8 @@ extends Control
 ## It never covers the map: only its panels take touches.
 
 signal bar_changed(name: StringName)
+## A card or the small map was touched, whatever becomes of it.
+signal routed(id: StringName, args: Dictionary)
 
 const OPEN_GUARD_MSEC := 200
 ## How long X is deaf after a bar that went by itself: it lets go of people then.
@@ -436,6 +438,7 @@ func _route(id: StringName, args: Dictionary) -> void:
 			# With this a handler can tell a drop on another card from a lost finger.
 			args["kind"] = &"drag_cancel"
 			args["over_deck"] = true
+	routed.emit(id, args)
 	for bar: StringName in _openers:
 		if _openers[bar] == id:
 			if args["kind"] == &"tap":

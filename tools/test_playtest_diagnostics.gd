@@ -74,6 +74,12 @@ func _run() -> void:
 	for index: int in range(100):
 		diagnostics.record_event("custom_%d" % index)
 	_expect(diagnostics.get_report()["counters"].size() <= 64, "event-kind counters must have a fixed bound")
+	for index: int in range(5000):
+		diagnostics.write_diary("%d.5 card army:all" % index)
+	diagnostics.write_diary("person@example.test")
+	var pages: Array = diagnostics.get_report()["diary"]
+	_expect(pages.size() == 100 and pages.all(func(page: String) -> bool: return page.length() <= 390), "the diary needs a fixed bound")
+	_expect(str(pages[-1]).ends_with("4999.5 card army:all; [redacted]"), "the newest entry must be kept and be safe")
 	var serialized: String = JSON.stringify(diagnostics.get_report())
 	var decoded: Variant = JSON.parse_string(serialized)
 	_expect(decoded is Dictionary and decoded["events"].size() == 600, "diagnostic report must round-trip as JSON")

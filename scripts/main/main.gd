@@ -2437,6 +2437,7 @@ func _setup_hud() -> void:
 		deck_orders = DeckOrders.new()
 		add_child(deck_orders)
 		deck_orders.setup(self, hud.deck)
+		MatchDiary.install(self)
 
 
 
