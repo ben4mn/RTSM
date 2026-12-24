@@ -276,7 +276,7 @@ func _drive(units: Array, destinations: Array, maximum_seconds: float) -> Dictio
 		for unit: UnitBase in units:
 			var before: Vector2 = unit.position
 			unit._process(delta)
-			_expect(unit.position.distance_to(before) <= unit.speed * delta + 0.01, "movement respects speed without teleporting")
+			_expect(unit.position.distance_to(before) <= Marching.speed_of(unit) * delta + 0.01, "movement respects speed without teleporting")
 			for sample: int in range(17):
 				var phase: float = float(sample) / 16.0
 				_expect(map.call("is_tile_walkable", map.call("world_to_tile", before.lerp(unit.position, phase))), "unit center never crosses a solid building tile")
