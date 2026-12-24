@@ -41,6 +41,8 @@ parser.add_argument('--plan0', type=int, default=0, help='rival plan of seat 0: 
 parser.add_argument('--plan1', type=int, default=0, help='rival plan of seat 1')
 parser.add_argument('--age-plans', default='', help='two plans for Age II, "raiders,settlers"; with --swap-alternate they change seats too')
 parser.add_argument('--passive0', action='store_true', help='seat 0 does nothing')
+parser.add_argument('--wipe', default='', help='seconds at which seat 1 loses all its soldiers, "180,300"')
+parser.add_argument('--press', default='', help='Warriors of seat 0 that come for the town of seat 1, "100:5,150:8"')
 parser.add_argument('--swap-alternate', action='store_true', help='odd matches play the same kingdoms from swapped seats')
 args = parser.parse_args()
 civs = [name.strip() for name in args.civs.split(',') if name.strip()]
@@ -68,7 +70,7 @@ def run_match(index: int) -> dict:
     command = [godot, '--headless', '--fixed-fps', '60', '--path', str(ROOT), 'res://tools/probe_joy_match.tscn', '--',
                f'--seed={seed}', f'--difficulty={DIFFICULTIES[args.difficulty]}', f'--civ={CIVS[civ]}', f'--opp={CIVS[opp]}',
                f'--map={MAPS[map_name]}', f'--pop={args.pop}', f'--max-seconds={args.max_seconds}', f'--output={report}',
-               f'--swap={swap}', f'--plan0={args.plan0}', f'--plan1={args.plan1}', f'--passive0={int(args.passive0)}', f'--difficulty1={DIFFICULTIES[args.difficulty1] if args.difficulty1 else -1}']
+               f'--swap={swap}', f'--plan0={args.plan0}', f'--plan1={args.plan1}', f'--passive0={int(args.passive0)}', f'--wipe={args.wipe}', f'--press={args.press}', f'--difficulty1={DIFFICULTIES[args.difficulty1] if args.difficulty1 else -1}']
     if args.age_plans:
         plans = args.age_plans.split(',')[::-1 if swap else 1]
         command += [f'--age-plan0={plans[0]}', f'--age-plan1={plans[1]}']

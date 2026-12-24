@@ -13,7 +13,7 @@ const WAVE_TRACKER := preload("res://tools/attack_wave_tracker.gd")
 const SAMPLE_SECONDS: float = 60.0
 const FLOAT_SAMPLE_SECONDS: float = 5.0
 
-var options: Dictionary = {"seed": "100", "difficulty": "1", "civ": "0", "opp": "1", "map": "0", "pop": "100", "max-seconds": "1800", "output": "", "swap": "0", "difficulty1": "-1", "plan0": "0", "plan1": "0", "passive0": "0", "age-plan0": "", "age-plan1": ""}
+var options: Dictionary = {"seed": "100", "difficulty": "1", "civ": "0", "opp": "1", "map": "0", "pop": "100", "max-seconds": "1800", "output": "", "swap": "0", "difficulty1": "-1", "plan0": "0", "plan1": "0", "passive0": "0", "age-plan0": "", "age-plan1": "", "wipe": "", "press": ""}
 var match_scene: Node
 var bot: AIController
 var hooks: Node
@@ -22,6 +22,8 @@ var timeline: Array[Dictionary] = []
 var float_sum: Array[Dictionary] = [{}, {}]
 var float_peak: Array[int] = [0, 0]
 var float_samples: int = 0
+## Every five seconds [second, villagers and soldiers of seat 0, the same of seat 1].
+var growth: Array = []
 ## Every paid upgrade, with the soldiers alive at that moment.
 var research: Array[Dictionary] = []
 ## Raid squads sent out, per player.
@@ -105,7 +107,17 @@ func _run() -> void:
 	var flag_at: float = -1.0
 	var next_sample: float = SAMPLE_SECONDS
 	var next_float: float = FLOAT_SAMPLE_SECONDS
+	# `wipe=180,300`: all soldiers of seat 1 fall at these seconds. `press=100:5,150:8`:
+	# so many Warriors of seat 0 come out of nowhere for its town. Both with `passive0`.
+	var wipes: Array = Array(str(options["wipe"]).split(",", false))
+	var presses: Array = Array(str(options["press"]).split(",", false))
 	while GameManager.current_state == GameManager.GameState.PLAYING and GameManager.game_time < max_seconds:
+		if not wipes.is_empty() and GameManager.game_time >= float(wipes[0]):
+			wipes.pop_front()
+			for unit: UnitBase in match_scene.ai_controller._get_fighting_units():
+				unit.take_damage(unit.max_hp * 100.0)
+		if not presses.is_empty() and GameManager.game_time >= float(presses[0]):
+			_press(int(str(presses.pop_front()).get_slice(":", 1)))
 		if flag_at < 0.0 and match_scene.ai_controller._last_stand.is_offered():
 			flag_at = GameManager.game_time
 		if GameManager.game_time >= next_float:
@@ -139,7 +151,7 @@ func _run() -> void:
 		"length_seconds": snappedf(GameManager.game_time, 0.1), "wall_seconds": snappedf(wall_seconds, 0.1),
 		"speedup": snappedf(GameManager.game_time / maxf(0.001, wall_seconds), 0.1),
 		"first_combat_time": final.first_combat_time, "first_building_lost_time": final.first_building_lost_time,
-		"players": players, "timeline": timeline, "sacred_events": sacred_events, "sacred_final": final.get("sacred_site", {}),
+		"players": players, "timeline": timeline, "growth": growth, "sacred_events": sacred_events, "sacred_final": final.get("sacred_site", {}),
 		"events": hooks.events, "research": research, "waves": tracker.rows(), "shrine_arrivals": tracker.shrine_arrivals,
 		"plans": [int(options["plan0"]), int(options["plan1"])], "passive0": passive, "shrine_wood": shrine_wood, "last_charges": charges, "white_flag_time": snappedf(flag_at, 0.1),
 	}
@@ -153,6 +165,13 @@ func _run() -> void:
 	get_tree().quit()
 
 
+func _press(count: int) -> void:
+	var town: Vector2i = match_scene.game_map.map_generator.spawn_positions[1]
+	var ids: Array = hooks._cmd_spawn([], {"unit": "infantry", "count": count, "player": 0, "near": [town.x, town.y + 20]}).get("ids", [])
+	for id: int in ids:
+		(instance_from_id(id) as UnitBase).command_attack_move(match_scene.game_map.tile_to_world(town))
+
+
 func _note_research(player_id: int, _building: Node2D, research_id: String, _duration: float) -> void:
 	var army: Dictionary = {}
 	for unit: UnitBase in match_scene._player_units[player_id]:
@@ -163,6 +182,12 @@ func _note_research(player_id: int, _building: Node2D, research_id: String, _dur
 
 func _sample_float() -> void:
 	float_samples += 1
+	var row: Array = [int(GameManager.game_time)]
+	for player_id: int in [0, 1]:
+		var living: Array = match_scene._player_units[player_id].filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit.current_state != UnitBase.State.DEAD and unit.unit_type != UnitData.UnitType.SCOUT)
+		var villagers: int = living.filter(func(unit: UnitBase) -> bool: return unit is Villager).size()
+		row.append_array([villagers, living.size() - villagers])
+	growth.append(row)
 	for player_id: int in [0, 1]:
 		var banked: Dictionary = ResourceManager.get_all_resources(player_id)
 		var total: int = 0

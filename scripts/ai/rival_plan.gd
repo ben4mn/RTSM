@@ -14,16 +14,16 @@ const OPENINGS: Dictionary = {Id.WOLF: "feudal_pressure", Id.MASON: "two_tc_boom
 const NUMBERS: Dictionary = {
 	Id.WOLF: {
 		AIController.Difficulty.MEDIUM: {
-			"villagers_dark": 15, "villagers_feudal": 25, "villagers_castle": 5,
-			"feudal_at": 110.0, "castle_at": 310.0, "age_villagers": {2: 11, 3: 15},
+			"villagers_dark": 20, "villagers_feudal": 27, "villagers_castle": 3,
+			"feudal_at": 85.0, "castle_at": 275.0, "age_villagers": {2: 11, 3: 15},
 			"dark_barracks": 2, "dark_soldiers": 11, "soldiers": 34, "home_guard": 0,
 			"raid_from": 50.0, "raid_every": 70.0, "raid_size": [2, 3, 5],
 			"first_attack_at": 120.0, "first_wave": 6, "first_wave_most": 8, "later_wave": 9, "castle_wave": 16, "stall_seconds": 35.0,
 			"second_tc_delay": -1.0,
 		},
 		AIController.Difficulty.HARD: {
-			"villagers_dark": 16, "villagers_feudal": 28, "villagers_castle": 6,
-			"feudal_at": 85.0, "castle_at": 290.0, "age_villagers": {2: 12, 3: 17},
+			"villagers_dark": 20, "villagers_feudal": 30, "villagers_castle": 3,
+			"feudal_at": 54.0, "castle_at": 245.0, "age_villagers": {2: 10, 3: 17},
 			"dark_barracks": 2, "dark_soldiers": 13, "soldiers": 46, "home_guard": 0,
 			"raid_from": 25.0, "raid_every": 60.0, "raid_size": [3, 5, 6],
 			"first_attack_at": 95.0, "first_wave": 8, "first_wave_most": 12, "later_wave": 11, "castle_wave": 18, "stall_seconds": 30.0,
@@ -32,16 +32,16 @@ const NUMBERS: Dictionary = {
 	},
 	Id.MASON: {
 		AIController.Difficulty.MEDIUM: {
-			"villagers_dark": 15, "villagers_feudal": 27, "villagers_castle": 7,
-			"castle_at": 310.0, "age_villagers": {2: 11, 3: 18}, "age_soldiers": {2: 2, 3: 2},
+			"villagers_dark": 20, "villagers_feudal": 31, "villagers_castle": 4,
+			"feudal_at": 88.0, "castle_at": 275.0, "age_villagers": {2: 11, 3: 18}, "age_soldiers": {2: 2, 3: 2},
 			"army_from": 210.0, "guard_soldiers": 12, "late_guard": 20, "late_guard_from": 120.0, "strikes_from": 480.0,
 			"raid_from": 100.0, "raid_every": 100.0, "raid_size": [2, 3, 4],
 			"first_attack_at": 320.0, "centre_from": 320.0, "first_wave": 18, "first_wave_most": 24, "later_wave": 24, "castle_wave": 30,
 			"second_tc_delay": 0.0, "towers": 2, "siege": 4, "gold_more": 0.08,
 		},
 		AIController.Difficulty.HARD: {
-			"villagers_dark": 16, "villagers_feudal": 30, "villagers_castle": 8,
-			"castle_at": 285.0, "age_villagers": {2: 12, 3: 20}, "age_soldiers": {2: 2, 3: 2},
+			"villagers_dark": 20, "villagers_feudal": 36, "villagers_castle": 3,
+			"feudal_at": 56.0, "castle_at": 245.0, "age_villagers": {2: 10, 3: 20}, "age_soldiers": {2: 2, 3: 2},
 			"army_from": 190.0, "guard_soldiers": 13, "late_guard": 22, "late_guard_from": 110.0, "strikes_from": 420.0,
 			"raid_from": 25.0, "raid_every": 75.0, "raid_size": [3, 6, 6],
 			"first_attack_at": 290.0, "centre_from": 290.0, "first_wave": 20, "first_wave_most": 24, "later_wave": 28, "castle_wave": 34,

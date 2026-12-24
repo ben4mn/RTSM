@@ -69,6 +69,7 @@ var _raiders := RAIDERS.new(self)
 var _momentum := preload("res://scripts/ai/momentum.gd").new(self)
 var _judgement := preload("res://scripts/ai/judgement.gd").new(self)
 var _answer := preload("res://scripts/ai/answer.gd").new(self)
+var _growth := preload("res://scripts/ai/growth.gd").new(self)
 var _attack_wave_target_position: Vector2 = Vector2(-1, -1)
 var _attack_wave_target_ref: WeakRef = null
 var _attack_wave_best_distance: float = INF
@@ -616,6 +617,8 @@ func _on_ai_building_damaged(_current_hp: int, _maximum_hp: int, building: Build
 		return
 	_last_defense_threat_position = building.global_position
 	_last_defense_threat_time = _game_time
+	if _growth.active():
+		return
 	_pressure_memory = PRESSURE_MEMORY_SECONDS
 	_is_under_pressure = true
 
@@ -773,6 +776,10 @@ func _on_decision_tick() -> void:
 	# Update game phase
 	_update_ai_state()
 	_update_pressure_state()
+	if _growth.active():
+		# A named rival keeps its villagers and buildings going whatever happens;
+		# only the order changes while it is in danger.
+		soldiers_first = _growth.in_danger()
 	_is_under_pressure = _is_under_pressure or soldiers_first
 	_update_age_up_reserve()
 	if _feudal_reached_at < 0.0 and GameManager.get_player_age(player_id) >= 2:
@@ -780,7 +787,7 @@ func _on_decision_tick() -> void:
 	_prefer_town_centers = _compute_prefers_town_center_targets()
 
 	# Run decision tree in priority order
-	if soldiers_first:
+	if soldiers_first and not _growth.active():
 		_saving_for_age_up = false
 		_check_military_production()
 	else:
@@ -792,7 +799,7 @@ func _on_decision_tick() -> void:
 	var rebuilding: bool = not besieged and _check_rebuilding()
 	if not rebuilding and not besieged:
 		_check_house_need()
-		if not soldiers_first:
+		if not soldiers_first or _growth.active():
 			_check_building_construction()
 	_check_boar_hunt()  # Round 2 E: Hard lures, Medium hunts with four, Easy skips
 	# Construction transactions need an IDLE/GATHERING builder at synchronous
@@ -801,7 +808,7 @@ func _on_decision_tick() -> void:
 	_rebalance_gathering_villagers()
 	_assign_idle_villagers()
 	_check_repairs()  # Round 2 D1 (garrison.gd)
-	if not soldiers_first:
+	if not soldiers_first or _growth.active():
 		_check_military_production()
 	HIRE_HABITS.consider(self)
 	_check_research()
@@ -869,6 +876,10 @@ func _update_pressure_state() -> void:
 	if not threats.is_empty():
 		_last_defense_threat_position = _average_node_position(threats)
 		_last_defense_threat_time = _game_time
+	if _growth.active():
+		_growth.look_for_danger(threats)
+		_is_under_pressure = _growth.in_danger()
+		return
 
 	var own_strength: float = maxf(1.0, _evaluate_army_strength())
 	var pressure_now: bool = threats.size() >= 2 or enemy_pressure_strength > own_strength * 0.65
@@ -880,6 +891,9 @@ func _update_pressure_state() -> void:
 
 
 func _update_age_up_reserve() -> void:
+	if _growth.active():
+		_growth.update_saving()
+		return
 	_timed_age_up_reserve_active = false
 	# An economy hit is recovered with normal paid workers before optional ages.
 	if _needs_compact_worker_recovery():
@@ -960,7 +974,7 @@ func _check_villager_production() -> void:
 		# Sheltering villagers still count toward the workforce target.
 		if is_instance_valid(unit) and unit is Villager and (unit as UnitBase).current_state == UnitBase.State.GARRISONED:
 			queued_villagers += 1
-	if _should_pause_villager_production_for_age_up(villagers.size(), queued_villagers):
+	if not _growth.active() and _should_pause_villager_production_for_age_up(villagers.size(), queued_villagers):
 		return
 
 	if villagers.size() + queued_villagers >= target:
@@ -1312,9 +1326,8 @@ func _rebalance_gathering_villagers() -> void:
 		# Round 2 E: one donor per interval cannot steer forty workers; the
 		# interval shrinks as the workforce grows (never below 3 s).
 		var workforce_scale: float = maxf(1.0, float(_get_villagers().size()) / 8.0)
-		_next_economy_rebalance_time = _game_time + maxf(3.0, float(
-			ECONOMY_REBALANCE_INTERVALS.get(difficulty, 28.0)
-		) / workforce_scale)
+		var pause: float = maxf(3.0, float(ECONOMY_REBALANCE_INTERVALS.get(difficulty, 28.0)) / workforce_scale)
+		_next_economy_rebalance_time = _game_time + (_growth.rebalance_seconds(pause) if _growth.active() else pause)
 	# A parked or temporarily unassignable idle worker cannot fill this deficit.
 	# Do not let it block the existing one-donor, visible-target correction for
 	# the productive workforce (for example 14 Food / 1 Wood late in a match).
@@ -1828,6 +1841,8 @@ func _check_military_production() -> void:
 			if _find_trainable_building_of_type(building_type) != null and not ResourceManager.can_afford(player_id, UnitData.get_unit_cost(unit_type, player_id)):
 				if _uses_strategy_opening() and ResourceManager.get_resource(player_id, "gold") < int(UnitData.get_unit_cost(unit_type, player_id).get("gold", 0)):
 					continue  # No-gold Warrior remains a useful exhausted-mine fallback.
+				if _growth.active() and _growth.trains_another():
+					continue
 				# Only the ranked recruit may break this wait, with one paid trade.
 				_try_train_from_building(building_type, unit_type)
 				return
@@ -1915,6 +1930,9 @@ func _try_timber_for_recruit(building: Node, cost: Dictionary) -> bool:
 # ═════════════════════════════════════════════════════════════════════════
 
 func _check_age_up() -> void:
+	if _growth.active():
+		_growth.check_age_up()
+		return
 	if _needs_compact_worker_recovery():
 		return
 	if _get_compact_missing_role_building() >= 0:
@@ -2114,6 +2132,8 @@ func _get_target_villager_count() -> int:
 		base_target += int(_plan.value("villagers_castle", CASTLE_VILLAGER_BONUS.get(difficulty, 0)))
 	var limit: int = GameManager.get_player_population_limit(player_id)
 	base_target = mini(base_target, maxi(10, int(float(limit) * MAX_VILLAGER_SHARE)))
+	if _growth.active():
+		return base_target
 	if _is_under_pressure:
 		base_target = maxi(5, base_target - 2)
 	var next_age: int = age + 1
@@ -2130,7 +2150,7 @@ func _get_target_villager_count() -> int:
 
 func _get_target_resource_ratio() -> Dictionary:
 	var age: int = GameManager.get_player_age(player_id)
-	if _is_under_pressure:
+	if _is_under_pressure and not _growth.active():
 		return {"food": 0.50, "wood": 0.28, "gold": 0.22}
 	if _saving_for_age_up and age == 1:
 		match difficulty:
@@ -2253,6 +2273,8 @@ func _apply_scale_building_targets(targets: Dictionary, age: int, villagers: int
 			lines = 1
 		for building_type: int in [BuildingData.BuildingType.BARRACKS, BuildingData.BuildingType.ARCHERY_RANGE, BuildingData.BuildingType.STABLE]:
 			targets[building_type] = maxi(int(targets.get(building_type, 0)), lines)
+			if _growth.active():
+				targets[building_type] = _growth.buildings_wanted(int(targets[building_type]))
 	var camps: int = 1 if villagers < 10 else 2
 	if _get_expansion_camp_anchor() != Vector2i(-1, -1):
 		camps = maxi(camps, _resource_camp_count + 1)
@@ -2629,6 +2651,8 @@ func _wants_line_upgrade(research_id: String, unit_type: int) -> bool:
 
 
 func _can_invest_in_economy() -> bool:
+	if _growth.active():
+		return _growth.can_invest()
 	if _game_time < ECONOMY_INVESTMENT_START_SECONDS or GameManager.get_player_age(player_id) < 2:
 		return false
 	if _is_under_pressure or _saving_for_age_up or _needs_compact_worker_recovery():
@@ -3436,6 +3460,8 @@ func _respects_age_reserve(cost: Dictionary) -> bool:
 		return false
 	if not _saving_for_age_up:
 		return true
+	if _growth.active():
+		return _growth.leaves_reserve(cost)
 	var age_cost: Dictionary = GameManager.get_age_up_cost(player_id, GameManager.get_player_age(player_id) + 1)
 	for resource: String in age_cost:
 		var spend: int = int(cost.get(resource, 0))
