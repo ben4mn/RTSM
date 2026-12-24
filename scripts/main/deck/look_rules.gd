@@ -35,7 +35,7 @@ func goal() -> Dictionary:
 	var fight: Vector2 = _fight_out_of_view(soldiers["fighting"])
 	if fight.is_finite():
 		return {"kind": "army", "place": fight}
-	if not soldiers["picked"].is_empty() and not soldiers["picked"].any(_is_on_screen):
+	if not soldiers["picked"].is_empty() and not soldiers["picked"].any(_is_watched):
 		return {"kind": "army", "place": _thickest(soldiers["picked"])}
 	var hidden: Array[BuildingBase] = towns.filter(func(town: BuildingBase) -> bool: return not is_seen(town.global_position))
 	if not towns.is_empty() and hidden.size() == towns.size():
@@ -94,6 +94,11 @@ func _soldiers() -> Dictionary:
 			if in_hand.has(entry):
 				picked.append(entry)
 	return {"all": all, "fighting": fighting, "picked": picked}
+
+
+## You see him, or the place you just sent him to.
+func _is_watched(unit: UnitBase) -> bool:
+	return _is_on_screen(unit) or unit.current_state == UnitBase.State.MOVING and is_seen(unit.move_target)
 
 
 func _is_on_screen(unit: UnitBase) -> bool:

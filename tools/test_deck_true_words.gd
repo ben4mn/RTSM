@@ -103,6 +103,8 @@ func _hidden_army() -> void:
 	expect(look.goal()["kind"] == "town", "with nobody picked it does not lead home")
 	map.selection_mgr.select_single(near[0])
 	expect(look.goal()["kind"] == "army", "it does not lead to those in your hand")
+	near[0].command_move(tc.global_position + FAR)
+	expect(look.goal()["kind"] == "town", "you look at the place he goes to, and it does not lead home")
 	remove(near)
 
 
