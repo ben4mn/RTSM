@@ -190,7 +190,7 @@ func _told(text: String, gone: String = "-") -> bool:
 		main.deck_orders.refresh()
 		await wait(0.1)
 		var row: Array[String] = notices()
-		if (text.is_empty() or text in row) and not row.any(func(one: String) -> bool: return gone in one):
+		if (text.is_empty() or row.any(func(one: String) -> bool: return one.get_slice(" / ", 0) == text)) and not row.any(func(one: String) -> bool: return gone in one):
 			return true
 	return false
 

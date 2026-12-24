@@ -159,7 +159,7 @@ func _draw_shrines() -> void:
 		draw_circle(center, 15, Color(KingdomTheme.INK, 0.95))
 		draw_arc(center, 15, 0, TAU, 24, color, 2.0, true)
 		draw_circle(center, 5, color)
-		var title: String = "SHRINE · +%d gold" % roundi(float(shrine.get("gold_per_second")))
+		var title: String = "SHRINE · %d gold a second" % roundi(float(shrine.get("gold_per_second")))
 		if owner == 0:
 			title = "YOUR SHRINE"
 		elif owner == 1:

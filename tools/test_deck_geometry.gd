@@ -5,7 +5,7 @@ extends SceneTree
 const SIZES: Array[Vector2] = [Vector2(633, 357), Vector2(728, 409), Vector2(740, 508), Vector2(750, 369), Vector2(844, 390), Vector2(844, 594)]
 const TARGETS: Array[String] = ["food", "wood", "gold", "homes", "age", "sacred", "pause", "minimap", "undo", "notices",
 	"pad_back", "pad_look", "pad_army", "pad_train", "pad_build",
-	"squad_hurt", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege", "offer"]
+	"squad_hurt", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege"]
 ## Cards in the rows of each bar: Train and a building, Build, Upgrades.
 const BARS: Array[Array] = [[7], [6, 6], [7, 7]]
 
@@ -62,12 +62,10 @@ func _check(safe: Rect2) -> void:
 			places[name] = geo[name]
 		_apart(safe, places.keys(), places)
 		_expect(not (bar["area"] as Rect2).intersects(geo["pad"]), "%s: the bar covers the pad" % safe)
-	# On an opened phone the white flag lies where the thumb is, and no bar hides it.
-	if safe.size.y >= 500.0:
-		var offer: Rect2 = geo["offer"]
-		var highest: Dictionary = DeckGeometry.bar(geo, [6, 6] as Array[int])
-		_expect((geo["pad"] as Rect2).position.y - offer.position.y <= 60.0 and offer.end.x >= (geo["pad"] as Rect2).position.x - 40.0, "%s: Accept is out of the thumb's reach: %s" % [safe, offer])
-		_expect(not offer.intersects((highest["area"] as Rect2).merge(highest["line"])), "%s: an open bar hides Accept" % safe)
+	# The white flag has the first place in the row of the notices.
+	var offer: Rect2 = geo["offer"]
+	var row: Rect2 = geo["notices"]
+	_expect(offer.position == row.position and offer.size.y >= 48.0 and offer.size.x <= row.size.x * 0.4 + 0.1, "%s: Accept has %s of the row %s" % [safe, offer, row])
 
 
 func _inside(safe: Rect2, name: String, rect: Rect2) -> void:

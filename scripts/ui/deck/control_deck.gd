@@ -179,6 +179,7 @@ func refresh(numbers: Dictionary) -> void:
 	if bar_name != &"":
 		_bars[bar_name].refresh(snapshot)
 	_light_opener()
+	SpokenCard.tell_reader(_all())
 	_show_line()
 
 

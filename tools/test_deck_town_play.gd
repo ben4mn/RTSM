@@ -22,6 +22,8 @@ func _init() -> void:
 func run_cases() -> void:
 	case_name = "deck_town_play"
 	_town = main.deck_orders.handlers[&"town"]
+	# The goal of the match has the line first.
+	deck.say("", 0.0)
 	await _test_stocks()
 	await _test_sliding_finger()
 	await _test_holds_and_pause()
