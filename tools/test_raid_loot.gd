@@ -19,6 +19,7 @@ func run_cases() -> void:
 	_test_raiders()
 	await _test_a_real_fire()
 	await _test_limp()
+	await _test_warning()
 	_test_words()
 	await _test_save()
 
@@ -132,6 +133,51 @@ func _test_limp() -> void:
 	kill(victim)
 	kill(rider)
 	await step(0.5)
+
+
+## Two riders in sight of a crew far from home: notice and bell before the
+## first hit, the crew runs, and the bell rings on while it is hunted.
+func _test_warning() -> void:
+	await step(FieldOrders.RAID_SECONDS + 1.0)  # What burned before is over.
+	var far: Vector2i = tc_tile() + Vector2i(20, 6)
+	var crew: Array[UnitBase] = []
+	for index: int in 3:
+		crew.append(spawn_at(U.VILLAGER, 0, free_tile(far, index)))
+	var place: Vector2 = crew[0].global_position
+	expect(Garrison.tile_distance(tc, place) > Garrison.BELL_RADIUS_TILES + 2.0, "the crew is too near home")
+	var riders: Array[UnitBase] = [_still(U.CAVALRY, far + Vector2i(3, 0))]
+	await step(2.0)
+	expect(_field()["bell"] == "" and _field()["raid"].is_empty(), "one rider lights %s" % _field())
+	riders.append(_still(U.SCOUT, far + Vector2i(0, 3)))
+	await step(2.0)
+	expect(_field()["bell"] == "", "a Scout lights the bell")
+	riders.append(_still(U.CAVALRY, far + Vector2i(3, 2)))
+	await step(2.0)
+	expect(_field()["bell"] == "hide" and _field()["raid"].get("rank", -1) >= 0, "two riders: bell '%s', notice %s" % [_field()["bell"], _field()["raid"]])
+	expect(crew.all(func(worker: UnitBase) -> bool: return worker.hp == worker.max_hp), "that was after the first hit")
+	Garrison.request_bell(main, tc)
+	expect(crew.all(func(worker: UnitBase) -> bool: return worker._garrison_target == tc), "the crew does not hear the bell")
+	for worker: UnitBase in crew:
+		worker.process_mode = Node.PROCESS_MODE_DISABLED
+	await step(Garrison.ALL_CLEAR_SECONDS + 3.0)
+	expect(tc.bell_active, "all clear with riders beside them")
+	for rider: UnitBase in riders:
+		kill(rider)
+	await step(Garrison.ALL_CLEAR_SECONDS + 3.0)
+	expect(not tc.bell_active, "no all clear with the riders dead")
+	for worker: UnitBase in crew:
+		kill(worker)
+	await step(0.5)
+
+
+func _still(type: int, tile: Vector2i) -> UnitBase:
+	var unit: UnitBase = spawn_at(type, 1, free_tile(tile))
+	unit.process_mode = Node.PROCESS_MODE_DISABLED
+	return unit
+
+
+func _field() -> Dictionary:
+	return deck.snapshot["field"]
 
 
 func _test_words() -> void:

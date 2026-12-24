@@ -464,8 +464,9 @@ static func ring(town_center: BuildingBase) -> bool:
 	_watch(town_center)
 	var center: Vector2 = footprint_center(town_center)
 	var nearby: Array[UnitBase] = []
+	var hunted: Array[UnitBase] = _hunted(town_center)
 	for unit: UnitBase in _own_units(town_center):
-		if unit is Villager and unit._garrison_target != town_center and tile_distance(town_center, unit.global_position) <= BELL_RADIUS_TILES:
+		if unit is Villager and unit._garrison_target != town_center and (unit in hunted or tile_distance(town_center, unit.global_position) <= BELL_RADIUS_TILES):
 			nearby.append(unit)
 	nearby.sort_custom(func(a: UnitBase, b: UnitBase) -> bool:
 		return a.global_position.distance_squared_to(center) < b.global_position.distance_squared_to(center)
@@ -474,6 +475,17 @@ static func ring(town_center: BuildingBase) -> bool:
 	_announce_bell(town_center, true)
 	_refresh_badge(town_center)
 	return true
+
+
+## Villagers out in the field for whom this Town Center is the refuge from
+## soldiers near them.
+static func _hunted(town_center: BuildingBase) -> Array[UnitBase]:
+	var map: Node2D = _map_of(town_center)
+	if map == null or not map.has_method("get_visible_enemy_units_for_player"):
+		return []
+	var towns: Array = GameManager.get_player_buildings(town_center.player_owner).filter(func(building: Node2D) -> bool: return building.building_type == BuildingData.BuildingType.TOWN_CENTER)
+	return RaidWarning.threatened(_own_units(town_center), map.call("get_visible_enemy_units_for_player", town_center.player_owner)).filter(func(villager: UnitBase) -> bool:
+		return RaidWarning.refuge(villager, towns) == town_center)
 
 
 static func release(town_center: BuildingBase) -> void:
@@ -887,7 +899,8 @@ func _try_enter(unit: UnitBase) -> void:
 
 
 func _tick_bell(town_center: BuildingBase, step: float) -> void:
-	if _armed_enemy_near(town_center, ALL_CLEAR_RADIUS_TILES):
+	# No all clear for those who are still running home with riders behind them.
+	if _armed_enemy_near(town_center, ALL_CLEAR_RADIUS_TILES) or not _hunted(town_center).is_empty():
 		town_center._bell_quiet = 0.0
 		return
 	town_center._bell_quiet += step

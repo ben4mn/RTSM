@@ -36,6 +36,8 @@ var _hits: Array[Dictionary] = []
 var _raid: Dictionary = {}
 ## "hide", "work" or "", and the town whose bell it is (null: no bell rang).
 var _bell: String = ""
+## Villagers with enemy soldiers near them (RaidWarning).
+var _threatened: Array[UnitBase] = []
 var _bell_town: BuildingBase
 var _bell_now: bool = false
 var _news: Array[Dictionary] = []
@@ -120,6 +122,7 @@ func tick() -> void:
 	_ticked_at = now
 	_hits = _hits.filter(func(hit: Dictionary) -> bool: return GameManager.game_time - float(hit["at"]) <= RAID_SECONDS)
 	var enemies: Array[UnitBase] = armed_enemies()
+	_threatened = RaidWarning.threatened(main._player_units[0], enemies)
 	# What a thumb already presses keeps its meaning until it lifts.
 	if not deck.card(&"field:raid").is_held():
 		var before: String = _raid.get("key", "")
@@ -219,6 +222,8 @@ func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 	var raids: Array[Dictionary] = []
 	for hit: Dictionary in _hits:
 		raids.append(_name_place(hit["place"], false))
+	for villager: UnitBase in _threatened:
+		raids.append(_name_place(villager.global_position, false))
 	for front: Dictionary in main._battlefield_feedback.fronts:
 		if GameManager.game_time - float(front["last_hit"]) <= RAID_SECONDS and main._battlefield_feedback._front_kind(front["target"]) == "BATTLE":
 			raids.append(_name_place(front["position"], true))
@@ -326,6 +331,8 @@ func _find_bell(enemies: Array[UnitBase]) -> void:
 
 
 func _in_danger(town: BuildingBase, enemies: Array[UnitBase]) -> bool:
+	if _is_refuge(town):
+		return true
 	for hit: Dictionary in _hits:
 		if Garrison.tile_distance(town, hit["place"]) <= Garrison.BELL_RADIUS_TILES:
 			return true
@@ -336,7 +343,13 @@ func _in_danger(town: BuildingBase, enemies: Array[UnitBase]) -> bool:
 	return near >= DANGER_ENEMIES
 
 
+func _is_refuge(town: BuildingBase) -> bool:
+	return _threatened.any(func(villager: UnitBase) -> bool: return RaidWarning.refuge(villager, _towns()) == town)
+
+
 func _has_villagers_out(town: BuildingBase) -> bool:
+	if _is_refuge(town):
+		return true
 	for entry: Variant in main._player_units[0]:
 		if is_instance_valid(entry) and entry is Villager and entry.current_state != UnitBase.State.DEAD \
 				and entry.current_state != UnitBase.State.GARRISONED and Garrison.tile_distance(town, entry.global_position) <= Garrison.BELL_RADIUS_TILES:
