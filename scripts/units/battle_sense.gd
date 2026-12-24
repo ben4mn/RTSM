@@ -8,6 +8,14 @@ extends RefCounted
 const HELP_RADIUS: float = 8.0 * MapData.WORLD_UNITS_PER_RANGE_TILE
 ## Sent away within this many seconds of being hit: told to run.
 const RUN_AFTER_HIT_SECONDS: float = 3.0
+## A person's soldier who stands this close to an enemy wall, with nobody to
+## fight, takes it down. Whoever waits farther off goes on waiting.
+const RAZE_RADIUS: float = 6.0 * MapData.WORLD_UNITS_PER_RANGE_TILE
+## From a fallen building on to the next one: across a yard.
+const NEXT_WALL_RADIUS: float = 12.0 * MapData.WORLD_UNITS_PER_RANGE_TILE
+const NEXT_WALL_SECONDS: float = 4.0
+## Nobody looks for a farther wall more often than this.
+const WALL_LOOK_SECONDS: float = 1.0
 ## Badly hurt soldiers beside their own Town Center rest instead of joining in.
 const RESTING_HEALTH: float = 0.5
 ## A group order leaves a soldier this close (px beyond its reach) to an enemy
@@ -122,6 +130,29 @@ static func enemy_of_friend(unit: UnitBase) -> UnitBase:
 			best_distance = distance
 			best = enemy
 	return null if best != null and _is_resting_at_home(unit) else best
+
+
+## A town that soldiers were sent into comes down without another order: the
+## nearest wall beside the soldier, or, once one has fallen, the next across the
+## yard, or the one a friend here is hitting. People come first; see
+## `enemy_of_friend`. The computer picks its targets itself.
+static func next_wall(unit: UnitBase) -> BuildingBase:
+	if not is_led_by_hand(unit) or unit._told_to_run or unit.is_resting or unit.stance == UnitBase.Stance.STAND_GROUND or unit._garrison_target != null:
+		return null
+	var one_fell: bool = unit._simulation_elapsed_seconds - unit._hit_wall_at <= NEXT_WALL_SECONDS
+	if not one_fell and unit._simulation_elapsed_seconds < unit._wall_look_at:
+		return null
+	unit._wall_look_at = unit._simulation_elapsed_seconds + WALL_LOOK_SECONDS
+	var wall: BuildingBase = UnitAutoTargeting.nearest_building(unit, NEXT_WALL_RADIUS if one_fell else RAZE_RADIUS)
+	if wall != null:
+		return wall
+	for node: Node in unit.get_nearby_units(HELP_RADIUS):
+		var friend := node as UnitBase
+		if friend == null or friend == unit or friend.player_owner != unit.player_owner or friend.current_state != UnitBase.State.ATTACKING:
+			continue
+		if unit._is_valid_building_target(friend.attack_building_target) and not unit._is_auto_target_temporarily_ignored(friend.attack_building_target) and unit.global_position.distance_to(friend.global_position) <= HELP_RADIUS:
+			return friend.attack_building_target
+	return null
 
 
 ## Really fighting, not merely chasing something across the map.

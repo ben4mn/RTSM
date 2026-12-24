@@ -10,14 +10,14 @@ const MELEE_RING: int = 5
 
 static func find_target(attacker: UnitBase, unit_radius: float, building_radius: float, buildings_first: bool) -> Node2D:
 	if buildings_first:
-		var building: BuildingBase = _nearest_building(attacker, building_radius)
+		var building: BuildingBase = nearest_building(attacker, building_radius)
 		if building != null:
 			return building
 	var unit: UnitBase = best_unit(attacker, unit_radius)
 	if unit != null:
 		return unit
 	if not buildings_first:
-		return _nearest_building(attacker, building_radius)
+		return nearest_building(attacker, building_radius)
 	return null
 
 
@@ -82,7 +82,7 @@ static func _unit_priority(attacker: UnitBase, target: UnitBase) -> int:
 	return 1
 
 
-static func _nearest_building(attacker: UnitBase, radius: float) -> BuildingBase:
+static func nearest_building(attacker: UnitBase, radius: float) -> BuildingBase:
 	var nearest: BuildingBase = null
 	var nearest_distance: float = radius
 	for candidate: Node in attacker.get_tree().get_nodes_in_group("buildings"):

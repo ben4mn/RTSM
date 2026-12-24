@@ -45,7 +45,7 @@ func _run() -> void:
 	for check: Callable in [
 		_test_next_enemy_same_think, _test_next_enemy_order, _test_target_goes_inside, _test_queued_order_comes_first,
 		_test_no_arrows_for_the_dying, _test_crowded_target, _test_order_survives_opportunity,
-		_test_go_on_to_a_lost_enemy, _test_runner_is_let_go, _test_riding_through_is_no_retreat, _test_won_fight_then_walk, _test_group_keeps_good_matches, _test_charge_needs_a_way, _test_charge_during_a_swing, _test_warriors_stop_a_charge, _test_gallop_past_warriors, _test_target_dies_in_mid_gallop, _test_friends_help, _test_town_is_defended, _test_who_does_not_help, _test_run_is_saved, _test_surround,
+		_test_go_on_to_a_lost_enemy, _test_runner_is_let_go, _test_riding_through_is_no_retreat, _test_won_fight_then_walk, _test_group_keeps_good_matches, _test_charge_needs_a_way, _test_charge_during_a_swing, _test_warriors_stop_a_charge, _test_gallop_past_warriors, _test_target_dies_in_mid_gallop, _test_friends_help, _test_town_is_defended, _test_town_comes_down, _test_who_does_not_help, _test_run_is_saved, _test_surround,
 	]:
 		check.call()
 		_clear()
@@ -400,6 +400,57 @@ func _test_town_is_defended() -> void:
 		guard._process(0.4)
 		_expect((guard.attack_target == raider) == (owner == 0), "player %d: whoever hits one of ours who does not fight back is attacked" % owner)
 		_clear()
+
+
+## Soldiers who stand in an enemy town take it down, house after house. Whoever
+## waits outside goes on waiting, and so does whoever was told to run.
+func _test_town_comes_down() -> void:
+	var first: BuildingBase = _building(HOUSE, 1, Vector2.ZERO)
+	var near: UnitBase = _unit(W, 0, Vector2(-110, 0))
+	var behind: UnitBase = _unit(W, 0, Vector2(-190, 0))
+	var outside: UnitBase = _unit(W, 0, Vector2(-330, 0))
+	var runner: UnitBase = _unit(W, 0, Vector2(-110, 20))
+	runner._told_to_run = true
+	_expect(near._get_building_attack_distance(first) > near.attack_range + 24.0 and near._get_building_attack_distance(first) < UnitBattleSense.RAZE_RADIUS and behind._get_building_attack_distance(first) > UnitBattleSense.RAZE_RADIUS, "places: %.0f and %.0f from the wall" % [near._get_building_attack_distance(first), behind._get_building_attack_distance(first)])
+	for man: UnitBase in [behind, near, outside, runner]:
+		man._process(0.4)
+	_expect(near.attack_building_target == first, "who stands beside a house attacks it")
+	_expect(behind.current_state == UnitBase.State.IDLE and outside.current_state == UnitBase.State.IDLE and runner.current_state == UnitBase.State.IDLE, "nobody else does")
+	for tick: int in 4:
+		for man: UnitBase in [behind, outside, runner]:
+			man._process(0.4)
+	_expect(behind.attack_building_target == first, "a friend joins him")
+	_expect(outside.current_state == UnitBase.State.IDLE and runner.current_state == UnitBase.State.IDLE, "who waits outside or was told to run does not")
+	first.max_hp = 100000
+	first.hp = 100000
+	for tick: int in 120:
+		_step([near, behind])
+	var villager: UnitBase = _unit(W, 1, near.global_position - _center + Vector2(-50, 0))
+	villager.unit_type = UnitData.UnitType.VILLAGER
+	villager.damage = 0.0
+	near._process(0.4)
+	near._process(0.4)
+	_expect(near.attack_target == villager, "anybody in sight comes before a wall")
+	villager.current_state = UnitBase.State.DEAD
+	near._process(0.4)
+	_expect(near.attack_building_target == first, "and then the wall again")
+	for tick: int in 40:
+		_step([near, behind])
+	var second: BuildingBase = _building(HOUSE, 1, Vector2(-250, 0))
+	first.state = BuildingBase.State.DESTROYED
+	for man: UnitBase in [near, behind]:
+		man._process(STEP)
+		_expect(man.attack_building_target == second, "one house has fallen: on to the next, %.0f away" % man._get_building_attack_distance(second))
+	second.state = BuildingBase.State.DESTROYED
+	near._process(0.4)
+	_expect(near.current_state == UnitBase.State.IDLE, "nothing is left: state %d, wall %s, enemy %s" % [near.current_state, near.attack_building_target, near.attack_target])
+	_clear()
+	# The computer's soldiers go where it sends them.
+	_building(HOUSE, 0, Vector2.ZERO)
+	var rival: UnitBase = _unit(W, 1, Vector2(-110, 0))
+	for tick: int in 4:
+		rival._process(0.4)
+	_expect(rival.current_state == UnitBase.State.IDLE, "the computer picks its targets itself")
 
 
 func _test_who_does_not_help() -> void:

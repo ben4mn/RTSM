@@ -119,6 +119,8 @@ var _told_to_run: bool = false
 ## it, for the player on this device.
 var is_resting: bool = false
 var _helping_friend: bool = false     # Joined a friend's fight: may walk farther from its post.
+var _hit_wall_at: float = -INF        # Last blow at a building, and when to look for another
+var _wall_look_at: float = 0.0        # (UnitBattleSense.next_wall); simulation seconds.
 var _approach_best: float = INF       # Closest it has come to its target on this approach.
 var _approach_stalled: float = 0.0    # Seconds without coming closer.
 var _wall_place_target_id: int = 0    # Building whose wall this soldier has a place at.
@@ -1581,6 +1583,10 @@ func _try_auto_attack() -> void:
 		if enemy != null:
 			command_attack(enemy, false, false)
 			_helping_friend = true
+			return
+		var wall: BuildingBase = UnitBattleSense.next_wall(self)
+		if wall != null:
+			command_attack_building(wall, false, false)
 
 
 func _get_auto_unit_acquisition_radius(default_radius: float) -> float:
@@ -1636,7 +1642,8 @@ func _consider_nearby_threat() -> void:
 	_auto_attack_timer = 0.3
 	var threat_radius: float = _get_auto_unit_acquisition_radius(maxf(vision_radius, attack_range + 8.0))
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
-	var threat: UnitBase = UnitAutoTargeting.find_nearby_threat(self, threat_radius)
+	# A person's soldiers leave a wall they chose themselves for anybody at all.
+	var threat: UnitBase = UnitAutoTargeting.best_unit(self, threat_radius) if attack_building_target != null and UnitBattleSense.is_led_by_hand(self) else UnitAutoTargeting.find_nearby_threat(self, threat_radius)
 	if PerfProbe.on: PerfProbe.add(&"unit.state.autotarget", _pp)
 	if threat != null and threat != attack_target:
 		command_attack(threat, false, false)
@@ -1708,6 +1715,7 @@ func _perform_building_attack() -> void:
 	if damage <= 0.0 or not _is_valid_building_target(attack_building_target) or _attack_windup_remaining >= 0.0:
 		return
 	attack_cooldown = 1.0 / attack_speed
+	_hit_wall_at = _simulation_elapsed_seconds
 	_begin_attack_windup(attack_building_target, true)
 
 
