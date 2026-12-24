@@ -23,10 +23,8 @@ const LESSON_AREA := &"start"
 ## long: he wanted it open too.
 const OPENED_MSEC := 1500
 ## A place that has just vanished still takes the touch that was meant for it.
-const LEAVE_MSEC := 500
-## Panels whose cards come and go by themselves, or go when they are pressed.
-const FLEETING: Array[StringName] = [&"notices", &"offer", LESSON_AREA, &"undo", &"sacred"]
-const LOOK := &"pad:look"
+const LEAVE_MSEC := 700
+const LINE_PADDING := 8.0
 
 var undo := UndoStack.new()
 ## The open bar, or &"".
@@ -80,11 +78,8 @@ func _ready() -> void:
 	add_panel(&"undo", undo_panel)
 	_undo_card = undo_panel.add_card(&"undo:last", {"caption": "Undo", "layout": DeckCard.Layout.WIDE,
 		"icon": CommandIcons.get_icon("undo")})
+	_undo_card.left_place.connect(_left.keep)
 	undo_panel.hide()
-	for area: StringName in FLEETING:
-		for one: DeckCard in _panels[area].cards.values():
-			one.left_place.connect(_left.keep)
-	card(LOOK).left_place.connect(_left.keep)
 	undo.changed.connect(_show_undo)
 	register_handler(&"undo", func(_id: StringName, _args: Dictionary) -> void:
 		var undone: String = undo.pop()
@@ -95,9 +90,11 @@ func _ready() -> void:
 	_line.add_theme_font_override("font", DeckCard.FACE)
 	_line.add_theme_font_size_override("font_size", LINE_TEXT)
 	_line.add_theme_color_override("font_color", KingdomTheme.PARCHMENT)
-	_line.add_theme_color_override("font_outline_color", KingdomTheme.INK)
-	_line.add_theme_constant_override("outline_size", 6)
-	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color(KingdomTheme.INK_PANEL, 0.72)
+	plate.set_corner_radius_all(7)
+	_line.add_theme_stylebox_override("normal", plate)
+	_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	add_child(_line)
@@ -109,6 +106,7 @@ func _process(delta: float) -> void:
 		return
 	var seconds: float = delta / maxf(0.01, Engine.time_scale)
 	undo.tick(seconds)
+	_hold.rest(seconds)
 	if _said_left > 0.0:
 		_said_left -= seconds
 		if _said_left <= 0.0:
@@ -180,6 +178,7 @@ func _open(bar: StringName, deaf_msec: int) -> void:
 	if bar_name != &"":
 		_put_away(bar_name)
 	bar_name = bar
+	_hold.note_opened()
 	_bars[bar].refresh(snapshot)
 	_bars[bar].ignore_presses(deaf_msec)
 	_bars[bar].show()
@@ -226,6 +225,11 @@ func close_after_use(bar: StringName) -> void:
 	_hold.close_after_use(bar)
 
 
+## Its button is down: the bar is there as long as that.
+func is_bar_held() -> bool:
+	return _hold.is_holding()
+
+
 func opener_of(bar: StringName) -> StringName:
 	return _openers.get(bar, &"")
 
@@ -250,9 +254,20 @@ func refresh(numbers: Dictionary) -> void:
 
 func _mark_kept() -> void:
 	var kept: Array = snapshot.get("kept", [])
+	var shown: Array[DeckPanel] = [_panels[&"strip"]]
 	if bar_name != &"":
-		for id: StringName in _bars[bar_name].cards:
-			_bars[bar_name].cards[id].kept = _bars[bar_name].order_of(id) in kept
+		shown.append(_bars[bar_name])
+	for each: DeckPanel in shown:
+		for id: StringName in each.cards:
+			each.cards[id].kept = each.order_of(id) in kept
+
+
+## Under which name a tap on this card is remembered.
+func order_of(id: StringName) -> StringName:
+	for each: DeckPanel in _all():
+		if each.cards.has(id):
+			return each.order_of(id)
+	return id
 
 
 ## What this card orders is being done: a finger that is down on it, in whatever
@@ -287,6 +302,10 @@ func say(text: String, seconds: float = SAY_SECONDS) -> void:
 func forget_pick() -> void:
 	if " picked" in _said:
 		say("", 0.0)
+
+
+func is_saying() -> bool:
+	return _said_left > 0.0
 
 
 func line_shown() -> String:
@@ -331,7 +350,13 @@ func cancel_presses() -> void:
 
 ## True where the deck takes the touch, so the map must not.
 func owns_point(point: Vector2) -> bool:
-	return (get_occlusion_rects() + _left.rects()).any(func(rect: Rect2) -> bool: return rect.has_point(point))
+	return covers(point) or _left.rects().any(func(rect: Rect2) -> bool: return rect.has_point(point))
+
+
+## True where something of the deck is now. What is dropped where a card was a
+## moment ago is meant for the map.
+func covers(point: Vector2) -> bool:
+	return get_occlusion_rects().any(func(rect: Rect2) -> bool: return rect.has_point(point))
 
 
 ## Everything the deck covers now, in viewport units.
@@ -372,6 +397,8 @@ func _adopt(area: StringName, each: DeckPanel) -> void:
 	each.deck = self
 	add_child(each)
 	each.build()
+	for one: DeckCard in each.cards.values():
+		one.left_place.connect(_left.keep)
 	each.order.connect(_route)
 	if not geometry.is_empty():
 		each.layout(geometry)
@@ -397,7 +424,7 @@ func _route(id: StringName, args: Dictionary) -> void:
 				_hold.follow(bar, args)
 			return
 	if bar_name != &"" and _bars[bar_name].cards.has(id):
-		_hold.note_use(id, args["kind"])
+		_hold.note_use(from, args["kind"])
 	var area := StringName(String(id).get_slice(":", 0))
 	if _handlers.has(area):
 		_handlers[area].call(id, args)
@@ -406,7 +433,7 @@ func _route(id: StringName, args: Dictionary) -> void:
 func _off_the_map(point: Vector2) -> bool:
 	if geometry.is_empty() or (_panels[MINIMAP_AREA] as FieldMinimap).is_inside(point):
 		return false
-	return (geometry["pause"] as Rect2).has_point(point) or owns_point(point)
+	return (geometry["pause"] as Rect2).has_point(point) or covers(point)
 
 
 func _put_away(bar: StringName) -> void:
@@ -458,14 +485,20 @@ func _show_line() -> void:
 				text = each.line_text()
 	_line.text = text
 	var place: Rect2 = geometry["line"] if bar_name == &"" else _bars[bar_name].line_rect
-	_line.visible = not lesson.visible
+	_line.visible = not lesson.visible and not text.is_empty()
 	if lesson.visible:
 		lesson.tell(text, place, geometry["bar"])
-	_line.position = place.position
-	_line.size = place.size
-	# A long sentence gets smaller before it is cut.
-	var wide: float = DeckCard.FACE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, LINE_TEXT).x
-	_line.add_theme_font_size_override("font_size", clampi(floori(LINE_TEXT * place.size.x / maxf(1.0, wide)), LINE_TEXT_MIN, LINE_TEXT))
+	# A long sentence gets smaller before it is cut. The plate is as wide as it is.
+	var room: float = place.size.x - LINE_PADDING * 2.0
+	var text_size: int = clampi(floori(LINE_TEXT * room / maxf(1.0, _width_of(text, LINE_TEXT))), LINE_TEXT_MIN, LINE_TEXT)
+	_line.add_theme_font_size_override("font_size", text_size)
+	var wide: float = minf(ceilf(_width_of(text, text_size)) + 1.0, room) + LINE_PADDING * 2.0
+	_line.position = Vector2(place.end.x - wide, place.position.y)
+	_line.size = Vector2(wide, place.size.y)
+
+
+static func _width_of(text: String, text_size: int) -> float:
+	return DeckCard.FACE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
 
 
 func _show_undo() -> void:

@@ -53,6 +53,6 @@ func world_at(point: Vector2) -> Vector2:
 	var spot: Vector2 = main.hud.get_minimap_world(point)
 	if spot.is_finite():
 		return spot
-	if deck.owns_point(point):
+	if deck.covers(point):
 		return Vector2.INF
 	return main.get_viewport().get_canvas_transform().affine_inverse() * point

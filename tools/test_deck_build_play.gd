@@ -128,8 +128,9 @@ func _lit_card() -> void:
 	tap_at(open)
 	await frames(2)
 	expect(_count() == before + 1 and _last().building_type == B.WATCH_TOWER, "no Tower: %s" % deck.line_shown())
-	expect(card(&"build:watch_tower").look == DeckCard.Look.NORMAL and card(&"build:house").mouse_filter == Control.MOUSE_FILTER_STOP, "the bar did not come back")
+	expect(deck.bar_name == &"" and not deck.owns_point(center(&"build:house")), "the bar came back under the thumb")
 	await _finish_sites()
+	await _open()
 	tap(&"build:town_center")
 	tap_at(_open_ground(B.TOWN_CENTER))
 	await frames(2)
@@ -191,6 +192,7 @@ func _drag_to_the_front() -> void:
 	await frames(2)
 	expect(_count() == before + 1 and _last().building_type == B.BARRACKS and not _orders.ghost.active, "no forward Barracks: %s" % deck.line_shown())
 	var builders: int = own_villagers().filter(func(worker: Villager) -> bool: return worker.build_target == _last()).size()
+	expect(deck.bar_name == &"", "the bar came back after the drag")
 	expect(builders == 2, "%d villagers walk to the front" % builders)
 	expect(map.selection_mgr.selected.size() == 3, "the soldiers must stay picked")
 	await _finish_sites()
@@ -246,7 +248,7 @@ func _too_dear_and_too_early() -> void:
 	ResourceManager._player_resources[0] = {"food": 0, "wood": 10, "gold": 0}
 	GameManager.players[0].age = 1
 	main.deck_orders.refresh()
-	expect(card(&"build:house").missing.has("wood") and not card(&"build:range").visible and not card(&"build:workshop").visible and not card(&"build:buy_wood").visible,
+	expect(card(&"build:house").missing.has("wood") and [&"build:range", &"build:workshop", &"build:buy_wood"].all(func(id: StringName) -> bool: return card(id).look == DeckCard.Look.EMPTY),
 		"cards: %s" % card(&"build:house").missing)
 	tap(&"build:house")
 	expect(deck.line_shown().begins_with("House: ") and deck.line_shown().ends_with("more wood"), "too dear says: %s" % deck.line_shown())

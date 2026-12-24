@@ -27,7 +27,9 @@ func _init(main: Node2D, deck: ControlDeck, orders: DeckOrders) -> void:
 
 
 func handle(kind: StringName) -> void:
-	if kind == &"hold":
+	if GameManager.get_player_age(0) < Hire.AGE:
+		_deck.say(DeckWords.comes("Hire", Hire.AGE))
+	elif kind == &"hold":
 		_deck.say(_explain(), UpgradeOrders.READ_SECONDS)
 	elif kind == &"tap":
 		_buy()
@@ -36,7 +38,7 @@ func handle(kind: StringName) -> void:
 func tick() -> void:
 	if _orders.is_kept(TrainBar.FREE) and _main.hire.price(0) < _kept_price:
 		_kept_price = _main.hire.price(0)
-		_orders.lower_kept({"gold": _kept_price})
+		_orders.lower_kept(TrainBar.FREE, {"gold": _kept_price})
 	_offer_undo()
 
 

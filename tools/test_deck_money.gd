@@ -95,7 +95,8 @@ func _test_a_later_age() -> void:
 	_bank(5000, 5000, 5000)
 	for id: StringName in [&"train:archer", &"train:cavalry", &"train:siege"]:
 		var notes: int = main._player_buildings[0].size()
-		expect(not card(id).visible and not deck.owns_point(center(id)), "%s is there too early" % id)
+		expect(card(id).look == DeckCard.Look.EMPTY, "%s is there too early" % id)
+		tap(id)
 		expect(_stores() == [5000, 5000, 5000] and main._player_buildings[0].size() == notes, "%s was paid for too early" % id)
 
 
@@ -140,9 +141,9 @@ func _test_upgrades() -> void:
 	_bank(5000, 5000, 5000)
 	main.deck_orders.refresh()
 	var price: Dictionary = GameManager.get_research_definition(0, "forging")["cost"]
-	expect(card(&"upgrades:forging").cost == price, "Attack shows %s" % card(&"upgrades:forging").cost)
+	expect(card(&"upgrades:attack").cost == price, "Attack shows %s" % card(&"upgrades:attack").cost)
 	for index: int in 3:
-		tap(&"upgrades:forging")
+		tap(&"upgrades:attack")
 	expect(smithy.research_id == "forging" and _stores() == _less(price), "three taps on Attack left %s" % [_stores()])
 	await wait(0.45)
 	tap(&"undo:last")

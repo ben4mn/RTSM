@@ -14,6 +14,11 @@ const HINT_SECONDS := 5.0
 ## So long after the last purchase: a quick next tap must not reach the map.
 const DONE_MSEC := 1500
 const NO_PURCHASE: Array[StringName] = [&"train:meet"]
+## These leave by themselves when a tap has opened them: so many seconds after
+## the last touch, sooner when that touch bought something.
+const LEAVES: Array[StringName] = [&"build", &"upgrades"]
+const LEAVE_SECONDS := 8.0
+const LEAVE_BOUGHT_SECONDS := 4.0
 
 var _deck: ControlDeck
 ## The bar whose button is down, or &"".
@@ -32,6 +37,8 @@ var _lost_at := Vector2.INF
 var _done_with: StringName = &""
 var _bought_at: int = -AFTER_MSEC
 var _closed: int = 0
+var _rested: float = 0.0
+var _rests_for: float = LEAVE_SECONDS
 
 
 func _init(deck: ControlDeck) -> void:
@@ -59,12 +66,15 @@ func follow(bar: StringName, args: Dictionary) -> void:
 
 
 ## A card of the open bar was used, by any finger.
-func note_use(id: StringName, kind: StringName) -> void:
+func note_use(card: DeckCard, kind: StringName) -> void:
+	var buys: bool = card.look not in [DeckCard.Look.GREY, DeckCard.Look.EMPTY] and card.missing.is_empty()
+	_rested = 0.0
+	_rests_for = LEAVE_BOUGHT_SECONDS if buys and kind in [&"tap", &"repeat", &"drop"] else LEAVE_SECONDS
 	if kind not in [&"tap", &"repeat", &"confirm", &"drop"]:
 		return
 	if _bar != &"":
 		_used = true
-	if id not in NO_PURCHASE:
+	if card.id not in NO_PURCHASE:
 		_bought_at = Time.get_ticks_msec()
 
 
@@ -77,6 +87,25 @@ func note_closed(bar: StringName) -> void:
 		GameManager.hold_hints_left -= 1
 		GameManager.save_preferences()
 		_deck.say("Hold %s: it closes when you let go." % HINTED[bar], HINT_SECONDS)
+
+
+func note_opened() -> void:
+	_rested = 0.0
+	_rests_for = LEAVE_SECONDS
+
+
+func is_holding() -> bool:
+	return _bar != &""
+
+
+## Time passes on an open bar, but not in a pause.
+func rest(seconds: float) -> void:
+	if _deck.bar_name not in LEAVES or _bar != &"" or (_deck.panel(_deck.bar_name) as DeckBar).is_in_use():
+		_rested = 0.0
+		return
+	_rested += seconds
+	if _rested >= _rests_for:
+		_deck.close_bar(true)
 
 
 func close_after_use(bar: StringName) -> void:

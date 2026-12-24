@@ -56,8 +56,6 @@ func advance(delta: float) -> void:
 		return
 	if _building.state != BuildingBase.State.ACTIVE:
 		return
-	if _building.is_researching() and not TechData.is_age_research(_building.research_id):
-		return  # A busy research slot holds training; an age advance does not.
 	if queue.is_empty():
 		retry_auto_queue(delta)
 		return

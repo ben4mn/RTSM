@@ -2448,7 +2448,7 @@ func _announce_age_reached(player_id: int, new_age: int) -> void:
 	var age_name: String = GameManager.get_age_name(new_age)
 	if player_id != 0:
 		if new_age != TechData.PLAN_AGE:  # There his plan is the news.
-			hud.show_notification("Enemy reached the %s!" % age_name, Color(1.0, 0.4, 0.2))
+			hud.show_notification("Enemy reached %s!" % age_name, Color(1.0, 0.4, 0.2))
 		return
 	if new_age == GameManager.MAX_AGE:
 		var final_age_copy: String = "%s is the final age. Siege breaks bases. Guard Sacred with a fighter to win." if GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD else "%s is the final age. Siege breaks bases. Holding Sacred wins."
@@ -2949,14 +2949,9 @@ func _advance_production_queues(delta: float) -> void:
 				continue
 			if building.state != BuildingBase.State.ACTIVE:
 				continue
-			# Round 2 B: one research slot per building; its unit queue waits.
-			# Feel pass: an age advance is the exception, so a Town Center keeps
-			# training Villagers while its kingdom moves up an age.
+			# One research slot per building, beside its unit queue.
 			if building.is_researching():
-				var aging: bool = TechData.is_age_research(building.research_id)
 				building.advance_research(delta)
-				if not aging:
-					continue
 			var pq: ProductionQueue = building.get_production_queue() as ProductionQueue
 			if pq == null:
 				pq = building.get_node_or_null("ProductionQueue") as ProductionQueue

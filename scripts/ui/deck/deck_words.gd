@@ -31,6 +31,11 @@ static func units(type: int) -> String:
 	return PLAIN[type][1]
 
 
+## "Archers come with Age II"
+static func comes(title: String, age: int) -> String:
+	return "%s %s with %s" % [title, "come" if title.ends_with("s") else "comes", AGES[age]]
+
+
 ## "a Rider", "an Archer"
 static func one(title: String) -> String:
 	return ("an " if title[0] in "AEIOU" else "a ") + title

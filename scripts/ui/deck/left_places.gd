@@ -1,6 +1,6 @@
 class_name LeftPlaces
 extends Control
-## Where a card was a moment ago. It takes the tap that was already on its way
+## Where a card was a moment ago, in every panel and bar. It takes the tap that was already on its way
 ## there, or that would send the army to a button that is gone.
 
 ## Rect2 in viewport units -> until when (msec of real time).

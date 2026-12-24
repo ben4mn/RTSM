@@ -5,45 +5,63 @@ extends DeckHandler
 const PLAYER := 0
 ## What an upgrade does stays in the line this long.
 const READ_SECONDS := 4.0
-## Always in this order, so that a thumb finds them blind: the soldiers and what
-## they fight with, then the villagers' work, then the rest.
-const ORDER: Array[String] = ["man_at_arms", "champion", "crossbowman", "knight", "forging", "iron_casting", "scale_mail", "chain_mail",
-	"fletching", "yeomen", "wheelbarrow", "horse_collar", "double_bit_axe", "gold_panning", "stone_keep", "chivalry", "yam"]
+## The place of every upgrade in the bar, for the whole match: first what fights,
+## then what works, last the kingdom's own. Where a line has two steps, the
+## second takes the place of the first.
+const LINES: Dictionary[StringName, Array] = {
+	&"upgrades:warriors": ["man_at_arms", "champion"], &"upgrades:archers": ["crossbowman"], &"upgrades:riders": ["knight"],
+	&"upgrades:attack": ["forging", "iron_casting"], &"upgrades:armor": ["scale_mail", "chain_mail"], &"upgrades:bows": ["fletching"],
+	&"upgrades:wood": ["double_bit_axe"], &"upgrades:gold": ["gold_panning"], &"upgrades:farms": ["horse_collar"],
+	&"upgrades:carry": ["wheelbarrow"], &"upgrades:towers": ["stone_keep"], &"upgrades:own": ["chivalry", "yeomen", "yam"],
+}
+## What a line can do now. LATER: with a later age. BUILD: its building is
+## missing. BUSY: every such building works on another one. NO_TOWN: no Town Center.
+enum Step { DONE, LATER, BUILD, COMING, NO_TOWN, RUNNING, BUSY, OPEN }
 ## How long an online order may stay unanswered before another tap sends it again.
 const ANSWER_MSEC := 3000
 
 ## Research asked of the server -> {title, until}. Undo comes once it runs.
 var _asked: Dictionary[String, Dictionary] = {}
-## Research id -> its place in the fixed order of the bar.
-var _rank: Dictionary[String, int] = {}
 
 
 func ready() -> void:
-	for id: String in ORDER:
-		_rank[id] = _rank.size()
-	# The rows are only counted while the bar is open.
+	# The lines are only counted while the bar is open.
 	deck.bar_changed.connect(func(bar: StringName) -> void:
 		if bar == &"upgrades" and orders.handlers.has(&"upgrades"):
 			orders.refresh())
 
 
 func handle(id: StringName, args: Dictionary) -> void:
-	if args["kind"] == &"hold":
-		var research: String = String(id).get_slice(":", 1)
-		var plan: String = _plan_of(id)
-		if plan != "":
-			research = TechData.PLAN_PREFIX + plan
-		elif research == "age":
-			research = TechData.age_research_id(GameManager.get_player_age(PLAYER) + 1)
-		deck.say(TechData.get_effect_line(research, 0), READ_SECONDS)
-	if args["kind"] != &"tap":
+	if args["kind"] not in [&"tap", &"hold"]:
 		return
+	var holds: bool = args["kind"] == &"hold"
 	if String(id).get_slice(":", 1) == "age":
-		_age_up(_plan_of(id))
-	elif String(id).begins_with(UpgradesBar.SITE):
-		_build(int(String(id).trim_prefix(UpgradesBar.SITE)))
-	else:
+		var plan: String = _plan_of(id)
+		if holds:
+			deck.say(TechData.get_effect_line(TechData.PLAN_PREFIX + plan if plan != "" else TechData.age_research_id(GameManager.get_player_age(PLAYER) + 1), 0), READ_SECONDS)
+		else:
+			_age_up(plan)
+	elif LINES.has(id):
+		# What the card showed when the finger came down.
+		var shown: Array = deck.snapshot["upgrades"].get("lines", []).filter(func(line: Dictionary) -> bool: return line["id"] == id)
+		if not shown.is_empty():
+			_take(shown[0], holds)
+	elif not holds:
 		_research(String(id).get_slice(":", 1))
+
+
+func _take(line: Dictionary, holds: bool) -> void:
+	var step: int = line["step"]
+	if step == Step.LATER or step == Step.DONE and line.has("next"):
+		deck.say(DeckWords.comes(line.get("next", "%s %s" % [line["who"], line["effect"]]), line["age"]))
+	elif holds:
+		deck.say(TechData.get_effect_line(line["research"], 0), READ_SECONDS)
+	elif step in [Step.BUILD, Step.COMING]:
+		_build(line["type"])
+	elif step == Step.NO_TOWN:
+		deck.say("Build a Town Center first")
+	else:
+		_research(line["research"])
 
 
 ## "raiders" of the card `upgrades:age:raiders`, else "".
@@ -123,6 +141,7 @@ func _age_need(target: int, reason: String) -> String:
 func _age_up(plan: String = "") -> void:
 	var age: Dictionary = _describe_age()
 	if age.has("last"):
+		deck.say("%s is the last age" % DeckWords.AGES[GameManager.MAX_AGE])
 		return
 	if (age["plans"] as Array).is_empty():
 		plan = ""
@@ -169,72 +188,82 @@ func _age_up(plan: String = "") -> void:
 
 # --- Upgrades ---
 
-## Upgrades of the ages reached. "rows": what a building of yours makes,
-## [{"id", "who", "effect", "cost", "missing", "progress", "left"}].
-## "sites": the buildings that are missing for more,
-## [{"type", "count", "cost", "missing", "progress" (-1: not on its way)}].
-## "done": what is researched. "payable": how many could be bought right now;
-## a closed bar needs no more than that.
+## "payable": how many upgrades could be bought right now; a closed bar needs no
+## more than that. "lines": see _describe_line, none in the first age. "star":
+## the line of the kind of soldier you have most of.
 func _describe_all(upgrades: Dictionary, open: bool) -> void:
-	var age: int = GameManager.get_player_age(PLAYER)
-	var have: Dictionary[int, bool] = {}
-	var running: Dictionary[String, float] = {}
-	var idle: Dictionary[int, bool] = {}
-	for entry: Variant in main._player_buildings[0]:
-		if is_instance_valid(entry) and entry.state == BuildingBase.State.ACTIVE:
-			have[entry.building_type] = true
-			if entry.research_id.is_empty():
-				idle[entry.building_type] = true
-			else:
-				running[entry.research_id] = entry.get_research_ratio()
-	var rows: Array[Dictionary] = []
-	var payable: int = 0
-	var waiting: Dictionary[int, int] = {}
-	for definition: Dictionary in TechData.RESEARCH_DEFS:
-		var id: String = definition["id"]
-		var before: String = definition.get("requires", "")
-		if age < int(definition["age_required"]) or GameManager.has_research(PLAYER, id) or not TechData.is_available_to(definition, GameManager.get_player_civilization(PLAYER)) \
-				or (before != "" and not GameManager.has_research(PLAYER, before)):
-			continue
-		var type: int = definition["building_type"]
-		if not have.has(type):
-			waiting[type] = waiting.get(type, 0) + 1
-			continue
-		if idle.has(type) and not running.has(id) and ResourceManager.can_afford(PLAYER, definition["cost"]):
-			payable += 1
-		if not open:
-			continue
-		var words: Array[String] = UpgradeText.short_effect(definition, PLAYER)
-		rows.append({"id": id, "who": words[0], "effect": words[1], "cost": definition["cost"],
-			"missing": ResourceManager.get_missing_resources(PLAYER, definition["cost"]), "progress": running.get(id, -1.0),
-			"left": ceili(float(definition["time"]) * (1.0 - running.get(id, 0.0)))})
-	upgrades["payable"] = payable
-	if not open:
-		return
-	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _rank.get(a["id"], ORDER.size()) < _rank.get(b["id"], ORDER.size()))
-	upgrades["rows"] = rows
-	upgrades["done"] = GameManager.researched_upgrades.get(PLAYER, [])
-	upgrades["star"] = _for_most_soldiers(rows)
-	var sites: Array[Dictionary] = []
-	for type: int in UpgradesBar.SITES:
-		if waiting.has(type):
-			var cost: Dictionary = BuildingData.get_building_cost(type, PLAYER)
-			sites.append({"type": type, "count": waiting[type], "cost": cost, "missing": ResourceManager.get_missing_resources(PLAYER, cost), "progress": _site_progress(type)})
-	upgrades["sites"] = sites
+	var makers: Dictionary[int, Dictionary] = _survey()
+	var lines: Array[Dictionary] = []
+	if GameManager.get_player_age(PLAYER) > 1:
+		for id: StringName in LINES:
+			lines.append(_describe_line(id, makers))
+	upgrades["payable"] = lines.filter(func(line: Dictionary) -> bool: return line["step"] == Step.OPEN and (line["missing"] as Dictionary).is_empty()).size()
+	if open:
+		upgrades["lines"] = lines
+		upgrades["star"] = _for_most_soldiers(lines)
 
 
-## The upgrade of the kind of soldier you have most of, or "".
-func _for_most_soldiers(rows: Array[Dictionary]) -> String:
+## Building type -> {"left": seconds until one of them is free, "running": {research id: BuildingBase}}
+## for every type of which one stands.
+func _survey() -> Dictionary[int, Dictionary]:
+	var makers: Dictionary[int, Dictionary] = {}
+	for entry: Variant in main._player_buildings[PLAYER]:
+		if not is_instance_valid(entry) or entry.state != BuildingBase.State.ACTIVE:
+			continue
+		var maker: Dictionary = makers.get_or_add(entry.building_type, {"left": INF, "running": {}})
+		maker["left"] = minf(maker["left"], entry.research_duration - entry.research_progress if entry.is_researching() else 0.0)
+		if entry.is_researching():
+			maker["running"][entry.research_id] = entry
+	return makers
+
+
+## {"id" (its card), "research", "step", "type" (its building), "who", "effect",
+## "cost" and "missing" (of the building while that is missing), "progress" (-1:
+## nothing runs), "left" (seconds), "age" (it needs), "next" (a done line that
+## goes on in a later age: what comes)}
+func _describe_line(id: StringName, makers: Dictionary[int, Dictionary]) -> Dictionary:
+	var kingdom: int = GameManager.get_player_civilization(PLAYER)
+	var steps: Array = LINES[id].map(TechData.get_research_definition).filter(func(each: Dictionary) -> bool: return TechData.is_available_to(each, kingdom))
+	var open: Array = steps.filter(func(each: Dictionary) -> bool: return not GameManager.has_research(PLAYER, each["id"]))
+	var definition: Dictionary = steps[-1] if open.is_empty() else open[0]
+	var later: bool = not open.is_empty() and int(definition["age_required"]) > GameManager.get_player_age(PLAYER)
+	var line: Dictionary = {"id": id, "age": int(definition["age_required"]), "step": Step.DONE, "progress": -1.0, "left": 0}
+	if later and open.size() < steps.size():
+		line["next"] = UpgradeText.title(definition["id"], PLAYER)
+		definition = steps[-open.size() - 1]
+	elif later:
+		line["step"] = Step.LATER
+	var words: Array[String] = UpgradeText.short_effect(definition, PLAYER)
+	var type: int = definition["building_type"]
+	line.merge({"research": definition["id"], "type": type, "who": words[0], "effect": words[1], "cost": definition["cost"], "missing": {}})
+	if later or open.is_empty():
+		return line
+	if not makers.has(type):
+		line["progress"] = _site_progress(type)
+		line["step"] = Step.COMING if line["progress"] >= 0.0 else (Step.NO_TOWN if type == BuildingData.BuildingType.TOWN_CENTER else Step.BUILD)
+		line["cost"] = BuildingData.get_building_cost(type, PLAYER) if line["step"] == Step.BUILD else {}
+	elif makers[type]["running"].has(definition["id"]):
+		var maker: BuildingBase = makers[type]["running"][definition["id"]]
+		line.merge({"step": Step.RUNNING, "progress": maker.get_research_ratio(), "left": ceili(maker.research_duration - maker.research_progress), "cost": {}}, true)
+	elif makers[type]["left"] > 0.0:
+		line.merge({"step": Step.BUSY, "left": ceili(makers[type]["left"])}, true)
+	else:
+		line["step"] = Step.OPEN
+	line["missing"] = ResourceManager.get_missing_resources(PLAYER, line["cost"])
+	return line
+
+
+func _for_most_soldiers(lines: Array[Dictionary]) -> StringName:
 	var counts: Dictionary[int, int] = {}
 	for entry: Variant in main._player_units[PLAYER]:
 		if main._is_live_owned_fighter(entry):
 			counts[entry.unit_type] = counts.get(entry.unit_type, 0) + 1
 	var most: int = counts.values().max() if not counts.is_empty() else 0
-	for row: Dictionary in rows:
-		var tier: Dictionary = TechData.get_research_definition(row["id"]).get("tier", {})
-		if not tier.is_empty() and row["progress"] < 0.0 and most > 0 and counts.get(int(tier["unit_type"]), 0) == most:
-			return row["id"]
-	return ""
+	for line: Dictionary in lines:
+		var tier: Dictionary = TechData.get_research_definition(line["research"]).get("tier", {})
+		if not tier.is_empty() and line["step"] in [Step.OPEN, Step.BUSY, Step.BUILD] and most > 0 and counts.get(int(tier["unit_type"]), 0) == most:
+			return line["id"]
+	return &""
 
 
 ## How far a building that was ordered has come, -1 without one.
@@ -281,14 +310,11 @@ func _research(id: String) -> void:
 		deck.say("%s needs a %s" % [title, DeckWords.building(type)])
 		return
 	var missing: Dictionary = ResourceManager.get_missing_resources(PLAYER, definition["cost"])
-	if not missing.is_empty() and soonest <= 0.0:
-		orders.keep_tap(StringName("upgrades:" + id), title, definition["cost"])
-		return
 	if not missing.is_empty():
-		orders.say_missing(title, missing, definition["cost"])
+		orders.keep_tap(StringName("upgrades:" + id), title, definition["cost"], soonest + KeptTap.SECONDS, {}, _has_free_maker.bind(type))
 		return
 	if soonest > 0.0:
-		deck.say("The %s is busy for %d s" % [DeckWords.building(type), ceili(soonest)])
+		deck.say("%s busy, %d s" % [DeckWords.building(type), ceili(soonest)])
 		return
 	if not main._on_research_requested(maker, id):
 		if NetworkSession.is_client():
@@ -296,6 +322,10 @@ func _research(id: String) -> void:
 		return
 	deck.say(TechData.get_effect_line(id, 0), READ_SECONDS)
 	note_bought(title, id)
+
+
+func _has_free_maker(type: int) -> bool:
+	return _survey().get(type, {"left": INF})["left"] <= 0.0
 
 
 ## Full refund, only while the building really works on it.

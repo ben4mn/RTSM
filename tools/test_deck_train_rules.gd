@@ -44,23 +44,15 @@ func _test_groups() -> void:
 
 
 func _test_wait() -> void:
-	var building := BuildingBase.new()
 	var queue := ProductionQueue.new()
-	_expect(TrainOffers.wait_time(queue, building, {}) == 0.0, "an empty queue is free now")
+	_expect(TrainOffers.wait_time(queue, {}) == 0.0, "an empty queue is free now")
 	queue.queue = [U.INFANTRY, U.ARCHER]
 	queue.is_training = true
 	queue.current_train_time = 12.0
 	queue.current_progress = 11.0
 	var archer: float = float(UnitData.UNITS[U.ARCHER]["build_time"])
-	_expect(is_equal_approx(TrainOffers.wait_time(queue, building, {}), 1.0 + archer), "the rest of the first and all of the second, got %s" % TrainOffers.wait_time(queue, building, {}))
-	building.research_id = "man_at_arms"
-	building.research_duration = 30.0
-	building.research_progress = 10.0
-	_expect(is_equal_approx(TrainOffers.wait_time(queue, building, {}), 21.0 + archer), "an upgrade holds the queue")
-	building.research_id = "age_2"
-	_expect(is_equal_approx(TrainOffers.wait_time(queue, building, {}), 1.0 + archer), "the next age does not")
+	_expect(is_equal_approx(TrainOffers.wait_time(queue, {}), 1.0 + archer), "the rest of the first and all of the second, got %s" % TrainOffers.wait_time(queue, {}))
 	queue.free()
-	building.free()
 
 
 func _test_nearest() -> void:

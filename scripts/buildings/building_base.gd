@@ -942,8 +942,8 @@ func perform_context_action(player_id: int, action_id: String) -> String:
 # One timed research at a time per building (TechData rows for this building
 # type, plus the age-up in a Town Center). GameManager owns the rules and the
 # money; the building only holds the slot, which is saved with the building
-# and sent to its owner in network snapshots. While the slot is busy the
-# building's unit queue waits (main._advance_production_queues).
+# and sent to its owner in network snapshots. Its unit queue goes on beside it
+# (main._advance_production_queues).
 
 const CANCEL_RESEARCH_ACTION: String = "cancel_research"
 

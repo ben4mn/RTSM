@@ -139,7 +139,7 @@ static func get_research_name(research_id: String) -> String:
 ## unit upgrade are those of that kingdom.
 static func get_effect_line(research_id: String, player_id: int = -1) -> String:
 	if is_age_research(research_id):
-		var opens: String = "Opens the %s: new buildings, units and upgrades." % get_research_name(research_id)
+		var opens: String = "Opens %s: new buildings, units and upgrades." % get_research_name(research_id)
 		var plan: String = age_research_plan(research_id)
 		return opens if plan.is_empty() else "%s %s" % [opens, get_effect_line(PLAN_PREFIX + plan)]
 	var definition: Dictionary = get_research_definition(research_id)

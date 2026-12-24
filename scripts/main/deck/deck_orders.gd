@@ -7,6 +7,7 @@ const STRATEGY := preload("res://scripts/managers/strategy_controller.gd")
 const REFRESH_SECONDS := 0.2
 ## This long before a refresh the handlers begin to look around.
 const PREPARE_SECONDS := 0.08
+const KEPT_MOST := 3
 
 var handlers: Dictionary[StringName, DeckHandler] = {}
 
@@ -18,8 +19,7 @@ var _elapsed: float = 0.0
 var _steps_done: int = 0
 var _ticking: bool = false
 var _ordering: bool = false
-## The tap that waits for its price, and beside it the next age: that one costs
-## a lot, and a Villager tapped meanwhile does not take its place.
+## The taps that wait for their price, one for a card, the oldest first.
 var _kept: Array[KeptTap] = []
 
 
@@ -27,7 +27,6 @@ func setup(main: Node2D, deck: ControlDeck) -> void:
 	name = "DeckOrders"
 	_main = main
 	_deck = deck
-	_kept = [KeptTap.new(deck), KeptTap.new(deck, &"kept_age")]
 	add_handler(&"pad", PadOrders.new())
 	add_handler(&"army", ArmyOrders.new())
 	add_handler(&"train", TrainOrders.new())
@@ -115,7 +114,7 @@ func build_snapshot() -> Dictionary:
 		"population": GameManager.get_committed_population(0), "population_cap": int(GameManager.players.get(0, {}).get("population_cap", 0)),
 		"population_limit": GameManager.get_player_population_limit(0), "age": GameManager.get_player_age(0),
 		"selection": _describe_selection(),
-		"online": NetworkSession.is_network_match(), "holds": GameManager.hold_shortcuts_enabled, "kept": _kept.filter(func(each: KeptTap) -> bool: return each.id != &"").map(func(each: KeptTap) -> StringName: return each.id),
+		"online": NetworkSession.is_network_match(), "holds": GameManager.hold_shortcuts_enabled, "kept": _waiting().map(func(each: KeptTap) -> StringName: return each.id),
 	}
 	for handler: DeckHandler in handlers.values():
 		handler.add_to_snapshot(snapshot)
@@ -132,7 +131,11 @@ func is_in_view(place: Vector2) -> bool:
 func keep_tap(card: StringName, title: String, cost: Dictionary, seconds: float = KeptTap.SECONDS, with: Dictionary = {}, ready: Callable = Callable()) -> void:
 	var missing: Dictionary = ResourceManager.get_missing_resources(0, cost)
 	(handlers[&"town"] as TownOrders).show_missing(missing)
-	_kept[int(_is_age(card))].keep(card, title, cost, INF if _is_age(card) else seconds, with, ready)
+	if _waiting().size() >= KEPT_MOST and not is_kept(card):
+		_deck.say("%d taps wait already. Tap one again to drop it." % KEPT_MOST)
+		return
+	_forget(card)
+	_kept.append(KeptTap.new(_deck, card, title, cost, INF if _is_age(card) else seconds, with, ready))
 	if missing.is_empty():
 		return
 	var advice: String = _wood_advice(missing, cost)
@@ -140,7 +143,40 @@ func keep_tap(card: StringName, title: String, cost: Dictionary, seconds: float 
 
 
 func is_kept(card: StringName) -> bool:
-	return _kept.any(func(each: KeptTap) -> bool: return each.id == card)
+	return _waiting().any(func(each: KeptTap) -> bool: return each.id == card)
+
+
+## Undo may have ended some.
+func _waiting() -> Array[KeptTap]:
+	_kept = _kept.filter(func(each: KeptTap) -> bool: return each.id != &"")
+	return _kept
+
+
+func _forget(card: StringName) -> void:
+	for each: KeptTap in _waiting():
+		if each.id == card:
+			each.forget()
+
+
+## A tap on a card that waits takes it back; true when that is all it did. One
+## whose price has just come is bought by this tap.
+func _takes_back(card: StringName) -> bool:
+	var order: StringName = _deck.order_of(card)
+	var promised: Dictionary = {}
+	for each: KeptTap in _waiting():
+		if each.id == order:
+			if each.is_due(promised):
+				each.forget()
+				return false
+			if not each.is_same_tap():
+				each.forget()
+				_deck.say("%s no longer waits" % each.title)
+			return true
+		if _is_age(each.id) and _is_age(order):
+			each.forget()  # The other plan now.
+		else:
+			each.promise(promised)
+	return false
 
 
 static func _is_age(card: StringName) -> bool:
@@ -148,8 +184,10 @@ static func _is_age(card: StringName) -> bool:
 
 
 ## What the remembered tap waits for has become cheaper.
-func lower_kept(cost: Dictionary) -> void:
-	_kept[0].lower(cost)
+func lower_kept(card: StringName, cost: Dictionary) -> void:
+	for each: KeptTap in _waiting():
+		if each.id == card:
+			each.lower(cost)
 
 
 ## The one answer to a price that is too high: how much is missing, and those
@@ -193,12 +231,13 @@ func _process(delta: float) -> void:
 		PerfProbe.add(&"deck.refresh", started)
 
 
-## The price of the remembered tap may be there now.
+## The price of a remembered tap may be there now.
 func _tap_kept(seconds: float) -> void:
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return
-	for each: KeptTap in _kept:
-		var due: StringName = each.advance(seconds)
+	var promised: Dictionary = {}
+	for each: KeptTap in _waiting().duplicate():
+		var due: StringName = each.advance(seconds, promised)
 		if due == &"":
 			continue
 		# A finger that is down on it tapped for the same thing.
@@ -213,11 +252,8 @@ func carry_out(id: StringName, args: Dictionary, handler: DeckHandler) -> void:
 		return
 	var within: bool = _ordering
 	_ordering = true
-	if args["kind"] == &"tap":
-		for each: KeptTap in _kept:
-			if each.id == id or _is_age(each.id) and _is_age(id):
-				each.forget()  # This tap buys it, or is remembered anew.
-	handler.handle(id, args)
+	if args["kind"] != &"tap" or args.get("kept", false) or not _takes_back(id):
+		handler.handle(id, args)
 	_ordering = within
 	if args["kind"] != &"drag_move":
 		refresh()

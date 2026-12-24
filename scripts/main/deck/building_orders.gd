@@ -127,6 +127,7 @@ func _sort_action(action: Dictionary, data: Dictionary) -> void:
 		match str(action.get("reason", "")):
 			"age_required":
 				shown["block"] = "age"
+				shown["age"] = int(TechData.get_research_definition(research)["age_required"])
 			"building_busy":
 				shown["block"] = "busy"
 			"unaffordable", "":
@@ -166,7 +167,9 @@ func _act(action: Dictionary) -> void:
 		(orders.handlers[&"build"] as BuildOrders).send_builder(_picked)
 		return
 	var research: String = action.get("research", "")
-	if not research.is_empty() and _picked.research_id == research:
+	if action["block"] == "age":
+		deck.say(DeckWords.comes(action["title"], action["age"]))
+	elif not research.is_empty() and _picked.research_id == research:
 		deck.say("%s is under way" % action["title"])
 	elif not (action["missing"] as Dictionary).is_empty():
 		if research.is_empty() or not _picked.research_id.is_empty():

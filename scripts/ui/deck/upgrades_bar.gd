@@ -1,14 +1,11 @@
 class_name UpgradesBar
 extends DeckBar
-## The next age, then what can be researched, each named by its effect, then
-## one card for each building that is still missing for more of them.
-## Orders go to `upgrades:*`. Two rows; when they do not fit, they slide
-## sideways and a cut card shows that there is more.
-## While the bar is open no card moves: one that is done says so in its place,
-## and new ones come at the end. The order settles when it opens again.
+## Twelve upgrades and the next age, each in one place for the whole match: a
+## thumb finds them blind. What follows an upgrade stands where that one was,
+## and what cannot be bought says why in its place. Orders go to `upgrades:*`.
+## `snapshot["upgrades"]`: age (UpgradeOrders._describe_age), lines (_describe_line), star.
 
-const ROWS := 2
-## The next age takes this many places of both rows.
+## The next age takes this many columns, beside the pad.
 const AGE_COLUMNS := 2
 const AGE := &"upgrades:age"
 ## An age that comes with a plan has a card for each, under its own name.
@@ -16,160 +13,101 @@ const PLAN := "upgrades:age:"
 const HEAD_HEIGHT := 32.0
 ## Between the two, where a phone has the room for it.
 const PLAN_GAP := 8.0
-## How much of the cut card one sees.
-const PEEK := 0.45
-## Badges stand a little above their card.
-const HEADROOM := 6.0
-const SETTLE_MSEC := 200
-## Card of a building that is needed first: this and its type.
-const SITE := "upgrades:site_"
-## Buildings that make upgrades, in the order of their cards.
-const SITES: Array[BuildingData.BuildingType] = [
-	BuildingData.BuildingType.RESOURCE_CAMP, BuildingData.BuildingType.BLACKSMITH, BuildingData.BuildingType.BARRACKS,
-	BuildingData.BuildingType.ARCHERY_RANGE, BuildingData.BuildingType.STABLE,
-]
+const DONE_ICON: Texture2D = preload("res://assets/ui/icons/check.svg")
+const TICK := 18.0
 
-var _window: Control
-var _sheet: Control
-## Upgrade ids in the order shown.
-var _shown: Array[StringName] = []
-var _places: Dictionary = {}
-var _with_age: bool = true
 ## The next age is bought with a plan: its card is only the heading of theirs.
 var _with_plans: bool = false
-## The width of a card as long as the bar is open; 0 while it is closed.
-var _width: float = 0.0
-var _slide: float = 0.0
-var _slide_limit: float = 0.0
-var _finger_x: float = 0.0
-var _bar_finger: int = DeckCard.NO_FINGER
-var _line: String = ""
+## Nothing but the next age can be bought in the first one.
+var _only_age: bool = false
+var _slots: Dictionary = {}
+var _columns: int = DeckGeometry.WIDE_COLUMNS
+## Card -> the order a tap on it is now.
+var _orders: Dictionary[StringName, StringName] = {}
+var _done: Dictionary[StringName, bool] = {}
 
 
 func build() -> void:
-	_window = Control.new()
-	_window.name = "Window"
-	_window.clip_contents = true
-	_window.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_window)
-	_sheet = Control.new()
-	_sheet.name = "Sheet"
-	_sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_window.add_child(_sheet)
 	add_card(AGE, {"layout": DeckCard.Layout.TEXT, "hold": DeckCard.Hold.ONCE})
 	for plan: Dictionary in Plans.choices(TechData.PLAN_AGE):
 		add_card(StringName(PLAN + plan["plan"]), {"layout": DeckCard.Layout.TALL, "hold": DeckCard.Hold.ONCE, "caption": plan["name"], "visible": false})
-	for definition: Dictionary in TechData.RESEARCH_DEFS:
-		_add_sliding(StringName("upgrades:" + str(definition["id"])), {"layout": DeckCard.Layout.TEXT, "hold": DeckCard.Hold.ONCE})
-	for type: int in SITES:
-		_add_sliding(StringName(SITE + str(type)), {})
-
-
-func _add_sliding(id: StringName, state: Dictionary) -> void:
-	var card: DeckCard = add_card(id, state.merged({"draggable": true, "slides": true}))
-	card.acted.disconnect(order.emit)
-	card.acted.connect(_on_card)
-	card.reparent(_sheet, false)
-	card.hide()
+	for id: StringName in UpgradeOrders.LINES:
+		add_card(id, {"layout": DeckCard.Layout.TEXT, "hold": DeckCard.Hold.ONCE, "draw_extra": _draw_tick})
 
 
 func layout(geo: Dictionary) -> void:
-	var columns: int = geo["columns"]
-	var counts: Array[int] = [columns, columns]
-	_places = DeckGeometry.bar(geo, counts)
-	place(_places["area"])
-	line_rect = _places["line"]
-	_width = 0.0
+	_columns = DeckGeometry.upgrade_columns(geo)
+	var counts: Array[int] = []
+	for row: int in 1 + UpgradeOrders.LINES.size() / (_columns - AGE_COLUMNS):
+		if row * (_columns - AGE_COLUMNS) < UpgradeOrders.LINES.size():
+			counts.append(_columns)
+	_slots = DeckGeometry.bar(geo, counts, _columns)
 	_arrange()
 
 
 func refresh(snapshot: Dictionary) -> void:
-	var fresh_start: bool = not is_visible_in_tree()
-	if fresh_start:
-		_shown.clear()
-		_width = 0.0
-		_slide = 0.0
 	var upgrades: Dictionary = snapshot.get("upgrades", {})
-	var age: Dictionary = upgrades.get("age", {})
-	if fresh_start or _shown.is_empty():
-		_with_age = not age.get("last", false)
-	_refresh_age(age)
-	var shown: Array[StringName] = []
-	for row: Dictionary in upgrades.get("rows", []):
-		var id := StringName("upgrades:" + str(row["id"]))
-		shown.append(id)
-		var card: DeckCard = cards[id]
-		card.caption = row["who"]
-		card.look = DeckCard.Look.NORMAL
-		card.star = row["id"] == upgrades.get("star", "")
-		card.note = row["effect"]
-		var running: bool = row["progress"] >= 0.0
-		card.cost = {} if running else row["cost"]
-		card.missing = row["missing"]
-		card.need = "%d s" % row["left"] if running else ""
-		card.progress = row["progress"]
-		card.accessibility_name = "%s %s" % [row["who"], row["effect"]]
-	for site: Dictionary in upgrades.get("sites", []):
-		var id := StringName(SITE + str(site["type"]))
-		shown.append(id)
-		var card: DeckCard = cards[id]
-		card.apply(BuildBar.needed_state(site["type"], site["cost"], site["missing"], site["progress"]))
-		card.need = "1 upgrade" if site["count"] == 1 else "%d upgrades" % site["count"]
-		card.accessibility_name = "%s, %s" % [card.caption, card.need]
-	var all: Array[StringName] = _shown.duplicate()
-	for id: StringName in _shown:
-		if id not in shown:
-			_retire(cards[id], String(id).get_slice(":", 1) in upgrades.get("done", []) or String(id).begins_with(SITE))
-	for id: StringName in shown:
-		if id not in all:
-			all.append(id)
-			# A thumb on its way down must not buy the card that has just come.
-			if not _shown.is_empty():
-				cards[id].ignore_presses(SETTLE_MSEC)
-	if all != _shown or fresh_start:
-		if _shown.is_empty():
-			_width = 0.0
-		_shown = all
+	if not upgrades.has("lines"):
+		return
+	var only_age: bool = upgrades["lines"].is_empty()
+	_refresh_age(upgrades["age"])
+	for id: StringName in UpgradeOrders.LINES:
+		cards[id].visible = not only_age
+	for line: Dictionary in upgrades["lines"]:
+		_refresh_line(cards[line["id"]], line)
+		cards[line["id"]].star = line["id"] == upgrades.get("star", &"")
+	if only_age != _only_age:
+		_only_age = only_age
 		_arrange()
-	_line = "Everything is researched" if shown.is_empty() and not _with_age and not upgrades.is_empty() and bool(is_visible_in_tree()) else ""
-
-
-## It keeps its place. What is not done has lost its building.
-func _retire(card: DeckCard, done: bool) -> void:
-	card.look = DeckCard.Look.GREY
-	card.star = false
-	card.plus = false
-	card.cost = {}
-	card.missing = {}
-	card.progress = -1.0
-	if done and card.layout == DeckCard.Layout.CARD:
-		card.note = "Done"
-		card.need = ""
-	elif done:
-		card.need = "Done"
 
 
 func order_of(id: StringName) -> StringName:
-	return BuildBar.id_of(int(String(id).trim_prefix(SITE))) if String(id).begins_with(SITE) else id
+	return _orders.get(id, id)
 
 
-## The cards lie on a sheet that slides: the whole bar takes the finger.
-func _touch_rects() -> Array[Rect2]:
-	return [Rect2(Vector2.ZERO, size)]
+func _refresh_line(card: DeckCard, line: Dictionary) -> void:
+	const STEP := UpgradeOrders.Step
+	var step: int = line["step"]
+	var type: int = line["type"]
+	var building: String = DeckWords.building(type)
+	var state: Dictionary = {"caption": line["who"], "note": line["effect"], "cost": line["cost"], "missing": line["missing"], "need": "",
+		"progress": line["progress"], "plus": false, "look": DeckCard.Look.NORMAL}
+	match step:
+		STEP.DONE:
+			state.merge({"look": DeckCard.Look.GREY, "cost": {}, "missing": {}}, true)
+		STEP.LATER:
+			state.merge({"look": DeckCard.Look.EMPTY, "note": DeckWords.AGES[line["age"]], "cost": {}, "missing": {}}, true)
+		STEP.BUILD:
+			state.merge({"note": BuildBar.caption_of(type), "plus": true}, true)
+		STEP.COMING:
+			state.merge({"note": BuildBar.caption_of(type), "need": "Coming", "look": DeckCard.Look.GREY}, true)
+		STEP.RUNNING:
+			state["need"] = "%d s" % line["left"]
+		STEP.BUSY:
+			state.merge({"need": "%s busy, %d s" % [BuildBar.caption_of(type), line["left"]], "look": DeckCard.Look.GREY}, true)
+		STEP.NO_TOWN:
+			state.merge({"need": "No town", "look": DeckCard.Look.GREY}, true)
+	var order: StringName = BuildBar.id_of(type) if step == STEP.BUILD else StringName("upgrades:" + line["research"])
+	if _orders.get(card.id, order) != order:
+		card.turned()
+	_orders[card.id] = order
+	_done[card.id] = step == STEP.DONE
+	card.apply(state)
+	card.accessibility_name = "%s %s%s" % [line["who"], line["effect"], {STEP.DONE: ", done", STEP.LATER: ", not yet", STEP.BUILD: ", needs a %s" % building}.get(step, "")]
 
 
-func line_text() -> String:
-	return _line
+func _draw_tick(card: DeckCard) -> void:
+	if _done.get(card.id, false):
+		var at := Vector2((card.size.x - TICK) * 0.5, card.size.y - TICK - 5.0)
+		card.draw_texture_rect(DONE_ICON, Rect2(at, Vector2.ONE * TICK), false, Color(DeckCard.MINT, 0.8))
 
 
 func _refresh_age(age: Dictionary) -> void:
 	var card: DeckCard = cards[AGE]
-	card.visible = not age.is_empty() and _with_age
-	_refresh_plans(age if card.visible else {})
-	if card.visible and age.get("last", false):
-		_retire(card, true)
-		card.need = "Done"
-	if not card.visible or age.get("last", false):
+	_refresh_plans(age)
+	if age.get("last", false):
+		card.apply({"look": DeckCard.Look.EMPTY, "note": "", "cost": {}, "missing": {}, "need": "", "progress": -1.0})
+		card.accessibility_name = "No further age"
 		return
 	var running: bool = age["progress"] >= 0.0
 	card.caption = age["name"]
@@ -197,7 +135,7 @@ func _refresh_plans(age: Dictionary) -> void:
 	if plans.is_empty() == _with_plans:
 		_with_plans = not plans.is_empty()
 		cards[AGE].inert = _with_plans
-		cards[AGE].ignore_presses(SETTLE_MSEC)
+		cards[AGE].turned()
 		_arrange()
 	for id: StringName in _plan_cards():
 		cards[id].visible = _with_plans
@@ -224,79 +162,22 @@ static func _picture(plan: String) -> Texture2D:
 
 
 func _arrange() -> void:
-	if _places.is_empty():
+	if _slots.is_empty():
 		return
-	var slots: Array[Rect2] = _places["slots"]
-	var all: Rect2 = _places["cards"]
-	var columns: int = slots.size() / ROWS
-	var from: int = AGE_COLUMNS if _with_age else 0
-	var age: Rect2 = slots[0].merge(slots[columns + AGE_COLUMNS - 1])
-	var heading: float = HEAD_HEIGHT if _with_plans else age.size.y
-	cards[AGE].place(Rect2(age.position, Vector2(age.size.x, heading)))
+	var slots: Array[Rect2] = _slots["slots"]
+	var beside: int = _columns - AGE_COLUMNS
+	var free: Array[Rect2] = []
+	var of_age: Array[Rect2] = []
+	for index: int in slots.size():
+		(free if index % _columns < beside else of_age).append(slots[index])
+	take_places(_slots, of_age if _only_age else slots)
+	var ids: Array = UpgradeOrders.LINES.keys()
+	for index: int in ids.size():
+		cards[ids[index]].place(free[index])
+	var age: Rect2 = of_age[0].merge(of_age[-1])
+	cards[AGE].place(Rect2(age.position, Vector2(age.size.x, HEAD_HEIGHT if _with_plans else age.size.y)))
 	var gap: float = clampf(age.size.x - 2.0 * DeckGeometry.SLOT_MIN, 0.0, PLAN_GAP)
 	var half := Vector2((age.size.x - gap) * 0.5, age.size.y - HEAD_HEIGHT - DeckGeometry.LINE_GAP)
 	var plans: Array = _plan_cards()
 	for index: int in plans.size():
 		cards[plans[index]].place(Rect2(Vector2(age.position.x + index * (half.x + gap), age.end.y - half.y), half))
-	var view := Rect2(slots[from].position, all.end - slots[from].position)
-	_window.global_position = view.position - Vector2(0, HEADROOM)
-	_window.size = view.size + Vector2(0, HEADROOM)
-	var needed: int = ceili(float(_shown.size()) / float(ROWS))
-	var fitting: int = columns - from
-	if _width == 0.0:
-		_width = _cut_width(view.size.x, fitting) if needed > fitting else slots[0].size.x
-	var width: float = _width
-	var step: float = width + DeckGeometry.GAP
-	_slide_limit = maxf(0.0, step * needed - DeckGeometry.GAP - view.size.x) if needed > fitting else 0.0
-	# Beyond the last card the map is free.
-	var area: Rect2 = _places["area"]
-	size.x = area.size.x - step * maxi(0, fitting - needed)
-	_sheet.position = Vector2.ZERO
-	for id: StringName in cards:
-		if id != AGE and id not in _shown and not String(id).begins_with(PLAN):
-			cards[id].hide()
-	# Down the first column, then the next: the first ones never need a slide.
-	for index: int in _shown.size():
-		var at := Vector2(float(index / ROWS) * step, HEADROOM + float(index % ROWS) * (slots[0].size.y + DeckGeometry.GAP))
-		cards[_shown[index]].place(Rect2(_window.global_position + at, Vector2(width, slots[0].size.y)))
-	_slide_to(_slide)
-
-
-## Cards a little narrower than a place, or wider where they are as narrow as
-## a finger allows, so that the last one is cut and tells there is more.
-static func _cut_width(room: float, fitting: int) -> float:
-	var narrower: float = (room - DeckGeometry.GAP * fitting) / (fitting + PEEK)
-	if narrower >= DeckGeometry.SLOT_MIN:
-		return narrower
-	return (room - DeckGeometry.GAP * (fitting - 1)) / (fitting - 1 + PEEK)
-
-
-func _slide_to(offset: float) -> void:
-	_slide = clampf(offset, 0.0, _slide_limit)
-	_sheet.position.x = -_slide
-	for id: StringName in _shown:
-		var card: DeckCard = cards[id]
-		card.visible = card.is_held() or (card.position.x + card.size.x > _slide and card.position.x < _slide + _window.size.x)
-
-
-func _on_card(id: StringName, args: Dictionary) -> void:
-	match args["kind"]:
-		&"drag_start":
-			_finger_x = args["position"].x
-		&"drag_move":
-			_slide_to(_slide + _finger_x - args["position"].x)
-			_finger_x = args["position"].x
-		&"tap", &"hold":
-			order.emit(id, args)
-
-
-## A finger between two cards slides them as well.
-func _gui_input(event: InputEvent) -> void:
-	super(event)
-	if event is InputEventScreenTouch:
-		if event.pressed and _bar_finger == DeckCard.NO_FINGER:
-			_bar_finger = event.index
-		elif not event.pressed and event.index == _bar_finger:
-			_bar_finger = DeckCard.NO_FINGER
-	elif event is InputEventScreenDrag and event.index == _bar_finger:
-		_slide_to(_slide - event.relative.x)

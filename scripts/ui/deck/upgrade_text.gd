@@ -3,8 +3,8 @@ extends RefCounted
 ## The few words that fit on a card, from the numbers in TechData and UnitData.
 ## The whole sentence is TechData.get_effect_line.
 
-## Tells it from Fletching, which has the same effect.
-const NAMES: Dictionary[String, String] = {"yeomen": "Bows"}
+## Another line of the Upgrades bar has the name of its effect.
+const NAMES: Dictionary[String, String] = {"yeomen": "Yeomen", "yam": "Horses"}
 ## effect key -> [who, what with %d, one unit of the amount]
 const EFFECTS: Dictionary[String, Array] = {
 	"carry": ["Carry", "+%d%%", 0.01],
@@ -14,10 +14,10 @@ const EFFECTS: Dictionary[String, Array] = {
 	"gather_food_farm": ["Farms", "+%d%%", 0.01],
 	"attack": ["Attack", "+%d", 1.0],
 	"armor": ["Armor", "+%d", 1.0],
-	"range_ranged": ["Archers", "+%d range", 1.0],
+	"range_ranged": ["Bows", "+%d range", 1.0],
 	"tower_hp": ["Towers", "stronger", 0.0],
 	"tower_damage": ["Towers", "+%d attack", 1.0],
-	"civ_charge_recharge": ["Charge", "%ds sooner", -1.0],
+	"civ_charge_recharge": ["Charges", "twice as often", 0.0],
 	"hp_mult_3": ["Riders", "+%d%% health", 0.01],
 	"speed_mult_3": ["Riders", "+%d%% speed", 0.01],
 	"speed_mult_4": ["Scouts", "+%d%% speed", 0.01],

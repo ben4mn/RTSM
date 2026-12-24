@@ -43,11 +43,14 @@ static func at(building: BuildingBase, type: int) -> Dictionary:
 	return offer
 
 
+## The age that brings the building of this unit.
+static func age_needed(type: int) -> int:
+	return int(BuildingData.get_building_stats(HOMES.get(type, B.TOWN_CENTER)).get("age_required", 1))
+
+
 ## Seconds until a unit bought here now would start.
-static func wait_time(queue: ProductionQueue, building: BuildingBase, times: Dictionary[int, float]) -> float:
+static func wait_time(queue: ProductionQueue, times: Dictionary[int, float]) -> float:
 	var wait: float = 0.0
-	if building.is_researching() and not TechData.is_age_research(building.research_id):
-		wait += maxf(0.0, building.research_duration - building.research_progress)
 	for index: int in queue.queue.size():
 		var type: int = queue.queue[index]
 		if not times.has(type):
@@ -95,7 +98,7 @@ static func _count(offer: Dictionary, building: BuildingBase, times: Dictionary[
 	if not queue.queue.is_empty() and queue.queue[0] == type:
 		offer["progress"] = maxf(offer["progress"], queue.get_current_progress())
 	if queue.get_queue_size() < ProductionQueue.MAX_QUEUE_SIZE:
-		var wait: float = wait_time(queue, building, times)
+		var wait: float = wait_time(queue, times)
 		if wait < offer["wait"]:
 			offer["wait"] = wait
 			offer["producer"] = building
@@ -103,13 +106,12 @@ static func _count(offer: Dictionary, building: BuildingBase, times: Dictionary[
 
 static func _judge(offer: Dictionary, asked: Array) -> void:
 	var type: int = offer["type"]
-	var needed: int = int(BuildingData.get_building_stats(offer["kind"]).get("age_required", 1))
 	if not offer["stands"]:
 		if offer["site"] != null or offer["kind"] in asked:
 			offer["state"] = State.COMING
 		elif offer["kind"] == B.TOWN_CENTER:
 			offer["state"] = State.NO_TOWN
-		elif GameManager.get_player_age(0) < needed:
+		elif GameManager.get_player_age(0) < age_needed(type):
 			offer["state"] = State.AGE
 		else:
 			offer["state"] = State.BUILD

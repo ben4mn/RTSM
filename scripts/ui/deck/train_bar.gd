@@ -34,9 +34,9 @@ func build() -> void:
 	for entry: Array in CARDS:
 		add_card(entry[0], {"caption": DeckWords.PLAIN[entry[1]][0], "hold": DeckCard.Hold.REPEAT, "look": DeckCard.Look.GREY})
 		row.append(entry[0])
-	add_card(MEET, {"caption": "Meet", "draggable": true, "icon": CommandIcons.get_icon("rally"), "visible": false,
+	add_card(MEET, {"caption": "Meet", "draggable": true, "icon": CommandIcons.get_icon("rally"),
 		"tooltip_text": "Where new soldiers go. Drag it to a place on the map."})
-	add_card(FREE, {"caption": "Hire", "hold": DeckCard.Hold.ONCE, "visible": false, "draw_extra": _draw_hire,
+	add_card(FREE, {"caption": "Hire", "hold": DeckCard.Hold.ONCE, "draw_extra": _draw_hire,
 		"icon": load(UnitData.get_unit_icon_path(Hire.kind_of(0), 0))})
 	row.append_array([MEET, FREE])
 	rows = [row]
@@ -45,15 +45,14 @@ func build() -> void:
 func refresh(snapshot: Dictionary) -> void:
 	var data: Dictionary = snapshot.get("train", {})
 	var meet: String = data.get("meet", "")
-	cards[MEET].visible = not meet.is_empty()
+	cards[MEET].look = DeckCard.Look.EMPTY if meet.is_empty() else DeckCard.Look.NORMAL
 	cards[MEET].note = MEET_WORDS.get(meet, "")
-	cards[MEET].accessibility_name = "Meet: %s" % cards[MEET].note
+	cards[MEET].accessibility_name = "Meet: %s" % cards[MEET].note if meet != "" else "Meet, not yet"
 	_line = data.get("line", "")
 	if not data.has("offers"):
 		return
 	for entry: Array in CARDS:
 		var card: DeckCard = cards[entry[0]]
-		card.visible = data["offers"][entry[1]]["state"] != STATE.AGE
 		card.fresh = entry[0] in data.get("fresh", [])
 		card.apply(card_state(data["offers"][entry[1]]))
 		_needs.erase(entry[0])
@@ -65,8 +64,8 @@ func refresh(snapshot: Dictionary) -> void:
 
 func _refresh_hire(hire: Dictionary, fresh: bool) -> void:
 	var card: DeckCard = cards[FREE]
-	card.visible = not hire.is_empty()
 	if hire.is_empty():
+		card.apply({"look": DeckCard.Look.EMPTY, "note": DeckWords.AGES[Hire.AGE], "cost": {}, "missing": {}, "badge": "", "progress": -1.0, "fresh": false})
 		return
 	card.apply({"fresh": fresh, "note": hire["note"], "look": DeckCard.Look.GREY if hire["note"] != "" else DeckCard.Look.NORMAL,
 		"icon": load(UnitData.get_unit_icon_path(hire["kind"], 0)), "badge": str(hire["coming"].size()) if not hire["coming"].is_empty() else "",
@@ -104,6 +103,8 @@ static func card_state(offer: Dictionary) -> Dictionary:
 		"icon": load(picture), "cost": {}, "missing": {}, "progress": offer["progress"],
 		"badge": str(offer["queued"]) if offer["queued"] > 0 else "", "look": DeckCard.Look.NORMAL}
 	match state:
+		STATE.AGE:
+			shown.merge({"note": DeckWords.AGES[TrainOffers.age_needed(type)], "look": DeckCard.Look.EMPTY}, true)
 		STATE.NO_TOWN:
 			shown.merge({"note": "No town", "look": DeckCard.Look.GREY}, true)
 		STATE.FULL:
