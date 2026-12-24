@@ -5,7 +5,7 @@ extends Node
 var _failures: Array[String] = []
 const PHONE_SIZES: Array[Vector2] = [Vector2(844, 390), Vector2(932, 430)]
 const SCALES: Array[float] = [1.0, 1.075, 1.15]
-const PREFS: Array[String] = ["audio_enabled", "master_volume", "sfx_volume", "sfx_muted", "ui_alert_muted", "ui_alert_volume", "music_volume", "music_muted", "camera_speed_scale", "zoom_sensitivity_scale", "ui_scale", "hold_shortcuts_enabled", "reduced_motion", "reduced_flashes", "clearer_player_markers", "selected_difficulty", "selected_population_limit", "selected_map_seed", "selected_match_mode", "guided_opening_enabled"]
+const PREFS: Array[String] = ["audio_enabled", "master_volume", "sfx_volume", "sfx_muted", "ui_alert_muted", "ui_alert_volume", "voices_enabled", "music_volume", "music_muted", "camera_speed_scale", "zoom_sensitivity_scale", "ui_scale", "hold_shortcuts_enabled", "reduced_motion", "reduced_flashes", "clearer_player_markers", "selected_difficulty", "selected_population_limit", "selected_map_seed", "selected_match_mode", "guided_opening_enabled"]
 var _saved: Dictionary = {}
 var _had_file: bool = false
 var _file_contents: PackedByteArray

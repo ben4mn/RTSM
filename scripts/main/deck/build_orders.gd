@@ -324,6 +324,7 @@ func _is_again(type: int) -> bool:
 
 
 func _note_started(type: int, site: BuildingBase) -> void:
+	VoiceLines.sent("build")
 	_just_now = {"type": type, "until": Time.get_ticks_msec() + AGAIN_MSEC, "site": weakref(site) if site != null else null}
 
 
@@ -841,6 +842,7 @@ func send_builder(site: BuildingBase) -> void:
 	var hands: Array[Villager] = _moves().villagers()
 	var before: Array[Dictionary] = _moves().note_orders(hands)
 	main._on_building_action_requested(site, offers[0]["id"])
+	VoiceLines.sent("build")
 	if NetworkSession.is_client():
 		return
 	var key: StringName = _undo_key(site)

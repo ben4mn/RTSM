@@ -2438,6 +2438,7 @@ func _setup_hud() -> void:
 		add_child(deck_orders)
 		deck_orders.setup(self, hud.deck)
 		MatchDiary.install(self)
+		VoiceLines.install(self)
 
 
 
