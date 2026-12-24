@@ -241,12 +241,21 @@ func _on_game_state_changed(state: int) -> void:
 	elif state == GameManager.GameState.GAME_OVER and not NetworkSession.is_network_match():
 		SoloSave.discard_save("match_finished")
 	if is_modal:
-		game_map.cancel_camera_touch_gesture()
-		if game_map.selection_mgr != null:
-			game_map.selection_mgr.cancel_touch_gesture()
+		_let_go_of_touches()
+
+
+## Forgets every finger on the map. The phone may never report that they
+## lifted. Who is picked stays picked.
+func _let_go_of_touches() -> void:
+	game_map.cancel_camera_touch_gesture()
+	if game_map.selection_mgr != null:
+		game_map.selection_mgr.cancel_touch_gesture()
 
 
 func _on_match_background_changed(backgrounded: bool) -> void:
+	_let_go_of_touches()
+	if deck_orders != null:
+		hud.deck.cancel_presses()
 	if backgrounded:
 		_pause_offline_if_backgrounded()
 
@@ -748,7 +757,7 @@ func _handle_escape() -> void:
 		_clear_armed_unit_commands()
 		hud.show_notification("Command mode canceled", Color(0.75, 0.7, 0.55))
 		return
-	if deck_orders.back():
+	if deck_orders != null and deck_orders.back():
 		return
 	if not game_map.selection_mgr.selected.is_empty():
 		game_map.selection_mgr.deselect_all()
@@ -2499,9 +2508,11 @@ func _setup_hud() -> void:
 	strategy.name = "StrategyController"
 	add_child(strategy)
 	strategy.setup(self, hud, game_map)
-	deck_orders = DeckOrders.new()
-	add_child(deck_orders)
-	deck_orders.setup(self, hud.deck)
+	# Nobody touches the match server.
+	if not NetworkSession.server_mode:
+		deck_orders = DeckOrders.new()
+		add_child(deck_orders)
+		deck_orders.setup(self, hud.deck)
 
 
 
@@ -3119,7 +3130,7 @@ func _house_under_construction(owner: int) -> bool:
 
 
 func _update_minimap() -> void:
-	if game_map.map_generator == null:
+	if game_map.map_generator == null or NetworkSession.server_mode:
 		return
 	var minimap_grid: Array = game_map.map_generator.grid
 	if game_map.has_method("get_minimap_grid_for_player"):
