@@ -1499,9 +1499,10 @@ func _is_held_up(distance: float, delta: float) -> bool:
 
 
 ## `target` can be hit from this near. Two blades fight at arm's length; a bow has
-## to be reached, or Warriors would beat Archers. Null: the longest reach he has.
+## to be reached, or Warriors would beat Archers, and so has a villager. Null: the
+## longest reach he has.
 func strike_reach(target: UnitBase = null) -> float:
-	var at_arms_length: bool = not is_ranged and unit_type != UnitData.UnitType.VILLAGER and (target == null or not target.is_ranged)
+	var at_arms_length: bool = not is_ranged and unit_type != UnitData.UnitType.VILLAGER and (target == null or not (target.is_ranged or target.unit_type == UnitData.UnitType.VILLAGER))
 	return attack_range + REACH_MARGIN + (COMBAT_ROOM if at_arms_length else 0.0)
 
 
