@@ -112,7 +112,7 @@ func run_cases() -> void:
 	await wait(GuidedStart.LAST_SECONDS + GuidedStart.GLIDE_SECONDS)
 	expect(not main.deck_orders.is_in_view(map.sacred_site.global_position), "the view does not come back")
 	expect(not main._guided_opening_active and not GameManager.guided_opening_enabled, "the guide ends for good")
-	expect(GameManager.lessons_left == FirstLessons.ALL, "the lessons follow, without running: %s" % [GameManager.lessons_left])
+	expect(GameManager.lessons_left.slice(0, FirstLessons.ALL.size()) == FirstLessons.ALL and GameManager.lessons_left.count(FirstLessons.SPEND) == FirstLessons.SPEND_TIMES and GuidedStart.FLEE not in GameManager.lessons_left, "the lessons follow, without running: %s" % [GameManager.lessons_left])
 
 
 func _men() -> Array:

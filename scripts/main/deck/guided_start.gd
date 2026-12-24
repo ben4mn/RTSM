@@ -54,6 +54,11 @@ const BEHIND_TILES := 5.0
 ## A soldier on his way to a place this near to a shrine goes there, in tiles.
 const SHRINE_TILES := 3.5
 const SITE_TILES := 6.0
+## So much food lies idle while the next one could be in training: Villagers
+## up to a good number, then Warriors, so many at a time.
+const IDLE_FOOD := 300
+const GOOD_VILLAGERS := 16
+const SPEND_ON := 3
 ## Between two lessons, and between two looks for the next one.
 const LESSON_PAUSE := 20.0
 const LESSON_LOOK := 1.0
@@ -224,6 +229,8 @@ func _go_on(stage: int) -> void:
 		_view_back()
 		_end()
 		GameManager.lessons_left.assign(FirstLessons.ALL.filter(func(id: String) -> bool: return id != FirstLessons.HOUSE or not _house_told))
+		for time: int in FirstLessons.SPEND_TIMES - 1:
+			GameManager.lessons_left.append(FirstLessons.SPEND)
 		if not _run_told:
 			GameManager.lessons_left.append(FLEE)
 		GameManager.save_preferences()
@@ -501,13 +508,17 @@ func _teach() -> void:
 		_read += DeckOrders.REFRESH_SECONDS
 		var now: Dictionary = {} if _is_busy() or _read >= READ_SECONDS else FirstLessons.tell(_lesson["id"], _facts([_lesson["id"]]))
 		if now.is_empty():
+			if _lesson["id"] in [FirstLessons.AGE, FirstLessons.SPEND] and not _is_busy() and _read < READ_SECONDS:
+				deck.close_after_use(deck.bar_name)  # It was bought.
 			_close_lesson()
 			_show("", &"")
 		else:
 			_show(now["text"], now["target"])
-	elif _lesson_wait <= 0.0 and not _is_busy() and deck.bar_name == &"":
+	elif _lesson_wait <= 0.0 and not _is_busy() and deck.bar_name in [&"", &"train"]:
 		_lesson_wait = LESSON_LOOK
-		_lesson = FirstLessons.next(_facts(GameManager.lessons_left), GameManager.lessons_left)
+		# In the open Train bar only the word on what to train is of use.
+		var left: Array[String] = GameManager.lessons_left.filter(func(id: String) -> bool: return deck.bar_name == &"" or id == FirstLessons.SPEND)
+		_lesson = FirstLessons.next(_facts(left), left)
 		if not _lesson.is_empty():
 			_read = 0.0
 			GameManager.lessons_left.erase(_lesson["id"])
@@ -531,14 +542,25 @@ func _facts(wanted: Array) -> Dictionary:
 	facts.merge({"bar": deck.bar_name, "age_ready": age.get("ready", false) and age.get("target", 0) == 2, "age_name": age.get("name", ""), "age_brings": " and ".join(str(age.get("brings", "")).rsplit(", ", true, 1))})
 	var site: Variant = main.game_map.sacred_site
 	if FirstLessons.SITE in wanted and is_instance_valid(site):
-		facts.merge({"wake": site.victory_wake_remaining(), "hold": SkirmishData.get_sacred_target(GameManager.get_match_mode())})
+		facts.merge({"wake": site.victory_wake_remaining(), "hold": site.victory_hold_time})
 	if FirstLessons.ANSWER in wanted:
 		facts["answer"] = (orders.handlers[&"train"] as TrainOrders).answer_in_sight()
 	if FirstLessons.CAMP in wanted:
 		facts["walkers"] = (orders.handlers[&"build"] as BuildOrders).long_walkers()
+	if FirstLessons.SPEND in wanted:
+		facts["spend"] = _idle_food()
 	facts["house_due"] = is_house_due(deck.snapshot) and not main._house_under_construction(0)
 	facts["shrine_full"] = main.game_map.shrines.any(func(each: Node2D) -> bool: return each.fill >= 1.0) and _soldiers() >= NEW_SOLDIERS and not _is_shrine_taken()
 	return facts
+
+
+func _idle_food() -> Dictionary:
+	var food: int = ResourceManager.get_resource(0, "food")
+	var type: int = UnitData.UnitType.VILLAGER if _villagers() < GOOD_VILLAGERS else UnitData.UnitType.INFANTRY
+	var offer: Dictionary = _offer(type)
+	if food < IDLE_FOOD or offer["state"] != TrainOffers.State.READY or offer["queued"] >= SPEND_ON:
+		return {}
+	return {"food": food, "says": _say_purchase(&"train", DeckWords.unit(type), TIMES[SPEND_ON - offer["queued"]]), "target": TrainOrders.id_of(type)}
 
 
 # --- What is shown ---
