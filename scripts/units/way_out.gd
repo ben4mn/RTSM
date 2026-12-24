@@ -18,7 +18,9 @@ const AHEAD: int = 24
 const HELD_SECONDS: float = 1.5
 ## An enemy with a blade this near beyond his reach, in world units, has hold of
 ## him. Whoever turned runs on when nobody is.
-const GRIP: float = 28.0
+const GRIP: float = 20.0
+## Nobody with a blade has hold of him from farther than this.
+const LOOK: float = 72.0
 
 
 ## True while he stands and hits back.
@@ -38,19 +40,19 @@ static func step(unit: UnitBase, delta: float) -> bool:
 
 
 static func _is_cornered(unit: UnitBase, delta: float) -> bool:
-	if not unit._live_unit_index.other_owner_near(unit.global_position, unit.attack_range + GRIP, unit.player_owner):
+	if not unit._live_unit_index.other_owner_near(unit.global_position, LOOK, unit.player_owner):
 		unit._held_seconds = 0.0
 		unit._cornered = false
 		return false
 	var holders: int = 0
 	var near: int = 0
 	var ahead: Vector2 = _heading(unit)
-	for node: Node in unit.get_nearby_units(64.0):
+	for node: Node in unit.get_nearby_units(LOOK):
 		var enemy := node as UnitBase
 		if enemy == null or enemy.is_ranged or not Marching.is_threat(enemy, unit.player_owner):
 			continue
 		var way: Vector2 = enemy.global_position - unit.global_position
-		if way.length() > enemy.attack_range + GRIP:
+		if way.length() > enemy.strike_reach(unit) + GRIP:
 			continue
 		near += 1
 		# One as fast as he is, right behind him, does not hold him.
