@@ -116,6 +116,8 @@ func _too_early() -> void:
 	await go_to(Stage.WARRIORS)
 	tap(&"pad:train")
 	await wait(0.4)
+	# The villagers have brought some by now.
+	ResourceManager._player_resources[0]["food"] = 0
 	tap(&"train:infantry")
 	await wait(0.4)
 	expect(guide()._text == "Your Warrior waits for food. Then it comes by itself." and guide()._target == &"", "a tap too early: %s" % guide()._text)
