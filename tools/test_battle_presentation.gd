@@ -108,7 +108,7 @@ func _run() -> void:
 	var house_hp: int = house.hp
 	Combat.deal_damage_to_building(archer, house)
 	BattleFX.building_struck(archer, house)
-	_check(house.hp == house_hp - Combat.calculate_building_damage(archer), "Building damage stays instant and canonical")
+	_check(house.hp == house_hp - Combat.calculate_building_damage(archer) * RaidLoot.BLOW, "Building damage stays instant and canonical")
 	_check(fx._s_live == shots_before + 1, "A ranged hit on a building launches one cosmetic arrow")
 	fx._step_shots(1.0)
 	_check(fx._s_live == 0 and fx._k_live >= 1, "The cosmetic arrow lands and sticks")

@@ -275,7 +275,7 @@ func _check_charge() -> void:
 	var house_before: int = house.hp
 	UnitAbilities._begin_charge(chevalier)
 	Combat.deal_damage_to_building(chevalier, house)
-	check(house_before - house.hp == Combat.calculate_building_damage(chevalier) and UnitAbilities.is_charging(chevalier), "a building takes the ordinary hit")
+	check(house_before - house.hp == roundi(Combat.calculate_building_damage(chevalier) * RaidLoot.BLOW) and UnitAbilities.is_charging(chevalier), "a building takes the ordinary hit")
 	UnitAbilities._end_charge(chevalier)
 	# The unit's own frame drives the timer (one hook in UnitBase._process).
 	chevalier.stance = UnitBase.Stance.STAND_GROUND
@@ -430,7 +430,7 @@ func _card_line(unit_type: int, player_id: int) -> String:
 
 
 func house_damage_is_plain(hp_before: int, house: BuildingBase, attacker: UnitBase) -> bool:
-	return hp_before - house.hp == Combat.calculate_building_damage(attacker)
+	return hp_before - house.hp == roundi(Combat.calculate_building_damage(attacker) * RaidLoot.blow(attacker, house))
 
 
 func _check_gathering_hook() -> void:
