@@ -63,9 +63,6 @@
   "reason": "ERROR: [FAIL] field_network: seat 0: worker traveling to gather",
   "flaky": true
  },
- "test_food_plus_starts_farm": {
-  "reason": "ERROR: [FAIL] food_plus_starts_farm: wood with nothing in sight says so briefly: { \"worker\": Villager:<Area2D#287494377172>, \"remembered\": true }"
- },
  "test_human_construction_assignment": {
   "reason": "ERROR: [FAIL] human_construction_assignment: seeded opening should have four human workers"
  },
