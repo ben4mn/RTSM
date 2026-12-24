@@ -17,11 +17,17 @@ const FEWEST_VISITORS: int = 2
 const MEN_FOR_THREE: int = 8
 ## From the end of one visit to the next.
 const VISIT_REST: float = 100.0
+## They met an army before the horn sounded, and nobody has noticed: they try again.
+const TRY_AGAIN: float = 30.0
 ## They have so long for the way, and so long for what they came for.
-const LONGEST_WAY: float = 100.0
+const LONGEST_WAY: float = 130.0
 const STAY_SECONDS: float = 40.0
 const ARRIVED: float = 260.0
 const SEES: float = 320.0
+## On the way they only mind who comes this near.
+const MEETS: float = 230.0
+## Half way they are this far beside the straight line, where armies march.
+const BESIDE: Array[float] = [750.0, 550.0, 350.0]
 
 ## So many lost within so many seconds, and no more than so many left.
 const LOST_MEN: int = 4
@@ -37,12 +43,15 @@ const BREATHS: int = 2
 const BREATH_REST: float = 60.0
 ## They never have more than this share of the strength the player has there.
 const FAIR_SHARE: float = 0.7
+## Against so few that this is fewer than so many men they wait for a better moment.
+const FEWEST_TOGETHER: int = 3
 const TOWN: float = 620.0
 const SALLY_SECONDS: float = 45.0
 const SHELTER: float = 130.0
 ## With so little wood and so much food villagers go to the woods.
 const LITTLE_WOOD: int = 150
 const MUCH_FOOD: int = 250
+const SPARE_WOOD: int = 180
 
 var ai: AIController
 ## `ai._raid_units` are on a visit. Everybody else leaves them alone, and the save keeps them.
@@ -64,6 +73,7 @@ var breath_over_at: float = -INF
 ## Those who came out together, and since when.
 var sally: Array = []
 var sally_since: float = -INF
+var _next_visit_at: float = -INF
 
 
 func _init(controller: AIController) -> void:
@@ -102,14 +112,18 @@ func is_gathering() -> bool:
 	return is_finite(gathers_since)
 
 
-## The last charge waits for this.
 func is_catching_breath() -> bool:
 	return active() and (is_gathering() or not sally.is_empty())
 
 
+## The last charge waits for this, and for the first time he may still do it.
+func comes_again() -> bool:
+	return is_catching_breath() or active() and breaths == 0 and _may_gather()
+
+
 ## He visits a player who can take it, and then sends no other wave.
 func visits_player() -> bool:
-	return active() and (visiting or _player_soldiers().size() >= STRONG_PLAYER or ai._game_time - visit_over_at < VISIT_REST)
+	return active() and (visiting or _player_soldiers().size() >= STRONG_PLAYER or ai._game_time < _next_visit_at)
 
 
 func leads(unit: Variant) -> bool:
@@ -117,7 +131,16 @@ func leads(unit: Variant) -> bool:
 
 
 func wants_wood() -> bool:
-	return active() and ResourceManager.get_resource(ai.player_id, "wood") < LITTLE_WOOD and ResourceManager.get_resource(ai.player_id, "food") >= MUCH_FOOD
+	var food: int = ResourceManager.get_resource(ai.player_id, "food")
+	return active() and food >= MUCH_FOOD and ResourceManager.get_resource(ai.player_id, "wood") < maxi(LITTLE_WOOD, food / 2)
+
+
+## What lies around becomes Houses, Farms and a Camp: more to see and to raid.
+func add_buildings(targets: Dictionary, villagers: int) -> void:
+	if not active() or ai._is_under_pressure or ResourceManager.get_resource(ai.player_id, "wood") < SPARE_WOOD:
+		return
+	for row: Array in [[BuildingData.BuildingType.HOUSE, villagers / 4], [BuildingData.BuildingType.FARM, villagers / 3], [BuildingData.BuildingType.RESOURCE_CAMP, 3]]:
+		targets[row[0]] = maxi(int(targets.get(row[0], 0)), int(row[1]))
 
 
 # --- Visits ---------------------------------------------------------------------
@@ -136,7 +159,7 @@ func _visit(threats: Array) -> void:
 
 
 func _may_visit() -> bool:
-	if ai._game_time < VISIT_FROM or ai._game_time - visit_over_at < VISIT_REST or is_catching_breath() or ai._attack_in_progress or not ai._objective_units.filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit.damage > 0.0).is_empty():
+	if ai._game_time < VISIT_FROM or ai._game_time < _next_visit_at or is_catching_breath() or ai._attack_in_progress or not ai._objective_units.filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit.damage > 0.0).is_empty():
 		return false
 	var main: Node = ai._last_stand.main
 	if main._guided_opening_active or _player_soldiers().size() < STRONG_PLAYER:
@@ -210,13 +233,29 @@ func _set_off(men: Array, to: Vector2) -> bool:
 	there_since = INF
 	_horn_due = true
 	ai._raid_units = men.duplicate()
-	way = ai._raiders._around(goal)
+	way = _around(goal)
 	for unit: UnitBase in men:
 		unit.stance = UnitBase.Stance.AGGRESSIVE
 		unit.command_move(way if way.is_finite() else goal)
 	ai.ai_attack_launched.emit(ai._raid_units, goal)
 	ai._last_strategy_decision = "visit"
 	return true
+
+
+## Beside the straight line, on the side where he sees fewer of the player's men.
+func _around(target: Vector2) -> Vector2:
+	var middle: Vector2 = (ai._base_position + target) * 0.5
+	var beside: Vector2 = (target - ai._base_position).orthogonal().normalized()
+	var foes: Array = ai._get_visible_enemies()
+	var left: int = foes.filter(func(foe: UnitBase) -> bool: return (foe.global_position - middle).dot(beside) > 0.0).size()
+	if left * 2 > foes.size() or left * 2 == foes.size() and visits % 2 == 0:
+		beside = -beside
+	for distance: float in BESIDE:
+		for side: float in [1.0, -1.0]:
+			var place: Vector2 = middle + beside * distance * side
+			if ai.game_map.is_world_point_walkable(place):
+				return place
+	return Vector2.INF
 
 
 func _lead_visit() -> void:
@@ -229,7 +268,8 @@ func _lead_visit() -> void:
 	if _horn_due and ai._get_closest_wave_distance(men, goal) <= AIController.EASY_HORN_DISTANCE:
 		_horn_due = false
 		ai.ai_war_horn.emit(here)
-	var foes: Array = _soldiers_near(here, SEES)
+	var away: bool = here.distance_to(ai._base_position) > TOWN
+	var foes: Array = _soldiers_near(here, SEES if there_since < INF else MEETS) if away else []
 	var against: float = ai._evaluate_units_strength(foes)
 	if against > 60.0 and against > ai._evaluate_units_strength(men) * AIController.EASY_OUTMATCHED_RATIO:
 		_turn_back()
@@ -277,6 +317,8 @@ func _end_visit() -> void:
 	visiting = false
 	way = Vector2.INF
 	visit_over_at = ai._game_time
+	_next_visit_at = visit_over_at + (TRY_AGAIN if _horn_due else VISIT_REST)
+	visits -= int(_horn_due)
 	ai._last_field_attack_time = ai._game_time
 	ai._raid_units.clear()
 
@@ -285,7 +327,14 @@ func _end_visit() -> void:
 
 func _has_lost_a_battle() -> bool:
 	losses = losses.filter(func(at: float) -> bool: return ai._game_time - at <= LOST_SECONDS)
-	return losses.size() >= LOST_MEN and _at_home().size() <= FEW_LEFT and breaths < BREATHS and ai._game_time - breath_over_at >= BREATH_REST and not ai._last_stand.charged and _has_somebody_to_train_men()
+	if not _may_gather():
+		return false
+	var lost: bool = losses.size() >= LOST_MEN
+	return lost and _at_home().size() <= FEW_LEFT or ai._last_stand._is_beaten() and (lost or ai._last_stand._is_struck())
+
+
+func _may_gather() -> bool:
+	return breaths < BREATHS and ai._game_time - breath_over_at >= BREATH_REST and not ai._last_stand.charged and not ai._last_stand._is_town_half_down() and _has_somebody_to_train_men()
 
 
 func _has_somebody_to_train_men() -> bool:
@@ -301,11 +350,14 @@ func _gather(threats: Array) -> bool:
 	var men: Array = _at_home()
 	var since: float = ai._game_time - gathers_since
 	var foes: Array = _foes_in_town()
+	var ready: Array = men.filter(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(ai._muster.home_point()) <= SHELTER * 2.0)
 	var enough: int = clampi(ceili(foes.size() * 0.5), GATHER_LEAST, GATHER_MOST)
-	if men.size() >= enough or since >= GATHER_SECONDS and men.size() >= GATHER_LATE_LEAST:
-		_come_out(men, foes)
-		return true
-	if since >= GATHER_GIVES_UP or ai._last_stand._is_town_half_down():
+	if ready.size() >= enough or since >= GATHER_SECONDS and ready.size() >= GATHER_LATE_LEAST:
+		var party: Array = _fair_share(ready, ai._evaluate_units_strength(foes if not foes.is_empty() else _player_soldiers()))
+		if party.size() >= FEWEST_TOGETHER:
+			_come_out(men, party, foes)
+			return true
+	if since >= GATHER_GIVES_UP or not _has_somebody_to_train_men() and men.size() < GATHER_LATE_LEAST or ai._last_stand._is_town_half_down():
 		_end_breath(men)
 		return false
 	ai._next_economy_rebalance_time = minf(ai._next_economy_rebalance_time, ai._game_time)
@@ -325,14 +377,12 @@ func _shelter(men: Array) -> void:
 			ai._thinking.send(unit, ai._move_to_assembly_slot.bind(unit, place, SHELTER))
 
 
-func _come_out(men: Array, foes: Array) -> void:
+func _come_out(men: Array, party: Array, foes: Array) -> void:
 	breaths += 1
 	gathers_since = INF
 	losses.clear()
 	for unit: UnitBase in men:
 		unit.stance = UnitBase.Stance.AGGRESSIVE
-	var against: Array = foes if not foes.is_empty() else _player_soldiers()
-	var party: Array = _fair_share(men, ai._evaluate_units_strength(against))
 	if foes.is_empty():
 		# The player has gone home, and they go after him.
 		breath_over_at = ai._game_time
@@ -346,13 +396,13 @@ func _come_out(men: Array, foes: Array) -> void:
 	_strike(sally, foes)
 
 
-## The first men whose strength together is no more than that share. Two always go.
+## The first men whose strength together is no more than that share.
 func _fair_share(men: Array, against: float) -> Array:
 	var party: Array = []
 	var strength: float = 0.0
 	for unit: UnitBase in men.slice(0, GATHER_MOST):
 		strength += ai._evaluate_unit_combat_strength(unit)
-		if strength > against * FAIR_SHARE and party.size() >= 2:
+		if strength > against * FAIR_SHARE:
 			break
 		party.append(unit)
 	return party
@@ -380,6 +430,7 @@ func _strike(men: Array, foes: Array) -> void:
 
 
 func _end_breath(men: Array) -> void:
+	breaths += int(is_gathering())
 	gathers_since = INF
 	breath_over_at = ai._game_time
 	sally.clear()
@@ -405,7 +456,11 @@ func _soldiers_near(place: Vector2, radius: float) -> Array:
 
 
 func _foes_in_town() -> Array:
-	return _soldiers_near(ai._base_position, TOWN)
+	var foes: Array = _soldiers_near(ai._base_position, TOWN)
+	for foe: UnitBase in ai._find_defense_threats():
+		if foe not in foes and foe.unit_type not in [UnitData.UnitType.VILLAGER, UnitData.UnitType.SCOUT]:
+			foes.append(foe)
+	return foes
 
 
 func _player_soldiers() -> Array:
@@ -413,7 +468,7 @@ func _player_soldiers() -> Array:
 
 
 func capture() -> Dictionary:
-	return {"visiting": visiting, "goal": goal, "way": way, "set_off_at": set_off_at, "there_since": there_since, "visits": visits, "visit_over_at": visit_over_at, "horn_due": _horn_due,
+	return {"visiting": visiting, "goal": goal, "way": way, "set_off_at": set_off_at, "there_since": there_since, "visits": visits, "visit_over_at": visit_over_at, "next_visit_at": _next_visit_at, "horn_due": _horn_due,
 		"losses": losses.duplicate(), "gathers_since": gathers_since, "breaths": breaths, "breath_over_at": breath_over_at,
 		"sally": sally.filter(func(unit: Variant) -> bool: return is_instance_valid(unit)), "sally_since": sally_since}
 
@@ -427,6 +482,7 @@ func restore(saved: Dictionary) -> void:
 	there_since = float(saved.get("there_since", INF))
 	visits = int(saved.get("visits", 0))
 	visit_over_at = float(saved.get("visit_over_at", -INF))
+	_next_visit_at = float(saved.get("next_visit_at", -INF))
 	_horn_due = bool(saved.get("horn_due", false))
 	losses = saved.get("losses", [])
 	gathers_since = float(saved.get("gathers_since", INF))

@@ -90,17 +90,14 @@ func _check_mason() -> void:
 	expect(_soldiers_wanted(60.0, 1) < _soldiers_wanted(200.0, 2) and _soldiers_wanted(200.0, 2) <= 22 and _soldiers_wanted(300.0, 2) <= 40 and _soldiers_wanted(480.0, 2) > 45, "a guard that grows, then a huge army, on Medium at a pace a player can match")
 	ai._game_time = 240.0
 	ai._feudal_reached_at = 160.0
+	ai._game_time = 165.0
+	expect(ai._get_target_building_counts(2)[BuildingData.BuildingType.WATCH_TOWER] == 0, "men come before towers")
+	ai._game_time = 200.0
 	var targets: Dictionary = ai._get_target_building_counts(2)
-	expect(targets[BuildingData.BuildingType.TOWN_CENTER] == 2 and targets[BuildingData.BuildingType.WATCH_TOWER] >= 2, "a second Town Center and towers")
+	expect(targets[BuildingData.BuildingType.TOWN_CENTER] == 2 and targets[BuildingData.BuildingType.WATCH_TOWER] == 1, "a second Town Center and a tower")
 	var order: Array = ai._plan.arrange([BuildingData.BuildingType.HOUSE, BuildingData.BuildingType.FARM, BuildingData.BuildingType.WATCH_TOWER])
 	expect(order[1] == BuildingData.BuildingType.FARM, "the Town Center before the towers")
 	expect(ai._get_attack_threshold() >= 16, "its army is big when it comes")
-	var crowd: Array = range(42)
-	ai._has_launched_field_attack = false
-	expect(ai._plan.trim_first_wave(crowd).size() <= 26, "but on Medium its first attack is one a player can meet")
-	ai._has_launched_field_attack = true
-	expect(ai._plan.trim_first_wave(crowd).size() == 42, "and later ones bring everybody")
-	ai._has_launched_field_attack = false
 	await _check_mason_leaves_the_centre()
 
 

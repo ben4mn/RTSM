@@ -104,11 +104,11 @@ func _hold_shrine() -> void:
 
 
 func _send_raid() -> void:
-	if ai._game_time < float(ai._plan.value("raid_from", FROM[ai.difficulty])) or ai._game_time - _last_time() < float(ai._plan.value("raid_every", EVERY)):
+	if ai._game_time < float(ai._plan.value("raid_from", FROM[ai.difficulty])) or ai._game_time - ai._last_raid_time < float(ai._plan.value("raid_every", EVERY)):
 		return
-	if ai._has_recent_defense_threat() or ai._war.enabled() and (ai._war._is_site_near() or ai._war._is_site_held()) or not ai._war.enabled() and (ai._attack_in_progress or ai._is_under_pressure or ai._momentum.is_recovering() or ai._momentum.is_finishing()):
+	if ai._has_recent_defense_threat() or ai._war._is_site_near() or ai._war._is_site_held():
 		return
-	if ai._war.enabled() and ai._game_time > EVERYBODY_AFTER and ai._evaluate_units_strength(ai._get_fighting_units()) < ai._war.known_strength() * WEAK_SHARE:
+	if ai._game_time > EVERYBODY_AFTER and ai._evaluate_units_strength(ai._get_fighting_units()) < ai._war.known_strength() * WEAK_SHARE:
 		return  # First he needs an army again.
 	var size: int = int((ai._plan.value("raid_size", SIZE) as Array)[clampi(GameManager.get_player_age(ai.player_id), 1, 3) - 1])
 	var men: Array = ai._get_field_military([]).filter(func(unit: UnitBase) -> bool:
@@ -131,14 +131,9 @@ func _send_raid() -> void:
 	ai._last_strategy_decision = "raid"
 
 
-## A big army on its way is no reason to leave the player's town alone.
-func _last_time() -> float:
-	return ai._last_raid_time if ai._war.enabled() else maxf(ai._last_raid_time, ai._last_field_attack_time)
-
-
 func _follow_raid() -> void:
 	struck = struck or ai._raid_units.any(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.ATTACKING and (is_instance_valid(unit.attack_building_target) or unit.attack_target is Villager))
-	if _is_beaten(TOO_STRONG, CLOSE) and ai._war.enabled() and not struck:
+	if _is_beaten(TOO_STRONG, CLOSE) and not struck:
 		ai._last_raid_time = ai._game_time + AGAIN_SECONDS - float(ai._plan.value("raid_every", EVERY))
 		beside = -beside
 		struck = true
@@ -242,7 +237,7 @@ static func _nearest(unit: UnitBase, places: Array) -> Node2D:
 ## null)}, or {} when there is nothing worth the ride.
 func choose() -> Dictionary:
 	var open: Dictionary = ai._raid_answer.find_open_target(true)
-	if ai._war.enabled() and (open.is_empty() or _is_guarded(open["position"])):
+	if (open.is_empty() or _is_guarded(open["position"])):
 		# Where his soldiers are not.
 		var other: Dictionary = ai._war._choose(_strength(), ai._raid_units)
 		if not other.is_empty() and not _is_guarded(other["position"]):
