@@ -710,8 +710,8 @@ func _draw() -> void:
 		else:
 			_draw_star(Vector2(7, 5))
 	if kept:
-		# A TALL card has its price below: beside the picture is room.
-		_draw_clock(Vector2(9, size.y - 10) if layout != Layout.TALL else Vector2(10, 27), ink, light)
+		# With words at the foot the room is beside the picture.
+		_draw_clock(Vector2(9, size.y - 10) if layout != Layout.TALL and need.is_empty() else Vector2(10, 27), ink, light)
 	if draw_extra.is_valid():
 		draw_extra.call(self)
 	if layout != Layout.PAD and not badge.is_empty():

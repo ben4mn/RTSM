@@ -84,7 +84,7 @@ func _draw_hire(card: DeckCard) -> void:
 	edge.border_color = Color(KingdomTheme.GOLD, 0.35 if grey else 0.8)
 	edge.set_border_width_all(1)
 	edge.set_corner_radius_all(7)
-	card.draw_style_box(edge, Rect2(Vector2.ZERO, card.size).grow(-2.5))
+	card.draw_style_box(edge, Rect2(Vector2.ZERO, card.size).grow(-1.5))
 
 
 func order_of(id: StringName) -> StringName:
