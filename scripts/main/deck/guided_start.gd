@@ -113,7 +113,7 @@ func ready() -> void:
 	main.game_map.add_child(beacon)
 	_touches = main.game_map.get_camera_interaction_revision()
 	main.game_map.selection_mgr.order_given.connect(func(order: TapRules.Order, _on: Node2D) -> void:
-		if order in [TapRules.Order.RUN, TapRules.Order.HOME]:
+		if order in [TapRules.Order.RUN, TapRules.Order.BACK]:
 			_ran = true
 			_has_run = true)
 	if main.ext != null:
@@ -205,8 +205,8 @@ func _say_news() -> Array:
 	_fight_left = FIGHT_REST if _is_fighting() else _fight_left - DeckOrders.REFRESH_SECONDS
 	if _fight_left <= 0.0:
 		return []
-	if deck.snapshot.get("look", "") == "army":
-		return ["Watch your Warriors. Tap See army.", &"pad:look"]
+	if _is_army_away():
+		return ["Watch your Warriors. Tap Army to see them.", &"army:all"]
 	return ["Enemies! Your Warriors fight by themselves.", &""] if _is_enemy_seen() else []
 
 
@@ -289,7 +289,7 @@ func _sentence(stage: int) -> Array:
 		Stage.TAKE_SHRINE:
 			return _say_shrine()
 		Stage.SEE_TOWN:
-			return ["They are on their way. Tap See town." if _is_shrine_taken() and not _men_at_shrine() else "Tap See town.", &"pad:look" if deck.snapshot.get("look", "") == "town" else &""]
+			return ["They are on their way. Tap See town." if _is_shrine_taken() and not _men_at_shrine() else "Tap See town.", &"pad:look"]
 		Stage.VILLAGERS:
 			return _say_training(UnitData.UnitType.VILLAGER, _villagers_goal - _villagers(), NEW_VILLAGERS)
 		Stage.FIRST_FIGHT:
@@ -391,8 +391,8 @@ func _say_shrine() -> Array:
 func _say_fight() -> Array:
 	if not _is_shrine_taken():
 		return _say_shrine()
-	if deck.snapshot.get("look", "") == "army":
-		return ["Watch your Warriors. Tap See army.", &"pad:look"]
+	if _is_army_away():
+		return ["Watch your Warriors. Tap Army to see them.", &"army:all"]
 	if not _men_at_shrine():
 		return ["They march to the shrine. Watch them go.", &""]
 	return ["Your Warriors take the shrine. Let them stand there.", &""]
@@ -409,8 +409,8 @@ func _say_run() -> Array:
 		says = ["", &""]
 	elif _picked_soldiers() == 0:
 		says = ["Learn to run away. Tap Army.", &"army:all"]
-	elif not _behind_the_men().is_finite() and deck.snapshot.get("look", "") == "army":
-		says = ["Learn to run away. Tap See army.", &"pad:look"]
+	elif not _behind_the_men().is_finite() and _is_army_away():
+		says = ["Learn to run away. Tap Army to see them.", &"army:all"]
 	else:
 		return ["Too many enemies? Pull down here to run.", &""]
 	_read = 0.0
@@ -475,7 +475,7 @@ func _teach_running() -> bool:
 		_show("", &"")
 		return false
 	if deck.snapshot.get("selection", {}).get("fighters", 0) == 0:
-		_show("%s Pull down on Army to run home." % _run_from, &"army:all")
+		_show("%s Pull down on Army to fall back." % _run_from, &"army:all")
 	else:
 		_show("%s Pull down behind them to run there." % _run_from, &"")
 	return true
@@ -610,7 +610,7 @@ func _glide_to(place: Vector2) -> void:
 			look.show(at)
 			_note_glide()
 		else:
-			tween.kill(), map.camera.position, place, 0.01 if GameManager.reduced_motion else GLIDE_SECONDS)
+			tween.kill(), look.focus(), place, 0.01 if GameManager.reduced_motion else GLIDE_SECONDS)
 
 
 func _note_glide() -> void:
@@ -690,6 +690,11 @@ func _nearest_shrine() -> Node2D:
 	var first: Node2D = visit.shrine if visit.shrine != null else Opening.nearest_shrine(main.game_map)
 	_shrine = first if first in others else (null if others.is_empty() else others[0])
 	return _shrine
+
+
+## You hold soldiers and see none of them: Army leads to them.
+func _is_army_away() -> bool:
+	return deck.snapshot.get("army", {}).get("eye", &"") != &""
 
 
 func _is_town_seen() -> bool:

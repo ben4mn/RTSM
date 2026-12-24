@@ -126,7 +126,16 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 		alarms.append(hit["place"])
 	snapshot["field"] = {"clock": SacredChip.clock(floorf(GameManager.game_time)), "sacred": _sacred(),
 		"raid": _raid, "bell": _bell, "bell_now": _bell_now, "news": _news, "alarms": alarms,
+		"fights": _fights(),
 		"offer": _flag().offer() if _flag() != null else ""}
+
+
+## Where soldiers of yours were hit lately, for a tap on the small map beside it.
+func _fights() -> Array:
+	if main._battlefield_feedback == null:
+		return []
+	return main._battlefield_feedback.fronts.filter(func(front: Dictionary) -> bool: return GameManager.game_time - float(front["last_hit"]) <= RAID_SECONDS) \
+		.map(func(front: Dictionary) -> Vector2: return front["position"])
 
 
 func tick() -> void:

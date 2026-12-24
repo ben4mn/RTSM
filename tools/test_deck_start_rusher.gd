@@ -95,7 +95,7 @@ func _sheep_and_numbers() -> void:
 	var site_guard: UnitBase = place(T.INFANTRY, 0, map.sacred_site.global_position)
 	site_guard.command_stop()
 	await wait(0.6)
-	expect(card(&"army:all").badge == str(men().size()), "one at the Site looks like a loss: %s of %d" % [card(&"army:all").badge, men().size()])
+	expect(card(&"army:all").badge == "%d/%d" % [men().size() - 1, men().size()], "one at the Site looks like a loss: %s of %d" % [card(&"army:all").badge, men().size()])
 	remove([site_guard])
 
 

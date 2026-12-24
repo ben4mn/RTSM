@@ -1,6 +1,6 @@
 class_name MainPad
 extends DeckPanel
-## The right thumb: X, See town or army and Army, Train and Build.
+## The right thumb: X, See town and Army, Train and Build.
 
 const PLACES: Dictionary[StringName, String] = {
 	&"pad:back": "pad_back", &"pad:look": "pad_look", &"army:all": "pad_army",
@@ -17,10 +17,11 @@ var _ceiling: float = 0.0
 func build() -> void:
 	_add(&"pad:back", "Unpick", "close", "Let go of what is picked").deaf_again_msec = ControlDeck.BACK_GUARD_MSEC
 	_add(&"pad:look", "See town", "view", "Show your town")
-	var army: DeckCard = _add(&"army:all", "Army", "army", "Pick your fighters in view, hold for all")
+	var army: DeckCard = _add(&"army:all", "Army", "army", "Pick your fighters in view, hold for all, pull down to fall back")
 	army.hold = DeckCard.Hold.ONCE
 	army.draggable = true
 	army.pull = PullRules.new()
+	army.draw_extra = SquadPad.draw_eye.bind(false)
 	_add(&"pad:train", "Train", "population", "Train units")
 	_add(&"pad:build", "Build", "build", "Build")
 
@@ -57,17 +58,14 @@ func refresh(snapshot: Dictionary) -> void:
 		var top: float = maxf(around.position.y, _ceiling)
 		_fence.append(Rect2(around.position.x, top, around.size.x, around.end.y - top))
 	back.accessibility_name = "Close the bar" if back.caption == "Close" else "Let go of what is picked"
-	var look: DeckCard = cards[&"pad:look"]
-	look.visible = snapshot.get("look", "") != ""
-	look.caption = "See army" if snapshot.get("look", "") == "army" else "See town"
-	look.accessibility_name = "Show your army" if look.caption == "See army" else "Show your town"
 	var fighters: int = snapshot.get("fighters", 0)
 	var army: DeckCard = cards[&"army:all"]
 	army.visible = fighters > 0
 	var numbers: Dictionary = snapshot.get("army", {})
-	# Everybody alive, wherever he stands: it only sinks when somebody falls.
-	army.badge = str(int(numbers.get("all", fighters)))
-	army.look = DeckCard.Look.PICKED if numbers.get("whole", soldiers > 0) else DeckCard.Look.NORMAL
+	var sees: bool = numbers.get("eye", &"") == &"army:all"
+	army.badge = SquadPad.share(numbers.get("picked" if sees else "would", fighters), numbers.get("all", fighters))
+	SquadPad.set_eye(army, sees)
+	army.look = DeckCard.Look.PICKED if sees or numbers.get("whole", soldiers > 0) else DeckCard.Look.NORMAL
 
 
 func _has_point(point: Vector2) -> bool:

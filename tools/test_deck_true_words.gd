@@ -41,22 +41,24 @@ func _men_at_the_site() -> void:
 	await step(0.5)
 	await look_at_place(site)
 	map.selection_mgr.deselect_all()
-	var tapped: Dictionary = _picker().army(false, "")
+	var tapped: Dictionary = _picker().army(false)
 	expect(tapped["units"].size() == 4 and str(tapped["line"]).begins_with("4 here. Hold Army for 7."), "Army at the Site: %s" % tapped["line"])
-	var held: Dictionary = _picker().army(true, "")
+	var held: Dictionary = _picker().army(true)
 	expect(held["units"].size() == 7, "Hold picks %d of 7" % held["units"].size())
 	expect(guards.all(func(unit: UnitBase) -> bool: return unit in held["units"]), "Hold lets go of the men in view")
 	var everybody: Array[Node2D] = []
 	everybody.assign(held["units"])
 	map.selection_mgr.select_many(everybody)
 	main.deck_orders.refresh()
-	expect(card(&"army:infantry").badge == "7", "7 are picked and Warriors says %s" % card(&"army:infantry").badge)
+	expect(card(&"army:infantry").badge == "4/7", "a tap takes the 4 in view and Warriors says %s" % card(&"army:infantry").badge)
 	map.selection_mgr.deselect_all()
 	await look_at_place(tc.global_position)
-	held = _picker().army(true, "")
-	expect(held["units"].size() == 3 and str(held["line"]).contains("4 stay at the Site."), "from home Hold takes %d: %s" % [held["units"].size(), held["line"]])
+	held = _picker().army(true)
+	tapped = _picker().army(false)
+	expect(tapped["units"].size() == 3 and str(tapped["line"]) == "3 picked. 4 stay at the Site.", "from home a tap takes %d: %s" % [tapped["units"].size(), tapped["line"]])
+	expect(held["units"].size() == 7, "from home Hold takes %d: %s" % [held["units"].size(), held["line"]])
 	main.deck_orders.refresh()
-	expect(card(&"army:all").badge == "7", "4 guard the Site, 3 are at home, all live, and Army says %s" % card(&"army:all").badge)
+	expect(card(&"army:all").badge == "3/7", "4 guard the Site, a tap takes the 3 at home, and Army says %s" % card(&"army:all").badge)
 	# A fight there changes nothing. An order does, before he leaves the ring.
 	var enemy: UnitBase = place(U.INFANTRY, 1, guards[0].global_position + Vector2(30, 0))
 	guards[0].command_attack(enemy, false, false)  # As he does by himself.
@@ -89,30 +91,22 @@ func _raid_far_away() -> void:
 	remove(squad)
 
 
-## See army only leads somewhere when the bigger group is out of view, or when
-## those out of view fight.
+## The button that picked men you do not see leads to them.
 func _hidden_army() -> void:
-	var look: LookRules = (main.deck_orders.handlers[&"pad"] as PadOrders).look
 	var near: Array[UnitBase] = _squad(6, tc.global_position + Vector2(60, 90))
 	var far: Array[UnitBase] = _squad(3, tc.global_position + FAR)
 	await look_at_place(tc.global_position)
 	map.selection_mgr.deselect_all()
-	expect(look.goal()["kind"] == "", "with the army in view See army leads to %s" % look.goal())
-	var enemy: UnitBase = place(U.VILLAGER, 1, far[0].global_position + Vector2(40, 0))
-	far[0].command_attack(enemy)
-	expect(look.goal()["kind"] == "army" and look.goal()["place"].distance_to(far[0].global_position) < 200.0, "a fight out of view is not shown: %s" % look.goal())
-	remove([enemy])
-	far[0].command_stop()
-	expect(look.army_place().distance_to(near[0].global_position) < 200.0, "the army is where most of them are")
-	remove(far)
-	expect(look.goal()["kind"] == "", "with everyone in view there is nothing to see")
-	# Away from both: the town first, but the soldiers in your hand before it.
-	await look_at_place(tc.global_position + FAR)
-	expect(look.goal()["kind"] == "town", "with nobody picked it does not lead home")
+	expect(snap()["army"]["eye"] == &"", "with nobody picked there is an eye")
 	map.selection_mgr.select_single(near[0])
-	expect(look.goal()["kind"] == "army", "it does not lead to those in your hand")
-	near[0].command_move(tc.global_position + FAR)
-	expect(look.goal()["kind"] == "town", "you look at the place he goes to, and it does not lead home")
+	expect(snap()["army"]["eye"] == &"", "with the picked in view there is an eye")
+	map.selection_mgr.select_single(far[0])
+	expect(snap()["army"]["eye"] == &"army:all", "Army does not lead to those in your hand: %s" % snap()["army"]["eye"])
+	tap(&"army:all")
+	await frames(2)
+	expect(map.selection_mgr.selected == [far[0]] and map.selection_mgr.is_picked_in_view(), "Army picked anew or did not go there")
+	expect(snap()["army"]["eye"] == &"", "the eye stays while you see them")
+	remove(far)
 	remove(near)
 
 

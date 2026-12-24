@@ -3,7 +3,7 @@ extends Node2D
 ## Drawn on the map: the line from a dragged group to the finger, and for a
 ## moment a ring that closes round the enemy, tree or building you tapped. An
 ## order to a place on the ground gets the same ring from VFX.OrderMarker.
-## A finger that pulls up or down sees on a small plate what it does if it lifts.
+## A finger that pulls or rests sees on a small plate what it does if it lifts.
 ## It costs nothing while no order is fresh.
 
 const CONFIRM_SECONDS := VFX.MARK_SECONDS
@@ -20,7 +20,7 @@ const PLATE_WIDE := Vector2(104, 28)
 const PLATE_UP := 74.0
 const PLATE_SECONDS := 0.7
 const PLATE_WORDS: Dictionary[TapRules.Order, String] = {TapRules.Order.NEXT: "Next", TapRules.Order.RUN: "Run", TapRules.Order.WALK: "Go",
-	TapRules.Order.HOME: "Run home"}
+	TapRules.Order.BACK: "Fall back"}
 
 var _units: Array[Node2D] = []
 var _target: Node2D
@@ -54,7 +54,7 @@ func setup(deck: Control) -> void:
 	_pin.hide()
 	deck.add_child(_pin)
 	_card_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card_plate.draw.connect(func() -> void: draw_plate(_card_plate, TapRules.Order.HOME, 1.0))
+	_card_plate.draw.connect(func() -> void: draw_plate(_card_plate, TapRules.Order.BACK, 1.0))
 	_card_plate.hide()
 	deck.add_child(_card_plate)
 
@@ -93,7 +93,7 @@ func pull(order: TapRules.Order, place: Vector2) -> void:
 	_wake()
 
 
-## This button is pulled down: "Run home" stands over it until the finger lifts.
+## This button is pulled down: "Fall back" stands over it until the finger lifts.
 func pull_card(button: Rect2) -> void:
 	var half: float = PLATE_WIDE.x * 0.5 + 4.0
 	_card_plate.global_position = Vector2(clampf(button.get_center().x, half, _card_plate.get_viewport_rect().size.x - half), button.position.y - PLATE_WIDE.y)
@@ -192,8 +192,8 @@ func _draw_plate(pixel: float) -> void:
 
 ## Around the origin of `on`, in viewport units.
 static func draw_plate(on: CanvasItem, order: TapRules.Order, fade: float) -> void:
-	var size: Vector2 = PLATE_WIDE if order == TapRules.Order.HOME else PLATE
-	var color: Color = INSIDE if order in [TapRules.Order.RUN, TapRules.Order.HOME] else MARCH
+	var size: Vector2 = PLATE_WIDE if order == TapRules.Order.BACK else PLATE
+	var color: Color = INSIDE if order in [TapRules.Order.RUN, TapRules.Order.BACK] else MARCH
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(KingdomTheme.INK, 0.9 * fade)
 	box.border_color = Color(color, fade)

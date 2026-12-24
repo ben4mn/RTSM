@@ -20,12 +20,15 @@ const TOWN_DANGER_TILES := 10.0
 ## Riders sent past a melee by a tap fight whom they meet on the way.
 const RIDE_PAST_TILES := 3.0
 const EVERYONE := &"army:all"
+## So often in a match the line says how to see the picked who are elsewhere.
+const HELP_SEES := 3
 
 static var _orders_given: int = 0
 static var _runs_told: int = 0
 static var _nexts_told: int = 0
 static var _rides_told: int = 0
 static var _charges_told: int = 0
+static var _backs_told: int = 0
 
 var picker := ArmyPicker.new()
 var resting: Resting
@@ -43,6 +46,9 @@ var _known: Array[Node2D] = []
 var _rested: Array = []
 ## Once in a match the line says who stops a charge.
 var _warriors_told: bool = false
+var _sees_told: int = 0
+## Unit instance id -> the place he falls back to, until his next order.
+var _falling_back: Dictionary[int, Vector2] = {}
 
 
 func ready() -> void:
@@ -56,7 +62,9 @@ func ready() -> void:
 	var selection: SelectionManager = main.game_map.selection_mgr
 	selection.leads_away = _leads_away
 	selection.before_tap = _finish_army_press
-	selection.run_home = func() -> void: _run_home(_picked().filter(picker.is_fighter))
+	selection.fall_back = func() -> void: _fall_back(_picked().filter(picker.is_fighter))
+	selection.kind_around = _kind_around
+	main.rally_mode.is_falling_back = is_falling_back
 	selection.told.connect(_tell)
 	selection.order_given.connect(_on_order_given)
 	selection.pulling.connect(marks.pull)
@@ -70,9 +78,13 @@ func handle(id: StringName, args: Dictionary) -> void:
 		_pull_off(id, args)
 	elif TYPE_OF.has(id):
 		if kind == &"down":
-			_pick(picker.of_type(TYPE_OF[id], _help()), id)
+			_pick(picker.of_type(TYPE_OF[id]), id)
+		elif kind == &"tap" and id == _eye():
+			_see_picked()
+	elif id == EVERYONE and kind == &"tap" and id == _eye():
+		_see_picked()
 	elif id == EVERYONE and kind in [&"tap", &"hold"]:
-		_pick(picker.army(kind == &"hold", _help()), id)
+		_pick(picker.army(kind == &"hold"), id)
 	elif id == &"army:hurt" and kind == &"tap":
 		_save_hurt()
 
@@ -90,6 +102,7 @@ func who() -> Dictionary:
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
 	snapshot["army"] = picker.numbers(who(), _picked())
+	snapshot["army"]["eye"] = _eye()
 	# -1 without Chevaliers among the picked, else how far the best one has rested.
 	snapshot["army"]["charge"] = UnitAbilities.recharge_fraction(_picked()) if UnitAbilities.has_charge(_picked()) else -1.0
 
@@ -144,10 +157,47 @@ func _picked() -> Array[Node2D]:
 
 
 func _pick(choice: Dictionary, id: StringName) -> void:
+	var line: String = choice["line"]
 	if not choice["units"].is_empty():
 		_select(choice["units"])
 		_held_as = id
-	deck.say(choice["line"])
+		if _eye() != &"" and _sees_told < HELP_SEES:
+			_sees_told += 1
+			line += " Tap %s again to see them." % deck.card(id).caption
+		elif choice["open"]:
+			line += _help()
+	deck.say(line)
+
+
+## The button that picked the soldiers in your hand, while you see none of them:
+## it carries a small eye, and a tap on it leads to them. Picked on the map they
+## belong to Army.
+func _eye() -> StringName:
+	var men: Array = _picked().filter(picker.is_fighter)
+	if men.is_empty() or men.any(func(unit: UnitBase) -> bool: return picker.is_on_screen(unit)):
+		return &""
+	return EVERYONE if _held_as == &"" else _held_as
+
+
+func _see_picked() -> void:
+	var men: Array[UnitBase] = []
+	men.assign(_picked().filter(picker.is_fighter))
+	_look().show_soldiers(men)
+	deck.forget_pick()
+
+
+func _look() -> LookRules:
+	return (orders.handlers[&"pad"] as PadOrders).look
+
+
+## His kind around him, for a second tap on him.
+func _kind_around(man: UnitBase) -> Array[Node2D]:
+	var kind: Array[Node2D] = []
+	for unit: Variant in main._player_units[0]:
+		if unit == man or main._is_live_owned_fighter(unit) and unit.unit_type == man.unit_type and unit.current_state != UnitBase.State.GARRISONED \
+				and FieldOrders.tiles_between(unit.global_position, man.global_position) <= ArmyPicker.GROUP_TILES:
+			kind.append(unit)
+	return kind
 
 
 func _select(units: Array) -> void:
@@ -183,12 +233,15 @@ func _take_in_new() -> void:
 
 
 ## Two quick thumbs: Army is still down when the map tap lifts. The tap is an
-## order for the army, so Army picks now and its own lifting does nothing.
+## order for the army, so Army picks now and its own lifting does nothing. With
+## the eye on it the men are in your hand already.
 func _finish_army_press() -> void:
-	var army: DeckCard = deck.card(EVERYONE)
-	if army.is_held() and not army.has_fired() and not army.is_dragging():
-		army.consume_press()
-		army.press(&"tap")
+	for id: StringName in [EVERYONE] + TYPE_OF.keys():
+		var button: DeckCard = deck.card(id)
+		if button.is_held() and not button.has_fired() and not button.is_dragging():
+			button.consume_press()
+			if id == EVERYONE and _eye() != EVERYONE:
+				button.press(&"tap")
 
 
 func _help() -> String:
@@ -226,16 +279,19 @@ func _drag(id: StringName, args: Dictionary) -> void:
 
 ## Whom a button sends when it is dragged onto the map or pulled down.
 func _sent_by(id: StringName) -> Array:
+	# The eye on it says: these are the ones you hold.
+	if id == _eye():
+		return _picked().filter(picker.is_fighter)
 	if TYPE_OF.has(id):
-		return picker.of_type(TYPE_OF[id], "")["units"]
-	var units: Array = picker.army(deck.card(id).has_fired(), "")["units"]
+		return picker.of_type(TYPE_OF[id])["units"]
+	var units: Array = picker.army(deck.card(id).has_fired())["units"]
 	# Held a moment ago: everyone who was picked goes, not only the group in view.
 	if units.all(func(unit: Node2D) -> bool: return unit in _picked()):
 		return _picked().filter(picker.is_fighter)
 	return units
 
 
-## A short stroke down that began on the button: those run home.
+## A short stroke down that began on the button: those fall back.
 func _pull_off(id: StringName, args: Dictionary) -> void:
 	if args["kind"] == &"pull_start":
 		marks.pull_card(deck.card(id).get_global_rect())
@@ -245,11 +301,12 @@ func _pull_off(id: StringName, args: Dictionary) -> void:
 		return
 	var units: Array = _sent_by(id)
 	if units.is_empty():
-		_pick(picker.army(false, "") if id == EVERYONE else picker.of_type(TYPE_OF[id], ""), id)
+		_pick(picker.army(false) if id == EVERYONE else picker.of_type(TYPE_OF[id]), id)
 		return
+	main.game_map.selection_mgr.outrank_map_finger()
 	_select(units)
 	_held_as = id
-	_run_home(units)
+	_fall_back(units)
 
 
 func _aim(at: Vector2, target: Dictionary) -> void:
@@ -314,7 +371,7 @@ func _alive_dragged() -> Array[Node2D]:
 	return living
 
 
-# --- Going home ---
+# --- Falling back and going home ---
 
 func _save_hurt() -> void:
 	var trip: Dictionary = _send_home(picker.hurt(picker.census()))
@@ -322,18 +379,70 @@ func _save_hurt() -> void:
 		resting.rest(trip["towns"][home], home)
 	var saved: Array = trip["sent"]
 	if not saved.is_empty():
+		main.game_map.selection_mgr.outrank_map_finger()
+		_forget_falling(saved)
+		main.game_map.stop_following(saved)
 		_select(_picked().filter(func(unit: Node2D) -> bool: return unit not in saved))
 		deck.say("%d hurt %s home%s" % [saved.size(), "runs" if saved.size() == 1 else "run", ". Enemies are there." if trip["danger"] else " to heal"])
 
 
-## An order like a pull down on the ground, only that they know where to.
-func _run_home(units: Array) -> void:
-	var trip: Dictionary = _send_home(units)
-	var sent: int = trip["sent"].size()
-	if sent == 0:
+## A short run along the way home, around the enemies; they stop there and fight
+## whoever follows. Pulled again while they run they go on from there. Near a
+## town they run right into it.
+func _fall_back(units: Array) -> void:
+	if units.is_empty():
 		return
-	main.game_map.selection_mgr.order_given.emit(TapRules.Order.RUN, null)
-	deck.say("%d %s home.%s" % [sent, "runs" if sent == 1 else "run", " Enemies are there." if trip["danger"] else " They do not fight."])
+	var homes: Dictionary[BuildingBase, bool] = _homes()
+	if homes.is_empty():
+		deck.say("No town to fall back to")
+		return
+	var circles: Array[Vector3] = FallBack.dangers(main.game_map, (orders.handlers[&"field"] as FieldOrders).armed_enemies(), main._player_buildings[1])
+	var sent: int = 0
+	var to_town: bool = true
+	var danger: bool = false
+	var goals: Dictionary[int, Vector2] = {}
+	for group: Array in FallBack.groups(units):
+		var men: Array[UnitBase] = []
+		men.assign(group)
+		var middle: UnitBase = RallyMode.middle_man(men)
+		var from: Vector2 = _falling_back[middle.get_instance_id()] if is_falling_back(middle) else middle.global_position
+		var home: BuildingBase = _best_home(homes, from)
+		var exit: Dictionary = main._resolve_production_egress(home)
+		if not exit["valid"]:
+			continue
+		var goal: Vector2i = exit["tile"]
+		if FieldOrders.tiles_between(from, home.global_position) > FallBack.TOWN_TILES:
+			goal = FallBack.stop(main.game_map, main.game_map.world_to_tile(from), goal, circles)
+			to_town = false
+		else:
+			danger = danger or homes[home]
+		if main._dispatch_unit_movement(men, goal, false, false, false) == 0:
+			continue
+		sent += men.size()
+		for man: UnitBase in men:
+			goals[man.get_instance_id()] = main.game_map.tile_to_world(goal)
+	if sent == 0:
+		deck.say("The way back is blocked")
+		return
+	main.game_map.selection_mgr.order_given.emit(TapRules.Order.BACK, null)
+	_falling_back.merge(goals, true)
+	var line: String = ("%d run%s into town." if to_town else "%d fall%s back.") % [sent, "s" if sent == 1 else ""]
+	if danger:
+		line += " Enemies are there."
+	elif not to_town and _backs_told < HELP_PULLS:
+		_backs_told += 1
+		line += " Pull again to go farther."
+	deck.say(line)
+
+
+## He still runs where a pull down sent him.
+func is_falling_back(unit: UnitBase) -> bool:
+	return _falling_back.has(unit.get_instance_id()) and unit.current_state == UnitBase.State.MOVING and not unit.attack_move
+
+
+func _forget_falling(units: Array) -> void:
+	for unit: Node2D in units:
+		_falling_back.erase(unit.get_instance_id())
 
 
 ## Each to the town that is best for him: {"sent": Array, "towns": {town: Array},
@@ -402,24 +511,38 @@ func _leads_away(place: Vector2) -> bool:
 
 
 func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
-	if order in [TapRules.Order.MARCH, TapRules.Order.ATTACK, TapRules.Order.RUN, TapRules.Order.NEXT]:
+	if order in [TapRules.Order.MARCH, TapRules.Order.ATTACK, TapRules.Order.RUN, TapRules.Order.NEXT, TapRules.Order.BACK]:
 		_orders_given += 1
+	if order != TapRules.Order.NEXT:
+		_forget_falling(_picked())
 	if order == TapRules.Order.RUN and _runs_told < HELP_PULLS:
 		_runs_told += 1
 		deck.say("They run and do not fight.")
 	var enemy: bool = is_instance_valid(target) and (target is UnitBase or target is BuildingBase) and target.player_owner != 0
-	if order == TapRules.Order.NEXT and (enemy or _nexts_told < HELP_PULLS):
+	var site: Node2D = _site_first() if order == TapRules.Order.NEXT else null
+	if site != null:
+		deck.say("Next, after the %s." % ("Site" if site == main.game_map.sacred_site else "shrine"))
+	elif order == TapRules.Order.NEXT and (enemy or _nexts_told < HELP_PULLS):
 		_nexts_told += 1
 		deck.say("Next: the %s." % _name_of(target) if enemy else "They go there next. A tap sends them now.")
 	if order == TapRules.Order.MARCH and target == null:
 		_say_march()
-	marks.confirm(target if order not in [TapRules.Order.MARCH, TapRules.Order.RUN] else null)
+	marks.confirm(target if order not in [TapRules.Order.MARCH, TapRules.Order.RUN, TapRules.Order.BACK] else null)
 	if order == TapRules.Order.ATTACK and is_instance_valid(target):
 		deck.say("Attacking the %s" % _name_of(target))
 		_look_who_rested()
 		if not _warriors_told and target is UnitBase and UnitAbilities.stops_charge(target) and not _rested.is_empty():
 			_warriors_told = true
 			deck.say("Warriors stop a charge.")
+
+
+## What they take before they go on.
+func _site_first() -> Node2D:
+	for unit: Node2D in _picked().filter(picker.is_fighter):
+		var site: Node2D = NextOrders.site_in_hand(unit)
+		if site != null:
+			return site
+	return null
 
 
 ## Two things one cannot see: that Riders sent past a melee get stuck in it, and

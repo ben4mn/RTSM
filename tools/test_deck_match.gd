@@ -62,43 +62,44 @@ func _test_strip() -> void:
 	expect(not card(&"army:all").visible and not card(&"pad:back").visible, "Army and X have nothing to do yet")
 
 
+## See town is always there and only ever leads to a town.
 func _test_look() -> void:
 	var town: BuildingBase = main.get("_player_town_center")
 	var worker: Node2D = main.get("_player_units")[0][0]
-	_look_at(town.global_position)
-	expect(not card(&"pad:look").visible, "the eye has nothing to show while one looks at the town and has no soldiers")
 	map.selection_mgr.select_single(worker)
 	var zoom: float = map.camera.zoom.x
-	var away: Vector2 = town.global_position + Vector2(-900, 400)
-	_look_at(away)
-	expect(card(&"pad:look").visible and card(&"pad:look").caption == "See town", "away from home it must say See town")
-	tap(&"pad:look")
-	expect(_shows(town.global_position), "See town did not show the town")
-	expect(map.selection_mgr.selected == [worker] and is_equal_approx(map.camera.zoom.x, zoom), "the eye may only move the camera")
+	for from: Vector2 in [town.global_position, town.global_position + Vector2(-900, 400)]:
+		_look_at(from)
+		expect(card(&"pad:look").visible and card(&"pad:look").caption == "See town", "See town is not there at %s" % from)
+		tap(&"pad:look")
+		expect(_shows(town.global_position), "See town did not show the town")
+		expect(map.selection_mgr.selected == [worker] and is_equal_approx(map.camera.zoom.x, zoom), "See town may only move the camera")
+		await wait(0.45)
 	map.selection_mgr.deselect_all()
-	# Two soldiers far away: the button leads there and back, a double tap does not.
-	var front: Vector2 = town.global_position + Vector2(1500, 500)
+	# Soldiers far away change nothing about it.
 	var soldiers: Array[Node2D] = []
 	for index: int in 2:
-		soldiers.append(place(UnitData.UnitType.INFANTRY, 0, front + Vector2(index * 30, 0)))
-	await wait(0.45)
+		soldiers.append(place(UnitData.UnitType.INFANTRY, 0, town.global_position + Vector2(1500 + index * 30, 500)))
 	main.deck_orders.refresh()
-	expect(card(&"pad:look").caption == "See army", "beside the town it must say See army")
+	expect(card(&"pad:look").caption == "See town", "with an army far away it says %s" % card(&"pad:look").caption)
 	tap(&"pad:look")
-	tap(&"pad:look")
-	expect(_shows(soldiers[0].global_position), "See army did not show the soldiers, or the second tap went back")
-	expect(card(&"pad:look").caption == "See town", "and then See town")
-	# A town under attack that one cannot see wins over the army.
-	var second: BuildingBase = main.call("_spawn_building", BuildingData.BuildingType.TOWN_CENTER, 0, map.world_to_tile(town.global_position) + Vector2i(0, -16))
+	expect(_shows(town.global_position), "it led to the army")
+	# With two towns it goes on to the other one, and a double tap does not come back.
+	var second: BuildingBase = main.call("_spawn_building", BuildingData.BuildingType.TOWN_CENTER, 0, map.world_to_tile(town.global_position) + Vector2i(18, -18))
 	if second != null:
 		second.state = BuildingBase.State.ACTIVE
-		_look_at(town.global_position)
+		await wait(0.45)
+		tap(&"pad:look")
+		tap(&"pad:look")
+		expect(_shows(second.global_position), "a second tap does not go on to the next town")
+		await wait(0.45)
+		tap(&"pad:look")
+		expect(_shows(town.global_position), "a third tap does not come round to the capital")
+		_look_at(town.global_position + Vector2(-1500, 500))
 		main.home_attacked.emit(second.global_position)
 		await wait(0.45)
-		main.deck_orders.refresh()
-		expect(card(&"pad:look").caption == "See town", "the attacked town must come before the army")
 		tap(&"pad:look")
-		expect(_shows(second.global_position), "the eye did not go to the attacked town")
+		expect(_shows(second.global_position), "it did not go to the attacked town first")
 		main.get("_player_buildings")[0].erase(second)
 		second.free()
 	else:
@@ -106,6 +107,7 @@ func _test_look() -> void:
 	for soldier: Node2D in soldiers:
 		main.get("_player_units")[0].erase(soldier)
 		soldier.free()
+	await wait(0.45)
 	_look_at(town.global_position)
 	await frames(2)
 
@@ -118,9 +120,11 @@ func _look_at(place: Vector2) -> void:
 	main.deck_orders.refresh()
 
 
+## In the part of the screen no button covers.
 func _shows(place: Vector2) -> bool:
 	map.camera.force_update_scroll()
-	return get_viewport().get_visible_rect().has_point(get_viewport().get_canvas_transform() * place)
+	var at: Vector2 = get_viewport().get_canvas_transform() * place
+	return get_viewport().get_visible_rect().has_point(at) and not deck.owns_point(at)
 
 
 func _test_bars_and_back() -> void:

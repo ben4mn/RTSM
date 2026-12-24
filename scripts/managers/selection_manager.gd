@@ -82,12 +82,16 @@ var _hold_gesture_armed := false
 ## While one of the picked fights this near to the finger, an enemy this near is meant.
 const MELEE_PX := 60.0
 const MELEE_HIT_PX := 44.0
+## An enemy this near is meant anywhere else: he walks, and a thumb hides him.
+const ENEMY_HIT_PX := 36.0
+## One of your men is picked from this near. Who is picked already must be hit
+## himself: the ground beside him is where the others are to go.
+const OWN_HIT_PX := 14.0
+const PICKED_HIT_PX := 6.0
 ## A Scout is picked by his body, not by the ground around him.
 const SCOUT_HIT_PX := 12.0
-## A stroke that begins this near to one of the picked began on them, or
-## between two of them who are not farther than this.
-const ON_THEM_PX := 44.0
-const AMONG_THEM_PX := 90.0
+## A stroke that begins this near to one of the picked began on them.
+const ON_THEM_PX := 36.0
 ## Selection targets stay the same size after selecting another unit. Explicit
 ## Move/A-Move still owns any destination, including one beside a friendly unit.
 @export var touch_unit_reselect_radius_px: float = 24.0
@@ -106,6 +110,8 @@ var _primary_touch_index: int = -1
 ## thumb that lies there must not swallow the orders of the other one. Two
 ## fingers that land together are a pinch.
 const REST_MSEC: int = 250
+## A finger that rests this long on a place means "there next", like a pull up.
+const REST_FOR_NEXT_MSEC: int = 600
 var _second_touch_index: int = -1
 var _second_touch_start := Vector2.ZERO
 var _primary_touch_msec: int = 0
@@ -120,6 +126,8 @@ var _pull_shown: TapRules.Order = TapRules.Order.NONE
 ## The stroke began on the picked soldiers or on the enemy they fight: 1 or 0,
 ## -1 while nobody asked.
 var _at_them: int = -1
+## The same for a finger that rests: it lies on something of your own.
+var _on_own: int = -1
 var _last_touch_input_msec: int = 0
 var _last_world_touch_msec: int = -1
 var _building_facade_art_bounds: Dictionary = {}  # texture instance id -> opaque art bounds
@@ -139,7 +147,7 @@ const MOUSE_AFTER_TOUCH_IGNORE_MS: int = 1500
 ## Real seconds of a walking unit's drawn path that still count as the unit
 ## for a tap (eye-to-finger lag), capped in screen pixels so a fast rider at
 ## 3x does not sweep a long lane through a crowd.
-const TAP_TRAIL_SECONDS := 0.25
+const TAP_TRAIL_SECONDS := 0.3
 const TAP_TRAIL_MAX_PX := 48.0
 ## Dev A/B switch (PocketDev cmd('probe', {legacy_pick: true})): the pre-G1
 ## picking against the current drawn position only. Never set in play.
@@ -149,8 +157,10 @@ static var legacy_picking: bool = false
 var deck_owns_point: Callable = Callable()
 ## (world position) -> bool: it leads the picked soldiers out of their fight.
 var leads_away: Callable = Callable()
-## Sends the picked soldiers home, says so and reports the order.
-var run_home: Callable = Callable()
+## The picked soldiers fall back. It says so and reports the order.
+var fall_back: Callable = Callable()
+## (soldier) -> Array[Node2D]: his kind around him, he among them.
+var kind_around: Callable = Callable()
 ## Called before a tap is read: a button that is still down may pick first.
 var before_tap: Callable = Callable()
 ## Set while a lit card waits for a place: the next tap on the map goes there
@@ -188,6 +198,18 @@ func cancel_touch_gesture() -> void:
 	queue_redraw()
 
 
+## An order from a button came while a finger lay on the map: its lifting is no
+## tap any more, or it would send the same men somewhere else at once.
+func outrank_map_finger() -> void:
+	if _active_touch_indices.is_empty():
+		return
+	_disarm_hold_gesture()
+	_cancel_pending_touch_hold()
+	_touch_pan_gesture = true
+	_stroke.spoil()
+	_show_pull()
+
+
 func _ready() -> void:
 	set_process_unhandled_input(true)
 	set_process(true)
@@ -213,7 +235,7 @@ func _process(_delta: float) -> void:
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	_prune_stale_selection()
 	if PerfProbe.on: PerfProbe.add(&"selection.prune", _pp)
-	if _pull_shown != TapRules.Order.NONE:
+	if _pull_shown != TapRules.Order.NONE or _hold_gesture_armed:
 		_show_pull()
 	var now_msec: int = Time.get_ticks_msec()
 	if not _holds_allowed() or not _touch_hold_active:
@@ -485,6 +507,7 @@ func _begin_stroke(at: Vector2) -> void:
 	_stroke.press(at, Time.get_ticks_msec())
 	_pressed_world = _screen_to_world(at)
 	_at_them = -1
+	_on_own = -1
 	var unit: UnitBase = null if unit_command_armed else _unit_pressed(at)
 	_pressed_on = weakref(unit) if unit != null else null
 
@@ -527,8 +550,7 @@ func _began_at_them() -> bool:
 	return _at_them == 1
 
 
-## On one of the picked soldiers, between two of them, or on an enemy near
-## enough to fight them.
+## On one of the picked soldiers, or on an enemy near enough to fight them.
 func _is_at_them(world_pos: Vector2, pressed: Node2D) -> bool:
 	var men: Array = selected.filter(func(entry: Variant) -> bool: return _is_current_selection_entry(entry) and entry is UnitBase)
 	var enemy: Node2D = pressed if _is_enemy(pressed) else _enemy_near(world_pos)
@@ -536,16 +558,7 @@ func _is_at_them(world_pos: Vector2, pressed: Node2D) -> bool:
 			return FieldOrders.tiles_between(unit.global_position, enemy.global_position) <= PullBack.NEAR_TILES):
 		return true
 	var on: float = _screen_px_to_world_radius(ON_THEM_PX)
-	var beside: Array[Vector2] = []
-	for unit: UnitBase in men:
-		if _unit_figure_distance(unit, world_pos) <= on:
-			return true
-		var way: Vector2 = _drawn_position(unit) - world_pos
-		if way.length() <= _screen_px_to_world_radius(AMONG_THEM_PX):
-			if beside.any(func(other: Vector2) -> bool: return other.dot(way) < 0.0):
-				return true
-			beside.append(way)
-	return false
+	return men.any(func(unit: UnitBase) -> bool: return _unit_figure_distance(unit, world_pos) <= on)
 
 
 func _pull_order(stroke: PullRules.Stroke) -> TapRules.Order:
@@ -553,8 +566,22 @@ func _pull_order(stroke: PullRules.Stroke) -> TapRules.Order:
 	return TapRules.pull(picked, stroke, stroke == PullRules.Stroke.DOWN and picked == TapRules.Picked.SOLDIERS and _began_at_them())
 
 
+## NEXT once a finger has rested in its place long enough, for those a pull up
+## sends on. On something of your own it stays a slow tap.
+func _rest_order() -> TapRules.Order:
+	if not _hold_gesture_armed or _is_box(_drag_end) or unit_command_armed or Time.get_ticks_msec() - _primary_touch_msec < REST_FOR_NEXT_MSEC:
+		return TapRules.Order.NONE
+	var picked: TapRules.Picked = picked_kind()
+	var order: TapRules.Order = TapRules.pull(picked, PullRules.Stroke.UP)
+	if order != TapRules.Order.NONE and _on_own < 0:
+		_on_own = int(_find_under(_pressed_world, true, picked, _node_pressed_on())["under"] in [TapRules.Under.OWN_UNIT, TapRules.Under.OWN_BUILDING])
+	return order if _on_own != 1 else TapRules.Order.NONE
+
+
 func _show_pull() -> void:
 	var order: TapRules.Order = _pull_order(_read_pull())
+	if order == TapRules.Order.NONE:
+		order = _rest_order()
 	if order != _pull_shown:
 		_pull_shown = order
 		pulling.emit(order, _pressed_world)
@@ -583,6 +610,12 @@ func _finish_pull(index: int) -> bool:
 	if order == TapRules.Order.NONE:
 		return false
 	_playtest_classify_contact(index, "pull_up" if stroke == PullRules.Stroke.UP else "pull_down", "held" if _hold_gesture_armed else "quick")
+	_carry_out_from_start(order)
+	return true
+
+
+## An order of a finger that pulled or rested, for the place where it landed.
+func _carry_out_from_start(order: TapRules.Order) -> void:
 	_playtest_pointer_source = "touch"
 	_take_back_pan()
 	var node: Node2D = null
@@ -592,7 +625,6 @@ func _finish_pull(index: int) -> bool:
 			node = found["node"]
 	_carry_out(order, node, _world_to_screen(_pressed_world))
 	get_viewport().set_input_as_handled()
-	return true
 
 
 func _node_pressed_on() -> Node2D:
@@ -756,9 +788,9 @@ func _find_under(world_pos: Vector2, touch: bool, picked: TapRules.Picked, press
 		if enemy != null:
 			return {"under": TapRules.Under.ENEMY, "node": enemy}
 		var site: Node2D = _site_near(world_pos)
-		var scout: UnitBase = _own_scout_at(world_pos, pressed) if site == null else null
-		if scout != null:
-			return {"under": TapRules.Under.OWN_UNIT, "node": scout}
+		var man: UnitBase = _own_man_at(world_pos, pressed) if site == null else null
+		if man != null:
+			return {"under": TapRules.Under.OWN_UNIT, "node": man}
 		if site == null and not is_picked_in_view():
 			var own: Node2D = pressed if pressed != null else _get_node_at(world_pos, touch)
 			if own is UnitBase or own is BuildingBase:
@@ -770,7 +802,7 @@ func _find_under(world_pos: Vector2, touch: bool, picked: TapRules.Picked, press
 			and selected.any(func(unit: Node2D) -> bool: return unit is Trader)
 		if trades:
 			return {"under": TapRules.Under.TRADE_POST, "node": post}
-		var other: UnitBase = _own_scout_at(world_pos, pressed)
+		var other: UnitBase = _own_man_at(world_pos, pressed)
 		return {"under": TapRules.Under.OWN_UNIT if other != null else TapRules.Under.GROUND, "node": other}
 	var node: Node2D = pressed if pressed != null else _get_node_at(world_pos, touch)
 	var resource: Node2D = _get_resource_at(world_pos, touch)
@@ -830,6 +862,8 @@ func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2) -> voi
 		TapRules.Order.PICK:
 			if selected.size() != 1 or selected[0] != node:
 				select_single(node)
+			elif kind_around.is_valid() and node is UnitBase:
+				select_many(kind_around.call(node))
 			return
 		TapRules.Order.LET_GO:
 			_clear_selection()
@@ -840,8 +874,8 @@ func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2) -> voi
 			else:
 				select_single(node)
 			return
-		TapRules.Order.HOME:
-			run_home.call()
+		TapRules.Order.BACK:
+			fall_back.call()
 			return
 		TapRules.Order.NONE:
 			return
@@ -864,8 +898,8 @@ func _unit_pressed(screen_pos: Vector2) -> UnitBase:
 		TapRules.Picked.SOLDIERS:
 			var enemy: Node2D = enemy_at(screen_pos)
 			if enemy != null or is_picked_in_view():
-				return enemy as UnitBase if enemy != null else _own_scout_at(_screen_to_world(screen_pos), null)
-		TapRules.Picked.WALKERS: return _own_scout_at(_screen_to_world(screen_pos), null)
+				return enemy as UnitBase if enemy != null else _own_man_at(_screen_to_world(screen_pos), null)
+		TapRules.Picked.WALKERS: return _own_man_at(_screen_to_world(screen_pos), null)
 	return _get_node_at(_screen_to_world(screen_pos), true) as UnitBase
 
 
@@ -882,25 +916,33 @@ func own_building_at(screen_pos: Vector2) -> BuildingBase:
 	return _own_building_near(_screen_to_world(screen_pos))
 
 
-## Your own Scout whose body lies under the finger. Nobody marches to a Scout on
-## purpose, so a tap on him always picks him.
-func _own_scout_at(world_pos: Vector2, pressed: Node2D) -> UnitBase:
-	if pressed is UnitBase and _is_own_scout(pressed):
+## Your own soldier or Scout under the finger: a tap on him always picks him.
+## Not a villager, whom one marches to so that he is guarded, and nobody where
+## the picked fight: there a tap is an order.
+func _own_man_at(world_pos: Vector2, pressed: Node2D) -> UnitBase:
+	if _is_melee_at(world_pos):
+		return null
+	if _is_own_man(pressed):
 		return pressed
 	var best: UnitBase = null
 	var nearest: float = INF
 	for entry: Node in get_tree().get_nodes_in_group("units"):
-		if not _is_own_scout(entry):
+		if not _is_own_man(entry):
 			continue
-		var away: float = _unit_figure_distance(entry, world_pos)
-		if away < nearest and (away <= _screen_px_to_world_radius(SCOUT_HIT_PX) or _is_touch_on_unit_body(entry, world_pos) or _is_touch_on_unit_echo(entry, world_pos)):
+		var man := entry as UnitBase
+		var held: bool = man.is_selected
+		var away: float = _unit_figure_distance(man, world_pos, not held)
+		var scout: bool = man.unit_type == UnitData.UnitType.SCOUT
+		var reach: float = _screen_px_to_world_radius(SCOUT_HIT_PX if scout else (PICKED_HIT_PX if held else OWN_HIT_PX))
+		if away < nearest and (away <= reach or _is_touch_on_unit_echo(man, world_pos) or (scout and _is_touch_on_unit_body(man, world_pos))):
 			nearest = away
-			best = entry
+			best = man
 	return best
 
 
-func _is_own_scout(entry: Node) -> bool:
-	return entry is UnitBase and entry.unit_type == UnitData.UnitType.SCOUT and _is_current_selection_entry(entry) and not _is_enemy(entry)
+func _is_own_man(entry: Node) -> bool:
+	return entry is UnitBase and (entry.damage > 0.0 or entry.unit_type == UnitData.UnitType.SCOUT) and not entry is Villager \
+		and _is_current_selection_entry(entry) and not _is_enemy(entry)
 
 
 ## One of the picked soldiers fights beside the finger.
@@ -911,55 +953,64 @@ func _is_melee_at(world_pos: Vector2) -> bool:
 			and _unit_figure_distance(entry, world_pos) <= reach)
 
 
-## Drawn bodies first, then whoever is nearest within the radius, then buildings.
-## In a melee the finger means the enemy: he is found from farther away.
+## Men come before buildings, and before the Scout who rides among them: first
+## whoever is drawn here, then the nearest within reach. A building is meant on
+## its picture and nowhere beside it. Who is only an outline behind that roof is
+## meant only on his outline. In a melee the finger means the enemy: he is found
+## from farther away.
 func _enemy_near(world_pos: Vector2) -> Node2D:
-	var direct: Node2D = _enemy_under(world_pos)
-	if direct is UnitBase:
-		return direct
-	var radius: float = _screen_px_to_world_radius(touch_unit_hit_radius_px)
-	var nearest: Node2D = null
-	var painted: Node2D = null
-	var distance: float = _screen_px_to_world_radius(MELEE_HIT_PX) if _is_melee_at(world_pos) else radius
+	var reach: float = _screen_px_to_world_radius(MELEE_HIT_PX if _is_melee_at(world_pos) else ENEMY_HIT_PX)
+	var roof: BuildingBase = _enemy_building_under(world_pos)
+	var best: Node2D = null
+	var best_score: Array = []
 	for entry: Node in get_tree().get_nodes_in_group("units"):
 		if not _is_current_selection_entry(entry) or not _is_enemy(entry):
 			continue
-		var away: float = _unit_figure_distance(entry as Node2D, world_pos)
-		if away <= distance:
-			distance = away
-			nearest = entry
-		elif nearest == null and _is_touch_on_unit_art(entry, world_pos):
-			painted = entry
-	if nearest == null and painted != null and not _unit_art_covered(painted, world_pos):
-		nearest = painted
-	if nearest != null or direct != null:
-		return nearest if nearest != null else direct
-	for entry: Node in get_tree().get_nodes_in_group("buildings"):
-		if not entry is BuildingBase or not _is_current_selection_entry(entry) or not _is_enemy(entry):
+		var man := entry as Node2D
+		var on_him: bool = _is_touch_on_unit_echo(man, world_pos)
+		if not on_him and roof != null and _is_outline(man):
 			continue
-		for step: int in 16:
-			if _is_touch_on_building_facade(entry, world_pos + Vector2.from_angle(TAU * float(step) / 8.0) * radius * (0.5 if step < 8 else 1.0)):
-				return entry
-	return null
+		on_him = on_him or _is_touch_on_unit_body(man, world_pos)
+		var away: float = _unit_figure_distance(man, world_pos)
+		if not on_him and away > reach and not (_is_touch_on_unit_art(man, world_pos) and not _unit_art_covered(man, world_pos)):
+			continue
+		var score: Array = [int(man is UnitBase and man.unit_type == UnitData.UnitType.SCOUT), int(not on_him), away]
+		if best == null or score < best_score:
+			best = man
+			best_score = score
+	return best if best != null else roof
+
+
+static func _is_outline(unit: Node2D) -> bool:
+	var echo := unit.get_node_or_null("OccludedUnitEcho") as Sprite2D
+	return echo != null and echo.is_visible_in_tree()
 
 
 ## The enemy whose drawn body or wall is exactly here.
 func _enemy_under(world_pos: Vector2) -> Node2D:
-	for group: String in ["units", "buildings"]:
-		var hit: Node2D = null
-		var distance: float = INF
-		for entry: Node in get_tree().get_nodes_in_group(group):
-			if not _is_current_selection_entry(entry) or not _is_enemy(entry):
-				continue
-			var enemy := entry as Node2D
-			var touched: bool = _is_touch_on_unit_body(enemy, world_pos) or _is_touch_on_unit_echo(enemy, world_pos) if group == "units" else _is_touch_on_building_facade(enemy, world_pos)
-			var away: float = _drawn_position(enemy).distance_squared_to(world_pos)
-			if touched and away < distance:
-				distance = away
-				hit = enemy
-		if hit != null:
-			return hit
-	return null
+	var hit: Node2D = null
+	var distance: float = INF
+	for entry: Node in get_tree().get_nodes_in_group("units"):
+		if not _is_current_selection_entry(entry) or not _is_enemy(entry):
+			continue
+		var away: float = _drawn_position(entry).distance_squared_to(world_pos)
+		if away < distance and (_is_touch_on_unit_body(entry, world_pos) or _is_touch_on_unit_echo(entry, world_pos)):
+			distance = away
+			hit = entry
+	return hit if hit != null else _enemy_building_under(world_pos)
+
+
+func _enemy_building_under(world_pos: Vector2) -> BuildingBase:
+	var hit: BuildingBase = null
+	var distance: float = INF
+	for entry: Node in get_tree().get_nodes_in_group("buildings"):
+		if not entry is BuildingBase or not _is_current_selection_entry(entry) or not _is_enemy(entry):
+			continue
+		var away: float = entry.global_position.distance_squared_to(world_pos)
+		if away < distance and _is_touch_on_building_facade(entry, world_pos):
+			distance = away
+			hit = entry
+	return hit
 
 
 func _own_building_near(world_pos: Vector2) -> BuildingBase:
@@ -1015,6 +1066,12 @@ func _finish_hold_gesture(release_pos: Vector2) -> void:
 	_stroke.move(release_pos, Time.get_ticks_msec())
 	var box: bool = _is_box(release_pos)
 	var pulled: bool = box and _finish_pull(_primary_touch_index)
+	if not box and before_tap.is_valid():
+		before_tap.call()
+	if not box and _rest_order() != TapRules.Order.NONE:
+		_playtest_classify_contact(_primary_touch_index, "rest", "held")
+		_carry_out_from_start(_rest_order())
+		pulled = true
 	_disarm_hold_gesture()
 	if pulled:
 		return
@@ -1077,6 +1134,7 @@ func keep_touch_for_new_pick() -> bool:
 	_touch_press_unit = null
 	_pressed_on = null
 	_at_them = -1
+	_on_own = -1
 	return true
 
 
@@ -1658,12 +1716,13 @@ func _is_touch_on_unit_body(unit: Node2D, world_pos: Vector2) -> bool:
 ## to the middle of its body (a capsule with the touch radius), so a thumb on
 ## the torso or head counts as much as one on the feet. Uses the recent drawn
 ## path while walking. Legacy picking measures to the feet only.
-func _unit_figure_distance(node: Node2D, world_pos: Vector2) -> float:
+## Without `trailing` only where he is drawn now counts.
+func _unit_figure_distance(node: Node2D, world_pos: Vector2, trailing: bool = true) -> float:
 	var anchor: Vector2 = Vector2.ZERO
 	var sprite: Sprite2D = node.get_node_or_null("UnitSprite") as Sprite2D
 	if not legacy_picking and node is UnitBase and sprite != null and sprite.texture != null:
 		anchor = sprite.to_global(_unit_touch_body_rect(sprite).get_center()) - node.global_position
-	var feet: Vector2 = _pick_position(node, world_pos, anchor * 0.5)
+	var feet: Vector2 = _pick_position(node, world_pos, anchor * 0.5) if trailing else _drawn_position(node)
 	if anchor == Vector2.ZERO:
 		return feet.distance_to(world_pos)
 	return Geometry2D.get_closest_point_to_segment(world_pos, feet, feet + anchor).distance_to(world_pos)

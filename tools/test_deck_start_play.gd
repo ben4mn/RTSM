@@ -66,8 +66,8 @@ func run_cases() -> void:
 	await wait(0.4)
 	expect(deck.bar_name == &"", "the bar goes with the thumb")
 
-	_says("Watch your Warriors. Tap See army.", &"pad:look")
-	tap(&"pad:look")
+	_says("Watch your Warriors. Tap Army to see them.", &"army:all")
+	tap(&"army:all")
 	await wait(0.5)
 	expect(line() in ["They march to the shrine. Watch them go.", "Your Warriors take the shrine. Let them stand there."], "on the way: %s" % line())
 	await step_until(func() -> bool: return line().begins_with("Enemies!"), 60.0)

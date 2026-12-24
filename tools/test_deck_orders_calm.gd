@@ -224,7 +224,7 @@ func _test_fight_elsewhere() -> void:
 	_stop(men)
 	await look_at_place(site.global_position)
 	main.deck_orders.refresh()
-	expect(card(&"army:all").badge == "6", "the guard you see is not counted: %s" % card(&"army:all").badge)
+	expect(card(&"army:all").badge == "1/6", "a tap takes the guard you see: %s" % card(&"army:all").badge)
 	_sel.select_many(men)
 	tap_at(screen_of(site.global_position))
 	expect(_sel.selected == men and men[4].attack_move, "a tap on the site picks the guard instead of sending help")

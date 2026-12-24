@@ -63,7 +63,7 @@ func _save_hurt() -> void:
 	tap(&"army:hurt")
 	expect(soldier.get_command_generation() == order, "a late tap on Save hurt became an order")
 	remove([soldier])
-	await wait(0.4)
+	await wait(2.3)
 	soldier = spawn(U.INFANTRY, 0, Vector2i(5, 3))
 	map.selection_mgr.select_single(soldier)
 	main.deck_orders.refresh()

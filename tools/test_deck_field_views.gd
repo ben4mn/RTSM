@@ -142,10 +142,10 @@ func _test_views() -> void:
 		var box: Rect2 = deck.geometry["minimap"]
 		_expect(map.is_inside(box.get_center()) and not map.is_inside(box.position + Vector2(8, 8)) and not map.world_at(box.position + Vector2(8, 8)).is_finite(), "the corners are not the map, %s" % screen)
 		_expect(not deck.owns_point(box.position + Vector2(8, 8)) and deck.owns_point(box.get_center()), "the corners take touches, %s" % screen)
-		_expect(deck.owns_point(Vector2(box.get_center().x, box.end.y + 5.0)), "6 units around the diamond belong to it, %s" % screen)
+		_expect(deck.owns_point(Vector2(box.get_center().x, box.end.y + 1.0)) and not deck.owns_point(Vector2(box.get_center().x, box.end.y + 5.0)), "the ground right below the diamond is not the field's, %s" % screen)
 		# A drop there lands on the nearest edge.
 		var beside: Vector2 = box.position + box.size * 0.25 - Vector2(box.size.y, box.size.x).normalized() * 5.0
-		_expect(deck.owns_point(beside) and map.world_at(beside).is_finite() and map.world_at(beside).distance_to(map.world_at(box.position + box.size * 0.26)) < 500.0, "a drop just beside the diamond is lost, %s" % screen)
+		_expect(map.world_at(beside).is_finite() and map.world_at(beside).distance_to(map.world_at(box.position + box.size * 0.26)) < 500.0, "a drop just beside the diamond is lost, %s" % screen)
 		for spot: Vector2 in [box.get_center(), box.get_center() + Vector2(20, 9), box.get_center() - Vector2(31, 5)]:
 			_expect((map.spot_of(map.world_at(spot)) + box.position).distance_to(spot) < 0.1, "a place on the map does not lead back, %s" % screen)
 		var up: Vector2 = map.world_at(box.get_center() - Vector2(0, 10)) - map.world_at(box.get_center())

@@ -44,6 +44,10 @@ func _run() -> void:
 		for x: int in MapData.MAP_WIDTH:
 			_map.pathfinding.update_tile(Vector2i(x, y), MapData.TileType.GRASS)
 	_center = _map.tile_to_world(Vector2i(MapData.MAP_WIDTH / 2, MapData.MAP_HEIGHT / 2))
+	# The Sacred Site lies in the middle. It is taken already, or a next order
+	# would wait for it, and here the clock of the match stands still.
+	_map.sacred_site.owning_player = 0
+	_map.sacred_site.capture_progress = 1.0
 	for online: bool in [false, true]:
 		_online = online
 		NetworkSession.online = online

@@ -31,6 +31,9 @@ var mode: Mode = Mode.TOWN
 ## The fixed place of HERE.
 var spot: Vector2 = Vector2.ZERO
 
+## (soldier) -> bool: a short step back is no run home.
+var is_falling_back: Callable = Callable()
+
 var _main: Node2D
 ## Unit instance id -> {"unit", "order": its command generation, "place"}: on the way to the meeting place.
 var _joining: Dictionary[int, Dictionary] = {}
@@ -161,7 +164,8 @@ func is_army_running_home() -> bool:
 	var army: Array[UnitBase] = army_group()
 	var running: int = 0
 	for unit: UnitBase in army:
-		if not unit.is_resting and unit.current_state == UnitBase.State.MOVING and not unit.attack_move and is_home(unit.move_target):
+		if not unit.is_resting and unit.current_state == UnitBase.State.MOVING and not unit.attack_move and is_home(unit.move_target) \
+				and not (is_falling_back.is_valid() and is_falling_back.call(unit)):
 			running += 1
 	return running * 2 > army.size()
 

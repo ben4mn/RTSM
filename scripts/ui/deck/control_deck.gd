@@ -26,7 +26,6 @@ const OPENED_MSEC := 1500
 const LEAVE_MSEC := 500
 ## Panels whose cards come and go by themselves, or go when they are pressed.
 const FLEETING: Array[StringName] = [&"notices", &"offer", LESSON_AREA, &"undo", &"sacred"]
-const LOOK := &"pad:look"
 
 var undo := UndoStack.new()
 ## The open bar, or &"".
@@ -84,7 +83,7 @@ func _ready() -> void:
 	for area: StringName in FLEETING:
 		for one: DeckCard in _panels[area].cards.values():
 			one.left_place.connect(_left.keep)
-	card(LOOK).left_place.connect(_left.keep)
+	card(&"army:hurt").left_place.connect(_left.keep)
 	undo.changed.connect(_show_undo)
 	register_handler(&"undo", func(_id: StringName, _args: Dictionary) -> void:
 		var undone: String = undo.pop()

@@ -206,7 +206,7 @@ func _every_size() -> void:
 
 
 func _all_sentences() -> Array[String]:
-	var all: Array[String] = [GuidedStart.GOAL, "Losing a fight? Pull down behind them to run there.", "Losing a fight? Pull down on Army to run home.",
+	var all: Array[String] = [GuidedStart.GOAL, "Losing a fight? Pull down behind them to run there.", "Losing a fight? Pull down on Army to fall back.",
 		GuidedStart.LAST_WORD, "Too many enemies? Pull down here to run.", "Hold Build and tap House. Everyone needs a place to live.",
 		"Your Barracks is gone. Hold Build and tap Barracks.", "Your soldiers fell. Hold Train and tap Warrior.", "Your Warrior waits for food. Then it comes by itself.", "Your Warriors take the shrine. Let them stand there."]
 	for id: String in FirstLessons.ALL:
@@ -313,7 +313,7 @@ func _running() -> void:
 	for man: UnitBase in men:
 		man.hp = man.max_hp * 0.3
 	await wait(0.5)
-	expect(line() == "Losing a fight? Pull down on Army to run home.", "nobody picked: %s" % line())
+	expect(line() == "Losing a fight? Pull down on Army to fall back.", "nobody picked: %s" % line())
 	expect(card(&"army:all").pointed and card(LessonPlate.BUTTON).caption == "OK", "Army does not glow")
 	var picked: Array[Node2D] = []
 	picked.assign(men)

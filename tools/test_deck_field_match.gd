@@ -20,7 +20,6 @@ func run_cases() -> void:
 	await _test_site_asleep()
 	await _test_site_wakes()
 	await _test_site_lost_after_a_fight()
-	await _test_looking()
 	await _test_going_along()
 
 
@@ -357,38 +356,7 @@ func _test_site_lost_after_a_fight() -> void:
 	remove([enemy])
 
 
-## Two groups far apart, a second town and a raid on it out of view.
-func _test_looking() -> void:
-	var town: BuildingBase = main.get("_player_town_center")
-	var look: LookRules = main.deck_orders.handlers[&"pad"].look
-	var second: BuildingBase = main.call("_spawn_building", BuildingData.BuildingType.TOWN_CENTER, 0, map.world_to_tile(town.global_position) + Vector2i(18, -18))
-	second.state = BuildingBase.State.ACTIVE
-	var small: Array[Node2D] = []
-	var large: Array[Node2D] = []
-	var far: Vector2 = town.global_position + Vector2(1500, 0)
-	var near: Vector2 = town.global_position + Vector2(700, 500)
-	for index: int in 3:
-		small.append(place(UnitData.UnitType.INFANTRY, 0, near + Vector2(index * 20, 0)))
-	for index: int in 6:
-		large.append(place(UnitData.UnitType.INFANTRY, 0, far + Vector2(index * 40, 0)))
-	_look_at(town.global_position)
-	map.selection_mgr.deselect_all()
-	await frames(3)
-	expect(look.goal()["kind"] == "army" and look.army_place().distance_to(far) < 260.0, "it does not lead to the larger group: %s" % look.goal())
-	map.selection_mgr.select_many(small)
-	expect(look.army_place().distance_to(near) < 100.0, "it does not lead to the picked group")
-	look.go()
-	expect(look.goal()["kind"] == "town" and look.goal()["place"] == town.global_position, "from the army it leads home")
-	main.home_attacked.emit(second.global_position + Vector2(60, 40))
-	_look_at(town.global_position)
-	expect(look.goal()["kind"] == "town" and look.goal()["place"] == second.global_position, "an attacked town out of view does not win")
-	for unit: Node2D in small + large:
-		remove([unit])
-	main.get("_player_buildings")[0].erase(second)
-	second.free()
-
-
-## See army goes along with a march, rests while they fight and ends with the first touch.
+## The view goes along with a march, rests while they fight and ends with the first touch.
 func _test_going_along() -> void:
 	var town: Vector2 = main.get("_player_town_center").global_position
 	var start: Vector2 = town + Vector2(700, 0)
@@ -400,12 +368,17 @@ func _test_going_along() -> void:
 	for unit: UnitBase in men:
 		unit.command_move(far)
 	await frames(3)
-	tap(&"pad:look")
+	# The first tap picks them, the second one goes there.
+	tap(&"army:all")
+	expect(line() == "3 picked. Tap Army again to see them.", "men out of view: '%s'" % line())
+	expect(map.camera.position.distance_to(start) > 400.0, "the first tap already moved the view")
+	await wait(0.3)
+	tap(&"army:all")
 	await wait(4.0)
 	var middle: Vector2 = men.reduce(func(sum: Vector2, unit: UnitBase) -> Vector2: return sum + unit.global_position, Vector2.ZERO) / men.size()
 	expect(middle.distance_to(start) > 150.0, "the men did not march")
-	expect(map.camera.position.distance_to(middle) < 70.0, "the view stays behind: %s, the men at %s" % [map.camera.position, middle])
-	expect(main.deck_orders.handlers[&"pad"].look.goal()["kind"] == "town", "the eye does not lead home while the view goes along")
+	var focus: Vector2 = main.deck_orders.handlers[&"pad"].look.focus()
+	expect(focus.distance_to(middle) < 70.0, "the view stays behind: %s, the men at %s" % [focus, middle])
 	var spot: Vector2 = main.get_viewport().get_visible_rect().size * Vector2(0.3, 0.45)
 	touch(0, spot, true)
 	touch(0, spot, false)

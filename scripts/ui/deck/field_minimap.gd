@@ -8,12 +8,15 @@ extends DeckPanel
 
 const LOOK := &"field:look"
 const TILES := Vector2(MapData.MAP_WIDTH, MapData.MAP_HEIGHT)
-const REACH := 6.0
+## The ground beside the diamond is the field's, so it reaches hardly past itself.
+const REACH := 2.0
+## What is dragged and let go this near to it lands on its edge.
+const DROP_REACH := 6.0
 ## Touches go to the diamond, cut into bands this high.
 const BAND := 4.0
 const NO_FINGER := -1
-## A tap this near to a town, a shrine, the Sacred Site or an attack means it.
-const MARK_REACH := 10.0
+## A tap this near to a town, a shrine, the Sacred Site, an attack or a fight means it.
+const MARK_REACH := 14.0
 ## A finger that moves less still taps.
 const DRAG_START := 6.0
 const MINE := Color("7be0ff")
@@ -38,6 +41,7 @@ var _fills: Array[Array] = []
 var _overlay: Control
 var _view: Rect2
 var _alarms: Array = []
+var _fights: Array = []
 ## Places on the field that a tap beside them means.
 var _marks: Array[Vector2] = []
 var _next_flash: int = 0
@@ -71,12 +75,15 @@ func layout(geo: Dictionary) -> void:
 
 func refresh(snapshot: Dictionary) -> void:
 	_alarms = (snapshot.get("field", {}) as Dictionary).get("alarms", [])
+	_fights = (snapshot.get("field", {}) as Dictionary).get("fights", [])
 
 
-## True where the map takes a touch, and so a drop: the diamond and a little
-## around it.
+## True where the map takes a drop: the diamond and a little around it.
 func is_inside(screen_pos: Vector2) -> bool:
-	return is_visible_in_tree() and _has_point(screen_pos - global_position)
+	var half: Vector2 = size * 0.5
+	var from: Vector2 = (screen_pos - global_position - half).abs()
+	var outside: float = (from.x / half.x + from.y / half.y - 1.0) * half.x * half.y / half.length()
+	return is_visible_in_tree() and outside <= DROP_REACH and from.x <= half.x + DROP_REACH and from.y <= half.y + DROP_REACH
 
 
 ## The place on the field under a point of the screen, for a drop. Just beside
@@ -142,7 +149,7 @@ func cancel_presses() -> void:
 func _mark_near(point: Vector2) -> Vector2:
 	var best: Vector2 = point
 	var distance: float = MARK_REACH
-	for place: Vector2 in _marks + _alarms:
+	for place: Vector2 in _marks + _alarms + _fights:
 		var spot: Vector2 = spot_of(place)
 		if spot.distance_to(point) <= distance:
 			distance = spot.distance_to(point)

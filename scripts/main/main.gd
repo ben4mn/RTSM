@@ -2121,18 +2121,9 @@ func _format_missing_resources(missing: Dictionary) -> String:
 	return " and ".join(parts)
 
 
+## Every jump of the view, whoever asks for it, ends in the free part of the screen.
 func _on_minimap_clicked(world_pos: Vector2) -> void:
-	game_map.note_camera_interaction()
-	var target_tile: Vector2i = game_map.world_to_tile(world_pos)
-	var snapped_world: Vector2 = game_map.tile_to_world(target_tile)
-	var was_smoothing_enabled: bool = game_map.camera.position_smoothing_enabled
-	if was_smoothing_enabled:
-		game_map.camera.position_smoothing_enabled = false
-	game_map.camera.position = snapped_world
-	game_map._clamp_camera()
-	game_map.camera.reset_smoothing()
-	if was_smoothing_enabled:
-		game_map.camera.position_smoothing_enabled = true
+	(deck_orders.handlers[&"pad"] as PadOrders).look.show(world_pos)
 
 
 func _get_initial_camera_focus(player_spawn: Vector2, safe_area: Rect2 = Rect2()) -> Vector2:

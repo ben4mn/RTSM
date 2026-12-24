@@ -24,7 +24,7 @@ static func entries() -> Array[Array]:
 			"Hold Train and tap soldiers. Let go and it closes." if holds else "Tap Train, then a soldier.", DeckWords.AGES[Hire.AGE], roundi(Hire.ARRIVAL_SECONDS)]],
 		["attack", "Who beats whom", _table() + "\nThe star in Train marks what beats the soldiers you saw."],
 		["move", "Moving and fighting", "Tap Army, then the map, or drag Army there. They fight on the way. Tap an enemy to attack him.\nPress a place and pull up: they go there next." + _charge(civilization)],
-		["hurt", "Running away", "Press the ground behind your soldiers and pull down. They run there and do not fight.\nPull down on Army and they run home. Save hurt sends only the badly hurt ones, and they heal there."],
+		["hurt", "Running away", "Press the ground behind your soldiers and pull down. They run there and do not fight.\nOn them or on Army a pull down makes them fall back a little. Save hurt sends the badly hurt home to heal."],
 		["view", "Scout", "He explores by himself and brings sheep home. He does not fight. Tap him, then tap a place to send him there."],
 		["age_up", "Ages and upgrades", "Age up brings new soldiers and buildings. Age II costs %s, Age III %s. %s asks for a plan. Upgrades are behind the same button." % [DeckWords.amounts(second), DeckWords.amounts(third), DeckWords.AGES[TechData.PLAN_AGE]]],
 		["gold", "Raids and plans", _raids()],
