@@ -128,7 +128,8 @@ func on_selection(selected: Array[Node2D]) -> void:
 			workers += 1
 	if fighters > 0:
 		var who: String = ArmyPicker.name_of(type, fighters) if type >= 0 else str(fighters)
-		deck.say("%s picked.%s" % [who, _help()])
+		var hero: String = ArmyPicker.hero_line(selected)
+		deck.say(hero if hero != "" else "%s picked.%s" % [who, _help()])
 	elif workers > 0:
 		deck.say("%s picked. Tap food, a tree or gold." % ("Villager" if workers == 1 else "%d Villagers" % workers))
 	elif not selected.is_empty() and selected[0] is UnitBase and selected[0].player_owner == 0:

@@ -132,6 +132,9 @@ func _snapshot_for(slot: int) -> Dictionary:
 			actor["work_pose"] = [int(work_pose.x), snappedf(work_pose.y, 0.001), snappedf(work_pose.z, 0.001)]
 			if node._ability_ready:
 				actor["ability"] = true  # Round 2 C: pennon / stakes / loot sack.
+			if not node.hero_name.is_empty():
+				actor["name"] = node.hero_name
+				actor["kills"] = node.kills
 			if node.player_owner == slot and UnitAbilities.network_rest(node) != null:
 				actor["rest"] = UnitAbilities.network_rest(node)
 			if detailed and node.player_owner == slot:
@@ -257,6 +260,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			_interpolation[id] = world
 			node.current_state = int(actor.state)
 			node.stance = int(actor.stance)
+			node.kills = int(actor.get("kills", 0))
+			node.hero_name = str(actor.get("name", ""))
 			if detailed and node.player_owner == 0:
 				var route := PackedVector2Array()
 				for point: Array in actor.get("path", []):

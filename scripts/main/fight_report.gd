@@ -113,7 +113,8 @@ func note_kill(attacker: UnitBase, defender: UnitBase) -> void:
 	if attacker.player_owner != 0 or not STORY.is_fighter(defender) or not _is_seen(defender):
 		return
 	var best: Dictionary = _fight_at(defender.global_position).best
-	var entry: Dictionary = best.get_or_add(attacker.get_instance_id(), {"name": UnitData.get_unit_name(attacker.unit_type, 0), "kills": 0})
+	var entry: Dictionary = best.get_or_add(attacker.get_instance_id(), {"kills": 0})
+	entry.name = attacker.hero_name if not attacker.hero_name.is_empty() else UnitData.get_unit_name(attacker.unit_type, 0)
 	entry.kills += 1
 
 
