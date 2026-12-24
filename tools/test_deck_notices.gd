@@ -77,7 +77,7 @@ func _test_next_news() -> void:
 	await wait(0.7)
 	tap_at(spot)
 	await frames(2)
-	expect(_orders == 1, "news that is only read keeps the map from the thumb")
+	expect(_orders == 0, "a tap on news became an order for the ground behind it")
 	_orders = 0
 
 

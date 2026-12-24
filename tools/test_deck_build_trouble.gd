@@ -61,7 +61,7 @@ func _just_enough() -> void:
 	tap(&"build:house")
 	tap(&"build:house")
 	expect(_count() == before + 1 and _wood() == 0, "%d Houses for the price of one" % (_count() - before))
-	expect(deck.line_shown() == "House needs %d more wood" % price, "the second tap says: %s" % deck.line_shown())
+	expect(deck.line_shown() == "House is on its way", "the second tap says: %s" % deck.line_shown())
 	await _undo()
 	expect(_count() == before and _wood() == price, "Undo left %d wood" % _wood())
 
@@ -149,6 +149,7 @@ func _trade_post_beside_home() -> void:
 	var before: int = _count()
 	await look_at_place(tc.global_position)
 	tap(&"build:trade_post")
+	await wait(0.65)  # The place of the bar swallows late taps this long.
 	var beside: Vector2i = tc_tile() + Vector2i(6, 1)
 	expect(main._building_placement.revalidate_confirmation(B.TRADE_POST, map.tile_to_world(beside), 0), "the test needs open ground")
 	tap_at(screen_of(_orders.sites.center_of(B.TRADE_POST, beside)))

@@ -258,8 +258,8 @@ func _is_again(type: int) -> bool:
 	if _just_now.get("type", -1) != type or Time.get_ticks_msec() >= int(_just_now["until"]):
 		return false
 	var kept: WeakRef = _just_now["site"]
-	if kept != null and (kept.get_ref() == null or kept.get_ref().is_queued_for_deletion()):
-		return false  # Undone.
+	if kept != null and (kept.get_ref() == null or kept.get_ref().is_queued_for_deletion() or kept.get_ref().state != BuildingBase.State.CONSTRUCTING):
+		return false  # Undone, lost or ready.
 	_just_now["until"] = Time.get_ticks_msec() + AGAIN_MSEC
 	return true
 

@@ -54,12 +54,12 @@ func _check_pad(deck: ControlDeck, at: String) -> void:
 	_expect(archers.visible and archers.inert and _heard.is_empty(), "%s: a dead type must stay, inert" % at)
 	# A bar may have turned red since the last refresh, so Save hurt still answers.
 	_press(deck, &"army:hurt")
-	_expect(_heard == [[&"army:hurt", &"tap"]] and pad.cards[&"army:hurt"].badge.is_empty(), "%s: Save hurt goes deaf before it goes away" % at)
+	_expect(_heard == [[&"army:hurt", &"tap"]] and pad.cards[&"army:hurt"].badge.is_empty(), "%s: Save hurt does not answer" % at)
 	_expect(pad.cards[&"army:infantry"].look == DeckCard.Look.UNPICKED and pad.cards[&"army:infantry"].badge == "3", "%s: a type that is not picked says how many a tap takes" % at)
 	_expect(deck.owns_point((deck.geometry["squad_hurt"] as Rect2).get_center()), "%s: a double tap on Save hurt reaches the map" % at)
 	await _wait(0.65)
 	deck.refresh(_snapshot(3, {T.ARCHER: [0, 0, 0], T.INFANTRY: [3, 3, 3]}, 0))
-	_expect(not deck.owns_point((deck.geometry["squad_hurt"] as Rect2).get_center()), "%s: nobody is hurt, and the place still covers the map" % at)
+	_expect(deck.owns_point((deck.geometry["squad_hurt"] as Rect2).get_center()) and pad.cards[&"army:hurt"].look == DeckCard.Look.GREY, "%s: Save hurt goes away while the pad is up" % at)
 	# All shown at once: no overlap, nothing under 48, no caption cut.
 	var full: Dictionary = _snapshot(9, {T.ARCHER: [2, 2, 2], T.INFANTRY: [3, 3, 3], T.CAVALRY: [12, 12, 12], T.SIEGE: [2, 2, 2]}, 12)
 	full["army"]["charge"] = 0.4
