@@ -6,6 +6,9 @@ extends Node2D
 signal home_attacked(place: Vector2)
 
 const WEB_SHELL_BRIDGE := preload("res://scripts/ui/web_shell_bridge.gd")
+## A way that turns out to be blocked this long after the last order on the map is
+## told; later nobody knows which order is meant.
+const ORDER_ANSWER_MSEC := 5000
 const GROUP_ORDER_PLANNER := preload("res://scripts/main/group_order_planner.gd")
 const ATTACK_MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
 const MATCH_BACKGROUND_GUARD := preload("res://scripts/main/match_background_guard.gd")
@@ -147,6 +150,8 @@ var _last_train_request_result: String = "none"
 var _last_train_request_unit_type: int = -1
 var _last_train_feedback: String = ""
 var _navigation_feedback_available_msec: int = 0
+## When the player last gave an order on the map.
+var _ordered_msec: int = -ORDER_ANSWER_MSEC
 
 const MATCH_LEARNING_SCRIPT := preload("res://scripts/main/match_learning.gd")
 const BATTLE_RECEIPTS_SCRIPT := preload("res://scripts/main/battle_receipts.gd")
@@ -501,6 +506,7 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 	var selection_mgr: Node = game_map.selection_mgr
 	selection_mgr.move_command.connect(_on_move_command)
 	selection_mgr.queue_order_command.connect(_on_queue_order_command)
+	selection_mgr.order_given.connect(func(_order: TapRules.Order, _target: Node2D) -> void: _ordered_msec = Time.get_ticks_msec())
 	selection_mgr.attack_command.connect(_on_attack_command)
 	selection_mgr.gather_command.connect(_on_gather_command)
 	selection_mgr.build_command.connect(_on_build_command)
@@ -1167,6 +1173,7 @@ func _spawn_unit(
 	if player_id == 0:
 		unit.damage_received.connect(_on_player_unit_damaged)
 		unit.navigation_failed.connect(_on_player_unit_navigation_failed)
+		unit.stopped_at_arrows.connect(func(_unit: UnitBase, building: BuildingBase) -> void: hud.deck.say("Too few to go under the arrows of the %s." % building.building_name))
 
 	# Track resource deposits for stats.
 	if unit.has_signal("resource_deposited"):
@@ -1447,7 +1454,7 @@ func _on_unit_died(unit: UnitBase, player_id: int) -> void:
 		if unit.get("wildlife_hit") == true:
 			if hud != null:
 				hud.show_notification("A boar killed a Villager", KingdomTheme.RUST, 4.0)
-		elif is_instance_valid(_battlefield_feedback):
+		elif is_instance_valid(_battlefield_feedback) and unit.unit_type != UnitData.UnitType.SCOUT:
 			_battlefield_feedback.call("report_attack", UnitData.get_unit_name(unit.unit_type, unit.player_owner), unit.global_position)
 
 
@@ -1489,6 +1496,10 @@ func _auto_assign_new_villager(villager: UnitBase) -> void:
 func _on_player_unit_damaged(unit: UnitBase, _hp_loss: float) -> void:
 	if unit.get("wildlife_hit") == true:
 		return  # A boar bite is not a raid; WildlifeDirector warns about the boar.
+	if unit.unit_type == UnitData.UnitType.SCOUT:
+		# He rides alone and can get away: news, but no alarm.
+		hud.show_notification("Enemies at your Scout", KingdomTheme.AMBER, 0.0, _on_minimap_clicked.bind(unit.global_position))
+		return
 	_show_under_attack_alert(UnitData.get_unit_name(unit.unit_type, unit.player_owner), unit.global_position)
 	if unit is Villager:
 		home_attacked.emit(unit.global_position)
@@ -1510,7 +1521,7 @@ func _on_player_unit_navigation_failed(unit: UnitBase, _target_position: Vector2
 	):
 		return
 	var now: int = Time.get_ticks_msec()
-	if now < _navigation_feedback_available_msec:
+	if now < _navigation_feedback_available_msec or now - _ordered_msec > ORDER_ANSWER_MSEC:
 		return
 	_navigation_feedback_available_msec = now + 3000
 	# Explain the failed order without disclosing unseen terrain or blockers.

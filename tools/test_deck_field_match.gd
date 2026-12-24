@@ -179,7 +179,7 @@ func _test_battle_near_a_town() -> void:
 	var at: Vector2 = map.tile_to_world(origin + Vector2i(18, 0))
 	main._battlefield_feedback.report_attack("Warrior", at)
 	await wait(0.5)
-	expect(raid.is_visible_in_tree() and raid.caption.ends_with("at your army"), "a battle far from the town says: %s" % raid.caption)
+	expect(raid.is_visible_in_tree() and raid.caption.ends_with("at your soldiers"), "a battle far from the town says: %s" % raid.caption)
 	var half: float = get_viewport().get_visible_rect().size.x * 0.5 / map.camera.zoom.x
 	var enemy: Node2D = main.call("_spawn_unit", UnitData.UnitType.INFANTRY, 1, at + Vector2(80, 0))
 	var witness: Node2D = place(UnitData.UnitType.SCOUT, 0, at + Vector2(200, 0))
@@ -193,7 +193,7 @@ func _test_battle_near_a_town() -> void:
 	main._battlefield_feedback.report_attack("Warrior", at)
 	main.home_attacked.emit(town.global_position + Vector2(60, 40))
 	await wait(0.9)
-	expect(raid.caption.ends_with("at home") and raid.note == "also at your army", "two attacks at once: %s, %s" % [raid.caption, raid.note])
+	expect(raid.caption.ends_with("at home") and raid.note == "also at your soldiers", "two attacks at once: %s, %s" % [raid.caption, raid.note])
 	# A pause in the raid. It goes on before anybody looked there.
 	field.get("_hits").clear()
 	main._battlefield_feedback.fronts.clear()
