@@ -113,7 +113,9 @@ var _patrol_to_b: bool = true
 var _separation_timer: float = 0.0
 var _separation_vector: Vector2 = Vector2.ZERO
 var _navigation_neighbors: Array[UnitBase] = []
-var _combat_spacing_opponents: Array[UnitBase] = []
+var _fight_place: Vector2 = Vector2.INF  # Where he steps to in a fight (FightPlaces),
+var _place_look_at: float = 0.0          # and when he looks for room again.
+var _reached_id: int = 0                 # The man he has come up to (strike_reach).
 var _navigation_active: bool = false
 var _navigation_goal: Vector2 = Vector2.ZERO
 var _navigation_target_snapshot: Vector2 = Vector2.ZERO
@@ -322,10 +324,12 @@ const FRIENDLY_SEPARATION_RADIUS: float = 34.0
 const FRIENDLY_SEPARATION_WEIGHT: float = 1.15
 const FRIENDLY_SEPARATION_MAX_STEER: float = 0.75
 const FRIENDLY_SEPARATION_REFRESH: float = 0.06
-const COMBAT_SPACING_SPEED_FRACTION: float = 0.5
 ## Men who fight keep this much more between them than men who walk, and a blade
 ## strikes this much farther, so that both sides can be told apart.
 const COMBAT_ROOM: float = 24.0
+## A horse is long: so much more for each one, and the same for both who fight.
+const HORSE_ROOM: float = 10.0
+const STEP_BACK: float = 20.0
 const COMBAT_VIEW := Vector2(1.0, 0.75)
 ## Beyond its range a weapon still reaches this far.
 const REACH_MARGIN: float = 8.0
@@ -1427,10 +1431,11 @@ func _process_attacking(delta: float) -> void:
 	else:
 		_auto_chase_elapsed = 0.0
 		_approach_best = INF
+		_reached_id = attack_target.get_instance_id()
 		# Keep the accepted pursuit route while briefly inside weapon range.
 		# A moving opponent can leave it again next frame; discarding the route
 		# here would ask A* for the same short approach on every other frame.
-		_relax_combat_spacing(delta, attack_target.global_position)
+		FightPlaces.step(self, delta)
 		# In range, attack
 		if attack_cooldown <= 0.0:
 			_perform_attack()
@@ -1458,7 +1463,7 @@ func _process_attacking_building(delta: float) -> void:
 			_ordered_place = Vector2.INF
 		if result == NavigationResult.ARRIVED:
 			_reset_navigation()
-			_relax_wall_spacing(delta, attack_building_target, reach)
+			FightPlaces.step(self, delta)
 		if attack_cooldown <= 0.0:
 			_perform_building_attack()
 
@@ -1533,44 +1538,14 @@ func _is_held_up(distance: float, delta: float) -> bool:
 
 
 ## `target` can be hit from this near. Two blades fight at arm's length; a bow has
-## to be reached, or Warriors would beat Archers, and so has a villager. Null: the
-## longest reach he has.
+## to be reached, or Warriors would beat Archers, and so has a villager. Whoever has
+## reached one who stands still steps back to arm's length, so that others find room
+## beside him. Null: the longest reach he has.
 func strike_reach(target: UnitBase = null) -> float:
 	var at_arms_length: bool = not is_ranged and unit_type != UnitData.UnitType.VILLAGER and (target == null or not (target.is_ranged or target.unit_type == UnitData.UnitType.VILLAGER))
-	return attack_range + REACH_MARGIN + (COMBAT_ROOM if at_arms_length else 0.0)
-
-
-func _relax_combat_spacing(delta: float, target_position: Vector2) -> void:
-	# Pursuers often share a final A* waypoint. Once they enter attack range,
-	# movement steering stops; without this small in-range correction they can
-	# remain drawn on top of one another for the whole fight. Keep the current
-	# target, attack cadence and reachable attack circle while making room.
-	if stance == Stance.STAND_GROUND and not attack_move and not _forced_attack:
-		return
-	_update_friendly_separation()
-	if _separation_vector.is_zero_approx():
-		return
-	var proposed: Vector2 = global_position + _separation_vector * speed * COMBAT_SPACING_SPEED_FRACTION * delta
-	var from_target: Vector2 = proposed - target_position
-	var allowed_radius: float = strike_reach(attack_target)
-	# Resolve friendly pressure around the opponent, not through its body.
-	# Preserve an already closer position instead of teleporting outwards.
-	var inner_radius: float = minf(allowed_radius - REACH_MARGIN, global_position.distance_to(target_position))
-	if from_target.length() < inner_radius:
-		var radial: Vector2 = from_target.normalized() if not from_target.is_zero_approx() else (global_position - target_position).normalized()
-		proposed = target_position + radial * inner_radius
-		from_target = proposed - target_position
-	if from_target.length() > allowed_radius:
-		proposed = target_position + from_target.normalized() * allowed_radius
-	for opponent: UnitBase in _combat_spacing_opponents:
-		if not is_instance_valid(opponent) or opponent.current_state == State.DEAD:
-			continue
-		var body_clearance: float = (float(UNIT_SIZES.get(unit_type, 12.0)) + float(UNIT_SIZES.get(opponent.unit_type, 12.0)))
-		var minimum_distance: float = minf(body_clearance, global_position.distance_to(opponent.global_position))
-		if proposed.distance_squared_to(opponent.global_position) < minimum_distance * minimum_distance:
-			return
-	if _is_standable(proposed):
-		global_position = proposed
+	if not at_arms_length:
+		return attack_range + REACH_MARGIN + (STEP_BACK if not is_ranged and target.get_instance_id() == _reached_id and target.current_state != State.MOVING else 0.0)
+	return attack_range + REACH_MARGIN + COMBAT_ROOM + (HORSE_ROOM if unit_type == UnitData.UnitType.CAVALRY else 0.0) + (HORSE_ROOM if target == null or target.unit_type == UnitData.UnitType.CAVALRY else 0.0)
 
 
 func _is_standable(point: Vector2) -> bool:
@@ -1580,18 +1555,6 @@ func _is_standable(point: Vector2) -> bool:
 	if game_map != null and game_map.has_method("is_tile_walkable") and game_map.has_method("world_to_tile"):
 		return bool(game_map.call("is_tile_walkable", game_map.call("world_to_tile", point)))
 	return true
-
-
-## More soldiers than places at a wall still make room for each other.
-func _relax_wall_spacing(delta: float, building: BuildingBase, reach: float) -> void:
-	if stance == Stance.STAND_GROUND and not attack_move and not _forced_attack:
-		return
-	_update_friendly_separation()
-	if _separation_vector.is_zero_approx():
-		return
-	var proposed: Vector2 = global_position + _separation_vector * speed * COMBAT_SPACING_SPEED_FRACTION * delta
-	if _is_standable(proposed) and _wall_distance_from(proposed, building) <= reach:
-		global_position = proposed
 
 
 func _get_building_attack_distance(building: BuildingBase) -> float:
@@ -2304,7 +2267,6 @@ func _update_friendly_separation(movement_direction: Vector2 = Vector2.ZERO) -> 
 	# Workers use GATHERING/BUILDING even while following a work route. The
 	# supplied direction distinguishes actual travel from standing work/combat.
 	var navigating: bool = (current_state == State.MOVING or current_state == State.GATHERING or current_state == State.BUILDING) and not movement_direction.is_zero_approx()
-	_combat_spacing_opponents.clear()
 	_navigation_neighbors.clear()
 	# Only travelling units consume the wider crowded-waypoint neighborhood.
 	# 18 is the largest current role radius (Siege); exact role checks follow.
@@ -2332,8 +2294,6 @@ func _update_friendly_separation(movement_direction: Vector2 = Vector2.ZERO) -> 
 		if dist > separation_radius:
 			continue
 		if other.player_owner != player_owner:
-			if current_state == State.ATTACKING:
-				_combat_spacing_opponents.append(other)
 			continue
 		var opposite_movement: bool = false
 		if navigating:
