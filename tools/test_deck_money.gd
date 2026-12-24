@@ -96,9 +96,7 @@ func _test_a_later_age() -> void:
 	_bank(5000, 5000, 5000)
 	for id: StringName in [&"train:archer", &"train:cavalry", &"train:siege"]:
 		var notes: int = main._player_buildings[0].size()
-		tap(id)
-		await hold(id, 0.9)
-		expect(line().contains("needs Age"), "%s says %s" % [id, line()])
+		expect(not card(id).visible and not deck.owns_point(center(id)), "%s is there too early" % id)
 		expect(_stores() == [5000, 5000, 5000] and main._player_buildings[0].size() == notes, "%s was paid for too early" % id)
 
 

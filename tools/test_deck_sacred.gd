@@ -31,7 +31,10 @@ func run_cases() -> void:
 
 ## One tap, one look: no order, no new pick, and the fog stays.
 func _test_look() -> void:
+	_site.owning_player = 1
+	main.deck_orders.refresh()
 	expect(not card(&"field:sacred").is_visible_in_tree(), "the chip is there before the site matters")
+	_site.victory_wake_time = GameManager.game_time + 40.0
 	_site.owning_player = 1
 	_site.state = _site.SiteState.CAPTURED
 	main.deck_orders.refresh()
@@ -200,8 +203,12 @@ func _test_wake() -> void:
 		_site.owning_player = owner
 		for state: int in [_site.SiteState.CAPTURED, _site.SiteState.CONTESTED, _site.SiteState.CAPTURING]:
 			_site.state = state
-			_says("Wakes", "8:03")
-	expect(SacredChip.sentence(_site.get_status(), 0).contains("8:03"), "a tap on a sleeping site does not say when it wakes")
+			expect(SacredChip.describe(_site.get_status()).is_empty(), "a chip for a sleeping site")
+	_site.victory_wake_time = GameManager.game_time + 42.6
+	for owner: int in [0, 1]:
+		_site.owning_player = owner
+		_says("Opens", "0:43")
+	expect(SacredChip.sentence(_site.get_status(), 0).contains("0:43"), "a tap does not say when it opens")
 
 
 ## In a Control match the site scores without a guard.
@@ -244,7 +251,7 @@ func _pass(seconds: float) -> void:
 
 
 func _says(note: String, time: String, held: float = -1.0) -> void:
-	var facts: Dictionary = SacredChip.describe(_site.get_status().merged({"seen": true}))
+	var facts: Dictionary = SacredChip.describe(_site.get_status())
 	expect(facts["note"] == note and facts["caption"] == time, "%s: the chip should say %s %s, not %s %s" % [_site.get_status()["phase"], note, time, facts["note"], facts["caption"]])
 	expect(held < 0.0 or is_equal_approx(_site.victory_timer, held), "%s: held for %s, not %s" % [note, _site.victory_timer, held])
-	deck.panel(&"sacred").refresh({"field": {"sacred": _site.get_status().merged({"seen": true})}})
+	deck.panel(&"sacred").refresh({"field": {"sacred": _site.get_status()}})

@@ -49,7 +49,7 @@ func _guide() -> void:
 		_expect((entry[2] as String).length() <= 210 and not (";" in entry[2] or "—" in entry[2]), "%s is short and plain: %d" % [entry[1], (entry[2] as String).length()])
 	var house: Dictionary = BuildingData.BUILDINGS[BuildingData.BuildingType.HOUSE]
 	_expect("%d places" % int(house["pop_provided"]) in entries[2][2], "Homes: %s" % entries[2][2])
-	_expect("Archers beat Warriors" in entries[4][2] and "Warriors beat Horsemen" in entries[4][2] and "Horsemen beat Archers" in entries[4][2], "who beats whom: %s" % entries[4][2])
+	_expect("Archers beat Warriors" in entries[4][2] and "Warriors beat Riders" in entries[4][2] and "Riders beat Archers" in entries[4][2], "who beats whom: %s" % entries[4][2])
 
 
 func _expect(condition: bool, message: String) -> void:

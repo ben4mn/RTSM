@@ -332,7 +332,7 @@ func _test_site_asleep() -> void:
 	for text: String in ["Enemy claimed Sacred. Enter the ring to contest.", "Sacred Site lost. Nobody holds it.", "You hold the Sacred Site"]:
 		field.tell(text)
 	await wait(0.4)
-	expect(field.notices._news.is_empty() and not card(&"news:first").visible, "news of a site that sleeps: %s" % [notices()])
+	expect(field.notices._news.is_empty() and not notices().any(func(told: String) -> bool: return "Sacred" in told), "news of a site that sleeps: %s" % [notices()])
 	expect(not card(&"field:sacred").is_visible_in_tree(), "a chip for a site that sleeps")
 	site.owning_player = owner
 	GameManager.game_time = time

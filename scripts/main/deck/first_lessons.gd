@@ -40,13 +40,13 @@ static func tell(id: String, facts: Dictionary) -> Dictionary:
 		SITE:
 			var wake: float = facts.get("wake", INF)
 			if wake > 0.0 and wake <= SacredChip.NEAR_SECONDS:
-				text = "The Sacred Site wakes soon. Hold its ring for %s and you win." % SacredChip.clock(facts["hold"])
+				text = "The Sacred Site opens soon. Hold its ring for %s and you win." % SacredChip.clock(facts["hold"])
 				target = &"field:sacred"
 		ANSWER:
 			var answer: Dictionary = facts.get("answer", {})
 			if not answer.is_empty() and facts.get("bar", &"") != &"train":
 				text = "They have %d %s. %s beat them. Look for the star in Train." % [answer["count"],
-					DeckWords.units(answer["against"], 1) if answer["count"] > 1 else DeckWords.unit(answer["against"], 1), DeckWords.units(answer["type"])]
+					DeckWords.units(answer["against"]) if answer["count"] > 1 else DeckWords.unit(answer["against"]), DeckWords.units(answer["type"])]
 				target = &"pad:train"
 		AGE:
 			if facts.get("age_ready", false) and facts.get("bar", &"") != &"upgrades":
