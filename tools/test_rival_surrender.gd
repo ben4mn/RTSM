@@ -16,6 +16,7 @@ func run_cases() -> void:
 	ai._plan.id = PLAN.Id.WOLF
 	ai.ai_last_charge.connect(func() -> void: charges.append(ai._game_time))
 	await _check_not_beaten()
+	await _check_not_in_his_town()
 	await _check_charge_and_flag()
 	await _check_recovery()
 	await _check_stragglers()
@@ -36,6 +37,11 @@ func reset() -> void:
 	stand.none_since = INF
 	stand.charging.clear()
 	stand.charged = false
+
+
+## In the rival's town: only there he gives up.
+func besiege(count: int) -> Array[UnitBase]:
+	return army(count, map.world_to_tile(home.global_position) - tc_tile() + Vector2i(-5, 5))
 
 
 func army(count: int, offset: Vector2i = Vector2i(6, -6)) -> Array[UnitBase]:
@@ -70,6 +76,30 @@ func _check_not_beaten() -> void:
 	await clear_soldiers()
 
 
+## His army is gone, but the player has not been to his town yet.
+func _check_not_in_his_town() -> void:
+	reset()
+	await clear_soldiers()
+	var men: Array[UnitBase] = army(12)
+	main._stats[0].units_killed = 20
+	wait_out(100.0)
+	expect(stand.phase == stand.Phase.FIGHTING, "he gives up a town nobody has attacked")
+	var hp: int = home.hp
+	home.hp = int(home.max_hp * 0.45)
+	wait_out(3.0)
+	expect(stand.phase != stand.Phase.FIGHTING, "half his Town Center is gone and he fights on")
+	home.hp = hp
+	reset()
+	wait_out(100.0)
+	for index: int in 3:
+		men[index].position = map.tile_to_world(free_tile(map.world_to_tile(home.global_position) + Vector2i(-4, 4), index))
+	wait_out(3.0)
+	expect(stand.phase != stand.Phase.FIGHTING, "three soldiers stand in his town and he fights on")
+	reset()
+	charges.clear()
+	await clear_soldiers()
+
+
 func _check_charge_and_flag() -> void:
 	reset()
 	var town: Vector2i = map.world_to_tile(home.global_position)
@@ -101,6 +131,12 @@ func _check_charge_and_flag() -> void:
 	var accept: DeckCard = card(&"field:accept")
 	expect(accept.is_visible_in_tree() and home.has_node("SurrenderFlag"), "the offer and the flag are seen")
 	expect(accept.note == "The Wolf surrenders", "the card says who: '%s'" % accept.note)
+	# The first place of the notices is his, they stand beside him.
+	main.hud.show_notification("War horn from the north")
+	await wait(0.5)
+	var beside: Array = main.hud.deck.panel(&"notices").cards.values().filter(func(one: DeckCard) -> bool: return one.is_visible_in_tree())
+	expect(not beside.is_empty() and beside.all(func(one: DeckCard) -> bool: return one.global_position.x >= accept.get_global_rect().end.x and is_equal_approx(one.global_position.y, accept.global_position.y)),
+		"the notices %s lie on Accept" % [notices()])
 	# The war goes on, and the offer steps back while the player is in danger.
 	await step(20.0)
 	expect(GameManager.current_state == GameManager.GameState.PLAYING and accept.is_visible_in_tree() and charges.size() == 1, "without a tap the war goes on, with one charge only")
@@ -139,7 +175,7 @@ func _check_recovery() -> void:
 	await step(0.3)
 	for unit: UnitBase in fresh + guards:
 		kill(unit)
-	army(9)
+	besiege(9)
 	main._stats[0].units_killed = 20
 	await step(0.5)
 	var before: int = charges.size()
@@ -152,7 +188,7 @@ func _check_stragglers() -> void:
 	reset()
 	charges.clear()
 	await clear_soldiers()
-	army(12)
+	besiege(12)
 	rival_units([INF_, INF_, INF_])
 	main._stats[0].units_killed = 20
 	wait_out(33.0)
@@ -164,7 +200,7 @@ func _check_easy() -> void:
 	charges.clear()
 	ai.difficulty = AIController.Difficulty.EASY
 	await clear_soldiers()
-	army(9)
+	besiege(9)
 	main._stats[0].units_killed = 0
 	wait_out(50.0)
 	expect(stand.phase == stand.Phase.FIGHTING, "a rival that never fought does not surrender")
@@ -181,9 +217,11 @@ func _check_accept() -> void:
 	accept.get_parent().hide()
 	main.deck_orders.refresh()
 	expect(accept.is_visible_in_tree(), "the offer is there")
+	expect(accept.modulate.a < 0.6, "it looks ready before it takes a tap")
 	tap(&"field:accept")
 	expect(GameManager.current_state == GameManager.GameState.PLAYING, "a tap meant for the field does not end the match")
 	await get_tree().create_timer(0.9, true, false, true).timeout
+	expect(is_equal_approx(accept.modulate.a, 1.0), "it takes a tap and still looks dim")
 	tap(&"field:accept")
 	expect(GameManager.current_state == GameManager.GameState.GAME_OVER and GameManager.players[1].is_defeated, "Accept wins the match")
 	expect(main._victory_reason == "The Wolf surrendered", "and says how")

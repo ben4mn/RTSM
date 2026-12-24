@@ -1,7 +1,8 @@
 class_name FieldMinimap
 extends DeckPanel
 ## The whole field, small, turned like the field itself: up here is up on the
-## screen. A tap looks there, a drag takes the camera along. Terrain and dots
+## screen. A tap looks there, or at the mark beside it, a drag takes the camera
+## along. Terrain and dots
 ## are drawn once a second from what the match hands over; only the camera's
 ## outline and the flash of an attack are drawn in between.
 
@@ -11,6 +12,10 @@ const REACH := 6.0
 ## Touches go to the diamond, cut into bands this high.
 const BAND := 4.0
 const NO_FINGER := -1
+## A tap this near to a town, a shrine, the Sacred Site or an attack means it.
+const MARK_REACH := 10.0
+## A finger that moves less still taps.
+const DRAG_START := 6.0
 const MINE := Color("7be0ff")
 const PICKED := Color.WHITE
 const ENEMY := Color("ff6a4d")
@@ -21,6 +26,8 @@ const PALETTE := preload("res://scripts/ui/minimap_palette.gd")
 var origin := Vector2(MapData.TILE_WIDTH, MapData.TILE_HEIGHT) * 0.5
 
 var _finger: int = NO_FINGER
+var _down_at := Vector2.ZERO
+var _dragging: bool = false
 var _bands: Array[Rect2] = []
 var _colors := PackedInt32Array()
 var _texture: ImageTexture
@@ -29,6 +36,8 @@ var _dots: Array[Array] = []
 var _overlay: Control
 var _view: Rect2
 var _alarms: Array = []
+## Places on the field that a tap beside them means.
+var _marks: Array[Vector2] = []
 var _next_flash: int = 0
 
 
@@ -110,16 +119,33 @@ func _gui_input(event: InputEvent) -> void:
 		var touch := event as InputEventScreenTouch
 		if touch.pressed and _finger == NO_FINGER:
 			_finger = touch.index
-			_look(&"down", touch.position)
+			_down_at = touch.position
+			_dragging = false
+			_look(&"down", _mark_near(touch.position))
 		elif not touch.pressed and touch.index == _finger:
 			_finger = NO_FINGER
 	elif event is InputEventScreenDrag and (event as InputEventScreenDrag).index == _finger:
-		_look(&"drag_move", (event as InputEventScreenDrag).position)
+		var point: Vector2 = (event as InputEventScreenDrag).position
+		_dragging = _dragging or point.distance_to(_down_at) >= DRAG_START
+		if _dragging:
+			_look(&"drag_move", point)
 
 
 func cancel_presses() -> void:
 	super()
 	_finger = NO_FINGER
+
+
+## The nearest mark, or the point itself where there is none.
+func _mark_near(point: Vector2) -> Vector2:
+	var best: Vector2 = point
+	var distance: float = MARK_REACH
+	for place: Vector2 in _marks + _alarms:
+		var spot: Vector2 = spot_of(place)
+		if spot.distance_to(point) <= distance:
+			distance = spot.distance_to(point)
+			best = spot
+	return best
 
 
 ## A finger that slides off the diamond keeps leading the camera along its edge.
@@ -136,17 +162,22 @@ func show_field(grid: Array, fog: Array, units: Array, enemies: Array, buildings
 		return
 	_paint_terrain(grid, fog)
 	_dots.clear()
+	_marks.clear()
 	for building: Variant in buildings:
 		if is_instance_valid(building):
 			_dot(building.global_position, 2.5, MINE, true)
+			_mark_town(building)
 	for building: Variant in enemy_buildings:
 		if is_instance_valid(building) and _sees(fog, building.global_position):
 			_dot(building.global_position, 2.5, ENEMY, true)
+			_mark_town(building)
 	for shrine: Variant in shrines:
 		if is_instance_valid(shrine):
 			_dot(shrine.global_position, 2.5, _owner_color(shrine), false)
+			_marks.append(shrine.global_position)
 	_dot(origin + Vector2(0, float(MapData.MAP_HEIGHT * MapData.TILE_HEIGHT) * 0.5), 5.0, PALETTE.SACRED_RING, false)
 	_dots.append([_dots[-1][0], 2.5, site_color, false])
+	_marks.append(_dots[-1][0])
 	var picked: Array[Vector2] = []
 	for unit: Variant in units:
 		if is_instance_valid(unit):
@@ -160,6 +191,11 @@ func show_field(grid: Array, fog: Array, units: Array, enemies: Array, buildings
 	for place: Vector2 in picked:
 		_dot(place, 2.0, PICKED, true)
 	queue_redraw()
+
+
+func _mark_town(building: BuildingBase) -> void:
+	if building.building_type == BuildingData.BuildingType.TOWN_CENTER:
+		_marks.append(building.global_position)
 
 
 static func _owner_color(shrine: Object) -> Color:

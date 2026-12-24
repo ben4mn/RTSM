@@ -240,7 +240,7 @@ func _build_controls() -> void:
 	_choice("Map speed", "camera_speed_scale", ["Relaxed", "Standard", "Fast"], SENSITIVITY_VALUES)
 	_choice("Zoom speed", "zoom_sensitivity_scale", ["Relaxed", "Standard", "Fast"], SENSITIVITY_VALUES)
 	_toggle("Hold buttons", "hold_shortcuts_enabled")
-	_note("Hold a button to repeat it, or to slide to a card. Switched off, everything works with taps.")
+	_note("Hold a soldier to train more. Hold Train, Build or Age up and the bar closes when you let go. Switched off, everything works with taps.")
 	_toggle("Vibration", "haptics_enabled")
 
 

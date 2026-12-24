@@ -7,9 +7,10 @@ extends RefCounted
 ## carries `_ability_kind` (derived from data) plus two saved fields
 ## (`_ability_timer`, `_ability_ready`) and calls `tick` while it has one.
 ##
-##   Charge  (French Chevalier)  an order: a rested rider gallops at an enemy
+##   Charge  (French Chevalier)  a rested rider sent at an enemy by hand gallops
 ##           for up to CHARGE_SECONDS and its first hit is heavy, then it rests
 ##           for CHARGE_RECHARGE_SECONDS. A gallop that hits nobody is wasted.
+##           On a march he fights whom he meets without it.
 ##           Warriors stop it: no rider aims at one, and none gets the bonus.
 ##           The computer's riders charge by themselves. Pennon up = rested.
 ##   Emplace (English Longbow)   after EMPLACE_SECONDS standing still: more
@@ -125,7 +126,6 @@ static func install(main: Node) -> void:
 	## Ability state travels in UNIT_FIELDS; this only re-derives the overlays
 	## once a solo save has been restored.
 	main.ext.register_save(SECTION, _capture, _restore, _finalize_restore.bind(main))
-	main.ext.register_command("charge", func(_owner: int, _packet: Dictionary, units: Array, _target: Node2D, _position: Vector2) -> String: return order_charge(units))
 	telemetry = {0: {"charge_hits": 0, "charge_damage": 0, "emplacements": 0, "pillage_gold": 0}, 1: {"charge_hits": 0, "charge_damage": 0, "emplacements": 0, "pillage_gold": 0}}
 
 
@@ -170,7 +170,7 @@ static func describe(kind: int, player_id: int = -1, unit_type: int = UnitData.U
 
 
 static func _describe_charge(bonus: int, rest: float) -> String:
-	return "Charge: on your order they gallop in, and the first hit deals +%d damage. Then they rest for %d s. Warriors stop it." % [bonus, int(round(rest))]
+	return "Charge: sent at an enemy they gallop, and the first hit deals +%d damage. Then they rest for %d s. Warriors stop it." % [bonus, int(round(rest))]
 
 
 static func describe_for_civilization(civilization: int) -> String:
@@ -209,7 +209,7 @@ static func tick(unit: UnitBase, delta: float) -> void:
 				if unit._ability_timer >= get_charge_recharge(unit.player_owner):
 					unit._ability_timer = 0.0
 					_set_ready(unit, true)
-			elif unit.current_state == UnitBase.State.ATTACKING and _charges_by_itself(unit.player_owner) and _can_reach_with_charge(unit.attack_target, unit):
+			elif unit.current_state == UnitBase.State.ATTACKING and (_charges_by_itself(unit.player_owner) or _is_sent_by_hand(unit)) and _can_reach_with_charge(unit.attack_target, unit):
 				_begin_charge(unit)
 		Kind.EMPLACE:
 			var position: Vector2 = unit.global_position
@@ -286,35 +286,6 @@ static func recharge_fraction(units: Array) -> float:
 	return best
 
 
-## Every rested rider among `units` with an enemy in reach charges: the enemy
-## it is fighting, else the one worth fighting most. The others keep their
-## Charge. Returns "" or a short reason for the player.
-static func order_charge(units: Array) -> String:
-	if not has_charge(units):
-		return "Select Riders to charge"
-	if not can_charge(units):
-		# A second tap during the gallop asks for what is already happening.
-		if units.any(func(unit: Variant) -> bool: return _has_charge(unit) and is_charging(unit)):
-			return ""
-		return "Your Riders are still resting"
-	var started: bool = false
-	for unit: Variant in units:
-		if not _is_rested(unit):
-			continue
-		var target: UnitBase = unit.attack_target if _can_reach_with_charge(unit.attack_target, unit) else UnitAutoTargeting.best_unit(unit, CHARGE_REACH, false, _can_reach_with_charge.bind(unit))
-		if target == null:
-			continue
-		if unit.current_state != UnitBase.State.ATTACKING or unit.attack_target != target:
-			unit.command_attack(target, false, false)
-		unit._told_to_run = false
-		_begin_charge(unit)
-		started = true
-	if started:
-		return ""
-	var warriors: bool = units.any(func(unit: Variant) -> bool: return _is_rested(unit) and UnitAutoTargeting.best_unit(unit, CHARGE_REACH, false, _gallop_reaches.bind(unit)) != null)
-	return "Warriors stop a Charge" if warriors else "No enemy close enough to charge"
-
-
 static func _has_charge(unit: Variant) -> bool:
 	return is_instance_valid(unit) and unit is UnitBase and unit._ability_kind == Kind.CHARGE and unit.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]
 
@@ -344,7 +315,8 @@ static func _gallop_reaches(target: Variant, unit: UnitBase) -> bool:
 	if map == null or not map.has_method("get_navigation_world_path") or unit._is_navigation_segment_clear(from, to, map):
 		return true
 	var reach: float = unit.attack_range + 8.0
-	var route: PackedVector2Array = map.get_navigation_world_path(from, to, reach)
+	# A person's rider looks along the way he is riding already.
+	var route: PackedVector2Array = map.get_navigation_world_path(from, to, reach) if _charges_by_itself(unit.player_owner) else unit.get_remaining_navigation_path()
 	if route.is_empty() or route[route.size() - 1].distance_to(to) > reach + MapData.TILE_WIDTH * 0.5:
 		return false
 	var length: float = 0.0
@@ -355,6 +327,11 @@ static func _gallop_reaches(target: Variant, unit: UnitBase) -> bool:
 
 static func _charges_by_itself(player_id: int) -> bool:
 	return player_id != 0 and not NetworkSession.is_network_match()
+
+
+## The player chose this enemy for him.
+static func _is_sent_by_hand(unit: UnitBase) -> bool:
+	return unit._forced_attack and UnitBattleSense.keeps_post(unit)
 
 
 static func _begin_charge(unit: UnitBase) -> void:

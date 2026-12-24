@@ -157,7 +157,7 @@ func is_army_running_home() -> bool:
 	var army: Array[UnitBase] = army_group()
 	var running: int = 0
 	for unit: UnitBase in army:
-		if unit.current_state == UnitBase.State.MOVING and not unit.attack_move and not unit.is_attack_marching() and _is_home(unit.move_target):
+		if unit.current_state == UnitBase.State.MOVING and not unit.attack_move and _is_home(unit.move_target):
 			running += 1
 	return running > 0 and running * 2 >= army.size()
 

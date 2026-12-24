@@ -239,6 +239,7 @@ func refresh(numbers: Dictionary) -> void:
 		_bars[bar_name].refresh(snapshot)
 	_mark_kept()
 	_light_opener()
+	SpokenCard.tell_reader(_all())
 	_show_line()
 
 

@@ -252,7 +252,14 @@ func _configure_camera() -> void:
 	_clamp_camera()
 
 
+func _notification(what: int) -> void:
+	if is_node_ready() and (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED):
+		cancel_camera_touch_gesture()
+
+
 func _on_camera_viewport_size_changed() -> void:
+	# A finger that was down while the phone folded or turned may never lift.
+	cancel_camera_touch_gesture()
 	if camera == null:
 		return
 	var previous_focus: Vector2 = camera.position
@@ -488,7 +495,7 @@ func _release_camera_touch(index: int) -> void:
 		_touch_pan_active[remaining_index] = false
 
 
-## A modal menu may receive the release of contacts that started in the world.
+## A modal menu, a call or a folding phone may swallow the release of a finger.
 ## Forget the old gesture so resuming cannot adopt those fingers or jump view.
 func cancel_camera_touch_gesture() -> void:
 	_zoom_transition_active = false

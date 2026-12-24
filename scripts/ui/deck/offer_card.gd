@@ -1,17 +1,21 @@
 class_name OfferCard
 extends DeckPanel
-## The one button of a beaten rival: accept the white flag and win. It has a
-## fixed place beside the right thumb. `snapshot.field.offer` says
-## who gives up, "" while nobody does.
+## The one button of a beaten rival: accept the white flag and win. It has the
+## first place in the row of the notices, away from the battle.
+## `snapshot.field.offer` says who gives up, "" while nobody does.
 
 const ACCEPT := &"field:accept"
-## It appears during a fight: a tap this early was meant for the field.
+## It appears during a fight: a tap this early was meant for the field. Until
+## then it is drawn dim.
 const TAP_GUARD_MSEC := 700
+const DIM := 0.45
+
+var _rise: Tween
 
 
 func build() -> void:
 	add_card(ACCEPT, {"caption": "Accept", "layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon("check"), "plain_icon": true,
-		"look": DeckCard.Look.GOLD, "accessibility_name": "Accept their surrender and win"})
+		"look": DeckCard.Look.GOLD, "loud": true, "accessibility_name": "Accept their surrender and win"})
 	hide()
 
 
@@ -22,19 +26,22 @@ func layout(geo: Dictionary) -> void:
 
 func refresh(snapshot: Dictionary) -> void:
 	var offer: String = (snapshot.get("field", {}) as Dictionary).get("offer", "")
-	var offered: bool = offer != "" and not _is_under_a_bar()
-	if offered:
+	if offer != "":
 		cards[ACCEPT].note = offer
-	if offered and not visible:
-		ignore_presses(TAP_GUARD_MSEC)
-	elif not offered and visible:
+	if (offer != "") == visible:
+		return
+	visible = offer != ""
+	if visible:
+		_wake_up()
+	else:
 		cancel_presses()
-	visible = offered
 
 
-## On the smallest phones an open bar or its line reaches this place.
-func _is_under_a_bar() -> bool:
-	if deck.bar_name == &"":
-		return false
-	var bar: DeckBar = deck.panel(deck.bar_name)
-	return Rect2(global_position, size).intersects(bar.get_global_rect().merge(bar.line_rect))
+func _wake_up() -> void:
+	ignore_presses(TAP_GUARD_MSEC)
+	cards[ACCEPT].modulate.a = DIM
+	if _rise != null:
+		_rise.kill()
+	_rise = create_tween().set_ignore_time_scale()
+	_rise.tween_interval(TAP_GUARD_MSEC / 1000.0)
+	_rise.tween_property(cards[ACCEPT], "modulate:a", 1.0, 0.0)

@@ -1,7 +1,8 @@
 extends RefCounted
 ## The end of a war that is already won: the beaten rival throws in everything
-## it has once, then raises a white flag. The flag is only an offer. The war
-## goes on until the player accepts it, or until the rival has an army again.
+## it has once, then raises a white flag. Both only once the war has reached his
+## town. The flag is only an offer. The war goes on until the player accepts it,
+## or until the rival has an army again.
 ## Easy raises the flag without a charge.
 
 enum Phase { FIGHTING, CHARGE, FLAG }
@@ -22,6 +23,11 @@ const NONE_KILLS: int = 5
 ## The flag comes down when the player no longer has this much more.
 const RECOVERED_RATIO: float = 1.5
 const FEW_FIGHTERS: int = 2
+## Beaten where it hurts: so many of the player's soldiers stand this near to
+## his Town Center, or it has lost this much of its health.
+const TOWN_SOLDIERS: int = 3
+const TOWN_RADIUS: float = 560.0
+const TOWN_HP_SHARE: float = 0.5
 const CHARGE_SECONDS: float = 40.0
 ## Three stragglers are no charge. Then the flag goes up at once.
 const CHARGE_SOLDIERS: int = 4
@@ -60,7 +66,7 @@ func tick() -> bool:
 		return false
 	if phase == Phase.CHARGE:
 		return _tick_charge()
-	if not _is_beaten() or not may_surrender():
+	if not _is_beaten() or not _is_struck_at_home() or not may_surrender():
 		return false
 	if charged or ai.difficulty == AIController.Difficulty.EASY:
 		phase = Phase.FLAG
@@ -92,6 +98,13 @@ func _is_beaten() -> bool:
 		return false
 	var kills: int = int(main._stats[ai.enemy_id].units_killed)
 	return (now - none_since >= NONE_SECONDS and kills >= NONE_KILLS) or (now - outnumbered_since >= OUTNUMBERED_SECONDS and kills >= PLAYER_KILLS)
+
+
+func _is_struck_at_home() -> bool:
+	var towns: Array = ai._get_buildings_of_type(BuildingData.BuildingType.TOWN_CENTER).filter(func(town: BuildingBase) -> bool: return town.state == BuildingBase.State.ACTIVE)
+	return towns.is_empty() or towns.any(func(town: BuildingBase) -> bool:
+		return town.hp < town.max_hp * TOWN_HP_SHARE or _player_fighters().filter(func(unit: UnitBase) -> bool:
+			return unit.global_position.distance_to(town.global_position) <= TOWN_RADIUS).size() >= TOWN_SOLDIERS)
 
 
 func _player_fighters() -> Array:
@@ -152,7 +165,8 @@ func _tick_charge() -> bool:
 			if unit is Villager:
 				unit.command_stop()  # Back to work.
 		charging.clear()
-		phase = Phase.FLAG
+		# The player may have fled from the charge. Then the flag waits for him.
+		phase = Phase.FLAG if _is_struck_at_home() else Phase.FIGHTING
 		return false
 	# Whoever finished training meanwhile joins, and nobody stands around.
 	for unit: UnitBase in ai._get_fighting_units():
