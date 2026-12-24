@@ -222,7 +222,7 @@ func put_to_work(worker: Villager) -> bool:
 			return true
 		if each == "food" and (kind == "food" or job.has("lent")) and _maybe_found_farm(worker, job):
 			return true
-	return false
+	return needs.any(func(each: String) -> bool: return finder.send(worker, each, true))
 
 
 ## A food worker who had to take other work comes back once there is food again,

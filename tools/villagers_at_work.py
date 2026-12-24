@@ -29,7 +29,10 @@ def play(index: int) -> dict:
         done = subprocess.run(command, capture_output=True, text=True, env={**os.environ, 'HOME': home}, timeout=1500)
         if not report.exists():
             raise SystemExit(done.stdout[-2000:] + done.stderr[-2000:])
-        errors = (done.stdout + done.stderr).count('SCRIPT ERROR')
+        lines = (done.stdout + done.stderr).splitlines()
+        wrong = [' '.join(lines[at:at + 2]) for at, line in enumerate(lines) if 'SCRIPT ERROR' in line]
+        errors = len(wrong)
+        print('\n'.join(sorted(set(wrong))), end='\n' if wrong else '')
         return {**json.loads(report.read_text()), 'errors': errors}
 
 

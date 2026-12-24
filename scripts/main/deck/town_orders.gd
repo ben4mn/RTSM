@@ -72,7 +72,8 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	_idle_since = INF if idle == 0 else minf(_idle_since, GameManager.game_time)
 	# Most find work by themselves before anybody has to tell of them.
 	if idle > 0 and GameManager.game_time - _idle_since >= IDLE_SECONDS and _sent < HINT_MOVES and snapshot["selection"]["count"] == 0 and deck.bar_name == &"":
-		hint = "1 villager idle. Tap %s to send one." % _scarcest() if idle == 1 else "%d villagers idle. %s %s to send them." % [idle, _hold_or_tap(idle), _scarcest()]
+		hint = "%d idle. Tap Build, then Camp." % idle if _ending.size() == WorkerMoves.JOBS.size() \
+			else "1 villager idle. Tap %s to send one." % _scarcest() if idle == 1 else "%d villagers idle. %s %s to send them." % [idle, _hold_or_tap(idle), _scarcest()]
 	snapshot["town"] = {"short": short, "falling": _falling(), "dry": _dry, "homes": _homes(snapshot), "hint": hint,
 		"idle_centers": economy.count_wasted_town_centers() if economy != null else 0}
 

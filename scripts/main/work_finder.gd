@@ -9,6 +9,8 @@ const STRATEGY := preload("res://scripts/managers/strategy_controller.gd")
 const JOBS: Array[String] = ["food", "wood", "gold"]
 ## A new source lies at most this many tiles from a building that takes it.
 const HAUL_TILES := 16.0
+## With nothing left there a long way beats standing about, on his own half still.
+const LONG_HAUL_TILES := 32.0
 ## This near to where he worked it is still the same patch, wherever that lies.
 const PATCH_TILES := 6.0
 ## Animals only this near to home, as for a tap on Food.
@@ -63,13 +65,13 @@ func go_on(worker: Villager, kind: String, from: Vector2, reach: float) -> bool:
 	return _take_first(worker, kind, ranked)
 
 
-## The best place for this kind of work anywhere near home.
-func send(worker: Villager, kind: String) -> bool:
+## The best place for this kind of work near home, with `far` also a long way off.
+func send(worker: Villager, kind: String, far: bool = false) -> bool:
 	var here: Vector2 = Vector2(main.game_map.world_to_tile(worker.global_position))
 	var ranked: Array[Array] = []
 	_count_crowds(worker)
 	for place: Dictionary in places(worker.player_owner, kind):
-		if place["near"]:
+		if place["near"] or far and place["own"] and place["haul"] <= LONG_HAUL_TILES and not place["node"] is WildlifeNode:
 			ranked.append([place["rank"] + place["haul"] + here.distance_to(place["tile"]) * WALK_WEIGHT + _crowd(place) * CROWD_TILES, place])
 	return _take_first(worker, kind, ranked)
 

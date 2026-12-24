@@ -21,6 +21,10 @@ func _setup() -> void:
 	await resize(Vector2i(844, 390))
 	await step(1.0)
 	_orders = main.deck_orders.handlers[&"build"]
+	# The crew stays together, though some would go on to other work.
+	TouchEconomy.of(main).set_process(false)
+	for worker: Villager in own_villagers():
+		worker.work_finder = null
 
 
 func _camps() -> Array:
@@ -136,6 +140,12 @@ func _to_trees_out_of_sight() -> void:
 		if is_instance_valid(unit) and unit is UnitBase and not unit is Villager:
 			kill(unit)
 	await step(3.0)
+	# Those whose tree fell meanwhile come back to the others.
+	var tree: Variant = map.get_nearest_resource_node("wood", map.tile_to_world(from), 0)
+	for worker: Villager in own_villagers():
+		if worker.get_economy_task() == "wood" and is_instance_valid(tree):
+			tree.remaining = 22
+			worker.command_gather(tree)
 	var here: Vector2i = _orders.sites.crews_at_work()[0]["spot"]
 	_thin_out()
 	var plan: Dictionary = _plan()
@@ -165,6 +175,7 @@ func _thin_out() -> void:
 			for record: Dictionary in map.fog_memory.resources.values():
 				if Vector2(record.tile - worker.gather_target.tile_position).length() < 9.0:
 					record.remaining = 3
+	TouchEconomy.of(main).finder.forget()
 
 
 func _over_a_save() -> void:

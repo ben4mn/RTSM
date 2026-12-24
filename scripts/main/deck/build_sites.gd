@@ -33,7 +33,7 @@ const CAMP_GLOWS := 0.667
 ## It glows only when it saves this many tiles too: a third of a short walk is little.
 const CAMP_SAVES := 4.0
 ## Where nobody works yet a Camp only serves what lies this far from home.
-const NEW_CAMP_WALK := 10.0
+const NEW_CAMP_WALK := 8.0
 ## Shorter walks than this many tiles need no Camp.
 const CAMP_MIN_WALK := 5.0
 ## Trees with less than this for each cutter are nearly gone.
@@ -337,11 +337,14 @@ func camp_plan() -> Dictionary:
 	crews.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["crew"] as Array).size() > (b["crew"] as Array).size())
 	# First who has no work any more, or soon.
 	var needs: Array[String] = _finder().by_need(0)
-	for kind: String in needs:
-		if _runs_out(kind):
-			var next: Dictionary = _plan_move(_crew_of(kind, crews))
-			if not next.is_empty():
-				return next
+	var ending: Array[String] = needs.filter(_runs_out)
+	var worked: Array = crews.map(func(crew: Dictionary) -> String: return crew["resource"])
+	ending.sort_custom(func(a: String, b: String) -> bool:
+		return a in worked if (a in worked) != (b in worked) else ResourceManager.get_resource(0, a) < ResourceManager.get_resource(0, b))
+	for kind: String in ending:
+		var next: Dictionary = _plan_move(_crew_of(kind, crews))
+		if not next.is_empty():
+			return next
 	for crew: Dictionary in crews:
 		if crew["resource"] == "wood" and _wood_near(crew["spot"], CREW_TILES) < WOOD_LOW * (crew["crew"] as Array).size():
 			var move: Dictionary = _plan_move(crew)
@@ -538,7 +541,7 @@ func _plan_move(crew: Dictionary) -> Dictionary:
 			return {}
 	var stock: Dictionary = {}
 	for tile: Vector2i in remembered:
-		if remembered[tile]["haul"] >= CAMP_MIN_WALK:
+		if remembered[tile]["haul"] >= NEW_CAMP_WALK:
 			stock[tile] = remembered[tile]["left"]
 	grove = _next_grove(here, stock, need)
 	if grove == NONE:
