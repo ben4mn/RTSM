@@ -70,6 +70,8 @@ var _momentum := preload("res://scripts/ai/momentum.gd").new(self)
 var _judgement := preload("res://scripts/ai/judgement.gd").new(self)
 var _answer := preload("res://scripts/ai/answer.gd").new(self)
 var _growth := preload("res://scripts/ai/growth.gd").new(self)
+var _camp_anchor_asked: Array = []
+var _camp_anchor := Vector2i(-1, -1)
 var _attack_wave_target_position: Vector2 = Vector2(-1, -1)
 var _attack_wave_target_ref: WeakRef = null
 var _attack_wave_best_distance: float = INF
@@ -2673,7 +2675,18 @@ func _can_invest_in_economy() -> bool:
 	return true
 
 
+## A named rival asks several times in one decision and gets one search.
 func _get_expansion_camp_anchor() -> Vector2i:
+	if not _growth.active():
+		return _search_expansion_camp_anchor()
+	var asked: Array = [_game_time, _resource_camp_count, _is_under_pressure]
+	if _camp_anchor_asked != asked:
+		_camp_anchor_asked = asked
+		_camp_anchor = _search_expansion_camp_anchor()
+	return _camp_anchor
+
+
+func _search_expansion_camp_anchor() -> Vector2i:
 	if _uses_compact_population_policy():
 		if _resource_camp_count != 1 or not _can_invest_in_economy():
 			return Vector2i(-1, -1)

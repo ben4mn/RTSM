@@ -1,7 +1,7 @@
 extends RefCounted
 ## The two named rivals of Medium and Hard. A plan replaces the standard clocks
 ## and sizes of the controller, so that each rival can be read and punished: the
-## Wolf comes early and stays poor, the Mason builds first and ends huge.
+## Wolf strikes early with fewer villagers, the Mason builds first and ends huge.
 ## NONE keeps the standard numbers: Easy, small populations and older saves.
 
 enum Id { NONE, WOLF, MASON }
@@ -91,6 +91,8 @@ func first_shrine() -> Node2D:
 
 ## Soldiers and scouts wanted at home while nobody threatens it.
 func soldier_cap(dark_standard: int) -> int:
+	if is_active() and ai._growth.is_threatened():
+		return 1000
 	if ai._game_time < float(value("army_from", 0.0)):
 		return int(value("late_guard" if ai._game_time >= float(value("late_guard_from", 0.0)) else "guard_soldiers", 0))
 	return mini(_cap_by_time(), int(value("dark_soldiers", dark_standard) if GameManager.get_player_age(ai.player_id) <= 1 else value("soldiers", 1000)))

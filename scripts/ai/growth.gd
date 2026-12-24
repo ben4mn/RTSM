@@ -8,6 +8,8 @@ extends RefCounted
 const DANGER_SECONDS: float = 4.0
 ## Attacked at home by more than this share of its own strength it is in danger.
 const DANGER_SHARE: float = 0.75
+## So long after an attack he still builds his army as fast as he can.
+const THREAT_SECONDS: float = 90.0
 ## In danger only this share of the next age stays banked, until it is this late.
 const SAVED_IN_DANGER: float = 0.5
 const LATE_SECONDS: float = 20.0
@@ -40,6 +42,7 @@ const VILLAGERS_FOR_TOOLS: int = 18
 
 var ai: AIController
 var _danger_until: float = -INF
+var _threat_until: float = -INF
 var _largest_army: int = 0
 var _army_lost: bool = false
 
@@ -63,10 +66,16 @@ func look_around(threats: Array) -> void:
 		_largest_army = soldiers
 	if ai._evaluate_units_strength(threats) > ai._evaluate_units_strength(ai._get_fighting_units()) * DANGER_SHARE and not threats.is_empty():
 		_danger_until = ai._game_time + DANGER_SECONDS
+		_threat_until = ai._game_time + THREAT_SECONDS
 
 
 func in_danger() -> bool:
 	return ai._game_time < _danger_until
+
+
+## Attacked a while ago, or without an army: no measured pace, no tools.
+func is_threatened() -> bool:
+	return ai._game_time < _threat_until or _army_lost
 
 
 # --- Ages ---
@@ -155,7 +164,7 @@ func rebalance_seconds(standard: float) -> float:
 
 
 func can_invest() -> bool:
-	return not in_danger() and not _army_lost and GameManager.get_player_age(ai.player_id) >= 2 and ai._get_villagers().size() >= VILLAGERS_FOR_TOOLS
+	return not is_threatened() and GameManager.get_player_age(ai.player_id) >= 2 and ai._get_villagers().size() >= VILLAGERS_FOR_TOOLS
 
 
 ## Farms before the flock, the deer and the berries near home are eaten.
@@ -169,19 +178,23 @@ func farms_wanted(standard: int) -> int:
 			continue
 		if villager.gather_target is BuildingBase and villager.gather_target.building_type == BuildingData.BuildingType.FARM:
 			farmers += 1
-		elif needs_farm(villager):
-			soon += 1
+		elif soon == 0 and needs_farm(villager):
+			soon = 1
 	if ai._farm_count > farmers:
 		return mini(standard, ai._farm_count)  # One stands empty or is being built.
-	return maxi(standard, mini(MOST_FARMS, farmers + mini(soon, 1)))
+	return maxi(standard, mini(MOST_FARMS, farmers + soon))
 
 
 func needs_farm(villager: UnitBase) -> bool:
 	var source: ResourceNode = villager.gather_target as ResourceNode if is_instance_valid(villager.gather_target) else null
 	if source == null or source.resource_type != "food":
 		return false
-	return source.remaining < LAST_FOOD or not ai._my_buildings.any(func(building: Variant) -> bool:
-		return is_instance_valid(building) and building.is_drop_off_point("food") and WildlifeData.tile_distance(building.global_position, source.global_position) <= FAR_TILES)
+	if source.remaining < LAST_FOOD:
+		return true
+	for building: Variant in ai._my_buildings:
+		if is_instance_valid(building) and building.is_drop_off_point("food") and WildlifeData.tile_distance(building.global_position, source.global_position) <= FAR_TILES:
+			return false
+	return true
 
 
 ## With so much of everything in the bank nobody trains at a measured pace.
