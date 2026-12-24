@@ -455,7 +455,7 @@ func _dangers(seat: int, armed: Array[Vector2], stuck: int) -> Array[Vector3]:
 		circles.append(Vector3(place.x, place.y, ARMED_TILES))
 	_spots[seat] = _spots[seat].filter(func(spot: Dictionary) -> bool: return spot["until"] > GameManager.game_time)
 	for spot: Dictionary in _spots[seat]:
-		circles.append(Vector3(spot["place"].x, spot["place"].y, ARMED_TILES))
+		circles.append(Vector3(spot["place"].x, spot["place"].y, maxf(CLOSE_TILES, ARMED_TILES - stuck)))
 	return circles
 
 
