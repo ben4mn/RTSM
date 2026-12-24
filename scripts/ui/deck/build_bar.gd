@@ -34,12 +34,12 @@ func _set_camp_for(kind: String) -> void:
 		cards[&"build:camp"].queue_redraw()
 
 
-## Right of the place where the clock of one that waits stands.
+## On its picture, clear of the price.
 func _draw_kind(card: DeckCard) -> void:
 	if camp_for != "" and card.note.is_empty():
-		var at := Vector2(22, card.size.y - 11.0)
-		card.draw_circle(at, 9.0, KingdomTheme.INK_PANEL, true, -1.0, true)
-		card.draw_texture_rect(CommandIcons.get_icon(camp_for), Rect2(at - Vector2.ONE * 7.0, Vector2.ONE * 14.0), false)
+		var at := Vector2(14, card.size.y - 11.0)
+		card.draw_circle(at, 8.0, KingdomTheme.INK_PANEL, true, -1.0, true)
+		card.draw_texture_rect(CommandIcons.get_icon(camp_for), Rect2(at - Vector2.ONE * 6.5, Vector2.ONE * 13.0), false)
 
 
 func refresh(snapshot: Dictionary) -> void:
