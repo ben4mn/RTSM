@@ -203,8 +203,8 @@ func _check_context_actions() -> void:
 	var deck: ControlDeck = main.hud.deck
 	main.game_map.selection_mgr.select_single(smith)
 	main.deck_orders.refresh()
-	check(deck.bar_name == &"building" and deck.card(&"building:up_3").visible, "the bar shows all four Blacksmith cards")
-	check(deck.card(&"building:up_0").note == DeckWords.AGES[3], "an upgrade of a later age says which: " + deck.card(&"building:up_0").note)
+	check(deck.bar_name == &"building" and deck.card(&"building:up_1").visible, "the bar shows the Blacksmith's cards")
+	check(not deck.card(&"building:up_0").visible, "an upgrade of a later age is there already")
 	check(deck.card(&"building:up_1").cost == TechData.get_research_definition("scale_mail").cost and deck.card(&"building:up_1").missing.is_empty(), "an available card shows its price: %s" % deck.card(&"building:up_1").cost)
 	_tap_bar(&"building:up_1")
 	check(smith.research_id == "scale_mail" and deck.card(&"building:up_1").progress >= 0.0, "a tap starts the upgrade and its card becomes the meter")

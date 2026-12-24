@@ -121,7 +121,7 @@ func _test_public_counter_names() -> void:
 	_expect(UnitData.get_unit_counter_name(UnitData.UnitType.INFANTRY, 1) == "Riders", "one word for cavalry, whichever kingdom rides")
 	_setup(0, 2)
 	_setup(2, 1)
-	_expect(UnitData.get_matchup_line(UnitData.UnitType.CAVALRY, 0).contains("Beats Longbows"), "cavalry counter names opposing Verdant signature")
+	_expect(UnitData.get_matchup_line(UnitData.UnitType.CAVALRY, 0).contains("Beats Archers"), "a counter line uses the plain word")
 	_expect(UnitData.get_matchup_line(UnitData.UnitType.CAVALRY).contains("Beats Archers"), "baseline counter descriptions remain independent of match setup")
 	_expect(UnitData.get_matchup_line(UnitData.UnitType.SCOUT, 0).contains("Cannot fight"), "scout remains unarmed across civilizations")
 

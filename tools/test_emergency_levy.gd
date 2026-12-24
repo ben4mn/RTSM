@@ -180,7 +180,7 @@ func _test_limit(home: BuildingBase, site: Vector2i) -> void:
 	GameManager.players[0].age = 3
 	main._spawn_unit(INFANTRY, 0, home.global_position)
 	_bank(0, 730, 15)
-	_check(UnitData.get_unit_name(INFANTRY, 0) == "Man-at-Arms" and not queue.enqueue_unit(INFANTRY), "upgraded infantry still needs 20 wood")
+	_check(UnitData.get_kingdom_name(INFANTRY, 0) == "Man-at-Arms" and not queue.enqueue_unit(INFANTRY), "upgraded infantry still needs 20 wood")
 	_check(home.perform_context_action(0, EmergencyLevy.ACTION).is_empty() and ResourceManager.get_all_resources(0) == {"food": 530, "wood": 15, "gold": 334}, "730 food, 15 wood, five fighters can levy the sixth")
 	_check(not second.enqueue_levy(), "queued sixth defender closes the offer")
 	queue.cancel_last()
