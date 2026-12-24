@@ -423,10 +423,15 @@ func _find_bell(enemies: Array[UnitBase]) -> void:
 	if ringing != null:
 		_bell = "work"
 		_bell_town = ringing
-		_bell_now = not _in_danger(ringing, enemies) and not _is_refuge(ringing, _threatened)
+		_bell_now = not _is_raided(ringing) and not _in_danger(ringing, enemies) and not _is_refuge(ringing, _threatened)
 	elif _waiting() > 0:
 		_bell = "work"
 		_bell_now = true
+
+
+## While raiders are in the town, "Back to work" is there but does not glow.
+func _is_raided(town: BuildingBase) -> bool:
+	return _hits.any(func(hit: Dictionary) -> bool: return tiles_between(hit["place"], town.global_position) <= TOWN_TILES)
 
 
 func _in_danger(town: BuildingBase, enemies: Array[UnitBase]) -> bool:
