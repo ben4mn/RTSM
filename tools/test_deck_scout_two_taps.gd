@@ -1,7 +1,7 @@
 extends "res://tools/deck_fixture.gd"
-## The Scout in two taps: one on him, in the field or on the small map, and one
-## on the place. Then the army is in hand again. And who holds the Sacred Site
-## stays when Army calls the others.
+## The Scout in two taps: one on him and one on the place, in the field or on the
+## small map. Then the army is in hand again. A tap on his dot only looks there.
+## And who holds the Sacred Site stays when Army calls the others.
 
 const T := UnitData.UnitType
 const S := UnitBase.State
@@ -76,11 +76,13 @@ func _on_the_small_map() -> void:
 	await _army_in_hand()
 	main.call("_update_minimap")
 	var small := deck.panel(&"minimap") as FieldMinimap
-	var camera: Vector2 = map.camera.position
-	tap_at(small.global_position + small.spot_of(_scout.global_position) + Vector2(5, 3))
-	expect(_sel.selected == [_scout], "a tap on his dot picks %s" % [_sel.selected])
+	tap_at(small.global_position + small.spot_of(_scout.global_position))
+	expect(FieldOrders.tiles_between(map.camera.position, _scout.global_position) < 8.0 and _same(_sel.selected, _men), "a tap on his dot picks %s or looks elsewhere: %s" % [_sel.selected, map.camera.position])
+	# In hand he is sent from there.
+	_sel.take_scout(_scout)
 	main.deck_orders.refresh()
 	await wait(0.2)
+	var camera: Vector2 = map.camera.position
 	var goal: Vector2 = _field
 	tap_at(small.global_position + small.spot_of(goal))
 	expect(_scout.current_state == S.MOVING and FieldOrders.tiles_between(_scout.move_target, goal) < 8.0, "a tap on the small map does not send him: %s" % _scout.move_target)
