@@ -2946,10 +2946,6 @@ func _process(delta: float) -> void:
 		if PerfProbe.on: _pp = PerfProbe.add(&"main.fog_sources", _pp)
 		_update_fog_entity_visibility()
 		if PerfProbe.on: _pp = PerfProbe.add(&"main.fog_entities", _pp)
-	# Main refreshes fog before the child SelectionManager processes. Prune now
-	# so the later HUD refresh cannot read a just-hidden enemy or resource.
-	game_map.selection_mgr.call("_prune_stale_selection")
-	if PerfProbe.on: _pp = PerfProbe.add(&"main.prune_selection", _pp)
 	# Once per second
 	_minimap_timer += delta
 	if _minimap_timer >= 1.0:

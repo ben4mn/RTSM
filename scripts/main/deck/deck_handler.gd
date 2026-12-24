@@ -26,6 +26,12 @@ func handle(_id: StringName, _args: Dictionary) -> void:
 	pass
 
 
+## Override: the slow part of `add_to_snapshot`. Between two refreshes each
+## handler gets a frame of its own for it.
+func prepare() -> void:
+	pass
+
+
 ## Override: add this area's own keys; see DeckOrders.build_snapshot().
 func add_to_snapshot(_snapshot: Dictionary) -> void:
 	pass

@@ -434,7 +434,7 @@ func _soldiers() -> int:
 
 
 func _soldiers_here() -> Array:
-	return (orders.handlers[&"army"] as ArmyOrders).picker.census()["here"]
+	return (orders.handlers[&"army"] as ArmyOrders).who()["here"]
 
 
 func _soldiers_coming() -> int:
