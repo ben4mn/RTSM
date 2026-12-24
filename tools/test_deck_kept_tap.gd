@@ -25,6 +25,7 @@ func run_cases() -> void:
 	await _full()
 	_each_upgrade_has_its_line()
 	await _upgrades_stand_still()
+	await _undo_of_a_waiting_upgrade()
 	await _age_waits()
 	await _age_holds_up_nobody()
 	await _cards_that_come_are_deaf()
@@ -327,6 +328,31 @@ func _second_upgrade_waits() -> void:
 	expect(not card(ARMOR).kept, "it still waits")
 	main._on_building_action_requested(_own(B.BLACKSMITH)[0], BuildingBase.CANCEL_RESEARCH_ACTION)
 	deck.undo.clear()
+
+
+## In a fight Undo is an arrow only: it still takes back the upgrade that waits,
+## and its mark goes with it. Tapping the card again takes the entry off Undo.
+func _undo_of_a_waiting_upgrade() -> void:
+	const ARMOR := &"upgrades:armor"
+	_bank(0, 0, 0)
+	GameManager.players[0]["age"] = 2
+	GameManager.researched_upgrades[0] = []
+	await _open(&"upgrades")
+	await wait(0.5)
+	tap(ARMOR)
+	expect(card(ARMOR).kept and undo_label().ends_with(", waiting") and deck.undo.size() == 1, "it waits as '%s'" % undo_label())
+	await wait(0.6)
+	deck._undo_words_left = 0.0
+	deck._place_undo(true)
+	tap(&"undo:last")
+	main.deck_orders.refresh()
+	expect(not card(ARMOR).kept and deck.undo.size() == 0, "the small arrow leaves the mark on the card")
+	await wait(0.5)
+	tap(ARMOR)
+	await wait(0.5)
+	tap(ARMOR)
+	expect(not card(ARMOR).kept and deck.undo.size() == 0, "taken back on the card, Undo still offers '%s'" % undo_label())
+	deck.close_bar()
 
 
 func _age_waits() -> void:

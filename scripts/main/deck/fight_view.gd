@@ -56,7 +56,8 @@ func setup(for_main: Node2D, for_deck: ControlDeck, for_look: LookRules, for_pic
 	picker = for_picker
 	_map = main.game_map
 	_camera = _map.camera.position
-	deck.bar_changed.connect(_on_bar_changed)
+	# Later in the frame, when the bar knows whether the next age stands in it.
+	deck.bar_changed.connect(_on_bar_changed, CONNECT_DEFERRED)
 
 
 func _notification(what: int) -> void:
@@ -183,8 +184,13 @@ func _on_bar_changed(bar: StringName) -> void:
 	var zoom: float = _map.camera.zoom.x
 	if bar != &"":
 		# They stand clear but for the bar: only that counts, and only upwards.
-		var up: float = minf(0.0, look.field().end.y - _subject().end.y)
-		if up < -1.0 and _subject().has_area():
+		var subject: Rect2 = _subject()
+		var ground: float = look.field().end.y
+		var plans: Rect2 = (deck.panel(bar) as DeckBar).above
+		if plans.has_area() and plans.position.x < subject.end.x and plans.end.x > subject.position.x:
+			ground = minf(ground, plans.position.y)
+		var up: float = minf(0.0, ground - subject.end.y)
+		if up < -1.0 and subject.has_area():
 			_start_lift(Vector2(0.0, -up / zoom))
 			_lifted += _lift_to - _camera
 	elif _lifted != Vector2.ZERO:

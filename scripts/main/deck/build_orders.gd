@@ -27,6 +27,8 @@ const LIT_GUARD_MSEC := 600
 ## Match seconds a crew may look for trees it once saw.
 const WALK_SECONDS := 120.0
 const WALK_KEY := &"build:walk"
+## A second tap may land this far beside the first.
+const FINGER := 24.0
 const DRAG_FIRST := "Drag it onto the map"
 ## Match seconds a site stands without a builder before the notice row says so.
 const DESERTED_SECONDS := 8.0
@@ -349,16 +351,26 @@ func _place_by_tap(point: Vector2) -> void:
 	var tile: Vector2i = sites.snap(type, wished, TAP_TILES)
 	if tile == BuildSites.NONE and type == B.TOWN_CENTER and sites.is_remembered(type, wished):
 		_send_ahead(type, wished)
-		_leave()
+		_go_on(point)
 	elif tile == BuildSites.NONE:
 		deck.say(sites.why_not(type, wished))
 		ghost.flash(type, point, TAP_TILES)
 	elif _build(type, tile):
-		_leave()
+		_go_on(point)
 	orders.refresh()
 
 
-## A building has its place: the bar goes, or its cards would come back under
+## A tap gave a building its place: the other cards are there again for the next
+## one. Where the finger is, neither they nor the new site take a second tap.
+func _go_on(point: Vector2) -> void:
+	_put_down()
+	deck.deafen_spot(point, FINGER)
+	for card: DeckCard in deck.panel(&"build").cards.values():
+		if card.touch_rect().grow(FINGER).has_point(point):
+			card.ignore_presses(ControlDeck.LEAVE_MSEC)
+
+
+## A drag gave it its place: the bar goes, or its cards would come back under
 ## the thumb that turns to the fight. A held Build button keeps it.
 func _leave() -> void:
 	if deck.is_bar_held():

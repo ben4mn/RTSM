@@ -20,6 +20,7 @@ func run_cases() -> void:
 	_view = map.get_node("FightView")
 	_look = (main.deck_orders.handlers[&"pad"] as PadOrders).look
 	_test_way_out()
+	_test_no_bubbles()
 	await _test_minimap_marks()
 	await _test_a_few_at_the_edge()
 	await _test_under_the_buttons()
@@ -28,9 +29,12 @@ func run_cases() -> void:
 	await _test_last_two()
 	await _test_other_group()
 	await _test_named_man()
+	await _test_resting_second_tap()
+	await _test_deaf_after_a_jump()
 	await _test_call()
 	await _test_glide()
 	await _test_bar_lifts()
+	await _test_plans_above_the_bar()
 	await _test_undo()
 
 
@@ -41,6 +45,23 @@ func _test_way_out() -> void:
 	expect(LookRules.shortest_way_out(Rect2(650, 250, 50, 50), inside, covered) == Vector2(-20, 0), "not straight out from under the pad")
 	expect(LookRules.shortest_way_out(Rect2(750, 190, 50, 20), inside, covered) == Vector2(0, -10), "above the pad is free too")
 	expect(LookRules.shortest_way_out(Rect2(300, 340, 50, 50), inside, covered) == Vector2(0, -40), "not above the line")
+
+
+## An opened iPhone Duo may call itself a Mac: a card that was touched shows no
+## bubble. A click with a mouse is no touch.
+func _test_no_bubbles() -> void:
+	var army: DeckCard = card(&"army:all")
+	army.tooltip_text = "Army"
+	DeckCard.touched = false
+	var click := InputEventScreenTouch.new()
+	click.device = InputEvent.DEVICE_ID_EMULATION
+	click.pressed = true
+	click.position = Vector2(2, 2)
+	get_viewport().push_input(click, true)
+	expect(army._get_tooltip(Vector2.ZERO) == "Army", "a mouse has no bubbles any more")
+	touch(0, Vector2(2, 2), true)
+	touch(0, Vector2(2, 2), false)
+	expect(army._get_tooltip(Vector2.ZERO) == "", "a bubble after a real touch")
 
 
 ## Sixteen men, three of them on the screen at its edge (small, 3:32).
@@ -197,6 +218,53 @@ func _test_named_man() -> void:
 	remove(men)
 
 
+## The second tap lands a little beside him and stays until the ring would ask for
+## Next: it is still the second tap.
+func _test_resting_second_tap() -> void:
+	var field: Vector2 = _open_field()
+	await look_at_place(field)
+	var men: Array[Node2D] = [place(T.CAVALRY, 0, field), place(T.CAVALRY, 0, field + Vector2(60, 0))]
+	_stop(men)
+	_sel.deselect_all()
+	await wait(0.6)
+	var point: Vector2 = screen_of(field) + Vector2(0, -14)
+	tap_at(point)
+	expect(_sel.selected.size() == 1, "fixture: the first tap picks one, not %d" % _sel.selected.size())
+	await wait(0.2)
+	var orders: int = (men[0] as UnitBase).get_command_generation()
+	var beside: Vector2 = point + Vector2(-26, 8)
+	touch(0, beside, true)
+	await wait(0.6)
+	touch(0, beside, false)
+	await frames(2)
+	expect(_same(_sel.selected, men), "a second tap that rests takes %d of 2" % _sel.selected.size())
+	expect((men[0] as UnitBase).get_command_generation() == orders, "a second tap that rests is an order")
+	remove(men)
+
+
+## A finger that lands right after a jump and stays was meant for the old picture.
+func _test_deaf_after_a_jump() -> void:
+	var field: Vector2 = _open_field()
+	await look_at_place(field)
+	var men: Array[Node2D] = _squad(T.INFANTRY, 3, field, 16.0)
+	_stop(men)
+	await look_at_place(tc.global_position)
+	await _fresh()
+	tap(&"army:all")
+	expect(_same(_sel.selected, men) and _stands_free(men[0].global_position), "fixture: Army did not jump to them")
+	var orders: int = (men[0] as UnitBase).get_command_generation()
+	var at: Vector2 = _look.free_part().get_center() + Vector2(90, 20)
+	touch(0, at, true)
+	await wait(1.0)
+	touch(0, at, false)
+	await frames(2)
+	expect((men[0] as UnitBase).get_command_generation() == orders and _sel.selected.size() == 3, "a finger that landed on the deaf map and rested gave an order")
+	await wait(0.4)
+	tap_at(at)
+	expect((men[0] as UnitBase).get_command_generation() != orders, "the map stays deaf")
+	remove(men)
+
+
 ## Nobody at the raid: Army brings those who are free, not those at the Site,
 ## and the view stays with the raid.
 func _test_call() -> void:
@@ -282,6 +350,36 @@ func _test_bar_lifts() -> void:
 	remove(fight)
 
 
+## The plans of the next age stand higher than the cards: a fight under them is
+## lifted clear of them, and a jump goes beside or above them.
+func _test_plans_above_the_bar() -> void:
+	var field: Vector2 = _open_field()
+	var age: int = GameManager.players[0]["age"]
+	for now: int in [1, 2]:
+		GameManager.players[0]["age"] = now
+		if now == 2:
+			_stand(BuildingData.BuildingType.ARCHERY_RANGE)
+		deck.close_bar()
+		deck.open_bar(&"upgrades")
+		await wait(0.3)
+		var plans: Rect2 = (deck.panel(&"upgrades") as DeckBar).above
+		expect(plans.has_area(), "Age %d: fixture, no plans" % now)
+		expect(not _look.free_part().intersects(plans) and _look.free_part().get_area() > 20000.0, "Age %d: the free part %s runs under the plans %s" % [now, _look.free_part(), plans])
+		deck.close_bar()
+		await look_at_place(field)
+		var fight: Array[Node2D] = _duel(world_of(plans.get_center() + Vector2(-20, 10)))
+		_sel.select_many([fight[0]] as Array[Node2D])
+		await frames(10)
+		deck.open_bar(&"upgrades")
+		await wait(0.5)
+		expect(not plans.has_point(screen_of(fight[0].global_position)) and _is_clear(fight[0]), "Age %d: the plans %s lie on the fight at %s" % [now, plans, screen_of(fight[0].global_position)])
+		deck.close_bar()
+		await wait(0.4)
+		remove(fight)
+	expect(_look.covers().size() == 3, "closed, the plans still cover something")
+	GameManager.players[0]["age"] = age
+
+
 func _test_undo() -> void:
 	var undo: DeckCard = card(&"undo:last")
 	var undone: Array[String] = []
@@ -345,6 +443,15 @@ func _duel(at: Vector2) -> Array[Node2D]:
 	mine.command_attack(theirs)
 	theirs.command_attack(mine)
 	return [mine, theirs]
+
+
+func _stand(type: int) -> void:
+	for x: int in range(-14, 15):
+		var building: BuildingBase = main._spawn_building(type, 0, tc_tile() + Vector2i(x, 9))
+		if building != null:
+			building.complete_instantly()
+			return
+	expect(false, "no room for building %d" % type)
 
 
 func _open_field() -> Vector2:

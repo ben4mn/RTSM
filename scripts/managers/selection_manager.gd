@@ -462,7 +462,7 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 			return
 		if _active_touch_indices.is_empty() and not _touch_pan_gesture and _touch_max_displacement_px < touch_tap_slop_px:
 			_playtest_classify_contact(event.index, "tap", "below_tap_slop")
-			_handle_tap(event.position, true, _pressed_unit())
+			_handle_tap(_world_to_screen(_pressed_world), true, _pressed_unit())
 		elif _active_touch_indices.is_empty() and _finish_stroke(event):
 			pass
 		elif _touch_pan_gesture:
@@ -612,7 +612,7 @@ func _can_be_next() -> bool:
 	if TapRules.pull(picked, PullRules.Stroke.UP) == TapRules.Order.NONE:
 		return false
 	if _on_own < 0:
-		_on_own = int(_find_under(_pressed_world, true, picked, _node_pressed_on())["under"] in [TapRules.Under.OWN_UNIT, TapRules.Under.OWN_BUILDING])
+		_on_own = int(_is_second_tap(_world_to_screen(_pressed_world)) or _find_under(_pressed_world, true, picked, _node_pressed_on())["under"] in [TapRules.Under.OWN_UNIT, TapRules.Under.OWN_BUILDING])
 	return _on_own == 0
 
 
@@ -806,13 +806,21 @@ func _handle_tap(screen_pos: Vector2, is_touch_input: bool, pressed_unit: Node2D
 
 
 func _takes_kind(screen_pos: Vector2) -> bool:
+	var again: bool = _is_second_tap(screen_pos)
 	var man: UnitBase = _tapped_man.get_ref() as UnitBase if _tapped_man != null else null
 	_tapped_man = null
-	if man == null or selected.size() != 1 or selected[0] != man or not kind_around.is_valid() \
-			or Time.get_ticks_msec() - _tapped_msec > SECOND_TAP_MSEC or screen_pos.distance_to(_tapped_spot) > SECOND_TAP_PX:
-		return false
-	select_many(kind_around.call(man))
-	return true
+	if again:
+		select_many(kind_around.call(man))
+	return again
+
+
+## This finger landed quickly on the man the tap before has picked, however long
+## it stays there.
+func _is_second_tap(screen_pos: Vector2) -> bool:
+	var man: UnitBase = _tapped_man.get_ref() as UnitBase if _tapped_man != null else null
+	var landed: int = _primary_touch_msec if _primary_touch_msec > _tapped_msec else Time.get_ticks_msec()
+	return man != null and selected.size() == 1 and selected[0] == man and kind_around.is_valid() \
+		and landed - _tapped_msec <= SECOND_TAP_MSEC and screen_pos.distance_to(_tapped_spot) <= SECOND_TAP_PX
 
 
 func _leads_away(picked: TapRules.Picked, place: Vector2) -> bool:
@@ -1205,7 +1213,7 @@ func _finish_hold_gesture(release_pos: Vector2) -> void:
 	if box:
 		_finish_drag_select()
 	else:
-		_handle_tap(_drag_start, true, _pressed_unit())
+		_handle_tap(_world_to_screen(_pressed_world), true, _pressed_unit())
 
 
 ## Soldiers if there are any in the box, else villagers. An empty box changes

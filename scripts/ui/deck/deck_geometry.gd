@@ -160,8 +160,9 @@ static func bar(geo: Dictionary, counts: Array[int]) -> Dictionary:
 
 
 ## The Upgrades bar: as `bar`, with `plans` (Array[Rect2]) for the next age and
-## its `heading`; `lesson` is where a lesson stands then. They stand above the row at its right end, or alone, against
-## the pad, while there are no upgrades yet. The sentence stays beside them.
+## its `heading`, `above` for all of that, and `lesson` where a lesson stands then.
+## They stand above the row at its right end, or alone, against the pad, while
+## there are no upgrades yet. The sentence stays beside them.
 static func upgrades(geo: Dictionary, lines: int, plans: int) -> Dictionary:
 	var counts: Array[int] = []
 	if lines > 0:
@@ -180,6 +181,7 @@ static func upgrades(geo: Dictionary, lines: int, plans: int) -> Dictionary:
 		var all: Rect2 = above[0].merge(above[-1])
 		var line: Rect2 = places["line"]
 		places["heading"] = Rect2(all.position.x, all.position.y - HEADING_HEIGHT, all.size.x, HEADING_HEIGHT)
+		places["above"] = all.merge(places["heading"])
 		places["lesson"] = Rect2(line.position.x, all.position.y - HEADING_HEIGHT - LINE_GAP - LINE_HEIGHT, line.size.x, LINE_HEIGHT)
 		places["cards"] = all if lines == 0 else (places["cards"] as Rect2).merge(all)
 		places["area"] = _area_of(places["cards"], geo)

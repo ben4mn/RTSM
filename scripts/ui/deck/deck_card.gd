@@ -61,6 +61,9 @@ const SLIDE := 12.0
 const POP_FROM := 0.5
 const POP_SECONDS := 0.35
 
+## A real finger has touched this screen.
+static var touched: bool = false
+
 var id: StringName
 var hold: Hold = Hold.NONE
 ## How long a finger must stay for `hold`, the first `repeat` or `confirm`.
@@ -316,9 +319,14 @@ func _has_point(point: Vector2) -> bool:
 	return _touch_area().has_point(point)
 
 
-## On a phone the pointer seems to rest where the finger was: no bubble there.
+## Where fingers play the pointer seems to rest where one was: no bubble there. An
+## opened iPhone Duo may call itself a Mac, so one real touch counts as well.
 func _get_tooltip(_at: Vector2) -> String:
-	return "" if ["mobile", "web_ios", "web_android"].any(OS.has_feature) else tooltip_text
+	return "" if touched or ["mobile", "web_ios", "web_android"].any(OS.has_feature) else tooltip_text
+
+
+static func note_touch(event: InputEvent) -> void:
+	touched = touched or event is InputEventScreenTouch and event.device != InputEvent.DEVICE_ID_EMULATION
 
 
 func _gui_input(event: InputEvent) -> void:

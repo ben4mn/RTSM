@@ -16,6 +16,8 @@ var alone: StringName = &"": set = _set_alone
 
 ## As line_rect, for the plate of a lesson: above everything in the bar.
 var lesson_rect: Rect2
+## What stands above its rows at one side, or nothing, in viewport units.
+var above: Rect2
 var _closed_until: int = 0
 var _fade: Tween
 ## The places of all cards, in the bar's own units.
@@ -39,6 +41,7 @@ func take_places(places: Dictionary, slots: Array[Rect2]) -> void:
 	place(places["area"])
 	line_rect = places["line"]
 	lesson_rect = places.get("lesson", line_rect)
+	above = places.get("above", Rect2())
 	_places.clear()
 	for slot: Rect2 in slots:
 		_places.append(Rect2(slot.position - (places["area"] as Rect2).position, slot.size))

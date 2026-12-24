@@ -103,6 +103,10 @@ func _ready() -> void:
 	add_child(_line)
 
 
+func _input(event: InputEvent) -> void:
+	DeckCard.note_touch(event)
+
+
 func _process(delta: float) -> void:
 	_hold.tick()
 	if get_tree().paused:
@@ -346,6 +350,11 @@ func held_ids() -> Array[StringName]:
 			if each.cards[id].is_held():
 				held.append(id)
 	return held
+
+
+## The map takes no touch for a moment where a finger has just done something else.
+func deafen_spot(point: Vector2, reach: float) -> void:
+	_left.keep(Rect2(point, Vector2.ZERO).grow(reach))
 
 
 ## The map takes no touch for a moment: the view has jumped.

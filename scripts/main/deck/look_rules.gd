@@ -86,9 +86,25 @@ func _aside() -> Vector2:
 	return (free_part().get_center() - main.get_viewport().get_visible_rect().get_center()) / main.game_map.camera.zoom.x
 
 
-## What lies between the pads, below the notices and above the line, on the
-## screen. The left pad counts while it is empty too.
+## The largest part of the screen between the pads, below the notices and above
+## the line, on which nothing of an open bar stands.
 func free_part() -> Rect2:
+	var free: Rect2 = _between_pads()
+	var plans: Rect2 = _above_bar()
+	if not plans.has_area() or not plans.intersects(free):
+		return free
+	var beside := Rect2(free.position, Vector2(maxf(1.0, plans.position.x - free.position.x), free.size.y))
+	var over := Rect2(free.position, Vector2(free.size.x, maxf(1.0, plans.position.y - free.position.y)))
+	return beside if beside.get_area() >= over.get_area() else over
+
+
+## The plans of the next age stand above the upgrades, beside the line.
+func _above_bar() -> Rect2:
+	return Rect2() if deck.bar_name == &"" else (deck.panel(deck.bar_name) as DeckBar).above
+
+
+## The left pad counts while it is empty too.
+func _between_pads() -> Rect2:
 	var geo: Dictionary = deck.geometry
 	if geo.is_empty():
 		return main.get_viewport().get_visible_rect()
@@ -103,19 +119,21 @@ func free_part() -> Rect2:
 ## free part, which lies between the pads from top to bottom.
 func field() -> Rect2:
 	var geo: Dictionary = deck.geometry
-	var free: Rect2 = free_part()
+	var free: Rect2 = _between_pads()
 	if geo.is_empty():
 		return free
 	var safe: Rect2 = geo["safe"]
 	return Rect2(safe.position.x, free.position.y, safe.size.x, free.size.y)
 
 
-## The pads and the small map.
+## The pads, the small map and what stands above an open bar.
 func covers() -> Array[Rect2]:
 	var rects: Array[Rect2] = []
 	for name: String in ["squad", "pad", "minimap"]:
 		if deck.geometry.has(name):
 			rects.append(deck.geometry[name])
+	if _above_bar().has_area():
+		rects.append(_above_bar())
 	return rects
 
 
