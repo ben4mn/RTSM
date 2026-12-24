@@ -2018,6 +2018,7 @@ func get_opening_strategy() -> String:
 func _get_boom_reserve_cost() -> Dictionary:
 	if not _uses_strategy_opening() or get_opening_strategy() != "two_tc_boom" or _is_under_pressure: return {}
 	if GameManager.get_player_age(player_id) < 2 or _town_center_count >= 2 or _get_villagers().size() < 8 or _get_fighting_units().size() < 2: return {}
+	if _plan.is_active() and (_feudal_reached_at < 0.0 or _game_time < _feudal_reached_at + _second_town_delay()): return {}
 	return BuildingData.get_building_cost(BuildingData.BuildingType.TOWN_CENTER, player_id)
 
 
@@ -3421,7 +3422,7 @@ func _micro_damaged_units() -> void:
 			continue
 		if (_uses_compact_population_policy() or _uses_large_army_objective_policy()) and _objective_mode == ObjectiveMode.CONTEST and unit in _objective_units:
 			continue  # Urgent committed forces must not have every attack canceled by micro.
-		if _momentum.is_finishing() and unit in _attack_wave_units:
+		if (_momentum.is_finishing() or _war.all_in) and unit in _attack_wave_units:
 			continue
 		if hp_ratio > HEAL_RETREAT_RATIO:
 			continue
