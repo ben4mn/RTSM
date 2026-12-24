@@ -30,7 +30,7 @@ func _run() -> void:
 	var army: RefCounted = main.deck_orders.handlers[&"army"]
 	var resting: Node = main.get_node("Resting")
 	var men: Array = main._player_units[0].filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit.unit_type == WARRIOR)
-	_expect(men.size() == Opening.GUARDS.size(), "%d Warriors at the start" % men.size())
+	_expect(men.size() == load("res://scripts/main/opening.gd").GUARDS.size(), "%d Warriors at the start" % men.size())
 	# March: Army, then the ground.
 	deck.card(&"army:all").press(&"tap")
 	_expect(select.selected.size() == men.size(), "Army picks all, picked %d" % select.selected.size())

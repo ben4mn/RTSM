@@ -24,6 +24,22 @@ func run_cases() -> void:
 	await _test_walk()
 	await _test_no_fight()
 	await _test_army_leaves_them()
+	await _test_next_one()
+
+
+## He fell: the news about it brings the next one.
+func _test_next_one() -> void:
+	give(1000)
+	GameManager.players[0]["population_cap"] = 60
+	var queue := tc.get_production_queue() as ProductionQueue
+	queue.queue.clear()
+	var scout: UnitBase = place(T.SCOUT, 0, tc.global_position + Vector2(60, 110))
+	var food: int = ResourceManager.get_resource(0, "food")
+	scout.take_damage(9999.0)
+	expect(await step_until(func() -> bool: return notices().any(func(text: String) -> bool: return text.begins_with("Your Scout fell")), 10.0), "nobody says that he fell: %s" % [notices()])
+	await wait(0.4)
+	tap(&"news:first")
+	expect(queue.queue == [T.SCOUT] and ResourceManager.get_resource(0, "food") == food - UnitData.get_unit_cost(T.SCOUT)["food"], "a tap on the news trains %s" % [queue.queue])
 
 
 ## One tap, one Scout, one price. Without room nobody is paid for.

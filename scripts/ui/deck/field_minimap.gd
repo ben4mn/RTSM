@@ -187,6 +187,9 @@ func show_field(grid: Array, fog: Array, units: Array, enemies: Array, buildings
 		if is_instance_valid(unit):
 			if unit.is_selected:
 				picked.append(unit.global_position)
+			elif unit.unit_type == UnitData.UnitType.SCOUT:
+				# He rides about by himself: easy to follow, and no soldier.
+				_dot(unit.global_position, 2.0, PICKED, false)
 			else:
 				_dot(unit.global_position, 1.5, MINE, true)
 	for unit: Variant in enemies:

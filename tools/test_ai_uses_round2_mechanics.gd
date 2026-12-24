@@ -206,4 +206,17 @@ func _check_easy_pacing() -> void:
 		ai._check_attack_or_defend()
 		expect(not ai._attack_in_progress and not ai._has_launched_field_attack, "Easy launches no field wave a second too early (decision %s)" % str(ai._last_strategy_decision))
 	ai._game_time = saved_time
+	# Attacked at home it answers with as many as the player has, not with a crowd.
+	var pressed: bool = ai._is_under_pressure
+	ai._is_under_pressure = false
+	expect(ai._get_easy_army_cap() == int(ai.EASY_ARMY_CAP), "Easy's cap in peace is %d" % ai._get_easy_army_cap())
+	ai._is_under_pressure = true
+	var few: int = ai._get_easy_army_cap()
+	var squad: Array[UnitBase] = []
+	for index: int in 14:
+		squad.append(spawn(UnitData.UnitType.INFANTRY, 0, Vector2i(5, 5), index))
+	expect(few >= int(ai.EASY_PRESSED_LEAST) and ai._get_easy_army_cap() >= 14 and ai._get_easy_army_cap() <= few + 14, "Easy under attack: %d, with 14 more of the player's %d" % [few, ai._get_easy_army_cap()])
+	for soldier: UnitBase in squad:
+		kill(soldier)
+	ai._is_under_pressure = pressed
 	_with(1)

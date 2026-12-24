@@ -102,10 +102,14 @@ func note_hit(unit: UnitBase) -> void:
 ## Main calls this after the unit has left its owner's list.
 func note_death(unit: UnitBase) -> void:
 	if unit.player_owner == 0 and unit.unit_type == UnitData.UnitType.SCOUT:
-		main.hud.show_notification("Your Scout fell", KingdomTheme.RUST)
+		main.hud.show_notification("Your Scout fell. Tap for a new one", KingdomTheme.RUST, 0.0, _train_scout)
 	if unit.get("wildlife_hit") == true or not _is_seen(unit):
 		return
 	_add_fallen(unit.player_owner, unit.unit_type, STORY.is_fighter(unit), unit.global_position)
+
+
+func _train_scout() -> void:
+	main.deck_orders.carry_out(TrainOrders.SCOUT, {"kind": &"tap", "position": Vector2.ZERO, "count": 1}, main.deck_orders.handlers[&"train"])
 
 
 ## One of your soldiers struck the last blow.

@@ -210,7 +210,7 @@ func _all_sentences() -> Array[String]:
 		"Your Barracks is gone. Hold Build and tap Barracks.", "Your soldiers fell. Hold Train and tap Warrior.", "Your Warrior waits for food. Then it comes by itself.", "Your Warriors take the shrine. Let them stand there."]
 	for id: String in FirstLessons.ALL:
 		all.append(FirstLessons.tell(id, {"hurt": 12, "squad_up": false, "house_due": true, "shrine_full": true, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},
-			"age_ready": true, "age_name": "Age II", "age_brings": "Archers, Horsemen and 9 upgrades", "walkers": "12 Villagers"})["text"])
+			"age_ready": true, "age_name": "Age II", "age_brings": "Archers, Horsemen and 9 upgrades", "walkers": "12 villagers"})["text"])
 	return all
 
 

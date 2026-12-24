@@ -227,6 +227,10 @@ const TC_ASSAULT_START_SECONDS: Dictionary = {
 const EASY_WAVE_REST_SECONDS: float = 120.0
 ## Easy never fields more than this many soldiers outside a home defense.
 const EASY_ARMY_CAP: int = 10
+## Attacked at home it trains on, but only up to as many soldiers as the player
+## has and one: a learner's first push must not wake a crowd.
+const EASY_PRESSED_LEAD: int = 1
+const EASY_PRESSED_LEAST: int = 6
 ## Easy sends no wave at the player earlier. The walk takes another minute.
 const EASY_FIRST_ATTACK_SECONDS: float = 270.0
 ## Its horn sounds when the wave is this near to its target, about ten seconds away.
@@ -1780,7 +1784,7 @@ func _check_military_production() -> void:
 	if _uses_compact_population_policy() and GameManager.get_player_age(player_id) <= 1 and not _is_under_pressure:
 		if military_count + queued_military_count >= _get_attack_threshold() + 1:
 			return
-	if difficulty == Difficulty.EASY and not _uses_compact_population_policy() and not _is_under_pressure and military_count + queued_military_count >= EASY_ARMY_CAP:
+	if difficulty == Difficulty.EASY and not _uses_compact_population_policy() and military_count + queued_military_count >= _get_easy_army_cap():
 		return  # Round 2 E: Easy stays beatable for a new player.
 	if not _is_under_pressure and military_count >= _plan.soldier_cap(DARK_SOLDIERS[difficulty]): return
 
@@ -4837,6 +4841,14 @@ func _get_military_units() -> Array:
 		if unit.unit_type not in [UnitData.UnitType.VILLAGER, UnitData.UnitType.TRADER]:
 			result.append(unit)
 	return result
+
+
+func _get_easy_army_cap() -> int:
+	if not _is_under_pressure or _last_stand.main == null:
+		return EASY_ARMY_CAP
+	var theirs: int = _last_stand.main._player_units[enemy_id].filter(func(unit: Variant) -> bool:
+		return is_instance_valid(unit) and unit is UnitBase and not unit is Villager and unit.damage > 0.0 and unit.current_state != UnitBase.State.DEAD).size()
+	return maxi(EASY_PRESSED_LEAST, theirs + EASY_PRESSED_LEAD)
 
 
 func _get_fighting_units() -> Array:

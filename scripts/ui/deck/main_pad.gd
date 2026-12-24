@@ -65,8 +65,8 @@ func refresh(snapshot: Dictionary) -> void:
 	var army: DeckCard = cards[&"army:all"]
 	army.visible = fighters > 0
 	var numbers: Dictionary = snapshot.get("army", {})
-	# Everybody alive, wherever you look: a smaller number reads like losses.
-	army.badge = str(fighters)
+	# Everybody alive, wherever he stands: it only sinks when somebody falls.
+	army.badge = str(int(numbers.get("all", fighters)))
 	army.look = DeckCard.Look.PICKED if numbers.get("whole", soldiers > 0) else DeckCard.Look.NORMAL
 
 

@@ -78,8 +78,8 @@ const TABLE: Array[Array] = [
 ]
 
 ## Their second sentence stands small under the first.
-const TWO_LINES: Array[String] = ["You lost ", "Rival: ", "Sacred Site opens", "* fell. ", "You beat ", "Sheep found"]
-## A tap on these looks at the place.
+const TWO_LINES: Array[String] = ["You lost ", "Your Scout fell", "Rival: ", "Sacred Site opens", "* fell. ", "You beat ", "Sheep found"]
+## A tap on these looks at the place; on the Scout it trains the next one.
 const PLACES: Array[String] = ["You lost ", "Your Scout fell", "* fell. ", "You beat ", "* kills", "Shrine full: ", "Shrine: +", "Rival took a shrine", "* on the Sacred Site"]
 
 ## {key, text, note, icon, rank, action, came, shown (msec on the screen so far)}

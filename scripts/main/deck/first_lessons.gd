@@ -19,7 +19,7 @@ const MIN_HURT := 2
 ## The lesson that fits now, {"id", "text", "target": the card to point at}, or {}.
 ## `facts`: hurt, squad_up, wake (seconds until the site wakes, INF when it does
 ## not sleep), hold (seconds to hold it), bar (the open one), answer {type, against,
-## count}, house_due, shrine_full (its wood waits and nobody of yours is there), age_ready (Age II can be paid), age_name, age_brings, walkers ("3 Villagers" or "").
+## count}, house_due, shrine_full (its wood waits and nobody of yours is there), age_ready (Age II can be paid), age_name, age_brings, walkers ("3 villagers" or "").
 static func next(facts: Dictionary, left: Array[String]) -> Dictionary:
 	for id: String in ALL:
 		if id in left:

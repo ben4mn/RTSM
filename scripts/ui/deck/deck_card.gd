@@ -270,6 +270,11 @@ func place(rect: Rect2) -> void:
 		queue_redraw()
 
 
+## On a phone the pointer seems to rest where the finger was: no bubble there.
+func _get_tooltip(_at: Vector2) -> String:
+	return "" if ["mobile", "web_ios", "web_android"].any(OS.has_feature) else tooltip_text
+
+
 func _gui_input(event: InputEvent) -> void:
 	# The first finger also arrives as an emulated mouse; only touches count.
 	accept_event()
