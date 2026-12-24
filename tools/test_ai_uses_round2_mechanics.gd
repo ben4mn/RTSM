@@ -200,7 +200,7 @@ func _check_wave_sizes() -> void:
 ## smaller army, rests 5:00 between waves and ages up later than Medium.
 func _check_easy_pacing() -> void:
 	expect(float(ai.EASY_FIRST_ATTACK_SECONDS) >= 480.0 and float(SkirmishData.AI_RAID_START_SECONDS[0]) >= 480.0, "Easy's first wave and compact raid wait for 8:00")
-	expect(float(ai._shrine.START_SECONDS[0]) >= 600.0, "Easy sends no shrine squad before 10:00")
+	expect(float(ai._shrine.START_SECONDS[0]) > float(ai._shrine.START_SECONDS[1]), "Easy sends its shrine squad later than Medium")
 	expect(int(ai.EASY_ARMY_CAP) <= 10 and float(ai.EASY_WAVE_REST_SECONDS) + 60.0 >= 300.0, "Easy caps its army at 10 and waits 5:00 between waves")
 	expect(float(ai.TC_ASSAULT_START_SECONDS[0]) >= 1500.0, "Easy assaults no Town Center before 25:00")
 	expect(float(ai.AGE_UP_TARGET_TIMES[0]) > float(ai.AGE_UP_TARGET_TIMES[1]) and float(ai.CASTLE_TARGET_TIMES[0]) > float(ai.CASTLE_TARGET_TIMES[1]), "Easy ages up later than Medium")

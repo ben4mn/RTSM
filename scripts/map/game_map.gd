@@ -117,6 +117,8 @@ var sacred_site: Node2D = null
 var shrines: Array[Node2D] = []
 const SHRINE_GOLD_PER_SECOND: float = 1.0
 const SHRINE_CAPTURE_RADIUS: int = 2
+## One soldier takes a free shrine in this time, three in half of it.
+const SHRINE_CAPTURE_SECONDS: float = 15.0
 
 const NAVIGATION_ENDPOINT_MARGIN_WORLD := 8.0
 const NAVIGATION_MAX_GOAL_RADIUS_TILES := 6
@@ -1707,6 +1709,7 @@ func _spawn_shrines() -> void:
 		shrine.set("victory_enabled", false)
 		shrine.set("gold_per_second", SHRINE_GOLD_PER_SECOND)
 		shrine.set("capture_radius", SHRINE_CAPTURE_RADIUS)
+		shrine.set("capture_time", SHRINE_CAPTURE_SECONDS)
 		shrine.name = "Shrine%d" % shrines.size()
 		shrine.set("tile_position", tile)
 		shrine.global_position = tile_to_world(tile)

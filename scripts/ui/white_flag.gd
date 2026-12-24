@@ -33,7 +33,11 @@ func _introduce() -> void:
 
 func _on_last_charge() -> void:
 	AudioManager.play_ui("war_horn")
-	main.hud.show_notification("%s makes a last charge" % _name() if main.ai_controller._plan.is_active() else "%s make a last charge" % _name(), KingdomTheme.RUST, 6.0)
+	var one: bool = main.ai_controller._plan.is_active()
+	if main.ai_controller._last_stand.to_site:
+		main.hud.show_notification("%s %s on the Sacred Site" % [_name(), "marches" if one else "march"], KingdomTheme.RUST, 6.0, main._on_sacred_site_pressed)
+	else:
+		main.hud.show_notification("%s %s a last charge" % [_name(), "makes" if one else "make"], KingdomTheme.RUST, 6.0)
 
 
 func _name() -> String:

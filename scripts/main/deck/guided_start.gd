@@ -235,7 +235,7 @@ func _say_shrine() -> Array:
 	if not _shrine_shown:
 		_shrine_shown = true
 		_glide_to(shrine.global_position)
-	return ["Now tap the shrine. They march there and it pays you gold.", &""]
+	return ["Now tap the shrine. They march there and it pays you wood and gold.", &""]
 
 
 func _say_pull_back() -> Array:

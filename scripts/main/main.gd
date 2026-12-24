@@ -501,7 +501,7 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 		game_map.sacred_site.status_changed.connect(_refresh_sacred_site_status)
 		_refresh_sacred_site_status()
 	for shrine: Node2D in game_map.shrines:
-		shrine.captured.connect(ShrineBonus.on_captured.bind(shrine, self))
+		ShrineBonus.watch(shrine, self)
 
 	# Wire up HUD.
 	_setup_hud()

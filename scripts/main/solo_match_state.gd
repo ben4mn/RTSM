@@ -322,8 +322,6 @@ func restore_context(main: Node, data: Dictionary) -> void:
 	var saved_shrines: Array = data.get("shrines", [])
 	for index: int in mini(saved_shrines.size(), map.shrines.size()):
 		_write(map.shrines[index], SITE_FIELDS, saved_shrines[index])
-		# Saves from before the first-taker bonus: a held shrine was taken.
-		if map.shrines[index].state == 2: map.shrines[index].first_taken = true
 	_write(main._match_learning, _script_fields(main._match_learning), data.learning)
 	_write(main._battle_receipts, _script_fields(main._battle_receipts), data.receipts)
 	map.fog_of_war.fog_grid = data.fog.duplicate(true)

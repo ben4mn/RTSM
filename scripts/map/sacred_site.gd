@@ -8,6 +8,9 @@ signal contested()
 signal neutralized()
 signal victory_timer_tick(player_id: int, remaining: float, total: float)
 signal status_changed()
+## Shrines only: full with nobody to take the wood, and the wood taken.
+signal filled()
+signal paid(player_id: int)
 
 enum SiteState {
 	NEUTRAL,
@@ -43,13 +46,16 @@ var capture_progress: float = 0.0
 ## victory clock, no objective HUD and no building/objective groups.
 @export var victory_enabled: bool = true
 
-## True once anybody has taken this shrine (ShrineBonus pays the first one).
-var first_taken: bool = false
+## Shrines only (ShrineBonus): how full it is, how often it paid, and who was
+## last announced as its holder.
+var fill: float = 1.0
+var payments: int = 0
+var last_holder: int = -1
 
 ## Time to hold sacred site for a victory (seconds).
 @export var victory_hold_time: float = SkirmishData.SACRED_VICTORY_HOLD_SECONDS
 
-## Game time at which the victory clock may start (Standard: 8:00).
+## Game time at which the victory clock may start.
 var victory_wake_time: float = SkirmishData.SACRED_VICTORY_WAKE_SECONDS
 
 ## Accumulated hold time for the current owner.
@@ -90,8 +96,8 @@ func _advance_victory(delta: float) -> void:
 	victory_timer_tick.emit(owning_player, victory_hold_time - victory_timer, victory_hold_time)
 
 
-## Standard only (Round 2 E2): an owned clock that nobody guards, or that an
-## enemy is standing in, loses held time instead of pausing.
+## Standard only: an owned clock that no soldier guards loses held time. While
+## both sides stand in the ring it stops.
 func _drain_victory(delta: float) -> void:
 	if match_mode != SkirmishData.MatchMode.STANDARD or owning_player not in [0, 1] or victory_timer <= 0.0:
 		return
@@ -104,8 +110,6 @@ func _drain_victory(delta: float) -> void:
 func is_draining() -> bool:
 	if match_mode != SkirmishData.MatchMode.STANDARD or owning_player not in [0, 1] or victory_timer <= 0.0:
 		return false
-	if state == SiteState.CONTESTED:
-		return true
 	return state == SiteState.CAPTURED and (garrison_paused or _being_neutralized)
 
 
@@ -161,6 +165,8 @@ func _process(delta: float) -> void:
 			_handle_contested(p1_count, p2_count, delta)
 	if state != SiteState.CAPTURED:
 		_reset_gold_accumulator()
+	if not victory_enabled:
+		ShrineBonus.tick(self, delta)
 
 	_update_visuals()
 	_publish_status()
@@ -250,6 +256,7 @@ func _handle_captured(p1: int, p2: int, delta: float, armed_friendly: int = 0) -
 		_advance_victory(delta)
 
 
+## With both sides in the ring everything stops: claim, gold and clock.
 func _handle_contested(p1: int, p2: int, delta: float) -> void:
 	if p1 == 0 and p2 == 0:
 		state = SiteState.NEUTRAL if capture_progress <= 0.0 else SiteState.CAPTURING
@@ -276,11 +283,6 @@ func _handle_contested(p1: int, p2: int, delta: float) -> void:
 				capture_progress = 0.0
 				_reset_or_restore_timer()
 				state = SiteState.CAPTURING
-		return
-	# Both players present: Control race pauses; Standard drains the owner's
-	# held time once the clock is open (Round 2 E2).
-	if victory_enabled and victory_wake_remaining() <= 0.0:
-		_drain_victory(delta)
 
 
 func _generate_gold(delta: float) -> void:
@@ -358,7 +360,8 @@ static func is_armed_garrison_unit(unit: UnitBase) -> bool:
 
 
 # A shallow compass rose is set into the soil. Its rim fills as the site
-# changes hands. The slimmer gold inlay measures held time independently.
+# changes hands. The slimmer gold inlay measures held time, on a shrine how full
+# it is; a full one lies in light.
 const RIM_RADIUS := 54.0
 const BRONZE := Color("493d32")
 const GILT := Color("f0c779")
@@ -370,10 +373,16 @@ var _visual_key := Vector4i(-1, -1, -1, -1)
 
 func _update_visuals() -> void:
 	# One step is less than half a world pixel along the longest part of the rim.
-	var key := Vector4i(state, owning_player, roundi(capture_progress * 720.0), roundi(victory_timer / victory_hold_time * 720.0))
+	var key := Vector4i(state, owning_player, roundi(capture_progress * 720.0), roundi(_inlay() * 720.0))
 	if key != _visual_key:
 		_visual_key = key
 		queue_redraw()
+
+
+func _inlay() -> float:
+	if not victory_enabled:
+		return fill
+	return clampf(victory_timer / victory_hold_time, 0.0, 1.0) if state == SiteState.CAPTURED else 0.0
 
 
 func _draw() -> void:
@@ -396,14 +405,17 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, inset, -PI * 0.5, end, 96, claim, 2.0 * pixel, true)
 
 	draw_set_transform(Vector2.ZERO, 0.0, RIM_SCALE)
+	if not victory_enabled and fill >= 1.0:
+		for step: int in 6:
+			draw_circle(Vector2.ZERO, radius * (1.0 - step * 0.13), Color(GILT, 0.09))
 	draw_arc(Vector2.ZERO, RIM_RADIUS, 0, TAU, 64, Color(BRONZE, 0.72), 9.0, true)
 	var stone := NEUTRAL_COLOR if state == SiteState.NEUTRAL else Color("938366")
 	draw_arc(Vector2.ZERO, RIM_RADIUS, 0, TAU, 64, stone, 5.0, true)
 	if capture_progress > 0.0:
 		var end := -PI * 0.5 + TAU * clampf(capture_progress, 0.0, 1.0)
 		draw_arc(Vector2.ZERO, RIM_RADIUS, -PI * 0.5, end, 64, site_color, 5.0, true)
-	if state == SiteState.CAPTURED and victory_timer > 0.0:
-		var end := -PI * 0.5 + TAU * clampf(victory_timer / victory_hold_time, 0.0, 1.0)
+	if _inlay() > 0.0:
+		var end := -PI * 0.5 + TAU * _inlay()
 		draw_arc(Vector2.ZERO, 43.0, -PI * 0.5, end, 48, Color(BRONZE, 0.72), 6.0, true)
 		draw_arc(Vector2.ZERO, 43.0, -PI * 0.5, end, 48, GILT, 3.5, true)
 	draw_set_transform(Vector2.ZERO)

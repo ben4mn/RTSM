@@ -29,6 +29,7 @@ const WAIT_MSEC: Dictionary[int, int] = {WARNING: 8000, SACRED: 12000, FIGHT: 12
 const TABLE: Array[Array] = [
 	["War horn from the", To.LANE, "", WARNING, "attack"],
 	["* a last charge", To.LANE, "", WARNING, "attack"],
+	["* on the Sacred Site", To.LANE, "", WARNING, "sacred"],
 	# What a fight came to, only from FightReport. A tap looks there.
 	["Fight won: ", To.LANE, "", FIGHT, "army"],
 	["* down, ", To.LANE, "", FIGHT, "army"],
@@ -45,7 +46,8 @@ const TABLE: Array[Array] = [
 	["Enemy reached the Feudal", To.LANE, "They reached Age II", AGE, "age_up"],
 	["Enemy reached the Castle", To.LANE, "They reached Age III", AGE, "age_up"],
 	["Lost: ", To.LANE, "% lost", AGE, "attack"],
-	["First to this shrine", To.LANE, "Shrine taken, +100 wood", OTHER, "gold"],
+	["Shrine full: ", To.LANE, "", OTHER, "wood"],
+	["Shrine: +", To.LANE, "", OTHER, "wood"],
 	["Shrine taken", To.LANE, "Shrine taken", OTHER, "gold"],
 	["Rival took a shrine", To.LANE, "They took a shrine", OTHER, "gold"],
 	["A boar killed", To.LANE, "A boar killed a villager", OTHER, "food"],
@@ -69,6 +71,8 @@ const TABLE: Array[Array] = [
 
 ## Their second sentence stands small under the first.
 const TWO_LINES: Array[String] = ["Fight won: ", "Rival: ", "Sacred Site opens"]
+## A tap on these looks at the place.
+const PLACES: Array[String] = ["Fight won: ", "* down, ", "Shrine full: ", "Shrine: +", "Rival took a shrine", "* on the Sacred Site"]
 
 ## {key, text, note, icon, rank, action, came, shown (msec on the screen so far)}
 var _news: Array[Dictionary] = []
@@ -90,8 +94,8 @@ static func sort(text: String) -> Dictionary:
 		if pattern in TWO_LINES:
 			note = words.get_slice(". ", 1).trim_suffix(".") if ". " in words else ""
 			words = words.get_slice(". ", 0).trim_suffix(".")
-		return {"to": row[1], "text": words, "note": note, "rank": row[3] if row.size() > 3 else OTHER, "icon": row[4] if row.size() > 4 else ""}
-	return {"to": To.LINE, "text": plain(text), "note": "", "rank": OTHER, "icon": ""}
+		return {"to": row[1], "place": pattern in PLACES, "text": words, "note": note, "rank": row[3] if row.size() > 3 else OTHER, "icon": row[4] if row.size() > 4 else ""}
+	return {"to": To.LINE, "place": false, "text": plain(text), "note": "", "rank": OTHER, "icon": ""}
 
 
 ## Old texts join their parts with dots and end in "tap to view". In the line
