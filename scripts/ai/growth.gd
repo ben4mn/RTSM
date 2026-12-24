@@ -33,6 +33,8 @@ const IDLE_STOCK: int = 200
 ## Of food and wood together: one more building for soldiers.
 const IDLE_FOR_BUILDING: int = 450
 const MOST_BUILDINGS: int = 4
+## More than these only with idle stock: they cost men.
+const ENOUGH_BUILDINGS: int = 2
 ## Food farther than this from the next drop-off, in tiles, or a source with less
 ## than this left, soon needs a Farm instead.
 const FAR_TILES: float = 10.0
@@ -172,7 +174,7 @@ func buildings_wanted(standard: int) -> int:
 	if is_threatened() and idle("food") + idle("wood") < IDLE_FOR_BUILDING:
 		return 1  # Men first.
 	if age < 2 or minf(idle("food"), idle("wood")) < 100 or idle("food") + idle("wood") < IDLE_FOR_BUILDING:
-		return standard
+		return mini(standard, ENOUGH_BUILDINGS)
 	return mini(MOST_BUILDINGS, standard + 1)
 
 
