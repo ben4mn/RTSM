@@ -235,11 +235,12 @@ func _test_two_fingers() -> void:
 	# A drag from a card ends where the finger lifts, unless that is the deck.
 	var heard: Array[String] = []
 	deck.register_handler(&"army", func(_id: StringName, args: Dictionary) -> void: heard.append(String(args["kind"])))
-	# A slide to a neighbour on the pad is neither a tap nor a drag.
+	# A slide to a neighbour on the pad is neither a tap nor a drag. Straight down it is a pull.
 	var build: Vector2 = center(&"pad:build")
+	var train: Vector2 = center(&"pad:train")
 	touch(0, army, true)
-	move(0, build - (build - army), build)
-	touch(0, build, false)
+	move(0, army, train)
+	touch(0, train, false)
 	expect(heard.filter(func(kind: String) -> bool: return kind != "down").is_empty() and deck.bar_name == &"", "a slide on the pad: %s" % [heard])
 	heard.clear()
 	for target: Vector2 in [field_spot, build, (deck.geometry["minimap"] as Rect2).get_center()]:

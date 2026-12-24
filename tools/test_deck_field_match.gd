@@ -366,7 +366,7 @@ func _test_looking() -> void:
 	var small: Array[Node2D] = []
 	var large: Array[Node2D] = []
 	var far: Vector2 = town.global_position + Vector2(1500, 0)
-	var near: Vector2 = town.global_position + Vector2(0, -900)
+	var near: Vector2 = town.global_position + Vector2(700, 500)
 	for index: int in 3:
 		small.append(place(UnitData.UnitType.INFANTRY, 0, near + Vector2(index * 20, 0)))
 	for index: int in 6:

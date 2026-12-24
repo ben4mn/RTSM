@@ -10,12 +10,13 @@ enum Picked { NOTHING, SOLDIERS, WALKERS, VILLAGERS, TOWN, BUILDING, HERD }
 ## WORK is an own building site or damaged building. SHELTER is an own Town
 ## Center or Camp that takes what the picked villagers carry, or takes them in.
 enum Under { GROUND, ENEMY, SITE, RESOURCE, OWN_UNIT, OWN_BUILDING, WORK, SHELTER, TRADE_POST }
-## NEXT waits until they have done what they do now.
-enum Order { NONE, MARCH, ATTACK, RUN, WALK, GATHER, WORK, SHELTER, TRADE, PICK, GATHER_POINT, LET_GO, TELL, NEXT }
+## NEXT waits until they have done what they do now. HOME is a run to the town.
+enum Order { NONE, MARCH, ATTACK, RUN, WALK, GATHER, WORK, SHELTER, TRADE, PICK, GATHER_POINT, LET_GO, TELL, NEXT, HOME }
 
 
 ## `away`: the place leads soldiers out of the fight they are in. They have
-## something of their own under the finger only while none of them is on the screen.
+## something of their own under the finger only while none of them is on the
+## screen, or when it is a Scout.
 static func order(picked: Picked, under: Under, away: bool = false) -> Order:
 	match picked:
 		Picked.SOLDIERS:
@@ -24,6 +25,8 @@ static func order(picked: Picked, under: Under, away: bool = false) -> Order:
 				Under.OWN_UNIT, Under.OWN_BUILDING: return Order.PICK
 			return Order.RUN if away else Order.MARCH
 		Picked.WALKERS:
+			if under == Under.OWN_UNIT:
+				return Order.PICK
 			return Order.TRADE if under == Under.TRADE_POST else Order.WALK
 		Picked.VILLAGERS:
 			match under:
@@ -46,12 +49,16 @@ static func order(picked: Picked, under: Under, away: bool = false) -> Order:
 
 ## A pull from a place instead of a tap on it: up "there next", down "run
 ## there". Only for those who travel: a worker's pull would end his job.
-static func pull(picked: Picked, stroke: PullRules.Stroke) -> Order:
+## `at_them`: it began on the soldiers or on the enemy they fight. "Run to where
+## you stand" means nothing, so they run home.
+static func pull(picked: Picked, stroke: PullRules.Stroke, at_them: bool = false) -> Order:
 	if picked not in [Picked.SOLDIERS, Picked.WALKERS] or stroke not in [PullRules.Stroke.UP, PullRules.Stroke.DOWN]:
 		return Order.NONE
 	if stroke == PullRules.Stroke.UP:
 		return Order.NEXT
-	return Order.RUN if picked == Picked.SOLDIERS else Order.WALK
+	if picked == Picked.WALKERS:
+		return Order.WALK
+	return Order.HOME if at_them else Order.RUN
 
 
 ## Soldiers go before villagers when both are picked.

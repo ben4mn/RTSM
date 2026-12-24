@@ -15,7 +15,7 @@ func _init() -> void:
 		var own: bool = under in [U.OWN_UNIT, U.OWN_BUILDING]
 		_check(P.SOLDIERS, under, O.PICK if own else O.ATTACK if under == U.ENEMY else O.MARCH)
 		_expect(TapRules.order(P.SOLDIERS, under, true) == (O.PICK if own else O.ATTACK if under == U.ENEMY else O.RUN), "a tap on %s that leads out of the fight" % U.keys()[under])
-		_check(P.WALKERS, under, O.TRADE if under == U.TRADE_POST else O.WALK)
+		_check(P.WALKERS, under, O.TRADE if under == U.TRADE_POST else O.PICK if under == U.OWN_UNIT else O.WALK)
 	var table: Dictionary = {
 		P.VILLAGERS: {U.GROUND: O.WALK, U.ENEMY: O.WALK, U.SITE: O.WALK, U.RESOURCE: O.GATHER, U.WORK: O.WORK, U.SHELTER: O.SHELTER,
 			U.OWN_UNIT: O.PICK, U.OWN_BUILDING: O.PICK},
