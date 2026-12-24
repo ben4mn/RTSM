@@ -149,11 +149,18 @@ func _check_outmatched() -> void:
 	player_army(6)
 	decide()
 	var visitors: Array = ai._raid_units.duplicate()
-	var place: Vector2i = map.world_to_tile(visitors[0].global_position)
+	player_army(8, map.world_to_tile(visitors[0].global_position) + Vector2i(-2, 2))
+	await step(0.3)
+	decide()
+	expect(gentle.visiting, "at home nobody holds them back")
+	var place: Vector2i = map.world_to_tile(home.global_position.lerp(map.tile_to_world(tc_tile()), 0.35))
+	for index: int in visitors.size():
+		visitors[index].position = map.tile_to_world(free_tile(place, index))
 	player_army(8, place + Vector2i(-2, 2))
 	await step(0.3)
 	decide()
 	expect(not gentle.visiting and visitors.all(func(unit: UnitBase) -> bool: return unit not in ai._raid_units), "outmatched they turn back")
+	expect(gentle.visits == 0 and is_equal_approx(gentle._next_visit_at, ai._game_time + gentle.TRY_AGAIN), "and try again soon, nobody has heard them")
 
 
 func _check_visit_is_saved() -> void:
@@ -175,7 +182,7 @@ func _check_visit_is_saved() -> void:
 func _lose_a_battle(foes: int = 8) -> void:
 	await fresh()
 	ai._game_time = 300.0
-	gentle.visit_over_at = 299.0
+	gentle._next_visit_at = 399.0
 	player_army(foes, in_his_town())
 	for unit: UnitBase in men(5).slice(0, 4):
 		kill(unit)
@@ -185,7 +192,7 @@ func _lose_a_battle(foes: int = 8) -> void:
 func _check_no_battle_lost() -> void:
 	await fresh()
 	ai._game_time = 300.0
-	gentle.visit_over_at = 299.0
+	gentle._next_visit_at = 399.0
 	for unit: UnitBase in men(5).slice(0, 3):
 		kill(unit)
 	decide()
@@ -218,7 +225,7 @@ func _check_breath() -> void:
 	expect(gentle.is_gathering() and horns.is_empty(), "three wait")
 	expect(recruits.all(func(unit: UnitBase) -> bool: return unit.stance == UnitBase.Stance.STAND_GROUND and unit.global_position.distance_to(ai._muster.home_point()) < 260.0), "under the arrows of his Town Center")
 	men(2)
-	decide()
+	await drive(decide, func() -> bool: return not gentle.sally.is_empty(), 10.0)
 	expect(gentle.sally.size() >= 4 and horns.size() == 1, "with five they come out together, and the horn says so")
 	var foes: Array = gentle._foes_in_town()
 	expect(ai._evaluate_units_strength(gentle.sally) <= ai._evaluate_units_strength(foes) * gentle.FAIR_SHARE + 0.1, "never with more than their fair share")
@@ -250,8 +257,7 @@ func _check_goes_home_and_he_follows() -> void:
 			kill(unit)
 	player_army(12)
 	men(4)
-	await step(0.3)
-	decide()
+	await drive(decide, func() -> bool: return gentle.visiting, 10.0)
 	expect(gentle.visiting and gentle.sally.is_empty() and ai._raid_units.size() >= 4, "nobody is in his town any more: he goes to the player's")
 
 
@@ -268,8 +274,7 @@ func _check_breath_is_saved() -> void:
 		foe.process_mode = Node.PROCESS_MODE_DISABLED
 	expect(gentle.is_gathering() and is_equal_approx(gentle.gathers_since, since), "the gathering goes on after a save")
 	men(4)
-	await step(0.3)
-	decide()
+	await drive(decide, func() -> bool: return not gentle.sally.is_empty(), 10.0)
 	expect(not gentle.sally.is_empty(), "and comes out")
 	await save_and_reload()
 	_begin(main.ai_controller._game_time)

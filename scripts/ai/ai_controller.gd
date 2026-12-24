@@ -384,13 +384,13 @@ const FEUDAL_FARM_WOOD_WORKER_RATIO: float = 0.50
 
 ## When each level starts the second age.
 const AGE_UP_TARGET_TIMES: Dictionary = {
-	Difficulty.EASY: 190.0,
+	Difficulty.EASY: 160.0,
 	Difficulty.MEDIUM: 125.0,
 	Difficulty.HARD: 110.0,
 }
 ## When each level starts the third age.
 const CASTLE_TARGET_TIMES: Dictionary = {
-	Difficulty.EASY: 420.0,
+	Difficulty.EASY: 360.0,
 	Difficulty.MEDIUM: 290.0,
 	Difficulty.HARD: 260.0,
 }
@@ -2197,6 +2197,7 @@ func _get_target_building_counts(age: int) -> Dictionary:
 		targets[BuildingData.BuildingType.TOWN_CENTER] = 1
 	if not _uses_compact_population_policy():
 		_apply_scale_building_targets(targets, age, villagers)
+		_gentle.add_buildings(targets, villagers)
 	if _uses_compact_population_policy():
 		# A second TC/production duplicate cannot earn its cost back with a ten
 		# to twenty worker economy and small replacement queues. Spend on troops.
