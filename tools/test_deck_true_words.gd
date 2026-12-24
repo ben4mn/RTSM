@@ -172,16 +172,22 @@ func _healed_men_help_again() -> void:
 	remove([soldier])
 
 
+## The age and the plan with its men on one card, Age III like Age II.
 func _new_age() -> void:
-	main.deck_orders.refresh()
-	GameManager.advance_age(0, "raiders")
-	for turn: int in 20:
-		await wait(0.2)
+	var before: int = GameManager.get_player_age(0)
+	for step_of: Array in [[2, "raiders", "Raiders: 2 Riders, triple loot"], [3, "guardians", "Guardians: 3 Warriors, Site in 2:00"]]:
+		var opens: String = "You reached %s / " % DeckWords.AGES[step_of[0]]
 		main.deck_orders.refresh()
-		if notices().any(func(text: String) -> bool: return text.begins_with("You reached Age II / ")):
-			break
-	var told: Array = notices().filter(func(text: String) -> bool: return text.begins_with("You reached Age II / "))
-	expect(told.size() == 1 and told[0].ends_with("Raiders: 2 Riders, triple loot"), "a new age is told as %s" % [notices()])
+		GameManager.advance_age(0, step_of[1])
+		var told: Array = []
+		for turn: int in 40:
+			await wait(0.2)
+			main.deck_orders.refresh()
+			told = notices().filter(func(text: String) -> bool: return text.begins_with(opens))
+			if not told.is_empty():
+				break
+		expect(told.size() == 1 and told[0].ends_with(step_of[2]), "a new age is told as %s" % [notices()])
+	GameManager.players[0]["age"] = before
 
 
 ## Each match left a listener behind on the bank.
