@@ -364,7 +364,7 @@ func _age_holds_up_nobody() -> void:
 	tap(&"train:villager")
 	_bank(55, 0, 0)
 	await wait(0.5)
-	expect(card(&"train:villager").kept, "the later one was paid first")
+	expect(card(&"train:villager").kept, "the later one was paid first: %s, %s, queue %d, Warrior waits %s" % [line(), ResourceManager.get_all_resources(0), _queue(tc), _orders.is_kept(&"train:infantry")])
 	before = _queue(tc)
 	tap(&"train:villager")
 	expect(_queue(tc) == before + 1 and not card(&"train:villager").kept, "a second tap with the money there: %s" % line())
