@@ -87,7 +87,9 @@ func refresh(snapshot: Dictionary) -> void:
 		var index: int = free.find(id)
 		var there: bool = index >= 0 and index < news.size()
 		if not there:
-			if id in free:
+			# News that moves to the other place is not there twice.
+			var moved: bool = news.slice(0, free.size()).any(func(entry: Dictionary) -> bool: return entry.get("key", "") == _told.get(id, {}).get("key"))
+			if id in free and not moved:
 				_show(id, false)
 			else:
 				cards[id].hide()

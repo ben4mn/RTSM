@@ -1,13 +1,17 @@
 extends Node
-## Soldiers who earn a name. Five kills, and he heals, wears a star and is
+## Soldiers who earn a name. A few kills, and he heals, wears a star and is
 ## called something, until he falls. At most three live on each side. Only the
 ## authority decides; a client gets the names and the news with its snapshots.
 
-const KILLS := 5
+## Archers strike first and from safety, so they need more.
+const KILLS_NEAR := 3
+const KILLS_FAR := 5
 const LIVING := 3
 const SECTION := "heroes"
 ## Between two lines about names.
 const GAP_SECONDS := 10.0
+## A line that could not be told for so long is dropped. Your own fall is not.
+const STALE_SECONDS := 30.0
 ## Online a snapshot can be skipped, so the last few events ride along.
 const KEPT_EVENTS := 4
 const RISE_SECONDS := 0.7
@@ -29,8 +33,10 @@ var main: Node
 var _given: Array[int] = [0, 0]
 ## The one line that waits to be told: {news, name, kills, place}, or {}.
 var _waiting: Dictionary = {}
+var _waited: float = 0.0
 var _quiet_left: float = 0.0
 var _told: String = ""
+var _told_my_fall: bool = false
 ## On a match server, for each seat: [number, news, name, kills, x, y, match time].
 var _events: Array[Array] = [[], []]
 var _event_count: Array[int] = [0, 0]
@@ -88,14 +94,24 @@ func names_for(owner_id: int) -> Array:
 
 
 ## Tells what waits, once the fight you watch is over and the last line is old.
+## Your own fall is told at once, and only another one makes it wait.
 func advance(seconds: float) -> void:
 	_quiet_left = maxf(0.0, _quiet_left - seconds)
-	if _waiting.is_empty() or _quiet_left > 0.0 or main._fight_report.watching or GameManager.current_state != GameManager.GameState.PLAYING:
+	if _waiting.is_empty() or GameManager.current_state != GameManager.GameState.PLAYING:
 		return
 	var event: Dictionary = _waiting
+	var my_fall: bool = event.news == News.MY_FALL
+	if (_quiet_left > 0.0 and (_told_my_fall or not my_fall)) or (main._fight_report.watching and not my_fall):
+		_waited += seconds
+		if _waited > STALE_SECONDS and not my_fall:
+			_waiting = {}
+		return
 	_waiting = {}
-	_quiet_left = GAP_SECONDS
 	var man: UnitBase = _find(event)
+	if man == null and event.news == News.THEIR_NAME:
+		return
+	_quiet_left = GAP_SECONDS
+	_told_my_fall = my_fall
 	if man != null:
 		event.kills = man.kills
 	if not _told.is_empty():
@@ -116,7 +132,7 @@ static func line(event: Dictionary) -> String:
 
 
 func _has_earned(unit: UnitBase) -> bool:
-	return unit.kills >= KILLS and unit.hero_name.is_empty() and unit.current_state != UnitBase.State.DEAD and unit.unit_type not in NEVER
+	return unit.kills >= (KILLS_FAR if unit.unit_type == UnitData.UnitType.ARCHER else KILLS_NEAR) and unit.hero_name.is_empty() and unit.current_state != UnitBase.State.DEAD and unit.unit_type not in NEVER
 
 
 func _count_living(owner_id: int) -> int:
@@ -138,12 +154,16 @@ func _give_name(soldier: UnitBase) -> void:
 	_announce(soldier, false)
 
 
-## To everybody who may know: his own side, and the other if it sees him.
+## His own side knows him, and the other while it sees him.
+func _is_known_to(unit: UnitBase, seat: int) -> bool:
+	return unit.player_owner == seat or (main.game_map.is_entity_visible_to_player(unit, seat) and not Garrison.hidden_from_enemy(unit))
+
+
 func _announce(unit: UnitBase, fell: bool) -> void:
 	for seat: int in ([0, 1] if NetworkSession.server_mode else [0]):
-		var mine: bool = unit.player_owner == seat
-		if not mine and not main.game_map.is_entity_visible_to_player(unit, seat):
+		if not _is_known_to(unit, seat):
 			continue
+		var mine: bool = unit.player_owner == seat
 		var news: News = (News.MY_FALL if mine else News.THEIR_FALL) if fell else (News.MY_NAME if mine else News.THEIR_NAME)
 		if not NetworkSession.server_mode:
 			_hear({"news": news, "name": unit.hero_name, "kills": unit.kills, "place": unit.global_position})
@@ -160,6 +180,7 @@ func _hear(event: Dictionary) -> void:
 		_celebrate(_find(event))
 	if _waiting.is_empty() or event.news >= _waiting.news:
 		_waiting = event
+		_waited = 0.0
 
 
 func _celebrate(man: UnitBase) -> void:
@@ -178,7 +199,7 @@ func _celebrate(man: UnitBase) -> void:
 func _find(event: Dictionary) -> UnitBase:
 	var side: int = 0 if event.news in [News.MY_NAME, News.MY_FALL] else 1
 	for unit: Variant in main._player_units[side]:
-		if is_instance_valid(unit) and unit.hero_name == event.name and (side == 0 or main.game_map.is_entity_visible_to_player(unit, 0)):
+		if is_instance_valid(unit) and unit.hero_name == event.name and _is_known_to(unit, 0):
 			return unit
 	return null
 

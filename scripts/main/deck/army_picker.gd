@@ -139,12 +139,20 @@ func everybody(who: Dictionary) -> Array:
 	return here + who["free"].filter(func(unit: UnitBase) -> bool: return not known.has(unit))
 
 
+## Who a single man with a name is, "" for anybody else.
+static func hero_line(units: Array) -> String:
+	if units.size() != 1 or not units[0] is UnitBase or units[0].hero_name.is_empty():
+		return ""
+	return "%s picked. %d kills." % [units[0].hero_name, units[0].kills]
+
+
 ## One type: those of the group in view, else every free one.
 func of_type(type: int, help: String) -> Dictionary:
 	var who: Dictionary = census()
 	var units: Array = _type_from(who, type)
 	if not units.is_empty():
-		return {"units": units, "line": "%s picked.%s" % [name_of(type, units.size()), help]}
+		var hero: String = hero_line(units)
+		return {"units": units, "line": hero if hero != "" else "%s picked.%s" % [name_of(type, units.size()), help]}
 	var guards: int = _count(who["guards"], type)
 	if guards > 0:
 		return {"units": [], "line": "%s at the Site. Look there to pick them." % name_of(type, guards)}

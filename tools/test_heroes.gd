@@ -1,5 +1,5 @@
 extends "res://tools/deck_fixture.gd"
-## A soldier with five kills has a name until he falls: who earns one, what is
+## A soldier with enough kills has a name until he falls: who earns one, what is
 ## said and when, the results, saves, and both seats of an online match.
 
 const HEROES := preload("res://scripts/main/heroes.gd")
@@ -26,6 +26,10 @@ func run_cases() -> void:
 	await _test_three_at_most()
 	await _test_lines()
 	await _test_unseen_rival()
+	await _test_sheltered_rival()
+	await _test_old_lines()
+	await _test_picked()
+	await _test_one_card()
 	await _test_in_a_fight()
 	_test_results()
 	await _test_save()
@@ -69,6 +73,12 @@ func _test_five_kills() -> void:
 	var name_before: String = man.hero_name
 	_kills(man, 6)
 	expect(man.hero_name == name_before, "eleven kills earned another name")
+	for type: int in [WARRIOR, UnitData.UnitType.CAVALRY]:
+		var near: UnitBase = _man(type, 0)
+		_kills(near, 2)
+		expect(near.hero_name == "", "two kills are enough hand to hand")
+		_kills(near, 1)
+		expect(near.hero_name != "", "three kills hand to hand earn nothing")
 	await _clear()
 
 
@@ -171,6 +181,71 @@ func _test_unseen_rival() -> void:
 	await _clear()
 
 
+## His last arrow lands while he is inside a building you can see.
+func _test_sheltered_rival() -> void:
+	var guard: UnitBase = _man(WARRIOR, 0)
+	var foe: UnitBase = _man(ARCHER, 1)
+	_kills(foe, 4)
+	_shelter(foe)
+	expect(map.is_entity_visible_to_player(foe, 0) and is_instance_valid(guard), "the building is out of sight")
+	_kills(foe, 1)
+	expect(foe.hero_name != "" and main._heroes._waiting.is_empty(), "you hear of a man inside: %s" % main._heroes._waiting)
+	# Named in sight, then inside: a tap does not find him.
+	expect(main._heroes._find({"news": HEROES.News.THEIR_NAME, "name": foe.hero_name}) == null, "a line finds a man inside")
+	await _clear()
+
+
+func _test_old_lines() -> void:
+	# Named in sight, fallen out of sight.
+	var guard: UnitBase = _man(WARRIOR, 0)
+	var foe: UnitBase = _man(ARCHER, 1)
+	_kills(foe, 5)
+	expect(not main._heroes._waiting.is_empty() and is_instance_valid(guard), "a name in sight is no news")
+	foe.global_position = _unseen
+	kill(foe)
+	main._heroes.advance(1.0)
+	expect(main._heroes._told == "" and main._heroes._waiting.is_empty() and main._heroes._quiet_left == 0.0, "told of a man who is gone: %s" % main._heroes._told)
+	# A fight that goes on and on.
+	main._fight_report.watching = true
+	_kills(guard, 3)
+	main._heroes.advance(29.0)
+	expect(not main._heroes._waiting.is_empty(), "a line waits less than 30 s")
+	main._heroes.advance(2.0)
+	expect(main._heroes._waiting.is_empty(), "a line waits for ever")
+	main._fight_report.watching = false
+	await _clear()
+
+
+func _test_picked() -> void:
+	var man: UnitBase = _man(ARCHER, 0)
+	var other: UnitBase = _man(ARCHER, 0)
+	_kills(man, 6)
+	var picks: Array[Node2D] = [man]
+	map.selection_mgr.select_many(picks)
+	expect(deck.line_shown() == "%s picked. 6 kills." % man.hero_name, "picking him says '%s'" % deck.line_shown())
+	picks = [man, other]
+	map.selection_mgr.select_many(picks)
+	expect(deck.line_shown().begins_with("2 Archers picked"), "picking two says '%s'" % deck.line_shown())
+	map.selection_mgr.deselect_all()
+	await _clear()
+
+
+## News that moves from the second place to the first is there once.
+func _test_one_card() -> void:
+	await _say()
+	var rules: NoticeRules = main.deck_orders.handlers[&"field"].notices
+	rules.offer("You lost 3, they lost 9", "army", NoticeRules.FIGHT)
+	rules.offer("You beat Batu", "view", NoticeRules.AGE)
+	await wait(0.3)
+	main.deck_orders.refresh()
+	expect(card(&"news:second").is_visible_in_tree() and card(&"news:second").caption == "You beat Batu", "two news: %s" % [notices()])
+	rules._news.remove_at(0)
+	main.deck_orders.handlers[&"field"].tick()
+	main.deck_orders.refresh()
+	expect(notices().count("You beat Batu") == 1, "one piece of news twice: %s" % [notices()])
+	await _clear()
+
+
 func _test_in_a_fight() -> void:
 	var man: UnitBase = _man(WARRIOR, 0)
 	main._fight_report.watching = true
@@ -182,6 +257,27 @@ func _test_in_a_fight() -> void:
 	main._fight_report.watching = false
 	main._heroes.advance(1.0)
 	expect(main._heroes._told == "%s has 7 kills" % man.hero_name, "the count is old: %s" % main._heroes._told)
+	# Your own fall is told in the middle of it, right after another line. The
+	# next one waits its ten seconds.
+	var second: UnitBase = _man(WARRIOR, 0)
+	_kills(second, 3)
+	var names: Array[String] = [man.hero_name, second.hero_name]
+	main._fight_report.watching = true
+	kill(man)
+	main._heroes.advance(0.1)
+	expect(main._heroes._told == "%s fell. 7 kills." % names[0], "your fall waits for the end of the fight: %s" % main._heroes._told)
+	kill(second)
+	main._heroes.advance(5.0)
+	expect(main._heroes._told == "%s fell. 7 kills." % names[0], "two falls in five seconds")
+	main._heroes.advance(5.0)
+	expect(main._heroes._told == "%s fell. 3 kills." % names[1], "the second fall: %s" % main._heroes._told)
+	var rules := NoticeRules.new()
+	for line: String in ["Etienne fell. 7 kills.", "Etienne has 7 kills"]:
+		var said: Dictionary = NoticeRules.sort(line)
+		rules.offer(said["text"], said["icon"], said["rank"], said["note"])
+	var shown: Array[Dictionary] = rules.advance(100, true, 2)
+	expect(shown.size() == 1 and shown[0]["text"] == "Etienne fell", "in a fight the row shows %s" % [shown])
+	main._fight_report.watching = false
 	await _clear()
 
 
@@ -252,6 +348,11 @@ func _test_online(seat: int) -> void:
 	expect("name" not in JSON.stringify(packets[0].actors), "names before anybody has one")
 	_kills(hidden, 5)
 	expect(hidden.hero_name != "" and hidden.hero_name not in JSON.stringify(_packet(server, seat)), "seat %d learns of a man it does not see" % seat)
+	var inside: UnitBase = _man(ARCHER, 1 - seat)
+	_kills(inside, 4)
+	_shelter(inside)
+	_kills(inside, 1)
+	expect(inside.hero_name != "" and inside.hero_name not in JSON.stringify(_packet(server, seat)), "seat %d learns of a man inside a building" % seat)
 	_kills(seen, 5)
 	_kills(mine, 5)
 	packets.append(_packet(server, seat))
@@ -315,6 +416,12 @@ func _man(type: int, owner: int, at: Vector2 = Vector2.INF) -> UnitBase:
 	return man
 
 
+## Inside a building since long ago.
+func _shelter(man: UnitBase) -> void:
+	man.set_meta("garrisoned_at", -100.0)
+	man.current_state = UnitBase.State.GARRISONED
+
+
 func _strike(man: UnitBase, victim: UnitBase) -> void:
 	Combat.resolve_unit_hit(man, victim, 9999.0, 1.0)
 
@@ -364,18 +471,14 @@ func _clear() -> void:
 	main._heroes._waiting = {}
 	main._heroes._quiet_left = 0.0
 	main._heroes._told = ""
+	main._heroes._told_my_fall = false
 	main._fight_report._fights.clear()
 	await frames(2)
 
 
-## The news, without the attack on your army that these kills make. When that
-## goes, a line moves to the first place and its old card fades: that is one.
+## The news, without the attack on your army that these kills make.
 func _row() -> Array:
-	var texts: Array = []
-	for text: String in notices():
-		if not text.begins_with("Attack at") and text not in texts:
-			texts.append(text)
-	return texts
+	return notices().filter(func(text: String) -> bool: return not text.begins_with("Attack at"))
 
 
 func _tap_the_news() -> void:

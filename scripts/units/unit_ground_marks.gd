@@ -19,6 +19,7 @@ const IVORY := Color("e8e5db")
 const INK := Color("293235")
 const OWN_LIGHT := Color("88b7ad")
 const RIVAL_LIGHT := Color("d69477")
+const RIVAL_STAR := Color("b3261e")
 const SHADOW_RGB := Color(0.09, 0.13, 0.13)
 
 static var _texture: ImageTexture = null
@@ -44,9 +45,9 @@ static func draw_cell(item: CanvasItem, cell: Rect2) -> void:
 
 
 ## The star of a soldier with a name: `reach` from the middle to a point, the
-## dark edge included.
-static func draw_star(item: CanvasItem, middle: Vector2, reach: float, color: Color) -> void:
-	for part: Array in [[1.0, INK], [0.76, color]]:
+## edge included. Yours is gold on dark, theirs red on light.
+static func draw_star(item: CanvasItem, middle: Vector2, reach: float, yours: bool) -> void:
+	for part: Array in [[1.0, INK if yours else IVORY], [0.76, KingdomTheme.GOLD if yours else RIVAL_STAR]]:
 		var points := PackedVector2Array()
 		for corner: int in 10:
 			# A stout star: a thin one is only a cross on a phone.
