@@ -7,7 +7,7 @@ const DEV_HOOKS := preload("res://scripts/managers/dev_hooks.gd")
 var options: Dictionary = {"seed": "100", "map": "0", "difficulty": "1", "civ": "0", "max-seconds": "480", "output": ""}
 var main: Node
 var map: Node2D
-var result: Dictionary = {"path": [], "share": {}, "deaths": [], "sheep_home": -1.0, "sheep_all": -1.0, "sites": {}, "town": -1.0}
+var result: Dictionary = {"path": [], "share": {}, "deaths": [], "sheep_home": -1.0, "sheep_all": -1.0, "sites": {}, "town": -1.0, "nearest_town": 999.0, "stood": 0.0}
 var _known: Dictionary = {}
 
 
@@ -67,6 +67,11 @@ func _sample(director: WildlifeDirector, home: Array) -> void:
 		if is_instance_valid(unit) and unit.unit_type == UnitData.UnitType.SCOUT and unit.current_state != UnitBase.State.DEAD:
 			var tile: Vector2i = map.world_to_tile(unit.global_position)
 			alive[unit.get_instance_id()] = tile
+			for building: Variant in main._player_buildings[1]:
+				if is_instance_valid(building) and building.building_type == BuildingData.BuildingType.TOWN_CENTER:
+					result["nearest_town"] = minf(result["nearest_town"], unit.global_position.distance_to(building.global_position) / building.tower_attack_range)
+			if not result["path"].is_empty() and result["path"].back()[1] == tile.x and result["path"].back()[2] == tile.y and result["path"].back()[3] == ScoutRides.Mode.EXPLORE and Vector2(tile).distance_to(Vector2(map.map_generator.spawn_positions[0])) > 10.0:
+				result["stood"] += 0.5
 			result["path"].append([now, tile.x, tile.y, ScoutRides.of(main).mode_of(unit) if ScoutRides.of(main) != null else -1, director.count_followers(unit), unit.hp])
 	for id: int in _known:
 		if not alive.has(id):

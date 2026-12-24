@@ -116,6 +116,7 @@ var _match_story: Node = null
 const FIGHT_REPORT := preload("res://scripts/main/fight_report.gd")
 ## Null on a match server, which has nobody to tell.
 var _fight_report: Node = null
+var _heroes: Node = null
 var _fallen_town_center: BuildingBase = null
 # Set only on the fresh Main instance created from a solo result.
 var _rematch_settings: Dictionary = {}
@@ -1204,6 +1205,7 @@ func _on_unit_attack_landed(attacker: UnitBase, defender: UnitBase, hp_loss: flo
 	raid_loot.unit_slain(attacker, defender)
 	if attacker.player_owner not in [0, 1] or defender.player_owner not in [0, 1]:
 		return
+	_heroes.note_kill(attacker)
 	if _fight_report != null:
 		_fight_report.note_kill(attacker, defender)
 	if attacker.unit_type not in BATTLE_RECEIPTS_SCRIPT.CORE_TYPES or defender.unit_type not in BATTLE_RECEIPTS_SCRIPT.CORE_TYPES:
@@ -1448,6 +1450,7 @@ func _on_unit_died(unit: UnitBase, player_id: int) -> void:
 		_match_story.consider_best_unit(unit)
 	if _fight_report != null:
 		_fight_report.note_death(unit)
+	_heroes.note_fall(unit)
 	if player_id == 0:
 		if unit.get("wildlife_hit") == true:
 			if hud != null:
@@ -2364,6 +2367,7 @@ func _register_match_extensions() -> void:
 	_match_story = MATCH_STORY.install(self)
 	if not NetworkSession.server_mode:
 		_fight_report = FIGHT_REPORT.install(self)
+	_heroes = preload("res://scripts/main/heroes.gd").install(self)
 	RallyMode.install(self)
 	TouchEconomy.install(self)  # H: back to work, housing warning, TC idle mark, farm ring
 	ScoutRides.install(self)

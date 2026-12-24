@@ -167,7 +167,7 @@ func _hint(free: bool) -> String:
 	return ""
 
 
-## "3 cutters" while a Camp would save a crew a long walk and can be paid, or "".
+## "3 villagers" while a Camp would save a crew a long walk and can be paid, or "".
 func long_walkers() -> String:
 	var now: int = Time.get_ticks_msec()
 	if now >= _plan_until:
@@ -198,8 +198,7 @@ static func _age_needed(type: int) -> int:
 
 static func _crew_name(plan: Dictionary) -> String:
 	var count: int = (plan["crew"] as Array).size()
-	var one: String = {"wood": "cutter", "gold": "miner", "food": "gatherer"}[plan["resource"]]
-	return "%d %s%s" % [count, one, "" if count == 1 else "s"]
+	return "%d villager%s" % [count, "" if count == 1 else "s"]
 
 
 ## Why this cannot be built at all now, or "".

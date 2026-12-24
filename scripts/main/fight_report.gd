@@ -102,10 +102,14 @@ func note_hit(unit: UnitBase) -> void:
 ## Main calls this after the unit has left its owner's list.
 func note_death(unit: UnitBase) -> void:
 	if unit.player_owner == 0 and unit.unit_type == UnitData.UnitType.SCOUT:
-		main.hud.show_notification("Your Scout fell", KingdomTheme.RUST)
+		main.hud.show_notification("Your Scout fell. Tap for a new one", KingdomTheme.RUST, 0.0, _train_scout)
 	if unit.get("wildlife_hit") == true or not _is_seen(unit):
 		return
 	_add_fallen(unit.player_owner, unit.unit_type, STORY.is_fighter(unit), unit.global_position)
+
+
+func _train_scout() -> void:
+	main.deck_orders.carry_out(TrainOrders.SCOUT, {"kind": &"tap", "position": Vector2.ZERO, "count": 1}, main.deck_orders.handlers[&"train"])
 
 
 ## One of your soldiers struck the last blow.
@@ -113,7 +117,8 @@ func note_kill(attacker: UnitBase, defender: UnitBase) -> void:
 	if attacker.player_owner != 0 or not STORY.is_fighter(defender) or not _is_seen(defender):
 		return
 	var best: Dictionary = _fight_at(defender.global_position).best
-	var entry: Dictionary = best.get_or_add(attacker.get_instance_id(), {"name": UnitData.get_unit_name(attacker.unit_type, 0), "kills": 0})
+	var entry: Dictionary = best.get_or_add(attacker.get_instance_id(), {"kills": 0})
+	entry.name = attacker.hero_name if not attacker.hero_name.is_empty() else UnitData.get_unit_name(attacker.unit_type, 0)
 	entry.kills += 1
 
 

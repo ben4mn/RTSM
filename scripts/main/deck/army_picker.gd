@@ -139,12 +139,20 @@ func everybody(who: Dictionary) -> Array:
 	return here + who["free"].filter(func(unit: UnitBase) -> bool: return not known.has(unit))
 
 
+## Who a single man with a name is, "" for anybody else.
+static func hero_line(units: Array) -> String:
+	if units.size() != 1 or not units[0] is UnitBase or units[0].hero_name.is_empty():
+		return ""
+	return "%s picked. %d kills." % [units[0].hero_name, units[0].kills]
+
+
 ## One type: those of the group in view, else every free one.
 func of_type(type: int, help: String) -> Dictionary:
 	var who: Dictionary = census()
 	var units: Array = _type_from(who, type)
 	if not units.is_empty():
-		return {"units": units, "line": "%s picked.%s" % [name_of(type, units.size()), help]}
+		var hero: String = hero_line(units)
+		return {"units": units, "line": hero if hero != "" else "%s picked.%s" % [name_of(type, units.size()), help]}
 	var guards: int = _count(who["guards"], type)
 	if guards > 0:
 		return {"units": [], "line": "%s at the Site. Look there to pick them." % name_of(type, guards)}
@@ -157,7 +165,7 @@ func hurt(who: Dictionary) -> Array:
 	return who["here"].filter(func(unit: UnitBase) -> bool: return unit.hp <= unit.max_hp * UnitBase.RED_HEALTH_SHARE)
 
 
-## What the pads draw from: {free (the men at the site too while you see them),
+## What the pads draw from: {all, free (the men at the site too while you see them),
 ## whole: exactly those are picked, hurt, types {type: {have, picked, would}}}
 func numbers(who: Dictionary, picked: Array[Node2D]) -> Dictionary:
 	var have: Dictionary[int, int] = _count_types(who["all"])
@@ -172,7 +180,7 @@ func numbers(who: Dictionary, picked: Array[Node2D]) -> Dictionary:
 	for type: int in TYPES:
 		types[type] = {"have": have[type], "would": here[type] if here[type] > 0 else free[type], "picked": held[type]}
 	var counted: Array = everybody(who)
-	return {"free": counted.size(), "hurt": hurt(who).size(), "types": types,
+	return {"all": who["all"].size(), "free": counted.size(), "hurt": hurt(who).size(), "types": types,
 		"whole": not counted.is_empty() and in_hand.size() == counted.size() and counted.all(func(unit: UnitBase) -> bool: return in_hand.has(unit))}
 
 
