@@ -89,7 +89,7 @@ const UNITS: Dictionary = {
 		"speed": 55.0,
 		"cost": { "food": 30, "wood": 30, "gold": 15 },
 		"build_time": 11.0,
-		"attack_interval": 1.1,
+		"attack_interval": 1.05,
 		"attack_windup": 0.18,
 		"projectile_speed": 300.0,
 		"vision_radius": 6,
@@ -101,7 +101,7 @@ const UNITS: Dictionary = {
 	UnitType.CAVALRY: {
 		"name": "Rider",
 		"bonus_vs_buildings": 0.4,
-		"hp": 80,
+		"hp": 82,
 		"damage": 9,
 		"armor": 1,
 		"speed": 95.0,
@@ -199,7 +199,7 @@ const UNIT_TIERS: Dictionary = {
 		2: {"name": "Crossbowman", "hp_mult": 1.375, "damage_mult": 1.4},
 	},
 	UnitType.CAVALRY: {
-		2: {"name": "Knight", "hp_mult": 1.3125, "damage_mult": 1.4445, "armor_mult": 2.0},
+		2: {"name": "Knight", "hp_mult": 1.2805, "damage_mult": 1.4445, "armor_mult": 2.0},
 	},
 }
 const TIER_ICONS: Dictionary = {2: "res://assets/ui/icons/tier2.svg", 3: "res://assets/ui/icons/tier3.svg"}
