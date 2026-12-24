@@ -25,6 +25,7 @@ func boot() -> bool:
 
 func run_cases() -> void:
 	await wait(0.4)
+	GameManager.scout_hint_done = true
 	await _never_in_the_way()
 	await _out_of_order()
 	await _saved_and_resumed()
@@ -207,11 +208,11 @@ func _every_size() -> void:
 
 
 func _all_sentences() -> Array[String]:
-	var all: Array[String] = [GuidedStart.GOAL, "Losing a fight? Pull down on your men: they fall back.", "Losing a fight? Pull down on Army: they fall back.",
+	var all: Array[String] = [main.deck_orders.handlers[&"field"].goal(), "Losing a fight? Pull down on your men: they fall back.", "Losing a fight? Pull down on Army: they fall back.",
 		GuidedStart.LAST_WORD, "One more order for later? Press a place and pull up.", "Badly hurt! Tap Save hurt: they run home and heal.", "Hold Train and tap Meet. New soldiers go to your army.",
 		"Your Barracks is gone. Hold Build and tap Barracks.", "Your soldiers fell. Hold Train and tap Warrior.", "Your Warrior waits for food. Then it comes by itself.", "Enemies! Tap one, and they all attack him."]
 	for id: String in FirstLessons.ALL:
-		all.append(FirstLessons.tell(id, {"house_due": true, "shrine_full": true, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},
+		all.append(FirstLessons.tell(id, {"house_due": true, "idle": true, "shrine_full": true, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},
 			"spend": {"food": 1200, "says": "Hold Train and tap Villager three times.", "target": &"train:villager"},
 			"age_ready": true, "age_name": "Age II", "age_brings": "Archers, Horsemen and 9 upgrades", "age_plans": "Raiders or Settlers", "walkers": "12 villagers"})["text"])
 	return all

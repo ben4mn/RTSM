@@ -35,6 +35,7 @@ func setup(main: Node2D, deck: ControlDeck) -> void:
 	add_handler(&"upgrades", UpgradeOrders.new())
 	add_handler(&"building", BuildingOrders.new())
 	add_handler(&"field", FieldOrders.new())
+	add_handler(&"jobs", MapJobs.new())
 	# Last: it reads what the others put into the snapshot.
 	add_handler(&"start", GuidedStart.new())
 	_main.game_map.selection_mgr.selection_changed.connect(_on_selection_changed)

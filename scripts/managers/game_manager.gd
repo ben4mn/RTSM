@@ -73,6 +73,8 @@ var guided_opening_enabled: bool = true
 var lessons_left: Array[String] = []
 ## How often the line may still tell that a held Train closes by itself.
 var hold_hints_left: int = 2
+## He has sent his Scout into the dark once: nobody tells him how any more.
+var scout_hint_done: bool = false
 var audio_enabled: bool = true
 var master_volume: float = 0.8
 var sfx_volume: float = 0.75
@@ -168,6 +170,7 @@ func _load_preferences() -> void:
 	if int(config.get_value("onboarding", "guide_version", 0)) < GUIDE_VERSION:
 		guided_opening_enabled = true
 		lessons_left.clear()
+	scout_hint_done = bool(config.get_value("onboarding", "scout_hint_done", scout_hint_done))
 	hold_hints_left = int(config.get_value("onboarding", "hold_hints_left", hold_hints_left))
 	audio_enabled = bool(config.get_value("accessibility", "audio_enabled", audio_enabled))
 	camera_speed_scale = clampf(float(config.get_value("controls", "camera_speed_scale", camera_speed_scale)), 0.75, 1.25)
@@ -206,6 +209,7 @@ func save_preferences() -> bool:
 	config.set_value("onboarding", "guide_version", GUIDE_VERSION)
 	config.set_value("onboarding", "lessons_left", lessons_left)
 	config.set_value("onboarding", "hold_hints_left", hold_hints_left)
+	config.set_value("onboarding", "scout_hint_done", scout_hint_done)
 	config.set_value("accessibility", "audio_enabled", audio_enabled)
 	config.set_value("controls", "camera_speed_scale", camera_speed_scale)
 	config.set_value("controls", "hold_shortcuts_enabled", hold_shortcuts_enabled)
@@ -253,6 +257,7 @@ func reset_preferences() -> void:
 	guided_opening_enabled = true
 	lessons_left.clear()
 	hold_hints_left = 2
+	scout_hint_done = false
 	selected_difficulty = 0
 	selected_rival = 0
 	selected_match_mode = SkirmishData.MatchMode.STANDARD

@@ -92,7 +92,7 @@ func _test_buildings(size: Vector2) -> void:
 
 
 func _show(data: Dictionary) -> void:
-	var full: Dictionary = {"name": "Barracks", "hp": 700, "max_hp": 1000, "makes": [], "upgrades": [], "specials": [], "cancel": {}, "demolish": false, "line": ""}
+	var full: Dictionary = {"name": "Barracks", "hp": 700, "max_hp": 1000, "makes": [], "upgrades": [], "specials": [], "cancel": {}, "demolish": false, "repair": {}, "line": ""}
 	full.merge(data, true)
 	_deck.refresh({"building": full})
 	_deck.open_bar(&"building")

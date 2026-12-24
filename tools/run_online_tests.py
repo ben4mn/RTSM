@@ -23,7 +23,7 @@ parser.add_argument('--combat', action='store_true', help='Also buy armies and v
 parser.add_argument('--combat-only', action='store_true', help='Run just the two paid combat clients')
 parser.add_argument('--combat-wall-timeout', type=float, default=160.0, help='Wall-clock allowance per combat client; multiplayer remains at fixed 1x speed')
 parser.add_argument('--deck-only', action='store_true', help='Two clients buy, build, set Meet, cancel and command soldiers through the touch deck')
-parser.add_argument('--scouts-only', action='store_true', help='Two clients watch their Scouts explore, send them into the dark and to seen ground')
+parser.add_argument('--scouts-only', action='store_true', help='Two clients send their Scouts into the dark and idle villagers to a tree by a bare tap')
 parser.add_argument('--rooms-only', action='store_true', help='Only exercise host/join lobby, map agreement, cancellation and recovery')
 parser.add_argument('--maps-only', action='store_true', help='Only exercise legacy/mixed/current map catalog pairs')
 parser.add_argument('--civilizations-only', action='store_true', help='Exercise lobby authority and ordinary paid signature recruitment across all three civilization pairings')

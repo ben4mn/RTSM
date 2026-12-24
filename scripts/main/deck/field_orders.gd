@@ -256,9 +256,14 @@ func _tell_goal() -> void:
 		deck.say(goal(), GOAL_SECONDS)
 
 
-static func goal() -> String:
+## Nothing on the map shows their town before it is found: the sentence does.
+func goal() -> String:
 	var wake: float = SkirmishData.get_sacred_wake_seconds(GameManager.get_match_mode())
-	return "Destroy their Town Center, or hold the Sacred Site%s." % (" from " + SacredChip.clock(wake) if wake > 0.0 else "")
+	return "Their Town Center is far %s. Destroy it, or hold the Sacred Site%s." % ["right" if _is_home_left() else "left", " from " + SacredChip.clock(wake) if wake > 0.0 else ""]
+
+
+func _is_home_left() -> bool:
+	return not is_instance_valid(main._player_town_center) or main._player_town_center.global_position.x < main.game_map.sacred_site.global_position.x
 
 
 func _on_order_given(order: TapRules.Order, _target: Node2D) -> void:
