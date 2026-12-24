@@ -20,10 +20,16 @@ const STRIKE_MIN: int = 4
 const STRIKE_MAX: int = 8
 ## Targets nearer than this to a known Town Center or tower are not open.
 const OPEN_DISTANCE: float = 330.0
+## A raid rides closer in, up to the arrows.
+const RAID_DISTANCE: float = 200.0
 const SEEN_WORKER_SECONDS: float = 120.0
 const OPEN_VALUE: Dictionary = {BuildingData.BuildingType.TRADE_POST: 700.0, BuildingData.BuildingType.RESOURCE_CAMP: 600.0}
 const OPEN_VALUE_WORKER: float = 500.0
-## With Raiders also what pays when it burns.
+## To a raid people come first.
+const RAID_VALUE_WORKER: float = 700.0
+## With soldiers this near nobody is an easy prey.
+const COMPANY_RADIUS: float = 260.0
+## Only for raids: what pays when it burns.
 const LOOT_VALUE: Dictionary = {BuildingData.BuildingType.HOUSE: 550.0, BuildingData.BuildingType.FARM: 550.0}
 
 ## Villagers stay under the bell this long, then those with safe work leave.
@@ -163,9 +169,9 @@ func _remember_open_targets() -> void:
 		if enemy.unit_type == UnitData.UnitType.VILLAGER:
 			seen_open[enemy.get_instance_id()] = {"position": enemy.global_position, "time": ai._game_time, "value": OPEN_VALUE_WORKER, "building": false}
 	for building: BuildingBase in ai._get_visible_enemy_buildings():
-		var value: float = OPEN_VALUE.get(building.building_type, LOOT_VALUE.get(building.building_type, 0.0) if ai.PLAN_HABITS.is_raider(ai) else 0.0)
+		var value: float = OPEN_VALUE.get(building.building_type, LOOT_VALUE.get(building.building_type, 0.0))
 		if value > 0.0 and not BuildingFire.is_burning(building):
-			seen_open[building.get_instance_id()] = {"position": building.global_position, "time": ai._game_time, "value": value, "building": true}
+			seen_open[building.get_instance_id()] = {"position": building.global_position, "time": ai._game_time, "value": value, "building": true, "loot": building.building_type in LOOT_VALUE}
 
 
 ## The best place the player left open, from what this rival has seen. With
@@ -178,12 +184,16 @@ func find_open_target(raid: bool = false) -> Dictionary:
 	for building: BuildingBase in ai._get_visible_enemy_buildings():
 		if building.tower_attack_damage > 0:
 			guarded.append(building.global_position)
+	var distance: float = RAID_DISTANCE if raid else OPEN_DISTANCE
 	var best: Dictionary = {}
 	var best_score: float = -INF
 	for id: int in seen_open:
 		var entry: Dictionary = seen_open[id]
-		var score: float = float(entry.value) - (entry.position as Vector2).distance_to(ai._base_position) * 0.1 - (ai._game_time - float(entry.time)) * (0.5 if entry.building else 3.0)
-		if _is_guarded(entry.position, guarded):
+		if entry.get("loot", false) and not raid:
+			continue
+		var value: float = RAID_VALUE_WORKER if raid and not entry.building else float(entry.value)
+		var score: float = value - (entry.position as Vector2).distance_to(ai._base_position) * 0.1 - (ai._game_time - float(entry.time)) * (0.5 if entry.building else 3.0)
+		if _is_guarded(entry.position, guarded, distance) or raid and _has_company(entry.position):
 			score -= 2000.0
 		if score > best_score:
 			var node: Node2D = instance_from_id(id) as Node2D
@@ -194,15 +204,21 @@ func find_open_target(raid: bool = false) -> Dictionary:
 	for camp: BuildingBase in ai._get_buildings_of_type(BuildingData.BuildingType.RESOURCE_CAMP):
 		var tile: Vector2i = ai._world_to_tile(camp.global_position)
 		var mirrored: Vector2 = ai._tile_to_world(Vector2i(tile.y, tile.x))
-		if not _is_guarded(mirrored, guarded) and mirrored.distance_to(guarded[0]) < camp.global_position.distance_to(guarded[0]):
+		if not _is_guarded(mirrored, guarded, distance) and mirrored.distance_to(guarded[0]) < camp.global_position.distance_to(guarded[0]):
 			return {"position": mirrored, "node": null}
 	if raid:
 		return {}
 	return best if not best.is_empty() else {"position": guarded[0], "node": null}
 
 
-func _is_guarded(position: Vector2, guarded: Array[Vector2]) -> bool:
-	return guarded.any(func(anchor: Vector2) -> bool: return anchor.distance_to(position) < OPEN_DISTANCE)
+func _is_guarded(position: Vector2, guarded: Array[Vector2], distance: float) -> bool:
+	return guarded.any(func(anchor: Vector2) -> bool: return anchor.distance_to(position) < distance)
+
+
+## Soldiers in sight stand beside this place.
+func _has_company(position: Vector2) -> bool:
+	return ai._get_visible_enemies().any(func(enemy: UnitBase) -> bool:
+		return enemy.unit_type in RallyMode.SOLDIERS and enemy.global_position.distance_to(position) <= COMPANY_RADIUS)
 
 
 # --- Villagers under a raid -----------------------------------------------------

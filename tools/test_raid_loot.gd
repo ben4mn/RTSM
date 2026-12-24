@@ -5,6 +5,7 @@ extends "res://tools/rival_fixture.gd"
 const U := UnitData.UnitType
 const B := BuildingData.BuildingType
 const NOTHING := {"food": 0, "wood": 0, "gold": 0}
+const FIRE := {"food": 0, "wood": 0, "gold": RaidLoot.FIRE_GOLD}
 
 var loot: RaidLoot
 
@@ -31,16 +32,36 @@ func clear_soldiers_of_both() -> void:
 	await step(0.5)
 
 
-## Half of what the owner paid there, rounded down.
+## The moment it burns, once, until it was repaired to full. One blow from above
+## a third to nothing pays too.
 func _test_buildings() -> void:
 	for kind: int in [B.HOUSE, B.FARM, B.RESOURCE_CAMP]:
 		for attacker: int in 2:
-			var cost: Dictionary = BuildingData.get_building_cost(kind, 1 - attacker)
-			var got: Dictionary = _burn(kind, 1 - attacker, attacker)
-			var want: Dictionary = NOTHING.duplicate()
-			for resource: String in cost:
-				want[resource] = int(cost[resource]) / 2
-			expect(got == want and _sum(want) > 0, "side %d burned %s that cost %s and got %s" % [attacker, B.keys()[kind], cost, got])
+			expect(_burn(kind, 1 - attacker, attacker) == FIRE, "side %d burned %s and got something else" % [attacker, B.keys()[kind]])
+	var house: BuildingBase = _build(B.HOUSE, 1)
+	var rider: UnitBase = _rider(0)
+	var burned: int = loot.earned[0]["buildings"]
+	var bank: Dictionary = _bank(0)
+	house.hp = ceili(house.max_hp / 3.0) + 20
+	Combat.deal_damage_to_building(rider, house)
+	expect(_gain(0, bank) == NOTHING, "it pays before it burns")
+	house.hp = ceili(house.max_hp / 3.0) + 1
+	Combat.deal_damage_to_building(rider, house)
+	expect(BuildingFire.is_burning(house) and _gain(0, bank) == FIRE and loot.earned[0]["buildings"] == burned + 1, "the fire paid %s" % _gain(0, bank))
+	house.hp = house.max_hp - 1
+	main.get_node("BuildingFire")._look_after(house)
+	house.hp = 100
+	Combat.deal_damage_to_building(rider, house)
+	expect(_gain(0, bank) == FIRE, "half repaired it pays again")
+	house.hp = house.max_hp
+	main.get_node("BuildingFire")._look_after(house)
+	house.hp = 100
+	Combat.deal_damage_to_building(rider, house)
+	expect(_gain(0, bank)["gold"] == 2 * RaidLoot.FIRE_GOLD, "repaired to full it does not pay again")
+	house.hp = 1
+	Combat.deal_damage_to_building(rider, house)
+	expect(house.state == BuildingBase.State.DESTROYED and _gain(0, bank)["gold"] == 2 * RaidLoot.FIRE_GOLD, "it pays when it falls")
+	kill(rider)
 
 
 func _test_who_is_not_paid() -> void:
@@ -87,28 +108,27 @@ func _test_villagers() -> void:
 
 
 func _test_raiders() -> void:
-	GameManager.set_modifier(0, RaidLoot.LOOT_KEY, 1.0)
-	var wood: int = int(BuildingData.get_building_cost(B.HOUSE, 1)["wood"]) / 2
-	expect(_burn(B.HOUSE, 1, 0)["wood"] == wood * 2, "Raiders do not get double for a House")
-	expect(_slay({"food": 6}) == {"food": 12, "wood": 0, "gold": 2 * RaidLoot.VILLAGER_GOLD}, "Raiders do not get double for a villager")
-	expect(_burn(B.HOUSE, 0, 1)["wood"] == wood, "the other side gets double too")
-	# What pays falls fast to them, a Barracks does not, and nothing to a villager.
+	GameManager.set_modifier(0, RaidLoot.LOOT_KEY, 2.0)
+	expect(_burn(B.HOUSE, 1, 0)["gold"] == 3 * RaidLoot.FIRE_GOLD, "Raiders do not get triple for a House")
+	expect(_slay({"food": 6}) == {"food": 18, "wood": 0, "gold": 3 * RaidLoot.VILLAGER_GOLD}, "Raiders do not get triple for a villager")
+	expect(_burn(B.HOUSE, 0, 1) == FIRE, "the other side gets triple too")
+	GameManager.set_modifier(0, RaidLoot.LOOT_KEY, 0.0)
+	# What pays falls fast to every soldier, a Barracks does not, and nothing to a villager.
 	for entry: Array in [[B.FARM, U.CAVALRY, true], [B.BARRACKS, U.CAVALRY, false], [B.FARM, U.VILLAGER, false]]:
 		var target: BuildingBase = _build(entry[0], 1)
 		var unit: UnitBase = spawn(entry[1], 0, Vector2i(9, 0))
 		var hp: float = target.hp
 		Combat.deal_damage_to_building(unit, target)
-		var hit: float = Combat.calculate_building_damage(unit) * (RaidLoot.RAIDERS_BURN if entry[2] else 1.0)
+		var hit: float = Combat.calculate_building_damage(unit) * (RaidLoot.BLOW if entry[2] else 1.0)
 		expect(is_equal_approx(hp - target.hp, hit), "one blow at %s took %s, not %s" % [B.keys()[entry[0]], hp - target.hp, hit])
 		kill(unit)
 		target.take_damage(100000.0)
-	GameManager.set_modifier(0, RaidLoot.LOOT_KEY, 0.0)
 
 
 ## Horsemen sent at a House by an ordinary order; the number and the sum agree.
 func _test_a_real_fire() -> void:
 	var house: BuildingBase = _build(B.HOUSE, 1)
-	house.hp = 40.0
+	house.hp = int(house.max_hp * 0.4)
 	var riders: Array[UnitBase] = []
 	for index: int in 2:
 		riders.append(spawn_at(U.CAVALRY, 0, free_tile(map.world_to_tile(house.global_position) + Vector2i(2, 2), index)))
@@ -116,16 +136,9 @@ func _test_a_real_fire() -> void:
 	var bank: Dictionary = _bank(0)
 	var burned: int = loot.earned[0]["buildings"]
 	expect(await step_until(func() -> bool: return not is_instance_valid(house) or house.state == BuildingBase.State.DESTROYED, 20.0), "the House still stands")
-	expect(_gain(0, bank)["wood"] >= int(BuildingData.get_building_cost(B.HOUSE, 1)["wood"]) / 2 and loot.earned[0]["buildings"] == burned + 1, "the fire paid %s" % _gain(0, bank))
+	expect(_gain(0, bank)["gold"] == RaidLoot.FIRE_GOLD and loot.earned[0]["buildings"] == burned + 1, "the fire paid %s" % _gain(0, bank))
 	for rider: UnitBase in riders:
 		kill(rider)
-	# Set on fire and left alone it pays when it falls. A site never burns.
-	house = _build(B.HOUSE, 1)
-	house.hp = int(house.max_hp * 0.2)
-	bank = _bank(0)
-	burned = loot.earned[0]["buildings"]
-	expect(await step_until(func() -> bool: return not is_instance_valid(house) or house.state == BuildingBase.State.DESTROYED, 20.0), "the House does not burn down")
-	expect(_gain(0, bank)["wood"] >= int(BuildingData.get_building_cost(B.HOUSE, 1)["wood"]) / 2 and loot.earned[0]["buildings"] == burned + 1, "a House that burned down paid %s" % _gain(0, bank))
 
 
 ## Two riders in sight of a crew far from home: notice and bell before the
@@ -207,10 +220,17 @@ func _test_words() -> void:
 
 
 func _test_save() -> void:
+	var house: BuildingBase = _build(B.HOUSE, 1)
+	house.hp = 100
+	var rider: UnitBase = _rider(0)
+	Combat.deal_damage_to_building(rider, house)
+	kill(rider)
+	loot._paid = {house.get_instance_id(): true}
 	var before: Dictionary = loot.earned[0].duplicate()
 	await save_and_reload()
 	loot = main.raid_loot
-	expect(loot.earned[0] == before and before["wood"] > 0, "after the save %s, before it %s" % [loot.earned[0], before])
+	expect(loot.earned[0] == before and before["gold"] > 0, "after the save %s, before it %s" % [loot.earned[0], before])
+	expect(loot._paid.size() == 1 and BuildingFire.is_burning(instance_from_id(loot._paid.keys()[0])), "the save forgot which House has paid")
 
 
 # --- Help ---

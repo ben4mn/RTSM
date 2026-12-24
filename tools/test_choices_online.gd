@@ -57,14 +57,14 @@ func _test_hire() -> void:
 	for price: Variant in [0, 99, -100, 100.5, "100"]:
 		expect(server.execute_command(1, {"command": "hire", "price": price}) != "" and _bank(1)["gold"] == 500, "hired at the price %s" % [price])
 	expect(server.execute_command(1, {"command": "hire", "price": 100}) == "" and _bank(1)["gold"] == 400, "the hire was refused")
-	expect(server.execute_command(1, {"command": "hire", "price": 100}) == "Costs 140 gold now" and _bank(1)["gold"] == 400, "a second tap at the old price bought a dearer one")
+	expect(server.execute_command(1, {"command": "hire", "price": 100}) == "Costs 125 gold now" and _bank(1)["gold"] == 400, "a second tap at the old price bought a dearer one")
 	expect(main.hire.state(1)["coming"].size() == 1 and main.hire.state(0)["coming"].is_empty(), "he walks to the wrong side")
 	var id: int = main.hire.state(1)["coming"][0]["id"]
 	expect(server.execute_command(0, {"command": "hire_undo", "id": id}) != "" and _bank(1)["gold"] == 400, "the other side took him back")
-	expect(server.execute_command(1, {"command": "hire", "price": 140}) == "" and _bank(1)["gold"] == 260, "the second costs %d" % (400 - _bank(1)["gold"]))
+	expect(server.execute_command(1, {"command": "hire", "price": 125}) == "" and _bank(1)["gold"] == 275, "the second costs %d" % (400 - _bank(1)["gold"]))
 	for id_sent: Variant in [0, -1, 999]:
-		expect(server.execute_command(1, {"command": "hire_undo", "id": id_sent}) != "" and _bank(1)["gold"] == 260, "Undo of %s took somebody back" % [id_sent])
-	expect(server.execute_command(1, {"command": "hire_undo"}) != "" and _bank(1)["gold"] == 260, "Undo without a man took somebody back")
+		expect(server.execute_command(1, {"command": "hire_undo", "id": id_sent}) != "" and _bank(1)["gold"] == 275, "Undo of %s took somebody back" % [id_sent])
+	expect(server.execute_command(1, {"command": "hire_undo"}) != "" and _bank(1)["gold"] == 275, "Undo without a man took somebody back")
 	expect(server.execute_command(1, {"command": "hire_undo", "id": main.hire.state(1)["coming"][1]["id"]}) == "" and _bank(1)["gold"] == 400, "Undo online")
 	expect(_ext(0)["hire"] != _ext(1)["hire"], "both sides see the same hires")
 
@@ -74,11 +74,11 @@ func _test_loot() -> void:
 	var house: BuildingBase = _build(B.HOUSE, 0, Vector2i(10, 8))
 	house.hp = 1.0
 	var rider: UnitBase = spawn(UnitData.UnitType.CAVALRY, 1, Vector2i(9, 0))
-	var wood: int = _bank(1)["wood"]
+	var gold: int = _bank(1)["gold"]
 	Combat.deal_damage_to_building(rider, house)
-	var pay: int = int(BuildingData.get_building_cost(B.HOUSE, 0)["wood"])  # Half, doubled.
-	expect(_bank(1)["wood"] == wood + pay, "Raiders got %d" % (_bank(1)["wood"] - wood))
-	expect(_ext(0)["loot"]["news"].is_empty() and _ext(1)["loot"]["news"].size() == 1 and _ext(1)["loot"]["news"][0].slice(3) == [0, pay, 0], "the news: %s and %s" % [_ext(0)["loot"], _ext(1)["loot"]])
+	var pay: int = 3 * RaidLoot.FIRE_GOLD
+	expect(_bank(1)["gold"] == gold + pay, "Raiders got %d" % (_bank(1)["gold"] - gold))
+	expect(_ext(0)["loot"]["news"].is_empty() and _ext(1)["loot"]["news"].size() == 1 and _ext(1)["loot"]["news"][0].slice(3) == [0, 0, pay], "the news: %s and %s" % [_ext(0)["loot"], _ext(1)["loot"]])
 
 
 ## The guest (slot 1) reads what the server sent him, after JSON as on the wire.
@@ -108,7 +108,7 @@ func _test_client() -> void:
 			var state: Dictionary = main.hire.state()
 			expect(state["price"] == server_state["price"] and state["coming"].size() == 1 and absf(state["coming"][0]["left"] - server_state["coming"][0]["left"]) < 0.3, "the client sees %s, the server %s" % [state, server_state])
 			expect(main.raid_loot._shown == 1, "the number was not shown")
-			expect(RaidLoot.summary(main.raid_loot.earned[0]) == "1 building, +%d" % int(BuildingData.get_building_cost(B.HOUSE, 0)["wood"]), "his raids: %s" % main.raid_loot.earned[0])
+			expect(RaidLoot.summary(main.raid_loot.earned[0]) == "1 building, +%d" % (3 * RaidLoot.FIRE_GOLD), "his raids: %s" % main.raid_loot.earned[0])
 		else:
 			expect(main.hire.state()["coming"].is_empty(), "the host sees the guest's soldier")
 	expect(shown == [[], [[0, "raiders"], [1, "settlers"]], [], [[0, "settlers"], [1, "raiders"]]], "each hears of his own plan and the other's once: %s" % [shown])

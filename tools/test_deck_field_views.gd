@@ -115,7 +115,7 @@ func _test_views() -> void:
 			var field: Dictionary = {"clock": "12:05", "sacred": sacred}
 			field.merge(state[1])
 			deck.refresh({"field": field})
-			await get_tree().create_timer(0.32).timeout
+			await get_tree().create_timer(NoticeLane.BELL_LEAVE_MSEC / 1000.0 + 0.05).timeout
 			deck.refresh({"field": field})
 			var shown: Array[DeckCard] = []
 			for card: DeckCard in lane.cards.values():
@@ -127,7 +127,8 @@ func _test_views() -> void:
 			for card: DeckCard in shown + [deck.card(&"field:pause"), deck.card(&"field:sacred")]:
 				var rect: Rect2 = card.get_global_rect()
 				if card in shown:
-					_expect((deck.geometry["notices"] as Rect2).grow(0.5).encloses(rect) and rect.size.x <= NoticeLane.MAX_WIDTH, "%s leaves the row, %s" % [card.id, where])
+					var place: Rect2 = deck.geometry["bell"] if card.id == &"field:bell" and (deck.geometry["bell"] as Rect2).has_area() else deck.geometry["notices"]
+					_expect(place.grow(0.5).encloses(rect) and rect.size.x <= NoticeLane.MAX_WIDTH, "%s leaves its place, %s" % [card.id, where])
 				if card.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 					_expect(rect.size.x >= 48.0 and rect.size.y >= 48.0, "%s is too small, %s: %s" % [card.id, where, rect.size])
 				for text: String in [card.caption, card.note]:

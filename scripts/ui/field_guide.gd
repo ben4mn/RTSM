@@ -60,8 +60,8 @@ static func _charge(civilization: int) -> String:
 static func _raids() -> String:
 	var names: Array = RaidLoot.PAYING_BUILDINGS.map(func(type: int) -> String: return DeckWords.building(type))
 	var last: String = names.pop_back()
-	return "Burn a %s or %s and you get %d%% of its price. A slain villager pays %d gold and his load.\n%s." % [
-		", ".join(names), last, roundi(RaidLoot.BURNT_SHARE * 100.0), RaidLoot.VILLAGER_GOLD,
+	return "Set a %s or %s on fire and you get %d gold. A slain villager pays %d and his load.\n%s." % [
+		", ".join(names), last, RaidLoot.FIRE_GOLD, RaidLoot.VILLAGER_GOLD,
 		". ".join(Plans.choices(TechData.PLAN_AGE).map(Plans.words))]
 
 

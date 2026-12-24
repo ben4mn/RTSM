@@ -26,7 +26,7 @@ const BELL_RADIUS_TILES: float = 14.0
 const ALL_CLEAR_SECONDS: float = 12.0
 const ALL_CLEAR_RADIUS_TILES: float = 10.0
 ## After that a villager with soldiers at his work or on the way, or behind him,
-## is kept this long at most. The others go.
+## is kept this long at most. The others go. The same for who ran in by himself.
 const KEEP_SECONDS: float = 45.0
 ## One extra arrow of the building's own arrow damage per garrisoned villager
 ## or ranged soldier, so a later Town Center retune carries over.
@@ -262,6 +262,10 @@ static func free_slots(building: BuildingBase) -> int:
 	return maxi(0, capacity_of(building) - garrisoned_units(building).size() - _inbound_count(building))
 
 
+static func has_room(building: BuildingBase) -> bool:
+	return accepts(building) and free_slots(building) > 0
+
+
 static func _work_distance(map: Node2D, from: Vector2, building: BuildingBase) -> float:
 	if map != null and map.has_method("get_building_work_distance"):
 		return float(map.call("get_building_work_distance", from, building.global_position, building.footprint))
@@ -481,7 +485,7 @@ static func ring(town_center: BuildingBase) -> bool:
 			return a.global_position.distance_squared_to(center) < b.global_position.distance_squared_to(center)
 		)
 		for villager: Villager in group:
-			if villager._garrison_target == null:
+			if villager._garrison_target == null or villager._hiding:
 				_send_to_shelter(villager, room)
 	_announce_bell(town_center, true)
 	return true
@@ -970,6 +974,8 @@ func _try_enter(unit: UnitBase) -> void:
 		return
 	if not enter(building, unit):
 		unit._garrison_target = null
+	elif unit is Villager and unit._hiding:
+		_kept[unit] = KEEP_SECONDS
 
 
 func _tick_bell(shelter: BuildingBase, step: float) -> void:
@@ -998,10 +1004,10 @@ func _tick_kept(step: float) -> void:
 			_let_out(villager)
 
 
-## At his work, on the straight way there, or beside him while he runs.
+## At the door, at his work, on the straight way there, or beside him while he runs.
 func _is_unsafe_outside(villager: Villager) -> bool:
 	var work: Vector2 = villager.get_work_place()
-	var places: Array[Vector2] = []
+	var places: Array[Vector2] = [footprint_center(villager._garrison_target)]
 	if work != Vector2.INF:
 		for part: int in [1, 2, 3, 4]:
 			places.append(footprint_center(villager._garrison_target).lerp(work, part / 4.0))
@@ -1315,13 +1321,17 @@ func _apply_snapshot_rows(rows: Variant) -> void:
 func _capture_save(codec: RefCounted) -> Dictionary:
 	## Membership itself is plain fields (BuildingBase.garrisoned_ids and
 	## UnitBase._garrison_target).
-	return {"version": 1, "kept": codec.encode(_kept.keys())}
+	return {"version": 1, "kept": codec.encode(_kept.keys()),
+		"hiding": codec.encode((main._player_units[0] + main._player_units[1]).filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit is Villager and unit._hiding))}
 
 
 func _restore_save(saved: Dictionary, codec: RefCounted) -> void:
 	for villager: Variant in codec.decode(saved.get("kept", [])):
 		if villager is Villager:
 			_kept[villager] = KEEP_SECONDS
+	for villager: Variant in codec.decode(saved.get("hiding", [])):
+		if villager is Villager:
+			villager._hiding = true
 
 
 func _finalize_save(_saved: Dictionary, _codec: RefCounted) -> void:

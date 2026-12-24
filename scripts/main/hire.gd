@@ -7,8 +7,8 @@ extends RefCounted
 ## One instance per match, `main.hire`. A client shows what the server sends.
 
 const BASE_PRICE := 100
-const PRICE_STEP := 40
-const FALL_SECONDS := 45.0
+const PRICE_STEP := 25
+const FALL_SECONDS := 30.0
 const ARRIVAL_SECONDS := 5.0
 const AGE := 2
 const NO_PLACE := "Build a Barracks first"

@@ -32,7 +32,7 @@ func _test_ids() -> void:
 	for id: String in ["age_3_raiders", "age_2_pirates", "age_", "age_x", "age_2_raiders_x", "plan_raiders"]:
 		expect(not TechData.is_age_research(id), "%s is an age" % id)
 	expect(TechData.age_research_plan("age_2_raiders") == "raiders" and TechData.age_research_plan("age_2") == "", "the plan in the id")
-	expect(Plans.choices(2).map(func(row: Dictionary) -> String: return row["name"] + ": " + row["short"]) == ["Raiders: Double loot", "Settlers: 2nd Town half price"] and Plans.choices(3).is_empty(), "the choices")
+	expect(Plans.choices(2).map(func(row: Dictionary) -> String: return row["name"] + ": " + row["short"]) == ["Raiders: Triple loot", "Settlers: 2nd Town half price"] and Plans.choices(3).is_empty(), "the choices")
 	expect(not TechData.is_for_sale("plan_raiders") and TechData.get_effect_line("plan_raiders") != "" and TechData.get_effect_line("plan_settlers") != "", "a plan has a line and no price")
 
 
@@ -53,8 +53,8 @@ func _test_reached() -> void:
 	expect(GameManager.try_start_age_up(0, "raiders"), "again")
 	await step(TechData.AGE_UP_TIMES[2] + 1.0)
 	expect(told == [[0, "raiders", 2, true]], "the moment: %s" % [told])
-	expect(Plans.of(0) == {"player": 0, "plan": "raiders", "name": "Raiders", "short": "Double loot", "line": TechData.get_research_definition("plan_raiders")["line"]}, "Plans.of: %s" % Plans.of(0))
-	expect(is_equal_approx(GameManager.get_modifier_multiplier(0, RaidLoot.LOOT_KEY), 2.0) and Plans.of(1).is_empty(), "Raiders do not get double")
+	expect(Plans.of(0) == {"player": 0, "plan": "raiders", "name": "Raiders", "short": "Triple loot", "line": TechData.get_research_definition("plan_raiders")["line"]}, "Plans.of: %s" % Plans.of(0))
+	expect(is_equal_approx(GameManager.get_modifier_multiplier(0, RaidLoot.LOOT_KEY), 3.0) and Plans.of(1).is_empty(), "Raiders do not get three times the pay")
 	expect(BuildingData.get_building_cost(B.TOWN_CENTER, 0) == FULL, "Raiders build for half")
 
 
@@ -163,7 +163,7 @@ func _test_rival_choice() -> void:
 	GameManager.cancel_age_up(1)
 
 
-## With Raiders a House in the open is worth a ride, without them it is not.
+## A House in the open is worth a ride, but not worth a counter-strike.
 func _test_raid_targets() -> void:
 	for unit: Variant in main._player_units[0].duplicate():
 		kill(unit)
@@ -176,7 +176,8 @@ func _test_raid_targets() -> void:
 	await step(0.5)
 	ai._raid_answer.seen_open.clear()
 	ai._raid_answer._remember_open_targets()
-	expect(not ai._raid_answer.seen_open.has(house.get_instance_id()), "a House without Raiders")
+	expect(ai._raid_answer.find_open_target().get("node") != house, "the counter-strike goes for a House")
+	expect(ai._raiders.choose().get("node") == house, "without Raiders they ride to %s" % ai._raiders.choose())
 	GameManager.advance_age(1, "raiders")
 	ai._raid_answer._remember_open_targets()
 	var goal: Dictionary = ai._raiders.choose()

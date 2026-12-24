@@ -2,19 +2,19 @@ class_name RaidLoot
 extends RefCounted
 ## What a raid pays.
 ##
-## Burning down a finished House, Farm or Camp pays half of what it cost its
-## owner, a slain villager a little gold and what he carried. Raiders (Plans)
-## get double. The last blow must be a soldier's; what soldiers left burning
-## pays when it falls. What pays falls fast to Raiders: a raid is over before
-## the army is home. Online the server keeps the last payments and the one who
-## earned them sees them. One instance per match, `main.raid_loot`.
+## A finished House, Farm or Camp pays at the moment soldiers set it on fire,
+## and not again before it was repaired to full. A slain villager pays a little
+## gold and what he carried. Raiders (Plans) get three times that. Soldiers' blows on what
+## pays count double, so that a raid is over before the army is home. Online the
+## server keeps the last payments and the one who earned them sees them. One
+## instance per match, `main.raid_loot`.
 
-const BURNT_SHARE := 0.5
+const FIRE_GOLD := 40
 const VILLAGER_GOLD := 20
-## Raiders burn what pays this many times as fast.
-const RAIDERS_BURN := 3.0
+## A soldier's blow at what pays, as a factor. Siege breaks it fast enough.
+const BLOW := 2.0
 const PAYING_BUILDINGS: Array[int] = [BuildingData.BuildingType.HOUSE, BuildingData.BuildingType.FARM, BuildingData.BuildingType.RESOURCE_CAMP]
-const LOOT_KEY := "raid_loot"  # Registry: 1.0 doubles the pay.
+const LOOT_KEY := "raid_loot"  # Registry: 2.0 triples the pay.
 const SECTION := "loot"
 const KINDS: Array[String] = ["food", "wood", "gold"]
 ## A payment stays in the snapshots this long, so that a skipped one loses nothing.
@@ -27,10 +27,13 @@ const ONE_NUMBER_NEAR := 200.0
 
 static var _live: WeakRef
 
-## Per player: what raids brought in, and from how many of each.
+## Per player: what raids brought in, and from how many of each. `buildings`
+## are those set on fire.
 var earned: Array[Dictionary] = []
 
 var _main: Node
+## Buildings that have paid: instance ids.
+var _paid: Dictionary[int, bool] = {}
 ## Server only, per player: {"id", "time", "place", "pay"}.
 var _news: Array[Array] = [[], []]
 var _next_id: int = 1
@@ -51,22 +54,26 @@ static func install(main: Node) -> void:
 	main.ext.register_save(SECTION, loot._capture, loot._restore)
 
 
-## The enemy's soldiers, or the fire they left, brought down a finished building.
-static func building_burned(building: BuildingBase) -> void:
+## A unit has just hit a finished building. It burns now, or fell at once.
+static func building_struck(attacker: UnitBase, building: BuildingBase) -> void:
 	var loot: RaidLoot = _live.get_ref() as RaidLoot if _live != null else null
-	if loot == null or building.building_type not in PAYING_BUILDINGS:
+	if loot == null or building.building_type not in PAYING_BUILDINGS or loot._paid.has(building.get_instance_id()) or not is_raider(attacker, building.player_owner):
 		return
-	var pay: Dictionary = {}
-	var cost: Dictionary = BuildingData.get_building_cost(building.building_type, building.player_owner)
-	for kind: String in KINDS:
-		pay[kind] = floori(float(cost.get(kind, 0)) * BURNT_SHARE)
-	loot._pay(1 - building.player_owner, pay, Garrison.footprint_center(building), "buildings")
+	if building.state == BuildingBase.State.DESTROYED or BuildingFire.is_burning(building):
+		loot._paid[building.get_instance_id()] = true
+		loot._pay(attacker.player_owner, {"gold": FIRE_GOLD}, Garrison.footprint_center(building), "buildings")
+
+
+## Whole again: whoever sets it on fire now is paid again.
+static func building_mended(building: BuildingBase) -> void:
+	var loot: RaidLoot = _live.get_ref() as RaidLoot if _live != null else null
+	if loot != null:
+		loot._paid.erase(building.get_instance_id())
 
 
 ## What a blow at this building counts for, as a factor.
 static func blow(attacker: UnitBase, building: BuildingBase) -> float:
-	var raids: bool = building.building_type in PAYING_BUILDINGS and is_raider(attacker, building.player_owner)
-	return RAIDERS_BURN if raids and GameManager.get_modifier(attacker.player_owner, LOOT_KEY) > 0.0 else 1.0
+	return BLOW if building.building_type in PAYING_BUILDINGS and is_raider(attacker, building.player_owner) and attacker.unit_type != UnitData.UnitType.SIEGE else 1.0
 
 
 ## A blow of a unit killed another one.
@@ -163,10 +170,18 @@ func _apply_snapshot(data: Variant) -> void:
 	_shown = newest
 
 
-func _capture(_codec: RefCounted) -> Dictionary:
-	return {"earned": earned.duplicate(true)}
+func _capture(codec: RefCounted) -> Dictionary:
+	var paid: Array = []
+	for id: int in _paid:
+		if is_instance_valid(instance_from_id(id)):
+			paid.append(instance_from_id(id))
+	return {"earned": earned.duplicate(true), "paid": codec.encode(paid)}
 
 
-func _restore(saved: Dictionary, _codec: RefCounted) -> void:
+func _restore(saved: Dictionary, codec: RefCounted) -> void:
+	_paid.clear()
+	for building: Variant in codec.decode(saved.get("paid", [])):
+		if building is BuildingBase:
+			_paid[building.get_instance_id()] = true
 	for player_id: int in 2:
 		earned[player_id].merge(saved["earned"][player_id], true)

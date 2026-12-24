@@ -1,8 +1,9 @@
 class_name NoticeLane
 extends DeckPanel
 ## The row under the town strip: at most two notices. While the rival offers
-## to give up, his button (OfferCard) stands first. A raid stands on the
-## left and the bell right of it, always in the same places. Both are buttons.
+## to give up, his button (OfferCard) stands first. A raid stands on the left
+## and the bell under it at the edge (on a low phone right of it), always in the
+## same places. Both are buttons.
 ## News takes its touch too, or a tap on it would be an order for the ground
 ## behind it. Where it has a place to show (a fight, a site) a tap leads there.
 
@@ -19,6 +20,8 @@ const PADDING := 10.0
 const ARRIVE_MSEC := 300
 ## A card that goes still catches the tap that was meant for it.
 const LEAVE_MSEC := 300
+## The bell comes and goes in the middle of a raid.
+const BELL_LEAVE_MSEC := 700
 
 const RAID := &"field:raid"
 const BELL := &"field:bell"
@@ -31,6 +34,8 @@ const BELL_WORDS: Dictionary[String, Array] = {
 var _first: Rect2
 var _second: Rect2
 var _whole: Rect2
+## Empty when there is no room under the row.
+var _bell: Rect2
 var _goes: Dictionary[StringName, int] = {}
 ## News card -> the entry of NoticeRules it shows.
 var _told: Dictionary[StringName, Dictionary] = {}
@@ -51,6 +56,7 @@ func build() -> void:
 
 func layout(geo: Dictionary) -> void:
 	_whole = geo["notices"]
+	_bell = geo["bell"]
 	if _offered:
 		_whole = _whole.grow_individual(-(geo["offer"] as Rect2).size.x - DeckGeometry.GAP, 0, 0, 0)
 	place(_whole)
@@ -135,6 +141,11 @@ func free_places(raid: bool, bell: bool) -> Array[StringName]:
 	return free
 
 
+## The words of this card stand on two short lines.
+func _is_short(id: StringName) -> bool:
+	return _is_narrow() and not (id == BELL and _bell.has_area())
+
+
 func _is_narrow() -> bool:
 	return _first.size.x < SHORT_WIDTH
 
@@ -143,18 +154,18 @@ func _is_narrow() -> bool:
 ## ones without a picture.
 func _words(id: StringName, head: String, tail: String, more: String = "") -> void:
 	var card: DeckCard = cards[id]
-	card.caption = head if _is_narrow() else "%s %s" % [head, tail]
-	card.note = tail if _is_narrow() else more
+	card.caption = head if _is_short(id) else "%s %s" % [head, tail]
+	card.note = tail if _is_short(id) else more
 	card.accessibility_name = "%s %s %s" % [head, tail, more]
 	_fit(id)
 
 
 func _fit(id: StringName) -> void:
 	var card: DeckCard = cards[id]
-	var area: Rect2 = _first if id in [RAID, NEWS[0]] else _second
+	var area: Rect2 = _first if id in [RAID, NEWS[0]] else _bell if id == BELL and _bell.has_area() else _second
 	if id == NEWS[0] and not cards[NEWS[1]].visible and not cards[BELL].visible:
 		area.size.x = minf(MAX_WIDTH, _whole.size.x)
-	if _is_narrow():
+	if _is_short(id):
 		if id in [RAID, BELL]:
 			card.icon = null
 	else:
@@ -175,6 +186,6 @@ func _show(id: StringName, wanted: bool) -> void:
 		if not _goes.has(id):
 			_goes[id] = now
 			card.inert = true
-		elif now - _goes[id] >= LEAVE_MSEC:
+		elif now - _goes[id] >= (BELL_LEAVE_MSEC if id == BELL else LEAVE_MSEC):
 			_goes.erase(id)
 			card.hide()

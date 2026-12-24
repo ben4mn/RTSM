@@ -178,7 +178,7 @@ func _new_age() -> void:
 		if notices().any(func(text: String) -> bool: return text.begins_with("You reached Age II / ")):
 			break
 	var told: Array = notices().filter(func(text: String) -> bool: return text.begins_with("You reached Age II / "))
-	expect(told.size() == 1 and told[0].ends_with("Raiders: double loot"), "a new age is told as %s" % [notices()])
+	expect(told.size() == 1 and told[0].ends_with("Raiders: triple loot"), "a new age is told as %s" % [notices()])
 
 
 ## Each match left a listener behind on the bank.

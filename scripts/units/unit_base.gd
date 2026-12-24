@@ -1320,7 +1320,7 @@ func get_movement_speed() -> float:
 		if cap > 0.0:
 			return minf(pace, cap)
 		_attack_march = null
-	return speed * UnitAbilities.CHARGE_SPEED if current_state == State.ATTACKING and UnitAbilities.is_charging(self) else pace
+	return speed * UnitAbilities.CHARGE_SPEED if current_state == State.ATTACKING and UnitAbilities.is_charging(self) else pace * RunDown.speed_of(self)
 
 
 func _process_attacking(delta: float) -> void:
@@ -1344,6 +1344,10 @@ func _process_attacking(delta: float) -> void:
 			_abandon_auto_chase()
 			return
 		if _is_held_up(dist, delta):
+			return
+		if RunDown.is_at_heels(self, dist):
+			_reset_navigation()
+			_move_in_direction(attack_target.global_position - global_position, delta, _get_navigation_map())
 			return
 		var unit_result: int = _navigate_toward(
 			attack_target.global_position,
@@ -1818,7 +1822,7 @@ func _advance_attack_windup(delta: float) -> void:
 			VFX.hit_burst(get_tree(), building.global_position, Color(1.0, 0.7, 0.3))
 	else:
 		var unit := target as UnitBase
-		if global_position.distance_to(unit.global_position) > attack_range + 12.0:
+		if global_position.distance_to(unit.global_position) > attack_range + 12.0 + RunDown.step_of(unit):
 			return
 		if is_ranged:
 			Combat.launch_ranged_attack(self, unit)

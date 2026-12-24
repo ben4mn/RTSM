@@ -50,7 +50,7 @@ func _places() -> void:
 			for text: String in [card(id).caption] + DeckCard.break_text(card(id).note, one.size.x - 6.0, DeckCard.TEXT_MIN) + DeckCard.break_text("Ready in 40 s", one.size.x - 6.0, DeckCard.TEXT_MIN):
 				expect(DeckCard._text_width(text, DeckCard.TEXT_MIN) * 0.8 <= one.size.x - 6.0, "%s: %s is cut" % [screen_size, text])
 		expect(card(RAIDERS).cost == GameManager.get_age_up_cost(0, 2) and not card(RAIDERS).missing.is_empty(), "the price of Raiders: %s" % card(RAIDERS).cost)
-	expect(card(RAIDERS).accessibility_name == "Raiders, double loot" and SpokenCard.describe(card(RAIDERS)).begins_with("%d food" % GameManager.get_age_up_cost(0, 2)["food"]), "a reader hears %s, %s" % [card(RAIDERS).accessibility_name, SpokenCard.describe(card(RAIDERS))])
+	expect(card(RAIDERS).accessibility_name == "Raiders, triple loot" and SpokenCard.describe(card(RAIDERS)).begins_with("%d food" % GameManager.get_age_up_cost(0, 2)["food"]), "a reader hears %s, %s" % [card(RAIDERS).accessibility_name, SpokenCard.describe(card(RAIDERS))])
 	deck.apply_layout(Rect2(Vector2.ZERO, Vector2(get_viewport().get_visible_rect().size)))
 	deck.close_bar()
 
@@ -89,7 +89,7 @@ func _the_other_goes_quiet() -> void:
 	expect(card(SETTLERS).look == DeckCard.Look.GREY and card(SETTLERS).cost.is_empty() and card(SETTLERS).ring < 0.0, "the other one is not quiet")
 	tap(SETTLERS)
 	expect(tc.research_id == "age_2_raiders", "a tap on the other one changed the plan")
-	expect(card(SETTLERS).accessibility_name.ends_with("not chosen") and card(RAIDERS).accessibility_name == "Raiders, double loot", "a reader hears %s" % card(SETTLERS).accessibility_name)
+	expect(card(SETTLERS).accessibility_name.ends_with("not chosen") and card(RAIDERS).accessibility_name == "Raiders, triple loot", "a reader hears %s" % card(SETTLERS).accessibility_name)
 	await wait(0.45)
 	tap(&"undo:last")
 	main.deck_orders.refresh()
