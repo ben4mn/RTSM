@@ -490,13 +490,14 @@ static func _name(men: Array) -> String:
 
 # --- Inside ---
 
-## The nearest of these under the finger, on ground the player knows. The map
-## itself finds neither shrines, nor stray sheep, nor the site in the fog.
+## The nearest of these under the finger, if the player sees it: the Sacred Site
+## shows through the dark. The map itself finds neither shrines, nor stray
+## sheep, nor the site in the fog.
 func _nearest_at(world: Vector2, places: Array, px: float) -> Node2D:
 	var reach: float = main.game_map.selection_mgr._screen_px_to_world_radius(px)
 	var nearest: Node2D = null
 	for place: Variant in places:
-		if not is_instance_valid(place) or not main.game_map.fog_of_war.is_explored(main.game_map.world_to_tile(place.global_position)):
+		if not is_instance_valid(place) or place != main.game_map.sacred_site and not main.game_map.fog_of_war.is_explored(main.game_map.world_to_tile(place.global_position)):
 			continue
 		var away: float = place.global_position.distance_to(world)
 		if away <= reach:
