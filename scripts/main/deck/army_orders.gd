@@ -244,12 +244,11 @@ func _let_go_when_done() -> void:
 		# After a fight he has the whole time again.
 		_quiet = 0.0
 	elif _quiet >= QUIET_SECONDS and not _fight_view.is_touched():
-		var soldiers: bool = not _fighters().is_empty()
-		for unit: Node2D in _picked():
-			if unit is UnitBase:
-				unit.fade_ring()
+		var people: Array[UnitBase] = _people()
+		for unit: UnitBase in people:
+			unit.fade_ring()
 		selection.deselect_all()
-		_went_alone = soldiers
+		_went_alone = people.any(picker.is_fighter)
 
 
 ## None of the picked fights and no enemy soldier is near them.
@@ -264,10 +263,18 @@ func is_peace() -> bool:
 
 
 func _is_quiet_among(enemies: Array[UnitBase]) -> bool:
-	var people: Array = _picked().filter(func(node: Node2D) -> bool: return node is UnitBase)
-	return not people.any(func(man: UnitBase) -> bool:
+	return not _people().any(func(man: UnitBase) -> bool:
 		return man.current_state == UnitBase.State.ATTACKING or man.get_seconds_since_hit() <= PullBack.HIT_SECONDS \
 			or enemies.any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(man.global_position, enemy.global_position) <= ENEMY_TILES))
+
+
+## The picked people who are still there: one who just fell can be in the hand.
+func _people() -> Array[UnitBase]:
+	var people: Array[UnitBase] = []
+	for node: Variant in _picked():
+		if is_instance_valid(node) and node is UnitBase:
+			people.append(node)
+	return people
 
 
 func _enemy_soldiers() -> Array[UnitBase]:
