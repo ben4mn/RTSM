@@ -132,7 +132,7 @@ Tap a villager: "Villager picked. Tap food, a tree or gold." Then the tree, mine
 **The Scout waits for you.** He never rides off by himself; hit, he rides a short way out of it. Tap him, then a place on the map or the minimap; pull up adds a stop.
 
 ## Words and settings
-One word per soldier everywhere: Warrior, Archer, Rider, Siege. The kingdom's own names stand on the line of a held Train card and in the building's bar. Settings: "Hold buttons", "Marks under feet", "Voices", the Guide.
+One word per soldier everywhere: Warrior, Archer, Rider, Siege. The same in every kingdom; only a rank (Knight, Champion) stands on the line of a held Train card and in the building's bar. Settings: "Hold buttons", "Marks under feet", "Voices", the Guide.
 **Voices:** who is picked or sent answers in a word or two, one voice at a time, and is silent when you tap fast. A narrator tells the news.
 
 ## Taught
