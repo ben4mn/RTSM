@@ -22,6 +22,7 @@ func run_cases() -> void:
 	await _hire_waits_for_gold()
 	await _rival_plan()
 	_words()
+	await _pause_card()
 
 
 func _places() -> void:
@@ -181,3 +182,17 @@ func _rival_plan() -> void:
 func _words() -> void:
 	expect(load("res://scripts/ui/hud.gd").plans_line("Wolf") == "You: Raiders · Wolf: Raiders", "the pause sheet says %s" % load("res://scripts/ui/hud.gd").plans_line("Wolf"))
 	expect(RaidLoot.summary({"buildings": 5, "villagers": 1, "food": 10, "wood": 200, "gold": 100}) == "5 buildings, 1 villager, +310" and RaidLoot.summary({"food": 0}) == "", "the raids on the result")
+
+
+## The plans make the pause card taller. On a low browser it still keeps clear
+## of both edges.
+func _pause_card() -> void:
+	var hud: Node = main.get_node("HUD")
+	hud._toggle_pause_overlay(true)
+	await wait(0.1)
+	expect((hud._pause_overlay.get_node("PauseMenu/PausePlans") as Label).visible, "the pause sheet leaves the plans out")
+	for low: Vector2 in [Vector2(874, 338), Vector2(874, 402)]:
+		hud._layout_pause_menu(low, Rect2(Vector2(59, 0), low - Vector2(118, 20)))
+		var frame: Rect2 = (hud._pause_overlay.get_node("PauseFrame") as Control).get_rect()
+		expect(frame.position.y >= 4.0 and frame.end.y <= low.y - 4.0, "%s: the pause card touches the edge, %s" % [low, frame])
+	hud._toggle_pause_overlay(false)

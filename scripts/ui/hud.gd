@@ -516,7 +516,7 @@ func _layout_pause_menu(viewport_size: Vector2, safe_area: Rect2) -> void:
 	pause_menu.add_theme_constant_override("separation", 6)
 	var desired_size: Vector2 = pause_menu.get_combined_minimum_size()
 	# The frame stands 14 outside of the menu on both sides.
-	if desired_size.y + 32.0 > viewport_size.y:
+	if desired_size.y + 40.0 > safe_bounds.size.y:
 		pause_menu.add_theme_constant_override("separation", 3)
 		desired_size = pause_menu.get_combined_minimum_size()
 	desired_size.x = minf(maxf(250.0, desired_size.x), available_size.x)
@@ -530,7 +530,7 @@ func _layout_pause_menu(viewport_size: Vector2, safe_area: Rect2) -> void:
 	var show_art: bool = available_size.x >= desired_size.x + art_width + 72.0
 	var card_width: float = desired_size.x + (art_width + 24.0 if show_art else 0.0)
 	var card_left: float = safe_bounds.position.x + (safe_bounds.size.x - card_width) * 0.5
-	pause_menu.position = Vector2(card_left + (art_width + 24.0 if show_art else 0.0), safe_bounds.position.y + (safe_bounds.size.y - desired_size.y) * 0.5)
+	pause_menu.position = Vector2(card_left + (art_width + 24.0 if show_art else 0.0), maxf(safe_bounds.position.y + (safe_bounds.size.y - desired_size.y) * 0.5, minf(18.0, (viewport_size.y - desired_size.y) * 0.5)))
 	if art:
 		art.visible = show_art
 		var art_height: float = minf(desired_size.y - 52.0, art_width * 0.92)
