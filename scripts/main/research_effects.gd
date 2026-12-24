@@ -152,7 +152,7 @@ static func refresh_tier_badge(unit: UnitBase) -> void:
 
 
 static func refresh_presentation(main: Node) -> void:
-	## Re-derives every chevron and banner from current state (after a save is
+	## Re-derives every chevron and town look from current state (after a save is
 	## restored, or when a client learns new tiers or ages).
 	for player_id: int in main._player_units.size():
 		for unit: Variant in main._player_units[player_id]:
@@ -165,15 +165,23 @@ static func refresh_presentation(main: Node) -> void:
 
 
 static func on_age_advanced(main: Node, player_id: int, new_age: int) -> void:
-	## The age-up moment: banners and a brief golden glow on that player's
-	## buildings. FieldOrders tells the player in the notice row.
+	## The age-up moment: the new look runs through that player's town, outward
+	## from the Town Center. FieldOrders tells the player in the notice row.
 	if player_id < 0 or player_id >= main._player_buildings.size():
 		return
-	for building: Variant in main._player_buildings[player_id]:
-		if is_instance_valid(building) and building.visible:
-			building.set_age_dressing(new_age, true)
-		elif is_instance_valid(building):
-			building.set_age_dressing(new_age)
+	var town: Array = main._player_buildings[player_id].filter(func(building: Variant) -> bool: return is_instance_valid(building))
+	if town.is_empty():
+		return
+	var heart: Vector2 = town[0].global_position
+	for building: BuildingBase in town:
+		if building.building_type == BuildingData.BuildingType.TOWN_CENTER:
+			heart = building.global_position
+			break
+	var reach: float = 1.0
+	for building: BuildingBase in town:
+		reach = maxf(reach, building.global_position.distance_to(heart))
+	for building: BuildingBase in town:
+		building.set_age_dressing(new_age, building.visible, building.global_position.distance_to(heart) / reach * AgeDressing.WAVE_SECONDS)
 
 
 # --- Network seam -----------------------------------------------------------

@@ -154,7 +154,7 @@ func _check_civilization_and_client() -> void:
 	var tiered: Dictionary = UnitData.get_unit_stats(archer, 1)
 	check(str(tiered.name) == "Longbow II" and int(tiered.hp) == int(round(int(longbow_base.hp) * float(UnitData.UNIT_TIERS[UnitData.UnitType.ARCHER][2].hp_mult))) and int(tiered.attack_range) == int(longbow_base.attack_range), "a civilization unit keeps its name, with the tier applied on its own stats: %s %d" % [tiered.name, tiered.hp])
 	check(longbow.get_node_or_null("TierBadge") != null and (longbow.get_node("TierBadge") as Sprite2D).visible, "the client shows the opponent's chevron")
-	check(GameManager.get_player_age(1) == 3 and main._player_buildings[1][0].get_node_or_null("AgeBanner") != null, "and the banner of a visible enemy Town Center")
+	check(GameManager.get_player_age(1) == 3 and main._player_buildings[1][0].get_node_or_null("AgeDressing") != null, "and the age a visible enemy Town Center shows")
 
 
 func _finish() -> void:

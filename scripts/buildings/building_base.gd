@@ -433,6 +433,7 @@ func _update_sprite_appearance() -> void:
 		_:
 			_sprite.modulate = base_color
 	_update_construction_presentation()
+	_refresh_age_dressing()
 	if GameManager.reduced_flashes:
 		_clear_damage_flash()
 
@@ -944,18 +945,15 @@ func perform_context_action(player_id: int, action_id: String) -> String:
 # building's unit queue waits (main._advance_production_queues).
 
 const CANCEL_RESEARCH_ACTION: String = "cancel_research"
-const AGE_BANNER_TEXTURES: Dictionary = {
-	2: "res://assets/buildings/age2_banner.svg",
-	3: "res://assets/buildings/age3_banner.svg",
-}
 
 var research_id: String = ""
 var research_progress: float = 0.0  # Game seconds spent.
 var research_duration: float = 0.0
 var research_paid_cost: Dictionary = {}  # Receipt: exactly what a cancel returns.
 var _research_watched: bool = false
-var _age_banner: Sprite2D = null
-var _age_dressing: int = 1
+## The age this building shows; the look itself is AgeDressing's.
+var age_dressing: int = 1
+var _age_arriving: bool = false
 
 
 func is_researching() -> bool:
@@ -1059,42 +1057,30 @@ func perform_research_action(player_id: int, id: String) -> String:
 	return str(GameManager.describe_research_failure(player_id, id, reason))
 
 
-func set_age_dressing(age: int, celebrate: bool = false) -> void:
-	## Ceremony hook: called for every building of a player when their age is
-	## known or advances. Today a Town Center flies the age banner and, with
-	## `celebrate`, every building glows gold for a moment. Presentation only.
-	_age_dressing = age
-	if building_type == BuildingData.BuildingType.TOWN_CENTER and _sprite != null:
-		var banner_path: String = str(AGE_BANNER_TEXTURES.get(age, ""))
-		if banner_path.is_empty() or not ResourceLoader.exists(banner_path):
-			if _age_banner != null:
-				_age_banner.visible = false
-		else:
-			if _age_banner == null:
-				_age_banner = Sprite2D.new()
-				_age_banner.name = "AgeBanner"
-				_age_banner.z_index = 1
-				add_child(_age_banner)
-			_age_banner.texture = load(banner_path)
-			_age_banner.visible = true
-			_age_banner.scale = Vector2(0.6, 0.6)
-			# Planted on the right shoulder of the roofline, clear of the civ's own flag.
-			_age_banner.position = _sprite_visual_rect.position + _sprite_visual_rect.size * Vector2(0.84, 0.30)
-	if celebrate and _sprite != null and _sprite.texture != null and state != State.DESTROYED and not GameManager.reduced_flashes:
-		var glow := Sprite2D.new()
-		glow.name = "AgeGlow"
-		glow.texture = _sprite.texture
-		glow.centered = _sprite.centered
-		glow.offset = _sprite.offset
-		var blend := CanvasItemMaterial.new()
-		blend.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-		glow.material = blend
-		glow.modulate = Color(1.0, 0.82, 0.38, 0.0)
-		_sprite.add_child(glow)
-		var tween: Tween = glow.create_tween()
-		tween.tween_property(glow, "modulate:a", 0.55, 0.25)
-		tween.tween_property(glow, "modulate:a", 0.0, 0.9)
-		tween.tween_callback(glow.queue_free)
+func set_age_dressing(age: int, celebrate: bool = false, delay: float = 0.0) -> void:
+	## Called for every building of a player when their age is known or advances.
+	## With `celebrate` the new look springs up after `delay`. Presentation only.
+	if age == age_dressing:
+		_refresh_age_dressing()
+		return
+	age_dressing = age
+	_age_arriving = celebrate and state == State.ACTIVE and _sprite != null
+	if _age_arriving:
+		AgeDressing.celebrate(self, _sprite, delay, func() -> void:
+			_age_arriving = false
+			_refresh_age_dressing()
+		)
+	else:
+		_refresh_age_dressing()
+
+
+func _refresh_age_dressing() -> void:
+	# A building site has none yet, and one that waits for its turn keeps the old.
+	if _sprite == null or state != State.ACTIVE or _age_arriving:
+		return
+	var dressing: AgeDressing = AgeDressing.dress(self, building_type, player_owner, footprint, _footprint_center, age_dressing)
+	if dressing != null:
+		dressing.modulate = _sprite.modulate
 
 
 func _tower_try_attack() -> bool:

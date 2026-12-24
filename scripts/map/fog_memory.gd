@@ -45,11 +45,14 @@ func nearest_remembered_resource(kind: String, from: Vector2, viewer: int = 0) -
 func observe_building(source: BuildingBase) -> void:
 	if source.player_owner == 0 or source.state == BuildingBase.State.DESTROYED: return
 	var id: int = int(source.get_meta("network_id", source.get_instance_id()))
-	remember_building({"id": id, "owner": source.player_owner, "type": source.building_type, "state": source.state, "progress": source.build_progress, "hp": source.hp, "x": source.global_position.x, "y": source.global_position.y, "source_id": source.get_instance_id()})
+	remember_building({"id": id, "owner": source.player_owner, "type": source.building_type, "state": source.state, "progress": source.build_progress, "hp": source.hp, "x": source.global_position.x, "y": source.global_position.y, "source_id": source.get_instance_id(), "age": source.age_dressing})
 
 func remember_building(data: Dictionary) -> void:
+	## "age" is how it was dressed when last seen. Old saves and the server's
+	## records do not carry it: then the one already known stays.
 	var id: int = int(data.id)
-	var signature: Array = [int(data.owner), int(data.type), int(data.state), float(data.progress)]
+	var age: int = int(data.get("age", buildings[id].age if buildings.has(id) else 1))
+	var signature: Array = [int(data.owner), int(data.type), int(data.state), float(data.progress), age]
 	if buildings.has(id) and buildings[id].signature == signature:
 		buildings[id].hp = int(data.hp)
 		return
@@ -57,6 +60,7 @@ func remember_building(data: Dictionary) -> void:
 	var record: Dictionary = buildings.get(id, {"visual": null, "material": null})
 	record.merge(data, true)
 	record.signature = signature
+	record.age = age
 	record.tile = game_map.world_to_tile(Vector2(float(data.x), float(data.y)))
 	record.footprint = BuildingData.get_building_stats(int(data.type)).get("footprint", Vector2i(2, 2))
 	buildings[id] = record
@@ -125,6 +129,7 @@ func _draw_building(record: Dictionary) -> void:
 		sprite.modulate = tint
 		sprite.material = null
 		if frame != null: frame.hide()
+	AgeDressing.dress(visual, type, owner, record.footprint, sprite.position, int(record.age) if int(record.state) == BuildingBase.State.ACTIVE else 1)
 
 ## Stock and health drift while something stays in sight. Refresh no longer
 ## runs on frames where nothing about fog changed, so bring those records up to

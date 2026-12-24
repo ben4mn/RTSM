@@ -207,7 +207,7 @@ func _check_age_up() -> void:
 	check(GameManager.get_player_age(0) == 1, "still Dark Age just before the timer ends")
 	_tick(1.5)
 	check(GameManager.get_player_age(0) == 2 and town_center.research_id == "" and _events.has("age:0:2"), "the age advances when the timer completes: " + str(_events))
-	check(town_center.get_node_or_null("AgeBanner") != null, "the Town Center flies the age banner")
+	check(town_center.age_dressing == 2, "the Town Center is dressed for the new age")
 	# Castle: one of Archery Range, Stable, Blacksmith.
 	check(GameManager.get_age_up_failure_reason(0) == "needs_building" and GameManager.describe_age_up_failure(0) == TechData.describe_age_requirement(3) and GameManager.describe_age_up_failure(0).begins_with("Need a "), "Castle names its prerequisite: " + GameManager.describe_age_up_failure(0))
 	var forge_site: BuildingBase = main._spawn_building(BuildingData.BuildingType.BLACKSMITH, 0, main.game_map.map_generator.get_expansion_pocket_centers()[0] + Vector2i(0, -9))
@@ -354,7 +354,7 @@ func _check_save_round_trip() -> bool:
 	check(barracks != null and barracks.research_id == "man_at_arms" and is_equal_approx(barracks.research_progress, 10.0) and barracks.research_duration == arms, "the Barracks resumes its research where it was")
 	check(town_center.research_id == "hand_cart" and is_equal_approx(town_center.research_progress, 10.0), "so does the Town Center")
 	check(_bank() == bank_at_save and GameManager.get_player_age(0) == 3 and GameManager.has_research(0, "forging") and not GameManager.has_research(0, "man_at_arms"), "bank, age and finished research round-trip")
-	check(town_center.get_node_or_null("AgeBanner") != null and (town_center.get_node("AgeBanner") as Sprite2D).visible, "the restored Town Center flies its age banner")
+	check(town_center.age_dressing == 3 and town_center.get_node_or_null("AgeDressing") != null, "the restored Town Center is dressed for its age")
 	var restored_warrior: UnitBase = null
 	for unit: UnitBase in main._player_units[0]:
 		if unit.unit_type == UnitData.UnitType.INFANTRY: restored_warrior = unit
