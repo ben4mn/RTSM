@@ -119,6 +119,8 @@ func _start_clip() -> bool:
 	if _clip == "" or not MATCH_CINEMA.play(_clip, _on_clip):
 		return false
 	_clip_from = _elapsed
+	if is_instance_valid(VoiceLines.current):
+		VoiceLines.current.hush()
 	return true
 
 

@@ -9,6 +9,7 @@ extends Node
 ## What can be said is in `voice_palette.gd`, made by tools/audio/build_voices.py.
 
 const PALETTE := preload("res://scripts/audio/voice_palette.gd")
+const MATCH_CINEMA := preload("res://scripts/main/match_cinema.gd")
 const T := UnitData.UnitType
 const KIND_OF: Dictionary[int, StringName] = {T.INFANTRY: &"warriors", T.ARCHER: &"archers", T.CAVALRY: &"riders", T.SIEGE: &"siege"}
 ## This many soldiers answer together.
@@ -316,8 +317,11 @@ static func order_key(speaker: StringName, order: TapRules.Order, target: Node2D
 
 # --- News ---
 
+## The words of a defeat are longer than the moment before its clip.
 func _on_game_over(winner: int) -> void:
-	narrate(&"narrator_victory" if winner == 0 else &"narrator_defeat", &"", 0.0, true)
+	hush()
+	if winner == 0 or not MATCH_CINEMA.is_ready(MATCH_CINEMA.name_for(false)):
+		narrate(&"narrator_victory" if winner == 0 else &"narrator_defeat", &"", 0.0, true)
 
 
 func _look() -> void:

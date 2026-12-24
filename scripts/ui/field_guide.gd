@@ -23,7 +23,7 @@ static func entries() -> Array[Array]:
 		["army", "Soldiers", "%s Meet says where new ones gather.\nFrom %s on, Hire brings one for gold alone in %d seconds. Each makes the next one dearer for a while." % [
 			"Hold Train and tap soldiers. Let go and it closes." if holds else "Tap Train, then a soldier.", DeckWords.AGES[Hire.AGE], roundi(Hire.ARRIVAL_SECONDS)]],
 		["attack", "Who beats whom", _table() + "\nThe star in Train marks what beats the soldiers you saw."],
-		["move", "Moving and fighting", "Tap Army for those in view, hold it for all. Tap the map or an enemy. They fight on the way.\nTap the same place twice, quickly: they go there and you let go of them. X lets go too. After 10 quiet seconds it happens by itself.\nPull up at a place: they go there next." + _charge(civilization)],
+		["move", "Moving and fighting", "Tap Army for those in view, hold it for all. Tap the map or an enemy. They fight on the way.\nTap a place twice to let go.\nPull up at a place: they go there next." + _charge(civilization)],
 		["hurt", "Falling back", "Pull down on your soldiers, or on Army: they fall back a few steps toward home and turn to fight. Near home they run into town.\nSave hurt sends only the badly hurt ones home, and they heal there."],
 		["view", "Scout", "With nobody picked, tap the dark: he rides there and waits. Sheep he finds walk home. He does not fight.\nNothing picked? Tap a job and the right people go.\nSoldiers march faster while no enemy is in sight."],
 		["age_up", "Ages and upgrades", "Age II costs %s, Age III %s. Each asks how you want to win.\nUpgrades are behind the same button and never stop training. At a busy building the next one waits its turn." % [DeckWords.amounts(second), DeckWords.amounts(third)]],
@@ -54,7 +54,7 @@ static func _table() -> String:
 static func _charge(civilization: int) -> String:
 	if CivilizationData.get_unit_ability(civilization, UnitData.UnitType.CAVALRY) != "charge":
 		return ""
-	return " %s charge when you send them at an enemy. Then they rest." % DeckWords.PLAIN[UnitData.UnitType.CAVALRY][1]
+	return " %s charge at an enemy you tap, then rest." % DeckWords.PLAIN[UnitData.UnitType.CAVALRY][1]
 
 
 static func _raids() -> String:
