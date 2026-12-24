@@ -124,6 +124,7 @@ func _the_site_is_held() -> void:
 	for man: UnitBase in holders:
 		man.command_attack(foe)
 	await frames(3)
+	(main.deck_orders.handlers[&"army"] as ArmyOrders).expect_call()
 	main.deck_orders.refresh()
 	tap(&"army:all")
 	expect(_same(_sel.selected, others), "Army calls %d, among them %d of the Site" % [_sel.selected.size(), _sel.selected.filter(func(man: Node2D) -> bool: return man in holders).size()])
