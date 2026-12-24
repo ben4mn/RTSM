@@ -66,7 +66,7 @@ const RESEARCH_DEFS: Array[Dictionary] = [
 
 ## Come with the second age and are never bought. "line" is what they do.
 const PLAN_DEFS: Array[Dictionary] = [
-	{"id": "plan_raiders", "name": "Raiders", "short": "Double loot", "line": "Slain villagers and burnt farms pay double. Farms burn fast.", "effects": {"raid_loot": 1.0}},
+	{"id": "plan_raiders", "name": "Raiders", "short": "Double loot", "line": "Slain villagers and burnt houses pay double.", "effects": {"raid_loot": 1.0}},
 	{"id": "plan_settlers", "name": "Settlers", "short": "2nd Town half price", "line": "Your second Town Center costs half.", "effects": {}},
 ]
 

@@ -48,6 +48,8 @@ func _process(delta: float) -> void:
 
 func _look_after(building: BuildingBase) -> void:
 	var id: int = building.get_instance_id()
+	if building.hp >= building.max_hp:
+		RaidLoot.building_mended(building)
 	if not is_burning(building):
 		_called.erase(id)
 		_told.erase(id)
@@ -59,8 +61,6 @@ func _look_after(building: BuildingBase) -> void:
 		if safe and not _called.has(id) and _send_crew(building):
 			_called[id] = true
 		building.burn(maxi(1, roundi(building.max_hp * LOSS_PER_SECOND * TICK_SECONDS)))
-		if building.state == BuildingBase.State.DESTROYED:
-			RaidLoot.building_burned(building)
 	if safe and building.player_owner == 0 and not NetworkSession.server_mode and not _called.has(id) and not _told.has(id) and Garrison.needs_repair(building):
 		_told[id] = true
 		main.hud.show_notification("%s on fire. Send villagers." % building.building_name, Color(1.0, 0.55, 0.3), 6.0, main._on_minimap_clicked.bind(building.global_position))
