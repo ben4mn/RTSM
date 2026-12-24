@@ -264,9 +264,14 @@ func ignore_presses(msec: int) -> void:
 ## It means something else now: a finger on its way down did not mean that. In a
 ## bar that has only just opened it is no change.
 func turned() -> void:
-	if is_inside_tree() and is_visible_in_tree() and Time.get_ticks_msec() - _seen_since > SETTLE_MSEC:
+	if is_settled():
 		cancel_press()
 		ignore_presses(ControlDeck.LEAVE_MSEC)
+
+
+## The player has seen it here for a while.
+func is_settled() -> bool:
+	return is_inside_tree() and is_visible_in_tree() and Time.get_ticks_msec() - _seen_since > SETTLE_MSEC
 
 
 ## Jumps up a little, for a button that is there for the first time.

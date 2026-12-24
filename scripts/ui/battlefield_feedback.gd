@@ -104,13 +104,13 @@ func _draw() -> void:
 	draw_line(center + Vector2(-5, 12), center + Vector2(-5, -13), color, 3, true)
 	draw_colored_polygon(PackedVector2Array([center + Vector2(-4,-13),center + Vector2(13,-7),center + Vector2(-4,0)]), color)
 	var title: String = "Sacred Site"
-	var font: Font = KingdomTheme.FONT_MEDIUM
-	var text_size: Vector2 = font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12)
+	var font: Font = DeckCard.FACE
+	var text_size: Vector2 = font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
 	var label_rect := _site_caption_rect(center, safe, text_size + Vector2(12, 8))
 	if not safe.encloses(label_rect):
 		return
 	draw_style_box(KingdomTheme.panel_style(Color(KingdomTheme.INK, 0.95), color, 4), label_rect)
-	draw_string(font, label_rect.position + Vector2(6, 17), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, color)
+	draw_string(font, label_rect.position + Vector2(6, 17), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, color)
 
 
 static func _site_caption_rect(center: Vector2, safe: Rect2, label_size: Vector2) -> Rect2:
@@ -163,20 +163,20 @@ func _draw_shrines() -> void:
 		draw_circle(center, 15, Color(KingdomTheme.INK, 0.95))
 		draw_arc(center, 15, 0, TAU, 24, color, 2.0, true)
 		draw_circle(center, 5, color)
-		var title: String = "SHRINE · %d gold a second" % roundi(float(shrine.get("gold_per_second")))
+		var title: String = "Shrine, %d gold a second" % roundi(float(shrine.get("gold_per_second")))
 		if full:
-			title = "SHRINE · %d %s" % [ShrineBonus.GIFT, ShrineBonus.kind_for(0)]
+			title = "Shrine, %d %s" % [ShrineBonus.GIFT, ShrineBonus.kind_for(0)]
 		elif owner == 0:
-			title = "YOUR SHRINE"
+			title = "Your shrine"
 		elif owner == 1:
-			title = "RIVAL SHRINE"
-		var font: Font = KingdomTheme.FONT_MEDIUM
-		var text_size: Vector2 = font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
+			title = "Rival shrine"
+		var font: Font = DeckCard.FACE
+		var text_size: Vector2 = font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13)
 		var label_rect := Rect2(center + Vector2(-text_size.x * 0.5 - 5, 18), text_size + Vector2(10, 6))
 		if (_hud.call("get_world_occlusion_rects") as Array[Rect2]).any(label_rect.intersects):
 			continue  # Half under a button it is only in the way.
 		draw_style_box(KingdomTheme.panel_style(Color(KingdomTheme.INK, 0.9), color, 4), label_rect)
-		draw_string(font, label_rect.position + Vector2(5, 14), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, color)
+		draw_string(font, label_rect.position + Vector2(5, 14), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, color)
 
 
 ## What you would get now, the stock you have least of: its ring closes as it fills, and full it is lit and bobs.

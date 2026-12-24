@@ -24,6 +24,7 @@ func run_cases() -> void:
 	for phone: Array in PHONES:
 		await _turn_to(phone[1], phone[2])
 		await _train_from_below(phone[0])
+		await _under_the_cards(phone[0])
 		await _every_button(phone[0])
 
 
@@ -59,6 +60,30 @@ func _train_from_below(phone: String) -> void:
 	expect(deck.bar_name == &"", "%s: below Train does not close it" % phone)
 	expect(_at_rest(), "%s: somebody marches" % phone)
 	await wait(0.8)
+
+
+## Under the lowest row the ground is the bar's down to the edge, and a moment
+## longer than the bar is open.
+func _under_the_cards(phone: String) -> void:
+	await _pick()
+	for bar: StringName in [&"train", &"build", &"upgrades"]:
+		var points: Array[Vector2] = []
+		deck.open_by_button(bar, false)
+		await wait(0.3)
+		var low: float = 0.0
+		for one: DeckCard in deck.panel(bar).cards.values():
+			low = maxf(low, one.get_global_rect().end.y if one.is_visible_in_tree() else 0.0)
+		for one: DeckCard in deck.panel(bar).cards.values():
+			if one.is_visible_in_tree() and one.get_global_rect().end.y > low - 1.0:
+				points.append(Vector2(one.get_global_rect().get_center().x, (low + get_viewport().get_visible_rect().size.y) * 0.5))
+		expect(not points.is_empty() and points.all(deck.owns_point), "%s: under %s lies the map" % [phone, bar])
+		deck.close_bar()
+		await wait(0.1)
+		for point: Vector2 in points:
+			tap_at(point)
+		await frames(2)
+		expect(_at_rest(), "%s: a tap under %s, just closed, sends the army" % [phone, bar])
+		await wait(0.8)
 
 
 ## Each button at an edge hears a tap out there, and nobody marches.

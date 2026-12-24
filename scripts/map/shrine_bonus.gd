@@ -35,6 +35,7 @@ static func tick(shrine: Node2D, delta: float) -> void:
 		shrine.fill = 0.0
 		shrine.payments += 1
 		shrine.paid_kind = kind_for(shrine.owning_player)
+		shrine.paid_player = shrine.owning_player
 		ResourceManager.add_resource(shrine.owning_player, shrine.paid_kind, GIFT)
 		shrine.paid.emit(shrine.owning_player)
 	elif not was_full:
@@ -107,9 +108,10 @@ static func _restore(saved: Dictionary, _codec: RefCounted, main: Node) -> void:
 	_fill_up(fills, main)
 
 
-static func _snapshot(_slot: int, main: Node) -> Dictionary:
+## What was paid is the lowest stock of who got it: only he is told.
+static func _snapshot(slot: int, main: Node) -> Dictionary:
 	return {"fill": _fills(main), "paid": main.game_map.shrines.map(func(shrine: Node2D) -> int: return shrine.payments),
-		"kind": main.game_map.shrines.map(func(shrine: Node2D) -> int: return KINDS.find(shrine.paid_kind))}
+		"kind": main.game_map.shrines.map(func(shrine: Node2D) -> int: return KINDS.find(shrine.paid_kind) if shrine.paid_player == slot else -1)}
 
 
 ## The shrine's owner is already up to date, and it is the one who was paid.

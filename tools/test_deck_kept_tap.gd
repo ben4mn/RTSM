@@ -26,6 +26,8 @@ func run_cases() -> void:
 	_each_upgrade_has_its_line()
 	await _upgrades_stand_still()
 	await _age_waits()
+	await _age_holds_up_nobody()
+	await _cards_that_come_are_deaf()
 	await _meet_while_they_run()
 	await _place_of_undo()
 	await _place_of_skip()
@@ -307,6 +309,69 @@ func _age_waits() -> void:
 	await wait(0.5)
 	expect(GameManager.get_age_up_state(0).get("building", tc).research_id == "age_2_raiders", "the kept tap started %s" % tc.research_id)
 	deck.close_bar()
+
+
+## The next age waits without an end: what is tapped after it does not wait for it.
+func _age_holds_up_nobody() -> void:
+	tc.clear_research()
+	GameManager.players[0]["age"] = 1
+	_bank(0, 0, 0)
+	await _open(&"upgrades")
+	tap(&"upgrades:age:raiders")
+	await _open(&"train")
+	tap(&"train:villager")
+	expect(card(&"train:villager").kept, "the Villager does not wait: %s" % line())
+	var before: int = _queue(tc)
+	_bank(300, 0, 0)
+	await wait(0.5)
+	expect(_queue(tc) == before + 1 and not card(&"train:villager").kept, "a waiting age holds up the Villager")
+	expect(_orders.is_kept(&"upgrades:age:raiders"), "and waits no longer itself")
+	deck.undo.clear()
+	# An older tap still comes first, but whoever taps again with the money there buys.
+	_bank(0, 0, 0)
+	await wait(0.3)
+	tap(&"train:infantry")
+	tap(&"train:villager")
+	_bank(55, 0, 0)
+	await wait(0.5)
+	expect(card(&"train:villager").kept, "the later one was paid first")
+	before = _queue(tc)
+	tap(&"train:villager")
+	expect(_queue(tc) == before + 1 and not card(&"train:villager").kept, "a second tap with the money there: %s" % line())
+	deck.undo.clear()
+	deck.close_bar()
+
+
+## Age II came while the bar was open: its cards stand where the map was.
+func _cards_that_come_are_deaf() -> void:
+	const CARRY := &"upgrades:carry"
+	GameManager.players[0]["age"] = 1
+	_bank(5000, 5000, 5000)
+	await _open(&"upgrades")
+	await wait(0.3)
+	expect(not card(CARRY).is_visible_in_tree(), "Carry is there in Age I")
+	GameManager.players[0]["age"] = 2
+	main.deck_orders.refresh()
+	await frames(2)
+	var before: Dictionary = ResourceManager.get_all_resources(0)
+	for id: StringName in UpgradeOrders.LINES:
+		tap(id)
+	expect(ResourceManager.get_all_resources(0) == before, "a tap meant for the map bought something: %s" % line())
+	await wait(0.8)
+	tap(CARRY)
+	expect(ResourceManager.get_all_resources(0) != before, "Carry stays deaf: %s" % line())
+	deck.close_bar()
+	# Whoever opens the bar after the age came does not wait.
+	GameManager.players[0]["age"] = 1
+	await _open(&"upgrades")
+	deck.close_bar()
+	GameManager.players[0]["age"] = 2
+	await _open(&"upgrades")
+	before = ResourceManager.get_all_resources(0)
+	tap(&"upgrades:wood")
+	expect(ResourceManager.get_all_resources(0) != before, "a bar that has just opened is deaf: %s" % line())
+	deck.close_bar()
+	deck.undo.clear()
 
 
 func _meet_while_they_run() -> void:

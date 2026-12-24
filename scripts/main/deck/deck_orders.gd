@@ -158,13 +158,12 @@ func _forget(card: StringName) -> void:
 
 
 ## A tap on a card that waits takes it back; true when that is all it did. One
-## whose price has just come is bought by this tap.
+## whose price is there is bought by this tap, whatever waits before it.
 func _takes_back(card: StringName) -> bool:
 	var order: StringName = _deck.order_of(card)
-	var promised: Dictionary = {}
 	for each: KeptTap in _waiting():
 		if each.id == order:
-			if each.is_due(promised):
+			if each.is_due():
 				each.forget()
 				return false
 			if not each.is_same_tap():
@@ -173,8 +172,6 @@ func _takes_back(card: StringName) -> bool:
 			return true
 		if _is_age(each.id) and _is_age(order):
 			each.forget()  # The other plan now.
-		else:
-			each.promise(promised)
 	return false
 
 

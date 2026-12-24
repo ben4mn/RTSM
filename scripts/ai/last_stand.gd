@@ -246,6 +246,9 @@ func _charge(at_site: bool, march: bool = false) -> bool:
 	charging = ai._get_fighting_units()
 	if not march:
 		charging.append_array(_hands(_charge_goal()))
+	if charging.is_empty():
+		phase = Phase.FLAG  # Nobody is left to charge.
+		return false
 	phase = Phase.CHARGE
 	charge_size = charging.size()
 	charge_until = ai._game_time + (MARCH_SECONDS if to_site else CHARGE_SECONDS)

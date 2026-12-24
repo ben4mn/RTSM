@@ -31,6 +31,7 @@ func _run() -> void:
 	main.hud.notice_router = func(text: String, _action: Callable, _while_it_applies: bool) -> void: _said.append(text)
 	_check_filling()
 	_check_lowest()
+	_check_who_is_told(main.game_map.shrines[0])
 	_check_save()
 	_check_client()
 	_check_charge_command()
@@ -141,7 +142,8 @@ func _check_client() -> void:
 	shrines[1].fill = 1.0
 	shrines[0].payments = 3
 	var sent: Dictionary = JSON.parse_string(JSON.stringify(main.ext.build_snapshot(0)))
-	_expect(sent.shrine_bonus == JSON.parse_string(JSON.stringify(main.ext.build_snapshot(1))).shrine_bonus, "both sides are sent the same")
+	var other: Dictionary = JSON.parse_string(JSON.stringify(main.ext.build_snapshot(1)))
+	_expect(sent.shrine_bonus.fill == other.shrine_bonus.fill and sent.shrine_bonus.paid == other.shrine_bonus.paid, "both sides are sent how full they are")
 	for shrine: Node2D in shrines:
 		shrine.fill = 1.0
 		shrine.payments = 0
@@ -165,6 +167,20 @@ func _check_client() -> void:
 	main.ext.apply_snapshot({"shrine_bonus": "x"})
 	main.ext.apply_snapshot({"shrine_bonus": {"fill": 3, "paid": ["x"]}})
 	_expect(is_zero_approx(shrines[0].fill), "a broken packet changes nothing")
+
+
+## A shrine pays the lowest stock: its kind would tell the opponent which that is.
+func _check_who_is_told(shrine: Node2D) -> void:
+	for player: int in 2:
+		ResourceManager._player_resources[player] = {"food": 5000, "wood": 5000, "gold": 0}
+		GameManager.increase_population_cap(player, 5)
+		shrine.fill = 1.0
+		var soldier: UnitBase = _stand(shrine, player)
+		_run_shrine(shrine, 45.0)
+		_expect(shrine.owning_player == player and shrine.fill < 1.0, "fixture: seat %d is paid" % player)
+		_leave([soldier])
+		var kinds: Array = [0, 1].map(func(slot: int) -> int: return main.ext.build_snapshot(slot).shrine_bonus.kind[0])
+		_expect(kinds[player] == ShrineBonus.KINDS.find("gold") and kinds[1 - player] == -1, "seat %d is paid and the seats are told %s" % [player, kinds])
 
 
 func _check_charge_command() -> void:

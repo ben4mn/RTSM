@@ -254,10 +254,6 @@ func _plan_waits() -> void:
 	for other: int in 6:
 		deck.undo.push("other", 1.0, func() -> void: pass)
 	orders._tap_kept(KeptTap.SECONDS + 1.0)
-	expect(orders.is_kept(&"train:villager"), "it lapsed while it stood behind the plan")
-	var plan: KeptTap = orders._kept.pop_front()
-	orders._tap_kept(KeptTap.SECONDS + 1.0)
-	orders._kept.append(plan)
 	expect(not orders.is_kept(&"train:villager") and line() == "Villager no longer waits", "a tap that lapses says %s" % line())
 	expect(orders.is_kept(RAIDERS), "the plan was forgotten")
 	deck.undo.tick(2.0)

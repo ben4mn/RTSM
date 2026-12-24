@@ -50,8 +50,9 @@ var capture_progress: float = 0.0
 ## last announced as its holder.
 var fill: float = 1.0
 var payments: int = 0
-## What it paid last (ShrineBonus.KINDS).
+## What it paid last (ShrineBonus.KINDS), and to whom.
 var paid_kind: String = "wood"
+var paid_player: int = -1
 var last_holder: int = -1
 
 ## Time to hold sacred site for a victory (seconds).

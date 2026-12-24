@@ -23,7 +23,7 @@ var _ready: Callable = Callable()
 var _tapped_at: int = Time.get_ticks_msec()
 
 
-## With `seconds` INF it stays until it is paid or undone.
+## With `seconds` INF, for the next age, it stays until it is paid or undone.
 func _init(deck: ControlDeck, card: StringName, for_title: String, cost: Dictionary, seconds: float = SECONDS, with: Dictionary = {}, ready: Callable = Callable()) -> void:
 	_deck = deck
 	id = card
@@ -72,12 +72,14 @@ func advance(seconds: float, promised: Dictionary = {}) -> StringName:
 	return due
 
 
-func is_due(promised: Dictionary) -> bool:
+func is_due(promised: Dictionary = {}) -> bool:
 	return ResourceManager.can_afford(0, _with(promised)) and (not _ready.is_valid() or _ready.call())
 
 
+## One that waits without an end promises nothing: it would stop all the others.
 func promise(promised: Dictionary) -> void:
-	promised.merge(_with(promised), true)
+	if _left != INF:
+		promised.merge(_with(promised), true)
 
 
 func _with(promised: Dictionary) -> Dictionary:

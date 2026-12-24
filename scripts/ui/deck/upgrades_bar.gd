@@ -52,6 +52,9 @@ func refresh(snapshot: Dictionary) -> void:
 	var only_age: bool = upgrades["lines"].is_empty()
 	_refresh_age(upgrades["age"])
 	for id: StringName in UpgradeOrders.LINES:
+		# In an open bar they come where the map was.
+		if not only_age and not cards[id].visible and cards[AGE].is_settled():
+			cards[id].ignore_presses(ControlDeck.LEAVE_MSEC)
 		cards[id].visible = not only_age
 	for line: Dictionary in upgrades["lines"]:
 		_refresh_line(cards[line["id"]], line)

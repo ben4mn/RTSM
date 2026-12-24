@@ -24,6 +24,7 @@ func run_cases() -> void:
 	await _check_easy()
 	await _check_site_or_town()
 	await _check_rally()
+	await _check_nobody_left()
 	await _check_accept()
 
 
@@ -349,6 +350,23 @@ func _check_rally() -> void:
 		await step(0.5)
 		wait_out(1.5)
 	ai._game_time = 500.0
+
+
+## With nobody left to charge there is no horn: the flag goes up at once.
+func _check_nobody_left() -> void:
+	reset()
+	charges.clear()
+	await clear_soldiers()
+	ai._momentum.restore({})
+	var hands: Array = ai._get_villagers().duplicate()
+	for hand: UnitBase in hands:
+		kill(hand)
+	besiege(12)
+	main._stats[0].units_killed = 20
+	await step(0.5)
+	wait_out(60.0)
+	expect(charges.is_empty(), "a last charge of nobody is announced")
+	expect(stand.phase == stand.Phase.FLAG and stand.is_offered(), "nobody is left and there is no flag: phase %d" % stand.phase)
 
 
 ## Half his Town Center is gone and the Sacred Site he holds needs three more
