@@ -7,7 +7,9 @@ const TYPES: Array[int] = [UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY, 
 ## Up from the feet: a man whose body shows at the bottom edge counts as seen.
 const BODY := Vector2(0, -20)
 const HELP_TAP := " Tap a place or an enemy."
-const HELP_PULL := " Pull up: go there next. Pull down: run."
+const HELP_PULL := " On the map: press a place and pull up. They go there next."
+## While you watch a fight.
+const HELP_RUN := " Press the ground behind them and pull down. They run there."
 ## A free man this near to somebody who is taken belongs to the same group.
 const GROUP_TILES := 8.0
 

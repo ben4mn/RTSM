@@ -258,13 +258,6 @@ const BUILDING_GROUND_ANCHORS: Dictionary = {
 	BuildingData.BuildingType.WATCH_TOWER: Vector2(64, 116),
 }
 
-const DROP_OFF_BADGE_COLORS: Dictionary = {
-	"food": Color("bd8067"),
-	"wood": Color("88a58b"),
-	"gold": Color("c4af77"),
-}
-
-
 func _notification(what: int) -> void:
 	# The local notification is synchronous; the global one is deferred to the
 	# end of the frame, too late for a same-frame visibility query.
@@ -535,8 +528,6 @@ func _draw() -> void:
 		draw_rect(Rect2(_footprint_center.x - bar_w * 0.5, bar_y, bar_w, bar_h), Color(0.2, 0.2, 0.2))
 		draw_rect(Rect2(_footprint_center.x - bar_w * 0.5, bar_y, bar_w * hp_ratio, bar_h), hp_color)
 
-	_draw_drop_off_badges(pixel_w, pixel_h)
-
 	# Only the selected producer shows its own rally flag; without one Meet decides.
 	if is_selected and rally_point_is_custom and state == State.ACTIVE and not trainable_units.is_empty():
 		var rp_local: Vector2 = to_local(rally_point)
@@ -564,42 +555,6 @@ func _draw_ownership_pennant() -> void:
 	_ownership_marker.draw_colored_polygon(flag, flag_color)
 	if player_owner != 0:
 		_ownership_marker.draw_polyline(PackedVector2Array([pole + Vector2(4, -16), pole + Vector2(7, -13), pole + Vector2(10, -15)]), Color("293235"), 1.4)
-
-
-func _draw_drop_off_badges(pixel_w: float, _pixel_h: float) -> void:
-	if drop_off_resources.is_empty():
-		return
-	if building_type == BuildingData.BuildingType.TOWN_CENTER and not is_selected:
-		return
-	var font := ThemeDB.fallback_font
-	if font == null:
-		return
-	var fsize: int = maxi(10, ThemeDB.fallback_font_size - 3)
-	var start_x: float = _footprint_center.x - pixel_w * 0.28
-	var y: float = _visual_top - 21.0
-	var spacing: float = 16.0
-	for i in range(drop_off_resources.size()):
-		var resource_type: String = String(drop_off_resources[i])
-		var x: float = start_x + i * spacing
-		draw_circle(Vector2(x, y), 6.0, Color(0.05, 0.05, 0.05, 0.78))
-		draw_circle(Vector2(x, y), 4.9, DROP_OFF_BADGE_COLORS.get(resource_type, Color(0.62, 0.62, 0.62)))
-		var text: String = "?"
-		match resource_type:
-			"food":
-				text = "F"
-			"wood":
-				text = "W"
-			"gold":
-				text = "G"
-		draw_string(
-			font,
-			Vector2(x - 4.5, y + 3.0),
-			text,
-			HORIZONTAL_ALIGNMENT_CENTER,
-			9.0,
-			fsize,
-			Color(0.95, 0.95, 0.95, 0.98)
-		)
 
 
 func _process(delta: float) -> void:

@@ -37,6 +37,19 @@ func keep_closed(msec: int) -> void:
 	_closed_until = Time.get_ticks_msec() + msec
 
 
+## The card under a point of the screen that takes touches now, or null.
+func card_at(point: Vector2) -> DeckCard:
+	for card: DeckCard in cards.values():
+		if card.is_visible_in_tree() and card.mouse_filter != MOUSE_FILTER_IGNORE and card.get_global_rect().grow(DeckGeometry.GAP * 0.5).has_point(point):
+			return card
+	return null
+
+
+## A finger lies on one of its cards, or one waits for a place on the map.
+func is_in_use() -> bool:
+	return alone != &"" or cards.values().any(func(card: DeckCard) -> bool: return card.is_held())
+
+
 func _has_point(point: Vector2) -> bool:
 	return _touch_rects().any(func(rect: Rect2) -> bool: return rect.has_point(point))
 

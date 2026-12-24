@@ -113,7 +113,7 @@ func _test_age_prices() -> void:
 		main.deck_orders.refresh()
 		expect(card(&"upgrades:age").cost == price, "%d people: the card says %s, not %s" % [limit, card(&"upgrades:age").cost, price])
 		tap(&"upgrades:age")
-		expect(GameManager.get_age_up_state(0).is_empty() and line() == "Age II needs 1 more food", "one food short says %s" % line())
+		expect(GameManager.get_age_up_state(0).is_empty() and line() == "Age II as soon as 1 food is in", "one food short says %s" % line())
 		_bank(int(price["food"]), 0, 0)
 		main.deck_orders.refresh()
 		GameManager.set_paused(true)

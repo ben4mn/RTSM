@@ -643,7 +643,6 @@ func _create_hotkey_panel() -> void:
 		["Space", "Look at the selection"],
 		[".", "Next idle villager"],
 		["R", "Patrol, then click the ground"],
-		["G", "Attack freely or stand ground"],
 		["T", "Stop"],
 		["Del", "Demolish the selected building"],
 		["Ctrl+A", "Select all your units"],

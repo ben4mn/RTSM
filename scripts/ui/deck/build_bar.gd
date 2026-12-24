@@ -65,6 +65,14 @@ static func type_of(id: StringName) -> int:
 	return -1
 
 
+static func id_of(type: int) -> StringName:
+	for line: Array in CARDS:
+		for entry: Array in line:
+			if entry[2] == type:
+				return entry[0]
+	return &""
+
+
 ## The name on its card, the shortest there is.
 static func caption_of(type: int) -> String:
 	for line: Array in CARDS:

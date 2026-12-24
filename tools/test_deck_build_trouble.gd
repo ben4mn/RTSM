@@ -59,7 +59,9 @@ func _just_enough() -> void:
 	tap(&"build:house")
 	tap(&"build:house")
 	expect(_count() == before + 1 and _wood() == 0, "%d Houses for the price of one" % (_count() - before))
-	expect(deck.line_shown() == "House is on its way", "the second tap says: %s" % deck.line_shown())
+	expect(deck.line_shown().contains("House as soon as"), "the second tap says: %s" % deck.line_shown())
+	await _undo()
+	expect(_count() == before + 1, "the first Undo forgets the House that waits")
 	await _undo()
 	expect(_count() == before and _wood() == price, "Undo left %d wood" % _wood())
 

@@ -18,7 +18,9 @@ const SQUAD_CELL := Vector2(54, 50)
 const MINIMAP_SIZE := Vector2(128, 80)
 const UNDO_SIZE := Vector2(114, 48)
 const NOTICE_HEIGHT := 48.0
-const OFFER_SIZE := Vector2(190, 52)
+const OFFER_WIDTH := 170.0
+## Of the row, at most: the notices need the rest.
+const OFFER_SHARE := 0.4
 const BAR_LEFT := 130.0
 const BAR_RIGHT := 132.0
 const BAR_COLUMNS := 7
@@ -33,9 +35,9 @@ const LINE_GAP := 4.0
 
 ## Keys with a Rect2: strip, food, wood, gold, homes, age, sacred, pause,
 ## minimap, undo, notices, pad, pad_back, pad_look, pad_army, pad_train,
-## pad_build, squad, squad_hurt, squad_charge, squad_archer,
-## squad_cavalry, squad_infantry, squad_siege, offer, bar (where one row may
-## go), line (while no bar is open), safe.
+## pad_build, squad, squad_hurt, squad_archer,
+## squad_cavalry, squad_infantry, squad_siege, offer (in the row of the
+## notices), bar (where one row may go), line (while no bar is open), safe.
 ## Also slot (float, the width of a card) and columns (int, cards in one row).
 static func solve(safe: Rect2) -> Dictionary:
 	var left: float = safe.position.x + MARGIN
@@ -63,7 +65,7 @@ static func solve(safe: Rect2) -> Dictionary:
 		["", "pad_back", "pad_look", "pad_army", "pad_train", "pad_build"])
 	geo["pad"] = pad
 	var squad: Rect2 = _grid(geo, Vector2(left, bottom - SQUAD_CELL.y * 3.0 - GAP * 2.0), SQUAD_CELL,
-		["squad_hurt", "squad_charge", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege"])
+		["squad_hurt", "", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege"])
 	geo["squad"] = squad
 
 	# Undo ends the row of the notices, far from the thumbs: it is never hit in
@@ -80,10 +82,9 @@ static func solve(safe: Rect2) -> Dictionary:
 	var notice_right: float = (geo["undo"] as Rect2).position.x - GAP
 	geo["notices"] = Rect2(notice_left, second, notice_right - notice_left, NOTICE_HEIGHT)
 
-	# Beside the right thumb, over the open bars, between the two pads.
-	var offer_right: float = minf(pad.position.x, right - map_width) - GAP
-	var offer_width: float = minf(OFFER_SIZE.x, offer_right - squad.end.x - GAP)
-	geo["offer"] = Rect2(offer_right - offer_width, maxf((geo["notices"] as Rect2).end.y, pad.position.y - OFFER_SIZE.y) + GAP, offer_width, OFFER_SIZE.y)
+	# The first place of that row, away from the battle. The notices stand
+	# beside it while it is there.
+	geo["offer"] = Rect2(notice_left, second, minf(OFFER_WIDTH, (notice_right - notice_left) * OFFER_SHARE), NOTICE_HEIGHT)
 
 	var bar_left: float = safe.position.x + BAR_LEFT
 	var bar_right: float = safe.end.x - BAR_RIGHT

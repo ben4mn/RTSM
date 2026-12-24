@@ -147,13 +147,14 @@ func _test_runner_is_let_go() -> void:
 
 
 func _test_riding_through_is_no_retreat() -> void:
-	var guard: UnitBase = _unit(W, 1, Vector2(40, 0))
-	var rider: UnitBase = _unit(H, 0, Vector2.ZERO)
+	var guard: UnitBase = _unit(W, 0, Vector2(40, 0))
+	# The computer's: a person's soldier runs when he is told to (test_soldier_posts).
+	var rider: UnitBase = _unit(H, 1, Vector2.ZERO)
 	rider.command_attack(guard)
 	rider.command_move(_center + Vector2(300, 0))
 	rider.global_position = _center + Vector2(60, 0)
 	_expect(not rider.is_running_from(guard), "a rider sent through the enemy line does not count as running, not even behind it")
-	var bow: UnitBase = _unit(A, 1, Vector2(-100, -50))
+	var bow: UnitBase = _unit(A, 0, Vector2(-100, -50))
 	rider.global_position = _center
 	rider.command_attack(guard)
 	rider.command_move(_center + Vector2(-190, 0))
@@ -204,6 +205,14 @@ func _chevalier(owner: int, at: Vector2) -> UnitBase:
 	return rider
 
 
+## The player taps `enemy`, and the rider has two looks at the way there.
+func _send(rider: UnitBase, enemy: UnitBase) -> void:
+	UnitBattleSense.send_at([rider], enemy)
+	UnitAbilities.tick(rider, STEP)
+	if not UnitAbilities.is_charging(rider):
+		rider._process(STEP)
+
+
 func _test_charge_needs_a_way() -> void:
 	var rider: UnitBase = _chevalier(0, Vector2(-70, 0))
 	var across: UnitBase = _unit(A, 1, Vector2(70, 0))
@@ -214,10 +223,11 @@ func _test_charge_needs_a_way() -> void:
 				river.append(Vector2i(x, y))
 	for tile: Vector2i in river:
 		_map.pathfinding.set_solid(tile, true)
-	_expect(UnitAbilities.order_charge([rider]).contains("No enemy") and UnitAbilities.can_charge([rider]), "an enemy across the water is refused and the Charge is kept")
+	_send(rider, across)
+	_expect(not UnitAbilities.is_charging(rider) and UnitAbilities.can_charge([rider]), "nobody gallops at an enemy across the water and the Charge is kept")
 	var near: UnitBase = _unit(A, 1, Vector2(-190, 0))
-	_expect(UnitAbilities.order_charge([rider]).is_empty() and rider.attack_target == near, "a farther enemy on this bank is charged instead")
-	_expect(UnitAbilities.order_charge([rider]).is_empty(), "a second tap during the gallop is no refusal")
+	_send(rider, near)
+	_expect(UnitAbilities.is_charging(rider), "a farther enemy on this bank is charged")
 	_expect(across.hp == across.max_hp, "fixture: nobody was hit yet")
 	for tile: Vector2i in river:
 		_map.pathfinding.set_solid(tile, false)
@@ -227,21 +237,25 @@ func _test_charge_during_a_swing() -> void:
 	var rider: UnitBase = _chevalier(0, Vector2.ZERO)
 	var enemy: UnitBase = _unit(A, 1, Vector2(20, 0))
 	enemy.hp = 5000.0
+	rider._ability_ready = false
 	rider.command_attack(enemy)
 	rider._process(STEP)
 	_expect(rider._attack_windup_remaining >= 0.0, "fixture: the swing has started")
 	var rest: float = rider.attack_cooldown
-	_expect(UnitAbilities.order_charge([rider]).is_empty() and is_equal_approx(rider.attack_cooldown, rest), "a Charge during a swing gives no second blow for free")
+	rider._ability_ready = true
+	rider._ability_timer = 0.0
+	UnitAbilities.tick(rider, STEP)
+	_expect(UnitAbilities.is_charging(rider) and is_equal_approx(rider.attack_cooldown, rest), "a Charge during a swing gives no second blow for free")
 
 
 func _test_warriors_stop_a_charge() -> void:
 	var rider: UnitBase = _chevalier(0, Vector2.ZERO)
 	var warrior: UnitBase = _unit(W, 1, Vector2(20, 0))
-	rider.command_attack(warrior)
-	_expect(UnitAbilities.order_charge([rider]) == "Warriors stop a Charge", "only Warriors in reach: the reason is told")
-	_expect(UnitAbilities.can_charge([rider]) and rider.attack_target == warrior, "nothing is spent and he fights on")
+	_send(rider, warrior)
+	_expect(UnitAbilities.can_charge([rider]) and rider.attack_target == warrior, "nothing is spent on a Warrior and he fights")
 	var bow: UnitBase = _unit(A, 1, Vector2(90, 0))
-	_expect(UnitAbilities.order_charge([rider]).is_empty() and rider.attack_target == bow, "he rides past the Warrior at the Archer")
+	_send(rider, bow)
+	_expect(UnitAbilities.is_charging(rider) and rider.attack_target == bow, "he rides past the Warrior at the Archer")
 	# In mid gallop he is sent at the Warrior after all.
 	rider.command_attack(warrior)
 	rider._perform_attack()
@@ -266,7 +280,8 @@ func _test_gallop_past_warriors() -> void:
 			warrior.command_attack(rider)
 		if owner == 0:
 			rider.command_attack(line[0], false, false)
-			_expect(UnitAbilities.order_charge([rider]).is_empty(), "the Archer behind can be charged")
+			_send(rider, bow)
+			_expect(UnitAbilities.is_charging(rider), "the Archer behind can be charged")
 		else:
 			rider.command_attack(bow, false, false)
 		for tick: int in 60:
@@ -283,7 +298,8 @@ func _test_target_dies_in_mid_gallop() -> void:
 	var warrior: UnitBase = _unit(W, 1, Vector2(70, 30))
 	var other: UnitBase = _unit(A, 1, Vector2(115, -20))
 	warrior.command_attack(rider)
-	_expect(UnitAbilities.order_charge([rider]).is_empty() and rider.attack_target == bow, "fixture: he gallops at the nearer Archer")
+	_send(rider, bow)
+	_expect(UnitAbilities.is_charging(rider), "fixture: he gallops at the nearer Archer")
 	for tick: int in 6:
 		_step([rider])
 	bow.current_state = UnitBase.State.DEAD
@@ -464,10 +480,11 @@ func _test_who_does_not_help() -> void:
 	var runner: UnitBase = _unit(W, 0, Vector2(100, 10))
 	runner.command_attack(enemy)
 	runner.command_move(_center + Vector2(0, 10))
+	UnitBattleSense.run(runner)
 	runner.global_position = _center + Vector2(0, 10)
 	for tick: int in 12:
 		runner._process(STEP)
-	_expect(runner.current_state == UnitBase.State.IDLE, "a soldier told to run does not turn back")
+	_expect(runner.current_state == UnitBase.State.IDLE, "a soldier who ran does not go back into his friend's fight")
 	runner.command_stop()
 	runner._process(0.4)
 	runner._process(0.4)

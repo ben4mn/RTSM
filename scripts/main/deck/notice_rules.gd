@@ -14,6 +14,7 @@ const FIGHT := 4
 const AGE := 5
 const OTHER := 6
 
+const THEY_HOLD := "They hold the Sacred Site"
 const QUIET_MSEC := 20000
 ## How long one piece of news is on the screen. The horn sounds about ten
 ## seconds before the army can be seen.
@@ -30,13 +31,13 @@ const TABLE: Array[Array] = [
 	["War horn from the", To.LANE, "", WARNING, "attack"],
 	["* a last charge", To.LANE, "", WARNING, "attack"],
 	# What a fight came to, only from FightReport. A tap looks there.
-	["Fight won: ", To.LANE, "", FIGHT, "army"],
-	["* down, ", To.LANE, "", FIGHT, "army"],
+	["You lost ", To.LANE, "", FIGHT, "army"],
+	["Your Scout fell", To.LANE, "", AGE, "view"],
 	["Rival: ", To.LANE, "", OTHER, "info"],
 	["Sacred claimed", To.LANE, "You hold the Sacred Site", SACRED, "sacred"],
 	["Sacred Site secured", To.LANE, "You hold the Sacred Site", SACRED, "sacred"],
-	["Enemy claimed Sacred", To.LANE, "They hold the Sacred Site", SACRED, "sacred"],
-	["Enemy holds Sacred", To.LANE, "They hold the Sacred Site", SACRED, "sacred"],
+	["Enemy claimed Sacred", To.LANE, THEY_HOLD, SACRED, "sacred"],
+	["Enemy holds Sacred", To.LANE, THEY_HOLD, SACRED, "sacred"],
 	["Sacred Site neutralized", To.LANE, "Nobody holds the Sacred Site", SACRED, "sacred"],
 	["Sacred victory", To.LANE, "You win in a minute", SACRED, "sacred"],
 	["Enemy near Sacred victory", To.LANE, "They win in a minute", SACRED, "sacred"],
@@ -68,7 +69,7 @@ const TABLE: Array[Array] = [
 ]
 
 ## Their second sentence stands small under the first.
-const TWO_LINES: Array[String] = ["Fight won: ", "Rival: ", "Sacred Site opens"]
+const TWO_LINES: Array[String] = ["You lost ", "Rival: ", "Sacred Site opens"]
 
 ## {key, text, note, icon, rank, action, came, shown (msec on the screen so far)}
 var _news: Array[Dictionary] = []
@@ -88,7 +89,7 @@ static func sort(text: String) -> Dictionary:
 		words = plain(text) if words.is_empty() else words.replace("%", text.trim_prefix(pattern).trim_suffix("!").get_slice("…", 0))
 		var note: String = ""
 		if pattern in TWO_LINES:
-			note = words.get_slice(". ", 1).trim_suffix(".") if ". " in words else ""
+			note = words.split(". ", true, 1)[1].trim_suffix(".") if ". " in words else ""
 			words = words.get_slice(". ", 0).trim_suffix(".")
 		return {"to": row[1], "text": words, "note": note, "rank": row[3] if row.size() > 3 else OTHER, "icon": row[4] if row.size() > 4 else ""}
 	return {"to": To.LINE, "text": plain(text), "note": "", "rank": OTHER, "icon": ""}
