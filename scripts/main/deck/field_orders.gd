@@ -141,6 +141,11 @@ func _fights() -> Array:
 		.map(func(front: Dictionary) -> Vector2: return front["position"])
 
 
+## Somebody strikes your villagers or buildings, or walks through your town.
+func is_raided() -> bool:
+	return not _hits.is_empty()
+
+
 func tick() -> void:
 	var now: int = Time.get_ticks_msec()
 	# A pause, or a phone that slept, is not time to read a notice.

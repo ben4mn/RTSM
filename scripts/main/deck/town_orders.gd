@@ -74,7 +74,9 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	elif _needed == "" or _dry.has(_needed):
 		_needed = _scarcest()
 	# Most find work by themselves before anybody has to tell of them.
-	if idle > 0 and GameManager.game_time - _idle_since >= IDLE_SECONDS and _sent < HINT_MOVES and snapshot["selection"]["count"] == 0 and deck.bar_name == &"":
+	# Nobody is called into the fields while enemies are there.
+	if idle > 0 and GameManager.game_time - _idle_since >= IDLE_SECONDS and _sent < HINT_MOVES and snapshot["selection"]["count"] == 0 and deck.bar_name == &"" \
+			and not (orders.handlers[&"field"] as FieldOrders).is_raided():
 		hint = "%d idle. Tap Build, then Camp." % idle if _ending.size() == WorkerMoves.JOBS.size() \
 			else "1 villager idle. Tap %s to send one." % _needed.capitalize() if idle == 1 else "%d villagers idle. Tap %s to send all." % [idle, _needed.capitalize()]
 	snapshot["town"] = {"short": short, "dry": _dry, "needed": _needed, "homes": _homes(snapshot), "hint": hint,
