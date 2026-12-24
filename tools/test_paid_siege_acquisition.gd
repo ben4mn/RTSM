@@ -48,6 +48,8 @@ func _run() -> void:
 	for player_id: int in [0, 1]:
 		_rm.call("initialize_player", player_id, {"food": 10000, "wood": 10000, "gold": 10000})
 	_expect(_gm.call("try_advance_age", 0) and _gm.call("try_advance_age", 0), "paid Castle unlock is real")
+	# Besiegers pay half.
+	(_gm.get("researched_upgrades") as Dictionary)[0].erase("plan_besiegers")
 	var buildings: Array = _main.get("_player_buildings")
 	var home: Node2D = buildings[0][0] as Node2D
 	var target: Node2D = buildings[1][0] as Node2D

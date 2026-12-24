@@ -91,7 +91,7 @@ func _nobody_buys_one() -> void:
 	ResourceManager.initialize_player(0, {"food": 2000, "wood": 2000, "gold": 2000})
 	check(GameManager.try_advance_age(0), "the second age")
 	check(not BuildingData.is_for_sale(POST) and POST not in BuildingData.get_buildings_for_age(3), "the list of buildings leaves it out")
-	check(BuildBar.CARDS.all(func(line: Array) -> bool: return line.all(func(entry: Array) -> bool: return entry[2] != POST)), "no Build card sells it")
+	check(BuildBar.CARDS.all(func(entry: Array) -> bool: return entry[2] != POST), "no Build card sells it")
 	for type: int in BuildingData.BUILDINGS:
 		check(UnitData.UnitType.TRADER not in BuildingData.BUILDINGS[type]["can_train"], "nobody trains Traders: %d" % type)
 	var center: Vector2i = main.game_map.map_generator.get_expansion_pocket_centers()[0]
