@@ -163,13 +163,11 @@ func _wide_x() -> void:
 	expect(x.caption == "3 picked" and x.size.x > card(&"army:all").size.x * 1.9, "X does not say whom it lets go of: %s" % x.caption)
 	expect(x.size.y <= card(&"army:all").size.y, "X is higher than a button")
 	tap(&"pad:train")
-	expect(x.caption == "Close", "X over a bar says %s" % x.caption)
+	expect(x.caption == "3 picked", "X over a bar in peace says %s" % x.caption)
 	tap(&"pad:back")
-	expect(deck.bar_name == &"" and _sel.selected.size() == 3, "the first tap closes the bar")
-	tap(&"pad:back")
-	expect(_sel.selected.is_empty(), "the second tap at once does not let go")
+	expect(deck.bar_name == &"" and _sel.selected.is_empty(), "one tap in peace does not close the bar and let go")
 	tap_at(center(&"pad:back"))
-	expect(_idle(men), "a third tap on X became an order")
+	expect(_idle(men), "a second tap on X became an order")
 	remove(men)
 
 

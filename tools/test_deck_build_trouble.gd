@@ -85,7 +85,6 @@ func _undo_down_to_nothing() -> void:
 func _money_gone_in_the_air() -> void:
 	_bank(1000)
 	var before: int = _count()
-	back_in(&"build")
 	await drag(center(&"build:barracks"), Vector2(330, 170))
 	_bank(10)
 	touch(0, Vector2(330, 170), false)
@@ -161,7 +160,6 @@ func _fresh_words() -> void:
 func _scroll_under_the_strip() -> void:
 	await look_at_place(tc.global_position)
 	var spot: Vector2 = (deck.geometry["wood"] as Rect2).get_center()
-	back_in(&"build")
 	await drag(center(&"build:house"), Vector2(330, 170))
 	await wait(0.2)
 	var camera: Vector2 = map.camera.position
