@@ -124,7 +124,7 @@ func _run() -> void:
 		_fail("summary winner mismatch: %s" % summary.get("winner_id", "missing"))
 	if str(summary.get("victory_reason", "")) != expected_reason:
 		_fail("summary reason mismatch: %s" % summary.get("victory_reason", "missing"))
-	var result_label: Label = game_over.get_node("GameOverPanel/Margin/VBox/ResultLabel")
+	var result_label: Label = game_over.result_label
 	if result_label.text != expected_result:
 		_fail("result label mismatch: %s" % result_label.text)
 	if int(game_manager.get("current_state")) != GAME_STATE_GAME_OVER:
