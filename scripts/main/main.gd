@@ -2122,7 +2122,15 @@ func _get_initial_camera_focus(player_spawn: Vector2, safe_area: Rect2 = Rect2()
 		if is_instance_valid(_player_town_center):
 			subjects = subjects.merge(_get_camera_subject_bounds(_player_town_center))
 			landmarks.append(_player_town_center)
-		var food: Node2D = game_map.get_nearest_resource_node("food", player_spawn, 0)
+		# A new match shows its first soldiers, clear of the buttons. The flock is beside them.
+		var guards: Array[Node2D] = []
+		if GameManager.game_time < 1.0:
+			for candidate: Variant in _player_units[0]:
+				if _is_live_owned_fighter(candidate) and player_spawn.distance_to(candidate.global_position) <= 256.0:
+					guards.append(candidate)
+					subjects = subjects.merge(_get_camera_subject_bounds(candidate))
+			landmarks.append_array(guards)
+		var food: Node2D = game_map.get_nearest_resource_node("food", player_spawn, 0) if guards.is_empty() else null
 		# After berries deplete, a remote owned Farm can be the only known food.
 		# Home should still locate the base rather than span the explored map.
 		if food != null and player_spawn.distance_to(food.global_position) <= 512.0:

@@ -7,9 +7,8 @@ extends RefCounted
 
 const HOUSE: Vector2i = Vector2i(-6, 0)
 const BARRACKS: Vector2i = Vector2i(4, -6)
-## Three men stand on the way to the nearest shrine: there is one up the map and one along it.
-const GUARDS_UP: Array[Vector2i] = [Vector2i(0, -6), Vector2i(1, -7), Vector2i(2, -6)]
-const GUARDS_ALONG: Array[Vector2i] = [Vector2i(9, 0), Vector2i(10, 1), Vector2i(9, 2)]
+## The first three men stand beside the Town Center, where the first picture shows them.
+const GUARDS: Array[Vector2i] = [Vector2i(5, 0), Vector2i(7, 1), Vector2i(6, 2)]
 ## Two ways to the shrines that differ by less than this are equally long.
 const SAME_WAY: float = 96.0
 
@@ -24,10 +23,8 @@ static func set_up(main: Node, player_id: int, spawn: Vector2i) -> void:
 	var villagers: Array = []
 	for offset: Vector2i in main.game_map.map_generator.get_starting_villager_offsets(player_id).slice(0, UnitData.get_starting_villager_count()):
 		villagers.append(_place(main, UnitData.UnitType.VILLAGER, player_id, spawn + offset, taken))
-	var shrine: Node2D = null if SkirmishData.town_only else nearest_shrine(main.game_map)
-	if shrine != null:
-		var way: Vector2i = turned(main.game_map.world_to_tile(shrine.global_position) - spawn, spawn)
-		for offset: Vector2i in GUARDS_UP if absi(way.y) > absi(way.x) else GUARDS_ALONG:
+	if not SkirmishData.town_only:
+		for offset: Vector2i in GUARDS:
 			_place(main, UnitData.UnitType.INFANTRY, player_id, spawn + turned(offset, spawn), taken)
 	var scout_start: Dictionary = main._resolve_production_egress(town_center, taken)
 	if bool(scout_start.get("valid", false)):

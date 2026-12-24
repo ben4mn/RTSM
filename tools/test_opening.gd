@@ -90,15 +90,24 @@ func _check_towns(main: Node, label: String) -> void:
 				work[kind] = int(work.get(kind, 0)) + 1
 		_expect(units == {UnitData.UnitType.VILLAGER: UnitData.STARTING_VILLAGERS, UnitData.UnitType.INFANTRY: 3, UnitData.UnitType.SCOUT: 1}, town + ": who stands there: %s" % units)
 		_expect(int(work.get("wood", 0)) == SkirmishData.STARTING_WOODCUTTERS and int(work.get("food", 0)) == UnitData.STARTING_VILLAGERS - SkirmishData.STARTING_WOODCUTTERS, town + ": who works on what: %s" % work)
-		var shrine: Node2D = Opening.nearest_shrine(map)
-		var men: Array = main._player_units[player_id].filter(func(unit: UnitBase) -> bool: return unit.unit_type == UnitData.UnitType.INFANTRY)
-		var home: Vector2 = main._player_buildings[player_id][0].global_position
-		_expect(men.all(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(shrine.global_position) < home.distance_to(shrine.global_position)), town + ": the men stand on the side of the shrine")
+		if player_id == 0:
+			_check_first_picture(main, town)
 	layouts[0].sort()
 	layouts[1].sort()
 	_expect(layouts[0] == layouts[1], label + ": the towns are reflections: %s" % [layouts])
 	for sheep: Node2D in WildlifeDirector.of(map).nodes:
 		_expect(not occupied.has(map.world_to_tile(sheep.global_position)), label + ": no animal stands in a building")
+
+
+## The Town Center and the three men, with no button over any of them.
+func _check_first_picture(main: Node, label: String) -> void:
+	var screen: Transform2D = main.get_viewport().get_canvas_transform()
+	var buttons: Array[Rect2] = main.hud.get_world_occlusion_rects()
+	for unit: UnitBase in main._player_units[0]:
+		if unit.unit_type == UnitData.UnitType.INFANTRY:
+			var seen: Rect2 = screen * unit.get_visual_bounds()
+			_expect(main.get_viewport().get_visible_rect().encloses(seen), label + ": a first soldier is outside the first picture: %s" % seen)
+			_expect(not buttons.any(func(button: Rect2) -> bool: return button.intersects(seen)), label + ": a button hides a first soldier")
 
 
 ## The guided first match does not ask for what stands already.
