@@ -310,8 +310,8 @@ func research(id: String) -> void:
 		deck.say("%s needs a %s" % [title, DeckWords.building(type)])
 		return
 	var missing: Dictionary = ResourceManager.get_missing_resources(PLAYER, definition["cost"])
-	if not missing.is_empty() or not _has_free_maker(type):
-		orders.keep_tap(StringName("upgrades:" + id), title, definition["cost"], soonest + KeptTap.SECONDS, {}, _has_free_maker.bind(type))
+	if not missing.is_empty() or _seconds_to_maker(type) > 0.0:
+		orders.keep_tap(StringName("upgrades:" + id), title, definition["cost"], KeptTap.SECONDS, {}, _seconds_to_maker.bind(type))
 		if missing.is_empty() and orders.is_kept(StringName("upgrades:" + id)):
 			deck.say("%s is next, in %d s" % [title, maxi(1, ceili(soonest))])
 		return
@@ -323,11 +323,13 @@ func research(id: String) -> void:
 	note_bought(title, id)
 
 
-## Online one that was just asked for has its building already.
-func _has_free_maker(type: int) -> bool:
+## Until one of these buildings is free, INF without one. Online one that was just
+## asked for has its building already.
+func _seconds_to_maker(type: int) -> float:
+	var left: float = _survey().get(type, {"left": INF})["left"]
 	if _asked.keys().any(func(id: String) -> bool: return int(TechData.get_research_definition(id).get("building_type", BuildingData.BuildingType.TOWN_CENTER)) == type):
-		return false
-	return _survey().get(type, {"left": INF})["left"] <= 0.0
+		return maxf(left, 1.0)
+	return left
 
 
 ## Full refund, only while the building really works on it.

@@ -12,8 +12,7 @@ func run_cases() -> void:
 	case_name = "deck_kept_tap"
 	map.fog_of_war.reveal_all()
 	_orders = main.deck_orders
-	for worker: Villager in own_villagers():
-		worker.command_stop()
+	_rest()
 	await _warrior_waits()
 	await _each_tap_counts()
 	await _one_more_while_one_comes()
@@ -32,11 +31,22 @@ func run_cases() -> void:
 	await _age_waits()
 	await _age_holds_up_nobody()
 	await _spending_delays_the_age()
+	await _waits_for_its_own_price_only()
+	await _waits_while_its_building_is_busy()
+	await _its_building_falls()
+	await _one_in_the_middle_goes()
 	await _waiting_place_is_seen()
 	await _cards_that_come_are_deaf()
 	await _meet_while_they_run()
 	await _place_of_undo()
 	await _place_of_skip()
+	await _a_save_leaves_them_out()
+
+
+## Nobody brings anything: the stocks are what the test says.
+func _rest() -> void:
+	for worker: Villager in own_villagers():
+		worker.command_stop()
 
 
 func _bank(food: int, wood: int, gold: int) -> void:
@@ -276,6 +286,20 @@ func _forgotten() -> void:
 	expect(kept.advance(KeptTap.SECONDS * 2.0, {"food": 60}) == &"" and kept.id != &"", "its time runs while it waits behind another")
 	expect(kept.advance(KeptTap.SECONDS - 1.0) == &"" and kept.id != &"", "forgotten too soon")
 	expect(kept.advance(2.0) == &"" and kept.id == &"" and deck.undo.size() == 0, "never forgotten")
+	# A Town Center whose builder is still walking.
+	var way: Array = [INF]
+	var far := KeptTap.new(deck, &"build:town_center", "Town Center", {"wood": 400}, 120.0, {}, func() -> float: return way[0])
+	var promised: Dictionary = {}
+	expect(far.advance(119.0, promised) == &"" and far.id != &"" and promised.is_empty(), "on the way it holds back %s" % promised)
+	way[0] = 0.0
+	expect(far.advance(5.0, promised) == &"" and line() == "Town Center: 400 more wood" and promised == {"wood": 400}, "he is there: %s, %s" % [line(), promised])
+	far.advance(KeptTap.SECONDS - 1.0)
+	expect(far.id != &"", "it has not its full time for the price")
+	far.advance(2.0)
+	expect(far.id == &"", "it waits for its price without an end")
+	far = KeptTap.new(deck, &"build:town_center", "Town Center", {"wood": 400}, 120.0, {}, func() -> float: return INF)
+	far.advance(121.0)
+	expect(far.id == &"" and deck.undo.size() == 0, "a builder who never arrives waits without an end")
 
 
 func _own_bar_of_a_building() -> void:
@@ -499,7 +523,7 @@ func _age_holds_up_nobody() -> void:
 	# An older tap still comes first, but whoever taps again with the money there buys.
 	_bank(0, 0, 0)
 	await wait(0.3)
-	# What the villagers brought meanwhile would buy it at once.
+	_rest()
 	_bank(0, 0, 0)
 	tap(&"train:infantry")
 	tap(&"train:villager")
@@ -511,6 +535,181 @@ func _age_holds_up_nobody() -> void:
 	expect(_queue(tc) == before + 1 and card(&"train:villager").kept, "a second tap with the money there: %s" % line())
 	deck.undo.clear()
 	deck.close_bar()
+
+
+## Age II, a Barracks and a Smithy that has done nothing yet.
+func _ready_smithy() -> BuildingBase:
+	GameManager.players[0]["age"] = 2
+	GameManager.players[0]["population_cap"] = 60
+	GameManager.researched_upgrades[0] = []
+	for kind: int in [B.BARRACKS, B.BLACKSMITH]:
+		if _own(kind).is_empty():
+			_stand(kind)
+	for building: BuildingBase in _own(B.BLACKSMITH) + [tc]:
+		building.clear_research()
+	while _queue(tc) > 0:
+		main._on_cancel_queue_requested(tc, 0)
+	deck.undo.clear()
+	_rest()
+	_bank(0, 0, 0)
+	return _own(B.BLACKSMITH)[0]
+
+
+## Attack lacks gold. Whoever costs none waits for the food and wood alone.
+func _waits_for_its_own_price_only() -> void:
+	_ready_smithy()
+	_bank(40, 0, 0)
+	await _open(&"upgrades")
+	tap(&"upgrades:attack")
+	await _open(&"train")
+	tap(&"train:infantry")
+	tap(&"train:villager")
+	expect(line() == "Villager: 160 more food", "behind Attack and a Warrior: %s" % line())
+	var before: int = _queue(tc)
+	_bank(210, 0, 0)
+	await wait(0.5)
+	expect(_queue(tc) == before + 1 and _orders.is_kept(&"upgrades:forging") and _orders.is_kept(&"train:infantry"), "the food is there and the Villager waits for gold or wood: %s, queue %d, %s wait" % [ResourceManager.get_all_resources(0), _queue(tc) - before, _orders._waiting().map(func(each: KeptTap) -> StringName: return each.id)])
+	_bank(0, 0, 0)
+	await _open(&"build")
+	tap(&"build:house")
+	expect(card(&"build:house").kept and not "gold" in line() and not "food" in line(), "a House behind them: %s" % line())
+	deck.undo.clear()
+	# Hire costs gold alone, a Warrior none.
+	await _open(&"train")
+	tap(&"train:infantry")
+	tap(&"train:hire")
+	expect(card(&"train:hire").kept, "Hire does not wait: %s" % line())
+	_bank(0, 0, main.hire.price(0))
+	await wait(0.5)
+	expect(not _orders.is_kept(&"train:hire") and main.hire.state()["coming"].size() == 1, "Hire waits for a Warrior's food")
+	deck.undo.clear()
+	var kept := KeptTap.new(deck, &"train:villager", "Villager", {"food": 60})
+	kept.lower({"food": 50, "wood": 0, "gold": 0})
+	_bank(50, 0, 0)
+	expect(kept.lacks({"wood": 20, "gold": 50}).is_empty(), "a lower price waits for %s" % kept.lacks({"wood": 20, "gold": 50}))
+	deck.undo.clear()
+	deck.close_bar()
+
+
+## Attack and Armor tapped without money: while the Smithy works on Attack, the
+## time of Armor stands still and its price is anyone's. Then it waits like others.
+func _waits_while_its_building_is_busy() -> void:
+	const ARMOR := &"upgrades:scale_mail"
+	var smithy: BuildingBase = _ready_smithy()
+	await _open(&"upgrades")
+	tap(&"upgrades:attack")
+	tap(&"upgrades:armor")
+	Engine.time_scale = 1.0  # Attack must not be done before the test says so.
+	_bank(100, 0, 50)
+	await wait(0.5)
+	expect(smithy.research_id == "forging" and _orders.is_kept(ARMOR), "the Smithy works on '%s'" % smithy.research_id)
+	_orders._tap_kept(KeptTap.SECONDS + 5.0)
+	expect(_orders.is_kept(ARMOR), "Armor gives up while the Smithy is busy: %s" % line())
+	await _open(&"train")
+	_bank(40, 0, 0)
+	var before: int = _queue(tc)
+	tap(&"train:villager")
+	expect(line() == "Villager: 10 more food", "Armor cannot use the food yet: %s" % line())
+	_bank(60, 0, 0)
+	await wait(0.5)
+	expect(_queue(tc) == before + 1, "the Villager waits behind a busy Smithy")
+	_bank(0, 0, 0)
+	smithy.advance_research(200.0)
+	await wait(0.5)
+	expect(line().ends_with(": 100 more food and 50 more gold") and _orders.is_kept(ARMOR), "the Smithy is free, the money gone: %s" % line())
+	_orders._tap_kept(KeptTap.SECONDS - 2.0)
+	expect(_orders.is_kept(ARMOR), "Armor has not its full time")
+	# Now it is the older one again.
+	tap(&"train:villager")
+	_bank(90, 0, 50)
+	await wait(0.5)
+	expect(_orders.is_kept(&"train:villager"), "the later one took the food of Armor")
+	_bank(110, 0, 50)
+	await wait(0.5)
+	expect(smithy.research_id == "scale_mail", "its price came and the Smithy works on '%s'" % smithy.research_id)
+	Engine.time_scale = speed
+	deck.undo.clear()
+	deck.close_bar()
+
+
+## Nothing is paid for a building that is gone, and the tap ends after its time.
+func _its_building_falls() -> void:
+	const ARMOR := &"upgrades:scale_mail"
+	var smithy: BuildingBase = _ready_smithy()
+	_bank(100, 0, 50)
+	await _open(&"upgrades")
+	tap(&"upgrades:attack")
+	await wait(0.3)
+	tap(&"upgrades:armor")
+	expect(smithy.research_id == "forging" and _orders.is_kept(ARMOR), "Armor does not wait: %s" % line())
+	main._player_buildings[0].erase(smithy)
+	smithy.free()
+	_bank(500, 0, 500)
+	await wait(0.5)
+	expect(_orders.is_kept(ARMOR) and ResourceManager.get_resource(0, "gold") == 500, "paid without a Smithy")
+	_orders._tap_kept(KeptTap.SECONDS)
+	expect(not _orders.is_kept(ARMOR) and line().ends_with(" no longer waits"), "it waits for a Smithy that is gone: %s" % line())
+	deck.undo.clear()
+	deck.close_bar()
+
+
+## Three wait. The second is taken back on its card: the third moves up, and a
+## fourth has room.
+func _one_in_the_middle_goes() -> void:
+	const ARMOR := &"upgrades:scale_mail"
+	var smithy: BuildingBase = _ready_smithy()
+	_bank(100, 0, 50)
+	await _open(&"upgrades")
+	tap(&"upgrades:attack")
+	await wait(0.3)
+	tap(&"upgrades:armor")
+	tap(&"upgrades:warriors")
+	await _open(&"train")
+	tap(&"train:villager")
+	tap(&"train:villager")
+	expect(card(&"train:villager").waits == 1 and "wait already" in line(), "a busy Smithy leaves room for a fourth: %s" % line())
+	await _open(&"upgrades")
+	await wait(0.6)
+	tap(&"upgrades:warriors")
+	expect(not card(&"upgrades:warriors").kept and card(&"upgrades:armor").kept, "the second tap takes back the wrong one")
+	await _open(&"train")
+	var before: int = _queue(tc)
+	_bank(60, 0, 0)
+	await wait(0.5)
+	expect(_queue(tc) == before + 1 and _orders.is_kept(ARMOR), "the third does not move up: %s" % line())
+	await wait(0.5)
+	tap(&"undo:last")  # The Villager.
+	await wait(0.5)
+	tap(&"undo:last")
+	await wait(0.3)
+	expect(not _orders.is_kept(ARMOR), "Undo leaves Armor: %s" % undo_label())
+	smithy.clear_research()
+	deck.undo.clear()
+	deck.close_bar()
+
+
+## A save knows nothing of them: no price is gone and no shadow left.
+func _a_save_leaves_them_out() -> void:
+	var smithy: BuildingBase = _ready_smithy()
+	_bank(100, 0, 50)
+	await _open(&"upgrades")
+	tap(&"upgrades:attack")
+	await wait(0.3)
+	tap(&"upgrades:armor")
+	await _open(&"train")
+	tap(&"train:villager")
+	expect(smithy.research_id == "forging" and _orders._waiting().size() == 2, "%d wait" % _orders._waiting().size())
+	_bank(30, 40, 20)
+	await save_and_reload()
+	_orders = main.deck_orders
+	_rest()
+	_orders.refresh()
+	expect(_orders._waiting().is_empty() and undo_label() == "", "after a load wait %d, Undo %s" % [_orders._waiting().size(), undo_label()])
+	expect(ResourceManager.get_resource(0, "food") >= 30 and GameManager.find_researching_building(0, "forging") != null, "the load lost something: %s" % ResourceManager.get_all_resources(0))
+	_bank(1000, 1000, 1000)
+	var before: int = _queue(tc)
+	await wait(0.5)
+	expect(_queue(tc) == before, "a tap from before the save was carried out")
 
 
 ## Age II came while the bar was open: its cards stand where the map was.
