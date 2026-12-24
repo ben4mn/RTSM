@@ -3186,6 +3186,10 @@ func _ending_scene(winner_id: int) -> Dictionary:
 		scene.fallen = _fallen_town_center if is_instance_valid(_fallen_town_center) else _match_story.find_town_center(loser_id)
 		scene.place = scene.fallen.global_position if scene.fallen != null else _match_story.town_center_places[loser_id]
 		scene.line = "The %s Town Center has fallen" % rival.trim_suffix("s") if victory else "Your Town Center has fallen"
+	elif _victory_reason.ends_with(" surrendered"):
+		# The white flag was accepted: his town falls all the same.
+		scene.fallen = _match_story.find_town_center(1 - winner_id)
+		scene.place = scene.fallen.global_position if scene.fallen != null else Vector2.INF
 	elif _victory_reason == "Surrender":
 		scene.line = "The %s surrendered" % rival if victory else "You surrendered"
 	return scene

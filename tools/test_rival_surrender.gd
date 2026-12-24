@@ -392,4 +392,7 @@ func _check_accept() -> void:
 	tap(&"field:accept")
 	expect(GameManager.current_state == GameManager.GameState.GAME_OVER and GameManager.players[1].is_defeated, "Accept wins the match")
 	expect(main._victory_reason == "The Wolf surrendered", "and says how")
+	var ending: Node = main.get_node("MatchEnding")
+	var town: BuildingBase = main._match_story.find_town_center(1)
+	expect(town != null and ending._fallen == town and ending._place == town.global_position and not ending.done, "his Town Center falls before the result comes")
 	expect(main.match_summary_diagnostics.rival == "Wolf", "and the results name the rival")

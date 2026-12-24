@@ -335,6 +335,8 @@ const APPROACH_BLOCKED_SECONDS: float = 0.25
 const APPROACH_GIVE_UP_SECONDS: float = 1.0
 ## A bow this far short of its target shoots at others while it walks.
 const SHOT_ON_THE_WAY_DISTANCE: float = 16.0
+## A wall is struck from this much farther than a man, in world units.
+const WALL_REACH: float = 24.0
 ## Soldiers pick their place at a wall this close to it: short routes, and an
 ## army arriving one by one spreads the work by itself.
 const WALL_PLACE_DISTANCE: float = 96.0
@@ -1375,7 +1377,7 @@ func _process_attacking_building(delta: float) -> void:
 	if not _is_valid_building_target(attack_building_target):
 		_leave_target()
 		return
-	var reach: float = attack_range + 24.0
+	var reach: float = attack_range + WALL_REACH
 	var dist: float = _get_building_attack_distance(attack_building_target)
 	if dist > reach and _should_abandon_auto_chase(attack_building_target, delta):
 		_abandon_auto_chase()
@@ -1566,7 +1568,7 @@ func _release_wall_place() -> void:
 func _navigate_toward_building_target(building: BuildingBase, delta: float) -> int:
 	var game_map := _get_navigation_map()
 	if game_map == null or not game_map.has_method("get_building_work_world_path"):
-		return _navigate_toward(building.global_position, attack_range + 24.0, delta, true, false)
+		return _navigate_toward(building.global_position, attack_range + WALL_REACH, delta, true, false)
 	# The building anchor is a corner of the solid footprint. As with workers,
 	# military approach a reachable perimeter, including the opposite edge.
 	if not path.is_empty() and path_index < path.size():
@@ -1576,7 +1578,7 @@ func _navigate_toward_building_target(building: BuildingBase, delta: float) -> i
 	if not _navigation_active:
 		if _navigation_repath_cooldown > 0.0:
 			return NavigationResult.MOVING
-		var route: PackedVector2Array = game_map.call("get_building_work_world_path", global_position, building.global_position, building.footprint, attack_range + 24.0)
+		var route: PackedVector2Array = game_map.call("get_building_work_world_path", global_position, building.global_position, building.footprint, attack_range + WALL_REACH)
 		_navigation_repath_cooldown = NAVIGATION_REPATH_INTERVAL
 		if route.is_empty():
 			_navigation_failed_repaths += 1
@@ -1614,7 +1616,7 @@ func _try_auto_attack() -> void:
 	search_radius = _get_auto_unit_acquisition_radius(search_radius)
 	# Who has a next order fights people on the way, not walls. Neither does
 	# who ran here.
-	var building_radius: float = 0.0 if NextOrders.waits(self) or _ran_here else maxf(search_radius * 0.5, attack_range + 24.0)
+	var building_radius: float = 0.0 if NextOrders.waits(self) or _ran_here else maxf(search_radius * 0.5, attack_range + WALL_REACH)
 	var buildings_first: bool = bool(UnitData.UNITS.get(unit_type, {}).get("auto_target_buildings_first", false))
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	var target: Node2D = UnitAutoTargeting.find_target(self, search_radius, building_radius, buildings_first, _who_to_follow())
@@ -1813,7 +1815,7 @@ func _advance_attack_windup(delta: float) -> void:
 	_end_attack_windup()
 	if building_target:
 		var building := target as BuildingBase
-		if _get_building_attack_distance(building) > attack_range + 28.0:
+		if _get_building_attack_distance(building) > attack_range + WALL_REACH + 4.0:
 			return
 		Combat.deal_damage_to_building(self, building)
 		if BattleFX.get_fx() != null:

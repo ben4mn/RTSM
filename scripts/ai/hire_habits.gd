@@ -6,8 +6,8 @@ extends RefCounted
 ## With fewer soldiers than this it has no army.
 const ARMY_LOST := 4
 ## The most it pays in need, and the most it pays with gold to spare.
-const PRICE_IN_NEED := 180
-const PRICE_TO_SPARE := 140
+const PRICE_IN_NEED := Hire.BASE_PRICE + 3 * Hire.PRICE_STEP
+const PRICE_TO_SPARE := Hire.BASE_PRICE + Hire.PRICE_STEP
 ## Gold that stays in the bank besides what is planned.
 const SPARE_GOLD := 60
 

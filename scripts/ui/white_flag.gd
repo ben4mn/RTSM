@@ -39,7 +39,7 @@ func _on_last_charge() -> void:
 	if stand.to_site and not stand.charged:
 		main.hud.show_notification("%s %s on the Sacred Site" % [_name(), "marches" if one else "march"], KingdomTheme.RUST, 6.0, main._on_sacred_site_pressed)
 	else:
-		main.hud.show_notification("%s with everything %s" % [_name() + (" comes" if one else " come"), "he has" if one else "they have"], KingdomTheme.RUST, 6.0, main._on_sacred_site_pressed if stand.to_site else Callable())
+		main.hud.show_notification("%s last charge. Everything %s" % [_name() + "'s" if one else "Their", "he has" if one else "they have"], KingdomTheme.RUST, 6.0, main._on_sacred_site_pressed if stand.to_site else Callable())
 
 
 func _on_answer(kind: int, against: int) -> void:

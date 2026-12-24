@@ -303,7 +303,7 @@ static func _strikes(enemy: UnitBase, owner: int) -> bool:
 	if is_instance_valid(enemy.attack_target):
 		return enemy.attack_target.player_owner == owner and _is_fighting(enemy)
 	var building: BuildingBase = enemy.attack_building_target
-	return is_instance_valid(building) and building.player_owner == owner and enemy._get_building_attack_distance(building) <= enemy.attack_range + 8.0
+	return is_instance_valid(building) and building.player_owner == owner and enemy._get_building_attack_distance(building) <= enemy.attack_range + UnitBase.WALL_REACH + 4.0
 
 
 ## The one `enemy` strikes is a soldier who fights, and not one who ran.

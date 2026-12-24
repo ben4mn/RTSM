@@ -35,7 +35,7 @@ const LAST_WORD := "last word"
 ## The first row that fits counts. A text without a row goes to the line.
 const TABLE: Array[Array] = [
 	["War horn from the", To.LANE, "", WARNING, "attack"],
-	["* a last charge", To.LANE, "", WARNING, "attack"],
+	["* last charge", To.LANE, "", WARNING, "attack"],
 	["* on the Sacred Site", To.LANE, "", WARNING, "sacred"],
 	# What a fight came to, only from FightReport. A tap looks there.
 	["You lost ", To.LANE, "", FIGHT, "army"],
@@ -81,9 +81,9 @@ const TABLE: Array[Array] = [
 ]
 
 ## Their second sentence stands small under the first.
-const TWO_LINES: Array[String] = ["You lost ", "Your Scout fell", "Rival: ", "Sacred Site opens", "* fell. ", "You beat ", "Sheep found"]
+const TWO_LINES: Array[String] = ["You lost ", "Your Scout fell", "Rival: ", "Sacred Site opens", "* fell. ", "You beat ", "Sheep found", "* last charge"]
 ## A tap on these looks at the place; on the Scout it trains the next one.
-const PLACES: Array[String] = ["You lost ", "Your Scout fell", "* fell. ", "You beat ", "* kills", "Shrine full: ", "Shrine: +", "Rival took a shrine", "* on the Sacred Site"]
+const PLACES: Array[String] = ["You lost ", "Your Scout fell", "* fell. ", "You beat ", "* kills", "Shrine full: ", "Shrine: +", "Rival took a shrine", "* on the Sacred Site", "* last charge"]
 
 ## {key, text, note, icon, rank, action, came, shown (msec on the screen so far)}
 var _news: Array[Dictionary] = []

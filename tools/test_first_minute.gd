@@ -8,7 +8,7 @@ const U := UnitData.UnitType
 const B := BuildingData.BuildingType
 const SECONDS := 90
 const ACT_SECONDS := 2.5
-const HOLE := 9
+const HOLE := 10
 ## So many of a kind wait in line, about a minute of work, and more is of no use.
 const AHEAD := 6
 const SEEDS: Array[int] = [101, 7, 1711]
