@@ -15,9 +15,6 @@ const HOMES_WIDTH := 84.0
 const AGE_WIDTH := 64.0
 const PAD_CELL := Vector2(54, 52)
 const SQUAD_CELL := Vector2(54, 50)
-## Run home and Charge stand apart from the squad pad and from each other.
-const APART_SIZE := Vector2(64, 54)
-const APART_GAP := 16.0
 const MINIMAP_SIZE := Vector2(128, 80)
 const UNDO_SIZE := Vector2(114, 48)
 const NOTICE_HEIGHT := 48.0
@@ -36,9 +33,9 @@ const LINE_GAP := 4.0
 
 ## Keys with a Rect2: strip, food, wood, gold, homes, age, sacred, pause,
 ## minimap, undo, notices, pad, pad_idle, pad_back, pad_look, pad_army,
-## pad_train, pad_build, squad, squad_hurt, squad_half, squad_archer,
-## squad_cavalry, squad_infantry, squad_siege, run_home, charge, offer, bar (where one
-## row may go), line (while no bar is open), safe.
+## pad_train, pad_build, squad, squad_hurt, squad_charge, squad_archer,
+## squad_cavalry, squad_infantry, squad_siege, offer, bar (where one row may
+## go), line (while no bar is open), safe.
 ## Also slot (float, the width of a card) and columns (int, cards in one row).
 static func solve(safe: Rect2) -> Dictionary:
 	var left: float = safe.position.x + MARGIN
@@ -66,10 +63,8 @@ static func solve(safe: Rect2) -> Dictionary:
 		["pad_idle", "pad_back", "pad_look", "pad_army", "pad_train", "pad_build"])
 	geo["pad"] = pad
 	var squad: Rect2 = _grid(geo, Vector2(left, bottom - SQUAD_CELL.y * 3.0 - GAP * 2.0), SQUAD_CELL,
-		["squad_hurt", "squad_half", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege"])
+		["squad_hurt", "squad_charge", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege"])
 	geo["squad"] = squad
-	geo["run_home"] = Rect2(Vector2(left, squad.position.y - APART_GAP - APART_SIZE.y), APART_SIZE)
-	geo["charge"] = Rect2(Vector2(left + APART_SIZE.x + APART_GAP, squad.position.y - APART_GAP - APART_SIZE.y), APART_SIZE)
 
 	# Undo ends the row of the notices, far from the thumbs: it is never hit in
 	# passing. Only an enlarged interface on the smallest phone shrinks the map.
@@ -80,13 +75,13 @@ static func solve(safe: Rect2) -> Dictionary:
 	geo["undo"] = Rect2(Vector2(right - map_width - GAP - UNDO_SIZE.x, second), UNDO_SIZE)
 
 	var notice_left: float = left
-	if second + NOTICE_HEIGHT + GAP > (geo["run_home"] as Rect2).position.y:
-		notice_left = (geo["charge"] as Rect2).end.x + GAP
+	if second + NOTICE_HEIGHT + GAP > squad.position.y:
+		notice_left = squad.end.x + GAP
 	var notice_right: float = (geo["undo"] as Rect2).position.x - GAP
 	geo["notices"] = Rect2(notice_left, second, notice_right - notice_left, NOTICE_HEIGHT)
 
-	# Free ground: between Charge and the main pad, under the notices.
-	var offer_left: float = (geo["charge"] as Rect2).end.x + GAP
+	# Free ground: between the two pads, under the notices.
+	var offer_left: float = squad.end.x + GAP
 	var offer_right: float = minf(pad.position.x, right - map_width) - GAP
 	var offer_width: float = minf(OFFER_SIZE.x, offer_right - offer_left)
 	geo["offer"] = Rect2(roundf((offer_left + offer_right - offer_width) * 0.5), (geo["notices"] as Rect2).end.y + GAP, offer_width, OFFER_SIZE.y)

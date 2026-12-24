@@ -58,25 +58,25 @@ func _test_one_pull() -> void:
 	# On his way: a second place comes after the first.
 	var other: Vector2 = spot + Vector2(-20, 90)
 	var other_world: Vector2 = world_of(other)
-	_pull(other, UP)
+	pull(other, UP)
 	expect(man.queued_orders.size() == 1 and man.move_target.distance_to(goal) < 60.0, "a pull up on the way must wait: %s" % [man.queued_orders])
-	_pull(other + Vector2(3, 2), UP)
+	pull(other + Vector2(3, 2), UP)
 	expect(man.queued_orders.size() == 1, "the same place twice is one order, has %d" % man.queued_orders.size())
 	expect(await step_until(func() -> bool: return man.queued_orders.is_empty(), 12.0), "he never goes on")
 	expect(man.move_target.distance_to(other_world) < 60.0 and man.attack_move, "he goes on to the wrong place")
 	# A tap replaces it all, a pull down makes him run.
 	await wait(0.3)
-	_pull(spot, UP)
+	pull(spot, UP)
 	tap_at(other)
 	expect(man.queued_orders.is_empty() and man.attack_move, "a tap must replace what comes next")
-	_pull(spot, DOWN)
+	pull(spot, DOWN)
 	expect(_runs(man) and man.move_target.distance_to(goal) < 60.0, "a pull down does not make him run")
 	expect(line() == "They run and do not fight.", "the line says '%s'" % line())
 	# Reduced motion: the view is back at once.
 	await wait(0.4)
 	GameManager.reduced_motion = true
 	camera = map.camera.position
-	_pull(spot, DOWN)
+	pull(spot, DOWN)
 	await frames(2)
 	expect(map.camera.position == camera, "with reduced motion the view must jump back")
 	GameManager.reduced_motion = false
@@ -97,7 +97,7 @@ func _test_not_a_pull() -> void:
 			who.command_stop()
 			_sel.select_single(who)
 		var camera: Vector2 = map.camera.position
-		_pull(spot, UP)
+		pull(spot, UP)
 		await wait(0.3)
 		expect(map.camera.position.distance_to(camera) > 20.0 and idle.call(), "with %s picked a pull must only move the map" % ("a villager" if worker else "nobody"))
 		if worker:
@@ -107,7 +107,7 @@ func _test_not_a_pull() -> void:
 	for stroke: Vector2 in [Vector2(70, 10), Vector2(50, 55), Vector2(-172, -76), Vector2(0, -180), Vector2(10, 200)]:
 		await look_at_place(middle)
 		var camera: Vector2 = map.camera.position
-		_pull(spot, stroke)
+		pull(spot, stroke)
 		await wait(0.2)
 		expect(idle.call() and map.camera.position.distance_to(camera) > 20.0, "a stroke of %s is an order or sprang back" % stroke)
 	# Slow is a look round.
@@ -130,12 +130,12 @@ func _test_not_a_pull() -> void:
 	# A tap that slipped is a tap, right where it began.
 	await look_at_place(middle)
 	var goal: Vector2 = world_of(spot)
-	_pull(spot, Vector2(17, -8))
+	pull(spot, Vector2(17, -8))
 	expect(man.attack_move and man.move_target.distance_to(goal) < 60.0 and _sel.selected == [man], "a slipped tap is lost")
 	man.command_stop()
 	_sel.deselect_all()
 	await wait(0.3)
-	_pull(screen_of(man.get_visual_position()), Vector2(-15, 10))
+	pull(screen_of(man.get_visual_position()), Vector2(-15, 10))
 	expect(_sel.selected == [man], "a slipped tap does not pick him: %s" % [_sel.selected])
 	# It rested first: a pull may be slow. With people in it, it is a box.
 	await look_at_place(middle)
@@ -172,21 +172,21 @@ func _test_enemies() -> void:
 	_sel.select_single(man)
 	tap_at(screen_of(foes[0].get_visual_position()))
 	expect(man.attack_target == foes[0], "the tap does not attack")
-	_pull(screen_of(foes[1].get_visual_position()), UP)
+	pull(screen_of(foes[1].get_visual_position()), UP)
 	expect(man.attack_target == foes[0] and man.queued_orders.size() == 1 and man.queued_orders[0]["kind"] == "attack", "a pull up on an enemy is not the next attack: %s" % [man.queued_orders])
 	expect(line() == "Next: the Villager.", "the line says '%s'" % line())
 	foes[0].take_damage(9999.0)
 	expect(await step_until(func() -> bool: return man.attack_target == foes[1], 3.0), "he does not turn to the next enemy")
 	# Down with an enemy under the finger is still run there.
 	await wait(0.3)
-	_pull(screen_of(foes[1].get_visual_position()), DOWN)
+	pull(screen_of(foes[1].get_visual_position()), DOWN)
 	expect(_runs(man), "a pull down on an enemy fights")
 	man.command_stop()
 	# The next enemy is gone when his turn comes: on to where he stood.
 	var stood: Vector2 = foes[1].global_position
 	man.global_position = middle - Vector2(60, 0)
 	tap_at(screen_of(middle - Vector2(150, 0)))
-	_pull(screen_of(foes[1].get_visual_position()), UP)
+	pull(screen_of(foes[1].get_visual_position()), UP)
 	remove([foes[1]])
 	_sel.select_single(man)
 	expect(await step_until(func() -> bool: return man.queued_orders.is_empty(), 12.0) and man.attack_move and man.move_target.distance_to(stood) < 60.0, "he does not march to where the enemy stood")
@@ -207,10 +207,10 @@ func _test_army_goes_together() -> void:
 	var first: Vector2 = middle + Vector2(60, 0)
 	var second: Vector2 = middle + Vector2(60, 100)
 	# They run there each at his own speed, and still go on together.
-	_pull(screen_of(first), DOWN)
+	pull(screen_of(first), DOWN)
 	expect(men.all(_runs), "not all run")
 	await wait(0.3)
-	_pull(screen_of(second), UP)
+	pull(screen_of(second), UP)
 	expect(men.all(func(unit: UnitBase) -> bool: return unit.queued_orders.size() == 1), "not all wait with the order")
 	expect(await step_until(func() -> bool: return men.any(func(unit: UnitBase) -> bool: return unit.queued_orders.is_empty()), 20.0), "nobody sets out")
 	expect(men.all(func(unit: UnitBase) -> bool: return unit.queued_orders.is_empty()), "%d of 12 set out alone" % men.filter(func(unit: UnitBase) -> bool: return unit.queued_orders.is_empty()).size())
@@ -222,7 +222,7 @@ func _test_army_goes_together() -> void:
 	men[0].global_position = middle + Vector2(-400, 0)
 	men[0].command_move(second)
 	await wait(0.3)
-	_pull(screen_of(first), UP)
+	pull(screen_of(first), UP)
 	expect(men.slice(1).all(func(unit: UnitBase) -> bool: return unit.current_state == S.MOVING), "idle men wait for one who is far away")
 	expect(men[0].queued_orders.size() == 1 and await step_until(func() -> bool: return men[0].queued_orders.is_empty(), 25.0) and men[0].move_target.distance_to(first) < 150.0, "the late one never comes after")
 	remove(men)
@@ -239,7 +239,7 @@ func _test_waits_for_the_fight() -> void:
 	await frames(3)
 	_sel.select_many(men)
 	tap_at(screen_of(foe.get_visual_position()))
-	_pull(screen_of(middle + Vector2(-130, 60)), UP)
+	pull(screen_of(middle + Vector2(-130, 60)), UP)
 	await step(4.0)
 	expect(men.all(func(unit: UnitBase) -> bool: return unit.attack_target == foe and unit.queued_orders.size() == 1), "they leave the fight they are in")
 	# One of them has lost his enemy: he helps, and does not walk off alone.
@@ -247,7 +247,7 @@ func _test_waits_for_the_fight() -> void:
 	_sel.select_single(men[0])
 	await wait(0.3)
 	_sel.select_many(men)
-	_pull(screen_of(middle + Vector2(-130, 60)), UP)
+	pull(screen_of(middle + Vector2(-130, 60)), UP)
 	expect(not men[0].attack_move, "one of them leaves the others in the fight")
 	foe.hp = 1.0
 	expect(await step_until(func() -> bool: return not is_instance_valid(foe) or foe.current_state == S.DEAD, 5.0), "the enemy does not die")
@@ -266,7 +266,7 @@ func _test_two_thumbs() -> void:
 	var spot: Vector2 = open_ground()
 	touch(0, center(&"army:all"), true)
 	await frames(2)
-	_pull(spot, DOWN, 1)
+	pull(spot, DOWN, 1)
 	await frames(2)
 	touch(0, center(&"army:all"), false)
 	expect(_sel.selected.size() == 2 and men.all(_runs), "Army held and a pull: %d picked, %d run" % [_sel.selected.size(), men.filter(_runs).size()])
@@ -277,7 +277,7 @@ func _test_two_thumbs() -> void:
 	snap()
 	touch(0, center(&"army:archer"), true)
 	await frames(2)
-	_pull(spot, UP, 1)
+	pull(spot, UP, 1)
 	await frames(2)
 	touch(0, center(&"army:archer"), false)
 	expect(men[1].attack_move and men[0].current_state == S.IDLE, "a pull with Archers held is an order for the Archers")
@@ -292,8 +292,8 @@ func _test_scout() -> void:
 	expect(line() == "Scout picked. Tap a place. Pull up to add one.", "the line says '%s'" % line())
 	var spot: Vector2 = open_ground()
 	tap_at(spot)
-	_pull(spot + Vector2(-60, 40), UP)
-	_pull(spot + Vector2(60, 60), UP)
+	pull(spot + Vector2(-60, 40), UP)
+	pull(spot + Vector2(60, 60), UP)
 	expect(scout.queued_orders.size() == 2, "a Scout's pull up adds a stop, has %d" % scout.queued_orders.size())
 	expect(await step_until(func() -> bool: return scout.queued_orders.is_empty() and scout.current_state == S.IDLE, 20.0), "he does not go round")
 	remove([scout])
@@ -338,8 +338,8 @@ func _test_after_a_save() -> void:
 	await frames(3)
 	_sel.select_many(men)
 	tap_at(screen_of(middle + Vector2(-90, 0)))
-	_pull(screen_of(middle + Vector2(20, 60)), UP)
-	_pull(screen_of(foe.get_visual_position()), UP)
+	pull(screen_of(middle + Vector2(20, 60)), UP)
+	pull(screen_of(foe.get_visual_position()), UP)
 	expect(men.all(func(unit: UnitBase) -> bool: return unit.queued_orders.size() == 2), "two orders wait: %s" % [men[0].queued_orders])
 	await save_and_reload()
 	_sel = map.selection_mgr
@@ -352,13 +352,6 @@ func _test_after_a_save() -> void:
 
 
 # --- Helpers ---
-
-func _pull(from: Vector2, way: Vector2, finger: int = 0) -> void:
-	touch(finger, from, true)
-	for part: int in 3:
-		move(finger, from + way * (part / 3.0), from + way * ((part + 1) / 3.0))
-	touch(finger, from + way, false)
-
 
 func _marks() -> OrderMarks:
 	return (main.deck_orders.handlers[&"army"] as ArmyOrders).marks

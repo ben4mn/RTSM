@@ -24,7 +24,7 @@ func run_cases() -> void:
 	for how: String in ["dies", "goes inside", "is gone"]:
 		await _test_two_thumbs(how)
 		await _test_drag(how)
-		await _test_home(how)
+		await _test_pull(how)
 	await _test_last_soldier()
 	await _test_places()
 	_test_numbers()
@@ -65,24 +65,23 @@ func _test_drag(how: String) -> void:
 	_away(men)
 
 
-func _test_home(how: String) -> void:
+func _test_pull(how: String) -> void:
 	var men: Array[Node2D] = _squad({T.INFANTRY: 3}, Vector2(700, 300))
 	_selection.select_many(men)
 	main.deck_orders.refresh()
 	await wait(0.2)
-	touch(0, center(&"army:home"), true)
-	await wait(0.1)
+	touch(0, _spot, true)
+	move(0, _spot, _spot + Vector2(1, 60))
 	_lose(men[0], how)
-	await wait(0.25)
-	touch(0, center(&"army:home"), false)
-	expect(_goes(men[1]) and _goes(men[2]) and not men[1].attack_move, "Run home: one %s and the others stay" % how)
+	touch(0, _spot + Vector2(1, 60), false)
+	expect(_goes(men[1]) and _goes(men[2]) and not men[1].attack_move, "a pull down: one %s and the others stay" % how)
 	_away(men)
 
 
 ## The last soldier of a mixed pick dies under the thumb: his order dies too.
 func _test_last_soldier() -> void:
 	var worker: Villager = own_villagers()[0]
-	for id: StringName in [&"army:infantry", &"army:home", &"army:all"]:
+	for id: StringName in [&"army:infantry", &"army:all"]:
 		var men: Array[Node2D] = _squad({T.INFANTRY: 1})
 		worker.command_stop()
 		_selection.select_many([men[0], worker] as Array[Node2D])
@@ -102,19 +101,6 @@ func _test_last_soldier() -> void:
 		expect(not _goes(worker) or id == &"army:infantry", "lifting %s moved the Villager" % id)
 		worker.command_stop()
 		_away(men)
-	# A new pick by key while Run home is filling: it still means who is picked,
-	# and a Villager never runs home by it.
-	var men: Array[Node2D] = _squad({T.INFANTRY: 2}, Vector2(700, 300))
-	_selection.select_many(men)
-	main.deck_orders.refresh()
-	await wait(0.2)
-	touch(0, center(&"army:home"), true)
-	await wait(0.1)
-	_selection.select_single(worker)
-	await wait(0.3)
-	touch(0, center(&"army:home"), false)
-	expect(not _goes(worker) and not _goes(men[0]), "Run home went on after another pick")
-	_away(men)
 
 
 ## Every type has its place, whoever is the largest group or the only one.

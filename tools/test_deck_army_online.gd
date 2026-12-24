@@ -72,8 +72,8 @@ func _test_orders(seat: int) -> void:
 	await _expect_packet(seat, "attack_move", [3, 4], "held Archers and a map tap")
 	await drag_card(&"army:infantry", _spot)
 	await _expect_packet(seat, "attack_move", [0, 1, 2], "dragged Warriors")
-	await hold(&"army:home", 0.35)
-	await _expect_packet(seat, "move", [0, 1, 2], "Run home")
+	pull(_spot, Vector2(2, 70))
+	await _expect_packet(seat, "move", [0, 1, 2], "a pull down")
 
 
 ## A soldier the server has already taken away is not in the packet, and the

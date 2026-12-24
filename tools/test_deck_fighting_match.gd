@@ -81,20 +81,12 @@ func _test_picks() -> void:
 	tap(&"army:cavalry")
 	expect(_same(_sel.selected, far.filter(func(unit: UnitBase) -> bool: return unit.unit_type == T.CAVALRY)), "no Horseman in view: all free ones")
 	tap(&"army:all")
-	tap(&"army:half")
-	var first: Array = _sel.selected.duplicate()
-	tap(&"army:half")
-	var second: Array = _sel.selected.duplicate()
-	expect(first.size() == 3 and second.size() == 3 and _same(first + second, here), "two taps on Half give two halves: %d and %d" % [first.size(), second.size()])
-	tap(&"army:half")
-	expect(_same(_sel.selected, first), "and the third the first again")
-	tap(&"army:all")
 	expect(card(&"army:all").look == DeckCard.Look.PICKED, "Army is outlined when all in view are picked")
 	tap(&"army:archer")
 	expect(card(&"army:all").look == DeckCard.Look.NORMAL, "Army is outlined with only the Archers picked")
 	# One of the picked leaves, as when he steps inside: the line keeps what it said.
 	deck.say("kept")
-	_sel._remove_from_selection(_sel.selected[0])
+	_sel.let_go_of(_sel.selected[0])
 	_sel.selection_changed.emit(_sel.selected)
 	expect(line() == "kept", "one of the picked left and the line says '%s'" % line())
 	tap(&"pad:back")
@@ -265,8 +257,8 @@ func _test_drags() -> void:
 	# Letting go inside the pad only picks.
 	_stop(men)
 	touch(0, center(&"army:infantry"), true)
-	move(0, center(&"army:half"), center(&"army:half"))
-	touch(0, center(&"army:half"), false)
+	move(0, center(&"army:archer"), center(&"army:archer"))
+	touch(0, center(&"army:archer"), false)
 	expect(_all(men, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), "a slip inside the pad is no order")
 	# Out on the map and back again is never mind, also between the buttons.
 	var gap: Vector2 = (deck.geometry["squad_siege"] as Rect2).get_center()
@@ -324,12 +316,7 @@ func _test_going_home() -> void:
 	expect(_same(_sel.selected, men.slice(2)), "a second tap does nothing")
 	tap(&"army:all")
 	expect(_sel.selected.size() == 3 and line().begins_with("3 ready, 2 healing."), "Army skips them: '%s'" % line())
-	# Run home wants a hold.
 	_stop(men.slice(2))
-	tap(&"army:home")
-	expect(line() == "Hold to run home" and _all(men.slice(2), func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), "a short tap only says so: '%s'" % line())
-	await hold(&"army:home", 0.35)
-	expect(_sel.selected.size() == 3 and _all(men.slice(2), func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING and not unit.attack_move), "all picked run home and stay picked")
 	# Rest ends by health, by an enemy at home and by hand; not by one on the way.
 	var enemy: UnitBase = place(T.INFANTRY, 1, men[0].global_position + Vector2(20, 0))
 	await frames(12)
@@ -376,7 +363,7 @@ func _test_hammer() -> void:
 	await wait(0.15)
 	var picked_far: int = 0
 	var ran: int = 0
-	var cards: Array[StringName] = [&"army:all", &"army:archer", &"army:half"]
+	var cards: Array[StringName] = [&"army:all", &"army:archer", &"army:infantry"]
 	for turn: int in 40:
 		var id: StringName = cards[turn % 3]
 		touch(0, center(id), true)
@@ -456,19 +443,17 @@ func _test_no_holds_and_pause() -> void:
 	await wait(0.5)
 	touch(0, _spot, false)
 	expect(_all(men, func(unit: UnitBase) -> bool: return unit.attack_move), "holds off: a slow tap is still a tap")
-	tap(&"army:home")
-	expect(_all(men, func(unit: UnitBase) -> bool: return unit.attack_move), "holds off: one tap must not send them home")
-	tap(&"army:home")
-	expect(_all(men, func(unit: UnitBase) -> bool: return not unit.attack_move and unit.current_state == UnitBase.State.MOVING), "holds off: the second tap does")
 	GameManager.hold_shortcuts_enabled = true
-	_stop(men)
-	touch(0, center(&"army:home"), true)
+	var far: Array[Node2D] = _squad({T.INFANTRY: 2}, 0, Vector2(1500, 500))
+	await frames(2)
+	touch(0, center(&"army:all"), true)
 	main.call("_on_pause_requested")
-	await wait(0.4)
-	touch(0, center(&"army:home"), false)
+	await wait(0.6)
+	touch(0, center(&"army:all"), false)
 	main.call("_on_resume_requested")
 	await frames(3)
-	expect(_all(men, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), "a hold must not fire under the pause menu")
+	expect(_same(_sel.selected, men), "a hold must not fire under the pause menu")
+	remove(far)
 	remove(men)
 
 

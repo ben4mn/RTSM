@@ -1,7 +1,7 @@
 class_name SquadPad
 extends DeckPanel
 ## The left thumb: who fights. Orders go to `army:*`. Shown only while soldiers
-## are picked. Save hurt and Half on top, the four types below, Run home and Charge apart.
+## are picked. Save hurt and Charge on top, the four types below.
 
 const TYPES: Dictionary[StringName, Array] = {
 	&"army:archer": ["squad_archer", UnitData.UnitType.ARCHER, "Archers"],
@@ -11,7 +11,6 @@ const TYPES: Dictionary[StringName, Array] = {
 }
 const FADE_SECONDS := 0.12
 const APPEAR_GUARD_MSEC := 100
-const HOME_MSEC := 250
 
 var _up: bool = false
 var _fade: Tween
@@ -20,15 +19,10 @@ var _fade: Tween
 func build() -> void:
 	add_card(&"army:hurt", {"caption": "Save hurt", "layout": DeckCard.Layout.PAD, "icon": CommandIcons.get_icon("hurt"), "badge_warn": true,
 		"accessibility_name": "Send hurt soldiers home to heal", "tooltip_text": "Hurt soldiers run home and heal"})
-	add_card(&"army:half", {"caption": "Half", "layout": DeckCard.Layout.PAD, "icon": CommandIcons.get_icon("half"), "on_down": true,
-		"accessibility_name": "Keep half of the soldiers", "tooltip_text": "Keep half. Again for the other half"})
 	for id: StringName in TYPES:
 		add_card(id, {"caption": TYPES[id][2], "layout": DeckCard.Layout.PAD, "on_down": true, "draggable": true,
 			"visible": false,
 			"accessibility_name": "Pick " + TYPES[id][2], "tooltip_text": "Pick them. Drag them to a place"})
-	add_card(&"army:home", {"caption": "Run home", "layout": DeckCard.Layout.PAD, "icon": CommandIcons.get_icon("run_home"), "note": "hold",
-		"hold": DeckCard.Hold.CONFIRM, "hold_msec": HOME_MSEC,
-		"accessibility_name": "Hold to run home", "tooltip_text": "Hold: everyone picked runs to the nearest safe town"})
 	# Never gold: when to charge is the player's own idea.
 	add_card(&"army:charge", {"caption": "Charge", "layout": DeckCard.Layout.PAD, "icon": CommandIcons.get_icon("charge"), "visible": false,
 		"accessibility_name": "Charge the nearest enemies", "tooltip_text": "Rested Riders strike hard once, then rest"})
@@ -36,11 +30,9 @@ func build() -> void:
 
 
 func layout(geo: Dictionary) -> void:
-	place((geo["squad"] as Rect2).merge(geo["run_home"]).merge(geo["charge"]))
+	place(geo["squad"])
 	cards[&"army:hurt"].place(geo["squad_hurt"])
-	cards[&"army:half"].place(geo["squad_half"])
-	cards[&"army:home"].place(geo["run_home"])
-	cards[&"army:charge"].place(geo["charge"])
+	cards[&"army:charge"].place(geo["squad_charge"])
 	for id: StringName in TYPES:
 		cards[id].place(geo[TYPES[id][0]])
 		cards[id].drag_from = (geo["squad"] as Rect2).grow(TOUCH_MARGIN)
@@ -55,11 +47,6 @@ func refresh(snapshot: Dictionary) -> void:
 	var army: Dictionary = snapshot["army"]
 	for id: StringName in TYPES:
 		_refresh_type(cards[id], army["types"][TYPES[id][1]], TYPES[id][1])
-	var half: DeckCard = cards[&"army:half"]
-	half.badge = str(army["half"])
-	half.inert = army["half"] == 0
-	# One man has no half. In a fight it stays, so that no tap falls through it.
-	half.visible = army["half"] > 0 or snapshot.get("fighting", false)
 	var hurt: DeckCard = cards[&"army:hurt"]
 	# Once there it stays as long as the pad: the hurt come and go every second
 	# in a fight, and a late thumb must not send an order to the edge of the map.

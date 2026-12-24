@@ -22,7 +22,7 @@ static func entries() -> Array[Array]:
 		["army", "Soldiers", "Build a Barracks first. Then tap a soldier in Train%s. Meet at says where new ones gather." % (", or hold him to get more" if holds else "")],
 		["attack", "Who beats whom", _table() + "\nThe star in Train marks what beats the soldiers you saw."],
 		["move", "Moving and fighting", "Tap Army, then tap the map. They march there and fight on the way. Tap an enemy to attack him.\nPull up a little from a place or an enemy: that comes next. Pull down: they run there and do not fight."],
-		["run_home", "Run home and Save hurt", "Run home takes all of them back without fighting. %s Save hurt sends only the badly hurt ones, and they heal inside." % ("Hold it a moment." if holds else "Tap it twice.")],
+		["hurt", "Save hurt", "Sends the badly hurt ones home, and they heal there. Army leaves them alone until they are well."],
 		["build", "Building", "Tap a building in Build and it gets a good place near your town. Drag it to the map to choose the place. Undo gives everything back."],
 		["age_up", "Ages and upgrades", "Age up brings new soldiers and buildings. Age II costs %s, Age III %s. Upgrades are behind the same button." % [DeckWords.amounts(second), DeckWords.amounts(third)]],
 		["sacred", "Sacred Site and shrines", _places(mode)],

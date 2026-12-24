@@ -8,7 +8,7 @@ const ICON_KEYS: PackedStringArray = [
 	"move", "attack", "stop",
 	"patrol", "stance", "idle", "queue", "age_up", "info", "close",
 	"check", "undo", "rally", "sacred", "farm",
-	"research", "bell", "garrison", "repair", "hurt", "run_home", "half", "charge",
+	"research", "bell", "garrison", "repair", "hurt", "charge",
 ]
 const GLYPH_SIZE := 24
 const GAP := 6

@@ -74,6 +74,14 @@ func drag(from: Vector2, to: Vector2, finger: int = 0) -> void:
 		await get_tree().process_frame
 
 
+## The quick stroke that says what comes next (up) or run (down).
+func pull(from: Vector2, way: Vector2, finger: int = 0) -> void:
+	touch(finger, from, true)
+	for part: int in 3:
+		move(finger, from + way * (part / 3.0), from + way * ((part + 1) / 3.0))
+	touch(finger, from + way, false)
+
+
 ## From a card to a point of the screen, and up.
 func drag_card(id: StringName, to: Vector2, finger: int = 0) -> void:
 	await drag(center(id), to, finger)

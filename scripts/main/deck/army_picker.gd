@@ -1,7 +1,7 @@
 class_name ArmyPicker
 extends RefCounted
 ## Who a button picks, and the sentence that says who was left out.
-## It reads the soldiers, never what is picked now (Half excepted).
+## It reads the soldiers, never what is picked now.
 
 const TYPES: Array[int] = [UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.SIEGE]
 ## Up from the feet: a man whose body shows at the bottom edge counts as seen.
@@ -14,8 +14,6 @@ const GROUP_TILES := 8.0
 var main: Node2D
 var orders: DeckOrders
 var resting: Resting
-## The two halves of the last split. A second tap on Half gives the other one.
-var _halves: Array[Array] = []
 ## Who came to stand at the Sacred Site. He keeps his post while he fights there
 ## by himself, until you give him an order.
 var _posts: Dictionary[int, bool] = {}
@@ -149,24 +147,12 @@ func of_type(type: int, help: String) -> Dictionary:
 	return {"units": [], "line": "%s healing." % name_of(type, healing) if healing > 0 else "No %s left." % DeckWords.PLAIN[type][1]}
 
 
-## Half of each type; the other half while the soldiers are still the same.
-func half(picked: Array[Node2D]) -> Dictionary:
-	var other: Array[Node2D] = _other_half(picked)
-	if other.is_empty():
-		var kept: Array[Node2D] = main._balanced_half(picked)
-		if kept.is_empty():
-			return {"units": [], "line": "One soldier has no half."}
-		_halves = [kept, picked.filter(func(unit: Node2D) -> bool: return unit not in kept)]
-		return {"units": kept, "line": "%d picked. Tap Half for the other %d." % [kept.size(), picked.size() - kept.size()]}
-	return {"units": other, "line": "The other half. %d picked." % other.size()}
-
-
 ## Of the group in view, those with a red health bar.
 func hurt(who: Dictionary) -> Array:
 	return who["here"].filter(func(unit: UnitBase) -> bool: return unit.hp <= unit.max_hp * UnitBase.RED_HEALTH_SHARE)
 
 
-## What the pads draw from: {free (the men at the site too while you see them), hurt, half, whole: everybody Army would pick
+## What the pads draw from: {free (the men at the site too while you see them), hurt, whole: everybody Army would pick
 ## is picked, types {type: {have, picked, would}}}
 func numbers(picked: Array[Node2D]) -> Dictionary:
 	var who: Dictionary = census()
@@ -179,10 +165,9 @@ func numbers(picked: Array[Node2D]) -> Dictionary:
 			fighters += 1
 			if types.has(entry.unit_type):
 				types[entry.unit_type]["picked"] += 1
-	var other: int = _other_half(picked).size()
 	var taken: Array = who["here"] if not who["here"].is_empty() else who["free"] if not who["free"].is_empty() else who["guards"]
 	return {"free": who["free"].size() + _without(who["here"], who["free"]), "hurt": hurt(who).size(), "whole": fighters > 0 and _without(taken, picked) == 0,
-		"half": other if other > 0 else floori(fighters * 0.5), "types": types}
+		"types": types}
 
 
 static func name_of(type: int, count: int) -> String:
@@ -204,19 +189,3 @@ func _without(units: Array, taken: Array) -> int:
 	for unit: UnitBase in taken:
 		known[unit] = true
 	return units.reduce(func(sum: int, unit: UnitBase) -> int: return sum + int(not known.has(unit)), 0)
-
-
-func _other_half(picked: Array[Node2D]) -> Array[Node2D]:
-	for index: int in _halves.size():
-		var mine: Array[Node2D] = _alive(_halves[index])
-		if not mine.is_empty() and mine.size() == picked.size() and mine.all(func(unit: Node2D) -> bool: return unit in picked):
-			return _alive(_halves[1 - index])
-	return []
-
-
-func _alive(units: Array) -> Array[Node2D]:
-	var living: Array[Node2D] = []
-	for unit: Variant in units:
-		if is_fighter(unit) and not resting.is_resting(unit):
-			living.append(unit)
-	return living

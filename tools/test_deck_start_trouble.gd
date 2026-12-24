@@ -108,11 +108,6 @@ func _without_holds() -> void:
 	GameManager.hold_shortcuts_enabled = false
 	await go_to(Stage.TRAIN_WARRIORS)
 	expect(line().contains("tap Warrior until you have three"), "taps instead of a hold: %s" % line())
-	spawn(T.INFANTRY, 0, Vector2i(3, 3))
-	await go_to(Stage.RUN_HOME)
-	guide()._went_badly = true
-	await wait(0.4)
-	expect(line().contains("tap Run home twice"), "two taps instead of a hold: %s" % line())
 	GameManager.hold_shortcuts_enabled = true
 
 
@@ -142,7 +137,7 @@ func _every_size() -> void:
 
 
 func _all_sentences() -> Array[String]:
-	var all: Array[String] = ["To win, destroy their last Town Center or hold the Sacred Site.", "Losing a fight? Tap Army, then tap Run home twice.",
+	var all: Array[String] = ["To win, destroy their last Town Center or hold the Sacred Site.", "Losing a fight? Press behind your men, pull down and let go. They run.",
 		"The next Chevalier needs 50 more food and 20 more wood. Tap Food to send help.", "Now tap the shrine. They march there and it pays you gold."]
 	for id: String in FirstLessons.ALL:
 		all.append(FirstLessons.tell(id, {"hurt": 12, "squad_up": false, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},

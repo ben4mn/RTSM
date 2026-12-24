@@ -41,8 +41,7 @@ func _check_pad(deck: ControlDeck, at: String) -> void:
 	_expect(_heard.is_empty(), "%s: the pad answered while it appeared: %s" % [at, _heard])
 	await _wait(0.15)
 	_press(deck, &"army:archer")
-	_press(deck, &"army:half")
-	_expect(_heard == [[&"army:archer", &"down"], [&"army:half", &"down"]], "%s: types and Half act when the finger lands: %s" % [at, _heard])
+	_expect(_heard == [[&"army:archer", &"down"]], "%s: a type acts when the finger lands: %s" % [at, _heard])
 	# Types one does not have leave their place to the map.
 	_expect(not pad.cards[&"army:siege"].visible and not deck.owns_point((deck.geometry["squad_siege"] as Rect2).get_center()), "%s: Siege covers the map" % at)
 	_expect(pad.cards[&"army:archer"].look == DeckCard.Look.PICKED and pad.cards[&"army:hurt"].badge == "2", "%s: looks" % at)
@@ -82,16 +81,7 @@ func _check_pad(deck: ControlDeck, at: String) -> void:
 	_heard.clear()
 	_press(deck, &"army:charge")
 	_expect(_heard == [[&"army:charge", &"tap"]], "%s: Charge does not answer: %s" % [at, _heard])
-	# Run home needs the hold; the pad lets go of its touches as soon as it leaves.
-	_heard.clear()
-	_press(deck, &"army:home")
-	_expect(_heard == [[&"army:home", &"tap"]], "%s: a short press on Run home is only a tap: %s" % [at, _heard])
-	var one: Dictionary = _snapshot(1, {UnitData.UnitType.INFANTRY: [1, 1, 1]})
-	deck.refresh(one)
-	_expect(not pad.cards[&"army:half"].visible, "%s: one soldier is offered a half" % at)
-	one["fighting"] = true
-	deck.refresh(one)
-	_expect(pad.cards[&"army:half"].visible and pad.cards[&"army:half"].inert, "%s: Half opens a hole in the pad during a fight" % at)
+	# The pad lets go of its touches as soon as it leaves.
 	deck.refresh(_snapshot(0, {}))
 	_expect(not deck.owns_point((deck.geometry["squad_infantry"] as Rect2).get_center()), "%s: the leaving pad still takes touches" % at)
 	await _wait(0.25)
@@ -104,7 +94,7 @@ func _snapshot(fighters: int, types: Dictionary, hurt: int = 0) -> Dictionary:
 		var row: Array = types.get(type, [0, 0, 0])
 		all[type] = {"have": row[0], "picked": row[1], "would": row[2]}
 	return {"fighters": fighters, "selection": {"kind": "units", "count": fighters, "fighters": fighters},
-		"army": {"free": fighters, "hurt": hurt, "whole": true, "half": floori(fighters * 0.5), "types": all}}
+		"army": {"free": fighters, "hurt": hurt, "whole": true, "types": all}}
 
 
 func _press(deck: ControlDeck, id: StringName) -> void:

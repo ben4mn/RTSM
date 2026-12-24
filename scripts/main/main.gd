@@ -651,42 +651,6 @@ func _on_sacred_site_pressed() -> void:
 		_on_minimap_clicked(game_map.sacred_site.global_position)
 
 
-func _balanced_half(roster: Array[Node2D]) -> Array[Node2D]:
-	var ranked: Array[UnitBase] = []
-	var counts: Dictionary = {}
-	var inside: Dictionary = {}
-	var site: Node2D = game_map.sacred_site
-	var radius: float = site.get_capture_radius_world() if is_instance_valid(site) else 0.0
-	for unit: Variant in roster:
-		# A casualty can arrive before SelectionManager's next cleanup. Wait
-		# for a fresh tap on the updated count instead of silently substituting.
-		if not _is_live_owned_fighter(unit) or unit.unit_type == UnitData.UnitType.VILLAGER or unit.current_state == UnitBase.State.GARRISONED:
-			return []
-		ranked.append(unit)
-		counts[unit.unit_type] = int(counts.get(unit.unit_type, 0)) + 1
-		if radius > 0.0 and unit.global_position.distance_to(site.global_position) <= radius:
-			inside[unit] = true
-	ranked.sort_custom(func(a: UnitBase, b: UnitBase) -> bool:
-		if inside.has(a) != inside.has(b):
-			return not inside.has(a)
-		var health_a := a.hp / a.max_hp
-		var health_b := b.hp / b.max_hp
-		return health_a > health_b if health_a != health_b else a.get_instance_id() < b.get_instance_id())
-	# Take one per pair of each type. Fill remaining places from odd roles
-	# in the same priority order, leaving the extra fighter behind.
-	var wing: Array[Node2D] = []
-	var extras: Array[Node2D] = []
-	for unit: UnitBase in ranked:
-		var left: int = counts[unit.unit_type]
-		if left >= 2:
-			wing.append(unit)
-		elif left == 1:
-			extras.append(unit)
-		counts[unit.unit_type] = maxi(0, left - 2)
-	wing.append_array(extras.slice(0, floori(roster.size() * 0.5) - wing.size()))
-	return wing
-
-
 # =========================================================================
 #  KEYBOARD INPUT
 # =========================================================================

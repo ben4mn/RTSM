@@ -63,7 +63,7 @@ func _test_walk() -> void:
 		tap_at(screen_of(enemy.get_visual_position()))
 		expect(scout.current_state == UnitBase.State.MOVING and not scout.attack_move and scout.attack_target == null, "tap %d on an enemy does not simply send the Scout there" % turn)
 	expect(_selection.selected == [scout], "the Scout is no longer picked")
-	expect(not card(&"army:infantry").is_visible_in_tree() and not card(&"army:home").is_visible_in_tree(), "a Scout alone brings up the soldiers' pad")
+	expect(not card(&"army:infantry").is_visible_in_tree() and not card(&"army:hurt").is_visible_in_tree(), "a Scout alone brings up the soldiers' pad")
 	remove([scout, enemy])
 
 

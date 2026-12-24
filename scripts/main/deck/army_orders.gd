@@ -1,9 +1,7 @@
 class_name ArmyOrders
 extends DeckHandler
-## Who fights and how: `army:*`. Army, the type buttons, Half, Save hurt and
-## Run home, and their drags onto the map.
-
-signal ran_home()
+## Who fights and how: `army:*`. Army, the type buttons, Save hurt and Charge,
+## and their drags onto the map.
 
 const TYPE_OF: Dictionary[StringName, int] = {
 	&"army:archer": UnitData.UnitType.ARCHER, &"army:cavalry": UnitData.UnitType.CAVALRY,
@@ -55,17 +53,10 @@ func handle(id: StringName, args: Dictionary) -> void:
 			_pick(picker.of_type(TYPE_OF[id], _help()))
 	elif id == &"army:all" and kind in [&"tap", &"hold"]:
 		_pick(picker.army(kind == &"hold", _help()))
-	elif id == &"army:half" and kind == &"down":
-		_pick(picker.half(_picked()))
 	elif id == &"army:hurt" and kind == &"tap":
 		_save_hurt()
 	elif id == &"army:charge" and kind == &"tap":
 		main.request_charge()
-	elif id == &"army:home":
-		if kind == &"confirm":
-			_run_home()
-		elif kind == &"tap":
-			deck.say("Hold to run home" if GameManager.hold_shortcuts_enabled else "Tap again to run home")
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
@@ -233,7 +224,7 @@ func _alive_dragged() -> Array[Node2D]:
 func _save_hurt() -> void:
 	var towns: Dictionary[BuildingBase, Array] = {}
 	for unit: UnitBase in picker.hurt(picker.census()):
-		var home: BuildingBase = _home_for(unit.global_position)
+		var home: BuildingBase = home_for(unit.global_position)
 		if home == null:
 			deck.say("No town to run to")
 			return
@@ -250,18 +241,6 @@ func _save_hurt() -> void:
 		deck.say("The way home is blocked")
 
 
-func _run_home() -> void:
-	var units: Array = _picked().filter(picker.is_fighter)
-	if units.is_empty():
-		return
-	var home: BuildingBase = _home_for(PullBack.middle(units))
-	if home == null or not _send_running(units, home):
-		deck.say("No town to run to" if home == null else "The way home is blocked")
-		return
-	ran_home.emit()
-	deck.say("Running home. Tap the map to turn them round.")
-
-
 ## A plain walk: nobody stops to fight.
 func _send_running(units: Array, home: BuildingBase) -> bool:
 	var exit: Dictionary = main._resolve_production_egress(home)
@@ -269,7 +248,7 @@ func _send_running(units: Array, home: BuildingBase) -> bool:
 
 
 ## The nearest Town Center that is not under attack, else the nearest.
-func _home_for(place: Vector2) -> BuildingBase:
+func home_for(place: Vector2) -> BuildingBase:
 	var best: BuildingBase = null
 	var best_score: Array = []
 	for entry: Variant in main._player_buildings[0]:
@@ -289,7 +268,7 @@ func _leads_away(place: Vector2) -> bool:
 	var units: Array = _picked().filter(picker.is_fighter)
 	if units.is_empty():
 		return false
-	var home: BuildingBase = _home_for(PullBack.middle(units))
+	var home: BuildingBase = home_for(PullBack.middle(units))
 	return PullBack.leads_away(units, (orders.handlers[&"field"] as FieldOrders).armed_enemies(), main._player_buildings[1],
 		home.global_position if home != null else Vector2.INF, place)
 

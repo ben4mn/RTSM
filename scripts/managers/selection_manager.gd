@@ -990,15 +990,15 @@ func _add_to_selection(node: Node2D) -> void:
 	_emit_selection_changed()
 
 
-func _remove_from_selection(node: Node2D) -> void:
+## Somebody who was picked went inside. Like a death it is no new pick: a finger
+## that is giving the others an order goes on.
+func let_go_of(node: Node2D) -> void:
 	_prune_stale_selection()
-	if node == null or not is_instance_valid(node):
-		return
-	if node in selected:
+	if is_instance_valid(node) and node in selected:
 		selected.erase(node)
 		if node.has_method("deselect"):
 			node.deselect()
-		_emit_selection_changed()
+		_emit_selection_changed(true)
 
 
 func select_all_own_units() -> void:

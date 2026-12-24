@@ -8,12 +8,12 @@ extends DeckHandler
 ## Saved as numbers in main._guided_stage: the first five keep their values.
 ## TRAIN_SCOUT and MOVE_MILITARY are only found in old saves.
 enum Stage { GATHER_FOOD, BUILD_HOUSE, TRAIN_SCOUT, MOVE_MILITARY, FREE_PLAY,
-	SEND_TO_WOOD, BUILD_BARRACKS, TRAIN_WARRIORS, TAKE_SHRINE, RUN_HOME, HOW_TO_WIN }
+	SEND_TO_WOOD, BUILD_BARRACKS, TRAIN_WARRIORS, TAKE_SHRINE, PULL_BACK, HOW_TO_WIN }
 
 const NEXT: Dictionary[int, int] = {
 	Stage.GATHER_FOOD: Stage.BUILD_HOUSE, Stage.BUILD_HOUSE: Stage.SEND_TO_WOOD, Stage.TRAIN_SCOUT: Stage.SEND_TO_WOOD,
 	Stage.MOVE_MILITARY: Stage.SEND_TO_WOOD, Stage.SEND_TO_WOOD: Stage.BUILD_BARRACKS, Stage.BUILD_BARRACKS: Stage.TRAIN_WARRIORS,
-	Stage.TRAIN_WARRIORS: Stage.TAKE_SHRINE, Stage.TAKE_SHRINE: Stage.RUN_HOME, Stage.RUN_HOME: Stage.HOW_TO_WIN, Stage.HOW_TO_WIN: Stage.FREE_PLAY,
+	Stage.TRAIN_WARRIORS: Stage.TAKE_SHRINE, Stage.TAKE_SHRINE: Stage.PULL_BACK, Stage.PULL_BACK: Stage.HOW_TO_WIN, Stage.HOW_TO_WIN: Stage.FREE_PLAY,
 }
 const SECTION := "first_steps"
 const NEW_VILLAGERS := 2
@@ -21,7 +21,7 @@ const CUTTERS := 2
 ## As many go when the wood for the Barracks was spent on something else.
 const MORE_CUTTERS := 4
 const SOLDIERS := 3
-## Run home is told after this long in match seconds when no fight went badly.
+## Pulling back is told after this long in match seconds when no fight went badly.
 const NO_BAD_FIGHT_SECONDS := 120.0
 ## The way back is told while the first march lasts.
 const MARCH_SECONDS := 40.0
@@ -31,12 +31,14 @@ const BAD_HEALTH := 0.5
 const READ_SECONDS := 12.0
 const SITE_SECONDS := 2.0
 const GLIDE_SECONDS := 0.6
+## The place to pull back to lies this far behind the men.
+const BEHIND_TILES := 5.0
 ## A soldier on his way to a place this near to a shrine goes there, in tiles.
 const SHRINE_TILES := 3.5
 ## Between two lessons, and between two looks for the next one.
 const LESSON_PAUSE := 20.0
 const LESSON_LOOK := 1.0
-const POPS: Array[StringName] = [&"army:all", &"town:idle", &"field:sacred", &"army:home", &"train:meet"]
+const POPS: Array[StringName] = [&"army:all", &"town:idle", &"field:sacred", &"train:meet"]
 
 var beacon := MapBeacon.new()
 
@@ -48,7 +50,7 @@ var _villagers_goal: int = 0
 var _since: float = 0.0
 ## Real seconds its sentence has been on the screen.
 var _read: float = 0.0
-var _ran_home: bool = false
+var _ran: bool = false
 var _went_badly: bool = false
 var _shrine_shown: bool = false
 var _shrine: Node2D
@@ -60,7 +62,7 @@ var _lesson_wait: float = 0.0
 
 func ready() -> void:
 	main.game_map.add_child(beacon)
-	(orders.handlers[&"army"] as ArmyOrders).ran_home.connect(func() -> void: _ran_home = true)
+	main.game_map.selection_mgr.order_given.connect(func(order: TapRules.Order, _on: Node2D) -> void: _ran = _ran or order == TapRules.Order.RUN)
 	if main.ext != null:
 		main.ext.register_save(SECTION, _capture, func(_saved: Dictionary, _codec: RefCounted) -> void: pass, _restore)
 
@@ -92,7 +94,7 @@ func tick() -> void:
 func add_to_snapshot(snapshot: Dictionary) -> void:
 	snapshot["start"] = {"text": _text, "button": "Skip" if is_guiding() else "OK", "quiet": is_guiding() and _target != &""}
 	# The Scout that stands at the start is no reason for one more button.
-	if is_guiding() and main._guided_stage != Stage.RUN_HOME and main._guided_stage != Stage.HOW_TO_WIN and snapshot["workers"]["idle"] == 0:
+	if is_guiding() and main._guided_stage != Stage.PULL_BACK and main._guided_stage != Stage.HOW_TO_WIN and snapshot["workers"]["idle"] == 0:
 		snapshot["idle"] = 0
 
 
@@ -149,8 +151,8 @@ func _is_done(stage: int) -> bool:
 			return _soldiers() + _soldiers_coming() >= SOLDIERS
 		Stage.TAKE_SHRINE:
 			return _is_shrine_taken()
-		Stage.RUN_HOME:
-			return _ran_home or _read >= READ_SECONDS
+		Stage.PULL_BACK:
+			return _ran or _read >= READ_SECONDS
 		Stage.HOW_TO_WIN:
 			return _read >= READ_SECONDS
 	return false
@@ -178,8 +180,8 @@ func _sentence(stage: int) -> Array:
 			return _say_warriors()
 		Stage.TAKE_SHRINE:
 			return _say_shrine()
-		Stage.RUN_HOME:
-			return _say_run_home()
+		Stage.PULL_BACK:
+			return _say_pull_back()
 		Stage.HOW_TO_WIN:
 			return _say_goal()
 	return ["", &""]
@@ -239,7 +241,7 @@ func _say_shrine() -> Array:
 	return ["Now tap the shrine. They march there and it pays you gold.", &""]
 
 
-func _say_run_home() -> Array:
+func _say_pull_back() -> Array:
 	if not _went_badly and _is_losing():
 		_went_badly = true
 	if not _went_badly and GameManager.game_time - _since < NO_BAD_FIGHT_SECONDS:
@@ -250,10 +252,9 @@ func _say_run_home() -> Array:
 	var losing: bool = _is_losing()
 	if deck.snapshot.get("fighting", false) and not losing and not _went_badly:
 		return ["", &""]
-	var how: String = "hold Run home" if GameManager.hold_shortcuts_enabled else "tap Run home twice"
 	if deck.snapshot.get("selection", {}).get("fighters", 0) == 0:
-		return ["Losing a fight? Tap Army, then %s." % how, &"army:all" if _soldiers() > 0 else &""]
-	return ["Losing a fight? %s. They stay picked." % (how.left(1).to_upper() + how.substr(1)), &"army:home"]
+		return ["Losing a fight? Tap Army first.", &"army:all" if _soldiers() > 0 else &""]
+	return ["Losing a fight? Press behind your men, pull down and let go. They run.", &""]
 
 
 func _say_goal() -> Array:
@@ -325,13 +326,17 @@ func _show(text: String, target: StringName) -> void:
 		deck.highlight(target)
 	_target = target
 	var place := Vector2.INF
+	var pull: bool = false
 	if _text != "" and is_guiding():
 		if main._guided_stage == Stage.TAKE_SHRINE and _shrine_shown and deck.snapshot.get("selection", {}).get("fighters", 0) > 0:
 			var shrine: Node2D = _nearest_shrine()
 			place = shrine.global_position if shrine != null else Vector2.INF
+		elif main._guided_stage == Stage.PULL_BACK and target == &"":
+			place = _behind_the_men()
+			pull = true
 		elif main._guided_stage == Stage.HOW_TO_WIN and is_instance_valid(main.game_map.sacred_site):
 			place = main.game_map.sacred_site.global_position
-	beacon.point_to(place)
+	beacon.point_to(place, pull)
 
 
 func _pop_new_buttons() -> void:
@@ -405,6 +410,19 @@ func _nearest_shrine() -> Node2D:
 			best = shrine
 	_shrine = best
 	return best
+
+
+## Between the picked soldiers and home, where a finger can press.
+func _behind_the_men() -> Vector2:
+	var army: ArmyOrders = orders.handlers[&"army"]
+	var men: Array = main.game_map.selection_mgr.selected.filter(army.picker.is_fighter)
+	var town: BuildingBase = army.home_for(PullBack.middle(men)) if not men.is_empty() else null
+	if town == null:
+		return Vector2.INF
+	var middle: Vector2 = PullBack.middle(men)
+	var way: float = FieldOrders.tiles_between(middle, town.global_position)
+	var place: Vector2 = middle.lerp(town.global_position, minf(0.5, BEHIND_TILES / maxf(way, 0.01)))
+	return place if orders.is_in_view(place) else Vector2.INF
 
 
 ## One is yours, or soldiers are on their way to one.

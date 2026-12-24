@@ -427,8 +427,8 @@ static func _deselect(unit: UnitBase) -> void:
 		return
 	var map: Node2D = _map_of(unit)
 	var selection: Node = map.get("selection_mgr") as Node if map != null else null
-	if is_instance_valid(selection) and selection.has_method("_remove_from_selection"):
-		selection.call("_remove_from_selection", unit)
+	if is_instance_valid(selection) and selection.has_method("let_go_of"):
+		selection.call("let_go_of", unit)
 	if unit.is_selected:
 		unit.deselect()
 

@@ -51,11 +51,11 @@ func _run() -> void:
 	select._carry_out(TapRules.Order.NEXT, null, select._world_to_screen(start.lerp(goal, 0.35)))
 	await _until(func() -> bool: return pair.all(func(unit: Node2D) -> bool: return unit.queued_orders.size() == 1), 3.0, "the server does not keep what comes next")
 	await _until(func() -> bool: return pair.all(func(unit: Node2D) -> bool: return unit.queued_orders.is_empty()), 25.0, "they do not go on to the next place")
-	# Run home turns them.
+	# A pull down behind them turns them.
 	await _until(func() -> bool: return pair[0].global_position.distance_to(town.global_position) > 400.0, 20.0, "they never leave the town")
 	var far: float = pair[0].global_position.distance_to(town.global_position)
-	deck.card(&"army:home").press(&"confirm")
-	await _until(func() -> bool: return pair[0].global_position.distance_to(town.global_position) < far - 60.0, 8.0, "Run home does not turn them on the server: from %.0f" % far)
+	select._carry_out(TapRules.Order.RUN, null, select._world_to_screen(town.global_position.lerp(pair[0].global_position, 0.3)))
+	await _until(func() -> bool: return pair[0].global_position.distance_to(town.global_position) < far - 60.0, 8.0, "a pull down does not turn them on the server: from %.0f" % far)
 	# Save hurt: the server owns health, so the red bar lasts for this frame only.
 	deck.card(&"army:all").press(&"tap")
 	map.camera.position = pair[0].global_position
