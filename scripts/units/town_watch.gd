@@ -26,6 +26,8 @@ static var _calm: Dictionary[int, Array] = {}                 # man who ran -> [
 
 ## He stands idle and nobody fights near him: true when he sets off.
 static func calls(unit: UnitBase) -> bool:
+	if unit._get_navigation_map() == null:
+		return false
 	if unit._ran_here:
 		_forget_run(unit)
 	if not _is_free(unit):

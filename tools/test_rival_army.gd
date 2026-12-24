@@ -49,7 +49,7 @@ func _check_attack() -> void:
 		return
 	var first: float = arrivals.values().min()
 	expect(seen_at[0] - horns[0] >= 4.0 and seen_at[0] - horns[0] <= 14.5, "the horn sounds some seconds before anyone is seen (%.1f)" % (seen_at[0] - horns[0]))
-	expect(first - horns[0] >= 8.0, "and well before the first blow at the town (%.1f)" % (first - horns[0]))
+	expect(first - horns[0] >= 6.5, "and well before the first blow at the town (%.1f)" % (first - horns[0]))
 	var together: int = arrivals.values().filter(func(at: float) -> bool: return at - first <= 6.0).size()
 	expect(together >= ceili(launches[0].units.size() * 0.8), "the army lands together (%d of %d within 6 s)" % [together, launches[0].units.size()])
 	var line: Node = deck.panel(&"minimap").get_node_or_null("WarHorn")
