@@ -18,6 +18,7 @@ func run_cases() -> void:
 	await _check_losing()
 	_check_first_pair()
 	await _check_shrine_squad()
+	await _check_momentum()
 	_check_easy()
 
 
@@ -180,6 +181,55 @@ func _check_shrine_squad() -> void:
 	expect(ai._shrine._pick_shrine() == null, "and nobody goes while it cannot be")
 	ai._game_time = 300.0 + ai._shrine.MEMORY_SECONDS + 1.0
 	expect(ai._shrine._pick_shrine() != null, "until that is long ago")
+	await clear_soldiers()
+
+
+## Who saw a much bigger army gathers at home. Who is much stronger goes for the
+## Town Center and lets the rest follow.
+func _check_momentum() -> void:
+	await clear_soldiers()
+	var momentum: RefCounted = ai._momentum
+	var home: Vector2 = ai._muster.home_point()
+	var foes: Array[UnitBase] = []
+	for index: int in 8:
+		foes.append(spawn_at(INF_, 0, free_tile(map.world_to_tile(home) + Vector2i(-6, 6), index)))
+	var own: Array[UnitBase] = rival_units([INF_, INF_])
+	await step(0.3)
+	ai._game_time = 400.0
+	momentum.tick()
+	expect(momentum.is_recovering() and not momentum.is_finishing(), "two against eight: it recovers")
+	var saved: Dictionary = momentum.capture()
+	momentum.restore({})
+	expect(not momentum.is_recovering(), "a save without it starts fresh")
+	momentum.restore(saved)
+	expect(momentum.is_recovering(), "a save remembers the rest")
+	own.append_array(rival_units([INF_, INF_, INF_, INF_, INF_]))
+	await step(0.3)
+	momentum.tick()
+	expect(not momentum.is_recovering(), "with an army again the rest is over")
+	for foe: UnitBase in foes.slice(2):
+		kill(foe)
+	own.append_array(rival_units([INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_]))
+	await step(0.3)
+	ai._game_time += momentum.MEMORY_SECONDS + 1.0
+	momentum.tick()
+	expect(momentum.is_finishing(), "sixteen against two: it goes for the end")
+	expect((ai._find_enemy_target_selection().position as Vector2).distance_to(tc.global_position) < 200.0, "and marches on the Town Center")
+	ai._begin_attack_wave(own.slice(0, 8), tc.global_position)
+	momentum.send_followers(own)
+	expect(ai._attack_wave_units.size() == own.size(), "whoever is at home follows")
+	momentum.restore({})
+	await clear_soldiers()
+	own = rival_units([INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_])
+	await step(0.3)
+	momentum.tick()
+	expect(not momentum.is_finishing(), "from home it does not know that nobody is left")
+	spawn_at(INF_, 1, free_tile(tc_tile() + Vector2i(3, 0)))
+	await step(0.3)
+	momentum.tick()
+	expect(momentum.is_finishing(), "a town without soldiers is taken")
+	ai._clear_attack_wave()
+	momentum.restore({})
 	await clear_soldiers()
 
 

@@ -15,11 +15,11 @@ static func install(main: Node) -> void:
 
 static func _capture(ai: AIController, codec: RefCounted) -> Dictionary:
 	return {"muster": codec.encode(ai._muster.capture()), "raid": codec.encode(ai._raid_answer.capture()), "shrine": codec.encode(ai._shrine.capture()),
-		"plan": ai._plan.capture(), "last_stand": codec.encode(ai._last_stand.capture()), "raiders": codec.encode(ai._raiders.capture())}
+		"plan": ai._plan.capture(), "last_stand": codec.encode(ai._last_stand.capture()), "raiders": codec.encode(ai._raiders.capture()), "momentum": codec.encode(ai._momentum.capture())}
 
 
 static func _restore(ai: AIController, saved: Dictionary, codec: RefCounted) -> void:
-	for entry: Array in [["muster", ai._muster], ["raid", ai._raid_answer], ["shrine", ai._shrine], ["plan", ai._plan], ["last_stand", ai._last_stand], ["raiders", ai._raiders]]:
+	for entry: Array in [["muster", ai._muster], ["raid", ai._raid_answer], ["shrine", ai._shrine], ["plan", ai._plan], ["last_stand", ai._last_stand], ["raiders", ai._raiders], ["momentum", ai._momentum]]:
 		var data: Variant = codec.decode(saved.get(entry[0], {}))
 		if data is Dictionary and not data.is_empty():
 			entry[1].restore(data)

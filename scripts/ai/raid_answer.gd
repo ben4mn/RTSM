@@ -120,7 +120,7 @@ func tick() -> bool:
 ## Sends the strike when it is due. `threats` are the raiders still at home.
 func try_strike(threats: Array) -> bool:
 	var since: float = ai._game_time - raid_started
-	if answered or not enabled() or since < STRIKE_FIRST_SECONDS:
+	if answered or not enabled() or since < STRIKE_FIRST_SECONDS or ai._momentum.is_recovering():
 		return false
 	if since > STRIKE_LAST_SECONDS or (ai._attack_in_progress and not ai._muster.is_gathering()):
 		answered = true  # Too late, or a bigger attack is already the answer.

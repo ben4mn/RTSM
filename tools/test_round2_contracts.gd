@@ -187,10 +187,11 @@ func _check_context_actions() -> void:
 	# Solo path: exactly what a card asks for.
 	main._on_building_action_requested(smith, "research:forging")
 	check(smith.research_id == "forging" and not GameManager.has_research(0, "forging") and smith.get_context_actions(0)[0].progress == 0.0, "the context action starts the timed research")
-	main._advance_production_queues(30.5)
+	var forging_seconds: float = TechData.get_research_definition("forging").time
+	main._advance_production_queues(forging_seconds + 0.5)
 	check(GameManager.has_research(0, "forging") and GameManager.get_modifier(0, "attack") == 1.0 and GameManager.get_attack_bonus(0) == 1, "context action researches Forging into the registry")
 	check(ResourceManager.get_all_resources(0) == {"food": 1900, "wood": 2000, "gold": 1950}, "research charges its exact cost once")
-	check(_events == ["started:0:forging:true:%s" % TechData.get_research_time("forging"), "completed:0:forging"], "research_started (with its duration) precedes research_completed: " + str(_events))
+	check(_events == ["started:0:forging:true:%s" % forging_seconds, "completed:0:forging"], "research_started (with its duration) precedes research_completed: " + str(_events))
 	check(smith.perform_context_action(0, "research:forging") == "Research unavailable" and ResourceManager.get_resource(0, "food") == 1900, "a completed tech cannot be bought twice")
 	var forging: Dictionary = smith.get_context_actions(0)[0]
 	check(forging.id == "research:iron_casting" and forging.reason == "age_required" and forging.done == false, "a finished tech hands its card to its follow-up")

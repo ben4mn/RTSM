@@ -44,12 +44,12 @@ const REFERENCE_POPULATION_LIMIT: int = 60
 const MAX_AGE: int = 3
 const AGE_NAMES: Array[String] = ["Dark Age", "Feudal Age", "Castle Age"]
 ## Round 2 E2: the main win is destroying every enemy Town Center. The Sacred
-## Site is a late tiebreaker: its clock wakes at 6:00 and then asks for a 3:00
-## hold, so the earliest Sacred win is 9:00. The clock runs only while the
+## Site is one way to win among others: its clock wakes at 6:00 and then asks
+## for a 3:30 hold, so the earliest Sacred win is 9:30. The clock runs only while the
 ## owner has an armed soldier in the ring and no enemy is inside. A contested
 ## clock stops, an unguarded one drains at SACRED_DRAIN_RATE, and losing the
 ## site resets it. Control race keeps its banked 3:00 rules, awake from the first capture.
-const SACRED_VICTORY_HOLD_SECONDS: float = 180.0
+const SACRED_VICTORY_HOLD_SECONDS: float = 210.0
 const SACRED_VICTORY_WAKE_SECONDS: float = 360.0
 ## Standard only: held seconds lost per second while unguarded.
 const SACRED_DRAIN_RATE: float = 1.0
@@ -69,7 +69,7 @@ const STARTING_WOODCUTTERS: int = 3
 ## test sets this to false.
 static var town_only: bool = OS.has_feature("editor") and Array(OS.get_cmdline_args()).any(func(argument: String) -> bool: return argument.contains("/tools/test_"))
 # Difficulty changes planning time, never costs, income or unit strength.
-# Home defense remains immediate. Easy gives a learner until 5:00 to build and explore, then sends small coherent squads with a visible recovery interval.
+# Home defense remains immediate. Easy gives a learner until 4:30 to build and explore, then sends small coherent squads with a visible recovery interval.
 const AI_RAID_START_SECONDS: Dictionary = {0: 300.0, 1: 90.0, 2: 0.0}
 const AI_RAID_COOLDOWN_SECONDS: Dictionary = {0: 180.0, 1: 60.0, 2: 0.0}
 # Respond to an opponent's objective claim before its first victory. This

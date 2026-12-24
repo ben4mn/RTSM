@@ -13,11 +13,12 @@ enum Phase { FIGHTING, CHARGE, FLAG }
 ## long. In 120 recorded matches nobody came back from there.
 const OUTNUMBERED_RATIO: float = 2.5
 const OUTNUMBERED_BY: int = 8
-const OUTNUMBERED_SECONDS: float = 15.0
+const OUTNUMBERED_SECONDS: float = 25.0
 const PLAYER_KILLS: int = 10
 ## Nobody gives up earlier: a rush that failed is not yet a lost war, and the
-## Mason has few soldiers until then because it builds.
-const EARLIEST_SECONDS: float = 300.0
+## Mason has few soldiers until then because it builds. By now the Sacred clock
+## is about to open, and the last charge can go there.
+const EARLIEST_SECONDS: float = SkirmishData.SACRED_VICTORY_WAKE_SECONDS - OPENS_SOON
 ## A rival without any soldier needs fewer lost fights.
 const NONE_SECONDS: float = 20.0
 const NONE_KILLS: int = 5
