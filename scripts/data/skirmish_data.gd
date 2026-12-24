@@ -55,20 +55,19 @@ const SACRED_VICTORY_WAKE_SECONDS: float = 360.0
 const SACRED_DRAIN_RATE: float = 1.0
 const NATURAL_RESOURCE_BUDGETS: Dictionary = {"food": 4000, "wood": 10000, "gold": 4000}
 const OPENING_BERRY_STOCK: int = 90
-# Four Villagers, two Houses and a Resource Camp fit the bank; everything after
-# that is earned by the opening flock.
-const STARTING_RESOURCES: Dictionary = {"food": 200, "wood": 200, "gold": 100}
+# House and Barracks stand (opening.gd): the bank pays the first four Villagers or
+# Warriors, in any mix, and a Resource Camp or Farm beside them.
+const STARTING_RESOURCES: Dictionary = {"food": 200, "wood": 150, "gold": 100}
 # Difficulty changes planning time, never costs, income or unit strength.
-# Home defense remains immediate. Feel pass: Easy gives a learner until 8:00 to build and explore the
-# objective, then sends small coherent squads with a visible recovery interval.
-const AI_RAID_START_SECONDS: Dictionary = {0: 480.0, 1: 120.0, 2: 0.0}
-const AI_RAID_COOLDOWN_SECONDS: Dictionary = {0: 240.0, 1: 75.0, 2: 0.0}
+# Home defense remains immediate. Easy gives a learner until 5:00 to build and explore, then sends small coherent squads with a visible recovery interval.
+const AI_RAID_START_SECONDS: Dictionary = {0: 300.0, 1: 90.0, 2: 0.0}
+const AI_RAID_COOLDOWN_SECONDS: Dictionary = {0: 180.0, 1: 60.0, 2: 0.0}
 # Respond to an opponent's objective claim before its first victory. This
 # does not advance the separate neutral initiative or ordinary base raids.
 const EASY_SACRED_RESPONSE_SECONDS: float = 150.0
 const EASY_SACRED_INITIATIVE_SECONDS: float = 390.0
 const EASY_REGROUP_SECONDS: float = 45.0
-const EASY_LARGER_SQUAD_SECONDS: float = 900.0
+const EASY_LARGER_SQUAD_SECONDS: float = 540.0
 const DARK_AGE_WORKER_WEIGHTS: Dictionary = {"food": 0.55, "wood": 0.35, "gold": 0.10}
 const FEUDAL_WORKER_WEIGHTS: Dictionary = {"food": 0.55, "wood": 0.40, "gold": 0.05}
 ## Feel pass: a smaller, sharper economy reaches each age sooner.

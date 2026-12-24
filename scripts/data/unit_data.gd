@@ -31,9 +31,9 @@ const WORLD_SPRITE_SCALES: Dictionary = {
 # Round 2 E (AoE2 scale): every ordinary unit is one population body. A worker
 # gathers 1 per tick and hauls 15, about 59 food/wood per minute including the
 # walk; wildlife is worked 1.3x faster (WildlifeData.GATHER_MULTIPLIER).
-# Five opening workers start on the home flock; the economy grows to dozens.
+# Five opening workers start on the home flock, three on the nearest wood; the economy grows to dozens.
 # Shared carry slots preserve mixed cargo on retask; no harvest is discarded.
-const STARTING_VILLAGERS: int = 5
+const STARTING_VILLAGERS: int = 8
 const VILLAGER_BUILD_SPEED: float = 2.0
 const VILLAGER_GATHER_AMOUNT: float = 1.8  # Fewer, stronger workers
 const WHEELBARROW_GATHER_BONUS: float = VILLAGER_GATHER_AMOUNT * 0.25
