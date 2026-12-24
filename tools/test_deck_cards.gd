@@ -54,7 +54,7 @@ func _run() -> void:
 	_heard_only([], "leaving the card cancels, also after coming back")
 	_touch(0, Vector2(175, 130), true)
 	_touch(0, Vector2(175, 130), false)
-	_heard_only([], "a gap does nothing")
+	_heard_only(["t:tap tap 1"], "the narrow edge round a card is the card")
 	_expect(_map_touches.is_empty(), "a touch on the panel reached the map: %s" % [_map_touches])
 	_touch(0, Vector2(470, 130), true)
 	_touch(0, Vector2(470, 130), false)
