@@ -25,6 +25,7 @@ class Node extends EventTarget {
 	all() { return [this, ...this.children.flatMap((child) => child.all())]; }
 }
 function page(options = {}) {
+	const keys = new EventTarget();
 	const doc = new Node('document'), body = new Node('body'), game = new Node('div');
 	const videos = [], fetched = [], session = new Map(Object.entries(options.session || {})), local = new Map(Object.entries(options.local || {}));
 	const storage = (map) => ({getItem: (key) => map.has(key) ? map.get(key) : null, setItem: (key, value) => map.set(key, String(value)), removeItem: (key) => map.delete(key)});
@@ -33,7 +34,7 @@ function page(options = {}) {
 		const node = new Node(tag);
 		if (tag === 'video') {
 			videos.push(node);
-			Object.assign(node, {currentTime: 0, plays: [], canPlayType: () => options.noVideo ? '' : 'probably', load() {}, pause() {}, async play() {
+			Object.assign(node, {currentTime: 0, plays: [], canPlayType: () => options.noVideo ? '' : 'probably', load() {}, pause() { if (options.pausing) options.pausing(node); }, async play() {
 				node.plays.push(node.muted ? 'muted' : 'sound');
 				if (options.refuse && options.refuse(node)) throw Object.assign(new Error('refused'), {name: options.error || 'NotAllowedError'});
 			}});
@@ -44,7 +45,7 @@ function page(options = {}) {
 	const w = {document: doc, scrollTo() {}, location: {hostname: 'example.test', search: '', ...options.location}, URLSearchParams, AbortController, Blob, setTimeout, clearTimeout, setInterval, clearInterval,
 		URL: Object.assign(function (name, base) { return new URL(name, base); }, {createObjectURL: () => { urls++; return 'blob:' + urls; }, revokeObjectURL: () => { urls--; }}),
 		requestAnimationFrame: (run) => setTimeout(run, 0), sessionStorage: storage(session), localStorage: storage(local),
-		matchMedia: () => ({matches: options.reduced === true}), navigator: {connection: {saveData: options.saveData === true}, audioSession: {type: 'auto'}},
+		matchMedia: () => ({matches: options.reduced === true}), addEventListener: (...args) => keys.addEventListener(...args), removeEventListener: (...args) => keys.removeEventListener(...args), navigator: {connection: {saveData: options.saveData === true}, audioSession: {type: 'auto'}},
 		fetch: async (name, {signal}) => {
 			fetched.push(name);
 			await pause(options.slow || 0);
@@ -52,12 +53,14 @@ function page(options = {}) {
 			return {ok: options.missing !== true, arrayBuffer: async () => new ArrayBuffer(4)};
 		}};
 	if (options.noStorage) Object.defineProperty(w, 'localStorage', {get() { throw new Error('denied'); }});
-	const cinema = createPocketCinema(w, TIMES);
+	const cinema = createPocketCinema(w, {...TIMES, ...options.times});
 	const layer = () => body.children.find((node) => node.id === 'pocket-cinema');
 	return {w, cinema, body, videos: () => videos.filter((node) => node.parent), fetched, session, local, layer, urls: () => urls,
 		phase: () => layer() ? layer().dataset.phase : null,
 		text: () => layer().all().map((node) => node.textContent).filter(Boolean),
 		async plays() { await pause(5); const video = this.videos()[0]; video.currentTime = 1; video.dispatchEvent(new Event('timeupdate')); return video; },
+		// Tells whether the game would have heard it too.
+		key(key, more = {}) { const event = Object.assign(new Event('keydown', {cancelable: true}), {key, ...more}); let through = false; const hear = () => { through = true; }; keys.addEventListener('keydown', hear); keys.dispatchEvent(event); keys.removeEventListener('keydown', hear); return through; },
 		tap(target = layer()) { layer().dispatchEvent(Object.assign(new Event('pointerdown'), {})); const up = new Event('pointerup'); target.dispatchEvent(up); },
 	};
 }
@@ -204,6 +207,8 @@ test('the end picture says what happens, how far it is, and one tip after anothe
 	p.cinema.open({gesture: true});
 	p.cinema.download(23e6, 66e6);
 	assert.ok(p.text().includes('23 of 66 MB'));
+	p.cinema.download(1e6, 66e6);
+	assert.ok(p.text().includes('23 of 66 MB'), 'the number went back');
 	const tip = () => p.layer().all().find((node) => node.className === 'pk-cinema-tip').textContent;
 	const before = tip();
 	assert.ok(p.cinema.TIPS.includes(before));
@@ -262,4 +267,58 @@ test('a match fetches its two clips once; the clip tells the game its first pict
 	p.cinema.endMatch();
 	p.cinema.prepareMatch('other.mp4', 'loss.mp4');
 	assert.equal(p.cinema.matchReady('win.mp4'), false, 'more than two clips in memory');
+});
+
+test('no key reaches the menu under the opening; Escape, Enter and Space end it like a tap', async () => {
+	for (const key of ['Escape', 'Enter', ' ']) {
+		const p = page();
+		p.cinema.open({gesture: true});
+		await p.plays();
+		assert.equal(p.key('Enter', {repeat: true}), false, 'the key that chose Play is still down');
+		assert.equal(p.key('Tab'), false);
+		assert.equal(p.phase(), 'clip');
+		p.cinema.gameReady();
+		assert.equal(p.key(key), false);
+		assert.ok(p.layer().classList.contains('pk-leave'));
+		assert.equal(p.key(key, {repeat: true}), false, 'the same press goes on in the menu');
+		await pause(20);
+		assert.equal(p.key('Enter'), true, 'the game hears no keys any more');
+	}
+});
+
+test('a skip while the clip is only starting does not start it again without sound', async () => {
+	let refuse = null;
+	const p = page({pausing: () => { if (refuse) refuse(Object.assign(new Error('paused'), {name: 'AbortError'})); }});
+	p.cinema.prefetch();
+	await pause(2);
+	p.cinema.open({gesture: true});
+	const video = p.videos()[0];
+	video.play = () => { video.plays.push(video.muted ? 'muted' : 'sound'); return new Promise((resolve, reject) => { refuse = reject; }); };
+	await pause(2);
+	p.tap();
+	await pause(5);
+	assert.equal(p.phase(), 'gold');
+	assert.deepEqual(video.plays, ['sound']);
+	p.cinema.abort();
+});
+
+test('a phone that slept is no stalled clip, a clip that stands still is one', async () => {
+	const p = page({times: {stall: 600}});
+	p.cinema.open({gesture: true});
+	await p.plays();
+	await pause(300);
+	for (const until = Date.now() + 900; Date.now() < until;); // Nothing of the page runs, no timer either.
+	await pause(50);
+	assert.equal(p.phase(), 'clip', 'the sleep counted as a stall');
+	await pause(1000);
+	assert.equal(p.layer(), undefined, 'a clip that stands still stays');
+});
+
+test('a pause in the match does not fetch a clip that is on its way a second time', async () => {
+	const p = page({slow: 40});
+	p.cinema.prepareMatch('win.mp4', 'loss.mp4');
+	await pause(20);
+	p.cinema.prepareMatch('win.mp4', 'loss.mp4');
+	await pause(120);
+	assert.deepEqual([...p.fetched].sort(), ['loss.mp4', 'win.mp4']);
 });

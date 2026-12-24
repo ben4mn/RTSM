@@ -77,7 +77,7 @@
 	}
 	// Tells about the first picture on the screen, the end, and any trouble.
 	function follow(video, on) {
-		let started = false, over = false, place = -1, moved = Date.now();
+		let started = false, over = false, place = -1, moved = Date.now(), looked = moved;
 		const stop = () => { over = true; w.clearInterval(timer); };
 		const say = (what) => { if (over) return; if (what !== 'playing') stop(); on(what); };
 		const first = () => { if (started || over) return; started = true; say('playing'); };
@@ -90,8 +90,11 @@
 		video.addEventListener('ended', () => say(started ? 'ended' : 'failed'));
 		video.addEventListener('error', () => say('failed'));
 		const timer = w.setInterval(() => {
-			if (doc.visibilityState === 'hidden' || video.currentTime !== place) { place = video.currentTime; moved = Date.now(); }
-			else if (Date.now() - moved >= time.stall) say('failed');
+			// A phone that was away, or a busy engine, stops this timer too: that is no stall.
+			const now = Date.now(), slept = now - looked >= time.stall / 2;
+			looked = now;
+			if (slept || doc.visibilityState === 'hidden' || video.currentTime !== place) { place = video.currentTime; moved = now; }
+			else if (now - moved >= time.stall) say('failed');
 		}, 250);
 		return stop;
 	}
@@ -105,6 +108,7 @@
 	let show = null;        // the opening that is on the screen
 	let shown = 0;          // how far the bar is, 0 to 1
 	let downloads = resumed;
+	let most = 0;           // bytes the player has read of
 
 	function fetchOpening(priority) {
 		const control = new w.AbortController();
@@ -176,6 +180,7 @@
 		for (const timer of current.timers) w.clearTimeout(timer);
 		w.clearInterval(current.tips);
 		doc.removeEventListener('visibilitychange', current.visible);
+		w.removeEventListener('keydown', current.key, true);
 		dropClip(current);
 		current.layer.remove();
 		if (show === current) show = null;
@@ -226,7 +231,8 @@
 			current.timers.push(w.setTimeout(() => current.layer.classList.add('pk-hint'), time.hint));
 		});
 		const refused = (error) => {
-			if (current.gone || current.leaving || !current.video) return;
+			// AbortError: this page paused it itself, by a skip or because it was hidden.
+			if (current.gone || current.leaving || !current.video || (error && error.name === 'AbortError')) return;
 			if (error && error.name === 'NotSupportedError') { fail(current); return; }
 			if (!video.muted) { video.muted = true; Promise.resolve(video.play()).catch(refused); return; }
 			// The phone plays nothing by itself now, for example to save power.
@@ -266,9 +272,18 @@
 		current.visible = () => {
 			if (!current.video || !current.url) return;
 			if (doc.visibilityState === 'hidden') current.video.pause();
-			else Promise.resolve(current.video.play()).catch(() => over(current));
+			else if (current.layer.dataset.phase !== 'gold') Promise.resolve(current.video.play()).catch(() => over(current));
 		};
 		doc.addEventListener('visibilitychange', current.visible);
+		// What lies underneath hears no key: the menu may be ready there already.
+		current.key = (event) => {
+			if ((current.leaving && !event.repeat) || event.metaKey || event.ctrlKey || event.altKey) return;
+			event.stopImmediatePropagation();
+			if (!['Escape', 'Enter', ' '].includes(event.key) || (current.sound && event.target === current.sound)) return;
+			event.preventDefault();
+			if (!event.repeat && current.layer.dataset.phase !== 'gold') over(current);
+		};
+		w.addEventListener('keydown', current.key, true);
 		doc.body.appendChild(current.layer);
 		if (calm) { endPicture(current); return true; }
 
@@ -315,6 +330,8 @@
 		download(loaded, total) {
 			if (!(total > 0)) return;
 			downloads = true;
+			// The worker counts its small first part once more with the whole.
+			most = loaded = Math.max(most, loaded);
 			shown = Math.max(shown, 0.9 * Math.min(1, loaded / total));
 			const mb = (bytes) => Math.round(bytes / 1e6);
 			say(SAVING, mb(loaded) + ' of ' + mb(total) + ' MB');
@@ -337,13 +354,16 @@
 
 	// -------------------------------------------------------------- after a match
 	const clips = new Map(); // name -> Blob, at most the two of this match
+	const coming = new Set(); // being fetched: a pause and its end ask again
 	let wanted = [], fetchTimer = null, matchClip = null;
 	const matchAllowed = () => enabled && !reduced() && playable();
 	async function fetchWanted() {
 		for (const name of wanted.slice()) {
-			if (clips.has(name) || !wanted.includes(name)) continue;
+			if (clips.has(name) || coming.has(name) || !wanted.includes(name)) continue;
+			coming.add(name);
 			try { const clip = await load(name, undefined, 'low'); if (wanted.includes(name)) clips.set(name, clip); }
 			catch (_) { /* the match ends without a clip */ }
+			coming.delete(name);
 		}
 	}
 	function dropMatch(current) {
