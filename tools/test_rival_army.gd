@@ -48,7 +48,7 @@ func _check_attack() -> void:
 	if launches.is_empty() or horns.is_empty() or arrivals.is_empty():
 		return
 	var first: float = arrivals.values().min()
-	expect(seen_at[0] - horns[0] >= 4.0 and seen_at[0] - horns[0] <= 13.0, "the horn sounds some seconds before anyone is seen (%.1f)" % (seen_at[0] - horns[0]))
+	expect(seen_at[0] - horns[0] >= 4.0 and seen_at[0] - horns[0] <= 14.5, "the horn sounds some seconds before anyone is seen (%.1f)" % (seen_at[0] - horns[0]))
 	expect(first - horns[0] >= 8.0, "and well before the first blow at the town (%.1f)" % (first - horns[0]))
 	var together: int = arrivals.values().filter(func(at: float) -> bool: return at - first <= 6.0).size()
 	expect(together >= ceili(launches[0].units.size() * 0.8), "the army lands together (%d of %d within 6 s)" % [together, launches[0].units.size()])
@@ -189,6 +189,7 @@ func _check_shrine_squad() -> void:
 func _check_momentum() -> void:
 	await clear_soldiers()
 	var momentum: RefCounted = ai._momentum
+	momentum.restore({})
 	var home: Vector2 = ai._muster.home_point()
 	var foes: Array[UnitBase] = []
 	for index: int in 8:

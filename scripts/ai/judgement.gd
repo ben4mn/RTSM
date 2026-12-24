@@ -29,7 +29,7 @@ func _init(controller: AIController) -> void:
 ## Once per decision, before the army gets its orders.
 func tick() -> void:
 	_let_the_hurt_go()
-	if not ai._muster.enabled() or ai._uses_compact_population_policy() or ai._momentum.is_finishing() or is_last_chance():
+	if ai._war.enabled() or not ai._muster.enabled() or ai._uses_compact_population_policy() or ai._momentum.is_finishing() or is_last_chance():
 		return
 	var out: Array = ai._get_fighting_units().filter(func(unit: UnitBase) -> bool:
 		return unit not in ai._raid_units and unit.current_state != UnitBase.State.GARRISONED and not _is_at_home(unit.global_position))

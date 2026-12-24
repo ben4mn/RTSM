@@ -36,9 +36,13 @@ class StrategySacredSite extends Node2D:
 	var victory_hold_time: float = 180.0
 	var victory_timer: float = 0.0
 
+	func victory_wake_remaining() -> float:
+		return 0.0
+
 
 class StrategyMap extends Node2D:
 	var sacred_site: Node2D
+	var shrines: Array = []
 	var use_navigation_route_override: bool = false
 	var navigation_route_override := PackedVector2Array()
 
@@ -402,13 +406,14 @@ func _test_sacred_site_policy() -> void:
 
 
 func _test_base_defense_and_sighting_memory() -> void:
+	_site.owning_player = -1  # In the last minute of a hold everybody would go to the Site.
 	var enemy: Node = _spawn_fixture(INFANTRY_SCENE_PATH, PLAYER_HUMAN, Vector2(20.0, 300.0))
 	var remembered_position: Vector2 = enemy.global_position
 	_ai.call("_update_pressure_state")
 	_ai.call("_update_enemy_memory")
 	_ai.call("_check_attack_or_defend")
 	var snapshot: Dictionary = _ai.call("get_strategy_snapshot")
-	_expect_eq(str(snapshot.get("last_decision", "")), "base_defense", "home threat overrides the Sacred Site contest")
+	_expect_eq(str(snapshot.get("last_decision", "")), "base_defense", "home threat overrides the Sacred Site")
 	_expect_eq(int(snapshot.get("objective_unit_count", -1)), 0, "base defense releases the objective detachment")
 
 	enemy.global_position = Vector2(6000.0, 6000.0)

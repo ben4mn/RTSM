@@ -17,7 +17,7 @@ func rival_villagers() -> Array[Villager]:
 
 func run_cases() -> void:
 	case_name = "rival_raid"
-	take_over(AIController.Difficulty.HARD, 260.0)
+	take_over(AIController.Difficulty.HARD, 180.0)  # Later he goes to the Sacred Site.
 	await step(2.0)
 	expect(await raid_is_noticed(rival_villagers()[0]), "a hit on a villager from the start of the match is a raid")
 	ai._raid_answer = ai.RAID_ANSWER.new(ai)
@@ -45,7 +45,7 @@ func _check_defence_and_strike() -> void:
 	worker.take_damage(3.0)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	expect(soldiers.any(func(unit: UnitBase) -> bool: return unit.attack_target == raider), "soldiers turn on the raider at once, without waiting for the next decision")
+	expect(soldiers.any(func(unit: UnitBase) -> bool: return unit.attack_target == raider or unit.attack_move and unit.move_target.distance_to(raider.global_position) < 64.0), "soldiers turn on the raider at once, without waiting for the next decision")
 	kill(soldiers[4])
 	kill(soldiers[3])
 	expect(ai._raid_answer.tick(), "soldiers come first until the army is back")

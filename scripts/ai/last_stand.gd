@@ -17,10 +17,10 @@ const OUTNUMBERED_RATIO: float = 2.5
 const OUTNUMBERED_BY: int = 8
 const OUTNUMBERED_SECONDS: float = 25.0
 const PLAYER_KILLS: int = 10
-## Nobody gives up earlier: a rush that failed is not yet a lost war, and the
-## Mason has few soldiers until then because it builds.
-const EARLIEST_SECONDS: float = 330.0
-const EARLIEST_EASY_SECONDS: float = 360.0
+## Nobody gives up earlier: one battle lost at three minutes is not yet a lost
+## war. On Easy he has no way back, and nobody has to wait for him.
+const EARLIEST_SECONDS: float = 270.0
+const EARLIEST_EASY_SECONDS: float = 180.0
 ## A rival without any soldier needs fewer lost fights.
 const NONE_SECONDS: float = 20.0
 const NONE_KILLS: int = 5
@@ -33,7 +33,7 @@ const FEW_FIGHTERS: int = 2
 const TOWN_SOLDIERS: int = 3
 const TOWN_RADIUS: float = 560.0
 const TOWN_HP_SHARE: float = 0.5
-const RALLY_SECONDS: float = 80.0
+const RALLY_SECONDS: float = 45.0
 const LATEST_RALLY_SECONDS: float = 480.0
 const SITE_WINS_SECONDS: float = 45.0
 const RALLY_HANDS: int = 6
@@ -103,8 +103,10 @@ func _advance() -> bool:
 	if phase == Phase.CHARGE:
 		return _tick_charge()
 	var beaten: bool = _is_beaten()
+	# He gathers from the moment he is beaten, not only when the player comes.
+	var rallies: bool = beaten and not charged and (_is_struck() or ai._game_time >= EARLIEST_SECONDS - RALLY_SECONDS) and may_surrender() and _rallies()
 	if beaten and _is_struck() and may_surrender():
-		if not charged and _rallies():
+		if rallies:
 			return false
 		if ai._game_time < (EARLIEST_EASY_SECONDS if ai.difficulty == AIController.Difficulty.EASY else EARLIEST_SECONDS):
 			return false
