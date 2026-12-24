@@ -306,7 +306,12 @@ const FRIENDLY_SEPARATION_RADIUS: float = 34.0
 const FRIENDLY_SEPARATION_WEIGHT: float = 1.15
 const FRIENDLY_SEPARATION_MAX_STEER: float = 0.75
 const FRIENDLY_SEPARATION_REFRESH: float = 0.06
-const COMBAT_SPACING_SPEED_FRACTION: float = 0.35
+const COMBAT_SPACING_SPEED_FRACTION: float = 0.5
+## Men who fight keep this much more between them than men who walk, and a blade
+## strikes this much farther, so that both sides can be told apart.
+const COMBAT_ROOM: float = 14.0
+## Beyond its range a weapon still reaches this far.
+const REACH_MARGIN: float = 8.0
 const NAVIGATION_POINT_TOLERANCE: float = 4.0
 const NAVIGATION_CROWDED_WAYPOINT_RADIUS: float = 24.0
 const NAVIGATION_OCCUPIED_WAYPOINT_RADIUS: float = 12.0
@@ -1332,7 +1337,7 @@ func _process_attacking(delta: float) -> void:
 		_ordered_place = attack_target.global_position
 
 	var dist: float = global_position.distance_to(attack_target.global_position)
-	if dist > attack_range + 8.0:
+	if dist > strike_reach():
 		if _should_abandon_auto_chase(attack_target, delta):
 			_abandon_auto_chase()
 			return
@@ -1344,7 +1349,7 @@ func _process_attacking(delta: float) -> void:
 			return
 		var unit_result: int = _navigate_toward(
 			attack_target.global_position,
-			attack_range + 8.0,
+			strike_reach(),
 			delta,
 			true,
 			false
@@ -1435,7 +1440,7 @@ func _is_held_up(distance: float, delta: float) -> bool:
 		_approach_stalled = 0.0
 	else:
 		_approach_stalled += delta
-	if attack_cooldown <= 0.0 and (_approach_stalled >= APPROACH_BLOCKED_SECONDS or (is_ranged and distance > attack_range + 8.0 + SHOT_ON_THE_WAY_DISTANCE)):
+	if attack_cooldown <= 0.0 and (_approach_stalled >= APPROACH_BLOCKED_SECONDS or (is_ranged and distance > strike_reach() + SHOT_ON_THE_WAY_DISTANCE)):
 		var near: UnitBase = UnitBattleSense.enemy_in_reach(self)
 		if near != null:
 			_strike(near)
@@ -1445,11 +1450,16 @@ func _is_held_up(distance: float, delta: float) -> bool:
 	_auto_attack_timer = 0.3
 	if _approach_stalled < APPROACH_GIVE_UP_SECONDS and UnitBattleSense.has_room(self, attack_target):
 		return false
-	var other: UnitBase = UnitAutoTargeting.best_unit(self, _get_auto_unit_acquisition_radius(maxf(vision_radius, attack_range + 8.0)))
+	var other: UnitBase = UnitAutoTargeting.best_unit(self, _get_auto_unit_acquisition_radius(maxf(vision_radius, strike_reach())))
 	if other == null or other == attack_target:
 		return false
 	command_attack(other, false, false)
 	return true
+
+
+## A man this near can be hit.
+func strike_reach() -> float:
+	return attack_range + REACH_MARGIN + (0.0 if is_ranged or unit_type == UnitData.UnitType.VILLAGER else COMBAT_ROOM)
 
 
 func _relax_combat_spacing(delta: float, target_position: Vector2) -> void:
@@ -1464,10 +1474,10 @@ func _relax_combat_spacing(delta: float, target_position: Vector2) -> void:
 		return
 	var proposed: Vector2 = global_position + _separation_vector * speed * COMBAT_SPACING_SPEED_FRACTION * delta
 	var from_target: Vector2 = proposed - target_position
-	var allowed_radius: float = attack_range + 8.0
+	var allowed_radius: float = strike_reach()
 	# Resolve friendly pressure around the opponent, not through its body.
 	# Preserve an already closer position instead of teleporting outwards.
-	var inner_radius: float = minf(attack_range, global_position.distance_to(target_position))
+	var inner_radius: float = minf(strike_reach() - REACH_MARGIN, global_position.distance_to(target_position))
 	if from_target.length() < inner_radius:
 		var radial: Vector2 = from_target.normalized() if not from_target.is_zero_approx() else (global_position - target_position).normalized()
 		proposed = target_position + radial * inner_radius
@@ -1477,7 +1487,7 @@ func _relax_combat_spacing(delta: float, target_position: Vector2) -> void:
 	for opponent: UnitBase in _combat_spacing_opponents:
 		if not is_instance_valid(opponent) or opponent.current_state == State.DEAD:
 			continue
-		var body_clearance: float = (float(UNIT_SIZES.get(unit_type, 12.0)) + float(UNIT_SIZES.get(opponent.unit_type, 12.0))) * 0.6
+		var body_clearance: float = (float(UNIT_SIZES.get(unit_type, 12.0)) + float(UNIT_SIZES.get(opponent.unit_type, 12.0)))
 		var minimum_distance: float = minf(body_clearance, global_position.distance_to(opponent.global_position))
 		if proposed.distance_squared_to(opponent.global_position) < minimum_distance * minimum_distance:
 			return
@@ -1603,7 +1613,7 @@ func _try_auto_attack() -> void:
 	# A spotter may reveal a target beyond this unit's own sight. Acquisition
 	# must include usable weapon reach; the canonical visibility check still
 	# rejects hidden targets. Stand ground retains its bounded engagement.
-	var search_radius: float = attack_range + 16.0 if stance == Stance.STAND_GROUND else maxf(vision_radius, attack_range + 8.0)
+	var search_radius: float = attack_range + 16.0 if stance == Stance.STAND_GROUND else maxf(vision_radius, strike_reach())
 	search_radius = _get_auto_unit_acquisition_radius(search_radius)
 	# On a march, or with a next order, a person's soldiers fight people and walk
 	# past walls. Neither does who ran here look for one.
@@ -1649,7 +1659,7 @@ func _get_auto_unit_acquisition_radius(default_radius: float) -> float:
 	# engagement reach. Otherwise it immediately abandons/ignores that target,
 	# even if the enemy then moves into reach. Advancing orders keep their scan.
 	if stance == Stance.STAND_GROUND and not attack_move:
-		return attack_range + 8.0
+		return strike_reach()
 	return default_radius
 
 
@@ -1668,9 +1678,9 @@ func respond_to_attacker(attacker: UnitBase) -> void:
 		return
 	if attacker.player_owner == player_owner or _is_valid_target(attack_target):
 		return
-	if stance == Stance.STAND_GROUND and not attack_move and global_position.distance_to(attacker.global_position) > attack_range + 8.0:
+	if stance == Stance.STAND_GROUND and not attack_move and global_position.distance_to(attacker.global_position) > strike_reach():
 		return
-	if global_position.distance_to(attacker.global_position) > attack_range + 8.0 and not UnitBattleSense.may_follow(attacker, self):
+	if global_position.distance_to(attacker.global_position) > strike_reach() and not UnitBattleSense.may_follow(attacker, self):
 		return
 	var saved_building: WeakRef = weakref(attack_building_target) if defending_assault else null
 	var saved_forced: bool = _forced_attack
@@ -1692,12 +1702,12 @@ func _consider_nearby_threat() -> void:
 		return
 	if _forced_attack or _suspended_building_target != null or _auto_attack_timer > 0.0 or _attack_windup_remaining >= 0.0:
 		return
-	if _is_valid_target(attack_target) and not attack_target.is_running_from(self) and global_position.distance_to(attack_target.global_position) <= attack_range + 8.0:
+	if _is_valid_target(attack_target) and not attack_target.is_running_from(self) and global_position.distance_to(attack_target.global_position) <= strike_reach():
 		return
 	if attack_building_target != null and bool(UnitData.UNITS.get(unit_type, {}).get("auto_target_buildings_first", false)):
 		return
 	_auto_attack_timer = 0.3
-	var threat_radius: float = _get_auto_unit_acquisition_radius(maxf(vision_radius, attack_range + 8.0))
+	var threat_radius: float = _get_auto_unit_acquisition_radius(maxf(vision_radius, strike_reach()))
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	# A person's soldiers leave a wall they chose themselves for anybody at all.
 	var threat: UnitBase = UnitAutoTargeting.best_unit(self, threat_radius, false, _who_to_follow()) if attack_building_target != null and UnitBattleSense.is_led_by_hand(self) else UnitAutoTargeting.find_nearby_threat(self, threat_radius, _who_to_follow())
@@ -1738,7 +1748,7 @@ func _abandon_auto_chase() -> void:
 	if _resume_post_combat_movement():
 		return
 	# Somebody else may be fighting within the ground it guards.
-	var other: UnitBase = UnitAutoTargeting.best_unit(self, _get_auto_unit_acquisition_radius(maxf(vision_radius, attack_range + 8.0)), false, _who_to_follow())
+	var other: UnitBase = UnitAutoTargeting.best_unit(self, _get_auto_unit_acquisition_radius(maxf(vision_radius, strike_reach())), false, _who_to_follow())
 	if other != null and _auto_engagement_origin.distance_to(other.global_position) <= _get_auto_chase_leash():
 		_auto_chase_elapsed = 0.0
 		command_attack(other, false, false)
@@ -1821,7 +1831,7 @@ func _advance_attack_windup(delta: float) -> void:
 			VFX.hit_burst(get_tree(), building.global_position, Color(1.0, 0.7, 0.3))
 	else:
 		var unit := target as UnitBase
-		if global_position.distance_to(unit.global_position) > attack_range + 12.0 + RunDown.step_of(unit):
+		if global_position.distance_to(unit.global_position) > strike_reach() + 4.0 + RunDown.step_of(unit):
 			return
 		if is_ranged:
 			Combat.launch_ranged_attack(self, unit)
@@ -1964,7 +1974,7 @@ func get_remaining_navigation_path() -> PackedVector2Array:
 	# A reusable chase route is internal while the fighter is already in
 	# reach. Hide it until movement actually resumes, including target loss.
 	if current_state == State.ATTACKING and attack_target != null:
-		if not _is_valid_target(attack_target) or global_position.distance_to(attack_target.global_position) <= attack_range + 8.0:
+		if not _is_valid_target(attack_target) or global_position.distance_to(attack_target.global_position) <= strike_reach():
 			return remaining
 	remaining.append(global_position)
 	for index: int in range(maxi(0, path_index), path.size()):
@@ -2214,7 +2224,8 @@ func _update_friendly_separation(movement_direction: Vector2 = Vector2.ZERO) -> 
 	# 18 is the largest current role radius (Siege); exact role checks follow.
 	var own_size: float = UNIT_SIZES.get(unit_type, 12.0)
 	var own_position: Vector2 = global_position
-	var neighborhood: float = maxf(FRIENDLY_SEPARATION_RADIUS, own_size + 18.0 + 8.0)
+	var room: float = 8.0 + (COMBAT_ROOM if current_state == State.ATTACKING and unit_type != UnitData.UnitType.VILLAGER else 0.0)
+	var neighborhood: float = maxf(FRIENDLY_SEPARATION_RADIUS, own_size + 18.0 + room)
 	if navigating: neighborhood += NAVIGATION_CROWDED_WAYPOINT_RADIUS
 	for node in get_nearby_units(neighborhood):
 		if node == self or not (node is UnitBase):
@@ -2224,7 +2235,7 @@ func _update_friendly_separation(movement_direction: Vector2 = Vector2.ZERO) -> 
 			continue
 		var offset: Vector2 = own_position - other.global_position
 		var dist: float = offset.length()
-		var desired_spacing: float = own_size + UNIT_SIZES.get(other.unit_type, 12.0) + 8.0
+		var desired_spacing: float = own_size + UNIT_SIZES.get(other.unit_type, 12.0) + room
 		var separation_radius: float = maxf(FRIENDLY_SEPARATION_RADIUS, desired_spacing)
 		# Reuse the throttled neighborhood scan for crowded waypoint handling.
 		# The extra margin includes allies beside the upcoming route center.

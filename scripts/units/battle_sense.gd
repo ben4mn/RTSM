@@ -231,7 +231,7 @@ static func strike_target(unit: UnitBase, wanted: UnitBase) -> UnitBase:
 
 ## Best enemy the unit can hit from where it stands, leaving out the doomed.
 static func enemy_in_reach(unit: UnitBase) -> UnitBase:
-	return UnitAutoTargeting.best_unit(unit, unit.attack_range + 8.0, true)
+	return UnitAutoTargeting.best_unit(unit, unit.strike_reach(), true)
 
 
 ## False when blows on their way already finish `target`, or for a melee
@@ -244,7 +244,7 @@ static func has_room(unit: UnitBase, target: UnitBase) -> bool:
 	var friends: int = 0
 	for node: Node in target.get_nearby_units(FIGHT_RADIUS):
 		var other := node as UnitBase
-		if other != null and other.player_owner == unit.player_owner and other.current_state == UnitBase.State.ATTACKING and other.attack_target == target and other.global_position.distance_to(target.global_position) <= other.attack_range + 8.0:
+		if other != null and other.player_owner == unit.player_owner and other.current_state == UnitBase.State.ATTACKING and other.attack_target == target and other.global_position.distance_to(target.global_position) <= other.strike_reach():
 			friends += 1
 	return friends < UnitAutoTargeting.MELEE_RING
 
@@ -294,7 +294,7 @@ static func _would_leave_site(unit: UnitBase, enemy: UnitBase) -> bool:
 		return false
 	var ring: float = site.get_capture_radius_world()
 	return unit.global_position.distance_to(site.global_position) <= ring \
-		and enemy.global_position.distance_to(site.global_position) > ring + unit.attack_range + 8.0
+		and enemy.global_position.distance_to(site.global_position) > ring + unit.strike_reach()
 
 
 ## A town that soldiers were sent into comes down without another order: the
@@ -322,7 +322,7 @@ static func next_wall(unit: UnitBase) -> BuildingBase:
 
 ## Really fighting, not merely chasing something across the map.
 static func _is_fighting(unit: UnitBase) -> bool:
-	return is_instance_valid(unit.attack_target) and unit.global_position.distance_to(unit.attack_target.global_position) <= unit.attack_range + 8.0
+	return is_instance_valid(unit.attack_target) and unit.global_position.distance_to(unit.attack_target.global_position) <= unit.strike_reach()
 
 
 ## `enemy` is hitting somebody or something of `owner`.

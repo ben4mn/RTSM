@@ -28,6 +28,7 @@ const FIGHTS: Dictionary = {
 	"archers": {"mine": [0, 8, 0, 0], "enemy": [0, 8, 0, 0], "policies": ["walk", "focus", "pull", "save"]},
 	"warriors": {"mine": [8, 0, 0, 0], "enemy": [8, 0, 0, 0], "policies": ["walk", "focus", "pull", "save"]},
 	"full": {"mine": [5, 5, 5, 0], "enemy": [5, 5, 5, 0], "policies": ["walk", "focus", "counter", "flank", "pull", "save"]},
+	"battle": {"mine": [12, 9, 4, 0], "enemy": [12, 9, 4, 0], "policies": ["walk"]},
 	"outnumbered": {"mine": [4, 4, 0, 0], "enemy": [6, 6, 0, 0], "policies": ["walk", "focus", "counter", "pull", "save"]},
 	"horse": {"mine": [0, 4, 4, 0], "enemy": [4, 4, 0, 0], "policies": ["walk", "focus", "counter", "flank"]},
 	"chevaliers": {"mine": [0, 0, 8, 0], "enemy": [8, 0, 0, 0], "french": true, "policies": ["walk", "charge", "hitrun"]},
@@ -178,6 +179,7 @@ func _fight(fight: String, policy: String, seed_value: int) -> Dictionary:
 	var started_value: Array[float] = [_value(0), _value(1)]
 	var idle_near: float = 0.0
 	var alive_seconds: float = 0.0
+	var room: PackedFloat32Array = []
 	if _building != null:
 		for unit: UnitBase in _alive(0):
 			unit.command_attack_building(_building)
@@ -199,6 +201,7 @@ func _fight(fight: String, policy: String, seed_value: int) -> Dictionary:
 		tick += 1
 		if tick % 30 == 0:
 			await get_tree().process_frame
+			room.append_array(_room())
 			for unit: UnitBase in _alive(0):
 				alive_seconds += 0.5
 				if unit.current_state == UnitBase.State.IDLE and _nearest(unit.global_position, _alive(1), 128.0) != null:
@@ -216,7 +219,7 @@ func _fight(fight: String, policy: String, seed_value: int) -> Dictionary:
 	var row: Dictionary = {
 		"fight": fight, "policy": policy, "seed": seed_value, "seconds": snappedf(_clock, 0.1),
 		"start": started_value, "left": [_value(0), _value(1)], "health": [_health_value(0), _health_value(1)],
-		"idle": snappedf(idle_near / maxf(1.0, alive_seconds), 0.001), "gap": _smallest_gap() if _building != null else -1.0,
+		"idle": snappedf(idle_near / maxf(1.0, alive_seconds), 0.001), "room": snappedf(Array(room).reduce(func(sum: float, one: float) -> float: return sum + one, 0.0) / maxf(1.0, room.size()), 0.1), "gap": _smallest_gap() if _building != null else -1.0,
 		"sent_home": _memory.saved.size(), "got_home": _alive(0).size() - _staying(0).size(),
 	}
 	for unit: Variant in _units:
@@ -228,6 +231,20 @@ func _fight(fight: String, policy: String, seed_value: int) -> Dictionary:
 		_building.free()
 	await get_tree().process_frame
 	return row
+
+
+## World units from each man at grips with somebody to the next man of either side.
+func _room() -> PackedFloat32Array:
+	var gaps: PackedFloat32Array = []
+	var living: Array[UnitBase] = _alive(0) + _alive(1)
+	for unit: UnitBase in living:
+		if unit.current_state == UnitBase.State.ATTACKING and UnitBattleSense._is_fighting(unit):
+			var nearest: float = INF
+			for other: UnitBase in living:
+				if other != unit:
+					nearest = minf(nearest, unit.global_position.distance_to(other.global_position))
+			gaps.append(nearest)
+	return gaps
 
 
 # --- Orders -------------------------------------------------------------------
