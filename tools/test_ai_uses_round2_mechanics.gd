@@ -203,6 +203,7 @@ func _check_easy_pacing() -> void:
 	for level: int in [1, 2]:
 		for table: Dictionary in [ai.TC_ASSAULT_START_SECONDS, ai.AGE_UP_TARGET_TIMES, ai.CASTLE_TARGET_TIMES]:
 			expect(float(table[level - 1]) > float(table[level]), "every level is slower than the next one (%s)" % table)
+	expect(float(ai._shrine.START_SECONDS[0]) > float(ai._shrine.START_SECONDS[1]), "Easy sends its shrine squad later than Medium")
 	_with(0)
 	var saved_time: float = ai._game_time
 	ai._game_time = float(ai.EASY_FIRST_ATTACK_SECONDS)

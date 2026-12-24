@@ -6,6 +6,7 @@ extends Control
 const FRONT_RADIUS: float = 320.0
 const FRONT_LIFETIME: float = 20.0
 const FRONT_SOUND_COOLDOWN: float = 8.0
+const WOOD_RADIUS: float = 15.0
 ## At most two: {position, target, last_hit, last_sound}.
 var fronts: Array[Dictionary] = []
 var _hud: CanvasLayer
@@ -136,8 +137,9 @@ func _is_on_screen(world_position: Vector2) -> bool:
 	return get_viewport().get_visible_rect().grow(-24.0).has_point(screen)
 
 
-## Shrines are public map features: a ring in their owner's colour and, while
-## their ground is unseen, a small badge saying what holding one is worth.
+## Shrines are public map features: a ring in their owner's colour, the wood
+## in it floating above and, while their ground is unseen, a small badge
+## saying what holding one is worth.
 func _draw_shrines() -> void:
 	var shrines: Variant = _map.get("shrines")
 	if not shrines is Array:
@@ -154,13 +156,17 @@ func _draw_shrines() -> void:
 		var color: Color = KingdomTheme.TEAL if owner == 0 else (KingdomTheme.RUST if owner == 1 else KingdomTheme.PARCHMENT)
 		var radius: float = float(shrine.call("get_capture_radius_world")) * camera.zoom.x
 		draw_arc(center, radius, 0, TAU, 64, Color(color, 0.55), 2.0, true)
+		var full: bool = shrine.fill >= 1.0
+		_draw_wood(center - Vector2(0, radius * 0.55 + WOOD_RADIUS), shrine.fill)
 		if bool(_map.call("is_tile_visible_to_player", _map.call("world_to_tile", shrine.global_position), 0)):
 			continue
 		draw_circle(center, 15, Color(KingdomTheme.INK, 0.95))
 		draw_arc(center, 15, 0, TAU, 24, color, 2.0, true)
 		draw_circle(center, 5, color)
 		var title: String = "SHRINE · +%d gold" % roundi(float(shrine.get("gold_per_second")))
-		if owner == 0:
+		if full:
+			title = "SHRINE · %d wood" % ShrineBonus.WOOD
+		elif owner == 0:
 			title = "YOUR SHRINE"
 		elif owner == 1:
 			title = "RIVAL SHRINE"
@@ -169,3 +175,15 @@ func _draw_shrines() -> void:
 		var label_rect := Rect2(center + Vector2(-text_size.x * 0.5 - 5, 18), text_size + Vector2(10, 6))
 		draw_style_box(KingdomTheme.panel_style(Color(KingdomTheme.INK, 0.9), color, 4), label_rect)
 		draw_string(font, label_rect.position + Vector2(5, 14), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, color)
+
+
+## The wood in a shrine: its ring closes as it fills, and full it is lit and bobs.
+func _draw_wood(at: Vector2, fill: float) -> void:
+	var full: bool = fill >= 1.0
+	if full:
+		if not GameManager.reduced_motion:
+			at.y += sin(float(Time.get_ticks_msec()) / 350.0) * 3.0
+		draw_circle(at, WOOD_RADIUS + 4.0, Color(KingdomTheme.GOLD, 0.25))
+	draw_circle(at, WOOD_RADIUS, Color(KingdomTheme.INK, 0.95 if full else 0.7))
+	draw_arc(at, WOOD_RADIUS, -PI * 0.5, -PI * 0.5 + TAU * fill, 32, KingdomTheme.GOLD, 2.0, true)
+	draw_texture_rect(CommandIcons.get_icon("wood"), Rect2(at - Vector2.ONE * 10.0, Vector2.ONE * 20.0), false, Color(1, 1, 1, 1.0 if full else 0.5))

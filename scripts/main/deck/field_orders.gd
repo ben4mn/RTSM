@@ -99,7 +99,7 @@ func tell(text: String, action: Callable = Callable(), hint: bool = false) -> vo
 		return
 	match said["to"]:
 		NoticeRules.To.LANE:
-			notices.offer(said["text"], said["icon"], said["rank"], said["note"], action if said["rank"] == NoticeRules.FIGHT else Callable())
+			notices.offer(said["text"], said["icon"], said["rank"], said["note"], action if said["place"] else Callable())
 		NoticeRules.To.LINE:
 			deck.say(said["text"])
 

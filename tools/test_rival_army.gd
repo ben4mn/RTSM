@@ -151,19 +151,35 @@ func _check_first_pair() -> void:
 func _check_shrine_squad() -> void:
 	ai._game_time = 60.0
 	ai._has_launched_field_attack = false
+	for site: Node2D in map.shrines:
+		site.fill = 1.0
 	var soldiers: Array[UnitBase] = rival_units([INF_, INF_])
 	var shrine: Node2D = ai._shrine._pick_shrine()
-	var arrived: Array[float] = [-1.0]
-	await drive(ai._check_attack_or_defend, func() -> bool: return arrived[0] >= 0.0, 90.0, func() -> void:
-		if soldiers.all(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(shrine.global_position) < 90.0):
-			arrived[0] = ai._game_time)
-	expect(arrived[0] >= 100.0 and arrived[0] <= 125.0, "the first two soldiers stand at a shrine between 1:40 and 2:05 (%.0f)" % arrived[0])
-	kill(soldiers[0])
-	kill(soldiers[1])
+	await drive(ai._check_attack_or_defend, func() -> bool: return shrine.payments > 0, 90.0)
+	expect(shrine.payments == 1 and shrine.owning_player == 1, "the first two soldiers take the wood of a full shrine")
+	var next: Node2D = ai._shrine._pick_shrine()
+	expect(next != shrine, "and go on to the other one")
+	next.owning_player = 1
+	next.state = 2
+	next.fill = 0.0
+	shrine.fill = 0.6
+	expect(ai._shrine._pick_shrine() == shrine, "with both held they stand where the next wood comes")
+	next.owning_player = 0
+	expect(ai._shrine._pick_shrine() == next, "a shrine of the enemy draws them")
+	ai._plan.id = ai._plan.Id.MASON
+	expect(ai._shrine._wanted_shrines().size() == 1, "the Mason keeps to one until its army marches")
+	ai._plan.id = ai._plan.Id.NONE
+	for unit: UnitBase in soldiers:
+		kill(unit)
 	var lone: Array[UnitBase] = rival_units([INF_])
-	ai._game_time = 200.0
+	ai._game_time = 300.0
 	ai._check_attack_or_defend()
 	expect(ai._shrine.units.is_empty() and lone[0] not in ai._shrine.units, "a lost squad is not replaced by one soldier")
+	ai._shrine._seen = [[4, 300.0], [4, 300.0]]
+	expect(ai._shrine._squad_for(shrine) == 5, "the next squad is bigger than what it saw")
+	expect(ai._shrine._pick_shrine() == null, "and nobody goes while it cannot be")
+	ai._game_time = 300.0 + ai._shrine.MEMORY_SECONDS + 1.0
+	expect(ai._shrine._pick_shrine() != null, "until that is long ago")
 	await clear_soldiers()
 
 

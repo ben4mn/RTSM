@@ -26,6 +26,8 @@ var _colors := PackedInt32Array()
 var _texture: ImageTexture
 ## [place on the field, radius, color, square] in drawing order.
 var _dots: Array[Array] = []
+## [place on the field, how full] of each shrine.
+var _fills: Array[Array] = []
 var _overlay: Control
 var _view: Rect2
 var _alarms: Array = []
@@ -136,6 +138,7 @@ func show_field(grid: Array, fog: Array, units: Array, enemies: Array, buildings
 		return
 	_paint_terrain(grid, fog)
 	_dots.clear()
+	_fills.clear()
 	for building: Variant in buildings:
 		if is_instance_valid(building):
 			_dot(building.global_position, 2.5, MINE, true)
@@ -144,7 +147,8 @@ func show_field(grid: Array, fog: Array, units: Array, enemies: Array, buildings
 			_dot(building.global_position, 2.5, ENEMY, true)
 	for shrine: Variant in shrines:
 		if is_instance_valid(shrine):
-			_dot(shrine.global_position, 2.5, _owner_color(shrine), false)
+			_dot(shrine.global_position, 3.0, _owner_color(shrine), false)
+			_fills.append([shrine.global_position, shrine.fill])
 	_dot(origin + Vector2(0, float(MapData.MAP_HEIGHT * MapData.TILE_HEIGHT) * 0.5), 5.0, PALETTE.SACRED_RING, false)
 	_dots.append([_dots[-1][0], 2.5, site_color, false])
 	var picked: Array[Vector2] = []
@@ -234,6 +238,9 @@ func _draw() -> void:
 		else:
 			draw_circle(place, radius + 1.0, KingdomTheme.INK)
 			draw_circle(place, radius, dot[2])
+	for entry: Array in _fills:
+		draw_arc(spot_of(entry[0]), 5.0, 0.0, TAU, 24, KingdomTheme.INK, 3.5, true)
+		draw_arc(spot_of(entry[0]), 5.0, -PI * 0.5, -PI * 0.5 + TAU * float(entry[1]), 24, KingdomTheme.GOLD, 2.0, true)
 
 
 func _process(_delta: float) -> void:
@@ -243,10 +250,15 @@ func _process(_delta: float) -> void:
 	var seen: Rect2 = viewport.get_canvas_transform().affine_inverse() * viewport.get_visible_rect()
 	var view := Rect2(spot_of(seen.position), Vector2.ZERO).expand(spot_of(seen.end)).intersection(Rect2(Vector2.ZERO, size))
 	var now: int = Time.get_ticks_msec()
-	if not view.is_equal_approx(_view) or (now >= _next_flash and (not _alarms.is_empty() or _next_flash > 0)):
+	var lively: bool = not _alarms.is_empty() or _fills.any(_is_full)
+	if not view.is_equal_approx(_view) or (now >= _next_flash and (lively or _next_flash > 0)):
 		_view = view
-		_next_flash = now + FLASH_MSEC if not _alarms.is_empty() else 0
+		_next_flash = now + FLASH_MSEC if lively else 0
 		_overlay.queue_redraw()
+
+
+static func _is_full(entry: Array) -> bool:
+	return entry[1] >= 1.0
 
 
 func _draw_overlay() -> void:
@@ -254,6 +266,9 @@ func _draw_overlay() -> void:
 		_overlay.draw_rect(_view, KingdomTheme.INK, false, 3.0)
 		_overlay.draw_rect(_view, KingdomTheme.PARCHMENT, false, 1.5)
 	var beat: float = 0.6 if GameManager.reduced_flashes or GameManager.reduced_motion else fposmod(float(Time.get_ticks_msec()) / 800.0, 1.0)
+	var swell: float = 0.5 if GameManager.reduced_motion else fposmod(float(Time.get_ticks_msec()) / 1600.0, 1.0)
+	for entry: Array in _fills.filter(_is_full):
+		_overlay.draw_arc(spot_of(entry[0]), 6.0 + 5.0 * swell, 0.0, TAU, 24, Color(KingdomTheme.GOLD, 1.0 - swell), 1.5, true)
 	for place: Vector2 in _alarms:
 		var spot: Vector2 = spot_of(place)
 		_overlay.draw_circle(spot, 2.0, ENEMY)

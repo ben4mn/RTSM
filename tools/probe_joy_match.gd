@@ -24,6 +24,9 @@ var float_peak: Array[int] = [0, 0]
 var float_samples: int = 0
 ## Every paid upgrade, with the soldiers alive at that moment.
 var research: Array[Dictionary] = []
+## [second, player, shrine] of each payment, [second, player, to the Sacred Site] of each last charge.
+var shrine_wood: Array = []
+var charges: Array = []
 
 
 func _ready() -> void:
@@ -74,6 +77,11 @@ func _run() -> void:
 		match_scene.attach_seat_ai(bot)
 	bot._plan.id = int(options["plan0"])
 	match_scene.ai_controller._plan.id = int(options["plan1"])
+	bot._last_stand.main = match_scene
+	for index: int in game_map.shrines.size():
+		game_map.shrines[index].paid.connect(func(player: int) -> void: shrine_wood.append([snappedf(GameManager.game_time, 0.1), player, index]))
+	match_scene.ai_controller.ai_last_charge.connect(func() -> void: charges.append([snappedf(GameManager.game_time, 0.1), 1, match_scene.ai_controller._last_stand.to_site]))
+	bot.ai_last_charge.connect(func() -> void: charges.append([snappedf(GameManager.game_time, 0.1), 0, bot._last_stand.to_site]))
 	hooks = DEV_HOOKS.new()
 	match_scene.add_child(hooks)
 	hooks.bind(match_scene)
@@ -124,7 +132,7 @@ func _run() -> void:
 		"first_combat_time": final.first_combat_time, "first_building_lost_time": final.first_building_lost_time,
 		"players": players, "timeline": timeline, "sacred_events": sacred_events, "sacred_final": final.get("sacred_site", {}),
 		"events": hooks.events, "research": research, "waves": tracker.rows(), "shrine_arrivals": tracker.shrine_arrivals,
-		"plans": [int(options["plan0"]), int(options["plan1"])], "passive0": passive, "white_flag_time": snappedf(flag_at, 0.1),
+		"plans": [int(options["plan0"]), int(options["plan1"])], "passive0": passive, "shrine_wood": shrine_wood, "last_charges": charges, "white_flag_time": snappedf(flag_at, 0.1),
 	}
 	var file: FileAccess = FileAccess.open(str(options["output"]), FileAccess.WRITE)
 	if file != null:
