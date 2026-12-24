@@ -110,15 +110,15 @@ func _check_first_picture(main: Node, label: String) -> void:
 			_expect(not buttons.any(func(button: Rect2) -> bool: return button.intersects(seen)), label + ": a button hides a first soldier")
 
 
-## The guided first match does not ask for what stands already.
+## Everything the guided first match asks for can be done at once.
 func _check_guide(main: Node) -> void:
 	main.deck_orders.refresh()
 	var guide: GuidedStart = main.deck_orders.handlers[&"start"]
 	guide._villagers_goal = guide._villagers() + GuidedStart.NEW_VILLAGERS
-	for stage: int in [GuidedStart.Stage.BUILD_HOUSE, GuidedStart.Stage.SEND_TO_WOOD, GuidedStart.Stage.BUILD_BARRACKS, GuidedStart.Stage.TRAIN_WARRIORS]:
-		_expect(guide._is_done(stage), "the guide skips step %d" % stage)
-	for stage: int in [GuidedStart.Stage.GATHER_FOOD, GuidedStart.Stage.TAKE_SHRINE]:
+	for stage: int in [GuidedStart.Stage.PICK_ARMY, GuidedStart.Stage.TAKE_SHRINE, GuidedStart.Stage.VILLAGERS, GuidedStart.Stage.WARRIORS]:
 		_expect(not guide._is_done(stage), "the guide still asks for step %d" % stage)
+	_expect(guide._offer(UnitData.UnitType.INFANTRY)["state"] == TrainOffers.State.READY, "Warriors can be trained at once")
+	_expect(not GuidedStart.is_house_due(main.deck_orders.build_snapshot()), "the first thing one needs is a House")
 
 
 func _check_first_walk(level: int, rival: int) -> void:

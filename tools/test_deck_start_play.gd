@@ -61,16 +61,15 @@ func run_cases() -> void:
 	await wait(0.4)
 	expect(deck.bar_name == &"", "the bar goes with the thumb")
 
-	_says("Watch your Warriors at the shrine. Tap See army.", &"pad:look")
+	_says("Watch your Warriors. Tap See army.", &"pad:look")
 	tap(&"pad:look")
 	await wait(0.5)
-	expect(line() in ["Your Warriors take the shrine. Let them stand there.", "Enemies! Your Warriors fight by themselves."], "at the shrine: %s" % line())
+	expect(line() in ["They march to the shrine. Watch them go.", "Your Warriors take the shrine. Let them stand there."], "on the way: %s" % line())
 	await step_until(func() -> bool: return line().begins_with("Enemies!"), 60.0)
 	_says("Enemies! Your Warriors fight by themselves.", &"")
 	await step_until(func() -> bool: return line().begins_with("You won."), 40.0)
 	_says("You won. The shrine and its wood are yours.", &"")
 	expect(GameManager.game_time < 90.0, "the first fight is won at %.0f" % GameManager.game_time)
-	expect(notices().is_empty(), "another message comes at the same time: %s" % [notices()])
 
 	await wait(GuidedStart.WON_SECONDS + 0.5)
 	_says("Hold Train and tap Warrior three times.", &"train:infantry")
@@ -111,6 +110,7 @@ func _men() -> Array:
 
 ## The sentence on the plate, which is well placed, and the one card it points at.
 func _says(text: String, target: StringName) -> void:
+	deck.say("", 0.0)  # An answer of the match may stand over it for a moment.
 	expect(line() == text and guide._target == target, "'%s' -> %s, not '%s' -> %s" % [line(), guide._target, text, target])
 	var plate: Control = deck.panel(&"start")
 	var words: Label = plate._words

@@ -1,6 +1,7 @@
 extends "res://tools/deck_fixture.gd"
-## The guided start when things go another way: skipped, done out of order,
-## paused, saved, resumed from an older version, without holds, on every size.
+## The guided start when things go another way: ignored, done out of order,
+## paused, saved, resumed from an older version, without holds, skipped, on
+## every size. The rival's thinking is off, so the first fight is staged.
 
 const T := UnitData.UnitType
 const B := BuildingData.BuildingType
@@ -16,6 +17,8 @@ func _init() -> void:
 
 
 func boot() -> bool:
+	SkirmishData.town_only = false
+	GameManager.selected_difficulty = 0
 	GameManager.guided_opening_enabled = guided
 	return await super()
 
@@ -26,11 +29,15 @@ func run_cases() -> void:
 	await _out_of_order()
 	await _saved_and_resumed()
 	await _older_save()
+	await _too_early()
+	await _house_when_needed()
+	await _soldiers_fell()
 	await _without_holds()
 	await _every_size()
 	await _skip()
 	await _lessons()
 	await _running()
+	_once_more()
 
 
 func guide() -> GuidedStart:
@@ -54,61 +61,119 @@ func _never_in_the_way() -> void:
 	GameManager.set_paused(false)
 
 
-func _stand(type: int) -> void:
-	var building: BuildingBase = main._spawn_building(type, 0, (main.deck_orders.handlers[&"build"] as BuildOrders).sites.near_home(type))
-	building.start_construction()
-	building._complete_construction()
-
-
+## He rushes off: trains first, sends the men by himself, never looks back.
 func _out_of_order() -> void:
+	expect(main._guided_stage == Stage.PICK_ARMY, "the Warriors come first")
 	give(1000)
-	_stand(B.HOUSE)
-	_stand(B.BARRACKS)
-	await wait(0.5)
-	expect(main._guided_stage == Stage.GATHER_FOOD, "villagers come first")
 	tap(&"pad:train")
 	await wait(0.4)
-	tap(&"train:villager")
-	await wait(0.3)
-	tap(&"train:villager")
+	for id: StringName in [&"train:villager", &"train:villager", &"train:infantry", &"train:infantry", &"train:infantry"]:
+		tap(id)
+		await wait(0.3)
+	tap(&"pad:back")
+	await wait(0.4)
+	expect(main._guided_stage == Stage.PICK_ARMY and card(&"army:all").pointed, "nothing is held back, and the first step waits: %s" % line())
+	guide().visit._over = true
+	for man: Variant in main._player_units[0]:
+		if main._is_live_owned_fighter(man):
+			man.command_attack_move(Opening.nearest_shrine(map).global_position)
 	await wait(0.5)
-	expect(main._guided_stage == Stage.SEND_TO_WOOD, "a House that stands is not asked for: %s" % Stage.keys()[main._guided_stage])
-	tap(&"town:wood")
-	await wait(0.3)
-	if main._guided_stage == Stage.SEND_TO_WOOD:
-		tap(&"town:wood")
-		await wait(0.5)
-	expect(main._guided_stage == Stage.TRAIN_WARRIORS, "nor a Barracks: %s" % Stage.keys()[main._guided_stage])
+	expect(main._guided_stage == Stage.FIRST_FIGHT, "what is done is not asked for: %s" % Stage.keys()[Stage.values().find(main._guided_stage)])
 
 
 func _saved_and_resumed() -> void:
 	var goal: int = guide()._villagers_goal
+	guide().visit.came = true
 	await save_and_reload()
 	await wait(0.6)
-	expect(guide().is_guiding() and main._guided_stage == Stage.TRAIN_WARRIORS, "the step comes back with the save")
-	expect(guide()._villagers_goal == goal and line().contains("Warrior"), "and its sentence: %s" % line())
+	expect(guide().is_guiding() and guide()._villagers_goal == goal and guide().visit.came and guide().visit.is_over(), "the guide comes back with the save")
+	expect(main._guided_stage == Stage.RUN, "and goes on with the first step that is not done: %d" % main._guided_stage)
 
 
-## A save from the time of the old guide: its steps, its fields, no section of ours.
+## Saves from the time of the older guides: their steps, their fields.
 func _older_save() -> void:
-	var data: Dictionary = bytes_to_var(var_to_bytes(SAVE.new().capture(main)))
-	data["ext"].erase(GuidedStart.SECTION)
-	data["main"].merge({"_guided_stage": Stage.MOVE_MILITARY, "_guided_opening_active": true, "_hint_timer": 12.0, "_hints_shown": 3,
-		"_opening_gather_complete": true, "_guidance_dismissed_in_match": false}, true)
-	data["learning"].merge({"active": true, "lesson": "army", "deposits": {"food": 5}})
-	expect(SAVE.validate(data) == "", "the older save is accepted: %s" % SAVE.validate(data))
-	main.free()
-	await get_tree().process_frame
-	SoloSave._pending_restore = data
-	expect(await boot(), "the older match does not start")
+	for stage: int in [0, 3, 6, 9, 10]:
+		var data: Dictionary = bytes_to_var(var_to_bytes(SAVE.new().capture(main)))
+		data["ext"].erase(GuidedStart.SECTION)
+		data["main"].merge({"_guided_stage": stage, "_guided_opening_active": true, "_hint_timer": 12.0, "_hints_shown": 3,
+			"_opening_gather_complete": true, "_guidance_dismissed_in_match": false}, true)
+		data["learning"].merge({"active": true, "lesson": "army", "deposits": {"food": 5}})
+		data["manager"]["game_time"] = 200.0
+		expect(SAVE.validate(data) == "", "the older save is accepted: %s" % SAVE.validate(data))
+		main.free()
+		await get_tree().process_frame
+		SoloSave._pending_restore = data
+		expect(await boot(), "the older match does not start")
+		await wait(0.6)
+		expect(guide().is_guiding() and main._guided_stage >= Stage.PICK_ARMY and line() != "", "old step %d goes on with a new one: %d %s" % [stage, main._guided_stage, line()])
+		expect(guide().visit.is_over() and not guide().visit.came, "an old match gets a visit")
+
+
+## A tap without the money is remembered, and the guide says to wait for it.
+func _too_early() -> void:
+	ResourceManager._player_resources[0] = {"food": 0, "wood": 500, "gold": 0}
+	main._match_learning.paid_army = 0
+	await go_to(Stage.WARRIORS)
+	tap(&"pad:train")
+	await wait(0.4)
+	tap(&"train:infantry")
+	await wait(0.4)
+	expect(guide()._text == "Your Warrior waits for food. Then it comes by itself." and guide()._target == &"", "a tap too early: %s" % guide()._text)
+	give(1000)
 	await wait(0.6)
-	expect(guide().is_guiding() and main._guided_stage in [Stage.SEND_TO_WOOD, Stage.TRAIN_WARRIORS], "it goes on with the next new step: %s" % Stage.keys()[main._guided_stage])
+	expect(line().begins_with("Two more Warriors") or line().begins_with("One more Warrior") or main._guided_stage == Stage.RUN, "it came: %s" % line())
+	deck.close_bar()
+
+
+func _house_when_needed() -> void:
+	var player: Dictionary = GameManager.players[0]
+	var cap: int = player["population_cap"]
+	await go_to(Stage.WARRIORS)
+	expect(not line().contains("House"), "there is room and a House is asked for: %s" % line())
+	player["population_cap"] = GameManager.get_committed_population(0) + GuidedStart.FEW_PLACES
+	await wait(0.5)
+	expect(line() == "Hold Build and tap House. Everyone needs a place to live." and card(&"pad:build").pointed, "no room: %s" % line())
+	tap(&"pad:build")
+	await wait(0.5)
+	tap(&"build:house")
+	await wait(2.0)
+	expect(guide()._house_told and not line().contains("House"), "it is built and still asked for: %s" % line())
+	deck.close_bar()
+	player["population_cap"] = cap
+
+
+func _soldiers_fell() -> void:
+	for man: Variant in main._player_units[0].duplicate():
+		if main._is_live_owned_fighter(man):
+			kill(man)
+	for building: BuildingBase in main._player_buildings[0]:
+		var queue := building.get_production_queue() as ProductionQueue
+		if queue != null:
+			while not queue.queue.is_empty():
+				main._on_cancel_queue_requested(building, 0)
+	await wait(0.5)
+	for shrine: Node2D in map.shrines:
+		shrine.owning_player = -1
+		shrine.state = shrine.SiteState.NEUTRAL
+		shrine.capture_progress = 0.0
+	give(500)
+	await go_to(Stage.TAKE_SHRINE)
+	expect(main._guided_stage == Stage.TAKE_SHRINE, "a lost shrine is not asked for")
+	if main._guided_stage == Stage.TAKE_SHRINE:
+		expect(line() == "Your soldiers fell. Hold Train and tap Warrior." and card(&"pad:train").pointed, "nobody is left: %s" % line())
+		tap(&"pad:train")
+		await wait(0.4)
+		tap(&"train:infantry")
+		await wait(0.4)
+		expect(guide()._text == "Two more Warriors.", "one alone would lose: %s" % guide()._text)
+		deck.close_bar()
 
 
 func _without_holds() -> void:
 	GameManager.hold_shortcuts_enabled = false
-	await go_to(Stage.TRAIN_WARRIORS)
-	expect(line().contains("tap Warrior until you have three"), "taps instead of a hold: %s" % line())
+	main._match_learning.paid_army = -guide()._soldiers_coming()
+	await go_to(Stage.WARRIORS)
+	expect(line() == "Tap Train, then Warrior three times.", "taps instead of a hold: %s" % line())
 	GameManager.hold_shortcuts_enabled = true
 
 
@@ -138,11 +203,11 @@ func _every_size() -> void:
 
 
 func _all_sentences() -> Array[String]:
-	var all: Array[String] = ["To win, destroy their last Town Center or hold the Sacred Site.", "Losing a fight? Press the ground behind them and pull down. They run there.",
-		"Arrows hit them. Press the ground behind them and pull down. They run there.", "Losing a fight? Press Army and pull down. They run home.",
-		"The next Chevalier needs 50 more food and 20 more wood. Tap Food to send help.", "Now tap the shrine. They march there and it pays you gold."]
+	var all: Array[String] = [GuidedStart.GOAL, "Losing a fight? Pull down behind them to run there.", "Losing a fight? Pull down on Army to run home.",
+		"Pull down behind your men to run. Pull up: go there next.", "Hold Build and tap House. Everyone needs a place to live.",
+		"Your Barracks is gone. Hold Build and tap Barracks.", "Your soldiers fell. Hold Train and tap Warrior.", "Your Warrior waits for food. Then it comes by itself.", "Your Warriors take the shrine. Let them stand there."]
 	for id: String in FirstLessons.ALL:
-		all.append(FirstLessons.tell(id, {"hurt": 12, "squad_up": false, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},
+		all.append(FirstLessons.tell(id, {"hurt": 12, "squad_up": false, "house_due": true, "shrine_full": true, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},
 			"age_ready": true, "age_name": "Age II", "age_brings": "Archers, Horsemen and 9 upgrades", "walkers": "12 gatherers"})["text"])
 	return all
 
@@ -164,13 +229,14 @@ func _skip() -> void:
 func _lessons() -> void:
 	ResourceManager._player_resources[0] = {"food": 0, "wood": 0, "gold": 0}
 	await wait(1.5)
+	main._fight_report.watching = true
+	main._fight_report.set_process(false)
+	deck.refresh(main.deck_orders.build_snapshot())
 	GameManager.lessons_left.assign(FirstLessons.ALL)
 	await look_at_place(tc.global_position)
 	for index: int in 3:
 		var soldier: UnitBase = spawn(T.INFANTRY, 0, Vector2i(4, 3 + index))
 		soldier.hp = 1
-	main._fight_report.watching = true
-	main._fight_report.set_process(false)
 	await wait(1.6)
 	expect(guide()._lesson.is_empty(), "no lesson during a fight")
 	main._fight_report.watching = false
@@ -188,7 +254,7 @@ func _lessons() -> void:
 	give(1000)
 	guide()._lesson_wait = 0.0
 	await wait(1.4)
-	expect(line().begins_with("You can pay for Age II."), "the second age: %s %s %s %s" % [line(), guide()._lesson, guide()._is_busy(), guide()._facts(GameManager.lessons_left)])
+	expect(line().begins_with("Tap Age up for Age II."), "the second age: %s %s %s %s" % [line(), guide()._lesson, guide()._is_busy(), guide()._facts(GameManager.lessons_left)])
 	tap(&"town:age")
 	await wait(0.5)
 	expect(guide()._lesson.is_empty(), "doing it ends the lesson")
@@ -218,13 +284,13 @@ func _running() -> void:
 	for man: UnitBase in men:
 		man.hp = man.max_hp * 0.3
 	await wait(0.5)
-	expect(line() == "Losing a fight? Press Army and pull down. They run home.", "nobody picked: %s" % line())
+	expect(line() == "Losing a fight? Pull down on Army to run home.", "nobody picked: %s" % line())
 	expect(card(&"army:all").pointed and card(LessonPlate.BUTTON).caption == "OK", "Army does not glow")
 	var picked: Array[Node2D] = []
 	picked.assign(men)
 	map.selection_mgr.select_many(picked)
 	await wait(0.5)
-	expect(line() == "Losing a fight? Press the ground behind them and pull down. They run there.", "picked: %s" % line())
+	expect(line() == "Losing a fight? Pull down behind them to run there.", "picked: %s" % line())
 	expect(guide().beacon.visible and guide().beacon._pull, "the place behind them is not marked")
 	pull(screen_of(guide().beacon.global_position), Vector2(2, 70))
 	await wait(0.6)
@@ -235,7 +301,7 @@ func _running() -> void:
 	# The arrows of a town, for one who has finished the guided start.
 	guide()._end()
 	guide()._run_told = false
-	GameManager.lessons_left.assign([GuidedStart.RUN])
+	GameManager.lessons_left.assign([GuidedStart.FLEE])
 	var town: BuildingBase = main._player_buildings[1].filter(func(entry: BuildingBase) -> bool: return entry.building_type == B.TOWN_CENTER)[0]
 	for man: UnitBase in men:
 		man.hp = man.max_hp - 5
@@ -243,8 +309,8 @@ func _running() -> void:
 		man.command_stop()
 	await look_at_place(town.global_position + Vector2(-60, 200))
 	await wait(0.5)
-	expect(line().begins_with("Arrows hit them. Press the ground"), "under the arrows of a town: %s" % line())
-	expect(GuidedStart.RUN not in GameManager.lessons_left, "it would come again in the next match")
+	expect(line().begins_with("Arrows hit them. Pull down behind"), "under the arrows of a town: %s" % line())
+	expect(GuidedStart.FLEE not in GameManager.lessons_left, "it would come again in the next match")
 	await wait(0.4)
 	tap(LessonPlate.BUTTON)
 	await wait(0.5)
@@ -252,3 +318,22 @@ func _running() -> void:
 	main._fight_report.watching = false
 	main._fight_report.set_process(true)
 	remove(men)
+
+
+## Who last played with older controls is guided once more, then never again.
+func _once_more() -> void:
+	GameManager.guided_opening_enabled = false
+	GameManager.lessons_left.assign([FirstLessons.CAMP])
+	GameManager.save_preferences()
+	GameManager._load_preferences()
+	expect(not GameManager.guided_opening_enabled and GameManager.lessons_left == [FirstLessons.CAMP], "a player of today is guided again")
+	var config := ConfigFile.new()
+	config.load(GameManager.PREFERENCES_PATH)
+	config.erase_section_key("onboarding", "guide_version")
+	config.save(GameManager.PREFERENCES_PATH)
+	GameManager._load_preferences()
+	expect(GameManager.guided_opening_enabled and GameManager.lessons_left.is_empty(), "an earlier player is not guided")
+	GameManager.guided_opening_enabled = false
+	GameManager.save_preferences()
+	GameManager._load_preferences()
+	expect(not GameManager.guided_opening_enabled, "it comes more than once")

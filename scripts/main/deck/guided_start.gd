@@ -39,8 +39,6 @@ const BAD_HEALTH := 0.5
 ## How long a sentence stays that asks for nothing, or that nobody follows.
 const READ_SECONDS := 12.0
 const SITE_SECONDS := 2.0
-## The first view is this far on the way from the town to the men.
-const MEN_SHARE := 0.75
 const GLIDE_SECONDS := 0.6
 ## The place to pull back to lies this far behind the men.
 const BEHIND_TILES := 5.0
@@ -70,9 +68,7 @@ var _run_read: float = 0.0
 ## The House was asked for, and for how long.
 var _house_told: bool = false
 var _house_read: float = 0.0
-var _men_shown: bool = false
 var _shrine_shown: bool = false
-var _fight_shown: bool = false
 var _shrine: Node2D
 var _site_shown: bool = false
 var _popped: Array[StringName] = []
@@ -119,7 +115,7 @@ func tick() -> void:
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
-	snapshot["start"] = {"text": _text, "button": "Skip" if is_guiding() and _run_from == "" else "OK", "quiet": is_guiding() and _target != &""}
+	snapshot["start"] = {"text": _text, "button": "Skip" if is_guiding() and _run_from == "" else "OK", "quiet": is_guiding() and _text != ""}
 
 
 # --- The steps ---
@@ -137,6 +133,8 @@ func _guide() -> void:
 		return
 	var step: Array = _say_house() if _wants_house() else _sentence(main._guided_stage)
 	_show(step[0], step[1])
+	if main._guided_stage == Stage.WON:
+		deck.say("", 0.0)  # Nothing else is said over it.
 
 
 func _go_on(stage: int) -> void:
@@ -196,9 +194,6 @@ func _sentence(stage: int) -> Array:
 		Stage.PICK_ARMY:
 			if _soldiers() == 0:
 				return _say_shrine()
-			if not _men_shown:
-				_men_shown = true
-				_show_men()
 			return ["These Warriors are yours. Tap Army.", &"army:all"]
 		Stage.TAKE_SHRINE:
 			return _say_shrine()
@@ -259,9 +254,16 @@ func _say_training(type: int, left: int, all: int) -> Array:
 	return [_say_purchase(&"train", title, TIMES[left]), id]
 
 
+## Fewer than three would lose against the two who may wait there.
 func _say_shrine() -> Array:
-	if _soldiers() == 0:
-		return ["Your soldiers fell. Train new Warriors." if _soldiers_coming() == 0 else "New soldiers are on their way.", &"train:infantry" if _soldiers_coming() == 0 else &""]
+	var have: int = _soldiers() + _soldiers_coming()
+	if have == 0 and deck.bar_name != &"train" and deck.snapshot.get("kept", &"") == &"":
+		return ["Your soldiers fell. " + _say_purchase(&"train", DeckWords.unit(UnitData.UnitType.INFANTRY), ""), &"train:infantry"]
+	if have < NEW_SOLDIERS:
+		_shrine_shown = false  # The new ones are shown the way again.
+		return _say_training(UnitData.UnitType.INFANTRY, NEW_SOLDIERS - have, NEW_SOLDIERS)
+	if _soldiers() < NEW_SOLDIERS:
+		return ["New Warriors are on their way.", &""]
 	if _picked_soldiers() == 0:
 		return ["Tap Army. It picks your soldiers.", &"army:all"]
 	var shrine: Node2D = _nearest_shrine()
@@ -281,17 +283,12 @@ func _say_shrine() -> Array:
 func _say_fight() -> Array:
 	if not _is_shrine_taken() and not visit.is_near():
 		return _say_shrine()
-	if deck.snapshot.get("look", "") == "army" and _is_town_seen():
-		return ["Watch your Warriors at the shrine. Tap See army.", &"pad:look"]
-	if not _fight_shown and visit.shrine != null and deck.held_ids().is_empty() and _is_shrine_taken():
-		# He may have looked while they still walk.
-		_fight_shown = true
-		if not orders.is_in_view(visit.shrine.global_position):
-			_glide_to(visit.shrine.global_position)
+	if deck.snapshot.get("look", "") == "army":
+		return ["Watch your Warriors. Tap See army.", &"pad:look"]
 	if visit.is_near():
 		return ["Enemies! Your Warriors fight by themselves.", &""]
 	if not visit.has_stood():
-		return ["Your Warriors are coming. Wait for them here.", &""]
+		return ["They march to the shrine. Watch them go.", &""]
 	return ["Your Warriors take the shrine. Let them stand there.", &""]
 
 
@@ -305,7 +302,7 @@ func _say_run() -> Array:
 	elif not _behind_the_men().is_finite() and deck.snapshot.get("look", "") == "army":
 		says = ["Learn to run away. Tap See army.", &"pad:look"]
 	else:
-		return ["Pull down behind your men: they run there. Pull up: they go there next.", &""]
+		return ["Pull down behind your men to run. Pull up: go there next.", &""]
 	_read = 0.0
 	return says
 
@@ -479,15 +476,6 @@ func _glide_to(place: Vector2) -> Tween:
 	var tween: Tween = main.create_tween().set_ignore_time_scale().set_trans(Tween.TRANS_SINE)
 	tween.tween_method(look.show, main.game_map.camera.position, place, 0.01 if GameManager.reduced_motion else GLIDE_SECONDS)
 	return tween
-
-
-## They stand on one side of the town. Both can be seen from between them, clear
-## of the buttons. Whoever has already moved the view keeps it.
-func _show_men() -> void:
-	var men: Array = main._player_units[0].filter(main._is_live_owned_fighter)
-	var town: BuildingBase = main._player_town_center
-	if GameManager.game_time < READ_SECONDS and is_instance_valid(town):
-		_glide_to(town.global_position.lerp(PullBack.middle(men), MEN_SHARE))
 
 
 ## There, two seconds, and back, unless the player has moved the view himself.

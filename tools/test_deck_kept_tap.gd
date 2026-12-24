@@ -307,7 +307,7 @@ func _place_of_skip() -> void:
 	map.selection_mgr.select_single(soldier)
 	soldier.command_stop()
 	main._guided_opening_active = true
-	main._guided_stage = GuidedStart.Stage.BUILD_HOUSE
+	main._guided_stage = GuidedStart.Stage.WARRIORS
 	for house: BuildingBase in _own(B.HOUSE):
 		main._player_buildings[0].erase(house)
 		house.free()
