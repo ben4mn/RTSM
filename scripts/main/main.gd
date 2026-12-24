@@ -1803,7 +1803,16 @@ func _on_move_command(target_tile: Vector2i, issue_attack_move: bool = false) ->
 			_set_production_rally(b, target_tile)
 			return 0
 
+	if game_map.selection_mgr.ground_tap_order == "run":
+		return _run_out(selected, game_map.selection_mgr.runners, target_tile)
 	return _dispatch_unit_movement(selected, target_tile, issue_patrol, issue_attack_move, soldiers_attack_move)
+
+
+## One tap leads `runners` out of their fight; the others march there.
+func _run_out(selected: Array, runners: Array[Node2D], target_tile: Vector2i) -> int:
+	var others: Array = selected.filter(func(node: Node2D) -> bool: return node not in runners)
+	var marching: int = 0 if others.is_empty() else _dispatch_unit_movement(others, target_tile, false, false, true)
+	return marching + _dispatch_unit_movement(runners, target_tile, false, false, false)
 
 
 ## The town "home" means: the starting Town Center, then the oldest one left.

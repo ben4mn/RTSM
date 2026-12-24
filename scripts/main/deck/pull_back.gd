@@ -1,7 +1,7 @@
 class_name PullBack
 extends RefCounted
-## Whether a tap on the map leads soldiers out of the fight they are in. Only then
-## it means run. Any other place is a march that fights what it meets.
+## Who runs when a tap on the map leads out of a fight: those who are in it.
+## Everybody else marches there and fights what he meets.
 
 ## An enemy this near to one of them who fights is a fight, in tiles, and one
 ## this near who only stands there.
@@ -13,60 +13,89 @@ const HIT_SECONDS := 2.5
 ## is a step back in the fight, and they go on shooting.
 const CLEAR_TILES := 4.0
 const STEP_TILES := 4.0
+## From here on nearly every place is a way out. Nearer it has to lie behind them.
+const FAR_TILES := 8.0
+## Straight through the enemies is none, within 45 degrees of their middle.
+const THROUGH_COSINE := 0.7071
+## Nor is an advance: a place so much nearer to a town of theirs than the fight is.
+## Riders go round and come back, so for them it is.
+const ADVANCE_TILES := 4.0
 ## The way there and the way to the enemies: at least about 100 degrees apart.
 const AWAY_COSINE := -0.17
 ## Nearer than this the two sides stand among each other, and where the enemies
 ## are says less and less about which way is back. Then the way home does.
 const MIXED_TILES := 2.0
-## Who stands within this of the middle of the fight is there. Without more than
-## half of the picked there it is somebody else's fight, and they march.
+## Who stands within this of the middle of a fight is in it.
 const AT_FIGHT_TILES := 10.0
 
 
-## The fight `units` are in, {"center": Vector2, "against": the enemies in it}, or
-## {} when more than half of them are elsewhere. `enemies` are the visible ones
-## who fight, `buildings` may shoot.
-static func fight_of(units: Array, enemies: Array[UnitBase], buildings: Array) -> Dictionary:
+## The fights `units` are in: [{"center": Vector2, "men": who is there, "against":
+## the enemies in it}]. `enemies` are the visible ones who fight, `buildings` may shoot.
+static func fights(units: Array, enemies: Array[UnitBase], buildings: Array) -> Array[Dictionary]:
+	var against: Dictionary[UnitBase, Array] = {}
+	for unit: UnitBase in units:
+		var foes: Array[Node2D] = _foes_of(unit, enemies, buildings)
+		if not foes.is_empty():
+			against[unit] = foes
+	var found: Array[Dictionary] = []
 	# Measured from those in the fight: men still on their way there do not
 	# move the middle.
-	var fighting: Dictionary[Node2D, bool] = {}
-	var against: Dictionary[Node2D, bool] = {}
-	for unit: UnitBase in units:
-		for foe: Node2D in _foes_of(unit, enemies, buildings):
-			fighting[unit] = true
-			against[foe] = true
-	if against.is_empty():
-		return {}
-	var center: Vector2 = middle(fighting.keys())
-	var there: int = units.filter(func(unit: UnitBase) -> bool: return FieldOrders.tiles_between(unit.global_position, center) <= AT_FIGHT_TILES).size()
-	return {"center": center, "against": against.keys()} if there * 2 > units.size() else {}
+	for group: Array in ArmyPicker.split(against.keys()):
+		var center: Vector2 = middle(group)
+		var theirs: Dictionary[Node2D, bool] = {}
+		for unit: UnitBase in group:
+			for foe: Node2D in against[unit]:
+				theirs[foe] = true
+		found.append({"center": center, "against": theirs.keys(), "men": units.filter(func(unit: UnitBase) -> bool:
+			return unit in group or not against.has(unit) and FieldOrders.tiles_between(unit.global_position, center) <= AT_FIGHT_TILES)})
+	return found
 
 
-## One answer for all `units`. `home`: the nearest town, Vector2.INF without one.
-static func leads_away(units: Array, enemies: Array[UnitBase], buildings: Array, home: Vector2, place: Vector2) -> bool:
-	var fight: Dictionary = fight_of(units, enemies, buildings)
-	if fight.is_empty():
-		return false
+## Who of `units` runs when they are all sent to `place`. `home`: the nearest
+## town, Vector2.INF without one. `their_towns`: those one knows.
+static func runners(units: Array, enemies: Array[UnitBase], buildings: Array, home: Vector2, their_towns: Array[Vector2], place: Vector2) -> Array[Node2D]:
+	var run: Array[Node2D] = []
+	for fight: Dictionary in fights(units, enemies, buildings):
+		if _leads_out(fight, enemies, home, their_towns, place):
+			for unit: UnitBase in fight["men"]:
+				if unit not in run:
+					run.append(unit)
+	return run
+
+
+static func _leads_out(fight: Dictionary, enemies: Array[UnitBase], home: Vector2, their_towns: Array[Vector2], place: Vector2) -> bool:
 	var center: Vector2 = fight["center"]
-	if FieldOrders.tiles_between(place, center) < STEP_TILES or not is_away(center, middle(fight["against"]), home, place):
+	var far: float = FieldOrders.tiles_between(place, center)
+	if far < STEP_TILES or enemies.any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, place) < CLEAR_TILES):
 		return false
+	var around: Array[Node2D] = []
+	around.assign(enemies.filter(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, center) <= AT_FIGHT_TILES))
+	for foe: Node2D in fight["against"]:
+		if foe not in around:
+			around.append(foe)
 	var way: Vector2 = FieldOrders.on_ground(place - center)
-	for enemy: Node2D in (fight["against"] as Array) + enemies:
-		var to_him: Vector2 = FieldOrders.on_ground(enemy.global_position - center)
-		if FieldOrders.tiles_between(enemy.global_position, place) < CLEAR_TILES:
+	if far >= FAR_TILES:
+		if _cosine(center, middle(around), home, place) > THROUGH_COSINE:
 			return false
-		# Past him, or into those who come behind him.
-		if to_him.length() > MIXED_TILES and to_him.length() <= AT_FIGHT_TILES and way.dot(to_him) > 0.0:
-			return false
-	return true
+		return fight["men"].all(func(unit: UnitBase) -> bool: return unit.unit_type == UnitData.UnitType.CAVALRY) or not their_towns.any(func(town: Vector2) -> bool:
+			return FieldOrders.tiles_between(town, place) < FieldOrders.tiles_between(town, center) - ADVANCE_TILES)
+	# Past none of them, and not into those who come behind them.
+	return is_away(center, middle(fight["against"]), home, place) and not around.any(func(foe: Node2D) -> bool:
+		var to_him: Vector2 = FieldOrders.on_ground(foe.global_position - center)
+		return to_him.length() > MIXED_TILES and way.dot(to_him) > 0.0)
 
 
 ## The way to `place` leads away from the middle of the enemies.
 static func is_away(group: Vector2, enemies: Vector2, home: Vector2, place: Vector2) -> bool:
+	return _cosine(group, enemies, home, place) <= AWAY_COSINE
+
+
+## 1 when the way to `place` leads straight at the enemies, -1 straight away.
+static func _cosine(group: Vector2, enemies: Vector2, home: Vector2, place: Vector2) -> float:
 	var ahead: Vector2 = FieldOrders.on_ground(enemies - group)
 	if home.is_finite():
 		ahead += FieldOrders.on_ground(group - home).normalized() * maxf(0.0, MIXED_TILES - ahead.length())
-	return FieldOrders.on_ground(place - group).normalized().dot(ahead.normalized()) <= AWAY_COSINE
+	return FieldOrders.on_ground(place - group).normalized().dot(ahead.normalized())
 
 
 static func _foes_of(unit: UnitBase, enemies: Array[UnitBase], buildings: Array) -> Array[Node2D]:

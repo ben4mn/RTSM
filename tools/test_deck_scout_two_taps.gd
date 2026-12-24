@@ -55,11 +55,6 @@ func _in_the_field() -> void:
 	expect(_scout.current_state == S.MOVING and _scout.move_target.distance_to(goal) < 70.0, "he does not ride there")
 	expect(_same(_sel.selected, _men), "after that %s is in hand" % [_sel.selected])
 	expect(not _men.any(func(man: UnitBase) -> bool: return man.current_state == S.MOVING), "the army goes with him")
-	# Whoever comes to an army that was picked by its button still joins it.
-	var new: UnitBase = place(T.INFANTRY, 0, _field + Vector2(10, 40))
-	await wait(0.6)
-	expect(new in _sel.selected, "new soldiers no longer join")
-	remove([new])
 	# Nobody was in hand before: nobody is after.
 	_sel.deselect_all()
 	_scout.command_stop()

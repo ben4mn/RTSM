@@ -72,7 +72,7 @@ func refresh(snapshot: Dictionary) -> void:
 	if not _up:
 		return
 	for id: StringName in TYPES:
-		_refresh_type(cards[id], army["types"][TYPES[id][1]], army.get("eye", &"") == id)
+		_refresh_type(cards[id], army["types"][TYPES[id][1]], id in army.get("eyes", []))
 	if wanted and not hurt.visible:
 		hurt.ignore_presses(APPEAR_GUARD_MSEC)
 	hurt.visible = wanted
@@ -86,7 +86,7 @@ static func share(taken: int) -> String:
 	return "" if taken == 0 else str(taken)
 
 
-## The men this button picked are out of view: a tap on it leads to them.
+## A tap on it leads the view to its men.
 static func set_eye(card: DeckCard, on: bool) -> void:
 	if card.draw_extra.get_bound_arguments() != [on]:
 		card.draw_extra = draw_eye.bind(on)
@@ -112,8 +112,8 @@ func get_bounds() -> Array[Rect2]:
 func _refresh_type(card: DeckCard, numbers: Dictionary, sees: bool) -> void:
 	# Dead or gone: the tile stays, so nothing moves under the thumb.
 	card.visible = _kept and card.icon != null
-	card.badge = share(numbers["picked"] if sees else numbers["would"])
-	card.look = DeckCard.Look.GREY if numbers["have"] == 0 else (DeckCard.Look.PICKED if numbers["picked"] > 0 else DeckCard.Look.UNPICKED)
+	card.badge = share(numbers["would"])
+	card.look = DeckCard.Look.GREY if numbers["have"] == 0 else (DeckCard.Look.PICKED if numbers["picked"] > 0 and not numbers.get("split", false) else DeckCard.Look.UNPICKED)
 	set_eye(card, sees)
 
 
