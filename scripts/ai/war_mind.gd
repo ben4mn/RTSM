@@ -63,7 +63,12 @@ const FAR_AWAY: float = 1500.0
 ## He sets off for the Sacred Site this long before its clock opens, unless he
 ## has less than this share of what he knows of.
 const SITE_LEAD_SECONDS: float = 50.0
-const SITE_SHARE: float = 0.6
+const SITE_SHARE: float = 0.7
+## Later he goes there only as strong as they are.
+const SITE_LATER_SHARE: float = 1.1
+## Whom he saw this near and this lately comes into the fight too.
+const COMING_RADIUS: float = 900.0
+const COMING_SECONDS: float = 6.0
 const SITE_RADIUS: float = 112.0
 ## With so little left on the player's clock everybody goes, whatever waits there.
 const LAST_CALL_SECONDS: float = 100.0
@@ -201,7 +206,7 @@ func _lead(threats: Array) -> void:
 	var foes: Array = _foes_near(here)
 	if not foes.is_empty():
 		var near: Array = men.filter(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(here) <= FIGHT_RADIUS)
-		var against: float = ai._evaluate_units_strength(foes) + _arrows_at(_middle(foes), false)
+		var against: float = maxf(ai._evaluate_units_strength(foes), known_near(here, COMING_RADIUS, COMING_SECONDS)) + _arrows_at(_middle(foes), false)
 		var share: float = BREAK_SHARE if near.any(func(unit: UnitBase) -> bool: return foes.any(func(foe: UnitBase) -> bool: return foe.global_position.distance_to(unit.global_position) <= AT_GRIPS)) else LEAVE_SHARE
 		if not all_in and against > ai._evaluate_units_strength(near) * share:
 			_give_up(men, here, against)
@@ -405,10 +410,13 @@ func _consider(threats: Array) -> void:
 		health += unit.hp / maxf(1.0, unit.max_hp)
 	var own: float = ai._evaluate_units_strength(men)
 	var theirs: float = known_strength()
-	if _is_site_due() and own >= theirs * SITE_SHARE:
+	if _is_site_due() and _is_site_near() and own >= theirs * SITE_SHARE:
 		_set_off(men, ai._get_sacred_site().global_position, null, Task.SITE)
 		return
 	if health < men.size() * WHOLE_SHARE or men.filter(_is_in_shelter).size() < men.size() * TOGETHER_SHARE:
+		return
+	if _is_site_due() and own >= theirs * SITE_LATER_SHARE:
+		_set_off(men, ai._get_sacred_site().global_position, null, Task.SITE)
 		return
 	if ai._game_time < float(ai._plan.value("first_attack_at", 160.0)):
 		return
