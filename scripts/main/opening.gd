@@ -98,3 +98,15 @@ static func _send_to_work(main: Node, villagers: Array) -> void:
 		var node: Node2D = main.game_map.get_nearest_resource_node("food" if villager in shepherds else "wood", villager.global_position, villager.player_owner, villager)
 		if node != null:
 			villager.command_gather(node)
+	if not SkirmishData.town_only:
+		_load(shepherds, "food")
+		_load(villagers.filter(func(villager: Villager) -> bool: return villager not in shepherds), "wood")
+
+
+## They stand at different points of their work: the first loads come home one
+## by one, not all in the same second with nothing in between.
+static func _load(crew: Array, kind: String) -> void:
+	for index: int in crew.size():
+		var villager: Villager = crew[index]
+		if villager.carried_resource_type == kind:
+			villager.carried_amount = villager.carry_capacity * index / maxi(1, crew.size() - 1)

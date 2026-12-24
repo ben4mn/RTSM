@@ -60,6 +60,12 @@ func _builder() -> void:
 	site.complete_instantly()
 	await step(2.0)
 	expect(builders[0].get_economy_task() == "food", "he goes back to his old job, not to '%s'" % builders[0].get_economy_task())
+	# He comes home with a full load, and his sheep is eaten meanwhile.
+	var gone := Node2D.new()
+	builders[0].gather_target = gone
+	builders[0].carried_amount = builders[0].carry_capacity
+	gone.free()
+	expect(orders._free_villagers().any(func(group: Array) -> bool: return builders[0] in group), "a villager whose sheep is gone counts no more")
 
 
 func _running_enemy() -> void:

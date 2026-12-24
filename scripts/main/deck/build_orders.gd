@@ -762,7 +762,7 @@ func _free_villagers() -> Array[Array]:
 			last.append(worker)
 		elif NetworkSession.is_client() or FoundationRescue.available(worker):
 			jobs.get_or_add(job, []).append(worker)
-		elif worker.queued_orders.is_empty() and not (worker.gather_target is WildlifeNode and worker.gather_target.is_fighting()):
+		elif worker.queued_orders.is_empty() and not (is_instance_valid(worker.gather_target) and worker.gather_target is WildlifeNode and worker.gather_target.is_fighting()):
 			loaded.get_or_add(job, []).append(worker)
 		else:
 			last.append(worker)
