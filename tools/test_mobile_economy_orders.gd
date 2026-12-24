@@ -37,10 +37,10 @@ func _run() -> void:
 	_expect(worker.command_gather(gold), "partial wood cargo accepts a gold assignment")
 	_expect(worker.current_state == UnitBase.State.GATHERING and worker.gather_target == gold, "gold becomes the immediate task without an old dropoff detour")
 	_expect(worker.get_carried_resources() == {"wood": 7}, "retask neither renames nor destroys wood")
-	worker.call("_process_gathering", 0.91)
+	worker.call("_process_gathering", _bite("gold"))
 	_expect(worker.get_carried_resources() == {"wood": 7, "gold": 1}, "mixed resources occupy a common cargo bag")
 	_expect(worker.command_gather(food), "a second retask replaces the first immediately")
-	worker.call("_process_gathering", 0.76)
+	worker.call("_process_gathering", _bite("food"))
 	_expect(worker.get_carried_resources() == {"wood": 7, "gold": 1, "food": 1}, "three resource switches conserve every harvested resource")
 	var nearer: BuildingBase = _camp(Vector2(100, 0))
 	world.routes[nearer.position] = PackedVector2Array([Vector2(0, 500), Vector2(100, 500), nearer.position])
@@ -68,7 +68,7 @@ func _run() -> void:
 	_expect(worker.carried_amount == 0 and worker.get_economy_task() == "food", "deposit resumes the newest assignment")
 	worker.global_position = Vector2.ZERO
 	worker.gather_rate = 100.0
-	worker.call("_process_gathering", 0.76)
+	worker.call("_process_gathering", _bite("food"))
 	_expect(worker.carried_amount == UnitData.VILLAGER_CARRY_CAPACITY, "mixed cargo uses the ordinary shared capacity limit")
 	worker.command_move(Vector2(400, 0))
 	worker.call("_on_arrived_for_dropoff", worker)
@@ -81,6 +81,9 @@ func _run() -> void:
 	else:
 		for message: String in failures: push_error("[FAIL] mobile_economy_orders: " + message)
 		get_tree().quit(1)
+
+func _bite(resource_type: String) -> float:
+	return UnitData.VILLAGER_GATHER_TICK_SECONDS / float(UnitData.RESOURCE_GATHER_SPEEDS[resource_type]) + 0.01
 
 func _resource(resource_type: String) -> ResourceNode:
 	var node: ResourceNode = load("res://scenes/map/resource_node.tscn").instantiate()

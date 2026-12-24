@@ -76,17 +76,19 @@ func _write_checkpoint() -> void:
 	var first: ResourceNode
 	var second: ResourceNode
 	for source: ResourceNode in map.resource_nodes.values():
-		if source.resource_type != "wood" or source.remaining != 3:
+		if source.resource_type != "wood":
 			continue
 		var distance := source.position.distance_to(_main._player_town_center.position)
 		if distance < 520.0 or distance > 820.0:
 			continue
 		var neighbor := map.resource_nodes.get(source.tile_position + Vector2i.RIGHT) as ResourceNode
-		if neighbor != null and neighbor.resource_type == "wood" and neighbor.remaining == 3:
+		if neighbor != null and neighbor.resource_type == "wood":
 			first = source
 			second = neighbor
+			first.remaining = 3
+			second.remaining = 3
 			break
-	_check(first != null, "two adjacent 3-wood trees")
+	_check(first != null, "two adjacent trees")
 	if first == null:
 		return
 	# Keep a finite pair among the real map's registered trees. Remove only
@@ -96,12 +98,13 @@ func _write_checkpoint() -> void:
 			continue
 		if source.tile_position.distance_squared_to(first.tile_position) <= 8:
 			source.harvest(source.remaining)
+	worker.gather_rate = 1.0  # One wood a bite, so every step can be caught.
 	worker.command_stop()
 	worker.position = map.tile_to_world(first.tile_position + Vector2i.LEFT)
 	_main._update_fog_of_war()
 	if _case in ["mixed", "capacity", "gold"]:
 		var kind: String = {"mixed": "food", "gold": "gold", "capacity": "wood"}[_case]
-		var amount := 17 if _case == "capacity" else 2
+		var amount := UnitData.VILLAGER_CARRY_CAPACITY - 3 if _case == "capacity" else 2
 		for source: ResourceNode in map.resource_nodes.values():
 			if source.resource_type == kind and source.remaining > amount:
 				worker.carried_resource_type = kind
@@ -215,7 +218,7 @@ func _read_checkpoint() -> void:
 		"cut", "delivery": owed = expected.cargo
 		"manual": owed = {"wood": 2}
 		"gold": owed = {"gold": 2}
-		"capacity": owed = {"wood": 20}
+		"capacity": owed = {"wood": UnitData.VILLAGER_CARRY_CAPACITY}
 		"mixed": owed = {"food": 2, "wood": 3}
 	print("READ ", _case, " arrival_connected=", connected, " delivered=", deliveries, " cargo=", worker.get_carried_resources())
 	_check(not worker._dropoff_route_active and not worker.arrived_at_destination.is_connected(worker._on_arrived_for_dropoff), "one-shot callback and route both retired")
