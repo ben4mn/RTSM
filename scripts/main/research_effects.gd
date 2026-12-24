@@ -10,7 +10,6 @@ extends RefCounted
 
 const SECTION: String = "research"
 const TIER_BADGE_NAME: String = "TierBadge"
-const AGE_CEREMONY_SCRIPT: Script = preload("res://scripts/ui/age_ceremony.gd")
 
 
 static func install(main: Node) -> void:
@@ -152,7 +151,7 @@ static func refresh_presentation(main: Node) -> void:
 
 static func on_age_advanced(main: Node, player_id: int, new_age: int) -> void:
 	## The age-up moment: banners and a brief golden glow on that player's
-	## buildings; the local player also gets the on-screen banner.
+	## buildings. FieldOrders tells the player in the notice row.
 	if player_id < 0 or player_id >= main._player_buildings.size():
 		return
 	for building: Variant in main._player_buildings[player_id]:
@@ -160,8 +159,6 @@ static func on_age_advanced(main: Node, player_id: int, new_age: int) -> void:
 			building.set_age_dressing(new_age, true)
 		elif is_instance_valid(building):
 			building.set_age_dressing(new_age)
-	if player_id == 0 and main.get("hud") != null and not NetworkSession.server_mode:
-		AGE_CEREMONY_SCRIPT.play(main.hud, new_age)
 
 
 # --- Network seam -----------------------------------------------------------

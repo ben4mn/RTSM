@@ -41,8 +41,6 @@ const TABLE: Array[Array] = [
 	["Sacred Site wakes", To.LANE, "", SACRED, "sacred"],
 	["Sacred Site is awake", To.LANE, "", SACRED, "sacred"],
 	["Research complete: ", To.LANE, "% is ready", AGE, "research"],
-	["You reached the Feudal", To.LANE, "You reached Age II", AGE, "age_up"],
-	["You reached the Castle", To.LANE, "You reached Age III", AGE, "age_up"],
 	["Enemy reached the Feudal", To.LANE, "They reached Age II", AGE, "age_up"],
 	["Enemy reached the Castle", To.LANE, "They reached Age III", AGE, "age_up"],
 	["Lost: ", To.LANE, "% lost", AGE, "attack"],

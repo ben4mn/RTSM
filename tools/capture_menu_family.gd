@@ -89,7 +89,6 @@ func _profile(profile: Dictionary) -> void:
 	menu.queue_free()
 	await _frames(3)
 	await _results()
-	await _age_moments()
 
 
 func _results() -> void:
@@ -106,21 +105,6 @@ func _results() -> void:
 	await _capture("10-results-defeat")
 	get_tree().paused = false
 	result.queue_free()
-	await _frames(2)
-
-
-func _age_moments() -> void:
-	var host := Control.new()
-	host.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(host)
-	var backdrop := ColorRect.new()
-	backdrop.color = Color("6f8a5a")
-	backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	host.add_child(backdrop)
-	preload("res://scripts/ui/age_ceremony.gd").play(host, 2)
-	await _frames(30)
-	await _capture("12-age-ceremony")
-	host.queue_free()
 	await _frames(2)
 
 

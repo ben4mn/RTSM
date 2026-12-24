@@ -187,12 +187,10 @@ func _watch_site() -> void:
 	_wake = wake
 
 
-## The big banner says it in peace. In a fight it would hide the soldiers, so
-## the notice row says it afterwards.
 func _watch_age() -> void:
 	var age: int = GameManager.get_player_age(0)
-	if age > _age and main.hud.get_node_or_null(AgeCeremony.NODE_NAME) == null:
-		tell("You reached the %s!" % GameManager.get_age_name(age))
+	if age > _age:
+		notices.offer("You reached %s" % DeckWords.AGES[age], "age_up", NoticeRules.AGE, UpgradeText.age_brings(age))
 	_age = age
 
 
@@ -281,10 +279,22 @@ func _go_to_raid() -> void:
 				and orders.is_in_view(entry.global_position) and not entry.is_resting:
 			there.append(entry)
 	if there.is_empty():
-		deck.say("No soldiers here. Train some or hide the villagers.")
+		deck.say(_who_could_come())
 		return
 	main.game_map.selection_mgr.select_many(there)
 	deck.say("1 soldier here is picked" if there.size() == 1 else "%d soldiers here are picked" % there.size())
+
+
+## Nobody fights at the raid: how to bring those who are elsewhere.
+func _who_could_come() -> String:
+	var picked: int = deck.snapshot.get("selection", {}).get("fighters", 0)
+	if picked > 0:
+		return "%s far away. Tap an enemy to call %s." % (["Your soldier is", "him"] if picked == 1 else ["Your %d are" % picked, "them"])
+	var who: Dictionary = (orders.handlers[&"army"] as ArmyOrders).picker.census()
+	var ready: int = who["free"].size() if not who["free"].is_empty() else who["guards"].size()
+	if ready == 0:
+		return "No soldiers to send. Train some or hide the villagers."
+	return "No soldiers here. Tap Army to call %d." % ready
 
 
 # --- The bell ---

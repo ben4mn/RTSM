@@ -322,9 +322,9 @@ func _check_network() -> void:
 	check(GameManager.has_research(0, "wheelbarrow"), "the timed research completes on the authority")
 	check(is_equal_approx(GameManager.get_modifier(0, "carry"), 0.35) and is_equal_approx(GameManager.get_modifier(0, "villager_speed"), 0.1) and GameManager.get_modifier(0, "gather_all") == 0.0, "its effect lands in the registry")
 	check(server.execute_command(0, action) == "Research unavailable" and ResourceManager.get_resource(0, "food") == 825, "authority refuses a repeat purchase")
-	check(server.execute_command(0, {"command": "research", "target": tc_id, "research": "loom"}) == "" and GameManager.get_villager_hp_bonus(0) == 0, "the original research command starts a timed research")
+	check(server.execute_command(0, {"command": "research", "target": tc_id, "research": "loom"}) == "" and GameManager.get_modifier(0, "villager_hp") == 0, "the original research command starts a timed research")
 	main._advance_production_queues(15.5)
-	check(GameManager.get_villager_hp_bonus(0) == 10, "and it completes")
+	check(GameManager.get_modifier(0, "villager_hp") == 10, "and it completes")
 	# Snapshot sections.
 	main.ext.register_snapshot("probe", func(slot: int) -> Dictionary: return {"slot": slot, "n": 3}, func(section: Variant) -> void: _consumed.append(section))
 	main.ext.register_snapshot("probe_empty", func(_slot: int) -> Variant: return null)

@@ -48,9 +48,7 @@ const RAID_SHORTCUT_SECONDS: float = 6.0
 const HEAL_PULSE_INTERVAL: float = 1.0
 const MAX_HEAL_MARKS: int = 24
 
-## The Town Center row is planned by scripts/ui/command_row.gd (bell pinned,
-## everything else paged when it does not fit), so the bell and "Out" are two
-## cards. True restores the single state-driven card.
+## The bell and "Out" are two actions. True makes them one, by state.
 const ONE_CARD: bool = false
 const ACTION_BELL: String = "garrison:bell"
 const ACTION_RELEASE: String = "garrison:release"

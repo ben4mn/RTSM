@@ -115,10 +115,7 @@ func _test_actors_and_paid_queue() -> void:
 
 func _test_public_counter_names() -> void:
 	_setup(0, 2)
-	_expect(UnitData.get_unit_counter_name(UnitData.UnitType.INFANTRY, 0) == "Outriders", "Warrior counter names the opposing Sunstride signature")
-	_expect(UnitData.get_unit_counter_name(UnitData.UnitType.INFANTRY, 1) == "Chevaliers", "opponent counter names the French Chevalier from its own perspective")
 	_setup(1, 2)
-	_expect(UnitData.get_unit_counter_name(UnitData.UnitType.INFANTRY, 1) == "Horsemen", "an unnamed cavalry line keeps the grammatical plural")
 	_setup(0, 2)
 	_setup(2, 1)
 	_expect(UnitData.get_matchup_line(UnitData.UnitType.CAVALRY, 0).contains("Beats Longbows"), "cavalry counter names opposing Verdant signature")

@@ -303,13 +303,6 @@ static func get_unit_icon_path(unit_type: int, player_id: int = -1) -> String:
 	return ""
 
 
-static func get_unit_counter_name(unit_type: int, player_id: int = -1) -> String:
-	for target: int in COUNTER_BONUSES.get(unit_type, {}):
-		if float(COUNTER_BONUSES[unit_type][target]) > 1.0:
-			return get_line_plural(target, 1 - player_id if player_id in [0, 1] else -1)
-	return str(UNITS.get(unit_type, {}).get("counter_name", ""))
-
-
 ## What this unit is good and bad against, in one line. The names are those of
 ## the rival `player_id` faces; without a player, the plain ones.
 static func get_matchup_line(unit_type: int, player_id: int = -1) -> String:

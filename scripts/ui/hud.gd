@@ -765,10 +765,6 @@ func _layout_guide() -> void:
 	_hotkey_panel.position = Vector2(_world_safe_rect.get_center().x - _hotkey_panel.size.x * 0.5, area.position.y + (area.size.y - _hotkey_panel.size.y) * 0.5)
 
 
-func show_action_undo(label: String, seconds: float, callback: Callable) -> void:
-	deck.undo.push(label, seconds, callback)
-
-
 func set_worker_order_undo(status: Dictionary) -> void:
 	var new_id: int = int(status.get("id", 0))
 	var count: int = int(status.get("count", 0))
