@@ -234,6 +234,11 @@ func _check_stragglers() -> void:
 	reset()
 	stand.tick()
 	expect(not FallingTown.is_falling(home), "a rival who is back in the war has weak walls")
+	FallingTown.set_falling(1, true)
+	NetworkSession.online = true
+	expect(not FallingTown.is_falling(home), "the walls of a player online are weak because of the solo match before")
+	NetworkSession.online = false
+	FallingTown.set_falling(1, false)
 
 
 ## Behind, but not beaten: with the Sacred clock open everything goes there.

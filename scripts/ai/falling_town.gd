@@ -24,7 +24,7 @@ static func set_falling(player_id: int, falls: bool) -> void:
 
 
 static func is_falling(building: BuildingBase) -> bool:
-	return bool(_falling.get(building.player_owner, false))
+	return not NetworkSession.is_network_match() and bool(_falling.get(building.player_owner, false))
 
 
 static func blow(building: BuildingBase) -> float:
