@@ -52,15 +52,15 @@ func _check_wolf() -> void:
 		expect(_soldiers_wanted(150.0, 1) >= 8, "it trains its pack before the second age")
 		expect(_soldiers_wanted(900.0, 3) <= 32, "its army stays small enough to be outgrown")
 		expect(ai._get_age_up_target_time(2) > 200.0, "and pays for that with a late second age")
-	# The first pack sets off at about three minutes.
+	# The first pack gathers from about 2:40 and sets off a little after three minutes.
 	ai.difficulty = AIController.Difficulty.MEDIUM
 	GameManager.players[1].age = 1
 	ai._has_launched_field_attack = false
 	var pack: Array[UnitBase] = rival_units([UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY])
-	ai._game_time = 165.0
+	ai._game_time = 150.0
 	ai._check_attack_or_defend()
-	expect(not ai._attack_in_progress, "no attack before about three minutes")
-	ai._game_time = 185.0
+	expect(not ai._attack_in_progress, "no gathering in the first two and a half minutes")
+	ai._game_time = 162.0
 	ai._check_attack_or_defend()
 	expect(ai._attack_in_progress and ai._attack_wave_units.size() >= 4, "then the pack comes")
 	for unit: UnitBase in pack:
@@ -83,6 +83,12 @@ func _check_mason() -> void:
 	var order: Array = ai._plan.arrange([BuildingData.BuildingType.HOUSE, BuildingData.BuildingType.FARM, BuildingData.BuildingType.WATCH_TOWER])
 	expect(order[1] == BuildingData.BuildingType.FARM, "the Town Center before the towers")
 	expect(ai._get_attack_threshold() >= 25, "its army is big when it comes")
+	var crowd: Array = range(42)
+	ai._has_launched_field_attack = false
+	expect(ai._plan.trim_first_wave(crowd).size() <= 26, "but on Medium its first attack is one a player can meet")
+	ai._has_launched_field_attack = true
+	expect(ai._plan.trim_first_wave(crowd).size() == 42, "and later ones bring everybody")
+	ai._has_launched_field_attack = false
 
 
 func _check_standard() -> void:
