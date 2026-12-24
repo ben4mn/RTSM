@@ -104,7 +104,11 @@ static func sort(text: String) -> Dictionary:
 			note = words.split(". ", true, 1)[1].trim_suffix(".") if ". " in words else ""
 			words = words.get_slice(". ", 0).trim_suffix(".")
 		return {"to": row[1], "place": pattern in PLACES, "text": words, "note": note, "rank": row[3] if row.size() > 3 else OTHER, "icon": row[4] if row.size() > 4 else ""}
-	return {"to": To.LINE, "place": false, "text": plain(text), "note": "", "rank": OTHER, "icon": ""}
+	var line: String = plain(text)
+	# Two sentences in a row both end like sentences.
+	if ". " in line and not line.right(1) in [".", "!", "?"]:
+		line += "."
+	return {"to": To.LINE, "place": false, "text": line, "note": "", "rank": OTHER, "icon": ""}
 
 
 ## Old texts join their parts with dots and end in "tap to view". In the line
