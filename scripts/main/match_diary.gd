@@ -9,6 +9,8 @@ const STATE_SECONDS := 10.0
 ## So long an entry may wait for its page.
 const PAGE_MSEC := 4000
 
+static var _current: MatchDiary
+
 var main: Node
 var _store: Node
 var _deck: ControlDeck
@@ -31,7 +33,14 @@ static func install(match_main: Node) -> void:
 	match_main.add_child(diary)
 
 
+## What no finger and no card tells: who was sent by a bare tap, why people were let go.
+static func note(words: String) -> void:
+	if is_instance_valid(_current):
+		_current.write(words)
+
+
 func _ready() -> void:
+	_current = self
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_deck = main.hud.deck
 	_deck.routed.connect(_on_card)

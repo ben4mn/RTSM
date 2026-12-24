@@ -240,7 +240,7 @@ func _let_go_when_done() -> void:
 	_view_moves = moves
 	if selection.picked_kind() not in [TapRules.Picked.SOLDIERS, TapRules.Picked.WALKERS, TapRules.Picked.VILLAGERS]:
 		return
-	if not _is_calm():
+	if not is_peace():
 		# After a fight he has the whole time again.
 		_quiet = 0.0
 	elif _quiet >= QUIET_SECONDS and not _fight_view.is_touched():
@@ -248,22 +248,16 @@ func _let_go_when_done() -> void:
 		for unit: Node2D in _picked():
 			if unit is UnitBase:
 				unit.fade_ring()
+		MatchDiary.note("let go: 10 s")
 		selection.deselect_all()
 		_went_alone = soldiers
 
 
-## None of the picked fights and no enemy soldier is near them.
-func _is_calm() -> bool:
-	return _is_quiet_among(_enemy_soldiers())
-
-
-## Calm, and no enemy soldier on the screen either.
+## None of the picked fights, and no enemy soldier is near them or on the screen.
 func is_peace() -> bool:
 	var enemies: Array[UnitBase] = _enemy_soldiers()
-	return not enemies.any(func(enemy: UnitBase) -> bool: return orders.is_in_view(enemy.get_visual_position())) and _is_quiet_among(enemies)
-
-
-func _is_quiet_among(enemies: Array[UnitBase]) -> bool:
+	if enemies.any(func(enemy: UnitBase) -> bool: return orders.is_in_view(enemy.get_visual_position())):
+		return false
 	var people: Array = _picked().filter(func(node: Node2D) -> bool: return node is UnitBase)
 	return not people.any(func(man: UnitBase) -> bool:
 		return man.current_state == UnitBase.State.ATTACKING or man.get_seconds_since_hit() <= PullBack.HIT_SECONDS \

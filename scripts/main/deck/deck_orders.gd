@@ -269,6 +269,7 @@ func _go_back() -> bool:
 		return true
 	if _main.game_map.selection_mgr.selected.is_empty():
 		return false
+	MatchDiary.note("let go: X")
 	_main._deselect_from_hud()
 	return true
 

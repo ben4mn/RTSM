@@ -860,6 +860,7 @@ func _sends_off(screen_pos: Vector2) -> bool:
 		and is_peace() and _enemy_near(_screen_to_world(screen_pos)) == null
 	if again:
 		sent_off.emit(_sent_order)
+		MatchDiary.note("let go: second tap")
 		_let_go_by_hand(screen_pos)
 	return again
 
@@ -939,7 +940,7 @@ func _find_under(world_pos: Vector2, touch: bool, picked: TapRules.Picked, press
 		var site: Node2D = _site_near(world_pos)
 		var man: UnitBase = _own_man_at(world_pos, pressed) if site == null else null
 		var peace: bool = site == null and is_peace()
-		if man != null and (peace or not man.is_selected):
+		if man != null and (peace or not man.is_selected and man.unit_type == UnitData.UnitType.SCOUT):
 			return {"under": TapRules.Under.OWN_UNIT, "node": man}
 		if peace and is_picked_in_view():
 			var home: Node2D = _own_home_at(world_pos, pressed)
@@ -1023,6 +1024,7 @@ func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2, seen: 
 		TapRules.Order.PICK:
 			if node in selected:
 				if _landed_after(_tapped_msec) > SECOND_TAP_MSEC:
+					MatchDiary.note("let go: tap on one")
 					_let_go_by_hand(screen_pos)
 				elif kind_around.is_valid() and node is UnitBase and selected.size() == 1:
 					select_many(kind_around.call(node))
@@ -1139,7 +1141,7 @@ func own_building_at(screen_pos: Vector2) -> BuildingBase:
 	return _own_building_near(_screen_to_world(screen_pos))
 
 
-## Your own soldier or Scout under the finger: a tap on him always picks him.
+## Your own soldier or Scout under the finger.
 ## Not a villager, whom one marches to so that he is guarded, and nobody where
 ## the picked fight: there a tap is an order.
 func _own_man_at(world_pos: Vector2, pressed: Node2D) -> UnitBase:
@@ -1334,6 +1336,7 @@ func _finish_drag_select() -> void:
 	if not people.is_empty():
 		select_many(people)
 	elif not selected.is_empty() and is_peace():
+		MatchDiary.note("let go: box")
 		_let_go_by_hand()
 	_playtest_record("selection_area_result", {
 		"screen_start": [_drag_start.x, _drag_start.y],

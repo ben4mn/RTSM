@@ -4,6 +4,15 @@ extends RefCounted
 ## finger, and the order that follows. Pure, so the whole table is one small test.
 ## The same tap always gives the same order; a second quick one on the same ground
 ## lets them go (SelectionManager._sends_off).
+##
+## What a tap on the map is asked, in this order:
+## 1. People picked, one of them fights or an enemy soldier is in view: an order.
+##    Only your Scout can be picked, or anybody while none of the picked is in view.
+## 2. People picked, in peace: your own people and buildings answer, everything
+##    else is an order.
+## 3. Nobody picked, and a finger has just let people go (0.7 s): nothing there,
+##    and nowhere a job.
+## 4. Nobody picked: a job (MapJobs), else a building or a person, else nothing.
 
 ## WALKERS are Scouts and Traders: they never fight. A TOWN is a building
 ## that trains villagers. HERD is a sheep of your own.

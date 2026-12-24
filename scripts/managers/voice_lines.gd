@@ -5,7 +5,7 @@ extends Node
 ##
 ## Picks, orders and news are found here from signals and by looking at the
 ## match four times a second, so it works the same online, where no damage or
-## age signal arrives. The one thing others call is `VoiceLines.sent(work)`.
+## age signal arrives. What others call is `sent(work)` and `went(units, order)`.
 ## What can be said is in `voice_palette.gd`, made by tools/audio/build_voices.py.
 
 const PALETTE := preload("res://scripts/audio/voice_palette.gd")
@@ -93,6 +93,12 @@ static func install(match_main: Node) -> void:
 static func sent(work: String) -> void:
 	if is_instance_valid(current):
 		current.answer(StringName("villagers_" + work))
+
+
+## These people were sent by a tap that picked nobody (MapJobs).
+static func went(units: Array, order: TapRules.Order) -> void:
+	if is_instance_valid(current):
+		current.answer(order_key(who(units), order, null))
 
 
 func _ready() -> void:
@@ -260,7 +266,8 @@ static func who(units: Array) -> StringName:
 func _on_selection_changed(selected: Array[Node2D]) -> void:
 	var nobody_new: bool = selected.all(func(unit: Node2D) -> bool: return unit in _known)
 	_known = selected.duplicate()
-	if nobody_new or main.game_map.selection_mgr.is_selection_cleanup():
+	# Those who come back to the hand after a Scout was sent say nothing new.
+	if nobody_new or main.game_map.selection_mgr.is_selection_cleanup() or main.game_map.selection_mgr.gives_back:
 		return
 	_pick = who(selected)
 	_answer_pick.call_deferred()

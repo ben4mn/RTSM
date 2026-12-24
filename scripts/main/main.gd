@@ -1929,7 +1929,7 @@ func _on_attack_command(target: Node2D) -> void:
 			if node.damage > 0.0:
 				armed_units += 1
 	if own_units > 0 and armed_units == 0:
-		hud.show_notification("Scouts are unarmed · send them exploring", KingdomTheme.RUST)
+		hud.show_notification(FieldOrders.NO_FIGHT, KingdomTheme.RUST)
 		return
 	if NetworkSession.is_client():
 		if _dispatch_network_selection("attack", NetworkSession.target_payload(target)):

@@ -330,6 +330,44 @@ func _test_fingers() -> void:
 	_fresh()
 	main.deck_orders.handlers[&"town"]._send("wood")
 	expect(_said().begins_with("villagers_wood"), "a Villager sent to wood: '%s', %s" % [_said(), line()])
+	await _test_bare_taps()
+
+
+## A tap with nobody picked sends people too: one answer, from those who go.
+func _test_bare_taps() -> void:
+	var jobs: MapJobs = main.deck_orders.handlers[&"jobs"]
+	map.selection_mgr.deselect_all()
+	_fresh()
+	jobs._send_scout(jobs._nearest_scout(tc.global_position), map.world_to_tile(tc.global_position) + Vector2i(9, 0), "")
+	await frames(2)
+	expect(_said().begins_with("scout_sent"), "the Scout sent by a bare tap: '%s'" % _said())
+	var tree: ResourceNode = map.get_nearest_resource_node("wood", tc.global_position, 0, null)
+	var idle: Villager = place(T.VILLAGER, 0, tc.global_position + Vector2(-60, 200))
+	idle.command_stop()
+	await frames(2)
+	_fresh()
+	expect(jobs._work_at(tree) and _said().begins_with("villagers_wood"), "a bare tap on a tree: '%s', %s" % [_said(), line()])
+	var men: Array[Node2D] = []
+	for index: int in 3:
+		men.append(place(T.ARCHER, 0, tc.global_position + Vector2(60 + index * 26, 110)))
+	await frames(2)
+	_fresh()
+	jobs._take_shrine(map.shrines[0])
+	expect(_said().begins_with("archers_march"), "a bare tap on a shrine: '%s', %s" % [_said(), line()])
+	# The army that comes back after a Scout was sent has nothing to add.
+	map.selection_mgr.select_many(men)
+	await frames(2)
+	_fresh()
+	_now += 10.0
+	map.selection_mgr.take_scout(jobs._nearest_scout(tc.global_position))
+	await frames(2)
+	_fresh()
+	map.selection_mgr._give_back()
+	await frames(2)
+	expect(map.selection_mgr.selected.size() == 3 and _said() == "", "they answer though nobody picked them: '%s'" % _said())
+	map.selection_mgr.deselect_all()
+	men.append(idle)
+	remove(men)
 
 
 ## Orders and picks that are not from the person here.

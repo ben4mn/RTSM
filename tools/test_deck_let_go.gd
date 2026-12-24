@@ -236,10 +236,28 @@ func _in_a_fight() -> void:
 	tap_at(_spot + Vector2(-20, -20))
 	tap_at(_spot + Vector2(-20, -20))
 	expect(_sel.selected.size() == 3, "hammering on the ground in a fight drops the army")
+	var other: UnitBase = place(T.ARCHER, 0, world_of(_spot + Vector2(-150, 40)))
+	other.set_process(false)
+	await frames(3)
+	_sel.select_many(men)
+	tap_at(screen_of(other.get_visual_position()))
+	expect(_sel.selected.size() == 3 and other not in _sel.selected, "in a fight a tap on another soldier is no order")
+	for unit: UnitBase in men:
+		unit.command_stop()
+		unit.set_process(false)
 	_sel.select_many(men)
 	await wait(11.5)
-	expect(_sel.selected.size() == 3, "with an enemy in view they are let go")
-	remove(men + ([foe] as Array[Node2D]))
+	expect(_sel.selected.size() == 3, "with an enemy beside them they are let go")
+	# A raid on the screen, farther from them than ten tiles.
+	other.global_position = world_of(_spot + Vector2(250, 60))
+	other.set_process(true)
+	foe.global_position = world_of(_spot + Vector2(250, 20))
+	await frames(3)
+	expect(FieldOrders.tiles_between(foe.global_position, men[0].global_position) > ArmyOrders.ENEMY_TILES, "this enemy is too near for the case")
+	_sel.select_many(men)
+	await wait(11.5)
+	expect(_sel.selected.size() == 3, "with a raid on the screen they are let go")
+	remove(men + ([foe, other] as Array[Node2D]))
 
 
 # --- Helpers ---
