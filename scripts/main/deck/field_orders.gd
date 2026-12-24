@@ -77,9 +77,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 	match id:
 		&"field:look":
 			var place: Vector2 = main.hud.get_minimap_world(args["position"])
-			if args["kind"] == FieldMinimap.SCOUT:
-				_take_scout(place)
-			elif args["kind"] == &"tap":
+			if args["kind"] == &"tap":
 				main.game_map.selection_mgr.send_scout(place)
 			elif place.is_finite():
 				_look_at(place)
@@ -197,16 +195,6 @@ func _flag() -> Node:
 
 
 # --- Looking ---
-
-func _take_scout(place: Vector2) -> void:
-	var nearest: UnitBase = null
-	for unit: Variant in main._player_units[0]:
-		if is_instance_valid(unit) and unit.unit_type == UnitData.UnitType.SCOUT and unit.current_state != UnitBase.State.DEAD \
-				and (nearest == null or unit.global_position.distance_squared_to(place) < nearest.global_position.distance_squared_to(place)):
-			nearest = unit
-	if nearest != null:
-		main.game_map.selection_mgr.take_scout(nearest)
-
 
 func _look_at(place: Vector2) -> void:
 	(orders.handlers[&"pad"] as PadOrders).look.show(place)

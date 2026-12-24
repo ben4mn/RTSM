@@ -1,6 +1,6 @@
 extends "res://tools/deck_fixture.gd"
-## The Scout in two taps: one on him, in the field or on the small map, and one
-## on the place. Then the army is in hand again. And who holds the Sacred Site
+## The Scout in two taps: one on him, and one on the place, in the
+## field or on the small map, which picks nobody. Then the army is in hand again. And who holds the Sacred Site
 ## stays when Army calls the others.
 
 const T := UnitData.UnitType
@@ -78,7 +78,9 @@ func _on_the_small_map() -> void:
 	var small := deck.panel(&"minimap") as FieldMinimap
 	var camera: Vector2 = map.camera.position
 	tap_at(small.global_position + small.spot_of(_scout.global_position) + Vector2(5, 3))
-	expect(_sel.selected == [_scout], "a tap on his dot picks %s" % [_sel.selected])
+	expect(_same(_sel.selected, _men) and map.camera.position.distance_to(camera) > 100.0, "a tap on his dot picks %s and does not look" % [_sel.selected])
+	_sel.take_scout(_scout)
+	camera = map.camera.position
 	main.deck_orders.refresh()
 	await wait(0.2)
 	var goal: Vector2 = _field
