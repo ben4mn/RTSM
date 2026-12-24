@@ -182,6 +182,9 @@ var fall_back: Callable = Callable()
 var kind_around: Callable = Callable()
 ## Called before a tap is read: a button that is still down may pick first.
 var before_tap: Callable = Callable()
+## (what _find_under says, place in the world) -> bool: a tap with nobody picked
+## was a job for somebody, see MapJobs.
+var bare_tap: Callable = Callable()
 ## The man the last tap picked, where and when. A second tap there takes his kind
 ## around him, whoever stands nearer to the finger by then.
 var _tapped_man: WeakRef = null
@@ -800,6 +803,9 @@ func _handle_tap(screen_pos: Vector2, is_touch_input: bool, pressed_unit: Node2D
 		var found: Dictionary = _find_under(world_pos, is_touch_input, picked, pressed_unit)
 		var seen: Dictionary = found.get("seen", {})
 		var place: Vector2 = found["node"].global_position if found["node"] != null else world_pos
+		if picked == TapRules.Picked.NOTHING and bare_tap.is_valid() and bare_tap.call(found, world_pos):
+			get_viewport().set_input_as_handled()
+			return
 		_carry_out(TapRules.order(picked, found["under"], seen.is_empty() and _leads_away(picked, place)), found["node"], screen_pos, seen)
 	if is_touch_input:
 		get_viewport().set_input_as_handled()

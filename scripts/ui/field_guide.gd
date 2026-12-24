@@ -25,7 +25,7 @@ static func entries() -> Array[Array]:
 		["attack", "Who beats whom", _table() + "\nThe star in Train marks what beats the soldiers you saw."],
 		["move", "Moving and fighting", "Tap Army for those in view, hold it for all. Tap the map or an enemy. They fight on the way.\nPull up at a place: they go there next." + _charge(civilization)],
 		["hurt", "Falling back", "Pull down on your soldiers, or on Army: they fall back a few steps toward home and turn to fight. Near home they run into town.\nSave hurt sends only the badly hurt ones home, and they heal there."],
-		["view", "Scout", "He explores by himself and brings sheep home. He does not fight. Tap him, then tap a place to send him there.\nSoldiers march faster while no enemy is in sight."],
+		["view", "Scout", "With nobody picked, tap the dark: he rides there and waits. Sheep he finds walk home. He does not fight.\nNothing picked? Tap a job and the right people go.\nSoldiers march faster while no enemy is in sight."],
 		["age_up", "Ages and upgrades", "Age II costs %s, Age III %s. Each asks how you want to win.\nUpgrades are behind the same button and never stop training. At a busy building the next one waits its turn." % [DeckWords.amounts(second), DeckWords.amounts(third)]],
 		["gold", "Raids and plans", _raids()],
 		["sacred", "Sacred Site and shrines", _places(mode)],

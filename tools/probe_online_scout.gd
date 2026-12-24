@@ -1,8 +1,8 @@
 extends SceneTree
 ## The Scout against a real match server, once for each seat:
 ##   python3 tools/run_online_tests.py --scouts-only
-## He explores without an order, a tap on ground this client has seen keeps him
-## there, and a tap into this client's fog makes him go on from there.
+## Nobody sends him and he stands. A tap into this client's fog with nobody picked
+## sends him there, and there he stays. Then the other jobs of a bare tap.
 
 var session: Node
 var failures: Array[String] = []
@@ -23,23 +23,33 @@ func _run() -> void:
 	await _until(func() -> bool: return main._player_units[0].any(_is_scout), 10.0, "no Scout")
 	var scout: Node2D = main._player_units[0].filter(_is_scout)[0]
 	var start: Vector2 = scout.global_position
-	await _until(func() -> bool: return scout.global_position.distance_to(start) > 150.0, 8.0, "he does not leave by himself")
-	_expect(main.get_node("ScoutRides")._rides.is_empty(), "a client leads the Scout itself")
-	# Seen ground: he stays.
+	await create_timer(6.0).timeout
+	_expect(scout.global_position.distance_to(start) < 60.0, "he leaves by himself")
+	# Into the fog this client shows: he goes there, and stays.
 	var town: Node2D = main._player_buildings[0][0]
-	map.selection_mgr.select_single(scout)
-	var seen: Vector2i = map.world_to_tile(town.global_position) + Vector2i(6, 6)
-	main._on_move_command(seen)
-	await _until(func() -> bool: return _tiles(map, scout, seen) < 3.0, 30.0, "he does not come to seen ground")
-	await create_timer(8.0).timeout
-	_expect(_tiles(map, scout, seen) < 3.0, "he does not stay on seen ground, %.0f tiles away" % _tiles(map, scout, seen))
-	# Into the fog this client shows: he goes there and on.
-	var dark: Vector2i = _dark_tile(map, seen)
-	main._on_move_command(dark)
-	await _until(func() -> bool: return _tiles(map, scout, dark) < 3.0, 40.0, "he does not get into the dark")
-	# A stray sheep beside it may keep him near for a while.
-	await _until(func() -> bool: return _tiles(map, scout, dark) > 4.0, 15.0, "he does not go on from the dark")
+	var dark: Vector2i = _dark_tile(map, map.world_to_tile(town.global_position) + Vector2i(6, 6))
+	map.selection_mgr.deselect_all()
+	_tap(map, map.tile_to_world(dark))
+	_expect(map.selection_mgr.selected.is_empty(), "he is picked by it")
+	await _until(func() -> bool: return _tiles(map, scout, dark) < 3.0, 45.0, "he does not get into the dark")
+	await create_timer(6.0).timeout
+	_expect(_tiles(map, scout, dark) < 3.0, "he does not stay there, %.0f tiles away" % _tiles(map, scout, dark))
+	# Idle villagers go to the tree.
+	var villagers: Array = main._player_units[0].filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit is Villager)
+	main._dispatch_network_units("stop", {}, villagers)
+	await _until(func() -> bool: return villagers.all(func(worker: Villager) -> bool: return worker.get_economy_task() == "idle"), 6.0, "they do not stop: %s" % [villagers.map(func(worker: Villager) -> String: return worker.get_economy_task())])
+	var tree: Node2D = map.get_nearest_resource_node("wood", town.global_position, 0)
+	_tap(map, tree.global_position)
+	await _until(func() -> bool: return villagers.all(func(worker: Villager) -> bool: return worker.get_economy_task() == "wood"), 8.0, "nobody cuts the tree: '%s'" % main.hud.deck.snapshot.get("line", ""))
 	_finish("")
+
+
+## What the map does with a finger there and nobody picked.
+func _tap(map: Node, world: Vector2) -> void:
+	map.camera.position = world
+	map.camera.reset_smoothing()
+	map.camera.force_update_scroll()
+	map.selection_mgr._handle_tap(root.get_canvas_transform() * world, true)
 
 
 func _is_scout(unit: Variant) -> bool:

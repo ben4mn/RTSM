@@ -15,7 +15,7 @@ func _init() -> void:
 func run_cases() -> void:
 	_field = main.deck_orders.handlers[&"field"]
 	await wait(0.3)
-	expect(line() == FieldOrders.goal() and "Town Center" in line() and "Sacred Site" in line(), "the match begins without its goal: '%s'" % line())
+	expect(line() == _field.goal() and "Town Center" in line() and "Sacred Site" in line(), "the match begins without its goal: '%s'" % line())
 	await _test_raid_lasts()
 	await _test_scout()
 	await _test_small_map()

@@ -24,7 +24,6 @@ const FLEE := "run"
 const LATER := "next"
 const MOMENTS: Array[String] = [HURT, FLEE, LATER]
 const SECTION := "first_steps"
-const GOAL := "Destroy their last Town Center and you win. Or hold the Sacred Site."
 const LAST_WORD := "Hold Army to pick everybody. Need help? Tap pause."
 const SKIPPED := "No more lessons. Need help? Tap pause."
 const NEW_VILLAGERS := 3
@@ -438,7 +437,7 @@ func _say_house() -> Array:
 func _say_goal() -> Array:
 	if _is_busy() or GameManager.game_time - _since < GOAL_PAUSE:
 		return ["", &""]
-	return [GOAL, &""]
+	return [(orders.handlers[&"field"] as FieldOrders).goal(), &""]
 
 
 # --- In the middle of a match ---
@@ -580,6 +579,7 @@ func _facts(wanted: Array) -> Dictionary:
 	if FirstLessons.SPEND in wanted:
 		facts["spend"] = _idle_food()
 	facts["house_due"] = is_house_due(deck.snapshot) and not main._house_under_construction(0)
+	facts["idle"] = int(deck.snapshot.get("workers", {}).get("idle", 0)) > 0 and main.game_map.selection_mgr.selected.is_empty()
 	facts["shrine_pays"] = ShrineBonus.kind_for(0)
 	facts["shrine_full"] = main.game_map.shrines.any(func(each: Node2D) -> bool: return each.fill >= 1.0) and _soldiers() >= NEW_SOLDIERS and not _is_shrine_taken()
 	return facts

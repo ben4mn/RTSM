@@ -105,7 +105,15 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 
 ## Villagers and Scouts by hand
 Tap a villager: "Villager picked. Tap food, a tree or gold." Tap a tree, mine, animal, field, site or damaged building: he goes and is let go. Villagers with nothing left to do look for the next source of the same kind.
-**The Scout explores by himself**, brings sheep home and keeps away from soldiers. Tap a known place and he stays there; tap the dark and he rides on from there. Pull up adds a point.
+**The Scout waits for you.** With nobody picked tap the dark: he rides there and stands. Sheep he finds walk home by themselves. Hit, he rides a short way out of it. Picked, he goes where you tap; pull up adds a point.
+
+## Nothing picked? Tap a job
+The right people go, only those with nothing to do, and Undo takes it back.
+- **The dark:** the Scout. **A stray sheep:** the Scout fetches it.
+- **Trees, food, gold, deer:** the idle villagers, up to six at one place.
+- **A building site without a builder:** the nearest villager. **A damaged building:** its bar opens with Repair first.
+- **A shrine** that is full or not yours: the three nearest idle soldiers. **The Sacred Site**, once open: the idle soldiers of your largest group.
+- **After a raid** one notice names the damaged buildings; a tap on it sends villagers to them.
 
 ## Words and settings
 One word per soldier everywhere: Warrior, Archer, Rider, Siege. The kingdom's own names stand on the line of a held Train card and in the building's bar. Settings: hold shortcuts, "Marks under feet", the Guide.

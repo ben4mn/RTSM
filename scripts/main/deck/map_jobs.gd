@@ -1,0 +1,500 @@
+class_name MapJobs
+extends DeckHandler
+## With nobody picked the map is a list of jobs: tap one, and the right people
+## go. Only those with nothing to do are taken, and Undo takes it back. Who was
+## sent is never picked by it.
+
+const STRATEGY := preload("res://scripts/managers/strategy_controller.gd")
+const SHRINE_PX := 34.0
+const SHRINE_MEN := 3
+## Fewer than three do not go where enemies stand this near to the shrine.
+const SHRINE_ENEMY_TILES := 7.0
+## A finger this near to the edge of the map still means the map.
+const EDGE_TILES := 3
+## A building this large takes two for its repair.
+const BIG_TILES := 9
+## No repair while an enemy soldier is this near, or a hit fell there lately.
+const ATTACK_TILES := 9.0
+## After a raid at most so many leave their work for repairs.
+const REPAIR_GATHERERS := 3
+## Online the people follow a moment after the order.
+const PENDING_MSEC := 2500
+const HELP_ENEMY := 2
+const DARK_HINT := "Tap the dark: your Scout rides there."
+## The hint is for the first minute, once the goal has been read.
+const HINT_FROM := FieldOrders.GOAL_SECONDS + 2.0
+const HINT_UNTIL := 60.0
+const HINT_SECONDS := 8.0
+const WORK_WORDS: Dictionary[String, Array] = {"wood": ["cuts wood", "cut wood"], "gold": ["mines gold", "mine gold"], "food": ["gathers food", "gather food"],
+	WildlifeData.DEER: ["hunts the deer", "hunt the deer"], WildlifeData.SHEEP: ["takes the sheep", "take the sheep"]}
+
+static var _enemies_told: int = 0
+
+var _hint_told: bool = false
+## Since when nobody guides the player, in match seconds.
+var _free_since: float = 0.0
+## Building id -> until when somebody asked to repair it counts as on his way (online).
+var _asked: Dictionary[int, int] = {}
+## Somebody hit the town, and no repair has been offered since.
+var _was_raided: bool = false
+
+
+func ready() -> void:
+	main.game_map.selection_mgr.bare_tap = tap
+
+
+func tick() -> void:
+	_tell_dark()
+	_offer_repairs()
+
+
+# --- One tap ---
+
+## A tap on the map with nobody picked. `found` is what lies under it as
+## SelectionManager._find_under says. False: the tap means what it always meant.
+func tap(found: Dictionary, world: Vector2) -> bool:
+	var selection: SelectionManager = main.game_map.selection_mgr
+	if GameManager.current_state != GameManager.GameState.PLAYING or selection.has_method("let_go_recently") and selection.call("let_go_recently"):
+		return false
+	var done: bool = _do(found, world, selection)
+	if done:
+		orders.refresh()
+	return done
+
+
+func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool:
+	var node: Node2D = found["node"]
+	var under: TapRules.Under = found["under"]
+	var away: float = INF if node == null else 0.0 if node is BuildingBase else node.global_position.distance_to(world)
+	if node is UnitBase:
+		away = selection._unit_figure_distance(node, world)
+	var shrine: Node2D = _nearest_at(world, main.game_map.shrines, SHRINE_PX)
+	if shrine != null and shrine.global_position.distance_to(world) < away:
+		return _take_shrine(shrine)
+	if under == TapRules.Under.ENEMY:
+		return _tell_enemy(node)
+	if node is Villager:
+		# At his tree the finger may mean the tree.
+		var resource: Node2D = selection._get_resource_at(world, true)
+		return resource != null and resource.global_position.distance_to(world) < away and _work_at(resource)
+	var sheep: Node2D = _nearest_at(world, WildlifeDirector.of(main.game_map).nodes.filter(_is_stray), selection.touch_resource_hit_radius_px)
+	if sheep != null and sheep.global_position.distance_to(world) < away:
+		return _fetch(sheep)
+	if node is ResourceNode:
+		return _work_at(node)
+	match under:
+		TapRules.Under.OWN_BUILDING:
+			_send_builder(node)
+			return false  # Its bar opens as always.
+		TapRules.Under.SITE:
+			return _take_site(node)
+		TapRules.Under.GROUND:
+			var site: Node2D = _nearest_at(world, [main.game_map.sacred_site], selection.touch_building_hit_radius_px)
+			if site != null:
+				return _take_site(site)
+			return _ride_into_dark(world)
+	return false
+
+
+func _tell_enemy(enemy: Node2D) -> bool:
+	if _enemies_told >= HELP_ENEMY:
+		return false
+	_enemies_told += 1
+	deck.say("Enemy %s. Tap Army, then %s." % [enemy.get_unit_type(), "him"] if enemy is UnitBase else "Enemy %s. Tap Army, then tap it." % enemy.building_name)
+	return true
+
+
+# --- The Scout ---
+
+func _ride_into_dark(world: Vector2) -> bool:
+	var map: Node2D = main.game_map
+	var tile: Vector2i = map.world_to_tile(world)
+	var inside: Vector2i = map.clamp_tile_to_map(tile)
+	if Vector2(tile - inside).length() > EDGE_TILES or map.fog_of_war.is_explored(inside):
+		return false
+	var scout: UnitBase = _nearest_scout(world)
+	if scout == null:
+		_say_no_scout()
+		return true
+	_send_scout(scout, inside, "The Scout is on his way.")
+	if not GameManager.scout_hint_done:
+		GameManager.scout_hint_done = true
+		GameManager.save_preferences()
+	return true
+
+
+func _nearest_scout(world: Vector2) -> UnitBase:
+	var nearest: UnitBase = null
+	for unit: Variant in main._player_units[0]:
+		if is_instance_valid(unit) and unit.unit_type == UnitData.UnitType.SCOUT and unit.is_inside_tree() and unit.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED] \
+				and (nearest == null or unit.global_position.distance_squared_to(world) < nearest.global_position.distance_squared_to(world)):
+			nearest = unit
+	return nearest
+
+
+func _send_scout(scout: UnitBase, tile: Vector2i, news: String) -> void:
+	_march([scout], tile, false, "Scout", &"jobs:scout")
+	deck.say(news)
+
+
+## The bar of a Town Center shows the card that trains one.
+func _say_no_scout() -> void:
+	var town: BuildingBase = null
+	for entry: Variant in main._player_buildings[0]:
+		if is_instance_valid(entry) and entry.state == BuildingBase.State.ACTIVE and UnitData.UnitType.SCOUT in entry.trainable_units:
+			var queue := entry.get_production_queue() as ProductionQueue
+			if queue != null and UnitData.UnitType.SCOUT in queue.queue:
+				deck.say("A Scout is in training.")
+				return
+			town = entry if town == null else town
+	if main._player_units[0].any(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit.unit_type == UnitData.UnitType.SCOUT and unit.current_state == UnitBase.State.GARRISONED):
+		deck.say("Your Scout is inside. Call him out.")
+		return
+	if town != null:
+		main.game_map.selection_mgr.select_single(town)
+	deck.say("No Scout. A Town Center trains one.")
+
+
+## Once in a match, and never again after he has done it.
+func _tell_dark() -> void:
+	if _hint_told or GameManager.scout_hint_done:
+		return
+	if (orders.handlers[&"start"] as GuidedStart).is_guiding():
+		_free_since = GameManager.game_time
+		return
+	var gone: float = GameManager.game_time - _free_since
+	if gone > HINT_UNTIL:
+		_hint_told = true
+	elif gone >= HINT_FROM and not deck.is_saying() and deck.bar_name == &"" and main.game_map.selection_mgr.selected.is_empty() \
+			and deck.snapshot.get("start", {}).get("text", "") == "" and not deck.snapshot.get("fighting", false) and _nearest_scout(Vector2.ZERO) != null:
+		_hint_told = true
+		deck.say(DARK_HINT, HINT_SECONDS)
+
+
+# --- Villagers ---
+
+func _work_at(source: ResourceNode) -> bool:
+	var animal := source as WildlifeNode
+	if animal != null and (animal.kind == WildlifeData.BOAR or animal.is_fighting()):
+		return false
+	var map: Node2D = main.game_map
+	var seen: Dictionary = {}
+	if not map.is_resource_target_visible_to_player(source, 0):
+		seen = map.fog_memory.nearest_remembered_resource(source.resource_type, source.global_position, 0)
+		if NetworkSession.is_client() or seen.get("tile", Vector2i.MAX) != map.world_to_tile(source.global_position):
+			return false
+	var workers: Array[Villager] = _idle_near(source.global_position).slice(0, maxi(0, WorkFinder.MOST_AT_ONE - _count_at(source)))
+	if workers.is_empty():
+		return false
+	if WorkerMoves._near_danger(map.world_to_tile(source.global_position), _moves()._dangers()):
+		deck.say("Enemies are too near. Nobody goes there.")
+		return true
+	var sent: Array[Villager] = workers
+	if NetworkSession.is_client():
+		var payload: Dictionary = {"wid": animal.wildlife_id} if animal != null else NetworkSession.target_payload(source)
+		if not main._dispatch_network_units("hunt" if animal != null else "gather", payload, workers):
+			deck.say(DeckWords.NOT_SENT)
+			return true
+	else:
+		var before: Array[Dictionary] = _moves().note_orders(workers)
+		sent = workers.filter(func(worker: Villager) -> bool:
+			return worker.command_gather(source) if seen.is_empty() else worker.command_gather_last_observed(source.resource_type, seen["position"], seen["id"], false))
+		if sent.is_empty():
+			deck.say("No villager can get there")
+			return true
+		before = before.filter(func(entry: Dictionary) -> bool: return entry["worker"].get_ref() in sent)
+		main._supersede_worker_orders(0, sent)
+		_moves().seal_orders(before)
+		deck.undo.push("%d to %s" % [sent.size(), source.resource_type.capitalize()], UndoStack.SECONDS, _moves().send_back.bind(before))
+	VFX.gather_indicator(main.get_tree(), source.global_position)
+	var words: Array = WORK_WORDS[animal.kind if animal != null else source.resource_type]
+	deck.say("1 idle villager %s." % words[0] if sent.size() == 1 else "%d idle villagers %s." % [sent.size(), words[1]])
+	return true
+
+
+func _is_stray(animal: Variant) -> bool:
+	return is_instance_valid(animal) and animal.kind == WildlifeData.SHEEP and animal.is_alive() and animal.owner_id < 0 and animal.visible
+
+
+## Whoever comes near a stray sheep makes it his, and it walks home by itself.
+func _fetch(sheep: WildlifeNode) -> bool:
+	var tile: Vector2i = main.game_map.world_to_tile(sheep.global_position)
+	var scout: UnitBase = _nearest_scout(sheep.global_position)
+	if scout != null:
+		_send_scout(scout, tile, "The Scout fetches the sheep.")
+		return true
+	var idle: Array[Villager] = _idle_near(sheep.global_position).slice(0, 1)
+	if idle.is_empty():
+		deck.say("A stray sheep. Send somebody to it.")
+	else:
+		_march(idle, tile, false, "1 to sheep", &"")
+		deck.say("1 idle villager fetches the sheep.")
+	return true
+
+
+func _idle_near(place: Vector2) -> Array[Villager]:
+	var idle: Array[Villager] = _moves().villagers().filter(func(worker: Villager) -> bool:
+		return STRATEGY._worker_source(worker) == "idle" and BuildOrders._can_work(worker) and not BuildOrders._is_building(worker))
+	idle.sort_custom(func(a: Villager, b: Villager) -> bool: return a.global_position.distance_squared_to(place) < b.global_position.distance_squared_to(place))
+	return idle
+
+
+## How many work there already. A guest is not told, he sees them stand there.
+func _count_at(source: ResourceNode) -> int:
+	return _moves().villagers().filter(func(worker: Villager) -> bool:
+		if NetworkSession.is_client():
+			return worker.get_economy_task() == source.resource_type and FieldOrders.tiles_between(worker.global_position, source.global_position) <= 1.5
+		return worker.has_active_gather_order() and worker.gather_target == source).size()
+
+
+func _send_builder(building: BuildingBase) -> void:
+	if building.player_owner == 0 and building.state == BuildingBase.State.CONSTRUCTING and FoundationRescue.needs_builder(building) and not _build()._is_waiting(building):
+		_build().send_builder(building)
+
+
+# --- Repairs ---
+
+## What the Repair card of a building says, or {} without one:
+## {"note", "why": why nobody goes, "" when somebody can}.
+func repair_offer(building: BuildingBase) -> Dictionary:
+	if building.player_owner != 0 or not Garrison.needs_repair(building) or _is_under_attack(building):
+		return {}
+	if _is_attended(building):
+		return {"note": "At work", "why": "They repair it already." if ResourceManager.get_resource(0, "wood") > 0 else "Repairs need wood."}
+	if Garrison.is_town_ringing(main._player_buildings[0]):
+		return {"note": "Send", "why": "The bell rings. Villagers stay inside."}
+	if ResourceManager.get_resource(0, "wood") <= 0:
+		return {"note": "Send", "why": "Repairs need wood."}
+	return {"note": "Send", "why": "" if _build()._has_free_villager() else _build()._nobody()}
+
+
+## The Repair card: one villager, two for a large building.
+func repair(building: BuildingBase) -> void:
+	var offer: Dictionary = repair_offer(building)
+	if offer.is_empty():
+		return
+	if offer["why"] != "":
+		deck.say(offer["why"])
+		return
+	var entries: Array[Dictionary] = []
+	var count: int = _send_repair(building, 2 if building.footprint.x * building.footprint.y >= BIG_TILES else 1, REPAIR_GATHERERS, entries)
+	if count == 0:
+		deck.say("No villager can get there")
+		return
+	_keep_repair(entries)
+	deck.say("%s for %d wood." % ["1 villager repairs it" if count == 1 else "%d villagers repair it" % count, ceili((building.max_hp - building.hp) / Garrison.REPAIR_HP_PER_WOOD)])
+
+
+## Everything damaged at home, the worst first, one villager each.
+func repair_all() -> void:
+	var damaged: Array[BuildingBase] = _damaged()
+	var wanted: int = damaged.size()
+	var reason: String = "" if damaged.is_empty() else repair_offer(damaged[0]).get("why", "")
+	if damaged.is_empty() or reason != "":
+		deck.say(reason if reason != "" else "Nothing to repair now.")
+		return
+	var entries: Array[Dictionary] = []
+	var sent: int = 0
+	var gatherers: int = REPAIR_GATHERERS
+	for building: BuildingBase in damaged:
+		var idle: int = _idle_near(building.global_position).size()
+		var gone: int = _send_repair(building, 1, gatherers, entries)
+		sent += gone
+		if idle == 0:
+			gatherers -= gone
+	if sent == 0:
+		deck.say("No villager can get there")
+		return
+	_keep_repair(entries)
+	var who: String = "1 villager repairs" if sent == 1 else "%d villagers repair" % sent
+	deck.say("%s. The other %d wait." % [who, wanted - sent] if sent < wanted - 1 else "%s. One building waits." % who if sent < wanted else "%s." % who)
+
+
+## Sends up to `count`, idle ones first and at most `gatherers` from their work.
+func _send_repair(building: BuildingBase, count: int, gatherers: int, entries: Array[Dictionary]) -> int:
+	var groups: Array[Array] = _build()._free_villagers()
+	var crew: Array[Villager] = []
+	for index: int in groups.size():
+		var most: int = count - crew.size() if index == 0 else mini(count - crew.size(), gatherers)
+		if most > 0:
+			var able: Array[Villager] = _build()._nearest_able(groups[index], building.global_position, building.footprint, most)
+			crew.append_array(able)
+			gatherers -= able.size() if index > 0 else 0
+	if crew.is_empty():
+		return 0
+	if NetworkSession.is_client():
+		if not main._dispatch_network_units("build", NetworkSession.target_payload(building), crew):
+			return 0
+	else:
+		var before: Array[Dictionary] = _moves().note_orders(crew)
+		if Garrison.order_repair(crew, building) == 0:
+			return 0
+		main._supersede_worker_orders(0, crew)
+		_moves().seal_orders(before)
+		entries.append_array(before)
+	_asked[building.get_instance_id()] = Time.get_ticks_msec() + PENDING_MSEC
+	return crew.size()
+
+
+func _keep_repair(entries: Array[Dictionary]) -> void:
+	if not entries.is_empty():
+		deck.undo.push("Repair", UndoStack.SECONDS, func() -> bool: return _moves().put_back(WorkerMoves.still_ours(entries)))
+
+
+func _is_attended(building: BuildingBase) -> bool:
+	if Garrison.is_being_repaired(building):
+		return true
+	if NetworkSession.is_client():
+		return Time.get_ticks_msec() < _asked.get(building.get_instance_id(), 0)
+	return _moves().villagers().any(func(worker: Villager) -> bool: return worker.has_active_build_order() and worker.build_target == building)
+
+
+func _is_under_attack(building: BuildingBase) -> bool:
+	var field: FieldOrders = orders.handlers[&"field"]
+	var place: Vector2 = Garrison.footprint_center(building)
+	return field._hits.any(func(hit: Dictionary) -> bool: return FieldOrders.tiles_between(hit["place"], place) <= ATTACK_TILES) \
+		or field.armed_enemies().any(func(enemy: UnitBase) -> bool: return enemy.unit_type != UnitData.UnitType.SCOUT and FieldOrders.tiles_between(enemy.global_position, place) <= ATTACK_TILES)
+
+
+## Damaged, and nobody is at it: the worst first.
+func _damaged() -> Array[BuildingBase]:
+	var damaged: Array[BuildingBase] = []
+	for entry: Variant in main._player_buildings[0]:
+		if is_instance_valid(entry) and Garrison.needs_repair(entry) and not _is_attended(entry):
+			damaged.append(entry)
+	damaged.sort_custom(func(a: BuildingBase, b: BuildingBase) -> bool: return float(a.hp) / a.max_hp < float(b.hp) / b.max_hp)
+	return damaged
+
+
+## After a raid, once: what it broke, and a tap mends it.
+func _offer_repairs() -> void:
+	var field: FieldOrders = orders.handlers[&"field"]
+	if field._hits.any(func(hit: Dictionary) -> bool: return hit["struck"]):
+		if not _was_raided:
+			_was_raided = true
+			for count: int in range(1, 100):
+				field.notices.forget(_repair_text(count))
+		return
+	if not _was_raided or not field._hits.is_empty() or deck.snapshot.get("fighting", false):
+		return
+	_was_raided = false
+	var damaged: Array[BuildingBase] = _damaged()
+	if not damaged.is_empty() and not damaged.any(_is_under_attack):
+		field.notices.offer(_repair_text(damaged.size()), "repair", NoticeRules.OTHER, "Tap: repair", repair_all)
+
+
+static func _repair_text(count: int) -> String:
+	return "1 building is damaged" if count == 1 else "%d buildings are damaged" % count
+
+
+# --- Soldiers ---
+
+func _take_shrine(shrine: Node2D) -> bool:
+	if shrine.get_player_id() == 0 and shrine.fill < 1.0:
+		deck.say("Your shrine. Full in %s." % SacredChip.clock(ShrineBonus.seconds_until_full(shrine)))
+		return true
+	if _is_somebody_coming(shrine):
+		deck.say("Your soldiers are on their way.")
+		return true
+	var place: Vector2 = shrine.global_position
+	var men: Array = _idle_men(_picker().census()["free"])
+	men.sort_custom(func(a: UnitBase, b: UnitBase) -> bool: return a.global_position.distance_squared_to(place) < b.global_position.distance_squared_to(place))
+	men = men.slice(0, SHRINE_MEN)
+	var guarded: bool = (orders.handlers[&"field"] as FieldOrders).armed_enemies().any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, place) <= SHRINE_ENEMY_TILES)
+	if men.is_empty() or guarded and men.size() < SHRINE_MEN:
+		deck.say("Send 3 soldiers to take it.")
+	else:
+		_march(men, main.game_map.world_to_tile(place), true, "%d to shrine" % men.size(), &"")
+		deck.say("%s %s the shrine." % [_name(men), "takes" if men.size() == 1 else "take"])
+	return true
+
+
+## All who stand idle in the largest group.
+func _take_site(site: Node2D) -> bool:
+	if site.victory_wake_remaining() > 0.0:
+		deck.say("Sacred Site. It opens in %s." % SacredChip.clock(site.victory_wake_remaining()))
+		return true
+	if site.get_player_id() == 0:
+		return false
+	if _is_somebody_coming(site):
+		deck.say("Your soldiers are on their way.")
+		return true
+	var who: Dictionary = _picker().census()
+	for group: Dictionary in who["groups"]:
+		var men: Array = _idle_men(group["men"].filter(func(unit: UnitBase) -> bool: return unit in who["free"]))
+		if not men.is_empty():
+			_march(men, main.game_map.world_to_tile(site.global_position), true, "%d to Site" % men.size(), &"")
+			deck.say("%s %s to the Sacred Site." % [_name(men), "marches" if men.size() == 1 else "march"])
+			return true
+	return false
+
+
+## Nobody who guards a shrine of yours either.
+func _idle_men(units: Array) -> Array:
+	return units.filter(func(unit: UnitBase) -> bool:
+		return unit.current_state == UnitBase.State.IDLE and unit.queued_orders.is_empty() and not main.game_map.shrines.any(func(shrine: Node2D) -> bool:
+			return shrine.get_player_id() == 0 and unit.global_position.distance_to(shrine.global_position) <= shrine.get_capture_radius_world()))
+
+
+func _is_somebody_coming(site: Node2D) -> bool:
+	return main._player_units[0].any(func(unit: Variant) -> bool:
+		return _picker().is_fighter(unit) and unit.current_state == UnitBase.State.MOVING and unit.move_target.distance_to(site.global_position) <= site.get_capture_radius_world())
+
+
+static func _name(men: Array) -> String:
+	var type: int = men[0].unit_type
+	return ArmyPicker.name_of(type, men.size()) if men.all(func(unit: UnitBase) -> bool: return unit.unit_type == type) else "%d soldiers" % men.size()
+
+
+# --- Inside ---
+
+## The nearest of these under the finger, on ground the player knows. The map
+## itself finds neither shrines, nor stray sheep, nor the site in the fog.
+func _nearest_at(world: Vector2, places: Array, px: float) -> Node2D:
+	var reach: float = main.game_map.selection_mgr._screen_px_to_world_radius(px)
+	var nearest: Node2D = null
+	for place: Variant in places:
+		if not is_instance_valid(place) or not main.game_map.fog_of_war.is_explored(main.game_map.world_to_tile(place.global_position)):
+			continue
+		var away: float = place.global_position.distance_to(world)
+		if away <= reach:
+			reach = away
+			nearest = place
+	return nearest
+
+
+## `fighting`: they fight whom they meet on the way. Undo sends each one back
+## to where he stood, or on to where he went. Online there is none.
+func _march(units: Array, tile: Vector2i, fighting: bool, label: String, key: StringName) -> void:
+	var before: Array[Dictionary] = []
+	for unit: UnitBase in units:
+		before.append({"unit": weakref(unit), "place": unit.move_target if unit.current_state == UnitBase.State.MOVING else unit.global_position})
+	if main._dispatch_unit_movement(units, tile, false, false, fighting) == 0:
+		return
+	if NetworkSession.is_client():
+		return
+	for entry: Dictionary in before:
+		entry["orders"] = entry["unit"].get_ref().orders_given
+	deck.undo.push(label, UndoStack.SECONDS, _walk_back.bind(before), key)
+
+
+func _walk_back(before: Array[Dictionary]) -> bool:
+	var went: bool = false
+	for entry: Dictionary in before:
+		var unit := entry["unit"].get_ref() as UnitBase
+		if unit != null and unit.current_state != UnitBase.State.DEAD and unit.orders_given == entry["orders"]:
+			unit.command_move(entry["place"])
+			went = true
+	return went
+
+
+func _picker() -> ArmyPicker:
+	return (orders.handlers[&"army"] as ArmyOrders).picker
+
+
+func _build() -> BuildOrders:
+	return orders.handlers[&"build"]
+
+
+func _moves() -> WorkerMoves:
+	return _build()._moves()

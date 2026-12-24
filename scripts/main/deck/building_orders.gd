@@ -8,6 +8,7 @@ const UPGRADES: Array[StringName] = [&"building:up_0", &"building:up_1", &"build
 const SPECIAL := &"building:special"
 const CANCEL := &"building:cancel"
 const DEMOLISH := &"building:demolish"
+const REPAIR := &"building:repair"
 ## A double tap on "Cancel last" must not run on into the upgrade.
 const TURN_GUARD_MSEC := 600
 
@@ -46,6 +47,8 @@ func handle(id: StringName, args: Dictionary) -> void:
 		_act(_shown("specials", 0))
 	elif id == CANCEL:
 		_cancel(kind, args["count"])
+	elif id == REPAIR and kind == &"tap":
+		_jobs().repair(_picked)
 	elif id == DEMOLISH and kind == &"confirm":
 		_demolish()
 	elif id == DEMOLISH and kind == &"tap":
@@ -89,7 +92,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	if not is_instance_valid(_picked) or deck.bar_name != &"building":
 		return
 	var data: Dictionary = {"name": _picked.building_name, "hp": _picked.hp, "max_hp": _picked.max_hp, "makes": [], "upgrades": [], "specials": [],
-		"cancel": {}, "demolish": false, "line": ""}
+		"cancel": {}, "demolish": false, "repair": _jobs().repair_offer(_picked), "line": ""}
 	snapshot["building"] = data
 	if _picked.state == BuildingBase.State.CONSTRUCTING:
 		data["line"] = "%d%% built" % int(_picked.build_progress * 100.0)
@@ -279,6 +282,10 @@ static func _ages() -> Dictionary:
 	for definition: Dictionary in TechData.RESEARCH_DEFS:
 		ages[definition["id"]] = int(definition["age_required"])
 	return ages
+
+
+func _jobs() -> MapJobs:
+	return orders.handlers[&"jobs"]
 
 
 func _train() -> TrainOrders:

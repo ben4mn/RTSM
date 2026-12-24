@@ -2,8 +2,8 @@ class_name BuildingBar
 extends DeckBar
 ## What the picked building makes and does. Orders go to `building:*`.
 ## `snapshot["building"]`: name, hp, max_hp, makes (offers), upgrades and
-## specials (actions), cancel {what, type, count}, demolish, line.
-## Places: 1 Demolish, 2 and 3 what it makes, 4 and 5 upgrades, 6 its special
+## specials (actions), cancel {what, type, count}, demolish, repair {note, why}, line.
+## Places: 1 Demolish, or Repair while it is damaged and nobody attacks it, 2 and 3 what it makes, 4 and 5 upgrades, 6 its special
 ## order, 7 Cancel. A building that makes nothing has more upgrades and shows
 ## them in 3 and 2 as well.
 
@@ -26,6 +26,7 @@ var _elsewhere: Dictionary[StringName, StringName] = {}
 func build() -> void:
 	add_card(BuildingOrders.DEMOLISH, {"caption": "Demolish", "icon": CommandIcons.get_icon("clear"), "hold": DeckCard.Hold.CONFIRM,
 		"hold_msec": DEMOLISH_MSEC, "visible": false, "tooltip_text": "Hold to tear this building down"})
+	add_card(BuildingOrders.REPAIR, {"caption": "Repair", "icon": CommandIcons.get_icon("repair"), "visible": false})
 	for id: StringName in MAKES:
 		add_card(id, {"hold": DeckCard.Hold.REPEAT, "visible": false})
 	for id: StringName in UPGRADES:
@@ -39,6 +40,7 @@ func build() -> void:
 func layout(geo: Dictionary) -> void:
 	super(geo)
 	var places: Array[Rect2] = DeckGeometry.bar(geo, [7])["slots"]
+	cards[BuildingOrders.REPAIR].place(places[0])
 	for index: int in UPGRADES.size():
 		cards[UPGRADES[index]].place(places[UPGRADE_PLACES[index]])
 	_head.position = line_rect.position - global_position
@@ -57,7 +59,11 @@ func refresh(snapshot: Dictionary) -> void:
 		return
 	_elsewhere.clear()
 	_head.show_building(data["name"], data["hp"], data["max_hp"], data["cancel"].get("what", "") == "site")
-	cards[BuildingOrders.DEMOLISH].visible = data["demolish"]
+	var repair: Dictionary = data["repair"]
+	cards[BuildingOrders.DEMOLISH].visible = data["demolish"] and repair.is_empty()
+	cards[BuildingOrders.REPAIR].visible = not repair.is_empty()
+	if not repair.is_empty():
+		cards[BuildingOrders.REPAIR].apply({"note": repair["note"], "look": DeckCard.Look.NORMAL if repair["why"] == "" else DeckCard.Look.GREY})
 	for index: int in MAKES.size():
 		var card: DeckCard = cards[MAKES[index]]
 		card.visible = index < data["makes"].size()

@@ -98,11 +98,11 @@ func run_cases() -> void:
 	expect(main._guided_stage == Stage.HOW_TO_WIN, "then how the match is won: %s" % line())
 	GameManager.game_time += GuidedStart.GOAL_PAUSE
 	await wait(1.0)
-	await _save_until(func() -> bool: return guide._text == GuidedStart.GOAL, 20.0)
-	expect(guide._text == GuidedStart.GOAL, "goal: %s" % guide._text)
+	await _save_until(func() -> bool: return guide._text == main.deck_orders.handlers[&"field"].goal(), 20.0)
+	expect(guide._text == main.deck_orders.handlers[&"field"].goal(), "goal: %s" % guide._text)
 	map.camera.position = tc.global_position
 	var seen: Vector2 = map.camera.position
-	await step_until(func() -> bool: return guide._text != GuidedStart.GOAL, 120.0)
+	await step_until(func() -> bool: return guide._text != main.deck_orders.handlers[&"field"].goal(), 120.0)
 	await wait(0.4)
 	_says(GuidedStart.LAST_WORD, &"army:all" if guide._picked_soldiers() < guide._soldiers() else &"")
 	expect(map.camera.position == seen, "the guide takes the view to the Site")
