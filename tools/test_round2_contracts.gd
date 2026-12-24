@@ -6,7 +6,7 @@ extends Node
 const STATE = preload("res://scripts/main/solo_match_state.gd")
 const NETWORK = preload("res://scripts/network/network_match.gd")
 const EXTENSIONS = preload("res://scripts/main/match_extensions.gd")
-const CONTRACT_SIGNALS: Array[String] = ["research_started", "research_cancelled", "research_completed", "age_advance_started", "age_advance_cancelled", "age_advanced", "town_bell_changed", "wildlife_claimed", "boar_felled", "unit_tier_changed"]
+const CONTRACT_SIGNALS: Array[String] = ["research_started", "research_cancelled", "research_completed", "age_advance_started", "age_advance_cancelled", "age_advanced", "wildlife_claimed", "boar_felled", "unit_tier_changed"]
 const ACTION_KEYS: Array[String] = ["id", "label", "icon", "cost", "time", "progress", "disabled_reason"]
 
 static var probe_block: String = ""

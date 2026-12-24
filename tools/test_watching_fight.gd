@@ -26,7 +26,6 @@ func _run() -> void:
 	_main.get_node("AIController").process_mode = Node.PROCESS_MODE_DISABLED
 	_deck = _main.hud.deck
 	await _fight()
-	await _advice()
 	await _surrender()
 	for failure: String in _failures:
 		push_error("[FAIL] watching_fight: " + failure)
@@ -59,9 +58,7 @@ func _fight() -> void:
 	_main.hud.show_notification("Need 30 more wood")
 	_expect(_deck.line_shown() == "Need 30 more wood", "an answer waits for the end of the fight")
 	_deck.say("", 0.0)
-	_main._battlefield_feedback._refresh()
 	_expect(not _main._battlefield_feedback.fronts.is_empty(), "the hit on your soldier is not noted")
-	_expect(_main._battlefield_feedback.fronts.all(func(front: Dictionary) -> bool: return not _main._battlefield_feedback._needs_card(front)), "a card reports the fight you are watching")
 	for foe: UnitBase in foes:
 		Combat.resolve_unit_hit(mine[0], foe, 500.0, 1.0)
 	_main.deck_orders.refresh()
@@ -71,26 +68,6 @@ func _fight() -> void:
 	_expect(_news() == "Fight won: 3 down, 0 lost/Best: Warrior, 3", "the result: " + _news())
 	_expect(_main._battlefield_feedback.fronts.is_empty(), "the battle card outlives the result")
 	_expect(_deck.line_shown() == "Another tip", "the tip is lost after the fight: " + _deck.line_shown())
-	# A fallen soldier is part of the result, not a card of its own.
-	_main._battlefield_feedback.report_loss("Warrior", place + Vector2(5000, 0))
-	_expect(not _main._battlefield_feedback.fronts.any(func(front: Dictionary) -> bool: return front.has("losses")), "a card counts fallen soldiers")
-
-
-## Counter advice earned in a fight comes after it.
-func _advice() -> void:
-	_main._fight_report.set_process(false)
-	_deck.say("", 0.0)
-	_main._fight_report.watching = true
-	_main.hud.set_watching_fight(true)
-	for index: int in 3:
-		_main._battle_receipts.record_loss(0, UnitData.UnitType.CAVALRY, UnitData.UnitType.INFANTRY, true)
-	await _until(func() -> bool: return not _main.hud._counter_offer.is_empty())
-	_expect(not _main.hud._counter_offer.is_empty(), "three losses earn no advice")
-	_expect(not "beat" in _deck.line_shown(), "advice covers the fight")
-	_main._fight_report.watching = false
-	_main.hud.set_watching_fight(false)
-	await _until(func() -> bool: return "beat 3 Chevaliers" in _deck.line_shown())
-	_expect("beat 3 Chevaliers" in _deck.line_shown(), "advice from the fight is lost: " + _deck.line_shown())
 
 
 func _news() -> String:

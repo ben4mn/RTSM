@@ -215,7 +215,7 @@ func _human_train(building: Node, unit_type: int) -> void:
 
 func _human_age() -> void:
 	if not beginner_policy or human_bot.call("accept_age_input"):
-		match_scene._on_age_up_requested()
+		GameManager.try_start_age_up(0)
 
 func _register_human_entities() -> void:
 	for unit: Node in match_scene._player_units[0]:

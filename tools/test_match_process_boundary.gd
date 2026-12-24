@@ -108,12 +108,7 @@ func _run() -> void:
 		_finish()
 		return
 
-	var pause_button: Button = hud.find_child("PauseButton", true, false) as Button
-	if pause_button == null:
-		_fail("HUD Pause button was unavailable")
-		_finish()
-		return
-	pause_button.pressed.emit()
+	hud.get("deck").card(&"field:pause").press(&"tap")
 	await process_frame
 	if int(game_manager.get("current_state")) != GAME_STATE_PAUSED or not paused:
 		_fail("Pause button did not enter the paused SceneTree state")

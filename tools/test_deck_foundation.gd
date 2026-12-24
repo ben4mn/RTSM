@@ -229,6 +229,6 @@ func _news() -> void:
 	(main.deck_orders.handlers[&"field"] as FieldOrders).notices = NoticeRules.new()
 	expect(await step_until(func() -> bool: return TEXT in notices(), 40.0), "the second time nobody says it")
 	own_villagers()[0].command_build(site)
-	await wait(0.6)
+	await wait(1.1)  # A button that goes still catches the tap meant for it for 0.3 s.
 	expect(TEXT not in notices(), "the news stays though a builder comes")
 	await _end(site)

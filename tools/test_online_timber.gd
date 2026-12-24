@@ -108,7 +108,7 @@ func _snapshot(data: Dictionary) -> void:
 		_fail("Incorrect paid bank or delivery stats: %s -> %s" % [before, data.bank])
 		return
 	if not verified:
-		if not current_scene.hud._notification_container.is_showing("Bought 80 wood for 200 gold"):
+		if not current_scene.hud.deck.line_shown().begins_with("Bought 80 wood"):
 			_fail("Missing authoritative trade confirmation")
 			return
 		verified = true

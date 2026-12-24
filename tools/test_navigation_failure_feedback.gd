@@ -3,6 +3,7 @@ extends Node
 var failures: Array[String] = []
 var main: Node
 var hud: CanvasLayer
+var _told: Array[String] = []
 
 func _ready() -> void:
 	call_deferred("_run")
@@ -28,6 +29,7 @@ func _run() -> void:
 	var map: Node2D = main.get("game_map")
 	map.set_process(false)
 	hud = main.get("hud")
+	hud.notice_router = func(text: String, _action: Callable, _waits: bool) -> void: _told.append(text)
 	for node: Node in get_tree().get_nodes_in_group("units"):
 		node.set_process(false)
 	var unit: UnitBase = main.get("_player_units")[0][0]
@@ -82,15 +84,10 @@ func _run() -> void:
 	_finish()
 
 func _clear_notices() -> void:
-	for child: Node in (hud.get("_notification_container") as Control).get_children():
-		child.free()
+	_told.clear()
 
 func _notices() -> Array[String]:
-	var result: Array[String] = []
-	for child: Node in (hud.get("_notification_container") as Control).get_children():
-		if not child.is_queued_for_deletion() and child.get_child_count() > 0 and child.get_child(0) is Label:
-			result.append((child.get_child(0) as Label).text)
-	return result
+	return _told
 
 func _expect(condition: bool, message: String) -> void:
 	if not condition:

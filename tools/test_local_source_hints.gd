@@ -1,23 +1,14 @@
 extends "res://tools/garrison_fixture.gd"
-## Site shortages with a healthy bank, changing idle crews and stale taps.
+## What the stocks of the deck know about a patch that runs out: only what
+## the player saw himself, and never a place he has not found yet.
 
 var _hints: EconomyHints
-var _lane: ToastLane
-
-
-## These notices belong to the old interface; the deck marks the stock itself.
-func boot() -> bool:
-	ProjectSettings.set_setting(HudDeck.SETTING, false)
-	get_window().size = Vector2i(667, 375)
-	get_window().content_scale_size = get_window().size
-	return await super.boot()
 
 
 func run_cases() -> void:
 	case_name = "local_source_hints"
 	await step(0.3)
 	_hints = EconomyHints.of(main)
-	_lane = main.hud._notification_container
 	var economy := TouchEconomy.of(main)
 	var fog: FogManager = map.fog_of_war
 	fog.reveal_all()
@@ -26,91 +17,51 @@ func run_cases() -> void:
 	for worker: Villager in workers:
 		worker.command_stop()
 	economy._jobs.clear()
-	ResourceManager._player_resources[0] = {"gold": 152, "wood": 605, "food": 400}
 	var bank := ResourceManager.get_all_resources(0)
-	_lane.clear()
-	_lane.set_hints_held(false)
 	var mine := map.get_nearest_resource_node("gold", tc.global_position, 0, workers[0]) as ResourceNode
 	expect(mine != null, "local mine exists")
 	if mine == null:
 		return
-	var local: Array[ResourceNode] = []
-	for node: ResourceNode in _hints._resource_nodes("gold"):
-		if node.global_position.distance_to(mine.global_position) <= EconomyHints.LOCAL_RADIUS_TILES * MapData.TILE_WIDTH:
-			local.append(node)
-			node.remaining = 10 if node == mine else 1
+	var local: Array[ResourceNode] = _around(mine, "gold")
+	for node: ResourceNode in local:
+		node.remaining = 400
 	map.update_resource_visibility_for_player(0)
 	for i: int in 3:
 		expect(workers[i].command_gather(mine), "start miner %d" % i)
 	economy._remember_jobs()
-	_hints.refresh()
-	_check_line("Gold mine low · Tap to view next mine")
-	if _lane.visible_count() == 0:
-		return
-	var view: Callable = _lane._live_pills()[0].get_meta("toast_entry").action
-	expect(view.is_valid(), "the view offer is actionable")
-	if not view.is_valid():
-		return
+	expect(not _hints.assess("gold").running_out, "a rich mine runs out")
+	for node: ResourceNode in local:
+		node.remaining = 10 if node == mine else 1
+	var facts: Dictionary = _hints.assess("gold")
+	expect(facts.running_out and not facts.ran_out and facts.workers == 3, "three miners on a poor mine: %s" % facts)
+	expect(facts.next is ResourceNode and facts.next not in local, "the next mine is one of the old ones")
+	expect(_hints.needs_camp_near(facts.next.global_position), "a far mine needs no Camp")
+	# Idle miners count until they are picked by hand.
 	for i: int in 2:
 		workers[i].command_stop()
-	_hints.refresh()
-	_check_line("Gold mine low · Send 2 idle to next mine")
-	expect(not view.call() and not main._placement_active, "the old view offer cannot send a crew")
+	facts = _hints.assess("gold")
+	expect(facts.ran_out and facts.stranded.size() == 2, "two stranded miners: %s" % [facts.stranded])
 	map.selection_mgr.select_single(workers[0])
-	_hints.refresh()
-	# On the old interface the first unit picked also brings a one-time lesson.
-	# The offer, now without the picked miner, must outlive a held lane.
-	_lane.dismiss(main.hud.MOVEMENT_CONTROLS_HINT)
-	_lane.set_hints_held(true)
-	expect(_lane.is_hint_waiting("Gold mine low · Send 1 idle to next mine"), "exclude the selected miner while the offer waits")
-	_lane.set_hints_held(false)
-	_check_line("Gold mine low · Send 1 idle to next mine")
-	if _lane.visible_count() == 0:
-		return
-	var send: Callable = _lane._live_pills()[0].get_meta("toast_entry").action
-	expect(send.is_valid(), "the send offer is actionable")
-	if not send.is_valid():
-		return
-	map.selection_mgr.select_single(workers[1])
-	expect(not send.call(), "a different idle worker cannot inherit an old tap")
-	expect(workers[0].current_state == UnitBase.State.IDLE and workers[1].current_state == UnitBase.State.IDLE, "a stale tap gives no orders")
-	expect(ResourceManager.get_all_resources(0) == bank, "warnings never spend the bank")
+	facts = _hints.assess("gold")
+	expect(facts.stranded.size() == 1 and facts.stranded[0].worker == workers[1], "the picked miner still counts as stranded")
 
-	var observed := int(_hints.assess("gold").local)
+	var observed := int(facts.local)
 	fog.set_debug_tile_state(mine.tile_position, MapData.FogState.EXPLORED)
 	mine.remaining = 0
-	expect(_hints.assess("gold").local == observed, "hidden depletion does not change the observed local supply")
+	expect(_hints.assess("gold").local == observed, "hidden depletion changes what the player knows")
 	fog.set_debug_tile_state(mine.tile_position, MapData.FogState.VISIBLE)
-	expect(_hints.assess("gold").local == observed - 10, "current sight reveals depletion")
+	expect(_hints.assess("gold").local == observed - 10, "current sight does not reveal depletion")
+	# A mine seen once and dark again is still a place to go, an unknown one is not.
+	var next: ResourceNode = _hints.assess("gold").next
+	fog.set_debug_tile_state(next.tile_position, MapData.FogState.EXPLORED)
+	expect(_hints.assess("gold").next == next, "a remembered mine is forgotten")
 	for node: ResourceNode in _hints._resource_nodes("gold"):
-		if node in local:
-			node.remaining = 0
-		else:
+		if node not in local:
 			fog.set_debug_tile_state(node.tile_position, MapData.FogState.UNEXPLORED)
-	_lane.clear()
-	_hints._running_out_msec.clear()
-	_hints.refresh()
-	_check_line("Gold mine empty · 1 idle · Scout for gold")
-	expect(_hints.assess("gold").next == null, "undiscovered mines never become destinations")
-
-	for worker: Villager in workers:
-		worker.command_stop()
-	economy._jobs.clear()
-	map.selection_mgr.deselect_all()
-	var tree := map.get_nearest_resource_node("wood", tc.global_position, 0, workers[0]) as ResourceNode
-	expect(tree != null and workers[0].command_gather(tree), "start a woodcutter")
-	if tree == null:
-		return
-	for node: ResourceNode in _hints._resource_nodes("wood"):
-		if node.global_position.distance_to(tree.global_position) <= EconomyHints.LOCAL_RADIUS_TILES * MapData.TILE_WIDTH:
-			node.remaining = 1
-	_hints.refresh()
-	_check_line("Few trees left · Tap to view next grove")
-	expect(ResourceManager.get_all_resources(0) == bank, "the bank still holds 605 wood")
+	expect(_hints.assess("gold").next == null, "a mine nobody has found is offered")
+	expect(ResourceManager.get_all_resources(0) == bank, "looking spends something")
 
 
-func _check_line(expected: String) -> void:
-	expect(_lane.is_showing(expected), "expected %s, saw %s" % [expected, _lane.current_text()])
-	if _lane.visible_count() > 0:
-		var label := _lane._live_pills()[0].get_child(0) as Label
-		expect(label.autowrap_mode == TextServer.AUTOWRAP_OFF, "one line at 667px: " + expected)
+func _around(center: ResourceNode, kind: String) -> Array[ResourceNode]:
+	return _hints._resource_nodes(kind).filter(func(node: ResourceNode) -> bool:
+		return node.global_position.distance_to(center.global_position) <= EconomyHints.LOCAL_RADIUS_TILES * MapData.TILE_WIDTH)

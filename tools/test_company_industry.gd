@@ -25,7 +25,7 @@ func _paid_industry() -> void:
 		var age: int = GameManager.get_player_age(0)
 		var cost: Dictionary = GameManager.get_age_up_cost(0, age + 1)
 		var before: Dictionary = ResourceManager.get_all_resources(0).duplicate()
-		_main.call("_on_age_up_requested")
+		GameManager.try_start_age_up(0)
 		_expect(GameManager.get_player_age(0) == age + 1, "Paid age progression failed")
 		_check_spend(before, cost, "Age %d" % (age + 1))
 		if GameManager.get_player_age(0) == age:

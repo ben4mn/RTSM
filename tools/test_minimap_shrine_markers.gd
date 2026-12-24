@@ -27,7 +27,7 @@ func _run() -> void:
 	GameManager.set_state(GameManager.GameState.MENU)
 	await get_tree().process_frame
 	if _failures.is_empty():
-		print("[PASS] minimap_shrine_markers: shrines drawn in owner colour, neutral parchment, diamond shape")
+		print("[PASS] minimap_shrine_markers: shrines drawn in owner colour, neutral parchment, round among square buildings")
 		get_tree().quit(0)
 	else:
 		for failure: String in _failures:
@@ -51,36 +51,29 @@ func _check(main: Node) -> void:
 		shrine.set("owning_player", -1)
 	main.call("_update_minimap")
 	for index: int in 2:
-		_expect_pixel(hud, map, shrines[index], KingdomTheme.PARCHMENT, "neutral shrine %d" % index)
+		_expect_mark(hud, shrines[index], KingdomTheme.PARCHMENT, "neutral shrine %d" % index)
 	# Yours and the rival's.
 	shrines[0].set("state", 2)
 	shrines[0].set("owning_player", 0)
 	shrines[1].set("state", 2)
 	shrines[1].set("owning_player", 1)
 	main.call("_update_minimap")
-	_expect_pixel(hud, map, shrines[0], KingdomTheme.TEAL, "your shrine")
-	_expect_pixel(hud, map, shrines[1], KingdomTheme.RUST, "rival shrine")
+	_expect_mark(hud, shrines[0], FieldMinimap.MINE, "your shrine")
+	_expect_mark(hud, shrines[1], FieldMinimap.ENEMY, "rival shrine")
 	# Mid-capture is not held yet.
 	shrines[1].set("state", 1)
 	main.call("_update_minimap")
-	_expect_pixel(hud, map, shrines[1], KingdomTheme.PARCHMENT, "shrine being captured")
-	# Diamond: the diagonal neighbour is ink edge (a square marker would fill
-	# it), so the shape cannot be confused with a building square.
-	var image: Image = hud.get("_minimap_image") as Image
-	var tile: Vector2i = map.call("world_to_tile", (shrines[0] as Node2D).global_position)
-	var edge: Color = image.get_pixelv(tile + Vector2i(1, 1))
-	_expect(_close(edge, KingdomTheme.INK), "shrine marker should have an ink edge, got %s" % edge)
+	_expect_mark(hud, shrines[1], KingdomTheme.PARCHMENT, "shrine being captured")
 	await get_tree().process_frame
 
 
-func _expect_pixel(hud: Node, map: Node, shrine: Node2D, want: Color, label: String) -> void:
-	var image: Image = hud.get("_minimap_image") as Image
-	if image == null:
-		_failures.append("%s: minimap image missing" % label)
-		return
-	var tile: Vector2i = map.call("world_to_tile", shrine.global_position)
-	var got: Color = image.get_pixelv(tile)
-	_expect(_close(got, want), "%s should be %s on the minimap, got %s" % [label, want, got])
+func _expect_mark(hud: Node, shrine: Node2D, want: Color, label: String) -> void:
+	var minimap: FieldMinimap = hud.deck.panel(&"minimap")
+	var marks: Array = minimap._dots.filter(func(dot: Array) -> bool: return dot[0] == shrine.global_position)
+	_expect(marks.size() == 1 and not marks[0][3], "%s: one round mark, got %s" % [label, marks])
+	if marks.size() == 1:
+		_expect(_close(marks[0][2], want), "%s should be %s on the minimap, got %s" % [label, want, marks[0][2]])
+		_expect(Rect2(Vector2.ZERO, minimap.size).has_point(minimap.spot_of(marks[0][0])), "%s lies beside the minimap" % label)
 
 
 func _close(a: Color, b: Color) -> bool:

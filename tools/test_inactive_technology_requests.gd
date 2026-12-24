@@ -66,7 +66,7 @@ func _run() -> void:
 		gm.call("set_state", inactive_state)
 		var before: Dictionary = _snapshot(gm, rm)
 		main.call("_on_research_requested", forge, "forging" if inactive_state == 3 else "scale_mail")
-		main.call("_on_age_up_requested")
+		gm.call("try_start_age_up", 0)
 		main.call("_on_ai_wants_to_age_up")
 		var after: Dictionary = _snapshot(gm, rm)
 		print("Inactive state %d: before=%s after=%s" % [inactive_state, before, after])

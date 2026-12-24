@@ -280,7 +280,6 @@ func _numbers_change() -> void:
 	touch(0, center(&"build:house"), true)
 	for turn: int in 4:
 		give(1)
-		main.hud.update_population(5 + turn, 20)
 		main.deck_orders.refresh()
 		await frames(1)
 	touch(0, center(&"build:house"), false)

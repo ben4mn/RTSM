@@ -146,9 +146,9 @@ func _back_to_work() -> void:
 func _idle_town() -> void:
 	var queue: ProductionQueue = tc.get_production_queue()
 	queue.cancel_all()
-	expect(await step_until(func() -> bool: return tc in _economy.get_idle_town_centers(), 8.0), "a Town Center that trains nobody is not idle")
+	expect(await step_until(func() -> bool: return _economy.count_wasted_town_centers() > 0, 8.0), "a Town Center that trains nobody is not idle")
 	queue.enqueue_unit(UnitData.UnitType.VILLAGER)
-	expect(await step_until(func() -> bool: return tc not in _economy.get_idle_town_centers(), 4.0), "it trains and counts as idle")
+	expect(await step_until(func() -> bool: return _economy.count_wasted_town_centers() == 0, 4.0), "it trains and counts as idle")
 	queue.cancel_all()
 
 
