@@ -186,12 +186,15 @@ func _check_site_march() -> void:
 	site.owning_player = 1
 	wait_out(stand.MARCH_SECONDS + 20.0)
 	expect(stand.phase == stand.Phase.CHARGE and not stand.is_offered(), "they stay while the site is theirs")
-	site.owning_player = -1
-	wait_out(1.5)
-	expect(stand.phase == stand.Phase.FIGHTING, "and give it up when it is not")
 	for unit: UnitBase in last.slice(2):
 		kill(unit)
 	await step(0.5)
+	wait_out(1.5)
+	expect(stand.phase == stand.Phase.CHARGE, "even the last two")
+	site.owning_player = -1
+	stand.charge_until = INF
+	wait_out(1.5)
+	expect(stand.phase == stand.Phase.FIGHTING, "but two men do not go on without it")
 	wait_out(20.0)
 	expect(stand.phase == stand.Phase.FLAG and charges.size() == 1, "beaten after the march, the flag is next")
 	GameManager.game_time = clock

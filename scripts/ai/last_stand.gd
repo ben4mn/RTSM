@@ -203,7 +203,8 @@ func _is_charge_over() -> bool:
 		return ai._game_time >= charge_until
 	if ai._get_fighting_units().size() >= _player_fighters().size():
 		return true
-	return ai._game_time >= charge_until and int(ai._get_sacred_site().owning_player) != ai.player_id
+	# Fresh men who trickle in one by one do not keep a broken march alive.
+	return (ai._game_time >= charge_until or charging.size() < CHARGE_SOLDIERS) and int(ai._get_sacred_site().owning_player) != ai.player_id
 
 
 func _send(units: Array, goal: Vector2) -> void:
