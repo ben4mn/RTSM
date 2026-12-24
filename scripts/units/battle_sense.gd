@@ -93,30 +93,48 @@ static func has_room(unit: UnitBase, target: UnitBase) -> bool:
 	return friends < UnitAutoTargeting.MELEE_RING
 
 
-## For an idle soldier with nobody of its own to fight: the enemy a nearby
-## friend is trading blows with, or null.
+## For an idle soldier with nobody of its own to fight: the nearest enemy a
+## friend here is trading blows with. A person's soldiers also turn on whoever
+## strikes their villagers or walls here; the computer answers raids in its own
+## way. Null: nobody.
 static func enemy_of_friend(unit: UnitBase) -> UnitBase:
 	if unit._told_to_run or unit.is_resting or unit.stance == UnitBase.Stance.STAND_GROUND or unit._garrison_target != null or unit.unit_type == UnitData.UnitType.SIEGE:
 		return null
 	if unit._index_listed and not unit._live_unit_index.other_owner_near(unit.global_position, HELP_RADIUS, unit.player_owner):
 		return null
+	var defends: bool = is_led_by_hand(unit)
 	var best: UnitBase = null
 	var best_distance: float = INF
 	for node: Node in unit.get_nearby_units(HELP_RADIUS):
-		var friend := node as UnitBase
-		if friend == null or friend == unit or friend.player_owner != unit.player_owner or friend.current_state != UnitBase.State.ATTACKING:
+		var other := node as UnitBase
+		if other == null or other == unit or other.current_state != UnitBase.State.ATTACKING or unit.global_position.distance_to(other.global_position) > HELP_RADIUS:
 			continue
-		if not is_instance_valid(friend.attack_target) or unit.global_position.distance_to(friend.global_position) > HELP_RADIUS:
-			continue
-		var enemy: UnitBase = friend.attack_target
-		# Really fighting, not merely chasing something across the map.
-		if friend.global_position.distance_to(enemy.global_position) > friend.attack_range + 8.0:
+		var enemy: UnitBase = null
+		if other.player_owner != unit.player_owner:
+			if defends and _strikes(other, unit.player_owner):
+				enemy = other
+		elif _is_fighting(other):
+			enemy = other.attack_target
+		if enemy == null:
 			continue
 		var distance: float = unit.global_position.distance_to(enemy.global_position)
 		if distance < best_distance and unit._is_valid_target(enemy) and not unit._is_auto_target_temporarily_ignored(enemy):
 			best_distance = distance
 			best = enemy
 	return null if best != null and _is_resting_at_home(unit) else best
+
+
+## Really fighting, not merely chasing something across the map.
+static func _is_fighting(unit: UnitBase) -> bool:
+	return is_instance_valid(unit.attack_target) and unit.global_position.distance_to(unit.attack_target.global_position) <= unit.attack_range + 8.0
+
+
+## `enemy` is hitting somebody or something of `owner`.
+static func _strikes(enemy: UnitBase, owner: int) -> bool:
+	if is_instance_valid(enemy.attack_target):
+		return enemy.attack_target.player_owner == owner and _is_fighting(enemy)
+	var building: BuildingBase = enemy.attack_building_target
+	return is_instance_valid(building) and building.player_owner == owner and enemy._get_building_attack_distance(building) <= enemy.attack_range + 8.0
 
 
 ## An attack order for `unit` as one of the `group` it was given to. A soldier

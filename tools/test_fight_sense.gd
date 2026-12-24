@@ -45,7 +45,7 @@ func _run() -> void:
 	for check: Callable in [
 		_test_next_enemy_same_think, _test_next_enemy_order, _test_target_goes_inside, _test_queued_order_comes_first,
 		_test_no_arrows_for_the_dying, _test_crowded_target, _test_order_survives_opportunity,
-		_test_go_on_to_a_lost_enemy, _test_runner_is_let_go, _test_riding_through_is_no_retreat, _test_won_fight_then_walk, _test_group_keeps_good_matches, _test_charge_needs_a_way, _test_charge_during_a_swing, _test_warriors_stop_a_charge, _test_gallop_past_warriors, _test_target_dies_in_mid_gallop, _test_friends_help, _test_who_does_not_help, _test_run_is_saved, _test_surround,
+		_test_go_on_to_a_lost_enemy, _test_runner_is_let_go, _test_riding_through_is_no_retreat, _test_won_fight_then_walk, _test_group_keeps_good_matches, _test_charge_needs_a_way, _test_charge_during_a_swing, _test_warriors_stop_a_charge, _test_gallop_past_warriors, _test_target_dies_in_mid_gallop, _test_friends_help, _test_town_is_defended, _test_who_does_not_help, _test_run_is_saved, _test_surround,
 	]:
 		check.call()
 		_clear()
@@ -376,6 +376,30 @@ func _test_friends_help() -> void:
 	for tick: int in 60:
 		_step([idle])
 	_expect(idle.global_position.distance_to(enemy.global_position) <= idle.attack_range + 8.5, "it gets all the way there")
+
+
+## A raider at a wall or on a villager: the soldiers who stand near by do not
+## watch. The computer's soldiers wait for its own answer to a raid.
+func _test_town_is_defended() -> void:
+	for owner: int in 2:
+		var guard: UnitBase = _unit(W, owner, Vector2.ZERO)
+		var house: BuildingBase = _building(HOUSE, owner, Vector2(150, 0))
+		var raider: UnitBase = _unit(W, 1 - owner, Vector2(110, 0))
+		guard._process(0.4)
+		_expect(guard.current_state == UnitBase.State.IDLE, "a raider who only stands there is left alone")
+		raider.command_attack_building(house)
+		_expect(raider._get_building_attack_distance(house) <= raider.attack_range + 8.0, "the raider must stand at the wall")
+		guard._process(0.4)
+		_expect((guard.attack_target == raider) == (owner == 0), "player %d: whoever hits a building near by is attacked by a person's soldiers" % owner)
+		_clear()
+		guard = _unit(W, owner, Vector2.ZERO)
+		var mate: UnitBase = _unit(A, owner, Vector2(118, 0))
+		raider = _unit(W, 1 - owner, Vector2(110, 0))
+		mate._told_to_run = true
+		raider.command_attack(mate)
+		guard._process(0.4)
+		_expect((guard.attack_target == raider) == (owner == 0), "player %d: whoever hits one of ours who does not fight back is attacked" % owner)
+		_clear()
 
 
 func _test_who_does_not_help() -> void:
