@@ -192,6 +192,12 @@ func finish() -> void:
 		fade.tween_callback(_sound.queue_free)
 
 
+## The match can be left without a card. The page must not keep the clip.
+func _exit_tree() -> void:
+	if not done and _clip_from < INF:
+		MATCH_CINEMA.end()
+
+
 func _quiet_field() -> void:
 	# Fighting aids: routes, outlines behind walls, health bars.
 	main.game_map.get_node("CommandPaths").hide()
