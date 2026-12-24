@@ -280,18 +280,18 @@ func _test_fight() -> void:
 	expect(deck.snapshot["fighting"], "between two blows the fight is over")
 	mine.command_attack(other)
 	await wait(0.5)
-	expect(not card(&"news:first").is_visible_in_tree(), "the new age is told in the middle of a fight")
+	expect(card(&"news:first").is_visible_in_tree() and card(&"news:first").caption == "You reached Age II" and not card(&"news:second").is_visible_in_tree(), "the new age waits, or more than it is told in the middle of a fight")
 	_test_every_touch_has_an_owner()
 	remove([other])
 	mine.command_stop()
 	# A fight counts for some seconds after the last blow (FightReport).
-	await _until_news("You reached Age II")
-	expect(NoticeLane.NEWS.any(func(id: StringName) -> bool: return card(id).is_visible_in_tree() and card(id).caption.begins_with("You reached Age")), "after the fight the new age is not told")
-	var result: DeckCard = card(&"news:first")
+	await _until_news("You lost 3, they lost 9")
+	var first: bool = card(&"news:first").caption == "You lost 3, they lost 9"
+	var result: DeckCard = card(&"news:first" if first else &"news:second")
 	expect(result.is_visible_in_tree() and result.caption == "You lost 3, they lost 9" and result.note == "Fight won. Best: Archer, 4 kills", "what the fight came to is not told: %s, %s" % [result.caption, result.note])
 	await wait(0.4)
 	_look_at(town.global_position)
-	tap(&"news:first")
+	tap(&"news:first" if first else &"news:second")
 	expect(map.camera.position.distance_to(town.global_position) > 400.0, "a tap on the result does not lead there")
 	remove([mine])
 

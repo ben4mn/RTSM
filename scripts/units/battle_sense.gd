@@ -142,7 +142,7 @@ static func may_raze(building: BuildingBase, unit: UnitBase) -> bool:
 
 
 static func shoots(building: BuildingBase) -> bool:
-	return building.state == BuildingBase.State.ACTIVE and building.tower_attack_damage > 0
+	return building.state == BuildingBase.State.ACTIVE and building.tower_attack_damage > 0 and not building.is_queued_for_deletion()
 
 
 ## He would walk `way` toward `goal` and stand under the arrows of a building

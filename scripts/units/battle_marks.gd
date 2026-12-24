@@ -188,12 +188,13 @@ func _draw() -> void:
 		if not main.game_map.is_entity_visible_to_player(target, 0):
 			continue
 		var foot: Vector2 = Garrison.footprint_center(target) if target is BuildingBase else target.get_visual_position()
-		var radius: float = float(maxi(target.footprint.x, target.footprint.y) * MapData.TILE_WIDTH) * 0.55 if target is BuildingBase else target.get_visual_radius() + 5.0
-		draw_set_transform(to_local(foot), 0.0, Vector2(1.0, 0.5))
-		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 40, Color(KingdomTheme.INK, 0.7), 5.0 * pixel, true)
-		draw_arc(Vector2.ZERO, radius, 0.0, TAU, 40, GIVEN, 2.5 * pixel, true)
-		var base: Vector2 = foot if target is BuildingBase else target.get_visual_position()
-		draw_set_transform(to_local(base + Vector2(0.0, target.bar_top() - 3.0)), 0.0, Vector2.ONE * pixel)
+		if target is UnitBase:
+			draw_set_transform(to_local(foot), 0.0, Vector2(1.0, 0.5))
+			var radius: float = target.get_visual_radius() + 5.0
+			draw_arc(Vector2.ZERO, radius, 0.0, TAU, 40, Color(KingdomTheme.INK, 0.7), 5.0 * pixel, true)
+			draw_arc(Vector2.ZERO, radius, 0.0, TAU, 40, GIVEN, 2.5 * pixel, true)
+		# A ring round a building would be taken for the reach of its arrows.
+		draw_set_transform(to_local(foot + Vector2(0.0, target.bar_top() - 3.0)), 0.0, Vector2.ONE * pixel * (1.0 if target is UnitBase else 1.6))
 		var tip := PackedVector2Array([Vector2.ZERO, Vector2(-POINTER, -POINTER), Vector2(POINTER, -POINTER)])
 		draw_colored_polygon(tip, GIVEN)
 		draw_polyline(PackedVector2Array([tip[0], tip[1], tip[2], tip[0]]), KingdomTheme.INK, 1.5, true)
