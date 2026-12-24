@@ -44,6 +44,9 @@ func _test_stocks() -> void:
 		worker.command_stop()
 	main.deck_orders.refresh()
 	var all: int = _workers().size()
+	expect(not deck.line_shown().contains("idle"), "it tells of idle villagers before they had time to find work")
+	_town._idle_since -= TownOrders.IDLE_SECONDS
+	main.deck_orders.refresh()
 	expect(deck.line_shown().contains("idle"), "the line tells about idle villagers, says %s" % deck.line_shown())
 	tap(&"town:food")
 	expect(_jobs()["food"] == 1 and _jobs()["idle"] == all - 1, "a tap sends one idle villager: %s" % _jobs())
@@ -383,14 +386,24 @@ func _test_waiting() -> void:
 func _test_dry() -> void:
 	var strategy: Node = main.get_node("StrategyController")
 	strategy.set_process(false)
-	strategy.economy_status = {"attention": "Food low!", "no_food": false, "food_low": true}
+	var hints: EconomyHints = EconomyHints.of(main)
+	hints.set_process(false)
+	strategy.economy_status = {"attention": "", "no_food": false}
+	hints.lines = {"food": "Food is nearly gone. Tap Build, then Farm.", "wood": "", "gold": ""}
 	_town.tick()
 	main.deck_orders.refresh()
 	expect(card(&"town:food").badge == "!" and deck.line_shown().ends_with("nearly gone. Tap Build, then Farm."), "food runs dry: %s" % deck.line_shown())
 	deck.say("")
 	_town.tick()
 	expect(deck.line_shown() == "", "it says so once: %s" % deck.line_shown())
-	strategy.economy_status = {"attention": "Lost economy", "no_food": false, "food_low": false}
+	# A tap on the marked stock says it again and moves nobody.
+	var before: Dictionary = _jobs()
+	tap(&"town:food")
+	expect(deck.line_shown() == hints.lines["food"] and deck.bar_name == &"build" and _jobs() == before, "a tap on it says: %s" % deck.line_shown())
+	deck.close_bar()
+	deck.say("")
+	hints.lines["food"] = ""
+	strategy.economy_status = {"attention": "Lost economy", "no_food": false}
 	_town.tick()
 	main.deck_orders.refresh()
 	expect(card(&"town:food").badge == "!", "an economy that cannot restart is marked")
