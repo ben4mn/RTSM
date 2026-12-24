@@ -224,7 +224,7 @@ func _check_momentum() -> void:
 	await step(0.3)
 	momentum.tick()
 	expect(not momentum.is_finishing(), "from home it does not know that nobody is left")
-	spawn_at(INF_, 1, free_tile(tc_tile() + Vector2i(4, -4)))
+	spawn_at(INF_, 1, free_tile(tc_tile() + Vector2i(3, 0)))
 	await step(0.3)
 	momentum.tick()
 	expect(momentum.is_finishing(), "a town without soldiers is taken")
