@@ -180,7 +180,10 @@ func _tell_delay(snapshot: Dictionary) -> void:
 	var now: float = 0.0
 	var then: float = 0.0
 	for kind: String in lacks:
-		var pace: float = maxf(0.01, int(snapshot["workers"][kind]) * EconomyHints._pace(kind))
+		var hands: int = int(snapshot["workers"][kind])
+		if hands == 0 and _stocks[kind] >= before[kind]:
+			continue  # Nobody gathers it yet, so nobody knows how long that takes.
+		var pace: float = maxf(0.01, hands * EconomyHints._pace(kind))
 		now = maxf(now, lacks[kind] / pace)
 		then = maxf(then, (lacks[kind] + _stocks[kind] - before[kind]) / pace)
 	if now - then >= DELAY_SECONDS:

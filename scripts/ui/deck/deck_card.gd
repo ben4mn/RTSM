@@ -964,6 +964,8 @@ func _draw_words(ink: Color, light: bool) -> void:
 		return
 	var width: float = widths.reduce(func(sum: float, each: float) -> float: return sum + each, 4.0 * (prices.size() - 1))
 	var squeeze: float = minf(1.0, (size.x - 3.0) / maxf(1.0, width))
+	if squeeze < 1.0:
+		cut.append("prices")
 	draw_set_transform(Vector2((size.x - width * squeeze) * 0.5, 0), 0.0, Vector2(squeeze, 1.0))
 	var x: float = 0.0
 	for index: int in prices.size():
@@ -1033,6 +1035,8 @@ func _baseline(area: Rect2, text_size: int) -> float:
 
 func _draw_price(kind: String, amount: String, area: Rect2, ink: Color, light: bool) -> void:
 	const SIDE := 10.0
+	if SIDE + 1.0 + _text_width(amount, TEXT_MIN) > area.size.x + 0.5:
+		cut.append(amount)
 	var lacking: bool = missing.has(kind)
 	var color: Color = ink if not lacking else (KingdomTheme.RUST.darkened(0.35) if light else LACK)
 	draw_texture_rect(CommandIcons.get_icon(kind), Rect2(area.position.x, area.get_center().y - SIDE * 0.5, SIDE, SIDE), false,
