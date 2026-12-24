@@ -13,13 +13,9 @@ const FADE_SECONDS := 0.12
 const APPEAR_GUARD_MSEC := 100
 const RUN_MSEC := 300
 const HOME_MSEC := 250
-## Save hurt goes away under the thumb that tapped it. Its place still takes
-## touches this long, so that a double tap sends nobody to the edge of the map.
-const HURT_LINGER_MSEC := 600
 
 var _up: bool = false
 var _fade: Tween
-var _hurt_until: int = 0
 
 
 func build() -> void:
@@ -64,10 +60,10 @@ func refresh(snapshot: Dictionary) -> void:
 	half.badge = str(army["half"])
 	half.inert = army["half"] == 0
 	var hurt: DeckCard = cards[&"army:hurt"]
-	var now: int = Time.get_ticks_msec()
+	# Once there it stays as long as the pad: the hurt come and go every second
+	# in a fight, and a late thumb must not send an order to the edge of the map.
 	if army["hurt"] > 0:
-		_hurt_until = now + HURT_LINGER_MSEC
-	hurt.visible = now < _hurt_until
+		hurt.show()
 	# Not inert: a bar that has just turned red is saved before the next refresh.
 	hurt.look = DeckCard.Look.GREY if army["hurt"] == 0 else DeckCard.Look.NORMAL
 	var charge: DeckCard = cards[&"army:charge"]
@@ -106,7 +102,7 @@ func _show_pad(up: bool) -> void:
 	if up:
 		if not visible:
 			modulate.a = 0.0
-			_hurt_until = 0
+			cards[&"army:hurt"].hide()
 			for id: StringName in TYPES:
 				cards[id].hide()
 		show()

@@ -14,6 +14,8 @@ var line_rect: Rect2
 ## fade and their places belong to the map. &"" brings them back.
 var alone: StringName = &"": set = _set_alone
 
+var _closed_until: int = 0
+
 
 func layout(geo: Dictionary) -> void:
 	var counts: Array[int] = []
@@ -29,12 +31,22 @@ func layout(geo: Dictionary) -> void:
 		cards[ids[index]].place(places["slots"][index])
 
 
+## For a card lit by a tap: the places of the others still swallow a tap this
+## long, or a player who changes his mind builds right there.
+func keep_closed(msec: int) -> void:
+	_closed_until = Time.get_ticks_msec() + msec
+
+
+func _is_open_to_map() -> bool:
+	return alone != &"" and Time.get_ticks_msec() >= _closed_until
+
+
 func _has_point(point: Vector2) -> bool:
-	return super(point) if alone != &"" else Rect2(Vector2.ZERO, size).has_point(point)
+	return super(point) if _is_open_to_map() else Rect2(Vector2.ZERO, size).has_point(point)
 
 
 func get_bounds() -> Array[Rect2]:
-	if alone != &"":
+	if _is_open_to_map():
 		return super()
 	var bounds: Array[Rect2] = []
 	if is_visible_in_tree() and size.x > 0.0:
@@ -46,6 +58,7 @@ func _set_alone(id: StringName) -> void:
 	if id == alone:
 		return
 	alone = id
+	_closed_until = 0
 	for key: StringName in cards:
 		var card: DeckCard = cards[key]
 		var stays: bool = id == &"" or key == id

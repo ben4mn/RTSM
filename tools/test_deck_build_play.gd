@@ -105,6 +105,7 @@ func _lit_card() -> void:
 	tap(&"build:watch_tower")
 	await wait(0.2)
 	expect(card(&"build:watch_tower").look == DeckCard.Look.LIT and "tap the map" in deck.line_shown(), "the card does not wait: %s" % deck.line_shown())
+	await wait(0.6)  # Late taps on the other cards are swallowed this long.
 	expect(card(&"build:house").modulate.a < 0.1 and not deck.owns_point(center(&"build:house")), "the other cards must make room")
 	tap(&"build:watch_tower")
 	expect(card(&"build:watch_tower").look == DeckCard.Look.NORMAL and _count() == before, "a second tap must put the card down")
@@ -267,10 +268,10 @@ func _nobody_free() -> void:
 		worker.command_build(site)
 	deck.say("", 0.0)
 	main.deck_orders.refresh()
-	expect(card(&"build:house").look == DeckCard.Look.GREY and deck.line_shown() == "No free villager", "with nobody free: %s" % deck.line_shown())
+	expect(card(&"build:barracks").look == DeckCard.Look.GREY and deck.line_shown() == "Everyone is building", "with nobody free: %s" % deck.line_shown())
 	var before: int = _count()
-	tap(&"build:house")
-	expect(_count() == before and deck.line_shown().begins_with("No free villager"), "and a tap says: %s" % deck.line_shown())
+	tap(&"build:barracks")
+	expect(_count() == before and deck.line_shown() == "Everyone is building. Train a villager.", "and a tap says: %s" % deck.line_shown())
 	var builders: Array[Villager] = own_villagers()
 	for worker: Villager in builders:
 		worker.command_stop()

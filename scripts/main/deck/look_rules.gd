@@ -6,7 +6,7 @@ extends RefCounted
 ## How long after a hit a town still counts as attacked.
 const HIT_SECONDS := 10.0
 ## A hit farther away than this is no attack on a town, in tiles.
-const TOWN_TILES := 18.0
+const TOWN_TILES := FieldOrders.TOWN_TILES
 ## A group of soldiers fits into two by two of these squares.
 const GROUP_CELL := 240.0
 ## A place this close to the edge of the screen is not yet seen well.
@@ -31,8 +31,8 @@ func goal() -> Dictionary:
 	var hidden: Array[BuildingBase] = towns.filter(func(town: BuildingBase) -> bool: return not is_seen(town.global_position))
 	if not towns.is_empty() and hidden.size() == towns.size():
 		return {"kind": "town", "place": towns[0].global_position}
-	var army: Vector2 = army_place()
-	if army.is_finite() and not is_seen(army):
+	var army: Vector2 = army_place(true)
+	if army.is_finite():
 		return {"kind": "army", "place": army}
 	if not hidden.is_empty():
 		return {"kind": "town", "place": hidden[0].global_position}
@@ -58,18 +58,21 @@ func is_seen(place: Vector2) -> bool:
 	return viewport.get_visible_rect().grow_individual(-EDGE.x, -EDGE.y, -EDGE.x, -EDGE.y).has_point(viewport.get_canvas_transform() * place)
 
 
-## Where your soldiers fight, else the picked ones, else the biggest group.
-## Vector2.INF without soldiers.
-func army_place() -> Vector2:
+## Where your soldiers fight, else the picked ones, else the biggest group;
+## with `hidden` only of those you do not see. Vector2.INF without any.
+func army_place(hidden: bool = false) -> Vector2:
+	var in_hand: Dictionary = {}
+	for unit: Node2D in main.game_map.selection_mgr.selected:
+		in_hand[unit] = true
 	var fighting: Array[UnitBase] = []
 	var picked: Array[UnitBase] = []
 	var all: Array[UnitBase] = []
 	for entry: Variant in main._player_units[0]:
-		if main._is_live_owned_fighter(entry):
+		if main._is_live_owned_fighter(entry) and not (hidden and is_seen(entry.global_position)):
 			all.append(entry)
 			if entry.current_state == UnitBase.State.ATTACKING:
 				fighting.append(entry)
-			if entry in main.game_map.selection_mgr.selected:
+			if in_hand.has(entry):
 				picked.append(entry)
 	for group: Array[UnitBase] in [fighting, picked, all]:
 		if not group.is_empty():

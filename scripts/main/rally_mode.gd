@@ -54,11 +54,17 @@ func set_mode(value: Mode, place: Vector2 = Vector2.ZERO) -> void:
 	_had_army = false
 	# The newest word counts: a flag of a single building gives way to it.
 	if not NetworkSession.is_network_match():
-		for building: BuildingBase in producers():
-			building.cancel_rally_orders()
-			building.rally_point_is_custom = false
+		clear_flags()
 	_next_tick = 0
 	tick()
+
+
+## Also for a save from before Meet: its flags would send new soldiers to
+## places no button shows.
+func clear_flags() -> void:
+	for building: BuildingBase in producers():
+		building.cancel_rally_orders()
+		building.rally_point_is_custom = false
 
 
 ## A fixed place, moved to the nearest free ground the player can see.

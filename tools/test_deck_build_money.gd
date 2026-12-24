@@ -84,6 +84,10 @@ func _four_farms() -> void:
 	_set_bank(1000, price * 4, 1000)
 	var before: int = _count(B.FARM)
 	for turn: int in 5:
+		# A quicker tap means the same Farm. The match hardly moves meanwhile.
+		Engine.time_scale = 0.01
+		await wait(0.9)
+		Engine.time_scale = speed
 		tap(&"build:farm")
 		expect(_count(B.FARM) == before + mini(turn + 1, 4), "tap %d made %d Farms: %s" % [turn + 1, _count(B.FARM) - before, line()])
 	expect(ResourceManager.get_resource(0, "wood") == 0, "four Farms left %d wood" % ResourceManager.get_resource(0, "wood"))

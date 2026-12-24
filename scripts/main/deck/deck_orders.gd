@@ -31,6 +31,8 @@ func setup(main: Node2D, deck: ControlDeck) -> void:
 	_main.game_map.selection_mgr.selection_changed.connect(_on_selection_changed)
 	_main.game_map.selection_mgr.deck_owns_point = _deck.owns_point
 	GameManager.game_state_changed.connect(_on_game_state_changed)
+	# From this node, not from a handler: the connection ends with the match.
+	ResourceManager.resources_insufficient.connect(_on_resources_insufficient)
 	refresh()
 
 
@@ -133,6 +135,11 @@ func carry_out(id: StringName, args: Dictionary, handler: DeckHandler) -> void:
 	_ordering = within
 	if args["kind"] != &"drag_move":
 		refresh()
+
+
+func _on_resources_insufficient(player: int, missing: Dictionary) -> void:
+	if player == 0:
+		(handlers[&"town"] as TownOrders).show_missing(missing)
 
 
 func _on_game_state_changed(state: int) -> void:

@@ -171,7 +171,9 @@ func back() -> bool:
 ## Takes the match's numbers; see DeckOrders.snapshot() for the keys.
 func refresh(numbers: Dictionary) -> void:
 	snapshot = numbers
-	_hush_gold(snapshot.get("fighting", false) or (snapshot.get("start", {}) as Dictionary).get("quiet", false))
+	var field: Dictionary = snapshot.get("field", {})
+	_hush_gold(snapshot.get("fighting", false) or not (field.get("raid", {}) as Dictionary).is_empty() or field.get("bell", "") != ""
+		or (snapshot.get("start", {}) as Dictionary).get("quiet", false))
 	for each: DeckPanel in _panels.values():
 		each.refresh(snapshot)
 	if bar_name != &"":
@@ -325,7 +327,7 @@ func _put_away(bar: StringName) -> void:
 	_bars[bar].hide()
 
 
-## Only a lesson points at something while it does.
+## In a fight and a raid only the bell is gold; in a lesson, what it points at.
 func _hush_gold(quiet: bool) -> void:
 	if quiet != _quiet:
 		_quiet = quiet
