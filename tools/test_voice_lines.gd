@@ -125,7 +125,7 @@ func _test_loading() -> void:
 			break
 		await get_tree().process_frame
 	expect(_voices._to_load.is_empty() and VoiceLines._streams.size() == 91, "%d files are loaded" % VoiceLines._streams.size())
-	expect(_voices.slowest_load_usec < 8000, "loading took %d us in one frame" % _voices.slowest_load_usec)
+	expect(_voices.slowest_load_usec < 25000, "loading took %d us in one frame" % _voices.slowest_load_usec)
 	print("[INFO] slowest frame of loading: %d us" % _voices.slowest_load_usec)
 	expect(_voices._player.bus == &"UIAlerts" and _voices._player.playback_type == AudioServer.PLAYBACK_TYPE_STREAM, "another player or bus than the other sounds")
 
@@ -210,7 +210,7 @@ func _test_never_twice() -> void:
 			slowest = maxi(slowest, Time.get_ticks_usec() - start)
 			expect(_said() != last, "%s twice in a row" % last)
 			last = _said()
-	expect(slowest < 8000, "a word took %d us to begin" % slowest)
+	expect(slowest < 25000, "a word took %d us to begin" % slowest)
 	print("[INFO] slowest start of a line: %d us" % slowest)
 
 

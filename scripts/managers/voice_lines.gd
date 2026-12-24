@@ -396,7 +396,7 @@ func _read() -> Dictionary:
 		"site": owner,
 		"asleep": status.get("wake_remaining", 0.0) > 0.0,
 		"minute": _minute,
-		"shrines": main.game_map.shrines.filter(func(shrine: Node2D) -> bool: return is_instance_valid(shrine) and shrine.owning_player == 0).size(),
+		"shrines": main.game_map.shrines.filter(func(shrine: Variant) -> bool: return is_instance_valid(shrine) and shrine.owning_player == 0).size(),
 		"flag": flag != null and flag.offered,
 		"our_low": _count_low(0),
 		"their_low": _count_low(1),
