@@ -74,10 +74,9 @@ function floors() {
     for (let row = 0; row < 8; row++) { const n = 8; for (let i = 0; i < n; i++) { const w = 64 / n; stone(g, i * w + (row % 2) * w / 2 + rnd(.2, .7), row * 8 + rnd(.2, .7), w - rnd(.8, 1.5), 8 - rnd(.8, 1.5), 3.1, shadeOf([176, 172, 160], rnd(-22, 16)), 'rgba(60,56,48,.75)'); } }
     grain(c, 5, 6); pieces.floor_english = { c };
   }
-  { // Mongols: woven felt with a running lozenge.
+  { // Mongols: plain woven felt.
     const [c, g] = floorBase('#e4d3ae'); seed = 3;
     g.strokeStyle = 'rgba(150,112,66,.28)'; g.lineWidth = .5; for (let i = 0; i < 64; i += 2) { g.beginPath(); g.moveTo(0, i); g.lineTo(64, i); g.stroke(); }
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const x = i * 16 + 8, y = j * 16 + 8; if ((i + j) % 2) continue; shape(g, [[x, y - 6.5], [x + 6.5, y], [x, y + 6.5], [x - 6.5, y]], '#b7683a', 'rgba(90,44,22,.8)', .7); shape(g, [[x, y - 3], [x + 3, y], [x, y + 3], [x - 3, y]], '#ecd9ae', null); }
     grain(c, 7, 7); pieces.floor_mongols = { c };
   }
 }

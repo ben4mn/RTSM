@@ -55,6 +55,7 @@ func _own_town() -> void:
 	_expect(_look(late) != null and _look(late)._shown.back() == 2, "so does one placed after the age-up")
 	GameManager.advance_age(0)
 	_expect(_look(town)._shown.back() == 3 and _look(town).get_child_count() > pieces, "Age III adds to Age II")
+	_expect(_glows() == 0 and _look(town).get_children().all(func(piece: Node2D) -> bool: return piece.scale.x > 0.0), "with reduced motion it is simply there")
 	_expect(town.footprint == size and town.get_visual_bounds() == bounds, "footprint and touch bounds stay")
 	var builds: int = _look(town).builds
 	town.take_damage(5)
@@ -114,13 +115,29 @@ func _wave() -> void:
 	for building: BuildingBase in main._player_buildings[0]:
 		if building.global_position.distance_to(town.global_position) > far.global_position.distance_to(town.global_position): far = building
 	var near_first: bool = false
+	var glowed: bool = false
 	for frame: int in 600:
 		await get_tree().process_frame
+		glowed = glowed or _glows() > 0
 		if _look(town)._shown.back() == 3 and _look(far)._shown.back() == 2: near_first = true
 		if _look(far)._shown.back() == 3: break
+	_expect(glowed and AgeDressing.WAVE_SECONDS + AgeDressing.POP_SECONDS <= 1.5, "it glows, and is over within a second and a half")
 	_expect(near_first and _look(far)._shown.back() == 3, "the new age runs outward from the Town Center")
 	await get_tree().create_timer(0.7).timeout
 	_expect(_look(far).get_children().all(func(piece: Node2D) -> bool: return piece.scale.x > 0.0 and piece.scale.x == piece.scale.y), "and every piece ends at its size")
+	GameManager.reduced_flashes = true
+	town.set_age_dressing(2)
+	town.set_age_dressing(3, true)
+	glowed = false
+	for frame: int in 20:
+		await get_tree().process_frame
+		glowed = glowed or _glows() > 0
+	_expect(not glowed and _look(town)._shown.back() == 3, "with reduced flashes nothing lights up")
+	GameManager.reduced_flashes = false
+
+
+func _glows() -> int:
+	return main.find_children("AgeGlow*", "Sprite2D", true, false).size()
 
 
 func _look(building: BuildingBase) -> AgeDressing:
