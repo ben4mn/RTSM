@@ -355,10 +355,10 @@ static func _around(place: Rect2i) -> Array[Vector2i]:
 
 ## What one tap on Camp would do now, wherever the player looks:
 ##   {} there is no place for one    kind: "beside", "move" (the next source, in
-##   sight) or "walk" (one seen earlier)    crew: Array[Villager]    resource
+##   sight), "walk" (one seen earlier) or "drag" (what is `wish`ed for lies only
+##   where it is not safe: the player chooses)    crew: Array[Villager]    resource
 ##   tile: where the Camp goes, NONE for "walk"    trees: Vector2, where the
-##   crew works next, or "drag": what is `wish`ed for lies only where it is not
-##   safe, the player has to choose    source: that source or its id    old, new: tiles to walk
+##   crew works next    source: that source or its id    old, new: tiles to walk
 ##   glows: it saves a third of the walk or more
 func camp_plan() -> Dictionary:
 	var crews: Array[Dictionary] = crews_at_work()

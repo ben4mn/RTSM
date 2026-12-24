@@ -115,9 +115,8 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	if deck.bar_name != &"build":
 		return
 	var now: int = Time.get_ticks_msec()
-	if sites.wish == "" and _town().camp_asked_for() != "":
+	if _plan_until == 0 and sites.wish == "":
 		sites.wish = _town().camp_asked_for()
-		_plan_until = 0
 	# What is shown stays under the finger until he buys here or it cannot be done.
 	if now >= _plan_until and _dragged == &"" and (_plan_until == 0 or not sites.still_good(_plan)):
 		_plan_until = now + CAMP_PLAN_MSEC

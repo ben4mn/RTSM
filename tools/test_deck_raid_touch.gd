@@ -48,7 +48,7 @@ func _test_what_is_an_attack() -> void:
 	await wait(0.6)
 	expect(_field.get("_hits").all(func(hit: Dictionary) -> bool: return not hit["struck"]), "a hit on an enemy counts as one on us")
 	expect(notices().any(func(text: String) -> bool: return text.contains("at 2nd town")), "an enemy in the town out of view is not told: %s" % [notices()])
-	expect(not card(&"field:bell").is_visible_in_tree(), "one enemy who has hit nobody rings the bell")
+	expect(card(&"field:bell").is_visible_in_tree() and card(&"field:bell").caption == "Hide villagers", "the notice of a raid comes without its bell")
 	house.take_damage(5.0)
 	await wait(0.6)
 	expect(notices().any(func(text: String) -> bool: return text.contains("at 2nd town")), "a hit House out of view is not told: %s" % [notices()])

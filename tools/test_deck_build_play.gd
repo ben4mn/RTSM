@@ -202,7 +202,7 @@ func _drag_to_the_front() -> void:
 	await frames(2)
 	expect(_count() == before + 1 and _last().building_type == B.BARRACKS and not _orders.ghost.active, "no forward Barracks: %s" % deck.line_shown())
 	var builders: int = own_villagers().filter(func(worker: Villager) -> bool: return worker.build_target == _last()).size()
-	expect(deck.bar_name == &"", "the bar came back after the drag")
+	expect(deck.bar_name == &"build", "the row does not stay after the drag")
 	expect(builders == 2, "%d villagers walk to the front" % builders)
 	expect(map.selection_mgr.selected.size() == 3, "the soldiers must stay picked")
 	await _finish_sites()
@@ -273,6 +273,7 @@ func _too_dear_and_too_early() -> void:
 
 func _nobody_free() -> void:
 	await _open()
+	await wait(0.35)  # The other cards are deaf for 0.3 s after a drop.
 	var site: BuildingBase = main._spawn_building(B.HOUSE, 0, _orders.sites.near_home(B.HOUSE))
 	site.start_construction()
 	for worker: Villager in own_villagers():
