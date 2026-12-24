@@ -22,17 +22,11 @@ const CAMP_LESSON_MSEC := 5000
 ## but for the buildings one wants many of.
 const AGAIN_MSEC := 800
 const ONE_A_TAP: Array[int] = [B.HOUSE, B.FARM]
-## The card for wood has a gold edge below so much wood with more than so much gold.
-const LOW_WOOD := 60
-const SPARE_GOLD := 400
 ## The places of the other cards stay deaf this long once a card is lit.
 const LIT_GUARD_MSEC := 600
-## Online there is no Undo for bought wood: the card pauses between two loads.
-const WOOD_GUARD_MSEC := 500
 ## Match seconds a crew may look for trees it once saw.
 const WALK_SECONDS := 120.0
 const WALK_KEY := &"build:walk"
-const BUY_WOOD_AGE := 2
 const DRAG_FIRST := "Drag it onto the map"
 ## Match seconds a site stands without a builder before the notice row says so.
 const DESERTED_SECONDS := 8.0
@@ -120,9 +114,8 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	var free: bool = _has_free_villager()
 	var coming: Dictionary[int, int] = _count_coming()
 	var states: Dictionary = {}
-	for line: Array in BuildBar.CARDS:
-		for entry: Array in line:
-			states[entry[0]] = _wood_state(snapshot) if entry[2] < 0 else _state(entry[0], entry[2], snapshot, free, coming.get(entry[2], 0))
+	for entry: Array in BuildBar.CARDS:
+		states[entry[0]] = _state(entry[0], entry[2], snapshot, free, coming.get(entry[2], 0))
 	snapshot["build"].merge({"cards": states, "line": _line if not _line.is_empty() else _hint(free)})
 
 
@@ -134,7 +127,7 @@ func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming:
 	var cost: Dictionary = BuildingData.get_building_cost(type, 0)
 	var bargain: bool = GameManager.pays_half_for_town(0)
 	var state: Dictionary = {"fresh": _news.is_new(id) and not bargain,
-		"wanted": bargain and type == B.TOWN_CENTER, "need": "Half price" if bargain and type == B.TOWN_CENTER else "", "cost": cost, "missing": {}, "note": "", "look": DeckCard.Look.NORMAL,
+		"wanted": bargain and type == B.TOWN_CENTER, "cost": cost, "missing": {}, "note": "", "look": DeckCard.Look.NORMAL,
 		"badge": str(coming) if coming > 0 else ""}
 	if type == B.RESOURCE_CAMP:
 		var short: String = BuildBar.caption_of(type)
@@ -157,14 +150,6 @@ func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming:
 ## The card of something that comes with a later age.
 static func _later(age: int) -> Dictionary:
 	return {"look": DeckCard.Look.EMPTY, "note": DeckWords.AGES[age], "fresh": false, "wanted": false, "badge": ""}
-
-
-func _wood_state(snapshot: Dictionary) -> Dictionary:
-	if int(snapshot["age"]) < BUY_WOOD_AGE:
-		return _later(BUY_WOOD_AGE)
-	return {"look": DeckCard.Look.NORMAL, "note": "", "fresh": _news.is_new(BuildBar.WOOD) and not GameManager.pays_half_for_town(0),
-		"wanted": int(snapshot["resources"]["wood"]) < LOW_WOOD and int(snapshot["resources"]["gold"]) > SPARE_GOLD,
-		"missing": ResourceManager.get_missing_resources(0, {"gold": ResourceManager.TIMBER_GOLD_COST})}
 
 
 func _hint(free: bool) -> String:
@@ -211,9 +196,8 @@ func _pays_both() -> bool:
 ## Card -> the age it needs.
 static func _ages() -> Dictionary:
 	var ages: Dictionary = {}
-	for line: Array in BuildBar.CARDS:
-		for entry: Array in line:
-			ages[entry[0]] = _age_needed(entry[2]) if entry[2] >= 0 else BUY_WOOD_AGE
+	for entry: Array in BuildBar.CARDS:
+		ages[entry[0]] = _age_needed(entry[2])
 	return ages
 
 
@@ -231,7 +215,7 @@ func _refusal(type: int) -> String:
 	if _age_needed(type) > GameManager.get_player_age(0):
 		return DeckWords.comes(DeckWords.building(type), _age_needed(type))
 	if type == B.HOUSE and _are_homes_full():
-		return "%d is the most" % GameManager.get_player_population_limit(0)
+		return "You have all houses"
 	var lack: Dictionary = ResourceManager.get_missing_resources(0, BuildingData.get_building_cost(type, 0))
 	if not lack.is_empty():
 		return "%s needs %s" % [DeckWords.building(type), DeckWords.more(lack)]
@@ -266,7 +250,7 @@ func _refuse(type: int, keeps: bool = false) -> bool:
 		if keeps and (_has_free_villager() or _next_builder(type) != null):
 			orders.keep_tap(BuildBar.id_of(type), DeckWords.building(type), cost)
 		else:
-			orders.say_missing(DeckWords.building(type), lack, cost)
+			orders.say_missing(DeckWords.building(type), lack)
 		return true
 	if _age_needed(type) <= GameManager.get_player_age(0):
 		(orders.handlers[&"town"] as TownOrders).show_missing(ResourceManager.get_missing_resources(0, BuildingData.get_building_cost(type, 0)))
@@ -277,9 +261,6 @@ func _refuse(type: int, keeps: bool = false) -> bool:
 # --- Taps ---
 
 func _tap(id: StringName, args: Dictionary = {}) -> void:
-	if id == BuildBar.WOOD:
-		_buy_wood()
-		return
 	var type: int = BuildBar.type_of(id)
 	if args.has("tile"):
 		# What he could not know: berries or trees on the very spot.
@@ -346,38 +327,6 @@ func _note_started(type: int, site: BuildingBase) -> void:
 
 func _say_on_its_way(type: int) -> void:
 	deck.say("%s is on its way" % DeckWords.building(type))
-
-
-func _buy_wood() -> void:
-	if GameManager.get_player_age(0) < BUY_WOOD_AGE:
-		deck.say(DeckWords.comes("Wood for gold", BUY_WOOD_AGE))
-		return
-	var lack: Dictionary = ResourceManager.get_missing_resources(0, {"gold": ResourceManager.TIMBER_GOLD_COST})
-	if not lack.is_empty():
-		orders.say_missing("Buy wood", lack)
-		return
-	var reason: String = ResourceManager.timber_blocker(0)
-	if reason.is_empty() and NetworkSession.is_client():
-		reason = "" if NetworkSession.send_command("buy_timber") else DeckWords.NOT_SENT
-		deck.card(BuildBar.WOOD).ignore_presses(WOOD_GUARD_MSEC)
-		# What Undo names now is not what an alarmed thumb wants back.
-		deck.undo.clear()
-	elif reason.is_empty():
-		reason = ResourceManager.try_buy_timber(0)
-		if reason.is_empty():
-			deck.undo.push("%d wood" % ResourceManager.TIMBER_WOOD, UndoStack.SECONDS, _return_wood, &"", _has_bought_wood)
-	deck.say(reason if not reason.is_empty() else "Bought %d wood" % ResourceManager.TIMBER_WOOD)
-
-
-func _has_bought_wood() -> bool:
-	return ResourceManager.get_resource(0, "wood") >= ResourceManager.TIMBER_WOOD
-
-
-func _return_wood() -> bool:
-	if not _has_bought_wood() or not ResourceManager.try_spend(0, {"wood": ResourceManager.TIMBER_WOOD}):
-		return false
-	ResourceManager.refund(0, {"gold": ResourceManager.TIMBER_GOLD_COST})
-	return true
 
 
 func _light(id: StringName) -> void:

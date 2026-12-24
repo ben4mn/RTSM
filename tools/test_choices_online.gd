@@ -36,16 +36,17 @@ func _test_plans() -> void:
 	for id: String in ["plan_raiders", "plan_settlers"]:
 		var town: BuildingBase = GameManager.get_age_up_town_center(1)
 		expect(server.execute_command(1, {"command": "research", "target": NetworkSession.entity_id(town), "research": id}) != "" and _bank(1) == bank and not GameManager.has_research(1, id), "%s was sold as an upgrade" % id)
+	expect(server.execute_command(1, {"command": "age", "plan": "guardians"}) != "" and _bank(1) == bank, "a plan of the third age was sold for the second")
 	expect(server.execute_command(1, {"command": "age", "plan": "raiders"}) == "", "Raiders were refused")
 	expect(GameManager.get_age_up_state(1)["building"].research_id == "age_2_raiders" and GameManager.get_age_up_state(0).is_empty(), "somebody else advances")
 	expect(server.execute_command(1, {"command": "age", "plan": "settlers"}) != "", "a second plan on top")
-	expect(_ext(0)["plans"] == "", "the other side reads a plan that is not reached")
+	expect(_ext(0)["plans"] == [], "the other side reads a plan that is not reached")
 	GameManager.get_age_up_state(1)["building"].advance_research(100.0)
-	expect(_ext(0)["plans"] == "raiders" and _ext(1)["plans"] == "", "public after the age: %s" % _ext(0)["plans"])
+	expect(_ext(0)["plans"] == ["raiders"] and _ext(1)["plans"] == [], "public after the age: %s" % _ext(0)["plans"])
 	expect(server.execute_command(0, {"command": "age", "plan": "settlers"}) == "", "Settlers were refused")
 	GameManager.get_age_up_state(0)["building"].advance_research(100.0)
 	bank = _bank(0)
-	expect(server.execute_command(0, {"command": "age", "plan": "raiders"}) != "" and _bank(0) == bank, "the third age took a plan")
+	expect(server.execute_command(0, {"command": "age", "plan": "raiders"}) != "" and _bank(0) == bank, "the third age took a plan of the second")
 
 
 func _test_hire() -> void:
@@ -96,7 +97,7 @@ func _test_client() -> void:
 		main.raid_loot._shown = 0 if slot == 1 else -1
 		# A page that rejoins finds both plans and is told nothing; one that saw
 		# the first age hears of both, once.
-		for known: Variant in [null, ["", ""]]:
+		for known: Variant in [null, [[], []]]:
 			GameManager.researched_upgrades = {0: [], 1: []}
 			main.set_meta("known_plans", known)
 			for again: int in 2:

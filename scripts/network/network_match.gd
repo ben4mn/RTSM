@@ -553,8 +553,6 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 	if not _valid_packet(packet) or owner not in [0, 1] or GameManager.current_state != GameManager.GameState.PLAYING:
 		return "Invalid order"
 	var operation: String = str(packet.get("command", ""))
-	if operation == "buy_timber":
-		return ResourceManager.try_buy_timber(owner)
 	_register_server_entities()
 	var units: Array[UnitBase] = []
 	for id: Variant in packet.get("ids", []):

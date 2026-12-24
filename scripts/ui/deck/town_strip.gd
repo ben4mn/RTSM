@@ -74,7 +74,7 @@ func _refresh_homes(snapshot: Dictionary, homes: Dictionary) -> void:
 	var card: DeckCard = cards[&"town:homes"]
 	card.caption = "%d/%d" % [snapshot.get("population", 0), snapshot.get("population_cap", 0)]
 	var coming: int = homes.get("coming", 0)
-	card.note = "+%d" % coming if coming > 0 else ("The most" if homes.get("full", false) else "Homes")
+	card.note = "+%d" % coming if coming > 0 else "Homes"
 	card.progress = homes.get("progress", -1.0) if coming > 0 else -1.0
 	card.plus = not homes.get("full", false)
 	card.look = DeckCard.Look.GOLD if homes.get("urgent", false) else DeckCard.Look.NORMAL

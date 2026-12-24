@@ -2436,7 +2436,7 @@ func _announce_age_reached(player_id: int, new_age: int) -> void:
 	## Fired from age_advanced (authority) when a timed age-up completes.
 	var age_name: String = GameManager.get_age_name(new_age)
 	if player_id != 0:
-		if new_age != TechData.PLAN_AGE:  # There his plan is the news.
+		if not TechData.AGE_PLANS.has(new_age):  # There his plan is the news.
 			hud.show_notification("Enemy reached %s!" % age_name, Color(1.0, 0.4, 0.2))
 		return
 	if new_age == GameManager.MAX_AGE:
@@ -3116,8 +3116,8 @@ func _show_game_over() -> void:
 		"opponent_civilization": GameManager.get_player_civilization(1),
 		"facts": _match_story.summary(),
 		"rival": named_rival() if named_rival() != "" else "Rival",
-		"plan": Plans.of(0).get("name", ""),
-		"ai_plan": Plans.of(1).get("name", ""),
+		"plan": Plans.names(0),
+		"ai_plan": Plans.names(1),
 		"raids": raid_loot.earned[0].duplicate(),
 		"ai_raids": raid_loot.earned[1].duplicate(),
 	}

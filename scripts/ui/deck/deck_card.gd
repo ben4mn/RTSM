@@ -21,7 +21,8 @@ enum Hold { NONE, ONCE, REPEAT, CONFIRM }
 ## CARD: name on top, picture left, prices stacked right. PAD: icon over a
 ## name, a number beside the icon. WIDE: icon beside two lines. TEXT: caption,
 ## note, then the prices or what is needed, without a picture. TALL: name,
-## picture (in a ring while it runs), note and price below each other.
+## picture (in a ring while it runs) and note below each other. Its price stands
+## outside of it.
 enum Layout { CARD, PAD, WIDE, TEXT, TALL }
 ## LIT: its bar is open, or it waits for its place. GOLD: do this now.
 ## GREY: named, but not possible yet. PICKED and UNPICKED: soldiers.
@@ -38,11 +39,12 @@ const SECOND_TAP_MSEC := 1000
 const REACH := 6.0
 const TEXT_SIZE := 14
 const TEXT_MIN := 13
-## What the star takes from the line of the name.
+## What the star takes from the line of the name, and the clock on a TEXT card
+## from the line under it.
 const STAR_ROOM := 15.0
+const KEPT_ROOM := 17.0
 const PRICE_GAP := 1.0
 const SETTLE_MSEC := 250
-const PRICE_LARGE := 18
 const PRICE_LINE := 13.5
 ## The prices take this much of the width at most.
 const PRICE_SHARE := 0.62
@@ -756,7 +758,7 @@ func _draw() -> void:
 		_draw_star(Vector2(size.x - 8.0 if plus and layout == Layout.CARD else 8.0, 9.0), 0.75)
 	if kept:
 		# With words at the foot the room is beside the picture.
-		_draw_clock(Vector2(9, size.y - 10) if layout != Layout.TALL and need.is_empty() else Vector2(10, 27), ink, light)
+		_draw_clock(Vector2(9, size.y - 10) if layout not in [Layout.TALL, Layout.TEXT] and need.is_empty() else Vector2(10, 24), ink, light)
 	if draw_extra.is_valid():
 		draw_extra.call(self)
 	if layout != Layout.PAD and not badge.is_empty():
@@ -902,12 +904,6 @@ func _draw_tall(ink: Color, art: Color, light: bool) -> void:
 	_draw_text(caption, Rect2(3, 2, size.x - 6.0, 16), ink)
 	var room := Rect2(3, 19, size.x - 6.0, size.y - 22.0)
 	var words: Array[String] = break_text(need, room.size.x, TEXT_MIN) if not need.is_empty() else ([] as Array[String])
-	var kinds: Array = ["food", "wood", "gold"].filter(func(kind: String) -> bool: return int(cost.get(kind, 0)) > 0)
-	for index: int in range(kinds.size() - 1, -1, -1):
-		var amount: String = str(int(cost[kinds[index]]))
-		var width: float = 11.0 + _text_width(amount, TEXT_MIN)
-		_draw_price(kinds[index], amount, Rect2(room.get_center().x - width * 0.5, room.end.y - LINE, width, LINE), ink, light)
-		room.size.y -= LINE
 	for lines: Array[String] in [words, break_text(note, room.size.x, TEXT_MIN) if not note.is_empty() else ([] as Array[String])]:
 		if not lines.is_empty():
 			var height: float = LINE * lines.size()
@@ -920,39 +916,27 @@ func _draw_tall(ink: Color, art: Color, light: bool) -> void:
 	_draw_picture(icon, room, art)
 
 
-## On a large card the lines are larger and the prices stand side by side.
+## Three lines: name, what it does, and the prices side by side or what is needed.
 func _draw_words(ink: Color, light: bool) -> void:
-	var large: bool = size.y > 80.0
-	var top: float = 10.0 if large else 1.0
-	var line: float = 24.0 if large else 15.0
-	var width: float = size.x - 6.0
+	const LINE := 14.0
 	var name_left: float = STAR_ROOM if star else 3.0
-	_draw_text(caption, Rect2(name_left, top, size.x - (14.0 if plus else 3.0) - name_left, line), ink, 20 if large else TEXT_SIZE)
-	var note_size: int = 15 if large else TEXT_SIZE
-	var note_lines: Array[String] = break_text(note, width, note_size) if large else ([note] as Array[String])
-	var note_height: float = line if note_lines.size() == 1 else 32.0
-	_draw_lines(note_lines, Rect2(3, top + line, width, note_height), ink if light or look == Look.GREY else MINT, note_size)
-	var above: float = top + line + note_height
-	var room := Rect2(3, above, width, size.y - above - (6.0 if progress >= 0.0 else 3.0))
-	var kinds: Array = ["food", "wood", "gold"].filter(func(kind: String) -> bool: return int(cost.get(kind, 0)) > 0)
-	if large and not kinds.is_empty():
-		var widths: Array = kinds.map(func(kind: String) -> float: return 18.0 + _text_width(str(int(cost[kind])), PRICE_LARGE))
-		var x: float = room.get_center().x - (widths.reduce(func(sum: float, each: float) -> float: return sum + each, 0.0) + 12.0 * (kinds.size() - 1)) * 0.5
-		for index: int in kinds.size():
-			_draw_price(kinds[index], str(int(cost[kinds[index]])), Rect2(x, room.position.y + 3, widths[index], 20), ink, light, PRICE_LARGE)
-			x += widths[index] + 12.0
-		room = room.grow_individual(0, -25, 0, 0)
+	_draw_text(caption, Rect2(name_left, 1, size.x - (14.0 if plus else 3.0) - name_left, LINE), ink)
+	var note_left: float = KEPT_ROOM if kept else 3.0
+	_draw_text(note, Rect2(note_left, 1.0 + LINE, size.x - 3.0 - note_left, LINE), ink if light or look == Look.GREY else MINT)
+	var foot := Rect2(3, 1.0 + LINE * 2.0, size.x - 6.0, size.y - 2.0 - LINE * 2.0)
 	if not need.is_empty():
-		_draw_lines(break_text(need, room.size.x, TEXT_MIN), room, LACK if large and progress < 0.0 else ink, TEXT_MIN)
-	elif not large and not kinds.is_empty():
-		var step: float = minf(13.0, room.size.y / kinds.size())
-		var column: float = 0.0
-		for kind: String in kinds:
-			column = maxf(column, 11.0 + _text_width(str(int(cost[kind])), TEXT_MIN))
-		var y: float = room.get_center().y - step * kinds.size() * 0.5
-		for kind: String in kinds:
-			_draw_price(kind, str(int(cost[kind])), Rect2(room.get_center().x - column * 0.5, y, column, step), ink, light)
-			y += step
+		_draw_text(need, foot.grow_individual(0, 0, 0, -3.0 if progress >= 0.0 else 0.0), ink, TEXT_MIN)
+		return
+	var prices: Array = ["food", "wood", "gold"].filter(func(kind: String) -> bool: return int(cost.get(kind, 0)) > 0)
+	var widths: Array = prices.map(func(kind: String) -> float: return 11.0 + _text_width(str(int(cost[kind])), TEXT_MIN))
+	var width: float = widths.reduce(func(sum: float, each: float) -> float: return sum + each, 4.0 * (prices.size() - 1))
+	var squeeze: float = minf(1.0, (size.x - 3.0) / maxf(1.0, width))
+	draw_set_transform(Vector2((size.x - width * squeeze) * 0.5, 0), 0.0, Vector2(squeeze, 1.0))
+	var x: float = 0.0
+	for index: int in prices.size():
+		_draw_price(prices[index], str(int(cost[prices[index]])), Rect2(x, foot.position.y, widths[index], foot.size.y), ink, light)
+		x += widths[index] + 4.0
+	draw_set_transform(Vector2.ZERO)
 
 
 ## One line, or two when it is wider than `room`, as even as they come out.
@@ -1012,16 +996,16 @@ func _baseline(area: Rect2, text_size: int) -> float:
 	return area.get_center().y + (FACE.get_ascent(text_size) - FACE.get_descent(text_size)) * 0.5
 
 
-func _draw_price(kind: String, amount: String, area: Rect2, ink: Color, light: bool, text_size: int = TEXT_MIN) -> void:
-	var side: float = 10.0 if text_size == TEXT_MIN else 16.0
+func _draw_price(kind: String, amount: String, area: Rect2, ink: Color, light: bool) -> void:
+	const SIDE := 10.0
 	var lacking: bool = missing.has(kind)
 	var color: Color = ink if not lacking else (KingdomTheme.RUST.darkened(0.35) if light else LACK)
-	draw_texture_rect(CommandIcons.get_icon(kind), Rect2(area.position.x, area.get_center().y - side * 0.5, side, side), false,
+	draw_texture_rect(CommandIcons.get_icon(kind), Rect2(area.position.x, area.get_center().y - SIDE * 0.5, SIDE, SIDE), false,
 		Color(0.55, 0.5, 0.5) if light else Color(1, 1, 1, 0.5 if look == Look.GREY else 1.0))  # Darker, to stand out on gold.
-	var at := Vector2(area.position.x + side + 1.0, _baseline(area, text_size))
-	draw_string(FACE, at, amount, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, color)
+	var at := Vector2(area.position.x + SIDE + 1.0, _baseline(area, TEXT_MIN))
+	draw_string(FACE, at, amount, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_MIN, color)
 	if lacking:
-		draw_line(at + Vector2(0, 2), at + Vector2(_text_width(amount, text_size), 2), color, 1.5)
+		draw_line(at + Vector2(0, 2), at + Vector2(_text_width(amount, TEXT_MIN), 2), color, 1.5)
 
 
 func _draw_plus(center: Vector2, color: Color) -> void:

@@ -3,8 +3,8 @@ extends RefCounted
 ## The few words that fit on a card, from the numbers in TechData and UnitData.
 ## The whole sentence is TechData.get_effect_line.
 
-## Another line of the Upgrades bar has the name of its effect.
-const NAMES: Dictionary[String, String] = {"yeomen": "Yeomen", "yam": "Horses"}
+## Where the first effect is not the name of the whole.
+const NAMES: Dictionary[String, String] = {"yeomen": "Yeomen", "yam": "Horses", "tools": "Tools"}
 ## effect key -> [who, what with %d, one unit of the amount]
 const EFFECTS: Dictionary[String, Array] = {
 	"carry": ["Carry", "+%d%%", 0.01],

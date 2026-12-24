@@ -10,12 +10,12 @@ const READ_SECONDS := 4.0
 ## second takes the place of the first.
 const LINES: Dictionary[StringName, Array] = {
 	&"upgrades:warriors": ["man_at_arms", "champion"], &"upgrades:archers": ["crossbowman"], &"upgrades:riders": ["knight"],
-	&"upgrades:attack": ["forging", "iron_casting"], &"upgrades:armor": ["scale_mail", "chain_mail"], &"upgrades:bows": ["fletching"],
-	&"upgrades:wood": ["double_bit_axe"], &"upgrades:gold": ["gold_panning"], &"upgrades:farms": ["horse_collar"],
-	&"upgrades:carry": ["wheelbarrow"], &"upgrades:towers": ["stone_keep"], &"upgrades:own": ["chivalry", "yeomen", "yam"],
+	&"upgrades:attack": ["forging", "iron_casting"], &"upgrades:armor": ["scale_mail", "chain_mail"],
+	&"upgrades:farms": ["horse_collar"], &"upgrades:tools": ["tools"], &"upgrades:own": ["chivalry", "yeomen", "yam"],
 }
 ## What a line can do now. LATER: with a later age. BUILD: its building is
-## missing. BUSY: every such building works on another one. NO_TOWN: no Town Center.
+## missing. BUSY: every such building works on another
+## one, and a tap waits for its turn. NO_TOWN: no Town Center.
 enum Step { DONE, LATER, BUILD, COMING, NO_TOWN, RUNNING, BUSY, OPEN }
 ## How long an online order may stay unanswered before another tap sends it again.
 const ANSWER_MSEC := 3000
@@ -25,10 +25,24 @@ var _asked: Dictionary[String, Dictionary] = {}
 
 
 func ready() -> void:
-	# The lines are only counted while the bar is open.
-	deck.bar_changed.connect(func(bar: StringName) -> void:
-		if bar == &"upgrades" and orders.handlers.has(&"upgrades"):
-			orders.refresh())
+	deck.bar_changed.connect(_on_bar_changed)
+
+
+## The lines are only counted while the bar is open. What an age waits for is
+## said once: its plans are not there yet.
+func _on_bar_changed(bar: StringName) -> void:
+	if bar != &"upgrades" or not orders.handlers.has(&"upgrades"):
+		return
+	orders.refresh()
+	var age: Dictionary = _describe_age()
+	if not age.has("last") and age["need"] != "":
+		_say_need(age)
+
+
+## "Age III needs a Range, Stable or Smithy"
+func _say_need(age: Dictionary) -> void:
+	var need: String = age["need"]
+	deck.say("%s %s" % [age["name"], "n" + need.substr(1)] if need.begins_with("Needs ") else "%s: %s" % [age["name"], need], READ_SECONDS)
 
 
 func handle(id: StringName, args: Dictionary) -> void:
@@ -38,7 +52,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 	if String(id).get_slice(":", 1) == "age":
 		var plan: String = _plan_of(id)
 		if holds:
-			deck.say(TechData.get_effect_line(TechData.PLAN_PREFIX + plan if plan != "" else TechData.age_research_id(GameManager.get_player_age(PLAYER) + 1), 0), READ_SECONDS)
+			deck.say(TechData.get_effect_line(TechData.PLAN_PREFIX + plan, 0), READ_SECONDS)
 		else:
 			_age_up(plan)
 	elif LINES.has(id):
@@ -47,7 +61,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 		if not shown.is_empty():
 			_take(shown[0], holds)
 	elif not holds:
-		_research(String(id).get_slice(":", 1))
+		research(String(id).get_slice(":", 1))
 
 
 func _take(line: Dictionary, holds: bool) -> void:
@@ -61,7 +75,7 @@ func _take(line: Dictionary, holds: bool) -> void:
 	elif step == Step.NO_TOWN:
 		deck.say("Build a Town Center first")
 	else:
-		_research(line["research"])
+		research(line["research"])
 
 
 ## "raiders" of the card `upgrades:age:raiders`, else "".
@@ -137,52 +151,38 @@ func _age_need(target: int, reason: String) -> String:
 
 
 ## With the card `upgrades:age:raiders` the plan comes along; without one the
-## game takes Settlers.
+## game takes the default.
 func _age_up(plan: String = "") -> void:
 	var age: Dictionary = _describe_age()
 	if age.has("last"):
 		deck.say("%s is the last age" % DeckWords.AGES[GameManager.MAX_AGE])
 		return
-	if (age["plans"] as Array).is_empty():
-		plan = ""
-	elif plan.is_empty():
-		plan = TechData.DEFAULT_PLAN
+	if plan.is_empty():
+		plan = TechData.default_plan(age["target"])
 	var title: String = age["name"]
 	if age["progress"] >= 0.0:
 		deck.say("%s in %d s" % [title, age["left"]])
 		return
-	if not GameManager.is_age_requirement_met(PLAYER, age["target"]):
-		var types: Array = TechData.AGE_UP_REQUIREMENTS[age["target"]]["types"]
-		var coming: int = _under_construction(types)
-		if coming >= 0:
-			deck.say("Your %s is not finished yet" % DeckWords.building(coming))
-		else:
-			show_in_build(types, "Build one of these for %s" % title, true)
+	if age["need"] != "":
+		_say_need(age)
 		return
 	if not (age["missing"] as Dictionary).is_empty():
-		if age["need"] == "":
-			if plan.is_empty():
-				orders.keep_tap(UpgradesBar.AGE, title, age["cost"])
-			else:
-				orders.keep_tap(StringName(UpgradesBar.PLAN + plan), Plans.describe(plan)["name"], age["cost"])
-		else:
-			orders.say_missing(title, age["missing"], age["cost"])
+		orders.keep_tap(StringName(UpgradesBar.PLAN + plan), Plans.describe(plan)["name"], age["cost"])
 		return
 	if not age["ready"]:
-		deck.say("%s: %s" % [title, age["need"] if age["need"] != "" else "wait a moment"])
+		deck.say("%s: wait a moment" % title)
 		return
 	var research: String = TechData.age_research_id(age["target"])
 	if is_asked(research):
 		deck.say("%s is on its way" % title)
 		return
 	if NetworkSession.is_client():
-		if not NetworkSession.send_command("age", {} if plan.is_empty() else {"plan": plan}):
+		if not NetworkSession.send_command("age", {"plan": plan}):
 			deck.say(DeckWords.NOT_SENT)
 			return
 	elif not GameManager.try_start_age_up(PLAYER, plan):
 		return
-	deck.say("%s in %d s. %s" % [title, ceili(TechData.get_research_time(research)),
-		"It brings %s." % age["brings"] if plan.is_empty() else Plans.describe(plan)["line"]])
+	deck.say("%s in %d s. %s" % [title, ceili(TechData.get_research_time(research)), Plans.describe(plan)["line"]])
 	note_bought(title, research)
 
 
@@ -284,7 +284,7 @@ func _build(type: int) -> void:
 		(orders.handlers[&"build"] as BuildOrders).build_needed(type)
 
 
-func _research(id: String) -> void:
+func research(id: String) -> void:
 	var definition: Dictionary = GameManager.get_research_definition(PLAYER, id)
 	if definition.is_empty():
 		return
@@ -310,11 +310,10 @@ func _research(id: String) -> void:
 		deck.say("%s needs a %s" % [title, DeckWords.building(type)])
 		return
 	var missing: Dictionary = ResourceManager.get_missing_resources(PLAYER, definition["cost"])
-	if not missing.is_empty():
+	if not missing.is_empty() or not _has_free_maker(type):
 		orders.keep_tap(StringName("upgrades:" + id), title, definition["cost"], soonest + KeptTap.SECONDS, {}, _has_free_maker.bind(type))
-		return
-	if soonest > 0.0:
-		deck.say("%s busy, %d s" % [DeckWords.building(type), ceili(soonest)])
+		if missing.is_empty() and orders.is_kept(StringName("upgrades:" + id)):
+			deck.say("%s is next, in %d s" % [title, maxi(1, ceili(soonest))])
 		return
 	if not main._on_research_requested(maker, id):
 		if NetworkSession.is_client():
@@ -324,7 +323,10 @@ func _research(id: String) -> void:
 	note_bought(title, id)
 
 
+## Online one that was just asked for has its building already.
 func _has_free_maker(type: int) -> bool:
+	if _asked.keys().any(func(id: String) -> bool: return int(TechData.get_research_definition(id).get("building_type", BuildingData.BuildingType.TOWN_CENTER)) == type):
+		return false
 	return _survey().get(type, {"left": INF})["left"] <= 0.0
 
 
@@ -335,22 +337,6 @@ func _cancel(id: String) -> bool:
 		return false
 	main._on_building_action_requested(maker, BuildingBase.CANCEL_RESEARCH_ACTION)
 	return true
-
-
-## Opens Build with these buildings marked. Another open bar stays when
-## `may_swap` is false: then the line says where to find them.
-func show_in_build(types: Array, text: String, may_swap: bool = false) -> void:
-	if deck.bar_name not in [&"", &"build"] and not may_swap:
-		var names: Array = types.map(func(type: int) -> String: return DeckWords.building(type))
-		deck.say("%s. Tap Build, then %s." % [text.get_slice(". ", 0), " or ".join(names)], 5.0)
-		return
-	deck.open_bar(&"build")
-	var bar: DeckPanel = deck.panel(&"build")
-	if bar.has_method("outline"):
-		var marked: Array[int] = []
-		marked.assign(types)
-		bar.call("outline", marked)
-	deck.say(text, 5.0)
 
 
 ## The type of one that is being built, or -1.

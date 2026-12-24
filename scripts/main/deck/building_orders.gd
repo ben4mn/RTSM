@@ -130,6 +130,7 @@ func _sort_action(action: Dictionary, data: Dictionary) -> void:
 				shown["age"] = int(TechData.get_research_definition(research)["age_required"])
 			"building_busy":
 				shown["block"] = "busy"
+				shown["missing"] = ResourceManager.get_missing_resources(0, shown["cost"])
 			"unaffordable", "":
 				shown["missing"] = ResourceManager.get_missing_resources(0, shown["cost"])
 			_:
@@ -171,13 +172,13 @@ func _act(action: Dictionary) -> void:
 		deck.say(DeckWords.comes(action["title"], action["age"]))
 	elif not research.is_empty() and _picked.research_id == research:
 		deck.say("%s is under way" % action["title"])
+	elif not research.is_empty() and (action["block"] == "busy" or not (action["missing"] as Dictionary).is_empty()):
+		# It waits for its price or its turn, as the same tap in Upgrades does.
+		(orders.handlers[&"upgrades"] as UpgradeOrders).research(research)
 	elif not (action["missing"] as Dictionary).is_empty():
-		if research.is_empty() or not _picked.research_id.is_empty():
-			orders.say_missing(action["title"], action["missing"], action["cost"])
-		else:
-			orders.keep_tap(StringName("upgrades:" + research), action["title"], action["cost"])
+		orders.say_missing(action["title"], action["missing"])
 	elif not str(action["block"]).is_empty():
-		deck.say(_refusal(action))
+		deck.say("Not possible now")
 	else:
 		_carry_out(action, research)
 
@@ -200,10 +201,6 @@ func _carry_out(action: Dictionary, research: String) -> void:
 			deck.say(DeckWords.NOT_SENT)
 		return
 	main._on_building_action_requested(building, action["id"])
-
-
-func _refusal(action: Dictionary) -> String:
-	return "One upgrade at a time" if action["block"] == "busy" else "Not possible now"
 
 
 ## What was paid for units and upgrades inside comes back in full first.

@@ -33,7 +33,6 @@ func run_cases() -> void:
 	await _taps()
 	await _by_hand()
 	await _camp()
-	await _wood()
 	await _upgrade()
 	NetworkSession._socket.close()
 	NetworkSession._socket = null
@@ -173,15 +172,6 @@ func _camp() -> void:
 	expect(deck.line_shown() == "Drag the Camp to the next trees", "online the Camp says: %s" % deck.line_shown())
 
 
-func _wood() -> void:
-	var wood: int = ResourceManager.get_resource(0, "wood")
-	tap(&"build:buy_wood")
-	expect(ResourceManager.get_resource(0, "wood") == wood, "a client may not trade by itself")
-	expect(await _serve() == 1, "the trade was not sent: %s" % deck.line_shown())
-	_all_accepted("Buy wood")
-	expect(ResourceManager.get_resource(0, "wood") == wood + 80, "no wood was bought")
-
-
 ## Two quick taps are one upgrade: the server neither stops it nor starts two.
 ## Undo comes when it runs, and really stops it.
 func _upgrade() -> void:
@@ -189,25 +179,28 @@ func _upgrade() -> void:
 	GameManager.players[0].age = 2
 	deck.undo.clear()
 	var upgrades: UpgradeOrders = main.deck_orders.handlers[&"upgrades"]
+	var smithy: BuildingBase = main._spawn_building(BuildingData.BuildingType.BLACKSMITH, 0, free_tile(tc_tile() + Vector2i(-8, 5)))
+	smithy.complete_instantly()
+	_server._register_server_entities()
 	var food: int = ResourceManager.get_resource(0, "food")
-	upgrades._research("wheelbarrow")
+	upgrades.research("forging")
 	expect(deck.undo.size() == 0, "Undo shows before the server has answered")
-	upgrades._research("wheelbarrow")
-	main._on_research_requested(tc, "wheelbarrow")  # Even a second order that arrives.
+	upgrades.research("forging")
+	main._on_research_requested(smithy, "forging")  # Even a second order that arrives.
 	await _serve()
-	expect(tc.research_id == "wheelbarrow", "two taps started and stopped the upgrade: %s" % [_answers])
+	expect(smithy.research_id == "forging", "two taps started and stopped the upgrade: %s" % [_answers])
 	_answers.clear()
 	upgrades.tick()
 	expect(deck.undo.size() == 1, "%d Undo for one upgrade" % deck.undo.size())
 	deck.undo.pop()
 	await _serve()
-	expect(tc.research_id.is_empty(), "Undo did not stop the upgrade")
+	expect(smithy.research_id.is_empty(), "Undo did not stop the upgrade")
 	expect(absi(ResourceManager.get_resource(0, "food") - food) < 5, "Undo did not give the food back")
 	_answers.clear()
 	# Without a connection it says so.
 	var socket: WebSocketPeer = NetworkSession._socket
 	NetworkSession._socket = null
-	upgrades._research("wheelbarrow")
+	upgrades.research("forging")
 	NetworkSession._socket = socket
 	expect(line() == DeckWords.NOT_SENT, "without a connection it says: %s" % line())
 	upgrades.tick()

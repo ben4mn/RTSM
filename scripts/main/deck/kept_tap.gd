@@ -1,7 +1,7 @@
 class_name KeptTap
 extends RefCounted
-## A tap that came a little too early. When only money is missing it is
-## remembered and carried out the moment the price is there, once, as if it was
+## A tap that came a little too early. When only money or a free building is
+## missing it is remembered and carried out the moment the price is there, once, as if it was
 ## tapped then. DeckOrders holds a few of them, the oldest first. Nothing of it
 ## goes into a save.
 

@@ -25,15 +25,18 @@ const OFFER_SHARE := 0.4
 const BAR_LEFT := 130.0
 const BAR_RIGHT := 132.0
 const BAR_COLUMNS := 7
-## The Upgrades bar: two rows where a card of the least width still fits, as on
-## every phone we count on, else three.
-const WIDE_COLUMNS := 8
-const LOW_COLUMNS := 6
+## Build and Upgrades: eight cards in one row, as on every phone we count on,
+## else two rows of four.
+const LONG_ROW := 8
 const SLOT_MIN := 48.0
 const SLOT_MAX := 66.0
 const CARD_HEIGHT := 58.0
-## When a narrow phone breaks two rows into three.
-const CARD_HEIGHT_LOW := 50.0
+## In a long row: with it open a fifth of the screen is covered, not more.
+## Touches below the row count for it, down to the edge.
+const LONG_CARD := Vector2(50, 44)
+## Each plan of the next age, above the upgrades.
+const PLAN_SIZE := Vector2(56, 67)
+const HEADING_HEIGHT := 17.0
 const LINE_HEIGHT := 22.0
 const LINE_GAP := 4.0
 
@@ -110,13 +113,16 @@ static func solve(safe: Rect2, screen: Rect2 = Rect2()) -> Dictionary:
 
 
 ## Places the rows of an open bar, last row at the bottom, against the pad.
-## `counts` is the number of slots in each row, top row first; when one is
-## longer than the phone allows, all cards run on from row to row. Returns {"area": Rect2 (swallows
-## touches, down to the edge), "cards": Rect2, "slots":
-## Array[Rect2] in reading order, "line": Rect2}. `most`: cards in one row, for
-## a bar that has more of them than the others.
-static func bar(geo: Dictionary, counts: Array[int], most: int = 0) -> Dictionary:
-	var columns: int = most if most > 0 else geo["columns"]
+## `counts` is the number of slots in each row, top row first; one that is
+## longer than the phone allows runs on in the next. A bar with a long row has
+## lower cards. Returns {"area": Rect2 (swallows touches, down to the edge),
+## "cards": Rect2, "slots": Array[Rect2] in reading order, "line": Rect2}.
+static func bar(geo: Dictionary, counts: Array[int]) -> Dictionary:
+	var region: Rect2 = geo["bar"]
+	var long: bool = not counts.is_empty() and counts.max() >= LONG_ROW
+	var columns: int = geo["columns"]
+	if long:
+		columns = LONG_ROW if region.size.x + 1.0 >= SLOT_MIN * LONG_ROW + GAP * (LONG_ROW - 1) else LONG_ROW / 2
 	var rows: Array[int] = counts.duplicate()
 	if not rows.is_empty() and rows.max() > columns:
 		var left_over: int = 0
@@ -127,10 +133,9 @@ static func bar(geo: Dictionary, counts: Array[int], most: int = 0) -> Dictionar
 			rows.append(mini(left_over, columns))
 			left_over -= columns
 	var slots: Array[Rect2] = []
-	var region: Rect2 = geo["bar"]
 	if rows.is_empty():
 		return {"area": Rect2(), "cards": Rect2(), "slots": slots, "line": geo["line"]}
-	var size := Vector2(_slot_width(region.size.x, columns), CARD_HEIGHT if rows.size() < 3 else CARD_HEIGHT_LOW)
+	var size := LONG_CARD.min(Vector2(_slot_width(region.size.x, columns), CARD_HEIGHT)) if long else Vector2(_slot_width(region.size.x, columns), CARD_HEIGHT)
 	var widest: int = rows.max()
 	var width: float = size.x * float(widest) + GAP * float(widest - 1)
 	# From the left edge when the row fills the region, so rounding never pushes
@@ -141,9 +146,42 @@ static func bar(geo: Dictionary, counts: Array[int], most: int = 0) -> Dictionar
 		for column: int in rows[row]:
 			slots.append(Rect2(Vector2(left + float(column) * (size.x + GAP), top + float(row) * (size.y + GAP)), size))
 	var cards := Rect2(left, top, width, region.end.y - top)
-	var area := Rect2(left - GAP, top - GAP, width + GAP * 2.0, (geo["screen"] as Rect2).end.y - top + GAP)
-	return {"area": area, "cards": cards, "slots": slots,
-		"line": Rect2(left, top - LINE_GAP - LINE_HEIGHT, width, LINE_HEIGHT)}
+	# Two short rows on a small screen: the sentence may be longer than they are.
+	var from: float = minf(left, region.position.x) if rows.size() > 1 else left
+	return {"area": _area_of(cards, geo), "cards": cards, "slots": slots,
+		"line": Rect2(from, top - LINE_GAP - LINE_HEIGHT, cards.end.x - from, LINE_HEIGHT)}
+
+
+## The Upgrades bar: as `bar`, with `plans` (Array[Rect2]) for the next age and
+## its `heading`; `lesson` is where a lesson stands then. They stand above the row at its right end, or alone, against
+## the pad, while there are no upgrades yet. The sentence stays beside them.
+static func upgrades(geo: Dictionary, lines: int, plans: int) -> Dictionary:
+	var counts: Array[int] = []
+	if lines > 0:
+		counts.append(lines)
+	var places: Dictionary = bar(geo, counts)
+	var region: Rect2 = geo["bar"]
+	var end := Vector2(region.end.x, region.end.y if lines == 0 else (places["cards"] as Rect2).position.y - GAP)
+	if lines > 0:
+		end.x = (places["cards"] as Rect2).end.x
+	var above: Array[Rect2] = []
+	for index: int in plans:
+		above.append(Rect2(end - Vector2(PLAN_SIZE.x * (plans - index) + GAP * (plans - index - 1), PLAN_SIZE.y), PLAN_SIZE))
+	places["plans"] = above
+	places["heading"] = Rect2()
+	if plans > 0:
+		var all: Rect2 = above[0].merge(above[-1])
+		var line: Rect2 = places["line"]
+		places["heading"] = Rect2(all.position.x, all.position.y - HEADING_HEIGHT, all.size.x, HEADING_HEIGHT)
+		places["lesson"] = Rect2(line.position.x, all.position.y - HEADING_HEIGHT - LINE_GAP - LINE_HEIGHT, line.size.x, LINE_HEIGHT)
+		places["cards"] = all if lines == 0 else (places["cards"] as Rect2).merge(all)
+		places["area"] = _area_of(places["cards"], geo)
+		places["line"] = Rect2(line.position, Vector2(all.position.x - GAP - line.position.x, line.size.y))
+	return places
+
+
+static func _area_of(cards: Rect2, geo: Dictionary) -> Rect2:
+	return Rect2(cards.position - Vector2.ONE * GAP, Vector2(cards.size.x + GAP * 2.0, (geo["screen"] as Rect2).end.y - cards.position.y + GAP))
 
 
 ## How far a button takes touches beyond its left, top, right and bottom: at the
@@ -157,11 +195,6 @@ static func beyond(place: Rect2, geo: Dictionary) -> Vector4:
 		place.position.y - screen.position.y if place.position.y - safe.position.y <= near else 0.0,
 		screen.end.x - place.end.x if safe.end.x - place.end.x <= near else 0.0,
 		screen.end.y - place.end.y if safe.end.y - place.end.y <= near else 0.0)
-
-
-## How many columns the twelve upgrades and the next age stand in.
-static func upgrade_columns(geo: Dictionary) -> int:
-	return WIDE_COLUMNS if (geo["bar"] as Rect2).size.x + 1.0 >= SLOT_MIN * WIDE_COLUMNS + GAP * (WIDE_COLUMNS - 1) else LOW_COLUMNS
 
 
 static func _slot_width(room: float, columns: int) -> float:

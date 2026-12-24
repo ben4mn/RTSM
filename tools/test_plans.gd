@@ -32,7 +32,7 @@ func _test_ids() -> void:
 	for id: String in ["age_3_raiders", "age_2_pirates", "age_", "age_x", "age_2_raiders_x", "plan_raiders"]:
 		expect(not TechData.is_age_research(id), "%s is an age" % id)
 	expect(TechData.age_research_plan("age_2_raiders") == "raiders" and TechData.age_research_plan("age_2") == "", "the plan in the id")
-	expect(Plans.choices(2).map(func(row: Dictionary) -> String: return row["name"] + ": " + row["short"]) == ["Raiders: 2 Riders, triple loot", "Settlers: 2nd Town half price"] and Plans.choices(3).is_empty(), "the choices")
+	expect(Plans.choices(2).map(func(row: Dictionary) -> String: return row["name"] + ": " + row["short"]) == ["Raiders: 2 Riders, triple loot", "Settlers: 2nd Town half price"] and Plans.choices(3).size() == 2, "the choices")
 	expect(not TechData.is_for_sale("plan_raiders") and TechData.get_effect_line("plan_raiders") != "" and TechData.get_effect_line("plan_settlers") != "", "a plan has a line and no price")
 
 
@@ -56,8 +56,8 @@ func _test_reached() -> void:
 	GameManager.players[0]["population_cap"] = GameManager.get_committed_population(0)
 	var people: int = GameManager.players[0]["population"]
 	await step(TechData.AGE_UP_TIMES[2] + 1.0)
-	var room: int = TechData.PLAN_RIDERS * int(UnitData.UNITS[UnitData.UnitType.CAVALRY]["pop_cost"])
-	expect(_riders(0).size() == TechData.PLAN_RIDERS and GameManager.players[0]["population"] == people + room, "%d Riders came, %d people more" % [_riders(0).size(), GameManager.players[0]["population"] - people])
+	var room: int = int(TechData.PLAN_MEN["raiders"]["count"]) * int(UnitData.UNITS[UnitData.UnitType.CAVALRY]["pop_cost"])
+	expect(_riders(0).size() == int(TechData.PLAN_MEN["raiders"]["count"]) and GameManager.players[0]["population"] == people + room, "%d Riders came, %d people more" % [_riders(0).size(), GameManager.players[0]["population"] - people])
 	expect(main.hire.hired == ([0, 0] as Array[int]) and main.hire.state()["coming"].is_empty(), "they count as hired")
 	expect(told == [[0, "raiders", 2, true]], "the moment: %s" % [told])
 	expect(Plans.of(0) == {"player": 0, "plan": "raiders", "name": "Raiders", "short": "2 Riders, triple loot", "line": TechData.get_research_definition("plan_raiders")["line"]}, "Plans.of: %s" % Plans.of(0))
@@ -78,8 +78,8 @@ func _test_card_tap() -> void:
 	expect(tc.research_id == "age_2_settlers" and upgrades._describe_age()["plan"] == "settlers", "the card bought %s" % tc.research_id)
 	await step(TechData.AGE_UP_TIMES[2] + 1.0)
 	expect(Plans.of(0).get("plan", "") == "settlers" and told.size() == 2, "Settlers: %s" % Plans.of(0))
-	expect(_riders(0).size() == TechData.PLAN_RIDERS, "Riders came with Settlers")
-	expect(upgrades._describe_age()["plans"].is_empty(), "the third age offers plans")
+	expect(_riders(0).size() == int(TechData.PLAN_MEN["raiders"]["count"]), "Riders came with Settlers")
+	expect(upgrades._describe_age()["plans"].map(func(row: Dictionary) -> String: return row["plan"]) == ["besiegers", "guardians"], "the third age offers %s" % [upgrades._describe_age()["plans"]])
 
 
 ## Half for the second, once, beside the first; paid back as it was paid.
@@ -139,7 +139,7 @@ func _test_save() -> void:
 	told.clear()
 	await step(TechData.AGE_UP_TIMES[2] + 1.0)
 	expect(told == [[1, "raiders", 2, true]] and Plans.of(1)["player"] == 1, "the saved age ended as %s" % [told])
-	expect(_riders(1).size() == TechData.PLAN_RIDERS and _riders(0).size() == own, "Riders after the save: %d for the rival, %d of ours were %d" % [_riders(1).size(), _riders(0).size(), own])
+	expect(_riders(1).size() == int(TechData.PLAN_MEN["raiders"]["count"]) and _riders(0).size() == own, "Riders after the save: %d for the rival, %d of ours were %d" % [_riders(1).size(), _riders(0).size(), own])
 
 
 ## Bought without a plan, and an age that was on its way in an old save.
@@ -152,7 +152,7 @@ func _test_old_ways() -> void:
 	give(5000)
 	expect(GameManager.try_advance_age(0) and Plans.of(0).get("plan", "") == "settlers", "the instant age")
 	give(5000)
-	expect(not GameManager.try_start_age_up(0, "raiders"), "the third age takes a plan")
+	expect(not GameManager.try_start_age_up(0, "raiders"), "the third age takes a plan of the second")
 
 
 func _test_rival_choice() -> void:

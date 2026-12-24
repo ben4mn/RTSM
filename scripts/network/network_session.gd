@@ -467,9 +467,6 @@ func _client_packet(packet: Dictionary) -> void:
 			else:
 				_pending_snapshot = packet
 			snapshot_received.emit(packet)
-		"timber_bought":
-			if state == "playing" and is_instance_valid(adapter):
-				adapter.show_feedback("Bought %d wood for %d gold" % [ResourceManager.TIMBER_WOOD, ResourceManager.TIMBER_GOLD_COST])
 		"rejected":
 			command_rejected.emit(str(packet.get("reason", "Order unavailable")))
 			if is_instance_valid(adapter):
@@ -636,8 +633,6 @@ func _server_packet(id: int, packet: Dictionary) -> void:
 			var reason: String = adapter.execute_command(_players.find(id), packet)
 			if not reason.is_empty():
 				_send_peer(id, {"op": "rejected", "match": match_id, "reason": reason})
-			elif packet.get("command") == "buy_timber":
-				_send_peer(id, {"op": "timber_bought", "match": match_id})
 
 func _start_match() -> void:
 	var peers: Array[int] = [_queue.pop_front(), _queue.pop_front()]

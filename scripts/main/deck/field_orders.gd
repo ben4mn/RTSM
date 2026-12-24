@@ -29,6 +29,7 @@ const HINT_SECONDS := 60.0
 const BUZZ_MSEC := 80
 const GOAL_SECONDS := 8.0
 const TAKEN_SECONDS := 6.0
+const PLAN_ICONS: Dictionary[String, String] = {"raiders": "attack", "settlers": "build", "besiegers": "attack", "guardians": "sacred"}
 
 var notices := NoticeRules.new()
 
@@ -256,7 +257,7 @@ func _on_order_given(order: TapRules.Order, _target: Node2D) -> void:
 func _watch_age() -> void:
 	var age: int = GameManager.get_player_age(0)
 	if age > _age:
-		var plan: Dictionary = Plans.of(0) if age == TechData.PLAN_AGE else {}
+		var plan: Dictionary = Plans.of(0, age) if TechData.AGE_PLANS.has(age) else {}
 		notices.offer("You reached %s" % DeckWords.AGES[age], "age_up", NoticeRules.AGE, UpgradeText.age_brings(age) if plan.is_empty() else Plans.words(plan))
 	_age = age
 
@@ -266,13 +267,20 @@ func tell_plan(player: int, plan: String) -> void:
 	if player == 0 or plan.is_empty():
 		return
 	var rival: String = main.named_rival()
-	var note: String = "Watch your workers"
-	if plan != "raiders":
-		note = "They may build a second town" if rival.is_empty() else "A second town is coming"
-		if not NetworkSession.is_network_match() and main.ai_controller._second_town_delay() < 0.0:
-			note = ""
+	var note: String = ""
+	match plan:
+		"raiders":
+			note = "Watch your workers"
+		"settlers":
+			note = "They may build a second town" if rival.is_empty() else "A second town is coming"
+			if not NetworkSession.is_network_match() and main.ai_controller._second_town_delay() < 0.0:
+				note = ""
+		"besiegers":
+			note = "Siege comes. Riders beat it."
+		"guardians":
+			note = "%s the Site in %s" % ["They hold" if rival.is_empty() else "He holds", TechData.GUARDIANS_CLOCK]
 	notices.offer("%s chose %s" % ["The rival" if rival.is_empty() else "The " + rival, Plans.describe(plan)["name"]],
-		"attack" if plan == "raiders" else "build", NoticeRules.PLAN, note)
+		PLAN_ICONS[plan], NoticeRules.PLAN, note)
 
 
 # --- Raids ---

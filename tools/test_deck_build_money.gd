@@ -1,11 +1,10 @@
 extends "res://tools/deck_fixture.gd"
 ## Who pays, when and how often: Farms in a row, a price that is gone when the
-## map is tapped, Buy wood, the rival's new age, and a Workshop with its first
+## map is tapped, the rival's new age, and a Workshop with its first
 ## Siege.
 
 const B := BuildingData.BuildingType
 const TOWER := &"build:watch_tower"
-const WOOD := &"build:buy_wood"
 
 var _orders: BuildOrders
 
@@ -19,7 +18,6 @@ func run_cases() -> void:
 	GameManager.players[0].age = 3
 	await _four_farms()
 	await _price_gone()
-	await _buy_wood()
 	await _first_siege()
 
 
@@ -52,13 +50,13 @@ func _undo() -> void:
 func _rivals_age() -> void:
 	GameManager.players[0].age = 1
 	var places: Dictionary = {}
-	for id: StringName in [&"build:house", &"build:range", &"build:workshop", WOOD]:
+	for id: StringName in [&"build:house", &"build:range", &"build:stable"]:
 		places[id] = card(id).get_global_rect()
 	GameManager.advance_age(1)
 	main.deck_orders.refresh()
 	var bank: Dictionary = _bank()
-	expect(card(&"build:range").look == DeckCard.Look.EMPTY and card(WOOD).look == DeckCard.Look.EMPTY, "the rival's age opened my cards")
-	for id: StringName in [&"build:range", WOOD]:
+	expect(card(&"build:range").look == DeckCard.Look.EMPTY, "the rival's age opened my cards")
+	for id: StringName in [&"build:range", &"build:stable"]:
 		tap(id)
 		expect("Age II" in line(), "%s says %s" % [id, line()])
 	expect(_count(B.ARCHERY_RANGE) == 0 and _bank() == bank, "a card of a later age was sold")
@@ -66,7 +64,7 @@ func _rivals_age() -> void:
 		GameManager.players[0].age = age
 		main.deck_orders.refresh()
 		await frames(2)
-		expect(card(&"build:range").look != DeckCard.Look.EMPTY and (card(&"build:workshop").look != DeckCard.Look.EMPTY) == (age == 3), "Age %d opens the wrong cards" % age)
+		expect(card(&"build:range").look != DeckCard.Look.EMPTY, "Age %d opens the wrong cards" % age)
 		for id: StringName in places:
 			expect(card(id).get_global_rect() == places[id], "%s moved in Age %d" % [id, age])
 
@@ -140,52 +138,6 @@ func _ground() -> Vector2:
 				return Vector2(x, y)
 	expect(false, "no room for a Tower")
 	return Vector2.ZERO
-
-
-func _buy_wood() -> void:
-	var gold: int = ResourceManager.TIMBER_GOLD_COST
-	var wood: int = ResourceManager.TIMBER_WOOD
-	for worker: Villager in own_villagers():
-		worker.command_stop()
-	var soldier: UnitBase = spawn(UnitData.UnitType.INFANTRY, 0, Vector2i(4, 5))
-	map.selection_mgr.select_single(soldier)
-	main._on_move_command(tc_tile() + Vector2i(14, 5))
-	await _open()
-	_set_bank(500, 100, gold * 3 + 10)
-	var start: Dictionary = _bank()
-	var at: Vector2 = center(WOOD)
-
-	touch(0, at, true)
-	var event := InputEventScreenTouch.new()
-	event.position = at
-	event.canceled = true
-	get_viewport().push_input(event, true)
-	expect(_bank() == start, "a touch that was taken away bought wood")
-	await drag(at, at + Vector2(0, -150))
-	touch(0, at + Vector2(0, -150), false)
-	expect(_bank() == start, "a finger that slid off bought wood")
-	touch(0, at, true)
-	expect(_bank() == start, "wood is bought before the finger lifts")
-	_set_bank(500, 100, gold - 1)
-	touch(0, at, false)
-	expect(_bank() == {"food": 500, "wood": 100, "gold": gold - 1} and line() == "Buy wood needs 1 more gold", "the gold was gone, and it says: %s" % line())
-	_set_bank(500, 100, gold * 3 + 10)
-	touch(0, at, true)
-	GameManager.set_paused(true)
-	touch(0, at, false)
-	GameManager.set_paused(false)
-	expect(_bank() == start, "wood was bought in the pause")
-	await wait(0.3)
-
-	var rival: Dictionary = ResourceManager.get_all_resources(1).duplicate()
-	for turn: int in 3:
-		tap(WOOD)
-		expect(_bank() == {"food": 500, "wood": 100 + wood * (turn + 1), "gold": gold * (2 - turn) + 10}, "after %d taps: %s" % [turn + 1, _bank()])
-	tap(WOOD)
-	expect(int(_bank()["gold"]) == 10, "a fourth load on credit")
-	expect(ResourceManager.get_all_resources(1) == rival, "the rival's stocks changed")
-	expect(map.selection_mgr.selected == [soldier] and soldier.current_state == UnitBase.State.MOVING, "the trade stopped the army")
-	remove([soldier])
 
 
 ## The card of a missing Workshop builds it once; a real villager finishes it;

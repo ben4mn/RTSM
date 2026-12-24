@@ -169,17 +169,17 @@ func _check_context_actions() -> void:
 	ResourceManager.initialize_player(0, {"food": 0, "wood": 0, "gold": 0})
 	var actions: Array[Dictionary] = smith.get_context_actions(0)
 	var ids: Array = actions.map(func(action: Dictionary) -> String: return action.id)
-	check(ids == ["research:forging", "research:scale_mail", "research:fletching", "research:stone_keep"], "Blacksmith exposes its first-tier techs in shelf order: " + str(ids))
+	check(ids == ["research:forging", "research:scale_mail"], "Blacksmith exposes its first-tier techs in shelf order: " + str(ids))
 	for action: Dictionary in actions:
 		for key: String in ACTION_KEYS:
 			check(action.has(key), "%s carries %s" % [action.id, key])
 		var definition: Dictionary = TechData.get_research_definition(str(action.id).trim_prefix("research:"))
 		check(action.label == definition.name and action.cost == definition.cost and action.time == definition.time and action.time > 0.0 and action.progress == -1.0, action.id + " mirrors its tech definition")
-		check(action.reason == ("age_required" if action.id == "research:stone_keep" else "unaffordable") and action.disabled_reason.begins_with("Need ") and action.done == false, action.id + " reports why it is blocked: " + action.disabled_reason)
+		check(action.reason == "unaffordable" and action.disabled_reason.begins_with("Need ") and action.done == false, action.id + " reports why it is blocked: " + action.disabled_reason)
 	check(smith.get_context_actions(1).is_empty(), "the opponent is offered nothing on this building")
-	check(main._player_buildings[0].filter(func(building: BuildingBase) -> bool: return building.building_type == BuildingData.BuildingType.HOUSE).all(func(house: BuildingBase) -> bool: return house.get_context_actions(0).is_empty()) and main._player_town_center.get_context_actions(0).any(func(action: Dictionary) -> bool: return action.id == "research:wheelbarrow"), "only buildings with techs or providers have actions")
+	check(main._player_buildings[0].filter(func(building: BuildingBase) -> bool: return building.building_type == BuildingData.BuildingType.HOUSE).all(func(house: BuildingBase) -> bool: return house.get_context_actions(0).is_empty()) and main._player_town_center.get_context_actions(0).any(func(action: Dictionary) -> bool: return action.id == "research:age_3"), "only buildings with techs or providers have actions")
 	ResourceManager.initialize_player(0, {"food": 2000, "wood": 2000, "gold": 2000})
-	check(smith.get_context_actions(0).slice(0, 3).all(func(action: Dictionary) -> bool: return action.disabled_reason == ""), "funded techs of the current age are enabled")
+	check(smith.get_context_actions(0).slice(0, 2).all(func(action: Dictionary) -> bool: return action.disabled_reason == ""), "funded techs of the current age are enabled")
 	GameManager.research_started.connect(func(player_id: int, building: Node2D, research_id: String, duration: float) -> void: _events.append("started:%d:%s:%s:%s" % [player_id, research_id, building == _smith(), duration]))
 	GameManager.research_completed.connect(func(player_id: int, research_id: String) -> void: _events.append("completed:%d:%s" % [player_id, research_id]))
 	check(smith.perform_context_action(1, "research:forging") == "Select your building" and not GameManager.has_research(1, "forging") and not GameManager.has_research(0, "forging"), "another player cannot use the building")
@@ -195,10 +195,13 @@ func _check_context_actions() -> void:
 	check(smith.perform_context_action(0, "research:forging") == "Research unavailable" and ResourceManager.get_resource(0, "food") == 1900, "a completed tech cannot be bought twice")
 	var forging: Dictionary = smith.get_context_actions(0)[0]
 	check(forging.id == "research:iron_casting" and forging.reason == "age_required" and forging.done == false, "a finished tech hands its card to its follow-up")
-	GameManager.complete_research(0, "fletching")
-	forging = smith.get_context_actions(0)[2]
-	check(forging.id == "research:fletching" and forging.done == true and forging.reason == "already_researched", "completed tech is reported done")
-	GameManager.researched_upgrades[0].erase("fletching")
+	GameManager.complete_research(0, "chain_mail")
+	GameManager.complete_research(0, "scale_mail")
+	forging = smith.get_context_actions(0)[1]
+	check(forging.id == "research:chain_mail" and forging.done == true and forging.reason == "already_researched", "completed tech is reported done")
+	for id: String in ["scale_mail", "chain_mail"]:
+		GameManager.researched_upgrades[0].erase(id)
+	GameManager.player_modifiers[0].erase("armor")
 	check(smith.perform_context_action(0, "bogus:thing") == "Action unavailable" and smith.perform_context_action(0, "research:nope") == "Research unavailable", "unknown actions are rejected")
 	# The building's own bar on the real Main.
 	var deck: ControlDeck = main.hud.deck
@@ -312,17 +315,19 @@ func _check_network() -> void:
 	# Generic building_action: the online route of a card, validated on the authority.
 	ResourceManager.initialize_player(0, {"food": 1000, "wood": 1000, "gold": 1000})
 	ResourceManager.initialize_player(1, {"food": 1000, "wood": 1000, "gold": 1000})
-	var tc_id: int = NetworkSession.entity_id(main._player_town_center)
-	var action: Dictionary = {"command": "building_action", "target": tc_id, "action": "research:wheelbarrow"}
-	check(server.execute_command(1, action) == "Select your building" and not GameManager.has_research(0, "wheelbarrow") and not GameManager.has_research(1, "wheelbarrow"), "authority rejects another player's building")
+	var camp: BuildingBase = main._spawn_building(BuildingData.BuildingType.RESOURCE_CAMP, 0, main.game_map.map_generator.get_expansion_pocket_centers()[1])
+	camp.complete_instantly()
+	server._register_server_entities()
+	var action: Dictionary = {"command": "building_action", "target": NetworkSession.entity_id(camp), "action": "research:tools"}
+	check(server.execute_command(1, action) == "Select your building" and not GameManager.has_research(0, "tools") and not GameManager.has_research(1, "tools"), "authority rejects another player's building")
 	check(server.execute_command(0, {"command": "building_action", "target": smith_id, "action": 5}) == "Invalid order" and server.execute_command(0, {"command": "building_action", "target": smith_id}) == "Invalid order", "authority rejects a malformed action id")
-	check(server.execute_command(0, {"command": "building_action", "target": smith_id, "action": "research:nope"}) == "Research unavailable" and server.execute_command(0, {"command": "building_action", "target": smith_id, "action": "bogus"}) == "Action unavailable" and server.execute_command(0, {"command": "building_action", "target": NetworkSession.entity_id(main._player_units[0][0]), "action": "research:wheelbarrow"}) == "Select your building", "authority rejects unknown actions and non-building targets")
+	check(server.execute_command(0, {"command": "building_action", "target": smith_id, "action": "research:nope"}) == "Research unavailable" and server.execute_command(0, {"command": "building_action", "target": smith_id, "action": "bogus"}) == "Action unavailable" and server.execute_command(0, {"command": "building_action", "target": NetworkSession.entity_id(main._player_units[0][0]), "action": "research:tools"}) == "Select your building", "authority rejects unknown actions and non-building targets")
 	check(ResourceManager.get_all_resources(0) == {"food": 1000, "wood": 1000, "gold": 1000} and ResourceManager.get_all_resources(1) == {"food": 1000, "wood": 1000, "gold": 1000}, "rejected building actions spend nothing")
-	check(server.execute_command(0, action) == "" and not GameManager.has_research(0, "wheelbarrow") and ResourceManager.get_all_resources(0) == {"food": 825, "wood": 950, "gold": 1000}, "authority starts Wheelbarrow through building_action at its exact cost")
+	check(server.execute_command(0, action) == "" and not GameManager.has_research(0, "tools") and ResourceManager.get_all_resources(0) == {"food": 800, "wood": 900, "gold": 1000}, "authority starts Tools through building_action at its exact cost")
 	main._advance_production_queues(35.5)
-	check(GameManager.has_research(0, "wheelbarrow"), "the timed research completes on the authority")
-	check(is_equal_approx(GameManager.get_modifier(0, "carry"), 0.35) and is_equal_approx(GameManager.get_modifier(0, "villager_speed"), 0.1) and GameManager.get_modifier(0, "gather_all") == 0.0, "its effect lands in the registry")
-	check(server.execute_command(0, action) == "Research unavailable" and ResourceManager.get_resource(0, "food") == 825, "authority refuses a repeat purchase")
+	check(GameManager.has_research(0, "tools"), "the timed research completes on the authority")
+	check(is_equal_approx(GameManager.get_modifier(0, "carry"), 0.25) and is_equal_approx(GameManager.get_modifier(0, "gather_wood"), 0.25) and GameManager.get_modifier(0, "gather_all") == 0.0, "its effect lands in the registry")
+	check(server.execute_command(0, action) == "Research unavailable" and ResourceManager.get_resource(0, "food") == 800, "authority refuses a repeat purchase")
 	# Snapshot sections.
 	main.ext.register_snapshot("probe", func(slot: int) -> Dictionary: return {"slot": slot, "n": 3}, func(section: Variant) -> void: _consumed.append(section))
 	main.ext.register_snapshot("probe_empty", func(_slot: int) -> Variant: return null)

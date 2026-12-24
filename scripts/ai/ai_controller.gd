@@ -1874,7 +1874,7 @@ func _try_train_from_building(building_type: int, unit_type: int) -> bool:
 		var unlock_wood: int = int(BuildingData.get_building_cost(role_unlock, player_id).get("wood", 0))
 		if int(cost.get("wood", 0)) > 0 and ResourceManager.get_resource(player_id, "wood") - int(cost.get("wood", 0)) < unlock_wood:
 			return false
-	if ResourceManager.can_afford(player_id, cost) or _try_timber_for_recruit(building, cost):
+	if ResourceManager.can_afford(player_id, cost):
 		ai_wants_to_train.emit(building, unit_type)
 		return true
 	return false
@@ -1887,27 +1887,6 @@ func _saves_wood_for_camp(spend: int) -> bool:
 		return false
 	var left: int = ResourceManager.get_resource(player_id, "wood") - spend
 	return left < int(BuildingData.get_building_cost(BuildingData.BuildingType.RESOURCE_CAMP, player_id)["wood"]) and _get_expansion_camp_anchor() != Vector2i(-1, -1)
-
-
-func _try_timber_for_recruit(building: Node, cost: Dictionary) -> bool:
-	# Idle gold feeds an idle line when one lot pays the whole shortfall.
-	# Keep the existing age, siege and replacement reserves.
-	if _is_under_pressure or _saving_for_age_up or _timed_age_up_reserve_active:
-		return false
-	var wood := ResourceManager.get_resource(player_id, "wood")
-	if wood >= mini(20, int(cost.wood)) or wood + ResourceManager.TIMBER_WOOD < int(cost.wood):
-		return false
-	if ResourceManager.get_resource(player_id, "food") < int(cost.food):
-		return false
-	var gold_left := ResourceManager.get_resource(player_id, "gold") - ResourceManager.TIMBER_GOLD_COST - int(cost.gold)
-	if gold_left < maxi(200, _get_gold_bank_target()) or _needs_compact_worker_recovery():
-		return false
-	if not building is BuildingBase:
-		return false
-	var queue: ProductionQueue = building.get_production_queue()
-	if queue == null or not queue.queue.is_empty():
-		return false
-	return ResourceManager.try_buy_timber(player_id).is_empty()
 
 
 # ═════════════════════════════════════════════════════════════════════════

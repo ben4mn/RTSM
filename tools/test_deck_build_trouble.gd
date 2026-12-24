@@ -72,7 +72,7 @@ func _undo_down_to_nothing() -> void:
 	_bank(1000)
 	var before: int = _count()
 	var work: Array = own_villagers().map(func(worker: Villager) -> Variant: return worker.gather_target)
-	for id: StringName in [&"build:house", &"build:barracks", &"build:farm", &"build:smithy"]:
+	for id: StringName in [&"build:house", &"build:barracks", &"build:farm", &"build:range"]:
 		tap(id)
 	expect(_count() == before + 4, "four taps made %d sites" % (_count() - before))
 	for turn: int in 4:

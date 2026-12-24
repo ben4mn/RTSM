@@ -17,14 +17,18 @@ const ICON_DIR: String = "res://assets/ui/icons/"
 ## Age-up is research `age_<target>` in a Town Center slot. Costs stay in
 ## SkirmishData.get_age_up_cost; these are the timed parts.
 const AGE_RESEARCH_PREFIX: String = "age_"
-## The age that is reached with a plan, and the plans it offers (Plans). An age
-## bought without one gets the default. The id of the running research carries
-## the plan: "age_2_raiders".
-const PLAN_AGE: int = 2
-const AGE_PLANS: Dictionary = {PLAN_AGE: ["raiders", "settlers"]}
-const DEFAULT_PLAN: String = "settlers"
-## Riders who come at once with Raiders, room in town or not.
-const PLAN_RIDERS: int = 2
+## The plans each age offers (Plans). An age bought without one gets the
+## default. The id of the running research carries the plan: "age_2_raiders".
+const AGE_PLANS: Dictionary = {2: ["raiders", "settlers"], 3: ["besiegers", "guardians"]}
+const DEFAULT_PLANS: Dictionary = {2: "settlers", 3: "besiegers"}
+## Who comes at once with a plan, room in town or not.
+const PLAN_MEN: Dictionary = {
+	"raiders": {"kind": UnitData.UnitType.CAVALRY, "count": 2},
+	"besiegers": {"kind": UnitData.UnitType.SIEGE, "count": 1},
+	"guardians": {"kind": UnitData.UnitType.INFANTRY, "count": 3},
+}
+## SkirmishData.GUARDIANS_HOLD_SECONDS as it is read.
+const GUARDIANS_CLOCK: String = "2:00"
 const PLAN_PREFIX: String = "plan_"
 ## Registry: 1.0 once a player has had two Town Centers.
 const SECOND_TOWN_KEY: String = "second_town"
@@ -38,19 +42,16 @@ const AGE_UP_REQUIREMENTS: Dictionary = {
 
 ## Everything that can be bought. What is not in here is in no list and no count.
 const RESEARCH_DEFS: Array[Dictionary] = [
-	# --- Town Center ---
-	{"id": "wheelbarrow", "name": "Wheelbarrow", "short": "Barrow", "desc": "Carry +35%, walk +10%", "cost": {"food": 175, "wood": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 2, "icon": ICON_DIR + "tech_cart.svg", "effects": {"carry": 0.35, "villager_speed": 0.10}},
 	# --- Resource Camp ---
-	{"id": "double_bit_axe", "name": "Double-Bit Axe", "short": "Axe", "desc": "+20% wood", "cost": {"food": 100, "wood": 50}, "time": 20.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_axe.svg", "effects": {"gather_wood": 0.20}},
-	{"id": "gold_panning", "name": "Gold Panning", "short": "Panning", "desc": "+20% gold", "cost": {"food": 100, "wood": 75}, "time": 20.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_pan.svg", "effects": {"gather_gold": 0.20}},
+	{"id": "tools", "name": "Tools", "short": "Tools", "desc": "+25% wood, gold and load", "cost": {"food": 200, "wood": 100}, "time": 25.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_axe.svg", "effects": {"gather_wood": 0.25, "gather_gold": 0.25, "carry": 0.25}},
 	{"id": "horse_collar", "name": "Horse Collar", "short": "Collar", "desc": "Farms +20%", "cost": {"food": 75, "wood": 75}, "time": 20.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_collar.svg", "effects": {"gather_food_farm": 0.20}},
 	# --- Blacksmith ---
 	{"id": "forging", "name": "Forging", "short": "Forging", "desc": "+1 Attack", "cost": {"food": 100, "gold": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 2, "icon": ICON_DIR + "tech_sword.svg", "effects": {"attack": 1.0}},
-	{"id": "iron_casting", "name": "Iron Casting", "short": "Iron Cast", "desc": "+1 Attack", "cost": {"food": 200, "gold": 120}, "time": 35.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 3, "requires": "forging", "icon": ICON_DIR + "tech_sword2.svg", "effects": {"attack": 1.0}},
+	{"id": "iron_casting", "name": "Iron Casting", "short": "Iron Cast", "desc": "+1 Attack", "cost": {"food": 200, "gold": 120}, "time": 35.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 3, "requires": "forging", "icon": ICON_DIR + "tech_sword2.svg", "effects": {"attack": 1.0, "range_ranged": 1.0}},
 	{"id": "scale_mail", "name": "Scale Mail", "short": "Mail", "desc": "+1 Armor", "cost": {"food": 100, "gold": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 2, "icon": ICON_DIR + "tech_shield.svg", "effects": {"armor": 1.0}},
 	{"id": "chain_mail", "name": "Chain Mail", "short": "Chain", "desc": "+1 Armor", "cost": {"food": 200, "gold": 120}, "time": 35.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 3, "requires": "scale_mail", "icon": ICON_DIR + "tech_shield2.svg", "effects": {"armor": 1.0}},
-	{"id": "fletching", "name": "Fletching", "short": "Fletching", "desc": "+1 Range", "cost": {"food": 100, "gold": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 2, "icon": ICON_DIR + "tech_arrow.svg", "effects": {"range_ranged": 1.0}},
-	{"id": "stone_keep", "name": "Stone Keep", "short": "Keep", "desc": "Tough towers", "cost": {"wood": 150, "gold": 100}, "time": 30.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 3, "icon": ICON_DIR + "tech_keep.svg", "effects": {"tower_hp": 300.0, "tower_damage": 3.0}},
+	# --- Watch Tower ---
+	{"id": "stone_keep", "name": "Stone Keep", "short": "Keep", "desc": "Tough towers", "cost": {"wood": 150, "gold": 100}, "time": 30.0, "building_type": BuildingData.BuildingType.WATCH_TOWER, "age_required": 3, "icon": ICON_DIR + "tech_keep.svg", "effects": {"tower_hp": 300.0, "tower_damage": 3.0}},
 	# --- Unit lines (same UnitType, higher tier) ---
 	{"id": "man_at_arms", "name": "Man-at-Arms", "short": "Man-at-Arms", "desc": "Stronger infantry", "cost": {"food": 200, "gold": 100}, "time": 25.0, "building_type": BuildingData.BuildingType.BARRACKS, "age_required": 2, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.INFANTRY, "tier": 2}},
 	{"id": "champion", "name": "Champion", "short": "Champion", "desc": "Elite infantry", "cost": {"food": 300, "gold": 150}, "time": 35.0, "building_type": BuildingData.BuildingType.BARRACKS, "age_required": 3, "requires": "man_at_arms", "icon": ICON_DIR + "tier3.svg", "tier": {"unit_type": UnitData.UnitType.INFANTRY, "tier": 3}},
@@ -66,15 +67,21 @@ const RESEARCH_DEFS: Array[Dictionary] = [
 	{"id": "yam", "name": "Yam", "short": "Yam", "desc": "Riders +10% speed, Pillage x2", "cost": {"food": 150, "gold": 100}, "time": 25.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 2, "civilization": CivilizationData.Civilization.SUNSTRIDE_CLANS, "icon": ICON_DIR + "tech_yam.svg", "effects": {"speed_mult_3": 0.10, "speed_mult_4": 0.10, "civ_pillage": 1.0}},
 ]
 
-## Come with the second age and are never bought. "line" is what they do.
+## Come with the second and the third age and are never bought. "line" is what they do.
 const PLAN_DEFS: Array[Dictionary] = [
-	{"id": "plan_raiders", "name": "Raiders", "short": "%d Riders, triple loot" % PLAN_RIDERS, "line": "%d Riders join you. Slain villagers and burnt houses pay triple." % PLAN_RIDERS, "effects": {"raid_loot": 2.0}},
+	{"id": "plan_raiders", "name": "Raiders", "short": "2 Riders, triple loot", "line": "2 Riders join you. Slain villagers and burnt houses pay triple.", "effects": {"raid_loot": 2.0}},
 	{"id": "plan_settlers", "name": "Settlers", "short": "2nd Town half price", "line": "Your second Town Center costs half.", "effects": {}},
+	{"id": "plan_besiegers", "name": "Besiegers", "short": "1 Siege, half price", "line": "A Siege engine joins you. Siege and its Workshop cost half.", "effects": {}},
+	{"id": "plan_guardians", "name": "Guardians", "short": "3 Warriors, Site in " + GUARDIANS_CLOCK, "line": "3 Warriors join you. You win by holding the Sacred Site for %s." % GUARDIANS_CLOCK, "effects": {}},
 ]
 
 ## No longer for sale. Saves may hold them finished or in work.
 const OLD_RESEARCH_DEFS: Array[Dictionary] = [
 	{"id": "loom", "name": "Loom", "desc": "+10 Villager HP", "cost": {"gold": 50}, "time": 15.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 1, "icon": ICON_DIR + "tech_loom.svg", "effects": {"villager_hp": 10.0}},
+	{"id": "wheelbarrow", "name": "Wheelbarrow", "short": "Barrow", "desc": "Carry +35%, walk +10%", "cost": {"food": 175, "wood": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 2, "icon": ICON_DIR + "tech_cart.svg", "effects": {"carry": 0.35, "villager_speed": 0.10}},
+	{"id": "double_bit_axe", "name": "Double-Bit Axe", "short": "Axe", "desc": "+20% wood", "cost": {"food": 100, "wood": 50}, "time": 20.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_axe.svg", "effects": {"gather_wood": 0.20}},
+	{"id": "gold_panning", "name": "Gold Panning", "short": "Panning", "desc": "+20% gold", "cost": {"food": 100, "wood": 75}, "time": 20.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_pan.svg", "effects": {"gather_gold": 0.20}},
+	{"id": "fletching", "name": "Fletching", "short": "Fletching", "desc": "+1 Range", "cost": {"food": 100, "gold": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 2, "icon": ICON_DIR + "tech_arrow.svg", "effects": {"range_ranged": 1.0}},
 	{"id": "hand_cart", "name": "Hand Cart", "short": "Hand Cart", "desc": "+15% all gathering", "cost": {"food": 300, "wood": 200}, "time": 45.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 3, "requires": "wheelbarrow", "icon": ICON_DIR + "tech_cart2.svg", "effects": {"gather_all": 0.15}},
 ]
 
@@ -84,7 +91,7 @@ const FREE_VILLAGER_HEALTH: float = 10.0
 ## Unique technologies sit in the same list; an AI skips other kingdoms' rows.
 ## Order an AI works through its own idle buildings (economy and unit lines,
 ## then the Blacksmith). Unknown ids are skipped.
-const AI_PRIORITY: Array[String] = ["double_bit_axe", "wheelbarrow", "man_at_arms", "knight", "crossbowman", "horse_collar", "forging", "gold_panning", "scale_mail", "yam", "fletching", "chivalry", "yeomen", "champion", "iron_casting", "chain_mail", "stone_keep"]
+const AI_PRIORITY: Array[String] = ["tools", "man_at_arms", "knight", "crossbowman", "horse_collar", "forging", "scale_mail", "yam", "chivalry", "yeomen", "champion", "iron_casting", "chain_mail", "stone_keep"]
 ## The subset an Easy AI may research.
 const AI_EASY_IDS: Array[String] = ["man_at_arms", "champion", "crossbowman", "knight"]
 ## A better kind of soldier pays only for a long line: Medium and Hard buy it
@@ -94,6 +101,7 @@ const AI_LINE_WORTH_UPGRADING: int = 10
 ## [words, the effects whose numbers they need, in order]. The first line that
 ## fits an effect says it; one with two effects needs both.
 const EFFECT_LINES: Array[Array] = [
+	["Villagers cut wood %d%% faster, mine gold %d%% faster and carry %d%% more.", "gather_wood", "gather_gold", "carry"],
 	["Villagers carry %d%% more and walk %d%% faster.", "carry", "villager_speed"],
 	["Villagers chop wood %d%% faster.", "gather_wood"],
 	["Villagers mine gold %d%% faster.", "gather_gold"],
@@ -194,6 +202,11 @@ static func get_successor_id(research_id: String) -> String:
 
 static func age_research_id(target_age: int, plan: String = "") -> String:
 	return AGE_RESEARCH_PREFIX + str(target_age) + ("" if plan.is_empty() else "_" + plan)
+
+
+## The plan of an age that is reached without one, or "".
+static func default_plan(age: int) -> String:
+	return DEFAULT_PLANS.get(age, "")
 
 
 ## "age_2", "age_3", "age_2_raiders"; a plan the age does not offer is none.

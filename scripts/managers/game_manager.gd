@@ -404,8 +404,9 @@ func set_state(new_state: GameState) -> void:
 	get_tree().paused = new_state == GameState.PAUSED and not _is_online_client()
 
 
-func advance_age(player_id: int, plan: String = TechData.DEFAULT_PLAN) -> bool:
-	## Completion primitive; normal player requests use the paid transaction.
+func advance_age(player_id: int, plan: String = "") -> bool:
+	## Completion primitive; normal player requests use the paid transaction. An
+	## age reached without a plan of its own gets the default.
 	if current_state != GameState.PLAYING or not players.has(player_id):
 		return false
 
@@ -416,7 +417,9 @@ func advance_age(player_id: int, plan: String = TechData.DEFAULT_PLAN) -> bool:
 		return false
 
 	player["age"] += 1
-	var planned: bool = player["age"] == TechData.PLAN_AGE
+	if plan not in TechData.AGE_PLANS.get(player["age"], []):
+		plan = TechData.default_plan(player["age"])
+	var planned: bool = not plan.is_empty()
 	if planned:
 		_apply_research(player_id, TechData.PLAN_PREFIX + plan)
 	age_advanced.emit(player_id, player["age"])
@@ -430,6 +433,16 @@ func pays_half_for_town(player_id: int) -> bool:
 	if not has_research(player_id, "plan_settlers") or get_modifier(player_id, TechData.SECOND_TOWN_KEY) > 0.0:
 		return false
 	return get_player_buildings(player_id).filter(func(building: Node2D) -> bool: return building.building_type == BuildingData.BuildingType.TOWN_CENTER).size() == 1
+
+
+func pays_half(player_id: int, building_type: int) -> bool:
+	## What a plan makes cheaper to build.
+	match building_type:
+		BuildingData.BuildingType.TOWN_CENTER:
+			return pays_half_for_town(player_id)
+		BuildingData.BuildingType.SIEGE_WORKSHOP:
+			return has_research(player_id, "plan_besiegers")
+	return false
 
 
 func try_advance_age(player_id: int) -> bool:
@@ -992,8 +1005,7 @@ func complete_building_research(building: Node2D) -> void:
 	building.call("clear_research")
 	if TechData.is_age_research(research_id):
 		if get_player_age(player_id) == TechData.age_research_target(research_id) - 1:
-			var plan: String = TechData.age_research_plan(research_id)
-			advance_age(player_id, plan if plan != "" else TechData.DEFAULT_PLAN)
+			advance_age(player_id, TechData.age_research_plan(research_id))
 		return
 	_finish_research(player_id, research_id)
 

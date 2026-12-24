@@ -22,10 +22,13 @@ static func problems(main: Node, age: int) -> Array[String]:
 		wrong.append("the clock shows %s, not %s" % [deck.card(&"field:pause").caption, clock])
 	deck.open_bar(&"upgrades")
 	main.deck_orders.refresh()
-	var next: DeckCard = deck.card(&"upgrades:age")
-	var pays: DeckCard = deck.card(&"upgrades:age:settlers") if age + 1 == TechData.PLAN_AGE else next
-	if next.caption != DeckWords.AGES[age + 1] or pays.cost != GameManager.get_age_up_cost(0, age + 1):
-		wrong.append("the next age shows %s for %s" % [next.caption, next.cost])
+	var bar: UpgradesBar = deck.panel(&"upgrades")
+	var heading: UpgradesBar.Heading = bar._heading
+	if GameManager.is_age_requirement_met(0, age + 1):
+		if heading._title != DeckWords.AGES[age + 1] or heading._cost != GameManager.get_age_up_cost(0, age + 1):
+			wrong.append("the next age shows %s for %s" % [heading._title, heading._cost])
+	elif heading._title != "":
+		wrong.append("%s can be chosen before its building stands" % DeckWords.AGES[age + 1])
 	deck.open_bar(&"build")
 	main.deck_orders.refresh()
 	var early: bool = deck.card(&"build:range").note == DeckWords.AGES[2]

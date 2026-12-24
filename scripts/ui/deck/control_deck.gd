@@ -488,7 +488,7 @@ func _show_line() -> void:
 	var place: Rect2 = geometry["line"] if bar_name == &"" else _bars[bar_name].line_rect
 	_line.visible = not lesson.visible and not text.is_empty()
 	if lesson.visible:
-		lesson.tell(text, place, geometry["bar"])
+		lesson.tell(text, place if bar_name == &"" else _bars[bar_name].lesson_rect, geometry["bar"])
 	# A long sentence gets smaller before it is cut. The plate is as wide as it is.
 	var room: float = place.size.x - LINE_PADDING * 2.0
 	var text_size: int = clampi(floori(LINE_TEXT * room / maxf(1.0, _width_of(text, LINE_TEXT))), LINE_TEXT_MIN, LINE_TEXT)
