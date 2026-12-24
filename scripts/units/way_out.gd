@@ -26,6 +26,18 @@ const LOOK: float = 72.0
 const ARROW_ROOM: float = 28.0
 ## Under arrows already the shortest way out counts most, the way there a little.
 const GOAL_SHARE: float = 0.25
+## So many men look for their way in one frame. The others walk on and look in
+## the next ones, so that an order to a whole army costs no frame its time.
+const LOOKS_PER_FRAME: int = 6
+
+# What everybody asks in the same frame is worked out once.
+static var _frame: int = -1
+static var _map: int = 0
+static var _asked: Dictionary[int, bool] = {}      # who wanted to look
+static var _known: Dictionary[int, Array] = {}     # owner -> what shoots at him
+static var _threats: Dictionary[int, Array] = {}   # owner -> (x, y, room) of the enemies he sees, in tiles
+static var _rings: Dictionary[Vector3, Array] = {} # (x, y, reach) -> the tiles in it
+static var _edges: Dictionary[Array, Array] = {}   # shooters -> the tiles just outside their arrows
 
 
 ## True while he stands and hits back.
@@ -38,17 +50,45 @@ static func step(unit: UnitBase, delta: float) -> bool:
 			if enemy != null:
 				unit._strike(enemy)
 		return true
-	if unit._simulation_elapsed_seconds >= unit._way_look_at:
-		unit._way_look_at = unit._simulation_elapsed_seconds + LOOK_SECONDS
-		_go_around(unit)
+	if (unit._way_begins or unit._simulation_elapsed_seconds >= unit._way_look_at) and _has_turn(unit):
+		if unit._way_begins:
+			unit._way_begins = false
+			_leave_arrows(unit)
+		else:
+			unit._way_look_at = unit._simulation_elapsed_seconds + LOOK_SECONDS
+			_go_around(unit)
 	return false
 
 
-## The first look, when the order has just been given.
+## The order has just been given: his first look is for what shoots.
 static func begin(unit: UnitBase) -> void:
 	unit._shooters.clear()
-	if not unit._navigation_map_typed:
+	unit._way_begins = true
+
+
+static func _has_turn(unit: UnitBase) -> bool:
+	var id: int = unit.get_instance_id()
+	# He asks again: the match has gone on, be it within one frame.
+	_ask(unit._get_navigation_map(), _asked.has(id))
+	_asked[id] = true
+	return _asked.size() <= LOOKS_PER_FRAME
+
+
+## Forgets what an earlier frame, or another match, has asked.
+static func _ask(map: Node2D, again: bool = false) -> void:
+	var frame: int = Engine.get_process_frames()
+	if frame == _frame and map.get_instance_id() == _map and not again:
 		return
+	_frame = frame
+	_map = map.get_instance_id()
+	_asked.clear()
+	_known.clear()
+	_threats.clear()
+	_rings.clear()
+	_edges.clear()
+
+
+static func _leave_arrows(unit: UnitBase) -> void:
 	var map: Node2D = unit._get_navigation_map()
 	# Whoever is sent under their arrows goes there.
 	unit._shooters = known_shooters(map, unit.player_owner).filter(func(shooter: Vector3) -> bool:
@@ -72,7 +112,11 @@ static func begin(unit: UnitBase) -> void:
 
 ## What shoots at `owner`, as far as he has seen it: (x, y, reach) in the world.
 static func known_shooters(map: Node2D, owner: int) -> Array[Vector3]:
+	_ask(map)
 	var found: Array[Vector3] = []
+	if _known.has(owner):
+		found.assign(_known[owner])
+		return found
 	for node: Node in map.get_tree().get_nodes_in_group("buildings"):
 		var building := node as BuildingBase
 		if building != null and building.player_owner != owner and UnitBattleSense.shoots(building) and map.is_entity_visible_to_player(building, owner):
@@ -83,6 +127,7 @@ static func known_shooters(map: Node2D, owner: int) -> Array[Vector3]:
 			if int(record.owner) != 0 and int(record.state) == BuildingBase.State.ACTIVE and int(stats.get("attack_damage", 0)) > 0 \
 					and not found.any(func(shooter: Vector3) -> bool: return Vector2(shooter.x, shooter.y).distance_to(Vector2(record.x, record.y)) < 1.0):
 				found.append(Vector3(record.x, record.y, MapData.range_tiles_to_world(float(stats["attack_range"]))))
+	_known[owner] = found.duplicate()
 	return found
 
 
@@ -91,12 +136,28 @@ static func known_shooters(map: Node2D, owner: int) -> Array[Vector3]:
 static func _under_arrows(map: Node2D, shooters: Array[Vector3], from: Vector2) -> Array[Vector2i]:
 	var tiles: Array[Vector2i] = []
 	for shooter: Vector3 in shooters:
-		var place := Vector2(shooter.x, shooter.y)
-		var reach: float = minf(shooter.z + ARROW_ROOM, from.distance_to(place) - 1.0)
-		for tile: Vector2i in _tiles_around(map, place, reach):
-			if map.tile_to_world(tile).distance_to(place) < reach:
-				tiles.append(tile)
+		var reach: float = minf(shooter.z + ARROW_ROOM, from.distance_to(Vector2(shooter.x, shooter.y)) - 1.0)
+		tiles.append_array(_ring(map, Vector3(shooter.x, shooter.y, reach)))
 	return tiles
+
+
+static func _ring(map: Node2D, circle: Vector3) -> Array:
+	_ask(map)
+	if not _rings.has(circle):
+		var place := Vector2(circle.x, circle.y)
+		_rings[circle] = _tiles_around(map, place, circle.z).filter(func(tile: Vector2i) -> bool: return map.tile_to_world(tile).distance_to(place) < circle.z)
+	return _rings[circle]
+
+
+## The walkable tiles around `over` where nothing of `shooters` hits.
+static func _edge(map: Node2D, shooters: Array[Vector3], over: Vector3) -> Array:
+	_ask(map)
+	var key: Array = [over, shooters.duplicate()]
+	if not _edges.has(key):
+		_edges[key] = _tiles_around(map, Vector2(over.x, over.y), over.z + 2.0 * ARROW_ROOM).filter(func(tile: Vector2i) -> bool:
+			var place: Vector2 = map.tile_to_world(tile)
+			return map.is_tile_walkable(tile) and shooters.all(func(shooter: Vector3) -> bool: return place.distance_to(Vector2(shooter.x, shooter.y)) >= shooter.z + ARROW_ROOM))
+	return _edges[key]
 
 
 static func _tiles_around(map: Node2D, place: Vector2, reach: float) -> Array[Vector2i]:
@@ -117,10 +178,9 @@ static func _way_from_under(unit: UnitBase, map: Node2D, from: Vector2i, goal: V
 		return []
 	var best := Vector2i.MAX
 	var least: float = INF
-	for tile: Vector2i in _tiles_around(map, Vector2(over[0].x, over[0].y), over[0].z + 2.0 * ARROW_ROOM):
+	for tile: Vector2i in _edge(map, unit._shooters, over[0]):
 		var way: float = Vector2(tile).distance_to(from) + GOAL_SHARE * Vector2(tile).distance_to(goal)
-		if way < least and map.is_tile_walkable(tile) and unit._shooters.all(func(shooter: Vector3) -> bool:
-				return map.tile_to_world(tile).distance_to(Vector2(shooter.x, shooter.y)) >= shooter.z + ARROW_ROOM):
+		if way < least:
 			least = way
 			best = tile
 	return [] if best == Vector2i.MAX else map.pathfinding.get_tile_path(from, best)
@@ -201,14 +261,23 @@ static func _take(unit: UnitBase, map: Node2D, route: Array[Vector2i]) -> void:
 static func _circles(unit: UnitBase, map: Node2D, from: Vector2i) -> Array[Vector3]:
 	var circles: Array[Vector3] = []
 	var goal: Vector2i = map.world_to_tile(unit.move_target)
-	for enemy: UnitBase in map.get_visible_enemy_units_for_player(unit.player_owner):
-		if not is_instance_valid(enemy) or not Marching.is_threat(enemy, unit.player_owner):
-			continue
-		var at := Vector2(map.world_to_tile(enemy.global_position))
-		var clear: float = CLEAR_TILES_RANGED if enemy.is_ranged else CLEAR_TILES
-		if at.distance_to(goal) >= clear:
-			circles.append(Vector3(at.x, at.y, minf(clear, at.distance_to(from))))
+	for threat: Vector3 in _known_threats(map, unit.player_owner):
+		var at := Vector2(threat.x, threat.y)
+		if at.distance_to(goal) >= threat.z:
+			circles.append(Vector3(at.x, at.y, minf(threat.z, at.distance_to(from))))
 	return circles
+
+
+static func _known_threats(map: Node2D, owner: int) -> Array:
+	_ask(map)
+	if not _threats.has(owner):
+		var found: Array = []
+		for enemy: UnitBase in map.get_visible_enemy_units_for_player(owner):
+			if is_instance_valid(enemy) and Marching.is_threat(enemy, owner):
+				var at: Vector2i = map.world_to_tile(enemy.global_position)
+				found.append(Vector3(at.x, at.y, CLEAR_TILES_RANGED if enemy.is_ranged else CLEAR_TILES))
+		_threats[owner] = found
+	return _threats[owner]
 
 
 static func _is_inside(tile: Vector2i, circles: Array[Vector3]) -> bool:

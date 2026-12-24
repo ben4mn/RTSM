@@ -141,6 +141,7 @@ var _ran_here: bool = false
 var _cornered: bool = false
 var _held_seconds: float = 0.0
 var _way_look_at: float = 0.0
+var _way_begins: bool = false       # He has not looked yet for what shoots on his way (WayOut).
 var _shooters: Array[Vector3] = []  # What shoots near his way as he runs (WayOut.begin).
 ## Marching: when he looks round next, and from when on he may march.
 var _march_look_at: float = 0.0
@@ -1269,6 +1270,7 @@ func _before_new_command() -> void:
 	_cornered = false
 	_held_seconds = 0.0
 	_way_look_at = 0.0
+	_way_begins = false
 	detach_attack_march()
 	_release_wall_place()
 	if not _preserve_order_intent:
