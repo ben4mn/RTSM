@@ -69,7 +69,13 @@ const WIND_SWAY: Dictionary = {
 	"food": Vector2(1.6, 0.66),
 }
 
+## What stays of a tree while men fight behind it, and how fast it goes.
+const SEE_THROUGH_ALPHA: float = 0.3
+const SEE_THROUGH_SECONDS: float = 0.18
+
 var _sprite: Sprite2D = null
+var _see_through: bool = false
+var _see_through_tween: Tween = null
 
 
 ## Bumped whenever a deposit enters the tree, so per-frame visibility passes
@@ -136,6 +142,22 @@ func is_sprite_body_hit(world_position: Vector2) -> bool:
 	# A tree's canopy sits well above its ground anchor. Only opaque artwork
 	# counts, so transparent texture padding does not swallow nearby targets.
 	return resource_type == "wood" and _sprite != null and _sprite.is_pixel_opaque(_sprite.to_local(world_position))
+
+
+## Men who fight or are picked stand behind it: it fades so that they can be
+## seen (UnitOcclusionOverlay decides). Presentation only.
+func set_see_through(on: bool) -> void:
+	if on == _see_through or _sprite == null:
+		return
+	_see_through = on
+	if _see_through_tween != null:
+		_see_through_tween.kill()
+	_see_through_tween = create_tween()
+	_see_through_tween.tween_property(_sprite, "modulate:a", SEE_THROUGH_ALPHA if on else 1.0, SEE_THROUGH_SECONDS)
+
+
+func is_see_through() -> bool:
+	return _see_through
 
 
 func _assign_group() -> void:

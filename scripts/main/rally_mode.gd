@@ -6,6 +6,7 @@ extends RefCounted
 
 enum Mode { TOWN, ARMY, HERE }
 
+const MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
 const SECTION := "meet"
 const SAVED_NAMES: Array[String] = ["town", "army", "here"]
 const SOLDIERS: Array[int] = [UnitData.UnitType.INFANTRY, UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY, UnitData.UnitType.SIEGE]
@@ -82,7 +83,7 @@ func send(unit: UnitBase, producer: BuildingBase) -> bool:
 			or producer.has_custom_rally_point() or not producer.rally_orders.is_empty():
 		return false
 	var place: Vector2 = place_now(unit)
-	return place.is_finite() and _send_to(unit, place)
+	return place.is_finite() and join(unit, place)
 
 
 ## Where a soldier born now goes; Vector2.INF without a town or an army.
@@ -160,7 +161,7 @@ func is_army_running_home() -> bool:
 	var army: Array[UnitBase] = army_group()
 	var running: int = 0
 	for unit: UnitBase in army:
-		if not unit.is_resting and unit.current_state == UnitBase.State.MOVING and not unit.attack_move and _is_home(unit.move_target):
+		if not unit.is_resting and unit.current_state == UnitBase.State.MOVING and not unit.attack_move and is_home(unit.move_target):
 			running += 1
 	return running * 2 > army.size()
 
@@ -200,15 +201,19 @@ func hide_flag() -> void:
 		_flag.hide()
 
 
-func _send_to(unit: UnitBase, place: Vector2) -> bool:
+## On his way to the meeting place, on which he follows it when it moves.
+func join(unit: UnitBase, place: Vector2) -> bool:
 	if not _main._issue_production_rally(unit, place):
 		return false
 	_joining[unit.get_instance_id()] = {"unit": weakref(unit), "order": unit.get_command_generation(), "place": place}
 	return true
 
 
-## Still under the order that sent him, and not there yet.
+## Still under the order that sent him, and not there yet, or waiting at home to
+## leave with others.
 func _is_joining(unit: UnitBase) -> bool:
+	if _main.new_soldiers != null and _main.new_soldiers.is_waiting(unit):
+		return true
 	var trip: Dictionary = _joining.get(unit.get_instance_id(), {})
 	return not trip.is_empty() and trip["order"] == unit.get_command_generation() and unit.current_state != UnitBase.State.IDLE
 
@@ -219,6 +224,7 @@ func _follow_up() -> void:
 	if _joining.is_empty():
 		return
 	var place: Vector2 = place_now()
+	var turned: Array[Dictionary] = []
 	for id: int in _joining.keys():
 		var trip: Dictionary = _joining[id]
 		var unit: UnitBase = trip["unit"].get_ref() as UnitBase
@@ -230,8 +236,13 @@ func _follow_up() -> void:
 		if unit.current_state == UnitBase.State.IDLE:
 			_joining.erase(id)
 			walks = mode == Mode.ARMY
-		if walks and place.is_finite() and target.distance_to(place) > MOVED_ON and not _send_to(unit, place):
-			_joining.erase(id)
+		if walks and place.is_finite() and target.distance_to(place) > MOVED_ON:
+			if join(unit, place):
+				turned.append({"unit": unit})
+			else:
+				_joining.erase(id)
+	# They left together and turn together.
+	MARCH.attach_group(turned)
 
 
 func _tell_buildings(now: int) -> void:
@@ -248,7 +259,7 @@ func _tell_buildings(now: int) -> void:
 		_main._set_production_rally(building, _main.game_map.world_to_tile(_clear_near(place)), false)
 
 
-func _is_home(place: Vector2) -> bool:
+func is_home(place: Vector2) -> bool:
 	for entry: Variant in _main._player_buildings[0]:
 		if is_instance_valid(entry) and entry is BuildingBase and entry.building_type == BuildingData.BuildingType.TOWN_CENTER \
 				and entry.state == BuildingBase.State.ACTIVE and Garrison.footprint_center(entry).distance_to(place) <= HOME_REACH:

@@ -70,6 +70,18 @@ func _run() -> void:
 		overlay.call("_process", 0.11)
 		_expect(_echo_visible(unit), "building overlap " + str(civilization))
 		await _shot("civ%d-building" % civilization)
+		# Picked, or in a fight, he is seen through the wall; then it closes again.
+		unit.is_selected = true
+		overlay.call("_process", 0.11)
+		_expect(tc.is_see_through() and not _echo_visible(unit), "a picked man behind a building shows himself " + str(civilization))
+		unit.is_selected = false
+		for step: int in 12: overlay.call("_process", 0.11)
+		_expect(not tc.is_see_through() and _echo_visible(unit), "nobody needs it any more and it stays see-through " + str(civilization))
+		unit.current_state = UnitBase.State.ATTACKING
+		overlay.call("_process", 0.11)
+		_expect(tc.is_see_through(), "a fight behind a building stays hidden " + str(civilization))
+		unit.current_state = UnitBase.State.IDLE
+		for step: int in 12: overlay.call("_process", 0.11)
 		var tree: Node2D
 		var distance: float = INF
 		for resource: Node2D in map.resource_nodes.values():
@@ -85,6 +97,13 @@ func _run() -> void:
 		overlay.call("_process", 0.11)
 		_expect(_echo_visible(unit), "tree overlap " + str(civilization))
 		await _shot("civ%d-tree" % civilization)
+		# In a fight he is seen through the leaves; then they close again.
+		unit.current_state = UnitBase.State.ATTACKING
+		overlay.call("_process", 0.11)
+		_expect(tree.is_see_through() and not _echo_visible(unit), "a fight behind a tree stays hidden " + str(civilization))
+		unit.current_state = UnitBase.State.IDLE
+		for step: int in 12: overlay.call("_process", 0.11)
+		_expect(not tree.is_see_through() and _echo_visible(unit), "nobody needs it any more and the tree stays see-through " + str(civilization))
 		var center: Vector2 = map.tile_to_world(Vector2i(36, 36))
 		unit.position = center
 		GameManager.grant_population_cap(1, 94001, 40)

@@ -134,6 +134,13 @@ var _told_to_run: bool = false
 var _post: Vector2 = Vector2.INF
 ## He ran to his post. Then he follows nobody far from it.
 var _ran_here: bool = false
+## Running, and held by enemies so that he stands and hits back (WayOut).
+var _cornered: bool = false
+var _held_seconds: float = 0.0
+var _way_look_at: float = 0.0
+## Marching: when he looks round next, and from when on he may march.
+var _march_look_at: float = 0.0
+var _march_from: float = 0.0
 ## Sent home to heal and left out of everything until then. `Resting` sets it
 ## for the player on this device, `UnitBattleSense.run` on a match server.
 var is_resting: bool = false:
@@ -875,6 +882,8 @@ func _process_idle(_delta: float) -> void:
 
 
 func _process_moving(delta: float) -> void:
+	if _told_to_run and WayOut.step(self, delta):
+		return
 	var navigation_result: int = _navigate_toward(
 		move_target,
 		NAVIGATION_POINT_TOLERANCE,
@@ -1201,6 +1210,9 @@ func _before_new_command() -> void:
 	elif not _preserve_order_intent:
 		_garrison_target = null
 	_command_generation += 1
+	_cornered = false
+	_held_seconds = 0.0
+	_way_look_at = 0.0
 	detach_attack_march()
 	_release_wall_place()
 	if not _preserve_order_intent:
@@ -1301,13 +1313,14 @@ func get_command_generation() -> int:
 
 
 func get_movement_speed() -> float:
+	var pace: float = speed * Marching.factor(self)
 	# Whoever was sent together walks together; everything else keeps its speed.
 	if _attack_march != null and current_state == State.MOVING:
 		var cap: float = float(_attack_march.call("get_speed_cap", self))
 		if cap > 0.0:
-			return minf(speed, cap)
+			return minf(pace, cap)
 		_attack_march = null
-	return speed * UnitAbilities.CHARGE_SPEED if current_state == State.ATTACKING and UnitAbilities.is_charging(self) else speed
+	return speed * UnitAbilities.CHARGE_SPEED if current_state == State.ATTACKING and UnitAbilities.is_charging(self) else pace
 
 
 func _process_attacking(delta: float) -> void:
@@ -1692,7 +1705,7 @@ func _consider_nearby_threat() -> void:
 
 ## Told to run, still on the way, and getting away from this enemy.
 func is_running_from(enemy: UnitBase) -> bool:
-	return _told_to_run and current_state == State.MOVING and (move_target - global_position).dot(global_position - enemy.global_position) > 0.0
+	return _told_to_run and not _cornered and current_state == State.MOVING and (move_target - global_position).dot(global_position - enemy.global_position) > 0.0
 
 
 func _should_abandon_auto_chase(target: Node2D, delta: float) -> bool:
@@ -1790,7 +1803,7 @@ func _advance_attack_windup(delta: float) -> void:
 		return
 	var target: Variant = _attack_windup_target
 	var building_target: bool = _attack_windup_building
-	if current_state != State.ATTACKING or not (_is_valid_building_target(target) if building_target else _is_valid_target(target)):
+	if (current_state != State.ATTACKING and not _cornered) or not (_is_valid_building_target(target) if building_target else _is_valid_target(target)):
 		_cancel_attack_windup()
 		return
 	_end_attack_windup()

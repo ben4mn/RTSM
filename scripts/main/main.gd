@@ -22,6 +22,7 @@ var ext: RefCounted = MATCH_EXTENSIONS.new()
 var deck_orders: DeckOrders = null
 ## Where new soldiers go ("Meet" in the Train bar).
 var rally_mode: RallyMode
+var new_soldiers: NewSoldiers
 var hire: Hire
 var raid_loot: RaidLoot
 const PLAN_HABITS := preload("res://scripts/ai/plan_habits.gd")
@@ -1264,6 +1265,8 @@ func _count_trained(unit: UnitBase) -> void:
 
 
 func _send_to_rally(unit: UnitBase, producer: BuildingBase) -> void:
+	if new_soldiers.hold(unit, producer):
+		return
 	if deck_orders == null or not rally_mode.send(unit, producer):
 		_issue_production_rally(unit, producer.rally_point, producer)
 
@@ -2369,6 +2372,7 @@ func _register_match_extensions() -> void:
 		_fight_report = FIGHT_REPORT.install(self)
 	_heroes = preload("res://scripts/main/heroes.gd").install(self)
 	RallyMode.install(self)
+	NewSoldiers.install(self)
 	TouchEconomy.install(self)  # H: back to work, housing warning, TC idle mark, farm ring
 	ScoutRides.install(self)
 	preload("res://scripts/ai/rival_state.gd").install(self)
@@ -2904,6 +2908,7 @@ func _process(delta: float) -> void:
 	if not NetworkSession.is_client():
 		_advance_production_queues(delta)
 		hire.advance(delta)
+		new_soldiers.advance()
 		_process_ai_construction_recovery(delta)
 	if PerfProbe.on: _pp = PerfProbe.add(&"main.production", _pp)
 	# F3: sight follows the units' fixed simulation step (they move only when

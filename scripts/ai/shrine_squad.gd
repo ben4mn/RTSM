@@ -19,7 +19,7 @@ const SIGHT: float = 320.0
 const FIRST_PAIR_UNTIL: float = 110.0
 const RETRY_SECONDS: float = 30.0
 const OUTMATCHED_RATIO: float = 1.6
-const MARCH_SPEED: float = 55.0
+const MARCH_SPEED: float = 77.0
 ## The rival's shrine pays them: taking it is worth this much of the way.
 const FOE_SHARE: float = 0.6
 const AT_SHRINE: float = 40.0

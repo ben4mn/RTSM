@@ -135,6 +135,10 @@ func _test_lost_army() -> void:
 	var recruit: UnitBase = await _born(barracks, U.INFANTRY)
 	if recruit == null:
 		return
+	# Nobody else comes: he goes alone after twelve seconds.
+	expect(main.new_soldiers.is_waiting(recruit), "he does not wait for others")
+	GameManager.game_time += NewSoldiers.WAIT_SECONDS
+	await wait(0.6)
 	expect(recruit.move_target.distance_to(army[0].global_position) < 400.0, "the recruit does not run to the army")
 	# It moves on: he follows.
 	var ahead: Vector2 = _open_place(FAR + Vector2(-100, 600))
@@ -147,6 +151,43 @@ func _test_lost_army() -> void:
 	await wait(0.8)
 	expect(meet.mode == RallyMode.Mode.TOWN, "the army is dead and Meet still says %s" % deck.card(&"train:meet").note)
 	expect(recruit.move_target.distance_to(tc.global_position) < RallyMode.HOME_REACH + 200.0, "the recruit walks on alone")
+	await _test_waiting_at_home(barracks)
+
+
+## What ends the waiting: an army that is near, and a hand. Enemies at home are
+## fought by those who wait. A save keeps them waiting.
+func _test_waiting_at_home(barracks: BuildingBase) -> void:
+	var meet: RallyMode = main.rally_mode
+	var soldiers: NewSoldiers = main.new_soldiers
+	var army: Array[Node2D] = []
+	for index: int in 3:
+		army.append(_spawn(U.INFANTRY, _open_place(FAR) + Vector2(index * 30, 0)))
+	await frames(3)
+	meet.mode = RallyMode.Mode.ARMY
+	var man: UnitBase = await _born(barracks, U.INFANTRY)
+	expect(soldiers.is_waiting(man), "he does not wait")
+	var saved: Dictionary = bytes_to_var(var_to_bytes(SAVE.new().capture(main)))
+	expect(str(saved["ext"]).contains("new_soldiers") and (saved["ext"]["new_soldiers"]["rows"] as Array).size() == 1, "the save forgets who waits")
+	var raider: UnitBase = main._spawn_unit(U.INFANTRY, 1, man.global_position + Vector2(230, 0))
+	raider.damage = 1.0
+	man.command_stop()
+	var again: UnitBase = await _born(barracks, U.INFANTRY)
+	expect(not soldiers.is_waiting(man) and soldiers.is_waiting(again), "a man who got an order still waits")
+	GameManager.game_time += NewSoldiers.WAIT_SECONDS
+	await wait(3.0)
+	expect(again.current_state == UnitBase.State.ATTACKING or again.attack_move, "he leaves or stands while enemies are at home: %d" % again.current_state)
+	expect(again.move_target.distance_to(army[0].global_position) > 400.0, "he walks out through the enemies at home")
+	main._player_units[1].erase(raider)
+	raider.free()
+	for unit: Node2D in army:
+		unit.global_position = barracks.global_position + Vector2(150, 100)
+	await wait(0.6)
+	var third: UnitBase = await _born(barracks, U.INFANTRY)
+	expect(not soldiers.is_waiting(third), "he waits though the army stands beside him")
+	for unit: Node2D in army:
+		(unit as UnitBase).take_damage(100000.0)
+	await wait(0.8)
+	meet.mode = RallyMode.Mode.TOWN
 
 
 ## The flag can also be dropped on the minimap; on another card it changes nothing.

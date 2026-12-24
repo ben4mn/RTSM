@@ -332,7 +332,7 @@ func _play_flank(mine: Array[UnitBase], foes: Array[UnitBase]) -> void:
 		var side: Vector2 = (_mean(foes) - _mean(mine)).orthogonal().normalized()
 		_order_ground(riders, _mean(foes) + side * 170.0, false)
 	elif _memory.phase == "ride":
-		if _mean(riders).distance_to(_mean(bows)) < 150.0 or _clock - _memory.at > 8.0:
+		if _mean(riders).distance_to(_mean(bows)) < 190.0 or _clock - _memory.at > 8.0:
 			_memory.phase = "strike"
 	else:
 		_keep_target(H, riders, bows)
