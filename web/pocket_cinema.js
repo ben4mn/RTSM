@@ -18,8 +18,8 @@
 		'Hold Train, tap with the other thumb.',
 		'Tap the ground twice: they go and you let go.',
 		'Pull up on a place or an enemy: that comes next.',
-		'Pick your Scout and tap the dark: he rides there.',
-		'Tap Food, Wood or Gold: one more villager goes there.',
+		'Tap the dark: your Scout rides there.',
+		'Tap a tree or gold: villagers with nothing to do go there.',
 		'Tap Save hurt in a fight: the wounded run home and heal.',
 		'Warriors stop Riders, Riders catch Archers, Archers stop Warriors.'
 	];
