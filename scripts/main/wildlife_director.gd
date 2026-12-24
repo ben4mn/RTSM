@@ -598,8 +598,7 @@ func _present_claim(sheep: WildlifeNode, previous_owner: int, new_owner: int) ->
 	var focus: Vector2 = sheep.global_position
 	var jump := func() -> void:
 		if is_instance_valid(game_map):
-			game_map.note_camera_interaction()
-			game_map.camera.position = game_map.get_clamped_camera_focus(focus)
+			main._on_minimap_clicked(focus)
 	if new_owner == 0:
 		var text: String = "Sheep found" if previous_owner < 0 else "Sheep stolen from your rival"
 		var leader: UnitBase = sheep.get_leader()

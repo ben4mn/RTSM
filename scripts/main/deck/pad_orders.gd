@@ -1,16 +1,15 @@
 class_name PadOrders
 extends DeckHandler
-## X, and the eye that shows the town or the army.
+## X, and See town.
 
-## The button turns round after a tap; a double tap must not go there and back.
+## The view changes under the thumb; a double tap must not go on to the next town.
 const LOOK_GUARD_MSEC := 400
 
 var look := LookRules.new()
-var _goal: String = ""
 
 
 func ready() -> void:
-	look.setup(main)
+	look.setup(main, deck)
 	main.home_attacked.connect(look.note_attack)
 
 
@@ -22,12 +21,8 @@ func handle(id: StringName, args: Dictionary) -> void:
 			orders.back()
 		&"pad:look":
 			deck.card(&"pad:look").ignore_presses(LOOK_GUARD_MSEC)
-			look.go()
-
-
-func prepare() -> void:
-	_goal = look.goal()["kind"]
-
-
-func add_to_snapshot(snapshot: Dictionary) -> void:
-	snapshot["look"] = _goal
+			var town: BuildingBase = look.town_to_show()
+			if town == null:
+				deck.say("No town left.")
+			else:
+				look.show(town.global_position)

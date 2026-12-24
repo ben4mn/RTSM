@@ -1,7 +1,7 @@
 class_name LookRules
 extends RefCounted
-## Where the eye button leads: to what needs you, else to the town, or to the
-## army while the town is in view. The view then goes along with a marching army.
+## Where the view goes when a button leads somewhere: which town, which of the
+## picked, and how a place comes to stand in the free part of the screen.
 ## It moves the camera and nothing else.
 
 ## How long after a hit a town still counts as attacked.
@@ -10,116 +10,90 @@ const HIT_SECONDS := 10.0
 const TOWN_TILES := FieldOrders.TOWN_TILES
 ## A group of soldiers fits into two by two of these squares.
 const GROUP_CELL := 240.0
-## Soldiers who fight this near to each other are in one fight.
-const SAME_FIGHT_TILES := 10.0
-## A place this close to the edge of the screen is not yet seen well.
-const EDGE := Vector2(70, 56)
+## Soldiers this near to where the view goes are the ones it goes along with.
+const SAME_GROUP_TILES := 10.0
+## A place this close to the edge of the free part is not yet seen well.
+const EDGE := 16.0
 
 var main: Node2D
+var deck: ControlDeck
 ## Town Center instance id -> when something near it was last hit.
 var _hit_at: Dictionary[int, float] = {}
 
 
-func setup(for_main: Node2D) -> void:
+func setup(for_main: Node2D, for_deck: ControlDeck) -> void:
 	main = for_main
+	deck = for_deck
 
 
-## {"kind": "town" | "army" | "", "place": Vector2}. "" while there is nothing
-## else to see. First an attacked town, a fight and the soldiers in your hand,
-## each while you do not see it. Then the town, then the largest group.
-func goal() -> Dictionary:
+## The town See town leads to: an attacked one you do not see, else the next one
+## while you look at a town, else the capital. Null without any.
+func town_to_show() -> BuildingBase:
 	var towns: Array[BuildingBase] = towns()
+	if towns.is_empty():
+		return null
 	var attacked: BuildingBase = _attacked_out_of_view(towns)
 	if attacked != null:
-		return {"kind": "town", "place": attacked.global_position}
-	var soldiers: Dictionary = _soldiers()
-	var fight: Vector2 = _fight_out_of_view(soldiers["fighting"])
-	if fight.is_finite():
-		return {"kind": "army", "place": fight}
-	if not soldiers["picked"].is_empty() and not soldiers["picked"].any(_is_watched):
-		return {"kind": "army", "place": _thickest(soldiers["picked"])}
-	var hidden: Array[BuildingBase] = towns.filter(func(town: BuildingBase) -> bool: return not is_seen(town.global_position))
-	if not towns.is_empty() and hidden.size() == towns.size():
-		return {"kind": "town", "place": towns[0].global_position}
-	if not soldiers["all"].is_empty():
-		var army: Vector2 = _thickest(soldiers["all"])
-		if not is_seen(army):
-			return {"kind": "army", "place": army}
-	if not hidden.is_empty():
-		return {"kind": "town", "place": hidden[0].global_position}
-	return {"kind": "", "place": Vector2.ZERO}
+		return attacked
+	var looked_at: int = -1
+	for index: int in towns.size():
+		if is_seen(towns[index].global_position) and (looked_at < 0 or _from_focus(towns[index]) < _from_focus(towns[looked_at])):
+			looked_at = index
+	return towns[(looked_at + 1) % towns.size()]
 
 
-func go() -> void:
-	var target: Dictionary = goal()
-	if target["kind"] != "":
-		show(target["place"])
-	if target["kind"] == "army":
-		main.game_map.follow(_soldiers()["all"].filter(func(unit: UnitBase) -> bool:
-			return FieldOrders.tiles_between(unit.global_position, target["place"]) <= SAME_FIGHT_TILES))
+func _from_focus(town: BuildingBase) -> float:
+	return town.global_position.distance_squared_to(focus())
 
 
+## To the picked soldiers, and along with them.
+func show_soldiers(units: Array[UnitBase]) -> void:
+	if units.is_empty():
+		return
+	var place: Vector2 = _thickest(units)
+	show(place)
+	go_along(units.filter(func(unit: UnitBase) -> bool: return FieldOrders.tiles_between(unit.global_position, place) <= SAME_GROUP_TILES))
+
+
+func go_along(units: Array[UnitBase]) -> void:
+	main.game_map.follow(units, _aside())
+
+
+## Every jump of the view goes through here: `place` comes to stand in the
+## middle of what the buttons leave free.
 func show(place: Vector2) -> void:
 	var map: Node2D = main.game_map
 	map.note_camera_interaction()
-	map.camera.position = place
+	map.camera.position = place - _aside()
 	map._clamp_camera()
 	map.camera.reset_smoothing()
 
 
+## The place in the middle of the free part now.
+func focus() -> Vector2:
+	return main.game_map.camera.position + _aside()
+
+
+## From the middle of the screen to the middle of the free part, in the world.
+func _aside() -> Vector2:
+	return (free_part().get_center() - main.get_viewport().get_visible_rect().get_center()) / main.game_map.camera.zoom.x
+
+
+## What lies between the pads, below the notices and above the line, on the
+## screen. The left pad counts while it is empty too.
+func free_part() -> Rect2:
+	var geo: Dictionary = deck.geometry
+	if geo.is_empty():
+		return main.get_viewport().get_visible_rect()
+	var left: float = (geo["squad"] as Rect2).end.x
+	var right: float = minf((geo["pad"] as Rect2).position.x, (geo["minimap"] as Rect2).position.x)
+	var top: float = (geo["notices"] as Rect2).end.y
+	var line: Rect2 = geo["line"] if deck.bar_name == &"" else (deck.panel(deck.bar_name) as DeckBar).line_rect
+	return Rect2(left, top, right - left, maxf(1.0, line.position.y - top))
+
+
 func is_seen(place: Vector2) -> bool:
-	var viewport: Viewport = main.get_viewport()
-	return viewport.get_visible_rect().grow_individual(-EDGE.x, -EDGE.y, -EDGE.x, -EDGE.y).has_point(viewport.get_canvas_transform() * place)
-
-
-## Where your soldiers fight, else the picked ones, else the largest group.
-## Vector2.INF without any.
-func army_place() -> Vector2:
-	var soldiers: Dictionary = _soldiers()
-	for group: String in ["fighting", "picked", "all"]:
-		if not soldiers[group].is_empty():
-			return _thickest(soldiers[group])
-	return Vector2.INF
-
-
-## {"all", "fighting", "picked"}, each an Array[UnitBase].
-func _soldiers() -> Dictionary:
-	var in_hand: Dictionary = {}
-	for unit: Node2D in main.game_map.selection_mgr.selected:
-		in_hand[unit] = true
-	var fighting: Array[UnitBase] = []
-	var picked: Array[UnitBase] = []
-	var all: Array[UnitBase] = []
-	for entry: Variant in main._player_units[0]:
-		if main._is_live_owned_fighter(entry):
-			all.append(entry)
-			if entry.current_state == UnitBase.State.ATTACKING:
-				fighting.append(entry)
-			if in_hand.has(entry):
-				picked.append(entry)
-	return {"all": all, "fighting": fighting, "picked": picked}
-
-
-## You see him, or the place you just sent him to.
-func _is_watched(unit: UnitBase) -> bool:
-	return _is_on_screen(unit) or unit.current_state == UnitBase.State.MOVING and is_seen(unit.move_target)
-
-
-func _is_on_screen(unit: UnitBase) -> bool:
-	var viewport: Viewport = main.get_viewport()
-	return viewport.get_visible_rect().has_point(viewport.get_canvas_transform() * unit.get_visual_position())
-
-
-## Vector2.INF without one. The far end of a fight you watch is no other fight.
-func _fight_out_of_view(fighting: Array[UnitBase]) -> Vector2:
-	var hidden: Array[UnitBase] = fighting.filter(func(unit: UnitBase) -> bool: return not _is_on_screen(unit))
-	if hidden.is_empty():
-		return Vector2.INF
-	var place: Vector2 = _thickest(hidden)
-	if hidden.size() < fighting.size() and fighting.any(func(unit: UnitBase) -> bool:
-			return FieldOrders.tiles_between(unit.global_position, place) <= SAME_FIGHT_TILES and _is_on_screen(unit)):
-		return Vector2.INF
-	return place
+	return free_part().grow(-EDGE).has_point(main.get_viewport().get_canvas_transform() * place)
 
 
 func note_attack(place: Vector2) -> void:

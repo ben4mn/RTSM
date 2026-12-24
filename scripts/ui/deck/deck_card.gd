@@ -790,8 +790,14 @@ func _draw_pad(ink: Color, art: Color, light: bool) -> void:
 	if not beside.is_empty():
 		var number: bool = not badge.is_empty()
 		picture.size.x = field.size.x * 0.56
-		_draw_text(beside, Rect2(picture.end.x, field.position.y, field.end.x - picture.end.x, field.size.y),
-			LACK if badge_warn and not light else ink, 19 if number else TEXT_MIN)
+		var room := Rect2(picture.end.x, field.position.y, field.end.x - picture.end.x, field.size.y)
+		var parts: PackedStringArray = beside.split("/") if number else PackedStringArray()
+		if parts.size() == 2:
+			# "6/20": the 6 large, what it is out of below it.
+			room = room.grow_individual(0, 0, 0, -11)
+			_draw_text("/" + parts[1], Rect2(room.position.x, room.end.y - 3, room.size.x, 14), ink, TEXT_MIN)
+			beside = parts[0]
+		_draw_text(beside, room, LACK if badge_warn and not light else ink, 19 if number else TEXT_MIN)
 	var filled: float = _fill if is_held() else 0.0
 	var circled: bool = ring >= 0.0 or hold == Hold.CONFIRM or filled > 0.0
 	if circled:

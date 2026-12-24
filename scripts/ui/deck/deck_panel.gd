@@ -8,10 +8,13 @@ extends Control
 signal order(id: StringName, args: Dictionary)
 
 const TOUCH_MARGIN := 6.0
+## Below what stands at the top edge of the screen the ground begins at once.
+const MARGIN_BELOW_TOP := 2.0
 
 var cards: Dictionary[StringName, DeckCard] = {}
 ## The host, set before `build()`. For `deck.say()` and `deck.bar_name` only.
 var deck: ControlDeck
+var margin_below: float = TOUCH_MARGIN
 
 
 func _init() -> void:
@@ -24,7 +27,7 @@ func _gui_input(_event: InputEvent) -> void:
 
 func _has_point(point: Vector2) -> bool:
 	for card: DeckCard in cards.values():
-		if card.visible and card.mouse_filter != MOUSE_FILTER_IGNORE and Rect2(card.position, card.size).grow(TOUCH_MARGIN).has_point(point):
+		if card.visible and card.mouse_filter != MOUSE_FILTER_IGNORE and _touched(Rect2(card.position, card.size)).has_point(point):
 			return true
 	return false
 
@@ -100,5 +103,9 @@ func get_bounds() -> Array[Rect2]:
 	if is_visible_in_tree():
 		for card: DeckCard in cards.values():
 			if card.visible and card.mouse_filter != MOUSE_FILTER_IGNORE:
-				bounds.append(card.get_global_rect().grow(TOUCH_MARGIN))
+				bounds.append(_touched(card.get_global_rect()))
 	return bounds
+
+
+func _touched(card: Rect2) -> Rect2:
+	return card.grow_individual(TOUCH_MARGIN, TOUCH_MARGIN, TOUCH_MARGIN, margin_below)

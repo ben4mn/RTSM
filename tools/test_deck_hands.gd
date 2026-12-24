@@ -36,33 +36,32 @@ func run_cases() -> void:
 func _pull_on_the_men() -> void:
 	var men: Array[Node2D] = [place(T.INFANTRY, 0, _field), place(T.INFANTRY, 0, _field + Vector2(90, 0)), place(T.ARCHER, 0, _field + Vector2(45, 80))]
 	await _ready_with(men)
-	# On one of them, and between them where nobody stands.
-	for spot: Vector2 in [men[0].get_visual_position(), _field + Vector2(38, 10)]:
-		_stop(men)
-		touch(0, screen_of(spot), true)
-		move(0, screen_of(spot), screen_of(spot) + DOWN)
-		expect(_marks().plate_shown() == "Run home", "the plate says '%s'" % _marks().plate_shown())
-		touch(0, screen_of(spot) + DOWN, false)
-		expect(men.all(_runs_home), "from %s they run to %s" % [spot - _field, men[0].move_target])
-		expect(line().begins_with("3 run home."), "the line says '%s'" % line())
-		await wait(0.35)
-	# Beside them it is still that place.
+	# On one of them.
+	var spot: Vector2 = men[0].get_visual_position()
+	touch(0, screen_of(spot), true)
+	move(0, screen_of(spot), screen_of(spot) + DOWN)
+	expect(_marks().plate_shown() == "Fall back", "the plate says '%s'" % _marks().plate_shown())
+	touch(0, screen_of(spot) + DOWN, false)
+	expect(men.all(_falls_back), "they run to %s" % men[0].move_target)
+	expect(line().begins_with("3 fall back."), "the line says '%s'" % line())
+	await wait(0.35)
+	# Between them, where nobody stands, it is that place.
 	_stop(men)
 	await _ready_with(men)
-	var beside: Vector2 = _field + Vector2(-150, 40)
+	var beside: Vector2 = _field + Vector2(42, 14)
 	pull(screen_of(beside), DOWN)
-	expect(men.all(func(unit: UnitBase) -> bool: return _runs(unit) and unit.move_target.distance_to(beside) < 150.0), "free ground: they run to %s" % men[0].move_target)
+	expect(men.all(func(unit: UnitBase) -> bool: return _runs(unit) and unit.move_target.distance_to(beside) < 100.0), "free ground: they run to %s" % men[0].move_target)
 	# On the enemy they fight.
 	_stop(men)
 	var foe: UnitBase = _dummy(_field + Vector2(-50, -60))
 	await _ready_with(men)
 	pull(screen_of(foe.get_visual_position()), DOWN)
-	expect(men.all(_runs_home), "a pull down on the enemy sends them to %s" % men[0].move_target)
+	expect(men.all(_falls_back), "a pull down on the enemy sends them to %s" % men[0].move_target)
 	# Up on the men stays "there next".
 	_stop(men)
 	await wait(0.35)
 	pull(screen_of(men[1].get_visual_position()), Vector2(2, -50))
-	expect(not men.any(_runs_home), "a pull up runs home")
+	expect(not men.any(_runs), "a pull up falls back")
 	remove(men + ([foe] as Array[Node2D]))
 
 
@@ -77,10 +76,10 @@ func _pull_on_a_button() -> void:
 			[&"army:infantry", Vector2(center(&"army:infantry").x + 4, height), 2]]:
 		_stop(men)
 		_sel.select_many(men)
-		await _stroke(case[0], case[1], 0.18, "Run home")
+		await _stroke(case[0], case[1], 0.18, "Fall back")
 		expect(deck.bar_name == &"", "%s: the button below opened a bar" % case[0])
-		expect(_sel.selected.size() == case[2] and _sel.selected.all(_runs_home), "%s: %d picked, %s" % [case[0], _sel.selected.size(), _sel.selected.map(func(unit: UnitBase) -> Vector2: return unit.move_target)])
-		expect(men.filter(_runs_home).size() == case[2], "%s: others run too" % case[0])
+		expect(_sel.selected.size() == case[2] and _sel.selected.all(_falls_back), "%s: %d picked, %s" % [case[0], _sel.selected.size(), _sel.selected.map(func(unit: UnitBase) -> Vector2: return unit.move_target)])
+		expect(men.filter(_falls_back).size() == case[2], "%s: others run too" % case[0])
 	# A slip, a slow stroke, one that comes back, one that leans too far: they are only picked.
 	for case: Array in [["a slip", Vector2(4, 20), 0.1], ["a slow stroke", Vector2(2, 50), 0.75], ["a slanted one", Vector2(50, 50), 0.1]]:
 		_stop(men)
@@ -289,12 +288,14 @@ func _save_hurt_only_saves() -> void:
 	await wait(0.9)
 	expect(meet.mode == RallyMode.Mode.ARMY and not line().begins_with("Your army runs home"), "Save hurt changes Meet: '%s'" % line())
 	expect(meet.place_now().distance_to(_field) < 200.0, "new soldiers go to the hurt men")
-	# The rest run too: that is the army.
+	# The rest fall back, step by step into the town: Meet stays.
 	tap(&"army:all")
 	await wait(0.1)
-	pull(screen_of(men[4].get_visual_position()), DOWN)
-	await wait(0.9)
-	expect(meet.mode == RallyMode.Mode.TOWN, "the army runs home and Meet stays there")
+	for step: int in 8:
+		pull(screen_of(men[4].get_visual_position()), DOWN)
+		await wait(0.5)
+	expect(_runs_home(men[4]), "again and again they do not reach the town: %s" % men[4].move_target)
+	expect(meet.mode == RallyMode.Mode.ARMY, "falling back changed Meet")
 	remove(men)
 	# Enemies are at home.
 	var hurt: UnitBase = place(T.INFANTRY, 0, _field)
@@ -385,6 +386,12 @@ func _marks() -> OrderMarks:
 
 func _runs(unit: UnitBase) -> bool:
 	return unit.current_state == S.MOVING and not unit.attack_move
+
+
+## About ten tiles nearer to the town, not all the way.
+func _falls_back(unit: UnitBase) -> bool:
+	var nearer: float = FieldOrders.tiles_between(unit.global_position, tc.global_position) - FieldOrders.tiles_between(unit.move_target, tc.global_position)
+	return _runs(unit) and nearer > 4.0 and nearer < 15.0 and not _runs_home(unit)
 
 
 func _runs_home(unit: UnitBase) -> bool:

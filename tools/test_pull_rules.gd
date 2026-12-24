@@ -29,7 +29,8 @@ func _ready() -> void:
 		["a pull up that leans left", up, Vector2(400, 300), [[Vector2(-32, -62), 130]], 150],
 		["a pull up that curves", up, Vector2(400, 300), [[Vector2(-20, -30), 60], [Vector2(5, -70), 160]], 200],
 		["a pull down", down, Vector2(400, 300), [[Vector2(0, 40), 90], [Vector2(3, 90), 180]], 200],
-		["a long pull down", down, Vector2(400, 300), [[Vector2(10, 130), 260]], 280],
+		["a long pull down", down, Vector2(400, 300), [[Vector2(10, 104), 260]], 280],
+		["a short look down", look, Vector2(400, 300), [[Vector2(10, 118), 260]], 280],
 		["a slow start, then a pull", up, Vector2(400, 300), [[Vector2(1, -3), 200], [Vector2(3, -40), 330]], 380],
 		["a pull that comes back a little", up, Vector2(400, 300), [[Vector2(0, -70), 120], [Vector2(2, -55), 180]], 200],
 		# What it does not mean.

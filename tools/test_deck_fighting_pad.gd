@@ -1,5 +1,6 @@
 extends Node
-## The squad pad by itself, at three screens: places, touches, looks, reports.
+## The squad pad by itself, at three screens: places, touches, looks, reports,
+## and what stands there while nobody is picked.
 
 const SIZES: Array[Vector2] = [Vector2(633, 357), Vector2(740, 508), Vector2(844, 390)]
 const T := UnitData.UnitType
@@ -33,6 +34,17 @@ func _check_pad(deck: ControlDeck, at: String) -> void:
 	var pad: SquadPad = deck.panel(&"squad")
 	deck.refresh(_snapshot(0, {}))
 	_expect(not pad.visible and pad.get_bounds().is_empty(), "%s: the pad shows with nobody picked" % at)
+	# One kind and nobody picked: only Save hurt, and only for the hurt.
+	deck.refresh(_snapshot(0, {T.ARCHER: [2, 0, 2]}))
+	_expect(not pad.visible, "%s: one kind of soldiers already brings the pad" % at)
+	deck.refresh(_snapshot(0, {T.ARCHER: [2, 0, 2]}, 1))
+	_expect(pad.cards[&"army:hurt"].is_visible_in_tree() and not pad.cards[&"army:archer"].visible, "%s: Save hurt alone" % at)
+	deck.refresh(_snapshot(0, {T.ARCHER: [2, 0, 2]}))
+	_expect(pad.cards[&"army:hurt"].is_visible_in_tree() and pad.cards[&"army:hurt"].look == DeckCard.Look.GREY, "%s: Save hurt goes under the thumb" % at)
+	await _wait(2.1)
+	deck.refresh(_snapshot(0, {T.ARCHER: [2, 0, 2]}))
+	await _wait(0.25)
+	_expect(not pad.visible, "%s: Save hurt never goes" % at)
 	deck.refresh(_snapshot(5, {T.ARCHER: [2, 2, 2], T.INFANTRY: [3, 3, 3]}, 2))
 	_expect(pad.is_visible_in_tree(), "%s: the pad is missing" % at)
 	# Deaf while it appears, then it answers.
@@ -45,12 +57,13 @@ func _check_pad(deck: ControlDeck, at: String) -> void:
 	# Types one does not have leave their place to the map.
 	_expect(not pad.cards[&"army:siege"].visible and not deck.owns_point((deck.geometry["squad_siege"] as Rect2).get_center()), "%s: Siege covers the map" % at)
 	_expect(pad.cards[&"army:archer"].look == DeckCard.Look.PICKED and pad.cards[&"army:hurt"].badge == "2", "%s: looks" % at)
-	# A type that dies out stays as a grey tile that takes the touch and does nothing.
+	# A type that dies out stays as a grey tile that takes the touch and says why.
 	deck.refresh(_snapshot(3, {T.ARCHER: [0, 0, 0], T.INFANTRY: [3, 0, 3]}, 0))
 	var archers: DeckCard = pad.cards[&"army:archer"]
 	_heard.clear()
 	_press(deck, &"army:archer")
-	_expect(archers.visible and archers.inert and _heard.is_empty(), "%s: a dead type must stay, inert" % at)
+	_expect(archers.visible and archers.look == DeckCard.Look.GREY and archers.badge == "" and _heard.size() == 1, "%s: a dead type must stay and answer" % at)
+	_heard.clear()
 	# A bar may have turned red since the last refresh, so Save hurt still answers.
 	_press(deck, &"army:hurt")
 	_expect(_heard == [[&"army:hurt", &"tap"]] and pad.cards[&"army:hurt"].badge.is_empty(), "%s: Save hurt does not answer" % at)
@@ -78,11 +91,20 @@ func _check_pad(deck: ControlDeck, at: String) -> void:
 		state["army"]["charge"] = row[0]
 		deck.refresh(state)
 		_expect(riders.visible and is_equal_approx(riders.ring, row[1]) and riders.look != DeckCard.Look.GREY, "%s: Riders rested %s show a ring of %s" % [at, row[0], riders.ring])
-	# The pad lets go of its touches as soon as it leaves.
-	deck.refresh(_snapshot(0, {}))
-	_expect(not deck.owns_point((deck.geometry["squad_infantry"] as Rect2).get_center()), "%s: the leaving pad still takes touches" % at)
-	await _wait(0.25)
-	_expect(not pad.visible, "%s: the pad did not leave" % at)
+	# Two kinds were there: the types stay with nobody picked and with nobody left.
+	var none: Dictionary = _snapshot(0, {T.ARCHER: [6, 0, 2]})
+	deck.refresh(none)
+	await _wait(2.1)
+	deck.refresh(none)
+	_expect(pad.is_visible_in_tree() and pad.cards[&"army:archer"].visible and pad.cards[&"army:infantry"].visible and not pad.cards[&"army:hurt"].visible, "%s: the types went" % at)
+	_expect(pad.cards[&"army:archer"].badge == "2/6", "%s: 2 of 6 in view says %s" % [at, pad.cards[&"army:archer"].badge])
+	# With the eye it acts when the finger lifts, and says how many you hold.
+	var away: Dictionary = _snapshot(4, {T.ARCHER: [6, 4, 2]})
+	away["army"]["eye"] = &"army:archer"
+	deck.refresh(away)
+	_heard.clear()
+	_press(deck, &"army:archer")
+	_expect(_heard == [[&"army:archer", &"tap"]] and pad.cards[&"army:archer"].badge == "4/6", "%s: with the eye: %s, %s" % [at, _heard, pad.cards[&"army:archer"].badge])
 
 
 func _snapshot(fighters: int, types: Dictionary, hurt: int = 0) -> Dictionary:

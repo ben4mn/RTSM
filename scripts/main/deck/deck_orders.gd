@@ -93,7 +93,6 @@ func back() -> bool:
 ##              fighters, workers, types {UnitType: count}, node: the building or null}
 ##   fighting   you watch a fight of yours (FightReport): gold, news and the
 ##              banner of a new age wait
-##   look       "town", "army" or "": what the eye button would show
 ##   placing    a building is being placed by hand
 ##   online     this match is played over the network
 ##   kept       the cards whose tap waits for its price

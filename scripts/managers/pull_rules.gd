@@ -12,8 +12,8 @@ const STILL := 12.0
 ## A tap may slip this far, and a slow thumb is this slow.
 const SLIP := 22.0
 const SLIP_MSEC := 600
-## Longer than this is a look round. A thumb's own short stroke is 40 to 130.
-const LONGEST := 140.0
+## Longer than this is a look round. A thumb's own short stroke is 40 to 100.
+const LONGEST := 110.0
 ## From the moment it leaves its place until it lifts. A finger that rested
 ## first (it holds the ground) may take its time.
 const PULL_MSEC := 400
@@ -23,7 +23,7 @@ const SLANT := 0.6
 const KEPT := 0.7
 ## Strokes from the top and bottom edge belong to the phone.
 const EDGE := 40.0
-## A stroke down from a button: "those run home". Buttons lie at the bottom, so a
+## A stroke down from a button: "those fall back". Buttons lie at the bottom, so a
 ## stroke that ends at the edge of the screen may be shorter.
 const BUTTON_STROKE := 30.0
 const BUTTON_STROKE_AT_EDGE := 16.0
@@ -89,7 +89,7 @@ func why_not(msec: int, height: float, held: bool = false) -> String:
 	return ""
 
 
-## The finger landed on a button. True while lifting it means "run home".
+## The finger landed on a button. True while lifting it means "fall back".
 func is_pull_off_button(msec: int, height: float) -> bool:
 	var way: Vector2 = _at - from
 	var enough: float = BUTTON_STROKE_AT_EDGE if _at.y >= height - 2.0 else BUTTON_STROKE

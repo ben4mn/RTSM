@@ -12,7 +12,7 @@ const LOOK_MSEC := 1000
 ## How long an online order may stay unanswered before the next one goes out.
 const ANSWER_MSEC := 2000
 const GLOW_MSEC := 3000
-const RUNS_HOME := "Your army runs home. New soldiers meet in town."
+const RUNS_HOME := "Your army runs to town. New soldiers meet there."
 const STATE := TrainOffers.State
 
 var sightings := EnemySightings.new()

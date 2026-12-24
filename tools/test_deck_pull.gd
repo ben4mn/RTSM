@@ -182,7 +182,8 @@ func _test_enemies() -> void:
 	# Down on the enemy he is at grips with: nobody runs into him.
 	await wait(0.3)
 	pull(screen_of(foes[1].get_visual_position()), DOWN)
-	expect(_runs(man) and man.move_target.distance_to(tc.global_position) < 300.0, "a pull down on the enemy does not send him home but to %s" % man.move_target)
+	var nearer: float = FieldOrders.tiles_between(man.global_position, tc.global_position) - FieldOrders.tiles_between(man.move_target, tc.global_position)
+	expect(_runs(man) and nearer > 4.0, "a pull down on the enemy makes him run %.1f tiles nearer to the town" % nearer)
 	man.command_stop()
 	# The next enemy is gone when his turn comes: on to where he stood.
 	var stood: Vector2 = foes[1].global_position
