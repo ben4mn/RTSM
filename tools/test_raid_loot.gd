@@ -164,6 +164,7 @@ func _test_warning() -> void:
 		guards.append(spawn_at(U.INFANTRY, 0, free_tile(far + Vector2i(-2, -2), index)))
 		guards[index].process_mode = Node.PROCESS_MODE_DISABLED
 	await step(1.0)
+	main.deck_orders.refresh()
 	expect(_field()["bell"] == "" and _field()["raid"].is_empty(), "three guards against two riders: bell '%s', notice %s" % [_field()["bell"], _field()["raid"]])
 	kill(guards.pop_back())
 	await step(1.0)

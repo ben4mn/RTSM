@@ -380,7 +380,8 @@ func _check_pillage() -> void:
 	var house: BuildingBase = _building(BuildingData.BuildingType.HOUSE, 1)
 	var own_house: BuildingBase = _building(BuildingData.BuildingType.HOUSE, 0)
 	var per_hit: int = UnitAbilities.PILLAGE_GOLD_PER_BUILDING_HIT
-	var per_kill: int = UnitAbilities.PILLAGE_GOLD_PER_VILLAGER_KILL
+	# Every soldier is paid for a Villager; the Outrider's own gold comes on top.
+	var per_kill: int = UnitAbilities.PILLAGE_GOLD_PER_VILLAGER_KILL + RaidLoot.VILLAGER_GOLD
 	check(outrider._ability_kind == UnitAbilities.Kind.PILLAGE and outrider.speed == 110.0 and outrider.max_hp == float(UnitData.get_unit_stats(CAVALRY, 0).hp) and outrider.max_hp < float(UnitData.UNITS[CAVALRY].hp), "the Outrider is fast, light and pillages")
 	var gold: int = _gold(0)
 	var enemy_gold: int = _gold(1)
@@ -404,7 +405,7 @@ func _check_pillage() -> void:
 	check(_gold(0) == gold + per_kill, "soldiers carry no loot")
 	var enemy_villager: UnitBase = _unit(UnitData.UnitType.VILLAGER, 0, Vector2(100, 80))
 	Combat.resolve_unit_hit(chevalier, enemy_villager, 9999.0, 1.0)
-	check(_gold(1) == enemy_gold, "only Outriders pillage")
+	check(_gold(1) == enemy_gold + RaidLoot.VILLAGER_GOLD, "only Outriders pillage")
 	# Yam: Mongols only, Stable, Feudal Age.
 	var stable: BuildingBase = _building(BuildingData.BuildingType.STABLE, 0)
 	GameManager.players[0]["age"] = 2
@@ -417,7 +418,7 @@ func _check_pillage() -> void:
 	Combat.deal_damage_to_building(outrider, house)
 	var second_villager: UnitBase = _unit(UnitData.UnitType.VILLAGER, 1, Vector2(60, 110))
 	Combat.resolve_unit_hit(outrider, second_villager, 9999.0, 1.0)
-	check(_gold(0) == gold + per_hit * 2 + per_kill * 2, "Yam doubles Pillage (+%d)" % (_gold(0) - gold))
+	check(_gold(0) == gold + (per_hit + UnitAbilities.PILLAGE_GOLD_PER_VILLAGER_KILL) * 2 + RaidLoot.VILLAGER_GOLD, "Yam doubles Pillage (+%d)" % (_gold(0) - gold))
 	check(_card_line(CAVALRY, 0).contains("+%d gold" % (per_hit * 2)), "the card follows the research: " + _card_line(CAVALRY, 0))
 	await get_tree().process_frame
 	for unit: UnitBase in [outrider, scout, chevalier]:

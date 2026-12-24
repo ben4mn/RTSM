@@ -222,7 +222,7 @@ func _is_held() -> bool:
 	return is_instance_valid(site) and site.owning_player == 0 and site.capture_progress >= 1.0
 
 
-## Once, as the match begins. The guided start says it in its own first sentence.
+## Once, as the match begins. The guided start says it in its last sentence.
 func _tell_goal() -> void:
 	if _goal_told:
 		return
