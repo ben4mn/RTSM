@@ -96,11 +96,25 @@ func _run() -> void:
 		map.camera.force_update_scroll()
 		await get_tree().process_frame
 		overlay.call("_process", 0.11)
-		_expect(_echo_visible(unit), "other owner unit overlap " + str(civilization))
-		# Swap front/back to prove currently visible enemy units receive the same
-		# treatment, independent of selection, ownership and civilization.
-		front.position = center + Vector2(0, -4)
-		unit.position = center + Vector2(0, 8)
+		_expect(not _echo_visible(unit), "outlined behind another unit " + str(civilization))
+		# Gold, stone, bushes and sheep hide nobody either.
+		for resource: Node2D in map.resource_nodes.values():
+			if resource.resource_type != "wood" and is_instance_valid(resource):
+				resource.visible = true
+				unit.position = resource.global_position + Vector2(0, -5)
+				map.camera.position = unit.position
+				map.camera.reset_smoothing()
+				map.camera.force_update_scroll()
+				overlay.call("_process", 0.11)
+				_expect(not _echo_visible(unit), "outlined behind " + resource.resource_type)
+		# A visible enemy behind the same tree is treated as your own man.
+		center = tree.global_position
+		map.camera.position = center
+		map.camera.reset_smoothing()
+		map.camera.force_update_scroll()
+		front.position = center + Vector2(0, -5)
+		unit.position = center + Vector2(300, 0)
+		await get_tree().process_frame
 		overlay.call("_process", 0.11)
 		_expect(_echo_visible(front), "revealed enemy silhouette " + str(civilization))
 		await _shot("civ%d-units" % civilization)
@@ -147,7 +161,7 @@ func _run() -> void:
 		overlay.call("_process", 0.11)
 		_main.queue_free()
 		await get_tree().process_frame
-	if _failures.is_empty(): print("[PASS] unit_occlusion: three civilizations, building/tree/unit opaque overlap, both owners, no selection change, below fog, immediate explored/unexplored/hidden/dead gating, transparent padding and removal")
+	if _failures.is_empty(): print("[PASS] unit_occlusion: three civilizations, building/tree overlap and nothing else, both owners, no selection change, below fog, immediate explored/unexplored/hidden/dead gating, transparent padding and removal")
 	else:
 		for failure: String in _failures: push_error("[FAIL] unit_occlusion: " + failure)
 	get_tree().quit(0 if _failures.is_empty() else 1)

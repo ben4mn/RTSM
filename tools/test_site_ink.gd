@@ -1,4 +1,4 @@
-extends "res://tools/test_selected_unit_cues.gd"
+extends "res://tools/still_match_fixture.gd"
 ## Controlled Main scene. Compare actual site depth with the same ground art
 ## forced behind the riders. AOEM_CAPTURE_UX_DIR stores native frames and counts.
 
@@ -25,7 +25,6 @@ func _run() -> void:
 	GameManager.selected_match_mode = SkirmishData.MatchMode.STANDARD
 	GameManager.guided_opening_enabled = false
 	GameManager.reduced_motion = true
-	GameManager.clearer_player_markers = true
 	main = load("res://scenes/main/main.tscn").instantiate()
 	add_child(main)
 	for frame: int in 900:

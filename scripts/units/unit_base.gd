@@ -251,7 +251,7 @@ const HEALTH_BAR_Z: int = 6
 const RED_HEALTH_SHARE: float = 0.35
 static var marks_revision: int = 0
 static var marker_inverse_zoom: float = 1.0
-static var markers_clearer: bool = true
+static var markers_clearer: bool = false
 var _marks_revision: int = -1
 var _ground_shadow: Node2D = null
 var _owner_marker: Node2D = null
@@ -472,14 +472,13 @@ func get_projectile_origin(toward: Vector2) -> Vector2:
 	return global_position + (direction * 14.0 + Vector2(0.0, -height)) * UnitData.WORLD_VISUAL_SCALE
 
 
-## Visible reaction to lost HP: flash, flinch and a floating figure. Shared by
+## Visible reaction to lost HP: flash and flinch. Shared by
 ## simulated units and inert network replicas; never changes any state the
 ## simulation reads.
-func present_hit(hp_loss: float) -> void:
+func present_hit() -> void:
 	_health_feedback_remaining = 2.0
 	if _puppet != null:
 		_puppet.hit(not GameManager.reduced_flashes)
-	BattleFX.unit_damaged(self, hp_loss)
 
 
 func present_recoil(direction: Vector2) -> void:
@@ -673,7 +672,6 @@ func _process(delta: float) -> void:
 
 
 ## Selection, damage, healing and stance changes invalidate this item.
-## The foreground foot brackets remain independent on CommandPaths.
 func _draw() -> void:
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	var size: float = get_visual_radius()
@@ -704,7 +702,7 @@ func _draw() -> void:
 	if PerfProbe.on: PerfProbe.add(&"unit.draw", _pp)
 
 
-## A formation's rings and brackets show membership. Reserve the space over
+## A formation's rings show membership. Reserve the space over
 ## helmets for wounds and recent hits. Singles and pairs retain full detail.
 func _health_bar_shown() -> bool:
 	return current_state != State.DEAD and ((is_selected and not in_selected_formation) or _health_feedback_remaining > 0.0 or hp < max_hp)
@@ -774,13 +772,14 @@ func _setup_ground_marks() -> void:
 	_refresh_owner_marker()
 
 
-## Civilization palette never substitutes for ownership: a compact local-player
-## bar / rival chevron, kept the same size on screen as the camera zooms in.
+## Each kingdom has its own cloth, so the figures tell the sides apart. Two of
+## the same kingdom look alike: then, and with the setting for people who cannot
+## tell the colors, your men have a small bar under the feet and theirs a chevron.
 func _refresh_owner_marker() -> void:
 	_marks_revision = marks_revision
 	if _owner_marker == null:
 		return
-	_owner_marker.visible = markers_clearer or KingdomArt.is_kingdom_texture(_sprite.texture)
+	_owner_marker.visible = markers_clearer or CivilizationData.for_player(0) == CivilizationData.for_player(1)
 	_owner_marker.scale = Vector2.ONE * (marker_inverse_zoom / UnitGroundMarks.MARKER_DENSITY)
 
 
@@ -2199,11 +2198,8 @@ func take_damage(amount: float) -> void:
 	if hp < previous_hp:
 		_release_attack_march_for_combat()
 		damage_received.emit(self, previous_hp - hp)
-		present_hit(previous_hp - hp)
+		present_hit()
 	_flash_damage()
-	# Floating damage number (pooled by BattleFX whenever a map exists).
-	if BattleFX.get_fx() == null and is_selected and get_tree() and get_tree().current_scene and AudioManager.is_source_visible(self):
-		VFX.damage_float(get_tree(), global_position, actual_damage)
 	AudioManager.play_world("attack_hit", self)
 	queue_redraw()
 	if hp <= 0.0:

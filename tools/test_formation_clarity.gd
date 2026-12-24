@@ -1,4 +1,4 @@
-extends "res://tools/test_selected_unit_cues.gd"
+extends "res://tools/still_match_fixture.gd"
 ## Controlled Main scene. Stage a cavalry column and a fight on its right.
 ## The same fixture records before/after frames on old and new renderers.
 
@@ -22,7 +22,6 @@ func _run() -> void:
 	GameManager.guided_opening_enabled = false
 	GameManager.selected_civilization = CivilizationData.Civilization.CROWNLANDS
 	GameManager.selected_opponent_civilization = CivilizationData.Civilization.VERDANT_LEAGUE
-	GameManager.clearer_player_markers = true
 	GameManager.reduced_motion = true
 	GameManager.reduced_flashes = true
 	main = load("res://scenes/main/main.tscn").instantiate()
@@ -61,7 +60,6 @@ func _stage() -> void:
 	map.set_process(false)
 	map.call("note_camera_interaction")
 	selection = map.get("selection_mgr")
-	overlay = map.get_node("CommandPaths")
 	echoes = map.get_node("UnitOcclusionOverlay")
 	echoes.set_process(false)
 	echoes.set("allow_headless_fixture", true)
@@ -100,24 +98,18 @@ func _profile_formation(phone: Vector2i, zoom: float) -> void:
 	var tag := "%dx%d-%.2f" % [phone.x, phone.y, zoom]
 	var full_bars := 0
 	var wounded_bars := 0
-	var thin_echoes := 0
 	for rider: UnitBase in riders:
 		if rider._health_bar.is_visible_in_tree():
 			if rider.hp == rider.max_hp:
 				full_bars += 1
 			else:
 				wounded_bars += 1
-		var echo := rider.get_node_or_null("OccludedUnitEcho") as Sprite2D
-		if echo != null and echo.is_visible_in_tree() and echo.self_modulate.g < 0.5:
-			thin_echoes += 1
-	_expect(_points().size() == 8 * riders.size(), tag + " retains all foot brackets")
 	_expect(full_bars == 0 and wounded_bars == 2, tag + " only wounds display bars")
 	_expect(enemies[0]._health_bar.is_visible_in_tree(), tag + " wounded enemy bar")
-	_expect(thin_echoes > 0, tag + " companions have quiet contours")
-	for actor: UnitBase in [riders[2], riders[6], enemies[1]]:
+	for actor: UnitBase in riders + enemies:
 		var echo := actor.get_node_or_null("OccludedUnitEcho") as Sprite2D
-		_expect(echo != null and echo.is_visible_in_tree() and echo.self_modulate.g == 1.0, tag + " critical and cross-team contours retain contrast")
-	var record := {"view": tag, "full_bars": full_bars, "wounded_bars": wounded_bars, "quiet_echoes": thin_echoes}
+		_expect(echo == null or not echo.visible, tag + " a rider behind another unit is outlined")
+	var record := {"view": tag, "full_bars": full_bars, "wounded_bars": wounded_bars}
 	if DisplayServer.get_name() != "headless":
 		await RenderingServer.frame_post_draw
 		var image := get_viewport().get_texture().get_image()

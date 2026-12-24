@@ -294,7 +294,7 @@ func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 	if order == TapRules.Order.RUN and _pulls_told < HELP_PULLS:
 		_pulls_told += 1
 		deck.say("They pull back.")
-	marks.confirm(_picked(), target if order not in [TapRules.Order.MARCH, TapRules.Order.RUN] else null)
+	marks.confirm(target if order not in [TapRules.Order.MARCH, TapRules.Order.RUN] else null)
 	if order == TapRules.Order.ATTACK and is_instance_valid(target):
 		deck.say("Attacking the %s" % (target.get_unit_type() if target is UnitBase else target.building_name))
 

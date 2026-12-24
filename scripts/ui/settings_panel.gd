@@ -249,7 +249,7 @@ func _build_display() -> void:
 	_choice("Text and button size", "ui_scale", ["Standard", "Large", "Extra Large"], SCALE_VALUES)
 	_toggle("Reduced motion", "reduced_motion")
 	_toggle("Reduced flashes", "reduced_flashes")
-	_toggle("Clear rings under units", "clearer_player_markers")
+	_toggle("Marks under feet", "clearer_player_markers")
 
 
 func _row(label_text: String) -> HBoxContainer:

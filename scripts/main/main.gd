@@ -1440,8 +1440,6 @@ func _resolve_production_egress(producer: BuildingBase, excluded_tiles: Array[Ve
 func _issue_production_rally(unit: UnitBase, requested_rally: Vector2, producer: BuildingBase = null) -> bool:
 	if not is_instance_valid(unit) or game_map == null:
 		return false
-	# A newborn walking to its rally shows that route once, like a direct order.
-	_note_player_orders.call_deferred(unit.player_owner, [unit])
 	if is_instance_valid(producer) and not producer.rally_orders.is_empty():
 		for order: Dictionary in producer.rally_orders:
 			var inherited: Dictionary = order.duplicate()
@@ -2527,8 +2525,6 @@ func _on_research_completed(player_id: int, research_id: String) -> void:
 # =========================================================================
 
 func _setup_hud() -> void:
-	if not _worker_order_undo.player_orders_issued.is_connected(_note_player_orders):
-		_worker_order_undo.player_orders_issued.connect(_note_player_orders)
 	hud.worker_order_undo_requested.connect(_on_worker_order_undo)
 	hud.pause_requested.connect(_on_pause_requested)
 	hud.resume_requested.connect(_on_resume_requested)
@@ -2625,14 +2621,6 @@ func _send_villager_to_build(building: BuildingBase) -> bool:
 				_refresh_worker_undo_hud()
 				return true
 	return false
-
-
-func _note_player_orders(owner: int, units: Array) -> void:
-	if owner != 0 or game_map == null:
-		return
-	var overlay: Node = game_map.get_node_or_null("CommandPaths")
-	if overlay != null and overlay.has_method("note_ordered"):
-		overlay.call("note_ordered", units)
 
 
 func _screen_to_world(screen_pos: Vector2) -> Vector2:
