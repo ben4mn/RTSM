@@ -95,7 +95,7 @@ func _test_refusals() -> void:
 	var said: String = deck.panel(&"train").line_text()
 	expect(said.begins_with("Next: "), "nothing to buy: the line says %s" % said)
 	tap(&"train:villager")
-	expect(_queue(tc).is_empty() and "as soon as" in deck.line_shown(), "too dear says %s" % deck.line_shown())
+	expect(_queue(tc).is_empty() and " more " in deck.line_shown(), "too dear says %s" % deck.line_shown())
 	give(5000)
 	_room(0)
 	await wait(0.3)

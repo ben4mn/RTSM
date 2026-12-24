@@ -91,7 +91,7 @@ func _four_farms() -> void:
 		tap(&"build:farm")
 		expect(_count(B.FARM) == before + mini(turn + 1, 4), "tap %d made %d Farms: %s" % [turn + 1, _count(B.FARM) - before, line()])
 	expect(ResourceManager.get_resource(0, "wood") == 0, "four Farms left %d wood" % ResourceManager.get_resource(0, "wood"))
-	expect(line().begins_with("Farm as soon as %d wood is in" % price), "the fifth tap says: %s" % line())
+	expect(line().begins_with("Farm: %d more wood" % price), "the fifth tap says: %s" % line())
 	var builders: Array = crew.filter(func(worker: Villager) -> bool: return worker.has_active_build_order())
 	expect(builders.size() == 4, "%d villagers build four Farms" % builders.size())
 	for kind: String in ["food", "gold", "wood"]:

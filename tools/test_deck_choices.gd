@@ -15,13 +15,22 @@ func run_cases() -> void:
 	await _one_slide()
 	await _the_other_goes_quiet()
 	await _held_card()
+	await _the_card_changes_under_the_slide()
+	await _plan_waits()
 	await _hire_not_yet()
 	await _reached()
 	await _hire()
 	await _hire_refused()
+	_hire_spoken()
 	await _hire_waits_for_gold()
+	await _kept_hire_under_the_finger()
+	await _hired_where_the_fight_is()
 	await _rival_plan()
+	_easy_rival()
 	_words()
+	_one_number()
+	await _bargain()
+	await _town_waits()
 	await _pause_card()
 
 
@@ -80,6 +89,7 @@ func _the_other_goes_quiet() -> void:
 	expect(card(SETTLERS).look == DeckCard.Look.GREY and card(SETTLERS).cost.is_empty() and card(SETTLERS).ring < 0.0, "the other one is not quiet")
 	tap(SETTLERS)
 	expect(tc.research_id == "age_2_raiders", "a tap on the other one changed the plan")
+	expect(card(SETTLERS).accessibility_name.ends_with("not chosen") and card(RAIDERS).accessibility_name == "Raiders, double loot", "a reader hears %s" % card(SETTLERS).accessibility_name)
 	await wait(0.45)
 	tap(&"undo:last")
 	main.deck_orders.refresh()
@@ -121,20 +131,18 @@ func _hire() -> void:
 	tap(HIRE)
 	tap(HIRE)
 	expect(card(HIRE).badge == "2" and card(HIRE).cost["gold"] == Hire.BASE_PRICE + 2 * Hire.PRICE_STEP and deck.undo.size() == 2, "two taps: %s on their way, %s, %d to undo" % [card(HIRE).badge, card(HIRE).cost, deck.undo.size()])
-	expect((deck.panel(&"train") as TrainBar)._falls > 0.9, "no ring while the price is up")
+	expect(line().begins_with("Hire: %d gold again in " % (Hire.BASE_PRICE + Hire.PRICE_STEP)), "after a hire it says %s" % line())
 	await wait(0.45)
 	expect(undo_label() == "Hire", "Undo says %s" % undo_label())
 	tap(&"undo:last")
 	main.deck_orders.refresh()
 	expect(card(HIRE).badge == "1" and ResourceManager.get_resource(0, "gold") == gold - Hire.BASE_PRICE, "Undo: %s on their way" % card(HIRE).badge)
 	await hold(HIRE, 1.2)
-	expect(main.hire.hired[0] + main.hire.state()["coming"].size() == 1 and "Each one costs %d more" % Hire.PRICE_STEP in line(), "a held card hired or said %s" % line())
+	expect(main.hire.hired[0] + main.hire.state()["coming"].size() == 1 and "%d gold again in" % Hire.BASE_PRICE in line(), "a held card hired or said %s" % line())
 	await step(Hire.ARRIVAL_SECONDS + 0.5)
 	main.deck_orders.refresh()
 	expect(card(HIRE).badge == "" and main.hire.hired[0] == 1 and undo_label() == "", "he did not come, or can still be undone")
-	deck.say("", 0.0)
-	var said: String = HireOrders.line(main.deck_orders.handlers[&"train"]._hire.describe(), 0, 0)
-	expect(said.begins_with("Hire: %d gold again in " % Hire.BASE_PRICE), "the line says %s" % said)
+	expect(HireOrders.line(main.deck_orders.handlers[&"train"]._hire.describe(), 1000, 0) == "", "the line goes on about a price that is up")
 
 
 func _hire_refused() -> void:
@@ -196,3 +204,206 @@ func _pause_card() -> void:
 		var frame: Rect2 = (hud._pause_overlay.get_node("PauseFrame") as Control).get_rect()
 		expect(frame.position.y >= 4.0 and frame.end.y <= low.y - 4.0, "%s: the pause card touches the edge, %s" % [low, frame])
 	hud._toggle_pause_overlay(false)
+
+
+## The age ends while a finger that slid to its plan rests there: the card that
+## comes in its place is not his until he moves.
+func _the_card_changes_under_the_slide() -> void:
+	give(5000)
+	if main._player_buildings[0].filter(func(one: BuildingBase) -> bool: return one.building_type == B.STABLE).is_empty():
+		main._spawn_building(B.STABLE, 0, free_tile(tc_tile() + Vector2i(-9, 4))).complete_instantly()
+	deck.open_bar(&"upgrades")
+	await wait(0.25)
+	tap(SETTLERS)
+	deck.close_bar()
+	await wait(0.45)
+	var from: Vector2 = center(&"town:age")
+	touch(0, from, true)
+	await frames(2)
+	var to: Vector2 = center(SETTLERS)
+	move(0, from, to)
+	expect(card(SETTLERS).is_lent(), "the finger is not on the plan")
+	tc.advance_research(100.0)
+	main.deck_orders.refresh()
+	await wait(0.35)
+	touch(0, to, false)
+	expect(GameManager.get_player_age(0) == 2 and tc.research_id == "", "lifting there started %s" % tc.research_id)
+	# Back to the first age for the cases that follow.
+	GameManager.players[0]["age"] = 1
+	GameManager.researched_upgrades[0] = []
+	deck.close_bar()
+	deck.undo.clear()
+	main.deck_orders.refresh()
+	await wait(0.3)
+
+
+## It outlives other taps and the time after which those are forgotten.
+func _plan_waits() -> void:
+	var orders: DeckOrders = main.deck_orders
+	ResourceManager._player_resources[0] = {"food": 0, "wood": 0, "gold": 0}
+	deck.open_bar(&"upgrades")
+	await wait(0.25)
+	tap(RAIDERS)
+	expect(line() == "Raiders: %d more food" % GameManager.get_age_up_cost(0, 2)["food"], "it says %s" % line())
+	deck.close_bar()
+	deck.open_bar(&"train")
+	await wait(0.25)
+	tap(&"train:villager")
+	for other: int in 6:
+		deck.undo.push("other", 1.0, func() -> void: pass)
+	orders._tap_kept(KeptTap.SECONDS + 1.0)
+	expect(not orders.is_kept(&"train:villager") and line() == "Villager no longer waits", "a tap that lapses says %s" % line())
+	expect(orders.is_kept(RAIDERS), "the plan was forgotten")
+	deck.undo.tick(2.0)
+	expect(undo_label() == "Raiders, waiting", "Undo says %s" % undo_label())
+	deck.undo.pop()
+	expect(not orders.is_kept(RAIDERS), "Undo does not forget the plan")
+	deck.close_bar()
+	give(5000)
+
+
+## The gold comes while a finger is down on the kept card: one man, one price.
+func _kept_hire_under_the_finger() -> void:
+	while main.hire.take_back() == "":
+		pass
+	main.hire._steps[0] = 0
+	ResourceManager._player_resources[0]["gold"] = 0
+	deck.open_bar(&"train")
+	await wait(0.25)
+	tap(HIRE)
+	touch(0, center(HIRE), true)
+	ResourceManager._player_resources[0]["gold"] = 1000
+	main.deck_orders._tap_kept(0.2)
+	touch(0, center(HIRE), false)
+	expect(main.hire.state()["coming"].size() == 1 and ResourceManager.get_resource(0, "gold") == 1000 - Hire.BASE_PRICE, "one more press hired %d" % main.hire.state()["coming"].size())
+	deck.close_bar()
+	while main.hire.take_back() == "":
+		pass
+
+
+func _hire_spoken() -> void:
+	var before: int = GameManager.players[0]["civilization"]
+	GameManager.players[0]["civilization"] = CivilizationData.Civilization.VERDANT_LEAGUE
+	main.deck_orders.refresh()
+	expect(card(HIRE).accessibility_name == "Hire an Archer", "a reader hears %s" % card(HIRE).accessibility_name)
+	GameManager.players[0]["civilization"] = before
+	GameManager.current_state = GameManager.GameState.PAUSED
+	main.deck_orders.refresh()
+	expect(card(HIRE).note == "" and card(HIRE).look != DeckCard.Look.GREY, "in a pause Hire says %s" % card(HIRE).note)
+	GameManager.current_state = GameManager.GameState.PLAYING
+	# Neither a building nor room: card and answer name the same thing.
+	var makers: Array = main._player_buildings[0].filter(func(one: BuildingBase) -> bool: return one.building_type in [B.BARRACKS, B.STABLE])
+	var room: int = GameManager.players[0]["population_cap"]
+	GameManager.players[0]["population_cap"] = 1
+	for one: BuildingBase in makers:
+		main._player_buildings[0].erase(one)
+	var state: Dictionary = main.deck_orders.handlers[&"train"]._hire.describe()
+	expect(state["note"] == "No Barracks" and state["refusal"] == Hire.NO_PLACE, "the card says %s, the answer %s" % [state["note"], state["refusal"]])
+	main._player_buildings[0].append_array(makers)
+	GameManager.players[0]["population_cap"] = room
+	main.deck_orders.refresh()
+
+
+## Enemies at a town: he comes out of its Town Center and stays there.
+func _hired_where_the_fight_is() -> void:
+	give(1000)
+	var enemy: UnitBase = spawn(UnitData.UnitType.INFANTRY, 1, Vector2i(5, 5))
+	enemy.process_mode = Node.PROCESS_MODE_DISABLED
+	await step(0.5)
+	var before: Array = main._player_units[0].duplicate()
+	expect(main.hire.order() == "", "no hire: %s" % main.hire.state()["reason"])
+	await step(Hire.ARRIVAL_SECONDS + 0.3)
+	var man: Array = main._player_units[0].filter(func(unit: UnitBase) -> bool: return unit not in before and not unit is Villager)
+	expect(man.size() == 1 and FieldOrders.tiles_between(man[0].global_position, tc.global_position) < 8.0, "he is not at the attacked town: %s" % [man])
+	remove([enemy] + man)
+	await step(0.5)
+
+
+## A rival that never builds a second town is not said to.
+func _easy_rival() -> void:
+	var field: FieldOrders = main.deck_orders.handlers[&"field"]
+	var before: int = main.ai_controller.difficulty
+	for entry: Array in [[AIController.Difficulty.EASY, ""], [AIController.Difficulty.MEDIUM, "They may build a second town"]]:
+		main.ai_controller.difficulty = entry[0]
+		field.notices = NoticeRules.new()
+		field.tell_plan(1, "settlers")
+		expect(field.notices._news.size() == 1 and field.notices._news[0]["note"] == entry[1], "level %d: %s" % [entry[0], field.notices._news])
+	main.ai_controller.difficulty = before
+
+
+## Two payments beside each other within a second are one number.
+func _one_number() -> void:
+	var loot: RaidLoot = main.raid_loot
+	loot._number = {}
+	loot._show({"gold": 20}, tc.global_position)
+	loot._show({"gold": 20, "food": 4}, tc.global_position + Vector2(40, 0))
+	expect(loot._number["pay"] == {"gold": 40, "food": 4} and loot._number["label"].text == "+4 food +40 gold", "two at once read %s" % loot._number["label"].text)
+	loot._show({"gold": 20}, tc.global_position + Vector2(900, 0))
+	expect(loot._number["pay"] == {"gold": 20}, "one far away is added")
+
+
+func _settle() -> void:
+	GameManager.players[0]["age"] = 2
+	GameManager.researched_upgrades[0] = ["plan_settlers"]
+	GameManager.set_modifier(0, TechData.SECOND_TOWN_KEY, 0.0)
+
+
+## Settlers: only the Town card is marked, and no Camp eats its price.
+func _bargain() -> void:
+	_settle()
+	ResourceManager._player_resources[0] = BuildingData.get_building_cost(B.TOWN_CENTER, 0).merged({"food": 500})
+	var build: BuildOrders = main.deck_orders.handlers[&"build"]
+	deck.open_bar(&"build")
+	build._news._left = {&"build:range": 4.0, &"build:town_center": 4.0}
+	main.deck_orders.refresh()
+	expect(card(&"build:town_center").wanted and card(&"build:town_center").need == "Half price" and not card(&"build:range").fresh, "the bargain is not the one mark")
+	build._plan = {"kind": "beside", "crew": [1, 2, 3], "glows": true}
+	expect(not build._plan_is_news(), "a Camp is praised while the Town is not paid")
+	give(1000)
+	expect(build._plan_is_news(), "with enough for both the Camp is held back")
+	GameManager.set_modifier(0, TechData.SECOND_TOWN_KEY, 1.0)
+	main.deck_orders.refresh()
+	expect(not card(&"build:town_center").wanted and card(&"build:range").fresh, "the bargain is over and still marked")
+	deck.close_bar()
+
+
+## Its place waits for the price; on ground seen once a builder goes ahead.
+func _town_waits() -> void:
+	_settle()
+	var build: BuildOrders = main.deck_orders.handlers[&"build"]
+	var towns: Callable = func() -> int: return main._player_buildings[0].filter(func(one: BuildingBase) -> bool: return one.building_type == B.TOWN_CENTER).size()
+	var before: int = towns.call()
+	map.fog_of_war.reveal_all()  # Seen once; what no man of mine sees goes dark again.
+	spawn(UnitData.UnitType.SCOUT, 0, Vector2i(12, 0))
+	await step(0.5)
+	var near: Vector2i = build.sites.snap(B.TOWN_CENTER, tc_tile() + Vector2i(12, 0), 8)
+	expect(near != BuildSites.NONE, "no room for a town")
+	ResourceManager._player_resources[0]["gold"] = 0
+	deck.open_bar(&"build")
+	await wait(0.25)
+	tap(&"build:town_center")
+	expect(build._lit == &"build:town_center", "without the gold the card is not taken up: %s" % line())
+	expect(build._build(B.TOWN_CENTER, near) and towns.call() == before and line().begins_with("Town Center: ") and undo_label() == "Town Center, waiting", "it does not wait: %s" % line())
+	build._put_down()
+	deck.close_bar()
+	give(1000)
+	expect(await step_until(func() -> bool: return towns.call() == before + 1, 4.0), "the gold came and no town was begun: %s" % line())
+	await wait(0.45)
+	tap(&"undo:last")
+	await step(0.5)
+	expect(towns.call() == before, "Undo left the site")
+	# Dark ground that was seen: he walks, and pays when he sees it.
+	var far := BuildSites.NONE
+	for ring: Vector2i in BuildSites.rings(26):
+		if maxi(absi(ring.x), absi(ring.y)) > 15 and build.sites.is_remembered(B.TOWN_CENTER, tc_tile() + ring):
+			far = tc_tile() + ring
+			break
+	expect(far != BuildSites.NONE, "no dark ground that was seen")
+	if far == BuildSites.NONE:
+		return
+	give(1000)
+	var wood: int = ResourceManager.get_resource(0, "wood")
+	build._send_ahead(B.TOWN_CENTER, far)
+	expect(line() == "Town Center: the builder goes there first" and ResourceManager.get_resource(0, "wood") == wood and towns.call() == before, "it says %s" % line())
+	await step_until(func() -> bool: return not main.deck_orders.is_kept(&"build:town_center"), 60.0)
+	expect(towns.call() == before + 1, "he came and began nothing: %s" % line())

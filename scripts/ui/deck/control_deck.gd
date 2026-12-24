@@ -244,10 +244,19 @@ func refresh(numbers: Dictionary) -> void:
 
 
 func _mark_kept() -> void:
-	var kept: StringName = snapshot.get("kept", &"")
+	var kept: Array = snapshot.get("kept", [])
 	if bar_name != &"":
 		for id: StringName in _bars[bar_name].cards:
-			_bars[bar_name].cards[id].kept = kept != &"" and _bars[bar_name].order_of(id) == kept
+			_bars[bar_name].cards[id].kept = _bars[bar_name].order_of(id) in kept
+
+
+## What this card orders is being done: a finger that is down on it, in whatever
+## bar, does not order it again.
+func release(order: StringName) -> void:
+	if bar_name != &"":
+		for id: StringName in _bars[bar_name].cards:
+			if _bars[bar_name].order_of(id) == order:
+				_bars[bar_name].cards[id].consume_press()
 
 
 func apply_layout(safe: Rect2) -> void:

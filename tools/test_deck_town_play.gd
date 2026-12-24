@@ -313,7 +313,7 @@ func _test_age_and_upgrades() -> void:
 	ResourceManager._player_resources[0] = {"food": 20, "wood": 900, "gold": 900}
 	main.deck_orders.refresh()
 	tap(&"upgrades:wheelbarrow")
-	expect(card(&"town:food").short and deck.line_shown() == "Carry +35% as soon as 155 food is in", "too dear: %s" % deck.line_shown())
+	expect(card(&"town:food").short and deck.line_shown() == "Carry +35%: 155 more food", "too dear: %s" % deck.line_shown())
 	deck.close_bar()
 	deck.undo.clear()
 

@@ -86,6 +86,25 @@ func is_legal(type: int, tile: Vector2i) -> bool:
 	return _main._building_placement.revalidate_confirmation(type, _map.tile_to_world(tile), 0)
 
 
+func is_seen(type: int, tile: Vector2i) -> bool:
+	return _all_tiles(type, tile, func(each: Vector2i) -> bool: return _map.is_tile_visible_to_player(each))
+
+
+## Seen once and dark now. Nothing is asked of the ground but its fog, so the
+## answer tells nothing about what stands there today.
+func is_remembered(type: int, tile: Vector2i) -> bool:
+	return not is_legal(type, tile) and _main._building_placement.get_invalid_reason() == BuildingPlacement.FOG_INVALID_REASON \
+		and _all_tiles(type, tile, func(each: Vector2i) -> bool: return _map.fog_of_war.is_explored(each))
+
+
+static func _all_tiles(type: int, tile: Vector2i, test: Callable) -> bool:
+	var size: Vector2i = footprint_of(type)
+	for index: int in size.x * size.y:
+		if not test.call(tile + Vector2i(index % size.x, index / size.x)):
+			return false
+	return true
+
+
 ## Why the last is_legal() said no, in the player's words.
 func why_not(type: int, tile: Vector2i) -> String:
 	return explain(_main._building_placement.get_invalid_reason(), type, tile)

@@ -259,6 +259,8 @@ func tell_plan(player: int, plan: String) -> void:
 	var note: String = "Watch your workers"
 	if plan != "raiders":
 		note = "They may build a second town" if rival.is_empty() else "A second town is coming"
+		if not NetworkSession.is_network_match() and main.ai_controller._second_town_delay() < 0.0:
+			note = ""
 	notices.offer("%s chose %s" % ["The rival" if rival.is_empty() else "The " + rival, Plans.describe(plan)["name"]],
 		"attack" if plan == "raiders" else "build", NoticeRules.PLAN, note)
 

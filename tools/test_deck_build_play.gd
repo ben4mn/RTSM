@@ -249,7 +249,7 @@ func _too_dear_and_too_early() -> void:
 	expect(card(&"build:house").missing.has("wood") and not card(&"build:range").visible and not card(&"build:workshop").visible and not card(&"build:buy_wood").visible,
 		"cards: %s" % card(&"build:house").missing)
 	tap(&"build:house")
-	expect(deck.line_shown().contains("as soon as") and deck.line_shown().ends_with("wood is in"), "too dear says: %s" % deck.line_shown())
+	expect(deck.line_shown().begins_with("House: ") and deck.line_shown().ends_with("more wood"), "too dear says: %s" % deck.line_shown())
 	await drag(center(&"build:house"), Vector2(330, 170))
 	expect(not _orders.ghost.active, "a building one cannot pay has no ghost")
 	touch(0, Vector2(330, 170), false)

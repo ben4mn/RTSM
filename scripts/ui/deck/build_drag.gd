@@ -92,6 +92,14 @@ func flash(type: int, point: Vector2, reach: int) -> void:
 
 func _refresh_preview_state() -> void:
 	super()
+	if not is_valid_placement and current_building_type == BuildingData.BuildingType.TOWN_CENTER and sites.is_remembered(current_building_type, tile):
+		# A builder goes there and looks.
+		is_valid_placement = true
+		_invalid_tiles.clear()
+		_ghost_sprite.modulate = PREVIEW_VALID_TINT
+		fits = true
+		reason = ""
+		return
 	fits = is_valid_placement
 	reason = "" if fits else sites.explain(get_invalid_reason(), current_building_type, tile)
 	# The limit on Town Centers is no matter of ground.

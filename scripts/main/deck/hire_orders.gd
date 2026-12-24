@@ -41,31 +41,28 @@ func tick() -> void:
 
 
 ## {} before the second age, else the state of Hire with "missing" gold,
-## "refusal" (the reason when it is not the gold), "note" (the same for the
-## card) and "falls" (how much of the wait for a lower price is left, or -1).
+## "refusal" (the reason when it is not the gold) and "note" (the same for the
+## card, "" in a pause).
 func describe() -> Dictionary:
 	if GameManager.get_player_age(0) < Hire.AGE:
 		return {}
-	var hire: Hire = _main.hire
-	var state: Dictionary = hire.state()
-	var missing: Dictionary = ResourceManager.get_missing_resources(0, {"gold": state["price"]})
-	var refusal: String = hire.other_reason(0)
-	state.merge({"missing": missing, "refusal": refusal, "note": "",
-		"falls": state["falls_in"] / Hire.FALL_SECONDS if state["price"] > Hire.BASE_PRICE else -1.0})
-	if refusal != "":
-		state["note"] = "No Barracks" if hire.has_room(0) else "No room"
+	var state: Dictionary = _main.hire.state()
+	var refusal: String = _main.hire.other_reason(0)
+	state.merge({"missing": ResourceManager.get_missing_resources(0, {"gold": state["price"]}), "refusal": refusal,
+		"note": "" if refusal in ["", Hire.NOT_NOW] else ("No Barracks" if refusal == Hire.NO_PLACE else "No room")})
 	return state
 
 
 ## What the Train bar says about it when it has nothing better to say.
 static func line(state: Dictionary, gold: int, fighters: int) -> String:
-	if state.is_empty() or state["refusal"] != "":
+	if state.is_empty() or state["refusal"] != "" or state["price"] > Hire.BASE_PRICE or gold < IDLE_GOLD or fighters >= SMALL_ARMY:
 		return ""
-	if state["falls"] >= 0.0:
-		return "Hire: %d gold again in %d s" % [int(state["price"]) - Hire.PRICE_STEP, ceili(state["falls_in"])]
-	if gold >= IDLE_GOLD and fighters < SMALL_ARMY:
-		return "You have %d gold. Hire turns it into a soldier." % gold
-	return ""
+	return "You have %d gold. Hire turns it into a soldier." % gold
+
+
+## "" at the lowest price.
+static func cheaper(state: Dictionary) -> String:
+	return "%d gold again in %d s" % [int(state["price"]) - Hire.PRICE_STEP, ceili(state["falls_in"])] if state["price"] > Hire.BASE_PRICE else ""
 
 
 func _buy() -> void:
@@ -87,6 +84,9 @@ func _buy() -> void:
 		_asked += 1
 		_asked_until = Time.get_ticks_msec() + ANSWER_MSEC
 		_offer_undo()
+		var next: String = cheaper(_main.hire.state())
+		if next != "":  # Online the new price comes a moment later.
+			_deck.say("Hire: " + next, UpgradeOrders.READ_SECONDS)
 
 
 func _offer_undo() -> void:
@@ -115,5 +115,7 @@ func _newest() -> int:
 
 
 func _explain() -> String:
-	var soldier: String = UnitData.get_kingdom_name(Hire.kind_of(0), 0)
-	return "%s %s for gold, here in %d s. Each one costs %d more for a while." % ["An" if soldier[0] in "AEIOU" else "A", soldier, roundi(Hire.ARRIVAL_SECONDS), Hire.PRICE_STEP]
+	var who: String = DeckWords.one(UnitData.get_kingdom_name(Hire.kind_of(0), 0))
+	var next: String = cheaper(_main.hire.state())
+	return "%s for gold, here in %d s. %s." % [who.left(1).to_upper() + who.substr(1), roundi(Hire.ARRIVAL_SECONDS),
+		next if next != "" else "Each one costs %d more for a while" % Hire.PRICE_STEP]

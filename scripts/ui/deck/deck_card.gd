@@ -84,8 +84,6 @@ var caption: String = "": set = _set_caption
 ## A second line. On a CARD it stands in the place of the prices.
 var note: String = "": set = _set_note
 var icon: Texture2D: set = _set_icon
-## Free width right of a CARD's price, for a line drawn round it.
-var price_margin: float = 0.0
 ## {"food": 50, "gold": 20}; amounts named in `missing` turn light red.
 var cost: Dictionary = {}: set = _set_cost
 var missing: Dictionary = {}: set = _set_missing
@@ -712,7 +710,8 @@ func _draw() -> void:
 		else:
 			_draw_star(Vector2(7, 5))
 	if kept:
-		_draw_clock(Vector2(9, size.y - 10), ink, light)
+		# A TALL card has its price below: beside the picture is room.
+		_draw_clock(Vector2(9, size.y - 10) if layout != Layout.TALL else Vector2(10, 27), ink, light)
 	if draw_extra.is_valid():
 		draw_extra.call(self)
 	if layout != Layout.PAD and not badge.is_empty():
@@ -741,7 +740,7 @@ func _draw_card(ink: Color, art: Color, light: bool) -> void:
 	if plus:
 		_draw_plus(Vector2(7, 9), ink)
 	_draw_text(caption, Rect2(name_left, 1, size.x - name_left - (12.0 if not badge.is_empty() else 3.0), 16), ink)
-	var room := Rect2(3, TOP, size.x - 6 - price_margin, size.y - TOP - (5.0 if progress >= 0.0 else 3.0))
+	var room := Rect2(3, TOP, size.x - 6, size.y - TOP - (5.0 if progress >= 0.0 else 3.0))
 	if not note.is_empty():
 		_draw_picture(icon, room.grow_individual(0, 0, 0, -15), art)
 		_draw_text(note, Rect2(room.position.x, room.end.y - 15, room.size.x, 15), ink)
@@ -779,16 +778,6 @@ func _draw_card(ink: Color, art: Color, light: bool) -> void:
 		_draw_picture(leads_to, foot, art)
 		var tip := Vector2(foot.position.x - 0.5, foot.get_center().y)
 		draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-5, -4), tip + Vector2(-5, 4)]), ink)
-
-
-## Where a CARD with a single price draws it.
-func price_place() -> Rect2:
-	var room := Rect2(3, 17, size.x - 6 - price_margin, size.y - 17 - (5.0 if progress >= 0.0 else 3.0))
-	var width: float = 0.0
-	for kind: String in cost:
-		width = maxf(width, 11.0 + _text_width(str(int(cost[kind])), TEXT_MIN))
-	width = minf(width, room.size.x * PRICE_SHARE)
-	return Rect2(room.end.x - width, room.get_center().y - PRICE_LINE * 0.5, width, PRICE_LINE)
 
 
 func _draw_pad(ink: Color, art: Color, light: bool) -> void:

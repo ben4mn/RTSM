@@ -1,7 +1,8 @@
 class_name Hire
 extends RefCounted
 ## One soldier for gold alone, from the second age on: the kind your kingdom is
-## known for. He is there a few seconds later, whatever the queues hold. Each
+## known for. He is there a few seconds later, whatever the queues hold, and at
+## a Town Center that is attacked if there is one. Each
 ## hire makes the next one dearer; the price comes back down with time.
 ## One instance per match, `main.hire`. A client shows what the server sends.
 
@@ -10,6 +11,8 @@ const PRICE_STEP := 40
 const FALL_SECONDS := 45.0
 const ARRIVAL_SECONDS := 5.0
 const AGE := 2
+const NO_PLACE := "Build a Barracks first"
+const NOT_NOW := "Not now"
 const SECTION := "hire"
 const COMMAND := "hire"
 const UNDO_COMMAND := "hire_undo"
@@ -97,19 +100,15 @@ func blocked_reason(player_id: int) -> String:
 	return "" if missing.is_empty() else "Needs %s" % DeckWords.more(missing)
 
 
-func has_room(player_id: int) -> bool:
-	return GameManager.can_reserve_population(player_id, _room_for(player_id))
-
-
 ## Why not, apart from the gold.
 func other_reason(player_id: int) -> String:
 	if GameManager.current_state != GameManager.GameState.PLAYING or player_id not in [0, 1] or GameManager.players[player_id].get("is_defeated", false):
-		return "Not now"
+		return NOT_NOW
 	if GameManager.get_player_age(player_id) < AGE:
 		return "Needs %s" % DeckWords.AGES[AGE]
 	if _place_for(player_id) == null:
-		return "Build a Barracks first"
-	if not has_room(player_id):
+		return NO_PLACE
+	if not GameManager.can_reserve_population(player_id, _room_for(player_id)):
 		return "Build a House first" if int(GameManager.players[player_id]["population_cap"]) < GameManager.get_player_population_limit(player_id) else "Your town is full"
 	return ""
 
@@ -130,7 +129,7 @@ func buy(player_id: int, most: int = price(player_id)) -> String:
 	_raise(player_id)
 	if not ResourceManager.try_spend(player_id, {"gold": paid}):
 		_drop(player_id, man)
-		return "Not now"
+		return NOT_NOW
 	return ""
 
 
@@ -176,6 +175,9 @@ func _arrive(player_id: int, man: Dictionary) -> bool:
 	var building: BuildingBase = _place_for(player_id)
 	if building == null:
 		return false
+	var attacked: BuildingBase = _attacked_town(player_id)
+	if attacked != null:
+		building = attacked
 	var egress: Dictionary = _main._resolve_production_egress(building)
 	if not egress.get("valid", false) or not GameManager.consume_population_reservation(man["reservation"]):
 		return false
@@ -185,8 +187,23 @@ func _arrive(player_id: int, man: Dictionary) -> bool:
 		return false
 	_coming[player_id].erase(man)
 	hired[player_id] += 1
-	_main._send_out_soldier(unit, building)
+	if attacked == null:
+		_main._send_out_soldier(unit, building)
+	else:
+		_main._count_trained(unit)  # He stays and fights here.
+		unit.command_attack_move(building.global_position)
+		if player_id == 0:
+			AudioManager.play_sfx("unit_trained")
 	return true
+
+
+## The Town Center with enemies beside it, or null: that is where he is needed.
+func _attacked_town(player_id: int) -> BuildingBase:
+	for entry: Variant in _main._player_buildings[player_id]:
+		if is_instance_valid(entry) and entry.building_type == BuildingData.BuildingType.TOWN_CENTER and entry.state == BuildingBase.State.ACTIVE \
+				and Garrison._armed_enemy_near(entry, Garrison.ALL_CLEAR_RADIUS_TILES):
+			return entry
+	return null
 
 
 ## The building that trains him, else any that trains soldiers.

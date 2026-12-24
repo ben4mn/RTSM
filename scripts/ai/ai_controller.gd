@@ -2207,11 +2207,16 @@ func _get_target_building_counts(age: int) -> Dictionary:
 	return targets
 
 
+## Seconds after the second age, -1 when it never builds one.
+func _second_town_delay() -> float:
+	return float(_plan.value("second_tc_delay", SECOND_TC_DELAYS.get(difficulty, -1.0)))
+
+
 func _apply_scale_building_targets(targets: Dictionary, age: int, villagers: int) -> void:
 	## Round 2 E: Town Centers, production buildings and camps grow with the
 	## economy so dozens of villagers have somewhere to spend.
 	var town_centers: int = 1
-	var delay: float = float(_plan.value("second_tc_delay", SECOND_TC_DELAYS.get(difficulty, -1.0)))
+	var delay: float = _second_town_delay()
 	if delay >= 0.0 and _feudal_reached_at >= 0.0 and _game_time >= _feudal_reached_at + delay:
 		town_centers = 2
 	if age >= 3 and difficulty == Difficulty.HARD and villagers >= 28:

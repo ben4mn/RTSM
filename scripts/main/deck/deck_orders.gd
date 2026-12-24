@@ -18,14 +18,16 @@ var _elapsed: float = 0.0
 var _steps_done: int = 0
 var _ticking: bool = false
 var _ordering: bool = false
-var _kept: KeptTap
+## The tap that waits for its price, and beside it the next age: that one costs
+## a lot, and a Villager tapped meanwhile does not take its place.
+var _kept: Array[KeptTap] = []
 
 
 func setup(main: Node2D, deck: ControlDeck) -> void:
 	name = "DeckOrders"
 	_main = main
 	_deck = deck
-	_kept = KeptTap.new(deck)
+	_kept = [KeptTap.new(deck), KeptTap.new(deck, &"kept_age")]
 	add_handler(&"pad", PadOrders.new())
 	add_handler(&"army", ArmyOrders.new())
 	add_handler(&"train", TrainOrders.new())
@@ -94,7 +96,7 @@ func back() -> bool:
 ##   look       "town", "army" or "": what the eye button would show
 ##   placing    a building is being placed by hand
 ##   online     this match is played over the network
-##   kept       the card whose tap waits for its price, or &""
+##   kept       the cards whose tap waits for its price
 ##   holds      long presses are switched on in Settings
 ## Handlers add keys of their own, named after their area.
 func build_snapshot() -> Dictionary:
@@ -113,7 +115,7 @@ func build_snapshot() -> Dictionary:
 		"population": GameManager.get_committed_population(0), "population_cap": int(GameManager.players.get(0, {}).get("population_cap", 0)),
 		"population_limit": GameManager.get_player_population_limit(0), "age": GameManager.get_player_age(0),
 		"selection": _describe_selection(),
-		"online": NetworkSession.is_network_match(), "holds": GameManager.hold_shortcuts_enabled, "kept": _kept.id,
+		"online": NetworkSession.is_network_match(), "holds": GameManager.hold_shortcuts_enabled, "kept": _kept.filter(func(each: KeptTap) -> bool: return each.id != &"").map(func(each: KeptTap) -> StringName: return each.id),
 	}
 	for handler: DeckHandler in handlers.values():
 		handler.add_to_snapshot(snapshot)
@@ -126,23 +128,28 @@ func is_in_view(place: Vector2) -> bool:
 
 
 ## A tap on `card` that failed for nothing but its price: it is remembered, and
-## the line says so.
-func keep_tap(card: StringName, title: String, cost: Dictionary) -> void:
+## the line says so. For `seconds`, `with` and `ready` see KeptTap.
+func keep_tap(card: StringName, title: String, cost: Dictionary, seconds: float = KeptTap.SECONDS, with: Dictionary = {}, ready: Callable = Callable()) -> void:
 	var missing: Dictionary = ResourceManager.get_missing_resources(0, cost)
 	(handlers[&"town"] as TownOrders).show_missing(missing)
-	_kept.keep(card, title, cost)
-	var one: bool = missing.size() == 1
+	_kept[int(_is_age(card))].keep(card, title, cost, INF if _is_age(card) else seconds, with, ready)
+	if missing.is_empty():
+		return
 	var advice: String = _wood_advice(missing, cost)
-	_deck.say("%s as soon as %s %s in%s" % [title, DeckWords.amounts(missing), "is" if one else "are", "" if advice.is_empty() else ". " + advice])
+	_deck.say("%s: %s%s" % [title, DeckWords.more(missing), "" if advice.is_empty() else ". " + advice])
 
 
 func is_kept(card: StringName) -> bool:
-	return _kept.id == card
+	return _kept.any(func(each: KeptTap) -> bool: return each.id == card)
+
+
+static func _is_age(card: StringName) -> bool:
+	return card == UpgradesBar.AGE or String(card).begins_with(UpgradesBar.PLAN)
 
 
 ## What the remembered tap waits for has become cheaper.
 func lower_kept(cost: Dictionary) -> void:
-	_kept.lower(cost)
+	_kept[0].lower(cost)
 
 
 ## The one answer to a price that is too high: how much is missing, and those
@@ -190,9 +197,13 @@ func _process(delta: float) -> void:
 func _tap_kept(seconds: float) -> void:
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return
-	var due: StringName = _kept.advance(seconds)
-	if due != &"":
-		carry_out(due, {"kind": &"tap", "position": Vector2.INF, "count": 1, "kept": true}, handlers[StringName(String(due).get_slice(":", 0))])
+	for each: KeptTap in _kept:
+		var due: StringName = each.advance(seconds)
+		if due == &"":
+			continue
+		# A finger that is down on it tapped for the same thing.
+		_deck.release(due)
+		carry_out(due, {"kind": &"tap", "position": Vector2.INF, "count": 1, "kept": true}.merged(each.args), handlers[StringName(String(due).get_slice(":", 0))])
 
 
 ## One order from the deck: nothing happens in a pause, and the numbers follow at once.
@@ -202,8 +213,10 @@ func carry_out(id: StringName, args: Dictionary, handler: DeckHandler) -> void:
 		return
 	var within: bool = _ordering
 	_ordering = true
-	if id == _kept.id and args["kind"] == &"tap":
-		_kept.forget()  # This tap buys it, or is remembered anew.
+	if args["kind"] == &"tap":
+		for each: KeptTap in _kept:
+			if each.id == id or _is_age(each.id) and _is_age(id):
+				each.forget()  # This tap buys it, or is remembered anew.
 	handler.handle(id, args)
 	_ordering = within
 	if args["kind"] != &"drag_move":

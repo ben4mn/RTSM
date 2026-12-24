@@ -53,7 +53,7 @@ func _test_reached() -> void:
 	expect(GameManager.try_start_age_up(0, "raiders"), "again")
 	await step(TechData.AGE_UP_TIMES[2] + 1.0)
 	expect(told == [[0, "raiders", 2, true]], "the moment: %s" % [told])
-	expect(Plans.of(0) == {"player": 0, "plan": "raiders", "name": "Raiders", "short": "Double loot", "line": "Your raids pay double."}, "Plans.of: %s" % Plans.of(0))
+	expect(Plans.of(0) == {"player": 0, "plan": "raiders", "name": "Raiders", "short": "Double loot", "line": TechData.get_research_definition("plan_raiders")["line"]}, "Plans.of: %s" % Plans.of(0))
 	expect(is_equal_approx(GameManager.get_modifier_multiplier(0, RaidLoot.LOOT_KEY), 2.0) and Plans.of(1).is_empty(), "Raiders do not get double")
 	expect(BuildingData.get_building_cost(B.TOWN_CENTER, 0) == FULL, "Raiders build for half")
 

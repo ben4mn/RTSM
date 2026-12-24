@@ -15,8 +15,6 @@ const CARDS: Array[Array] = [
 ]
 ## One soldier for gold, the last place.
 const FREE := &"train:hire"
-## The ring round his price runs down in steps this large.
-const RING_STEP := 1.0 / 60.0
 const MEET := &"train:meet"
 const MEET_WORDS: Dictionary[String, String] = {"town": "At town", "army": "At army", "here": "At flag"}
 ## What the margins and the queue number take from the line of the name.
@@ -27,8 +25,6 @@ const NUMBER := 9.0
 const NAME_SQUEEZE := 0.85
 
 var _line: String = ""
-## How much of the wait for a lower price of Hire is left; below 0 it is the lowest.
-var _falls: float = -1.0
 ## Unit card -> the card of the building it stands for now.
 var _needs: Dictionary[StringName, StringName] = {}
 
@@ -40,7 +36,7 @@ func build() -> void:
 		row.append(entry[0])
 	add_card(MEET, {"caption": "Meet", "draggable": true, "icon": CommandIcons.get_icon("rally"), "visible": false,
 		"tooltip_text": "Where new soldiers go. Drag it to a place on the map."})
-	add_card(FREE, {"caption": "Hire", "hold": DeckCard.Hold.ONCE, "visible": false, "draw_extra": _draw_hire, "price_margin": 3.0,
+	add_card(FREE, {"caption": "Hire", "hold": DeckCard.Hold.ONCE, "visible": false, "draw_extra": _draw_hire,
 		"icon": load(UnitData.get_unit_icon_path(Hire.kind_of(0), 0))})
 	row.append_array([MEET, FREE])
 	rows = [row]
@@ -72,20 +68,15 @@ func _refresh_hire(hire: Dictionary, fresh: bool) -> void:
 	card.visible = not hire.is_empty()
 	if hire.is_empty():
 		return
-	var refused: bool = hire["refusal"] != ""
-	card.apply({"fresh": fresh, "note": hire["note"], "look": DeckCard.Look.GREY if refused else DeckCard.Look.NORMAL,
+	card.apply({"fresh": fresh, "note": hire["note"], "look": DeckCard.Look.GREY if hire["note"] != "" else DeckCard.Look.NORMAL,
 		"icon": load(UnitData.get_unit_icon_path(hire["kind"], 0)), "badge": str(hire["coming"].size()) if not hire["coming"].is_empty() else "",
 		"cost": {"gold": hire["price"]}, "missing": hire["missing"],
 		"progress": 1.0 - hire["coming"][0]["left"] / Hire.ARRIVAL_SECONDS if not hire["coming"].is_empty() else -1.0})
-	card.accessibility_name = "Hire a %s" % DeckWords.unit(hire["kind"])
-	var falls: float = snappedf(hire["falls"], RING_STEP) if not refused else -1.0
-	if falls != _falls:
-		_falls = falls
-		card.queue_redraw()
+	card.accessibility_name = "Hire " + DeckWords.one(DeckWords.unit(hire["kind"]))
 
 
 ## A gold line inside the edge tells him from the card that trains the same
-## soldier. While his price is up, a thin ring round it runs down.
+## soldier.
 func _draw_hire(card: DeckCard) -> void:
 	var grey: bool = card.look == DeckCard.Look.GREY
 	var edge := StyleBoxFlat.new()
@@ -94,34 +85,6 @@ func _draw_hire(card: DeckCard) -> void:
 	edge.set_border_width_all(1)
 	edge.set_corner_radius_all(7)
 	card.draw_style_box(edge, Rect2(Vector2.ZERO, card.size).grow(-2.5))
-	if _falls < 0.0 or not card.note.is_empty():
-		return
-	var place: Rect2 = card.price_place().grow_individual(1.0, 0.5, 1.5, 0.5)
-	_draw_round(card, place, 1.0, Color(KingdomTheme.GOLD, 0.3))
-	_draw_round(card, place, _falls, KingdomTheme.GOLD)
-
-
-## The first `share` of the way round a pill, from its top.
-static func _draw_round(card: DeckCard, place: Rect2, share: float, color: Color) -> void:
-	var radius: float = place.size.y * 0.5
-	var right := Vector2(place.end.x - radius, place.get_center().y)
-	var left := Vector2(place.position.x + radius, right.y)
-	var points: PackedVector2Array = [Vector2(place.get_center().x, place.position.y)]
-	for step: int in 9:
-		points.append(right + Vector2.from_angle(-PI * 0.5 + PI * step / 8.0) * radius)
-	for step: int in 9:
-		points.append(left + Vector2.from_angle(PI * 0.5 + PI * step / 8.0) * radius)
-	points.append(points[0])
-	var whole: float = 0.0
-	for index: int in range(1, points.size()):
-		whole += points[index - 1].distance_to(points[index])
-	var left_over: float = whole * share
-	for index: int in range(1, points.size()):
-		var step: float = points[index - 1].distance_to(points[index])
-		if left_over <= 0.0:
-			return
-		card.draw_line(points[index - 1], points[index - 1].lerp(points[index], minf(1.0, left_over / maxf(step, 0.01))), color, 1.5, true)
-		left_over -= step
 
 
 func order_of(id: StringName) -> StringName:

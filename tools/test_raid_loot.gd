@@ -92,6 +92,16 @@ func _test_raiders() -> void:
 	expect(_burn(B.HOUSE, 1, 0)["wood"] == wood * 2, "Raiders do not get double for a House")
 	expect(_slay({"food": 6}) == {"food": 12, "wood": 0, "gold": 2 * RaidLoot.VILLAGER_GOLD}, "Raiders do not get double for a villager")
 	expect(_burn(B.HOUSE, 0, 1)["wood"] == wood, "the other side gets double too")
+	# What pays falls fast to them, a Barracks does not, and nothing to a villager.
+	for entry: Array in [[B.FARM, U.CAVALRY, true], [B.BARRACKS, U.CAVALRY, false], [B.FARM, U.VILLAGER, false]]:
+		var target: BuildingBase = _build(entry[0], 1)
+		var unit: UnitBase = spawn(entry[1], 0, Vector2i(9, 0))
+		var hp: float = target.hp
+		Combat.deal_damage_to_building(unit, target)
+		var hit: float = Combat.calculate_building_damage(unit) * (RaidLoot.RAIDERS_BURN if entry[2] else 1.0)
+		expect(is_equal_approx(hp - target.hp, hit), "one blow at %s took %s, not %s" % [B.keys()[entry[0]], hp - target.hp, hit])
+		kill(unit)
+		target.take_damage(100000.0)
 	GameManager.set_modifier(0, RaidLoot.LOOT_KEY, 0.0)
 
 

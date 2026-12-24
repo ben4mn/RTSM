@@ -23,6 +23,9 @@ var _used: bool = false
 var _leaving: StringName = &""
 ## The card under the holding finger.
 var _under: DeckCard
+## Where the card under the finger went away. The one that came in its place is
+## not his until he moves.
+var _lost_at := Vector2.INF
 var _bought_at: int = -AFTER_MSEC
 var _closed: int = 0
 
@@ -84,6 +87,7 @@ func tick() -> void:
 
 func _begin(bar: StringName) -> void:
 	_let_go(false)
+	_lost_at = Vector2.INF
 	_leaving = &""
 	_since = Time.get_ticks_msec()
 	_used = false
@@ -100,7 +104,12 @@ func _slide(point: Vector2) -> void:
 	if card == _under and card != null and card.is_lent():
 		card.slide_lent(point)
 		return
+	if _under != null and not _under.is_lent():
+		_lost_at = point
 	_let_go(false)
+	if _lost_at.is_finite() and point.distance_to(_lost_at) <= DeckCard.SLIDE:
+		return
+	_lost_at = Vector2.INF
 	if card != null and card.lend(point):
 		_under = card
 

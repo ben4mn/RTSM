@@ -58,8 +58,7 @@ func build() -> void:
 	_window.add_child(_sheet)
 	add_card(AGE, {"layout": DeckCard.Layout.TEXT, "hold": DeckCard.Hold.ONCE})
 	for plan: Dictionary in Plans.choices(TechData.PLAN_AGE):
-		add_card(StringName(PLAN + plan["plan"]), {"layout": DeckCard.Layout.TALL, "hold": DeckCard.Hold.ONCE, "caption": plan["name"],
-			"note": plan["short"], "accessibility_name": "%s, %s" % [plan["name"], Plans.in_a_sentence(plan["short"])], "visible": false})
+		add_card(StringName(PLAN + plan["plan"]), {"layout": DeckCard.Layout.TALL, "hold": DeckCard.Hold.ONCE, "caption": plan["name"], "visible": false})
 	for definition: Dictionary in TechData.RESEARCH_DEFS:
 		_add_sliding(StringName("upgrades:" + str(definition["id"])), {"layout": DeckCard.Layout.TEXT, "hold": DeckCard.Hold.ONCE})
 	for type: int in SITES:
@@ -174,16 +173,21 @@ func _refresh_age(age: Dictionary) -> void:
 		return
 	var running: bool = age["progress"] >= 0.0
 	card.caption = age["name"]
-	card.note = age["brings"]
-	card.cost = {} if running else age["cost"]
-	card.missing = age["missing"]
-	card.need = "Ready in %d s" % age["left"] if running else age["need"]
-	card.progress = age["progress"]
-	card.look = DeckCard.Look.GOLD if age["ready"] else DeckCard.Look.NORMAL
 	card.accessibility_name = "%s: %s" % [age["name"], age["brings"]]
 	if _with_plans:
-		card.apply({"cost": {}, "missing": {}, "need": "", "progress": -1.0, "note": age["need"] if age["need"] != "" and not running else age["brings"],
-			"look": DeckCard.Look.GREY if age["need"] != "" and not running else DeckCard.Look.NORMAL})
+		var blocked: bool = age["need"] != "" and not running
+		card.apply({"cost": {}, "missing": {}, "need": "", "progress": -1.0, "note": age["need"] if blocked else _fitting(age["brings"], card.size.x - 6.0),
+			"look": DeckCard.Look.GREY if blocked else DeckCard.Look.NORMAL})
+		return
+	card.apply({"cost": {} if running else age["cost"], "missing": age["missing"], "need": "Ready in %d s" % age["left"] if running else age["need"],
+		"progress": age["progress"], "note": age["brings"], "look": DeckCard.Look.GOLD if age["ready"] else DeckCard.Look.NORMAL})
+
+
+## "Archers, Riders, 9 upgrades", without its end where that would be cut.
+static func _fitting(brings: String, room: float) -> String:
+	while ", " in brings and DeckCard._text_width(brings, DeckCard.TEXT_MIN) * 0.8 > room:
+		brings = brings.left(brings.rfind(", "))
+	return brings
 
 
 ## Two cards where one stands for another age. The one that was taken keeps its
@@ -207,6 +211,7 @@ func _refresh_plans(age: Dictionary) -> void:
 		card.missing = age["missing"]
 		card.need = "Ready in %d s" % age["left"] if taken else ""
 		card.ring = age["progress"] if taken else -1.0
+		card.accessibility_name = "%s, %s%s" % [plan["name"], Plans.in_a_sentence(plan["short"]), ", not chosen" if running and not taken else ""]
 		card.look = DeckCard.Look.GREY if running and not taken else (DeckCard.Look.GOLD if age["ready"] else DeckCard.Look.NORMAL)
 
 

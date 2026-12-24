@@ -194,7 +194,7 @@ static func rally_indicator(tree: SceneTree, pos: Vector2) -> void:
 
 ## `mark` stands small behind the text. With `stay` it is outlined, to be read
 ## over a fight, and starts to fade that many seconds later.
-static func resource_float(tree: SceneTree, pos: Vector2, text: String, color: Color, size: int = 14, mark: String = "", stay: float = 0.0) -> void:
+static func resource_float(tree: SceneTree, pos: Vector2, text: String, color: Color, size: int = 14, mark: String = "", stay: float = 0.0) -> Label:
 	var lbl := Label.new()
 	lbl.text = text
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -222,6 +222,7 @@ static func resource_float(tree: SceneTree, pos: Vector2, text: String, color: C
 		tween.tween_property(lbl, "global_position:y", pos.y - 40.0, 1.0 + stay)
 	tween.tween_property(lbl, "modulate:a", 0.0, 1.0).set_delay(stay)
 	tween.chain().tween_callback(lbl.queue_free)
+	return lbl
 
 
 static func building_smoke(tree: SceneTree, pos: Vector2) -> void:
