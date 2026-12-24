@@ -17,6 +17,8 @@ const WARN_SECONDS := 6.0
 ## The hint about idle villagers stops after so many moves.
 const HINT_MOVES := 3
 const IDLE_SECONDS := 6.0
+## Each villager is one order to the server, which hangs up on more than 40 at once.
+const SENT_AT_ONCE_ONLINE := 12
 
 var moves := WorkerMoves.new()
 var _sent: int = 0
@@ -117,6 +119,8 @@ func _handle_stock(kind: String, args: Dictionary) -> void:
 ## does. A hold sends one after the other.
 func _send_waiting(job: String) -> void:
 	var waiting: int = deck.snapshot["workers"]["idle"]
+	if NetworkSession.is_client():
+		waiting = mini(waiting, SENT_AT_ONCE_ONLINE)
 	_send(job)
 	for one: int in waiting - 1:
 		_send(job, true, true)
