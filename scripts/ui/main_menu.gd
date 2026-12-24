@@ -851,7 +851,7 @@ func _way_in(line: String) -> VBoxContainer:
 	var way := VBoxContainer.new()
 	way.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	way.add_theme_constant_override("separation", 4)
-	way.add_child(_label(line, 14, true))
+	way.add_child(_label(line, 15, true))
 	_ways_in.add_child(way)
 	return way
 
@@ -1366,6 +1366,7 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2, shell_top_cle
 	_kingdom_heading.visible = not (open or short_body or expanded_maps)
 	_civilization_button.visible = not (open or (expanded_maps and compact))
 	map_summary_label.visible = open
+	map_summary_label.add_theme_font_size_override("font_size", 13 if compact else 15)
 	_map_choice_button.visible = not open
 	_map_cards.visible = open or expanded_maps
 	_map_cards.columns = MapData.MAP_ARCHETYPES.size() if open else 3
@@ -1428,7 +1429,7 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2, shell_top_cle
 		_map_previews[i].visible = true
 		_map_previews[i].custom_minimum_size.y = 56 if open else (50 if compact else 86)
 		_map_names[i].text = MapData.get_archetype_name(i) if open or low_tiles else MapData.get_archetype_name(i).replace(" ", "\n")
-		_map_names[i].add_theme_font_size_override("font_size", 14 if compact or open else 18)
+		_map_names[i].add_theme_font_size_override("font_size", 14 if compact else (18 if available.size.x >= 900.0 else 16))
 		# The selected border carries state; traits already appear on the closed
 		# choice. Avoid a third text row spilling below the illustrated card.
 		_map_badges[i].visible = false
