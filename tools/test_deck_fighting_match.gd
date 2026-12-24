@@ -81,7 +81,7 @@ func _test_picks() -> void:
 	tap(&"army:cavalry")
 	expect(_same(_sel.selected, far.filter(func(unit: UnitBase) -> bool: return unit.unit_type == T.CAVALRY)), "no Horseman in view: all free ones")
 	tap(&"army:all")
-	expect(card(&"army:all").badge == "11" and card(&"army:all").look == DeckCard.Look.NORMAL, "6 of 11 are picked and Army is outlined")
+	expect(card(&"army:all").badge == "6/11" and card(&"army:all").look == DeckCard.Look.PICKED, "a tap picked 6 of 11 and Army says %s" % card(&"army:all").badge)
 	await hold(&"army:all", 0.45)
 	expect(card(&"army:all").look == DeckCard.Look.PICKED, "Army is not outlined with all 11 picked")
 	tap(&"army:archer")
@@ -93,14 +93,17 @@ func _test_picks() -> void:
 	expect(line() == "kept", "one of the picked left and the line says '%s'" % line())
 	tap(&"pad:back")
 	expect(_sel.selected.is_empty(), "X lets go")
-	# Men who are still taking the Sacred Site stay there too.
+	# A tap leaves the men who take the Sacred Site there, a hold takes them along.
 	var site: Node2D = map.sacred_site
 	for unit: UnitBase in far:
 		unit.global_position = site.global_position + Vector2(far.find(unit) * 12, 0)
 	await frames(20)
 	expect(site.owning_player != 0 or site.state == site.SiteState.CAPTURING, "the site is not being taken")
 	await hold(&"army:all", 0.45)
-	expect(_same(_sel.selected, here) and line().contains("5 stay at the Site"), "a held Army takes the men off the site: '%s'" % line())
+	expect(_same(_sel.selected, here + far), "a held Army leaves the men at the site: '%s'" % line())
+	await wait(0.15)
+	tap(&"army:all")
+	expect(_same(_sel.selected, here) and line().contains("5 stay at the Site"), "a tap takes the men off the site: '%s'" % line())
 	_sel.deselect_all()
 	await wait(0.2)
 	remove(far)

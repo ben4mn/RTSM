@@ -10,6 +10,8 @@ const LOOK := &"field:look"
 const TILES := Vector2(MapData.MAP_WIDTH, MapData.MAP_HEIGHT)
 ## The ground beside the diamond is the field's, so it reaches hardly past itself.
 const REACH := 2.0
+## What is dragged and let go this near to it lands on its edge.
+const DROP_REACH := 6.0
 ## Touches go to the diamond, cut into bands this high.
 const BAND := 4.0
 const NO_FINGER := -1
@@ -76,10 +78,12 @@ func refresh(snapshot: Dictionary) -> void:
 	_fights = (snapshot.get("field", {}) as Dictionary).get("fights", [])
 
 
-## True where the map takes a touch, and so a drop: the diamond and a little
-## around it.
+## True where the map takes a drop: the diamond and a little around it.
 func is_inside(screen_pos: Vector2) -> bool:
-	return is_visible_in_tree() and _has_point(screen_pos - global_position)
+	var half: Vector2 = size * 0.5
+	var from: Vector2 = (screen_pos - global_position - half).abs()
+	var outside: float = (from.x / half.x + from.y / half.y - 1.0) * half.x * half.y / half.length()
+	return is_visible_in_tree() and outside <= DROP_REACH and from.x <= half.x + DROP_REACH and from.y <= half.y + DROP_REACH
 
 
 ## The place on the field under a point of the screen, for a drop. Just beside

@@ -47,7 +47,7 @@ func _test_look() -> void:
 	expect(not map.fog_of_war.is_explored(_site.tile_position), "the site must start behind the fog here")
 	for turn: int in 2:
 		tap(&"field:sacred")
-		expect(map.camera.position.distance_to(_site.global_position) < 0.1, "the chip does not look at the site")
+		expect((main.deck_orders.handlers[&"pad"] as PadOrders).look.focus().distance_to(_site.global_position) < 0.1, "the chip does not look at the site")
 	expect(map.selection_mgr.selected == men and orders[0] == 0 and men[0].current_state == UnitBase.State.IDLE, "the chip gave an order or changed the pick")
 	expect(map.fog_of_war.fog_grid == fog, "the chip lifted the fog")
 	expect(line() == "Tap the site to send them", "with soldiers picked it says '%s'" % line())
