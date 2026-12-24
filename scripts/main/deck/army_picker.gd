@@ -7,7 +7,9 @@ const TYPES: Array[int] = [UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY, 
 ## Up from the feet: a man whose body shows at the bottom edge counts as seen.
 const BODY := Vector2(0, -20)
 const HELP_TAP := " Tap a place or an enemy."
-const HELP_PULL := " Pull up: go there next. Pull down: run."
+const HELP_PULL := " On the map: press a place and pull up. They go there next."
+## While you watch a fight.
+const HELP_RUN := " Press the ground behind them and pull down. They run there."
 ## A free man this near to somebody who is taken belongs to the same group.
 const GROUP_TILES := 8.0
 
@@ -38,6 +40,8 @@ func census() -> Dictionary:
 	var reach: float = site.get_capture_radius_world() if is_instance_valid(site) else 0.0
 	var outside: Array[UnitBase] = []
 	var posts: Dictionary[int, bool] = {}
+	var viewport: Viewport = main.get_viewport()
+	var view: Rect2 = viewport.get_canvas_transform().affine_inverse() * viewport.get_visible_rect()
 	for entry: Variant in main._player_units[0]:
 		if not is_fighter(entry):
 			continue
@@ -50,7 +54,7 @@ func census() -> Dictionary:
 			continue
 		var guard: bool = posts.has(id)
 		sorted["guards" if guard else "free"].append(entry)
-		if is_seen(entry):
+		if is_seen(entry, view):
 			sorted["here"].append(entry)
 		elif not guard:
 			outside.append(entry)
@@ -70,9 +74,10 @@ func _is_at_post(unit: UnitBase, site: Vector2, reach: float) -> bool:
 	return false
 
 
-func is_seen(unit: UnitBase) -> bool:
+## `view` is the part of the world on the screen.
+func is_seen(unit: UnitBase, view: Rect2) -> bool:
 	var feet: Vector2 = unit.get_visual_position()
-	return orders.is_in_view(feet) or orders.is_in_view(feet + BODY)
+	return view.has_point(feet) or view.has_point(feet + BODY)
 
 
 ## Moves everybody from `outside` who stands near one of `taken`, then who
@@ -152,22 +157,33 @@ func hurt(who: Dictionary) -> Array:
 	return who["here"].filter(func(unit: UnitBase) -> bool: return unit.hp <= unit.max_hp * UnitBase.RED_HEALTH_SHARE)
 
 
-## What the pads draw from: {free (the men at the site too while you see them), hurt, whole: everybody Army would pick
-## is picked, types {type: {have, picked, would}}}
-func numbers(picked: Array[Node2D]) -> Dictionary:
-	var who: Dictionary = census()
-	var types: Dictionary = {}
-	for type: int in TYPES:
-		types[type] = {"have": _count(who["all"], type), "would": _type_from(who, type).size(), "picked": 0}
-	var fighters: int = 0
+## What the pads draw from: {free (the men at the site too while you see them),
+## whole: exactly those are picked, hurt, types {type: {have, picked, would}}}
+func numbers(who: Dictionary, picked: Array[Node2D]) -> Dictionary:
+	var have: Dictionary[int, int] = _count_types(who["all"])
+	var here: Dictionary[int, int] = _count_types(who["here"])
+	var free: Dictionary[int, int] = _count_types(who["free"])
+	var in_hand: Dictionary = {}
 	for entry: Variant in picked:
 		if is_fighter(entry):
-			fighters += 1
-			if types.has(entry.unit_type):
-				types[entry.unit_type]["picked"] += 1
-	var taken: Array = who["here"] if not who["here"].is_empty() else who["free"] if not who["free"].is_empty() else who["guards"]
-	return {"free": who["free"].size() + _without(who["here"], who["free"]), "hurt": hurt(who).size(), "whole": fighters > 0 and _without(taken, picked) == 0,
-		"types": types}
+			in_hand[entry] = true
+	var held: Dictionary[int, int] = _count_types(in_hand.keys())
+	var types: Dictionary = {}
+	for type: int in TYPES:
+		types[type] = {"have": have[type], "would": here[type] if here[type] > 0 else free[type], "picked": held[type]}
+	var counted: Array = everybody(who)
+	return {"free": counted.size(), "hurt": hurt(who).size(), "types": types,
+		"whole": not counted.is_empty() and in_hand.size() == counted.size() and counted.all(func(unit: UnitBase) -> bool: return in_hand.has(unit))}
+
+
+func _count_types(units: Array) -> Dictionary[int, int]:
+	var count: Dictionary[int, int] = {}
+	for type: int in TYPES:
+		count[type] = 0
+	for unit: UnitBase in units:
+		if count.has(unit.unit_type):
+			count[unit.unit_type] += 1
+	return count
 
 
 static func name_of(type: int, count: int) -> String:

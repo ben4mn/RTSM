@@ -76,11 +76,15 @@ func _test_second_town() -> void:
 	expect(BuildingData.get_building_cost(B.TOWN_CENTER, 0) == HALF and BuildingData.get_building_cost(B.TOWN_CENTER, 1) == FULL, "the price is %s" % BuildingData.get_building_cost(B.TOWN_CENTER, 0))
 	var site: BuildingBase = _build(B.TOWN_CENTER, 0, Vector2i(14, 10), false)
 	expect(site.half_price and Plans.paid_cost(site) == HALF and BuildingData.get_building_cost(B.TOWN_CENTER, 0) == FULL, "a third at the same time costs half")
+	for villager: Villager in own_villagers():
+		villager.process_mode = Node.PROCESS_MODE_DISABLED  # Nobody brings anything home now.
 	var bank: Dictionary = _bank()
 	map.selection_mgr.deselect_all()
 	map.selection_mgr.select_single(site)
 	main._delete_selected_building()
 	await step(0.5)
+	for villager: Villager in own_villagers():
+		villager.process_mode = Node.PROCESS_MODE_INHERIT
 	expect(_spent(bank) == {"wood": -75, "gold": -25}, "the site paid back %s" % _spent(bank))
 	expect(BuildingData.get_building_cost(B.TOWN_CENTER, 0) == HALF, "the offer went with the site")
 	bank = _bank()
@@ -175,16 +179,21 @@ func _test_raid_targets() -> void:
 	expect(not ai._raid_answer.seen_open.has(house.get_instance_id()), "a House without Raiders")
 	GameManager.advance_age(1, "raiders")
 	ai._raid_answer._remember_open_targets()
-	var goal: Dictionary = ai.PLAN_HABITS.raid_target(ai)
-	expect(goal["node"] == house, "Raiders ride to %s" % goal)
-	ai.PLAN_HABITS.send(ai, [scout], goal)
+	var goal: Dictionary = ai._raiders.choose()
+	expect(goal.get("node") == house, "Raiders ride to %s" % goal)
+	ai._raiders.ride([scout], goal)
 	expect(scout.attack_building_target == house, "he does not attack the House")
+	# What burns falls by itself: they ride on.
+	house.hp = int(house.max_hp * 0.3)
+	ai._raid_answer.seen_open.clear()
+	ai._raid_answer._remember_open_targets()
+	expect(not ai._raid_answer.seen_open.has(house.get_instance_id()), "they stay at a House that burns")
 	# Nothing open: the squad stays with the army and does not ride at the Town Center.
 	house.take_damage(1000000.0)
 	ai._raid_answer.seen_open.clear()
 	var beside: BuildingBase = _build(B.HOUSE, 0, Vector2i(3, 3))
 	ai._raid_answer.seen_open[beside.get_instance_id()] = {"position": beside.global_position, "time": ai._game_time, "value": 550.0, "building": true}
-	expect(ai.PLAN_HABITS.raid_target(ai) == {"position": Vector2(-1, -1), "node": null}, "a guarded House is raided: %s" % ai.PLAN_HABITS.raid_target(ai))
+	expect(ai._raiders.choose().is_empty(), "a guarded House is raided: %s" % ai._raiders.choose())
 	expect(not ai._raid_answer.find_open_target().is_empty(), "the counter-strike has nowhere to go")
 	kill(scout)
 

@@ -91,7 +91,7 @@ func _four_farms() -> void:
 		tap(&"build:farm")
 		expect(_count(B.FARM) == before + mini(turn + 1, 4), "tap %d made %d Farms: %s" % [turn + 1, _count(B.FARM) - before, line()])
 	expect(ResourceManager.get_resource(0, "wood") == 0, "four Farms left %d wood" % ResourceManager.get_resource(0, "wood"))
-	expect(line() == "Farm needs %d more wood" % price, "the fifth tap says: %s" % line())
+	expect(line().begins_with("Farm as soon as %d wood is in" % price), "the fifth tap says: %s" % line())
 	var builders: Array = crew.filter(func(worker: Villager) -> bool: return worker.has_active_build_order())
 	expect(builders.size() == 4, "%d villagers build four Farms" % builders.size())
 	for kind: String in ["food", "gold", "wood"]:
@@ -99,11 +99,15 @@ func _four_farms() -> void:
 	var farms: Array = main._player_buildings[0].filter(func(building: BuildingBase) -> bool: return building.building_type == B.FARM)
 	for farm: BuildingBase in farms:
 		expect(map.world_to_tile(farm.global_position).distance_to(tc_tile()) <= 13.0, "a Farm lies far from home")
+	Engine.time_scale = 1.0  # Undo of the first must not run out meanwhile.
+	await _undo()
+	expect(_count(B.FARM) == before + 4, "the first Undo forgets the Farm that waits")
 	await _undo()
 	expect(_count(B.FARM) == before + 3 and ResourceManager.get_resource(0, "wood") == price, "Undo took back more than the last Farm")
 	for turn: int in 3:
 		await _undo()
 	expect(_count(B.FARM) == before, "%d Farms are left" % (_count(B.FARM) - before))
+	Engine.time_scale = speed
 
 
 ## The other thumb spends the wood while the Tower waits for its place.
@@ -117,7 +121,7 @@ func _price_gone() -> void:
 	tap_at(at)
 	await frames(3)
 	expect(_count(B.WATCH_TOWER) == 0 and _bank() == bank, "a Tower was built on credit")
-	expect(line().ends_with("needs 1 more wood"), "without the price it says: %s" % line())
+	expect("needs 1 more wood" in line(), "without the price it says: %s" % line())
 	expect(map.selection_mgr.selected.is_empty(), "the tap picked something instead")
 	give(1000)
 	await frames(10)
@@ -146,7 +150,6 @@ func _buy_wood() -> void:
 	map.selection_mgr.select_single(soldier)
 	main._on_move_command(tc_tile() + Vector2i(14, 5))
 	await _open()
-	var rival: Dictionary = ResourceManager.get_all_resources(1).duplicate()
 	_set_bank(500, 100, gold * 3 + 10)
 	var start: Dictionary = _bank()
 	var at: Vector2 = center(WOOD)
@@ -173,6 +176,7 @@ func _buy_wood() -> void:
 	expect(_bank() == start, "wood was bought in the pause")
 	await wait(0.3)
 
+	var rival: Dictionary = ResourceManager.get_all_resources(1).duplicate()
 	for turn: int in 3:
 		tap(WOOD)
 		expect(_bank() == {"food": 500, "wood": 100 + wood * (turn + 1), "gold": gold * (2 - turn) + 10}, "after %d taps: %s" % [turn + 1, _bank()])

@@ -164,7 +164,7 @@ func _remember_open_targets() -> void:
 			seen_open[enemy.get_instance_id()] = {"position": enemy.global_position, "time": ai._game_time, "value": OPEN_VALUE_WORKER, "building": false}
 	for building: BuildingBase in ai._get_visible_enemy_buildings():
 		var value: float = OPEN_VALUE.get(building.building_type, LOOT_VALUE.get(building.building_type, 0.0) if ai.PLAN_HABITS.is_raider(ai) else 0.0)
-		if value > 0.0:
+		if value > 0.0 and not BuildingFire.is_burning(building):
 			seen_open[building.get_instance_id()] = {"position": building.global_position, "time": ai._game_time, "value": value, "building": true}
 
 

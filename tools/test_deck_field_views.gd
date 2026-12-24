@@ -29,13 +29,13 @@ func _test_sorting() -> void:
 		["Enemy claimed Sacred. Enter the ring to contest.", NoticeRules.To.LANE, "They hold the Sacred Site"],
 		["Research complete: Forging", NoticeRules.To.LANE, "Forging is ready"],
 		["Enemy reached the Castle Age!", NoticeRules.To.LANE, "They reached Age III"],
-		["Fight won: 9 down, 3 lost. Best: Archer, 4.", NoticeRules.To.LANE, "Fight won: 9 down, 3 lost"],
-		["3 down, 5 lost and 2 Villagers", NoticeRules.To.LANE, "3 down, 5 lost and 2 Villagers"],
+		["You lost 3, they lost 9. Fight won. Best: Archer, 4 kills.", NoticeRules.To.LANE, "You lost 3, they lost 9"],
+		["You lost 5 and 2 Villagers, they lost 3", NoticeRules.To.LANE, "You lost 5 and 2 Villagers, they lost 3"],
 		["Rival: the Wolf. Strikes early, lives poor.", NoticeRules.To.LANE, "Rival: the Wolf"],
 		["War horn from the north-east", NoticeRules.To.LANE, "War horn from the north-east"],
 		["The Wolf makes a last charge", NoticeRules.To.LANE, "The Wolf makes a last charge"],
 		["Lost: House", NoticeRules.To.LANE, "House lost"],
-		["First to this shrine · +100 wood, +1 gold/s", NoticeRules.To.LANE, "Shrine taken, +100 wood"],
+		["Shrine full: 100 wood", NoticeRules.To.LANE, "Shrine full: 100 wood"],
 		["Town Bell active · use All clear", NoticeRules.To.LINE, "Tap Back to work first"],
 		["Need 30 more wood", NoticeRules.To.LINE, "Need 30 more wood"],
 		["Order not sent · check connection", NoticeRules.To.LINE, "Order not sent. Check connection"],
@@ -72,10 +72,10 @@ func _test_order() -> void:
 	rules.offer("You hold the Sacred Site", "sacred", NoticeRules.SACRED)
 	_expect(_texts(rules.advance(200, false, 2)) == ["Forging is ready"], "the old holder stays because the new one was just told")
 	rules = NoticeRules.new()
-	rules.offer("Fight won: 9 down, 3 lost", "army", NoticeRules.FIGHT, "Best: Archer, 4")
+	rules.offer("You lost 3, they lost 9", "army", NoticeRules.FIGHT, "Fight won. Best: Archer, 4 kills")
 	rules.offer("War horn from the north", "attack", NoticeRules.WARNING)
 	_expect(_texts(rules.advance(200, true, 2)) == ["War horn from the north"], "in a fight a warning comes, the end of another fight waits")
-	_expect(_texts(rules.advance(200, false, 2)) == ["War horn from the north", "Fight won: 9 down, 3 lost"], "and is told afterwards")
+	_expect(_texts(rules.advance(200, false, 2)) == ["War horn from the north", "You lost 3, they lost 9"], "and is told afterwards")
 	rules = NoticeRules.new()
 	rules.offer("Forging is ready", "research", NoticeRules.AGE)
 	rules.advance(200, false, 2)

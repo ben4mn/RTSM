@@ -16,9 +16,11 @@ func run_cases() -> void:
 	ai._plan.id = PLAN.Id.WOLF
 	ai.ai_last_charge.connect(func() -> void: charges.append(ai._game_time))
 	await _check_not_beaten()
+	await _check_not_in_his_town()
 	await _check_charge_and_flag()
 	await _check_recovery()
 	await _check_stragglers()
+	await _check_site_march()
 	await _check_easy()
 	await _check_accept()
 
@@ -34,8 +36,15 @@ func reset() -> void:
 	stand.phase = stand.Phase.FIGHTING
 	stand.outnumbered_since = INF
 	stand.none_since = INF
+	stand.behind_since = INF
+	stand.to_site = false
 	stand.charging.clear()
 	stand.charged = false
+
+
+## In the rival's town: only there he gives up.
+func besiege(count: int) -> Array[UnitBase]:
+	return army(count, map.world_to_tile(home.global_position) - tc_tile() + Vector2i(-5, 5))
 
 
 func army(count: int, offset: Vector2i = Vector2i(6, -6)) -> Array[UnitBase]:
@@ -54,7 +63,7 @@ func _check_not_beaten() -> void:
 	expect(stand.phase == stand.Phase.FIGHTING, "few kills and one soldier left: not beaten yet")
 	main._stats[0].units_killed = 12
 	reset()
-	wait_out(25.0)
+	wait_out(12.0)
 	expect(stand.phase == stand.Phase.FIGHTING, "a short gap in its army is no defeat")
 	rival_units([INF_])
 	reset()
@@ -62,11 +71,35 @@ func _check_not_beaten() -> void:
 	expect(stand.phase == stand.Phase.FIGHTING, "nine soldiers against two do not decide a war")
 	await clear_soldiers()
 	army(9)
-	ai._game_time = 300.0
+	ai._game_time = 150.0
 	reset()
 	wait_out(100.0)
-	expect(stand.phase == stand.Phase.FIGHTING, "nobody gives up in the first seven minutes")
+	expect(stand.phase == stand.Phase.FIGHTING, "nobody gives up in the first minutes")
 	ai._game_time = 500.0
+	await clear_soldiers()
+
+
+## His army is gone, but the player has not been to his town yet.
+func _check_not_in_his_town() -> void:
+	reset()
+	await clear_soldiers()
+	var men: Array[UnitBase] = army(12)
+	main._stats[0].units_killed = 20
+	wait_out(100.0)
+	expect(stand.phase == stand.Phase.FIGHTING, "he gives up a town nobody has attacked")
+	var hp: int = home.hp
+	home.hp = int(home.max_hp * 0.45)
+	wait_out(3.0)
+	expect(stand.phase != stand.Phase.FIGHTING, "half his Town Center is gone and he fights on")
+	home.hp = hp
+	reset()
+	wait_out(100.0)
+	for index: int in 3:
+		men[index].position = map.tile_to_world(free_tile(map.world_to_tile(home.global_position) + Vector2i(-4, 4), index))
+	wait_out(3.0)
+	expect(stand.phase != stand.Phase.FIGHTING, "three soldiers stand in his town and he fights on")
+	reset()
+	charges.clear()
 	await clear_soldiers()
 
 
@@ -101,6 +134,12 @@ func _check_charge_and_flag() -> void:
 	var accept: DeckCard = card(&"field:accept")
 	expect(accept.is_visible_in_tree() and home.has_node("SurrenderFlag"), "the offer and the flag are seen")
 	expect(accept.note == "The Wolf surrenders", "the card says who: '%s'" % accept.note)
+	# The first place of the notices is his, they stand beside him.
+	main.hud.show_notification("War horn from the north")
+	await wait(0.5)
+	var beside: Array = main.hud.deck.panel(&"notices").cards.values().filter(func(one: DeckCard) -> bool: return one.is_visible_in_tree())
+	expect(not beside.is_empty() and beside.all(func(one: DeckCard) -> bool: return one.global_position.x >= accept.get_global_rect().end.x and is_equal_approx(one.global_position.y, accept.global_position.y)),
+		"the notices %s lie on Accept" % [notices()])
 	# The war goes on, and the offer steps back while the player is in danger.
 	await step(20.0)
 	expect(GameManager.current_state == GameManager.GameState.PLAYING and accept.is_visible_in_tree() and charges.size() == 1, "without a tap the war goes on, with one charge only")
@@ -139,7 +178,7 @@ func _check_recovery() -> void:
 	await step(0.3)
 	for unit: UnitBase in fresh + guards:
 		kill(unit)
-	army(9)
+	besiege(9)
 	main._stats[0].units_killed = 20
 	await step(0.5)
 	var before: int = charges.size()
@@ -152,11 +191,70 @@ func _check_stragglers() -> void:
 	reset()
 	charges.clear()
 	await clear_soldiers()
-	army(12)
+	besiege(12)
 	rival_units([INF_, INF_, INF_])
 	main._stats[0].units_killed = 20
 	wait_out(33.0)
 	expect(stand.phase == stand.Phase.FLAG and charges.is_empty() and stand.charging.is_empty(), "with three soldiers left the flag goes up without a charge")
+
+
+## Behind, but not beaten: with the Sacred clock open everything goes there.
+func _check_site_march() -> void:
+	reset()
+	charges.clear()
+	await clear_soldiers()
+	army(12)
+	var last: Array[UnitBase] = rival_units([INF_, INF_, INF_, INF_, INF_, INF_])
+	main._stats[0].units_killed = 20
+	wait_out(30.0)
+	expect(charges.is_empty(), "twelve against six: no march while the site is closed")
+	var clock: float = GameManager.game_time
+	GameManager.game_time = SkirmishData.SACRED_VICTORY_WAKE_SECONDS
+	reset()
+	map.sacred_site.owning_player = 0
+	wait_out(30.0)
+	var site: Node2D = map.sacred_site
+	expect(charges.is_empty(), "and none while the player's hold has just begun")
+	site.victory_timer = site.victory_hold_time * 0.6
+	wait_out(3.0)
+	expect(charges.size() == 1 and stand.to_site and stand.phase == stand.Phase.CHARGE, "with the hold half over they march")
+	expect(last.all(func(unit: UnitBase) -> bool: return unit in stand.charging and unit.move_target.distance_to(site.global_position) < 200.0) and stand.charging.size() == last.size(), "every soldier to the site, and no villager")
+	var saved: Dictionary = stand.capture()
+	reset()
+	stand.restore(saved)
+	expect(stand.to_site, "a save remembers where they go")
+	site.owning_player = 1
+	wait_out(stand.MARCH_SECONDS + 20.0)
+	expect(stand.phase == stand.Phase.CHARGE and not stand.is_offered(), "they stay while the site is theirs")
+	for unit: UnitBase in last.slice(2):
+		kill(unit)
+	await step(0.5)
+	wait_out(1.5)
+	expect(stand.phase == stand.Phase.CHARGE, "even the last two")
+	site.owning_player = -1
+	stand.charge_until = INF
+	wait_out(1.5)
+	expect(stand.phase == stand.Phase.FIGHTING, "but two men do not go on without it")
+	wait_out(20.0)
+	expect(stand.phase == stand.Phase.FIGHTING, "beaten after the march, but nobody is at the site or in their town")
+	site.owning_player = 0
+	wait_out(1.5)
+	expect(stand.phase == stand.Phase.FLAG and charges.size() == 1, "once the player's clock runs the flag is next")
+	# Beaten outright: to the site as well, but not while its own town is attacked.
+	for in_town: bool in [false, true]:
+		reset()
+		await clear_soldiers()
+		army(14)
+		if in_town:
+			spawn_at(INF_, 0, free_tile(map.world_to_tile(home.global_position) + Vector2i(-3, 3))).process_mode = Node.PROCESS_MODE_DISABLED
+		rival_units([INF_, INF_, INF_, INF_])
+		site.owning_player = 0
+		site.victory_timer = 0.0
+		await step(0.3)
+		wait_out(18.0)
+		expect(stand.phase == stand.Phase.CHARGE and stand.to_site != in_town, "the last charge: attacked at home %s, to the site %s" % [in_town, stand.to_site])
+	site.owning_player = -1
+	GameManager.game_time = clock
 
 
 func _check_easy() -> void:
@@ -164,7 +262,7 @@ func _check_easy() -> void:
 	charges.clear()
 	ai.difficulty = AIController.Difficulty.EASY
 	await clear_soldiers()
-	army(9)
+	besiege(9)
 	main._stats[0].units_killed = 0
 	wait_out(50.0)
 	expect(stand.phase == stand.Phase.FIGHTING, "a rival that never fought does not surrender")
@@ -181,9 +279,11 @@ func _check_accept() -> void:
 	accept.get_parent().hide()
 	main.deck_orders.refresh()
 	expect(accept.is_visible_in_tree(), "the offer is there")
+	expect(accept.modulate.a < 0.6, "it looks ready before it takes a tap")
 	tap(&"field:accept")
 	expect(GameManager.current_state == GameManager.GameState.PLAYING, "a tap meant for the field does not end the match")
 	await get_tree().create_timer(0.9, true, false, true).timeout
+	expect(is_equal_approx(accept.modulate.a, 1.0), "it takes a tap and still looks dim")
 	tap(&"field:accept")
 	expect(GameManager.current_state == GameManager.GameState.GAME_OVER and GameManager.players[1].is_defeated, "Accept wins the match")
 	expect(main._victory_reason == "The Wolf surrendered", "and says how")

@@ -11,7 +11,7 @@ const EFFECTS: Dictionary[String, Array] = {
 	"villager_speed": ["Walk", "+%d%%", 0.01],
 	"gather_wood": ["Wood", "+%d%%", 0.01],
 	"gather_gold": ["Gold", "+%d%%", 0.01],
-	"farm_food": ["Farms", "+%d food", 1.0],
+	"gather_food_farm": ["Farms", "+%d%%", 0.01],
 	"attack": ["Attack", "+%d", 1.0],
 	"armor": ["Armor", "+%d", 1.0],
 	"range_ranged": ["Archers", "+%d range", 1.0],
@@ -34,6 +34,14 @@ static func short_effect(definition: Dictionary, player: int = 0) -> Array[Strin
 		if EFFECTS.has(key):
 			return [NAMES.get(definition["id"], EFFECTS[key][0]), _amount(key, float(definition["effects"][key]))]
 	return [str(definition.get("name", "")), ""]
+
+
+## The one name of an upgrade, on its card and wherever else it is spoken of:
+## "Warriors +3 attack".
+static func title(research_id: String, player: int = 0) -> String:
+	if TechData.is_age_research(research_id):
+		return DeckWords.AGES[TechData.age_research_target(research_id)]
+	return " ".join(short_effect(TechData.get_research_definition(research_id), player)).strip_edges()
 
 
 ## For a narrow card, the longest first: "Wood +20%", "+20%", "Wood".

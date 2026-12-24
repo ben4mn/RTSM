@@ -21,6 +21,7 @@ func run_cases() -> void:
 	await _test_site_wakes()
 	await _test_site_lost_after_a_fight()
 	await _test_looking()
+	await _test_going_along()
 
 
 func _test_minimap() -> void:
@@ -144,7 +145,7 @@ func _test_raid() -> void:
 	_look_at(town.global_position)
 	main.home_attacked.emit(at)
 	await wait(0.4)
-	expect(not raid.is_visible_in_tree(), "the same raid is told twice within 20 s")
+	expect(raid.is_visible_in_tree(), "the raid is hushed up while the enemies are still in the town")
 	# Nobody there to fight: what is picked stays picked.
 	for unit: Node2D in there:
 		remove([unit])
@@ -221,12 +222,11 @@ func _test_runaways() -> void:
 	for worker: Node2D in crew:
 		worker.call("_begin_recovery")
 		worker.set("_recovery_waiting", true)
-		worker.set("_recovery_damage_remaining", 60.0)
+		worker.set("_recovery_damage_remaining", 2.0)
 	await wait(1.2)
-	var bell: DeckCard = card(&"field:bell")
-	expect(bell.is_visible_in_tree() and bell.caption == "Back to work" and bell.look == DeckCard.Look.GOLD, "nobody calls back the villagers who ran: %s" % bell.caption)
-	tap(&"field:bell")
-	expect(crew.all(func(worker: Node2D) -> bool: return not worker.call("is_auto_recovering")), "they do not go back to work")
+	expect(not card(&"field:bell").is_visible_in_tree() or card(&"field:bell").caption != "Back to work", "who ran is called back by hand")
+	await step(Villager.TOWN_QUIET_SECONDS + 3.0)
+	expect(crew.all(func(worker: Node2D) -> bool: return not worker.call("is_auto_recovering") and worker.call("has_active_gather_order")), "with the town quiet they do not go back to work")
 	for worker: Node2D in crew:
 		remove([worker])
 	await wait(1.0)
@@ -274,7 +274,7 @@ func _test_fight() -> void:
 	expect(deck.snapshot["fighting"], "the fight did not begin")
 	GameManager.players[0]["age"] = 2
 	# What another fight came to waits as well.
-	_hud.call("show_notification", "Fight won: 9 down, 3 lost. Best: Archer, 4.", KingdomTheme.TEAL, 6.0, _look_at.bind(town.global_position + Vector2(700, 300)))
+	_hud.call("show_notification", "You lost 3, they lost 9. Fight won. Best: Archer, 4 kills.", KingdomTheme.TEAL, 6.0, _look_at.bind(town.global_position + Vector2(700, 300)))
 	# Between two blows nobody attacks. The fight still goes on.
 	mine.command_stop()
 	main.deck_orders.refresh()
@@ -289,7 +289,7 @@ func _test_fight() -> void:
 	await _until_news("You reached Age II")
 	expect(NoticeLane.NEWS.any(func(id: StringName) -> bool: return card(id).is_visible_in_tree() and card(id).caption.begins_with("You reached Age")), "after the fight the new age is not told")
 	var result: DeckCard = card(&"news:first")
-	expect(result.is_visible_in_tree() and result.caption == "Fight won: 9 down, 3 lost" and result.note == "Best: Archer, 4", "what the fight came to is not told: %s, %s" % [result.caption, result.note])
+	expect(result.is_visible_in_tree() and result.caption == "You lost 3, they lost 9" and result.note == "Fight won. Best: Archer, 4 kills", "what the fight came to is not told: %s, %s" % [result.caption, result.note])
 	await wait(0.4)
 	_look_at(town.global_position)
 	tap(&"news:first")
@@ -366,7 +366,7 @@ func _test_looking() -> void:
 	var small: Array[Node2D] = []
 	var large: Array[Node2D] = []
 	var far: Vector2 = town.global_position + Vector2(1500, 0)
-	var near: Vector2 = town.global_position + Vector2(0, -900)
+	var near: Vector2 = town.global_position + Vector2(700, 500)
 	for index: int in 3:
 		small.append(place(UnitData.UnitType.INFANTRY, 0, near + Vector2(index * 20, 0)))
 	for index: int in 6:
@@ -386,3 +386,31 @@ func _test_looking() -> void:
 		remove([unit])
 	main.get("_player_buildings")[0].erase(second)
 	second.free()
+
+
+## See army goes along with a march, rests while they fight and ends with the first touch.
+func _test_going_along() -> void:
+	var town: Vector2 = main.get("_player_town_center").global_position
+	var start: Vector2 = town + Vector2(700, 0)
+	var men: Array[Node2D] = []
+	for index: int in 3:
+		men.append(place(UnitData.UnitType.INFANTRY, 0, start + Vector2(index * 24, 0)))
+	_look_at(town)
+	var far: Vector2 = start + Vector2(900, 0)
+	for unit: UnitBase in men:
+		unit.command_move(far)
+	await frames(3)
+	tap(&"pad:look")
+	await wait(4.0)
+	var middle: Vector2 = men.reduce(func(sum: Vector2, unit: UnitBase) -> Vector2: return sum + unit.global_position, Vector2.ZERO) / men.size()
+	expect(middle.distance_to(start) > 150.0, "the men did not march")
+	expect(map.camera.position.distance_to(middle) < 70.0, "the view stays behind: %s, the men at %s" % [map.camera.position, middle])
+	expect(main.deck_orders.handlers[&"pad"].look.goal()["kind"] == "town", "the eye does not lead home while the view goes along")
+	var spot: Vector2 = main.get_viewport().get_visible_rect().size * Vector2(0.3, 0.45)
+	touch(0, spot, true)
+	touch(0, spot, false)
+	var kept: Vector2 = map.camera.position
+	await wait(1.0)
+	expect(map.camera.position.distance_to(kept) < 1.0, "a touch on the map does not end it")
+	for unit: Node2D in men:
+		remove([unit])

@@ -12,22 +12,23 @@ static func entries() -> Array[Array]:
 	var second: Dictionary = SkirmishData.get_age_up_cost(2, limit, mode)
 	var third: Dictionary = SkirmishData.get_age_up_cost(3, limit, mode)
 	var house: Dictionary = BuildingData.BUILDINGS[BuildingData.BuildingType.HOUSE]
-	var kingdom: Dictionary = CivilizationData.get_definition(GameManager.get_player_civilization(0) if playing else GameManager.selected_civilization)
+	var civilization: int = GameManager.get_player_civilization(0) if playing else GameManager.selected_civilization
+	var kingdom: Dictionary = CivilizationData.get_definition(civilization)
 	var holds: bool = GameManager.hold_shortcuts_enabled
 	return [
-		["check", "Goal", "Destroy every enemy Town Center, or hold the Sacred Site for %s. Do not lose yours." % _clock(SkirmishData.get_sacred_target(mode))],
-		["food", "Villagers", "Tap Food, Wood or Gold at the top to send one villager there%s. Those who stand idle go first. New villagers keep the split you set." % (", hold to send more" if holds else "")],
-		["population", "Homes", "Everyone needs a place to live. A House costs %s and gives %d places, up to %d in all." % [
+		["check", "Goal", "Destroy every enemy Town Center, or hold the Sacred Site for %s. Do not lose yours. A beaten rival may give up. Tap Accept and you win." % _clock(SkirmishData.get_sacred_target(mode))],
+		["food", "Villagers", "Tap Food, Wood or Gold at the top to send one villager there%s. Idle ones go first. New villagers keep the split you set. When a source runs out, they look for the next one." % (", hold to send more" if holds else "")],
+		["build", "Homes and buildings", "A House costs %s and gives %d places, up to %d in all.\nTap a building in Build and it gets a good place near your town. Drag it to the map to choose the place. Undo gives everything back." % [
 			DeckWords.amounts(BuildingData.get_building_cost(BuildingData.BuildingType.HOUSE, 0)), int(house["pop_provided"]), limit]],
-		["army", "Soldiers", "Build a Barracks first. Then tap a soldier in Train%s. Meet at says where new ones gather." % (", or hold him to get more" if holds else "")],
+		["army", "Soldiers", "Your Barracks stands. Tap a soldier in Train%s. Meet at says where new ones gather." % (", or hold him to get more" if holds else "")],
 		["attack", "Who beats whom", _table() + "\nThe star in Train marks what beats the soldiers you saw."],
-		["move", "Moving and fighting", "Tap Army, then tap the map. They march there and fight on the way. In an enemy town they take down one building after another. Tap an enemy to attack him.\nPull up a little from a place or an enemy: that comes next. Pull down: they run there and do not fight."],
-		["hurt", "Save hurt", "Sends the badly hurt ones home, and they heal there. Army leaves them alone until they are well."],
-		["build", "Building", "Tap a building in Build and it gets a good place near your town. Drag it to the map to choose the place. Undo gives everything back."],
+		["move", "Moving and fighting", "Tap Army, then tap the map. They march there and fight on the way. Tap an enemy to attack him.\nPress a place and pull up: they go there next." + _charge(civilization)],
+		["hurt", "Running away", "Press the ground behind your soldiers and pull down. They run there and do not fight.\nPull down on Army and they run home. Save hurt sends only the badly hurt ones, and they heal there."],
+		["view", "Scout", "He explores by himself and brings sheep home. He does not fight. Tap him, then tap a place to send him there."],
 		["age_up", "Ages and upgrades", "Age up brings new soldiers and buildings. Age II costs %s, Age III %s. Upgrades are behind the same button." % [DeckWords.amounts(second), DeckWords.amounts(third)]],
 		["sacred", "Sacred Site and shrines", _places(mode)],
 		["more", "Your kingdom", "%s. %s. %s." % [kingdom["name"], str(kingdom["strengths"]).replace(" · ", ". "), str(kingdom["signature"]).replace(" — ", ": ")]],
-		["select_area", "Two thumbs", ("Hold Train or Build, slide to a card and let go. Hold a soldier to train many. " if holds else "") + "Drag Army to the map to send them. One thumb moves the map while the other gives orders."],
+		["select_area", "Two thumbs", ("Hold Train and tap soldiers. Let go and it closes. " if holds else "") + "Drag Army to the map to send them. One thumb moves the map while the other gives orders."],
 	]
 
 
@@ -43,12 +44,18 @@ static func _table() -> String:
 	return "\n".join(lines)
 
 
+static func _charge(civilization: int) -> String:
+	if CivilizationData.get_unit_ability(civilization, UnitData.UnitType.CAVALRY) != "charge":
+		return ""
+	return " %s charge when you send them at an enemy. Then they rest." % DeckWords.PLAIN[UnitData.UnitType.CAVALRY][1]
+
+
 static func _places(mode: int) -> String:
 	var wake: float = SkirmishData.get_sacred_wake_seconds(mode)
 	var rule: String = "Take the Sacred Site and its clock runs for you, even when you leave. "
 	if wake > 0.0:
 		rule = "Keep soldiers in the ring of the Sacred Site after minute %d and its clock runs for you. Leave and you lose time. " % roundi(wake / 60.0)
-	return rule + "A shrine pays %d gold a second. The first to take it gets %d wood." % [roundi(preload("res://scripts/map/game_map.gd").SHRINE_GOLD_PER_SECOND), ShrineBonus.WOOD]
+	return rule + "A shrine pays %d gold a second and, when it is full, %d wood to soldiers who hold it." % [roundi(preload("res://scripts/map/game_map.gd").SHRINE_GOLD_PER_SECOND), ShrineBonus.WOOD]
 
 
 static func _clock(seconds: float) -> String:

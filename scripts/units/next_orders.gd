@@ -44,6 +44,8 @@ static func give(units: Array, place: Vector2, target: Node2D) -> int:
 		_waves[_newest] = _new_wave(takers)
 		for taker: WeakRef in takers:
 			var unit: UnitBase = taker.get_ref()
+			if _is_first(unit, _newest):
+				UnitBattleSense.drop_own_errand(unit)
 			if _is_first(unit, _newest) and unit.current_state == UnitBase.State.IDLE:
 				_try(unit, false)
 	return accepted + takers.size()
@@ -125,7 +127,7 @@ static func _march(units: Array[UnitBase], place: Vector2) -> void:
 			plan["unit"].command_attack_move_path(plan["path"])
 		else:
 			plan["unit"].command_attack_move(plan["destination"])
-	MARCH.attach_compact_orders(plans)
+	MARCH.attach_group(plans)
 
 
 ## The enemy of an attack order while he can be attacked. Else they march to

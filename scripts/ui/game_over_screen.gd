@@ -283,10 +283,10 @@ func _fill_front(stats: Dictionary, won: bool, decided: bool) -> void:
 			story_label.text = line
 		var game_time: String = str(stats.get("game_time", "00:00")).trim_prefix("0")
 		_add_fact(game_time, _record_note(stats.get("record", {}), int(stats.get("difficulty", 0))), bool(stats.get("record", {}).get("is_new", false)))
-		_add_fact("%d down, %d lost" % [int(stats.get("units_killed", 0)), int(stats.get("units_lost", 0))], "Units")
+		_add_fact("Lost %d" % int(stats.get("units_lost", 0)), "They lost %d" % int(stats.get("units_killed", 0)))
 		var best: Dictionary = stats.get("facts", {}).get("best_unit", {})
 		if not _online_result and not best.is_empty():
-			_add_fact(str(best.name), "Best soldier, %d down" % int(best.kills))
+			_add_fact(str(best.name), "Best soldier, %d kills" % int(best.kills))
 	elif decided:
 		var known: Dictionary = stats
 		if _online_result:

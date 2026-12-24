@@ -19,6 +19,8 @@ var _line: String = ""
 var _head := Head.new()
 ## Card -> id of the order it shows.
 var _orders: Dictionary[DeckCard, String] = {}
+## Card -> the same order in Train or Upgrades.
+var _elsewhere: Dictionary[StringName, StringName] = {}
 
 
 func build() -> void:
@@ -53,6 +55,7 @@ func refresh(snapshot: Dictionary) -> void:
 			card.visible = false
 		_head.show_building("", 0, 1)
 		return
+	_elsewhere.clear()
 	_head.show_building(data["name"], data["hp"], data["max_hp"], data["cancel"].get("what", "") == "site")
 	cards[BuildingOrders.DEMOLISH].visible = data["demolish"]
 	for index: int in MAKES.size():
@@ -60,6 +63,7 @@ func refresh(snapshot: Dictionary) -> void:
 		card.visible = index < data["makes"].size()
 		if card.visible:
 			var offer: Dictionary = data["makes"][index]
+			_elsewhere[MAKES[index]] = TrainOrders.id_of(offer["type"])
 			card.apply(TrainBar.card_state(offer))
 			card.caption = TrainBar.fitting([UnitData.get_kingdom_name(offer["type"], 0), DeckWords.unit(offer["type"])], card.size.x)
 			card.accessibility_name = card.caption
@@ -69,6 +73,7 @@ func refresh(snapshot: Dictionary) -> void:
 		card.visible = index < data["upgrades"].size() and data["upgrades"][index]["block"] != "age"
 		if card.visible:
 			var action: Dictionary = data["upgrades"][index]
+			_elsewhere[UPGRADES[index]] = StringName("upgrades:" + str(action["research"]))
 			_let_go_if_new(card, action["id"])
 			card.apply(_action_state(action, TrainBar.fitting(UpgradeText.names(action["research"]), card.size.x + TrainBar.NUMBER)))
 			card.fresh = action.get("fresh", false)
@@ -89,6 +94,10 @@ func _let_go_if_new(card: DeckCard, order: String) -> void:
 	if _orders.get(card, "") != order:
 		card.cancel_press()
 	_orders[card] = order
+
+
+func order_of(id: StringName) -> StringName:
+	return _elsewhere.get(id, id)
 
 
 func line_text() -> String:
@@ -116,8 +125,6 @@ func _special_state(action: Dictionary) -> Dictionary:
 			var state: Dictionary = _action_state(action, "Out")
 			state["note"] = "%d inside" % action["inside"]
 			return state
-		FarmPlots.ACTION_RESEED:
-			return _action_state(action, "Reseed")
 	var state: Dictionary = _action_state(action, "Builder")
 	state["note"] = "Send"
 	return state

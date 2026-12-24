@@ -14,6 +14,7 @@ const FIGHT := 4
 const AGE := 5
 const OTHER := 6
 
+const THEY_HOLD := "They hold the Sacred Site"
 const QUIET_MSEC := 20000
 ## How long one piece of news is on the screen. The horn sounds about ten
 ## seconds before the army can be seen.
@@ -29,14 +30,15 @@ const WAIT_MSEC: Dictionary[int, int] = {WARNING: 8000, SACRED: 12000, FIGHT: 12
 const TABLE: Array[Array] = [
 	["War horn from the", To.LANE, "", WARNING, "attack"],
 	["* a last charge", To.LANE, "", WARNING, "attack"],
+	["* on the Sacred Site", To.LANE, "", WARNING, "sacred"],
 	# What a fight came to, only from FightReport. A tap looks there.
-	["Fight won: ", To.LANE, "", FIGHT, "army"],
-	["* down, ", To.LANE, "", FIGHT, "army"],
+	["You lost ", To.LANE, "", FIGHT, "army"],
+	["Your Scout fell", To.LANE, "", AGE, "view"],
 	["Rival: ", To.LANE, "", OTHER, "info"],
 	["Sacred claimed", To.LANE, "You hold the Sacred Site", SACRED, "sacred"],
 	["Sacred Site secured", To.LANE, "You hold the Sacred Site", SACRED, "sacred"],
-	["Enemy claimed Sacred", To.LANE, "They hold the Sacred Site", SACRED, "sacred"],
-	["Enemy holds Sacred", To.LANE, "They hold the Sacred Site", SACRED, "sacred"],
+	["Enemy claimed Sacred", To.LANE, THEY_HOLD, SACRED, "sacred"],
+	["Enemy holds Sacred", To.LANE, THEY_HOLD, SACRED, "sacred"],
 	["Sacred Site neutralized", To.LANE, "Nobody holds the Sacred Site", SACRED, "sacred"],
 	["Sacred victory", To.LANE, "You win in a minute", SACRED, "sacred"],
 	["Enemy near Sacred victory", To.LANE, "They win in a minute", SACRED, "sacred"],
@@ -45,13 +47,13 @@ const TABLE: Array[Array] = [
 	["Enemy reached the Feudal", To.LANE, "They reached Age II", AGE, "age_up"],
 	["Enemy reached the Castle", To.LANE, "They reached Age III", AGE, "age_up"],
 	["Lost: ", To.LANE, "% lost", AGE, "attack"],
-	["First to this shrine", To.LANE, "Shrine taken, +100 wood", OTHER, "gold"],
+	["Shrine full: ", To.LANE, "", OTHER, "wood"],
+	["Shrine: +", To.LANE, "", OTHER, "wood"],
 	["Shrine taken", To.LANE, "Shrine taken", OTHER, "gold"],
 	["Rival took a shrine", To.LANE, "They took a shrine", OTHER, "gold"],
 	["A boar killed", To.LANE, "A boar killed a villager", OTHER, "food"],
 	["A rival scout stole", To.LANE, "They stole your sheep", OTHER, "food"],
 	["Boar is dangerous", To.LANE, "Boar attack", OTHER, "food"],
-	["Farm fallow", To.LANE, "A farm lies empty", OTHER, "farm"],
 	# The bell card says it.
 	["* back to work", To.LINE, "They go back to work"],
 	["Raided?", To.DROP],
@@ -68,7 +70,9 @@ const TABLE: Array[Array] = [
 ]
 
 ## Their second sentence stands small under the first.
-const TWO_LINES: Array[String] = ["Fight won: ", "Rival: ", "Sacred Site opens"]
+const TWO_LINES: Array[String] = ["You lost ", "Rival: ", "Sacred Site opens"]
+## A tap on these looks at the place.
+const PLACES: Array[String] = ["You lost ", "Your Scout fell", "Shrine full: ", "Shrine: +", "Rival took a shrine", "* on the Sacred Site"]
 
 ## {key, text, note, icon, rank, action, came, shown (msec on the screen so far)}
 var _news: Array[Dictionary] = []
@@ -88,10 +92,10 @@ static func sort(text: String) -> Dictionary:
 		words = plain(text) if words.is_empty() else words.replace("%", text.trim_prefix(pattern).trim_suffix("!").get_slice("…", 0))
 		var note: String = ""
 		if pattern in TWO_LINES:
-			note = words.get_slice(". ", 1).trim_suffix(".") if ". " in words else ""
+			note = words.split(". ", true, 1)[1].trim_suffix(".") if ". " in words else ""
 			words = words.get_slice(". ", 0).trim_suffix(".")
-		return {"to": row[1], "text": words, "note": note, "rank": row[3] if row.size() > 3 else OTHER, "icon": row[4] if row.size() > 4 else ""}
-	return {"to": To.LINE, "text": plain(text), "note": "", "rank": OTHER, "icon": ""}
+		return {"to": row[1], "place": pattern in PLACES, "text": words, "note": note, "rank": row[3] if row.size() > 3 else OTHER, "icon": row[4] if row.size() > 4 else ""}
+	return {"to": To.LINE, "place": false, "text": plain(text), "note": "", "rank": OTHER, "icon": ""}
 
 
 ## Old texts join their parts with dots and end in "tap to view". In the line

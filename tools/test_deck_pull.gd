@@ -69,7 +69,9 @@ func _test_one_pull() -> void:
 	pull(spot, UP)
 	tap_at(other)
 	expect(man.queued_orders.is_empty() and man.attack_move, "a tap must replace what comes next")
-	pull(spot, DOWN)
+	var back: Vector2 = spot + Vector2(-150, 0)
+	goal = world_of(back)
+	pull(back, DOWN)
 	expect(_runs(man) and man.move_target.distance_to(goal) < 60.0, "a pull down does not make him run")
 	expect(line() == "They run and do not fight.", "the line says '%s'" % line())
 	# Reduced motion: the view is back at once.
@@ -177,10 +179,10 @@ func _test_enemies() -> void:
 	expect(line() == "Next: the Villager.", "the line says '%s'" % line())
 	foes[0].take_damage(9999.0)
 	expect(await step_until(func() -> bool: return man.attack_target == foes[1], 3.0), "he does not turn to the next enemy")
-	# Down with an enemy under the finger is still run there.
+	# Down on the enemy he is at grips with: nobody runs into him.
 	await wait(0.3)
 	pull(screen_of(foes[1].get_visual_position()), DOWN)
-	expect(_runs(man), "a pull down on an enemy fights")
+	expect(_runs(man) and man.move_target.distance_to(tc.global_position) < 300.0, "a pull down on the enemy does not send him home but to %s" % man.move_target)
 	man.command_stop()
 	# The next enemy is gone when his turn comes: on to where he stood.
 	var stood: Vector2 = foes[1].global_position
@@ -289,7 +291,7 @@ func _test_scout() -> void:
 	await look_at_place(middle)
 	var scout: UnitBase = place(T.SCOUT, 0, middle)
 	_sel.select_single(scout)
-	expect(line() == "Scout picked. Tap a place. Pull up to add one.", "the line says '%s'" % line())
+	expect(line() == "Scout picked. Tap a place. Press another and pull up to add it.", "the line says '%s'" % line())
 	var spot: Vector2 = open_ground()
 	tap_at(spot)
 	pull(spot + Vector2(-60, 40), UP)

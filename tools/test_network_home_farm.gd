@@ -27,17 +27,25 @@ func _check_guest_farm() -> void:
 	roster.erase(camp)
 	roster.push_front(camp)
 	var worker := spawn_at(UnitData.UnitType.VILLAGER, 1, free_tile(pocket + Vector2i(-1, 1))) as Villager
-	worker.command_stop()
 	ResourceManager._player_resources[1].food = 0
 	var host_bank: Dictionary = ResourceManager.get_all_resources(0)
 	var guest_wood: int = ResourceManager.get_resource(1, "wood")
 	var cost: int = int(BuildingData.get_building_cost(FARM, 1).wood)
 	var economy: TouchEconomy = TouchEconomy.of(main)
-	# The last food target is gone and the replacement search found nothing.
-	economy._jobs[worker.get_instance_id()] = {
-		"resource": "food", "worked_at": GameManager.game_time,
-		"replacement": {"t": GameManager.game_time, "ref": null},
-	}
+	# No food anywhere near home.
+	for node: ResourceNode in map.resource_nodes.values():
+		if node.resource_type == "food":
+			node.remaining = 0
+	for animal: WildlifeNode in map.get_wildlife_nodes():
+		animal.remaining = 0
+	# All others are at the trees, so food is what lacks hands.
+	for unit: Variant in main._player_units[1]:
+		if unit is Villager and unit != worker:
+			unit.command_gather(map.get_nearest_reachable_resource_node("wood", unit.global_position, 1, {}, unit))
+	economy._jobs[worker.get_instance_id()] = {"resource": "food", "position": worker.global_position}
+	economy._remember_jobs()
+	expect(worker.build_target == null, "he has only just stopped working")
+	GameManager.game_time += TouchEconomy.STANDS_SECONDS
 	economy._remember_jobs()
 	var farm := worker.build_target as BuildingBase
 	expect(farm != null and farm.player_owner == 1 and farm.building_type == FARM and farm.state == BuildingBase.State.CONSTRUCTING, "guest worker starts its own Farm")
@@ -62,6 +70,6 @@ func _check_guest_farm() -> void:
 	var waiting := spawn_at(UnitData.UnitType.VILLAGER, 1, free_tile(pocket + Vector2i(-2, 1))) as Villager
 	waiting.command_stop()
 	town.bell_active = true
-	economy._maybe_found_farm(waiting, {"resource": "food", "worked_at": GameManager.game_time})
+	economy._maybe_found_farm(waiting)
 	expect(waiting.build_target == null and ResourceManager.get_resource(1, "wood") == guest_wood - cost, "guest bell blocks a second automatic Farm without spending")
 	town.bell_active = false

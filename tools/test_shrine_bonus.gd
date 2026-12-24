@@ -1,7 +1,7 @@
 extends Node
-## The first side to take each flank shrine gets 100 wood, once per match: not
-## for a second capture, not for the other side, not again after a reload, and
-## a client only announces it. The Charge order also goes through the real
+## A full flank shrine gives its wood to the side that holds it alone with a
+## soldier, whichever seat that is, and fills again. A save keeps how full it
+## is, and a client only shows and announces it. The Charge order also goes through the real
 ## command rules here, and so does one order for 90 soldiers, because they need
 ## the same server fixture.
 
@@ -29,7 +29,7 @@ func _run() -> void:
 		await get_tree().process_frame
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	main.hud.notice_router = func(text: String, _action: Callable, _while_it_applies: bool) -> void: _said.append(text)
-	_check_payment()
+	_check_filling()
 	_check_save()
 	_check_client()
 	_check_charge_command()
@@ -40,68 +40,108 @@ func _run() -> void:
 	for failure: String in _failures:
 		push_error("[FAIL] shrine_bonus: " + failure)
 	if _failures.is_empty():
-		print("[PASS] shrine_bonus: paid once per shrine, saved, announced to clients, Charge order online")
+		print("[PASS] shrine_bonus: fills, pays either seat, stops while contested, saved, shown to clients, Charge order online")
 	get_tree().quit(0 if _failures.is_empty() else 1)
 
 
-## Takes a neutral shrine through its own rules and returns the wood it paid.
-func _take(shrine: Node2D, player: int) -> int:
-	shrine.state = 0
-	shrine.owning_player = -1
-	var before: int = _wood(player)
-	shrine._handle_neutral(int(player == 0), int(player == 1), 0.1)
-	for step: int in 400:
-		if shrine.state == 1:
-			shrine._handle_capturing(int(player == 0), int(player == 1), 0.1)
-	_expect(shrine.state == 2 and shrine.owning_player == player, "fixture: the shrine is taken")
-	return _wood(player) - before
+## Runs the shrine's own rules for `seconds`.
+func _run_shrine(shrine: Node2D, seconds: float) -> void:
+	for step: int in ceili(seconds / 0.25):
+		shrine._process(0.25)
 
 
-func _check_payment() -> void:
-	var shrines: Array = main.game_map.shrines
-	_expect(_take(shrines[0], 0) == 100, "the first side gets 100 wood")
-	_expect(_notice().contains("+100 wood"), "one line says so")
-	_expect(_take(shrines[0], 1) == 0 and _take(shrines[0], 0) == 0, "nobody is paid for that shrine again")
-	_expect(not _notice().contains("wood"), "a later capture does not promise wood")
+func _stand(shrine: Node2D, player: int, type: int = UnitData.UnitType.INFANTRY) -> UnitBase:
+	var unit: UnitBase = main._spawn_unit(type, player, shrine.global_position + Vector2(12 if player == 0 else -12, 0))
+	unit.current_state = UnitBase.State.IDLE
+	return unit
+
+
+func _leave(units: Array) -> void:
+	for unit: UnitBase in units:
+		unit.global_position = main._player_units[0][0].global_position
+
+
+func _check_filling() -> void:
+	var fill: float = ShrineBonus.FILL_SECONDS
+	for player: int in 2:
+		var other: int = 1 - player
+		var shrine: Node2D = main.game_map.shrines[player]
+		var wood: Array[int] = [_wood(0), _wood(1)]
+		_expect(is_equal_approx(shrine.fill, 1.0), "a match starts with full shrines")
+		var scout: UnitBase = _stand(shrine, player, UnitData.UnitType.SCOUT)
+		_run_shrine(shrine, 40.0)
+		_expect(shrine.owning_player == player and _wood(player) == wood[player], "seat %d: a Scout holds it but takes no wood" % player)
+		_notice()
+		var soldier: UnitBase = _stand(shrine, player)
+		_run_shrine(shrine, 0.5)
+		_expect(_wood(player) == wood[player] + ShrineBonus.WOOD and shrine.fill < 0.1, "seat %d: a soldier takes the wood at once" % player)
+		_expect(_notice().contains("+%d wood" % ShrineBonus.WOOD) == (player == 0), "only the player's own wood is told")
+		_run_shrine(shrine, fill - 5.0)
+		_expect(_wood(player) == wood[player] + ShrineBonus.WOOD, "seat %d: nothing before it is full" % player)
+		var foe: UnitBase = _stand(shrine, other)
+		_run_shrine(shrine, 15.0)
+		_expect(is_equal_approx(shrine.fill, 1.0) and _wood(0) + _wood(1) == wood[0] + wood[1] + ShrineBonus.WOOD, "with both sides in the ring it fills but nobody is paid")
+		_expect(_notice().contains("Shrine full"), "and the player hears that it is full")
+		_leave([soldier, scout])
+		_run_shrine(shrine, 45.0)
+		_expect(shrine.owning_player == other and _wood(other) == wood[other] + ShrineBonus.WOOD, "seat %d: whoever drives them off takes it" % other)
+		_leave([foe])
+		_run_shrine(shrine, fill + 5.0)
+		_expect(is_equal_approx(shrine.fill, 1.0) and _wood(other) == wood[other] + ShrineBonus.WOOD, "a shrine left alone waits full")
+		_notice()
+	_expect(is_equal_approx(main.game_map.sacred_site.fill, 1.0) and main.game_map.sacred_site.payments == 0, "the Sacred Site has no wood")
 
 
 func _check_save() -> void:
 	var shrines: Array = main.game_map.shrines
-	var saved: Dictionary = main.ext.capture_saves(SOLO_STATE.new())
-	saved = JSON.parse_string(JSON.stringify(saved))
-	shrines[0].first_taken = false
+	shrines[0].fill = 0.4
+	shrines[1].fill = 1.0
+	var saved: Dictionary = JSON.parse_string(JSON.stringify(main.ext.capture_saves(SOLO_STATE.new())))
+	shrines[0].fill = 1.0
+	shrines[1].fill = 0.0
 	main.ext.restore_saves(saved, SOLO_STATE.new())
-	_expect(shrines[0].first_taken and not shrines[1].first_taken, "the marks survive a save")
-	_expect(_take(shrines[0], 0) == 0, "a reload does not pay twice")
-	shrines[0].first_taken = false
-	main.ext.restore_saves({}, SOLO_STATE.new())
-	main.ext.restore_saves({"shrine_bonus": {"taken": "x"}}, SOLO_STATE.new())
-	_expect(not shrines[0].first_taken, "a save without the marks still loads")
+	_expect(is_equal_approx(shrines[0].fill, 0.4) and is_equal_approx(shrines[1].fill, 1.0), "a save keeps how full they are")
+	main.ext.restore_saves({"shrine_bonus": {"fill": ["x", null]}}, SOLO_STATE.new())
+	_expect(is_equal_approx(shrines[0].fill, 0.4), "a broken save changes nothing")
+	main.ext.restore_saves({"shrine_bonus": {"taken": [false, true]}}, SOLO_STATE.new())
+	_expect(is_equal_approx(shrines[0].fill, 1.0) and is_zero_approx(shrines[1].fill), "an older save: a shrine once taken starts empty")
 	var codec: RefCounted = SOLO_STATE.new()
 	var old_save: Dictionary = codec.capture(main)
 	old_save.ext.erase("shrine_bonus")
 	codec.restore_context(main, old_save)
-	_expect(shrines[0].first_taken and not shrines[1].first_taken, "a shrine already held in an older save counts as taken")
-	_expect(_take(shrines[1], 1) == 100, "the second shrine pays the rival who takes it first")
-	_expect(_notice().contains("Rival took a shrine first"), "and the player hears of it")
+	_expect(shrines.size() == 2, "a save from before the wood still loads")
 
 
 func _check_client() -> void:
 	var shrines: Array = main.game_map.shrines
-	var sent: Dictionary = main.ext.build_snapshot(0)
-	_expect(sent.get("shrine_bonus") == [true, true], "the marks are in the snapshot")
-	shrines[0].first_taken = false
-	shrines[1].first_taken = false
+	shrines[0].fill = 0.5
+	shrines[1].fill = 1.0
+	shrines[0].payments = 3
+	var sent: Dictionary = JSON.parse_string(JSON.stringify(main.ext.build_snapshot(0)))
+	_expect(sent.shrine_bonus == JSON.parse_string(JSON.stringify(main.ext.build_snapshot(1))).shrine_bonus, "both sides are sent the same")
+	for shrine: Node2D in shrines:
+		shrine.fill = 1.0
+		shrine.payments = 0
+		shrine.last_holder = -1
+	shrines[0].state = 2
+	shrines[0].owning_player = 0
 	_notice()
 	var wood: int = _wood(0)
-	main.ext.apply_snapshot({"shrine_bonus": [true, false]})
-	_expect(shrines[0].first_taken and _notice() == "", "joining a running match announces nothing")
-	shrines[1].owning_player = 0
-	main.ext.apply_snapshot({"shrine_bonus": [true, true]})
-	_expect(_notice().contains("+100 wood"), "a shrine taken while playing is announced")
-	_notice()
-	main.ext.apply_snapshot({"shrine_bonus": [true, true]})
+	main.ext.apply_snapshot(sent)
+	_expect(is_equal_approx(shrines[0].fill, 0.5) and _notice() == "", "joining a running match announces nothing")
+	main.ext.apply_snapshot({"shrine_bonus": {"fill": [1.0, 1.0], "paid": [3, shrines[1].payments]}})
+	_expect(_notice() == "Shrine full: %d wood" % ShrineBonus.WOOD, "a client hears that a shrine is full")
+	var paid: Dictionary = {"shrine_bonus": {"fill": [0.0, 1.0], "paid": [4, shrines[1].payments]}}
+	main.ext.apply_snapshot(paid)
+	_expect(_notice() == "Shrine: +%d wood" % ShrineBonus.WOOD, "and that it was paid")
+	main.ext.apply_snapshot(paid)
 	_expect(_notice() == "" and _wood(0) == wood, "once, and a client never pays")
+	shrines[0].owning_player = 1
+	main.ext.apply_snapshot(paid)
+	_expect(_notice() == "Rival took a shrine", "and that the rival took it")
+	main.ext.apply_snapshot({"shrine_bonus": "x"})
+	main.ext.apply_snapshot({"shrine_bonus": {"fill": 3, "paid": ["x"]}})
+	_expect(is_zero_approx(shrines[0].fill), "a broken packet changes nothing")
 
 
 func _check_charge_command() -> void:
@@ -123,15 +163,21 @@ func _check_charge_command() -> void:
 	for rider: UnitBase in riders:
 		_expect(rider._ability_kind == UnitAbilities.Kind.CHARGE, "fixture: a Chevalier")
 		UnitAbilities.tick(rider, UnitAbilities.CHARGE_RECHARGE_SECONDS)
-	var order: Dictionary = {"command": "charge", "ids": [NetworkSession.entity_id(riders[1])]}
-	riders[1].command_attack(riders[0], false)
+	var archer: UnitBase = main._spawn_unit(UnitData.UnitType.ARCHER, 0, riders[1].global_position + Vector2(60, 0))
+	server._register_server_entities()
+	main._update_fog_of_war()
+	var order: Dictionary = {"command": "attack", "ids": [NetworkSession.entity_id(riders[1])], "target": NetworkSession.entity_id(archer)}
+	riders[1].command_attack(archer, false)
 	UnitAbilities.tick(riders[1], 0.05)
-	_expect(not UnitAbilities.is_charging(riders[1]), "online nobody charges without the order")
+	_expect(not UnitAbilities.is_charging(riders[1]), "online nobody charges at whom he meets")
 	_expect(not server.execute_command(0, order).is_empty() and not UnitAbilities.is_charging(riders[1]), "the other side cannot give it")
-	_expect(server.execute_command(1, order).is_empty() and UnitAbilities.is_charging(riders[1]), "its owner can")
+	_expect(server.execute_command(1, order).is_empty(), "its owner can")
+	UnitAbilities.tick(riders[1], 0.05)
+	_expect(UnitAbilities.is_charging(riders[1]), "an attack by hand is a charge")
 	UnitAbilities._end_charge(riders[1])
 	UnitAbilities.tick(riders[1], 5.0)
-	_expect(not server.execute_command(1, order).is_empty(), "a resting rider refuses")
+	server.execute_command(1, order)
+	_expect(not UnitAbilities.is_charging(riders[1]), "a resting rider does not gallop")
 	var own: Dictionary = _actor(server, 1, riders[1])
 	_expect(is_equal_approx(float(own.get("rest", 0.0)), 5.0), "its owner sees the rest: %s" % str(own.get("rest")))
 	_expect(not _actor(server, 0, riders[1]).has("rest"), "the opponent does not")
@@ -150,7 +196,6 @@ func _check_big_army(server: Node, spot: Vector2) -> void:
 	for operation: String in ["attack_move", "move"]:
 		var packet: Dictionary = JSON.parse_string(JSON.stringify({"command": operation, "ids": ids, "position": [goal.x, goal.y]}))
 		_expect(server.execute_command(1, packet).is_empty() and army.all(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING and unit.attack_move == (operation == "attack_move")), "one %s order moves all 90 soldiers" % operation)
-	_expect(server.execute_command(1, {"command": "charge", "ids": ids}).is_empty() and army.all(func(unit: UnitBase) -> bool: return UnitAbilities.is_charging(unit)), "one Charge order takes all 90 along")
 	ids.resize(SkirmishData.MAX_POPULATION + 1)
 	ids.fill(1)
 	_expect(server.execute_command(1, {"command": "move", "ids": ids, "position": [goal.x, goal.y]}) == "Invalid order", "more than a full population is refused")

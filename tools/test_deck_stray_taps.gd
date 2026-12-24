@@ -17,7 +17,7 @@ func run_cases() -> void:
 	await _save_hurt()
 	await _unpick()
 	await _resting_thumb()
-	await _burst_of_houses()
+	await _burst_on_barracks()
 	await _last_on_the_job()
 	await _next_house()
 	await _next_house_in_a_save()
@@ -152,21 +152,21 @@ func _all_work() -> Array[Villager]:
 	return crew
 
 
-func _burst_of_houses() -> void:
+func _burst_on_barracks() -> void:
 	_all_work()
 	await _open()
 	for turn: int in 5:
-		tap(&"build:house")
+		tap(&"build:barracks")
 		await wait(0.15)
-	expect(_sites().size() == 1 and _builders().size() == 1, "five quick taps made %d Houses with %d builders" % [_sites().size(), _builders().size()])
-	expect(line() == "House is on its way", "it says: %s" % line())
+	expect(_sites().size() == 1 and _builders().size() == 1, "five quick taps made %d Barracks with %d builders" % [_sites().size(), _builders().size()])
+	expect(line() == "Barracks is on its way", "it says: %s" % line())
 	main.deck_orders.refresh()
-	expect(card(&"build:house").badge == "1", "the card counts '%s' on their way" % card(&"build:house").badge)
-	# Undone, the next tap is a new House at once.
+	expect(card(&"build:barracks").badge == "1", "the card counts '%s' on their way" % card(&"build:barracks").badge)
+	# Undone, the next tap is a new one at once.
 	deck.undo.pop()
-	expect(_sites().is_empty(), "Undo left the House")
-	tap(&"build:house")
-	expect(_sites().size() == 1, "after Undo a tap builds no House: %s" % line())
+	expect(_sites().is_empty(), "Undo left the Barracks")
+	tap(&"build:barracks")
+	expect(_sites().size() == 1, "after Undo a tap builds no Barracks: %s" % line())
 	await _finish()
 
 

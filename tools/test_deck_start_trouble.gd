@@ -30,6 +30,7 @@ func run_cases() -> void:
 	await _every_size()
 	await _skip()
 	await _lessons()
+	await _running()
 
 
 func guide() -> GuidedStart:
@@ -137,7 +138,8 @@ func _every_size() -> void:
 
 
 func _all_sentences() -> Array[String]:
-	var all: Array[String] = ["To win, destroy their last Town Center or hold the Sacred Site.", "Losing a fight? Press behind your men, pull down and let go. They run.",
+	var all: Array[String] = ["To win, destroy their last Town Center or hold the Sacred Site.", "Losing a fight? Press the ground behind them and pull down. They run there.",
+		"Arrows hit them. Press the ground behind them and pull down. They run there.", "Losing a fight? Press Army and pull down. They run home.",
 		"The next Chevalier needs 50 more food and 20 more wood. Tap Food to send help.", "Now tap the shrine. They march there and it pays you gold."]
 	for id: String in FirstLessons.ALL:
 		all.append(FirstLessons.tell(id, {"hurt": 12, "squad_up": false, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},
@@ -147,6 +149,7 @@ func _all_sentences() -> Array[String]:
 
 func _skip() -> void:
 	await go_to(Stage.HOW_TO_WIN)
+	guide()._since -= GuidedStart.GOAL_PAUSE
 	await wait(0.6)
 	tap(LessonPlate.BUTTON)
 	await wait(0.4)
@@ -185,10 +188,67 @@ func _lessons() -> void:
 	give(1000)
 	guide()._lesson_wait = 0.0
 	await wait(1.4)
-	expect(line().begins_with("You can pay for Age II."), "the second age: %s" % line())
+	expect(line().begins_with("You can pay for Age II."), "the second age: %s %s %s %s" % [line(), guide()._lesson, guide()._is_busy(), guide()._facts(GameManager.lessons_left)])
 	tap(&"town:age")
 	await wait(0.5)
 	expect(guide()._lesson.is_empty(), "doing it ends the lesson")
 	main._fight_report.set_process(true)
 	GameManager.lessons_left.clear()
 	GameManager.save_preferences()
+
+
+## Told once, in the fight that needs it, and over as soon as they run.
+func _running() -> void:
+	for unit: Variant in main._player_units[0].duplicate():
+		if main._is_live_owned_fighter(unit):
+			kill(unit)
+	await wait(1.0)
+	guide()._run_told = false
+	main._guided_opening_active = true
+	guide()._go_on(Stage.HOW_TO_WIN)
+	var men: Array[UnitBase] = []
+	for index: int in 3:
+		men.append(place(T.INFANTRY, 0, tc.global_position + Vector2(150 + index * 30, 330)))
+	await look_at_place(men[1].global_position)
+	main._fight_report.set_process(false)
+	main._fight_report._fights.clear()
+	main._fight_report.watching = true
+	await wait(0.5)
+	expect(guide()._run_from == "", "a fight that goes well needs no lesson: %s" % line())
+	for man: UnitBase in men:
+		man.hp = man.max_hp * 0.3
+	await wait(0.5)
+	expect(line() == "Losing a fight? Press Army and pull down. They run home.", "nobody picked: %s" % line())
+	expect(card(&"army:all").pointed and card(LessonPlate.BUTTON).caption == "OK", "Army does not glow")
+	var picked: Array[Node2D] = []
+	picked.assign(men)
+	map.selection_mgr.select_many(picked)
+	await wait(0.5)
+	expect(line() == "Losing a fight? Press the ground behind them and pull down. They run there.", "picked: %s" % line())
+	expect(guide().beacon.visible and guide().beacon._pull, "the place behind them is not marked")
+	pull(screen_of(guide().beacon.global_position), Vector2(2, 70))
+	await wait(0.6)
+	expect(guide()._run_from == "" and not guide().beacon.visible, "they run and the lesson stays: %s" % line())
+	await wait(0.6)
+	expect(guide()._run_from == "" and guide().is_guiding(), "it is told twice")
+
+	# The arrows of a town, for one who has finished the guided start.
+	guide()._end()
+	guide()._run_told = false
+	GameManager.lessons_left.assign([GuidedStart.RUN])
+	var town: BuildingBase = main._player_buildings[1].filter(func(entry: BuildingBase) -> bool: return entry.building_type == B.TOWN_CENTER)[0]
+	for man: UnitBase in men:
+		man.hp = man.max_hp - 5
+		man.position = town.global_position + Vector2(-30 * men.find(man), 110)
+		man.command_stop()
+	await look_at_place(town.global_position + Vector2(-60, 200))
+	await wait(0.5)
+	expect(line().begins_with("Arrows hit them. Press the ground"), "under the arrows of a town: %s" % line())
+	expect(GuidedStart.RUN not in GameManager.lessons_left, "it would come again in the next match")
+	await wait(0.4)
+	tap(LessonPlate.BUTTON)
+	await wait(0.5)
+	expect(guide()._run_from == "" and not deck.panel(&"start").visible, "OK does not close it")
+	main._fight_report.watching = false
+	main._fight_report.set_process(true)
+	remove(men)

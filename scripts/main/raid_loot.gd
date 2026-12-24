@@ -3,9 +3,10 @@ extends RefCounted
 ## What a raid pays.
 ##
 ## Burning down a finished House, Farm or Camp pays half of what it cost its
-## owner, a slain villager what he carried. Raiders (Plans) get double. Only the
-## last blow of a soldier counts. Online the server keeps the last payments and
-## the one who earned them sees them. One instance per match, `main.raid_loot`.
+## owner, a slain villager what he carried. Raiders (Plans) get double. The last
+## blow must be a soldier's; what soldiers left burning pays when it falls.
+## Online the server keeps the last payments and the one who earned them sees
+## them. One instance per match, `main.raid_loot`.
 
 const BURNT_SHARE := 0.5
 const PAYING_BUILDINGS: Array[int] = [BuildingData.BuildingType.HOUSE, BuildingData.BuildingType.FARM, BuildingData.BuildingType.RESOURCE_CAMP]
@@ -40,16 +41,16 @@ static func install(main: Node) -> void:
 	main.ext.register_save(SECTION, loot._capture, loot._restore)
 
 
-## A soldier's blow brought down a building that was standing and finished.
-static func building_burned(attacker: UnitBase, building: BuildingBase) -> void:
+## The enemy's soldiers, or the fire they left, brought down a finished building.
+static func building_burned(building: BuildingBase) -> void:
 	var loot: RaidLoot = _live.get_ref() as RaidLoot if _live != null else null
-	if loot == null or building.building_type not in PAYING_BUILDINGS or not is_raider(attacker, building.player_owner):
+	if loot == null or building.building_type not in PAYING_BUILDINGS:
 		return
 	var pay: Dictionary = {}
 	var cost: Dictionary = BuildingData.get_building_cost(building.building_type, building.player_owner)
 	for kind: String in KINDS:
 		pay[kind] = floori(float(cost.get(kind, 0)) * BURNT_SHARE)
-	loot._pay(attacker.player_owner, pay, Garrison.footprint_center(building), "buildings")
+	loot._pay(1 - building.player_owner, pay, Garrison.footprint_center(building), "buildings")
 
 
 ## A blow of a unit killed another one.

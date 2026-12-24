@@ -110,7 +110,7 @@ func _check_upgrade() -> void:
 	GameManager.players[0]["age"] = 2
 	check(GameManager.get_research_failure_reason(0, barracks, "champion") == "age_required", "Champion is a Castle Age upgrade")
 	check(GameManager.try_start_research(0, barracks, "man_at_arms"), "Man-at-Arms research starts")
-	main._advance_production_queues(29.0)
+	main._advance_production_queues(TechData.get_research_time("man_at_arms") - 1.0)
 	check(veteran.max_hp == float(base[0]) and UnitData.get_unit_tier(infantry, 0) == 1, "nothing changes until the research completes")
 	main._advance_production_queues(1.5)
 	var upgraded: Array = _stats(infantry, 0)

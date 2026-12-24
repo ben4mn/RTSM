@@ -249,11 +249,12 @@ func _too_dear_and_too_early() -> void:
 	expect(card(&"build:house").missing.has("wood") and not card(&"build:range").visible and not card(&"build:workshop").visible and not card(&"build:buy_wood").visible,
 		"cards: %s" % card(&"build:house").missing)
 	tap(&"build:house")
-	expect(deck.line_shown().contains(" needs ") and deck.line_shown().ends_with("more wood"), "too dear says: %s" % deck.line_shown())
+	expect(deck.line_shown().contains("as soon as") and deck.line_shown().ends_with("wood is in"), "too dear says: %s" % deck.line_shown())
 	await drag(center(&"build:house"), Vector2(330, 170))
 	expect(not _orders.ghost.active, "a building one cannot pay has no ghost")
 	touch(0, Vector2(330, 170), false)
 	expect(_count() == before, "something was built for nothing")
+	deck.undo.clear()  # The House that waits for its wood.
 	ResourceManager._player_resources[0] = {"food": 5000, "wood": 5000, "gold": 5000}
 	GameManager.players[0].age = 3
 
@@ -298,7 +299,7 @@ func _buy_wood() -> void:
 	var wood: int = ResourceManager.get_resource(0, "wood")
 	var gold: int = ResourceManager.get_resource(0, "gold")
 	tap(&"build:buy_wood")
-	expect(ResourceManager.get_resource(0, "wood") == wood + 80 and ResourceManager.get_resource(0, "gold") == gold - 200, "Buy wood: %s" % deck.line_shown())
+	expect(ResourceManager.get_resource(0, "wood") == wood + ResourceManager.TIMBER_WOOD and ResourceManager.get_resource(0, "gold") == gold - ResourceManager.TIMBER_GOLD_COST, "Buy wood: %s" % deck.line_shown())
 
 
 func _holds_off() -> void:

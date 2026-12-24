@@ -21,6 +21,10 @@ func _setup() -> void:
 	await resize(Vector2i(844, 390))
 	await step(1.0)
 	_orders = main.deck_orders.handlers[&"build"]
+	# The crew stays together, though some would go on to other work.
+	TouchEconomy.of(main).set_process(false)
+	for worker: Villager in own_villagers():
+		worker.work_finder = null
 
 
 func _camps() -> Array:
@@ -61,7 +65,11 @@ func _beside_a_crew() -> void:
 	await wait(0.25)
 	for worker: Villager in own_villagers():
 		worker.command_stop()
-	expect(_plan().is_empty(), "nobody works, so there is nothing to offer: %s" % _plan())
+	expect(card(&"build:camp").look == DeckCard.Look.NORMAL and deck.line_shown().is_empty(), "nobody works and the Camp is news: %s" % deck.line_shown())
+	# Without any source the player knows, the Camp asks for a place.
+	var finder: WorkFinder = TouchEconomy.of(main).finder
+	for kind: String in WorkFinder.JOBS:
+		finder.known(0, kind).clear()
 	tap(&"build:camp")
 	expect(card(&"build:camp").look == DeckCard.Look.LIT, "then the Camp waits for a place: %s" % deck.line_shown())
 	tap(&"build:camp")
@@ -100,7 +108,7 @@ func _to_the_next_trees() -> void:
 	expect(plan.get("kind") == "move", "no move planned: %s" % [plan.get("kind")])
 	if plan.get("kind") != "move":
 		return
-	expect(deck.line_shown() == "Camp and 4 cutters to the next trees", "the line says: %s" % deck.line_shown())
+	expect(deck.line_shown() == "Camp at the next trees", "the line says: %s" % deck.line_shown())
 	var wood: int = ResourceManager.get_resource(0, "wood")
 	var old_targets: Array = plan["crew"].map(func(worker: Villager) -> Variant: return worker.gather_target)
 	tap(&"build:camp")
@@ -132,6 +140,12 @@ func _to_trees_out_of_sight() -> void:
 		if is_instance_valid(unit) and unit is UnitBase and not unit is Villager:
 			kill(unit)
 	await step(3.0)
+	# Those whose tree fell meanwhile come back to the others.
+	var tree: Variant = map.get_nearest_resource_node("wood", map.tile_to_world(from), 0)
+	for worker: Villager in own_villagers():
+		if worker.get_economy_task() == "wood" and is_instance_valid(tree):
+			tree.remaining = 22
+			worker.command_gather(tree)
 	var here: Vector2i = _orders.sites.crews_at_work()[0]["spot"]
 	_thin_out()
 	var plan: Dictionary = _plan()
@@ -161,6 +175,7 @@ func _thin_out() -> void:
 			for record: Dictionary in map.fog_memory.resources.values():
 				if Vector2(record.tile - worker.gather_target.tile_position).length() < 9.0:
 					record.remaining = 3
+	TouchEconomy.of(main).finder.forget()
 
 
 func _over_a_save() -> void:

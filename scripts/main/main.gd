@@ -244,12 +244,21 @@ func _on_game_state_changed(state: int) -> void:
 	elif state == GameManager.GameState.GAME_OVER and not NetworkSession.is_network_match():
 		SoloSave.discard_save("match_finished")
 	if is_modal:
-		game_map.cancel_camera_touch_gesture()
-		if game_map.selection_mgr != null:
-			game_map.selection_mgr.cancel_touch_gesture()
+		_let_go_of_touches()
+
+
+## Forgets every finger on the map. The phone may never report that they
+## lifted. Who is picked stays picked.
+func _let_go_of_touches() -> void:
+	game_map.cancel_camera_touch_gesture()
+	if game_map.selection_mgr != null:
+		game_map.selection_mgr.cancel_touch_gesture()
 
 
 func _on_match_background_changed(backgrounded: bool) -> void:
+	_let_go_of_touches()
+	if deck_orders != null:
+		hud.deck.cancel_presses()
 	if backgrounded:
 		_pause_offline_if_backgrounded()
 
@@ -464,16 +473,16 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 	_production_latest_progress = 0.0
 	_navigation_feedback_available_msec = 0
 
-	# Place both starting towns, two workers and one Scout. Online clients
-	# receive these actors from authority; they never create a second starter.
+	# Online clients receive both starting towns from authority; they never
+	# create a second starter.
 	var restoring_solo: bool = SoloSave.is_restoring()
 	if restoring_solo:
 		if not SoloSave.restore_world(self):
 			SoloSave.abort_restore("Could not restore this battlefield. Your saved match is still available.")
 			return
 	elif not NetworkSession.is_client():
-		_setup_player_start(0, map_gen.spawn_positions[0])
-		_setup_player_start(1, map_gen.spawn_positions[1])
+		Opening.set_up(self, 0, map_gen.spawn_positions[0])
+		Opening.set_up(self, 1, map_gen.spawn_positions[1])
 	# Establish real current vision before camera framing and deferred economy
 	# assignment query fog-aware resource discovery for the first time.
 	if game_map.fog_of_war != null:
@@ -504,7 +513,7 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 		game_map.sacred_site.status_changed.connect(_refresh_sacred_site_status)
 		_refresh_sacred_site_status()
 	for shrine: Node2D in game_map.shrines:
-		shrine.captured.connect(ShrineBonus.on_captured.bind(shrine, self))
+		ShrineBonus.watch(shrine, self)
 
 	# Wire up HUD.
 	_setup_hud()
@@ -689,9 +698,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action("find_army"):
 		_find_army()
 		get_viewport().set_input_as_handled()
-	elif event.is_action("toggle_stance"):
-		_toggle_stance()
-		get_viewport().set_input_as_handled()
 	elif event.is_action("patrol_command"):
 		_arm_patrol_command()
 		get_viewport().set_input_as_handled()
@@ -751,7 +757,7 @@ func _handle_escape() -> void:
 		_clear_armed_unit_commands()
 		hud.show_notification("Command mode canceled", Color(0.75, 0.7, 0.55))
 		return
-	if deck_orders.back():
+	if deck_orders != null and deck_orders.back():
 		return
 	if not game_map.selection_mgr.selected.is_empty():
 		game_map.selection_mgr.deselect_all()
@@ -982,16 +988,6 @@ func _stop_selected_units() -> void:
 		hud.show_notification("Units stopped", Color(0.7, 0.7, 0.7))
 
 
-## The rested Chevaliers in the selection charge (UnitAbilities.order_charge).
-func request_charge() -> void:
-	if _send_network_selection("charge"):
-		return
-	var riders: Array = game_map.selection_mgr.selected.filter(_is_own_control_group_entry)
-	var refusal: String = UnitAbilities.order_charge(riders)
-	if not refusal.is_empty():
-		hud.show_notification(refusal, Color(0.7, 0.7, 0.7))
-
-
 func _delete_selected_building() -> void:
 	if NetworkSession.is_client():
 		var selection: Array = game_map.selection_mgr.selected
@@ -1015,35 +1011,6 @@ func _delete_selected_building() -> void:
 	hud.show_notification("Building demolished", Color(0.8, 0.7, 0.5))
 	game_map.selection_mgr.deselect_all()
 	b.take_damage(b.max_hp + 1)  # Destroy it
-
-
-func _toggle_stance() -> void:
-	if _send_network_selection("stance"):
-		return
-	var selected: Array = game_map.selection_mgr.selected
-	if selected.is_empty():
-		return
-	_worker_order_undo.supersede(0, selected)
-	_refresh_worker_undo_hud()
-	var toggled: int = 0
-	for node in selected:
-		if node is UnitBase and node.player_owner == 0:
-			var u: UnitBase = node as UnitBase
-			if u.stance == UnitBase.Stance.AGGRESSIVE:
-				u.stance = UnitBase.Stance.STAND_GROUND
-			else:
-				u.stance = UnitBase.Stance.AGGRESSIVE
-			u.queue_redraw()
-			toggled += 1
-	if toggled > 0:
-		var first_unit: UnitBase = null
-		for node in selected:
-			if node is UnitBase:
-				first_unit = node as UnitBase
-				break
-		if first_unit:
-			var stance_name: String = "Stand Ground" if first_unit.stance == UnitBase.Stance.STAND_GROUND else "Aggressive"
-			hud.show_notification("Stance: %s" % stance_name, Color(0.8, 0.7, 0.5))
 
 
 func _clear_armed_unit_commands() -> void:
@@ -1143,62 +1110,6 @@ func _on_idle_villager_pressed() -> void:
 	_idle_find_last = weakref(target)
 	game_map.note_camera_interaction()
 	game_map.camera.position = target.global_position
-
-
-# =========================================================================
-#  PLAYER START SETUP
-# =========================================================================
-
-func _setup_player_start(player_id: int, spawn_tile: Vector2i) -> void:
-	# Place Town Center.
-	var tc := _spawn_building(BuildingData.BuildingType.TOWN_CENTER, player_id, spawn_tile)
-	tc.complete_instantly()
-	if player_id == 0:
-		_player_town_center = tc
-	# Note: pop cap is already handled by _on_building_constructed via complete_instantly()
-
-	# Note: TC production queue is already connected in _spawn_building().
-
-	# Every starting worker uses the same per-civilization rates as a paid recruit.
-	var offsets: Array[Vector2i] = game_map.map_generator.get_starting_villager_offsets(player_id).slice(0, UnitData.get_starting_villager_count())
-	var villagers: Array[UnitBase] = []
-	for offset in offsets:
-		var vill_tile: Vector2i = spawn_tile + offset
-		var vill_pos: Vector2 = game_map.tile_to_world(vill_tile)
-		var v := _spawn_unit(UnitData.UnitType.VILLAGER, player_id, vill_pos)
-		if v:
-			villagers.append(v)
-
-	# A free initial Scout uses ordinary population accounting and the same
-	# connected egress as paid recruits, without overlapping a starting worker.
-	var occupied_tiles: Array[Vector2i] = []
-	for villager: UnitBase in villagers:
-		occupied_tiles.append(game_map.world_to_tile(villager.global_position))
-	var scout_start: Dictionary = _resolve_production_egress(tc, occupied_tiles)
-	if bool(scout_start.get("valid", false)):
-		_spawn_unit(UnitData.UnitType.SCOUT, player_id, scout_start.world_position)
-	else:
-		push_error("Starting town has no connected Scout egress for player %d" % player_id)
-
-	# Initial workers gather food and wood; new workers open the gold assignment.
-	# Use call_deferred so resource nodes are spawned first.
-	call_deferred("_auto_assign_starting_villagers", villagers)
-
-
-func _auto_assign_starting_villagers(villagers: Array) -> void:
-	# Workstream A: the opening is the home flock, so every starting villager
-	# begins on one sheep. Maps without wildlife keep the old split below.
-	if WildlifeDirector.assign_opening_villagers(self, villagers):
-		return
-	var assignments: Array[String] = ["food", "wood", "gold", "food"]
-	for i in villagers.size():
-		var v: UnitBase = villagers[i] as UnitBase
-		if not is_instance_valid(v):
-			continue
-		var res_type: String = assignments[i] if i < assignments.size() else "food"
-		var resource_node: Node2D = game_map.get_nearest_resource_node(res_type, v.global_position, v.player_owner, v)
-		if resource_node and v.has_method("command_gather"):
-			v.command_gather(resource_node)
 
 
 # =========================================================================
@@ -1906,12 +1817,12 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 	if NetworkSession.is_client():
 		var world: Vector2 = game_map.tile_to_world(target_tile)
 		if soldiers_attack_move:
-			# One order per packet: an all-soldier selection attack-moves.
-			var only_soldiers: bool = true
-			for node: Variant in selected:
-				if is_instance_valid(node) and node is Villager:
-					only_soldiers = false
-			issue_attack_move = only_soldiers
+			# One order per packet: the villagers among them walk on their own.
+			var workers: Array = selected.filter(func(node: Variant) -> bool: return is_instance_valid(node) and node is Villager)
+			issue_attack_move = workers.size() < selected.size()
+			if issue_attack_move and not workers.is_empty():
+				selected = selected.filter(func(node: Variant) -> bool: return node not in workers)
+				_dispatch_network_units("move", {"position": [world.x, world.y]}, workers)
 		var operation: String = "patrol" if issue_patrol else ("attack_move" if issue_attack_move else "move")
 		var sent := _dispatch_network_units(operation, {"position": [world.x, world.y]}, selected)
 		if sent:
@@ -1942,8 +1853,7 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 		var unit: UnitBase = order["unit"]
 		var world_pos: Vector2 = order["destination"]
 		var world_path: PackedVector2Array = order["path"]
-		# A ground tap travels without acquiring enemies. Holding ground or the
-		# Attack button explicitly requests engagement along the route.
+		# Soldiers sent to a place without the word to fight run there.
 		var is_military: bool = unit.unit_type != UnitData.UnitType.VILLAGER
 		if soldiers_attack_move and is_military and unit.damage > 0.0:
 			if world_path.size() > 1:
@@ -1970,19 +1880,20 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 			else:
 				unit.command_move(world_pos)
 
+	if issue_force_move:
+		for order: Dictionary in orders:
+			if not (soldiers_attack_move and order.unit.attack_move):
+				UnitBattleSense.run(order.unit)
+
 	var ordered_units: Array = orders.map(func(order: Dictionary) -> UnitBase: return order.unit)
 	_worker_order_undo.remember(0, worker_before, ordered_units)
 	_refresh_worker_undo_hud()
 	if soldiers_attack_move and has_military:
-		var soldier_orders: Array[Dictionary] = []
-		for order: Dictionary in orders:
-			if (order.unit as UnitBase).unit_type != UnitData.UnitType.VILLAGER:
-				soldier_orders.append(order)
-		ATTACK_MARCH.attach_compact_orders(soldier_orders)
+		ATTACK_MARCH.attach_group(orders)
 		issue_force_move = false
 		issue_attack_move = true
 	elif issue_attack_move and not issue_patrol:
-		ATTACK_MARCH.attach_compact_orders(orders)
+		ATTACK_MARCH.attach_group(orders)
 	# An accepted blind order may still need navigation recovery. Its path
 	# must not decide whether the player's input gets acknowledged.
 	if not orders.is_empty():
@@ -2026,8 +1937,6 @@ func _on_gather_command(resource_node: Node2D) -> void:
 	if _route_armed_unit_command_to_target(resource_node):
 		return
 	_clear_armed_unit_commands()
-	if not FarmPlots.prepare_player_gather(self, resource_node):  # Round 2 E: the order reseeds a fallow Farm.
-		return
 	if NetworkSession.is_client():
 		if WildlifeDirector.send_network_gather(self, resource_node):  # Workstream A: `hunt` ext command.
 			return
@@ -2232,7 +2141,15 @@ func _get_initial_camera_focus(player_spawn: Vector2, safe_area: Rect2 = Rect2()
 		if is_instance_valid(_player_town_center):
 			subjects = subjects.merge(_get_camera_subject_bounds(_player_town_center))
 			landmarks.append(_player_town_center)
-		var food: Node2D = game_map.get_nearest_resource_node("food", player_spawn, 0)
+		# A new match shows its first soldiers, clear of the buttons. The flock is beside them.
+		var guards: Array[Node2D] = []
+		if GameManager.game_time < 1.0:
+			for candidate: Variant in _player_units[0]:
+				if _is_live_owned_fighter(candidate) and player_spawn.distance_to(candidate.global_position) <= 256.0:
+					guards.append(candidate)
+					subjects = subjects.merge(_get_camera_subject_bounds(candidate))
+			landmarks.append_array(guards)
+		var food: Node2D = game_map.get_nearest_resource_node("food", player_spawn, 0) if guards.is_empty() else null
 		# After berries deplete, a remote owned Farm can be the only known food.
 		# Home should still locate the base rather than span the explored map.
 		if food != null and player_spawn.distance_to(food.global_position) <= 512.0:
@@ -2434,12 +2351,12 @@ func _register_match_extensions() -> void:
 	ResearchEffects.install(self)
 	WildlifeDirector.install(self)  # Workstream A: sheep, deer, boar.
 	Garrison.install(self)  # D1: town bell, garrison, repair, healing at home
+	BuildingFire.install(self)
 	UnitAbilities.install(self)
 	UnitBattleSense.install(self)
 	ShrineBonus.install(self)
 	WorkerSplit.install(self)
 	ResearchPips.install(self)  # HUD pass: world progress ring over researching buildings
-	FarmPlots.install(self)  # Round 2 E: finite Farms, reseed, auto-reseed
 	Hire.install(self)
 	RaidLoot.install(self)
 	Plans.install(self)
@@ -2449,6 +2366,7 @@ func _register_match_extensions() -> void:
 		_fight_report = FIGHT_REPORT.install(self)
 	RallyMode.install(self)
 	TouchEconomy.install(self)  # H: back to work, housing warning, TC idle mark, farm ring
+	ScoutRides.install(self)
 	preload("res://scripts/ai/rival_state.gd").install(self)
 	preload("res://scripts/ui/war_horn.gd").install(self)
 	preload("res://scripts/ui/white_flag.gd").install(self)
@@ -2513,9 +2431,11 @@ func _setup_hud() -> void:
 	strategy.name = "StrategyController"
 	add_child(strategy)
 	strategy.setup(self, hud, game_map)
-	deck_orders = DeckOrders.new()
-	add_child(deck_orders)
-	deck_orders.setup(self, hud.deck)
+	# Nobody touches the match server.
+	if not NetworkSession.server_mode:
+		deck_orders = DeckOrders.new()
+		add_child(deck_orders)
+		deck_orders.setup(self, hud.deck)
 
 
 
@@ -2633,6 +2553,7 @@ var _seat_ai: Dictionary = {}
 
 func attach_seat_ai(controller: AIController) -> void:
 	_seat_ai[controller.player_id] = controller
+	UnitBattleSense.computer_seats.append(controller.player_id)
 	controller.ai_wants_to_build.connect(_on_ai_wants_to_build.bind(controller))
 	controller.ai_wants_to_train.connect(_on_ai_wants_to_train)
 	controller.ai_wants_to_age_up.connect(_on_ai_wants_to_age_up.bind(controller))
@@ -2991,10 +2912,6 @@ func _process(delta: float) -> void:
 		if PerfProbe.on: _pp = PerfProbe.add(&"main.fog_sources", _pp)
 		_update_fog_entity_visibility()
 		if PerfProbe.on: _pp = PerfProbe.add(&"main.fog_entities", _pp)
-	# Main refreshes fog before the child SelectionManager processes. Prune now
-	# so the later HUD refresh cannot read a just-hidden enemy or resource.
-	game_map.selection_mgr.call("_prune_stale_selection")
-	if PerfProbe.on: _pp = PerfProbe.add(&"main.prune_selection", _pp)
 	# Once per second
 	_minimap_timer += delta
 	if _minimap_timer >= 1.0:
@@ -3049,8 +2966,6 @@ func _advance_production_queues(delta: float) -> void:
 			pq.current_progress += delta
 			_production_tick_counter += 1
 			_production_latest_progress = pq.current_progress
-			var progress_ratio: float = pq.current_progress / pq.current_train_time if pq.current_train_time > 0.0 else 1.0
-			pq.unit_training_progress.emit(pq.queue[0], clampf(progress_ratio, 0.0, 1.0))
 			if pq.current_progress >= pq.current_train_time:
 				pq._complete_current_unit()
 
@@ -3134,7 +3049,7 @@ func _house_under_construction(owner: int) -> bool:
 
 
 func _update_minimap() -> void:
-	if game_map.map_generator == null:
+	if game_map.map_generator == null or NetworkSession.server_mode:
 		return
 	var minimap_grid: Array = game_map.map_generator.grid
 	if game_map.has_method("get_minimap_grid_for_player"):

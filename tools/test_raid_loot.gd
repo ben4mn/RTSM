@@ -109,6 +109,13 @@ func _test_a_real_fire() -> void:
 	expect(_gain(0, bank)["wood"] >= int(BuildingData.get_building_cost(B.HOUSE, 1)["wood"]) / 2 and loot.earned[0]["buildings"] == burned + 1, "the fire paid %s" % _gain(0, bank))
 	for rider: UnitBase in riders:
 		kill(rider)
+	# Set on fire and left alone it pays when it falls. A site never burns.
+	house = _build(B.HOUSE, 1)
+	house.hp = int(house.max_hp * 0.2)
+	bank = _bank(0)
+	burned = loot.earned[0]["buildings"]
+	expect(await step_until(func() -> bool: return not is_instance_valid(house) or house.state == BuildingBase.State.DESTROYED, 20.0), "the House does not burn down")
+	expect(_gain(0, bank)["wood"] >= int(BuildingData.get_building_cost(B.HOUSE, 1)["wood"]) / 2 and loot.earned[0]["buildings"] == burned + 1, "a House that burned down paid %s" % _gain(0, bank))
 
 
 ## Two riders in sight of a crew far from home: notice and bell before the

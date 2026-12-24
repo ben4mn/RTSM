@@ -73,6 +73,8 @@ func _run() -> void:
 	await get_tree().create_timer(0.45).timeout
 	_check(not is_instance_valid(victim), "The unit node keeps its original 0.3 s lifetime")
 	_check(fx._corpses[0].visible and fx._corpses[0].material == BattleFX.corpse_material() and absf(fx._corpses[0].rotation) > 1.0, "The body falls, lies flat and is desaturated")
+	fx._step_corpses(BattleFX.CORPSE_SINK_AFTER + 1.5)
+	_check(fx._corpses[0].visible and fx._corpses[0].material == BattleFX.corpse_material(BattleFX.CORPSE_SINK_STEPS), "A body that has lain a while is darker than the living")
 	for index: int in BattleFX.MAX_CORPSES + 8:
 		var extra: UnitBase = _unit("infantry", 1, Vector2(index * 4, 60))
 		extra.take_damage(9999.0)

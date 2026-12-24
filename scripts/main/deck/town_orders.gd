@@ -16,6 +16,7 @@ const WARN_AGAIN_MSEC := 90000
 const WARN_SECONDS := 6.0
 ## The hint about idle villagers stops after so many moves.
 const HINT_MOVES := 3
+const IDLE_SECONDS := 6.0
 
 var moves := WorkerMoves.new()
 var _sent: int = 0
@@ -23,6 +24,10 @@ var _sent: int = 0
 var _short_until: Dictionary[String, int] = {}
 var _warned_at: Dictionary[String, int] = {}
 var _dry: Dictionary = {}
+## Those in `_dry` that nobody can be sent to.
+var _ending: Dictionary[String, bool] = {}
+## Match time since which somebody stands idle.
+var _idle_since: float = INF
 var _pace: Array[Dictionary] = []
 var _paced_at: float = -1.0
 ## The hold on a stock began with villagers who stood idle: it ends with them.
@@ -39,7 +44,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 			_handle_stock(String(id).get_slice(":", 1), args)
 		&"town:homes":
 			if args["kind"] == &"tap":
-				(orders.handlers[&"build"] as BuildOrders).build_near_home(BuildingData.BuildingType.HOUSE)
+				(orders.handlers[&"build"] as BuildOrders).build_near_home(BuildingData.BuildingType.HOUSE, true)
 
 
 ## Turns the stocks in `missing` light red for a second. For every handler
@@ -64,8 +69,11 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	var economy: TouchEconomy = TouchEconomy.of(main)
 	var hint: String = ""
 	var idle: int = snapshot["workers"]["idle"]
-	if idle > 0 and _sent < HINT_MOVES and snapshot["selection"]["count"] == 0 and deck.bar_name == &"":
-		hint = "1 villager idle. Tap %s to send one." % _scarcest() if idle == 1 else "%d villagers idle. %s %s to send them." % [idle, _hold_or_tap(idle), _scarcest()]
+	_idle_since = INF if idle == 0 else minf(_idle_since, GameManager.game_time)
+	# Most find work by themselves before anybody has to tell of them.
+	if idle > 0 and GameManager.game_time - _idle_since >= IDLE_SECONDS and _sent < HINT_MOVES and snapshot["selection"]["count"] == 0 and deck.bar_name == &"":
+		hint = "%d idle. Tap Build, then Camp." % idle if _ending.size() == WorkerMoves.JOBS.size() \
+			else "1 villager idle. Tap %s to send one." % _scarcest() if idle == 1 else "%d villagers idle. %s %s to send them." % [idle, _hold_or_tap(idle), _scarcest()]
 	snapshot["town"] = {"short": short, "falling": _falling(), "dry": _dry, "homes": _homes(snapshot), "hint": hint,
 		"idle_centers": economy.count_wasted_town_centers() if economy != null else 0}
 
@@ -88,7 +96,10 @@ func _scarcest() -> String:
 func _handle_stock(kind: String, args: Dictionary) -> void:
 	match args["kind"]:
 		&"tap":
-			_send(kind)
+			if _ending.has(kind):
+				_tell_what_to_do(kind)
+			else:
+				_send(kind)
 		&"repeat":
 			if args["count"] == 1:
 				_sends_idle = deck.snapshot["workers"]["idle"] > 0
@@ -115,6 +126,16 @@ func _send(job: String, quiet: bool = false, only_idle: bool = false) -> void:
 		(orders.handlers[&"upgrades"] as UpgradeOrders).show_in_build([BuildingData.BuildingType.FARM], "No food left nearby. Tap Farm to build one.")
 	else:
 		deck.say(_why_not(result["why"], job))
+
+
+## The sentence once more, with the card it names in front of the thumb.
+func _tell_what_to_do(kind: String) -> void:
+	var line: String = _dry[kind]
+	for type: int in [BuildingData.BuildingType.FARM, BuildingData.BuildingType.RESOURCE_CAMP]:
+		if line.ends_with("then %s." % DeckWords.building(type)):
+			(orders.handlers[&"upgrades"] as UpgradeOrders).show_in_build([type], line)
+			return
+	deck.say(line, WARN_SECONDS)
 
 
 func _why_not(why: String, job: String) -> String:
@@ -149,7 +170,7 @@ func _homes(snapshot: Dictionary) -> Dictionary:
 		if is_instance_valid(entry) and entry.state == BuildingBase.State.CONSTRUCTING and _places_in(entry) > 0:
 			coming += _places_in(entry)
 			progress = maxf(progress, entry.build_progress)
-	var full: bool = snapshot["population_cap"] >= snapshot["population_limit"]
+	var full: bool = snapshot["population_cap"] + coming >= snapshot["population_limit"]
 	coming = mini(coming, maxi(0, snapshot["population_limit"] - snapshot["population_cap"]))
 	return {"coming": coming, "progress": progress, "full": full,
 		"urgent": not full and coming == 0 and snapshot["population_cap"] - snapshot["population"] <= FEW_PLACES}
@@ -195,30 +216,18 @@ func _find_dry() -> void:
 			dry["food"] = "No villagers left. Cancel a unit to get its food back."
 		"Train worker":
 			dry["food"] = "No villagers left. Tap Train, then Villager."
-	if dry.is_empty() and status.get("no_food", false):
+	var helpless: bool = not dry.is_empty()
+	if not helpless and status.get("no_food", false):
 		dry["food"] = "Nobody gathers food. Tap Food to send one." if _hold_or_tap(deck.snapshot["workers"]["idle"]) == "Tap" else "Nobody gathers food. Hold Food to send them."
-	elif dry.is_empty() and status.get("food_low", false):
-		dry["food"] = "%s nearly gone. Tap Build, then Farm." % _food_worked()
+	_ending.clear()
 	var hints: EconomyHints = EconomyHints.of(main)
-	if hints != null:
-		for kind: String in ["wood", "gold"]:
-			var facts: Dictionary = hints.facts_by_resource.get(kind, {})
-			if facts.get("running_out", false):
-				var next: Variant = facts.get("next")
-				dry[kind] = "%s is nearly gone here. %s" % [kind.capitalize(), "Send a Scout to find more." if not is_instance_valid(next)
-					else ("Tap Build, then Camp." if hints.needs_camp_near(next.global_position) else "%s %s to send them on." % [_hold_or_tap((facts["stranded"] as Array).size()), kind.capitalize()])]
+	for kind: String in hints.lines if hints != null else {}:
+		if not hints.lines[kind].is_empty() and not helpless:
+			dry[kind] = hints.lines[kind]
+			_ending[kind] = true
 	for kind: String in dry:
 		if not _dry.has(kind) and Time.get_ticks_msec() - _warned_at.get(kind, -WARN_AGAIN_MSEC) >= WARN_AGAIN_MSEC:
 			_warned_at[kind] = Time.get_ticks_msec()
 			deck.say(dry[kind], WARN_SECONDS)
 	_dry = dry
 
-
-func _food_worked() -> String:
-	var animals: int = 0
-	var berries: int = 0
-	for entry: Variant in main._player_units[0]:
-		if is_instance_valid(entry) and entry is Villager and is_instance_valid(entry.gather_target):
-			animals += int(entry.gather_target is WildlifeNode)
-			berries += int(entry.gather_target is ResourceNode and entry.gather_target.resource_type == "food")
-	return "Animals are" if animals > berries else "Berries are"

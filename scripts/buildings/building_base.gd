@@ -42,11 +42,6 @@ var trainable_units: Array = []
 var building_color: Color = Color(0.6, 0.45, 0.3)
 var provides_food: bool = false
 var _assigned_farmer_ref: WeakRef = null
-# Finite Farms (Round 2 E; rules in scripts/buildings/farm_plots.gd).
-var farm_food_total: int = 0  # 0 = not sown yet; sown on first use.
-var farm_food_remaining: int = 0
-var farm_fallow: bool = false
-var _farm_last_worker_ref: WeakRef = null
 
 var rally_point: Vector2 = Vector2.ZERO
 var rally_point_is_custom: bool = false
@@ -258,13 +253,6 @@ const BUILDING_GROUND_ANCHORS: Dictionary = {
 	BuildingData.BuildingType.WATCH_TOWER: Vector2(64, 116),
 }
 
-const DROP_OFF_BADGE_COLORS: Dictionary = {
-	"food": Color("bd8067"),
-	"wood": Color("88a58b"),
-	"gold": Color("c4af77"),
-}
-
-
 func _notification(what: int) -> void:
 	# The local notification is synchronous; the global one is deferred to the
 	# end of the frame, too late for a same-frame visibility query.
@@ -441,7 +429,7 @@ func _update_sprite_appearance() -> void:
 		State.ACTIVE:
 			# Staged damage: walls darken toward a scorched tone as HP drops.
 			# BattleFX adds the matching smoke and fire for locals and replicas.
-			_sprite.modulate = base_color * get_damage_tint() * FarmPlots.field_tint(self)
+			_sprite.modulate = base_color * get_damage_tint()
 		_:
 			_sprite.modulate = base_color
 	_update_construction_presentation()
@@ -535,8 +523,6 @@ func _draw() -> void:
 		draw_rect(Rect2(_footprint_center.x - bar_w * 0.5, bar_y, bar_w, bar_h), Color(0.2, 0.2, 0.2))
 		draw_rect(Rect2(_footprint_center.x - bar_w * 0.5, bar_y, bar_w * hp_ratio, bar_h), hp_color)
 
-	_draw_drop_off_badges(pixel_w, pixel_h)
-
 	# Only the selected producer shows its own rally flag; without one Meet decides.
 	if is_selected and rally_point_is_custom and state == State.ACTIVE and not trainable_units.is_empty():
 		var rp_local: Vector2 = to_local(rally_point)
@@ -564,42 +550,6 @@ func _draw_ownership_pennant() -> void:
 	_ownership_marker.draw_colored_polygon(flag, flag_color)
 	if player_owner != 0:
 		_ownership_marker.draw_polyline(PackedVector2Array([pole + Vector2(4, -16), pole + Vector2(7, -13), pole + Vector2(10, -15)]), Color("293235"), 1.4)
-
-
-func _draw_drop_off_badges(pixel_w: float, _pixel_h: float) -> void:
-	if drop_off_resources.is_empty():
-		return
-	if building_type == BuildingData.BuildingType.TOWN_CENTER and not is_selected:
-		return
-	var font := ThemeDB.fallback_font
-	if font == null:
-		return
-	var fsize: int = maxi(10, ThemeDB.fallback_font_size - 3)
-	var start_x: float = _footprint_center.x - pixel_w * 0.28
-	var y: float = _visual_top - 21.0
-	var spacing: float = 16.0
-	for i in range(drop_off_resources.size()):
-		var resource_type: String = String(drop_off_resources[i])
-		var x: float = start_x + i * spacing
-		draw_circle(Vector2(x, y), 6.0, Color(0.05, 0.05, 0.05, 0.78))
-		draw_circle(Vector2(x, y), 4.9, DROP_OFF_BADGE_COLORS.get(resource_type, Color(0.62, 0.62, 0.62)))
-		var text: String = "?"
-		match resource_type:
-			"food":
-				text = "F"
-			"wood":
-				text = "W"
-			"gold":
-				text = "G"
-		draw_string(
-			font,
-			Vector2(x - 4.5, y + 3.0),
-			text,
-			HORIZONTAL_ALIGNMENT_CENTER,
-			9.0,
-			fsize,
-			Color(0.95, 0.95, 0.95, 0.98)
-		)
 
 
 func _process(delta: float) -> void:
@@ -696,6 +646,18 @@ func take_damage(amount: int) -> void:
 		_flash_damage()
 		if state == State.ACTIVE:
 			_update_sprite_appearance()
+	if hp <= 0:
+		_destroy()
+	queue_redraw()
+
+
+## Fire (building_fire.gd): health lost without a blow, so nobody is under attack.
+func burn(amount: int) -> void:
+	if state != State.ACTIVE:
+		return
+	hp = maxi(hp - amount, 0)
+	health_changed.emit(hp, max_hp)
+	_update_sprite_appearance()
 	if hp <= 0:
 		_destroy()
 	queue_redraw()
@@ -828,8 +790,7 @@ func can_train() -> bool:
 	return state == State.ACTIVE and trainable_units.size() > 0
 
 
-# --- Farm support: one assigned worker including delivery; the food itself is
-# finite and reseeded (scripts/buildings/farm_plots.gd) ---
+# --- Farm support: one assigned worker including delivery; a Farm never runs out ---
 
 func get_resource_type() -> String:
 	if provides_food:
@@ -858,9 +819,7 @@ func get_assigned_worker() -> UnitBase:
 
 
 func is_available_to_worker(worker: Node2D = null) -> bool:
-	# A fallow Farm is still its owner's (an order can reseed it) but offers
-	# no work until it is replanted.
-	if not is_harvestable_by() or farm_fallow:
+	if not is_harvestable_by():
 		return false
 	var assigned: UnitBase = get_assigned_worker()
 	return assigned == null or assigned == worker
@@ -888,7 +847,7 @@ func harvest(amount: int, worker: UnitBase = null) -> int:
 	var assigned: UnitBase = get_assigned_worker()
 	if (worker != null and assigned != worker) or (worker == null and assigned != null):
 		return 0
-	return FarmPlots.take(self, maxi(0, amount), worker)
+	return maxi(0, amount)
 
 
 func get_production_queue() -> Node:

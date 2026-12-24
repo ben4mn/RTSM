@@ -246,8 +246,8 @@ static func deal_damage_to_building(attacker: UnitBase, defender: BuildingBase) 
 	var stood: bool = defender.state == BuildingBase.State.ACTIVE
 	defender.take_damage(calculate_building_damage(attacker))
 	UnitAbilities.on_building_hit(attacker, defender)  # An Outrider's hit pillages gold.
-	if stood and defender.state == BuildingBase.State.DESTROYED:
-		RaidLoot.building_burned(attacker, defender)
+	if stood and defender.state == BuildingBase.State.DESTROYED and RaidLoot.is_raider(attacker, defender.player_owner):
+		RaidLoot.building_burned(defender)
 
 
 static func deal_tower_damage(attacker: BuildingBase, defender: UnitBase) -> void:

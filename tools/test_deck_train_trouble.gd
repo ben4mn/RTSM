@@ -168,7 +168,7 @@ func _test_flag_on_the_minimap() -> void:
 	expect(world.is_finite() and meet.mode == RallyMode.Mode.HERE and meet.spot.distance_to(world) < 400.0, "the minimap set %s, wanted %s" % [meet.spot, world])
 
 
-## Out of a tower and a fallow farm.
+## Out of a tower.
 func _test_special_orders() -> void:
 	var tower: BuildingBase = _building(B.WATCH_TOWER, Vector2i(6, -9))
 	var guard: UnitBase = _spawn(U.ARCHER, Vector2(200, 200))
@@ -178,15 +178,6 @@ func _test_special_orders() -> void:
 	tap(&"building:special")
 	await frames(3)
 	expect(Garrison.count(tower) == 0 and guard.is_inside_tree(), "Out let nobody out")
-	var farm: BuildingBase = _building(B.FARM, Vector2i(-10, -9))
-	# People start with farms that replant themselves as soon as there is wood.
-	FarmPlots.set_auto_reseed(0, false)
-	farm.farm_fallow = true
-	await _pick(farm)
-	expect(deck.card(&"building:special").caption == "Reseed", "a fallow farm offers %s" % deck.card(&"building:special").caption)
-	tap(&"building:special")
-	await frames(2)
-	expect(not farm.farm_fallow, "Reseed did nothing")
 
 
 func _pick(building: BuildingBase) -> void:

@@ -97,29 +97,29 @@ func _test_clock() -> void:
 	_site.victory_wake_time = 0.0
 	_stand(true, false)
 	_pass(0.2)
-	_says("Taking", "5:00")
+	_says("Taking", _left(0.0))
 	_pass(30.0)
-	_says("Yours", "5:00")
+	_says("Yours", _left(0.0))
 	_pass(12.0)
-	_says("Yours", "4:48", 12.0)
+	_says("Yours", _left(12.0), 12.0)
 	var gold: int = ResourceManager.get_resource(0, "gold")
 	_stand(false, false)
 	_pass(5.0)
-	_says("Empty", "4:53", 7.0)
+	_says("Empty", _left(7.0), 7.0)
 	expect(SacredChip.sentence(_site.get_status(), 0).begins_with("Nobody guards it"), "a tap does not say that nobody guards it")
 	expect(ResourceManager.get_resource(0, "gold") == gold + 10, "an owned site without a guard must go on paying")
 	_stand(true, false)
 	_pass(0.2)
-	_says("Yours", "4:53", 7.2)
+	_says("Yours", _left(7.2), 7.2)
 	_stand(true, true)
 	_pass(0.5)
 	_pass(1.0)
-	_says("Fight", "4:54", 6.2)
+	_says("Fight", _left(7.2), 7.2)
 	_stand(true, false)
 	_pass(0.2)
 	_pass(0.2)
 	_pass(5.0)
-	_says("Yours", "4:49", 11.2)
+	_says("Yours", _left(12.2), 12.2)
 	# They take it over and start with a clock of their own.
 	_stand(true, true)
 	_pass(0.2)
@@ -127,24 +127,24 @@ func _test_clock() -> void:
 	_pass(0.2)
 	_pass(30.0)
 	_pass(30.0)
-	_says("Theirs", "5:00", 0.0)
+	_says("Theirs", _left(0.0), 0.0)
 	_pass(2.0)
-	_says("Theirs", "4:58", 2.0)
+	_says("Theirs", _left(2.0), 2.0)
 	_stand(true, false)
 	_pass(0.5)
-	_says("Taking", "4:59", 1.5)
+	_says("Taking", _left(1.5), 1.5)
 	_stand(false, false)
 	_pass(1.0)
-	_says("Theirs", "5:00", 0.5)
+	_says("Theirs", _left(0.5), 0.5)
 	_stand(true, false)
 	_pass(30.0)
-	_says("Free", "5:00", 0.0)
+	_says("Free", _left(0.0), 0.0)
 	# The last minute is loud, and it never says 0:00 too early.
 	for owner: int in [0, 1]:
 		_site.owning_player = owner
 		_site.state = _site.SiteState.CAPTURED
 		_site.capture_progress = 1.0
-		_site.victory_timer = 240.25
+		_site.victory_timer = _site.victory_hold_time - 59.75
 		_stand(owner == 0, owner == 1)
 		_pass(0.01)
 		_says("Yours" if owner == 0 else "Theirs", "1:00")
@@ -175,7 +175,7 @@ func _test_news() -> void:
 	_pass(30.0)
 	_pass(30.0)
 	expect(await _told("They hold the Sacred Site", "You"), "nobody says that they took it: %s" % [notices()])
-	_pass(240.5)
+	_pass(_site.victory_hold_time - 59.5)
 	_pass(1.0)
 	expect(await _told("They win in a minute", "They hold"), "nobody warns of the last minute: %s" % [notices()])
 	_stand(true, true)
@@ -190,7 +190,7 @@ func _told(text: String, gone: String = "-") -> bool:
 		main.deck_orders.refresh()
 		await wait(0.1)
 		var row: Array[String] = notices()
-		if (text.is_empty() or text in row) and not row.any(func(one: String) -> bool: return gone in one):
+		if (text.is_empty() or row.any(func(one: String) -> bool: return one.get_slice(" / ", 0) == text)) and not row.any(func(one: String) -> bool: return gone in one):
 			return true
 	return false
 
@@ -248,6 +248,11 @@ func _stand(ours: bool, theirs: bool) -> void:
 
 func _pass(seconds: float) -> void:
 	_site._process(seconds)
+
+
+## The clock after the site was held for `held` seconds.
+func _left(held: float) -> String:
+	return SacredChip.clock(_site.victory_hold_time - held)
 
 
 func _says(note: String, time: String, held: float = -1.0) -> void:

@@ -2,6 +2,8 @@ extends "res://tools/deck_fixture.gd"
 ## The guided first match with fingers: every step, done the way its sentence
 ## says, on a small phone.
 
+const Stage := GuidedStart.Stage
+
 var guide: GuidedStart
 
 
@@ -22,7 +24,10 @@ func boot() -> bool:
 
 func run_cases() -> void:
 	await wait(0.6)
-	expect(line().begins_with("Tap Train, then Villager."), "first sentence: %s" % line())
+	expect(line() == GuidedStart.GOAL, "the goal comes first: %s" % line())
+	_check_plate("goal")
+	await wait(GuidedStart.GOAL_SECONDS)
+	expect(line().begins_with("Tap Train, then Villager."), "first thing to do: %s" % line())
 	expect(card(&"pad:train").pointed, "Train glows")
 	expect(card(LessonPlate.BUTTON).is_visible_in_tree() and card(LessonPlate.BUTTON).caption == "Skip", "Skip is there")
 	_check_plate("first")
@@ -67,7 +72,7 @@ func run_cases() -> void:
 	await wait(0.5)
 	expect(card(&"build:barracks").pointed, "Barracks glows")
 	tap(&"build:barracks")
-	await wait(3.6)
+	await step_until(func() -> bool: return line().begins_with("They build"), 14.0)
 	expect(line() == "They build your Barracks. Drag the map to look around.", "while it is built: %s" % line())
 	await step_until(func() -> bool: return line().begins_with("Tap Train, then hold"), 90.0)
 	expect(line() == "Tap Train, then hold Warrior until you have three.", "warriors: %s" % line())
@@ -87,14 +92,14 @@ func run_cases() -> void:
 
 	tap(&"army:all")
 	await wait(3.6)
-	expect(line() == "Now tap the shrine. They march there and it pays you gold.", "shrine: %s" % line())
+	expect(line() == "Now tap the shrine. They march there and it pays you wood and gold.", "shrine: %s" % line())
 	expect(guide.beacon.visible, "the shrine is marked")
 	var shrine: Node2D = guide._nearest_shrine()
 	var at: Vector2 = map.get_viewport().get_canvas_transform() * shrine.global_position
 	expect(get_viewport().get_visible_rect().has_point(at) and not deck.owns_point(at), "the shrine is in the free part of the screen: %s" % at)
 	tap_at(at)
 	await wait(0.6)
-	expect(main._guided_stage == GuidedStart.Stage.PULL_BACK, "the march ends the step: %d" % main._guided_stage)
+	expect(main._guided_stage == Stage.PULL_BACK, "the march ends the step: %d" % main._guided_stage)
 	expect(guide._text == "They are on their way. Tap See town to go back home.", "the way back: %s" % guide._text)
 	expect(card(&"pad:look").pointed, "See town glows")
 	tap(&"pad:look")
@@ -102,19 +107,8 @@ func run_cases() -> void:
 	expect(not guide.beacon.visible and guide._text == "", "nothing is said after that: %s" % guide._text)
 	expect(not deck.panel(&"start").visible, "the plate is gone")
 
-	GameManager.game_time += GuidedStart.NO_BAD_FIGHT_SECONDS
-	await wait(0.5)
-	expect(guide._text.begins_with("Losing a fight?"), "it is told after two quiet minutes: %s" % guide._text)
-	if snap()["selection"]["fighters"] == 0:
-		tap(&"army:all")
-		await wait(0.5)
-	expect(guide._text == "Losing a fight? Press behind your men, pull down and let go. They run.", "pull back: %s" % guide._text)
-	tap(&"pad:look")
-	await wait(0.5)
-	expect(guide.beacon.visible and guide.beacon._pull, "the place behind them is not marked")
-	var behind: Vector2 = map.get_viewport().get_canvas_transform() * guide.beacon.global_position
-	expect(not deck.owns_point(behind), "the place lies under a card: %s" % behind)
-	pull(behind, Vector2(2, 70))
+	expect(main._guided_stage == Stage.HOW_TO_WIN, "the way back is known: %s" % Stage.keys()[main._guided_stage])
+	GameManager.game_time += GuidedStart.GOAL_PAUSE
 	await wait(1.0)
 	expect(guide._text == "To win, destroy their last Town Center or hold the Sacred Site.", "goal: %s" % guide._text)
 	expect(main.deck_orders.is_in_view(map.sacred_site.global_position), "the Site is shown")
@@ -122,7 +116,7 @@ func run_cases() -> void:
 	expect(not main.deck_orders.is_in_view(map.sacred_site.global_position), "and the view comes back")
 	await wait(GuidedStart.READ_SECONDS)
 	expect(not main._guided_opening_active and not GameManager.guided_opening_enabled, "the guide ends for good")
-	expect(GameManager.lessons_left.size() == FirstLessons.ALL.size(), "the lessons follow")
+	expect(GameManager.lessons_left == FirstLessons.ALL + [GuidedStart.RUN], "the lessons follow, with running for the first lost fight: %s" % [GameManager.lessons_left])
 
 
 func _check_plate(label: String) -> void:

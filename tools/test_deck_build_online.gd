@@ -105,11 +105,8 @@ func _taps() -> void:
 	deck.open_bar(&"build")
 	await wait(0.25)
 	var before: int = _count()
-	# A double tap is one House. Two Houses before the server has answered must
-	# not ask for one place.
+	# Two Houses before the server has answered must not ask for one place.
 	tap(&"build:house")
-	tap(&"build:house")
-	await wait(0.9)
 	tap(&"build:house")
 	tap(&"build:barracks")
 	expect(_count() == before, "a client may not build by itself")
@@ -168,7 +165,7 @@ func _camp() -> void:
 	_all_accepted("a Camp")
 	expect(_count() == before + 1 and main._player_buildings[0].back().building_type == B.RESOURCE_CAMP, "no Camp")
 	# Trees out of sight: online the player drags.
-	_orders._plan = {"kind": "walk", "crew": own_villagers(), "glows": false}
+	_orders._plan = {"kind": "walk", "crew": own_villagers(), "resource": "wood", "glows": false}
 	_orders._plan_until = Time.get_ticks_msec() + 5000
 	deck.say("", 0.0)
 	main.deck_orders.refresh()

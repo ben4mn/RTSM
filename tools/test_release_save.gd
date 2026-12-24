@@ -4,8 +4,8 @@ extends Node
 ##    pre-rebalance joy pass) is refused without a crash: no Resume, a friendly
 ##    menu note, and a new solo start clears it.
 ## 2. A checkpoint taken mid-match with this release's systems all busy at
-##    once (garrisoned villagers and the bell, research in progress, a fallow
-##    Farm, a drained Sacred clock, wildlife with an opened carcass) resumes
+##    once (garrisoned villagers and the bell, research in progress, a
+##    drained Sacred clock, wildlife with an opened carcass) resumes
 ##    through the real Main lifecycle with every one of them intact.
 const STATE = preload("res://scripts/main/solo_match_state.gd")
 
@@ -124,32 +124,6 @@ func _run() -> void:
 	tc.begin_research("loom", 15.0, {"gold": 50})
 	tc.research_progress = 6.5
 	var research_duration: float = tc.research_duration
-	# A fallow Farm, and a growing one with a part-eaten field.
-	var spot: Vector2i = map.world_to_tile(tc.global_position)
-	var fallow: BuildingBase = null
-	var growing: BuildingBase = null
-	for offset: Vector2i in [Vector2i(-6, 4), Vector2i(6, 4), Vector2i(-6, -5), Vector2i(6, -5), Vector2i(0, 7), Vector2i(0, -7)]:
-		var position: Vector2 = map.tile_to_world(spot + offset)
-		if growing != null:
-			break
-		if main._building_placement.revalidate_confirmation(BuildingData.BuildingType.FARM, position, 0):
-			var farm: BuildingBase = main._spawn_building(BuildingData.BuildingType.FARM, 0, spot + offset)
-			farm.complete_instantly()
-			FarmPlots.ensure_sown(farm)
-			if fallow == null:
-				fallow = farm
-			else:
-				growing = farm
-	check(fallow != null and growing != null, "two Farms placed")
-	if fallow == null or growing == null:
-		await _finish()
-		return
-	# Auto-reseed is on by default for the player (H); a fallow field needs it off.
-	FarmPlots.set_auto_reseed(0, false)
-	FarmPlots.take(fallow, fallow.farm_food_remaining)
-	check(fallow.farm_fallow and fallow.farm_food_remaining == 0, "the first Farm is fallow")
-	FarmPlots.take(growing, 41)
-	var growing_food: int = growing.farm_food_remaining
 	# A drained Sacred clock: held, then left, part of the time drained away.
 	var site: Node = map.sacred_site
 	site.state = site.SiteState.CAPTURED
@@ -180,8 +154,6 @@ func _run() -> void:
 	check(SoloSave.save_current("release_save"), "the busy checkpoint is written")
 	check(SoloSave.has_save() and not SoloSave.has_outdated_save(), "the new checkpoint replaces any old-version note")
 	var tc_tile: Vector2i = map.world_to_tile(tc.global_position)
-	var fallow_tile: Vector2i = map.world_to_tile(fallow.global_position)
-	var growing_tile: Vector2i = map.world_to_tile(growing.global_position)
 	check(SoloSave.resume_match(), "the checkpoint resumes through Main")
 	if not await _wait_main(true):
 		await _finish()
@@ -196,21 +168,6 @@ func _run() -> void:
 	check(main._player_units[0].size() == expected.units and main._player_buildings[0].size() == expected.buildings, "no unit or building lost or duplicated")
 	check(restored_tc.bell_active and Garrison.count(restored_tc) == 2, "bell still ringing with both villagers inside (%d)" % Garrison.count(restored_tc))
 	check(restored_tc.research_id == "loom" and is_equal_approx(restored_tc.research_progress, 6.5) and is_equal_approx(restored_tc.research_duration, research_duration), "Loom progress restored (%s %.2f)" % [restored_tc.research_id, restored_tc.research_progress])
-	var restored_fallow: BuildingBase = null
-	var restored_growing: BuildingBase = null
-	for building: BuildingBase in main._player_buildings[0]:
-		if building.building_type == BuildingData.BuildingType.FARM:
-			var tile: Vector2i = map.world_to_tile(building.global_position)
-			if tile == fallow_tile:
-				restored_fallow = building
-			elif tile == growing_tile:
-				restored_growing = building
-	check(restored_fallow != null and restored_fallow.farm_fallow and restored_fallow.farm_food_remaining == 0, "fallow Farm stays fallow")
-	check(restored_growing != null and not restored_growing.farm_fallow and restored_growing.farm_food_remaining == growing_food, "growing Farm keeps its food (%d)" % (restored_growing.farm_food_remaining if restored_growing != null else -1))
-	if restored_fallow != null:
-		var wood: int = ResourceManager.get_resource(0, "wood")
-		check(FarmPlots.reseed(restored_fallow, false).is_empty() and not restored_fallow.farm_fallow and restored_fallow.farm_food_remaining > 0, "restored fallow Farm can be reseeded")
-		check(ResourceManager.get_resource(0, "wood") == wood - int(FarmPlots.reseed_cost(restored_fallow).get("wood", 0)), "reseed charged once")
 	site = map.sacred_site
 	check(site.state == site.SiteState.CAPTURED and site.owning_player == 0 and is_equal_approx(site.victory_timer, 97.25) and site.control_banks.size() == 2 and is_equal_approx(float(site.control_banks[1]), 14.5) and not site.clock_ticking, "drained Sacred clock restored")
 	director = WildlifeDirector.of(main)

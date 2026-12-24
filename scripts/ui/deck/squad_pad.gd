@@ -1,7 +1,7 @@
 class_name SquadPad
 extends DeckPanel
 ## The left thumb: who fights. Orders go to `army:*`. Shown only while soldiers
-## are picked. Save hurt and Charge on top, the four types below.
+## are picked. Save hurt on top, the four types below.
 
 const TYPES: Dictionary[StringName, Array] = {
 	&"army:archer": ["squad_archer", UnitData.UnitType.ARCHER, "Archers"],
@@ -11,9 +11,18 @@ const TYPES: Dictionary[StringName, Array] = {
 }
 const FADE_SECONDS := 0.12
 const APPEAR_GUARD_MSEC := 100
+## Farther than any notch or home bar.
+const BEYOND := 120.0
 
 var _up: bool = false
 var _fade: Tween
+
+
+## A thumb that slips off a button inside its pad, or down over the edge of the
+## screen, must not send anybody to that spot.
+static func out_to_the_edge(pad: Rect2, side: float) -> Rect2:
+	var rect: Rect2 = pad.grow(TOUCH_MARGIN)
+	return rect.expand(rect.end + Vector2(0, BEYOND)).expand(rect.get_center() + Vector2(side * (rect.size.x * 0.5 + BEYOND), 0))
 
 
 func build() -> void:
@@ -22,20 +31,16 @@ func build() -> void:
 	for id: StringName in TYPES:
 		add_card(id, {"caption": TYPES[id][2], "layout": DeckCard.Layout.PAD, "on_down": true, "draggable": true,
 			"visible": false,
-			"accessibility_name": "Pick " + TYPES[id][2], "tooltip_text": "Pick them. Drag them to a place"})
-	# Never gold: when to charge is the player's own idea.
-	add_card(&"army:charge", {"caption": "Charge", "layout": DeckCard.Layout.PAD, "icon": CommandIcons.get_icon("charge"), "visible": false,
-		"accessibility_name": "Charge the nearest enemies", "tooltip_text": "Rested Riders strike hard once, then rest"})
+			"accessibility_name": "Pick " + TYPES[id][2], "tooltip_text": "Pick them. Drag them to a place. Pull down: they run home"}).pull = PullRules.new()
 	hide()
 
 
 func layout(geo: Dictionary) -> void:
 	place(geo["squad"])
 	cards[&"army:hurt"].place(geo["squad_hurt"])
-	cards[&"army:charge"].place(geo["squad_charge"])
 	for id: StringName in TYPES:
 		cards[id].place(geo[TYPES[id][0]])
-		cards[id].drag_from = (geo["squad"] as Rect2).grow(TOUCH_MARGIN)
+		cards[id].drag_from = out_to_the_edge(geo["squad"], -1.0)
 
 
 func refresh(snapshot: Dictionary) -> void:
@@ -54,11 +59,9 @@ func refresh(snapshot: Dictionary) -> void:
 		hurt.show()
 	# Not inert: a bar that has just turned red is saved before the next refresh.
 	hurt.look = DeckCard.Look.GREY if army["hurt"] == 0 else DeckCard.Look.NORMAL
-	var charge: DeckCard = cards[&"army:charge"]
+	# Riders rest after a charge: the ring fills until they can again.
 	var rested: float = army.get("charge", -1.0)
-	charge.visible = rested >= 0.0
-	charge.ring = rested if rested < 1.0 else -1.0
-	charge.look = DeckCard.Look.GREY if rested < 1.0 else DeckCard.Look.NORMAL
+	cards[&"army:cavalry"].ring = rested if rested < 1.0 else -1.0
 	hurt.badge = str(army["hurt"]) if army["hurt"] > 0 else ""
 
 
@@ -77,7 +80,7 @@ func _refresh_type(card: DeckCard, numbers: Dictionary, type: int) -> void:
 		card.icon = _picture(type)
 		card.show()
 	var in_hand: bool = numbers["picked"] > 0
-	card.badge = str(numbers["picked"] if in_hand else numbers["would"])
+	card.badge = str(numbers["would"])
 	card.look = DeckCard.Look.PICKED if in_hand else DeckCard.Look.UNPICKED
 	# Dead or gone: the tile stays, so nothing moves under the thumb.
 	card.inert = numbers["have"] == 0

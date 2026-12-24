@@ -1,6 +1,7 @@
 class_name NoticeLane
 extends DeckPanel
-## The row under the town strip: at most two notices. A raid stands on the
+## The row under the town strip: at most two notices. While the rival offers
+## to give up, his button (OfferCard) stands first. A raid stands on the
 ## left and the bell right of it, always in the same places. Both are buttons.
 ## News takes its touch too, or a tap on it would be an order for the ground
 ## behind it. Where it has a place to show (a fight, a site) a tap leads there.
@@ -35,6 +36,8 @@ var _goes: Dictionary[StringName, int] = {}
 var _told: Dictionary[StringName, Dictionary] = {}
 ## A raid goes on, in view or not: its place is not for news.
 var _raided: bool = false
+## The button of the white flag has the first place.
+var _offered: bool = false
 
 
 func build() -> void:
@@ -48,6 +51,8 @@ func build() -> void:
 
 func layout(geo: Dictionary) -> void:
 	_whole = geo["notices"]
+	if _offered:
+		_whole = _whole.grow_individual(-(geo["offer"] as Rect2).size.x - DeckGeometry.GAP, 0, 0, 0)
 	place(_whole)
 	_first = Rect2(_whole.position, Vector2(minf(FIRST_WIDTH, (_whole.size.x - DeckGeometry.GAP) * 0.5), _whole.size.y))
 	var left: float = _first.end.x + DeckGeometry.GAP
@@ -59,6 +64,9 @@ func layout(geo: Dictionary) -> void:
 
 func refresh(snapshot: Dictionary) -> void:
 	var field: Dictionary = snapshot.get("field", {})
+	if _offered != (field.get("offer", "") != ""):
+		_offered = not _offered
+		layout(deck.geometry)
 	var raid: Dictionary = field.get("raid", {})
 	if not raid.is_empty():
 		cards[RAID].icon = CommandIcons.get_icon("attack")

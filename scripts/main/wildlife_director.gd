@@ -153,6 +153,23 @@ func get_owned_nodes(player_id: int) -> Array[WildlifeNode]:
 	return result
 
 
+## The nearest loose sheep the seeker's side can see now, near its home and on
+## its own half: never a race into the rival's pasture.
+func nearest_stray(seeker: UnitBase, home: Vector2, rival_home: Vector2, radius_tiles: float) -> WildlifeNode:
+	var best: WildlifeNode = null
+	var best_distance: float = INF
+	for node: WildlifeNode in get_nodes(WildlifeData.SHEEP):
+		if node.owner_id >= 0 or not node.is_alive() or not game_map.is_resource_target_visible_to_player(node, seeker.player_owner):
+			continue
+		if WildlifeData.tile_distance(node.global_position, home) > radius_tiles or node.global_position.distance_to(rival_home) < node.global_position.distance_to(home):
+			continue
+		var distance: float = seeker.global_position.distance_to(node.global_position)
+		if distance < best_distance:
+			best_distance = distance
+			best = node
+	return best
+
+
 func set_walk_home(player_id: int, enabled: bool) -> void:
 	if player_id < 0 or player_id >= walk_home.size():
 		return

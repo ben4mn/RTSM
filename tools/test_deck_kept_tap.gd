@@ -1,0 +1,329 @@
+extends "res://tools/deck_fixture.gd"
+## Buying: a tap that came too early, quick taps, refusals that say why, names
+## and the order of the upgrades, and places that have just gone.
+
+const U := UnitData.UnitType
+const B := BuildingData.BuildingType
+
+var _orders: DeckOrders
+
+
+func run_cases() -> void:
+	case_name = "deck_kept_tap"
+	map.fog_of_war.reveal_all()
+	_orders = main.deck_orders
+	for worker: Villager in own_villagers():
+		worker.command_stop()
+	await _warrior_waits()
+	await _newest_wins_and_undo()
+	await _barracks_waits()
+	await _a_hold_does_not_wait()
+	await _forgotten()
+	await _own_bar_of_a_building()
+	await _houses_and_farms()
+	await _full()
+	await _gold_for_wood()
+	await _upgrades_stand_still()
+	await _age_waits()
+	await _meet_while_they_run()
+	await _place_of_undo()
+	await _place_of_skip()
+
+
+func _bank(food: int, wood: int, gold: int) -> void:
+	var have: Dictionary = ResourceManager.get_all_resources(0)
+	var want: Dictionary = {"food": food, "wood": wood, "gold": gold}
+	for kind: String in want:
+		ResourceManager.add_resource(0, kind, want[kind] - int(have[kind]))
+	_orders.refresh()
+
+
+func _own(kind: int) -> Array:
+	return main._player_buildings[0].filter(func(each: Variant) -> bool: return is_instance_valid(each) and each.building_type == kind and not each.is_queued_for_deletion())
+
+
+func _stand(kind: int) -> BuildingBase:
+	for y: int in range(-12, 13):
+		for x: int in range(-12, 13):
+			var building: BuildingBase = main._spawn_building(kind, 0, tc_tile() + Vector2i(x, y)) if maxi(absi(x), absi(y)) > 6 else null
+			if building != null:
+				building.complete_instantly()
+				return building
+	expect(false, "no room for building %d" % kind)
+	return null
+
+
+func _open(bar: StringName) -> void:
+	deck.close_bar()
+	deck.open_bar(bar)
+	await wait(0.3)
+
+
+func _queue(building: BuildingBase) -> int:
+	return building.get_production_queue().get_queue_size()
+
+
+func _warrior_waits() -> void:
+	var barracks: BuildingBase = _stand(B.BARRACKS)
+	_bank(30, 100, 0)
+	await _open(&"train")
+	tap(&"train:infantry")
+	tap(&"train:infantry")
+	expect(line().begins_with("Warrior as soon as 20 food is in"), "the line: %s" % line())
+	expect(card(&"train:infantry").kept and undo_label() == "Warrior, waiting", "no mark or no Undo: %s" % undo_label())
+	deck.close_bar()
+	_bank(130, 100, 0)
+	await wait(0.5)
+	expect(_queue(barracks) == 1, "two early taps trained %d" % _queue(barracks))
+	expect(undo_label() == "Warrior", "Undo names %s" % undo_label())
+	_bank(500, 500, 0)
+	await wait(0.5)
+	expect(_queue(barracks) == 1, "one tap became an automatic purchase")
+	main._on_cancel_queue_requested(barracks, 0)
+	deck.undo.clear()
+
+
+func _newest_wins_and_undo() -> void:
+	var barracks: BuildingBase = _own(B.BARRACKS)[0]
+	_bank(0, 0, 0)
+	await _open(&"train")
+	tap(&"train:infantry")
+	tap(&"train:villager")
+	expect(card(&"train:villager").kept and not card(&"train:infantry").kept, "the older tap still waits")
+	await wait(0.5)
+	tap(&"undo:last")
+	await wait(0.25)
+	expect(not card(&"train:villager").kept, "Undo does not forget it")
+	_bank(500, 500, 0)
+	await wait(0.5)
+	expect(_queue(barracks) + _queue(tc) == 0, "a forgotten tap was carried out")
+
+
+func _barracks_waits() -> void:
+	for old: BuildingBase in _own(B.BARRACKS):
+		main._player_buildings[0].erase(old)
+		old.free()
+	_bank(0, 40, 0)
+	await _open(&"train")
+	tap(&"train:infantry")
+	expect(card(&"train:infantry").kept and line().begins_with("Barracks as soon as"), "a missing building does not wait: %s" % line())
+	deck.close_bar()
+	touch(1, center(&"pad:train"), true)
+	await wait(0.1)
+	tap(&"train:infantry")
+	touch(1, center(&"pad:train"), false)
+	expect(deck.bar_name == &"" and line().begins_with("Barracks as soon as"), "the answer goes with the bar: %s" % line())
+	_bank(0, 200, 0)
+	await wait(0.5)
+	expect(_own(B.BARRACKS).size() == 1, "%d Barracks" % _own(B.BARRACKS).size())
+	_own(B.BARRACKS)[0].complete_instantly()
+	deck.undo.clear()
+
+
+func _a_hold_does_not_wait() -> void:
+	_bank(0, 0, 0)
+	await _open(&"train")
+	await hold(&"train:infantry", 0.6)
+	expect(not card(&"train:infantry").kept and "needs" in line(), "a hold is remembered: %s" % line())
+
+
+func _forgotten() -> void:
+	var kept := KeptTap.new(deck)
+	kept.keep(&"train:villager", "Villager", {"food": 50})
+	expect(kept.advance(KeptTap.SECONDS - 1.0) == &"" and kept.id != &"", "forgotten too soon")
+	expect(kept.advance(2.0) == &"" and kept.id == &"" and deck.undo.size() == 0, "never forgotten")
+
+
+func _own_bar_of_a_building() -> void:
+	_bank(0, 0, 0)
+	map.selection_mgr.select_single(tc)
+	await wait(0.4)
+	var scout: StringName = &"building:make_1"
+	tap(scout)
+	expect(card(scout).kept, "the building's own card does not wait: %s" % line())
+	map.selection_mgr.deselect_all()
+	_bank(500, 0, 0)
+	await wait(0.5)
+	expect(tc.get_production_queue().queue == [U.SCOUT], "the Town Center trains %s" % [tc.get_production_queue().queue])
+	main._on_cancel_queue_requested(tc, 0)
+	deck.undo.clear()
+
+
+func _houses_and_farms() -> void:
+	while own_villagers().size() < 10:
+		spawn(U.VILLAGER, 0, Vector2i(4, 4))
+	GameManager.players[0]["max_population"] = 200
+	GameManager.players[0]["population_cap"] = 30
+	_bank(1000, 2000, 0)
+	await _open(&"build")
+	Engine.time_scale = 1.0  # None of them may be finished before its Undo.
+	for kind: Array in [[&"build:farm", B.FARM], [&"build:house", B.HOUSE]]:
+		var before: int = _own(kind[1]).size()
+		for turn: int in 3:
+			tap(kind[0])
+			await wait(0.12)
+		expect(_own(kind[1]).size() == before + 3, "three quick taps on %s built %d" % [kind[0], _own(kind[1]).size() - before])
+		for turn: int in 3:
+			await wait(0.5)
+			tap(&"undo:last")
+			await frames(2)
+			expect(_own(kind[1]).size() == before + 2 - turn, "Undo %d of %s leaves %d" % [turn + 1, kind[0], _own(kind[1]).size() - before])
+	Engine.time_scale = speed
+
+
+func _full() -> void:
+	var limit: int = GameManager.get_player_population_limit(0)
+	GameManager.players[0]["population_cap"] = limit
+	await _open(&"build")
+	expect(card(&"build:house").look == DeckCard.Look.GREY and card(&"build:house").note == "Full", "a House looks useful at the limit")
+	expect(not card(&"town:homes").plus, "Homes keeps its plus")
+	var before: int = _own(B.HOUSE).size()
+	tap(&"town:homes")
+	expect(line() == "%d is the most" % limit and _own(B.HOUSE).size() == before, "at the limit: %s" % line())
+	GameManager.players[0]["population_cap"] = 40
+
+
+func _gold_for_wood() -> void:
+	GameManager.players[0]["age"] = 2
+	_bank(0, 40, 450)
+	await _open(&"build")
+	expect(card(BuildBar.WOOD).wanted, "wood for gold is not marked")
+	tap(&"build:barracks")
+	expect("200 gold buys 80" in line(), "nothing about gold: %s" % line())
+	_bank(0, 40, 150)
+	tap(&"build:barracks")
+	expect(not "gold buys" in line() and not card(BuildBar.WOOD).wanted, "advice without the gold: %s" % line())
+	deck.undo.pop()
+
+
+func _x_of(id: StringName) -> Vector2:
+	return card(id).get_global_rect().position
+
+
+func _upgrades_stand_still() -> void:
+	expect(BuildingData.get_building_stats(B.BLACKSMITH)["age_required"] == 2, "a Smithy without anything to offer is for sale in Age I")
+	GameManager.researched_upgrades[0] = []
+	_stand(B.BLACKSMITH)
+	var men: Array = [spawn(U.INFANTRY, 0, Vector2i(5, 3)), spawn(U.INFANTRY, 0, Vector2i(5, 4))]
+	_bank(5000, 5000, 5000)
+	deck.close_bar()
+	_orders.refresh()
+	expect(int(deck.snapshot["upgrades"]["payable"]) == 5, "payable: %s" % deck.snapshot["upgrades"]["payable"])
+	expect(card(&"town:age").caption == "Upgrades", "the chip says %s in Age II" % card(&"town:age").caption)
+	await _open(&"upgrades")
+	var bar := deck.panel(&"upgrades") as UpgradesBar
+	var before: Array = bar._shown.duplicate()
+	expect(before[0] == &"upgrades:man_at_arms" and card(&"upgrades:man_at_arms").star, "first is %s" % before[0])
+	var places: Array = before.map(_x_of)
+	tap(&"upgrades:man_at_arms")
+	_bank(0, 0, 0)
+	await wait(0.3)
+	expect(bar._shown == before and before.map(_x_of) == places, "the cards moved with the price")
+	var maker: BuildingBase = GameManager.find_researching_building(0, "man_at_arms")
+	expect(maker != null, "the upgrade did not start: %s" % line())
+	if maker != null:
+		maker.research_progress = maker.research_duration
+	await step(1.0)
+	_orders.refresh()
+	expect(GameManager.has_research(0, "man_at_arms"), "the upgrade is not finished")
+	expect(before.map(_x_of) == places and card(&"upgrades:man_at_arms").need == "Done", "a finished card goes away or moves")
+	var told: Array = main.deck_orders.handlers[&"field"].notices._news.map(func(entry: Dictionary) -> String: return entry["text"])
+	expect(told.has("%s is ready" % UpgradeText.title("man_at_arms")), "it is announced as %s" % [told])
+	_bank(0, 0, 0)
+	tap(&"upgrades:man_at_arms")
+	expect("done" in line(), "a tap on a finished one: %s" % line())
+	var count: int = _own(B.BLACKSMITH).size()
+	deck.panel(&"upgrades").order.emit(StringName(UpgradesBar.SITE + str(B.BLACKSMITH)), {"kind": &"tap", "position": Vector2.ZERO, "count": 1})
+	expect(_own(B.BLACKSMITH).size() == count, "a tap on a Smithy that stands builds a second one")
+	tap(&"upgrades:forging")
+	expect(card(&"upgrades:forging").kept, "an upgrade does not wait: %s" % line())
+	_bank(1000, 0, 1000)
+	await wait(0.5)
+	expect(GameManager.find_researching_building(0, "forging") != null, "the waiting upgrade does not start")
+	await _open(&"upgrades")
+	expect(&"upgrades:man_at_arms" not in bar._shown, "a finished one is still there when the bar opens again")
+	remove(men)
+
+
+func _age_waits() -> void:
+	GameManager.players[0]["age"] = 1
+	_bank(0, 0, 0)
+	await _open(&"upgrades")
+	tap(&"upgrades:age")
+	expect(card(&"upgrades:age").kept, "the next age does not wait: %s" % line())
+	_bank(5000, 5000, 5000)
+	await wait(0.5)
+	expect(not GameManager.get_age_up_state(0).is_empty(), "the next age does not start")
+	deck.close_bar()
+
+
+func _meet_while_they_run() -> void:
+	var men: Array = []
+	var far: Vector2 = tc.global_position + Vector2(1400, 0)
+	for index: int in 4:
+		men.append(place(U.INFANTRY, 0, far + Vector2(index * 30, 0)))
+	for man: UnitBase in men:
+		man.command_move(tc.global_position + Vector2(200, 60))
+	await frames(3)
+	expect(main.rally_mode.is_army_running_home(), "they do not run home")
+	await _open(&"train")
+	tap(&"train:meet")
+	await wait(0.9)
+	expect(main.rally_mode.mode == RallyMode.Mode.ARMY, "Meet does not do what it says while the army runs")
+	main.rally_mode.set_mode(RallyMode.Mode.TOWN)
+	main.rally_mode.mode = RallyMode.Mode.ARMY
+	main.rally_mode._next_tick = 0
+	main.rally_mode.tick()
+	expect(main.rally_mode.mode == RallyMode.Mode.TOWN, "a run home no longer brings the new ones home")
+	remove(men)
+	deck.close_bar()
+
+
+## The place of a card that has just gone is not yet the map's.
+func _place_of_undo() -> void:
+	deck.undo.clear()
+	await wait(0.6)
+	var soldier: UnitBase = spawn(U.INFANTRY, 0, Vector2i(5, 3))
+	map.selection_mgr.select_single(soldier)
+	soldier.command_stop()
+	deck.undo.push("House", 5.0, func() -> void: pass)
+	await wait(0.5)
+	var at: Vector2 = center(&"undo:last")
+	var order: int = soldier.get_command_generation()
+	tap_at(at)
+	tap_at(at)
+	expect(not card(&"undo:last").is_visible_in_tree() and soldier.get_command_generation() == order, "the second tap on Undo marched the army")
+	expect(deck.owns_point(at), "the place is the map's at once")
+	await wait(0.6)
+	expect(not deck.owns_point(at), "the place never comes back to the map")
+	tap_at(at)
+	expect(soldier.get_command_generation() != order, "the map takes no tap there later")
+	remove([soldier])
+
+
+## Skip moves with the bar and goes when it is pressed: neither lets a tap through.
+func _place_of_skip() -> void:
+	var soldier: UnitBase = spawn(U.INFANTRY, 0, Vector2i(5, 3))
+	map.selection_mgr.select_single(soldier)
+	soldier.command_stop()
+	main._guided_opening_active = true
+	main._guided_stage = GuidedStart.Stage.BUILD_HOUSE
+	for house: BuildingBase in _own(B.HOUSE):
+		main._player_buildings[0].erase(house)
+		house.free()
+	deck.open_bar(&"build")
+	await wait(0.8)
+	expect(card(LessonPlate.BUTTON).is_visible_in_tree(), "no lesson")
+	var order: int = soldier.get_command_generation()
+	var above: Vector2 = center(LessonPlate.BUTTON)
+	deck.close_bar()
+	expect(not card(LessonPlate.BUTTON).get_global_rect().has_point(above), "Skip does not move with the bar")
+	tap_at(above)
+	expect(soldier.get_command_generation() == order, "a tap where Skip has just been marched the army")
+	await wait(0.6)
+	var at: Vector2 = center(LessonPlate.BUTTON)
+	for turn: int in 4:
+		tap_at(at)
+		await wait(0.1)
+	expect(not card(LessonPlate.BUTTON).is_visible_in_tree() and soldier.get_command_generation() == order, "taps on Skip marched the army")
+	remove([soldier])
