@@ -21,8 +21,9 @@ const CORNER := 14.0
 const NO_FINGER := -1
 ## A tap this near to a town, a shrine, the Sacred Site, an attack or a fight means it.
 const MARK_REACH := 14.0
-## The Scout is meant from this near, unless something else is nearer.
+## The Scout is meant from this near, unless a mark is nearer or right under the finger.
 const SCOUT_REACH := 13.0
+const MARK_HIT := 9.0
 ## A finger that moves less still taps.
 const DRAG_START := 6.0
 const MINE := Color("7be0ff")
@@ -178,7 +179,7 @@ func _mark_near(point: Vector2) -> Vector2:
 
 func _is_scout_near(point: Vector2) -> bool:
 	var nearest: float = _scouts.reduce(func(least: float, place: Vector2) -> float: return minf(least, spot_of(place).distance_to(point)), INF)
-	return nearest <= SCOUT_REACH and (_marks + _alarms + _fights).all(func(place: Vector2) -> bool: return spot_of(place).distance_to(point) >= nearest)
+	return nearest <= SCOUT_REACH and (_marks + _alarms + _fights).all(func(place: Vector2) -> bool: return spot_of(place).distance_to(point) >= maxf(nearest, MARK_HIT))
 
 
 ## A finger that slides off the diamond keeps leading the camera along its edge.

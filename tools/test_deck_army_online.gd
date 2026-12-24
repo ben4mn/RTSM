@@ -112,7 +112,7 @@ func _test_enemy_stays_theirs() -> void:
 	for index: int in _twins.size():
 		_twins[index].global_position = men + Vector2(100 + index * 20, 0)
 	await frames(2)
-	var back: Vector2 = men + (men - PullBack.middle(_twins)).normalized() * 160.0
+	var back: Vector2 = men + (men - PullBack.middle(_twins)).normalized() * 200.0
 	await look_at_place(back)
 	tap_at(screen_of(back))
 	await _expect_packet(0, "move", [0, 1, 2, 3, 4], "a tap behind the fight")
