@@ -22,6 +22,10 @@ var main: Node2D
 var deck: ControlDeck
 ## Town Center instance id -> when something near it was last hit.
 var _hit_at: Dictionary[int, float] = {}
+## What moved the view last: a button, or the player himself, and when.
+var _led: int = 0
+var _moves: int = 0
+var _by_hand_at: int = -100000
 
 
 func setup(for_main: Node2D, for_deck: ControlDeck) -> void:
@@ -66,14 +70,36 @@ func go_along(units: Array[UnitBase]) -> void:
 
 
 ## Every jump of the view goes through here: `place` comes to stand in the
-## middle of what the buttons leave free.
-func show(place: Vector2) -> void:
+## middle of what the buttons leave free. `by_hand`: the player chose the place.
+func show(place: Vector2, by_hand: bool = false) -> void:
 	var map: Node2D = main.game_map
+	note_moves()
 	map.note_camera_interaction()
+	if not by_hand:
+		_led = map.get_camera_interaction_revision()
+	note_moves()
 	map.camera.position = place - _aside()
 	map._clamp_camera()
 	map.camera.reset_smoothing()
 	map.camera.force_update_scroll()
+
+
+## Called often: whether a finger has moved the view since the last time.
+func note_moves() -> void:
+	var moves: int = main.game_map.get_camera_interaction_revision()
+	if moves != _moves and moves != _led:
+		_by_hand_at = Time.get_ticks_msec()
+	_moves = moves
+
+
+## The player has moved the view here himself, this short a time ago.
+func came_by_hand(msec: int) -> bool:
+	note_moves()
+	return _moves != _led and Time.get_ticks_msec() - _by_hand_at < msec
+
+
+func is_at_home(place: Vector2) -> bool:
+	return towns().any(func(town: BuildingBase) -> bool: return FieldOrders.tiles_between(town.global_position, place) <= FieldOrders.TOWN_FIGHT_TILES)
 
 
 ## The place in the middle of the free part now.

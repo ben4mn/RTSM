@@ -101,12 +101,14 @@ func _test_held_raid() -> void:
 	await _raid_on(town)
 	_field.get("_hits").clear()
 	for turn: int in 40:
-		if card(&"field:raid").inert:
+		if (_field.get("_raid") as Dictionary).is_empty():
 			break
 		await wait(0.02)
-	expect(card(&"field:raid").inert, "the raid does not end")
+	expect((_field.get("_raid") as Dictionary).is_empty(), "the raid does not end")
+	home = map.camera.position
 	tap_at(raid)
 	expect(_orders == 0, "a tap that came just too late for the raid marched the army")
+	expect(line() == FieldOrders.GONE and map.camera.position == home, "it gets no answer: '%s'" % line())
 	await wait(1.2)
 	expect(not deck.owns_point(raid), "an old raid still covers the map: %s %s" % [deck._left.rects(), notices()])
 	map.selection_mgr.deselect_all()

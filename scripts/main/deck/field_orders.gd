@@ -16,8 +16,6 @@ const SITE_TILES := 6.0
 ## first hit.
 const DANGER_TILES := 9.0
 const DANGER_ENEMIES := 2
-## The camera leans this far from a raid towards the town, so both are seen.
-const LEAN := 140.0
 ## A longer step than this between two looks is a loaded match: what is new in
 ## it is no news.
 const JUMP_SECONDS := 3.0
@@ -29,6 +27,7 @@ const HINT_SECONDS := 60.0
 const BUZZ_MSEC := 80
 const GOAL_SECONDS := 8.0
 const TAKEN_SECONDS := 6.0
+const GONE := "They are gone."
 const NO_FIGHT := "Scouts do not fight."
 const PLAN_ICONS: Dictionary[String, String] = {"raiders": "attack", "settlers": "build", "besiegers": "attack", "guardians": "sacred"}
 
@@ -81,7 +80,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 			if args["kind"] == &"tap":
 				main.game_map.selection_mgr.send_scout(place)
 			elif place.is_finite():
-				_look_at(place)
+				(orders.handlers[&"pad"] as PadOrders).look.show(place, true)
 			return
 	if args["kind"] != &"tap":
 		return
@@ -377,8 +376,7 @@ func _name_place(place: Vector2, soldiers: bool) -> Dictionary:
 		if far <= (TOWN_FIGHT_TILES if soldiers else TOWN_TILES) and (nearest < 0 or far < tiles_between(towns[nearest].global_position, place)):
 			nearest = index
 	if nearest >= 0:
-		return {"key": "raid:%d" % towns[nearest].get_instance_id(), "rank": 0, "place": place, "soldiers": soldiers, "where": "at " + town_name(nearest),
-			"view": place + (towns[nearest].global_position - place).limit_length(LEAN)}
+		return {"key": "raid:%d" % towns[nearest].get_instance_id(), "rank": 0, "place": place, "soldiers": soldiers, "where": "at " + town_name(nearest)}
 	if not soldiers:
 		return {"key": "raid:villagers", "rank": 1, "place": place, "soldiers": false, "where": "at your workers"}
 	var site: Variant = main.game_map.sacred_site
@@ -391,12 +389,17 @@ static func town_name(index: int) -> String:
 	return "home" if index == 0 else ["2nd", "3rd"][index - 1] + " town" if index < 3 else "%dth town" % (index + 1)
 
 
-## Looks there and picks the group one then sees, as Army does. Without any,
-## what is picked stays picked.
+## Shows the enemies and picks the group one then sees, as Army does. Without
+## any, what is picked stays picked.
 func _go_to_raid() -> void:
 	if _raid.is_empty():
+		deck.say(GONE)
 		return
-	_look_at(_raid.get("view", _raid["place"]))
+	var raider: UnitBase = _raider_at(_raid["place"])
+	_look_at(_raid["place"] if raider == null else raider.global_position)
+	if raider == null and _is_in_sight(_raid["place"]):
+		deck.say(GONE)
+		return
 	var there: Array[Node2D] = []
 	there.assign((orders.handlers[&"army"] as ArmyOrders).picker.census()["here"])
 	if there.is_empty():
@@ -405,6 +408,27 @@ func _go_to_raid() -> void:
 		return
 	main.game_map.selection_mgr.select_many(there)
 	deck.say("1 soldier here is picked" if there.size() == 1 else "%d soldiers here are picked" % there.size())
+
+
+## The one of them who stands nearest to what he strikes, else nearest to the
+## place. Null when none is seen there.
+func _raider_at(place: Vector2) -> UnitBase:
+	var best: UnitBase = null
+	var least: Array = []
+	for enemy: UnitBase in armed_enemies():
+		var from_place: float = tiles_between(enemy.global_position, place)
+		if from_place > RAID_TILES:
+			continue
+		var struck: Node2D = enemy.attack_target if is_instance_valid(enemy.attack_target) else enemy.attack_building_target if is_instance_valid(enemy.attack_building_target) else null
+		var score: Array = [int(struck == null), from_place if struck == null else tiles_between(enemy.global_position, struck.global_position)]
+		if best == null or score < least:
+			best = enemy
+			least = score
+	return best
+
+
+func _is_in_sight(place: Vector2) -> bool:
+	return main.game_map.is_tile_visible_to_player(main.game_map.world_to_tile(place), 0)
 
 
 ## Nobody fights at the raid: how to bring those who are elsewhere.
@@ -510,3 +534,14 @@ func armed_enemies() -> Array[UnitBase]:
 				and (not enemy is Villager or enemy.current_state == UnitBase.State.ATTACKING):
 			armed.append(enemy)
 	return armed
+
+
+## A man of theirs, but no Scout, or a building of theirs, also one that is only
+## remembered, in the free part of the screen.
+func is_enemy_seen() -> bool:
+	var look: LookRules = (orders.handlers[&"pad"] as PadOrders).look
+	for enemy: UnitBase in main.game_map.get_visible_enemy_units_for_player(0):
+		if is_instance_valid(enemy) and enemy.current_state != UnitBase.State.DEAD and enemy.unit_type != UnitData.UnitType.SCOUT and look.is_seen(enemy.global_position):
+			return true
+	return main.game_map.fog_memory.buildings.values().any(func(record: Dictionary) -> bool:
+		return int(record.owner) != 0 and look.is_seen(Vector2(record.x, record.y)))

@@ -183,7 +183,8 @@ func _show(id: StringName, wanted: bool) -> void:
 	elif card.visible:
 		if not _goes.has(id):
 			_goes[id] = now
-			card.inert = true
+			# A tap that comes too late for a raid is told so.
+			card.inert = id != RAID
 		elif now - _goes[id] >= LEAVE_MSEC:
 			_goes.erase(id)
 			card.hide()
