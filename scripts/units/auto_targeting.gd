@@ -24,7 +24,8 @@ static func find_target(attacker: UnitBase, unit_radius: float, building_radius:
 ## The enemy worth fighting within `radius`: first those attacking our side,
 ## then those this unit counters, then the nearest. Workers and soldiers
 ## running away come last. A melee opponent already
-## ringed by friends is taken only when there is nobody else. `accept` (enemy)
+## ringed by friends, or a Warrior for a rider in mid Charge, is taken only when
+## there is nobody else. `accept` (enemy)
 ## -> bool leaves out more of them.
 static func best_unit(attacker: UnitBase, radius: float, skip_doomed: bool = false, accept: Callable = Callable()) -> UnitBase:
 	# Most scans find nobody: armies wait at home and march through empty land.
@@ -40,6 +41,7 @@ static func best_unit(attacker: UnitBase, radius: float, skip_doomed: bool = fal
 			enemies.append(unit)
 		elif not unit.is_ranged and unit.current_state == UnitBase.State.ATTACKING and is_instance_valid(unit.attack_target) and unit.global_position.distance_to(unit.attack_target.global_position) <= unit.attack_range + 8.0:
 			ringed_by[unit.attack_target] = int(ringed_by.get(unit.attack_target, 0)) + 1
+	var charging: bool = UnitAbilities.is_charging(attacker)
 	var best: UnitBase = null
 	var best_distance: float = radius
 	var best_rank: int = -1
@@ -49,6 +51,8 @@ static func best_unit(attacker: UnitBase, radius: float, skip_doomed: bool = fal
 			continue
 		var rank: int = _unit_priority(attacker, unit) * 2 + int(Combat.get_counter_bonus(attacker.unit_type, unit.unit_type) > 1.0)
 		if not attacker.is_ranged and int(ringed_by.get(unit, 0)) >= MELEE_RING and distance > attacker.attack_range + 8.0:
+			rank = 0
+		if charging and UnitAbilities.stops_charge(unit):
 			rank = 0
 		if rank < best_rank or (rank == best_rank and distance >= best_distance) or (skip_doomed and unit._pledged_damage >= unit.hp):
 			continue

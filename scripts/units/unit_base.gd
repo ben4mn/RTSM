@@ -1607,6 +1607,9 @@ func _consider_nearby_threat() -> void:
 	# others are still fighting. A normal fighter chasing a
 	# distant target or hitting a building can help an immediate nearby fight;
 	# siege retains its deliberate building role and explicit orders always win.
+	# A gallop goes on to the one it was aimed at.
+	if UnitAbilities.is_charging(self) and _is_valid_target(attack_target) and not UnitAbilities.stops_charge(attack_target):
+		return
 	if _forced_attack or _suspended_building_target != null or _auto_attack_timer > 0.0 or _attack_windup_remaining >= 0.0:
 		return
 	if _is_valid_target(attack_target) and not attack_target.is_running_from(self) and global_position.distance_to(attack_target.global_position) <= attack_range + 8.0:

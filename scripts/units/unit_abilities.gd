@@ -329,10 +329,10 @@ static func _is_rested(unit: Variant) -> bool:
 
 ## Nobody charges at Warriors, neither the player's riders nor the computer's.
 static func _can_reach_with_charge(target: Variant, unit: UnitBase) -> bool:
-	return is_instance_valid(target) and not _stops_charge(target) and _gallop_reaches(target, unit)
+	return is_instance_valid(target) and not stops_charge(target) and _gallop_reaches(target, unit)
 
 
-static func _stops_charge(target: UnitBase) -> bool:
+static func stops_charge(target: UnitBase) -> bool:
 	return target.unit_type == UnitData.UnitType.INFANTRY
 
 
@@ -376,7 +376,7 @@ static func _end_charge(unit: UnitBase) -> void:
 ## What the gallop adds to a blow on this enemy. The blow itself and the damage
 ## promised for it both ask here.
 static func pending_charge_damage(attacker: UnitBase, defender: UnitBase) -> float:
-	return get_charge_bonus(attacker) if is_charging(attacker) and not _stops_charge(defender) else 0.0
+	return get_charge_bonus(attacker) if is_charging(attacker) and not stops_charge(defender) else 0.0
 
 
 # --- Combat hooks ------------------------------------------------------------
