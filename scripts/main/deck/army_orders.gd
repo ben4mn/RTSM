@@ -52,8 +52,9 @@ var picker := ArmyPicker.new()
 var resting: Resting
 var marks: OrderMarks
 var _dragged: Array[Node2D] = []
-## Everybody sorted, as of the last refresh.
+## Everybody sorted, as of the last refresh, and the frame somebody last asked.
 var _who: Dictionary = {}
+var _asked_in: int = -1
 ## Who was picked before, to tell a new pick from one of them leaving.
 var _known: Array[Node2D] = []
 ## The picked Riders who could charge a moment ago.
@@ -145,25 +146,29 @@ func prepare() -> void:
 
 ## Everybody sorted, at most one refresh old. For whoever looks often.
 func who() -> Dictionary:
-	if _who.is_empty() or not _who["all"].all(func(unit: Variant) -> bool: return is_instance_valid(unit)):
+	var frame: int = Engine.get_process_frames()
+	if _who.is_empty() or _asked_in != frame and not _who["all"].all(func(unit: Variant) -> bool: return is_instance_valid(unit)):
 		prepare()
+	_asked_in = frame
 	return _who
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
 	snapshot["army"] = picker.numbers(who(), _picked())
+	var held: Array = _fighters()
 	# While a tap leads to those in your hand, the button counts them.
-	if _is_second(EVERYONE):
+	if _is_second(EVERYONE, held):
 		snapshot["army"]["would"] = snapshot["army"]["picked"]
 		snapshot["army"]["whole"] = true
 	elif _is_called():
 		snapshot["army"]["would"] = _who_is_called(who()).size()
 	for id: StringName in TYPE_OF:
-		if _is_second(id):
+		if _is_second(id, held):
 			var numbers: Dictionary = snapshot["army"]["types"][TYPE_OF[id]]
 			numbers["would"] = numbers["picked"]
 			numbers["whole"] = true
-	snapshot["army"]["eyes"] = ([EVERYONE] + TYPE_OF.keys()).filter(_leads_away_from_here)
+	var seen: Dictionary = {}
+	snapshot["army"]["eyes"] = ([EVERYONE] + TYPE_OF.keys()).filter(_leads_away_from_here.bind(held, seen))
 
 
 func tick() -> void:
@@ -249,9 +254,23 @@ func is_peace() -> bool:
 	var enemies: Array[UnitBase] = _enemy_soldiers()
 	if enemies.any(func(enemy: UnitBase) -> bool: return orders.is_in_view(enemy.get_visual_position())):
 		return false
-	return not _people().any(func(man: UnitBase) -> bool:
-		return man.current_state == UnitBase.State.ATTACKING or man.get_seconds_since_hit() <= PullBack.HIT_SECONDS \
-			or enemies.any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(man.global_position, enemy.global_position) <= ENEMY_TILES))
+	var people: Array[UnitBase] = _people()
+	if people.any(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.ATTACKING or man.get_seconds_since_hit() <= PullBack.HIT_SECONDS):
+		return false
+	return not _is_near(people, enemies)
+
+
+## One of `enemies` stands within ENEMY_TILES of one of `people`. Asked several
+## times a second: who is far from all of them is compared with nobody.
+static func _is_near(people: Array[UnitBase], enemies: Array[UnitBase]) -> bool:
+	if people.is_empty() or enemies.is_empty():
+		return false
+	var around := Rect2(FieldOrders.on_ground(people[0].global_position), Vector2.ZERO)
+	for man: UnitBase in people:
+		around = around.expand(FieldOrders.on_ground(man.global_position))
+	around = around.grow(ENEMY_TILES)
+	return enemies.any(func(enemy: UnitBase) -> bool: return around.has_point(FieldOrders.on_ground(enemy.global_position)) \
+		and people.any(func(man: UnitBase) -> bool: return FieldOrders.tiles_between(man.global_position, enemy.global_position) <= ENEMY_TILES))
 
 
 ## The picked people who are still there: one who just fell can be in the hand.
@@ -304,12 +323,11 @@ func _pick(choice: Dictionary) -> Dictionary:
 
 ## All whom a tap on this button would take are in your hand already, so it leads
 ## to them.
-func _is_second(id: StringName) -> bool:
+func _is_second(id: StringName, held: Array = _fighters()) -> bool:
 	var type: int = TYPE_OF.get(id, ArmyPicker.ANY_TYPE)
-	var held: Array = _picked().filter(picker.is_fighter)
 	if held.is_empty() or ArmyPicker.of(held, type).size() < held.size():
 		return false
-	return picker.tapped(who(), type)["men"].all(func(unit: UnitBase) -> bool: return unit in held) or _is_showing(id, held)
+	return ArmyPicker.are_all_in(picker.tapped(who(), type)["men"], held) or _is_showing(id, held)
 
 
 ## Its last tap has led the view to these men, and there it still is.
@@ -380,26 +398,28 @@ func _together(men: Array) -> Array[UnitBase]:
 
 ## A tap on this button now would take the view somewhere else: it carries a
 ## small eye.
-func _leads_away_from_here(id: StringName) -> bool:
+func _leads_away_from_here(id: StringName, held: Array, seen: Dictionary) -> bool:
 	if id == EVERYONE and _is_called():
 		return false
-	if _is_second(id):
-		var held: Array = _picked().filter(picker.is_fighter)
+	if _is_second(id, held):
 		var next: Array = _next_group(id, held) if _is_next_due(id, held) else []
 		return not picker.is_near(who(), held if next.is_empty() else next)
 	var tap: Dictionary = picker.tapped(who(), TYPE_OF.get(id, ArmyPicker.ANY_TYPE))
-	return not tap["men"].is_empty() and not tap["near"] and not _is_goal(tap["men"])
+	return not tap["men"].is_empty() and not tap["near"] and not _is_goal(tap["men"], seen)
 
 
 ## Where `men`, who are elsewhere, may be sent from here: the free part of the
 ## screen shows enemies, a fight or others of yours, or the player has come here
 ## himself a moment ago or was told to call them. His own town is no such place,
-## unless enemies are there.
-func _is_goal(men: Array) -> bool:
+## unless enemies are there. `seen` keeps for whoever asks for several buttons
+## whether there are any.
+func _is_goal(men: Array, seen: Dictionary = {}) -> bool:
 	if _is_called():
 		return true
 	var look: LookRules = _look()
-	if (orders.handlers[&"field"] as FieldOrders).is_enemy_seen():
+	if not seen.has("enemy"):
+		seen["enemy"] = (orders.handlers[&"field"] as FieldOrders).is_enemy_seen()
+	if seen["enemy"]:
 		return true
 	var home: bool = look.is_at_home(look.focus())
 	return not home and look.came_by_hand(CAME_MSEC) or main._player_units[0].any(func(unit: Variant) -> bool:

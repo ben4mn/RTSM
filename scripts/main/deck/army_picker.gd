@@ -46,7 +46,7 @@ func setup(for_main: Node2D, for_orders: DeckOrders, for_resting: Resting) -> vo
 ##   groups   guards and free by who stands together: [{men, seen, fights}],
 ##            the largest first. `seen`: those no button lies on
 func census() -> Dictionary:
-	var sorted: Dictionary = {"all": [], "resting": [], "guards": [], "free": [], "here": [], "groups": []}
+	var sorted: Dictionary = {"all": [], "resting": [], "guards": [], "free": [], "here": [], "groups": [], "tapped": {}}
 	var site: Variant = main.game_map.sacred_site
 	var reach: float = site.get_capture_radius_world() if is_instance_valid(site) else 0.0
 	var outside: Array[UnitBase] = []
@@ -176,8 +176,15 @@ func is_fighter(entry: Variant) -> bool:
 ## Whom a tap takes, of one type or of all: {men, near}. A group that fights in
 ## view, else the largest that fights elsewhere, else those in view when they are
 ## a good part of the army, else the largest group. For Army a man or two who
-## fight by themselves are no fight. `near`: enough of them are in view.
+## fight by themselves are no fight. `near`: enough of them are in view. The
+## answer is kept in `who`: the buttons ask for it several times.
 func tapped(who: Dictionary, type: int = ANY_TYPE) -> Dictionary:
+	if not who["tapped"].has(type):
+		who["tapped"][type] = _tapped(who, type)
+	return who["tapped"][type]
+
+
+func _tapped(who: Dictionary, type: int) -> Dictionary:
 	var all: int = 0
 	var all_seen: int = 0
 	var in_view: Array = []
@@ -207,9 +214,18 @@ func tapped(who: Dictionary, type: int = ANY_TYPE) -> Dictionary:
 ## Enough of these men stand where no button lies on them.
 func is_near(who: Dictionary, men: Array) -> bool:
 	var seen: int = 0
-	for group: Dictionary in who["groups"]:
-		seen += group["seen"].keys().filter(func(unit: UnitBase) -> bool: return unit in men).size()
+	for unit: UnitBase in men:
+		seen += int(who["groups"].any(func(group: Dictionary) -> bool: return group["seen"].has(unit)))
 	return seen >= men.size() * NEAR_SHARE
+
+
+static func are_all_in(units: Array, others: Array) -> bool:
+	if units.size() > others.size():
+		return false
+	var known: Dictionary = {}
+	for unit: UnitBase in others:
+		known[unit] = true
+	return units.all(func(unit: UnitBase) -> bool: return known.has(unit))
 
 
 static func of(units: Array, type: int) -> Array:
