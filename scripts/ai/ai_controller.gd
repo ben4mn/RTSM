@@ -2147,9 +2147,11 @@ func _get_target_resource_ratio() -> Dictionary:
 	if not _uses_compact_population_policy():
 		if age <= 1:
 			return {"food": 0.54, "wood": 0.34, "gold": 0.12}
+		# The Mason leaves the centre and its gold to the player, and digs more.
+		var more: float = float(_plan.value("gold_more", 0.0))
 		if age == 2:
-			return {"food": 0.50, "wood": 0.32, "gold": 0.18}
-		return {"food": 0.46, "wood": 0.32, "gold": 0.22}
+			return {"food": 0.50 - more, "wood": 0.32, "gold": 0.18 + more}
+		return {"food": 0.46 - more, "wood": 0.32, "gold": 0.22 + more}
 	if age <= 1:
 		return {"food": 0.5, "wood": 0.35, "gold": 0.15}
 	if age == 2:
@@ -2459,7 +2461,11 @@ func _get_scale_training_plan(plan: Array) -> Array:
 		var open_lines: Array = ranked.filter(func(unit_type: Variant) -> bool:
 			return float(counts.get(unit_type, 0)) / float(total) < MAX_LINE_SHARE and _find_building_of_type(_get_training_building_type_for_unit(int(unit_type))) != null)
 		if not open_lines.is_empty():
-			ranked = open_lines
+			# Without gold the others cannot be paid: then a Warrior too many is
+			# better than nobody.
+			var gold: int = ResourceManager.get_resource(player_id, "gold")
+			var payable: bool = open_lines.any(func(unit_type: Variant) -> bool: return gold >= int(UnitData.get_unit_cost(int(unit_type), player_id).get("gold", 0)))
+			ranked = open_lines if payable else open_lines + ranked.filter(func(unit_type: Variant) -> bool: return unit_type not in open_lines)
 	ranked = _answer.arrange(ranked)
 	var wanted_siege: int = 0
 	if GameManager.get_player_age(player_id) >= 3:
@@ -3004,10 +3010,11 @@ func _check_sacred_site_strategy() -> bool:
 	var enemy_claiming: bool = owner == enemy_id and site_state in [SITE_CAPTURING, SITE_CAPTURED, SITE_CONTESTED]
 	var own_claim: bool = owner == player_id and site_state in [SITE_CAPTURING, SITE_CAPTURED, SITE_CONTESTED]
 	var active_contest: bool = site_state == SITE_CONTESTED or not site_threats.is_empty()
-	if not _uses_compact_population_policy() and sacred_site.has_method("victory_wake_remaining") and float(sacred_site.call("victory_wake_remaining")) > 120.0:
+	if not _uses_compact_population_policy() and sacred_site.has_method("victory_wake_remaining") and (float(sacred_site.call("victory_wake_remaining")) > 120.0 or _game_time < float(_plan.value("centre_from", 0.0))):
 		# Round 2 E2: before the clock nears its opening the site only pays a
 		# little gold. The army masses for the real fight instead of trickling
-		# squads into the centre; a later claim is answered in force.
+		# squads into the centre; a later claim is answered in force. The Mason
+		# leaves the centre to the player until his army marches.
 		if _objective_mode != ObjectiveMode.SCOUT:
 			_release_objective_units()
 		return false
@@ -5272,7 +5279,7 @@ func _find_build_location_candidate(
 ) -> Vector2i:
 	if building_type == BuildingData.BuildingType.WATCH_TOWER:
 		var sacred_site: Node2D = _get_sacred_site()
-		if sacred_site != null and int(sacred_site.get("owning_player")) == player_id and game_map.has_method("world_to_tile"):
+		if sacred_site != null and int(sacred_site.get("owning_player")) == player_id and _game_time >= float(_plan.value("centre_from", 0.0)) and game_map.has_method("world_to_tile"):
 			var sacred_tile: Vector2i = game_map.call("world_to_tile", sacred_site.global_position)
 			# Concatenate objective and base candidates under one cursor. Passing the
 			# same offset into two independent scans would permanently skip the first

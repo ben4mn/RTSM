@@ -12,7 +12,7 @@ func run_cases() -> void:
 	take_over(AIController.Difficulty.MEDIUM, 0.0)
 	_check_choice()
 	_check_wolf()
-	_check_mason()
+	await _check_mason()
 	_check_standard()
 	await _check_save_and_rematch()
 	await _check_setup()
@@ -96,6 +96,56 @@ func _check_mason() -> void:
 	ai._has_launched_field_attack = true
 	expect(ai._plan.trim_first_wave(crowd).size() == 42, "and later ones bring everybody")
 	ai._has_launched_field_attack = false
+	await _check_mason_leaves_the_centre()
+
+
+func _check_mason_leaves_the_centre() -> void:
+	var site: Node2D = map.sacred_site
+	var before: Array = [site.owning_player, site.state, site.victory_wake_time]
+	var guard: Array[UnitBase] = rival_units([UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY])
+	site.owning_player = 0
+	site.state = site.SiteState.CAPTURED
+	site.victory_wake_time = 0.0
+	for id: int in [PLAN.Id.MASON, PLAN.Id.WOLF]:
+		ai._plan.id = id as PLAN.Id
+		var marches_at: float = ai._plan.value("first_attack_at", 0.0)
+		for at: float in [200.0, marches_at + 100.0]:
+			ai._game_time = at
+			ai._check_sacred_site_strategy()
+			expect(ai._objective_units.is_empty() == (at < marches_at), "%s at %d seconds: %d soldiers go for the centre" % [PLAN.NAMES[id], at, ai._objective_units.size()])
+			ai._release_objective_units()
+	# Holding the centre early, he does not put a tower there to be defended.
+	site.owning_player = 1
+	ai._plan.id = PLAN.Id.MASON
+	var middle: Vector2i = map.world_to_tile(site.global_position)
+	guard.append(spawn_at(UnitData.UnitType.INFANTRY, 1, free_tile(middle, 4)))
+	await step(0.4)
+	for at: float in [150.0, 400.0]:
+		ai._game_time = at
+		ai._build_site_search_cursors.clear()
+		var tower: Vector2i = ai._find_build_location(BuildingData.BuildingType.WATCH_TOWER)
+		expect((tower - middle).length() < 12.0 == (at > 320.0), "the Mason's tower at %d seconds stands at %s, the centre is %s" % [at, tower, middle])
+	_check_trains_without_gold()
+	for unit: UnitBase in guard:
+		kill(unit)
+	site.owning_player = before[0]
+	site.state = before[1]
+	site.victory_wake_time = before[2]
+
+
+## Many Warriors and no gold for the other kinds: another Warrior, not nobody.
+func _check_trains_without_gold() -> void:
+	var stock: Dictionary = ResourceManager.get_all_resources(1)
+	var age: int = GameManager.players[1].age
+	GameManager.players[1].age = 2
+	var house: BuildingBase = main._spawn_building(BuildingData.BuildingType.ARCHERY_RANGE, 1, ai._find_build_location(BuildingData.BuildingType.ARCHERY_RANGE))
+	house.complete_instantly()
+	for gold: int in [0, 200]:
+		ResourceManager._player_resources[1].gold = gold
+		var plan: Array = ai._get_scale_training_plan([UnitData.UnitType.INFANTRY, UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY])
+		expect(plan[0] == UnitData.UnitType.ARCHER and (UnitData.UnitType.INFANTRY in plan) == (gold == 0), "six Warriors and %d gold: it trains %s" % [gold, plan])
+	GameManager.players[1].age = age
+	ResourceManager._player_resources[1] = stock
 
 
 func _check_standard() -> void:
@@ -120,7 +170,7 @@ func _check_save_and_rematch() -> void:
 	ai._plan.id = PLAN.Id.MASON
 	GameManager.selected_rival = PLAN.Id.WOLF
 	var data: Dictionary = bytes_to_var(var_to_bytes(CODEC.new().capture(main)))
-	expect(CODEC.validate(data) == "", "the match can be saved")
+	expect(CODEC.validate(data) == "", "the match can be saved: %s" % CODEC.validate(data))
 	main.free()
 	await get_tree().process_frame
 	SoloSave._pending_restore = data.duplicate(true)
