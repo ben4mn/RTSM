@@ -52,7 +52,7 @@ func _test_one_pull() -> void:
 	touch(0, spot + UP, false)
 	expect(man.current_state == S.MOVING and man.attack_move and man.queued_orders.is_empty(), "an idle man does not set out at once")
 	expect(man.move_target.distance_to(goal) < 60.0, "he goes %.0f away from where the pull began" % man.move_target.distance_to(goal))
-	expect(line() == "They go there next. A tap sends them now.", "the line says '%s'" % line())
+	expect(line() == "They go there next." and _sel.selected.is_empty(), "the line says '%s'" % line())
 	await wait(0.4)
 	expect(map.camera.position.distance_to(camera) < 1.0, "the view did not spring back: %s" % (map.camera.position - camera))
 	# On his way: a second place comes after the first.
@@ -67,10 +67,12 @@ func _test_one_pull() -> void:
 	# A tap replaces it all, a pull down makes him run.
 	await wait(0.3)
 	pull(spot, UP)
+	_sel.select_single(man)
 	tap_at(other)
 	expect(man.queued_orders.is_empty() and man.attack_move, "a tap must replace what comes next")
 	var back: Vector2 = spot + Vector2(-150, 0)
 	goal = world_of(back)
+	_sel.select_single(man)
 	pull(back, DOWN)
 	expect(_runs(man) and man.move_target.distance_to(goal) < 60.0, "a pull down does not make him run")
 	expect(line() == "1 runs and does not fight.", "the line says '%s'" % line())
@@ -78,6 +80,7 @@ func _test_one_pull() -> void:
 	await wait(0.4)
 	GameManager.reduced_motion = true
 	camera = map.camera.position
+	_sel.select_single(man)
 	pull(spot, DOWN)
 	await frames(2)
 	expect(map.camera.position == camera, "with reduced motion the view must jump back")
@@ -133,7 +136,7 @@ func _test_not_a_pull() -> void:
 	await look_at_place(middle)
 	var goal: Vector2 = world_of(spot)
 	pull(spot, Vector2(17, -8))
-	expect(man.attack_move and man.move_target.distance_to(goal) < 60.0 and _sel.selected == [man], "a slipped tap is lost")
+	expect(man.attack_move and man.move_target.distance_to(goal) < 60.0 and _sel.selected.is_empty(), "a slipped tap is lost")
 	man.command_stop()
 	_sel.deselect_all()
 	await wait(0.3)
@@ -188,6 +191,7 @@ func _test_enemies() -> void:
 	# The next enemy is gone when his turn comes: on to where he stood.
 	var stood: Vector2 = foes[1].global_position
 	man.global_position = middle - Vector2(60, 0)
+	_sel.select_single(man)
 	tap_at(screen_of(middle - Vector2(150, 0)))
 	pull(screen_of(foes[1].get_visual_position()), UP)
 	remove([foes[1]])
@@ -272,7 +276,7 @@ func _test_two_thumbs() -> void:
 	pull(spot, DOWN, 1)
 	await frames(2)
 	touch(0, center(&"army:all"), false)
-	expect(_sel.selected.size() == 2 and men.all(_runs), "Army held and a pull: %d picked, %d run" % [_sel.selected.size(), men.filter(_runs).size()])
+	expect(_sel.selected.is_empty() and men.all(_runs), "Army held and a pull: %d picked, %d run" % [_sel.selected.size(), men.filter(_runs).size()])
 	# One type under the left thumb.
 	for unit: UnitBase in men:
 		unit.command_stop()
@@ -292,7 +296,7 @@ func _test_scout() -> void:
 	await look_at_place(middle)
 	var scout: UnitBase = place(T.SCOUT, 0, middle)
 	_sel.select_single(scout)
-	expect(line() == "Scout picked. Tap a place or the small map. Pull up to add stops.", "the line says '%s'" % line())
+	expect(line() == "Scout picked. Tap a place or the small map.", "the line says '%s'" % line())
 	var spot: Vector2 = open_ground()
 	pull(spot, UP)
 	pull(spot + Vector2(-60, 40), UP)

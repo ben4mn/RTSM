@@ -354,7 +354,10 @@ func _test_bare_taps() -> void:
 	_fresh()
 	jobs._take_shrine(map.shrines[0])
 	expect(_said().begins_with("archers_march"), "a bare tap on a shrine: '%s', %s" % [_said(), line()])
-	# The army that comes back after a Scout was sent has nothing to add.
+	# The army that comes back in a fight, after a Scout was sent, has nothing to add.
+	var foe: UnitBase = place(T.INFANTRY, 1, men[2].global_position + Vector2(90, 0))
+	foe.set_process(false)
+	map.fog_of_war.refresh_visibility_now()
 	map.selection_mgr.select_many(men)
 	await frames(2)
 	_fresh()
@@ -367,6 +370,7 @@ func _test_bare_taps() -> void:
 	expect(map.selection_mgr.selected.size() == 3 and _said() == "", "they answer though nobody picked them: '%s'" % _said())
 	map.selection_mgr.deselect_all()
 	men.append(idle)
+	men.append(foe)
 	remove(men)
 
 

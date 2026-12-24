@@ -52,8 +52,10 @@ func _picked_beside() -> Vector2:
 
 func _a_tap() -> void:
 	tap_at(await _picked_beside())
-	expect(line() == "Marching to the House", "the line says '%s'" % line())
+	expect(line() == "3 to the House.", "the line says '%s'" % line())
 	expect(_men.all(func(man: UnitBase) -> bool: return man.attack_move and man._ordered_id == _house.get_instance_id()), "they do not go at the House")
+	await wait(0.8)
+	_sel.select_many(_men)
 	tap_at(screen_of(_house.global_position + Vector2(-190, 110)))
 	expect(_men.all(func(man: UnitBase) -> bool: return man.attack_move and not man._ordered_place.is_finite()), "the ground beside it is the House")
 
@@ -68,7 +70,7 @@ func _a_pull() -> void:
 
 func _a_drag() -> void:
 	await drag_card(&"army:all", await _picked_beside())
-	expect(line() == "Marching to the House", "after a drag the line says '%s'" % line())
+	expect(line() == "3 to the House.", "after a drag the line says '%s'" % line())
 
 
 ## Another House stands on their way.
@@ -99,5 +101,5 @@ func _one_that_is_gone() -> void:
 	await look_at_place(place + Vector2(-200, 40))
 	await wait(0.4)
 	tap_at(screen_of(place + Vector2(0, -14)))
-	expect(line() == "Marching to the House", "a House that fell unseen gives itself away: '%s'" % line())
+	expect(line() == "3 to the House.", "a House that fell unseen gives itself away: '%s'" % line())
 	expect(await step_until(func() -> bool: return (_men[0] as UnitBase).global_position.distance_to(place) < 110.0, 20.0), "nobody goes there")

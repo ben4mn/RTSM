@@ -1,7 +1,7 @@
 extends "res://tools/deck_fixture.gd"
 ## The Scout in two taps: one on him and one on the place, in the field or on the
-## small map. Then the army is in hand again. A tap on his dot only looks there.
-## And who holds the Sacred Site stays when Army calls the others.
+## small map, and the hand is free. The small map sends whoever is picked, and with
+## nobody it looks. And who holds the Sacred Site stays when Army calls the others.
 
 const T := UnitData.UnitType
 const S := UnitBase.State
@@ -53,17 +53,21 @@ func _in_the_field() -> void:
 	var goal: Vector2 = _field + Vector2(-60, -110)
 	tap_at(screen_of(goal))
 	expect(_scout.current_state == S.MOVING and _scout.move_target.distance_to(goal) < 70.0, "he does not ride there")
-	expect(_same(_sel.selected, _men), "after that %s is in hand" % [_sel.selected])
+	expect(_sel.selected.is_empty(), "after that %s is in hand" % [_sel.selected])
 	expect(not _men.any(func(man: UnitBase) -> bool: return man.current_state == S.MOVING), "the army goes with him")
 	# One more tap there in the same hurry is not for them.
 	await wait(0.1)
 	tap_at(screen_of(goal) + Vector2(5, 3))
-	expect(_same(_sel.selected, _men) and not _men.any(func(man: UnitBase) -> bool: return man.current_state == S.MOVING), "a double tap for the Scout sends the army along")
-	await wait(0.8)
+	expect(_sel.selected.is_empty() and not _men.any(func(man: UnitBase) -> bool: return man.current_state == S.MOVING), "a double tap for the Scout sends the army along")
+	# In a fight whoever was picked before him comes back.
+	await _army_in_hand()
+	_sel.take_scout(_scout)
+	var foe: UnitBase = place(T.INFANTRY, 1, _field + Vector2(60, 0))
+	foe.set_process(false)
+	await frames(3)
 	tap_at(screen_of(goal))
-	expect(_men.all(func(man: UnitBase) -> bool: return man.current_state == S.MOVING), "later a tap there no longer sends the army")
-	for man: UnitBase in _men:
-		man.command_stop()
+	expect(_same(_sel.selected, _men) and line() == "The Scout is on his way. 3 picked again.", "in a fight they do not come back: %s, '%s'" % [_sel.selected, line()])
+	remove([foe] as Array[Node2D])
 	remove(_men)
 	_men = [place(T.INFANTRY, 0, _field), place(T.INFANTRY, 0, _field + Vector2(24, 10)), place(T.ARCHER, 0, _field + Vector2(-20, 20))]
 	# Nobody was in hand before: nobody is after.
@@ -82,17 +86,34 @@ func _on_the_small_map() -> void:
 	await _army_in_hand()
 	main.call("_update_minimap")
 	var small := deck.panel(&"minimap") as FieldMinimap
-	tap_at(small.global_position + small.spot_of(_scout.global_position))
-	expect(FieldOrders.tiles_between(map.camera.position, _scout.global_position) < 8.0 and _same(_sel.selected, _men), "a tap on his dot picks %s or looks elsewhere: %s" % [_sel.selected, map.camera.position])
+	# Soldiers in hand are sent from there, and the view stays.
+	var camera: Vector2 = map.camera.position
+	var there: Vector2 = _scout.global_position
+	tap_at(small.global_position + small.spot_of(there))
+	expect(_men.all(func(man: UnitBase) -> bool: return man.attack_move and FieldOrders.tiles_between(man.move_target, there) < 8.0), "a tap on the small map does not send them: %s" % _men[0].move_target)
+	expect(_sel.selected.is_empty() and map.camera.position.distance_to(camera) < 1.0, "they stay in the hand or the view moved")
+	expect(line().begins_with("3 march there."), "the line says '%s'" % line())
+	# A shrine is meant from beside its mark.
+	await _army_in_hand()
+	var shrine: Node2D = map.shrines[0]
+	tap_at(small.global_position + small.spot_of(shrine.global_position) + Vector2(5, 4))
+	expect(_men.all(func(man: UnitBase) -> bool: return FieldOrders.tiles_between(man.move_target, shrine.global_position) < 4.0) and line().begins_with("3 to the shrine."), "beside a shrine they go to %s: '%s'" % [_men[0].move_target, line()])
+	for man: UnitBase in _men:
+		man.command_stop()
+	# With nobody in hand it looks.
+	await look_at_place(_field)
+	main.deck_orders.refresh()
+	tap_at(small.global_position + small.spot_of(there))
+	expect(FieldOrders.tiles_between(map.camera.position, there) < 8.0 and _sel.selected.is_empty(), "a tap on his dot picks %s or looks elsewhere: %s" % [_sel.selected, map.camera.position])
 	# In hand he is sent from there.
 	_sel.take_scout(_scout)
 	main.deck_orders.refresh()
 	await wait(0.2)
-	var camera: Vector2 = map.camera.position
+	camera = map.camera.position
 	var goal: Vector2 = _field
 	tap_at(small.global_position + small.spot_of(goal))
 	expect(_scout.current_state == S.MOVING and FieldOrders.tiles_between(_scout.move_target, goal) < 8.0, "a tap on the small map does not send him: %s" % _scout.move_target)
-	expect(_same(_sel.selected, _men) and map.camera.position.distance_to(camera) < 1.0, "the army is not in hand again or the view moved")
+	expect(_sel.selected.is_empty() and map.camera.position.distance_to(camera) < 1.0, "he stays in the hand or the view moved")
 	_scout.command_stop()
 
 
@@ -102,8 +123,15 @@ func _a_look_stays_a_look() -> void:
 	main.call("_update_minimap")
 	var small := deck.panel(&"minimap") as FieldMinimap
 	var camera: Vector2 = map.camera.position
+	# While they fight a tap there looks, and they stay picked.
+	var foe: UnitBase = place(T.INFANTRY, 1, _field + Vector2(60, 0))
+	foe.set_process(false)
+	await frames(3)
+	main.deck_orders.refresh()
 	tap_at(small.global_position + small.spot_of(tc.global_position))
-	expect(map.camera.position.distance_to(camera) > 100.0 and _same(_sel.selected, _men), "a tap elsewhere no longer looks there")
+	expect(map.camera.position.distance_to(camera) > 100.0 and _same(_sel.selected, _men), "in a fight a tap there does not look: %s" % [_sel.selected])
+	remove([foe] as Array[Node2D])
+	await _army_in_hand()
 	# A drag that begins on him looks, and picks nobody.
 	await look_at_place(_field)
 	camera = map.camera.position
@@ -113,7 +141,7 @@ func _a_look_stays_a_look() -> void:
 	expect(map.camera.position.distance_to(camera) > 100.0 and _same(_sel.selected, _men), "a drag from his dot does not look")
 
 
-## Eight at the Site, two at home, a raid: Army calls the two.
+## Four at the Site, two at home, a raid: Army calls the two.
 func _the_site_is_held() -> void:
 	var site: Node2D = map.sacred_site
 	var ring: float = site.get_capture_radius_world()
@@ -127,6 +155,8 @@ func _the_site_is_held() -> void:
 	var others: Array[Node2D] = [place(T.INFANTRY, 0, tc.global_position + Vector2(-120, 130)), place(T.INFANTRY, 0, tc.global_position + Vector2(-100, 150))]
 	await look_at_place(_field)
 	_sel.deselect_all()
+	# It opens soon: from then on whoever stands there guards it.
+	GameManager.game_time = maxf(GameManager.game_time, site.victory_wake_time - ArmyPicker.SITE_LEAD_SECONDS + 5.0)
 	await frames(3)
 	# They were sent at him by hand and fight on the Site.
 	for man: UnitBase in holders:

@@ -1,8 +1,9 @@
 class_name FieldMinimap
 extends DeckPanel
 ## The whole field, small, turned like the field itself: up here is up on the
-## screen. A tap looks there, or at the mark beside it, a drag takes the camera
-## along. Nobody is picked here. Terrain and dots are drawn once a second from
+## screen. A tap looks there, or at the mark beside it. With the Scout or, in
+## peace, soldiers in hand it sends them there instead, and the edge is bright. A
+## drag always takes the camera along. Nobody is picked here. Terrain and dots are drawn once a second from
 ## what the match hands over; only the camera's outline and the flash of an
 ## attack are drawn in between.
 
@@ -44,11 +45,13 @@ var _overlay: Control
 var _view: Rect2
 var _alarms: Array = []
 var _fights: Array = []
+## Their Town Centers one has seen.
+var _towns: Array = []
 ## Places on the field that a tap beside them means.
 var _marks: Array[Vector2] = []
-## A Scout is in hand: a tap sends him there instead of looking.
+## A tap sends the people in hand there instead of looking.
 var _sends: bool = false
-## Lifting the finger where it landed sends him.
+## Lifting the finger where it landed sends them.
 var _on_lift: bool = false
 var _next_flash: int = 0
 
@@ -83,9 +86,13 @@ func layout(geo: Dictionary) -> void:
 
 
 func refresh(snapshot: Dictionary) -> void:
-	_alarms = (snapshot.get("field", {}) as Dictionary).get("alarms", [])
-	_fights = (snapshot.get("field", {}) as Dictionary).get("fights", [])
-	_sends = (snapshot.get("field", {}) as Dictionary).get("scout", false)
+	var field: Dictionary = snapshot.get("field", {})
+	_alarms = field.get("alarms", [])
+	_fights = field.get("fights", [])
+	_towns = field.get("towns", [])
+	if _sends != field.get("sends", false):
+		_sends = not _sends
+		queue_redraw()
 
 
 ## True where the map takes a drop: the diamond and a little around it.
@@ -163,7 +170,7 @@ func cancel_presses() -> void:
 func _mark_near(point: Vector2) -> Vector2:
 	var best: Vector2 = point
 	var distance: float = MARK_REACH
-	for place: Vector2 in _marks + _alarms + _fights:
+	for place: Vector2 in _marks + _towns + _alarms + _fights:
 		var spot: Vector2 = spot_of(place)
 		if spot.distance_to(point) <= distance:
 			distance = spot.distance_to(point)
@@ -289,7 +296,7 @@ func _draw() -> void:
 		draw_set_transform_matrix(Transform2D.IDENTITY)
 	corners.append(corners[0])
 	draw_polyline(corners, KingdomTheme.INK, 4.0, true)
-	draw_polyline(corners, Color(KingdomTheme.PARCHMENT, 0.45), 1.0, true)
+	draw_polyline(corners, OrderMarks.MARCH if _sends else Color(KingdomTheme.PARCHMENT, 0.45), 2.0 if _sends else 1.0, true)
 	for dot: Array in _dots:
 		var place: Vector2 = spot_of(dot[0])
 		var radius: float = dot[1]

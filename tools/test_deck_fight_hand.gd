@@ -89,7 +89,11 @@ func _the_building_under_the_finger() -> void:
 	var guard: UnitBase = _foe(wall + Vector2(0, 14))
 	await frames(3)
 	expect(_sel._enemy_near(wall) == guard, "a soldier right under the finger is not meant")
+	# He walks and it does not: near the finger he is meant, farther away it is.
 	guard.global_position = wall + Vector2(30, 14)
+	await wait(0.5)
+	expect(_sel._enemy_near(wall) == guard, "a soldier near the finger is missed")
+	guard.global_position = wall + Vector2(56, 14)
 	await wait(0.5)
 	expect(_sel._enemy_near(wall) == barracks, "a soldier beside the finger hides the building")
 	remove(men + [worker, guard])
@@ -148,7 +152,7 @@ func _no_hopeless_chase() -> void:
 	_raze(barracks)
 
 
-## Fourteen fight far away, four stand near the view (small, 5:02).
+## Army takes whom one sees. With nobody in view it leads to those who fight.
 func _army_leads_to_the_fight() -> void:
 	var front: Array[Node2D] = _squad(T.INFANTRY, 6, _field)
 	var foe: UnitBase = _foe(_field + Vector2(-26, 0))
@@ -157,6 +161,15 @@ func _army_leads_to_the_fight() -> void:
 	for unit: UnitBase in front:
 		unit.command_attack(foe)
 	_sel.deselect_all()
+	await look_at_place(tc.global_position + Vector2(0, 60))
+	snap()
+	expect(&"army:all" not in deck.snapshot["army"]["eyes"], "an eye although eight stand here")
+	tap(&"army:all")
+	expect(_same(_sel.selected, home) and line() == "8 here. Hold Army for 14.", "Army picks %d and not the 8 in view: '%s'" % [_sel.selected.size(), line()])
+	for index: int in home.size():
+		home[index].global_position = _field + Vector2(900 + index % 4 * 16, 600 + index / 4 * 14)
+	_sel.deselect_all()
+	await wait(0.8)
 	await look_at_place(tc.global_position + Vector2(0, 60))
 	snap()
 	expect(&"army:all" in deck.snapshot["army"]["eyes"], "no eye although the tap leads away")
@@ -261,7 +274,7 @@ func _who_goes_where() -> void:
 	await look_at_place(map.sacred_site.global_position + Vector2(0, 40))
 	_tap(map.sacred_site.global_position)
 	expect(riders.all(func(unit: UnitBase) -> bool: return unit.attack_move), "they do not march to the Site")
-	expect(line() == "3 to the Sacred Site.", "it says '%s'" % line())
+	expect(line().begins_with("3 to the Sacred Site."), "it says '%s'" % line())
 	remove(riders)
 
 
@@ -280,10 +293,22 @@ func _a_job_is_a_job() -> void:
 	expect(_sel.selected == men and men.all(func(unit: UnitBase) -> bool: return unit.current_state == S.IDLE), "the soldiers went or were let go")
 	tap_at(screen_of(bush.global_position) + Vector2(4, 0))
 	expect(_sel.selected == men and men.all(func(unit: UnitBase) -> bool: return unit.current_state == S.IDLE), "a second quick tap on it sends the soldiers")
-	# Nobody has time: the soldiers go there.
+	# Nobody is idle: one leaves the job with the most hands for it.
+	var miners: int = _at_work("gold")
 	_tap(bush.global_position)
-	expect(men.all(func(unit: UnitBase) -> bool: return unit.attack_move), "without an idle villager the tap does nothing")
+	expect(_at_work("gold") == miners + 1 and line().begins_with("Gold: 1 from ") and undo_label() != "", "without an idle villager nobody comes: '%s'" % line())
+	expect(_sel.selected == men, "the soldiers were let go for it")
+	# So far from home it is no job for anybody, and they march there.
+	var town: Vector2 = tc.global_position
+	for building: Variant in main._player_buildings[0]:
+		building.global_position += Vector2(0, 3000)
+	_tap(bush.global_position)
+	expect(men.all(func(unit: UnitBase) -> bool: return unit.attack_move) and _at_work("gold") == miners + 1, "far from home the tap is a job: '%s'" % line())
+	for building: Variant in main._player_buildings[0]:
+		building.global_position -= Vector2(0, 3000)
+	expect(tc.global_position == town, "fixture: the town stands elsewhere")
 	_stop(men)
+	_sel.select_many(men)
 	worker.command_stop()
 	var foe: UnitBase = _foe(bush.global_position + Vector2(130, 0))
 	await frames(3)
@@ -294,12 +319,15 @@ func _a_job_is_a_job() -> void:
 
 # --- Helpers ---
 
+func _at_work(job: String) -> int:
+	return main._player_units[0].filter(func(unit: Variant) -> bool: return unit is Villager and unit.has_active_gather_order() and unit.gather_target != null and unit.gather_target.get_resource_type() == job).size()
+
+
 func _marked() -> Array:
 	return map.get_node("BattleMarks").given_targets()
 
 
 func _tap(place_of: Vector2) -> void:
-	_sel._sent_spot = Vector2.INF
 	_sel._done_spot = Vector2.INF
 	tap_at(screen_of(place_of))
 

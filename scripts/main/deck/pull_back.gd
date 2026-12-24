@@ -115,5 +115,11 @@ static func _foes_of(unit: UnitBase, enemies: Array[UnitBase], buildings: Array)
 	return foes
 
 
+static func _can_hurt(target: Node2D) -> bool:
+	if target is BuildingBase:
+		return UnitBattleSense.shoots(target)
+	return target is UnitBase and target.damage > 0.0 and (target.unit_type != UnitData.UnitType.VILLAGER or target.current_state == UnitBase.State.ATTACKING)
+
+
 static func middle(nodes: Array) -> Vector2:
 	return nodes.reduce(func(sum: Vector2, node: Node2D) -> Vector2: return sum + node.global_position, Vector2.ZERO) / nodes.size()

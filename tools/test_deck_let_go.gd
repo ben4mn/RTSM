@@ -28,7 +28,8 @@ func run_cases() -> void:
 	remove(main._player_units[0].duplicate())
 	await _in_a_fight()
 	await _villagers_and_scout()
-	await _quick_second_tap()
+	await _sent_and_gone()
+	await _a_fight_keeps_them()
 	await _tap_on_one_of_them()
 	await _own_town()
 	await _boxes()
@@ -48,41 +49,83 @@ func _villagers_and_scout() -> void:
 	tap_at(_spot)
 	expect(scout.current_state == S.MOVING and _sel.selected.is_empty(), "a Scout who rides is still picked")
 	await wait(0.8)
-	_sel.select_single(scout)
 	pull(_spot + Vector2(0, 60), UP)
-	expect(_sel.selected == [scout], "a Scout who gets stops must stay for the next one")
+	pull(_spot + Vector2(90, 60), UP)
+	expect(_sel.selected.is_empty() and scout.current_state == S.MOVING and scout.queued_orders.size() >= 1, "a Scout just sent does not get his stops: %d" % scout.queued_orders.size())
 	remove([worker, scout])
 
 
-func _quick_second_tap() -> void:
+## In peace whoever is sent leaves the hand. For a moment a pull up still means them.
+func _sent_and_gone() -> void:
 	var men: Array[Node2D] = _squad(3)
 	await wait(0.8)
 	_sel.select_many(men)
 	tap_at(_spot)
+	expect(_sel.selected.is_empty() and _all_move(men), "who was sent is still in the hand")
+	expect(line().begins_with("3 march there."), "the line says '%s'" % line())
 	var goals: Array = men.map(func(unit: UnitBase) -> Vector2: return unit.move_target)
 	var orders: Array = men.map(func(unit: UnitBase) -> int: return unit.get_command_generation())
 	await wait(0.15)
 	tap_at(_spot + Vector2(12, 8))
-	expect(_sel.selected.is_empty() and _sel.let_go_recently(), "a quick second tap keeps them")
-	expect(line() == "3 march there.", "the line says '%s'" % line())
 	await wait(0.15)
 	tap_at(_spot + Vector2(4, 2))
 	expect(goals == men.map(func(unit: UnitBase) -> Vector2: return unit.move_target) and orders == men.map(func(unit: UnitBase) -> int: return unit.get_command_generation()),
 		"the taps after the first changed the order")
-	expect(_sel.selected.is_empty() and line() == "3 march there.", "a third tap did something: '%s'" % line())
+	expect(_sel.selected.is_empty() and line().begins_with("3 march there."), "a third tap did something: '%s'" % line())
+	# A quick one elsewhere is a job for nobody.
+	var scout: UnitBase = place(T.SCOUT, 0, world_of(_spot + Vector2(120, 60)))
+	scout.command_stop()
+	tap_at(_spot + Vector2(60, 90))
+	expect(scout.current_state == S.IDLE and line() == "Nobody picked. Tap Army.", "a tap in the same hurry says '%s'" % line())
+	remove([scout])
 	await wait(0.8)
 	expect(not _sel.let_go_recently(), "a letting go is recent for too long")
-	# Two slower taps are two orders, and so are two quick ones on two places.
+	pull(_spot + Vector2(60, 100), UP)
+	expect(_sel.selected.is_empty() and men.all(func(unit: UnitBase) -> bool: return unit.queued_orders.size() == 1 or unit.move_target.distance_to(world_of(_spot + Vector2(60, 100))) < 90.0),
+		"a pull up just after does not mean them: %s" % [men[0].queued_orders])
+	expect(line().begins_with("They go there next."), "the line says '%s'" % line())
+	await wait(5.3)
+	_halt(men)
+	pull(_spot + Vector2(-60, 100), UP)
+	expect(_idle(men), "long after a pull up still means them")
+	# Down is run, and they are gone as well.
+	await wait(0.4)
 	_sel.select_many(men)
-	tap_at(_spot + Vector2(0, 100))
-	await wait(0.6)
-	tap_at(_spot + Vector2(0, 100))
-	expect(_sel.selected.size() == 3, "a slow second tap lets them go")
-	await wait(0.6)
-	tap_at(_spot + Vector2(0, 100))
-	tap_at(_spot + Vector2(60, 100))
-	expect(_sel.selected.size() == 3, "two quick orders to two places let them go")
+	pull(_spot + Vector2(0, 100), DOWN)
+	expect(_sel.selected.is_empty() and _all_move(men), "after a pull down they stay in the hand")
 	remove(men)
+
+
+## Sent at a man, or with an enemy soldier near or in view, they stay. A building
+## that does not shoot needs nobody.
+func _a_fight_keeps_them() -> void:
+	var men: Array[Node2D] = _squad(3)
+	var worker: UnitBase = place(T.VILLAGER, 1, world_of(_spot + Vector2(50, -40)))
+	worker.command_stop()
+	worker.set_process(false)
+	await wait(0.8)
+	_sel.select_many(men)
+	tap_at(screen_of(worker.get_visual_position()))
+	expect(_sel.selected.size() == 3 and men[0].attack_target == worker, "sent at a man they leave the hand")
+	remove([worker])
+	var house: BuildingBase = main._spawn_building(BuildingData.BuildingType.HOUSE, 1, map.world_to_tile(world_of(_spot + Vector2(100, 60))))
+	house.complete_instantly()
+	await wait(0.4)
+	_halt(men)
+	_sel.select_many(men)
+	tap_at(screen_of(Garrison.footprint_center(house)))
+	expect(_sel.selected.is_empty() and men.all(func(unit: UnitBase) -> bool: return unit.attack_building_target == house), "a House needs a hand: %d picked" % _sel.selected.size())
+	expect(line() == "3 attack the House.", "the line says '%s'" % line())
+	main._player_buildings[1].erase(house)
+	house.free()
+	_halt(men)
+	var foe: UnitBase = place(T.INFANTRY, 1, world_of(_spot + Vector2(75, 10)))
+	foe.set_process(false)
+	await frames(3)
+	_sel.select_many(men)
+	tap_at(_spot)
+	expect(_sel.selected.size() == 3, "with an enemy in view they leave the hand")
+	remove(men + ([foe] as Array[Node2D]))
 
 
 func _tap_on_one_of_them() -> void:
@@ -107,9 +150,11 @@ func _own_town() -> void:
 	var house: Vector2 = screen_of(tc.global_position + Vector2(0, -20))
 	await wait(0.8)
 	_sel.select_many(men)
-	tap_at(_spot)
 	tap_at(house)
-	expect(_sel.selected == [tc] and _all_move(men), "the town does not answer in peace, or they lost their order: %s" % [_sel.selected])
+	expect(_sel.selected.is_empty() and _all_move(men), "in peace the town is no ground for soldiers: %s" % [_sel.selected])
+	await wait(0.8)
+	tap_at(house)
+	expect(_sel.selected == [tc], "with nobody picked the town does not answer: %s" % [_sel.selected])
 	var worker: Villager = place(T.VILLAGER, 0, world_of(_spot + Vector2(-60, 0)))
 	worker.command_stop()
 	await frames(3)
@@ -151,7 +196,7 @@ func _boxes() -> void:
 	# A thumb that drifts a little gives its order.
 	_sel.select_many(men)
 	await _box(_spot, _spot + Vector2(12, 12))
-	expect(_sel.selected.size() == 3 and _all_move(men), "a drifting thumb lost its order")
+	expect(_sel.selected.is_empty() and _all_move(men), "a drifting thumb lost its order")
 	remove(men + ([other] as Array[Node2D]))
 
 
@@ -277,6 +322,11 @@ func _box(from: Vector2, to: Vector2) -> void:
 		move(0, from.lerp(to, part / 10.0), from.lerp(to, (part + 1) / 10.0))
 		await wait(0.06)
 	touch(0, to, false)
+
+
+func _halt(men: Array[Node2D]) -> void:
+	for unit: UnitBase in men:
+		unit.command_stop()
 
 
 func _idle(men: Array[Node2D]) -> bool:

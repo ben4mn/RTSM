@@ -15,8 +15,10 @@ signal queue_order_command(world_position: Vector2, target: Node2D)
 signal told(node: Node2D)
 ## An order went out. `target` is null for a place on the ground.
 signal order_given(order: TapRules.Order, target: Node2D)
-## A second quick tap where they were just sent: they go on, and are let go next.
-signal sent_off(order: TapRules.Order)
+## Soldiers left the hand with their order.
+signal sent_off
+## A Scout left it with his, and so many who were picked before him are back in it.
+signal scout_sent(again: int)
 ## A tap on bare ground with nobody picked.
 signal found_nothing(place: Vector2)
 ## While a finger pulls: the order it gives if it lifts now, NONE when that
@@ -92,6 +94,8 @@ const MELEE_PX := 60.0
 const MELEE_HIT_PX := 44.0
 ## An enemy this near is meant anywhere else: he walks, and a thumb hides him.
 const ENEMY_HIT_PX := 36.0
+## And a soldier of theirs this near before the building behind him.
+const ROOF_HIT_PX := 28.0
 ## One of your men is picked from this near. Who is picked already must be hit
 ## himself: the ground beside him is where the others are to go.
 const OWN_HIT_PX := 14.0
@@ -151,7 +155,8 @@ var _ring_shown: bool = false
 ## picked before him are in hand again.
 var _borrowed_scout: bool = false
 var _before_scout: Array[Node2D] = []
-## While they come back.
+## While people come back to the hand, or leave it with their order: nobody picked
+## or put down anybody.
 var gives_back: bool = false
 var _last_touch_input_msec: int = 0
 var _last_world_touch_msec: int = -1
@@ -198,17 +203,22 @@ var bare_tap: Callable = Callable()
 ## (place in the world) -> bool: the same with soldiers picked, in peace.
 var job_tap: Callable = Callable()
 ## () -> bool: nobody who is picked fights and no enemy soldier is in view. Only
-## then people are let go by a tap or a box, and your own town takes taps.
+## then people are let go by a tap or a box, and your own people take taps.
 var in_peace: Callable = Callable()
+## (place they were sent to) -> bool: no fight there or around them needs a hand,
+## so they leave it with their order.
+var leaves_hand: Callable = Callable()
+## Set while `order_given` runs for people who leave the hand with this order.
+var sends_off: bool = false
 ## The man the last tap picked, where and when. A second tap there takes his kind
 ## around him, whoever stands nearer to the finger by then.
 var _tapped_man: WeakRef = null
 var _tapped_spot := Vector2.INF
 var _tapped_msec: int = 0
-## Where the last tap sent people over the ground, when and how.
-var _sent_spot := Vector2.INF
+## Who has just been sent and left the hand. For SENT_MSEC a pull up means them.
+var _sent: Array[Node2D] = []
 var _sent_msec: int = 0
-var _sent_order: TapRules.Order = TapRules.Order.NONE
+const SENT_MSEC := 5000
 ## The last tap here did all it was meant to do: one more in a hurry does nothing.
 var _done_spot := Vector2.INF
 var _done_msec: int = 0
@@ -554,6 +564,8 @@ func _screen_height() -> float:
 func _read_pull() -> PullRules.Stroke:
 	if deck_tap.is_valid() or unit_command_armed:
 		return PullRules.Stroke.LOOK
+	if _stroke.is_long_down() and picked_kind() == TapRules.Picked.SOLDIERS and _began_at_them() and not is_peace():
+		_stroke.longest_down = PullRules.LONGEST_FLIGHT
 	var stroke: PullRules.Stroke = _stroke.read(Time.get_ticks_msec(), _screen_height(), _hold_gesture_armed)
 	if stroke == PullRules.Stroke.TAP or (_hold_gesture_armed and not _people_in_box().is_empty()) \
 			or (_hold_gesture_armed and stroke == PullRules.Stroke.DOWN and is_peace()):
@@ -623,6 +635,8 @@ func _is_at_them(world_pos: Vector2, pressed: Node2D) -> bool:
 
 func _pull_order(stroke: PullRules.Stroke) -> TapRules.Order:
 	var picked: TapRules.Picked = picked_kind()
+	if stroke == PullRules.Stroke.UP and picked == TapRules.Picked.NOTHING:
+		picked = _kind_of(just_sent())
 	return TapRules.pull(picked, stroke, stroke == PullRules.Stroke.DOWN and picked == TapRules.Picked.SOLDIERS and _began_at_them())
 
 
@@ -706,6 +720,10 @@ func _carry_out_from_start(order: TapRules.Order) -> void:
 	_playtest_pointer_source = "touch"
 	_take_back_pan()
 	runners.clear()
+	if order == TapRules.Order.NEXT and selected.is_empty():
+		gives_back = true
+		select_many(just_sent())
+		gives_back = false
 	var node: Node2D = null
 	var seen: Dictionary = {}
 	if order == TapRules.Order.NEXT and picked_kind() == TapRules.Picked.SOLDIERS:
@@ -714,7 +732,6 @@ func _carry_out_from_start(order: TapRules.Order) -> void:
 		if found["under"] in [TapRules.Under.ENEMY, TapRules.Under.SITE]:
 			node = found["node"]
 	_carry_out(order, node, _world_to_screen(_pressed_world), seen)
-	_sent_spot = Vector2.INF
 	get_viewport().set_input_as_handled()
 
 
@@ -818,7 +835,7 @@ func _handle_tap(screen_pos: Vector2, is_touch_input: bool, pressed_unit: Node2D
 	_prune_stale_selection()
 	if is_touch_input and before_tap.is_valid():
 		before_tap.call()
-	if is_touch_input and (_takes_kind(screen_pos) or _sends_off(screen_pos) or _is_done_here(screen_pos)):
+	if is_touch_input and (_takes_kind(screen_pos) or _is_done_here(screen_pos)):
 		get_viewport().set_input_as_handled()
 		return
 	var world_pos := _screen_to_world(screen_pos)
@@ -840,7 +857,7 @@ func _handle_tap(screen_pos: Vector2, is_touch_input: bool, pressed_unit: Node2D
 			_note_done(screen_pos)
 			get_viewport().set_input_as_handled()
 			return
-		_carry_out(TapRules.order(picked, found["under"], seen.is_empty() and _leads_away(picked, place)), found["node"], screen_pos, seen)
+		_carry_out(TapRules.order(picked, found["under"], seen.is_empty() and _leads_away(picked, place)), found["node"], screen_pos, seen, is_touch_input)
 	if is_touch_input:
 		get_viewport().set_input_as_handled()
 
@@ -866,18 +883,6 @@ func _is_second_tap(screen_pos: Vector2) -> bool:
 ## How long after `msec` the finger of this tap landed.
 func _landed_after(msec: int) -> int:
 	return (_primary_touch_msec if _primary_touch_msec > msec else Time.get_ticks_msec()) - msec
-
-
-## A second quick tap on the same ground says that this was all: they go there.
-## In a fight fingers hammer, and it is one more order.
-func _sends_off(screen_pos: Vector2) -> bool:
-	var again: bool = not selected.is_empty() and _landed_after(_sent_msec) <= SECOND_TAP_MSEC and screen_pos.distance_to(_sent_spot) <= SECOND_TAP_PX \
-		and is_peace() and _enemy_near(_screen_to_world(screen_pos)) == null
-	if again:
-		sent_off.emit(_sent_order)
-		MatchDiary.note("let go: second tap")
-		_let_go_by_hand(screen_pos)
-	return again
 
 
 ## The tap before has done something here, and nobody was picked or let go since:
@@ -918,10 +923,20 @@ func _leads_away(picked: TapRules.Picked, place: Vector2) -> bool:
 
 
 func picked_kind() -> TapRules.Picked:
+	var people: TapRules.Picked = _kind_of(selected)
+	if people != TapRules.Picked.NOTHING or selected.is_empty():
+		return people
+	if _has_selected_villager_producer():
+		return TapRules.Picked.TOWN
+	return TapRules.Picked.HERD if _has_selected_herd() else TapRules.Picked.BUILDING
+
+
+## NOTHING without any of your people among them.
+func _kind_of(entries: Array[Node2D]) -> TapRules.Picked:
 	var soldiers: int = 0
 	var walkers: int = 0
 	var villagers: int = 0
-	for entry: Variant in selected:
+	for entry: Variant in entries:
 		if not _is_current_selection_entry(entry) or not entry is UnitBase or entry.player_owner != 0:
 			continue
 		if entry is Villager:
@@ -930,13 +945,7 @@ func picked_kind() -> TapRules.Picked:
 			soldiers += 1
 		else:
 			walkers += 1
-	if soldiers + walkers + villagers > 0:
-		return TapRules.who(soldiers, walkers, villagers)
-	if selected.is_empty():
-		return TapRules.Picked.NOTHING
-	if _has_selected_villager_producer():
-		return TapRules.Picked.TOWN
-	return TapRules.Picked.HERD if _has_selected_herd() else TapRules.Picked.BUILDING
+	return TapRules.who(soldiers, walkers, villagers)
 
 
 ## One of the picked people is on the screen, from the hips up at least.
@@ -960,19 +969,12 @@ func _find_under(world_pos: Vector2, touch: bool, picked: TapRules.Picked, press
 		if enemy != null:
 			return {"under": TapRules.Under.ENEMY, "node": enemy}
 		var site: Node2D = _site_near(world_pos)
-		var man: UnitBase = _own_man_at(world_pos, pressed) if site == null else null
-		var peace: bool = site == null and is_peace()
-		if man != null and (peace or not man.is_selected and man.unit_type == UnitData.UnitType.SCOUT):
-			return {"under": TapRules.Under.OWN_UNIT, "node": man}
-		if peace and is_picked_in_view():
-			var home: Node2D = _own_home_at(world_pos, pressed)
-			if home != null:
-				return {"under": TapRules.Under.OWN_UNIT if home is UnitBase else TapRules.Under.OWN_BUILDING, "node": home}
-		elif site == null and not is_picked_in_view():
-			var own: Node2D = pressed if pressed != null else _get_node_at(world_pos, touch)
-			if own is UnitBase or own is BuildingBase:
-				return {"under": TapRules.Under.OWN_UNIT if own is UnitBase else TapRules.Under.OWN_BUILDING, "node": own}
-		return {"under": TapRules.Under.SITE if site != null else TapRules.Under.GROUND, "node": site, "seen": building_seen_at(world_pos) if site == null else {}}
+		if site != null:
+			return {"under": TapRules.Under.SITE, "node": site}
+		var own: Node2D = _own_before_order(world_pos, pressed, touch)
+		if own != null:
+			return {"under": TapRules.Under.OWN_UNIT if own is UnitBase else TapRules.Under.OWN_BUILDING, "node": own}
+		return {"under": TapRules.Under.GROUND, "node": null, "seen": building_seen_at(world_pos)}
 	if picked == TapRules.Picked.WALKERS:
 		var post: BuildingBase = _own_building_near(world_pos)
 		var trades: bool = post != null and post.building_type == BuildingData.BuildingType.TRADE_POST \
@@ -987,6 +989,10 @@ func _find_under(world_pos: Vector2, touch: bool, picked: TapRules.Picked, press
 	var resource: Node2D = _get_resource_at(world_pos, touch)
 	if node != null and _is_enemy(node) and not node.is_in_group("sacred_sites"):
 		return {"under": TapRules.Under.ENEMY, "node": node}
+	# Beside the picture of a house the finger means the berries that grow there.
+	if picked == TapRules.Picked.NOTHING and node is BuildingBase and resource != null and not _is_touch_on_building_facade(node, world_pos) \
+			and (resource is WildlifeNode or resource.resource_type != "wood"):
+		return {"under": TapRules.Under.RESOURCE, "node": resource}
 	var gathers: bool = picked in [TapRules.Picked.VILLAGERS, TapRules.Picked.TOWN]
 	# A worker standing on the bush does not hide the bush from other workers.
 	if gathers and resource != null and (node == null or node == resource or node is Villager):
@@ -1011,7 +1017,7 @@ func _find_under(world_pos: Vector2, touch: bool, picked: TapRules.Picked, press
 	return {"under": TapRules.Under.GROUND, "node": null}
 
 
-func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2, seen: Dictionary = {}) -> void:
+func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2, seen: Dictionary = {}, by_touch: bool = true) -> void:
 	var world_pos := _screen_to_world(screen_pos)
 	var tile: Vector2i = _world_to_tile(world_pos)
 	if order == TapRules.Order.MARCH and node != null:
@@ -1028,7 +1034,7 @@ func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2, seen: 
 			move_command.emit(tile)
 			ground_tap_order = ""
 		TapRules.Order.NEXT:
-			var enemy: Node2D = node if node != null and _is_enemy(node) and not node.is_in_group("sacred_sites") else null
+			var enemy: Node2D = node if node != null and _is_enemy(node) and not is_site(node) else null
 			queue_order_command.emit(node.global_position if node != null else world_pos, enemy)
 		TapRules.Order.ATTACK:
 			attack_command.emit(node)
@@ -1074,18 +1080,64 @@ func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2, seen: 
 		TapRules.Order.NONE:
 			found_nothing.emit(world_pos)
 			return
-	order_given.emit(order, node)
-	if order in [TapRules.Order.MARCH, TapRules.Order.RUN] and seen.is_empty():
-		_sent_spot = screen_pos
-		_sent_msec = Time.get_ticks_msec()
-		_sent_order = order
-	elif order == TapRules.Order.WALK and is_scout_in_hand():
-		_give_back()
+	if order_out(order, node, screen_pos, by_touch):
+		return
+	if order in [TapRules.Order.WALK, TapRules.Order.NEXT] and is_scout_in_hand():
+		_give_back(order == TapRules.Order.WALK)
 		_note_done(screen_pos)
 	elif order in [TapRules.Order.GATHER, TapRules.Order.WORK, TapRules.Order.SHELTER, TapRules.Order.WALK, TapRules.Order.TRADE] \
 			and picked_kind() in [TapRules.Picked.VILLAGERS, TapRules.Picked.WALKERS] and not _was_refused(node):
 		_clear_selection()
 		_note_done(screen_pos)
+
+
+## An order for the picked is out: everybody hears of it. Soldiers sent to
+## `order_place` leave the hand with it where no fight needs one: true. A man they
+## are sent at may run, and the next one is near: they stay for him.
+func order_out(order: TapRules.Order, node: Node2D, at: Vector2 = Vector2.INF, by_touch: bool = true) -> bool:
+	sends_off = by_touch and picked_kind() == TapRules.Picked.SOLDIERS and not node is UnitBase \
+		and leaves_hand.is_valid() and leaves_hand.call(order_place)
+	order_given.emit(order, node)
+	var gone: bool = sends_off
+	sends_off = false
+	if gone:
+		_send_off(at)
+	return gone
+
+
+## Nobody has to put them down, and the next tap means somebody else.
+func _send_off(at: Vector2) -> void:
+	var men: Array[Node2D] = selected.duplicate()
+	for man: Node2D in men:
+		if man is UnitBase:
+			(man as UnitBase).fade_ring()
+	MatchDiary.note("let go: sent")
+	gives_back = true
+	_clear_selection()
+	gives_back = false
+	_keep_sent(men)
+	_note_done(at)
+	_let_go_msec = Time.get_ticks_msec()
+	sent_off.emit()
+
+
+func _keep_sent(people: Array[Node2D]) -> void:
+	_sent = people
+	_sent_msec = Time.get_ticks_msec()
+
+
+## Those who left the hand with their order a moment ago, while nobody else was
+## picked since.
+func just_sent() -> Array[Node2D]:
+	var people: Array[Node2D] = []
+	if selected.is_empty() and Time.get_ticks_msec() - _sent_msec <= SENT_MSEC:
+		people.assign(_sent.filter(func(entry: Variant) -> bool: return _is_current_selection_entry(entry)))
+	return people
+
+
+## Somebody explains the pull up: they are not forgotten meanwhile.
+func wait_for_next() -> void:
+	_sent_msec = Time.get_ticks_msec()
 
 
 ## Whoever was picked waits until the next tap has sent the Scout.
@@ -1110,16 +1162,37 @@ func send_scout(place: Vector2) -> void:
 	_give_back()
 
 
-func _give_back() -> void:
+## The Scout leaves the hand. Those who were picked before him come back to it only
+## when a fight needs them. `tells`: the line says so.
+func _give_back(tells: bool = true) -> void:
 	if not is_scout_in_hand():
 		return
-	if not _borrowed_scout:
-		_before_scout.clear()
+	var scouts: Array[Node2D] = selected.duplicate()
+	var again: Array[Node2D] = []
+	if _borrowed_scout:
+		again.assign(_before_scout.filter(func(entry: Variant) -> bool: return _is_current_selection_entry(entry)))
+		if is_peace() and not is_in_fight(again):
+			again.clear()
 	_borrowed_scout = false
-	gives_back = true
-	select_many(_before_scout.filter(func(entry: Variant) -> bool: return is_instance_valid(entry)))
-	gives_back = false
 	_before_scout.clear()
+	gives_back = true
+	select_many(again)
+	gives_back = false
+	if again.is_empty():
+		_keep_sent(scouts)
+	if tells:
+		scout_sent.emit(again.size())
+
+
+## One of them strikes somebody who can hurt him, or was hit a moment ago.
+static func is_in_fight(people: Array) -> bool:
+	return people.any(func(entry: Variant) -> bool:
+		if not is_instance_valid(entry) or not entry is UnitBase:
+			return false
+		if entry.get_seconds_since_hit() <= PullBack.HIT_SECONDS:
+			return true
+		return entry.current_state == UnitBase.State.ATTACKING and [entry.attack_target, entry.attack_building_target].any(func(target: Variant) -> bool:
+			return is_instance_valid(target) and PullBack._can_hurt(target)))
 
 
 ## A Farm that has its worker takes nobody else: they stay picked for a better one.
@@ -1141,11 +1214,7 @@ func _unit_pressed(screen_pos: Vector2) -> UnitBase:
 	match picked_kind():
 		TapRules.Picked.SOLDIERS:
 			var enemy: Node2D = enemy_at(screen_pos)
-			if enemy != null:
-				return enemy as UnitBase
-			if is_picked_in_view():
-				var man: UnitBase = _own_man_at(_screen_to_world(screen_pos), null)
-				return man if man != null or not is_peace() else _own_home_at(_screen_to_world(screen_pos), null) as UnitBase
+			return (enemy if enemy != null else _own_before_order(_screen_to_world(screen_pos), null, true)) as UnitBase
 		TapRules.Picked.WALKERS: return _own_man_at(_screen_to_world(screen_pos), null)
 	return _get_node_at(_screen_to_world(screen_pos), true) as UnitBase
 
@@ -1157,6 +1226,10 @@ func _pressed_unit() -> Node2D:
 ## A visible enemy within a thumb's reach of this point of the screen.
 func enemy_at(screen_pos: Vector2) -> Node2D:
 	return _enemy_near(_screen_to_world(screen_pos))
+
+
+func site_at(screen_pos: Vector2) -> Node2D:
+	return _site_near(_screen_to_world(screen_pos))
 
 
 func own_building_at(screen_pos: Vector2) -> BuildingBase:
@@ -1192,26 +1265,35 @@ func _is_own_man(entry: Node) -> bool:
 		and _is_current_selection_entry(entry) and not _is_enemy(entry)
 
 
-## In peace, with soldiers in your hand: your own villager under the finger, or
-## the building whose picture is there. The ground between the houses is ground.
-func _own_home_at(world_pos: Vector2, pressed: Node2D) -> Node2D:
+## What of your own a tap means before it is an order for the soldiers in your
+## hand. In peace one of your people right under the finger, never a building: they
+## are called there. In a fight nothing, but while it goes on out of view, a tap
+## at home means your town and does not call them out of it.
+func _own_before_order(world_pos: Vector2, pressed: Node2D, touch: bool) -> Node2D:
+	if is_peace():
+		var man: UnitBase = _own_man_at(world_pos, pressed)
+		return man if man != null else _own_villager_at(world_pos, pressed)
+	if is_picked_in_view() or not is_in_fight(selected):
+		return null
+	var own: Node2D = pressed if pressed != null else _get_node_at(world_pos, touch)
+	return own if (own is UnitBase or own is BuildingBase) and not _is_enemy(own) else null
+
+
+## Your villager under the finger himself. Beside him is ground: one marches there
+## to guard him.
+func _own_villager_at(world_pos: Vector2, pressed: Node2D) -> Villager:
 	if pressed is Villager and not _is_enemy(pressed):
 		return pressed
-	var best: Node2D = null
-	var nearest: float = _screen_px_to_world_radius(OWN_HIT_PX)
+	var best: Villager = null
+	var nearest: float = INF
 	for entry: Node in get_tree().get_nodes_in_group("units"):
 		if not entry is Villager or not _is_current_selection_entry(entry) or _is_enemy(entry):
 			continue
 		var away: float = _unit_figure_distance(entry, world_pos)
-		if away <= nearest or _is_touch_on_unit_echo(entry, world_pos):
-			nearest = minf(nearest, away)
+		if away < nearest and (away <= _screen_px_to_world_radius(PICKED_HIT_PX) or _is_touch_on_unit_body(entry, world_pos) or _is_touch_on_unit_echo(entry, world_pos)):
+			nearest = away
 			best = entry
-	if best != null:
-		return best
-	for entry: Node in get_tree().get_nodes_in_group("buildings"):
-		if entry is BuildingBase and _is_current_selection_entry(entry) and not _is_enemy(entry) and _is_touch_on_building_facade(entry, world_pos):
-			return entry
-	return null
+	return best
 
 
 ## One of the picked soldiers fights beside the finger.
@@ -1225,11 +1307,13 @@ func _is_melee_at(world_pos: Vector2) -> bool:
 ## Men come before the Scout who rides among them: first whoever is drawn here,
 ## then the nearest within reach. In a melee he is found from farther away. A
 ## building is meant on its picture, nowhere beside it: there only an armed enemy
-## right under the finger comes before it, one behind that roof on his outline. An
-## unarmed one does so while nobody of the picked is at this building.
+## near the finger comes before it, since he moves and it does not. Over a Farm he
+## does so from as far as anywhere else. An unarmed one must be under the finger,
+## while nobody of the picked is at this building.
 func _enemy_near(world_pos: Vector2) -> Node2D:
 	var reach: float = _screen_px_to_world_radius(MELEE_HIT_PX if _is_melee_at(world_pos) else ENEMY_HIT_PX)
 	var roof: BuildingBase = _enemy_building_under(world_pos)
+	var roof_reach: float = reach if roof != null and roof.provides_food else _screen_px_to_world_radius(ROOF_HIT_PX)
 	var best: Node2D = null
 	var best_score: Array = []
 	for entry: Node in get_tree().get_nodes_in_group("units"):
@@ -1237,9 +1321,9 @@ func _enemy_near(world_pos: Vector2) -> Node2D:
 			continue
 		var man := entry as Node2D
 		var on_him: bool = _is_touch_on_unit_echo(man, world_pos) or _is_touch_on_unit_body(man, world_pos) and not (roof != null and _is_outline(man))
-		if roof != null and (not on_him or not _is_armed(man) and (_is_outline(man) or _is_attacked(roof))):
-			continue
 		var away: float = _unit_figure_distance(man, world_pos)
+		if roof != null and (not on_him and away > roof_reach or not _is_armed(man) and (not on_him or _is_outline(man) or _is_attacked(roof))):
+			continue
 		if not on_him and away > reach and not (_is_touch_on_unit_art(man, world_pos) and not _unit_art_covered(man, world_pos)):
 			continue
 		var score: Array = [int(man is UnitBase and man.unit_type == UnitData.UnitType.SCOUT), int(not on_him), away]
@@ -1307,14 +1391,21 @@ func _own_building_near(world_pos: Vector2) -> BuildingBase:
 	return nearest
 
 
-## The stone at the middle of the Sacred Site, not its whole ring. It stays where
-## one has once seen it.
+## The stone at the middle of the Sacred Site or of a shrine, not its whole ring. It
+## stays where one has once seen it, and comes before whoever stands on it.
 func _site_near(world_pos: Vector2) -> Node2D:
-	var site := get_tree().get_first_node_in_group("sacred_sites") as Node2D
-	if site == null or not (_is_visible_to_local_player(site) or game_map.fog_of_war != null and game_map.fog_of_war.is_explored(_world_to_tile(site.global_position))) \
-			or site.global_position.distance_to(world_pos) > _screen_px_to_world_radius(touch_building_hit_radius_px):
-		return null
-	return site
+	var best: Node2D = null
+	var nearest: float = _screen_px_to_world_radius(touch_building_hit_radius_px)
+	for site: Node in get_tree().get_nodes_in_group("sacred_sites") + get_tree().get_nodes_in_group("shrines"):
+		var away: float = (site as Node2D).global_position.distance_to(world_pos)
+		if away <= nearest and (_is_visible_to_local_player(site) or game_map.fog_of_war != null and game_map.fog_of_war.is_explored(_world_to_tile(site.global_position))):
+			nearest = away
+			best = site
+	return best
+
+
+static func is_site(node: Node2D) -> bool:
+	return node != null and (node.is_in_group("sacred_sites") or node.is_in_group("shrines"))
 
 
 ## --- Drag-box selection ---
@@ -1440,7 +1531,7 @@ func _emit_selection_changed(automatic_cleanup: bool = false) -> void:
 		_selection_batch_changed = true
 		return
 	if not automatic_cleanup:
-		_sent_spot = Vector2.INF
+		_sent.clear()
 		_picks += 1
 	_borrowed_scout = _borrowed_scout and is_scout_in_hand()
 	var previous_cleanup: bool = _emitting_selection_cleanup

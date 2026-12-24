@@ -20,7 +20,7 @@ func build() -> void:
 	for kind: String in STOCKS:
 		add_card(StringName("town:" + kind), {"layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon(kind),
 			"note": kind.capitalize(), "crew": 0, "hold": DeckCard.Hold.REPEAT,
-			"tooltip_text": "Tap sends one more villager to %s" % kind})
+			"tooltip_text": "Tap: everybody idle goes to %s. With nobody idle, one more villager" % kind})
 	add_card(&"town:homes", {"layout": DeckCard.Layout.WIDE, "note": "Homes", "tooltip_text": "Build a House near home",
 		"icon": load(BuildingBase.get_sprite_texture_path(BuildingData.BuildingType.HOUSE, 0))})
 	add_card(&"town:age", {"layout": DeckCard.Layout.PAD, "icon": UP, "caption": "Age up", "tooltip_text": "The next age and upgrades", "draw_extra": _draw_payable})
