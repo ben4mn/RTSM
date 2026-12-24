@@ -655,7 +655,7 @@ func _draw() -> void:
 		if plus:
 			_draw_star(Vector2(size.x - 1.0, 0), 0.75)
 		elif layout == Layout.TEXT:
-			_draw_star(Vector2(2, 1), 0.75)  # The name is the whole line here too.
+			_draw_star(Vector2(4, 3), 0.75)  # The name is the whole line here too.
 		else:
 			_draw_star(Vector2(7, 5))
 	if kept:
