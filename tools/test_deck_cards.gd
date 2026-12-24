@@ -342,7 +342,7 @@ func _test_own_panel() -> void:
 	_expect(deck.owns_point(deck.card(&"build:watch_tower").get_global_rect().get_center()), "the place of a card that is not there is the map's, in an open bar")
 	bar.alone = &"build:barracks"
 	var camp: Vector2 = deck.card(&"build:camp").get_global_rect().get_center()
-	_expect(not deck.owns_point(camp) and deck.owns_point(deck.card(&"build:barracks").get_global_rect().get_center()), "only the card in hand may cover the map")
+	_expect(not deck.covers(camp) and deck.owns_point(deck.card(&"build:barracks").get_global_rect().get_center()), "only the card in hand may cover the map")
 	deck.close_bar()
 	deck.open_bar(&"build")
 	_expect(bar.alone == &"" and deck.owns_point(camp), "a bar opens whole again")

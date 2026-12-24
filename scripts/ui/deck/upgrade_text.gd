@@ -19,7 +19,7 @@ const EFFECTS: Dictionary[String, Array] = {
 	"tower_damage": ["Towers", "+%d attack", 1.0],
 	"civ_charge_recharge": ["Charges", "2x as often", 0.0],
 	"hp_mult_3": ["Riders", "+%d%% health", 0.01],
-	"speed_mult_3": ["Riders", "+%d%% speed", 0.01],
+	"speed_mult_3": ["Riders", "%d%% faster", 0.01],
 	"speed_mult_4": ["Scouts", "+%d%% speed", 0.01],
 	"civ_pillage": ["Pillage", "pays double", 0.0],
 }

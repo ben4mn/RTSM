@@ -398,7 +398,7 @@ func _cards_that_come_are_deaf() -> void:
 	GameManager.players[0]["age"] = 2
 	await _open(&"upgrades")
 	before = ResourceManager.get_all_resources(0)
-	tap(&"upgrades:attack")
+	tap(&"upgrades:archers")
 	expect(ResourceManager.get_all_resources(0) != before, "a bar that has just opened is deaf: %s" % line())
 	deck.close_bar()
 	deck.undo.clear()

@@ -3,8 +3,8 @@ extends "res://tools/garrison_fixture.gd"
 ## reach, nobody is shut in, and the ways to the Town Center do not grow.
 
 const B := BuildingData.BuildingType
-const TAPS: Array[StringName] = [&"build:house", &"build:farm", &"build:barracks", &"build:farm", &"build:house", &"build:farm", &"build:watch_tower", &"build:house",
-	&"build:farm", &"build:range", &"build:house", &"build:stable", &"build:farm", &"build:house", &"build:farm", &"build:watch_tower", &"build:house", &"build:farm",
+const TAPS: Array[StringName] = [&"build:house", &"build:farm", &"build:barracks", &"build:farm", &"build:house", &"build:farm", &"build:smithy", &"build:house",
+	&"build:farm", &"build:range", &"build:house", &"build:stable", &"build:farm", &"build:house", &"build:farm", &"build:workshop", &"build:house", &"build:farm",
 	&"build:barracks", &"build:house", &"build:farm", &"build:range", &"build:house", &"build:house", &"build:farm", &"build:stable", &"build:house", &"build:house",
 	&"build:farm", &"build:house"]
 

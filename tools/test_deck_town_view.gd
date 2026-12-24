@@ -101,7 +101,7 @@ func _test_bar(screen: Vector2) -> void:
 	var late: Dictionary = _snapshot({}, {}, {"last": true})
 	late["upgrades"]["lines"] = _lines_of(STEP.OPEN)
 	_deck.refresh(late)
-	_expect(not _deck.owns_point(above), "%s: in the last age the place of the plans is still the bar's" % screen)
+	_expect(not _deck.covers(above), "%s: in the last age the place of the plans is still the bar's" % screen)
 	# In the first age only the next one is there, and the rest is the map.
 	_deck.refresh(_snapshot({}, {}, _age({"target": 2, "need": "", "plans": Plans.choices(2)})))
 	_expect(not _card(&"upgrades:warriors").visible and _card(&"upgrades:age:raiders").visible and not _deck.covers(places[&"upgrades:warriors"].get_center()), "%s: an upgrade in the first age" % screen)

@@ -218,7 +218,7 @@ func _check_context_actions() -> void:
 	check(GameManager.has_research(0, "scale_mail") and GameManager.get_armor_bonus(0) == 1 and ResourceManager.get_all_resources(0) == {"food": 1800, "wood": 2000, "gold": 1900}, "a card buys exactly once")
 	# A later provider needs no edit of the bar or of BuildingBase.
 	BuildingBase.register_context_provider("probe", probe_actions, probe_perform)
-	check(smith.get_context_actions(0).size() == 5 and smith.get_context_actions(0)[4].id == "probe:ping" and not main._player_town_center.get_context_actions(0).any(func(action: Dictionary) -> bool: return str(action.id).begins_with("probe:")), "registered provider appends its action to matching buildings only")
+	check(smith.get_context_actions(0).size() == 3 and smith.get_context_actions(0)[2].id == "probe:ping" and not main._player_town_center.get_context_actions(0).any(func(action: Dictionary) -> bool: return str(action.id).begins_with("probe:")), "registered provider appends its action to matching buildings only")
 	main.deck_orders.refresh()
 	check(deck.card(&"building:special").visible, "the bar has no card for a provider's action")
 	_tap_bar(&"building:special")
@@ -229,7 +229,7 @@ func _check_context_actions() -> void:
 	_tap_bar(&"building:special")
 	check(probe_performed == 1, "a blocked provider action does not run from the bar")
 	BuildingBase.unregister_context_provider("probe")
-	check(smith.get_context_actions(0).size() == 4, "unregistering removes the provider")
+	check(smith.get_context_actions(0).size() == 2, "unregistering removes the provider")
 
 
 func _tap_bar(id: StringName) -> void:

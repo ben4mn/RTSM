@@ -101,14 +101,14 @@ const AI_LINE_WORTH_UPGRADING: int = 10
 ## [words, the effects whose numbers they need, in order]. The first line that
 ## fits an effect says it; one with two effects needs both.
 const EFFECT_LINES: Array[Array] = [
-	["Villagers cut wood %d%% faster, mine gold %d%% faster and carry %d%% more.", "gather_wood", "gather_gold", "carry"],
+	["Cut wood %d%% and mine gold %d%% faster, carry %d%% more.", "gather_wood", "gather_gold", "carry"],
 	["Villagers carry %d%% more and walk %d%% faster.", "carry", "villager_speed"],
 	["Villagers chop wood %d%% faster.", "gather_wood"],
 	["Villagers mine gold %d%% faster.", "gather_gold"],
 	["Villagers farm %d%% faster.", "gather_food_farm"],
-	["Soldiers deal %d more damage with every hit.", "attack"],
+	["Soldiers deal %d more damage.", "attack"],
 	["Units take %d less damage from every hit.", "armor"],
-	["Archers, Watch Towers and Town Centers shoot %d tile farther.", "range_ranged"],
+	["Archers shoot %d tile farther.", "range_ranged"],
 	["Watch Towers have %d more health and deal %d more damage.", "tower_hp", "tower_damage"],
 	["Riders rest %d seconds less and have %d%% more health.", "civ_charge_recharge", "hp_mult_3"],
 	["Riders and Scouts ride %d%% faster.", "speed_mult_3"],

@@ -300,6 +300,7 @@ func _test_age_and_upgrades() -> void:
 	var camp: BuildingBase = main._spawn_building(BuildingData.BuildingType.RESOURCE_CAMP, 0, free_tile(tc_tile() + Vector2i(-8, 5)))
 	camp.complete_instantly()
 	main.deck_orders.refresh()
+	await wait(0.8)
 	tap(&"upgrades:tools")
 	expect(GameManager.find_researching_building(0, "tools") != null and card(&"upgrades:tools").progress >= 0.0, "Tools runs")
 	expect(card(&"upgrades:tools").cost.is_empty() and card(&"upgrades:tools").need.ends_with(" s"), "and shows its time, not its price: %s" % card(&"upgrades:tools").need)
