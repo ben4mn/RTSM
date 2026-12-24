@@ -100,6 +100,14 @@ func _check_charge_and_flag() -> void:
 	await step(1.0)
 	var view: Control = main.hud.get_node("Root/WhiteFlag")
 	expect(view.visible and home.has_node("SurrenderFlag"), "the offer and the flag are seen")
+	expect(view._line.text == "The Wolf\nsurrenders" and view.get_child(0).get_combined_minimum_size().x <= view.SIZE.x, "the card says who, and fits (%s, %d)" % [view._line.text, view.get_child(0).get_combined_minimum_size().x])
+	var tap := InputEventMouseButton.new()
+	tap.button_index = MOUSE_BUTTON_LEFT
+	map.fog_of_war.remember_explored(map.world_to_tile(home.global_position))
+	main._on_minimap_clicked(tc.global_position)
+	view._on_card_input(tap)
+	expect(map.camera.position.distance_to(map.get_clamped_camera_focus(home.global_position)) < 200.0, "a tap beside the button looks at the flag")
+	main._on_minimap_clicked(tc.global_position)
 	# The war goes on, and the offer steps back while the player is in danger.
 	await step(20.0)
 	expect(GameManager.current_state == GameManager.GameState.PLAYING and view.visible and charges.size() == 1, "without a tap the war goes on, with one charge only")

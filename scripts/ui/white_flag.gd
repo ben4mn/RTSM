@@ -12,6 +12,7 @@ const POLE := Vector2(0, -118)
 
 var main: Node
 var _accept: Button
+var _line: Label
 var _flag: Node2D
 var _shown_msec: int = 0
 var _raised_at: float = -1.0
@@ -46,13 +47,20 @@ func _ready() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	card.add_child(row)
-	var line := Label.new()
-	line.text = "They surrender"
-	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	line.add_theme_font_size_override("font_size", 15)
-	line.add_theme_color_override("font_color", KingdomTheme.PARCHMENT)
-	row.add_child(line)
+	card.gui_input.connect(_on_card_input)
+	var banner := Control.new()
+	banner.custom_minimum_size = Vector2(22, 34)
+	banner.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.draw.connect(_draw_banner.bind(banner))
+	row.add_child(banner)
+	_line = Label.new()
+	_line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_line.add_theme_font_size_override("font_size", 14)
+	_line.add_theme_constant_override("line_spacing", -2)
+	_line.add_theme_color_override("font_color", KingdomTheme.PARCHMENT)
+	row.add_child(_line)
 	_accept = Button.new()
 	_accept.name = "AcceptSurrender"
 	_accept.text = "Accept"
@@ -87,11 +95,21 @@ func _process(_delta: float) -> void:
 	var on_screen: bool = offered and main.hud._notification_container.visible
 	if on_screen and not visible:
 		_shown_msec = Time.get_ticks_msec()
+		_line.text = "%s\n%s" % [_name(), "surrenders" if main.ai_controller._plan.is_active() else "surrender"]
+		AudioManager.play_ui("sacred_captured")
 	visible = on_screen
 	if visible:
 		var safe: Rect2 = main.hud._get_safe_area_rect(get_viewport_rect().size)
 		size = SIZE
 		position = Vector2(safe.end.x - SIZE.x - 8.0, safe.position.y + TOP)
+
+
+## A tap beside the button looks at the flag, if that town was ever found.
+func _on_card_input(event: InputEvent) -> void:
+	if not event is InputEventMouseButton or event.pressed or event.button_index != MOUSE_BUTTON_LEFT or not is_instance_valid(_flag):
+		return
+	if main.game_map.fog_of_war.is_explored(main.game_map.world_to_tile(_flag.global_position)):
+		main._on_minimap_clicked(_flag.global_position)
 
 
 ## The ordinary end of a match, with its own reason.
@@ -140,3 +158,8 @@ func _draw_flag() -> void:
 	_flag.draw_colored_polygon(upper, Color("fbf8ee"))
 	upper.append(upper[0])
 	_flag.draw_polyline(upper, Color("4a4a42"), 1.5, true)
+
+
+func _draw_banner(banner: Control) -> void:
+	banner.draw_line(Vector2(3, 2), Vector2(3, 32), Color("b89b72"), 2.5, true)
+	banner.draw_colored_polygon(PackedVector2Array([Vector2(4, 3), Vector2(12, 5), Vector2(21, 3), Vector2(21, 17), Vector2(12, 19), Vector2(4, 17)]), Color("fbf8ee"))
