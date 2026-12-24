@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-23-rivals",
+      "date": "2026-12-23",
+      "version": "0.5.0-beta.40",
+      "title": "Meet the Wolf and the Mason",
+      "summary": "Medium and Hard have two new rivals. The Wolf strikes early and lives poor. The Mason starts slow and ends huge.",
+      "changes": [
+        "Attacks come as one army, and a war horn warns you before they arrive. Raid the rival and it strikes back.",
+        "Break its army and the rival makes one last charge, then raises a white flag. Tap Accept to win at once, or play on.",
+        "Choose your rival in the match setup, or let the map surprise you."
+      ]
+    },
+    {
       "id": "2026-12-23-victory",
       "date": "2026-12-23",
       "version": "0.5.0-beta.39",
