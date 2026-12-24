@@ -39,6 +39,7 @@ parser.add_argument('--keep-events', action='store_true', help='keep the full ev
 parser.add_argument('--difficulty1', choices=DIFFICULTIES, default=None, help='give seat 1 its own level (e.g. easy vs hard)')
 parser.add_argument('--plan0', type=int, default=0, help='rival plan of seat 0: 0 standard, 1 the Wolf, 2 the Mason')
 parser.add_argument('--plan1', type=int, default=0, help='rival plan of seat 1')
+parser.add_argument('--age-plans', default='', help='two plans for Age II, "raiders,settlers"; with --swap-alternate they change seats too')
 parser.add_argument('--passive0', action='store_true', help='seat 0 does nothing')
 parser.add_argument('--swap-alternate', action='store_true', help='odd matches play the same kingdoms from swapped seats')
 args = parser.parse_args()
@@ -68,6 +69,9 @@ def run_match(index: int) -> dict:
                f'--seed={seed}', f'--difficulty={DIFFICULTIES[args.difficulty]}', f'--civ={CIVS[civ]}', f'--opp={CIVS[opp]}',
                f'--map={MAPS[map_name]}', f'--pop={args.pop}', f'--max-seconds={args.max_seconds}', f'--output={report}',
                f'--swap={swap}', f'--plan0={args.plan0}', f'--plan1={args.plan1}', f'--passive0={int(args.passive0)}', f'--difficulty1={DIFFICULTIES[args.difficulty1] if args.difficulty1 else -1}']
+    if args.age_plans:
+        plans = args.age_plans.split(',')[::-1 if swap else 1]
+        command += [f'--age-plan0={plans[0]}', f'--age-plan1={plans[1]}']
     environment = os.environ.copy()
     # Environment overrides in main.gd/game_manager.gd must not skew a run; a
     # private HOME keeps parallel matches away from saved player preferences.
