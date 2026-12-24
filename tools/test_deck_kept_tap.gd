@@ -148,7 +148,10 @@ func _spending_delays_the_age() -> void:
 	expect(not "delays" in line(), "wood is not what it lacks: %s" % line())
 	await _open(&"train")
 	tap(&"train:villager")
-	await wait(0.3)
+	for look: int in 10:  # The next refresh tells it, on a busy machine a little later.
+		await wait(0.1)
+		if "delays" in line():
+			break
 	expect(line() == "That delays Age II.", "nobody says what the Villager costs: %s" % line())
 	deck.close_by_hand()
 	expect(deck.bar_name == &"" and line() == "That delays Age II.", "closing the row wipes what it said: %s" % line())
