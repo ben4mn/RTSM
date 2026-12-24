@@ -23,7 +23,7 @@ func _lessons() -> void:
 	var all: Array[String] = FirstLessons.ALL
 	_expect(all.size() == 5, "five lessons")
 	_expect(FirstLessons.next({}, all).is_empty(), "nothing to say in a quiet match")
-	var facts: Dictionary = {"hurt": 2, "wake": 30.0, "hold": 300.0, "age_ready": true, "age_name": "Age II", "age_brings": "Archers", "walkers": "3 cutters",
+	var facts: Dictionary = {"hurt": 2, "wake": 30.0, "hold": 300.0, "age_ready": true, "age_name": "Age II", "age_brings": "Archers", "walkers": "3 villagers",
 		"answer": {"type": UnitData.UnitType.ARCHER, "against": UnitData.UnitType.INFANTRY, "count": 4}}
 	var left: Array[String] = all.duplicate()
 	var told: Array[String] = []

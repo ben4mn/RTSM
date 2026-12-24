@@ -52,7 +52,7 @@ func _check(size: Vector2i) -> void:
 func _sentences() -> Array[String]:
 	var texts: Array[String] = ["No free villager. Stop one or train one.", "No room near home. Drag it onto the map.", "A crew is on its way to new trees already",
 		"No room for a Camp there. You got the wood back.", "Camp called off. You got the wood back.", "The Town Bell rings. Call them out first.",
-		"Camp and 12 gatherers to the next trees", "Drag the Camp to the next trees", "A Camp saves 12 gatherers a long walk", "You have 3 Town Centers already",
+		"Camp and 12 villagers to the next trees", "Drag the Camp to the next trees", "A Camp saves 12 villagers a long walk", "You have 3 Town Centers already",
 		"Too close to the Sacred Site", "The Camp goes up at the new trees", DeckWords.NOT_SENT]
 	ResourceManager._player_resources[0] = {"food": 0, "wood": 0, "gold": 0}
 	for age: int in [1, 3]:

@@ -82,10 +82,10 @@ func _beside_a_crew() -> void:
 	print("[METRIC] a camp for the far wood: %.1f -> %.1f tiles" % [plan.get("old", 0.0), plan.get("new", 0.0)])
 	expect(plan.get("kind") == "beside" and plan["glows"] and (plan["crew"] as Array).size() == 4, "no plan for the far crew: %s" % plan)
 	expect(card(&"build:camp").look == DeckCard.Look.GOLD, "the Camp does not glow")
-	expect("4 cutters" in deck.line_shown(), "the line says: %s" % deck.line_shown())
+	expect("4 villagers" in deck.line_shown(), "the line says: %s" % deck.line_shown())
 	tap(&"build:camp")
 	await frames(2)
-	expect(_camps().size() == 1 and deck.line_shown() == "Camp beside 4 cutters", "no Camp: %s" % deck.line_shown())
+	expect(_camps().size() == 1 and deck.line_shown() == "Camp beside 4 villagers", "no Camp: %s" % deck.line_shown())
 	if _camps().is_empty():
 		return
 	expect(map.world_to_tile(_camps()[0].global_position).distance_to(tree.tile_position) < 5.0, "the Camp stands %s from the tree" % (map.world_to_tile(_camps()[0].global_position) - tree.tile_position))

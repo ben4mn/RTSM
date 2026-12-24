@@ -46,9 +46,17 @@ func _men_at_the_site() -> void:
 	var held: Dictionary = _picker().army(true, "")
 	expect(held["units"].size() == 7, "Hold picks %d of 7" % held["units"].size())
 	expect(guards.all(func(unit: UnitBase) -> bool: return unit in held["units"]), "Hold lets go of the men in view")
+	var everybody: Array[Node2D] = []
+	everybody.assign(held["units"])
+	map.selection_mgr.select_many(everybody)
+	main.deck_orders.refresh()
+	expect(card(&"army:infantry").badge == "7", "7 are picked and Warriors says %s" % card(&"army:infantry").badge)
+	map.selection_mgr.deselect_all()
 	await look_at_place(tc.global_position)
 	held = _picker().army(true, "")
 	expect(held["units"].size() == 3 and str(held["line"]).contains("4 stay at the Site."), "from home Hold takes %d: %s" % [held["units"].size(), held["line"]])
+	main.deck_orders.refresh()
+	expect(card(&"army:all").badge == "7", "4 guard the Site, 3 are at home, all live, and Army says %s" % card(&"army:all").badge)
 	# A fight there changes nothing. An order does, before he leaves the ring.
 	var enemy: UnitBase = place(U.INFANTRY, 1, guards[0].global_position + Vector2(30, 0))
 	guards[0].command_attack(enemy, false, false)  # As he does by himself.

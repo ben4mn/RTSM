@@ -143,7 +143,7 @@ func _all_sentences() -> Array[String]:
 		"The next Chevalier needs 50 more food and 20 more wood. Tap Food to send help.", "Now tap the shrine. They march there and it pays you gold."]
 	for id: String in FirstLessons.ALL:
 		all.append(FirstLessons.tell(id, {"hurt": 12, "squad_up": false, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},
-			"age_ready": true, "age_name": "Age II", "age_brings": "Archers, Horsemen and 9 upgrades", "walkers": "12 gatherers"})["text"])
+			"age_ready": true, "age_name": "Age II", "age_brings": "Archers, Horsemen and 9 upgrades", "walkers": "12 villagers"})["text"])
 	return all
 
 
