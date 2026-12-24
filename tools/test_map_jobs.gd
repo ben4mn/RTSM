@@ -267,9 +267,6 @@ func _test_sacred_site() -> void:
 	for index: int in 4:
 		men.append(place(T.INFANTRY, 0, tc.global_position + Vector2(-100 + 40 * index, 300)))
 	var far: UnitBase = place(T.ARCHER, 0, map.tile_to_world(free_tile(tc_tile() + Vector2i(-10, 0))))
-	for y: int in range(-4, 5):
-		for x: int in range(-4, 5):
-			map.fog_of_war.remember_explored(map.world_to_tile(site.global_position) + Vector2i(x, y))
 	await look_at_place(site.global_position)
 	if site.victory_wake_remaining() > 0.0:
 		tap_at(screen_of(site.global_position))
