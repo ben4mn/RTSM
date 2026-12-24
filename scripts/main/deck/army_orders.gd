@@ -25,6 +25,8 @@ const HELP_SEES := 3
 ## Taps on Army closer together than this only ask where the men are: none of
 ## them leads away to the others.
 const HURRY_MSEC := 600
+## And after this long a tap is a new question, not the next step.
+const ROUND_MSEC := 5000
 ## The view has jumped under the finger: a tap already on its way to the map was
 ## meant for the picture before.
 const JUMP_MSEC := 350
@@ -137,6 +139,14 @@ func who() -> Dictionary:
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
 	snapshot["army"] = picker.numbers(who(), _picked())
+	# While a tap leads to those in your hand, the button counts them.
+	if _is_second(EVERYONE):
+		snapshot["army"]["would"] = snapshot["army"]["picked"]
+		snapshot["army"]["whole"] = true
+	for id: StringName in TYPE_OF:
+		if _is_second(id):
+			var numbers: Dictionary = snapshot["army"]["types"][TYPE_OF[id]]
+			numbers["would"] = numbers["picked"]
 	snapshot["army"]["eye"] = _eye()
 	# -1 without Chevaliers among the picked, else how far the best one has rested.
 	snapshot["army"]["charge"] = UnitAbilities.recharge_fraction(_picked()) if UnitAbilities.has_charge(_picked()) else -1.0
@@ -233,7 +243,7 @@ func _lift_type(id: StringName) -> void:
 ## the same hurry, goes on to the next largest group, and round.
 func _tap_again(id: StringName) -> void:
 	var now: int = Time.get_ticks_msec()
-	var hurried: bool = now - _tapped_at < HURRY_MSEC
+	var since: int = now - _tapped_at
 	_tapped_at = now
 	var men: Array[UnitBase] = []
 	men.assign(_picked().filter(picker.is_fighter))
@@ -241,8 +251,9 @@ func _tap_again(id: StringName) -> void:
 	var groups: Array[Array] = picker.rounds(who(), TYPE_OF.get(id, ArmyPicker.ANY_TYPE))
 	var here: int = groups.find_custom(func(group: Array) -> bool:
 		return group.any(func(unit: UnitBase) -> bool: return unit in men and FieldOrders.tiles_between(unit.global_position, middle) <= ArmyPicker.GROUP_TILES))
-	var others: bool = groups.size() > (1 if here >= 0 else 0)
-	if others and not hurried and _shown_by == id and FieldOrders.tiles_between(_look().focus(), middle) <= STILL_THERE_TILES:
+	# Never away from their fight.
+	var others: bool = groups.size() > (1 if here >= 0 else 0) and not men.any(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.ATTACKING)
+	if others and since >= HURRY_MSEC and since < ROUND_MSEC and _shown_by == id and FieldOrders.tiles_between(_look().focus(), middle) <= STILL_THERE_TILES:
 		var next: Array = groups[(here + 1) % groups.size()]
 		_select(next)
 		_held_as = id

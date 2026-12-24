@@ -25,6 +25,7 @@ func run_cases() -> void:
 	await _test_under_the_buttons()
 	await _test_types()
 	await _test_far_from_together()
+	await _test_last_two()
 	await _test_other_group()
 	await _test_named_man()
 	await _test_call()
@@ -129,6 +130,23 @@ func _test_far_from_together() -> void:
 	remove(men + [late[0]])
 
 
+## Two are left in the fight on the screen, three wait at home: the button
+## counts those in your hand and does not lead away from them.
+func _test_last_two() -> void:
+	var men: Array[Node2D] = _squad(T.INFANTRY, 3, _open_field(), 16.0)
+	var home: Array[Node2D] = _squad(T.INFANTRY, 3, tc.global_position + Vector2(60, 110), 16.0)
+	await look_at_place(men[0].global_position)
+	await _fresh()
+	tap(&"army:all")
+	(men.pop_back() as UnitBase).take_damage(9999.0)
+	await _fresh()
+	var camera: Vector2 = map.camera.position
+	expect(card(&"army:all").badge == "2/5" and card(&"army:all").look == DeckCard.Look.PICKED, "with two in hand Army says %s" % card(&"army:all").badge)
+	tap(&"army:all")
+	expect(_same(_sel.selected, men) and map.camera.position == camera, "Army leaves the last two of a fight")
+	remove(men + home)
+
+
 func _test_other_group() -> void:
 	var field: Vector2 = _open_field()
 	var first: Array[Node2D] = _squad(T.INFANTRY, 5, field, 16.0)
@@ -145,7 +163,17 @@ func _test_other_group() -> void:
 	await wait(0.7)
 	tap(&"army:all")
 	expect(_same(_sel.selected, first) and _stands_free(first[0].global_position), "and not round to the first")
-	remove(first + second)
+	# In a fight it only shows the fight.
+	var foe: UnitBase = place(T.INFANTRY, 1, first[4].global_position + Vector2(20, 0))
+	foe.max_hp = 99999.0
+	foe.hp = 99999.0
+	for unit: UnitBase in first:
+		unit.command_attack(foe)
+	for turn: int in 2:
+		await wait(0.7)
+		tap(&"army:all")
+	expect(_same(_sel.selected, first), "Army leads away from their fight")
+	remove(first + second + [foe])
 
 
 ## The second tap lands nearer to his neighbour (raider 2:12).

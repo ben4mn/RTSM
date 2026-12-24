@@ -171,13 +171,13 @@ func is_fighter(entry: Variant) -> bool:
 ## largest of all. `near`: the view need not move for them.
 func tapped(who: Dictionary, type: int = ANY_TYPE) -> Dictionary:
 	var best: Dictionary = {"men": [], "near": false}
-	var most: Array = [false, 0]
+	var most: Array[int] = [0, 0]
 	for group: Dictionary in who["groups"]:
 		var men: Array = of(group["men"], type)
 		var seen: int = of(group["seen"].keys(), type).size()
 		var here: bool = seen >= (GROUP_LEAST if type == ANY_TYPE else 1)
-		var rank: Array = [here, seen if here else men.size()]
-		if not men.is_empty() and rank > most:
+		var rank: Array[int] = [int(here), seen if here else men.size()]
+		if not men.is_empty() and (rank[0] > most[0] or rank[0] == most[0] and rank[1] > most[1]):
 			most = rank
 			best = {"men": men, "near": seen >= men.size() * NEAR_SHARE}
 	return best

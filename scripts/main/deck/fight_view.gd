@@ -22,6 +22,8 @@ const MARGIN := 10.0
 ## A man, seen from his feet.
 const FIGURE := Rect2(-14, -42, 28, 50)
 const LIFT_SECONDS := 0.18
+## Where men on a march are this much later counts.
+const AHEAD_SECONDS := 2.0
 
 var main: Node2D
 var deck: ControlDeck
@@ -146,7 +148,8 @@ func _subject() -> Rect2:
 				if is_instance_valid(target):
 					fight.append(view * (target as Node2D).global_position)
 		elif man.current_state == UnitBase.State.MOVING and fight.is_empty() and screen.has_point(view * man.move_target):
-			march.append(at)
+			# Who only walks past under a button needs no other view.
+			march.append(at.lerp(view * man.move_target, minf(1.0, man.speed * AHEAD_SECONDS / maxf(1.0, man.global_position.distance_to(man.move_target)))))
 			march.append(view * man.move_target)
 	var places: PackedVector2Array = march if fight.is_empty() else fight
 	if places.is_empty():
