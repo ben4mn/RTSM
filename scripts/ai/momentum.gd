@@ -62,8 +62,8 @@ func tick() -> void:
 
 
 ## The army left a fight it was losing against so much.
-func rest(against: float) -> void:
-	rest_until = maxf(rest_until, ai._game_time + REST_SECONDS)
+func rest(against: float, seconds: float = REST_SECONDS) -> void:
+	rest_until = maxf(rest_until, ai._game_time + seconds)
 	wanted_strength = maxf(against, seen_strength if _knows() else 0.0)
 
 

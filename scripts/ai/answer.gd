@@ -8,6 +8,9 @@ const MEMORY_SECONDS: float = 75.0
 ## This many soldiers seen, and this share of them of one kind, call for an answer.
 const LEAST_SEEN: int = 5
 const MAIN_SHARE: float = 0.5
+## An answer stands at least this long, and until its kind is this rare.
+const STANDS_SECONDS: float = 60.0
+const GONE_SHARE: float = 0.3
 ## Of the new soldiers so many are the answer. Easy has none.
 const SHARE: Dictionary = {AIController.Difficulty.MEDIUM: 0.5, AIController.Difficulty.HARD: 0.75}
 const BEATS: Dictionary = {
@@ -23,6 +26,7 @@ var ai: AIController
 ## Soldiers seen: instance id -> [kind, when].
 var _seen: Dictionary = {}
 var _next: float = 0.0
+var _stands_until: float = 0.0
 ## Soldiers ordered since the answer began, and how many of them are the answer.
 var _ordered: int = 0
 var _answers: int = 0
@@ -63,9 +67,10 @@ func tick() -> void:
 		if most < 0 or int(counts[seen_kind]) > int(counts[most]):
 			most = seen_kind
 	if counts[most] < total * MAIN_SHARE:
-		most = -1
-	if most == against:
+		most = against if int(counts.get(against, 0)) > total * GONE_SHARE else -1
+	if most == against or now < _stands_until:
 		return
+	_stands_until = now + STANDS_SECONDS
 	against = most
 	kind = int(BEATS.get(most, -1))
 	_ordered = 0

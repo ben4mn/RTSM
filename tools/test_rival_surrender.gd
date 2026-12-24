@@ -22,6 +22,7 @@ func run_cases() -> void:
 	await _check_stragglers()
 	await _check_site_march()
 	await _check_easy()
+	await _check_rally()
 	await _check_accept()
 
 
@@ -41,11 +42,18 @@ func reset() -> void:
 	stand.charging.clear()
 	stand.charged = false
 	stand.marched = false
+	stand.rally_until = 0.0
 
 
 ## In the rival's town: only there he gives up.
 func besiege(count: int) -> Array[UnitBase]:
 	return army(count, map.world_to_tile(home.global_position) - tc_tile() + Vector2i(-5, 5))
+
+
+func twelve_hands() -> void:
+	while ai._get_villagers().size() < 12:
+		spawn_at(UnitData.UnitType.VILLAGER, 1, free_tile(map.world_to_tile(home.global_position) + Vector2i(6, 6), ai._get_villagers().size()))
+		await step(0.1)
 
 
 func army(count: int, offset: Vector2i = Vector2i(6, -6)) -> Array[UnitBase]:
@@ -201,9 +209,7 @@ func _check_stragglers() -> void:
 		ai.difficulty = level as AIController.Difficulty
 		var men: Array[UnitBase] = besiege(12)
 		main._stats[0].units_killed = 20
-		while ai._get_villagers().size() < 12:
-			spawn_at(UnitData.UnitType.VILLAGER, 1, free_tile(map.world_to_tile(home.global_position) + Vector2i(6, 6), ai._get_villagers().size()))
-			await step(0.1)
+		await twelve_hands()
 		stand.tick()
 		var whole: int = home.hp
 		Combat.deal_damage_to_building(men[0], home)
@@ -305,6 +311,35 @@ func _check_easy() -> void:
 	await step(0.5)
 	wait_out(1.5)
 	ai.difficulty = AIController.Difficulty.MEDIUM
+
+
+## Beaten early, he first gathers men under his Town Center, and only then comes
+## the last charge. With half the Town Center gone nothing is left to wait for.
+func _check_rally() -> void:
+	for half_down: bool in [false, true]:
+		reset()
+		charges.clear()
+		await clear_soldiers()
+		ai._momentum.restore({})
+		await twelve_hands()
+		ai._game_time = 290.0
+		besiege(12)
+		rival_units([INF_, INF_])
+		main._stats[0].units_killed = 20
+		wait_out(33.0)
+		expect(stand.phase == stand.Phase.FIGHTING and ai._momentum.is_recovering() and ai._momentum.needs_soldiers(), "beaten for the first time he does not gather men")
+		wait_out(18.0)
+		expect(charges.is_empty(), "he charges before he has gathered")
+		if half_down:
+			home.hp = int(home.max_hp * 0.4)
+		wait_out(6.0 if half_down else stand.RALLY_SECONDS)
+		expect(charges.size() == 1, "the last charge never comes, half down: %s" % half_down)
+		home.hp = home.max_hp
+		for unit: UnitBase in stand.charging.duplicate():
+			kill(unit)
+		await step(0.5)
+		wait_out(1.5)
+	ai._game_time = 500.0
 
 
 func _check_accept() -> void:

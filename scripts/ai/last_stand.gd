@@ -33,6 +33,9 @@ const FEW_FIGHTERS: int = 2
 const TOWN_SOLDIERS: int = 3
 const TOWN_RADIUS: float = 560.0
 const TOWN_HP_SHARE: float = 0.5
+const RALLY_SECONDS: float = 80.0
+const LATEST_RALLY_SECONDS: float = 480.0
+const RALLY_HANDS: int = 6
 const CHARGE_SECONDS: float = 60.0
 ## The charge is broken when no more than this share of it is left.
 const BROKEN_SHARE: float = 0.25
@@ -69,6 +72,8 @@ var charge_size: int = 0
 ## There is only one last charge in a match, and one march to the site before it.
 var charged: bool = false
 var marched: bool = false
+## Until then he gathers men for the first time he was beaten. 0: not yet beaten.
+var rally_until: float = 0.0
 ## The charge goes to the Sacred Site.
 var to_site: bool = false
 
@@ -98,6 +103,10 @@ func _advance() -> bool:
 		return _tick_charge()
 	var beaten: bool = _is_beaten()
 	if beaten and _is_struck() and may_surrender():
+		if not charged and _rallies():
+			return false
+		if ai._game_time < (EARLIEST_EASY_SECONDS if ai.difficulty == AIController.Difficulty.EASY else EARLIEST_SECONDS):
+			return false
 		if not charged:
 			return _charge(_is_site_open() and not _is_town_attacked())
 		phase = Phase.FLAG
@@ -128,10 +137,24 @@ func _is_beaten() -> bool:
 	var outnumbered: bool = theirs - own >= OUTNUMBERED_BY
 	none_since = minf(none_since, now) if own == 0 and outnumbered else INF
 	outnumbered_since = minf(outnumbered_since, now) if outnumbered and theirs >= own * OUTNUMBERED_RATIO else INF
-	if now < (EARLIEST_EASY_SECONDS if ai.difficulty == AIController.Difficulty.EASY else EARLIEST_SECONDS):
-		return false
 	var kills: int = int(main._stats[ai.enemy_id].units_killed)
 	return (now - none_since >= NONE_SECONDS and kills >= NONE_KILLS) or (now - outnumbered_since >= OUTNUMBERED_SECONDS and kills >= PLAYER_KILLS)
+
+
+## Beaten for the first time he comes back once: for a while every resource goes
+## to soldiers, who gather under the Town Center. The last charge waits for that,
+## unless there is nothing left to gather with.
+func _rallies() -> bool:
+	if ai.difficulty == AIController.Difficulty.EASY:
+		return false
+	if rally_until == 0.0:
+		rally_until = minf(ai._game_time + RALLY_SECONDS, maxf(ai._game_time, LATEST_RALLY_SECONDS))
+		ai._momentum.rest(ai._evaluate_units_strength(_player_fighters()), rally_until - ai._game_time)
+	return ai._game_time < rally_until and ai._get_villagers().size() >= RALLY_HANDS and not _is_town_half_down()
+
+
+func _is_town_half_down() -> bool:
+	return not ai._get_buildings_of_type(BuildingData.BuildingType.TOWN_CENTER).any(func(town: BuildingBase) -> bool: return town.state == BuildingBase.State.ACTIVE and town.hp >= town.max_hp * TOWN_HP_SHARE)
 
 
 func _is_struck() -> bool:
@@ -293,7 +316,7 @@ func _charge_goal() -> Vector2:
 
 
 func capture() -> Dictionary:
-	return {"phase": phase, "outnumbered_since": outnumbered_since, "none_since": none_since, "charge_until": charge_until, "charged": charged, "marched": marched, "charge_size": charge_size, "to_site": to_site, "charging": charging.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))}
+	return {"phase": phase, "outnumbered_since": outnumbered_since, "none_since": none_since, "charge_until": charge_until, "charged": charged, "marched": marched, "rally_until": rally_until, "charge_size": charge_size, "to_site": to_site, "charging": charging.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))}
 
 
 func restore(saved: Dictionary) -> void:
@@ -302,6 +325,7 @@ func restore(saved: Dictionary) -> void:
 	none_since = float(saved.get("none_since", INF))
 	charge_until = float(saved.get("charge_until", 0.0))
 	charged = bool(saved.get("charged", phase != Phase.FIGHTING))
+	rally_until = float(saved.get("rally_until", 0.0))
 	marched = bool(saved.get("marched", false))
 	charge_size = int(saved.get("charge_size", 0))
 	to_site = bool(saved.get("to_site", false))
