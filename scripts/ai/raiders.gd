@@ -14,7 +14,7 @@ extends RefCounted
 const FROM: Dictionary = {AIController.Difficulty.MEDIUM: 60.0, AIController.Difficulty.HARD: 50.0}
 const EVERY: float = 75.0
 ## Men per party in the first, second and third age.
-const SIZE: Array = [2, 3, 5]
+const SIZE: Array = [3, 4, 5]
 const LONGEST_SECONDS: float = 110.0
 ## Nobody leaves for a shrine later than this: a save is older than the opening.
 const MARCH_UNTIL: float = 6.0
@@ -140,7 +140,7 @@ func _follow_raid() -> void:
 		if next != null:
 			unit.command_attack(next)
 			busy = true
-		elif _burns_something(unit) or unit.current_state == UnitBase.State.MOVING and unit.attack_move:
+		elif _burns_something(unit) or unit.current_state == UnitBase.State.MOVING:
 			busy = true
 		else:
 			var building: BuildingBase = _nearest(unit, _tinder(unit.global_position))
@@ -238,10 +238,11 @@ func _around(target: Vector2) -> Vector2:
 
 func ride(men: Array, target: Dictionary) -> void:
 	goal = target["position"]
-	ai._issue_attack_orders(men, goal)
-	if target["node"] is BuildingBase:
-		for unit: UnitBase in men:
+	for unit: UnitBase in men:
+		if target["node"] is BuildingBase:
 			unit.command_attack_building(target["node"])
+		else:
+			unit.command_move(goal)  # An attack-move ends behind the first scout they meet.
 
 
 func _is_beaten(ratio: float, radius: float) -> bool:
