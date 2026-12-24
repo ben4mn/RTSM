@@ -3391,6 +3391,8 @@ func _micro_damaged_units() -> void:
 			continue
 		if (_uses_compact_population_policy() or _uses_large_army_objective_policy()) and _objective_mode == ObjectiveMode.CONTEST and unit in _objective_units:
 			continue  # Urgent committed forces must not have every attack canceled by micro.
+		if _momentum.is_finishing() and unit in _attack_wave_units:
+			continue
 		if hp_ratio > HEAL_RETREAT_RATIO:
 			continue
 		if _may_keep_wounded_sacred_guard(unit):
@@ -3730,6 +3732,8 @@ func _check_attack_or_defend() -> void:
 		if _muster.enabled():
 			if _muster.is_losing():
 				_muster.retreat()
+			elif _momentum.is_finishing():
+				_momentum.send_followers(military)
 			return
 		# Check if we should retreat
 		var outmatched: bool = visible_enemy_strength > own_strength * 1.2 and visible_enemy_strength > 180.0
@@ -4439,6 +4443,10 @@ func _find_enemy_target() -> Vector2:
 
 
 func _find_enemy_target_selection() -> Dictionary:
+	if _momentum.is_finishing():
+		var town: Dictionary = _momentum.town_center()
+		if not town.is_empty():
+			return town
 	var enemies: Array = _get_visible_enemies()
 	var visible_enemy_buildings: Array = _get_visible_enemy_buildings()
 	var best_score: float = -INF

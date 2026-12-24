@@ -203,7 +203,9 @@ func _one_from_work() -> void:
 func _news() -> void:
 	var site: BuildingBase = await _new_site()
 	const TEXT := "Barracks has no builder"
-	await step(BuildOrders.DESERTED_SECONDS + 3.0)
+	await step(BuildOrders.DESERTED_SECONDS * 0.6)
+	site.build_progress = 0.0
+	await step(BuildOrders.DESERTED_SECONDS * 0.6)
 	await wait(0.5)
 	expect(TEXT not in notices(), "news about a site that has its builder")
 	site.build_progress = 0.0

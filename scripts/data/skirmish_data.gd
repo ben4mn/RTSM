@@ -45,11 +45,11 @@ const MAX_AGE: int = 3
 const AGE_NAMES: Array[String] = ["Dark Age", "Feudal Age", "Castle Age"]
 ## Round 2 E2: the main win is destroying every enemy Town Center. The Sacred
 ## Site is one way to win among others: its clock wakes at 6:00 and then asks
-## for a 4:00 hold, so the earliest Sacred win is 10:00. The clock runs only while the
+## for a 3:30 hold, so the earliest Sacred win is 9:30. The clock runs only while the
 ## owner has an armed soldier in the ring and no enemy is inside. A contested
 ## clock stops, an unguarded one drains at SACRED_DRAIN_RATE, and losing the
 ## site resets it. Control race keeps its banked 3:00 rules, awake from the first capture.
-const SACRED_VICTORY_HOLD_SECONDS: float = 240.0
+const SACRED_VICTORY_HOLD_SECONDS: float = 210.0
 const SACRED_VICTORY_WAKE_SECONDS: float = 360.0
 ## Standard only: held seconds lost per second while unguarded.
 const SACRED_DRAIN_RATE: float = 1.0
