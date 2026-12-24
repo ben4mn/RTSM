@@ -1,6 +1,6 @@
 # Sound identity audio: sources, licences and processing (2026-11)
 
-Every file under `assets/audio/identity/` is an edit of a recording released under **CC0 1.0** (public-domain dedication). Nothing here carries an attribution or share-alike obligation; the credits below are given by choice. No file was shipped whose licence could not be confirmed on its source page. The earlier Kenney palette is documented in `docs/licensed_audio_2026-10-25.md` and is unchanged.
+Every file under `assets/audio/identity/` (the spoken lines have their own section below) is an edit of a recording released under **CC0 1.0** (public-domain dedication). Nothing here carries an attribution or share-alike obligation; the credits below are given by choice. No file was shipped whose licence could not be confirmed on its source page. The earlier Kenney palette is documented in `docs/licensed_audio_2026-10-25.md` and is unchanged.
 
 **Listening quality is unverified.** The set was chosen from descriptions, titles, waveform envelopes and spectral measurements, and built and measured without anyone hearing it. Treat every track and cue as a candidate the owner can veto; removing one is a one-line change in `tools/audio/build_sound_identity.py` (effects, ambience) or `scripts/audio/music_director.gd` (playlists).
 
@@ -145,6 +145,14 @@ Processing for every effect: source decoded to mono 32 kHz; each layer cut to th
 | `trained_military_NN.wav` | 2 | event | 0.51-0.71 s | -2.8 to -2.7 | RPG Sound Pack (artisticdude); Kenney Interface Sounds 1.0 |
 | `trained_villager_NN.wav` | 2 | event | 0.35-0.51 s | -7.8 to -6.1 | RPG Sound Pack (artisticdude); Kenney Interface Sounds 1.0 |
 | `villager_hit_NN.wav` | 3 | combat | 0.25-0.34 s | -4.9 to -3.4 | 75 CC0 breaking / falling / hit sfx (rubberduck); RPG Sound Pack (artisticdude); Kenney Impact Sounds 1.0; 100 CC0 SFX (rubberduck) |
+
+## Spoken lines (2026-12)
+
+The 91 lines in `assets/audio/voices/` are not recordings. They were synthesised with **Kokoro-82M v1.0** by hexgrad, licence **Apache 2.0**, from https://huggingface.co/hexgrad/Kokoro-82M (revision `f3ff3571791e39611d31c381e3a41a3af07b4987`, `kokoro-v1_0.pth` SHA-256 `496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4`, retrieved 2026-12-24). The model is not in this repository and the game does not need it. The words, phonemes and mixes are our own.
+
+`tools/audio/build_voices.py` holds the table of lines and makes them again: `make` and `check` where the model and WhisperX are, then `install` here. `assets/audio/voices/manifest.json` has words, phonemes, voice, length, level, peak and SHA-256 of every file. It names its source without a web scheme, because `tools/verify_mobile_web_artifacts.py` allows no new addresses in the game.
+
+People are at -20 dBFS spoken level and play at -3 dB, the narrator at -19 dBFS and 0 dB; peaks are at most -3 dBFS. A speech recogniser read every line back word for word. **Nobody has judged by ear how they sound.**
 
 ## Loudness targets
 

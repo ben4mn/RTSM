@@ -79,6 +79,7 @@ var sfx_volume: float = 0.75
 var sfx_muted: bool = false
 var ui_alert_muted: bool = false
 var ui_alert_volume: float = 0.9
+var voices_enabled: bool = true
 var music_volume: float = 0.5
 var music_muted: bool = false
 var zoom_sensitivity_scale: float = 1.0
@@ -180,6 +181,7 @@ func _load_preferences() -> void:
 	sfx_volume = clampf(float(config.get_value("audio", "sfx_volume", sfx_volume)), 0.0, 1.0)
 	sfx_muted = bool(config.get_value("audio", "sfx_muted", sfx_muted))
 	ui_alert_muted = bool(config.get_value("audio", "ui_alert_muted", ui_alert_muted))
+	voices_enabled = bool(config.get_value("audio", "voices_enabled", voices_enabled))
 	ui_alert_volume = clampf(float(config.get_value("audio", "ui_alert_volume", ui_alert_volume)), 0.0, 1.0)
 	music_volume = clampf(float(config.get_value("audio", "music_volume", music_volume)), 0.0, 1.0)
 	music_muted = bool(config.get_value("audio", "music_muted", music_muted))
@@ -216,6 +218,7 @@ func save_preferences() -> bool:
 	config.set_value("audio", "sfx_muted", sfx_muted)
 	config.set_value("audio", "ui_alert_muted", ui_alert_muted)
 	config.set_value("audio", "ui_alert_volume", ui_alert_volume)
+	config.set_value("audio", "voices_enabled", voices_enabled)
 	config.set_value("audio", "music_volume", music_volume)
 	config.set_value("audio", "music_muted", music_muted)
 	config.set_value("controls", "zoom_sensitivity_scale", zoom_sensitivity_scale)
@@ -240,6 +243,7 @@ func reset_preferences() -> void:
 	sfx_muted = false
 	ui_alert_muted = false
 	ui_alert_volume = 0.9
+	voices_enabled = true
 	music_volume = 0.5
 	music_muted = false
 	camera_speed_scale = 1.0

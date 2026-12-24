@@ -116,6 +116,7 @@ func _send(job: String, quiet: bool = false, only_idle: bool = false) -> void:
 	var result: Dictionary = moves.send(job, only_idle)
 	if result.has("worker"):
 		_sent += 1
+		VoiceLines.sent(job)
 		# Undo names it. Online there is none for villagers.
 		deck.say(moves.summary(job, result["source"]) if NetworkSession.is_client() else "")
 		_strip().fly(main.get_viewport().get_canvas_transform() * (result["at"] as Vector2), job)
