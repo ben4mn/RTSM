@@ -74,7 +74,7 @@ func tick() -> bool:
 	if phase == Phase.CHARGE:
 		return _tick_charge()
 	var beaten: bool = _is_beaten()
-	if not charged and _is_behind() and _is_site_open() and ai._get_fighting_units().size() >= CHARGE_SOLDIERS:
+	if not charged and _is_behind() and _is_site_worth_all() and ai._get_fighting_units().size() >= CHARGE_SOLDIERS:
 		return _charge(true)
 	if not beaten or not may_surrender():
 		return false
@@ -121,6 +121,13 @@ func _is_behind() -> bool:
 func _is_site_open() -> bool:
 	var site: Node2D = ai._get_sacred_site()
 	return site != null and site.victory_wake_remaining() <= OPENS_SOON
+
+
+## The site is free, or the player's hold is half over. Before that the rival
+## gathers strength at home.
+func _is_site_worth_all() -> bool:
+	var site: Node2D = ai._get_sacred_site()
+	return _is_site_open() and (int(site.owning_player) != ai.enemy_id or site.victory_timer >= site.victory_hold_time * 0.5)
 
 
 func _player_fighters() -> Array:

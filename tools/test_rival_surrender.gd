@@ -175,9 +175,13 @@ func _check_site_march() -> void:
 	var clock: float = GameManager.game_time
 	GameManager.game_time = SkirmishData.SACRED_VICTORY_WAKE_SECONDS
 	reset()
+	map.sacred_site.owning_player = 0
 	wait_out(30.0)
 	var site: Node2D = map.sacred_site
-	expect(charges.size() == 1 and stand.to_site and stand.phase == stand.Phase.CHARGE, "with the clock open they march")
+	expect(charges.is_empty(), "and none while the player's hold has just begun")
+	site.victory_timer = site.victory_hold_time * 0.6
+	wait_out(3.0)
+	expect(charges.size() == 1 and stand.to_site and stand.phase == stand.Phase.CHARGE, "with the hold half over they march")
 	expect(last.all(func(unit: UnitBase) -> bool: return unit in stand.charging and unit.move_target.distance_to(site.global_position) < 200.0) and stand.charging.size() == last.size(), "every soldier to the site, and no villager")
 	var saved: Dictionary = stand.capture()
 	reset()
