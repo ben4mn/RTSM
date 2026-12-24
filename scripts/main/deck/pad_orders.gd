@@ -6,6 +6,7 @@ extends DeckHandler
 const LOOK_GUARD_MSEC := 400
 
 var look := LookRules.new()
+var _goal: String = ""
 
 
 func ready() -> void:
@@ -24,5 +25,9 @@ func handle(id: StringName, args: Dictionary) -> void:
 			look.go()
 
 
+func prepare() -> void:
+	_goal = look.goal()["kind"]
+
+
 func add_to_snapshot(snapshot: Dictionary) -> void:
-	snapshot["look"] = look.goal()["kind"]
+	snapshot["look"] = _goal

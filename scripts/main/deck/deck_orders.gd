@@ -11,6 +11,9 @@ var handlers: Dictionary[StringName, DeckHandler] = {}
 var _main: Node2D
 var _deck: ControlDeck
 var _elapsed: float = 0.0
+## How many of the steps before the next refresh are done: every handler's tick,
+## then every handler's `prepare`.
+var _steps_done: int = 0
 var _ordering: bool = false
 
 
@@ -52,7 +55,12 @@ func is_ordering() -> bool:
 
 
 func refresh() -> void:
-	_elapsed = 0.0
+	for handler: DeckHandler in handlers.values():
+		handler.prepare()
+	_show()
+
+
+func _show() -> void:
 	_deck.refresh(build_snapshot())
 
 
@@ -116,12 +124,21 @@ func say_missing(title: String, missing: Dictionary) -> void:
 
 func _process(delta: float) -> void:
 	_elapsed += delta / maxf(0.01, Engine.time_scale)
-	if _elapsed < REFRESH_SECONDS:
-		return
 	var started: int = Time.get_ticks_usec() if PerfProbe.on else 0
-	for handler: DeckHandler in handlers.values():
-		handler.tick()
-	refresh()
+	# Spread over the frames of the pause, so that no frame carries it all.
+	var all: Array[DeckHandler] = handlers.values()
+	var due: int = mini(all.size() * 2, ceili(all.size() * 2 * _elapsed / REFRESH_SECONDS))
+	while _steps_done < due:
+		var handler: DeckHandler = all[_steps_done % all.size()]
+		if _steps_done < all.size():
+			handler.tick()
+		else:
+			handler.prepare()
+		_steps_done += 1
+	if _elapsed >= REFRESH_SECONDS:
+		_elapsed = 0.0
+		_steps_done = 0
+		_show()
 	if PerfProbe.on:
 		PerfProbe.add(&"deck.refresh", started)
 
@@ -129,7 +146,7 @@ func _process(delta: float) -> void:
 ## One order from the deck: nothing happens in a pause, and the numbers follow at once.
 func carry_out(id: StringName, args: Dictionary, handler: DeckHandler) -> void:
 	# A drag that is called off is heard in every state: its marks must go.
-	if GameManager.current_state != GameManager.GameState.PLAYING and args["kind"] != &"drag_cancel":
+	if GameManager.current_state != GameManager.GameState.PLAYING and args["kind"] not in [&"drag_cancel", &"pull_cancel"]:
 		return
 	var within: bool = _ordering
 	_ordering = true

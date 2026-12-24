@@ -443,7 +443,7 @@ func _is_losing() -> bool:
 			return true
 	var health: float = 0.0
 	var full: float = 0.0
-	for unit: UnitBase in (orders.handlers[&"army"] as ArmyOrders).picker.census()["here"]:
+	for unit: UnitBase in (orders.handlers[&"army"] as ArmyOrders).who()["here"]:
 		health += unit.hp
 		full += unit.max_hp
 	return full > 0.0 and health < full * BAD_HEALTH

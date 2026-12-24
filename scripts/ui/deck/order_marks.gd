@@ -16,9 +16,11 @@ const PIN_RADIUS := 22.0
 ## The plate stands this high over the place, clear of the thumb, and stays so
 ## long after the order.
 const PLATE := Vector2(66, 28)
+const PLATE_WIDE := Vector2(104, 28)
 const PLATE_UP := 74.0
 const PLATE_SECONDS := 0.7
-const PLATE_WORDS: Dictionary[TapRules.Order, String] = {TapRules.Order.NEXT: "Next", TapRules.Order.RUN: "Run", TapRules.Order.WALK: "Go"}
+const PLATE_WORDS: Dictionary[TapRules.Order, String] = {TapRules.Order.NEXT: "Next", TapRules.Order.RUN: "Run", TapRules.Order.WALK: "Go",
+	TapRules.Order.HOME: "Run home"}
 
 var _units: Array[Node2D] = []
 var _target: Node2D
@@ -32,6 +34,9 @@ var _pulled: TapRules.Order = TapRules.Order.NONE
 var _plate: TapRules.Order = TapRules.Order.NONE
 var _plate_at: Vector2
 var _plate_left: float = 0.0
+## The same plate over a button that is pulled down, above the deck.
+var _card_plate := Control.new()
+var _card_left: float = 0.0
 
 
 func _init() -> void:
@@ -49,6 +54,10 @@ func setup(deck: Control) -> void:
 	_pin.draw.connect(func() -> void: _pin.draw_arc(Vector2.ZERO, PIN_RADIUS, 0.0, TAU, 32, MARCH, 3.0, true))
 	_pin.hide()
 	deck.add_child(_pin)
+	_card_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_card_plate.draw.connect(func() -> void: draw_plate(_card_plate, TapRules.Order.HOME, 1.0))
+	_card_plate.hide()
+	deck.add_child(_card_plate)
 
 
 ## `kind`: march, attack, inside, or "" where letting go does nothing.
@@ -85,6 +94,26 @@ func pull(order: TapRules.Order, place: Vector2) -> void:
 	_wake()
 
 
+## This button is pulled down: "Run home" stands over it until the finger lifts.
+func pull_card(button: Rect2) -> void:
+	var half: float = PLATE_WIDE.x * 0.5 + 4.0
+	_card_plate.global_position = Vector2(clampf(button.get_center().x, half, _card_plate.get_viewport_rect().size.x - half), button.position.y - PLATE_WIDE.y)
+	_card_plate.show()
+	_card_left = INF
+	_wake()
+
+
+## `gave`: it was an order, so the plate stays for a moment.
+func end_card_pull(gave: bool) -> void:
+	_card_left = PLATE_SECONDS if gave else 0.0
+	_card_plate.visible = gave
+	_wake()
+
+
+func card_plate_shown() -> bool:
+	return _card_plate.visible
+
+
 func plate_shown() -> String:
 	return PLATE_WORDS.get(_plate, "") if _pulled != TapRules.Order.NONE or _plate_left > 0.0 else ""
 
@@ -114,10 +143,13 @@ func _wake() -> void:
 func _process(delta: float) -> void:
 	_left -= delta / maxf(0.01, Engine.time_scale)
 	_plate_left -= delta / maxf(0.01, Engine.time_scale)
+	_card_left -= delta / maxf(0.01, Engine.time_scale)
+	if _card_left <= 0.0:
+		_card_plate.hide()
 	if not _aiming and _left <= 0.0:
 		_units = []
 		_target = null
-		if plate_shown() == "":
+		if plate_shown() == "" and not _card_plate.visible:
 			set_process(false)
 	queue_redraw()
 
@@ -161,19 +193,25 @@ func _draw_aim(pixel: float) -> void:
 
 func _draw_plate(pixel: float) -> void:
 	var fade: float = 1.0 if _pulled != TapRules.Order.NONE else clampf(_plate_left / PLATE_SECONDS * 2.0, 0.0, 1.0)
-	var color: Color = INSIDE if _plate == TapRules.Order.RUN else MARCH
+	draw_set_transform(to_local(_plate_at) + Vector2(0, -PLATE_UP) * pixel, 0.0, Vector2.ONE * pixel)
+	draw_plate(self, _plate, fade)
+	draw_set_transform(Vector2.ZERO)
+
+
+## Around the origin of `on`, in viewport units.
+static func draw_plate(on: CanvasItem, order: TapRules.Order, fade: float) -> void:
+	var size: Vector2 = PLATE_WIDE if order == TapRules.Order.HOME else PLATE
+	var color: Color = INSIDE if order in [TapRules.Order.RUN, TapRules.Order.HOME] else MARCH
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(KingdomTheme.INK, 0.9 * fade)
 	box.border_color = Color(color, fade)
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(8)
-	draw_set_transform(to_local(_plate_at) + Vector2(0, -PLATE_UP) * pixel, 0.0, Vector2.ONE * pixel)
-	draw_style_box(box, Rect2(-PLATE * 0.5, PLATE))
-	draw_string(DeckCard.FACE, Vector2(-PLATE.x * 0.5 + 24.0, 6.0), plate_shown(), HORIZONTAL_ALIGNMENT_CENTER, PLATE.x - 30.0, 17, Color(KingdomTheme.PARCHMENT, fade))
-	var tip: float = -1.0 if _plate == TapRules.Order.NEXT else 1.0
-	var arrow := Vector2(-PLATE.x * 0.5 + 15.0, 0.0)
-	draw_polyline(PackedVector2Array([arrow + Vector2(-5, -2.5 * tip), arrow + Vector2(0, 2.5 * tip), arrow + Vector2(5, -2.5 * tip)]), Color(color, fade), 2.5, true)
-	draw_set_transform(Vector2.ZERO)
+	on.draw_style_box(box, Rect2(-size * 0.5, size))
+	on.draw_string(DeckCard.FACE, Vector2(-size.x * 0.5 + 24.0, 6.0), PLATE_WORDS[order], HORIZONTAL_ALIGNMENT_CENTER, size.x - 30.0, 17, Color(KingdomTheme.PARCHMENT, fade))
+	var tip: float = -1.0 if order == TapRules.Order.NEXT else 1.0
+	var arrow := Vector2(-size.x * 0.5 + 15.0, 0.0)
+	on.draw_polyline(PackedVector2Array([arrow + Vector2(-5, -2.5 * tip), arrow + Vector2(0, 2.5 * tip), arrow + Vector2(5, -2.5 * tip)]), Color(color, fade), 2.5, true)
 
 
 func _target_ring(color: Color, fade: float, pixel: float) -> void:

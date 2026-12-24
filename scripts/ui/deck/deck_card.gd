@@ -11,6 +11,7 @@ extends Control
 ##   repeat       again and again while held (Hold.REPEAT), count is 1, 2, 3...
 ##   confirm      the ring filled (Hold.CONFIRM)
 ##   drag_start, drag_move, drop, drag_cancel      (draggable)
+##   pull_start, pull_cancel, pull     a short stroke down that began here (`pull`)
 signal acted(id: StringName, args: Dictionary)
 
 enum Hold { NONE, ONCE, REPEAT, CONFIRM }
@@ -60,6 +61,8 @@ var slides: bool = false
 ## A press while the card is deaf keeps it deaf this much longer, so that a
 ## burst of taps does one thing.
 var deaf_again_msec: int = 0
+## Reads the short stroke down from this button. Null where that means nothing.
+var pull: PullRules
 ## Asked before each repeat; false waits (online, until the queue has grown).
 var repeat_gate: Callable = Callable()
 
@@ -119,6 +122,7 @@ var _landed: Vector2
 var _left: bool = false
 var _spent: bool = false
 var _dragging: bool = false
+var _pulling: bool = false
 var _repeats: int = 0
 var _next_repeat: int = 0
 var _ignore_until: int = 0
@@ -178,6 +182,7 @@ func hold_time() -> int:
 func consume_press() -> void:
 	if _finger == NO_FINGER:
 		return
+	_stop_pulling()
 	_spent = true
 	_fill = 0.0
 	queue_redraw()
@@ -188,6 +193,7 @@ func cancel_press() -> void:
 		return
 	if _dragging:
 		_report(&"drag_cancel", _position)
+	_stop_pulling()
 	_end()
 
 
@@ -250,6 +256,8 @@ func _begin(finger: int, point: Vector2) -> void:
 	_next_repeat = _pressed_at + hold_time()
 	_position = get_global_transform() * point
 	_landed = _position
+	if pull != null:
+		pull.press(_landed, now)
 	set_process(hold != Hold.NONE and GameManager.hold_shortcuts_enabled)
 	queue_redraw()
 	if on_down:
@@ -259,6 +267,10 @@ func _begin(finger: int, point: Vector2) -> void:
 func _move(point: Vector2) -> void:
 	var before: Vector2 = _position
 	_position = get_global_transform() * point
+	if pull != null and not _dragging:
+		pull.move(_position, Time.get_ticks_msec())
+		if _is_pulled():
+			return
 	if _dragging:
 		if _position != before:
 			_report(&"drag_move", _position)
@@ -275,11 +287,33 @@ func _move(point: Vector2) -> void:
 			_left = true
 
 
+## Says when it begins and when it is over: too long, too slow, not straight.
+func _is_pulled() -> bool:
+	var pulled: bool = not _spent and pull.is_pull_off_button(Time.get_ticks_msec(), get_viewport_rect().size.y)
+	if not pulled:
+		_stop_pulling()
+	elif not _pulling:
+		_pulling = true
+		_left = true
+		set_process(true)
+		_report(&"pull_start", _landed)
+	return pulled
+
+
+func _stop_pulling() -> void:
+	if _pulling:
+		_pulling = false
+		_report(&"pull_cancel", _landed)
+
+
 func _lift() -> void:
 	var kind: StringName = &""
-	if _dragging:
+	if _pulling:
+		kind = &"pull"
+		_pulling = false
+	elif _dragging:
 		kind = &"drop"
-	elif not _spent and not _left and not on_down and _repeats == 0:
+	elif not _spent and not on_down and _repeats == 0 and (not _left or pull != null and pull.is_slip_on_button()):
 		kind = &"tap"
 		if hold == Hold.CONFIRM and not GameManager.hold_shortcuts_enabled:
 			if Time.get_ticks_msec() - _tapped_at <= SECOND_TAP_MSEC:
@@ -305,6 +339,12 @@ func _end() -> void:
 
 
 func _process(_delta: float) -> void:
+	if _pulling:
+		if not _is_pulled():
+			_move(get_global_transform().affine_inverse() * _position)
+		return
+	if pull != null and (not GameManager.hold_shortcuts_enabled or _position.y - _landed.y > SLIDE):
+		return  # A slow stroke down is no hold.
 	if _spent or (_left and _repeats == 0):
 		return
 	var now: int = Time.get_ticks_msec()
@@ -329,7 +369,7 @@ func _process(_delta: float) -> void:
 
 
 func _report(kind: StringName, at: Vector2, count: int = 1) -> void:
-	if kind in [&"down", &"tap", &"hold", &"repeat", &"confirm", &"drop"]:
+	if kind in [&"down", &"tap", &"hold", &"repeat", &"confirm", &"drop", &"pull"]:
 		AudioManager.play_ui("button_click")
 		HAPTICS.tap()
 	acted.emit(id, {"kind": kind, "position": at, "count": count})
