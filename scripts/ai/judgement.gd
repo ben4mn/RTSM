@@ -17,7 +17,7 @@ const CHASE: float = 70.0
 const HURT_SHARE: float = 0.5
 ## With so little left of the player's hold on the Sacred Site there is no
 ## other day.
-const LAST_CHANCE_SECONDS: float = 75.0
+const LAST_CHANCE_SECONDS: float = 110.0
 
 var ai: AIController
 

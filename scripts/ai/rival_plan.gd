@@ -14,8 +14,8 @@ const OPENINGS: Dictionary = {Id.WOLF: "feudal_pressure", Id.MASON: "two_tc_boom
 const NUMBERS: Dictionary = {
 	Id.WOLF: {
 		AIController.Difficulty.MEDIUM: {
-			"villagers_dark": 12, "villagers_feudal": 16, "villagers_castle": 4,
-			"feudal_at": 145.0, "castle_at": 390.0, "age_villagers": {2: 10, 3: 13},
+			"villagers_dark": 12, "villagers_feudal": 18, "villagers_castle": 4,
+			"feudal_at": 145.0, "castle_at": 345.0, "age_villagers": {2: 10, 3: 13},
 			"dark_barracks": 2, "dark_soldiers": 16, "soldiers": 26, "home_guard": 0,
 			"raid_from": 50.0, "raid_every": 70.0, "raid_size": [2, 3, 5],
 			"first_attack_at": 120.0, "first_wave": 6, "first_wave_most": 8, "later_wave": 9, "castle_wave": 16, "stall_seconds": 35.0,
