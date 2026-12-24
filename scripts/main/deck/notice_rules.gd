@@ -67,12 +67,10 @@ const TABLE: Array[Array] = [
 	["Boar is dangerous", To.LANE, "Boar attack", OTHER, "food"],
 	# The bell card says it.
 	["* back to work", To.LINE, "They go back to work"],
-	["Raided?", To.DROP],
 	# The ceremony, the card itself or the unit on the map shows these.
 	["* is the final age", To.DROP],
 	["Waypoint added", To.DROP],
 	["Command mode", To.DROP],
-	["Stance: ", To.DROP],
 	["Town Bell active", To.LINE, "Tap Back to work first"],
 	["Town bell", To.LINE, "Villagers run inside"],
 	["All clear", To.LINE, "They go back to work"],

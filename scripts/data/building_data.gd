@@ -224,12 +224,6 @@ static func get_building_name(building_type: int) -> String:
 	return "Unknown"
 
 
-static func can_train_units(building_type: int) -> bool:
-	if BUILDINGS.has(building_type):
-		return BUILDINGS[building_type]["can_train"].size() > 0
-	return false
-
-
 static func is_drop_off_for(building_type: int, resource: String) -> bool:
 	if BUILDINGS.has(building_type):
 		return resource in BUILDINGS[building_type]["drop_off"]

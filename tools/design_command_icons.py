@@ -53,7 +53,6 @@ ICONS = {
     "online": p("M2 7h3V4h3v3h3v10H2zM21 15h3v-3h3v3h3v11h-9z") + line("M11 12h9l4-5M8 25l4-5h9", "teal", 2.5) + p("M6 10h3v7H6zM24 19h3v7h-3z", "ink") + p("M22 4h6v6z", "teal") + p("M4 22h6v6z", "teal"),
     "settings": p("M12 2h8v5l4 2 4-2 4 7-4 3v4l-4 7-5-2h-6l-5 2-4-7v-4l-4-3 4-7 4 2 4-2z") + circle(16, 17, 7, "ink") + circle(16, 17, 4, "teal") + line("M16 15v3h3", "ink", 1.5),
     "view": p("M1 16l7-8h16l7 8-7 8H8z") + p("M5 16l5-5h12l5 5-5 5H10z", "ink") + p("M13 10h6l3 6-3 6h-6l-3-6z", "teal") + circle(16, 16, 2, "ink"),
-    "select_area": p("M3 3h9v3H6v6H3zM20 3h9v9h-3V6h-6zM3 20h3v6h6v3H3zM26 20h3v9h-9v-3h6z") + p("M12 11l11 8-6 1-3 5z", "teal"),
     "clear": p("M4 21L18 5l11 10-13 14H11z") + p("M18 5l11 10-7 7-11-10z", "teal") + line("M8 25h20", "ink", 2) + line("M20 29h8", "bone", 2),
     "more": p("M3 16l4-4 4 4-4 4zM12 16l4-4 4 4-4 4zM21 16l4-4 4 4-4 4z") + p("M14 16l2-2 2 2-2 2z", "teal"),
     "back": p("M13 4L1 16l12 12v-8h16v-8H13z") + p("M16 14h10v4H16z", "teal"),

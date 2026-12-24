@@ -44,13 +44,7 @@ enum GameState {
 	GAME_OVER
 }
 
-enum WinCondition {
-	LANDMARK_DESTRUCTION,
-	WONDER_VICTORY,
-	SURRENDER
-}
 
-const MAX_PLAYERS: int = 2
 const MAX_AGE: int = SkirmishData.MAX_AGE
 const AGE_NAMES: Array[String] = SkirmishData.AGE_NAMES
 const PREFERENCES_PATH: String = "user://preferences.cfg"
@@ -659,14 +653,6 @@ func defeat_player(player_id: int) -> void:
 		game_over.emit(alive_players[0])
 
 
-func check_landmark_victory(player_id: int) -> void:
-	## Call when a landmark is destroyed. Checks if the player has lost all landmarks.
-	if not players.has(player_id):
-		return
-	if players[player_id]["landmarks_alive"] <= 0:
-		defeat_player(player_id)
-
-
 func get_formatted_time() -> String:
 	@warning_ignore("integer_division")
 	var minutes: int = int(game_time) / 60
@@ -758,10 +744,6 @@ func apply_gather_upgrade(player_id: int, amount: float) -> void:
 	add_modifier(player_id, "gather_all", amount)
 
 
-func get_gather_bonus(player_id: int) -> float:
-	return get_modifier(player_id, "gather_all")
-
-
 func apply_villager_hp_upgrade(player_id: int, amount: int) -> void:
 	add_modifier(player_id, "villager_hp", float(amount))
 
@@ -847,7 +829,7 @@ func get_research_definition(player_id: int, research_id: String) -> Dictionary:
 	if cost.is_empty():
 		return {}
 	return {
-		"id": research_id, "name": get_age_name(target_age), "short": get_age_name(target_age).trim_suffix(" Age"),
+		"id": research_id, "name": get_age_name(target_age), "short": get_age_name(target_age),
 		"desc": "Advance to the next age",
 		"cost": cost, "time": float(TechData.AGE_UP_TIMES.get(target_age, 0.0)),
 		"building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": target_age - 1,
@@ -1115,13 +1097,6 @@ func try_start_age_up(player_id: int, plan: String = "") -> bool:
 func cancel_age_up(player_id: int) -> bool:
 	var state: Dictionary = get_age_up_state(player_id)
 	return not state.is_empty() and cancel_research(player_id, state["building"])
-
-
-func toggle_pause() -> void:
-	if current_state == GameState.PLAYING:
-		set_paused(true)
-	elif current_state == GameState.PAUSED:
-		set_paused(false)
 
 
 func set_paused(paused: bool) -> void:

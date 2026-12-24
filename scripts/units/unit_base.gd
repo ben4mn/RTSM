@@ -176,15 +176,6 @@ var _ability_anchor: Vector2 = Vector2.INF
 # --- Node references ---
 @onready var collision_shape: CollisionShape2D = $CollisionShape2D
 
-# --- Flat field-piece artwork; silhouettes carry the role at phone scale. ---
-const UNIT_SPRITES: Dictionary = {
-	UnitData.UnitType.VILLAGER: "res://assets/units/worker.svg",
-	UnitData.UnitType.INFANTRY: "res://assets/units/warrior.svg",
-	UnitData.UnitType.ARCHER: "res://assets/units/archer.svg",
-	UnitData.UnitType.CAVALRY: "res://assets/units/cavalry.svg",
-	UnitData.UnitType.SCOUT: "res://assets/units/scout.svg",
-	UnitData.UnitType.SIEGE: "res://assets/units/siege.svg",
-}
 
 # --- Sizes per unit type ---
 const UNIT_SIZES: Dictionary = {

@@ -7,7 +7,6 @@ extends Node
 ## Class-aware cues are resolved HERE from existing signals and the legacy cue
 ## names other scripts already call, so gameplay code needs no audio knowledge.
 
-const SAMPLE_RATE: int = 22050
 const WORLD_VOICES: int = 14
 const UI_VOICES: int = 6
 const RESERVED_ALERT_VOICES: int = 2
@@ -536,11 +535,6 @@ func set_sfx_enabled(enabled: bool) -> void:
 func set_ui_enabled(enabled: bool) -> void:
 	ui_enabled = enabled
 	if not enabled: _stop_pool(_ui_players)
-
-
-func set_music_enabled(enabled: bool) -> void:
-	music_enabled = enabled
-	_refresh_directors()
 
 
 func set_all_enabled(enabled: bool) -> void:

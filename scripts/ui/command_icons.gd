@@ -4,7 +4,7 @@ extends RefCounted
 
 const ICON_KEYS: PackedStringArray = [
 	"build", "army", "food", "wood", "gold", "population",
-	"pause", "resume", "view", "select_area", "clear", "more", "back",
+	"pause", "resume", "view", "clear", "more", "back",
 	"move", "attack", "stop",
 	"queue", "age_up", "info", "close",
 	"check", "undo", "rally", "sacred", "farm",

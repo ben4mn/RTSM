@@ -581,17 +581,6 @@ func _on_age_advanced_for_summary(player_id: int, new_age: int) -> void:
 		_age_reached_at[player_id][new_age] = GameManager.game_time
 
 
-func _has_player_building_started(player_id: int, building_type: int) -> bool:
-	for building in _player_buildings[player_id]:
-		if not is_instance_valid(building):
-			continue
-		if building.state == BuildingBase.State.DESTROYED:
-			continue
-		if building.building_type == building_type:
-			return true
-	return false
-
-
 # =========================================================================
 #  SACRED SITE
 # =========================================================================

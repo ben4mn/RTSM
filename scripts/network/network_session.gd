@@ -151,9 +151,6 @@ func _connect_with_request(request: Dictionary, endpoint: String) -> void:
 	if _socket.connect_to_url(endpoint) != OK:
 		_fail("Cannot connect. Check your connection and try again.")
 
-func cancel_search() -> void:
-	leave_match()
-
 func leave_match() -> void:
 	if _socket != null:
 		if _socket.get_ready_state() == WebSocketPeer.STATE_OPEN:

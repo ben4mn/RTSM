@@ -140,11 +140,6 @@ static func calculate_unit_damage(attacker: UnitBase, defender: UnitBase) -> flo
 	)
 
 
-static func calculate_damage(attacker: UnitBase, defender: UnitBase) -> float:
-	## Compatibility alias for callers that predate the explicit target name.
-	return calculate_unit_damage(attacker, defender)
-
-
 static func get_building_damage_multiplier(attacker: UnitBase) -> float:
 	var stats: Dictionary = UnitData.get_unit_stats(attacker.unit_type, attacker.player_owner)
 	return float(stats.get("bonus_vs_buildings", 1.0))

@@ -6,11 +6,6 @@ extends Node
 signal resources_changed(player_id: int, resource_type: String, new_amount: int)
 signal resources_insufficient(player_id: int, missing: Dictionary)
 
-enum ResourceType {
-	FOOD,
-	WOOD,
-	GOLD
-}
 
 const RESOURCE_NAMES: Array[String] = ["food", "wood", "gold"]
 

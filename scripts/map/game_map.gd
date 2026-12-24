@@ -1140,11 +1140,6 @@ func register_spatial_unit(unit: UnitBase) -> RefCounted:
 func get_units_near(position: Vector2, radius: float) -> Array[UnitBase]:
 	return _live_unit_index.near(position, radius)
 
-## Moves whenever any unit's sight tile, sight radius, owner, life or presence
-## in the tree changes.
-func get_unit_vision_revision() -> int:
-	return _live_unit_index.vision_revision
-
 ## As above, ignoring other owners' units crossing tiles (their sight is not
 ## `owner`'s sight).
 func get_own_unit_vision_revision(owner: int) -> int:

@@ -84,12 +84,6 @@ func _unit_revealed(unit: UnitBase) -> bool:
 	return source != null and source.texture != null and source.is_visible_in_tree() and bool(_map.call("is_entity_visible_to_player", unit, 0))
 
 
-func refresh_occlusion() -> void:
-	# Synchronous entry point for rendering-contract fixtures.
-	_begin_scan()
-	_scan_units(_pending.size())
-
-
 func _begin_scan() -> void:
 	if not is_instance_valid(_map): return
 	if DisplayServer.get_name() == "headless" and not allow_headless_fixture: return

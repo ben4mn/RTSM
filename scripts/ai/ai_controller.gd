@@ -4157,10 +4157,6 @@ func _clear_attack_wave() -> void:
 	_muster.cancel()
 
 
-func _is_base_under_attack() -> bool:
-	return not _find_defense_threats().is_empty()
-
-
 func _find_defense_threats() -> Array:
 	var anchors: Array[Vector2] = [_base_position]
 	anchors.append_array(_raid_answer.anchors())
@@ -4887,10 +4883,6 @@ func _get_fighting_units() -> Array:
 		if unit.unit_type != UnitData.UnitType.SCOUT and unit.damage > 0.0:
 			result.append(unit)
 	return result
-
-
-func _get_idle_military() -> Array:
-	return _get_idle_units_from(_get_military_units())
 
 
 func _get_idle_units_from(units: Array) -> Array:
