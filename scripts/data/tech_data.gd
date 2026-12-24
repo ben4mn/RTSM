@@ -17,7 +17,7 @@ const ICON_DIR: String = "res://assets/ui/icons/"
 ## Age-up is research `age_<target>` in a Town Center slot. Costs stay in
 ## SkirmishData.get_age_up_cost; these are the timed parts.
 const AGE_RESEARCH_PREFIX: String = "age_"
-const AGE_UP_TIMES: Dictionary = {2: 25.0, 3: 40.0}
+const AGE_UP_TIMES: Dictionary = {2: 20.0, 3: 30.0}
 ## target age -> {"count": completed buildings needed, "types": [BuildingType]}.
 ## Feel pass (2026-11-16): Feudal needs only food; Castle needs one Feudal
 ## building so the player has chosen a direction, not three chores.

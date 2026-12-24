@@ -35,9 +35,9 @@ const WORLD_SPRITE_SCALES: Dictionary = {
 # Shared carry slots preserve mixed cargo on retask; no harvest is discarded.
 const STARTING_VILLAGERS: int = 5
 const VILLAGER_BUILD_SPEED: float = 2.0
-const VILLAGER_GATHER_AMOUNT: float = 1.4  # Feel pass: fewer, stronger workers
+const VILLAGER_GATHER_AMOUNT: float = 1.8  # Fewer, stronger workers
 const WHEELBARROW_GATHER_BONUS: float = VILLAGER_GATHER_AMOUNT * 0.25
-const VILLAGER_CARRY_CAPACITY: int = 20
+const VILLAGER_CARRY_CAPACITY: int = 30
 const VILLAGER_GATHER_TICK_SECONDS: float = 0.9
 const RESOURCE_GATHER_SPEEDS: Dictionary = {"food": 1.2, "wood": 1.2, "gold": 1.0}
 
@@ -55,7 +55,7 @@ const UNITS: Dictionary = {
 		"armor": 0,
 		"speed": 60.0,
 		"cost": { "food": 50, "wood": 0, "gold": 0 },
-		"build_time": 14.0,
+		"build_time": 11.0,
 		"vision_radius": 4,
 		"attack_range": 1,
 		"pop_cost": 1,
@@ -71,7 +71,7 @@ const UNITS: Dictionary = {
 		"armor": 2,
 		"speed": 55.0,
 		"cost": { "food": 50, "wood": 20, "gold": 0 },
-		"build_time": 12.0,
+		"build_time": 10.0,
 		"attack_interval": 1.1,
 		"attack_windup": 0.16,
 		"vision_radius": 4,
@@ -88,7 +88,7 @@ const UNITS: Dictionary = {
 		"armor": 0,
 		"speed": 55.0,
 		"cost": { "food": 25, "wood": 40, "gold": 10 },
-		"build_time": 14.0,
+		"build_time": 11.0,
 		"attack_interval": 1.1,
 		"attack_windup": 0.18,
 		"projectile_speed": 300.0,
@@ -106,7 +106,7 @@ const UNITS: Dictionary = {
 		"armor": 1,
 		"speed": 95.0,
 		"cost": { "food": 65, "wood": 10, "gold": 20 },
-		"build_time": 16.0,
+		"build_time": 13.0,
 		"attack_interval": 1.05,
 		"attack_windup": 0.14,
 		"vision_radius": 5,
@@ -145,7 +145,7 @@ const UNITS: Dictionary = {
 		"armor": 3,
 		"speed": 30.0,
 		"cost": { "food": 0, "wood": 100, "gold": 150 },  # Round 2 E2: gold-heavy finishing tool
-		"build_time": 25.0,
+		"build_time": 20.0,
 		"vision_radius": 3,
 		"attack_range": 7,
 		"pop_cost": 2,

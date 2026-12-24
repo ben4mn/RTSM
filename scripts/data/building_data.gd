@@ -29,7 +29,7 @@ const BUILDINGS: Dictionary = {
 		"name": "Town Center",
 		"hp": 3500,
 		"cost": { "food": 0, "wood": 300, "gold": 100 },
-		"build_time": 60.0,
+		"build_time": 45.0,
 		# With the base 5 (GameManager), the opening five Villagers and Scout
 		# leave room for two more Villagers before the first House (cap 8).
 		"pop_provided": 5,  # Feel pass: the first House can wait until about 1:00
@@ -68,7 +68,7 @@ const BUILDINGS: Dictionary = {
 		"name": "Barracks",
 		"hp": 1500,
 		"cost": { "food": 0, "wood": 120, "gold": 0 },
-		"build_time": 20.0,
+		"build_time": 15.0,
 		"pop_provided": 0,
 		"footprint": Vector2i(3, 3),
 		"can_train": [UnitData.UnitType.INFANTRY],
@@ -80,7 +80,7 @@ const BUILDINGS: Dictionary = {
 		"name": "Archery Range",
 		"hp": 1200,
 		"cost": { "food": 0, "wood": 120, "gold": 0 },
-		"build_time": 20.0,
+		"build_time": 15.0,
 		"pop_provided": 0,
 		"footprint": Vector2i(3, 3),
 		"can_train": [UnitData.UnitType.ARCHER],
@@ -92,7 +92,7 @@ const BUILDINGS: Dictionary = {
 		"name": "Stable",
 		"hp": 1200,
 		"cost": { "food": 0, "wood": 120, "gold": 0 },
-		"build_time": 20.0,
+		"build_time": 15.0,
 		"pop_provided": 0,
 		"footprint": Vector2i(3, 3),
 		"can_train": [UnitData.UnitType.CAVALRY],
@@ -114,7 +114,7 @@ const BUILDINGS: Dictionary = {
 		# Round 2 E: a sown Farm holds this much food, then lies fallow until it
 		# is reseeded (scripts/buildings/farm_plots.gd). Horse Collar adds the
 		# `farm_food` registry amount to every later sowing.
-		"farm_food": 350,  # Feel pass: tracks the stronger worker so reseeds stay rare
+		"farm_food": 450,  # Feel pass: tracks the stronger worker so reseeds stay rare
 		"reseed_cost": { "food": 0, "wood": 40, "gold": 0 },
 		"color": Color(0.75, 0.7, 0.3),
 	},
@@ -146,7 +146,7 @@ const BUILDINGS: Dictionary = {
 		"name": "Blacksmith",
 		"hp": 1200,
 		"cost": { "food": 0, "wood": 120, "gold": 0 },
-		"build_time": 18.0,
+		"build_time": 14.0,
 		"pop_provided": 0,
 		"footprint": Vector2i(2, 2),
 		"can_train": [],

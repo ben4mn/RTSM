@@ -44,13 +44,13 @@ const REFERENCE_POPULATION_LIMIT: int = 60
 const MAX_AGE: int = 3
 const AGE_NAMES: Array[String] = ["Dark Age", "Feudal Age", "Castle Age"]
 ## Round 2 E2: the main win is destroying every enemy Town Center. The Sacred
-## Site is a late tiebreaker: its clock wakes at 12:00 and then asks for a 5:00
-## hold, so the earliest Sacred win is 17:00. The clock runs only while the
+## Site is a late tiebreaker: its clock wakes at 6:00 and then asks for a 3:00
+## hold, so the earliest Sacred win is 9:00. The clock runs only while the
 ## owner has an armed soldier in the ring and no enemy is inside; an unguarded
 ## or contested clock drains at SACRED_DRAIN_RATE, and losing the site resets
 ## it. Control race keeps its banked 3:00 rules, awake from the first capture.
-const SACRED_VICTORY_HOLD_SECONDS: float = 300.0
-const SACRED_VICTORY_WAKE_SECONDS: float = 720.0
+const SACRED_VICTORY_HOLD_SECONDS: float = 180.0
+const SACRED_VICTORY_WAKE_SECONDS: float = 360.0
 ## Standard only: held seconds lost per second while unguarded or contested.
 const SACRED_DRAIN_RATE: float = 1.0
 const NATURAL_RESOURCE_BUDGETS: Dictionary = {"food": 4000, "wood": 10000, "gold": 4000}
@@ -73,8 +73,8 @@ const DARK_AGE_WORKER_WEIGHTS: Dictionary = {"food": 0.55, "wood": 0.35, "gold":
 const FEUDAL_WORKER_WEIGHTS: Dictionary = {"food": 0.55, "wood": 0.40, "gold": 0.05}
 ## Feel pass: a smaller, sharper economy reaches each age sooner.
 const AGE_UP_COSTS: Dictionary = {
-	2: {"food": 500},
-	3: {"food": 600, "gold": 150},
+	2: {"food": 400},
+	3: {"food": 500, "gold": 200},
 }
 ## Control race is a short mode: its Feudal Age is cheaper.
 const QUICK_CONTROL_FEUDAL_COST: Dictionary = {"food": 300}
