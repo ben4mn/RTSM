@@ -38,7 +38,7 @@ func _test_sorting() -> void:
 		["Shrine full: 100 wood", NoticeRules.To.LANE, "Shrine full: 100 wood"],
 		["Town Bell active · use All clear", NoticeRules.To.LINE, "Tap Back to work first"],
 		["Need 30 more wood", NoticeRules.To.LINE, "Need 30 more wood"],
-		["Order not sent · check connection", NoticeRules.To.LINE, "Order not sent. Check connection"],
+		["Order not sent · check connection", NoticeRules.To.LINE, "Order not sent. Check connection."],
 		["Castle Age is the final age. Siege breaks bases; holding Sacred wins.", NoticeRules.To.DROP, ""],
 	]:
 		var said: Dictionary = NoticeRules.sort(row[0])
