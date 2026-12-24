@@ -12,14 +12,17 @@ const FARTHER_TILES := 2.0
 ## Nearer than this the two sides stand among each other, and where the enemies
 ## are says less and less about which way is back. Then the way home does.
 const MIXED_TILES := 2.0
+## Enemies this near to the place wait there. Nobody runs into them: they march.
+const TAKEN_TILES := 8.0
 ## Who stands within this of the middle of the fight is there. Without more than
 ## half of the picked there it is somebody else's fight, and they march.
 const AT_FIGHT_TILES := 10.0
 
 
-## One answer for all `units`. `enemies` are the visible ones who fight,
-## `buildings` may shoot. `home`: the nearest town, Vector2.INF without one.
-static func leads_away(units: Array, enemies: Array[UnitBase], buildings: Array, home: Vector2, place: Vector2) -> bool:
+## The fight `units` are in, {"center": Vector2, "against": the enemies in it}, or
+## {} when more than half of them are elsewhere. `enemies` are the visible ones
+## who fight, `buildings` may shoot.
+static func fight_of(units: Array, enemies: Array[UnitBase], buildings: Array) -> Dictionary:
 	# Measured from those in the fight: men still on their way there do not
 	# move the middle.
 	var fighting: Dictionary[Node2D, bool] = {}
@@ -29,10 +32,24 @@ static func leads_away(units: Array, enemies: Array[UnitBase], buildings: Array,
 			fighting[unit] = true
 			against[foe] = true
 	if against.is_empty():
-		return false
+		return {}
 	var center: Vector2 = middle(fighting.keys())
 	var there: int = units.filter(func(unit: UnitBase) -> bool: return FieldOrders.tiles_between(unit.global_position, center) <= AT_FIGHT_TILES).size()
-	return there * 2 > units.size() and is_away(center, middle(against.keys()), home, place)
+	return {"center": center, "against": against.keys()} if there * 2 > units.size() else {}
+
+
+## One answer for all `units`. `home`: the nearest town, Vector2.INF without one.
+static func leads_away(units: Array, enemies: Array[UnitBase], buildings: Array, home: Vector2, place: Vector2) -> bool:
+	var fight: Dictionary = fight_of(units, enemies, buildings)
+	return not fight.is_empty() and is_away(fight["center"], middle(fight["against"]), home, place) and not _is_taken(fight, enemies, place)
+
+
+## Others than those they fight now stand there. The rest of the same enemy army
+## is nearer to the soldiers than to a place behind them.
+static func _is_taken(fight: Dictionary, enemies: Array[UnitBase], place: Vector2) -> bool:
+	return enemies.any(func(enemy: UnitBase) -> bool:
+		var far: float = FieldOrders.tiles_between(enemy.global_position, place)
+		return far <= TAKEN_TILES and far < FieldOrders.tiles_between(enemy.global_position, fight["center"]) and enemy not in fight["against"])
 
 
 ## Farther from the enemies than now, and not past them or to the side.

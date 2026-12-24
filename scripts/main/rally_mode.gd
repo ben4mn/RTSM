@@ -96,13 +96,15 @@ func place_now(newborn: UnitBase = null) -> Vector2:
 	return _town_place()
 
 
-## The largest group of soldiers; those still walking to it do not count.
+## The largest group of soldiers; those still walking to it do not count, and the
+## hurt who were sent home only when there is nobody else.
 func army_group(leave_out: UnitBase = null) -> Array[UnitBase]:
 	var soldiers: Array[UnitBase] = []
+	var hurt: Array[UnitBase] = []
 	for entry: Variant in _main._player_units[0]:
 		if _main._is_live_owned_fighter(entry) and entry != leave_out and not _is_joining(entry):
-			soldiers.append(entry)
-	return largest_group(soldiers)
+			(hurt if entry.is_resting else soldiers).append(entry)
+	return largest_group(soldiers if not soldiers.is_empty() else hurt)
 
 
 static func largest_group(units: Array[UnitBase]) -> Array[UnitBase]:
@@ -152,14 +154,15 @@ func producers() -> Array[BuildingBase]:
 	return found
 
 
-## True while most of the largest group runs home without fighting.
+## True while most of the largest group runs home without fighting, because you
+## said so. Save hurt is not that.
 func is_army_running_home() -> bool:
 	var army: Array[UnitBase] = army_group()
 	var running: int = 0
 	for unit: UnitBase in army:
-		if unit.current_state == UnitBase.State.MOVING and not unit.attack_move and _is_home(unit.move_target):
+		if not unit.is_resting and unit.current_state == UnitBase.State.MOVING and not unit.attack_move and _is_home(unit.move_target):
 			running += 1
-	return running > 0 and running * 2 >= army.size()
+	return running * 2 > army.size()
 
 
 ## Called about 5 times a second while the match runs.
