@@ -34,13 +34,14 @@ const ARROW_RADIUS: float = 170.0
 ## Villagers and buildings this near to the squad are its next work.
 const HUNT_RADIUS: float = 300.0
 const HUNTERS_EACH: int = 2
-## On Hard the first party takes the short way: it is there within two minutes.
-## A party that had to turn round before it did any harm is followed by the
-## next one so soon, and that one comes from the other side.
 ## Weaker than this share of what he knows of, he keeps his men together.
 const WEAK_SHARE: float = 0.7
 const EVERYBODY_AFTER: float = 200.0
+## On Hard the first party takes the short way and does not wait for its last
+## man: it is there within two minutes.
 const STRAIGHT_UNTIL: float = 90.0
+## A party that had to turn round before it did any harm is followed by the
+## next one so soon, and that one comes from the other side.
 const AGAIN_SECONDS: float = 30.0
 
 var goal: Vector2 = Vector2(-1, -1)
@@ -113,14 +114,15 @@ func _send_raid() -> void:
 	var men: Array = ai._get_field_military([]).filter(func(unit: UnitBase) -> bool:
 		return unit.unit_type != UnitData.UnitType.SIEGE and unit not in ai._shrine.units and unit not in ai._attack_wave_units and unit.current_state in [UnitBase.State.IDLE, UnitBase.State.MOVING] and unit.hp >= unit.max_hp * FIT)
 	var target: Dictionary = choose()
-	if men.size() < size or target.is_empty():
+	var straight: bool = ai.difficulty == AIController.Difficulty.HARD and ai._game_time <= STRAIGHT_UNTIL
+	if men.size() < (size - 1 if straight else size) or target.is_empty():
 		return
 	men.sort_custom(func(a: UnitBase, b: UnitBase) -> bool: return a.speed > b.speed)
 	ai._raid_units = men.slice(0, size)
 	ai._last_raid_time = ai._game_time
 	struck = false
 	goal = target["position"]
-	way = _around(goal) if ai.difficulty != AIController.Difficulty.HARD or ai._game_time > STRAIGHT_UNTIL else Vector2.INF
+	way = Vector2.INF if straight else _around(goal)
 	if way.is_finite():
 		_ride_to_way()
 	else:

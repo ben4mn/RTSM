@@ -103,8 +103,10 @@ func _advance() -> bool:
 	if phase == Phase.CHARGE:
 		return _tick_charge()
 	var beaten: bool = _is_beaten()
+	# He gathers from the moment he is beaten, not only when the player comes.
+	var rallies: bool = beaten and not charged and (_is_struck() or ai._game_time >= EARLIEST_SECONDS - RALLY_SECONDS) and may_surrender() and _rallies()
 	if beaten and _is_struck() and may_surrender():
-		if not charged and _rallies():
+		if rallies:
 			return false
 		if ai._game_time < (EARLIEST_EASY_SECONDS if ai.difficulty == AIController.Difficulty.EASY else EARLIEST_SECONDS):
 			return false
