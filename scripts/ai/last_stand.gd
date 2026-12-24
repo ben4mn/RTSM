@@ -1,11 +1,13 @@
 extends RefCounted
 ## The end of a war that is already won: the beaten rival throws in everything
-## it has once, then raises a white flag. Both only once it is hit where it
-## hurts: in its town, or at the Sacred Site. The flag is only an offer. The war
-## goes on until the player accepts it, or until the rival has an army again.
+## it has once, villagers too, and raises a white flag when that charge is
+## broken. Both only once it is hit where it hurts: in its town, or at the Sacred
+## Site. The flag is only an offer. The war goes on until the player accepts it,
+## or until the rival has an army again. From the broken charge on its town
+## falls fast (falling_town.gd).
 ## Once the Sacred clock is open the charge goes there unless its town is under
-## attack, and it comes earlier, while the rival is only behind: holding the site
-## is its way back into the match. Easy raises the flag without a charge.
+## attack. Before that, while the rival is only behind, its soldiers march to the
+## site once: holding it is its way back into the match.
 
 enum Phase { FIGHTING, CHARGE, FLAG }
 
@@ -16,9 +18,9 @@ const OUTNUMBERED_BY: int = 8
 const OUTNUMBERED_SECONDS: float = 25.0
 const PLAYER_KILLS: int = 10
 ## Nobody gives up earlier: a rush that failed is not yet a lost war, and the
-## Mason has few soldiers until then because it builds. By now the Sacred clock
-## is about to open, and the last charge can go there.
-const EARLIEST_SECONDS: float = SkirmishData.SACRED_VICTORY_WAKE_SECONDS - OPENS_SOON
+## Mason has few soldiers until then because it builds.
+const EARLIEST_SECONDS: float = 330.0
+const EARLIEST_EASY_SECONDS: float = 360.0
 ## A rival without any soldier needs fewer lost fights.
 const NONE_SECONDS: float = 20.0
 const NONE_KILLS: int = 5
@@ -31,7 +33,11 @@ const FEW_FIGHTERS: int = 2
 const TOWN_SOLDIERS: int = 3
 const TOWN_RADIUS: float = 560.0
 const TOWN_HP_SHARE: float = 0.5
-const CHARGE_SECONDS: float = 40.0
+const CHARGE_SECONDS: float = 60.0
+## The charge is broken when no more than this share of it is left.
+const BROKEN_SHARE: float = 0.25
+## Villagers join until so many come, however few soldiers are left.
+const MOB: Dictionary = {AIController.Difficulty.EASY: 6, AIController.Difficulty.MEDIUM: 10, AIController.Difficulty.HARD: 10}
 ## Behind, but not beaten: after lost fights, and only with the clock open or
 ## about to open, everything marches to the Sacred Site.
 const BEHIND_RATIO: float = 1.6
@@ -41,9 +47,9 @@ const OPENS_SOON: float = 30.0
 ## They have this long to take the site. While it is theirs they stay.
 const MARCH_SECONDS: float = 100.0
 const RING: float = 100.0
-## Three stragglers are no charge. Then the flag goes up at once.
-const CHARGE_SOLDIERS: int = 4
-## Villagers join the charge when the player's soldiers are this near, and
+## Three stragglers are no march.
+const MARCH_SOLDIERS: int = 4
+## More villagers join when the player's soldiers are this near, but
 ## this many stay at work: the war may go on.
 const VILLAGER_CHARGE_RADIUS: float = 700.0
 const VILLAGERS_KEPT: int = 4
@@ -59,20 +65,29 @@ var none_since: float = INF
 var behind_since: float = INF
 var charge_until: float = 0.0
 var charging: Array = []
-## There is only one last charge in a match.
+var charge_size: int = 0
+## There is only one last charge in a match, and one march to the site before it.
 var charged: bool = false
+var marched: bool = false
 ## The charge goes to the Sacred Site.
 var to_site: bool = false
 
 
 func _init(controller: AIController) -> void:
 	ai = controller
+	FallingTown.reset()
 
 
-## Once per decision. True while the last charge has every soldier.
+## Once per decision. True while the charge or the march has every soldier.
 func tick() -> bool:
 	if main == null:
 		return false
+	var busy: bool = _advance()
+	FallingTown.set_falling(ai.player_id, charged and phase != Phase.CHARGE and (phase == Phase.FLAG or ai._get_fighting_units().is_empty()))
+	return busy
+
+
+func _advance() -> bool:
 	if phase == Phase.FLAG:
 		if _has_recovered():
 			phase = Phase.FIGHTING
@@ -82,14 +97,15 @@ func tick() -> bool:
 	if phase == Phase.CHARGE:
 		return _tick_charge()
 	var beaten: bool = _is_beaten()
-	if not charged and _is_behind() and _is_site_worth_all() and ai._get_fighting_units().size() >= CHARGE_SOLDIERS:
-		return _charge(true)
-	if not beaten or not _is_struck() or not may_surrender():
-		return false
-	if charged or ai.difficulty == AIController.Difficulty.EASY:
+	if beaten and _is_struck() and may_surrender():
+		if not charged:
+			return _charge(_is_site_open() and not _is_town_attacked())
 		phase = Phase.FLAG
 		return false
-	return _charge(_is_site_open() and not _is_town_attacked())
+	if not charged and not marched and _is_behind() and _is_site_worth_all() and ai._get_fighting_units().size() >= MARCH_SOLDIERS:
+		marched = true
+		return _charge(true, true)
+	return false
 
 
 ## The offer stands now. It is taken back while the player is in danger, and
@@ -112,7 +128,7 @@ func _is_beaten() -> bool:
 	var outnumbered: bool = theirs - own >= OUTNUMBERED_BY
 	none_since = minf(none_since, now) if own == 0 and outnumbered else INF
 	outnumbered_since = minf(outnumbered_since, now) if outnumbered and theirs >= own * OUTNUMBERED_RATIO else INF
-	if now < EARLIEST_SECONDS:
+	if now < (EARLIEST_EASY_SECONDS if ai.difficulty == AIController.Difficulty.EASY else EARLIEST_SECONDS):
 		return false
 	var kills: int = int(main._stats[ai.enemy_id].units_killed)
 	return (now - none_since >= NONE_SECONDS and kills >= NONE_KILLS) or (now - outnumbered_since >= OUTNUMBERED_SECONDS and kills >= PLAYER_KILLS)
@@ -180,30 +196,41 @@ func _player_in_danger() -> bool:
 	return not stands
 
 
-func _charge(at_site: bool) -> bool:
+## `march`: only the soldiers go, and the last charge is still to come.
+func _charge(at_site: bool, march: bool = false) -> bool:
 	to_site = at_site
-	var goal: Vector2 = _charge_goal()
-	charging = ai._get_fighting_units()
-	if charging.size() < CHARGE_SOLDIERS:
-		charging.clear()
-		phase = Phase.FLAG
-		return false
-	var hands: Array = ai._get_villagers()
-	hands.sort_custom(func(a: UnitBase, b: UnitBase) -> bool: return a.global_position.distance_squared_to(goal) < b.global_position.distance_squared_to(goal))
-	if not to_site:
-		charging.append_array(hands.slice(0, maxi(0, hands.size() - VILLAGERS_KEPT)).filter(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(goal) <= VILLAGER_CHARGE_RADIUS))
 	ai._clear_attack_wave()
 	ai._release_objective_units()
 	ai._raid_units.clear()
 	ai._shrine.units.clear()
 	ai._healing_ids.clear()
 	ai._raid_answer.militia.clear()
+	if not march:
+		charged = true
+		# Nobody stays under the bell.
+		for town: BuildingBase in ai._get_buildings_of_type(BuildingData.BuildingType.TOWN_CENTER) + ai._get_buildings_of_type(BuildingData.BuildingType.WATCH_TOWER):
+			Garrison.release(town)
+			Garrison.eject_all(town)
+	charging = ai._get_fighting_units()
+	if not march:
+		charging.append_array(_hands(_charge_goal()))
 	phase = Phase.CHARGE
-	charged = true
+	charge_size = charging.size()
 	charge_until = ai._game_time + (MARCH_SECONDS if to_site else CHARGE_SECONDS)
-	_send(charging, goal)
+	_send(charging, _charge_goal())
 	ai.ai_last_charge.emit()
 	return true
+
+
+## The villagers who join.
+func _hands(goal: Vector2) -> Array:
+	var hands: Array = ai._get_villagers()
+	hands.sort_custom(func(a: UnitBase, b: UnitBase) -> bool: return a.global_position.distance_squared_to(goal) < b.global_position.distance_squared_to(goal))
+	var near: int = 0
+	if not to_site and ai.difficulty != AIController.Difficulty.EASY:
+		near = hands.filter(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(goal) <= VILLAGER_CHARGE_RADIUS).size()
+	var missing: int = int(MOB[ai.difficulty]) - ai._get_fighting_units().size()
+	return hands.slice(0, maxi(mini(near, hands.size() - VILLAGERS_KEPT), maxi(0, missing)))
 
 
 func _tick_charge() -> bool:
@@ -213,9 +240,8 @@ func _tick_charge() -> bool:
 			if unit is Villager:
 				unit.command_stop()  # Back to work.
 		charging.clear()
-		# After the march the war may be open again. After a charge at home the
-		# player may have fled, and then the flag waits for him.
-		phase = Phase.FLAG if not to_site and _is_struck() else Phase.FIGHTING
+		# The player may have fled, and then the flag waits for him.
+		phase = Phase.FLAG if charged and _is_struck() and not _has_recovered() else Phase.FIGHTING
 		return false
 	# Whoever finished training meanwhile joins, and nobody stands around.
 	for unit: UnitBase in ai._get_fighting_units():
@@ -231,11 +257,11 @@ func _tick_charge() -> bool:
 
 func _is_charge_over() -> bool:
 	if not to_site:
-		return ai._game_time >= charge_until
+		return ai._game_time >= charge_until or charging.size() <= charge_size * BROKEN_SHARE
 	if ai._get_fighting_units().size() >= _player_fighters().size():
 		return true
 	# Fresh men who trickle in one by one do not keep a broken march alive.
-	return (ai._game_time >= charge_until or charging.size() < CHARGE_SOLDIERS) and int(ai._get_sacred_site().owning_player) != ai.player_id
+	return (ai._game_time >= charge_until or charging.size() < MARCH_SOLDIERS) and int(ai._get_sacred_site().owning_player) != ai.player_id
 
 
 func _send(units: Array, goal: Vector2) -> void:
@@ -248,6 +274,8 @@ func _send(units: Array, goal: Vector2) -> void:
 					nearest = foe
 			if nearest != null:
 				unit.command_attack(nearest)
+			else:
+				unit.command_attack_move(goal)
 		else:
 			unit.command_attack_move(goal)
 
@@ -265,7 +293,7 @@ func _charge_goal() -> Vector2:
 
 
 func capture() -> Dictionary:
-	return {"phase": phase, "outnumbered_since": outnumbered_since, "none_since": none_since, "charge_until": charge_until, "charged": charged, "to_site": to_site, "charging": charging.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))}
+	return {"phase": phase, "outnumbered_since": outnumbered_since, "none_since": none_since, "charge_until": charge_until, "charged": charged, "marched": marched, "charge_size": charge_size, "to_site": to_site, "charging": charging.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))}
 
 
 func restore(saved: Dictionary) -> void:
@@ -274,5 +302,7 @@ func restore(saved: Dictionary) -> void:
 	none_since = float(saved.get("none_since", INF))
 	charge_until = float(saved.get("charge_until", 0.0))
 	charged = bool(saved.get("charged", phase != Phase.FIGHTING))
+	marched = bool(saved.get("marched", false))
+	charge_size = int(saved.get("charge_size", 0))
 	to_site = bool(saved.get("to_site", false))
 	charging = (saved.get("charging", []) as Array).filter(func(unit: Variant) -> bool: return is_instance_valid(unit))

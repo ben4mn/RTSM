@@ -31,7 +31,7 @@ static func install(for_main: Node) -> void:
 
 
 static func is_burning(building: BuildingBase) -> bool:
-	return building.state == BuildingBase.State.ACTIVE and building.hp > 0 and building.hp < building.max_hp * BURNS_BELOW
+	return building.state == BuildingBase.State.ACTIVE and building.hp > 0 and building.hp < building.max_hp * (FallingTown.BURNS_BELOW if FallingTown.is_falling(building) else BURNS_BELOW)
 
 
 func _process(delta: float) -> void:
@@ -52,13 +52,14 @@ func _look_after(building: BuildingBase) -> void:
 		_called.erase(id)
 		_told.erase(id)
 		return
-	if Garrison.is_being_repaired(building):
+	var falls: bool = FallingTown.is_falling(building)
+	if not falls and Garrison.is_being_repaired(building):
 		return
 	var safe: bool = not Garrison._armed_enemy_near(building, ENEMY_TILES)
 	if not NetworkSession.is_client():
-		if safe and not _called.has(id) and _send_crew(building):
+		if safe and not falls and not _called.has(id) and _send_crew(building):
 			_called[id] = true
-		building.burn(maxi(1, roundi(building.max_hp * LOSS_PER_SECOND * TICK_SECONDS)))
+		building.burn(maxi(1, roundi(building.max_hp * (FallingTown.BURN_PER_SECOND if falls else LOSS_PER_SECOND) * TICK_SECONDS)))
 		if building.state == BuildingBase.State.DESTROYED:
 			RaidLoot.building_burned(building)
 	if safe and building.player_owner == 0 and not NetworkSession.server_mode and not _called.has(id) and not _told.has(id) and Garrison.needs_repair(building):

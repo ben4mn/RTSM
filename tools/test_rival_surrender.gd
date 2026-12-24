@@ -40,6 +40,7 @@ func reset() -> void:
 	stand.to_site = false
 	stand.charging.clear()
 	stand.charged = false
+	stand.marched = false
 
 
 ## In the rival's town: only there he gives up.
@@ -126,10 +127,14 @@ func _check_charge_and_flag() -> void:
 	ai._game_time += 1.5
 	expect(stand.tick() and stand.phase == stand.Phase.CHARGE and charges.size() == 1, "twelve against four for half a minute is: it makes its last charge")
 	expect(last.all(func(unit: UnitBase) -> bool: return unit in stand.charging), "with every soldier")
-	expect(stand.charging.size() > last.size() and stand.charging.size() <= last.size() + villagers - stand.VILLAGERS_KEPT, "and villagers, but not all of them")
+	expect(stand.charging.size() > last.size() and stand.charging.size() == last.size() + mini(villagers, stand.MOB[ai.difficulty] - last.size()), "and villagers until ten come")
 	expect(not stand.is_offered(), "the flag waits for the end of the charge")
 	await drive(ai._check_attack_or_defend, func() -> bool: return stand.phase == stand.Phase.FLAG, 60.0)
 	expect(stand.phase == stand.Phase.FLAG and stand.is_offered(), "then the white flag goes up")
+	# From now on his town falls fast. Here it has to stand for the rest of the test.
+	for soldier: UnitBase in soldiers:
+		soldier.process_mode = Node.PROCESS_MODE_DISABLED
+	home.hp = home.max_hp
 	await step(1.0)
 	var accept: DeckCard = card(&"field:accept")
 	expect(accept.is_visible_in_tree() and home.has_node("SurrenderFlag"), "the offer and the flag are seen")
@@ -186,16 +191,42 @@ func _check_recovery() -> void:
 	expect(stand.phase == stand.Phase.FLAG and charges.size() == before, "beaten again, it raises the flag without a second charge")
 
 
-## Three men are no charge, so none is announced.
+## However few soldiers are left, a last charge comes: villagers fill it up. Only
+## then the flag, and from then on his town falls fast.
 func _check_stragglers() -> void:
+	for level: int in [AIController.Difficulty.MEDIUM, AIController.Difficulty.EASY]:
+		reset()
+		charges.clear()
+		await clear_soldiers()
+		ai.difficulty = level as AIController.Difficulty
+		var men: Array[UnitBase] = besiege(12)
+		main._stats[0].units_killed = 20
+		while ai._get_villagers().size() < 12:
+			spawn_at(UnitData.UnitType.VILLAGER, 1, free_tile(map.world_to_tile(home.global_position) + Vector2i(6, 6), ai._get_villagers().size()))
+			await step(0.1)
+		stand.tick()
+		var whole: int = home.hp
+		Combat.deal_damage_to_building(men[0], home)
+		var usual: int = whole - home.hp
+		wait_out(33.0)
+		expect(stand.phase == stand.Phase.CHARGE and charges.size() == 1, "level %d: without a soldier he does not make a last charge" % level)
+		expect(stand.charging.size() == int(stand.MOB[level]), "level %d: %d come" % [level, stand.charging.size()])
+		expect(not stand.is_offered() and not FallingTown.is_falling(home), "the flag waits until the charge is broken")
+		for unit: UnitBase in stand.charging.duplicate():
+			kill(unit)
+		await step(0.5)
+		wait_out(1.5)
+		expect(stand.phase == stand.Phase.FLAG and stand.is_offered(), "level %d: broken, it raises the flag" % level)
+		whole = home.hp
+		Combat.deal_damage_to_building(men[0], home)
+		expect(whole - home.hp >= usual * 2, "his walls hold as if somebody defended them: %d, before %d" % [whole - home.hp, usual])
+		home.hp = int(home.max_hp * 0.6)
+		expect(BuildingFire.is_burning(home), "a hurt Town Center of a beaten rival does not burn")
+		home.hp = home.max_hp
+	ai.difficulty = AIController.Difficulty.MEDIUM
 	reset()
-	charges.clear()
-	await clear_soldiers()
-	besiege(12)
-	rival_units([INF_, INF_, INF_])
-	main._stats[0].units_killed = 20
-	wait_out(33.0)
-	expect(stand.phase == stand.Phase.FLAG and charges.is_empty() and stand.charging.is_empty(), "with three soldiers left the flag goes up without a charge")
+	stand.tick()
+	expect(not FallingTown.is_falling(home), "a rival who is back in the war has weak walls")
 
 
 ## Behind, but not beaten: with the Sacred clock open everything goes there.
@@ -239,7 +270,7 @@ func _check_site_march() -> void:
 	expect(stand.phase == stand.Phase.FIGHTING, "beaten after the march, but nobody is at the site or in their town")
 	site.owning_player = 0
 	wait_out(1.5)
-	expect(stand.phase == stand.Phase.FLAG and charges.size() == 1, "once the player's clock runs the flag is next")
+	expect(stand.phase == stand.Phase.CHARGE and stand.charged and charges.size() == 2, "once the player's clock runs the last charge is next: the march was not yet it")
 	# Beaten outright: to the site as well, but not while its own town is attacked.
 	for in_town: bool in [false, true]:
 		reset()
@@ -268,7 +299,11 @@ func _check_easy() -> void:
 	expect(stand.phase == stand.Phase.FIGHTING, "a rival that never fought does not surrender")
 	main._stats[0].units_killed = 5
 	wait_out(1.5)
-	expect(stand.phase == stand.Phase.FLAG and charges.is_empty(), "Easy without soldiers raises the flag and does not charge")
+	expect(stand.phase == stand.Phase.CHARGE and charges.size() == 1, "Easy without soldiers makes its last charge too")
+	for unit: UnitBase in stand.charging.duplicate():
+		kill(unit)
+	await step(0.5)
+	wait_out(1.5)
 	ai.difficulty = AIController.Difficulty.MEDIUM
 
 
