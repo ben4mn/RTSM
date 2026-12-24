@@ -2,13 +2,13 @@ class_name Marching
 extends RefCounted
 ## Through empty land soldiers march faster than they walk. The moment an enemy
 ## who fights is in sight of one of them, the whole group walks: fights are
-## fought at `UnitBase.speed`.
+## fought at `UnitBase.speed`. Siege keeps up with men on foot until then.
 
 const PACE: Dictionary = {
 	UnitData.UnitType.INFANTRY: 1.4,
 	UnitData.UnitType.ARCHER: 1.4,
 	UnitData.UnitType.CAVALRY: 1.2,
-	UnitData.UnitType.SIEGE: 1.2,
+	UnitData.UnitType.SIEGE: 1.83,
 }
 ## In sight: seen by his side and this near to him, in tiles on the ground.
 const SIGHT_TILES: float = 8.0

@@ -64,7 +64,7 @@ const BUILDINGS: Dictionary = {
 	},
 	BuildingType.BARRACKS: {
 		"name": "Barracks",
-		"hp": 1000,
+		"hp": 700,
 		"cost": { "food": 0, "wood": 100, "gold": 0 },
 		"build_time": 15.0,
 		"pop_provided": 0,
@@ -76,7 +76,7 @@ const BUILDINGS: Dictionary = {
 	},
 	BuildingType.ARCHERY_RANGE: {
 		"name": "Archery Range",
-		"hp": 850,
+		"hp": 600,
 		"cost": { "food": 0, "wood": 100, "gold": 0 },
 		"build_time": 15.0,
 		"pop_provided": 0,
@@ -88,7 +88,7 @@ const BUILDINGS: Dictionary = {
 	},
 	BuildingType.STABLE: {
 		"name": "Stable",
-		"hp": 850,
+		"hp": 600,
 		"cost": { "food": 0, "wood": 100, "gold": 0 },
 		"build_time": 15.0,
 		"pop_provided": 0,
@@ -126,7 +126,7 @@ const BUILDINGS: Dictionary = {
 	},
 	BuildingType.SIEGE_WORKSHOP: {
 		"name": "Siege Workshop",
-		"hp": 1000,
+		"hp": 700,
 		"cost": { "food": 0, "wood": 150, "gold": 100 },
 		"build_time": 28.0,
 		"pop_provided": 0,
@@ -138,7 +138,7 @@ const BUILDINGS: Dictionary = {
 	},
 	BuildingType.BLACKSMITH: {
 		"name": "Blacksmith",
-		"hp": 850,
+		"hp": 600,
 		"cost": { "food": 0, "wood": 100, "gold": 0 },
 		"build_time": 14.0,
 		"pop_provided": 0,
