@@ -102,6 +102,7 @@ func run_cases() -> void:
 		if guide._text != GuidedStart.GOAL:
 			break
 		expect(guide._read < 1.0 or main.deck_orders.is_in_view(map.sacred_site.global_position), "the Site is spoken of and not shown")
+	await wait(0.4)
 	_says(GuidedStart.LAST_WORD, &"")
 	expect(main.deck_orders.is_in_view(map.sacred_site.global_position) and guide.beacon.visible, "the Site is where he is sent")
 	expect(card(LessonPlate.BUTTON).caption == "OK", "the last word can be closed")
