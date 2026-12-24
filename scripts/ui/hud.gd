@@ -715,13 +715,9 @@ func _sacred_notice_text(status: Dictionary) -> String:
 func _refresh_sacred_notice(status: Dictionary) -> void:
 	if _sacred_notice_format.is_empty():
 		return
-	var previous := _sacred_notice_text(_sacred_site_status)
 	if status.get("phase") != _sacred_site_status.get("phase") or status.get("owner") != _sacred_site_status.get("owner") \
 			or status.get("match_mode") != _sacred_site_status.get("match_mode") or float(status.get("remaining", 0.0)) <= 0.0:
-		dismiss_notification(previous)
-		_sacred_notice_format = ""
-		return
-	if _sacred_notice_text(status) != previous:
+		dismiss_notification(_sacred_notice_text(_sacred_site_status))
 		_sacred_notice_format = ""
 
 

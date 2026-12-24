@@ -23,6 +23,7 @@ func run_cases() -> void:
 	await _test_send()
 	_test_ring()
 	_test_clock()
+	await _test_news()
 	_test_wake()
 	_test_control()
 	_test_chip_size()
@@ -147,6 +148,48 @@ func _test_clock() -> void:
 		expect(card(&"field:sacred").look == (DeckCard.Look.GOLD if owner == 0 else DeckCard.Look.ALARM), "the last minute of %d looks like any other" % owner)
 		_pass(59.5)
 		_says("Yours" if owner == 0 else "Theirs", "0:01")
+
+
+## News about the site is gone the moment it is no longer true.
+func _test_news() -> void:
+	_site.victory_wake_time = 0.0
+	_site.victory_timer = 0.0
+	_site.owning_player = -1
+	_site.state = _site.SiteState.NEUTRAL
+	_site.capture_progress = 0.0
+	main.deck_orders.handlers[&"field"].tick()  # It has heard that the site is awake.
+	(main.deck_orders.handlers[&"field"] as FieldOrders).notices = NoticeRules.new()
+	_stand(true, false)
+	_pass(0.2)
+	_pass(30.0)
+	expect(await _told("You hold the Sacred Site"), "nobody says that you took it: %s" % [notices()])
+	_pass(3.0)  # The clock moves on under the news.
+	_stand(true, true)
+	_pass(0.5)
+	expect(await _told("", "hold"), "you hold it, says the row, while they fight for it: %s" % [notices()])
+	_stand(false, true)
+	_pass(0.5)
+	_pass(30.0)
+	_pass(30.0)
+	expect(await _told("They hold the Sacred Site", "You"), "nobody says that they took it: %s" % [notices()])
+	_pass(240.5)
+	_pass(1.0)
+	expect(await _told("They win in a minute", "They hold"), "nobody warns of the last minute: %s" % [notices()])
+	_stand(true, true)
+	_pass(0.5)
+	expect(await _told("", "win"), "the warning outlives the clock: %s" % [notices()])
+
+
+## Waits a moment until the row shows `text` and nothing with `gone` in it.
+func _told(text: String, gone: String = "-") -> bool:
+	for turn: int in 20:
+		main.deck_orders.handlers[&"field"].tick()
+		main.deck_orders.refresh()
+		await wait(0.1)
+		var row: Array[String] = notices()
+		if (text.is_empty() or text in row) and not row.any(func(one: String) -> bool: return gone in one):
+			return true
+	return false
 
 
 ## Before it wakes nobody wins by it, whoever stands there.
