@@ -15,6 +15,7 @@ func run_cases() -> void:
 	for worker: Villager in own_villagers():
 		worker.command_stop()
 	await _warrior_waits()
+	await _undo_keeps_its_place()
 	await _several_wait_in_order()
 	await _barracks_waits()
 	await _a_hold_does_not_wait()
@@ -83,6 +84,29 @@ func _warrior_waits() -> void:
 	await wait(0.5)
 	expect(_queue(barracks) == 1, "one tap became an automatic purchase")
 	main._on_cancel_queue_requested(barracks, 0)
+	deck.undo.clear()
+
+
+## What was tapped before is bought behind what was done since: Undo goes on
+## taking back what it says.
+func _undo_keeps_its_place() -> void:
+	var barracks: BuildingBase = _own(B.BARRACKS)[0]
+	_bank(30, 100, 0)
+	await _open(&"train")
+	tap(&"train:infantry")
+	deck.close_bar()
+	deck.undo.push("House", 20.0, func() -> void: pass)
+	_bank(130, 100, 0)
+	await wait(0.5)
+	expect(_queue(barracks) == 1 and undo_label() == "House", "a purchase takes the place of House on Undo: %s" % undo_label())
+	await wait(0.3)
+	tap(&"undo:last")
+	await wait(0.3)
+	expect(_queue(barracks) == 1 and undo_label() == "Warrior", "behind House waits %s" % undo_label())
+	await wait(0.6)
+	tap(&"undo:last")
+	await wait(0.3)
+	expect(_queue(barracks) == 0, "the Warrior bought late cannot be undone")
 	deck.undo.clear()
 
 

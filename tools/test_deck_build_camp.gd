@@ -200,8 +200,15 @@ func _over_a_save() -> void:
 	await _setup()
 	expect(not _orders._walk.is_empty() and (_orders._walk["crew"] as Array).size() == crew, "the waiting Camp was lost: %s" % _orders._walk)
 	expect(deck.undo.size() == 1, "it cannot be undone any more")
+	# What the player does meanwhile stays on Undo and in the line.
+	deck.undo.push("House", 200.0, func() -> void: pass)
+	map.selection_mgr.select_single(spawn(UnitData.UnitType.INFANTRY, 0, Vector2i(5, 3)))
+	deck.say("12 march there.", 200.0)
 	var built: bool = await step_until(func() -> bool: return _camps().size() == camps + 1, 100.0)
 	expect(built and _orders._walk.is_empty(), "the crew arrived and built nothing: %s" % deck.line_shown())
+	expect(deck.undo.newest_label() == "House" and deck.undo.size() == 2, "the Camp takes the place of House on Undo: %s of %d" % [deck.undo.newest_label(), deck.undo.size()])
+	expect(deck.line_shown() == "12 march there.", "the crew speaks over an order: %s" % deck.line_shown())
+	map.selection_mgr.deselect_all()
 	if built:
 		var finished: bool = await step_until(func() -> bool: return _camps().back().state == BuildingBase.State.ACTIVE, 60.0)
 		expect(finished, "nobody finished the Camp")

@@ -1605,15 +1605,21 @@ func _try_auto_attack() -> void:
 	# rejects hidden targets. Stand ground retains its bounded engagement.
 	var search_radius: float = attack_range + 16.0 if stance == Stance.STAND_GROUND else maxf(vision_radius, attack_range + 8.0)
 	search_radius = _get_auto_unit_acquisition_radius(search_radius)
-	# Who has a next order fights people on the way, not walls. Neither does
-	# who ran here.
-	var building_radius: float = 0.0 if NextOrders.waits(self) or _ran_here else maxf(search_radius * 0.5, attack_range + WALL_REACH)
+	# On a march, or with a next order, a person's soldiers fight people and walk
+	# past walls. Neither does who ran here look for one.
+	var passes_walls: bool = NextOrders.waits(self) or _ran_here or (attack_move and UnitBattleSense.keeps_post(self))
+	var building_radius: float = 0.0 if passes_walls else maxf(search_radius * 0.5, attack_range + WALL_REACH)
 	var buildings_first: bool = bool(UnitData.UNITS.get(unit_type, {}).get("auto_target_buildings_first", false))
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	var target: Node2D = UnitAutoTargeting.find_target(self, search_radius, building_radius, buildings_first, _who_to_follow())
 	if PerfProbe.on: PerfProbe.add(&"unit.state.autotarget", _pp)
+	var aimed: BuildingBase = UnitBattleSense.aimed_at(self, search_radius) if not target is UnitBase else null
 	if target is UnitBase:
 		command_attack(target as UnitBase, false, false)
+	elif aimed != null:
+		_preserve_order_intent = true
+		command_attack_building(aimed)
+		_preserve_order_intent = false
 	elif target is BuildingBase:
 		_take_down(target as BuildingBase)
 	elif current_state != State.MOVING and not attack_move:

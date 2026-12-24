@@ -63,6 +63,8 @@ var _right_mouse_max_displacement := 0.0
 ## Set only while `move_command` is emitted for a touch: "attack" sends
 ## soldiers to march and fight, "" is a plain walk.
 var ground_tap_order: String = ""
+## While `order_given` runs: the enemy building out of sight that was meant, or "".
+var seen_name: String = ""
 
 ## Visual drag-box rectangle.
 var _drag_rect: Rect2 = Rect2()
@@ -619,11 +621,13 @@ func _carry_out_from_start(order: TapRules.Order) -> void:
 	_playtest_pointer_source = "touch"
 	_take_back_pan()
 	var node: Node2D = null
+	var seen: Dictionary = {}
 	if order == TapRules.Order.NEXT and picked_kind() == TapRules.Picked.SOLDIERS:
 		var found: Dictionary = _find_under(_pressed_world, true, TapRules.Picked.SOLDIERS, _node_pressed_on())
+		seen = found.get("seen", {})
 		if found["under"] in [TapRules.Under.ENEMY, TapRules.Under.SITE]:
 			node = found["node"]
-	_carry_out(order, node, _world_to_screen(_pressed_world))
+	_carry_out(order, node, _world_to_screen(_pressed_world), seen)
 	get_viewport().set_input_as_handled()
 
 
@@ -736,8 +740,9 @@ func _handle_tap(screen_pos: Vector2, is_touch_input: bool, pressed_unit: Node2D
 	else:
 		var picked: TapRules.Picked = picked_kind()
 		var found: Dictionary = _find_under(world_pos, is_touch_input, picked, pressed_unit)
+		var seen: Dictionary = found.get("seen", {})
 		var place: Vector2 = found["node"].global_position if found["node"] != null else world_pos
-		_carry_out(TapRules.order(picked, found["under"], _leads_away(picked, place)), found["node"], screen_pos)
+		_carry_out(TapRules.order(picked, found["under"], seen.is_empty() and _leads_away(picked, place)), found["node"], screen_pos, seen)
 	if is_touch_input:
 		get_viewport().set_input_as_handled()
 
@@ -778,7 +783,8 @@ func is_picked_in_view() -> bool:
 		return screen.has_point(_world_to_screen(feet)) or screen.has_point(_world_to_screen(feet + ArmyPicker.BODY)))
 
 
-## {"under": TapRules.Under, "node": what was touched, or null for the ground}.
+## {"under": TapRules.Under, "node": what was touched, or null for the ground,
+## "seen": see building_seen_at, for soldiers}.
 func _find_under(world_pos: Vector2, touch: bool, picked: TapRules.Picked, pressed_unit: Node2D) -> Dictionary:
 	var pressed: Node2D = pressed_unit if _is_current_selection_entry(pressed_unit) else null
 	if picked == TapRules.Picked.SOLDIERS:
@@ -795,7 +801,7 @@ func _find_under(world_pos: Vector2, touch: bool, picked: TapRules.Picked, press
 			var own: Node2D = pressed if pressed != null else _get_node_at(world_pos, touch)
 			if own is UnitBase or own is BuildingBase:
 				return {"under": TapRules.Under.OWN_UNIT if own is UnitBase else TapRules.Under.OWN_BUILDING, "node": own}
-		return {"under": TapRules.Under.SITE if site != null else TapRules.Under.GROUND, "node": site}
+		return {"under": TapRules.Under.SITE if site != null else TapRules.Under.GROUND, "node": site, "seen": building_seen_at(world_pos) if site == null else {}}
 	if picked == TapRules.Picked.WALKERS:
 		var post: BuildingBase = _own_building_near(world_pos)
 		var trades: bool = post != null and post.building_type == BuildingData.BuildingType.TRADE_POST \
@@ -832,11 +838,15 @@ func _find_under(world_pos: Vector2, touch: bool, picked: TapRules.Picked, press
 	return {"under": TapRules.Under.GROUND, "node": null}
 
 
-func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2) -> void:
+func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2, seen: Dictionary = {}) -> void:
 	var world_pos := _screen_to_world(screen_pos)
 	var tile: Vector2i = _world_to_tile(world_pos)
 	if order == TapRules.Order.MARCH and node != null:
 		tile = _world_to_tile(node.global_position)
+	elif not seen.is_empty():
+		tile = seen["tile"]
+		world_pos = game_map.tile_to_world(tile)
+	seen_name = str(seen.get("name", ""))
 	_record_touch_input(screen_pos, world_pos, String(TapRules.Order.find_key(order)).to_lower(), node, null, tile)
 	match order:
 		TapRules.Order.MARCH, TapRules.Order.RUN, TapRules.Order.WALK:
@@ -889,6 +899,12 @@ func _was_refused(node: Node2D) -> bool:
 	return node is BuildingBase and (node as BuildingBase).provides_food and (node as BuildingBase).state == BuildingBase.State.ACTIVE \
 		and not NetworkSession.is_client() \
 		and not selected.any(func(unit: Node2D) -> bool: return unit is Villager and (unit as Villager).gather_target == node)
+
+
+## The enemy building one remembers here and cannot see now, or {}: see FogMemory.building_at.
+func building_seen_at(world_pos: Vector2) -> Dictionary:
+	var memory: Node2D = game_map.fog_memory if game_map != null and "fog_memory" in game_map else null
+	return memory.building_at(world_pos) if is_instance_valid(memory) else {}
 
 
 ## The unit under a finger that just landed. It stays the target when it walks

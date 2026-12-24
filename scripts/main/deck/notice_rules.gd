@@ -23,10 +23,12 @@ const QUIET_MSEC := 20000
 ## seconds before the army can be seen.
 const SHOW_MSEC := 5000
 const WARNING_MSEC := 8000
-## How long it may wait for room. A new age, research and the end of another
-## fight also wait for the end of the one you watch, however long it is, and so
-## does the plan of the rival.
+## How long it may wait for room. The fight you watch does not count for a new
+## age, research, the end of another fight and the plan of the rival.
 const WAIT_MSEC: Dictionary[int, int] = {WARNING: 8000, SACRED: 12000, FALL: 20000, FIGHT: 12000, AGE: 20000, OTHER: 10000, PLAN: 20000}
+
+## Older than this, a fight, a loss or research is no news any more.
+const OLDEST_MSEC := 15000
 
 ## The picture is the stock the text ends with.
 const LAST_WORD := "last word"
@@ -135,7 +137,7 @@ func offer(text: String, icon: String, rank: int, note: String = "", action: Cal
 			return
 	if not is_rested(key):
 		return
-	_news.append({"key": key, "text": text, "note": note, "action": action, "icon": icon, "rank": rank, "came": _now, "shown": 0})
+	_news.append({"key": key, "text": text, "note": note, "action": action, "icon": icon, "rank": rank, "came": _now, "born": _now, "shown": 0})
 
 
 ## No longer true: it goes at once.
@@ -167,6 +169,8 @@ func advance(msec: int, fighting: bool, room: int) -> Array[Dictionary]:
 				entry["came"] += msec
 	_news = _news.filter(func(entry: Dictionary) -> bool:
 		if entry["shown"] >= (WARNING_MSEC if entry["rank"] == WARNING else SHOW_MSEC):
+			return false
+		if entry not in _on_screen and entry["rank"] in [FIGHT, AGE] and _now - int(entry["born"]) > OLDEST_MSEC:
 			return false
 		return entry in _on_screen or _now - int(entry["came"]) <= WAIT_MSEC[entry["rank"]])
 	var ready: Array[Dictionary] = _news.filter(func(entry: Dictionary) -> bool: return not fighting or entry["rank"] <= FALL)

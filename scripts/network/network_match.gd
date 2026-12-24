@@ -637,6 +637,7 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 					UnitBattleSense.run(unit)
 			if operation == "attack_move":
 				ATTACK_MARCH.attach_group(orders)
+				UnitBattleSense.aim(units, tile)
 		"stop":
 			affected_workers = units
 			for unit: UnitBase in units:

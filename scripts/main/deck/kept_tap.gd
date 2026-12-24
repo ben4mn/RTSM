@@ -72,6 +72,11 @@ func advance(seconds: float, promised: Dictionary = {}) -> StringName:
 	return due
 
 
+## Where its Undo stands among the others.
+func undo_place() -> int:
+	return _deck.undo.place_of(_undo_key())
+
+
 func is_due(promised: Dictionary = {}) -> bool:
 	return ResourceManager.can_afford(0, _with(promised)) and (not _ready.is_valid() or _ready.call())
 

@@ -326,12 +326,14 @@ func _drop(target: Dictionary) -> void:
 		&"inside":
 			_send_inside(units, target["node"])
 		&"march":
-			var tile: Vector2i = main.game_map.world_to_tile(target["place"])
-			var away: bool = _leads_away(target["place"])
+			var seen: Dictionary = target.get("seen", {})
+			var tile: Vector2i = seen.get("tile", main.game_map.world_to_tile(target["place"]))
+			var away: bool = seen.is_empty() and _leads_away(target["place"])
 			if away:
 				main._dispatch_unit_movement(units, main.game_map.clamp_tile_to_map(tile), false, false, false)
 			else:
 				main._on_touch_attack_move_command(tile)
+			selection.seen_name = str(seen.get("name", ""))
 			selection.order_given.emit(TapRules.Order.RUN if away else TapRules.Order.MARCH, null)
 
 
@@ -360,6 +362,7 @@ func _target_at(at: Vector2) -> Dictionary:
 		var shelter: BuildingBase = selection.own_building_at(at)
 		if Garrison.accepts(shelter):
 			return {"kind": &"inside", "place": place, "node": shelter}
+		return {"kind": &"march", "place": place, "seen": selection.building_seen_at(place)}
 	return {"kind": &"march", "place": place}
 
 
@@ -519,13 +522,17 @@ func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 		_runs_told += 1
 		deck.say("They run and do not fight.")
 	var enemy: bool = is_instance_valid(target) and (target is UnitBase or target is BuildingBase) and target.player_owner != 0
+	# An enemy building out of sight, which they go to.
+	var seen: String = main.game_map.selection_mgr.seen_name
 	var site: Node2D = _site_first() if order == TapRules.Order.NEXT else null
 	if site != null:
 		deck.say("Next, after the %s." % ("Site" if site == main.game_map.sacred_site else "shrine"))
-	elif order == TapRules.Order.NEXT and (enemy or _nexts_told < HELP_PULLS):
+	elif order == TapRules.Order.NEXT and (enemy or not seen.is_empty() or _nexts_told < HELP_PULLS):
 		_nexts_told += 1
-		deck.say("Next: the %s." % _name_of(target) if enemy else "They go there next. A tap sends them now.")
-	if order == TapRules.Order.MARCH and target == null:
+		deck.say("Next: the %s." % (_name_of(target) if enemy else seen) if enemy or not seen.is_empty() else "They go there next. A tap sends them now.")
+	if order == TapRules.Order.MARCH and not seen.is_empty():
+		deck.say("Marching to the %s" % seen)
+	elif order == TapRules.Order.MARCH and target == null:
 		_say_march()
 	marks.confirm(target if order not in [TapRules.Order.MARCH, TapRules.Order.RUN, TapRules.Order.BACK] else null)
 	if order == TapRules.Order.ATTACK and is_instance_valid(target):

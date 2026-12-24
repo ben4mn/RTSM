@@ -569,6 +569,7 @@ func _budget_natural_stock() -> void:
 	_resource_amounts.clear()
 	var remaining_wood: int = int(SkirmishData.NATURAL_RESOURCE_BUDGETS.wood)
 	var remaining_food: int = int(SkirmishData.NATURAL_RESOURCE_BUDGETS.food)
+	var remaining_gold: int = int(SkirmishData.NATURAL_RESOURCE_BUDGETS.gold)
 	var outer_wood: Array[Vector2i] = []
 	var food: Array[Vector2i] = []
 	var gold: Array[Vector2i] = []
@@ -588,10 +589,14 @@ func _budget_natural_stock() -> void:
 						_resource_amounts[tile] = SkirmishData.OPENING_BERRY_STOCK
 						remaining_food -= SkirmishData.OPENING_BERRY_STOCK
 					else: food.append(tile)
-				MapData.TileType.GOLD_MINE: gold.append(tile)
+				MapData.TileType.GOLD_MINE:
+					if _is_near_spawn(tile, 12):
+						_resource_amounts[tile] = SkirmishData.HOME_MINE_GOLD
+						remaining_gold -= SkirmishData.HOME_MINE_GOLD
+					else: gold.append(tile)
 	_distribute_symmetric_stock(outer_wood, remaining_wood)
 	_distribute_symmetric_stock(food, remaining_food)
-	_distribute_symmetric_stock(gold, int(SkirmishData.NATURAL_RESOURCE_BUDGETS.gold))
+	_distribute_symmetric_stock(gold, remaining_gold)
 
 
 func _distribute_symmetric_stock(tiles: Array[Vector2i], budget: int) -> void:

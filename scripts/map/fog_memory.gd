@@ -178,6 +178,21 @@ func _show_memory(record: Dictionary, show_art: bool, building: bool) -> void:
 		else: _draw_resource(record)
 	if is_instance_valid(record.visual): record.visual.visible = show_art
 
+## The enemy building drawn here from memory: {"tile": the middle of its ground,
+## "name"}, or {}. Nothing says whether it still stands.
+func building_at(world: Vector2) -> Dictionary:
+	var best: Dictionary = {}
+	var nearest: float = INF
+	for record: Dictionary in buildings.values():
+		if int(record.owner) == 0 or not is_instance_valid(record.visual) or not record.visual.visible:
+			continue
+		var art: Sprite2D = record.visual.get_node("Artwork")
+		var away: float = art.global_position.distance_squared_to(world)
+		if away < nearest and art.texture != null and art.is_pixel_opaque(art.to_local(world)):
+			nearest = away
+			best = {"tile": record.tile + Vector2i(record.footprint) / 2, "name": str(BuildingData.get_building_stats(int(record.type)).get("name", "building"))}
+	return best
+
 func forget_buildings(ids: Array) -> void:
 	for key: Variant in ids:
 		if typeof(key) in [TYPE_INT, TYPE_FLOAT]: _erase(buildings, int(key))

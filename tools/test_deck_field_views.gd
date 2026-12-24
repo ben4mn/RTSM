@@ -54,7 +54,7 @@ func _test_order() -> void:
 	_expect(_texts(rules.advance(200, false, 2)) == ["You hold the Sacred Site", "Forging is ready"], "the two most important come first")
 	_expect(_texts(rules.advance(200, true, 2)) == ["You hold the Sacred Site"], "in a fight only Sacred news")
 	_expect(rules.advance(200, true, 0).is_empty(), "a raid and the bell leave no room")
-	for step: int in 300:
+	for step: int in 24:
 		rules.advance(500, true, 2)
 	_expect(_texts(rules.advance(200, false, 2)) == ["Forging is ready"], "after the fight the age and research are told, small news is old")
 	for step: int in 12:
@@ -77,6 +77,13 @@ func _test_order() -> void:
 	rules.offer("War horn from the north", "attack", NoticeRules.WARNING)
 	_expect(_texts(rules.advance(200, true, 2)) == ["War horn from the north"], "in a fight a warning comes, the end of another fight waits")
 	_expect(_texts(rules.advance(200, false, 2)) == ["War horn from the north", "You lost 3, they lost 9"], "and is told afterwards")
+	rules = NoticeRules.new()
+	rules.offer("Forging is ready", "research", NoticeRules.AGE)
+	rules.offer("You lost 3, they lost 9", "army", NoticeRules.FIGHT, "Fight won")
+	rules.offer("He chose Raiders", "attack", NoticeRules.PLAN)
+	for step: int in 34:
+		rules.advance(500, true, 2)
+	_expect(_texts(rules.advance(200, false, 2)) == ["He chose Raiders"], "after a long fight old research and an old fight are told")
 	rules = NoticeRules.new()
 	rules.offer("Forging is ready", "research", NoticeRules.AGE)
 	rules.advance(200, false, 2)

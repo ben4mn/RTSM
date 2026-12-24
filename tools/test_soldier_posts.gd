@@ -54,7 +54,7 @@ func _run() -> void:
 		NetworkSession.server_mode = online
 		for check: Callable in [
 			_test_run_ends_on_arrival, _test_pursuers_are_fought, _test_raiders_near_runners, _test_runners_stay_out_of_arrows, _test_other_walks_are_no_run,
-			_test_one_place, _test_town_comes_down, _test_next_order_leaves_the_wall, _test_waiting_men_leave_walls, _test_gallop, _test_together, _test_together_until_a_fight, _test_run_apart,
+			_test_one_place, _test_town_comes_down, _test_march_passes_walls, _test_march_at_a_building, _test_next_order_leaves_the_wall, _test_waiting_men_leave_walls, _test_gallop, _test_together, _test_together_until_a_fight, _test_run_apart,
 		]:
 			check.call()
 			_clear()
@@ -213,6 +213,45 @@ func _test_town_comes_down() -> void:
 	_live([man], 25.0)
 	_expect(houses.all(func(house: Variant) -> bool: return not is_instance_valid(house) or house.hp <= 0), "the town does not come down after one order, he is at %s" % _place(man))
 	_expect(_place(man).x > 100.0, "he goes home from a town he took: %s" % _place(man))
+
+
+## Who marches fights people on the way and leaves the walls beside his road
+## alone. Where the march ends he takes down what stands there.
+func _test_march_passes_walls() -> void:
+	var beside: BuildingBase = _building(HOUSE, 1, Vector2(0, 60))
+	var last: BuildingBase = _building(HOUSE, 1, Vector2(420, 60))
+	for house: BuildingBase in [beside, last]:
+		house.max_hp = 100000
+		house.hp = 100000
+	var men: Array[UnitBase] = [_unit(W, 0, Vector2(-200, 0)), _unit(A, 0, Vector2(-230, 10))]
+	var foe: UnitBase = _unit(W, 1, Vector2(150, 0))
+	foe.damage = 0.0
+	_march(men, Vector2(380, 0))
+	var at_wall: bool = false
+	for tick: int in 260:
+		_step(men)
+		at_wall = at_wall or men.any(func(man: UnitBase) -> bool: return man.attack_building_target == beside)
+	_expect(not at_wall and beside.hp == 100000, "on the march they stop at a wall")
+	_expect(foe.hp <= 0.0, "on the march they pass a man")
+	_expect(men.all(func(man: UnitBase) -> bool: return man.attack_building_target == last), "at the end of the march they leave the house alone: %s, %s" % [_place(men[0]), _place(men[1])])
+
+
+## A march onto the ground of a building is an attack on this one.
+func _test_march_at_a_building() -> void:
+	var houses: Array = [_building(HOUSE, 1, Vector2(60, 0)), _building(HOUSE, 1, Vector2(190, 0))]
+	var men: Array[UnitBase] = [_unit(W, 0, Vector2(-200, 0)), _unit(W, 0, Vector2(-220, 24))]
+	houses[1].hp = 30
+	_march(men, Vector2(150, 0))
+	UnitBattleSense.aim(men, _map.world_to_tile(houses[1].global_position) + Vector2i.ONE)
+	NextOrders.give(men, _center + Vector2(-200, 200), null)
+	var at_first: bool = false
+	for tick: int in 300:
+		_step(men)
+		at_first = at_first or men.any(func(man: UnitBase) -> bool: return man.attack_building_target == houses[0])
+	_expect(not at_first and houses[0].hp == houses[0].max_hp, "they hit another house than the one they were sent at")
+	_expect(not is_instance_valid(houses[1]) or houses[1].hp <= 0, "they do not take down the house they were sent at: %s" % _place(men[0]))
+	_live(men, 8.0)
+	_expect(men.all(func(man: UnitBase) -> bool: return _place(man).x < 0.0), "the next order is lost: %s" % _place(men[0]))
 
 
 ## They take a wall down by themselves. A next order is still an order.

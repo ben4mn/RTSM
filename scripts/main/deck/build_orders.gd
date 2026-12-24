@@ -521,7 +521,8 @@ func _drop(id: StringName, point: Vector2) -> void:
 
 # --- Building ---
 
-## With `crew_only` nobody else is asked, whoever is picked now.
+## With `crew_only` nobody else is asked, whoever is picked now, and without
+## `news` nothing is said.
 func _build(type: int, tile: Vector2i, crew: Array = [], news: String = "", crew_only: bool = false) -> bool:
 	if not sites.is_legal(type, tile):
 		deck.say(sites.why_not(type, tile))
@@ -554,10 +555,10 @@ func _build(type: int, tile: Vector2i, crew: Array = [], news: String = "", crew
 			return false
 	var middle: Vector2 = sites.center_of(type, tile)
 	_note_started(type, site)
-	if news.is_empty():
-		_say_on_its_way(type)
-	else:
+	if not news.is_empty():
 		deck.say(news)
+	elif not crew_only:
+		_say_on_its_way(type)
 	return true
 
 
@@ -1020,9 +1021,15 @@ func _advance_walk() -> void:
 	if tile == BuildSites.NONE:
 		_end_walk("No room for a Camp there. You got the wood back.")
 		return
+	var place: int = maxi(deck.undo.place_of(WALK_KEY), 0)
 	# The price is paid already; it only passes through the bank.
 	_end_walk("")
-	_build(B.RESOURCE_CAMP, tile, crew, "The Camp goes up there now", true)
+	# It was ordered a while ago: neither its words nor its Undo come before
+	# those of what the player does now.
+	var before: Dictionary = deck.undo.newest()
+	_build(B.RESOURCE_CAMP, tile, crew, "" if deck.is_saying() or main.game_map.selection_mgr.picked_kind() == TapRules.Picked.SOLDIERS else "The crew builds its Camp now", true)
+	if not is_same(deck.undo.newest(), before):
+		deck.undo.sink_newest(place)
 
 
 func _capture(codec: RefCounted) -> Dictionary:

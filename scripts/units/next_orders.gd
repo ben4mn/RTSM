@@ -161,6 +161,7 @@ static func _march(units: Array[UnitBase], place: Vector2) -> void:
 		else:
 			plan["unit"].command_attack_move(plan["destination"])
 	MARCH.attach_group(plans)
+	UnitBattleSense.aim(units, map.world_to_tile(place))
 
 
 ## The enemy of an attack order while he can be attacked. Else they march to

@@ -233,12 +233,16 @@ func _tap_kept(seconds: float) -> void:
 		return
 	var promised: Dictionary = {}
 	for each: KeptTap in _waiting().duplicate():
+		var place: int = each.undo_place()
 		var due: StringName = each.advance(seconds, promised)
 		if due == &"":
 			continue
+		var before: Dictionary = _deck.undo.newest()
 		# A finger that is down on it tapped for the same thing.
 		_deck.release(due)
 		carry_out(due, {"kind": &"tap", "position": Vector2.INF, "count": 1, "kept": true}.merged(each.args), handlers[StringName(String(due).get_slice(":", 0))])
+		if not is_same(_deck.undo.newest(), before):
+			_deck.undo.sink_newest(place)
 
 
 ## One order from the deck: nothing happens in a pause, and the numbers follow at once.

@@ -1892,6 +1892,8 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 		issue_attack_move = true
 	elif issue_attack_move and not issue_patrol:
 		ATTACK_MARCH.attach_group(orders)
+	if issue_attack_move and not issue_patrol:
+		UnitBattleSense.aim(ordered_units, target_tile)
 	# An accepted blind order may still need navigation recovery. Its path
 	# must not decide whether the player's input gets acknowledged.
 	if not orders.is_empty():

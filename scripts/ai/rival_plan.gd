@@ -14,17 +14,17 @@ const OPENINGS: Dictionary = {Id.WOLF: "feudal_pressure", Id.MASON: "two_tc_boom
 const NUMBERS: Dictionary = {
 	Id.WOLF: {
 		AIController.Difficulty.MEDIUM: {
-			"villagers_dark": 12, "villagers_feudal": 18, "villagers_castle": 4,
-			"feudal_at": 145.0, "castle_at": 345.0, "age_villagers": {2: 10, 3: 13},
-			"dark_barracks": 2, "dark_soldiers": 16, "soldiers": 26, "home_guard": 0,
+			"villagers_dark": 15, "villagers_feudal": 25, "villagers_castle": 5,
+			"feudal_at": 110.0, "castle_at": 310.0, "age_villagers": {2: 11, 3: 15},
+			"dark_barracks": 2, "dark_soldiers": 11, "soldiers": 34, "home_guard": 0,
 			"raid_from": 50.0, "raid_every": 70.0, "raid_size": [2, 3, 5],
 			"first_attack_at": 120.0, "first_wave": 6, "first_wave_most": 8, "later_wave": 9, "castle_wave": 16, "stall_seconds": 35.0,
 			"second_tc_delay": -1.0,
 		},
 		AIController.Difficulty.HARD: {
-			"villagers_dark": 13, "villagers_feudal": 21, "villagers_castle": 4,
-			"feudal_at": 120.0, "castle_at": 345.0, "age_villagers": {2: 11, 3: 15},
-			"dark_barracks": 2, "dark_soldiers": 18, "soldiers": 42, "home_guard": 0,
+			"villagers_dark": 16, "villagers_feudal": 28, "villagers_castle": 6,
+			"feudal_at": 85.0, "castle_at": 290.0, "age_villagers": {2: 12, 3: 17},
+			"dark_barracks": 2, "dark_soldiers": 13, "soldiers": 46, "home_guard": 0,
 			"raid_from": 25.0, "raid_every": 60.0, "raid_size": [3, 5, 6],
 			"first_attack_at": 95.0, "first_wave": 8, "first_wave_most": 12, "later_wave": 11, "castle_wave": 18, "stall_seconds": 30.0,
 			"second_tc_delay": -1.0,

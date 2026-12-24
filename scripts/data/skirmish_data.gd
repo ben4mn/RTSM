@@ -53,10 +53,13 @@ const SACRED_VICTORY_HOLD_SECONDS: float = 210.0
 const SACRED_VICTORY_WAKE_SECONDS: float = 300.0
 ## Standard only: held seconds lost per second while unguarded.
 const SACRED_DRAIN_RATE: float = 1.0
-const NATURAL_RESOURCE_BUDGETS: Dictionary = {"food": 4800, "wood": 14000, "gold": 5000}
+const NATURAL_RESOURCE_BUDGETS: Dictionary = {"food": 4800, "wood": 14000, "gold": 6400}
 ## Wood in one tree close to a Town Center, and in one around an expansion pocket.
 ## The rest of the budget is spread over the far woods.
 const HOME_TREE_WOOD: int = 120
+## Gold in each of the four mines beside a Town Center: ten villagers dig there
+## until about 5:00, when the Sacred Site opens and both sides move out.
+const HOME_MINE_GOLD: int = 300
 const POCKET_TREE_WOOD: int = 70
 const OPENING_BERRY_STOCK: int = 105
 # House and Barracks stand (opening.gd): the bank pays the first six Villagers or

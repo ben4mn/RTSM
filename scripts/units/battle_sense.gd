@@ -183,6 +183,33 @@ static func send_at(units: Array, target: Node2D) -> int:
 	return accepted
 
 
+## A march that ends on the ground of an enemy building is an attack on it. The
+## player may have seen it long ago: nothing here tells him whether it stands.
+static func aim(units: Array, goal: Vector2i) -> void:
+	var soldiers: Array = units.filter(func(unit: UnitBase) -> bool: return unit.attack_move and keeps_post(unit))
+	if soldiers.is_empty():
+		return
+	var map: Node2D = soldiers[0]._get_navigation_map()
+	for node: Node in soldiers[0].get_tree().get_nodes_in_group("buildings"):
+		var building := node as BuildingBase
+		if building == null or building.player_owner == soldiers[0].player_owner or building.state == BuildingBase.State.DESTROYED \
+				or not Rect2i(map.world_to_tile(building.global_position), building.footprint).has_point(goal):
+			continue
+		for unit: UnitBase in soldiers:
+			unit._ordered_id = building.get_instance_id()
+			unit._ordered_place = building.global_position
+			unit._ordered_offset = Vector2.ZERO
+		return
+
+
+## The building `unit` was sent at, once it is in sight and this near. Null: none.
+static func aimed_at(unit: UnitBase, radius: float) -> BuildingBase:
+	if not unit._ordered_place.is_finite():
+		return null
+	var building := instance_from_id(unit._ordered_id) as BuildingBase
+	return building if unit._is_valid_building_target(building) and unit._get_building_attack_distance(building) <= radius else null
+
+
 ## Nobody left to fight here and no other order: march on to where the enemy
 ## the player tapped was last seen, and fight what is there.
 static func go_on(unit: UnitBase) -> bool:

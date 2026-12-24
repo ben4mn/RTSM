@@ -46,18 +46,21 @@ func _check_wolf() -> void:
 		ai.difficulty = level as AIController.Difficulty
 		ai._plan.id = PLAN.Id.NONE
 		GameManager.players[1].age = 2
-		var usual_villagers: int = ai._get_target_villager_count()
 		var usual_wave: int = ai._get_attack_threshold()
 		ai._plan.id = PLAN.Id.WOLF
-		expect(ai._get_target_villager_count() < usual_villagers and ai._get_attack_threshold() < usual_wave, "the Wolf keeps few villagers and small packs")
+		expect(ai._get_attack_threshold() < usual_wave, "the Wolf comes in small packs")
 		expect(_soldiers_wanted(120.0, 1) >= 8, "it trains its pack before the second age")
-		GameManager.players[1].age = 3
-		expect(_soldiers_wanted(900.0, 3) + ai._get_target_villager_count() <= GameManager.get_player_population_limit(1) * 0.9, "it never fills its houses and can be outgrown")
-		GameManager.players[1].age = 2
-		var late: float = ai._get_age_up_target_time(2)
-		ai._plan.id = PLAN.Id.MASON
-		expect(late > ai._get_age_up_target_time(2), "and pays for that with a later second age than the Mason")
+		for age: int in [2, 3]:
+			GameManager.players[1].age = age
+			ai._plan.id = PLAN.Id.WOLF
+			var villagers: int = ai._get_target_villager_count()
+			ai._plan.id = PLAN.Id.MASON
+			expect(villagers < ai._get_target_villager_count(), "the Wolf keeps fewer villagers than the Mason")
 		ai._plan.id = PLAN.Id.WOLF
+		GameManager.players[1].age = 3
+		if level == AIController.Difficulty.MEDIUM:
+			expect(_soldiers_wanted(900.0, 3) + ai._get_target_villager_count() <= GameManager.get_player_population_limit(1) * 0.9, "on Medium it never fills its houses and can be outgrown")
+		GameManager.players[1].age = 2
 	ai.difficulty = AIController.Difficulty.MEDIUM
 	GameManager.players[1].age = 1
 	ai._has_launched_field_attack = false

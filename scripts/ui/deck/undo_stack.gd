@@ -42,6 +42,19 @@ func has(key: StringName) -> bool:
 	return _entries.any(func(entry: Dictionary) -> bool: return entry["key"] == key)
 
 
+## Where this one stands, counted from the oldest, or -1.
+func place_of(key: StringName) -> int:
+	return _entries.find_custom(func(entry: Dictionary) -> bool: return entry["key"] == key)
+
+
+## The newest was ordered earlier than the others: it goes back to `place`, so
+## that a thumb already on its way to Undo takes back what it read there.
+func sink_newest(place: int) -> void:
+	if place >= 0 and place < _entries.size() - 1:
+		_entries.insert(place, _entries.pop_back())
+		changed.emit()
+
+
 func remove(key: StringName) -> void:
 	if _drop(key):
 		changed.emit()
