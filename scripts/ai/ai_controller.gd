@@ -73,6 +73,7 @@ var _growth := preload("res://scripts/ai/growth.gd").new(self)
 var _camp_anchor_asked: Array = []
 var _camp_anchor := Vector2i(-1, -1)
 var _war := preload("res://scripts/ai/war_mind.gd").new(self)
+var _thinking := preload("res://scripts/ai/thinking.gd").new(self)
 var _attack_wave_target_position: Vector2 = Vector2(-1, -1)
 var _attack_wave_target_ref: WeakRef = null
 var _attack_wave_best_distance: float = INF
@@ -438,13 +439,14 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if GameManager.current_state == GameManager.GameState.PLAYING:
 		_game_time += delta
+		_thinking.advance()
 
 
 func _setup_timer() -> void:
 	_decision_timer = Timer.new()
 	_decision_timer.wait_time = _decision_interval
 	_decision_timer.one_shot = false
-	_decision_timer.timeout.connect(_on_decision_tick)
+	_decision_timer.timeout.connect(_on_decision_due)
 	add_child(_decision_timer)
 
 
@@ -459,6 +461,7 @@ func _apply_difficulty_profile() -> void:
 ## Call this once the game scene is ready and the TC is placed.
 func start_ai(base_tile: Vector2i, base_world_pos: Vector2) -> void:
 	_apply_difficulty_profile()
+	_thinking.stop()
 	_clear_attack_wave()
 	_release_objective_units()
 	_enemy_memory.clear()
@@ -760,73 +763,30 @@ func _completed_farm_worker_score(villager: UnitBase) -> int:
 #  MAIN DECISION LOOP
 # ═════════════════════════════════════════════════════════════════════════
 
+## Everything at once. In a match the timer starts the same decision step by step.
 func _on_decision_tick() -> void:
-	if GameManager.current_state != GameManager.GameState.PLAYING:
-		return
-	if not GameManager.players.has(player_id):
-		return
+	if _may_decide():
+		_thinking.whole()
+
+
+func _on_decision_due() -> void:
+	_thinking.begin()
+
+
+func _may_decide() -> bool:
+	if GameManager.current_state != GameManager.GameState.PLAYING or not GameManager.players.has(player_id):
+		return false
 	if GameManager.players[player_id].get("is_defeated", false):
 		_decision_timer.stop()
-		return
+		return false
+	return true
 
-	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
-	# Clean stale references
-	_cleanup_references()
-	_update_enemy_memory()
 
-	_answer.tick()
-	var soldiers_first: bool = _raid_answer.tick() or _momentum.needs_soldiers()
-	# Update game phase
-	_update_ai_state()
-	_update_pressure_state()
-	if _growth.active():
-		# A named rival keeps its villagers and buildings going whatever happens;
-		# only the order changes while it is in danger.
-		soldiers_first = _growth.in_danger()
-	_is_under_pressure = _is_under_pressure or soldiers_first
-	_update_age_up_reserve()
-	if _feudal_reached_at < 0.0 and GameManager.get_player_age(player_id) >= 2:
-		_feudal_reached_at = _game_time
-	_prefer_town_centers = _compute_prefers_town_center_targets()
-
-	# Run decision tree in priority order
-	if soldiers_first and not _growth.active():
-		_saving_for_age_up = false
-		_check_military_production()
-	else:
-		_shrine.recruit_first_pair()
-		_check_villager_production()
-		_check_age_up()
-	# Nobody lays foundations at the feet of an army that rules the town.
-	var besieged: bool = _is_besieged()
-	var rebuilding: bool = not besieged and _check_rebuilding()
-	if not rebuilding and not besieged:
-		_check_house_need()
-		if not soldiers_first or _growth.active():
-			_check_building_construction()
-	_check_boar_hunt()  # Round 2 E: Hard lures, Medium hunts with four, Easy skips
-	# Construction transactions need an IDLE/GATHERING builder at synchronous
-	# Main preflight. Only after those intents are dispatched may recovery move
-	# idle workers or rebalance their current gather jobs.
-	_rebalance_gathering_villagers()
-	_assign_idle_villagers()
-	_check_repairs()  # Round 2 D1 (garrison.gd)
-	if not soldiers_first or _growth.active():
-		_check_military_production()
-	HIRE_HABITS.consider(self)
-	_check_research()
-	_check_scouting()
-	_micro_damaged_units()
-	_momentum.tick()
-	_judgement.tick()
-	_raiders.tick()
-	_check_attack_or_defend()
-	_hold_off_town_centers()  # Round 2 E2: no early Town Center kills below Hard
-	if _TRACE and int(_game_time) / 20 != _trace_bucket:
-		_trace_bucket = int(_game_time) / 20
+func _trace() -> void:
+	if _TRACE and int(_game_time) / 5 != _trace_bucket:
+		_trace_bucket = int(_game_time) / 5
 		var work: Dictionary = _get_economy_work_counts()
-		print("[AI_TRACE] t=%d p%d %s mil=%d field=%d obj=%d mode=%s thr=%d wave=%s prefTC=%s work=%s want=%s bank=%s camps=%d farms=%d" % [int(_game_time), player_id, _last_strategy_decision, _get_military_units().size(), _get_field_military(_get_base_reserve_units(_get_military_units())).size(), _objective_units.size(), _objective_mode_name(), _get_attack_threshold(), _attack_in_progress, _prefer_town_centers, str(work), str(_get_economy_worker_targets(int(work.get("food", 0)) + int(work.get("wood", 0)) + int(work.get("gold", 0)), ResourceManager.get_all_resources(player_id))), str(ResourceManager.get_all_resources(player_id)), _resource_camp_count, _farm_count])
-	if PerfProbe.on: PerfProbe.add(&"ai.tick", _pp)
+		print("[AI_TRACE] t=%d p%d %s mil=%d field=%d obj=%d mode=%s thr=%d wave=%s prefTC=%s work=%s want=%s bank=%s camps=%d farms=%d %s" % [int(_game_time), player_id, _last_strategy_decision, _get_military_units().size(), _get_field_military(_get_base_reserve_units(_get_military_units())).size(), _objective_units.size(), _objective_mode_name(), _get_attack_threshold(), _attack_in_progress, _prefer_town_centers, str(work), str(_get_economy_worker_targets(int(work.get("food", 0)) + int(work.get("wood", 0)) + int(work.get("gold", 0)), ResourceManager.get_all_resources(player_id))), str(ResourceManager.get_all_resources(player_id)), _resource_camp_count, _farm_count, _war.describe()])
 
 
 func _is_besieged() -> bool:
@@ -1133,7 +1093,7 @@ func _assign_idle_villagers() -> void:
 	# If vision contains no valid target, revisit a position-only fair sighting or
 	# advance a finite deterministic search sweep instead of idling at the base.
 	for villager in idle:
-		if _is_worker_retreating(villager):
+		if _is_worker_retreating(villager) or _thinking.is_served(villager):
 			continue
 		# Recompute labor gaps after every accepted assignment. A batch of idle
 		# survivors must not all take the same bank-priority job and starve wood.
@@ -1160,8 +1120,14 @@ func _assign_idle_villagers() -> void:
 		for res_type in priority:
 			if res_type == "gold" and int(targets.gold) == 0:
 				continue
+			if _thinking.is_served(villager, res_type):
+				continue
+			if not _thinking.has_time(_thinking.WORKERS_PER_FRAME):
+				return
+			_thinking.serve(villager, res_type)
 			var resource_node: Node2D = _find_resource_for_villager(res_type, villager)
 			if resource_node != null and _assign_villager_to_resource(villager, resource_node):
+				_thinking.serve(villager)
 				_remember_resource_sighting(res_type, resource_node.global_position)
 				_economy_resource_assignments += 1
 				_last_economy_action = "gather_%s" % res_type
@@ -1181,7 +1147,9 @@ func _assign_idle_villagers() -> void:
 				break
 		if assigned:
 			continue
-
+		if not _thinking.has_time(_thinking.WORKERS_PER_FRAME):
+			return
+		_thinking.serve(villager)
 		if _try_order_economy_search(villager, priority):
 			continue
 
@@ -1606,6 +1574,11 @@ func _service_pending_economy_rebalance() -> void:
 	var preferred_type: String = _pending_economy_rebalance_type
 	for candidate_variant: Variant in candidates:
 		var chosen: UnitBase = candidate_variant as UnitBase
+		if _thinking.is_served(chosen):
+			continue
+		if not _thinking.has_time(_thinking.WORKERS_PER_FRAME):
+			return
+		_thinking.serve(chosen)
 		# Only a direct current-visible, route-checked target may retask a loaded
 		# donor. With no such target the request remains pending; memory/exploration
 		# movement would strand or overwrite cargo and is intentionally forbidden.
@@ -1718,6 +1691,8 @@ func _check_building_construction() -> void:
 			continue
 
 		var pos: Vector2i = _find_build_location(b_type)
+		if _thinking.again:
+			return
 		if pos == Vector2i(-1, -1):
 			continue
 
@@ -1748,6 +1723,8 @@ func _check_rebuilding() -> bool:
 		if not ResourceManager.can_afford(player_id, cost):
 			continue
 		var build_position: Vector2i = _find_build_location(building_type)
+		if _thinking.again:
+			return false
 		if build_position == Vector2i(-1, -1):
 			continue
 
@@ -2659,7 +2636,7 @@ func _can_invest_in_economy() -> bool:
 func _get_expansion_camp_anchor() -> Vector2i:
 	if not _growth.active():
 		return _search_expansion_camp_anchor()
-	var asked: Array = [_game_time, _resource_camp_count, _is_under_pressure]
+	var asked: Array = [_thinking.decision, _resource_camp_count, _is_under_pressure]
 	if _camp_anchor_asked != asked:
 		_camp_anchor_asked = asked
 		_camp_anchor = _search_expansion_camp_anchor()
@@ -4647,8 +4624,8 @@ func _prune_enemy_memory() -> void:
 	var lifetime: float = float(ENEMY_MEMORY_SECONDS.get(difficulty, 45.0))
 	for memory_id in _enemy_memory.keys():
 		var memory: Dictionary = _enemy_memory[memory_id]
-		# Whoever was seen in this decision has been written anew just before.
-		var gone: bool = memory.get("kind") == "unit" and _game_time > float(memory.get("last_seen", -INF)) and _is_tile_currently_visible(_world_to_tile(memory.get("position", Vector2.ZERO)))
+		# Whoever was seen in this decision has been written anew at its start.
+		var gone: bool = memory.get("kind") == "unit" and _game_time > float(memory.get("last_seen", -INF)) + _decision_interval and _is_tile_currently_visible(_world_to_tile(memory.get("position", Vector2.ZERO)))
 		if gone or _game_time - float(memory.get("last_seen", -INF)) > lifetime:
 			_enemy_memory.erase(memory_id)
 
@@ -4933,6 +4910,8 @@ func _get_idle_units_from(units: Array) -> Array:
 
 func _get_visible_enemies() -> Array:
 	## Returns enemy units admitted by the map's canonical current-vision API.
+	if _thinking.looked != null and _thinking.looked.has("enemies"):
+		return _thinking.looked.enemies.duplicate()
 	var result: Array = []
 	var all_units: Array = get_tree().get_nodes_in_group("units")
 	for unit in all_units:
@@ -4945,10 +4924,14 @@ func _get_visible_enemies() -> Array:
 		if unit.current_state == UnitBase.State.DEAD:
 			continue
 		result.append(unit)
+	if _thinking.looked != null:
+		_thinking.looked.enemies = result.duplicate()
 	return result
 
 
 func _get_visible_enemy_buildings() -> Array:
+	if _thinking.looked != null and _thinking.looked.has("walls"):
+		return _thinking.looked.walls.duplicate()
 	var result: Array = []
 	var all_buildings: Array = get_tree().get_nodes_in_group("buildings")
 	for building in all_buildings:
@@ -4961,6 +4944,8 @@ func _get_visible_enemy_buildings() -> Array:
 		if building.state == BuildingBase.State.DESTROYED:
 			continue
 		result.append(building)
+	if _thinking.looked != null:
+		_thinking.looked.walls = result.duplicate()
 	return result
 
 
@@ -5085,7 +5070,7 @@ func _find_resource_for_villager(resource_type: String, villager: UnitBase) -> N
 		var visible_threats: Array = _get_visible_worker_threats()
 		# Query only current-visible, reachable candidates. Excluding an exposed
 		# endpoint avoids immediately sending a recovered worker back into a raid.
-		for _candidate_index: int in range(8):
+		for _candidate_index: int in range(4):
 			var arguments: Array = [resource_type, villager.global_position, player_id, excluded_instance_ids]
 			if game_map.has_method("is_resource_target_available_to_worker"):
 				arguments.append(villager)
@@ -5292,12 +5277,16 @@ func _find_build_location(building_type: int) -> Vector2i:
 		footprint,
 		search_cursor
 	)
+	if _thinking.again:
+		return Vector2i(-1, -1)  # Goes on in the next frame.
 	if selected == Vector2i(-1, -1) and search_cursor > 0:
 		# The complete currently valid domain was exhausted or shrank. Restart once
 		# from its deterministic beginning; each invocation still performs two finite
 		# scans at most and stores only one bounded integer per building type.
 		search_cursor = 0
 		selected = _find_build_location_candidate(building_type, footprint, search_cursor)
+	if _thinking.again:
+		return Vector2i(-1, -1)
 	if selected != Vector2i(-1, -1):
 		_build_site_search_cursors[building_type] = search_cursor + 1
 	return selected
@@ -5383,7 +5372,25 @@ func _collect_build_locations_near_tile(
 					candidates.append(tile)
 					if limit >= 0 and candidates.size() >= limit:
 						return candidates
+				elif _thinking.again:
+					return candidates
 	return candidates
+
+
+func _get_visible_tiles_in_row(y: int, kind: MapData.TileType) -> Array:
+	var key := Vector2i(y, kind)
+	if _thinking.looked != null and _thinking.spots.has(key):
+		return _thinking.spots[key]
+	var tiles: Array = []
+	if not _thinking.has_time(_thinking.ROWS_PER_FRAME):
+		return tiles
+	for x: int in range(MapData.MAP_WIDTH):
+		# Vision is checked before reading the generated terrain type so this
+		# search cannot use the map grid as an unexplored-resource oracle.
+		if _is_tile_currently_visible(Vector2i(x, y)) and map_generator.grid[y][x] == kind:
+			tiles.append(Vector2i(x, y))
+	_thinking.spots[key] = tiles
+	return tiles
 
 
 func _find_build_near_resource(
@@ -5399,14 +5406,7 @@ func _find_build_near_resource(
 	var seen_candidates: Dictionary = {}
 
 	for y in range(MapData.MAP_HEIGHT):
-		for x in range(MapData.MAP_WIDTH):
-			var resource_position := Vector2i(x, y)
-			# Vision is checked before reading the generated terrain type so this
-			# search cannot use the map grid as an unexplored-resource oracle.
-			if not _is_tile_currently_visible(resource_position):
-				continue
-			if map_generator.grid[y][x] != resource_tile:
-				continue
+		for resource_position: Vector2i in _get_visible_tiles_in_row(y, resource_tile):
 			# Try spots adjacent to this resource
 			for offset in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 				var candidate: Vector2i = resource_position + offset
@@ -5418,6 +5418,8 @@ func _find_build_near_resource(
 						"tile": candidate,
 						"distance": _base_tile.distance_squared_to(candidate),
 					})
+		if _thinking.again:
+			return Vector2i(-1, -1)
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var a_distance: int = int(a.get("distance", 0))
 		var b_distance: int = int(b.get("distance", 0))
@@ -5434,7 +5436,20 @@ func _find_build_near_resource(
 	return candidates[search_cursor].get("tile", Vector2i(-1, -1)) as Vector2i
 
 
+## While a decision is spread over frames only so many spots are looked at in
+## each. The search then goes on in the next frame with what is known already.
 func _is_valid_build_spot(origin: Vector2i, footprint: Vector2i) -> bool:
+	if _thinking.looked == null:
+		return _is_buildable_spot(origin, footprint)
+	var key := Vector4i(origin.x, origin.y, footprint.x, footprint.y)
+	if not _thinking.spots.has(key):
+		if not _thinking.has_time(_thinking.SPOTS_PER_FRAME):
+			return false
+		_thinking.spots[key] = _is_buildable_spot(origin, footprint)
+	return _thinking.spots[key]
+
+
+func _is_buildable_spot(origin: Vector2i, footprint: Vector2i) -> bool:
 	## Check bounds and current vision before reading terrain/pathfinding. Only a
 	## fully visible footprint may disclose whether its tiles are buildable.
 	for dy in range(footprint.y):

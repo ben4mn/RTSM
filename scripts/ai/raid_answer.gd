@@ -87,7 +87,7 @@ func _on_villager_hit(villager: UnitBase, _hp_loss: float) -> void:
 		answered = false
 		army_before = ai._get_fighting_units().size()
 		# Do not wait for the next decision to turn the soldiers around.
-		ai.call_deferred("_check_attack_or_defend")
+		ai._thinking.hurry()
 
 
 func _raiders_near(position: Vector2) -> Array:

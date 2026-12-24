@@ -44,6 +44,8 @@ parser.add_argument('--old-war', default='', help='seats led the old way, "0" or
 parser.add_argument('--passive0', action='store_true', help='seat 0 does nothing')
 parser.add_argument('--wipe', default='', help='seconds at which seat 1 loses all its soldiers, "180,300"')
 parser.add_argument('--press', default='', help='Warriors of seat 0 that come for the town of seat 1, "100:5,150:8"')
+parser.add_argument('--trace', action='store_true', help='both seats write what they decide into the log of the match')
+parser.add_argument('--think', default='', help='measure the decisions: slices, or whole as in one frame')
 parser.add_argument('--swap-alternate', action='store_true', help='odd matches play the same kingdoms from swapped seats')
 args = parser.parse_args()
 civs = [name.strip() for name in args.civs.split(',') if name.strip()]
@@ -72,6 +74,10 @@ def run_match(index: int) -> dict:
                f'--seed={seed}', f'--difficulty={DIFFICULTIES[args.difficulty]}', f'--civ={CIVS[civ]}', f'--opp={CIVS[opp]}',
                f'--map={MAPS[map_name]}', f'--pop={args.pop}', f'--max-seconds={args.max_seconds}', f'--output={report}',
                f'--swap={swap}', f'--plan0={args.plan0}', f'--plan1={args.plan1}', f'--passive0={int(args.passive0)}', f'--wipe={args.wipe}', f'--press={args.press}', f'--difficulty1={DIFFICULTIES[args.difficulty1] if args.difficulty1 else -1}']
+    if args.trace:
+        command.append('--trace=1')
+    if args.think:
+        command.append(f'--think={args.think}')
     if args.old_war:
         command.append(f'--old-war={args.old_war}')
     if args.age_plans:

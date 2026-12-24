@@ -25,6 +25,7 @@ func run_cases() -> void:
 	await _check_comes_back()
 	await _check_appointment()
 	await _check_last_call()
+	await _check_held_site()
 	_check_save()
 
 
@@ -171,12 +172,32 @@ func _check_last_call() -> void:
 	expect(war.task == war.Task.HOME, "three men go at once against fourteen")
 	site.victory_timer = site.victory_hold_time - 95.0
 	ai._check_attack_or_defend()
-	expect(war.all_in and war.task == war.Task.SITE and ai._attack_wave_units.size() == 3, "with 95 s left he stays at home")
+	expect(war.task == war.Task.HOME, "three men do not wait for more while there is time")
+	site.victory_timer = site.victory_hold_time - 48.0
+	ai._check_attack_or_defend()
+	expect(war.all_in and war.task == war.Task.SITE and ai._attack_wave_units.size() == 3, "with 48 s left he stays at home")
 	await drive(ai._check_attack_or_defend, func() -> bool: return not horns.is_empty(), 30.0)
 	await wait(0.3)
 	expect(horns.size() == 1 and notices().any(func(line: String) -> bool: return "on the Sacred Site" in line), "%d horns, or they do not say where to: %s" % [horns.size(), notices()])
-	expect(site.victory_timer < site.victory_hold_time - 60.0, "he waits for the last minute")
+	expect(site.victory_timer < site.victory_hold_time - 15.0, "he waits until it is too late")
 	site.owning_player = -1
+
+
+## While the player's clock runs an army goes nowhere else.
+func _check_held_site() -> void:
+	await reset(420.0)
+	GameManager.game_time = 420.0
+	var site: Node2D = map.sacred_site
+	site.owning_player = 0
+	site.state = 2
+	site.victory_timer = 20.0
+	rival_units([INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_])
+	await step(0.3)
+	war.known = {tc.get_instance_id(): [war.WARRIOR_STRENGTH * 12.0, Vector2.ZERO, 420.0]}
+	ai._check_attack_or_defend()
+	expect(war.task == war.Task.SITE and not war.all_in, "ten men against twelve leave him the Site: %s" % war.describe())
+	site.owning_player = -1
+	site.victory_timer = 0.0
 
 
 func _check_save() -> void:

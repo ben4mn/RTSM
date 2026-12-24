@@ -73,8 +73,16 @@ const SITE_LATER_SHARE: float = 1.1
 const COMING_RADIUS: float = 900.0
 const COMING_SECONDS: float = 6.0
 const SITE_RADIUS: float = 112.0
-## With so little left on the player's clock everybody goes, whatever waits there.
+## While the player's clock runs, or with so many men and nothing to fear, he
+## goes for the Site with this share of what he knows of.
+const SITE_HELD_SHARE: float = 0.75
+const SITE_CROWD: int = 25
+const SITE_CROWD_SHARE: float = 0.9
+## With so little left on the player's clock everybody goes, whatever waits
+## there. A handful gathers until the last moment.
 const LAST_CALL_SECONDS: float = 100.0
+const LAST_MOMENT_SECONDS: float = 50.0
+const LAST_CALL_MEN: int = 12
 ## After a lost fight nobody runs back to the same place at once.
 const REST_SHARE: float = 0.7
 const BREATH_SECONDS: float = 40.0
@@ -250,7 +258,7 @@ func _lead(threats: Array) -> void:
 	_follow_up()
 	if task == Task.SITE:
 		_stand_at_site()
-	elif ai._game_time - set_off_at > STRIKE_SECONDS and not ai._momentum.is_finishing():
+	elif ai._game_time - set_off_at > STRIKE_SECONDS and not _storms_town(men):
 		_come_home(men)
 	else:
 		_raze(ai._attack_wave_units)
@@ -411,7 +419,7 @@ func _keep_home(threats: Array) -> void:
 	var radius: float = _shelter_radius()
 	for unit: UnitBase in men:
 		if not _is_in_shelter(unit) and (unit.current_state != UnitBase.State.MOVING or unit.move_target.distance_to(shelter) > radius + 40.0):
-			ai._move_to_assembly_slot(unit, shelter, radius)
+			ai._thinking.send(unit, ai._move_to_assembly_slot.bind(unit, shelter, radius))
 
 
 ## Who goes against the enemies at `place`. Nobody while they are too many, or
@@ -443,7 +451,8 @@ func _who_answers(men: Array, foes: Array, place: Vector2) -> Array:
 
 func _consider(threats: Array) -> void:
 	var men: Array = _at_home().filter(func(unit: UnitBase) -> bool: return not ai._healing_ids.has(unit.get_instance_id()))
-	if not _is_site_near() and known_strength() < ai._evaluate_units_strength(men) * GREAT_SHARE and ai._raid_answer.try_strike(threats):
+	var held: bool = _is_site_held() and not ai._momentum.is_finishing()
+	if not _is_site_near() and not held and known_strength() < ai._evaluate_units_strength(men) * GREAT_SHARE and ai._raid_answer.try_strike(threats):
 		task = Task.STRIKE
 		goal = ai._attack_wave_target_position
 		set_off_at = ai._game_time
@@ -455,26 +464,33 @@ func _consider(threats: Array) -> void:
 		health += unit.hp / maxf(1.0, unit.max_hp)
 	var own: float = ai._evaluate_units_strength(men)
 	var theirs: float = known_strength()
-	if _is_site_due() and _is_site_near() and own >= theirs * SITE_SHARE and ai._game_time - lost_at > BREATH_SECONDS:
+	if _is_site_due() and (_is_site_near() and own >= theirs * SITE_SHARE or held and own >= theirs * SITE_HELD_SHARE) and ai._game_time - lost_at > BREATH_SECONDS:
 		_set_off(men, ai._get_sacred_site().global_position, null, Task.SITE)
 		return
 	if health < men.size() * WHOLE_SHARE or men.filter(_is_in_shelter).size() < men.size() * TOGETHER_SHARE:
 		return
-	if _is_site_due() and own >= theirs * SITE_LATER_SHARE:
+	if _is_site_due() and own >= theirs * (SITE_CROWD_SHARE if men.size() >= SITE_CROWD else SITE_LATER_SHARE) and not ai._momentum.is_finishing():
 		_set_off(men, ai._get_sacred_site().global_position, null, Task.SITE)
 		return
+	if held:
+		return  # Nothing else is worth a man now.
 	if ai._game_time < float(ai._plan.value("first_attack_at", 160.0)):
 		return
 	var strong: bool = own >= theirs * (STRONG_SHARE if men.size() >= ai._get_attack_threshold() else GREAT_SHARE) and (men.size() >= ai._get_attack_threshold() or ai._has_launched_field_attack)
-	var target: Dictionary = _choose(own)
+	var target: Dictionary = _choose(own, men)
 	if target.is_empty():
 		return
 	if strong or men.size() >= SNEAK_LEAST and _is_army_far_from(target.position) and own >= 1.3 * known_near(target.position):
 		_set_off(men, target.position, target.node, Task.STRIKE)
 
 
-## Whoever can fight, wherever he is, in one body, and the horn says so.
+## Whoever can fight, wherever he is, in one body, and the horn says so. Later
+## others follow only as a group.
 func _call_all() -> void:
+	var site: Node2D = ai._get_sacred_site()
+	var late: bool = float(site.victory_hold_time) - float(site.victory_timer) <= LAST_MOMENT_SECONDS
+	if ai._get_fighting_units().size() < (FOLLOW_GROUP if called else 1 if late else LAST_CALL_MEN):
+		return
 	ai._raid_units.clear()
 	ai._shrine.units.clear()
 	ai._healing_ids.clear()
@@ -504,7 +520,19 @@ func _set_off(men: Array, place: Vector2, node: Node, what: Task) -> void:
 ## The player's hold runs out: everybody, now.
 func _is_last_call() -> bool:
 	var site: Node2D = ai._get_sacred_site()
-	return site != null and int(site.owning_player) == ai.enemy_id and site.victory_wake_remaining() <= 0.0 and float(site.victory_hold_time) - float(site.victory_timer) <= LAST_CALL_SECONDS
+	return _is_site_held() and float(site.victory_hold_time) - float(site.victory_timer) <= LAST_CALL_SECONDS
+
+
+## The Sacred Site is the player's and his clock runs, or is about to.
+func _is_site_held() -> bool:
+	var site: Node2D = ai._get_sacred_site()
+	return site != null and int(site.owning_player) == ai.enemy_id and site.victory_wake_remaining() <= 0.0
+
+
+## He goes for the Town Center: with the end in sight, or with a Siege engine
+## that breaks its walls while the others keep the player's men off it.
+func _storms_town(men: Array) -> bool:
+	return ai._momentum.is_finishing() or ai._may_assault_town_centers() and men.size() >= ai._get_attack_threshold() and men.any(func(unit: UnitBase) -> bool: return unit.unit_type == UnitData.UnitType.SIEGE)
 
 
 ## Shortly before and after the clock of the Sacred Site opens nobody goes elsewhere.
@@ -520,8 +548,8 @@ func _is_site_due() -> bool:
 
 ## What the army goes for: the Town Center when he can end it, else what pays,
 ## away from the player's soldiers, his arrows, and the place of the last defeat.
-func _choose(own: float) -> Dictionary:
-	if ai._momentum.is_finishing():
+func _choose(own: float, men: Array) -> Dictionary:
+	if _storms_town(men):
 		var town: Dictionary = ai._momentum.town_center()
 		if not town.is_empty():
 			return town
@@ -561,7 +589,7 @@ func _stand_at_site() -> void:
 	ai._last_strategy_decision = "defend_sacred_site" if int(site.owning_player) == ai.player_id else "capture_sacred_site"
 	for unit: UnitBase in ai._attack_wave_units:
 		if unit.current_state != UnitBase.State.ATTACKING and unit.global_position.distance_to(site.global_position) > SITE_RADIUS + 40.0:
-			ai._move_to_assembly_slot(unit, site.global_position, SITE_RADIUS, true)
+			ai._thinking.send(unit, ai._move_to_assembly_slot.bind(unit, site.global_position, SITE_RADIUS, true))
 
 
 ## In the player's town with no soldier near: villagers first, then what burns.
@@ -569,7 +597,7 @@ func _stand_at_site() -> void:
 func _raze(men: Array) -> void:
 	ai._last_strategy_decision = "full_attack"
 	var here: Vector2 = _middle(men)
-	if ai._momentum.is_finishing():
+	if _storms_town(men):
 		var town: Dictionary = ai._momentum.town_center()
 		var center: BuildingBase = town.get("node") as BuildingBase
 		if not town.is_empty():
@@ -593,7 +621,7 @@ func _raze(men: Array) -> void:
 				unit.command_attack_move(goal)
 		return
 	if prey.is_empty() and walls.is_empty():
-		var next: Dictionary = _choose(ai._evaluate_units_strength(men))
+		var next: Dictionary = _choose(ai._evaluate_units_strength(men), men)
 		if next.is_empty() or (next.position as Vector2).distance_to(goal) < ai.ATTACK_WAVE_ARRIVAL_RADIUS:
 			_come_home(men)
 			return
@@ -628,8 +656,15 @@ static func _middle(units: Array) -> Vector2:
 	return total / maxf(1.0, units.size())
 
 
+## For the trace (AOEM_AI_TRACE).
+func describe() -> String:
+	var site: Node2D = ai._get_sacred_site()
+	return "war=%s out=%d home=%d follow=%d raid=%d shrine=%d heal=%d own=%d known=%d all_in=%s gather=%s lost=%d charge=%d site=%s %d/%d" % [Task.keys()[task], ai._attack_wave_units.size(), _at_home().size(), followers.size(), ai._raid_units.size(), ai._shrine.units.size(), ai._healing_ids.size(),
+		ai._evaluate_units_strength(_at_home()), known_strength(), all_in, ai._muster.phase, fights_lost, ai._last_stand.phase, site.owning_player if site != null else -9, site.victory_timer if site != null else 0, site.victory_hold_time if site != null else 0]
+
+
 func capture() -> Dictionary:
-	return {"task": task, "goal": goal, "all_in": all_in, "set_off_at": set_off_at, "origin": origin, "fought_at": fought_at, "lures": lures.duplicate(), "stay_until": stay_until,
+	return {"task": task, "goal": goal, "all_in": all_in, "called": called, "set_off_at": set_off_at, "origin": origin, "fought_at": fought_at, "lures": lures.duplicate(), "stay_until": stay_until,
 		"lost_place": lost_place, "lost_at": lost_at, "fights_lost": fights_lost, "followers": followers.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))}
 
 
@@ -638,6 +673,7 @@ func restore(saved: Dictionary) -> void:
 	task = int(saved.get("task", Task.HOME)) as Task
 	goal = saved.get("goal", Vector2.INF)
 	all_in = bool(saved.get("all_in", false))
+	called = bool(saved.get("called", false))
 	set_off_at = float(saved.get("set_off_at", -INF))
 	origin = saved.get("origin", Vector2.INF)
 	fought_at = float(saved.get("fought_at", -INF))

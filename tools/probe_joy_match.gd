@@ -13,7 +13,7 @@ const WAVE_TRACKER := preload("res://tools/attack_wave_tracker.gd")
 const SAMPLE_SECONDS: float = 60.0
 const FLOAT_SAMPLE_SECONDS: float = 5.0
 
-var options: Dictionary = {"seed": "100", "difficulty": "1", "civ": "0", "opp": "1", "map": "0", "pop": "100", "max-seconds": "1800", "output": "", "swap": "0", "difficulty1": "-1", "plan0": "0", "plan1": "0", "passive0": "0", "age-plan0": "", "age-plan1": "", "wipe": "", "press": "", "old-war": ""}
+var options: Dictionary = {"seed": "100", "difficulty": "1", "civ": "0", "opp": "1", "map": "0", "pop": "100", "max-seconds": "1800", "output": "", "swap": "0", "difficulty1": "-1", "plan0": "0", "plan1": "0", "passive0": "0", "age-plan0": "", "age-plan1": "", "wipe": "", "press": "", "old-war": "", "trace": "0", "think": ""}
 var match_scene: Node
 var bot: AIController
 var hooks: Node
@@ -82,6 +82,7 @@ func _run() -> void:
 	bot._plan.id = int(options["plan0"])
 	match_scene.ai_controller._plan.id = int(options["plan1"])
 	bot._last_stand.main = match_scene
+	AIController._TRACE = AIController._TRACE or options["trace"] == "1"
 	# `old-war` names seats whose soldiers are led as before War Mind, "0" or "1".
 	for seat: String in str(options["old-war"]).split(",", false):
 		bot._war.old_ways.append(int(seat))
@@ -92,6 +93,14 @@ func _run() -> void:
 		game_map.shrines[index].paid.connect(func(player: int) -> void: shrine_wood.append([snappedf(GameManager.game_time, 0.1), player, index]))
 	match_scene.ai_controller.ai_last_charge.connect(func() -> void: charges.append([snappedf(GameManager.game_time, 0.1), 1, match_scene.ai_controller._last_stand.to_site]))
 	bot.ai_last_charge.connect(func() -> void: charges.append([snappedf(GameManager.game_time, 0.1), 0, bot._last_stand.to_site]))
+	# `think=slices|whole` measures what the rival's decisions cost, "whole" as before they were spread over frames.
+	if options["think"] != "":
+		PerfProbe.on = true
+		bot._thinking.costs.clear()
+		if options["think"] == "whole":
+			for controller: AIController in [bot, match_scene.ai_controller]:
+				controller._decision_timer.timeout.disconnect(controller._on_decision_due)
+				controller._decision_timer.timeout.connect(controller._on_decision_tick)
 	hooks = DEV_HOOKS.new()
 	match_scene.add_child(hooks)
 	hooks.bind(match_scene)
@@ -157,7 +166,7 @@ func _run() -> void:
 		"first_combat_time": final.first_combat_time, "first_building_lost_time": final.first_building_lost_time,
 		"players": players, "timeline": timeline, "growth": growth, "sacred_events": sacred_events, "sacred_final": final.get("sacred_site", {}),
 		"events": hooks.events, "research": research, "waves": tracker.rows(), "shrine_arrivals": tracker.shrine_arrivals,
-		"plans": [int(options["plan0"]), int(options["plan1"])], "passive0": passive, "shrine_wood": shrine_wood, "last_charges": charges, "white_flag_time": snappedf(flag_at, 0.1),
+		"plans": [int(options["plan0"]), int(options["plan1"])], "passive0": passive, "shrine_wood": shrine_wood, "last_charges": charges, "thinking": bot._thinking.costs, "white_flag_time": snappedf(flag_at, 0.1),
 	}
 	var file: FileAccess = FileAccess.open(str(options["output"]), FileAccess.WRITE)
 	if file != null:

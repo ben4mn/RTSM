@@ -20,7 +20,7 @@ func run_cases() -> void:
 	await _check_charge_and_flag()
 	await _check_recovery()
 	await _check_stragglers()
-	await _check_site_march()
+	await _check_site_charge()
 	await _check_easy()
 	await _check_site_or_town()
 	await _check_rally()
@@ -39,11 +39,9 @@ func reset() -> void:
 	stand.phase = stand.Phase.FIGHTING
 	stand.outnumbered_since = INF
 	stand.none_since = INF
-	stand.behind_since = INF
 	stand.to_site = false
 	stand.charging.clear()
 	stand.charged = false
-	stand.marched = false
 	stand.rally_until = 0.0
 
 
@@ -240,52 +238,12 @@ func _check_stragglers() -> void:
 	FallingTown.set_falling(1, false)
 
 
-## Behind, but not beaten: with the Sacred clock open everything goes there.
-func _check_site_march() -> void:
-	reset()
-	charges.clear()
-	await clear_soldiers()
-	army(12)
-	var last: Array[UnitBase] = rival_units([INF_, INF_, INF_, INF_, INF_, INF_])
-	main._stats[0].units_killed = 20
-	wait_out(30.0)
-	expect(charges.is_empty(), "twelve against six: no march while the site is closed")
+## With the Sacred clock open the last charge goes there.
+func _check_site_charge() -> void:
 	var clock: float = GameManager.game_time
 	GameManager.game_time = SkirmishData.SACRED_VICTORY_WAKE_SECONDS
-	reset()
-	map.sacred_site.owning_player = 0
-	wait_out(30.0)
 	var site: Node2D = map.sacred_site
-	expect(charges.is_empty(), "and none while the player's hold has just begun")
-	site.victory_timer = site.victory_hold_time * 0.6
-	wait_out(3.0)
-	expect(charges.size() == 1 and stand.to_site and stand.phase == stand.Phase.CHARGE, "with the hold half over they march")
-	expect(last.all(func(unit: UnitBase) -> bool: return unit in stand.charging and unit.move_target.distance_to(site.global_position) < 200.0) and stand.charging.size() == last.size(), "every soldier to the site, and no villager")
-	var saved: Dictionary = stand.capture()
-	reset()
-	stand.restore(saved)
-	expect(stand.to_site, "a save remembers where they go")
-	site.owning_player = 1
-	wait_out(stand.MARCH_SECONDS + 20.0)
-	expect(stand.phase == stand.Phase.CHARGE and not stand.is_offered(), "they stay while the site is theirs")
-	home.hp = int(home.max_hp * 0.4)
-	expect(stand._is_charge_over(), "their Town Center falls and they stand at the site")
-	home.hp = home.max_hp
-	for unit: UnitBase in last.slice(2):
-		kill(unit)
-	await step(0.5)
-	wait_out(1.5)
-	expect(stand.phase == stand.Phase.CHARGE, "even the last two")
-	site.owning_player = -1
-	stand.charge_until = INF
-	wait_out(1.5)
-	expect(stand.phase == stand.Phase.FIGHTING, "but two men do not go on without it")
-	wait_out(stand.OUTNUMBERED_SECONDS + 5.0)
-	expect(stand.phase == stand.Phase.FIGHTING, "beaten after the march, but nobody is at the site or in their town")
-	site.owning_player = 0
-	wait_out(1.5)
-	expect(stand.phase == stand.Phase.CHARGE and stand.charged and charges.size() == 2, "once the player's clock runs the last charge is next: the march was not yet it")
-	# Beaten outright: to the site as well, but not while its own town is attacked.
+	# Not while its own town is attacked.
 	for in_town: bool in [false, true]:
 		reset()
 		await clear_soldiers()
@@ -298,6 +256,25 @@ func _check_site_march() -> void:
 		await step(0.3)
 		wait_out(stand.OUTNUMBERED_SECONDS + 3.0)
 		expect(stand.phase == stand.Phase.CHARGE and stand.to_site != in_town, "the last charge: attacked at home %s, to the site %s" % [in_town, stand.to_site])
+		if in_town:
+			continue
+		var saved: Dictionary = stand.capture()
+		reset()
+		stand.restore(saved)
+		expect(stand.to_site, "a save remembers where they go")
+		site.owning_player = 1
+		wait_out(stand.SITE_SECONDS + 20.0)
+		expect(stand.phase == stand.Phase.CHARGE, "they stay while the site is theirs")
+		site.owning_player = -1
+		var late: UnitBase = rival_units([INF_])[0]
+		stand.charge_until = INF
+		stand.tick()
+		expect(late not in stand.charging, "one new man runs after the charge alone")
+		for unit: UnitBase in stand.charging.slice(2):
+			kill(unit)
+		await step(0.5)
+		stand.tick()
+		expect(stand.phase != stand.Phase.CHARGE, "two men go on with it")
 	site.owning_player = -1
 	GameManager.game_time = clock
 
@@ -306,6 +283,7 @@ func _check_easy() -> void:
 	reset()
 	charges.clear()
 	ai.difficulty = AIController.Difficulty.EASY
+	await twelve_hands()
 	await clear_soldiers()
 	besiege(9)
 	main._stats[0].units_killed = 0

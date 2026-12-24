@@ -106,7 +106,7 @@ func _hold_shrine() -> void:
 func _send_raid() -> void:
 	if ai._game_time < float(ai._plan.value("raid_from", FROM[ai.difficulty])) or ai._game_time - _last_time() < float(ai._plan.value("raid_every", EVERY)):
 		return
-	if ai._has_recent_defense_threat() or ai._war.enabled() and ai._war._is_site_near() or not ai._war.enabled() and (ai._attack_in_progress or ai._is_under_pressure or ai._momentum.is_recovering() or ai._momentum.is_finishing()):
+	if ai._has_recent_defense_threat() or ai._war.enabled() and (ai._war._is_site_near() or ai._war._is_site_held()) or not ai._war.enabled() and (ai._attack_in_progress or ai._is_under_pressure or ai._momentum.is_recovering() or ai._momentum.is_finishing()):
 		return
 	if ai._war.enabled() and ai._game_time > EVERYBODY_AFTER and ai._evaluate_units_strength(ai._get_fighting_units()) < ai._war.known_strength() * WEAK_SHARE:
 		return  # First he needs an army again.
@@ -244,7 +244,7 @@ func choose() -> Dictionary:
 	var open: Dictionary = ai._raid_answer.find_open_target(true)
 	if ai._war.enabled() and (open.is_empty() or _is_guarded(open["position"])):
 		# Where his soldiers are not.
-		var other: Dictionary = ai._war._choose(_strength())
+		var other: Dictionary = ai._war._choose(_strength(), ai._raid_units)
 		if not other.is_empty() and not _is_guarded(other["position"]):
 			return other
 	if not open.is_empty() or ai.PLAN_HABITS.is_raider(ai):

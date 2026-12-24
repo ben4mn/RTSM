@@ -26,6 +26,11 @@ func _apply_difficulty_profile() -> void:
 		_decision_timer.wait_time = DECISION_SECONDS
 
 
+## In one piece: the paid rules below read the whole decision.
+func _on_decision_due() -> void:
+	_on_decision_tick()
+
+
 func _on_decision_tick() -> void:
 	if _game_time >= OPENING_DELAY:
 		super._on_decision_tick()
