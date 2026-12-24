@@ -304,6 +304,8 @@ func _get_camera_half_view_world() -> Vector2:
 
 
 var _frame_game_seconds: float = 0.0
+## Buildings have their flags; they are built before the kingdoms are known.
+var _side_marks: bool = true
 
 
 func _process(delta: float) -> void:
@@ -314,12 +316,12 @@ func _process(delta: float) -> void:
 	UnitBase.sim_step = UnitBase.sim_base_step * clampf(Engine.time_scale, 0.5, 2.0)
 	if camera != null and UnitBase.presentation_enabled:
 		UnitBase.view_rect = (get_canvas_transform().affine_inverse() * get_viewport_rect()).grow(96.0)
-		if UnitBase.markers_clearer != GameManager.clearer_player_markers:
-			UnitBase.markers_clearer = GameManager.clearer_player_markers
+		UnitBase.set_marker_view(1.0 / maxf(0.5, camera.zoom.x), GameManager.clearer_player_markers)
+		if UnitBase.shows_side_marks() != _side_marks:
+			_side_marks = not _side_marks
 			for building: Node2D in get_tree().get_nodes_in_group("buildings"):
 				if building is BuildingBase:
 					(building as BuildingBase).refresh_pennant()
-		UnitBase.set_marker_view(1.0 / maxf(0.5, camera.zoom.x), GameManager.clearer_player_markers)
 		UnitBase.crowd_on_screen = UnitBase._seen_counting
 		UnitBase._seen_counting = 0
 	# Drawn units trail the simulation by one step plus a (smoothed) frame.
