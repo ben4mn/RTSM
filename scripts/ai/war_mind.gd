@@ -454,8 +454,9 @@ func _who_answers(men: Array, foes: Array, place: Vector2) -> Array:
 # --- Setting off -----------------------------------------------------------------------
 
 func _consider(threats: Array) -> void:
-	var men: Array = _at_home().filter(func(unit: UnitBase) -> bool: return not ai._healing_ids.has(unit.get_instance_id()))
 	var held: bool = _is_site_held() and not ai._momentum.is_finishing()
+	# Half healed is good enough when the player's clock runs.
+	var men: Array = _at_home().filter(func(unit: UnitBase) -> bool: return not ai._healing_ids.has(unit.get_instance_id()) or held and unit.hp >= unit.max_hp * ai.HEAL_JOIN_RATIO)
 	if not _is_site_near() and not held and known_strength() < ai._evaluate_units_strength(men) * GREAT_SHARE and ai._raid_answer.try_strike(threats):
 		task = Task.STRIKE
 		goal = ai._attack_wave_target_position
@@ -511,6 +512,8 @@ func _call_all() -> void:
 
 
 func _set_off(men: Array, place: Vector2, node: Node, what: Task) -> void:
+	for unit: UnitBase in men:
+		ai._healing_ids.erase(unit.get_instance_id())
 	if not ai._muster.begin(men, place, node):
 		ai._send_attack(men, place)
 		ai._begin_attack_wave(men, place, node)
