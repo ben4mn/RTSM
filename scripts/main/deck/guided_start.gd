@@ -514,9 +514,11 @@ func _teach() -> void:
 			_show("", &"")
 		else:
 			_show(now["text"], now["target"])
-	elif _lesson_wait <= 0.0 and not _is_busy() and deck.bar_name == &"":
+	elif _lesson_wait <= 0.0 and not _is_busy() and deck.bar_name in [&"", &"train"]:
 		_lesson_wait = LESSON_LOOK
-		_lesson = FirstLessons.next(_facts(GameManager.lessons_left), GameManager.lessons_left)
+		# In the open Train bar only the word on what to train is of use.
+		var left: Array[String] = GameManager.lessons_left.filter(func(id: String) -> bool: return deck.bar_name == &"" or id == FirstLessons.SPEND)
+		_lesson = FirstLessons.next(_facts(left), left)
 		if not _lesson.is_empty():
 			_read = 0.0
 			GameManager.lessons_left.erase(_lesson["id"])

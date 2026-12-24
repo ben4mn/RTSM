@@ -280,6 +280,12 @@ func _lessons() -> void:
 	expect("lies idle. Hold Train and tap Villager three times." in line() and card(&"pad:train").pointed, "idle food: %s" % line())
 	expect(GameManager.lessons_left == [FirstLessons.SPEND], "it can come once more")
 	guide()._close_lesson()
+	deck.toggle_bar(&"train")
+	guide()._lesson_wait = 0.0
+	await wait(1.6)
+	expect("Tap Villager three times." in line() and card(&"train:villager").pointed, "also in the open Train bar: %s" % line())
+	guide()._close_lesson()
+	deck.close_bar(true)
 	main._fight_report.set_process(true)
 	GameManager.lessons_left.clear()
 	GameManager.save_preferences()
