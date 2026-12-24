@@ -1,9 +1,9 @@
-# Pocket Kingdoms: the controls (version 7, 24 Dec 2026)
+# Pocket Kingdoms: the controls (version 8, 24 Dec 2026)
 
 What the player sees and does. Numbers in "units" are layout units (48 units is at least 44 CSS px on every phone).
 
 ## The idea
-**Top runs the town. Left thumb says who. Right thumb says where. The bottom bar buys.** Nothing opens over the middle of the map except the one row of Build or Upgrades, and that leaves by itself.
+**Top runs the town. Left thumb says who. Right thumb says where. The bottom bar buys.** Nothing opens over the middle of the map except the one row of Build or Upgrades, and that goes with your next order on the map.
 
 - **Tap** = do it once. **Hold** = more of it; Train, Build and Age up show their bar while held. **Drag** = send it or put it there. **Pull** (a short, quick stroke with somebody picked): up = this comes next, down = away from the fight.
 - **One tap on the map, asked in this order:**
@@ -11,8 +11,9 @@ What the player sees and does. Numbers in "units" are layout units (48 units is 
   2. People picked, in peace: your own people and buildings **answer**, everything else is an order.
   3. Nobody picked, and you let go of somebody a moment ago (0.7 s): **nothing** there, and no job anywhere.
   4. Nobody picked: **a job**, else a building or a person, else nothing.
+  - In peace food, gold, an animal and a Farm are a job whoever is picked: idle people go, and your soldiers stay in the hand. A tree is ground for soldiers.
 - **An order never buys, closes or drops anything.**
-- **X says what it does:** "Close" closes the bar, "9 picked" lets go of them.
+- **X says what it does:** in peace one tap closes the row and lets go of everybody ("Close"). In a fight it closes the row first; with none open "9 picked" lets go.
 - **Letting go takes no effort** (below).
 
 ## Layout
@@ -22,11 +23,11 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 |---|---|---|
 | **Town strip** | top left, 48 tall | Food, Wood, Gold (stock large, below it the word and the villagers on it), Homes ("24/50"), Age up, called "Upgrades" from Age II on |
 | **Top right** | 48 tall | pause with clock; left of it the Sacred chip, from one minute before the site opens ("0:56 Opens", "3:12 Theirs") |
-| **Minimap** | under pause | a diamond turned like the field, box 128x80 |
+| **Minimap** | under pause | a diamond turned like the field, box 144x90, on an opened Duo 176x110 |
 | **Notices** | under the strip, left, 48 tall | at most two, side by side. The raid notice stands first |
 | **Bell** | left edge, under the raid notice | "Hide villagers" / "Back to work" |
 | **Offer** | left edge, in the notice row | "Accept. The Wolf surrenders", only when the rival gives up |
-| **Undo** | left of the minimap, 114x48 | names what it takes back: "Undo House", "Undo 1 to Wood"; for 8 s |
+| **Undo** | left of the minimap, 114x48 | names what it takes back: "Undo House", "Undo 1 to Wood"; for 8 s. A small clock beside the name: it still waits |
 | **Pad** | bottom right, 2 columns x 3 rows of 54x52 | top: X, one wide key over both columns. Middle: See town, Army. Bottom: Train, Build |
 | **Squad pad** | bottom left, 2 columns x 3 rows of 54x50 | top: Save hurt. Middle: Archers, Riders. Bottom: Warriors, Siege |
 | **Bar** | bottom, between the two pads | one row of cards: Train 7, Build 8, Upgrades 8. The two plans of the next age stand above the right end of Upgrades |
@@ -34,10 +35,13 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 
 **Taps that come late or early.**
 - A place where a button stood a moment ago stays deaf for 0.7 s: the tap neither buys nor orders a march.
-- A card is deaf for 0.2 s after its bar opened, Undo and X for 0.4 s after they changed, the offer for 0.7 s.
-- **A tap that only lacks money waits:** the card wears a small clock, the line says what is missing, and it is bought when the money is there, for up to 20 s. Up to three taps wait at once, the oldest first. The next age waits without a limit and holds up none of the others. A second tap buys it if the money is there, else takes it back. Undo takes them back.
+- A card is deaf for 0.2 s after its bar opened, Undo and X for 0.4 s after they changed, the offer for 0.7 s. A card that has just appeared in an open row is half bright for 0.7 s and as long deaf.
+- **A tap that only lacks money waits:** the card wears a small clock, the line says what is missing, and it is bought when the money is there, for up to 20 s, the oldest first. The next age waits without a limit and holds up none of the others. Up to three wait at once.
+  - **Every tap on a unit is one more.** The badge counts them, Undo takes them back one by one. On a building, an upgrade or an age a second tap buys it if the money is there, else takes it back.
+  - A building placed by hand stands on the map as a shadow until it is paid.
+  - Whoever spends what the oldest one lacks is told: "That delays Age III."
 
-**Touches.** Each visible button takes touches on itself and 6 units around it, and where it stands at the edge of the screen, all the way out to that edge; an open bar its cards, the gaps between them and the strip below. Everything else belongs to the map. A finger that rests on a button never blocks another finger.
+**Touches.** Each visible button takes touches on itself and 6 units around it, and where it stands at the edge of the screen, all the way out to that edge; an open bar its cards, the gaps between them and the strip below. A finger on the narrow edge round a button presses that button. Everything else belongs to the map. A finger that rests on a button never blocks another finger.
 
 **Look.**
 - **Gold fill: do this now.** While your soldiers fight on the screen only the bell may be gold; the others wait with a thin gold edge.
@@ -55,7 +59,7 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 
 ## Buying (bottom bar)
 **Two ways, both work.** Hold the button, tap cards with the other thumb (or slide onto a card and lift), let go: the bar is gone. Or tap the button: the bar opens and stays.
-- **Train** stays open until you close it. **Build and Upgrades leave by themselves**, 4 s after the last purchase or 8 s after the last touch. Opening another bar closes the first.
+- **No row leaves by itself.** It goes by its button, X or another row. Build and Upgrades also go with your next order on the map; a tap that places a building is none.
 
 **Train** (7 places): Villager, Warrior, Archer, Rider, Siege, Meet, Hire.
 - Tap trains one at the building that is free first, from anywhere, whoever is picked. Hold keeps training.
@@ -77,17 +81,17 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 **A building** (tap it in peace, or with nobody picked): what it makes, its upgrades, its special order (Bell, Out, Levy, Send builder), **Repair** first when it is damaged, "Cancel last".
 
 ## Fighting
-- **Army:** picks the soldiers in view and everybody of their group; nobody in view: everyone who is free. **Hold: everyone who is free**, wherever they are. The number: how many are picked of all alive, "6/20". Resting men and those who hold the Sacred Site are left out; look at the site and tap Army to pick them.
-  - **A small eye** on Army or a type button: the picked men are out of view. A tap leads to them, and the view goes along until you move it.
+- **Army:** picks the group that fights in view, else the largest that fights elsewhere, else those in view when they are a third of the army, else the largest group. **Hold: everyone who is free**, wherever they are. The number: how many are picked of all alive, "6/20". Light edge: a tap would pick exactly those in your hand. Soldiers who arrive later stay out of the hand. Resting men and those who hold the Sacred Site are left out; look at the site and tap Army to pick them.
+  - **A small eye** on Army or a type button: the tap moves the view to them. Without one it stays, also when they are elsewhere: you look at enemies, a fight, other soldiers of yours, or have just gone there yourself, and that is where you will send them.
   - **Drag** Army or a type button onto the map or minimap: they march there. Onto an enemy: they attack it. Onto your Town Center or Tower: they go inside.
 - **Type buttons:** there for the rest of the match once you have had two kinds of soldiers. A touch picks that kind.
-- **Map:** tap ground = march there and fight what you meet. Tap an enemy = attack it. **A building seen before** can be tapped like any other, also under the grey: they march there and attack it. The enemy you gave them wears a pointer and a health bar until he falls or they get another order, also after you let go of them.
+- **Map:** tap ground = march there and fight what you meet. Tap an enemy = attack it. **A building seen before** can be tapped like any other, also under the grey: they march there and attack it. On a building's picture you mean the building, unless an armed enemy stands right under your finger. Siege hits buildings only. The enemy you gave them wears a pointer and a health bar until he falls or they get another order, also after you let go of them.
 - **Pull up**, or rest the finger until the ring is full ("Next"): that place or enemy comes next, after what they do now.
 - **Pull down on your men, on an enemy beside them, on Army or a type button: they fall back.** They run about ten tiles toward home, around the enemies you know, turn and fight again. Within 14 tiles of a town they run right into it. Pull again to go farther. The line: "14 fall back. Pull again to go farther."
-- **Pull down on any other place:** they run there and do not fight on the way. So does a tap well behind them out of a fight ("9 run"). In peace a pull down after a rest draws a box.
+- **Pull down on any other place:** they run there and do not fight on the way. **A tap behind a fight** does the same for those who fight, the others march ("2 run, 9 march."). Through the enemies, or on towards their town, a tap is an attack. In peace a pull down after a rest draws a box.
 - **Save hurt 3:** those in view with a red health bar run home and heal, the rest stay and fight. It works without anybody picked. They wear a red cross and Army leaves them alone until they are healed, for 45 s at most, or until enemies come.
 - **Marching:** with no enemy in sight Warriors and Archers go 1.4 times as fast, Riders and Siege 1.2 times. A group sent together keeps together. The moment an enemy who fights is in sight, all walk.
-- **They think for themselves:** who stands idle helps friends who fight within about 16 tiles and defends people and buildings struck beside him. In an enemy town they take one building after another. Who was told to fall back or run, rests, or waits outside a town stays. Nobody runs through a crowd that blocks him: he goes around.
+- **They think for themselves:** who stands idle helps friends who fight near him and defends people and buildings struck beside him. **In their town they watch all of it:** when raiders have struck for 3 s, three men go for each of them and come back to their places. They stay when they are fewer, and against more than eight: that is your decision. Nobody hunts what he cannot catch: after 4 s he turns back, to the building he was at if there was one. In an enemy town they take one building after another. Who was told to fall back or run, rests, or waits outside a town stays. Nobody runs through a crowd that blocks him: he goes around, and also around towers and Town Centers you have seen.
 - **Names:** a soldier who has felled three (an Archer five) gets a name and a star and is healed at once.
 - **Behind roofs and trees:** a building or a tree with men behind it turns see-through, and they get an outline.
 - **Box:** hold the ground, then drag. Soldiers if there are any in it, else villagers, whoever was picked before.
@@ -95,14 +99,14 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 
 ## Raids
 - **Voices:** a horn, then one sentence: "Our town is under attack!" A raid that goes on is told once.
-- **Notice** the moment enemies come into a town: "5 enemies at home", "at 2nd town", "at your workers", "at your army". Tap: the view goes there, into the free part of the screen, and the soldiers there are picked; they stay picked while enemies are near. Nobody there: the line says how to call them.
+- **Notice** the moment enemies come into a town: "5 enemies at home", "at 2nd town", "at your workers", "at your army". Tap: the view shows the raider nearest to what he strikes, in the free part of the screen, and the soldiers there are picked; they stay picked while enemies are near. Nobody there: the line says how to call them. Too late: "They are gone."
 - **Bell**, right under it: "Hide villagers", then "Back to work", which turns gold when the raiders are gone. It works wherever you look.
 - **Loot:** setting fire to a House, Farm or Camp pays 40 gold at once, a slain villager 20 gold and his load; Raiders get three times that. Riders catch villagers who run.
 
 ## Looking around
 - **See town** shows only towns: one under attack that you do not see, else your Town Center, and with several towns the next one on each tap. It changes nothing that is picked.
 - Every jump puts its goal into the free part of the screen, not under a pad or a bar.
-- Drag the ground to look around, pinch to zoom.
+- Drag the ground to look around, pinch to zoom. The zoom you leave is where your next match begins.
 - **The minimap only looks:** a tap or drag moves the view and picks nobody. A tap near a shrine, the site, a town or a fight shows exactly that. Only with a Scout in your hand does a tap there send him, and what you drag from Army lands there.
 
 ## How it ends
@@ -135,7 +139,7 @@ The right people go, only those with nothing to do. Nobody is picked by it, and 
 - **An enemy:** nobody goes: "Enemy Archer. Tap Army, then him."
 
 ## Villagers and Scouts by hand
-Tap a villager: "Villager picked. Tap food, a tree or gold." Then the tree, mine, animal, field, site or damaged building. Villagers with nothing left to do look for the next source of the same kind.
+Tap a villager: "Villager picked. Tap food, a tree or gold." Then the tree, mine, animal, field, site or damaged building. Villagers with nothing left to do look for the next source of the same kind near a Town or Camp; there is none: food or gold, whichever is lower, and trees last. A notice says it once ("Gold is used up here", "3 cut wood"); its tap opens Build at Camp.
 **The Scout waits for you.** He never rides off by himself; hit, he rides a short way out of it. Tap him, then a place on the map or the minimap; pull up adds a stop.
 
 ## Words and settings
