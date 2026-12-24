@@ -1,4 +1,4 @@
-extends "res://tools/test_foundation_rescue_ui.gd"
+extends "res://tools/foundation_fixture.gd"
 ## Real Main, roster, navigation and network adapters. Synthetic obstructions
 ## isolate a closer idle worker. Both owner snapshots cross a JSON boundary.
 
@@ -202,7 +202,7 @@ func _check_authority(farm: BuildingBase, house: BuildingBase) -> void:
 		_expect(not replica.perform_context_action(0, SEND).is_empty(), "inert replica cannot assign")
 		packet.ext[FoundationRescue.SECTION] = {}
 		client.apply_snapshot(packet)
-		_expect(_rescue_action(replica).is_empty() and _hud._building_purpose(replica) == "Building 0%", "cleared snapshot never infers missing labor")
+		_expect(_rescue_action(replica).is_empty(), "cleared snapshot never infers missing labor")
 		client._remove_replica(id)
 		client.free()
 

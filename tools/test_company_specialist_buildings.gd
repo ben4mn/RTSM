@@ -26,7 +26,7 @@ func _paid_specialists() -> void:
 	var age_before: int = GameManager.get_player_age(0)
 	var age_cost: Dictionary = GameManager.get_age_up_cost(0, age_before + 1)
 	var bank: Dictionary = ResourceManager.get_all_resources(0).duplicate()
-	_main.call("_on_age_up_requested")
+	GameManager.try_start_age_up(0)
 	_expect(GameManager.get_player_age(0) == age_before + 1, "Feudal purchase failed")
 	_check_spend(bank, age_cost, "Feudal")
 	var map: Node2D = _main.get("game_map")

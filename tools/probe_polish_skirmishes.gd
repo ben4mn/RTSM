@@ -329,7 +329,7 @@ func _human_train(building: Node, kind: int) -> void:
 
 func _human_age() -> void:
 	if human.call("accept_age_input"):
-		main.call("_on_age_up_requested")
+		GameManager.try_start_age_up(0)
 		_event("human_age_input", {"age": GameManager.get_player_age(0)})
 
 

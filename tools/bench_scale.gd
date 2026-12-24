@@ -72,7 +72,7 @@ func _run() -> void:
 	bot.ai_wants_to_build.connect(func(building_type: int, tile: Vector2i, _rebuild: bool) -> void:
 		match_scene._on_placement_confirmed(building_type, game_map.tile_to_world(tile)))
 	bot.ai_wants_to_train.connect(func(building: Node, unit_type: int) -> void: match_scene._on_train_unit_requested(building, unit_type))
-	bot.ai_wants_to_age_up.connect(func() -> void: match_scene._on_age_up_requested())
+	bot.ai_wants_to_age_up.connect(func() -> void: GameManager.try_start_age_up(0))
 	var spawn: Vector2i = game_map.map_generator.spawn_positions[0]
 	_register_bot_entities()
 	bot.start_ai(spawn, game_map.tile_to_world(spawn))

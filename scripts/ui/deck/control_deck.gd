@@ -15,6 +15,9 @@ const SAY_SECONDS := 3.0
 const LINE_TEXT := 16
 const LINE_TEXT_MIN := 11
 const MINIMAP_AREA := &"minimap"
+## An answer gives way sooner to the next step of a lesson.
+const SAY_IN_LESSON := 1.6
+const LESSON_AREA := &"start"
 
 var undo := UndoStack.new()
 ## The open bar, or &"".
@@ -31,7 +34,7 @@ var _line: Label
 var _said: String = ""
 var _said_left: float = 0.0
 var _highlighted: StringName = &""
-var _fighting: bool = false
+var _quiet: bool = false
 var _undo_card: DeckCard
 var _undo_shown: Dictionary = {}
 
@@ -52,6 +55,7 @@ func _ready() -> void:
 	add_panel(&"sacred", SacredChip.new())
 	add_panel(&"notices", NoticeLane.new())
 	add_panel(&"offer", OfferCard.new())
+	add_panel(LESSON_AREA, LessonPlate.new())
 	add_bar(&"train", TrainBar.new(), &"pad:train")
 	add_bar(&"build", BuildBar.new(), &"pad:build")
 	add_bar(&"upgrades", UpgradesBar.new(), &"town:age")
@@ -167,7 +171,7 @@ func back() -> bool:
 ## Takes the match's numbers; see DeckOrders.snapshot() for the keys.
 func refresh(numbers: Dictionary) -> void:
 	snapshot = numbers
-	_hush_gold(snapshot.get("fighting", false))
+	_hush_gold(snapshot.get("fighting", false) or (snapshot.get("start", {}) as Dictionary).get("quiet", false))
 	for each: DeckPanel in _panels.values():
 		each.refresh(snapshot)
 	if bar_name != &"":
@@ -190,7 +194,7 @@ func apply_layout(safe: Rect2) -> void:
 ## One short sentence above the bar. It gives way after `seconds`.
 func say(text: String, seconds: float = SAY_SECONDS) -> void:
 	_said = text
-	_said_left = seconds
+	_said_left = minf(seconds, SAY_IN_LESSON) if _panels[LESSON_AREA].visible else seconds
 	_show_line()
 
 
@@ -216,6 +220,11 @@ func highlight(id: StringName) -> bool:
 	for each: DeckPanel in _all():
 		found = each.highlight(target) or found
 	return found
+
+
+## The id last pointed at, also when its bar is closed.
+func highlighted() -> StringName:
+	return _highlighted
 
 
 # --- Fingers ---
@@ -322,12 +331,13 @@ func _put_away(bar: StringName) -> void:
 	_bars[bar].hide()
 
 
-func _hush_gold(fighting: bool) -> void:
-	if fighting != _fighting:
-		_fighting = fighting
+## Only a lesson points at something while it does.
+func _hush_gold(quiet: bool) -> void:
+	if quiet != _quiet:
+		_quiet = quiet
 		for each: DeckPanel in _all():
 			for one: DeckCard in each.cards.values():
-				one.hushed = fighting
+				one.hushed = quiet
 
 
 func _after_bar_change() -> void:
@@ -353,7 +363,10 @@ func _light_opener() -> void:
 func _show_line() -> void:
 	if geometry.is_empty():
 		return
+	var lesson: LessonPlate = _panels[LESSON_AREA]
 	var text: String = _said if _said_left > 0.0 else ""
+	if text.is_empty():
+		text = lesson.line_text()
 	if text.is_empty() and bar_name != &"":
 		text = _bars[bar_name].line_text()
 	if text.is_empty():
@@ -362,6 +375,9 @@ func _show_line() -> void:
 				text = each.line_text()
 	_line.text = text
 	var place: Rect2 = geometry["line"] if bar_name == &"" else _bars[bar_name].line_rect
+	_line.visible = not lesson.visible
+	if lesson.visible:
+		lesson.tell(text, place, geometry["bar"])
 	_line.position = place.position
 	_line.size = place.size
 	# A long sentence gets smaller before it is cut.

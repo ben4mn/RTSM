@@ -284,20 +284,19 @@ func _test_real_main_training_transaction() -> void:
 		return
 
 	var production_queue: Node = town_center.call("get_production_queue")
-	var hud: Node = match_scene.get_node("HUD")
 	var units_before: int = player_units.size()
 	var population_before: int = _population()
 	var stats_before: int = int(((match_scene.get("_stats") as Array)[PLAYER_ID] as Dictionary).get("units_trained", 0))
 	var bank_before: Dictionary = _resource_bank()
-	_expect_eq(int(hud.get("_population_current")), population_before, "HUD starts from live population when no slots are reserved")
+	_expect_eq(_shown_population(match_scene), population_before, "Homes starts from live population when no slots are reserved")
 	_expect(bool(production_queue.call("enqueue_unit", UNIT_SCOUT)), "real main Town Center queues a Scout")
 	_expect_eq(_population(), population_before, "real queue keeps population inactive during training")
 	_expect_eq(_reserved(), 1, "real queue reserves the Scout slot")
-	_expect_eq(int(hud.get("_population_current")), population_before + 1, "HUD includes the queued Scout reservation")
+	_expect_eq(_shown_population(match_scene), population_before + 1, "Homes includes the queued Scout reservation")
 	production_queue.call("_complete_current_unit")
 	_expect_eq(_population(), population_before + 1, "real spawn consumes its reservation into live population")
 	_expect_eq(_reserved(), 0, "real spawn leaves no reservation")
-	_expect_eq(int(hud.get("_population_current")), population_before + 1, "HUD stays stable as the reservation becomes a live unit")
+	_expect_eq(_shown_population(match_scene), population_before + 1, "Homes stays stable as the reservation becomes a live unit")
 	_expect_eq(player_units.size(), units_before + 1, "real spawn adds exactly one tracked unit")
 	_expect_spending(bank_before, UNIT_SCOUT, 1, "real successful spawn spends exactly one data-defined Scout cost")
 	var stats_after: int = int(((match_scene.get("_stats") as Array)[PLAYER_ID] as Dictionary).get("units_trained", 0))
@@ -312,11 +311,11 @@ func _test_real_main_training_transaction() -> void:
 	var stats_before_failure: int = int(((match_scene.get("_stats") as Array)[PLAYER_ID] as Dictionary).get("units_trained", 0))
 	_expect(bool(production_queue.call("enqueue_unit", UNIT_SCOUT)), "real spawn-failure setup reserves another Scout slot")
 	_expect_eq(_reserved(), 1, "real spawn-failure setup owns one reservation")
-	_expect_eq(int(hud.get("_population_current")), population_before_failure + 1, "HUD includes a reservation before a failed spawn")
+	_expect_eq(_shown_population(match_scene), population_before_failure + 1, "Homes includes a reservation before a failed spawn")
 	production_queue.call("_complete_current_unit")
 	_expect_eq(_population(), population_before_failure, "real spawn failure never commits live population")
 	_expect_eq(_reserved(), 0, "real spawn failure releases its reservation")
-	_expect_eq(int(hud.get("_population_current")), population_before_failure, "HUD rolls back a reservation after spawn failure")
+	_expect_eq(_shown_population(match_scene), population_before_failure, "Homes rolls back a reservation after spawn failure")
 	_expect_eq(player_units.size(), units_before_failure, "real spawn failure adds no tracked unit")
 	_expect_spending(bank_before_failure, UNIT_SCOUT, 0, "real spawn failure refunds every unit-cost resource exactly once")
 	var stats_after_failure: int = int(((match_scene.get("_stats") as Array)[PLAYER_ID] as Dictionary).get("units_trained", 0))
@@ -367,6 +366,11 @@ func _wait_for(predicate: Callable) -> bool:
 			return true
 		await process_frame
 	return false
+
+
+func _shown_population(match_scene: Node) -> int:
+	match_scene.get("deck_orders").call("refresh")
+	return int(match_scene.get("hud").get("deck").get("snapshot")["population"])
 
 
 func _population() -> int:

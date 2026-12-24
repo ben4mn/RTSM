@@ -49,13 +49,13 @@ func _run() -> void:
 		# Feel pass: Feudal has no building prerequisite and is a timed Town
 		# Center research, paid when it starts.
 		_expect(GameManager.get_age_up_failure_reason(0) in ["", "cannot_afford", "insufficient_resources"] or not TechData.AGE_UP_REQUIREMENTS.has(2), "%d: Feudal has no building prerequisite" % limit)
-		match_scene.call("_on_age_up_requested")
+		GameManager.try_start_age_up(0)
 		if GameManager.get_age_up_state(0).is_empty():
 			for resource: String in cost:
 				var missing: int = maxi(0, int(cost[resource]) - int(before.get(resource, 0)))
 				ResourceManager.add_resource(0, resource, missing)
 			before = ResourceManager.get_all_resources(0)
-			match_scene.call("_on_age_up_requested")
+			GameManager.try_start_age_up(0)
 		_expect(GameManager.get_player_age(0) == 1, "%d: the age-up is timed, not instant" % limit)
 		for resource: String in cost:
 			_expect(ResourceManager.get_resource(0, resource) == int(before[resource]) - int(cost[resource]), "%d: human spent wrong %s age cost" % [limit, resource])

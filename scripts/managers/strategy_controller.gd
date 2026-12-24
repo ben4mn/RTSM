@@ -2,9 +2,6 @@ extends Node
 ## Watches the player's economy and losses for the deck, and moves one worker
 ## from one job to another.
 
-signal worker_allocation_accepted(resource_type: String)
-
-const BATTLE_RECEIPTS = preload("res://scripts/main/battle_receipts.gd")
 const SOURCES: PackedStringArray = ["idle", "food", "wood", "gold"]
 const RESOURCES: PackedStringArray = ["food", "wood", "gold"]
 const FOOD_SURVEY_SECONDS: float = 1.4
@@ -108,9 +105,6 @@ func _refresh(periodic: bool = false) -> void:
 		"no_food": _update_food_attention(own_workers.size(), food_workers, recovering),
 		"food_low": _update_food_low_attention(attention, recovering),
 	}
-	# Only hits the player saw, or the server's own summary for them.
-	var receipts: RefCounted = _main.get("_battle_receipts")
-	_hud.update_battle_lesson(BATTLE_RECEIPTS.get_counter_lesson(receipts.call("get_field_summary", 0), GameManager.get_player_civilization(0), GameManager.get_player_civilization(1)))
 
 
 func _update_food_attention(workers: int, food_workers: int, recovering: int) -> bool:

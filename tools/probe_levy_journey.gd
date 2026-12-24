@@ -105,11 +105,11 @@ func _solo() -> void:
 	var building: BuildingBase
 	if phase == "write":
 		building = _fixture(main, 0)
-		main.hud.building_action_requested.emit(building, EmergencyLevy.ACTION)
+		main._on_building_action_requested(building, EmergencyLevy.ACTION)
 		_check(_ledger(0, 200, 5, 1), "levy charge")
 		building.get_production_queue().advance(3.25)
 		ResourceManager.add_resource(0, "wood", 20)
-		main.hud.train_unit_requested.emit(building, INFANTRY)
+		main._on_train_unit_requested(building, INFANTRY)
 	else:
 		for candidate: BuildingBase in main._player_buildings[0]:
 			if candidate.building_type == BARRACKS: building = candidate
@@ -123,9 +123,9 @@ func _solo() -> void:
 	if phase == "write":
 		_check(SoloSave.save_current("levy_journey") and SoloSave.get_status().durable, "durable checkpoint")
 	elif phase == "refund":
-		main.hud.cancel_queue_requested.emit(building, 0)
+		main._on_cancel_queue_requested(building, 0)
 		_check(_ledger(0, 350, 5, 1) and queue.paid_costs == [REGULAR], "levy refund returns no wood")
-		main.hud.cancel_queue_requested.emit(building, 0)
+		main._on_cancel_queue_requested(building, 0)
 		_check(_ledger(0, 400, 25, 0) and queue.queue.is_empty(), "normal refund returns wood")
 	else:
 		var count: int = main._player_units[0].size()
@@ -182,7 +182,7 @@ func _snapshot(packet: Dictionary) -> void:
 		requested = true
 		_check(queue.queue.is_empty() and _ledger(0, 400 + slot, 5, 0), "opening bank and queue")
 		_check(NetworkSession.send_command("building_action", {"target": int(enemy.id), "action": EmergencyLevy.ACTION}), "foreign request sent")
-		get_tree().current_scene.hud.building_action_requested.emit(replica, EmergencyLevy.ACTION)
+		get_tree().current_scene._on_building_action_requested(replica, EmergencyLevy.ACTION)
 		_check(queue.queue.is_empty() and _ledger(0, 400 + slot, 5, 0), "no speculative purchase")
 	elif not queue.queue.is_empty():
 		var paid: Array = own.queue.get("paid", [])

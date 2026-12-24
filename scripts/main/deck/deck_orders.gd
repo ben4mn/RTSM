@@ -26,6 +26,8 @@ func setup(main: Node2D, deck: ControlDeck) -> void:
 	add_handler(&"upgrades", UpgradeOrders.new())
 	add_handler(&"building", BuildingOrders.new())
 	add_handler(&"field", FieldOrders.new())
+	# Last: it reads what the others put into the snapshot.
+	add_handler(&"start", GuidedStart.new())
 	_main.game_map.selection_mgr.selection_changed.connect(_on_selection_changed)
 	_main.game_map.selection_mgr.order_given.connect(func(_order: TapRules.Order, _target: Node2D) -> void: _deck.forget_pick())
 	_main.game_map.selection_mgr.queue_order_command.connect(func(_place: Vector2, _target: Node2D) -> void: _deck.forget_pick())

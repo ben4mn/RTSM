@@ -40,6 +40,8 @@ const NO_FINGER := -1
 ## A sideways slide this long starts the drag of a card that `slides`. A finger
 ## that has moved this far is dragging, so it no longer starts a repeat.
 const SLIDE := 12.0
+const POP_FROM := 0.5
+const POP_SECONDS := 0.35
 
 var id: StringName
 var hold: Hold = Hold.NONE
@@ -121,6 +123,7 @@ var _next_repeat: int = 0
 var _ignore_until: int = 0
 var _tapped_at: int = -SECOND_TAP_MSEC
 var _fill: float = 0.0
+var _glow: PointerGlow
 
 
 func _init(card_id: StringName = &"") -> void:
@@ -175,8 +178,11 @@ func hold_time() -> int:
 
 
 ## The finger stays, but lifting it is no longer a tap and no hold will fire.
-## For a second finger that gave the order while this card was held.
+## For a second finger that gave the order while this card was held. Without a
+## finger there is nothing to take: the next tap must count.
 func consume_press() -> void:
+	if _finger == NO_FINGER:
+		return
 	_spent = true
 	_fill = 0.0
 	queue_redraw()
@@ -194,6 +200,15 @@ func cancel_press() -> void:
 ## of the same tap.
 func ignore_presses(msec: int) -> void:
 	_ignore_until = Time.get_ticks_msec() + msec
+
+
+## Jumps up a little, for a button that is there for the first time.
+func pop() -> void:
+	if GameManager.reduced_motion:
+		return
+	pivot_offset = size * 0.5
+	scale = Vector2.ONE * POP_FROM
+	create_tween().set_ignore_time_scale().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(self, "scale", Vector2.ONE, POP_SECONDS)
 
 
 ## `rect` is in viewport units. A card that moves in its panel drops its press;
@@ -472,6 +487,11 @@ func _set_pointed(value: bool) -> void:
 	if value != pointed:
 		pointed = value
 		queue_redraw()
+		if value:
+			_glow = PointerGlow.new()
+			add_child(_glow)
+		else:
+			_glow.queue_free()
 
 
 func _set_inert(value: bool) -> void:
@@ -568,7 +588,7 @@ func _draw() -> void:
 	if plus and layout != Layout.CARD:
 		_draw_plus(Vector2(size.x - 8, 8), KingdomTheme.INK if light else MINT)
 	var news: bool = fresh and layout == Layout.PAD
-	if dot or news:
+	if (dot or news) and not hushed:
 		draw_circle(Vector2(size.x - 9, 9), 5.0, KingdomTheme.INK, true, -1.0, true)
 		draw_circle(Vector2(size.x - 9, 9), 4.0, MINT if news else KingdomTheme.GOLD, true, -1.0, true)
 

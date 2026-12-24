@@ -106,11 +106,6 @@ func _check_data() -> void:
 		check(TechData.AI_PRIORITY.has(definition.id), "%s is in the AI priority list" % definition.id)
 	check(TechData.get_research_definition("knight").cost == {"food": 400, "gold": 200} and TechData.get_research_definition("champion").cost == {"food": 300, "gold": 150}, "revision 2 line-upgrade prices")
 	check(is_equal_approx(TechData.get_research_time("age_2"), float(TechData.AGE_UP_TIMES[2])) and is_equal_approx(TechData.get_research_time("age_3"), float(TechData.AGE_UP_TIMES[3])), "age-up takes the data-defined time per age")
-	# Loop 5: the age-up hint names only the resources actually short.
-	var main_script: GDScript = load("res://scripts/main/main.gd") as GDScript
-	check(str(main_script.call("_age_up_shortfall_copy", {"food": 150, "gold": 0})) == "Need +150 food to age up.", "a zero gold shortfall is omitted")
-	check(str(main_script.call("_age_up_shortfall_copy", {"food": 290, "gold": 80})) == "Need +290 food and +80 gold to age up.", "both shortfalls are named")
-	check(str(main_script.call("_age_up_shortfall_copy", {"food": 0, "gold": 40})) == "Need +40 gold to age up.", "a zero food shortfall is omitted")
 
 
 func _check_research_slot() -> void:
@@ -147,7 +142,7 @@ func _check_research_slot() -> void:
 	_tick(1.0)
 	check(queue.current_progress > trained_before, "the unit queue resumes after the cancel")
 	queue.cancel_all()
-	# Through the context action (what the HUD card and the Research page emit): start, tap again to cancel.
+	# Through the context action (what the cards emit): start, tap again to cancel.
 	main._on_building_action_requested(town_center, "research:loom")
 	check(town_center.research_id == "loom" and _bank().gold == bank_before.gold - 50, "the card starts the research")
 	main._on_building_action_requested(town_center, "research:loom")
@@ -200,11 +195,7 @@ func _check_age_up() -> void:
 	check(GameManager.cancel_age_up(0) and _bank() == bank_before and GameManager.get_player_age(0) == 1 and GameManager.get_age_up_state(0).is_empty(), "cancelling the age-up refunds everything")
 	check(_events.slice(2) == ["cancelled:0:age_2", "age_cancelled:0"], "age_advance_cancelled fires: " + str(_events))
 	_events.clear()
-	main._on_age_up_requested()
-	check(town_center.research_id == "age_2", "the HUD age button starts the age-up")
-	main.game_map.selection_mgr.deselect_all()
-	main._on_age_up_requested()
-	check(main.game_map.selection_mgr.selected == [town_center] and town_center.research_id == "age_2", "tapping it again jumps to the Town Center instead of buying twice")
+	check(GameManager.try_start_age_up(0) and town_center.research_id == "age_2", "the age-up starts again after a cancel")
 	_tick(float(feudal_secs) - 1.0)
 	check(GameManager.get_player_age(0) == 1, "still Dark Age just before the timer ends")
 	_tick(1.5)

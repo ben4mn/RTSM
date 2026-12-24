@@ -592,9 +592,9 @@ func _build_options() -> void:
 	_solo_options.add_child(_rival_option)
 	guided_opening_toggle = CheckButton.new()
 	guided_opening_toggle.name = "GuidedOpeningToggle"
-	guided_opening_toggle.text = "Opening tips"
-	guided_opening_toggle.tooltip_text = "Optional goals for your first villagers, buildings and army."
-	guided_opening_toggle.accessibility_name = "Opening tips. Optional goals for your first villagers, buildings and army."
+	guided_opening_toggle.text = "Guided start"
+	guided_opening_toggle.tooltip_text = "Shows the first steps of a match."
+	guided_opening_toggle.accessibility_name = "Guided start. Shows the first steps of a match."
 	guided_opening_toggle.custom_minimum_size.y = 48
 	guided_opening_toggle.add_theme_font_size_override("font_size", 14)
 	guided_opening_toggle.set_pressed_no_signal(GameManager.guided_opening_enabled)

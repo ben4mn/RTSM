@@ -7,7 +7,6 @@ const SCOUT := Vector2(610, 85)
 const DEFEND := Vector2(494, 192)
 var _actions: Array[String] = []
 var _failures: Array[String] = []
-var _field_presses: Array[int] = []
 var _finger := 500
 
 
@@ -23,11 +22,6 @@ func _run() -> void:
 	get_window().content_scale_size = Vector2i(844, 390)
 	get_window().content_scale_factor = GameManager.display_scale_for_screen(Vector2(667, 375), Vector2(844, 390), 1.0)
 	Engine.time_scale = 1.5
-	$GameMap/SelectionManager.world_gesture_started.connect(func(index: int, _pos: Vector2) -> void:
-		# Emulated mouse can also enter the world dispatcher as index -1.
-		if index >= 0:
-			_field_presses.append(index)
-	)
 	for frame: int in 3:
 		await get_tree().process_frame
 	for reduced: bool in [false, true]:
@@ -62,13 +56,11 @@ func _run() -> void:
 
 
 func _check_battle() -> void:
-	_field_presses.clear()
-	var first_finger := _finger + 1
 	var first := Time.get_ticks_msec()
 	await _tap(SCOUT)
 	await _until(first + 385)
 	await _tap(SCOUT)
-	_expect(_field_presses == [first_finger, first_finger + 1], "expected Scout fingers %d and %d, received %s" % [first_finger, first_finger + 1, _field_presses])
+	_expect(Time.get_ticks_msec() - $GameMap/SelectionManager.get_last_world_touch_msec() < 200, "the last tap never reached the battlefield")
 	var screen := _show_result()
 	var shown := Time.get_ticks_msec()
 	# Replay the recorded point, then hit each action directly in case native

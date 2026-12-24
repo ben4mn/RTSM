@@ -45,11 +45,14 @@ static func describe(status: Dictionary) -> Dictionary:
 		"contested":
 			note = "Fight"
 		"capturing":
-			note = "Taking" if owner == 0 else "They take"
+			note = "Taking" if owner == 0 else "Enemy"
 			ring = float(status.get("capture_progress", 0.0))
 		"neutralizing":
 			note = "Losing" if owner == 0 else "Taking"
 			ring = float(status.get("capture_progress", 0.0))
+		"unguarded":
+			# Without a soldier in the ring the time you held it runs away again.
+			note = "Empty" if owner == 0 else "Theirs"
 	if wake > 0.0:
 		# It cannot win yet; the ring's color says whose men stand there.
 		note = "Opens"
@@ -69,6 +72,8 @@ static func sentence(status: Dictionary, soldiers: int) -> String:
 	if wake > 0.0:
 		return "It pays gold now. In %s it can win the match." % clock(wake)
 	var time: String = clock(float(status.get("remaining", 0.0)))
+	if status.get("phase", "") == "unguarded" and int(status.get("owner", -1)) == 0:
+		return "Nobody guards it. Send a soldier into the ring."
 	match int(status.get("owner", -1)):
 		0: return "Keep a soldier in the ring for %s to win" % time
 		1: return "They win in %s. Send soldiers into the ring." % time

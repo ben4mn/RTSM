@@ -1,4 +1,4 @@
-extends "res://tools/test_foundation_rescue_ui.gd"
+extends "res://tools/foundation_fixture.gd"
 ## Exercise the server's ordinary place packet, including an army-only Recruit
 ## selection and explicit villager orders. Both seats use real map validation.
 

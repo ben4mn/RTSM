@@ -143,7 +143,7 @@ func _check_data_and_copy() -> void:
 	check(UnitData.get_kingdom_name(CAVALRY, 1) == "Outrider" and UnitAbilities.kind_of(CAVALRY, 1) == UnitAbilities.Kind.PILLAGE, "Mongol cavalry is the Outrider with Pillage")
 	_become(1, ENGLISH)
 	check(UnitData.get_kingdom_name(ARCHER, 1) == "Longbow" and UnitAbilities.kind_of(ARCHER, 1) == UnitAbilities.Kind.EMPLACE and UnitAbilities.kind_of(CAVALRY, 1) == UnitAbilities.Kind.NONE, "English archers are Longbows with Emplace; their Horsemen have no ability")
-	check(UnitAbilities.card_line(CAVALRY, 0).begins_with("Charge:") and UnitAbilities.card_line(ARCHER, 1).begins_with("Emplace:") and UnitAbilities.card_line(UnitData.UnitType.INFANTRY, 0).is_empty(), "unit cards explain the ability in one line: " + UnitAbilities.card_line(CAVALRY, 0))
+	check(_card_line(CAVALRY, 0).begins_with("Charge:") and _card_line(ARCHER, 1).begins_with("Emplace:") and _card_line(UnitData.UnitType.INFANTRY, 0).is_empty(), "unit cards explain the ability in one line: " + _card_line(CAVALRY, 0))
 	check(CivilizationData.get_ai_unit_weight(FRENCH, CAVALRY) == 1.3 and CivilizationData.get_ai_unit_weight(ENGLISH, ARCHER) > 1.0 and CivilizationData.get_ai_unit_weight(MONGOLS, CAVALRY) > 1.0, "each AI leans toward its signature line")
 	# Ratios of the Horseman's 10 damage.
 	check(int(round(10.0 * UnitAbilities.CHARGE_DAMAGE_RATIO)) == 20 and UnitAbilities.CHARGE_RECHARGE_SECONDS >= 20.0 and UnitAbilities.CHARGE_RECHARGE_SECONDS <= 25.0, "a Charge adds +20 to a Horseman's 10 damage and needs 20 to 25 s of rest")
@@ -297,7 +297,7 @@ func _check_charge() -> void:
 	check(not chevalier._ability_ready, "with Chivalry: not ready at 10.5 s")
 	_tick(chevalier, 0.6)
 	check(chevalier._ability_ready, "with Chivalry: ready at 11 s")
-	check(UnitAbilities.card_line(CAVALRY, 0).contains("rest for 11 s"), "the card follows the research: " + UnitAbilities.card_line(CAVALRY, 0))
+	check(_card_line(CAVALRY, 0).contains("rest for 11 s"), "the card follows the research: " + _card_line(CAVALRY, 0))
 	# Knight after Chivalry keeps the bonus on the higher tier.
 	check(GameManager.try_research(0, stable, "knight"), "Knight completes (instant fixture path)")
 	var knight_hp: int = int(round(float(UnitData.UNITS[CAVALRY].hp) * float(UnitData.UNIT_TIERS[CAVALRY][2].hp_mult)))
@@ -405,10 +405,14 @@ func _check_pillage() -> void:
 	var second_villager: UnitBase = _unit(UnitData.UnitType.VILLAGER, 1, Vector2(60, 110))
 	Combat.resolve_unit_hit(outrider, second_villager, 9999.0, 1.0)
 	check(_gold(0) == gold + per_hit * 2 + per_kill * 2, "Yam doubles Pillage (+%d)" % (_gold(0) - gold))
-	check(UnitAbilities.card_line(CAVALRY, 0).contains("+%d gold" % (per_hit * 2)), "the card follows the research: " + UnitAbilities.card_line(CAVALRY, 0))
+	check(_card_line(CAVALRY, 0).contains("+%d gold" % (per_hit * 2)), "the card follows the research: " + _card_line(CAVALRY, 0))
 	await get_tree().process_frame
 	for unit: UnitBase in [outrider, scout, chevalier]:
 		unit.global_position += Vector2(0, 3000)
+
+
+func _card_line(unit_type: int, player_id: int) -> String:
+	return UnitAbilities.describe(UnitAbilities.kind_of(unit_type, player_id), player_id, unit_type)
 
 
 func house_damage_is_plain(hp_before: int, house: BuildingBase, attacker: UnitBase) -> bool:

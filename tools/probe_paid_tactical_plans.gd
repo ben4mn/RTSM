@@ -74,7 +74,7 @@ func _run() -> void:
 	main.add_child(human)
 	human.ai_wants_to_build.connect(func(kind: int, tile: Vector2i, _rebuild: bool) -> void: main._on_placement_confirmed(kind, game_map.tile_to_world(tile)))
 	human.ai_wants_to_train.connect(main._on_train_unit_requested)
-	human.ai_wants_to_age_up.connect(main._on_age_up_requested)
+	human.ai_wants_to_age_up.connect(func() -> void: GameManager.try_start_age_up(0))
 	_register()
 	var spawn: Vector2i = game_map.map_generator.spawn_positions[0]
 	human.start_ai(spawn, game_map.tile_to_world(spawn))

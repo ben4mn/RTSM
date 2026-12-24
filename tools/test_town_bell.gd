@@ -2,15 +2,11 @@ extends "res://tools/garrison_fixture.gd"
 ## Town bell on a real seeded match: ring, shelter, extra arrows, enemy
 ## targeting and snapshots, all clear, capacity, and a destroyed Town Center.
 
-var _bell_events: Array = []
 var _arrows_launched: int = 0
 
 
 func run_cases() -> void:
 	case_name = "town_bell"
-	GameManager.town_bell_changed.connect(func(player_id: int, town_center: Node2D, active: bool) -> void:
-		_bell_events.append([player_id, town_center, active])
-	)
 	get_tree().node_added.connect(func(node: Node) -> void:
 		if node is BuildingBase.DefensiveArrow:
 			_arrows_launched += 1
@@ -49,7 +45,6 @@ func run_cases() -> void:
 
 	expect(tc.perform_context_action(0, Garrison.ACTION_BELL) == "", "bell action accepted")
 	expect(tc.bell_active, "bell is ringing")
-	expect(_bell_events.size() == 1 and _bell_events[0] == [0, tc, true], "town_bell_changed(owner, tc, true) emitted once")
 	var all_in: bool = await step_until(func() -> bool: return Garrison.count(tc) == workers.size(), 40.0)
 	expect(all_in, "every nearby villager reaches the Town Center and goes inside (%d/%d)" % [Garrison.count(tc), workers.size()])
 	for worker: Villager in workers:
@@ -85,7 +80,6 @@ func run_cases() -> void:
 	expect(tc.bell_active, "no all-clear before twelve quiet seconds")
 	var cleared: bool = await step_until(func() -> bool: return not tc.bell_active, 9.0)
 	expect(cleared and Garrison.count(tc) == 0, "bell stands down by itself after twelve quiet seconds")
-	expect(_bell_events.size() == 2 and _bell_events[1] == [0, tc, false], "town_bell_changed(owner, tc, false) emitted")
 	await step(1.0)
 	var resumed: int = 0
 	for worker: Villager in workers:

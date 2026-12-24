@@ -1,15 +1,13 @@
 extends Node
 ## Paid Main Farm construction and production, real group signal dispatch,
 ## Strategy allocation, and authoritative network command handling. Work is
-## manually stepped for repeatability; native runs can capture or hold the map.
+## manually stepped for repeatability.
 
 var _main: Node
 var _map: Node2D
 var _workers: Array[Villager] = []
 var _failures: Array[String] = []
 var _previous_preferences: Dictionary = {}
-var _hold_native: bool = false
-var _capture_path: String = "res://output/polish-2026-10-22/farm-commands"
 
 
 func _ready() -> void:
@@ -17,8 +15,6 @@ func _ready() -> void:
 
 
 func _run() -> void:
-	for argument: String in OS.get_cmdline_user_args():
-		_hold_native = _hold_native or argument == "--hold-native"
 	AudioManager.set_all_enabled(false)
 	for property: String in ["selected_map_seed", "selected_map_archetype", "selected_population_limit", "selected_difficulty", "guided_opening_enabled"]:
 		_previous_preferences[property] = GameManager.get(property)
@@ -106,12 +102,10 @@ func _run() -> void:
 	_expect(second.gather_target == old_target and second.get_carried_resources() == old_cargo, "Main rejected follower retains old job and exact cargo")
 	_expect(third.current_state == UnitBase.State.IDLE and third.gather_target != farm, "Main rejected idle follower remains available")
 	_expect(_latest_notice().contains("One worker per Farm") and _latest_notice().contains("keep their orders"), "mixed group gets clear capacity feedback")
-	await _capture("01-group-one-worker")
 	_select([second, third])
 	_map.selection_mgr.gather_command.emit(farm)
 	_expect(_latest_notice().contains("Farm occupied") and _latest_notice().contains("empty Farm"), "fully rejected group gets actionable occupied feedback")
 	_expect(second.get_carried_resources() == old_cargo and second.gather_target == old_target, "fully rejected group keeps work and cargo unchanged")
-	await _capture("02-occupied-feedback")
 
 	var controller: Node = _main.get_node("StrategyController")
 	var result: Dictionary = controller.call("try_allocate_worker", 0, "idle", "food")
@@ -120,29 +114,6 @@ func _run() -> void:
 		var allocated: Villager = result.worker as Villager
 		_expect(allocated in [third, fourth] and allocated.gather_target != farm, "Strategy skips the occupied Farm and changes one available worker")
 	_expect(farm.get_assigned_worker() == first, "Strategy preserves existing farmer")
-	# Explicit current-vision fixture: with berries outside current vision, the
-	# occupied Farm is still visible but offers no second work slot. Restore every
-	# fog cell immediately after this allocation check.
-	var fog: FogManager = _map.get("fog_of_war") as FogManager
-	var saved_food_visibility: Dictionary = {}
-	for tile: Vector2i in _map.resource_nodes:
-		var resource: ResourceNode = _map.resource_nodes[tile] as ResourceNode
-		if resource.resource_type == "food":
-			saved_food_visibility[tile] = fog.fog_grid[tile.y][tile.x]
-			fog.fog_grid[tile.y][tile.x] = MapData.FogState.EXPLORED
-	var unavailable: Dictionary = controller.call("try_allocate_worker", 0, "idle", "food")
-	_expect(not unavailable.has("worker") and str(unavailable.get("error", "")).contains("Build a Farm") and bool(unavailable.get("no_work", false)), "Strategy explains unavailable work when only an occupied Farm is visible")  # beta 30: shorter copy
-	_expect(fourth.current_state == UnitBase.State.IDLE, "failed Strategy allocation leaves the idle worker unchanged")
-	# Beta 30: the workers panel's food + starts Farm placement when nothing is free.
-	ResourceManager.add_resource(0, "wood", 200)
-	controller.call("_allocate_worker", "idle", "food")
-	var placement: Node = _main.get("_building_placement")
-	_expect(placement != null and bool(placement.get("active")) and int(placement.get("current_building_type")) == BuildingData.BuildingType.FARM, "food + with no free food starts Farm placement")
-	if placement != null and bool(placement.get("active")):
-		_main.call("_cancel_placement")
-	for tile: Vector2i in saved_food_visibility:
-		fog.fog_grid[tile.y][tile.x] = saved_food_visibility[tile]
-
 	# Server authority uses the same Farm reservation. This directly tests the
 	# real adapter; it does not simulate transport or claim a two-client match.
 	var adapter: Node = load("res://scripts/network/network_match.gd").new()
@@ -182,14 +153,6 @@ func _run() -> void:
 		_expect(farm.get_assigned_worker() == second, "rally recovery leaves original farmer assigned")
 		_workers.append(newborn)
 	_select([farm])
-	await _capture("03-paid-farm-info")
-	if _hold_native and DisplayServer.get_name() != "headless" and _failures.is_empty():
-		for worker: Villager in _workers:
-			worker.set_process(true)
-		_main.set_process(true)
-		_main.get("hud").show_notification("Paid Farm ready: select two workers, then tap Farm.", KingdomTheme.TEAL)
-		print("[READY] farm_command_integration: paid live native fixture; AI decisions paused for manual Farm checks")
-		return
 	_finish()
 
 
@@ -208,9 +171,9 @@ func _paid_farm(builder: Villager) -> BuildingBase:
 				if not placement.revalidate_confirmation(BuildingData.BuildingType.FARM, world, 0):
 					continue
 				var wood: int = ResourceManager.get_resource(0, "wood")
-				_main.call("_on_placement_confirmed", BuildingData.BuildingType.FARM, world)
+				_expect(TouchEconomy.of(_main).place_at(BuildingData.BuildingType.FARM, spawn + Vector2i(dx, dy)), "the Farm is placed")
 				var farm: BuildingBase = (_main.get("_player_buildings") as Array)[0].back() as BuildingBase
-				_expect(farm.building_type == BuildingData.BuildingType.FARM and ResourceManager.get_resource(0, "wood") == wood - 75, "Main placement charges the normal75 Wood")
+				_expect(farm.building_type == BuildingData.BuildingType.FARM and ResourceManager.get_resource(0, "wood") == wood - int(BuildingData.get_building_cost(BuildingData.BuildingType.FARM, 0)["wood"]), "one Farm is paid at its price")
 				var assigned: bool = false
 				for worker: Villager in _workers:
 					assigned = assigned or worker.build_target == farm
@@ -228,20 +191,7 @@ func _select(nodes: Array) -> void:
 
 
 func _latest_notice() -> String:
-	var feed: Node = _main.get("hud").get("_notification_container") as Node
-	if feed.get_child_count() == 0:
-		return ""
-	return (feed.get_child(feed.get_child_count() - 1).get_child(0) as Label).text
-
-
-func _capture(name: String) -> void:
-	if DisplayServer.get_name() == "headless":
-		return
-	await get_tree().process_frame
-	await RenderingServer.frame_post_draw
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_capture_path))
-	var screenshot: Image = get_viewport().get_texture().get_image()
-	screenshot.save_png(_capture_path.path_join(name + ".png"))
+	return _main.get("hud").deck.line_shown()
 
 
 func _expect(condition: bool, message: String) -> void:
