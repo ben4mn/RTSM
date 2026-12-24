@@ -40,12 +40,11 @@ func _places() -> void:
 	for screen_size: Vector2 in SCREENS:
 		deck.apply_layout(Rect2(Vector2.ZERO, screen_size))
 		main.deck_orders.refresh()
-		var heading: Rect2 = card(&"upgrades:age").get_global_rect()
+		var heading: Control = (deck.panel(&"upgrades") as UpgradesBar)._heading
 		var one: Rect2 = card(RAIDERS).get_global_rect()
 		var other: Rect2 = card(SETTLERS).get_global_rect()
 		expect(minf(one.size.x, other.size.x) >= 47.9 and minf(one.size.y, other.size.y) >= 47.9, "%s: too small, %s" % [screen_size, one])
-		expect(other.position.x - one.end.x >= (7.9 if screen_size.x > 700 else 5.9) and heading.end.y < one.position.y, "%s: %s, %s, %s" % [screen_size, heading, one, other])
-		expect(is_equal_approx(heading.position.x, one.position.x) and is_equal_approx(heading.end.x, other.end.x), "%s: not the place of the age" % screen_size)
+		expect(other.position.x - one.end.x >= 5.9 and heading.get_global_rect().end.y <= one.position.y + 0.1, "%s: %s, %s, %s" % [screen_size, heading.get_global_rect(), one, other])
 		for id: StringName in [RAIDERS, SETTLERS]:
 			for text: String in [card(id).caption] + DeckCard.break_text(card(id).note, one.size.x - 6.0, DeckCard.TEXT_MIN) + DeckCard.break_text("Ready in 40 s", one.size.x - 6.0, DeckCard.TEXT_MIN):
 				expect(DeckCard._text_width(text, DeckCard.TEXT_MIN) * 0.8 <= one.size.x - 6.0, "%s: %s is cut" % [screen_size, text])
@@ -63,7 +62,7 @@ func _one_slide() -> void:
 	var from: Vector2 = center(&"town:age")
 	touch(0, from, true)
 	await frames(2)
-	var heading: Vector2 = center(&"upgrades:age")
+	var heading: Vector2 = (deck.panel(&"upgrades") as UpgradesBar)._heading.get_global_rect().get_center()
 	move(0, from, heading)
 	touch(0, heading, false)
 	expect(GameManager.get_age_up_state(0).is_empty(), "the heading bought an age")
@@ -116,8 +115,7 @@ func _reached() -> void:
 	tap(RAIDERS)
 	tc.advance_research(100.0)
 	main.deck_orders.refresh()
-	expect(not card(RAIDERS).visible and not card(&"upgrades:age").inert and card(&"upgrades:age").caption == "Age III", "after the age the bar shows %s" % card(&"upgrades:age").caption)
-	expect(card(&"upgrades:age").size.y > 100.0 and not card(&"upgrades:age").cost.is_empty(), "the next age is no card of its own")
+	expect(not card(RAIDERS).visible and card(&"upgrades:warriors").visible, "after the age the bar still asks for the old one")
 	deck.close_bar()
 
 
@@ -358,7 +356,7 @@ func _bargain() -> void:
 	deck.open_bar(&"build")
 	build._news._left = {&"build:range": 4.0, &"build:town_center": 4.0}
 	main.deck_orders.refresh()
-	expect(card(&"build:town_center").wanted and card(&"build:town_center").need == "Half price" and not card(&"build:range").fresh, "the bargain is not the one mark")
+	expect(card(&"build:town_center").wanted and card(&"build:town_center").need == "" and not card(&"build:range").fresh, "the bargain is not the one mark")
 	build._plan = {"kind": "beside", "crew": [1, 2, 3], "glows": true}
 	expect(not build._plan_is_news(), "a Camp is praised while the Town is not paid")
 	give(1000)

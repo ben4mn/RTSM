@@ -10,8 +10,6 @@ signal resources_insufficient(player_id: int, missing: Dictionary)
 const RESOURCE_NAMES: Array[String] = ["food", "wood", "gold"]
 
 const STARTING_RESOURCES: Dictionary = SkirmishData.STARTING_RESOURCES
-const TIMBER_GOLD_COST := 100
-const TIMBER_WOOD := 80
 
 # player_id -> { "food": int, "wood": int, "gold": int }
 var _player_resources: Dictionary = {}
@@ -84,44 +82,6 @@ func try_spend(player_id: int, cost: Dictionary) -> bool:
 		resources_changed.emit(player_id, resource_type, _player_resources[player_id][resource_type])
 
 	return true
-
-
-func timber_blocker(player_id: int) -> String:
-	## Both online seats see their own bank as local player 0.
-	if GameManager.current_state != GameManager.GameState.PLAYING:
-		return "Trade unavailable"
-	if (NetworkSession.is_network_match() or NetworkSession.server_mode) and NetworkSession.state != "playing":
-		return "Wait for the match to resume"
-	if NetworkSession.is_client() and player_id != 0:
-		return "Trade unavailable"
-	if player_id not in [0, 1] or not _player_resources.has(player_id):
-		return "Trade unavailable"
-	if not GameManager.players.has(player_id) or GameManager.players[player_id].is_defeated:
-		return "Trade unavailable"
-	if GameManager.get_player_age(player_id) < 2:
-		return "Need Age II"
-	var gold := get_resource(player_id, "gold")
-	if gold < TIMBER_GOLD_COST:
-		return "Need %d more gold" % (TIMBER_GOLD_COST - gold)
-	if get_resource(player_id, "wood") > 0x7fff_ffff_ffff_ffff - TIMBER_WOOD:
-		return "Wood storage full"
-	return ""
-
-
-func try_buy_timber(player_id: int) -> String:
-	if NetworkSession.is_client():
-		return "Send trade to server"
-	var reason := timber_blocker(player_id)
-	if not reason.is_empty():
-		return reason
-
-	# Publish only after both changes. A listener can immediately spend the wood.
-	var bank: Dictionary = _player_resources[player_id]
-	bank.gold -= TIMBER_GOLD_COST
-	bank.wood += TIMBER_WOOD
-	resources_changed.emit(player_id, "gold", bank.gold)
-	resources_changed.emit(player_id, "wood", bank.wood)
-	return ""
 
 
 func refund(player_id: int, cost: Dictionary) -> void:

@@ -125,8 +125,8 @@ func is_in_view(place: Vector2) -> bool:
 	return _main.get_viewport().get_visible_rect().has_point(_main.get_viewport().get_canvas_transform() * place)
 
 
-## A tap on `card` that failed for nothing but its price: it is remembered, and
-## the line says so. For `seconds`, `with` and `ready` see KeptTap.
+## A tap on `card` that came too early, before its price or before the building
+## is free: it is remembered, and the line says what is missing. For `seconds`, `with` and `ready` see KeptTap.
 func keep_tap(card: StringName, title: String, cost: Dictionary, seconds: float = KeptTap.SECONDS, with: Dictionary = {}, ready: Callable = Callable()) -> void:
 	var missing: Dictionary = ResourceManager.get_missing_resources(0, cost)
 	(handlers[&"town"] as TownOrders).show_missing(missing)
@@ -137,8 +137,7 @@ func keep_tap(card: StringName, title: String, cost: Dictionary, seconds: float 
 	_kept.append(KeptTap.new(_deck, card, title, cost, INF if _is_age(card) else seconds, with, ready))
 	if missing.is_empty():
 		return
-	var advice: String = _wood_advice(missing, cost)
-	_deck.say("%s: %s%s" % [title, DeckWords.more(missing), "" if advice.is_empty() else ". " + advice])
+	_deck.say("%s: %s" % [title, DeckWords.more(missing)])
 
 
 func is_kept(card: StringName) -> bool:
@@ -176,7 +175,7 @@ func _takes_back(card: StringName) -> bool:
 
 
 static func _is_age(card: StringName) -> bool:
-	return card == UpgradesBar.AGE or String(card).begins_with(UpgradesBar.PLAN)
+	return String(card).begins_with(UpgradesBar.PLAN)
 
 
 ## What the remembered tap waits for has become cheaper.
@@ -188,18 +187,9 @@ func lower_kept(card: StringName, cost: Dictionary) -> void:
 
 ## The one answer to a price that is too high: how much is missing, and those
 ## stocks turn red.
-func say_missing(title: String, missing: Dictionary, cost: Dictionary = {}) -> void:
+func say_missing(title: String, missing: Dictionary) -> void:
 	(handlers[&"town"] as TownOrders).show_missing(missing)
-	var advice: String = _wood_advice(missing, cost)
-	_deck.say("%s needs %s%s" % [title, DeckWords.more(missing), "" if advice.is_empty() else ". " + advice])
-
-
-## What gold is for, while only wood is missing and there is gold to spare.
-func _wood_advice(missing: Dictionary, cost: Dictionary) -> String:
-	if missing.keys() != ["wood"] or GameManager.get_player_age(0) < BuildOrders.BUY_WOOD_AGE \
-			or ResourceManager.get_resource(0, "gold") - int(cost.get("gold", 0)) < ResourceManager.TIMBER_GOLD_COST:
-		return ""
-	return "%d gold buys %d in Build." % [ResourceManager.TIMBER_GOLD_COST, ResourceManager.TIMBER_WOOD]
+	_deck.say("%s needs %s" % [title, DeckWords.more(missing)])
 
 
 func _process(delta: float) -> void:

@@ -106,7 +106,7 @@ func _every_button(phone: String) -> void:
 	for id: StringName in [&"town:food", &"town:age", &"field:pause", &"army:hurt", &"army:archer", &"army:infantry", &"pad:back", &"army:all",
 			&"pad:train", &"pad:build", &"train:infantry", &"build:barracks", &"upgrades:age:raiders"]:
 		expect(tried.has(id), "%s: %s stands at no edge" % [phone, id])
-	expect(not tried.has(&"pad:look") and not tried.has(&"army:cavalry") and not tried.has(&"build:house"), "%s: a button inside its pad reaches out" % phone)
+	expect(not tried.has(&"pad:look") and not tried.has(&"army:cavalry"), "%s: a button inside its pad reaches out" % phone)
 	expect(_at_rest(), "%s: somebody marches" % phone)
 	for each: DeckPanel in deck._all():
 		each.order.connect(deck._route)

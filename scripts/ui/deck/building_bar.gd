@@ -111,7 +111,7 @@ func _action_state(action: Dictionary, title: String) -> Dictionary:
 		state.merge({"note": DeckWords.AGES[action["age"]], "look": DeckCard.Look.EMPTY}, true)
 	elif action["progress"] >= 0.0:
 		state["note"] = "Coming"
-	elif not block.is_empty():
+	elif block not in ["", "busy"]:
 		state["look"] = DeckCard.Look.GREY
 	return state
 

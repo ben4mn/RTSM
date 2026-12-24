@@ -123,7 +123,7 @@ func buy(offer: Dictionary, keeps: bool = false) -> bool:
 			if keeps:
 				orders.keep_tap(id_of(type), DeckWords.unit(type), offer["cost"])
 			else:
-				orders.say_missing(DeckWords.unit(type), offer["missing"], offer["cost"])
+				orders.say_missing(DeckWords.unit(type), offer["missing"])
 		_:
 			deck.say(_refusal(offer))
 			if offer["state"] == STATE.ROOM and GameManager.players[0]["population_cap"] < GameManager.get_player_population_limit(0):

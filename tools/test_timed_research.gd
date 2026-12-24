@@ -8,7 +8,7 @@ const STATE = preload("res://scripts/main/solo_match_state.gd")
 const NETWORK = preload("res://scripts/network/network_match.gd")
 const RICH: Dictionary = {"food": 5000, "wood": 5000, "gold": 5000}
 
-var barrow: float = TechData.get_research_time("wheelbarrow")
+var barrow: float = TechData.get_research_time("tools")
 var arms: float = TechData.get_research_time("man_at_arms")
 var checks: int = 0
 var failures: Array[String] = []
@@ -101,7 +101,7 @@ func _run() -> void:
 func _check_data() -> void:
 	# Round 2 C: unique technologies carry a "civilization" key and are not generic.
 	var ids: Array = TechData.RESEARCH_DEFS.filter(func(definition: Dictionary) -> bool: return not definition.has("civilization")).map(func(definition: Dictionary) -> String: return definition.id)
-	check(ids.size() == 14 and not ids.has("loom") and not ids.has("hand_cart") and ids.has("stone_keep") and ids.has("knight"), "fourteen generic techs are defined: " + str(ids))
+	check(ids.size() == 11 and not ids.has("loom") and not ids.has("hand_cart") and ids.has("stone_keep") and ids.has("knight"), "eleven generic techs are defined: " + str(ids))
 	for definition: Dictionary in TechData.RESEARCH_DEFS:
 		check(float(definition.get("time", 0.0)) > 0.0 and not (definition.cost as Dictionary).is_empty() and ResourceLoader.exists(str(definition.get("icon", ""))), "%s has a time, a cost and an authored icon" % definition.id)
 		check(definition.has("effects") != definition.has("tier"), "%s is either a modifier tech or a line upgrade" % definition.id)
@@ -114,61 +114,56 @@ func _check_data() -> void:
 
 func _check_research_slot() -> void:
 	ResourceManager.initialize_player(0, RICH)
-	var town_center: BuildingBase = main._player_town_center
+	GameManager.players[0]["age"] = 1
+	var camp: BuildingBase = _spawn(BuildingData.BuildingType.RESOURCE_CAMP)
 	var villager: UnitBase = main._player_units[0][0]
 	var carry: int = villager.carry_capacity
-	check(GameManager.get_research_failure_reason(0, town_center, "wheelbarrow") == "age_required" and GameManager.describe_research_failure(0, "wheelbarrow", "age_required") == "Need Age II", "a later-age tech says which age it needs")
+	check(GameManager.get_research_failure_reason(0, camp, "tools") == "age_required" and GameManager.describe_research_failure(0, "tools", "age_required") == "Need Age II", "a later-age tech says which age it needs")
 	GameManager.players[0]["age"] = 2
-	var actions: Array = town_center.get_context_actions(0).map(func(action: Dictionary) -> String: return action.id).filter(func(id: String) -> bool: return id.begins_with("research:"))
-	check(actions == ["research:age_3", "research:wheelbarrow"], "Town Center offers the age-up and Wheelbarrow: " + str(actions))
+	var actions: Array = camp.get_context_actions(0).map(func(action: Dictionary) -> String: return action.id).filter(func(id: String) -> bool: return id.begins_with("research:"))
+	check(actions == ["research:tools", "research:horse_collar"], "the Camp offers Tools and the Horse Collar: " + str(actions))
 	# Start: paid now, effect later.
-	var queue: ProductionQueue = town_center.get_production_queue()
-	check(queue != null and queue.enqueue_unit(UnitData.UnitType.VILLAGER) and queue.is_training, "a villager is training before research starts")
-	_tick(2.0)
-	var trained_before: float = queue.current_progress
 	var bank_before: Dictionary = _bank()
-	check(GameManager.try_start_research(0, town_center, "wheelbarrow"), "Wheelbarrow starts in the Town Center")
-	check(_bank().food == bank_before.food - 175 and _bank().wood == bank_before.wood - 50 and town_center.research_id == "wheelbarrow" and town_center.research_duration == barrow and town_center.research_paid_cost == {"food": 175, "wood": 50}, "research is paid at start and held in the building slot")
-	check(_events == ["started:0:wheelbarrow:%d" % barrow], "research_started carries the duration: " + str(_events))
-	check(not GameManager.has_research(0, "wheelbarrow") and GameManager.get_modifier(0, "carry") == 0.0 and villager.carry_capacity == carry, "nothing is applied before completion")
-	var card: Dictionary = town_center.get_context_actions(0)[1]
-	check(card.id == "research:wheelbarrow" and card.progress == 0.0 and card.cancel == true and card.disabled_reason == "", "the running research is a cancellable meter card")
+	check(GameManager.try_start_research(0, camp, "tools"), "Tools starts in the Camp")
+	check(_bank().food == bank_before.food - 200 and _bank().wood == bank_before.wood - 100 and camp.research_id == "tools" and camp.research_duration == barrow and camp.research_paid_cost == {"food": 200, "wood": 100}, "research is paid at start and held in the building slot")
+	check(_events == ["started:0:tools:%d" % barrow], "research_started carries the duration: " + str(_events))
+	check(not GameManager.has_research(0, "tools") and GameManager.get_modifier(0, "carry") == 0.0 and villager.carry_capacity == carry, "nothing is applied before completion")
+	var card: Dictionary = camp.get_context_actions(0)[0]
+	check(card.id == "research:tools" and card.progress == 0.0 and card.cancel == true and card.disabled_reason == "", "the running research is a cancellable meter card")
 	# One slot per building; the same research cannot run twice.
-	check(GameManager.get_research_failure_reason(0, town_center, "age_3") in ["needs_building", "building_busy"] and not GameManager.try_start_research(0, town_center, "age_3"), "a busy slot refuses a second research")
-	check(GameManager.get_research_failure_reason(0, town_center, "wheelbarrow") == "in_progress", "a running research cannot be started again")
-	# Training goes on beside it.
+	check(GameManager.get_research_failure_reason(0, camp, "horse_collar") == "building_busy" and not GameManager.try_start_research(0, camp, "horse_collar"), "a busy slot refuses a second research")
+	check(GameManager.get_research_failure_reason(0, camp, "tools") == "in_progress", "a running research cannot be started again")
 	_tick(5.0)
-	check(is_equal_approx(town_center.research_progress, 5.0) and queue.current_progress > trained_before, "research and the building's unit queue advance side by side (%.2f, %.2f)" % [town_center.research_progress, queue.current_progress])
-	check(is_equal_approx(town_center.get_context_actions(0)[1].progress, 5.0 / barrow), "card progress follows the slot")
+	check(is_equal_approx(camp.research_progress, 5.0), "research advances with the match (%.2f)" % camp.research_progress)
+	check(is_equal_approx(camp.get_context_actions(0)[0].progress, 5.0 / barrow), "card progress follows the slot")
 	# Cancel: full refund.
-	check(GameManager.cancel_research(0, town_center) and _bank() == bank_before and town_center.research_id == "" and town_center.research_paid_cost.is_empty(), "cancel refunds 100% and frees the slot")
-	check(_events == ["started:0:wheelbarrow:%d" % barrow, "cancelled:0:wheelbarrow"] and not GameManager.cancel_research(0, town_center), "research_cancelled fires once: " + str(_events))
-	queue.cancel_all()
+	check(GameManager.cancel_research(0, camp) and _bank() == bank_before and camp.research_id == "" and camp.research_paid_cost.is_empty(), "cancel refunds 100% and frees the slot")
+	check(_events == ["started:0:tools:%d" % barrow, "cancelled:0:tools"] and not GameManager.cancel_research(0, camp), "research_cancelled fires once: " + str(_events))
 	# Through the context action: start, asked again it runs on, cancel_research stops it.
-	main._on_building_action_requested(town_center, "research:wheelbarrow")
-	check(town_center.research_id == "wheelbarrow" and _bank().wood == bank_before.wood - 50, "the card starts the research")
-	main._on_building_action_requested(town_center, "research:wheelbarrow")
-	check(town_center.research_id == "wheelbarrow" and _bank().wood == bank_before.wood - 50, "a double tap neither stops the research nor pays twice")
-	main._on_building_action_requested(town_center, "cancel_research")
-	check(town_center.research_id == "" and _bank().wood == bank_before.wood, "cancel_research stops it with a full refund")
-	check(town_center.perform_context_action(0, "cancel_research") == "Nothing to cancel" and town_center.perform_context_action(1, "research:wheelbarrow") == "Select your building", "idle cancel and foreign players are refused")
+	main._on_building_action_requested(camp, "research:tools")
+	check(camp.research_id == "tools" and _bank().wood == bank_before.wood - 100, "the card starts the research")
+	main._on_building_action_requested(camp, "research:tools")
+	check(camp.research_id == "tools" and _bank().wood == bank_before.wood - 100, "a double tap neither stops the research nor pays twice")
+	main._on_building_action_requested(camp, "cancel_research")
+	check(camp.research_id == "" and _bank().wood == bank_before.wood, "cancel_research stops it with a full refund")
+	check(camp.perform_context_action(0, "cancel_research") == "Nothing to cancel" and camp.perform_context_action(1, "research:tools") == "Select your building", "idle cancel and foreign players are refused")
 	# Complete.
 	_events.clear()
-	check(GameManager.try_start_research(0, town_center, "wheelbarrow"), "Wheelbarrow starts again")
+	check(GameManager.try_start_research(0, camp, "tools"), "Tools starts again")
 	_tick(barrow - 0.5)
-	check(not GameManager.has_research(0, "wheelbarrow"), "not complete a moment early")
+	check(not GameManager.has_research(0, "tools"), "not complete a moment early")
 	_tick(1.0)
-	check(GameManager.has_research(0, "wheelbarrow") and is_equal_approx(GameManager.get_modifier(0, "carry"), 0.35) and town_center.research_id == "", "completion lands in the modifier registry and frees the slot")
-	check(_events == ["started:0:wheelbarrow:%d" % barrow, "completed:0:wheelbarrow"], "research_completed follows the timer: " + str(_events))
+	check(GameManager.has_research(0, "tools") and is_equal_approx(GameManager.get_modifier(0, "carry"), 0.25) and camp.research_id == "", "completion lands in the modifier registry and frees the slot")
+	check(_events == ["started:0:tools:%d" % barrow, "completed:0:tools"], "research_completed follows the timer: " + str(_events))
 	check(villager.carry_capacity > carry, "living villagers carry more")
 	var recruit: UnitBase = main._spawn_unit(UnitData.UnitType.VILLAGER, 0, villager.global_position + Vector2(24, 0))
 	check(recruit != null and recruit.carry_capacity == villager.carry_capacity, "so do new ones")
-	check(_bank().wood == bank_before.wood - 50 and not GameManager.try_start_research(0, town_center, "wheelbarrow") and GameManager.get_research_failure_reason(0, town_center, "wheelbarrow") == "already_researched", "a finished research cannot be bought again")
-	var done_ids: Array = town_center.get_context_actions(0).filter(func(action: Dictionary) -> bool: return bool(action.get("done", false))).map(func(action: Dictionary) -> String: return action.id)
-	check(done_ids == ["research:wheelbarrow"], "the finished card reports done: " + str(done_ids))
-	check(not GameManager.try_start_research(1, town_center, "wheelbarrow") and not GameManager.try_start_research(0, main._player_buildings[1][0], "wheelbarrow"), "research needs the owner's own building")
+	check(_bank().wood == bank_before.wood - 100 and not GameManager.try_start_research(0, camp, "tools") and GameManager.get_research_failure_reason(0, camp, "tools") == "already_researched", "a finished research cannot be bought again")
+	var done_ids: Array = camp.get_context_actions(0).filter(func(action: Dictionary) -> bool: return bool(action.get("done", false))).map(func(action: Dictionary) -> String: return action.id)
+	check(done_ids == ["research:tools"], "the finished card reports done: " + str(done_ids))
+	check(not GameManager.try_start_research(1, camp, "tools") and not GameManager.try_start_research(0, main._player_buildings[1][0], "tools"), "research needs the owner's own building")
 	ResourceManager.initialize_player(0, {"food": 0, "wood": 0, "gold": 0})
-	check(not GameManager.try_start_research(0, town_center, "age_3") and town_center.research_id == "", "an unaffordable research does not start")
+	check(not GameManager.try_start_research(0, camp, "horse_collar") and camp.research_id == "", "an unaffordable research does not start")
 	GameManager.players[0]["age"] = 1
 
 
@@ -187,7 +182,7 @@ func _check_age_up() -> void:
 	var state: Dictionary = GameManager.get_age_up_state(0)
 	check(state.get("building") == town_center and state.get("target_age") == 2 and state.get("duration") == float(feudal_secs), "age-up state is readable for the HUD")
 	check(GameManager.get_age_up_failure_reason(0) == "in_progress" and not GameManager.try_start_age_up(0) and not GameManager.try_advance_age(0), "a running age-up cannot be bought twice")
-	check(not GameManager.try_start_research(0, town_center, "wheelbarrow"), "the Town Center slot is busy during the age-up")
+	check(not GameManager.try_start_research(0, town_center, "age_2_raiders"), "the Town Center slot is busy during the age-up")
 	# Feel pass: an age advance does not pause the Town Center's unit queue.
 	var age_queue: ProductionQueue = town_center.get_production_queue()
 	age_queue.cancel_all()
@@ -226,7 +221,7 @@ func _check_effects_and_destruction() -> void:
 	var smith: BuildingBase = _find(BuildingData.BuildingType.BLACKSMITH)
 	var villager: UnitBase = main._player_units[0][0]
 	var smith_ids: Array = smith.get_context_actions(0).map(func(action: Dictionary) -> String: return action.id)
-	check(smith_ids == ["research:forging", "research:scale_mail", "research:fletching", "research:stone_keep"], "Blacksmith shows first tiers; second tiers wait: " + str(smith_ids))
+	check(smith_ids == ["research:forging", "research:scale_mail"], "Blacksmith shows first tiers; second tiers wait: " + str(smith_ids))
 	check(GameManager.get_research_failure_reason(0, smith, "iron_casting") == "requires_research" and GameManager.describe_research_failure(0, "iron_casting", "requires_research") == "Need Forging", "Iron Casting needs Forging")
 	# Destroyed mid-research: refund, no effect.
 	var bank_before: Dictionary = _bank()
@@ -244,19 +239,15 @@ func _check_effects_and_destruction() -> void:
 	# Parallel research in different buildings.
 	var camp: BuildingBase = _spawn(BuildingData.BuildingType.RESOURCE_CAMP)
 	town_center.begin_research("hand_cart", 45.0, {"food": 300, "wood": 200})  # As an old save holds it.
-	check(GameManager.try_start_research(0, smith, "fletching") and GameManager.try_start_research(0, camp, "double_bit_axe"), "three buildings research at once")
-	check(not GameManager.try_start_research(0, camp, "gold_panning"), "but each only one at a time")
+	check(GameManager.try_start_research(0, smith, "iron_casting") and GameManager.try_start_research(0, camp, "horse_collar"), "three buildings research at once")
+	check(not GameManager.try_start_research(0, camp, "tools"), "but each only one at a time")
 	var archer: UnitBase = main._spawn_unit(UnitData.UnitType.ARCHER, 0, villager.global_position + Vector2(48, 0))
 	var archer_range: float = archer.attack_range
 	var tower_range: float = town_center.tower_attack_range
 	_tick(45.5)
-	check(GameManager.has_research(0, "fletching") and GameManager.has_research(0, "double_bit_axe") and GameManager.has_research(0, "hand_cart"), "all three complete on their own timers")
-	check(is_equal_approx(archer.attack_range, archer_range + MapData.range_tiles_to_world(1.0)) and is_equal_approx(town_center.tower_attack_range, tower_range + MapData.range_tiles_to_world(1.0)), "Fletching: +1 range for archers and the Town Center")
-	check(is_equal_approx(ResearchEffects.gather_multiplier(0, "wood", null), 1.35) and is_equal_approx(ResearchEffects.gather_multiplier(0, "gold", null), 1.15) and is_equal_approx(ResearchEffects.gather_multiplier(1, "wood", null), 1.0), "Double-Bit Axe: +20% wood, and the old Hand Cart: +15% of everything, for their owner only")
-	check(is_equal_approx(villager.speed, float(UnitData.get_unit_stats(UnitData.UnitType.VILLAGER, 0).speed) * 1.1), "Wheelbarrow: +10%% walking speed (%.1f)" % villager.speed)
-	check(town_center.get_context_actions(0).map(func(action: Dictionary) -> String: return action.id).filter(func(id: String) -> bool: return id.begins_with("research:")) == ["research:wheelbarrow"], "at the final age the Town Center row is the finished Wheelbarrow")
-	check(GameManager.try_start_research(0, camp, "horse_collar"), "Horse Collar starts")
-	_tick(25.5)
+	check(GameManager.has_research(0, "iron_casting") and GameManager.has_research(0, "horse_collar") and GameManager.has_research(0, "hand_cart"), "all three complete on their own timers")
+	check(is_equal_approx(archer.attack_range, archer_range + MapData.range_tiles_to_world(1.0)) and is_equal_approx(town_center.tower_attack_range, tower_range + MapData.range_tiles_to_world(1.0)), "the second Attack: +1 range for archers and the Town Center")
+	check(is_equal_approx(ResearchEffects.gather_multiplier(0, "wood", null), 1.4) and is_equal_approx(ResearchEffects.gather_multiplier(0, "gold", null), 1.4) and is_equal_approx(ResearchEffects.gather_multiplier(1, "wood", null), 1.0), "Tools: +25% wood and gold, and the old Hand Cart: +15% of everything, for their owner only")
 	var farm: BuildingBase = _spawn(BuildingData.BuildingType.FARM)
 	var collar: float = float(TechData.get_research_definition("horse_collar")["effects"]["gather_food_farm"])
 	check(is_equal_approx(ResearchEffects.gather_multiplier(0, "food", farm), 1.15 + collar) and is_equal_approx(ResearchEffects.gather_multiplier(0, "food", null), 1.15) and is_equal_approx(ResearchEffects.gather_multiplier(1, "food", farm), 1.0), "Horse Collar: Farms are worked faster, for their owner only")
@@ -264,7 +255,7 @@ func _check_effects_and_destruction() -> void:
 	var tower: BuildingBase = _spawn(BuildingData.BuildingType.WATCH_TOWER)
 	var tower_hp: int = tower.max_hp
 	var tower_damage: int = tower.tower_attack_damage
-	check(GameManager.try_start_research(0, smith, "stone_keep"), "Stone Keep starts")
+	check(not GameManager.try_start_research(0, smith, "stone_keep") and GameManager.try_start_research(0, tower, "stone_keep"), "a Tower makes the towers stronger, no longer the Smithy")
 	_tick(40.5)
 	check(tower.max_hp == tower_hp + 300 and tower.hp == tower.max_hp and tower.tower_attack_damage == tower_damage + 3, "Stone Keep upgrades standing towers")
 	var later: BuildingBase = _spawn(BuildingData.BuildingType.WATCH_TOWER)
@@ -287,6 +278,9 @@ func _check_network() -> void:
 	ResourceManager.initialize_player(1, RICH)
 	var enemy_tc: BuildingBase = main._player_buildings[1][0]
 	var enemy_tc_id: int = NetworkSession.entity_id(enemy_tc)
+	var enemy_camp: BuildingBase = _spawn(BuildingData.BuildingType.RESOURCE_CAMP, 1)
+	server._register_server_entities()
+	var camp_id: int = NetworkSession.entity_id(enemy_camp)
 	ResourceManager.initialize_player(1, {"food": 0, "wood": 0, "gold": 0})
 	var blocked_reply: String = server.execute_command(1, {"command": "age"})
 	check(blocked_reply != "" and enemy_tc.research_id == "" and GameManager.get_player_age(1) == 1, "the authority explains a blocked age-up: " + blocked_reply)
@@ -301,15 +295,15 @@ func _check_network() -> void:
 	check(server.execute_command(1, {"command": "cancel_research", "target": enemy_tc_id}) == "" and ResourceManager.get_all_resources(1) == bank_before and enemy_tc.research_id == "", "cancel_research refunds on the authority")
 	check(server.execute_command(1, {"command": "cancel_research", "target": enemy_tc_id}) == "Nothing to cancel", "nothing to cancel twice")
 	check(server.execute_command(1, {"command": "research", "target": enemy_tc_id, "research": "loom"}) != "" and enemy_tc.research_id == "" and ResourceManager.get_all_resources(1) == bank_before, "what is no longer sold is refused")
-	check(server.execute_command(1, {"command": "building_action", "target": enemy_tc_id, "action": "research:wheelbarrow"}) == "Need Age II", "blocked research answers in card copy")
+	check(server.execute_command(1, {"command": "building_action", "target": camp_id, "action": "research:tools"}) == "Need Age II", "blocked research answers in card copy")
 	GameManager.advance_age(1)
 	check(server._snapshot_for(1).modifiers.get("villager_hp") == 10.0, "the free health of the second age reaches its owner")
-	check(server.execute_command(1, {"command": "research", "target": enemy_tc_id, "research": "wheelbarrow"}) == "" and enemy_tc.research_id == "wheelbarrow" and not GameManager.has_research(1, "wheelbarrow"), "the research command starts a timed research")
-	check(server.execute_command(1, {"command": "building_action", "target": enemy_tc_id, "action": "research:wheelbarrow"}) == "" and enemy_tc.research_id == "wheelbarrow", "building_action on the running card leaves it running")
-	check(server.execute_command(1, {"command": "building_action", "target": enemy_tc_id, "action": "cancel_research"}) == "" and enemy_tc.research_id == "" and ResourceManager.get_all_resources(1) == bank_before, "building_action cancel_research stops it")
-	check(server.execute_command(1, {"command": "building_action", "target": enemy_tc_id, "action": "research:wheelbarrow"}) == "", "and starts it again")
+	check(server.execute_command(1, {"command": "research", "target": camp_id, "research": "tools"}) == "" and enemy_camp.research_id == "tools" and not GameManager.has_research(1, "tools"), "the research command starts a timed research")
+	check(server.execute_command(1, {"command": "building_action", "target": camp_id, "action": "research:tools"}) == "" and enemy_camp.research_id == "tools", "building_action on the running card leaves it running")
+	check(server.execute_command(1, {"command": "building_action", "target": camp_id, "action": "cancel_research"}) == "" and enemy_camp.research_id == "" and ResourceManager.get_all_resources(1) == bank_before, "building_action cancel_research stops it")
+	check(server.execute_command(1, {"command": "building_action", "target": camp_id, "action": "research:tools"}) == "", "and starts it again")
 	_tick(35.5)
-	check(GameManager.has_research(1, "wheelbarrow") and server._snapshot_for(1).modifiers.get("carry") == 0.35, "completion reaches the owner's replicated modifiers")
+	check(GameManager.has_research(1, "tools") and server._snapshot_for(1).modifiers.get("carry") == 0.25, "completion reaches the owner's replicated modifiers")
 	# Client side: rows land on the local player's building replicas.
 	var town_center: BuildingBase = main._player_town_center
 	ResearchEffects._apply_snapshot({"rows": [[NetworkSession.entity_id(town_center), "hand_cart", 9.0, 45.0]]}, main)

@@ -14,6 +14,8 @@ var line_rect: Rect2
 ## fade and their places belong to the map. &"" brings them back.
 var alone: StringName = &"": set = _set_alone
 
+## As line_rect, for the plate of a lesson: above everything in the bar.
+var lesson_rect: Rect2
 var _closed_until: int = 0
 var _fade: Tween
 ## The places of all cards, in the bar's own units.
@@ -36,6 +38,7 @@ func layout(geo: Dictionary) -> void:
 func take_places(places: Dictionary, slots: Array[Rect2]) -> void:
 	place(places["area"])
 	line_rect = places["line"]
+	lesson_rect = places.get("lesson", line_rect)
 	_places.clear()
 	for slot: Rect2 in slots:
 		_places.append(Rect2(slot.position - (places["area"] as Rect2).position, slot.size))

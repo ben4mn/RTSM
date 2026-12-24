@@ -23,7 +23,6 @@ func run_cases() -> void:
 	await _too_dear_and_too_early()
 	await _nobody_free()
 	await _pause()
-	await _buy_wood()
 	await _holds_off()
 
 
@@ -85,11 +84,11 @@ func _undo_gives_back() -> void:
 	for worker: Villager in own_villagers():
 		jobs[worker] = worker.gather_target if worker.has_active_gather_order() else null
 	var before: int = _count()
-	tap(&"build:smithy")
+	tap(&"build:barracks")
 	await frames(2)
 	var builder: Villager = _builder_of(_last())
-	expect(_count() == before + 1 and builder != null, "no Smithy: %s" % deck.line_shown())
-	expect(card(&"undo:last").is_visible_in_tree() and card(&"undo:last").note == "Smithy", "Undo says %s" % card(&"undo:last").note)
+	expect(_count() == before + 1 and builder != null, "no Barracks: %s" % deck.line_shown())
+	expect(card(&"undo:last").is_visible_in_tree() and card(&"undo:last").note == "Barracks", "Undo says %s" % card(&"undo:last").note)
 	await wait(0.45)
 	var place: Rect2i = Rect2i(map.world_to_tile(_last().global_position), _last().footprint)
 	tap(&"undo:last")
@@ -248,7 +247,7 @@ func _too_dear_and_too_early() -> void:
 	ResourceManager._player_resources[0] = {"food": 0, "wood": 10, "gold": 0}
 	GameManager.players[0].age = 1
 	main.deck_orders.refresh()
-	expect(card(&"build:house").missing.has("wood") and [&"build:range", &"build:workshop", &"build:buy_wood"].all(func(id: StringName) -> bool: return card(id).look == DeckCard.Look.EMPTY),
+	expect(card(&"build:house").missing.has("wood") and [&"build:range", &"build:stable", &"build:watch_tower"].all(func(id: StringName) -> bool: return card(id).look == DeckCard.Look.EMPTY),
 		"cards: %s" % card(&"build:house").missing)
 	tap(&"build:house")
 	expect(deck.line_shown().begins_with("House: ") and deck.line_shown().ends_with("more wood"), "too dear says: %s" % deck.line_shown())
@@ -294,14 +293,6 @@ func _pause() -> void:
 	await wait(0.8)
 	expect(not _orders.ghost.active and (deck.panel(&"build") as DeckBar).alone == &"", "the ghost stayed after the pause")
 	expect(_count() == before, "and nothing is built after it")
-
-
-func _buy_wood() -> void:
-	await _open()
-	var wood: int = ResourceManager.get_resource(0, "wood")
-	var gold: int = ResourceManager.get_resource(0, "gold")
-	tap(&"build:buy_wood")
-	expect(ResourceManager.get_resource(0, "wood") == wood + ResourceManager.TIMBER_WOOD and ResourceManager.get_resource(0, "gold") == gold - ResourceManager.TIMBER_GOLD_COST, "Buy wood: %s" % deck.line_shown())
 
 
 func _holds_off() -> void:

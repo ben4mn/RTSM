@@ -66,17 +66,17 @@ func _run() -> void:
 	_setup()
 	_add_soldiers("infantry", 7)
 	var decisions: Array[String] = []
-	var wheelbarrow_bank: Dictionary = {}
+	var tools_bank: Dictionary = {}
 	for decision: int in 3:
 		var before: Dictionary = ResourceManager.get_all_resources(1).duplicate()
 		ai._check_research()
 		decisions.append_array(_researching())
-		if _researching() == ["wheelbarrow"]:
-			wheelbarrow_bank = {"food": int(before.food) - ResourceManager.get_resource(1, "food"), "wood": int(before.wood) - ResourceManager.get_resource(1, "wood")}
+		if _researching() == ["tools"]:
+			tools_bank = {"food": int(before.food) - ResourceManager.get_resource(1, "food"), "wood": int(before.wood) - ResourceManager.get_resource(1, "wood")}
 		_finish_research()
-	_expect(decisions == ["double_bit_axe", "wheelbarrow", "man_at_arms"], "a safe mature workforce works down the shared priority list, one at a time: " + str(decisions))
-	_expect(wheelbarrow_bank == {"food": 175, "wood": 50}, "economic research pays its normal food/wood cost: " + str(wheelbarrow_bank))
-	_expect(is_equal_approx(GameManager.get_modifier(1, "carry"), 0.35) and UnitData.get_unit_tier(UnitData.UnitType.INFANTRY, 1) == 2, "shared completion applies the real upgrades")
+	_expect(decisions == ["tools", "man_at_arms", "horse_collar"], "a safe mature workforce works down the shared priority list, one at a time: " + str(decisions))
+	_expect(tools_bank == {"food": 200, "wood": 100}, "economic research pays its normal food/wood cost: " + str(tools_bank))
+	_expect(is_equal_approx(GameManager.get_modifier(1, "carry"), 0.25) and UnitData.get_unit_tier(UnitData.UnitType.INFANTRY, 1) == 2, "shared completion applies the real upgrades")
 	_setup()
 	for done: String in ["man_at_arms", "crossbowman"]:
 		GameManager.complete_research(1, done)

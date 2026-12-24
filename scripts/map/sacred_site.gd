@@ -55,8 +55,14 @@ var paid_kind: String = "wood"
 var paid_player: int = -1
 var last_holder: int = -1
 
-## Time to hold sacred site for a victory (seconds).
-@export var victory_hold_time: float = SkirmishData.SACRED_VICTORY_HOLD_SECONDS
+## How long whoever holds the site now has to hold it for a victory (seconds).
+@export var victory_hold_time: float = SkirmishData.SACRED_VICTORY_HOLD_SECONDS:
+	set(value):
+		victory_hold_time = value
+		full_hold_time = value
+
+## The same without a plan. Guardians need less (hold_time_of).
+var full_hold_time: float = SkirmishData.SACRED_VICTORY_HOLD_SECONDS
 
 ## Game time at which the victory clock may start.
 var victory_wake_time: float = SkirmishData.SACRED_VICTORY_WAKE_SECONDS
@@ -83,6 +89,29 @@ func configure_match_mode(mode: int) -> void:
 	victory_timer = 0.0
 	clock_ticking = false
 	garrison_paused = false
+
+
+func hold_time_of(player_id: int) -> float:
+	return minf(full_hold_time, SkirmishData.GUARDIANS_HOLD_SECONDS) if player_id in [0, 1] and Plans.is_guardian(player_id) else full_hold_time
+
+
+## The clock is that of whoever holds the site.
+func _follow_owner() -> void:
+	var hold: float = hold_time_of(owning_player)
+	if hold != victory_hold_time:
+		var full: float = full_hold_time
+		victory_hold_time = hold
+		full_hold_time = full
+
+
+## Guardians were chosen: what this side has held already stays the same share
+## of the whole, so that nobody wins in the very moment of the new age.
+func shorten_hold(player_id: int) -> void:
+	var share: float = hold_time_of(player_id) / full_hold_time
+	control_banks[player_id] *= share
+	if owning_player == player_id:
+		victory_timer *= share
+	_follow_owner()
 
 
 func _reset_or_restore_timer() -> void:
@@ -144,6 +173,7 @@ func _process(delta: float) -> void:
 	_being_neutralized = false
 	clock_ticking = false
 	garrison_paused = false
+	_follow_owner()
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	# Round 2 E2 (perf): the ring census runs at about 5 Hz, not every frame.
 	# A long step (tests, a hitch) always recounts.
@@ -458,6 +488,8 @@ func victory_wake_remaining() -> float:
 func get_status() -> Dictionary:
 	var phase: String = "neutral"
 	var wake_remaining: float = victory_wake_remaining()
+	# While nobody has it, the time is what the player on this screen would need.
+	var hold: float = victory_hold_time if owning_player in [0, 1] else hold_time_of(0)
 	match state:
 		SiteState.CAPTURING: phase = "capturing"
 		SiteState.CAPTURED: phase = "neutralizing" if _being_neutralized else ("waiting" if wake_remaining > 0.0 else ("unguarded" if garrison_paused else "holding"))
@@ -466,8 +498,8 @@ func get_status() -> Dictionary:
 		"phase": phase,
 		"owner": owning_player,
 		"capture_progress": clampf(capture_progress, 0.0, 1.0),
-		"remaining": maxf(0.0, victory_hold_time - victory_timer),
-		"total": victory_hold_time,
+		"remaining": maxf(0.0, hold - victory_timer),
+		"total": hold,
 		"gold_per_second": gold_per_second,
 		"match_mode": match_mode,
 		"control_banks": control_banks.duplicate(),

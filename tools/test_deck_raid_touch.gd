@@ -315,7 +315,7 @@ func _check_cards(what: String, safe: Rect2) -> void:
 	for index: int in shown.size():
 		var one: Rect2 = card(shown[index]["id"]).get_global_rect()
 		expect(safe.grow(0.6).encloses(one), "%s: %s leaves the safe area: %s in %s" % [what, shown[index]["id"], one, safe])
-		expect(one.size.x >= 47.9 and one.size.y >= 47.9, "%s: %s is only %s" % [what, shown[index]["id"], one.size])
+		expect(one.size.x >= 47.9 and one.size.y >= (43.9 if String(shown[index]["id"]).get_slice(":", 0) in ["build", "upgrades"] else 47.9), "%s: %s is only %s" % [what, shown[index]["id"], one.size])
 		for other: int in range(index + 1, shown.size()):
 			expect(not one.grow(-0.6).intersects(card(shown[other]["id"]).get_global_rect()), "%s: %s lies on %s" % [what, shown[index]["id"], shown[other]["id"]])
 

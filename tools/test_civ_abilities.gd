@@ -135,7 +135,7 @@ func _check_data_and_copy() -> void:
 			check(TechData.is_available_to(tech, other) == (other == civilization), "%s belongs to %s only (asked as %d)" % [tech.id, definition.name, other])
 	for kind: int in UnitAbilities.OVERLAY_TEXTURES:
 		check(ResourceLoader.exists(str(UnitAbilities.OVERLAY_TEXTURES[kind])), "overlay art %d is authored" % kind)
-	check(TechData.is_available_to(TechData.get_research_definition("wheelbarrow"), MONGOLS), "generic research stays open to everyone")
+	check(TechData.is_available_to(TechData.get_research_definition("tools"), MONGOLS), "generic research stays open to everyone")
 	# Names and ability kinds through the live player ids.
 	_become(0, FRENCH)
 	_become(1, MONGOLS)

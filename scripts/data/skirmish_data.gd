@@ -51,6 +51,8 @@ const AGE_NAMES: Array[String] = ["Age I", "Age II", "Age III"]
 ## site resets it. Control race keeps its banked 3:00 rules, awake from the first capture.
 const SACRED_VICTORY_HOLD_SECONDS: float = 210.0
 const SACRED_VICTORY_WAKE_SECONDS: float = 300.0
+## Whoever chose Guardians with the third age holds it only this long.
+const GUARDIANS_HOLD_SECONDS: float = 120.0
 ## Standard only: held seconds lost per second while unguarded.
 const SACRED_DRAIN_RATE: float = 1.0
 const NATURAL_RESOURCE_BUDGETS: Dictionary = {"food": 4800, "wood": 14000, "gold": 6400}

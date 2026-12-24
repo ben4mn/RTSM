@@ -65,7 +65,7 @@ func _run() -> void:
 	_expect(not _gm.call("has_research", 1, "forging"), "AI foundation cannot research")
 	_expect(_rm.call("get_all_resources", 0) == human_before, "human foundation spends no research resources")
 	_expect(str(ai_forge.get("research_id")) == "", "AI foundation starts no research")
-	# The AI may start ordinary research in its Town Center (e.g. Wheelbarrow); only
+	# The AI may start ordinary research in its Town Center or Camp; only
 	# that spending may leave its bank.
 	var ai_expected: Dictionary = ai_before.duplicate()
 	for building: Node2D in (_main.get("_player_buildings") as Array)[1]:
@@ -146,9 +146,9 @@ func _run() -> void:
 		_expect(int(_gm.call("get_armor_bonus", player_id)) == 1, "player %d scale mail applies same +1 armor" % player_id)
 	await _exercise_villager_upgrades(human_forge)
 	_expect(_research_events.size() == 5, "five accepted human/AI research purchases emit exactly five completion events")
-	for event_id: String in ["0:forging", "1:forging", "0:scale_mail", "1:scale_mail", "0:wheelbarrow"]:
+	for event_id: String in ["0:forging", "1:forging", "0:scale_mail", "1:scale_mail", "0:tools"]:
 		_expect(_research_events.count(event_id) == 1, "research event %s emits exactly once" % event_id)
-	_exercise_interrupted_purchase((_main.get("_player_buildings") as Array)[1][0])
+	_exercise_interrupted_purchase(_camp_of(1))
 	_exercise_paid_age_transactions()
 	for player_id: int in [0, 1]:
 		var unsupported_cost: Dictionary = _gm.call("get_age_up_cost", player_id, 4)
@@ -159,22 +159,26 @@ func _run() -> void:
 	_finish()
 
 
+func _camp_of(player_id: int) -> Node2D:
+	var pockets: Array = _main.get("game_map").get("map_generator").call("get_expansion_pocket_centers")
+	var camp: Node2D = _main.call("_spawn_building", BuildingData.BuildingType.RESOURCE_CAMP, player_id, pockets[player_id])
+	camp.call("complete_instantly")
+	return camp
+
+
 func _exercise_villager_upgrades(forge: Node2D) -> void:
 	var units: Array = _main.get("_player_units")
 	var worker: Node = units[0][0]
 	var previous_carry: int = int(worker.get("carry_capacity"))
-	var previous_speed: float = float(worker.get("speed"))
 	var previous_hp: int = int(worker.get("max_hp"))
-	# Wheelbarrow is Town Center research.
-	var home: Node2D = (_main.get("_player_buildings") as Array)[0][0]
-	_main.call("_on_research_requested", forge, "wheelbarrow")
-	_expect(str(forge.get("research_id")).is_empty(), "a Blacksmith cannot take Town Center research")
-	_main.call("_on_research_requested", home, "wheelbarrow")
+	# Tools is Camp research.
+	var home: Node2D = _camp_of(0)
+	_main.call("_on_research_requested", forge, "tools")
+	_expect(str(forge.get("research_id")).is_empty(), "a Blacksmith cannot take Camp research")
+	_main.call("_on_research_requested", home, "tools")
 	_finish_research([home])
-	# Round 2 B: Wheelbarrow carries a third more and walks 10% faster.
-	var barrow: Dictionary = TechData.get_research_definition("wheelbarrow")["effects"]
-	_expect(int(worker.get("carry_capacity")) == int(round(float(UnitData.VILLAGER_CARRY_CAPACITY) * (1.0 + float(barrow["carry"])))) and int(worker.get("carry_capacity")) > previous_carry, "existing worker receives Wheelbarrow carry once")
-	_expect(float(worker.get("speed")) > previous_speed + 0.01, "existing worker receives Wheelbarrow speed")
+	var barrow: Dictionary = TechData.get_research_definition("tools")["effects"]
+	_expect(int(worker.get("carry_capacity")) == int(round(float(UnitData.VILLAGER_CARRY_CAPACITY) * (1.0 + float(barrow["carry"])))) and int(worker.get("carry_capacity")) > previous_carry, "existing worker carries more, once")
 	_expect(int(worker.get("max_hp")) == previous_hp, "and no health")
 	# A paid replacement is produced through the real queue, not debug spawned.
 	_gm.call("increase_population_cap", 0, 10)
@@ -192,10 +196,10 @@ func _exercise_villager_upgrades(forge: Node2D) -> void:
 	if units[0].size() == before_count + 1:
 		var replacement: Node = units[0][-1]
 		replacement.set_process(false)
-		_expect(int(replacement.get("carry_capacity")) == int(worker.get("carry_capacity")) and is_equal_approx(float(replacement.get("speed")), float(worker.get("speed"))), "paid replacement inherits the same Wheelbarrow upgrade")
+		_expect(int(replacement.get("carry_capacity")) == int(worker.get("carry_capacity")) and is_equal_approx(float(replacement.get("speed")), float(worker.get("speed"))), "paid replacement inherits the same Tools upgrade")
 		_expect(int(replacement.get("max_hp")) == int(worker.get("max_hp")), "paid replacement inherits same HP upgrade")
 	var before: Dictionary = _snapshot(0)
-	_main.call("_on_research_requested", home, "wheelbarrow")
+	_main.call("_on_research_requested", home, "tools")
 	_expect(_snapshot(0) == before and str(home.get("research_id")).is_empty(), "economic research duplicates neither spend nor stack bonuses")
 	print("Research effects: attack=%d armor=%d; worker carry=%s HP=%s; paid replacement=%s" % [int(_gm.call("get_attack_bonus", 0)), int(_gm.call("get_armor_bonus", 0)), worker.get("carry_capacity"), worker.get("max_hp"), units[0].size() - before_count])
 
@@ -230,16 +234,16 @@ func _exercise_interrupted_purchase(forge: Node2D) -> void:
 		if player_id == 1:
 			_gm.call("set_state", 3)
 	_rm.connect("resources_changed", interruption)
-	_expect(not bool(_gm.call("try_research", 1, forge, "wheelbarrow")), "research cancelled by synchronous pause is rejected")
+	_expect(not bool(_gm.call("try_research", 1, forge, "tools")), "research cancelled by synchronous pause is rejected")
 	_rm.disconnect("resources_changed", interruption)
 	_expect(_snapshot(1) == before, "interrupted research refunds every resource and applies no effect")
 	_gm.call("set_state", 2)
 	_expect(_research_events.size() == 5, "interrupted research emits no completion")
 	forge.set("hp", 0)
-	_expect(not bool(_gm.call("try_research", 1, forge, "wheelbarrow")), "zero-HP building cannot research")
+	_expect(not bool(_gm.call("try_research", 1, forge, "tools")), "zero-HP building cannot research")
 	forge.set("hp", forge.get("max_hp"))
 	forge.set("state", 3)
-	_expect(not bool(_gm.call("try_research", 1, forge, "wheelbarrow")), "destroyed building cannot research")
+	_expect(not bool(_gm.call("try_research", 1, forge, "tools")), "destroyed building cannot research")
 	forge.set("state", 2)
 	_expect(_snapshot(1) == before, "dead-building requests leave all player values unchanged")
 

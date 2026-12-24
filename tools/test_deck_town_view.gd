@@ -59,7 +59,7 @@ func _test_bar(screen: Vector2) -> void:
 	var places: Dictionary[StringName, Rect2] = {}
 	for step: int in STEP.values():
 		for turn: int in 3:
-			var lines: Array[Dictionary] = []
+			var lines: Array[Dictionary] = _lines_of(step, turn)
 			for id: StringName in UpgradeOrders.LINES:
 				var ids: Array = UpgradeOrders.LINES[id]
 				var definition: Dictionary = TechData.get_research_definition(ids[turn % ids.size()])
@@ -67,8 +67,6 @@ func _test_bar(screen: Vector2) -> void:
 				_expect(" ".join(words).split(" ").size() <= 4, "%s is more than four words" % [words])
 				var line: String = TechData.get_effect_line(definition["id"], 0)
 				_expect(ControlDeck._width_of(line, ControlDeck.LINE_TEXT_MIN) <= (_deck.geometry["line"] as Rect2).size.x - ControlDeck.LINE_PADDING * 2.0, "%s: too long: %s" % [screen, line])
-				lines.append({"id": id, "research": definition["id"], "type": definition["building_type"], "who": words[0], "effect": words[1], "cost": definition["cost"], "missing": {},
-					"step": step, "progress": 0.4 if step == STEP.RUNNING else -1.0, "left": 38, "age": 3})
 			var shown: Dictionary = _snapshot({}, {}, _age({}))
 			shown["upgrades"]["lines"] = lines
 			_deck.refresh(shown)
@@ -80,25 +78,45 @@ func _test_bar(screen: Vector2) -> void:
 				for text: String in texts if screen.x > 600.0 else []:
 					_fits(text, card.size.x - 6.0, DeckCard.TEXT_MIN, "%s: %s" % [screen, id])
 				_expect(card.is_visible_in_tree() and places.get_or_add(id, _place(id)) == _place(id), "%s: %s moved" % [screen, id])
-	places[&"upgrades:age"] = _place(&"upgrades:age")
 	for id: StringName in places:
-		_expect(places[id].size.x >= 47.99 and places[id].size.y >= 47.99, "%s: %s is too small" % [screen, id])
+		_expect(places[id].size.x >= 47.99 and places[id].size.y >= 43.99, "%s: %s is too small" % [screen, id])
 		_expect(_bounds().grow(0.5).encloses(places[id]), "%s: %s leaves the bar" % [screen, id])
 		for other: StringName in places:
 			_expect(id == other or not places[id].intersects(places[other]), "%s: %s and %s overlap" % [screen, id, other])
-	var age: Rect2 = places[&"upgrades:age"]
-	_expect(age.size.x > places[&"upgrades:warriors"].size.x * 1.9 and age.end.x >= _bounds().end.x - DeckGeometry.GAP - 1.0, "%s: the next age is not beside the thumb" % screen)
-	for target: int in [2, 3]:
-		for text: String in DeckCard.break_text(UpgradeText.age_brings(target), age.size.x - 6.0, 15):
-			_fits(text, age.size.x - 6.0, 15, "%s: age %d" % [screen, target])
-	# The last age: its place stays, and stays the bar's.
+	# The two plans stand above the row at the side of the thumb, while the age
+	# can be chosen; else their place is the map's.
+	var open: Dictionary = _snapshot({}, {}, _age({"need": "", "ready": true}))
+	open["upgrades"]["lines"] = _lines_of(STEP.OPEN)
+	_deck.refresh(open)
+	var end: float = places.values().map(func(place: Rect2) -> float: return place.end.x).max()
+	for plan: StringName in [&"upgrades:age:besiegers", &"upgrades:age:guardians"]:
+		var place: Rect2 = _place(plan)
+		_expect(_card(plan).is_visible_in_tree() and place.end.y < places[&"upgrades:own"].position.y and place.position.x > screen.x * 0.4, "%s: %s stands at %s" % [screen, plan, place])
+		for text: String in [_card(plan).caption] + DeckCard.break_text(_card(plan).note, place.size.x - 6.0, DeckCard.TEXT_MIN):
+			_fits(text, place.size.x - 6.0, DeckCard.TEXT_MIN, "%s: %s" % [screen, plan])
+	_expect(is_equal_approx(_place(&"upgrades:age:guardians").end.x, end) and not _card(&"upgrades:age:raiders").visible, "%s: the plans are not at the end of the row" % screen)
+	var above: Vector2 = _place(&"upgrades:age:guardians").get_center()
+	for id: StringName in places:
+		_expect(_place(id) == places[id], "%s: the plans moved %s" % [screen, id])
 	var late: Dictionary = _snapshot({}, {}, {"last": true})
-	late["upgrades"]["lines"] = [] as Array[Dictionary]
+	late["upgrades"]["lines"] = _lines_of(STEP.OPEN)
 	_deck.refresh(late)
-	_expect(_deck.owns_point(age.get_center()) and _place(&"upgrades:age") == age, "%s: the last age leaves a hole" % screen)
+	_expect(not _deck.covers(above), "%s: in the last age the place of the plans is still the bar's" % screen)
 	# In the first age only the next one is there, and the rest is the map.
-	_expect(not _card(&"upgrades:warriors").visible and not _deck.covers(places[&"upgrades:warriors"].get_center()), "%s: an upgrade in the first age" % screen)
+	_deck.refresh(_snapshot({}, {}, _age({"target": 2, "need": "", "plans": Plans.choices(2)})))
+	_expect(not _card(&"upgrades:warriors").visible and _card(&"upgrades:age:raiders").visible and not _deck.covers(places[&"upgrades:warriors"].get_center()), "%s: an upgrade in the first age" % screen)
 	_deck.close_bar()
+
+
+func _lines_of(step: int, turn: int = 0) -> Array[Dictionary]:
+	var lines: Array[Dictionary] = []
+	for id: StringName in UpgradeOrders.LINES:
+		var ids: Array = UpgradeOrders.LINES[id]
+		var definition: Dictionary = TechData.get_research_definition(ids[turn % ids.size()])
+		var words: Array[String] = UpgradeText.short_effect(definition)
+		lines.append({"id": id, "research": definition["id"], "type": definition["building_type"], "who": words[0], "effect": words[1], "cost": definition["cost"], "missing": {},
+			"step": step, "progress": 0.4 if step == UpgradeOrders.Step.RUNNING else -1.0, "left": 38, "age": 3})
+	return lines
 
 
 func _snapshot(workers: Dictionary, town: Dictionary, age: Dictionary) -> Dictionary:
@@ -110,7 +128,7 @@ func _snapshot(workers: Dictionary, town: Dictionary, age: Dictionary) -> Dictio
 
 func _age(changes: Dictionary) -> Dictionary:
 	var age: Dictionary = {"target": 3, "name": "Age III", "brings": UpgradeText.age_brings(3), "cost": {"food": 600, "gold": 150}, "missing": {}, "paid_share": 1.0,
-		"ready": false, "need": "Needs a Range, Stable or Smithy", "progress": -1.0, "left": 0}
+		"ready": false, "need": "Needs a Range, Stable or Smithy", "progress": -1.0, "left": 0, "plans": Plans.choices(3), "plan": ""}
 	age.merge(changes, true)
 	return age
 

@@ -22,7 +22,6 @@ func run_cases() -> void:
 	await _next_house()
 	await _next_house_in_a_save()
 	await _lit_card()
-	await _wood()
 
 
 ## A fresh raid card and a fresh news card both keep the tap.
@@ -236,17 +235,3 @@ func _lit_card() -> void:
 	await wait(0.65)
 	expect(not deck.owns_point(place_of_house), "the map under the bar stays closed")
 	deck.close_bar()
-
-
-func _wood() -> void:
-	await _open()
-	var wood: int = ResourceManager.get_resource(0, "wood")
-	var gold: int = ResourceManager.get_resource(0, "gold")
-	tap(&"build:buy_wood")
-	expect(card(&"build:buy_wood").caption == "+80 wood", "the card says %s" % card(&"build:buy_wood").caption)
-	expect(ResourceManager.get_resource(0, "wood") >= wood + 80, "no wood came")
-	expect(undo_label().contains("80 wood"), "Undo names '%s'" % undo_label())
-	await wait(0.5)
-	tap(&"undo:last")
-	# The villagers go on working meanwhile.
-	expect(absi(ResourceManager.get_resource(0, "wood") - wood) < 60 and absi(ResourceManager.get_resource(0, "gold") - gold) < 60, "Undo did not give the gold back")

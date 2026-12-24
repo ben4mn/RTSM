@@ -64,7 +64,7 @@ func _test_train(size: Vector2) -> void:
 
 func _test_buildings(size: Vector2) -> void:
 	var upgrades: Array = []
-	for id: String in ["forging", "scale_mail", "fletching", "stone_keep"]:
+	for id: String in ["forging", "scale_mail", "iron_casting", "chain_mail"]:
 		upgrades.append(_action("research:" + id, {"research": id, "cost": {"food": 100, "gold": 50}}))
 	_show({"upgrades": upgrades, "demolish": true})
 	_check_cards(size, "Smithy")

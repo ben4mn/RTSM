@@ -195,9 +195,6 @@ func _opened_by_something_else() -> void:
 	expect(deck.bar_name == &"build", "a tap on Build closes the bar that has just opened by itself")
 	tap(&"pad:build")
 	expect(deck.bar_name == &"", "the next tap does not close it")
-	deck.open_bar(&"train")
-	(main.deck_orders.handlers[&"upgrades"] as UpgradeOrders).show_in_build([B.FARM], "No food left nearby. Tap Farm to build one.")
-	expect(deck.bar_name == &"train" and "Build" in line(), "a message swapped the open bar: %s, %s" % [deck.bar_name, line()])
 
 
 func _holds_off() -> void:
