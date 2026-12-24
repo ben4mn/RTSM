@@ -280,8 +280,12 @@ func _place_title(in_sky: bool) -> bool:
 		if not in_sky:
 			result_label.get_parent().move_child(result_label, 0)
 		_button_row.move_child(harder_button, 3 if in_sky else 2)
-	# Gold is lost in a golden sky. The sky of a defeat is dark.
-	result_label.add_theme_color_override("font_color", KingdomTheme.INK if in_sky and _title_color == KingdomTheme.GOLD else _title_color)
+	# Gold is lost in a golden sky: there the word is dark. Any other word is
+	# light and gets a dark edge, as over the battlefield (MatchEnding).
+	var dark: bool = in_sky and _title_color == KingdomTheme.GOLD
+	result_label.add_theme_color_override("font_color", KingdomTheme.INK if dark else _title_color)
+	result_label.add_theme_color_override("font_outline_color", KingdomTheme.INK)
+	result_label.add_theme_constant_override("outline_size", 6 if in_sky and not dark else 0)
 	if picture != null:
 		(get_node("Background") as ColorRect).color.a = 0.0 if in_sky else 0.62
 	return in_sky
