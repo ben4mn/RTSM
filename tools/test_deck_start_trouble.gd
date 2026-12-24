@@ -210,6 +210,7 @@ func _all_sentences() -> Array[String]:
 		"Your Barracks is gone. Hold Build and tap Barracks.", "Your soldiers fell. Hold Train and tap Warrior.", "Your Warrior waits for food. Then it comes by itself.", "Your Warriors take the shrine. Let them stand there."]
 	for id: String in FirstLessons.ALL:
 		all.append(FirstLessons.tell(id, {"hurt": 12, "squad_up": false, "house_due": true, "shrine_full": true, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},
+			"spend": {"food": 1200, "says": "Hold Train and tap Villager three times.", "target": &"train:villager"},
 			"age_ready": true, "age_name": "Age II", "age_brings": "Archers, Horsemen and 9 upgrades", "walkers": "12 villagers"})["text"])
 	return all
 
@@ -265,7 +266,20 @@ func _lessons() -> void:
 	expect(line().begins_with("Tap Age up for Age II."), "the second age: %s %s" % [line(), guide()._lesson])
 	tap(&"town:age")
 	await wait(0.5)
+	expect(card(&"upgrades:age").pointed and line().begins_with("Tap Age II."), "the card itself is shown next: %s" % line())
+	tap(&"upgrades:age")
+	await wait(0.5)
 	expect(guide()._lesson.is_empty(), "doing it ends the lesson")
+	await wait(2.5)
+	expect(deck.bar_name == &"", "and the bar goes")
+	GameManager.cancel_research(0, tc)
+	GameManager.lessons_left.assign([FirstLessons.SPEND, FirstLessons.SPEND] as Array[String])
+	give(1000)
+	guide()._lesson_wait = 0.0
+	await wait(1.6)
+	expect("lies idle. Hold Train and tap Villager three times." in line() and card(&"pad:train").pointed, "idle food: %s" % line())
+	expect(GameManager.lessons_left == [FirstLessons.SPEND], "it can come once more")
+	guide()._close_lesson()
 	main._fight_report.set_process(true)
 	GameManager.lessons_left.clear()
 	GameManager.save_preferences()
