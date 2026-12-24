@@ -92,7 +92,7 @@ func _test_purchase(home: BuildingBase) -> void:
 	GameManager.current_state = GameManager.GameState.PLAYING
 	_check(not queue.enqueue_unit(INFANTRY), "regular button never buys levy")
 	_check(home.perform_context_action(0, EmergencyLevy.ACTION).is_empty(), "exactly 200 food and 9 wood")
-	_check(queue.current_train_time == 12.0 and GameManager.get_reserved_population(0) == 1, "one ordinary training slot")
+	_check(queue.current_train_time == float(UnitData.UNITS[INFANTRY].build_time) and GameManager.get_reserved_population(0) == 1, "one ordinary training slot")
 	_check(ResourceManager.get_all_resources(0) == {"food": 0, "wood": 9, "gold": 334}, "only food charged")
 	var copy := queue.get_paid_cost(0)
 	copy.food = 0
@@ -118,7 +118,7 @@ func _test_purchase(home: BuildingBase) -> void:
 	home.set_rally_point(main._player_town_center.global_position)
 	var before: int = main._player_units[0].size()
 	_check(queue.enqueue_levy(), "raid bank buys one")
-	queue.advance(11.99)
+	queue.advance(float(UnitData.UNITS[INFANTRY].build_time) - 0.01)
 	_check(main._player_units[0].size() == before, "no instant spawn")
 	queue.advance(0.02)
 	var fighter: UnitBase = main._player_units[0].back()
@@ -172,7 +172,7 @@ func _test_limit(home: BuildingBase, site: Vector2i) -> void:
 	ResourceManager.resources_changed.connect(nested, CONNECT_ONE_SHOT)
 	_check(queue.enqueue_levy(), "four live plus one queued allow sixth")
 	_check(not second.enqueue_levy() and second.queue.is_empty(), "all producers share limit")
-	_check(ResourceManager.get_resource(0, "food") == 375, "no double charge")
+	_check(ResourceManager.get_resource(0, "food") == 600 - int(UnitData.get_unit_cost(UnitData.UnitType.ARCHER, 0)["food"]) - int(EmergencyLevy.COST["food"]), "no double charge")
 	Garrison.eject(main._player_town_center, sheltered)
 	range_queue.cancel_all()
 	queue.cancel_all()

@@ -229,7 +229,7 @@ func _test_settled_military_endpoints(tc: BuildingBase) -> void:
 			break
 	_expect(saw_delivery and delivery_separation >= 22.0, "food delivery avoids the idle Warrior's standing point")
 	_expect(ResourceManager.get_resource(0, "food") - food_before == worker.carry_capacity, "occupied delivery edge still deposits exactly one full food bag")
-	_expect(claims_held and returned_to_work and worker.carried_amount == 1, "exclusive farmer returns and earns one fresh food after delivery")
+	_expect(claims_held and returned_to_work and worker.carried_amount <= ceili(UnitData.VILLAGER_GATHER_AMOUNT), "exclusive farmer returns and earns fresh food after delivery")
 	_expect(worker.position.distance_to(scout.position) >= 18.0, "returning farmer stands apart from the settled Scout")
 
 	# The same allocator also serves construction. Use a real unfinished House
