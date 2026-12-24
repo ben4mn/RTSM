@@ -18,8 +18,8 @@ const NEXT: Dictionary[int, int] = {
 }
 const SECTION := "first_steps"
 const GOAL := "Destroy their last Town Center and you win. Or hold the Sacred Site."
-const LAST_WORD := "Now take the Sacred Site. The Guide is behind the pause button."
-const SKIPPED := "No more lessons. The Guide is behind the pause button."
+const LAST_WORD := "Now take the Sacred Site. Need help? Tap pause."
+const SKIPPED := "No more lessons. Need help? Tap pause."
 const NEW_VILLAGERS := 2
 const NEW_SOLDIERS := 3
 const TIMES: Array[String] = ["", "", " twice", " three times", " four times", " five times", " six times"]

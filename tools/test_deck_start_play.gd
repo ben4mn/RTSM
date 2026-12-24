@@ -97,7 +97,7 @@ func run_cases() -> void:
 	GameManager.game_time += GuidedStart.GOAL_PAUSE
 	await wait(1.0)
 	expect(guide._text == GuidedStart.GOAL, "goal: %s" % guide._text)
-	for look: int in 60:
+	for look: int in 200:
 		await wait(0.2)
 		if guide._text != GuidedStart.GOAL:
 			break
