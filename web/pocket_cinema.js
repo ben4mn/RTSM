@@ -17,11 +17,11 @@
 		'Pull down on your men: they fall back.',
 		'Hold Train, tap with the other thumb.',
 		'Tap the ground twice: they go and you let go.',
-		'Pull up on your men: that comes next.',
-		'Nothing picked? Tap a job and the right people go.',
-		'Tap the dark: your Scout rides there.',
+		'Pull up on a place or an enemy: that comes next.',
+		'Pick your Scout and tap the dark: he rides there.',
 		'Tap Food, Wood or Gold: one more villager goes there.',
-		'Warriors beat Riders, Riders beat Archers, Archers beat Warriors.'
+		'Tap Save hurt in a fight: the wounded run home and heal.',
+		'Warriors stop Riders, Riders catch Archers, Archers stop Warriors.'
 	];
 	const SAVING = 'Saving the game for offline play. Keep this page open for a moment.';
 	const OPENING_GAME = 'Opening the game…';
