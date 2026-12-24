@@ -27,6 +27,7 @@ func run_cases() -> void:
 				for waits: bool in [false, true]:
 					await _rows("%s, kingdom %d, Age %d%s" % [phone[0], civ, age, ", waiting" if waits else ""], waits)
 		await _undo(phone[0])
+		await _notices(phone[0])
 
 
 ## Cards are drawn here too, and a word that is too long is seen.
@@ -70,3 +71,37 @@ func _undo(phone: String) -> void:
 		await frames(2)
 		expect(card(&"undo:last").cut.is_empty(), "%s: Undo cuts %s" % [phone, card(&"undo:last").cut])
 	deck.undo.clear()
+
+
+## Alone, and beside each other: a raid, the bell and what is new.
+func _notices(phone: String) -> void:
+	var lane := deck.panel(&"notices") as NoticeLane
+	main.deck_orders.set_process(false)
+	var places: Array[String] = ["home", "2nd town", "your workers", "the Sacred Site", "the north shrine", "your 12 Warriors", "your 12 soldiers"]
+	for type: int in BuildingData.BUILDINGS:
+		places.append("your " + DeckWords.building(type))
+	var news: Array[Dictionary] = []
+	for text: String in ["The Mason marches on the Sacred Site", "The Mongols march on the Sacred Site", "War horn from the southeast", "The Mason's last charge. Everything he has",
+			"Sacred claimed for gold", "Enemy claimed Sacred for gold", "Sacred claimed", "Enemy claimed Sacred", "Sacred Site neutralized", "Enemy near Sacred victory",
+			"Sacred Site opens in 1:00. Hold it to win.", "South shrine full: 100 wood", "Shrine: +100 wood", "Rival took a shrine", "Your Scout fell. Tap for a new one", "Enemies at your Scout",
+			"A boar killed a Villager", "Sheep stolen", "Lost: Resource Camp", "You lost 12 of 34. They lost 28"]:
+		news.append(NoticeRules.sort(text))
+	for place: String in places:
+		for bell: String in ["", "hide", "work"]:
+			await _shown(lane, phone, {"raid": {"count": "12 enemies", "where": "at " + place, "also": "and at your workers"}, "bell": bell, "news": []})
+	for one: Dictionary in news:
+		await _shown(lane, phone, {"news": [one]})
+		await _shown(lane, phone, {"news": [one, news[0]]})
+		await _shown(lane, phone, {"news": [news[0], one]})
+		await _shown(lane, phone, {"raid": {"count": "12 enemies", "where": "at home"}, "bell": "", "news": [one]})
+	lane.refresh({})
+	await wait(0.4)
+	main.deck_orders.set_process(true)
+
+
+func _shown(lane: NoticeLane, phone: String, field: Dictionary) -> void:
+	lane.refresh({"field": field})
+	await frames(1)
+	for one: DeckCard in lane.cards.values():
+		if one.is_visible_in_tree() and not one.inert:
+			expect(one.cut.is_empty(), "%s: '%s' '%s' is cut at %s" % [phone, one.caption, one.note, one.cut])
