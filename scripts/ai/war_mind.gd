@@ -135,6 +135,8 @@ func tick() -> void:
 		ai._shrine.units.clear()  # Everybody is wanted there.
 	else:
 		ai._shrine.tick()
+	if ai._objective_mode not in [AIController.ObjectiveMode.NONE, AIController.ObjectiveMode.SCOUT]:
+		ai._release_objective_units()  # A squad at the Sacred Site, from a save of before.
 	var threats: Array = ai._find_defense_threats()
 	if task == Task.HOME and ai._attack_in_progress:
 		# From a save of before, or sent by somebody else.
@@ -150,16 +152,6 @@ func tick() -> void:
 	_keep_home(threats)
 	if task == Task.HOME:
 		_consider(threats)
-	_trace(threats)  # TRACE
-
-
-var _was: String = ""  # TRACE
-func _trace(threats: Array) -> void:  # TRACE
-	var men: Array = ai._get_attack_wave_survivors()
-	var now: String = "%s %s" % [Task.keys()[task], ai._last_strategy_decision]
-	if now != _was or not _foes.is_empty() and int(ai._game_time) % 6 == 0:
-		_was = now
-		print("WAR %d:%02d %s home %d=%d out %d=%d @%s foes %d=%d known %d threats %d thr %d lures %d" % [int(ai._game_time) / 60, int(ai._game_time) % 60, now, _at_home().size(), ai._evaluate_units_strength(_at_home()) / 550, men.size(), ai._evaluate_units_strength(men) / 550, str(ai._world_to_tile(_middle(men))) if not men.is_empty() else "", _foes.size(), ai._evaluate_units_strength(_foes) / 550, known_strength() / 550, threats.size(), ai._get_attack_threshold(), lures.size()])
 
 
 # --- What he knows ---------------------------------------------------------------
