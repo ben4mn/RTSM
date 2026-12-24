@@ -14,7 +14,7 @@ extends Control
 ##   down, slide, lift, drag_cancel   every move of the finger (`leads`)
 signal acted(id: StringName, args: Dictionary)
 ## It goes away or moves: the place (viewport units) it had until now.
-signal left_place(rect: Rect2)
+signal left_place(rect: Rect2, was_inert: bool)
 
 enum Hold { NONE, ONCE, REPEAT, CONFIRM }
 ## CARD: name on top, picture left, prices stacked right. PAD: icon over a
@@ -258,7 +258,7 @@ func place(rect: Rect2) -> void:
 	if not local.is_equal_approx(Rect2(position, size)):
 		cancel_press()
 		if is_visible_in_tree():
-			left_place.emit(get_global_rect())
+			left_place.emit(get_global_rect(), inert)
 		position = local.position
 		size = local.size
 		queue_redraw()
@@ -401,7 +401,7 @@ func _notification(what: int) -> void:
 		NOTIFICATION_VISIBILITY_CHANGED:
 			if not is_visible_in_tree():
 				cancel_press()
-				left_place.emit(get_global_rect())
+				left_place.emit(get_global_rect(), inert)
 		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
 			cancel_press()
 

@@ -13,8 +13,9 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
-func keep(place: Rect2) -> void:
-	_places[place.grow(DeckPanel.TOUCH_MARGIN)] = Time.get_ticks_msec() + ControlDeck.LEAVE_MSEC
+## A notice that fades has held its place for a while already.
+func keep(place: Rect2, was_inert: bool = false) -> void:
+	_places[place.grow(DeckPanel.TOUCH_MARGIN)] = Time.get_ticks_msec() + ControlDeck.LEAVE_MSEC - (NoticeLane.LEAVE_MSEC if was_inert else 0)
 
 
 func clear() -> void:

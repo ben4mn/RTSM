@@ -213,7 +213,7 @@ func _test_homes() -> void:
 	ResourceManager._player_resources[0]["wood"] = 0
 	tap(&"town:homes")
 	expect(_count(BuildingData.BuildingType.HOUSE) == houses and card(&"town:wood").short and not card(&"town:food").short, "too little wood: the wood turns red")
-	expect(deck.line_shown().contains("more wood"), "and the line says how much, says %s" % deck.line_shown())
+	expect(deck.line_shown().contains("wood is in"), "and the line says how much, says %s" % deck.line_shown())
 	var jobs: Dictionary = _jobs()
 	await wait(1.3)
 	expect(not card(&"town:wood").short, "for a second only")
@@ -301,7 +301,7 @@ func _test_age_and_upgrades() -> void:
 	ResourceManager._player_resources[0] = {"food": 20, "wood": 900, "gold": 900}
 	main.deck_orders.refresh()
 	tap(&"upgrades:wheelbarrow")
-	expect(card(&"town:food").short and deck.line_shown() == "Carry +35% needs 155 more food", "too dear: %s" % deck.line_shown())
+	expect(card(&"town:food").short and deck.line_shown() == "Carry +35% as soon as 155 food is in", "too dear: %s" % deck.line_shown())
 	deck.close_bar()
 	deck.undo.clear()
 

@@ -33,6 +33,8 @@ func forget() -> void:
 
 ## Returns the card to tap now, once, or &"".
 func advance(seconds: float) -> StringName:
+	if not _deck.undo.has(UNDO_KEY):
+		id = &""  # What cannot be taken back any more is not done either.
 	if id == &"":
 		return &""
 	_left -= seconds

@@ -116,7 +116,8 @@ func _finish(point: Vector2) -> void:
 			_closed = -1  # He knows it.
 		_leaving = bar
 		tick()
-	elif _was_open and _deck.card(_deck.opener_of(bar)).get_global_rect().grow(DeckCard.REACH).has_point(point):
+	elif _was_open == _deck.card(_deck.opener_of(bar)).get_global_rect().grow(DeckCard.REACH).has_point(point):
+		# A tap on the button of an open bar, or a swipe from it that was no tap.
 		_deck.close_by_hand()
 
 

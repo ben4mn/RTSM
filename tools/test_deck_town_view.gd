@@ -51,6 +51,13 @@ func _test_strip(screen: Vector2) -> void:
 		_expect(card.size.x >= 47.99 and card.size.y >= 47.99, "%s: %s is too small" % [screen, id])
 
 
+## The cards stand still while the bar is open and settle when it opens again.
+func _reopen(snapshot: Dictionary) -> void:
+	_deck.close_bar()
+	_deck.refresh(snapshot)
+	_deck.open_bar(&"upgrades")
+
+
 func _test_bar(screen: Vector2) -> void:
 	var rows: Array[Dictionary] = []
 	for definition: Dictionary in TechData.RESEARCH_DEFS:
@@ -88,7 +95,7 @@ func _test_bar(screen: Vector2) -> void:
 	few["upgrades"]["sites"] = []
 	for type: int in [BuildingData.BuildingType.BLACKSMITH, BuildingData.BuildingType.RESOURCE_CAMP, BuildingData.BuildingType.ARCHERY_RANGE]:
 		few["upgrades"]["sites"].append({"type": type, "count": 8, "cost": {"wood": 120}, "missing": {}, "progress": -1.0})
-	_deck.refresh(few)
+	_reopen(few)
 	for site: Dictionary in few["upgrades"]["sites"]:
 		var needed: DeckCard = _card(StringName(UpgradesBar.SITE + str(site["type"])))
 		_expect(needed.visible and needed.plus and needed.need == "8 upgrades", "%s: %s says %s" % [screen, needed.id, needed.need])
@@ -97,11 +104,11 @@ func _test_bar(screen: Vector2) -> void:
 	few["upgrades"].erase("sites")
 	# With one upgrade the rest of the row belongs to the map.
 	few["upgrades"]["rows"] = rows.slice(0, 1)
-	_deck.refresh(few)
+	_reopen(few)
 	_expect(_bounds().encloses(_place(first)) and not _bounds().intersects(places[3]), "%s: empty places take touches" % screen)
 	# More than fit: the last one is cut, and a finger slides to the rest.
 	few["upgrades"]["rows"] = rows
-	_deck.refresh(few)
+	_reopen(few)
 	await _wait(0.25)
 	var window: Rect2 = (_deck.panel(&"upgrades").get_node("Window") as Control).get_global_rect()
 	_expect(rows.any(func(row: Dictionary) -> bool: return _visible(row) and _place(StringName("upgrades:" + row["id"])).end.x > window.end.x + 8.0), "%s: nothing tells that there is more" % screen)
@@ -123,7 +130,7 @@ func _test_bar(screen: Vector2) -> void:
 	# In the last age its card is gone and the others use its places.
 	var late: Dictionary = _snapshot({}, {}, {"last": true})
 	late["upgrades"]["rows"] = rows.slice(0, 4)
-	_deck.refresh(late)
+	_reopen(late)
 	_expect(not _card(&"upgrades:age").visible and _place(first).position.is_equal_approx(places[0].position), "%s: the last age leaves a hole" % screen)
 	_deck.close_bar()
 
