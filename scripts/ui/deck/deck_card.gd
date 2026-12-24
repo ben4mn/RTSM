@@ -556,8 +556,12 @@ func _draw() -> void:
 		draw_rect(Rect2(6, size.y - 4, (size.x - 12) * clampf(progress, 0, 1), 3), ink if light else MINT)
 	if star:
 		# The plus of a missing building stands on the left. It has no queue yet,
-		# so the corner of the number is free.
-		_draw_star(Vector2(size.x - 4.0 if plus else 7.0, 5))
+		# so the corner of the number is free. Small and high there: the name of
+		# a building fills the whole line on a narrow phone.
+		if plus:
+			_draw_star(Vector2(size.x - 1.0, 0), 0.75)
+		else:
+			_draw_star(Vector2(7, 5))
 	if draw_extra.is_valid():
 		draw_extra.call(self)
 	if layout != Layout.PAD and not badge.is_empty():
@@ -788,10 +792,10 @@ func _draw_plus(center: Vector2, color: Color) -> void:
 	draw_line(center - Vector2(0, 4), center + Vector2(0, 4), color, 2.0)
 
 
-func _draw_star(center: Vector2) -> void:
+func _draw_star(center: Vector2, scale_by: float = 1.0) -> void:
 	var points := PackedVector2Array()
 	for index: int in 10:
-		points.append(center + Vector2.from_angle(-PI * 0.5 + TAU * float(index) / 10.0) * (8.0 if index % 2 == 0 else 3.6))
+		points.append(center + Vector2.from_angle(-PI * 0.5 + TAU * float(index) / 10.0) * (8.0 if index % 2 == 0 else 3.6) * scale_by)
 	draw_colored_polygon(points, MINT)
 	points.append(points[0])
 	draw_polyline(points, KingdomTheme.INK, 1.0, true)
