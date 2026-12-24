@@ -44,6 +44,14 @@ func _test_raid_lasts() -> void:
 	await look_at_place(tc.global_position + Vector2(3000, 0))
 	await wait(0.6)
 	expect(raid.is_visible_in_tree(), "one look and the raid is never told again")
+	# On the screen, but behind the Build button.
+	await look_at_place(tc.global_position)
+	await wait(1.0)
+	var way: Vector2 = world_of(center(&"pad:build")) - raiders[1].global_position
+	for raider: Node2D in raiders:
+		raider.global_position += way
+	await wait(1.0)
+	expect(raid.is_visible_in_tree(), "enemies behind a button are not told")
 	remove(raiders)
 	await step(FieldOrders.RAID_SECONDS + 1.0)
 	await wait(0.4)

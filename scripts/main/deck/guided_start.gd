@@ -165,7 +165,7 @@ func _is_done(stage: int) -> bool:
 			return _is_shrine_taken()
 		Stage.PULL_BACK:
 			# The way back is told while the march lasts.
-			return GameManager.game_time - _since >= MARCH_SECONDS or _read > 0.0 and deck.snapshot.get("look", "") != "town"
+			return GameManager.game_time - _since >= MARCH_SECONDS or _read > 0.0 and (deck.snapshot.get("look", "") != "town" or not _soldiers_here().is_empty())
 		Stage.HOW_TO_WIN:
 			return _read >= READ_SECONDS
 	return false
@@ -276,6 +276,7 @@ func _teach_running() -> bool:
 		_run_from = _danger()
 		if _run_from == "":
 			return false
+		deck.say("", 0.0)
 		_run_told = true
 		_ran = false
 		_run_read = 0.0
@@ -297,7 +298,7 @@ func _teach_running() -> bool:
 func _danger() -> String:
 	if not deck.snapshot.get("fighting", false):
 		return ""
-	var here: Array = (orders.handlers[&"army"] as ArmyOrders).picker.census()["here"]
+	var here: Array = _soldiers_here()
 	if here.is_empty():
 		return ""
 	if here.size() < SMALL_GROUP and here.any(_is_under_arrows):
@@ -430,6 +431,10 @@ func _cutters() -> int:
 
 func _soldiers() -> int:
 	return int(deck.snapshot.get("fighters", 0))
+
+
+func _soldiers_here() -> Array:
+	return (orders.handlers[&"army"] as ArmyOrders).picker.census()["here"]
 
 
 func _soldiers_coming() -> int:
