@@ -757,7 +757,7 @@ func _runners(place: Vector2) -> Array[Node2D]:
 		return []
 	var home: BuildingBase = home_for(PullBack.middle(units))
 	return PullBack.runners(units, (orders.handlers[&"field"] as FieldOrders).armed_enemies(), main._player_buildings[1],
-		home.global_position if home != null else Vector2.INF, _their_towns(), place)
+		home.global_position if home != null else Vector2.INF, _their_towns(), place, _their_buildings())
 
 
 ## The Town Centers of theirs one has seen.
@@ -767,6 +767,15 @@ func _their_towns() -> Array[Vector2]:
 		if int(record.owner) != 0 and int(record.type) == BuildingData.BuildingType.TOWN_CENTER:
 			towns.append(Vector2(record.x, record.y))
 	return towns
+
+
+## Every building of theirs one has seen.
+func _their_buildings() -> Array[Vector2]:
+	var places: Array[Vector2] = []
+	for record: Dictionary in main.game_map._ensure_fog_memory().buildings.values():
+		if int(record.owner) != 0:
+			places.append(Vector2(record.x, record.y))
+	return places
 
 
 func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
