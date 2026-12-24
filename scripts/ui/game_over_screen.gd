@@ -237,7 +237,7 @@ func _fit_beside_picture(safe: Rect2, viewport_size: Vector2) -> void:
 	for side: String in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
 		margin.add_theme_constant_override(side, 0)
 	margin.get_node("VBox").add_theme_constant_override("separation", 5 if tight else 10)
-	result_label.add_theme_font_size_override("font_size", 40 if tight else 48)
+	result_label.add_theme_font_size_override("font_size", 40 if tight else 44)
 	story_label.add_theme_font_size_override("font_size", 16 if tight else 18)
 	result_label.position = corner
 	result_label.size = Vector2(width, 0.0)
