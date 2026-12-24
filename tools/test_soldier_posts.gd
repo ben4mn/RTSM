@@ -239,7 +239,8 @@ func _test_march_passes_walls() -> void:
 ## A march onto the ground of a building is an attack on this one.
 func _test_march_at_a_building() -> void:
 	var houses: Array = [_building(HOUSE, 1, Vector2(60, 0)), _building(HOUSE, 1, Vector2(190, 0))]
-	var men: Array[UnitBase] = [_unit(W, 0, Vector2(-200, 0)), _unit(W, 0, Vector2(-220, 24))]
+	var men: Array[UnitBase] = [_unit(W, 0, Vector2(-200, 0)), _unit(W, 0, Vector2(-220, 24)), _unit(W, 0, Vector2(-230, -10))]
+	men[2].unit_type = UnitData.UnitType.SIEGE
 	houses[1].hp = 30
 	_march(men, Vector2(150, 0))
 	UnitBattleSense.aim(men, _map.world_to_tile(houses[1].global_position) + Vector2i.ONE)

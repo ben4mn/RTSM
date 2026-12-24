@@ -1606,7 +1606,7 @@ func _try_auto_attack() -> void:
 	var search_radius: float = attack_range + 16.0 if stance == Stance.STAND_GROUND else maxf(vision_radius, attack_range + 8.0)
 	search_radius = _get_auto_unit_acquisition_radius(search_radius)
 	# On a march, or with a next order, a person's soldiers fight people and walk
-	# past walls. Neither does who ran here look for one.
+	# past walls, Siege too. Neither does who ran here look for one.
 	var passes_walls: bool = NextOrders.waits(self) or _ran_here or (attack_move and UnitBattleSense.keeps_post(self))
 	var building_radius: float = 0.0 if passes_walls else maxf(search_radius * 0.5, attack_range + WALL_REACH)
 	var buildings_first: bool = bool(UnitData.UNITS.get(unit_type, {}).get("auto_target_buildings_first", false))
