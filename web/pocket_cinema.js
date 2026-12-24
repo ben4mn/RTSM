@@ -16,7 +16,7 @@
 	const TIPS = [
 		'Pull down on your men: they fall back.',
 		'Hold Train, tap with the other thumb.',
-		'Tap the ground twice: they go and you let go.',
+		'Tap a place: your soldiers march and your hand is free again.',
 		'Pull up on a place or an enemy: that comes next.',
 		'Tap the dark: your Scout rides there.',
 		'Tap a tree or gold: villagers with nothing to do go there.',

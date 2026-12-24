@@ -86,7 +86,8 @@ func _test_target_lost_under_the_finger(at: Vector2, zoom: float) -> void:
 	_enemy.current_state = UnitBase.State.DEAD
 	touch(0, finger, false)
 	_enemy.current_state = state
-	expect(_attacks.is_empty() and _marches == 1 and _same(), "zoom %s: an enemy who died under the finger is attacked" % zoom)
+	expect(_attacks.is_empty() and _marches == 1, "zoom %s: an enemy who died under the finger is attacked" % zoom)
+	expect(map.selection_mgr.selected.is_empty(), "zoom %s: with the last enemy dead they march as in peace" % zoom)
 
 
 ## The middle of the site is the place to stand, whoever stands there already.

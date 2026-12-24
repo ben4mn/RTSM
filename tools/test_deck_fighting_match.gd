@@ -382,7 +382,7 @@ func _test_hammer() -> void:
 	tap(&"army:all")
 	await wait(0.15)
 	var picked_far: int = 0
-	var ran: int = 0
+	var ran: Array[String] = []
 	var cards: Array[StringName] = [&"army:all", &"army:archer", &"army:infantry"]
 	for turn: int in 40:
 		var id: StringName = cards[turn % 3]
@@ -394,10 +394,12 @@ func _test_hammer() -> void:
 		await wait(0.03)
 		touch(1, _spot + Vector2(turn % 5 * 6, 0), false)
 		picked_far += _sel.selected.filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit in far).size()
-		ran += _sel.selected.filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit is UnitBase and unit.current_state == UnitBase.State.MOVING and not unit.attack_move).size()
+		for unit: Variant in _sel.selected:
+			if is_instance_valid(unit) and unit is UnitBase and unit.current_state == UnitBase.State.MOVING and not unit.attack_move:
+				ran.append("%s in turn %d after %s" % [DeckWords.unit(unit.unit_type), turn, id])
 		await wait(0.03)
 	expect(picked_far == 0 and _all(far, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), "men outside the view joined: picked %d, states %s" % [picked_far, far.map(func(unit: UnitBase) -> int: return unit.current_state)])
-	expect(ran == 0, "%d men ran instead of fighting" % ran)
+	expect(ran.is_empty(), "somebody ran instead of fighting: %s" % [ran])
 	expect((main.get_node("Resting") as Resting).count() == 0 and _all(here, func(unit: UnitBase) -> bool: return unit.current_state != UnitBase.State.GARRISONED), "somebody went home")
 	remove(here)
 	remove(far)

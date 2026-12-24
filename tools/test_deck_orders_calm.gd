@@ -51,8 +51,11 @@ func _test_whole_group() -> void:
 	await look_at_place(middle)
 	tap(&"army:all")
 	expect(not line().contains("Hold Army"), "there is no second group: '%s'" % line())
-	# Men at the Sacred Site stay there, however near the group stands.
+	# Men at the Sacred Site stay there from a minute before it opens, however
+	# near the group stands.
 	var site: Node2D = map.sacred_site
+	var clock: float = GameManager.game_time
+	GameManager.game_time = site.victory_wake_time - 30.0
 	var ring: float = site.get_capture_radius_world()
 	row[0].global_position = site.global_position + Vector2(-ring - 40.0, 0)
 	for index: int in range(1, 5):
@@ -65,6 +68,7 @@ func _test_whole_group() -> void:
 	main.deck_orders.refresh()
 	tap(&"army:all")
 	expect(_same(_sel.selected, [row[0], row[5], row[6]]), "guards out of view joined the group: %d" % _sel.selected.size())
+	GameManager.game_time = clock
 	remove(row + ([resting] as Array[Node2D]))
 
 
@@ -188,7 +192,11 @@ func _test_town_answers() -> void:
 	var house: Vector2 = screen_of(tc.global_position + Vector2(0, -20))
 	_sel.select_many(men)
 	tap_at(house)
-	expect(_sel.selected == [tc] and _idle(men), "the town does not answer while the army is away: %s" % [_sel.selected])
+	expect(_sel.selected.is_empty() and _all(men, func(unit: UnitBase) -> bool: return unit.attack_move), "the own town is not ground for soldiers in the hand: %s" % [_sel.selected])
+	_stop(men)
+	await wait(0.8)
+	tap_at(house)
+	expect(_sel.selected == [tc], "the town does not answer with nobody in the hand: %s" % [_sel.selected])
 	_sel.select_many(men)
 	tap_at(screen_of(guard.get_visual_position()))
 	expect(_sel.selected == [guard] and _idle(men), "a soldier at home does not answer: %s" % [_sel.selected])
@@ -200,7 +208,7 @@ func _test_town_answers() -> void:
 	expect(_sel.selected == [worker] and _idle(men), "a villager does not answer: %s" % [_sel.selected])
 	_sel.select_many(men)
 	tap_at(open_ground())
-	expect(_sel.selected == men and _all(men, func(unit: UnitBase) -> bool: return unit.attack_move), "plain ground is no order any more")
+	expect(_sel.selected.is_empty() and _all(men, func(unit: UnitBase) -> bool: return unit.attack_move), "plain ground is no order any more")
 	# One of them in view and an enemy too, and the town is ground again.
 	var foe: UnitBase = place(T.INFANTRY, 1, tc.global_position + Vector2(-190, 90))
 	foe.set_process(false)
@@ -240,7 +248,7 @@ func _test_fight_elsewhere() -> void:
 	men.resize(5)
 	_sel.select_many(men)
 	tap_at(screen_of(site.global_position))
-	expect(_sel.selected == men and men[4].attack_move, "a tap on the site picks the guard instead of sending help")
+	expect(_sel.selected.is_empty() and men[4].attack_move, "a tap on the site picks the guard instead of sending help")
 	remove(men + ([guard] as Array[Node2D]))
 
 

@@ -41,7 +41,7 @@ static func tell(id: String, facts: Dictionary) -> Dictionary:
 				target = &"town:homes"
 		JOBS:
 			if facts.get("idle", false):
-				text = "Nothing picked? Tap a job and the right people go."
+				text = "Nobody picked? Tap a job and the right people go."
 		SHRINE:
 			if facts.get("shrine_full", false):
 				text = "A shrine is full again. Send soldiers for %d %s." % [ShrineBonus.GIFT, facts.get("shrine_pays", "wood")]

@@ -1895,7 +1895,7 @@ func _handle_right_click(screen_pos: Vector2) -> void:
 ## walk, and a building that trains sets its meeting place.
 func _right_click_ground(screen_pos: Vector2, place: Vector2, site: Node2D) -> void:
 	if picked_kind() == TapRules.Picked.SOLDIERS:
-		_carry_out(TapRules.order(TapRules.Picked.SOLDIERS, TapRules.Under.GROUND, _leads_away(TapRules.Picked.SOLDIERS, place)), site, screen_pos)
+		_carry_out(TapRules.order(TapRules.Picked.SOLDIERS, TapRules.Under.GROUND, _leads_away(TapRules.Picked.SOLDIERS, place)), site, screen_pos, {}, false)
 		return
 	_record_touch_input(screen_pos, place, "move", site, null, _world_to_tile(place))
 	move_command.emit(_world_to_tile(place))
