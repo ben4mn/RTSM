@@ -59,6 +59,7 @@ func _run() -> void:
 	_expect(not resting.is_resting(men[0]), "whole again by the server's word, he still rests")
 	await _pull_back(main, men, town)
 	# Dropped on the town they go inside.
+	men = men.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))
 	army._dragged.assign(men)
 	army._drop({"kind": &"inside", "node": town, "place": town.global_position})
 	await _until(func() -> bool: return men.all(func(unit: Variant) -> bool: return not is_instance_valid(unit) or unit.current_state == 6), 70.0, "they do not go inside")

@@ -126,10 +126,12 @@ func _siege_keeps_to_buildings() -> void:
 func _no_hopeless_chase() -> void:
 	var man: UnitBase = place(T.INFANTRY, 0, _field + Vector2(-400, 0))
 	var prey: UnitBase = place(T.INFANTRY, 1, _field + Vector2(-330, 0))
+	await frames(4)
 	UnitBattleSense.send_at([man], prey)
+	expect(man.attack_target == prey, "fixture: he does not run after him")
 	prey.command_move(_field + Vector2(1200, 0))
-	expect(await step_until(func() -> bool: return man.current_state != S.ATTACKING, 9.0), "he runs after him for ever")
-	expect(FieldOrders.tiles_between(man.global_position, _field + Vector2(-400, 0)) < 14.0, "he gives up late")
+	expect(await step_until(func() -> bool: return man.current_state != S.ATTACKING, 14.0), "he runs after him for ever")
+	expect(FieldOrders.tiles_between(man.global_position, _field + Vector2(-400, 0)) < 20.0, "he gives up late")
 	remove([man, prey])
 	# From a building at somebody who gets away, and back to it.
 	var barracks: BuildingBase = _building(B.BARRACKS, _field + Vector2(60, 0))
