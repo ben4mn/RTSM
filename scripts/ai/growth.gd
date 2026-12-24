@@ -50,6 +50,7 @@ const LINE_GAIN: Dictionary = {"man_at_arms": 0.7, "champion": 0.3, "crossbowman
 const SMITHY_GAIN: float = 0.11
 ## Food, wood and gold of one soldier.
 const SOLDIER_PRICE: float = 75.0
+const BARGAIN: float = 2.0
 ## With so much left after it he need not count.
 const UPGRADE_LEAVES: int = 150
 ## Upgrades for the economy wait for this many villagers.
@@ -208,6 +209,11 @@ func research_order() -> Array[String]:
 	return TechData.AI_PRIORITY.filter(func(id: String) -> bool: return id not in tools) + tools
 
 
+## A better kind of soldier for a long line is worth more than the next age now.
+func is_bargain(id: String, definition: Dictionary) -> bool:
+	return definition.has("tier") and _upgrade_worth(id, definition) >= BARGAIN
+
+
 ## The price of an upgrade in new men would add less than the upgrade does.
 func does_upgrade_pay(id: String, definition: Dictionary) -> bool:
 	var cost: Dictionary = definition.get("cost", {})
@@ -215,11 +221,16 @@ func does_upgrade_pay(id: String, definition: Dictionary) -> bool:
 		return true
 	if int(definition.building_type) == BuildingData.BuildingType.WATCH_TOWER:
 		return false
+	return _upgrade_worth(id, definition) >= 1.0
+
+
+## What it adds to the men he has, in soldiers, for each soldier it costs.
+func _upgrade_worth(id: String, definition: Dictionary) -> float:
 	var men: Array = ai._get_fighting_units()
 	if definition.has("tier"):
 		men = men.filter(func(unit: UnitBase) -> bool: return unit.unit_type == int(definition.tier.unit_type))
-	var price: int = cost.values().reduce(func(sum: int, one: int) -> int: return sum + one, 0)
-	return men.size() * float(LINE_GAIN.get(id, SMITHY_GAIN)) * SOLDIER_PRICE >= price
+	var price: int = (definition.get("cost", {}) as Dictionary).values().reduce(func(sum: int, one: int) -> int: return sum + one, 0)
+	return men.size() * float(LINE_GAIN.get(id, SMITHY_GAIN)) * SOLDIER_PRICE / maxf(1.0, price)
 
 
 ## Farms before the flock, the deer and the berries near home are eaten.
