@@ -241,6 +241,11 @@ func _new_soldiers_join() -> void:
 	new.append(place(T.INFANTRY, 0, _field + Vector2(50, 50)))
 	await wait(0.6)
 	expect(new[3] in _sel.selected and new[4] not in _sel.selected, "Archers in hand: %s" % [_sel.selected])
+	# One of them stayed at home: whoever is trained there does not join.
+	men[1].global_position = tc.global_position + Vector2(90, 120)
+	new.append(place(T.ARCHER, 0, tc.global_position + Vector2(110, 130)))
+	await wait(0.6)
+	expect(men[1] in _sel.selected and new[5] not in _sel.selected, "a straggler at home draws in new soldiers: %s" % [_sel.selected])
 	# By hand: nobody.
 	_sel.select_single(men[0])
 	await wait(0.6)

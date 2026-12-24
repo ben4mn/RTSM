@@ -36,7 +36,6 @@ var _plate_at: Vector2
 var _plate_left: float = 0.0
 ## The same plate over a button that is pulled down, above the deck.
 var _card_plate := Control.new()
-var _card_left: float = 0.0
 
 
 func _init() -> void:
@@ -99,15 +98,11 @@ func pull_card(button: Rect2) -> void:
 	var half: float = PLATE_WIDE.x * 0.5 + 4.0
 	_card_plate.global_position = Vector2(clampf(button.get_center().x, half, _card_plate.get_viewport_rect().size.x - half), button.position.y - PLATE_WIDE.y)
 	_card_plate.show()
-	_card_left = INF
-	_wake()
 
 
-## `gave`: it was an order, so the plate stays for a moment.
-func end_card_pull(gave: bool) -> void:
-	_card_left = PLATE_SECONDS if gave else 0.0
-	_card_plate.visible = gave
-	_wake()
+## It covers the button above, so it is gone with the finger.
+func end_card_pull() -> void:
+	_card_plate.hide()
 
 
 func card_plate_shown() -> bool:
@@ -143,13 +138,10 @@ func _wake() -> void:
 func _process(delta: float) -> void:
 	_left -= delta / maxf(0.01, Engine.time_scale)
 	_plate_left -= delta / maxf(0.01, Engine.time_scale)
-	_card_left -= delta / maxf(0.01, Engine.time_scale)
-	if _card_left <= 0.0:
-		_card_plate.hide()
 	if not _aiming and _left <= 0.0:
 		_units = []
 		_target = null
-		if plate_shown() == "" and not _card_plate.visible:
+		if plate_shown() == "":
 			set_process(false)
 	queue_redraw()
 

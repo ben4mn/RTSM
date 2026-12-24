@@ -144,20 +144,25 @@ func _select(units: Array) -> void:
 		_picking = false
 
 
-## New soldiers who reach those in your hand belong to them, without a word.
+## New soldiers who reach those in your hand belong to them, without a word. Only
+## the main group draws them in: a straggler near the Barracks would bring along
+## everybody trained there while the army is far away.
 func _take_in_new() -> void:
 	if _held_as == &"":
 		return
-	var men: Array[Node2D] = _picked().filter(picker.is_fighter)
+	var known: Dictionary = {}
+	var men: Array[UnitBase] = []
+	for unit: Node2D in _picked():
+		if picker.is_fighter(unit):
+			known[unit] = true
+			men.append(unit)
 	if men.is_empty():
 		return
-	var known: Dictionary = {}
-	for unit: Node2D in men:
-		known[unit] = true
+	men = RallyMode.largest_group(men)
 	var new: Array = who()["free"].filter(func(unit: UnitBase) -> bool:
 		return not known.has(unit) and picker.is_fighter(unit) and not unit.is_resting and not (unit._told_to_run and unit.current_state == UnitBase.State.MOVING) \
 			and (_held_as == EVERYONE or unit.unit_type == TYPE_OF[_held_as]) \
-			and men.any(func(man: Node2D) -> bool: return FieldOrders.tiles_between(man.global_position, unit.global_position) <= ArmyPicker.GROUP_TILES))
+			and men.any(func(man: UnitBase) -> bool: return FieldOrders.tiles_between(man.global_position, unit.global_position) <= ArmyPicker.GROUP_TILES))
 	if not new.is_empty():
 		main.game_map.selection_mgr.join(new)
 
@@ -218,7 +223,7 @@ func _pull_off(id: StringName, args: Dictionary) -> void:
 	if args["kind"] == &"pull_start":
 		marks.pull_card(deck.card(id).get_global_rect())
 		return
-	marks.end_card_pull(args["kind"] == &"pull")
+	marks.end_card_pull()
 	if args["kind"] == &"pull_cancel":
 		return
 	var units: Array = _sent_by(id)
