@@ -112,11 +112,6 @@ func summary(job: String, source: String) -> String:
 	return "%s: %s" % [job.capitalize(), ", ".join(parts)]
 
 
-## True when an armed enemy one can see, or an enemy tower one knows, is near.
-func is_dangerous(place: Vector2) -> bool:
-	return _near_danger(main.game_map.world_to_tile(place), _dangers())
-
-
 func _go(worker: Villager, job: String, places: Array[Dictionary]) -> bool:
 	var map: Node2D = main.game_map
 	var here: Vector2i = map.world_to_tile(worker.global_position)
@@ -160,7 +155,7 @@ func _places(job: String) -> Dictionary:
 			nodes.append(entry)
 	if job == "food":
 		nodes.append_array(map.get_wildlife_nodes())
-	var dangers: Array[Vector2i] = _dangers()
+	var dangers: Array[Vector3] = _dangers()
 	var ranked: Array[Dictionary] = []
 	var danger: bool = false
 	var haul_from: Callable = func(tile: Vector2i) -> float:
@@ -200,23 +195,12 @@ func _places(job: String) -> Dictionary:
 	return {"places": ranked, "danger": danger or _near_danger(map.world_to_tile(_home()), dangers)}
 
 
-func _dangers() -> Array[Vector2i]:
-	var map: Node2D = main.game_map
-	var found: Array[Vector2i] = []
-	for enemy: UnitBase in map.get_visible_enemy_units_for_player(0):
-		if is_instance_valid(enemy) and enemy.current_state != UnitBase.State.DEAD and enemy.damage > 0.0 \
-				and enemy.unit_type != UnitData.UnitType.SCOUT and not (enemy is Villager and enemy.current_state != UnitBase.State.ATTACKING):
-			found.append(map.world_to_tile(enemy.global_position))
-	var memory: Node = map.get("fog_memory") as Node
-	if is_instance_valid(memory):
-		for seen: Dictionary in memory.buildings.values():
-			if int(seen.type) in [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.WATCH_TOWER]:
-				found.append(seen.tile)
-	return found
+func _dangers() -> Array[Vector3]:
+	return TouchEconomy.of(main).finder.dangers(0, true)
 
 
-static func _near_danger(tile: Vector2i, dangers: Array[Vector2i]) -> bool:
-	return dangers.any(func(danger: Vector2i) -> bool: return Vector2(tile - danger).length() <= DANGER_TILES)
+static func _near_danger(tile: Vector2i, dangers: Array[Vector3]) -> bool:
+	return dangers.any(func(danger: Vector3) -> bool: return Vector2(tile).distance_to(Vector2(danger.x, danger.y)) <= danger.z)
 
 
 func _home() -> Vector2:
@@ -235,7 +219,7 @@ func villagers() -> Array[Villager]:
 func _describe(units: Array[Villager], goal: Vector2) -> Array[Dictionary]:
 	var now: int = Time.get_ticks_msec()
 	_pending = _pending.filter(func(each: Dictionary) -> bool: return each["until"] > now)
-	var dangers: Array[Vector2i] = _dangers()
+	var dangers: Array[Vector3] = _dangers()
 	var facts: Array[Dictionary] = []
 	for worker: Villager in units:
 		var job: String = STRATEGY._worker_source(worker)

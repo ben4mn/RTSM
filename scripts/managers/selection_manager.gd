@@ -705,10 +705,13 @@ func _handle_tap(screen_pos: Vector2, is_touch_input: bool, pressed_unit: Node2D
 		var picked: TapRules.Picked = picked_kind()
 		var found: Dictionary = _find_under(world_pos, is_touch_input, picked, pressed_unit)
 		var place: Vector2 = found["node"].global_position if found["node"] != null else world_pos
-		var away: bool = picked == TapRules.Picked.SOLDIERS and leads_away.is_valid() and bool(leads_away.call(place))
-		_carry_out(TapRules.order(picked, found["under"], away), found["node"], screen_pos)
+		_carry_out(TapRules.order(picked, found["under"], _leads_away(picked, place)), found["node"], screen_pos)
 	if is_touch_input:
 		get_viewport().set_input_as_handled()
+
+
+func _leads_away(picked: TapRules.Picked, place: Vector2) -> bool:
+	return picked == TapRules.Picked.SOLDIERS and leads_away.is_valid() and bool(leads_away.call(place))
 
 
 func picked_kind() -> TapRules.Picked:
@@ -1432,8 +1435,7 @@ func _handle_right_click(screen_pos: Vector2) -> void:
 	# Check for enemy target → attack
 	var tapped_node: Node2D = _get_node_at(world_pos, false)
 	if tapped_node != null and tapped_node.is_in_group("sacred_sites"):
-		_record_touch_input(screen_pos, world_pos, "move", tapped_node, null, _world_to_tile(tapped_node.global_position))
-		move_command.emit(_world_to_tile(tapped_node.global_position))
+		_right_click_ground(screen_pos, tapped_node.global_position, tapped_node)
 		return
 	if tapped_node != null and _is_enemy(tapped_node):
 		_record_touch_input(screen_pos, world_pos, "attack", tapped_node, null)
@@ -1462,10 +1464,17 @@ func _handle_right_click(screen_pos: Vector2) -> void:
 		gather_command.emit(resource_node)
 		return
 
-	# Empty ground → move command
-	var tile_pos := _world_to_tile(world_pos)
-	_record_touch_input(screen_pos, world_pos, "move", tapped_node, resource_node, tile_pos)
-	move_command.emit(tile_pos)
+	_right_click_ground(screen_pos, world_pos, null)
+
+
+## Soldiers march there and fight on the way, or run, as after a tap. Others
+## walk, and a building that trains sets its meeting place.
+func _right_click_ground(screen_pos: Vector2, place: Vector2, site: Node2D) -> void:
+	if picked_kind() == TapRules.Picked.SOLDIERS:
+		_carry_out(TapRules.order(TapRules.Picked.SOLDIERS, TapRules.Under.GROUND, _leads_away(TapRules.Picked.SOLDIERS, place)), site, screen_pos)
+		return
+	_record_touch_input(screen_pos, place, "move", site, null, _world_to_tile(place))
+	move_command.emit(_world_to_tile(place))
 
 
 ## --- Selection helpers ---

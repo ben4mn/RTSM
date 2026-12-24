@@ -3004,8 +3004,6 @@ func _advance_production_queues(delta: float) -> void:
 			pq.current_progress += delta
 			_production_tick_counter += 1
 			_production_latest_progress = pq.current_progress
-			var progress_ratio: float = pq.current_progress / pq.current_train_time if pq.current_train_time > 0.0 else 1.0
-			pq.unit_training_progress.emit(pq.queue[0], clampf(progress_ratio, 0.0, 1.0))
 			if pq.current_progress >= pq.current_train_time:
 				pq._complete_current_unit()
 

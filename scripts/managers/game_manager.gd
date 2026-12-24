@@ -8,7 +8,6 @@ signal age_advanced(player_id: int, new_age: int)
 signal player_defeated(player_id: int)
 signal game_over(winner_id: int)
 signal research_completed(player_id: int, research_id: String)
-signal preferences_changed()
 
 # --- Round 2 contract signals (docs/round2_contracts.md) ---
 # Presentation (VFX/audio/HUD) consumes only these plus `age_advanced` and
@@ -228,7 +227,6 @@ func apply_preferences() -> void:
 	var audio_manager: Node = get_node_or_null("/root/AudioManager")
 	if audio_manager != null and audio_manager.has_method("apply_preferences"):
 		audio_manager.apply_preferences()
-	preferences_changed.emit()
 
 
 func reset_preferences() -> void:

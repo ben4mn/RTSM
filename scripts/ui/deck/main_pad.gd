@@ -44,7 +44,7 @@ func refresh(snapshot: Dictionary) -> void:
 	back.visible = deck.bar_name != &"" or int(picked.get("count", 0)) > 0
 	var says: String = "Close" if deck.bar_name != &"" else "Unpick"
 	if says != back.caption:
-		# A tap meant for Close or Cancel must not unpick.
+		# A tap meant for Close must not unpick.
 		back.caption = says
 		back.cancel_press()
 		back.ignore_presses(ControlDeck.BACK_GUARD_MSEC if says == "Unpick" else 0)
@@ -56,7 +56,7 @@ func refresh(snapshot: Dictionary) -> void:
 		around.end.y = back.position.y + back.size.y + TOUCH_MARGIN
 		var top: float = maxf(around.position.y, _ceiling)
 		_fence.append(Rect2(around.position.x, top, around.size.x, around.end.y - top))
-	back.accessibility_name = {"Close": "Close the bar", "Cancel": "Do not build"}.get(back.caption, "Let go of what is picked")
+	back.accessibility_name = "Close the bar" if back.caption == "Close" else "Let go of what is picked"
 	var look: DeckCard = cards[&"pad:look"]
 	look.visible = snapshot.get("look", "") != ""
 	look.caption = "See army" if snapshot.get("look", "") == "army" else "See town"
