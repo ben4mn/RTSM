@@ -139,11 +139,11 @@ func _check_data_and_copy() -> void:
 	# Names and ability kinds through the live player ids.
 	_become(0, FRENCH)
 	_become(1, MONGOLS)
-	check(UnitData.get_kingdom_name(CAVALRY, 0) == "Chevalier" and UnitAbilities.kind_of(CAVALRY, 0) == UnitAbilities.Kind.CHARGE, "French cavalry is the Chevalier with Charge")
-	check(UnitData.get_kingdom_name(CAVALRY, 1) == "Outrider" and UnitAbilities.kind_of(CAVALRY, 1) == UnitAbilities.Kind.PILLAGE, "Mongol cavalry is the Outrider with Pillage")
+	check(UnitData.get_kingdom_name(CAVALRY, 0) == "Rider" and UnitAbilities.kind_of(CAVALRY, 0) == UnitAbilities.Kind.CHARGE, "French cavalry is the Chevalier with Charge")
+	check(UnitData.get_kingdom_name(CAVALRY, 1) == "Rider" and UnitAbilities.kind_of(CAVALRY, 1) == UnitAbilities.Kind.PILLAGE, "Mongol cavalry is the Outrider with Pillage")
 	_become(1, ENGLISH)
-	check(UnitData.get_kingdom_name(ARCHER, 1) == "Longbow" and UnitAbilities.kind_of(ARCHER, 1) == UnitAbilities.Kind.EMPLACE and UnitAbilities.kind_of(CAVALRY, 1) == UnitAbilities.Kind.NONE, "English archers are Longbows with Emplace; their Horsemen have no ability")
-	check(_card_line(CAVALRY, 0).begins_with("Charge:") and _card_line(ARCHER, 1).begins_with("Emplace:") and _card_line(UnitData.UnitType.INFANTRY, 0).is_empty(), "unit cards explain the ability in one line: " + _card_line(CAVALRY, 0))
+	check(UnitData.get_kingdom_name(ARCHER, 1) == "Archer" and UnitAbilities.kind_of(ARCHER, 1) == UnitAbilities.Kind.EMPLACE and UnitAbilities.kind_of(CAVALRY, 1) == UnitAbilities.Kind.NONE, "English archers are Longbows with Emplace; their Horsemen have no ability")
+	check(_card_line(CAVALRY, 0).begins_with("Charge:") and _card_line(ARCHER, 1).begins_with("Dig in:") and _card_line(UnitData.UnitType.INFANTRY, 0).is_empty(), "unit cards explain the ability in one line: " + _card_line(CAVALRY, 0))
 	check(CivilizationData.get_ai_unit_weight(FRENCH, CAVALRY) == 1.3 and CivilizationData.get_ai_unit_weight(ENGLISH, ARCHER) > 1.0 and CivilizationData.get_ai_unit_weight(MONGOLS, CAVALRY) > 1.0, "each AI leans toward its signature line")
 	# Ratios of the Horseman's 10 damage.
 	check(int(round(10.0 * UnitAbilities.CHARGE_DAMAGE_RATIO)) == 20 and UnitAbilities.CHARGE_RECHARGE_SECONDS >= 20.0 and UnitAbilities.CHARGE_RECHARGE_SECONDS <= 25.0, "a Charge adds +20 to a Horseman's 10 damage and needs 20 to 25 s of rest")
@@ -314,7 +314,7 @@ func _check_charge() -> void:
 	# Knight after Chivalry keeps the bonus on the higher tier.
 	check(GameManager.try_research(0, stable, "knight"), "Knight completes (instant fixture path)")
 	var knight_hp: int = int(round(float(UnitData.UNITS[CAVALRY].hp) * float(UnitData.UNIT_TIERS[CAVALRY][2].hp_mult)))
-	check(UnitData.get_kingdom_name(CAVALRY, 0) == "Chevalier II" and chevalier.max_hp == float(int(round(knight_hp * 1.12))), "the Knight tier stacks under Chivalry: %s %.0f" % [UnitData.get_kingdom_name(CAVALRY, 0), chevalier.max_hp])
+	check(UnitData.get_kingdom_name(CAVALRY, 0) == "Knight" and chevalier.max_hp == float(int(round(knight_hp * 1.12))), "the Knight tier stacks under Chivalry: %s %.0f" % [UnitData.get_kingdom_name(CAVALRY, 0), chevalier.max_hp])
 	for unit: UnitBase in [chevalier, target, horseman, wounded, recruit]:
 		unit.global_position += Vector2(0, 3000)
 

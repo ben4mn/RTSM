@@ -29,7 +29,7 @@ static func entries() -> Array[Array]:
 		["age_up", "Ages and upgrades", "Age II costs %s, Age III %s. Each asks how you want to win.\nUpgrades are behind the same button and never stop training. At a busy building the next one waits its turn." % [DeckWords.amounts(second), DeckWords.amounts(third)]],
 		["gold", "Raids and plans", _raids()],
 		["sacred", "Sacred Site and shrines", _places(mode)],
-		["more", "Your kingdom", "%s. %s. %s." % [kingdom["name"], str(kingdom["strengths"]).replace(" · ", ". "), str(kingdom["signature"]).replace(" — ", ": ")]],
+		["more", "Your kingdom", "%s. %s. %s %s" % [kingdom["name"], kingdom["signature"], kingdom["weakness"], kingdom["strengths"]]],
 	]
 
 

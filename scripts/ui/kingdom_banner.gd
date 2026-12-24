@@ -4,7 +4,6 @@ extends Button
 
 const OAK := preload("res://assets/resources/company_oak.svg")
 const PINE := preload("res://assets/resources/company_pine.svg")
-const NAMES := ["Charge with knights", "Hold with longbows", "Raid for gold"]
 const CLOTH := [Color("294659"), Color("603c35"), Color("395047")]
 const SKY := [Color("88bfd9"), Color("afd0bc"), Color("eca16f")]
 const HORIZON := [Color("f4e4bd"), Color("ffdf9e"), Color("fddd98")]
@@ -17,14 +16,20 @@ var town: Texture2D
 var _crest: Texture2D
 var _sky: GradientTexture2D
 var _name: String
+var _caption: String
 var _frame: StyleBoxFlat
 var _compact := false
+var _hop: Tween
+var _lift := 0.0
+## Only the scene, for a key that brings its own words.
+var bare := false
 
 
 func setup(id: int) -> void:
 	kingdom = id
 	var definition := CivilizationData.get_definition(id)
 	_name = definition.name
+	_caption = definition.caption
 	_crest = load(str(definition.icon_path))
 	town = load(KingdomArt.building_path(id, BuildingData.BuildingType.TOWN_CENTER))
 	for role: int in definition.unit_overrides:
@@ -40,7 +45,7 @@ func setup(id: int) -> void:
 	_frame = KingdomTheme.panel_style(CLOTH[id], KingdomTheme.BORDER, 14)
 	_frame.set_content_margin_all(0)
 	name = "Civilization%d" % id
-	accessibility_name = "Compare %s. %s." % [_name, NAMES[id]]
+	accessibility_name = "%s. %s." % [_name, _caption]
 	toggle_mode = true
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -56,7 +61,26 @@ func show_compact(compact: bool) -> void:
 	queue_redraw()
 
 
+## The hero answers the tap that chose him.
+func hop() -> void:
+	if GameManager.reduced_motion:
+		return
+	if _hop != null:
+		_hop.kill()
+	_hop = create_tween()
+	_hop.tween_method(_raise, 0.0, 1.0, 0.09).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_hop.tween_method(_raise, 1.0, 0.0, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+
+func _raise(lift: float) -> void:
+	_lift = lift
+	queue_redraw()
+
+
 func _draw() -> void:
+	if bare:
+		_landscape(Rect2(Vector2.ZERO, size))
+		return
 	if size.x < 64 or size.y < 40 or _frame == null:
 		return
 	var chosen := button_pressed
@@ -80,7 +104,7 @@ func _draw() -> void:
 	var footer := clampf(size.y * 0.17, 24.0, 33.0)
 	var scene := Rect2(4, header, size.x - 8, size.y - header - footer)
 	_landscape(scene)
-	_center_text(NAMES[kingdom], KingdomTheme.FONT_MEDIUM, 14 if small else 16, size.y - footer * 0.5, ink)
+	_center_text(_caption, KingdomTheme.FONT_MEDIUM, 14 if small else 16, size.y - footer * 0.5, ink)
 
 
 func _center_text(line: String, font: Font, px: int, y: float, ink: Color) -> void:
@@ -112,7 +136,7 @@ func _landscape(rect: Rect2) -> void:
 		_stamp(tree, Vector2(0.11 * w, 0.72 * h), Vector2(w * 0.20, h * 0.40))
 		_stamp(tree, Vector2(0.90 * w, 0.64 * h), Vector2(w * 0.16, h * 0.29))
 	_stamp(town, Vector2(w * 0.29, h * 0.78), Vector2(w * 0.44, h * 0.58))
-	_stamp(hero, Vector2(w * 0.68, h * 0.98), Vector2(w * 0.56, h * 0.96))
+	_stamp(hero, Vector2(w * 0.68, h * (0.98 - 0.08 * _lift)), Vector2(w * 0.56, h * 0.96))
 	draw_set_transform(Vector2.ZERO)
 
 

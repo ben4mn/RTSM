@@ -138,7 +138,7 @@ func _check_upgrade() -> void:
 	var archer: UnitBase = _unit(UnitData.UnitType.ARCHER, 0, Vector2(0, 40))
 	var rider: UnitBase = _unit(UnitData.UnitType.CAVALRY, 0, Vector2(0, 64))
 	check(GameManager.try_research(0, _building(BuildingData.BuildingType.ARCHERY_RANGE, Vector2i(8, 0)), "crossbowman") and GameManager.try_research(0, _building(BuildingData.BuildingType.STABLE, Vector2i(-8, 0)), "knight"), "Crossbowman and Knight research at their own buildings")
-	check(archer.max_hp == float(_stats(UnitData.UnitType.ARCHER, 0, 2)[0]) and UnitData.get_kingdom_name(UnitData.UnitType.ARCHER, 0) == "Crossbowman" and rider.armor == float(_stats(UnitData.UnitType.CAVALRY, 0, 2)[2]) and UnitData.get_kingdom_name(UnitData.UnitType.CAVALRY, 0) == "Chevalier II", "archers and cavalry upgrade as their own lines")
+	check(archer.max_hp == float(_stats(UnitData.UnitType.ARCHER, 0, 2)[0]) and UnitData.get_kingdom_name(UnitData.UnitType.ARCHER, 0) == "Crossbowman" and rider.armor == float(_stats(UnitData.UnitType.CAVALRY, 0, 2)[2]) and UnitData.get_kingdom_name(UnitData.UnitType.CAVALRY, 0) == "Knight", "archers and cavalry upgrade as their own lines")
 	check(not GameManager.try_research(0, barracks, "knight") and UnitData.get_unit_tier(UnitData.UnitType.SCOUT, 0) == 1, "line upgrades belong to their building and their line")
 
 

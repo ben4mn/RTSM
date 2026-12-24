@@ -50,13 +50,17 @@ func _test_identity_and_baseline() -> void:
 	for civilization: int in CivilizationData.ORDERED_IDS:
 		var definition: Dictionary = CivilizationData.get_definition(civilization)
 		_expect(not str(definition.weakness).is_empty() and not str(definition.strengths).is_empty(), "strength and weakness disclosed")
+		var read: String = " ".join([definition.caption, definition.signature, definition.strengths, definition.weakness, UnitAbilities.describe_for_civilization(civilization)])
+		_expect(not read.contains("{") and not read.contains(" 0%"), "every number is filled in: " + read)
+		for title: String in ["Chevalier", "Longbow", "Outrider"]:
+			_expect(not read.contains(title), "the menu calls soldiers what the buttons call them: " + read)
 	# Round 2 C: the French are no longer the unmodified baseline; a caller
 	# without a player still reads the published base data.
 	for type: int in UnitData.UNITS:
 		_expect(UnitData.get_unit_stats(type) == UnitData.UNITS[type], "published base unit unchanged: " + str(type))
 		if type not in [UnitData.UnitType.VILLAGER, UnitData.UnitType.CAVALRY]:
 			_expect(UnitData.get_unit_stats(type, 0) == UnitData.UNITS[type], "French unit without an override unchanged: " + str(type))
-	_expect(UnitData.get_kingdom_name(UnitData.UnitType.CAVALRY, 0) == "Chevalier" and int(UnitData.get_unit_stats(UnitData.UnitType.CAVALRY, 0).hp) == int(UnitData.UNITS[UnitData.UnitType.CAVALRY].hp), "French cavalry is the Chevalier on Rider stats")
+	_expect(UnitData.get_kingdom_name(UnitData.UnitType.CAVALRY, 0) == "Rider" and int(UnitData.get_unit_stats(UnitData.UnitType.CAVALRY, 0).hp) == int(UnitData.UNITS[UnitData.UnitType.CAVALRY].hp), "French cavalry is the Chevalier on Rider stats")
 	_expect(float(UnitData.get_unit_stats(UnitData.UnitType.VILLAGER, 0).build_time) == float(UnitData.UNITS[UnitData.UnitType.VILLAGER].build_time) * 0.8, "French Villagers train 20% faster")
 	GameManager.selected_civilization = 2
 	GameManager.selected_opponent_civilization = 2
@@ -82,8 +86,8 @@ func _test_actors_and_paid_queue() -> void:
 	var fragile_cavalry: UnitBase = CAVALRY.instantiate()
 	fragile_cavalry.player_owner = 0
 	add_child(fragile_cavalry)
-	_expect(longbow.get_unit_type() == "Archer" and UnitData.get_kingdom_name(UnitData.UnitType.ARCHER, 0) == "Longbow" and longbow.hp == float(UnitData.get_unit_stats(UnitData.UnitType.ARCHER, 0).hp) and longbow.hp < float(UnitData.UNITS[UnitData.UnitType.ARCHER].hp) and longbow.attack_range == MapData.range_tiles_to_world(5), "Longbow actual name, HP and (un-emplaced) range")
-	_expect(outrider.get_unit_type() == "Rider" and UnitData.get_kingdom_name(UnitData.UnitType.CAVALRY, 1) == "Outrider" and outrider.hp == float(UnitData.get_unit_stats(UnitData.UnitType.CAVALRY, 1).hp) and outrider.hp < float(UnitData.UNITS[UnitData.UnitType.CAVALRY].hp) and outrider.speed == 110.0, "Outrider actual name, HP and speed")
+	_expect(longbow.get_unit_type() == "Archer" and UnitData.get_kingdom_name(UnitData.UnitType.ARCHER, 0) == "Archer" and longbow.hp == float(UnitData.get_unit_stats(UnitData.UnitType.ARCHER, 0).hp) and longbow.hp < float(UnitData.UNITS[UnitData.UnitType.ARCHER].hp) and longbow.attack_range == MapData.range_tiles_to_world(5), "Longbow actual name, HP and (un-emplaced) range")
+	_expect(outrider.get_unit_type() == "Rider" and UnitData.get_kingdom_name(UnitData.UnitType.CAVALRY, 1) == "Rider" and outrider.hp == float(UnitData.get_unit_stats(UnitData.UnitType.CAVALRY, 1).hp) and outrider.hp < float(UnitData.UNITS[UnitData.UnitType.CAVALRY].hp) and outrider.speed == 110.0, "Outrider actual name, HP and speed")
 	_expect(fragile_cavalry.hp == float(UnitData.get_unit_stats(UnitData.UnitType.CAVALRY, 0).hp) and fragile_cavalry.hp < float(UnitData.UNITS[UnitData.UnitType.CAVALRY].hp), "Verdant cavalry weakness applies to actual unit")
 	_expect(Combat.get_counter_bonus(UnitData.UnitType.CAVALRY, UnitData.UnitType.ARCHER) == 1.04, "signature units retain familiar counter roles")
 	GameManager.set_modifier(0, "attack", 2.0)

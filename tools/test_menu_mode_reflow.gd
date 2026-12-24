@@ -66,6 +66,11 @@ func _exercise(profile: Dictionary, direct: bool) -> void:
 	(menu.get("_back_button") as Button).pressed.emit()
 	(menu.get("_online_button") as Button).pressed.emit()
 	for button: Button in menu.get("_map_buttons"):
+		if menu.get("_open_layout"):
+			button.pressed.emit()
+			await _settle()
+			await _check_online(menu, context + " " + button.name)
+			continue
 		(menu.get("_map_choice_button") as Button).pressed.emit()
 		await _settle()
 		_expect(bool(menu.get("_map_picker_expanded")), context + " disclosure opens")
@@ -74,7 +79,8 @@ func _exercise(profile: Dictionary, direct: bool) -> void:
 		await _settle()
 		_expect(not bool(menu.get("_map_picker_expanded")), context + " choice closes disclosure")
 		await _check_online(menu, context + " " + button.name)
-	(menu.get("_map_choice_button") as Button).pressed.emit()
+	if not menu.get("_open_layout"):
+		(menu.get("_map_choice_button") as Button).pressed.emit()
 	(menu.get("_back_button") as Button).pressed.emit()
 	await _settle()
 	(menu.get("_online_button") as Button).pressed.emit()
@@ -96,8 +102,9 @@ func _check_online(menu: ShellMenu, context: String) -> void:
 	_bounds(menu.get("_footer"), frame.get_global_rect(), context + " footer")
 	_bounds(menu.get("_selection_summary"), frame.get_global_rect(), context + " summary")
 	var map_rect: Rect2 = (menu.get("_map_scroll") as Control).get_global_rect()
-	_bounds(menu.get("_map_choice_button"), map_rect, context + " battlefield disclosure")
-	if bool(menu.get("_map_picker_expanded")):
+	if not menu.get("_open_layout"):
+		_bounds(menu.get("_map_choice_button"), map_rect, context + " battlefield disclosure")
+	if bool(menu.get("_map_picker_expanded")) or menu.get("_open_layout"):
 		for i: int in (menu.get("_map_buttons") as Array).size():
 			var button: Button = (menu.get("_map_buttons") as Array)[i]
 			(menu.get("_map_scroll") as ScrollContainer).ensure_control_visible(button)

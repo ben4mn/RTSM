@@ -23,6 +23,8 @@ const PROFILES: Array[Dictionary] = [
 	{"size": Vector2(844, 624), "scale": 1.0, "notch": false, "clearance": 45.0, "compact": true},
 	{"size": Vector2(844, 637), "scale": 1.0, "notch": false, "clearance": 45.0, "compact": false},
 	{"size": Vector2(844, 660), "scale": 1.0, "notch": true, "clearance": 45.0},
+	{"size": Vector2(844, 651), "scale": 1.0, "notch": false, "open": true},
+	{"size": Vector2(768, 1024), "scale": 1.0, "notch": false, "open": true},
 ]
 var _shell_clearance: float = 0.0
 
@@ -90,18 +92,29 @@ func _exercise(profile: Dictionary) -> void:
 	_footer_bounds(menu, safe, context + " solo")
 	_touch(menu.get("_back_button"), safe, context + " Back")
 	_expect(not bool(menu.get("_map_picker_expanded")), context + " battlefield starts collapsed")
-	_touch(menu.get("_map_choice_button"), safe, context + " selected battlefield")
-	_bounds(menu.get("_selected_map_preview"), (menu.get("_map_scroll") as Control).get_global_rect(), context + " selected preview visible")
+	var open: bool = menu.get("_open_layout")
+	_expect(open == profile.get("open", open), context + " opens the page on a tall screen")
+	_expect(open == (menu.get("_kingdoms") as Control).visible, context + " kingdoms stand on the page of a tall screen only")
+	if open:
+		for card: Button in menu.get("_kingdom_cards"):
+			_touch(card, safe, context + " " + card.name)
+			_expect(card.size.y >= 128.0, context + " a picture, not a strip: %s" % card.size)
+		_touch(menu.get("_abilities_button"), safe, context + " Abilities")
+	else:
+		_touch(menu.get("_civilization_button"), safe, context + " kingdom")
+		_touch(menu.get("_map_choice_button"), safe, context + " selected battlefield")
+		_bounds(menu.get("_selected_map_preview"), (menu.get("_map_scroll") as Control).get_global_rect(), context + " selected preview visible")
 	if bool(profile.get("scroll_map", false)):
 		var map_scroll: ScrollContainer = menu.get("_map_scroll")
 		map_scroll.scroll_vertical = 10000
 		await get_tree().process_frame
-		_bounds(menu.get("map_summary_label"), map_scroll.get_global_rect(), context + " map details reachable by scroll")
+		_bounds(menu.get("_selected_map_detail"), map_scroll.get_global_rect(), context + " map details reachable by scroll")
 		map_scroll.scroll_vertical = 0
 	for archetype: int in MapData.MAP_ARCHETYPES:
-		(menu.get("_map_choice_button") as Button).pressed.emit()
-		await _settle(menu, logical, safe)
-		_expect(bool(menu.get("_map_picker_expanded")), context + " battlefield choices expand")
+		if not open:
+			(menu.get("_map_choice_button") as Button).pressed.emit()
+			await _settle(menu, logical, safe)
+			_expect(bool(menu.get("_map_picker_expanded")), context + " battlefield choices expand")
 		for button: Button in menu.get("_map_buttons"):
 			(menu.get("_map_scroll") as ScrollContainer).ensure_control_visible(button)
 			await get_tree().process_frame
