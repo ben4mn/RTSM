@@ -1,6 +1,7 @@
 class_name WayOut
 extends RefCounted
-## Whoever runs leads his way around the enemies his side can see. If they hold
+## Whoever runs leads his way around the enemies his side can see, and from the
+## start around the towers and Town Centers it has seen. If they hold
 ## him all the same he hits back until he is free, and then runs on. One look
 ## per think while he is on the way; no order from outside is needed.
 
@@ -21,6 +22,10 @@ const HELD_SECONDS: float = 1.5
 const GRIP: float = 20.0
 ## Nobody with a blade has hold of him from farther than this.
 const LOOK: float = 72.0
+## Room between the way and where arrows fall, in world units: about a tile.
+const ARROW_ROOM: float = 28.0
+## Under arrows already the shortest way out counts most, the way there a little.
+const GOAL_SHARE: float = 0.25
 
 
 ## True while he stands and hits back.
@@ -37,6 +42,88 @@ static func step(unit: UnitBase, delta: float) -> bool:
 		unit._way_look_at = unit._simulation_elapsed_seconds + LOOK_SECONDS
 		_go_around(unit)
 	return false
+
+
+## The first look, when the order has just been given.
+static func begin(unit: UnitBase) -> void:
+	unit._shooters.clear()
+	if not unit._navigation_map_typed:
+		return
+	var map: Node2D = unit._get_navigation_map()
+	# Whoever is sent under their arrows goes there.
+	unit._shooters = known_shooters(map, unit.player_owner).filter(func(shooter: Vector3) -> bool:
+		return Vector2(shooter.x, shooter.y).distance_to(unit.move_target) > shooter.z)
+	if unit._shooters.is_empty():
+		return
+	var from: Vector2i = map.world_to_tile(unit.global_position)
+	var goal: Vector2i = map.world_to_tile(unit.move_target)
+	var out: Array[Vector2i] = _way_from_under(unit, map, from, goal)
+	var start: Vector2i = from if out.is_empty() else out[-1]
+	var closed: Array[Vector2i] = _under_arrows(map, unit._shooters, map.tile_to_world(start))
+	if out.is_empty() and not _tiles_ahead(unit, map, from).any(func(tile: Vector2i) -> bool: return tile in closed):
+		return
+	var nobody: Array[Vector3] = []
+	var rest: Array[Vector2i] = map.pathfinding.get_tile_path_around(start, goal, nobody, closed)
+	if rest.is_empty():
+		rest = map.pathfinding.get_tile_path(start, goal)
+	if not rest.is_empty():
+		_take(unit, map, out + rest.slice(0 if out.is_empty() else 1))
+
+
+## What shoots at `owner`, as far as he has seen it: (x, y, reach) in the world.
+static func known_shooters(map: Node2D, owner: int) -> Array[Vector3]:
+	var found: Array[Vector3] = []
+	for node: Node in map.get_tree().get_nodes_in_group("buildings"):
+		var building := node as BuildingBase
+		if building != null and building.player_owner != owner and UnitBattleSense.shoots(building) and map.is_entity_visible_to_player(building, owner):
+			found.append(Vector3(building.global_position.x, building.global_position.y, building.tower_attack_range))
+	if owner == 0 and not NetworkSession.server_mode and is_instance_valid(map.fog_memory):
+		for record: Dictionary in map.fog_memory.buildings.values():
+			var stats: Dictionary = BuildingData.get_building_stats(int(record.type))
+			if int(record.owner) != 0 and int(record.state) == BuildingBase.State.ACTIVE and int(stats.get("attack_damage", 0)) > 0 \
+					and not found.any(func(shooter: Vector3) -> bool: return Vector2(shooter.x, shooter.y).distance_to(Vector2(record.x, record.y)) < 1.0):
+				found.append(Vector3(record.x, record.y, MapData.range_tiles_to_world(float(stats["attack_range"]))))
+	return found
+
+
+## The tiles nobody who starts at `from` walks on. Where he is nearer than that
+## already, he comes no nearer.
+static func _under_arrows(map: Node2D, shooters: Array[Vector3], from: Vector2) -> Array[Vector2i]:
+	var tiles: Array[Vector2i] = []
+	for shooter: Vector3 in shooters:
+		var place := Vector2(shooter.x, shooter.y)
+		var reach: float = minf(shooter.z + ARROW_ROOM, from.distance_to(place) - 1.0)
+		for tile: Vector2i in _tiles_around(map, place, reach):
+			if map.tile_to_world(tile).distance_to(place) < reach:
+				tiles.append(tile)
+	return tiles
+
+
+static func _tiles_around(map: Node2D, place: Vector2, reach: float) -> Array[Vector2i]:
+	var middle: Vector2i = map.world_to_tile(place)
+	var wide: int = ceili(reach / FallBack.SHORT_TILE) + 1
+	var tiles: Array[Vector2i] = []
+	for y: int in range(-wide, wide + 1):
+		for x: int in range(-wide, wide + 1):
+			tiles.append(middle + Vector2i(x, y))
+	return tiles
+
+
+## From under the arrows the shortest way out, [] for whoever stands clear.
+static func _way_from_under(unit: UnitBase, map: Node2D, from: Vector2i, goal: Vector2i) -> Array[Vector2i]:
+	var at: Vector2 = unit.global_position
+	var over: Array[Vector3] = unit._shooters.filter(func(shooter: Vector3) -> bool: return Vector2(shooter.x, shooter.y).distance_to(at) <= shooter.z)
+	if over.is_empty():
+		return []
+	var best := Vector2i.MAX
+	var least: float = INF
+	for tile: Vector2i in _tiles_around(map, Vector2(over[0].x, over[0].y), over[0].z + 2.0 * ARROW_ROOM):
+		var way: float = Vector2(tile).distance_to(from) + GOAL_SHARE * Vector2(tile).distance_to(goal)
+		if way < least and map.is_tile_walkable(tile) and unit._shooters.all(func(shooter: Vector3) -> bool:
+				return map.tile_to_world(tile).distance_to(Vector2(shooter.x, shooter.y)) >= shooter.z + ARROW_ROOM):
+			least = way
+			best = tile
+	return [] if best == Vector2i.MAX else map.pathfinding.get_tile_path(from, best)
 
 
 static func _is_cornered(unit: UnitBase, delta: float) -> bool:
@@ -80,18 +167,27 @@ static func _go_around(unit: UnitBase) -> void:
 	var circles: Array[Vector3] = _circles(unit, map, from)
 	if circles.is_empty():
 		return
-	var left: Array[Vector2i] = []
-	if unit.path_index < unit.path.size():
-		for index: int in range(unit.path_index, mini(unit.path.size(), unit.path_index + AHEAD)):
-			left.append(map.world_to_tile(unit.path[index]))
-	else:
-		left = map.pathfinding.get_tile_path(from, map.world_to_tile(unit.move_target))
+	var left: Array[Vector2i] = _tiles_ahead(unit, map, from, AHEAD)
 	if not left.any(func(tile: Vector2i) -> bool: return _is_inside(tile, circles)):
 		return
 	unit._way_look_at = unit._simulation_elapsed_seconds + RETRY_SECONDS
-	var route: Array[Vector2i] = map.pathfinding.get_tile_path_around(from, map.world_to_tile(unit.move_target), circles)
+	var route: Array[Vector2i] = map.pathfinding.get_tile_path_around(from, map.world_to_tile(unit.move_target), circles,
+		_under_arrows(map, unit._shooters, unit.global_position))
 	if route.size() < 2 or route.size() > maxi(left.size(), unit.path.size() - unit.path_index) + LONGEST_DETOUR:
 		return
+	_take(unit, map, route)
+
+
+static func _tiles_ahead(unit: UnitBase, map: Node2D, from: Vector2i, most: int = 1000) -> Array[Vector2i]:
+	if unit.path_index >= unit.path.size():
+		return map.pathfinding.get_tile_path(from, map.world_to_tile(unit.move_target))
+	var left: Array[Vector2i] = []
+	for index: int in range(unit.path_index, mini(unit.path.size(), unit.path_index + most)):
+		left.append(map.world_to_tile(unit.path[index]))
+	return left
+
+
+static func _take(unit: UnitBase, map: Node2D, route: Array[Vector2i]) -> void:
 	var points := PackedVector2Array()
 	for tile: Vector2i in route:
 		points.append(map.tile_to_world(tile))
