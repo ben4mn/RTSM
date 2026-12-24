@@ -3312,6 +3312,11 @@ func _dispatch_network_units(operation: String, payload: Dictionary, units: Arra
 	for first: int in range(0, maxi(1, ids.size()), SkirmishData.MAX_POPULATION):
 		payload["ids"] = ids.slice(first, first + SkirmishData.MAX_POPULATION)
 		sent = NetworkSession.send_command(operation, payload) and sent
+	if sent:
+		# The replica takes no order itself. What asks whether he has a new one looks here.
+		for unit: Variant in units:
+			if is_instance_valid(unit) and unit is UnitBase:
+				unit.orders_given += 1
 	return sent and not ids.is_empty()
 
 

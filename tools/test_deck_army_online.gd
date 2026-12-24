@@ -127,6 +127,10 @@ func _test_not_sent() -> void:
 	tap_at(_spot)
 	expect(NetworkSession._sequence == sequence, "an order went out without a connection")
 	expect(_men.map(func(unit: UnitBase) -> Vector2: return unit.move_target) == before, "soldiers moved without the server")
+	_selection.deselect_all()
+	var jobs: MapJobs = main.deck_orders.handlers[&"jobs"]
+	jobs._ride_into_dark(map.tile_to_world(Vector2i(40, 2)))
+	expect(line() == DeckWords.NOT_SENT and not jobs.mark.visible, "the Scout rides without a connection: '%s'" % line())
 
 
 # --- The wire ---

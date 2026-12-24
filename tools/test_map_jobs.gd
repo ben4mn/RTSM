@@ -119,6 +119,8 @@ func _test_trees() -> void:
 	var sent: Array = idle.filter(func(worker: Villager) -> bool: return worker.gather_target == tree)
 	expect(sent.size() == WorkFinder.MOST_AT_ONE and line() == "%d idle villagers cut wood." % sent.size(), "%d go to the tree: '%s'" % [sent.size(), line()])
 	expect(_is_nobody_picked() and busy.all(func(worker: Villager) -> bool: return worker.get_economy_task() == "food"), "somebody who worked was taken")
+	tap_at(screen_of(tree.global_position) + Vector2(3, 2))
+	expect(_is_nobody_picked() and line().ends_with("cut wood.") and undo_label() == "%d to Wood" % sent.size(), "a second quick tap means something else: '%s', Undo '%s'" % [line(), undo_label()])
 	await wait(0.4)
 	tap(&"undo:last")
 	await frames(2)
@@ -247,7 +249,7 @@ func _test_shrine() -> void:
 	for index: int in 5:
 		men.append(place(T.INFANTRY, 0, tc.global_position + Vector2(-100 + 40 * index, 300)))
 	main._dispatch_unit_movement([men[0]], tc_tile() + Vector2i(-8, 8), false, false, true)
-	await frames(3)
+	await wait(0.8)
 	tap_at(screen_of(shrine.global_position))
 	var sent: Array = men.filter(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.MOVING and man.move_target.distance_to(shrine.global_position) < 200.0)
 	expect(sent.size() == 3 and men[0] not in sent and line() == "3 Warriors take the shrine.", "%d go to the shrine: '%s'" % [sent.size(), line()])
@@ -272,7 +274,7 @@ func _test_sacred_site() -> void:
 		tap_at(screen_of(site.global_position))
 		expect("opens in" in line() and men.all(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.IDLE), "a closed site: '%s'" % line())
 		GameManager.game_time += site.victory_wake_remaining() + 1.0
-		await wait(0.4)
+		await wait(0.8)
 	tap_at(screen_of(site.global_position))
 	expect(men.all(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.MOVING) and far.current_state == UnitBase.State.IDLE, "the open site does not call the largest group: '%s'" % line())
 	remove(men)

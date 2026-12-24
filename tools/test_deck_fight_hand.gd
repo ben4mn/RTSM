@@ -269,6 +269,8 @@ func _a_job_is_a_job() -> void:
 	_tap(bush.global_position)
 	expect(worker.gather_target == bush, "nobody gathers: '%s'" % line())
 	expect(_sel.selected == men and men.all(func(unit: UnitBase) -> bool: return unit.current_state == S.IDLE), "the soldiers went or were let go")
+	tap_at(screen_of(bush.global_position) + Vector2(4, 0))
+	expect(_sel.selected == men and men.all(func(unit: UnitBase) -> bool: return unit.current_state == S.IDLE), "a second quick tap on it sends the soldiers")
 	# Nobody has time: the soldiers go there.
 	_tap(bush.global_position)
 	expect(men.all(func(unit: UnitBase) -> bool: return unit.attack_move), "without an idle villager the tap does nothing")

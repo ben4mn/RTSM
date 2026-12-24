@@ -212,6 +212,9 @@ var _sent_order: TapRules.Order = TapRules.Order.NONE
 ## The last tap here did all it was meant to do: one more in a hurry does nothing.
 var _done_spot := Vector2.INF
 var _done_msec: int = 0
+## Counts every new pick and letting go, and where it stood when that was done.
+var _picks: int = 0
+var _done_picks: int = -1
 var _let_go_msec: int = -LET_GO_MSEC
 ## Set while a lit card waits for a place: the next tap on the map goes there
 ## (Callable(screen_point)) and selects or orders nothing.
@@ -827,12 +830,14 @@ func _handle_tap(screen_pos: Vector2, is_touch_input: bool, pressed_unit: Node2D
 	else:
 		var picked: TapRules.Picked = picked_kind()
 		if is_touch_input and picked == TapRules.Picked.SOLDIERS and job_tap.is_valid() and is_peace() and _enemy_near(world_pos) == null and job_tap.call(world_pos):
+			_note_done(screen_pos)
 			get_viewport().set_input_as_handled()
 			return
 		var found: Dictionary = _find_under(world_pos, is_touch_input, picked, pressed_unit)
 		var seen: Dictionary = found.get("seen", {})
 		var place: Vector2 = found["node"].global_position if found["node"] != null else world_pos
 		if picked == TapRules.Picked.NOTHING and bare_tap.is_valid() and bare_tap.call(found, world_pos):
+			_note_done(screen_pos)
 			get_viewport().set_input_as_handled()
 			return
 		_carry_out(TapRules.order(picked, found["under"], seen.is_empty() and _leads_away(picked, place)), found["node"], screen_pos, seen)
@@ -875,20 +880,24 @@ func _sends_off(screen_pos: Vector2) -> bool:
 	return again
 
 
+## The tap before has done something here, and nobody was picked or let go since:
+## one more in the same hurry means nothing.
 func _is_done_here(screen_pos: Vector2) -> bool:
-	return selected.is_empty() and _landed_after(_done_msec) <= LET_GO_MSEC and screen_pos.distance_to(_done_spot) <= SECOND_TAP_PX
+	return _picks == _done_picks and _done_spot.is_finite() and _landed_after(_done_msec) <= LET_GO_MSEC \
+		and screen_pos.distance_to(_world_to_screen(_done_spot)) <= SECOND_TAP_PX
 
 
 ## `at`: where the finger is, which stays without a meaning for a moment.
 func _let_go_by_hand(at: Vector2 = Vector2.INF) -> void:
 	_let_go_msec = Time.get_ticks_msec()
-	_note_done(at)
 	_clear_selection()
+	_note_done(at)
 
 
 func _note_done(at: Vector2) -> void:
-	_done_spot = at
+	_done_spot = _screen_to_world(at) if at.is_finite() else Vector2.INF
 	_done_msec = Time.get_ticks_msec()
+	_done_picks = _picks
 
 
 ## A finger on the map has let people go a moment ago. What it does now belongs
@@ -1071,12 +1080,12 @@ func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2, seen: 
 		_sent_msec = Time.get_ticks_msec()
 		_sent_order = order
 	elif order == TapRules.Order.WALK and is_scout_in_hand():
-		_note_done(screen_pos)
 		_give_back()
+		_note_done(screen_pos)
 	elif order in [TapRules.Order.GATHER, TapRules.Order.WORK, TapRules.Order.SHELTER, TapRules.Order.WALK, TapRules.Order.TRADE] \
 			and picked_kind() in [TapRules.Picked.VILLAGERS, TapRules.Picked.WALKERS] and not _was_refused(node):
-		_note_done(screen_pos)
 		_clear_selection()
+		_note_done(screen_pos)
 
 
 ## Whoever was picked waits until the next tap has sent the Scout.
@@ -1432,6 +1441,7 @@ func _emit_selection_changed(automatic_cleanup: bool = false) -> void:
 		return
 	if not automatic_cleanup:
 		_sent_spot = Vector2.INF
+		_picks += 1
 	_borrowed_scout = _borrowed_scout and is_scout_in_hand()
 	var previous_cleanup: bool = _emitting_selection_cleanup
 	_emitting_selection_cleanup = automatic_cleanup

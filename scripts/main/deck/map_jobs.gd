@@ -165,8 +165,7 @@ func _ride_into_dark(world: Vector2) -> bool:
 	if scout == null:
 		_say_no_scout()
 		return true
-	_send_scout(scout, inside, "The Scout is on his way.")
-	if not GameManager.scout_hint_done:
+	if _send_scout(scout, inside, "The Scout is on his way.") and not GameManager.scout_hint_done:
 		GameManager.scout_hint_done = true
 		GameManager.save_preferences()
 	return true
@@ -181,14 +180,16 @@ func _nearest_scout(world: Vector2) -> UnitBase:
 	return nearest
 
 
-func _send_scout(scout: UnitBase, tile: Vector2i, news: String) -> void:
-	_march([scout], tile, false, "Scout", &"jobs:scout", "scout")
+func _send_scout(scout: UnitBase, tile: Vector2i, news: String) -> bool:
+	if not _march([scout], tile, false, "Scout", &"jobs:scout", "scout"):
+		return false
 	_scout = weakref(scout)
 	_scout_orders = scout.orders_given
 	_sent_at = Time.get_ticks_msec()
 	mark.global_position = main.game_map.tile_to_world(tile)
 	mark.show()
 	deck.say(news)
+	return true
 
 
 ## The mark stays until he is there, stands, or has another order.
@@ -297,8 +298,7 @@ func _fetch(sheep: WildlifeNode) -> bool:
 	var idle: Array[Villager] = _idle_near(sheep.global_position).slice(0, 1)
 	if idle.is_empty():
 		deck.say("A stray sheep. Send somebody to it.")
-	else:
-		_march(idle, tile, false, "1 to sheep", &"", "sheep")
+	elif _march(idle, tile, false, "1 to sheep", &"", "sheep"):
 		deck.say("1 idle villager fetches the sheep.")
 	return true
 
@@ -362,7 +362,7 @@ func repair(building: BuildingBase) -> void:
 	var entries: Array[Dictionary] = []
 	var count: int = _send_repair(building, 2 if building.footprint.x * building.footprint.y >= BIG_TILES else 1, REPAIR_GATHERERS, entries)
 	if count == 0:
-		deck.say("No villager can get there")
+		deck.say(_nobody_went())
 		return
 	_keep_repair(entries, count)
 	deck.say("%s for %d wood." % ["1 villager repairs it" if count == 1 else "%d villagers repair it" % count, ceili((building.max_hp - building.hp) / Garrison.REPAIR_HP_PER_WOOD)])
@@ -386,7 +386,7 @@ func repair_all() -> void:
 		if idle == 0:
 			gatherers -= gone
 	if sent == 0:
-		deck.say("No villager can get there")
+		deck.say(_nobody_went())
 		return
 	_keep_repair(entries, sent)
 	var who: String = "1 villager repairs" if sent == 1 else "%d villagers repair" % sent
@@ -417,6 +417,10 @@ func _send_repair(building: BuildingBase, count: int, gatherers: int, entries: A
 		entries.append_array(before)
 	_asked[building.get_instance_id()] = Time.get_ticks_msec() + PENDING_MSEC
 	return crew.size()
+
+
+func _nobody_went() -> String:
+	return DeckWords.NOT_SENT if NetworkSession.is_client() and NetworkSession.state != "playing" else "No villager can get there"
 
 
 func _keep_repair(entries: Array[Dictionary], count: int) -> void:
@@ -488,8 +492,7 @@ func _take_shrine(shrine: Node2D) -> bool:
 	var guarded: bool = (orders.handlers[&"field"] as FieldOrders).armed_enemies().any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, place) <= SHRINE_ENEMY_TILES)
 	if men.is_empty() or guarded and men.size() < SHRINE_MEN:
 		deck.say("Send 3 soldiers to take it.")
-	else:
-		_march(men, main.game_map.world_to_tile(place), true, "%d to shrine" % men.size(), &"", "shrine")
+	elif _march(men, main.game_map.world_to_tile(place), true, "%d to shrine" % men.size(), &"", "shrine"):
 		deck.say("%s %s the shrine." % [_name(men), "takes" if men.size() == 1 else "take"])
 	return true
 
@@ -508,8 +511,8 @@ func _take_site(site: Node2D) -> bool:
 	for group: Dictionary in who["groups"]:
 		var men: Array = _idle_men(group["men"].filter(func(unit: UnitBase) -> bool: return unit in who["free"]))
 		if not men.is_empty():
-			_march(men, main.game_map.world_to_tile(site.global_position), true, "%d to Site" % men.size(), &"", "site")
-			deck.say("%s %s to the Sacred Site." % [_name(men), "marches" if men.size() == 1 else "march"])
+			if _march(men, main.game_map.world_to_tile(site.global_position), true, "%d to Site" % men.size(), &"", "site"):
+				deck.say("%s %s to the Sacred Site." % [_name(men), "marches" if men.size() == 1 else "march"])
 			return true
 	return false
 
@@ -550,20 +553,23 @@ func _nearest_at(world: Vector2, places: Array, px: float) -> Node2D:
 
 
 ## `fighting`: they fight whom they meet on the way. Undo sends each one back
-## to where he stood, or on to where he went. Online there is none. `job`: for the diary.
-func _march(units: Array, tile: Vector2i, fighting: bool, label: String, key: StringName, job: String) -> void:
+## to where he stood, or on to where he went. Online there is none. `job`: for the
+## diary. False: the order did not go out, and he was told.
+func _march(units: Array, tile: Vector2i, fighting: bool, label: String, key: StringName, job: String) -> bool:
 	var before: Array[Dictionary] = []
 	for unit: UnitBase in units:
 		before.append({"unit": weakref(unit), "place": unit.move_target if unit.current_state == UnitBase.State.MOVING else unit.global_position})
 	if main._dispatch_unit_movement(units, tile, false, false, fighting) == 0:
-		return
+		deck.say(DeckWords.NOT_SENT)
+		return false
 	VoiceLines.went(units, TapRules.Order.MARCH if fighting else TapRules.Order.WALK)
 	_note(job, units)
 	if NetworkSession.is_client():
-		return
+		return true
 	for entry: Dictionary in before:
 		entry["orders"] = entry["unit"].get_ref().orders_given
 	deck.undo.push(label, UndoStack.SECONDS, _walk_back.bind(before), key)
+	return true
 
 
 func _note(job: String, units: Array) -> void:
