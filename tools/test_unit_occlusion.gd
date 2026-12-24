@@ -70,6 +70,18 @@ func _run() -> void:
 		overlay.call("_process", 0.11)
 		_expect(_echo_visible(unit), "building overlap " + str(civilization))
 		await _shot("civ%d-building" % civilization)
+		# Picked, or in a fight, he is seen through the wall; then it closes again.
+		unit.is_selected = true
+		overlay.call("_process", 0.11)
+		_expect(tc.is_see_through() and not _echo_visible(unit), "a picked man behind a building shows himself " + str(civilization))
+		unit.is_selected = false
+		for step: int in 12: overlay.call("_process", 0.11)
+		_expect(not tc.is_see_through() and _echo_visible(unit), "nobody needs it any more and it stays see-through " + str(civilization))
+		unit.current_state = UnitBase.State.ATTACKING
+		overlay.call("_process", 0.11)
+		_expect(tc.is_see_through(), "a fight behind a building stays hidden " + str(civilization))
+		unit.current_state = UnitBase.State.IDLE
+		for step: int in 12: overlay.call("_process", 0.11)
 		var tree: Node2D
 		var distance: float = INF
 		for resource: Node2D in map.resource_nodes.values():
@@ -85,6 +97,13 @@ func _run() -> void:
 		overlay.call("_process", 0.11)
 		_expect(_echo_visible(unit), "tree overlap " + str(civilization))
 		await _shot("civ%d-tree" % civilization)
+		# In a fight he is seen through the leaves; then they close again.
+		unit.current_state = UnitBase.State.ATTACKING
+		overlay.call("_process", 0.11)
+		_expect(tree.is_see_through() and not _echo_visible(unit), "a fight behind a tree stays hidden " + str(civilization))
+		unit.current_state = UnitBase.State.IDLE
+		for step: int in 12: overlay.call("_process", 0.11)
+		_expect(not tree.is_see_through() and _echo_visible(unit), "nobody needs it any more and the tree stays see-through " + str(civilization))
 		var center: Vector2 = map.tile_to_world(Vector2i(36, 36))
 		unit.position = center
 		GameManager.grant_population_cap(1, 94001, 40)
@@ -96,11 +115,25 @@ func _run() -> void:
 		map.camera.force_update_scroll()
 		await get_tree().process_frame
 		overlay.call("_process", 0.11)
-		_expect(_echo_visible(unit), "other owner unit overlap " + str(civilization))
-		# Swap front/back to prove currently visible enemy units receive the same
-		# treatment, independent of selection, ownership and civilization.
-		front.position = center + Vector2(0, -4)
-		unit.position = center + Vector2(0, 8)
+		_expect(not _echo_visible(unit), "outlined behind another unit " + str(civilization))
+		# Gold, stone, bushes and sheep hide nobody either.
+		for resource: Node2D in map.resource_nodes.values():
+			if resource.resource_type != "wood" and is_instance_valid(resource):
+				resource.visible = true
+				unit.position = resource.global_position + Vector2(0, -5)
+				map.camera.position = unit.position
+				map.camera.reset_smoothing()
+				map.camera.force_update_scroll()
+				overlay.call("_process", 0.11)
+				_expect(not _echo_visible(unit), "outlined behind " + resource.resource_type)
+		# A visible enemy behind the same tree is treated as your own man.
+		center = tree.global_position
+		map.camera.position = center
+		map.camera.reset_smoothing()
+		map.camera.force_update_scroll()
+		front.position = center + Vector2(0, -5)
+		unit.position = center + Vector2(300, 0)
+		await get_tree().process_frame
 		overlay.call("_process", 0.11)
 		_expect(_echo_visible(front), "revealed enemy silhouette " + str(civilization))
 		await _shot("civ%d-units" % civilization)
@@ -147,7 +180,7 @@ func _run() -> void:
 		overlay.call("_process", 0.11)
 		_main.queue_free()
 		await get_tree().process_frame
-	if _failures.is_empty(): print("[PASS] unit_occlusion: three civilizations, building/tree/unit opaque overlap, both owners, no selection change, below fog, immediate explored/unexplored/hidden/dead gating, transparent padding and removal")
+	if _failures.is_empty(): print("[PASS] unit_occlusion: three civilizations, building/tree overlap and nothing else, both owners, no selection change, below fog, immediate explored/unexplored/hidden/dead gating, transparent padding and removal")
 	else:
 		for failure: String in _failures: push_error("[FAIL] unit_occlusion: " + failure)
 	get_tree().quit(0 if _failures.is_empty() else 1)

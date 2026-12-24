@@ -148,7 +148,7 @@ func _run() -> void:
 	villager.set_state(UnitBase.State.IDLE)
 	var main_controller: Node2D = MAIN_SCRIPT.new() as Node2D
 	main_controller.set("game_map", game_map)
-	main_controller.call("_auto_assign_starting_villagers", [villager])
+	Opening._send_to_work(main_controller, [villager])
 	_expect_same(villager.gather_target, visible_resource, "starting-villager assignment uses visible resources only")
 
 	villager.gather_target = null

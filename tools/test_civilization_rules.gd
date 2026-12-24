@@ -56,7 +56,7 @@ func _test_identity_and_baseline() -> void:
 		_expect(UnitData.get_unit_stats(type) == UnitData.UNITS[type], "published base unit unchanged: " + str(type))
 		if type not in [UnitData.UnitType.VILLAGER, UnitData.UnitType.CAVALRY]:
 			_expect(UnitData.get_unit_stats(type, 0) == UnitData.UNITS[type], "French unit without an override unchanged: " + str(type))
-	_expect(UnitData.get_unit_name(UnitData.UnitType.CAVALRY, 0) == "Chevalier" and int(UnitData.get_unit_stats(UnitData.UnitType.CAVALRY, 0).hp) == int(UnitData.UNITS[UnitData.UnitType.CAVALRY].hp), "French cavalry is the Chevalier on Horseman stats")
+	_expect(UnitData.get_kingdom_name(UnitData.UnitType.CAVALRY, 0) == "Chevalier" and int(UnitData.get_unit_stats(UnitData.UnitType.CAVALRY, 0).hp) == int(UnitData.UNITS[UnitData.UnitType.CAVALRY].hp), "French cavalry is the Chevalier on Rider stats")
 	_expect(float(UnitData.get_unit_stats(UnitData.UnitType.VILLAGER, 0).build_time) == float(UnitData.UNITS[UnitData.UnitType.VILLAGER].build_time) * 0.8, "French Villagers train 20% faster")
 	GameManager.selected_civilization = 2
 	GameManager.selected_opponent_civilization = 2
@@ -82,14 +82,12 @@ func _test_actors_and_paid_queue() -> void:
 	var fragile_cavalry: UnitBase = CAVALRY.instantiate()
 	fragile_cavalry.player_owner = 0
 	add_child(fragile_cavalry)
-	_expect(longbow.get_unit_type() == "Longbow" and longbow.hp == float(UnitData.get_unit_stats(UnitData.UnitType.ARCHER, 0).hp) and longbow.hp < float(UnitData.UNITS[UnitData.UnitType.ARCHER].hp) and longbow.attack_range == MapData.range_tiles_to_world(5), "Longbow actual name, HP and (un-emplaced) range")
-	_expect(outrider.get_unit_type() == "Outrider" and outrider.hp == float(UnitData.get_unit_stats(UnitData.UnitType.CAVALRY, 1).hp) and outrider.hp < float(UnitData.UNITS[UnitData.UnitType.CAVALRY].hp) and outrider.speed == 110.0, "Outrider actual name, HP and speed")
+	_expect(longbow.get_unit_type() == "Archer" and UnitData.get_kingdom_name(UnitData.UnitType.ARCHER, 0) == "Longbow" and longbow.hp == float(UnitData.get_unit_stats(UnitData.UnitType.ARCHER, 0).hp) and longbow.hp < float(UnitData.UNITS[UnitData.UnitType.ARCHER].hp) and longbow.attack_range == MapData.range_tiles_to_world(5), "Longbow actual name, HP and (un-emplaced) range")
+	_expect(outrider.get_unit_type() == "Rider" and UnitData.get_kingdom_name(UnitData.UnitType.CAVALRY, 1) == "Outrider" and outrider.hp == float(UnitData.get_unit_stats(UnitData.UnitType.CAVALRY, 1).hp) and outrider.hp < float(UnitData.UNITS[UnitData.UnitType.CAVALRY].hp) and outrider.speed == 110.0, "Outrider actual name, HP and speed")
 	_expect(fragile_cavalry.hp == float(UnitData.get_unit_stats(UnitData.UnitType.CAVALRY, 0).hp) and fragile_cavalry.hp < float(UnitData.UNITS[UnitData.UnitType.CAVALRY].hp), "Verdant cavalry weakness applies to actual unit")
-	_expect(Combat.get_counter_bonus(UnitData.UnitType.CAVALRY, UnitData.UnitType.ARCHER) == 1.5, "signature units retain familiar counter roles")
+	_expect(Combat.get_counter_bonus(UnitData.UnitType.CAVALRY, UnitData.UnitType.ARCHER) == 1.04, "signature units retain familiar counter roles")
 	GameManager.set_modifier(0, "attack", 2.0)
 	_expect(Combat.get_effective_attack(longbow) == float(UnitData.UNITS[UnitData.UnitType.ARCHER].damage) + 2.0, "shared research stacks once on signature unit")
-	var preview: Dictionary = Combat.get_effective_unit_type_stats(UnitData.UnitType.ARCHER, 0)
-	_expect(int(preview.hp) == int(longbow.max_hp) and int(preview.damage) == int(UnitData.UNITS[UnitData.UnitType.ARCHER].damage) + 2 and int(preview.attack_range) == 5, "recruitment preview agrees with signature stats and research")
 	var house: BuildingBase = HOUSE.instantiate()
 	house.player_owner = 1
 	house.state = BuildingBase.State.ACTIVE
@@ -106,7 +104,7 @@ func _test_actors_and_paid_queue() -> void:
 	_expect(queue.enqueue_unit(UnitData.UnitType.ARCHER), "paid signature recruitment accepted")
 	for resource: String in ["food", "wood", "gold"]:
 		_expect(ResourceManager.get_resource(0, resource) == int(bank_before[resource]) - int(published_cost[resource]), "signature unit charges ordinary published " + resource + " cost")
-	_expect(str(queue.get_queue_info()[0].name) == "Longbow" and queue.current_train_time == float(UnitData.UNITS[UnitData.UnitType.ARCHER].build_time), "queue names signature unit and retains training time")
+	_expect(str(queue.get_queue_info()[0].name) == "Archer" and queue.current_train_time == float(UnitData.UNITS[UnitData.UnitType.ARCHER].build_time), "queue uses the plain word and retains training time")
 	_expect(queue.cancel_unit(0), "signature queue cancellation accepted")
 	_expect(ResourceManager.get_all_resources(0) == bank_before and GameManager.get_reserved_population(0) == 0, "cancellation refunds exactly and releases reservation")
 	production.free()
@@ -117,15 +115,12 @@ func _test_actors_and_paid_queue() -> void:
 
 func _test_public_counter_names() -> void:
 	_setup(0, 2)
-	_expect(UnitData.get_unit_counter_name(UnitData.UnitType.INFANTRY, 0) == "Outriders", "Warrior counter names the opposing Sunstride signature")
-	_expect(UnitData.get_unit_counter_name(UnitData.UnitType.INFANTRY, 1) == "Chevaliers", "opponent counter names the French Chevalier from its own perspective")
 	_setup(1, 2)
-	_expect(UnitData.get_unit_counter_name(UnitData.UnitType.INFANTRY, 1) == "Horsemen", "an unnamed cavalry line keeps the grammatical plural")
 	_setup(0, 2)
 	_setup(2, 1)
-	_expect(UnitData.get_unit_counter_description(UnitData.UnitType.CAVALRY, 0) == "Beats Longbows", "cavalry counter names opposing Verdant signature")
-	_expect(UnitData.get_unit_counter_description(UnitData.UnitType.CAVALRY) == "Beats Archers", "baseline counter descriptions remain independent of match setup")
-	_expect(UnitData.get_unit_counter_description(UnitData.UnitType.SCOUT, 0) == "Unarmed · wide vision", "scout remains unarmed across civilizations")
+	_expect(UnitData.get_matchup_line(UnitData.UnitType.CAVALRY, 0).contains("Beats Archers"), "a counter line uses the plain word")
+	_expect(UnitData.get_matchup_line(UnitData.UnitType.CAVALRY).contains("Beats Archers"), "baseline counter descriptions remain independent of match setup")
+	_expect(UnitData.get_matchup_line(UnitData.UnitType.SCOUT, 0).contains("Cannot fight"), "scout remains unarmed across civilizations")
 
 func _harvest(civilization: int, resource: String, ticks: int, research_bonus: float = 0.0, wildlife: bool = false) -> int:
 	_setup(civilization, 0)

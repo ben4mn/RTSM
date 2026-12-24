@@ -39,6 +39,7 @@ parser.add_argument('--keep-events', action='store_true', help='keep the full ev
 parser.add_argument('--difficulty1', choices=DIFFICULTIES, default=None, help='give seat 1 its own level (e.g. easy vs hard)')
 parser.add_argument('--plan0', type=int, default=0, help='rival plan of seat 0: 0 standard, 1 the Wolf, 2 the Mason')
 parser.add_argument('--plan1', type=int, default=0, help='rival plan of seat 1')
+parser.add_argument('--age-plans', default='', help='two plans for Age II, "raiders,settlers"; with --swap-alternate they change seats too')
 parser.add_argument('--passive0', action='store_true', help='seat 0 does nothing')
 parser.add_argument('--swap-alternate', action='store_true', help='odd matches play the same kingdoms from swapped seats')
 args = parser.parse_args()
@@ -68,6 +69,9 @@ def run_match(index: int) -> dict:
                f'--seed={seed}', f'--difficulty={DIFFICULTIES[args.difficulty]}', f'--civ={CIVS[civ]}', f'--opp={CIVS[opp]}',
                f'--map={MAPS[map_name]}', f'--pop={args.pop}', f'--max-seconds={args.max_seconds}', f'--output={report}',
                f'--swap={swap}', f'--plan0={args.plan0}', f'--plan1={args.plan1}', f'--passive0={int(args.passive0)}', f'--difficulty1={DIFFICULTIES[args.difficulty1] if args.difficulty1 else -1}']
+    if args.age_plans:
+        plans = args.age_plans.split(',')[::-1 if swap else 1]
+        command += [f'--age-plan0={plans[0]}', f'--age-plan1={plans[1]}']
     environment = os.environ.copy()
     # Environment overrides in main.gd/game_manager.gd must not skew a run; a
     # private HOME keeps parallel matches away from saved player preferences.
@@ -166,7 +170,11 @@ def aggregate(matches: list[dict]) -> dict:
             if pairs:
                 rows[f'{minute}m'] = {'n': len(pairs), 'villagers': mean([p[0] for p in pairs]), 'army': mean([p[1] for p in pairs]),
                                       'town_centers': mean([p[2].get('town_center', 0) for p in pairs]), 'towers': mean([p[2].get('watch_tower', 0) for p in pairs])}
-        by_seat.append({'feudal': spread([p['age_times'].get('2') for p in mine]), 'castle': spread([p['age_times'].get('3') for p in mine]),
+        by_seat.append({'plans': [p['plan'] for p in mine], 'raids': mean([p['raids'] for p in mine]),
+                        'burned': mean([p['loot']['buildings'] for p in mine]), 'villagers_slain': mean([p['loot']['villagers'] for p in mine]),
+                        'loot': mean([sum(p['loot'][kind] for kind in ('food', 'wood', 'gold')) for p in mine]),
+                        'hired': mean([p['hired'] for p in mine]), 'army_trained': mean([p['army_trained'] for p in mine]),
+                        'feudal': spread([p['age_times'].get('2') for p in mine]), 'castle': spread([p['age_times'].get('3') for p in mine]),
                         'first_wave_at': spread([w['t'] for w in firsts if w]), 'first_wave_size': spread([w['size'] for w in firsts if w]),
                         'defenders_then': spread([w['defenders'] for w in firsts if w]),
                         'waves': mean([sum(1 for w in match.get('waves', []) if w['player'] == slot and w['size'] >= 4) for match in matches]),
@@ -216,7 +224,7 @@ for match in results:
         continue
     sides = ' | '.join(
         f"P{i} {p['civ']} age{p['age']} ages@{p['age_times']} mil1@{p['totals']['first_military_time']:.0f}s peak{p['totals']['peak_army']} "
-        f"lost{p['units_lost']} float~{p['average_float'].get('total', 0):.0f} abilities={p.get('abilities', {})} "
+        f"lost{p['units_lost']} float~{p['average_float'].get('total', 0):.0f} abilities={p.get('abilities', {})} plan={p['plan']} raids={p['raids']} loot={p['loot']} hired={p['hired']}/{p['army_trained']} "
         f"tech={[t for t in p['totals'].get('researched', []) if t in ('chivalry', 'yeomen', 'yam')]}" for i, p in enumerate(match['players']))
     print(f"{match['name']}: winner=P{match['winner']} ({match['win_reason']}) {match['length_seconds']:.0f}s "
           f"x{match['speedup']} combat@{match['first_combat_time']:.0f}s errors={match['script_errors']}\n    {sides}")

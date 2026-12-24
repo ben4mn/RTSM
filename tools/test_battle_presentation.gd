@@ -48,7 +48,6 @@ func _run() -> void:
 	Combat.deal_damage(attacker, defender)
 	_check(is_equal_approx(hp_before - defender.hp, expected), "Presentation leaves canonical HP loss unchanged")
 	_check(defender.position == position_before, "Flinch never moves the simulated unit")
-	_check(fx._t_live == 1 and fx._t_text[0].begins_with("-") and fx._t_bonus[0] > 1.0, "Counter hit shows one merged, marked figure")
 	_check(fx._p_live > 0, "Weapon impact uses pooled particles")
 	_check(fx.get_child_count() == fx_children, "A hit allocates no nodes")
 	defender._update_sprite_motion(0.016)
@@ -57,16 +56,12 @@ func _run() -> void:
 	for frame: int in 18:
 		defender._update_sprite_motion(0.016)
 	_check(defender._sprite.material == null and defender._sprite.position.is_zero_approx() and defender._sprite.scale == defender._sprite_rest_scale, "Flash and flinch settle to the exact rest pose")
-	# A burst on one target merges; a crowd of targets is throttled per area.
-	for hit: int in 2:
-		Combat.deal_damage(attacker, defender)
-	_check(fx._t_live == 1, "Rapid hits on one target merge into one figure")
 	var crowd: Array[UnitBase] = []
 	for index: int in 12:
 		var bystander: UnitBase = _unit("archer", 1, Vector2(40 + index * 3, 10))
 		crowd.append(bystander)
 		Combat.deal_damage(attacker, bystander)
-	_check(fx._t_live <= 4, "Floating figures are throttled per patch of ground")
+	_check(fx._t_live == 0, "Blows show no figures")
 
 	# --- death: corpse copy, unchanged unit lifetime ---------------------------
 	var victim: UnitBase = crowd[0]
@@ -78,6 +73,8 @@ func _run() -> void:
 	await get_tree().create_timer(0.45).timeout
 	_check(not is_instance_valid(victim), "The unit node keeps its original 0.3 s lifetime")
 	_check(fx._corpses[0].visible and fx._corpses[0].material == BattleFX.corpse_material() and absf(fx._corpses[0].rotation) > 1.0, "The body falls, lies flat and is desaturated")
+	fx._step_corpses(BattleFX.CORPSE_SINK_AFTER + 1.5)
+	_check(fx._corpses[0].visible and fx._corpses[0].material == BattleFX.corpse_material(BattleFX.CORPSE_SINK_STEPS), "A body that has lain a while is darker than the living")
 	for index: int in BattleFX.MAX_CORPSES + 8:
 		var extra: UnitBase = _unit("infantry", 1, Vector2(index * 4, 60))
 		extra.take_damage(9999.0)
@@ -111,7 +108,7 @@ func _run() -> void:
 	var house_hp: int = house.hp
 	Combat.deal_damage_to_building(archer, house)
 	BattleFX.building_struck(archer, house)
-	_check(house.hp == house_hp - Combat.calculate_building_damage(archer), "Building damage stays instant and canonical")
+	_check(house.hp == house_hp - Combat.calculate_building_damage(archer) * RaidLoot.BLOW, "Building damage stays instant and canonical")
 	_check(fx._s_live == shots_before + 1, "A ranged hit on a building launches one cosmetic arrow")
 	fx._step_shots(1.0)
 	_check(fx._s_live == 0 and fx._k_live >= 1, "The cosmetic arrow lands and sticks")
@@ -160,5 +157,5 @@ func _run() -> void:
 	GameManager.reduced_flashes = false
 
 	if _failures.is_empty():
-		print("[PASS] battle_presentation: %d checks; canonical damage/timing, pooled hits, merged figures, capped corpses, cosmetic shots, collapse, bounded shake, accessibility" % _checks)
+		print("[PASS] battle_presentation: %d checks; canonical damage/timing, pooled hits, no figures, capped corpses, cosmetic shots, collapse, bounded shake, accessibility" % _checks)
 	get_tree().quit(0 if _failures.is_empty() else 1)

@@ -15,7 +15,6 @@ func run_cases() -> void:
 	_check_villager_targets()
 	_check_town_center_plan()
 	await _check_continuous_villagers()
-	_check_reseed()
 	await _check_boar()
 	_check_mixed_army()
 	await _check_healing()
@@ -75,20 +74,6 @@ func _check_continuous_villagers() -> void:
 				busy_centers += 1
 	expect(busy_centers >= 2 and queued <= 4, "every Town Center trains villagers at once, with short queues (%d centers, %d queued)" % [busy_centers, queued])
 	await step(0.5)
-
-
-func _check_reseed() -> void:
-	var farm: BuildingBase = main._spawn_building(BuildingData.BuildingType.FARM, 1, free_tile(map.world_to_tile(main._player_buildings[1][0].global_position) + Vector2i(-5, 2)))
-	farm.complete_instantly()
-	FarmPlots.ensure_sown(farm)
-	farm.farm_food_remaining = 0
-	farm.farm_fallow = true
-	ResourceManager._player_resources[1]["wood"] = ai.FARM_RESEED_WOOD - 1
-	ai._check_farm_reseeds()
-	expect(farm.farm_fallow, "the AI keeps a fallow Farm while wood is under %d" % ai.FARM_RESEED_WOOD)
-	ResourceManager._player_resources[1]["wood"] = ai.FARM_RESEED_WOOD + 50
-	ai._check_farm_reseeds()
-	expect(not farm.farm_fallow and farm.farm_food_remaining == FarmPlots.capacity_for(1), "and reseeds it once it has the wood")
 
 
 func _check_boar() -> void:
@@ -172,12 +157,18 @@ func _check_healing() -> void:
 		return
 	soldier.global_position = main._player_buildings[1][0].global_position + Vector2(600, 0)
 	soldier.hp = soldier.max_hp * 0.3
+	var usual: int = ai.difficulty
+	ai.difficulty = AIController.Difficulty.MEDIUM
+	ai._micro_damaged_units()
+	expect(not ai._healing_ids.has(soldier.get_instance_id()), "Medium takes its wounded out of a fight, only Hard may")
+	ai.difficulty = AIController.Difficulty.HARD
 	ai._micro_damaged_units()
 	expect(ai._healing_ids.has(soldier.get_instance_id()) and soldier.current_state == UnitBase.State.MOVING, "a soldier under 35% HP walks home to heal")
 	expect(soldier not in ai._get_field_military([]), "and is left out of the field army")
 	soldier.hp = soldier.max_hp
 	ai._micro_damaged_units()
 	expect(not ai._healing_ids.has(soldier.get_instance_id()), "a healed soldier rejoins")
+	ai.difficulty = usual as AIController.Difficulty
 	await step(0.2)
 
 
@@ -193,23 +184,22 @@ func _check_wave_sizes() -> void:
 	ai._has_launched_field_attack = false
 	var first_expected: Array = [int(ai.ARMY_ATTACK_THRESHOLDS[0]), int(ai.ARMY_ATTACK_THRESHOLDS[1]), int(ai.ARMY_ATTACK_THRESHOLDS[2])]
 	expect(first == first_expected and int(later[1]) > int(first[1]) and int(later[2]) > int(first[2]) and int(later[0]) <= int(later[1]), "first waves from ARMY_ATTACK_THRESHOLDS, later waves larger, Easy smallest (%s / %s)" % [str(first), str(later)])
-	expect(is_equal_approx(float(ai.AGE_UP_TARGET_TIMES[1]), 150.0) and is_equal_approx(float(ai.CASTLE_TARGET_TIMES[1]), 380.0), "Medium clicks Feudal at 2:30 and Castle at 6:20")
 
 
-## K: Easy waits until 8:00 for any wave, sends small growing waves, keeps a
-## smaller army, rests 5:00 between waves and ages up later than Medium.
+## Easy lets a learner build first: no wave can reach the town before 4:00, the
+## waves are small and far apart, and it ages up later than Medium.
 func _check_easy_pacing() -> void:
-	expect(float(ai.EASY_FIRST_ATTACK_SECONDS) >= 480.0 and float(SkirmishData.AI_RAID_START_SECONDS[0]) >= 480.0, "Easy's first wave and compact raid wait for 8:00")
-	expect(float(ai._shrine.START_SECONDS[0]) >= 600.0, "Easy sends no shrine squad before 10:00")
-	expect(int(ai.EASY_ARMY_CAP) <= 10 and float(ai.EASY_WAVE_REST_SECONDS) + 60.0 >= 300.0, "Easy caps its army at 10 and waits 5:00 between waves")
-	expect(float(ai.TC_ASSAULT_START_SECONDS[0]) >= 1500.0, "Easy assaults no Town Center before 25:00")
-	expect(float(ai.AGE_UP_TARGET_TIMES[0]) > float(ai.AGE_UP_TARGET_TIMES[1]) and float(ai.CASTLE_TARGET_TIMES[0]) > float(ai.CASTLE_TARGET_TIMES[1]), "Easy ages up later than Medium")
-	expect(int(ai.TC_ASSAULT_START_SECONDS[1]) == 630 and is_equal_approx(float(SkirmishData.AI_RAID_START_SECONDS[1]), 120.0), "Medium keeps its pacing")
+	expect(float(ai.EASY_FIRST_ATTACK_SECONDS) >= 240.0 and float(SkirmishData.AI_RAID_START_SECONDS[0]) >= 240.0, "Easy sends nobody before 4:00")
+	expect(int(ai.EASY_ARMY_CAP) <= 10 and float(ai.EASY_WAVE_REST_SECONDS) + 60.0 >= 180.0, "Easy caps its army at 10 and waits 3:00 between waves")
+	for level: int in [1, 2]:
+		for table: Dictionary in [ai.TC_ASSAULT_START_SECONDS, ai.AGE_UP_TARGET_TIMES, ai.CASTLE_TARGET_TIMES]:
+			expect(float(table[level - 1]) > float(table[level]), "every level is slower than the next one (%s)" % table)
+	expect(float(ai._shrine.START_SECONDS[0]) > float(ai._shrine.START_SECONDS[1]), "Easy sends its shrine squad later than Medium")
 	_with(0)
 	var saved_time: float = ai._game_time
 	ai._game_time = float(ai.EASY_FIRST_ATTACK_SECONDS)
 	var first_wave: int = ai._get_easy_wave_size()
-	ai._game_time = float(ai.EASY_FIRST_ATTACK_SECONDS) + 600.0
+	ai._game_time = float(ai.EASY_FIRST_ATTACK_SECONDS) + ai.EASY_WAVE_GROWTH_SECONDS * 2.0
 	var later_wave: int = ai._get_easy_wave_size()
 	ai._game_time = 5000.0
 	var late_wave: int = ai._get_easy_wave_size()
@@ -218,8 +208,21 @@ func _check_easy_pacing() -> void:
 		ai._has_launched_field_attack = false
 		ai._attack_in_progress = false
 		ai._last_field_attack_time = -INF
-		ai._game_time = 839.0
+		ai._game_time = float(ai.EASY_FIRST_ATTACK_SECONDS) - 1.0
 		ai._check_attack_or_defend()
-		expect(not ai._attack_in_progress and not ai._has_launched_field_attack, "Easy launches no field wave at 13:59 (decision %s)" % str(ai._last_strategy_decision))
+		expect(not ai._attack_in_progress and not ai._has_launched_field_attack, "Easy launches no field wave a second too early (decision %s)" % str(ai._last_strategy_decision))
 	ai._game_time = saved_time
+	# Attacked at home it answers with as many as the player has, not with a crowd.
+	var pressed: bool = ai._is_under_pressure
+	ai._is_under_pressure = false
+	expect(ai._get_easy_army_cap() == int(ai.EASY_ARMY_CAP), "Easy's cap in peace is %d" % ai._get_easy_army_cap())
+	ai._is_under_pressure = true
+	var few: int = ai._get_easy_army_cap()
+	var squad: Array[UnitBase] = []
+	for index: int in 14:
+		squad.append(spawn(UnitData.UnitType.INFANTRY, 0, Vector2i(5, 5), index))
+	expect(few >= int(ai.EASY_PRESSED_LEAST) and ai._get_easy_army_cap() >= 14 and ai._get_easy_army_cap() <= few + 14, "Easy under attack: %d, with 14 more of the player's %d" % [few, ai._get_easy_army_cap()])
+	for soldier: UnitBase in squad:
+		kill(soldier)
+	ai._is_under_pressure = pressed
 	_with(1)

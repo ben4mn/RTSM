@@ -1,0 +1,713 @@
+class_name BuildSites
+extends RefCounted
+## Finds good places for buildings. It only reads the match, and only what the
+## player can see. A place it offers never lies on a way between a drop-off
+## and trees, mines, bushes or fields, and never cuts the ground in two.
+
+const B := BuildingData.BuildingType
+const NONE := Vector2i(-1, -1)
+
+## Free tiles between the Town Center and a building: nearest and farthest.
+const HOME_GAPS: Dictionary[int, Vector2i] = {
+	B.HOUSE: Vector2i(3, 14), B.FARM: Vector2i(1, 9), B.BARRACKS: Vector2i(4, 16), B.ARCHERY_RANGE: Vector2i(4, 16),
+	B.STABLE: Vector2i(4, 16), B.SIEGE_WORKSHOP: Vector2i(4, 16), B.BLACKSMITH: Vector2i(4, 14),
+	B.RESOURCE_CAMP: Vector2i(3, 14),
+}
+const MILITARY: Array[int] = [B.BARRACKS, B.ARCHERY_RANGE, B.STABLE, B.SIEGE_WORKSHOP]
+## Full checks one tap may cost at most.
+const MAX_CHECKS := 1500
+## A place on the screen is worth this many tiles: one sees it go up.
+const OUT_OF_VIEW := 2.0
+## Resources this close to a drop-off keep their way to it free.
+const LANE_TILES := 16
+const MAX_LANES := 60
+const LANE_BUCKET := 2
+## The ground around a new building is searched this far for a way round it.
+const DETOUR_TILES := 4
+## Villagers of one crew work at most this far apart.
+const CREW_TILES := 6.0
+const CAMP_TILES := 6
+## A Camp is worth a tap from here on, and glows from the second number on.
+const CAMP_HELPS := 0.85
+const CAMP_GLOWS := 0.667
+## It glows only when it saves this many tiles too: a third of a short walk is little.
+const CAMP_SAVES := 4.0
+## Where nobody works yet a Camp only serves what lies this far from home.
+const NEW_CAMP_WALK := 8.0
+## Shorter walks than this many tiles need no Camp.
+const CAMP_MIN_WALK := 5.0
+## From here on one may stand beside the crew whose stock is the lowest.
+const CAMP_SHORT_WALK := 3.0
+## Trees with less than this for each cutter are nearly gone.
+const WOOD_LOW := 30
+const GROVE_TILES := 5.0
+const GROVE_TRIES := 40
+## New trees must hold this much for each cutter to be worth the move, and no
+## more than the second number for a big crew. One tree holds about 24.
+const GROVE_WOOD := 60
+const GROVE_ENOUGH := 400
+const TILE_WALK := 35.8
+## No way counts as longer than this, also without any drop-off.
+const LONGEST_WALK := 60.0
+## An idle builder may be this many tiles farther away than one who works.
+const IDLE_TILES := 8.0
+
+var _main: Node2D
+var _map: Node2D
+## Online: villager -> [what, where] he was last seen gathering.
+var _worked_at: Dictionary[int, Array] = {}
+var _lanes: Dictionary[Vector2i, bool] = {}
+var _lanes_key: Array = []
+
+
+func _init(main: Node2D) -> void:
+	_main = main
+	_map = main.game_map
+
+
+static func footprint_of(type: int) -> Vector2i:
+	return BuildingData.get_building_stats(type).get("footprint", Vector2i(2, 2))
+
+
+## The middle of a footprint whose first tile is `tile`, in world units.
+func center_of(type: int, tile: Vector2i) -> Vector2:
+	return (_map.tile_to_world(tile) + _map.tile_to_world(tile + footprint_of(type) - Vector2i.ONE)) * 0.5
+
+
+## The first tile of a footprint whose middle lies at `world`.
+func tile_around(type: int, world: Vector2) -> Vector2i:
+	return _map.world_to_tile(world - (center_of(type, Vector2i.ZERO) - _map.tile_to_world(Vector2i.ZERO)))
+
+
+## What the player calls it: the name on its card, or the full one where the
+## card has room for half of it only.
+func is_legal(type: int, tile: Vector2i) -> bool:
+	return _main._building_placement.revalidate_confirmation(type, _map.tile_to_world(tile), 0)
+
+
+func is_seen(type: int, tile: Vector2i) -> bool:
+	return _all_tiles(type, tile, func(each: Vector2i) -> bool: return _map.is_tile_visible_to_player(each))
+
+
+## Seen once and dark now. Nothing is asked of the ground but its fog, so the
+## answer tells nothing about what stands there today.
+func is_remembered(type: int, tile: Vector2i) -> bool:
+	return not is_legal(type, tile) and _main._building_placement.get_invalid_reason() == BuildingPlacement.FOG_INVALID_REASON \
+		and _all_tiles(type, tile, func(each: Vector2i) -> bool: return _map.fog_of_war.is_explored(each))
+
+
+static func _all_tiles(type: int, tile: Vector2i, test: Callable) -> bool:
+	var size: Vector2i = footprint_of(type)
+	for index: int in size.x * size.y:
+		if not test.call(tile + Vector2i(index % size.x, index / size.x)):
+			return false
+	return true
+
+
+## Why the last is_legal() said no, in the player's words.
+func why_not(type: int, tile: Vector2i) -> String:
+	return explain(_main._building_placement.get_invalid_reason(), type, tile)
+
+
+func explain(reason: String, type: int, tile: Vector2i) -> String:
+	if reason.begins_with("Limit reached"):
+		return "You have %d %ss already" % [BuildingData.get_max_count(type), DeckWords.building(type)]
+	match reason:
+		"Move all tiles into sight":
+			return "You cannot see that ground"
+		"Out of bounds", "Too close to the shore":
+			return "Too close to the water"
+		"Animal in the way":
+			return "An animal is in the way"
+	var near: BuildingBase = _own_building_at(Rect2i(tile, footprint_of(type)).grow(BuildingData.BUILDING_CLEARANCE_TILES))
+	if near != null:
+		return "Too close to your %s" % DeckWords.building(near.building_type)
+	return _what_blocks(Rect2i(tile, footprint_of(type)))
+
+
+## The legal place nearest to `tile` within `reach` tiles, or NONE. After NONE
+## `why_not` explains the wished place itself.
+func snap(type: int, tile: Vector2i, reach: int) -> Vector2i:
+	if is_legal(type, tile):
+		return tile
+	for ring: Vector2i in rings(reach):
+		if is_legal(type, tile + ring):
+			return tile + ring
+	is_legal(type, tile)
+	return NONE
+
+
+## Every step up to `reach` tiles away, nearest first.
+static func rings(reach: int) -> Array[Vector2i]:
+	var steps: Array[Vector2i] = []
+	for y: int in range(-reach, reach + 1):
+		for x: int in range(-reach, reach + 1):
+			if x != 0 or y != 0:
+				steps.append(Vector2i(x, y))
+	steps.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.length_squared() < b.length_squared())
+	return steps
+
+
+# --- One tap near home ---
+
+## A good place near home, or NONE. `taken` are places already asked for that
+## the map does not show yet (online).
+func near_home(type: int, taken: Array[Rect2i] = []) -> Vector2i:
+	var footprint: Vector2i = footprint_of(type)
+	var ranked: Array[Array] = []
+	var seen: Dictionary[Vector2i, bool] = {}
+	var turn: int = 0
+	var canvas: Transform2D = _map.get_viewport().get_canvas_transform()
+	var view: Rect2 = _map.get_viewport().get_visible_rect()
+	for anchor: BuildingBase in _anchors(type):
+		var home := Rect2i(_map.world_to_tile(anchor.global_position), anchor.footprint)
+		var gaps: Vector2i = HOME_GAPS[type]
+		var area: Rect2i = home.grow(gaps.y + maxi(footprint.x, footprint.y))
+		for y: int in range(area.position.y, area.end.y):
+			for x: int in range(area.position.x, area.end.x):
+				var tile := Vector2i(x, y)
+				var gap: int = _gap(home, Rect2i(tile, footprint))
+				if gap < gaps.x or gap > gaps.y or seen.has(tile):
+					continue
+				seen[tile] = true
+				var score: float = _score(type, home, Rect2i(tile, footprint), gap) + float(turn) * 3.0
+				ranked.append([score if view.has_point(canvas * _map.tile_to_world(tile)) else score + OUT_OF_VIEW, tile])
+		turn += 1
+	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
+	_find_lanes()
+	var checks: int = 0
+	for entry: Array in ranked:
+		var place := Rect2i(entry[1], footprint)
+		if _on_a_lane(place) or _hems_in_a_source(place) or taken.any(func(other: Rect2i) -> bool: return other.grow(1).intersects(place)):
+			continue
+		checks += 1
+		if checks > MAX_CHECKS:
+			break
+		if is_legal(type, place.position) and not cuts_ground(place):
+			return place.position
+	return NONE
+
+
+## Lower is better. Everything here is cheap; the full checks follow.
+func _score(type: int, home: Rect2i, place: Rect2i, gap: int) -> float:
+	var score: float = float(gap)
+	if type == B.FARM:
+		return score
+	var out: Vector2 = Vector2(place.get_center() - home.get_center()).normalized()
+	var front: float = out.dot(_toward_enemy(home))
+	if type in MILITARY:
+		return score * 0.5 + (1.0 - front) * 6.0
+	score = absf(score - float(HOME_GAPS[type].x + 1)) + front * 2.0
+	if type == B.HOUSE:
+		# Houses stand together, so the open ground stays in one piece.
+		var nearest: float = 8.0
+		for other: BuildingBase in _own_buildings([B.HOUSE]):
+			nearest = minf(nearest, Vector2(place.position - _map.world_to_tile(other.global_position)).length())
+		score += nearest * 0.6
+	return score
+
+
+## The two starts lie opposite each other, so the middle of the map is the way
+## to the enemy. This gives away nothing the player does not know.
+func _toward_enemy(home: Rect2i) -> Vector2:
+	return (Vector2(MapData.MAP_WIDTH, MapData.MAP_HEIGHT) * 0.5 - Vector2(home.get_center())).normalized()
+
+
+func _anchors(type: int) -> Array[BuildingBase]:
+	var towns: Array[BuildingBase] = _own_buildings([B.TOWN_CENTER], true)
+	if type == B.FARM:
+		towns.append_array(_own_buildings([B.RESOURCE_CAMP], true))
+	return towns.slice(0, 5)
+
+
+# --- Ways that stay free ---
+
+func _on_a_lane(place: Rect2i) -> bool:
+	for y: int in range(place.position.y, place.end.y):
+		for x: int in range(place.position.x, place.end.x):
+			if _lanes.has(Vector2i(x, y)):
+				return true
+	return false
+
+
+## Mines and bushes are worked from every side, so nothing touches them. A
+## tree may: woods are deep and get cut back.
+func _hems_in_a_source(place: Rect2i) -> bool:
+	var near: Rect2i = place.grow(1)
+	for y: int in range(near.position.y, near.end.y):
+		for x: int in range(near.position.x, near.end.x):
+			var source: Variant = _map.resource_nodes.get(Vector2i(x, y))
+			if is_instance_valid(source) and source.resource_type != "wood":
+				return true
+	return false
+
+
+## The shortest ways from the drop-offs to what the player sees around them.
+func _find_lanes() -> void:
+	var depots: Array[BuildingBase] = _own_buildings([B.TOWN_CENTER, B.RESOURCE_CAMP])
+	var farms: Array[BuildingBase] = _own_buildings([B.FARM])
+	var key: Array = [_map.pathfinding.walkability_revision, depots.size(), farms.size(), int(GameManager.game_time / 5.0)]
+	if key == _lanes_key:
+		return
+	_lanes_key = key
+	_lanes.clear()
+	var goals: Array[Array] = []
+	var seen: Dictionary[Vector3i, bool] = {}
+	for tile: Vector2i in _map.resource_nodes:
+		var source: Variant = _map.resource_nodes[tile]
+		if not is_instance_valid(source) or int(source.remaining) <= 0:
+			continue
+		for index: int in depots.size():
+			var away: int = _gap(Rect2i(_map.world_to_tile(depots[index].global_position), depots[index].footprint), Rect2i(tile, Vector2i.ONE))
+			var bucket := Vector3i(tile.x / LANE_BUCKET, tile.y / LANE_BUCKET, index)
+			if away <= LANE_TILES and not seen.has(bucket) and _map.is_tile_visible_to_player(tile):
+				seen[bucket] = true
+				goals.append([away, tile, index])
+	for farm: BuildingBase in farms:
+		var spot: Vector2i = _map.world_to_tile(farm.global_position)
+		goals.append([0, _open_side(Rect2i(spot, farm.footprint), depots), -1])
+	goals.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
+	for goal: Array in goals.slice(0, MAX_LANES):
+		var depot: BuildingBase = depots[goal[2]] if goal[2] >= 0 else _nearest(depots, goal[1])
+		if depot != null:
+			for step: Vector2i in way(goal[1], depot):
+				_lanes[step] = true
+
+
+func _nearest(list: Array[BuildingBase], tile: Vector2i) -> BuildingBase:
+	var best: BuildingBase = null
+	var best_gap: int = 1 << 20
+	for one: BuildingBase in list:
+		var gap: int = _gap(Rect2i(_map.world_to_tile(one.global_position), one.footprint), Rect2i(tile, Vector2i.ONE))
+		if gap < best_gap:
+			best_gap = gap
+			best = one
+	return best
+
+
+func _open_side(place: Rect2i, depots: Array[BuildingBase]) -> Vector2i:
+	var depot: BuildingBase = _nearest(depots, place.position)
+	return _doorstep(place, _map.world_to_tile(depot.global_position) if depot != null else place.position)
+
+
+## The free tile beside `place` that lies nearest to `from`.
+func _doorstep(place: Rect2i, from: Vector2i) -> Vector2i:
+	var best: Vector2i = place.position
+	var best_away: float = INF
+	for tile: Vector2i in _around(place):
+		if _map.pathfinding.is_walkable(tile) and Vector2(tile - from).length() < best_away:
+			best_away = Vector2(tile - from).length()
+			best = tile
+	return best
+
+
+## Tiles from `tile` to the door of `depot`, or empty when there is no way.
+func way(tile: Vector2i, depot: BuildingBase) -> Array[Vector2i]:
+	return _map.pathfinding.get_tile_path(tile, _doorstep(Rect2i(_map.world_to_tile(depot.global_position), depot.footprint), tile))
+
+
+static func way_length(steps: Array[Vector2i]) -> float:
+	var length: float = 0.0
+	for index: int in range(1, steps.size()):
+		length += Vector2(steps[index] - steps[index - 1]).length()
+	return length
+
+
+## True when the free tiles around the building would no longer hang together:
+## then somebody or something would be shut in behind it.
+func cuts_ground(place: Rect2i) -> bool:
+	var ring: Array[Vector2i] = _around(place).filter(_map.pathfinding.is_walkable)
+	if ring.size() < 2:
+		return true
+	var field: Rect2i = place.grow(DETOUR_TILES)
+	var reached: Dictionary[Vector2i, bool] = {ring[0]: true}
+	var frontier: Array[Vector2i] = [ring[0]]
+	while not frontier.is_empty():
+		var tile: Vector2i = frontier.pop_back()
+		for step: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+			var next: Vector2i = tile + step
+			if field.has_point(next) and not place.has_point(next) and not reached.has(next) and _map.pathfinding.is_walkable(next):
+				reached[next] = true
+				frontier.append(next)
+	return ring.any(func(tile: Vector2i) -> bool: return not reached.has(tile))
+
+
+static func _around(place: Rect2i) -> Array[Vector2i]:
+	var tiles: Array[Vector2i] = []
+	var outer: Rect2i = place.grow(1)
+	for y: int in range(outer.position.y, outer.end.y):
+		for x: int in range(outer.position.x, outer.end.x):
+			if not place.has_point(Vector2i(x, y)):
+				tiles.append(Vector2i(x, y))
+	return tiles
+
+
+# --- Camps ---
+
+## What one tap on Camp would do now, wherever the player looks:
+##   {} there is no place for one    kind: "beside", "move" (the next source, in
+##   sight) or "walk" (one seen earlier)    crew: Array[Villager]    resource
+##   tile: where the Camp goes, NONE for "walk"    trees: Vector2, where the
+##   crew works next    source: that source or its id    old, new: tiles to walk
+##   glows: it saves a third of the walk or more
+func camp_plan() -> Dictionary:
+	var crews: Array[Dictionary] = crews_at_work()
+	crews.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["crew"] as Array).size() > (b["crew"] as Array).size())
+	# First who has no work any more, or soon.
+	var needs: Array[String] = _finder().by_need(0)
+	var ending: Array[String] = needs.filter(_runs_out)
+	var worked: Array = crews.map(func(crew: Dictionary) -> String: return crew["resource"])
+	ending.sort_custom(func(a: String, b: String) -> bool:
+		return a in worked if (a in worked) != (b in worked) else ResourceManager.get_resource(0, a) < ResourceManager.get_resource(0, b))
+	for kind: String in ending:
+		var next: Dictionary = _plan_move(_crew_of(kind, crews))
+		if not next.is_empty():
+			return next
+	for crew: Dictionary in crews:
+		if crew["resource"] == "wood" and _wood_near(crew["spot"], CREW_TILES) < WOOD_LOW * (crew["crew"] as Array).size():
+			var move: Dictionary = _plan_move(crew)
+			if not move.is_empty():
+				return move
+	# Then a crew with a long walk, where it saves all of them together the most.
+	crews.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _all_walk(a) > _all_walk(b))
+	var best: Dictionary = {}
+	var saves: float = 0.0
+	for crew: Dictionary in crews:
+		if _all_walk(crew) <= saves:
+			break
+		if crew["old"] < CAMP_MIN_WALK or _finder().is_dangerous(0, crew["spot"]):
+			continue
+		var plan: Dictionary = _plan_beside(crew, crew["spot"], crew["old"])
+		if not plan.is_empty() and (minf(plan["old"], LONGEST_WALK) - plan["new"]) * (crew["crew"] as Array).size() > saves:
+			saves = (minf(plan["old"], LONGEST_WALK) - plan["new"]) * (crew["crew"] as Array).size()
+			plan["kind"] = "beside"
+			best = plan
+	if best.get("glows", false) and (best["crew"] as Array).size() > 1:
+		return best
+	# Else for what will be short, beside its crew or something new.
+	for kind: String in _by_stock():
+		for crew: Dictionary in crews:
+			if crew["resource"] == kind and crew["old"] >= CAMP_SHORT_WALK and not _finder().is_dangerous(0, crew["spot"]):
+				var plan: Dictionary = _plan_beside(crew, crew["spot"], crew["old"])
+				if not plan.is_empty():
+					plan["kind"] = "beside"
+					return plan
+		var new_one: Dictionary = _plan_move({"crew": [], "resource": kind, "spot": _home_tile()})
+		if not new_one.is_empty():
+			new_one["glows"] = false
+			return new_one
+	return best
+
+
+## The lowest stock first, as it is once the Camp is paid. Little gold goes a
+## long way, so it counts double.
+func _by_stock() -> Array[String]:
+	var cost: Dictionary = BuildingData.get_building_cost(B.RESOURCE_CAMP, 0)
+	var left: Dictionary = {}
+	for kind: String in WorkFinder.JOBS:
+		left[kind] = (ResourceManager.get_resource(0, kind) - int(cost.get(kind, 0))) * (2 if kind == "gold" else 1)
+	var kinds: Array[String] = WorkFinder.JOBS.duplicate()
+	kinds.sort_custom(func(a: String, b: String) -> bool: return left[a] < left[b])
+	return kinds
+
+
+func _finder() -> WorkFinder:
+	return TouchEconomy.of(_main).finder
+
+
+static func _all_walk(crew: Dictionary) -> float:
+	return minf(crew["old"], LONGEST_WALK) * (crew["crew"] as Array).size()
+
+
+func _runs_out(kind: String) -> bool:
+	var hints: EconomyHints = EconomyHints.of(_main)
+	return hints != null and not hints.assess(kind).is_empty()
+
+
+## The largest crew on this kind, else those who stand idle.
+func _crew_of(kind: String, crews: Array[Dictionary]) -> Dictionary:
+	for crew: Dictionary in crews:
+		if crew["resource"] == kind:
+			return crew
+	var idle: Array = _main._player_units[0].filter(func(one: Variant) -> bool:
+		return is_instance_valid(one) and one is Villager and one.current_state == UnitBase.State.IDLE and not one.parked)
+	return {"crew": idle, "resource": kind, "spot": _map.world_to_tile(idle[0].global_position) if not idle.is_empty() else _home_tile()}
+
+
+func _home_tile() -> Vector2i:
+	var towns: Array[BuildingBase] = _own_buildings([B.TOWN_CENTER], true)
+	if towns.is_empty():
+		return NONE
+	var tile: Vector2i = _map.world_to_tile(towns[0].global_position)
+	return _doorstep(Rect2i(tile, towns[0].footprint), tile)
+
+
+## Villagers who work together: {crew, resource, spot (tile), old (walk to the
+## nearest drop-off, in tiles)}. Fields and herds need no Camp.
+func crews_at_work() -> Array[Dictionary]:
+	var crews: Array[Dictionary] = []
+	for entry: Variant in _main._player_units[0]:
+		if not is_instance_valid(entry) or not entry is Villager:
+			continue
+		var worker := entry as Villager
+		var kind: String = worker.get_economy_task()
+		if kind not in ["food", "wood", "gold"]:
+			continue
+		var spot: Vector2i = _work_tile(worker, kind)
+		if spot == NONE:
+			continue
+		var joined: bool = false
+		for crew: Dictionary in crews:
+			if crew["resource"] == kind and Vector2(crew["spot"] - spot).length() <= CREW_TILES:
+				crew["crew"].append(worker)
+				crew["tiles"].append(spot)
+				joined = true
+				break
+		if not joined:
+			crews.append({"crew": [worker], "resource": kind, "spot": spot, "tiles": [spot]})
+	for crew: Dictionary in crews:
+		crew["spot"] = _middle(crew["tiles"])
+		crew["old"] = _walk_to_depot(crew["spot"], crew["resource"])
+	return crews
+
+
+## Where he works, also while he carries a load home. A replica does not know
+## its target online: there it is the source he was last seen beside.
+func _work_tile(worker: Villager, kind: String) -> Vector2i:
+	if not NetworkSession.is_client():
+		var target: Variant = worker.gather_target
+		if is_instance_valid(target):
+			return target.tile_position if target is ResourceNode and not target is WildlifeNode else NONE
+		# His tree fell with this load.
+		return _map.world_to_tile(worker._gather_last_known_position) if worker._has_gather_last_known_position and not worker._gather_last_known_is_building else NONE
+	var here: Vector2i = _map.world_to_tile(worker.global_position)
+	for step: Vector2i in [Vector2i.ZERO] + rings(1):
+		var source: Variant = _map.resource_nodes.get(here + step)
+		if is_instance_valid(source) and source.resource_type == kind:
+			_worked_at[worker.get_instance_id()] = [kind, here + step]
+			return here + step
+	var last: Array = _worked_at.get(worker.get_instance_id(), [])
+	return last[1] if not last.is_empty() and last[0] == kind else NONE
+
+
+## The worked tile nearest to the average: always a real tree or mine.
+static func _middle(tiles: Array) -> Vector2i:
+	var sum := Vector2.ZERO
+	for tile: Vector2i in tiles:
+		sum += Vector2(tile)
+	var average: Vector2 = sum / float(tiles.size())
+	var best: Vector2i = tiles[0]
+	for tile: Vector2i in tiles:
+		if Vector2(tile).distance_squared_to(average) < Vector2(best).distance_squared_to(average):
+			best = tile
+	return best
+
+
+func _walk_to_depot(tile: Vector2i, kind: String) -> float:
+	var depots: Array[BuildingBase] = _own_buildings([B.TOWN_CENTER, B.RESOURCE_CAMP])
+	depots = depots.filter(func(one: BuildingBase) -> bool: return BuildingData.is_drop_off_for(one.building_type, kind))
+	depots.sort_custom(func(a: BuildingBase, b: BuildingBase) -> bool:
+		return a.global_position.distance_squared_to(_map.tile_to_world(tile)) < b.global_position.distance_squared_to(_map.tile_to_world(tile)))
+	var best: float = INF
+	for depot: BuildingBase in depots.slice(0, 2):
+		var steps: Array[Vector2i] = way(tile, depot)
+		if not steps.is_empty():
+			best = minf(best, way_length(steps))
+	return best
+
+
+func _plan_beside(crew: Dictionary, spot: Vector2i, old: float) -> Dictionary:
+	var tile: Vector2i = camp_place(spot)
+	if tile == NONE:
+		return {}
+	var steps: Array[Vector2i] = _map.pathfinding.get_tile_path(spot, _doorstep(Rect2i(tile, footprint_of(B.RESOURCE_CAMP)), spot))
+	var walk: float = way_length(steps)
+	if steps.is_empty() or walk > old * CAMP_HELPS:
+		return {}
+	return {"crew": crew["crew"], "resource": crew["resource"], "tile": tile, "old": old, "new": walk, "glows": walk <= old * CAMP_GLOWS and old - walk >= CAMP_SAVES}
+
+
+## The legal place nearest to the worked tile that shuts nothing in.
+func camp_place(spot: Vector2i) -> Vector2i:
+	var footprint: Vector2i = footprint_of(B.RESOURCE_CAMP)
+	for step: Vector2i in rings(CAMP_TILES):
+		var place := Rect2i(spot + step, footprint)
+		if not place.has_point(spot) and is_legal(B.RESOURCE_CAMP, place.position) and not cuts_ground(place):
+			return place.position
+	return NONE
+
+
+# --- The next source ---
+
+static func next_name(plan: Dictionary) -> String:
+	return {"wood": "trees", "gold": "gold", "food": "berries"}[plan["resource"]]
+
+
+static func next_line(plan: Dictionary) -> String:
+	return "Camp at the next %s" % next_name(plan)
+
+
+## A Camp at the next trees, gold or berries. `crew` may be empty.
+func _plan_move(crew: Dictionary) -> Dictionary:
+	var here: Vector2i = crew["spot"]
+	if here == NONE:
+		return {}
+	var kind: String = crew["resource"]
+	var need: int = clampi(GROVE_WOOD * (crew["crew"] as Array).size(), GROVE_WOOD, GROVE_ENOUGH)
+	var seen: Dictionary = {}
+	var remembered: Dictionary = {}
+	var nobody: bool = (crew["crew"] as Array).is_empty()
+	for place: Dictionary in _finder().places(0, kind):
+		if nobody and (place["haul"] < NEW_CAMP_WALK or not place["own"]):
+			continue
+		var tile := Vector2i(place["tile"])
+		if place["what"] != "plant":
+			continue
+		if is_instance_valid(place["node"]):
+			seen[tile] = place["left"]
+		elif int(place["seen"]) > 0:
+			remembered[tile] = place
+	var grove: Vector2i = _next_grove(here, seen, need)
+	if grove != NONE:
+		var old: float = _walk_to_depot(grove, kind)
+		var plan: Dictionary = _plan_beside(crew, grove, old) if old >= CAMP_MIN_WALK else {}
+		if not plan.is_empty():
+			plan.merge({"kind": "move", "trees": _map.tile_to_world(grove), "source": _map.resource_nodes[grove]})
+			return plan
+		if not nobody:
+			# A drop-off stands beside it already.
+			return {}
+	var stock: Dictionary = {}
+	for tile: Vector2i in remembered:
+		if remembered[tile]["haul"] >= NEW_CAMP_WALK:
+			stock[tile] = remembered[tile]["left"]
+	grove = _next_grove(here, stock, need)
+	if grove == NONE:
+		return {}
+	var hands: Array = crew["crew"]
+	if hands.is_empty():
+		hands = _nearest_hand(_map.tile_to_world(grove))
+	return {} if hands.is_empty() else {"kind": "walk", "crew": hands, "resource": kind, "tile": NONE, "trees": _map.tile_to_world(grove),
+		"source": int(remembered[grove]["seen"]), "old": INF, "new": 0.0, "glows": false}
+
+
+## The villager who would go there when nobody works on that kind: an idle one,
+## else the nearest of the largest job.
+func _nearest_hand(place: Vector2) -> Array:
+	var free: Array = _main._player_units[0].filter(func(one: Variant) -> bool:
+		return is_instance_valid(one) and one is Villager and one.is_inside_tree() and (one.current_state == UnitBase.State.IDLE or not one.get_economy_task() in ["", "build"]))
+	var on_job: Dictionary = {"": 1000}
+	for one: Villager in free:
+		on_job[one.get_economy_task()] = on_job.get(one.get_economy_task(), 0) + 1
+	free.sort_custom(func(a: Villager, b: Villager) -> bool:
+		var more: int = on_job[a.get_economy_task()] - on_job[b.get_economy_task()]
+		return more > 0 if more != 0 else a.global_position.distance_squared_to(place) < b.global_position.distance_squared_to(place))
+	return free.slice(0, 1)
+
+
+# --- Who builds ---
+
+## `groups` is who is idle and then the others, the first to ask in front. When
+## the idle ones are much farther away than those, they wait for the next order.
+func nearest_first(groups: Array[Array], place: Vector2) -> Array[Array]:
+	var ordered: Array[Array] = groups.duplicate()
+	var others: int = 1
+	while others < groups.size() and groups[others].is_empty():
+		others += 1
+	if others < groups.size() and _way_of(groups[0], place) > _way_of(groups[others], place) + IDLE_TILES:
+		ordered.push_front(groups[others])
+	return ordered
+
+
+## Tiles to the nearest of them.
+static func _way_of(group: Array, place: Vector2) -> float:
+	return group.reduce(func(least: float, worker: Villager) -> float: return minf(least, worker.global_position.distance_to(place) / TILE_WALK), INF)
+
+
+func _trees_in_sight() -> Dictionary:
+	var trees: Dictionary = {}
+	for tile: Vector2i in _map.resource_nodes:
+		var source: Variant = _map.resource_nodes[tile]
+		if is_instance_valid(source) and source.resource_type == "wood" and int(source.remaining) > 0 and _map.is_tile_visible_to_player(tile):
+			trees[tile] = int(source.remaining)
+	return trees
+
+
+## Trees seen before that are out of sight now, as they were then.
+func _trees_remembered() -> Dictionary:
+	var trees: Dictionary = {}
+	for record: Dictionary in _map.fog_memory.resources.values():
+		if str(record.resource_type) == "wood" and int(record.remaining) > 0 and int(record.get("source_id", 0)) > 0 and not _map.is_tile_visible_to_player(record.tile):
+			trees[record.tile] = int(record.remaining)
+	return trees
+
+
+func _wood_near(spot: Vector2i, reach: float) -> int:
+	var sum: int = 0
+	var trees: Dictionary = _trees_in_sight()
+	trees.merge(_trees_remembered())
+	for tile: Vector2i in trees:
+		if Vector2(tile - spot).length() <= reach:
+			sum += trees[tile]
+	return sum
+
+
+## The nearest source outside the old place with enough around it. `trees`
+## holds what each tile still gives.
+func _next_grove(here: Vector2i, trees: Dictionary, need: int) -> Vector2i:
+	var tiles: Array = trees.keys()
+	tiles.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return (a - here).length_squared() < (b - here).length_squared())
+	var tried: int = 0
+	for tile: Vector2i in tiles:
+		if Vector2(tile - here).length() <= CREW_TILES:
+			continue
+		tried += 1
+		if tried > GROVE_TRIES:
+			break
+		var sum: int = 0
+		for other: Vector2i in tiles:
+			if (other - tile).length_squared() <= GROVE_TILES * GROVE_TILES:
+				sum += trees[other]
+		if sum >= need and _map.pathfinding.region_of(tile) == _map.pathfinding.region_of(here):
+			return tile
+	return NONE
+
+
+# --- Shared ---
+
+func _own_buildings(types: Array, finished: bool = false) -> Array[BuildingBase]:
+	var found: Array[BuildingBase] = []
+	for entry: Variant in _main._player_buildings[0]:
+		if is_instance_valid(entry) and entry is BuildingBase and entry.building_type in types and not entry.is_queued_for_deletion() \
+				and entry.state != BuildingBase.State.DESTROYED and (not finished or entry.state == BuildingBase.State.ACTIVE):
+			found.append(entry)
+	return found
+
+
+func _own_building_at(area: Rect2i) -> BuildingBase:
+	for one: BuildingBase in _own_buildings(BuildingData.BUILDINGS.keys()):
+		if Rect2i(_map.world_to_tile(one.global_position), one.footprint).intersects(area):
+			return one
+	return null
+
+
+func _what_blocks(place: Rect2i) -> String:
+	for y: int in range(place.position.y, place.end.y):
+		for x: int in range(place.position.x, place.end.x):
+			var tile := Vector2i(x, y)
+			var source: Variant = _map.resource_nodes.get(tile)
+			if is_instance_valid(source):
+				return {"wood": "Too close to a tree", "gold": "Too close to a gold mine", "food": "Too close to the berries"}.get(source.resource_type, "Too close to the rocks")
+			match _map.map_generator.get_tile(tile):
+				MapData.TileType.WATER:
+					return "Too close to the water"
+				MapData.TileType.SACRED_SITE:
+					return "Too close to the Sacred Site"
+				MapData.TileType.FOREST:
+					return "Too close to a tree"
+	return "A building is in the way"
+
+
+## Free tiles between two footprints, the longer of the two directions.
+static func _gap(a: Rect2i, b: Rect2i) -> int:
+	return maxi(maxi(a.position.x - b.end.x, b.position.x - a.end.x), maxi(a.position.y - b.end.y, b.position.y - a.end.y))

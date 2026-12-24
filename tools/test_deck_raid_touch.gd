@@ -1,0 +1,371 @@
+extends "res://tools/deck_fixture.gd"
+## A raid under the thumbs: what counts as an attack, a finger that is still
+## down when the raid or the bell changes, and the Town Center's own Bell.
+
+const T := UnitData.UnitType
+const B := BuildingData.BuildingType
+
+var _field: FieldOrders
+var _army: Array[Node2D] = []
+var _orders: int = 0
+
+
+func _init() -> void:
+	speed = 1.0
+
+
+func run_cases() -> void:
+	case_name = "deck_raid_touch"
+	_field = main.deck_orders.handlers[&"field"]
+	var selection: SelectionManager = map.selection_mgr
+	selection.order_given.connect(func(_order: TapRules.Order, _target: Node2D) -> void: _orders += 1)
+	for index: int in 3:
+		_army.append(place(T.INFANTRY, 0, tc.global_position + Vector2(1500 + index * 20, 500)))
+	await _test_what_is_an_attack()
+	await _test_held_raid()
+	await _test_bell()
+	await _test_bell_meaning()
+	await _test_online_bell()
+	await _test_bar_bell()
+	await _test_bar_changes_under_a_thumb()
+	await _test_every_size()
+
+
+## Damage by an enemy is told. Healing, a boar and the enemy's own losses are not.
+func _test_what_is_an_attack() -> void:
+	var town: BuildingBase = _second_town(Vector2i(18, -18))
+	var house: BuildingBase = main._spawn_building(B.HOUSE, 0, free_tile(map.world_to_tile(town.global_position) + Vector2i(6, 0)))
+	house.complete_instantly()
+	var enemy: UnitBase = place(T.INFANTRY, 1, house.global_position + Vector2(60, 60))
+	var worker: UnitBase = place(T.VILLAGER, 0, house.global_position + Vector2(-70, 60))
+	enemy.set_process(false)
+	worker.set_process(false)
+	await look_at_place(tc.global_position)
+	await _quiet()
+	house.repair(10) if house.has_method("repair") else null
+	house.take_damage(0)
+	enemy.take_damage(5.0)
+	await wait(0.6)
+	expect(_field.get("_hits").all(func(hit: Dictionary) -> bool: return not hit["struck"]), "a hit on an enemy counts as one on us")
+	expect(notices().any(func(text: String) -> bool: return text.contains("at 2nd town")), "an enemy in the town out of view is not told: %s" % [notices()])
+	expect(not card(&"field:bell").is_visible_in_tree(), "one enemy who has hit nobody rings the bell")
+	house.take_damage(5.0)
+	await wait(0.6)
+	expect(notices().any(func(text: String) -> bool: return text.contains("at 2nd town")), "a hit House out of view is not told: %s" % [notices()])
+	await _quiet()
+	worker.take_damage(3.0)
+	await wait(0.6)
+	expect(notices().any(func(text: String) -> bool: return text.contains("at 2nd town")), "a hit Villager out of view is not told: %s" % [notices()])
+	expect((card(&"field:raid").get_global_rect().size.y) >= 48.0, "the raid is too low to hit")
+	remove([enemy, worker])
+	await _quiet()
+	_raze(house)
+	_raze(town)
+
+
+## What the finger landed on is what it does, or nothing. Never an order.
+func _test_held_raid() -> void:
+	var town: BuildingBase = _second_town(Vector2i(18, -18))
+	map.selection_mgr.select_many(_army)
+	await look_at_place(tc.global_position)
+	await _raid_on(town)
+	var home: Vector2 = map.camera.position
+	var raid: Vector2 = center(&"field:raid")
+	_orders = 0
+	touch(0, raid, true)
+	_cancel(0, raid)
+	expect(map.camera.position == home, "a raid touch the phone took away still goes there")
+	touch(0, raid, true)
+	move(0, raid, raid + Vector2(0, 120))
+	touch(0, raid + Vector2(0, 120), false)
+	expect(map.camera.position == home and _orders == 0, "a thumb that slid off the raid did something")
+	# The raid ends under the thumb; it still leads where it said.
+	touch(0, raid, true)
+	_field.get("_hits").clear()
+	await wait(0.5)
+	expect(card(&"field:raid").is_visible_in_tree(), "the raid left from under a thumb")
+	touch(0, raid, false)
+	expect(map.camera.position.distance_to(town.global_position) < 400.0 and _orders == 0, "a held raid does not lead to its place")
+	expect(_same(_army), "a raid nobody of us is at changed the pick")
+	# A second attack elsewhere while the thumb is down does not turn it round.
+	await look_at_place(tc.global_position)
+	await _raid_on(town)
+	touch(0, raid, true)
+	main.home_attacked.emit(tc.global_position + Vector2(-1600, 300))
+	_field.get("_hits").assign(_field.get("_hits").slice(1))
+	await wait(0.4)
+	touch(0, raid, false)
+	expect(map.camera.position.distance_to(town.global_position) < 400.0, "a held raid led to the new one")
+	# It just went: its place is not yet the map's.
+	await look_at_place(tc.global_position)
+	await _raid_on(town)
+	_field.get("_hits").clear()
+	for turn: int in 40:
+		if card(&"field:raid").inert:
+			break
+		await wait(0.02)
+	expect(card(&"field:raid").inert, "the raid does not end")
+	tap_at(raid)
+	expect(_orders == 0, "a tap that came just too late for the raid marched the army")
+	await wait(1.2)
+	expect(not deck.owns_point(raid), "an old raid still covers the map: %s %s" % [deck._left.rects(), notices()])
+	map.selection_mgr.deselect_all()
+	await _quiet()
+	_raze(town)
+
+
+## The bell beside the raid: one tap is one order, for the town it was offered for.
+func _test_bell() -> void:
+	map.selection_mgr.select_many(_army)
+	await look_at_place(tc.global_position)
+	var archer: UnitBase = spawn(T.ARCHER, 0, Vector2i(5, 3))
+	expect(Garrison.enter(tc, archer), "an archer goes inside by hand")
+	await _raid_on(tc)
+	var bell: Vector2 = center(&"field:bell")
+	_orders = 0
+	touch(0, bell, true)
+	_cancel(0, bell)
+	expect(not tc.bell_active, "a cancelled touch rang the bell")
+	tap(&"field:bell")
+	tap_at(bell)
+	expect(tc.bell_active, "a double tap on the bell sent the villagers out again")
+	expect(_same(_army) and _orders == 0, "the bell touched the army")
+	await wait(0.6)
+	expect(card(&"field:bell").caption == "Back to work" and center(&"field:bell").distance_to(bell) < 40.0, "the way back is not under the thumb: %s" % [notices()])
+	_field.get("_hits").clear()
+	await wait(0.4)
+	expect(card(&"field:bell").is_visible_in_tree(), "after the raid nobody can call the villagers back")
+	tap(&"field:bell")
+	tap_at(bell)
+	await wait(0.4)
+	expect(deck.owns_point(bell), "right after the bell a tap in its place reaches the map")
+	await wait(1.0)
+	expect(not deck.owns_point(bell), "an old bell still covers the map")
+	expect(not tc.bell_active and Garrison.count(tc) == 1 and not archer.is_inside_tree(), "back to work also took the archer out, or a double tap rang again")
+	Garrison.ungarrison(tc)
+	remove([archer])
+	map.selection_mgr.deselect_all()
+	await _quiet()
+
+
+## A second town is raided while a thumb is on "Back to work" of the first.
+func _test_bell_meaning() -> void:
+	var other: BuildingBase = _second_town(Vector2i(18, -18))
+	var worker: UnitBase = place(T.VILLAGER, 0, other.global_position + Vector2(-60, 110))
+	await look_at_place(tc.global_position)
+	Garrison.ring(tc)
+	await wait(0.8)
+	expect(card(&"field:bell").caption == "Back to work", "a ringing bell offers %s" % card(&"field:bell").caption)
+	var bell: Vector2 = center(&"field:bell")
+	touch(0, bell, true)
+	main.home_attacked.emit(other.global_position)
+	await wait(0.5)
+	touch(0, bell, false)
+	expect(not other.bell_active and not tc.bell_active, "a held Back to work rang in the other town")
+	await wait(0.6)
+	expect(card(&"field:bell").caption == "Hide villagers", "the other town offers %s" % card(&"field:bell").caption)
+	tap(&"field:bell")
+	expect(other.bell_active and not tc.bell_active, "a fresh tap does not ring there")
+	# It falls silent by itself under a thumb: lifting must not ring it again.
+	_field.get("_hits").clear()
+	await wait(0.8)
+	touch(0, center(&"field:bell"), true)
+	Garrison.release(other)
+	await wait(0.4)
+	touch(0, center(&"field:bell"), false)
+	expect(not other.bell_active and not tc.bell_active, "a bell that fell silent under a thumb rang again")
+	await _quiet()
+	remove([worker])
+	_raze(other)
+
+
+## Online the bell answers when the server says so, and a tap only asks.
+func _test_online_bell() -> void:
+	await look_at_place(tc.global_position)
+	var adapter: Node = load("res://scripts/network/network_match.gd").new()
+	adapter.entities[31] = tc
+	NetworkSession.adapter = adapter
+	NetworkSession.online = true
+	Garrison.get_director()._apply_snapshot_rows([[31, 13, 1, 0]])
+	await wait(0.6)
+	expect(tc.bell_active and card(&"field:bell").is_visible_in_tree() and card(&"field:bell").caption == "Back to work", "a bell the server rang is not offered back: %s" % [notices()])
+	tap(&"field:bell")
+	expect(tc.bell_active, "a guest ended the bell without the server")
+	Garrison.get_director()._apply_snapshot_rows([])
+	await wait(1.2)
+	expect(not tc.bell_active and not card(&"field:bell").is_visible_in_tree(), "the bell stays after the server ended it")
+	NetworkSession.online = false
+	NetworkSession.adapter = null
+	adapter.free()
+
+
+## The Town Center's own Bell keeps its place through a raid and an upgrade.
+func _test_bar_bell() -> void:
+	var worker: UnitBase = place(T.VILLAGER, 0, tc.global_position + Vector2(-90, 120))
+	await look_at_place(tc.global_position)
+	map.selection_mgr.select_single(tc)
+	main.deck_orders.refresh()
+	await wait(0.25)
+	var places: Dictionary = _places()
+	expect(places.has("building:special") and card(BuildingOrders.SPECIAL).caption == "Bell", "the Town Center has no Bell: %s" % [places.keys()])
+	var gold: int = ResourceManager.get_resource(0, "gold")
+	main.home_attacked.emit(tc.global_position)
+	await wait(0.4)
+	expect(_places() == places, "a raid moved the cards of the Town Center")
+	tap(BuildingOrders.SPECIAL)
+	tap(BuildingOrders.SPECIAL)
+	expect(tc.bell_active, "a double tap on Bell sent the villagers straight back to work")
+	await wait(0.5)
+	expect(card(BuildingOrders.SPECIAL).note == "To work", "a ringing Bell says %s" % card(BuildingOrders.SPECIAL).note)
+	tap(BuildingOrders.SPECIAL)
+	tap(BuildingOrders.SPECIAL)
+	expect(not tc.bell_active, "the second double tap rang again")
+	expect(ResourceManager.get_resource(0, "gold") == gold and tc.research_id.is_empty(), "the Bell bought something")
+	# A tower with a man inside offers Out and no Bell.
+	var tower: BuildingBase = main._spawn_building(B.WATCH_TOWER, 0, free_tile(tc_tile() + Vector2i(9, 6)))
+	tower.complete_instantly()
+	var archer: UnitBase = place(T.ARCHER, 0, tower.global_position)
+	expect(Garrison.enter(tower, archer), "the archer goes up")
+	map.selection_mgr.select_single(tower)
+	await wait(0.3)
+	expect(card(BuildingOrders.SPECIAL).caption == "Out", "a manned tower offers %s" % card(BuildingOrders.SPECIAL).caption)
+	tap(BuildingOrders.SPECIAL)
+	expect(Garrison.count(tower) == 0 and archer.is_inside_tree(), "Out leaves him inside")
+	map.selection_mgr.deselect_all()
+	remove([archer, worker])
+	await _quiet()
+	_raze(tower)
+
+
+## An upgrade is finished, a bell falls silent, the last man is trained: the
+## card under the thumb now stands for something else and must do nothing.
+func _test_bar_changes_under_a_thumb() -> void:
+	GameManager.players[0]["age"] = 2
+	var worker: UnitBase = place(T.VILLAGER, 0, tc.global_position + Vector2(-90, 120))
+	var smithy: BuildingBase = main._spawn_building(B.BLACKSMITH, 0, free_tile(tc_tile() + Vector2i(9, 6)))
+	smithy.complete_instantly()
+	map.selection_mgr.select_single(smithy)
+	main.deck_orders.refresh()
+	await wait(0.25)
+	var first: String = deck.snapshot["building"]["upgrades"][0]["research"]
+	expect(GameManager.try_start_research(0, smithy, first), "%s does not start" % first)
+	main.deck_orders.refresh()
+	var gold: Dictionary = ResourceManager.get_all_resources(0).duplicate()
+	touch(0, center(&"building:up_0"), true)
+	smithy.advance_research(smithy.research_duration)
+	main.deck_orders.refresh()
+	expect(GameManager.has_research(0, first) and deck.snapshot["building"]["upgrades"][0]["research"] != first, "the next upgrade does not move in")
+	touch(0, center(&"building:up_0"), false)
+	expect(smithy.research_id.is_empty() and ResourceManager.get_all_resources(0) == gold, "a finished upgrade under a thumb bought the next one: %s" % smithy.research_id)
+	map.selection_mgr.select_single(tc)
+	main.deck_orders.refresh()
+	await wait(0.25)
+	tap(BuildingOrders.SPECIAL)
+	expect(tc.bell_active, "the Bell does not ring")
+	await wait(0.5)
+	touch(0, center(BuildingOrders.SPECIAL), true)
+	Garrison.release(tc)
+	main.deck_orders.refresh()
+	touch(0, center(BuildingOrders.SPECIAL), false)
+	expect(not tc.bell_active, "a Bell that fell silent under a thumb rang again")
+	# The last man leaves the queue while a thumb is on Cancel and an upgrade runs.
+	await wait(0.5)
+	var next: Array = deck.snapshot["building"]["upgrades"]
+	if not next.is_empty() and GameManager.try_start_research(0, tc, next[0]["research"]):
+		var queue := tc.get_production_queue() as ProductionQueue
+		main.deck_orders.refresh()
+		tap(&"building:make_0")
+		expect(queue.queue.size() == 1, "one Villager in training, not %d" % queue.queue.size())
+		touch(0, center(BuildingOrders.CANCEL), true)
+		var running: String = tc.research_id
+		queue.queue.clear()
+		main.deck_orders.refresh()
+		touch(0, center(BuildingOrders.CANCEL), false)
+		expect(tc.research_id == running and not running.is_empty(), "Cancel for a man who is born stopped the upgrade")
+	map.selection_mgr.deselect_all()
+	remove([worker])
+	_raze(smithy)
+
+
+## Raid, bell, squad pad and an open bar together: no card on another, all of
+## them inside the safe area and large enough.
+func _test_every_size() -> void:
+	var town: BuildingBase = _second_town(Vector2i(18, -18))
+	var worker: UnitBase = place(T.VILLAGER, 0, town.global_position + Vector2(-60, 110))
+	map.selection_mgr.select_many(_army)
+	await look_at_place(tc.global_position)
+	await _raid_on(town)
+	for size: Vector2 in [Vector2(667, 375), Vector2(844, 390), Vector2(648, 508), Vector2(594, 368), Vector2(867, 669)]:
+		var safe := Rect2(44, 0, size.x - 88, size.y - 21) if size.x == 844 else Rect2(Vector2.ZERO, size)
+		for bar: StringName in [&"train", &"build"]:
+			deck.open_bar(bar)
+			deck.apply_layout(safe)
+			main.deck_orders.refresh()
+			_check_cards("%s %s" % [size, bar], safe)
+			deck.close_bar()
+	await resize(screen)
+	remove([worker])
+	_raze(town)
+
+
+func _check_cards(what: String, safe: Rect2) -> void:
+	var shown: Array[Dictionary] = []
+	shown.assign(deck.describe())
+	expect(shown.any(func(row: Dictionary) -> bool: return row["id"] == "field:raid") and shown.any(func(row: Dictionary) -> bool: return row["id"] == "field:bell"), "%s: raid or bell is missing" % what)
+	for index: int in shown.size():
+		var one: Rect2 = card(shown[index]["id"]).get_global_rect()
+		expect(safe.grow(0.6).encloses(one), "%s: %s leaves the safe area: %s in %s" % [what, shown[index]["id"], one, safe])
+		expect(one.size.x >= 47.9 and one.size.y >= 47.9, "%s: %s is only %s" % [what, shown[index]["id"], one.size])
+		for other: int in range(index + 1, shown.size()):
+			expect(not one.grow(-0.6).intersects(card(shown[other]["id"]).get_global_rect()), "%s: %s lies on %s" % [what, shown[index]["id"], shown[other]["id"]])
+
+
+# --- Helpers ---
+
+func _second_town(offset: Vector2i) -> BuildingBase:
+	var town: BuildingBase = main._spawn_building(B.TOWN_CENTER, 0, tc_tile() + offset)
+	town.complete_instantly()
+	return town
+
+
+func _raze(building: BuildingBase) -> void:
+	main._player_buildings[0].erase(building)
+	building.free()
+	main.deck_orders.refresh()
+
+
+## An attack on this town, and its card ready for a tap.
+func _raid_on(town: BuildingBase) -> void:
+	_field.notices.get("_seen").clear()
+	main.home_attacked.emit(town.global_position + Vector2(40, 40))
+	await wait(0.75)
+	var id: StringName = &"field:bell" if town == tc else &"field:raid"
+	expect(card(id).is_visible_in_tree(), "the attack on %s is not told" % town.building_name)
+
+
+func _quiet() -> void:
+	_field.get("_hits").clear()
+	main._battlefield_feedback.fronts.clear()
+	_field.notices = NoticeRules.new()
+	await wait(0.8)
+
+
+func _cancel(finger: int, at: Vector2) -> void:
+	var event := InputEventScreenTouch.new()
+	event.index = finger
+	event.position = at
+	event.canceled = true
+	get_viewport().push_input(event, true)
+
+
+func _same(units: Array) -> bool:
+	var picked: Array = map.selection_mgr.selected
+	return picked.size() == units.size() and units.all(func(unit: Node2D) -> bool: return unit in picked)
+
+
+func _places() -> Dictionary:
+	var places: Dictionary = {}
+	for row: Dictionary in deck.describe():
+		if str(row["id"]).begins_with("building:"):
+			places[row["id"]] = row["rect"]
+	return places

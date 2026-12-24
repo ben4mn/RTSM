@@ -98,7 +98,7 @@ func _corner_farm_case(range_offset_y: int) -> void:
 		planned_wood += int(BuildingData.get_building_cost(BuildingData.BuildingType.HOUSE)["wood"])
 	await _until(func() -> bool: return ResourceManager.can_afford(0, age_cost) and ResourceManager.get_resource(0, "wood") >= planned_wood, 350.0)
 	_expect(ResourceManager.can_afford(0, age_cost), "natural labor did not finance Feudal")
-	_main.call("_on_age_up_requested")
+	GameManager.try_start_age_up(0)
 	_expect(GameManager.get_player_age(0) == 2, "Feudal must be purchased normally")
 	var range_building: BuildingBase = _paid_place(BuildingData.BuildingType.ARCHERY_RANGE, range_tile)
 	if range_building == null:
@@ -202,7 +202,6 @@ func _paid_place(kind: int, tile: Vector2i) -> BuildingBase:
 func _tap_farm(worker: Villager, farm: BuildingBase) -> void:
 	var picker: SelectionManager = _map.selection_mgr
 	picker.select_single(worker)
-	picker.set("_last_tap_time", 0.0)
 	var physical: Vector2 = get_viewport().get_final_transform() * get_viewport().get_canvas_transform() * farm.global_position + Vector2(6, 6)
 	for pressed: bool in [true, false]:
 		var tap := InputEventScreenTouch.new()

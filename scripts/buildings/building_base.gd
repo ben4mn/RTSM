@@ -42,11 +42,6 @@ var trainable_units: Array = []
 var building_color: Color = Color(0.6, 0.45, 0.3)
 var provides_food: bool = false
 var _assigned_farmer_ref: WeakRef = null
-# Finite Farms (Round 2 E; rules in scripts/buildings/farm_plots.gd).
-var farm_food_total: int = 0  # 0 = not sown yet; sown on first use.
-var farm_food_remaining: int = 0
-var farm_fallow: bool = false
-var _farm_last_worker_ref: WeakRef = null
 
 var rally_point: Vector2 = Vector2.ZERO
 var rally_point_is_custom: bool = false
@@ -109,6 +104,11 @@ class ConstructionFrame extends Node2D:
 			draw_line(foot + rise + Vector2(-2.5, 1.0), foot + rise + Vector2(2.5, -1.0), lit_edge, 1.2, true)
 
 # Defensive building weapons. Names preserve the existing tower damage API.
+const SEE_THROUGH_ALPHA: float = 0.35
+const SEE_THROUGH_SECONDS: float = 0.18
+var _see_through: bool = false
+var _solidity: float = 1.0
+var _solidity_tween: Tween = null
 var tower_attack_damage: int = 0
 var tower_attack_range: float = 0.0  # Runtime world units; data is range tiles.
 var tower_attack_interval: float = 1.5
@@ -257,13 +257,6 @@ const BUILDING_GROUND_ANCHORS: Dictionary = {
 	BuildingData.BuildingType.BLACKSMITH: Vector2(64, 100),
 	BuildingData.BuildingType.WATCH_TOWER: Vector2(64, 116),
 }
-
-const DROP_OFF_BADGE_COLORS: Dictionary = {
-	"food": Color("bd8067"),
-	"wood": Color("88a58b"),
-	"gold": Color("c4af77"),
-}
-
 
 func _notification(what: int) -> void:
 	# The local notification is synchronous; the global one is deferred to the
@@ -424,7 +417,7 @@ func _update_sprite_appearance() -> void:
 		_refresh_sprite_geometry()
 	var legacy_enemy_tint: bool = player_owner != 0 and not COMPANY_ENEMY_SPRITES.has(building_type) and not KingdomArt.is_kingdom_texture(_sprite.texture)
 	if _ownership_marker != null:
-		_ownership_marker.visible = KingdomArt.is_kingdom_texture(_sprite.texture)
+		refresh_pennant()
 		if _ownership_marker_owner != player_owner:
 			_ownership_marker_owner = player_owner
 			_ownership_marker.queue_redraw()
@@ -441,10 +434,11 @@ func _update_sprite_appearance() -> void:
 		State.ACTIVE:
 			# Staged damage: walls darken toward a scorched tone as HP drops.
 			# BattleFX adds the matching smoke and fire for locals and replicas.
-			_sprite.modulate = base_color * get_damage_tint() * FarmPlots.field_tint(self)
+			_sprite.modulate = Color(base_color * get_damage_tint(), _solidity)
 		_:
 			_sprite.modulate = base_color
 	_update_construction_presentation()
+	_refresh_age_dressing()
 	if GameManager.reduced_flashes:
 		_clear_damage_flash()
 
@@ -535,10 +529,8 @@ func _draw() -> void:
 		draw_rect(Rect2(_footprint_center.x - bar_w * 0.5, bar_y, bar_w, bar_h), Color(0.2, 0.2, 0.2))
 		draw_rect(Rect2(_footprint_center.x - bar_w * 0.5, bar_y, bar_w * hp_ratio, bar_h), hp_color)
 
-	_draw_drop_off_badges(pixel_w, pixel_h)
-
-	# Only the selected producer shows its rally flag; no battlefield-spanning line.
-	if is_selected and state == State.ACTIVE and not trainable_units.is_empty():
+	# Only the selected producer shows its own rally flag; without one Meet decides.
+	if is_selected and rally_point_is_custom and state == State.ACTIVE and not trainable_units.is_empty():
 		var rp_local: Vector2 = to_local(rally_point)
 		var camera: Camera2D = get_viewport().get_camera_2d()
 		var scale_factor: float = 1.0 / maxf(0.1, camera.zoom.x) if camera != null else 1.0
@@ -546,6 +538,10 @@ func _draw() -> void:
 		draw_arc(rp_local, 5.0 * scale_factor, 0.0, TAU, 20, flag_color, scale_factor)
 		draw_line(rp_local, rp_local + Vector2(0, -14) * scale_factor, flag_color, 1.5 * scale_factor)
 		draw_colored_polygon(PackedVector2Array([rp_local + Vector2(0, -14) * scale_factor, rp_local + Vector2(9, -11) * scale_factor, rp_local + Vector2(0, -8) * scale_factor]), flag_color)
+
+
+func refresh_pennant() -> void:
+	_ownership_marker.visible = UnitBase.shows_side_marks() and state != State.DESTROYED and KingdomArt.is_kingdom_texture(_sprite.texture)
 
 
 func _draw_ownership_pennant() -> void:
@@ -560,42 +556,6 @@ func _draw_ownership_pennant() -> void:
 	_ownership_marker.draw_colored_polygon(flag, flag_color)
 	if player_owner != 0:
 		_ownership_marker.draw_polyline(PackedVector2Array([pole + Vector2(4, -16), pole + Vector2(7, -13), pole + Vector2(10, -15)]), Color("293235"), 1.4)
-
-
-func _draw_drop_off_badges(pixel_w: float, _pixel_h: float) -> void:
-	if drop_off_resources.is_empty():
-		return
-	if building_type == BuildingData.BuildingType.TOWN_CENTER and not is_selected:
-		return
-	var font := ThemeDB.fallback_font
-	if font == null:
-		return
-	var fsize: int = maxi(10, ThemeDB.fallback_font_size - 3)
-	var start_x: float = _footprint_center.x - pixel_w * 0.28
-	var y: float = _visual_top - 21.0
-	var spacing: float = 16.0
-	for i in range(drop_off_resources.size()):
-		var resource_type: String = String(drop_off_resources[i])
-		var x: float = start_x + i * spacing
-		draw_circle(Vector2(x, y), 6.0, Color(0.05, 0.05, 0.05, 0.78))
-		draw_circle(Vector2(x, y), 4.9, DROP_OFF_BADGE_COLORS.get(resource_type, Color(0.62, 0.62, 0.62)))
-		var text: String = "?"
-		match resource_type:
-			"food":
-				text = "F"
-			"wood":
-				text = "W"
-			"gold":
-				text = "G"
-		draw_string(
-			font,
-			Vector2(x - 4.5, y + 3.0),
-			text,
-			HORIZONTAL_ALIGNMENT_CENTER,
-			9.0,
-			fsize,
-			Color(0.95, 0.95, 0.95, 0.98)
-		)
 
 
 func _process(delta: float) -> void:
@@ -690,9 +650,20 @@ func take_damage(amount: int) -> void:
 	if hp < previous_hp:
 		damage_received.emit(self, previous_hp - hp)
 		_flash_damage()
-		BattleFX.building_damaged(self, float(previous_hp - hp))
 		if state == State.ACTIVE:
 			_update_sprite_appearance()
+	if hp <= 0:
+		_destroy()
+	queue_redraw()
+
+
+## Fire (building_fire.gd): health lost without a blow, so nobody is under attack.
+func burn(amount: int) -> void:
+	if state != State.ACTIVE:
+		return
+	hp = maxi(hp - amount, 0)
+	health_changed.emit(hp, max_hp)
+	_update_sprite_appearance()
 	if hp <= 0:
 		_destroy()
 	queue_redraw()
@@ -730,6 +701,7 @@ func _destroy() -> void:
 	# The collapse, dust, shake and rubble play on a BattleFX copy of the art;
 	# this node keeps its existing one-second lifetime.
 	BattleFX.building_collapse(self)
+	AgeDressing.fall(self)
 	queue_redraw()
 	# Fade out and remove
 	var tween := create_tween()
@@ -825,8 +797,7 @@ func can_train() -> bool:
 	return state == State.ACTIVE and trainable_units.size() > 0
 
 
-# --- Farm support: one assigned worker including delivery; the food itself is
-# finite and reseeded (scripts/buildings/farm_plots.gd) ---
+# --- Farm support: one assigned worker including delivery; a Farm never runs out ---
 
 func get_resource_type() -> String:
 	if provides_food:
@@ -855,9 +826,7 @@ func get_assigned_worker() -> UnitBase:
 
 
 func is_available_to_worker(worker: Node2D = null) -> bool:
-	# A fallow Farm is still its owner's (an order can reseed it) but offers
-	# no work until it is replanted.
-	if not is_harvestable_by() or farm_fallow:
+	if not is_harvestable_by():
 		return false
 	var assigned: UnitBase = get_assigned_worker()
 	return assigned == null or assigned == worker
@@ -885,7 +854,7 @@ func harvest(amount: int, worker: UnitBase = null) -> int:
 	var assigned: UnitBase = get_assigned_worker()
 	if (worker != null and assigned != worker) or (worker == null and assigned != null):
 		return 0
-	return FarmPlots.take(self, maxi(0, amount), worker)
+	return maxi(0, amount)
 
 
 func get_production_queue() -> Node:
@@ -978,22 +947,20 @@ func perform_context_action(player_id: int, action_id: String) -> String:
 # One timed research at a time per building (TechData rows for this building
 # type, plus the age-up in a Town Center). GameManager owns the rules and the
 # money; the building only holds the slot, which is saved with the building
-# and sent to its owner in network snapshots. While the slot is busy the
-# building's unit queue waits (main._advance_production_queues).
+# and sent to its owner in network snapshots. Its unit queue goes on beside it
+# (main._advance_production_queues).
 
 const CANCEL_RESEARCH_ACTION: String = "cancel_research"
-const AGE_BANNER_TEXTURES: Dictionary = {
-	2: "res://assets/buildings/age2_banner.svg",
-	3: "res://assets/buildings/age3_banner.svg",
-}
 
 var research_id: String = ""
+var half_price: bool = false  # A Town Center that Settlers paid half for.
 var research_progress: float = 0.0  # Game seconds spent.
 var research_duration: float = 0.0
 var research_paid_cost: Dictionary = {}  # Receipt: exactly what a cancel returns.
 var _research_watched: bool = false
-var _age_banner: Sprite2D = null
-var _age_dressing: int = 1
+## The age this building shows; the look itself is AgeDressing's.
+var age_dressing: int = 1
+var _age_arriving: bool = false
 
 
 func is_researching() -> bool:
@@ -1064,7 +1031,7 @@ func get_research_actions(player_id: int) -> Array[Dictionary]:
 		var definition: Dictionary = GameManager.get_research_definition(player_id, id)
 		if definition.is_empty():
 			continue
-		var running: bool = research_id == id
+		var running: bool = TechData.is_same_research(research_id, id)
 		var reason: String = "" if running else str(GameManager.get_research_failure_reason(player_id, self, id))
 		actions.append({
 			"id": RESEARCH_ACTION_PREFIX + id,
@@ -1085,10 +1052,10 @@ func get_research_actions(player_id: int) -> Array[Dictionary]:
 
 
 func perform_research_action(player_id: int, id: String) -> String:
-	## Tap on a research card: start it, or cancel it (full refund) if it is
-	## the one this building is researching.
-	if research_id == id:
-		return "" if GameManager.cancel_research(player_id, self) else "Research unavailable"
+	## Starts it. Asked again while it runs it just runs on, so a double tap that
+	## reaches the server never stops it: CANCEL_RESEARCH_ACTION does that.
+	if TechData.is_same_research(research_id, id):
+		return ""
 	if GameManager.try_start_research(player_id, self, id):
 		return ""
 	var reason: String = str(GameManager.get_research_failure_reason(player_id, self, id))
@@ -1097,42 +1064,56 @@ func perform_research_action(player_id: int, id: String) -> String:
 	return str(GameManager.describe_research_failure(player_id, id, reason))
 
 
-func set_age_dressing(age: int, celebrate: bool = false) -> void:
-	## Ceremony hook: called for every building of a player when their age is
-	## known or advances. Today a Town Center flies the age banner and, with
-	## `celebrate`, every building glows gold for a moment. Presentation only.
-	_age_dressing = age
-	if building_type == BuildingData.BuildingType.TOWN_CENTER and _sprite != null:
-		var banner_path: String = str(AGE_BANNER_TEXTURES.get(age, ""))
-		if banner_path.is_empty() or not ResourceLoader.exists(banner_path):
-			if _age_banner != null:
-				_age_banner.visible = false
-		else:
-			if _age_banner == null:
-				_age_banner = Sprite2D.new()
-				_age_banner.name = "AgeBanner"
-				_age_banner.z_index = 1
-				add_child(_age_banner)
-			_age_banner.texture = load(banner_path)
-			_age_banner.visible = true
-			_age_banner.scale = Vector2(0.6, 0.6)
-			# Planted on the right shoulder of the roofline, clear of the civ's own flag.
-			_age_banner.position = _sprite_visual_rect.position + _sprite_visual_rect.size * Vector2(0.84, 0.30)
-	if celebrate and _sprite != null and _sprite.texture != null and state != State.DESTROYED and not GameManager.reduced_flashes:
-		var glow := Sprite2D.new()
-		glow.name = "AgeGlow"
-		glow.texture = _sprite.texture
-		glow.centered = _sprite.centered
-		glow.offset = _sprite.offset
-		var blend := CanvasItemMaterial.new()
-		blend.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-		glow.material = blend
-		glow.modulate = Color(1.0, 0.82, 0.38, 0.0)
-		_sprite.add_child(glow)
-		var tween: Tween = glow.create_tween()
-		tween.tween_property(glow, "modulate:a", 0.55, 0.25)
-		tween.tween_property(glow, "modulate:a", 0.0, 0.9)
-		tween.tween_callback(glow.queue_free)
+func set_age_dressing(age: int, celebrate: bool = false, delay: float = 0.0) -> void:
+	## Called for every building of a player when their age is known or advances.
+	## With `celebrate` the new look springs up after `delay`. Presentation only.
+	if age == age_dressing:
+		_refresh_age_dressing()
+		return
+	age_dressing = age
+	_age_arriving = celebrate and state == State.ACTIVE and _sprite != null
+	if _age_arriving:
+		AgeDressing.celebrate(self, _sprite, delay, func() -> void:
+			_age_arriving = false
+			_refresh_age_dressing()
+		)
+	else:
+		_refresh_age_dressing()
+
+
+func _refresh_age_dressing() -> void:
+	# A building site has none yet, and one that waits for its turn keeps the old.
+	if _sprite == null or state != State.ACTIVE or _age_arriving:
+		return
+	var dressing: AgeDressing = AgeDressing.dress(self, building_type, player_owner, footprint, _footprint_center, age_dressing)
+	if dressing != null:
+		dressing.modulate = Color(_sprite.modulate, 1.0)
+		_show_solidity(_solidity)
+
+
+## Men who fight or are picked stand behind it: it fades so that they can be
+## seen (UnitOcclusionOverlay decides). Presentation only.
+func set_see_through(on: bool) -> void:
+	if on == _see_through:
+		return
+	_see_through = on
+	if _solidity_tween != null:
+		_solidity_tween.kill()
+	_solidity_tween = create_tween()
+	_solidity_tween.tween_method(_show_solidity, _solidity, SEE_THROUGH_ALPHA if on else 1.0, SEE_THROUGH_SECONDS)
+
+
+func is_see_through() -> bool:
+	return _see_through
+
+
+func _show_solidity(value: float) -> void:
+	_solidity = value
+	if state != State.ACTIVE or _sprite == null:
+		return
+	_sprite.modulate.a = value
+	for piece: Sprite2D in AgeDressing.standing(self):
+		piece.modulate.a = value
 
 
 func _tower_try_attack() -> bool:

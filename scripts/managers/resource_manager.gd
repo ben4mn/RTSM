@@ -6,16 +6,11 @@ extends Node
 signal resources_changed(player_id: int, resource_type: String, new_amount: int)
 signal resources_insufficient(player_id: int, missing: Dictionary)
 
-enum ResourceType {
-	FOOD,
-	WOOD,
-	GOLD
-}
 
 const RESOURCE_NAMES: Array[String] = ["food", "wood", "gold"]
 
 const STARTING_RESOURCES: Dictionary = SkirmishData.STARTING_RESOURCES
-const TIMBER_GOLD_COST := 200
+const TIMBER_GOLD_COST := 100
 const TIMBER_WOOD := 80
 
 # player_id -> { "food": int, "wood": int, "gold": int }
@@ -104,7 +99,7 @@ func timber_blocker(player_id: int) -> String:
 	if not GameManager.players.has(player_id) or GameManager.players[player_id].is_defeated:
 		return "Trade unavailable"
 	if GameManager.get_player_age(player_id) < 2:
-		return "Need Feudal Age"
+		return "Need Age II"
 	var gold := get_resource(player_id, "gold")
 	if gold < TIMBER_GOLD_COST:
 		return "Need %d more gold" % (TIMBER_GOLD_COST - gold)

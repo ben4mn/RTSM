@@ -11,6 +11,7 @@ const HOLD_TIME := 600.0
 const EPSILON := 0.001
 
 var _failures: Array[String] = []
+var _said: Array[String] = [""]
 
 
 func _initialize() -> void:
@@ -39,6 +40,7 @@ func _run() -> void:
 
 	var game_map: Node = match_scene.get_node("GameMap")
 	var sacred_site: Node = game_map.get("sacred_site") as Node
+	match_scene.get("hud").set("notice_router", func(text: String, _action: Callable, _waits: bool) -> void: _said.append(text))
 	# Keep the live scene from advancing the fixture between explicit handler
 	# calls. The sequence below still exercises the SacredSite state handlers
 	# and their signals wired to Main.
@@ -50,7 +52,7 @@ func _run() -> void:
 	sacred_site.set("victory_timer", 0.0)
 	sacred_site.set("state", SITE_STATE_CAPTURED)
 	sacred_site.emit_signal("captured", 0)
-	_expect_eq(_latest_notification(match_scene), "Sacred claimed. Keep a fighter in the ring · 10:00 to win.", "capture feedback uses the actual match hold duration")
+	_expect_eq(_said[-1], "Sacred claimed. Keep a fighter in the ring · 10:00 to win.", "capture feedback uses the actual match hold duration")
 	_expect_approx(
 		float(match_scene.get("_sacred_last_remaining")),
 		HOLD_TIME,
@@ -83,7 +85,7 @@ func _run() -> void:
 		"recapture baseline follows the preserved site timer"
 	)
 	var left: int = ceili(HOLD_TIME - held)
-	_expect_eq(_latest_notification(match_scene), "Sacred claimed. Keep a fighter in the ring · %d:%02d to win." % [int(left / 60.0), left % 60], "recapture feedback reports the remaining duration")
+	_expect_eq(_said[-1], "Sacred claimed. Keep a fighter in the ring · %d:%02d to win." % [int(left / 60.0), left % 60], "recapture feedback reports the remaining duration")
 
 	# Five more seconds should produce seventeen cumulative seconds, not the
 	# twenty-nine seconds caused by restarting telemetry at 180 on recapture.
@@ -116,13 +118,6 @@ func _run() -> void:
 func _control_seconds(match_scene: Node, player_id: int) -> float:
 	var values: Array = match_scene.get("_sacred_control_seconds") as Array
 	return float(values[player_id])
-
-
-func _latest_notification(match_scene: Node) -> String:
-	var hud: Node = match_scene.get("hud") as Node
-	var feed: Node = hud.get("_notification_container") as Node
-	var panel: Node = feed.get_child(feed.get_child_count() - 1)
-	return (panel.get_child(0) as Label).text
 
 
 func _wait_for(predicate: Callable) -> bool:

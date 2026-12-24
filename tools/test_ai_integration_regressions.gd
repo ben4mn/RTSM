@@ -99,8 +99,8 @@ func _test_dynamic_combat_strength(game_manager: Node) -> void:
 	_ai.call("register_unit", own_damaged)
 	_ai.set("_base_position", Vector2.ZERO)
 
-	_expect_float(float(_ai.call("_evaluate_army_strength")), 1100.0, "base own strength includes base attack and armor")
-	_expect_float(float(_ai.call("_evaluate_enemy_visible_strength")), 600.0, "base visible-enemy strength uses the same formula")
+	_expect_float(float(_ai.call("_evaluate_army_strength")), 1050.0, "base own strength includes base attack and armor")
+	_expect_float(float(_ai.call("_evaluate_enemy_visible_strength")), 550.0, "base visible-enemy strength uses the same formula")
 	_ai.set("_pressure_memory", 0.0)
 	_ai.set("_is_under_pressure", false)
 	_ai.call("_update_pressure_state")
@@ -110,7 +110,7 @@ func _test_dynamic_combat_strength(game_manager: Node) -> void:
 	game_manager.call("apply_armor_upgrade", PLAYER_HUMAN, 1)
 	_expect_float(float(enemy.get("damage")), 8.0, "enemy base attack is not mutated by research")
 	_expect_float(float(enemy.get("armor")), 2.0, "enemy base armor is not mutated by research")
-	_expect_float(float(_ai.call("_evaluate_enemy_visible_strength")), 780.0, "enemy upgrades affect visible strength exactly once")
+	_expect_float(float(_ai.call("_evaluate_enemy_visible_strength")), 715.0, "enemy upgrades affect visible strength exactly once")
 	_ai.set("_pressure_memory", 0.0)
 	_ai.set("_is_under_pressure", false)
 	_ai.call("_update_pressure_state")
@@ -120,8 +120,8 @@ func _test_dynamic_combat_strength(game_manager: Node) -> void:
 	game_manager.call("apply_armor_upgrade", PLAYER_AI, 1)
 	_expect_float(float(own_full.get("damage")), 8.0, "own base attack remains data-defined after research")
 	_expect_float(float(own_full.get("armor")), 2.0, "own base armor remains data-defined after research")
-	_expect_float(float(_ai.call("_evaluate_army_strength")), 1430.0, "own upgrades affect aggregate army strength exactly once")
-	_expect_float(float(_ai.call("_evaluate_unit_combat_strength", own_full)), 780.0, "unit strength uses canonical effective attack and armor once")
+	_expect_float(float(_ai.call("_evaluate_army_strength")), 1365.0, "own upgrades affect aggregate army strength exactly once")
+	_expect_float(float(_ai.call("_evaluate_unit_combat_strength", own_full)), 715.0, "unit strength uses canonical effective attack and armor once")
 
 
 func _on_ai_wants_to_build(building_type: int, _tile_position: Vector2i, _is_rebuild: bool) -> void:

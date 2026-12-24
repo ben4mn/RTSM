@@ -1,5 +1,5 @@
 extends SceneTree
-## Standalone headless regression for farms as finite (fallow, reseedable), owner-scoped food resources.
+## Standalone headless regression for Farms as endless, owner-scoped food sources.
 ##
 ## Run with:
 ##   Godot --headless --path . --script tools/test_farm_economy.gd
@@ -68,7 +68,7 @@ func _run() -> void:
 	game_map.set("fog_of_war", _lookup_fog)
 	_test_discovery_and_owner_filtering(game_map)
 	_test_human_input_targeting(game_map)
-	_test_harvest_depletion()
+	_test_endless_harvest()
 	_test_villager_harvest_and_deposit_loop()
 	game_map.free()
 	_finish()
@@ -171,7 +171,6 @@ func _test_human_input_targeting(game_map: Node2D) -> void:
 	selection_manager.connect("gather_command", func(target: Node2D) -> void: gather_targets.append(target))
 	selection_manager.call("_handle_right_click", friendly.global_position)
 	_expect_eq(gather_targets.size(), 1, "friendly active farm emits a right-click gather command")
-	selection_manager.set("_last_tap_time", -10.0)
 	selection_manager.call("_handle_tap", friendly.global_position, true)
 	if gather_targets.size() != 2:
 		print("[DEBUG] farm touch diagnostics: %s" % str(selection_manager.get("touch_input_diagnostics")))
@@ -181,33 +180,19 @@ func _test_human_input_targeting(game_map: Node2D) -> void:
 		_expect_same(gather_targets[1], friendly, "touch gather targets friendly farm")
 
 	var command_count: int = gather_targets.size()
-	selection_manager.set("_last_tap_time", -10.0)
 	selection_manager.call("_handle_tap", enemy.global_position, true)
-	selection_manager.set("_last_tap_time", -10.0)
 	selection_manager.call("_handle_tap", constructing.global_position, true)
 	_expect_eq(gather_targets.size(), command_count, "enemy and constructing farms never emit gather commands")
 	_expect_same(selection_manager.call("_get_resource_at", friendly.global_position, true), friendly, "friendly farm is touch-discoverable")
 	_expect(selection_manager.call("_get_resource_at", enemy.global_position, true) == null, "enemy farm is absent from human resource hit testing")
 
 
-func _test_harvest_depletion() -> void:
-	# Round 2 E: a sown Farm is finite; at zero it lies fallow until reseeded.
-	# (FarmPlots' registry key, set through the autoload: a SceneTree script
-	# cannot reference classes that name autoloads at compile time.)
-	var game_manager: Node = root.get_node("GameManager")
-	game_manager.call("set_modifier", 0, "farm_auto_reseed", 0.0)
+func _test_endless_harvest() -> void:
 	var farm: Node2D = _make_farm(0, Vector2(600.0, 0.0), BUILDING_ACTIVE)
-	var capacity: int = maxi(1, int(BuildingData.BUILDINGS[BuildingData.BuildingType.FARM].get("farm_food", 0)) + int(game_manager.call("get_modifier", 0, "farm_food")))
 	var harvested: int = 0
-	for _load: int in range(capacity / 15):
-		var taken: int = int(farm.call("harvest", 15))
-		_expect_eq(taken, 15, "every harvest respects the requested load before exhaustion")
-		harvested += taken
-	harvested += int(farm.call("harvest", 15))
-	_expect_eq(harvested, capacity, "a sown farm yields exactly its finite stock")
-	_expect(bool(farm.get("farm_fallow")), "an exhausted farm lies fallow")
-	_expect_eq(farm.call("harvest", 15), 0, "a fallow farm yields nothing until reseeded")
-	_expect_eq(farm.get("state"), BUILDING_ACTIVE, "a fallow farm remains a standing building")
+	for _load: int in 200:
+		harvested += int(farm.call("harvest", 15))
+	_expect_eq(harvested, 3000, "a Farm hands out every load that is asked of it")
 	_expect_eq(farm.call("harvest", -5), 0, "negative requests cannot create negative cargo")
 	farm.set("state", BUILDING_DESTROYED)
 	_expect_eq(farm.call("harvest", 1), 0, "destroyed farm cannot provide food")
@@ -288,7 +273,7 @@ func _finish() -> void:
 	if _resource_manager != null:
 		_resource_manager.call("reset")
 	if _failures.is_empty():
-		print("[PASS] farm_economy: discovery, ownership, input, finite stock and fallow, and deposit loop")
+		print("[PASS] farm_economy: discovery, ownership, input, endless harvest, and deposit loop")
 		quit(0)
 		return
 	for failure: String in _failures:

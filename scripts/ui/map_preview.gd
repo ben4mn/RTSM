@@ -9,8 +9,6 @@ const PINE := preload("res://assets/resources/company_pine.svg")
 const GOLD := preload("res://assets/resources/company_gold.svg")
 const CHART_SIZE := Vector2(320, 190)
 var archetype: int = 0
-# Retained for callers of refresh(archetype, seed); seed has no visual effect.
-var preview_seed: int = 101
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE

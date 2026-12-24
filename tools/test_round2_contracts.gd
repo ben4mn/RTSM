@@ -2,11 +2,11 @@ extends Node
 ## Round 2 Phase 0 contracts on the real Main scene: modifier registry and its
 ## save round trip, extension save sections, extension network commands with
 ## rejection of unknown/malformed orders, snapshot sections, and Blacksmith
-## research through building context actions (solo HUD path and authority).
+## research through building context actions (solo path and authority).
 const STATE = preload("res://scripts/main/solo_match_state.gd")
 const NETWORK = preload("res://scripts/network/network_match.gd")
 const EXTENSIONS = preload("res://scripts/main/match_extensions.gd")
-const CONTRACT_SIGNALS: Array[String] = ["research_started", "research_cancelled", "research_completed", "age_advance_started", "age_advance_cancelled", "age_advanced", "town_bell_changed", "wildlife_claimed", "boar_felled", "unit_tier_changed"]
+const CONTRACT_SIGNALS: Array[String] = ["research_started", "research_cancelled", "research_completed", "age_advance_started", "age_advance_cancelled", "age_advanced", "wildlife_claimed", "boar_felled", "unit_tier_changed"]
 const ACTION_KEYS: Array[String] = ["id", "label", "icon", "cost", "time", "progress", "disabled_reason"]
 
 static var probe_block: String = ""
@@ -177,20 +177,21 @@ func _check_context_actions() -> void:
 		check(action.label == definition.name and action.cost == definition.cost and action.time == definition.time and action.time > 0.0 and action.progress == -1.0, action.id + " mirrors its tech definition")
 		check(action.reason == ("age_required" if action.id == "research:stone_keep" else "unaffordable") and action.disabled_reason.begins_with("Need ") and action.done == false, action.id + " reports why it is blocked: " + action.disabled_reason)
 	check(smith.get_context_actions(1).is_empty(), "the opponent is offered nothing on this building")
-	check(main._player_buildings[0].filter(func(building: BuildingBase) -> bool: return building.building_type == BuildingData.BuildingType.HOUSE).all(func(house: BuildingBase) -> bool: return house.get_context_actions(0).is_empty()) and main._player_town_center.get_context_actions(0).any(func(action: Dictionary) -> bool: return action.id == "research:loom"), "only buildings with techs or providers have actions")
+	check(main._player_buildings[0].filter(func(building: BuildingBase) -> bool: return building.building_type == BuildingData.BuildingType.HOUSE).all(func(house: BuildingBase) -> bool: return house.get_context_actions(0).is_empty()) and main._player_town_center.get_context_actions(0).any(func(action: Dictionary) -> bool: return action.id == "research:wheelbarrow"), "only buildings with techs or providers have actions")
 	ResourceManager.initialize_player(0, {"food": 2000, "wood": 2000, "gold": 2000})
 	check(smith.get_context_actions(0).slice(0, 3).all(func(action: Dictionary) -> bool: return action.disabled_reason == ""), "funded techs of the current age are enabled")
 	GameManager.research_started.connect(func(player_id: int, building: Node2D, research_id: String, duration: float) -> void: _events.append("started:%d:%s:%s:%s" % [player_id, research_id, building == _smith(), duration]))
 	GameManager.research_completed.connect(func(player_id: int, research_id: String) -> void: _events.append("completed:%d:%s" % [player_id, research_id]))
 	check(smith.perform_context_action(1, "research:forging") == "Select your building" and not GameManager.has_research(1, "forging") and not GameManager.has_research(0, "forging"), "another player cannot use the building")
 	check(ResourceManager.get_all_resources(0) == {"food": 2000, "wood": 2000, "gold": 2000}, "a rejected action spends nothing")
-	# Solo path: exactly what the HUD row emits.
+	# Solo path: exactly what a card asks for.
 	main._on_building_action_requested(smith, "research:forging")
 	check(smith.research_id == "forging" and not GameManager.has_research(0, "forging") and smith.get_context_actions(0)[0].progress == 0.0, "the context action starts the timed research")
-	main._advance_production_queues(30.5)
+	var forging_seconds: float = TechData.get_research_definition("forging").time
+	main._advance_production_queues(forging_seconds + 0.5)
 	check(GameManager.has_research(0, "forging") and GameManager.get_modifier(0, "attack") == 1.0 and GameManager.get_attack_bonus(0) == 1, "context action researches Forging into the registry")
 	check(ResourceManager.get_all_resources(0) == {"food": 1900, "wood": 2000, "gold": 1950}, "research charges its exact cost once")
-	check(_events == ["started:0:forging:true:30.0", "completed:0:forging"], "research_started (with its duration) precedes research_completed: " + str(_events))
+	check(_events == ["started:0:forging:true:%s" % forging_seconds, "completed:0:forging"], "research_started (with its duration) precedes research_completed: " + str(_events))
 	check(smith.perform_context_action(0, "research:forging") == "Research unavailable" and ResourceManager.get_resource(0, "food") == 1900, "a completed tech cannot be bought twice")
 	var forging: Dictionary = smith.get_context_actions(0)[0]
 	check(forging.id == "research:iron_casting" and forging.reason == "age_required" and forging.done == false, "a finished tech hands its card to its follow-up")
@@ -199,44 +200,38 @@ func _check_context_actions() -> void:
 	check(forging.id == "research:fletching" and forging.done == true and forging.reason == "already_researched", "completed tech is reported done")
 	GameManager.researched_upgrades[0].erase("fletching")
 	check(smith.perform_context_action(0, "bogus:thing") == "Action unavailable" and smith.perform_context_action(0, "research:nope") == "Research unavailable", "unknown actions are rejected")
-	# The real HUD row, on the real Main.
-	var hud: CanvasLayer = main.hud
-	hud.show_building_selection("Blacksmith", smith.hp, smith.max_hp, [], [], smith)
-	var row: HBoxContainer = hud.get("_research_container")
-	# HUD declutter: an age-locked tech waits in the Research sheet, so the bar
-	# shows only the cards a tap can act on now.
-	check(row != null and row.visible and row.get_child_count() == smith.get_context_actions(0).filter(func(a: Dictionary) -> bool: return str(a.get("reason", "")) != "age_required").size(), "HUD renders every Blacksmith card except the age-locked ones: " + str(row.get_children().map(func(c: Node) -> String: return str(c.name)) if row != null else []))
-	var forge_card: Button = row.get_node_or_null("ResearchButton_iron_casting") as Button
-	var mail_card: Button = row.get_node_or_null("ResearchButton_scale_mail") as Button
-	var research_sheet_reason: String = str(hud.call("_research_information", "iron_casting").get("body", ""))
-	check(forge_card == null and research_sheet_reason.contains("Castle"), "an age-locked card leaves the bar; its Info still says which age it needs: " + (forge_card.text if forge_card != null else research_sheet_reason.left(80)))
-	check(mail_card != null and not mail_card.disabled and mail_card.text == "Mail\n+1 Armor\n100F · 50G", "available card keeps name, effect and cost: " + (mail_card.text if mail_card != null else "missing"))
-	if mail_card != null: mail_card.pressed.emit()
-	hud.show_building_selection("Blacksmith", smith.hp, smith.max_hp, [], [], smith)
-	mail_card = row.get_node_or_null("ResearchButton_scale_mail") as Button
-	check(smith.research_id == "scale_mail" and mail_card != null and not mail_card.disabled and mail_card.text == "Mail\n+1 Armor\n0%", "a running card is the meter: " + (mail_card.text if mail_card != null else "missing"))
-	# HUD pass: cancelling is deliberate. One tap only arms the card ("Cancel?").
-	if mail_card != null: mail_card.pressed.emit()
-	mail_card = row.get_node_or_null("ResearchButton_scale_mail") as Button
-	check(smith.research_id == "scale_mail" and mail_card != null and mail_card.text == "Mail\n+1 Armor\nCancel?", "one tap on a running card arms the cancel and does not cancel: " + (mail_card.text if mail_card != null else "missing"))
-	CommandRow.disarm_cancel()
+	# The building's own bar on the real Main.
+	var deck: ControlDeck = main.hud.deck
+	main.game_map.selection_mgr.select_single(smith)
+	main.deck_orders.refresh()
+	check(deck.bar_name == &"building" and deck.card(&"building:up_1").visible, "the bar shows the Blacksmith's cards")
+	check(deck.card(&"building:up_0").look == DeckCard.Look.EMPTY, "an upgrade of a later age is there already")
+	check(deck.card(&"building:up_1").cost == TechData.get_research_definition("scale_mail").cost and deck.card(&"building:up_1").missing.is_empty(), "an available card shows its price: %s" % deck.card(&"building:up_1").cost)
+	_tap_bar(&"building:up_1")
+	check(smith.research_id == "scale_mail" and deck.card(&"building:up_1").progress >= 0.0, "a tap starts the upgrade and its card becomes the meter")
+	_tap_bar(&"building:up_1")
+	check(smith.research_id == "scale_mail", "one more tap does not call it off")
 	main._advance_production_queues(30.5)
-	check(GameManager.has_research(0, "scale_mail") and GameManager.get_armor_bonus(0) == 1 and ResourceManager.get_all_resources(0) == {"food": 1800, "wood": 2000, "gold": 1900}, "pressing a card buys through building_action_requested exactly once")
-	# A later stream's provider needs no HUD or BuildingBase edit.
+	check(GameManager.has_research(0, "scale_mail") and GameManager.get_armor_bonus(0) == 1 and ResourceManager.get_all_resources(0) == {"food": 1800, "wood": 2000, "gold": 1900}, "a card buys exactly once")
+	# A later provider needs no edit of the bar or of BuildingBase.
 	BuildingBase.register_context_provider("probe", probe_actions, probe_perform)
 	check(smith.get_context_actions(0).size() == 5 and smith.get_context_actions(0)[4].id == "probe:ping" and not main._player_town_center.get_context_actions(0).any(func(action: Dictionary) -> bool: return str(action.id).begins_with("probe:")), "registered provider appends its action to matching buildings only")
-	hud.show_building_selection("Blacksmith", smith.hp, smith.max_hp, [], [], smith)
-	var ping: Button = row.get_node_or_null("ActionButton_probe_ping") as Button
-	check(ping != null and not ping.disabled and ping.text == "Ping\nTest action\n5W", "HUD renders a provider action generically: " + (ping.text if ping != null else "missing"))
-	if ping != null: ping.pressed.emit()
-	check(probe_performed == 1, "provider action executes through the same HUD signal")
+	main.deck_orders.refresh()
+	check(deck.card(&"building:special").visible, "the bar has no card for a provider's action")
+	_tap_bar(&"building:special")
+	check(probe_performed == 1, "provider action executes from the bar")
 	probe_block = "Bell is cooling down"
 	check(smith.perform_context_action(0, "probe:ping") == "Bell is cooling down" and probe_performed == 1, "a disabled provider action returns its reason and does not run")
-	hud.show_building_selection("Blacksmith", smith.hp, smith.max_hp, [], [], smith)
-	ping = row.get_node_or_null("ActionButton_probe_ping") as Button
-	check(ping != null and ping.disabled, "HUD disables a blocked provider action")
+	main.deck_orders.refresh()
+	_tap_bar(&"building:special")
+	check(probe_performed == 1, "a blocked provider action does not run from the bar")
 	BuildingBase.unregister_context_provider("probe")
 	check(smith.get_context_actions(0).size() == 4, "unregistering removes the provider")
+
+
+func _tap_bar(id: StringName) -> void:
+	main.deck_orders.handlers[&"building"].handle(id, {"kind": &"tap", "count": 1, "position": Vector2.ZERO})
+	main.deck_orders.refresh()
 
 
 func _check_save_round_trip() -> bool:
@@ -274,7 +269,7 @@ func _check_save_round_trip() -> bool:
 	check(_restored.get("counter") == 41 and _restored.get("tc") == main._player_town_center and main._player_town_center != null, "extension data and actor references round-trip")
 	check(int(_restored.get("units", 0)) == main._player_units[0].size() and int(_restored.get("smith_hp", -1)) != -1, "restore phase already sees every spawned actor: " + str(_restored))
 	check(_finalized.get("marker") == _marker and is_instance_valid(_marker) and _marker.get_parent() == main, "a node bound by the extension resolves by its saved identity")
-	check(GameManager.player_modifiers == {0: {"attack": 1.0, "armor": 1.0, "tier_1": 2.0}, 1: {"gather_wood": 0.2}}, "modifier registry round-trips: " + str(GameManager.player_modifiers))
+	check(GameManager.player_modifiers == {0: {"attack": 1.0, "armor": 1.0, "tier_1": 2.0, "villager_hp": 10.0}, 1: {"gather_wood": 0.2}}, "modifier registry round-trips, and an old save in the second age gains the free health: " + str(GameManager.player_modifiers))
 	check(GameManager.get_attack_bonus(0) == 1 and GameManager.get_armor_bonus(0) == 1 and GameManager.has_research(0, "forging") and GameManager.has_research(0, "scale_mail"), "restored research still applies through the legacy getters")
 	check(_smith() != null and _smith().hp == smith_full_hp() - 37, "restored Blacksmith keeps its saved state")
 	GameManager.set_paused(false)
@@ -314,7 +309,7 @@ func _check_network() -> void:
 	check(server.execute_command(0, {"command": "probe_echo"}) == "Invalid order" and server.execute_command(0, {"command": "probe_echo", "mode": 5}) == "Invalid order", "the registered validator rejects malformed packets")
 	check(server.execute_command(0, {"command": "probe_echo", "mode": "x", "blob": {"nested": 1}}) == "Invalid order" and server.execute_command(0, {"command": "probe_echo", "mode": "x".repeat(65)}) == "Invalid order" and server.execute_command(0, {"command": "probe_echo", "mode": "x", "list": ["text"]}) == "Invalid order", "nested, oversized and non-numeric-array values are rejected generically")
 	check(server.execute_command(2, {"command": "probe_echo", "mode": "x"}) == "Invalid order" and _commands.size() == 2, "no rejected packet reaches the handler")
-	# Generic building_action: the HUD row's online route, validated on the authority.
+	# Generic building_action: the online route of a card, validated on the authority.
 	ResourceManager.initialize_player(0, {"food": 1000, "wood": 1000, "gold": 1000})
 	ResourceManager.initialize_player(1, {"food": 1000, "wood": 1000, "gold": 1000})
 	var tc_id: int = NetworkSession.entity_id(main._player_town_center)
@@ -326,11 +321,8 @@ func _check_network() -> void:
 	check(server.execute_command(0, action) == "" and not GameManager.has_research(0, "wheelbarrow") and ResourceManager.get_all_resources(0) == {"food": 825, "wood": 950, "gold": 1000}, "authority starts Wheelbarrow through building_action at its exact cost")
 	main._advance_production_queues(35.5)
 	check(GameManager.has_research(0, "wheelbarrow"), "the timed research completes on the authority")
-	check(is_equal_approx(GameManager.get_modifier(0, "carry"), 0.34) and is_equal_approx(GameManager.get_modifier(0, "villager_speed"), 0.1) and GameManager.get_modifier(0, "gather_all") == 0.0, "its effect lands in the registry")
+	check(is_equal_approx(GameManager.get_modifier(0, "carry"), 0.35) and is_equal_approx(GameManager.get_modifier(0, "villager_speed"), 0.1) and GameManager.get_modifier(0, "gather_all") == 0.0, "its effect lands in the registry")
 	check(server.execute_command(0, action) == "Research unavailable" and ResourceManager.get_resource(0, "food") == 825, "authority refuses a repeat purchase")
-	check(server.execute_command(0, {"command": "research", "target": tc_id, "research": "loom"}) == "" and GameManager.get_villager_hp_bonus(0) == 0, "the original research command starts a timed research")
-	main._advance_production_queues(15.5)
-	check(GameManager.get_villager_hp_bonus(0) == 10, "and it completes")
 	# Snapshot sections.
 	main.ext.register_snapshot("probe", func(slot: int) -> Dictionary: return {"slot": slot, "n": 3}, func(section: Variant) -> void: _consumed.append(section))
 	main.ext.register_snapshot("probe_empty", func(_slot: int) -> Variant: return null)

@@ -1,0 +1,189 @@
+class_name NoticeLane
+extends DeckPanel
+## The row under the town strip: at most two notices. While the rival offers
+## to give up, his button (OfferCard) stands first. A raid stands on the left
+## and the bell under it at the edge (on a low phone right of it), always in the
+## same places. Both are buttons.
+## News takes its touch too, or a tap on it would be an order for the ground
+## behind it. Where it has a place to show (a fight, a site) a tap leads there.
+
+const MAX_WIDTH := 260.0
+## The left place, when both are taken.
+const FIRST_WIDTH := 178.0
+## Two that are narrower than this say too little: then there is one.
+const SHORT_WIDTH := 150.0
+const TEXT_SIZE := 19
+const ICON_ROOM := 33.0
+const PADDING := 10.0
+## A card that just came, or says something new, swallows the tap that was
+## meant for what was there before.
+const ARRIVE_MSEC := 300
+## A card that goes still catches the tap that was meant for it.
+const LEAVE_MSEC := 300
+
+const RAID := &"field:raid"
+const BELL := &"field:bell"
+const NEWS: Array[StringName] = [&"news:first", &"news:second"]
+const BELL_WORDS: Dictionary[String, Array] = {
+	"hide": ["Hide", "villagers", preload("res://assets/ui/icons/bell.svg")],
+	"work": ["Back", "to work", preload("res://assets/ui/icons/repair.svg")],
+}
+
+var _first: Rect2
+var _second: Rect2
+var _whole: Rect2
+## Empty when there is no room under the row.
+var _bell: Rect2
+var _goes: Dictionary[StringName, int] = {}
+## News card -> the entry of NoticeRules it shows.
+var _told: Dictionary[StringName, Dictionary] = {}
+## A raid goes on, in view or not: its place is not for news.
+var _raided: bool = false
+## The button of the white flag has the first place.
+var _offered: bool = false
+
+
+func build() -> void:
+	add_card(RAID, {"layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon("attack"), "look": DeckCard.Look.ALARM})
+	add_card(BELL, {"layout": DeckCard.Layout.WIDE, "plain_icon": true, "loud": true})
+	for id: StringName in NEWS:
+		add_card(id, {"layout": DeckCard.Layout.WIDE})
+	for card: DeckCard in cards.values():
+		card.hide()
+
+
+func layout(geo: Dictionary) -> void:
+	_whole = geo["notices"]
+	_bell = geo["bell"]
+	if _offered:
+		_whole = _whole.grow_individual(-(geo["offer"] as Rect2).size.x - DeckGeometry.GAP, 0, 0, 0)
+	place(_whole)
+	_first = Rect2(_whole.position, Vector2(minf(FIRST_WIDTH, (_whole.size.x - DeckGeometry.GAP) * 0.5), _whole.size.y))
+	var left: float = _first.end.x + DeckGeometry.GAP
+	_second = Rect2(left, _whole.position.y, minf(MAX_WIDTH, _whole.end.x - left), _whole.size.y)
+	for id: StringName in cards:
+		if cards[id].visible:
+			_fit(id)
+
+
+func refresh(snapshot: Dictionary) -> void:
+	var field: Dictionary = snapshot.get("field", {})
+	if _offered != (field.get("offer", "") != ""):
+		_offered = not _offered
+		layout(deck.geometry)
+	var raid: Dictionary = field.get("raid", {})
+	if not raid.is_empty():
+		cards[RAID].icon = CommandIcons.get_icon("attack")
+		_words(RAID, raid["count"], raid["where"], raid.get("also", ""))
+		cards[RAID].tooltip_text = "Show it and pick the soldiers there"
+	_show(RAID, not raid.is_empty())
+	var bell: String = field.get("bell", "")
+	if bell != "":
+		var words: Array = BELL_WORDS[bell]
+		cards[BELL].icon = words[2]
+		_words(BELL, words[0], words[1])
+		cards[BELL].look = DeckCard.Look.GOLD if field.get("bell_now", true) else DeckCard.Look.NORMAL
+	_show(BELL, bell != "")
+	_raided = bell == "hide"
+	var news: Array = field.get("news", [])
+	var free: Array[StringName] = free_places(cards[RAID].visible or _raided, cards[BELL].visible)
+	for id: StringName in NEWS:
+		var index: int = free.find(id)
+		var there: bool = index >= 0 and index < news.size()
+		if not there:
+			# News that moves to the other place is not there twice.
+			var moved: bool = news.slice(0, free.size()).any(func(entry: Dictionary) -> bool: return entry.get("key", "") == _told.get(id, {}).get("key"))
+			if id in free and not moved:
+				_show(id, false)
+			else:
+				cards[id].hide()
+		else:
+			_show(id, true)
+			cards[id].caption = news[index]["text"]
+			cards[id].icon = CommandIcons.get_icon(news[index]["icon"])
+			cards[id].note = news[index].get("note", "")
+			cards[id].accessibility_name = "%s %s" % [news[index]["text"], cards[id].note]
+			if _told.get(id, {}).get("key", "") != news[index].get("key", ""):
+				_greet(id)
+			_told[id] = news[index]
+	for id: StringName in NEWS:
+		if cards[id].visible:
+			_fit(id)
+
+
+## What a tap on this news does.
+func act(id: StringName) -> void:
+	var action: Callable = _told.get(id, {}).get("action", Callable())
+	if action.is_valid():
+		action.call()
+
+
+func _greet(id: StringName) -> void:
+	cards[id].cancel_press()
+	cards[id].ignore_presses(ARRIVE_MSEC)
+
+
+## How many news fit beside a raid and the bell.
+func room() -> int:
+	return free_places(cards[RAID].visible or _raided, cards[BELL].visible).size()
+
+
+func free_places(raid: bool, bell: bool) -> Array[StringName]:
+	var free: Array[StringName] = []
+	if _is_narrow() and (raid or bell):
+		return free
+	if not raid:
+		free.append(NEWS[0])
+	if not bell and not _is_narrow():
+		free.append(NEWS[1])
+	return free
+
+
+## The words of this card stand on two short lines.
+func _is_short(id: StringName) -> bool:
+	return _is_narrow() and not (id == BELL and _bell.has_area())
+
+
+func _is_narrow() -> bool:
+	return _first.size.x < SHORT_WIDTH
+
+
+## One line where there is room (`more` goes small below it), else two short
+## ones without a picture.
+func _words(id: StringName, head: String, tail: String, more: String = "") -> void:
+	var card: DeckCard = cards[id]
+	card.caption = head if _is_short(id) else "%s %s" % [head, tail]
+	card.note = tail if _is_short(id) else more
+	card.accessibility_name = "%s %s %s" % [head, tail, more]
+	_fit(id)
+
+
+func _fit(id: StringName) -> void:
+	var card: DeckCard = cards[id]
+	var area: Rect2 = _first if id in [RAID, NEWS[0]] else _bell if id == BELL and _bell.has_area() else _second
+	if id == NEWS[0] and not cards[NEWS[1]].visible and not cards[BELL].visible:
+		area.size.x = minf(MAX_WIDTH, _whole.size.x)
+	if _is_short(id):
+		if id in [RAID, BELL]:
+			card.icon = null
+	else:
+		area.size.x = minf(area.size.x, ceilf(DeckCard.FACE.get_string_size(card.caption, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE).x) + ICON_ROOM + PADDING)
+	card.place(area)
+
+
+func _show(id: StringName, wanted: bool) -> void:
+	var card: DeckCard = cards[id]
+	var now: int = Time.get_ticks_msec()
+	if wanted:
+		if not card.visible:
+			_greet(id)
+		card.show()
+		card.inert = false
+		_goes.erase(id)
+	elif card.visible:
+		if not _goes.has(id):
+			_goes[id] = now
+			card.inert = true
+		elif now - _goes[id] >= LEAVE_MSEC:
+			_goes.erase(id)
+			card.hide()

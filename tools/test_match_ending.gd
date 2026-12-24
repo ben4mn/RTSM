@@ -45,14 +45,14 @@ func _town_center_win() -> void:
 	GameManager.game_time = 200.0
 	Engine.time_scale = 2.0
 	var bank: Dictionary = ResourceManager.get_all_resources(0).duplicate()
-	main._on_building_selected_for_placement(BuildingData.BuildingType.HOUSE)
-	_expect(main._building_placement.active, "no House preview to begin with")
 	rival.take_damage(1000000.0)
 	var ending: Node = main.get_node("MatchEnding")
-	_expect(not main._building_placement.active and not main._building_placement.visible and main._building_placement._ghost_sprite == null, "the House preview stays over the ending")
 	_expect(get_tree().paused and GameManager.current_state == GameManager.GameState.GAME_OVER, "the result was not final at once")
 	_expect(ending._title.text == "Victory" and _line(ending) == "The Mongol Town Center has fallen", "wrong words: " + _line(ending))
 	_expect(SoloSave.SLOTS.is_empty() or FileAccess.file_exists(main.SOLO_RECORDS.file_path()), "the record waits for the card")
+	# The deck leaves with the rest of the interface and takes no more touches.
+	var deck: ControlDeck = main.hud.deck
+	_expect(deck != null, "the match has no deck")
 	# A second conclusion must change nothing.
 	main._conclude_match(1, "Sacred Site held for 5:00")
 	_expect(main._victory_reason == "Town Center destroyed", "a second result replaced the first")
@@ -67,6 +67,7 @@ func _town_center_win() -> void:
 		if is_instance_valid(soldier):
 			hop = minf(hop, soldier._sprite.position.y)
 			loser_hop = minf(loser_hop, loser._sprite.position.y)
+	_expect(not deck.is_visible_in_tree() or deck.get_parent().modulate.a < 0.05 or deck.get_parent_control().modulate.a < 0.05, "the deck stays over the ending")
 	var seconds: float = (Time.get_ticks_msec() - began) / 1000.0
 	_expect(seconds > 2.6 and seconds < 5.0, "game speed changed the hold: %.1f s" % seconds)
 	_expect(hop < -2.0, "the winner did not cheer (%.1f)" % hop)

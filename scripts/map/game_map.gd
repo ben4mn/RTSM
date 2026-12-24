@@ -52,6 +52,8 @@ const CAMERA_EDGE_MARGIN_TILES := 3.0
 ## Game seconds of interpolation delay change per game second (see _process).
 const INTERPOLATION_DELAY_SLEW := 0.35
 const CAMERA_PAN_SPEED := 400.0
+## How fast the view springs back after a pull: nearly there in 0.12 seconds.
+const PAN_BACK_SPEED := 26.0
 const EDGE_SCROLL_MARGIN := 8.0  # Pixels from screen edge to trigger scroll
 const TOUCH_PAN_DEADZONE := 12.0  # Fallback; SelectionManager owns the shared boundary.
 const MOBILE_SHORT_SIDE_REFERENCE := 430.0
@@ -75,6 +77,23 @@ var _zoom_transition_target: float = 1.0
 var _zoom_transition_elapsed: float = 0.0
 var _zoom_transition_anchor: Vector2 = Vector2.ZERO
 var _zoom_transition_world: Vector2 = Vector2.ZERO
+## The view when the first finger landed, and where the spring last put it
+## (INF while it rests). Anything else that moves the view ends the spring.
+var _pan_found: Vector2 = Vector2.INF
+var _pan_back: Vector2 = Vector2.INF
+## The men the view goes along with, where it last was with them, and for how
+## long none of them has walked or fought.
+const FOLLOW_SPEED: float = 3.0
+const FOLLOW_TILES: float = 12.0
+const FOLLOW_REST_SECONDS: float = 2.0
+## A fight this far from the middle, as a share of the height, is left alone.
+const FIGHT_SHARE: float = 0.2
+var _followed: Array = []
+var _follow_at: Vector2 = Vector2.INF
+## They stand this far from the middle of the screen, where no button lies.
+var _follow_aside := Vector2.ZERO
+var _follow_touches: int = 0
+var _follow_rest: float = 0.0
 ## Recording state never participates in camera/contact ownership.
 var _playtest_camera_contacts: Dictionary = {}
 var _playtest_last_zoom_sample_ms: int = -200
@@ -111,6 +130,8 @@ var sacred_site: Node2D = null
 var shrines: Array[Node2D] = []
 const SHRINE_GOLD_PER_SECOND: float = 1.0
 const SHRINE_CAPTURE_RADIUS: int = 2
+## One soldier takes a free shrine in this time, three in half of it.
+const SHRINE_CAPTURE_SECONDS: float = 15.0
 
 const NAVIGATION_ENDPOINT_MARGIN_WORLD := 8.0
 const NAVIGATION_MAX_GOAL_RADIUS_TILES := 6
@@ -246,7 +267,14 @@ func _configure_camera() -> void:
 	_clamp_camera()
 
 
+func _notification(what: int) -> void:
+	if is_node_ready() and (what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED):
+		cancel_camera_touch_gesture()
+
+
 func _on_camera_viewport_size_changed() -> void:
+	# A finger that was down while the phone folded or turned may never lift.
+	cancel_camera_touch_gesture()
 	if camera == null:
 		return
 	var previous_focus: Vector2 = camera.position
@@ -304,6 +332,8 @@ func _get_camera_half_view_world() -> Vector2:
 
 
 var _frame_game_seconds: float = 0.0
+## Buildings have their flags; they are built before the kingdoms are known.
+var _side_marks: bool = true
 
 
 func _process(delta: float) -> void:
@@ -315,6 +345,11 @@ func _process(delta: float) -> void:
 	if camera != null and UnitBase.presentation_enabled:
 		UnitBase.view_rect = (get_canvas_transform().affine_inverse() * get_viewport_rect()).grow(96.0)
 		UnitBase.set_marker_view(1.0 / maxf(0.5, camera.zoom.x), GameManager.clearer_player_markers)
+		if UnitBase.shows_side_marks() != _side_marks:
+			_side_marks = not _side_marks
+			for building: Node2D in get_tree().get_nodes_in_group("buildings"):
+				if building is BuildingBase:
+					(building as BuildingBase).refresh_pennant()
 		UnitBase.crowd_on_screen = UnitBase._seen_counting
 		UnitBase._seen_counting = 0
 	# Drawn units trail the simulation by one step plus a (smoothed) frame.
@@ -330,6 +365,8 @@ func _process(delta: float) -> void:
 		UnitBase.interpolation_delay = move_toward(UnitBase.interpolation_delay, delay_target, delta * INTERPOLATION_DELAY_SLEW)
 	_update_camera_pan(delta)
 	_update_camera_zoom(delta / maxf(0.001, Engine.time_scale))
+	_update_pan_back(delta / maxf(0.001, Engine.time_scale))
+	_update_follow(delta / maxf(0.001, Engine.time_scale))
 
 
 func _update_camera_pan(delta: float) -> void:
@@ -371,6 +408,61 @@ func _update_camera_pan(delta: float) -> void:
 		camera.position += pan.normalized() * CAMERA_PAN_SPEED * camera_speed_scale * delta / camera.zoom.x
 		_clamp_camera()
 	_playtest_record_continuous_pan(pan, pan_source, camera_before)
+
+
+## The finger that moved the view gave an order after all.
+func take_back_pan() -> void:
+	if camera != null and _pan_found.is_finite():
+		_pan_back = camera.position
+
+
+func _update_pan_back(delta: float) -> void:
+	if not _pan_back.is_finite():
+		return
+	if camera.position != _pan_back:
+		_pan_back = Vector2.INF
+		return
+	var arrived: bool = GameManager.reduced_motion or _pan_back.distance_to(_pan_found) < 1.0
+	camera.position = _pan_found if arrived else _pan_back.lerp(_pan_found, 1.0 - exp(-delta * PAN_BACK_SPEED))
+	_pan_back = Vector2.INF if arrived else camera.position
+
+
+## The view goes along with these men on the march, rests while they fight near
+## the middle and comes after a fight that leaves it,
+## until they have arrived, a finger touches the map or something else moves it.
+func follow(units: Array[UnitBase], aside: Vector2 = Vector2.ZERO) -> void:
+	_follow_aside = aside
+	_followed = [] if GameManager.reduced_motion else units
+	_follow_at = camera.position
+	_follow_touches = _camera_interaction_revision
+	_follow_rest = 0.0
+
+
+## The view goes along with the others only.
+func stop_following(units: Array) -> void:
+	_followed = _followed.filter(func(unit: Variant) -> bool: return unit not in units)
+
+
+func _update_follow(delta: float) -> void:
+	if _followed.is_empty():
+		return
+	_follow_rest += delta
+	if camera.position != _follow_at or _camera_interaction_revision != _follow_touches or _follow_rest > FOLLOW_REST_SECONDS:
+		_followed = []
+		return
+	var here: Vector2 = world_to_tile_float(_follow_at + _follow_aside)
+	_followed = _followed.filter(func(unit: Variant) -> bool:
+		return is_instance_valid(unit) and unit.is_inside_tree() and world_to_tile_float(unit.global_position).distance_to(here) <= FOLLOW_TILES)
+	var marching: Array = _followed.filter(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING)
+	var fighting: Array = _followed.filter(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.ATTACKING)
+	var ahead: Array = marching if fighting.is_empty() else fighting
+	if not ahead.is_empty():
+		_follow_rest = 0.0
+		var middle: Vector2 = ahead.reduce(func(sum: Vector2, unit: UnitBase) -> Vector2: return sum + unit.get_visual_position(), Vector2.ZERO) / ahead.size()
+		if not fighting.is_empty() and middle.distance_to(_follow_at + _follow_aside) * camera.zoom.x < get_viewport().get_visible_rect().size.y * FIGHT_SHARE:
+			return
+		camera.position = get_clamped_camera_focus(camera.position.lerp(middle - _follow_aside, 1.0 - exp(-delta * FOLLOW_SPEED)))
+		_follow_at = camera.position
 
 
 func _clamp_camera() -> void:
@@ -457,7 +549,7 @@ func _release_camera_touch(index: int) -> void:
 		_touch_pan_active[remaining_index] = false
 
 
-## A modal menu may receive the release of contacts that started in the world.
+## A modal menu, a call or a folding phone may swallow the release of a finger.
 ## Forget the old gesture so resuming cannot adopt those fingers or jump view.
 func cancel_camera_touch_gesture() -> void:
 	_zoom_transition_active = false
@@ -479,13 +571,6 @@ func cancel_camera_touch_gesture() -> void:
 
 ## Handle camera pan and anchored pinch/wheel zoom.
 func _unhandled_input(event: InputEvent) -> void:
-	# Explicit one-shot box selection owns the finger until it lifts. The
-	# SelectionManager draws the rectangle; camera pan must not move its units.
-	if selection_mgr != null and selection_mgr.touch_area_selection_armed \
-			and (event is InputEventScreenTouch or event is InputEventScreenDrag):
-		if event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed:
-			_playtest_camera_record("camera_contact_suppressed", {"finger_id": (event as InputEventScreenTouch).index, "reason": "explicit_area_selection"})
-		return
 	# A world hold that turned into a gesture (box, rally line, attack-move pull)
 	# owns its finger's movement; the release still reaches the camera below.
 	if selection_mgr != null and selection_mgr.is_hold_gesture_active() and event is InputEventScreenDrag:
@@ -500,6 +585,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			_touch_points[touch.index] = touch.position
 			_touch_start_points[touch.index] = touch.position
 			_touch_pan_active[touch.index] = false
+			if _touch_points.size() == 1:
+				_pan_found = camera.position
+				_pan_back = Vector2.INF
 			if _touch_points.size() == 2:
 				_playtest_camera_record("camera_pinch_begin", {"finger_ids": _touch_points.keys(), "zoom": camera.zoom.x})
 				for index: int in _playtest_camera_contacts:
@@ -1051,11 +1139,6 @@ func register_spatial_unit(unit: UnitBase) -> RefCounted:
 
 func get_units_near(position: Vector2, radius: float) -> Array[UnitBase]:
 	return _live_unit_index.near(position, radius)
-
-## Moves whenever any unit's sight tile, sight radius, owner, life or presence
-## in the tree changes.
-func get_unit_vision_revision() -> int:
-	return _live_unit_index.vision_revision
 
 ## As above, ignoring other owners' units crossing tiles (their sight is not
 ## `owner`'s sight).
@@ -1680,6 +1763,7 @@ func _spawn_shrines() -> void:
 		shrine.set("victory_enabled", false)
 		shrine.set("gold_per_second", SHRINE_GOLD_PER_SECOND)
 		shrine.set("capture_radius", SHRINE_CAPTURE_RADIUS)
+		shrine.set("capture_time", SHRINE_CAPTURE_SECONDS)
 		shrine.name = "Shrine%d" % shrines.size()
 		shrine.set("tile_position", tile)
 		shrine.global_position = tile_to_world(tile)
@@ -1871,19 +1955,14 @@ func get_nearest_reachable_resource_node(
 		if excluded_instance_ids.has(candidate.get_instance_id()):
 			continue
 		checked += 1
-		var is_farm: bool = candidate is BuildingBase and (candidate as BuildingBase).provides_food
-		var route: PackedVector2Array
-		if is_farm:
-			route = get_building_work_world_path(from, candidate.global_position, (candidate as BuildingBase).footprint, Villager.BUILD_APPROACH_DISTANCE)
-		else:
-			route = get_navigation_world_path(from, candidate.global_position, MapData.RESOURCE_GATHER_INTERACTION_RADIUS_WORLD)
-		if route.is_empty():
-			continue
-		if is_farm:
-			return candidate
-		if (
-			route[route.size() - 1].distance_to(candidate.global_position)
-			<= MapData.RESOURCE_GATHER_INTERACTION_RADIUS_WORLD
-		):
+		if can_reach_resource(from, candidate):
 			return candidate
 	return null
+
+
+## True when a villager at `from` finds a way to work on `node`.
+func can_reach_resource(from: Vector2, node: Node2D) -> bool:
+	if node is BuildingBase and (node as BuildingBase).provides_food:
+		return not get_building_work_world_path(from, node.global_position, (node as BuildingBase).footprint, Villager.BUILD_APPROACH_DISTANCE).is_empty()
+	var route: PackedVector2Array = get_navigation_world_path(from, node.global_position, MapData.RESOURCE_GATHER_INTERACTION_RADIUS_WORLD)
+	return not route.is_empty() and route[route.size() - 1].distance_to(node.global_position) <= MapData.RESOURCE_GATHER_INTERACTION_RADIUS_WORLD

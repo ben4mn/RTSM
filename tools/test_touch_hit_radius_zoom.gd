@@ -25,7 +25,6 @@ func _run() -> void:
 
 	var selection_manager := SelectionManager.new()
 	selection_manager.name = "SelectionManager"
-	selection_manager.touch_context_enabled = false
 	selection_manager.touch_unit_hit_radius_px = TOUCH_RADIUS_PX
 	selection_manager.game_map = game_map
 	game_map.add_child(selection_manager)

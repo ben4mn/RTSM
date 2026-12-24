@@ -41,7 +41,7 @@ static func _losses(learning: Dictionary, end: String, advice: String) -> Dictio
 	var army_replacements: int = int(learning.get("army_replacements", 0))
 	var worker_losses: int = int(learning.get("worker_losses", 0))
 	if learning.has("paid_army") and int(learning.paid_army) == 0:
-		return {"why": "%s before you trained a soldier." % _sentence(end), "try": "Build a Barracks early and recruit Warriors."}
+		return {"why": "%s before you trained a soldier." % _sentence(end), "try": "Your Barracks stands from the start. Train Warriors early."}
 	if worker_losses >= 3 and worker_losses > int(learning.get("worker_replacements", 0)):
 		return {"why": "You lost %d Villagers. Then %s." % [worker_losses, end], "try": "Ring the town bell when raiders reach your Villagers."}
 	if army_losses > army_replacements:

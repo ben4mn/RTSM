@@ -20,17 +20,16 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--project', type=Path, default=ROOT, help='Frozen runtime project; each subprocess gets private preferences')
 parser.add_argument('--url', help='Public WSS endpoint; otherwise start a local authoritative server')
 parser.add_argument('--combat', action='store_true', help='Also buy armies and verify replicated combat')
-parser.add_argument('--stand-ground-combat', action='store_true', help='Also verify replicated Stand Ground before paid attack-move combat')
 parser.add_argument('--combat-only', action='store_true', help='Run just the two paid combat clients')
 parser.add_argument('--combat-wall-timeout', type=float, default=160.0, help='Wall-clock allowance per combat client; multiplayer remains at fixed 1x speed')
-parser.add_argument('--strategy-only', action='store_true', help='Only exercise real Strategy controls on two clients')
+parser.add_argument('--deck-only', action='store_true', help='Two clients buy, build, set Meet, cancel and command soldiers through the touch deck')
+parser.add_argument('--scouts-only', action='store_true', help='Two clients watch their Scouts explore, send them into the dark and to seen ground')
 parser.add_argument('--timber-only', action='store_true', help='Earn Feudal and buy timber once per seat in a private match')
 parser.add_argument('--rooms-only', action='store_true', help='Only exercise host/join lobby, map agreement, cancellation and recovery')
 parser.add_argument('--maps-only', action='store_true', help='Only exercise legacy/mixed/current map catalog pairs')
 parser.add_argument('--civilizations-only', action='store_true', help='Exercise lobby authority and ordinary paid signature recruitment across all three civilization pairings')
 parser.add_argument('--civilization-pair', action='append', nargs=2, type=int, choices=[0, 1, 2], help='Optional pair(s) for --civilizations-only; default covers all three matchups')
 parser.add_argument('--probe-match', action='store_true', help='Only run the scripted ~5.5 minute 1v1 (tools/probe_online_match.gd) with one mid-match reconnect, and compare replica digests with the authority')
-parser.add_argument('--skip-strategy',action='store_true', help='Skip the two Strategy-panel clients in the default group')
 parser.add_argument('--output',default=str(ROOT / 'output' / 'online-tests'))
 args = parser.parse_args()
 if args.combat_wall_timeout <= 0:
@@ -235,14 +234,16 @@ try:
     elif args.maps_only:
         maps = launch('map-catalog', 'test_online_maps', env=env)
         check('map-catalog', maps, 40)
-    elif args.skip_strategy:
-        pass
     else:
-        first = launch('strategy-one', 'test_online_strategy', env=env)
-        second = launch('strategy-two', 'test_online_strategy', env=env)
-        check('strategy-one', first, 50)
-        check('strategy-two', second, 50)
-    if not args.timber_only and not args.strategy_only and not args.maps_only and not args.rooms_only and not args.combat_only and not args.civilizations_only and not args.probe_match:
+        # Buying, building and Meet first, then the squad pad, then the Scouts.
+        env = {**env, 'AOEM_PROBE_DIR': str(output)}
+        (output / 'deck-done').unlink(missing_ok=True)
+        for name in ('scout',) if args.scouts_only else ('deck', 'pad', 'scout'):
+            first = launch(f'{name}-one', f'probe_online_{name}', env=env)
+            second = launch(f'{name}-two', f'probe_online_{name}', env=env)
+            check(f'{name}-one', first, 330)
+            check(f'{name}-two', second, 330)
+    if not args.timber_only and not args.deck_only and not args.scouts_only and not args.maps_only and not args.rooms_only and not args.combat_only and not args.civilizations_only and not args.probe_match:
         gate = launch('protocol-gate', 'test_online_protocol_gate', env=env)
         check('protocol-gate', gate, 20)
         unavailable = launch('connection-failure', 'test_online_connection_failure', env=env)
@@ -263,10 +264,9 @@ try:
         second = launch('client-two', 'test_online_client', env=env)
         check('client-one', first, 100)
         check('client-two', second, 100)
-    if args.combat or args.stand_ground_combat or args.combat_only:
-        combat_args = ('--', '--stand-ground') if args.stand_ground_combat else ()
-        first = launch('combat-one', 'test_online_combat', extra=combat_args, env=env)
-        second = launch('combat-two', 'test_online_combat', extra=combat_args, env=env)
+    if args.combat or args.combat_only:
+        first = launch('combat-one', 'test_online_combat', env=env)
+        second = launch('combat-two', 'test_online_combat', env=env)
         check('combat-one', first, args.combat_wall_timeout)
         check('combat-two', second, args.combat_wall_timeout)
     if server and 'ERROR:' in read_log(output / 'server.log'):

@@ -140,6 +140,12 @@ func _run() -> void:
 	siege.call("command_attack_move", destination)
 	siege.set("_auto_attack_timer", 0.0)
 	siege.call("_try_auto_attack")
+	_expect(siege.get("attack_building_target") == null and siege.get("move_target") == destination, "a person's siege marches past a building beside its way")
+	# The computer's takes what it passes.
+	var seats: Array = load("res://scripts/units/battle_sense.gd").computer_seats
+	seats.append(0)
+	siege.set("_auto_attack_timer", 0.0)
+	siege.call("_try_auto_attack")
 	_expect(siege.get("attack_building_target") == target and bool(siege.get("attack_move")), "attack-move acquires building and preserves travel intent")
 	_expect(siege.get("move_target") == destination, "automatic acquisition preserves attack-move destination")
 	spotter.global_position = home_position
@@ -147,6 +153,7 @@ func _run() -> void:
 	siege.call("_process", 0.05)
 	_expect(siege.get("attack_building_target") == null, "existing siege target is dropped immediately after losing live sight")
 	_expect(bool(siege.get("attack_move")) and siege.get("move_target") == destination, "sight loss resumes the original attack-move order")
+	seats.erase(0)
 	print("Paid siege: Workshop labor28s; production25s/150W100G/3pop; live Scout40F10G; target HP %s -> %s" % [hp_before, target.get("hp")])
 	_finish()
 

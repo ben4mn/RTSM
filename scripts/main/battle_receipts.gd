@@ -154,5 +154,5 @@ static func get_counter_lesson(summary: Dictionary, own_civilization: int, enemy
 	}
 
 
-static func _plural_unit_name(unit_type: int, civilization: int) -> String:
-	return UnitData.plural_name(str(CivilizationData.get_unit_stats(UnitData.UNITS[unit_type], unit_type, civilization)["name"]))
+static func _plural_unit_name(unit_type: int, _civilization: int) -> String:
+	return UnitData.plural_name(UnitData.get_unit_name(unit_type))

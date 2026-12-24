@@ -182,7 +182,7 @@ func _drive(units: Array[UnitBase], maximum_seconds: float) -> Dictionary:
 			var before: Vector2 = unit.position
 			var was_walkable: bool = map.is_tile_walkable(map.world_to_tile(before))
 			unit._process(delta)
-			_expect(unit.position.distance_to(before) <= unit.speed * delta + 0.01, "assembly motion respects normal speed")
+			_expect(unit.position.distance_to(before) <= Marching.speed_of(unit) * delta + 0.01, "assembly motion respects march speed")
 			if was_walkable:
 				for sample: int in range(9): _expect(map.is_tile_walkable(map.world_to_tile(before.lerp(unit.position, float(sample) / 8.0))), "assembly motion never crosses solid terrain")
 			moving = moving or unit.current_state == UnitBase.State.MOVING

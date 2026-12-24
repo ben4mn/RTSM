@@ -5,10 +5,12 @@ extends Node
 
 signal game_state_changed(new_state: int)
 signal age_advanced(player_id: int, new_age: int)
+## After `age_advanced`, for an age that comes with a plan (Plans.of). An online
+## client hears it for both sides too, but not for what a rejoined page finds.
+signal plan_reached(player_id: int, plan: String)
 signal player_defeated(player_id: int)
 signal game_over(winner_id: int)
 signal research_completed(player_id: int, research_id: String)
-signal preferences_changed()
 
 # --- Round 2 contract signals (docs/round2_contracts.md) ---
 # Presentation (VFX/audio/HUD) consumes only these plus `age_advanced` and
@@ -24,9 +26,6 @@ signal research_cancelled(player_id: int, building: Node2D, research_id: String)
 signal age_advance_started(player_id: int, target_age: int, duration: float)
 @warning_ignore("unused_signal")
 signal age_advance_cancelled(player_id: int)
-## Town bell rung (`active` true) or all-clear (`active` false) at one Town Center.
-@warning_ignore("unused_signal")
-signal town_bell_changed(player_id: int, town_center: Node2D, active: bool)
 ## A stray wildlife node (sheep) now belongs to `player_id`.
 @warning_ignore("unused_signal")
 signal wildlife_claimed(player_id: int, node: Node2D)
@@ -45,18 +44,14 @@ enum GameState {
 	GAME_OVER
 }
 
-enum WinCondition {
-	LANDMARK_DESTRUCTION,
-	WONDER_VICTORY,
-	SURRENDER
-}
 
-const MAX_PLAYERS: int = 2
 const MAX_AGE: int = SkirmishData.MAX_AGE
 const AGE_NAMES: Array[String] = SkirmishData.AGE_NAMES
 const PREFERENCES_PATH: String = "user://preferences.cfg"
 const MIN_SCREEN_TOUCH_SIZE := 44.0
 const AUTHORED_TOUCH_SIZE := 48.0
+## Whoever last played with older controls gets the guided start once more.
+const GUIDE_VERSION := 1
 
 var current_state: GameState = GameState.MENU
 var players: Dictionary = {}  # player_id -> PlayerData dict
@@ -74,6 +69,10 @@ var selected_opponent_civilization: int = CivilizationData.Civilization.CROWNLAN
 var _match_mode: int = SkirmishData.MatchMode.STANDARD
 var _match_civilizations: Array[int] = []
 var guided_opening_enabled: bool = true
+## FirstLessons still to be told; filled when the guided start is finished.
+var lessons_left: Array[String] = []
+## How often the line may still tell that a held Train closes by itself.
+var hold_hints_left: int = 2
 var audio_enabled: bool = true
 var master_volume: float = 0.8
 var sfx_volume: float = 0.75
@@ -85,10 +84,13 @@ var music_muted: bool = false
 var zoom_sensitivity_scale: float = 1.0
 var reduced_motion: bool = false
 var reduced_flashes: bool = false
-var clearer_player_markers: bool = true
+## Small marks under everybody's feet, for people who cannot tell the colors.
+var clearer_player_markers: bool = false
 var camera_speed_scale: float = 1.0
 var ui_scale: float = 1.0
 var _display_window_size: Vector2i = Vector2i.ZERO
+const TOUCH_CANCEL := preload("res://scripts/managers/touch_cancel.gd")
+var _touch_cancel: RefCounted  # null outside the browser
 var hold_shortcuts_enabled: bool = true
 ## L2: short taps of vibration on key confirmations, where the browser allows.
 var haptics_enabled: bool = true
@@ -131,6 +133,9 @@ func _ready() -> void:
 	_load_preferences()
 	get_window().size_changed.connect(_on_display_window_resized)
 	_apply_display_preferences()
+	_touch_cancel = TOUCH_CANCEL.for_browser()
+	if _touch_cancel != null:
+		_touch_cancel.watch(get_window())
 	var seed_override: String = OS.get_environment("AOEM_MAP_SEED").strip_edges()
 	if seed_override.is_valid_int():
 		selected_map_seed = int(seed_override)
@@ -159,6 +164,11 @@ func _load_preferences() -> void:
 	selected_population_limit = SkirmishData.restore_population_limit(saved_population_limit, population_preference_version)
 	population_limit_migrated = saved_population_limit != selected_population_limit and saved_population_limit == 30
 	guided_opening_enabled = bool(config.get_value("onboarding", "guided_opening", guided_opening_enabled))
+	lessons_left.assign(config.get_value("onboarding", "lessons_left", []))
+	if int(config.get_value("onboarding", "guide_version", 0)) < GUIDE_VERSION:
+		guided_opening_enabled = true
+		lessons_left.clear()
+	hold_hints_left = int(config.get_value("onboarding", "hold_hints_left", hold_hints_left))
 	audio_enabled = bool(config.get_value("accessibility", "audio_enabled", audio_enabled))
 	camera_speed_scale = clampf(float(config.get_value("controls", "camera_speed_scale", camera_speed_scale)), 0.75, 1.25)
 	hold_shortcuts_enabled = bool(config.get_value("controls", "hold_shortcuts_enabled", hold_shortcuts_enabled))
@@ -176,7 +186,8 @@ func _load_preferences() -> void:
 	zoom_sensitivity_scale = clampf(float(config.get_value("controls", "zoom_sensitivity_scale", zoom_sensitivity_scale)), 0.75, 1.25)
 	reduced_motion = bool(config.get_value("accessibility", "reduced_motion", reduced_motion))
 	reduced_flashes = bool(config.get_value("accessibility", "reduced_flashes", reduced_flashes))
-	clearer_player_markers = bool(config.get_value("accessibility", "clearer_player_markers", clearer_player_markers))
+	# A new key: the old one was saved as on for everybody.
+	clearer_player_markers = bool(config.get_value("accessibility", "side_marks", clearer_player_markers))
 	_apply_display_preferences()
 
 
@@ -192,6 +203,9 @@ func save_preferences() -> bool:
 	config.set_value("skirmish", "population_limit", SkirmishData.normalize_population_limit(selected_population_limit))
 	config.set_value("skirmish", "population_preference_version", SkirmishData.POPULATION_PREFERENCE_VERSION)
 	config.set_value("onboarding", "guided_opening", guided_opening_enabled)
+	config.set_value("onboarding", "guide_version", GUIDE_VERSION)
+	config.set_value("onboarding", "lessons_left", lessons_left)
+	config.set_value("onboarding", "hold_hints_left", hold_hints_left)
 	config.set_value("accessibility", "audio_enabled", audio_enabled)
 	config.set_value("controls", "camera_speed_scale", camera_speed_scale)
 	config.set_value("controls", "hold_shortcuts_enabled", hold_shortcuts_enabled)
@@ -207,7 +221,7 @@ func save_preferences() -> bool:
 	config.set_value("controls", "zoom_sensitivity_scale", zoom_sensitivity_scale)
 	config.set_value("accessibility", "reduced_motion", reduced_motion)
 	config.set_value("accessibility", "reduced_flashes", reduced_flashes)
-	config.set_value("accessibility", "clearer_player_markers", clearer_player_markers)
+	config.set_value("accessibility", "side_marks", clearer_player_markers)
 	return config.save(PREFERENCES_PATH) == OK
 
 
@@ -216,7 +230,6 @@ func apply_preferences() -> void:
 	var audio_manager: Node = get_node_or_null("/root/AudioManager")
 	if audio_manager != null and audio_manager.has_method("apply_preferences"):
 		audio_manager.apply_preferences()
-	preferences_changed.emit()
 
 
 func reset_preferences() -> void:
@@ -236,8 +249,10 @@ func reset_preferences() -> void:
 	haptics_enabled = true
 	reduced_motion = false
 	reduced_flashes = false
-	clearer_player_markers = true
+	clearer_player_markers = false
 	guided_opening_enabled = true
+	lessons_left.clear()
+	hold_hints_left = 2
 	selected_difficulty = 0
 	selected_rival = 0
 	selected_match_mode = SkirmishData.MatchMode.STANDARD
@@ -389,7 +404,7 @@ func set_state(new_state: GameState) -> void:
 	get_tree().paused = new_state == GameState.PAUSED and not _is_online_client()
 
 
-func advance_age(player_id: int) -> bool:
+func advance_age(player_id: int, plan: String = TechData.DEFAULT_PLAN) -> bool:
 	## Completion primitive; normal player requests use the paid transaction.
 	if current_state != GameState.PLAYING or not players.has(player_id):
 		return false
@@ -401,8 +416,20 @@ func advance_age(player_id: int) -> bool:
 		return false
 
 	player["age"] += 1
+	var planned: bool = player["age"] == TechData.PLAN_AGE
+	if planned:
+		_apply_research(player_id, TechData.PLAN_PREFIX + plan)
 	age_advanced.emit(player_id, player["age"])
+	if planned:
+		plan_reached.emit(player_id, plan)
 	return true
+
+
+func pays_half_for_town(player_id: int) -> bool:
+	## Settlers: the second Town Center, once, beside one that stands.
+	if not has_research(player_id, "plan_settlers") or get_modifier(player_id, TechData.SECOND_TOWN_KEY) > 0.0:
+		return false
+	return get_player_buildings(player_id).filter(func(building: Node2D) -> bool: return building.building_type == BuildingData.BuildingType.TOWN_CENTER).size() == 1
 
 
 func try_advance_age(player_id: int) -> bool:
@@ -447,14 +474,15 @@ func get_age_name(age: int) -> String:
 	return "Unknown Age"
 
 
-func add_population(player_id: int, amount: int) -> bool:
+## `beyond`: a gift comes even when every home is full.
+func add_population(player_id: int, amount: int, beyond: bool = false) -> bool:
 	if not players.has(player_id):
 		return false
 	if amount < 0:
 		return false
 	var player: Dictionary = players[player_id]
 	var committed: int = int(player.get("population", 0)) + int(player.get("population_reserved", 0))
-	if committed + amount > int(player.get("population_cap", 0)):
+	if not beyond and committed + amount > int(player.get("population_cap", 0)):
 		return false
 	player["population"] = int(player.get("population", 0)) + amount
 	return true
@@ -626,14 +654,6 @@ func defeat_player(player_id: int) -> void:
 		game_over.emit(alive_players[0])
 
 
-func check_landmark_victory(player_id: int) -> void:
-	## Call when a landmark is destroyed. Checks if the player has lost all landmarks.
-	if not players.has(player_id):
-		return
-	if players[player_id]["landmarks_alive"] <= 0:
-		defeat_player(player_id)
-
-
 func get_formatted_time() -> String:
 	@warning_ignore("integer_division")
 	var minutes: int = int(game_time) / 60
@@ -725,16 +745,8 @@ func apply_gather_upgrade(player_id: int, amount: float) -> void:
 	add_modifier(player_id, "gather_all", amount)
 
 
-func get_gather_bonus(player_id: int) -> float:
-	return get_modifier(player_id, "gather_all")
-
-
 func apply_villager_hp_upgrade(player_id: int, amount: int) -> void:
 	add_modifier(player_id, "villager_hp", float(amount))
-
-
-func get_villager_hp_bonus(player_id: int) -> int:
-	return int(get_modifier(player_id, "villager_hp"))
 
 
 func has_research(player_id: int, research_id: String) -> bool:
@@ -800,7 +812,7 @@ func count_active_buildings(player_id: int, building_types: Array) -> int:
 
 func find_researching_building(player_id: int, research_id: String) -> Node2D:
 	for building: Node2D in get_player_buildings(player_id):
-		if str(building.get("research_id")) == research_id:
+		if TechData.is_same_research(str(building.get("research_id")), research_id):
 			return building
 	return null
 
@@ -818,7 +830,7 @@ func get_research_definition(player_id: int, research_id: String) -> Dictionary:
 	if cost.is_empty():
 		return {}
 	return {
-		"id": research_id, "name": get_age_name(target_age), "short": get_age_name(target_age).trim_suffix(" Age"),
+		"id": research_id, "name": get_age_name(target_age), "short": get_age_name(target_age),
 		"desc": "Advance to the next age",
 		"cost": cost, "time": float(TechData.AGE_UP_TIMES.get(target_age, 0.0)),
 		"building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": target_age - 1,
@@ -860,6 +872,8 @@ func _get_research_requirement_failure_reason(player_id: int, building: Node2D, 
 	var definition: Dictionary = get_research_definition(player_id, research_id)
 	if definition.is_empty():
 		return "max_age" if TechData.is_age_research(research_id) and get_player_age(player_id) >= MAX_AGE else "unknown_research"
+	if not definition.has("building_type"):
+		return "unknown_research"  # A plan comes with its age.
 	if int(building.get("building_type")) != int(definition["building_type"]):
 		return "wrong_building"
 	if definition.has("target_age"):
@@ -871,6 +885,8 @@ func _get_research_requirement_failure_reason(player_id: int, building: Node2D, 
 	else:
 		if has_research(player_id, research_id):
 			return "already_researched"
+		if not TechData.is_for_sale(research_id):
+			return "unknown_research"
 		if get_player_age(player_id) < int(definition["age_required"]):
 			return "age_required"
 		var required: String = str(definition.get("requires", ""))
@@ -976,7 +992,8 @@ func complete_building_research(building: Node2D) -> void:
 	building.call("clear_research")
 	if TechData.is_age_research(research_id):
 		if get_player_age(player_id) == TechData.age_research_target(research_id) - 1:
-			advance_age(player_id)
+			var plan: String = TechData.age_research_plan(research_id)
+			advance_age(player_id, plan if plan != "" else TechData.DEFAULT_PLAN)
 		return
 	_finish_research(player_id, research_id)
 
@@ -984,18 +1001,21 @@ func complete_building_research(building: Node2D) -> void:
 func _finish_research(player_id: int, research_id: String) -> void:
 	if has_research(player_id, research_id):
 		return
-	var definition: Dictionary = TechData.get_research_definition(research_id)
-	complete_research(player_id, research_id)
-	var effects: Dictionary = definition.get("effects", {})
-	for key: String in effects:
-		add_modifier(player_id, key, float(effects[key]))
-	var tier: Dictionary = definition.get("tier", {})
+	_apply_research(player_id, research_id)
+	var tier: Dictionary = TechData.get_research_definition(research_id).get("tier", {})
 	if not tier.is_empty():
 		set_modifier(player_id, UnitData.tier_modifier_key(int(tier["unit_type"])), float(tier["tier"]))
 	# Listeners (main) bring living units and buildings up to the registry.
 	research_completed.emit(player_id, research_id)
 	if not tier.is_empty():
 		unit_tier_changed.emit(player_id, int(tier["unit_type"]), int(tier["tier"]))
+
+
+func _apply_research(player_id: int, research_id: String) -> void:
+	complete_research(player_id, research_id)
+	var effects: Dictionary = TechData.get_research_definition(research_id).get("effects", {})
+	for key: String in effects:
+		add_modifier(player_id, key, float(effects[key]))
 
 
 func try_research(player_id: int, building: Node2D, research_id: String) -> bool:
@@ -1067,23 +1087,17 @@ func describe_age_up_failure(player_id: int) -> String:
 	return describe_research_failure(player_id, TechData.age_research_id(get_player_age(player_id) + 1), get_age_up_failure_reason(player_id))
 
 
-func try_start_age_up(player_id: int) -> bool:
-	## Shared human/AI/online request: pay and start the timed age-up.
+func try_start_age_up(player_id: int, plan: String = "") -> bool:
+	## Shared human/AI/online request: pay and start the timed age-up. A plan the
+	## next age does not offer is refused.
 	if not get_age_up_failure_reason(player_id).is_empty():
 		return false
-	return try_start_research(player_id, get_age_up_town_center(player_id), TechData.age_research_id(get_player_age(player_id) + 1))
+	return try_start_research(player_id, get_age_up_town_center(player_id), TechData.age_research_id(get_player_age(player_id) + 1, plan))
 
 
 func cancel_age_up(player_id: int) -> bool:
 	var state: Dictionary = get_age_up_state(player_id)
 	return not state.is_empty() and cancel_research(player_id, state["building"])
-
-
-func toggle_pause() -> void:
-	if current_state == GameState.PLAYING:
-		set_paused(true)
-	elif current_state == GameState.PAUSED:
-		set_paused(false)
 
 
 func set_paused(paused: bool) -> void:

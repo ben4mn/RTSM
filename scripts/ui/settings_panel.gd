@@ -61,7 +61,7 @@ func _ready() -> void:
 	var heading := Label.new()
 	heading.name = "SettingsTitle"
 	heading.text = "Settings"
-	heading.accessibility_name = "Settings and field guide"
+	heading.accessibility_name = "Settings and Guide"
 	column.add_child(THEME.make_header_bar(heading))
 	heading.add_theme_font_size_override("font_size", THEME.TITLE_SIZE_COMPACT)
 	var tabs := HBoxContainer.new()
@@ -176,7 +176,7 @@ func _show_section(index: int) -> void:
 		1: _build_controls()
 		2: _build_display()
 		3: _build_guide()
-	_status.text = "Tap an icon to learn" if index == 3 else "Changes save automatically"
+	_status.text = "Tap a line to read it" if index == 3 else "Changes save automatically"
 	var reset: Button = find_child("ResetDefaultsButton", true, false) as Button
 	if reset != null:
 		reset.visible = index != 3
@@ -189,7 +189,6 @@ func _show_section(index: int) -> void:
 
 
 func _build_guide() -> void:
-	_note("Tap any icon to learn its action. Tap again to fold it away.")
 	for entry: Array in preload("res://scripts/ui/field_guide.gd").entries():
 		var column := VBoxContainer.new()
 		column.name = "Guide_" + str(entry[0])
@@ -238,19 +237,19 @@ func _build_audio() -> void:
 
 
 func _build_controls() -> void:
-	_note("Tap ground: move · Hold: add waypoint\nHold, pull down: attack-move · Hold, drag: select box\nHold a building, drag: rally · Drag: pan · Pinch: zoom\nBuilding: tap Build to place · drag the ghost to move it")
-	_choice("Pan sensitivity", "camera_speed_scale", ["Relaxed", "Standard", "Fast"], SENSITIVITY_VALUES)
-	_choice("Zoom sensitivity", "zoom_sensitivity_scale", ["Relaxed", "Standard", "Fast"], SENSITIVITY_VALUES)
-	_toggle("Optional hold shortcuts", "hold_shortcuts_enabled")
-	_toggle("Vibration on taps", "haptics_enabled")
+	_choice("Map speed", "camera_speed_scale", ["Relaxed", "Standard", "Fast"], SENSITIVITY_VALUES)
+	_choice("Zoom speed", "zoom_sensitivity_scale", ["Relaxed", "Standard", "Fast"], SENSITIVITY_VALUES)
+	_toggle("Hold buttons", "hold_shortcuts_enabled")
+	_note("Hold a soldier to train more. Hold Train, Build or Age up and the bar closes when you let go. Switched off, everything works with taps.")
+	_toggle("Vibration", "haptics_enabled")
 
 
 
 func _build_display() -> void:
-	_choice("Interface size", "ui_scale", ["Standard", "Large", "Extra Large"], SCALE_VALUES)
+	_choice("Text and button size", "ui_scale", ["Standard", "Large", "Extra Large"], SCALE_VALUES)
 	_toggle("Reduced motion", "reduced_motion")
 	_toggle("Reduced flashes", "reduced_flashes")
-	_toggle("Clear player markers", "clearer_player_markers")
+	_toggle("Marks under feet", "clearer_player_markers")
 
 
 func _row(label_text: String) -> HBoxContainer:
@@ -371,7 +370,7 @@ func _save() -> void:
 
 func _reset_application_preferences() -> void:
 	# Reset application preferences without changing the draft game being created.
-	var match_keys: Array[String] = ["selected_difficulty", "selected_rival", "selected_population_limit", "selected_map_seed", "selected_map_archetype", "selected_match_mode", "guided_opening_enabled"]
+	var match_keys: Array[String] = ["selected_difficulty", "selected_rival", "selected_population_limit", "selected_map_seed", "selected_map_archetype", "selected_match_mode", "guided_opening_enabled", "lessons_left"]
 	var draft: Dictionary = {}
 	for key: String in match_keys:
 		draft[key] = GameManager.get(key)

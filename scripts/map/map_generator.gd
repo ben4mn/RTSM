@@ -248,7 +248,8 @@ func _place_spawn_positions() -> void:
 ## Preserve each worker's assigned resource approach under the map reflection.
 ## Resolve orientation from the actual spawn so swapped-start probes stay fair.
 func get_starting_villager_offsets(player_id: int) -> Array[Vector2i]:
-	var offsets: Array[Vector2i] = [Vector2i(1, 2), Vector2i(-1, 2), Vector2i(0, 3), Vector2i(2, 1), Vector2i(3, 0)]
+	var offsets: Array[Vector2i] = [Vector2i(1, 2), Vector2i(-1, 2), Vector2i(0, 3), Vector2i(2, 1), Vector2i(3, 0),
+		Vector2i(4, 2), Vector2i(4, 3), Vector2i(3, 4)]  # on the side of the home woods
 	if player_id < 0 or player_id >= spawn_positions.size():
 		return offsets
 	var spawn: Vector2i = spawn_positions[player_id]
@@ -568,6 +569,7 @@ func _budget_natural_stock() -> void:
 	_resource_amounts.clear()
 	var remaining_wood: int = int(SkirmishData.NATURAL_RESOURCE_BUDGETS.wood)
 	var remaining_food: int = int(SkirmishData.NATURAL_RESOURCE_BUDGETS.food)
+	var remaining_gold: int = int(SkirmishData.NATURAL_RESOURCE_BUDGETS.gold)
 	var outer_wood: Array[Vector2i] = []
 	var food: Array[Vector2i] = []
 	var gold: Array[Vector2i] = []
@@ -576,7 +578,7 @@ func _budget_natural_stock() -> void:
 			var tile := Vector2i(x, y)
 			match get_tile(tile):
 				MapData.TileType.FOREST:
-					var amount: int = 75 if _is_near_spawn(tile, 12) else (55 if _is_in_expansion_clearance(tile) else 0)
+					var amount: int = SkirmishData.HOME_TREE_WOOD if _is_near_spawn(tile, 12) else (SkirmishData.POCKET_TREE_WOOD if _is_in_expansion_clearance(tile) else 0)
 					if amount > 0:
 						_resource_amounts[tile] = amount
 						remaining_wood -= amount
@@ -587,10 +589,14 @@ func _budget_natural_stock() -> void:
 						_resource_amounts[tile] = SkirmishData.OPENING_BERRY_STOCK
 						remaining_food -= SkirmishData.OPENING_BERRY_STOCK
 					else: food.append(tile)
-				MapData.TileType.GOLD_MINE: gold.append(tile)
+				MapData.TileType.GOLD_MINE:
+					if _is_near_spawn(tile, 12):
+						_resource_amounts[tile] = SkirmishData.HOME_MINE_GOLD
+						remaining_gold -= SkirmishData.HOME_MINE_GOLD
+					else: gold.append(tile)
 	_distribute_symmetric_stock(outer_wood, remaining_wood)
 	_distribute_symmetric_stock(food, remaining_food)
-	_distribute_symmetric_stock(gold, int(SkirmishData.NATURAL_RESOURCE_BUDGETS.gold))
+	_distribute_symmetric_stock(gold, remaining_gold)
 
 
 func _distribute_symmetric_stock(tiles: Array[Vector2i], budget: int) -> void:

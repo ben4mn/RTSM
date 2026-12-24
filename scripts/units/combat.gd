@@ -10,11 +10,6 @@ extends RefCounted
 ## - Buildings currently have no armor. Towers use their data-defined attack,
 ##   do not inherit unit weapon upgrades, and subtract a unit's effective armor.
 
-# Counter bonus table: attacker_type -> target_type -> bonus multiplier
-# Warriors +100% vs Horsemen
-# Archers +100% vs Warriors
-# Horsemen +50% vs Archers
-# Siege x3 vs Buildings (handled via bonus_vs_buildings stat)
 const COUNTER_BONUSES: Dictionary = UnitData.COUNTER_BONUSES
 
 
@@ -50,6 +45,8 @@ class RangedProjectile extends Node2D:
 	var flight_seconds: float = 0.2
 	var finished: bool = false
 	var stone: bool = false
+	## What this shot still promises on the target's `_pledged_damage`.
+	var pledged: float = 0.0
 	var _heading: Vector2 = Vector2.RIGHT
 	# Presentation only: the node travels the straight sight line (fog checks
 	# use it); the drawn shaft rides a visible arc above that line.
@@ -92,6 +89,7 @@ class RangedProjectile extends Node2D:
 		queue_redraw()
 		if phase >= 1.0:
 			finished = true
+			defender.pledge_damage(-pledged)
 			var attacker: UnitBase = attacker_ref.get_ref() as UnitBase
 			if visible:
 				BattleFX.arrow_arrived(defender, _heading, stone)
@@ -126,24 +124,6 @@ static func get_effective_attack(unit: UnitBase) -> float:
 	return result
 
 
-static func get_effective_unit_type_stats(unit_type: int, player_id: int) -> Dictionary:
-	## Preview the HP, attack and armor a newly recruited unit will receive.
-	## Base data stays immutable; age unlocks do not scale these values.
-	var stats: Dictionary = UnitData.get_unit_stats(unit_type, player_id)
-	if stats.is_empty():
-		return stats
-	var scene_tree: SceneTree = Engine.get_main_loop() as SceneTree
-	var gm: Node = scene_tree.root.get_node_or_null("GameManager") if scene_tree != null else null
-	if gm == null:
-		return stats
-	if float(stats.get("damage", 0.0)) > 0.0:
-		stats["damage"] = float(stats["damage"]) + float(gm.get_attack_bonus(player_id))
-	stats["armor"] = float(stats.get("armor", 0.0)) + float(gm.get_armor_bonus(player_id))
-	if unit_type == UnitData.UnitType.VILLAGER:
-		stats["hp"] = int(stats["hp"]) + int(gm.get_villager_hp_bonus(player_id))
-	return stats
-
-
 static func get_effective_armor(unit: UnitBase) -> float:
 	var result: float = unit.armor
 	var gm: Node = unit.get_node_or_null("/root/GameManager")
@@ -158,11 +138,6 @@ static func calculate_unit_damage(attacker: UnitBase, defender: UnitBase) -> flo
 		1.0,
 		get_effective_attack(attacker) * counter_multiplier - get_effective_armor(defender)
 	)
-
-
-static func calculate_damage(attacker: UnitBase, defender: UnitBase) -> float:
-	## Compatibility alias for callers that predate the explicit target name.
-	return calculate_unit_damage(attacker, defender)
 
 
 static func get_building_damage_multiplier(attacker: UnitBase) -> float:
@@ -197,8 +172,8 @@ static func queue_melee_attack(attacker: UnitBase, defender: UnitBase) -> void:
 	hit.defender_ref = weakref(defender)
 	hit.final_damage = calculate_unit_damage(attacker, defender)
 	hit.counter_bonus = get_counter_bonus(attacker.unit_type, defender.unit_type)
-	# Round 2 C: a rested Chevalier's Charge rides on this blow.
-	var ability_bonus: float = UnitAbilities.melee_bonus_damage(attacker)
+	# A charging Chevalier's first blow is a heavy one, except on a Warrior.
+	var ability_bonus: float = UnitAbilities.melee_bonus_damage(attacker, defender)
 	hit.final_damage += ability_bonus
 	hit.charged = ability_bonus > 0.0
 	attacker.get_parent().add_child(hit)
@@ -213,6 +188,8 @@ static func launch_ranged_attack(attacker: UnitBase, defender: UnitBase) -> void
 	if visibility_map != null:
 		projectile.visibility_map_ref = weakref(visibility_map)
 	projectile.final_damage = calculate_unit_damage(attacker, defender)
+	projectile.pledged = projectile.final_damage
+	defender.pledge_damage(projectile.pledged)
 	projectile.counter_bonus = get_counter_bonus(attacker.unit_type, defender.unit_type)
 	projectile.start_position = attacker.get_projectile_origin(defender.global_position)
 	projectile.stone = attacker.unit_type == UnitData.UnitType.SIEGE
@@ -234,23 +211,18 @@ static func resolve_unit_hit(attacker: UnitBase, defender: UnitBase, final_damag
 		defender.present_recoil((defender.global_position - attacker.global_position).normalized())
 	defender.take_damage(final_damage)
 	if is_instance_valid(attacker):
+		if was_alive and defender.hp <= 0.0:
+			attacker.kills += 1
 		attacker.attack_landed.emit(attacker, defender, maxf(0.0, previous_hp - maxf(0.0, defender.hp)), counter_bonus)
 
 	# A unit may have entered a shelter since release. It stays alive off-tree.
 	var tree: SceneTree = defender.get_tree() if defender.is_inside_tree() else null
 	if BattleFX.get_fx() != null:
-		# Weapon-class impact, flinch direction and the counter-bonus figure.
 		if defender.visible:
-			BattleFX.unit_struck(attacker, defender, counter_bonus)
+			BattleFX.unit_struck(attacker, defender)
 	elif tree and tree.current_scene and defender.visible:
 		VFX.hit_burst(tree, defender.global_position + Vector2(0.0, -14.0))
-		# Show counter bonus text when type advantage applies
-		if counter_bonus > 1.0 and (defender.is_selected or (is_instance_valid(attacker) and attacker.is_selected)):
-			VFX.counter_bonus_float(tree, defender.global_position, "×%.1f" % counter_bonus)
 
-	# Track kill
-	if is_instance_valid(attacker) and was_alive and defender.hp <= 0.0:
-		attacker.kills += 1
 	# Round 2 C: Charge impact and Pillage payout.
 	UnitAbilities.on_unit_hit(attacker, defender, charged, was_alive and defender.hp <= 0.0)
 
@@ -265,8 +237,12 @@ static func resolve_unit_hit(attacker: UnitBase, defender: UnitBase, final_damag
 
 
 static func deal_damage_to_building(attacker: UnitBase, defender: BuildingBase) -> void:
-	# Round 2 C: a spent Charge adds damage; an Outrider's hit pillages gold.
-	defender.take_damage(calculate_building_damage(attacker) + UnitAbilities.on_building_hit(attacker, defender))
+	var stood: bool = defender.state == BuildingBase.State.ACTIVE
+	# A falling town gives way faster than a raid does: one of the two counts.
+	defender.take_damage(roundi(calculate_building_damage(attacker) * maxf(RaidLoot.blow(attacker, defender), FallingTown.blow(defender))))
+	if stood:
+		RaidLoot.building_struck(attacker, defender)
+	UnitAbilities.on_building_hit(attacker, defender)  # An Outrider's hit pillages gold.
 
 
 static func deal_tower_damage(attacker: BuildingBase, defender: UnitBase) -> void:

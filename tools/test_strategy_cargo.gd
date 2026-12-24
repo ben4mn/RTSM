@@ -1,5 +1,5 @@
 extends "res://tools/test_paid_worker_recovery.gd"
-## Overview reallocation must preserve naturally harvested cargo and skip safety
+## Moving a worker by job must preserve naturally harvested cargo and skip safety
 ## recovery. Uses real visibility, navigation, resource nodes and TC drop-off.
 
 func _run() -> void:
@@ -18,7 +18,7 @@ func _run() -> void:
 	var controller: Node = _main.get_node("StrategyController")
 	var gold: Node2D = _map.get_nearest_reachable_resource_node("gold", worker.global_position, 0)
 	_expect(gold != null, "visible gold destination is required")
-	controller.call("_allocate_worker", "wood", "gold")
+	controller.try_allocate_worker(0, "wood", "gold")
 	_expect(worker.carried_amount == cargo and worker.get_carried_resources() == {"wood": cargo} and worker.get_economy_task() == "gold", "overview must immediately retask while preserving original cargo accounting")
 	await _until(func() -> bool: return int(_deposits.wood) == cargo, 80.0)
 	_expect(ResourceManager.get_resource(0, "wood") == bank + cargo and stock - wood.remaining == cargo, "old resource bank must receive exactly its natural harvest")
@@ -27,7 +27,7 @@ func _run() -> void:
 	var recovering: Villager = _workers[1]
 	recovering.take_damage(1.0)
 	_expect(recovering.is_auto_recovering(), "recovery fixture did not enter protection")
-	controller.call("_allocate_worker", "idle", "food")
+	controller.try_allocate_worker(0, "idle", "food")
 	_expect(recovering.is_auto_recovering(), "overview stole a recovering worker")
 	var assigned: int = 0
 	for candidate: Villager in [_workers[2], _workers[3]]:

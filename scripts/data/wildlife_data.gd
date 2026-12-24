@@ -11,7 +11,7 @@ const BOAR: String = "boar"
 const KINDS: Array[String] = [SHEEP, DEER, BOAR]
 
 const NAMES: Dictionary = {SHEEP: "Sheep", DEER: "Deer", BOAR: "Wild Boar"}
-const FOOD: Dictionary = {SHEEP: 100, DEER: 140, BOAR: 340}
+const FOOD: Dictionary = {SHEEP: 120, DEER: 165, BOAR: 400}
 ## Villagers work wildlife this much faster than berries or farms.
 const GATHER_MULTIPLIER: float = 1.3
 
@@ -57,13 +57,13 @@ const FOLLOW_PICKUP_RADIUS_TILES: float = 3.0
 const CARCASS_DECAY_PER_SECOND: float = 0.25
 
 # --- Boar ---------------------------------------------------------------------
-# Round 2 E scale: a villager has 25 HP (35 with Loom), speed 60 and one gather
-# tick every 0.75 s on food. HP, bite, strike and arrow were halved together
+# Round 2 E scale: a villager has 25 HP (35 from the second age), speed 60 and one gather
+# tick every 0.8 s on food. HP, bite, strike and arrow were halved together
 # from the first wildlife pass, so the outcomes below are unchanged:
 #   - a lone villager who stands and fights dies (about 10 s) long before the
 #     boar does (about 22 s);
 #   - three villagers win with the bitten one nearly dead, four win cleanly;
-#   - a 12-tile lure costs two to four bites, about 60% of an un-Loomed
+#   - a 12-tile lure costs two to four bites, about 60% of a first-age
 #     villager (a running villager is bitten far less often than a standing
 #     one, see BOAR_BITE_RECOIL_SECONDS);
 #   - near a Town Center or tower the boar falls in about 4 s on its own.

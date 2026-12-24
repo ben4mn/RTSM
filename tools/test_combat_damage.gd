@@ -46,10 +46,10 @@ func _test_counter_multiplier_precedes_armor() -> void:
 	_reset_upgrades()
 	var attacker := _make_unit(UnitData.UnitType.ARCHER, 0)
 	var defender := _make_unit(UnitData.UnitType.INFANTRY, 1)
-	_expect_float(Combat.calculate_unit_damage(attacker, defender), 12.0, "Archer counter is 7 * 2.0 - 2 = 12")
+	_expect_float(Combat.calculate_unit_damage(attacker, defender), 10.5, "Archer counter is 10 * 1.25 - 2 = 10.5")
 	var hp_before: float = defender.hp
 	Combat.deal_damage(attacker, defender)
-	_expect_float(hp_before - defender.hp, 12.0, "Archer counter removes exactly 12 HP")
+	_expect_float(hp_before - defender.hp, 10.5, "Archer counter removes exactly 10.5 HP")
 	_free_nodes([attacker, defender])
 
 

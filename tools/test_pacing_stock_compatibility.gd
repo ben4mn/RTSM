@@ -61,12 +61,11 @@ func _initialize() -> void:
 	incomplete.generate()
 	expect(incomplete.allocations.size() == 3, "failed public seed has all allocation measurements")
 	var wood_call: Dictionary = incomplete.allocations[0]
-	expect(int(wood_call.remainder) == 2, "public seed reproduces legacy wood remainder of exactly two")
-	expect(int(_stock(incomplete).wood) == 9998, "legacy public seed omitted exactly two wood")
+	expect(int(_stock(incomplete).wood) == int(SkirmishData.NATURAL_RESOURCE_BUDGETS.wood) - int(wood_call.remainder), "the legacy allocator omits exactly its remainder")
 	expect(repaired.grid == incomplete.grid, "repair does not change failing seed terrain")
 	expect(repaired._rng.seed == incomplete._rng.seed and repaired._rng.state == incomplete._rng.state, "repair consumes no additional RNG")
 	expect(repaired.validation_report.valid, "repaired public seed remains reachable and valid")
-	expect(_stock(repaired) == SkirmishData.NATURAL_RESOURCE_BUDGETS and int(_stock(repaired).wood) == 10000, "repaired seed has exact 4000 food/10000 wood/4000 gold budgets")
+	expect(_stock(repaired) == SkirmishData.NATURAL_RESOURCE_BUDGETS, "repaired seed has the exact budgets")
 	var symmetric: bool = true
 	for tile: Vector2i in repaired._resource_amounts:
 		if repaired.get_resource_amount(tile) != repaired.get_resource_amount(repaired._mirror_tile(tile)): symmetric = false

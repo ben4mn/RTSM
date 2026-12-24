@@ -12,7 +12,6 @@ func _run() -> void:
 	camera.name = "Camera2D"
 	world.add_child(camera)
 	var selection := SelectionManager.new()
-	selection.touch_context_enabled = false
 	selection.game_map = world
 	world.add_child(selection)
 	var town := preload("res://scenes/buildings/town_center.tscn").instantiate() as BuildingBase

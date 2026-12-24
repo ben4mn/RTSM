@@ -183,19 +183,23 @@ func _test_hidden_targets_are_not_live_inputs() -> void:
 	)
 
 	selection.select_single(friendly)
-	var emitted_attacks: Array[Node2D] = []
-	selection.attack_command.connect(func(target: Node2D) -> void: emitted_attacks.append(target))
-	selection.set("_context_target", enemy)
-	selection.call("_execute_touch_context_action", SelectionManager.TouchContextAction.ATTACK)
-	_expect(emitted_attacks.is_empty(), "stale touch context cannot command an attack on a hidden enemy")
+	_expect(selection.enemy_at(selection.call("_world_to_screen", enemy.global_position)) == null, "a tap cannot find a hidden enemy")
 
 	visibility_map.set_entity_visible(enemy, true)
-	friendly.command_attack(enemy)
+	UnitBattleSense.send_at([friendly], enemy)
 	_expect(friendly.attack_target == enemy, "visible target can be tracked by a commanded unit")
+	var seen_at: Vector2 = enemy.global_position
 	visibility_map.set_entity_visible(enemy, false)
+	enemy.global_position += Vector2(900, 0)
 	friendly._process_attacking(0.1)
 	_expect(friendly.attack_target == null, "unit drops a tracked enemy as soon as it leaves local vision")
-	_expect(friendly.current_state == UnitBase.State.IDLE, "unit returns idle after losing a non-attack-move target")
+	_expect(friendly.current_state == UnitBase.State.MOVING and friendly.attack_move and friendly.move_target == seen_at, "an ordered unit goes to where the enemy was seen last, not to where he is")
+	friendly.command_stop()
+	visibility_map.set_entity_visible(enemy, true)
+	friendly.command_attack(enemy, false, false)
+	visibility_map.set_entity_visible(enemy, false)
+	friendly._process_attacking(0.1)
+	_expect(friendly.current_state == UnitBase.State.IDLE, "a unit that attacked by itself stays when it loses its target")
 
 	friendly.free()
 	enemy.free()

@@ -233,14 +233,14 @@ body.pocket-report-open { touch-action: auto; }
 					</figure></div>
 				</section>
 				<section id="pocket-how-to-play" class="pk-loop" aria-label="How to play">
-					<article><span class="pk-number">I</span><h2>Keep the village working</h2><p>Gather food and wood. Grow your workforce, build your base and invest in the next age.</p></article>
-					<article><span class="pk-number">II</span><h2>Bring the right army</h2><p>Scout your rival. Choose Warriors, Archers or Horsemen, then train reinforcements to keep your attack moving.</p></article>
-					<article><span class="pk-number">III</span><h2>Hold your ground</h2><p>Defend the village and contest the Sacred site. Try Standard or the optional Control race.</p></article>
+					<article><span class="pk-number">I</span><h2>Run the town</h2><p>Tap Food, Wood or Gold to send villagers there. Tap Train or Build to grow.</p></article>
+					<article><span class="pk-number">II</span><h2>Lead the army</h2><p>Tap Army, then the map: they march there and fight. Pull up: that comes next. Pull down: they fall back.</p></article>
+					<article><span class="pk-number">III</span><h2>Win</h2><p>Warriors beat Riders, Riders beat Archers, Archers beat Warriors. Take down every enemy Town Center.</p></article>
 				</section>
 				<section id="pocket-install-guide" class="pk-install" aria-labelledby="pocket-install-title" tabindex="-1">
 					<div><p class="pk-eyebrow">ON YOUR HOME SCREEN</p><h2 id="pocket-install-title">Ready when you are.</h2>
 						<p>Add Pocket Kingdoms to your Home Screen for its own app window, without the browser bars.</p>
-						<p>Play in landscape. Tap to select, drag to pan and pinch to zoom. Solo works offline once the complete game is saved; Online 1v1 needs a connection. You can play here without installing.</p>
+						<p>Play in landscape. Drag to look around, pinch to zoom. Solo works offline once the complete game is saved; Online 1v1 needs a connection. You can play here without installing.</p>
 						<p id="pocket-install-status" class="pk-install-status" role="status"></p>
 						<button id="pocket-native-install" class="pk-button pk-primary pk-native-install" type="button" hidden>Install Pocket Kingdoms</button>
 					</div>
@@ -515,6 +515,14 @@ window.PocketSoloStorage = createPocketSoloStorage(window);
 	function scheduleResize() {
 		if (!resizeFrame) resizeFrame = window.requestAnimationFrame(resizeCanvas);
 	}
+	// Godot's web export reports a cancelled touch as an ordinary lift. This runs
+	// before its own listener, so the game can ask which lifts were none.
+	const cancelledTouches = new Set();
+	window.addEventListener('touchcancel', function (event) {
+		for (const touch of event.changedTouches) {
+			if (touch.target === canvas) cancelledTouches.add(touch.identifier);
+		}
+	}, true);
 	// MainMenu/GameManager call this hook; live play hides every shell control.
 	window.PocketWebShell = Object.freeze({
 		// Normalized CSS insets map once into Godot's UI-scaled viewport.
@@ -543,6 +551,7 @@ window.PocketSoloStorage = createPocketSoloStorage(window);
 			const bottom = (parseFloat(style.top) || 0) + (parseFloat(style.minHeight) || 48) + 8;
 			return bottom / Math.max(1, game.getBoundingClientRect().height);
 		},
+		takeCancelledTouch: function (id) { return cancelledTouches.delete(id); },
 		addSafeAreaListener: function (callback) { safeAreaListeners.add(callback); },
 		removeSafeAreaListener: function (callback) { safeAreaListeners.delete(callback); },
 		setControlsVisible: function (visible) {

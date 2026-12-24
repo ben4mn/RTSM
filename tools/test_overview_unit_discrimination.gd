@@ -22,7 +22,6 @@ func _run() -> void:
 	camera.name = "Camera2D"
 	world.add_child(camera)
 	var selection := SelectionManager.new()
-	selection.touch_context_enabled = false
 	selection.game_map = world
 	world.add_child(selection)
 	selection.move_command.connect(func(_tile: Vector2i) -> void: _move_count += 1)
@@ -49,11 +48,10 @@ func _run() -> void:
 				var tap_world: Vector2 = unit.global_position + offset
 				var picked: Node2D = selection.call("_get_node_at", tap_world, true) as Node2D
 				_expect(picked == unit, "zoom %.3f picked a neighboring soldier at %s on %s" % [zoom, offset, unit.name])
-				# Start from another soldier: tapping the sole selected unit puts it away.
-				selection.select_single(units[1] if unit == units[0] else units[0])
-				selection.set("_last_tap_time", 0.0)
+				# With nobody picked: soldiers would march there.
+				selection.deselect_all()
 				_push_tap(selection.call("_world_to_screen", tap_world))
-				_expect(selection.selected.size() == 1 and selection.selected[0] == unit, "zoom %.3f head/body tap failed to switch selection" % zoom)
+				_expect(selection.selected.size() == 1 and selection.selected[0] == unit, "zoom %.3f head/body tap failed to pick him" % zoom)
 	_expect(_move_count == 0, "visible soldier taps issued ground moves")
 
 	# A stationary two-finger camera gesture must never become a unit tap,
@@ -62,7 +60,6 @@ func _run() -> void:
 	for press_order: Vector2i in [Vector2i(0, 1), Vector2i(1, 0)]:
 		for release_order: Vector2i in [Vector2i(0, 1), Vector2i(1, 0)]:
 			selection.select_single(units[0])
-			selection.set("_last_tap_time", 0.0)
 			var positions: Array[Vector2] = [camera_touch_target, camera_touch_target + Vector2(70.0, 0.0)]
 			_push_touch(press_order.x, positions[press_order.x], true)
 			_push_touch(press_order.y, positions[press_order.y], true)
@@ -76,7 +73,6 @@ func _run() -> void:
 	# over the interface and never reached unhandled input.
 	for consumed_index: int in [0, 1]:
 		selection.select_single(units[0])
-		selection.set("_last_tap_time", 0.0)
 		var positions: Array[Vector2] = [camera_touch_target, camera_touch_target + Vector2(70.0, 0.0)]
 		_push_touch(0, positions[0], true)
 		_push_touch(1, positions[1], true)
@@ -88,9 +84,9 @@ func _run() -> void:
 		_push_touch(1 - consumed_index, positions[1 - consumed_index], false)
 		_expect((selection.get("_active_touch_indices") as Dictionary).is_empty(), "HUD release left a stale selection finger")
 		_expect(selection.selected.size() == 1 and selection.selected[0] == units[0], "HUD release selected a soldier")
+		selection.deselect_all()
 		_push_tap(camera_touch_target)
 		_expect(selection.selected.size() == 1 and selection.selected[0] == units[20], "tap did not recover after a HUD-consumed release")
-	selection.touch_context_enabled = true
 	_push_touch(0, camera_touch_target, true)
 	var consumed_hold_release := InputEventScreenTouch.new()
 	consumed_hold_release.index = 0
@@ -98,7 +94,6 @@ func _run() -> void:
 	consumed_hold_release.pressed = false
 	selection.call("_input", consumed_hold_release)
 	_expect(not bool(selection.get("_touch_hold_active")), "HUD-consumed release left a delayed long press active")
-	selection.touch_context_enabled = false
 	_expect(_move_count == 0, "HUD-consumed camera releases issued ground moves")
 
 	# Armed Move remains a destination even when touching a dense army body.

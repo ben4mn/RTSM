@@ -57,10 +57,12 @@ static func plan(
 			if _is_occupied_by_other_friendly(destination, blockers, selected_ids, player_owner):
 				continue
 			candidates.append(candidate)
+	# Nearest on the ground, not on the screen: tiles are twice as wide as high,
+	# so by screen distance three men would stand in a column, hiding each other.
 	candidates.sort_custom(func(a: Vector2i, b: Vector2i) -> bool:
-		var a_distance: float = game_map.tile_to_world(a).distance_squared_to(target_world)
-		var b_distance: float = game_map.tile_to_world(b).distance_squared_to(target_world)
-		if not is_equal_approx(a_distance, b_distance):
+		var a_distance: int = a.distance_squared_to(center_tile)
+		var b_distance: int = b.distance_squared_to(center_tile)
+		if a_distance != b_distance:
 			return a_distance < b_distance
 		return a.y < b.y if a.y != b.y else a.x < b.x
 	)

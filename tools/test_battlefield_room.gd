@@ -35,13 +35,19 @@ func _run() -> void:
 		if main.get("_building_placement") != null:
 			break
 		await process_frame
-	main.call("_update_progression_hint")
-	var hud: Node = main.get("hud")
-	_check(not (hud.get("_progression_hint_panel") as Control).visible, "ordinary match is covered by opening/age guidance")
+	var plate: Control = main.get("hud").deck.panel(&"start")
+	var orders: Node = main.deck_orders
+	orders.refresh()
+	_check(not plate.visible, "ordinary match is covered by the guided start")
 	main.set("_guided_opening_active", true)
-	main.set("_guided_stage", 4)
-	main.call("_update_progression_hint")
-	_check(not (hud.get("_progression_hint_panel") as Control).visible, "completed opening keeps covering battlefield")
+	orders.handlers[&"start"].tick()
+	orders.refresh()
+	_check(plate.visible, "the guided start has something to say")
+	orders.handlers[&"start"]._end()
+	orders.handlers[&"start"].tick()
+	orders.handlers[&"start"]._show("", &"")
+	orders.refresh()
+	_check(not plate.visible, "the finished guide keeps covering the battlefield")
 	main.free()
 	if failures.is_empty():
 		print("[PASS] battlefield_room: six seeds, both bases/resources reachable, open center, optional guidance ends")

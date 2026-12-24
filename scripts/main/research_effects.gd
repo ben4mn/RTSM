@@ -10,7 +10,6 @@ extends RefCounted
 
 const SECTION: String = "research"
 const TIER_BADGE_NAME: String = "TierBadge"
-const AGE_CEREMONY_SCRIPT: Script = preload("res://scripts/ui/age_ceremony.gd")
 
 
 static func install(main: Node) -> void:
@@ -100,7 +99,22 @@ static func on_research_completed(main: Node, player_id: int, research_id: Strin
 			building.tower_attack_damage += int(effects.get("tower_damage", 0.0))
 			building.queue_redraw()
 	if player_id == 0 and main.get("hud") != null and not NetworkSession.server_mode:
-		main.hud.show_notification("Research complete: %s" % str(definition.get("name", research_id)), Color(0.5, 0.8, 1.0))
+		main.hud.show_notification("Research complete: %s" % UpgradeText.title(research_id), Color(0.5, 0.8, 1.0))
+
+
+## The second age makes every Villager of that player tougher, once: the
+## registry already holds the bonus for whoever bought Loom in an old save.
+static func give_free_health(main: Node, player_id: int) -> void:
+	if GameManager.get_player_age(player_id) < 2 or GameManager.get_modifier(player_id, "villager_hp") > 0.0:
+		return
+	var weaving: Node2D = GameManager.find_researching_building(player_id, "loom")
+	if weaving != null:
+		GameManager.cancel_research(player_id, weaving)
+	GameManager.add_modifier(player_id, "villager_hp", TechData.FREE_VILLAGER_HEALTH)
+	for unit: Variant in main._player_units[player_id]:
+		if is_instance_valid(unit) and unit.unit_type == UnitData.UnitType.VILLAGER and unit.current_state != UnitBase.State.DEAD:
+			unit.max_hp += TechData.FREE_VILLAGER_HEALTH
+			unit.hp += TechData.FREE_VILLAGER_HEALTH
 
 
 static func upgrade_unit_tier(unit: UnitBase) -> void:
@@ -138,7 +152,7 @@ static func refresh_tier_badge(unit: UnitBase) -> void:
 
 
 static func refresh_presentation(main: Node) -> void:
-	## Re-derives every chevron and banner from current state (after a save is
+	## Re-derives every chevron and town look from current state (after a save is
 	## restored, or when a client learns new tiers or ages).
 	for player_id: int in main._player_units.size():
 		for unit: Variant in main._player_units[player_id]:
@@ -151,17 +165,23 @@ static func refresh_presentation(main: Node) -> void:
 
 
 static func on_age_advanced(main: Node, player_id: int, new_age: int) -> void:
-	## The age-up moment: banners and a brief golden glow on that player's
-	## buildings; the local player also gets the on-screen banner.
+	## The age-up moment: the new look runs through that player's town, outward
+	## from the Town Center. FieldOrders tells the player in the notice row.
 	if player_id < 0 or player_id >= main._player_buildings.size():
 		return
-	for building: Variant in main._player_buildings[player_id]:
-		if is_instance_valid(building) and building.visible:
-			building.set_age_dressing(new_age, true)
-		elif is_instance_valid(building):
-			building.set_age_dressing(new_age)
-	if player_id == 0 and main.get("hud") != null and not NetworkSession.server_mode:
-		AGE_CEREMONY_SCRIPT.play(main.hud, new_age)
+	var town: Array = main._player_buildings[player_id].filter(func(building: Variant) -> bool: return is_instance_valid(building))
+	if town.is_empty():
+		return
+	var heart: Vector2 = town[0].global_position
+	for building: BuildingBase in town:
+		if building.building_type == BuildingData.BuildingType.TOWN_CENTER:
+			heart = building.global_position
+			break
+	var reach: float = 1.0
+	for building: BuildingBase in town:
+		reach = maxf(reach, building.global_position.distance_to(heart))
+	for building: BuildingBase in town:
+		building.set_age_dressing(new_age, building.visible, building.global_position.distance_to(heart) / reach * AgeDressing.WAVE_SECONDS)
 
 
 # --- Network seam -----------------------------------------------------------
@@ -175,7 +195,7 @@ static func _cancel_command(owner: int, _packet: Dictionary, _units: Array, targ
 static func _snapshot_for(slot: int, main: Node) -> Variant:
 	## Owner-only research slots, plus what the recipient can see of the other
 	## side: the tier of unit lines with a visible unit, and the age when a
-	## Town Center is in sight (for chevrons and banners only).
+	## finished building is in sight (it shows in how the building is dressed).
 	var rows: Array = []
 	for building: Variant in main._player_buildings[slot]:
 		if is_instance_valid(building) and not building.research_id.is_empty():
@@ -202,7 +222,7 @@ static func _snapshot_for(slot: int, main: Node) -> Variant:
 			data["tiers"] = seen
 	if GameManager.get_player_age(enemy) > 1:
 		for building: Variant in main._player_buildings[enemy]:
-			if is_instance_valid(building) and building.building_type == BuildingData.BuildingType.TOWN_CENTER and main.game_map.is_entity_visible_to_player(building, slot):
+			if is_instance_valid(building) and building.state == BuildingBase.State.ACTIVE and main.game_map.is_entity_visible_to_player(building, slot):
 				data["enemy_age"] = GameManager.get_player_age(enemy)
 				break
 	return data
@@ -246,14 +266,16 @@ static func _apply_snapshot(data: Variant, main: Node) -> void:
 			if int(signature[player_id]) > int(previous[player_id]):
 				on_age_advanced(main, player_id, int(signature[player_id]))
 		var researched: Array = GameManager.researched_upgrades.get(0, [])
-		if int(signature[2]) > int(previous[2]) and not researched.is_empty() and main.get("hud") != null:
-			main.hud.show_notification("Research complete: %s" % TechData.get_research_name(str(researched[-1])), Color(0.5, 0.8, 1.0))
+		if int(signature[2]) > int(previous[2]) and not researched.is_empty() and not str(researched[-1]).begins_with(TechData.PLAN_PREFIX) and main.get("hud") != null:
+			main.hud.show_notification("Research complete: %s" % UpgradeText.title(str(researched[-1])), Color(0.5, 0.8, 1.0))
 	refresh_presentation(main)
 
 
 # --- Save seam --------------------------------------------------------------
 # The slot itself travels in BUILDING_FIELDS and tiers in the modifier registry;
-# this section only re-derives presentation once everything is restored.
+# this section only re-derives presentation once everything is restored, and
+# gives older saves what they lack: the second age's free health and the faster
+# farming of a Horse Collar.
 
 static func _capture(_codec: RefCounted) -> Dictionary:
 	return {"version": 1}
@@ -264,4 +286,14 @@ static func _restore(_saved: Dictionary, _codec: RefCounted) -> void:
 
 
 static func _finalize_restore(_saved: Dictionary, _codec: RefCounted, main: Node) -> void:
+	for player_id: int in main._player_units.size():
+		give_free_health(main, player_id)
+		_give_missing_collar(player_id)
 	refresh_presentation(main)
+
+
+static func _give_missing_collar(player_id: int) -> void:
+	var effects: Dictionary = TechData.get_research_definition("horse_collar")["effects"]
+	for key: String in effects:
+		if GameManager.has_research(player_id, "horse_collar") and GameManager.get_modifier(player_id, key) == 0.0:
+			GameManager.add_modifier(player_id, key, effects[key])

@@ -195,6 +195,7 @@ func _reader() -> void:
 	check(map.resource_nodes[expected.resource_tile].total_amount == expected.resource_total, "captured total stock overrides regenerated resource defaults")
 	check(map.resource_nodes[expected.resource_tile].total_amount != map.map_generator.get_resource_amount(expected.resource_tile), "stock assertion exercises a different regenerated default")
 	check(is_equal_approx(map.sacred_site.victory_hold_time, 180.0), "old match retains its captured 180-second Sacred target")
+	check("for 3 minutes" in preload("res://scripts/ui/field_guide.gd").entries()[0][2], "the Guide tells the hold of this match")
 	if changed_pacing:
 		check(is_equal_approx(SkirmishData.get_sacred_target(SkirmishData.MatchMode.STANDARD), 360.0), "reader uses changed 360-second new-match rules while old save stays 180")
 	var worker: Villager = main._player_units[0][0]

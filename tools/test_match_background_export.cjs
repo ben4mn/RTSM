@@ -156,7 +156,7 @@ async function main() {
     }
     await click('Play solo',747,236);
     await waitForGoldButton('02-setup',764,374,136);
-    await click('Begin skirmish',831,388);
+    await click('Start match',831,388);
     await page.waitForFunction(()=>{
       const stored=JSON.parse(localStorage.getItem('pocket.playtest.v1')||'null');
       return stored?.latest?.events?.some(e=>e.kind==='game_sample');

@@ -37,13 +37,11 @@ func setup(controller: Node) -> void:
 		_resource_tiles.append(tile)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	main.ai_controller.process_mode = Node.PROCESS_MODE_DISABLED
-	main._hints_shown = main.HINTS.size()
 	if NetworkSession.is_client():
 		game_map.sacred_site.set_process(false)
 		for shrine: Node in game_map.shrines:
 			shrine.set_process(false)
 		main._guided_opening_active = false
-		main._clear_guidance_state()
 	else:
 		GameManager.game_over.connect(_on_server_game_over)
 
@@ -134,6 +132,11 @@ func _snapshot_for(slot: int) -> Dictionary:
 			actor["work_pose"] = [int(work_pose.x), snappedf(work_pose.y, 0.001), snappedf(work_pose.z, 0.001)]
 			if node._ability_ready:
 				actor["ability"] = true  # Round 2 C: pennon / stakes / loot sack.
+			if not node.hero_name.is_empty():
+				actor["name"] = node.hero_name
+				actor["kills"] = node.kills
+			if node.player_owner == slot and UnitAbilities.network_rest(node) != null:
+				actor["rest"] = UnitAbilities.network_rest(node)
 			if detailed and node.player_owner == slot:
 				var points: Array = []
 				var route: PackedVector2Array = node.get_remaining_navigation_path()
@@ -142,10 +145,7 @@ func _snapshot_for(slot: int) -> Dictionary:
 				actor["path"] = points
 				actor["destination"] = [snappedf(node.move_target.x, 0.1), snappedf(node.move_target.y, 0.1)]
 				actor["attack_move"] = node.attack_move
-				actor["marching"] = node.is_attack_marching()
 				actor["queued_orders"] = _serialize_orders(node.queued_orders)
-			if detailed and node is Trader and node.player_owner == slot:
-				actor.merge({"trade_status": node.get_trade_status(), "trade_cargo": node.carried_gold, "trade_income": node.get_trip_income()})
 			if detailed and node is Villager and node.player_owner == slot:
 				actor.merge({"gather": node.gather_type, "cargo": node.carried_amount, "cargo_type": node.carried_resource_type, "cargo_manifest": node.get_carried_resources(), "work": node.get_economy_task(), "work_status": node.get_work_status(), "recovering": node.is_auto_recovering(), "building_order": node.has_active_build_order()})
 		else:
@@ -260,6 +260,8 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 			_interpolation[id] = world
 			node.current_state = int(actor.state)
 			node.stance = int(actor.stance)
+			node.kills = int(actor.get("kills", 0))
+			node.hero_name = str(actor.get("name", ""))
 			if detailed and node.player_owner == 0:
 				var route := PackedVector2Array()
 				for point: Array in actor.get("path", []):
@@ -270,24 +272,15 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 				node.move_target = Vector2(float(destination[0]), float(destination[1]))
 				node.attack_move = bool(actor.get("attack_move", false))
 				node.queued_orders = _deserialize_orders(actor.get("queued_orders", []))
-			# Default false on every packet: missing, non-boolean or enemy values
-			# cannot retain an earlier own status or disclose another cohort.
-			if detailed or node.player_owner != 0:
-				var marching: Variant = actor.get("marching", false)
-				node.set_meta("network_attack_march", node.player_owner == 0 and _local_owner(int(actor.owner)) == 0 and typeof(marching) == TYPE_BOOL and marching == true)
 			var animation: Array = actor.get("animation", [])
 			node.apply_work_presentation(actor.get("work_pose", []))
-			UnitAbilities.set_replica_ready(node, actor.get("ability", false) == true)
+			UnitAbilities.set_replica_ready(node, actor.get("ability", false) == true, actor.get("rest"))
 			if animation.size() == 5:
 				node._attack_animation_remaining = float(animation[0])
 				node._attack_animation_duration = maxf(0.01, float(animation[1]))
 				node._attack_animation_direction = Vector2(float(animation[2]), float(animation[3]))
 				if node._sprite != null:
 					node._sprite.flip_h = bool(animation[4])
-			if detailed and node is Trader:
-				node.set_meta("network_trade_status", str(actor.get("trade_status", "")))
-				node.carried_gold = int(actor.get("trade_cargo", 0))
-				node.set_meta("network_trade_income", int(actor.get("trade_income", 0)))
 			if detailed and node is Villager:
 				node.gather_type = int(actor.get("gather", 0))
 				node.carried_amount = int(actor.get("cargo", 0))
@@ -329,11 +322,9 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 				queue.auto_queue_unit_type = int(data.repeat_type)
 		if was_present and float(actor.hp) < float(node.hp) and node.is_visible_in_tree():
 			if node is UnitBase:
-				(node as UnitBase).present_hit(float(node.hp) - float(actor.hp))
+				(node as UnitBase).present_hit()
 				if fight_report != null:
 					fight_report.note_hit(node)
-			else:
-				BattleFX.building_damaged(node as BuildingBase, float(node.hp) - float(actor.hp))
 			if not GameManager.reduced_flashes:
 				# Inert replicas cannot advance a building-bound tween. Reuse
 				# its presentation palette through the adapter's visual clock;
@@ -411,7 +402,6 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 	if extensions != null:
 		extensions.apply_snapshot(snapshot.get("ext"))
 	main._refresh_sacred_site_status()
-	main._update_population_display()
 	if not _camera_initialized and is_instance_valid(main._player_town_center):
 		_camera_initialized = true
 		game_map.camera.position = main._get_initial_camera_focus(main._player_town_center.global_position)
@@ -478,7 +468,6 @@ func _remove_replica(id: int) -> void:
 	if not is_instance_valid(node):
 		return
 	if node is UnitBase:
-		node.set_meta("network_attack_march", false)
 		main._player_units[node.player_owner].erase(node)
 	else:
 		main._player_buildings[node.player_owner].erase(node)
@@ -513,7 +502,8 @@ func _serialize_orders(orders: Array[Dictionary]) -> Array:
 	var serialized: Array = []
 	for order: Dictionary in orders:
 		var position: Vector2 = order.get("position", Vector2.ZERO)
-		if order.get("kind", "") in ["dropoff", "attack"]:
+		# A wave's enemy may have walked into the fog: it shows where he stood.
+		if order.get("kind", "") in ["dropoff", "attack"] and not order.has("wave"):
 			var target: Object = instance_from_id(int(order.get("target_id", 0)))
 			if not is_instance_valid(target) or not target is Node2D:
 				continue
@@ -542,11 +532,11 @@ func _valid_packet(packet: Dictionary) -> bool:
 	if packet.has("undo_id"):
 		var undo_id: float = float(packet.undo_id)
 		if not is_finite(undo_id) or undo_id <= 0.0 or undo_id != floor(undo_id) or undo_id > 9007199254740991.0: return false
-	for key: String in ["command", "research", "source", "destination", "action"]:
+	for key: String in ["command", "research", "source", "destination", "action", "plan"]:
 		if packet.has(key) and not packet[key] is String:
 			return false
 	if packet.has("ids"):
-		if not packet.ids is Array or packet.ids.size() > 64:
+		if not packet.ids is Array or packet.ids.size() > SkirmishData.MAX_POPULATION:
 			return false
 		for id: Variant in packet.ids:
 			if typeof(id) not in [TYPE_INT, TYPE_FLOAT]:
@@ -590,6 +580,9 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 				unit.cancel_queued_orders()
 			return ""
 		"queue_move", "queue_dropoff", "queue_rally":
+			var soldiers: Array = units.filter(func(unit: UnitBase) -> bool: return unit.damage > 0.0 and unit.unit_type not in [UnitData.UnitType.VILLAGER, UnitData.UnitType.SCOUT])
+			if operation == "queue_move" and packet.has("position") and not soldiers.is_empty():
+				return "" if NextOrders.give(soldiers, position, null) > 0 else "Order queue full or unavailable"
 			if operation != "queue_dropoff" and (not packet.has("position") or (game_map.is_tile_visible_to_player(tile, owner) and not game_map.is_tile_walkable(tile))):
 				return "Destination unavailable"
 			if operation == "queue_rally":
@@ -618,20 +611,14 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 		"queue_attack":
 			if target == null or target.player_owner == owner or not game_map.is_entity_visible_to_player(target, owner):
 				return "Target no longer visible"
-			return "" if main.queue_attack_for_units(units, target, owner) > 0 else "Order queue full or unavailable"
+			var fighters: Array = units.filter(func(unit: UnitBase) -> bool: return unit.damage > 0.0 and unit.unit_type != UnitData.UnitType.VILLAGER)
+			return "" if NextOrders.give(fighters, target.global_position, target) > 0 else "Order queue full or unavailable"
 		"undo_workers":
 			var undo_result: Dictionary = main._worker_order_undo.restore(owner, int(packet.get("undo_id", 0)), game_map)
 			return str(undo_result.get("error", ""))
 		"allocate":
 			var result: Dictionary = main.get_node("StrategyController").try_allocate_worker(owner, str(packet.get("source", "")), str(packet.get("destination", "")))
 			return str(result.get("error", ""))
-		"trade":
-			if not target is BuildingBase or target.player_owner != owner or target.building_type != BuildingData.BuildingType.TRADE_POST:
-				return "Select your Trade Post"
-			var accepted: bool = false
-			for unit: UnitBase in units:
-				if unit is Trader: accepted = unit.command_trade(target) or accepted
-			if not accepted: return "Trade needs a clear route to a distant Town Center"
 		"surrender":
 			main._conclude_match(1 - owner, "Surrender")
 		"move", "attack_move", "patrol":
@@ -647,24 +634,19 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 					unit.command_patrol(order.destination)
 				else:
 					unit.command_move_path(order.path) if order.path.size() > 1 else unit.command_move(order.destination)
+					UnitBattleSense.run(unit)
 			if operation == "attack_move":
-				ATTACK_MARCH.attach_compact_orders(orders)
-		"stop", "stance":
+				ATTACK_MARCH.attach_group(orders)
+				UnitBattleSense.aim(units, tile)
+		"stop":
 			affected_workers = units
 			for unit: UnitBase in units:
-				if operation == "stop":
-					unit.command_stop()
-				else:
-					unit.stance = UnitBase.Stance.STAND_GROUND if unit.stance == UnitBase.Stance.AGGRESSIVE else UnitBase.Stance.AGGRESSIVE
+				unit.command_stop()
 		"attack":
 			if target == null or target.player_owner == owner or not game_map.is_entity_visible_to_player(target, owner):
 				return "Target no longer visible"
 			affected_workers = units
-			for unit: UnitBase in units:
-				if target is UnitBase:
-					unit.command_attack(target)
-				elif target is BuildingBase:
-					unit.command_attack_building(target)
+			UnitBattleSense.send_at(units, target)
 		"gather":
 			if target == null:
 				target = game_map.get_resource_node_at(tile)
@@ -690,7 +672,7 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 					if unit.has_active_build_order() and unit.build_target == target: affected_workers.append(unit)
 		"age":
 			# Timed (Round 2 B): starts the age-up in an idle Town Center slot.
-			if not GameManager.try_start_age_up(owner):
+			if not GameManager.try_start_age_up(owner, packet.get("plan", "")):
 				var age_blocked: String = GameManager.describe_age_up_failure(owner)
 				return age_blocked if not age_blocked.is_empty() else "Cannot advance age yet"
 		"place":
@@ -718,7 +700,7 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 				"repeat":
 					return "Hold Train for a finite paid queue"
 				"research":
-					# Timed (Round 2 B): same start-or-cancel as the context card.
+					# Timed (Round 2 B). Only starts; "building_action" cancels.
 					var research_blocked: String = target.perform_research_action(owner, str(packet.get("research", "")))
 					if not research_blocked.is_empty():
 						return research_blocked
@@ -730,10 +712,9 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 					if resource != null and game_map.is_resource_target_visible_to_player(resource, owner):
 						target.set_resource_rally(resource)
 				"delete":
-					if target.building_type == BuildingData.BuildingType.TOWN_CENTER:
+					if target.building_type == BuildingData.BuildingType.TOWN_CENTER and target.state != BuildingBase.State.CONSTRUCTING:
 						return "Cannot demolish Town Center"
-					for resource: String in BuildingData.get_building_cost(target.building_type, owner):
-						ResourceManager.add_resource(owner, resource, int(BuildingData.get_building_cost(target.building_type, owner)[resource] * 0.5))
+					Plans.pay_back_half(target)
 					target.take_damage(target.max_hp + 1)
 		_:
 			# Round 2 seam: every operation without a branch above belongs to a
@@ -749,6 +730,8 @@ func _place_building(owner: int, type: int, position: Vector2, selected: Array[U
 	var definition: Dictionary = BuildingData.get_building_stats(type)
 	if definition.is_empty() or not main._building_scenes.has(type):
 		return "Building unavailable"
+	if not BuildingData.is_for_sale(type):
+		return "%ss can no longer be built" % definition.name
 	if GameManager.get_player_age(owner) < int(definition.get("age_required", 1)):
 		return "Advance age first"
 	if main._player_buildings[owner].size() >= 80:
@@ -771,9 +754,8 @@ func _place_building(owner: int, type: int, position: Vector2, selected: Array[U
 		if main._can_ai_builder_reach(worker, position, footprint):
 			builders.append(worker)
 	if builders.is_empty():
-		for town: Variant in main._player_buildings[owner]:
-			if is_instance_valid(town) and town.bell_active:
-				return "Town Bell active · use All clear"
+		if Garrison.is_town_ringing(main._player_buildings[owner]):
+			return "Town Bell active · use All clear"
 		for worker: Villager in _automatic_builders(owner):
 			has_candidate = true
 			if main._can_ai_builder_reach(worker, position, footprint):

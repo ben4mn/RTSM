@@ -1,13 +1,18 @@
 extends Node
-## Presentation only: revealed units retain their silhouette behind opaque art.
+## Presentation only: a unit behind a building, what stands beside it or a tree
+## keeps its silhouette. A man who fights or is picked is shown as himself: what
+## covers him turns see-through, and nobody behind that needs a silhouette.
+## Nothing else hides a unit: not another unit, gold, a rock, a bush or a sheep.
 ## Echoes inherit the real unit's visibility and sit below the existing fog layer.
 
 const REFRESH_SECONDS: float = 0.10
 const CELL_SIZE: float = 128.0
 const ECHO_Z: int = 5 # World=0, fog=10. Never draw on top of fog.
 const UNITS_PER_FRAME: int = 32
-## Units occlude other units only while at most this many are on screen.
-const CROWD_UNIT_OCCLUDERS: int = 40
+## So long it stays see-through after the last man left it.
+const FADED_SECONDS: float = 0.8
+## Hit so short a time ago, he fights.
+const HIT_SECONDS: float = 2.0
 const ANCHOR_MARGIN: float = 320.0
 const OUTLINE := preload("res://assets/shaders/unit_occlusion.gdshader")
 var _map: Node2D
@@ -18,6 +23,8 @@ var _pending: Array[WeakRef] = []
 var _scan_cursor: int = 0
 var _sample_cache: Dictionary = {}
 var last_candidate_checks: int = 0
+## Buildings and trees that are see-through, by instance id: [WeakRef, seconds until solid].
+var _faded: Dictionary = {}
 var allow_headless_fixture: bool = false
 static var _materials: Array[ShaderMaterial] = [null, null]
 
@@ -33,6 +40,7 @@ func _process(delta: float) -> void:
 	if PerfProbe.on: PerfProbe.count(&"occlusion.echoes", _entries.size())
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	_elapsed += delta
+	_let_solid(delta)
 	if _elapsed >= REFRESH_SECONDS and _scan_cursor >= _pending.size():
 		_elapsed = 0.0
 		_begin_scan()
@@ -63,14 +71,10 @@ func _process(delta: float) -> void:
 			if echo.flip_h != source.flip_h: echo.flip_h = source.flip_h
 			if echo.flip_v != source.flip_v: echo.flip_v = source.flip_v
 			var edge: float = clampf(1.6 / maxf(0.05, absf(source.scale.x)), 3.0, 12.0)
-			# Thin only the echo behind a fellow selected fighter. A lone unit,
-			# a critical wound or cover from scenery keeps the ivory outline.
-			var compact: bool = unit.in_selected_formation and entry.ally_cover and unit.hp > unit.max_hp * 0.35
-			if not is_equal_approx(edge, float(entry.edge)) or compact != entry.compact:
-				# Width and finish ride in self_modulate so echoes still batch.
-				echo.self_modulate = Color(edge / 16.0, 0.0 if compact else 1.0, 1.0, 1.0)
+			if not is_equal_approx(edge, float(entry.edge)):
+				# The width rides in self_modulate so echoes still batch.
+				echo.self_modulate = Color(edge / 16.0, 1.0, 1.0, 1.0)
 				entry.edge = edge
-				entry.compact = compact
 	if PerfProbe.on: PerfProbe.add(&"occlusion.sync", _pp)
 
 
@@ -78,12 +82,6 @@ func _unit_revealed(unit: UnitBase) -> bool:
 	if not is_instance_valid(unit) or unit.current_state == UnitBase.State.DEAD or not unit.is_visible_in_tree(): return false
 	var source: Sprite2D = unit._sprite
 	return source != null and source.texture != null and source.is_visible_in_tree() and bool(_map.call("is_entity_visible_to_player", unit, 0))
-
-
-func refresh_occlusion() -> void:
-	# Synchronous entry point for rendering-contract fixtures.
-	_begin_scan()
-	_scan_units(_pending.size())
 
 
 func _begin_scan() -> void:
@@ -100,38 +98,57 @@ func _begin_scan() -> void:
 	# Cheap reject by anchor before any sprite math: no entity art reaches
 	# further than this from its node position (tallest building ~170).
 	var world_view: Rect2 = (canvas.affine_inverse() * screen).grow(ANCHOR_MARGIN)
-	var unit_items: Array[Dictionary] = []
 	for container_name: String in ["BuildingsContainer", "ResourcesContainer", "UnitsContainer"]:
 		var container: Node = _map.get_node_or_null(NodePath(container_name))
 		if container == null: continue
 		for entity: Node in container.get_children():
 			if not entity is Node2D or not world_view.has_point((entity as Node2D).global_position): continue
 			if not entity.is_visible_in_tree(): continue
+			if not (entity is UnitBase or _hides_units(entity)): continue
 			if entity is UnitBase and not _unit_revealed(entity): continue
 			if not bool(_map.call("is_entity_visible_to_player", entity, 0)): continue
 			var source: Sprite2D = entity.get("_sprite") as Sprite2D
 			if source == null or source.texture == null or not source.is_visible_in_tree(): continue
+			if entity is BuildingBase:
+				for piece: Sprite2D in AgeDressing.standing(entity):
+					var place: Rect2 = piece.global_transform * AgeDressing.body(piece)
+					if screen.intersects(canvas * place):
+						_bin({"entity": entity, "sprite": piece, "rect": place, "depth": piece.global_position.y})
 			var rect: Rect2 = _drawn_transform(source) * _ink_rect(source)
 			if not screen.intersects(canvas * rect): continue
-			# Buildings expose a y-sorted sprite at their footprint center; trees
-			# and units sort at the entity's ground anchor in the existing world.
-			var depth: float = source.global_position.y if entity is BuildingBase else ((entity as UnitBase).get_visual_position().y if entity is UnitBase else (entity as Node2D).global_position.y)
-			var item := {"entity": entity, "sprite": source, "rect": rect, "depth": depth}
 			if entity is UnitBase:
-				unit_items.append(item)
 				_pending.append(weakref(entity))
 				seen[entity.get_instance_id()] = true
 				continue
-			_bin(item)
-	# In a crowd every figure is partly behind another; outlining them all is
-	# noise (and the costliest part of this pass). Units then only echo
-	# through buildings and trees, as in a small skirmish they still do
-	# through each other.
-	if unit_items.size() <= CROWD_UNIT_OCCLUDERS:
-		for item: Dictionary in unit_items:
-			_bin(item)
+			# Buildings expose a y-sorted sprite at their footprint center; trees
+			# sort at the entity's ground anchor in the existing world.
+			var depth: float = source.global_position.y if entity is BuildingBase else (entity as Node2D).global_position.y
+			_bin({"entity": entity, "sprite": source, "rect": rect, "depth": depth})
 	for id: int in _entries:
 		if not seen.has(id): _entries[id].occluded = false
+
+
+static func _is_wanted(unit: UnitBase) -> bool:
+	return unit.is_selected or unit.current_state == UnitBase.State.ATTACKING or unit.get_seconds_since_hit() < HIT_SECONDS
+
+
+func _fade(cover: Node2D) -> void:
+	_faded[cover.get_instance_id()] = [weakref(cover), FADED_SECONDS]
+	cover.call("set_see_through", true)
+
+
+func _let_solid(delta: float) -> void:
+	for id: int in _faded.keys():
+		_faded[id][1] -= delta
+		if _faded[id][1] <= 0.0:
+			var cover: Node2D = _faded[id][0].get_ref() as Node2D
+			_faded.erase(id)
+			if cover != null:
+				cover.call("set_see_through", false)
+
+
+static func _hides_units(entity: Node) -> bool:
+	return entity is BuildingBase or (entity is ResourceNode and entity.resource_type == "wood")
 
 
 func _bin(item: Dictionary) -> void:
@@ -148,33 +165,36 @@ func _scan_units(budget: int) -> void:
 		if not is_instance_valid(unit) or not _unit_revealed(unit): continue
 		var source: Sprite2D = unit._sprite
 		var rect: Rect2 = _drawn_transform(source) * _ink_rect(source)
-		var body_points: PackedVector2Array = _body_points(source)
+		var body_points := PackedVector2Array()
 		var checked: Dictionary = {}
 		var occluded: bool = false
-		var ally_cover: bool = false
+		var wanted: bool = _is_wanted(unit)
 		for cell: Vector2i in _cells(rect):
-			if occluded: break
+			if occluded and not wanted: break
 			for candidate: Dictionary in _bins.get(cell, []):
 				if not is_instance_valid(candidate.entity): continue
 				var other: Node2D = candidate.entity
 				if not is_instance_valid(other) or not other.is_visible_in_tree(): continue
-				if other == unit or checked.has(other.get_instance_id()): continue
-				checked[other.get_instance_id()] = true
-				if float(candidate.depth) < unit.get_visual_position().y or not rect.intersects(candidate.rect): continue
-				if not bool(_map.call("is_entity_visible_to_player", other, 0)): continue
 				if not is_instance_valid(candidate.sprite): continue
 				var foreground: Sprite2D = candidate.sprite
-				if not is_instance_valid(foreground) or not foreground.is_visible_in_tree(): continue
+				if checked.has(foreground.get_instance_id()): continue
+				checked[foreground.get_instance_id()] = true
+				if float(candidate.depth) < unit.get_visual_position().y or not rect.intersects(candidate.rect): continue
+				if not bool(_map.call("is_entity_visible_to_player", other, 0)): continue
+				if not foreground.is_visible_in_tree(): continue
 				last_candidate_checks += 1
-				if _points_covered(body_points, foreground):
-					occluded = true
-					ally_cover = other is UnitBase and (other as UnitBase).in_selected_formation
-					break
+				if body_points.is_empty():
+					body_points = _body_points(source)
+				if not _points_covered(body_points, foreground): continue
+				if other is ResourceNode or other.state == BuildingBase.State.ACTIVE:
+					if wanted: _fade(other)
+					if other.is_see_through(): continue
+				occluded = true
+				if not wanted: break
 		var id: int = unit.get_instance_id()
 		if occluded and not _entries.has(id): _create_echo(unit)
 		if _entries.has(id):
 			_entries[id].occluded = occluded
-			_entries[id].ally_cover = ally_cover
 
 
 func _create_echo(unit: UnitBase) -> void:
@@ -191,7 +211,7 @@ func _create_echo(unit: UnitBase) -> void:
 		_materials[owner_index] = material
 	echo.material = _materials[owner_index]
 	unit.add_child(echo)
-	_entries[unit.get_instance_id()] = {"unit": weakref(unit), "echo": weakref(echo), "occluded": true, "edge": 0.0, "ally_cover": false, "compact": false}
+	_entries[unit.get_instance_id()] = {"unit": weakref(unit), "echo": weakref(echo), "occluded": true, "edge": 0.0}
 
 
 func _ink_rect(sprite: Sprite2D) -> Rect2:
@@ -243,8 +263,11 @@ func _drawn_transform(sprite: Sprite2D) -> Transform2D:
 
 func _points_covered(points: PackedVector2Array, foreground: Sprite2D) -> bool:
 	var inverse: Transform2D = _drawn_transform(foreground).affine_inverse()
+	# Only a piece of a town's dressing is cut from a sheet.
+	var body: Rect2 = AgeDressing.body(foreground) if foreground.region_enabled else foreground.get_rect()
 	for point: Vector2 in points:
-		if foreground.is_pixel_opaque(inverse * point): return true
+		var local: Vector2 = inverse * point
+		if body.has_point(local) and foreground.is_pixel_opaque(local): return true
 	return false
 
 

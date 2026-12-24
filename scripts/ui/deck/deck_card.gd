@@ -1,0 +1,1045 @@
+class_name DeckCard
+extends Control
+## One button of the deck. It follows its own finger, so any number of cards
+## and the map can be touched at once. It only reports; it never decides.
+
+## args: {"kind": StringName, "position": Vector2 (viewport), "count": int}
+## kind is one of
+##   down         the finger landed (`on_down` cards; these report no tap)
+##   tap          lifted on the card, or a short press on a CONFIRM card
+##   hold         held long enough (Hold.ONCE)
+##   repeat       again and again while held (Hold.REPEAT), count is 1, 2, 3...
+##   confirm      the ring filled (Hold.CONFIRM)
+##   drag_start, drag_move, drop, drag_cancel      (draggable)
+##   pull_start, pull_cancel, pull     a short stroke down that began here (`pull`)
+##   down, slide, lift, drag_cancel   every move of the finger (`leads`)
+signal acted(id: StringName, args: Dictionary)
+## It goes away or moves: the place (viewport units) it had until now.
+signal left_place(rect: Rect2, was_inert: bool)
+
+enum Hold { NONE, ONCE, REPEAT, CONFIRM }
+## CARD: name on top, picture left, prices stacked right. PAD: icon over a
+## name, a number beside the icon. WIDE: icon beside two lines. TEXT: caption,
+## note, then the prices or what is needed, without a picture. TALL: name,
+## picture (in a ring while it runs), note and price below each other.
+enum Layout { CARD, PAD, WIDE, TEXT, TALL }
+## LIT: its bar is open, or it waits for its place. GOLD: do this now.
+## GREY: named, but not possible yet. PICKED and UNPICKED: soldiers.
+## ALARM: somebody attacks you. EMPTY: the place of something that comes later;
+## the note says when.
+enum Look { NORMAL, LIT, GOLD, GREY, PICKED, UNPICKED, ALARM, EMPTY }
+
+const HAPTICS := preload("res://scripts/ui/haptics.gd")
+const FACE: FontFile = preload("res://assets/fonts/BarlowCondensed-SemiBold.ttf")
+const HOLD_MSEC: Dictionary[Hold, int] = {Hold.NONE: 0, Hold.ONCE: 350, Hold.REPEAT: 400, Hold.CONFIRM: 250}
+const REPEAT_MSEC := 280
+const SECOND_TAP_MSEC := 1000
+## A finger this far outside the card has still not left it.
+const REACH := 6.0
+const TEXT_SIZE := 14
+const TEXT_MIN := 13
+## What the star takes from the line of the name.
+const STAR_ROOM := 15.0
+const PRICE_GAP := 1.0
+const SETTLE_MSEC := 250
+const PRICE_LARGE := 18
+const PRICE_LINE := 13.5
+## The prices take this much of the width at most.
+const PRICE_SHARE := 0.62
+const LACK := Color("ff9d8a")
+const ALARM_FILL := Color("5b302a")
+const MINT := Color("8fe3b4")
+const NO_FINGER := -1
+## The finger that holds the bar's button lies on this card.
+const LENT := -2
+## A sideways slide this long starts the drag of a card that `slides`. A finger
+## that has moved this far is dragging, so it no longer starts a repeat.
+const SLIDE := 12.0
+const POP_FROM := 0.5
+const POP_SECONDS := 0.35
+
+var id: StringName
+var hold: Hold = Hold.NONE
+## How long a finger must stay for `hold`, the first `repeat` or `confirm`.
+## 0 takes the usual time of its kind.
+var hold_msec: int = 0
+## Acts the moment the finger lands, not when it lifts.
+var on_down: bool = false
+var draggable: bool = false
+## A drag begins only once the finger has left this rectangle (viewport
+## units); lifting inside it does nothing. Empty: the card itself.
+var drag_from: Rect2
+## How far it takes touches beyond its left, top, right and bottom: at the edge
+## of the screen up to that edge. `place()` sets it.
+var beyond := Vector4.ZERO
+## A short sideways slide starts a drag before the finger has left the card,
+## for a bar that scrolls.
+var slides: bool = false
+## Reports its finger wherever it goes: what it opens is there while it is held.
+## With holds switched off it is a card like all others.
+var leads: bool = false
+## A press while the card is deaf keeps it deaf this much longer, so that a
+## burst of taps does one thing.
+var deaf_again_msec: int = 0
+## Reads the short stroke down from this button. Null where that means nothing.
+var pull: PullRules
+## Asked before each repeat; false waits (online, until the queue has grown).
+var repeat_gate: Callable = Callable()
+
+var layout: Layout = Layout.CARD: set = _set_layout
+var look: Look = Look.NORMAL: set = _set_look
+var caption: String = "": set = _set_caption
+## A second line. On a CARD it stands in the place of the prices.
+var note: String = "": set = _set_note
+var icon: Texture2D: set = _set_icon
+## {"food": 50, "gold": 20}; amounts named in `missing` turn light red.
+var cost: Dictionary = {}: set = _set_cost
+var missing: Dictionary = {}: set = _set_missing
+## A number: beside the icon on a PAD, in the top right corner elsewhere.
+var badge: String = "": set = _set_badge
+var badge_warn: bool = false: set = _set_badge_warn
+## On a TEXT card, in the place of the prices: "12 s". On a CARD, a line under
+## picture and prices: "3 upgrades".
+var need: String = "": set = _set_need
+## On a WIDE card: a purchase failed because of this stock, or it runs to zero.
+var short: bool = false: set = _set_short
+var falling: bool = false: set = _set_falling
+## A small gold dot: something here stands idle.
+var dot: bool = false: set = _set_dot
+## It came with the last age: a soft mint glow, on a PAD a small mint dot.
+var fresh: bool = false: set = _set_fresh
+## A small plus: this adds a building.
+var plus: bool = false: set = _set_plus
+## On a CARD: an arrow to this picture, for a building that is needed first.
+var leads_to: Texture2D: set = _set_leads_to
+## On a WIDE card: a person and this number after the note; below 0 nothing.
+var crew: int = -1: set = _set_crew
+var star: bool = false: set = _set_star
+## 0 to 1 along the lower edge; below 0 draws nothing.
+var progress: float = -1.0: set = _set_progress
+## 0 to 1 around the icon; below 0 draws nothing.
+var ring: float = -1.0: set = _set_ring
+var ring_color: Color = MINT: set = _set_ring_color
+## A one-colour picture on a WIDE card: it takes the ink on a light plate.
+var plain_icon: bool = false
+## The guided start points here.
+var pointed: bool = false: set = _set_pointed
+## Drawn, swallows touches, does nothing.
+var inert: bool = false: set = _set_inert
+## Gold waits as a thin edge while a fight is on the screen; set by the deck.
+var hushed: bool = false: set = _set_hushed
+## Stays gold all the same (the bell).
+var loud: bool = false
+## A thin gold edge: a good idea now, but no more than that.
+var wanted: bool = false: set = _set_wanted
+## A tap came too early and is carried out once its price is there.
+var kept: bool = false: set = _set_kept
+## Called with this card once its picture and words are drawn, for a mark only
+## one panel needs. Its owner calls `queue_redraw()` when the mark changes.
+var draw_extra: Callable = Callable()
+
+var _finger: int = NO_FINGER
+var _pressed_at: int = 0
+var _position: Vector2
+var _landed: Vector2
+## The finger is beside the card but inside `drag_from`.
+var _left: bool = false
+var _spent: bool = false
+var _dragging: bool = false
+var _pulling: bool = false
+var _leading: bool = false
+var _repeats: int = 0
+var _next_repeat: int = 0
+var _ignore_until: int = 0
+var _seen_since: int = 0
+var _tapped_at: int = -SECOND_TAP_MSEC
+var _fill: float = 0.0
+var _glow: PointerGlow
+
+
+func _init(card_id: StringName = &"") -> void:
+	id = card_id
+	name = node_name(card_id)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	focus_mode = Control.FOCUS_NONE
+
+
+func _ready() -> void:
+	set_process(false)
+
+
+static func node_name(card_id: StringName) -> String:
+	return String(card_id).replace(":", "_")
+
+
+## Sets any of the fields above by name; unknown names are an error.
+func apply(state: Dictionary) -> void:
+	for key: String in state:
+		assert(key in self, "DeckCard has no field %s" % key)
+		set(key, state[key])
+
+
+## For the keyboard, tests and dev tools.
+func press(kind: StringName = &"tap", at: Vector2 = Vector2.INF) -> void:
+	if is_visible_in_tree() and not inert:
+		_report(kind, at if at.is_finite() else get_global_rect().get_center(), 1)
+
+
+func is_held() -> bool:
+	return _finger != NO_FINGER
+
+
+## The hold of this press was already reported.
+func has_fired() -> bool:
+	return is_held() and _repeats > 0
+
+
+func is_dragging() -> bool:
+	return _dragging
+
+
+func hold_time() -> int:
+	return hold_msec if hold_msec > 0 else HOLD_MSEC[hold]
+
+
+## The finger stays, but lifting it is no longer a tap and no hold will fire.
+## For a second finger that gave the order while this card was held. Without a
+## finger there is nothing to take: the next tap must count.
+func consume_press() -> void:
+	if _finger == NO_FINGER:
+		return
+	_stop_pulling()
+	_spent = true
+	_fill = 0.0
+	queue_redraw()
+
+
+func cancel_press() -> void:
+	if _finger == NO_FINGER:
+		return
+	if _dragging or _leading:
+		_report(&"drag_cancel", _position)
+	_stop_pulling()
+	_end()
+
+
+## The finger that slid here from the button of the bar takes this card as if
+## it had landed on it. False while another finger has it, or it takes none.
+func lend(at: Vector2) -> bool:
+	if _finger != NO_FINGER or inert or not is_visible_in_tree() or Time.get_ticks_msec() < _ignore_until:
+		return false
+	_take(LENT, at)
+	return true
+
+
+func is_lent() -> bool:
+	return _finger == LENT
+
+
+## The sliding finger is still on this card. Only one that rests holds it.
+func slide_lent(at: Vector2) -> void:
+	_position = at
+	if _repeats == 0 and at.distance_to(_landed) > SLIDE:
+		_landed = at
+		_pressed_at = Time.get_ticks_msec()
+		_next_repeat = _pressed_at + hold_time()
+
+
+## The sliding finger lifts here, or leaves.
+func end_loan(lifts: bool) -> void:
+	if _finger != LENT:
+		return
+	if lifts:
+		_lift()
+	else:
+		cancel_press()
+
+
+## Deaf for a moment: a bar that opens under a finger must not take the tail
+## of the same tap.
+func ignore_presses(msec: int) -> void:
+	_ignore_until = Time.get_ticks_msec() + msec
+
+
+## It means something else now: a finger on its way down did not mean that. In a
+## bar that has only just opened it is no change.
+func turned() -> void:
+	if is_settled():
+		cancel_press()
+		ignore_presses(ControlDeck.LEAVE_MSEC)
+
+
+## The player has seen it here for a while.
+func is_settled() -> bool:
+	return is_inside_tree() and is_visible_in_tree() and Time.get_ticks_msec() - _seen_since > SETTLE_MSEC
+
+
+## Jumps up a little, for a button that is there for the first time.
+func pop() -> void:
+	if GameManager.reduced_motion:
+		return
+	pivot_offset = size * 0.5
+	scale = Vector2.ONE * POP_FROM
+	create_tween().set_ignore_time_scale().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(self, "scale", Vector2.ONE, POP_SECONDS)
+
+
+## `rect` is in viewport units. A card that moves in its panel drops its press;
+## when the whole screen changes the deck drops them all.
+func place(rect: Rect2) -> void:
+	var panel := get_parent() as DeckPanel
+	if panel != null and panel.deck != null and not panel.deck.geometry.is_empty():
+		beyond = DeckGeometry.beyond(rect, panel.deck.geometry)
+	var local := Rect2(rect.position - (get_parent() as Control).global_position, rect.size)
+	if not local.is_equal_approx(Rect2(position, size)):
+		cancel_press()
+		if is_visible_in_tree():
+			_leave_place()
+		position = local.position
+		size = local.size
+		queue_redraw()
+
+
+## Where it takes touches, in viewport units.
+func touch_rect() -> Rect2:
+	return get_global_transform() * _touch_area()
+
+
+func _touch_area() -> Rect2:
+	return Rect2(Vector2.ZERO, size).grow_individual(beyond.x, beyond.y, beyond.z, beyond.w)
+
+
+func _has_point(point: Vector2) -> bool:
+	return _touch_area().has_point(point)
+
+
+## On a phone the pointer seems to rest where the finger was: no bubble there.
+func _get_tooltip(_at: Vector2) -> String:
+	return "" if ["mobile", "web_ios", "web_android"].any(OS.has_feature) else tooltip_text
+
+
+func _gui_input(event: InputEvent) -> void:
+	# The first finger also arrives as an emulated mouse; only touches count.
+	accept_event()
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		if touch.pressed:
+			_begin(touch.index, touch.position)
+		elif touch.index == _finger:
+			if touch.canceled:
+				cancel_press()
+			else:
+				_move(touch.position)
+				_lift()
+	elif event is InputEventScreenDrag and (event as InputEventScreenDrag).index == _finger:
+		_move((event as InputEventScreenDrag).position)
+
+
+func _begin(finger: int, point: Vector2) -> void:
+	# A finger of its own comes before one that slid here.
+	end_loan(false)
+	# Two fingers drumming on one card: the next one lands before the first
+	# lifts. The first has tapped, and the card follows the new one.
+	if _finger != NO_FINGER and hold in [Hold.NONE, Hold.REPEAT] and _repeats == 0 and not _dragging:
+		_lift()
+	var now: int = Time.get_ticks_msec()
+	if now < _ignore_until:
+		_ignore_until = maxi(_ignore_until, now + deaf_again_msec)
+		return
+	if _finger != NO_FINGER or inert or not is_visible_in_tree():
+		return
+	_take(finger, get_global_transform() * point)
+	_leading = leads and GameManager.hold_shortcuts_enabled
+	if on_down or _leading:
+		_report(&"down", _position)
+
+
+func _take(finger: int, at: Vector2) -> void:
+	_finger = finger
+	_pressed_at = Time.get_ticks_msec()
+	_next_repeat = _pressed_at + hold_time()
+	_position = at
+	_landed = at
+	if pull != null:
+		pull.press(_landed, _pressed_at)
+	set_process(hold != Hold.NONE and GameManager.hold_shortcuts_enabled)
+	queue_redraw()
+
+
+func _move(point: Vector2) -> void:
+	var before: Vector2 = _position
+	_position = get_global_transform() * point
+	if pull != null and not _dragging and not _leading:
+		pull.move(_position, Time.get_ticks_msec())
+		if _is_pulled():
+			return
+	if _leading:
+		if _position != before:
+			_report(&"slide", _position)
+	elif _dragging:
+		if _position != before:
+			_report(&"drag_move", _position)
+	elif not _spent and (not _touch_area().grow(REACH).has_point(point) or (slides and absf(_position.x - _landed.x) > SLIDE)):
+		if draggable and not (drag_from.has_area() and drag_from.has_point(_position)):
+			_dragging = true
+			_fill = 0.0
+			set_process(false)
+			queue_redraw()
+			_report(&"drag_start", _position)
+		elif not draggable:
+			consume_press()
+		else:
+			_left = true
+
+
+## Says when it begins and when it is over: too long, too slow, not straight.
+func _is_pulled() -> bool:
+	var pulled: bool = not _spent and pull.is_pull_off_button(Time.get_ticks_msec(), get_viewport_rect().size.y)
+	if not pulled:
+		_stop_pulling()
+	elif not _pulling:
+		_pulling = true
+		_left = true
+		set_process(true)
+		_report(&"pull_start", _landed)
+	return pulled
+
+
+func _stop_pulling() -> void:
+	if _pulling:
+		_pulling = false
+		_report(&"pull_cancel", _landed)
+
+
+func _lift() -> void:
+	var kind: StringName = &""
+	if _pulling:
+		kind = &"pull"
+		_pulling = false
+	elif _leading:
+		kind = &"lift"
+	elif _dragging:
+		kind = &"drop"
+	# What a card says when it is held does not take the purchase from a finger that slid here.
+	elif not _spent and not on_down and (not _left or pull != null and pull.is_slip_on_button()) and (_repeats == 0 or _finger == LENT and hold == Hold.ONCE):
+		kind = &"tap"
+		if hold == Hold.CONFIRM and not GameManager.hold_shortcuts_enabled:
+			if Time.get_ticks_msec() - _tapped_at <= SECOND_TAP_MSEC:
+				kind = &"confirm"
+				_tapped_at = -SECOND_TAP_MSEC
+			else:
+				_tapped_at = Time.get_ticks_msec()
+	var at: Vector2 = _position
+	_end()
+	if kind != &"":
+		_report(kind, at)
+
+
+func _end() -> void:
+	_finger = NO_FINGER
+	_left = false
+	_spent = false
+	_dragging = false
+	_leading = false
+	_repeats = 0
+	_fill = 0.0
+	set_process(false)
+	queue_redraw()
+
+
+func _process(_delta: float) -> void:
+	if _pulling:
+		if not _is_pulled():
+			_move(get_global_transform().affine_inverse() * _position)
+		return
+	if pull != null and (not GameManager.hold_shortcuts_enabled or _position.y - _landed.y > SLIDE):
+		return  # A slow stroke down is no hold.
+	if _spent or (_left and _repeats == 0):
+		return
+	var now: int = Time.get_ticks_msec()
+	if _fill < 1.0 and hold == Hold.CONFIRM:
+		_fill = clampf(float(now - _pressed_at) / float(hold_time()), 0.0, 1.0)
+		queue_redraw()
+	if now < _next_repeat or (draggable and _repeats == 0 and hold == Hold.REPEAT and _position.distance_to(_landed) > SLIDE):
+		return  # A slow drag is not a hold.
+	match hold:
+		Hold.CONFIRM:
+			consume_press()
+			_report(&"confirm", _position)
+		Hold.ONCE:
+			if _repeats == 0:
+				_repeats = 1
+				_report(&"hold", _position)
+		Hold.REPEAT:
+			if not repeat_gate.is_valid() or bool(repeat_gate.call()):
+				_repeats += 1
+				_next_repeat = now + REPEAT_MSEC
+				_report(&"repeat", _position, _repeats)
+
+
+func _report(kind: StringName, at: Vector2, count: int = 1) -> void:
+	if kind in [&"down", &"tap", &"hold", &"repeat", &"confirm", &"drop", &"pull"]:
+		AudioManager.play_ui("button_click")
+		HAPTICS.tap()
+	acted.emit(id, {"kind": kind, "position": at, "count": count})
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_VISIBILITY_CHANGED:
+			if is_visible_in_tree():
+				_seen_since = Time.get_ticks_msec()
+			else:
+				cancel_press()
+				_leave_place()
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+			cancel_press()
+
+
+## One that has faded, while another waits for a place on the map, had left before.
+func _leave_place() -> void:
+	if mouse_filter != MOUSE_FILTER_IGNORE:
+		left_place.emit(touch_rect(), inert)
+
+
+# --- Fields: each redraws only when it really changed ---
+
+func _set_layout(value: Layout) -> void:
+	if value != layout:
+		layout = value
+		queue_redraw()
+
+
+func _set_look(value: Look) -> void:
+	if value != look:
+		if look == Look.EMPTY:
+			turned()
+		look = value
+		queue_redraw()
+
+
+func _set_caption(value: String) -> void:
+	if value != caption:
+		# A name of its own, set by the panel, stays.
+		if accessibility_name == caption:
+			accessibility_name = value
+		caption = value
+		queue_redraw()
+
+
+func _set_note(value: String) -> void:
+	if value != note:
+		note = value
+		queue_redraw()
+
+
+func _set_icon(value: Texture2D) -> void:
+	if value != icon:
+		icon = value
+		queue_redraw()
+
+
+func _set_cost(value: Dictionary) -> void:
+	if value != cost:
+		cost = value.duplicate()
+		queue_redraw()
+
+
+func _set_missing(value: Dictionary) -> void:
+	if value != missing:
+		missing = value.duplicate()
+		queue_redraw()
+
+
+func _set_badge(value: String) -> void:
+	if value != badge:
+		badge = value
+		queue_redraw()
+
+
+func _set_badge_warn(value: bool) -> void:
+	if value != badge_warn:
+		badge_warn = value
+		queue_redraw()
+
+
+func _set_need(value: String) -> void:
+	if value != need:
+		need = value
+		queue_redraw()
+
+
+func _set_short(value: bool) -> void:
+	if value != short:
+		short = value
+		queue_redraw()
+
+
+func _set_falling(value: bool) -> void:
+	if value != falling:
+		falling = value
+		queue_redraw()
+
+
+func _set_dot(value: bool) -> void:
+	if value != dot:
+		dot = value
+		queue_redraw()
+
+
+func _set_fresh(value: bool) -> void:
+	if value != fresh:
+		fresh = value
+		queue_redraw()
+
+
+func _set_plus(value: bool) -> void:
+	if value != plus:
+		plus = value
+		queue_redraw()
+
+
+func _set_leads_to(value: Texture2D) -> void:
+	if value != leads_to:
+		leads_to = value
+		queue_redraw()
+
+
+func _set_crew(value: int) -> void:
+	if value != crew:
+		crew = value
+		queue_redraw()
+
+
+func _set_hushed(value: bool) -> void:
+	if value != hushed:
+		hushed = value
+		if look == Look.GOLD:
+			queue_redraw()
+
+
+func _set_star(value: bool) -> void:
+	if value != star:
+		star = value
+		queue_redraw()
+
+
+func _set_progress(value: float) -> void:
+	if not is_equal_approx(value, progress):
+		progress = value
+		queue_redraw()
+
+
+func _set_ring(value: float) -> void:
+	if not is_equal_approx(value, ring):
+		ring = value
+		queue_redraw()
+
+
+func _set_ring_color(value: Color) -> void:
+	if value != ring_color:
+		ring_color = value
+		queue_redraw()
+
+
+func _set_pointed(value: bool) -> void:
+	if value != pointed:
+		pointed = value
+		queue_redraw()
+		if value:
+			_glow = PointerGlow.new()
+			add_child(_glow)
+		else:
+			_glow.queue_free()
+
+
+func _set_wanted(value: bool) -> void:
+	if value != wanted:
+		wanted = value
+		queue_redraw()
+
+
+func _set_kept(value: bool) -> void:
+	if value != kept:
+		kept = value
+		queue_redraw()
+
+
+func _set_inert(value: bool) -> void:
+	if value != inert:
+		inert = value
+		if inert:
+			cancel_press()
+		queue_redraw()
+
+
+# --- Drawing ---
+
+func _draw() -> void:
+	if look == Look.EMPTY:
+		_draw_empty()
+		return
+	var fill := Color(KingdomTheme.INK_PANEL, 0.96)
+	var ink: Color = KingdomTheme.PARCHMENT
+	var edge: Color = KingdomTheme.BORDER
+	var edge_width: int = 1
+	var art := Color.WHITE
+	var light: bool = false
+	match look:
+		Look.LIT:
+			light = true
+			fill = KingdomTheme.PARCHMENT
+			ink = KingdomTheme.PAPER_INK
+			edge = KingdomTheme.PARCHMENT
+		Look.GOLD:
+			light = loud or not hushed
+			edge = KingdomTheme.GOLD
+			if light:
+				fill = KingdomTheme.GOLD
+				ink = KingdomTheme.INK
+			else:
+				edge_width = 2
+		Look.GREY:
+			ink = KingdomTheme.MUTED
+		Look.PICKED:
+			edge = KingdomTheme.PARCHMENT
+			edge_width = 3
+		Look.UNPICKED:
+			ink = KingdomTheme.MUTED
+			edge_width = 0
+			art.a = 0.6
+		Look.ALARM:
+			fill = ALARM_FILL
+			edge = LACK
+			edge_width = 2
+	if look == Look.GREY or inert:
+		art.a = 0.42
+	if is_held():
+		fill = fill.darkened(0.12) if light else fill.lightened(0.14)
+	var glows: bool = fresh and layout != Layout.PAD
+	if glows:
+		edge = Color(MINT, 0.6)
+	if wanted:
+		edge = KingdomTheme.GOLD
+		edge_width = 2
+	if pointed:
+		edge = KingdomTheme.GOLD
+		edge_width = 3
+	if is_lent():
+		edge = KingdomTheme.PARCHMENT
+		edge_width = 3
+	var plate := StyleBoxFlat.new()
+	if glows:
+		plate.shadow_color = Color(MINT, 0.4)
+		plate.shadow_size = 6
+	plate.bg_color = fill
+	plate.border_color = edge
+	plate.set_border_width_all(edge_width)
+	plate.set_corner_radius_all(9)
+	draw_style_box(plate, Rect2(Vector2.ZERO, size))
+	match layout:
+		Layout.CARD:
+			_draw_card(ink, art, light)
+		Layout.PAD:
+			_draw_pad(ink, art, light)
+		Layout.WIDE:
+			_draw_wide(ink, art, light)
+		Layout.TEXT:
+			_draw_words(ink, light)
+		Layout.TALL:
+			_draw_tall(ink, art, light)
+	if progress >= 0.0:
+		draw_rect(Rect2(6, size.y - 4, size.x - 12, 3), Color(ink, 0.25))
+		draw_rect(Rect2(6, size.y - 4, (size.x - 12) * clampf(progress, 0, 1), 3), ink if light else MINT)
+	if star:
+		# The plus of a missing building stands on the left. It has no queue yet,
+		# so the corner of the number is free.
+		_draw_star(Vector2(size.x - 8.0 if plus and layout == Layout.CARD else 8.0, 9.0), 0.75)
+	if kept:
+		# With words at the foot the room is beside the picture.
+		_draw_clock(Vector2(9, size.y - 10) if layout != Layout.TALL and need.is_empty() else Vector2(10, 27), ink, light)
+	if draw_extra.is_valid():
+		draw_extra.call(self)
+	if layout != Layout.PAD and not badge.is_empty():
+		var width: float = maxf(16.0, _text_width(badge, TEXT_MIN) + 8.0)
+		var pill := StyleBoxFlat.new()
+		# "+3": so many wait for you, in the gold of "do this now".
+		var calls: bool = badge.begins_with("+") and not hushed
+		pill.bg_color = KingdomTheme.INK if light else (KingdomTheme.GOLD if calls else KingdomTheme.PARCHMENT)
+		pill.border_color = KingdomTheme.INK
+		pill.set_border_width_all(1)
+		pill.set_corner_radius_all(8)
+		var place := Rect2(size.x - width + 4, -5, width, 16)
+		draw_style_box(pill, place)
+		_draw_text(badge, place, KingdomTheme.PARCHMENT if light else KingdomTheme.PAPER_INK, TEXT_MIN)
+	if plus and layout != Layout.CARD:
+		_draw_plus(Vector2(size.x - 8, 8), KingdomTheme.INK if light else MINT)
+	var news: bool = fresh and layout == Layout.PAD
+	if (dot or news) and not hushed:
+		draw_circle(Vector2(size.x - 9, 9), 5.0, KingdomTheme.INK, true, -1.0, true)
+		draw_circle(Vector2(size.x - 9, 9), 4.0, MINT if news else KingdomTheme.GOLD, true, -1.0, true)
+
+
+func _draw_empty() -> void:
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color(KingdomTheme.INK_PANEL, 0.7 if is_held() else 0.5)
+	plate.set_corner_radius_all(9)
+	draw_style_box(plate, Rect2(Vector2.ZERO, size))
+	_draw_text(note, Rect2(3, size.y * 0.5 - 8.0, size.x - 6.0, 16), Color(KingdomTheme.PARCHMENT, 0.75), TEXT_MIN)
+
+
+func _draw_card(ink: Color, art: Color, light: bool) -> void:
+	const TOP := 17.0
+	var name_left: float = 12.0 if plus else (STAR_ROOM if star else 3.0)
+	if plus:
+		_draw_plus(Vector2(7, 9), ink)
+	_draw_text(caption, Rect2(name_left, 1, size.x - name_left - (STAR_ROOM if star and plus else (12.0 if not badge.is_empty() else 3.0)), 16), ink)
+	var room := Rect2(3, TOP, size.x - 6, size.y - TOP - (5.0 if progress >= 0.0 else 3.0))
+	if not note.is_empty():
+		_draw_picture(icon, room.grow_individual(0, 0, 0, -15), art)
+		_draw_text(note, Rect2(room.position.x, room.end.y - 15, room.size.x, 15), ink)
+		return
+	if not need.is_empty():
+		_draw_text(need, Rect2(room.position.x, room.end.y - 14, room.size.x, 14), ink, TEXT_MIN)
+		room = room.grow_individual(0, 0, 0, -14)
+	var prices: Array[Array] = []
+	var column: float = 0.0
+	for kind: String in ["food", "wood", "gold"]:
+		if int(cost.get(kind, 0)) > 0:
+			prices.append([kind, str(int(cost[kind]))])
+			column = maxf(column, 11.0 + _text_width(prices.back()[1], TEXT_MIN))
+	if prices.is_empty() and leads_to == null:
+		if hold == Hold.CONFIRM:
+			var radius: float = minf(room.size.x, room.size.y) * 0.5 - 2.0
+			_draw_ring(room.get_center(), radius, _fill if is_held() else 0.0, ink, light)
+			room = Rect2(room.get_center() - Vector2.ONE * radius * 0.7, Vector2.ONE * radius * 1.4)
+		_draw_picture(icon, room, art)
+		return
+	column = minf(column, room.size.x * PRICE_SHARE)
+	var picture: Rect2 = room.grow_individual(0, 0, -column - PRICE_GAP if column > 0.0 else 0.0, 0)
+	_draw_picture(icon, picture, art)
+	var line: float = minf(PRICE_LINE, room.size.y / maxf(1.0, prices.size()))
+	var y: float = room.position.y + (room.size.y - line * prices.size()) * 0.5
+	for price: Array in prices:
+		_draw_price(price[0], price[1], Rect2(room.end.x - column, y, column, line), ink, light)
+		y += line
+	if leads_to != null:
+		# On the lower corner of the building, so the prices keep the full height.
+		const SMALL := 17.0
+		var foot := Rect2(picture.position.x + 6.0, picture.end.y - SMALL, SMALL, SMALL)
+		draw_circle(foot.get_center(), SMALL * 0.5 + 1.0, KingdomTheme.PARCHMENT if light else KingdomTheme.INK_PANEL, true, -1.0, true)
+		_draw_picture(leads_to, foot, art)
+		var tip := Vector2(foot.position.x - 0.5, foot.get_center().y)
+		draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-5, -4), tip + Vector2(-5, 4)]), ink)
+
+
+func _draw_pad(ink: Color, art: Color, light: bool) -> void:
+	_draw_text(caption, Rect2(3, size.y - 19, size.x - 6, 16), ink)
+	# Line icons are drawn light; on a light plate they take the ink.
+	var tint: Color = Color(ink, art.a) if light else art
+	var field := Rect2(4, 4, size.x - 8, size.y - 23)
+	var beside: String = badge if not badge.is_empty() else note
+	var picture: Rect2 = field
+	if not beside.is_empty():
+		var number: bool = not badge.is_empty()
+		picture.size.x = field.size.x * 0.56
+		var room := Rect2(picture.end.x, field.position.y, field.end.x - picture.end.x, field.size.y)
+		var parts: PackedStringArray = beside.split("/") if number else PackedStringArray()
+		if parts.size() == 2:
+			# "6/20": the 6 large, what it is out of below it.
+			room = room.grow_individual(0, 0, 0, -11)
+			_draw_text("/" + parts[1], Rect2(room.position.x, room.end.y - 3, room.size.x, 14), ink, TEXT_MIN)
+			beside = parts[0]
+		_draw_text(beside, room, LACK if badge_warn and not light else ink, 19 if number else TEXT_MIN)
+	var filled: float = _fill if is_held() else 0.0
+	var circled: bool = ring >= 0.0 or hold == Hold.CONFIRM or filled > 0.0
+	if circled:
+		var radius: float = minf(picture.size.x, picture.size.y) * 0.5
+		_draw_ring(picture.get_center(), radius, filled if ring < 0.0 else ring, ink, light)
+		picture = Rect2(picture.get_center() - Vector2.ONE * radius * 0.7, Vector2.ONE * radius * 1.4)
+	_draw_picture(icon, picture, tint)
+
+
+func _draw_wide(ink: Color, art: Color, light: bool) -> void:
+	var side: float = minf(24.0, size.y - 12.0)
+	var picture := Rect2(5, (size.y - side) * 0.5, side, side)
+	if icon != null:
+		_draw_picture(icon, picture, Color(ink, art.a) if light and plain_icon else art)
+		if ring >= 0.0:
+			_draw_ring(picture.get_center(), side * 0.5 + 2.0, ring, ink, light)
+	var left: float = picture.end.x + 4.0 if icon != null else 5.0
+	var column := Rect2(left, 0, size.x - left - 4, size.y)
+	if note.is_empty() and crew < 0:
+		_draw_text(caption, column, ink, 19)
+		return
+	# A wide number makes room for the plus in the corner.
+	var amount := Rect2(left, 5, column.size.x - (8.0 if plus else 0.0), 21)
+	_draw_text(caption, amount, LACK if short and not light else ink, 19)
+	if falling:
+		var tip := Vector2(minf(amount.end.x, amount.get_center().x + _text_width(caption, 19) * 0.5 + 6.0), 20)
+		draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-4, -6), tip + Vector2(4, -6)]), LACK)
+	var soft: Color = ink if light or look == Look.GREY else KingdomTheme.MUTED
+	var second := Rect2(left, 27, column.size.x, 16)
+	if crew < 0:
+		_draw_text(note, second, soft)
+		return
+	# On a narrow phone the word goes first: the number of villagers matters more.
+	const HEAD := 9.0
+	var number: float = _text_width(str(crew), TEXT_SIZE)
+	var word: float = _text_width(note, TEXT_MIN)
+	var spare: float = second.size.x - HEAD - 3.0 - number
+	word = 0.0 if spare < word * 0.8 else minf(word, spare)
+	var x: float = left + maxf(0.0, (second.size.x - word - HEAD - 3.0 - number) * 0.5)
+	if word > 0.0:
+		_draw_text(note, Rect2(x, 27, word, 16), soft, TEXT_MIN)
+	x += word + 2.0
+	draw_circle(Vector2(x + HEAD * 0.5, 31.5), 2.6, soft, true, -1.0, true)
+	draw_colored_polygon(PackedVector2Array([Vector2(x, 41), Vector2(x + 1.5, 36), Vector2(x + HEAD - 1.5, 36), Vector2(x + HEAD, 41)]), soft)
+	_draw_text(str(crew), Rect2(x + HEAD + 1.0, 27, number + 1.0, 16), ink)
+
+
+func _draw_tall(ink: Color, art: Color, light: bool) -> void:
+	const LINE := 15.0
+	_draw_text(caption, Rect2(3, 2, size.x - 6.0, 16), ink)
+	var room := Rect2(3, 19, size.x - 6.0, size.y - 22.0)
+	var words: Array[String] = break_text(need, room.size.x, TEXT_MIN) if not need.is_empty() else ([] as Array[String])
+	var kinds: Array = ["food", "wood", "gold"].filter(func(kind: String) -> bool: return int(cost.get(kind, 0)) > 0)
+	for index: int in range(kinds.size() - 1, -1, -1):
+		var amount: String = str(int(cost[kinds[index]]))
+		var width: float = 11.0 + _text_width(amount, TEXT_MIN)
+		_draw_price(kinds[index], amount, Rect2(room.get_center().x - width * 0.5, room.end.y - LINE, width, LINE), ink, light)
+		room.size.y -= LINE
+	for lines: Array[String] in [words, break_text(note, room.size.x, TEXT_MIN) if not note.is_empty() else ([] as Array[String])]:
+		if not lines.is_empty():
+			var height: float = LINE * lines.size()
+			_draw_lines(lines, Rect2(room.position.x, room.end.y - height, room.size.x, height), ink if light or look == Look.GREY or lines == words else MINT, TEXT_MIN)
+			room.size.y -= height
+	if ring >= 0.0:
+		var radius: float = minf(room.size.x, room.size.y) * 0.5 - 2.0
+		_draw_ring(room.get_center(), radius, ring, ink, light)
+		room = Rect2(room.get_center() - Vector2.ONE * radius * 0.75, Vector2.ONE * radius * 1.5)
+	_draw_picture(icon, room, art)
+
+
+## On a large card the lines are larger and the prices stand side by side.
+func _draw_words(ink: Color, light: bool) -> void:
+	var large: bool = size.y > 80.0
+	var top: float = 10.0 if large else 1.0
+	var line: float = 24.0 if large else 15.0
+	var width: float = size.x - 6.0
+	var name_left: float = STAR_ROOM if star else 3.0
+	_draw_text(caption, Rect2(name_left, top, size.x - (14.0 if plus else 3.0) - name_left, line), ink, 20 if large else TEXT_SIZE)
+	var note_size: int = 15 if large else TEXT_SIZE
+	var note_lines: Array[String] = break_text(note, width, note_size) if large else ([note] as Array[String])
+	var note_height: float = line if note_lines.size() == 1 else 32.0
+	_draw_lines(note_lines, Rect2(3, top + line, width, note_height), ink if light or look == Look.GREY else MINT, note_size)
+	var above: float = top + line + note_height
+	var room := Rect2(3, above, width, size.y - above - (6.0 if progress >= 0.0 else 3.0))
+	var kinds: Array = ["food", "wood", "gold"].filter(func(kind: String) -> bool: return int(cost.get(kind, 0)) > 0)
+	if large and not kinds.is_empty():
+		var widths: Array = kinds.map(func(kind: String) -> float: return 18.0 + _text_width(str(int(cost[kind])), PRICE_LARGE))
+		var x: float = room.get_center().x - (widths.reduce(func(sum: float, each: float) -> float: return sum + each, 0.0) + 12.0 * (kinds.size() - 1)) * 0.5
+		for index: int in kinds.size():
+			_draw_price(kinds[index], str(int(cost[kinds[index]])), Rect2(x, room.position.y + 3, widths[index], 20), ink, light, PRICE_LARGE)
+			x += widths[index] + 12.0
+		room = room.grow_individual(0, -25, 0, 0)
+	if not need.is_empty():
+		_draw_lines(break_text(need, room.size.x, TEXT_MIN), room, LACK if large and progress < 0.0 else ink, TEXT_MIN)
+	elif not large and not kinds.is_empty():
+		var step: float = minf(13.0, room.size.y / kinds.size())
+		var column: float = 0.0
+		for kind: String in kinds:
+			column = maxf(column, 11.0 + _text_width(str(int(cost[kind])), TEXT_MIN))
+		var y: float = room.get_center().y - step * kinds.size() * 0.5
+		for kind: String in kinds:
+			_draw_price(kind, str(int(cost[kind])), Rect2(room.get_center().x - column * 0.5, y, column, step), ink, light)
+			y += step
+
+
+## One line, or two when it is wider than `room`, as even as they come out.
+static func break_text(text: String, room: float, text_size: int) -> Array[String]:
+	var words: PackedStringArray = text.split(" ")
+	var best: Array[String] = [text]
+	var widest: float = _text_width(text, text_size)
+	if widest > room:
+		for cut: int in range(1, words.size()):
+			var lines: Array[String] = [" ".join(words.slice(0, cut)), " ".join(words.slice(cut))]
+			var width: float = maxf(_text_width(lines[0], text_size), _text_width(lines[1], text_size))
+			if width < widest:
+				widest = width
+				best = lines
+	return best
+
+
+func _draw_lines(lines: Array[String], area: Rect2, color: Color, text_size: int) -> void:
+	var step: float = minf(text_size + 2.0, area.size.y / lines.size())
+	for index: int in lines.size():
+		_draw_text(lines[index], Rect2(area.position.x, area.get_center().y + step * (index - lines.size() * 0.5), area.size.x, step), color, text_size)
+
+
+func _draw_ring(center: Vector2, radius: float, share: float, ink: Color, light: bool) -> void:
+	draw_arc(center, radius, 0, TAU, 32, Color(ink, 0.35), 2.0, true)
+	if share > 0.0:
+		draw_arc(center, radius, -PI * 0.5, -PI * 0.5 + TAU * clampf(share, 0, 1), 32, ink if light else ring_color, 3.0, true)
+
+
+func _draw_picture(picture: Texture2D, area: Rect2, tint: Color) -> void:
+	if picture == null:
+		return
+	var source: Vector2 = picture.get_size()
+	var drawn: Vector2 = source * minf(area.size.x / source.x, area.size.y / source.y)
+	draw_texture_rect(picture, Rect2(area.get_center() - drawn * 0.5, drawn), false, tint)
+
+
+static func _text_width(text: String, text_size: int) -> float:
+	return FACE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
+
+
+## Centred; a long name is squeezed a little before it is cut.
+func _draw_text(text: String, area: Rect2, color: Color, text_size: int = TEXT_SIZE) -> void:
+	if text.is_empty():
+		return
+	var width: float = _text_width(text, text_size)
+	while width > area.size.x and text_size > TEXT_MIN:
+		text_size -= 1
+		width = _text_width(text, text_size)
+	var squeeze: float = clampf(area.size.x / maxf(1.0, width), 0.8, 1.0)
+	draw_set_transform(Vector2(area.position.x, _baseline(area, text_size)), 0.0, Vector2(squeeze, 1.0))
+	draw_string(FACE, Vector2.ZERO, text, HORIZONTAL_ALIGNMENT_CENTER, area.size.x / squeeze, text_size, color)
+	draw_set_transform(Vector2.ZERO)
+
+
+func _baseline(area: Rect2, text_size: int) -> float:
+	return area.get_center().y + (FACE.get_ascent(text_size) - FACE.get_descent(text_size)) * 0.5
+
+
+func _draw_price(kind: String, amount: String, area: Rect2, ink: Color, light: bool, text_size: int = TEXT_MIN) -> void:
+	var side: float = 10.0 if text_size == TEXT_MIN else 16.0
+	var lacking: bool = missing.has(kind)
+	var color: Color = ink if not lacking else (KingdomTheme.RUST.darkened(0.35) if light else LACK)
+	draw_texture_rect(CommandIcons.get_icon(kind), Rect2(area.position.x, area.get_center().y - side * 0.5, side, side), false,
+		Color(0.55, 0.5, 0.5) if light else Color(1, 1, 1, 0.5 if look == Look.GREY else 1.0))  # Darker, to stand out on gold.
+	var at := Vector2(area.position.x + side + 1.0, _baseline(area, text_size))
+	draw_string(FACE, at, amount, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size, color)
+	if lacking:
+		draw_line(at + Vector2(0, 2), at + Vector2(_text_width(amount, text_size), 2), color, 1.5)
+
+
+func _draw_plus(center: Vector2, color: Color) -> void:
+	draw_line(center - Vector2(4, 0), center + Vector2(4, 0), color, 2.0)
+	draw_line(center - Vector2(0, 4), center + Vector2(0, 4), color, 2.0)
+
+
+## It waits for its price.
+func _draw_clock(center: Vector2, ink: Color, light: bool) -> void:
+	draw_circle(center, 6.5, KingdomTheme.PARCHMENT if light else KingdomTheme.INK_PANEL, true, -1.0, true)
+	draw_arc(center, 5.5, 0, TAU, 20, ink, 1.5, true)
+	draw_polyline(PackedVector2Array([center - Vector2(0, 3.5), center, center + Vector2(2.5, 0)]), ink, 1.5, true)
+
+
+func _draw_star(center: Vector2, scale_by: float = 1.0) -> void:
+	var points := PackedVector2Array()
+	for index: int in 10:
+		points.append(center + Vector2.from_angle(-PI * 0.5 + TAU * float(index) / 10.0) * (8.0 if index % 2 == 0 else 3.6) * scale_by)
+	draw_colored_polygon(points, MINT)
+	points.append(points[0])
+	draw_polyline(points, KingdomTheme.INK, 1.0, true)

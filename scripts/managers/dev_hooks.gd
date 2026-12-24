@@ -15,7 +15,7 @@ const DIFFICULTY_IDS: Dictionary = {"easy": 0, "medium": 1, "hard": 2}
 const MAP_IDS: Dictionary = {"open_plains": 0, "river_crossings": 1, "woodland_flanks": 2}
 const RESOURCES: Array[String] = ["food", "wood", "gold"]
 const UNDER_ATTACK_COOLDOWN: float = 10.0
-const COMMANDS: Array[String] = ["camera_to", "set_speed", "pause", "reveal_map", "give", "spawn", "age", "build", "screenshot_safe_ui", "conclude", "perf", "motion", "order", "probe", "wildlife"]
+const COMMANDS: Array[String] = ["camera_to", "set_speed", "pause", "reveal_map", "give", "spawn", "age", "build", "screenshot_safe_ui", "conclude", "perf", "motion", "order", "probe", "wildlife", "deck"]
 ## Read-only commands that are polled often and stay out of the event log.
 const QUIET_COMMANDS: Array[String] = ["probe", "wildlife"]
 
@@ -318,15 +318,9 @@ func snapshot() -> Dictionary:
 	var camera: Camera2D = game_map.camera
 	state["camera"] = {"tile": _tile_of(camera.position), "world": [camera.position.x, camera.position.y], "zoom": camera.zoom.x}
 	state["dev"] = {"reveal_map": _reveal_map, "hud_hidden": not match_scene.hud.visible}
-	# L2: where the ghost and its buttons are, for automated taps (screen px).
-	var placement: BuildingPlacement = match_scene.get("_building_placement") as BuildingPlacement
-	var card: Variant = match_scene.hud.call("get_placement_ghost_card") if match_scene.hud.has_method("get_placement_ghost_card") else null
-	if placement != null and card is PlacementGhostCard:
-		var rect_list := func(rect: Rect2) -> Array: return [rect.position.x, rect.position.y, rect.size.x, rect.size.y]
-		state["placement"] = {"active": placement.active, "type": placement.current_building_type, "valid": placement.is_valid_placement,
-			"touch": placement.uses_touch_input(), "ghost": rect_list.call(placement.get_ghost_footprint_screen_rect()),
-			"build": rect_list.call((card as PlacementGhostCard).get_build_button_rect()), "cancel": rect_list.call((card as PlacementGhostCard).get_cancel_button_rect()),
-			"repeat": (card as PlacementGhostCard).is_repeat_visible()}
+	var deck: ControlDeck = match_scene.hud.deck
+	state["deck"] = {"bar": String(deck.bar_name), "line": deck.line_shown(), "undo": deck.undo.newest_label(),
+		"screen": [deck.size.x, deck.size.y], "cards": deck.describe()}
 	if GameManager.current_state == GameManager.GameState.GAME_OVER:
 		state["result"] = {"winner": winner, "reason": str(match_scene.get("_victory_reason"))}
 	return state
@@ -416,13 +410,6 @@ func _cmd_probe(arguments: Array, named: Dictionary = {}) -> Dictionary:
 		SelectionManager.legacy_picking = bool(named.legacy_pick)
 	if named.has("unit_radius_px"):
 		game_map.selection_mgr.touch_unit_hit_radius_px = float(named.unit_radius_px)
-	if bool(named.get("drain_farms", false)):
-		# Staging for the fallow/reseed flow: player 0's sown Farms keep one
-		# food, so the next harvest tick empties them the normal way.
-		for node: Node in game_map.get_tree().get_nodes_in_group("buildings"):
-			var farm := node as BuildingBase
-			if FarmPlots.is_farm(farm) and farm.player_owner == 0 and not farm.farm_fallow and farm.farm_food_remaining > 1:
-				farm.farm_food_remaining = 1
 	var to_screen: Transform2D = game_map.get_viewport().get_final_transform() * game_map.get_viewport().get_canvas_transform()
 	var size: Vector2 = game_map.get_viewport().get_visible_rect().size * game_map.get_viewport().get_final_transform().get_scale()
 	var rows: Array = []
@@ -478,6 +465,25 @@ func _cmd_camera_to(arguments: Array, named: Dictionary = {}) -> Dictionary:
 	game_map.camera.position = game_map.tile_to_world(tile)
 	game_map._clamp_camera()
 	return {"ok": true, "tile": [tile.x, tile.y], "zoom": game_map.camera.zoom.x}
+
+
+## Looks of the controls: {"freeze": true} stops their refresh, {"open": "train"}
+## opens a bar, {"card": id, "state": {field: value}} sets a card's fields
+## (a picture by its res:// path).
+func _cmd_deck(_arguments: Array, named: Dictionary = {}) -> Dictionary:
+	var deck: ControlDeck = match_scene.hud.deck
+	if named.has("freeze"):
+		match_scene.deck_orders.set_process(not bool(named["freeze"]))
+	if named.has("open"):
+		deck.open_bar(StringName(str(named["open"])))
+	if named.has("card"):
+		var card: DeckCard = deck.card(StringName(str(named["card"])))
+		if card == null:
+			return {"error": "no such card"}
+		for field: String in named.get("state", {}):
+			var value: Variant = named["state"][field]
+			card.set(field, load(value) if value is String and value.begins_with("res://") else value)
+	return {"ok": true}
 
 
 func _cmd_set_speed(arguments: Array, named: Dictionary = {}) -> Dictionary:
@@ -542,6 +548,8 @@ func _cmd_spawn(arguments: Array, named: Dictionary = {}) -> Dictionary:
 		_dev_spawned[unit.get_instance_id()] = true
 		ids.append(unit.get_instance_id())
 		spawned += 1
+		# `kills: 4`: the next one earns a name (Heroes).
+		unit.kills = maxi(0, int(named.get("kills", 0)))
 		# Optional economy staging: `gather: 'wood'|'food'|'gold'` sends each
 		# spawned villager to the nearest such resource (perf scenes with cargo).
 		var gather: String = str(named.get("gather", ""))
@@ -746,31 +754,17 @@ func _record_motion() -> void:
 	if unit == null or _motion_rows.size() >= 3600:
 		return
 	var drawn: Vector2 = unit.get_visual_position()
-	# L1: where the overlays that are not children of the unit put their mark
-	# for it, relative to the drawn figure. The selection cue (foot brackets)
-	# and the route's first point should both sit exactly on it.
-	var cue := Vector2(NAN, NAN)
-	var route := Vector2(NAN, NAN)
+	# Where the overlay starts this unit's line, relative to the drawn figure.
+	var route: float = -1.0
 	var overlay: Node = match_scene.game_map.get_node_or_null("CommandPaths")
 	if overlay != null and unit.is_selected:
-		var points: PackedVector2Array = overlay.call("get_selected_unit_cue_points")
-		var zoom: float = maxf(0.1, (overlay as CanvasItem).get_canvas_transform().x.length())
-		for index: int in range(0, points.size(), 8):
-			var center := Vector2.ZERO
-			for k: int in 8:
-				center += points[index + k]
-			center = (overlay as Node2D).to_global(center / 8.0 - Vector2(0.0, 2.5 / zoom))
-			if not cue.is_finite() or center.distance_to(drawn) < cue.length():
-				cue = center - drawn
-		for entry: Dictionary in overlay.call("get_display_routes"):
-			var line: PackedVector2Array = entry.points
-			if not line.is_empty() and (not route.is_finite() or line[0].distance_to(drawn) < route.length()):
-				route = line[0] - drawn
+		var shown: Dictionary = overlay.call("get_display_route")
+		if not shown.is_empty():
+			route = shown["points"][0].distance_to(drawn)
 	_motion_rows.append([Engine.get_process_frames(), snappedf(Time.get_ticks_usec() / 1000.0, 0.01), snappedf(GameManager.game_time, 0.0001),
 		snappedf(drawn.x, 0.001), snappedf(drawn.y, 0.001), snappedf(unit.global_position.x, 0.001), snappedf(unit.global_position.y, 0.001), unit.current_state,
 		1 if unit._sprite != null and unit._sprite.flip_h else 0,
-		snappedf(cue.length(), 0.01) if cue.is_finite() else -1.0,
-		snappedf(route.length(), 0.01) if route.is_finite() else -1.0])
+		snappedf(route, 0.01)])
 
 
 ## Glitch counters over a motion recording: per-frame drawn steps (a jump is a

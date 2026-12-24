@@ -60,6 +60,15 @@ func _unit(unit_type: int, owner: int, offset: Vector2) -> UnitBase:
 	return main._spawn_unit(unit_type, owner, main._player_units[0][0].global_position + offset)
 
 
+func _blow(attacker: UnitBase, defender: UnitBase) -> float:
+	## HP lost to one melee hit.
+	defender.hp = defender.max_hp
+	Combat.queue_melee_attack(attacker, defender)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	return defender.max_hp - defender.hp
+
+
 func _tick(unit: UnitBase, seconds: float) -> void:
 	var left: float = seconds
 	while left > 0.0001:
@@ -126,18 +135,18 @@ func _check_data_and_copy() -> void:
 			check(TechData.is_available_to(tech, other) == (other == civilization), "%s belongs to %s only (asked as %d)" % [tech.id, definition.name, other])
 	for kind: int in UnitAbilities.OVERLAY_TEXTURES:
 		check(ResourceLoader.exists(str(UnitAbilities.OVERLAY_TEXTURES[kind])), "overlay art %d is authored" % kind)
-	check(TechData.is_available_to(TechData.get_research_definition("loom"), MONGOLS), "generic research stays open to everyone")
+	check(TechData.is_available_to(TechData.get_research_definition("wheelbarrow"), MONGOLS), "generic research stays open to everyone")
 	# Names and ability kinds through the live player ids.
 	_become(0, FRENCH)
 	_become(1, MONGOLS)
-	check(UnitData.get_unit_name(CAVALRY, 0) == "Chevalier" and UnitAbilities.kind_of(CAVALRY, 0) == UnitAbilities.Kind.CHARGE, "French cavalry is the Chevalier with Charge")
-	check(UnitData.get_unit_name(CAVALRY, 1) == "Outrider" and UnitAbilities.kind_of(CAVALRY, 1) == UnitAbilities.Kind.PILLAGE, "Mongol cavalry is the Outrider with Pillage")
+	check(UnitData.get_kingdom_name(CAVALRY, 0) == "Chevalier" and UnitAbilities.kind_of(CAVALRY, 0) == UnitAbilities.Kind.CHARGE, "French cavalry is the Chevalier with Charge")
+	check(UnitData.get_kingdom_name(CAVALRY, 1) == "Outrider" and UnitAbilities.kind_of(CAVALRY, 1) == UnitAbilities.Kind.PILLAGE, "Mongol cavalry is the Outrider with Pillage")
 	_become(1, ENGLISH)
-	check(UnitData.get_unit_name(ARCHER, 1) == "Longbow" and UnitAbilities.kind_of(ARCHER, 1) == UnitAbilities.Kind.EMPLACE and UnitAbilities.kind_of(CAVALRY, 1) == UnitAbilities.Kind.NONE, "English archers are Longbows with Emplace; their Horsemen have no ability")
-	check(UnitAbilities.card_line(CAVALRY, 0).begins_with("Charge:") and UnitAbilities.card_line(ARCHER, 1).begins_with("Emplace:") and UnitAbilities.card_line(UnitData.UnitType.INFANTRY, 0).is_empty(), "unit cards explain the ability in one line: " + UnitAbilities.card_line(CAVALRY, 0))
+	check(UnitData.get_kingdom_name(ARCHER, 1) == "Longbow" and UnitAbilities.kind_of(ARCHER, 1) == UnitAbilities.Kind.EMPLACE and UnitAbilities.kind_of(CAVALRY, 1) == UnitAbilities.Kind.NONE, "English archers are Longbows with Emplace; their Horsemen have no ability")
+	check(_card_line(CAVALRY, 0).begins_with("Charge:") and _card_line(ARCHER, 1).begins_with("Emplace:") and _card_line(UnitData.UnitType.INFANTRY, 0).is_empty(), "unit cards explain the ability in one line: " + _card_line(CAVALRY, 0))
 	check(CivilizationData.get_ai_unit_weight(FRENCH, CAVALRY) == 1.3 and CivilizationData.get_ai_unit_weight(ENGLISH, ARCHER) > 1.0 and CivilizationData.get_ai_unit_weight(MONGOLS, CAVALRY) > 1.0, "each AI leans toward its signature line")
-	# Ratios hold at the planned halved scale (Horseman 10 damage, Archer 35 HP).
-	check(int(round(20.0 * UnitAbilities.CHARGE_DAMAGE_RATIO)) == 25 and int(round(10.0 * UnitAbilities.CHARGE_DAMAGE_RATIO)) == 13, "Charge is +25 today and +13 after the rescale")
+	# Ratios of the Horseman's 10 damage.
+	check(int(round(10.0 * UnitAbilities.CHARGE_DAMAGE_RATIO)) == 20 and UnitAbilities.CHARGE_RECHARGE_SECONDS >= 20.0 and UnitAbilities.CHARGE_RECHARGE_SECONDS <= 25.0, "a Charge adds +20 to a Horseman's 10 damage and needs 20 to 25 s of rest")
 	check(int(round(160.0 * 1.12)) == 179 and int(round(80.0 * 1.12)) == 90, "Chivalry HP is a ratio of the Chevalier's own HP")
 
 
@@ -196,7 +205,7 @@ func _check_charge() -> void:
 	_become(0, FRENCH)
 	_become(1, ENGLISH)
 	var chevalier: UnitBase = _unit(CAVALRY, 0, Vector2(60, 0))
-	var target: UnitBase = _unit(UnitData.UnitType.INFANTRY, 1, Vector2(80, 0))
+	var target: UnitBase = _unit(ARCHER, 1, Vector2(80, 0))
 	var horseman: UnitBase = _unit(CAVALRY, 1, Vector2(100, 0))
 	target.max_hp = 5000.0
 	target.hp = 5000.0
@@ -206,31 +215,68 @@ func _check_charge() -> void:
 	check(not chevalier._ability_ready and not _overlay_visible(chevalier), "not ready before %d s" % int(recharge))
 	_tick(chevalier, 0.6)
 	check(chevalier._ability_ready and _overlay_visible(chevalier), "ready after %d s without attacking, pennon raised" % int(recharge))
+	check(not UnitAbilities.can_charge([horseman, target]) and UnitAbilities.can_charge([horseman, chevalier]) and UnitAbilities.recharge_fraction([chevalier]) == 1.0, "only a rested Chevalier can charge")
+	# The player's riders only gallop at an enemy he picked himself.
+	chevalier.command_attack(target, false)
+	_tick(chevalier, 0.5)
+	check(not UnitAbilities.is_charging(chevalier) and chevalier._ability_ready, "the player's Chevalier does not charge at whom he meets")
 	var plain: float = Combat.calculate_unit_damage(chevalier, target)
-	var bonus: float = round(chevalier.damage * UnitAbilities.CHARGE_DAMAGE_RATIO)
-	var before: float = target.hp
-	Combat.queue_melee_attack(chevalier, target)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	check(is_equal_approx(before - target.hp, plain + bonus) and bonus == roundf(float(UnitData.UNITS[CAVALRY].damage) * UnitAbilities.CHARGE_DAMAGE_RATIO), "the charged hit deals +%d (%.0f, plain %.0f)" % [int(bonus), before - target.hp, plain])
-	check(not chevalier._ability_ready and chevalier._ability_timer == 0.0 and not _overlay_visible(chevalier), "the Charge is spent and the pennon drops")
-	before = target.hp
-	Combat.queue_melee_attack(chevalier, target)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	check(is_equal_approx(before - target.hp, plain), "the next hit is an ordinary one")
-	_tick(chevalier, recharge * 0.6)
-	Combat.queue_melee_attack(chevalier, target)
-	await get_tree().process_frame
-	_tick(chevalier, recharge * 0.6)
-	check(not chevalier._ability_ready, "every attack restarts the rest")
+	var bonus: float = UnitAbilities.get_charge_bonus(chevalier)
+	check(bonus == roundf(float(UnitData.UNITS[CAVALRY].damage) * UnitAbilities.CHARGE_DAMAGE_RATIO), "the bonus is +%d" % int(bonus))
+	check(is_equal_approx(await _blow(chevalier, target), plain) and chevalier._ability_ready, "then the blow is ordinary and the Charge is kept")
+	var walk: float = chevalier.get_movement_speed()
+	main.game_map.selection_mgr.select_many([chevalier] as Array[Node2D])
+	main._on_attack_command(target)
+	UnitAbilities.tick(chevalier, 0.05)
+	check(UnitAbilities.is_charging(chevalier) and not UnitAbilities.can_charge([chevalier]) and is_equal_approx(chevalier.get_movement_speed(), walk * UnitAbilities.CHARGE_SPEED), "sent at an enemy the Chevalier gallops")
+	check(not UnitAbilities.is_charging(horseman), "nobody else")
+	check(is_equal_approx(await _blow(chevalier, target), plain + bonus), "the first hit of the gallop is heavy")
+	check(not chevalier._ability_ready and chevalier._ability_timer == 0.0 and not _overlay_visible(chevalier) and is_equal_approx(chevalier.get_movement_speed(), walk), "the Charge is spent: no pennon, no speed")
+	check(is_equal_approx(await _blow(chevalier, target), plain), "the next hit is an ordinary one")
+	chevalier.command_attack(target)
+	UnitAbilities.tick(chevalier, 0.05)
+	check(not UnitAbilities.is_charging(chevalier), "a tired rider does not gallop")
 	_tick(chevalier, recharge * 0.5)
-	check(chevalier._ability_ready, "and it recharges from the last attack")
-	# A building takes the Charge too.
+	check(is_equal_approx(snappedf(UnitAbilities.recharge_fraction([chevalier, horseman]), 0.01), 0.5), "half rested reads 0.5")
+	await _blow(chevalier, target)
+	_tick(chevalier, recharge * 0.5 + 0.1)
+	check(chevalier._ability_ready, "fighting on does not delay the rest")
+	# A gallop that hits nobody is spent. With nobody near it does not start.
+	chevalier.command_attack(target)
+	UnitAbilities.tick(chevalier, 0.05)
+	check(UnitAbilities.is_charging(chevalier), "rested again, it charges again")
+	_tick(chevalier, UnitAbilities.CHARGE_SECONDS + 0.1)
+	check(not chevalier._ability_ready and not UnitAbilities.is_charging(chevalier) and is_equal_approx(await _blow(chevalier, target), plain), "a gallop that hits nobody is wasted")
+	chevalier.command_stop()
+	_tick(chevalier, recharge)
+	var home: Vector2 = chevalier.global_position
+	chevalier.command_attack(target)
+	chevalier.global_position += Vector2(9000, 0)
+	UnitAbilities.tick(chevalier, 0.05)
+	check(not UnitAbilities.is_charging(chevalier) and UnitAbilities.can_charge([chevalier]), "far from the enemy the Charge is kept")
+	chevalier.global_position = home
+	chevalier.command_stop()
+	# The computer's riders charge by themselves.
+	_become(1, FRENCH)
+	var rival: UnitBase = _unit(CAVALRY, 1, Vector2(110, 0))
+	_become(1, ENGLISH)
+	_tick(rival, recharge + 0.1)
+	rival.command_attack(chevalier, false)
+	UnitAbilities.tick(rival, 0.05)
+	check(UnitAbilities.is_charging(rival), "the computer's Chevalier charges by itself")
+	UnitAbilities._set_ready(rival, true)
+	rival._ability_timer = 0.0
+	rival.command_attack(_unit(UnitData.UnitType.INFANTRY, 0, Vector2(130, 0)), false)
+	UnitAbilities.tick(rival, 0.05)
+	check(not UnitAbilities.is_charging(rival) and rival._ability_ready, "but never at a Warrior")
+	rival.global_position += Vector2(0, 3000)
+	# Walls do not feel a Charge, and it is not lost on them.
 	var house: BuildingBase = _building(BuildingData.BuildingType.HOUSE, 1)
 	var house_before: int = house.hp
+	UnitAbilities._begin_charge(chevalier)
 	Combat.deal_damage_to_building(chevalier, house)
-	check(house_before - house.hp == Combat.calculate_building_damage(chevalier) + int(bonus) and not chevalier._ability_ready, "a charged hit on a building adds the same bonus and spends it")
+	check(house_before - house.hp == roundi(Combat.calculate_building_damage(chevalier) * RaidLoot.BLOW) and UnitAbilities.is_charging(chevalier), "a building takes the ordinary hit")
+	UnitAbilities._end_charge(chevalier)
 	# The unit's own frame drives the timer (one hook in UnitBase._process).
 	chevalier.stance = UnitBase.Stance.STAND_GROUND
 	chevalier.global_position += Vector2(4000, 0)
@@ -250,25 +296,25 @@ func _check_charge() -> void:
 	wounded.hp = wounded.max_hp * 0.5
 	var base_hp: float = chevalier.max_hp
 	var bank: Dictionary = ResourceManager.get_all_resources(0)
-	check(GameManager.try_start_research(0, stable, "chivalry") and int(bank.food) - int(ResourceManager.get_resource(0, "food")) == 200 and int(bank.gold) - _gold(0) == 150 and stable.research_duration == 40.0, "Chivalry costs 200 food 150 gold and takes 40 s")
-	main._advance_production_queues(39.0)
+	check(GameManager.try_start_research(0, stable, "chivalry") and int(bank.food) - int(ResourceManager.get_resource(0, "food")) == 200 and int(bank.gold) - _gold(0) == 150 and stable.research_duration == TechData.get_research_time("chivalry"), "Chivalry costs 200 food 150 gold and takes its time")
+	main._advance_production_queues(TechData.get_research_time("chivalry") - 1.0)
 	check(chevalier.max_hp == base_hp and UnitAbilities.get_charge_recharge(0) == recharge, "nothing changes until it completes")
 	main._advance_production_queues(1.5)
-	check(GameManager.has_research(0, "chivalry") and UnitAbilities.get_charge_recharge(0) == 5.0 and UnitAbilities.get_charge_recharge(1) == recharge, "Chivalry halves the recharge to 5 s for its owner only")
+	check(GameManager.has_research(0, "chivalry") and UnitAbilities.get_charge_recharge(0) == 11.0 and UnitAbilities.get_charge_recharge(1) == recharge, "Chivalry halves the rest to 11 s for its owner only")
 	check(chevalier.max_hp == round(base_hp * 1.12) and chevalier.hp == chevalier.max_hp and is_equal_approx(wounded.hp, round(wounded.max_hp * 0.5)), "living Chevaliers gain 12%% HP and keep their ratio (%.0f)" % chevalier.max_hp)
 	var recruit: UnitBase = _unit(CAVALRY, 0, Vector2(60, 60))
 	check(recruit.max_hp == chevalier.max_hp and horseman.max_hp == float(UnitData.get_unit_stats(CAVALRY, 1).hp), "new Chevaliers arrive with it; the opponent's Horsemen are untouched")
 	chevalier._ability_ready = false
 	chevalier._ability_timer = 0.0
-	_tick(chevalier, 4.5)
-	check(not chevalier._ability_ready, "with Chivalry: not ready at 4.5 s")
+	_tick(chevalier, 10.5)
+	check(not chevalier._ability_ready, "with Chivalry: not ready at 10.5 s")
 	_tick(chevalier, 0.6)
-	check(chevalier._ability_ready, "with Chivalry: ready at 5 s")
-	check(UnitAbilities.card_line(CAVALRY, 0).contains("after 5 s"), "the card follows the research: " + UnitAbilities.card_line(CAVALRY, 0))
+	check(chevalier._ability_ready, "with Chivalry: ready at 11 s")
+	check(_card_line(CAVALRY, 0).contains("rest for 11 s"), "the card follows the research: " + _card_line(CAVALRY, 0))
 	# Knight after Chivalry keeps the bonus on the higher tier.
 	check(GameManager.try_research(0, stable, "knight"), "Knight completes (instant fixture path)")
 	var knight_hp: int = int(round(float(UnitData.UNITS[CAVALRY].hp) * float(UnitData.UNIT_TIERS[CAVALRY][2].hp_mult)))
-	check(UnitData.get_unit_name(CAVALRY, 0) == "Chevalier II" and chevalier.max_hp == float(int(round(knight_hp * 1.12))), "the Knight tier stacks under Chivalry: %s %.0f" % [UnitData.get_unit_name(CAVALRY, 0), chevalier.max_hp])
+	check(UnitData.get_kingdom_name(CAVALRY, 0) == "Chevalier II" and chevalier.max_hp == float(int(round(knight_hp * 1.12))), "the Knight tier stacks under Chivalry: %s %.0f" % [UnitData.get_kingdom_name(CAVALRY, 0), chevalier.max_hp])
 	for unit: UnitBase in [chevalier, target, horseman, wounded, recruit]:
 		unit.global_position += Vector2(0, 3000)
 
@@ -313,7 +359,7 @@ func _check_emplace() -> void:
 	var tower_range: float = tower.tower_attack_range
 	_tick(longbow, UnitAbilities.EMPLACE_SECONDS + 0.1)
 	var bank: Dictionary = ResourceManager.get_all_resources(0)
-	check(_action_ids(archery, 0).has("research:yeomen") and GameManager.try_start_research(0, archery, "yeomen") and int(bank.wood) - int(ResourceManager.get_resource(0, "wood")) == 150 and int(bank.gold) - _gold(0) == 150 and archery.research_duration == 40.0, "Yeomen costs 150 wood 150 gold and takes 40 s")
+	check(_action_ids(archery, 0).has("research:yeomen") and GameManager.try_start_research(0, archery, "yeomen") and int(bank.wood) - int(ResourceManager.get_resource(0, "wood")) == 150 and int(bank.gold) - _gold(0) == 150 and archery.research_duration == TechData.get_research_time("yeomen"), "Yeomen costs 150 wood 150 gold and takes its time")
 	main._advance_production_queues(41.0)
 	check(GameManager.has_research(0, "yeomen") and is_equal_approx(longbow.attack_range, base_range + tile * 2.0) and is_equal_approx(tower.tower_attack_range, tower_range + tile), "Yeomen: Longbows (emplaced or not) and towers gain +1 range")
 	longbow.global_position += Vector2(40.0, 0.0)
@@ -334,7 +380,8 @@ func _check_pillage() -> void:
 	var house: BuildingBase = _building(BuildingData.BuildingType.HOUSE, 1)
 	var own_house: BuildingBase = _building(BuildingData.BuildingType.HOUSE, 0)
 	var per_hit: int = UnitAbilities.PILLAGE_GOLD_PER_BUILDING_HIT
-	var per_kill: int = UnitAbilities.PILLAGE_GOLD_PER_VILLAGER_KILL
+	# Every soldier is paid for a Villager; the Outrider's own gold comes on top.
+	var per_kill: int = UnitAbilities.PILLAGE_GOLD_PER_VILLAGER_KILL + RaidLoot.VILLAGER_GOLD
 	check(outrider._ability_kind == UnitAbilities.Kind.PILLAGE and outrider.speed == 110.0 and outrider.max_hp == float(UnitData.get_unit_stats(CAVALRY, 0).hp) and outrider.max_hp < float(UnitData.UNITS[CAVALRY].hp), "the Outrider is fast, light and pillages")
 	var gold: int = _gold(0)
 	var enemy_gold: int = _gold(1)
@@ -358,12 +405,12 @@ func _check_pillage() -> void:
 	check(_gold(0) == gold + per_kill, "soldiers carry no loot")
 	var enemy_villager: UnitBase = _unit(UnitData.UnitType.VILLAGER, 0, Vector2(100, 80))
 	Combat.resolve_unit_hit(chevalier, enemy_villager, 9999.0, 1.0)
-	check(_gold(1) == enemy_gold, "only Outriders pillage")
+	check(_gold(1) == enemy_gold + RaidLoot.VILLAGER_GOLD, "only Outriders pillage")
 	# Yam: Mongols only, Stable, Feudal Age.
 	var stable: BuildingBase = _building(BuildingData.BuildingType.STABLE, 0)
 	GameManager.players[0]["age"] = 2
 	var bank: Dictionary = ResourceManager.get_all_resources(0)
-	check(_action_ids(stable, 0).has("research:yam") and not _action_ids(stable, 0).has("research:chivalry") and GameManager.try_start_research(0, stable, "yam") and int(bank.food) - int(ResourceManager.get_resource(0, "food")) == 150 and int(bank.gold) - _gold(0) == 100 and stable.research_duration == 30.0, "Yam is a Feudal research: 150 food 100 gold, 30 s")
+	check(_action_ids(stable, 0).has("research:yam") and not _action_ids(stable, 0).has("research:chivalry") and GameManager.try_start_research(0, stable, "yam") and int(bank.food) - int(ResourceManager.get_resource(0, "food")) == 150 and int(bank.gold) - _gold(0) == 100 and stable.research_duration == TechData.get_research_time("yam"), "Yam is a Feudal research: 150 food 100 gold")
 	main._advance_production_queues(31.0)
 	check(GameManager.has_research(0, "yam") and is_equal_approx(outrider.speed, 121.0) and is_equal_approx(scout.speed, float(UnitData.UNITS[UnitData.UnitType.SCOUT].speed) * 1.1), "Yam: living Outriders and Scouts move 10%% faster (%.1f, %.1f)" % [outrider.speed, scout.speed])
 	check(is_equal_approx(_unit(CAVALRY, 0, Vector2(0, 110)).speed, 121.0) and chevalier.speed == float(UnitData.UNITS[CAVALRY].speed), "new Outriders too; enemy cavalry is unchanged")
@@ -371,15 +418,19 @@ func _check_pillage() -> void:
 	Combat.deal_damage_to_building(outrider, house)
 	var second_villager: UnitBase = _unit(UnitData.UnitType.VILLAGER, 1, Vector2(60, 110))
 	Combat.resolve_unit_hit(outrider, second_villager, 9999.0, 1.0)
-	check(_gold(0) == gold + per_hit * 2 + per_kill * 2, "Yam doubles Pillage (+%d)" % (_gold(0) - gold))
-	check(UnitAbilities.card_line(CAVALRY, 0).contains("+%d gold" % (per_hit * 2)), "the card follows the research: " + UnitAbilities.card_line(CAVALRY, 0))
+	check(_gold(0) == gold + (per_hit + UnitAbilities.PILLAGE_GOLD_PER_VILLAGER_KILL) * 2 + RaidLoot.VILLAGER_GOLD, "Yam doubles Pillage (+%d)" % (_gold(0) - gold))
+	check(_card_line(CAVALRY, 0).contains("+%d gold" % (per_hit * 2)), "the card follows the research: " + _card_line(CAVALRY, 0))
 	await get_tree().process_frame
-	for unit: UnitBase in [outrider, scout, chevalier]:
+	for unit: UnitBase in [outrider, chevalier]:
 		unit.global_position += Vector2(0, 3000)
 
 
+func _card_line(unit_type: int, player_id: int) -> String:
+	return UnitAbilities.describe(UnitAbilities.kind_of(unit_type, player_id), player_id, unit_type)
+
+
 func house_damage_is_plain(hp_before: int, house: BuildingBase, attacker: UnitBase) -> bool:
-	return hp_before - house.hp == Combat.calculate_building_damage(attacker)
+	return hp_before - house.hp == roundi(Combat.calculate_building_damage(attacker) * RaidLoot.blow(attacker, house))
 
 
 func _check_gathering_hook() -> void:
@@ -432,16 +483,23 @@ func _check_save_and_client() -> void:
 	restored_longbow.global_position += Vector2(40, 0)
 	_tick(restored_longbow, 0.1)
 	check(is_equal_approx(restored_longbow.attack_range, MapData.range_tiles_to_world(float(UnitData.UNITS[ARCHER].attack_range))) and is_equal_approx(restored_longbow.attack_speed, 1.0 / float(UnitData.UNITS[ARCHER].attack_interval)), "packing up after a restore returns exactly to base")
-	_tick(restored_chevalier, 3.0)
-	check(not restored_chevalier._ability_ready, "a restored Chevalier keeps its elapsed rest (9.5 s)")
+	_tick(restored_chevalier, UnitAbilities.CHARGE_RECHARGE_SECONDS - 7.0)
+	check(not restored_chevalier._ability_ready, "a restored Chevalier keeps its elapsed rest")
 	_tick(restored_chevalier, 0.6)
 	check(restored_chevalier._ability_ready, "and is ready on time")
+	UnitAbilities._begin_charge(restored_chevalier)
+	var galloping: Dictionary = {"_ability_timer": restored_chevalier._ability_timer, "_ability_ready": restored_chevalier._ability_ready}
+	var restored_gallop: UnitBase = _unit(CAVALRY, 1, Vector2(-90, -110))
+	state._write(restored_gallop, plain, galloping)
+	check(UnitAbilities.is_charging(restored_gallop), "a save in mid-gallop goes on")
 	# Client: the actor's `ability` flag drives the same overlay on a replica.
 	var replica: UnitBase = _unit(CAVALRY, 1, Vector2(-120, -60))
 	UnitAbilities.set_replica_ready(replica, true)
 	check(replica._ability_ready and _overlay_visible(replica), "a client shows the pennon from the snapshot flag")
 	UnitAbilities.set_replica_ready(replica, false)
 	check(not _overlay_visible(replica), "and lowers it again")
+	UnitAbilities.set_replica_ready(replica, false, UnitAbilities.CHARGE_RECHARGE_SECONDS / 2.0)
+	check(is_equal_approx(UnitAbilities.recharge_fraction([replica]), 0.5), "a client reads the rest of its own rider")
 	var plain_replica: UnitBase = _unit(UnitData.UnitType.INFANTRY, 1, Vector2(-150, -60))
 	UnitAbilities.set_replica_ready(plain_replica, true)
 	check(not _overlay_visible(plain_replica), "a unit without an ability never grows an overlay")
@@ -456,7 +514,7 @@ func _check_ai() -> void:
 	ai._my_buildings = main._player_buildings[1]
 	ai._is_under_pressure = true
 	ai._saving_for_age_up = false
-	ai.difficulty = 0  # Easy keeps to Loom and line upgrades.
+	ai.difficulty = 0  # Easy keeps to line upgrades.
 	for attempt: int in 6:
 		ai._check_research()
 		main._advance_production_queues(60.0)
@@ -469,7 +527,7 @@ func _check_ai() -> void:
 			started = true
 			break
 		main._advance_production_queues(60.0)
-	check(started, "the Mongol AI starts Yam at its Stable (researched: %s, reason: %s, trade %s, boom %s, recovery %s)" % [str(GameManager.researched_upgrades[1]), GameManager.get_research_failure_reason(1, stable, "yam"), str(ai._allows_trade_capital_spend({"food": 150, "gold": 100})), str(ai._allows_boom_spend({"food": 150, "gold": 100})), str(ai._needs_compact_worker_recovery())])
+	check(started, "the Mongol AI starts Yam at its Stable (researched: %s, reason: %s, boom %s, recovery %s)" % [str(GameManager.researched_upgrades[1]), GameManager.get_research_failure_reason(1, stable, "yam"), str(ai._allows_boom_spend({"food": 150, "gold": 100})), str(ai._needs_compact_worker_recovery())])
 	check(not GameManager.has_research(1, "chivalry") and not GameManager.has_research(1, "yeomen"), "and never another kingdom's technology")
 
 

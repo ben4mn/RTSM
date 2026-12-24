@@ -7,13 +7,12 @@ extends Node
 ## Class-aware cues are resolved HERE from existing signals and the legacy cue
 ## names other scripts already call, so gameplay code needs no audio knowledge.
 
-const SAMPLE_RATE: int = 22050
 const WORLD_VOICES: int = 14
 const UI_VOICES: int = 6
 const RESERVED_ALERT_VOICES: int = 2
-const ALERT_SOUNDS: Array[String] = ["under_attack", "unit_trained", "building_complete", "age_up", "victory", "defeat", "research_complete", "town_bell", "sacred_captured", "sacred_lost", "war_horn"]
-const COOLDOWNS := {"button_click": 0.08, "select_unit": 0.18, "command_move": 0.20, "command_attack": 0.24, "attack_hit": 0.20, "unit_death": 0.50, "gather_food": 1.3, "gather_wood": 1.0, "gather_gold": 1.2, "construction_work": 1.1, "under_attack": 6.0, "unit_trained": 0.65, "building_complete": 0.8, "age_up": 2.0, "victory": 3.0, "defeat": 3.0, "research_complete": 1.0, "town_bell": 2.5, "sacred_captured": 3.0, "sacred_lost": 3.0, "war_horn": 6.0}
-const GAINS := {"button_click": -13.0, "select_unit": -11.0, "command_move": -10.0, "command_attack": -10.0, "attack_hit": -15.0, "unit_death": -18.0, "gather_food": -23.0, "gather_wood": -22.0, "gather_gold": -23.0, "construction_work": -21.0, "building_place": -10.0, "building_invalid": -13.0, "unit_trained": -9.0, "building_complete": -8.0, "under_attack": -6.0, "age_up": -7.0, "victory": -5.0, "defeat": -7.0}
+const ALERT_SOUNDS: Array[String] = ["under_attack", "unit_trained", "building_complete", "age_up", "victory", "defeat", "research_complete", "town_bell", "sacred_captured", "sacred_lost", "war_horn", "coins"]
+const COOLDOWNS := {"button_click": 0.08, "select_unit": 0.18, "command_move": 0.20, "command_attack": 0.24, "attack_hit": 0.20, "unit_death": 0.50, "gather_food": 1.3, "gather_wood": 1.0, "gather_gold": 1.2, "construction_work": 1.1, "under_attack": 6.0, "unit_trained": 0.65, "building_complete": 0.8, "age_up": 2.0, "victory": 3.0, "defeat": 3.0, "research_complete": 1.0, "town_bell": 2.5, "sacred_captured": 3.0, "sacred_lost": 3.0, "war_horn": 6.0, "coins": 1.0}
+const GAINS := {"button_click": -13.0, "select_unit": -11.0, "command_move": -10.0, "command_attack": -10.0, "attack_hit": -15.0, "unit_death": -18.0, "gather_food": -23.0, "gather_wood": -22.0, "gather_gold": -23.0, "construction_work": -21.0, "building_place": -10.0, "building_invalid": -13.0, "unit_trained": -9.0, "building_complete": -8.0, "under_attack": -6.0, "age_up": -7.0, "victory": -5.0, "defeat": -7.0, "coins": -8.0}
 const GROUPS := {"gather_food": "work", "gather_wood": "work", "gather_gold": "work", "construction_work": "work", "attack_hit": "combat", "unit_death": "combat", "command_move": "orders", "command_attack": "orders"}
 const GROUP_COOLDOWNS := {"work": 1.50, "combat": 0.24, "orders": 0.18, "clash": 0.10, "volley": 0.11, "arrows": 0.11, "heavy": 0.16, "masonry": 0.13, "death": 0.18, "ack": 0.16}
 const PRIORITIES := {"attack_hit": 1, "unit_death": 1, "button_click": 0, "select_unit": 1, "command_move": 2, "command_attack": 2, "building_place": 2, "building_invalid": 2, "unit_trained": 3, "building_complete": 3, "under_attack": 4, "age_up": 4, "victory": 5, "defeat": 5, "research_complete": 3, "town_bell": 4, "sacred_captured": 4, "sacred_lost": 4, "war_horn": 4}
@@ -536,11 +535,6 @@ func set_sfx_enabled(enabled: bool) -> void:
 func set_ui_enabled(enabled: bool) -> void:
 	ui_enabled = enabled
 	if not enabled: _stop_pool(_ui_players)
-
-
-func set_music_enabled(enabled: bool) -> void:
-	music_enabled = enabled
-	_refresh_directors()
 
 
 func set_all_enabled(enabled: bool) -> void:

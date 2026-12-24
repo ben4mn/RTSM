@@ -1,0 +1,426 @@
+class_name UnitBattleSense
+extends RefCounted
+## What a soldier works out for itself around the player's orders: whom to
+## strike this swing, whom to turn to next, and which friend needs help.
+## Static; the few facts it needs are plain fields on UnitBase.
+
+## An idle soldier walks this far to join a friend who is fighting.
+const HELP_RADIUS: float = 16.0 * MapData.WORLD_UNITS_PER_RANGE_TILE
+## Who stands this near is in the same fight.
+const FIGHT_RADIUS: float = 8.0 * MapData.WORLD_UNITS_PER_RANGE_TILE
+## Whoever strikes a person's villagers, walls or men this near is attacked, in
+## tiles on the ground.
+const DEFEND_TILES: float = 6.0
+## Who ran to a place goes this far from it and no farther.
+const RAN_LEASH_TILES: float = 6.0
+## The computer's soldiers: sent away within this many seconds of being hit.
+const RUN_AFTER_HIT_SECONDS: float = 3.0
+## A person's soldier who stands this close to an enemy wall, with nobody to
+## fight, takes it down. Whoever waits farther off goes on waiting.
+const RAZE_RADIUS: float = 6.0 * MapData.WORLD_UNITS_PER_RANGE_TILE
+## From a fallen building on to the next one: across a yard.
+const NEXT_WALL_RADIUS: float = 12.0 * MapData.WORLD_UNITS_PER_RANGE_TILE
+const NEXT_WALL_SECONDS: float = 4.0
+## Nobody looks for a farther wall more often than this.
+const WALL_LOOK_SECONDS: float = 1.0
+## Badly hurt soldiers beside their own Town Center rest instead of joining in.
+const RESTING_HEALTH: float = 0.5
+## A group order leaves a soldier this close (px beyond its reach) to an enemy
+## it beats with that enemy.
+const OWN_MATCH_REACH: float = 40.0
+## Whoever went home to heal helps his friends again from this health on.
+const HEALED_SHARE: float = 0.9
+const SECTION: String = "told_to_run"
+## Soldiers sent together keep their places beside each other up to this far.
+const GROUP_SPREAD: float = 60.0
+
+## Friends who stand closer together than this (px) look like one man.
+const STACKED: float = 18.0
+## Who steps aside looks this many tiles around, for a place this far (px) from
+## everybody.
+const ROOM_TILES: int = 3
+const ROOM: float = 28.0
+
+## Seats of this match a second computer player drives (tools only): its
+## soldiers follow the computer's rules, whichever seat they have.
+static var computer_seats: Array[int] = []
+
+
+static func install(main: Node) -> void:
+	computer_seats.clear()
+	main.ext.register_save(SECTION, _capture.bind(main), func(_saved: Dictionary, _codec: RefCounted) -> void: pass, _restore)
+
+
+## A person gives this unit its orders, not the computer player.
+static func is_led_by_hand(unit: UnitBase) -> bool:
+	return unit.player_owner == 0 or NetworkSession.server_mode
+
+
+## A soldier who does what a person tells him and guards the place where his
+## last order ended.
+static func keeps_post(unit: UnitBase) -> bool:
+	return unit.damage > 0.0 and unit.unit_type != UnitData.UnitType.VILLAGER and is_led_by_hand(unit) and unit.player_owner not in computer_seats
+
+
+## An order to run, right after the walk has begun. On the way he neither fights
+## nor turns, and arriving ends it. On a match server, which knows nothing of
+## `Resting`, a man with a red health bar then heals before he helps others.
+static func run(unit: UnitBase) -> void:
+	if not keeps_post(unit) or unit.current_state != UnitBase.State.MOVING:
+		return
+	unit._told_to_run = true
+	if NetworkSession.server_mode:
+		unit.is_resting = unit.hp <= unit.max_hp * UnitBase.RED_HEALTH_SHARE
+
+
+## He stands: his order is over, and this is the place he guards from now on.
+static func settle(unit: UnitBase) -> void:
+	if unit._told_to_run:
+		unit._told_to_run = false
+		unit._ran_here = true
+	if not unit._post.is_finite():
+		unit._post = unit.global_position
+
+
+## Who arrives where a friend already stands goes to the nearest free place
+## beside him, so that everybody can be seen and counted. INF: he can stay.
+static func room_beside(unit: UnitBase) -> Vector2:
+	if unit.unit_type == UnitData.UnitType.VILLAGER or not unit._navigation_map_typed or unit._post.is_finite() or unit._garrison_target != null:
+		return Vector2.INF
+	var taken := PackedVector2Array()
+	var stacked: bool = false
+	for near: Node in unit.get_nearby_units((ROOM_TILES + 1) * MapData.TILE_WIDTH):
+		var friend := near as UnitBase
+		if friend == null or friend == unit or friend.player_owner != unit.player_owner or friend.current_state in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]:
+			continue
+		var walks: bool = friend.current_state == UnitBase.State.MOVING
+		taken.append(friend.move_target if walks else friend.global_position)
+		stacked = stacked or not walks and friend.global_position.distance_to(unit.global_position) < STACKED
+	if not stacked:
+		return Vector2.INF
+	var map: Node2D = unit._get_navigation_map()
+	var here: Vector2i = map.world_to_tile(unit.global_position)
+	var best: Vector2 = Vector2.INF
+	var best_way: int = (ROOM_TILES + 1) * (ROOM_TILES + 1) * 2
+	for y: int in range(-ROOM_TILES, ROOM_TILES + 1):
+		for x: int in range(-ROOM_TILES, ROOM_TILES + 1):
+			var way: int = x * x + y * y
+			if way == 0 or way >= best_way or not map.is_tile_walkable(here + Vector2i(x, y)):
+				continue
+			var place: Vector2 = map.tile_to_world(here + Vector2i(x, y))
+			if Array(taken).any(func(other: Vector2) -> bool: return other.distance_to(place) < ROOM) or not unit._is_navigation_segment_clear(unit.global_position, place, map):
+				continue
+			best = place
+			best_way = way
+	return best
+
+
+## False when `enemy` is too far from the place `unit` guards. Who ran there also
+## leaves alone whom he could only reach under arrows he does not stand in.
+static func may_follow(enemy: UnitBase, unit: UnitBase, helping: bool = false) -> bool:
+	if not unit._post.is_finite():
+		return true
+	var way: Vector2 = enemy.global_position - unit._post
+	if unit._ran_here:
+		return tiles_on_ground(way) <= RAN_LEASH_TILES and not _is_under_arrows(unit, way)
+	if (helping or unit._helping_friend) and tiles_on_ground(way) <= DEFEND_TILES:
+		return true
+	return way.length() <= unit._get_auto_chase_leash() + (HELP_RADIUS if helping and not unit._helping_friend else 0.0)
+
+
+## The length of a step in the world, in tiles: the field is seen from an angle.
+static func tiles_on_ground(step: Vector2) -> float:
+	return (step / Vector2(MapData.TILE_WIDTH, MapData.TILE_HEIGHT)).length() * sqrt(2.0)
+
+
+## `way`: from his place to the enemy. He stops as soon as he can hit.
+static func _is_under_arrows(unit: UnitBase, way: Vector2) -> bool:
+	var spot: Vector2 = unit._post + way.limit_length(maxf(0.0, way.length() - unit.attack_range))
+	for node: Node in unit.get_tree().get_nodes_in_group("buildings"):
+		var building := node as BuildingBase
+		if building == null or building.player_owner == unit.player_owner or building.state != BuildingBase.State.ACTIVE or building.tower_attack_damage <= 0:
+			continue
+		if building.global_position.distance_to(spot) <= building.tower_attack_range and building.global_position.distance_to(unit._post) > building.tower_attack_range:
+			return true
+	return false
+
+
+## Drops what he does without an order: a wall he chose himself, or the way back
+## to his place. A next order does not wait for that.
+static func drop_own_errand(unit: UnitBase) -> void:
+	if not keeps_post(unit) or unit._suspended_building_target != null:
+		return
+	if unit.current_state == UnitBase.State.MOVING and unit._post.is_finite():
+		unit.attack_move = false
+		unit._reset_navigation()
+		unit.set_state(UnitBase.State.IDLE)
+	elif unit.current_state == UnitBase.State.ATTACKING and not unit._forced_attack and unit.attack_building_target != null:
+		unit._leave_target()
+
+
+## One tap on an enemy, for all who are picked. Should he die or get away
+## before they are there, the soldiers still go: see `go_on`. Returns how many
+## took the order.
+static func send_at(units: Array, target: Node2D) -> int:
+	var accepted: int = 0
+	var sent: Array[UnitBase] = []
+	var middle: Vector2 = Vector2.ZERO
+	for unit: UnitBase in units:
+		if target is UnitBase:
+			order_attack(unit, target, units)
+		elif target is BuildingBase:
+			unit.command_attack_building(target)
+		if unit.damage <= 0.0 or unit.current_state != UnitBase.State.ATTACKING:
+			continue
+		accepted += 1
+		if unit.unit_type != UnitData.UnitType.VILLAGER:
+			sent.append(unit)
+			middle += unit.global_position
+	for unit: UnitBase in sent:
+		unit._ordered_id = target.get_instance_id()
+		unit._ordered_place = target.global_position
+		unit._ordered_offset = (unit.global_position - middle / sent.size()).limit_length(GROUP_SPREAD)
+	return accepted
+
+
+## A march that ends on the ground of an enemy building is an attack on it. The
+## player may have seen it long ago: nothing here tells him whether it stands.
+static func aim(units: Array, goal: Vector2i) -> void:
+	var soldiers: Array = units.filter(func(unit: UnitBase) -> bool: return unit.attack_move and keeps_post(unit))
+	if soldiers.is_empty():
+		return
+	var map: Node2D = soldiers[0]._get_navigation_map()
+	for node: Node in soldiers[0].get_tree().get_nodes_in_group("buildings"):
+		var building := node as BuildingBase
+		if building == null or building.player_owner == soldiers[0].player_owner or building.state == BuildingBase.State.DESTROYED \
+				or not Rect2i(map.world_to_tile(building.global_position), building.footprint).has_point(goal):
+			continue
+		for unit: UnitBase in soldiers:
+			unit._ordered_id = building.get_instance_id()
+			unit._ordered_place = building.global_position
+			unit._ordered_offset = Vector2.ZERO
+		return
+
+
+## The building `unit` was sent at, once it is in sight and this near. Null: none.
+static func aimed_at(unit: UnitBase, radius: float) -> BuildingBase:
+	if not unit._ordered_place.is_finite():
+		return null
+	var building := instance_from_id(unit._ordered_id) as BuildingBase
+	return building if unit._is_valid_building_target(building) and unit._get_building_attack_distance(building) <= radius else null
+
+
+## Nobody left to fight here and no other order: march on to where the enemy
+## the player tapped was last seen, and fight what is there.
+static func go_on(unit: UnitBase) -> bool:
+	var place: Vector2 = unit._ordered_place
+	unit._ordered_place = Vector2.INF
+	if not place.is_finite() or unit.global_position.distance_to(place) <= maxf(unit.attack_range, GROUP_SPREAD) + unit._ordered_offset.length():
+		return false
+	unit.command_attack_move(place + unit._ordered_offset)
+	return true
+
+
+## The enemy this swing should go to. Normally `wanted`; when blows already on
+## their way will finish `wanted`, another enemy in reach. Null: hold the swing.
+static func strike_target(unit: UnitBase, wanted: UnitBase) -> UnitBase:
+	if wanted._pledged_damage < wanted.hp:
+		return wanted
+	return enemy_in_reach(unit)
+
+
+## Best enemy the unit can hit from where it stands, leaving out the doomed.
+static func enemy_in_reach(unit: UnitBase) -> UnitBase:
+	return UnitAutoTargeting.best_unit(unit, unit.attack_range + 8.0, true)
+
+
+## False when blows on their way already finish `target`, or for a melee
+## soldier when enough friends are already hitting it.
+static func has_room(unit: UnitBase, target: UnitBase) -> bool:
+	if target._pledged_damage >= target.hp:
+		return false
+	if unit.is_ranged:
+		return true
+	var friends: int = 0
+	for node: Node in target.get_nearby_units(FIGHT_RADIUS):
+		var other := node as UnitBase
+		if other != null and other.player_owner == unit.player_owner and other.current_state == UnitBase.State.ATTACKING and other.attack_target == target and other.global_position.distance_to(target.global_position) <= other.attack_range + 8.0:
+			friends += 1
+	return friends < UnitAutoTargeting.MELEE_RING
+
+
+## For an idle soldier with nobody of its own to fight: the nearest enemy a
+## friend here is trading blows with. A person's soldiers also turn on whoever
+## strikes their villagers or walls; the computer answers raids in its own way.
+## Who ran here helps those who ran with him, and does not go back into the
+## fight of the others. Who goes to help takes those beside him along, so a group
+## does not arrive one by one. Null: nobody.
+static func enemy_of_friend(unit: UnitBase) -> UnitBase:
+	if unit._told_to_run or unit.is_resting or unit.stance == UnitBase.Stance.STAND_GROUND or unit._garrison_target != null or unit.unit_type == UnitData.UnitType.SIEGE:
+		return null
+	var defends: bool = is_led_by_hand(unit)
+	var guards: bool = keeps_post(unit)
+	# A tile is widest along the screen.
+	var radius: float = maxf(HELP_RADIUS, DEFEND_TILES * MapData.TILE_WIDTH / sqrt(2.0)) if guards else HELP_RADIUS
+	if unit._index_listed and not unit._live_unit_index.other_owner_near(unit.global_position, radius + FIGHT_RADIUS, unit.player_owner):
+		return null
+	var best: UnitBase = null
+	var best_distance: float = INF
+	for node: Node in unit.get_nearby_units(radius):
+		var other := node as UnitBase
+		if other == null or other == unit or other.current_state != UnitBase.State.ATTACKING:
+			continue
+		var step: Vector2 = other.global_position - unit.global_position
+		var enemy: UnitBase = null
+		if other.player_owner != unit.player_owner:
+			if defends and (step.length() <= HELP_RADIUS or (guards and tiles_on_ground(step) <= DEFEND_TILES)) and _strikes(other, unit.player_owner) and not (unit._ran_here and _is_met(other)):
+				enemy = other
+		elif step.length() <= HELP_RADIUS and (not unit._ran_here or other._ran_here) and (_is_fighting(other) or (other._helping_friend and step.length() <= FIGHT_RADIUS and is_instance_valid(other.attack_target))):
+			enemy = other.attack_target
+		if enemy == null:
+			continue
+		var distance: float = unit.global_position.distance_to(enemy.global_position)
+		if distance < best_distance and unit._is_valid_target(enemy) and not unit._is_auto_target_temporarily_ignored(enemy) and may_follow(enemy, unit, true) and not _would_leave_site(unit, enemy):
+			best_distance = distance
+			best = enemy
+	return null if best != null and _is_resting_at_home(unit) else best
+
+
+## He holds the Sacred Site, or takes it, and could not hit `enemy` from within its ring.
+static func _would_leave_site(unit: UnitBase, enemy: UnitBase) -> bool:
+	var map: Node2D = unit._get_navigation_map()
+	var site: Node2D = map.sacred_site if unit._navigation_map_typed and "sacred_site" in map else null
+	if not is_instance_valid(site) or site.owning_player == 1 - unit.player_owner:
+		return false
+	var ring: float = site.get_capture_radius_world()
+	return unit.global_position.distance_to(site.global_position) <= ring \
+		and enemy.global_position.distance_to(site.global_position) > ring + unit.attack_range + 8.0
+
+
+## A town that soldiers were sent into comes down without another order: the
+## nearest wall beside the soldier, or, once one has fallen, the next across the
+## yard, or the one a friend here is hitting. People come first; see
+## `enemy_of_friend`. The computer picks its targets itself.
+static func next_wall(unit: UnitBase) -> BuildingBase:
+	if not is_led_by_hand(unit) or unit._told_to_run or unit._ran_here or unit.is_resting or NextOrders.waits(unit) or unit.stance == UnitBase.Stance.STAND_GROUND or unit._garrison_target != null:
+		return null
+	var one_fell: bool = unit._simulation_elapsed_seconds - unit._hit_wall_at <= NEXT_WALL_SECONDS
+	if not one_fell and unit._simulation_elapsed_seconds < unit._wall_look_at:
+		return null
+	unit._wall_look_at = unit._simulation_elapsed_seconds + WALL_LOOK_SECONDS
+	var wall: BuildingBase = UnitAutoTargeting.nearest_building(unit, NEXT_WALL_RADIUS if one_fell else RAZE_RADIUS)
+	if wall != null:
+		return wall
+	for node: Node in unit.get_nearby_units(FIGHT_RADIUS):
+		var friend := node as UnitBase
+		if friend == null or friend == unit or friend.player_owner != unit.player_owner or friend.current_state != UnitBase.State.ATTACKING:
+			continue
+		if unit._is_valid_building_target(friend.attack_building_target) and not unit._is_auto_target_temporarily_ignored(friend.attack_building_target) and unit.global_position.distance_to(friend.global_position) <= FIGHT_RADIUS:
+			return friend.attack_building_target
+	return null
+
+
+## Really fighting, not merely chasing something across the map.
+static func _is_fighting(unit: UnitBase) -> bool:
+	return is_instance_valid(unit.attack_target) and unit.global_position.distance_to(unit.attack_target.global_position) <= unit.attack_range + 8.0
+
+
+## `enemy` is hitting somebody or something of `owner`.
+static func _strikes(enemy: UnitBase, owner: int) -> bool:
+	if is_instance_valid(enemy.attack_target):
+		return enemy.attack_target.player_owner == owner and _is_fighting(enemy)
+	var building: BuildingBase = enemy.attack_building_target
+	return is_instance_valid(building) and building.player_owner == owner and enemy._get_building_attack_distance(building) <= enemy.attack_range + UnitBase.WALL_REACH + 4.0
+
+
+## The one `enemy` strikes is a soldier who fights, and not one who ran.
+static func _is_met(enemy: UnitBase) -> bool:
+	var struck: UnitBase = enemy.attack_target if is_instance_valid(enemy.attack_target) else null
+	return struck != null and not struck._ran_here and struck.current_state == UnitBase.State.ATTACKING and struck.unit_type != UnitData.UnitType.VILLAGER
+
+
+## An attack order for `unit` as one of the `group` it was given to. A soldier
+## at grips with a kind it beats finishes that enemy first when the
+## tapped one is not of such a kind. A soldier ordered alone always goes.
+static func order_attack(unit: UnitBase, target: UnitBase, group: Array) -> void:
+	var own: UnitBase = unit.attack_target if group.size() > 1 and unit._is_valid_target(unit.attack_target) else null
+	if own == null or own == target or not unit._is_valid_target(target) or Combat.get_counter_bonus(unit.unit_type, own.unit_type) <= 1.0 or Combat.get_counter_bonus(unit.unit_type, target.unit_type) > 1.0 \
+			or unit.global_position.distance_to(own.global_position) > unit.attack_range + OWN_MATCH_REACH:
+		unit.command_attack(target)
+		return
+	unit.command_attack(own)
+	unit.enqueue_order({"kind": "attack", "target_id": target.get_instance_id(), "position": target.global_position})
+
+
+## The computer's soldiers, when a Move order arrives. Leaving a fight means
+## "run", and then he does not turn back to help until the next order. A move
+## through the enemy, or toward others of them, is no retreat, and neither is
+## the next leg of a route.
+static func is_leaving_fight(unit: UnitBase, destination: Vector2) -> bool:
+	if keeps_post(unit) or unit._executing_queued_order or unit.damage <= 0.0 or (unit.current_state != UnitBase.State.ATTACKING and unit.get_seconds_since_hit() >= RUN_AFTER_HIT_SECONDS):
+		return false
+	var away: Vector2 = Vector2.ZERO
+	for node: Node in unit.get_nearby_units(FIGHT_RADIUS):
+		var enemy := node as UnitBase
+		if enemy != null and enemy.player_owner != unit.player_owner and enemy.global_position.distance_to(unit.global_position) <= FIGHT_RADIUS:
+			away += unit.global_position - enemy.global_position
+	if away.dot(destination - unit.global_position) < 0.0:
+		return false
+	var map: Node2D = unit._get_navigation_map()
+	if map == null or not map.has_method("get_units_near"):
+		return true
+	return not map.get_units_near(destination, FIGHT_RADIUS).any(func(other: UnitBase) -> bool: return other.player_owner != unit.player_owner and other.global_position.distance_to(destination) < minf(FIGHT_RADIUS, other.global_position.distance_to(unit.global_position)))
+
+
+## The rule for the computer's soldiers. A person's rest by order (`is_resting`).
+static func _is_resting_at_home(unit: UnitBase) -> bool:
+	if is_led_by_hand(unit):
+		return false
+	if unit.hp >= unit.max_hp * RESTING_HEALTH:
+		return false
+	for node: Node in unit.get_tree().get_nodes_in_group("buildings"):
+		var building := node as BuildingBase
+		if building != null and building.player_owner == unit.player_owner and building.building_type == BuildingData.BuildingType.TOWN_CENTER and building.state == BuildingBase.State.ACTIVE and Garrison.tile_distance(building, unit.global_position) <= Garrison.HOME_HEAL_RADIUS_TILES:
+			return true
+	return false
+
+
+static func _capture(codec: RefCounted, main: Node) -> Dictionary:
+	var running: Array = []
+	var posts: Array = []
+	var sent: Array = []
+	for roster: Array in main._player_units:
+		for unit: Variant in roster:
+			if not is_instance_valid(unit) or not unit is UnitBase:
+				continue
+			if unit._told_to_run:
+				running.append(weakref(unit))
+			if unit._post.is_finite():
+				posts.append([weakref(unit), unit._post, unit._ran_here])
+			if unit._ordered_place.is_finite():
+				var target: Object = instance_from_id(unit._ordered_id)
+				sent.append([weakref(unit), weakref(target) if is_instance_valid(target) else null, unit._ordered_place, unit._ordered_offset])
+	return {"units": codec.encode(running), "posts": codec.encode(posts), "sent": codec.encode(sent)}
+
+
+static func _restore(saved: Dictionary, codec: RefCounted) -> void:
+	for entry: Variant in codec.decode(saved.get("units", [])):
+		var unit: UnitBase = _unit_of(entry)
+		if unit != null:
+			unit._told_to_run = true
+	for row: Array in codec.decode(saved.get("posts", [])):
+		var unit: UnitBase = _unit_of(row[0])
+		if unit != null:
+			unit._post = row[1]
+			unit._ran_here = row[2]
+	for row: Array in codec.decode(saved.get("sent", [])):
+		var unit: UnitBase = _unit_of(row[0])
+		if unit != null:
+			var target: Object = (row[1] as WeakRef).get_ref() if row[1] is WeakRef else null
+			unit._ordered_id = target.get_instance_id() if target != null else 0
+			unit._ordered_place = row[2]
+			unit._ordered_offset = row[3]
+
+
+static func _unit_of(entry: Variant) -> UnitBase:
+	return (entry as WeakRef).get_ref() as UnitBase if entry is WeakRef else null

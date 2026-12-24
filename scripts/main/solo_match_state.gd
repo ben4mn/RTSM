@@ -6,12 +6,12 @@ extends RefCounted
 ## `main.ext` (scripts/main/match_extensions.gd, docs/round2_contracts.md), and
 ## stores the GameManager modifier registry in place of `player_upgrades`.
 const SCHEMA := 3
-const UNIT_FIELDS: Array[String] = ["unit_type", "player_owner", "max_hp", "hp", "damage", "armor", "speed", "attack_range", "vision_radius", "attack_speed", "is_ranged", "current_state", "stance", "move_target", "attack_target", "attack_building_target", "attack_cooldown", "path", "path_index", "attack_move", "_attack_march", "_pending_attack_march", "_command_generation", "queued_orders", "_executing_queued_order", "_preserve_order_intent", "_suspended_building_target", "_suspended_building_forced", "_retaliation_ready_at", "kills", "_auto_attack_timer", "_stuck_timer", "_last_move_pos", "_forced_attack", "_force_move_active", "_auto_engagement_origin", "_auto_chase_elapsed", "_patrol_active", "_patrol_point_a", "_patrol_point_b", "_patrol_to_b", "_navigation_active", "_navigation_goal", "_navigation_target_snapshot", "_navigation_repath_cooldown", "_navigation_failed_repaths", "_navigation_stall_repaths", "_ignored_auto_targets_until", "_simulation_elapsed_seconds", "_attack_windup_remaining", "_attack_windup_target", "_attack_windup_building", "_garrison_target", "_ability_timer", "_ability_ready"]
+const UNIT_FIELDS: Array[String] = ["unit_type", "player_owner", "max_hp", "hp", "damage", "armor", "speed", "attack_range", "vision_radius", "attack_speed", "is_ranged", "current_state", "stance", "move_target", "attack_target", "attack_building_target", "attack_cooldown", "path", "path_index", "attack_move", "_attack_march", "_command_generation", "queued_orders", "_executing_queued_order", "_preserve_order_intent", "_suspended_building_target", "_suspended_building_forced", "_retaliation_ready_at", "kills", "_auto_attack_timer", "_stuck_timer", "_last_move_pos", "_forced_attack", "_force_move_active", "_auto_engagement_origin", "_auto_chase_elapsed", "_patrol_active", "_patrol_point_a", "_patrol_point_b", "_patrol_to_b", "_navigation_active", "_navigation_goal", "_navigation_target_snapshot", "_navigation_repath_cooldown", "_navigation_failed_repaths", "_navigation_stall_repaths", "_ignored_auto_targets_until", "_simulation_elapsed_seconds", "_attack_windup_remaining", "_attack_windup_target", "_attack_windup_building", "_garrison_target", "_ability_timer", "_ability_ready"]
 const WORKER_FIELDS: Array[String] = ["gather_rate", "carry_capacity", "gather_tick_time", "gather_target", "_assigned_farm_ref", "_preserve_farm_assignment_on_command", "gather_type", "carried_resource_type", "carried_amount", "_cargo", "_dropoff_recheck_timer", "_dropoff_topology_revision", "_dropoff_buildings_signature", "gather_timer", "_fractional_harvest", "dropoff_target", "_manual_dropoff", "_manual_dropoff_resume_gather", "_dropoff_retry_timer", "_dropoff_route_active", "_gather_last_known_position", "_has_gather_last_known_position", "_gather_last_known_is_building", "_gather_last_known_instance_id", "_unreachable_resource_ids_until", "_unreachable_dropoff_ids_until", "build_target", "build_timer", "_gather_offset", "_saved_gather_target", "_saved_gather_type", "_saved_carried_resource_type", "_saved_gather_last_known_position", "_saved_has_gather_last_known_position", "_saved_gather_last_known_is_building", "_saved_gather_last_known_instance_id", "_pending_gather_resource_type", "_pending_gather_last_known_position", "_pending_gather_last_known_is_building", "_pending_gather_last_known_instance_id", "_preserve_pending_gather_on_command", "_building_work_target_id", "_building_work_destination", "_service_target_id", "_service_destination", "_service_kind", "_auto_recovering", "_recovery_waiting", "_recovery_work_state", "_recovery_refuge", "_recovery_check_timer", "_recovery_quiet_seconds", "_recovery_damage_remaining", "_recovery_danger_present", "_preserve_recovery_on_command", "_recovery_return_only", "_recovery_alternate_retry_remaining", "_avoid_recovery_dropoff_danger", "_economic_threat_check_timer"]
 const TRADER_FIELDS: Array[String] = ["trade_post", "home_town_center", "carried_gold", "delivered_gold", "trade_route_active", "_destination", "_visited_home", "_manual_pause", "_handling_left", "_retry_left"]
-const BUILDING_FIELDS: Array[String] = ["building_type", "player_owner", "state", "hp", "max_hp", "build_progress", "build_time", "pop_provided", "footprint", "drop_off_resources", "trainable_units", "provides_food", "rally_point", "rally_point_is_custom", "rally_orders", "rally_resource_type", "rally_resource_instance_id", "rally_resource_is_building", "tower_attack_damage", "tower_attack_range", "tower_attack_interval", "tower_attack_projectile_speed", "tower_attack_buildings", "_tower_attack_cooldown", "_assigned_farmer_ref", "farm_food_total", "farm_food_remaining", "farm_fallow", "_farm_last_worker_ref", "research_id", "research_progress", "research_duration", "research_paid_cost", "garrisoned_ids", "bell_active", "_bell_quiet", "repair_credit", "_repair_fraction"]
-const AI_FIELDS: Array[String] = ["difficulty", "player_id", "enemy_id", "_decision_interval", "_ai_state", "_my_buildings", "_my_units", "_military_role_last_fielded", "_base_position", "_base_tile", "_staging_point", "_attack_in_progress", "_has_launched_field_attack", "_attack_wave_units", "_attack_wave_target_position", "_attack_wave_target_ref", "_attack_wave_best_distance", "_attack_wave_best_target_hp", "_attack_wave_last_progress_time", "_retreat_threshold", "_game_time", "_last_harass_time", "_last_field_attack_time", "_easy_regroup_until", "_scout_waypoints", "_next_scout_waypoint_index", "_objective_scout_sent", "_objective_mode", "_objective_units", "_sacred_armed_guard", "_objective_order_time", "_enemy_memory", "_rebuild_requests", "_last_defense_threat_position", "_last_defense_threat_time", "_last_strategy_decision", "_resource_memory", "_economy_exploration_waypoints", "_next_economy_exploration_waypoint", "_economy_exploration_revealed", "_economy_exploration_workers", "_economy_exploration_retry_after", "_economy_exploration_route_checks", "_economy_exploration_orders_issued", "_economy_memory_revisit_orders_issued", "_economy_wood_search_orders_issued", "_economy_wood_search_worker", "_economy_resource_assignments", "_economy_rebalance_orders_issued", "_next_economy_rebalance_time", "_pending_economy_rebalance_type", "_pending_economy_rebalance_from_type", "_pending_economy_rebalance_deadline", "_economy_rebalance_deferred_scheduled", "_last_economy_action", "_build_site_search_cursors", "_next_trade_decision", "_trade_site_cursor", "_town_center_count", "_house_count", "_barracks_count", "_archery_range_count", "_stable_count", "_resource_camp_count", "_farm_count", "_feudal_paid_farm_foundations", "_feudal_paid_farm_foundation_ids", "_siege_workshop_count", "_blacksmith_count", "_watch_tower_count", "_is_under_pressure", "_pressure_memory", "_saving_for_age_up", "_timed_age_up_reserve_active", "_feudal_reached_at", "_boars_handled", "_last_raid_time"]
-const MAIN_FIELDS: Array[String] = ["_stats", "_age_reached_at", "_sacred_control_seconds", "_sacred_control_owner", "_sacred_last_remaining", "_ai_construction_jobs", "_ai_construction_recovery_elapsed", "_control_groups", "_player_town_center", "_hint_timer", "_hints_shown", "_guided_opening_active", "_guided_stage", "_milestone_first_house", "_milestone_first_military_building", "_milestone_first_age_up", "_opening_gather_complete", "_opening_house_complete", "_opening_scout_queued", "_opening_military_move_complete", "_guidance_dismissed_in_match", "_pause_open_count", "_sacred_site_victory_notified"]
+const BUILDING_FIELDS: Array[String] = ["building_type", "player_owner", "state", "hp", "max_hp", "build_progress", "build_time", "pop_provided", "footprint", "drop_off_resources", "trainable_units", "provides_food", "rally_point", "rally_point_is_custom", "rally_orders", "rally_resource_type", "rally_resource_instance_id", "rally_resource_is_building", "tower_attack_damage", "tower_attack_range", "tower_attack_interval", "tower_attack_projectile_speed", "tower_attack_buildings", "_tower_attack_cooldown", "_assigned_farmer_ref", "research_id", "research_progress", "research_duration", "research_paid_cost", "garrisoned_ids", "bell_active", "_bell_quiet", "repair_credit", "_repair_fraction"]
+const AI_FIELDS: Array[String] = ["difficulty", "player_id", "enemy_id", "_decision_interval", "_ai_state", "_my_buildings", "_my_units", "_military_role_last_fielded", "_base_position", "_base_tile", "_staging_point", "_attack_in_progress", "_has_launched_field_attack", "_attack_wave_units", "_attack_wave_target_position", "_attack_wave_target_ref", "_attack_wave_best_distance", "_attack_wave_best_target_hp", "_attack_wave_last_progress_time", "_retreat_threshold", "_game_time", "_last_harass_time", "_last_field_attack_time", "_easy_regroup_until", "_scout_waypoints", "_next_scout_waypoint_index", "_objective_scout_sent", "_objective_mode", "_objective_units", "_sacred_armed_guard", "_objective_order_time", "_enemy_memory", "_rebuild_requests", "_last_defense_threat_position", "_last_defense_threat_time", "_last_strategy_decision", "_resource_memory", "_economy_exploration_waypoints", "_next_economy_exploration_waypoint", "_economy_exploration_revealed", "_economy_exploration_workers", "_economy_exploration_retry_after", "_economy_exploration_route_checks", "_economy_exploration_orders_issued", "_economy_memory_revisit_orders_issued", "_economy_wood_search_orders_issued", "_economy_wood_search_worker", "_economy_resource_assignments", "_economy_rebalance_orders_issued", "_next_economy_rebalance_time", "_pending_economy_rebalance_type", "_pending_economy_rebalance_from_type", "_pending_economy_rebalance_deadline", "_economy_rebalance_deferred_scheduled", "_last_economy_action", "_build_site_search_cursors", "_town_center_count", "_house_count", "_barracks_count", "_archery_range_count", "_stable_count", "_resource_camp_count", "_farm_count", "_feudal_paid_farm_foundations", "_feudal_paid_farm_foundation_ids", "_siege_workshop_count", "_blacksmith_count", "_watch_tower_count", "_is_under_pressure", "_pressure_memory", "_saving_for_age_up", "_timed_age_up_reserve_active", "_feudal_reached_at", "_boars_handled", "_last_raid_time"]
+const MAIN_FIELDS: Array[String] = ["_stats", "_age_reached_at", "_sacred_control_seconds", "_sacred_control_owner", "_sacred_last_remaining", "_ai_construction_jobs", "_ai_construction_recovery_elapsed", "_control_groups", "_player_town_center", "_guided_opening_active", "_guided_stage", "_pause_open_count", "_sacred_site_victory_notified"]
 const MANAGER_FIELDS: Array[String] = ["players", "game_time", "game_speed", "_match_mode", "_match_civilizations", "_match_population_limit", "_population_reservations", "_next_population_reservation_id", "_base_population_caps", "_population_cap_grants", "player_modifiers", "researched_upgrades"]
 const QUEUE_FIELDS: Array[String] = ["queue", "current_progress", "current_train_time", "is_training", "_population_reservation_ids"]
 const LEGACY_QUEUE_COSTS: Dictionary = {
@@ -26,7 +26,6 @@ const LEGACY_QUEUE_COSTS: Dictionary = {
 const SITE_FIELDS: Array[String] = ["state", "owning_player", "capture_progress", "capture_time", "gold_per_second", "capture_radius", "victory_hold_time", "victory_timer", "match_mode", "control_banks", "clock_ticking", "garrison_paused", "_armed_nearby_counts", "_gold_accumulator", "_gold_accumulator_owner", "_being_neutralized"]
 
 const MARCH = preload("res://scripts/main/attack_march_cohesion.gd")
-const PENDING_MARCH = preload("res://scripts/main/pending_attack_march.gd")
 const EXTENSIONS = preload("res://scripts/main/match_extensions.gd")
 const MAX_ACTORS := 1024
 const MAX_RESOURCES := MapData.MAP_WIDTH * MapData.MAP_HEIGHT
@@ -165,11 +164,10 @@ func capture(main: Node) -> Dictionary:
 	var tokens: Dictionary = {}
 	for actor: Node in actors:
 		if not actor is UnitBase: continue
-		for key: String in ["_attack_march", "_pending_attack_march"]:
-			var token: Variant = actor.get(key)
-			if token != null:
-				_references[token.get_instance_id()] = token
-				tokens[token.get_instance_id()] = {"kind": "march" if key == "_attack_march" else "pending", "object": token}
+		var token: Variant = actor.get("_attack_march")
+		if token != null:
+			_references[token.get_instance_id()] = token
+			tokens[token.get_instance_id()] = {"kind": "march", "object": token}
 	# Extensions run once every built-in identity is known and before any actor
 	# field is encoded, so nodes they track() resolve in those fields too.
 	var extensions: RefCounted = _extensions(main)
@@ -251,11 +249,13 @@ func restore_world(main: Node, data: Dictionary) -> bool:
 		if actor == null: return false
 		_references[int(record.id)] = actor
 	for record: Dictionary in data.tokens:
-		_references[int(record.id)] = MARCH.new() if record.kind == "march" else PENDING_MARCH.new()
+		# Up to beta.41 a computer's wave could also wait for its routes ("pending").
+		if record.kind == "march": _references[int(record.id)] = MARCH.new()
 	for record: Dictionary in data.tokens:
+		if record.kind != "march": continue
 		var token: RefCounted = _references[int(record.id)]
 		_write(token, _script_fields(token), record.fields)
-		if record.kind == "march": token.set("_scan_frame", -1)
+		token.set("_scan_frame", -1)
 	# Every saved building, unit and deposit now exists; their fields do not.
 	# Extensions create and bind() their own nodes here so that those fields
 	# (a villager's gather target, say) can resolve to them just below.
@@ -265,11 +265,14 @@ func restore_world(main: Node, data: Dictionary) -> bool:
 		var actor: Node = _references[int(record.id)]
 		if record.kind == "building":
 			_write(actor, BUILDING_FIELDS, record.fields)
+			if not BuildingData.is_for_sale(actor.building_type): actor.trainable_units = []
 			actor._update_sprite_appearance()
 			actor.queue_redraw()
 			if record.has("queue"): _restore_queue(actor.get_production_queue(), record.queue)
 		else:
 			_write(actor, UNIT_FIELDS, record.fields)
+			# Nobody can order Stand Ground any more, and nobody could end it.
+			if actor.player_owner == 0 and actor.unit_type != UnitData.UnitType.TRADER: actor.stance = UnitBase.Stance.AGGRESSIVE
 			if record.has("worker"):
 				_restore_worker(actor, record.worker)
 			if record.has("trader"): _write(actor, TRADER_FIELDS, record.trader)
@@ -344,12 +347,12 @@ func restore_context(main: Node, data: Dictionary) -> void:
 	Engine.time_scale = clampf(float(data.speed), 0.5, 3.0)
 	var extensions: RefCounted = _extensions(main)
 	if extensions != null: extensions.restore_saves(data.get("ext"), self, "finalize")
+	if not data.get("ext", {}) is Dictionary or not (data.get("ext", {}) as Dictionary).has(RallyMode.SECTION):
+		main.rally_mode.clear_flags()
 	main._update_fog_of_war()
 	main._update_fog_entity_visibility()
 	main._refresh_sacred_site_status()
 	main.hud.refresh_match_state()
-	main._refresh_hud_resources(0)
-	main._update_population_display()
 	_references.clear()
 
 static func _bounded(value: Variant, depth: int = 0) -> bool:
@@ -390,7 +393,6 @@ static func validate(data: Dictionary) -> String:
 	var tiles: Dictionary = {}
 	var towns: Array[int] = [0, 0]
 	var population: Array[int] = [0, 0]
-	var reservations: Dictionary = {}
 	for owner: int in [0, 1]:
 		if not data.manager.players[owner] is Dictionary or not data.resources.get(owner) is Dictionary: return "Invalid player state."
 		for resource: String in ["food", "wood", "gold"]:
@@ -399,6 +401,9 @@ static func validate(data: Dictionary) -> String:
 		for key: Variant in data.manager.player_modifiers[owner]:
 			if not key is String or not data.manager.player_modifiers[owner][key] is float or not is_finite(data.manager.player_modifiers[owner][key]): return "Invalid player state."
 		if not data.manager.players[owner].get("civilization") is int or int(data.manager.players[owner].civilization) not in [0, 1, 2]: return "Invalid civilization."
+	var hired: Variant = Hire.saved_reservations(data.ext.get(Hire.SECTION), data.manager.players)
+	if hired == null: return "Invalid hired soldiers."
+	var reservations: Dictionary = hired
 	for record: Variant in data.actors:
 		if not record is Dictionary or not record.get("fields") is Dictionary or not record.get("id") is int or ids.has(record.id): return "Invalid actor identity."
 		ids[record.id] = true

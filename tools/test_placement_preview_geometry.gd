@@ -57,7 +57,7 @@ func _run() -> void:
 			_expect(ghost.texture.resource_path == built.texture.resource_path, "civilization%d type%d uses the final building illustration" % [civilization, type])
 			_expect(ghost.global_transform.is_equal_approx(built.global_transform) and ghost.offset.is_equal_approx(built.offset), "civilization%d type%d preview matches completed ground anchor, scale and offset" % [civilization, type])
 			finished.free()
-			_placement.cancel_placement()
+			_placement._end_preview()
 	# A rectangular fixture catches the old single width/height diamond formula,
 	# even though all current authored building footprints happen to be square.
 	_check_polygon(Vector2i(20, 20), Vector2i(2, 3))
@@ -108,18 +108,16 @@ func _check_clearance_categories() -> void:
 	_placement.start_placement(BuildingData.BuildingType.HOUSE)
 	_placement.update_preview_at_world(_world.tile_to_world(anchor + Vector2i(2, 0)))
 	_expect(not _placement.is_valid_placement and (_placement.get("_invalid_tiles") as Array).size() == 2, "unchanged path rule rejects exactly the adjacent two candidate cells")
-	_expect((_placement.get("_clearance_tiles") as Array).size() == 2 and _placement.get_preview_state_label() == "Keep a path gap", "reserved path cells use dashed/double-bar category with an explicit label")
-	_expect((_placement.get("_clearance_areas") as Array) == [Rect2i(anchor - Vector2i.ONE, Vector2i(4, 4))], "dashed context is the existing House's actual one-tile protection ring")
+	_expect((_placement.get("_clearance_tiles") as Array).size() == 2, "reserved path cells have their own category")
 	_placement.update_preview_at_world(_world.tile_to_world(anchor))
-	_expect(not _placement.is_valid_placement and (_placement.get("_clearance_tiles") as Array).is_empty() and _placement.get_preview_state_label() == "Blocked", "occupied terrain remains X-marked, never mislabeled as spare path ground")
+	_expect(not _placement.is_valid_placement and (_placement.get("_clearance_tiles") as Array).is_empty(), "occupied terrain remains X-marked, never mislabeled as spare path ground")
 	_placement.update_preview_at_world(_world.tile_to_world(anchor + Vector2i(3, 0)))
-	_expect(_placement.is_valid_placement and _placement.get_preview_state_label() == "Fits", "one complete path tile remains legal; clear placement has a text/check cue")
+	_expect(_placement.is_valid_placement, "one complete path tile remains legal")
 	_world.sight_hidden = true
 	_world.terrain_queries = 0
 	_placement.update_preview_at_world(_world.tile_to_world(anchor + Vector2i(2, 0)))
-	_expect(_world.terrain_queries == 0 and (_placement.get("_clearance_tiles") as Array).is_empty() and (_placement.get("_clearance_areas") as Array).is_empty(), "lost vision clears detailed categories before any terrain/occupancy query")
-	_expect(_placement.get_preview_state_label() == "Needs sight", "fog state has its own plain-language cue")
-	_placement.cancel_placement()
+	_expect(_world.terrain_queries == 0 and (_placement.get("_clearance_tiles") as Array).is_empty(), "lost vision clears detailed categories before any terrain/occupancy query")
+	_placement._end_preview()
 	existing.free()
 
 

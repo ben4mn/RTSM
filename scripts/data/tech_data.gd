@@ -17,7 +17,18 @@ const ICON_DIR: String = "res://assets/ui/icons/"
 ## Age-up is research `age_<target>` in a Town Center slot. Costs stay in
 ## SkirmishData.get_age_up_cost; these are the timed parts.
 const AGE_RESEARCH_PREFIX: String = "age_"
-const AGE_UP_TIMES: Dictionary = {2: 25.0, 3: 40.0}
+## The age that is reached with a plan, and the plans it offers (Plans). An age
+## bought without one gets the default. The id of the running research carries
+## the plan: "age_2_raiders".
+const PLAN_AGE: int = 2
+const AGE_PLANS: Dictionary = {PLAN_AGE: ["raiders", "settlers"]}
+const DEFAULT_PLAN: String = "settlers"
+## Riders who come at once with Raiders, room in town or not.
+const PLAN_RIDERS: int = 2
+const PLAN_PREFIX: String = "plan_"
+## Registry: 1.0 once a player has had two Town Centers.
+const SECOND_TOWN_KEY: String = "second_town"
+const AGE_UP_TIMES: Dictionary = {2: 20.0, 3: 25.0}
 ## target age -> {"count": completed buildings needed, "types": [BuildingType]}.
 ## Feel pass (2026-11-16): Feudal needs only food; Castle needs one Feudal
 ## building so the player has chosen a direction, not three chores.
@@ -25,72 +36,86 @@ const AGE_UP_REQUIREMENTS: Dictionary = {
 	3: {"count": 1, "types": [BuildingData.BuildingType.ARCHERY_RANGE, BuildingData.BuildingType.STABLE, BuildingData.BuildingType.BLACKSMITH]},
 }
 
+## Everything that can be bought. What is not in here is in no list and no count.
 const RESEARCH_DEFS: Array[Dictionary] = [
 	# --- Town Center ---
-	{"id": "loom", "name": "Loom", "desc": "+10 Villager HP", "cost": {"gold": 50}, "time": 15.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 1, "icon": ICON_DIR + "tech_loom.svg", "effects": {"villager_hp": 10.0}},
-	{"id": "wheelbarrow", "name": "Wheelbarrow", "short": "Barrow", "desc": "Carry +33%, walk +10%", "cost": {"food": 175, "wood": 50}, "time": 35.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 2, "icon": ICON_DIR + "tech_cart.svg", "effects": {"carry": 0.34, "villager_speed": 0.10}},
-	{"id": "hand_cart", "name": "Hand Cart", "short": "Hand Cart", "desc": "+15% all gathering", "cost": {"food": 300, "wood": 200}, "time": 45.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 3, "requires": "wheelbarrow", "icon": ICON_DIR + "tech_cart2.svg", "effects": {"gather_all": 0.15}},
+	{"id": "wheelbarrow", "name": "Wheelbarrow", "short": "Barrow", "desc": "Carry +35%, walk +10%", "cost": {"food": 175, "wood": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 2, "icon": ICON_DIR + "tech_cart.svg", "effects": {"carry": 0.35, "villager_speed": 0.10}},
 	# --- Resource Camp ---
-	{"id": "double_bit_axe", "name": "Double-Bit Axe", "short": "Axe", "desc": "+20% wood", "cost": {"food": 100, "wood": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_axe.svg", "effects": {"gather_wood": 0.20}},
-	{"id": "gold_panning", "name": "Gold Panning", "short": "Panning", "desc": "+20% gold", "cost": {"food": 100, "wood": 75}, "time": 25.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_pan.svg", "effects": {"gather_gold": 0.20}},
-	{"id": "horse_collar", "name": "Horse Collar", "short": "Collar", "desc": "+75 food per Farm", "cost": {"food": 75, "wood": 75}, "time": 25.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_collar.svg", "effects": {"farm_food": 75.0}},
+	{"id": "double_bit_axe", "name": "Double-Bit Axe", "short": "Axe", "desc": "+20% wood", "cost": {"food": 100, "wood": 50}, "time": 20.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_axe.svg", "effects": {"gather_wood": 0.20}},
+	{"id": "gold_panning", "name": "Gold Panning", "short": "Panning", "desc": "+20% gold", "cost": {"food": 100, "wood": 75}, "time": 20.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_pan.svg", "effects": {"gather_gold": 0.20}},
+	{"id": "horse_collar", "name": "Horse Collar", "short": "Collar", "desc": "Farms +20%", "cost": {"food": 75, "wood": 75}, "time": 20.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_collar.svg", "effects": {"gather_food_farm": 0.20}},
 	# --- Blacksmith ---
-	{"id": "forging", "name": "Forging", "short": "Forging", "desc": "+1 Attack", "cost": {"food": 100, "gold": 50}, "time": 30.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 2, "icon": ICON_DIR + "tech_sword.svg", "effects": {"attack": 1.0}},
-	{"id": "iron_casting", "name": "Iron Casting", "short": "Iron Cast", "desc": "+1 Attack", "cost": {"food": 200, "gold": 120}, "time": 45.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 3, "requires": "forging", "icon": ICON_DIR + "tech_sword2.svg", "effects": {"attack": 1.0}},
-	{"id": "scale_mail", "name": "Scale Mail", "short": "Mail", "desc": "+1 Armor", "cost": {"food": 100, "gold": 50}, "time": 30.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 2, "icon": ICON_DIR + "tech_shield.svg", "effects": {"armor": 1.0}},
-	{"id": "chain_mail", "name": "Chain Mail", "short": "Chain", "desc": "+1 Armor", "cost": {"food": 200, "gold": 120}, "time": 45.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 3, "requires": "scale_mail", "icon": ICON_DIR + "tech_shield2.svg", "effects": {"armor": 1.0}},
-	{"id": "fletching", "name": "Fletching", "short": "Fletching", "desc": "+1 Range", "cost": {"food": 100, "gold": 50}, "time": 30.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 2, "icon": ICON_DIR + "tech_arrow.svg", "effects": {"range_ranged": 1.0}},
-	{"id": "stone_keep", "name": "Stone Keep", "short": "Keep", "desc": "Tough towers", "cost": {"wood": 150, "gold": 100}, "time": 40.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 3, "icon": ICON_DIR + "tech_keep.svg", "effects": {"tower_hp": 300.0, "tower_damage": 3.0}},
+	{"id": "forging", "name": "Forging", "short": "Forging", "desc": "+1 Attack", "cost": {"food": 100, "gold": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 2, "icon": ICON_DIR + "tech_sword.svg", "effects": {"attack": 1.0}},
+	{"id": "iron_casting", "name": "Iron Casting", "short": "Iron Cast", "desc": "+1 Attack", "cost": {"food": 200, "gold": 120}, "time": 35.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 3, "requires": "forging", "icon": ICON_DIR + "tech_sword2.svg", "effects": {"attack": 1.0}},
+	{"id": "scale_mail", "name": "Scale Mail", "short": "Mail", "desc": "+1 Armor", "cost": {"food": 100, "gold": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 2, "icon": ICON_DIR + "tech_shield.svg", "effects": {"armor": 1.0}},
+	{"id": "chain_mail", "name": "Chain Mail", "short": "Chain", "desc": "+1 Armor", "cost": {"food": 200, "gold": 120}, "time": 35.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 3, "requires": "scale_mail", "icon": ICON_DIR + "tech_shield2.svg", "effects": {"armor": 1.0}},
+	{"id": "fletching", "name": "Fletching", "short": "Fletching", "desc": "+1 Range", "cost": {"food": 100, "gold": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 2, "icon": ICON_DIR + "tech_arrow.svg", "effects": {"range_ranged": 1.0}},
+	{"id": "stone_keep", "name": "Stone Keep", "short": "Keep", "desc": "Tough towers", "cost": {"wood": 150, "gold": 100}, "time": 30.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 3, "icon": ICON_DIR + "tech_keep.svg", "effects": {"tower_hp": 300.0, "tower_damage": 3.0}},
 	# --- Unit lines (same UnitType, higher tier) ---
-	{"id": "man_at_arms", "name": "Man-at-Arms", "short": "Man-at-Arms", "desc": "Stronger infantry", "cost": {"food": 100, "gold": 40}, "time": 30.0, "building_type": BuildingData.BuildingType.BARRACKS, "age_required": 2, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.INFANTRY, "tier": 2}},
-	{"id": "champion", "name": "Champion", "short": "Champion", "desc": "Elite infantry", "cost": {"food": 300, "gold": 150}, "time": 45.0, "building_type": BuildingData.BuildingType.BARRACKS, "age_required": 3, "requires": "man_at_arms", "icon": ICON_DIR + "tier3.svg", "tier": {"unit_type": UnitData.UnitType.INFANTRY, "tier": 3}},
-	{"id": "crossbowman", "name": "Crossbowman", "short": "Crossbow", "desc": "Stronger archers", "cost": {"food": 200, "gold": 125}, "time": 45.0, "building_type": BuildingData.BuildingType.ARCHERY_RANGE, "age_required": 3, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.ARCHER, "tier": 2}},
-	{"id": "knight", "name": "Knight", "short": "Knight", "desc": "Stronger cavalry", "cost": {"food": 400, "gold": 200}, "time": 50.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 3, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.CAVALRY, "tier": 2}},
+	{"id": "man_at_arms", "name": "Man-at-Arms", "short": "Man-at-Arms", "desc": "Stronger infantry", "cost": {"food": 200, "gold": 100}, "time": 25.0, "building_type": BuildingData.BuildingType.BARRACKS, "age_required": 2, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.INFANTRY, "tier": 2}},
+	{"id": "champion", "name": "Champion", "short": "Champion", "desc": "Elite infantry", "cost": {"food": 300, "gold": 150}, "time": 35.0, "building_type": BuildingData.BuildingType.BARRACKS, "age_required": 3, "requires": "man_at_arms", "icon": ICON_DIR + "tier3.svg", "tier": {"unit_type": UnitData.UnitType.INFANTRY, "tier": 3}},
+	{"id": "crossbowman", "name": "Crossbowman", "short": "Crossbow", "desc": "Stronger archers", "cost": {"food": 200, "gold": 125}, "time": 35.0, "building_type": BuildingData.BuildingType.ARCHERY_RANGE, "age_required": 2, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.ARCHER, "tier": 2}},
+	{"id": "knight", "name": "Knight", "short": "Knight", "desc": "Stronger Riders", "cost": {"food": 400, "gold": 200}, "time": 40.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 3, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.CAVALRY, "tier": 2}},
 	# --- Unique technologies (Round 2 workstream C) ---
 	# "civilization" limits a row to one kingdom: it is hidden from, and cannot
 	# be researched by, anyone else (TechData.is_available_to). Effects use the
 	# registry: `civ_*` keys are read by UnitAbilities, `<stat>_mult_<unit type>`
 	# fractions by UnitData.get_unit_stats.
-	{"id": "chivalry", "name": "Chivalry", "short": "Chivalry", "desc": "Charge twice as often", "cost": {"food": 200, "gold": 150}, "time": 40.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 3, "civilization": CivilizationData.Civilization.CROWNLANDS, "icon": ICON_DIR + "tech_chivalry.svg", "effects": {"civ_charge_recharge": -5.0, "hp_mult_3": 0.12}},
-	{"id": "yeomen", "name": "Yeomen", "short": "Yeomen", "desc": "+1 Range", "cost": {"wood": 150, "gold": 150}, "time": 40.0, "building_type": BuildingData.BuildingType.ARCHERY_RANGE, "age_required": 3, "civilization": CivilizationData.Civilization.VERDANT_LEAGUE, "icon": ICON_DIR + "tech_yeomen.svg", "effects": {"range_ranged": 1.0}},
-	{"id": "yam", "name": "Yam", "short": "Yam", "desc": "Riders +10% speed, Pillage x2", "cost": {"food": 150, "gold": 100}, "time": 30.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 2, "civilization": CivilizationData.Civilization.SUNSTRIDE_CLANS, "icon": ICON_DIR + "tech_yam.svg", "effects": {"speed_mult_3": 0.10, "speed_mult_4": 0.10, "civ_pillage": 1.0}},
+	{"id": "chivalry", "name": "Chivalry", "short": "Chivalry", "desc": "Charge twice as often", "cost": {"food": 200, "gold": 150}, "time": 30.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 3, "civilization": CivilizationData.Civilization.CROWNLANDS, "icon": ICON_DIR + "tech_chivalry.svg", "effects": {"civ_charge_recharge": -11.0, "hp_mult_3": 0.12}},
+	{"id": "yeomen", "name": "Yeomen", "short": "Yeomen", "desc": "+1 Range", "cost": {"wood": 150, "gold": 150}, "time": 30.0, "building_type": BuildingData.BuildingType.ARCHERY_RANGE, "age_required": 3, "civilization": CivilizationData.Civilization.VERDANT_LEAGUE, "icon": ICON_DIR + "tech_yeomen.svg", "effects": {"range_ranged": 1.0}},
+	{"id": "yam", "name": "Yam", "short": "Yam", "desc": "Riders +10% speed, Pillage x2", "cost": {"food": 150, "gold": 100}, "time": 25.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 2, "civilization": CivilizationData.Civilization.SUNSTRIDE_CLANS, "icon": ICON_DIR + "tech_yam.svg", "effects": {"speed_mult_3": 0.10, "speed_mult_4": 0.10, "civ_pillage": 1.0}},
 ]
 
+## Come with the second age and are never bought. "line" is what they do.
+const PLAN_DEFS: Array[Dictionary] = [
+	{"id": "plan_raiders", "name": "Raiders", "short": "%d Riders, triple loot" % PLAN_RIDERS, "line": "%d Riders join you. Slain villagers and burnt houses pay triple." % PLAN_RIDERS, "effects": {"raid_loot": 2.0}},
+	{"id": "plan_settlers", "name": "Settlers", "short": "2nd Town half price", "line": "Your second Town Center costs half.", "effects": {}},
+]
+
+## No longer for sale. Saves may hold them finished or in work.
+const OLD_RESEARCH_DEFS: Array[Dictionary] = [
+	{"id": "loom", "name": "Loom", "desc": "+10 Villager HP", "cost": {"gold": 50}, "time": 15.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 1, "icon": ICON_DIR + "tech_loom.svg", "effects": {"villager_hp": 10.0}},
+	{"id": "hand_cart", "name": "Hand Cart", "short": "Hand Cart", "desc": "+15% all gathering", "cost": {"food": 300, "wood": 200}, "time": 45.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 3, "requires": "wheelbarrow", "icon": ICON_DIR + "tech_cart2.svg", "effects": {"gather_all": 0.15}},
+]
+
+## Health every Villager gains for free when the second age arrives (once Loom).
+const FREE_VILLAGER_HEALTH: float = 10.0
+
 ## Unique technologies sit in the same list; an AI skips other kingdoms' rows.
-## Order an AI works through its own idle buildings (Loom first, then the
-## line upgrades and economy, then the Blacksmith). Unknown ids are skipped.
-const AI_PRIORITY: Array[String] = ["loom", "double_bit_axe", "wheelbarrow", "man_at_arms", "horse_collar", "forging", "gold_panning", "scale_mail", "yam", "fletching", "hand_cart", "knight", "crossbowman", "chivalry", "yeomen", "champion", "iron_casting", "chain_mail", "stone_keep"]
+## Order an AI works through its own idle buildings (economy and unit lines,
+## then the Blacksmith). Unknown ids are skipped.
+const AI_PRIORITY: Array[String] = ["double_bit_axe", "wheelbarrow", "man_at_arms", "knight", "crossbowman", "horse_collar", "forging", "gold_panning", "scale_mail", "yam", "fletching", "chivalry", "yeomen", "champion", "iron_casting", "chain_mail", "stone_keep"]
 ## The subset an Easy AI may research.
-const AI_EASY_IDS: Array[String] = ["loom", "man_at_arms", "champion", "crossbowman", "knight"]
+const AI_EASY_IDS: Array[String] = ["man_at_arms", "champion", "crossbowman", "knight"]
+## A better kind of soldier pays only for a long line: Medium and Hard buy it
+## with this many of them alive.
+const AI_LINE_WORTH_UPGRADING: int = 10
 
 ## [words, the effects whose numbers they need, in order]. The first line that
 ## fits an effect says it; one with two effects needs both.
 const EFFECT_LINES: Array[Array] = [
-	["Villagers have %d more health.", "villager_hp"],
 	["Villagers carry %d%% more and walk %d%% faster.", "carry", "villager_speed"],
-	["Villagers gather everything %d%% faster.", "gather_all"],
 	["Villagers chop wood %d%% faster.", "gather_wood"],
 	["Villagers mine gold %d%% faster.", "gather_gold"],
-	["Farms hold %d more food.", "farm_food"],
+	["Villagers farm %d%% faster.", "gather_food_farm"],
 	["Soldiers deal %d more damage with every hit.", "attack"],
 	["Units take %d less damage from every hit.", "armor"],
 	["Archers, Watch Towers and Town Centers shoot %d tile farther.", "range_ranged"],
 	["Watch Towers have %d more health and deal %d more damage.", "tower_hp", "tower_damage"],
-	["Chevaliers can charge again %d seconds sooner.", "civ_charge_recharge"],
-	["They have %d%% more health.", "hp_mult_3"],
-	["Outriders and Scouts ride %d%% faster.", "speed_mult_3"],
+	["Riders rest %d seconds less and have %d%% more health.", "civ_charge_recharge", "hp_mult_3"],
+	["Riders and Scouts ride %d%% faster.", "speed_mult_3"],
 	["Pillage pays %d%% more gold.", "civ_pillage"],
 ]
 
-## Order research buildings appear in the Research overview.
-const RESEARCH_BUILDING_ORDER: Array[int] = [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.RESOURCE_CAMP, BuildingData.BuildingType.BLACKSMITH, BuildingData.BuildingType.BARRACKS, BuildingData.BuildingType.ARCHERY_RANGE, BuildingData.BuildingType.STABLE]
-
-
 static func get_research_definition(research_id: String) -> Dictionary:
-	for definition: Dictionary in RESEARCH_DEFS:
+	for definition: Dictionary in RESEARCH_DEFS + PLAN_DEFS + OLD_RESEARCH_DEFS:
 		if String(definition["id"]) == research_id:
 			return definition.duplicate(true)
 	return {}
+
+
+static func is_for_sale(research_id: String) -> bool:
+	return RESEARCH_DEFS.any(func(definition: Dictionary) -> bool: return definition["id"] == research_id)
 
 
 static func is_available_to(definition: Dictionary, civilization: int) -> bool:
@@ -112,12 +137,16 @@ static func get_research_name(research_id: String) -> String:
 
 
 ## What an upgrade does, with its numbers, in one line. Built from the row's
-## own effects, so the words follow the tuning. With a player, a unit upgrade
-## uses the names of that kingdom.
+## own effects, so the words follow the tuning. With a player, the numbers of a
+## unit upgrade are those of that kingdom.
 static func get_effect_line(research_id: String, player_id: int = -1) -> String:
 	if is_age_research(research_id):
-		return "Opens the %s: new buildings, units and upgrades." % get_research_name(research_id)
+		var opens: String = "Opens %s: new buildings, units and upgrades." % get_research_name(research_id)
+		var plan: String = age_research_plan(research_id)
+		return opens if plan.is_empty() else "%s %s" % [opens, get_effect_line(PLAN_PREFIX + plan)]
 	var definition: Dictionary = get_research_definition(research_id)
+	if definition.has("line"):
+		return definition["line"]
 	if definition.has("tier"):
 		return _tier_line(int(definition["tier"]["unit_type"]), int(definition["tier"]["tier"]), player_id)
 	var effects: Dictionary = definition.get("effects", {})
@@ -147,7 +176,7 @@ static func _tier_line(unit_type: int, tier: int, player_id: int) -> String:
 	var gains: Array[int] = []
 	for key: String in ["hp_mult", "damage_mult"]:
 		gains.append(roundi((float(now.get(key, 1.0)) / float(before.get(key, 1.0)) - 1.0) * 100.0))
-	var names: String = UnitData.get_line_plural(unit_type, player_id)
+	var names: String = UnitData.plural_name(UnitData.get_unit_name(unit_type))
 	# Armor is a few whole points, so it is told in points and after rounding.
 	var armor: int = int(UnitData.get_unit_stats(unit_type, player_id, tier)["armor"]) - int(UnitData.get_unit_stats(unit_type, player_id, tier - 1)["armor"])
 	if armor > 0:
@@ -163,16 +192,28 @@ static func get_successor_id(research_id: String) -> String:
 	return ""
 
 
-static func age_research_id(target_age: int) -> String:
-	return AGE_RESEARCH_PREFIX + str(target_age)
+static func age_research_id(target_age: int, plan: String = "") -> String:
+	return AGE_RESEARCH_PREFIX + str(target_age) + ("" if plan.is_empty() else "_" + plan)
 
 
+## "age_2", "age_3", "age_2_raiders"; a plan the age does not offer is none.
 static func is_age_research(research_id: String) -> bool:
-	return research_id.begins_with(AGE_RESEARCH_PREFIX) and research_id.trim_prefix(AGE_RESEARCH_PREFIX).is_valid_int()
+	var parts: PackedStringArray = research_id.split("_")
+	return research_id.begins_with(AGE_RESEARCH_PREFIX) and parts[1].is_valid_int() \
+		and (parts.size() == 2 or parts.size() == 3 and parts[2] in AGE_PLANS.get(int(parts[1]), []))
 
 
 static func age_research_target(research_id: String) -> int:
-	return int(research_id.trim_prefix(AGE_RESEARCH_PREFIX)) if is_age_research(research_id) else 0
+	return int(research_id.get_slice("_", 1)) if is_age_research(research_id) else 0
+
+
+static func age_research_plan(research_id: String) -> String:
+	return research_id.get_slice("_", 2) if is_age_research(research_id) and research_id.get_slice_count("_") == 3 else ""
+
+
+## One age with any plan is one research: it runs once.
+static func is_same_research(one: String, other: String) -> bool:
+	return one == other or is_age_research(one) and age_research_target(one) == age_research_target(other)
 
 
 static func describe_age_requirement(target_age: int) -> String:

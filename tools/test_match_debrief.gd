@@ -15,8 +15,8 @@ func _run() -> void:
 	var town := "Town Center destroyed"
 	var sacred := "Sacred Site held for 10:00"
 	var examples: Array[Dictionary] = [
-		{"player_civilization": 1, "opponent_civilization": 2, "battle": {"losses_by_matchup": [[2, 3, 7]]}, "victory_reason": "Sacred Site held for 6:00", "learning": {"objective_contests": 8}, "expect": "Enemy Outriders killed 7 of your Longbows"},
-		{"player_civilization": 2, "opponent_civilization": 1, "battle": {"losses_by_matchup": [[3, 1, 9999]]}, "expect": "Warriors killed 9999 of your Outriders"},
+		{"player_civilization": 1, "opponent_civilization": 2, "battle": {"losses_by_matchup": [[2, 3, 7]]}, "victory_reason": "Sacred Site held for 6:00", "learning": {"objective_contests": 8}, "expect": "Enemy Riders killed 7 of your Archers"},
+		{"player_civilization": 2, "opponent_civilization": 1, "battle": {"losses_by_matchup": [[3, 1, 9999]]}, "expect": "Warriors killed 9999 of your Riders"},
 		{"match_mode": SkirmishData.MatchMode.QUICK_CONTROL, "victory_reason": "Sacred control banked for 4:00", "learning": {"objective_contests": 4}, "expect": "you fought for it 4 times", "advice": "stop their clock"},
 		{"victory_reason": sacred, "learning": {"worker_losses": 8}, "expect": "never fought for it", "advice": "runs their clock down"},
 		{"victory_reason": sacred, "learning": {"objective_captures": 1}, "expect": "You held the Sacred Site for a while"},
@@ -71,7 +71,7 @@ func _run() -> void:
 				await process_frame
 				await process_frame
 				var online_label: Label = screen.get("_debrief_label")
-				_expect(online_label.visible and "Outriders killed" in screen.story_label.text, "Online phone result displays the recipient's authority lesson")
+				_expect(online_label.visible and "Riders killed" in screen.story_label.text, "Online phone result displays the recipient's authority lesson")
 				_expect(online_label.get_line_count() <= 3, "Online authority lesson fits three phone lines")
 				var online_rect: Rect2 = panel.get_global_rect()
 				_expect(online_rect.position.x >= safe.position.x - 0.5 and online_rect.position.y >= safe.position.y - 0.5 and online_rect.end.x <= safe.end.x + 0.5 and online_rect.end.y <= safe.end.y + 0.5, "Online result with lesson fits safe bounds")

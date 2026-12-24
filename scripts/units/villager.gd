@@ -50,6 +50,8 @@ const DROP_OFF_RETRY_INTERVAL: float = 1.0
 const MAX_RECOVERY_PATH_CHECKS: int = 8
 # GameMap preflight and the interaction check share one exact route contract.
 const GATHER_APPROACH_DISTANCE: float = MapData.RESOURCE_GATHER_INTERACTION_RADIUS_WORLD
+## This far from where he stands a villager looks for the next patch by himself.
+const NEXT_PATCH_TILES: float = 14.0
 const BUILD_APPROACH_DISTANCE: float = 40.0
 const BUILDING_APPROACH_DISTANCE: float = 48.0
 const UNREACHABLE_TARGET_IGNORE_SECONDS: float = 5.0
@@ -74,14 +76,16 @@ var _pending_gather_last_known_instance_id: int = 0
 var _preserve_pending_gather_on_command: bool = false
 var _building_work_target_id: int = 0
 var _building_work_destination: Vector2 = Vector2.ZERO
-# Positions reserve space, never resource capacity. Claims are weak and scoped
-# to the real navigation map; only route planning scans them, not every frame.
-static var _service_positions: Dictionary = {}
+# The place this worker holds (scripts/units/standing_places.gd).
 var _service_target_id: int = 0
 var _service_destination: Vector2 = Vector2.ZERO
 var _service_kind: String = ""
-const SERVICE_SPACING: float = 22.0
 const WILDLIFE_FOLLOW_DISTANCE: float = 10.0
+
+## Finds the next work for a person's villager (TouchEconomy). The computer's have none.
+var work_finder: WorkFinder = null
+## The player told him to go or stop here: he looks for no work until the next order.
+var parked: bool = false
 
 # Automatic raid recovery retains the economic order independently of the
 # movement state. A fresh player/AI command always supersedes this intent.
@@ -89,6 +93,9 @@ var _auto_recovering: bool = false
 var _recovery_waiting: bool = false
 var _recovery_work_state: int = State.IDLE
 var _recovery_refuge: BuildingBase = null
+## He runs to a shelter by himself; `_garrison_target` is where. Garrison lets
+## him out when nobody is near any more.
+var _hiding: bool = false
 var _recovery_check_timer: float = 0.0
 var _recovery_quiet_seconds: float = 0.0
 var _recovery_damage_remaining: float = 0.0
@@ -100,13 +107,23 @@ var _avoid_recovery_dropoff_danger: bool = false
 var _economic_threat_check_timer: float = 0.0
 var _observed_worker_threat_distances: Dictionary = {}
 
+## Of his speed, while he runs from an enemy. See RunDown.
+const FLEE_SPEED: float = 0.8
+## Who hears the bell knows where to go and drops everything.
+const BELL_SPEED: float = 1.35
+## The way to a building he can hide in counts for this much of its length.
+const SHELTER_WAY: float = 0.2
 const RECOVERY_CHECK_INTERVAL: float = 0.5
 const ECONOMIC_THREAT_CHECK_INTERVAL: float = 0.25
 const ECONOMIC_THREAT_MIN_DISTANCE: float = 80.0
+## Riders are heard from farther away than men on foot.
+const HOOVES_DISTANCE: float = 150.0
 const ECONOMIC_THREAT_RANGE_MARGIN: float = 48.0
 const ECONOMIC_THREAT_CLOSING_STEP: float = 4.0
 const ECONOMIC_THREAT_SCAN_REACH: float = 640.0
 const RECOVERY_QUIET_SECONDS: float = 3.0
+## A person's villagers wait this long, and until the whole town is quiet.
+const TOWN_QUIET_SECONDS: float = 4.0
 const RECOVERY_DAMAGE_DELAY: float = 4.0
 const RECOVERY_THREAT_MARGIN: float = 56.0
 const RECOVERY_MIN_THREAT_DISTANCE: float = 96.0
@@ -273,6 +290,12 @@ func is_retreating() -> bool:
 	return _auto_recovering and current_state != State.DEAD
 
 
+func get_movement_speed() -> float:
+	if not _auto_recovering:
+		return super.get_movement_speed()
+	return super.get_movement_speed() * (FLEE_SPEED if _garrison_target == null or _hiding else BELL_SPEED)
+
+
 func is_auto_recovering() -> bool:
 	return _auto_recovering and current_state != State.DEAD
 
@@ -311,7 +334,7 @@ func _check_visible_economic_threats() -> void:
 		var distance: float = global_position.distance_to(enemy.global_position)
 		var instance_id: int = enemy.get_instance_id()
 		observed[instance_id] = distance
-		if distance > maxf(ECONOMIC_THREAT_MIN_DISTANCE, enemy.attack_range + ECONOMIC_THREAT_RANGE_MARGIN):
+		if distance > maxf(HOOVES_DISTANCE if enemy.unit_type == UnitData.UnitType.CAVALRY else ECONOMIC_THREAT_MIN_DISTANCE, enemy.attack_range + ECONOMIC_THREAT_RANGE_MARGIN):
 			continue
 		var closing: bool = (
 			_observed_worker_threat_distances.has(instance_id)
@@ -333,7 +356,7 @@ func _get_visible_economic_threats() -> Array[UnitBase]:
 			# Neither damage upgrades nor a worker's attacking state invalidate
 			# visibility. Read them now, even between queries in the same frame.
 			if not is_instance_valid(enemy) or enemy.player_owner == player_owner or enemy.current_state == State.DEAD or enemy.damage <= 0.0: continue
-			if enemy is Villager and enemy.current_state != State.ATTACKING: continue
+			if not WorkFinder.is_danger(enemy): continue
 			threats.append(enemy)
 		return threats
 	var candidates: Array[UnitBase] = []
@@ -480,16 +503,10 @@ func _process_gathering(delta: float) -> void:
 
 	if not _is_new_gather_target_currently_visible(gather_target) or not _is_gather_target_valid(gather_target):
 		# Resource depleted or removed
-		# Round 2 E: the farmer of a fallow Farm delivers and then waits idle
-		# (reseeding recalls him) instead of wandering to other food.
-		var fallow_farm: bool = FarmPlots.is_fallow(gather_target)
 		_clear_gather_target_knowledge()
 		if carried_amount > 0:
-			if fallow_farm:
-				_recovery_return_only = true
-				gather_type = GatherType.NONE
 			_find_and_go_to_dropoff()
-		elif fallow_farm or not _try_retarget_resource():
+		elif not _try_retarget_resource():
 			set_state(State.IDLE)
 		return
 
@@ -558,8 +575,8 @@ func _continue_small_wood_haul(tree: ResourceNode) -> void:
 		route = PackedVector2Array([global_position])
 	else:
 		route = _get_navigation_route(next.global_position, GATHER_APPROACH_DISTANCE)
-	route = _spread_service_route(next, route, GATHER_APPROACH_DISTANCE)
-	if route.is_empty() or route[-1].distance_to(next.global_position) > GATHER_APPROACH_DISTANCE or _service_route_length(route) > 2.0 * MapData.TILE_WIDTH:
+	route = StandingPlaces.spread_route(self, next, route, GATHER_APPROACH_DISTANCE)
+	if route.is_empty() or route[-1].distance_to(next.global_position) > GATHER_APPROACH_DISTANCE or StandingPlaces.route_length(global_position, route) > 2.0 * MapData.TILE_WIDTH:
 		return
 	var threats := _get_visible_recovery_threats()
 	if _position_is_threatened(next.global_position, threats) or _route_is_threatened(route, threats):
@@ -643,7 +660,7 @@ func _get_dropoff_route(building: Node2D) -> PackedVector2Array:
 	var game_map: Node2D = _get_navigation_map()
 	if building is BuildingBase and game_map != null and game_map.has_method("get_building_dropoff_world_path"):
 		var route: PackedVector2Array = game_map.call("get_building_dropoff_world_path", global_position, building.global_position, (building as BuildingBase).footprint, BUILD_APPROACH_DISTANCE)
-		return _spread_service_route(building, route, BUILD_APPROACH_DISTANCE)
+		return StandingPlaces.spread_route(self, building, route, BUILD_APPROACH_DISTANCE)
 	if building is BuildingBase and game_map != null and game_map.has_method("get_building_work_world_path"):
 		return game_map.call("get_building_work_world_path", global_position, building.global_position, (building as BuildingBase).footprint, BUILD_APPROACH_DISTANCE)
 	return _get_navigation_route(building.global_position, BUILD_APPROACH_DISTANCE)
@@ -728,6 +745,7 @@ func command_dropoff(building: Node2D) -> bool:
 	_preserve_pending_gather_on_command = preserve_pending or resume_gather
 	command_move_path(route)
 	_preserve_pending_gather_on_command = preserve_pending
+	parked = false
 	dropoff_target = building
 	_dropoff_route_active = true
 	_manual_dropoff = true
@@ -893,7 +911,7 @@ func _supports_service_positions(game_map: Node2D) -> bool:
 	if game_map != null and game_map == _service_map_checked:
 		return _service_map_supported
 	_service_map_checked = game_map
-	_service_map_supported = game_map != null and game_map.has_method("tile_to_world") and game_map.has_method("world_to_tile") and game_map.has_method("is_tile_walkable") and game_map.has_method("get_navigation_world_path")
+	_service_map_supported = StandingPlaces.supports(game_map)
 	return _service_map_supported
 
 
@@ -910,7 +928,7 @@ func _advance_economic_work_position(target: Node2D, radius: float, delta: float
 		_release_service_position()
 		var distance: float = _building_work_distance(target) if target is BuildingBase else global_position.distance_to(target.global_position)
 		# Existing workers already standing at a free legal edge need no detour.
-		if distance <= radius and bool(game_map.call("is_tile_walkable", game_map.call("world_to_tile", global_position))) and _service_pressure(global_position, _occupied_service_points()) <= 0.0:
+		if distance <= radius and bool(game_map.call("is_tile_walkable", game_map.call("world_to_tile", global_position))) and StandingPlaces.pressure(global_position, StandingPlaces.occupied(self)) <= 0.0:
 			_reserve_service_position(target, global_position, "work")
 			return NavigationResult.ARRIVED
 		var route: PackedVector2Array
@@ -918,7 +936,7 @@ func _advance_economic_work_position(target: Node2D, radius: float, delta: float
 			route = game_map.call("get_building_work_world_path", global_position, target.global_position, (target as BuildingBase).footprint, radius)
 		else:
 			route = _get_navigation_route(target.global_position, radius)
-		route = _spread_service_route(target, route, radius)
+		route = StandingPlaces.spread_route(self, target, route, radius)
 		if route.is_empty():
 			return NavigationResult.UNREACHABLE
 		_reset_navigation()
@@ -942,106 +960,6 @@ func _advance_economic_work_position(target: Node2D, radius: float, delta: float
 	return _navigate_toward(_service_destination, NAVIGATION_POINT_TOLERANCE, delta, false, false)
 
 
-func _spread_service_route(target: Node2D, original: PackedVector2Array, radius: float) -> PackedVector2Array:
-	var game_map: Node2D = _get_navigation_map()
-	if original.is_empty() or not _supports_service_positions(game_map):
-		return original
-	if target is BuildingBase and not game_map.has_method("get_building_work_distance"):
-		return original
-	var occupied: PackedVector2Array = _occupied_service_points()
-	var best_pressure: float = _service_pressure(original[-1], occupied)
-	if best_pressure <= 0.0:
-		return original
-	var candidates: Array[Vector2] = []
-	if target is BuildingBase:
-		var building := target as BuildingBase
-		var origin: Vector2i = game_map.call("world_to_tile", building.global_position)
-		for dx: int in range(-1, building.footprint.x + 1):
-			for dy: int in range(-1, building.footprint.y + 1):
-				if dx >= 0 and dx < building.footprint.x and dy >= 0 and dy < building.footprint.y:
-					continue
-				var point: Vector2 = game_map.call("tile_to_world", origin + Vector2i(dx, dy))
-				if float(game_map.call("get_building_work_distance", point, building.global_position, building.footprint)) <= radius:
-					candidates.append(point)
-	else:
-		# Eight evenly spaced standing points fit inside the unchanged resource
-		# interaction disk. A final within-tile segment preserves these sub-tile
-		# endpoints instead of collapsing them back to one pathfinding cell center.
-		for index: int in 8:
-			var angle: float = TAU * float(index) / 8.0
-			candidates.append(target.global_position + Vector2.from_angle(angle) * maxf(1.0, radius - 8.0))
-		candidates.append(target.global_position)
-	var best: PackedVector2Array = original
-	var best_length: float = _service_route_length(original)
-	candidates.sort_custom(func(a: Vector2, b: Vector2) -> bool:
-		return global_position.distance_squared_to(a) < global_position.distance_squared_to(b)
-	)
-	for point: Vector2 in candidates:
-		# Straight-line distance is a lower bound on path length. Once a free
-		# endpoint is found, farther candidates cannot improve its actual route.
-		if best_pressure <= 0.0 and global_position.distance_to(point) > best_length:
-			break
-		var tile: Vector2i = game_map.call("world_to_tile", point)
-		if not bool(game_map.call("is_tile_walkable", tile)):
-			continue
-		if not target is BuildingBase and not _is_world_position_visible(point):
-			continue
-		var pressure: float = _service_pressure(point, occupied)
-		if pressure > best_pressure:
-			continue
-		var cell_center: Vector2 = game_map.call("tile_to_world", tile)
-		var route: PackedVector2Array = game_map.call("get_navigation_world_path", global_position, cell_center, NAVIGATION_POINT_TOLERANCE)
-		if route.is_empty() or game_map.call("world_to_tile", route[-1]) != tile:
-			continue
-		if not route[-1].is_equal_approx(point):
-			route.append(point)
-		var length: float = _service_route_length(route)
-		if pressure < best_pressure or length < best_length:
-			best = route
-			best_pressure = pressure
-			best_length = length
-	return best
-
-
-func _service_route_length(route: PackedVector2Array) -> float:
-	var length: float = 0.0
-	var previous: Vector2 = global_position
-	for point: Vector2 in route:
-		length += previous.distance_to(point)
-		previous = point
-	return length
-
-
-func _occupied_service_points() -> PackedVector2Array:
-	var points := PackedVector2Array()
-	var game_map: Node2D = _get_navigation_map()
-	for id: int in _service_positions.keys():
-		var entry: Dictionary = _service_positions[id]
-		var worker: Villager = entry.worker.get_ref() as Villager
-		var target: Node2D = entry.target.get_ref() as Node2D
-		if not is_instance_valid(worker) or not is_instance_valid(target) or worker.current_state == State.DEAD:
-			_service_positions.erase(id)
-			continue
-		if worker != self and worker.player_owner == player_owner and entry.map.get_ref() == game_map:
-			points.append(entry.point)
-	# Settled friendly troops and delivery finishers occupy standing space too.
-	# This bounded group scan runs only when choosing a new economic route.
-	for node: Node in get_tree().get_nodes_in_group("units"):
-		var unit := node as UnitBase
-		if unit == null or unit == self or unit.player_owner != player_owner or unit.current_state == State.DEAD or unit._get_navigation_map() != game_map:
-			continue
-		if not unit._navigation_active:
-			points.append(unit.global_position)
-	return points
-
-
-func _service_pressure(point: Vector2, occupied: PackedVector2Array) -> float:
-	var pressure: float = 0.0
-	for other: Vector2 in occupied:
-		pressure += maxf(0.0, 1.0 - point.distance_to(other) / SERVICE_SPACING)
-	return pressure
-
-
 func _reserve_service_position(target: Node2D, point: Vector2, kind: String) -> void:
 	var game_map: Node2D = _get_navigation_map()
 	if not _supports_service_positions(game_map):
@@ -1049,11 +967,11 @@ func _reserve_service_position(target: Node2D, point: Vector2, kind: String) -> 
 	_service_target_id = target.get_instance_id()
 	_service_destination = point
 	_service_kind = kind
-	_service_positions[get_instance_id()] = {"worker":weakref(self), "target":weakref(target), "map":weakref(game_map), "point":point}
+	StandingPlaces.claim(self, target, point)
 
 
 func _release_service_position() -> void:
-	_service_positions.erase(get_instance_id())
+	StandingPlaces.release(self)
 	_service_target_id = 0
 	_service_kind = ""
 
@@ -1284,6 +1202,7 @@ func command_retreat(safe_position: Vector2) -> bool:
 		return false
 	if not _auto_recovering:
 		_begin_recovery()
+	_hiding = false
 	var route: PackedVector2Array = _get_navigation_route(safe_position, NAVIGATION_POINT_TOLERANCE)
 	if route.is_empty():
 		_flee_to_safety()
@@ -1309,6 +1228,8 @@ func _begin_recovery() -> void:
 	_recovery_alternate_retry_remaining = RECOVERY_DAMAGE_DELAY
 	_cancel_dropoff_route()
 	_reset_navigation()
+	if work_finder != null and not _get_visible_recovery_threats().is_empty():
+		work_finder.note_chased(player_owner, global_position)
 
 
 func _move_for_recovery(route: PackedVector2Array) -> void:
@@ -1355,7 +1276,9 @@ func _flee_from_threats(threats: Array[Node2D]) -> void:
 			continue
 		var endpoint: Vector2 = route[route.size() - 1]
 		var score: float = global_position.distance_to(endpoint)
-		if candidate.tower_attack_damage > 0 or candidate.building_type == BuildingData.BuildingType.TOWN_CENTER:
+		if Garrison.has_room(candidate):
+			score *= SHELTER_WAY
+		elif candidate.tower_attack_damage > 0 or candidate.building_type == BuildingData.BuildingType.TOWN_CENTER:
 			score *= 0.5
 		for threat: Node2D in threats:
 			var distance: float = endpoint.distance_to(threat.global_position)
@@ -1367,6 +1290,9 @@ func _flee_from_threats(threats: Array[Node2D]) -> void:
 	if not best_route.is_empty():
 		_recovery_refuge = best_refuge
 		_move_for_recovery(best_route)
+		if Garrison.has_room(best_refuge):
+			_garrison_target = best_refuge
+			_hiding = true
 		return
 	# With no surviving/reachable base, a visible threat still supplies a legal
 	# escape direction. A blocked escape holds the order and retries safely.
@@ -1447,7 +1373,7 @@ func _get_visible_recovery_threats() -> Array[Node2D]:
 		var unit := node as UnitBase
 		if unit.player_owner == player_owner or unit.current_state == State.DEAD or unit.damage <= 0.0:
 			continue
-		if unit is Villager and unit.current_state != State.ATTACKING:
+		if not WorkFinder.is_danger(unit):
 			continue
 		threats.append(unit)
 	for node: Node in get_tree().get_nodes_in_group("buildings"):
@@ -1476,6 +1402,7 @@ func _process_recovery(delta: float) -> void:
 		if (
 			_recovery_waiting and _recovery_danger_present
 			and _recovery_damage_remaining <= 0.0 and _recovery_alternate_retry_remaining <= 0.0
+			and (work_finder == null or not work_finder.is_town_threatened(player_owner))
 			and not _position_is_threatened(global_position, threats)
 		):
 			_recovery_alternate_retry_remaining = RECOVERY_QUIET_SECONDS
@@ -1495,8 +1422,11 @@ func _process_recovery(delta: float) -> void:
 	if _recovery_damage_remaining > 0.0 or _recovery_danger_present:
 		_recovery_quiet_seconds = 0.0
 		return
+	if work_finder != null and work_finder.is_town_threatened(player_owner):
+		_recovery_quiet_seconds = 0.0
+		return
 	_recovery_quiet_seconds += delta
-	if _recovery_quiet_seconds >= RECOVERY_QUIET_SECONDS:
+	if _recovery_quiet_seconds >= (RECOVERY_QUIET_SECONDS if work_finder == null else TOWN_QUIET_SECONDS):
 		_resume_after_recovery()
 
 
@@ -1545,22 +1475,24 @@ func _try_resume_safer_resource(threats: Array[Node2D]) -> bool:
 	return false
 
 
+## Where he goes when he is let out: the accepted position, never that of a
+## hidden resource. Vector2.INF without work.
+func get_work_place() -> Vector2:
+	if _recovery_work_state == State.BUILDING and _is_build_target_valid(build_target):
+		return build_target.global_position
+	if _recovery_work_state == State.GATHERING:
+		if _pending_gather_resource_type != "":
+			return _pending_gather_last_known_position
+		if _has_gather_last_known_position:
+			return _gather_last_known_position
+	return Vector2.INF
+
+
 func _recovery_work_is_threatened(threats: Array[Node2D]) -> bool:
 	if threats.is_empty():
 		return false
-	var work_position: Vector2 = global_position
-	var has_work_position: bool = false
-	if _recovery_work_state == State.BUILDING and _is_build_target_valid(build_target):
-		work_position = build_target.global_position
-		has_work_position = true
-	elif _recovery_work_state == State.GATHERING:
-		if _pending_gather_resource_type != "":
-			work_position = _pending_gather_last_known_position
-			has_work_position = true
-		elif _has_gather_last_known_position:
-			work_position = _gather_last_known_position
-			has_work_position = true
-	if not has_work_position:
+	var work_position: Vector2 = get_work_place()
+	if work_position == Vector2.INF:
 		return false
 	if _position_is_threatened(work_position, threats):
 		return true
@@ -1598,6 +1530,7 @@ func _resume_after_recovery() -> void:
 
 func _clear_recovery() -> void:
 	_garrison_target = null
+	_hiding = false
 	_auto_recovering = false
 	_recovery_waiting = false
 	_recovery_work_state = State.IDLE
@@ -1606,9 +1539,13 @@ func _clear_recovery() -> void:
 	_recovery_damage_remaining = 0.0
 
 
+## When a patch runs out a villager looks around him, not across the map: the
+## next patch out there is found by TouchEconomy once he stands idle.
 func _try_retarget_resource() -> bool:
 	if carried_resource_type == "":
 		return false
+	if work_finder != null:
+		return work_finder.go_on(self, carried_resource_type, global_position, NEXT_PATCH_TILES)
 	var game_map: Node2D = _find_resource_game_map()
 	if game_map == null:
 		return false
@@ -1618,12 +1555,17 @@ func _try_retarget_resource() -> bool:
 		new_target = _lookup_resource_for_worker(game_map, carried_resource_type, global_position, _unreachable_resource_ids_until)
 	else:
 		new_target = _lookup_resource_for_worker(game_map, carried_resource_type, global_position, {}, false)
-	if new_target != null and is_instance_valid(new_target):
+	var reach: float = NEXT_PATCH_TILES if UnitBattleSense.is_led_by_hand(self) else INF
+	if new_target != null and is_instance_valid(new_target) and _tiles_to(game_map, new_target.global_position) <= reach:
 		return command_gather(new_target)
-	return _try_remembered_resource(game_map, carried_resource_type)
+	return _try_remembered_resource(game_map, carried_resource_type, reach)
 
 
-func _try_remembered_resource(game_map: Node2D, resource_type: String) -> bool:
+func _tiles_to(game_map: Node2D, place: Vector2) -> float:
+	return Vector2(game_map.world_to_tile(place) - game_map.world_to_tile(global_position)).length()
+
+
+func _try_remembered_resource(game_map: Node2D, resource_type: String, reach: float = INF) -> bool:
 	## Beta 31: when nothing of this kind is in sight, walk to the nearest one
 	## the player has explored (fog memory) instead of standing idle. This uses
 	## the same position-only order as a rallied resource: the hidden node is
@@ -1634,17 +1576,12 @@ func _try_remembered_resource(game_map: Node2D, resource_type: String) -> bool:
 	if not is_instance_valid(memory) or not memory.has_method("nearest_remembered_resource"):
 		return false
 	var seen: Dictionary = memory.call("nearest_remembered_resource", resource_type, global_position, player_owner)
-	if seen.is_empty():
+	if seen.is_empty() or (reach < INF and _tiles_to(game_map, seen.position) > reach):
 		return false
 	return command_gather_last_observed(resource_type, seen.position, int(seen.id), false)
 
 
 func _resume_gather_order_or_retarget() -> void:
-	if FarmPlots.is_fallow(gather_target):  # Round 2 E: wait by the fallow Farm.
-		_clear_gather_target_knowledge()
-		gather_type = GatherType.NONE
-		set_state(State.IDLE)
-		return
 	if _has_gather_last_known_position and not _is_gather_order_position_visible():
 		gather_target = null
 		_cancel_dropoff_route()
@@ -1891,7 +1828,40 @@ func _gather_type_for_resource(resource_type: String) -> int:
 	return GatherType.NONE
 
 
+func command_move(target_pos: Vector2) -> void:
+	super.command_move(target_pos)
+	parked = true
+
+
+func command_move_path(nav_path: PackedVector2Array) -> void:
+	super.command_move_path(nav_path)
+	if not _preserve_pending_gather_on_command and not _preserve_recovery_on_command and not nav_path.is_empty():
+		parked = true
+
+
+func command_stop() -> void:
+	super.command_stop()
+	parked = true
+
+
+func command_attack_move(target_pos: Vector2) -> void:
+	super.command_attack_move(target_pos)
+	parked = true
+
+
+func command_attack_move_path(nav_path: PackedVector2Array) -> void:
+	super.command_attack_move_path(nav_path)
+	parked = parked or not nav_path.is_empty()
+
+
+func command_patrol(target_pos: Vector2) -> void:
+	super.command_patrol(target_pos)
+	parked = true
+
+
 func _before_new_command() -> void:
+	if not _preserve_recovery_on_command:
+		parked = false
 	var preserve_intent: bool = _preserve_order_intent
 	_preserve_order_intent = preserve_intent or _preserve_pending_gather_on_command or _preserve_recovery_on_command or _preserve_farm_assignment_on_command
 	super._before_new_command()
@@ -2109,4 +2079,5 @@ func command_garrison(building: BuildingBase) -> bool:
 	else:
 		_move_for_recovery(route)
 	_garrison_target = building
+	_hiding = false
 	return true

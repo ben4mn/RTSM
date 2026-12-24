@@ -20,15 +20,15 @@ func _ready() -> void:
 	for index: int in 5:
 		_kill(_unit(W, 1), hero)
 	_kill(_unit(W, 0))
-	_expect(_main.hud.watching, "a fight with your soldiers on the screen is not watched")
+	_expect(_report.watching, "a fight with your soldiers on the screen is not watched")
 	_wait(5.5)
-	_expect(_main.hud.lines.is_empty() and _main.hud.watching, "told before the fight was over")
+	_expect(_main.hud.lines.is_empty() and _report.watching, "told before the fight was over")
 	_report.note_hit(hero)
 	_wait(5.5)
 	_expect(_main.hud.lines.is_empty(), "a blow does not keep the fight going")
 	_wait(1.0)
-	_expect_line("Fight won: 5 down, 1 lost. Best: Archer, 5.")
-	_expect(not _main.hud.watching, "the quiet outlasts the fight")
+	_expect_line("You lost 1, they lost 5. Fight won. Best: Archer, 5 kills.")
+	_expect(not _report.watching, "the quiet outlasts the fight")
 	_expect(_main.hud.action.is_valid(), "the line leads nowhere")
 	_main.hud.action.call()
 	_expect(_main.visited.distance_to(HERE) < 1.0, "a tap looks at %s" % _main.visited)
@@ -42,7 +42,7 @@ func _ready() -> void:
 	for index: int in 4:
 		_kill(_unit(W, 1), hero)
 	_wait(7.0)
-	_expect_line("4 down, 0 lost")
+	_expect_line("You lost 0, they lost 4")
 	# Out of sight is not a reason to doubt a win, a fight you left is.
 	_start()
 	foe = _unit(W, 1)
@@ -51,20 +51,20 @@ func _ready() -> void:
 		_kill(_unit(W, 1), hero)
 	_main.game_map.hidden.append(foe)
 	_wait(7.0)
-	_expect_line("Fight won: 4 down, 0 lost. Best: Archer, 4.")
+	_expect_line("You lost 0, they lost 4. Fight won. Best: Archer, 4 kills.")
 	_start()
 	for index: int in 4:
 		_kill(_unit(W, 1))
 	_main.game_map.ground_seen = false
 	_wait(7.0)
-	_expect_line("4 down, 0 lost")
+	_expect_line("You lost 0, they lost 4")
 	# Value decides, not heads: three Warriors for three Horsemen is no win.
 	_start()
 	for index: int in 3:
 		_kill(_unit(W, 1))
 		_kill(_unit(UnitData.UnitType.CAVALRY, 0))
 	_wait(7.0)
-	_expect_line("3 down, 3 lost")
+	_expect_line("You lost 3, they lost 3")
 	# Too small, unseen, or a villager hunt.
 	_start()
 	_kill(_unit(W, 1))
@@ -85,7 +85,7 @@ func _ready() -> void:
 	for index: int in 5:
 		_kill(_unit(UnitData.UnitType.VILLAGER, 0))
 	_wait(7.0)
-	_expect_line("3 down, 0 lost and 5 Villagers")
+	_expect_line("You lost 5 Villagers, they lost 3")
 	# Two places, two fights. Neither is on the screen.
 	_start()
 	for index: int in 3:
@@ -93,13 +93,13 @@ func _ready() -> void:
 		_kill(_unit(W, 0, HERE + Vector2(0, 3000)))
 	_unit(A, 0, HERE + Vector2(3000, 0))
 	_report.check(VIEW)
-	_expect(not _main.hud.watching, "a fight elsewhere silences the hints")
+	_expect(not _report.watching, "a fight elsewhere silences the hints")
 	_wait(7.0)
 	_expect(_main.hud.lines.size() == 1, "the second result pushes the first away: %s" % [_main.hud.lines])
 	_report.tell(5.5)
 	_expect(_main.hud.lines.size() == 1, "the first result was cut short")
 	_report.tell(1.0)
-	_expect(_main.hud.lines.size() == 2 and "Fight won: 3 down, 0 lost." in _main.hud.lines and "0 down, 3 lost" in _main.hud.lines, "two fights: %s" % [_main.hud.lines])
+	_expect(_main.hud.lines.size() == 2 and "You lost 0, they lost 3. Fight won." in _main.hud.lines and "You lost 3, they lost 0" in _main.hud.lines, "two fights: %s" % [_main.hud.lines])
 	# The card at the end tells the same fights, not a sum of both places.
 	_start()
 	for index: int in 7:
@@ -123,7 +123,7 @@ func _ready() -> void:
 	for index: int in 2:
 		_kill(_unit(W, 1), hero)
 	_wait(7.0)
-	_expect_line("Fight won: 5 down, 0 lost.")
+	_expect_line("You lost 0, they lost 5. Fight won.")
 	_report._restore({"open": [4, {"down": 3}]}, null)
 	_expect(_report.get_open_fights().is_empty(), "a damaged save invents a fight")
 	# Online: the kill count tells the dead from those who walked away.
@@ -138,7 +138,7 @@ func _ready() -> void:
 		_report.note_vanished(unit)
 	_report.settle_vanished(3)
 	_wait(7.0)
-	_expect_line("Fight won: 3 down, 0 lost.")
+	_expect_line("You lost 0, they lost 3. Fight won.")
 	for unit: UnitBase in leaving:
 		unit.free()
 	_stop()

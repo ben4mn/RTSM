@@ -56,8 +56,7 @@ func _run() -> void:
 			resource_manager.call("add_resource", 0, resource, int(cost[resource]) + 100)
 		game_manager.call("try_advance_age", 0)
 		var first_hud: Node = first_match.get_node("HUD")
-		if int(game_manager.call("get_player_age", 0)) != 2 or (first_hud.get("age_label") as Label).text != str(game_manager.call("get_age_name", 2)):
-			_failures.append("paid advancement did not synchronize the Feudal HUD")
+		_expect_true_cards(2, "paid advancement")
 		game_manager.set("game_time", 974.0)
 		first_match.call("_on_pause_requested")
 		var quit_button: Button = first_hud.find_child("SaveAndExitButton", true, false)
@@ -116,26 +115,19 @@ func _is_ready_match() -> bool:
 func _assert_fresh_hud(context: String) -> void:
 	var game_manager: Node = root.get_node("GameManager")
 	var resource_manager: Node = root.get_node("ResourceManager")
-	var hud: Node = current_scene.get_node("HUD")
-	if int(game_manager.call("get_player_age", 0)) != 1 or (hud.get("age_label") as Label).text != str(game_manager.call("get_age_name", 1)):
-		_failures.append("%s: initial age and HUD disagree" % context)
-	var cost: Dictionary = game_manager.call("get_age_up_cost", 0, 2)
-	var preview: String = (hud.get("age_up_button") as Button).tooltip_text
-	if not preview.contains(str(game_manager.call("get_age_name", 2))) or not preview.contains("%d food" % int(cost.get("food", 0))) or not preview.contains("%d gold" % int(cost.get("gold", 0))):
-		_failures.append("%s: initial age action target/cost preview is stale" % context)
-	var resources: Dictionary = resource_manager.call("get_all_resources", 0)
-	var starting: Dictionary = resource_manager.get_script().get_script_constant_map().get("STARTING_RESOURCES")
-	if resources != starting or (hud.get("_resource_values") as Dictionary) != resources:
-		_failures.append("%s: initial bank and HUD disagree" % context)
+	_expect_true_cards(1, context)
+	if resource_manager.call("get_all_resources", 0) != resource_manager.get_script().get_script_constant_map().get("STARTING_RESOURCES"):
+		_failures.append("%s: the match does not begin with the starting stock" % context)
 	var player: Dictionary = (game_manager.get("players") as Dictionary)[0]
-	if int(player.get("population", 0)) != UnitData.get_starting_villager_count() + 1 or int(player.get("population_reserved", -1)) != 0 or int(hud.get("_population_current")) != int(game_manager.call("get_committed_population", 0)) or int(hud.get("_population_cap")) != int(player.get("population_cap", 0)):
-		_failures.append("%s: initial population and HUD disagree" % context)
-	if float(game_manager.get("game_time")) >= 1.0 or (hud.get("game_time_label") as Label).text != str(game_manager.call("get_formatted_time")) or paused:
+	if int(player.get("population", 0)) != UnitData.get_starting_villager_count() + 1 or int(player.get("population_reserved", -1)) != 0:
+		_failures.append("%s: people or reserved places are left over" % context)
+	if float(game_manager.get("game_time")) >= 1.0 or paused:
 		_failures.append("%s: initial clock or pause state is stale" % context)
-	var build_menu: Node = current_scene.get("_build_menu")
-	var range_card: Button = (build_menu.get("_button_map") as Dictionary).get(3) as Button
-	if int(build_menu.get("_current_age")) != 1 or range_card == null or not bool(range_card.get_meta("age_locked", false)) or not range_card.disabled:
-		_failures.append("%s: initial Archery Range lock is stale" % context)
+
+
+func _expect_true_cards(age: int, context: String) -> void:
+	for problem: String in load("res://tools/deck_agrees.gd").problems(current_scene, age):
+		_failures.append("%s: %s" % [context, problem])
 
 
 func _wait_for(predicate: Callable) -> bool:

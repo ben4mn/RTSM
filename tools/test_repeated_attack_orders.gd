@@ -46,7 +46,7 @@ func _run() -> void:
 		print("[METRIC] repeated_attack_orders ", JSON.stringify({"scenario": scenario, "single_order_damage": baseline["damage"], "path_requests": baseline["paths"], "repeat_intervals": [0.1, 0.3, 0.6]}))
 	_test_autonomous_to_explicit(false)
 	_test_autonomous_to_explicit(true)
-	_test_replacement_cancels_windup()
+	_test_replacement_during_windup()
 	_test_autonomous_retarget_clears_old_route()
 	for failure: String in _failures:
 		push_error("[FAIL] repeated_attack_orders: " + failure)
@@ -147,7 +147,7 @@ func _test_autonomous_to_explicit(building_target: bool) -> void:
 		arena.free()
 
 
-func _test_replacement_cancels_windup() -> void:
+func _test_replacement_during_windup() -> void:
 	for replacement: String in ["unit", "building", "stop", "retreat"]:
 		var arena := Arena.new()
 		add_child(arena)
@@ -175,10 +175,15 @@ func _test_replacement_cancels_windup() -> void:
 				attacker.command_stop()
 			"retreat":
 				attacker.command_move(Vector2(-200.0, 0.0))
-		_expect(attacker._attack_windup_remaining < 0.0 and attacker._attack_animation_remaining == 0.0, "%s still cancels old windup and pose" % replacement)
+		var switches: bool = replacement in ["unit", "building"]
+		if switches:
+			_expect(attacker._attack_windup_remaining > 0.0, "%s order lets the started swing finish" % replacement)
+		else:
+			_expect(attacker._attack_windup_remaining < 0.0 and attacker._attack_animation_remaining == 0.0, "%s cancels the swing and its pose" % replacement)
+			_expect(attacker.attack_cooldown == 0.0, "%s gives the unspent swing back" % replacement)
 		attacker._process(0.2)
 		_advance_impacts(arena, 0.2)
-		_expect(original.hp == original.max_hp, "%s cannot release the canceled hit" % replacement)
+		_expect((original.hp < original.max_hp) == switches, "%s: the old target is hit only by a finished swing" % replacement)
 		arena.free()
 
 

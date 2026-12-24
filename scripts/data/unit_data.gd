@@ -28,18 +28,18 @@ const WORLD_SPRITE_SCALES: Dictionary = {
 	UnitType.TRADER: Vector2(0.38, 0.38) * WORLD_VISUAL_SCALE,
 }
 
-# Round 2 E (AoE2 scale): every ordinary unit is one population body. A worker
-# gathers 1 per tick and hauls 15, about 59 food/wood per minute including the
-# walk; wildlife is worked 1.3x faster (WildlifeData.GATHER_MULTIPLIER).
-# Five opening workers start on the home flock; the economy grows to dozens.
+# Every ordinary unit is one population body. A worker brings home about 80 a
+# minute in a real match, walks and building included; wildlife is worked 1.3x
+# faster (WildlifeData.GATHER_MULTIPLIER).
+# Five opening workers start on the home flock, three on the nearest wood; the economy grows to dozens.
 # Shared carry slots preserve mixed cargo on retask; no harvest is discarded.
-const STARTING_VILLAGERS: int = 5
+const STARTING_VILLAGERS: int = 8
 const VILLAGER_BUILD_SPEED: float = 2.0
-const VILLAGER_GATHER_AMOUNT: float = 1.4  # Feel pass: fewer, stronger workers
+const VILLAGER_GATHER_AMOUNT: float = 1.4  # Fewer, stronger workers
 const WHEELBARROW_GATHER_BONUS: float = VILLAGER_GATHER_AMOUNT * 0.25
-const VILLAGER_CARRY_CAPACITY: int = 20
+const VILLAGER_CARRY_CAPACITY: int = 30
 const VILLAGER_GATHER_TICK_SECONDS: float = 0.9
-const RESOURCE_GATHER_SPEEDS: Dictionary = {"food": 1.2, "wood": 1.2, "gold": 1.0}
+const RESOURCE_GATHER_SPEEDS: Dictionary = {"food": 1.1, "wood": 1.1, "gold": 1.0}
 
 # Cost format: { "food": int, "wood": int, "gold": int }
 # These base stats apply at every age; ages unlock options, not stat scaling.
@@ -55,7 +55,7 @@ const UNITS: Dictionary = {
 		"armor": 0,
 		"speed": 60.0,
 		"cost": { "food": 50, "wood": 0, "gold": 0 },
-		"build_time": 14.0,
+		"build_time": 11.0,
 		"vision_radius": 4,
 		"attack_range": 1,
 		"pop_cost": 1,
@@ -64,15 +64,14 @@ const UNITS: Dictionary = {
 	},
 	UnitType.INFANTRY: {
 		"name": "Warrior",
-		"counter_name": "Horsemen",
 		# Round 2 E2: masonry shrugs off blades and arrows; siege razes towns.
 		"bonus_vs_buildings": 0.5,
-		"hp": 60,
+		"hp": 55,
 		"damage": 8,
 		"armor": 2,
 		"speed": 55.0,
 		"cost": { "food": 50, "wood": 20, "gold": 0 },
-		"build_time": 12.0,
+		"build_time": 10.0,
 		"attack_interval": 1.1,
 		"attack_windup": 0.16,
 		"vision_radius": 4,
@@ -83,15 +82,14 @@ const UNITS: Dictionary = {
 	},
 	UnitType.ARCHER: {
 		"name": "Archer",
-		"counter_name": "Warriors",
-		"bonus_vs_buildings": 0.3,
-		"hp": 35,
-		"damage": 7,
+		"bonus_vs_buildings": 0.25,
+		"hp": 40,
+		"damage": 10,
 		"armor": 0,
 		"speed": 55.0,
-		"cost": { "food": 25, "wood": 40, "gold": 10 },
-		"build_time": 14.0,
-		"attack_interval": 1.1,
+		"cost": { "food": 30, "wood": 30, "gold": 15 },
+		"build_time": 11.0,
+		"attack_interval": 1.05,
 		"attack_windup": 0.18,
 		"projectile_speed": 300.0,
 		"vision_radius": 6,
@@ -101,15 +99,14 @@ const UNITS: Dictionary = {
 		"can_build": false,
 	},
 	UnitType.CAVALRY: {
-		"name": "Horseman",
-		"counter_name": "Archers",
+		"name": "Rider",
 		"bonus_vs_buildings": 0.4,
-		"hp": 80,
-		"damage": 10,
+		"hp": 82,
+		"damage": 9,
 		"armor": 1,
 		"speed": 95.0,
 		"cost": { "food": 65, "wood": 10, "gold": 20 },
-		"build_time": 16.0,
+		"build_time": 13.0,
 		"attack_interval": 1.05,
 		"attack_windup": 0.14,
 		"vision_radius": 5,
@@ -140,15 +137,15 @@ const UNITS: Dictionary = {
 	},
 
 	UnitType.SIEGE: {
-		"name": "Siege Engine",
+		"name": "Siege",
 		"counter_name": "Buildings",
 		"auto_target_buildings_first": true,
 		"hp": 100,
 		"damage": 30,
 		"armor": 3,
-		"speed": 30.0,
+		"speed": 42.0,
 		"cost": { "food": 0, "wood": 100, "gold": 150 },  # Round 2 E2: gold-heavy finishing tool
-		"build_time": 25.0,
+		"build_time": 20.0,
 		"vision_radius": 3,
 		"attack_range": 7,
 		"pop_cost": 2,
@@ -158,12 +155,19 @@ const UNITS: Dictionary = {
 	},
 }
 
-# Compact battles use spear infantry rather than a generic heavy swordsman.
-# These are our small-army multipliers, inspired by the AoE counter roles.
+# The one counter table: attacker -> target -> damage multiplier. Above 1 is a
+# counter (texts, targeting, recruiting advice and the rival all read it);
+# siege is slow to aim at soldiers, so it only pays against walls.
+# Tuned with tools/bench_fights.py so that at equal cost each counter wins and
+# no unit beats two others, before and after upgrades. What decides is how many
+# hits a kill takes, so one point of health, damage or bonus can turn a fight:
+# measure again after any change (tools/test_equal_cost_fights has the limits).
+# Horsemen need little bonus on Archers: they beat them by reaching them.
 const COUNTER_BONUSES: Dictionary = {
-	UnitType.INFANTRY: { UnitType.CAVALRY: 2.0 },
-	UnitType.ARCHER: { UnitType.INFANTRY: 2.0 },
-	UnitType.CAVALRY: { UnitType.ARCHER: 1.5 },
+	UnitType.INFANTRY: { UnitType.CAVALRY: 1.1 },
+	UnitType.ARCHER: { UnitType.INFANTRY: 1.25 },
+	UnitType.CAVALRY: { UnitType.ARCHER: 1.04, UnitType.SIEGE: 1.5 },
+	UnitType.SIEGE: { UnitType.INFANTRY: 0.6, UnitType.ARCHER: 0.6 },
 }
 
 const UNIT_ICONS: Dictionary = {
@@ -182,20 +186,20 @@ const UNIT_ICONS: Dictionary = {
 # "tier" rows) and stored per player in the modifier registry as
 # `tier_<unit_type>` (1 = base). Values are ratios of the line's own stats, so
 # they stay right when the base numbers are rescaled: at the Round 2 E scale
-# they give Man-at-Arms 75/10/3, Champion 95/12/3, Crossbowman 43/9 and Knight
+# they give Man-at-Arms 75/11/3, Champion 90/12/3, Crossbowman 55/14 and Knight
 # 105/13/2 (tools/test_unit_tiers pins the ratios, not the numbers).
 # The ratios apply on top of civilization overrides, and a civilization's own
 # unit name (Longbow, Outrider) wins over the tier name.
 const UNIT_TIERS: Dictionary = {
 	UnitType.INFANTRY: {
-		2: {"name": "Man-at-Arms", "hp_mult": 1.25, "damage_mult": 1.2, "armor_mult": 1.25},
-		3: {"name": "Champion", "hp_mult": 1.5834, "damage_mult": 1.45, "armor_mult": 1.5},
+		2: {"name": "Man-at-Arms", "hp_mult": 1.3637, "damage_mult": 1.375, "armor_mult": 1.25},
+		3: {"name": "Champion", "hp_mult": 1.6364, "damage_mult": 1.5, "armor_mult": 1.5},
 	},
 	UnitType.ARCHER: {
-		2: {"name": "Crossbowman", "hp_mult": 1.22, "damage_mult": 1.22},
+		2: {"name": "Crossbowman", "hp_mult": 1.375, "damage_mult": 1.4},
 	},
 	UnitType.CAVALRY: {
-		2: {"name": "Knight", "hp_mult": 1.3125, "damage_mult": 1.25, "armor_mult": 2.0},
+		2: {"name": "Knight", "hp_mult": 1.2805, "damage_mult": 1.4445, "armor_mult": 2.0},
 	},
 }
 const TIER_ICONS: Dictionary = {2: "res://assets/ui/icons/tier2.svg", 3: "res://assets/ui/icons/tier3.svg"}
@@ -284,10 +288,15 @@ static func get_unit_cost(unit_type: int, player_id: int = -1) -> Dictionary:
 	return { "food": 0, "wood": 0, "gold": 0 }
 
 
-static func get_unit_name(unit_type: int, player_id: int = -1) -> String:
-	if UNITS.has(unit_type):
-		return str(get_unit_stats(unit_type, player_id)["name"])
-	return "Unknown"
+## The one word a player reads for this unit, whoever owns it.
+static func get_unit_name(unit_type: int, _player_id: int = -1) -> String:
+	return str(UNITS[unit_type]["name"]) if UNITS.has(unit_type) else "Unknown"
+
+
+## What the kingdom itself calls it, by the rank it has reached: Chevalier,
+## Longbow, Knight. For its held card and its building's bar.
+static func get_kingdom_name(unit_type: int, player_id: int) -> String:
+	return str(get_unit_stats(unit_type, player_id)["name"])
 
 
 static func get_unit_icon_path(unit_type: int, player_id: int = -1) -> String:
@@ -302,38 +311,22 @@ static func get_unit_icon_path(unit_type: int, player_id: int = -1) -> String:
 	return ""
 
 
-static func get_unit_counter_name(unit_type: int, player_id: int = -1) -> String:
-	if player_id in [0, 1]:
-		var beaten: Array = COUNTER_BONUSES.get(unit_type, {}).keys()
-		if not beaten.is_empty():
-			return get_line_plural(beaten[0], 1 - player_id)
-	return str(UNITS.get(unit_type, {}).get("counter_name", ""))
-
-
-static func get_unit_counter_description(unit_type: int, player_id: int = -1) -> String:
-	if unit_type == UnitType.SCOUT:
-		return "Unarmed · wide vision"
-	var counter_name: String = get_unit_counter_name(unit_type, player_id)
-	return "Beats %s" % counter_name if not counter_name.is_empty() else ""
-
-
-## What this unit is good and bad against, in one line. The names are those of
-## the rival `player_id` faces; without a player, the plain ones.
-static func get_matchup_line(unit_type: int, player_id: int = -1) -> String:
+## What this unit is good and bad against, in one line.
+static func get_matchup_line(unit_type: int, _player_id: int = -1) -> String:
 	match unit_type:
 		UnitType.VILLAGER: return "Gathers and builds. Weak in a fight."
 		UnitType.SCOUT: return "Sees far. Cannot fight."
 		UnitType.TRADER: return "Trades with distant towns for gold. Cannot fight."
-		UnitType.SIEGE: return "Breaks buildings. Weak alone."
-	var rival: int = 1 - player_id if player_id in [0, 1] else -1
 	var beats: PackedStringArray = []
 	var loses_to: PackedStringArray = []
 	for other: int in UNITS:
 		if float(COUNTER_BONUSES.get(unit_type, {}).get(other, 1.0)) > 1.0:
-			beats.append(get_line_plural(other, rival))
+			beats.append(plural_name(get_unit_name(other)))
 		if float(COUNTER_BONUSES.get(other, {}).get(unit_type, 1.0)) > 1.0:
-			loses_to.append(get_line_plural(other, rival))
+			loses_to.append(plural_name(get_unit_name(other)))
 	var parts: PackedStringArray = []
+	if unit_type == UnitType.SIEGE:
+		parts.append("Breaks buildings.")
 	if not beats.is_empty():
 		parts.append("Beats %s." % " and ".join(beats))
 	if not loses_to.is_empty():
@@ -341,18 +334,12 @@ static func get_matchup_line(unit_type: int, player_id: int = -1) -> String:
 	return " ".join(parts)
 
 
-## The base name of a unit line in the plural: a matchup is about the line,
-## not its tier.
-static func get_line_plural(unit_type: int, player_id: int) -> String:
-	return plural_name(str(get_unit_stats(unit_type, player_id, 1)["name"]))
-
-
 static func plural_name(unit_name: String) -> String:
-	return "Horsemen" if unit_name == "Horseman" else unit_name + "s"
+	return unit_name if unit_name == "Siege" else unit_name + "s"
 
 
 static func get_starting_villager_count() -> int:
 	# Only headless comparative probes may override; live games share this default.
 	if OS.has_feature("dedicated_server") or not DisplayServer.get_name() == "headless":
 		return STARTING_VILLAGERS
-	return clampi(int(Engine.get_meta("balance_starting_villagers", STARTING_VILLAGERS)), 3, STARTING_VILLAGERS)
+	return clampi(int(Engine.get_meta("balance_starting_villagers", STARTING_VILLAGERS - (SkirmishData.STARTING_WOODCUTTERS if SkirmishData.town_only else 0))), 3, STARTING_VILLAGERS)

@@ -1,6 +1,9 @@
 extends Node2D
 ## Main game scene controller.
-## Wires together the map, units, buildings, HUD, build menu, fog of war, and AI.
+## Wires together the map, units, buildings, HUD, fog of war, and AI.
+
+## A building or villager of the local player was hit there.
+signal home_attacked(place: Vector2)
 
 const WEB_SHELL_BRIDGE := preload("res://scripts/ui/web_shell_bridge.gd")
 const GROUP_ORDER_PLANNER := preload("res://scripts/main/group_order_planner.gd")
@@ -15,6 +18,15 @@ var _worker_order_undo: RefCounted = WORKER_ORDER_UNDO.new()
 ## See docs/round2_contracts.md; streams register in _register_match_extensions().
 const MATCH_EXTENSIONS := preload("res://scripts/main/match_extensions.gd")
 var ext: RefCounted = MATCH_EXTENSIONS.new()
+## Carries out what the deck asks.
+var deck_orders: DeckOrders = null
+## Where new soldiers go ("Meet" in the Train bar).
+var rally_mode: RallyMode
+var new_soldiers: NewSoldiers
+var hire: Hire
+var raid_loot: RaidLoot
+const PLAN_HABITS := preload("res://scripts/ai/plan_habits.gd")
+var worker_split: WorkerSplit
 var _network_worker_undo: Dictionary = {}
 var _network_worker_undo_until: int = 0
 var _last_network_worker_undo_result: int = 0
@@ -57,11 +69,8 @@ const TEAM_COLORS: Array[Color] = [
 @onready var hud: CanvasLayer = $HUD
 @onready var ai_controller: AIController = $AIController
 
-# --- Build menu / placement state ---
-var _build_menu: Node = null
+# --- Placement state ---
 var _building_placement: Node = null
-var _placement_active: bool = false
-var _placement_type: int = -1
 
 # --- Player buildings/units tracking ---
 var _player_buildings: Array[Array] = [[], []]  # [player_0_buildings, player_1_buildings]
@@ -73,18 +82,12 @@ var _idle_villager_index: int = 0
 ## The worker the last Find idle selected (see _on_idle_villager_pressed).
 var _idle_find_last: WeakRef = null
 var _patrol_command_armed: bool = false
-var _move_command_armed: bool = false
-var _attack_move_command_armed: bool = false
 var _selection_context_key: String = ""
-var _army_refresh_slots: Array[int] = []
-var _selection_context_revision: int = 0
 var _selection_has_fighters: bool = false
 var _last_playtest_sample_msec: int = 0
 
 # --- Under-attack notification cooldown ---
-var _under_attack_cooldown: float = 0.0
 var _battlefield_feedback: Control = null
-const UNDER_ATTACK_COOLDOWN_TIME: float = 10.0
 const PRODUCTION_EGRESS_MAX_RING_TILES: int = 3
 const PRODUCTION_EGRESS_MAX_CANDIDATES: int = 48
 const PRODUCTION_RALLY_ARRIVAL_RADIUS: float = 4.0
@@ -114,6 +117,7 @@ var _match_story: Node = null
 const FIGHT_REPORT := preload("res://scripts/main/fight_report.gd")
 ## Null on a match server, which has nobody to tell.
 var _fight_report: Node = null
+var _heroes: Node = null
 var _fallen_town_center: BuildingBase = null
 # Set only on the fresh Main instance created from a solo result.
 var _rematch_settings: Dictionary = {}
@@ -131,62 +135,23 @@ const GROUP_DOUBLE_TAP_TIME: float = 0.35
 
 # --- Sacred site victory tracking ---
 var _sacred_site_victory_notified: bool = false
-var _sacred_march_roster: Dictionary = {}
 
-# --- Early game hints ---
-enum GuidedOpeningStage {
-	GATHER_FOOD,
-	BUILD_HOUSE,
-	TRAIN_SCOUT,
-	MOVE_MILITARY,
-	FREE_PLAY,
-}
-
-var _hint_timer: float = 0.0
-var _hints_shown: int = 0
+# --- The guided start (GuidedStart leads it, the save keeps it) ---
 var _guided_opening_active: bool = true
-var _guided_stage: GuidedOpeningStage = GuidedOpeningStage.GATHER_FOOD
-const HINTS: Array = [
-	{"time": 42.0, "text": "Drag to pan. Tap the minimap to jump.", "color": Color(0.7, 0.8, 1.0)},
-	{"time": 105.0, "context": "scout", "text": "Train a Scout to explore fast.", "color": Color(0.7, 0.8, 1.0)},
-	{"time": 122.0, "context": "sheep", "text": "Sheep follow the Scout that finds them. Lead them home.", "color": Color(0.80, 0.92, 0.70)},
-	{"time": 150.0, "context": "research", "text": "Every building has research. Try Loom at the Town Center.", "color": Color(0.5, 0.8, 1.0)},
-	{"time": 180.0, "context": "sacred", "text": "Hold the central Sacred Site to win, or raze their Town Center.", "color": Color(0.85, 0.7, 1.0)},
-	{"time": 215.0, "context": "bell", "text": "Raided? Ring the town bell at the Town Center.", "color": Color(0.95, 0.86, 0.56)},
-	{"time": 250.0, "context": "repair", "text": "Villagers repair: select them, tap a damaged building.", "color": Color(0.7, 0.8, 1.0)},
-]
-var _milestone_first_house: bool = false
-var _milestone_first_military_building: bool = false
-var _milestone_first_age_up: bool = false
-var _opening_gather_complete: bool = false
-var _opening_house_complete: bool = false
-var _opening_scout_queued: bool = false
-var _opening_military_move_complete: bool = false
-var _guidance_dismissed_in_match: bool = false
+var _guided_stage: int = GuidedStart.Stage.PICK_ARMY
 var _pause_open_count: int = 0
-var _last_invalid_placement_reason: String = ""
-var _invalid_placement_count: int = 0
-var _first_session_hint_text: String = ""
-var _first_session_focus_target: String = ""
-var _first_session_hint_emphasis: bool = false
 var _production_tick_counter: int = 0
 var _production_active_queue_count: int = 0
 var _production_latest_progress: float = 0.0
 var _last_train_request_result: String = "none"
 var _last_train_request_unit_type: int = -1
 var _last_train_feedback: String = ""
-var _last_placement_feedback: String = ""
 var _navigation_feedback_available_msec: int = 0
-var _military_shortcut_invocation_count: int = 0
-var _military_shortcut_last_timestamp_ms: int = 0
-var _military_shortcut_selected_count: int = 0
-var _military_shortcut_selected_paths: Array[String] = []
 
 const MATCH_LEARNING_SCRIPT := preload("res://scripts/main/match_learning.gd")
 const BATTLE_RECEIPTS_SCRIPT := preload("res://scripts/main/battle_receipts.gd")
 var _match_learning: RefCounted = MATCH_LEARNING_SCRIPT.new()
 var _battle_receipts: RefCounted = BATTLE_RECEIPTS_SCRIPT.new()
-@export var match_learning_diagnostics: Dictionary = {}
 
 # --- First-session telemetry (read via MCP node.get_properties on /root/Main) ---
 @export var first_session_diagnostics: Dictionary = {}
@@ -281,16 +246,21 @@ func _on_game_state_changed(state: int) -> void:
 	elif state == GameManager.GameState.GAME_OVER and not NetworkSession.is_network_match():
 		SoloSave.discard_save("match_finished")
 	if is_modal:
-		if is_instance_valid(game_map.selection_mgr) and game_map.selection_mgr.has_method("cancel_building_rally"):
-			game_map.selection_mgr.cancel_building_rally()
-		game_map.cancel_camera_touch_gesture()
-		if game_map.selection_mgr != null:
-			game_map.selection_mgr.cancel_touch_gesture()
-		if _building_placement != null:
-			_building_placement.cancel_touch_gesture()
+		_let_go_of_touches()
+
+
+## Forgets every finger on the map. The phone may never report that they
+## lifted. Who is picked stays picked.
+func _let_go_of_touches() -> void:
+	game_map.cancel_camera_touch_gesture()
+	if game_map.selection_mgr != null:
+		game_map.selection_mgr.cancel_touch_gesture()
 
 
 func _on_match_background_changed(backgrounded: bool) -> void:
+	_let_go_of_touches()
+	if deck_orders != null:
+		hud.deck.cancel_presses()
 	if backgrounded:
 		_pause_offline_if_backgrounded()
 
@@ -434,56 +404,6 @@ func _update_balance_snapshot() -> void:
 	balance_ai_sacred_control_seconds = _sacred_control_seconds[ai_id]
 
 
-func _guided_stage_name(stage: int = -1) -> String:
-	var stage_value: int = _guided_stage if stage < 0 else stage
-	match stage_value:
-		GuidedOpeningStage.GATHER_FOOD:
-			return "gather_food"
-		GuidedOpeningStage.BUILD_HOUSE:
-			return "build_house"
-		GuidedOpeningStage.TRAIN_SCOUT:
-			return "train_scout"
-		GuidedOpeningStage.MOVE_MILITARY:
-			return "move_military"
-		GuidedOpeningStage.FREE_PLAY:
-			return "free_play"
-	return "unknown"
-
-
-func _apply_primary_guidance(
-	text: String,
-	focus_target: String = "",
-	unit_type: int = -1,
-	building_type: int = -1,
-	emphasis: bool = true
-) -> void:
-	_first_session_hint_text = text.strip_edges()
-	_first_session_focus_target = focus_target
-	_first_session_hint_emphasis = emphasis
-	hud.set_primary_action(text, focus_target, unit_type, building_type, emphasis)
-	_refresh_first_session_diagnostics()
-
-
-func _apply_progression_guidance(text: String, emphasis: bool = false) -> void:
-	_first_session_hint_text = text.strip_edges()
-	_first_session_focus_target = ""
-	_first_session_hint_emphasis = emphasis
-	hud.clear_primary_action()
-	hud.set_progression_hint(text, emphasis)
-	_refresh_first_session_diagnostics()
-
-
-func _clear_guidance_state() -> void:
-	_first_session_hint_text = ""
-	_first_session_focus_target = ""
-	_first_session_hint_emphasis = false
-	hud.clear_primary_action()
-	hud.set_progression_hint("")
-	if _build_menu and _build_menu.has_method("set_recommended_building"):
-		_build_menu.call("set_recommended_building", -1)
-	_refresh_first_session_diagnostics()
-
-
 func _refresh_first_session_diagnostics() -> void:
 	# MCP/editor evidence only. Keep the production build's hot paths free of
 	# diagnostic collection and path-string allocation.
@@ -502,26 +422,9 @@ func _refresh_first_session_diagnostics() -> void:
 		"guided_opening_enabled": bool(GameManager.guided_opening_enabled),
 		"guided_opening_active": _guided_opening_active,
 		"guided_stage": _guided_stage,
-		"guided_stage_name": _guided_stage_name(),
-		"gather_complete": _opening_gather_complete,
-		"house_complete": _opening_house_complete,
-		"scout_queued": _opening_scout_queued,
-		"military_move_complete": _opening_military_move_complete,
-		# Moving the starting Scout completes the guide without a recruitment.
-		"opening_loop_complete": _opening_gather_complete and _opening_house_complete and _opening_military_move_complete,
-		"guidance_dismissed": _guidance_dismissed_in_match,
 		"military_count": military_count,
 		"fighter_count": fighter_count,
 		"pause_open_count": _pause_open_count,
-		"placement_active": _placement_active,
-		"placement_type": _placement_type,
-		"build_menu_open": hud != null and hud.is_build_menu_open(),
-		"placement_cancel_visible": hud != null and hud.is_placement_cancel_visible(),
-		"last_invalid_placement_reason": _last_invalid_placement_reason,
-		"invalid_placement_count": _invalid_placement_count,
-		"guidance_hint_text": _first_session_hint_text,
-		"guidance_focus_target": _first_session_focus_target,
-		"guidance_emphasis": _first_session_hint_emphasis,
 		"production_tick_counter": _production_tick_counter,
 		"production_active_queue_count": _production_active_queue_count,
 		"production_latest_progress": _production_latest_progress,
@@ -529,11 +432,6 @@ func _refresh_first_session_diagnostics() -> void:
 		"last_train_request_result": _last_train_request_result,
 		"last_train_request_unit_type": _last_train_request_unit_type,
 		"last_train_feedback": _last_train_feedback,
-		"last_placement_feedback": _last_placement_feedback,
-		"military_shortcut_invocation_count": _military_shortcut_invocation_count,
-		"military_shortcut_last_timestamp_ms": _military_shortcut_last_timestamp_ms,
-		"military_shortcut_selected_count": _military_shortcut_selected_count,
-		"military_shortcut_selected_paths": _military_shortcut_selected_paths.duplicate(),
 	}
 
 
@@ -569,66 +467,44 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 	_sacred_last_remaining = -1.0
 	_match_learning = MATCH_LEARNING_SCRIPT.new()
 	_battle_receipts = BATTLE_RECEIPTS_SCRIPT.new()
-	match_learning_diagnostics = {}
 	_guided_opening_active = bool(GameManager.guided_opening_enabled) and not NetworkSession.is_network_match()
-	_guided_stage = GuidedOpeningStage.GATHER_FOOD
-	_opening_gather_complete = false
-	_opening_house_complete = false
-	_opening_scout_queued = false
-	_opening_military_move_complete = false
+	_guided_stage = GuidedStart.Stage.PICK_ARMY
 	_pause_open_count = 0
-	_last_invalid_placement_reason = ""
-	_invalid_placement_count = 0
-	_first_session_hint_text = ""
-	_first_session_focus_target = ""
-	_first_session_hint_emphasis = false
 	_production_tick_counter = 0
 	_production_active_queue_count = 0
 	_production_latest_progress = 0.0
 	_navigation_feedback_available_msec = 0
 
-	# Connect resource changes to HUD.
-	ResourceManager.resources_changed.connect(_on_resource_changed)
-
-	# Place both starting towns, two workers and one Scout. Online clients
-	# receive these actors from authority; they never create a second starter.
+	# Online clients receive both starting towns from authority; they never
+	# create a second starter.
 	var restoring_solo: bool = SoloSave.is_restoring()
 	if restoring_solo:
 		if not SoloSave.restore_world(self):
 			SoloSave.abort_restore("Could not restore this battlefield. Your saved match is still available.")
 			return
 	elif not NetworkSession.is_client():
-		_setup_player_start(0, map_gen.spawn_positions[0])
-		_setup_player_start(1, map_gen.spawn_positions[1])
+		Opening.set_up(self, 0, map_gen.spawn_positions[0])
+		Opening.set_up(self, 1, map_gen.spawn_positions[1])
 	# Establish real current vision before camera framing and deferred economy
 	# assignment query fog-aware resource discovery for the first time.
 	if game_map.fog_of_war != null:
 		# Main owns the update order during a match: sources, fog grid, then entity
 		# visibility in one frame, without a one-frame hidden-state exposure.
 		game_map.fog_of_war.set_process(false)
+	if not restoring_solo and not NetworkSession.server_mode:
+		Opening.show_shrines(game_map)
 	_update_fog_of_war()
 	_update_fog_entity_visibility()
 
 	# Connect selection manager signals.
 	var selection_mgr: Node = game_map.selection_mgr
 	selection_mgr.move_command.connect(_on_move_command)
-	selection_mgr.type_move_command.connect(_on_type_move_command)
-	selection_mgr.attack_move_command.connect(_on_touch_attack_move_command)
 	selection_mgr.queue_order_command.connect(_on_queue_order_command)
-	selection_mgr.cancel_queue_command.connect(_on_cancel_queue_command)
-	selection_mgr.queue_gather_command.connect(_on_queue_gather_command)
-	selection_mgr.queue_attack_command.connect(_on_queue_attack_command)
-	selection_mgr.train_from_selection_command.connect(_on_train_from_selection)
-	selection_mgr.two_finger_tap_clear_requested.connect(_on_two_finger_tap_clear)
 	selection_mgr.attack_command.connect(_on_attack_command)
 	selection_mgr.gather_command.connect(_on_gather_command)
 	selection_mgr.build_command.connect(_on_build_command)
 	selection_mgr.trade_command.connect(_on_trade_command)
 	selection_mgr.selection_changed.connect(_on_selection_changed)
-	selection_mgr.world_gesture_started.connect(_on_world_gesture_started)
-	selection_mgr.touch_context_opened.connect(_on_world_context_opened)
-	selection_mgr.touch_context_closed.connect(hud.end_world_context)
-	hud.world_context_close_requested.connect(selection_mgr.close_touch_context)
 
 	# Connect sacred site signals.
 	if game_map.sacred_site:
@@ -641,14 +517,14 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 		game_map.sacred_site.status_changed.connect(_refresh_sacred_site_status)
 		_refresh_sacred_site_status()
 	for shrine: Node2D in game_map.shrines:
-		shrine.captured.connect(_on_shrine_captured.bind(shrine))
+		ShrineBonus.watch(shrine, self)
 
 	# Wire up HUD.
 	_setup_hud()
 	_battlefield_feedback = preload("res://scripts/ui/battlefield_feedback.gd").new()
 	hud.get_node("Root").add_child(_battlefield_feedback)
 	hud.get_node("Root").move_child(_battlefield_feedback, 0)
-	_battlefield_feedback.call("setup", hud, game_map, _on_minimap_clicked)
+	_battlefield_feedback.call("setup", hud, game_map)
 
 	# Wire up AI.
 	if not NetworkSession.is_network_match():
@@ -667,13 +543,7 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 
 	# Update initial HUD state.
 	hud.refresh_match_state()
-	_refresh_hud_resources(0)
-	_update_population_display()
-	_milestone_first_house = false
-	_milestone_first_military_building = false
-	_milestone_first_age_up = false
 	_refresh_first_session_diagnostics()
-	if not restoring_solo: _bootstrap_opening_guidance()
 	NetworkSession.attach_match(self)
 	SoloSave.attach_match(self)
 	DEV_HOOKS.attach(self)  # Inert outside localhost ?dev=1 sessions.
@@ -701,124 +571,15 @@ func _frame_starting_economy(player_spawn: Vector2, camera_revision: int) -> voi
 	game_map.camera.force_update_scroll()
 
 
-func _bootstrap_opening_guidance() -> void:
-	hud.set_early_game_ui_state(_guided_opening_active)
-	hud.set_guided_military_shortcuts_visible(false)
-	hud.set_pending_military_shortcut(false)
-	if _guided_opening_active:
-		call_deferred("_update_progression_hint")
-	else:
-		_clear_guidance_state()
-		_update_progression_hint()
-
-
-func _set_guided_stage(new_stage: GuidedOpeningStage) -> void:
-	if _guided_stage == new_stage:
-		return
-	_guided_stage = new_stage
-	hud.set_guided_military_shortcuts_visible(new_stage == GuidedOpeningStage.MOVE_MILITARY)
-	hud.set_pending_military_shortcut(false)
-	match new_stage:
-		GuidedOpeningStage.BUILD_HOUSE:
-			_show_guided_toast("Gathering · next, a House")
-		GuidedOpeningStage.TRAIN_SCOUT:
-			_show_guided_toast("House placed · next, a Scout")
-			call_deferred("_select_town_center")
-		GuidedOpeningStage.MOVE_MILITARY:
-			_show_guided_toast("Scout ready · send it out" if _has_living_scout(0) else "Objective complete: Scout queued. Next: move it onto the map.")
-		GuidedOpeningStage.FREE_PLAY:
-			_guided_opening_active = false
-			hud.set_early_game_ui_state(false)
-			hud.set_guided_military_shortcuts_visible(false)
-			hud.set_pending_military_shortcut(false)
-			_clear_guidance_state()
-			hud.show_hint(
-				"Opening complete. Tap for optional army, counter, recovery and Sacred lessons. Also available in Pause.",
-				Color(0.68, 0.86, 1.0),
-				12.0,
-				_start_match_learning
-			)
-	_refresh_first_session_diagnostics()
-	_update_progression_hint()
-
-
-## A guided-step toast says what the lesson banner already says; show it only
-## when that banner is not on screen, so one instruction appears at a time.
-func _show_guided_toast(text: String) -> void:
-	if hud.is_guidance_on_screen():
-		return
-	hud.show_notification(text, Color(0.95, 0.86, 0.42))
-
-
 func _on_age_advanced_for_summary(player_id: int, new_age: int) -> void:
 	if player_id < 0 or player_id >= _age_reached_at.size():
 		return
+	ResearchEffects.give_free_health(self, player_id)
 	ResearchEffects.on_age_advanced(self, player_id, new_age)
+	Plans.on_age_reached(self, player_id, new_age)
 	_announce_age_reached(player_id, new_age)
 	if not _age_reached_at[player_id].has(new_age):
 		_age_reached_at[player_id][new_age] = GameManager.game_time
-
-
-func _has_player_building_started(player_id: int, building_type: int) -> bool:
-	for building in _player_buildings[player_id]:
-		if not is_instance_valid(building):
-			continue
-		if building.state == BuildingBase.State.DESTROYED:
-			continue
-		if building.building_type == building_type:
-			return true
-	return false
-
-
-func _has_queued_unit(building_type: int, unit_type: int) -> bool:
-	for building in _player_buildings[0]:
-		if not is_instance_valid(building):
-			continue
-		if building.building_type != building_type:
-			continue
-		var pq: Node = building.get_production_queue()
-		if pq == null or not pq.has_method("get_queue_info"):
-			continue
-		for item in pq.get_queue_info():
-			if item is Dictionary and int(item.get("unit_type", -1)) == unit_type:
-				return true
-	return false
-
-
-func _refresh_guided_opening_stage() -> void:
-	if not _guided_opening_active:
-		if not OS.has_feature("production"):
-			_refresh_first_session_diagnostics()
-		return
-	match _guided_stage:
-		GuidedOpeningStage.GATHER_FOOD:
-			# Starting workers already herd the flock, so the first lesson is
-			# growing the economy: a queued Villager (or a food order) completes it.
-			if _opening_gather_complete or _has_queued_unit(BuildingData.BuildingType.TOWN_CENTER, UnitData.UnitType.VILLAGER):
-				_opening_gather_complete = true
-				_set_guided_stage(GuidedOpeningStage.BUILD_HOUSE)
-		GuidedOpeningStage.BUILD_HOUSE:
-			if _opening_house_complete or _has_player_building_started(0, BuildingData.BuildingType.HOUSE):
-				_opening_house_complete = true
-				_set_guided_stage(GuidedOpeningStage.MOVE_MILITARY if _has_living_scout(0) else GuidedOpeningStage.TRAIN_SCOUT)
-		GuidedOpeningStage.TRAIN_SCOUT:
-			if _has_living_scout(0) or _opening_scout_queued or _has_queued_unit(BuildingData.BuildingType.TOWN_CENTER, UnitData.UnitType.SCOUT):
-				_opening_scout_queued = true
-				_set_guided_stage(GuidedOpeningStage.MOVE_MILITARY)
-		GuidedOpeningStage.MOVE_MILITARY:
-			if _opening_military_move_complete:
-				_set_guided_stage(GuidedOpeningStage.FREE_PLAY)
-			elif not _has_living_scout(0) and not _has_queued_unit(BuildingData.BuildingType.TOWN_CENTER, UnitData.UnitType.SCOUT):
-				_opening_scout_queued = false
-				_set_guided_stage(GuidedOpeningStage.TRAIN_SCOUT)
-	_refresh_first_session_diagnostics()
-
-
-func _has_living_scout(player_id: int) -> bool:
-	for unit: UnitBase in _player_units[player_id]:
-		if is_instance_valid(unit) and not unit.is_queued_for_deletion() and unit.unit_type == UnitData.UnitType.SCOUT and unit.current_state != UnitBase.State.DEAD and unit.hp > 0.0:
-			return true
-	return false
 
 
 # =========================================================================
@@ -844,10 +605,6 @@ func _on_sacred_site_captured(player_id: int) -> void:
 	var standard := GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD
 	var early: bool = game_map.sacred_site.victory_wake_remaining() > 0.0
 	if player_id == 0:
-		# The lesson and accessible clock already cover income and scoring,
-		# including reclaims after a brief contest.
-		if standard and _match_learning.active and not NetworkSession.is_network_match():
-			return
 		var claim := "Sacred claimed. Keep a fighter in the ring · %s to win." if standard else "Sacred Site secured! Hold %s more to win."
 		if early:
 			claim = "Sacred claimed. Earn gold while the clock is closed."
@@ -857,14 +614,6 @@ func _on_sacred_site_captured(player_id: int) -> void:
 		if early:
 			claim = "Enemy claimed Sacred for gold. Enter the ring to contest."
 		hud.show_sacred_notice(claim, Color(1.0, 0.4, 0.2), _on_sacred_site_pressed)
-
-
-func _on_shrine_captured(player_id: int, shrine: Node2D) -> void:
-	var gold: float = float(shrine.get("gold_per_second"))
-	if player_id == 0:
-		hud.show_notification("Shrine taken · +%d gold/s" % roundi(gold), Color(0.9, 0.8, 0.2))
-	else:
-		hud.show_notification("Rival took a shrine · tap to view", Color(1.0, 0.4, 0.2), 6.0, _on_minimap_clicked.bind(shrine.global_position))
 
 
 func _on_sacred_site_neutralized() -> void:
@@ -893,8 +642,6 @@ func _on_sacred_site_timer_tick(player_id: int, remaining: float, total: float) 
 		var standard := GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD
 		if player_id == 0:
 			var warning := "Sacred victory is close. Keep a fighter in the ring." if standard else "Sacred victory is close. Hold the site."
-			if standard and _match_learning.active and not NetworkSession.is_network_match():
-				warning = "Sacred victory · Final minute"
 			hud.show_sacred_notice(warning, Color(0.9, 0.8, 0.2))
 		else:
 			hud.show_sacred_notice("Enemy near Sacred victory. Enter the ring to contest.", Color(1.0, 0.3, 0.2), _on_sacred_site_pressed)
@@ -906,144 +653,8 @@ func _refresh_sacred_site_status() -> void:
 
 
 func _on_sacred_site_pressed() -> void:
-	if not is_instance_valid(game_map.sacred_site):
-		return
-	# Locating the public objective preserves an army selection for the next
-	# move order. Inspection by tapping the site itself still follows fog rules.
-	_on_minimap_clicked(game_map.sacred_site.global_position)
-	hud.remember_sacred_view(game_map.sacred_site.global_position)
-	_offer_sacred_march()
-
-
-func _offer_sacred_march() -> void:
-	_sacred_march_roster.clear()
-	for unit: Variant in game_map.selection_mgr.selected:
-		if not _is_live_owned_fighter(unit) or unit.current_state == UnitBase.State.GARRISONED:
-			return
-		_sacred_march_roster[unit.get_instance_id()] = true
-	if not _sacred_march_roster.is_empty():
-		hud.offer_sacred_march(game_map.sacred_site.global_position)
-
-
-func _on_sacred_march_requested() -> void:
-	hud.report_sacred_march(_dispatch_sacred_march())
-	_sacred_march_roster.clear()
-
-
-func _dispatch_sacred_march() -> int:
-	var selection: SelectionManager = game_map.selection_mgr
-	if GameManager.current_state != GameManager.GameState.PLAYING or _placement_active or not is_instance_valid(game_map.sacred_site) \
-			or selection.unit_command_armed or selection.touch_area_selection_armed or _current_unit_command_mode() != "smart":
-		return 0
-	# Release may precede this frame's casualty cleanup. Only the original
-	# selection's living fighters can receive this ordinary attack-move.
-	selection._prune_stale_selection()
-	if selection.selected.is_empty():
-		return 0
-	for unit: Variant in selection.selected:
-		if not _is_live_owned_fighter(unit) or unit.current_state == UnitBase.State.GARRISONED \
-				or not _sacred_march_roster.has(unit.get_instance_id()):
-			return 0
-	if NetworkSession.is_client() and NetworkSession.selection_ids(selection.selected).size() != selection.selected.size():
-		return 0
-	return _on_touch_attack_move_command(game_map.world_to_tile(game_map.sacred_site.global_position))
-
-
-func _on_select_half_requested(revision: int) -> void:
-	var selection: SelectionManager = game_map.selection_mgr
-	if GameManager.current_state != GameManager.GameState.PLAYING or _placement_active \
-			or selection.unit_command_armed or selection.touch_area_selection_armed or _current_unit_command_mode() != "smart" \
-			or revision != _selection_context_revision or selection.selected.size() < 2:
-		return
-	var total := selection.selected.size()
-	var wing := _balanced_half(selection.selected)
-	if wing.is_empty():
-		return
-	selection.select_many(wing)
-	hud.report_selected_half(wing.size(), total - wing.size())
-
-
-func _balanced_half(roster: Array[Node2D]) -> Array[Node2D]:
-	var ranked: Array[UnitBase] = []
-	var counts: Dictionary = {}
-	var inside: Dictionary = {}
-	var site: Node2D = game_map.sacred_site
-	var radius: float = site.get_capture_radius_world() if is_instance_valid(site) else 0.0
-	for unit: Variant in roster:
-		# A casualty can arrive before SelectionManager's next cleanup. Wait
-		# for a fresh tap on the updated count instead of silently substituting.
-		if not _is_live_owned_fighter(unit) or unit.unit_type == UnitData.UnitType.VILLAGER or unit.current_state == UnitBase.State.GARRISONED:
-			return []
-		ranked.append(unit)
-		counts[unit.unit_type] = int(counts.get(unit.unit_type, 0)) + 1
-		if radius > 0.0 and unit.global_position.distance_to(site.global_position) <= radius:
-			inside[unit] = true
-	ranked.sort_custom(func(a: UnitBase, b: UnitBase) -> bool:
-		if inside.has(a) != inside.has(b):
-			return not inside.has(a)
-		var health_a := a.hp / a.max_hp
-		var health_b := b.hp / b.max_hp
-		return health_a > health_b if health_a != health_b else a.get_instance_id() < b.get_instance_id())
-	# Take one per pair of each type. Fill remaining places from odd roles
-	# in the same priority order, leaving the extra fighter behind.
-	var wing: Array[Node2D] = []
-	var extras: Array[Node2D] = []
-	for unit: UnitBase in ranked:
-		var left: int = counts[unit.unit_type]
-		if left >= 2:
-			wing.append(unit)
-		elif left == 1:
-			extras.append(unit)
-		counts[unit.unit_type] = maxi(0, left - 2)
-	wing.append_array(extras.slice(0, floori(roster.size() * 0.5) - wing.size()))
-	return wing
-
-
-func _fall_back_home() -> BuildingBase:
-	# Starting town first, then the oldest surviving expansion. Training,
-	# research and custom rallies never change which town the order means.
-	for building: Variant in _player_buildings[0]:
-		if is_instance_valid(building) and building is BuildingBase and building.player_owner == 0 \
-				and building.building_type == BuildingData.BuildingType.TOWN_CENTER \
-				and building.is_inside_tree() and not building.is_queued_for_deletion() \
-				and building.state == BuildingBase.State.ACTIVE and building.hp > 0:
-			return building
-	return null
-
-
-func _on_unit_fall_back_requested(home_id: int) -> void:
-	hud.report_fall_back(_dispatch_fall_back(home_id))
-
-
-func _dispatch_fall_back(home_id: int) -> int:
-	var selection: SelectionManager = game_map.selection_mgr
-	if GameManager.current_state != GameManager.GameState.PLAYING or _placement_active \
-			or selection.unit_command_armed or selection.touch_area_selection_armed or _current_unit_command_mode() != "smart":
-		return 0
-	selection._prune_stale_selection()
-	var home := _fall_back_home()
-	if not home or home.get_instance_id() != home_id or selection.selected.is_empty():
-		return 0
-	for unit: Variant in selection.selected:
-		if not _is_live_owned_fighter(unit) or unit.unit_type == UnitData.UnitType.VILLAGER or unit.current_state == UnitBase.State.GARRISONED:
-			return 0
-	if NetworkSession.is_client() and NetworkSession.selection_ids(selection.selected).size() != selection.selected.size():
-		return 0
-	# Aim just outside the footprint on the connected side. The same Move
-	# command as a tap handles formation, navigation and the client request.
-	var exit_tile := _resolve_production_egress(home)
-	if not exit_tile.valid:
-		return 0
-	_move_command_armed = true
-	var sent := _on_move_command(exit_tile.tile)
-	if sent > 0 and _match_learning.active and GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD and not NetworkSession.is_network_match():
-		# Move also acknowledges fighters already settled in their town slots.
-		for fighter: UnitBase in selection.selected:
-			if fighter.global_position.distance_to(fighter.move_target) > GROUP_ORDER_PLANNER.SETTLED_SLOT_RADIUS_WORLD:
-				_match_learning.observe_fall_back()
-				_update_progression_hint()
-				break
-	return sent
+	if is_instance_valid(game_map.sacred_site):
+		_on_minimap_clicked(game_map.sacred_site.global_position)
 
 
 # =========================================================================
@@ -1070,7 +681,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		_handle_production_hotkey()
 		get_viewport().set_input_as_handled()
 	elif event.is_action("toggle_build_menu"):
-		_on_build_menu_pressed_hotkey()
+		hud._on_build_menu_pressed()
 		get_viewport().set_input_as_handled()
 	elif event.is_action("select_tc"):
 		_select_town_center()
@@ -1080,9 +691,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	elif event.is_action("find_army"):
 		_find_army()
-		get_viewport().set_input_as_handled()
-	elif event.is_action("toggle_stance"):
-		_toggle_stance()
 		get_viewport().set_input_as_handled()
 	elif event.is_action("patrol_command"):
 		_arm_patrol_command()
@@ -1139,22 +747,11 @@ func _cycle_game_speed(direction: int) -> void:
 func _handle_escape() -> void:
 	if hud.close_secondary_surface():
 		return
-	if _placement_active:
-		_cancel_placement()
-		return
-	if hud.is_build_menu_open():
-		hud.close_build_menu()
-		return
 	if _patrol_command_armed:
 		_clear_armed_unit_commands()
 		hud.show_notification("Command mode canceled", Color(0.75, 0.7, 0.55))
 		return
-	if _move_command_armed or _attack_move_command_armed:
-		_clear_armed_unit_commands()
-		hud.show_notification("Command mode canceled", Color(0.75, 0.7, 0.55))
-		return
-	if game_map.selection_mgr.touch_area_selection_armed:
-		game_map.selection_mgr.set_touch_area_selection_armed(false)
+	if deck_orders != null and deck_orders.back():
 		return
 	if not game_map.selection_mgr.selected.is_empty():
 		game_map.selection_mgr.deselect_all()
@@ -1175,19 +772,11 @@ func _center_camera_on_selection() -> void:
 	game_map.frame_world_bounds(subjects, hud.get_world_safe_rect(), hud.get_world_occlusion_rects())
 
 
-func _on_build_menu_pressed_hotkey() -> void:
-	hud._on_build_menu_pressed()
-
-
 func _on_pause_requested() -> void:
 	if GameManager.current_state == GameManager.GameState.PAUSED:
 		return
-	if hud.is_build_menu_open():
-		hud.close_build_menu()
-	_cancel_placement()
 	_pause_open_count += 1
 	GameManager.set_paused(true)
-	_sync_hud_modal_state()
 	_refresh_first_session_diagnostics()
 
 
@@ -1197,9 +786,6 @@ func _on_resume_requested() -> void:
 	if not NetworkSession.is_network_match() and is_instance_valid(_match_background_guard) and _match_background_guard.backgrounded:
 		return
 	GameManager.set_paused(false)
-	_sync_hud_modal_state()
-	if _match_learning.active:
-		_update_progression_hint()
 	_refresh_first_session_diagnostics()
 
 
@@ -1216,8 +802,6 @@ func _on_problem_report_requested() -> void:
 		"ui_scale": GameManager.ui_scale,
 		"selection_count": game_map.selection_mgr.selected.size(),
 		"secondary_surface": hud.get_secondary_surface_name(),
-		"armed_move": _move_command_armed,
-		"armed_attack": _attack_move_command_armed,
 		"armed_patrol": _patrol_command_armed,
 	})
 	if _game_over_shown:
@@ -1285,33 +869,15 @@ func _is_live_owned_fighter(entry: Variant) -> bool:
 	return is_instance_valid(entry) and entry is UnitBase and entry.player_owner == 0 and entry.is_inside_tree() and not entry.is_queued_for_deletion() and entry.current_state != UnitBase.State.DEAD and entry.hp > 0.0 and not entry is Villager and entry.unit_type != UnitData.UnitType.SCOUT and entry.damage > 0.0
 
 
-func _select_all_military(from_hud: bool = false) -> void:
-	# Consume the view before select_many retires the old selection's contacts.
-	var preview: bool = from_hud and hud.take_sacred_view_for_army()
+func _select_all_military() -> void:
 	var fighters: Array[Node2D] = []
 	for entry: Variant in _player_units[0]:
 		if _is_live_owned_fighter(entry):
 			fighters.append(entry as Node2D)
-	if not fighters.is_empty():
-		# Only carry layout through this synchronous replacement. The old
-		# buttons and all their pending contacts still retire normally.
-		_army_refresh_slots = hud.get_army_chip_slots()
-		game_map.selection_mgr.select_many(fighters)
-		_army_refresh_slots.clear()
-		if preview and is_instance_valid(game_map.sacred_site):
-			_offer_sacred_march()
-	else:
+	if fighters.is_empty():
 		hud.show_notification("No fighters yet. Recruit Warriors from a Barracks.", KingdomTheme.AMBER)
-	_military_shortcut_invocation_count += 1
-	_military_shortcut_last_timestamp_ms = maxi(
-		Time.get_ticks_msec(),
-		_military_shortcut_last_timestamp_ms + 1
-	)
-	_military_shortcut_selected_count = fighters.size()
-	_military_shortcut_selected_paths.clear()
-	for unit: Node2D in fighters:
-		_military_shortcut_selected_paths.append(str(unit.get_path()))
-	_refresh_first_session_diagnostics()
+	else:
+		game_map.selection_mgr.select_many(fighters)
 
 
 func _find_army() -> void:
@@ -1403,7 +969,7 @@ func _stop_selected_units() -> void:
 	if _send_network_selection("stop"):
 		_clear_armed_unit_commands()
 		return
-	_clear_armed_unit_commands(false)
+	_clear_armed_unit_commands()
 	var selected: Array = game_map.selection_mgr.selected
 	_worker_order_undo.supersede(0, selected)
 	_refresh_worker_undo_hud()
@@ -1414,7 +980,6 @@ func _stop_selected_units() -> void:
 			stopped += 1
 	if stopped > 0:
 		hud.show_notification("Units stopped", Color(0.7, 0.7, 0.7))
-	_refresh_unit_command_hud()
 
 
 func _delete_selected_building() -> void:
@@ -1432,135 +997,28 @@ func _delete_selected_building() -> void:
 	var b: BuildingBase = first as BuildingBase
 	if b.player_owner != 0:
 		return
-	# Don't allow deleting the Town Center
-	if b.building_type == BuildingData.BuildingType.TOWN_CENTER:
+	# A finished Town Center cannot be taken down, a site can.
+	if b.building_type == BuildingData.BuildingType.TOWN_CENTER and b.state != BuildingBase.State.CONSTRUCTING:
 		hud.show_notification("Cannot delete Town Center!", Color(1.0, 0.4, 0.3))
 		return
-	# Refund 50% of building cost
-	var cost: Dictionary = BuildingData.get_building_cost(b.building_type, 0)
-	for res_type in cost:
-		ResourceManager.add_resource(0, res_type, int(cost[res_type] * 0.5))
-	hud.show_notification("Building demolished (50%% refund)", Color(0.8, 0.7, 0.5))
+	Plans.pay_back_half(b)
+	hud.show_notification("Building demolished", Color(0.8, 0.7, 0.5))
 	game_map.selection_mgr.deselect_all()
 	b.take_damage(b.max_hp + 1)  # Destroy it
 
 
-func _toggle_stance() -> void:
-	if _send_network_selection("stance"):
-		return
-	var selected: Array = game_map.selection_mgr.selected
-	if selected.is_empty():
-		return
-	_worker_order_undo.supersede(0, selected)
-	_refresh_worker_undo_hud()
-	var toggled: int = 0
-	for node in selected:
-		if node is UnitBase and node.player_owner == 0:
-			var u: UnitBase = node as UnitBase
-			if u.stance == UnitBase.Stance.AGGRESSIVE:
-				u.stance = UnitBase.Stance.STAND_GROUND
-			else:
-				u.stance = UnitBase.Stance.AGGRESSIVE
-			u.queue_redraw()
-			toggled += 1
-	if toggled > 0:
-		var first_unit: UnitBase = null
-		for node in selected:
-			if node is UnitBase:
-				first_unit = node as UnitBase
-				break
-		if first_unit:
-			var stance_name: String = "Stand Ground" if first_unit.stance == UnitBase.Stance.STAND_GROUND else "Aggressive"
-			hud.show_notification("Stance: %s" % stance_name, Color(0.8, 0.7, 0.5))
-	_refresh_unit_command_hud()
-
-
-func _arm_move_command() -> void:
-	if not _has_selected_owned_units():
-		hud.show_notification("Select your units first", Color(1.0, 0.55, 0.35))
-		return
-	if _move_command_armed:
-		_clear_armed_unit_commands()
-		return
-	_move_command_armed = true
-	_attack_move_command_armed = false
+func _clear_armed_unit_commands() -> void:
 	_patrol_command_armed = false
 	_sync_selection_command_mode()
-	_refresh_unit_command_hud()
-
-
-func _arm_attack_move_command() -> void:
-	if not _has_selected_owned_units():
-		hud.show_notification("Select your units first", Color(1.0, 0.55, 0.35))
-		return
-	if _attack_move_command_armed:
-		_clear_armed_unit_commands()
-		return
-	_move_command_armed = false
-	_attack_move_command_armed = true
-	_patrol_command_armed = false
-	_sync_selection_command_mode()
-	_refresh_unit_command_hud()
-
-
-func _has_selected_owned_units() -> bool:
-	for node in game_map.selection_mgr.selected:
-		if is_instance_valid(node) and node is UnitBase and (node as UnitBase).player_owner == 0:
-			return true
-	return false
-
-
-func _clear_armed_unit_commands(refresh_hud: bool = true) -> void:
-	_move_command_armed = false
-	_attack_move_command_armed = false
-	_patrol_command_armed = false
-	_sync_selection_command_mode()
-	if refresh_hud:
-		_refresh_unit_command_hud()
 
 
 func _sync_selection_command_mode() -> void:
-	if game_map == null or game_map.selection_mgr == null:
-		return
-	game_map.selection_mgr.set_unit_command_armed(
-		_move_command_armed or _attack_move_command_armed or _patrol_command_armed
-	)
-
-
-func _current_unit_command_mode() -> String:
-	if _move_command_armed:
-		return "move"
-	if _attack_move_command_armed:
-		return "attack_move"
-	if _patrol_command_armed:
-		return "patrol"
-	return "smart"
-
-
-func _refresh_unit_command_hud() -> void:
-	if hud == null or game_map == null or game_map.selection_mgr == null:
-		return
-	var authorized: bool = false
-	var has_military: bool = false
-	var stance_name: String = "Aggressive"
-	var stance_set: bool = false
-	for node in game_map.selection_mgr.selected:
-		if not is_instance_valid(node) or not node is UnitBase:
-			continue
-		var unit := node as UnitBase
-		if unit.player_owner != 0:
-			continue
-		authorized = true
-		if unit.unit_type != UnitData.UnitType.VILLAGER:
-			has_military = true
-		if not stance_set:
-			stance_name = "Stand Ground" if unit.stance == UnitBase.Stance.STAND_GROUND else "Aggressive"
-			stance_set = true
-	hud.configure_unit_commands(authorized, has_military, stance_name, _current_unit_command_mode())
+	if game_map != null and game_map.selection_mgr != null:
+		game_map.selection_mgr.set_unit_command_armed(_patrol_command_armed)
 
 
 func _deselect_from_hud() -> void:
-	_clear_armed_unit_commands(false)
+	_clear_armed_unit_commands()
 	game_map.selection_mgr.cancel_touch_gesture()
 	game_map.selection_mgr.deselect_all()
 
@@ -1577,11 +1035,8 @@ func _arm_patrol_command() -> void:
 	if not has_military:
 		hud.show_notification("Patrol requires military units", Color(1.0, 0.55, 0.35))
 		return
-	_move_command_armed = false
-	_attack_move_command_armed = false
 	_patrol_command_armed = true
 	_sync_selection_command_mode()
-	_refresh_unit_command_hud()
 
 
 func _select_town_center() -> void:
@@ -1590,7 +1045,6 @@ func _select_town_center() -> void:
 		game_map.selection_mgr.select_single(_player_town_center)
 		game_map.camera.position = _get_initial_camera_focus(_player_town_center.global_position)
 		game_map._clamp_camera()
-		_update_progression_hint()
 		return
 	for building in _player_buildings[0]:
 		if is_instance_valid(building) and building.building_type == BuildingData.BuildingType.TOWN_CENTER:
@@ -1599,7 +1053,6 @@ func _select_town_center() -> void:
 			game_map.selection_mgr.select_single(building)
 			game_map.camera.position = _get_initial_camera_focus(building.global_position)
 			game_map._clamp_camera()
-			_update_progression_hint()
 			return
 
 
@@ -1651,89 +1104,6 @@ func _on_idle_villager_pressed() -> void:
 	_idle_find_last = weakref(target)
 	game_map.note_camera_interaction()
 	game_map.camera.position = target.global_position
-
-
-func _update_idle_villager_count() -> void:
-	var idle_count: int = 0
-	var military_count: int = 0
-	var vill_food: int = 0
-	var vill_wood: int = 0
-	var vill_gold: int = 0
-	var vill_build: int = 0
-	for unit in _player_units[0]:
-		if not is_instance_valid(unit) or unit.current_state == UnitBase.State.DEAD:
-			continue
-		if unit is Villager:
-			var v: Villager = unit as Villager
-			if v.current_state == UnitBase.State.IDLE:
-				idle_count += 1
-			# A carried resource type is cargo, not evidence of an active job.
-			match v.get_economy_task():
-				"food": vill_food += 1
-				"wood": vill_wood += 1
-				"gold": vill_gold += 1
-				"build": vill_build += 1
-		elif _is_live_owned_fighter(unit):
-			military_count += 1
-	hud.update_idle_villager_count(idle_count)
-	hud.update_military_count(military_count)
-	hud.update_villager_tasks(vill_food, vill_wood, vill_gold, vill_build)
-
-
-# =========================================================================
-#  PLAYER START SETUP
-# =========================================================================
-
-func _setup_player_start(player_id: int, spawn_tile: Vector2i) -> void:
-	# Place Town Center.
-	var tc := _spawn_building(BuildingData.BuildingType.TOWN_CENTER, player_id, spawn_tile)
-	tc.complete_instantly()
-	if player_id == 0:
-		_player_town_center = tc
-	# Note: pop cap is already handled by _on_building_constructed via complete_instantly()
-
-	# Note: TC production queue is already connected in _spawn_building().
-
-	# Every starting worker uses the same per-civilization rates as a paid recruit.
-	var offsets: Array[Vector2i] = game_map.map_generator.get_starting_villager_offsets(player_id).slice(0, UnitData.get_starting_villager_count())
-	var villagers: Array[UnitBase] = []
-	for offset in offsets:
-		var vill_tile: Vector2i = spawn_tile + offset
-		var vill_pos: Vector2 = game_map.tile_to_world(vill_tile)
-		var v := _spawn_unit(UnitData.UnitType.VILLAGER, player_id, vill_pos)
-		if v:
-			villagers.append(v)
-
-	# A free initial Scout uses ordinary population accounting and the same
-	# connected egress as paid recruits, without overlapping a starting worker.
-	var occupied_tiles: Array[Vector2i] = []
-	for villager: UnitBase in villagers:
-		occupied_tiles.append(game_map.world_to_tile(villager.global_position))
-	var scout_start: Dictionary = _resolve_production_egress(tc, occupied_tiles)
-	if bool(scout_start.get("valid", false)):
-		_spawn_unit(UnitData.UnitType.SCOUT, player_id, scout_start.world_position)
-	else:
-		push_error("Starting town has no connected Scout egress for player %d" % player_id)
-
-	# Initial workers gather food and wood; new workers open the gold assignment.
-	# Use call_deferred so resource nodes are spawned first.
-	call_deferred("_auto_assign_starting_villagers", villagers)
-
-
-func _auto_assign_starting_villagers(villagers: Array) -> void:
-	# Workstream A: the opening is the home flock, so every starting villager
-	# begins on one sheep. Maps without wildlife keep the old split below.
-	if WildlifeDirector.assign_opening_villagers(self, villagers):
-		return
-	var assignments: Array[String] = ["food", "wood", "gold", "food"]
-	for i in villagers.size():
-		var v: UnitBase = villagers[i] as UnitBase
-		if not is_instance_valid(v):
-			continue
-		var res_type: String = assignments[i] if i < assignments.size() else "food"
-		var resource_node: Node2D = game_map.get_nearest_resource_node(res_type, v.global_position, v.player_owner, v)
-		if resource_node and v.has_method("command_gather"):
-			v.command_gather(resource_node)
 
 
 # =========================================================================
@@ -1825,8 +1195,10 @@ func _on_unit_attack_landed(attacker: UnitBase, defender: UnitBase, hp_loss: flo
 		return
 	if hp_loss <= 0.0 or defender.hp > 0.0 or attacker.player_owner == defender.player_owner:
 		return
+	raid_loot.unit_slain(attacker, defender)
 	if attacker.player_owner not in [0, 1] or defender.player_owner not in [0, 1]:
 		return
+	_heroes.note_kill(attacker)
 	if _fight_report != null:
 		_fight_report.note_kill(attacker, defender)
 	if attacker.unit_type not in BATTLE_RECEIPTS_SCRIPT.CORE_TYPES or defender.unit_type not in BATTLE_RECEIPTS_SCRIPT.CORE_TYPES:
@@ -1840,22 +1212,15 @@ func _on_unit_trained(unit_type: int, player_id: int, source_queue: ProductionQu
 	var spawn_result: Dictionary = _resolve_production_egress(producer)
 	if not bool(spawn_result.get("valid", false)):
 		source_queue.reject_completed_unit()
-		_update_population_display()
 		push_warning("Training completed but no bounded walkable egress exists for unit type %d (player %d)" % [unit_type, player_id])
 		return
 	var spawn_pos: Vector2 = spawn_result.get("world_position", Vector2.ZERO)
 	var unit: UnitBase = _spawn_unit(unit_type, player_id, spawn_pos, source_queue)
 	if unit == null:
 		source_queue.reject_completed_unit()
-		_update_population_display()
 		push_warning("Training completed but unit type %d could not spawn for player %d" % [unit_type, player_id])
 		return
-	_update_population_display()
-	if player_id == 0:
-		_match_learning.observe_training(unit, GameManager.game_time)
-	_stats[player_id]["units_trained"] += 1
-	if unit_type != UnitData.UnitType.VILLAGER:
-		_stats[player_id]["army_trained"] += 1
+	_count_trained(unit)
 	var use_default_villager_assignment: bool = (
 		(player_id == 0 or NetworkSession.server_mode)
 		and unit is Villager
@@ -1865,25 +1230,11 @@ func _on_unit_trained(unit_type: int, player_id: int, source_queue: ProductionQu
 	if unit is Trader:
 		(unit as Trader).command_trade(producer)
 	elif not use_default_villager_assignment:
-		_issue_production_rally(unit, producer.rally_point, producer)
+		_send_to_rally(unit, producer)
 	elif player_id != 0 and unit is Villager:
 		_auto_assign_new_villager(unit)
 	if player_id == 0:
-		_update_idle_villager_count()
-		_on_selection_changed(game_map.selection_mgr.selected)
 		AudioManager.play_sfx("unit_trained")
-		if (
-			unit != null
-			and unit_type == UnitData.UnitType.SCOUT
-			and _guided_opening_active
-			and _guided_stage == GuidedOpeningStage.MOVE_MILITARY
-		):
-			game_map.selection_mgr.select_single(unit)
-			game_map.note_camera_interaction()
-			game_map.camera.position = unit.global_position
-			game_map.camera.reset_smoothing()
-			_show_guided_toast("Scout ready · tap ground to explore")
-			_update_progression_hint()
 		# Auto-assign new villagers to gather the most needed resource
 		if unit and unit_type == UnitData.UnitType.VILLAGER and use_default_villager_assignment:
 			_auto_assign_new_villager(unit)
@@ -1895,6 +1246,29 @@ func _on_unit_trained(unit_type: int, player_id: int, source_queue: ProductionQu
 		# (it used to be a fresh pill on every birth near the cap).
 		if pop >= cap and cap >= GameManager.get_player_population_limit(0):
 			hud.show_notification("Maximum population reached (%d). Workers and troops share this limit." % cap, Color(1.0, 0.5, 0.2))
+
+
+func _count_trained(unit: UnitBase) -> void:
+	if unit.player_owner == 0:
+		_match_learning.observe_training(unit)
+	_stats[unit.player_owner]["units_trained"] += 1
+	if unit.unit_type != UnitData.UnitType.VILLAGER:
+		_stats[unit.player_owner]["army_trained"] += 1
+
+
+func _send_to_rally(unit: UnitBase, producer: BuildingBase) -> void:
+	if new_soldiers.hold(unit, producer):
+		return
+	if deck_orders == null or not rally_mode.send(unit, producer):
+		_issue_production_rally(unit, producer.rally_point, producer)
+
+
+## A hired man steps out of `producer` like one it trained.
+func _send_out_soldier(unit: UnitBase, producer: BuildingBase) -> void:
+	_count_trained(unit)
+	_send_to_rally(unit, producer)
+	if unit.player_owner == 0:
+		AudioManager.play_sfx("unit_trained")
 
 
 func _resolve_production_egress(producer: BuildingBase, excluded_tiles: Array[Vector2i] = []) -> Dictionary:
@@ -1957,8 +1331,6 @@ func _resolve_production_egress(producer: BuildingBase, excluded_tiles: Array[Ve
 func _issue_production_rally(unit: UnitBase, requested_rally: Vector2, producer: BuildingBase = null) -> bool:
 	if not is_instance_valid(unit) or game_map == null:
 		return false
-	# A newborn walking to its rally shows that route once, like a direct order.
-	_note_player_orders.call_deferred(unit.player_owner, [unit])
 	if is_instance_valid(producer) and not producer.rally_orders.is_empty():
 		for order: Dictionary in producer.rally_orders:
 			var inherited: Dictionary = order.duplicate()
@@ -2065,7 +1437,6 @@ func _on_unit_died(unit: UnitBase, player_id: int) -> void:
 	_player_units[player_id].erase(unit)
 	var pop_cost: int = UnitData.UNITS.get(unit.unit_type, {}).get("pop_cost", 1)
 	GameManager.remove_population(player_id, pop_cost)
-	_update_population_display()
 	_stats[player_id]["units_lost"] += 1
 	# The opposing player gets a kill credit
 	var enemy_id: int = 1 if player_id == 0 else 0
@@ -2074,23 +1445,23 @@ func _on_unit_died(unit: UnitBase, player_id: int) -> void:
 		_match_story.consider_best_unit(unit)
 	if _fight_report != null:
 		_fight_report.note_death(unit)
+	_heroes.note_fall(unit)
 	if player_id == 0:
 		if unit.get("wildlife_hit") == true:
 			if hud != null:
 				hud.show_notification("A boar killed a Villager", KingdomTheme.RUST, 4.0)
 		elif is_instance_valid(_battlefield_feedback):
-			_battlefield_feedback.call("report_loss", UnitData.get_unit_name(unit.unit_type, unit.player_owner), unit.global_position)
+			_battlefield_feedback.call("report_attack", UnitData.get_unit_name(unit.unit_type, unit.player_owner), unit.global_position)
 
 
 func _on_resource_deposited(_resource_type: String, amount: int, player_id: int = 0) -> void:
 	_stats[player_id]["resources_gathered"] += amount
-	if player_id == 0:
-		_match_learning.observe_deposit(_resource_type, amount)
 
 
 func _auto_assign_new_villager(villager: UnitBase) -> void:
 	# A purchase can empty the wood bank without changing long-term labor
-	# needs. Assign only the newborn; preserve every existing player order.
+	# needs. Assign only the newborn; preserve every existing player order and
+	# the split the player made (WorkerSplit).
 	var counts: Dictionary = {"food": 0, "wood": 0, "gold": 0}
 	var total_workers: int = 1
 	for unit: Node in _player_units[villager.player_owner]:
@@ -2102,24 +1473,28 @@ func _auto_assign_new_villager(villager: UnitBase) -> void:
 			Villager.GatherType.WOOD: counts["wood"] += 1
 			Villager.GatherType.GOLD: counts["gold"] += 1
 	var weights: Dictionary = SkirmishData.get_new_worker_weights(GameManager.get_player_age(villager.player_owner))
+	var wanted: Dictionary = worker_split.wanted(villager.player_owner) if worker_split != null else {}
 	var priority: Array[String] = ["food", "wood", "gold"]
 	var ranks: Dictionary = {"food": 0, "wood": 1, "gold": 2}
 	priority.sort_custom(func(a: String, b: String) -> bool:
-		var deficit_a: float = float(weights[a]) * total_workers - int(counts[a])
-		var deficit_b: float = float(weights[b]) * total_workers - int(counts[b])
+		var deficit_a: float = float(weights[a]) * total_workers + int(wanted.get(a, 0)) - int(counts[a])
+		var deficit_b: float = float(weights[b]) * total_workers + int(wanted.get(b, 0)) - int(counts[b])
 		return int(ranks[a]) < int(ranks[b]) if is_equal_approx(deficit_a, deficit_b) else deficit_a > deficit_b
 	)
 	for res_type in priority:
 		var node: Node2D = game_map.get_nearest_reachable_resource_node(res_type, villager.global_position, villager.player_owner, {}, villager)
 		if node != null and bool(villager.call("command_gather", node)):
+			if worker_split != null:
+				worker_split.look()
 			return
 
 
 func _on_player_unit_damaged(unit: UnitBase, _hp_loss: float) -> void:
 	if unit.get("wildlife_hit") == true:
 		return  # A boar bite is not a raid; WildlifeDirector warns about the boar.
-	_match_learning.observe_damage(unit, GameManager.game_time)
 	_show_under_attack_alert(UnitData.get_unit_name(unit.unit_type, unit.player_owner), unit.global_position)
+	if unit is Villager:
+		home_attacked.emit(unit.global_position)
 
 
 func _on_player_unit_navigation_failed(unit: UnitBase, _target_position: Vector2) -> void:
@@ -2144,13 +1519,13 @@ func _on_player_unit_navigation_failed(unit: UnitBase, _target_position: Vector2
 
 func _on_player_building_damaged(building: BuildingBase, _hp_loss: int) -> void:
 	_show_under_attack_alert(building.building_name, building.global_position)
+	home_attacked.emit(building.global_position)
 
 
 func _show_under_attack_alert(target_name: String, world_position: Vector2) -> void:
 	if is_instance_valid(_battlefield_feedback):
 		if bool(_battlefield_feedback.call("report_attack", target_name, world_position)):
 			AudioManager.play_sfx("under_attack")
-
 
 
 # =========================================================================
@@ -2166,6 +1541,7 @@ func _spawn_building(building_type: int, player_id: int, tile_pos: Vector2i) -> 
 	var building: BuildingBase = scene.instantiate()
 	building.player_owner = player_id
 	building.building_type = building_type
+	building.half_price = building_type == BuildingData.BuildingType.TOWN_CENTER and GameManager.pays_half_for_town(player_id)
 	building.global_position = game_map.tile_to_world(tile_pos)
 
 	game_map.get_node("BuildingsContainer").add_child(building)
@@ -2192,8 +1568,6 @@ func _spawn_building(building_type: int, player_id: int, tile_pos: Vector2i) -> 
 		var unit_trained_callback := Callable(self, "_on_unit_trained").bind(player_id, pq)
 		if not pq.is_connected("unit_trained", unit_trained_callback):
 			pq.connect("unit_trained", unit_trained_callback)
-		if player_id == 0 and not pq.is_connected("queue_changed", _update_population_display):
-			pq.connect("queue_changed", _update_population_display)
 
 	# Register with AI.
 	var building_ai: AIController = _ai_for(player_id)
@@ -2208,25 +1582,10 @@ func _on_building_constructed(building: BuildingBase, player_id: int) -> void:
 		_ai_construction_jobs.erase(building.get_instance_id())
 	if building.pop_provided > 0:
 		GameManager.grant_population_cap(player_id, building.get_instance_id(), building.pop_provided)
-		_update_population_display()
 	_stats[player_id]["buildings_built"] += 1
+	Plans.note_finished(self, building)
 	if player_id == 0:
 		AudioManager.play_sfx("building_complete")
-		# Routine completions are told by the sound and the building itself; no
-		# toast. The first House milestone yields to the guided banner, which
-		# already narrates that step.
-		if building.building_type == BuildingData.BuildingType.HOUSE and not _milestone_first_house:
-			_milestone_first_house = true
-			if not hud.is_guidance_on_screen():
-				hud.show_hint("Milestone: First House complete.")
-		if building.building_type in [
-			BuildingData.BuildingType.BARRACKS,
-			BuildingData.BuildingType.ARCHERY_RANGE,
-			BuildingData.BuildingType.STABLE,
-		] and not _milestone_first_military_building:
-			_milestone_first_military_building = true
-		_refresh_guided_opening_stage()
-		_update_progression_hint()
 
 
 func _on_building_destroyed(building: BuildingBase, player_id: int, tile_pos: Vector2i) -> void:
@@ -2240,13 +1599,13 @@ func _on_building_destroyed(building: BuildingBase, player_id: int, tile_pos: Ve
 	_stats[player_id]["buildings_lost"] += 1
 	game_map.remove_building_obstacle(tile_pos, building.footprint)
 	if player_id == 0 and is_instance_valid(_battlefield_feedback):
-		_battlefield_feedback.call("report_loss", building.building_name, building.global_position)
+		_battlefield_feedback.call("report_attack", building.building_name, building.global_position)
+		hud.show_notification("Lost: " + building.building_name)
 
 	if building.pop_provided > 0:
 		# Existing units and reservations survive an over-cap state. The cap ledger
 		# removes this provider's nominal contribution and rebalances every survivor.
 		GameManager.revoke_population_cap(building.get_instance_id())
-		_update_population_display()
 
 	# Check win condition: Town Center destroyed.
 	if building.building_type == BuildingData.BuildingType.TOWN_CENTER:
@@ -2266,188 +1625,32 @@ func _on_building_destroyed(building: BuildingBase, player_id: int, tile_pos: Ve
 #  SELECTION + COMMANDS
 # =========================================================================
 
-func _on_world_gesture_started(_contact_id: int, _screen_position: Vector2) -> void:
-	hud.notify_world_gesture_started()
-
-
-func _on_world_context_opened() -> void:
-	if hud.begin_world_context():
-		hud.set_world_context_rect(game_map.selection_mgr.get_touch_context_rect())
-	else:
-		game_map.selection_mgr.close_touch_context()
-
-
-## Tapping a type chip of a mixed selection keeps only that unit type.
-func _on_selection_type_requested(unit_type: int) -> void:
-	var kept: Array[Node2D] = []
-	for node: Node2D in game_map.selection_mgr.selected:
-		if is_instance_valid(node) and node is UnitBase and (node as UnitBase).player_owner == 0 and (node as UnitBase).unit_type == unit_type and (node as UnitBase).current_state != UnitBase.State.DEAD:
-			kept.append(node)
-	if kept.size() == game_map.selection_mgr.selected.size() and not kept.is_empty():
-		# Already only this type (the second tap of a double tap on its chip):
-		# take every one of them on the map.
-		kept.clear()
-		for unit: Variant in _player_units[0]:
-			if is_instance_valid(unit) and unit is UnitBase and (unit as UnitBase).unit_type == unit_type and (unit as UnitBase).is_inside_tree() \
-					and (unit as UnitBase).current_state != UnitBase.State.DEAD and (unit as UnitBase).current_state != UnitBase.State.GARRISONED:
-				kept.append(unit)
-	if not kept.is_empty():
-		game_map.selection_mgr.select_many(kept)
-
-
 func _on_selection_changed(selected_units: Array[Node2D]) -> void:
-	if game_map.selection_mgr.is_selection_replacement():
-		_clear_armed_unit_commands(false)
-		hud.cancel_unit_order_contact()
-	# Identity and authority change independently of the half-second status refresh.
+	var selection: SelectionManager = game_map.selection_mgr
+	if selection.is_selection_replacement() or selected_units.is_empty() or not selected_units[0] is UnitBase:
+		_clear_armed_unit_commands()
 	var identities: PackedStringArray = []
-	var selected_fighters: int = 0
-	var marching_fighters: int = 0
+	var has_fighters: bool = false
 	for node: Node2D in selected_units:
 		if not is_instance_valid(node):
 			continue
 		identities.append("%d:%s" % [node.get_instance_id(), str(node.get("player_owner"))])
-		if _is_live_owned_fighter(node) and node.unit_type != UnitData.UnitType.VILLAGER and node.current_state != UnitBase.State.GARRISONED:
-			selected_fighters += 1
-			if node.is_attack_marching():
-				marching_fighters += 1
+		if _is_live_owned_fighter(node) and node.current_state != UnitBase.State.GARRISONED:
+			has_fighters = true
 	identities.sort()
 	var context_key: String = "|".join(identities)
 	if context_key != _selection_context_key:
 		_selection_context_key = context_key
-		_selection_context_revision += 1
 		# An order for a fighting group cannot silently become a worker order
 		# when the final fighter falls, including during a destination contact.
-		var cleanup: bool = game_map.selection_mgr.is_selection_cleanup()
-		var lost_last_fighter: bool = cleanup and _selection_has_fighters and selected_fighters == 0
-		_selection_has_fighters = selected_fighters > 0
+		var cleanup: bool = selection.is_selection_cleanup()
+		var lost_last_fighter: bool = cleanup and _selection_has_fighters and not has_fighters
+		_selection_has_fighters = has_fighters
 		if lost_last_fighter:
-			_clear_armed_unit_commands(false)
-		if not cleanup or lost_last_fighter:
-			game_map.selection_mgr.cancel_touch_gesture(true)
-		hud.set_selection_context_revision(_selection_context_revision, cleanup, _selection_has_fighters)
-	if selected_units.is_empty():
-		_clear_armed_unit_commands(false)
-		hud.clear_selection()
-		_update_progression_hint()
-		return
-
-	var first: Node2D = selected_units[0]
-	if first.is_in_group("sacred_sites"):
-		_clear_armed_unit_commands(false)
-		hud.show_sacred_site_selection(first.get_status())
-		_update_progression_hint()
-		return
-	if first is WildlifeNode:  # Workstream A: animals describe themselves.
-		_clear_armed_unit_commands(false)
-		WildlifeDirector.show_selection(hud, first as WildlifeNode)
-		_update_progression_hint()
-		return
-	if first is ResourceNode:
-		_clear_armed_unit_commands(false)
-		var r: ResourceNode = first as ResourceNode
-		var type_name: String = r.resource_type.capitalize()
-		var pct: int = int(float(r.remaining) / float(r.total_amount) * 100.0)
-		hud.show_resource_info(type_name, r.remaining, r.total_amount, pct)
-		_update_progression_hint()
-		return
-	if first is UnitBase:
-		var u: UnitBase = first as UnitBase
-		var action_text: String = u.get_trade_status() if u is Trader else UnitBase.State.keys()[u.current_state]
-		# The worker owns its work intent; cargo never substitutes for status.
-		if u is Villager:
-			var v: Villager = u as Villager
-			action_text = v.get_work_status()
-		# Count selected units of same type
-		var count: int = 0
-		var total_hp: int = 0
-		var total_max_hp: int = 0
-		for node in selected_units:
-			if node is UnitBase and (node as UnitBase).unit_type == u.unit_type:
-				count += 1
-				total_hp += int((node as UnitBase).hp)
-				total_max_hp += int((node as UnitBase).max_hp)
-		# A mixed army must describe the whole selection rather than claiming
-		# every soldier has the first unit's type, damage and armor.
-		var mixed_selection: bool = count < selected_units.size()
-		var selection_title: String = UnitData.get_unit_name(u.unit_type, u.player_owner)
-		if mixed_selection:
-			count = selected_units.size()
-			total_hp = 0
-			total_max_hp = 0
-			var includes_workers: bool = false
-			for node in selected_units:
-				if node is UnitBase:
-					total_hp += int((node as UnitBase).hp)
-					total_max_hp += int((node as UnitBase).max_hp)
-					includes_workers = includes_workers or node is Villager
-			selection_title = "Units" if includes_workers else "Army"
-			action_text = "Mixed (%d units)" % count
-		var stats: Dictionary = {"unit_type": u.unit_type, "player_owner": u.player_owner}
-		if not mixed_selection and u is Villager:
-			var worker_statuses: Dictionary = {}
-			var cargo_types: Dictionary = {}
-			var cargo_amount: int = 0
-			var cargo_capacity: int = 0
-			for node in selected_units:
-				if node is Villager:
-					var worker: Villager = node as Villager
-					var status: String = worker.get_work_status()
-					worker_statuses[status] = int(worker_statuses.get(status, 0)) + 1
-					cargo_amount += worker.carried_amount
-					cargo_capacity += worker.carry_capacity
-					if worker.carried_amount > 0:
-						for resource: String in worker.get_carried_resources():
-							cargo_types[resource] = true
-			if worker_statuses.size() > 1:
-				action_text = "Mixed tasks"
-			stats["cargo_amount"] = cargo_amount
-			stats["cargo_capacity"] = cargo_capacity
-			stats["cargo_resource"] = str(cargo_types.keys()[0]) if cargo_types.size() == 1 else "mixed"
-		if mixed_selection:
-			var role_counts: Dictionary = {}
-			for node in selected_units:
-				if node is UnitBase:
-					var role_type: int = (node as UnitBase).unit_type
-					role_counts[role_type] = int(role_counts.get(role_type, 0)) + 1
-			stats["role_counts"] = role_counts
-			stats["army_slots"] = _army_refresh_slots
-		if not mixed_selection and not (u is Villager):
-			# Enemy research is deliberately absent from client snapshots. Do not
-			# present locally absent (or stale) enemy bonuses as observed stats.
-			var stats_are_base: bool = NetworkSession.is_client() and u.player_owner != 0
-			stats = {
-				"unit_type": u.unit_type,
-				"player_owner": u.player_owner,
-				"damage": int(u.damage if stats_are_base else Combat.get_effective_attack(u)),
-				"armor": int(u.armor if stats_are_base else Combat.get_effective_armor(u)),
-				"range": int(round(MapData.world_to_range_tiles(u.attack_range))),
-				"stats_are_base": stats_are_base,
-			}
-			var stance_name: String = "Stand Ground" if u.stance == UnitBase.Stance.STAND_GROUND else "Aggressive"
-			stats["stance"] = stance_name
-		stats["selected_fighters"] = selected_fighters
-		stats["marching_fighters"] = marching_fighters
-		if selected_fighters > 0 and selected_fighters == selected_units.size():
-			var home := _fall_back_home()
-			if home:
-				stats["fall_back_home_id"] = home.get_instance_id()
-		hud.show_unit_selection(selection_title, total_hp, total_max_hp, action_text, count, stats)
-		_refresh_unit_command_hud()
-	elif first is BuildingBase:
-		_clear_armed_unit_commands(false)
-		var b: BuildingBase = first as BuildingBase
-		var queue_info: Array = []
-		var trainable_units: Array = []
-		# Enemy structures remain inspectable, but their production state and
-		# command surface are private to their owner.
-		if b.player_owner == 0:
-			var pq: Node = b.get_production_queue()
-			if pq:
-				queue_info = pq.get_queue_info()
-			trainable_units = b.trainable_units
-		hud.show_building_selection(b.building_name, b.hp, b.max_hp, queue_info, trainable_units, b)
-	_update_progression_hint()
+			_clear_armed_unit_commands()
+		var from_deck: bool = deck_orders != null and deck_orders.is_ordering()
+		if (not cleanup or lost_last_fighter) and not (from_deck and selection.keep_touch_for_new_pick()):
+			selection.cancel_touch_gesture()
 
 
 func _set_production_rally(building: BuildingBase, target_tile: Vector2i, show_feedback: bool = true) -> bool:
@@ -2476,30 +1679,31 @@ func _set_production_rally(building: BuildingBase, target_tile: Vector2i, show_f
 
 
 func _on_touch_attack_move_command(target_tile: Vector2i) -> int:
-	_attack_move_command_armed = true
-	_move_command_armed = false
 	_patrol_command_armed = false
-	return _on_move_command(target_tile)
-
-
-func _on_cancel_queue_command() -> void:
-	var selected: Array = game_map.selection_mgr.selected
-	if NetworkSession.is_client():
-		if selected.size() == 1 and selected[0] is BuildingBase:
-			NetworkSession.send_command("cancel_orders", {"target": NetworkSession.entity_id(selected[0])})
-		else:
-			_send_network_selection("cancel_orders")
-		return
-	for entry: Node2D in selected:
-		if entry is UnitBase and entry.player_owner == 0:
-			entry.cancel_queued_orders()
-		elif entry is BuildingBase and entry.player_owner == 0:
-			entry.cancel_rally_orders()
-	hud.show_notification("Queued destinations cleared.")
+	return _on_move_command(target_tile, true)
 
 
 func _on_queue_order_command(world_position: Vector2, target: Node2D) -> void:
 	if GameManager.current_state != GameManager.GameState.PLAYING:
+		return
+	var soldiers: Array = game_map.selection_mgr.selected.filter(_is_live_owned_fighter)
+	if not soldiers.is_empty():
+		var enemy: Node2D = target if is_instance_valid(target) and target.get("player_owner") == 1 else null
+		var goal: Vector2i = game_map.world_to_tile(world_position)
+		if goal != game_map.clamp_tile_to_map(goal):
+			world_position = game_map.tile_to_world(game_map.clamp_tile_to_map(goal))
+		var taken: bool = false
+		if NetworkSession.is_client():
+			var payload: Dictionary = {"position": [world_position.x, world_position.y]} if enemy == null else NetworkSession.target_payload(enemy)
+			taken = _dispatch_network_units("queue_move" if enemy == null else "queue_attack", payload, soldiers)
+		else:
+			taken = NextOrders.give(soldiers, world_position, enemy) > 0
+		if taken:
+			VFX.attack_move_indicator(get_tree(), world_position)
+			AudioManager.play_ui("command_attack")
+			HAPTICS.tap()
+		else:
+			HAPTICS.refuse()
 		return
 	if NetworkSession.is_client():
 		var payload: Dictionary = {"position": [world_position.x, world_position.y]}
@@ -2549,25 +1753,6 @@ func _on_queue_order_command(world_position: Vector2, target: Node2D) -> void:
 		HAPTICS.refuse()
 
 
-## A held resource while workers walk a route: gather it after their waypoints.
-func _on_queue_gather_command(resource_node: Node2D) -> void:
-	if GameManager.current_state != GameManager.GameState.PLAYING or not is_instance_valid(resource_node):
-		return
-	if NetworkSession.is_client():
-		if _dispatch_network_selection("queue_gather", NetworkSession.target_payload(resource_node)):
-			VFX.gather_indicator(get_tree(), resource_node.global_position)
-			HAPTICS.tap()
-		return
-	if not game_map.is_resource_target_visible_to_player(resource_node, 0) or not game_map.is_resource_target_valid(resource_node, "", 0):
-		return
-	if queue_gather_for_units(game_map.selection_mgr.selected, resource_node, 0) > 0:
-		VFX.gather_indicator(get_tree(), resource_node.global_position)
-		HAPTICS.tap()
-		hud.show_notification("Gather queued")
-	else:
-		HAPTICS.refuse()
-
-
 ## Shared by local play and the match authority. Workers already walking a
 ## route (or holding waypoints) append the gather; the others start it now.
 func queue_gather_for_units(units: Array, resource_node: Node2D, owner: int) -> int:
@@ -2584,69 +1769,6 @@ func queue_gather_for_units(units: Array, resource_node: Node2D, owner: int) -> 
 	return accepted
 
 
-## A held enemy while units walk a route: attack it after their waypoints.
-func _on_queue_attack_command(target: Node2D) -> void:
-	if GameManager.current_state != GameManager.GameState.PLAYING or not is_instance_valid(target):
-		return
-	_clear_armed_unit_commands(false)
-	if NetworkSession.is_client():
-		if _dispatch_network_selection("queue_attack", NetworkSession.target_payload(target)):
-			VFX.attack_move_indicator(get_tree(), target.global_position)
-			HAPTICS.tap()
-		return
-	if target.player_owner == 0 or not game_map.is_entity_visible_to_player(target, 0):
-		return
-	if queue_attack_for_units(game_map.selection_mgr.selected, target, 0) > 0:
-		VFX.attack_move_indicator(get_tree(), target.global_position)
-		HAPTICS.tap()
-		hud.show_notification("Attack queued")
-	else:
-		HAPTICS.refuse()
-	_refresh_unit_command_hud()
-
-
-## Shared by local play and the match authority. Units already walking a route
-## (or holding waypoints) append the attack; the others attack it now.
-func queue_attack_for_units(units: Array, target: Node2D, owner: int) -> int:
-	if not (target is UnitBase or target is BuildingBase) or target.player_owner == owner:
-		return 0
-	var accepted: int = 0
-	var order: Dictionary = {"kind": "attack", "target_id": target.get_instance_id(), "position": target.global_position}
-	for entry: Variant in units:
-		if not is_instance_valid(entry) or not entry is UnitBase or (entry as UnitBase).player_owner != owner or (entry as UnitBase).damage <= 0.0:
-			continue
-		var unit := entry as UnitBase
-		if unit.current_state == UnitBase.State.MOVING or not unit.queued_orders.is_empty():
-			if unit.enqueue_order(order): accepted += 1
-		elif target is UnitBase:
-			unit.command_attack(target as UnitBase)
-			if unit.current_state == UnitBase.State.ATTACKING: accepted += 1
-		else:
-			unit.command_attack_building(target as BuildingBase)
-			if unit.current_state == UnitBase.State.ATTACKING: accepted += 1
-	return accepted
-
-
-## Selected troops tapped onto their producer (or workers onto a Town Center):
-## the same paid, pop-capped path as the recruit tile, online included.
-func _on_train_from_selection(building: Node2D, unit_type: int) -> void:
-	if GameManager.current_state != GameManager.GameState.PLAYING:
-		return
-	_on_train_unit_requested(building, unit_type)
-	if _last_train_request_result in ["queued", "requested", "fast_track_completed"]:
-		HAPTICS.tap()
-		hud.show_notification("+1 %s" % UnitData.get_unit_name(unit_type, 0), KingdomTheme.TEAL, 1.2)
-	else:
-		HAPTICS.refuse()
-
-
-## Two-finger tap in the world: the gesture that always clears the selection.
-func _on_two_finger_tap_clear() -> void:
-	if _placement_active or GameManager.current_state != GameManager.GameState.PLAYING:
-		return
-	_deselect_from_hud()
-
-
 func _queue_movement_orders(units: Array[UnitBase], target_tile: Vector2i, owner: int) -> int:
 	var accepted: int = 0
 	var orders: Array[Dictionary] = GROUP_ORDER_PLANNER.plan(game_map, units, target_tile, _player_units[owner], owner)
@@ -2656,20 +1778,15 @@ func _queue_movement_orders(units: Array[UnitBase], target_tile: Vector2i, owner
 	return accepted
 
 
-func _on_move_command(target_tile: Vector2i) -> int:
+func _on_move_command(target_tile: Vector2i, issue_attack_move: bool = false) -> int:
 	target_tile = game_map.clamp_tile_to_map(target_tile)  # L1: a tap past the edge goes to the rim.
 	if WildlifeDirector.try_herd_selection(self, target_tile):  # Workstream A: herd selected sheep.
 		return 0
 	var selected: Array = game_map.selection_mgr.selected
 	var issue_patrol: bool = _patrol_command_armed
-	var issue_attack_move: bool = _attack_move_command_armed
-	# H: a plain touch ground tap sends soldiers as an attack-move (villagers
-	# still walk); tapping the same spot again is a plain move to fall back.
-	var ground_order: String = str(game_map.selection_mgr.get("ground_tap_order"))
-	var soldiers_attack_move: bool = ground_order == "attack" and not _move_command_armed and not issue_attack_move and not issue_patrol
-	if ground_order == "retreat" and _guided_opening_active == false:
-		hud.show_notification("Fall back", Color(0.62, 0.86, 0.6), 1.2)
-	_clear_armed_unit_commands(false)
+	# A tap on the ground sends soldiers to march and fight; villagers walk.
+	var soldiers_attack_move: bool = game_map.selection_mgr.ground_tap_order == "attack" and not issue_attack_move and not issue_patrol
+	_clear_armed_unit_commands()
 
 	# Check if a production building is selected — set rally point
 	if selected.size() == 1 and selected[0] is BuildingBase:
@@ -2681,11 +1798,16 @@ func _on_move_command(target_tile: Vector2i) -> int:
 	return _dispatch_unit_movement(selected, target_tile, issue_patrol, issue_attack_move, soldiers_attack_move)
 
 
-## A type drag is an explicit Move, independent of Smart tap and retreat history.
-func _on_type_move_command(target_tile: Vector2i, units: Array[UnitBase]) -> void:
-	if GameManager.current_state != GameManager.GameState.PLAYING or _placement_active or _current_unit_command_mode() != "smart" or units.is_empty():
-		return
-	_dispatch_unit_movement(units, game_map.clamp_tile_to_map(target_tile), false, false, false)
+## The town "home" means: the starting Town Center, then the oldest one left.
+## Training, research and rally points never change it.
+func _fall_back_home() -> BuildingBase:
+	for building: Variant in _player_buildings[0]:
+		if is_instance_valid(building) and building is BuildingBase and building.player_owner == 0 \
+				and building.building_type == BuildingData.BuildingType.TOWN_CENTER \
+				and building.is_inside_tree() and not building.is_queued_for_deletion() \
+				and building.state == BuildingBase.State.ACTIVE and building.hp > 0:
+			return building
+	return null
 
 
 func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patrol: bool, issue_attack_move: bool, soldiers_attack_move: bool) -> int:
@@ -2693,12 +1815,12 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 	if NetworkSession.is_client():
 		var world: Vector2 = game_map.tile_to_world(target_tile)
 		if soldiers_attack_move:
-			# One order per packet: an all-soldier selection attack-moves.
-			var only_soldiers: bool = true
-			for node: Variant in selected:
-				if is_instance_valid(node) and node is Villager:
-					only_soldiers = false
-			issue_attack_move = only_soldiers
+			# One order per packet: the villagers among them walk on their own.
+			var workers: Array = selected.filter(func(node: Variant) -> bool: return is_instance_valid(node) and node is Villager)
+			issue_attack_move = workers.size() < selected.size()
+			if issue_attack_move and not workers.is_empty():
+				selected = selected.filter(func(node: Variant) -> bool: return node not in workers)
+				_dispatch_network_units("move", {"position": [world.x, world.y]}, workers)
 		var operation: String = "patrol" if issue_patrol else ("attack_move" if issue_attack_move else "move")
 		var sent := _dispatch_network_units(operation, {"position": [world.x, world.y]}, selected)
 		if sent:
@@ -2706,7 +1828,6 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 				VFX.attack_move_indicator(get_tree(), world)
 			else:
 				VFX.move_indicator(get_tree(), world)
-		_refresh_unit_command_hud()
 		return selected.size() if sent else 0
 
 	# Collect moveable units
@@ -2722,9 +1843,6 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 		return 0
 	if issue_patrol and not has_military:
 		issue_patrol = false
-	if has_military and _guided_opening_active and _guided_stage == GuidedOpeningStage.MOVE_MILITARY:
-		_opening_military_move_complete = true
-		call_deferred("_refresh_guided_opening_stage")
 
 	var worker_before: Array[Dictionary] = []
 	if issue_force_move: worker_before = _worker_order_undo.capture(0, moveable)
@@ -2733,10 +1851,7 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 		var unit: UnitBase = order["unit"]
 		var world_pos: Vector2 = order["destination"]
 		var world_path: PackedVector2Array = order["path"]
-		if issue_force_move:
-			_match_learning.observe_retreat_order(unit, world_pos, GameManager.game_time, _get_visible_learning_enemies())
-		# A ground tap travels without acquiring enemies. Holding ground or the
-		# Attack button explicitly requests engagement along the route.
+		# Soldiers sent to a place without the word to fight run there.
 		var is_military: bool = unit.unit_type != UnitData.UnitType.VILLAGER
 		if soldiers_attack_move and is_military and unit.damage > 0.0:
 			if world_path.size() > 1:
@@ -2763,19 +1878,22 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 			else:
 				unit.command_move(world_pos)
 
+	if issue_force_move:
+		for order: Dictionary in orders:
+			if not (soldiers_attack_move and order.unit.attack_move):
+				UnitBattleSense.run(order.unit)
+
 	var ordered_units: Array = orders.map(func(order: Dictionary) -> UnitBase: return order.unit)
 	_worker_order_undo.remember(0, worker_before, ordered_units)
 	_refresh_worker_undo_hud()
 	if soldiers_attack_move and has_military:
-		var soldier_orders: Array[Dictionary] = []
-		for order: Dictionary in orders:
-			if (order.unit as UnitBase).unit_type != UnitData.UnitType.VILLAGER:
-				soldier_orders.append(order)
-		ATTACK_MARCH.attach_compact_orders(soldier_orders)
+		ATTACK_MARCH.attach_group(orders)
 		issue_force_move = false
 		issue_attack_move = true
 	elif issue_attack_move and not issue_patrol:
-		ATTACK_MARCH.attach_compact_orders(orders)
+		ATTACK_MARCH.attach_group(orders)
+	if issue_attack_move and not issue_patrol:
+		UnitBattleSense.aim(ordered_units, target_tile)
 	# An accepted blind order may still need navigation recovery. Its path
 	# must not decide whether the player's input gets acknowledged.
 	if not orders.is_empty():
@@ -2787,14 +1905,13 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 		if issue_patrol:
 			hud.show_notification("Patrol route set", Color(0.95, 0.8, 0.4))
 		AudioManager.play_ui("command_attack" if attack else "command_move")
-	_refresh_unit_command_hud()
 	return orders.size()
 
 
 func _on_attack_command(target: Node2D) -> void:
 	if _route_armed_unit_command_to_target(target):
 		return
-	_clear_armed_unit_commands(false)
+	_clear_armed_unit_commands()
 	var selected: Array = game_map.selection_mgr.selected
 	var own_units: int = 0
 	var armed_units: int = 0
@@ -2805,33 +1922,21 @@ func _on_attack_command(target: Node2D) -> void:
 				armed_units += 1
 	if own_units > 0 and armed_units == 0:
 		hud.show_notification("Scouts are unarmed · send them exploring", KingdomTheme.RUST)
-		_refresh_unit_command_hud()
 		return
 	if NetworkSession.is_client():
 		if _dispatch_network_selection("attack", NetworkSession.target_payload(target)):
 			VFX.attack_move_indicator(get_tree(), target.global_position)
 		return
-	var accepted: bool = false
 	_worker_order_undo.supersede(0, selected)
 	_refresh_worker_undo_hud()
-	for node in selected:
-		if node is UnitBase and node.player_owner == 0:
-			if target is UnitBase:
-				node.command_attack(target as UnitBase)
-				accepted = accepted or (node.current_state == UnitBase.State.ATTACKING and node.attack_target == target and node.damage > 0.0 and target.hp > 0.0)
-			elif target is BuildingBase:
-				node.command_attack_building(target as BuildingBase)
-				accepted = accepted or (node.current_state == UnitBase.State.ATTACKING and node.attack_building_target == target and node.damage > 0.0 and target.hp > 0)
-	if accepted:
+	var own: Array = selected.filter(func(node: Variant) -> bool: return node is UnitBase and node.player_owner == 0)
+	if UnitBattleSense.send_at(own, target) > 0:
 		AudioManager.play_ui("command_attack")
-	_refresh_unit_command_hud()
 
 func _on_gather_command(resource_node: Node2D) -> void:
 	if _route_armed_unit_command_to_target(resource_node):
 		return
-	_clear_armed_unit_commands(false)
-	if not FarmPlots.prepare_player_gather(self, resource_node):  # Round 2 E: the order reseeds a fallow Farm.
-		return
+	_clear_armed_unit_commands()
 	if NetworkSession.is_client():
 		if WildlifeDirector.send_network_gather(self, resource_node):  # Workstream A: `hunt` ext command.
 			return
@@ -2856,7 +1961,6 @@ func _on_gather_command(resource_node: Node2D) -> void:
 			producer.set_resource_rally(resource_node)
 			VFX.rally_indicator(get_tree(), resource_node.global_position)
 			hud.show_notification("Villager rally: gather %s" % resource_node.get_resource_type(), Color(0.58, 0.82, 1.0))
-			_on_selection_changed(game_map.selection_mgr.selected)
 		return
 	var worker_before: Array[Dictionary] = _worker_order_undo.capture(0, selected)
 	var assigned_workers: Array = []
@@ -2875,24 +1979,10 @@ func _on_gather_command(resource_node: Node2D) -> void:
 		VFX.gather_indicator(get_tree(), resource_node.global_position)
 	if occupied_farm_rejections > 0:
 		hud.show_notification("One worker per Farm. Other workers keep their orders." if assigned_any else "Farm occupied. Choose an empty Farm or another food source.", KingdomTheme.RUST)
-	if assigned_any:
-		_on_player_gather_accepted(resource_node.get_resource_type())
-	_refresh_unit_command_hud()
-
-
-func _on_player_gather_accepted(resource_type: String) -> void:
-	# Only confirmed player orders reach this hook. Automatic starting/newborn
-	# assignments and unacknowledged online requests do not complete a lesson.
-	if resource_type == "food":
-		_opening_gather_complete = true
-	_refresh_guided_opening_stage()
 
 
 func _on_trade_command(post: Node2D) -> void:
 	if GameManager.current_state != GameManager.GameState.PLAYING:
-		return
-	if NetworkSession.is_client():
-		_send_network_selection("trade", NetworkSession.target_payload(post))
 		return
 	var accepted: bool = false
 	for unit: Node2D in game_map.selection_mgr.selected:
@@ -2904,7 +1994,7 @@ func _on_trade_command(post: Node2D) -> void:
 func _on_build_command(building: Node2D) -> void:
 	if _route_armed_unit_command_to_target(building):
 		return
-	_clear_armed_unit_commands(false)
+	_clear_armed_unit_commands()
 	if NetworkSession.is_client():
 		_send_network_selection("build", NetworkSession.target_payload(building))
 		return
@@ -2917,16 +2007,15 @@ func _on_build_command(building: Node2D) -> void:
 			if node.has_active_build_order() and node.build_target == building: assigned_workers.append(node)
 	_worker_order_undo.remember(0, worker_before, assigned_workers)
 	_refresh_worker_undo_hud()
-	_refresh_unit_command_hud()
 
 
 func _route_armed_unit_command_to_target(target: Node2D) -> bool:
-	if not (_move_command_armed or _attack_move_command_armed or _patrol_command_armed):
+	if not _patrol_command_armed:
 		return false
-	if target == null or not is_instance_valid(target):
+	if is_instance_valid(target):
+		_on_move_command(game_map.world_to_tile(target.global_position))
+	else:
 		_clear_armed_unit_commands()
-		return true
-	_on_move_command(game_map.world_to_tile(target.global_position))
 	return true
 
 
@@ -2982,13 +2071,6 @@ func _on_train_unit_requested(building: Node2D, unit_type: int) -> void:
 				_last_train_feedback = "Population full (%d/%d). Your House is going up; train when it is done." % [pop, cap]
 			else:
 				_last_train_feedback = "Population full (%d/%d). Build a House before training %s." % [pop, cap, UnitData.get_unit_name(unit_type, 0)]
-				# H: the blocked tap offers the House itself (placed beside the others).
-				var economy: TouchEconomy = TouchEconomy.of(self)
-				if economy != null and ResourceManager.can_afford(0, BuildingData.get_building_cost(BuildingData.BuildingType.HOUSE, 0)):
-					# Same words as TouchEconomy's own warning, so the lane shows one pill.
-					hud.show_notification("Housed · tap: House", KingdomTheme.AMBER, 9.0, economy.request_auto_house, 2)
-					_refresh_first_session_diagnostics()
-					return
 		hud.show_notification(_last_train_feedback, Color(1.0, 0.6, 0.2))
 		_refresh_first_session_diagnostics()
 		return
@@ -3015,31 +2097,7 @@ func _on_train_unit_requested(building: Node2D, unit_type: int) -> void:
 			hud.show_notification(_last_train_feedback, Color(1.0, 0.4, 0.3))
 		else:
 			_last_train_request_result = "queued"
-			var guided_scout_fast_track: bool = (
-				b.player_owner == 0
-				and unit_type == UnitData.UnitType.SCOUT
-				and _guided_opening_active
-				and _guided_stage == GuidedOpeningStage.TRAIN_SCOUT
-			)
 			# The tile's queue badge confirms the tap; no toast for it.
-			if unit_type == UnitData.UnitType.SCOUT:
-				_opening_scout_queued = true
-			_refresh_guided_opening_stage()
-			# Guided fast-track is a best-effort onboarding convenience. A unit was
-			# still queued successfully when another item is already at the head, so
-			# retain the truthful `queued` result unless this Scout completes now.
-			if guided_scout_fast_track and pq is ProductionQueue:
-				var scout_queue: ProductionQueue = pq as ProductionQueue
-				if (
-					scout_queue.is_training
-					and not scout_queue.queue.is_empty()
-					and int(scout_queue.queue[0]) == unit_type
-				):
-					scout_queue._complete_current_unit()
-					_last_train_request_result = "fast_track_completed"
-		# Refresh selection display to show updated queue
-		_on_selection_changed(game_map.selection_mgr.selected)
-		_update_progression_hint()
 		_refresh_first_session_diagnostics()
 	else:
 		_last_train_request_result = "missing_queue"
@@ -3057,18 +2115,9 @@ func _format_missing_resources(missing: Dictionary) -> String:
 	return " and ".join(parts)
 
 
+## Every jump of the view, whoever asks for it, ends in the free part of the screen.
 func _on_minimap_clicked(world_pos: Vector2) -> void:
-	game_map.note_camera_interaction()
-	var target_tile: Vector2i = game_map.world_to_tile(world_pos)
-	var snapped_world: Vector2 = game_map.tile_to_world(target_tile)
-	var was_smoothing_enabled: bool = game_map.camera.position_smoothing_enabled
-	if was_smoothing_enabled:
-		game_map.camera.position_smoothing_enabled = false
-	game_map.camera.position = snapped_world
-	game_map._clamp_camera()
-	game_map.camera.reset_smoothing()
-	if was_smoothing_enabled:
-		game_map.camera.position_smoothing_enabled = true
+	(deck_orders.handlers[&"pad"] as PadOrders).look.show(world_pos)
 
 
 func _get_initial_camera_focus(player_spawn: Vector2, safe_area: Rect2 = Rect2()) -> Vector2:
@@ -3076,14 +2125,22 @@ func _get_initial_camera_focus(player_spawn: Vector2, safe_area: Rect2 = Rect2()
 	if game_map._is_mobile_camera_profile(viewport_size):
 		if not safe_area.has_area():
 			safe_area = hud._get_safe_area_rect(viewport_size)
-		var field_top: float = maxf(safe_area.position.y + 16.0, hud.top_bar.get_global_rect().end.y + 8.0)
+		var field_top: float = maxf(safe_area.position.y + 16.0, (hud.deck.geometry["strip"] as Rect2).end.y + 8.0)
 		var field := Rect2(Vector2(safe_area.position.x + 16.0, field_top), Vector2(safe_area.size.x - 32.0, safe_area.end.y - 88.0 - field_top))
 		var subjects := Rect2(player_spawn - Vector2(14.0, 14.0), Vector2(28.0, 28.0))
 		var landmarks: Array[Node2D] = []
 		if is_instance_valid(_player_town_center):
 			subjects = subjects.merge(_get_camera_subject_bounds(_player_town_center))
 			landmarks.append(_player_town_center)
-		var food: Node2D = game_map.get_nearest_resource_node("food", player_spawn, 0)
+		# A new match shows its first soldiers, clear of the buttons. The flock is beside them.
+		var guards: Array[Node2D] = []
+		if GameManager.game_time < 1.0:
+			for candidate: Variant in _player_units[0]:
+				if _is_live_owned_fighter(candidate) and player_spawn.distance_to(candidate.global_position) <= 256.0:
+					guards.append(candidate)
+					subjects = subjects.merge(_get_camera_subject_bounds(candidate))
+			landmarks.append_array(guards)
+		var food: Node2D = game_map.get_nearest_resource_node("food", player_spawn, 0) if guards.is_empty() else null
 		# After berries deplete, a remote owned Farm can be the only known food.
 		# Home should still locate the base rather than span the explored map.
 		if food != null and player_spawn.distance_to(food.global_position) <= 512.0:
@@ -3109,11 +2166,6 @@ func _get_initial_camera_focus(player_spawn: Vector2, safe_area: Rect2 = Rect2()
 		var obstacles: Array[Rect2] = []
 		for obstacle: Rect2 in hud.get_world_occlusion_rects():
 			obstacles.append(obstacle.grow(6.0))
-		var guidance_panel: Control = hud.get("_progression_hint_panel") as Control
-		# The first instruction is populated after initial framing. Reserve its
-		# actual card without pretending the integrated objective moves below it.
-		if _guided_opening_active and guidance_panel != null and not guidance_panel.is_visible_in_tree() and guidance_panel.size.x > 0.0:
-			obstacles.append(guidance_panel.get_global_rect().grow(6.0))
 		if not bool(game_map.get("_user_zoom_override")):
 			# A seed can put berries far above the landmark. Fit the opening only
 			# until the player deliberately chooses a zoom; keep the configured
@@ -3279,7 +2331,6 @@ func _on_cancel_queue_requested(building: Node2D, index: int) -> void:
 			pq.cancel_all()
 		else:
 			pq.cancel_unit(index)
-		_on_selection_changed(game_map.selection_mgr.selected)
 
 
 func _register_match_extensions() -> void:
@@ -3291,18 +2342,28 @@ func _register_match_extensions() -> void:
 	ResearchEffects.install(self)
 	WildlifeDirector.install(self)  # Workstream A: sheep, deer, boar.
 	Garrison.install(self)  # D1: town bell, garrison, repair, healing at home
+	BuildingFire.install(self)
 	UnitAbilities.install(self)
+	UnitBattleSense.install(self)
+	ShrineBonus.install(self)
+	WorkerSplit.install(self)
 	ResearchPips.install(self)  # HUD pass: world progress ring over researching buildings
-	FarmPlots.install(self)  # Round 2 E: finite Farms, reseed, auto-reseed
-	EmergencyLevy.install(self)
+	Hire.install(self)
+	RaidLoot.install(self)
+	Plans.install(self)
 	FoundationRescue.install(self)
 	_match_story = MATCH_STORY.install(self)
 	if not NetworkSession.server_mode:
 		_fight_report = FIGHT_REPORT.install(self)
+	_heroes = preload("res://scripts/main/heroes.gd").install(self)
+	RallyMode.install(self)
+	NewSoldiers.install(self)
 	TouchEconomy.install(self)  # H: back to work, housing warning, TC idle mark, farm ring
+	ScoutRides.install(self)
 	preload("res://scripts/ai/rival_state.gd").install(self)
 	preload("res://scripts/ui/war_horn.gd").install(self)
 	preload("res://scripts/ui/white_flag.gd").install(self)
+	Resting.install(self)  # Hurt soldiers sent home by Save hurt
 
 
 func _on_building_action_requested(building: Node2D, action_id: String) -> void:
@@ -3311,8 +2372,6 @@ func _on_building_action_requested(building: Node2D, action_id: String) -> void:
 		var sent := NetworkSession.send_command("building_action", {"target": NetworkSession.entity_id(building), "action": action_id})
 		if FoundationRescue.is_action(action_id):
 			hud.show_notification("Builder requested" if sent else "Order not sent · check connection", KingdomTheme.TEAL if sent else KingdomTheme.AMBER)
-		elif action_id == EmergencyLevy.ACTION:
-			hud.show_notification("Levy requested" if sent else "Levy not sent · check connection", KingdomTheme.TEAL if sent else KingdomTheme.AMBER)
 		return
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return
@@ -3323,565 +2382,66 @@ func _on_building_action_requested(building: Node2D, action_id: String) -> void:
 		hud.show_notification(reason, Color(1.0, 0.4, 0.3))
 	elif FoundationRescue.is_action(action_id):
 		hud.show_notification("Builder sent", KingdomTheme.TEAL)
-	elif action_id == EmergencyLevy.ACTION:
-		var queue := (building as BuildingBase).get_production_queue() as ProductionQueue
-		if queue != null and queue.get_paid_cost(0) == EmergencyLevy.COST:
-			hud.show_notification("Levy · %s queued for %d food" % [UnitData.get_unit_name(UnitData.UnitType.INFANTRY, 0), EmergencyLevy.FOOD_COST], KingdomTheme.TEAL)
-	_on_selection_changed(game_map.selection_mgr.selected)
 
 
-func _on_research_requested(building: Node2D, research_id: String) -> void:
+## False when nothing was started or sent.
+func _on_research_requested(building: Node2D, research_id: String) -> bool:
 	if NetworkSession.is_client():
-		NetworkSession.send_command("research", {"target": NetworkSession.entity_id(building), "research": research_id})
-		return
+		return NetworkSession.send_command("research", {"target": NetworkSession.entity_id(building), "research": research_id})
 	if GameManager.current_state != GameManager.GameState.PLAYING:
-		return
+		return false
 	if not is_instance_valid(building) or not building is BuildingBase or building.player_owner != 0:
-		return
+		return false
 	var reason: String = (building as BuildingBase).perform_context_action(0, BuildingBase.RESEARCH_ACTION_PREFIX + research_id)
 	if not reason.is_empty():
 		hud.show_notification(reason, Color(1.0, 0.4, 0.3))
-	_on_selection_changed(game_map.selection_mgr.selected)
+	return reason.is_empty()
 
 
 func _on_research_completed(player_id: int, research_id: String) -> void:
 	ResearchEffects.on_research_completed(self, player_id, research_id)
 	UnitAbilities.on_research_completed(self, player_id, research_id)
-	_on_selection_changed(game_map.selection_mgr.selected)
 
 
 # =========================================================================
-#  HUD + BUILD MENU WIRING
+#  HUD WIRING
 # =========================================================================
 
 func _setup_hud() -> void:
-	hud.set_match_population_limit(GameManager.get_player_population_limit(0))
-	# Find the build menu inside the HUD (if nested) or create reference.
-	_build_menu = hud.get_node_or_null("BuildMenu")
-	if _build_menu == null:
-		# Build menu might be a separate scene - instantiate it.
-		var build_menu_scene := preload("res://scenes/ui/build_menu.tscn")
-		_build_menu = build_menu_scene.instantiate()
-		hud.add_child(_build_menu)
-
-	hud.build_menu_toggled.connect(_on_build_menu_toggled)
-	hud.quick_build_requested.connect(_on_quick_build_requested)
-	if not _worker_order_undo.player_orders_issued.is_connected(_note_player_orders):
-		_worker_order_undo.player_orders_issued.connect(_note_player_orders)
-	hud.age_up_requested.connect(_on_age_up_requested)
-	hud.idle_villager_pressed.connect(_on_idle_villager_pressed)
-	hud.train_unit_requested.connect(_on_train_unit_requested)
-	hud.minimap_clicked.connect(_on_minimap_clicked)
-	hud.sacred_site_pressed.connect(_on_sacred_site_pressed)
-	hud.sacred_march_requested.connect(_on_sacred_march_requested)
-	# Wait for the selection or gesture that changed the March offer to settle.
-	hud.sacred_lesson_changed.connect(_update_progression_hint, CONNECT_DEFERRED)
-	hud.cancel_queue_requested.connect(_on_cancel_queue_requested)
-	hud.select_all_military_pressed.connect(_select_all_military.bind(true))
-	hud.find_army_pressed.connect(_find_army)
-	hud.unit_move_requested.connect(_arm_move_command)
-	hud.unit_fall_back_requested.connect(_on_unit_fall_back_requested)
-	hud.select_half_requested.connect(_on_select_half_requested)
-	hud.unit_attack_move_requested.connect(_arm_attack_move_command)
-	hud.unit_patrol_requested.connect(_arm_patrol_command)
-	hud.unit_stop_requested.connect(_stop_selected_units)
 	hud.worker_order_undo_requested.connect(_on_worker_order_undo)
-	hud.unit_stance_requested.connect(_toggle_stance)
-	hud.deselect_requested.connect(_deselect_from_hud)
-	hud.selection_type_requested.connect(_on_selection_type_requested)
-	game_map.selection_mgr.touch_area_selection_changed.connect(hud.set_area_selection_armed)
-	# Research buttons are context actions too; the HUD's legacy
-	# research_requested signal is a mirror for older listeners, not connected.
-	hud.building_action_requested.connect(_on_building_action_requested)
-	hud.placement_cancel_requested.connect(_on_cancel_placement)
-	hud.placement_confirm_requested.connect(_on_confirm_placement)
-	hud.placement_find_space_requested.connect(_on_find_placement_space)
-	hud.town_center_pressed.connect(_select_town_center)
-	hud.center_selection_requested.connect(_center_camera_on_selection)
-	game_map.zoom_changed.connect(hud.update_camera_zoom)
-	var zoom_state: Dictionary = game_map.get_zoom_state()
-	hud.update_camera_zoom(float(zoom_state["zoom"]), float(zoom_state["min"]), float(zoom_state["max"]))
 	hud.pause_requested.connect(_on_pause_requested)
 	hud.resume_requested.connect(_on_resume_requested)
 	hud.quit_to_menu_requested.connect(_on_quit_to_menu_requested)
 	hud.surrender_requested.connect(_on_surrender_requested)
-	if hud.has_signal("save_and_exit_requested"):
-		hud.save_and_exit_requested.connect(_on_quit_to_menu_requested)
-	if hud.has_method("set_save_status"):
-		SoloSave.status_changed.connect(hud.set_save_status)
-		hud.set_save_status(SoloSave.get_status())
-	if hud.has_signal("building_rally_requested") and game_map.selection_mgr.has_method("arm_building_rally"):
-		hud.building_rally_requested.connect(game_map.selection_mgr.arm_building_rally)
-		game_map.selection_mgr.building_rally_armed_changed.connect(hud.set_rally_armed)
-	hud.guidance_dismissed.connect(_on_guidance_dismissed)
-	hud.match_learning_requested.connect(_toggle_match_learning)
+	hud.save_and_exit_requested.connect(_on_quit_to_menu_requested)
+	SoloSave.status_changed.connect(hud.set_save_status)
+	hud.set_save_status(SoloSave.get_status())
 	hud.problem_report_requested.connect(_on_problem_report_requested)
-	hud.world_gesture_cancel_requested.connect(func() -> void:
-		game_map.selection_mgr.cancel_touch_gesture()
-		game_map.cancel_camera_touch_gesture())
-	_build_menu.hold_component_created.connect(hud.register_hold_component)
-	_build_menu.information_requested.connect(hud.show_card_information)
-	for component: Node in _build_menu.get("_hold_components"):
-		hud.register_hold_component(component)
-	_build_menu.building_selected.connect(_on_building_selected_for_placement)
-	_build_menu.cancel_placement.connect(_on_cancel_placement)
-	if _build_menu.has_signal("close_requested"):
-		_build_menu.close_requested.connect(_on_build_menu_close_requested)
 
-	# Set up building placement ghost.
 	_building_placement = BuildingPlacement.new()
 	game_map.add_child(_building_placement)
-	_building_placement.placement_requested.connect(_on_placement_confirmed)
-	_building_placement.placement_cancelled.connect(_on_cancel_placement)
-	_building_placement.placement_invalid.connect(_on_placement_invalid)
-	_building_placement.preview_changed.connect(_on_placement_preview_changed)
-	_building_placement.input_mode_changed.connect(_on_placement_input_mode_changed)
-	_building_placement.assisted_preview_changed.connect(hud.set_placement_assisted_preview)
-	hud.set_placement_ghost_source(_building_placement)
-	hud.placement_repeat_requested.connect(_on_placement_repeat_requested)
-	_sync_hud_modal_state()
 	var strategy := preload("res://scripts/managers/strategy_controller.gd").new()
 	strategy.name = "StrategyController"
 	add_child(strategy)
-	strategy.worker_allocation_accepted.connect(_on_player_gather_accepted)
 	strategy.setup(self, hud, game_map)
+	# Nobody touches the match server.
+	if not NetworkSession.server_mode:
+		deck_orders = DeckOrders.new()
+		add_child(deck_orders)
+		deck_orders.setup(self, hud.deck)
 
-
-func _get_visible_learning_enemies() -> Array:
-	var visible: Array = []
-	for unit in _player_units[1]:
-		if is_instance_valid(unit) and unit.current_state != UnitBase.State.DEAD and game_map.is_tile_visible_to_player(game_map.world_to_tile(unit.global_position), 0):
-			visible.append(unit)
-	return visible
-
-
-func _refresh_match_learning() -> Dictionary:
-	var controls: Dictionary = hud.get_sacred_lesson_controls() if _match_learning.active else {}
-	var guidance: Dictionary = _match_learning.observe_state(_player_units[0], _get_visible_learning_enemies(), _player_buildings[0], game_map.sacred_site, GameManager.game_time, controls)
-	if not OS.has_feature("production"):
-		match_learning_diagnostics = _match_learning.get_summary()
-	return guidance
-
-
-func _start_match_learning() -> void:
-	if _game_over_shown or GameManager.current_state == GameManager.GameState.GAME_OVER:
-		return
-	_guided_opening_active = false
-	_guided_stage = GuidedOpeningStage.FREE_PLAY
-	hud.set_early_game_ui_state(false)
-	hud.set_guided_military_shortcuts_visible(false)
-	hud.set_pending_military_shortcut(false)
-	_match_learning.start()
-	hud.set_match_learning_active(true)
-	if GameManager.current_state == GameManager.GameState.PAUSED:
-		_on_resume_requested()
-	_update_progression_hint()
-
-
-func _toggle_match_learning() -> void:
-	if _match_learning.active:
-		_on_guidance_dismissed()
-	else:
-		_start_match_learning()
-
-
-func _on_guidance_dismissed() -> void:
-	if _match_learning.active:
-		_match_learning.stop()
-		hud.set_match_learning_active(false)
-		_clear_guidance_state()
-		_refresh_match_learning()
-		return
-	if not _guided_opening_active:
-		return
-	_guided_opening_active = false
-	_guidance_dismissed_in_match = true
-	GameManager.guided_opening_enabled = false
-	GameManager.save_preferences()
-	hud.set_early_game_ui_state(false)
-	hud.set_guided_military_shortcuts_visible(false)
-	hud.set_pending_military_shortcut(false)
-	_clear_guidance_state()
-	hud.show_notification("Guide off · everything unlocked", Color(0.68, 0.86, 1.0))
-	_refresh_first_session_diagnostics()
-	_update_progression_hint()
-
-func _on_build_menu_toggled(is_open: bool) -> void:
-	if GameManager.current_state == GameManager.GameState.PAUSED:
-		if is_open:
-			hud.close_build_menu()
-		else:
-			_build_menu.close_menu()
-			_cancel_placement()
-		_sync_hud_modal_state()
-		_update_progression_hint()
-		return
-	if is_open:
-		# Reopening Build while a ghost is active is an explicit mode switch:
-		# cancel the ghost first so the freshly opened menu is fully interactive.
-		if _placement_active:
-			_cancel_placement()
-		_release_non_builder_selection()
-		_build_menu.open_menu()
-	else:
-		_build_menu.close_menu()
-		_cancel_placement()
-	_sync_hud_modal_state()
-	_update_progression_hint()
-
-
-## Build opened over a building (or other non-worker) selection: drop it, so
-## the nearest free worker builds, as the Economy sheet's Build tile does.
-func _release_non_builder_selection() -> void:
-	var sm: Node = game_map.selection_mgr if is_instance_valid(game_map) else null
-	if not is_instance_valid(sm) or (sm.selected as Array).is_empty():
-		return
-	for entry: Variant in sm.selected:
-		if is_instance_valid(entry) and entry is Villager and (entry as Villager).player_owner == 0:
-			return
-	sm.deselect_all()
-
-
-func _on_build_menu_close_requested() -> void:
-	if hud.is_build_menu_open():
-		hud.close_build_menu()
-	else:
-		_build_menu.close_menu()
-		_sync_hud_modal_state()
-	_update_progression_hint()
-
-
-func _on_building_selected_for_placement(building_type: int, anchor: Node2D = null) -> void:
-	if is_instance_valid(game_map.selection_mgr) and game_map.selection_mgr.has_method("cancel_building_rally"):
-		game_map.selection_mgr.cancel_building_rally()
-	_placement_active = true
-	_placement_type = building_type
-	_last_invalid_placement_reason = ""
-	_building_placement.start_placement(building_type, 0)
-	# The build grid is modal and covers most of a phone viewport.  Move to a
-	# world-placement UI state without taking the normal close path, which would
-	# immediately cancel the placement we just started.
-	_build_menu.close_for_world_placement()
-	hud.dismiss_build_menu_for_placement()
-	hud.set_placement_input_mode(_building_placement.uses_touch_input())
-	hud.set_placement_mode(true, BuildingData.get_building_name(building_type))
-	_sync_hud_modal_state()
-	# L2: the ghost opens on a good spot, so the common case is one more tap.
-	_snap_placement_to_best_spot(building_type, anchor)
-	_refresh_placement_budget()
-	_on_placement_preview_changed(_building_placement.can_confirm_preview(), _building_placement.get_preview_hint())
-	if _guided_opening_active and _guided_stage == GuidedOpeningStage.BUILD_HOUSE and building_type == BuildingData.BuildingType.HOUSE:
-		_show_guided_toast("Tap Build to place it · drag to move")
-	_refresh_first_session_diagnostics()
-	_update_progression_hint()
-
-
-func _on_quick_build_requested(building_type: int) -> void:
-	if GameManager.current_state != GameManager.GameState.PLAYING or _placement_active:
-		return
-	if not ResourceManager.can_afford(0, BuildingData.get_building_cost(building_type, 0)):
-		return
-	_on_building_selected_for_placement(building_type)
-
-
-func _on_cancel_placement() -> void:
-	_cancel_placement()
-
-
-func _on_find_placement_space() -> void:
-	if not _placement_active or _building_placement == null or hud == null:
-		return
-	if GameManager.current_state != GameManager.GameState.PLAYING or get_tree().paused:
-		return
-	if not _building_placement.find_visible_space(hud.get_placement_search_safe_rect(), hud.get_world_occlusion_rects()):
-		# H: nothing fits on screen; look beside your own buildings and show it.
-		var economy: TouchEconomy = TouchEconomy.of(self)
-		var site: Variant = economy.find_site(_placement_type, 0) if economy != null else null
-		if site == null:
-			# K: a crowded base can defeat the tidy search; walk out from the
-			# Town Center before saying there is no room.
-			site = _building_placement.find_owned_space()
-		var no_space: String = "No open ground for a %s nearby · pan or scout" % BuildingData.get_building_name(_placement_type)
-		if site == null:
-			hud.show_notification(no_space, Color(1.0, 0.75, 0.3))
-			return
-		# K: the found spot is shown through the same check Place uses and held
-		# as an assisted preview (it used to be a plain pointer preview, so a
-		# mouse heading for Place dragged it onto whatever lay underneath).
-		if not _building_placement.show_found_space(site as Vector2i):
-			hud.show_notification(no_space, Color(1.0, 0.75, 0.3))
-			return
-		game_map.note_camera_interaction()
-		game_map.camera.position = game_map.tile_to_world(site as Vector2i)
-		game_map._clamp_camera()
-		# L2: centre the whole ghost (and so its Build button) in the free band.
-		game_map.camera.force_update_scroll()
-		_frame_placement_ghost()
-
-
-func _on_confirm_placement() -> void:
-	if _placement_active and _building_placement != null:
-		_building_placement.confirm_preview()
-
-
-## L2: put a freshly picked ghost where the player most likely wants it:
-## beside `anchor` (the "+1" foundation), at the resource or food drop-off the
-## camera is looking at for Camps and Farms, else the nearest clear spot in
-## view; failing that, beside your own buildings (the camera follows).
-func _snap_placement_to_best_spot(building_type: int, anchor: Node2D = null) -> void:
-	if not _placement_active or _building_placement == null or hud == null:
-		return
-	# A next-patch hint already chose the resource. Search from that spot
-	# using current vision. Never switch to another visible resource or pan
-	# back to town when the remembered patch is still under fog.
-	if building_type == BuildingData.BuildingType.RESOURCE_CAMP and is_instance_valid(anchor) and anchor is ResourceNode:
-		var reach: float = EconomyHints.CAMP_NEAR_TILES * float(MapData.TILE_WIDTH)
-		_building_placement.update_preview_at_world(anchor.global_position)
-		if _building_placement.find_visible_space(hud.get_placement_search_safe_rect(), hud.get_world_occlusion_rects()) \
-				and anchor.global_position.distance_to(_building_placement.ghost_position) > reach:
-			_building_placement.update_preview_at_world(anchor.global_position)
-		return
-	var economy: TouchEconomy = TouchEconomy.of(self)
-	var anchors: Array = []
-	if is_instance_valid(anchor):
-		anchors.append(anchor)
-	else:
-		anchors = _placement_resource_anchors(building_type)
-	if economy != null and not anchors.is_empty():
-		var site: Variant = economy.find_site(building_type, 0, anchors)
-		if site != null and _building_placement.show_found_space(site as Vector2i):
-			_frame_placement_ghost()
-			return
-	if _building_placement.find_visible_space(hud.get_placement_search_safe_rect(), hud.get_world_occlusion_rects()):
-		return
-	_on_find_placement_space()
-
-
-## Keeps a ghost that was found off to one side fully in view.
-func _frame_placement_ghost() -> void:
-	var ghost_rect: Rect2 = _building_placement.get_ghost_screen_rect()
-	# Below the top bar and above the bottom placement band.
-	var safe: Rect2 = hud.get_placement_search_safe_rect().intersection(hud.get_hold_safe_rect())
-	if not ghost_rect.has_area() or safe.grow(-6.0).encloses(ghost_rect):
-		return
-	var offset_screen: Vector2 = ghost_rect.get_center() - safe.get_center()
-	if ghost_rect.size.y > safe.size.y - 8.0:
-		# Too tall to frame whole (zoomed right in): keep the ground it takes
-		# and the Build button under it in view; the roof may be cut.
-		offset_screen.y = ghost_rect.end.y - (safe.end.y - 64.0)
-	game_map.note_camera_interaction()
-	game_map.camera.position += offset_screen / game_map.camera.zoom
-	game_map._clamp_camera()
-
-
-## What a Camp or Farm belongs next to, judged from what the camera shows:
-## a Farm rings the food drop-off nearest the view; a Camp goes by the wood
-## or gold you are looking at (preferring one no drop-off serves yet). Only
-## things on screen count, so picking a building never yanks the camera.
-func _placement_resource_anchors(building_type: int) -> Array:
-	var anchors: Array = []
-	var view: Rect2 = hud.get_placement_search_safe_rect()
-	var canvas: Transform2D = _building_placement.get_canvas_transform()
-	var view_center: Vector2 = canvas.affine_inverse() * view.get_center()
-	var reach: Rect2 = view.grow(view.size.x * 0.15)
-	if building_type == BuildingData.BuildingType.FARM:
-		var drop_offs: Array = []
-		for node: Variant in _player_buildings[0]:
-			if is_instance_valid(node) and node is BuildingBase and (node as BuildingBase).state == BuildingBase.State.ACTIVE \
-					and BuildingData.is_drop_off_for((node as BuildingBase).building_type, "food") \
-					and reach.has_point(canvas * (node as Node2D).global_position):
-				drop_offs.append(node)
-		drop_offs.sort_custom(func(a: Node2D, b: Node2D) -> bool:
-			return a.global_position.distance_squared_to(view_center) < b.global_position.distance_squared_to(view_center))
-		anchors = drop_offs.slice(0, 2)
-	elif building_type == BuildingData.BuildingType.RESOURCE_CAMP:
-		var best: Node2D = null
-		var best_score: float = INF
-		for resource_type: String in ["wood", "gold"]:
-			var node: Node2D = game_map.get_nearest_resource_node(resource_type, view_center, 0)
-			if node == null or not reach.has_point(canvas * node.global_position):
-				continue
-			var score: float = node.global_position.distance_to(view_center)
-			# A resource already beside a drop-off needs no new Camp.
-			if _nearest_drop_off_distance(node.global_position, resource_type) < 5.0 * float(MapData.TILE_WIDTH):
-				score += 4000.0
-			if score < best_score:
-				best_score = score
-				best = node
-		if best != null:
-			anchors.append(best)
-	else:
-		# Houses beside Houses, Barracks beside Barracks: a tidy town, as long
-		# as one of them is in view.
-		for node: Variant in _player_buildings[0]:
-			if is_instance_valid(node) and node is BuildingBase and (node as BuildingBase).building_type == building_type \
-					and (node as BuildingBase).state != BuildingBase.State.DESTROYED and view.has_point(canvas * (node as Node2D).global_position):
-				anchors.append(node)
-		anchors.sort_custom(func(a: Node2D, b: Node2D) -> bool:
-			return a.global_position.distance_squared_to(view_center) < b.global_position.distance_squared_to(view_center))
-		anchors = anchors.slice(0, 3)
-	return anchors
-
-
-func _nearest_drop_off_distance(world: Vector2, resource_type: String) -> float:
-	var best: float = INF
-	for node: Variant in _player_buildings[0]:
-		if is_instance_valid(node) and node is BuildingBase and (node as BuildingBase).state != BuildingBase.State.DESTROYED \
-				and BuildingData.is_drop_off_for((node as BuildingBase).building_type, resource_type):
-			best = minf(best, (node as Node2D).global_position.distance_to(world))
-	return best
-
-
-## "+1 House" on a just-placed foundation: the next ghost opens beside it.
-func _on_placement_repeat_requested(building_type: int, anchor: Node2D) -> void:
-	if GameManager.current_state != GameManager.GameState.PLAYING or _placement_active:
-		return
-	if not ResourceManager.can_afford(0, BuildingData.get_building_cost(building_type, 0)):
-		hud.show_notification("Need %s" % _format_missing_resources(ResourceManager.get_missing_resources(0, BuildingData.get_building_cost(building_type, 0))), Color(1.0, 0.45, 0.35))
-		return
-	_on_building_selected_for_placement(building_type, anchor)
-
-
-func _refresh_placement_budget() -> void:
-	if not _placement_active or not _building_placement.active:
-		return
-	var cost := BuildingData.get_building_cost(_placement_type, 0)
-	var missing := ResourceManager.get_missing_resources(0, cost)
-	_building_placement.set_budget_shortfall("" if missing.is_empty() else "Need " + _format_missing_resources(missing))
-
-
-func _on_placement_preview_changed(valid: bool, reason: String) -> void:
-	if hud != null:
-		hud.update_placement_preview(valid, reason)
-
-
-func _on_placement_input_mode_changed(uses_touch: bool) -> void:
-	# Finish routing the current event before exposing a newly visible Place
-	# button. A first touch cannot confirm an action invisible at touch-down.
-	if hud != null:
-		hud.call_deferred("set_placement_input_mode", uses_touch)
-	call_deferred("_update_progression_hint")
-
-
-func _house_placement_instruction() -> String:
-	if _building_placement != null and _building_placement.uses_touch_input():
-		return "2 / 4 · Drag the House to move it. Tap Build to place it."
-	return "2 / 4 · Click clear ground to place your House."
-
-
-func _cancel_placement() -> void:
-	_placement_active = false
-	_placement_type = -1
-	_last_invalid_placement_reason = ""
-	if _building_placement.active:
-		_building_placement.cancel_placement()
-	if _build_menu:
-		_build_menu.set_placement_mode(false)
-	hud.set_placement_mode(false)
-	_refresh_first_session_diagnostics()
-	_update_progression_hint()
-
-
-func _sync_hud_modal_state() -> void:
-	if hud == null:
-		return
-	if GameManager.current_state == GameManager.GameState.PAUSED:
-		hud.set_ui_modal_state(hud.UIModalState.PAUSE_MENU)
-	elif hud.is_build_menu_open():
-		game_map.cancel_camera_touch_gesture()
-		if game_map.selection_mgr != null:
-			game_map.selection_mgr.cancel_touch_gesture()
-		hud.set_ui_modal_state(hud.UIModalState.BUILD_MENU)
-	else:
-		hud.set_ui_modal_state(hud.UIModalState.NONE)
-
-
-func _on_placement_invalid(reason: String) -> void:
-	_last_invalid_placement_reason = reason
-	_invalid_placement_count += 1
-	var message: String = "Cannot place here: %s." % reason
-	if _guided_opening_active and _guided_stage == GuidedOpeningStage.BUILD_HOUSE:
-		message += " Try open ground near your Town Center, or choose Cancel."
-	elif _placement_active:
-		message += " Try open ground, or choose Cancel."
-	_last_placement_feedback = message
-	hud.show_notification(message, Color(1.0, 0.45, 0.35))
-	_refresh_first_session_diagnostics()
-	_update_progression_hint()
-
-
-func _on_age_up_requested() -> void:
-	# Round 2 B: the age-up is a timed research in a Town Center. A second tap
-	# while it runs jumps to that Town Center (cancel there, with full refund).
-	var running: Dictionary = GameManager.get_age_up_state(0)
-	if not running.is_empty():
-		_focus_age_up_town_center(running.get("building") as Node2D)
-		return
-	if NetworkSession.is_client():
-		NetworkSession.send_command("age")
-		return
-	if GameManager.current_state != GameManager.GameState.PLAYING:
-		return
-	var age: int = GameManager.get_player_age(0)
-	var cost: Dictionary = GameManager.get_age_up_cost(0, age + 1)
-	if cost.is_empty():
-		return
-
-	if GameManager.try_start_age_up(0):
-		hud.show_notification("Advancing to %s… %d s" % [GameManager.get_age_name(age + 1), ceili(TechData.get_research_time(TechData.age_research_id(age + 1)))], Color(1.0, 0.85, 0.2), 3.0)
-	else:
-		var reason: String = GameManager.get_age_up_failure_reason(0)
-		var copy: String = GameManager.describe_age_up_failure(0)
-		if reason == "unaffordable":
-			var missing: Dictionary = ResourceManager.get_missing_resources(0, cost)
-			copy = _age_up_shortfall_copy(missing)
-		elif reason == "building_busy":
-			copy = "Town Center is researching. Wait or cancel it first."
-		elif reason == "needs_building":
-			copy += " to advance."
-		hud.show_notification(copy, Color(1.0, 0.5, 0.35))
-	hud.refresh_age_display()
-	_update_progression_hint()
-
-
-## "Need +150 food to age up.": only the resources actually short are named.
-static func _age_up_shortfall_copy(missing: Dictionary) -> String:
-	var parts: Array[String] = []
-	for resource: String in ["food", "wood", "gold", "stone"]:
-		var amount: int = int(missing.get(resource, 0))
-		if amount > 0:
-			parts.append("+%d %s" % [amount, resource])
-	if parts.is_empty():
-		return "Not enough resources to age up."
-	return "Need %s to age up." % " and ".join(parts)
-
-
-func _focus_age_up_town_center(town_center: Node2D) -> void:
-	if not is_instance_valid(town_center):
-		return
-	game_map.note_camera_interaction()
-	game_map.selection_mgr.select_single(town_center)
-	game_map.camera.position = _get_initial_camera_focus(town_center.global_position)
-	game_map._clamp_camera()
 
 
 func _announce_age_reached(player_id: int, new_age: int) -> void:
 	## Fired from age_advanced (authority) when a timed age-up completes.
 	var age_name: String = GameManager.get_age_name(new_age)
 	if player_id != 0:
-		hud.show_notification("Enemy reached the %s!" % age_name, Color(1.0, 0.4, 0.2))
+		if new_age != TechData.PLAN_AGE:  # There his plan is the news.
+			hud.show_notification("Enemy reached %s!" % age_name, Color(1.0, 0.4, 0.2))
 		return
-	_update_population_display()
 	if new_age == GameManager.MAX_AGE:
 		var final_age_copy: String = "%s is the final age. Siege breaks bases. Guard Sacred with a fighter to win." if GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD else "%s is the final age. Siege breaks bases. Holding Sacred wins."
 		hud.show_hint(final_age_copy % age_name, Color(1.0, 0.85, 0.2), 8.0)
-	if new_age >= 2 and not _milestone_first_age_up:
-		_milestone_first_age_up = true
-		# The age ceremony banner already marks this moment; a milestone toast
-		# would only repeat it.
-		if hud.get_node_or_null(ResearchEffects.AGE_CEREMONY_SCRIPT.NODE_NAME) == null and not hud.is_guidance_on_screen():
-			hud.show_hint("Milestone: First Age Up reached.", Color(1.0, 0.9, 0.45))
-	_update_progression_hint()
 
 
 # =========================================================================
@@ -3889,62 +2449,7 @@ func _announce_age_reached(player_id: int, new_age: int) -> void:
 # =========================================================================
 
 func _on_placement_confirmed(building_type: int, world_pos: Vector2) -> void:
-	if NetworkSession.is_client():
-		_send_network_selection("place", {"type": building_type, "position": [world_pos.x, world_pos.y]})
-		# Dispatch ends the local preview. Only the server can approve the order.
-		_building_placement.finish_confirmation(false)
-		_cancel_placement()
-		return
-	var tile_pos: Vector2i = game_map.world_to_tile(world_pos)
-	var cost: Dictionary = BuildingData.get_building_cost(building_type, 0)
-	# The preview owns the first confirmation check, but fog/occupancy can change
-	# before this synchronous gameplay transaction begins. Revalidate against the
-	# authoritative map immediately before spending or spawning.
-	if not _building_placement.revalidate_confirmation(building_type, world_pos, 0):
-		var invalid_reason: String = _building_placement.get_invalid_reason()
-		_cancel_placement()
-		_on_placement_invalid(invalid_reason)
-		return
-	if not ResourceManager.try_spend(0, cost):
-		var missing: Dictionary = ResourceManager.get_missing_resources(0, cost)
-		_last_placement_feedback = "Need %s to place %s." % [_format_missing_resources(missing), BuildingData.get_building_name(building_type)]
-		if _placement_active:
-			_refresh_placement_budget()
-			_building_placement.explain_invalid_preview()
-		else:
-			hud.show_notification(_last_placement_feedback, Color(1.0, 0.4, 0.3))
-		_refresh_first_session_diagnostics()
-		return
-
-	var building := _spawn_building(building_type, 0, tile_pos)
-	building.start_construction()
-	hud.set_last_built_type(building_type)
-	_last_placement_feedback = ""
-	if building_type == BuildingData.BuildingType.HOUSE:
-		_opening_house_complete = true
-	_last_invalid_placement_reason = ""
-	_refresh_guided_opening_stage()
-
-	var economy: TouchEconomy = TouchEconomy.of(self)
-	if _send_villager_to_build(building):
-		# L2: the same few seconds of "tap to undo" as the one-tap offers.
-		if economy != null:
-			economy.offer_placement_undo(building, tile_pos, cost)
-		else:
-			hud.show_notification("Placed: %s" % BuildingData.get_building_name(building_type), Color(0.48, 0.86, 0.52))
-	else:
-		var command_action: String = "tap" if _building_placement.uses_touch_input() else "right-click"
-		_last_placement_feedback = "Placed %s. Select a free villager, then %s the foundation to build it." % [BuildingData.get_building_name(building_type), command_action]
-		hud.show_notification(_last_placement_feedback, Color(1.0, 0.75, 0.3))
-	var keep_placing: bool = _building_placement.consume_keep_placing() and not _building_placement.uses_touch_input()
-	_building_placement.finish_confirmation()
-	_cancel_placement()
-	if keep_placing and ResourceManager.can_afford(0, BuildingData.get_building_cost(building_type, 0)):
-		# Shift+click (desktop): the same building stays in hand.
-		_on_building_selected_for_placement(building_type, building)
-	else:
-		hud.offer_placement_repeat(building_type, building)
-	_update_progression_hint()
+	TouchEconomy.of(self).place_at(building_type, game_map.world_to_tile(world_pos))
 
 
 func _send_villager_to_build(building: BuildingBase) -> bool:
@@ -4004,14 +2509,6 @@ func _send_villager_to_build(building: BuildingBase) -> bool:
 	return false
 
 
-func _note_player_orders(owner: int, units: Array) -> void:
-	if owner != 0 or game_map == null:
-		return
-	var overlay: Node = game_map.get_node_or_null("CommandPaths")
-	if overlay != null and overlay.has_method("note_ordered"):
-		overlay.call("note_ordered", units)
-
-
 func _screen_to_world(screen_pos: Vector2) -> Vector2:
 	var canvas_transform: Transform2D = get_viewport().get_canvas_transform()
 	return canvas_transform.affine_inverse() * screen_pos
@@ -4050,6 +2547,7 @@ var _seat_ai: Dictionary = {}
 
 func attach_seat_ai(controller: AIController) -> void:
 	_seat_ai[controller.player_id] = controller
+	UnitBattleSense.computer_seats.append(controller.player_id)
 	controller.ai_wants_to_build.connect(_on_ai_wants_to_build.bind(controller))
 	controller.ai_wants_to_train.connect(_on_ai_wants_to_train)
 	controller.ai_wants_to_age_up.connect(_on_ai_wants_to_age_up.bind(controller))
@@ -4357,7 +2855,7 @@ func _on_ai_wants_to_age_up(controller: AIController = null) -> void:
 	if cost.is_empty():
 		return
 	# Timed since Round 2 B; `_announce_age_reached` reports the completion.
-	GameManager.try_start_age_up(ai_player)
+	GameManager.try_start_age_up(ai_player, PLAN_HABITS.choice(controller if is_instance_valid(controller) else ai_controller))
 
 
 func _on_ai_attack_launched(_units: Array, _target_pos: Vector2) -> void:
@@ -4373,51 +2871,7 @@ func _on_ai_attack_launched(_units: Array, _target_pos: Vector2) -> void:
 # =========================================================================
 
 var _minimap_timer: float = 0.0
-var _selection_refresh_timer: float = 0.0
-
-func _update_timed_hints(delta: float) -> void:
-	if _hints_shown >= HINTS.size():
-		return
-	# Feel pass: a player who turned the guide off has asked for quiet.
-	if _guidance_dismissed_in_match or not GameManager.guided_opening_enabled:
-		return
-	_hint_timer += delta
-	while _hints_shown < HINTS.size() and _hint_timer >= HINTS[_hints_shown]["time"]:
-		var hint: Dictionary = HINTS[_hints_shown]
-		if _is_timed_hint_relevant(hint):
-			# Contextual tips wait behind the guided step and any live message.
-			hud.show_hint(_timed_hint_text(hint), hint["color"])
-		_hints_shown += 1
-
-
-func _timed_hint_text(hint: Dictionary) -> String:
-	if str(hint.get("context", "")) == "sacred" and GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD:
-		return "Destroy the enemy Town Center to win. Late on, a fighter held in the Sacred ring can also win."
-	return str(hint.get("text", ""))
-
-
-func _is_timed_hint_relevant(hint: Dictionary) -> bool:
-	match str(hint.get("context", "")):
-		"scout":
-			if _opening_scout_queued or _has_queued_unit(BuildingData.BuildingType.TOWN_CENTER, UnitData.UnitType.SCOUT):
-				return false
-			for unit: UnitBase in _player_units[0]:
-				if is_instance_valid(unit) and unit.current_state != UnitBase.State.DEAD and unit.unit_type == UnitData.UnitType.SCOUT:
-					return false
-		"sheep":
-			# Only while there are sheep left to find.
-			if game_map == null or not game_map.has_method("get_wildlife_nodes"):
-				return false
-			for sheep: Variant in game_map.get_wildlife_nodes("sheep"):
-				if is_instance_valid(sheep) and int(sheep.get("owner_id")) < 0:
-					return true
-			return false
-		"research":
-			return (GameManager.researched_upgrades.get(0, []) as Array).is_empty()
-		"bell":
-			return GameManager.get_age_up_town_center(0) != null
-	return true
-
+var _worker_undo_timer: float = 0.0
 
 func _process(delta: float) -> void:
 	if GameManager.current_state != GameManager.GameState.PLAYING:
@@ -4438,6 +2892,8 @@ func _process(delta: float) -> void:
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	if not NetworkSession.is_client():
 		_advance_production_queues(delta)
+		hire.advance(delta)
+		new_soldiers.advance()
 		_process_ai_construction_recovery(delta)
 	if PerfProbe.on: _pp = PerfProbe.add(&"main.production", _pp)
 	# F3: sight follows the units' fixed simulation step (they move only when
@@ -4451,23 +2907,12 @@ func _process(delta: float) -> void:
 		if PerfProbe.on: _pp = PerfProbe.add(&"main.fog_sources", _pp)
 		_update_fog_entity_visibility()
 		if PerfProbe.on: _pp = PerfProbe.add(&"main.fog_entities", _pp)
-	# Main refreshes fog before the child SelectionManager processes. Prune now
-	# so the later HUD refresh cannot read a just-hidden enemy or resource.
-	game_map.selection_mgr.call("_prune_stale_selection")
-	if PerfProbe.on: _pp = PerfProbe.add(&"main.prune_selection", _pp)
-	# Tick under-attack cooldown
-	if _under_attack_cooldown > 0.0:
-		_under_attack_cooldown -= delta
-	_update_timed_hints(delta)
-	# Update minimap, idle count, and score once per second
+	# Once per second
 	_minimap_timer += delta
 	if _minimap_timer >= 1.0:
 		_minimap_timer = 0.0
 		_update_minimap()
-		_refresh_match_learning()
-		_update_idle_villager_count()
-		hud.update_score(_calculate_score(0), _calculate_score(1))
-		_update_progression_hint()
+		_match_learning.observe_site(_player_units[0], game_map.sacred_site)
 		if not OS.has_feature("production") and not NetworkSession.server_mode:
 			_refresh_first_session_diagnostics()
 	if PerfProbe.on: _pp = PerfProbe.add(&"main.second_tick", _pp)
@@ -4478,14 +2923,11 @@ func _process(delta: float) -> void:
 		if _balance_snapshot_timer >= BALANCE_SNAPSHOT_INTERVAL:
 			_balance_snapshot_timer = 0.0
 			_update_balance_snapshot()
-	# Refresh selection display every 0.5s to keep gather progress / queue current
-	_selection_refresh_timer += delta
-	if _selection_refresh_timer >= 0.5:
-		_selection_refresh_timer = 0.0
+	_worker_undo_timer += delta
+	if _worker_undo_timer >= 0.5:
+		_worker_undo_timer = 0.0
 		_refresh_worker_undo_hud()
-		if not game_map.selection_mgr.selected.is_empty():
-			_on_selection_changed(game_map.selection_mgr.selected)
-	if PerfProbe.on: PerfProbe.add(&"main.selection_refresh", _pp)
+	if PerfProbe.on: PerfProbe.add(&"main.worker_undo", _pp)
 
 
 func _advance_production_queues(delta: float) -> void:
@@ -4497,14 +2939,9 @@ func _advance_production_queues(delta: float) -> void:
 				continue
 			if building.state != BuildingBase.State.ACTIVE:
 				continue
-			# Round 2 B: one research slot per building; its unit queue waits.
-			# Feel pass: an age advance is the exception, so a Town Center keeps
-			# training Villagers while its kingdom moves up an age.
+			# One research slot per building, beside its unit queue.
 			if building.is_researching():
-				var aging: bool = TechData.is_age_research(building.research_id)
 				building.advance_research(delta)
-				if not aging:
-					continue
 			var pq: ProductionQueue = building.get_production_queue() as ProductionQueue
 			if pq == null:
 				pq = building.get_node_or_null("ProductionQueue") as ProductionQueue
@@ -4519,8 +2956,6 @@ func _advance_production_queues(delta: float) -> void:
 			pq.current_progress += delta
 			_production_tick_counter += 1
 			_production_latest_progress = pq.current_progress
-			var progress_ratio: float = pq.current_progress / pq.current_train_time if pq.current_train_time > 0.0 else 1.0
-			pq.unit_training_progress.emit(pq.queue[0], clampf(progress_ratio, 0.0, 1.0))
 			if pq.current_progress >= pq.current_train_time:
 				pq._complete_current_unit()
 
@@ -4604,193 +3039,17 @@ func _house_under_construction(owner: int) -> bool:
 
 
 func _update_minimap() -> void:
-	if game_map.map_generator == null:
+	if game_map.map_generator == null or NetworkSession.server_mode:
 		return
-	# Calculate camera viewport rect in world space
-	var cam_pos: Vector2 = game_map.camera.position
-	var viewport_size: Vector2 = get_viewport().get_visible_rect().size / game_map.camera.zoom
-	var cam_rect := Rect2(cam_pos - viewport_size * 0.5, viewport_size)
 	var minimap_grid: Array = game_map.map_generator.grid
 	if game_map.has_method("get_minimap_grid_for_player"):
 		minimap_grid = game_map.call("get_minimap_grid_for_player", 0) as Array
-	hud.update_minimap(minimap_grid, _player_units[0], _player_units[1], _player_buildings[0], _player_buildings[1], cam_rect, game_map.fog_of_war, game_map.shrines)
+	hud.update_minimap(minimap_grid, _player_units[0], _player_units[1], _player_buildings[0], _player_buildings[1], game_map.fog_of_war, game_map.shrines)
 
 
 # =========================================================================
 #  HUD HELPERS
 # =========================================================================
-
-func _on_resource_changed(player_id: int, _resource_type: String, _new_amount: int) -> void:
-	if player_id == 0:
-		_refresh_hud_resources(player_id)
-		# Paying for this very preview also publishes a bank change.
-		if _placement_active and not _building_placement.confirmation_pending:
-			_refresh_placement_budget()
-
-
-func _refresh_hud_resources(player_id: int) -> void:
-	var resources: Dictionary = ResourceManager.get_all_resources(player_id)
-	# The HUD listens to the same signal; skip the second identical refresh.
-	if resources != hud._resource_values:
-		hud._update_resource_display(resources)
-	if _build_menu:
-		_build_menu.update_resources(resources)
-
-
-func _update_population_display() -> void:
-	if not GameManager.players.has(0):
-		return
-	var pop: int = GameManager.get_committed_population(0)
-	var cap: int = GameManager.players[0].get("population_cap", 5)
-	hud.update_population(pop, cap)
-	if is_instance_valid(_build_menu):
-		_build_menu.refresh_housing_capacity()
-
-
-func _count_player_buildings_of_type(player_id: int, building_type: int) -> int:
-	var count: int = 0
-	for building in _player_buildings[player_id]:
-		if not is_instance_valid(building):
-			continue
-		if building.state == BuildingBase.State.DESTROYED:
-			continue
-		if building.building_type == building_type:
-			count += 1
-	return count
-
-
-func _has_player_building_of_types(player_id: int, building_types: Array[int]) -> bool:
-	for building in _player_buildings[player_id]:
-		if not is_instance_valid(building):
-			continue
-		if building.state == BuildingBase.State.DESTROYED:
-			continue
-		if building.building_type in building_types:
-			return true
-	return false
-
-
-func _update_progression_hint() -> void:
-	if hud == null:
-		return
-	if GameManager.current_state != GameManager.GameState.PLAYING:
-		_clear_guidance_state()
-		return
-	_refresh_guided_opening_stage()
-
-	var has_tc_selected: bool = false
-	var has_villager_selected: bool = false
-	var has_selected_military: bool = false
-	var has_selected_scout: bool = false
-	var selected: Array = game_map.selection_mgr.selected
-	if selected.size() == 1 and selected[0] is BuildingBase:
-		var selected_building: BuildingBase = selected[0] as BuildingBase
-		has_tc_selected = selected_building.player_owner == 0 and selected_building.building_type == BuildingData.BuildingType.TOWN_CENTER
-	for node in selected:
-		if not is_instance_valid(node):
-			continue
-		if node is Villager and node.player_owner == 0:
-			has_villager_selected = true
-		elif node is UnitBase and node.player_owner == 0 and node.unit_type != UnitData.UnitType.VILLAGER:
-			has_selected_military = true
-			if node.unit_type == UnitData.UnitType.SCOUT:
-				has_selected_scout = true
-
-	if _guided_opening_active:
-		match _guided_stage:
-			GuidedOpeningStage.GATHER_FOOD:
-				if _build_menu and _build_menu.has_method("set_recommended_building"):
-					_build_menu.call("set_recommended_building", -1)
-				if has_tc_selected:
-					_apply_primary_guidance(
-						"1 / 4 · Recruit a Villager. Your workers already tend the sheep.",
-						"train_unit",
-						UnitData.UnitType.VILLAGER
-					)
-				elif has_villager_selected:
-					_apply_primary_guidance(
-						"1 / 4 · Workers gather on their own. Recruit more at the Town Center.",
-						"",
-						UnitData.UnitType.VILLAGER
-					)
-				else:
-					_apply_primary_guidance(
-						"1 / 4 · Tap the Town Center, then Villager.",
-						"",
-						UnitData.UnitType.VILLAGER
-					)
-				return
-			GuidedOpeningStage.BUILD_HOUSE:
-				if _build_menu and _build_menu.has_method("set_recommended_building"):
-					_build_menu.call("set_recommended_building", BuildingData.BuildingType.HOUSE)
-				if _placement_active and _placement_type == BuildingData.BuildingType.HOUSE and _building_placement != null and bool(_building_placement.get("is_valid_placement")):
-					_last_invalid_placement_reason = ""
-				if _placement_active and _placement_type == BuildingData.BuildingType.HOUSE:
-					if _last_invalid_placement_reason != "":
-						_apply_primary_guidance(
-							"2 / 4 · Move the House onto clear ground.",
-							"placement_cancel",
-							-1,
-							BuildingData.BuildingType.HOUSE,
-							true
-						)
-					else:
-						_apply_primary_guidance(
-							_house_placement_instruction(),
-							"",
-							-1,
-							BuildingData.BuildingType.HOUSE
-						)
-				elif hud.is_build_menu_open():
-					_apply_primary_guidance("2 / 4 · Choose the House in Economy.", "", -1, BuildingData.BuildingType.HOUSE)
-				else:
-					_apply_primary_guidance("2 / 4 · Build a House for room to grow.", "build_button", -1, BuildingData.BuildingType.HOUSE)
-				return
-			GuidedOpeningStage.TRAIN_SCOUT:
-				if _build_menu and _build_menu.has_method("set_recommended_building"):
-					_build_menu.call("set_recommended_building", -1)
-				if has_tc_selected:
-					_apply_primary_guidance(
-						"3 / 4 · Recruit a Scout to explore.",
-						"train_unit",
-						UnitData.UnitType.SCOUT
-					)
-				else:
-					_apply_primary_guidance(
-						"3 / 4 · Tap Base, then recruit a Scout.",
-						"",
-						UnitData.UnitType.SCOUT
-					)
-				return
-			GuidedOpeningStage.MOVE_MILITARY:
-				if _build_menu and _build_menu.has_method("set_recommended_building"):
-					_build_menu.call("set_recommended_building", -1)
-				if has_selected_scout:
-					_apply_primary_guidance("4 / 4 · Tap open ground to explore. Scouts claim sheep.", "", -1)
-				elif has_selected_military:
-					_apply_primary_guidance("4 / 4 · Tap open ground to send your troops.", "", -1)
-				elif _has_living_scout(0):
-					_apply_primary_guidance("3 / 4 · Tap your Scout on horseback.", "", -1)
-				else:
-					_apply_primary_guidance("3 / 4 · Your Scout is training…", "", -1)
-				return
-			GuidedOpeningStage.FREE_PLAY:
-				pass
-
-	if _match_learning.active:
-		var guidance: Dictionary = _refresh_match_learning()
-		_apply_primary_guidance(guidance["text"], guidance["focus"], guidance["unit_type"], guidance["building_type"], false)
-		if _build_menu and _build_menu.has_method("set_recommended_building"):
-			_build_menu.call("set_recommended_building", guidance["building_type"])
-		return
-	_clear_guidance_state()
-	if _build_menu and _build_menu.has_method("set_recommended_building"):
-		_build_menu.call("set_recommended_building", -1)
-
-	# Opening help ends with the optional tutorial. Persistent economy/age
-	# reminders used to cover the battle and repeat after every casualty.
-	# Training and construction already report actionable shortages locally.
-
 
 # =========================================================================
 #  GAME OVER
@@ -4813,11 +3072,6 @@ func _show_game_over() -> void:
 	if _game_over_shown:
 		return
 	_game_over_shown = true
-	if _placement_active:
-		_cancel_placement()
-	_match_learning.stop()
-	hud.set_match_learning_active(false)
-	_clear_guidance_state()
 	var winner_id: int = -1
 	for pid in GameManager.players:
 		if not GameManager.players[pid]["is_defeated"]:
@@ -4861,7 +3115,11 @@ func _show_game_over() -> void:
 		"player_civilization": GameManager.get_player_civilization(0),
 		"opponent_civilization": GameManager.get_player_civilization(1),
 		"facts": _match_story.summary(),
-		"rival": ai_controller._plan.rival_name().trim_prefix("The ") if is_instance_valid(ai_controller) and ai_controller._plan.is_active() else "AI",
+		"rival": named_rival() if named_rival() != "" else "Rival",
+		"plan": Plans.of(0).get("name", ""),
+		"ai_plan": Plans.of(1).get("name", ""),
+		"raids": raid_loot.earned[0].duplicate(),
+		"ai_raids": raid_loot.earned[1].duplicate(),
 	}
 	var rematch: Dictionary = _solo_rematch_settings()
 	if not rematch.is_empty():
@@ -4879,6 +3137,11 @@ func _show_game_over() -> void:
 	ending.play(self, _ending_scene(winner_id))
 
 
+## "Wolf" or "Mason", "" for a rival without a name of his own.
+func named_rival() -> String:
+	return ai_controller._plan.rival_name().trim_prefix("The ") if is_instance_valid(ai_controller) and ai_controller._plan.is_active() else ""
+
+
 func _show_result_card(stats: Dictionary, rematch: Dictionary, after_tap: bool = false) -> void:
 	var game_over: CanvasLayer = preload("res://scenes/ui/game_over_screen.tscn").instantiate()
 	add_child(game_over)
@@ -4890,7 +3153,9 @@ func _show_result_card(stats: Dictionary, rematch: Dictionary, after_tap: bool =
 		SOLO_RECORDS.mark_seen()
 		# Do not replace the scene until the releasing contact has unwound.
 		game_over.rematch_requested.connect(_start_solo_rematch.bind(game_over, rematch), CONNECT_DEFERRED)
-		game_over.harder_requested.connect(func() -> void: _start_solo_rematch(game_over, rematch, true), CONNECT_DEFERRED)
+		var harder: Dictionary = ai_controller._plan.harder_than(rematch)
+		game_over.harder_rival = ai_controller._plan.describe(harder)
+		game_over.harder_requested.connect(func() -> void: _start_solo_rematch(game_over, rematch, harder), CONNECT_DEFERRED)
 	game_over.opened_by_tap = after_tap
 	if bool(stats.is_victory):
 		game_over.show_victory(stats)
@@ -4913,6 +3178,10 @@ func _ending_scene(winner_id: int) -> Dictionary:
 		scene.fallen = _fallen_town_center if is_instance_valid(_fallen_town_center) else _match_story.find_town_center(loser_id)
 		scene.place = scene.fallen.global_position if scene.fallen != null else _match_story.town_center_places[loser_id]
 		scene.line = "The %s Town Center has fallen" % rival.trim_suffix("s") if victory else "Your Town Center has fallen"
+	elif _victory_reason.ends_with(" surrendered"):
+		# The white flag was accepted: his town falls all the same.
+		scene.fallen = _match_story.find_town_center(1 - winner_id)
+		scene.place = scene.fallen.global_position if scene.fallen != null else Vector2.INF
 	elif _victory_reason == "Surrender":
 		scene.line = "The %s surrendered" % rival if victory else "You surrendered"
 	return scene
@@ -4975,18 +3244,14 @@ func _solo_rematch_settings() -> Dictionary:
 	}
 
 
-func _start_solo_rematch(result: CanvasLayer, settings: Dictionary, harder: bool = false) -> void:
+func _start_solo_rematch(result: CanvasLayer, settings: Dictionary, next: Dictionary = {}) -> void:
 	if settings != _solo_rematch_settings() or SoloSave.has_save() or SoloSave.has_outdated_save():
 		result.rematch_unavailable()
 		return
-	if harder:
-		settings = settings.duplicate()
-		settings.selected_difficulty = mini(int(settings.selected_difficulty) + 1, 2)
-		settings.selected_map_seed = -1
 	var scene: PackedScene = load("res://scenes/main/main.tscn")
 	var fresh: Node = scene.instantiate() if scene != null else null
 	if fresh != null:
-		fresh._rematch_settings = settings
+		fresh._rematch_settings = settings if next.is_empty() else next
 		# Let the old HUD and audio director receive LOADING while still
 		# in the tree. The new map_ready starts both players from scratch.
 		GameManager.set_state(GameManager.GameState.LOADING)
@@ -5032,10 +3297,14 @@ func _dispatch_network_selection(operation: String, payload: Dictionary) -> bool
 
 
 func _dispatch_network_units(operation: String, payload: Dictionary, units: Array) -> bool:
-	payload["ids"] = NetworkSession.selection_ids(units)
-	# Keep dispatch unchanged. A packet with no surviving recipients cannot
-	# warrant a visual receipt even when the socket accepted it.
-	return NetworkSession.send_command(operation, payload) and not payload["ids"].is_empty()
+	# The authority refuses a packet with more ids than this, so a large army
+	# goes in several. Without a living recipient there is no visual receipt.
+	var ids: Array = NetworkSession.selection_ids(units)
+	var sent: bool = true
+	for first: int in range(0, maxi(1, ids.size()), SkirmishData.MAX_POPULATION):
+		payload["ids"] = ids.slice(first, first + SkirmishData.MAX_POPULATION)
+		sent = NetworkSession.send_command(operation, payload) and sent
+	return sent and not ids.is_empty()
 
 
 func _apply_network_worker_undo(status: Dictionary, result: Dictionary = {}) -> void:
@@ -5066,10 +3335,6 @@ func _on_worker_order_undo(record_id: int) -> void:
 		return
 	var result: Dictionary = _worker_order_undo.restore(0, record_id, game_map)
 	_refresh_worker_undo_hud()
-	if not game_map.selection_mgr.selected.is_empty() and game_map.selection_mgr.selected.front() is BuildingBase:
-		_on_selection_changed(game_map.selection_mgr.selected)
-	else:
-		_refresh_unit_command_hud()
 	hud.show_notification(_worker_undo_result_message(result))
 
 

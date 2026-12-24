@@ -1,7 +1,7 @@
 extends SceneTree
 ## Standard's Sacred clock opens at SkirmishData.SACRED_VICTORY_WAKE_SECONDS:
 ## an earlier hold pays gold but cannot advance a victory. Round 2 E2: an open
-## clock drains while unguarded or contested and resets when the site is lost.
+## clock drains while unguarded, stops while contested and resets when the site is lost.
 ## Control race keeps its immediate clock and pauses when contested.
 
 var _failures: Array[String] = []
@@ -45,13 +45,13 @@ func _run() -> void:
 	var unguarded: Dictionary = site.call("get_status")
 	_expect(str(unguarded.get("phase")) == "unguarded" and bool(unguarded.get("draining")), "status reports the drain: %s" % str(unguarded))
 
-	# Contested (both sides inside): drains too.
+	# Contested (both sides inside): stops.
 	site.set("victory_timer", 10.0)
 	site.set("state", 3)  # CONTESTED
 	for step: int in 3:
 		site.call("_handle_contested", 2, 2, 1.0)
-	_expect(is_equal_approx(float(site.get("victory_timer")), 10.0 - 3.0 * SkirmishData.SACRED_DRAIN_RATE), "a contested clock drains, got %s" % str(site.get("victory_timer")))
-	_expect(bool((site.call("get_status") as Dictionary).get("draining")), "a contested owned clock reports draining")
+	_expect(is_equal_approx(float(site.get("victory_timer")), 10.0), "a contested clock stops, got %s" % str(site.get("victory_timer")))
+	_expect(not bool((site.call("get_status") as Dictionary).get("draining")), "and does not report draining")
 
 	# Losing the site resets the held time.
 	site.set("state", 2)
@@ -70,11 +70,11 @@ func _run() -> void:
 	var banked: float = float(site.get("victory_timer"))
 	site.set("state", 3)
 	site.call("_handle_contested", 2, 2, 1.0)
-	_expect(is_equal_approx(float(site.get("victory_timer")), banked), "Control race pauses (no drain) while contested")
+	_expect(is_equal_approx(float(site.get("victory_timer")), banked), "Control race pauses while contested")
 
 	site.free()
 	if _failures.is_empty():
-		print("[PASS] sacred_wake: gold before the wake, clock after it, drain when unguarded/contested, reset on loss, Control race unchanged")
+		print("[PASS] sacred_wake: gold before the wake, clock after it, drain when unguarded, stop when contested, reset on loss, Control race unchanged")
 		quit(0)
 	else:
 		for failure: String in _failures:

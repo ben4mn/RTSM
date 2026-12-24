@@ -12,8 +12,8 @@ signal snapshots_broadcast(tick: int)
 ## Client: the authority refused one of our orders (also shown as a toast).
 signal command_rejected(reason: String)
 
-## Keep peers on the same version of Villager refuge scoring.
-const PROTOCOL := 29
+## Peers must run the same fight rules (scripts/units).
+const PROTOCOL := 31
 const MAP_CATALOG_VERSION := 7
 const DEFAULT_ENDPOINT := "wss://game.4mn.org/match"
 const MAX_CLIENT_PACKET := 8192
@@ -150,9 +150,6 @@ func _connect_with_request(request: Dictionary, endpoint: String) -> void:
 	_set_status("connecting", "Connecting…")
 	if _socket.connect_to_url(endpoint) != OK:
 		_fail("Cannot connect. Check your connection and try again.")
-
-func cancel_search() -> void:
-	leave_match()
 
 func leave_match() -> void:
 	if _socket != null:

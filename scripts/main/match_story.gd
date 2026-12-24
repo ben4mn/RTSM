@@ -101,7 +101,7 @@ static func win_line(stats: Dictionary) -> String:
 		var down: int = int(fight.down)
 		var lost: int = int(fight.lost)
 		var turned: bool = fight.has("lead_before") and int(fight.lead_before) <= 2 and int(fight.lead_after) >= 5
-		lines.append([30 + (down - lost) * 2 + (15 if turned else 0), ("The fight at %s decided it: %d down, %d lost." if turned else "Your best fight came at %s: %d down, %d lost.") % [clock(fight.at), down, lost]])
+		lines.append([30 + (down - lost) * 2 + (15 if turned else 0), ("The fight at %s decided it: you lost %d, they lost %d." if turned else "Your best fight came at %s: you lost %d, they lost %d.") % [clock(fight.at), lost, down]])
 	if kills >= 5 and int(stats.get("units_lost", -1)) == 0:
 		lines.append([90, "You did not lose a single unit."])
 	var villagers: int = int(facts.get("villagers_left", -1))
@@ -143,7 +143,8 @@ func _army_size(owner_id: int) -> int:
 ## Asked when one of your units falls, and for the living at the end.
 func consider_best_unit(unit: UnitBase) -> void:
 	if unit.kills > int(_best_unit.get("kills", 0)):
-		_best_unit = {"name": UnitData.get_unit_name(unit.unit_type, unit.player_owner), "kills": unit.kills}
+		var kind: String = UnitData.get_unit_name(unit.unit_type, unit.player_owner)
+		_best_unit = {"name": kind if unit.hero_name.is_empty() else "%s, %s" % [unit.hero_name, kind], "kills": unit.kills}
 
 
 func _capture(_codec: RefCounted) -> Dictionary:

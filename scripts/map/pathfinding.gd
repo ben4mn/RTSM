@@ -120,6 +120,28 @@ func get_tile_path_to_any(
 	return []
 
 
+## A route that stays out of circles (x, y, radius in tiles), to the walkable tile
+## nearest to `to` outside them. Empty when there is no such way.
+func get_tile_path_around(from: Vector2i, to: Vector2i, circles: Array[Vector3]) -> Array[Vector2i]:
+	var closed: Array[Vector2i] = []
+	for circle: Vector3 in circles:
+		var center := Vector2(circle.x, circle.y)
+		for y: int in range(maxi(0, ceili(circle.y - circle.z)), mini(MapData.MAP_HEIGHT - 1, floori(circle.y + circle.z)) + 1):
+			for x: int in range(maxi(0, ceili(circle.x - circle.z)), mini(MapData.MAP_WIDTH - 1, floori(circle.x + circle.z)) + 1):
+				var tile := Vector2i(x, y)
+				if center.distance_squared_to(tile) < circle.z * circle.z and not _astar.is_point_solid(tile):
+					_astar.set_point_solid(tile, true)
+					closed.append(tile)
+	var found: Array[Vector2i] = []
+	for tile: Vector2i in get_walkable_tiles_near(to, DEFAULT_START_RECOVERY_RADIUS, -1):
+		if not _astar.is_point_solid(tile):
+			found = _astar.get_id_path(from, tile)
+			break
+	for tile: Vector2i in closed:
+		_astar.set_point_solid(tile, false)
+	return found
+
+
 ## _astar.get_id_path(start, destination) for two walkable tiles, remembered.
 ## The returned array is shared: callers copy before handing it out.
 func _route(start: Vector2i, destination: Vector2i) -> Array[Vector2i]:

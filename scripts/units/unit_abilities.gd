@@ -1,14 +1,18 @@
 class_name UnitAbilities
 extends RefCounted
-## Round 2 workstream C: the three kingdoms' passive unit abilities.
+## Round 2 workstream C: the three kingdoms' unit abilities.
 ##
 ## A unit gets an ability from its civilization override (`"ability"` in
 ## CivilizationData.unit_overrides). Everything here is static; the unit only
 ## carries `_ability_kind` (derived from data) plus two saved fields
 ## (`_ability_timer`, `_ability_ready`) and calls `tick` while it has one.
 ##
-##   Charge  (French Chevalier)  after CHARGE_RECHARGE_SECONDS without
-##           attacking, the next melee hit deals bonus damage. Pennon up = ready.
+##   Charge  (French Chevalier)  a rested rider sent at an enemy by hand gallops
+##           for up to CHARGE_SECONDS and its first hit is heavy, then it rests
+##           for CHARGE_RECHARGE_SECONDS. A gallop that hits nobody is wasted.
+##           On a march he fights whom he meets without it.
+##           Warriors stop it: no rider aims at one, and none gets the bonus.
+##           The computer's riders charge by themselves. Pennon up = rested.
 ##   Emplace (English Longbow)   after EMPLACE_SECONDS standing still: more
 ##           range and a faster bow. Stakes at its feet = emplaced.
 ##   Pillage (Mongol Outrider)   gold for every hit on a building and for every
@@ -21,6 +25,7 @@ extends RefCounted
 ##   UnitBase._load_stats_from_data -> setup          UnitBase._process -> tick
 ##   Combat.queue_melee_attack -> melee_bonus_damage  Combat.resolve_unit_hit -> on_unit_hit
 ##   Combat.deal_damage_to_building -> on_building_hit
+##   UnitBase.get_movement_speed -> CHARGE_SPEED   UnitBase._strike -> pending_charge_damage
 ##   ResearchEffects.gather_multiplier -> gather_bonus (the wildlife hook)
 ##   main._on_research_completed -> on_research_completed
 ##   network_match snapshot/apply -> `ability` flag / set_replica_ready
@@ -29,12 +34,17 @@ enum Kind { NONE, CHARGE, EMPLACE, PILLAGE }
 const KIND_BY_ID: Dictionary = {"charge": Kind.CHARGE, "emplace": Kind.EMPLACE, "pillage": Kind.PILLAGE}
 
 # --- Tuning (workstream E: retune freely; ratios survive the stat rescale) ---
-## Seconds without attacking before a Chevalier's Charge is ready.
-const CHARGE_RECHARGE_SECONDS: float = 10.0
-## Bonus HP loss of a charged hit, as a ratio of the attacker's own base
-## damage: +13 at the Chevalier's 10 damage (+16 as a Knight).
-const CHARGE_DAMAGE_RATIO: float = 1.25
-## Registry key: seconds added to the recharge (Chivalry writes -5).
+## Rest after a Charge, in seconds. Fighting on does not delay it.
+const CHARGE_RECHARGE_SECONDS: float = 22.0
+## The gallop: how long it lasts and how much faster the rider is meanwhile.
+const CHARGE_SECONDS: float = 2.0
+const CHARGE_SPEED: float = 1.7
+## World pixels within which a rider finds somebody to charge.
+const CHARGE_REACH: float = 240.0
+## Bonus HP loss of the charged hit, as a ratio of the attacker's own base
+## damage: +18 at the Chevalier's 9 damage (+26 as a Knight).
+const CHARGE_DAMAGE_RATIO: float = 2.0
+## Registry key: seconds added to the rest (Chivalry writes -11).
 const CHARGE_RECHARGE_KEY: String = "civ_charge_recharge"
 const CHARGE_MIN_RECHARGE_SECONDS: float = 1.0
 
@@ -151,7 +161,7 @@ static func describe(kind: int, player_id: int = -1, unit_type: int = UnitData.U
 	match kind:
 		Kind.CHARGE:
 			var bonus: int = int(round(float(UnitData.get_unit_stats(unit_type, player_id).get("damage", 0)) * CHARGE_DAMAGE_RATIO))
-			return "Charge: after %d s without attacking, the next hit deals +%d damage. A raised pennon means ready." % [int(round(get_charge_recharge(player_id))), bonus]
+			return _describe_charge(bonus, get_charge_recharge(player_id))
 		Kind.EMPLACE:
 			return "Emplace: stands still %s s to plant stakes: +%d range and shoots %d%% faster until it moves." % [str(EMPLACE_SECONDS).trim_suffix(".0"), int(EMPLACE_RANGE_TILES), int(round((1.0 / EMPLACE_INTERVAL_MULTIPLIER - 1.0) * 100.0))]
 		Kind.PILLAGE:
@@ -159,8 +169,8 @@ static func describe(kind: int, player_id: int = -1, unit_type: int = UnitData.U
 	return ""
 
 
-static func card_line(unit_type: int, player_id: int) -> String:
-	return describe(kind_of(unit_type, player_id), player_id, unit_type)
+static func _describe_charge(bonus: int, rest: float) -> String:
+	return "Charge: sent at an enemy they gallop, and the first hit deals +%d damage. Then they rest for %d s. Warriors stop it." % [bonus, int(round(rest))]
 
 
 static func describe_for_civilization(civilization: int) -> String:
@@ -169,7 +179,7 @@ static func describe_for_civilization(civilization: int) -> String:
 		var kind: int = int(KIND_BY_ID.get(CivilizationData.get_unit_ability(civilization, unit_type), Kind.NONE))
 		if kind == Kind.CHARGE:
 			var damage: float = float(CivilizationData.get_unit_stats(UnitData.UNITS[unit_type], unit_type, civilization).get("damage", 0))
-			return "Charge: after %d s without attacking, the next hit deals +%d damage. A raised pennon means ready." % [int(CHARGE_RECHARGE_SECONDS), int(round(damage * CHARGE_DAMAGE_RATIO))]
+			return _describe_charge(int(round(damage * CHARGE_DAMAGE_RATIO)), CHARGE_RECHARGE_SECONDS)
 		if kind == Kind.PILLAGE:
 			return "Pillage: +%d gold for every hit on a building, +%d for every Villager slain." % [PILLAGE_GOLD_PER_BUILDING_HIT, PILLAGE_GOLD_PER_VILLAGER_KILL]
 		if kind != Kind.NONE:
@@ -190,10 +200,17 @@ static func tick(unit: UnitBase, delta: float) -> void:
 	## Authority only (replicas never process). Cheap: a few float compares.
 	match unit._ability_kind:
 		Kind.CHARGE:
-			if not unit._ability_ready:
+			if is_charging(unit):
+				unit._ability_timer += delta
+				if unit._ability_timer >= 0.0:
+					_end_charge(unit)
+			elif not unit._ability_ready:
 				unit._ability_timer += delta
 				if unit._ability_timer >= get_charge_recharge(unit.player_owner):
+					unit._ability_timer = 0.0
 					_set_ready(unit, true)
+			elif unit.current_state == UnitBase.State.ATTACKING and (_charges_by_itself(unit.player_owner) or _is_sent_by_hand(unit)) and _can_reach_with_charge(unit.attack_target, unit):
+				_begin_charge(unit)
 		Kind.EMPLACE:
 			var position: Vector2 = unit.global_position
 			if not unit._ability_anchor.is_finite():
@@ -239,20 +256,112 @@ static func _set_emplaced(unit: UnitBase, emplaced: bool) -> void:
 	_set_ready(unit, emplaced)
 
 
+# --- Charge ------------------------------------------------------------------
+# One pair of saved fields tells all: `_ability_ready` with a timer below zero
+# is a gallop that ends at zero, ready otherwise is rested, and not ready
+# counts the rest up.
+
+static func is_charging(unit: UnitBase) -> bool:
+	return unit._ability_timer < 0.0 and unit._ability_kind == Kind.CHARGE
+
+
+static func has_charge(units: Array) -> bool:
+	return units.any(_has_charge)
+
+
+## True while at least one of these soldiers is rested and could charge.
+static func can_charge(units: Array) -> bool:
+	return units.any(_is_rested)
+
+
+## 0 to 1: how far the soldier closest to its next Charge has rested. 0 when
+## nobody here can ever charge.
+static func recharge_fraction(units: Array) -> float:
+	var best: float = 0.0
+	for unit: Variant in units:
+		if _is_rested(unit):
+			return 1.0
+		if _has_charge(unit):
+			best = maxf(best, clampf(unit._ability_timer / get_charge_recharge(unit.player_owner), 0.0, 1.0))
+	return best
+
+
+static func _has_charge(unit: Variant) -> bool:
+	return is_instance_valid(unit) and unit is UnitBase and unit._ability_kind == Kind.CHARGE and unit.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]
+
+
+static func _is_rested(unit: Variant) -> bool:
+	return _has_charge(unit) and unit._ability_ready and unit._ability_timer >= 0.0
+
+
+## Nobody charges at Warriors, neither the player's riders nor the computer's.
+static func _can_reach_with_charge(target: Variant, unit: UnitBase) -> bool:
+	return is_instance_valid(target) and not stops_charge(target) and _gallop_reaches(target, unit)
+
+
+static func stops_charge(target: UnitBase) -> bool:
+	return target.unit_type == UnitData.UnitType.INFANTRY
+
+
+## Near enough, and one gallop gets there by a way the rider can take.
+static func _gallop_reaches(target: Variant, unit: UnitBase) -> bool:
+	if not unit._is_valid_target(target):
+		return false
+	var from: Vector2 = unit.global_position
+	var to: Vector2 = target.global_position
+	var map: Node2D = unit._get_navigation_map()
+	if from.distance_to(to) > CHARGE_REACH:
+		return false
+	if map == null or not map.has_method("get_navigation_world_path") or unit._is_navigation_segment_clear(from, to, map):
+		return true
+	var reach: float = unit.attack_range + 8.0
+	# A person's rider looks along the way he is riding already.
+	var route: PackedVector2Array = map.get_navigation_world_path(from, to, reach) if _charges_by_itself(unit.player_owner) else unit.get_remaining_navigation_path()
+	if route.is_empty() or route[route.size() - 1].distance_to(to) > reach + MapData.TILE_WIDTH * 0.5:
+		return false
+	var length: float = 0.0
+	for index: int in range(1, route.size()):
+		length += route[index - 1].distance_to(route[index])
+	return length <= unit.speed * CHARGE_SPEED * CHARGE_SECONDS
+
+
+static func _charges_by_itself(player_id: int) -> bool:
+	return player_id != 0 and not NetworkSession.is_network_match()
+
+
+## The player chose this enemy for him.
+static func _is_sent_by_hand(unit: UnitBase) -> bool:
+	return unit._forced_attack and UnitBattleSense.keeps_post(unit)
+
+
+static func _begin_charge(unit: UnitBase) -> void:
+	unit._ability_timer = -CHARGE_SECONDS
+	# A swing under way becomes the heavy hit; the next one waits its turn.
+	if unit._attack_windup_remaining < 0.0:
+		unit.attack_cooldown = 0.0
+
+
+static func _end_charge(unit: UnitBase) -> void:
+	unit._ability_timer = 0.0
+	_set_ready(unit, false)
+
+
+## What the gallop adds to a blow on this enemy. The blow itself and the damage
+## promised for it both ask here.
+static func pending_charge_damage(attacker: UnitBase, defender: UnitBase) -> float:
+	return get_charge_bonus(attacker) if is_charging(attacker) and not stops_charge(defender) else 0.0
+
+
 # --- Combat hooks ------------------------------------------------------------
 
-static func melee_bonus_damage(attacker: UnitBase) -> float:
+static func melee_bonus_damage(attacker: UnitBase, defender: UnitBase) -> float:
 	## Bonus HP loss for the melee blow being released now; spends the Charge.
-	if attacker._ability_kind != Kind.CHARGE:
-		return 0.0
-	var charged: bool = attacker._ability_ready
-	attacker._ability_timer = 0.0
-	if not charged:
-		return 0.0
-	_set_ready(attacker, false)
-	_count(attacker.player_owner, "charge_hits")
-	_count(attacker.player_owner, "charge_damage", int(get_charge_bonus(attacker)))
-	return get_charge_bonus(attacker)
+	var bonus: float = pending_charge_damage(attacker, defender)
+	if bonus > 0.0:
+		_end_charge(attacker)
+		_count(attacker.player_owner, "charge_hits")
+		_count(attacker.player_owner, "charge_damage", int(bonus))
+	return bonus
 
 
 static func on_unit_hit(attacker: UnitBase, defender: UnitBase, charged: bool, killed: bool) -> void:
@@ -265,19 +374,9 @@ static func on_unit_hit(attacker: UnitBase, defender: UnitBase, charged: bool, k
 		_pay_pillage(attacker, defender, get_pillage_gold(attacker.player_owner, true))
 
 
-static func on_building_hit(attacker: UnitBase, building: BuildingBase) -> int:
-	## Extra damage for this hit on a building (a spent Charge), and Pillage.
-	var bonus: int = 0
-	match attacker._ability_kind:
-		Kind.CHARGE:
-			bonus = int(melee_bonus_damage(attacker))
-			if bonus > 0 and building.visible:
-				# After the hit's own damage figure exists, so it can grow.
-				BattleFX.charge_struck.call_deferred(attacker, building)
-		Kind.PILLAGE:
-			if building.player_owner != attacker.player_owner:
-				_pay_pillage(attacker, building, get_pillage_gold(attacker.player_owner, false))
-	return bonus
+static func on_building_hit(attacker: UnitBase, building: BuildingBase) -> void:
+	if attacker._ability_kind == Kind.PILLAGE and building.player_owner != attacker.player_owner:
+		_pay_pillage(attacker, building, get_pillage_gold(attacker.player_owner, false))
 
 
 static func _pay_pillage(attacker: UnitBase, victim: Node2D, gold: int) -> void:
@@ -342,8 +441,15 @@ static func on_research_completed(main: Node, player_id: int, research_id: Strin
 
 # --- Presentation ------------------------------------------------------------
 
-static func set_replica_ready(unit: UnitBase, ready: bool) -> void:
-	## Client: the authoritative flag for a visible unit actor.
+static func network_rest(unit: UnitBase) -> Variant:
+	## Server, for the owner only: the Charge clock while it runs, else null.
+	return snappedf(unit._ability_timer, 0.1) if unit._ability_kind == Kind.CHARGE and unit._ability_timer != 0.0 else null
+
+
+static func set_replica_ready(unit: UnitBase, ready: bool, rest: Variant = null) -> void:
+	## Client: the authoritative flag for a visible unit actor, and the Charge
+	## clock of one of its own.
+	unit._ability_timer = float(rest) if typeof(rest) in [TYPE_INT, TYPE_FLOAT] else 0.0
 	if unit._ability_ready == ready:
 		return
 	unit._ability_ready = ready

@@ -9,8 +9,6 @@ const WEB_SHELL_BRIDGE := preload("res://scripts/ui/web_shell_bridge.gd")
 const HOME_NOTE := "English · French · Mongols\nSolo against AI · Friends or quick match"
 const OUTDATED_SAVE_NOTE := "Your saved solo battle is from an older version\nand can't be resumed. Start a new one."
 const INK := Color("1d302c")
-const PANEL := Color("2b4239")
-const PANEL_LIGHT := Color("3b5548")
 const IVORY := Color("f4eddd")
 const MUTED := Color("bec9b8")
 const GOLD := Color("e8bf77")
@@ -540,7 +538,7 @@ func _build_options() -> void:
 	_solo_options = VBoxContainer.new()
 	_solo_options.add_theme_constant_override("separation", 8)
 	_options_body.add_child(_solo_options)
-	var label := _label("AI DIFFICULTY", 12)
+	var label := _label("DIFFICULTY", 12)
 	label.name = "DifficultyHeading"
 	THEME.apply_eyebrow(label)
 	_solo_options.add_child(label)
@@ -592,31 +590,26 @@ func _build_options() -> void:
 	_solo_options.add_child(_rival_option)
 	guided_opening_toggle = CheckButton.new()
 	guided_opening_toggle.name = "GuidedOpeningToggle"
-	guided_opening_toggle.text = "Opening tips"
-	guided_opening_toggle.tooltip_text = "Optional goals for your first villagers, buildings and army."
-	guided_opening_toggle.accessibility_name = "Opening tips. Optional goals for your first villagers, buildings and army."
+	guided_opening_toggle.text = "Guided start"
+	guided_opening_toggle.tooltip_text = "Shows the first steps of a match."
+	guided_opening_toggle.accessibility_name = "Guided start. Shows the first steps of a match."
 	guided_opening_toggle.custom_minimum_size.y = 48
 	guided_opening_toggle.add_theme_font_size_override("font_size", 14)
 	guided_opening_toggle.set_pressed_no_signal(GameManager.guided_opening_enabled)
 	guided_opening_toggle.toggled.connect(_on_guided_opening_toggled)
 	_solo_options.add_child(guided_opening_toggle)
-	var rules_label := _label("MATCH RULES", 12)
-	THEME.apply_eyebrow(rules_label)
-	_solo_options.add_child(rules_label)
 	_rules_option = OptionButton.new()
 	_rules_option.name = "MatchRulesOption"
 	_rules_option.custom_minimum_size.y = 48
-	_rules_option.add_item("Standard skirmish")
-	_rules_option.add_item("Control race")
+	for mode: int in SkirmishData.MatchMode.values():
+		_rules_option.add_item(SkirmishData.get_mode_name(mode))
 	_rules_option.select(GameManager.selected_match_mode)
 	_rules_option.item_selected.connect(func(index: int) -> void:
 		GameManager.selected_match_mode = index
 		_refresh_selection()
 	)
-	_solo_options.add_child(_rules_option)
 	_rules_description = _label("", 13, true)
 	_rules_description.add_theme_color_override("font_color", MUTED)
-	_solo_options.add_child(_rules_description)
 	_population_migration_note = _label("Normal battles now allow %d. Other limits remain available here." % SkirmishData.DEFAULT_POPULATION_LIMIT, 13, true)
 	_advanced_button = _button("More options  ›", "MoreOptionsButton", _toggle_advanced_options)
 	_advanced_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -628,6 +621,9 @@ func _build_options() -> void:
 	_advanced_options.add_theme_constant_override("separation", 8)
 	_advanced_options.hide()
 	_build_advanced_sheet()
+	_advanced_options.add_child(_section("Match rules"))
+	_advanced_options.add_child(_rules_option)
+	_advanced_options.add_child(_rules_description)
 	_advanced_options.add_child(_population_migration_note)
 	_advanced_options.add_child(_section("Population per player"))
 	var population := GridContainer.new()
@@ -663,8 +659,12 @@ func _build_options() -> void:
 	opponent_note.add_theme_color_override("font_color", MUTED)
 	_advanced_options.add_child(opponent_note)
 	guided_opening_toggle.reparent(_advanced_options)
-	_advanced_options.add_child(_label("Easy gives you time to build and waits until about 8:00 to attack. Medium brings regular raids. Hard brings early, sustained pressure.", 13, true))
+	_advanced_options.add_child(_label("Easy gives you time to build and sends nobody before %s. Medium brings regular raids. Hard brings early, sustained pressure." % _clock(minf(AIController.EASY_FIRST_ATTACK_SECONDS, SkirmishData.AI_RAID_START_SECONDS[0])), 13, true))
 	_build_multiplayer_options()
+
+
+static func _clock(seconds: float) -> String:
+	return "%d:%02d" % [int(seconds) / 60, int(seconds) % 60]
 
 
 func _build_advanced_sheet() -> void:
@@ -934,8 +934,9 @@ func _refresh_selection() -> void:
 	map_summary_label.text = MapData.get_archetype_description(archetype)
 	# Every choice is already visible above; the footer only adds what isn't.
 	_selection_summary.text = "Replaces your saved solo" if not online and _has_solo_save() else ""
-	_rules_description.text = "Raze every rival Town Center. Late on, the Sacred Site can break a stalemate." if GameManager.selected_match_mode == SkirmishData.MatchMode.STANDARD else "Faster ages. The Sacred Site clock runs while held."
-	_advanced_button.text = "More options  ·  %d population" % _selected_population_limit
+	var standard: bool = GameManager.selected_match_mode == SkirmishData.MatchMode.STANDARD
+	_rules_description.text = "Destroy every rival Town Center, or hold the Sacred Site." if standard else "Faster ages. The Sacred Site counts from the start."
+	_advanced_button.text = "More options  ·  %s%d population" % ["" if standard else "%s, " % SkirmishData.get_mode_name(GameManager.selected_match_mode), _selected_population_limit]
 	_page_title.text = "" if _screen == "home" else ("Online 1v1" if online else "Solo battle")
 	_refresh_civilizations(room)
 	_solo_tab.set_pressed_no_signal(not online)
@@ -948,7 +949,7 @@ func _refresh_selection() -> void:
 	_network_status.visible = online and not _network_status.text.is_empty()
 	_leave_button.visible = room or _network_search_active
 	start_button.visible = not online or room
-	start_button.text = "Begin skirmish" if not room else ("Start match" if not guest else "Waiting for host")
+	start_button.text = "Waiting for host" if guest else "Start match"
 	if not online and _has_solo_save():
 		start_button.text = "Start new solo"
 	start_button.disabled = _network_search_active or _room_waiting or (room and (guest or int(_session.get("room_players")) < 2))
@@ -963,7 +964,6 @@ func _refresh_selection() -> void:
 	# Easy and small battles have no named rival.
 	_rival_option.visible = _selected_difficulty > 0 and _selected_population_limit >= 80
 	_rival_option.select(GameManager.selected_rival)
-	_rules_description.visible = not (_compact_layout and _rival_option.visible)  # Room for every choice without scrolling.
 	difficulty_description.text = RIVAL_PLAN.TRAITS.get(GameManager.selected_rival, "") if _rival_option.visible else ""
 	if difficulty_description.text.is_empty():
 		difficulty_description.text = DIFFICULTY_DESCRIPTIONS[_selected_difficulty]
@@ -1107,7 +1107,7 @@ func _toggle_advanced_options() -> void:
 			if not _advanced_overlay.is_ancestor_of(control) and control.focus_mode != Control.FOCUS_NONE:
 				_advanced_focus_modes[control] = control.focus_mode
 				control.focus_mode = Control.FOCUS_NONE
-		var focus_order: Array[Control] = [find_child("CloseMatchOptions", true, false)]
+		var focus_order: Array[Control] = [find_child("CloseMatchOptions", true, false), _rules_option]
 		for button: Button in _population_buttons:
 			focus_order.append(button)
 		focus_order.append_array([seed_input, random_seed_button, guided_opening_toggle, find_child("MatchOptionsDone", true, false)])
@@ -1264,8 +1264,6 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2, shell_top_cle
 	options_style.content_margin_bottom = 8 if compact else 12
 	_options_body.add_theme_constant_override("separation", 6 if compact else 12)
 	_solo_options.add_theme_constant_override("separation", 4 if compact else 8)
-	difficulty_description.visible = not compact
-	_rules_description.visible = not (compact and _rival_option.visible)
 	_columns.vertical = available.size.x < 500
 	_page_title.add_theme_font_size_override("font_size", THEME.TITLE_SIZE_COMPACT if compact else THEME.TITLE_SIZE)
 	_header.add_theme_constant_override("separation", 8 if compact else 16)

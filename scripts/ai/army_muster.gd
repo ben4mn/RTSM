@@ -10,8 +10,8 @@ enum Phase { NONE, GATHER, MARCH }
 
 ## The horn sounds this long before the first soldiers can be seen. The first
 ## blows fall a few seconds later.
-const WARNING_SECONDS: float = 7.0
-const MARCH_SPEED: float = 55.0
+const WARNING_SECONDS: float = 9.0
+const MARCH_SPEED: float = 77.0
 ## An army that already stands this near its next target goes on without a halt.
 const AT_THE_GATES: float = 900.0
 ## Smaller parties are harassment and come unannounced.
@@ -24,8 +24,8 @@ const LATECOMER_SECONDS: float = 45.0
 const CONTACT_RADIUS: float = 420.0
 ## A wave turns home when what it can see near it is this much stronger, or
 ## when it is down to LOSS_SHARE of what set off and still the weaker side.
-const OUTMATCHED_RATIO: float = 1.5
-const LOSS_SHARE: float = 0.4
+const OUTMATCHED_RATIO: float = 1.25
+const LOSS_SHARE: float = 0.5
 ## Fresh soldiers join a fight at the Sacred Site in groups of this size.
 const JOIN_GROUP: int = 4
 const JOIN_DISTANCE: float = 520.0
@@ -100,7 +100,7 @@ func begin(units: Array, target_position: Vector2, target_node: Node) -> bool:
 			unit.command_attack_move(stage)
 		else:
 			unit.command_attack_move_path(path)
-		travel.append(_length(path, 0) / maxf(1.0, unit.speed))
+		travel.append(_length(path, 0) / maxf(1.0, Marching.speed_of(unit)))
 	travel.sort()
 	var usual: float = travel[travel.size() / 2] if not travel.is_empty() else 0.0
 	var longest: float = travel[-1] if not travel.is_empty() else 0.0
@@ -158,7 +158,7 @@ func _tick_front() -> void:
 	if front.is_empty():
 		return
 	if _enemy_strength_near(ai._average_node_position(front)) > OUTMATCHED_RATIO * ai._evaluate_units_strength(front):
-		_walk_home(front)
+		walk_home(front)
 		front.clear()
 	elif phase == Phase.NONE and ai._get_closest_wave_distance(ai._attack_wave_units, goal) <= AT_THE_GATES:
 		ai._attack_wave_units.append_array(front)
@@ -201,7 +201,7 @@ func _depart(units: Array) -> void:
 	var travel: Dictionary = {}
 	var longest: float = 0.0
 	for unit: UnitBase in units:
-		var seconds: float = _length(ai.game_map.get_navigation_world_path(unit.global_position, target, 64.0), 0) / maxf(1.0, unit.speed)
+		var seconds: float = _length(ai.game_map.get_navigation_world_path(unit.global_position, target, 64.0), 0) / maxf(1.0, Marching.speed_of(unit))
 		travel[unit.get_instance_id()] = seconds
 		longest = maxf(longest, seconds)
 	leave_at.clear()
@@ -211,7 +211,7 @@ func _depart(units: Array) -> void:
 		var id: int = unit.get_instance_id()
 		leave_at[id] = ai._game_time + longest - float(travel[id])
 		if units.size() >= HORN_MIN_SIZE:
-			horn_at = minf(horn_at, float(leave_at[id]) + hidden / maxf(1.0, unit.speed) - WARNING_SECONDS)
+			horn_at = minf(horn_at, float(leave_at[id]) + hidden / maxf(1.0, Marching.speed_of(unit)) - WARNING_SECONDS)
 	departed_size = units.size()
 	phase = Phase.MARCH
 	ai._begin_attack_wave(units, target, node)
@@ -249,11 +249,11 @@ func retreat() -> void:
 	var members: Array = ai._get_attack_wave_survivors()
 	members.append_array(front.filter(func(unit: Variant) -> bool: return ai._is_live_tree_node(unit) and (unit as UnitBase).current_state != UnitBase.State.DEAD))
 	ai._clear_attack_wave()
-	_walk_home(members)
+	walk_home(members)
 	ai._last_strategy_decision = "retreat"
 
 
-func _walk_home(units: Array) -> void:
+func walk_home(units: Array) -> void:
 	var members: Array[UnitBase] = []
 	members.assign(units)
 	for order: Dictionary in PLANNER.plan(ai.game_map, members, ai._world_to_tile(home_point()), ai._my_units, ai.player_id):

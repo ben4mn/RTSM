@@ -4,18 +4,6 @@ extends RefCounted
 ## Call build_terrain_tileset() / build_fog_tileset() and assign the result
 ## to a TileMapLayer.tile_set.
 
-## Sprite texture paths for each tile type, mapped from Kenney Medieval RTS pack.
-const TILE_TEXTURES: Dictionary = {
-	MapData.TileType.GRASS: "res://assets/terrain/tile_grass_flowers.png",
-	MapData.TileType.WATER: "",  # Water stays procedural (blue diamond)
-	MapData.TileType.FOREST: "res://assets/terrain/tile_grass_tree.png",
-	MapData.TileType.GOLD_MINE: "res://assets/terrain/tile_dirt.png",
-	MapData.TileType.BERRY_BUSH: "res://assets/terrain/tile_farmland.png",
-	MapData.TileType.STONE: "res://assets/terrain/tile_sand.png",
-	MapData.TileType.SACRED_SITE: "res://assets/terrain/tile_farmland2.png",
-	MapData.TileType.GRASS_ALT: "res://assets/terrain/tile_grass_alt.png",
-	MapData.TileType.GRASS_DARK: "res://assets/terrain/tile_grass_dark.png",
-}
 
 ## Base columns remain the TileType values. Only water gains presentation
 ## variants: bits follow grid -X, -Y, +X, +Y (NW, NE, SE, SW on screen).

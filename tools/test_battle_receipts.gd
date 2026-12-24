@@ -37,8 +37,8 @@ func _test_bounded_receipts() -> void:
 	_expect(receipts.get_summary(0).losses_by_matchup[0][2] == 3, "Published summary cannot mutate recorder")
 	var lesson: Dictionary = RECEIPTS.get_counter_lesson(receipts.get_summary(0), 1, 2)
 	_expect(lesson.count == 3 and lesson.unit_type == UnitData.UnitType.INFANTRY, "Three observed counter kills recommend a matching counter")
-	_expect("Outriders killed 3 of your Longbows" in lesson.why and "Add Warriors" in lesson["try"], "Public civilizations name victim, attacker and recommendation accurately")
-	_expect(lesson.field_text == "Enemy Outriders finished 3 Longbows. Add Warriors.", "Field note summarizes the same observed final blows without claiming current enemy composition")
+	_expect("Riders killed 3 of your Archers" in lesson.why and "Add Warriors" in lesson["try"], "Public civilizations name victim, attacker and recommendation accurately")
+	_expect(lesson.field_text == "Enemy Riders finished 3 Archers. Add Warriors.", "Field note summarizes the same observed final blows without claiming current enemy composition")
 	_expect(RECEIPTS.get_counter_lesson(receipts.get_summary(1), 2, 1).is_empty(), "A single observed kill does not imply a repeated tactical pattern")
 	var incoming: String = JSON.stringify(receipts.get_summary(0))
 	var client: RefCounted = RECEIPTS.new()
@@ -54,7 +54,7 @@ func _test_bounded_receipts() -> void:
 		_expect(client.get_summary(0).losses_by_matchup.is_empty(), "Malformed replacement receipt is rejected without retaining a stale lesson")
 	_expect(RECEIPTS.get_counter_lesson({"losses_by_matchup": [[2, 1, 30]]}, 1, 0).is_empty(), "Repeated non-counter last hits do not invent a counter disadvantage")
 	var strong: Dictionary = RECEIPTS.get_counter_lesson({"losses_by_matchup": [[2, 3, 4], [3, 1, 7]]}, 2, 1)
-	_expect(strong.count == 7 and strong.unit_type == 2 and "Outriders" in strong.why, "One priority lesson uses the largest recorded counter matchup")
+	_expect(strong.count == 7 and strong.unit_type == 2 and "Riders" in strong.why, "One priority lesson uses the largest recorded counter matchup")
 	_expect(DEBRIEF.explain({"battle": receipts.get_summary(0), "player_civilization": 1, "opponent_civilization": 2, "victory_reason": "Sacred Site held for 6:00"}).get("why") == lesson.why, "Measured battle receipt works without incomplete online learning telemetry")
 	_expect(str(DEBRIEF.explain({"victory_reason": "Town Center destroyed", "learning": {"paid_army": 3, "army_losses": 9, "army_replacements": 0}, "battle": {"losses_by_matchup": [[2, 3, 2]]}}).why).begins_with("You lost 9 soldiers"), "Below-threshold facts preserve existing debrief fallback")
 
@@ -91,8 +91,8 @@ func _test_actual_combat_and_private_snapshots() -> void:
 		Combat.deal_damage(attacker, defender)
 		var before_records: Array = receipts.get_summary(0).losses_by_matchup
 		_expect((0 if before_records.is_empty() else int(before_records[0][2])) == _i, "Nonlethal damage produces no death attribution")
-		Combat.deal_damage(attacker, defender)
-		Combat.deal_damage(attacker, defender)
+		for _hit in 4:
+			Combat.deal_damage(attacker, defender)
 		_expect(receipts.get_summary(0).losses_by_matchup[0][2] == _i + 1, "Actual lethal counter hit counted once; repeat hit on dead target ignored")
 	var hidden_attacker: UnitBase = main.call("_spawn_unit", UnitData.UnitType.CAVALRY, 1, hidden_position)
 	hidden_attacker.set_process(false)
@@ -111,7 +111,7 @@ func _test_actual_combat_and_private_snapshots() -> void:
 	for _i in 3:
 		var cavalry: UnitBase = main.call("_spawn_unit", UnitData.UnitType.CAVALRY, 1, guest_home)
 		cavalry.set_process(false)
-		for _hit in 5:
+		for _hit in 12:
 			Combat.deal_damage(warrior, cavalry)
 	var adapter: Node = ADAPTER.new()
 	main.add_child(adapter)
@@ -122,14 +122,10 @@ func _test_actual_combat_and_private_snapshots() -> void:
 	var second: Dictionary = adapter.call("_snapshot_for", 1)
 	_expect(first.battle.losses_by_matchup == [[2, 3, 3]], "Server slot zero snapshot carries its observed losses")
 	_expect(second.battle.losses_by_matchup == [[3, 1, 3]], "Server slot one cannot read slot zero battle history")
-	main.get_node("StrategyController").call("_refresh")
-	var field: StrategyOverview = main.get_node("HUD").get("_strategy_overview")
-	_expect(field.get("_first_army_note_body").text == "Enemy Outriders finished 3 Longbows. Add Warriors.", "Actual lethal-hit history reaches the live local Army note")
-	_expect(not field.panel.visible, "A live lesson does not open an unsolicited management sheet")
 	main.call("_conclude_match", 1, "Sacred Site held for 6:00")
 	var summary: Dictionary = main.get("match_summary_diagnostics")
 	_expect(summary.battle == first.battle and summary.player_civilization == 1 and summary.opponent_civilization == 2, "Result retains observed receipts and latched public kingdom names")
-	_expect("Outriders killed 3 of your Longbows" in DEBRIEF.explain(summary).why, "Real main combat produces precise tactical debrief")
+	_expect("Riders killed 3 of your Archers" in DEBRIEF.explain(summary).why, "Real main combat produces precise tactical debrief")
 	get_tree().paused = false
 	main.free()
 	get_tree().current_scene = null
@@ -154,19 +150,16 @@ func _test_guest_terminal_snapshot(server_snapshot: Dictionary) -> void:
 	packet["match"] = 91
 	session.call("_client_packet", packet)
 	var client_main: Node = session.adapter.main
-	client_main.get_node("StrategyController").call("_refresh")
-	var field: StrategyOverview = client_main.get_node("HUD").get("_strategy_overview")
-	_expect(field.get("_first_army_note_body").text == "Enemy Warriors finished 3 Outriders. Add Archers.", "Guest live note uses only the remapped recipient history and kingdom names")
 	session.call("_client_packet", {"op": "ended", "winner": 0, "reason": "Surrender"})
 	var result: Dictionary = client_main.match_summary_diagnostics
 	_expect(result.battle.losses_by_matchup == [[3, 1, 3]], "Guest terminal result contains only its own authority battle receipt")
 	_expect(result.player_civilization == 2 and result.opponent_civilization == 1, "Guest terminal names follow public slot remapping")
-	_expect("Warriors killed 3 of your Outriders" in DEBRIEF.explain(result).why, "Guest result describes actual own cavalry losses with correct names")
+	_expect("Warriors killed 3 of your Riders" in DEBRIEF.explain(result).why, "Guest result describes actual own cavalry losses with correct names")
 	_expect("Add Archers" in DEBRIEF.explain(result)["try"], "Guest counter recommendation uses its own civilization")
 	client_main.get_node("MatchEnding").finish()
 	var screen: Node = client_main.get_node("GameOverScreen")
 	var label: Label = screen.get("_debrief_label")
-	_expect("Warriors killed 3 of your Outriders" in screen.story_label.text and label.visible and "Add Archers" in label.text, "Actual online result screen visibly presents its authority battle lesson")
+	_expect("Warriors killed 3 of your Riders" in screen.story_label.text and label.visible and "Add Archers" in label.text, "Actual online result screen visibly presents its authority battle lesson")
 	_expect(screen.summary_diagnostics.debrief == label.text and not screen.score_bar.visible, "Online diagnostic matches displayed text while opponent comparisons stay private")
 	var without_receipt: Dictionary = result.duplicate(true)
 	without_receipt["battle"] = {}

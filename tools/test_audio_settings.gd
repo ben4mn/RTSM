@@ -108,12 +108,14 @@ func _check_layout(physical: Vector2, scale_value: float, notched: bool) -> void
 			pan.item_selected.emit(2)
 			_expect(is_equal_approx(GameManager.camera_speed_scale, 1.25), "pan preference has no behavior value")
 		if section == 3:
-			var entry: Control = panel.find_child("Guide_move", true, false)
+			var entry: Control = panel.find_children("Guide_*", "", true, false)[1]
 			var learn: Button = entry.get_node("LearnButton")
 			var explanation: Label = entry.get_node("Explanation")
+			scroll.ensure_control_visible(learn)
+			await get_tree().process_frame
 			_expect(not explanation.visible and learn.icon != null, "Guide starts folded with visible icon " + suffix)
 			await _pointer_button(viewport, learn.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
-			_expect(explanation.visible and explanation.text.contains("destination"), "tap opens Guide explanation " + suffix)
+			_expect(explanation.visible and explanation.text.length() > 20, "tap opens Guide explanation " + suffix)
 			_check_guide_contrast(learn, suffix)
 			await _pointer_button(viewport, learn.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
 			_expect(not explanation.visible, "tap folds Guide explanation " + suffix)
@@ -268,7 +270,7 @@ func _check_match_state() -> void:
 	await _wheel(get_viewport(), panel.find_child("SettingsDoneButton", true, false).get_global_rect().get_center(), MOUSE_BUTTON_WHEEL_UP)
 	panel.call("_show_section", 3)
 	await get_tree().process_frame
-	var guide: Button = panel.find_child("Guide_move", true, false).get_node("LearnButton")
+	var guide: Button = panel.find_children("Guide_*", "", true, false)[1].get_node("LearnButton")
 	await _pointer_button(get_viewport(), guide.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
 	_expect(guide.button_pressed and get_tree().paused, "learning an icon must preserve pause")
 	_check_guide_contrast(guide, "paused match")

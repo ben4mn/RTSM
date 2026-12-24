@@ -13,7 +13,7 @@ const WAVE_TRACKER := preload("res://tools/attack_wave_tracker.gd")
 const SAMPLE_SECONDS: float = 60.0
 const FLOAT_SAMPLE_SECONDS: float = 5.0
 
-var options: Dictionary = {"seed": "100", "difficulty": "1", "civ": "0", "opp": "1", "map": "0", "pop": "100", "max-seconds": "1800", "output": "", "swap": "0", "difficulty1": "-1", "plan0": "0", "plan1": "0", "passive0": "0"}
+var options: Dictionary = {"seed": "100", "difficulty": "1", "civ": "0", "opp": "1", "map": "0", "pop": "100", "max-seconds": "1800", "output": "", "swap": "0", "difficulty1": "-1", "plan0": "0", "plan1": "0", "passive0": "0", "age-plan0": "", "age-plan1": ""}
 var match_scene: Node
 var bot: AIController
 var hooks: Node
@@ -22,6 +22,13 @@ var timeline: Array[Dictionary] = []
 var float_sum: Array[Dictionary] = [{}, {}]
 var float_peak: Array[int] = [0, 0]
 var float_samples: int = 0
+## Every paid upgrade, with the soldiers alive at that moment.
+var research: Array[Dictionary] = []
+## Raid squads sent out, per player.
+var raids: Array[int] = [0, 0]
+## [second, player, shrine] of each payment, [second, player, to the Sacred Site] of each last charge.
+var shrine_wood: Array = []
+var charges: Array = []
 
 
 func _ready() -> void:
@@ -48,6 +55,8 @@ func _run() -> void:
 	GameManager.selected_population_limit = SkirmishData.normalize_population_limit(int(options["pop"]))
 	GameManager.selected_map_seed = int(options["seed"])
 	GameManager.selected_map_archetype = MapData.normalize_archetype(int(options["map"]))
+	# The second AIController arrives a few frames after the match has started.
+	ScoutRides.enabled = int(options["passive0"]) == 1
 	match_scene = load("res://scenes/main/main.tscn").instantiate()
 	add_child(match_scene)
 	for frame: int in range(900):
@@ -70,6 +79,14 @@ func _run() -> void:
 		match_scene.attach_seat_ai(bot)
 	bot._plan.id = int(options["plan0"])
 	match_scene.ai_controller._plan.id = int(options["plan1"])
+	bot._last_stand.main = match_scene
+	for seat: int in 2:
+		if options["age-plan%d" % seat] != "":
+			AIController.PLAN_HABITS.forced[seat] = options["age-plan%d" % seat]
+	for index: int in game_map.shrines.size():
+		game_map.shrines[index].paid.connect(func(player: int) -> void: shrine_wood.append([snappedf(GameManager.game_time, 0.1), player, index]))
+	match_scene.ai_controller.ai_last_charge.connect(func() -> void: charges.append([snappedf(GameManager.game_time, 0.1), 1, match_scene.ai_controller._last_stand.to_site]))
+	bot.ai_last_charge.connect(func() -> void: charges.append([snappedf(GameManager.game_time, 0.1), 0, bot._last_stand.to_site]))
 	hooks = DEV_HOOKS.new()
 	match_scene.add_child(hooks)
 	hooks.bind(match_scene)
@@ -81,6 +98,9 @@ func _run() -> void:
 	var spawn: Vector2i = game_map.map_generator.spawn_positions[0]
 	if not passive:
 		bot.start_ai(spawn, game_map.tile_to_world(spawn))
+	GameManager.research_started.connect(_note_research)
+	for controller: AIController in [bot, match_scene.ai_controller]:
+		controller.ai_attack_launched.connect(func(units: Array, _target: Vector2) -> void: raids[controller.player_id] += int(units == controller._raid_units))
 	var started_usec: int = Time.get_ticks_usec()
 	var flag_at: float = -1.0
 	var next_sample: float = SAMPLE_SECONDS
@@ -108,6 +128,8 @@ func _run() -> void:
 			"final_units": player.units, "final_buildings": player.buildings, "units_lost": player.units_lost, "units_killed": player.units_killed,
 			"buildings_lost": player.buildings_lost, "resources_gathered": player.resources_gathered,
 			"average_float": average, "peak_float": float_peak[player_id], "totals": player.totals,
+			"plan": Plans.of(player_id).get("name", ""), "loot": match_scene.raid_loot.earned[player_id], "raids": raids[player_id],
+			"hired": match_scene.hire.hired[player_id], "army_trained": match_scene._stats[player_id]["army_trained"],
 			"abilities": (UnitAbilities.telemetry.get(player_id, {}) as Dictionary).duplicate()})
 	var sacred_events: Array = hooks.events.filter(func(event: Dictionary) -> bool: return str(event.type).begins_with("sacred_"))
 	var report: Dictionary = {
@@ -118,8 +140,8 @@ func _run() -> void:
 		"speedup": snappedf(GameManager.game_time / maxf(0.001, wall_seconds), 0.1),
 		"first_combat_time": final.first_combat_time, "first_building_lost_time": final.first_building_lost_time,
 		"players": players, "timeline": timeline, "sacred_events": sacred_events, "sacred_final": final.get("sacred_site", {}),
-		"events": hooks.events, "waves": tracker.rows(), "shrine_arrivals": tracker.shrine_arrivals,
-		"plans": [int(options["plan0"]), int(options["plan1"])], "passive0": passive, "white_flag_time": snappedf(flag_at, 0.1),
+		"events": hooks.events, "research": research, "waves": tracker.rows(), "shrine_arrivals": tracker.shrine_arrivals,
+		"plans": [int(options["plan0"]), int(options["plan1"])], "passive0": passive, "shrine_wood": shrine_wood, "last_charges": charges, "white_flag_time": snappedf(flag_at, 0.1),
 	}
 	var file: FileAccess = FileAccess.open(str(options["output"]), FileAccess.WRITE)
 	if file != null:
@@ -129,6 +151,14 @@ func _run() -> void:
 	Engine.time_scale = 1.0
 	match_scene.free()
 	get_tree().quit()
+
+
+func _note_research(player_id: int, _building: Node2D, research_id: String, _duration: float) -> void:
+	var army: Dictionary = {}
+	for unit: UnitBase in match_scene._player_units[player_id]:
+		if is_instance_valid(unit) and unit.current_state != UnitBase.State.DEAD and not unit is Villager:
+			army[unit.unit_type] = int(army.get(unit.unit_type, 0)) + 1
+	research.append({"t": snappedf(GameManager.game_time, 0.1), "player": player_id, "id": research_id, "army": army})
 
 
 func _sample_float() -> void:
@@ -153,5 +183,24 @@ func _sample() -> Dictionary:
 		army.erase("villager")
 		sample.players.append({"villagers": player.villagers, "idle_villagers": player.idle_villagers, "military": army, "age": player.age,
 			"pop": player.pop, "pop_cap": player.pop_cap, "resources": player.resources, "gathered": (player.totals.gathered as Dictionary).duplicate(),
-			"buildings": player.buildings})
+			"buildings": player.buildings, "army_trained": match_scene._stats[sample.players.size()]["army_trained"], "hired": match_scene.hire.hired[sample.players.size()],
+			"work": _work(sample.players.size())})
 	return sample
+
+
+## Villagers per resource, and how many tiles their work lies from the nearest drop-off.
+func _work(player_id: int) -> Dictionary:
+	var rows: Dictionary = {}
+	var depots: Array = get_tree().get_nodes_in_group("dropoff_buildings").filter(func(depot: Node) -> bool: return depot.player_owner == player_id)
+	for unit: UnitBase in match_scene._player_units[player_id]:
+		if not is_instance_valid(unit) or not unit is Villager or unit.current_state == UnitBase.State.DEAD:
+			continue
+		var task: String = (unit as Villager).get_economy_task()
+		var row: Array = rows.get_or_add(task, [0, 0.0])
+		var place: Vector2 = unit.gather_target.global_position if is_instance_valid(unit.gather_target) else unit.global_position
+		var nearest: float = INF
+		for depot: Node2D in depots:
+			nearest = minf(nearest, WildlifeData.tile_distance(place, depot.global_position))
+		row[1] = snappedf((float(row[1]) * int(row[0]) + minf(nearest, 99.0)) / (int(row[0]) + 1), 0.1)
+		row[0] = int(row[0]) + 1
+	return rows

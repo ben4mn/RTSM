@@ -45,6 +45,8 @@ for (const [width, height, logicalWidth, standalone] of [[2560,1234,844,false], 
     equal(screen.hidden,standalone,'installed display keeps fullscreen visibility contract');
     equal(screen.attrs['aria-label'],'Full screen','fullscreen accessible action preserved');
     equal(screen.querySelector('[data-shell-label]').textContent,'Full screen','icon child survives label update');
+    callbacks.get('touchcancel')({changedTouches:[{identifier:4,target:node('canvas')},{identifier:5,target:node('elsewhere')}]});
+    equal([4,4,5].map(id=>bridge.takeCancelledTouch(id)).join(),'true,false,false','a cancelled canvas touch is reported once');
     document.fullscreenElement={};callbacks.get('fullscreenchange')();
     equal(screen.hidden,false,'Exit fullscreen remains available in an installed window');
     equal(screen.attrs['aria-label'],'Exit full screen','fullscreen accessible label follows state');

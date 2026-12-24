@@ -6,20 +6,7 @@ var _move_count: int = 0
 var _build_count: int = 0
 var _gather_count: int = 0
 var _attack_target: Node2D = null
-var _train_building: Node2D = null
 
-
-## A touch on a producer that trains the selected units' kind recruits one
-## more and keeps the units (touch-controls pass); otherwise it selects it.
-func _reached_facade(selection: SelectionManager, building: BuildingBase, before: Array[Node2D], trains: bool) -> bool:
-	if trains:
-		return _train_building == building and selection.selected == before
-	return selection.selected.size() == 1 and selection.selected[0] == building
-
-
-func _expects_train(selection: SelectionManager, building: BuildingBase, touch: bool) -> bool:
-	_train_building = null
-	return touch and int(selection.call("_selection_train_type", building)) >= 0
 
 
 class FakeGameMap extends Node2D:
@@ -39,19 +26,20 @@ func _run() -> void:
 	camera.name = "Camera2D"
 	world.add_child(camera)
 	var selection := SelectionManager.new()
-	selection.touch_context_enabled = false
 	selection.game_map = world
 	world.add_child(selection)
 	selection.move_command.connect(func(_tile: Vector2i) -> void: _move_count += 1)
 	selection.build_command.connect(func(_building: Node2D) -> void: _build_count += 1)
 	selection.attack_command.connect(func(target: Node2D) -> void: _attack_target = target)
 	selection.gather_command.connect(func(_resource: Node2D) -> void: _gather_count += 1)
-	selection.train_from_selection_command.connect(func(target: Node2D, _unit_type: int) -> void: _train_building = target)
 	var worker: UnitBase = _spawn_unit(world, "villager", 0)
 	var soldier: UnitBase = _spawn_unit(world, "infantry", 0)
 	var enemy: UnitBase = _spawn_unit(world, "infantry", 1)
-	var previous: UnitBase = _spawn_unit(world, "infantry", 0)
+	# A villager picks what he is not sent to work on; soldiers never pick.
+	var previous: UnitBase = _spawn_unit(world, "villager", 0)
 	previous.position = Vector2(-250.0, 140.0)
+	var fighter: UnitBase = _spawn_unit(world, "infantry", 0)
+	fighter.position = Vector2(-250.0, 140.0)
 	await get_tree().process_frame
 
 	for building_type: String in ["town_center", "barracks", "resource_camp", "archery_range", "stable", "blacksmith", "siege_workshop"]:
@@ -77,12 +65,9 @@ func _run() -> void:
 				unit.position = Vector2(250.0, 140.0)
 			for touch: bool in [true, false]:
 				selection.select_single(previous)
-				selection.set("_last_tap_time", 0.0)
 				var roof_moves: int = _move_count
-				var roof_before: Array[Node2D] = selection.selected.duplicate()
-				var roof_trains: bool = _expects_train(selection, building, touch)
 				_push_tap(selection, selection.call("_world_to_screen", roof_world), touch)
-				_expect(_reached_facade(selection, building, roof_before, roof_trains), "%s visible roof tap failed at zoom %.3f touch=%s" % [building_type, zoom, touch])
+				_expect(selection.selected == [building], "%s visible roof tap failed at zoom %.3f touch=%s" % [building_type, zoom, touch])
 				_expect(_move_count == roof_moves, "%s roof tap moved the selected army" % building_type)
 			var padding: Vector2 = sprite.to_global(sprite.get_rect().position + Vector2.ONE)
 			_expect(not bool(selection.call("_is_touch_on_building_facade", building, padding)), "%s transparent padding remains ground" % building_type)
@@ -97,14 +82,11 @@ func _run() -> void:
 					# neighbor stands just outside that half radius.
 					neighbor.position = facade_world + _beside_offset(selection, touch)
 					selection.select_single(previous)
-					selection.set("_last_tap_time", 0.0)
 					_attack_target = null
 					var before_moves: int = _move_count
-					var facade_before: Array[Node2D] = selection.selected.duplicate()
-					var facade_trains: bool = _expects_train(selection, building, touch)
 					_push_tap(selection, selection.call("_world_to_screen", facade_world), touch)
 					var label: String = "%s zoom %.3f beside %s owner%d via %s" % [building_type, zoom, neighbor.name, neighbor.player_owner, "touch" if touch else "mouse"]
-					_expect(_reached_facade(selection, building, facade_before, facade_trains), "%s facade did not select building" % label)
+					_expect(selection.selected == [building], "%s facade did not select building" % label)
 					_expect(_move_count == before_moves and _attack_target == null, "%s facade issued a unit order" % label)
 
 				# Put the person in front of that wall: a body tap now really
@@ -112,8 +94,7 @@ func _run() -> void:
 				neighbor.position = facade_world + Vector2(6.0, 12.0)
 				var body_world: Vector2 = neighbor.position + Vector2(0.0, -10.0)
 				for touch: bool in [true, false]:
-					selection.select_single(previous)
-					selection.set("_last_tap_time", 0.0)
+					selection.select_single(previous if neighbor.player_owner == 0 else fighter)
 					_attack_target = null
 					_push_tap(selection, selection.call("_world_to_screen", body_world), touch)
 					if neighbor.player_owner == 0:
@@ -133,17 +114,14 @@ func _run() -> void:
 			selection.set_unit_command_armed(false)
 			# A one-shot destination followed by a quick production-building tap
 			# is a fresh action, not a unit-type double tap on the same target.
-			var quick_before: Array[Node2D] = selection.selected.duplicate()
-			var quick_trains: bool = _expects_train(selection, building, true)
 			_push_tap(selection, selection.call("_world_to_screen", facade_world), true)
-			_expect(_reached_facade(selection, building, quick_before, quick_trains), "%s quick facade tap after an armed destination was discarded" % building_type)
+			_expect(selection.selected == [building], "%s quick facade tap after an armed destination was discarded" % building_type)
 			selection.select_single(worker)
 			building.state = BuildingBase.State.CONSTRUCTING
 			worker.position = facade_world + _beside_offset(selection, true)
-			selection.set("_last_tap_time", 0.0)
 			var before_builds: int = _build_count
 			_push_tap(selection, selection.call("_world_to_screen", facade_world), true)
-			_expect(_build_count == before_builds + 1 and selection.selected[0] == worker, "%s facade did not retain worker construction context" % building_type)
+			_expect(_build_count == before_builds + 1 and selection.selected.is_empty(), "%s facade did not retain worker construction context" % building_type)
 			building.state = BuildingBase.State.ACTIVE
 
 		# Place a synthetic resource inside the generous overview discovery ring
@@ -157,27 +135,13 @@ func _run() -> void:
 		adjacent_tree.position = facade_world + Vector2(-30.0, -16.0)
 		world.add_child(adjacent_tree)
 		selection.select_single(worker)
-		selection.set("_last_tap_time", 0.0)
 		var before_gathers: int = _gather_count
 		_expect(selection.call("_get_resource_at", facade_world, true) == adjacent_tree, "%s resource fixture lies in overview discovery radius" % building_type)
 		_expect(not adjacent_tree.is_sprite_body_hit(facade_world), "%s competing resource is a discovery ring, not an opaque tree hit" % building_type)
-		var ring_before: Array[Node2D] = selection.selected.duplicate()
-		var ring_trains: bool = _expects_train(selection, building, true)
 		_push_tap(selection, selection.call("_world_to_screen", facade_world), true)
-		_expect(_reached_facade(selection, building, ring_before, ring_trains) and _gather_count == before_gathers, "%s opaque facade was stolen by an adjacent resource ring" % building_type)
+		_expect(selection.selected == [building] and _gather_count == before_gathers, "%s opaque facade was stolen by an adjacent resource ring" % building_type)
 		adjacent_tree.free()
 		building.free()
-
-	# The explicit command boundary does not remove ordinary own-unit grouping.
-	camera.zoom = Vector2(0.952, 0.952)
-	camera.force_update_scroll()
-	soldier.position = Vector2.ZERO
-	previous.position = Vector2(60.0, 0.0)
-	selection.set("_last_tap_time", 0.0)
-	var soldier_body_screen: Vector2 = selection.call("_world_to_screen", Vector2(0.0, -10.0))
-	_push_tap(selection, soldier_body_screen, true)
-	_push_tap(selection, soldier_body_screen, true)
-	_expect(selection.selected.size() == 2 and soldier in selection.selected and previous in selection.selected, "ordinary same-unit double tap no longer groups visible own soldiers")
 
 	world.free()
 	if _failures.is_empty():

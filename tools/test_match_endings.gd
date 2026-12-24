@@ -8,7 +8,6 @@ const GAME_STATE_MENU := 0
 const GAME_STATE_PLAYING := 2
 const GAME_STATE_GAME_OVER := 4
 const PREFERENCES_PATH := "user://preferences.cfg"
-const BUILDING_ARCHERY_RANGE := 3
 const UNIT_ARCHER := 2
 
 var _scenario: String = "victory_menu"
@@ -196,65 +195,33 @@ func _is_ready_match() -> bool:
 
 
 func _assert_progression(match_scene: Node, expected_age: int, context: String) -> void:
-	var game_manager: Node = root.get_node("GameManager")
-	var hud: Node = match_scene.get_node("HUD")
-	var actual_age: int = int(game_manager.call("get_player_age", 0))
-	if actual_age != expected_age or (hud.get("age_label") as Label).text != str(game_manager.call("get_age_name", actual_age)):
-		_fail("%s: authoritative age and HUD label disagree" % context)
-	var age_button: Button = hud.get("age_up_button") as Button
-	var next_cost: Dictionary = game_manager.call("get_age_up_cost", 0, actual_age + 1)
-	var preview: String = age_button.tooltip_text
-	if not preview.contains(str(game_manager.call("get_age_name", actual_age + 1))):
-		_fail("%s: age action preview names the wrong next age" % context)
-	if not preview.contains("%d food" % int(next_cost.get("food", 0))) or not preview.contains("%d gold" % int(next_cost.get("gold", 0))):
-		_fail("%s: age action preview uses stale costs" % context)
-	var build_menu: Node = match_scene.get("_build_menu")
-	if int(build_menu.get("_current_age")) != actual_age:
-		_fail("%s: build palette age disagrees with GameManager" % context)
-	var cards: Dictionary = build_menu.get("_button_map")
-	var range_card: Button = cards.get(BUILDING_ARCHERY_RANGE) as Button
-	if range_card == null or bool(range_card.get_meta("age_locked", false)) != (actual_age < 2):
-		_fail("%s: Archery Range has the wrong age lock" % context)
+	for problem: String in load("res://tools/deck_agrees.gd").problems(match_scene, expected_age):
+		_fail("%s: %s" % [context, problem])
 
 
 func _assert_fresh_match(match_scene: Node, context: String) -> void:
 	var game_manager: Node = root.get_node("GameManager")
 	var resource_manager: Node = root.get_node("ResourceManager")
-	var hud: Node = match_scene.get_node("HUD")
 	_assert_progression(match_scene, 1, context)
 	var resources: Dictionary = resource_manager.call("get_all_resources", 0)
 	var starting: Dictionary = resource_manager.get_script().get_script_constant_map().get("STARTING_RESOURCES")
-	if resources != starting or (hud.get("_resource_values") as Dictionary) != resources:
-		_fail("%s: resources or HUD bank did not reset to starting stock" % context)
+	if resources != starting:
+		_fail("%s: resources did not reset to starting stock" % context)
 	var player: Dictionary = (game_manager.get("players") as Dictionary)[0]
 	if int(player.get("population", 0)) != UnitData.get_starting_villager_count() + 1 or int(player.get("population_reserved", -1)) != 0:
 		_fail("%s: starting population or reservations did not reset" % context)
-	if int(hud.get("_population_current")) != int(game_manager.call("get_committed_population", 0)) or int(hud.get("_population_cap")) != int(player.get("population_cap", 0)):
-		_fail("%s: HUD population differs from authoritative state" % context)
-	if float(game_manager.get("game_time")) >= 1.0 or (hud.get("game_time_label") as Label).text != str(game_manager.call("get_formatted_time")):
+	if float(game_manager.get("game_time")) >= 1.0:
 		_fail("%s: initial clock is stale" % context)
 	if paused:
 		_fail("%s: fresh match retained paused state" % context)
-	var range_card: Button = (match_scene.get("_build_menu").get("_button_map") as Dictionary)[BUILDING_ARCHERY_RANGE]
-	if not range_card.disabled:
-		_fail("%s: locked Archery Range card remains actionable" % context)
-	match_scene.call("_select_town_center")
-	var train_buttons: HBoxContainer = hud.get("_train_buttons_container") as HBoxContainer
-	var train_types: Array[int] = []
-	for button: Button in train_buttons.get_children():
-		if not button.has_meta("unit_type") or button.is_queued_for_deletion() or not button.visible:
-			continue
-		train_types.append(int(button.get_meta("unit_type")))
-		if int(button.get_meta("unit_type")) == UNIT_ARCHER:
-			_fail("%s: fresh Town Center exposes Archer training" % context)
-	if train_types != [0, 4]:
+	if load("res://tools/deck_agrees.gd").town_makes(match_scene) != [0, 4]:
 		_fail("%s: Town Center did not restore Villager/Scout training choices" % context)
 	var before_locked_train: Dictionary = resource_manager.call("get_all_resources", 0)
 	match_scene.call("_on_train_unit_requested", match_scene.get("_player_town_center"), UNIT_ARCHER)
 	if str(match_scene.get("_last_train_request_result")) != "unit_unavailable" or (resource_manager.call("get_all_resources", 0) as Dictionary) != before_locked_train:
 		_fail("%s: fresh Town Center accepted unavailable Archer training or spent resources" % context)
 	var before_failed_age: Dictionary = resource_manager.call("get_all_resources", 0)
-	match_scene.call("_on_age_up_requested")
+	match_scene.deck_orders.handlers[&"upgrades"].handle(&"upgrades:age", {"kind": &"tap"})
 	if int(game_manager.call("get_player_age", 0)) != 1 or (resource_manager.call("get_all_resources", 0) as Dictionary) != before_failed_age:
 		_fail("%s: initial stock advanced age or spent despite shortage" % context)
 

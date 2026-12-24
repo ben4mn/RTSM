@@ -3,15 +3,13 @@ extends RefCounted
 ## Original, shared command glyphs. Button behavior belongs to the caller.
 
 const ICON_KEYS: PackedStringArray = [
-	"build", "base", "economy", "army", "food", "wood", "gold", "population",
-	"pause", "resume", "view", "select_area", "clear", "more", "back",
-	"zoom_in", "zoom_out", "reset", "center", "move", "attack", "stop",
-	"patrol", "stance", "idle", "repeat", "queue", "age_up", "info", "close",
-	"check", "group_save", "group_recall", "find", "undo", "rally", "sacred", "farm",
-	"research", "bell", "garrison", "repair",
+	"build", "army", "food", "wood", "gold", "population",
+	"pause", "resume", "view", "clear", "more", "back",
+	"move", "attack", "stop",
+	"queue", "age_up", "info", "close",
+	"check", "undo", "rally", "sacred", "farm",
+	"research", "bell", "garrison", "repair", "hurt",
 ]
-const BADGE_NODE_NAME := "CommandIconBadge"
-const TARGET_SIZE := 48.0
 const GLYPH_SIZE := 24
 const GAP := 6
 const CORNER_RADIUS := 16
@@ -74,32 +72,3 @@ static func apply_labeled(button: Button, key: String, accessible_label: String,
 	# Decorate directly at the final size. Repeated live count/caption updates
 	# must not alternate compact styles and rebuild twelve resources per button.
 	apply(button, key, accessible_label, caption, true)
-
-
-static func set_badge(button: Button, text: String, attention: bool = false) -> void:
-	var badge: Label = button.get_node_or_null(NodePath(BADGE_NODE_NAME)) as Label
-	if badge == null:
-		badge = Label.new()
-		badge.name = BADGE_NODE_NAME
-		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		badge.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		badge.add_theme_font_size_override("font_size", 11)
-		button.add_child(badge)
-		badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-		badge.offset_left = -28.0
-		badge.offset_right = -2.0
-		badge.offset_top = 2.0
-		badge.offset_bottom = 20.0
-	badge.text = text
-	badge.visible = not text.is_empty()
-	if not badge.has_meta("attention") or bool(badge.get_meta("attention")) != attention:
-		badge.set_meta("attention", attention)
-		var style := StyleBoxFlat.new()
-		style.bg_color = KingdomTheme.AMBER if attention else KingdomTheme.INK
-		style.border_color = KingdomTheme.AMBER if attention else KingdomTheme.BORDER
-		style.set_border_width_all(1)
-		style.set_corner_radius_all(3)
-		style.set_content_margin_all(2)
-		badge.add_theme_stylebox_override("normal", style)
-		badge.add_theme_color_override("font_color", KingdomTheme.INK if attention else KingdomTheme.PARCHMENT)

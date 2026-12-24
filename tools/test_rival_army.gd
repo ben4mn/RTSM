@@ -18,6 +18,7 @@ func run_cases() -> void:
 	await _check_losing()
 	_check_first_pair()
 	await _check_shrine_squad()
+	await _check_momentum()
 	_check_easy()
 
 
@@ -51,11 +52,11 @@ func _check_attack() -> void:
 	expect(first - horns[0] >= 8.0, "and well before the first blow at the town (%.1f)" % (first - horns[0]))
 	var together: int = arrivals.values().filter(func(at: float) -> bool: return at - first <= 6.0).size()
 	expect(together >= ceili(launches[0].units.size() * 0.8), "the army lands together (%d of %d within 6 s)" % [together, launches[0].units.size()])
-	var line: Node = main.hud.minimap_rect.get_node_or_null("WarHorn")
+	var line: Node = deck.panel(&"minimap").get_node_or_null("WarHorn")
 	expect(line != null and line.compass_name(Vector2(1, -1)) == "north-east" and line.compass_name(Vector2(-1, 0)) == "west", "directions read as on the minimap")
-	var rect: Vector2 = main.hud.minimap_rect.size
-	var mark: Vector2 = line.edge_point()
-	expect(mark.x > rect.x * 0.5 and mark.x <= rect.x and mark.y >= 0.0 and mark.y < rect.y * 0.5 and (rect.x - mark.x < 12.0 or mark.y < 12.0), "the mark is at the north-east edge of the minimap (%s of %s)" % [mark, rect])
+	var half: Vector2 = deck.panel(&"minimap").size * 0.5
+	var mark: Vector2 = (line.edge_point() - half) / half
+	expect(mark.x > 0.0 and is_equal_approx(absf(mark.x) + absf(mark.y), 1.0), "the mark is on the edge of the diamond on their side (%s)" % mark)
 	await clear_soldiers()
 
 
@@ -151,19 +152,84 @@ func _check_first_pair() -> void:
 func _check_shrine_squad() -> void:
 	ai._game_time = 60.0
 	ai._has_launched_field_attack = false
+	for site: Node2D in map.shrines:
+		site.fill = 1.0
 	var soldiers: Array[UnitBase] = rival_units([INF_, INF_])
 	var shrine: Node2D = ai._shrine._pick_shrine()
-	var arrived: Array[float] = [-1.0]
-	await drive(ai._check_attack_or_defend, func() -> bool: return arrived[0] >= 0.0, 90.0, func() -> void:
-		if soldiers.all(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(shrine.global_position) < 90.0):
-			arrived[0] = ai._game_time)
-	expect(arrived[0] >= 100.0 and arrived[0] <= 125.0, "the first two soldiers stand at a shrine between 1:40 and 2:05 (%.0f)" % arrived[0])
-	kill(soldiers[0])
-	kill(soldiers[1])
+	await drive(ai._check_attack_or_defend, func() -> bool: return shrine.payments > 0, 90.0)
+	expect(shrine.payments == 1 and shrine.owning_player == 1, "the first two soldiers take the wood of a full shrine")
+	var next: Node2D = ai._shrine._pick_shrine()
+	expect(next != shrine, "and go on to the other one")
+	next.owning_player = 1
+	next.state = 2
+	next.fill = 0.0
+	shrine.fill = 0.6
+	expect(ai._shrine._pick_shrine() == shrine, "with both held they stand where the next wood comes")
+	next.owning_player = 0
+	expect(ai._shrine._pick_shrine() == next, "a shrine of the enemy draws them")
+	ai._plan.id = ai._plan.Id.MASON
+	expect(ai._shrine._wanted_shrines().size() == 1, "the Mason keeps to one until its army marches")
+	ai._plan.id = ai._plan.Id.NONE
+	for unit: UnitBase in soldiers:
+		kill(unit)
 	var lone: Array[UnitBase] = rival_units([INF_])
-	ai._game_time = 200.0
+	ai._game_time = 300.0
 	ai._check_attack_or_defend()
 	expect(ai._shrine.units.is_empty() and lone[0] not in ai._shrine.units, "a lost squad is not replaced by one soldier")
+	ai._shrine._seen = [[4, 300.0], [4, 300.0]]
+	expect(ai._shrine._squad_for(shrine) == 5, "the next squad is bigger than what it saw")
+	expect(ai._shrine._pick_shrine() == null, "and nobody goes while it cannot be")
+	ai._game_time = 300.0 + ai._shrine.MEMORY_SECONDS + 1.0
+	expect(ai._shrine._pick_shrine() != null, "until that is long ago")
+	await clear_soldiers()
+
+
+## Who saw a much bigger army gathers at home. Who is much stronger goes for the
+## Town Center and lets the rest follow.
+func _check_momentum() -> void:
+	await clear_soldiers()
+	var momentum: RefCounted = ai._momentum
+	var home: Vector2 = ai._muster.home_point()
+	var foes: Array[UnitBase] = []
+	for index: int in 8:
+		foes.append(spawn_at(INF_, 0, free_tile(map.world_to_tile(home) + Vector2i(-6, 6), index)))
+	var own: Array[UnitBase] = rival_units([INF_, INF_])
+	await step(0.3)
+	ai._game_time = 400.0
+	momentum.tick()
+	expect(momentum.is_recovering() and not momentum.is_finishing(), "two against eight: it recovers")
+	var saved: Dictionary = momentum.capture()
+	momentum.restore({})
+	expect(not momentum.is_recovering(), "a save without it starts fresh")
+	momentum.restore(saved)
+	expect(momentum.is_recovering(), "a save remembers the rest")
+	own.append_array(rival_units([INF_, INF_, INF_, INF_, INF_, INF_]))
+	await step(0.3)
+	momentum.tick()
+	expect(not momentum.is_recovering(), "with an army again the rest is over")
+	for foe: UnitBase in foes.slice(2):
+		kill(foe)
+	own.append_array(rival_units([INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_]))
+	await step(0.3)
+	ai._game_time += momentum.MEMORY_SECONDS + 1.0
+	momentum.tick()
+	expect(momentum.is_finishing(), "sixteen against two: it goes for the end")
+	expect((ai._find_enemy_target_selection().position as Vector2).distance_to(tc.global_position) < 200.0, "and marches on the Town Center")
+	ai._begin_attack_wave(own.slice(0, 8), tc.global_position)
+	momentum.send_followers(own)
+	expect(ai._attack_wave_units.size() == own.size(), "whoever is at home follows")
+	momentum.restore({})
+	await clear_soldiers()
+	own = rival_units([INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_])
+	await step(0.3)
+	momentum.tick()
+	expect(not momentum.is_finishing(), "from home it does not know that nobody is left")
+	spawn_at(INF_, 1, free_tile(tc_tile() + Vector2i(3, 0)))
+	await step(0.3)
+	momentum.tick()
+	expect(momentum.is_finishing(), "a town without soldiers is taken")
+	ai._clear_attack_wave()
+	momentum.restore({})
 	await clear_soldiers()
 
 

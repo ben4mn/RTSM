@@ -42,7 +42,7 @@ func _ready() -> void:
 	ai.game_map = map
 	ai.start_ai(Vector2i.ZERO, Vector2.ZERO)
 	ai._decision_timer.stop()
-	ai._game_time = 479.0
+	ai._game_time = SkirmishData.SACRED_VICTORY_WAKE_SECONDS - 1.0
 	_expect(not ai._uses_easy_site_squads() and not ai._may_assault_town_centers(), "opening and Town Center grace intact")
 	ai._game_time = 900.0
 	for level in [AIController.Difficulty.MEDIUM, AIController.Difficulty.HARD]:

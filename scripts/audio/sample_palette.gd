@@ -20,6 +20,7 @@ const BANK: Dictionary = {
 	"under_attack": [preload("res://assets/audio/kenney/cues/under_attack_01.wav"), preload("res://assets/audio/kenney/cues/under_attack_02.wav")],
 	"age_up": [preload("res://assets/audio/kenney/cues/age_up_01.wav"), preload("res://assets/audio/kenney/cues/age_up_02.wav")],
 	"victory": [preload("res://assets/audio/kenney/cues/victory_01.wav"), preload("res://assets/audio/kenney/cues/victory_02.wav")],
+	"coins": [preload("res://assets/audio/kenney/cues/coins_01.wav"), preload("res://assets/audio/kenney/cues/coins_02.wav")],
 	"defeat": [preload("res://assets/audio/kenney/cues/defeat_01.wav"), preload("res://assets/audio/kenney/cues/defeat_02.wav")],
 }
 

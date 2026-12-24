@@ -75,7 +75,7 @@ func _check_phone(phone: Vector2i, preference: float, web: bool, notch: bool) ->
 	print("[RESULT] ", profile, "row ", row.get_global_rect(), " strip begins ", bottom, " panel ", panel, " lines ", lesson.get_line_count())
 	while Time.get_ticks_msec() <= screen._accept_actions_at_msec:
 		await get_tree().process_frame
-	# Actual 667x375 Levy contact, then late taps across the whole former row.
+	# A tap of the match on 667x375, then late taps across the whole former row.
 	await _tap(Vector2(279, 343))
 	for button: Button in actions:
 		var center: Vector2 = get_viewport().get_final_transform() * button.get_global_rect().get_center()

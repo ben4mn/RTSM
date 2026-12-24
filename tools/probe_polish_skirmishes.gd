@@ -10,7 +10,7 @@ const CASES: Array[Dictionary] = [
 ]
 const RUNTIME_PATHS: PackedStringArray = [
 	"scripts/main/main.gd", "scripts/ui/main_menu.gd", "scripts/ui/hud.gd", "scripts/ui/game_over_screen.gd",
-	"scripts/ui/build_menu.gd", "scripts/ai/ai_controller.gd", "scripts/units/unit_base.gd", "scripts/units/villager.gd",
+	"scripts/ui/deck/control_deck.gd", "scripts/ai/ai_controller.gd", "scripts/units/unit_base.gd", "scripts/units/villager.gd",
 	"scripts/units/combat.gd", "scripts/map/map_generator.gd", "scripts/map/game_map.gd", "scripts/map/pathfinding.gd",
 	"scripts/map/sacred_site.gd", "scripts/managers/game_manager.gd", "scripts/managers/resource_manager.gd",
 	"scripts/data/unit_data.gd", "scripts/data/building_data.gd", "scripts/data/skirmish_data.gd",
@@ -329,7 +329,7 @@ func _human_train(building: Node, kind: int) -> void:
 
 func _human_age() -> void:
 	if human.call("accept_age_input"):
-		main.call("_on_age_up_requested")
+		GameManager.try_start_age_up(0)
 		_event("human_age_input", {"age": GameManager.get_player_age(0)})
 
 

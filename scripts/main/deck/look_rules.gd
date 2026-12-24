@@ -1,0 +1,143 @@
+class_name LookRules
+extends RefCounted
+## Where the view goes when a button leads somewhere: which town, which of the
+## picked, and how a place comes to stand in the free part of the screen.
+## It moves the camera and nothing else.
+
+## How long after a hit a town still counts as attacked.
+const HIT_SECONDS := 10.0
+## A hit farther away than this is no attack on a town, in tiles.
+const TOWN_TILES := FieldOrders.TOWN_TILES
+## A group of soldiers fits into two by two of these squares.
+const GROUP_CELL := 240.0
+## Soldiers this near to where the view goes are the ones it goes along with.
+const SAME_GROUP_TILES := 10.0
+## A place this close to the edge of the free part is not yet seen well.
+const EDGE := 16.0
+
+var main: Node2D
+var deck: ControlDeck
+## Town Center instance id -> when something near it was last hit.
+var _hit_at: Dictionary[int, float] = {}
+
+
+func setup(for_main: Node2D, for_deck: ControlDeck) -> void:
+	main = for_main
+	deck = for_deck
+
+
+## The town See town leads to: an attacked one you do not see, else the next one
+## while you look at a town, else the capital. Null without any.
+func town_to_show() -> BuildingBase:
+	var towns: Array[BuildingBase] = towns()
+	if towns.is_empty():
+		return null
+	var attacked: BuildingBase = _attacked_out_of_view(towns)
+	if attacked != null:
+		return attacked
+	var looked_at: int = -1
+	for index: int in towns.size():
+		if is_seen(towns[index].global_position) and (looked_at < 0 or _from_focus(towns[index]) < _from_focus(towns[looked_at])):
+			looked_at = index
+	return towns[(looked_at + 1) % towns.size()]
+
+
+func _from_focus(town: BuildingBase) -> float:
+	return town.global_position.distance_squared_to(focus())
+
+
+## To the picked soldiers, and along with them.
+func show_soldiers(units: Array[UnitBase]) -> void:
+	if units.is_empty():
+		return
+	var place: Vector2 = _thickest(units)
+	show(place)
+	go_along(units.filter(func(unit: UnitBase) -> bool: return FieldOrders.tiles_between(unit.global_position, place) <= SAME_GROUP_TILES))
+
+
+func go_along(units: Array[UnitBase]) -> void:
+	main.game_map.follow(units, _aside())
+
+
+## Every jump of the view goes through here: `place` comes to stand in the
+## middle of what the buttons leave free.
+func show(place: Vector2) -> void:
+	var map: Node2D = main.game_map
+	map.note_camera_interaction()
+	map.camera.position = place - _aside()
+	map._clamp_camera()
+	map.camera.reset_smoothing()
+
+
+## The place in the middle of the free part now.
+func focus() -> Vector2:
+	return main.game_map.camera.position + _aside()
+
+
+## From the middle of the screen to the middle of the free part, in the world.
+func _aside() -> Vector2:
+	return (free_part().get_center() - main.get_viewport().get_visible_rect().get_center()) / main.game_map.camera.zoom.x
+
+
+## What lies between the pads, below the notices and above the line, on the
+## screen. The left pad counts while it is empty too.
+func free_part() -> Rect2:
+	var geo: Dictionary = deck.geometry
+	if geo.is_empty():
+		return main.get_viewport().get_visible_rect()
+	var left: float = (geo["squad"] as Rect2).end.x
+	var right: float = minf((geo["pad"] as Rect2).position.x, (geo["minimap"] as Rect2).position.x)
+	var top: float = (geo["notices"] as Rect2).end.y
+	var line: Rect2 = geo["line"] if deck.bar_name == &"" else (deck.panel(deck.bar_name) as DeckBar).line_rect
+	return Rect2(left, top, right - left, maxf(1.0, line.position.y - top))
+
+
+func is_seen(place: Vector2) -> bool:
+	return free_part().grow(-EDGE).has_point(main.get_viewport().get_canvas_transform() * place)
+
+
+func note_attack(place: Vector2) -> void:
+	var nearest: BuildingBase = null
+	for town: BuildingBase in towns():
+		if nearest == null or town.global_position.distance_squared_to(place) < nearest.global_position.distance_squared_to(place):
+			nearest = town
+	if nearest != null and FieldOrders.tiles_between(nearest.global_position, place) <= TOWN_TILES:
+		_hit_at[nearest.get_instance_id()] = GameManager.game_time
+
+
+## The middle of the fullest part of the field, so that two armies far apart
+## never lead to the empty ground between them. Every two by two squares are
+## tried, so a group is never cut at the edge of one.
+func _thickest(units: Array[UnitBase]) -> Vector2:
+	var blocks: Dictionary[Vector2i, Array] = {}
+	var best: Array = [0, Vector2.ZERO]
+	for unit: UnitBase in units:
+		var cell := Vector2i((unit.global_position / GROUP_CELL).floor())
+		for corner: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i.ONE]:
+			var block: Array = blocks.get_or_add(cell - corner, [0, Vector2.ZERO])
+			block[0] += 1
+			block[1] += unit.global_position
+			if block[0] > best[0]:
+				best = block
+	return best[1] / float(best[0])
+
+
+## The capital first, then in the order they were built.
+func towns() -> Array[BuildingBase]:
+	var towns: Array[BuildingBase] = []
+	for entry: Variant in main._player_buildings[0]:
+		if is_instance_valid(entry) and entry is BuildingBase and entry.building_type == BuildingData.BuildingType.TOWN_CENTER \
+				and entry.state != BuildingBase.State.DESTROYED:
+			towns.append(entry)
+	return towns
+
+
+func _attacked_out_of_view(towns: Array[BuildingBase]) -> BuildingBase:
+	var found: BuildingBase = null
+	var latest: float = GameManager.game_time - HIT_SECONDS
+	for town: BuildingBase in towns:
+		var hit: float = _hit_at.get(town.get_instance_id(), -INF)
+		if hit > latest and not is_seen(town.global_position):
+			latest = hit
+			found = town
+	return found

@@ -88,9 +88,9 @@ func _run() -> void:
 		check(villagers == UnitData.get_starting_villager_count() and targets.size() == 1, "player %d's villagers all start on the same sheep" % owner)
 	var town: BuildingBase = main._player_town_center
 	var toggle: Array = town.get_context_actions(0).filter(func(action: Dictionary) -> bool: return action.id == WildlifeDirector.ACTION_WALK_HOME)
-	check(toggle.size() == 1 and director.is_walk_home_enabled(0), "the Town Center offers the Sheep walk home assist, on by default")
-	check(town.perform_context_action(0, WildlifeDirector.ACTION_WALK_HOME) == "" and not director.is_walk_home_enabled(0) and director.is_walk_home_enabled(1), "the context action toggles it for that player only")
-	check(town.perform_context_action(0, WildlifeDirector.ACTION_WALK_HOME) == "" and director.is_walk_home_enabled(0), "and toggles it back")
+	check(toggle.size() == 1 and director.walk_home[0], "the Town Center offers the Sheep walk home assist, on by default")
+	check(town.perform_context_action(0, WildlifeDirector.ACTION_WALK_HOME) == "" and not director.walk_home[0] and director.walk_home[1], "the context action toggles it for that player only")
+	check(town.perform_context_action(0, WildlifeDirector.ACTION_WALK_HOME) == "" and director.walk_home[0], "and toggles it back")
 	director.walk_home[1] = false
 
 	# Mid-herd: one stray claimed and walking home, one hand-herded elsewhere.
@@ -172,7 +172,7 @@ func _run() -> void:
 		if node.kind != want.kind or node.owner_id != want.owner or node.phase != want.phase or node.mood != want.mood or node.remaining != want.remaining or not is_equal_approx(node.hp, want.hp) or node.global_position.distance_to(want.position) > 0.01 or node.has_goal != want.has_goal or node.manual_stay != want.manual or (want.has_goal and node.move_goal.distance_to(want.goal) > 0.01):
 			mismatches.append("%s %d" % [node.kind, int(id)])
 	check(mismatches.is_empty(), "kind, place, owner, phase, mood, stock, health and walking orders round-trip: " + str(mismatches))
-	check(not director.is_walk_home_enabled(1) and director.is_walk_home_enabled(0), "the per-player assist setting round-trips")
+	check(not director.walk_home[1] and director.walk_home[0], "the per-player assist setting round-trips")
 	var restored_boar: WildlifeNode = director.by_id.get(boar_id) as WildlifeNode
 	var restored_hunter: Villager = null
 	for unit: Node in main._player_units[0]:
