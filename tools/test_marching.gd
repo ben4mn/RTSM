@@ -104,7 +104,8 @@ func _test_way_around() -> void:
 		for foe: UnitBase in _units:
 			if foe.player_owner == 1:
 				nearest = minf(nearest, UnitBattleSense.tiles_on_ground(foe.global_position - man.global_position))
-	_expect(nearest > 2.0, "he ran past an enemy at %.1f tiles" % nearest)
+	# Out of a blade's reach, and no farther: a wide circle strikes too late.
+	_expect(nearest > 1.6 and nearest < 4.0, "he ran past an enemy at %.1f tiles" % nearest)
 	_expect(man.global_position.distance_to(_at(Vector2i(50, 30))) < 8.0, "he arrives, %s" % man.global_position)
 	_clear()
 

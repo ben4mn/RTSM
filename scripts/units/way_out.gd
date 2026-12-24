@@ -4,9 +4,10 @@ extends RefCounted
 ## him all the same he hits back until he is free, and then runs on. One look
 ## per think while he is on the way; no order from outside is needed.
 
-## Nobody runs nearer than this to an enemy, in tiles.
-const CLEAR_TILES: float = 3.0
-const CLEAR_TILES_RANGED: float = 4.0
+## Nobody runs nearer than this to an enemy, in tiles. Wider circles saved nobody
+## more, and riders who went around an army struck too late.
+const CLEAR_TILES: float = 2.0
+const CLEAR_TILES_RANGED: float = 2.5
 ## A way around longer than this many tiles more is none.
 const LONGEST_DETOUR: int = 30
 const LOOK_SECONDS: float = 0.5
