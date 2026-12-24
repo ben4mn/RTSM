@@ -89,7 +89,7 @@ func on_selection(selected: Array[Node2D]) -> void:
 		deck.say("%s picked. Tap food, a tree or gold." % ("Villager" if workers == 1 else "%d Villagers" % workers))
 	elif not selected.is_empty() and selected[0] is UnitBase and selected[0].player_owner == 0:
 		var scout: bool = selected[0].unit_type == UnitData.UnitType.SCOUT
-		deck.say("Scout picked. Tap a place. Pull up to add one." if scout else "%s picked. Tap a place." % selected[0].get_unit_type())
+		deck.say("Scout picked. Tap a place. Press another and pull up to add it." if scout else "%s picked. Tap a place." % selected[0].get_unit_type())
 
 
 # --- Picking ---
@@ -123,7 +123,9 @@ func _finish_army_press() -> void:
 func _help() -> String:
 	if _orders_given < HELP_TAPS:
 		return ArmyPicker.HELP_TAP
-	return ArmyPicker.HELP_PULL if _orders_given < HELP_ORDERS else ""
+	if _orders_given >= HELP_ORDERS:
+		return ""
+	return ArmyPicker.HELP_RUN if deck.snapshot.get("fighting", false) else ArmyPicker.HELP_PULL
 
 
 # --- Dragging a button onto the map ---
