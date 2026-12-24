@@ -40,8 +40,8 @@ static func shadow_scale(size: float) -> Vector2:
 
 ## Draws one cell of the shared texture centred on `item` (its own scale and
 ## position place it). Consecutive cells from many units batch as rects.
-static func draw_cell(item: CanvasItem, cell: Rect2) -> void:
-	item.draw_texture_rect_region(texture(), Rect2(-cell.size * 0.5, cell.size), cell)
+static func draw_cell(item: CanvasItem, cell: Rect2, alpha: float = 1.0) -> void:
+	item.draw_texture_rect_region(texture(), Rect2(-cell.size * 0.5, cell.size), cell, Color(1.0, 1.0, 1.0, alpha))
 
 
 ## The star of a soldier with a name: `reach` from the middle to a point, the

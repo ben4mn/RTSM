@@ -196,7 +196,22 @@ func _by_themselves() -> void:
 	tap_at(_spot)
 	expect(line() == "Nobody picked. Tap Army.", "the first tap that finds nobody says '%s'" % line())
 	expect(_idle(men), "a tap for nobody moved somebody")
-	remove(men)
+	# He looks at a place far from them: Army picks them for it and stays there.
+	var far: Vector2 = tc.global_position + Vector2(2600, 0)
+	await look_at_place(far)
+	_sel.select_many(men)
+	await wait(11.0)
+	expect(_sel.selected.is_empty(), "far away they stay picked for ever")
+	var view: Vector2 = map.camera.position
+	tap(&"army:all")
+	expect(_sel.selected.size() == 3 and map.camera.position == view, "Army leads away from the place he looks at")
+	await look_at_place(tc.global_position)
+	var worker: Villager = place(T.VILLAGER, 0, world_of(_spot))
+	worker.command_stop()
+	_sel.select_single(worker)
+	await wait(11.0)
+	expect(_sel.selected.is_empty(), "a villager stays picked for ever")
+	remove(men + ([worker] as Array[Node2D]))
 
 
 func _in_a_fight() -> void:
