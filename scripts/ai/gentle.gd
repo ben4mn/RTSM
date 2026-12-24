@@ -41,6 +41,8 @@ const GATHER_LATE_LEAST: int = 4
 const GATHER_GIVES_UP: float = 80.0
 const BREATHS: int = 2
 const BREATH_REST: float = 60.0
+## The last charge does not follow on the heels of those who came out.
+const CHARGE_WAITS: float = 25.0
 ## They never have more than this share of the strength the player has there.
 const FAIR_SHARE: float = 0.7
 ## Against so few that this is fewer than so many men they wait for a better moment.
@@ -118,7 +120,9 @@ func is_catching_breath() -> bool:
 
 ## The last charge waits for this, and for the first time he may still do it.
 func comes_again() -> bool:
-	return is_catching_breath() or active() and breaths == 0 and _may_gather()
+	if not active() or is_catching_breath():
+		return active()
+	return breaths == 0 and _may_gather() or ai._game_time - breath_over_at < CHARGE_WAITS and not ai._last_stand._is_town_half_down()
 
 
 ## He visits a player who can take it, and then sends no other wave.
