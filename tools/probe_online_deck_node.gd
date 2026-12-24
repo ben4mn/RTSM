@@ -152,7 +152,11 @@ func _villagers() -> void:
 		await _wait(0.8)
 
 
+## The town starts with one. Without it the card of the Warrior builds another.
 func _barracks() -> void:
+	await _demolish(_own(B.BARRACKS)[0])
+	_tap(&"pad:train")
+	await _wait(0.4)
 	for turn: int in 3:
 		_tap(&"train:infantry")
 	await _until(func() -> bool: return not _own(B.BARRACKS).is_empty(), 5.0, "no Barracks was started")
@@ -205,13 +209,21 @@ func _meet() -> void:
 	_tap(&"building:make_0")
 	await _until(func() -> bool: return _queue(barracks).size() == 1, 3.0, "its own bar trained nobody after Cancel")
 	var food: int = int(ResourceManager.get_all_resources(0)["food"])
+	await _demolish(barracks)
+	_expect(int(ResourceManager.get_all_resources(0)["food"]) >= food + 50, "the Warrior inside was not paid back")
+
+
+## One of a kind.
+func _demolish(building: BuildingBase) -> void:
+	var kind: int = building.building_type
+	_main.game_map.selection_mgr.select_single(building)
+	await _wait(0.4)
 	_touch(_center(&"building:demolish"), true)
 	await _wait(0.9)
 	_touch(Vector2(300, 5), false)
-	await _until(func() -> bool: return _own(B.BARRACKS).is_empty(), 4.0, "Demolish left the Barracks standing")
-	_expect(int(ResourceManager.get_all_resources(0)["food"]) >= food + 50, "the Warrior inside was not paid back")
+	await _until(func() -> bool: return _own(kind).is_empty(), 4.0, "Demolish left it standing")
 	await _wait(0.5)
-	_expect(_deck.bar_name == &"", "the bar of the lost Barracks stays open")
+	_expect(_deck.bar_name == &"", "the bar of the lost building stays open")
 
 
 func _own(kind: int) -> Array[BuildingBase]:

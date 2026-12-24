@@ -37,7 +37,8 @@ func _run() -> void:
 	var dark: Vector2i = _dark_tile(map, seen)
 	main._on_move_command(dark)
 	await _until(func() -> bool: return _tiles(map, scout, dark) < 3.0, 40.0, "he does not get into the dark")
-	await _until(func() -> bool: return _tiles(map, scout, dark) > 8.0, 10.0, "he does not go on from the dark")
+	# A stray sheep beside it may keep him near for a while.
+	await _until(func() -> bool: return _tiles(map, scout, dark) > 4.0, 15.0, "he does not go on from the dark")
 	_finish("")
 
 

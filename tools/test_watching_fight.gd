@@ -65,7 +65,7 @@ func _fight() -> void:
 	_expect(not _news().contains("Fight"), "the result comes before the end")
 	GameManager.game_time += 7.0
 	await _until(func() -> bool: return _news().contains("Fight"))
-	_expect(_news() == "You lost 0, they lost 3/Fight won. Best: Warrior, 3 kills", "the result: " + _news())
+	_expect(mine[0].hero_name != "" and _news() == "You lost 0, they lost 3/Fight won. Best: %s, 3 kills" % mine[0].hero_name, "the result: " + _news())
 	_expect(_main._battlefield_feedback.fronts.is_empty(), "the battle card outlives the result")
 	_expect(_deck.line_shown() == "Another tip", "the tip is lost after the fight: " + _deck.line_shown())
 

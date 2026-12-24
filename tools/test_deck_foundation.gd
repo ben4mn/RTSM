@@ -203,11 +203,13 @@ func _one_from_work() -> void:
 func _news() -> void:
 	var site: BuildingBase = await _new_site()
 	const TEXT := "Barracks has no builder"
-	await step(BuildOrders.DESERTED_SECONDS + 3.0)
+	var builder: Villager = _builder(site)
+	for half: int in 2:
+		await step((BuildOrders.DESERTED_SECONDS + 3.0) / 2.0)
+		site.build_progress = 0.0
 	await wait(0.5)
 	expect(TEXT not in notices(), "news about a site that has its builder")
-	site.build_progress = 0.0
-	_builder(site).command_stop()
+	builder.command_stop()
 	await step(BuildOrders.DESERTED_SECONDS * 0.5)
 	expect(TEXT not in notices(), "the news comes at once")
 	expect(await step_until(func() -> bool: return TEXT in notices(), 20.0), "nobody says that the site stands alone: %s" % [notices()])

@@ -10,9 +10,11 @@ enum To { LANE, LINE, DROP }
 ## and always come first.
 const WARNING := 2
 const SACRED := 3
-const FIGHT := 4
-const AGE := 5
-const OTHER := 6
+## Your own soldier with a name. It does not wait for the end of a fight.
+const FALL := 4
+const FIGHT := 5
+const AGE := 6
+const OTHER := 7
 
 const THEY_HOLD := "They hold the Sacred Site"
 const QUIET_MSEC := 20000
@@ -22,7 +24,7 @@ const SHOW_MSEC := 5000
 const WARNING_MSEC := 8000
 ## How long it may wait for room. A new age, research and the end of another
 ## fight also wait for the end of the one you watch, however long it is.
-const WAIT_MSEC: Dictionary[int, int] = {WARNING: 8000, SACRED: 12000, FIGHT: 12000, AGE: 20000, OTHER: 10000}
+const WAIT_MSEC: Dictionary[int, int] = {WARNING: 8000, SACRED: 12000, FALL: 20000, FIGHT: 12000, AGE: 20000, OTHER: 10000}
 
 ## [how the old text begins ("*" in front: a part of it), where it goes, the
 ## new text ("" keeps it, "%" is the rest of the old one), rank, picture].
@@ -34,6 +36,10 @@ const TABLE: Array[Array] = [
 	# What a fight came to, only from FightReport. A tap looks there.
 	["You lost ", To.LANE, "", FIGHT, "army"],
 	["Your Scout fell", To.LANE, "", AGE, "view"],
+	# Soldiers with a name, only from Heroes. A tap looks there.
+	["* fell. ", To.LANE, "", FALL, "view"],
+	["You beat ", To.LANE, "", AGE, "view"],
+	["* kills", To.LANE, "", AGE, "view"],
 	["Rival: ", To.LANE, "", OTHER, "info"],
 	["Sacred claimed", To.LANE, "You hold the Sacred Site", SACRED, "sacred"],
 	["Sacred Site secured", To.LANE, "You hold the Sacred Site", SACRED, "sacred"],
@@ -70,9 +76,9 @@ const TABLE: Array[Array] = [
 ]
 
 ## Their second sentence stands small under the first.
-const TWO_LINES: Array[String] = ["You lost ", "Rival: ", "Sacred Site opens"]
+const TWO_LINES: Array[String] = ["You lost ", "Rival: ", "Sacred Site opens", "* fell. ", "You beat "]
 ## A tap on these looks at the place.
-const PLACES: Array[String] = ["You lost ", "Your Scout fell", "Shrine full: ", "Shrine: +", "Rival took a shrine", "* on the Sacred Site"]
+const PLACES: Array[String] = ["You lost ", "Your Scout fell", "* fell. ", "You beat ", "* kills", "Shrine full: ", "Shrine: +", "Rival took a shrine", "* on the Sacred Site"]
 
 ## {key, text, note, icon, rank, action, came, shown (msec on the screen so far)}
 var _news: Array[Dictionary] = []
@@ -138,7 +144,8 @@ func note_shown(key: String) -> void:
 
 
 ## Goes on by `msec` and returns what is on the screen now, best first. While
-## you watch a fight only warnings and Sacred news appear; the rest waits.
+## you watch a fight only warnings, Sacred news and your fallen appear; the
+## rest waits.
 func advance(msec: int, fighting: bool, room: int) -> Array[Dictionary]:
 	_now += msec
 	for entry: Dictionary in _on_screen:
@@ -146,13 +153,13 @@ func advance(msec: int, fighting: bool, room: int) -> Array[Dictionary]:
 		_seen[entry["key"]] = _now
 	if fighting:
 		for entry: Dictionary in _news:
-			if entry["rank"] in [FIGHT, AGE]:
+			if entry["rank"] in [FALL, FIGHT, AGE]:
 				entry["came"] += msec
 	_news = _news.filter(func(entry: Dictionary) -> bool:
 		if entry["shown"] >= (WARNING_MSEC if entry["rank"] == WARNING else SHOW_MSEC):
 			return false
 		return entry in _on_screen or _now - int(entry["came"]) <= WAIT_MSEC[entry["rank"]])
-	var ready: Array[Dictionary] = _news.filter(func(entry: Dictionary) -> bool: return not fighting or entry["rank"] <= SACRED)
+	var ready: Array[Dictionary] = _news.filter(func(entry: Dictionary) -> bool: return not fighting or entry["rank"] <= FALL)
 	var order: Array[Dictionary] = _news.duplicate()
 	ready.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a["rank"] < b["rank"] if a["rank"] != b["rank"] else order.find(a) < order.find(b))

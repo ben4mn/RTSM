@@ -82,6 +82,17 @@ var _suspended_building_forced: bool = false
 var _retaliation_ready_at: float = 0.0
 const MAX_QUEUED_ORDERS: int = 16
 var kills: int = 0
+## Set by Heroes. Whoever has a name wears a star.
+var hero_name: String = "":
+	set(value):
+		if hero_name != value:
+			hero_name = value
+			_refresh_health_bar()
+## 0 when he has just earned it, 1 when the star has reached its place.
+var star_rise: float = 1.0:
+	set(value):
+		star_rise = value
+		_refresh_health_bar()
 var _auto_attack_timer: float = 0.0  # Throttles enemy scanning (seconds until next scan)
 var _stuck_timer: float = 0.0        # Detects stuck units during movement
 var _last_move_pos: Vector2 = Vector2.ZERO
@@ -125,7 +136,12 @@ var _post: Vector2 = Vector2.INF
 var _ran_here: bool = false
 ## Sent home to heal and left out of everything until then. `Resting` sets it
 ## for the player on this device, `UnitBattleSense.run` on a match server.
-var is_resting: bool = false
+var is_resting: bool = false:
+	set(value):
+		if is_resting != value:
+			is_resting = value
+			if not hero_name.is_empty():
+				_refresh_health_bar()
 var _helping_friend: bool = false     # Joined a friend's fight: may walk farther from its post.
 var _hit_wall_at: float = -INF        # Last blow at a building, and when to look for another
 var _wall_look_at: float = 0.0        # (UnitBattleSense.next_wall); simulation seconds.
@@ -262,6 +278,8 @@ const GROUND_MARK_Z: int = -1
 const HEALTH_BAR_Z: int = 6
 ## At or below this share the health bar is red, and Save hurt sends him home.
 const RED_HEALTH_SHARE: float = 0.35
+## Middle to point, in screen units unless the map is very far away.
+const STAR_REACH: float = 8.0
 static var marks_revision: int = 0
 static var marker_inverse_zoom: float = 1.0
 static var markers_clearer: bool = false
@@ -726,7 +744,7 @@ func _health_bar_shown() -> bool:
 func _refresh_health_bar() -> void:
 	if _health_bar == null:
 		return
-	var shown: bool = _health_bar_shown()
+	var shown: bool = _health_bar_shown() or (not hero_name.is_empty() and current_state != State.DEAD)
 	if _health_bar.visible != shown:
 		_health_bar.visible = shown
 	if shown:
@@ -734,6 +752,8 @@ func _refresh_health_bar() -> void:
 
 
 func _draw_health_bar() -> void:
+	if not hero_name.is_empty():
+		_draw_star()
 	if not _health_bar_shown():
 		return
 	var hp_ratio: float = hp / max_hp if max_hp > 0 else 0.0
@@ -749,6 +769,16 @@ func _draw_health_bar() -> void:
 	if player_owner != 0:
 		hp_color = Color("e8e5db") if hp_ratio > RED_HEALTH_SHARE else Color("e5846a")
 	_health_bar.draw_rect(Rect2(-bar_width / 2.0, bar_y, bar_width * hp_ratio, bar_height), Color(hp_color, bar_alpha))
+
+
+## In the middle above his head: over the health bar, or in its place. Beside
+## the mark of a man sent home to heal. It rises from his chest when he earns it.
+func _draw_star() -> void:
+	var reach: float = STAR_REACH * marker_inverse_zoom
+	var place := Vector2(reach + Resting.MARK_SIZE * 0.5 if is_resting and player_owner == 0 else 0.0, _health_bar_y + (-2.0 if _health_bar_shown() else 3.0) - reach * 0.81)
+	place = Vector2(0.0, _health_bar_y * 0.4).lerp(place, star_rise)
+	reach *= lerpf(2.0, 1.0, star_rise)
+	UnitGroundMarks.draw_star(_health_bar, place, reach, player_owner == 0)
 
 
 func _draw_ground_shadow() -> void:
@@ -792,6 +822,8 @@ func _setup_ground_marks() -> void:
 ## tell the colors, your men have a small bar under the feet and theirs a chevron.
 func _refresh_owner_marker() -> void:
 	_marks_revision = marks_revision
+	if not hero_name.is_empty():
+		_health_bar.queue_redraw()
 	if _owner_marker == null:
 		return
 	_owner_marker.visible = shows_side_marks()

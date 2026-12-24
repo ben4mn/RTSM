@@ -271,8 +271,22 @@ func _what_the_line_says() -> void:
 	_hold(tree, 5000)
 	_finder.forget()
 	expect(_hints.assess("wood") == "", "a warning though it lasts for minutes")
+	# They cut far from home, no Camp yet. A guest's screen does not know where
+	# those work who are on their way.
+	_hold(tree, 0)
+	_finder.forget()
+	NetworkSession.online = true
+	for worker: Villager in crew:
+		worker.command_stop()
+		worker.set_meta("network_work", "wood")
+		worker.global_position = tc.global_position
+	expect(_hints.assess("wood") == "", "a guest whose cutters walk home hears: %s" % _hints.assess("wood"))
+	NetworkSession.online = false
 	_hold(tree, 10)
 	_finder.forget()
+	for worker: Villager in crew:
+		worker.remove_meta("network_work")
+		worker.command_gather(tree)
 	_hints.refresh()
 	main.deck_orders.handlers[&"town"].tick()
 	main.deck_orders.refresh()

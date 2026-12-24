@@ -143,7 +143,8 @@ func _army_size(owner_id: int) -> int:
 ## Asked when one of your units falls, and for the living at the end.
 func consider_best_unit(unit: UnitBase) -> void:
 	if unit.kills > int(_best_unit.get("kills", 0)):
-		_best_unit = {"name": UnitData.get_unit_name(unit.unit_type, unit.player_owner), "kills": unit.kills}
+		var kind: String = UnitData.get_unit_name(unit.unit_type, unit.player_owner)
+		_best_unit = {"name": kind if unit.hero_name.is_empty() else "%s, %s" % [unit.hero_name, kind], "kills": unit.kills}
 
 
 func _capture(_codec: RefCounted) -> Dictionary:

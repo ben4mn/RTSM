@@ -5,6 +5,8 @@ extends Node
 ## player knows, and runs online as well.
 
 const POLL_SECONDS: float = 0.7
+## A guest's screen gets to know the ground in the first seconds.
+const FIRST_LOOK_SECONDS: float = 8.0
 ## Time enough to put up a Camp or a Farm.
 const WARN_SECONDS: float = 30.0
 ## What a villager brings of what he could cut without the way home.
@@ -13,7 +15,7 @@ const AT_WORK := 0.7
 var main: Node = null
 ## Resource -> what to tell the player, or "" while all is well.
 var lines: Dictionary[String, String] = {"food": "", "wood": "", "gold": ""}
-var _poll: float = 0.0
+var _poll: float = FIRST_LOOK_SECONDS
 var _turn: int = 0
 ## Resource -> somebody has worked on it in this match.
 var _worked: Dictionary[String, bool] = {}
@@ -54,8 +56,10 @@ func assess(kind: String) -> String:
 	var finder: WorkFinder = TouchEconomy.of(main).finder
 	var crew: int = 0
 	var farmers: int = 0
+	var walkers: int = 0
 	var hiding: bool = false
 	var patches: Array[Vector2] = []
+	var sources: Array[Dictionary] = finder.known(0, kind).filter(func(place: Dictionary) -> bool: return place["what"] != "farm")
 	for entry: Variant in main._player_units[0]:
 		if not is_instance_valid(entry) or not entry is Villager or entry.current_state == UnitBase.State.DEAD:
 			continue
@@ -66,17 +70,23 @@ func assess(kind: String) -> String:
 		if is_instance_valid(target) and target is BuildingBase or kind == "food" and _is_on_a_farm(entry):
 			farmers += 1
 			continue
+		var tile: Vector2 = _work_tile(entry)
+		if NetworkSession.is_client() and not sources.any(func(place: Dictionary) -> bool: return tile.distance_to(place["tile"]) <= WorkFinder.PATCH_TILES):
+			walkers += 1
+			continue
 		crew += 1
-		patches.append(_work_tile(entry))
+		patches.append(tile)
 	if crew + farmers > 0:
 		_worked[kind] = true
 	if hiding or not _worked.has(kind) or crew == 0 and farmers > 0:
 		return ""
+	if crew == 0 and walkers > 0:
+		return lines[kind]
 	if finder.has_next(0, kind, patches) or kind == "food" and TouchEconomy.of(main).would_found_farm(0):
 		return ""
 	var left: int = 0
-	for place: Dictionary in finder.known(0, kind):
-		if place["what"] != "farm" and patches.any(func(patch: Vector2) -> bool: return patch.distance_to(place["tile"]) <= WorkFinder.PATCH_TILES):
+	for place: Dictionary in sources:
+		if patches.any(func(patch: Vector2) -> bool: return patch.distance_to(place["tile"]) <= WorkFinder.PATCH_TILES):
 			left += place["left"]
 	if crew > 0 and left / (crew * _pace(kind)) >= WARN_SECONDS:
 		return ""
@@ -87,7 +97,8 @@ static func _pace(kind: String) -> float:
 	return UnitData.VILLAGER_GATHER_AMOUNT / UnitData.VILLAGER_GATHER_TICK_SECONDS * float(UnitData.RESOURCE_GATHER_SPEEDS.get(kind, 1.0)) * AT_WORK
 
 
-## A guest's villagers do not say where they work: there it is where they are.
+## A guest's villagers do not say where they work: there it is where they are,
+## and nothing is known of those who are on their way.
 func _work_tile(worker: Villager) -> Vector2:
 	var place: Vector2 = worker.global_position
 	if is_instance_valid(worker.gather_target):

@@ -19,6 +19,7 @@ const IVORY := Color("e8e5db")
 const INK := Color("293235")
 const OWN_LIGHT := Color("88b7ad")
 const RIVAL_LIGHT := Color("d69477")
+const RIVAL_STAR := Color("b3261e")
 const SHADOW_RGB := Color(0.09, 0.13, 0.13)
 
 static var _texture: ImageTexture = null
@@ -41,6 +42,17 @@ static func shadow_scale(size: float) -> Vector2:
 ## position place it). Consecutive cells from many units batch as rects.
 static func draw_cell(item: CanvasItem, cell: Rect2) -> void:
 	item.draw_texture_rect_region(texture(), Rect2(-cell.size * 0.5, cell.size), cell)
+
+
+## The star of a soldier with a name: `reach` from the middle to a point, the
+## edge included. Yours is gold on dark, theirs red on light.
+static func draw_star(item: CanvasItem, middle: Vector2, reach: float, yours: bool) -> void:
+	for part: Array in [[1.0, INK if yours else IVORY], [0.76, KingdomTheme.GOLD if yours else RIVAL_STAR]]:
+		var points := PackedVector2Array()
+		for corner: int in 10:
+			# A stout star: a thin one is only a cross on a phone.
+			points.append(middle + Vector2.UP.rotated(corner * PI / 5.0) * reach * float(part[0]) * (1.0 if corner % 2 == 0 else 0.58))
+		item.draw_colored_polygon(points, part[1])
 
 
 static func shadow_offset() -> Vector2:
