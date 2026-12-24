@@ -138,7 +138,8 @@ static func tiles_on_ground(step: Vector2) -> float:
 
 ## A wall he picks himself must not cost him more than it is worth.
 static func may_raze(building: BuildingBase, unit: UnitBase) -> bool:
-	return not _leads_under_arrows(unit, building.global_position, unit._get_building_attack_distance(building) - unit.attack_range)
+	var way: float = unit._get_building_attack_distance(building) - unit.attack_range
+	return way <= UnitBase.WALL_REACH or not _leads_under_arrows(unit, building.global_position, way)
 
 
 static func shoots(building: BuildingBase) -> bool:
