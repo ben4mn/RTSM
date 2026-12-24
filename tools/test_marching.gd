@@ -137,6 +137,8 @@ func _test_help() -> void:
 	foe.global_position = friend.global_position + Vector2(20, 0)
 	var helper: UnitBase = _spawn(W, 0, Vector2i(40, 40))
 	helper.global_position = friend.global_position + Vector2(-230, 0)
+	var beside: UnitBase = _spawn(W, 0, Vector2i(40, 40))
+	beside.global_position = friend.global_position + Vector2(-330, 0)
 	var ran: UnitBase = _spawn(W, 0, Vector2i(40, 40))
 	ran.global_position = friend.global_position + Vector2(-230, 32)
 	ran._told_to_run = true
@@ -146,6 +148,8 @@ func _test_help() -> void:
 	foe.command_attack(friend)
 	_step(0.45)
 	_expect(helper.current_state == UnitBase.State.ATTACKING and helper.attack_target == foe, "he helps his friend")
+	_step(0.4)
+	_expect(beside.current_state == UnitBase.State.ATTACKING, "the one beside the helper stays behind")
 	_expect(ran.current_state == UnitBase.State.IDLE, "who ran stays")
 	_clear()
 

@@ -226,7 +226,8 @@ static func has_room(unit: UnitBase, target: UnitBase) -> bool:
 ## friend here is trading blows with. A person's soldiers also turn on whoever
 ## strikes their villagers or walls; the computer answers raids in its own way.
 ## Who ran here helps those who ran with him, and does not go back into the
-## fight of the others. Null: nobody.
+## fight of the others. Who goes to help takes those beside him along, so a group
+## does not arrive one by one. Null: nobody.
 static func enemy_of_friend(unit: UnitBase) -> UnitBase:
 	if unit._told_to_run or unit.is_resting or unit.stance == UnitBase.Stance.STAND_GROUND or unit._garrison_target != null or unit.unit_type == UnitData.UnitType.SIEGE:
 		return null
@@ -247,7 +248,7 @@ static func enemy_of_friend(unit: UnitBase) -> UnitBase:
 		if other.player_owner != unit.player_owner:
 			if defends and (step.length() <= HELP_RADIUS or (guards and tiles_on_ground(step) <= DEFEND_TILES)) and _strikes(other, unit.player_owner) and not (unit._ran_here and _is_met(other)):
 				enemy = other
-		elif step.length() <= HELP_RADIUS and (not unit._ran_here or other._ran_here) and _is_fighting(other):
+		elif step.length() <= HELP_RADIUS and (not unit._ran_here or other._ran_here) and (_is_fighting(other) or (other._helping_friend and step.length() <= FIGHT_RADIUS and is_instance_valid(other.attack_target))):
 			enemy = other.attack_target
 		if enemy == null:
 			continue
