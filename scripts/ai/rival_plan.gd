@@ -18,7 +18,7 @@ const SLOW_GROWTH: Array = [180.0, 18, 9.0]
 const NUMBERS: Dictionary = {
 	Id.WOLF: {
 		AIController.Difficulty.MEDIUM: {
-			"villagers_dark": 20, "villagers_feudal": 27, "villagers_castle": 3,
+			"villagers_dark": 18, "villagers_feudal": 25, "villagers_castle": 4,
 			"feudal_at": 82.0, "castle_at": 275.0, "age_villagers": {2: 11, 3: 15},
 			"dark_barracks": 2, "dark_soldiers": 11, "soldiers": 40, "soldiers_at": SLOW_GROWTH, "home_guard": 0,
 			"raid_from": 50.0, "raid_every": 70.0, "raid_size": [2, 3, 5],
@@ -36,7 +36,7 @@ const NUMBERS: Dictionary = {
 	},
 	Id.MASON: {
 		AIController.Difficulty.MEDIUM: {
-			"villagers_dark": 18, "villagers_feudal": 27, "villagers_castle": 5,
+			"villagers_dark": 20, "villagers_feudal": 27, "villagers_castle": 5,
 			"feudal_at": 84.0, "castle_at": 275.0, "age_villagers": {2: 11, 3: 18}, "age_soldiers": {2: 2, 3: 2},
 			"soldiers": 52, "soldiers_at": SLOW_GROWTH, "army_from": 210.0, "guard_soldiers": 12, "late_guard": 20, "late_guard_from": 120.0, "strikes_from": 480.0,
 			"raid_from": 100.0, "raid_every": 100.0, "raid_size": [2, 3, 4],
@@ -44,7 +44,7 @@ const NUMBERS: Dictionary = {
 			"second_tc_delay": 0.0, "towers": 2, "siege": 4, "gold_more": 0.08,
 		},
 		AIController.Difficulty.HARD: {
-			"villagers_dark": 18, "villagers_feudal": 28, "villagers_castle": 5,
+			"villagers_dark": 20, "villagers_feudal": 28, "villagers_castle": 5,
 			"feudal_at": 56.0, "castle_at": 245.0, "age_villagers": {2: 10, 3: 20}, "age_soldiers": {2: 2, 3: 2},
 			"army_from": 190.0, "guard_soldiers": 13, "late_guard": 26, "late_guard_from": 110.0, "strikes_from": 420.0,
 			"raid_from": 100.0, "raid_every": 100.0, "raid_size": [2, 3, 4],

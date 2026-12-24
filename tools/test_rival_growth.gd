@@ -104,6 +104,9 @@ func _check_lost_army() -> void:
 func _check_measured_pace() -> void:
 	ai._game_time = 240.0
 	_bank(100, 100, 0)
+	ai.difficulty = AIController.Difficulty.MEDIUM
+	expect(ai._plan.soldier_cap(0) >= 1000, "after an attack it trains as many as it can pay")
+	ai._growth._war_until = -INF
 	ai.difficulty = AIController.Difficulty.HARD
 	var hard: int = ai._plan.soldier_cap(0)
 	ai.difficulty = AIController.Difficulty.MEDIUM
