@@ -38,6 +38,7 @@ func _check_choice() -> void:
 func _soldiers_wanted(at: float, age: int) -> int:
 	ai._game_time = at
 	GameManager.players[1].age = age
+	ResourceManager._player_resources[1].merge({"food": 0, "wood": 0, "gold": 0}, true)
 	return ai._plan.soldier_cap(3)
 
 

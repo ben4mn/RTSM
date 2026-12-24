@@ -19,6 +19,8 @@ const LOST_SHARE: float = 0.6
 const SMALL_ARMY: int = 14
 ## Seconds before the click in which the price of an age is put aside.
 const SAVING_SECONDS: Dictionary = {2: 50.0, 3: 60.0}
+## The second age is cheap and pays at once: its price is together early.
+const SAVING_SPEED: Dictionary = {2: 1.8, 3: 1.0}
 ## The price of a second town waits no longer than this after the third age is due.
 const TOWN_WAIT_SECONDS: float = 30.0
 ## So much of one resource is idle: something is bought with it.
@@ -81,7 +83,8 @@ func check_age_up() -> void:
 		ai._saving_for_age_up = false
 		return
 	var due: float = ai._get_age_up_target_time(target)
-	if ai._game_time < due or ai._get_villagers().size() < ai._get_min_villagers_for_age_up(target) or not GameManager.is_age_requirement_met(ai.player_id, target):
+	var few: bool = ai._get_villagers().size() < ai._get_min_villagers_for_age_up(target) and ai._game_time < due + LATE_SECONDS
+	if ai._game_time < due or few or not GameManager.is_age_requirement_met(ai.player_id, target):
 		return
 	if target == 3 and ai._game_time < due + TOWN_WAIT_SECONDS and not ai._get_boom_reserve_cost().is_empty():
 		return
@@ -98,7 +101,7 @@ func reserve() -> Dictionary:
 	var due: float = ai._get_age_up_target_time(target)
 	if target == 3 and _army_lost:
 		return {}
-	var share: float = clampf(1.0 - (due - ai._game_time) / float(SAVING_SECONDS[target]), 0.0, 1.0)
+	var share: float = clampf((1.0 - (due - ai._game_time) / float(SAVING_SECONDS[target])) * float(SAVING_SPEED[target]), 0.0, 1.0)
 	if in_danger():
 		if ai._get_fighting_units().size() < FEWEST_SOLDIERS:
 			return {}
