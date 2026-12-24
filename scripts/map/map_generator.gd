@@ -576,7 +576,7 @@ func _budget_natural_stock() -> void:
 			var tile := Vector2i(x, y)
 			match get_tile(tile):
 				MapData.TileType.FOREST:
-					var amount: int = 75 if _is_near_spawn(tile, 12) else (55 if _is_in_expansion_clearance(tile) else 0)
+					var amount: int = SkirmishData.HOME_TREE_WOOD if _is_near_spawn(tile, 12) else (SkirmishData.POCKET_TREE_WOOD if _is_in_expansion_clearance(tile) else 0)
 					if amount > 0:
 						_resource_amounts[tile] = amount
 						remaining_wood -= amount

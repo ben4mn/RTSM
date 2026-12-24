@@ -1628,6 +1628,9 @@ func _check_building_construction() -> void:
 		return
 	var target_counts: Dictionary = _get_target_building_counts(age)
 	var build_order: Array = _plan.arrange(_get_build_order(age))
+	if not _uses_compact_population_policy() and _get_expansion_camp_anchor() != Vector2i(-1, -1):
+		build_order.erase(BuildingData.BuildingType.RESOURCE_CAMP)
+		build_order.push_front(BuildingData.BuildingType.RESOURCE_CAMP)
 
 	for b_type in build_order:
 		if _needs_compact_worker_recovery() and not _is_recovery_building(b_type):
@@ -1844,6 +1847,7 @@ func _try_train_from_building(building_type: int, unit_type: int) -> bool:
 
 	var cost: Dictionary = UnitData.get_unit_cost(unit_type, player_id)
 	if not _allows_boom_spend(cost): return false
+	if _saves_wood_for_camp(int(cost.get("wood", 0))): return false
 	if not _uses_compact_population_policy() and not _is_under_pressure and not _respects_age_reserve(cost):
 		return false  # Round 2 E: the age-up's food and gold stay banked.
 	# Round 2 E2: at the large scale only a standing Workshop's engine is banked
@@ -1868,6 +1872,15 @@ func _try_train_from_building(building_type: int, unit_type: int) -> bool:
 		ai_wants_to_train.emit(building, unit_type)
 		return true
 	return false
+
+
+## Long walks starve a town of wood, so the camp that ends them comes before
+## the next soldier.
+func _saves_wood_for_camp(spend: int) -> bool:
+	if spend <= 0 or _uses_compact_population_policy() or _is_under_pressure:
+		return false
+	var left: int = ResourceManager.get_resource(player_id, "wood") - spend
+	return left < int(BuildingData.get_building_cost(BuildingData.BuildingType.RESOURCE_CAMP, player_id)["wood"]) and _get_expansion_camp_anchor() != Vector2i(-1, -1)
 
 
 func _try_timber_for_recruit(building: Node, cost: Dictionary) -> bool:
@@ -2623,7 +2636,7 @@ func _get_expansion_camp_anchor() -> Vector2i:
 	if _find_trainable_building_of_type(BuildingData.BuildingType.RESOURCE_CAMP) == null:
 		return Vector2i(-1, -1)
 	var camp_cost: Dictionary = BuildingData.get_building_cost(BuildingData.BuildingType.RESOURCE_CAMP, player_id)
-	if ResourceManager.get_resource(player_id, "wood") < int(camp_cost.get("wood", 0)) + EXPANSION_CAMP_WOOD_RESERVE:
+	if _uses_compact_population_policy() and ResourceManager.get_resource(player_id, "wood") < int(camp_cost.get("wood", 0)) + EXPANSION_CAMP_WOOD_RESERVE:
 		return Vector2i(-1, -1)
 	var worked_sources: Array[ResourceNode] = []
 	for worker: UnitBase in _get_villagers():

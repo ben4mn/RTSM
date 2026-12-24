@@ -53,7 +53,11 @@ const SACRED_VICTORY_HOLD_SECONDS: float = 180.0
 const SACRED_VICTORY_WAKE_SECONDS: float = 360.0
 ## Standard only: held seconds lost per second while unguarded or contested.
 const SACRED_DRAIN_RATE: float = 1.0
-const NATURAL_RESOURCE_BUDGETS: Dictionary = {"food": 5200, "wood": 10000, "gold": 5200}
+const NATURAL_RESOURCE_BUDGETS: Dictionary = {"food": 5200, "wood": 14000, "gold": 5200}
+## Wood in one tree close to a Town Center, and in one around an expansion pocket.
+## The rest of the budget is spread over the far woods.
+const HOME_TREE_WOOD: int = 120
+const POCKET_TREE_WOOD: int = 70
 const OPENING_BERRY_STOCK: int = 115
 # Four Villagers, two Houses and a Resource Camp fit the bank; everything after
 # that is earned by the opening flock.
