@@ -36,7 +36,7 @@ function workerFixture(options = {}) {
 			return new Response(content[name] || clips[name] || 'server-version', {status: 200});
 		}, skipWaiting: async () => { skipped++; }, addEventListener() {},
 	};
-	const worker = createPocketWorker(env, options.release ? options.release(release) : release, {handshakeTimeout: 15});
+	const worker = createPocketWorker(env, options.release ? options.release(release) : release, {handshakeTimeout: 15, openingPatience: options.openingPatience});
 	function client(id, safe = true, cache = null, hook = null) {
 		const messages = [];
 		const value = {id, url: BASE, messages, postMessage(data) {
@@ -513,15 +513,40 @@ const CLIPS = {'cinema_opening.mp4': 'opening clip', 'cinema_defeat.mp4': 'defea
 const ask = (f, name, clientId = '') => f.worker.fetchResponse({request: {url: BASE + name, method: 'GET', mode: 'cors'}, clientId});
 const fetched = (f, name) => f.requests.filter((url) => url.endsWith(name)).length;
 
-test('clips are never part of installing, staging, updating or readiness', async () => {
-	for (const updating of [false, true]) {
-		const f = workerFixture({media: CLIPS, updating});
-		f.clips['cinema_defeat.mp4'] = 'a server with the wrong clip';
-		await f.worker.install();
-		assert.equal(await f.worker.stage(), true);
-		assert.equal(await f.worker.ready(), true);
-		assert.equal(fetched(f, '.mp4'), 0);
-	}
+test('clips are never part of a first installation, of staging or of readiness', async () => {
+	const f = workerFixture({media: CLIPS});
+	f.clips['cinema_opening.mp4'] = f.clips['cinema_defeat.mp4'] = 'a server with the wrong clip';
+	await f.worker.install();
+	assert.equal(await f.worker.stage(), true);
+	assert.equal(await f.worker.ready(), true);
+	assert.equal(fetched(f, '.mp4'), 0);
+});
+
+test('an update brings the opening along, and only the opening', async () => {
+	const f = workerFixture({media: CLIPS, updating: true});
+	await f.worker.install();
+	assert.equal(await f.worker.ready(), true);
+	assert.equal(fetched(f, 'cinema_defeat.mp4'), 0);
+	f.offline(true);
+	assert.equal(await (await ask(f, 'cinema_opening.mp4')).text(), 'opening clip');
+	assert.equal(fetched(f, 'cinema_opening.mp4'), 1);
+});
+
+test('an update never fails or hangs because of the opening', async () => {
+	const wrong = workerFixture({media: CLIPS, updating: true});
+	wrong.clips['cinema_opening.mp4'] = 'a server with the wrong clip';
+	await wrong.worker.install();
+	assert.equal(await wrong.worker.ready(), true);
+	assert.equal((await ask(wrong, 'cinema_opening.mp4')).ok, false);
+	const slow = workerFixture({media: CLIPS, updating: true, openingPatience: 20});
+	const direct = slow.env.fetch;
+	slow.env.fetch = (request, init) => String(request).endsWith('.mp4') ? new Promise(() => {}) : direct(request, init);
+	await slow.worker.install();
+	assert.equal(await slow.worker.ready(), true);
+	const saver = workerFixture({media: CLIPS, updating: true});
+	saver.env.navigator = {connection: {saveData: true}};
+	await saver.worker.install();
+	assert.equal(fetched(saver, '.mp4'), 0);
 });
 
 test('a clip is verified, kept after its first use and plays offline', async () => {

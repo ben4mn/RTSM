@@ -20,10 +20,11 @@ function createPocketWorker(env, release, options = {}) {
 	}
 	release = JSON.parse(JSON.stringify(release));
 	// The clips: fetched one by one when a page asks, kept from then on. They are
-	// never part of an update, of its completeness or of 'ready offline'.
+	// never part of an update's completeness or of 'ready offline'.
 	const media = release.media || {};
 	const sizes = release.sizes || {};
 	const digestOf = (name) => Object.hasOwn(release.files, name) ? release.files[name] : media[name];
+	const OPENING = 'cinema_opening.mp4';
 	const PREFIX = 'pocket-release-';
 	const HASH_HEADER = 'X-Pocket-Content-SHA256';
 	const cacheName = PREFIX + release.id;
@@ -203,6 +204,17 @@ function createPocketWorker(env, release, options = {}) {
 		try { await cache.put(absolute(name), found.clone()); } catch (_) { /* storage is full: play it once */ }
 		return found;
 	}
+	// An installed phone meets an update while its menu is open. The opening comes
+	// along then, so that the new release can show it at once. It holds the update
+	// up for some seconds at most and never makes it fail.
+	async function bringOpening() {
+		const saver = env.navigator && env.navigator.connection && env.navigator.connection.saveData;
+		if (saver || !Object.hasOwn(media, OPENING)) return;
+		let timer = null;
+		await Promise.race([mediaResponse(OPENING).catch(() => null),
+			new Promise((resolve) => { timer = env.setTimeout(resolve, options.openingPatience || 8000); })]);
+		env.clearTimeout(timer);
+	}
 	// The very first page is not served by a worker yet. It hands over the clip it
 	// has fetched, so that the next start does not fetch it again.
 	async function keepMedia(name, bytes) {
@@ -360,6 +372,7 @@ function createPocketWorker(env, release, options = {}) {
 		// even if the next launch is offline. First visits download only the shell.
 		if (env.registration.active) {
 			if (!await stage()) throw new Error('Update payload could not be verified');
+			await bringOpening();
 		} else {
 			// Somebody may have tapped Play already: tell that it moves.
 			progress = newProgress();
