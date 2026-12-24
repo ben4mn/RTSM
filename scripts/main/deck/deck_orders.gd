@@ -43,6 +43,7 @@ func setup(main: Node2D, deck: ControlDeck) -> void:
 	GameManager.game_state_changed.connect(_on_game_state_changed)
 	# From this node, not from a handler: the connection ends with the match.
 	ResourceManager.resources_insufficient.connect(_on_resources_insufficient)
+	GameManager.plan_reached.connect(_on_plan_reached)
 	refresh()
 
 
@@ -135,6 +136,15 @@ func keep_tap(card: StringName, title: String, cost: Dictionary) -> void:
 	_deck.say("%s as soon as %s %s in%s" % [title, DeckWords.amounts(missing), "is" if one else "are", "" if advice.is_empty() else ". " + advice])
 
 
+func is_kept(card: StringName) -> bool:
+	return _kept.id == card
+
+
+## What the remembered tap waits for has become cheaper.
+func lower_kept(cost: Dictionary) -> void:
+	_kept.lower(cost)
+
+
 ## The one answer to a price that is too high: how much is missing, and those
 ## stocks turn red.
 func say_missing(title: String, missing: Dictionary, cost: Dictionary = {}) -> void:
@@ -203,6 +213,10 @@ func carry_out(id: StringName, args: Dictionary, handler: DeckHandler) -> void:
 func _on_resources_insufficient(player: int, missing: Dictionary) -> void:
 	if player == 0:
 		(handlers[&"town"] as TownOrders).show_missing(missing)
+
+
+func _on_plan_reached(player: int, plan: String) -> void:
+	(handlers[&"field"] as FieldOrders).tell_plan(player, plan)
 
 
 func _on_game_state_changed(state: int) -> void:

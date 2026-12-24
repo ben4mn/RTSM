@@ -246,8 +246,21 @@ func _on_order_given(order: TapRules.Order, _target: Node2D) -> void:
 func _watch_age() -> void:
 	var age: int = GameManager.get_player_age(0)
 	if age > _age:
-		notices.offer("You reached %s" % DeckWords.AGES[age], "age_up", NoticeRules.AGE, UpgradeText.age_brings(age))
+		var plan: Dictionary = Plans.of(0) if age == TechData.PLAN_AGE else {}
+		notices.offer("You reached %s" % DeckWords.AGES[age], "age_up", NoticeRules.AGE, UpgradeText.age_brings(age) if plan.is_empty() else Plans.words(plan))
 	_age = age
+
+
+## Stands for the news that the rival has reached the age.
+func tell_plan(player: int, plan: String) -> void:
+	if player == 0 or plan.is_empty():
+		return
+	var rival: String = main.named_rival()
+	var note: String = "Watch your workers"
+	if plan != "raiders":
+		note = "They may build a second town" if rival.is_empty() else "A second town is coming"
+	notices.offer("%s chose %s" % ["The rival" if rival.is_empty() else "The " + rival, Plans.describe(plan)["name"]],
+		"attack" if plan == "raiders" else "build", NoticeRules.PLAN, note)
 
 
 # --- Raids ---

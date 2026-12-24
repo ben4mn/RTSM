@@ -30,17 +30,25 @@ func ready() -> void:
 func handle(id: StringName, args: Dictionary) -> void:
 	if args["kind"] == &"hold":
 		var research: String = String(id).get_slice(":", 1)
-		if research == "age":
-			research = TechData.age_research_id(GameManager.get_player_age(PLAYER) + 1, String(id).get_slice(":", 2) if String(id).get_slice_count(":") > 2 else "")
+		var plan: String = _plan_of(id)
+		if plan != "":
+			research = TechData.PLAN_PREFIX + plan
+		elif research == "age":
+			research = TechData.age_research_id(GameManager.get_player_age(PLAYER) + 1)
 		deck.say(TechData.get_effect_line(research, 0), READ_SECONDS)
 	if args["kind"] != &"tap":
 		return
 	if String(id).get_slice(":", 1) == "age":
-		_age_up(String(id).get_slice(":", 2) if String(id).get_slice_count(":") > 2 else "")
+		_age_up(_plan_of(id))
 	elif String(id).begins_with(UpgradesBar.SITE):
 		_build(int(String(id).trim_prefix(UpgradesBar.SITE)))
 	else:
 		_research(String(id).get_slice(":", 1))
+
+
+## "raiders" of the card `upgrades:age:raiders`, else "".
+static func _plan_of(id: StringName) -> String:
+	return String(id).trim_prefix(UpgradesBar.PLAN) if String(id).begins_with(UpgradesBar.PLAN) else ""
 
 
 func tick() -> void:
@@ -116,6 +124,10 @@ func _age_up(plan: String = "") -> void:
 	var age: Dictionary = _describe_age()
 	if age.has("last"):
 		return
+	if (age["plans"] as Array).is_empty():
+		plan = ""
+	elif plan.is_empty():
+		plan = TechData.DEFAULT_PLAN
 	var title: String = age["name"]
 	if age["progress"] >= 0.0:
 		deck.say("%s in %d s" % [title, age["left"]])
@@ -130,7 +142,10 @@ func _age_up(plan: String = "") -> void:
 		return
 	if not (age["missing"] as Dictionary).is_empty():
 		if age["need"] == "":
-			orders.keep_tap(&"upgrades:age", title, age["cost"])
+			if plan.is_empty():
+				orders.keep_tap(UpgradesBar.AGE, title, age["cost"])
+			else:
+				orders.keep_tap(StringName(UpgradesBar.PLAN + plan), Plans.describe(plan)["name"], age["cost"])
 		else:
 			orders.say_missing(title, age["missing"], age["cost"])
 		return
@@ -147,7 +162,8 @@ func _age_up(plan: String = "") -> void:
 			return
 	elif not GameManager.try_start_age_up(PLAYER, plan):
 		return
-	deck.say("%s in %d s. It brings %s." % [title, ceili(TechData.get_research_time(research)), age["brings"]])
+	deck.say("%s in %d s. %s" % [title, ceili(TechData.get_research_time(research)),
+		"It brings %s." % age["brings"] if plan.is_empty() else Plans.describe(plan)["line"]])
 	note_bought(title, research)
 
 

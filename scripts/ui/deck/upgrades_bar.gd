@@ -10,6 +10,12 @@ extends DeckBar
 const ROWS := 2
 ## The next age takes this many places of both rows.
 const AGE_COLUMNS := 2
+const AGE := &"upgrades:age"
+## An age that comes with a plan has a card for each, under its own name.
+const PLAN := "upgrades:age:"
+const HEAD_HEIGHT := 32.0
+## Between the two, where a phone has the room for it.
+const PLAN_GAP := 8.0
 ## How much of the cut card one sees.
 const PEEK := 0.45
 ## Badges stand a little above their card.
@@ -29,6 +35,8 @@ var _sheet: Control
 var _shown: Array[StringName] = []
 var _places: Dictionary = {}
 var _with_age: bool = true
+## The next age is bought with a plan: its card is only the heading of theirs.
+var _with_plans: bool = false
 ## The width of a card as long as the bar is open; 0 while it is closed.
 var _width: float = 0.0
 var _slide: float = 0.0
@@ -48,7 +56,10 @@ func build() -> void:
 	_sheet.name = "Sheet"
 	_sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_window.add_child(_sheet)
-	add_card(&"upgrades:age", {"layout": DeckCard.Layout.TEXT, "hold": DeckCard.Hold.ONCE})
+	add_card(AGE, {"layout": DeckCard.Layout.TEXT, "hold": DeckCard.Hold.ONCE})
+	for plan: Dictionary in Plans.choices(TechData.PLAN_AGE):
+		add_card(StringName(PLAN + plan["plan"]), {"layout": DeckCard.Layout.TALL, "hold": DeckCard.Hold.ONCE, "caption": plan["name"],
+			"note": plan["short"], "accessibility_name": "%s, %s" % [plan["name"], Plans.in_a_sentence(plan["short"])], "visible": false})
 	for definition: Dictionary in TechData.RESEARCH_DEFS:
 		_add_sliding(StringName("upgrades:" + str(definition["id"])), {"layout": DeckCard.Layout.TEXT, "hold": DeckCard.Hold.ONCE})
 	for type: int in SITES:
@@ -153,8 +164,9 @@ func line_text() -> String:
 
 
 func _refresh_age(age: Dictionary) -> void:
-	var card: DeckCard = cards[&"upgrades:age"]
+	var card: DeckCard = cards[AGE]
 	card.visible = not age.is_empty() and _with_age
+	_refresh_plans(age if card.visible else {})
 	if card.visible and age.get("last", false):
 		_retire(card, true)
 		card.need = "Done"
@@ -169,6 +181,41 @@ func _refresh_age(age: Dictionary) -> void:
 	card.progress = age["progress"]
 	card.look = DeckCard.Look.GOLD if age["ready"] else DeckCard.Look.NORMAL
 	card.accessibility_name = "%s: %s" % [age["name"], age["brings"]]
+	if _with_plans:
+		card.apply({"cost": {}, "missing": {}, "need": "", "progress": -1.0, "note": age["need"] if age["need"] != "" and not running else age["brings"],
+			"look": DeckCard.Look.GREY if age["need"] != "" and not running else DeckCard.Look.NORMAL})
+
+
+## Two cards where one stands for another age. The one that was taken keeps its
+## place and shows the time, the other goes quiet.
+func _refresh_plans(age: Dictionary) -> void:
+	var plans: Array = age.get("plans", [])
+	if plans.is_empty() == _with_plans:
+		_with_plans = not plans.is_empty()
+		cards[AGE].inert = _with_plans
+		cards[AGE].ignore_presses(SETTLE_MSEC)
+		_arrange()
+	for id: StringName in _plan_cards():
+		cards[id].visible = _with_plans
+	for plan: Dictionary in plans:
+		var card: DeckCard = cards[StringName(PLAN + plan["plan"])]
+		var running: bool = age["progress"] >= 0.0
+		var taken: bool = running and age["plan"] == plan["plan"]
+		card.icon = _picture(plan["plan"])
+		card.note = "" if taken else plan["short"]
+		card.cost = {} if running else age["cost"]
+		card.missing = age["missing"]
+		card.need = "Ready in %d s" % age["left"] if taken else ""
+		card.ring = age["progress"] if taken else -1.0
+		card.look = DeckCard.Look.GREY if running and not taken else (DeckCard.Look.GOLD if age["ready"] else DeckCard.Look.NORMAL)
+
+
+func _plan_cards() -> Array:
+	return cards.keys().filter(func(id: StringName) -> bool: return String(id).begins_with(PLAN))
+
+
+static func _picture(plan: String) -> Texture2D:
+	return load(UnitData.get_unit_icon_path(UnitData.UnitType.CAVALRY, 0)) if plan == "raiders" else BuildBar.icon_of(BuildingData.BuildingType.TOWN_CENTER)
 
 
 func _arrange() -> void:
@@ -178,7 +225,14 @@ func _arrange() -> void:
 	var all: Rect2 = _places["cards"]
 	var columns: int = slots.size() / ROWS
 	var from: int = AGE_COLUMNS if _with_age else 0
-	cards[&"upgrades:age"].place(slots[0].merge(slots[columns + AGE_COLUMNS - 1]))
+	var age: Rect2 = slots[0].merge(slots[columns + AGE_COLUMNS - 1])
+	var heading: float = HEAD_HEIGHT if _with_plans else age.size.y
+	cards[AGE].place(Rect2(age.position, Vector2(age.size.x, heading)))
+	var gap: float = clampf(age.size.x - 2.0 * DeckGeometry.SLOT_MIN, 0.0, PLAN_GAP)
+	var half := Vector2((age.size.x - gap) * 0.5, age.size.y - HEAD_HEIGHT - DeckGeometry.LINE_GAP)
+	var plans: Array = _plan_cards()
+	for index: int in plans.size():
+		cards[plans[index]].place(Rect2(Vector2(age.position.x + index * (half.x + gap), age.end.y - half.y), half))
 	var view := Rect2(slots[from].position, all.end - slots[from].position)
 	_window.global_position = view.position - Vector2(0, HEADROOM)
 	_window.size = view.size + Vector2(0, HEADROOM)
@@ -194,7 +248,7 @@ func _arrange() -> void:
 	size.x = area.size.x - step * maxi(0, fitting - needed)
 	_sheet.position = Vector2.ZERO
 	for id: StringName in cards:
-		if id != &"upgrades:age" and id not in _shown:
+		if id != AGE and id not in _shown and not String(id).begins_with(PLAN):
 			cards[id].hide()
 	# Down the first column, then the next: the first ones never need a slide.
 	for index: int in _shown.size():

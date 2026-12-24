@@ -232,8 +232,21 @@ func _toggle_pause_overlay(shown: bool) -> void:
 		return
 	if not NetworkSession.is_client():
 		(_pause_overlay.get_node("PauseMenu/PauseHelpLabel") as Label).text = GameManager.get_formatted_time() + ("" if DisplayServer.is_touchscreen_available() else " · Esc or P to resume")
+	var plans := _pause_overlay.get_node("PauseMenu/PausePlans") as Label
+	plans.text = plans_line(get_parent().named_rival() if get_parent().has_method("named_rival") else "")
+	plans.visible = not plans.text.is_empty()
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	_layout_pause_menu(viewport_size, _get_safe_area_rect(viewport_size))
+
+
+## "You: Raiders · Mason: Settlers", as far as it is known.
+static func plans_line(rival: String) -> String:
+	var parts := PackedStringArray()
+	for player_id: int in 2:
+		var plan: Dictionary = Plans.of(player_id)
+		if not plan.is_empty():
+			parts.append("%s: %s" % ["You" if player_id == 0 else (rival if rival != "" else "Rival"), plan["name"]])
+	return " · ".join(parts)
 
 
 func _create_pause_overlay() -> void:
@@ -274,6 +287,12 @@ func _create_pause_overlay() -> void:
 	pause_help.add_theme_font_size_override("font_size", 12)
 	pause_help.add_theme_color_override("font_color", KingdomTheme.AMBER)
 	vbox.add_child(pause_help)
+	var plans := Label.new()
+	plans.name = "PausePlans"
+	plans.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	plans.add_theme_font_size_override("font_size", 12)
+	plans.add_theme_color_override("font_color", KingdomTheme.MUTED)
+	vbox.add_child(plans)
 
 	var resume_btn := Button.new()
 	resume_btn.name = "ResumeButton"

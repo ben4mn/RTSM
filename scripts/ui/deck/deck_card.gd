@@ -20,8 +20,9 @@ signal left_place(rect: Rect2, was_inert: bool)
 enum Hold { NONE, ONCE, REPEAT, CONFIRM }
 ## CARD: name on top, picture left, prices stacked right. PAD: icon over a
 ## name, a number beside the icon. WIDE: icon beside two lines. TEXT: caption,
-## note, then the prices or what is needed, without a picture.
-enum Layout { CARD, PAD, WIDE, TEXT }
+## note, then the prices or what is needed, without a picture. TALL: name,
+## picture (in a ring while it runs), note and price below each other.
+enum Layout { CARD, PAD, WIDE, TEXT, TALL }
 ## LIT: its bar is open, or it waits for its place. GOLD: do this now.
 ## GREY: named, but not possible yet. PICKED and UNPICKED: soldiers.
 ## ALARM: somebody attacks you.
@@ -37,6 +38,9 @@ const REACH := 6.0
 const TEXT_SIZE := 14
 const TEXT_MIN := 13
 const PRICE_LARGE := 18
+const PRICE_LINE := 13.5
+## The prices take this much of the width at most.
+const PRICE_SHARE := 0.62
 const LACK := Color("ff9d8a")
 const ALARM_FILL := Color("5b302a")
 const MINT := Color("8fe3b4")
@@ -685,6 +689,8 @@ func _draw() -> void:
 			_draw_wide(ink, art, light)
 		Layout.TEXT:
 			_draw_words(ink, light)
+		Layout.TALL:
+			_draw_tall(ink, art, light)
 	if progress >= 0.0:
 		draw_rect(Rect2(6, size.y - 4, size.x - 12, 3), Color(ink, 0.25))
 		draw_rect(Rect2(6, size.y - 4, (size.x - 12) * clampf(progress, 0, 1), 3), ink if light else MINT)
@@ -750,10 +756,10 @@ func _draw_card(ink: Color, art: Color, light: bool) -> void:
 		_draw_picture(icon, room, art)
 		return
 	# The picture may reach a little under the prices: art has air around it.
-	column = minf(column, room.size.x * 0.62)
+	column = minf(column, room.size.x * PRICE_SHARE)
 	var picture: Rect2 = room.grow_individual(0, 0, 4.0 - column if column > 0.0 else 0.0, 0)
 	_draw_picture(icon, picture, art)
-	var line: float = minf(13.5, room.size.y / maxf(1.0, prices.size()))
+	var line: float = minf(PRICE_LINE, room.size.y / maxf(1.0, prices.size()))
 	var y: float = room.position.y + (room.size.y - line * prices.size()) * 0.5
 	for price: Array in prices:
 		_draw_price(price[0], price[1], Rect2(room.end.x - column, y, column, line), ink, light)
@@ -766,6 +772,16 @@ func _draw_card(ink: Color, art: Color, light: bool) -> void:
 		_draw_picture(leads_to, foot, art)
 		var tip := Vector2(foot.position.x - 0.5, foot.get_center().y)
 		draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-5, -4), tip + Vector2(-5, 4)]), ink)
+
+
+## Where a CARD with a single price draws it.
+func price_place() -> Rect2:
+	var room := Rect2(3, 17, size.x - 6, size.y - 17 - (5.0 if progress >= 0.0 else 3.0))
+	var width: float = 0.0
+	for kind: String in cost:
+		width = maxf(width, 11.0 + _text_width(str(int(cost[kind])), TEXT_MIN))
+	width = minf(width, room.size.x * PRICE_SHARE)
+	return Rect2(room.end.x - width, room.get_center().y - PRICE_LINE * 0.5, width, PRICE_LINE)
 
 
 func _draw_pad(ink: Color, art: Color, light: bool) -> void:
@@ -825,6 +841,29 @@ func _draw_wide(ink: Color, art: Color, light: bool) -> void:
 	draw_circle(Vector2(x + HEAD * 0.5, 31.5), 2.6, soft, true, -1.0, true)
 	draw_colored_polygon(PackedVector2Array([Vector2(x, 41), Vector2(x + 1.5, 36), Vector2(x + HEAD - 1.5, 36), Vector2(x + HEAD, 41)]), soft)
 	_draw_text(str(crew), Rect2(x + HEAD + 1.0, 27, number + 1.0, 16), ink)
+
+
+func _draw_tall(ink: Color, art: Color, light: bool) -> void:
+	const LINE := 15.0
+	_draw_text(caption, Rect2(3, 2, size.x - 6.0, 16), ink)
+	var room := Rect2(3, 19, size.x - 6.0, size.y - 22.0)
+	var words: Array[String] = break_text(need, room.size.x, TEXT_MIN) if not need.is_empty() else ([] as Array[String])
+	var kinds: Array = ["food", "wood", "gold"].filter(func(kind: String) -> bool: return int(cost.get(kind, 0)) > 0)
+	for index: int in range(kinds.size() - 1, -1, -1):
+		var amount: String = str(int(cost[kinds[index]]))
+		var width: float = 11.0 + _text_width(amount, TEXT_MIN)
+		_draw_price(kinds[index], amount, Rect2(room.get_center().x - width * 0.5, room.end.y - LINE, width, LINE), ink, light)
+		room.size.y -= LINE
+	for lines: Array[String] in [words, break_text(note, room.size.x, TEXT_MIN) if not note.is_empty() else ([] as Array[String])]:
+		if not lines.is_empty():
+			var height: float = LINE * lines.size()
+			_draw_lines(lines, Rect2(room.position.x, room.end.y - height, room.size.x, height), ink if light or look == Look.GREY or lines == words else MINT, TEXT_MIN)
+			room.size.y -= height
+	if ring >= 0.0:
+		var radius: float = minf(room.size.x, room.size.y) * 0.5 - 2.0
+		_draw_ring(room.get_center(), radius, ring, ink, light)
+		room = Rect2(room.get_center() - Vector2.ONE * radius * 0.75, Vector2.ONE * radius * 1.5)
+	_draw_picture(icon, room, art)
 
 
 ## On a large card the lines are larger and the prices stand side by side.

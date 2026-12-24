@@ -23,7 +23,8 @@ static func problems(main: Node, age: int) -> Array[String]:
 	deck.open_bar(&"upgrades")
 	main.deck_orders.refresh()
 	var next: DeckCard = deck.card(&"upgrades:age")
-	if next.caption != DeckWords.AGES[age + 1] or next.cost != GameManager.get_age_up_cost(0, age + 1):
+	var pays: DeckCard = deck.card(&"upgrades:age:settlers") if age + 1 == TechData.PLAN_AGE else next
+	if next.caption != DeckWords.AGES[age + 1] or pays.cost != GameManager.get_age_up_cost(0, age + 1):
 		wrong.append("the next age shows %s for %s" % [next.caption, next.cost])
 	deck.open_bar(&"build")
 	main.deck_orders.refresh()

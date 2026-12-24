@@ -90,16 +90,28 @@ func take_back(id: int = 0) -> String:
 # --- The rules ---
 
 func blocked_reason(player_id: int) -> String:
+	var reason: String = other_reason(player_id)
+	if not reason.is_empty():
+		return reason
+	var missing: Dictionary = ResourceManager.get_missing_resources(player_id, {"gold": price(player_id)})
+	return "" if missing.is_empty() else "Needs %s" % DeckWords.more(missing)
+
+
+func has_room(player_id: int) -> bool:
+	return GameManager.can_reserve_population(player_id, _room_for(player_id))
+
+
+## Why not, apart from the gold.
+func other_reason(player_id: int) -> String:
 	if GameManager.current_state != GameManager.GameState.PLAYING or player_id not in [0, 1] or GameManager.players[player_id].get("is_defeated", false):
 		return "Not now"
 	if GameManager.get_player_age(player_id) < AGE:
 		return "Needs %s" % DeckWords.AGES[AGE]
 	if _place_for(player_id) == null:
 		return "Build a Barracks first"
-	if not GameManager.can_reserve_population(player_id, _room_for(player_id)):
+	if not has_room(player_id):
 		return "Build a House first" if int(GameManager.players[player_id]["population_cap"]) < GameManager.get_player_population_limit(player_id) else "Your town is full"
-	var missing: Dictionary = ResourceManager.get_missing_resources(player_id, {"gold": price(player_id)})
-	return "" if missing.is_empty() else "Needs %s" % DeckWords.more(missing)
+	return ""
 
 
 ## `most`: what the buyer saw. A second tap before the new price arrived buys nothing.

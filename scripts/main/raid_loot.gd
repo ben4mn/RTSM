@@ -92,7 +92,8 @@ func _pay(player_id: int, amounts: Dictionary, place: Vector2, from: String) -> 
 func _show(pay: Dictionary, place: Vector2) -> void:
 	AudioManager.play_ui("coins")
 	if _main.get_tree().current_scene != null:
-		VFX.resource_float(_main.get_tree(), place + Vector2(0.0, -30.0), text_of(pay), Color(1.0, 0.86, 0.36), NUMBER_SIZE)
+		var raiders: bool = Plans.of(0).get("plan", "") == "raiders"
+		VFX.resource_float(_main.get_tree(), place + Vector2(0.0, -30.0), text_of(pay), KingdomTheme.GOLD if raiders else KingdomTheme.PARCHMENT, NUMBER_SIZE, "x2" if raiders else "")
 
 
 ## "+40 wood" or "+6 food +4 wood"
@@ -104,20 +105,35 @@ static func text_of(pay: Dictionary) -> String:
 	return " ".join(parts)
 
 
+## "5 buildings, 8 villagers, +310" of a row of `earned`, "" without a raid.
+static func summary(raids: Dictionary) -> String:
+	var parts := PackedStringArray()
+	for from: Array in [["buildings", "building"], ["villagers", "villager"]]:
+		var count: int = int(raids.get(from[0], 0))
+		if count > 0:
+			parts.append("%d %s" % [count, from[1] if count == 1 else from[0]])
+	if parts.is_empty():
+		return ""
+	parts.append("+%d" % KINDS.reduce(func(sum: int, kind: String) -> int: return sum + int(raids.get(kind, 0)), 0))
+	return ", ".join(parts)
+
+
 # --- Network: for the one who earned it ---
 
-func _snapshot_for(slot: int) -> Array:
+func _snapshot_for(slot: int) -> Dictionary:
 	_news[slot] = _news[slot].filter(func(news: Dictionary) -> bool: return GameManager.game_time - news["time"] < TELL_SECONDS)
-	return _news[slot].map(func(news: Dictionary) -> Array:
-		return [news["id"], roundi(news["place"].x), roundi(news["place"].y)] + KINDS.map(func(kind: String) -> int: return news["pay"].get(kind, 0)))
+	return {"earned": earned[slot], "news": _news[slot].map(func(news: Dictionary) -> Array:
+		return [news["id"], roundi(news["place"].x), roundi(news["place"].y)] + KINDS.map(func(kind: String) -> int: return news["pay"].get(kind, 0)))}
 
 
 ## The first snapshot of a match, or of a page that rejoined one, is old news.
 func _apply_snapshot(data: Variant) -> void:
-	if not data is Array:
+	if not data is Dictionary:
 		return
+	for key: String in earned[0]:
+		earned[0][key] = int(data["earned"].get(key, 0))
 	var newest: int = maxi(_shown, 0)
-	for row: Array in data:
+	for row: Array in data["news"]:
 		var id: int = int(row[0])
 		if _shown >= 0 and id > _shown:
 			_show({"food": int(row[3]), "wood": int(row[4]), "gold": int(row[5])}, Vector2(float(row[1]), float(row[2])))

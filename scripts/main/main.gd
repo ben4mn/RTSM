@@ -2443,7 +2443,8 @@ func _announce_age_reached(player_id: int, new_age: int) -> void:
 	## Fired from age_advanced (authority) when a timed age-up completes.
 	var age_name: String = GameManager.get_age_name(new_age)
 	if player_id != 0:
-		hud.show_notification("Enemy reached the %s!" % age_name, Color(1.0, 0.4, 0.2))
+		if new_age != TechData.PLAN_AGE:  # There his plan is the news.
+			hud.show_notification("Enemy reached the %s!" % age_name, Color(1.0, 0.4, 0.2))
 		return
 	if new_age == GameManager.MAX_AGE:
 		var final_age_copy: String = "%s is the final age. Siege breaks bases. Guard Sacred with a fighter to win." if GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD else "%s is the final age. Siege breaks bases. Holding Sacred wins."
@@ -3125,7 +3126,11 @@ func _show_game_over() -> void:
 		"player_civilization": GameManager.get_player_civilization(0),
 		"opponent_civilization": GameManager.get_player_civilization(1),
 		"facts": _match_story.summary(),
-		"rival": ai_controller._plan.rival_name().trim_prefix("The ") if is_instance_valid(ai_controller) and ai_controller._plan.is_active() else "Rival",
+		"rival": named_rival() if named_rival() != "" else "Rival",
+		"plan": Plans.of(0).get("name", ""),
+		"ai_plan": Plans.of(1).get("name", ""),
+		"raids": raid_loot.earned[0].duplicate(),
+		"ai_raids": raid_loot.earned[1].duplicate(),
 	}
 	var rematch: Dictionary = _solo_rematch_settings()
 	if not rematch.is_empty():
@@ -3141,6 +3146,11 @@ func _show_game_over() -> void:
 	add_child(ending)
 	ending.finished.connect(func() -> void: _show_result_card(stats, rematch, ending.was_tapped_lately()), CONNECT_ONE_SHOT)
 	ending.play(self, _ending_scene(winner_id))
+
+
+## "Wolf" or "Mason", "" for a rival without a name of his own.
+func named_rival() -> String:
+	return ai_controller._plan.rival_name().trim_prefix("The ") if is_instance_valid(ai_controller) and ai_controller._plan.is_active() else ""
 
 
 func _show_result_card(stats: Dictionary, rematch: Dictionary, after_tap: bool = false) -> void:

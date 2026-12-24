@@ -13,6 +13,7 @@ const SACRED := 3
 const FIGHT := 4
 const AGE := 5
 const OTHER := 6
+const PLAN := 7
 
 const THEY_HOLD := "They hold the Sacred Site"
 const QUIET_MSEC := 20000
@@ -21,8 +22,9 @@ const QUIET_MSEC := 20000
 const SHOW_MSEC := 5000
 const WARNING_MSEC := 8000
 ## How long it may wait for room. A new age, research and the end of another
-## fight also wait for the end of the one you watch, however long it is.
-const WAIT_MSEC: Dictionary[int, int] = {WARNING: 8000, SACRED: 12000, FIGHT: 12000, AGE: 20000, OTHER: 10000}
+## fight also wait for the end of the one you watch, however long it is, and so
+## does the plan of the rival.
+const WAIT_MSEC: Dictionary[int, int] = {WARNING: 8000, SACRED: 12000, FIGHT: 12000, AGE: 20000, OTHER: 10000, PLAN: 20000}
 
 ## [how the old text begins ("*" in front: a part of it), where it goes, the
 ## new text ("" keeps it, "%" is the rest of the old one), rank, picture].
@@ -44,7 +46,6 @@ const TABLE: Array[Array] = [
 	["Enemy near Sacred victory", To.LANE, "They win in a minute", SACRED, "sacred"],
 	["Sacred Site opens", To.LANE, "", SACRED, "sacred"],
 	["Research complete: ", To.LANE, "% is ready", AGE, "research"],
-	["Enemy reached the Feudal", To.LANE, "They reached Age II", AGE, "age_up"],
 	["Enemy reached the Castle", To.LANE, "They reached Age III", AGE, "age_up"],
 	["Lost: ", To.LANE, "% lost", AGE, "attack"],
 	["Shrine full: ", To.LANE, "", OTHER, "wood"],
@@ -146,7 +147,7 @@ func advance(msec: int, fighting: bool, room: int) -> Array[Dictionary]:
 		_seen[entry["key"]] = _now
 	if fighting:
 		for entry: Dictionary in _news:
-			if entry["rank"] in [FIGHT, AGE]:
+			if entry["rank"] in [FIGHT, AGE, PLAN]:
 				entry["came"] += msec
 	_news = _news.filter(func(entry: Dictionary) -> bool:
 		if entry["shown"] >= (WARNING_MSEC if entry["rank"] == WARNING else SHOW_MSEC):

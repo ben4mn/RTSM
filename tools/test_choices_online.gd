@@ -78,7 +78,7 @@ func _test_loot() -> void:
 	Combat.deal_damage_to_building(rider, house)
 	var pay: int = int(BuildingData.get_building_cost(B.HOUSE, 0)["wood"])  # Half, doubled.
 	expect(_bank(1)["wood"] == wood + pay, "Raiders got %d" % (_bank(1)["wood"] - wood))
-	expect(_ext(0)["loot"].is_empty() and _ext(1)["loot"].size() == 1 and _ext(1)["loot"][0].slice(3) == [0, pay, 0], "the news: %s and %s" % [_ext(0)["loot"], _ext(1)["loot"]])
+	expect(_ext(0)["loot"]["news"].is_empty() and _ext(1)["loot"]["news"].size() == 1 and _ext(1)["loot"]["news"][0].slice(3) == [0, pay, 0], "the news: %s and %s" % [_ext(0)["loot"], _ext(1)["loot"]])
 
 
 ## The guest (slot 1) reads what the server sent him, after JSON as on the wire.
@@ -108,6 +108,7 @@ func _test_client() -> void:
 			var state: Dictionary = main.hire.state()
 			expect(state["price"] == server_state["price"] and state["coming"].size() == 1 and absf(state["coming"][0]["left"] - server_state["coming"][0]["left"]) < 0.3, "the client sees %s, the server %s" % [state, server_state])
 			expect(main.raid_loot._shown == 1, "the number was not shown")
+			expect(RaidLoot.summary(main.raid_loot.earned[0]) == "1 building, +%d" % int(BuildingData.get_building_cost(B.HOUSE, 0)["wood"]), "his raids: %s" % main.raid_loot.earned[0])
 		else:
 			expect(main.hire.state()["coming"].is_empty(), "the host sees the guest's soldier")
 	expect(shown == [[], [[0, "raiders"], [1, "settlers"]], [], [[0, "settlers"], [1, "raiders"]]], "each hears of his own plan and the other's once: %s" % [shown])

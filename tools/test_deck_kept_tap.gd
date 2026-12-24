@@ -189,8 +189,8 @@ func _gold_for_wood() -> void:
 	await _open(&"build")
 	expect(card(BuildBar.WOOD).wanted, "wood for gold is not marked")
 	tap(&"build:barracks")
-	expect("200 gold buys 80" in line(), "nothing about gold: %s" % line())
-	_bank(0, 40, 150)
+	expect("%d gold buys %d" % [ResourceManager.TIMBER_GOLD_COST, ResourceManager.TIMBER_WOOD] in line(), "nothing about gold: %s" % line())
+	_bank(0, 40, ResourceManager.TIMBER_GOLD_COST - 1)
 	tap(&"build:barracks")
 	expect(not "gold buys" in line() and not card(BuildBar.WOOD).wanted, "advice without the gold: %s" % line())
 	deck.undo.pop()
@@ -249,11 +249,11 @@ func _age_waits() -> void:
 	GameManager.players[0]["age"] = 1
 	_bank(0, 0, 0)
 	await _open(&"upgrades")
-	tap(&"upgrades:age")
-	expect(card(&"upgrades:age").kept, "the next age does not wait: %s" % line())
+	tap(&"upgrades:age:raiders")
+	expect(card(&"upgrades:age:raiders").kept and not card(&"upgrades:age:settlers").kept, "the next age does not wait: %s" % line())
 	_bank(5000, 5000, 5000)
 	await wait(0.5)
-	expect(not GameManager.get_age_up_state(0).is_empty(), "the next age does not start")
+	expect(GameManager.get_age_up_state(0).get("building", tc).research_id == "age_2_raiders", "the kept tap started %s" % tc.research_id)
 	deck.close_bar()
 
 

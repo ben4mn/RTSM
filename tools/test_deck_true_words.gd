@@ -163,14 +163,14 @@ func _healed_men_help_again() -> void:
 
 func _new_age() -> void:
 	main.deck_orders.refresh()
-	GameManager.players[0]["age"] = 2
+	GameManager.advance_age(0, "raiders")
 	for turn: int in 20:
 		await wait(0.2)
 		main.deck_orders.refresh()
 		if notices().any(func(text: String) -> bool: return text.begins_with("You reached Age II / ")):
 			break
 	var told: Array = notices().filter(func(text: String) -> bool: return text.begins_with("You reached Age II / "))
-	expect(told.size() == 1 and told[0].contains(UpgradeText.age_brings(2)), "a new age is told as %s" % [notices()])
+	expect(told.size() == 1 and told[0].ends_with("Raiders: double loot"), "a new age is told as %s" % [notices()])
 
 
 ## Each match left a listener behind on the bank.

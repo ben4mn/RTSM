@@ -5,7 +5,7 @@ extends RefCounted
 
 static func describe(card: DeckCard) -> String:
 	var parts := PackedStringArray()
-	if card.note != "" and not card.accessibility_name.contains(card.note):
+	if card.note != "" and not card.accessibility_name.containsn(card.note):
 		parts.append(card.note)
 	for resource: String in card.cost:
 		if int(card.cost[resource]) > 0:

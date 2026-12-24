@@ -26,6 +26,11 @@ func keep(card: StringName, title: String, cost: Dictionary) -> void:
 	_deck.undo.push("%s, waiting" % title, SECONDS, forget, UNDO_KEY)
 
 
+## The price fell while it waited.
+func lower(cost: Dictionary) -> void:
+	_cost = cost.duplicate()
+
+
 func forget() -> void:
 	id = &""
 	_deck.undo.remove(UNDO_KEY)
