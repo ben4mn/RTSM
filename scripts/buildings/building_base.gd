@@ -701,6 +701,18 @@ func take_damage(amount: int) -> void:
 	queue_redraw()
 
 
+## Fire (building_fire.gd): health lost without a blow, so nobody is under attack.
+func burn(amount: int) -> void:
+	if state != State.ACTIVE:
+		return
+	hp = maxi(hp - amount, 0)
+	health_changed.emit(hp, max_hp)
+	_update_sprite_appearance()
+	if hp <= 0:
+		_destroy()
+	queue_redraw()
+
+
 func _flash_damage() -> void:
 	_clear_damage_flash()
 	if _sprite == null or GameManager.reduced_flashes:
