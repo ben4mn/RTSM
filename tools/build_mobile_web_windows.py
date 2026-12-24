@@ -24,7 +24,7 @@ import tarfile
 import tempfile
 from pathlib import Path, PurePosixPath
 
-from package_mobile_web_pwa import package_pwa, package_update_worker
+from package_mobile_web_pwa import MEDIA, package_pwa, package_update_worker
 from verify_mobile_web_artifacts import (
     VerificationError, inspect_tree, scan_content, sha256, verify_manifest,
     verify_service_worker, verify_web_shell,
@@ -37,7 +37,7 @@ SOURCE_ROOTS = (
 )
 DEBUG_NAMES = {"debug_bootstrap.gd", "debug_bootstrap.gd.uid", "debug_panel.gd", "debug_panel.gd.uid"}
 DEV_PATTERNS = ("*.log", "*.md", "*.py", "*.pyc", "*.pyo", "*.bak", "*.tmp", "*.orig", "*.rej", "test_*.gd", "test_*.tscn", "*_test.gd", "*_test.tscn")
-WEB_ASSETS = ("playtest_diagnostics.js", "pocket_updates.js", "pocket_launch.js", "pocket_launch.css", "field_atlas.svg", "release_notes.json")
+WEB_ASSETS = ("playtest_diagnostics.js", "pocket_updates.js", "pocket_cinema.js", "pocket_launch.js", "pocket_launch.css", "field_atlas.svg", "release_notes.json")
 FONTS = ("Barlow-Regular.ttf", "Barlow-Medium.ttf", "BarlowCondensed-SemiBold.ttf", "barlow-OFL.txt", "barlowcondensed-OFL.txt")
 
 
@@ -242,6 +242,8 @@ def build(args: argparse.Namespace) -> Path:
         run_godot(binary, ["--headless", "--path", str(stage), "--export-release", "Mobile Web Beta", str(exported / "index.html")], work / "export.log")
         for name in WEB_ASSETS:
             shutil.copyfile(stage / "web" / name, exported / name)
+        for name in MEDIA:
+            shutil.copyfile(stage / "web/cinema" / name, exported / name)
         for name in FONTS:
             shutil.copyfile(stage / "assets/fonts" / name, exported / name)
         for source in [stage / "assets/ui/kingdom_company_v2.png", stage / "assets/ui/icons/play_dark.svg"] + [stage / "assets/ui/plates" / f"{kind}_{state}.svg" for kind in ("primary", "secondary") for state in ("normal", "hover", "pressed")]:

@@ -293,9 +293,10 @@ SOURCE_TREE_SHA256=$(shasum -a 256 "$SOURCE_MANIFEST" | awk '{print $1}')
 "$GODOT_BIN" --headless --path "$STAGE_DIR" --export-release "Mobile Web Beta" "$EXPORT_DIR/index.html"
 
 # Ship the source-controlled welcome, notes and update client alongside Godot.
-for web_asset in playtest_diagnostics.js pocket_updates.js pocket_launch.js pocket_launch.css field_atlas.svg release_notes.json; do
+for web_asset in playtest_diagnostics.js pocket_updates.js pocket_cinema.js pocket_launch.js pocket_launch.css field_atlas.svg release_notes.json; do
 	cp "$STAGE_DIR/web/$web_asset" "$EXPORT_DIR/$web_asset"
 done
+cp "$STAGE_DIR"/web/cinema/cinema_*.mp4 "$EXPORT_DIR/"
 cp "$STAGE_DIR/assets/ui/kingdom_company_v2.png" "$EXPORT_DIR/kingdom_company_v2.png"
 cp "$STAGE_DIR/assets/ui/icons/play_dark.svg" "$EXPORT_DIR/play_dark.svg"
 for plate_asset in primary_normal primary_hover primary_pressed secondary_normal secondary_hover secondary_pressed; do

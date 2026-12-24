@@ -10,8 +10,9 @@ const digest = (text) => createHash('sha256').update(text).digest('hex');
 const bindRelease = (release) => ({...release, id: release.revision + '-' + digest(JSON.stringify(Object.fromEntries(Object.entries(release.files).sort()))).slice(0, 20)});
 
 function workerFixture(options = {}) {
-	const content = {'index.html': 'shell', 'index.js': 'engine', 'index.wasm': 'wasm', 'index.pck': 'pack', 'index.offline.html': 'offline', 'release_notes.json': 'notes', 'pocket_updates.js': 'updates', 'pocket_launch.js': 'launch', 'pocket_launch.css': 'css', 'playtest_diagnostics.js': 'diagnostics', 'Barlow-Regular.ttf': 'font', 'kingdom_company_v2.png': 'art', 'index.manifest.json': 'manifest'};
-	const release = bindRelease({revision: 'abcdefabcdef', sourceTreeSha256: 'a'.repeat(64), files: Object.fromEntries(Object.entries(content).map(([name, value]) => [name, digest(value)])), shell: Object.keys(content).filter((name) => !['index.js', 'index.wasm', 'index.pck'].includes(name))});
+	const content = {'index.html': 'shell', 'index.js': 'engine', 'index.wasm': 'wasm', 'index.pck': 'pack', 'index.offline.html': 'offline', 'release_notes.json': 'notes', 'pocket_updates.js': 'updates', 'pocket_cinema.js': 'cinema', 'pocket_launch.js': 'launch', 'pocket_launch.css': 'css', 'playtest_diagnostics.js': 'diagnostics', 'Barlow-Regular.ttf': 'font', 'kingdom_company_v2.png': 'art', 'index.manifest.json': 'manifest'};
+	const clips = {...options.media};
+	const release = bindRelease({media: Object.fromEntries(Object.entries(clips).map(([name, value]) => [name, digest(value)])), sizes: Object.fromEntries(Object.entries(content).map(([name, value]) => [name, value.length])), revision: 'abcdefabcdef', sourceTreeSha256: 'a'.repeat(64), files: Object.fromEntries(Object.entries(content).map(([name, value]) => [name, digest(value)])), shell: Object.keys(content).filter((name) => !['index.js', 'index.wasm', 'index.pck'].includes(name))});
 	const storage = new Map();
 	const caches = {
 		async open(name) {
@@ -32,10 +33,10 @@ function workerFixture(options = {}) {
 			requests.push(url);
 			if (offline) throw new Error('offline');
 			const name = new URL(url).pathname.slice(new URL(BASE).pathname.length);
-			return new Response(content[name] || 'server-version', {status: 200});
+			return new Response(content[name] || clips[name] || 'server-version', {status: 200});
 		}, skipWaiting: async () => { skipped++; }, addEventListener() {},
 	};
-	const worker = createPocketWorker(env, release, {handshakeTimeout: 15});
+	const worker = createPocketWorker(env, options.release ? options.release(release) : release, {handshakeTimeout: 15});
 	function client(id, safe = true, cache = null, hook = null) {
 		const messages = [];
 		const value = {id, url: BASE, messages, postMessage(data) {
@@ -46,7 +47,7 @@ function workerFixture(options = {}) {
 		clients.push(value);
 		return value;
 	}
-	return {worker, env, content, release, storage, clients, requests, client, skipped: () => skipped, offline: (value) => { offline = value; }};
+	return {worker, env, content, clips, release, storage, clients, requests, client, skipped: () => skipped, offline: (value) => { offline = value; }};
 }
 
 test('first visit caches only welcome shell; existing installs require a complete verified update', async () => {
@@ -190,7 +191,7 @@ test('new revision reuses verified unchanged bytes; a changed pack downloads onl
 	assert.equal(same.getTransfer().reusedBytes, initial.downloadedBytes);
 	f.content['index.pck'] = 'changed-pack';
 	f.content['index.html'] = 'changed-shell';
-	const changed = createPocketWorker(f.env, bindRelease({...f.release, revision: 'cccccccccccc', files: {...f.release.files, 'index.pck': digest('changed-pack'), 'index.html': digest('changed-shell')}}));
+	const changed = createPocketWorker(f.env, bindRelease({...f.release, revision: 'cccccccccccc', sizes: {...f.release.sizes, 'index.pck': 12, 'index.html': 13}, files: {...f.release.files, 'index.pck': digest('changed-pack'), 'index.html': digest('changed-shell')}}));
 	assert.equal(await changed.stage(), true);
 	assert.deepEqual(f.requests.map((url) => url.slice(BASE.length)).sort(), ['index.html', 'index.pck']);
 	assert.ok(changed.getTransfer().reusedFiles.includes('index.wasm'));
@@ -213,7 +214,7 @@ test('interrupted update preserves offline predecessor and retries only missing 
 	await f.worker.stage();
 	await f.worker.fetchResponse({request: {url: BASE, method: 'GET', mode: 'navigate'}, resultingClientId: 'old-match'});
 	f.content['index.pck'] = 'new-pack';
-	const next = createPocketWorker(f.env, bindRelease({...f.release, revision: 'dddddddddddd', files: {...f.release.files, 'index.pck': digest('new-pack')}}));
+	const next = createPocketWorker(f.env, bindRelease({...f.release, revision: 'dddddddddddd', sizes: {...f.release.sizes, 'index.pck': 8}, files: {...f.release.files, 'index.pck': digest('new-pack')}}));
 	const fetch = f.env.fetch;
 	f.env.fetch = async (request, options) => { if (String(request).endsWith('index.pck')) throw new Error('interrupted'); return fetch(request, options); };
 	assert.equal(await next.stage(), false);
@@ -506,4 +507,154 @@ test('offline readiness requires a complete controlled release; denied persisten
 	assert.equal((await incomplete.api.prepareForPlay()).ready, false);
 	assert.equal(incomplete.api.getStatus().offlineReady, false);
 	assert.equal(incomplete.calls.includes('persist'), false);
+});
+
+const CLIPS = {'cinema_opening.mp4': 'opening clip', 'cinema_defeat.mp4': 'defeat clip'};
+const ask = (f, name, clientId = '') => f.worker.fetchResponse({request: {url: BASE + name, method: 'GET', mode: 'cors'}, clientId});
+const fetched = (f, name) => f.requests.filter((url) => url.endsWith(name)).length;
+
+test('clips are never part of installing, staging, updating or readiness', async () => {
+	for (const updating of [false, true]) {
+		const f = workerFixture({media: CLIPS, updating});
+		f.clips['cinema_defeat.mp4'] = 'a server with the wrong clip';
+		await f.worker.install();
+		assert.equal(await f.worker.stage(), true);
+		assert.equal(await f.worker.ready(), true);
+		assert.equal(fetched(f, '.mp4'), 0);
+	}
+});
+
+test('a clip is verified, kept after its first use and plays offline', async () => {
+	const f = workerFixture({media: CLIPS});
+	await f.worker.stage();
+	assert.equal(await (await ask(f, 'cinema_defeat.mp4')).text(), 'defeat clip');
+	f.offline(true);
+	assert.equal(await (await ask(f, 'cinema_defeat.mp4')).text(), 'defeat clip');
+	assert.equal(fetched(f, 'cinema_defeat.mp4'), 1);
+	assert.equal((await ask(f, 'cinema_opening.mp4')).ok, false);
+	assert.equal(await f.worker.ready(), true);
+});
+
+test('a clip with other bytes is refused and not kept', async () => {
+	const f = workerFixture({media: CLIPS});
+	await f.worker.stage();
+	f.clips['cinema_defeat.mp4'] = 'the clip of another release';
+	assert.equal((await ask(f, 'cinema_defeat.mp4')).ok, false);
+	f.clips['cinema_defeat.mp4'] = 'defeat clip';
+	assert.equal(await (await ask(f, 'cinema_defeat.mp4')).text(), 'defeat clip');
+});
+
+test('full storage plays a clip once without keeping it', async () => {
+	const f = workerFixture({media: CLIPS});
+	await f.worker.stage();
+	const open = f.env.caches.open;
+	f.env.caches.open = async (name) => ({...await open(name), put: async () => { throw new Error('QuotaExceededError'); }});
+	assert.equal(await (await ask(f, 'cinema_defeat.mp4')).text(), 'defeat clip');
+	assert.equal(await f.worker.ready(), true);
+});
+
+test('an unchanged clip comes from the release before, a changed one from the server', async () => {
+	const f = workerFixture({media: CLIPS, updating: true});
+	const prior = await f.env.caches.open('pocket-release-old');
+	const keep = (name, text) => prior.put(BASE + name, new Response(text, {headers: {'X-Pocket-Content-SHA256': digest(text)}}));
+	await keep('cinema_opening.mp4', 'opening clip');
+	await keep('cinema_defeat.mp4', 'older defeat clip');
+	await f.worker.stage();
+	assert.equal(await (await ask(f, 'cinema_opening.mp4')).text(), 'opening clip');
+	assert.equal(await (await ask(f, 'cinema_defeat.mp4')).text(), 'defeat clip');
+	assert.equal(fetched(f, 'cinema_opening.mp4'), 0);
+	assert.equal(fetched(f, 'cinema_defeat.mp4'), 1);
+});
+
+test('the first page hands its clip over; wrong bytes, wrong names and other data are ignored', async () => {
+	const f = workerFixture({media: CLIPS});
+	const page = f.client('page');
+	const bytes = (text) => new TextEncoder().encode(text).buffer;
+	for (const [name, value] of [['cinema_opening.mp4', bytes('forged')], ['index.pck', bytes('pack')], ['../x', bytes('opening clip')], ['cinema_opening.mp4', 'opening clip'], ['cinema_opening.mp4', bytes('opening clip')]]) {
+		await f.worker.message({source: page, data: {pocket: 1, type: 'KEEP', name, bytes: value}});
+	}
+	const kept = f.storage.get(f.worker.cacheName);
+	assert.deepEqual([...kept.keys()], [BASE + 'cinema_opening.mp4']);
+	f.offline(true);
+	assert.equal(await (await ask(f, 'cinema_opening.mp4')).text(), 'opening clip');
+});
+
+test('a release without clips still works, and one whose clips clash with its files is refused', async () => {
+	const older = workerFixture({release: ({media, sizes, ...rest}) => rest});
+	assert.equal(await older.worker.stage(), true);
+	assert.equal(await (await ask(older, 'cinema_defeat.mp4')).text(), 'server-version');
+	for (const media of [{'index.pck': 'a'.repeat(64)}, {'version.json': 'a'.repeat(64)}, {'../x.mp4': 'a'.repeat(64)}, {'x.mp4': 'short'}, []]) {
+		assert.throws(() => workerFixture({release: (release) => ({...release, media})}), /invalid_release_manifest/);
+	}
+});
+
+test('staging tells every page how far the download is, never beyond its size', async () => {
+	const f = workerFixture({media: CLIPS});
+	const page = f.client('page');
+	await f.worker.stage();
+	const told = page.messages.filter((message) => message.type === 'PROGRESS');
+	assert.ok(told.length > 0);
+	assert.ok(told.every((message) => message.loaded <= message.total && message.total === Object.values(f.content).join('').length));
+});
+
+test('a long first download is waited for as long as it moves, and given up when it stands still', async () => {
+	for (const moving of [true, false]) {
+		const f = browserFixture({uncontrolled: true});
+		await f.api.init({prepareTimeout: 30, safeToReload: true});
+		const answer = f.active.postMessage;
+		let asked = 0;
+		f.active.postMessage = (data, ports) => { 
+			if (data.type === 'STATUS') { ports[0].postMessage({...f.oldInfo, ready: false}); return; }
+			if (data.type === 'STAGE' && ++asked < 4) return;
+			answer(data, ports);
+		};
+		const timer = moving ? setInterval(() => f.emit({type: 'PROGRESS', loaded: 1, total: 2}, f.active), 5) : null;
+		const result = await f.api.prepareForPlay();
+		clearInterval(timer);
+		assert.equal(asked, moving ? 4 : 1);
+		assert.equal(f.reloads(), moving ? 1 : 0);
+		assert.equal(result.ready, false);
+	}
+});
+
+test('the reload after the first download waits for the opening; the page knows it is coming', async () => {
+	const f = browserFixture({uncontrolled: true});
+	let free;
+	await f.api.init({safeToReload: true, beforeReload: () => new Promise((resolve) => { free = resolve; })});
+	const result = f.api.prepareForPlay();
+	await pause(10);
+	assert.equal(f.reloads(), 0);
+	free();
+	assert.equal((await result).reloading, true);
+	assert.equal(f.reloads(), 1);
+});
+
+test('a first visit waits while the small first part installs; an update does not hold up the game that is here', async () => {
+	for (const first of [true, false]) {
+		const f = browserFixture({uncontrolled: first});
+		await f.api.init({checkTimeout: 15, prepareTimeout: 60, safeToReload: true});
+		await pause(5);
+		const worker = f.registration.installing = Object.assign(new EventTarget(), {state: 'installing', postMessage: () => {}});
+		if (first) f.registration.active = null;
+		const timer = setInterval(() => f.emit({type: 'PROGRESS', loaded: 1, total: 2}, worker), 10);
+		const began = Date.now();
+		setTimeout(() => { worker.state = 'activated'; if (first) Object.assign(f.registration, {active: f.active, installing: null}); worker.dispatchEvent(new Event('statechange')); }, 150);
+		const result = await f.api.prepareForPlay();
+		clearInterval(timer);
+		if (first) assert.equal(result.reloading, true, 'gave up although the download moved');
+		else { assert.equal(result.ready, true); assert.ok(Date.now() - began < 120, 'an update held the game up'); }
+	}
+	const still = browserFixture({uncontrolled: true});
+	await still.api.init({checkTimeout: 15, prepareTimeout: 60, safeToReload: true});
+	Object.assign(still.registration, {active: null, installing: Object.assign(new EventTarget(), {state: 'installing', postMessage: () => {}})});
+	assert.equal((await still.api.prepareForPlay()).ready, false);
+});
+
+test('the small first part of a first visit tells how far it is', async () => {
+	const f = workerFixture();
+	const page = f.client('page');
+	await f.worker.install();
+	const told = page.messages.filter((message) => message.type === 'PROGRESS');
+	assert.ok(told.length > 0);
+	assert.ok(told.every((message) => message.loaded < message.total));
 });

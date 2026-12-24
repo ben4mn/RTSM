@@ -8,7 +8,7 @@ import unittest
 import zlib
 from pathlib import Path
 
-from package_mobile_web_pwa import package_pwa, package_update_worker
+from package_mobile_web_pwa import MEDIA, package_pwa, package_update_worker
 from verify_mobile_web_artifacts import VerificationError, verify_service_worker, verify_web_shell
 
 
@@ -33,8 +33,10 @@ class MobileShellArtifactTests(unittest.TestCase):
         (self.root / "index.html").write_text(self.html)
         for name in ("index.js", "index.wasm", "index.pck", "index.offline.html", "index.audio.worklet.js", "index.audio.position.worklet.js"):
             (self.root / name).write_text("fixture")
-        for name in ("playtest_diagnostics.js", "pocket_launch.js", "pocket_launch.css", "pocket_updates.js", "field_atlas.svg", "release_notes.json"):
+        for name in ("playtest_diagnostics.js", "pocket_launch.js", "pocket_launch.css", "pocket_updates.js", "pocket_cinema.js", "field_atlas.svg", "release_notes.json"):
             (self.root / name).write_bytes((Path(__file__).resolve().parents[1] / "web" / name).read_bytes())
+        for name in MEDIA:
+            (self.root / name).write_bytes(b"clip " + name.encode())
         for name in ("Barlow-Regular.ttf", "Barlow-Medium.ttf", "BarlowCondensed-SemiBold.ttf", "barlow-OFL.txt", "barlowcondensed-OFL.txt"):
             (self.root / name).write_bytes((Path(__file__).resolve().parents[1] / "assets/fonts" / name).read_bytes())
         assets = Path(__file__).resolve().parents[1] / "assets/ui"
@@ -155,6 +157,16 @@ class MobileShellArtifactTests(unittest.TestCase):
 
     def test_update_payload_tampering_is_rejected(self) -> None:
         (self.root / "pocket_launch.js").write_text("changed after packaging")
+        with self.assertRaises(VerificationError):
+            verify_service_worker(self.root)
+
+    def test_a_missing_or_changed_clip_is_rejected(self) -> None:
+        clip = self.root / MEDIA[0]
+        clip.write_bytes(b"another clip")
+        with self.assertRaises(VerificationError):
+            verify_service_worker(self.root)
+        clip.unlink()
+        package_update_worker(self.root)
         with self.assertRaises(VerificationError):
             verify_service_worker(self.root)
 

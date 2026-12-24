@@ -236,6 +236,7 @@ func _on_game_state_changed(state: int) -> void:
 		# set_state emits before it updates SceneTree.paused. A nested pause
 		# here would otherwise be overwritten by the outer PLAYING transition.
 		_pause_offline_if_backgrounded.call_deferred()
+		MATCH_ENDING.MATCH_CINEMA.prepare()
 	var is_modal: bool = state == GameManager.GameState.PAUSED or state == GameManager.GameState.GAME_OVER or state == GameManager.GameState.MENU
 	# The browser's Updates / Full screen buttons stay hidden while paused in a
 	# match: the pause card is the only surface (updates are unsafe mid-match).
@@ -3130,7 +3131,7 @@ func _show_game_over() -> void:
 	var ending: CanvasLayer = MATCH_ENDING.new()
 	ending.name = "MatchEnding"
 	add_child(ending)
-	ending.finished.connect(func() -> void: _show_result_card(stats, rematch, ending.was_tapped_lately()), CONNECT_ONE_SHOT)
+	ending.finished.connect(func() -> void: _show_result_card(stats, rematch, ending.was_tapped_lately(), ending.picture), CONNECT_ONE_SHOT)
 	ending.play(self, _ending_scene(winner_id))
 
 
@@ -3139,8 +3140,9 @@ func named_rival() -> String:
 	return ai_controller._plan.rival_name().trim_prefix("The ") if is_instance_valid(ai_controller) and ai_controller._plan.is_active() else ""
 
 
-func _show_result_card(stats: Dictionary, rematch: Dictionary, after_tap: bool = false) -> void:
+func _show_result_card(stats: Dictionary, rematch: Dictionary, after_tap: bool = false, picture: Texture2D = null) -> void:
 	var game_over: CanvasLayer = preload("res://scenes/ui/game_over_screen.tscn").instantiate()
+	game_over.picture = picture
 	add_child(game_over)
 	WEB_SHELL_BRIDGE.set_controls_visible(true)
 	game_over.restart_requested.connect(_on_restart)
