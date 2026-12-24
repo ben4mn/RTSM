@@ -4,7 +4,7 @@ extends SceneTree
 ## in a private test project. No saves, settings or actual matches are needed.
 
 const DEFEAT := {
-	"winner_id": 1, "is_victory": false, "game_time": "09:26", "victory_reason": "Town Center destroyed",
+	"winner_id": 1, "is_victory": false, "game_time": "05:26", "victory_reason": "Town Center destroyed",
 	"match_mode": SkirmishData.MatchMode.STANDARD, "player_civilization": 2, "opponent_civilization": 1,
 	"player_age": 2, "player_feudal_seconds": 233, "ai_age": 3, "ai_castle_seconds": 360,
 	"army_trained": 36, "ai_army_trained": 53, "units_lost": 37, "ai_units_lost": 15,

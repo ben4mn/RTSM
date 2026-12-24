@@ -235,7 +235,7 @@ func _check_site_march() -> void:
 	stand.charge_until = INF
 	wait_out(1.5)
 	expect(stand.phase == stand.Phase.FIGHTING, "but two men do not go on without it")
-	wait_out(20.0)
+	wait_out(stand.OUTNUMBERED_SECONDS + 5.0)
 	expect(stand.phase == stand.Phase.FIGHTING, "beaten after the march, but nobody is at the site or in their town")
 	site.owning_player = 0
 	wait_out(1.5)
@@ -251,7 +251,7 @@ func _check_site_march() -> void:
 		site.owning_player = 0
 		site.victory_timer = 0.0
 		await step(0.3)
-		wait_out(18.0)
+		wait_out(stand.OUTNUMBERED_SECONDS + 3.0)
 		expect(stand.phase == stand.Phase.CHARGE and stand.to_site != in_town, "the last charge: attacked at home %s, to the site %s" % [in_town, stand.to_site])
 	site.owning_player = -1
 	GameManager.game_time = clock

@@ -108,7 +108,8 @@ func _check_text(panel: Control, mode: int, limit: int) -> void:
 	var castle := SkirmishData.get_age_up_cost(3, limit, mode)
 	for number: int in [feudal.food, castle.food, castle.gold, limit]:
 		_expect(str(number) in copy, "the Guide does not know this match's %d" % number)
-	var clock := RegEx.create_from_string("\\b%d(:00| minutes)" % int(SkirmishData.get_sacred_target(mode) / 60.0))
+	var hold: int = int(SkirmishData.get_sacred_target(mode))
+	var clock := RegEx.create_from_string("\\b%d%s minutes" % [hold / 60, " and a half" if hold % 60 == 30 else ""])
 	_expect(clock.search(copy) != null, "the Guide does not say how long the Sacred Site is held")
 
 
