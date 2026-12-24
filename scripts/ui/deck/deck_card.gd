@@ -69,6 +69,9 @@ var draggable: bool = false
 ## A drag begins only once the finger has left this rectangle (viewport
 ## units); lifting inside it does nothing. Empty: the card itself.
 var drag_from: Rect2
+## How far it takes touches beyond its left, top, right and bottom: at the edge
+## of the screen up to that edge. `place()` sets it.
+var beyond := Vector4.ZERO
 ## A short sideways slide starts a drag before the finger has left the card,
 ## for a bar that scrolls.
 var slides: bool = false
@@ -278,6 +281,9 @@ func pop() -> void:
 ## `rect` is in viewport units. A card that moves in its panel drops its press;
 ## when the whole screen changes the deck drops them all.
 func place(rect: Rect2) -> void:
+	var panel := get_parent() as DeckPanel
+	if panel != null and panel.deck != null and not panel.deck.geometry.is_empty():
+		beyond = DeckGeometry.beyond(rect, panel.deck.geometry)
 	var local := Rect2(rect.position - (get_parent() as Control).global_position, rect.size)
 	if not local.is_equal_approx(Rect2(position, size)):
 		cancel_press()
@@ -286,6 +292,19 @@ func place(rect: Rect2) -> void:
 		position = local.position
 		size = local.size
 		queue_redraw()
+
+
+## Where it takes touches, in viewport units.
+func touch_rect() -> Rect2:
+	return get_global_transform() * _touch_area()
+
+
+func _touch_area() -> Rect2:
+	return Rect2(Vector2.ZERO, size).grow_individual(beyond.x, beyond.y, beyond.z, beyond.w)
+
+
+func _has_point(point: Vector2) -> bool:
+	return _touch_area().has_point(point)
 
 
 ## On a phone the pointer seems to rest where the finger was: no bubble there.
@@ -354,7 +373,7 @@ func _move(point: Vector2) -> void:
 	elif _dragging:
 		if _position != before:
 			_report(&"drag_move", _position)
-	elif not _spent and (not Rect2(Vector2.ZERO, size).grow(REACH).has_point(point) or (slides and absf(_position.x - _landed.x) > SLIDE)):
+	elif not _spent and (not _touch_area().grow(REACH).has_point(point) or (slides and absf(_position.x - _landed.x) > SLIDE)):
 		if draggable and not (drag_from.has_area() and drag_from.has_point(_position)):
 			_dragging = true
 			_fill = 0.0
@@ -474,7 +493,7 @@ func _notification(what: int) -> void:
 ## One that has faded, while another waits for a place on the map, had left before.
 func _leave_place() -> void:
 	if mouse_filter != MOUSE_FILTER_IGNORE:
-		left_place.emit(get_global_rect(), inert)
+		left_place.emit(touch_rect(), inert)
 
 
 # --- Fields: each redraws only when it really changed ---

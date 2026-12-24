@@ -100,7 +100,7 @@ func _apply_mobile_layout_for_current_viewport() -> void:
 func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 	_world_safe_rect = safe_area
 	_layout_pause_menu(viewport_size, safe_area)
-	deck.apply_layout(safe_area)
+	deck.apply_layout(safe_area, Rect2(Vector2.ZERO, viewport_size))
 	_layout_guide()
 
 

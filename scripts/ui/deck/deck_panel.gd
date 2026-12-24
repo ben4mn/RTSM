@@ -2,8 +2,9 @@ class_name DeckPanel
 extends Control
 ## A group of cards with fixed places. It draws what the snapshot says and
 ## reports what was asked. It never touches the match.
-## Only its visible cards and 6 units around them take touches: the place of
-## a card that is not there belongs to the map.
+## Only its visible cards and 6 units around them take touches, and what lies
+## between them and the edge of the screen: the place of a card that is not there
+## belongs to the map.
 
 signal order(id: StringName, args: Dictionary)
 
@@ -27,7 +28,7 @@ func _gui_input(_event: InputEvent) -> void:
 
 func _has_point(point: Vector2) -> bool:
 	for card: DeckCard in cards.values():
-		if card.visible and card.mouse_filter != MOUSE_FILTER_IGNORE and _touched(Rect2(card.position, card.size)).has_point(point):
+		if card.visible and card.mouse_filter != MOUSE_FILTER_IGNORE and _touched(card).has_point(point):
 			return true
 	return false
 
@@ -103,9 +104,11 @@ func get_bounds() -> Array[Rect2]:
 	if is_visible_in_tree():
 		for card: DeckCard in cards.values():
 			if card.visible and card.mouse_filter != MOUSE_FILTER_IGNORE:
-				bounds.append(_touched(card.get_global_rect()))
+				bounds.append(Rect2(global_position + _touched(card).position, _touched(card).size))
 	return bounds
 
 
-func _touched(card: Rect2) -> Rect2:
-	return card.grow_individual(TOUCH_MARGIN, TOUCH_MARGIN, TOUCH_MARGIN, margin_below)
+## In the panel's own units.
+func _touched(card: DeckCard) -> Rect2:
+	return Rect2(card.position, card.size).grow_individual(maxf(TOUCH_MARGIN, card.beyond.x), maxf(TOUCH_MARGIN, card.beyond.y),
+		maxf(TOUCH_MARGIN, card.beyond.z), maxf(margin_below, card.beyond.w))
