@@ -14,6 +14,10 @@ const ARMY_MUSTER := preload("res://scripts/ai/army_muster.gd")
 const RAID_ANSWER := preload("res://scripts/ai/raid_answer.gd")
 const HIRE_HABITS := preload("res://scripts/ai/hire_habits.gd")
 const PLAN_HABITS := preload("res://scripts/ai/plan_habits.gd")
+## What a soldier is worth in a fight for the same health and blows, by staged
+## fights at equal cost (tools/bench_fights.py): an Archer strikes from afar, a
+## Siege engine is slow to.
+const STRENGTH_WORTH: Dictionary = {UnitData.UnitType.ARCHER: 1.45, UnitData.UnitType.CAVALRY: 0.9, UnitData.UnitType.SIEGE: 0.55}
 const SHRINE_SQUAD := preload("res://scripts/ai/shrine_squad.gd")
 const RIVAL_PLAN := preload("res://scripts/ai/rival_plan.gd")
 const RAIDERS := preload("res://scripts/ai/raiders.gd")
@@ -2589,6 +2593,8 @@ func _check_research() -> void:
 		if building == null:
 			continue
 		var cost: Dictionary = definition.get("cost", {})
+		if research_id == "stone_keep" and _growth.active() and not _growth.is_rich():
+			continue  # Men before towers.
 		if definition.has("tier"):
 			if not _wants_line_upgrade(research_id, int(definition["tier"]["unit_type"])):
 				continue
@@ -2610,7 +2616,7 @@ func _check_research() -> void:
 func _wants_line_upgrade(research_id: String, unit_type: int) -> bool:
 	if difficulty == Difficulty.EASY:
 		return research_id != "crossbowman" or GameManager.get_player_age(player_id) >= 3
-	return _get_fighting_units().filter(func(unit: Node2D) -> bool: return unit.unit_type == unit_type).size() >= TechData.AI_LINE_WORTH_UPGRADING
+	return _get_fighting_units().filter(func(unit: Node2D) -> bool: return unit.unit_type == unit_type).size() >= int(_plan.value("line_upgrade_from", TechData.AI_LINE_WORTH_UPGRADING))
 
 
 func _can_invest_in_economy() -> bool:
@@ -4987,7 +4993,7 @@ func _evaluate_unit_combat_strength(unit: UnitBase) -> float:
 		return 0.0
 	var effective_attack: float = Combat.get_effective_attack(unit)
 	var effective_armor: float = Combat.get_effective_armor(unit)
-	return unit.hp * maxf(1.0, effective_attack + effective_armor)
+	return unit.hp * maxf(1.0, effective_attack + effective_armor) * float(STRENGTH_WORTH.get(unit.unit_type, 1.0))
 
 
 func _get_buildings_of_type(building_type: int) -> Array:

@@ -23,7 +23,7 @@ const NUMBERS: Dictionary = {
 			"dark_barracks": 2, "dark_soldiers": 11, "soldiers": 40, "soldiers_at": SLOW_GROWTH, "home_guard": 0,
 			"raid_from": 50.0, "raid_every": 70.0, "raid_size": [2, 3, 5],
 			"first_attack_at": 120.0, "first_wave": 6, "first_wave_most": 8, "later_wave": 9, "castle_wave": 16, "stall_seconds": 35.0,
-			"second_tc_delay": -1.0,
+			"second_tc_delay": -1.0, "line_upgrade_from": 8,
 		},
 		AIController.Difficulty.HARD: {
 			"villagers_dark": 19, "villagers_feudal": 26, "villagers_castle": 4,
@@ -31,7 +31,7 @@ const NUMBERS: Dictionary = {
 			"dark_barracks": 2, "dark_soldiers": 13, "soldiers": 46, "home_guard": 0,
 			"raid_from": 25.0, "raid_every": 60.0, "raid_size": [3, 5, 6],
 			"first_attack_at": 95.0, "first_wave": 8, "first_wave_most": 12, "later_wave": 11, "castle_wave": 18, "stall_seconds": 30.0,
-			"second_tc_delay": -1.0,
+			"second_tc_delay": -1.0, "line_upgrade_from": 8,
 		},
 	},
 	Id.MASON: {
@@ -41,7 +41,7 @@ const NUMBERS: Dictionary = {
 			"soldiers": 52, "soldiers_at": SLOW_GROWTH, "army_from": 210.0, "guard_soldiers": 12, "late_guard": 20, "late_guard_from": 120.0, "strikes_from": 480.0,
 			"raid_from": 100.0, "raid_every": 100.0, "raid_size": [2, 3, 4],
 			"first_attack_at": 290.0, "centre_from": 270.0, "first_wave": 18, "first_wave_most": 24, "later_wave": 24, "castle_wave": 30,
-			"second_tc_delay": 0.0, "towers": 2, "siege": 4, "gold_more": 0.08,
+			"second_tc_delay": 0.0, "line_upgrade_from": 8, "towers": 2, "siege": 4, "gold_more": 0.08,
 		},
 		AIController.Difficulty.HARD: {
 			"villagers_dark": 20, "villagers_feudal": 28, "villagers_castle": 5,
@@ -49,7 +49,7 @@ const NUMBERS: Dictionary = {
 			"army_from": 190.0, "guard_soldiers": 13, "late_guard": 26, "late_guard_from": 110.0, "strikes_from": 420.0,
 			"raid_from": 100.0, "raid_every": 100.0, "raid_size": [2, 3, 4],
 			"first_attack_at": 265.0, "centre_from": 245.0, "first_wave": 20, "first_wave_most": 24, "later_wave": 28, "castle_wave": 34,
-			"second_tc_delay": 0.0, "towers": 3, "siege": 6, "gold_more": 0.08,
+			"second_tc_delay": 0.0, "line_upgrade_from": 8, "towers": 2, "siege": 6, "gold_more": 0.08,
 		},
 	},
 }
