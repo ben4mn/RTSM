@@ -25,9 +25,9 @@ const BELL_RADIUS_TILES: float = 14.0
 ## ALL_CLEAR_RADIUS_TILES of the Town Center.
 const ALL_CLEAR_SECONDS: float = 12.0
 const ALL_CLEAR_RADIUS_TILES: float = 10.0
-## The quiet seconds pass this much slower (30 s in all) while soldiers are near
-## a villager who still runs for the shelter.
-const CHASED_PACE: float = 0.4
+## After that a villager with soldiers at his work, or behind him on his way in,
+## is kept this long at most. The others go.
+const KEEP_SECONDS: float = 45.0
 ## One extra arrow of the building's own arrow damage per garrisoned villager
 ## or ranged soldier, so a later Town Center retune carries over.
 const MAX_BONUS_ARROWS: int = 8
@@ -70,6 +70,7 @@ static var _icon_cache: Dictionary = {}
 var main: Node = null
 var _tick: float = 0.0
 var _pending_arrows: Array[Dictionary] = []
+var _kept: Dictionary = {}  # Villager -> seconds left
 var _calm: Dictionary = {}  # unit instance id -> {"hp": float, "quiet": float}
 var _next_pulse: Dictionary = {}  # instance id -> game time of the next "+"
 var _replica_hp: Dictionary = {}  # client only: instance id -> last seen hp
@@ -518,14 +519,19 @@ static func is_town_ringing(buildings: Array) -> bool:
 
 
 ## Villagers out in the field for whom this Town Center is the refuge from
-## soldiers near them.
+## soldiers near them, and those who work beside them.
 static func _hunted(town_center: BuildingBase) -> Array[UnitBase]:
 	var map: Node2D = _map_of(town_center)
 	if map == null or not map.has_method("get_visible_enemy_units_for_player"):
 		return []
+	var villagers: Array[UnitBase] = _own_units(town_center).filter(func(unit: UnitBase) -> bool: return unit is Villager)
+	var threatened: Array[UnitBase] = RaidWarning.threatened(villagers, map.call("get_visible_enemy_units_for_player", town_center.player_owner))
+	if threatened.is_empty():
+		return threatened
 	var towns: Array = GameManager.get_player_buildings(town_center.player_owner).filter(func(building: Node2D) -> bool: return building.building_type == BuildingData.BuildingType.TOWN_CENTER)
-	return RaidWarning.threatened(_own_units(town_center), map.call("get_visible_enemy_units_for_player", town_center.player_owner)).filter(func(villager: UnitBase) -> bool:
-		return RaidWarning.refuge(villager, towns) == town_center)
+	return villagers.filter(func(villager: UnitBase) -> bool:
+		return threatened.any(func(mate: UnitBase) -> bool: return FieldOrders.tiles_between(mate.global_position, villager.global_position) <= RaidWarning.TILES) \
+			and RaidWarning.refuge(villager, towns) == town_center)
 
 
 static func release(town_center: BuildingBase) -> void:
@@ -539,22 +545,40 @@ static func release(town_center: BuildingBase) -> void:
 				_stand_down(tower)
 
 
-static func _stand_down(shelter: BuildingBase) -> void:
-	## Sheltering villagers go back to what they were doing.
+static func _stand_down(shelter: BuildingBase, keep: Array[UnitBase] = []) -> void:
+	## Sheltering villagers go back to what they were doing, but for those to keep.
 	## Soldiers garrisoned by hand stay until "Ungarrison".
 	var was_ringing: bool = shelter.bell_active
 	shelter.bell_active = false
 	shelter._bell_quiet = 0.0
-	for unit: UnitBase in _own_units(shelter):
-		if unit is Villager and unit._garrison_target == shelter:
-			var villager := unit as Villager
-			if villager._auto_recovering:
-				villager._resume_after_recovery()
-			villager._garrison_target = null
-	eject_all(shelter, true)
+	var used: Dictionary = {}
+	for villager: Villager in _sheltering(shelter):
+		if villager not in keep:
+			_let_out(villager, used)
 	if was_ringing:
 		_announce_bell(shelter, false)
 	_refresh_badge(shelter)
+
+
+## Villagers inside or on their way.
+static func _sheltering(shelter: BuildingBase) -> Array[UnitBase]:
+	return (_own_units(shelter) + garrisoned_units(shelter)).filter(func(unit: UnitBase) -> bool:
+		return unit is Villager and unit._garrison_target == shelter)
+
+
+static func _let_out(villager: Villager, used_exits: Dictionary = {}) -> void:
+	if villager.current_state == UnitBase.State.GARRISONED:
+		eject(villager._garrison_target, villager, true, used_exits)
+		return
+	if villager._auto_recovering:
+		villager._resume_after_recovery()
+	villager._garrison_target = null
+
+
+## He shelters until it is safe: "Back to work" does not call him.
+static func is_kept(villager: UnitBase) -> bool:
+	var director: Garrison = get_director()
+	return is_instance_valid(villager._garrison_target) and (villager._garrison_target.bell_active or director != null and director._kept.has(villager))
 
 
 static func toggle(town_center: BuildingBase) -> bool:
@@ -907,6 +931,7 @@ func _advance_pending_arrows(delta: float) -> void:
 
 
 func _simulate(step: float) -> void:
+	_tick_kept(step)
 	var healed: Dictionary = {}
 	var calm_now: Dictionary = {}
 	for owner: int in 2:
@@ -951,12 +976,33 @@ func _tick_bell(shelter: BuildingBase, step: float) -> void:
 	if _armed_enemy_near(shelter, ALL_CLEAR_RADIUS_TILES):
 		shelter._bell_quiet = 0.0
 		return
-	# Those still on their way with riders behind them hold it longer, not for ever.
-	var inbound: Array = _own_units(shelter).filter(func(unit: UnitBase) -> bool: return unit._garrison_target == shelter)
-	var chased: bool = not inbound.is_empty() and not RaidWarning.threatened(inbound, main.game_map.get_visible_enemy_units_for_player(shelter.player_owner)).is_empty()
-	shelter._bell_quiet += step * (CHASED_PACE if chased else 1.0)
-	if shelter._bell_quiet >= ALL_CLEAR_SECONDS:
-		_stand_down(shelter)
+	shelter._bell_quiet += step
+	if shelter._bell_quiet < ALL_CLEAR_SECONDS:
+		return
+	# The others need not wait for those whose work the raiders still hold.
+	var keep: Array[UnitBase] = _sheltering(shelter).filter(_is_unsafe_outside)
+	_stand_down(shelter, keep)
+	for villager: UnitBase in keep:
+		_kept[villager] = KEEP_SECONDS
+
+
+## Kept until the soldiers one can see have left, or KEEP_SECONDS are over.
+func _tick_kept(step: float) -> void:
+	for villager: Variant in _kept.keys():
+		if not is_instance_valid(villager) or villager.current_state == UnitBase.State.DEAD or not is_instance_valid(villager._garrison_target) or villager._garrison_target.bell_active:
+			_kept.erase(villager)
+			continue
+		_kept[villager] -= step
+		if _kept[villager] <= 0.0 or not _is_unsafe_outside(villager):
+			_kept.erase(villager)
+			_let_out(villager)
+
+
+func _is_unsafe_outside(villager: Villager) -> bool:
+	var places: Array[Vector2] = [villager.get_work_place()]
+	if villager.current_state != UnitBase.State.GARRISONED:
+		places.append(villager.global_position)
+	return RaidWarning.is_soldier_near(places, main.game_map.get_visible_enemy_units_for_player(villager.player_owner))
 
 
 func _heal_garrison(building: BuildingBase, step: float) -> void:
@@ -1261,14 +1307,16 @@ func _apply_snapshot_rows(rows: Variant) -> void:
 			(entry as UnitBase).hp = (entry as UnitBase).max_hp
 
 
-func _capture_save(_codec: RefCounted) -> Dictionary:
+func _capture_save(codec: RefCounted) -> Dictionary:
 	## Membership itself is plain fields (BuildingBase.garrisoned_ids and
-	## UnitBase._garrison_target); this entry only asks for the finalize pass.
-	return {"version": 1}
+	## UnitBase._garrison_target).
+	return {"version": 1, "kept": codec.encode(_kept.keys())}
 
 
-func _restore_save(_saved: Dictionary, _codec: RefCounted) -> void:
-	pass
+func _restore_save(saved: Dictionary, codec: RefCounted) -> void:
+	for villager: Variant in codec.decode(saved.get("kept", [])):
+		if villager is Villager:
+			_kept[villager] = KEEP_SECONDS
 
 
 func _finalize_save(_saved: Dictionary, _codec: RefCounted) -> void:

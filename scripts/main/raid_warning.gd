@@ -52,6 +52,13 @@ static func _count_near(place: Vector2, others: PackedVector2Array) -> int:
 	return near
 
 
+## One is enough to stay inside.
+static func is_soldier_near(places: Array[Vector2], enemies: Array) -> bool:
+	return places.any(func(place: Vector2) -> bool:
+		var ground: Vector2 = FieldOrders.on_ground(place)
+		return _count_near(ground, _soldiers_in(Rect2(ground, Vector2.ZERO).grow(TILES), enemies)) > 0)
+
+
 ## Of several Town Centers the nearest one rings for him.
 static func refuge(villager: UnitBase, towns: Array) -> BuildingBase:
 	var best: BuildingBase = null

@@ -133,16 +133,15 @@ func _test_warning() -> void:
 	expect(crew.all(func(worker: UnitBase) -> bool: return worker.hp == worker.max_hp), "that was after the first hit")
 	Garrison.request_bell(main, tc)
 	expect(crew.all(func(worker: UnitBase) -> bool: return worker._garrison_target == tc), "the crew does not hear the bell")
-	# They never arrive: the bell waits longer for them, but the town is not locked for good.
+	# They never arrive: the bell ends for the town, they are still called, but not for good.
 	for worker: UnitBase in crew:
 		worker.process_mode = Node.PROCESS_MODE_DISABLED
-	await step(Garrison.ALL_CLEAR_SECONDS + 3.0)
-	expect(tc.bell_active, "all clear while riders are beside those who still run")
-	await step(Garrison.ALL_CLEAR_SECONDS / Garrison.CHASED_PACE - Garrison.ALL_CLEAR_SECONDS)
-	expect(not tc.bell_active, "one crew that cannot come home locks the town")
+	await step(Garrison.ALL_CLEAR_SECONDS + 2.0)
+	expect(not tc.bell_active and Garrison.count(tc) == 0, "one crew that cannot come home locks the town")
+	expect(crew.all(func(worker: UnitBase) -> bool: return worker._garrison_target == tc) and _field()["bell"] == "", "riders behind them and they are sent back to work, bell '%s'" % _field()["bell"])
+	await step(Garrison.KEEP_SECONDS)
+	expect(crew.all(func(worker: UnitBase) -> bool: return worker._garrison_target == null) and _field()["bell"] == "hide", "they are kept for good, bell '%s'" % _field()["bell"])
 	# Villagers with more soldiers beside them than enemies need no warning.
-	await step(1.0)
-	expect(_field()["bell"] == "hide" and not _field()["raid"].is_empty(), "the bell is not offered again")
 	var guards: Array[UnitBase] = []
 	for index: int in 3:
 		guards.append(spawn_at(U.INFANTRY, 0, free_tile(far + Vector2i(-2, -2), index)))

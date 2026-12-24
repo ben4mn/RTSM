@@ -19,6 +19,7 @@ func run_cases() -> void:
 	await _test_shelter()
 	await _test_full_and_all_clear()
 	await _test_tower_falls()
+	await _test_kept()
 	await _test_save()
 
 
@@ -76,6 +77,35 @@ func _test_tower_falls() -> void:
 	Garrison.release(tc)
 	_kill_all(riders + crew)
 	await step(0.5)
+
+
+## No tower: they reach the town, riders stay at their wood. The others go back
+## to work, the crew stays inside until the riders leave.
+func _test_kept() -> void:
+	var tree: Node2D = map.get_nearest_reachable_resource_node("wood", map.tile_to_world(far))
+	far = map.world_to_tile(tree.global_position)
+	var crew: Array[UnitBase] = _crew(3)
+	await step(0.5)
+	for worker: Villager in crew:
+		expect(worker.command_gather(tree), "he does not work")
+	# One of the crew is not near the riders, he runs with his mates all the same.
+	crew.append(spawn_at(U.VILLAGER, 0, free_tile(far + Vector2i(-7, 0))))
+	var riders: Array[UnitBase] = _riders()
+	var camp: BuildingBase = main._spawn_building(B.RESOURCE_CAMP, 0, free_tile(far + Vector2i(-3, -3)))
+	camp.complete_instantly()
+	await step(0.5)
+	Garrison.ring(tc)
+	expect(crew.all(func(worker: UnitBase) -> bool: return worker._garrison_target == tc), "a part of the crew does not hear the bell")
+	expect(await step_until(func() -> bool: return not tc.bell_active, 60.0), "%d inside, bell %s" % [Garrison.count(tc), tc.bell_active])
+	expect(crew.slice(0, 3).all(func(worker: UnitBase) -> bool: return worker.current_state == UnitBase.State.GARRISONED), "they are sent back to the riders")
+	expect(own_villagers().any(func(worker: Villager) -> bool: return worker not in crew and worker.is_inside_tree()), "the town waits for the crew")
+	expect(not TouchEconomy.of(main).is_waiting_for_work(crew[0]), "Back to work calls those who are kept")
+	_kill_all(riders)
+	expect(await step_until(func() -> bool: return Garrison.count(tc) == 0, 3.0), "the riders are gone and they stay inside")
+	_kill_all(crew)
+	camp.take_damage(1000000)
+	await step(0.5)
+	far = tc_tile() + Vector2i(20, 6)
 
 
 func _test_save() -> void:

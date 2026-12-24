@@ -275,11 +275,13 @@ func is_waiting_for_work(worker: Variant) -> bool:
 	var villager := worker as Villager
 	if villager.current_state == UnitBase.State.DEAD:
 		return false
+	if villager.current_state == UnitBase.State.GARRISONED and Garrison.is_kept(villager):
+		return false
 	if villager.is_auto_recovering():
 		return bool(villager.get("_recovery_waiting"))
 	if villager.current_state == UnitBase.State.GARRISONED:
 		var shelter: Variant = villager._garrison_target
-		return is_instance_valid(shelter) and not bool((shelter as BuildingBase).bell_active) and not resumable_job(villager).is_empty()
+		return is_instance_valid(shelter) and not resumable_job(villager).is_empty()
 	if villager.current_state != UnitBase.State.IDLE or not villager.queued_orders.is_empty():
 		return false
 	return not resumable_job(villager).is_empty()
@@ -297,7 +299,7 @@ func back_to_work(owner: int, units: Array = []) -> int:
 		if not is_waiting_for_work(worker):
 			continue
 		if worker.is_auto_recovering():
-			worker._resume_after_recovery()
+			Garrison._let_out(worker)
 			sent += 1
 			continue
 		var job: Dictionary = resumable_job(worker)

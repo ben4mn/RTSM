@@ -86,7 +86,7 @@ func run_cases() -> void:
 			if hit_at >= 0.0:
 				_defend()
 			if options.has("trace"):
-				print("[T] %.0f alive %d inside %d bell %s dist %s riders %s" % [GameManager.game_time - start, hunted.size(), Garrison.count(_town_center()), _town_center().bell_active,
+				print("[T] %.0f alive %d inside %s bell %s dist %s riders %s" % [GameManager.game_time - start, hunted.size(), main._player_buildings[0].filter(func(b: BuildingBase) -> bool: return Garrison.capacity_of(b) > 0).map(func(b: BuildingBase) -> int: return Garrison.count(b)), _town_center().bell_active,
 					hunted.filter(func(w: UnitBase) -> bool: return w.is_inside_tree()).map(func(w: UnitBase) -> int: return int(FieldOrders.tiles_between(w.global_position, town))),
 					_living(riders).map(func(w: UnitBase) -> int: return int(FieldOrders.tiles_between(w.global_position, town)))])
 			if not _hunt(hunted, town):

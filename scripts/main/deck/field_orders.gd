@@ -308,6 +308,8 @@ func _who_could_come() -> String:
 # --- The bell ---
 
 func _find_bell(enemies: Array[UnitBase]) -> void:
+	# Who runs for a shelter already needs no bell.
+	var uncalled: Array[UnitBase] = _threatened.filter(func(villager: UnitBase) -> bool: return villager._garrison_target == null)
 	_bell = ""
 	_bell_town = null
 	var ringing: BuildingBase = null
@@ -316,7 +318,7 @@ func _find_bell(enemies: Array[UnitBase]) -> void:
 			continue
 		if town.bell_active:
 			ringing = town if ringing == null else ringing
-		elif _in_danger(town, enemies) and _has_villagers_out(town):
+		elif _is_refuge(town, uncalled) or _in_danger(town, enemies) and _has_villagers_out(town):
 			_bell = "hide"
 			_bell_town = town
 			_bell_now = true
@@ -324,15 +326,13 @@ func _find_bell(enemies: Array[UnitBase]) -> void:
 	if ringing != null:
 		_bell = "work"
 		_bell_town = ringing
-		_bell_now = not _in_danger(ringing, enemies)
+		_bell_now = not _in_danger(ringing, enemies) and not _is_refuge(ringing, _threatened)
 	elif _waiting() > 0:
 		_bell = "work"
 		_bell_now = true
 
 
 func _in_danger(town: BuildingBase, enemies: Array[UnitBase]) -> bool:
-	if _is_refuge(town):
-		return true
 	for hit: Dictionary in _hits:
 		if Garrison.tile_distance(town, hit["place"]) <= Garrison.BELL_RADIUS_TILES:
 			return true
@@ -343,14 +343,12 @@ func _in_danger(town: BuildingBase, enemies: Array[UnitBase]) -> bool:
 	return near >= DANGER_ENEMIES
 
 
-func _is_refuge(town: BuildingBase) -> bool:
+func _is_refuge(town: BuildingBase, villagers: Array[UnitBase]) -> bool:
 	var towns: Array[BuildingBase] = _towns()
-	return _threatened.any(func(villager: UnitBase) -> bool: return RaidWarning.refuge(villager, towns) == town)
+	return villagers.any(func(villager: UnitBase) -> bool: return RaidWarning.refuge(villager, towns) == town)
 
 
 func _has_villagers_out(town: BuildingBase) -> bool:
-	if _is_refuge(town):
-		return true
 	for entry: Variant in main._player_units[0]:
 		if is_instance_valid(entry) and entry is Villager and entry.current_state != UnitBase.State.DEAD \
 				and entry.current_state != UnitBase.State.GARRISONED and Garrison.tile_distance(town, entry.global_position) <= Garrison.BELL_RADIUS_TILES:

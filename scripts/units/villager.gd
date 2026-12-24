@@ -1444,22 +1444,24 @@ func _try_resume_safer_resource(threats: Array[Node2D]) -> bool:
 	return false
 
 
+## Where he goes when he is let out: the accepted position, never that of a
+## hidden resource. Vector2.INF without work.
+func get_work_place() -> Vector2:
+	if _recovery_work_state == State.BUILDING and _is_build_target_valid(build_target):
+		return build_target.global_position
+	if _recovery_work_state == State.GATHERING:
+		if _pending_gather_resource_type != "":
+			return _pending_gather_last_known_position
+		if _has_gather_last_known_position:
+			return _gather_last_known_position
+	return Vector2.INF
+
+
 func _recovery_work_is_threatened(threats: Array[Node2D]) -> bool:
 	if threats.is_empty():
 		return false
-	var work_position: Vector2 = global_position
-	var has_work_position: bool = false
-	if _recovery_work_state == State.BUILDING and _is_build_target_valid(build_target):
-		work_position = build_target.global_position
-		has_work_position = true
-	elif _recovery_work_state == State.GATHERING:
-		if _pending_gather_resource_type != "":
-			work_position = _pending_gather_last_known_position
-			has_work_position = true
-		elif _has_gather_last_known_position:
-			work_position = _gather_last_known_position
-			has_work_position = true
-	if not has_work_position:
+	var work_position: Vector2 = get_work_place()
+	if work_position == Vector2.INF:
 		return false
 	if _position_is_threatened(work_position, threats):
 		return true
