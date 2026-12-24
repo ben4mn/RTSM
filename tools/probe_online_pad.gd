@@ -59,7 +59,7 @@ func _run() -> void:
 	_expect(not resting.is_resting(men[0]), "whole again by the server's word, he still rests")
 	await _pull_back(main, men, town)
 	# Dropped on the town they go inside.
-	army._dragged.assign(men)
+	army._dragged.assign(men.filter(func(unit: Variant) -> bool: return is_instance_valid(unit)))
 	army._drop({"kind": &"inside", "node": town, "place": town.global_position})
 	await _until(func() -> bool: return men.all(func(unit: Variant) -> bool: return not is_instance_valid(unit) or unit.current_state == 6), 70.0, "they do not go inside")
 	_expect(army.picker.census()["free"].is_empty(), "men inside count as free: %s" % [army.picker.census()])
@@ -82,6 +82,8 @@ func _pull_back(main: Node, men: Array, town: Node2D) -> void:
 		return
 	map.camera.position = men[0].global_position
 	await create_timer(0.3).timeout
+	# They were let go on the long way here.
+	main.hud.deck.card(&"army:all").press(&"tap")
 	var start: Vector2 = men[0].global_position
 	var back: Vector2 = start + (town.global_position - start).normalized() * 280.0
 	var orders: Array = []
