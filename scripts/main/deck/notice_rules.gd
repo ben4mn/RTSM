@@ -43,6 +43,7 @@ const TABLE: Array[Array] = [
 	# What a fight came to, only from FightReport. A tap looks there.
 	["You lost ", To.LANE, "", FIGHT, "army"],
 	["Your Scout fell", To.LANE, "", AGE, "view"],
+	["Enemies at your Scout", To.LANE, "", OTHER, "view"],
 	# Soldiers with a name, only from Heroes. A tap looks there.
 	["* fell. ", To.LANE, "", FALL, "view"],
 	["You beat ", To.LANE, "", AGE, "view"],
@@ -58,7 +59,7 @@ const TABLE: Array[Array] = [
 	["Sacred Site opens", To.LANE, "", SACRED, "sacred"],
 	["Research complete: ", To.LANE, "% is ready", AGE, "research"],
 	["Lost: ", To.LANE, "% lost", AGE, "attack"],
-	["Shrine full: ", To.LANE, "", OTHER, LAST_WORD],
+	["* shrine full: ", To.LANE, "", OTHER, LAST_WORD],
 	["Shrine: +", To.LANE, "", OTHER, LAST_WORD],
 	["Shrine taken", To.LANE, "Shrine taken", OTHER, "gold"],
 	["Rival took a shrine", To.LANE, "They took a shrine", OTHER, "gold"],
@@ -82,7 +83,7 @@ const TABLE: Array[Array] = [
 ## Their second sentence stands small under the first.
 const TWO_LINES: Array[String] = ["You lost ", "Your Scout fell", "Rival: ", "Sacred Site opens", "* fell. ", "You beat ", "Sheep found", "* last charge"]
 ## A tap on these looks at the place; on the Scout it trains the next one.
-const PLACES: Array[String] = ["You lost ", "Your Scout fell", "* fell. ", "You beat ", "* kills", "Shrine full: ", "Shrine: +", "Rival took a shrine", "* on the Sacred Site", "* last charge"]
+const PLACES: Array[String] = ["You lost ", "Your Scout fell", "* fell. ", "You beat ", "* kills", "Enemies at your Scout", "* shrine full: ", "Shrine: +", "Rival took a shrine", "* on the Sacred Site", "* last charge"]
 
 ## {key, text, note, icon, rank, action, came, shown (msec on the screen so far)}
 var _news: Array[Dictionary] = []

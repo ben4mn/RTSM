@@ -158,7 +158,7 @@ func _draw_shrines() -> void:
 		draw_arc(center, radius, 0, TAU, 64, Color(color, 0.55), 2.0, true)
 		var full: bool = shrine.fill >= 1.0
 		if full:
-			_draw_gift(center - Vector2(0, radius * 0.55 + GIFT_RADIUS))
+			_draw_gift(center - Vector2(0, radius * 0.55 + GIFT_RADIUS), ShrineBonus.prize_of(shrine, 0))
 		if bool(_map.call("is_tile_visible_to_player", _map.call("world_to_tile", shrine.global_position), 0)):
 			continue
 		draw_circle(center, 15, Color(KingdomTheme.INK, 0.95))
@@ -166,7 +166,7 @@ func _draw_shrines() -> void:
 		draw_circle(center, 5, color)
 		var title: String = "Shrine, %d gold a second" % roundi(float(shrine.get("gold_per_second")))
 		if full:
-			title = "Shrine, %d %s" % [ShrineBonus.GIFT, ShrineBonus.kind_for(0)]
+			title = "Shrine, %d %s" % [ShrineBonus.GIFT, ShrineBonus.prize_of(shrine, 0)]
 		elif owner == 0:
 			title = "Your shrine"
 		elif owner == 1:
@@ -180,12 +180,11 @@ func _draw_shrines() -> void:
 		draw_string(font, label_rect.position + Vector2(5, 14), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, color)
 
 
-## What a full shrine pays you now, the stock you have least of, as a picture
-## and a number.
-func _draw_gift(at: Vector2) -> void:
+## What a full shrine holds for you, as a picture and a number.
+func _draw_gift(at: Vector2, kind: String) -> void:
 	if not GameManager.reduced_motion:
 		at.y += sin(float(Time.get_ticks_msec()) / 350.0) * 3.0
 	var plate := Rect2(at - Vector2(30.0, GIFT_RADIUS), Vector2(60.0, GIFT_RADIUS * 2.0))
 	draw_style_box(KingdomTheme.panel_style(Color(KingdomTheme.INK, 0.95), KingdomTheme.GOLD, 8), plate)
-	draw_texture_rect(CommandIcons.get_icon(ShrineBonus.kind_for(0)), Rect2(at + Vector2(-26.0, -10.0), Vector2.ONE * 20.0), false)
+	draw_texture_rect(CommandIcons.get_icon(kind), Rect2(at + Vector2(-26.0, -10.0), Vector2.ONE * 20.0), false)
 	draw_string(DeckCard.FACE, at + Vector2(-5.0, 6.0), str(ShrineBonus.GIFT), HORIZONTAL_ALIGNMENT_CENTER, 32.0, 17, KingdomTheme.PARCHMENT)
