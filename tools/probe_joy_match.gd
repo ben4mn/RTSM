@@ -174,5 +174,23 @@ func _sample() -> Dictionary:
 		army.erase("villager")
 		sample.players.append({"villagers": player.villagers, "idle_villagers": player.idle_villagers, "military": army, "age": player.age,
 			"pop": player.pop, "pop_cap": player.pop_cap, "resources": player.resources, "gathered": (player.totals.gathered as Dictionary).duplicate(),
-			"buildings": player.buildings})
+			"buildings": player.buildings, "work": _work(sample.players.size())})
 	return sample
+
+
+## Villagers per resource, and how many tiles their work lies from the nearest drop-off.
+func _work(player_id: int) -> Dictionary:
+	var rows: Dictionary = {}
+	var depots: Array = get_tree().get_nodes_in_group("dropoff_buildings").filter(func(depot: Node) -> bool: return depot.player_owner == player_id)
+	for unit: UnitBase in match_scene._player_units[player_id]:
+		if not is_instance_valid(unit) or not unit is Villager or unit.current_state == UnitBase.State.DEAD:
+			continue
+		var task: String = (unit as Villager).get_economy_task()
+		var row: Array = rows.get_or_add(task, [0, 0.0])
+		var place: Vector2 = unit.gather_target.global_position if is_instance_valid(unit.gather_target) else unit.global_position
+		var nearest: float = INF
+		for depot: Node2D in depots:
+			nearest = minf(nearest, WildlifeData.tile_distance(place, depot.global_position))
+		row[1] = snappedf((float(row[1]) * int(row[0]) + minf(nearest, 99.0)) / (int(row[0]) + 1), 0.1)
+		row[0] = int(row[0]) + 1
+	return rows

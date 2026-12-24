@@ -1951,8 +1951,6 @@ func _on_gather_command(resource_node: Node2D) -> void:
 	if _route_armed_unit_command_to_target(resource_node):
 		return
 	_clear_armed_unit_commands()
-	if not FarmPlots.prepare_player_gather(self, resource_node):  # Round 2 E: the order reseeds a fallow Farm.
-		return
 	if NetworkSession.is_client():
 		if WildlifeDirector.send_network_gather(self, resource_node):  # Workstream A: `hunt` ext command.
 			return
@@ -2364,7 +2362,6 @@ func _register_match_extensions() -> void:
 	ShrineBonus.install(self)
 	WorkerSplit.install(self)
 	ResearchPips.install(self)  # HUD pass: world progress ring over researching buildings
-	FarmPlots.install(self)  # Round 2 E: finite Farms, reseed, auto-reseed
 	EmergencyLevy.install(self)
 	FoundationRescue.install(self)
 	_match_story = MATCH_STORY.install(self)

@@ -118,8 +118,6 @@ func _special_state(action: Dictionary) -> Dictionary:
 			return state
 		EmergencyLevy.ACTION:
 			return _action_state(action, "Levy")
-		FarmPlots.ACTION_RESEED:
-			return _action_state(action, "Reseed")
 	var state: Dictionary = _action_state(action, "Builder")
 	state["note"] = "Send"
 	return state

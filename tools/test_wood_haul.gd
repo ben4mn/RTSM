@@ -325,6 +325,7 @@ func _worker(owner: int = 0) -> Villager:
 			_loads.append(amount)
 			_times.append(snappedf(_time, 0.01))
 	)
+	worker.carry_capacity = 20  # The trees below are counted for a bag of twenty.
 	return worker
 
 

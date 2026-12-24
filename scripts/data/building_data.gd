@@ -55,9 +55,9 @@ const BUILDINGS: Dictionary = {
 	BuildingType.HOUSE: {
 		"name": "House",
 		"hp": 500,
-		"cost": { "food": 0, "wood": 40, "gold": 0 },
+		"cost": { "food": 0, "wood": 50, "gold": 0 },
 		"build_time": 10.0,
-		"pop_provided": 15,  # Feel pass: about five Houses reach 80, not seven
+		"pop_provided": 20,  # Four Houses reach 80
 		"footprint": Vector2i(2, 2),
 		"can_train": [],
 		"age_required": 0,
@@ -67,7 +67,7 @@ const BUILDINGS: Dictionary = {
 	BuildingType.BARRACKS: {
 		"name": "Barracks",
 		"hp": 1500,
-		"cost": { "food": 0, "wood": 120, "gold": 0 },
+		"cost": { "food": 0, "wood": 100, "gold": 0 },
 		"build_time": 15.0,
 		"pop_provided": 0,
 		"footprint": Vector2i(3, 3),
@@ -79,7 +79,7 @@ const BUILDINGS: Dictionary = {
 	BuildingType.ARCHERY_RANGE: {
 		"name": "Archery Range",
 		"hp": 1200,
-		"cost": { "food": 0, "wood": 120, "gold": 0 },
+		"cost": { "food": 0, "wood": 100, "gold": 0 },
 		"build_time": 15.0,
 		"pop_provided": 0,
 		"footprint": Vector2i(3, 3),
@@ -91,7 +91,7 @@ const BUILDINGS: Dictionary = {
 	BuildingType.STABLE: {
 		"name": "Stable",
 		"hp": 1200,
-		"cost": { "food": 0, "wood": 120, "gold": 0 },
+		"cost": { "food": 0, "wood": 100, "gold": 0 },
 		"build_time": 15.0,
 		"pop_provided": 0,
 		"footprint": Vector2i(3, 3),
@@ -111,11 +111,6 @@ const BUILDINGS: Dictionary = {
 		"age_required": 0,
 		"drop_off": [],
 		"provides_food": true,
-		# Round 2 E: a sown Farm holds this much food, then lies fallow until it
-		# is reseeded (scripts/buildings/farm_plots.gd). Horse Collar adds the
-		# `farm_food` registry amount to every later sowing.
-		"farm_food": 450,  # Feel pass: tracks the stronger worker so reseeds stay rare
-		"reseed_cost": { "food": 0, "wood": 40, "gold": 0 },
 		"color": Color(0.75, 0.7, 0.3),
 	},
 	BuildingType.RESOURCE_CAMP: {
@@ -145,7 +140,7 @@ const BUILDINGS: Dictionary = {
 	BuildingType.BLACKSMITH: {
 		"name": "Blacksmith",
 		"hp": 1200,
-		"cost": { "food": 0, "wood": 120, "gold": 0 },
+		"cost": { "food": 0, "wood": 100, "gold": 0 },
 		"build_time": 14.0,
 		"pop_provided": 0,
 		"footprint": Vector2i(2, 2),
@@ -200,16 +195,6 @@ static func get_building_cost(building_type: int, player_id: int = -1) -> Dictio
 	## `player_id` applies that player's kingdom price (French Farms, English Camps).
 	if BUILDINGS.has(building_type):
 		var cost: Dictionary = BUILDINGS[building_type]["cost"].duplicate()
-		# SceneTree --script fixtures can compile data before autoload symbols exist.
-		# Resolve the live singleton at call time so its latched match mode still owns costs.
-		var match_mode: int = SkirmishData.MatchMode.STANDARD
-		var scene_tree: SceneTree = Engine.get_main_loop() as SceneTree
-		if scene_tree != null and scene_tree.root != null:
-			var game_manager: Node = scene_tree.root.get_node_or_null("GameManager")
-			if game_manager != null and game_manager.has_method("get_match_mode"):
-				match_mode = int(game_manager.call("get_match_mode"))
-		if match_mode != SkirmishData.MatchMode.STANDARD and building_type in [BuildingType.BARRACKS, BuildingType.ARCHERY_RANGE, BuildingType.STABLE]:
-			cost["wood"] = 100
 		if player_id >= 0:
 			CivilizationData.scale_cost(cost, CivilizationData.get_building_cost_multiplier(CivilizationData.for_player(player_id), building_type))
 		return cost
@@ -219,14 +204,6 @@ static func get_building_cost(building_type: int, player_id: int = -1) -> Dictio
 static func get_max_count(building_type: int) -> int:
 	## Most buildings are unlimited (0); a kingdom holds at most three Town Centers.
 	return int(BUILDINGS.get(building_type, {}).get("max_count", 0))
-
-
-static func get_reseed_cost(building_type: int, player_id: int = -1) -> Dictionary:
-	## What replanting a fallow Farm costs; a kingdom's Farm discount applies in proportion.
-	var cost: Dictionary = (BUILDINGS.get(building_type, {}).get("reseed_cost", {}) as Dictionary).duplicate()
-	if player_id >= 0 and not cost.is_empty():
-		CivilizationData.scale_cost(cost, CivilizationData.get_building_cost_multiplier(CivilizationData.for_player(player_id), building_type))
-	return cost
 
 
 static func get_building_name(building_type: int) -> String:

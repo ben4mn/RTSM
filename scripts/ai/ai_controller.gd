@@ -248,14 +248,13 @@ const SECOND_TC_DELAYS: Dictionary = {
 	Difficulty.MEDIUM: 30.0,
 	Difficulty.HARD: 0.0,
 }
-## A fallow Farm is reseeded once the bank holds this much wood.
-const FARM_RESEED_WOOD: int = 100
-const TIMBER_TRADE_START_SECONDS := 240.0
 ## Units below this HP share walk home to heal and rejoin above HEAL_RESUME_RATIO.
 const HEAL_RETREAT_RATIO: float = 0.35
 const HEAL_RESUME_RATIO: float = 0.85
 ## Round 2 E2: a launching wave takes home-healing soldiers above this share.
 const HEAL_JOIN_RATIO: float = 0.6
+## So much of one resource lying idle sends workers to the one that runs dry.
+const RICH_BANK: int = 250
 ## Boar handling: Hard lures to the Town Center, Medium sends a hunting party.
 const BOAR_HUNT_RADIUS_TILES: float = 16.0
 const BOAR_PARTY_SIZE: int = 4
@@ -782,7 +781,6 @@ func _on_decision_tick() -> void:
 		_check_house_need()
 		if not soldiers_first:
 			_check_building_construction()
-	_check_farm_reseeds()  # Round 2 E: finite Farms
 	_check_boar_hunt()  # Round 2 E: Hard lures, Medium hunts with four, Easy skips
 	# Construction transactions need an IDLE/GATHERING builder at synchronous
 	# Main preflight. Only after those intents are dispatched may recovery move
@@ -1440,16 +1438,17 @@ func _get_economy_worker_targets(worker_count: int, resources: Dictionary) -> Di
 		var targets: Dictionary = {"food": food_target, "wood": wood_target, "gold": gold_target}
 		var rich: String = ""
 		var poor: String = ""
+		# What the next age will take is not idle.
+		var reserve: Dictionary = GameManager.get_age_up_cost(player_id, age + 1) if _saving_for_age_up else {}
+		var idle: Dictionary = {}
 		for resource_type: String in ["food", "wood", "gold"]:
-			var banked: int = int(resources.get(resource_type, 0))
-			# Round 2 E2: earlier and firmer (telemetry: food and gold banked in the
-			# thousands while wood sat at zero and blocked siege and production).
-			if banked >= 400 and (rich == "" or banked > int(resources.get(rich, 0))):
+			idle[resource_type] = int(resources.get(resource_type, 0)) - int(reserve.get(resource_type, 0))
+			if idle[resource_type] >= RICH_BANK and (rich == "" or idle[resource_type] > idle[rich]):
 				rich = resource_type
-			if banked < 200 and (poor == "" or banked < int(resources.get(poor, 0))):
+			if idle[resource_type] < 200 and (poor == "" or idle[resource_type] < idle[poor]):
 				poor = resource_type
 		if rich != "" and poor != "" and rich != poor:
-			var share: float = 0.5 if int(resources.get(rich, 0)) >= 900 else 0.3
+			var share: float = 0.6 if idle[rich] >= 2 * RICH_BANK else 0.4
 			var moved: int = mini(int(targets[rich]) - 1, maxi(1, roundi(float(targets[rich]) * share)))
 			if moved > 0:
 				targets[rich] = int(targets[rich]) - moved
@@ -1633,6 +1632,9 @@ func _check_building_construction() -> void:
 		return
 	var target_counts: Dictionary = _get_target_building_counts(age)
 	var build_order: Array = _plan.arrange(_get_build_order(age))
+	if not _uses_compact_population_policy() and _get_expansion_camp_anchor() != Vector2i(-1, -1):
+		build_order.erase(BuildingData.BuildingType.RESOURCE_CAMP)
+		build_order.push_front(BuildingData.BuildingType.RESOURCE_CAMP)
 
 	for b_type in build_order:
 		if _needs_compact_worker_recovery() and not _is_recovery_building(b_type):
@@ -1807,8 +1809,7 @@ func _check_military_production() -> void:
 				if _uses_strategy_opening() and ResourceManager.get_resource(player_id, "gold") < int(UnitData.get_unit_cost(unit_type, player_id).get("gold", 0)):
 					continue  # No-gold Warrior remains a useful exhausted-mine fallback.
 				# Only the ranked recruit may break this wait, with one paid trade.
-				if _game_time >= TIMBER_TRADE_START_SECONDS:
-					_try_train_from_building(building_type, unit_type)
+				_try_train_from_building(building_type, unit_type)
 				return
 		if _try_train_from_building(building_type, unit_type):
 			trains_done += 1
@@ -1850,6 +1851,7 @@ func _try_train_from_building(building_type: int, unit_type: int) -> bool:
 
 	var cost: Dictionary = UnitData.get_unit_cost(unit_type, player_id)
 	if not _allows_boom_spend(cost): return false
+	if _saves_wood_for_camp(int(cost.get("wood", 0))): return false
 	if not _uses_compact_population_policy() and not _is_under_pressure and not _respects_age_reserve(cost):
 		return false  # Round 2 E: the age-up's food and gold stay banked.
 	# Round 2 E2: at the large scale only a standing Workshop's engine is banked
@@ -1876,10 +1878,19 @@ func _try_train_from_building(building_type: int, unit_type: int) -> bool:
 	return false
 
 
+## Long walks starve a town of wood, so the camp that ends them comes before
+## the next soldier.
+func _saves_wood_for_camp(spend: int) -> bool:
+	if spend <= 0 or _uses_compact_population_policy() or _is_under_pressure:
+		return false
+	var left: int = ResourceManager.get_resource(player_id, "wood") - spend
+	return left < int(BuildingData.get_building_cost(BuildingData.BuildingType.RESOURCE_CAMP, player_id)["wood"]) and _get_expansion_camp_anchor() != Vector2i(-1, -1)
+
+
 func _try_timber_for_recruit(building: Node, cost: Dictionary) -> bool:
-	# Only rescue an idle line when no wood is coming and one lot pays the
-	# whole shortfall. Keep the existing age, siege and replacement reserves.
-	if _game_time < TIMBER_TRADE_START_SECONDS or _is_under_pressure or _saving_for_age_up or _timed_age_up_reserve_active:
+	# Idle gold feeds an idle line when one lot pays the whole shortfall.
+	# Keep the existing age, siege and replacement reserves.
+	if _is_under_pressure or _saving_for_age_up or _timed_age_up_reserve_active:
 		return false
 	var wood := ResourceManager.get_resource(player_id, "wood")
 	if wood >= mini(20, int(cost.wood)) or wood + ResourceManager.TIMBER_WOOD < int(cost.wood):
@@ -1889,7 +1900,7 @@ func _try_timber_for_recruit(building: Node, cost: Dictionary) -> bool:
 	var gold_left := ResourceManager.get_resource(player_id, "gold") - ResourceManager.TIMBER_GOLD_COST - int(cost.gold)
 	if gold_left < maxi(200, _get_gold_bank_target()) or _needs_compact_worker_recovery():
 		return false
-	if not building is BuildingBase or building.is_researching() or int(_get_economy_work_counts().wood) > 0:
+	if not building is BuildingBase or building.is_researching():
 		return false
 	var queue: ProductionQueue = building.get_production_queue()
 	if queue == null or not queue.queue.is_empty():
@@ -2132,7 +2143,7 @@ func _get_target_resource_ratio() -> Dictionary:
 			return {"food": 0.44, "wood": 0.36, "gold": 0.20}  # E2: keep the army and Farms in wood
 		return {"food": 0.56, "wood": 0.14, "gold": 0.30}
 	if not _uses_compact_population_policy():
-		# Round 2 E: Farms, reseeds, Houses and every line unit cost wood; wood
+		# Round 2 E: Farms, Houses and every line unit cost wood; wood
 		# was the bottleneck while food and gold piled up.
 		if age <= 1:
 			return {"food": 0.52, "wood": 0.38, "gold": 0.10}
@@ -2355,7 +2366,7 @@ func _is_essential_building_while_saving(building_type: int) -> bool:
 	if not GameManager.is_age_requirement_met(player_id, next_age) and building_type in TechData.AGE_UP_REQUIREMENTS.get(next_age, {}).get("types", []):
 		return true
 	# Unlock one real military production queue before reserving the economy for
-	# an age-up. This costs the same 120 wood as it does for the human player;
+	# an age-up. It costs the same as for the human player;
 	# it only prevents the fair opening from starving its own liveness.
 	if building_type == BuildingData.BuildingType.BARRACKS:
 		return _barracks_count == 0
@@ -2629,7 +2640,7 @@ func _get_expansion_camp_anchor() -> Vector2i:
 	if _find_trainable_building_of_type(BuildingData.BuildingType.RESOURCE_CAMP) == null:
 		return Vector2i(-1, -1)
 	var camp_cost: Dictionary = BuildingData.get_building_cost(BuildingData.BuildingType.RESOURCE_CAMP, player_id)
-	if ResourceManager.get_resource(player_id, "wood") < int(camp_cost.get("wood", 0)) + EXPANSION_CAMP_WOOD_RESERVE:
+	if _uses_compact_population_policy() and ResourceManager.get_resource(player_id, "wood") < int(camp_cost.get("wood", 0)) + EXPANSION_CAMP_WOOD_RESERVE:
 		return Vector2i(-1, -1)
 	var worked_sources: Array[ResourceNode] = []
 	for worker: UnitBase in _get_villagers():
@@ -3463,20 +3474,6 @@ func _hold_off_town_centers() -> void:
 		else:
 			_attack_wave_units.erase(unit)
 			unit.command_move(_staging_point)
-
-
-func _check_farm_reseeds() -> void:
-	## Finite Farms: replant one fallow Farm per decision once the bank holds
-	## FARM_RESEED_WOOD. Its idle farmer is recalled by FarmPlots.reseed.
-	if ResourceManager.get_resource(player_id, "wood") < FARM_RESEED_WOOD:
-		return
-	for entry: Variant in _get_buildings_of_type(BuildingData.BuildingType.FARM):
-		var farm: BuildingBase = entry as BuildingBase
-		if not is_instance_valid(farm) or farm.state != BuildingBase.State.ACTIVE or not farm.farm_fallow:
-			continue
-		if FarmPlots.reseed(farm).is_empty():
-			_last_economy_action = "reseed_farm"
-			return
 
 
 func _get_boar_target() -> WildlifeNode:

@@ -172,7 +172,7 @@ func _test_limit(home: BuildingBase, site: Vector2i) -> void:
 	ResourceManager.resources_changed.connect(nested, CONNECT_ONE_SHOT)
 	_check(queue.enqueue_levy(), "four live plus one queued allow sixth")
 	_check(not second.enqueue_levy() and second.queue.is_empty(), "all producers share limit")
-	_check(ResourceManager.get_resource(0, "food") == 375, "no double charge")
+	_check(ResourceManager.get_resource(0, "food") == 600 - int(UnitData.get_unit_cost(UnitData.UnitType.ARCHER, 0)["food"]) - int(EmergencyLevy.COST["food"]), "no double charge")
 	Garrison.eject(main._player_town_center, sheltered)
 	range_queue.cancel_all()
 	queue.cancel_all()

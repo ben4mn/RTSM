@@ -196,7 +196,7 @@ static func valid_building_action(packet: Dictionary) -> bool:
 
 static func building_action_command(owner: int, packet: Dictionary, _units: Array, target: Node2D, _position: Vector2) -> String:
 	## Generic online route for BuildingBase context actions (research today;
-	## bell, reseed and others later). The building re-validates everything.
+	## bell and others later). The building re-validates everything.
 	if not target is BuildingBase or target.player_owner != owner or target.hp <= 0 or target.state == BuildingBase.State.DESTROYED:
 		return "Select your building"
 	return (target as BuildingBase).perform_context_action(owner, str(packet.action))

@@ -11,7 +11,7 @@ const EFFECTS: Dictionary[String, Array] = {
 	"villager_speed": ["Walk", "+%d%%", 0.01],
 	"gather_wood": ["Wood", "+%d%%", 0.01],
 	"gather_gold": ["Gold", "+%d%%", 0.01],
-	"farm_food": ["Farms", "+%d food", 1.0],
+	"gather_food_farm": ["Farms", "+%d%%", 0.01],
 	"attack": ["Attack", "+%d", 1.0],
 	"armor": ["Armor", "+%d", 1.0],
 	"range_ranged": ["Archers", "+%d range", 1.0],

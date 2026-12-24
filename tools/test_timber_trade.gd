@@ -4,6 +4,9 @@ extends Node
 
 const NETWORK := preload("res://scripts/network/network_match.gd")
 const STATE := preload("res://scripts/main/solo_match_state.gd")
+var PRICE: int = ResourceManager.TIMBER_GOLD_COST
+var LOT: int = ResourceManager.TIMBER_WOOD
+
 var main: Node
 var checks := 0
 var failures: Array[String] = []
@@ -68,10 +71,10 @@ func _blocked(owner: int, label: String) -> void:
 
 
 func _test_solo() -> void:
-	_check(ResourceManager.TIMBER_GOLD_COST == 200 and ResourceManager.TIMBER_WOOD == 80, "published price")
+	_check(PRICE > 0 and LOT > 0 and LOT <= PRICE, "a trade loses a little")
 	_blocked(-1, "invalid player")
 	_blocked(2, "unknown player")
-	ResourceManager.initialize_player(0, {"gold": 200})
+	ResourceManager.initialize_player(0, {"gold": PRICE})
 	_blocked(0, "Dark Age with enough gold")
 	GameManager.players[0].age = 2
 	for state: int in [GameManager.GameState.MENU, GameManager.GameState.LOADING, GameManager.GameState.PAUSED, GameManager.GameState.GAME_OVER]:
@@ -80,11 +83,11 @@ func _test_solo() -> void:
 	GameManager.current_state = GameManager.GameState.PLAYING
 	ResourceManager._player_resources.erase(0)
 	_blocked(0, "uninitialized bank")
-	ResourceManager.initialize_player(0, {"gold": 200, "wood": 0x7fff_ffff_ffff_ffff})
+	ResourceManager.initialize_player(0, {"gold": PRICE, "wood": 0x7fff_ffff_ffff_ffff})
 	_blocked(0, "overflow")
 	for owner: int in 2:
 		GameManager.players[owner].age = 2 + owner
-		ResourceManager.initialize_player(owner, {"food": 72, "wood": 7, "gold": 199})
+		ResourceManager.initialize_player(owner, {"food": 72, "wood": 7, "gold": PRICE - 1})
 		_check(ResourceManager.timber_blocker(owner) == "Need 1 more gold", "exact shortage")
 		_blocked(owner, "one gold short")
 		ResourceManager.add_resource(owner, "gold", 1)
@@ -92,17 +95,17 @@ func _test_solo() -> void:
 		_blocked(owner, "defeated")
 		GameManager.players[owner].is_defeated = false
 		var other := ResourceManager.get_all_resources(1 - owner)
-		var paid := {"food": 72, "wood": 87, "gold": 0}
+		var paid := {"food": 72, "wood": 7 + LOT, "gold": 0}
 		changes.clear()
 		_check(ResourceManager.timber_blocker(owner).is_empty() and changes.is_empty(), "eligible preflight is silent")
 		_check(ResourceManager.try_buy_timber(owner).is_empty(), "exact payment")
-		_check(changes == [[owner, "gold", 0, paid], [owner, "wood", 87, paid]], "both notifications see the complete bank")
+		_check(changes == [[owner, "gold", 0, paid], [owner, "wood", 7 + LOT, paid]], "both notifications see the complete bank")
 		_check(ResourceManager.get_all_resources(1 - owner) == other, "preserve other player")
 		_blocked(owner, "unfunded repeat")
-	ResourceManager.initialize_player(0, {"wood": 0, "gold": 200})
+	ResourceManager.initialize_player(0, {"wood": 0, "gold": PRICE})
 	var spend_now := func(owner: int, _resource: String, _amount: int) -> void:
 		_check(not ResourceManager.try_buy_timber(owner).is_empty(), "nested trade cannot reuse the payment")
-		_check(ResourceManager.try_spend(owner, {"wood": 60}), "listener can spend the new wood immediately")
+		_check(ResourceManager.try_spend(owner, {"wood": LOT - 20}), "listener can spend the new wood immediately")
 	ResourceManager.resources_changed.connect(spend_now, CONNECT_ONE_SHOT)
 	_check(ResourceManager.try_buy_timber(0).is_empty(), "trade with synchronous listener")
 	_check(ResourceManager.get_resource(0, "wood") == 20 and changes.back()[2] == 20, "second notification reflects nested spending")
@@ -115,17 +118,15 @@ func _test_ai() -> void:
 	barracks.complete_instantly()
 	var queue: ProductionQueue = barracks.get_production_queue()
 	var reserve := maxi(200, ai._get_gold_bank_target())
-	var before := {"food": 50, "wood": 0, "gold": 200 + reserve}
+	var warrior: Dictionary = UnitData.get_unit_cost(UnitData.UnitType.INFANTRY, 1)
+	var before := {"food": int(warrior.food), "wood": 0, "gold": PRICE + reserve}
 	ResourceManager.initialize_player(1, before)
-	ai._game_time = AIController.TIMBER_TRADE_START_SECONDS - 1.0
-	ai._check_military_production()
-	_check(ResourceManager.get_all_resources(1) == before, "no early AI trade")
-	ai._game_time = AIController.TIMBER_TRADE_START_SECONDS
+	ai._game_time = 600.0
 	ai._saving_for_age_up = true
 	ai._check_military_production()
 	_check(ResourceManager.get_all_resources(1) == before, "AI preserves age savings")
 	ai._saving_for_age_up = false
-	for shortage: Dictionary in [{"food": 49}, {"gold": 199 + reserve}]:
+	for shortage: Dictionary in [{"food": int(warrior.food) - 1}, {"gold": PRICE - 1 + reserve}]:
 		var bank := before.merged(shortage, true)
 		ResourceManager.initialize_player(1, bank)
 		ai._check_military_production()
@@ -139,24 +140,19 @@ func _test_ai() -> void:
 	ai._check_military_production()
 	_check(ResourceManager.get_all_resources(1) == before, "no trade for busy Barracks")
 	barracks.research_id = ""
-	var worker: Villager = ai._get_villagers()[0]
-	var tree: Node2D = main.game_map.get_nearest_resource_node("wood", worker.global_position, 1, worker)
-	_check(tree != null and worker.command_gather(tree), "AI assigns a woodcutter")
-	ai._check_military_production()
-	_check(ResourceManager.get_all_resources(1) == before, "wait for incoming wood")
-	worker.command_stop()
 	ai._check_military_production()
 	_check(queue.queue == [UnitData.UnitType.INFANTRY], "stranded idle Barracks recruits the planned Warrior")
-	_check(ResourceManager.get_all_resources(1) == {"food": 0, "wood": 60, "gold": reserve}, "same paid trade then ordinary recruit cost")
+	_check(ResourceManager.get_all_resources(1) == {"food": 0, "wood": LOT - int(warrior.wood), "gold": reserve}, "same paid trade then ordinary recruit cost")
 	queue.cancel_all()
-	_check(ResourceManager.get_all_resources(1) == {"food": 50, "wood": 80, "gold": reserve}, "cancel returns ordinary cost only")
+	_check(ResourceManager.get_all_resources(1) == {"food": int(warrior.food), "wood": LOT, "gold": reserve}, "cancel returns ordinary cost only")
 	var archery: BuildingBase = main._spawn_building(BuildingData.BuildingType.ARCHERY_RANGE, 1, tile + Vector2i(5, 0))
 	archery.complete_instantly()
-	var archer_bank := {"food": 25, "wood": 20, "gold": 210 + reserve}
+	var archer: Dictionary = UnitData.get_unit_cost(UnitData.UnitType.ARCHER, 1)
+	var archer_bank := {"food": int(archer.food), "wood": 20, "gold": PRICE + int(archer.gold) + reserve}
 	ResourceManager.initialize_player(1, archer_bank)
-	_check(not ai._try_train_from_building(archery.building_type, UnitData.UnitType.ARCHER) and ResourceManager.get_all_resources(1) == archer_bank, "20 wood prevents a trade for a 40-wood Archer")
+	_check(not ai._try_train_from_building(archery.building_type, UnitData.UnitType.ARCHER) and ResourceManager.get_all_resources(1) == archer_bank, "20 wood prevents a trade for an Archer")
 	ResourceManager.add_resource(1, "wood", -1)
-	_check(ai._try_train_from_building(archery.building_type, UnitData.UnitType.ARCHER) and ResourceManager.get_all_resources(1) == {"food": 0, "wood": 59, "gold": reserve}, "19 wood allows a trade and protects reserve after Archer gold")
+	_check(ai._try_train_from_building(archery.building_type, UnitData.UnitType.ARCHER) and ResourceManager.get_all_resources(1) == {"food": 0, "wood": 19 + LOT - int(archer.wood), "gold": reserve}, "19 wood allows a trade and protects reserve after Archer gold")
 
 
 func _test_network() -> void:
@@ -168,7 +164,7 @@ func _test_network() -> void:
 	NetworkSession.server_mode = true
 	var snapshots: Array[Dictionary] = []
 	for seat: int in 2:
-		ResourceManager.initialize_player(seat, {"food": 10, "wood": 18 + seat, "gold": 400})
+		ResourceManager.initialize_player(seat, {"food": 10, "wood": 18 + seat, "gold": 2 * PRICE})
 		var packet := {"command": "buy_timber", "owner": 1 - seat, "slot": 1 - seat, "gold": 0, "wood": 9999, "amount": 100}
 		var other := ResourceManager.get_all_resources(1 - seat)
 		for status: String in ["loading", "waiting", "ended"]:
@@ -176,18 +172,18 @@ func _test_network() -> void:
 			_check(not adapter.execute_command(seat, packet).is_empty(), "server rejects trade while " + status)
 		NetworkSession.state = "playing"
 		_check(adapter.execute_command(seat, packet).is_empty(), "server accepts seat %d" % seat)
-		_check(ResourceManager.get_all_resources(seat) == {"food": 10, "wood": 98 + seat, "gold": 200}, "ignore spoofed price and quantity")
+		_check(ResourceManager.get_all_resources(seat) == {"food": 10, "wood": 18 + LOT + seat, "gold": PRICE}, "ignore spoofed price and quantity")
 		_check(ResourceManager.get_all_resources(1 - seat) == other, "ignore spoofed owner")
 		snapshots.append(JSON.parse_string(JSON.stringify(adapter._snapshot_for(seat))))
 		_check(adapter.execute_command(seat, packet).is_empty() and not adapter.execute_command(seat, packet).is_empty(), "only fully funded repeats")
 	NetworkSession.server_mode = false
-	ResourceManager.initialize_player(1, {"gold": 400})
+	ResourceManager.initialize_player(1, {"gold": 2 * PRICE})
 	for seat: int in 2:
 		NetworkSession.player_slot = seat
-		ResourceManager.initialize_player(0, {"wood": 0, "gold": 400})
+		ResourceManager.initialize_player(0, {"wood": 0, "gold": 2 * PRICE})
 		changes.clear()
 		adapter.apply_snapshot(snapshots[seat])
-		var paid := {"food": 10, "wood": 98 + seat, "gold": 200}
+		var paid := {"food": 10, "wood": 18 + LOT + seat, "gold": PRICE}
 		_check(changes.size() == 3 and changes[0][3] == paid, "first replica listener sees the complete payment")
 		_check(ResourceManager.timber_blocker(0).is_empty() and not ResourceManager.timber_blocker(1).is_empty(), "only local bank can preflight")
 		_check(not ResourceManager.try_buy_timber(0).is_empty() and not adapter.execute_command(0, {"command": "buy_timber"}).is_empty(), "replica cannot spend")

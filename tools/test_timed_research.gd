@@ -8,6 +8,8 @@ const STATE = preload("res://scripts/main/solo_match_state.gd")
 const NETWORK = preload("res://scripts/network/network_match.gd")
 const RICH: Dictionary = {"food": 5000, "wood": 5000, "gold": 5000}
 
+var barrow: float = TechData.get_research_time("wheelbarrow")
+var arms: float = TechData.get_research_time("man_at_arms")
 var checks: int = 0
 var failures: Array[String] = []
 var main: Node
@@ -126,8 +128,8 @@ func _check_research_slot() -> void:
 	var trained_before: float = queue.current_progress
 	var bank_before: Dictionary = _bank()
 	check(GameManager.try_start_research(0, town_center, "wheelbarrow"), "Wheelbarrow starts in the Town Center")
-	check(_bank().food == bank_before.food - 175 and _bank().wood == bank_before.wood - 50 and town_center.research_id == "wheelbarrow" and town_center.research_duration == 35.0 and town_center.research_paid_cost == {"food": 175, "wood": 50}, "research is paid at start and held in the building slot")
-	check(_events == ["started:0:wheelbarrow:35"], "research_started carries the duration: " + str(_events))
+	check(_bank().food == bank_before.food - 175 and _bank().wood == bank_before.wood - 50 and town_center.research_id == "wheelbarrow" and town_center.research_duration == barrow and town_center.research_paid_cost == {"food": 175, "wood": 50}, "research is paid at start and held in the building slot")
+	check(_events == ["started:0:wheelbarrow:%d" % barrow], "research_started carries the duration: " + str(_events))
 	check(not GameManager.has_research(0, "wheelbarrow") and GameManager.get_modifier(0, "carry") == 0.0 and villager.carry_capacity == carry, "nothing is applied before completion")
 	var card: Dictionary = town_center.get_context_actions(0)[1]
 	check(card.id == "research:wheelbarrow" and card.progress == 0.0 and card.cancel == true and card.disabled_reason == "", "the running research is a cancellable meter card")
@@ -137,10 +139,10 @@ func _check_research_slot() -> void:
 	# Queue blocking.
 	_tick(5.0)
 	check(is_equal_approx(town_center.research_progress, 5.0) and is_equal_approx(queue.current_progress, trained_before), "research advances while the building's unit queue waits (%.2f, %.2f)" % [town_center.research_progress, queue.current_progress])
-	check(is_equal_approx(town_center.get_context_actions(0)[1].progress, 5.0 / 35.0), "card progress follows the slot")
+	check(is_equal_approx(town_center.get_context_actions(0)[1].progress, 5.0 / barrow), "card progress follows the slot")
 	# Cancel: full refund, queue resumes.
 	check(GameManager.cancel_research(0, town_center) and _bank() == bank_before and town_center.research_id == "" and town_center.research_paid_cost.is_empty(), "cancel refunds 100% and frees the slot")
-	check(_events == ["started:0:wheelbarrow:35", "cancelled:0:wheelbarrow"] and not GameManager.cancel_research(0, town_center), "research_cancelled fires once: " + str(_events))
+	check(_events == ["started:0:wheelbarrow:%d" % barrow, "cancelled:0:wheelbarrow"] and not GameManager.cancel_research(0, town_center), "research_cancelled fires once: " + str(_events))
 	_tick(1.0)
 	check(queue.current_progress > trained_before, "the unit queue resumes after the cancel")
 	queue.cancel_all()
@@ -155,11 +157,11 @@ func _check_research_slot() -> void:
 	# Complete.
 	_events.clear()
 	check(GameManager.try_start_research(0, town_center, "wheelbarrow"), "Wheelbarrow starts again")
-	_tick(34.5)
+	_tick(barrow - 0.5)
 	check(not GameManager.has_research(0, "wheelbarrow"), "not complete a moment early")
 	_tick(1.0)
 	check(GameManager.has_research(0, "wheelbarrow") and is_equal_approx(GameManager.get_modifier(0, "carry"), 0.35) and town_center.research_id == "", "completion lands in the modifier registry and frees the slot")
-	check(_events == ["started:0:wheelbarrow:35", "completed:0:wheelbarrow"], "research_completed follows the timer: " + str(_events))
+	check(_events == ["started:0:wheelbarrow:%d" % barrow, "completed:0:wheelbarrow"], "research_completed follows the timer: " + str(_events))
 	check(villager.carry_capacity > carry, "living villagers carry more")
 	var recruit: UnitBase = main._spawn_unit(UnitData.UnitType.VILLAGER, 0, villager.global_position + Vector2(24, 0))
 	check(recruit != null and recruit.carry_capacity == villager.carry_capacity, "so do new ones")
@@ -234,7 +236,7 @@ func _check_effects_and_destruction() -> void:
 	_tick(12.0)
 	smith.take_damage(smith.max_hp + 1)
 	check(_bank() == bank_before and not GameManager.has_research(0, "forging") and GameManager.get_modifier(0, "attack") == 0.0, "a destroyed building refunds its research")
-	check(_events == ["started:0:forging:30", "cancelled:0:forging"], "destruction cancels the research: " + str(_events))
+	check(_events == ["started:0:forging:%d" % TechData.get_research_time("forging"), "cancelled:0:forging"], "destruction cancels the research: " + str(_events))
 	smith = _spawn(BuildingData.BuildingType.BLACKSMITH)
 	check(GameManager.try_start_research(0, smith, "forging"), "the research is available again in a new Blacksmith")
 	_tick(30.5)
@@ -258,7 +260,8 @@ func _check_effects_and_destruction() -> void:
 	check(GameManager.try_start_research(0, camp, "horse_collar"), "Horse Collar starts")
 	_tick(25.5)
 	var farm: BuildingBase = _spawn(BuildingData.BuildingType.FARM)
-	check(FarmPlots.capacity_for(0) == int(BuildingData.BUILDINGS[BuildingData.BuildingType.FARM].farm_food) + 75 and FarmPlots.capacity_for(1) == int(BuildingData.BUILDINGS[BuildingData.BuildingType.FARM].farm_food) and is_equal_approx(ResearchEffects.gather_multiplier(0, "food", farm), 1.15), "Horse Collar: +75 food in every Farm sown afterwards (Round 2 E)")
+	var collar: float = float(TechData.get_research_definition("horse_collar")["effects"]["gather_food_farm"])
+	check(is_equal_approx(ResearchEffects.gather_multiplier(0, "food", farm), 1.15 + collar) and is_equal_approx(ResearchEffects.gather_multiplier(0, "food", null), 1.15) and is_equal_approx(ResearchEffects.gather_multiplier(1, "food", farm), 1.0), "Horse Collar: Farms are worked faster, for their owner only")
 	# Stone Keep on standing and future towers.
 	var tower: BuildingBase = _spawn(BuildingData.BuildingType.WATCH_TOWER)
 	var tower_hp: int = tower.max_hp
@@ -338,7 +341,7 @@ func _check_save_round_trip() -> bool:
 		if record.kind == "building" and str(record.fields.research_id) != "":
 			saved_slots.append([record.fields.research_id, record.fields.research_progress, record.fields.research_duration, record.fields.research_paid_cost])
 	saved_slots.sort()
-	check(saved_slots == [["hand_cart", 10.0, 45.0, {"food": 300, "wood": 200}], ["man_at_arms", 10.0, 30.0, {"food": 200, "gold": 100}]], "building records carry the research slot: " + str(saved_slots))
+	check(saved_slots == [["hand_cart", 10.0, 45.0, {"food": 300, "wood": 200}], ["man_at_arms", 10.0, arms, {"food": 200, "gold": 100}]], "building records carry the research slot: " + str(saved_slots))
 	check(data.ext.has("research"), "the research extension section is captured")
 	var bank_at_save: Dictionary = _bank()
 	check(SoloSave.save_current("timed_research"), "native checkpoint accepts a match with research in progress")
@@ -348,7 +351,7 @@ func _check_save_round_trip() -> bool:
 	GameManager.set_paused(false)
 	barracks = _find(BuildingData.BuildingType.BARRACKS)
 	var town_center: BuildingBase = main._player_town_center
-	check(barracks != null and barracks.research_id == "man_at_arms" and is_equal_approx(barracks.research_progress, 10.0) and barracks.research_duration == 30.0, "the Barracks resumes its research where it was")
+	check(barracks != null and barracks.research_id == "man_at_arms" and is_equal_approx(barracks.research_progress, 10.0) and barracks.research_duration == arms, "the Barracks resumes its research where it was")
 	check(town_center.research_id == "hand_cart" and is_equal_approx(town_center.research_progress, 10.0), "so does the Town Center")
 	check(_bank() == bank_at_save and GameManager.get_player_age(0) == 3 and GameManager.has_research(0, "forging") and not GameManager.has_research(0, "man_at_arms"), "bank, age and finished research round-trip")
 	check(town_center.get_node_or_null("AgeBanner") != null and (town_center.get_node("AgeBanner") as Sprite2D).visible, "the restored Town Center flies its age banner")
@@ -359,7 +362,7 @@ func _check_save_round_trip() -> bool:
 	# A restored paid slot still refunds on cancel and completes on time.
 	var bank_before: Dictionary = _bank()
 	check(GameManager.cancel_research(0, town_center) and _bank().food == bank_before.food + 300 and _bank().wood == bank_before.wood + 200, "a restored research refunds its saved receipt")
-	_tick(19.5)
+	_tick(arms - 10.5)
 	check(not GameManager.has_research(0, "man_at_arms"), "restored progress is not skipped")
 	_tick(1.0)
 	check(GameManager.has_research(0, "man_at_arms") and UnitData.get_unit_tier(UnitData.UnitType.INFANTRY, 0) == 2, "the restored research completes and raises the tier")

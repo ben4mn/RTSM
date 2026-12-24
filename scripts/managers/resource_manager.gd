@@ -15,7 +15,7 @@ enum ResourceType {
 const RESOURCE_NAMES: Array[String] = ["food", "wood", "gold"]
 
 const STARTING_RESOURCES: Dictionary = SkirmishData.STARTING_RESOURCES
-const TIMBER_GOLD_COST := 200
+const TIMBER_GOLD_COST := 100
 const TIMBER_WOOD := 80
 
 # player_id -> { "food": int, "wood": int, "gold": int }

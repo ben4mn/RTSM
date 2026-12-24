@@ -53,7 +53,6 @@ const TABLE: Array[Array] = [
 	["A boar killed", To.LANE, "A boar killed a villager", OTHER, "food"],
 	["A rival scout stole", To.LANE, "They stole your sheep", OTHER, "food"],
 	["Boar is dangerous", To.LANE, "Boar attack", OTHER, "food"],
-	["Farm fallow", To.LANE, "A farm lies empty", OTHER, "farm"],
 	# The bell card says it.
 	["* back to work", To.LINE, "They go back to work"],
 	["Raided?", To.DROP],
