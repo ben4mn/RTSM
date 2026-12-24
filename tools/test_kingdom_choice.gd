@@ -67,7 +67,7 @@ func _journey() -> void:
 	_bounds(panel)
 	_expect(_safe.grow(-7.5).encloses(panel.get_global_rect()), "retains both side gutters after inset change %s" % panel.get_global_rect())
 	var roles := [UnitData.UnitType.CAVALRY, UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY]
-	for id: int in CivilizationData.ORDERED_IDS:
+	for id: int in [1, 2, 0]:
 		var card: Button = cards[id]
 		var hero: Texture2D = card.get("hero")
 		_expect(hero != null and hero.resource_path == KingdomArt.unit_path(id, roles[id]), "actual signature soldier")
@@ -123,6 +123,12 @@ func _journey() -> void:
 	await _tap((cards[1] as Button).get_global_rect().get_center())
 	await _tap((picker.get("_confirm") as Button).get_global_rect().get_center())
 	_expect(_choices == [1] and not is_instance_valid(picker), "confirm chosen kingdom exactly once")
+	picker = await _open()
+	cards = picker.get("_cards")
+	await _tap((cards[2] as Button).get_global_rect().get_center())
+	_expect(_choices == [1] and is_instance_valid(picker), "the first tap on a picture only shows it")
+	await _tap((cards[2] as Button).get_global_rect().get_center())
+	_expect(_choices == [1, 2] and not is_instance_valid(picker), "a tap on the chosen picture takes it")
 	_completed += 1
 
 

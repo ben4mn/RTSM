@@ -303,10 +303,10 @@ static func get_unit_name(unit_type: int, _player_id: int = -1) -> String:
 	return str(UNITS[unit_type]["name"]) if UNITS.has(unit_type) else "Unknown"
 
 
-## What the kingdom itself calls it, by the rank it has reached: Chevalier,
-## Longbow, Knight. For its held card and its building's bar.
+## The same word, or the rank it has reached (Knight, Champion) in every
+## kingdom. For its held card and its building's bar.
 static func get_kingdom_name(unit_type: int, player_id: int) -> String:
-	return str(get_unit_stats(unit_type, player_id)["name"])
+	return str(UNIT_TIERS.get(unit_type, {}).get(get_unit_tier(unit_type, player_id), {}).get("name", get_unit_name(unit_type)))
 
 
 static func get_unit_icon_path(unit_type: int, player_id: int = -1) -> String:

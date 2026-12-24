@@ -163,7 +163,7 @@ static func describe(kind: int, player_id: int = -1, unit_type: int = UnitData.U
 			var bonus: int = int(round(float(UnitData.get_unit_stats(unit_type, player_id).get("damage", 0)) * CHARGE_DAMAGE_RATIO))
 			return _describe_charge(bonus, get_charge_recharge(player_id))
 		Kind.EMPLACE:
-			return "Emplace: stands still %s s to plant stakes: +%d range and shoots %d%% faster until it moves." % [str(EMPLACE_SECONDS).trim_suffix(".0"), int(EMPLACE_RANGE_TILES), int(round((1.0 / EMPLACE_INTERVAL_MULTIPLIER - 1.0) * 100.0))]
+			return "Dig in: after %s s standing still they shoot %d tile farther and %d%% faster." % [str(EMPLACE_SECONDS).trim_suffix(".0"), int(EMPLACE_RANGE_TILES), int(round((1.0 / EMPLACE_INTERVAL_MULTIPLIER - 1.0) * 100.0))]
 		Kind.PILLAGE:
 			return "Pillage: +%d gold for every hit on a building, +%d for every Villager slain." % [get_pillage_gold(player_id, false), get_pillage_gold(player_id, true)]
 	return ""

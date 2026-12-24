@@ -15,7 +15,6 @@ var _cards: Array[Button] = []
 var _title: Label
 var _row: HBoxContainer
 var _summary: VBoxContainer
-var _captions: Label
 var _abilities: Button
 var _ability: Label
 var _ability_text: Label
@@ -67,7 +66,7 @@ func _ready() -> void:
 	for id: int in CivilizationData.ORDERED_IDS:
 		var card := BANNER.new()
 		card.setup(id)
-		card.pressed.connect(select_civilization.bind(id))
+		card.pressed.connect(_on_card_pressed.bind(card))
 		_row.add_child(card)
 		_cards.append(card)
 
@@ -76,19 +75,11 @@ func _ready() -> void:
 	column.add_child(_summary)
 	_tagline = _heading("Signature")
 	_summary.add_child(_tagline)
-	var facts := HBoxContainer.new()
-	facts.add_theme_constant_override("separation", 12)
-	_summary.add_child(facts)
-	_captions = _label("Economy\nTradeoff", 16)
-	_captions.add_theme_color_override("font_color", THEME.TEAL)
-	facts.add_child(_captions)
 	_detail = _label("", 16)
 	_detail.name = "KingdomTradeoffs"
-	_detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	facts.add_child(_detail)
-	for label: Label in [_captions, _detail]:
-		label.add_theme_constant_override("line_spacing", 3)
-		label.add_theme_font_override("font", THEME.FONT_MEDIUM)
+	_detail.add_theme_constant_override("line_spacing", 3)
+	_detail.add_theme_font_override("font", THEME.FONT_MEDIUM)
+	_summary.add_child(_detail)
 	_build_abilities(column)
 	var cancel := Button.new()
 	cancel.name = "CancelKingdomButton"
@@ -193,6 +184,15 @@ func _toggle_abilities() -> void:
 		card.call("show_compact", reading)
 
 
+## The first tap on a picture shows it, a second one takes it.
+func _on_card_pressed(card: Button) -> void:
+	if card.kingdom == selected and not _scroll.visible:
+		_choose()
+		return
+	select_civilization(card.kingdom)
+	card.hop()
+
+
 func select_civilization(id: int) -> void:
 	if _closing:
 		return
@@ -206,13 +206,12 @@ func select_civilization(id: int) -> void:
 			_portrait.texture = _cards[index].get("hero") as Texture2D
 	_tagline.text = definition.signature
 	_detail.text = "%s\n%s" % [definition.strengths, definition.weakness]
-	_detail.accessibility_name = "Economy. %s. Tradeoff. %s." % [definition.strengths, definition.weakness]
 	var tech: Dictionary = TechData.get_research_definition(CivilizationData.get_unique_tech(selected))
 	var age := clampi(int(tech.age_required) - 1, 0, SkirmishData.AGE_NAMES.size() - 1)
-	# Emplace contains a second colon and research can span several sentences.
-	# Only peel off the heading, keeping the complete rule if there isn't one.
+	# Research can span several sentences. Only peel off the heading, keeping
+	# the complete rule if there isn't one.
 	var ability := UnitAbilities.describe_for_civilization(selected).split(": ", true, 1)
-	_ability.text = str(definition.signature).get_slice(" — ", 0)
+	_ability.text = str(definition.caption).get_slice(" ", 0)
 	if ability.size() == 2:
 		_ability.text += " · " + ability[0]
 	var action := ability[-1]
@@ -248,8 +247,7 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 	var px := 15 if compact else 18
 	while px > 12 and not _facts_fit(px, text_width):
 		px -= 1
-	for label: Label in [_detail, _captions]:
-		label.add_theme_font_size_override("font_size", px)
+	_detail.add_theme_font_size_override("font_size", px)
 	_tagline.add_theme_font_size_override("font_size", px + 2)
 	for label: Label in [_ability_text, _research_text, _lore_text]:
 		label.add_theme_font_size_override("font_size", 14 if compact else 17)
@@ -268,11 +266,10 @@ func _fit_panel() -> void:
 
 func _facts_fit(px: int, width: float) -> bool:
 	var font := THEME.FONT_MEDIUM
-	var key := font.get_string_size("Economy", HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 	for id: int in CivilizationData.ORDERED_IDS:
-		var data: Dictionary = CivilizationData.DEFINITIONS[id]
+		var data: Dictionary = CivilizationData.get_definition(id)
 		for line: String in [data.strengths, data.weakness]:
-			if font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + key > width:
+			if font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > width:
 				return false
 		if font.get_string_size(data.signature, HORIZONTAL_ALIGNMENT_LEFT, -1, px + 2).x > width:
 			return false

@@ -4,6 +4,7 @@ extends Control
 const THEME := preload("res://scripts/ui/kingdom_theme.gd")
 const DIORAMA := preload("res://scripts/ui/menu_diorama.gd")
 const MAP_PREVIEW := preload("res://scripts/ui/map_preview.gd")
+const BANNER := preload("res://scripts/ui/kingdom_banner.gd")
 const RIVAL_PLAN := preload("res://scripts/ai/rival_plan.gd")
 const WEB_SHELL_BRIDGE := preload("res://scripts/ui/web_shell_bridge.gd")
 const HOME_NOTE := "English · French · Mongols\nSolo against AI · Friends or quick match"
@@ -22,15 +23,28 @@ const MAP_TRAITS: Array[String] = ["Room to manoeuvre", "Control the crossings",
 # Expanded cards, tabs, header and footer need 545px with the current fonts.
 # Leave a little rounding headroom inside the frame, after safe areas and chrome.
 const EXPANDED_LAYOUT_MIN_HEIGHT: float = 560.0
+## From this frame on, kingdoms and map styles stand open on the setup page
+## itself: an opened folding phone, a tablet, a desktop window.
+const OPEN_LAYOUT_MIN_SIZE := Vector2(700.0, 520.0)
 
 @export var main_menu_diagnostics: Dictionary = {}
 var _shared_settings: Control
 var _civilization_picker: Control
 var _civilization_button: Button
 var _civilization_name: Label
+var _civilization_line: Label
+var _civilization_picture: Control
+var _civilization_change: Label
+var _kingdom_heading: Label
+var _kingdoms: VBoxContainer
+var _kingdom_cards: Array[Button] = []
+var _kingdom_signature: Label
+var _kingdom_facts: Label
+var _abilities_button: Button
 var _room_civilizations: Label
 var _active_safe_area := Rect2()
 var _compact_layout: bool = false
+var _open_layout: bool = false
 var _screen: String = "home"
 var _mode: String = "solo"
 var _selected_difficulty: int = 0
@@ -85,13 +99,14 @@ var _map_previews: Array[Control] = []
 var _map_names: Array[Label] = []
 var _map_badges: Array[Label] = []
 var map_summary_label: Label
-var _map_note: Label
 var _map_heading: Label
 var _options_panel: PanelContainer
 var _options_scroll: ScrollContainer
 var _options_body: VBoxContainer
 var _solo_options: VBoxContainer
+var _solo_choices: BoxContainer
 var _multiplayer_options: VBoxContainer
+var _ways_in: BoxContainer
 var _difficulty_row: HBoxContainer
 var _difficulty_buttons: Array[Button] = []
 var difficulty_option: OptionButton
@@ -101,6 +116,7 @@ var _population_buttons: Array[Button] = []
 var _population_migration_note: Label
 var _rules_option: OptionButton
 var _rival_option: OptionButton
+var _rival_gap: Control
 var _rules_description: Label
 var _advanced_button: Button
 var _advanced_options: VBoxContainer
@@ -115,9 +131,9 @@ var _join_input: LineEdit
 var _join_button: Button
 var _quick_match_button: Button
 var _room_details: VBoxContainer
+var _room_facts: BoxContainer
 var _room_code: Label
 var _room_players: Label
-var _room_map: Label
 var _network_status: Label
 var _footer: HBoxContainer
 var _selection_summary: Label
@@ -376,8 +392,7 @@ func _build_setup() -> void:
 	var draft_spacer := Control.new()
 	draft_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tabs.add_child(draft_spacer)
-	_civilization_button = _build_civilization_choice()
-	_tabs.add_child(_civilization_button)
+	_build_kingdoms()
 	_columns = BoxContainer.new()
 	_columns.name = "SetupColumns"
 	_columns.add_theme_constant_override("separation", 20)
@@ -397,11 +412,15 @@ func _build_setup() -> void:
 	_map_panel.add_theme_constant_override("separation", 8)
 	_map_scroll.add_child(_map_panel)
 	# Who and where belong together; mode was already chosen on Home.
-	_civilization_button.reparent(_map_panel)
-	_civilization_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_kingdom_heading = _label("YOUR KINGDOM", 12)
+	THEME.apply_eyebrow(_kingdom_heading)
+	_map_panel.add_child(_kingdom_heading)
+	_civilization_button = _build_civilization_choice()
+	_map_panel.add_child(_civilization_button)
 	_map_heading = _label("MAP STYLE", 12)
 	THEME.apply_eyebrow(_map_heading)
-	_map_panel.add_child(_map_heading)
+	map_summary_label = _label("", 13)
+	_map_panel.add_child(_heading_row(_map_heading, map_summary_label))
 	_build_selected_map_card()
 	_map_cards = GridContainer.new()
 	_map_cards.columns = 3
@@ -425,11 +444,11 @@ func _build_setup() -> void:
 		var stack := VBoxContainer.new()
 		stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		stack.offset_left = 8
-		stack.offset_top = 8
-		stack.offset_right = -8
-		stack.offset_bottom = -8
-		stack.add_theme_constant_override("separation", 5)
+		stack.offset_left = 3
+		stack.offset_top = 5
+		stack.offset_right = -3
+		stack.offset_bottom = -7
+		stack.add_theme_constant_override("separation", 2)
 		button.add_child(stack)
 		var preview: Control = MAP_PREVIEW.new()
 		preview.set("archetype", archetype)
@@ -437,7 +456,7 @@ func _build_setup() -> void:
 		preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		stack.add_child(preview)
 		_map_previews.append(preview)
-		var name_label := _label(MapData.get_archetype_name(archetype).replace(" ", "\n"), 17)
+		var name_label := _label("", 17)
 		name_label.add_theme_font_override("font", THEME.FONT_MEDIUM)
 		name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		stack.add_child(name_label)
@@ -447,14 +466,68 @@ func _build_setup() -> void:
 		badge.add_theme_color_override("font_color", MUTED)
 		stack.add_child(badge)
 		_map_badges.append(badge)
-	map_summary_label = _label("", 15, true)
-	map_summary_label.add_theme_color_override("font_color", MUTED)
-	map_summary_label.custom_minimum_size.y = 36
-	_map_panel.add_child(map_summary_label)
-	_map_note = _label("Style illustration · a fresh battlefield every match", 12)
-	_map_note.add_theme_color_override("font_color", MUTED)
-	_map_panel.add_child(_map_note)
 	_build_options()
+
+
+## A section's name, and beside it what the present choice means.
+func _heading_row(heading: Label, line: Label) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", 12)
+	heading.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(heading)
+	line.add_theme_color_override("font_color", MUTED)
+	line.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(line)
+	return row
+
+
+## The open layout: three pictures, one tap chooses, and what it means below.
+func _build_kingdoms() -> void:
+	_kingdoms = VBoxContainer.new()
+	_kingdoms.name = "Kingdoms"
+	_kingdoms.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_kingdoms.add_theme_constant_override("separation", 8)
+	_setup.add_child(_kingdoms)
+	var pictures := HBoxContainer.new()
+	pictures.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	pictures.add_theme_constant_override("separation", 10)
+	_kingdoms.add_child(pictures)
+	for id: int in CivilizationData.ORDERED_IDS:
+		var card := BANNER.new()
+		card.setup(id)
+		card.pressed.connect(_on_kingdom_tapped.bind(card))
+		pictures.add_child(card)
+		_kingdom_cards.append(card)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	_kingdoms.add_child(row)
+	var words := VBoxContainer.new()
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	words.alignment = BoxContainer.ALIGNMENT_CENTER
+	words.add_theme_constant_override("separation", 2)
+	row.add_child(words)
+	_kingdom_signature = _label("", 18)
+	_kingdom_signature.add_theme_font_override("font", THEME.FONT_MEDIUM)
+	_kingdom_signature.add_theme_color_override("font_color", GOLD)
+	words.add_child(_kingdom_signature)
+	_kingdom_facts = _label("", 15, true)
+	words.add_child(_kingdom_facts)
+	_abilities_button = _button("Abilities  ›", "KingdomAbilitiesButton", _open_abilities)
+	THEME.apply_tertiary(_abilities_button)
+	_abilities_button.add_theme_font_size_override("font_size", 14)
+	row.add_child(_abilities_button)
+
+
+func _on_kingdom_tapped(card: Button) -> void:
+	_choose_kingdom(card.kingdom)
+	card.hop()
+
+
+func _open_abilities() -> void:
+	_open_civilization_picker()
+	if is_instance_valid(_civilization_picker):
+		_civilization_picker.call("_toggle_abilities")
 
 
 func _build_selected_map_card() -> void:
@@ -517,7 +590,7 @@ func _set_map_picker_expanded(expanded: bool) -> void:
 	_map_disclosure.queue_redraw()
 	_map_scroll.scroll_vertical = 0
 	_refresh_responsive_layout()
-	if not expanded:
+	if not expanded and _map_choice_button.is_visible_in_tree():
 		_map_choice_button.grab_focus()
 
 
@@ -525,8 +598,7 @@ func _build_options() -> void:
 	_options_panel = PanelContainer.new()
 	_options_panel.name = "MatchOptions"
 	_options_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var options_style: StyleBoxFlat = THEME.card_style()
-	_options_panel.add_theme_stylebox_override("panel", options_style)
+	_options_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	_columns.add_child(_options_panel)
 	_options_scroll = ScrollContainer.new()
 	_options_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -541,10 +613,16 @@ func _build_options() -> void:
 	var label := _label("DIFFICULTY", 12)
 	label.name = "DifficultyHeading"
 	THEME.apply_eyebrow(label)
-	_solo_options.add_child(label)
+	difficulty_description = _label("", 13, true)
+	_solo_options.add_child(_heading_row(label, difficulty_description))
+	_solo_choices = BoxContainer.new()
+	_solo_choices.vertical = true
+	_solo_options.add_child(_solo_choices)
 	_difficulty_row = HBoxContainer.new()
+	_difficulty_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_difficulty_row.size_flags_stretch_ratio = 1.4
 	_difficulty_row.add_theme_constant_override("separation", 4)
-	_solo_options.add_child(_difficulty_row)
+	_solo_choices.add_child(_difficulty_row)
 	difficulty_option = OptionButton.new()
 	for difficulty: String in DIFFICULTY_NAMES:
 		difficulty_option.add_item(difficulty)
@@ -575,9 +653,6 @@ func _build_options() -> void:
 		button.add_child(pips)
 		_difficulty_row.add_child(button)
 		_difficulty_buttons.append(button)
-	difficulty_description = _label("", 13, true)
-	difficulty_description.add_theme_color_override("font_color", MUTED)
-	_solo_options.add_child(difficulty_description)
 	_rival_option = OptionButton.new()
 	_rival_option.name = "RivalOption"
 	_rival_option.custom_minimum_size.y = 48
@@ -587,7 +662,13 @@ func _build_options() -> void:
 		GameManager.selected_rival = index
 		_refresh_selection()
 	)
-	_solo_options.add_child(_rival_option)
+	_rival_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_solo_choices.add_child(_rival_option)
+	# Holds the rival's place in the open row, so that nothing beside it moves.
+	_rival_gap = Control.new()
+	_rival_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rival_gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_solo_choices.add_child(_rival_gap)
 	guided_opening_toggle = CheckButton.new()
 	guided_opening_toggle.name = "GuidedOpeningToggle"
 	guided_opening_toggle.text = "Guided start"
@@ -615,7 +696,8 @@ func _build_options() -> void:
 	_advanced_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	THEME.apply_field(_advanced_button)
 	_advanced_button.add_theme_font_size_override("font_size", 14)
-	_solo_options.add_child(_advanced_button)
+	_advanced_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_solo_choices.add_child(_advanced_button)
 	_advanced_options = VBoxContainer.new()
 	_advanced_options.name = "AdvancedMatchOptions"
 	_advanced_options.add_theme_constant_override("separation", 8)
@@ -706,12 +788,15 @@ func _build_multiplayer_options() -> void:
 	_options_body.add_child(_multiplayer_options)
 	var heading := _label("A ROOM FOR TWO", 12)
 	THEME.apply_eyebrow(heading)
-	_multiplayer_options.add_child(heading)
-	_multiplayer_options.add_child(_label("Host on this battlefield, or join by code.", 15, true))
+	_multiplayer_options.add_child(_heading_row(heading, _label("Standard rules · %d population" % SkirmishData.DEFAULT_POPULATION_LIMIT, 13, true)))
+	_ways_in = BoxContainer.new()
+	_ways_in.vertical = true
+	_multiplayer_options.add_child(_ways_in)
+	var host := _way_in("Host on this battlefield.")
 	_host_button = _button("Create room", "HostGameButton", _host_game)
 	_apply_primary(_host_button)
-	_multiplayer_options.add_child(_host_button)
-	_multiplayer_options.add_child(_label("Already have a code?", 14))
+	host.add_child(_host_button)
+	var join := _way_in("Already have a code?")
 	_join_input = LineEdit.new()
 	_join_input.name = "RoomCodeInput"
 	_join_input.placeholder_text = "Enter room code"
@@ -721,43 +806,54 @@ func _build_multiplayer_options() -> void:
 	_join_input.text_submitted.connect(func(_text: String) -> void: _join_game())
 	var join_row := HBoxContainer.new()
 	join_row.add_theme_constant_override("separation", 6)
-	_multiplayer_options.add_child(join_row)
+	join.add_child(join_row)
 	_join_input.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_join_input.custom_minimum_size.x = 90
 	join_row.add_child(_join_input)
 	_join_button = _button("Join", "JoinGameButton", _join_game)
 	_join_button.disabled = true
 	join_row.add_child(_join_button)
-	_multiplayer_options.add_child(_label("Standard rules · %d population\nBoth players see the host’s battlefield." % SkirmishData.DEFAULT_POPULATION_LIMIT, 13, true))
 	_quick_match_button = _button("Quick match", "QuickMatchButton", func() -> void:
 		if _session != null:
 			_session.call("find_match")
 	)
-	_multiplayer_options.add_child(_quick_match_button)
-	_multiplayer_options.add_child(_label("Find any opponent. The server chooses the battlefield.", 13, true))
+	_way_in("Any opponent, any battlefield.").add_child(_quick_match_button)
 	_room_details = VBoxContainer.new()
 	_room_details.name = "RoomDetails"
 	_room_details.add_theme_constant_override("separation", 12)
 	_options_body.add_child(_room_details)
 	var room_heading := _label("YOUR ROOM", 12)
 	THEME.apply_eyebrow(room_heading)
-	_room_details.add_child(room_heading)
+	_room_details.add_child(_heading_row(room_heading, _label("Standard rules · %d population" % SkirmishData.DEFAULT_POPULATION_LIMIT, 13, true)))
+	_room_facts = BoxContainer.new()
+	_room_facts.vertical = true
+	_room_details.add_child(_room_facts)
 	_room_code = _label("", 30)
 	THEME.apply_title(_room_code, 30, GOLD)
-	_room_details.add_child(_room_code)
+	_room_facts.add_child(_room_code)
 	_room_players = _label("", 16, true)
-	_room_details.add_child(_room_players)
+	_room_facts.add_child(_room_players)
 	_room_civilizations = _label("", 14, true)
 	_room_civilizations.name = "RoomCivilizations"
-	_room_details.add_child(_room_civilizations)
-	_room_map = _label("", 15, true)
-	_room_details.add_child(_room_map)
-	_room_details.add_child(_label("Standard rules · %d population" % SkirmishData.DEFAULT_POPULATION_LIMIT, 13, true))
+	_room_facts.add_child(_room_civilizations)
+	for fact: Label in [_room_code, _room_players, _room_civilizations]:
+		fact.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fact.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_network_status = _label("", 14, true)
 	_network_status.name = "NetworkStatus"
 	_network_status.add_theme_color_override("font_color", MUTED)
 	_options_body.add_child(_network_status)
 	_options_body.move_child(_network_status, 0)
+
+
+## One of the ways into an online match: what it does, and its button.
+func _way_in(line: String) -> VBoxContainer:
+	var way := VBoxContainer.new()
+	way.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	way.add_theme_constant_override("separation", 4)
+	way.add_child(_label(line, 15, true))
+	_ways_in.add_child(way)
+	return way
 
 
 func _create_menu_theme() -> Theme:
@@ -786,41 +882,46 @@ func _apply_pill(button: Button) -> void:
 
 func _build_civilization_choice() -> Button:
 	var button := _button("", "ChooseCivilizationButton", _open_civilization_picker)
-	button.custom_minimum_size = Vector2(204, 56)
-	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	button.expand_icon = true
-	button.add_theme_constant_override("icon_max_width", 28)
 	THEME.apply_card_button(button)
-	for state: String in THEME.FLAT_STATES:
-		var style: StyleBoxFlat = button.get_theme_stylebox(state).duplicate()
-		style.content_margin_left = 10
-		button.add_theme_stylebox_override(state, style)
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	row.offset_left = 5
+	row.offset_top = 5
+	row.offset_right = -14
+	row.offset_bottom = -5
+	row.add_theme_constant_override("separation", 12)
+	button.add_child(row)
+	var frame := Panel.new()
+	frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	frame.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	frame.add_theme_stylebox_override("panel", THEME.panel_style(INK, INK, THEME.PANEL_RADIUS - 5))
+	row.add_child(frame)
+	_civilization_picture = BANNER.new()
+	_civilization_picture.bare = true
+	_civilization_picture.disabled = true
+	_civilization_picture.focus_mode = Control.FOCUS_NONE
+	_civilization_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_civilization_picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	frame.add_child(_civilization_picture)
 	var copy := VBoxContainer.new()
 	copy.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	copy.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	copy.offset_left = 46
-	copy.offset_top = 5
-	copy.offset_right = -10
-	copy.offset_bottom = -5
+	copy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	copy.alignment = BoxContainer.ALIGNMENT_CENTER
 	copy.add_theme_constant_override("separation", 0)
-	button.add_child(copy)
-	var top := HBoxContainer.new()
-	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	copy.add_child(top)
-	var caption := _label("Your kingdom", 10)
-	THEME.apply_section_label(caption, 10)
-	caption.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top.add_child(caption)
-	var change := _label("Change ›", 11)
-	change.add_theme_color_override("font_color", TEAL)
-	top.add_child(change)
-	var kingdom_name := _label("", 15)
-	kingdom_name.add_theme_font_override("font", THEME.FONT_MEDIUM)
-	kingdom_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	copy.add_child(kingdom_name)
-	_civilization_name = kingdom_name
+	row.add_child(copy)
+	_civilization_name = _label("", 16)
+	_civilization_name.add_theme_font_override("font", THEME.FONT_MEDIUM)
+	_civilization_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	copy.add_child(_civilization_name)
+	_civilization_line = _label("", 13)
+	_civilization_line.add_theme_color_override("font_color", MUTED)
+	_civilization_line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	copy.add_child(_civilization_line)
+	_civilization_change = _label("Change ›", 12)
+	_civilization_change.add_theme_color_override("font_color", TEAL)
+	_civilization_change.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(_civilization_change)
 	return button
 
 
@@ -871,7 +972,7 @@ func _show_screen(screen: String) -> void:
 		_transition.tween_property(surface, "modulate:a", 1.0, 0.16)
 		# Choices arrive one after another, settling from slightly small.
 		var lineup: Array[Control] = []
-		for child: Node in (_home_actions if screen == "home" else _columns).get_children() if DisplayServer.get_name() != "headless" else []:
+		for child: Node in (_home_actions.get_children() if screen == "home" else [_kingdoms] + _columns.get_children()) if DisplayServer.get_name() != "headless" else []:
 			if child is Control and (child as Control).visible:
 				lineup.append(child as Control)
 		for index: int in lineup.size():
@@ -918,22 +1019,24 @@ func _refresh_selection() -> void:
 	if _map_choice_button.disabled and _map_picker_expanded:
 		_set_map_picker_expanded(false)
 	_selected_map_name.text = MapData.get_archetype_name(archetype)
-	_selected_map_detail.text = MAP_TRAITS[archetype] + " · Change style"
+	_selected_map_detail.text = MAP_TRAITS[archetype]
 	_map_choice_button.accessibility_name = "Map style: %s. %s" % [_selected_map_name.text, "Chosen by host." if guest else "Show or hide map choices."]
-	_map_choice_button.tooltip_text = MapData.get_archetype_description(archetype) + " Style illustration; each match generates a fresh layout."
+	_map_choice_button.tooltip_text = MapData.get_archetype_description(archetype)
 	if int(_selected_map_preview.get("archetype")) != archetype:
 		_selected_map_preview.call("refresh", archetype)
 	for i: int in _map_buttons.size():
 		_map_buttons[i].set_pressed_no_signal(i == archetype)
 		_map_buttons[i].disabled = guest or _network_search_active or _room_waiting
-		_map_names[i].add_theme_color_override("font_color", IVORY)
+		_map_names[i].add_theme_color_override("font_color", GOLD if i == archetype else IVORY)
+		_map_buttons[i].modulate.a = 0.5 if _map_buttons[i].disabled and i != archetype else 1.0
 		_map_buttons[i].add_theme_stylebox_override("disabled", _map_buttons[i].get_theme_stylebox("pressed") if i == archetype else _map_buttons[i].get_theme_stylebox("normal"))
 		_map_badges[i].text = "SELECTED" if i == archetype else MAP_TRAITS[i]
 		_map_badges[i].add_theme_color_override("font_color", GOLD if i == archetype else MUTED)
 	_map_heading.text = "HOST’S MAP STYLE" if guest else "MAP STYLE"
 	map_summary_label.text = MapData.get_archetype_description(archetype)
 	# Every choice is already visible above; the footer only adds what isn't.
-	_selection_summary.text = "Replaces your saved solo" if not online and _has_solo_save() else ""
+	_selection_summary.text = "Replaces your saved solo" if not online and _has_solo_save() else _network_status.text if online and _open_layout else ""
+	_selection_summary.add_theme_color_override("font_color", _network_status.get_theme_color("font_color") if online else MUTED)
 	var standard: bool = GameManager.selected_match_mode == SkirmishData.MatchMode.STANDARD
 	_rules_description.text = "Destroy every rival Town Center, or hold the Sacred Site." if standard else "Faster ages. The Sacred Site counts from the start."
 	_advanced_button.text = "More options  ·  %s%d population" % ["" if standard else "%s, " % SkirmishData.get_mode_name(GameManager.selected_match_mode), _selected_population_limit]
@@ -946,7 +1049,7 @@ func _refresh_selection() -> void:
 	_solo_options.visible = not online
 	_multiplayer_options.visible = online and not room
 	_room_details.visible = room
-	_network_status.visible = online and not _network_status.text.is_empty()
+	_network_status.visible = online and not _open_layout and not _network_status.text.is_empty()
 	_leave_button.visible = room or _network_search_active
 	start_button.visible = not online or room
 	start_button.text = "Waiting for host" if guest else "Start match"
@@ -963,6 +1066,7 @@ func _refresh_selection() -> void:
 	difficulty_option.select(_selected_difficulty)
 	# Easy and small battles have no named rival.
 	_rival_option.visible = _selected_difficulty > 0 and _selected_population_limit >= 80
+	_rival_gap.visible = _open_layout and not _rival_option.visible
 	_rival_option.select(GameManager.selected_rival)
 	difficulty_description.text = RIVAL_PLAN.TRAITS.get(GameManager.selected_rival, "") if _rival_option.visible else ""
 	if difficulty_description.text.is_empty():
@@ -990,10 +1094,20 @@ func _refresh_civilizations(room: bool) -> void:
 	var definition: Dictionary = CivilizationData.get_definition(_draft_civilization())
 	_civilization_name.text = str(definition.name)
 	_civilization_button.accessibility_name = "Your kingdom: %s. Change kingdom." % definition.name
-	_civilization_button.tooltip_text = "Choose your kingdom: %s\n%s" % [definition.name, definition.tagline]
-	_civilization_button.icon = load(str(definition.icon_path))
+	_civilization_button.accessibility_description = str(definition.caption)
 	_civilization_button.disabled = _network_search_active or _room_waiting
-	_civilization_name.modulate.a = 0.55 if _civilization_button.disabled else 1.0
+	_civilization_line.text = definition.caption
+	if _civilization_picture.hero == null or _civilization_picture.kingdom != _draft_civilization():
+		_civilization_picture.setup(_draft_civilization())
+	_civilization_button.get_child(0).modulate.a = 0.55 if _civilization_button.disabled else 1.0
+	for card: Button in _kingdom_cards:
+		card.set_pressed_no_signal(card.kingdom == _draft_civilization())
+		card.disabled = _civilization_button.disabled
+		card.modulate.a = 0.5 if card.disabled and not card.button_pressed else 1.0
+		card.queue_redraw()
+	_kingdom_signature.text = definition.signature
+	_kingdom_facts.text = "%s %s" % [definition.strengths, definition.weakness]
+	_abilities_button.disabled = _civilization_button.disabled
 	if not room:
 		return
 	var civilizations: Variant = _session.get("room_civilizations")
@@ -1002,6 +1116,18 @@ func _refresh_civilizations(room: bool) -> void:
 		_room_civilizations.text = "Opponent: " + CivilizationData.get_civilization_name(int(civilizations[other_slot]))
 	else:
 		_room_civilizations.text = "Your opponent will choose their own kingdom."
+
+
+func _choose_kingdom(id: int) -> void:
+	GameManager.selected_civilization = id
+	if _is_room_open() and bool(_session.call("set_room_civilization", id)):
+		# Shown at once. The server's next word on the room confirms it.
+		var civilizations: Variant = _session.get("room_civilizations")
+		var slot: int = 0 if bool(_session.get("room_host")) else 1
+		if civilizations is Array and civilizations.size() > slot:
+			civilizations[slot] = id
+	GameManager.save_preferences()
+	_refresh_selection()
 
 
 func _open_civilization_picker() -> void:
@@ -1016,11 +1142,7 @@ func _open_civilization_picker() -> void:
 		# that stale choice into a different room or a loading match.
 		if current_room != opened_room or _network_search_active or _room_waiting:
 			return
-		GameManager.selected_civilization = id
-		if _is_room_open():
-			_session.call("set_room_civilization", id)
-		GameManager.save_preferences()
-		_refresh_selection()
+		_choose_kingdom(id)
 	)
 	_civilization_picker.connect("closed", func() -> void:
 		_civilization_picker = null
@@ -1050,7 +1172,6 @@ func _on_room_changed() -> void:
 		_show_screen("setup")
 		_room_code.text = str(_session.get("room_code"))
 		_room_players.text = "You are the host\n%d / 2 players joined" % int(_session.get("room_players")) if bool(_session.get("room_host")) else "You joined the room\n2 / 2 players joined"
-		_room_map.text = "Battlefield\n" + MapData.get_archetype_name(int(_session.get("match_map_archetype")))
 	_refresh_selection()
 
 
@@ -1230,17 +1351,32 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2, shell_top_cle
 	_home_eyebrow.visible = not compact
 	var margin: float = 12.0 if compact else 32.0
 	var available: Rect2 = _menu_frame_rect(_active_safe_area, margin, web_clearance)
+	var frame_size: Vector2 = _menu_frame_rect(_active_safe_area, 12.0, web_clearance).size
+	_open_layout = frame_size.x >= OPEN_LAYOUT_MIN_SIZE.x and frame_size.y >= OPEN_LAYOUT_MIN_SIZE.y
+	var open: bool = _open_layout
+	var expanded_maps: bool = _map_picker_expanded and not open
 	# On the shortest UI-scaled phones the browser toolbar leaves less than the
 	# compact body's minimum. Keep actions fixed and scroll battlefield details.
 	var short_body: bool = compact and available.size.y < 336.0
 	var minimal_maps: bool = compact and available.size.y < 294.0
-	_map_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if short_body or _map_picker_expanded else ScrollContainer.SCROLL_MODE_DISABLED
-	_map_heading.visible = not short_body and not _map_picker_expanded
-	_civilization_button.visible = not (_map_picker_expanded and compact)
-	map_summary_label.visible = not _map_picker_expanded
-	_map_choice_button.custom_minimum_size.y = 48 if _map_picker_expanded else (80 if minimal_maps else (100 if compact else 144))
-	_map_choice_button.size_flags_vertical = Control.SIZE_FILL
-	_selected_map_preview.custom_minimum_size.x = 72 if compact else 130
+	_kingdoms.visible = open
+	_map_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if not open and (short_body or expanded_maps) else ScrollContainer.SCROLL_MODE_DISABLED
+	_options_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if open else ScrollContainer.SCROLL_MODE_AUTO
+	_map_heading.get_parent().visible = open or not (short_body or expanded_maps)
+	_kingdom_heading.visible = not (open or short_body or expanded_maps)
+	_civilization_button.visible = not (open or (expanded_maps and compact))
+	map_summary_label.visible = open
+	map_summary_label.add_theme_font_size_override("font_size", 13 if compact else 15)
+	_map_choice_button.visible = not open
+	_map_cards.visible = open or expanded_maps
+	_map_cards.columns = MapData.MAP_ARCHETYPES.size() if open else 3
+	_map_choice_button.custom_minimum_size.y = 48 if expanded_maps else (80 if minimal_maps else (100 if compact else 144))
+	# Beside the options the two cards fill their column together.
+	var fills: bool = not (short_body or expanded_maps or available.size.x < 500)
+	for card: Button in [_civilization_button, _map_choice_button]:
+		card.size_flags_vertical = Control.SIZE_EXPAND_FILL if fills else Control.SIZE_FILL
+	_selected_map_preview.custom_minimum_size.x = 72 if minimal_maps else (112 if compact else 130)
+	_selected_map_preview.size_flags_horizontal = Control.SIZE_FILL
 	_selected_map_name.add_theme_font_size_override("font_size", 16 if compact else 22)
 	_selected_map_detail.add_theme_font_size_override("font_size", 12 if compact else 14)
 	var max_width: float = 1280.0
@@ -1250,21 +1386,23 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2, shell_top_cle
 	_frame_rect = available
 	_root_margin.position = available.position
 	_root_margin.size = available.size
-	_shell.add_theme_constant_override("separation", 6 if compact else 14)
-	_setup.add_theme_constant_override("separation", 6 if compact else 14)
-	_columns.add_theme_constant_override("separation", 12 if compact else 24)
+	_shell.add_theme_constant_override("separation", (9 if open else 6) if compact else 14)
+	_setup.add_theme_constant_override("separation", 14 if open or not compact else 6)
+	_columns.add_theme_constant_override("separation", 14 if open else (18 if compact else 24))
+	_columns.size_flags_stretch_ratio = 0.6 if open else 1.0
 	_map_cards.add_theme_constant_override("h_separation", 6 if compact else 12)
 	_map_cards.add_theme_constant_override("v_separation", 6 if compact else 12)
 	_map_panel.add_theme_constant_override("separation", 4 if compact else 8)
 	_options_panel.custom_minimum_size.x = 236 if compact else 310
 	# The settings scroll, so their frame has no height of its own: shrunk to fit it closed over every choice.
 	_options_panel.size_flags_vertical = Control.SIZE_FILL
-	var options_style: StyleBoxFlat = _options_panel.get_theme_stylebox("panel")
-	options_style.content_margin_top = 8 if compact else 12
-	options_style.content_margin_bottom = 8 if compact else 12
+	for choices: BoxContainer in [_solo_choices, _ways_in, _room_facts]:
+		choices.vertical = not open
+		choices.add_theme_constant_override("separation", 12 if open else (6 if compact else 8))
+	_footer.custom_minimum_size.y = 48 if open else 0
 	_options_body.add_theme_constant_override("separation", 6 if compact else 12)
 	_solo_options.add_theme_constant_override("separation", 4 if compact else 8)
-	_columns.vertical = available.size.x < 500
+	_columns.vertical = open or available.size.x < 500
 	_page_title.add_theme_font_size_override("font_size", THEME.TITLE_SIZE_COMPACT if compact else THEME.TITLE_SIZE)
 	_header.add_theme_constant_override("separation", 8 if compact else 16)
 	_solo_tab.custom_minimum_size.x = 108 if compact else 180
@@ -1276,21 +1414,22 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2, shell_top_cle
 			tab_style.content_margin_left = 9 if compact else 16
 			tab_style.content_margin_right = 9 if compact else 16
 			button.add_theme_stylebox_override(state, tab_style)
-	_civilization_button.custom_minimum_size = Vector2(0, 48 if compact else 56)
-	_civilization_name.add_theme_font_size_override("font_size", 14 if compact else 16)
+	_civilization_button.custom_minimum_size = Vector2(0, 48 if minimal_maps else (56 if short_body else (68 if compact else 84)))
+	_civilization_picture.get_parent().custom_minimum_size.x = 72 if short_body else (112 if compact else 130)
+	_civilization_name.add_theme_font_size_override("font_size", 16 if compact else 20)
 	# Utilities in the header bar are round icon buttons at every size.
 	settings_button.text = ""
 	settings_button.tooltip_text = "Settings"
 	settings_button.accessibility_name = "Settings"
 	_tabs.add_theme_constant_override("separation", 6 if compact else 8)
-	_map_note.visible = not compact and not _map_picker_expanded
-	map_summary_label.add_theme_font_size_override("font_size", 13 if compact else 15)
-	map_summary_label.custom_minimum_size.y = 30 if compact else 38
+	# On a phone wide enough for a name in one line both rows fit without scrolling.
+	var low_tiles: bool = compact and not short_body and available.size.x >= 690.0
 	for i: int in _map_buttons.size():
-		_map_buttons[i].custom_minimum_size.y = 106 if compact else 156
+		_map_buttons[i].custom_minimum_size.y = 88 if open else (83 if low_tiles else (106 if compact else 156))
 		_map_previews[i].visible = true
-		_map_previews[i].custom_minimum_size.y = 50 if compact else 86
-		_map_names[i].add_theme_font_size_override("font_size", 14 if compact else 18)
+		_map_previews[i].custom_minimum_size.y = 56 if open else (50 if compact else 86)
+		_map_names[i].text = MapData.get_archetype_name(i) if open or low_tiles else MapData.get_archetype_name(i).replace(" ", "\n")
+		_map_names[i].add_theme_font_size_override("font_size", 14 if compact else (18 if available.size.x >= 900.0 else 16))
 		# The selected border carries state; traits already appear on the closed
 		# choice. Avoid a third text row spilling below the illustrated card.
 		_map_badges[i].visible = false
@@ -1320,6 +1459,8 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2, shell_top_cle
 	else:
 		_home.vertical = false
 		_hero_art.custom_minimum_size.y = 0
+	# Where the network speaks and who holds the rival's place follow the layout.
+	_refresh_selection()
 	call_deferred("_sync_browser_header")
 
 
@@ -1402,7 +1543,7 @@ func _refresh_main_menu_diagnostics() -> void:
 		"selected_difficulty": _selected_difficulty, "selected_population_limit": _selected_population_limit,
 		"selected_civilization": _draft_civilization(), "selected_opponent_civilization": GameManager.selected_opponent_civilization,
 		"civilization_button": _control_diag(_civilization_button), "civilization_picker_open": is_instance_valid(_civilization_picker),
-		"compact_layout": _compact_layout,
+		"compact_layout": _compact_layout, "open_layout": _open_layout, "kingdom_choices": _button_diagnostics(_kingdom_cards),
 		"viewport_width": get_viewport().get_visible_rect().size.x, "viewport_height": get_viewport().get_visible_rect().size.y,
 		"safe_area": {"x": _active_safe_area.position.x, "y": _active_safe_area.position.y, "width": _active_safe_area.size.x, "height": _active_safe_area.size.y},
 		"main_menu_bounds": _control_diag(_root_margin), "kingdom_preview": _control_diag(_hero),
