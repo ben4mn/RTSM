@@ -241,12 +241,21 @@ func _on_game_state_changed(state: int) -> void:
 	elif state == GameManager.GameState.GAME_OVER and not NetworkSession.is_network_match():
 		SoloSave.discard_save("match_finished")
 	if is_modal:
-		game_map.cancel_camera_touch_gesture()
-		if game_map.selection_mgr != null:
-			game_map.selection_mgr.cancel_touch_gesture()
+		_let_go_of_touches()
+
+
+## Forgets every finger on the map. The phone may never report that they
+## lifted. Who is picked stays picked.
+func _let_go_of_touches() -> void:
+	game_map.cancel_camera_touch_gesture()
+	if game_map.selection_mgr != null:
+		game_map.selection_mgr.cancel_touch_gesture()
 
 
 func _on_match_background_changed(backgrounded: bool) -> void:
+	_let_go_of_touches()
+	if deck_orders != null:
+		hud.deck.cancel_presses()
 	if backgrounded:
 		_pause_offline_if_backgrounded()
 
@@ -686,9 +695,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action("find_army"):
 		_find_army()
 		get_viewport().set_input_as_handled()
-	elif event.is_action("toggle_stance"):
-		_toggle_stance()
-		get_viewport().set_input_as_handled()
 	elif event.is_action("patrol_command"):
 		_arm_patrol_command()
 		get_viewport().set_input_as_handled()
@@ -748,7 +754,7 @@ func _handle_escape() -> void:
 		_clear_armed_unit_commands()
 		hud.show_notification("Command mode canceled", Color(0.75, 0.7, 0.55))
 		return
-	if deck_orders.back():
+	if deck_orders != null and deck_orders.back():
 		return
 	if not game_map.selection_mgr.selected.is_empty():
 		game_map.selection_mgr.deselect_all()
@@ -979,16 +985,6 @@ func _stop_selected_units() -> void:
 		hud.show_notification("Units stopped", Color(0.7, 0.7, 0.7))
 
 
-## The rested Chevaliers in the selection charge (UnitAbilities.order_charge).
-func request_charge() -> void:
-	if _send_network_selection("charge"):
-		return
-	var riders: Array = game_map.selection_mgr.selected.filter(_is_own_control_group_entry)
-	var refusal: String = UnitAbilities.order_charge(riders)
-	if not refusal.is_empty():
-		hud.show_notification(refusal, Color(0.7, 0.7, 0.7))
-
-
 func _delete_selected_building() -> void:
 	if NetworkSession.is_client():
 		var selection: Array = game_map.selection_mgr.selected
@@ -1015,35 +1011,6 @@ func _delete_selected_building() -> void:
 	hud.show_notification("Building demolished (50%% refund)", Color(0.8, 0.7, 0.5))
 	game_map.selection_mgr.deselect_all()
 	b.take_damage(b.max_hp + 1)  # Destroy it
-
-
-func _toggle_stance() -> void:
-	if _send_network_selection("stance"):
-		return
-	var selected: Array = game_map.selection_mgr.selected
-	if selected.is_empty():
-		return
-	_worker_order_undo.supersede(0, selected)
-	_refresh_worker_undo_hud()
-	var toggled: int = 0
-	for node in selected:
-		if node is UnitBase and node.player_owner == 0:
-			var u: UnitBase = node as UnitBase
-			if u.stance == UnitBase.Stance.AGGRESSIVE:
-				u.stance = UnitBase.Stance.STAND_GROUND
-			else:
-				u.stance = UnitBase.Stance.AGGRESSIVE
-			u.queue_redraw()
-			toggled += 1
-	if toggled > 0:
-		var first_unit: UnitBase = null
-		for node in selected:
-			if node is UnitBase:
-				first_unit = node as UnitBase
-				break
-		if first_unit:
-			var stance_name: String = "Stand Ground" if first_unit.stance == UnitBase.Stance.STAND_GROUND else "Aggressive"
-			hud.show_notification("Stance: %s" % stance_name, Color(0.8, 0.7, 0.5))
 
 
 func _clear_armed_unit_commands() -> void:
@@ -1887,12 +1854,12 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 	if NetworkSession.is_client():
 		var world: Vector2 = game_map.tile_to_world(target_tile)
 		if soldiers_attack_move:
-			# One order per packet: an all-soldier selection attack-moves.
-			var only_soldiers: bool = true
-			for node: Variant in selected:
-				if is_instance_valid(node) and node is Villager:
-					only_soldiers = false
-			issue_attack_move = only_soldiers
+			# One order per packet: the villagers among them walk on their own.
+			var workers: Array = selected.filter(func(node: Variant) -> bool: return is_instance_valid(node) and node is Villager)
+			issue_attack_move = workers.size() < selected.size()
+			if issue_attack_move and not workers.is_empty():
+				selected = selected.filter(func(node: Variant) -> bool: return node not in workers)
+				_dispatch_network_units("move", {"position": [world.x, world.y]}, workers)
 		var operation: String = "patrol" if issue_patrol else ("attack_move" if issue_attack_move else "move")
 		var sent := _dispatch_network_units(operation, {"position": [world.x, world.y]}, selected)
 		if sent:
@@ -1923,8 +1890,7 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 		var unit: UnitBase = order["unit"]
 		var world_pos: Vector2 = order["destination"]
 		var world_path: PackedVector2Array = order["path"]
-		# A ground tap travels without acquiring enemies. Holding ground or the
-		# Attack button explicitly requests engagement along the route.
+		# Soldiers sent to a place without the word to fight run there.
 		var is_military: bool = unit.unit_type != UnitData.UnitType.VILLAGER
 		if soldiers_attack_move and is_military and unit.damage > 0.0:
 			if world_path.size() > 1:
@@ -1951,19 +1917,20 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 			else:
 				unit.command_move(world_pos)
 
+	if issue_force_move:
+		for order: Dictionary in orders:
+			if not (soldiers_attack_move and order.unit.attack_move):
+				UnitBattleSense.run(order.unit)
+
 	var ordered_units: Array = orders.map(func(order: Dictionary) -> UnitBase: return order.unit)
 	_worker_order_undo.remember(0, worker_before, ordered_units)
 	_refresh_worker_undo_hud()
 	if soldiers_attack_move and has_military:
-		var soldier_orders: Array[Dictionary] = []
-		for order: Dictionary in orders:
-			if (order.unit as UnitBase).unit_type != UnitData.UnitType.VILLAGER:
-				soldier_orders.append(order)
-		ATTACK_MARCH.attach_compact_orders(soldier_orders)
+		ATTACK_MARCH.attach_group(orders)
 		issue_force_move = false
 		issue_attack_move = true
 	elif issue_attack_move and not issue_patrol:
-		ATTACK_MARCH.attach_compact_orders(orders)
+		ATTACK_MARCH.attach_group(orders)
 	# An accepted blind order may still need navigation recovery. Its path
 	# must not decide whether the player's input gets acknowledged.
 	if not orders.is_empty():
@@ -2499,9 +2466,11 @@ func _setup_hud() -> void:
 	strategy.name = "StrategyController"
 	add_child(strategy)
 	strategy.setup(self, hud, game_map)
-	deck_orders = DeckOrders.new()
-	add_child(deck_orders)
-	deck_orders.setup(self, hud.deck)
+	# Nobody touches the match server.
+	if not NetworkSession.server_mode:
+		deck_orders = DeckOrders.new()
+		add_child(deck_orders)
+		deck_orders.setup(self, hud.deck)
 
 
 
@@ -2619,6 +2588,7 @@ var _seat_ai: Dictionary = {}
 
 func attach_seat_ai(controller: AIController) -> void:
 	_seat_ai[controller.player_id] = controller
+	UnitBattleSense.computer_seats.append(controller.player_id)
 	controller.ai_wants_to_build.connect(_on_ai_wants_to_build.bind(controller))
 	controller.ai_wants_to_train.connect(_on_ai_wants_to_train)
 	controller.ai_wants_to_age_up.connect(_on_ai_wants_to_age_up.bind(controller))
@@ -3119,7 +3089,7 @@ func _house_under_construction(owner: int) -> bool:
 
 
 func _update_minimap() -> void:
-	if game_map.map_generator == null:
+	if game_map.map_generator == null or NetworkSession.server_mode:
 		return
 	var minimap_grid: Array = game_map.map_generator.grid
 	if game_map.has_method("get_minimap_grid_for_player"):

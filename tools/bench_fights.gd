@@ -254,8 +254,10 @@ func _order_ground(units: Array[UnitBase], at: Vector2, attack: bool) -> void:
 			unit.command_attack_move_path(order.path) if order.path.size() > 1 else unit.command_attack_move(order.destination)
 		else:
 			unit.command_move_path(order.path) if order.path.size() > 1 else unit.command_move(order.destination)
-	if attack:
-		MARCH.attach_compact_orders(orders)
+			UnitBattleSense.run(unit)
+	if not attack:
+		return
+	MARCH.attach_group(orders)
 
 
 ## The player sees something now and the order lands a human reaction later.
@@ -293,7 +295,7 @@ func _play(policy: String) -> void:
 					_memory.pulled[unit.get_instance_id()] = true
 					var away: Vector2 = unit.global_position + (_mean(mine) - _mean(foes)).normalized() * 110.0
 					_soon(func() -> void:
-						if is_instance_valid(unit): unit.command_move(away))
+						if is_instance_valid(unit): _run_to(unit, away))
 					# Once nobody chases it any more it comes back.
 					_pending.append({"at": _clock + 3.0, "do": func() -> void:
 						if is_instance_valid(unit) and not _alive(1).is_empty(): unit.command_attack_move(_mean(_alive(1)))})
@@ -344,7 +346,12 @@ func _play_save(mine: Array[UnitBase], foes: Array[UnitBase]) -> void:
 		if unit.hp <= unit.max_hp * 0.35 and not _memory.saved.has(unit.get_instance_id()):
 			_memory.saved[unit.get_instance_id()] = true
 			_soon(func() -> void:
-				if is_instance_valid(unit): unit.command_move(home))
+				if is_instance_valid(unit): _run_to(unit, home))
+
+
+func _run_to(unit: UnitBase, place: Vector2) -> void:
+	unit.command_move(place)
+	UnitBattleSense.run(unit)
 
 
 ## Step back from a Warrior in reach, then shoot again.
@@ -362,11 +369,15 @@ func _play_kite(mine: Array[UnitBase], foes: Array[UnitBase]) -> void:
 	_pending.append({"at": _clock + HUMAN_DELAY + 1.3, "do": _march.bind(0)})
 
 
-## Tap Charge whenever somebody is rested and an enemy is near.
+## Tap an enemy whom the rested riders can charge, whenever there is one near.
 func _play_charge(mine: Array[UnitBase]) -> void:
 	if _clock >= float(_memory.get("charge_at", 0.0)) and UnitAbilities.can_charge(mine):
 		_memory["charge_at"] = _clock + 1.0
-		_soon(func() -> void: UnitAbilities.order_charge(_alive(0)))
+		_soon(func() -> void:
+			var riders: Array[UnitBase] = _alive(0).filter(func(unit: UnitBase) -> bool: return UnitAbilities.can_charge([unit]))
+			var prey: Array[UnitBase] = _alive(1).filter(func(unit: UnitBase) -> bool: return not UnitAbilities.stops_charge(unit))
+			var target: UnitBase = _nearest(_mean(riders), prey, UnitAbilities.CHARGE_REACH + 60.0) if not riders.is_empty() else null
+			if target != null: UnitBattleSense.send_at(riders, target))
 
 
 ## Ride in, strike for two seconds, ride out until rested, three times.

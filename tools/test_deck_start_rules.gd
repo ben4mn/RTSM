@@ -3,8 +3,8 @@ extends Node
 ## of the data files.
 
 const GUIDE := preload("res://scripts/ui/field_guide.gd")
-const TITLES: Array[String] = ["Goal", "Villagers", "Homes", "Soldiers", "Who beats whom", "Moving and fighting", "Save hurt",
-	"Building", "Ages and upgrades", "Sacred Site and shrines", "Your kingdom", "Two thumbs"]
+const TITLES: Array[String] = ["Goal", "Villagers", "Homes and buildings", "Soldiers", "Who beats whom", "Moving and fighting", "Running away",
+	"Scout", "Ages and upgrades", "Sacred Site and shrines", "Your kingdom", "Two thumbs"]
 
 var _failures: Array[String] = []
 

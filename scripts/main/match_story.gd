@@ -101,7 +101,7 @@ static func win_line(stats: Dictionary) -> String:
 		var down: int = int(fight.down)
 		var lost: int = int(fight.lost)
 		var turned: bool = fight.has("lead_before") and int(fight.lead_before) <= 2 and int(fight.lead_after) >= 5
-		lines.append([30 + (down - lost) * 2 + (15 if turned else 0), ("The fight at %s decided it: %d down, %d lost." if turned else "Your best fight came at %s: %d down, %d lost.") % [clock(fight.at), down, lost]])
+		lines.append([30 + (down - lost) * 2 + (15 if turned else 0), ("The fight at %s decided it: you lost %d, they lost %d." if turned else "Your best fight came at %s: you lost %d, they lost %d.") % [clock(fight.at), lost, down]])
 	if kills >= 5 and int(stats.get("units_lost", -1)) == 0:
 		lines.append([90, "You did not lose a single unit."])
 	var villagers: int = int(facts.get("villagers_left", -1))
