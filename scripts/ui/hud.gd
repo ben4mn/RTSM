@@ -266,7 +266,6 @@ func _create_pause_overlay() -> void:
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	vbox.custom_minimum_size = Vector2(PAUSE_MENU_WIDTH, 0)
-	vbox.add_theme_constant_override("separation", 6)
 	vbox.process_mode = Node.PROCESS_MODE_ALWAYS
 
 	var title := Label.new()
@@ -514,7 +513,12 @@ func _layout_pause_menu(viewport_size: Vector2, safe_area: Rect2) -> void:
 	# The browser's Updates / Full screen buttons are hidden while paused in a
 	# match, so the card always centres in the safe area.
 	var available_size := Vector2(maxf(200.0, safe_bounds.size.x - 16.0), maxf(200.0, safe_bounds.size.y - 16.0))
+	pause_menu.add_theme_constant_override("separation", 6)
 	var desired_size: Vector2 = pause_menu.get_combined_minimum_size()
+	# The frame stands 14 outside of the menu on both sides.
+	if desired_size.y + 32.0 > viewport_size.y:
+		pause_menu.add_theme_constant_override("separation", 3)
+		desired_size = pause_menu.get_combined_minimum_size()
 	desired_size.x = minf(maxf(250.0, desired_size.x), available_size.x)
 	desired_size.y = minf(desired_size.y, available_size.y)
 	pause_menu.size = desired_size
