@@ -22,18 +22,24 @@ func run_cases() -> void:
 	expect(_voices != null and _voices.main == main, "the match has no voices")
 	await _test_loading()
 	AudioManager.voices_enabled = true
+	expect(not AudioManager.may_speak(), "somebody speaks where nobody listens")
+	AudioManager.set_meta("headless_voices", true)
 	_voices.set_process(false)
 	_voices.clock = func() -> float: return _now
 	_test_answers()
 	_test_narrator()
 	_test_never_twice()
+	_test_missing_file()
 	_test_kinds()
 	_test_news()
 	_test_setting()
 	await _test_fingers()
 	_test_rival()
+	_test_last_minute()
 	await _test_match_news()
 	await _test_ending()
+	_voices.hush()
+	AudioManager.remove_meta("headless_voices")
 	AudioManager.voices_enabled = false
 
 
@@ -206,6 +212,32 @@ func _test_never_twice() -> void:
 			last = _said()
 	expect(slowest < 8000, "a word took %d us to begin" % slowest)
 	print("[INFO] slowest start of a line: %d us" % slowest)
+
+
+func _test_missing_file() -> void:
+	expect(VoiceLines._stream("nobody_1") == null, "a missing file is found")
+	VoiceLines._streams.erase("nobody_1")
+	var kept: AudioStream = VoiceLines._streams["narrator_homes_needed_1"]
+	VoiceLines._streams["narrator_homes_needed_1"] = null
+	_fresh()
+	_voices.narrate(&"narrator_homes_needed")
+	expect(_said() == "" and _voices.answer(&"warriors_pick"), "a missing file silences the others")
+	VoiceLines._streams["narrator_homes_needed_1"] = kept
+
+
+## A site taken back keeps its clock in the Control race.
+func _test_last_minute() -> void:
+	var site: Node2D = map.sacred_site
+	var was: Array = [site.owning_player, site.victory_timer, site.clock_ticking]
+	for case: Array in [[20.0, -1], [59.0, 0], [20.0, 0], [100.0, -1]]:
+		site.owning_player = 0
+		site.clock_ticking = true
+		site.victory_timer = site.victory_hold_time - case[0]
+		expect(_voices._read()["minute"] == case[1], "%d seconds left: %d" % [case[0], _voices._read()["minute"]])
+	site.owning_player = was[0]
+	site.victory_timer = was[1]
+	site.clock_ticking = was[2]
+	_voices._read()
 
 
 func _test_kinds() -> void:

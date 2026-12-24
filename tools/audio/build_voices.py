@@ -270,13 +270,22 @@ def spoken_level(wave):
     return db(np.sqrt(np.mean(loud ** 2)))
 
 
-def trim(wave, front=0.02, end=0.06):
+def trim(wave, front=0.02, end=0.06, stray=False):
     import numpy as np
     loud = windows(wave, 0.005)
     # Quieter than this against the loudest moment is breath and hiss.
     there = np.nonzero(loud > loud.max() * 10 ** (-38 / 20))[0]
     step = int(RATE * 0.005)
     first, last = there[0] * step, (there[-1] + 1) * step
+    # `stray`: the model sometimes adds a click or a breath long after the last word.
+    # What follows 0.15 s of quiet and is shorter than that is no word. Crowds keep
+    # their echoes.
+    size, still = int(RATE * 0.01), 15
+    spoken = windows(wave[:last], 0.01) > loud.max() * 10 ** (-30 / 20)
+    for start in range(first // size, len(spoken) - still) if stray else []:
+        if spoken[:start].any() and not spoken[start:start + still].any() and spoken[start:].sum() < still:
+            last = start * size
+            break
     padded = np.concatenate([np.zeros(int(RATE * front)), wave, np.zeros(int(RATE * end))])
     return padded[first:last + int(RATE * (front + end))].copy()
 
@@ -291,7 +300,7 @@ def polish(wave, level, room=False):
         for delay, gain in [(0.017, 0.16), (0.031, 0.11), (0.052, 0.07), (0.079, 0.04)]:
             at = int(RATE * delay)
             wave[at:at + len(dry)] += dull * gain
-    wave = trim(wave)
+    wave = trim(wave, stray=not room)
     # Light compression, 2:1 above 6 dB under the spoken level.
     wave *= 10 ** ((level - spoken_level(wave)) / 20)
     attack, release = math.exp(-1 / (RATE * 0.004)), math.exp(-1 / (RATE * 0.08))

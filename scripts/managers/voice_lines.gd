@@ -44,6 +44,8 @@ const LOW_HEALTH := 0.3
 const SAFE_HEALTH := 0.5
 const TOWN_TILES := 18.0
 const LAST_MINUTE := 60.0
+## Whoever takes the site back with less on his clock is not told "one minute".
+const MINUTE_TOLD := 50.0
 const MINUTE_AGAIN := 90.0
 const LOAD_USEC := 2000
 
@@ -204,6 +206,8 @@ func _say(key: StringName, gain: float) -> void:
 	var id: String = ids.pick_random()
 	_last_of[key] = id
 	var stream: AudioStream = _stream(id)
+	if stream == null:
+		return
 	_ends_at = clock.call() + stream.get_length()
 	_player.stream = stream
 	_player.volume_db = gain
@@ -212,9 +216,11 @@ func _say(key: StringName, gain: float) -> void:
 
 # --- Files ---
 
+## Null when the file is missing: that line stays silent.
 static func _stream(id: String) -> AudioStream:
 	if not _streams.has(id):
-		_streams[id] = load(PALETTE.FOLDER + id + ".ogg")
+		var path: String = PALETTE.FOLDER + id + ".ogg"
+		_streams[id] = load(path) if ResourceLoader.exists(path) else null
 	return _streams[id]
 
 
@@ -369,7 +375,7 @@ func _read() -> Dictionary:
 	var owner: int = status.get("owner", -1)
 	if owner != _minute or status.get("remaining", INF) > MINUTE_AGAIN:
 		_minute = -1
-	if owner >= 0 and status["clock_ticking"] and status["remaining"] <= LAST_MINUTE:
+	if owner >= 0 and status["clock_ticking"] and status["remaining"] <= LAST_MINUTE and status["remaining"] >= MINUTE_TOLD:
 		_minute = owner
 	var flag: Node = main.get_node_or_null("WhiteFlag")
 	return {

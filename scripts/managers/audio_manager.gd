@@ -511,12 +511,14 @@ func play_ui(sound_name: String) -> void:
 	_play(sound_name, _ui_players, 0.0, resolved)
 
 
-## Cues owned by features that land later (timed research, garrison bell).
-## For VoiceLines, which has the rules.
+## For VoiceLines, which has the rules. Without a screen nobody listens, unless a
+## test asks for it with the metadata "headless_voices".
 func may_speak() -> bool:
-	return voices_enabled and _web_activated and not _backgrounded
+	return voices_enabled and _web_activated and not _backgrounded \
+		and (DisplayServer.get_name() != "headless" or bool(get_meta("headless_voices", false)))
 
 
+## Cues owned by features that land later (timed research, garrison bell).
 func play_research_complete() -> void:
 	play_ui("research_complete")
 

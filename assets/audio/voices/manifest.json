@@ -284,8 +284,8 @@
    "pitch": 1.0,
    "lively": 1.0,
    "row": 40,
-   "seconds": 1.125,
-   "syllables_per_second": 3.83,
+   "seconds": 0.95,
+   "syllables_per_second": 4.6,
    "pitch_hz": [
     73,
     188,
@@ -293,10 +293,10 @@
    ],
    "level_dbfs": -19.94,
    "peak_dbfs": -8.12,
-   "bytes": 9805,
-   "sha256": "705a8b43499f32475b5d0d8d126fbfc167ef58e94d40c63e37cd49ab4df3832d",
+   "bytes": 8946,
+   "sha256": "6d5bb627bcb5a18c1290bb89936ee88fa8e2369acae45ef8e117d8daf96c2720",
    "heard": "Bows are ready.",
-   "sure": 0.918,
+   "sure": 0.93,
    "read_back": true
   },
   "assets/audio/voices/archers_pick_3.ogg": {
@@ -596,8 +596,8 @@
    "pitch": 1.06,
    "lively": 1.25,
    "row": 40,
-   "seconds": 1.175,
-   "syllables_per_second": 3.65,
+   "seconds": 0.98,
+   "syllables_per_second": 4.44,
    "pitch_hz": [
     94,
     138,
@@ -605,10 +605,10 @@
    ],
    "level_dbfs": -19.86,
    "peak_dbfs": -5.57,
-   "bytes": 10444,
-   "sha256": "1ae4606ccb3273417ed2f22a393acf31e22ea61bca3d59a21294e2bc9b4ab462",
+   "bytes": 9559,
+   "sha256": "e464542f8944b730994e67fafe031dd33708b246e31dcd0a46ef73aab1dc9f02",
    "heard": "Try to keep up.",
-   "sure": 0.964,
+   "sure": 0.97,
    "read_back": true
   },
   "assets/audio/voices/riders_attack_1.ogg": {
@@ -644,19 +644,19 @@
    "pitch": 1.06,
    "lively": 1.25,
    "row": 40,
-   "seconds": 1.295,
-   "syllables_per_second": 2.47,
+   "seconds": 0.845,
+   "syllables_per_second": 3.92,
    "pitch_hz": [
     83,
     148,
     185
    ],
-   "level_dbfs": -19.95,
-   "peak_dbfs": -7.67,
-   "bytes": 10490,
-   "sha256": "7e5a52fc4cd3a21b41457481cd3a482f1d343f86e632c6a66ca477ab59b33437",
+   "level_dbfs": -19.93,
+   "peak_dbfs": -7.64,
+   "bytes": 8207,
+   "sha256": "bf1d55cfd5aea6ec544165fe7a4808788658535fc7d1bde4afafde9b84a31f14",
    "heard": "Here we come.",
-   "sure": 0.914,
+   "sure": 0.931,
    "read_back": true
   },
   "assets/audio/voices/riders_attack_3.ogg": {
@@ -716,8 +716,8 @@
    "pitch": 1.06,
    "lively": 1.25,
    "row": 40,
-   "seconds": 1.025,
-   "syllables_per_second": 3.17,
+   "seconds": 0.75,
+   "syllables_per_second": 4.48,
    "pitch_hz": [
     94,
     137,
@@ -725,10 +725,10 @@
    ],
    "level_dbfs": -19.89,
    "peak_dbfs": -6.69,
-   "bytes": 9316,
-   "sha256": "931827c975a467eaea60212bb56c03b765a99905d6383624fc79f3e931f0cbd3",
+   "bytes": 8002,
+   "sha256": "40f5e3099b1ef56ed367d17833c5cce137e81c2e343fe16886bf679baecb9bd2",
    "heard": "We'll be back.",
-   "sure": 0.956,
+   "sure": 0.955,
    "read_back": true
   },
   "assets/audio/voices/siege_pick_1.ogg": {
