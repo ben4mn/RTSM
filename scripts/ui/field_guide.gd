@@ -21,7 +21,7 @@ static func entries() -> Array[Array]:
 			DeckWords.amounts(BuildingData.get_building_cost(BuildingData.BuildingType.HOUSE, 0)), int(house["pop_provided"]), limit]],
 		["army", "Soldiers", "Build a Barracks first. Then tap a soldier in Train%s. Meet at says where new ones gather." % (", or hold him to get more" if holds else "")],
 		["attack", "Who beats whom", _table() + "\nThe star in Train marks what beats the soldiers you saw."],
-		["move", "Moving and fighting", "Tap Army, then tap the map. They march there and fight on the way. Tap an enemy to attack him.\nPull up a little from a place or an enemy: that comes next. Pull down: they run there and do not fight."],
+		["move", "Moving and fighting", "Tap Army, then tap the map. They march there and fight on the way. In an enemy town they take down one building after another. Tap an enemy to attack him.\nPull up a little from a place or an enemy: that comes next. Pull down: they run there and do not fight."],
 		["hurt", "Save hurt", "Sends the badly hurt ones home, and they heal there. Army leaves them alone until they are well."],
 		["build", "Building", "Tap a building in Build and it gets a good place near your town. Drag it to the map to choose the place. Undo gives everything back."],
 		["age_up", "Ages and upgrades", "Age up brings new soldiers and buildings. Age II costs %s, Age III %s. Upgrades are behind the same button." % [DeckWords.amounts(second), DeckWords.amounts(third)]],
