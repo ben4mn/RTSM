@@ -421,7 +421,7 @@ func _check_pillage() -> void:
 	check(_gold(0) == gold + (per_hit + UnitAbilities.PILLAGE_GOLD_PER_VILLAGER_KILL) * 2 + RaidLoot.VILLAGER_GOLD, "Yam doubles Pillage (+%d)" % (_gold(0) - gold))
 	check(_card_line(CAVALRY, 0).contains("+%d gold" % (per_hit * 2)), "the card follows the research: " + _card_line(CAVALRY, 0))
 	await get_tree().process_frame
-	for unit: UnitBase in [outrider, scout, chevalier]:
+	for unit: UnitBase in [outrider, chevalier]:
 		unit.global_position += Vector2(0, 3000)
 
 
