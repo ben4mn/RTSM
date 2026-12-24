@@ -41,12 +41,14 @@ func _test_whole_group() -> void:
 	main.deck_orders.refresh()
 	tap(&"army:all")
 	expect(_same(_sel.selected, row), "Army takes the group and nobody else, took %d of %d" % [_sel.selected.size(), row.size()])
-	expect(line().begins_with("5 here. Hold Army for 6."), "a second group is far away: '%s'" % line())
+	# A row of four steps is a group, but not one place.
+	expect(line() == "2 here, 3 elsewhere.", "the row is far from being together: '%s'" % line())
 	await wait(0.15)
 	tap(&"army:archer")
 	expect(_same(_sel.selected, row.slice(0, 4)), "Archers takes those of the group, took %d" % _sel.selected.size())
 	expect(snap()["army"]["hurt"] == 1 and card(&"army:hurt").badge == "1", "the hurt man of the group is counted: %s" % card(&"army:hurt").badge)
 	remove([far])
+	await look_at_place(middle)
 	tap(&"army:all")
 	expect(not line().contains("Hold Army"), "there is no second group: '%s'" % line())
 	# Men at the Sacred Site stay there, however near the group stands.
@@ -55,9 +57,14 @@ func _test_whole_group() -> void:
 	row[0].global_position = site.global_position + Vector2(-ring - 40.0, 0)
 	for index: int in range(1, 5):
 		row[index].global_position = site.global_position + Vector2(-ring * 0.7, index * 4.0)
-	await look_at_place(row[0].global_position - Vector2(get_viewport().get_visible_rect().size.x * 0.5 / map.camera.zoom.x - 15.0, 0))
+	# He stands beside the pad, they under it.
+	var beside: Vector2 = Vector2((deck.geometry["pad"] as Rect2).position.x - 15.0, 300.0) - get_viewport().get_visible_rect().get_center()
+	await look_at_place(row[0].global_position - beside / map.camera.zoom.x)
+	for turn: int in 2:
+		row.append(place(T.INFANTRY, 0, row[0].global_position + Vector2(-20 - turn * 20, 0)))
+	main.deck_orders.refresh()
 	tap(&"army:all")
-	expect(_same(_sel.selected, [row[0]]), "guards out of view joined the group: %d" % _sel.selected.size())
+	expect(_same(_sel.selected, [row[0], row[5], row[6]]), "guards out of view joined the group: %d" % _sel.selected.size())
 	remove(row + ([resting] as Array[Node2D]))
 
 
@@ -220,11 +227,14 @@ func _test_fight_elsewhere() -> void:
 	remove([enemy])
 	var site: Node2D = map.sacred_site
 	var guard: UnitBase = place(T.INFANTRY, 0, site.global_position)
+	for index: int in 2:
+		men.append(place(T.INFANTRY, 0, site.global_position + Vector2(20 + index * 20, 0)))
 	guard.command_stop()
 	_stop(men)
 	await look_at_place(site.global_position)
 	main.deck_orders.refresh()
-	expect(card(&"army:all").badge == "1/6", "a tap takes the guard you see: %s" % card(&"army:all").badge)
+	expect(card(&"army:all").badge == "3/8", "a tap takes the guards you see: %s" % card(&"army:all").badge)
+	men.resize(5)
 	_sel.select_many(men)
 	tap_at(screen_of(site.global_position))
 	expect(_sel.selected == men and men[4].attack_move, "a tap on the site picks the guard instead of sending help")

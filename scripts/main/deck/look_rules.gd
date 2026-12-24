@@ -12,6 +12,9 @@ const TOWN_TILES := FieldOrders.TOWN_TILES
 const GROUP_CELL := 240.0
 ## Soldiers this near to where the view goes are the ones it goes along with.
 const SAME_GROUP_TILES := 10.0
+## Of the height of the screen: men this near to the middle stand in it. The
+## view stays, and a finger on its way to the map meets what it saw.
+const MIDDLE_SHARE := 0.2
 ## A place this close to the edge of the free part is not yet seen well.
 const EDGE := 16.0
 
@@ -50,8 +53,11 @@ func _from_focus(town: BuildingBase) -> float:
 func show_soldiers(units: Array[UnitBase]) -> void:
 	if units.is_empty():
 		return
-	var place: Vector2 = _thickest(units)
-	show(place)
+	var place: Vector2 = thickest(units)
+	var spot: Vector2 = main.get_viewport().get_canvas_transform() * place
+	var free: Rect2 = free_part()
+	if not free.has_point(spot) or spot.distance_to(free.get_center()) > main.get_viewport().get_visible_rect().size.y * MIDDLE_SHARE:
+		show(place)
 	go_along(units.filter(func(unit: UnitBase) -> bool: return FieldOrders.tiles_between(unit.global_position, place) <= SAME_GROUP_TILES))
 
 
@@ -67,6 +73,7 @@ func show(place: Vector2) -> void:
 	map.camera.position = place - _aside()
 	map._clamp_camera()
 	map.camera.reset_smoothing()
+	map.camera.force_update_scroll()
 
 
 ## The place in the middle of the free part now.
@@ -92,6 +99,52 @@ func free_part() -> Rect2:
 	return Rect2(left, top, right - left, maxf(1.0, line.position.y - top))
 
 
+## What the buttons leave of the screen: this without `covers()`. More than the
+## free part, which lies between the pads from top to bottom.
+func field() -> Rect2:
+	var geo: Dictionary = deck.geometry
+	var free: Rect2 = free_part()
+	if geo.is_empty():
+		return free
+	var safe: Rect2 = geo["safe"]
+	return Rect2(safe.position.x, free.position.y, safe.size.x, free.size.y)
+
+
+## The pads and the small map.
+func covers() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	for name: String in ["squad", "pad", "minimap"]:
+		if deck.geometry.has(name):
+			rects.append(deck.geometry[name])
+	return rects
+
+
+static func is_clear(point: Vector2, inside: Rect2, covered: Array[Rect2]) -> bool:
+	return inside.has_point(point) and not covered.any(func(rect: Rect2) -> bool: return rect.has_point(point))
+
+
+## The shortest way for `rect` to a place inside `inside` that is not `covered`,
+## or nothing when there is none.
+static func shortest_way_out(rect: Rect2, inside: Rect2, covered: Array[Rect2]) -> Vector2:
+	var least: Vector2 = inside.position - rect.position
+	var most: Vector2 = inside.end - rect.end
+	if least.x > most.x or least.y > most.y:
+		return Vector2.ZERO
+	var across: Array[float] = [clampf(0.0, least.x, most.x)]
+	var along: Array[float] = [clampf(0.0, least.y, most.y)]
+	for cover: Rect2 in covered:
+		across.append_array([cover.position.x - rect.end.x, cover.end.x - rect.position.x])
+		along.append_array([cover.position.y - rect.end.y, cover.end.y - rect.position.y])
+	var best := Vector2.INF
+	for x: float in across:
+		for y: float in along:
+			var way := Vector2(x, y)
+			if x >= least.x and x <= most.x and y >= least.y and y <= most.y and way.length_squared() < best.length_squared() \
+					and not covered.any(func(cover: Rect2) -> bool: return Rect2(rect.position + way, rect.size).grow(-0.01).intersects(cover)):
+				best = way
+	return best if best.is_finite() else Vector2.ZERO
+
+
 func is_seen(place: Vector2) -> bool:
 	return free_part().grow(-EDGE).has_point(main.get_viewport().get_canvas_transform() * place)
 
@@ -108,7 +161,7 @@ func note_attack(place: Vector2) -> void:
 ## The middle of the fullest part of the field, so that two armies far apart
 ## never lead to the empty ground between them. Every two by two squares are
 ## tried, so a group is never cut at the edge of one.
-func _thickest(units: Array[UnitBase]) -> Vector2:
+static func thickest(units: Array[UnitBase]) -> Vector2:
 	var blocks: Dictionary[Vector2i, Array] = {}
 	var best: Array = [0, Vector2.ZERO]
 	for unit: UnitBase in units:

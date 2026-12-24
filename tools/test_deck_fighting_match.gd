@@ -62,13 +62,16 @@ func _test_picks() -> void:
 	expect(_same(_sel.selected, here), "Army takes the men in view, took %d" % _sel.selected.size())
 	expect(line() == "6 here. Hold Army for 11.", "says '%s'" % line())
 	tap(&"army:all")
-	expect(_same(_sel.selected, here), "a second tap changes nothing")
+	expect(_same(_sel.selected, here), "a second tap picks others")
+	await _show(tc.global_position)
+	camera = map.camera.position
 	# His feet are below the edge of the screen, his body is not.
 	var stood: Vector2 = here[0].global_position
 	here[0].global_position = world_of(Vector2(420, 400))
 	tap(&"army:all")
 	expect(_same(_sel.selected, here), "a man seen from the hips up is left out")
 	here[0].global_position = stood
+	camera = map.camera.position
 	await hold(&"army:all", 0.45)
 	expect(_same(_sel.selected, here + far) and map.camera.position == camera, "a held Army takes all 11 and leaves the camera: %d" % _sel.selected.size())
 	await wait(0.15)
@@ -79,7 +82,9 @@ func _test_picks() -> void:
 	tap(&"army:infantry")
 	expect(_sel.selected.size() == 4, "Warriors after Archers: the 4 in view, got %d" % _sel.selected.size())
 	tap(&"army:cavalry")
-	expect(_same(_sel.selected, far.filter(func(unit: UnitBase) -> bool: return unit.unit_type == T.CAVALRY)), "no Horseman in view: all free ones")
+	expect(_same(_sel.selected, far.filter(func(unit: UnitBase) -> bool: return unit.unit_type == T.CAVALRY)), "no Horseman in view: those elsewhere")
+	expect(_sel.is_picked_in_view(), "and the view does not go to them")
+	await _show(tc.global_position)
 	tap(&"army:all")
 	expect(card(&"army:all").badge == "6/11" and card(&"army:all").look == DeckCard.Look.PICKED, "a tap picked 6 of 11 and Army says %s" % card(&"army:all").badge)
 	await hold(&"army:all", 0.45)
@@ -102,6 +107,7 @@ func _test_picks() -> void:
 	await hold(&"army:all", 0.45)
 	expect(_same(_sel.selected, here + far), "a held Army leaves the men at the site: '%s'" % line())
 	await wait(0.15)
+	tap(&"pad:back")
 	tap(&"army:all")
 	expect(_same(_sel.selected, here) and line().contains("5 stay at the Site"), "a tap takes the men off the site: '%s'" % line())
 	_sel.deselect_all()
@@ -507,6 +513,8 @@ func _show(place: Vector2) -> void:
 	while Time.get_ticks_msec() < until and world_of(get_viewport().get_visible_rect().get_center()).distance_to(map.camera.position) > 2.0:
 		await get_tree().process_frame
 	await frames(14)
+	# After a jump of the view the map is deaf for a moment.
+	await wait(ArmyOrders.JUMP_MSEC * 0.001)
 	main.deck_orders.refresh()
 	_find_ground()
 

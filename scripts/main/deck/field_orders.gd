@@ -380,11 +380,11 @@ func _go_to_raid() -> void:
 	if _raid.is_empty():
 		return
 	_look_at(_raid.get("view", _raid["place"]))
-	main.game_map.camera.force_update_scroll()
 	var there: Array[Node2D] = []
 	there.assign((orders.handlers[&"army"] as ArmyOrders).picker.census()["here"])
 	if there.is_empty():
 		deck.say(_who_could_come())
+		(orders.handlers[&"army"] as ArmyOrders).expect_call()
 		return
 	main.game_map.selection_mgr.select_many(there)
 	deck.say("1 soldier here is picked" if there.size() == 1 else "%d soldiers here are picked" % there.size())

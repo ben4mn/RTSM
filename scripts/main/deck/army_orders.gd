@@ -20,8 +20,18 @@ const TOWN_DANGER_TILES := 10.0
 ## Riders sent past a melee by a tap fight whom they meet on the way.
 const RIDE_PAST_TILES := 3.0
 const EVERYONE := &"army:all"
-## So often in a match the line says how to see the picked who are elsewhere.
+## So often in a match the line says how to go to the others.
 const HELP_SEES := 3
+## Taps on Army closer together than this only ask where the men are: none of
+## them leads away to the others.
+const HURRY_MSEC := 600
+## The view has jumped under the finger: a tap already on its way to the map was
+## meant for the picture before.
+const JUMP_MSEC := 350
+## A tap on Army this long after "Tap Army to call 21" calls them.
+const CALL_MSEC := 10000
+## The view has not left the men it was led to, in tiles.
+const STILL_THERE_TILES := 6.0
 
 static var _orders_given: int = 0
 static var _runs_told: int = 0
@@ -47,6 +57,15 @@ var _rested: Array = []
 ## Once in a match the line says who stops a charge.
 var _warriors_told: bool = false
 var _sees_told: int = 0
+## The button a tap last led to its men with, and when.
+var _shown_by: StringName = &""
+var _tapped_at: int = -HURRY_MSEC
+## What the lift of a type button still does: &"see" its men, &"look" at those it
+## has just picked. A drag or a second thumb in between and it does nothing.
+var _on_lift: StringName = &""
+## Where nobody was to help, and until when Army calls them there.
+var _called_to := Vector2.INF
+var _call_ends: int = 0
 ## Unit instance id -> the place he falls back to, until his next order.
 var _falling_back: Dictionary[int, Vector2] = {}
 
@@ -60,6 +79,9 @@ func ready() -> void:
 	main.game_map.add_child(marks)
 	marks.setup(deck)
 	var selection: SelectionManager = main.game_map.selection_mgr
+	var fight_view := FightView.new()
+	fight_view.setup(main, deck, _look(), picker)
+	main.game_map.add_child(fight_view)
 	selection.leads_away = _leads_away
 	selection.before_tap = _finish_army_press
 	selection.fall_back = func() -> void: _fall_back(_picked().filter(picker.is_fighter))
@@ -77,14 +99,27 @@ func handle(id: StringName, args: Dictionary) -> void:
 	elif kind in [&"pull_start", &"pull_cancel", &"pull"]:
 		_pull_off(id, args)
 	elif TYPE_OF.has(id):
-		if kind == &"down":
-			_pick(picker.of_type(TYPE_OF[id]), id)
-		elif kind == &"tap" and id == _eye():
+		match kind:
+			&"down":
+				_on_lift = &"see" if _is_second(id) else &"" if _pick(_choose(id), id)["near"] else &"look"
+			&"lift", &"tap":
+				_lift_type(id)
+			&"hold":
+				_pick(_choose(id, true), id)
+	elif id == EVERYONE and kind == &"hold":
+		_pick(_choose(id, true), id)
+	elif id == EVERYONE and kind == &"tap":
+		if _is_called():
+			_call()
+		elif _is_second(id):
+			_tap_again(id)
+		elif not _pick(_choose(id), id)["near"]:
 			_see_picked()
-	elif id == EVERYONE and kind == &"tap" and id == _eye():
-		_see_picked()
-	elif id == EVERYONE and kind in [&"tap", &"hold"]:
-		_pick(picker.army(kind == &"hold"), id)
+	elif id == &"army:two_thumbs":
+		if _is_called():
+			_call()
+		else:
+			_pick(_choose(EVERYONE), EVERYONE)
 	elif id == &"army:hurt" and kind == &"tap":
 		_save_hurt()
 
@@ -156,17 +191,73 @@ func _picked() -> Array[Node2D]:
 	return main.game_map.selection_mgr.selected
 
 
-func _pick(choice: Dictionary, id: StringName) -> void:
+func _choose(id: StringName, everyone: bool = false) -> Dictionary:
+	return picker.of_type(TYPE_OF[id], everyone) if TYPE_OF.has(id) else picker.army(everyone)
+
+
+func _pick(choice: Dictionary, id: StringName) -> Dictionary:
 	var line: String = choice["line"]
+	_shown_by = &""
 	if not choice["units"].is_empty():
 		_select(choice["units"])
 		_held_as = id
-		if _eye() != &"" and _sees_told < HELP_SEES:
-			_sees_told += 1
-			line += " Tap %s again to see them." % deck.card(id).caption
-		elif choice["open"]:
+		if choice["open"]:
 			line += _help()
 	deck.say(line)
+	return choice
+
+
+## Those a tap on this button would take are in your hand already, so it leads
+## to them. Men in view who are not come first, wherever the picked are.
+func _is_second(id: StringName) -> bool:
+	var type: int = TYPE_OF.get(id, ArmyPicker.ANY_TYPE)
+	var held: Array = _picked().filter(picker.is_fighter)
+	if held.is_empty() or ArmyPicker.of(held, type).size() < held.size():
+		return false
+	var tap: Dictionary = picker.tapped(who(), type)
+	var missing: int = tap["men"].filter(func(unit: UnitBase) -> bool: return unit not in held).size()
+	# One who has just come up to them joins them by himself.
+	return missing * 5 <= tap["men"].size() or _held_as == id and not tap["near"]
+
+
+func _lift_type(id: StringName) -> void:
+	var due: StringName = _on_lift
+	_on_lift = &""
+	if due == &"see":
+		_tap_again(id)
+	elif due == &"look":
+		_see_picked()
+
+
+## The largest group of the picked comes into the middle. One more tap, not in
+## the same hurry, goes on to the next largest group, and round.
+func _tap_again(id: StringName) -> void:
+	var now: int = Time.get_ticks_msec()
+	var hurried: bool = now - _tapped_at < HURRY_MSEC
+	_tapped_at = now
+	var men: Array[UnitBase] = []
+	men.assign(_picked().filter(picker.is_fighter))
+	var middle: Vector2 = LookRules.thickest(men)
+	var groups: Array[Array] = picker.rounds(who(), TYPE_OF.get(id, ArmyPicker.ANY_TYPE))
+	var here: int = groups.find_custom(func(group: Array) -> bool:
+		return group.any(func(unit: UnitBase) -> bool: return unit in men and FieldOrders.tiles_between(unit.global_position, middle) <= ArmyPicker.GROUP_TILES))
+	var others: bool = groups.size() > (1 if here >= 0 else 0)
+	if others and not hurried and _shown_by == id and FieldOrders.tiles_between(_look().focus(), middle) <= STILL_THERE_TILES:
+		var next: Array = groups[(here + 1) % groups.size()]
+		_select(next)
+		_held_as = id
+		deck.say("%d here. Tap %s for the others." % [next.size(), deck.card(id).caption])
+		_see_picked()
+	else:
+		_see_picked()
+		var apart: String = picker.apart(men, true)
+		var healing: int = who()["resting"].size()
+		if others and _sees_told < HELP_SEES:
+			_sees_told += 1
+			deck.say("Tap %s again to see the others." % deck.card(id).caption)
+		elif id == EVERYONE:
+			deck.say(apart if apart != "" else "%d ready, %d healing." % [men.size(), healing] if healing > 0 else "%d picked." % men.size())
+	_shown_by = id
 
 
 ## The button that picked the soldiers in your hand, while you see none of them:
@@ -176,14 +267,42 @@ func _eye() -> StringName:
 	var men: Array = _picked().filter(picker.is_fighter)
 	if men.is_empty() or men.any(func(unit: UnitBase) -> bool: return picker.is_on_screen(unit)):
 		return &""
-	return EVERYONE if _held_as == &"" else _held_as
+	var id: StringName = EVERYONE if _held_as == &"" else _held_as
+	return id if _is_second(id) else &""
 
 
 func _see_picked() -> void:
 	var men: Array[UnitBase] = []
 	men.assign(_picked().filter(picker.is_fighter))
+	var before: Vector2 = main.game_map.camera.position
 	_look().show_soldiers(men)
-	deck.forget_pick()
+	if main.game_map.camera.position != before:
+		deck.deafen_map(JUMP_MSEC)
+
+
+# --- Calling them to a raid ---
+
+## Nobody is at the raid you look at: the next tap on Army calls those who are
+## free, and the view stays with the raid.
+func expect_call() -> void:
+	_called_to = _look().focus()
+	_call_ends = Time.get_ticks_msec() + CALL_MSEC
+
+
+func _is_called() -> bool:
+	return Time.get_ticks_msec() < _call_ends and FieldOrders.tiles_between(_called_to, _look().focus()) <= STILL_THERE_TILES
+
+
+func _call() -> void:
+	_call_ends = 0
+	var who_can: Dictionary = picker.census()
+	var men: Array = who_can["free"] if not who_can["free"].is_empty() else who_can["guards"]
+	if men.is_empty():
+		_pick(picker.army(false), EVERYONE)
+		return
+	_select(men)
+	_held_as = EVERYONE
+	deck.say("%d picked. Tap an enemy to call %s." % [men.size(), "him" if men.size() == 1 else "them"])
 
 
 func _look() -> LookRules:
@@ -233,15 +352,16 @@ func _take_in_new() -> void:
 
 
 ## Two quick thumbs: Army is still down when the map tap lifts. The tap is an
-## order for the army, so Army picks now and its own lifting does nothing. With
-## the eye on it the men are in your hand already.
+## order for the army, so Army picks now and its own lifting does nothing. The
+## view stays: the other finger means what it sees.
 func _finish_army_press() -> void:
 	for id: StringName in [EVERYONE] + TYPE_OF.keys():
 		var button: DeckCard = deck.card(id)
 		if button.is_held() and not button.has_fired() and not button.is_dragging():
 			button.consume_press()
-			if id == EVERYONE and _eye() != EVERYONE:
-				button.press(&"tap")
+			_on_lift = &""
+			if id == EVERYONE and (_is_called() or not _is_second(EVERYONE)):
+				orders.carry_out(&"army:two_thumbs", {"kind": &"tap"}, self)
 
 
 func _help() -> String:
@@ -279,16 +399,10 @@ func _drag(id: StringName, args: Dictionary) -> void:
 
 ## Whom a button sends when it is dragged onto the map or pulled down.
 func _sent_by(id: StringName) -> Array:
-	# The eye on it says: these are the ones you hold.
-	if id == _eye():
+	# Those in your hand, also after a hold: not only the group in view.
+	if _is_second(id):
 		return _picked().filter(picker.is_fighter)
-	if TYPE_OF.has(id):
-		return picker.of_type(TYPE_OF[id])["units"]
-	var units: Array = picker.army(deck.card(id).has_fired())["units"]
-	# Held a moment ago: everyone who was picked goes, not only the group in view.
-	if units.all(func(unit: Node2D) -> bool: return unit in _picked()):
-		return _picked().filter(picker.is_fighter)
-	return units
+	return _choose(id)["units"]
 
 
 ## A short stroke down that began on the button: those fall back.
@@ -301,7 +415,7 @@ func _pull_off(id: StringName, args: Dictionary) -> void:
 		return
 	var units: Array = _sent_by(id)
 	if units.is_empty():
-		_pick(picker.army(false) if id == EVERYONE else picker.of_type(TYPE_OF[id]), id)
+		_pick(_choose(id), id)
 		return
 	main.game_map.selection_mgr.outrank_map_finger()
 	_select(units)

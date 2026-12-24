@@ -17,6 +17,8 @@ const PAD_CELL := Vector2(54, 52)
 const SQUAD_CELL := Vector2(54, 50)
 const MINIMAP_SIZE := Vector2(128, 80)
 const UNDO_SIZE := Vector2(114, 48)
+## In a fight only its arrow is left, where the arrow was.
+const UNDO_SMALL := Vector2(48, 48)
 const NOTICE_HEIGHT := 48.0
 const BELL_WIDTH := 178.0
 const OFFER_WIDTH := 170.0
@@ -39,7 +41,7 @@ const LINE_GAP := 4.0
 
 
 ## Keys with a Rect2: strip, food, wood, gold, homes, age, sacred, pause,
-## minimap, undo, notices, bell, pad, pad_back, pad_look, pad_army, pad_train,
+## minimap, undo, undo_small, notices, bell, pad, pad_back, pad_look, pad_army, pad_train,
 ## pad_build, squad, squad_hurt, squad_archer,
 ## squad_cavalry, squad_infantry, squad_siege, offer (in the row of the
 ## notices), bar (where one row may go), line (while no bar is open), safe.
@@ -81,6 +83,7 @@ static func solve(safe: Rect2, screen: Rect2 = Rect2()) -> Dictionary:
 	var map_width: float = roundf(map_height * MINIMAP_SIZE.x / MINIMAP_SIZE.y)
 	geo["minimap"] = Rect2(right - map_width, second, map_width, map_height)
 	geo["undo"] = Rect2(Vector2(right - map_width - GAP - UNDO_SIZE.x, second), UNDO_SIZE)
+	geo["undo_small"] = Rect2((geo["undo"] as Rect2).position, UNDO_SMALL)
 
 	var notice_left: float = left
 	if second + NOTICE_HEIGHT + GAP > squad.position.y:

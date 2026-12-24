@@ -368,12 +368,10 @@ func _test_going_along() -> void:
 	for unit: UnitBase in men:
 		unit.command_move(far)
 	await frames(3)
-	# The first tap picks them, the second one goes there.
+	# Nobody in view: the tap that picks them goes there.
 	tap(&"army:all")
-	expect(line() == "3 picked. Tap Army again to see them.", "men out of view: '%s'" % line())
-	expect(map.camera.position.distance_to(start) > 400.0, "the first tap already moved the view")
-	await wait(0.3)
-	tap(&"army:all")
+	expect(line().begins_with("3 picked."), "men out of view: '%s'" % line())
+	expect(map.camera.position.distance_to(start) < 300.0, "the tap does not lead to the only men")
 	await wait(4.0)
 	var middle: Vector2 = men.reduce(func(sum: Vector2, unit: UnitBase) -> Vector2: return sum + unit.global_position, Vector2.ZERO) / men.size()
 	expect(middle.distance_to(start) > 150.0, "the men did not march")

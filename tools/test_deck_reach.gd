@@ -120,14 +120,10 @@ func _the_type_with_the_eye() -> void:
 	await wait(0.3)
 	expect(card(&"army:archer").is_visible_in_tree() and not card(&"army:hurt").visible, "with nobody picked the types are not there")
 	var camera: Vector2 = map.camera.position
-	tap(&"army:archer")
-	expect(_sel.selected.size() == 2 and map.camera.position == camera, "one tap on Archers: %s" % [_sel.selected])
-	expect(line().ends_with("Tap Archers again to see them."), "the line says '%s'" % line())
-	await wait(0.3)
 	# A drag from it sends them and leaves the view where it is.
 	var goal: Vector2 = open_ground()
 	await drag_card(&"army:archer", goal)
-	expect(men[0].attack_move and map.camera.position == camera, "a drag from the button moved the view")
+	expect(_sel.selected.size() == 2 and men[0].attack_move and map.camera.position == camera, "a drag from the button moved the view")
 	_stop(men)
 	await wait(0.3)
 	# Two thumbs: Archers is down, the map tap lifts. The view must stay.
@@ -136,9 +132,12 @@ func _the_type_with_the_eye() -> void:
 	touch(0, center(&"army:archer"), false)
 	expect(men[0].attack_move and map.camera.position == camera, "two thumbs: the view moved or nobody marches")
 	_stop(men)
+	_sel.deselect_all()
 	await wait(0.3)
-	tap(&"army:archer")
-	expect(map.camera.position != camera and _sel.selected.size() == 2 and _sel.is_picked_in_view(), "the second tap does not go there")
+	touch(0, center(&"army:archer"), true)
+	expect(_sel.selected.size() == 2 and map.camera.position == camera, "Archers does not pick when the finger lands, or moves the view under it")
+	touch(0, center(&"army:archer"), false)
+	expect(map.camera.position != camera and _sel.selected.size() == 2 and _sel.is_picked_in_view(), "nobody in view: the tap does not go there")
 	remove(men)
 
 

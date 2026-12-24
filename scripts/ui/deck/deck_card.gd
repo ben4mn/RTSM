@@ -5,7 +5,8 @@ extends Control
 
 ## args: {"kind": StringName, "position": Vector2 (viewport), "count": int}
 ## kind is one of
-##   down         the finger landed (`on_down` cards; these report no tap)
+##   down         the finger landed (`on_down` cards; these report no tap, but a
+##                lift where another card taps)
 ##   tap          lifted on the card, or a short press on a CONFIRM card
 ##   hold         held long enough (Hold.ONCE)
 ##   repeat       again and again while held (Hold.REPEAT), count is 1, 2, 3...
@@ -134,6 +135,8 @@ var loud: bool = false
 var wanted: bool = false: set = _set_wanted
 ## A tap came too early and is carried out once its price is there.
 var kept: bool = false: set = _set_kept
+## On a WIDE card: only its picture, in a circle.
+var is_small: bool = false: set = _set_small
 ## Called with this card once its picture and words are drawn, for a mark only
 ## one panel needs. Its owner calls `queue_redraw()` when the mark changes.
 var draw_extra: Callable = Callable()
@@ -420,8 +423,8 @@ func _lift() -> void:
 	elif _dragging:
 		kind = &"drop"
 	# What a card says when it is held does not take the purchase from a finger that slid here.
-	elif not _spent and not on_down and (not _left or pull != null and pull.is_slip_on_button()) and (_repeats == 0 or _finger == LENT and hold == Hold.ONCE):
-		kind = &"tap"
+	elif not _spent and (not _left or pull != null and pull.is_slip_on_button()) and (_repeats == 0 or _finger == LENT and hold == Hold.ONCE):
+		kind = &"lift" if on_down else &"tap"
 		if hold == Hold.CONFIRM and not GameManager.hold_shortcuts_enabled:
 			if Time.get_ticks_msec() - _tapped_at <= SECOND_TAP_MSEC:
 				kind = &"confirm"
@@ -658,6 +661,12 @@ func _set_wanted(value: bool) -> void:
 		queue_redraw()
 
 
+func _set_small(value: bool) -> void:
+	if value != is_small:
+		is_small = value
+		queue_redraw()
+
+
 func _set_kept(value: bool) -> void:
 	if value != kept:
 		kept = value
@@ -734,7 +743,7 @@ func _draw() -> void:
 	plate.bg_color = fill
 	plate.border_color = edge
 	plate.set_border_width_all(edge_width)
-	plate.set_corner_radius_all(9)
+	plate.set_corner_radius_all(roundi(size.y * 0.5) if is_small else 9)
 	draw_style_box(plate, Rect2(Vector2.ZERO, size))
 	match layout:
 		Layout.CARD:
@@ -861,11 +870,13 @@ func _draw_pad(ink: Color, art: Color, light: bool) -> void:
 
 func _draw_wide(ink: Color, art: Color, light: bool) -> void:
 	var side: float = minf(24.0, size.y - 12.0)
-	var picture := Rect2(5, (size.y - side) * 0.5, side, side)
+	var picture := Rect2((size.x - side) * 0.5 if is_small else 5.0, (size.y - side) * 0.5, side, side)
 	if icon != null:
 		_draw_picture(icon, picture, Color(ink, art.a) if light and plain_icon else art)
 		if ring >= 0.0:
 			_draw_ring(picture.get_center(), side * 0.5 + 2.0, ring, ink, light)
+	if is_small:
+		return
 	var left: float = picture.end.x + 4.0 if icon != null else 5.0
 	var column := Rect2(left, 0, size.x - left - 4, size.y)
 	if note.is_empty() and crew < 0:

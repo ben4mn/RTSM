@@ -1,0 +1,366 @@
+extends "res://tools/deck_fixture.gd"
+## Whom a button picks when the army is in several places, and that a fight
+## never stays under the buttons. The places come from the testers' matches.
+
+const T := UnitData.UnitType
+const S := UnitBase.State
+
+var _sel: SelectionManager
+var _view: FightView
+var _look: LookRules
+
+
+func _init() -> void:
+	speed = 1.0
+
+
+func run_cases() -> void:
+	case_name = "deck_view"
+	_sel = map.selection_mgr
+	_view = map.get_node("FightView")
+	_look = (main.deck_orders.handlers[&"pad"] as PadOrders).look
+	_test_way_out()
+	await _test_minimap_marks()
+	await _test_a_few_at_the_edge()
+	await _test_under_the_buttons()
+	await _test_types()
+	await _test_far_from_together()
+	await _test_other_group()
+	await _test_named_man()
+	await _test_call()
+	await _test_glide()
+	await _test_bar_lifts()
+	await _test_undo()
+
+
+func _test_way_out() -> void:
+	var inside := Rect2(0, 100, 800, 250)
+	var covered: Array[Rect2] = [Rect2(0, 200, 120, 200), Rect2(680, 200, 120, 200)]
+	expect(LookRules.shortest_way_out(Rect2(300, 200, 50, 50), inside, covered) == Vector2.ZERO, "who stands free is moved")
+	expect(LookRules.shortest_way_out(Rect2(650, 250, 50, 50), inside, covered) == Vector2(-20, 0), "not straight out from under the pad")
+	expect(LookRules.shortest_way_out(Rect2(750, 190, 50, 20), inside, covered) == Vector2(0, -10), "above the pad is free too")
+	expect(LookRules.shortest_way_out(Rect2(300, 340, 50, 50), inside, covered) == Vector2(0, -40), "not above the line")
+
+
+## Sixteen men, three of them on the screen at its edge (small, 3:32).
+func _test_a_few_at_the_edge() -> void:
+	var field: Vector2 = _open_field()
+	await look_at_place(field)
+	var men: Array[Node2D] = _squad(T.INFANTRY, 3, world_of(Vector2(20, 180)), 4.0)
+	men.append_array(_squad(T.INFANTRY, 13, world_of(Vector2(-160, 180)), 14.0))
+	await _fresh()
+	tap(&"army:all")
+	expect(_same(_sel.selected, men), "took %d of 16" % _sel.selected.size())
+	expect(_stands_free(LookRules.thickest(_units(men))), "the view did not go to them")
+	remove(men)
+	# Strays in view, the army at the Sacred Site out of it (small, 5:00).
+	await look_at_place(field)
+	men = _squad(T.INFANTRY, 12, map.sacred_site.global_position, 12.0)
+	var strays: Array[Node2D] = _squad(T.INFANTRY, 2, field, 20.0)
+	_stop(men)
+	await _fresh()
+	tap(&"army:all")
+	expect(_same(_sel.selected, men), "two strays in view and Army takes %d of the 12 at the Site" % _sel.selected.size())
+	remove(men + strays)
+
+
+## The whole army stands under the right pad (small 3:07, raider 3:11).
+func _test_under_the_buttons() -> void:
+	var field: Vector2 = _open_field()
+	await look_at_place(field)
+	var under: Vector2 = (deck.geometry["pad"] as Rect2).get_center()
+	var men: Array[Node2D] = _squad(T.INFANTRY, 6, world_of(under), 5.0)
+	await _fresh()
+	tap(&"army:all")
+	expect(_same(_sel.selected, men) and _stands_free(LookRules.thickest(_units(men))), "Army leaves them under its own buttons")
+	# Picked and pushed under them again: one tap shows them.
+	await look_at_place(field)
+	await _fresh()
+	tap(&"army:all")
+	expect(_sel.selected.size() == 6 and _stands_free(LookRules.thickest(_units(men))), "a second tap leaves them there")
+	# Already in the middle: the view stays, and the map takes the next finger.
+	var camera: Vector2 = map.camera.position
+	await _fresh()
+	tap(&"army:all")
+	tap_at(open_ground())
+	expect(map.camera.position == camera and men[0].current_state == S.MOVING, "Army, then the ground, in a hurry: no order")
+	remove(men)
+
+
+## Three Riders of yours at a shrine, others at home on the screen (raider 2:29).
+func _test_types() -> void:
+	var away: Array[Node2D] = _squad(T.CAVALRY, 3, _open_field(), 20.0)
+	var home: Array[Node2D] = _squad(T.CAVALRY, 2, tc.global_position + Vector2(60, 110), 20.0)
+	home.append(place(T.INFANTRY, 0, tc.global_position + Vector2(120, 110)))
+	await look_at_place(tc.global_position)
+	_sel.select_many(away)
+	await _fresh()
+	var camera: Vector2 = map.camera.position
+	tap(&"army:cavalry")
+	expect(_same(_sel.selected, home.slice(0, 2)) and map.camera.position == camera, "Riders takes %d and moves the view by %s" % [_sel.selected.size(), map.camera.position - camera])
+	await hold(&"army:cavalry", 0.45)
+	expect(_same(_sel.selected, away + home.slice(0, 2)) and map.camera.position == camera, "a held Riders takes %d of 5" % _sel.selected.size())
+	remove(home)
+	await _fresh()
+	tap(&"army:cavalry")
+	expect(_same(_sel.selected, away) and _stands_free(away[0].global_position), "with none in view it does not go to the others")
+	remove(away)
+
+
+## "17 ready" hid that ten were still walking (veteran 3:42).
+func _test_far_from_together() -> void:
+	var field: Vector2 = _open_field()
+	await look_at_place(field)
+	var men: Array[Node2D] = _squad(T.INFANTRY, 7, field, 14.0)
+	var late: Array[Node2D] = _squad(T.INFANTRY, 5, field - Vector2(1100, 0), 14.0)
+	for unit: UnitBase in late:
+		unit.command_move(field)
+	await _fresh()
+	await hold(&"army:all", 0.45)
+	expect(line() == "7 here, 5 on the way.", "with five far behind it says '%s'" % line())
+	_stop(late)
+	await wait(0.2)
+	await hold(&"army:all", 0.45)
+	expect(line() == "7 here, 5 elsewhere.", "with five who wait elsewhere it says '%s'" % line())
+	remove(late.slice(1))
+	await _fresh()
+	await hold(&"army:all", 0.45)
+	expect(line().begins_with("8 picked."), "one straggler of eight: '%s'" % line())
+	remove(men + [late[0]])
+
+
+func _test_other_group() -> void:
+	var field: Vector2 = _open_field()
+	var first: Array[Node2D] = _squad(T.INFANTRY, 5, field, 16.0)
+	var second: Array[Node2D] = _squad(T.INFANTRY, 4, tc.global_position + Vector2(60, 110), 16.0)
+	await look_at_place(field + Vector2(120, 0))
+	await _fresh()
+	for turn: int in 4:
+		tap(&"army:all")
+		expect(_same(_sel.selected, first), "quick tap %d on Army left the men" % (turn + 1))
+		await wait(0.2)
+	await wait(0.6)
+	tap(&"army:all")
+	expect(_same(_sel.selected, second) and _stands_free(second[0].global_position), "one more tap does not go to the others: %d" % _sel.selected.size())
+	await wait(0.7)
+	tap(&"army:all")
+	expect(_same(_sel.selected, first) and _stands_free(first[0].global_position), "and not round to the first")
+	remove(first + second)
+
+
+## The second tap lands nearer to his neighbour (raider 2:12).
+func _test_named_man() -> void:
+	var field: Vector2 = _open_field()
+	await look_at_place(field)
+	var men: Array[Node2D] = [place(T.CAVALRY, 0, field), place(T.CAVALRY, 0, field + Vector2(22, -10))]
+	men[0].hero_name = "Ganbold"
+	men[0].kills = 3
+	_stop(men)
+	await wait(0.5)
+	for at: Vector2 in [Vector2(2, -14), Vector2(10, -16), Vector2(14, -18)]:
+		_sel.deselect_all()
+		var point: Vector2 = screen_of(field) + at
+		tap_at(point)
+		expect(_sel.selected.size() == 1, "fixture: the first tap picks one, not %d" % _sel.selected.size())
+		await wait(0.1)
+		tap_at(point + Vector2(2, 1))
+		expect(_same(_sel.selected, men), "a double tap at %s takes %d of 2" % [at, _sel.selected.size()])
+		await wait(0.5)
+	remove(men)
+
+
+## Nobody at the raid: Army brings those who are free, not those at the Site,
+## and the view stays with the raid.
+func _test_call() -> void:
+	var men: Array[Node2D] = _squad(T.INFANTRY, 4, _open_field(), 16.0)
+	var guards: Array[Node2D] = _squad(T.INFANTRY, 6, map.sacred_site.global_position, 12.0)
+	_stop(guards)
+	await look_at_place(tc.global_position)
+	await _fresh()
+	var army: ArmyOrders = main.deck_orders.handlers[&"army"]
+	expect(main.deck_orders.handlers[&"field"]._who_could_come() == "No soldiers here. Tap Army to call 4.", "it promises somebody else")
+	army.expect_call()
+	var camera: Vector2 = map.camera.position
+	tap(&"army:all")
+	expect(_same(_sel.selected, men) and map.camera.position == camera, "Army calls %d and the view moved by %s" % [_sel.selected.size(), map.camera.position - camera])
+	remove(men + guards)
+
+
+func _test_glide() -> void:
+	var field: Vector2 = _open_field()
+	await look_at_place(field)
+	var under: Vector2 = (deck.geometry["pad"] as Rect2).position + Vector2(20, 60)
+	var fight: Array[Node2D] = _duel(world_of(under))
+	_sel.select_many([fight[0]] as Array[Node2D])
+	var camera: Vector2 = map.camera.position
+	await wait(2.0)
+	expect(map.camera.position == camera, "the view moves %.0f within 3 s after the player moved it" % map.camera.position.distance_to(camera))
+	await wait(1.6)
+	var before: Vector2 = map.camera.position
+	expect(before != camera, "the fight stays under the pad")
+	await wait(0.5)
+	expect(map.camera.position.distance_to(before) * map.camera.zoom.x < 60.0, "it moves too fast")
+	# A finger stops it at once.
+	touch(3, open_ground(), true)
+	before = map.camera.position
+	await wait(0.4)
+	expect(map.camera.position == before, "it moves under a finger")
+	touch(3, open_ground(), false)
+	for unit: UnitBase in [fight[0]]:
+		unit.command_attack(fight[1])
+	expect(await _until(func() -> bool: return _is_clear(fight[0]) and _is_clear(fight[1]), 6.0), "the fight never comes out: %s" % screen_of(fight[0].global_position))
+	await wait(1.0)
+	before = map.camera.position
+	await wait(1.0)
+	expect(map.camera.position == before, "it goes on although they stand free")
+	expect(map.camera.position.distance_to(camera) * map.camera.zoom.x < 160.0, "it went %.0f, farther than needed" % (map.camera.position.distance_to(camera) * map.camera.zoom.x))
+	# Not for a fight of others, and not for one that is not on the screen.
+	_sel.deselect_all()
+	await look_at_place(field)
+	camera = map.camera.position
+	await wait(3.8)
+	expect(map.camera.position == camera, "nobody is picked and the view moves")
+	_sel.select_many([fight[0]] as Array[Node2D])
+	await look_at_place(field + Vector2(1500, 0))
+	camera = map.camera.position
+	await wait(3.8)
+	expect(map.camera.position == camera, "it leaves for a fight elsewhere")
+	remove(fight)
+
+
+func _test_bar_lifts() -> void:
+	var field: Vector2 = _open_field()
+	await look_at_place(field)
+	var fight: Array[Node2D] = _duel(world_of(Vector2(420, 320)))
+	_sel.select_many([fight[0]] as Array[Node2D])
+	await frames(10)
+	var camera: Vector2 = map.camera.position
+	deck.open_bar(&"train")
+	await wait(0.4)
+	expect(_is_clear(fight[0]), "the bar lies on the fight: he stands at %s, the bar begins at %.0f" % [screen_of(fight[0].global_position), _look.field().end.y])
+	expect(is_equal_approx(map.camera.position.x, camera.x), "the picture went aside")
+	deck.close_bar()
+	await wait(0.4)
+	expect(map.camera.position.distance_to(camera) < 1.0, "closed, the picture is %.0f from where it was" % map.camera.position.distance_to(camera))
+	# He has looked elsewhere in between: the view is his.
+	deck.open_bar(&"train")
+	await wait(0.4)
+	await look_at_place(field + Vector2(300, 0))
+	await frames(2)
+	camera = map.camera.position
+	deck.close_bar()
+	await wait(0.4)
+	expect(map.camera.position == camera, "closing a bar takes back his own look")
+	remove(fight)
+
+
+func _test_undo() -> void:
+	var undo: DeckCard = card(&"undo:last")
+	var undone: Array[String] = []
+	deck.set_process(true)
+	deck.undo.push("House", 30.0, func() -> void: undone.append("House"))
+	var whole: Rect2 = undo.get_global_rect()
+	main.deck_orders.set_process(false)
+	deck.snapshot["fighting"] = true
+	await wait(2.5)
+	expect(undo.size.x > 100.0, "it shrinks before one can read it")
+	await wait(0.8)
+	expect(undo.size.x < 60.0 and undo.size.x >= 48.0 and undo.size.y >= 48.0, "in a fight it stays %s" % undo.size)
+	expect(undo.get_global_rect().position == whole.position, "it moved")
+	# A thumb that was on its way to the words gives no order.
+	expect(deck.owns_point(whole.end - Vector2(10, 10)), "the rest of its place is the map's at once")
+	deck.undo.push("Farm", 30.0, func() -> void: undone.append("Farm"))
+	expect(undo.size.x > 100.0, "a new purchase does not show its words")
+	await wait(3.4)
+	tap(&"undo:last")
+	expect(undone == ["Farm"], "the arrow undid %s" % [undone])
+	main.deck_orders.set_process(true)
+	deck.undo.clear()
+
+
+## A thumb 15 units beside a shrine means the shrine; between two the nearer.
+func _test_minimap_marks() -> void:
+	var small := deck.panel(&"minimap") as FieldMinimap
+	main.call("_update_minimap")
+	var shrine: Vector2 = small.global_position + small.spot_of(map.shrines[0].global_position)
+	var site: Vector2 = small.global_position + small.spot_of(map.sacred_site.global_position)
+	var aside: Vector2 = (site - shrine).normalized().rotated(2.0) * 15.0
+	tap_at(shrine + aside)
+	expect(_look.focus().distance_to(map.shrines[0].global_position) < 30.0, "15 units beside a shrine misses it")
+	tap_at(shrine.lerp(site, 0.4))
+	expect(_look.focus().distance_to(map.shrines[0].global_position) < 30.0, "nearer to the shrine than to the Site, and it shows something else")
+	await frames(1)
+
+
+# --- Helpers ---
+
+func _fresh() -> void:
+	deck._left.clear()
+	await wait(0.65)
+	main.deck_orders.refresh()
+
+
+func _squad(type: int, count: int, at: Vector2, gap: float) -> Array[Node2D]:
+	var men: Array[Node2D] = []
+	for index: int in count:
+		men.append(place(type, 0, at + Vector2(index % 4 * gap, index / 4 * gap * 0.7)))
+	return men
+
+
+## One of yours and one of theirs who fight for ever.
+func _duel(at: Vector2) -> Array[Node2D]:
+	var mine: UnitBase = place(T.INFANTRY, 0, at)
+	var theirs: UnitBase = place(T.INFANTRY, 1, at + Vector2(20, 0))
+	for unit: UnitBase in [mine, theirs]:
+		unit.max_hp = 99999.0
+		unit.hp = 99999.0
+	mine.command_attack(theirs)
+	theirs.command_attack(mine)
+	return [mine, theirs]
+
+
+func _open_field() -> Vector2:
+	var home: Vector2i = map.world_to_tile(tc.global_position)
+	for far: int in range(16, 40, 2):
+		for side: int in range(-14, 15, 2):
+			var tile: Vector2i = home + Vector2i(far + side, -far + side)
+			var clear: bool = true
+			for x: int in range(-6, 7):
+				for y: int in range(-3, 4):
+					clear = clear and map.is_tile_walkable(tile + Vector2i(x + y, -x + y))
+			if clear and FieldOrders.tiles_between(map.tile_to_world(tile), map.sacred_site.global_position) > 14.0:
+				return map.tile_to_world(tile)
+	expect(false, "no open field")
+	return tc.global_position
+
+
+func _units(nodes: Array) -> Array[UnitBase]:
+	var units: Array[UnitBase] = []
+	units.assign(nodes)
+	return units
+
+
+func _stands_free(place_of: Vector2) -> bool:
+	return _look.free_part().has_point(screen_of(place_of))
+
+
+func _is_clear(unit: UnitBase) -> bool:
+	return LookRules.is_clear(screen_of(unit.global_position), _look.field(), _look.covers())
+
+
+func _until(check: Callable, seconds: float) -> bool:
+	var until: int = Time.get_ticks_msec() + int(seconds * 1000.0)
+	while Time.get_ticks_msec() < until:
+		if check.call():
+			return true
+		await get_tree().process_frame
+	return false
+
+
+func _stop(men: Array) -> void:
+	for unit: UnitBase in men:
+		unit.command_stop()
+
+
+func _same(some: Array, others: Array) -> bool:
+	return some.size() == others.size() and some.all(func(unit: Variant) -> bool: return unit in others)
