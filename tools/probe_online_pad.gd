@@ -82,6 +82,8 @@ func _pull_back(main: Node, men: Array, town: Node2D) -> void:
 		await create_timer(5.0).timeout
 		return
 	map.camera.position = men[0].global_position
+	# A long march lets go of them.
+	main.hud.deck.card(&"army:all").press(&"hold")
 	await create_timer(0.3).timeout
 	# They were let go on the long way here.
 	main.hud.deck.card(&"army:all").press(&"tap")
