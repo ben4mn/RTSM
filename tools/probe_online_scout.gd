@@ -42,7 +42,6 @@ func _run() -> void:
 	var tree: Node2D = map.get_nearest_resource_node("wood", town.global_position, 0)
 	_tap(map, tree.global_position)
 	await _until(func() -> bool: return villagers.filter(func(worker: Node2D) -> bool: return worker.get_economy_task() == "wood").size() == 6, 8.0, "nobody cuts the tree")
-	print("TREE ", main.hud.deck._said, villagers.map(func(worker: Node2D) -> Array: return [worker.get_economy_task(), worker.current_state, worker.global_position.round(), session.entity_id(worker)]), tree.global_position)
 	# Three soldiers take a shrine.
 	var shrine: Node2D = map.shrines[0]
 	map.fog_of_war.remember_explored(map.world_to_tile(shrine.global_position))
@@ -50,7 +49,6 @@ func _run() -> void:
 	_tap(map, shrine.global_position)
 	var soldiers: Array = main._player_units[0].filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit.damage > 0.0 and not _is_scout(unit) and unit.unit_type != UnitData.UnitType.VILLAGER)
 	var away: Array = soldiers.map(func(unit: Node2D) -> float: return unit.global_position.distance_to(shrine.global_position))
-	print("SHRINE ", main.hud.deck._said, soldiers.size())
 	await _until(func() -> bool: return range(soldiers.size()).all(func(index: int) -> bool: return soldiers[index].global_position.distance_to(shrine.global_position) < away[index] - 60.0), 10.0, "nobody marches to the shrine")
 	_finish("")
 
