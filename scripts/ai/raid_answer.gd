@@ -36,6 +36,7 @@ const MILITIA_MIN_HP_SHARE: float = 0.6
 const MILITIA_QUIT_HP_SHARE: float = 0.35
 ## Soldiers at home hold at the Town Center while the raiders are this much stronger.
 const HOLD_RATIO: float = 1.8
+const BEHIND_RADIUS: float = 260.0
 
 var ai: AIController
 var raid_started: float = -INF
@@ -299,10 +300,14 @@ func _send_to_safe_work(villager: Villager) -> bool:
 
 ## Outnumbered soldiers stand together at the Town Center until there are
 ## enough of them, instead of walking into the raiders one at a time.
+## Soldiers close behind the first ones count too: `threats` are only those who
+## already stand near a building.
 func should_hold(threats: Array, defenders: Array) -> bool:
 	if not enabled() or defenders.is_empty() or ai._town_center_count <= 0:
 		return false
-	return ai._evaluate_units_strength(threats) > HOLD_RATIO * ai._evaluate_units_strength(defenders)
+	var coming: Array = ai._get_visible_enemies().filter(func(enemy: UnitBase) -> bool:
+		return enemy in threats or (enemy.damage > 0.0 and enemy.unit_type != UnitData.UnitType.VILLAGER and threats.any(func(threat: UnitBase) -> bool: return enemy.global_position.distance_to(threat.global_position) <= BEHIND_RADIUS)))
+	return ai._evaluate_units_strength(coming) > HOLD_RATIO * ai._evaluate_units_strength(defenders)
 
 
 func capture() -> Dictionary:

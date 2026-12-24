@@ -340,11 +340,11 @@ func _fill_details(stats: Dictionary) -> void:
 	_stats_header.get_node("Right").visible = not _online_result
 	_stats_header.get_node("Center").text = "YOUR TOTALS" if _online_result else "MATCH TOTALS"
 	_stats_header.get_node("Center").horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if _online_result else HORIZONTAL_ALIGNMENT_CENTER
-	_set_kingdom(true, int(stats.get("player_civilization", -1)))
-	_set_kingdom(false, int(stats.get("opponent_civilization", -1)))
+	_set_kingdom(true, int(stats.get("player_civilization", -1)), "YOU")
+	_set_kingdom(false, int(stats.get("opponent_civilization", -1)), str(stats.get("rival", "AI")).to_upper())
 	score_bar.set_meta("known", not _online_result and stats.has_all(["score", "ai_score"]))
 	player_score_label.text = "" if _online_result else "You: %d" % stats.get("score", 0)
-	ai_score_label.text = "" if _online_result else "AI: %d" % stats.get("ai_score", 0)
+	ai_score_label.text = "" if _online_result else "%s: %d" % [stats.get("rival", "AI"), stats.get("ai_score", 0)]
 	for child in stats_container.get_children():
 		child.free()
 	_add_stat_row("Army Produced", "army_trained", stats)
@@ -387,15 +387,16 @@ func _format_timing(seconds_value: float) -> String:
 	return "%d:%02d" % [total_seconds / 60, total_seconds % 60]
 
 
-func _set_kingdom(home: bool, civilization: int) -> void:
+func _set_kingdom(home: bool, civilization: int, who: String) -> void:
 	var heading: Label = _stats_header.get_node("Left" if home else "Right")
 	var crest: TextureRect = result_label.get_node("PlayerCrest" if home else "RivalCrest")
-	heading.text = "YOU" if home else "AI"
+	heading.text = who
 	crest.visible = not _online_result and CivilizationData.is_valid(civilization)
 	if crest.visible:
 		var kingdom: Dictionary = CivilizationData.DEFINITIONS[civilization]
 		crest.texture = load(kingdom.icon_path)
-		heading.text = ("YOU · %s" if home else "%s · AI") % str(kingdom.name).to_upper()
+		var land: String = str(kingdom.name).to_upper()
+		heading.text = "%s · %s" % ([who, land] if home else [land, who])
 
 
 func _closed_clock_note(stats: Dictionary) -> String:

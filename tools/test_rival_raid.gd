@@ -25,6 +25,7 @@ func run_cases() -> void:
 		ai._raid_answer.watch(villager)
 	ai._last_defense_threat_time = -INF
 	await _check_defence_and_strike()
+	await _check_holds_at_home()
 	await _check_militia()
 	await _check_parked_riders()
 
@@ -70,6 +71,30 @@ func _check_defence_and_strike() -> void:
 	expect(ai._raid_answer.striking and ai._game_time - hit_at <= 60.0, "within a minute it strikes back")
 	expect(ai._attack_wave_units.size() >= 4 and ai._muster.target.distance_to(camp.global_position) < 200.0, "four or more go for the open Camp (%d)" % ai._attack_wave_units.size())
 	expect(not ai._has_launched_field_attack, "the strike does not use up the first real attack")
+	await clear_soldiers()
+
+
+## An army at its edge is met by everybody together, not by one after another.
+func _check_holds_at_home() -> void:
+	ai._raid_answer = ai.RAID_ANSWER.new(ai)
+	var town: Vector2i = map.world_to_tile(home.global_position)
+	var defenders: Array[UnitBase] = rival_units([INF_, INF_, INF_, INF_])
+	var edge: UnitBase = null
+	for distance: int in range(4, 14):
+		var spot: Vector2i = free_tile(town + Vector2i(-distance, distance))
+		if map.tile_to_world(spot).distance_to(home.global_position) > 150.0:
+			edge = spawn_at(INF_, 0, spot)
+			break
+	edge.process_mode = Node.PROCESS_MODE_DISABLED
+	await step(0.3)
+	var near: Array = ai._find_defense_threats()
+	expect(near == [edge] and not ai._raid_answer.should_hold(near, defenders), "one soldier at the edge is attacked")
+	for index: int in 11:
+		var outward: Vector2 = (edge.global_position - home.global_position).normalized() * 200.0
+		var other: UnitBase = spawn_at(INF_, 0, free_tile(map.world_to_tile(edge.global_position + outward), index))
+		other.process_mode = Node.PROCESS_MODE_DISABLED
+	await step(0.3)
+	expect(ai._raid_answer.should_hold([edge], defenders), "with an army behind him the soldiers wait at the Town Center")
 	await clear_soldiers()
 
 

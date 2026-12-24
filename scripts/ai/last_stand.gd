@@ -23,6 +23,8 @@ const NONE_KILLS: int = 5
 const RECOVERED_RATIO: float = 1.5
 const FEW_FIGHTERS: int = 2
 const CHARGE_SECONDS: float = 40.0
+## Three stragglers are no charge. Then the flag goes up at once.
+const CHARGE_SOLDIERS: int = 4
 ## Villagers join the charge when the player's soldiers are this near, and
 ## this many stay at work: the war may go on.
 const VILLAGER_CHARGE_RADIUS: float = 700.0
@@ -122,12 +124,13 @@ func _player_in_danger() -> bool:
 func _charge() -> bool:
 	var goal: Vector2 = _charge_goal()
 	charging = ai._get_fighting_units()
+	if charging.size() < CHARGE_SOLDIERS:
+		charging.clear()
+		phase = Phase.FLAG
+		return false
 	var hands: Array = ai._get_villagers()
 	hands.sort_custom(func(a: UnitBase, b: UnitBase) -> bool: return a.global_position.distance_squared_to(goal) < b.global_position.distance_squared_to(goal))
 	charging.append_array(hands.slice(0, maxi(0, hands.size() - VILLAGERS_KEPT)).filter(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(goal) <= VILLAGER_CHARGE_RADIUS))
-	if charging.is_empty():
-		phase = Phase.FLAG  # Nobody is left to charge.
-		return false
 	ai._clear_attack_wave()
 	ai._release_objective_units()
 	ai._raid_units.clear()

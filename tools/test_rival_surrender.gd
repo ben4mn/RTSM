@@ -18,6 +18,7 @@ func run_cases() -> void:
 	await _check_not_beaten()
 	await _check_charge_and_flag()
 	await _check_recovery()
+	await _check_stragglers()
 	await _check_easy()
 	await _check_accept()
 
@@ -145,6 +146,18 @@ func _check_recovery() -> void:
 	expect(stand.phase == stand.Phase.FLAG and charges.size() == before, "beaten again, it raises the flag without a second charge")
 
 
+## Three men are no charge, so none is announced.
+func _check_stragglers() -> void:
+	reset()
+	charges.clear()
+	await clear_soldiers()
+	army(12)
+	rival_units([INF_, INF_, INF_])
+	main._stats[0].units_killed = 20
+	wait_out(33.0)
+	expect(stand.phase == stand.Phase.FLAG and charges.is_empty() and stand.charging.is_empty(), "with three soldiers left the flag goes up without a charge")
+
+
 func _check_easy() -> void:
 	reset()
 	charges.clear()
@@ -171,3 +184,4 @@ func _check_accept() -> void:
 	view._accept.pressed.emit()
 	expect(GameManager.current_state == GameManager.GameState.GAME_OVER and GameManager.players[1].is_defeated, "Accept wins the match")
 	expect(main._victory_reason == "The Wolf surrendered", "and says how")
+	expect(main.match_summary_diagnostics.rival == "Wolf", "and the results name the rival")
