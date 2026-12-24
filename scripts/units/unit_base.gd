@@ -292,6 +292,8 @@ const GROUND_MARK_Z: int = -1
 const RING_FADE_SECONDS := 0.5
 const HEALTH_BAR_Z: int = 6
 const HEALTH_BAR_HEIGHT: float = 3.0
+## From this far away only bad wounds have a bar, and it is thicker there.
+const FAR_INVERSE_ZOOM: float = 1.6
 ## At or below this share the health bar is gold, and Save hurt sends him home.
 const RED_HEALTH_SHARE: float = 0.35
 ## Middle to point, in screen units unless the map is very far away.
@@ -764,7 +766,15 @@ func _draw() -> void:
 ## A formation's rings show membership. The space over helmets is for wounds.
 ## Singles and pairs retain full detail.
 func wants_health_bar() -> bool:
-	return current_state != State.DEAD and (is_given_target or (is_selected and not in_selected_formation) or hp < max_hp)
+	if current_state == State.DEAD:
+		return false
+	var wounded: bool = hp <= max_hp * RED_HEALTH_SHARE if marker_inverse_zoom > FAR_INVERSE_ZOOM else hp < max_hp
+	return wounded or is_given_target or (is_selected and not in_selected_formation)
+
+
+## As thick on the screen as from near.
+static func bar_height() -> float:
+	return HEALTH_BAR_HEIGHT * marker_inverse_zoom if marker_inverse_zoom > 1.0 else HEALTH_BAR_HEIGHT
 
 
 func _health_bar_shown() -> bool:
@@ -785,12 +795,12 @@ func is_bar_covered() -> bool:
 ## In the world, where the bar is or would be.
 func bar_rect() -> Rect2:
 	var width: float = float(UNIT_SIZES.get(unit_type, 10.0)) * 2.3
-	return Rect2(get_visual_position() + Vector2(-width * 0.5, _health_bar_y), Vector2(width, HEALTH_BAR_HEIGHT))
+	return Rect2(get_visual_position() + Vector2(-width * 0.5, _health_bar_y + HEALTH_BAR_HEIGHT - bar_height()), Vector2(width, bar_height()))
 
 
 ## The top of the bar, from the figure's feet.
 func bar_top() -> float:
-	return _health_bar_y - 1.0
+	return _health_bar_y + HEALTH_BAR_HEIGHT - bar_height() - 1.0
 
 
 func _refresh_health_bar() -> void:
@@ -819,14 +829,14 @@ func _draw_health_bar() -> void:
 	var hp_ratio: float = hp / max_hp if max_hp > 0 else 0.0
 	# A wound that is no longer fresh dims.
 	var bar_width: float = float(UNIT_SIZES.get(unit_type, 10.0)) * 2.3
-	var bar_height: float = HEALTH_BAR_HEIGHT
-	var bar_y: float = _health_bar_y
+	var height: float = bar_height()
+	var bar_y: float = bar_top() + 1.0
 	var bar_alpha: float = 1.0
 	if not is_selected and not is_given_target and hp_ratio > RED_HEALTH_SHARE:
 		bar_alpha = lerpf(0.75, 1.0, clampf(_health_feedback_remaining / 0.5, 0.0, 1.0))
-	_health_bar.draw_rect(Rect2(-bar_width / 2.0 - 1.0, bar_y - 1.0, bar_width + 2.0, bar_height + 2.0), Color("293235", bar_alpha))
+	_health_bar.draw_rect(Rect2(-bar_width / 2.0 - 1.0, bar_y - 1.0, bar_width + 2.0, height + 2.0), Color("293235", bar_alpha))
 	var hp_color: Color = health_color(player_owner, hp_ratio)
-	_health_bar.draw_rect(Rect2(-bar_width / 2.0, bar_y, bar_width * hp_ratio, bar_height), Color(hp_color, bar_alpha))
+	_health_bar.draw_rect(Rect2(-bar_width / 2.0, bar_y, bar_width * hp_ratio, height), Color(hp_color, bar_alpha))
 
 
 ## In the middle above his head: over the health bar, or in its place. Beside
@@ -840,7 +850,7 @@ func _draw_star() -> void:
 
 
 func _draw_ground_shadow() -> void:
-	UnitGroundMarks.draw_cell(_ground_shadow, UnitGroundMarks.SHADOW_RECT)
+	UnitGroundMarks.draw_cell(_ground_shadow, UnitGroundMarks.SHADOW_RECT if player_owner == 0 else UnitGroundMarks.FOE_SHADOW_RECT)
 	if is_selected or _ring_fades > 0.0:
 		UnitGroundMarks.draw_cell(_ground_shadow, UnitGroundMarks.RING_RECT, 1.0 if is_selected else _ring_fades)
 
@@ -887,8 +897,7 @@ func _setup_ground_marks() -> void:
 ## tell the colors, your men have a small bar under the feet and theirs a chevron.
 func _refresh_owner_marker() -> void:
 	_marks_revision = marks_revision
-	if not hero_name.is_empty():
-		_health_bar.queue_redraw()
+	_refresh_health_bar()
 	if _owner_marker == null:
 		return
 	_owner_marker.visible = shows_side_marks()
@@ -1540,12 +1549,13 @@ func _is_held_up(distance: float, delta: float) -> bool:
 ## `target` can be hit from this near. Two blades fight at arm's length; a bow has
 ## to be reached, or Warriors would beat Archers, and so has a villager. Whoever has
 ## reached one who stands still steps back to arm's length, so that others find room
-## beside him. Null: the longest reach he has.
+## beside him. Null: how
+## far he reaches a man on foot.
 func strike_reach(target: UnitBase = null) -> float:
 	var at_arms_length: bool = not is_ranged and unit_type != UnitData.UnitType.VILLAGER and (target == null or not (target.is_ranged or target.unit_type == UnitData.UnitType.VILLAGER))
 	if not at_arms_length:
 		return attack_range + REACH_MARGIN + (STEP_BACK if not is_ranged and target.get_instance_id() == _reached_id and target.current_state != State.MOVING else 0.0)
-	return attack_range + REACH_MARGIN + COMBAT_ROOM + (HORSE_ROOM if unit_type == UnitData.UnitType.CAVALRY else 0.0) + (HORSE_ROOM if target == null or target.unit_type == UnitData.UnitType.CAVALRY else 0.0)
+	return attack_range + REACH_MARGIN + COMBAT_ROOM + (HORSE_ROOM if unit_type == UnitData.UnitType.CAVALRY else 0.0) + (HORSE_ROOM if target != null and target.unit_type == UnitData.UnitType.CAVALRY else 0.0)
 
 
 func _is_standable(point: Vector2) -> bool:

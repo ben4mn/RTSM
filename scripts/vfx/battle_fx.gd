@@ -25,10 +25,10 @@ const MAX_STUCK: int = 36
 const MAX_RINGS: int = 8
 const MAX_CORPSES: int = 40
 const MAX_RUBBLE: int = 10
-const CORPSE_SECONDS: float = 20.0
+const CORPSE_SECONDS: float = 9.0
 const CORPSE_FADE_SECONDS: float = 3.0
 ## Then a body sinks into the ground: darker and greyer than any living man.
-const CORPSE_SINK_AFTER: float = 2.0
+const CORPSE_SINK_AFTER: float = 1.0
 const CORPSE_SINK_STEPS: int = 4
 const CORPSE_SINK_STEP_SECONDS: float = 0.25
 const RUBBLE_SECONDS: float = 45.0

@@ -233,7 +233,8 @@ func _draw_arrows() -> void:
 # --- Health bars ---
 
 ## Of bars that would cover each other the one stays that says most: the target
-## the player gave, then one that is there already, then the worst wound.
+## the player gave, then a man of yours to be saved, then one that is there
+## already, then the worst wound.
 func _clear_bars(view: Rect2) -> void:
 	var hurt: Array[Array] = []
 	for roster: Array in main._player_units:
@@ -246,6 +247,8 @@ func _clear_bars(view: Rect2) -> void:
 			var rank: float = entry.hp / maxf(1.0, entry.max_hp) + (0.0 if entry.is_bar_covered() else -0.25)
 			if entry.is_given_target or entry.is_selected and not entry.in_selected_formation:
 				rank -= 10.0
+			elif entry.player_owner == 0 and entry.hp <= entry.max_hp * UnitBase.RED_HEALTH_SHARE:
+				rank -= 5.0
 			hurt.append([rank, entry])
 	hurt.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	var taken: Array[Rect2] = []
