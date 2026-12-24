@@ -16,7 +16,6 @@ func _ready() -> void:
 
 func _run() -> void:
 	AudioManager.set_all_enabled(false)
-	ScoutRides.enabled = false
 	SkirmishData.town_only = false
 	var seeds: Array = SEEDS
 	if OS.get_environment("FIRST_VISIT_SEEDS") != "":

@@ -56,7 +56,6 @@ func _run() -> void:
 	GameManager.selected_map_seed = int(options["seed"])
 	GameManager.selected_map_archetype = MapData.normalize_archetype(int(options["map"]))
 	# The second AIController arrives a few frames after the match has started.
-	ScoutRides.enabled = int(options["passive0"]) == 1
 	match_scene = load("res://scenes/main/main.tscn").instantiate()
 	add_child(match_scene)
 	for frame: int in range(900):

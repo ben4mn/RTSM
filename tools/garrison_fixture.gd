@@ -12,8 +12,6 @@ var tc: BuildingBase = null
 ## Set these in `_init()`: match seconds per real second, and 5000 of everything.
 var speed: float = 4.0
 var rich: bool = true
-## Scouts stand where a test puts them, unless it asks for their rides.
-var scouts_ride: bool = false
 
 
 func _ready() -> void:
@@ -39,7 +37,6 @@ func run_cases() -> void:
 
 
 func boot() -> bool:
-	ScoutRides.enabled = scouts_ride
 	main = (load("res://scenes/main/main.tscn") as PackedScene).instantiate()
 	add_child(main)
 	for _frame: int in 1200:

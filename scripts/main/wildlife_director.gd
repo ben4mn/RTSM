@@ -12,6 +12,8 @@ extends Node
 const NODE_NAME: String = "WildlifeDirector"
 const GROUP: String = "wildlife_director"
 const THINK_SECONDS: float = 0.25
+## Sheep found within this time are told in one sentence.
+const FOUND_SECONDS: float = 0.6
 const ACTION_WALK_HOME: String = "wildlife:walk_home"
 const TEAM_COLORS: Array[Color] = [Color("88b7ad"), Color("d69477")]
 const HERD_OFFSETS: Array[Vector2] = [Vector2.ZERO, Vector2(26, 9), Vector2(-26, 9), Vector2(0, 19), Vector2(27, -10), Vector2(-27, -10), Vector2(52, 0), Vector2(-52, 0)]
@@ -31,6 +33,9 @@ var _clock: float = 0.0
 var _home_retry: Dictionary = {}
 var _boar_warned_at: Dictionary = {}
 var _last_claim_toast: float = -100.0
+## Found a moment ago and on the way home: told together.
+var _found: Array[WildlifeNode] = []
+var _found_at: float = 0.0
 
 
 # --- Setup ----------------------------------------------------------------------
@@ -186,6 +191,8 @@ func set_walk_home(player_id: int, enabled: bool) -> void:
 
 func _process(delta: float) -> void:
 	_clock += delta
+	if not _found.is_empty() and _clock - _found_at >= FOUND_SECONDS:
+		_tell_found()
 	if NetworkSession.is_client():
 		return
 	_think -= delta
@@ -287,6 +294,9 @@ func _think_sheep(sheep: WildlifeNode, town_centers: Array) -> void:
 	if sheep.manual_stay:
 		return
 	var centers: Array = town_centers[sheep.owner_id]
+	var goes_alone: bool = _goes_home_alone(sheep.owner_id) and not centers.is_empty()
+	if sheep.is_following() and goes_alone:
+		sheep.stop_following()
 	if sheep.is_following():
 		_think_follow(sheep, centers)
 		return
@@ -299,10 +309,16 @@ func _think_sheep(sheep: WildlifeNode, town_centers: Array) -> void:
 	# Owned but loose (its leader fell, went inside or left it behind).
 	if sheep.has_goal:
 		return
-	if home_assist and _within_delivery(sheep.global_position, centers):
+	if goes_alone or home_assist and _within_delivery(sheep.global_position, centers):
 		_send_home(sheep, centers)
 	elif leaders[sheep.owner_id] != null:
 		_start_follow(sheep, leaders[sheep.owner_id] as UnitBase)
+
+
+## What a person's side finds walks home from anywhere. The computer leads its
+## sheep.
+func _goes_home_alone(player_id: int) -> bool:
+	return walk_home[player_id] and is_instance_valid(main) and TouchEconomy.of(main) != null and player_id in TouchEconomy.of(main)._human_seats()
 
 
 ## Steer one follower: trail the leader, hand over at a Town Center, or let go.
@@ -334,14 +350,6 @@ func _start_follow(sheep: WildlifeNode, leader: UnitBase) -> void:
 		return
 	sheep._stop()
 	sheep.start_following(leader, count_followers(leader))
-
-
-## The sheep that trail `leader` stay where they are now.
-func leave_followers(leader: UnitBase) -> void:
-	for node: WildlifeNode in get_nodes(WildlifeData.SHEEP):
-		if node.get_leader() == leader:
-			node.stop_following()
-			node.manual_stay = true
 
 
 ## Sheep currently trailing `leader` (authority).
@@ -592,6 +600,12 @@ func _present_claim(sheep: WildlifeNode, previous_owner: int, new_owner: int) ->
 	var hud: Node = _local_hud()
 	if hud == null or (new_owner != 0 and previous_owner != 0):
 		return
+	if new_owner == 0 and walk_home[0] and not _town_center_tiles()[0].is_empty():
+		if _found.is_empty():
+			_found_at = _clock
+		_found.append(sheep)
+		VFX.gather_indicator(get_tree(), sheep.global_position)
+		return
 	if _clock - _last_claim_toast < 1.5:
 		return
 	_last_claim_toast = _clock
@@ -610,6 +624,12 @@ func _present_claim(sheep: WildlifeNode, previous_owner: int, new_owner: int) ->
 		VFX.gather_indicator(get_tree(), sheep.global_position)
 	else:
 		hud.call("show_notification", "A rival scout stole your sheep", KingdomTheme.RUST, 4.0, jump)
+
+
+func _tell_found() -> void:
+	var count: int = _found.size()
+	_found.clear()
+	_local_hud().call("show_notification", "1 sheep walks home." if count == 1 else "%d sheep walk home." % count)
 
 
 func _on_enraged(boar: WildlifeNode, target: Node2D) -> void:
@@ -668,7 +688,7 @@ static func _context_actions(building: BuildingBase, player_id: int) -> Array:
 		"progress": -1.0,
 		"disabled_reason": "",
 		"desc": "Home: On" if enabled else "Home: Off",
-		"details": "Sheep you find follow your Scout (or whoever found them); within %d tiles of a Town Center they walk over and graze there by themselves. Turn it off to keep them following until you herd them by hand: select a sheep, then tap the ground." % WildlifeData.FOLLOW_DELIVER_RADIUS_TILES,
+		"details": "Sheep you find walk to your Town Center by themselves and graze there. Turn it off and they follow who found them until you herd them by hand: select a sheep, then tap the ground.",
 	}]
 
 
