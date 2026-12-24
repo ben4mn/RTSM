@@ -78,6 +78,7 @@ var _camp_anchor_asked: Array = []
 var _camp_anchor := Vector2i(-1, -1)
 var _war := preload("res://scripts/ai/war_mind.gd").new(self)
 var _thinking := preload("res://scripts/ai/thinking.gd").new(self)
+var _gentle := preload("res://scripts/ai/gentle.gd").new(self)
 var _attack_wave_target_position: Vector2 = Vector2(-1, -1)
 var _attack_wave_target_ref: WeakRef = null
 var _attack_wave_best_distance: float = INF
@@ -191,14 +192,14 @@ const DECISION_INTERVALS: Dictionary = {
 ## from Feudal, and Castle adds CASTLE_VILLAGER_BONUS (never above
 ## MAX_VILLAGER_SHARE of the population limit).
 ## Feel pass: sized for the 80-body default with stronger workers (Medium
-## about 24 villagers and 50+ soldiers in Castle). Easy stays visibly smaller.
+## about 24 villagers and 50+ soldiers in Castle). Easy stays smaller.
 const VILLAGER_TARGETS: Dictionary = {
-	Difficulty.EASY: 10,
+	Difficulty.EASY: 14,
 	Difficulty.MEDIUM: 14,
 	Difficulty.HARD: 15,
 }
 const MATURE_VILLAGER_TARGETS: Dictionary = {
-	Difficulty.EASY: 14,
+	Difficulty.EASY: 18,
 	Difficulty.MEDIUM: 20,
 	Difficulty.HARD: 22,
 }
@@ -587,6 +588,7 @@ func _on_unit_died(unit: UnitBase) -> void:
 		var site := _get_sacred_site()
 		if site != null and int(site.get("owning_player")) == enemy_id:
 			_easy_regroup_until = _game_time + EASY_SITE_REGROUP_SECONDS
+	_gentle.note_loss(unit)
 	_my_units.erase(unit)
 	_attack_wave_units.erase(unit)
 	_objective_units.erase(unit)
@@ -2095,7 +2097,7 @@ func _get_target_villager_count() -> int:
 		base_target += int(_plan.value("villagers_castle", CASTLE_VILLAGER_BONUS.get(difficulty, 0)))
 	var limit: int = GameManager.get_player_population_limit(player_id)
 	base_target = mini(base_target, maxi(10, int(float(limit) * MAX_VILLAGER_SHARE)))
-	if _growth.active():
+	if _growth.active() or _gentle.active():
 		return base_target
 	if _is_under_pressure:
 		base_target = maxi(5, base_target - 2)
@@ -2113,6 +2115,8 @@ func _get_target_villager_count() -> int:
 
 func _get_target_resource_ratio() -> Dictionary:
 	var age: int = GameManager.get_player_age(player_id)
+	if _gentle.wants_wood():
+		return {"food": 0.38, "wood": 0.47, "gold": 0.15}
 	if _is_under_pressure and not _growth.active():
 		return {"food": 0.50, "wood": 0.28, "gold": 0.22}
 	if _saving_for_age_up and age == 1:
@@ -3682,7 +3686,7 @@ func _check_attack_or_defend() -> void:
 	# map objectives and offense. This prevents armies from marching away while
 	# production, population, or drop-off infrastructure is being dismantled.
 	var defense_threats: Array = _find_defense_threats()
-	if _last_stand.tick() or _raid_answer.try_strike(defense_threats):
+	if _last_stand.tick() or _raid_answer.try_strike(defense_threats) or _gentle.tick(defense_threats):
 		return
 	# Round 2 E2: a raid that the soldiers already at home can answer does not
 	# recall a field army (a lone rider used to pull 30 soldiers back home).
@@ -3832,7 +3836,7 @@ func _check_attack_or_defend() -> void:
 		if not _has_launched_field_attack and _game_time < force_attack_time and not far_ahead:
 			_last_strategy_decision = "opening_staging"
 			return
-		if difficulty == Difficulty.EASY and _game_time - _last_field_attack_time < EASY_WAVE_REST_SECONDS + 60.0:
+		if _gentle.visits_player() or difficulty == Difficulty.EASY and _game_time - _last_field_attack_time < EASY_WAVE_REST_SECONDS + 60.0:
 			_last_strategy_decision = "learning_rest"
 			return  # E2: long, visible gaps between Easy's waves.
 		if difficulty == Difficulty.EASY and army_size >= _get_easy_wave_size():
@@ -3910,7 +3914,7 @@ func _count_easy_objective_fighters() -> int:
 
 func _recall_easy_unassigned_units(assigned: Array) -> void:
 	for unit: UnitBase in _get_fighting_units():
-		if unit in assigned or (_uses_easy_site_squads() and _healing_ids.has(unit.get_instance_id())):
+		if unit in assigned or _gentle.leads(unit) or (_uses_easy_site_squads() and _healing_ids.has(unit.get_instance_id())):
 			continue
 		# Local in-range self-defense is allowed; a held reserve cannot pursue
 		# a distant sighting and become an untracked extra pressure squad.
@@ -4224,7 +4228,7 @@ func _has_recent_defense_threat() -> bool:
 
 func _rally_defense(threats: Array = [], defenders: Variant = null) -> void:
 	## `defenders` (Round 2 E2): only these soldiers answer; null = every fighter.
-	var military: Array = _get_fighting_units() if defenders == null else (defenders as Array)
+	var military: Array = _get_fighting_units().filter(func(unit: UnitBase) -> bool: return not _gentle.leads(unit)) if defenders == null else (defenders as Array)
 	if _uses_easy_learning_policy() or _uses_easy_site_squads():
 		for unit: UnitBase in military:
 			unit.stance = UnitBase.Stance.AGGRESSIVE

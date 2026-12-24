@@ -31,6 +31,8 @@ var raids: Array[int] = [0, 0]
 ## [second, player, shrine] of each payment, [second, player, to the Sacred Site] of each last charge.
 var shrine_wood: Array = []
 var charges: Array = []
+## [second, what, men, soldiers of the player in his town] whenever the gentle rival changes his mind.
+var breaths: Array = []
 
 
 func _ready() -> void:
@@ -132,6 +134,7 @@ func _run() -> void:
 			_press(int(str(presses.pop_front()).get_slice(":", 1)))
 		if flag_at < 0.0 and match_scene.ai_controller._last_stand.is_offered():
 			flag_at = GameManager.game_time
+		_note_gentle(match_scene.ai_controller)
 		if GameManager.game_time >= next_float:
 			next_float += FLOAT_SAMPLE_SECONDS
 			_sample_float()
@@ -165,7 +168,7 @@ func _run() -> void:
 		"first_combat_time": final.first_combat_time, "first_building_lost_time": final.first_building_lost_time,
 		"players": players, "timeline": timeline, "growth": growth, "sacred_events": sacred_events, "sacred_final": final.get("sacred_site", {}),
 		"events": hooks.events, "research": research, "waves": tracker.rows(), "shrine_arrivals": tracker.shrine_arrivals,
-		"plans": [int(options["plan0"]), int(options["plan1"])], "passive0": passive, "shrine_wood": shrine_wood, "last_charges": charges, "thinking": bot._thinking.costs, "white_flag_time": snappedf(flag_at, 0.1),
+		"plans": [int(options["plan0"]), int(options["plan1"])], "passive0": passive, "shrine_wood": shrine_wood, "last_charges": charges, "breaths": breaths, "thinking": bot._thinking.costs, "white_flag_time": snappedf(flag_at, 0.1),
 	}
 	var file: FileAccess = FileAccess.open(str(options["output"]), FileAccess.WRITE)
 	if file != null:
@@ -182,6 +185,14 @@ func _press(count: int) -> void:
 	var ids: Array = hooks._cmd_spawn([], {"unit": "infantry", "count": count, "player": 0, "near": [town.x, town.y + 20]}).get("ids", [])
 	for id: int in ids:
 		(instance_from_id(id) as UnitBase).command_attack_move(match_scene.game_map.tile_to_world(town))
+
+
+func _note_gentle(rival: AIController) -> void:
+	var gentle: RefCounted = rival._gentle
+	var now: String = "sally" if not gentle.sally.is_empty() else "gather" if gentle.is_gathering() else ""
+	now += "+visit" if gentle.visiting else ""
+	if now != str(breaths[-1][1] if not breaths.is_empty() else ""):
+		breaths.append([snappedf(GameManager.game_time, 0.1), now, rival._get_fighting_units().size(), rival._raid_units.size(), gentle.sally.size(), gentle._foes_in_town().size()])
 
 
 func _note_research(player_id: int, _building: Node2D, research_id: String, _duration: float) -> void:
