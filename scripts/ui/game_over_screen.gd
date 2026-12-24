@@ -17,6 +17,7 @@ const FRONT_HEIGHT := 296.0
 ## Over the picture the card is a narrow one at the left edge, under the sky.
 const SIDE_WIDTH := 344.0
 const SLIDE := 36.0
+const FACT_SIZE := 19
 const HARDEST := 2
 const DIFFICULTY_NAMES: Array[String] = ["Easy", "Medium", "Hard"]
 signal restart_requested()
@@ -172,6 +173,7 @@ func _fit_panel_to_size(viewport_size: Vector2, safe_area: Rect2 = Rect2(), web_
 	if _place_title(picture != null and not _details_open):
 		_fit_beside_picture(safe_bounds, viewport_size)
 		return
+	_size_facts(FACT_SIZE)
 	var width: float = minf(CARD_WIDTH, safe_bounds.size.x - 16.0)
 	var height: float = safe_bounds.size.y - 16.0
 	var panel_center: Vector2 = safe_bounds.get_center()
@@ -236,9 +238,15 @@ func _fit_beside_picture(safe: Rect2, viewport_size: Vector2) -> void:
 	var margin: MarginContainer = panel.get_node("Margin")
 	for side: String in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
 		margin.add_theme_constant_override(side, 0)
-	margin.get_node("VBox").add_theme_constant_override("separation", 5 if tight else 10)
+	margin.get_node("VBox").add_theme_constant_override("separation", 4 if tight else 10)
 	result_label.add_theme_font_size_override("font_size", 40 if tight else 44)
 	story_label.add_theme_font_size_override("font_size", 16 if tight else 18)
+	# A long name must not push the card wider, over the edge of the screen.
+	var room: float = width - style.content_margin_left - style.content_margin_right
+	for size: int in [FACT_SIZE, 17, 15]:
+		_size_facts(size)
+		if facts.get_combined_minimum_size().x <= room:
+			break
 	result_label.position = corner
 	result_label.size = Vector2(width, 0.0)
 	panel.custom_minimum_size = Vector2(width, 0.0)
@@ -248,6 +256,11 @@ func _fit_beside_picture(safe: Rect2, viewport_size: Vector2) -> void:
 	panel.offset_top = corner.y + result_label.get_combined_minimum_size().y + (2.0 if tight else 8.0) - viewport_size.y * 0.5
 	panel.offset_bottom = panel.offset_top
 	result_label.show()
+
+
+func _size_facts(size: int) -> void:
+	for column: Node in facts.get_children():
+		(column.get_child(0) as Label).add_theme_font_size_override("font_size", size)
 
 
 ## Takes the word out of the card, or puts it back on top. The buttons follow:
@@ -382,7 +395,7 @@ func _add_fact(value: String, note: String, bright: bool = false) -> void:
 	column.add_theme_constant_override("separation", -2)
 	var number := Label.new()
 	number.text = value
-	KingdomTheme.apply_heading(number, 19)
+	KingdomTheme.apply_heading(number, FACT_SIZE)
 	var caption := Label.new()
 	caption.text = note
 	KingdomTheme.apply_note(caption, 13)
