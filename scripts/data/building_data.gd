@@ -150,7 +150,7 @@ const BUILDINGS: Dictionary = {
 		"pop_provided": 0,
 		"footprint": Vector2i(2, 2),
 		"can_train": [],
-		"age_required": 1,
+		"age_required": 2,
 		"drop_off": [],
 		"color": Color(0.45, 0.35, 0.35),
 		"has_research": true,

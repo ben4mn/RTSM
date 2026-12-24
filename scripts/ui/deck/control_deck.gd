@@ -19,6 +19,15 @@ const MINIMAP_AREA := &"minimap"
 const SAY_IN_LESSON := 1.6
 const LESSON_AREA := &"start"
 
+## A bar that something else opened stays through a tap on its own button this
+## long: he wanted it open too.
+const OPENED_MSEC := 1500
+## A place that has just vanished still takes the touch that was meant for it.
+const LEAVE_MSEC := 500
+## Panels whose cards come and go by themselves, or go when they are pressed.
+const FLEETING: Array[StringName] = [&"notices", &"offer", LESSON_AREA, &"undo", &"sacred"]
+const LOOK := &"pad:look"
+
 var undo := UndoStack.new()
 ## The open bar, or &"".
 var bar_name: StringName = &""
@@ -37,6 +46,10 @@ var _highlighted: StringName = &""
 var _quiet: bool = false
 var _undo_card: DeckCard
 var _undo_shown: Dictionary = {}
+var _hold: BarHold
+## When something other than its button opened the bar.
+var _opened_at: int = -OPENED_MSEC
+var _left := LeftPlaces.new()
 
 
 func _init() -> void:
@@ -46,6 +59,9 @@ func _init() -> void:
 
 
 func _ready() -> void:
+	_hold = BarHold.new(self)
+	# Below every panel: a card that is there comes first.
+	add_child(_left)
 	# Every panel is created here, once. The bars open from the card named last.
 	add_panel(&"strip", TownStrip.new())
 	add_panel(MINIMAP_AREA, FieldMinimap.new())
@@ -65,6 +81,10 @@ func _ready() -> void:
 	_undo_card = undo_panel.add_card(&"undo:last", {"caption": "Undo", "layout": DeckCard.Layout.WIDE,
 		"icon": CommandIcons.get_icon("undo")})
 	undo_panel.hide()
+	for area: StringName in FLEETING:
+		for one: DeckCard in _panels[area].cards.values():
+			one.left_place.connect(_left.keep)
+	card(LOOK).left_place.connect(_left.keep)
 	undo.changed.connect(_show_undo)
 	register_handler(&"undo", func(_id: StringName, _args: Dictionary) -> void:
 		var undone: String = undo.pop()
@@ -84,6 +104,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_hold.tick()
 	if get_tree().paused:
 		return
 	var seconds: float = delta / maxf(0.01, Engine.time_scale)
@@ -108,6 +129,7 @@ func add_bar(bar: StringName, panel: DeckBar, opener: StringName = &"") -> void:
 	_bars[bar] = panel
 	if opener != &"":
 		_openers[bar] = opener
+		card(opener).leads = true
 	_adopt(bar, panel)
 	panel.hide()
 
@@ -133,37 +155,74 @@ func card(id: StringName) -> DeckCard:
 # --- Bars ---
 
 func open_bar(bar: StringName) -> void:
+	if bar != bar_name:
+		_open(bar, OPEN_GUARD_MSEC)
+		_opened_at = Time.get_ticks_msec()
+
+
+## Its own button opened it: a card counts at once when the button is held,
+## because the other thumb was waiting for it.
+func open_by_button(bar: StringName, held: bool) -> void:
+	_open(bar, 0 if held else OPEN_GUARD_MSEC)
+	_opened_at = -OPENED_MSEC
+
+
+## False when something else opened the bar a moment ago: a tap on its button
+## then meant to open it. The next one closes.
+func closes_by_button() -> bool:
+	var own: bool = Time.get_ticks_msec() - _opened_at >= OPENED_MSEC
+	_opened_at = -OPENED_MSEC
+	return own
+
+
+func _open(bar: StringName, deaf_msec: int) -> void:
 	assert(_bars.has(bar), "No bar named %s" % bar)
-	if bar == bar_name:
-		return
 	if bar_name != &"":
 		_put_away(bar_name)
 	bar_name = bar
 	_bars[bar].refresh(snapshot)
-	_bars[bar].ignore_presses(OPEN_GUARD_MSEC)
+	_bars[bar].ignore_presses(deaf_msec)
 	_bars[bar].show()
 	_after_bar_change()
 
 
-func close_bar() -> void:
+## With `keeps_line` what the last card answered stays to be read.
+func close_bar(keeps_line: bool = false) -> void:
 	if bar_name != &"":
+		var said: String = _said
+		var left: float = _said_left
 		_put_away(bar_name)
 		bar_name = &""
 		_after_bar_change()
+		if keeps_line and left > 0.0:
+			say(said, left)
 
 
 func toggle_bar(bar: StringName) -> void:
-	if bar == bar_name:
-		close_bar()
-	else:
-		open_bar(bar)
+	if bar != bar_name:
+		open_by_button(bar, false)
+	elif closes_by_button():
+		close_by_hand()
+
+
+## X or its button. After the third time right after a purchase the line tells
+## how to do without.
+func close_by_hand() -> void:
+	var closed: StringName = bar_name
+	close_bar()
+	_hold.note_closed(closed)
 
 
 ## Closes the open bar. False when there was none.
 func back() -> bool:
 	var open: bool = bar_name != &""
-	close_bar()
+	if open:
+		close_by_hand()
 	return open
+
+
+func opener_of(bar: StringName) -> StringName:
+	return _openers.get(bar, &"")
 
 
 # --- What is shown ---
@@ -178,9 +237,17 @@ func refresh(numbers: Dictionary) -> void:
 		each.refresh(snapshot)
 	if bar_name != &"":
 		_bars[bar_name].refresh(snapshot)
+	_mark_kept()
 	_light_opener()
 	SpokenCard.tell_reader(_all())
 	_show_line()
+
+
+func _mark_kept() -> void:
+	var kept: StringName = snapshot.get("kept", &"")
+	if bar_name != &"":
+		for id: StringName in _bars[bar_name].cards:
+			_bars[bar_name].cards[id].kept = kept != &"" and _bars[bar_name].order_of(id) == kept
 
 
 func apply_layout(safe: Rect2) -> void:
@@ -191,6 +258,7 @@ func apply_layout(safe: Rect2) -> void:
 		each.layout(geometry)
 	(_panels[&"undo"] as DeckPanel).place(geometry["undo"])
 	_undo_card.place(geometry["undo"])
+	_left.clear()
 	_show_line()
 
 
@@ -249,7 +317,7 @@ func cancel_presses() -> void:
 
 ## True where the deck takes the touch, so the map must not.
 func owns_point(point: Vector2) -> bool:
-	return get_occlusion_rects().any(func(rect: Rect2) -> bool: return rect.has_point(point))
+	return (get_occlusion_rects() + _left.rects()).any(func(rect: Rect2) -> bool: return rect.has_point(point))
 
 
 ## Everything the deck covers now, in viewport units.
@@ -273,7 +341,7 @@ func describe() -> Array:
 				"state": {"look": DeckCard.Look.keys()[one.look].to_lower(), "caption": one.caption, "note": one.note,
 					"badge": one.badge, "star": one.star, "progress": one.progress, "held": one.is_held(),
 					"inert": one.inert, "pointed": one.pointed, "cost": one.cost, "missing": one.missing.keys(),
-					"need": one.need, "plus": one.plus, "dot": one.dot, "fresh": one.fresh, "short": one.short, "falling": one.falling, "ring": one.ring, "crew": one.crew}})
+					"kept": one.kept, "wanted": one.wanted, "need": one.need, "plus": one.plus, "dot": one.dot, "fresh": one.fresh, "short": one.short, "falling": one.falling, "ring": one.ring, "crew": one.crew}})
 	return rows
 
 
@@ -311,7 +379,11 @@ func _route(id: StringName, args: Dictionary) -> void:
 		if _openers[bar] == id:
 			if args["kind"] == &"tap":
 				toggle_bar(bar)
+			else:
+				_hold.follow(bar, args)
 			return
+	if bar_name != &"" and _bars[bar_name].cards.has(id):
+		_hold.note_use(id, args["kind"])
 	var area := StringName(String(id).get_slice(":", 0))
 	if _handlers.has(area):
 		_handlers[area].call(id, args)

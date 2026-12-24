@@ -11,9 +11,18 @@ const TYPES: Dictionary[StringName, Array] = {
 }
 const FADE_SECONDS := 0.12
 const APPEAR_GUARD_MSEC := 100
+## Farther than any notch or home bar.
+const BEYOND := 120.0
 
 var _up: bool = false
 var _fade: Tween
+
+
+## A thumb that slips off a button inside its pad, or down over the edge of the
+## screen, must not send anybody to that spot.
+static func out_to_the_edge(pad: Rect2, side: float) -> Rect2:
+	var rect: Rect2 = pad.grow(TOUCH_MARGIN)
+	return rect.expand(rect.end + Vector2(0, BEYOND)).expand(rect.get_center() + Vector2(side * (rect.size.x * 0.5 + BEYOND), 0))
 
 
 func build() -> void:
@@ -22,7 +31,7 @@ func build() -> void:
 	for id: StringName in TYPES:
 		add_card(id, {"caption": TYPES[id][2], "layout": DeckCard.Layout.PAD, "on_down": true, "draggable": true,
 			"visible": false,
-			"accessibility_name": "Pick " + TYPES[id][2], "tooltip_text": "Pick them. Drag them to a place"})
+			"accessibility_name": "Pick " + TYPES[id][2], "tooltip_text": "Pick them. Drag them to a place. Pull down: they run home"}).pull = PullRules.new()
 	hide()
 
 
@@ -31,7 +40,7 @@ func layout(geo: Dictionary) -> void:
 	cards[&"army:hurt"].place(geo["squad_hurt"])
 	for id: StringName in TYPES:
 		cards[id].place(geo[TYPES[id][0]])
-		cards[id].drag_from = (geo["squad"] as Rect2).grow(TOUCH_MARGIN)
+		cards[id].drag_from = out_to_the_edge(geo["squad"], -1.0)
 
 
 func refresh(snapshot: Dictionary) -> void:
@@ -71,7 +80,7 @@ func _refresh_type(card: DeckCard, numbers: Dictionary, type: int) -> void:
 		card.icon = _picture(type)
 		card.show()
 	var in_hand: bool = numbers["picked"] > 0
-	card.badge = str(numbers["picked"] if in_hand else numbers["would"])
+	card.badge = str(numbers["would"])
 	card.look = DeckCard.Look.PICKED if in_hand else DeckCard.Look.UNPICKED
 	# Dead or gone: the tile stays, so nothing moves under the thumb.
 	card.inert = numbers["have"] == 0

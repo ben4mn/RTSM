@@ -18,8 +18,13 @@ const PENDING_MSEC := 4000
 const CAMP_PLAN_MSEC := 1000
 ## For the lesson about Camps, which may wait for many matches.
 const CAMP_LESSON_MSEC := 5000
-## Another tap on the same card this soon after the last means the same one.
+## Another tap on the same card this soon after the last means the same one,
+## but for the buildings one wants many of.
 const AGAIN_MSEC := 800
+const ONE_A_TAP: Array[int] = [B.HOUSE, B.FARM]
+## The card for wood has a gold edge below so much wood with more than so much gold.
+const LOW_WOOD := 60
+const SPARE_GOLD := 400
 ## The places of the other cards stay deaf this long once a card is lit.
 const LIT_GUARD_MSEC := 600
 ## Online there is no Undo for bought wood: the card pauses between two loads.
@@ -76,7 +81,11 @@ func ready() -> void:
 func handle(id: StringName, args: Dictionary) -> void:
 	var kind: StringName = args["kind"]
 	if kind == &"tap":
-		_tap(id)
+		# A Camp that was paid for later never waits for a place on the map.
+		if args.get("kept", false) and id == &"build:camp" and sites.camp_plan().is_empty():
+			build_near_home(B.RESOURCE_CAMP)
+		else:
+			_tap(id)
 	elif kind == &"drag_start":
 		_begin_drag(id)
 		_move_drag(id, args)
@@ -133,11 +142,14 @@ func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming:
 			state["look"] = DeckCard.Look.GREY
 		elif type == B.RESOURCE_CAMP and _plan_is_news() and _plan["glows"] and (state["missing"] as Dictionary).is_empty():
 			state["look"] = DeckCard.Look.GOLD
+	if type == B.HOUSE and _are_homes_full():
+		state.merge({"look": DeckCard.Look.GREY, "note": "Full", "missing": {}}, true)
 	return state
 
 
 func _wood_state(snapshot: Dictionary) -> Dictionary:
 	return {"visible": int(snapshot["age"]) >= BUY_WOOD_AGE, "fresh": _news.is_new(BuildBar.WOOD),
+		"wanted": int(snapshot["resources"]["wood"]) < LOW_WOOD and int(snapshot["resources"]["gold"]) > SPARE_GOLD,
 		"missing": ResourceManager.get_missing_resources(0, {"gold": ResourceManager.TIMBER_GOLD_COST})}
 
 
@@ -194,8 +206,8 @@ static func _crew_name(plan: Dictionary) -> String:
 func _refusal(type: int) -> String:
 	if _age_needed(type) > GameManager.get_player_age(0):
 		return "%s needs %s" % [DeckWords.building(type), DeckWords.AGES[_age_needed(type)]]
-	if type == B.HOUSE and int(GameManager.players[0]["population_cap"]) >= GameManager.get_player_population_limit(0):
-		return "You have all the homes there can be"
+	if type == B.HOUSE and _are_homes_full():
+		return "%d is the most" % GameManager.get_player_population_limit(0)
 	var lack: Dictionary = ResourceManager.get_missing_resources(0, BuildingData.get_building_cost(type, 0))
 	if not lack.is_empty():
 		return "%s needs %s" % [DeckWords.building(type), DeckWords.more(lack)]
@@ -204,11 +216,29 @@ func _refusal(type: int) -> String:
 	return ""
 
 
-## Says it, and turns the stocks that are too low red.
-func _refuse(type: int) -> bool:
+## With what is on its way.
+func _are_homes_full() -> bool:
+	var places: int = int(GameManager.players[0]["population_cap"])
+	var coming: Dictionary[int, int] = _count_coming()
+	for type: int in coming:
+		places += coming[type] * int(BuildingData.get_building_stats(type).get("pop_provided", 0))
+	return places >= GameManager.get_player_population_limit(0)
+
+
+## Says it, and turns the stocks that are too low red. With `keeps` a tap that
+## lacks nothing but money is remembered.
+func _refuse(type: int, keeps: bool = false) -> bool:
 	var refusal: String = _refusal(type)
 	if refusal.is_empty():
 		return false
+	var cost: Dictionary = BuildingData.get_building_cost(type, 0)
+	var lack: Dictionary = ResourceManager.get_missing_resources(0, cost)
+	if not lack.is_empty() and refusal == "%s needs %s" % [DeckWords.building(type), DeckWords.more(lack)]:
+		if keeps and (_has_free_villager() or _next_builder(type) != null):
+			orders.keep_tap(BuildBar.id_of(type), DeckWords.building(type), cost)
+		else:
+			orders.say_missing(DeckWords.building(type), lack, cost)
+		return true
 	if _age_needed(type) <= GameManager.get_player_age(0):
 		(orders.handlers[&"town"] as TownOrders).show_missing(ResourceManager.get_missing_resources(0, BuildingData.get_building_cost(type, 0)))
 	deck.say(refusal)
@@ -225,10 +255,10 @@ func _tap(id: StringName) -> void:
 	if id == _lit:
 		_put_down()
 	elif type not in BY_HAND and type != B.RESOURCE_CAMP:
-		build_near_home(type)
+		build_near_home(type, true)
 	elif type == B.RESOURCE_CAMP and _is_again(type):
 		_say_on_its_way(type)
-	elif _refuse(type):
+	elif _refuse(type, type == B.RESOURCE_CAMP and not str(sites.camp_plan().get("kind", "")).is_empty()):
 		pass
 	elif type in BY_HAND:
 		_light(id)
@@ -238,11 +268,11 @@ func _tap(id: StringName) -> void:
 
 ## One tap on House, Farm, Smithy or a military building. Homes and the card of
 ## a missing building on Train call it too. False when the line says why not.
-func build_near_home(type: int) -> bool:
+func build_near_home(type: int, keeps: bool = false) -> bool:
 	if _is_again(type):
 		_say_on_its_way(type)
 		return false
-	if _refuse(type):
+	if _refuse(type, keeps):
 		return false
 	var tile: Vector2i = sites.near_home(type, _pending_places())
 	if tile == BuildSites.NONE:
@@ -258,14 +288,15 @@ func build_near_home(type: int) -> bool:
 ## else near home like all others.
 func build_needed(type: int) -> void:
 	if type != B.RESOURCE_CAMP or str(sites.camp_plan().get("kind", "")) not in ["beside", "move"]:
-		build_near_home(type)
-	elif not _refuse(type):
+		build_near_home(type, true)
+	elif not _refuse(type, true):
 		_tap_camp(&"build:camp")
 
 
 ## A burst of taps on one card is one building. Each tap makes it last longer.
+## Every tap on House and Farm is one more.
 func _is_again(type: int) -> bool:
-	if _just_now.get("type", -1) != type or Time.get_ticks_msec() >= int(_just_now["until"]):
+	if type in ONE_A_TAP or _just_now.get("type", -1) != type or Time.get_ticks_msec() >= int(_just_now["until"]):
 		return false
 	var kept: WeakRef = _just_now["site"]
 	if kept != null and (kept.get_ref() == null or kept.get_ref().is_queued_for_deletion() or kept.get_ref().state != BuildingBase.State.CONSTRUCTING):

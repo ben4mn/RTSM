@@ -44,7 +44,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 			_handle_stock(String(id).get_slice(":", 1), args)
 		&"town:homes":
 			if args["kind"] == &"tap":
-				(orders.handlers[&"build"] as BuildOrders).build_near_home(BuildingData.BuildingType.HOUSE)
+				(orders.handlers[&"build"] as BuildOrders).build_near_home(BuildingData.BuildingType.HOUSE, true)
 
 
 ## Turns the stocks in `missing` light red for a second. For every handler
@@ -170,7 +170,7 @@ func _homes(snapshot: Dictionary) -> Dictionary:
 		if is_instance_valid(entry) and entry.state == BuildingBase.State.CONSTRUCTING and _places_in(entry) > 0:
 			coming += _places_in(entry)
 			progress = maxf(progress, entry.build_progress)
-	var full: bool = snapshot["population_cap"] >= snapshot["population_limit"]
+	var full: bool = snapshot["population_cap"] + coming >= snapshot["population_limit"]
 	coming = mini(coming, maxi(0, snapshot["population_limit"] - snapshot["population_cap"]))
 	return {"coming": coming, "progress": progress, "full": full,
 		"urgent": not full and coming == 0 and snapshot["population_cap"] - snapshot["population"] <= FEW_PLACES}
