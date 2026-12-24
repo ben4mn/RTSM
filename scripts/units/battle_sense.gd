@@ -255,7 +255,7 @@ static func _send_siege(siege: Array, target: UnitBase, others: bool) -> int:
 ## The nearest building of his side within reach of `enemy` that `unit` can hit.
 static func building_beside(enemy: UnitBase, unit: UnitBase) -> BuildingBase:
 	var best: BuildingBase = null
-	var least: float = FIGHT_RADIUS
+	var least: float = maxf(FIGHT_RADIUS, unit.attack_range)
 	for node: Node in unit.get_tree().get_nodes_in_group("buildings"):
 		var building := node as BuildingBase
 		if building != null and building.player_owner == enemy.player_owner and unit._is_valid_building_target(building):

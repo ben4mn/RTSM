@@ -162,6 +162,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 		if _is_second(id):
 			var numbers: Dictionary = snapshot["army"]["types"][TYPE_OF[id]]
 			numbers["would"] = numbers["picked"]
+			numbers["whole"] = true
 	snapshot["army"]["eyes"] = ([EVERYONE] + TYPE_OF.keys()).filter(_leads_away_from_here)
 
 
@@ -742,7 +743,7 @@ func _runners(place: Vector2) -> Array[Node2D]:
 ## The Town Centers of theirs one has seen.
 func _their_towns() -> Array[Vector2]:
 	var towns: Array[Vector2] = []
-	for record: Dictionary in main.game_map.fog_memory.buildings.values():
+	for record: Dictionary in main.game_map._ensure_fog_memory().buildings.values():
 		if int(record.owner) != 0 and int(record.type) == BuildingData.BuildingType.TOWN_CENTER:
 			towns.append(Vector2(record.x, record.y))
 	return towns
