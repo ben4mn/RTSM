@@ -257,6 +257,10 @@ func _check_goes_home_and_he_follows() -> void:
 			kill(unit)
 	player_army(12)
 	men(4)
+	gentle._set_off(men(1), gentle._choose_goal())
+	await drive(decide, func() -> bool: return false, 3.0)
+	expect(gentle.is_gathering(), "while others are on a visit they wait")
+	gentle._turn_back()
 	await drive(decide, func() -> bool: return gentle.visiting, 10.0)
 	expect(gentle.visiting and gentle.sally.is_empty() and ai._raid_units.size() >= 4, "nobody is in his town any more: he goes to the player's")
 
