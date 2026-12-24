@@ -773,12 +773,12 @@ func _find_under(world_pos: Vector2, touch: bool, picked: TapRules.Picked, press
 		var enemy: Node2D = _enemy_near(world_pos)
 		if enemy == null and _is_enemy(pressed):
 			enemy = pressed
-		var man: UnitBase = _own_man_at(world_pos, pressed) if enemy == null else null
 		if enemy != null:
 			return {"under": TapRules.Under.ENEMY, "node": enemy}
+		var site: Node2D = _site_near(world_pos)
+		var man: UnitBase = _own_man_at(world_pos, pressed) if site == null else null
 		if man != null:
 			return {"under": TapRules.Under.OWN_UNIT, "node": man}
-		var site: Node2D = _site_near(world_pos)
 		if site == null and not is_picked_in_view():
 			var own: Node2D = pressed if pressed != null else _get_node_at(world_pos, touch)
 			if own is UnitBase or own is BuildingBase:
