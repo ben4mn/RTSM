@@ -10,6 +10,8 @@ const HELP_RADIUS: float = 8.0 * MapData.WORLD_UNITS_PER_RANGE_TILE
 const RUN_AFTER_HIT_SECONDS: float = 3.0
 ## Badly hurt soldiers beside their own Town Center rest instead of joining in.
 const RESTING_HEALTH: float = 0.5
+## Whoever ran home helps his friends again from this health on.
+const HEALED_SHARE: float = 0.9
 const SECTION: String = "told_to_run"
 
 

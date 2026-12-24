@@ -1352,6 +1352,11 @@ func _process_attacking_building(delta: float) -> void:
 ## The target is dead, hidden, inside or out of reach. Turn to the next enemy
 ## in this same think, then to interrupted orders, and only then stand idle.
 func _leave_target() -> void:
+	if _forced_attack and queued_orders.is_empty() and _suspended_building_target == null and _is_out_of_sight(attack_target):
+		# The order was to fight him: go where he was seen last and fight
+		# whoever is there, instead of standing still.
+		attack_move = true
+		move_target = attack_target.global_position
 	attack_target = null
 	attack_building_target = null
 	_forced_attack = false
@@ -1367,6 +1372,11 @@ func _leave_target() -> void:
 			return
 	if not _resume_post_combat_movement():
 		set_state(State.IDLE)
+
+
+## Alive on the field, but nobody of this side sees him any more.
+func _is_out_of_sight(target: Variant) -> bool:
+	return is_instance_valid(target) and target is UnitBase and target.current_state not in [State.DEAD, State.GARRISONED] and not _can_track_entity(target)
 
 
 ## On the way to a target it cannot reach yet: strike whoever is in reach
@@ -2228,6 +2238,8 @@ func heal(amount: float) -> void:
 		return
 	var was_wounded: bool = hp < max_hp
 	hp = minf(max_hp, hp + amount)
+	if _told_to_run and was_wounded and current_state != State.MOVING and hp >= max_hp * UnitBattleSense.HEALED_SHARE:
+		_told_to_run = false
 	if was_wounded and hp >= max_hp:
 		_health_feedback_remaining = maxf(_health_feedback_remaining, 0.5)
 	health_changed.emit(self, hp, max_hp)
