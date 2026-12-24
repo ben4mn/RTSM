@@ -78,6 +78,7 @@ const FIGHTS: Dictionary = {
 	"crowd14": {"mine": [6, 4, 4, 0], "enemy": [6, 4, 4, 0], "policies": ["walk"]},
 	"crowd20": {"mine": [8, 6, 6, 0], "enemy": [8, 6, 6, 0], "policies": ["walk"]},
 	"riders": {"mine": [0, 0, 10, 0], "enemy": [0, 0, 10, 0], "policies": ["walk"]},
+	"horde": {"mine": [24, 20, 16, 0], "enemy": [24, 20, 16, 0], "policies": ["walk"]},
 	"yard14": {"mine": [6, 4, 4, 0], "enemy": [6, 4, 4, 0], "yard": true, "policies": ["walk"]},
 	"yard20": {"mine": [8, 6, 6, 0], "enemy": [8, 6, 6, 0], "yard": true, "policies": ["walk"]},
 	# Soldiers sent at one building: seconds until it falls.
