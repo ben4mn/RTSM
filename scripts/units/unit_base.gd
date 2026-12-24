@@ -1554,7 +1554,7 @@ func _is_held_up(distance: float, delta: float) -> bool:
 func strike_reach(target: UnitBase = null) -> float:
 	var at_arms_length: bool = not is_ranged and unit_type != UnitData.UnitType.VILLAGER and (target == null or not (target.is_ranged or target.unit_type == UnitData.UnitType.VILLAGER))
 	if not at_arms_length:
-		return attack_range + REACH_MARGIN + (STEP_BACK if not is_ranged and target.get_instance_id() == _reached_id and target.current_state != State.MOVING else 0.0)
+		return attack_range + REACH_MARGIN + (STEP_BACK if not is_ranged and target != null and target.get_instance_id() == _reached_id and target.current_state != State.MOVING else 0.0)
 	return attack_range + REACH_MARGIN + COMBAT_ROOM + (HORSE_ROOM if unit_type == UnitData.UnitType.CAVALRY else 0.0) + (HORSE_ROOM if target != null and target.unit_type == UnitData.UnitType.CAVALRY else 0.0)
 
 
