@@ -137,7 +137,8 @@ func _test_age_prices() -> void:
 func _test_upgrades() -> void:
 	GameManager.advance_age(0)
 	var smithy: BuildingBase = _building(B.BLACKSMITH, Vector2i(-10, 5))
-	await wait(0.45)
+	# Cards that came while the bar was open are deaf for a moment.
+	await wait(0.9)
 	_bank(5000, 5000, 5000)
 	main.deck_orders.refresh()
 	var price: Dictionary = GameManager.get_research_definition(0, "forging")["cost"]

@@ -53,6 +53,11 @@ func _test_every_touch_has_an_owner(least: float = 0.7) -> void:
 				takers[owner_name] = takers.get(owner_name, 0) + 1
 				expect(taker.is_visible_in_tree() and deck.is_ancestor_of(taker),
 					"%s takes the touch at %d,%d" % [taker.get_path(), x, y])
+	# A mouse that rests on a button calls up its bubble, which would lie over the next look.
+	var away := InputEventMouseMotion.new()
+	away.position = Vector2(422, 150)
+	away.global_position = away.position
+	get_viewport().push_input(away, true)
 	expect(open > 71 * 33 * least, "only %d of %d points reach the map, the rest: %s" % [open, 71 * 33, takers])
 
 
