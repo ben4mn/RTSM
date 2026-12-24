@@ -2357,6 +2357,7 @@ func _register_match_extensions() -> void:
 	ResearchEffects.install(self)
 	WildlifeDirector.install(self)  # Workstream A: sheep, deer, boar.
 	Garrison.install(self)  # D1: town bell, garrison, repair, healing at home
+	BuildingFire.install(self)
 	UnitAbilities.install(self)
 	UnitBattleSense.install(self)
 	ShrineBonus.install(self)
