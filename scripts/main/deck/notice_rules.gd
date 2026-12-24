@@ -39,7 +39,7 @@ const LAST_WORD := "last word"
 const TABLE: Array[Array] = [
 	["War horn from the", To.LANE, "", WARNING, "attack"],
 	["* last charge", To.LANE, "", WARNING, "attack"],
-	["* on the Sacred Site", To.LANE, "", WARNING, "sacred"],
+	["* To the Sacred Site", To.LANE, "", WARNING, "sacred"],
 	# What a fight came to, only from FightReport. A tap looks there.
 	["You lost ", To.LANE, "", FIGHT, "army"],
 	["Your Scout fell", To.LANE, "", AGE, "view"],
@@ -84,9 +84,9 @@ const TABLE: Array[Array] = [
 ]
 
 ## Their second sentence stands small under the first.
-const TWO_LINES: Array[String] = ["You lost ", "Your Scout fell", "Rival: ", "Sacred claimed for gold", "Enemy claimed Sacred for gold", "Sacred Site opens", "* fell. ", "You beat ", "Sheep found", "* last charge"]
+const TWO_LINES: Array[String] = ["* To the Sacred Site", "You lost ", "Your Scout fell", "Rival: ", "Sacred claimed for gold", "Enemy claimed Sacred for gold", "Sacred Site opens", "* fell. ", "You beat ", "Sheep found", "* last charge"]
 ## A tap on these looks at the place; on the Scout it trains the next one.
-const PLACES: Array[String] = ["You lost ", "Your Scout fell", "* fell. ", "You beat ", "* kills", "Enemies at your Scout", "* shrine full: ", "Shrine: +", "Rival took a shrine", "* on the Sacred Site", "* last charge"]
+const PLACES: Array[String] = ["You lost ", "Your Scout fell", "* fell. ", "You beat ", "* kills", "Enemies at your Scout", "* shrine full: ", "Shrine: +", "Rival took a shrine", "* To the Sacred Site", "* last charge"]
 
 ## {key, text, note, icon, rank, action, came, shown (msec on the screen so far)}
 var _news: Array[Dictionary] = []

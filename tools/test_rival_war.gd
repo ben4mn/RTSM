@@ -179,7 +179,7 @@ func _check_last_call() -> void:
 	expect(war.all_in and war.task == war.Task.SITE and ai._attack_wave_units.size() == 3, "with 48 s left he stays at home")
 	await drive(ai._check_attack_or_defend, func() -> bool: return not horns.is_empty(), 30.0)
 	await wait(0.3)
-	expect(horns.size() == 1 and notices().any(func(line: String) -> bool: return "on the Sacred Site" in line), "%d horns, or they do not say where to: %s" % [horns.size(), notices()])
+	expect(horns.size() == 1 and notices().any(func(line: String) -> bool: return "To the Sacred Site" in line), "%d horns, or they do not say where to: %s" % [horns.size(), notices()])
 	expect(site.victory_timer < site.victory_hold_time - 15.0, "he waits until it is too late")
 	site.owning_player = 1
 	site.state = 1

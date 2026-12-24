@@ -39,7 +39,7 @@ func _on_last_charge() -> void:
 	var one: bool = main.ai_controller._plan.is_active()
 	var stand: RefCounted = main.ai_controller._last_stand
 	if stand.to_site and not stand.charged:
-		main.hud.show_notification("%s %s on the Sacred Site" % [_name(), "marches" if one else "march"], KingdomTheme.RUST, 6.0, main._on_sacred_site_pressed)
+		main.hud.show_notification("%s %s. To the Sacred Site" % [_name(), "marches" if one else "march"], KingdomTheme.RUST, 6.0, main._on_sacred_site_pressed)
 	else:
 		main.hud.show_notification("%s last charge. Everything %s" % [_name() + "'s" if one else "Their", "he has" if one else "they have"], KingdomTheme.RUST, 6.0, main._on_sacred_site_pressed if stand.to_site else Callable())
 
