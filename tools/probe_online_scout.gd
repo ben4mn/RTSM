@@ -39,7 +39,7 @@ func _run() -> void:
 	var villagers: Array = main._player_units[0].filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit.unit_type == UnitData.UnitType.VILLAGER)
 	main._dispatch_network_units("stop", {}, villagers)
 	await _until(func() -> bool: return villagers.all(func(worker: Node2D) -> bool: return worker.get_economy_task() == ""), 6.0, "they do not stop")
-	var tree: Node2D = map.get_nearest_resource_node("wood", town.global_position, 0)
+	var tree: Node2D = _open_tree(map, town.global_position)
 	_tap(map, tree.global_position)
 	await _until(func() -> bool: return villagers.filter(func(worker: Node2D) -> bool: return worker.get_economy_task() == "wood").size() == 6, 8.0, "nobody cuts the tree")
 	# Three soldiers take a shrine.
@@ -59,6 +59,19 @@ func _tap(map: Node, world: Vector2) -> void:
 	map.camera.reset_smoothing()
 	map.camera.force_update_scroll()
 	map.selection_mgr._handle_tap(root.get_canvas_transform() * world, true)
+
+
+## A tree near the town that no building stands in front of.
+func _open_tree(map: Node, town: Vector2) -> Node2D:
+	for step: int in 12:
+		var tree: Node2D = map.get_nearest_resource_node("wood", town + Vector2.from_angle(TAU * step / 12.0) * 260.0, 0)
+		map.camera.position = tree.global_position
+		map.camera.reset_smoothing()
+		map.camera.force_update_scroll()
+		if map.selection_mgr._find_under(tree.global_position, true, 0, null)["node"] == tree:
+			return tree
+	failures.append("no open tree")
+	return map.get_nearest_resource_node("wood", town, 0)
 
 
 func _is_scout(unit: Variant) -> bool:
