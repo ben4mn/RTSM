@@ -1890,7 +1890,7 @@ func _try_timber_for_recruit(building: Node, cost: Dictionary) -> bool:
 	var gold_left := ResourceManager.get_resource(player_id, "gold") - ResourceManager.TIMBER_GOLD_COST - int(cost.gold)
 	if gold_left < maxi(200, _get_gold_bank_target()) or _needs_compact_worker_recovery():
 		return false
-	if not building is BuildingBase or building.is_researching():
+	if not building is BuildingBase:
 		return false
 	var queue: ProductionQueue = building.get_production_queue()
 	if queue == null or not queue.queue.is_empty():

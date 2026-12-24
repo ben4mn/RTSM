@@ -42,7 +42,8 @@ func _bank() -> Dictionary:
 
 
 func _light() -> void:
-	if card(TOWER).look != DeckCard.Look.LIT:
+	if not _is_lit():
+		card(TOWER).ignore_presses(0)  # Deaf after a drag that built nothing.
 		tap(TOWER)
 		main.deck_orders.refresh()
 	expect(_is_lit(), "the Tower does not wait for a place: %s" % line())
@@ -102,9 +103,11 @@ func _undo() -> void:
 func _taken_away() -> void:
 	var sites: int = _sites()
 	var bank: Dictionary = _bank()
+	back_in(&"build")
 	touch(0, center(&"build:house"), true)
 	_cancel(0, center(&"build:house"))
 	await _expect_nothing(sites, bank, "a card touch that was taken away")
+	back_in(&"build")
 	await drag(center(&"build:house"), _ground(B.HOUSE))
 	expect(_orders.ghost.active, "no ghost under the finger")
 	_cancel(0, _ground(B.HOUSE))
@@ -214,6 +217,7 @@ func _fog() -> void:
 	tap(TOWER)
 	_restore(saved)
 	at = _ground(B.HOUSE)
+	back_in(&"build")
 	await drag(center(&"build:house"), at)
 	expect(_orders.ghost.fits, "no room at first: %s" % _orders.ghost.reason)
 	_darken()
@@ -277,11 +281,13 @@ func _mouse() -> void:
 ## Stocks and people change all the time, also under a finger.
 func _numbers_change() -> void:
 	var sites: int = _sites()
+	back_in(&"build")
 	touch(0, center(&"build:house"), true)
 	for turn: int in 4:
 		give(1)
 		main.deck_orders.refresh()
 		await frames(1)
+	back_in(&"build")
 	touch(0, center(&"build:house"), false)
 	await frames(2)
 	expect(_sites() == sites + 1, "new numbers took the finger off the card")

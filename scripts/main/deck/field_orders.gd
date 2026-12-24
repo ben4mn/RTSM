@@ -315,7 +315,7 @@ func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 			raids.append(_name_place(front["position"], true))
 	raids = raids.filter(func(raid: Dictionary) -> bool:
 		# Behind a button you do not see them.
-		if main._battlefield_feedback._is_on_screen(raid["place"]) and not deck.owns_point(main.game_map.get_viewport().get_canvas_transform() * raid["place"]):
+		if main._battlefield_feedback._is_on_screen(raid["place"]) and not deck.covers(main.game_map.get_viewport().get_canvas_transform() * raid["place"]):
 			notices.note_shown(raid["key"])
 			return false
 		return true)

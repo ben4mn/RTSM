@@ -57,15 +57,16 @@ func _rivals_age() -> void:
 	GameManager.advance_age(1)
 	main.deck_orders.refresh()
 	var bank: Dictionary = _bank()
-	expect(not card(&"build:range").visible and not card(WOOD).visible, "the rival's age opened my cards")
+	expect(card(&"build:range").look == DeckCard.Look.EMPTY and card(WOOD).look == DeckCard.Look.EMPTY, "the rival's age opened my cards")
 	for id: StringName in [&"build:range", WOOD]:
-		expect(not deck.owns_point(places[id].get_center()), "%s takes touches" % id)
+		tap(id)
+		expect("Age II" in line(), "%s says %s" % [id, line()])
 	expect(_count(B.ARCHERY_RANGE) == 0 and _bank() == bank, "a card of a later age was sold")
 	for age: int in [2, 3]:
 		GameManager.players[0].age = age
 		main.deck_orders.refresh()
 		await frames(2)
-		expect(card(&"build:range").visible and card(&"build:workshop").visible == (age == 3), "Age %d opens the wrong cards" % age)
+		expect(card(&"build:range").look != DeckCard.Look.EMPTY and (card(&"build:workshop").look != DeckCard.Look.EMPTY) == (age == 3), "Age %d opens the wrong cards" % age)
 		for id: StringName in places:
 			expect(card(id).get_global_rect() == places[id], "%s moved in Age %d" % [id, age])
 

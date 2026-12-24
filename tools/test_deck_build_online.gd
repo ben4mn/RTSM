@@ -156,6 +156,7 @@ func _camp() -> void:
 	for worker: Villager in own_villagers():
 		worker.command_gather(tree)
 	await step(0.5)
+	back_in(&"build")
 	_orders._plan_until = 0
 	main.deck_orders.refresh()
 	expect(_orders._plan.get("kind") == "beside", "no Camp for the far crew online: %s" % _orders._plan)
