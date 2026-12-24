@@ -10,6 +10,11 @@ import zlib
 from pathlib import Path
 
 
+# The clips. A release lists them apart from the game itself: they are fetched
+# one by one when they are needed and never hold up an update.
+MEDIA = ("cinema_opening.mp4", "cinema_victory_blue.mp4", "cinema_victory_red.mp4", "cinema_victory_green.mp4", "cinema_defeat.mp4")
+
+
 def png_dimensions(path: Path) -> tuple[int, int]:
     header = path.read_bytes()[:33]
     if len(header) != 33 or header[:16] != b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR":
@@ -63,12 +68,16 @@ def package_update_worker(root: Path, template_path: Path | None = None) -> None
     # served export, while the inline deterministic metadata describes this page.
     excluded = {"index.service.worker.js", "pocket-cache-manifest.json", "version.json", "SHA256SUMS.txt", "SOURCE_SHA256SUMS.txt", "CONTENT_AUDIT.txt"}
     files = {}
+    media = {}
+    sizes = {}
     for path in sorted(root.iterdir()):
         if path.is_symlink() or not path.is_file():
             raise ValueError("update payload contains unsupported entries")
         if path.is_file() and path.name not in excluded:
-            files[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
-    required = {"index.html", "index.js", "index.wasm", "index.pck", "pocket_updates.js", "pocket_launch.js", "pocket_launch.css", "playtest_diagnostics.js", "index.offline.html"}
+            group = media if path.name in MEDIA else files
+            group[path.name] = hashlib.sha256(path.read_bytes()).hexdigest()
+            sizes[path.name] = path.stat().st_size
+    required = {"index.html", "index.js", "index.wasm", "index.pck", "pocket_updates.js", "pocket_cinema.js", "pocket_launch.js", "pocket_launch.css", "playtest_diagnostics.js", "index.offline.html"}
     if not required.issubset(files):
         raise ValueError("update payload is missing required runtime files")
     identity = hashlib.sha256(json.dumps(files, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
@@ -77,6 +86,8 @@ def package_update_worker(root: Path, template_path: Path | None = None) -> None
         "revision": version["source_revision"],
         "sourceTreeSha256": version["source_tree_sha256"],
         "files": files,
+        "media": media,
+        "sizes": sizes,
         "shell": [name for name in files if name not in {"index.js", "index.wasm", "index.pck"}],
     }
     serialized = json.dumps(release, sort_keys=True, separators=(",", ":"))

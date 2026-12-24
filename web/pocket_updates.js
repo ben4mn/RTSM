@@ -20,6 +20,7 @@
 	let offlineReady = false;
 	let persistence = 'unavailable';
 	let persistenceRequested = false;
+	let progressAt = 0;
 	let status = {state: 'idle', release: null, message: ''};
 	let settings = {checkTimeout: 3000, prepareTimeout: 30000, holdTimeout: 10000};
 	const events = ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click', 'keydown', 'keyup', 'wheel'];
@@ -63,6 +64,23 @@
 			channel.port1.onmessage = (event) => finish(event.data && event.data.pocket === 1 ? event.data : null);
 			try { worker.postMessage({pocket: 1, type}, [channel.port2]); } catch (_) { finish(null); }
 		});
+	}
+	// A first download may take minutes. As long as it moves, ask again: that also
+	// keeps the browser from ending the worker in the middle of it.
+	async function stage(worker) {
+		progressAt = Date.now();
+		for (;;) {
+			const info = await rpc(worker, 'STAGE', settings.prepareTimeout);
+			if (info || Date.now() - progressAt >= settings.prepareTimeout) return info;
+		}
+	}
+	// Hands a clip that this page fetched by itself to the worker of its release.
+	async function keep(name, bytes) {
+		if (!sw || sw.controller || !sw.ready) return false;
+		const ready = await bounded(sw.ready, settings.prepareTimeout);
+		if (!ready || !ready.active) return false;
+		ready.active.postMessage({pocket: 1, type: 'KEEP', name, bytes});
+		return true;
 	}
 	function trusted(worker) {
 		return worker && registration && [registration.active, registration.waiting, registration.installing, sw.controller].includes(worker);
@@ -117,7 +135,7 @@
 		if (!registration || !registration.waiting) return;
 		const waiting = registration.waiting;
 		let info = await rpc(waiting, 'STATUS');
-		if (wanted && info && !info.ready) info = await rpc(waiting, 'STAGE', settings.prepareTimeout);
+		if (wanted && info && !info.ready) info = await stage(waiting);
 		if (info && info.ready) {
 			update('ready', {release: info.release});
 			await maybeApply();
@@ -128,6 +146,11 @@
 	async function onMessage(event) {
 		const data = event.data;
 		if (!data || data.pocket !== 1 || !trusted(event.source)) return;
+		if (data.type === 'PROGRESS') {
+			progressAt = Date.now();
+			emit('pocket-update-progress', {loaded: data.loaded, total: data.total});
+			return;
+		}
 		if (data.type === 'PREPARE' || data.type === 'COMMIT') {
 			const allowed = safe && !reloading && (data.type === 'PREPARE' ? acquireHold(data.nonce) : held === data.nonce);
 			event.source.postMessage({pocket: 1, type: 'ANSWER', phase: data.type, nonce: data.nonce, safe: allowed, cache: currentCache});
@@ -214,18 +237,20 @@
 			}), settings.checkTimeout);
 			const target = registration.waiting || registration.active;
 			let info = await rpc(target, 'STATUS');
-			if (info && !info.ready) info = await rpc(target, 'STAGE', settings.prepareTimeout);
+			if (info && !info.ready) info = await stage(target);
 			if (info && info.ready && target === registration.waiting) {
 				await maybeApply();
-				if (held || reloading) return {ready: false, release: info.release, pendingUpdate: true};
+				if (held || reloading) return {ready: false, reloading: true, release: info.release, pendingUpdate: true};
 				const old = await activeStatus();
 				return {ready: playable(old), release: old && old.release, offline: host.navigator.onLine === false, pendingUpdate: true};
 			}
 			if (info && info.ready) {
 				if (!sw.controller || !pageMatches(info)) {
 					update('ready', info);
-					reload();
-					return {ready: false, release: info.release, pendingUpdate: true};
+					// The first complete download ends with a reload: the page may let
+					// its opening picture finish first.
+					if (settings.beforeReload) await settings.beforeReload();
+					return {ready: false, reloading: reload(), release: info.release, pendingUpdate: true};
 				}
 				currentCache = info.cache;
 				currentRelease = info.release;
@@ -267,5 +292,5 @@
 		if (registration && registration.waiting) return maybeApply();
 		return reload();
 	}
-	return Object.freeze({init, check, refresh, prepareForPlay, setSafeToReload, isHeld: () => !!held, getStatus: () => Object.assign({}, status)});
+	return Object.freeze({init, check, refresh, prepareForPlay, keep, setSafeToReload, isHeld: () => !!held, getStatus: () => Object.assign({}, status)});
 });

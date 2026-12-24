@@ -102,6 +102,9 @@ body {
 }
 /* The scene fills the viewport; only interactive UI uses the safe bounds. */
 html, body { width: 100%; height: 100%; background: #171c1d; overscroll-behavior: none; }
+/* The page comes back in the middle of a start: it stays the gold of the opening. */
+html.pocket-gold, html.pocket-gold body { background: #f8d385 !important; }
+html.pocket-gold body > * { visibility: hidden; }
 /* The installed game on a folding iPhone: after the phone was opened, iOS goes on
    taking the old status bar off the page and leaves a black band. A page as tall
    as the large viewport gets the whole screen back. */
@@ -199,6 +202,7 @@ body.pocket-report-open { touch-action: auto; }
 		$GODOT_HEAD_INCLUDE
 	</head>
 	<body class="pocket-welcome">
+		<script>try { if (sessionStorage.getItem('pocket.cinema-shown') === '1') document.documentElement.classList.add('pocket-gold'); } catch (_) { /* no storage */ }</script>
 		<main id="pocket-welcome">
 			<div class="pk-wrap">
 				<header class="pk-header">
@@ -208,7 +212,7 @@ body.pocket-report-open { touch-action: auto; }
 <path d="M44 78V63Q50 55 56 63V78" fill="#2b4239"/>
 <path d="M50 35V22M51 22H67L62 28H51" fill="#f4eddd" stroke="#f4eddd" stroke-width="2"/>
 <path d="M32 88L38 90M68 88L62 90" stroke="#e8bf77" stroke-width="2"/></svg><span>Pocket Kingdoms<small>A LITTLE KINGDOM. A GRAND PLAN.</small></span></div>
-					<nav class="pk-navigation" aria-label="Explore"><a href="#pocket-how-to-play">How to play</a><a href="#pocket-releases">Field notes</a></nav>
+					<nav class="pk-navigation" aria-label="Explore"><a href="#pocket-how-to-play">How to play</a><a href="#pocket-releases">Field notes</a><button id="pocket-watch-opening" type="button">Watch the opening</button></nav>
 				</header>
 				<section class="pk-hero" aria-labelledby="pocket-welcome-title">
 					<div>
@@ -409,6 +413,7 @@ function createPocketSoloStorage(w, timeoutMs = 8000) {
 }
 window.PocketSoloStorage = createPocketSoloStorage(window);
 		</script>
+		<script src="pocket_cinema.js"></script>
 		<script src="pocket_launch.js"></script>
 		<script id="pocket-web-shell-script">
 (function () {
@@ -791,6 +796,7 @@ const GODOT_THREADS_ENABLED = $GODOT_THREADS_ENABLED;
 		// leave it detached from the startGame promise.
 		Engine.load(GODOT_CONFIG.executable, GODOT_CONFIG.fileSizes[GODOT_CONFIG.executable + '.wasm']).then(() => engine.startGame({
 			'onProgress': function (current, total) {
+				window.PocketLaunch.engineProgress(current, total);
 				if (current > 0 && total > 0) {
 					statusProgress.value = current;
 					statusProgress.max = total;

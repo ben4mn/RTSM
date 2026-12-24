@@ -10,7 +10,7 @@ const digest = (text) => createHash('sha256').update(text).digest('hex');
 const bindRelease = (release) => ({...release, id: release.revision + '-' + digest(JSON.stringify(Object.fromEntries(Object.entries(release.files).sort()))).slice(0, 20)});
 
 function workerFixture(options = {}) {
-	const content = {'index.html': 'shell', 'index.js': 'engine', 'index.wasm': 'wasm', 'index.pck': 'pack', 'index.offline.html': 'offline', 'release_notes.json': 'notes', 'pocket_updates.js': 'updates', 'pocket_launch.js': 'launch', 'pocket_launch.css': 'css', 'playtest_diagnostics.js': 'diagnostics', 'Barlow-Regular.ttf': 'font', 'kingdom_company_v2.png': 'art', 'index.manifest.json': 'manifest'};
+	const content = {'index.html': 'shell', 'index.js': 'engine', 'index.wasm': 'wasm', 'index.pck': 'pack', 'index.offline.html': 'offline', 'release_notes.json': 'notes', 'pocket_updates.js': 'updates', 'pocket_cinema.js': 'cinema', 'pocket_launch.js': 'launch', 'pocket_launch.css': 'css', 'playtest_diagnostics.js': 'diagnostics', 'Barlow-Regular.ttf': 'font', 'kingdom_company_v2.png': 'art', 'index.manifest.json': 'manifest'};
 	const release = bindRelease({revision: 'abcdefabcdef', sourceTreeSha256: 'a'.repeat(64), files: Object.fromEntries(Object.entries(content).map(([name, value]) => [name, digest(value)])), shell: Object.keys(content).filter((name) => !['index.js', 'index.wasm', 'index.pck'].includes(name))});
 	const storage = new Map();
 	const caches = {

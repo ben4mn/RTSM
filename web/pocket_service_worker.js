@@ -4,7 +4,7 @@ const POCKET_SW_RELEASE = /*POCKET_SW_RELEASE*/null;
 
 function createPocketWorker(env, release, options = {}) {
 	// Reject an incomplete or path-escaping manifest before opening any cache.
-	const required = ['index.html', 'index.js', 'index.wasm', 'index.pck', 'index.offline.html', 'pocket_updates.js', 'pocket_launch.js', 'pocket_launch.css', 'playtest_diagnostics.js'];
+	const required = ['index.html', 'index.js', 'index.wasm', 'index.pck', 'index.offline.html', 'pocket_updates.js', 'pocket_cinema.js', 'pocket_launch.js', 'pocket_launch.css', 'playtest_diagnostics.js'];
 	const validName = (name) => /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(name) && !name.includes('..');
 	if (!release || !/^[a-zA-Z0-9_-]{1,128}$/.test(release.id || '') || !/^[a-f0-9]{12}$/.test(release.revision || '')
 		|| !/^[a-f0-9]{64}$/.test(release.sourceTreeSha256 || '') || !release.files || Array.isArray(release.files)
@@ -13,10 +13,17 @@ function createPocketWorker(env, release, options = {}) {
 		|| ['version.json', 'index.service.worker.js'].some((name) => Object.hasOwn(release.files, name))
 		|| release.shell.length !== new Set(release.shell).size
 		|| release.shell.some((name) => !Object.hasOwn(release.files, name) || ['index.js', 'index.wasm', 'index.pck'].includes(name))
-		|| Object.keys(release.files).some((name) => !['index.js', 'index.wasm', 'index.pck'].includes(name) && !release.shell.includes(name))) {
+		|| Object.keys(release.files).some((name) => !['index.js', 'index.wasm', 'index.pck'].includes(name) && !release.shell.includes(name))
+		|| (release.media !== undefined && (!release.media || typeof release.media !== 'object' || Array.isArray(release.media)
+			|| !Object.entries(release.media).every(([name, digest]) => validName(name) && /^[a-f0-9]{64}$/.test(digest) && !Object.hasOwn(release.files, name) && name !== 'version.json')))) {
 		throw new Error('invalid_release_manifest');
 	}
 	release = JSON.parse(JSON.stringify(release));
+	// The clips: fetched one by one when a page asks, kept from then on. They are
+	// never part of an update, of its completeness or of 'ready offline'.
+	const media = release.media || {};
+	const sizes = release.sizes || {};
+	const digestOf = (name) => Object.hasOwn(release.files, name) ? release.files[name] : media[name];
 	const PREFIX = 'pocket-release-';
 	const HASH_HEADER = 'X-Pocket-Content-SHA256';
 	const cacheName = PREFIX + release.id;
@@ -31,7 +38,7 @@ function createPocketWorker(env, release, options = {}) {
 	let audited = false;
 	const replies = new Map();
 	let transfer = {downloadedBytes: 0, reusedBytes: 0, downloadedFiles: [], reusedFiles: []};
-	const manifestBinding = JSON.stringify([release.id, release.revision, release.sourceTreeSha256, Object.entries(release.files).sort()]);
+	const manifestBinding = JSON.stringify([release.id, release.revision, release.sourceTreeSha256, Object.entries(release.files).sort(), Object.entries(media).sort()]);
 	const absolute = (name) => new URL(name, base).href;
 	const windows = async () => (await env.clients.matchAll({type: 'window', includeUncontrolled: true}))
 		.filter((client) => client.url.startsWith(base.href));
@@ -57,19 +64,48 @@ function createPocketWorker(env, release, options = {}) {
 	async function verify(response, name) {
 		if (!response || !response.ok || response.type === 'opaque') return null;
 		const bytes = await response.clone().arrayBuffer();
-		if (await hash(bytes) !== release.files[name]) return null;
+		if (await hash(bytes) !== digestOf(name)) return null;
 		const headers = new Headers(response.headers);
-		headers.set(HASH_HEADER, release.files[name]);
+		headers.set(HASH_HEADER, digestOf(name));
 		return {response: isolate(new Response(response.body, {status: response.status, statusText: response.statusText, headers})), size: bytes.byteLength};
+	}
+	let progress = null;
+	function advance(bytes) {
+		if (!progress) return;
+		progress.loaded += bytes;
+		const now = Date.now();
+		if (now - progress.told < 250) return;
+		progress.told = now;
+		broadcast({type: 'PROGRESS', loaded: Math.min(progress.loaded, progress.total), total: progress.total}).catch(() => { /* a closing page */ });
+	}
+	// Reads a file of the game piece by piece, so that a page can show how far it is.
+	async function readBytes(response, name) {
+		const size = Object.hasOwn(release.files, name) ? sizes[name] : 0;
+		if (!progress || !size || !response.body || typeof response.body.getReader !== 'function') return response.arrayBuffer();
+		const reader = response.body.getReader(), bytes = new Uint8Array(size);
+		let at = 0;
+		for (;;) {
+			const {done, value} = await reader.read();
+			if (done) break;
+			if (at + value.byteLength > size) { reader.cancel().catch(() => {}); throw new Error('release_changed'); }
+			bytes.set(value, at); at += value.byteLength;
+			advance(value.byteLength);
+		}
+		if (at !== size) throw new Error('release_changed');
+		return bytes.buffer;
 	}
 	async function verifiedFetch(name) {
 		const response = await env.fetch(absolute(name), {cache: 'no-store', credentials: 'same-origin', redirect: 'error'});
 		if (!response.ok || response.type === 'opaque') throw new Error('download_failed');
-		const verified = await verify(response, name);
-		if (!verified) throw new Error('release_changed');
-		transfer.downloadedBytes += verified.size;
-		transfer.downloadedFiles.push(name);
-		return verified.response;
+		const bytes = await readBytes(response, name);
+		if (await hash(bytes) !== digestOf(name)) throw new Error('release_changed');
+		if (Object.hasOwn(release.files, name)) {
+			transfer.downloadedBytes += bytes.byteLength;
+			transfer.downloadedFiles.push(name);
+		}
+		const headers = new Headers(response.headers);
+		headers.set(HASH_HEADER, digestOf(name));
+		return isolate(new Response(bytes, {status: response.status, statusText: response.statusText, headers}));
 	}
 	async function cacheFiles(names) {
 		const cache = await env.caches.open(cacheName);
@@ -95,6 +131,7 @@ function createPocketWorker(env, release, options = {}) {
 					await cache.put(absolute(name), reused.response);
 					transfer.reusedBytes += reused.size;
 					transfer.reusedFiles.push(name);
+					advance(reused.size);
 				} else await cache.put(absolute(name), await verifiedFetch(name));
 			}
 		}));
@@ -134,7 +171,9 @@ function createPocketWorker(env, release, options = {}) {
 			transfer = {downloadedBytes: 0, reusedBytes: 0, downloadedFiles: [], reusedFiles: []};
 			await (await env.caches.open(cacheName)).delete(completeKey);
 			await broadcast({type: 'STATUS', state: 'downloading'});
-			const cache = await cacheFiles(Object.keys(release.files));
+			const names = Object.keys(release.files);
+			progress = {loaded: 0, total: names.reduce((sum, name) => sum + (sizes[name] || 0), 0), told: 0};
+			const cache = await cacheFiles(names);
 			await cache.put(completeKey, new Response(JSON.stringify({release: release.id, manifestBinding, transfer})));
 			audited = true;
 			await broadcast({type: 'STATUS', state: 'ready', offlineReady: true, transfer});
@@ -142,8 +181,36 @@ function createPocketWorker(env, release, options = {}) {
 		})().catch(async (error) => {
 			await broadcast({type: 'STATUS', state: 'error', message: error.message});
 			return false;
-		}).finally(() => { staging = null; });
+		}).finally(() => { staging = null; progress = null; });
 		return staging;
+	}
+	// A clip of this release: from its cache, else the same bytes from an earlier
+	// release, else from the server. Whatever fails here only costs the clip.
+	async function mediaResponse(name) {
+		const cache = await env.caches.open(cacheName);
+		const own = await cache.match(absolute(name));
+		if (own && own.headers.get(HASH_HEADER) === media[name]) return isolate(own);
+		let found = null;
+		for (const other of (await env.caches.keys()).filter((key) => key.startsWith(PREFIX) && key !== cacheName).reverse()) {
+			const candidate = await (await env.caches.open(other)).match(absolute(name));
+			const verified = candidate && candidate.headers.get(HASH_HEADER) === media[name] && await verify(candidate, name);
+			if (verified) { found = verified.response; break; }
+		}
+		if (!found) {
+			try { found = await verifiedFetch(name); }
+			catch (_) { return new Response('This clip is not available right now.', {status: 503}); }
+		}
+		try { await cache.put(absolute(name), found.clone()); } catch (_) { /* storage is full: play it once */ }
+		return found;
+	}
+	// The very first page is not served by a worker yet. It hands over the clip it
+	// has fetched, so that the next start does not fetch it again.
+	async function keepMedia(name, bytes) {
+		if (typeof name !== 'string' || !Object.hasOwn(media, name) || !(bytes instanceof ArrayBuffer)) return false;
+		const verified = await verify(new Response(bytes, {headers: {'Content-Type': 'video/mp4'}}), name);
+		if (!verified) return false;
+		try { await (await env.caches.open(cacheName)).put(absolute(name), verified.response); return true; }
+		catch (_) { return false; }
 	}
 	async function loadBindings() {
 		if (bindings) return bindings;
@@ -235,6 +302,7 @@ function createPocketWorker(env, release, options = {}) {
 		if (data.type === 'STATUS') respond({ready: await ready(), transfer});
 		else if (data.type === 'STAGE') respond({ready: await stage(), transfer});
 		else if (data.type === 'APPLY') respond({applied: await apply()});
+		else if (data.type === 'KEEP') respond({kept: await keepMedia(data.name, data.bytes)});
 		else if (data.type === 'UNSAFE') {
 			// This also rejects an answer that is still pending in either phase.
 			for (const [key, resolve] of replies) if (key.endsWith(':' + client.id)) resolve({safe: false});
@@ -256,6 +324,7 @@ function createPocketWorker(env, release, options = {}) {
 		// navigation below; an unacknowledged legacy page fails closed instead of
 		// receiving a different engine. Its normal reload establishes a binding.
 		if (!navigation && event.clientId && !old) return new Response('Reload from the menu to finish updating this window.', {status: 503});
+		if (Object.hasOwn(media, name) && (!old || old === cacheName)) return mediaResponse(name);
 		const cache = await env.caches.open(old || cacheName);
 		const cached = await cache.match(absolute(name));
 		const forClient = async (response) => {
