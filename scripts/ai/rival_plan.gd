@@ -10,13 +10,17 @@ const NAMES: Dictionary = {Id.WOLF: "The Wolf", Id.MASON: "The Mason"}
 const TRAITS: Dictionary = {Id.WOLF: "Strikes early, lives poor.", Id.MASON: "Starts slow, ends huge."}
 const OPENINGS: Dictionary = {Id.WOLF: "feudal_pressure", Id.MASON: "two_tc_boom"}
 
+## On Medium an army that nobody harms is no larger than this: at the first
+## number of seconds so many men, and so many more every minute.
+const SLOW_GROWTH: Array = [180.0, 18, 9.0]
+
 ## Times are game seconds of the click or launch, sizes are soldiers.
 const NUMBERS: Dictionary = {
 	Id.WOLF: {
 		AIController.Difficulty.MEDIUM: {
 			"villagers_dark": 20, "villagers_feudal": 27, "villagers_castle": 3,
-			"feudal_at": 85.0, "castle_at": 275.0, "age_villagers": {2: 11, 3: 15},
-			"dark_barracks": 2, "dark_soldiers": 11, "soldiers": 34, "home_guard": 0,
+			"feudal_at": 82.0, "castle_at": 275.0, "age_villagers": {2: 11, 3: 15},
+			"dark_barracks": 2, "dark_soldiers": 11, "soldiers": 40, "soldiers_at": SLOW_GROWTH, "home_guard": 0,
 			"raid_from": 50.0, "raid_every": 70.0, "raid_size": [2, 3, 5],
 			"first_attack_at": 120.0, "first_wave": 6, "first_wave_most": 8, "later_wave": 9, "castle_wave": 16, "stall_seconds": 35.0,
 			"second_tc_delay": -1.0,
@@ -33,8 +37,8 @@ const NUMBERS: Dictionary = {
 	Id.MASON: {
 		AIController.Difficulty.MEDIUM: {
 			"villagers_dark": 20, "villagers_feudal": 31, "villagers_castle": 4,
-			"feudal_at": 88.0, "castle_at": 275.0, "age_villagers": {2: 11, 3: 18}, "age_soldiers": {2: 2, 3: 2},
-			"army_from": 210.0, "guard_soldiers": 12, "late_guard": 20, "late_guard_from": 120.0, "strikes_from": 480.0,
+			"feudal_at": 84.0, "castle_at": 275.0, "age_villagers": {2: 11, 3: 18}, "age_soldiers": {2: 2, 3: 2},
+			"soldiers": 52, "soldiers_at": SLOW_GROWTH, "army_from": 210.0, "guard_soldiers": 12, "late_guard": 20, "late_guard_from": 120.0, "strikes_from": 480.0,
 			"raid_from": 100.0, "raid_every": 100.0, "raid_size": [2, 3, 4],
 			"first_attack_at": 320.0, "centre_from": 320.0, "first_wave": 18, "first_wave_most": 24, "later_wave": 24, "castle_wave": 30,
 			"second_tc_delay": 0.0, "towers": 2, "siege": 4, "gold_more": 0.08,
@@ -89,7 +93,12 @@ func first_shrine() -> Node2D:
 func soldier_cap(dark_standard: int) -> int:
 	if ai._game_time < float(value("army_from", 0.0)):
 		return int(value("late_guard" if ai._game_time >= float(value("late_guard_from", 0.0)) else "guard_soldiers", 0))
-	return int(value("dark_soldiers", dark_standard) if GameManager.get_player_age(ai.player_id) <= 1 else value("soldiers", 1000))
+	return mini(_cap_by_time(), int(value("dark_soldiers", dark_standard) if GameManager.get_player_age(ai.player_id) <= 1 else value("soldiers", 1000)))
+
+
+func _cap_by_time() -> int:
+	var slow: Array = value("soldiers_at", [])
+	return 1000 if slow.is_empty() else int(slow[1]) + maxi(0, int((ai._game_time - float(slow[0])) / 60.0 * float(slow[2])))
 
 
 ## The first big attack is never larger than a careful player could have built.

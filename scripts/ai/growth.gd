@@ -13,8 +13,10 @@ const SAVED_IN_DANGER: float = 0.5
 const LATE_SECONDS: float = 20.0
 ## Without this many soldiers nothing is saved while it is in danger.
 const FEWEST_SOLDIERS: int = 4
+## From the second age on an army this small comes before the third age.
+const SMALL_ARMY: int = 14
 ## Seconds before the click in which the price of an age is put aside.
-const SAVING_SECONDS: Dictionary = {2: 35.0, 3: 60.0}
+const SAVING_SECONDS: Dictionary = {2: 50.0, 3: 60.0}
 ## The price of a second town waits no longer than this after the third age is due.
 const TOWN_WAIT_SECONDS: float = 30.0
 ## So much of one resource is idle: something is bought with it.
@@ -78,6 +80,8 @@ func reserve() -> Dictionary:
 	if target == 0 or not ai._saving_for_age_up:
 		return {}
 	var due: float = ai._get_age_up_target_time(target)
+	if target == 3 and is_army_lost():
+		return {}
 	var share: float = clampf(1.0 - (due - ai._game_time) / float(SAVING_SECONDS[target]), 0.0, 1.0)
 	if in_danger():
 		if ai._get_fighting_units().size() < FEWEST_SOLDIERS:
@@ -89,6 +93,11 @@ func reserve() -> Dictionary:
 	for kind: String in price:
 		kept[kind] = int(price[kind] * share)
 	return kept
+
+
+## It has fought and has hardly anybody left: soldiers before the third age.
+func is_army_lost() -> bool:
+	return GameManager.get_player_age(ai.player_id) >= 2 and ai._has_launched_field_attack and ai._get_fighting_units().size() < SMALL_ARMY
 
 
 func leaves_reserve(cost: Dictionary) -> bool:
