@@ -195,6 +195,14 @@ func _process(delta: float) -> void:
 	_prune_expired_unreachable_targets(_unreachable_dropoff_ids_until)
 
 
+## Match time until which a soldier's blow slows him (RaidLoot).
+var limps_until: float = -INF
+
+
+func get_movement_speed() -> float:
+	return super() * (RaidLoot.LIMP_SPEED if GameManager.game_time < limps_until else 1.0)
+
+
 ## Economic work flees without forgetting its job. Explicit combat and manual
 ## movement retain control; another command also cancels any deferred recovery.
 func take_damage(amount: float) -> void:

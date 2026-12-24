@@ -1,0 +1,206 @@
+extends "res://tools/rival_fixture.gd"
+## What a raid pays: who gets it, for what, how much, once. And the limp of a
+## villager a soldier has hit.
+
+const U := UnitData.UnitType
+const B := BuildingData.BuildingType
+const NOTHING := {"food": 0, "wood": 0, "gold": 0}
+
+var loot: RaidLoot
+
+
+func run_cases() -> void:
+	case_name = "raid_loot"
+	loot = main.raid_loot
+	await clear_soldiers_of_both()
+	_test_buildings()
+	_test_who_is_not_paid()
+	_test_villagers()
+	_test_raiders()
+	await _test_a_real_fire()
+	await _test_limp()
+	_test_words()
+	await _test_save()
+
+
+func clear_soldiers_of_both() -> void:
+	for owner: int in 2:
+		for unit: Variant in main._player_units[owner].duplicate():
+			if is_instance_valid(unit) and not unit is Villager:
+				kill(unit)
+	await step(0.5)
+
+
+## Half of what the owner paid there, rounded down.
+func _test_buildings() -> void:
+	for kind: int in [B.HOUSE, B.FARM, B.RESOURCE_CAMP]:
+		for attacker: int in 2:
+			var cost: Dictionary = BuildingData.get_building_cost(kind, 1 - attacker)
+			var got: Dictionary = _burn(kind, 1 - attacker, attacker)
+			var want: Dictionary = NOTHING.duplicate()
+			for resource: String in cost:
+				want[resource] = int(cost[resource]) / 2
+			expect(got == want and _sum(want) > 0, "side %d burned %s that cost %s and got %s" % [attacker, B.keys()[kind], cost, got])
+
+
+func _test_who_is_not_paid() -> void:
+	expect(_burn(B.BARRACKS, 1, 0) == NOTHING, "a Barracks pays")
+	expect(_burn(B.HOUSE, 1, 0, U.VILLAGER) == NOTHING, "a villager burns for pay")
+	expect(_burn(B.HOUSE, 1, 0, U.CAVALRY, false) == NOTHING, "a site that was not finished pays")
+	var house: BuildingBase = _build(B.HOUSE, 1)
+	var bank: Dictionary = _bank(0)
+	house.take_damage(100000.0)
+	expect(_bank(0) == bank, "a House nobody struck pays")
+	# Two blows on one House in the same moment pay once.
+	house = _build(B.HOUSE, 1)
+	house.hp = 1.0
+	var rider: UnitBase = _rider(0)
+	bank = _bank(0)
+	Combat.deal_damage_to_building(rider, house)
+	var once: Dictionary = _bank(0)
+	Combat.deal_damage_to_building(rider, house)
+	expect(_bank(0) == once and once != bank, "one House paid twice")
+	# When the match is over nothing is paid any more.
+	house = _build(B.HOUSE, 1)
+	house.hp = 1.0
+	bank = _bank(0)
+	GameManager.current_state = GameManager.GameState.GAME_OVER
+	Combat.deal_damage_to_building(rider, house)
+	GameManager.current_state = GameManager.GameState.PLAYING
+	expect(_bank(0) == bank, "a House that fell after the end pays")
+	# A slain soldier pays nothing.
+	var soldier: UnitBase = spawn(U.INFANTRY, 1, Vector2i(9, 3))
+	soldier.hp = 1.0
+	bank = _bank(0)
+	Combat.deal_damage(rider, soldier)
+	expect(_bank(0) == bank and soldier.current_state == UnitBase.State.DEAD, "a soldier pays")
+	kill(rider)
+
+
+func _test_villagers() -> void:
+	expect(_slay({"wood": 7}) == {"food": 0, "wood": 7, "gold": 0}, "seven wood carried")
+	expect(_slay({}) == NOTHING, "empty hands pay")
+	var victim: Villager = _loaded({"gold": 5})
+	var bank: Dictionary = _bank(0)
+	victim.take_damage(1000.0)
+	expect(_bank(0) == bank, "a villager that no soldier struck pays")
+
+
+func _test_raiders() -> void:
+	GameManager.set_modifier(0, RaidLoot.LOOT_KEY, 1.0)
+	var wood: int = int(BuildingData.get_building_cost(B.HOUSE, 1)["wood"]) / 2
+	expect(_burn(B.HOUSE, 1, 0)["wood"] == wood * 2, "Raiders do not get double for a House")
+	expect(_slay({"food": 6})["food"] == 12, "Raiders do not get double for a villager")
+	expect(_burn(B.HOUSE, 0, 1)["wood"] == wood, "the other side gets double too")
+	GameManager.set_modifier(0, RaidLoot.LOOT_KEY, 0.0)
+
+
+## Horsemen sent at a House by an ordinary order; the number and the sum agree.
+func _test_a_real_fire() -> void:
+	var house: BuildingBase = _build(B.HOUSE, 1)
+	house.hp = 40.0
+	var riders: Array[UnitBase] = []
+	for index: int in 2:
+		riders.append(spawn_at(U.CAVALRY, 0, free_tile(map.world_to_tile(house.global_position) + Vector2i(2, 2), index)))
+		riders[index].command_attack_building(house)
+	var bank: Dictionary = _bank(0)
+	var burned: int = loot.earned[0]["buildings"]
+	expect(await step_until(func() -> bool: return not is_instance_valid(house) or house.state == BuildingBase.State.DESTROYED, 20.0), "the House still stands")
+	expect(_gain(0, bank)["wood"] >= int(BuildingData.get_building_cost(B.HOUSE, 1)["wood"]) / 2 and loot.earned[0]["buildings"] == burned + 1, "the fire paid %s" % _gain(0, bank))
+	for rider: UnitBase in riders:
+		kill(rider)
+
+
+## A soldier's blow slows him for three seconds, the next one starts them again.
+func _test_limp() -> void:
+	var victim: Villager = _loaded({})
+	var rider: UnitBase = _rider(0)
+	rider.process_mode = Node.PROCESS_MODE_DISABLED
+	victim.max_hp = 500.0
+	victim.hp = 500.0
+	var quick: float = victim.get_movement_speed()
+	victim.take_damage(5.0)
+	expect(victim.get_movement_speed() == quick, "a tower's arrow slows him")
+	Combat.deal_damage(rider, victim)
+	expect(is_equal_approx(victim.get_movement_speed(), quick * 0.7), "hit, he runs at %.2f" % (victim.get_movement_speed() / quick))
+	await step(2.0)
+	Combat.deal_damage(rider, victim)
+	await step(2.0)
+	expect(victim.get_movement_speed() < quick, "the second blow did not start the three seconds again")
+	await step(1.3)
+	expect(is_equal_approx(victim.get_movement_speed(), quick), "he limps on")
+	kill(victim)
+	kill(rider)
+	await step(0.5)
+
+
+func _test_words() -> void:
+	expect(RaidLoot.text_of({"wood": 40}) == "+40 wood" and RaidLoot.text_of({"gold": 3, "food": 2}) == "+2 food +3 gold", "the number reads %s" % RaidLoot.text_of({"wood": 40}))
+
+
+func _test_save() -> void:
+	var before: Dictionary = loot.earned[0].duplicate()
+	await save_and_reload()
+	loot = main.raid_loot
+	expect(loot.earned[0] == before and before["wood"] > 0, "after the save %s, before it %s" % [loot.earned[0], before])
+
+
+# --- Help ---
+
+func _burn(kind: int, owner: int, attacker: int, by: int = U.CAVALRY, finished: bool = true) -> Dictionary:
+	var building: BuildingBase = _build(kind, owner, finished)
+	building.hp = 1.0
+	var unit: UnitBase = spawn(by, attacker, Vector2i(9, 0))
+	var bank: Dictionary = _bank(attacker)
+	Combat.deal_damage_to_building(unit, building)
+	expect(building.state == BuildingBase.State.DESTROYED, "%s did not fall" % B.keys()[kind])
+	kill(unit)
+	return _gain(attacker, bank)
+
+
+func _slay(cargo: Dictionary) -> Dictionary:
+	var victim: Villager = _loaded(cargo)
+	victim.hp = 1.0
+	var rider: UnitBase = _rider(0)
+	var bank: Dictionary = _bank(0)
+	Combat.deal_damage(rider, victim)
+	expect(victim.current_state == UnitBase.State.DEAD, "he lives")
+	kill(rider)
+	return _gain(0, bank)
+
+
+func _loaded(cargo: Dictionary) -> Villager:
+	var victim: Villager = spawn(U.VILLAGER, 1, Vector2i(9, 3))
+	for kind: String in cargo:
+		victim.carried_resource_type = kind
+		victim.carried_amount = cargo[kind]
+	return victim
+
+
+func _rider(owner: int) -> UnitBase:
+	return spawn(U.CAVALRY, owner, Vector2i(9, 1))
+
+
+func _build(kind: int, owner: int, finished: bool = true) -> BuildingBase:
+	var tile: Vector2i = free_tile(tc_tile() + Vector2i(10, 8))
+	var building: BuildingBase = main._spawn_building(kind, owner, tile)
+	if finished:
+		building.complete_instantly()
+	else:
+		building.start_construction()
+	return building
+
+
+func _bank(owner: int) -> Dictionary:
+	return ResourceManager.get_all_resources(owner).duplicate()
+
+
+func _gain(owner: int, before: Dictionary) -> Dictionary:
+	var gain: Dictionary = {}
+	for kind: String in NOTHING:
+		gain[kind] = ResourceManager.get_resource(owner, kind) - int(before[kind])
+	return gain
+
+
+func _sum(amounts: Dictionary) -> int:
+	return amounts.values().reduce(func(sum: int, value: int) -> int: return sum + value, 0)

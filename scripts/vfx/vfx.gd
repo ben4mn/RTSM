@@ -192,18 +192,18 @@ static func rally_indicator(tree: SceneTree, pos: Vector2) -> void:
 	_order_indicator(tree, pos, "rally")
 
 
-static func resource_float(tree: SceneTree, pos: Vector2, text: String, color: Color) -> void:
+static func resource_float(tree: SceneTree, pos: Vector2, text: String, color: Color, size: int = 14) -> void:
 	var lbl := Label.new()
 	lbl.text = text
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_font_size_override("font_size", size)
 	lbl.add_theme_color_override("font_color", color)
 	lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	lbl.add_theme_constant_override("shadow_offset_x", 1)
 	lbl.add_theme_constant_override("shadow_offset_y", 1)
-	lbl.global_position = pos - Vector2(30, 10)
 	lbl.z_index = 100
 	tree.current_scene.add_child(lbl)
+	lbl.global_position = pos - Vector2(lbl.get_minimum_size().x * 0.5, 10)
 	var tween := tree.create_tween()
 	tween.set_parallel(true)
 	if not GameManager.reduced_motion:

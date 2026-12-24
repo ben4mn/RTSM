@@ -23,6 +23,7 @@ var deck_orders: DeckOrders = null
 ## Where new soldiers go ("Meet" in the Train bar).
 var rally_mode: RallyMode
 var hire: Hire
+var raid_loot: RaidLoot
 var worker_split: WorkerSplit
 var _network_worker_undo: Dictionary = {}
 var _network_worker_undo_until: int = 0
@@ -1289,6 +1290,8 @@ func _on_unit_attack_landed(attacker: UnitBase, defender: UnitBase, hp_loss: flo
 	# A final score or a hidden enemy never supplies a guessed killer.
 	if NetworkSession.is_client() or not is_instance_valid(attacker) or not is_instance_valid(defender):
 		return
+	if hp_loss > 0.0:
+		raid_loot.unit_hit(attacker, defender)
 	if hp_loss <= 0.0 or defender.hp > 0.0 or attacker.player_owner == defender.player_owner:
 		return
 	if attacker.player_owner not in [0, 1] or defender.player_owner not in [0, 1]:
@@ -2439,6 +2442,7 @@ func _register_match_extensions() -> void:
 	ResearchPips.install(self)  # HUD pass: world progress ring over researching buildings
 	FarmPlots.install(self)  # Round 2 E: finite Farms, reseed, auto-reseed
 	Hire.install(self)
+	RaidLoot.install(self)
 	FoundationRescue.install(self)
 	_match_story = MATCH_STORY.install(self)
 	if not NetworkSession.server_mode:
