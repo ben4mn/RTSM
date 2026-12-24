@@ -93,6 +93,13 @@ var _released_world_touch_indices: Dictionary = {}
 ## Browser contact identifiers need not start at zero or be reused. The first
 ## unhandled world press owns this gesture until every admitted contact lifts.
 var _primary_touch_index: int = -1
+## A second finger beside one that has rested on the map this long may tap: a
+## thumb that lies there must not swallow the orders of the other one. Two
+## fingers that land together are a pinch.
+const REST_MSEC: int = 250
+var _second_touch_index: int = -1
+var _second_touch_start := Vector2.ZERO
+var _primary_touch_msec: int = 0
 ## Keep the unit actually touched while it moves beneath a stationary finger.
 ## This never owns a pan, a hold, or an explicit command destination.
 var _touch_press_unit: WeakRef = null
@@ -156,6 +163,7 @@ func cancel_touch_gesture() -> void:
 	_active_touch_indices.clear()
 	_released_world_touch_indices.clear()
 	_primary_touch_index = -1
+	_second_touch_index = -1
 	_touch_press_unit = null
 	_stroke.spoil()
 	_show_pull()
@@ -268,6 +276,7 @@ func _finish_released_touch(index: int) -> void:
 	_released_world_touch_indices.erase(index)
 	if _active_touch_indices.is_empty():
 		_primary_touch_index = -1
+		_second_touch_index = -1
 		_touch_press_unit = null
 		_touch_hold_active = false
 		_touch_hold_elapsed = 0.0
@@ -303,8 +312,11 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 		_released_world_touch_indices.erase(event.index)
 		if _active_touch_indices.is_empty():
 			_primary_touch_index = event.index
+			_primary_touch_msec = _last_touch_input_msec
+			_second_touch_index = -1
 			_touch_press_unit = null
 			_touch_pan_gesture = false
+			_touch_max_displacement_px = 0.0
 		_active_touch_indices[event.index] = true
 		if _active_touch_indices.size() > 1:
 			_playtest_classify_contacts("pinch", "additional_world_contact")
@@ -313,6 +325,10 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 			_cancel_pending_touch_hold()
 			_is_dragging = false
 		if event.index != _primary_touch_index:
+			var rests: bool = _active_touch_indices.has(_primary_touch_index) and _active_touch_indices.size() == 2 \
+				and _touch_max_displacement_px < touch_tap_slop_px and _last_touch_input_msec - _primary_touch_msec >= REST_MSEC
+			_second_touch_index = event.index if rests else -1
+			_second_touch_start = event.position
 			return
 		_drag_start = event.position
 		_drag_end = event.position
@@ -349,7 +365,13 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 				_finish_released_touch(event.index)
 			return
 		if event.index != _primary_touch_index:
-			_playtest_classify_contact(event.index, "pinch", "secondary_contact_release")
+			var taps: bool = event.index == _second_touch_index and _active_touch_indices.has(_primary_touch_index) \
+				and _touch_max_displacement_px < touch_tap_slop_px and _second_touch_start.distance_to(event.position) < touch_tap_slop_px
+			_playtest_classify_contact(event.index, "tap" if taps else "pinch", "secondary_contact_release")
+			_second_touch_index = -1
+			if taps:
+				_handle_tap(event.position, true)
+				return
 			if _active_touch_indices.is_empty():
 				_finish_released_touch(event.index)
 			return
@@ -394,12 +416,16 @@ func _handle_drag(event: InputEventScreenDrag) -> void:
 		_playtest_note_suppressed_drag(event.index, "gui_or_unknown_contact")
 		return
 	if event.index != _primary_touch_index:
+		if event.index == _second_touch_index and _second_touch_start.distance_to(event.position) >= touch_tap_slop_px:
+			_second_touch_index = -1
 		_touch_pan_gesture = true
 		_cancel_pending_touch_hold()
 		return
 	_drag_end = event.position
 	_stroke.move(event.position, _last_touch_input_msec)
 	_show_pull()
+	if _active_touch_indices.size() > 1:
+		_touch_max_displacement_px = maxf(_touch_max_displacement_px, _drag_start.distance_to(_drag_end))
 	if _hold_gesture_armed:
 		get_viewport().set_input_as_handled()
 		queue_redraw()

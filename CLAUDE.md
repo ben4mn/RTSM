@@ -46,7 +46,8 @@ This file provides guidance to Claude Code when working in this repository.
   - `scripts/buildings/building_placement.gd`
 - UI and menus:
   - `scripts/ui/hud.gd`
-  - `scripts/ui/build_menu.gd`
+  - `scripts/ui/deck/` (the touch controls: what is drawn)
+  - `scripts/main/deck/` (what each button does)
   - `scripts/ui/main_menu.gd`
 - AI opponent:
   - `scripts/ai/ai_controller.gd`

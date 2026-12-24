@@ -2246,6 +2246,8 @@ func heal(amount: float) -> void:
 		return
 	var was_wounded: bool = hp < max_hp
 	hp = minf(max_hp, hp + amount)
+	if _told_to_run and was_wounded and current_state != State.MOVING and hp >= max_hp * UnitBattleSense.HEALED_SHARE:
+		_told_to_run = false
 	if was_wounded and hp >= max_hp:
 		_health_feedback_remaining = maxf(_health_feedback_remaining, 0.5)
 	health_changed.emit(self, hp, max_hp)

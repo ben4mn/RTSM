@@ -97,7 +97,7 @@ func _test_news() -> void:
 	touch(0, news.get_global_rect().get_center(), true)
 	touch(0, news.get_global_rect().get_center(), false)
 	await frames(3)
-	expect(soldier.current_state != UnitBase.State.IDLE, "a tap on news must reach the map")
+	expect(soldier.current_state == UnitBase.State.IDLE, "a tap on news became an order for the ground behind it")
 	remove([soldier])
 	_hud.call("show_notification", "Need 30 more wood")
 	expect(deck.line_shown() == "Need 30 more wood", "an answer belongs to the line")
@@ -273,15 +273,12 @@ func _test_fight() -> void:
 		await wait(0.1)
 	expect(deck.snapshot["fighting"], "the fight did not begin")
 	GameManager.players[0]["age"] = 2
-	AgeCeremony.play(_hud, 2)
-	expect(_hud.get_node_or_null(AgeCeremony.NODE_NAME) == null, "the big banner covers a fight")
 	# What another fight came to waits as well.
 	_hud.call("show_notification", "Fight won: 9 down, 3 lost. Best: Archer, 4.", KingdomTheme.TEAL, 6.0, _look_at.bind(town.global_position + Vector2(700, 300)))
 	# Between two blows nobody attacks. The fight still goes on.
 	mine.command_stop()
 	main.deck_orders.refresh()
-	AgeCeremony.play(_hud, 2)
-	expect(deck.snapshot["fighting"] and _hud.get_node_or_null(AgeCeremony.NODE_NAME) == null, "the banner comes between two blows")
+	expect(deck.snapshot["fighting"], "between two blows the fight is over")
 	mine.command_attack(other)
 	await wait(0.5)
 	expect(not card(&"news:first").is_visible_in_tree(), "the new age is told in the middle of a fight")

@@ -347,6 +347,8 @@ func restore_context(main: Node, data: Dictionary) -> void:
 	Engine.time_scale = clampf(float(data.speed), 0.5, 3.0)
 	var extensions: RefCounted = _extensions(main)
 	if extensions != null: extensions.restore_saves(data.get("ext"), self, "finalize")
+	if not data.get("ext", {}) is Dictionary or not (data.get("ext", {}) as Dictionary).has(RallyMode.SECTION):
+		main.rally_mode.clear_flags()
 	main._update_fog_of_war()
 	main._update_fog_entity_visibility()
 	main._refresh_sacred_site_status()

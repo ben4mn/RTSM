@@ -16,7 +16,7 @@ const EFFECTS: Dictionary[String, Array] = {
 	"armor": ["Armor", "+%d", 1.0],
 	"range_ranged": ["Archers", "+%d range", 1.0],
 	"tower_hp": ["Towers", "stronger", 0.0],
-	"tower_damage": ["Towers", "+%d hit", 1.0],
+	"tower_damage": ["Towers", "+%d attack", 1.0],
 	"civ_charge_recharge": ["Charge", "%ds sooner", -1.0],
 	"hp_mult_3": ["Riders", "+%d%% health", 0.01],
 	"speed_mult_3": ["Riders", "+%d%% speed", 0.01],
@@ -72,7 +72,7 @@ static func _tier_gains(tier: Dictionary, player: int) -> Array[String]:
 	var before: Dictionary = UnitData.get_unit_stats(int(tier["unit_type"]), player, int(tier["tier"]) - 1)
 	var after: Dictionary = UnitData.get_unit_stats(int(tier["unit_type"]), player, int(tier["tier"]))
 	var gains: Array[String] = []
-	for stat: Array in [["damage", "hit"], ["hp", "health"], ["armor", "armor"]]:
+	for stat: Array in [["damage", "attack"], ["hp", "health"], ["armor", "armor"]]:
 		var gain: int = roundi(float(after.get(stat[0], 0)) - float(before.get(stat[0], 0)))
 		if gain > 0:
 			gains.append("+%d %s" % [gain, stat[1]])

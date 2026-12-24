@@ -236,24 +236,26 @@ func _test_bar_bell() -> void:
 func _test_bar_changes_under_a_thumb() -> void:
 	GameManager.players[0]["age"] = 2
 	var worker: UnitBase = place(T.VILLAGER, 0, tc.global_position + Vector2(-90, 120))
+	var smithy: BuildingBase = main._spawn_building(B.BLACKSMITH, 0, free_tile(tc_tile() + Vector2i(9, 6)))
+	smithy.complete_instantly()
+	map.selection_mgr.select_single(smithy)
+	main.deck_orders.refresh()
+	await wait(0.25)
+	var first: String = deck.snapshot["building"]["upgrades"][0]["research"]
+	expect(GameManager.try_start_research(0, smithy, first), "%s does not start" % first)
+	main.deck_orders.refresh()
+	var gold: Dictionary = ResourceManager.get_all_resources(0).duplicate()
+	touch(0, center(&"building:up_0"), true)
+	smithy.advance_research(smithy.research_duration)
+	main.deck_orders.refresh()
+	expect(GameManager.has_research(0, first) and deck.snapshot["building"]["upgrades"][0]["research"] != first, "the next upgrade does not move in")
+	touch(0, center(&"building:up_0"), false)
+	expect(smithy.research_id.is_empty() and ResourceManager.get_all_resources(0) == gold, "a finished upgrade under a thumb bought the next one: %s" % smithy.research_id)
 	map.selection_mgr.select_single(tc)
 	main.deck_orders.refresh()
 	await wait(0.25)
-	var rows: Array = deck.snapshot["building"]["upgrades"]
-	expect(rows.size() >= 2, "the Town Center needs two upgrades for this, has %d" % rows.size())
-	if rows.size() >= 2:
-		var first: String = rows[0]["research"]
-		expect(GameManager.try_start_research(0, tc, first), "%s does not start" % first)
-		main.deck_orders.refresh()
-		var gold: Dictionary = ResourceManager.get_all_resources(0).duplicate()
-		touch(0, center(&"building:up_0"), true)
-		tc.advance_research(tc.research_duration)
-		main.deck_orders.refresh()
-		expect(GameManager.has_research(0, first) and deck.snapshot["building"]["upgrades"][0]["research"] != first, "the next upgrade does not move in")
-		touch(0, center(&"building:up_0"), false)
-		expect(tc.research_id.is_empty() and ResourceManager.get_all_resources(0) == gold, "a finished upgrade under a thumb bought the next one: %s" % tc.research_id)
 	tap(BuildingOrders.SPECIAL)
-	expect(tc.bell_active, "Bell after the upgrade")
+	expect(tc.bell_active, "the Bell does not ring")
 	await wait(0.5)
 	touch(0, center(BuildingOrders.SPECIAL), true)
 	Garrison.release(tc)
@@ -276,6 +278,7 @@ func _test_bar_changes_under_a_thumb() -> void:
 		expect(tc.research_id == running and not running.is_empty(), "Cancel for a man who is born stopped the upgrade")
 	map.selection_mgr.deselect_all()
 	remove([worker])
+	_raze(smithy)
 
 
 ## Raid, bell, squad pad and an open bar together: no card on another, all of

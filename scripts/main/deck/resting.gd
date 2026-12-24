@@ -3,7 +3,7 @@ extends Node
 ## Hurt soldiers sent home to heal. While one rests, Army and the type buttons
 ## leave him alone. Kept on this device only, by unit, and saved with the match.
 
-const HEALED_SHARE := 0.9
+const HEALED_SHARE := UnitBattleSense.HEALED_SHARE
 const HOME_SECONDS := 45.0
 ## An enemy fighter this near wakes him, once he has reached home.
 const DANGER_TILES := 8.0

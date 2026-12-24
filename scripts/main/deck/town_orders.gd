@@ -32,9 +32,6 @@ var _left_alone: Dictionary[int, bool] = {}
 
 func ready() -> void:
 	moves.setup(main, deck)
-	ResourceManager.resources_insufficient.connect(func(player: int, missing: Dictionary) -> void:
-		if player == 0:
-			show_missing(missing))
 
 
 func handle(id: StringName, args: Dictionary) -> void:

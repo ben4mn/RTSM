@@ -2488,17 +2488,18 @@ func _on_building_action_requested(building: Node2D, action_id: String) -> void:
 			hud.show_notification("Levy · %s queued for %d food" % [UnitData.get_unit_name(UnitData.UnitType.INFANTRY, 0), EmergencyLevy.FOOD_COST], KingdomTheme.TEAL)
 
 
-func _on_research_requested(building: Node2D, research_id: String) -> void:
+## False when nothing was started or sent.
+func _on_research_requested(building: Node2D, research_id: String) -> bool:
 	if NetworkSession.is_client():
-		NetworkSession.send_command("research", {"target": NetworkSession.entity_id(building), "research": research_id})
-		return
+		return NetworkSession.send_command("research", {"target": NetworkSession.entity_id(building), "research": research_id})
 	if GameManager.current_state != GameManager.GameState.PLAYING:
-		return
+		return false
 	if not is_instance_valid(building) or not building is BuildingBase or building.player_owner != 0:
-		return
+		return false
 	var reason: String = (building as BuildingBase).perform_context_action(0, BuildingBase.RESEARCH_ACTION_PREFIX + research_id)
 	if not reason.is_empty():
 		hud.show_notification(reason, Color(1.0, 0.4, 0.3))
+	return reason.is_empty()
 
 
 func _on_research_completed(player_id: int, research_id: String) -> void:
@@ -3158,20 +3159,6 @@ func _update_minimap() -> void:
 # =========================================================================
 #  HUD HELPERS
 # =========================================================================
-
-func _count_player_buildings_of_type(player_id: int, building_type: int) -> int:
-	var count: int = 0
-	for building in _player_buildings[player_id]:
-		if not is_instance_valid(building):
-			continue
-		if building.state == BuildingBase.State.DESTROYED:
-			continue
-		if building.building_type == building_type:
-			count += 1
-	return count
-
-
-
 
 # =========================================================================
 #  GAME OVER

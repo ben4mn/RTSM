@@ -184,22 +184,19 @@ func _carry_out(action: Dictionary, research: String) -> void:
 		Garrison.request_bell(main, building, action["active"])
 		deck.card(SPECIAL).ignore_presses(Garrison.BELL_REPEAT_MSEC)
 		return
-	main._on_building_action_requested(building, action["id"])
 	if not research.is_empty():
-		if building.research_id == research or NetworkSession.is_client():
+		var upgrades: UpgradeOrders = orders.handlers[&"upgrades"]
+		if upgrades.is_asked(research):
+			return
+		if main._on_research_requested(building, research):
 			deck.say(TechData.get_effect_line(research, 0), UpgradeOrders.READ_SECONDS)
-		if building.research_id == research:
-			var site: WeakRef = weakref(building)
-			deck.undo.push(action["title"], UndoStack.SECONDS, _stop_research.bind(site, research), &"",
-				func() -> bool: return site.get_ref() != null and site.get_ref().research_id == research)
-	elif action["id"] == EmergencyLevy.ACTION and not NetworkSession.is_client():
+			upgrades.note_bought(action["title"], research)
+		elif NetworkSession.is_client():
+			deck.say(DeckWords.NOT_SENT)
+		return
+	main._on_building_action_requested(building, action["id"])
+	if action["id"] == EmergencyLevy.ACTION and not NetworkSession.is_client():
 		_train().offer_undo(building, "Levy")
-
-
-func _stop_research(building_ref: WeakRef, research: String) -> void:
-	var building: BuildingBase = building_ref.get_ref() as BuildingBase
-	if building != null and building.research_id == research:
-		main._on_building_action_requested(building, BuildingBase.CANCEL_RESEARCH_ACTION)
 
 
 func _refusal(action: Dictionary) -> String:

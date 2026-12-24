@@ -703,7 +703,7 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 				"repeat":
 					return "Hold Train for a finite paid queue"
 				"research":
-					# Timed (Round 2 B): same start-or-cancel as the context card.
+					# Timed (Round 2 B). Only starts; "building_action" cancels.
 					var research_blocked: String = target.perform_research_action(owner, str(packet.get("research", "")))
 					if not research_blocked.is_empty():
 						return research_blocked

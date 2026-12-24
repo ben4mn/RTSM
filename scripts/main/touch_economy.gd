@@ -492,25 +492,35 @@ func place_at(building_type: int, tile: Vector2i, builder: Villager = null) -> b
 			payload["ids"] = [NetworkSession.entity_id(builder)]
 			return NetworkSession.send_command("place", payload)
 		return bool(main.call("_send_network_selection", "place", payload))
-	var placement: Node = main.get("_building_placement") as Node
-	if placement == null or not bool(placement.call("revalidate_confirmation", building_type, world, 0)):
-		return false
-	var cost: Dictionary = BuildingData.get_building_cost(building_type, 0)
-	if not ResourceManager.try_spend(0, cost):
-		if hud != null: hud.call("show_notification", "Need %s" % main.call("_format_missing_resources", ResourceManager.get_missing_resources(0, cost)), Color(1.0, 0.45, 0.35))
-		return false
-	var building: BuildingBase = main.call("_spawn_building", building_type, 0, tile) as BuildingBase
+	var building: BuildingBase = start_site(building_type, tile)
 	if building == null:
-		ResourceManager.refund(0, cost)
 		return false
-	building.start_construction()
 	if builder != null and is_instance_valid(builder):
 		builder.command_build(building)
 	else:
 		main.call("_send_villager_to_build", building)
+	return true
+
+
+## Pays and lays the foundation; nobody is sent. Null when it cannot be.
+func start_site(building_type: int, tile: Vector2i) -> BuildingBase:
+	var world: Vector2 = _map().call("tile_to_world", tile)
+	var hud: Node = main.get("hud") as Node
+	var placement: Node = main.get("_building_placement") as Node
+	if placement == null or not bool(placement.call("revalidate_confirmation", building_type, world, 0)):
+		return null
+	var cost: Dictionary = BuildingData.get_building_cost(building_type, 0)
+	if not ResourceManager.try_spend(0, cost):
+		if hud != null: hud.call("show_notification", "Need %s" % main.call("_format_missing_resources", ResourceManager.get_missing_resources(0, cost)), Color(1.0, 0.45, 0.35))
+		return null
+	var building: BuildingBase = main.call("_spawn_building", building_type, 0, tile) as BuildingBase
+	if building == null:
+		ResourceManager.refund(0, cost)
+		return null
+	building.start_construction()
 	VFX.move_indicator(get_tree(), building.global_position)
 	AudioManager.play_ui("button_click")
-	return true
+	return building
 
 
 func _undo_placement(building_ref: WeakRef, tile: Vector2i, cost: Dictionary) -> void:

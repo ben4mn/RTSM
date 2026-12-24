@@ -13,6 +13,8 @@ const RESTING_HEALTH: float = 0.5
 ## A group order leaves a soldier this close (px beyond its reach) to an enemy
 ## it beats with that enemy.
 const OWN_MATCH_REACH: float = 40.0
+## Whoever ran home helps his friends again from this health on.
+const HEALED_SHARE: float = 0.9
 const SECTION: String = "told_to_run"
 ## Soldiers sent together keep their places beside each other up to this far.
 const GROUP_SPREAD: float = 60.0

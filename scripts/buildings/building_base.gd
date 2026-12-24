@@ -1088,10 +1088,10 @@ func get_research_actions(player_id: int) -> Array[Dictionary]:
 
 
 func perform_research_action(player_id: int, id: String) -> String:
-	## Tap on a research card: start it, or cancel it (full refund) if it is
-	## the one this building is researching.
+	## Starts it. Asked again while it runs it just runs on, so a double tap that
+	## reaches the server never stops it: CANCEL_RESEARCH_ACTION does that.
 	if research_id == id:
-		return "" if GameManager.cancel_research(player_id, self) else "Research unavailable"
+		return ""
 	if GameManager.try_start_research(player_id, self, id):
 		return ""
 	var reason: String = str(GameManager.get_research_failure_reason(player_id, self, id))

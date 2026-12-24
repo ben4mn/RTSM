@@ -10,7 +10,7 @@ const PLACES: Dictionary[StringName, String] = {
 
 func build() -> void:
 	_add(&"town:idle", "Idle", "idle", "Next idle villager")
-	_add(&"pad:back", "Unpick", "close", "Let go of what is picked")
+	_add(&"pad:back", "Unpick", "close", "Let go of what is picked").deaf_again_msec = ControlDeck.BACK_GUARD_MSEC
 	_add(&"pad:look", "See town", "view", "Show your town")
 	var army: DeckCard = _add(&"army:all", "Army", "army", "Pick your fighters in view, hold for all")
 	army.hold = DeckCard.Hold.ONCE

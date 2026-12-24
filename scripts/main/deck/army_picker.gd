@@ -16,6 +16,9 @@ var orders: DeckOrders
 var resting: Resting
 ## The two halves of the last split. A second tap on Half gives the other one.
 var _halves: Array[Array] = []
+## Who came to stand at the Sacred Site. He keeps his post while he fights there
+## by himself, until you give him an order.
+var _posts: Dictionary[int, bool] = {}
 
 
 func setup(for_main: Node2D, for_orders: DeckOrders, for_resting: Resting) -> void:
@@ -27,7 +30,7 @@ func setup(for_main: Node2D, for_orders: DeckOrders, for_resting: Resting) -> vo
 ## Everybody sorted once:
 ##   all      living fighters on the field
 ##   resting  sent home to heal
-##   guards   ready, inside the ring of the Sacred Site: they hold it or take it
+##   guards   ready, stand in the ring of the Sacred Site without a newer order
 ##   free     ready and no guard, wherever they are
 ##   here     ready and in view, guards too, and the free ones of their group
 ##            who stand outside the view
@@ -36,21 +39,37 @@ func census() -> Dictionary:
 	var site: Variant = main.game_map.sacred_site
 	var reach: float = site.get_capture_radius_world() if is_instance_valid(site) else 0.0
 	var outside: Array[UnitBase] = []
+	var posts: Dictionary[int, bool] = {}
 	for entry: Variant in main._player_units[0]:
 		if not is_fighter(entry):
 			continue
 		sorted["all"].append(entry)
+		var id: int = entry.get_instance_id()
+		if reach > 0.0 and _is_at_post(entry, site.global_position, reach):
+			posts[id] = true
 		if resting.is_resting(entry):
 			sorted["resting"].append(entry)
 			continue
-		var guard: bool = reach > 0.0 and entry.global_position.distance_to(site.global_position) <= reach
+		var guard: bool = posts.has(id)
 		sorted["guards" if guard else "free"].append(entry)
 		if is_seen(entry):
 			sorted["here"].append(entry)
 		elif not guard:
 			outside.append(entry)
+	_posts = posts
 	_add_group(sorted["here"], outside)
 	return sorted
+
+
+func _is_at_post(unit: UnitBase, site: Vector2, reach: float) -> bool:
+	match unit.current_state:
+		UnitBase.State.IDLE:
+			return unit.global_position.distance_to(site) <= reach
+		UnitBase.State.ATTACKING:
+			return _posts.has(unit.get_instance_id()) and not unit._forced_attack
+		UnitBase.State.MOVING:  # Back from a short chase.
+			return _posts.has(unit.get_instance_id()) and unit.move_target.distance_to(site) <= reach
+	return false
 
 
 func is_seen(unit: UnitBase) -> bool:
@@ -75,7 +94,8 @@ func is_fighter(entry: Variant) -> bool:
 	return main._is_live_owned_fighter(entry) and entry.current_state != UnitBase.State.GARRISONED
 
 
-## {"units": Array, "line": String}. `everyone` is a held Army button.
+## {"units": Array, "line": String}. `everyone` is a held Army button: those a
+## tap picks and every free one elsewhere.
 ## `help`: how the sentence ends, or "".
 func army(everyone: bool, help: String) -> Dictionary:
 	var who: Dictionary = census()
@@ -84,7 +104,7 @@ func army(everyone: bool, help: String) -> Dictionary:
 	var nobody_here: bool = not everyone and who["here"].is_empty()
 	var units: Array = who["here"]
 	if everyone or nobody_here:
-		units = who["free"]
+		units = everybody(who)
 	if units.is_empty():
 		if who["guards"].is_empty():
 			return {"units": [], "line": "All %d are healing. Tap one to pick him." % who["resting"].size()}
@@ -94,7 +114,7 @@ func army(everyone: bool, help: String) -> Dictionary:
 	var healing: int = who["resting"].size()
 	var line: String = ""
 	if free_left > 0:
-		line = "%d here. Hold Army for %d." % [units.size(), who["free"].size()]
+		line = "%d here. Hold Army for %d." % [units.size(), everybody(who).size()]
 	elif healing > 0 and guards_left == 0:
 		return {"units": units, "line": "%d ready, %d healing.%s" % [units.size(), healing, help]}
 	else:
@@ -106,6 +126,14 @@ func army(everyone: bool, help: String) -> Dictionary:
 	elif free_left == 0 and not nobody_here:
 		line += help
 	return {"units": units, "line": line}
+
+
+func everybody(who: Dictionary) -> Array:
+	var here: Array = who["here"]
+	var known: Dictionary = {}
+	for unit: UnitBase in here:
+		known[unit] = true
+	return here + who["free"].filter(func(unit: UnitBase) -> bool: return not known.has(unit))
 
 
 ## One type: those of the group in view, else every free one.

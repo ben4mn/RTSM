@@ -90,9 +90,6 @@ const EFFECT_LINES: Array[Array] = [
 	["Pillage pays %d%% more gold.", "civ_pillage"],
 ]
 
-## Order research buildings appear in the Research overview.
-
-
 static func get_research_definition(research_id: String) -> Dictionary:
 	for definition: Dictionary in RESEARCH_DEFS + OLD_RESEARCH_DEFS:
 		if String(definition["id"]) == research_id:

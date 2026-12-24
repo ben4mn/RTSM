@@ -57,6 +57,9 @@ var drag_from: Rect2
 ## A short sideways slide starts a drag before the finger has left the card,
 ## for a bar that scrolls.
 var slides: bool = false
+## A press while the card is deaf keeps it deaf this much longer, so that a
+## burst of taps does one thing.
+var deaf_again_msec: int = 0
 ## Asked before each repeat; false waits (online, until the queue has grown).
 var repeat_gate: Callable = Callable()
 
@@ -236,10 +239,14 @@ func _begin(finger: int, point: Vector2) -> void:
 	# lifts. The first has tapped, and the card follows the new one.
 	if _finger != NO_FINGER and hold in [Hold.NONE, Hold.REPEAT] and _repeats == 0 and not _dragging:
 		_lift()
-	if _finger != NO_FINGER or inert or not is_visible_in_tree() or Time.get_ticks_msec() < _ignore_until:
+	var now: int = Time.get_ticks_msec()
+	if now < _ignore_until:
+		_ignore_until = maxi(_ignore_until, now + deaf_again_msec)
+		return
+	if _finger != NO_FINGER or inert or not is_visible_in_tree():
 		return
 	_finger = finger
-	_pressed_at = Time.get_ticks_msec()
+	_pressed_at = now
 	_next_repeat = _pressed_at + hold_time()
 	_position = get_global_transform() * point
 	_landed = _position

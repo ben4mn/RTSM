@@ -34,6 +34,7 @@ func run_cases() -> void:
 	await _by_hand()
 	await _camp()
 	await _wood()
+	await _upgrade()
 	NetworkSession._socket.close()
 	NetworkSession._socket = null
 	NetworkSession.state = "offline"
@@ -104,8 +105,11 @@ func _taps() -> void:
 	deck.open_bar(&"build")
 	await wait(0.25)
 	var before: int = _count()
-	# Two Houses before the server has answered must not ask for one place.
+	# A double tap is one House. Two Houses before the server has answered must
+	# not ask for one place.
 	tap(&"build:house")
+	tap(&"build:house")
+	await wait(0.9)
 	tap(&"build:house")
 	tap(&"build:barracks")
 	expect(_count() == before, "a client may not build by itself")
@@ -178,3 +182,35 @@ func _wood() -> void:
 	expect(await _serve() == 1, "the trade was not sent: %s" % deck.line_shown())
 	_all_accepted("Buy wood")
 	expect(ResourceManager.get_resource(0, "wood") == wood + 80, "no wood was bought")
+
+
+## Two quick taps are one upgrade: the server neither stops it nor starts two.
+## Undo comes when it runs, and really stops it.
+func _upgrade() -> void:
+	give(2000)
+	GameManager.players[0].age = 2
+	deck.undo.clear()
+	var upgrades: UpgradeOrders = main.deck_orders.handlers[&"upgrades"]
+	var food: int = ResourceManager.get_resource(0, "food")
+	upgrades._research("wheelbarrow")
+	expect(deck.undo.size() == 0, "Undo shows before the server has answered")
+	upgrades._research("wheelbarrow")
+	main._on_research_requested(tc, "wheelbarrow")  # Even a second order that arrives.
+	await _serve()
+	expect(tc.research_id == "wheelbarrow", "two taps started and stopped the upgrade: %s" % [_answers])
+	_answers.clear()
+	upgrades.tick()
+	expect(deck.undo.size() == 1, "%d Undo for one upgrade" % deck.undo.size())
+	deck.undo.pop()
+	await _serve()
+	expect(tc.research_id.is_empty(), "Undo did not stop the upgrade")
+	expect(absi(ResourceManager.get_resource(0, "food") - food) < 5, "Undo did not give the food back")
+	_answers.clear()
+	# Without a connection it says so.
+	var socket: WebSocketPeer = NetworkSession._socket
+	NetworkSession._socket = null
+	upgrades._research("wheelbarrow")
+	NetworkSession._socket = socket
+	expect(line() == DeckWords.NOT_SENT, "without a connection it says: %s" % line())
+	upgrades.tick()
+	expect(deck.undo.size() == 0, "Undo for an order that never left")

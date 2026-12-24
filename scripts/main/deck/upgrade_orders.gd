@@ -5,6 +5,11 @@ extends DeckHandler
 const PLAYER := 0
 ## What an upgrade does stays in the line this long.
 const READ_SECONDS := 4.0
+## How long an online order may stay unanswered before another tap sends it again.
+const ANSWER_MSEC := 3000
+
+## Research asked of the server -> {title, until}. Undo comes once it runs.
+var _asked: Dictionary[String, Dictionary] = {}
 
 
 func ready() -> void:
@@ -28,6 +33,32 @@ func handle(id: StringName, args: Dictionary) -> void:
 		_build(int(String(id).trim_prefix(UpgradesBar.SITE)))
 	else:
 		_research(String(id).get_slice(":", 1))
+
+
+func tick() -> void:
+	for id: String in _asked.keys():
+		if GameManager.find_researching_building(PLAYER, id) != null:
+			_offer_undo(_asked[id]["title"], id)
+			_asked.erase(id)
+		elif Time.get_ticks_msec() >= int(_asked[id]["until"]):
+			_asked.erase(id)
+
+
+## True while the server has not answered: a second tap would order it again.
+func is_asked(id: String) -> bool:
+	return _asked.has(id)
+
+
+## Undo for research that was just bought; online once the server runs it.
+func note_bought(title: String, id: String) -> void:
+	if NetworkSession.is_client():
+		_asked[id] = {"title": title, "until": Time.get_ticks_msec() + ANSWER_MSEC}
+	else:
+		_offer_undo(title, id)
+
+
+func _offer_undo(title: String, id: String) -> void:
+	deck.undo.push(title, UndoStack.SECONDS, _cancel.bind(id), &"", func() -> bool: return GameManager.find_researching_building(PLAYER, id) != null)
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
@@ -93,6 +124,8 @@ func _age_up() -> void:
 		deck.say("%s: %s" % [title, age["need"] if age["need"] != "" else "wait a moment"])
 		return
 	var research: String = TechData.age_research_id(age["target"])
+	if is_asked(research):
+		return
 	if NetworkSession.is_client():
 		if not NetworkSession.send_command("age"):
 			deck.say(DeckWords.NOT_SENT)
@@ -100,7 +133,7 @@ func _age_up() -> void:
 	elif not GameManager.try_start_age_up(PLAYER):
 		return
 	deck.say("%s in %d s. It brings %s." % [title, ceili(TechData.get_research_time(research)), age["brings"]])
-	deck.undo.push(title, UndoStack.SECONDS, _cancel.bind(research))
+	note_bought(title, research)
 
 
 # --- Upgrades ---
@@ -161,7 +194,7 @@ func _build(type: int) -> void:
 
 func _research(id: String) -> void:
 	var definition: Dictionary = GameManager.get_research_definition(PLAYER, id)
-	if definition.is_empty():
+	if definition.is_empty() or is_asked(id):
 		return
 	var title: String = " ".join(UpgradeText.short_effect(definition, PLAYER))
 	var type: int = definition["building_type"]
@@ -188,24 +221,20 @@ func _research(id: String) -> void:
 	if soonest > 0.0:
 		deck.say("The %s is busy for %d s" % [DeckWords.building(type), ceili(soonest)])
 		return
-	if NetworkSession.is_client():
-		main._on_research_requested(maker, id)
-	elif not GameManager.try_start_research(PLAYER, maker, id):
+	if not main._on_research_requested(maker, id):
+		if NetworkSession.is_client():
+			deck.say(DeckWords.NOT_SENT)
 		return
 	deck.say(TechData.get_effect_line(id, 0), READ_SECONDS)
-	deck.undo.push(title, UndoStack.SECONDS, _cancel.bind(id))
+	note_bought(title, id)
 
 
-## Full refund. Online the same request that starts a research stops it, so it
-## is only sent while the building really works on it.
+## Full refund, only while the building really works on it.
 func _cancel(id: String) -> bool:
 	var maker: Node2D = GameManager.find_researching_building(PLAYER, id)
 	if maker == null:
 		return false
-	if NetworkSession.is_client():
-		main._on_research_requested(maker, id)
-	else:
-		GameManager.cancel_research(PLAYER, maker)
+	main._on_building_action_requested(maker, BuildingBase.CANCEL_RESEARCH_ACTION)
 	return true
 
 

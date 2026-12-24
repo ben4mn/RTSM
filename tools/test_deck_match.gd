@@ -285,7 +285,7 @@ func _test_field_panels() -> void:
 func _test_undo() -> void:
 	var undone: Array[String] = []
 	expect(card(&"undo:last") != null and not card(&"undo:last").is_visible_in_tree(), "Undo shows with nothing to undo")
-	_hud.call("show_action_undo", "House", 8.0, func() -> void: undone.append("house"))
+	deck.undo.push("House", 8.0, func() -> void: undone.append("house"))
 	expect(card(&"undo:last").is_visible_in_tree(), "Undo does not show")
 	tap(&"undo:last")
 	expect(undone.is_empty(), "Undo must be deaf while it appears")

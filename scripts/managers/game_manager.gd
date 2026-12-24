@@ -24,8 +24,6 @@ signal research_cancelled(player_id: int, building: Node2D, research_id: String)
 signal age_advance_started(player_id: int, target_age: int, duration: float)
 @warning_ignore("unused_signal")
 signal age_advance_cancelled(player_id: int)
-## Town bell rung (`active` true) or all-clear (`active` false) at one Town Center.
-@warning_ignore("unused_signal")
 ## A stray wildlife node (sheep) now belongs to `player_id`.
 @warning_ignore("unused_signal")
 signal wildlife_claimed(player_id: int, node: Node2D)
@@ -742,10 +740,6 @@ func get_gather_bonus(player_id: int) -> float:
 
 func apply_villager_hp_upgrade(player_id: int, amount: int) -> void:
 	add_modifier(player_id, "villager_hp", float(amount))
-
-
-func get_villager_hp_bonus(player_id: int) -> int:
-	return int(get_modifier(player_id, "villager_hp"))
 
 
 func has_research(player_id: int, research_id: String) -> bool:

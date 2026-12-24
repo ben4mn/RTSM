@@ -136,7 +136,7 @@ func _test_views() -> void:
 			if shown.size() == 2:
 				_expect(not shown[0].get_global_rect().intersects(shown[1].get_global_rect()), "two notices overlap, %s" % where)
 			for id: StringName in NoticeLane.NEWS:
-				_expect(lane.cards[id].mouse_filter == Control.MOUSE_FILTER_IGNORE, "news takes touches")
+				_expect(lane.cards[id].mouse_filter == Control.MOUSE_FILTER_STOP, "news lets touches through")
 		# The diamond: its corners belong to the field, its middle to the map.
 		var box: Rect2 = deck.geometry["minimap"]
 		_expect(map.is_inside(box.get_center()) and not map.is_inside(box.position + Vector2(8, 8)) and not map.world_at(box.position + Vector2(8, 8)).is_finite(), "the corners are not the map, %s" % screen)

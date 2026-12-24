@@ -311,13 +311,6 @@ static func get_unit_icon_path(unit_type: int, player_id: int = -1) -> String:
 	return ""
 
 
-static func get_unit_counter_name(unit_type: int, _player_id: int = -1) -> String:
-	for target: int in COUNTER_BONUSES.get(unit_type, {}):
-		if float(COUNTER_BONUSES[unit_type][target]) > 1.0:
-			return plural_name(get_unit_name(target))
-	return str(UNITS.get(unit_type, {}).get("counter_name", ""))
-
-
 ## What this unit is good and bad against, in one line.
 static func get_matchup_line(unit_type: int, _player_id: int = -1) -> String:
 	match unit_type:

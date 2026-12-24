@@ -2,8 +2,8 @@ class_name NoticeLane
 extends DeckPanel
 ## The row under the town strip: at most two notices. A raid stands on the
 ## left and the bell right of it, always in the same places. Both are buttons.
-## News is only read: a tap on it reaches the map. Only the result of a fight
-## and a site without a builder are buttons too, and lead there.
+## News takes its touch too, or a tap on it would be an order for the ground
+## behind it. Where it has a place to show (a fight, a site) a tap leads there.
 
 const MAX_WIDTH := 260.0
 ## The left place, when both are taken.
@@ -12,7 +12,8 @@ const SHORT_WIDTH := 96.0
 const TEXT_SIZE := 19
 const ICON_ROOM := 33.0
 const PADDING := 10.0
-## A card that just came does not take the tap that was meant for the map.
+## A card that just came, or says something new, swallows the tap that was
+## meant for what was there before.
 const ARRIVE_MSEC := 300
 ## A card that goes still catches the tap that was meant for it.
 const LEAVE_MSEC := 300
@@ -28,19 +29,18 @@ const BELL_WORDS: Dictionary[String, Array] = {
 var _first: Rect2
 var _second: Rect2
 var _whole: Rect2
-var _came: Dictionary[StringName, int] = {}
 var _goes: Dictionary[StringName, int] = {}
 ## News card -> the entry of NoticeRules it shows.
 var _told: Dictionary[StringName, Dictionary] = {}
-## News card -> until when it still catches the tap meant for the button it was.
-var _guarded: Dictionary[StringName, int] = {}
+## A raid goes on, in view or not: its place is not for news.
+var _raided: bool = false
 
 
 func build() -> void:
 	add_card(RAID, {"layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon("attack"), "look": DeckCard.Look.ALARM})
 	add_card(BELL, {"layout": DeckCard.Layout.WIDE, "plain_icon": true, "loud": true})
 	for id: StringName in NEWS:
-		add_card(id, {"layout": DeckCard.Layout.WIDE, "mouse_filter": MOUSE_FILTER_IGNORE})
+		add_card(id, {"layout": DeckCard.Layout.WIDE})
 	for card: DeckCard in cards.values():
 		card.hide()
 
@@ -71,25 +71,26 @@ func refresh(snapshot: Dictionary) -> void:
 		_words(BELL, words[0], words[1])
 		cards[BELL].look = DeckCard.Look.GOLD if field.get("bell_now", true) else DeckCard.Look.NORMAL
 	_show(BELL, bell != "")
+	_raided = bell == "hide"
 	var news: Array = field.get("news", [])
-	var free: Array[StringName] = free_places(cards[RAID].visible, cards[BELL].visible)
+	var free: Array[StringName] = free_places(cards[RAID].visible or _raided, cards[BELL].visible)
 	for id: StringName in NEWS:
 		var index: int = free.find(id)
 		var there: bool = index >= 0 and index < news.size()
 		if not there:
-			if cards[id].mouse_filter == MOUSE_FILTER_STOP and id in free:
+			if id in free:
 				_show(id, false)
 			else:
 				cards[id].hide()
 		else:
-			cards[id].show()
-			cards[id].inert = false
-			_goes.erase(id)
+			_show(id, true)
 			cards[id].caption = news[index]["text"]
 			cards[id].icon = CommandIcons.get_icon(news[index]["icon"])
 			cards[id].note = news[index].get("note", "")
 			cards[id].accessibility_name = "%s %s" % [news[index]["text"], cards[id].note]
-			_let_tap(id, news[index])
+			if _told.get(id, {}).get("key", "") != news[index].get("key", ""):
+				_greet(id)
+			_told[id] = news[index]
 	for id: StringName in NEWS:
 		if cards[id].visible:
 			_fit(id)
@@ -102,22 +103,14 @@ func act(id: StringName) -> void:
 		action.call()
 
 
-func _let_tap(id: StringName, entry: Dictionary) -> void:
-	var now: int = Time.get_ticks_msec()
-	if _told.get(id, {}).get("key", "") != entry.get("key", ""):
-		_came[id] = now
-		cards[id].cancel_press()
-		if cards[id].mouse_filter == MOUSE_FILTER_STOP:
-			_guarded[id] = now + LEAVE_MSEC
-			cards[id].ignore_presses(LEAVE_MSEC)
-	_told[id] = entry
-	var ready: bool = (entry.get("action", Callable()) as Callable).is_valid() and now - _came.get(id, now) >= ARRIVE_MSEC
-	cards[id].mouse_filter = MOUSE_FILTER_STOP if ready or now < _guarded.get(id, 0) else MOUSE_FILTER_IGNORE
+func _greet(id: StringName) -> void:
+	cards[id].cancel_press()
+	cards[id].ignore_presses(ARRIVE_MSEC)
 
 
 ## How many news fit beside a raid and the bell.
 func room() -> int:
-	return free_places(cards[RAID].visible, cards[BELL].visible).size()
+	return free_places(cards[RAID].visible or _raided, cards[BELL].visible).size()
 
 
 func free_places(raid: bool, bell: bool) -> Array[StringName]:
@@ -163,11 +156,10 @@ func _show(id: StringName, wanted: bool) -> void:
 	var now: int = Time.get_ticks_msec()
 	if wanted:
 		if not card.visible:
-			_came[id] = now
+			_greet(id)
 		card.show()
 		card.inert = false
 		_goes.erase(id)
-		card.mouse_filter = MOUSE_FILTER_STOP if now - _came.get(id, now) >= ARRIVE_MSEC else MOUSE_FILTER_IGNORE
 	elif card.visible:
 		if not _goes.has(id):
 			_goes[id] = now
