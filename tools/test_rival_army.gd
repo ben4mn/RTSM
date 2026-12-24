@@ -25,7 +25,7 @@ func run_cases() -> void:
 func _check_attack() -> void:
 	var army: Array[UnitBase] = rival_units([INF_, INF_, INF_, INF_, ARCHER, ARCHER, ARCHER, CAVALRY, CAVALRY, CAVALRY, SIEGE])
 	# Two of them start on the far side of the base, as fresh recruits do.
-	army.append_array(rival_units([INF_, INF_], Vector2i(7, -6)))
+	army.append_array(rival_units([INF_, INF_], Vector2i(4, -4)))
 	var target: Vector2 = map.tile_to_world(tc_tile() + Vector2i(4, -8))
 	expect(ai._muster.begin(army, target, null), "a Medium attack gathers first")
 	expect(ai._muster.is_gathering() and launches.is_empty(), "nobody has set off for the target yet")
