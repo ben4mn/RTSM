@@ -28,7 +28,7 @@ var _ordering: bool = false
 ## The taps that wait for their price, the oldest first: one for a card, but
 ## each tap on a unit is one more.
 var _kept: Array[KeptTap] = []
-## The oldest of them and the stocks at the last look.
+## The oldest of them that waits for nothing but its price, and the stocks at the last look.
 var _oldest: KeptTap
 var _stocks: Dictionary = {}
 var _delay_told: int = -DELAY_MSEC
@@ -142,8 +142,8 @@ func is_in_view(place: Vector2) -> bool:
 
 ## A tap on `card` that came too early, before its price or before the building
 ## is free: it is remembered, and the line says what is missing, with what those
-## before it take. For `seconds`, `with` and `ready` see KeptTap.
-func keep_tap(card: StringName, title: String, cost: Dictionary, seconds: float = KeptTap.SECONDS, with: Dictionary = {}, ready: Callable = Callable()) -> void:
+## before it take. For `seconds`, `with` and `turn_in` see KeptTap.
+func keep_tap(card: StringName, title: String, cost: Dictionary, seconds: float = KeptTap.SECONDS, with: Dictionary = {}, turn_in: Callable = Callable()) -> void:
 	var missing: Dictionary = ResourceManager.get_missing_resources(0, cost)
 	(handlers[&"town"] as TownOrders).show_missing(missing)
 	if not has_room(card):
@@ -153,7 +153,7 @@ func keep_tap(card: StringName, title: String, cost: Dictionary, seconds: float 
 	var before: Dictionary = {}
 	for each: KeptTap in _kept:
 		each.promise(before)
-	_kept.append(KeptTap.new(_deck, card, title, cost, INF if _is_age(card) else seconds, with, ready))
+	_kept.append(KeptTap.new(_deck, card, title, cost, INF if _is_age(card) else seconds, with, turn_in))
 	if missing.is_empty():
 		return
 	_deck.say("%s: %s" % [title, DeckWords.more(_kept[-1].lacks(before))])
@@ -182,7 +182,8 @@ func _tell_delay(snapshot: Dictionary) -> void:
 	var before: Dictionary = _stocks
 	var oldest: KeptTap = _oldest
 	_stocks = snapshot["resources"].duplicate()
-	_oldest = null if _waiting().is_empty() else _kept[0]
+	var place: int = _waiting().find_custom(func(each: KeptTap) -> bool: return each.has_turn())
+	_oldest = _kept[place] if place >= 0 else null
 	if oldest == null or oldest != _oldest or Time.get_ticks_msec() - _delay_told < DELAY_MSEC:
 		return
 	var lacks: Dictionary = oldest.lacks()

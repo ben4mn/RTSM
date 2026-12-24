@@ -571,8 +571,13 @@ func _send_ahead(type: int, tile: Vector2i) -> void:
 			worker.command_move(place)
 		main._supersede_worker_orders(0, builders)
 	var title: String = DeckWords.building(type)
-	orders.keep_tap(BuildBar.id_of(type), title, BuildingData.get_building_cost(type, 0), WALK_SECONDS, {"tile": tile, "crew": builders}, sites.is_seen.bind(type, tile))
+	orders.keep_tap(BuildBar.id_of(type), title, BuildingData.get_building_cost(type, 0), WALK_SECONDS, {"tile": tile, "crew": builders}, _seconds_to_sight.bind(type, tile))
 	deck.say("%s: the builder goes there first" % title)
+
+
+## Nobody knows how long the builder walks.
+func _seconds_to_sight(type: int, tile: Vector2i) -> float:
+	return 0.0 if sites.is_seen(type, tile) else INF
 
 
 static func _is_there(worker: Variant) -> bool:
