@@ -195,7 +195,7 @@ static func _cancel_command(owner: int, _packet: Dictionary, _units: Array, targ
 static func _snapshot_for(slot: int, main: Node) -> Variant:
 	## Owner-only research slots, plus what the recipient can see of the other
 	## side: the tier of unit lines with a visible unit, and the age when a
-	## Town Center is in sight (for chevrons and banners only).
+	## finished building is in sight (it shows in how the building is dressed).
 	var rows: Array = []
 	for building: Variant in main._player_buildings[slot]:
 		if is_instance_valid(building) and not building.research_id.is_empty():
@@ -222,7 +222,7 @@ static func _snapshot_for(slot: int, main: Node) -> Variant:
 			data["tiers"] = seen
 	if GameManager.get_player_age(enemy) > 1:
 		for building: Variant in main._player_buildings[enemy]:
-			if is_instance_valid(building) and building.building_type == BuildingData.BuildingType.TOWN_CENTER and main.game_map.is_entity_visible_to_player(building, slot):
+			if is_instance_valid(building) and building.state == BuildingBase.State.ACTIVE and main.game_map.is_entity_visible_to_player(building, slot):
 				data["enemy_age"] = GameManager.get_player_age(enemy)
 				break
 	return data

@@ -117,7 +117,12 @@ func _enemy_town() -> void:
 	_expect(int(record.age) == 1 and record.visual.get_node_or_null("AgeDressing") == null and not barracks.is_visible_in_tree(), "his age-up in the fog shows nothing")
 	_sight(tile, MapData.FogState.VISIBLE)
 	_expect(barracks.visible and _look(barracks)._shown.back() == 2, "seen again it shows his age")
+	_expect(ResearchEffects._snapshot_for(0, main).get("enemy_age") == 2, "online any finished building in sight tells his age")
+	barracks.state = BuildingBase.State.CONSTRUCTING
+	_expect(not ResearchEffects._snapshot_for(0, main).has("enemy_age"), "a building site does not")
+	barracks.state = BuildingBase.State.ACTIVE
 	_sight(tile, MapData.FogState.EXPLORED)
+	_expect(not ResearchEffects._snapshot_for(0, main).has("enemy_age"), "nor does one in the fog")
 	GameManager.advance_age(1)
 	main._update_fog_entity_visibility()
 	_expect((record.visual.get_node("AgeDressing") as AgeDressing)._shown.back() == 2, "the memory keeps the look of the last sight")
