@@ -35,6 +35,7 @@ const AT_GRIPS: float = 200.0
 const HOME_SHARE: float = 1.05
 ## Under his own arrows he fights against far more: there is nowhere else to go.
 const ARROWS_SHARE: float = 1.7
+const IN_IT_SHARE: float = 1.35
 ## A Town Center and a Tower count as so many Warriors.
 const TOWN_WARRIORS: float = 4.0
 const TOWER_WARRIORS: float = 2.5
@@ -74,6 +75,9 @@ const COMING_SECONDS: float = 6.0
 const SITE_RADIUS: float = 112.0
 ## With so little left on the player's clock everybody goes, whatever waits there.
 const LAST_CALL_SECONDS: float = 100.0
+## After a lost fight nobody runs back to the same place at once.
+const REST_SHARE: float = 0.7
+const BREATH_SECONDS: float = 40.0
 const LOST_PLACE_RADIUS: float = 600.0
 const LOST_SECONDS: float = 150.0
 ## An army burns what stands this near before it goes on.
@@ -286,12 +290,16 @@ func _give_up(men: Array, here: Vector2, against: float) -> void:
 	lost_at = ai._game_time
 	fights_lost += 1
 	_come_home(men)
-	ai._momentum.rest(against)
+	# Only a lost army has the first call on every resource, not one that went
+	# home in time.
+	if ai._evaluate_units_strength(ai._get_fighting_units()) < against * REST_SHARE:
+		ai._momentum.rest(against)
 	ai._last_strategy_decision = "retreat"
 
 
 ## Everybody at once, without a look back.
 func _come_home(men: Array) -> void:
+	men = men.duplicate()  # It may be the very array that is cleared below.
 	task = Task.HOME
 	all_in = false
 	origin = Vector2.INF
@@ -420,7 +428,9 @@ func _who_answers(men: Array, foes: Array, place: Vector2) -> Array:
 	var against: float = ai._evaluate_units_strength(foes)
 	var own: float = ai._evaluate_units_strength(men)
 	var arrows: float = _arrows_at(place, true)
-	if against > (own + arrows) * (ARROWS_SHARE if arrows > 0.0 else HOME_SHARE):
+	# Whoever is in the fight already stays a little longer: going out and in
+	# again costs the most.
+	if against > (own + arrows) * (ARROWS_SHARE if arrows > 0.0 else HOME_SHARE) * (IN_IT_SHARE if ai._game_time - fought_at < 3.0 else 1.0):
 		return []
 	if ai._game_time < stay_until and arrows <= 0.0 and not _are_after_villagers(foes):
 		return []
@@ -453,7 +463,7 @@ func _consider(threats: Array) -> void:
 		health += unit.hp / maxf(1.0, unit.max_hp)
 	var own: float = ai._evaluate_units_strength(men)
 	var theirs: float = known_strength()
-	if _is_site_due() and _is_site_near() and own >= theirs * SITE_SHARE:
+	if _is_site_due() and _is_site_near() and own >= theirs * SITE_SHARE and ai._game_time - lost_at > BREATH_SECONDS:
 		_set_off(men, ai._get_sacred_site().global_position, null, Task.SITE)
 		return
 	if health < men.size() * WHOLE_SHARE or men.filter(_is_in_shelter).size() < men.size() * TOGETHER_SHARE:

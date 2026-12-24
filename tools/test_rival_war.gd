@@ -114,7 +114,7 @@ func _check_comes_back() -> void:
 	await reset(230.0)
 	var men: Array[UnitBase] = rival_units([INF_, INF_, INF_, INF_, INF_, INF_])
 	var place: Vector2i = tc_tile() + Vector2i(8, -10)
-	for index: int in men.size():
+	for index: int in 4:  # The other two are still on their way from home.
 		men[index].global_position = map.tile_to_world(free_tile(place, index))
 	var foes: Array[UnitBase] = []
 	for index: int in 14:
@@ -123,9 +123,12 @@ func _check_comes_back() -> void:
 		foes[index].max_hp = 400.0
 		foes[index].hp = 400.0
 	await step(1.5)
-	ai._begin_attack_wave(men, map.tile_to_world(place), null)
+	ai._begin_attack_wave(men.slice(0, 4), map.tile_to_world(place), null)
+	war.task = war.Task.STRIKE
+	war.followers = men.slice(4)
 	war.tick()
-	expect(war.fights_lost == 1 and live(men).size() == 6 and men.all(func(unit: UnitBase) -> bool: return not unit.attack_move and unit.move_target.distance_to(home.global_position) < 500.0), "six against fourteen do not leave together")
+	expect(war.fights_lost == 1 and live(men).size() == 6 and men.all(func(unit: UnitBase) -> bool: return not unit.attack_move and unit.move_target.distance_to(home.global_position) < 500.0), "four and two against fourteen do not leave together")
+	expect(ai._attack_wave_units.is_empty() and war._at_home().size() == 6, "%d of them still count as the army that is out" % ai._attack_wave_units.size())
 	for foe: UnitBase in foes:
 		kill(foe)
 	var lost_at: Vector2 = war.lost_place
