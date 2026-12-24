@@ -163,6 +163,10 @@ func _check_picture(safe: Rect2, logical: Vector2) -> void:
 	var panel: Rect2 = _screen.panel.get_global_rect()
 	var title: Rect2 = _screen.result_label.get_global_rect()
 	_expect(safe.grow(0.5).encloses(title) and title.end.y <= panel.position.y, "the word is not in the sky above the card")
+	# A light word needs a dark edge in front of a sky, a dark word none.
+	var ink: Color = _screen.result_label.get_theme_color("font_color")
+	var edge: int = _screen.result_label.get_theme_constant("outline_size")
+	_expect(edge == 0 if ink == KingdomTheme.INK else edge >= 6 and _screen.result_label.get_theme_color("font_outline_color") == KingdomTheme.INK, "'%s' is lost in the sky" % _screen.result_label.text)
 	_expect(panel.end.x <= logical.x * 0.54, "the card covers the middle of the picture: %s" % panel)
 	_expect(panel.get_area() + title.get_area() < logical.x * logical.y * 0.45, "too little of the picture is left")
 	# On a phone the people stand beside the card, and the picture still fills the screen.

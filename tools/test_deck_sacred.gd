@@ -25,6 +25,7 @@ func run_cases() -> void:
 	_test_clock()
 	await _test_news()
 	_test_wake()
+	await _test_early_news()
 	_test_control()
 	_test_chip_size()
 
@@ -209,6 +210,24 @@ func _test_wake() -> void:
 		_site.owning_player = owner
 		_says("Opens", "0:43")
 	expect(SacredChip.sentence(_site.get_status(), 0).contains("0:43"), "a tap does not say when it opens")
+
+
+## Taken shortly before it opens: the news says so, and claims no clock.
+func _test_early_news() -> void:
+	var field: FieldOrders = main.deck_orders.handlers[&"field"]
+	for owner: int in [0, 1]:
+		_site.victory_wake_time = GameManager.game_time + 26.0
+		_site.owning_player = owner
+		_site.state = _site.SiteState.CAPTURED
+		_site.capture_progress = 1.0
+		field.notices = NoticeRules.new()
+		main._on_sacred_site_captured(owner)
+		expect(await _told("You took the Sacred Site" if owner == 0 else "They took the Sacred Site"), "nobody says who took it: %s" % [notices()])
+		expect(notices().any(func(one: String) -> bool: return one.ends_with(" / It is not open yet")), "it does not say that it is closed: %s" % [notices()])
+		expect(not notices().any(func(one: String) -> bool: return "win" in one or "hold" in one), "a clock runs before it opens: %s" % [notices()])
+		_site.victory_wake_time = GameManager.game_time
+		main._refresh_sacred_site_status()
+		expect(await _told("", "not open"), "it is open, and the news says no: %s" % [notices()])
 
 
 ## In a Control match the site scores without a guard.

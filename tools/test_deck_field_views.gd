@@ -27,6 +27,8 @@ func _run() -> void:
 func _test_sorting() -> void:
 	for row: Array in [
 		["Enemy claimed Sacred. Enter the ring to contest.", NoticeRules.To.LANE, "They hold the Sacred Site"],
+		["Enemy claimed Sacred for gold. It is not open yet.", NoticeRules.To.LANE, "They took the Sacred Site"],
+		["Sacred claimed for gold. It is not open yet.", NoticeRules.To.LANE, "You took the Sacred Site"],
 		["Research complete: Forging", NoticeRules.To.LANE, "Forging is ready"],
 		["You lost 3, they lost 9. Fight won. Best: Archer, 4 kills.", NoticeRules.To.LANE, "You lost 3, they lost 9"],
 		["You lost 5 and 2 Villagers, they lost 3", NoticeRules.To.LANE, "You lost 5 and 2 Villagers, they lost 3"],

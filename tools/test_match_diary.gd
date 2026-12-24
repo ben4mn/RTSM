@@ -9,6 +9,7 @@ var _store: Node
 
 func _init() -> void:
 	case_name = "match_diary"
+	GameManager.selected_difficulty = AIController.Difficulty.HARD
 
 
 func run_cases() -> void:
@@ -45,13 +46,29 @@ func run_cases() -> void:
 	await wait(0.1)
 	main.get_node("MatchDiary")._turn_page()
 	var diary: String = "; ".join(PackedStringArray(_store.get_report()["diary"]))
-	for words: String in ["begin crownlands against", " card pad:train;", " card train:infantry;", " card army:all;", " picked 3 infantry;",
+	for words: String in [" card pad:train;", " card train:infantry;", " card army:all;", " picked 3 infantry;",
 			" map march", " pan ", " says \"Nine march there.\"", " | me 1 ", " | foe 1 ",
 			" map job scout", " let go: sent", " let go: X"]:
 		expect(words in diary, "the diary does not tell '%s': %s" % [words, diary])
+	var rival: String = main.named_rival()
+	var sides: String = "begin %s against %s" % [CivilizationData.get_civilization_name(GameManager.get_player_civilization(0)),
+		CivilizationData.get_civilization_name(GameManager.get_player_civilization(1))]
+	expect(not rival.is_empty() and _begins() == [sides + ", " + rival], "%s is not named: %s" % [rival, _begins()])
+	# The same match on Easy, where the rival has no name.
+	main.ai_controller.difficulty = AIController.Difficulty.EASY
+	main.get_node("MatchDiary").free()
+	MatchDiary.install(main)
+	await frames(2)
+	main.get_node("MatchDiary")._turn_page()
+	expect(_begins().size() == 2 and _begins()[-1] == sides, "a rival without a name: %s" % [_begins()])
 	GameManager.game_over.emit(1)
 	await frames(2)
 	expect("foe won: " in str(_store.get_report()["diary"][-1]), "the diary does not tell the end: %s" % [_store.get_report()["diary"][-1]])
+
+
+## The first entry of every match.
+func _begins() -> Array:
+	return Array("; ".join(PackedStringArray(_store.get_report()["diary"])).split("; ")).filter(func(entry: String) -> bool: return " begin " in entry).map(func(entry: String) -> String: return entry.substr(entry.find("begin ")))
 
 
 func _dark() -> Vector2:

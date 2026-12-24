@@ -613,12 +613,12 @@ func _on_sacred_site_captured(player_id: int) -> void:
 	if player_id == 0:
 		var claim := "Sacred claimed. Keep a fighter in the ring · %s to win." if standard else "Sacred Site secured! Hold %s more to win."
 		if early:
-			claim = "Sacred claimed. Earn gold while the clock is closed."
+			claim = "Sacred claimed for gold. It is not open yet."
 		hud.show_sacred_notice(claim, Color(0.9, 0.8, 0.2))
 	else:
 		var claim := "Enemy claimed Sacred. Enter the ring to contest." if standard else "Enemy holds Sacred Site. Enter its ring to pause victory. Tap to view."
 		if early:
-			claim = "Enemy claimed Sacred for gold. Enter the ring to contest."
+			claim = "Enemy claimed Sacred for gold. It is not open yet."
 		hud.show_sacred_notice(claim, Color(1.0, 0.4, 0.2), _on_sacred_site_pressed)
 
 
