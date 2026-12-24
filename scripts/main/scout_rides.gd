@@ -199,23 +199,23 @@ func _is_sheltered(unit: UnitBase) -> bool:
 
 func _step(ride: Ride, armed: Array[Vector2]) -> void:
 	var unit: UnitBase = ride.unit
-	var was_hit: bool = unit.hp < ride.hp
-	ride.hp = unit.hp
 	if _is_sheltered(unit):
 		return
 	if ride.mode == Mode.ORDERED and unit.current_state == UnitBase.State.IDLE and unit.queued_orders.is_empty():
 		ride.mode = Mode.EXPLORE if ride.into_dark else Mode.STAY
 		ride.detours.clear()
 	if ride.mode != Mode.EXPLORE:
+		ride.hp = unit.hp
 		return
 	var here: Vector2 = _tile(unit.global_position)
 	var threats: Array[Vector2] = armed.filter(func(place: Vector2) -> bool: return place.distance_to(here) <= CLOSE_TILES)
-	if was_hit and threats.is_empty():
+	if unit.hp < ride.hp and threats.is_empty():
 		threats = _who_hit(ride, here, armed)
 	for threat: Vector2 in threats:
 		_remember_spot(unit.player_owner, threat)
 	if GameManager.game_time < ride.next_search:
 		return
+	ride.hp = unit.hp
 	var dangers: Array[Vector3] = _dangers(unit.player_owner, armed, ride.stuck)
 	if not threats.is_empty():
 		_turn_away(ride, here, threats, dangers)
