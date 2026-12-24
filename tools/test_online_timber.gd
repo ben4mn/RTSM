@@ -65,7 +65,7 @@ func _snapshot(data: Dictionary) -> void:
 		_fail("Private match assigned the wrong seat")
 		return
 	if not allocated:
-		# The five starting Villagers begin on food. Two mine the extra gold.
+		# Most starting Villagers begin on food. Two of them mine the extra gold.
 		for miner: int in 2:
 			session.send_command("allocate", {"source": "food", "destination": "gold"})
 		allocated = true
@@ -74,7 +74,7 @@ func _snapshot(data: Dictionary) -> void:
 	if int(data.player.age) < 2 or not advancing:
 		return
 	if not stopped:
-		if int(data.bank.gold) < 200:
+		if int(data.bank.gold) < resources.TIMBER_GOLD_COST:
 			return
 		var workers: Array[int] = []
 		for actor: Dictionary in data.actors:
@@ -92,8 +92,10 @@ func _snapshot(data: Dictionary) -> void:
 		deposits = int(data.stats.resources_gathered)
 		var start := SkirmishData.STARTING_RESOURCES
 		var feudal: Dictionary = root.get_node("GameManager").get_age_up_cost(0, 2)
-		var earned := int(before.food) + int(feudal.food) - int(start.food) + int(before.gold) - int(start.gold)
-		if deposits != earned or before.wood != start.wood or before.gold < 200:
+		var earned := 0
+		for kind: String in start:
+			earned += int(before[kind]) + int(feudal.get(kind, 0)) - int(start[kind])
+		if deposits != earned or before.gold < resources.TIMBER_GOLD_COST:
 			_fail("Pre-trade bank does not match Villager deliveries and paid Feudal")
 			return
 		if not resources.timber_blocker(0).is_empty() or not session.send_command("buy_timber"):

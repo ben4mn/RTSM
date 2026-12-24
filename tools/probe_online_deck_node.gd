@@ -46,11 +46,14 @@ func _play() -> void:
 	for failure: String in _failures:
 		push_error("[FAIL] online deck: " + failure)
 	print("BANK %s homes %d/%d" % [ResourceManager.get_all_resources(0), GameManager.get_committed_population(0), int(GameManager.players[0]["population_cap"])])
-	# The other one may still be busy: slot 1 gives up last.
-	if NetworkSession.player_slot == 1:
-		await _wait(4.0)
+	# The other one may still be busy: slot 1 gives up last, when slot 0 has left its mark.
+	var mark: String = OS.get_environment("AOEM_PROBE_DIR").path_join("deck-done")
+	if NetworkSession.player_slot == 0:
+		FileAccess.open(mark, FileAccess.WRITE).store_string("done")
+	else:
+		await _until(func() -> bool: return FileAccess.file_exists(mark), 90.0, "the other one never came to an end")
 		NetworkSession.send_command("surrender")
-	await _until(func() -> bool: return _finished, 60.0, "the match did not end")
+	await _until(func() -> bool: return _finished, 100.0, "the match did not end")
 	get_tree().quit(0 if _failures.is_empty() else 1)
 
 
@@ -137,11 +140,16 @@ func _villagers() -> void:
 	_tap(&"pad:train")
 	await _wait(0.4)
 	_touch(_center(&"train:villager"), true)
+	var held: int = Time.get_ticks_msec()
 	await _wait(1.3)
 	_touch(_center(&"train:villager"), false)
-	await _wait(0.6)
-	var bought: int = _queue(town).size()
-	_expect(bought >= 2 and bought <= 4, "1.3 s of holding queued %d Villagers" % bought)
+	held = Time.get_ticks_msec() - held
+	# The last ones may still be on their way.
+	var bought: int = -1
+	while bought != _queue(town).size():
+		bought = _queue(town).size()
+		await _wait(1.0)
+	_expect(bought >= 2 and bought <= 4 + maxi(0, held - 1300) / 200, "%d ms of holding queued %d Villagers" % [held, bought])
 	_expect(_deck.undo.size() == bought, "%d queued, %d to undo" % [bought, _deck.undo.size()])
 	_tap(&"undo:last")
 	await _wait(0.8)
@@ -152,7 +160,11 @@ func _villagers() -> void:
 		await _wait(0.8)
 
 
+## The town starts with one. Without it the card of the Warrior builds another.
 func _barracks() -> void:
+	await _demolish(_own(B.BARRACKS)[0])
+	_tap(&"pad:train")
+	await _wait(0.4)
 	for turn: int in 3:
 		_tap(&"train:infantry")
 	await _until(func() -> bool: return not _own(B.BARRACKS).is_empty(), 5.0, "no Barracks was started")
@@ -205,13 +217,21 @@ func _meet() -> void:
 	_tap(&"building:make_0")
 	await _until(func() -> bool: return _queue(barracks).size() == 1, 3.0, "its own bar trained nobody after Cancel")
 	var food: int = int(ResourceManager.get_all_resources(0)["food"])
+	await _demolish(barracks)
+	_expect(int(ResourceManager.get_all_resources(0)["food"]) >= food + 50, "the Warrior inside was not paid back")
+
+
+## One of a kind.
+func _demolish(building: BuildingBase) -> void:
+	var kind: int = building.building_type
+	_main.game_map.selection_mgr.select_single(building)
+	await _wait(0.4)
 	_touch(_center(&"building:demolish"), true)
 	await _wait(0.9)
 	_touch(Vector2(300, 5), false)
-	await _until(func() -> bool: return _own(B.BARRACKS).is_empty(), 4.0, "Demolish left the Barracks standing")
-	_expect(int(ResourceManager.get_all_resources(0)["food"]) >= food + 50, "the Warrior inside was not paid back")
+	await _until(func() -> bool: return _own(kind).is_empty(), 4.0, "Demolish left it standing")
 	await _wait(0.5)
-	_expect(_deck.bar_name == &"", "the bar of the lost Barracks stays open")
+	_expect(_deck.bar_name == &"", "the bar of the lost building stays open")
 
 
 func _own(kind: int) -> Array[BuildingBase]:

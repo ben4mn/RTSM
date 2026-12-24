@@ -236,6 +236,8 @@ try:
         check('map-catalog', maps, 40)
     else:
         # Buying, building and Meet first, then the squad pad, then the Scouts.
+        env = {**env, 'AOEM_PROBE_DIR': str(output)}
+        (output / 'deck-done').unlink(missing_ok=True)
         for name in ('scout',) if args.scouts_only else ('deck', 'pad', 'scout'):
             first = launch(f'{name}-one', f'probe_online_{name}', env=env)
             second = launch(f'{name}-two', f'probe_online_{name}', env=env)
