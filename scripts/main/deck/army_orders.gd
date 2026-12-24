@@ -334,6 +334,7 @@ func _drop(target: Dictionary) -> void:
 			else:
 				main._on_touch_attack_move_command(tile)
 			selection.seen_name = str(seen.get("name", ""))
+			selection.order_place = target["place"]
 			selection.order_given.emit(TapRules.Order.RUN if away else TapRules.Order.MARCH, null)
 
 
@@ -518,9 +519,9 @@ func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 		_orders_given += 1
 	if order != TapRules.Order.NEXT:
 		_forget_falling(_picked())
-	if order == TapRules.Order.RUN and _runs_told < HELP_PULLS:
+	if order == TapRules.Order.RUN:
 		_runs_told += 1
-		deck.say("They run and do not fight.")
+		deck.say("%s%s" % [_count("run"), " and %s not fight." % ("does" if _fighters().size() == 1 else "do") if _runs_told <= HELP_PULLS else "."])
 	var enemy: bool = is_instance_valid(target) and (target is UnitBase or target is BuildingBase) and target.player_owner != 0
 	# An enemy building out of sight, which they go to.
 	var seen: String = main.game_map.selection_mgr.seen_name
@@ -535,6 +536,8 @@ func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 	elif order == TapRules.Order.MARCH and target == null:
 		_say_march()
 	marks.confirm(target if order not in [TapRules.Order.MARCH, TapRules.Order.RUN, TapRules.Order.BACK] else null)
+	if order == TapRules.Order.RUN:
+		marks.run(_fighters().size(), main.game_map.selection_mgr.order_place)
 	if order == TapRules.Order.ATTACK and is_instance_valid(target):
 		deck.say("Attacking the %s" % _name_of(target))
 		_look_who_rested()
@@ -552,19 +555,33 @@ func _site_first() -> Node2D:
 	return null
 
 
-## Two things one cannot see: that Riders sent past a melee get stuck in it, and
-## who marches when nobody of them is on the screen.
+func _fighters() -> Array:
+	return _picked().filter(picker.is_fighter)
+
+
+## "9 run", "1 runs", "9 march".
+func _count(verb: String) -> String:
+	var men: int = _fighters().size()
+	return "%d %s%s" % [men, verb, ("es" if verb.ends_with("ch") else "s") if men == 1 else ""]
+
+
+## What one cannot see: who marches when nobody of them is on the screen, that
+## who marches out of a fight goes on fighting, and that Riders sent past a melee
+## get stuck in it.
 func _say_march() -> void:
-	var men: Array = _picked().filter(picker.is_fighter)
+	var men: Array = _fighters()
 	if men.is_empty():
 		return
-	if not main.game_map.selection_mgr.is_picked_in_view():
-		deck.say("%d %s there." % [men.size(), "marches" if men.size() == 1 else "march"])
-	elif _rides_told < HELP_PULLS and men.all(func(unit: UnitBase) -> bool: return unit.unit_type == UnitData.UnitType.CAVALRY):
-		var fight: Dictionary = PullBack.fight_of(men, (orders.handlers[&"field"] as FieldOrders).armed_enemies(), main._player_buildings[1])
-		if not fight.is_empty() and men.any(func(unit: UnitBase) -> bool: return FieldOrders.tiles_between(unit.move_target, fight["center"]) > RIDE_PAST_TILES):
-			_rides_told += 1
-			deck.say("Pull down to ride there.")
+	var fight: Dictionary = PullBack.fight_of(men, (orders.handlers[&"field"] as FieldOrders).armed_enemies(), main._player_buildings[1])
+	if fight.is_empty():
+		if not main.game_map.selection_mgr.is_picked_in_view():
+			deck.say(_count("march") + " there.")
+	elif _rides_told < HELP_PULLS and men.all(func(unit: UnitBase) -> bool: return unit.unit_type == UnitData.UnitType.CAVALRY) \
+			and FieldOrders.tiles_between(main.game_map.selection_mgr.order_place, fight["center"]) > RIDE_PAST_TILES:
+		_rides_told += 1
+		deck.say(_count("march") + " and fight. Pull down: they run.")
+	else:
+		deck.say(_count("march") + " and fight%s." % ("s" if men.size() == 1 else ""))
 
 
 func _name_of(enemy: Node2D) -> String:

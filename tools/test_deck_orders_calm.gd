@@ -63,7 +63,7 @@ func _test_whole_group() -> void:
 
 ## The enemies stand five tiles east of the soldiers, home lies south.
 func _test_away() -> void:
-	for row: Array in [[Vector2(-2, 0), true], [Vector2(-1.5, 0), false], [Vector2(-3, 5), true], [Vector2(0.5, 9), false], [Vector2(0, -9), false],
+	for row: Array in [[Vector2(-2, 0), true], [Vector2(-0.5, -5), false], [Vector2(-3, 5), true], [Vector2(0.5, 9), false], [Vector2(0, -9), false],
 			[Vector2(4, 0), false], [Vector2(20, 0), false], [Vector2(-20, 3), true]]:
 		expect(PullBack.is_away(_world(Vector2(30, 30)), _world(Vector2(35, 30)), _world(Vector2(30, 60)), _world(Vector2(30, 30) + row[0])) == row[1],
 			"a place %s tiles from the soldiers leads away: %s" % [row[0], not row[1]])
@@ -104,7 +104,7 @@ func _test_pull_back() -> void:
 	var from: Vector2 = _middle(mine)
 	tap_at(screen_of(goal))
 	expect(_all(mine, _runs), "a tap behind them: %d of %d run" % [mine.filter(_runs).size(), mine.size()])
-	expect(line() == "They run and do not fight.", "the line says '%s'" % line())
+	expect(line() == "%d run and do not fight." % _sel.selected.size(), "the line says '%s'" % line())
 	var stayed: int = 0
 	for turn: int in 8:
 		await step(0.25)
@@ -129,16 +129,16 @@ func _test_pull_back() -> void:
 	man.command_attack(hunter)
 	hunter.command_attack(man)
 	await step(1.0)
-	tap_at(screen_of(middle - Vector2(110, 0)))
+	tap_at(screen_of(middle - Vector2(200, 0)))
 	expect(_runs(man), "one man does not run")
 	expect(await step_until(func() -> bool: return man.current_state != S.MOVING, 8.0), "he never arrives")
-	expect(man.global_position.distance_to(middle - Vector2(110, 0)) < 50.0, "he stopped on the way")
+	expect(man.global_position.distance_to(middle - Vector2(200, 0)) < 50.0, "he stopped on the way")
 	expect(await step_until(func() -> bool: return man.current_state == S.ATTACKING and man.attack_target == hunter, 4.0), "arrived, he does not defend himself")
 	remove([man, hunter])
 	# Nobody near and nobody hit: a tap behind is an ordinary march.
 	var calm: UnitBase = place(T.INFANTRY, 0, middle)
 	_sel.select_single(calm)
-	tap_at(screen_of(middle - Vector2(110, 0)))
+	tap_at(screen_of(middle - Vector2(200, 0)))
 	expect(calm.attack_move, "without a fight he runs")
 	remove([calm])
 
@@ -154,11 +154,11 @@ func _test_other_ways_back() -> void:
 	snap()
 	tap(&"army:all")
 	await wait(0.15)
-	await drag_card(&"army:infantry", screen_of(middle - Vector2(150, 0)))
+	await drag_card(&"army:infantry", screen_of(middle - Vector2(200, 0)))
 	expect(_all([men[0], men[1]], _runs), "a type dropped behind the fight does not pull back")
 	_stop(men)
 	_sel.select_many(men + ([late] as Array[Node2D]))
-	tap_at(screen_of(middle - Vector2(150, 0)))
+	tap_at(screen_of(middle - Vector2(200, 0)))
 	expect(_all(men, _runs), "one who is far behind keeps the others in the fight")
 	_stop(men)
 	await drag_card(&"army:infantry", screen_of(middle + Vector2(150, 40)))
@@ -168,7 +168,7 @@ func _test_other_ways_back() -> void:
 	enemy.global_position = middle - Vector2(12, 0)
 	enemy.command_stop()
 	_sel.select_many(men)
-	tap_at(screen_of(middle - Vector2(170, 0)))
+	tap_at(screen_of(middle - Vector2(200, 0)))
 	expect(_all(men, _runs), "in a melee a tap towards home does not pull back")
 	remove(men + ([enemy, late] as Array[Node2D]))
 

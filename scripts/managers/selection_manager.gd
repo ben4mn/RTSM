@@ -63,8 +63,10 @@ var _right_mouse_max_displacement := 0.0
 ## Set only while `move_command` is emitted for a touch: "attack" sends
 ## soldiers to march and fight, "" is a plain walk.
 var ground_tap_order: String = ""
-## While `order_given` runs: the enemy building out of sight that was meant, or "".
+## While `order_given` runs: the enemy building out of sight that was meant, or "",
+## and where the order leads.
 var seen_name: String = ""
+var order_place: Vector2 = Vector2.ZERO
 
 ## Visual drag-box rectangle.
 var _drag_rect: Rect2 = Rect2()
@@ -113,7 +115,11 @@ var _primary_touch_index: int = -1
 ## fingers that land together are a pinch.
 const REST_MSEC: int = 250
 ## A finger that rests this long on a place means "there next", like a pull up.
-const REST_FOR_NEXT_MSEC: int = 600
+## From the first moment on a ring fills round it.
+const REST_FOR_NEXT_MSEC: int = 420
+const REST_SHOWS_MSEC: int = 150
+const REST_RING_PX := 42.0
+const HAPTICS := preload("res://scripts/ui/haptics.gd")
 var _second_touch_index: int = -1
 var _second_touch_start := Vector2.ZERO
 var _primary_touch_msec: int = 0
@@ -130,6 +136,9 @@ var _pull_shown: TapRules.Order = TapRules.Order.NONE
 var _at_them: int = -1
 ## The same for a finger that rests: it lies on something of your own.
 var _on_own: int = -1
+## A button that is still down was asked to pick, once for each finger.
+var _rest_asked: bool = false
+var _ring_shown: bool = false
 var _last_touch_input_msec: int = 0
 var _last_world_touch_msec: int = -1
 var _building_facade_art_bounds: Dictionary = {}  # texture instance id -> opaque art bounds
@@ -238,7 +247,12 @@ func _process(_delta: float) -> void:
 	_prune_stale_selection()
 	if PerfProbe.on: PerfProbe.add(&"selection.prune", _pp)
 	if _pull_shown != TapRules.Order.NONE or _hold_gesture_armed:
+		_ask_button()
 		_show_pull()
+	var ring: bool = _rests_for_next()
+	if ring or _ring_shown:
+		queue_redraw()
+	_ring_shown = ring
 	var now_msec: int = Time.get_ticks_msec()
 	if not _holds_allowed() or not _touch_hold_active:
 		return
@@ -510,6 +524,7 @@ func _begin_stroke(at: Vector2) -> void:
 	_pressed_world = _screen_to_world(at)
 	_at_them = -1
 	_on_own = -1
+	_rest_asked = false
 	var unit: UnitBase = null if unit_command_armed else _unit_pressed(at)
 	_pressed_on = weakref(unit) if unit != null else null
 
@@ -571,13 +586,36 @@ func _pull_order(stroke: PullRules.Stroke) -> TapRules.Order:
 ## NEXT once a finger has rested in its place long enough, for those a pull up
 ## sends on. On something of your own it stays a slow tap.
 func _rest_order() -> TapRules.Order:
-	if not _hold_gesture_armed or _is_box(_drag_end) or unit_command_armed or Time.get_ticks_msec() - _primary_touch_msec < REST_FOR_NEXT_MSEC:
+	if not _hold_gesture_armed or _is_box(_drag_end) or Time.get_ticks_msec() - _primary_touch_msec < REST_FOR_NEXT_MSEC:
 		return TapRules.Order.NONE
+	return TapRules.Order.NEXT if _can_be_next() else TapRules.Order.NONE
+
+
+## Resting here gives those who are picked a next order.
+func _can_be_next() -> bool:
+	if unit_command_armed:
+		return false
 	var picked: TapRules.Picked = picked_kind()
-	var order: TapRules.Order = TapRules.pull(picked, PullRules.Stroke.UP)
-	if order != TapRules.Order.NONE and _on_own < 0:
+	if TapRules.pull(picked, PullRules.Stroke.UP) == TapRules.Order.NONE:
+		return false
+	if _on_own < 0:
 		_on_own = int(_find_under(_pressed_world, true, picked, _node_pressed_on())["under"] in [TapRules.Under.OWN_UNIT, TapRules.Under.OWN_BUILDING])
-	return order if _on_own != 1 else TapRules.Order.NONE
+	return _on_own == 0
+
+
+## The finger lies still, not yet long enough, and the ring round it fills.
+func _rests_for_next() -> bool:
+	return (_touch_hold_active and not _touch_hold_canceled and _holds_allowed() or _hold_gesture_armed) and not _is_box(_drag_end) \
+		and Time.get_ticks_msec() - _primary_touch_msec >= REST_SHOWS_MSEC and _can_be_next()
+
+
+## The other thumb lies on Army: who it means is picked as soon as this finger
+## has rested, so that one sees what lifting it does.
+func _ask_button() -> void:
+	if _hold_gesture_armed and not _rest_asked and not _is_box(_drag_end) and Time.get_ticks_msec() - _primary_touch_msec >= REST_FOR_NEXT_MSEC:
+		_rest_asked = true
+		if before_tap.is_valid():
+			before_tap.call()
 
 
 func _show_pull() -> void:
@@ -585,6 +623,10 @@ func _show_pull() -> void:
 	if order == TapRules.Order.NONE:
 		order = _rest_order()
 	if order != _pull_shown:
+		if order == TapRules.Order.NEXT and _hold_gesture_armed and not _is_box(_drag_end):
+			# Safari has no buzz, so there is a sound too.
+			AudioManager.play_ui("button_click")
+			HAPTICS.tap()
 		_pull_shown = order
 		pulling.emit(order, _pressed_world)
 		queue_redraw()
@@ -847,6 +889,7 @@ func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2, seen: 
 		tile = seen["tile"]
 		world_pos = game_map.tile_to_world(tile)
 	seen_name = str(seen.get("name", ""))
+	order_place = node.global_position if node != null else world_pos
 	_record_touch_input(screen_pos, world_pos, String(TapRules.Order.find_key(order)).to_lower(), node, null, tile)
 	match order:
 		TapRules.Order.MARCH, TapRules.Order.RUN, TapRules.Order.WALK:
@@ -2134,6 +2177,8 @@ func _playtest_nearest_visible_target(screen_pos: Vector2) -> Dictionary:
 func _draw() -> void:
 	if _hold_gesture_armed:
 		_draw_hold_gesture()
+	if _rests_for_next():
+		_draw_rest_ring(inverse_lerp(REST_SHOWS_MSEC, REST_FOR_NEXT_MSEC, Time.get_ticks_msec() - _primary_touch_msec))
 	if _is_dragging:
 		var rect := Rect2(_drag_start, _drag_end - _drag_start).abs()
 		# Convert screen rect to local coords for drawing.
@@ -2155,5 +2200,14 @@ func _draw_hold_gesture() -> void:
 		var rect := Rect2(origin, canvas_inv * _drag_end - origin).abs()
 		draw_rect(rect, Color(0.3, 0.7, 1.0, 0.25), true)
 		draw_rect(rect, Color(0.3, 0.7, 1.0, 0.8), false, 1.5 * pixel)
-	else:
+	elif not _rests_for_next():
 		draw_arc(origin, 34.0 * pixel, 0.0, TAU, 32, Color(0.3, 0.7, 1.0, 0.8), 2.0 * pixel)
+
+
+## Round the finger: how far it is on the way to "Next".
+func _draw_rest_ring(full: float) -> void:
+	var screen: Transform2D = get_viewport().get_canvas_transform()
+	var origin: Vector2 = screen.affine_inverse() * _drag_start
+	var pixel: float = 1.0 / maxf(0.01, screen.get_scale().x)
+	draw_arc(origin, REST_RING_PX * pixel, 0.0, TAU, 40, Color(KingdomTheme.INK, 0.55), 8.0 * pixel, true)
+	draw_arc(origin, REST_RING_PX * pixel, -PI * 0.5, -PI * 0.5 + TAU * clampf(full, 0.02, 1.0), 40, OrderMarks.MARCH, 5.0 * pixel, true)

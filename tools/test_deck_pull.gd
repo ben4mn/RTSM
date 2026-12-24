@@ -73,7 +73,7 @@ func _test_one_pull() -> void:
 	goal = world_of(back)
 	pull(back, DOWN)
 	expect(_runs(man) and man.move_target.distance_to(goal) < 60.0, "a pull down does not make him run")
-	expect(line() == "They run and do not fight.", "the line says '%s'" % line())
+	expect(line() == "1 runs and does not fight.", "the line says '%s'" % line())
 	# Reduced motion: the view is back at once.
 	await wait(0.4)
 	GameManager.reduced_motion = true

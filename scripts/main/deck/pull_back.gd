@@ -1,19 +1,23 @@
 class_name PullBack
 extends RefCounted
-## Whether a place on the map leads soldiers out of the fight they are in. An
-## order there means run, not march and fight.
+## Whether a tap on the map leads soldiers out of the fight they are in. Only then
+## it means run. Any other place is a march that fights what it meets.
 
-## An enemy this near to one of them is a fight, in tiles.
+## An enemy this near to one of them who fights is a fight, in tiles, and one
+## this near who only stands there.
 const NEAR_TILES := 6.0
+const BESIDE_TILES := 4.0
 ## Hit this short a time ago: he is still in the fight.
 const HIT_SECONDS := 2.5
-## The place must be this much farther from the enemies than the soldiers are.
-const FARTHER_TILES := 2.0
+## No flight ends nearer to an enemy one sees, or nearer to where it began: that
+## is a step back in the fight, and they go on shooting.
+const CLEAR_TILES := 4.0
+const STEP_TILES := 4.0
+## The way there and the way to the enemies: at least about 100 degrees apart.
+const AWAY_COSINE := -0.17
 ## Nearer than this the two sides stand among each other, and where the enemies
 ## are says less and less about which way is back. Then the way home does.
 const MIXED_TILES := 2.0
-## Enemies this near to the place wait there. Nobody runs into them: they march.
-const TAKEN_TILES := 8.0
 ## Who stands within this of the middle of the fight is there. Without more than
 ## half of the picked there it is somebody else's fight, and they march.
 const AT_FIGHT_TILES := 10.0
@@ -41,31 +45,34 @@ static func fight_of(units: Array, enemies: Array[UnitBase], buildings: Array) -
 ## One answer for all `units`. `home`: the nearest town, Vector2.INF without one.
 static func leads_away(units: Array, enemies: Array[UnitBase], buildings: Array, home: Vector2, place: Vector2) -> bool:
 	var fight: Dictionary = fight_of(units, enemies, buildings)
-	return not fight.is_empty() and is_away(fight["center"], middle(fight["against"]), home, place) and not _is_taken(fight, enemies, place)
+	if fight.is_empty():
+		return false
+	var center: Vector2 = fight["center"]
+	if FieldOrders.tiles_between(place, center) < STEP_TILES or not is_away(center, middle(fight["against"]), home, place):
+		return false
+	var way: Vector2 = FieldOrders.on_ground(place - center)
+	for enemy: Node2D in (fight["against"] as Array) + enemies:
+		var to_him: Vector2 = FieldOrders.on_ground(enemy.global_position - center)
+		if FieldOrders.tiles_between(enemy.global_position, place) < CLEAR_TILES:
+			return false
+		# Past him, or into those who come behind him.
+		if to_him.length() > MIXED_TILES and to_him.length() <= AT_FIGHT_TILES and way.dot(to_him) > 0.0:
+			return false
+	return true
 
 
-## Others than those they fight now stand there. The rest of the same enemy army
-## is nearer to the soldiers than to a place behind them.
-static func _is_taken(fight: Dictionary, enemies: Array[UnitBase], place: Vector2) -> bool:
-	return enemies.any(func(enemy: UnitBase) -> bool:
-		var far: float = FieldOrders.tiles_between(enemy.global_position, place)
-		return far <= TAKEN_TILES and far < FieldOrders.tiles_between(enemy.global_position, fight["center"]) and enemy not in fight["against"])
-
-
-## Farther from the enemies than now, and not past them or to the side.
+## The way to `place` leads away from the middle of the enemies.
 static func is_away(group: Vector2, enemies: Vector2, home: Vector2, place: Vector2) -> bool:
 	var ahead: Vector2 = FieldOrders.on_ground(enemies - group)
-	if FieldOrders.tiles_between(place, enemies) < ahead.length() + FARTHER_TILES:
-		return false
 	if home.is_finite():
 		ahead += FieldOrders.on_ground(group - home).normalized() * maxf(0.0, MIXED_TILES - ahead.length())
-	return FieldOrders.on_ground(place - group).dot(ahead) < 0.0
+	return FieldOrders.on_ground(place - group).normalized().dot(ahead.normalized()) <= AWAY_COSINE
 
 
 static func _foes_of(unit: UnitBase, enemies: Array[UnitBase], buildings: Array) -> Array[Node2D]:
 	var foes: Array[Node2D] = []
 	for enemy: UnitBase in enemies:
-		if FieldOrders.tiles_between(enemy.global_position, unit.global_position) <= NEAR_TILES:
+		if FieldOrders.tiles_between(enemy.global_position, unit.global_position) <= (NEAR_TILES if enemy.current_state == UnitBase.State.ATTACKING else BESIDE_TILES):
 			foes.append(enemy)
 	if unit.current_state == UnitBase.State.ATTACKING:
 		for target: Variant in [unit.attack_target, unit.attack_building_target]:

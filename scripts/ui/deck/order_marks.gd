@@ -19,6 +19,8 @@ const PLATE := Vector2(66, 28)
 const PLATE_WIDE := Vector2(104, 28)
 const PLATE_UP := 74.0
 const PLATE_SECONDS := 0.7
+## "9 run" stands where they run to a little longer.
+const RUN_SECONDS := 1.2
 const PLATE_WORDS: Dictionary[TapRules.Order, String] = {TapRules.Order.NEXT: "Next", TapRules.Order.RUN: "Run", TapRules.Order.WALK: "Go",
 	TapRules.Order.BACK: "Fall back"}
 
@@ -34,6 +36,8 @@ var _pulled: TapRules.Order = TapRules.Order.NONE
 var _plate: TapRules.Order = TapRules.Order.NONE
 var _plate_at: Vector2
 var _plate_left: float = 0.0
+## Who runs, for the plate at the place they run to.
+var _runners: int = 0
 ## The same plate over a button that is pulled down, above the deck.
 var _card_plate := Control.new()
 
@@ -90,6 +94,17 @@ func pull(order: TapRules.Order, place: Vector2) -> void:
 		_plate = order
 		_plate_at = place
 		_plate_left = 0.0
+		_runners = 0
+	_wake()
+
+
+## An order to run went out: a plate with two arrows at the place says so. A
+## march has none, only the ring.
+func run(count: int, place: Vector2) -> void:
+	_plate = TapRules.Order.RUN
+	_plate_at = place
+	_plate_left = RUN_SECONDS
+	_runners = count
 	_wake()
 
 
@@ -110,7 +125,11 @@ func card_plate_shown() -> bool:
 
 
 func plate_shown() -> String:
-	return PLATE_WORDS.get(_plate, "") if _pulled != TapRules.Order.NONE or _plate_left > 0.0 else ""
+	return _plate_text() if _pulled != TapRules.Order.NONE or _plate_left > 0.0 else ""
+
+
+func _plate_text() -> String:
+	return "%d run" % _runners if _runners > 0 and _plate == TapRules.Order.RUN else PLATE_WORDS.get(_plate, "")
 
 
 ## Shown in the same frame as the tap, before any answer from a server.
@@ -120,6 +139,7 @@ func confirm(target: Node2D) -> void:
 	_units = []
 	_target = target
 	_plate_left = PLATE_SECONDS if _pulled != TapRules.Order.NONE else 0.0
+	_runners = 0
 	_left = CONFIRM_SECONDS if target != null else 0.0
 	if target != null:
 		VFX.clear_order_mark()
@@ -186,13 +206,15 @@ func _draw_aim(pixel: float) -> void:
 func _draw_plate(pixel: float) -> void:
 	var fade: float = 1.0 if _pulled != TapRules.Order.NONE else clampf(_plate_left / PLATE_SECONDS * 2.0, 0.0, 1.0)
 	draw_set_transform(to_local(_plate_at) + Vector2(0, -PLATE_UP) * pixel, 0.0, Vector2.ONE * pixel)
-	draw_plate(self, _plate, fade)
+	draw_plate(self, _plate, fade, _plate_text())
 	draw_set_transform(Vector2.ZERO)
 
 
 ## Around the origin of `on`, in viewport units.
-static func draw_plate(on: CanvasItem, order: TapRules.Order, fade: float) -> void:
+static func draw_plate(on: CanvasItem, order: TapRules.Order, fade: float, text: String = "") -> void:
 	var size: Vector2 = PLATE_WIDE if order == TapRules.Order.BACK else PLATE
+	if text != "" and text != PLATE_WORDS[order]:
+		size.x += 20.0
 	var color: Color = INSIDE if order in [TapRules.Order.RUN, TapRules.Order.BACK] else MARCH
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(KingdomTheme.INK, 0.9 * fade)
@@ -200,10 +222,13 @@ static func draw_plate(on: CanvasItem, order: TapRules.Order, fade: float) -> vo
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(8)
 	on.draw_style_box(box, Rect2(-size * 0.5, size))
-	on.draw_string(DeckCard.FACE, Vector2(-size.x * 0.5 + 24.0, 6.0), PLATE_WORDS[order], HORIZONTAL_ALIGNMENT_CENTER, size.x - 30.0, 17, Color(KingdomTheme.PARCHMENT, fade))
+	on.draw_string(DeckCard.FACE, Vector2(-size.x * 0.5 + 24.0, 6.0), PLATE_WORDS[order] if text == "" else text, HORIZONTAL_ALIGNMENT_CENTER, size.x - 30.0, 17, Color(KingdomTheme.PARCHMENT, fade))
 	var tip: float = -1.0 if order == TapRules.Order.NEXT else 1.0
 	var arrow := Vector2(-size.x * 0.5 + 15.0, 0.0)
-	on.draw_polyline(PackedVector2Array([arrow + Vector2(-5, -2.5 * tip), arrow + Vector2(0, 2.5 * tip), arrow + Vector2(5, -2.5 * tip)]), Color(color, fade), 2.5, true)
+	# Who flees gets two arrows, so that it is no other word for a march.
+	for up: float in ([-3.5, 3.5] if order in [TapRules.Order.RUN, TapRules.Order.BACK] else [0.0]):
+		var at: Vector2 = arrow + Vector2(0, up)
+		on.draw_polyline(PackedVector2Array([at + Vector2(-5, -2.5 * tip), at + Vector2(0, 2.5 * tip), at + Vector2(5, -2.5 * tip)]), Color(color, fade), 2.5, true)
 
 
 func _target_ring(color: Color, fade: float, pixel: float) -> void:

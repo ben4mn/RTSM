@@ -1,9 +1,10 @@
 class_name NextOrders
 extends RefCounted
-## What an army does next: the order of a pull up on the map. All who were
-## given it set out together, like after a fresh tap: nobody leaves friends who
-## still fight or are still on their way to him, and a shrine or the Sacred Site
-## they are taking is taken first. Who stands idle goes at once.
+## What an army does next: the order of a pull up on the map. Each group sets out
+## by itself as soon as it is done, and the others follow when they are: those who
+## still fight, and those who are taking a shrine or the Sacred Site. Who stands
+## idle goes at once. Nobody goes alone while others are just arriving: four are
+## a group and wait only a moment, fewer wait longer.
 ## It waits in `UnitBase.queued_orders`:
 ##   {"kind": "march" or "attack", "position", "target_id", "wave"}
 ## `wave` is one number for everybody who was given this order.
@@ -12,6 +13,14 @@ const PLANNER := preload("res://scripts/main/group_order_planner.gd")
 const MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
 ## So long the first at a place wait for those who are on their way there.
 const WAIT_SECONDS := 12.0
+## So many are a group. It begins an attack at once, and before a march it waits
+## only this long for the others.
+const GROUP := 4
+const GROUP_WAIT_SECONDS := 4.0
+## Beside friends who fight people a man looks this long for an enemy of his own.
+const HELP_SECONDS := 2.0
+## Who stands this near to one who takes a shrine is taking it with him.
+const BESIDE := 4.0 * MapData.WORLD_UNITS_PER_RANGE_TILE
 ## So often one who waits looks whether they can go.
 const LOOK_SECONDS := 0.25
 ## Who stands farther off is another group.
@@ -22,7 +31,8 @@ const STUCK_SECONDS := 5.0
 const SAME_PLACE := 48.0
 
 ## wave -> {"units": Array[WeakRef], "since": game seconds when the first was
-## ready (INF: nobody is), "looked": Dictionary of unit id to game seconds}. A
+## ready (INF: nobody is), "looked": Dictionary of unit id to game seconds, "idle":
+## unit id to since when he has nothing to do}. A
 ## loaded match finds its waves again in the orders.
 static var _waves: Dictionary[int, Dictionary] = {}
 static var _newest: int = 0
@@ -70,10 +80,14 @@ static func _try(unit: UnitBase, for_comers: bool) -> bool:
 	var id: int = unit.get_instance_id()
 	if for_comers and GameManager.game_time < float(wave["looked"].get(id, -INF)) + LOOK_SECONDS:
 		return false
-	wave["looked"][id] = GameManager.game_time
-	wave["since"] = minf(wave["since"], GameManager.game_time)
-	var patient: bool = for_comers and GameManager.game_time - float(wave["since"]) < WAIT_SECONDS
+	var now: float = GameManager.game_time
+	if now > float(wave["looked"].get(id, -INF)) + LOOK_SECONDS * 4.0:
+		wave["idle"][id] = now
+	wave["looked"][id] = now
+	wave["since"] = minf(wave["since"], now)
 	var ready: Array[UnitBase] = []
+	var fights: bool = false
+	var comes: bool = false
 	for entry: WeakRef in wave["units"]:
 		var member: UnitBase = entry.get_ref() as UnitBase
 		if not _still_has(member, number):
@@ -81,33 +95,51 @@ static func _try(unit: UnitBase, for_comers: bool) -> bool:
 		var near: bool = member.global_position.distance_to(unit.global_position) <= NEAR
 		if near and member.current_state == UnitBase.State.IDLE and _is_first(member, number):
 			ready.append(member)
-		elif near and member.current_state == UnitBase.State.ATTACKING:
-			return false
-		elif patient and _comes_to(member, unit.global_position):
-			return false
+		elif near and member.current_state == UnitBase.State.ATTACKING and is_instance_valid(member.attack_target):
+			fights = true
+		elif for_comers and _comes_to(member, unit.global_position):
+			comes = true
 	if unit not in ready:
 		# The same match was loaded again: these are the men of the time before.
 		_waves.erase(number)
 		return false
-	if _is_taking(ready, wave):
+	if fights and now - float(wave["idle"][id]) < HELP_SECONDS:
+		return false
+	ready = _without_takers(ready, wave)
+	if unit not in ready:
+		return false
+	if comes and now - float(wave["since"]) < _patience(unit, ready.size()):
 		return false
 	wave["since"] = INF
 	_set_out(ready)
 	return unit.current_state != UnitBase.State.IDLE
 
 
-## One of them stands at a place that becomes theirs just now.
-static func _is_taking(units: Array[UnitBase], wave: Dictionary) -> bool:
+## How long `count` men who are ready wait for those who come after them.
+static func _patience(unit: UnitBase, count: int) -> float:
+	if count < GROUP:
+		return WAIT_SECONDS
+	return 0.0 if unit.queued_orders[0]["kind"] == "attack" else GROUP_WAIT_SECONDS
+
+
+## Those of `units` who are not taking a place that becomes theirs just now, nor
+## stand beside one who is.
+static func _without_takers(units: Array[UnitBase], wave: Dictionary) -> Array[UnitBase]:
+	var takers: Array[UnitBase] = []
 	for unit: UnitBase in units:
 		var site: Node2D = site_in_hand(unit)
-		if site == null:
-			continue
-		if site.capture_progress != wave.get("progress", -1.0):
-			wave["progress"] = site.capture_progress
-			wave["moved"] = GameManager.game_time
-		if GameManager.game_time - float(wave["moved"]) < STUCK_SECONDS:
-			return true
-	return false
+		if site != null and _gets_on(site, wave):
+			takers.append(unit)
+	return units.filter(func(unit: UnitBase) -> bool:
+		return not takers.any(func(taker: UnitBase) -> bool: return taker.global_position.distance_to(unit.global_position) <= BESIDE))
+
+
+static func _gets_on(site: Node2D, wave: Dictionary) -> bool:
+	var seen: Array = wave["sites"].get_or_add(site.get_instance_id(), [-1.0, 0.0])
+	if site.capture_progress != seen[0]:
+		seen[0] = site.capture_progress
+		seen[1] = GameManager.game_time
+	return GameManager.game_time - float(seen[1]) < STUCK_SECONDS
 
 
 ## The shrine or the Sacred Site he stands at or marches to while it is not yet
@@ -185,7 +217,7 @@ static func _wave(unit: UnitBase, number: int) -> Dictionary:
 
 
 static func _new_wave(units: Array[WeakRef]) -> Dictionary:
-	return {"units": units, "since": INF, "looked": {}}
+	return {"units": units, "since": INF, "looked": {}, "idle": {}, "sites": {}}
 
 
 static func _forget_done() -> void:
