@@ -1,7 +1,8 @@
 class_name LookRules
 extends RefCounted
 ## Where the eye button leads: to what needs you, else to the town, or to the
-## army while the town is in view. It moves the camera and nothing else.
+## army while the town is in view. The view then goes along with a marching army.
+## It moves the camera and nothing else.
 
 ## How long after a hit a town still counts as attacked.
 const HIT_SECONDS := 10.0
@@ -53,6 +54,9 @@ func go() -> void:
 	var target: Dictionary = goal()
 	if target["kind"] != "":
 		show(target["place"])
+	if target["kind"] == "army":
+		main.game_map.follow(_soldiers()["all"].filter(func(unit: UnitBase) -> bool:
+			return FieldOrders.tiles_between(unit.global_position, target["place"]) <= SAME_FIGHT_TILES))
 
 
 func show(place: Vector2) -> void:

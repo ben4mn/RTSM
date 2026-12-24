@@ -81,6 +81,15 @@ var _zoom_transition_world: Vector2 = Vector2.ZERO
 ## (INF while it rests). Anything else that moves the view ends the spring.
 var _pan_found: Vector2 = Vector2.INF
 var _pan_back: Vector2 = Vector2.INF
+## The men the view goes along with, where it last was with them, and for how
+## long none of them has walked or fought.
+const FOLLOW_SPEED: float = 3.0
+const FOLLOW_TILES: float = 12.0
+const FOLLOW_REST_SECONDS: float = 2.0
+var _followed: Array = []
+var _follow_at: Vector2 = Vector2.INF
+var _follow_touches: int = 0
+var _follow_rest: float = 0.0
 ## Recording state never participates in camera/contact ownership.
 var _playtest_camera_contacts: Dictionary = {}
 var _playtest_last_zoom_sample_ms: int = -200
@@ -353,6 +362,7 @@ func _process(delta: float) -> void:
 	_update_camera_pan(delta)
 	_update_camera_zoom(delta / maxf(0.001, Engine.time_scale))
 	_update_pan_back(delta / maxf(0.001, Engine.time_scale))
+	_update_follow(delta / maxf(0.001, Engine.time_scale))
 
 
 func _update_camera_pan(delta: float) -> void:
@@ -411,6 +421,35 @@ func _update_pan_back(delta: float) -> void:
 	var arrived: bool = GameManager.reduced_motion or _pan_back.distance_to(_pan_found) < 1.0
 	camera.position = _pan_found if arrived else _pan_back.lerp(_pan_found, 1.0 - exp(-delta * PAN_BACK_SPEED))
 	_pan_back = Vector2.INF if arrived else camera.position
+
+
+## The view goes along with these men on the march and rests while they fight,
+## until they have arrived, a finger touches the map or something else moves it.
+func follow(units: Array[UnitBase]) -> void:
+	_followed = [] if GameManager.reduced_motion else units
+	_follow_at = camera.position
+	_follow_touches = _camera_interaction_revision
+	_follow_rest = 0.0
+
+
+func _update_follow(delta: float) -> void:
+	if _followed.is_empty():
+		return
+	_follow_rest += delta
+	if camera.position != _follow_at or _camera_interaction_revision != _follow_touches or _follow_rest > FOLLOW_REST_SECONDS:
+		_followed = []
+		return
+	var here: Vector2 = world_to_tile_float(_follow_at)
+	_followed = _followed.filter(func(unit: Variant) -> bool:
+		return is_instance_valid(unit) and unit.is_inside_tree() and world_to_tile_float(unit.global_position).distance_to(here) <= FOLLOW_TILES)
+	var marching: Array = _followed.filter(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING)
+	if _followed.any(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.ATTACKING):
+		_follow_rest = 0.0
+	elif not marching.is_empty():
+		_follow_rest = 0.0
+		var middle: Vector2 = marching.reduce(func(sum: Vector2, unit: UnitBase) -> Vector2: return sum + unit.get_visual_position(), Vector2.ZERO) / marching.size()
+		camera.position = get_clamped_camera_focus(camera.position.lerp(middle, 1.0 - exp(-delta * FOLLOW_SPEED)))
+		_follow_at = camera.position
 
 
 func _clamp_camera() -> void:
