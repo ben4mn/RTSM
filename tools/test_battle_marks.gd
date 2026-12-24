@@ -78,7 +78,18 @@ func _bars(ground: Vector2) -> void:
 		for other: UnitBase in shown:
 			expect(one == other or not one.bar_rect().intersects(other.bar_rect()), "two bars cover each other")
 	expect(UnitBase.health_color(0, 1.0) != UnitBase.health_color(1, 1.0) and UnitBase.health_color(0, 0.1) != UnitBase.health_color(1, 0.1), "one cannot see whose bar it is")
-	remove(crowd)
+	# From far away: bad wounds only, and yours to be saved before theirs.
+	var zoom: float = UnitBase.marker_inverse_zoom
+	var mine: UnitBase = strong(place(T.INFANTRY, 0, ground + Vector2(202, 1)))
+	mine.damage = 0.0
+	mine.hp = mine.max_hp * 0.3
+	crowd[0].hp = crowd[0].max_hp * 0.05
+	UnitBase.marker_inverse_zoom = 2.0
+	expect(not crowd[4].wants_health_bar() and crowd[0].wants_health_bar() and mine.wants_health_bar(), "a scratch has a bar from far away, or a bad wound none")
+	marks()._look()
+	expect(mine._health_bar_shown(), "an enemy's bar covers the man to be saved")
+	UnitBase.marker_inverse_zoom = zoom
+	remove(crowd + [mine])
 
 
 func _arrows() -> void:

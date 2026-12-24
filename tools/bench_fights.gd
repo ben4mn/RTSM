@@ -74,6 +74,13 @@ const FIGHTS: Dictionary = {
 	"crowd": {"mine": [24, 0, 0, 0], "enemy": [12, 11, 0, 0], "awaits": true, "policies": ["walk"]},
 	"crowd_more": {"mine": [24, 0, 0, 0], "enemy": [16, 14, 0, 0], "awaits": true, "policies": ["walk"]},
 	"crowd_late": {"mine": [24, 0, 0, 0], "enemy": [11, 10, 0, 0], "awaits": true, "better": {1: A}, "policies": ["walk"]},
+	# How a crowd stands: read "room", "hidden" and "stacked". "yard": round a House.
+	"crowd14": {"mine": [6, 4, 4, 0], "enemy": [6, 4, 4, 0], "policies": ["walk"]},
+	"crowd20": {"mine": [8, 6, 6, 0], "enemy": [8, 6, 6, 0], "policies": ["walk"]},
+	"riders": {"mine": [0, 0, 10, 0], "enemy": [0, 0, 10, 0], "policies": ["walk"]},
+	"horde": {"mine": [24, 20, 16, 0], "enemy": [24, 20, 16, 0], "policies": ["walk"]},
+	"yard14": {"mine": [6, 4, 4, 0], "enemy": [6, 4, 4, 0], "yard": true, "policies": ["walk"]},
+	"yard20": {"mine": [8, 6, 6, 0], "enemy": [8, 6, 6, 0], "yard": true, "policies": ["walk"]},
 	# Soldiers sent at one building: seconds until it falls.
 	"raze": {"mine": [12, 0, 0, 0], "enemy": [0, 0, 0, 0], "building": true, "policies": ["walk"]},
 }
@@ -179,17 +186,20 @@ func _fight(fight: String, policy: String, seed_value: int) -> Dictionary:
 	var facing: float = 1.0 if seed_value % 2 == 0 else -1.0
 	_spawn_army(0, setup.mine, -facing)
 	_spawn_army(1, setup.enemy, facing)
-	if setup.has("building"):
+	if setup.has("building") or setup.has("yard"):
 		_spawn_building()
 	var started_value: Array[float] = [_value(0), _value(1)]
 	var idle_near: float = 0.0
 	var alive_seconds: float = 0.0
 	var room: PackedFloat32Array = []
+	var crowd := Vector3.ZERO
+	var razes: bool = setup.has("building")
 	if _building != null:
 		for unit: UnitBase in _alive(0):
 			unit.command_attack_building(_building)
-	else:
-		_march(0)
+	if not razes:
+		if _building == null:
+			_march(0)
 		if not setup.has("awaits"):
 			_march(1)
 	var tick: int = 0
@@ -208,16 +218,17 @@ func _fight(fight: String, policy: String, seed_value: int) -> Dictionary:
 		if tick % 30 == 0:
 			await get_tree().process_frame
 			room.append_array(_room())
+			crowd += _crowd()
 			for unit: UnitBase in _alive(0):
 				alive_seconds += 0.5
 				if unit.current_state == UnitBase.State.IDLE and _nearest(unit.global_position, _alive(1), 128.0) != null:
 					idle_near += 0.5
 			# Survivors that lost sight of each other look for the rest.
-			if _building == null and _clock - _last_hit > 5.0 and _clock > 12.0:
+			if not razes and _clock - _last_hit > 5.0 and _clock > 12.0:
 				_last_hit = _clock
 				for owner: int in 2:
 					_march(owner)
-		if _building != null:
+		if razes:
 			if not is_instance_valid(_building) or _building.state == BuildingBase.State.DESTROYED:
 				break
 		elif _staying(0).is_empty() or _alive(1).is_empty():
@@ -225,7 +236,8 @@ func _fight(fight: String, policy: String, seed_value: int) -> Dictionary:
 	var row: Dictionary = {
 		"fight": fight, "policy": policy, "seed": seed_value, "seconds": snappedf(_clock, 0.1),
 		"start": started_value, "left": [_value(0), _value(1)], "health": [_health_value(0), _health_value(1)],
-		"idle": snappedf(idle_near / maxf(1.0, alive_seconds), 0.001), "room": snappedf(Array(room).reduce(func(sum: float, one: float) -> float: return sum + one, 0.0) / maxf(1.0, room.size()), 0.1), "gap": _smallest_gap() if _building != null else -1.0,
+		"idle": snappedf(idle_near / maxf(1.0, alive_seconds), 0.001), "room": snappedf(Array(room).reduce(func(sum: float, one: float) -> float: return sum + one, 0.0) / maxf(1.0, room.size()), 0.1), "gap": _smallest_gap() if razes else -1.0,
+		"hidden": snappedf(crowd.y / maxf(1.0, crowd.x), 0.001), "stacked": snappedf(crowd.z / maxf(1.0, crowd.x), 0.001),
 		"sent_home": _memory.saved.size(), "got_home": _alive(0).size() - _staying(0).size(),
 	}
 	for unit: Variant in _units:
@@ -251,6 +263,33 @@ func _room() -> PackedFloat32Array:
 					nearest = minf(nearest, unit.global_position.distance_to(other.global_position))
 			gaps.append(nearest)
 	return gaps
+
+
+## Of the men within reach of a fight (x): how many are hidden by more than half
+## behind somebody (y), and how many share their place with a friend (z).
+func _crowd() -> Vector3:
+	var sum := Vector3.ZERO
+	var living: Array[UnitBase] = _alive(0) + _alive(1)
+	for unit: UnitBase in living:
+		if _nearest(unit.global_position, _alive(1 - unit.player_owner), CONTACT) == null:
+			continue
+		sum.x += 1.0
+		var body: Rect2 = _body(unit)
+		var hidden: bool = false
+		var stacked: bool = false
+		for other: UnitBase in living:
+			if other == unit:
+				continue
+			hidden = hidden or other.global_position.y >= unit.global_position.y and body.intersection(_body(other)).get_area() > body.get_area() * 0.5
+			stacked = stacked or other.player_owner == unit.player_owner and other.global_position.distance_to(unit.global_position) < UnitBattleSense.STACKED
+		sum += Vector3(0.0, float(hidden), float(stacked))
+	return sum
+
+
+## Where his figure is drawn, about.
+func _body(unit: UnitBase) -> Rect2:
+	var size: Vector2 = Vector2(48.0, 52.0) if unit.unit_type == H else Vector2(26.0, 44.0)
+	return Rect2(unit.global_position - Vector2(size.x * 0.5, size.y), size)
 
 
 # --- Orders -------------------------------------------------------------------

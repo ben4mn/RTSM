@@ -15,6 +15,10 @@ const MARKER_CHEVRON_RECT := Rect2(112, 0, 48, 24)
 ## The ring shares the shadow's transform. Eight extra texels on each side
 ## leave space for the outline beyond the ellipse.
 const RING_RECT := Rect2(160, 0, 80, 48)
+## The shadow of an enemy: red ground tells the sides apart in a crowd, whatever
+## the cloth and however small the figures.
+const FOE_SHADOW_RECT := Rect2(240, 0, 64, 32)
+const FOE_RGB := Color("d8261c")
 const IVORY := Color("e8e5db")
 const INK := Color("293235")
 const OWN_LIGHT := Color("88b7ad")
@@ -75,7 +79,7 @@ static func _coverage(image_size: Vector2i, sample: Callable) -> PackedFloat32Ar
 
 
 static func _bake() -> Image:
-	var image := Image.create(int(RING_RECT.end.x), int(RING_RECT.end.y), false, Image.FORMAT_RGBA8)
+	var image := Image.create(int(FOE_SHADOW_RECT.end.x), int(RING_RECT.end.y), false, Image.FORMAT_RGBA8)
 	image.fill(Color(0, 0, 0, 0))
 	# Shadow: outer ring at 0.14 and the contact core (0.72 x 0.58 of it, one
 	# world unit higher) layered at 0.20, as the two old polygons composited.
@@ -89,6 +93,7 @@ static func _bake() -> Image:
 		for x: int in 64:
 			var a: float = 1.0 - (1.0 - 0.14 * outer[y * 64 + x]) * (1.0 - 0.20 * core[y * 64 + x])
 			image.set_pixel(x, y, Color(SHADOW_RGB, a))
+			image.set_pixel(int(FOE_SHADOW_RECT.position.x) + x, y, Color(FOE_RGB.lerp(SHADOW_RGB, 0.55 * core[y * 64 + x]), 0.55 * outer[y * 64 + x]))
 	_bake_marker(image, MARKER_BAR_RECT, [Vector2(-3, 0), Vector2(3, 0)], OWN_LIGHT)
 	_bake_marker(image, MARKER_CHEVRON_RECT, [Vector2(-3, -1.5), Vector2(0, 1.5), Vector2(3, -1.5)], RIVAL_LIGHT)
 	_bake_ring(image)

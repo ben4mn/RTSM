@@ -479,7 +479,7 @@ static func strike_target(unit: UnitBase, wanted: UnitBase) -> UnitBase:
 
 ## Best enemy the unit can hit from where it stands, leaving out the doomed.
 static func enemy_in_reach(unit: UnitBase) -> UnitBase:
-	return UnitAutoTargeting.best_unit(unit, unit.strike_reach(), true, func(enemy: UnitBase) -> bool: return unit.global_position.distance_to(enemy.global_position) <= unit.strike_reach(enemy))
+	return UnitAutoTargeting.best_unit(unit, unit.strike_reach() + UnitBase.HORSE_ROOM, true, func(enemy: UnitBase) -> bool: return unit.global_position.distance_to(enemy.global_position) <= unit.strike_reach(enemy))
 
 
 ## False when blows on their way already finish `target`, or for a melee
