@@ -15,6 +15,10 @@ const NO_WORK_TEXT := "No work in reach. Tap Build, then Camp."
 ## Standing about this long, a villager looks for work.
 const STANDS_SECONDS: float = 3.0
 const LOOK_AGAIN_SECONDS: float = 3.0
+## One whose source is empty does not stand that long.
+const RAN_OUT_SECONDS: float = 0.9
+## So long nobody touches a man after an order of the player.
+const TOLD_SECONDS: float = 5.0
 const POLL_SECONDS: float = 0.5
 const JOB_POLL_SECONDS: float = 1.0
 ## So many hidden villagers put "Back to work" on the bell.
@@ -32,7 +36,8 @@ const FARM_WOOD_RESERVE: int = 100
 var main: Node = null
 ## instance id -> what he did last and what became of it: {"resource", "target":
 ## WeakRef, "position", "build": WeakRef, "idle_since", "next_look", "lent": number
-## of his last order when he had to leave food for other work}
+## of his last order when he had to leave food for other work, "order": number of
+## his last order, "told_at": when it was first seen}
 var _jobs: Dictionary = {}
 var _poll: float = 0.0
 var _job_poll: float = 0.0
@@ -158,6 +163,9 @@ func _remember_jobs() -> void:
 				job["resource"] = worker.carried_resource_type
 				job["target"] = weakref(worker.gather_target) if is_instance_valid(worker.gather_target) else null
 				job["position"] = worker.gather_target.global_position if is_instance_valid(worker.gather_target) else worker.global_position
+			if job.get_or_add("order", 0) != _order_number(worker):
+				job["order"] = _order_number(worker)
+				job["told_at"] = GameManager.game_time
 			_look_after(worker, job)
 	_old_save = false
 	for id: Variant in _jobs.keys():
@@ -179,10 +187,23 @@ func _look_after(worker: Villager, job: Dictionary) -> void:
 			or worker.is_auto_recovering() or not worker.queued_orders.is_empty() or _is_luring(worker):
 		job.erase("idle_since")
 		return
-	if now - job.get_or_add("idle_since", now) < STANDS_SECONDS or now < job.get("next_look", 0.0) or finder.is_town_threatened(worker.player_owner):
+	var ran_out: bool = _ran_out(worker, job)
+	if now - job.get_or_add("idle_since", now) < (RAN_OUT_SECONDS if ran_out else STANDS_SECONDS) or now < job.get("next_look", 0.0) or now - job.get("told_at", -TOLD_SECONDS) < TOLD_SECONDS:
+		return
+	# Raiders in town keep people from going out, but not from leaving an empty
+	# mine: the way there and the place are safe, or he stays.
+	if finder.is_town_threatened(worker.player_owner) and (not ran_out or finder.does_bell_ring(worker.player_owner)):
 		return
 	job["next_look"] = now + LOOK_AGAIN_SECONDS
 	put_to_work(worker)
+
+
+## The source he worked on is empty.
+func _ran_out(worker: Villager, job: Dictionary) -> bool:
+	if not job.has("resource") or job.has("build"):
+		return false
+	var target: Variant = job["target"].get_ref() if job.get("target") is WeakRef else null
+	return not is_instance_valid(target) or not _harvestable(target, worker)
 
 
 ## His own work, the next one like it, the source beside the Camp he built, then
@@ -196,7 +217,7 @@ func put_to_work(worker: Villager) -> bool:
 	if not old.is_empty() and not finder.is_dangerous(worker.player_owner, Vector2(_map().world_to_tile(old.target.global_position))) and worker.command_gather(old.target):
 		return true
 	var kind: String = job.get("resource", "")
-	var needs: Array[String] = finder.by_need(worker.player_owner, worker)
+	var needs: Array[String] = finder.by_stock(worker.player_owner) if _ran_out(worker, job) else finder.by_need(worker.player_owner, worker)
 	var built: Variant = job["build"].get_ref() if job.get("build") is WeakRef else null
 	if is_instance_valid(built) and built.building_type == BuildingData.BuildingType.RESOURCE_CAMP:
 		var beside: Array[String] = needs.duplicate()

@@ -34,6 +34,8 @@ const DRAG_FIRST := "Drag it onto the map"
 const DESERTED_SECONDS := 8.0
 
 var sites: BuildSites
+var waiting: Node2D
+var _shown_waiting: Array = []
 var ghost: BuildDrag
 var _news := NewCards.new(_ages())
 
@@ -69,6 +71,10 @@ func ready() -> void:
 	sites = BuildSites.new(main)
 	ghost = BuildDrag.new(sites)
 	main.game_map.add_child(ghost)
+	waiting = Node2D.new()
+	waiting.name = "WaitingPlaces"
+	waiting.z_index = BuildDrag.LAYER
+	main.game_map.add_child(waiting)
 	deck.bar_changed.connect(_on_bar_changed)
 	if main.ext != null:
 		main.ext.register_save(SECTION, _capture, func(_saved: Dictionary, _codec: RefCounted) -> void: pass, _restore)
@@ -104,6 +110,7 @@ func tick() -> void:
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
 	snapshot["build"] = {"news": _news.is_waiting()}
+	_show_waiting()
 	if deck.bar_name != &"build":
 		return
 	var now: int = Time.get_ticks_msec()
@@ -121,6 +128,19 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	snapshot["build"].merge({"cards": states, "line": _line if not _line.is_empty() else _hint(free)})
 
 
+## What was placed by hand and waits for its price stands there as a shadow.
+func _show_waiting() -> void:
+	var places: Array = orders.waiting_places()
+	if places == _shown_waiting:
+		return
+	_shown_waiting = places
+	for old: Node in waiting.get_children():
+		waiting.remove_child(old)
+		old.queue_free()
+	for place: Array in places:
+		waiting.add_child(BuildDrag.shadow(place[0], place[1], main.game_map))
+
+
 # --- What the cards say ---
 
 func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming: int) -> Dictionary:
@@ -129,7 +149,7 @@ func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming:
 	var cost: Dictionary = BuildingData.get_building_cost(type, 0)
 	var bargain: bool = GameManager.pays_half_for_town(0)
 	var state: Dictionary = {"fresh": _news.is_new(id) and not bargain,
-		"wanted": bargain and type == B.TOWN_CENTER, "cost": cost, "missing": {}, "note": "", "look": DeckCard.Look.NORMAL,
+		"wanted": bargain and type == B.TOWN_CENTER or sites.wish != "" and type == B.RESOURCE_CAMP, "cost": cost, "missing": {}, "note": "", "look": DeckCard.Look.NORMAL,
 		"badge": str(coming) if coming > 0 else ""}
 	if type == B.RESOURCE_CAMP:
 		var short: String = BuildBar.caption_of(type)
@@ -403,7 +423,9 @@ func _on_bar_changed(bar: StringName) -> void:
 	_put_down()
 	_plan_until = 0
 	_picked_first.clear()
-	if bar == &"build":
+	if bar != &"build":
+		sites.wish = ""
+	else:
 		_picked_first = _picked_villagers()
 		orders.refresh()
 
@@ -890,6 +912,13 @@ func _show_site(kept: WeakRef) -> void:
 
 
 # --- Camps ---
+
+## Build with its Camp at the next source of this kind.
+func offer_camp(kind: String) -> void:
+	deck.close_bar()
+	sites.wish = kind
+	deck.open_bar(&"build")
+
 
 func _tap_camp(id: StringName) -> void:
 	var plan: Dictionary = sites.camp_plan()

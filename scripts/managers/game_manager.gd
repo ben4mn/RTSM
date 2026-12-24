@@ -85,6 +85,8 @@ var voices_enabled: bool = true
 var music_volume: float = 0.5
 var music_muted: bool = false
 var zoom_sensitivity_scale: float = 1.0
+## The zoom last chosen with two fingers, for "phone" and "tablet" screens.
+var liked_zooms: Dictionary = {}
 var reduced_motion: bool = false
 var reduced_flashes: bool = false
 ## Small marks under everybody's feet, for people who cannot tell the colors.
@@ -189,6 +191,10 @@ func _load_preferences() -> void:
 	music_volume = clampf(float(config.get_value("audio", "music_volume", music_volume)), 0.0, 1.0)
 	music_muted = bool(config.get_value("audio", "music_muted", music_muted))
 	zoom_sensitivity_scale = clampf(float(config.get_value("controls", "zoom_sensitivity_scale", zoom_sensitivity_scale)), 0.75, 1.25)
+	for kind: String in ["phone", "tablet"]:
+		var zoom: float = float(config.get_value("controls", "zoom_" + kind, 0.0))
+		if zoom > 0.0 and is_finite(zoom):
+			liked_zooms[kind] = zoom
 	reduced_motion = bool(config.get_value("accessibility", "reduced_motion", reduced_motion))
 	reduced_flashes = bool(config.get_value("accessibility", "reduced_flashes", reduced_flashes))
 	# A new key: the old one was saved as on for everybody.
@@ -226,6 +232,8 @@ func save_preferences() -> bool:
 	config.set_value("audio", "music_volume", music_volume)
 	config.set_value("audio", "music_muted", music_muted)
 	config.set_value("controls", "zoom_sensitivity_scale", zoom_sensitivity_scale)
+	for kind: String in liked_zooms:
+		config.set_value("controls", "zoom_" + kind, liked_zooms[kind])
 	config.set_value("accessibility", "reduced_motion", reduced_motion)
 	config.set_value("accessibility", "reduced_flashes", reduced_flashes)
 	config.set_value("accessibility", "side_marks", clearer_player_markers)
@@ -252,6 +260,7 @@ func reset_preferences() -> void:
 	music_muted = false
 	camera_speed_scale = 1.0
 	zoom_sensitivity_scale = 1.0
+	liked_zooms.clear()
 	ui_scale = 1.0
 	hold_shortcuts_enabled = true
 	haptics_enabled = true

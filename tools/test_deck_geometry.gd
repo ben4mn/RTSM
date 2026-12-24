@@ -40,7 +40,7 @@ func _check(safe: Rect2) -> void:
 		_inside(safe, name, rect)
 	_apart(safe, TARGETS, geo)
 	if safe.size.y >= 356.0:
-		_expect((geo["minimap"] as Rect2).size == DeckGeometry.MINIMAP_SIZE, "%s: the minimap shrank to %s" % [safe, geo["minimap"]])
+		_expect((geo["minimap"] as Rect2).size == DeckGeometry.minimap_size(safe), "%s: the minimap shrank to %s" % [safe, geo["minimap"]])
 	_expect((geo["undo"] as Rect2).position.y == (geo["notices"] as Rect2).position.y, "%s: Undo left the row of the notices" % safe)
 	for counts: Array in BARS:
 		var bar: Dictionary = DeckGeometry.bar(geo, [counts[0]] as Array[int]) if counts[1] == 0 else DeckGeometry.upgrades(geo, counts[0], counts[1])

@@ -15,7 +15,10 @@ const HOMES_WIDTH := 84.0
 const AGE_WIDTH := 64.0
 const PAD_CELL := Vector2(54, 52)
 const SQUAD_CELL := Vector2(54, 50)
-const MINIMAP_SIZE := Vector2(128, 80)
+const MINIMAP_SIZE := Vector2(144, 90)
+## On a screen as high as an opened Duo's.
+const MINIMAP_LARGE := Vector2(176, 110)
+const LARGE_HEIGHT := 480.0
 const UNDO_SIZE := Vector2(114, 48)
 ## In a fight only its arrow is left, where the arrow was.
 const UNDO_SMALL := Vector2(48, 48)
@@ -33,9 +36,9 @@ const LONG_ROW := 8
 const SLOT_MIN := 48.0
 const SLOT_MAX := 66.0
 const CARD_HEIGHT := 58.0
-## In a long row: with it open a fifth of the screen is covered, not more.
-## Touches below the row count for it, down to the edge.
-const LONG_CARD := Vector2(50, 44)
+## In a long row, as wide as there is room: with it open a fifth of the screen
+## is covered, not more. Touches below the row count for it, down to the edge.
+const LONG_CARD := Vector2(56, 44)
 ## On a screen wider than this, a phone with the bars of its browser, a unit is
 ## smaller and the cards are larger for it.
 const USUAL_WIDTH := 848.0
@@ -86,8 +89,9 @@ static func solve(safe: Rect2, screen: Rect2 = Rect2()) -> Dictionary:
 	# Undo ends the row of the notices, far from the thumbs: it is never hit in
 	# passing. Only an enlarged interface on the smallest phone shrinks the map.
 	var second: float = top + TOP_HEIGHT + GAP
-	var map_height: float = minf(MINIMAP_SIZE.y, pad.position.y - GAP - second)
-	var map_width: float = roundf(map_height * MINIMAP_SIZE.x / MINIMAP_SIZE.y)
+	var map_size: Vector2 = minimap_size(safe)
+	var map_height: float = minf(map_size.y, pad.position.y - GAP - second)
+	var map_width: float = roundf(map_height * map_size.x / map_size.y)
 	geo["minimap"] = Rect2(right - map_width, second, map_width, map_height)
 	geo["undo"] = Rect2(Vector2(right - map_width - GAP - UNDO_SIZE.x, second), UNDO_SIZE)
 	geo["undo_small"] = Rect2((geo["undo"] as Rect2).position, UNDO_SMALL)
@@ -119,12 +123,17 @@ static func solve(safe: Rect2, screen: Rect2 = Rect2()) -> Dictionary:
 	return geo
 
 
+## The size of the small map while nothing is in its way.
+static func minimap_size(safe: Rect2) -> Vector2:
+	return MINIMAP_LARGE if safe.size.y >= LARGE_HEIGHT else MINIMAP_SIZE
+
+
 ## Places the rows of an open bar, last row at the bottom, against the pad.
 ## `counts` is the number of slots in each row, top row first; one that is
 ## longer than the phone allows runs on in the next. A bar with a long row has
-## lower cards. Returns {"area": Rect2 (swallows touches, down to the edge),
+## lower cards, unless they are `high`. Returns {"area": Rect2 (swallows touches, down to the edge),
 ## "cards": Rect2, "slots": Array[Rect2] in reading order, "line": Rect2}.
-static func bar(geo: Dictionary, counts: Array[int]) -> Dictionary:
+static func bar(geo: Dictionary, counts: Array[int], high: bool = false) -> Dictionary:
 	var region: Rect2 = geo["bar"]
 	var long: bool = not counts.is_empty() and counts.max() >= LONG_ROW
 	var columns: int = geo["columns"]
@@ -143,6 +152,8 @@ static func bar(geo: Dictionary, counts: Array[int]) -> Dictionary:
 	if rows.is_empty():
 		return {"area": Rect2(), "cards": Rect2(), "slots": slots, "line": geo["line"]}
 	var long_card: Vector2 = (LONG_CARD * clampf((geo["screen"] as Rect2).size.x / USUAL_WIDTH, 1.0, 1.1)).floor()
+	if high and columns == LONG_ROW:
+		long_card.y = CARD_HEIGHT
 	var size := long_card.min(Vector2(_slot_width(region.size.x, columns), CARD_HEIGHT)) if long else Vector2(_slot_width(region.size.x, columns), CARD_HEIGHT)
 	var widest: int = rows.max()
 	var width: float = size.x * float(widest) + GAP * float(widest - 1)
@@ -168,7 +179,7 @@ static func upgrades(geo: Dictionary, lines: int, plans: int) -> Dictionary:
 	var counts: Array[int] = []
 	if lines > 0:
 		counts.append(lines)
-	var places: Dictionary = bar(geo, counts)
+	var places: Dictionary = bar(geo, counts, true)
 	var region: Rect2 = geo["bar"]
 	var end := Vector2(region.end.x, region.end.y if lines == 0 else (places["cards"] as Rect2).position.y - GAP)
 	if lines > 0:
