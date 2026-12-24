@@ -35,10 +35,10 @@ func _check_leaves_together() -> void:
 	await step(0.4)
 	for unit: UnitBase in own:
 		unit.command_attack_move(map.tile_to_world(_middle()))
-	ai._objective_units = own.duplicate()
-	ai._judgement.tick()
+	ai._begin_attack_wave(own, map.tile_to_world(_middle()), null)
+	ai._war.tick()
 	expect(own.all(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING and not unit.attack_move and unit.move_target.distance_to(home.global_position) < 400.0), "five against many: not everybody leaves for home at once")
-	expect(ai._objective_units.is_empty() and ai._momentum.is_recovering(), "it would send them out again at once")
+	expect(ai._attack_wave_units.is_empty() and ai._momentum.is_recovering(), "it would send them out again at once")
 	ai._momentum.tick()
 	expect(ai._momentum.would_lose(own), "it goes out against more than it can beat")
 
@@ -51,7 +51,8 @@ func _check_stays_when_even() -> void:
 	await step(0.4)
 	for unit: UnitBase in own:
 		unit.command_attack_move(map.tile_to_world(_middle()))
-	ai._judgement.tick()
+	ai._begin_attack_wave(own, map.tile_to_world(_middle()), null)
+	ai._war.tick()
 	expect(own.all(func(unit: UnitBase) -> bool: return unit.attack_move or unit.current_state == UnitBase.State.ATTACKING) and not ai._momentum.is_recovering(), "six against six is worth a fight")
 
 
@@ -86,6 +87,12 @@ func _check_answer() -> void:
 		ai._answer.tick()
 		ai._game_time += 25.0
 		ai._answer.tick()
+		ai._answer.tick()
+		if level == AIController.Difficulty.MEDIUM:
+			expect(told.is_empty(), "he speaks of Riders without a Stable")
+			main._spawn_building(BuildingData.BuildingType.STABLE, 1, free_tile(map.world_to_tile(home.global_position) + Vector2i(-7, 2))).complete_instantly()
+			ai._update_building_counts()
+			ai._answer.tick()
 		ai.ai_answers.disconnect(listen)
 		if level == AIController.Difficulty.EASY:
 			expect(told.is_empty() and ai._answer.arrange([INF_, ARC, CAV]) == [INF_, ARC, CAV], "Easy answers too")

@@ -72,6 +72,8 @@ func release() -> void:
 		return
 	if horn_at < INF:
 		ai.ai_war_horn.emit(ai._average_node_position(ai._get_attack_wave_survivors()))
+	ai._attack_wave_units.append_array(front.filter(func(unit: Variant) -> bool: return ai._is_live_tree_node(unit) and unit not in ai._attack_wave_units))
+	front.clear()
 	phase = Phase.NONE
 	leave_at.clear()
 	horn_at = INF
@@ -222,7 +224,7 @@ func _depart(units: Array) -> void:
 	for unit: UnitBase in units:
 		var id: int = unit.get_instance_id()
 		leave_at[id] = ai._game_time + longest - float(travel[id])
-		if units.size() >= HORN_MIN_SIZE:
+		if units.size() >= HORN_MIN_SIZE and not ai._war.all_in:
 			horn_at = minf(horn_at, float(leave_at[id]) + hidden / maxf(1.0, Marching.speed_of(unit)) - WARNING_SECONDS)
 	departed_size = units.size()
 	phase = Phase.MARCH

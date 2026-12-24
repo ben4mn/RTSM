@@ -11,7 +11,7 @@ func run_cases() -> void:
 	case_name = "rival_plan"
 	take_over(AIController.Difficulty.MEDIUM, 0.0)
 	_check_choice()
-	_check_wolf()
+	await _check_wolf()
 	await _check_mason()
 	_check_standard()
 	await _check_save_and_rematch()
@@ -71,7 +71,8 @@ func _check_wolf() -> void:
 	ai._check_attack_or_defend()
 	expect(not ai._attack_in_progress, "no gathering before its time")
 	ai._game_time = first_at + 2.0
-	ai._check_attack_or_defend()
+	# They come to the shelter of the Town Center first.
+	await drive(ai._check_attack_or_defend, func() -> bool: return ai._attack_in_progress, 30.0)
 	expect(ai._attack_in_progress and ai._attack_wave_units.size() >= 4, "then the pack comes")
 	for unit: UnitBase in pack:
 		kill(unit)

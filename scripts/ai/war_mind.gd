@@ -24,6 +24,8 @@ const FIGHT_RADIUS: float = 480.0
 const STRONG_SHARE: float = 1.25
 const GREAT_SHARE: float = 1.8
 const FEWEST: int = 6
+## The answer to a raid (RaidAnswer) is a small party.
+const STRIKE_LEAST: int = 3
 ## He leaves a fight against this much more, and takes one at home against this
 ## much more: there the wounded heal and new men come.
 const LEAVE_SHARE: float = 1.1
@@ -76,6 +78,10 @@ const LOST_PLACE_RADIUS: float = 600.0
 const LOST_SECONDS: float = 150.0
 ## An army burns what stands this near before it goes on.
 const RAZE_RADIUS: float = 420.0
+## Enemies this near to one of his villagers are after them: no bait.
+const PREY_RADIUS: float = 260.0
+## An army this near to them turns round.
+const TURN_RADIUS: float = 1300.0
 const STRIKE_SECONDS: float = 120.0
 
 var ai: AIController
@@ -84,6 +90,8 @@ var goal: Vector2 = Vector2.INF
 ## Nobody turns back: the player's clock is running out.
 var all_in: bool = false
 var set_off_at: float = -INF
+## The horn has sounded for this hold of the player.
+var called: bool = false
 ## Where the present fight began. INF: no fight.
 var origin: Vector2 = Vector2.INF
 var fought_at: float = -INF
@@ -108,6 +116,11 @@ func enabled() -> bool:
 	return ai._muster.enabled() and not ai._uses_compact_population_policy() and ai.player_id not in old_ways
 
 
+## The army that sets off now goes to the Sacred Site.
+func is_for_site() -> bool:
+	return enabled() and task == Task.SITE
+
+
 ## Once per decision, in place of every other order for the army.
 func tick() -> void:
 	_learn()
@@ -119,6 +132,15 @@ func tick() -> void:
 	else:
 		ai._shrine.tick()
 	var threats: Array = ai._find_defense_threats()
+	if task == Task.HOME and ai._attack_in_progress:
+		# From a save of before, or sent by somebody else.
+		task = Task.STRIKE
+		goal = ai._attack_wave_target_position
+		set_off_at = ai._game_time
+	if not _is_last_call():
+		called = false
+	elif not all_in:
+		_call_all()
 	if task != Task.HOME:
 		_lead(threats)
 	_keep_home(threats)
@@ -214,7 +236,9 @@ func _lead(threats: Array) -> void:
 		if _fight(men, foes):
 			ai._muster.release()
 			return
-	if ai._muster.phase != ai._muster.Phase.NONE and ai._muster.tick():
+	if _turn_for(men, here, threats):
+		return
+	if (ai._muster.phase != ai._muster.Phase.NONE or not ai._muster.front.is_empty()) and ai._muster.tick():
 		ai._last_strategy_decision = "gather_army"
 		return
 	if task == Task.HOME:
@@ -222,7 +246,7 @@ func _lead(threats: Array) -> void:
 	if not ai._muster.leave_at.is_empty():
 		return
 	var ahead: float = known_near(here, FAR_AWAY, 30.0)
-	if not all_in and (men.size() < FEWEST or _is_needed_at_home(threats) or ahead > ai._evaluate_units_strength(men) * LEAVE_SHARE and not foes.is_empty()):
+	if not all_in and (men.size() < (FEWEST if not ai._raid_answer.striking else STRIKE_LEAST) or _is_needed_at_home(threats) or ahead > ai._evaluate_units_strength(men) * LEAVE_SHARE and not foes.is_empty()):
 		ai._last_strategy_decision = "back_for_home"
 		_come_home(men)
 		return
@@ -234,6 +258,27 @@ func _lead(threats: Array) -> void:
 		_come_home(men)
 	else:
 		_raze(ai._attack_wave_units)
+
+
+func _are_after_villagers(foes: Array) -> bool:
+	return ai._get_villagers().any(func(villager: Variant) -> bool:
+		return is_instance_valid(villager) and foes.any(func(foe: UnitBase) -> bool: return foe.global_position.distance_to((villager as Node2D).global_position) <= PREY_RADIUS))
+
+
+## Raiders among his villagers, and the army is near: it turns round for them.
+func _turn_for(men: Array, here: Vector2, threats: Array) -> bool:
+	if all_in or threats.is_empty() or ai._momentum.is_finishing() or not _are_after_villagers(threats):
+		return false
+	var place: Vector2 = _middle(threats)
+	var against: float = ai._evaluate_units_strength(threats)
+	if here.distance_to(place) > TURN_RADIUS or against > ai._evaluate_units_strength(men) * LEAVE_SHARE:
+		return false
+	ai._muster.release()
+	for unit: UnitBase in men:
+		if unit.unit_type != UnitData.UnitType.SIEGE and unit.current_state != UnitBase.State.ATTACKING and (unit.current_state != UnitBase.State.MOVING or unit.move_target.distance_to(place) > FIGHT_RADIUS):
+			unit.command_attack_move((ai._raiders._nearest(unit, threats) as Node2D).global_position)
+	ai._last_strategy_decision = "base_defense"
+	return true
 
 
 func _give_up(men: Array, here: Vector2, against: float) -> void:
@@ -338,7 +383,7 @@ func _note_lure(men: Array) -> void:
 ## Soldiers who belong to no party.
 func _at_home() -> Array:
 	return ai._get_fighting_units().filter(func(unit: UnitBase) -> bool:
-		return unit not in ai._attack_wave_units and unit not in followers and unit not in ai._raid_units and unit not in ai._shrine.units and unit.current_state != UnitBase.State.GARRISONED)
+		return unit not in ai._attack_wave_units and unit not in followers and unit not in ai._muster.front and unit not in ai._raid_units and unit not in ai._shrine.units and unit.current_state != UnitBase.State.GARRISONED)
 
 
 func _shelter_radius() -> float:
@@ -357,10 +402,8 @@ func _keep_home(threats: Array) -> void:
 		for foe: UnitBase in _foes_near(place):
 			if foe not in foes:
 				foes.append(foe)
-		var near: Array = men.filter(func(unit: UnitBase) -> bool:
-			return unit.global_position.distance_to(place) <= FIGHT_RADIUS or _is_in_shelter(unit))
-		ai._protect_villagers(threats, near)
-		var fighters: Array = _who_answers(near, foes, place)
+		ai._protect_villagers(threats, men)
+		var fighters: Array = _who_answers(men, foes, place)
 		if not fighters.is_empty() and _fight(fighters, foes):
 			men = men.filter(func(unit: UnitBase) -> bool: return unit not in fighters)
 		ai._last_strategy_decision = "base_defense" if not fighters.is_empty() else "hold_home"
@@ -379,7 +422,7 @@ func _who_answers(men: Array, foes: Array, place: Vector2) -> Array:
 	var arrows: float = _arrows_at(place, true)
 	if against > (own + arrows) * (ARROWS_SHARE if arrows > 0.0 else HOME_SHARE):
 		return []
-	if ai._game_time < stay_until and arrows <= 0.0:
+	if ai._game_time < stay_until and arrows <= 0.0 and not _are_after_villagers(foes):
 		return []
 	if own <= against * DETACHMENT_SHARE:
 		return men
@@ -398,10 +441,10 @@ func _who_answers(men: Array, foes: Array, place: Vector2) -> Array:
 
 func _consider(threats: Array) -> void:
 	var men: Array = _at_home().filter(func(unit: UnitBase) -> bool: return not ai._healing_ids.has(unit.get_instance_id()))
-	if _is_last_call() and not men.is_empty():
-		all_in = true
-		_set_off(men, ai._get_sacred_site().global_position, null, Task.SITE)
-		ai.ai_war_horn.emit(_middle(men))
+	if not _is_site_near() and known_strength() < ai._evaluate_units_strength(men) * GREAT_SHARE and ai._raid_answer.try_strike(threats):
+		task = Task.STRIKE
+		goal = ai._attack_wave_target_position
+		set_off_at = ai._game_time
 		return
 	if not threats.is_empty() or men.size() < FEWEST:
 		return
@@ -428,6 +471,23 @@ func _consider(threats: Array) -> void:
 		_set_off(men, target.position, target.node, Task.STRIKE)
 
 
+## Whoever can fight, wherever he is, in one body, and the horn says so.
+func _call_all() -> void:
+	ai._raid_units.clear()
+	ai._shrine.units.clear()
+	ai._healing_ids.clear()
+	followers.clear()
+	ai._clear_attack_wave()
+	var men: Array = _at_home()
+	if men.is_empty():
+		return
+	all_in = true  # The muster has no horn of its own for this.
+	_set_off(men, ai._get_sacred_site().global_position, null, Task.SITE)
+	if not called:
+		called = true
+		ai.ai_war_horn.emit(_middle(men))
+
+
 func _set_off(men: Array, place: Vector2, node: Node, what: Task) -> void:
 	if not ai._muster.begin(men, place, node):
 		ai._send_attack(men, place)
@@ -447,8 +507,8 @@ func _is_last_call() -> bool:
 
 ## Shortly before and after the clock of the Sacred Site opens nobody goes elsewhere.
 func _is_site_near() -> bool:
-	var site: Node2D = ai._get_sacred_site()
-	return site != null and site.victory_wake_remaining() <= SITE_LEAD_SECONDS + 15.0 and ai._game_time < SkirmishData.SACRED_VICTORY_WAKE_SECONDS + 45.0
+	var since: float = ai._game_time - SkirmishData.SACRED_VICTORY_WAKE_SECONDS
+	return ai._get_sacred_site() != null and since >= -SITE_LEAD_SECONDS - 15.0 and since < 45.0
 
 
 func _is_site_due() -> bool:

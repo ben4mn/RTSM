@@ -103,6 +103,7 @@ func _run() -> void:
 		bot.start_ai(spawn, game_map.tile_to_world(spawn))
 	GameManager.research_started.connect(_note_research)
 	for controller: AIController in [bot, match_scene.ai_controller]:
+		controller.ai_answers.connect(func(kind: int, against: int) -> void: hooks.log_event("answer", {"player": controller.player_id, "unit": hooks.unit_name(kind), "against": hooks.unit_name(against)}))
 		controller.ai_attack_launched.connect(func(units: Array, _target: Vector2) -> void: raids[controller.player_id] += int(units == controller._raid_units))
 	var started_usec: int = Time.get_ticks_usec()
 	var flag_at: float = -1.0
@@ -164,7 +165,26 @@ func _note_research(player_id: int, _building: Node2D, research_id: String, _dur
 	research.append({"t": snappedf(GameManager.game_time, 0.1), "player": player_id, "id": research_id, "army": army})
 
 
+## A visit: soldiers of one seat in the other's town, after 15 s without any.
+const TOWN_TILES: float = 14.0
+var _in_town_at: Array[float] = [-INF, -INF]
+
+
+func _note_visits() -> void:
+	var spawns: Array = match_scene.game_map.map_generator.spawn_positions
+	for player_id: int in [0, 1]:
+		var town: Vector2 = match_scene.game_map.tile_to_world(spawns[1 - player_id])
+		var men: Array = match_scene._player_units[player_id].filter(func(unit: Variant) -> bool:
+			return is_instance_valid(unit) and unit.current_state != UnitBase.State.DEAD and unit.damage > 0.0 and unit.unit_type not in [UnitData.UnitType.VILLAGER, UnitData.UnitType.SCOUT] and UnitBattleSense.tiles_on_ground(unit.global_position - town) <= TOWN_TILES)
+		if men.is_empty():
+			continue
+		if GameManager.game_time - _in_town_at[player_id] > 15.0:
+			hooks.log_event("visit", {"player": player_id, "units": men.size()})
+		_in_town_at[player_id] = GameManager.game_time
+
+
 func _sample_float() -> void:
+	_note_visits()
 	float_samples += 1
 	for player_id: int in [0, 1]:
 		var banked: Dictionary = ResourceManager.get_all_resources(player_id)
