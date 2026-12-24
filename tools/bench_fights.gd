@@ -69,6 +69,11 @@ const FIGHTS: Dictionary = {
 	"x_v_maa_big": {"mine": [0, 20, 0, 0], "enemy": [22, 0, 0, 0], "better": {0: A, 1: W}, "policies": ["walk"]},
 	"x_v_h": {"mine": [0, 10, 0, 0], "enemy": [0, 0, 11, 0], "better": {0: A}, "policies": ["walk"]},
 	"x_v_h_big": {"mine": [0, 20, 0, 0], "enemy": [0, 0, 19, 0], "better": {0: A}, "policies": ["walk"]},
+	# Warriors alone against as much money in Warriors and Archers who stand
+	# ready ("awaits"), and against half as many again.
+	"crowd": {"mine": [24, 0, 0, 0], "enemy": [12, 11, 0, 0], "awaits": true, "policies": ["walk"]},
+	"crowd_more": {"mine": [24, 0, 0, 0], "enemy": [16, 14, 0, 0], "awaits": true, "policies": ["walk"]},
+	"crowd_late": {"mine": [24, 0, 0, 0], "enemy": [11, 10, 0, 0], "awaits": true, "better": {1: A}, "policies": ["walk"]},
 	# Soldiers sent at one building: seconds until it falls.
 	"raze": {"mine": [12, 0, 0, 0], "enemy": [0, 0, 0, 0], "building": true, "policies": ["walk"]},
 }
@@ -185,7 +190,8 @@ func _fight(fight: String, policy: String, seed_value: int) -> Dictionary:
 			unit.command_attack_building(_building)
 	else:
 		_march(0)
-		_march(1)
+		if not setup.has("awaits"):
+			_march(1)
 	var tick: int = 0
 	while _clock < LIMIT:
 		_clock = tick * TICK

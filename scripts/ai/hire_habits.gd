@@ -18,8 +18,12 @@ static func consider(ai: AIController) -> void:
 		return
 	var price: int = hire.price(ai.player_id)
 	var soldiers: int = ai._get_fighting_units().size()
-	if soldiers < ARMY_LOST and (ai._is_under_pressure or ai._has_launched_field_attack) or _is_outmatched(ai):
+	if soldiers < ARMY_LOST and (ai._is_under_pressure or ai._has_launched_field_attack) or _is_outmatched(ai) or ai._growth.active() and ai._growth.is_army_lost():
 		if price <= PRICE_IN_NEED:
+			hire.buy(ai.player_id)
+		return
+	if ai._growth.active():
+		if price <= PRICE_TO_SPARE and soldiers < ai._plan.soldier_cap(1000) and ai._allows_boom_spend({"gold": price}) and ai._growth.has_gold_to_spare(price):
 			hire.buy(ai.player_id)
 		return
 	if price > PRICE_TO_SPARE or soldiers >= ai._plan.soldier_cap(1000) or not ai._allows_boom_spend({"gold": price}):

@@ -11,7 +11,7 @@ func run_cases() -> void:
 	case_name = "rival_plan"
 	take_over(AIController.Difficulty.MEDIUM, 0.0)
 	_check_choice()
-	_check_wolf()
+	await _check_wolf()
 	await _check_mason()
 	_check_standard()
 	await _check_save_and_rematch()
@@ -30,7 +30,7 @@ func _check_choice() -> void:
 		seen[first] = true
 	expect(seen.size() == 2, "different maps bring both rivals")
 	plan.choose(PLAN.Id.WOLF, 101)
-	expect(plan.id == PLAN.Id.WOLF and plan.introduction() == "Rival: the Wolf. Strikes early, lives poor.", "a chosen rival is the one you meet, and says so")
+	expect(plan.id == PLAN.Id.WOLF and plan.introduction() == "Rival: the Wolf. Strikes early, strikes often.", "a chosen rival is the one you meet, and says so")
 	plan.choose(PLAN.Id.MASON, 100)
 	expect(plan.id == PLAN.Id.MASON and plan.rival_name() == "The Mason", "the other one too")
 
@@ -38,6 +38,7 @@ func _check_choice() -> void:
 func _soldiers_wanted(at: float, age: int) -> int:
 	ai._game_time = at
 	GameManager.players[1].age = age
+	ResourceManager._player_resources[1].merge({"food": 0, "wood": 0, "gold": 0}, true)
 	return ai._plan.soldier_cap(3)
 
 
@@ -71,7 +72,8 @@ func _check_wolf() -> void:
 	ai._check_attack_or_defend()
 	expect(not ai._attack_in_progress, "no gathering before its time")
 	ai._game_time = first_at + 2.0
-	ai._check_attack_or_defend()
+	# They come to the shelter of the Town Center first.
+	await drive(ai._check_attack_or_defend, func() -> bool: return ai._attack_in_progress, 30.0)
 	expect(ai._attack_in_progress and ai._attack_wave_units.size() >= 4, "then the pack comes")
 	for unit: UnitBase in pack:
 		kill(unit)
@@ -85,7 +87,7 @@ func _check_mason() -> void:
 	var usual_villagers: int = ai._get_target_villager_count()
 	ai._plan.id = PLAN.Id.MASON
 	expect(ai._get_target_villager_count() > usual_villagers, "the Mason wants many villagers")
-	expect(_soldiers_wanted(60.0, 1) < _soldiers_wanted(200.0, 2) and _soldiers_wanted(200.0, 2) <= 22 and _soldiers_wanted(300.0, 2) > 50, "a guard that grows, then no limit")
+	expect(_soldiers_wanted(60.0, 1) < _soldiers_wanted(200.0, 2) and _soldiers_wanted(200.0, 2) <= 22 and _soldiers_wanted(300.0, 2) <= 40 and _soldiers_wanted(480.0, 2) > 45, "a guard that grows, then a huge army, on Medium at a pace a player can match")
 	ai._game_time = 240.0
 	ai._feudal_reached_at = 160.0
 	var targets: Dictionary = ai._get_target_building_counts(2)

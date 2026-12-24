@@ -65,6 +65,20 @@ func cancel() -> void:
 	front.clear()
 
 
+## The army met somebody: nobody waits for his turn any more, and the horn
+## sounds now if it has not yet.
+func release() -> void:
+	if phase == Phase.NONE:
+		return
+	if horn_at < INF:
+		ai.ai_war_horn.emit(ai._average_node_position(ai._get_attack_wave_survivors()))
+	ai._attack_wave_units.append_array(front.filter(func(unit: Variant) -> bool: return ai._is_live_tree_node(unit) and unit not in ai._attack_wave_units))
+	front.clear()
+	phase = Phase.NONE
+	leave_at.clear()
+	horn_at = INF
+
+
 ## Take over a launch. Returns false when the attack should simply set off.
 func begin(units: Array, target_position: Vector2, target_node: Node) -> bool:
 	if not enabled() or units.is_empty():
@@ -90,17 +104,11 @@ func begin(units: Array, target_position: Vector2, target_node: Node) -> bool:
 		return true
 	stage = route[index]
 	phase = Phase.GATHER
+	var way: float = _length(route, 0) - _length(route, index)
 	var travel: Array[float] = []
-	var recipients: Array[UnitBase] = []
-	recipients.assign(ai._attack_wave_units)
-	for order: Dictionary in PLANNER.plan(ai.game_map, recipients, ai._world_to_tile(stage), ai._my_units, ai.player_id):
-		var unit: UnitBase = order.unit
-		var path: PackedVector2Array = order.path
-		if path.is_empty():
-			unit.command_attack_move(stage)
-		else:
-			unit.command_attack_move_path(path)
-		travel.append(_length(path, 0) / maxf(1.0, Marching.speed_of(unit)))
+	for unit: UnitBase in ai._attack_wave_units:
+		ai._thinking.send(unit, _walk.bind(unit, stage, true))
+		travel.append(way / maxf(1.0, Marching.speed_of(unit)))
 	travel.sort()
 	var usual: float = travel[travel.size() / 2] if not travel.is_empty() else 0.0
 	var longest: float = travel[-1] if not travel.is_empty() else 0.0
@@ -200,8 +208,10 @@ func _depart(units: Array) -> void:
 		target = (node as Node2D).global_position
 	var travel: Dictionary = {}
 	var longest: float = 0.0
+	# They stand together: one way for all of them, each at his own speed.
+	var way: float = _length(ai.game_map.get_navigation_world_path(ai._average_node_position(units), target, 64.0), 0)
 	for unit: UnitBase in units:
-		var seconds: float = _length(ai.game_map.get_navigation_world_path(unit.global_position, target, 64.0), 0) / maxf(1.0, Marching.speed_of(unit))
+		var seconds: float = way / maxf(1.0, Marching.speed_of(unit))
 		travel[unit.get_instance_id()] = seconds
 		longest = maxf(longest, seconds)
 	leave_at.clear()
@@ -210,7 +220,7 @@ func _depart(units: Array) -> void:
 	for unit: UnitBase in units:
 		var id: int = unit.get_instance_id()
 		leave_at[id] = ai._game_time + longest - float(travel[id])
-		if units.size() >= HORN_MIN_SIZE:
+		if units.size() >= HORN_MIN_SIZE and not ai._war.all_in:
 			horn_at = minf(horn_at, float(leave_at[id]) + hidden / maxf(1.0, Marching.speed_of(unit)) - WARNING_SECONDS)
 	departed_size = units.size()
 	phase = Phase.MARCH
@@ -254,13 +264,25 @@ func retreat() -> void:
 
 
 func walk_home(units: Array) -> void:
-	var members: Array[UnitBase] = []
-	members.assign(units)
-	for order: Dictionary in PLANNER.plan(ai.game_map, members, ai._world_to_tile(home_point()), ai._my_units, ai.player_id):
-		if (order.path as PackedVector2Array).is_empty():
-			(order.unit as UnitBase).command_move(home_point())
-		else:
-			(order.unit as UnitBase).command_move_path(order.path)
+	for unit: UnitBase in units:
+		ai._thinking.send(unit, _walk.bind(unit, home_point(), false))
+
+
+## To a place of his own near `place`.
+func _walk(unit: UnitBase, place: Vector2, fights: bool) -> void:
+	var one: Array[UnitBase] = [unit]
+	var orders: Array[Dictionary] = PLANNER.plan(ai.game_map, one, ai._world_to_tile(place), ai._my_units, ai.player_id)
+	if orders.is_empty():
+		return
+	var path: PackedVector2Array = orders[0].path
+	if fights and path.is_empty():
+		unit.command_attack_move(place)
+	elif fights:
+		unit.command_attack_move_path(path)
+	elif path.is_empty():
+		unit.command_move(place)
+	else:
+		unit.command_move_path(path)
 
 
 ## In front of the Town Center, under its arrows.

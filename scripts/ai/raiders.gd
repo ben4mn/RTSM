@@ -34,11 +34,23 @@ const ARROW_RADIUS: float = 170.0
 ## Villagers and buildings this near to the squad are its next work.
 const HUNT_RADIUS: float = 300.0
 const HUNTERS_EACH: int = 2
+## Weaker than this share of what he knows of, he keeps his men together.
+const WEAK_SHARE: float = 0.7
+const EVERYBODY_AFTER: float = 200.0
+## On Hard the first party takes the short way and does not wait for its last
+## man: it is there within two minutes.
+const STRAIGHT_UNTIL: float = 90.0
+## A party that had to turn round before it did any harm is followed by the
+## next one so soon, and that one comes from the other side.
+const AGAIN_SECONDS: float = 30.0
 
 var goal: Vector2 = Vector2(-1, -1)
 ## Where the party goes first, INF once it was there.
 var way: Vector2 = Vector2.INF
 var shrine: Node2D = null
+## The party on its way has struck something, and on which side it rides.
+var struck: bool = true
+var beside: float = 1.0
 var ai: AIController
 
 
@@ -92,21 +104,25 @@ func _hold_shrine() -> void:
 
 
 func _send_raid() -> void:
-	if ai._game_time < float(ai._plan.value("raid_from", FROM[ai.difficulty])) or ai._game_time - maxf(ai._last_raid_time, ai._last_field_attack_time) < float(ai._plan.value("raid_every", EVERY)):
+	if ai._game_time < float(ai._plan.value("raid_from", FROM[ai.difficulty])) or ai._game_time - _last_time() < float(ai._plan.value("raid_every", EVERY)):
 		return
-	if ai._attack_in_progress or ai._is_under_pressure or ai._has_recent_defense_threat() or ai._momentum.is_recovering() or ai._momentum.is_finishing():
+	if ai._has_recent_defense_threat() or ai._war.enabled() and (ai._war._is_site_near() or ai._war._is_site_held()) or not ai._war.enabled() and (ai._attack_in_progress or ai._is_under_pressure or ai._momentum.is_recovering() or ai._momentum.is_finishing()):
 		return
+	if ai._war.enabled() and ai._game_time > EVERYBODY_AFTER and ai._evaluate_units_strength(ai._get_fighting_units()) < ai._war.known_strength() * WEAK_SHARE:
+		return  # First he needs an army again.
 	var size: int = int((ai._plan.value("raid_size", SIZE) as Array)[clampi(GameManager.get_player_age(ai.player_id), 1, 3) - 1])
 	var men: Array = ai._get_field_military([]).filter(func(unit: UnitBase) -> bool:
-		return unit.unit_type != UnitData.UnitType.SIEGE and unit not in ai._shrine.units and unit.current_state in [UnitBase.State.IDLE, UnitBase.State.MOVING] and unit.hp >= unit.max_hp * FIT)
+		return unit.unit_type != UnitData.UnitType.SIEGE and unit not in ai._shrine.units and unit not in ai._attack_wave_units and unit.current_state in [UnitBase.State.IDLE, UnitBase.State.MOVING] and unit.hp >= unit.max_hp * FIT)
 	var target: Dictionary = choose()
-	if men.size() < size or target.is_empty():
+	var straight: bool = ai.difficulty == AIController.Difficulty.HARD and ai._game_time <= STRAIGHT_UNTIL
+	if men.size() < (size - 1 if straight else size) or target.is_empty():
 		return
 	men.sort_custom(func(a: UnitBase, b: UnitBase) -> bool: return a.speed > b.speed)
 	ai._raid_units = men.slice(0, size)
 	ai._last_raid_time = ai._game_time
+	struck = false
 	goal = target["position"]
-	way = _around(goal)
+	way = Vector2.INF if straight else _around(goal)
 	if way.is_finite():
 		_ride_to_way()
 	else:
@@ -115,7 +131,19 @@ func _send_raid() -> void:
 	ai._last_strategy_decision = "raid"
 
 
+## A big army on its way is no reason to leave the player's town alone.
+func _last_time() -> float:
+	return ai._last_raid_time if ai._war.enabled() else maxf(ai._last_raid_time, ai._last_field_attack_time)
+
+
 func _follow_raid() -> void:
+	struck = struck or ai._raid_units.any(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.ATTACKING and (is_instance_valid(unit.attack_building_target) or unit.attack_target is Villager))
+	if _is_beaten(TOO_STRONG, CLOSE) and ai._war.enabled() and not struck:
+		ai._last_raid_time = ai._game_time + AGAIN_SECONDS - float(ai._plan.value("raid_every", EVERY))
+		beside = -beside
+		struck = true
+		_go_home()
+		return
 	if _is_beaten(TOO_STRONG, CLOSE) or ai._game_time - ai._last_raid_time > LONGEST_SECONDS:
 		_go_home()
 		return
@@ -214,10 +242,23 @@ static func _nearest(unit: UnitBase, places: Array) -> Node2D:
 ## null)}, or {} when there is nothing worth the ride.
 func choose() -> Dictionary:
 	var open: Dictionary = ai._raid_answer.find_open_target(true)
+	if ai._war.enabled() and (open.is_empty() or _is_guarded(open["position"])):
+		# Where his soldiers are not.
+		var other: Dictionary = ai._war._choose(_strength(), ai._raid_units)
+		if not other.is_empty() and not _is_guarded(other["position"]):
+			return other
 	if not open.is_empty() or ai.PLAN_HABITS.is_raider(ai):
 		return open
 	var place: Vector2 = find_target()
 	return {} if place == Vector2(-1, -1) else {"position": place, "node": null}
+
+
+func _strength() -> float:
+	return ai._war.WARRIOR_STRENGTH * float((ai._plan.value("raid_size", SIZE) as Array)[clampi(GameManager.get_player_age(ai.player_id), 1, 3) - 1])
+
+
+func _is_guarded(place: Vector2) -> bool:
+	return ai._war.known_near(place, CONTACT_RADIUS, 30.0) > _strength() or _is_under(place, _arrows())
 
 
 func _ride_to_way() -> void:
@@ -229,7 +270,7 @@ func _ride_to_way() -> void:
 ## Always on its own left: two rivals who raid each other do not meet.
 func _around(target: Vector2) -> Vector2:
 	var line: Vector2 = target - ai._base_position
-	for side: float in [1.0, -1.0]:
+	for side: float in [beside, -beside]:
 		var place: Vector2 = ai._base_position + line * WAY_ALONG + line.orthogonal().normalized() * side * WAY_BESIDE
 		if ai.game_map.is_world_point_walkable(place):
 			return place
@@ -289,12 +330,14 @@ func find_target() -> Vector2:
 
 
 func capture() -> Dictionary:
-	return {"units": ai._raid_units.filter(func(unit: Variant) -> bool: return is_instance_valid(unit)), "goal": goal, "way": way, "shrine": ai.game_map.shrines.find(shrine) if shrine != null else -1}
+	return {"units": ai._raid_units.filter(func(unit: Variant) -> bool: return is_instance_valid(unit)), "goal": goal, "way": way, "struck": struck, "beside": beside, "shrine": ai.game_map.shrines.find(shrine) if shrine != null else -1}
 
 
 func restore(saved: Dictionary) -> void:
 	ai._raid_units = (saved.get("units", []) as Array).filter(func(unit: Variant) -> bool: return is_instance_valid(unit))
 	goal = saved.get("goal", Vector2(-1, -1))
 	way = saved.get("way", Vector2.INF)
+	struck = bool(saved.get("struck", true))
+	beside = float(saved.get("beside", 1.0))
 	var index: int = int(saved.get("shrine", -1))
 	shrine = ai.game_map.shrines[index] if index >= 0 and index < ai.game_map.shrines.size() else null

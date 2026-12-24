@@ -4,6 +4,11 @@ extends AIController
 var roster: Dictionary = {UnitData.UnitType.INFANTRY: 3, UnitData.UnitType.ARCHER: 3}
 
 
+## In one piece: the paid rules below read the whole decision.
+func _on_decision_due() -> void:
+	_on_decision_tick()
+
+
 func _on_decision_tick() -> void:
 	# Main registers owner 1 immediately; the test observer registers owner 0
 	# between frames. Remove that observer-order asymmetry before purchasing.
