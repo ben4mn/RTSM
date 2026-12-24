@@ -9,7 +9,7 @@ extends Node
 ## and unit stats as a human player.
 
 const GROUP_ORDER_PLANNER := preload("res://scripts/main/group_order_planner.gd")
-const PENDING_ATTACK_MARCH := preload("res://scripts/main/pending_attack_march.gd")
+const ATTACK_MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
 const ARMY_MUSTER := preload("res://scripts/ai/army_muster.gd")
 const RAID_ANSWER := preload("res://scripts/ai/raid_answer.gd")
 const SHRINE_SQUAD := preload("res://scripts/ai/shrine_squad.gd")
@@ -4408,9 +4408,10 @@ func _retreat_army() -> void:
 
 func _send_attack(units: Array, target: Vector2) -> void:
 	_issue_attack_orders(units, target)
-	# Only a fresh wave may cohere, after lazy navigation accepts its routes.
-	# Retarget/objective refreshes do not pass this seam or re-form a token.
-	PENDING_ATTACK_MARCH.watch_compact_waves(units, target, player_id)
+	var orders: Array[Dictionary] = []
+	for unit: UnitBase in units:
+		orders.append({"unit": unit})
+	ATTACK_MARCH.attach_group(orders)
 	ai_attack_launched.emit(units, target)
 
 

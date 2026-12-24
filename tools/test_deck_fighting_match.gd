@@ -384,29 +384,36 @@ func _test_hammer() -> void:
 	remove(far)
 
 
-## Picked Chevaliers show Charge. With only Warriors near, a tap says why not and
-## the button stays lit. At anybody else they go, and the ring fills again.
+## An attack by hand is the charge. At a Warrior nobody gallops and the line says
+## why, once. At anybody else they do, and the ring on the Riders fills again.
 func _test_charge() -> void:
 	var civ: int = GameManager.players[0]["civilization"]
 	GameManager.players[0]["civilization"] = CivilizationData.Civilization.CROWNLANDS
 	var riders: Array[Node2D] = _squad({T.CAVALRY: 1}, 0, Vector2(60, 110))
-	var warrior: UnitBase = place(T.INFANTRY, 1, riders[0].global_position + Vector2(130, 0))
-	await _show(riders[0].global_position)
-	riders[0]._ability_ready = true
+	var rider: UnitBase = riders[0]
+	var warrior: UnitBase = place(T.INFANTRY, 1, rider.global_position + Vector2(130, 0))
+	var target: UnitBase = place(T.ARCHER, 1, rider.global_position + Vector2(30, 100))
+	await _show(rider.global_position)
+	rider._ability_ready = true
+	ArmyOrders._charges_told = 0
 	tap(&"army:all")
 	main.deck_orders.refresh()
-	var charge: DeckCard = card(&"army:charge")
-	expect(charge.is_visible_in_tree() and charge.ring < 0.0 and charge.look == DeckCard.Look.NORMAL, "a rested Chevalier has no Charge")
-	await wait(0.15)
-	tap(&"army:charge")
+	var card_of_riders: DeckCard = card(&"army:cavalry")
+	expect(card_of_riders.ring < 0.0, "a rested Rider shows a ring")
+	await frames(3)
+	tap_at(screen_of(warrior.get_visual_position()))
+	expect(rider.attack_target == warrior and line() == "Warriors stop a charge.", "sent at a Warrior the line says: " + line())
+	UnitAbilities.tick(rider, 0.05)
+	expect(UnitAbilities.can_charge(riders), "he spends the charge on a Warrior")
+	tap_at(screen_of(target.get_visual_position()))
+	expect(rider.attack_target == target and rider._forced_attack, "fixture: the tap finds the Archer")
 	main.deck_orders.refresh()
-	expect(deck.line_shown() == "Warriors stop a Charge", "the line says: " + deck.line_shown())
-	expect(UnitAbilities.can_charge(riders) and charge.ring < 0.0 and charge.look == DeckCard.Look.NORMAL, "a refused Charge is spent, or the button goes grey")
-	var target: UnitBase = place(T.ARCHER, 1, riders[0].global_position + Vector2(130, 30))
-	await wait(0.15)
-	tap(&"army:charge")
+	UnitAbilities.tick(rider, 0.05)
+	expect(UnitAbilities.is_charging(rider), "a tap on an Archer is no charge")
+	main.deck_orders.handlers.values().map(func(handler: DeckHandler) -> void: handler.tick())
 	main.deck_orders.refresh()
-	expect(not UnitAbilities.can_charge(riders) and charge.ring >= 0.0 and charge.look == DeckCard.Look.GREY, "he does not charge, or the ring does not show his rest")
+	expect(line() == "Riders charge. Then they rest %d seconds." % UnitAbilities.CHARGE_RECHARGE_SECONDS, "the line does not say what a gallop is: " + line())
+	expect(card_of_riders.ring >= 0.0, "the ring does not show his rest")
 	remove(riders + ([warrior, target] as Array[Node2D]))
 	GameManager.players[0]["civilization"] = civ
 	main.deck_orders.refresh()

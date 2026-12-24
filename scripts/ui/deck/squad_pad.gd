@@ -1,7 +1,7 @@
 class_name SquadPad
 extends DeckPanel
 ## The left thumb: who fights. Orders go to `army:*`. Shown only while soldiers
-## are picked. Save hurt and Charge on top, the four types below.
+## are picked. Save hurt on top, the four types below.
 
 const TYPES: Dictionary[StringName, Array] = {
 	&"army:archer": ["squad_archer", UnitData.UnitType.ARCHER, "Archers"],
@@ -23,16 +23,12 @@ func build() -> void:
 		add_card(id, {"caption": TYPES[id][2], "layout": DeckCard.Layout.PAD, "on_down": true, "draggable": true,
 			"visible": false,
 			"accessibility_name": "Pick " + TYPES[id][2], "tooltip_text": "Pick them. Drag them to a place"})
-	# Never gold: when to charge is the player's own idea.
-	add_card(&"army:charge", {"caption": "Charge", "layout": DeckCard.Layout.PAD, "icon": CommandIcons.get_icon("charge"), "visible": false,
-		"accessibility_name": "Charge the nearest enemies", "tooltip_text": "Rested Riders strike hard once, then rest"})
 	hide()
 
 
 func layout(geo: Dictionary) -> void:
 	place(geo["squad"])
 	cards[&"army:hurt"].place(geo["squad_hurt"])
-	cards[&"army:charge"].place(geo["squad_charge"])
 	for id: StringName in TYPES:
 		cards[id].place(geo[TYPES[id][0]])
 		cards[id].drag_from = (geo["squad"] as Rect2).grow(TOUCH_MARGIN)
@@ -54,11 +50,9 @@ func refresh(snapshot: Dictionary) -> void:
 		hurt.show()
 	# Not inert: a bar that has just turned red is saved before the next refresh.
 	hurt.look = DeckCard.Look.GREY if army["hurt"] == 0 else DeckCard.Look.NORMAL
-	var charge: DeckCard = cards[&"army:charge"]
+	# Riders rest after a charge: the ring fills until they can again.
 	var rested: float = army.get("charge", -1.0)
-	charge.visible = rested >= 0.0
-	charge.ring = rested if rested < 1.0 else -1.0
-	charge.look = DeckCard.Look.GREY if rested < 1.0 else DeckCard.Look.NORMAL
+	cards[&"army:cavalry"].ring = rested if rested < 1.0 else -1.0
 	hurt.badge = str(army["hurt"]) if army["hurt"] > 0 else ""
 
 
