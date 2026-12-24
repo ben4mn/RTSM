@@ -67,7 +67,8 @@ func _run() -> void:
 
 
 ## Both sides march to the site and meet. The first seat taps behind the fight:
-## the server runs them away from it, without a stop.
+## the server runs them away from it, without a stop. Nearer than PullBack.STEP_TILES
+## it would be a step back in the fight.
 func _pull_back(main: Node, men: Array, town: Node2D) -> void:
 	var map: Node = main.game_map
 	var select: Node = map.selection_mgr
@@ -82,7 +83,7 @@ func _pull_back(main: Node, men: Array, town: Node2D) -> void:
 	map.camera.position = men[0].global_position
 	await create_timer(0.3).timeout
 	var start: Vector2 = men[0].global_position
-	var back: Vector2 = start + (town.global_position - start).normalized() * 170.0
+	var back: Vector2 = start + (town.global_position - start).normalized() * 280.0
 	var orders: Array = []
 	select.order_given.connect(func(order: int, _target: Node2D) -> void: orders.append(order))
 	select._handle_tap(select._world_to_screen(back), true)
