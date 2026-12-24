@@ -17,7 +17,7 @@ const EFFECTS: Dictionary[String, Array] = {
 	"range_ranged": ["Bows", "+%d range", 1.0],
 	"tower_hp": ["Towers", "stronger", 0.0],
 	"tower_damage": ["Towers", "+%d attack", 1.0],
-	"civ_charge_recharge": ["Charges", "twice as often", 0.0],
+	"civ_charge_recharge": ["Charges", "2x as often", 0.0],
 	"hp_mult_3": ["Riders", "+%d%% health", 0.01],
 	"speed_mult_3": ["Riders", "+%d%% speed", 0.01],
 	"speed_mult_4": ["Scouts", "+%d%% speed", 0.01],

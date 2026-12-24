@@ -77,7 +77,7 @@ func _test_bar(screen: Vector2) -> void:
 				var texts: Array = [card.note] if card.look == DeckCard.Look.EMPTY else [card.caption, card.note]
 				if card.cost.is_empty() or not card.need.is_empty():
 					texts += Array(DeckCard.break_text(card.need, card.size.x - 6.0, DeckCard.TEXT_MIN))
-				for text: String in texts if screen.x > 700.0 else []:
+				for text: String in texts if screen.x > 600.0 else []:
 					_fits(text, card.size.x - 6.0, DeckCard.TEXT_MIN, "%s: %s" % [screen, id])
 				_expect(card.is_visible_in_tree() and places.get_or_add(id, _place(id)) == _place(id), "%s: %s moved" % [screen, id])
 	places[&"upgrades:age"] = _place(&"upgrades:age")

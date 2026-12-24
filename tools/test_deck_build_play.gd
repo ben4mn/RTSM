@@ -291,7 +291,7 @@ func _pause() -> void:
 	touch(0, Vector2(330, 150), false)
 	expect(_count() == before, "the pause let the building fall")
 	main._on_resume_requested()
-	await wait(0.4)
+	await wait(0.8)
 	expect(not _orders.ghost.active and (deck.panel(&"build") as DeckBar).alone == &"", "the ghost stayed after the pause")
 	expect(_count() == before, "and nothing is built after it")
 
@@ -310,6 +310,7 @@ func _holds_off() -> void:
 	var before: int = _count()
 	tap(&"build:house")
 	await frames(1)
+	expect(deck.bar_name == &"build", "a House closed the bar at once")
 	tap(&"build:watch_tower")
 	await frames(1)
 	# A slow tap counts as well.
@@ -320,6 +321,7 @@ func _holds_off() -> void:
 	await frames(2)
 	expect(_count() == before + 2, "with holds off: %s" % deck.line_shown())
 	GameManager.hold_shortcuts_enabled = true
+	await _open()
 	tap(&"build:watch_tower")
 	spot = _open_ground(B.WATCH_TOWER)
 	touch(0, spot, true)

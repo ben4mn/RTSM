@@ -437,8 +437,9 @@ func _off_the_map(point: Vector2) -> bool:
 
 
 func _put_away(bar: StringName) -> void:
-	_bars[bar].alone = &""
+	# Hidden first: the places of cards that had faded are the map's already.
 	_bars[bar].hide()
+	_bars[bar].alone = &""
 
 
 ## In a fight and a raid only the bell is gold; in a lesson, what it points at.

@@ -15,6 +15,7 @@ var line_rect: Rect2
 var alone: StringName = &"": set = _set_alone
 
 var _closed_until: int = 0
+var _fade: Tween
 ## The places of all cards, in the bar's own units.
 var _places: Array[Rect2] = []
 
@@ -90,13 +91,16 @@ func _set_alone(id: StringName) -> void:
 		return
 	alone = id
 	_closed_until = 0
+	if _fade != null:
+		_fade.kill()
+	_fade = create_tween().set_parallel() if is_visible_in_tree() else null
 	for key: StringName in cards:
 		var card: DeckCard = cards[key]
 		var stays: bool = id == &"" or key == id
 		card.mouse_filter = Control.MOUSE_FILTER_STOP if stays else Control.MOUSE_FILTER_IGNORE
 		if not stays:
 			card.cancel_press()
-		if is_visible_in_tree():
-			create_tween().tween_property(card, "modulate:a", 1.0 if stays else 0.0, FADE_SECONDS)
+		if _fade != null:
+			_fade.tween_property(card, "modulate:a", 1.0 if stays else 0.0, FADE_SECONDS)
 		else:
 			card.modulate.a = 1.0 if stays else 0.0
