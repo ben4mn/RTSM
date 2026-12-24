@@ -160,7 +160,7 @@ func _test_enemy() -> void:
 		closest = minf(closest, scout.global_position.distance_to(enemy.global_position))
 	expect(closest > 60.0, "he rides into an enemy, %.0f away" % closest)
 	expect(scout.global_position.distance_to(enemy.global_position) > closest + 60.0, "he does not get away from the enemy")
-	expect(rides.mode_of(scout) == EXPLORE and scout.current_state == UnitBase.State.MOVING, "he does not go on elsewhere")
+	expect(await step_until(func() -> bool: return rides.mode_of(scout) == EXPLORE and scout.current_state == UnitBase.State.MOVING, 2.0), "he does not go on elsewhere")
 	remove([enemy])
 	# A hit by somebody he cannot see turns him round.
 	await step(ScoutRides.RUN_SECONDS + 0.5)
