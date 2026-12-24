@@ -924,10 +924,16 @@ func _draw_wide(ink: Color, art: Color, light: bool) -> void:
 	if note.is_empty() and crew < 0:
 		_draw_text(caption, column, ink, 19)
 		return
+	var soft: Color = ink if light or look == Look.GREY else KingdomTheme.MUTED
+	# On a narrow phone long words take two lines, under a smaller caption.
+	var lines: Array[String] = break_text(note, column.size.x, TEXT_MIN) if crew < 0 else ([] as Array[String])
+	if lines.size() > 1:
+		_draw_text(caption, Rect2(left, 2, column.size.x, 15), ink)
+		_draw_lines(lines, Rect2(left, 17, column.size.x, 28), soft, TEXT_MIN)
+		return
 	# A wide number makes room for the plus in the corner.
 	var amount := Rect2(left, 5, column.size.x - (8.0 if plus else 0.0), 21)
 	_draw_text(caption, amount, LACK if short and not light else ink, 19)
-	var soft: Color = ink if light or look == Look.GREY else KingdomTheme.MUTED
 	var second := Rect2(left, 27, column.size.x, 16)
 	if crew < 0:
 		_draw_text(note, second, soft)
