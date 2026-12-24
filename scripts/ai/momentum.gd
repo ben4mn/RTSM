@@ -10,9 +10,6 @@ const MEMORY_SECONDS: float = 45.0
 ## Below this share of the army it saw a side has lost, above the second it comes again.
 const LOST_SHARE: float = 0.6
 const READY_SHARE: float = 1.0
-## An army goes out only when it has at least this share of what it saw last.
-const WORTH_SHARE: float = 0.95
-const GAMBLE_SHARE: float = 0.75
 const REST_SECONDS: float = 75.0
 ## After a rest it has to try something, ready or not.
 const AWAKE_SECONDS: float = 45.0
@@ -21,9 +18,6 @@ const FEWEST_HANDS: int = 10
 ## So much stronger, with at least so many men, is the time to end the match.
 const FINISH_RATIO: float = 2.0
 const FINISH_SOLDIERS: int = 14
-const AHEAD_SOLDIERS: int = 8
-## Fresh soldiers follow the army to the Town Center in groups of this size.
-const FOLLOW_GROUP: int = 6
 
 var ai: AIController
 var seen_strength: float = 0.0
@@ -73,17 +67,6 @@ func needs_soldiers() -> bool:
 	return is_recovering() and ai._get_villagers().size() >= FEWEST_HANDS and ai._evaluate_units_strength(ai._get_fighting_units()) < wanted_strength
 
 
-## Hard does not wait for its clocks with so many more than it saw.
-func is_far_ahead(units: Array) -> bool:
-	return ai.difficulty == AIController.Difficulty.HARD and units.size() >= AHEAD_SOLDIERS and _knows() and ai._evaluate_units_strength(units) >= seen_strength * FINISH_RATIO
-
-
-func would_lose(units: Array) -> bool:
-	# On Hard the first attack comes early, and may be a gamble.
-	var gamble: bool = ai.difficulty == AIController.Difficulty.HARD and not ai._has_launched_field_attack
-	return _knows() and ai._evaluate_units_strength(units) < seen_strength * (GAMBLE_SHARE if gamble else WORTH_SHARE)
-
-
 func is_recovering() -> bool:
 	return _enabled() and ai._game_time < rest_until
 
@@ -99,25 +82,6 @@ func town_center() -> Dictionary:
 			return {"position": building.global_position, "node": building, "source": "visible"}
 	var known: Vector2 = ai._nearest_known_enemy_town_center()
 	return {"position": known, "node": null, "source": "town_center_memory"} if known != Vector2(-1, -1) else {}
-
-
-## While the army is at it, whoever is ready at home follows.
-func send_followers(military: Array) -> void:
-	var fresh: Array = military.filter(func(unit: UnitBase) -> bool: return unit not in ai._attack_wave_units and unit not in ai._muster.front and unit not in ai._shrine.units)
-	if fresh.size() < FOLLOW_GROUP:
-		return
-	ai._issue_attack_orders(fresh, ai._attack_wave_target_position)
-	ai._attack_wave_units.append_array(fresh)
-
-
-## Everybody who is out alone comes home. An army on the march decides for itself.
-func gather_home() -> void:
-	ai._shrine.units.clear()
-	ai._raid_units.clear()
-	for unit: UnitBase in ai._get_fighting_units():
-		if unit not in ai._objective_units:
-			ai._move_to_assembly_slot(unit, ai._muster.home_point(), 130.0)
-	ai._last_strategy_decision = "recover"
 
 
 func _enabled() -> bool:

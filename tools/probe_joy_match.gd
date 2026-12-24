@@ -13,7 +13,7 @@ const WAVE_TRACKER := preload("res://tools/attack_wave_tracker.gd")
 const SAMPLE_SECONDS: float = 60.0
 const FLOAT_SAMPLE_SECONDS: float = 5.0
 
-var options: Dictionary = {"seed": "100", "difficulty": "1", "civ": "0", "opp": "1", "map": "0", "pop": "100", "max-seconds": "1800", "output": "", "swap": "0", "difficulty1": "-1", "plan0": "0", "plan1": "0", "passive0": "0", "age-plan0": "", "age-plan1": "", "wipe": "", "press": "", "old-war": "", "trace": "0", "think": ""}
+var options: Dictionary = {"seed": "100", "difficulty": "1", "civ": "0", "opp": "1", "map": "0", "pop": "100", "max-seconds": "1800", "output": "", "swap": "0", "difficulty1": "-1", "plan0": "0", "plan1": "0", "passive0": "0", "age-plan0": "", "age-plan1": "", "wipe": "", "press": "", "trace": "0", "think": ""}
 var match_scene: Node
 var bot: AIController
 var hooks: Node
@@ -83,9 +83,6 @@ func _run() -> void:
 	match_scene.ai_controller._plan.id = int(options["plan1"])
 	bot._last_stand.main = match_scene
 	AIController._TRACE = AIController._TRACE or options["trace"] == "1"
-	# `old-war` names seats whose soldiers are led as before War Mind, "0" or "1".
-	for seat: String in str(options["old-war"]).split(",", false):
-		bot._war.old_ways.append(int(seat))
 	for seat: int in 2:
 		if options["age-plan%d" % seat] != "":
 			AIController.PLAN_HABITS.forced[seat] = options["age-plan%d" % seat]

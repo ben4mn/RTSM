@@ -3690,7 +3690,7 @@ func _check_attack_or_defend() -> void:
 	var army_away: bool = _attack_in_progress or not _objective_units.is_empty()
 	if not _uses_compact_population_policy() and (army_away or not _shrine.detached().is_empty()):
 		home_defenders = _get_fighting_units().filter(func(unit: Variant) -> bool: return unit not in _attack_wave_units and unit not in _muster.front and unit not in _objective_units and unit not in _shrine.detached())
-	var local_defense: bool = _raid_answer.striking or (_attack_in_progress and _momentum.is_finishing()) or (not home_defenders.is_empty() and _evaluate_units_strength(home_defenders) >= 1.5 * _evaluate_units_strength(defense_threats))
+	var local_defense: bool = _raid_answer.striking or (not home_defenders.is_empty() and _evaluate_units_strength(home_defenders) >= 1.5 * _evaluate_units_strength(defense_threats))
 	if not defense_threats.is_empty():
 		if local_defense:
 			_rally_defense(defense_threats, home_defenders)
@@ -3726,11 +3726,6 @@ func _check_attack_or_defend() -> void:
 		_last_strategy_decision = "learning_regroup"
 		return
 
-	if _momentum.is_recovering() and not _attack_in_progress and not _judgement.is_last_chance():
-		_release_objective_units()
-		_momentum.gather_home()
-		return
-
 	if _check_sacred_site_strategy():
 		return
 
@@ -3764,8 +3759,6 @@ func _check_attack_or_defend() -> void:
 		if _muster.enabled():
 			if _muster.is_losing():
 				_muster.retreat()
-			elif _momentum.is_finishing():
-				_momentum.send_followers(military)
 			return
 		# Check if we should retreat
 		var outmatched: bool = visible_enemy_strength > own_strength * 1.2 and visible_enemy_strength > 180.0
@@ -3813,7 +3806,7 @@ func _check_attack_or_defend() -> void:
 
 	var force_attack: bool = _game_time >= force_attack_time and military.size() >= 3
 	if not _uses_compact_population_policy():
-		force_attack_time = EASY_FIRST_ATTACK_SECONDS if difficulty == Difficulty.EASY else _plan.value("first_attack_at", 160.0 if difficulty == Difficulty.HARD else 180.0)
+		force_attack_time = EASY_FIRST_ATTACK_SECONDS
 		# Round 2 E2: the threshold measures the whole army (guards, healers and
 		# shrine pickets included); the free field army then marches. Healing
 		# soldiers above HEAL_JOIN_RATIO rejoin for the push.
@@ -3824,12 +3817,11 @@ func _check_attack_or_defend() -> void:
 		if army_size > _mass_peak:
 			_mass_peak = army_size
 			_mass_peak_time = _game_time
-		if _has_launched_field_attack and army_size >= maxi(6, ceili(float(threshold) * 0.7)) and _game_time - _mass_peak_time >= float(_plan.value("stall_seconds", MASS_STALL_SECONDS)):
+		if _has_launched_field_attack and army_size >= maxi(6, ceili(float(threshold) * 0.7)) and _game_time - _mass_peak_time >= MASS_STALL_SECONDS:
 			force_attack = true
-		var far_ahead: bool = _momentum.is_far_ahead(military)
-		if army_size >= threshold or _momentum.is_finishing() or far_ahead:
+		if army_size >= threshold:
 			force_attack = true
-		if not _has_launched_field_attack and _game_time < force_attack_time and not far_ahead:
+		if not _has_launched_field_attack and _game_time < force_attack_time:
 			_last_strategy_decision = "opening_staging"
 			return
 		if difficulty == Difficulty.EASY and _game_time - _last_field_attack_time < EASY_WAVE_REST_SECONDS + 60.0:
@@ -3843,9 +3835,6 @@ func _check_attack_or_defend() -> void:
 					_healing_ids.erase(unit.get_instance_id())
 					military.append(unit)
 			military = military.filter(func(unit: Variant) -> bool: return unit not in _shrine.units)
-			var first: Array = _plan.trim_first_wave(military)
-			if not _momentum.would_lose(first):
-				military = first  # Else everybody goes, or nobody.
 			if difficulty == Difficulty.EASY:
 				# K: small waves that grow slowly; the rest of the army stays home.
 				military = military.slice(0, _get_easy_wave_size())
@@ -3853,9 +3842,6 @@ func _check_attack_or_defend() -> void:
 				force_attack = false
 
 	# Launch full attack if army is strong enough or timed threshold reached
-	if (military.size() >= threshold or force_attack) and _momentum.would_lose(military):
-		_last_strategy_decision = "outmatched"
-		return
 	if military.size() >= threshold or force_attack:
 		_mass_peak = 0
 		_mass_peak_time = _game_time
