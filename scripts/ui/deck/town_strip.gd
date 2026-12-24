@@ -16,7 +16,6 @@ var _payable: int = 0
 
 
 func build() -> void:
-	margin_below = MARGIN_BELOW_TOP
 	for kind: String in STOCKS:
 		add_card(StringName("town:" + kind), {"layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon(kind),
 			"note": kind.capitalize(), "crew": 0, "hold": DeckCard.Hold.REPEAT,
@@ -102,7 +101,7 @@ func _refresh_age(upgrades: Dictionary, reached: int) -> void:
 func _draw_payable(card: DeckCard) -> void:
 	if _payable <= 0:
 		return
-	var light: bool = card.look in [DeckCard.Look.LIT, DeckCard.Look.GOLD]
+	var light: bool = card.look == DeckCard.Look.GOLD and not card.hushed
 	card._draw_text(str(_payable), Rect2(card.size.x - 19, 2, 16, 16), KingdomTheme.INK if light else DeckCard.MINT, DeckCard.TEXT_SIZE)
 
 

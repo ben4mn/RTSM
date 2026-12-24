@@ -8,6 +8,8 @@ const FEW_PLACES := 3
 const SHORT_MSEC := 1000
 const WARN_AGAIN_MSEC := 90000
 const WARN_SECONDS := 6.0
+## So long after "Tap Build, then Camp." the Camp is for what was missing.
+const CAMP_ASKED_MSEC := 30000
 ## The hint about idle villagers stops after so many moves.
 const HINT_MOVES := 3
 const IDLE_SECONDS := 6.0
@@ -20,6 +22,9 @@ var _sent: int = 0
 ## Resource -> when its number stops being red.
 var _short_until: Dictionary[String, int] = {}
 var _warned_at: Dictionary[String, int] = {}
+## The stock for which the line last asked for a Camp, and when.
+var _camp_for: String = ""
+var _camp_asked_at: int = 0
 var _dry: Dictionary = {}
 ## Those in `_dry` that nobody can be sent to.
 var _ending: Dictionary[String, bool] = {}
@@ -102,7 +107,7 @@ func _handle_stock(kind: String, args: Dictionary) -> void:
 	match args["kind"]:
 		&"tap":
 			if _ending.has(kind):
-				deck.say(_dry[kind], WARN_SECONDS)
+				_warn(kind, _dry[kind])
 			else:
 				_send_waiting(kind)
 		&"repeat":
@@ -208,6 +213,22 @@ func _find_dry() -> void:
 	for kind: String in dry:
 		if not _dry.has(kind) and Time.get_ticks_msec() - _warned_at.get(kind, -WARN_AGAIN_MSEC) >= WARN_AGAIN_MSEC:
 			_warned_at[kind] = Time.get_ticks_msec()
-			deck.say(dry[kind], WARN_SECONDS)
+			_warn(kind, dry[kind])
 	_dry = dry
+
+
+func _warn(kind: String, text: String) -> void:
+	deck.say(text, WARN_SECONDS)
+	if text.ends_with("then Camp."):
+		_camp_for = kind
+		_camp_asked_at = Time.get_ticks_msec()
+
+
+## The kind of Camp the line has just asked for, as long as it is missing, or "".
+func camp_asked_for() -> String:
+	return _camp_for if _ending.has(_camp_for) and Time.get_ticks_msec() - _camp_asked_at < CAMP_ASKED_MSEC else ""
+
+
+func forget_camp() -> void:
+	_camp_for = ""
 

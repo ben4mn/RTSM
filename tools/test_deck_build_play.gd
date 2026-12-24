@@ -109,8 +109,8 @@ func _lit_card() -> void:
 	tap(&"build:watch_tower")
 	expect(card(&"build:watch_tower").look == DeckCard.Look.NORMAL and _count() == before, "a second tap must put the card down")
 	tap(&"build:watch_tower")
-	tap(&"pad:back")
-	expect(deck.bar_name == &"" and not map.selection_mgr.deck_tap.is_valid(), "X closes the bar and puts the card down")
+	tap(&"pad:build")
+	expect(deck.bar_name == &"" and not map.selection_mgr.deck_tap.is_valid(), "its own button closes the row and puts the card down")
 	await wait(0.45)
 	await _open()
 	expect(card(&"build:watch_tower").look == DeckCard.Look.NORMAL, "the card is still lit when the bar opens again")
@@ -202,7 +202,7 @@ func _drag_to_the_front() -> void:
 	await frames(2)
 	expect(_count() == before + 1 and _last().building_type == B.BARRACKS and not _orders.ghost.active, "no forward Barracks: %s" % deck.line_shown())
 	var builders: int = own_villagers().filter(func(worker: Villager) -> bool: return worker.build_target == _last()).size()
-	expect(deck.bar_name == &"", "the bar came back after the drag")
+	expect(deck.bar_name == &"build", "the row does not stay after the drag")
 	expect(builders == 2, "%d villagers walk to the front" % builders)
 	expect(map.selection_mgr.selected.size() == 3, "the soldiers must stay picked")
 	await _finish_sites()
@@ -258,7 +258,7 @@ func _too_dear_and_too_early() -> void:
 	ResourceManager._player_resources[0] = {"food": 0, "wood": 10, "gold": 0}
 	GameManager.players[0].age = 1
 	main.deck_orders.refresh()
-	expect(card(&"build:house").missing.has("wood") and [&"build:range", &"build:stable", &"build:watch_tower"].all(func(id: StringName) -> bool: return card(id).look == DeckCard.Look.EMPTY),
+	expect(card(&"build:house").missing.has("wood") and [&"build:range", &"build:stable", &"build:watch_tower"].all(func(id: StringName) -> bool: return not card(id).visible),
 		"cards: %s" % card(&"build:house").missing)
 	tap(&"build:house")
 	expect(deck.line_shown().begins_with("House: ") and deck.line_shown().ends_with("more wood"), "too dear says: %s" % deck.line_shown())
@@ -273,6 +273,7 @@ func _too_dear_and_too_early() -> void:
 
 func _nobody_free() -> void:
 	await _open()
+	await wait(0.35)  # The other cards are deaf for 0.3 s after a drop.
 	var site: BuildingBase = main._spawn_building(B.HOUSE, 0, _orders.sites.near_home(B.HOUSE))
 	site.start_construction()
 	for worker: Villager in own_villagers():

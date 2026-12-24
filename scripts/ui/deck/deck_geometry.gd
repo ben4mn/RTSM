@@ -20,7 +20,10 @@ const MINIMAP_SIZE := Vector2(144, 90)
 const MINIMAP_LARGE := Vector2(176, 110)
 const LARGE_HEIGHT := 480.0
 const UNDO_SIZE := Vector2(114, 48)
-## In a fight only its arrow is left, where the arrow was.
+## Between Upgrades and the Sacred Site; a screen without that much room has it
+## beside the small map.
+const UNDO_MIN_WIDTH := 80.0
+## In a fight only its arrow is left, at the same right end.
 const UNDO_SMALL := Vector2(48, 48)
 const NOTICE_HEIGHT := 48.0
 const BELL_WIDTH := 178.0
@@ -50,8 +53,8 @@ const LINE_GAP := 4.0
 
 
 ## Keys with a Rect2: strip, food, wood, gold, homes, age, sacred, pause,
-## minimap, undo, undo_small, notices, bell, pad, pad_back, pad_look, pad_army, pad_train,
-## pad_build, squad, squad_hurt, squad_archer,
+## minimap, undo, undo_small, notices, bell, pad, pad_look, pad_army, pad_train,
+## pad_build, squad, squad_hurt, pad_back (X), squad_archer,
 ## squad_cavalry, squad_infantry, squad_siege, offer (in the row of the
 ## notices), bar (where one row may go), line (while no bar is open), safe.
 ## Also slot (float, the width of a card) and columns (int, cards in one row),
@@ -78,28 +81,34 @@ static func solve(safe: Rect2, screen: Rect2 = Rect2()) -> Dictionary:
 	var sacred_width: float = clampf(right - PAUSE_WIDTH - GAP * 2.0 - (left + strip_width), 48.0, SACRED_WIDTH)
 	geo["sacred"] = Rect2(right - PAUSE_WIDTH - GAP - sacred_width, top, sacred_width, TOP_HEIGHT)
 
-	var pad: Rect2 = _grid(geo, Vector2(right - PAD_CELL.x * 2.0 - GAP, bottom - PAD_CELL.y * 3.0 - GAP * 2.0), PAD_CELL,
-		["", "", "pad_look", "pad_army", "pad_train", "pad_build"])
+	var pad: Rect2 = _grid(geo, Vector2(right - PAD_CELL.x * 2.0 - GAP, bottom - PAD_CELL.y * 2.0 - GAP), PAD_CELL,
+		["pad_look", "pad_army", "pad_train", "pad_build"])
 	geo["pad"] = pad
-	geo["pad_back"] = Rect2(pad.position, Vector2(pad.size.x, PAD_CELL.y))
 	var squad: Rect2 = _grid(geo, Vector2(left, bottom - SQUAD_CELL.y * 3.0 - GAP * 2.0), SQUAD_CELL,
-		["squad_hurt", "", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege"])
+		["squad_hurt", "pad_back", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege"])
 	geo["squad"] = squad
 
-	# Undo ends the row of the notices, far from the thumbs: it is never hit in
-	# passing. Only an enlarged interface on the smallest phone shrinks the map.
+	# Only an enlarged interface on the smallest phone shrinks the map: the plans
+	# of the next age stand between it and the pad.
 	var second: float = top + TOP_HEIGHT + GAP
 	var map_size: Vector2 = minimap_size(safe)
-	var map_height: float = minf(map_size.y, pad.position.y - GAP - second)
+	var map_height: float = minf(map_size.y, pad.position.y - PAD_CELL.y - GAP * 2.0 - second)
 	var map_width: float = roundf(map_height * map_size.x / map_size.y)
 	geo["minimap"] = Rect2(right - map_width, second, map_width, map_height)
-	geo["undo"] = Rect2(Vector2(right - map_width - GAP - UNDO_SIZE.x, second), UNDO_SIZE)
-	geo["undo_small"] = Rect2((geo["undo"] as Rect2).position, UNDO_SMALL)
+	# Far from the thumbs and off the battlefield: Undo is never hit in passing.
+	var undo_end: float = (geo["sacred"] as Rect2).position.x - GAP
+	var room: float = undo_end - (left + strip_width + GAP)
+	var in_strip: bool = room >= UNDO_MIN_WIDTH
+	var notice_right: float = right - map_width - GAP
+	var undo_size := Vector2(minf(UNDO_SIZE.x, room) if in_strip else UNDO_SIZE.x, UNDO_SIZE.y)
+	geo["undo"] = Rect2(Vector2((undo_end if in_strip else notice_right) - undo_size.x, top if in_strip else second), undo_size)
+	geo["undo_small"] = Rect2(Vector2((geo["undo"] as Rect2).end.x - UNDO_SMALL.x, (geo["undo"] as Rect2).position.y), UNDO_SMALL)
+	if not in_strip:
+		notice_right = (geo["undo"] as Rect2).position.x - GAP
 
 	var notice_left: float = left
 	if second + NOTICE_HEIGHT + GAP > squad.position.y:
 		notice_left = squad.end.x + GAP
-	var notice_right: float = (geo["undo"] as Rect2).position.x - GAP
 	geo["notices"] = Rect2(notice_left, second, notice_right - notice_left, NOTICE_HEIGHT)
 
 	# At the left edge under them, beside no fight. A phone too low for that has
@@ -222,10 +231,10 @@ static func _slot_width(room: float, columns: int) -> float:
 	return clampf(floorf((room - GAP * float(columns - 1)) / float(columns)), SLOT_MIN, SLOT_MAX)
 
 
-## Two columns, three rows. A place without a name stays free ground.
+## Two columns.
 static func _grid(geo: Dictionary, origin: Vector2, cell: Vector2, names: Array[String]) -> Rect2:
 	for index: int in names.size():
 		var place := Vector2(float(index % 2), float(index / 2))
-		if names[index] != "":
-			geo[names[index]] = Rect2(origin + place * (cell + Vector2(GAP, GAP)), cell)
-	return Rect2(origin, cell * Vector2(2, 3) + Vector2(GAP, GAP * 2.0))
+		geo[names[index]] = Rect2(origin + place * (cell + Vector2(GAP, GAP)), cell)
+	var rows: int = names.size() / 2
+	return Rect2(origin, cell * Vector2(2, rows) + Vector2(GAP, GAP * (rows - 1)))

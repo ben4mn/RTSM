@@ -33,7 +33,7 @@ func run_cases() -> void:
 	await _tap_on_one_of_them()
 	await _own_town()
 	await _boxes()
-	await _wide_x()
+	await _x_lets_go()
 	await _by_themselves()
 
 
@@ -200,19 +200,20 @@ func _boxes() -> void:
 	remove(men + ([other] as Array[Node2D]))
 
 
-func _wide_x() -> void:
+## One cell beside Save hurt. It lets go, whatever is open.
+func _x_lets_go() -> void:
 	var men: Array[Node2D] = _squad(3)
+	await wait(0.8)
 	_sel.select_many(men)
 	snap()
 	var x: DeckCard = card(&"pad:back")
-	expect(x.caption == "3 picked" and x.size.x > card(&"army:all").size.x * 1.9, "X does not say whom it lets go of: %s" % x.caption)
-	expect(x.size.y <= card(&"army:all").size.y, "X is higher than a button")
+	expect(x.caption == "3 picked" and x.size == card(&"army:hurt").size, "X says %s, %s large" % [x.caption, x.size])
 	tap(&"pad:train")
-	expect(x.caption == "3 picked", "X over a bar in peace says %s" % x.caption)
 	tap(&"pad:back")
-	expect(deck.bar_name == &"" and _sel.selected.is_empty(), "one tap in peace does not close the bar and let go")
-	tap_at(center(&"pad:back"))
+	expect(deck.bar_name == &"train" and _sel.selected.is_empty(), "X does not let go, or closes the row")
+	tap_at(x.get_global_rect().get_center())
 	expect(_idle(men), "a second tap on X became an order")
+	deck.close_bar()
 	remove(men)
 
 

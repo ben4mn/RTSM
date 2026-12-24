@@ -110,10 +110,7 @@ func _bar_goes() -> void:
 	expect(deck.bar_name == &"train" and guide()._target == &"train:meet", "the next step is in the same bar: %s" % said())
 	tap(&"train:meet")
 	await wait(2.5)
-	expect(deck.bar_name == &"", "the bar stays open over the shrine")
-	deck.open_bar(&"train")
-	await wait(2.0)
-	expect(deck.bar_name == &"train", "a bar he opens himself is taken away")
+	expect(deck.bar_name == &"train", "a bar he opened himself is taken away")
 	deck.close_bar()
 
 
@@ -237,7 +234,7 @@ func _medium() -> void:
 		if "shrine" in said():
 			break
 	await wait(2.0)
-	expect("Tap the shrine." in said() and deck.bar_name == &"", "the shrine is shown, clear of the bar: %s, %s" % [said(), deck.bar_name])
+	expect("Tap the shrine." in said() and deck.bar_name == &"train", "the shrine is shown and the row stays his: %s, %s" % [said(), deck.bar_name])
 	var shrine: Node2D = Opening.nearest_shrine(map)
 	for index: int in 3:
 		place(T.INFANTRY, 0, tc.global_position + Vector2(100 + 30 * index, 160))
@@ -246,7 +243,7 @@ func _medium() -> void:
 		man.command_stop()
 	await look_at_place(shrine.global_position)
 	await go_to(Stage.FIRST_FIGHT)
-	expect(main._guided_stage == Stage.FIRST_FIGHT and (said() == "" or said().contains("tap Villager")), "they stand there and he is told to watch: %s" % said())
+	expect(main._guided_stage == Stage.FIRST_FIGHT and (said() == "" or said().to_lower().contains("tap villager")), "they stand there and he is told to watch: %s" % said())
 	var foe: UnitBase = place(T.INFANTRY, 1, shrine.global_position + Vector2(60, 0))
 	foe.max_hp = 5000
 	foe.hp = 5000

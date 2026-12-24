@@ -27,9 +27,8 @@ enum Hold { NONE, ONCE, REPEAT, CONFIRM }
 enum Layout { CARD, PAD, WIDE, TEXT, TALL }
 ## LIT: its bar is open, or it waits for its place. GOLD: do this now.
 ## GREY: named, but not possible yet. PICKED and UNPICKED: soldiers.
-## ALARM: somebody attacks you. EMPTY: the place of something that comes later;
-## the note says when.
-enum Look { NORMAL, LIT, GOLD, GREY, PICKED, UNPICKED, ALARM, EMPTY }
+## ALARM: somebody attacks you.
+enum Look { NORMAL, LIT, GOLD, GREY, PICKED, UNPICKED, ALARM }
 
 const HAPTICS := preload("res://scripts/ui/haptics.gd")
 const FACE: FontFile = preload("res://assets/fonts/BarlowCondensed-SemiBold.ttf")
@@ -44,6 +43,11 @@ const TEXT_MIN := 13
 const STAR_ROOM := 15.0
 const PRICE_GAP := 1.0
 const SETTLE_MSEC := 250
+## One that comes by itself leaves its place to the map this long: the finger on
+## its way meant what was there before. From then on it works at once.
+const ARRIVE_MSEC := 300
+## In the place of another card, or with another meaning: so long it is deaf.
+const TURN_MSEC := 300
 const PRICE_LINE := 13.5
 ## The prices take this much of the width at most.
 const PRICE_SHARE := 0.62
@@ -83,9 +87,8 @@ var slides: bool = false
 ## Reports its finger wherever it goes: what it opens is there while it is held.
 ## With holds switched off it is a card like all others.
 var leads: bool = false
-## A press while the card is deaf keeps it deaf this much longer, so that a
-## burst of taps does one thing.
-var deaf_again_msec: int = 0
+## (point of the screen) -> bool: a finger there means the map all the same.
+var lets_through: Callable = Callable()
 ## Reads the short stroke down from this button. Null where that means nothing.
 var pull: PullRules
 ## Asked before each repeat; false waits (online, until the queue has grown).
@@ -128,6 +131,8 @@ var ring_color: Color = MINT: set = _set_ring_color
 var plain_icon: bool = false
 ## The guided start points here.
 var pointed: bool = false: set = _set_pointed
+## Its bar is open: until then it is the button that closes it, and says so.
+var closes: bool = false: set = _set_closes
 ## Drawn, swallows touches, does nothing.
 var inert: bool = false: set = _set_inert
 ## Gold waits as a thin edge while a fight is on the screen; set by the deck.
@@ -163,6 +168,7 @@ var _next_repeat: int = 0
 var _ignore_until: int = 0
 var _waking: Tween
 var _seen_since: int = 0
+var _here_from: int = 0
 var _tapped_at: int = -SECOND_TAP_MSEC
 var _fill: float = 0.0
 var _glow: PointerGlow
@@ -285,7 +291,7 @@ func ignore_presses(msec: int) -> void:
 func turned() -> void:
 	if is_settled():
 		cancel_press()
-		ignore_presses(ControlDeck.LEAVE_MSEC)
+		ignore_presses(TURN_MSEC)
 
 
 ## The number in its corner: a unit that waits counts as those in the queue do.
@@ -296,6 +302,24 @@ func shown_badge() -> String:
 ## The player has seen it here for a while.
 func is_settled() -> bool:
 	return is_inside_tree() and is_visible_in_tree() and Time.get_ticks_msec() - _seen_since > SETTLE_MSEC
+
+
+func seen_for() -> int:
+	return Time.get_ticks_msec() - _seen_since
+
+
+## False while it has only just come: its place is still the map's.
+func is_here() -> bool:
+	return Time.get_ticks_msec() >= _here_from
+
+
+## A finger at this point of the screen means the map under the card.
+func passes(point: Vector2) -> bool:
+	return lets_through.is_valid() and bool(lets_through.call(point))
+
+
+func shown_caption() -> String:
+	return "Close" if closes else caption
 
 
 ## Jumps up a little, for a button that is there for the first time.
@@ -333,7 +357,7 @@ func _touch_area() -> Rect2:
 
 
 func _has_point(point: Vector2) -> bool:
-	return _touch_area().has_point(point)
+	return is_here() and _touch_area().has_point(point) and not passes(get_global_transform() * point)
 
 
 ## Where fingers play the pointer seems to rest where one was: no bubble there. An
@@ -370,9 +394,7 @@ func _begin(finger: int, point: Vector2) -> void:
 	# lifts. The first has tapped, and the card follows the new one.
 	if _finger != NO_FINGER and hold in [Hold.NONE, Hold.REPEAT] and _repeats == 0 and not _dragging:
 		_lift()
-	var now: int = Time.get_ticks_msec()
-	if now < _ignore_until:
-		_ignore_until = maxi(_ignore_until, now + deaf_again_msec)
+	if Time.get_ticks_msec() < _ignore_until:
 		return
 	if _finger != NO_FINGER or inert or not is_visible_in_tree():
 		return
@@ -517,6 +539,8 @@ func _notification(what: int) -> void:
 		NOTIFICATION_VISIBILITY_CHANGED:
 			if is_visible_in_tree():
 				_seen_since = Time.get_ticks_msec()
+				var panel := get_parent() as DeckPanel
+				_here_from = _seen_since + ARRIVE_MSEC if panel != null and panel.comes_unasked() else 0
 			else:
 				cancel_press()
 				_leave_place()
@@ -540,8 +564,6 @@ func _set_layout(value: Layout) -> void:
 
 func _set_look(value: Look) -> void:
 	if value != look:
-		if look == Look.EMPTY:
-			turned()
 		look = value
 		queue_redraw()
 
@@ -675,6 +697,12 @@ func _set_pointed(value: bool) -> void:
 			_glow.queue_free()
 
 
+func _set_closes(value: bool) -> void:
+	if value != closes:
+		closes = value
+		queue_redraw()
+
+
 func _set_wanted(value: bool) -> void:
 	if value != wanted:
 		wanted = value
@@ -705,9 +733,6 @@ func _set_inert(value: bool) -> void:
 
 func _draw() -> void:
 	cut.clear()
-	if look == Look.EMPTY:
-		_draw_empty()
-		return
 	var fill := Color(KingdomTheme.INK_PANEL, 0.96)
 	var ink: Color = KingdomTheme.PARCHMENT
 	var edge: Color = KingdomTheme.BORDER
@@ -732,7 +757,7 @@ func _draw() -> void:
 			ink = KingdomTheme.MUTED
 		Look.PICKED:
 			edge = KingdomTheme.PARCHMENT
-			edge_width = 3
+			edge_width = 2
 		Look.UNPICKED:
 			ink = KingdomTheme.MUTED
 			edge_width = 0
@@ -783,11 +808,11 @@ func _draw() -> void:
 	if star:
 		# The plus of a missing building stands on the left. It has no queue yet,
 		# so the corner of the number is free.
-		_draw_star(Vector2(size.x - 8.0 if plus and layout == Layout.CARD else 8.0, 9.0), 0.75)
+		_draw_star(Vector2(size.x - 8.0 if plus and layout == Layout.CARD else 8.0, 9.0), KingdomTheme.INK if light else MINT)
 	if kept:
 		# Over the corner where there are only words; with words at the foot beside the picture.
-		_draw_clock(Vector2(size.x - 3, 1) if layout == Layout.TEXT else (Vector2(9, size.y - 10) if layout != Layout.TALL and need.is_empty() else Vector2(10, 24)), ink, light)
-	if draw_extra.is_valid():
+		_draw_clock(Vector2(size.x - 8, 9) if layout == Layout.TEXT else (Vector2(9, size.y - 10) if layout != Layout.TALL and need.is_empty() else Vector2(10, 24)), ink, light)
+	if draw_extra.is_valid() and not closes:
 		draw_extra.call(self)
 	var number: String = shown_badge()
 	if layout != Layout.PAD and not number.is_empty():
@@ -805,17 +830,9 @@ func _draw() -> void:
 	if plus and layout != Layout.CARD and not kept:
 		_draw_plus(Vector2(size.x - 8, 8), KingdomTheme.INK if light else MINT)
 	var news: bool = fresh and layout == Layout.PAD
-	if (dot or news) and not hushed:
+	if (dot or news) and not hushed and not closes:
 		draw_circle(Vector2(size.x - 9, 9), 5.0, KingdomTheme.INK, true, -1.0, true)
 		draw_circle(Vector2(size.x - 9, 9), 4.0, MINT if news else KingdomTheme.GOLD, true, -1.0, true)
-
-
-func _draw_empty() -> void:
-	var plate := StyleBoxFlat.new()
-	plate.bg_color = Color(KingdomTheme.INK_PANEL, 0.7 if is_held() else 0.5)
-	plate.set_corner_radius_all(9)
-	draw_style_box(plate, Rect2(Vector2.ZERO, size))
-	_draw_text(note, Rect2(3, size.y * 0.5 - 8.0, size.x - 6.0, 16), Color(KingdomTheme.PARCHMENT, 0.75), TEXT_MIN)
 
 
 func _draw_card(ink: Color, art: Color, light: bool) -> void:
@@ -864,10 +881,13 @@ func _draw_card(ink: Color, art: Color, light: bool) -> void:
 
 
 func _draw_pad(ink: Color, art: Color, light: bool) -> void:
-	_draw_text(caption, Rect2(3, size.y - 19, size.x - 6, 16), ink)
+	_draw_text(shown_caption(), Rect2(4, size.y - 20, size.x - 8, 16), ink)
 	# Line icons are drawn light; on a light plate they take the ink.
 	var tint: Color = Color(ink, art.a) if light else art
 	var field := Rect2(4, 4, size.x - 8, size.y - 23)
+	if closes:
+		_draw_picture(CommandIcons.get_icon("close"), field, tint)
+		return
 	var beside: String = badge if not badge.is_empty() else note
 	var picture: Rect2 = field
 	if not beside.is_empty():
@@ -904,10 +924,16 @@ func _draw_wide(ink: Color, art: Color, light: bool) -> void:
 	if note.is_empty() and crew < 0:
 		_draw_text(caption, column, ink, 19)
 		return
+	var soft: Color = ink if light or look == Look.GREY else KingdomTheme.MUTED
+	# On a narrow phone long words take two lines, under a smaller caption.
+	var lines: Array[String] = break_text(note, column.size.x, TEXT_MIN) if crew < 0 else ([] as Array[String])
+	if lines.size() > 1:
+		_draw_text(caption, Rect2(left, 2, column.size.x, 15), ink)
+		_draw_lines(lines, Rect2(left, 17, column.size.x, 28), soft, TEXT_MIN)
+		return
 	# A wide number makes room for the plus in the corner.
 	var amount := Rect2(left, 5, column.size.x - (8.0 if plus else 0.0), 21)
 	_draw_text(caption, amount, LACK if short and not light else ink, 19)
-	var soft: Color = ink if light or look == Look.GREY else KingdomTheme.MUTED
 	var second := Rect2(left, 27, column.size.x, 16)
 	if crew < 0:
 		_draw_text(note, second, soft)
@@ -949,7 +975,7 @@ func _draw_tall(ink: Color, art: Color, light: bool) -> void:
 func _draw_words(ink: Color, light: bool) -> void:
 	const LINE := 14.0
 	var name_left: float = STAR_ROOM if star else 3.0
-	_draw_text(caption, Rect2(name_left, 1, size.x - (14.0 if plus else 3.0) - name_left, LINE), ink)
+	_draw_text(caption, Rect2(name_left, 1, size.x - (14.0 if plus or kept else 3.0) - name_left, LINE), ink)
 	_draw_text(note, Rect2(3, 1.0 + LINE, size.x - 6.0, LINE), ink if light or look == Look.GREY else MINT)
 	var foot := Rect2(3, 1.0 + LINE * 2.0, size.x - 6.0, size.y - 2.0 - LINE * 2.0)
 	if not need.is_empty():
@@ -1059,10 +1085,8 @@ func _draw_clock(center: Vector2, ink: Color, light: bool) -> void:
 	draw_polyline(PackedVector2Array([center - Vector2(0, 3.5), center, center + Vector2(2.5, 0)]), ink, 1.5, true)
 
 
-func _draw_star(center: Vector2, scale_by: float = 1.0) -> void:
+func _draw_star(center: Vector2, color: Color) -> void:
 	var points := PackedVector2Array()
 	for index: int in 10:
-		points.append(center + Vector2.from_angle(-PI * 0.5 + TAU * float(index) / 10.0) * (8.0 if index % 2 == 0 else 3.6) * scale_by)
-	draw_colored_polygon(points, MINT)
-	points.append(points[0])
-	draw_polyline(points, KingdomTheme.INK, 1.0, true)
+		points.append(center + Vector2.from_angle(-PI * 0.5 + TAU * float(index) / 10.0) * (7.5 if index % 2 == 0 else 3.4))
+	draw_colored_polygon(points, color)

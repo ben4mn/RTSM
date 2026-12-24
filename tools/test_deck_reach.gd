@@ -287,7 +287,7 @@ func _the_ground_beside_the_buttons() -> void:
 	await wait(0.6)
 	var strip: Rect2 = deck.geometry["strip"]
 	var small: Rect2 = deck.geometry["minimap"]
-	for at: Vector2 in [Vector2(strip.get_center().x, strip.end.y + 4), small.position + Vector2(8, 10), Vector2(small.position.x + 8, small.end.y - 10), Vector2(small.end.x - 8, small.end.y - 10),
+	for at: Vector2 in [Vector2(strip.get_center().x, strip.end.y + 8), small.position + Vector2(8, 10), Vector2(small.position.x + 8, small.end.y - 10), Vector2(small.end.x - 8, small.end.y - 10),
 			Vector2(small.position.x + small.size.x * 0.25 - 6, small.position.y + small.size.y * 0.75 + 6)]:
 		man.command_stop()
 		_sel.select_single(man)

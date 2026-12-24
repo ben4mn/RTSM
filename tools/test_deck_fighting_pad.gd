@@ -47,11 +47,11 @@ func _check_pad(deck: ControlDeck, at: String) -> void:
 	_expect(not pad.visible, "%s: Save hurt never goes" % at)
 	deck.refresh(_snapshot(5, {T.ARCHER: [2, 2, 2], T.INFANTRY: [3, 3, 3]}, 2))
 	_expect(pad.is_visible_in_tree(), "%s: the pad is missing" % at)
-	# Deaf while it appears, then it answers.
+	# What comes up by itself is not there for the finger yet, then it answers.
 	_heard.clear()
 	_press(deck, &"army:archer")
 	_expect(_heard.is_empty(), "%s: the pad answered while it appeared: %s" % [at, _heard])
-	await _wait(0.15)
+	await _wait(0.35)
 	_press(deck, &"army:archer")
 	_expect(_heard == [[&"army:archer", &"down"], [&"army:archer", &"lift"]], "%s: a type acts when the finger lands: %s" % [at, _heard])
 	# Types one does not have leave their place to the map.

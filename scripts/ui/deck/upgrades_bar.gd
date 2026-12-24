@@ -45,17 +45,13 @@ func refresh(snapshot: Dictionary) -> void:
 	var only_age: bool = upgrades["lines"].is_empty()
 	var age: Dictionary = upgrades["age"]
 	var open: int = age["target"] if not age.has("last") and (age["need"] == "" or age["progress"] >= 0.0) else 0
-	var settled: bool = is_visible_in_tree() and cards.values().any(func(card: DeckCard) -> bool: return card.is_settled())
 	if only_age != _only_age or open != _age:
 		_only_age = only_age
 		_age = open
 		_arrange()
 	for id: StringName in cards:
-		var shown: bool = not only_age if UpgradeOrders.LINES.has(id) else id in _plan_cards()
-		# In an open bar they come where the map was.
-		if shown and not cards[id].visible and settled:
-			cards[id].ignore_presses(ControlDeck.LEAVE_MSEC)
-		cards[id].visible = shown
+		if only_age or not UpgradeOrders.LINES.has(id):
+			cards[id].visible = id in _plan_cards()
 	for line: Dictionary in upgrades["lines"]:
 		_refresh_line(cards[line["id"]], line)
 		cards[line["id"]].star = line["id"] == upgrades.get("star", &"")
@@ -72,12 +68,12 @@ func _refresh_line(card: DeckCard, line: Dictionary) -> void:
 	var type: int = line["type"]
 	var building: String = DeckWords.building(type)
 	var state: Dictionary = {"caption": line["who"], "note": line["effect"], "cost": line["cost"], "missing": line["missing"], "need": "",
-		"progress": line["progress"], "plus": false, "look": DeckCard.Look.NORMAL}
+		"progress": line["progress"], "plus": false, "visible": true, "look": DeckCard.Look.NORMAL}
 	match step:
 		STEP.DONE:
 			state.merge({"look": DeckCard.Look.GREY, "cost": {}, "missing": {}}, true)
 		STEP.LATER:
-			state.merge({"look": DeckCard.Look.EMPTY, "note": DeckWords.AGES[line["age"]], "cost": {}, "missing": {}}, true)
+			state["visible"] = false
 		STEP.BUILD:
 			state.merge({"note": BuildBar.caption_of(type), "plus": true}, true)
 		STEP.COMING:
@@ -90,7 +86,7 @@ func _refresh_line(card: DeckCard, line: Dictionary) -> void:
 	_orders[card.id] = order
 	_done[card.id] = step == STEP.DONE
 	card.apply(state)
-	card.accessibility_name = "%s %s%s" % [line["who"], line["effect"], {STEP.DONE: ", done", STEP.LATER: ", not yet", STEP.BUILD: ", needs a %s" % building}.get(step, "")]
+	card.accessibility_name = "%s %s%s" % [line["who"], line["effect"], {STEP.DONE: ", done", STEP.BUILD: ", needs a %s" % building}.get(step, "")]
 
 
 func _draw_tick(card: DeckCard) -> void:
@@ -105,13 +101,6 @@ func highlight(id: StringName) -> bool:
 	for key: StringName in cards:
 		cards[key].pointed = key == id or id == AGE and key in plans
 	return cards.has(id) or id == AGE
-
-
-## "Camp, gold", without its end where that would be cut.
-static func fitting(words: String, room: float) -> String:
-	while ", " in words and DeckCard._text_width(words, DeckCard.TEXT_MIN) * 0.8 > room:
-		words = words.left(words.rfind(", "))
-	return words
 
 
 ## The one that was taken keeps its place and shows the time, the other goes
@@ -153,7 +142,7 @@ func _arrange() -> void:
 	var plans: Array[StringName] = _plan_cards()
 	var places: Dictionary = DeckGeometry.upgrades(_geo, 0 if _only_age else UpgradeOrders.LINES.size(), plans.size())
 	var slots: Array[Rect2] = places["slots"]
-	take_places(places, slots + (places["plans"] as Array[Rect2]))
+	take_places(places)
 	var ids: Array = UpgradeOrders.LINES.keys()
 	for index: int in slots.size():
 		cards[ids[index]].place(slots[index])
@@ -163,10 +152,11 @@ func _arrange() -> void:
 	_heading.size = (places["heading"] as Rect2).size
 
 
-## The name of the next age and its price, in letters on the map: no button.
+## The name of the next age and its price, on a plate like the sentence: no button.
 class Heading extends Control:
 	const LETTERS := 14
 	const SIDE := 11.0
+	const PADDING := 5.0
 	var _title: String = ""
 	var _cost: Dictionary = {}
 	var _missing: Dictionary = {}
@@ -185,17 +175,19 @@ class Heading extends Control:
 		if _title.is_empty():
 			return
 		var kinds: Array = ["food", "wood", "gold"].filter(func(kind: String) -> bool: return int(_cost.get(kind, 0)) > 0)
-		var x: float = size.x
+		var x: float = size.x - PADDING
+		var plate := StyleBoxFlat.new()
+		plate.bg_color = Color(KingdomTheme.INK_PANEL, 0.86)
+		plate.set_corner_radius_all(7)
+		draw_style_box(plate, Rect2(0, 0, size.x, size.y - 2.0))
 		for index: int in range(kinds.size() - 1, -1, -1):
 			var amount: String = str(int(_cost[kinds[index]]))
 			x -= DeckCard._text_width(amount, LETTERS)
 			_write(amount, x, DeckCard.LACK if _missing.has(kinds[index]) else KingdomTheme.PARCHMENT)
 			x -= SIDE + 1.0
-			draw_texture_rect(CommandIcons.get_icon(kinds[index]), Rect2(x, (size.y - SIDE) * 0.5, SIDE, SIDE), false)
-			x -= 6.0
+			draw_texture_rect(CommandIcons.get_icon(kinds[index]), Rect2(x, (size.y - SIDE) * 0.5 - 1.0, SIDE, SIDE), false)
+			x -= 5.0
 		_write(_title, x - DeckCard._text_width(_title, LETTERS), KingdomTheme.PARCHMENT)
 
 	func _write(text: String, x: float, color: Color) -> void:
-		var at := Vector2(x, size.y * 0.5 + 5.0)
-		draw_string_outline(DeckCard.FACE, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS, 6, KingdomTheme.INK)
-		draw_string(DeckCard.FACE, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS, color)
+		draw_string(DeckCard.FACE, Vector2(x, size.y * 0.5 + 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS, color)

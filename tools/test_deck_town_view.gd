@@ -72,12 +72,12 @@ func _test_bar(screen: Vector2) -> void:
 			_deck.refresh(shown)
 			for id: StringName in UpgradeOrders.LINES:
 				var card: DeckCard = _card(id)
-				var texts: Array = [card.note] if card.look == DeckCard.Look.EMPTY else [card.caption, card.note]
+				var texts: Array = [card.caption, card.note]
 				if card.cost.is_empty() or not card.need.is_empty():
 					texts += Array(DeckCard.break_text(card.need, card.size.x - 6.0, DeckCard.TEXT_MIN))
 				for text: String in texts if screen.x > 600.0 else []:
 					_fits(text, card.size.x - 6.0, DeckCard.TEXT_MIN, "%s: %s" % [screen, id])
-				_expect(card.is_visible_in_tree() and places.get_or_add(id, _place(id)) == _place(id), "%s: %s moved" % [screen, id])
+				_expect(places.get_or_add(id, _place(id)) == _place(id), "%s: %s moved" % [screen, id])
 	for id: StringName in places:
 		_expect(places[id].size.x >= 47.99 and places[id].size.y >= 43.99, "%s: %s is too small" % [screen, id])
 		_expect(_bounds().grow(0.5).encloses(places[id]), "%s: %s leaves the bar" % [screen, id])

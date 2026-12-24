@@ -71,7 +71,7 @@ func _out_of_order() -> void:
 	for id: StringName in [&"train:villager", &"train:villager", &"train:villager", &"train:infantry", &"train:infantry", &"train:infantry"]:
 		tap(id)
 		await wait(0.3)
-	tap(&"pad:back")
+	tap(&"pad:train")
 	await wait(0.4)
 	expect(main._guided_stage == Stage.PICK_ARMY and card(&"army:all").pointed, "nothing is held back, and the first step waits: %s" % line())
 	guide().visit._over = true
@@ -286,7 +286,8 @@ func _lessons() -> void:
 	await wait(0.5)
 	expect(guide()._lesson.is_empty(), "doing it ends the lesson")
 	await wait(2.5)
-	expect(deck.bar_name == &"", "and the bar goes")
+	expect(deck.bar_name == &"upgrades", "the row closes by itself")
+	deck.close_by_hand()
 	GameManager.cancel_research(0, tc)
 	GameManager.lessons_left.assign([FirstLessons.SPEND, FirstLessons.SPEND] as Array[String])
 	give(1000)

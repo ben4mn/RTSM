@@ -12,12 +12,12 @@ const TYPES: Dictionary[StringName, Array] = {
 	&"army:siege": ["squad_siege", UnitData.UnitType.SIEGE, "Siege"],
 }
 const FADE_SECONDS := 0.12
-const APPEAR_GUARD_MSEC := 100
 ## Without anybody picked Save hurt stays this long after the last hurt one.
 const HURT_LINGERS_MSEC := 2000
 ## Farther than any notch or home bar.
 const BEYOND := 120.0
-const EYE := Vector2(5, 4)
+## Inside the card: the next button is near.
+const EYE := Vector2(10, 9)
 
 var _up: bool = false
 ## Two kinds of soldiers were there: the types stay.
@@ -73,8 +73,6 @@ func refresh(snapshot: Dictionary) -> void:
 		return
 	for id: StringName in TYPES:
 		_refresh_type(cards[id], army["types"][TYPES[id][1]], id in army.get("eyes", []))
-	if wanted and not hurt.visible:
-		hurt.ignore_presses(APPEAR_GUARD_MSEC)
 	hurt.visible = wanted
 	# Not inert: a bar that has just turned red is saved before the next refresh.
 	hurt.look = DeckCard.Look.GREY if army["hurt"] == 0 else DeckCard.Look.NORMAL
@@ -128,7 +126,6 @@ func _show_pad(up: bool) -> void:
 			for id: StringName in TYPES:
 				cards[id].hide()
 		show()
-		ignore_presses(APPEAR_GUARD_MSEC)
 	else:
 		cancel_presses()
 		for card: DeckCard in cards.values():

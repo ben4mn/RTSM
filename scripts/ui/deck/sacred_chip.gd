@@ -10,7 +10,6 @@ const THEIRS := Color("ff9d8a")
 
 
 func build() -> void:
-	margin_below = MARGIN_BELOW_TOP
 	add_card(&"field:sacred", {"layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon("sacred"), "plain_icon": true, "tooltip_text": "Show the Sacred Site"})
 	hide()
 

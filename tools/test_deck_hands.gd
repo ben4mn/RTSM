@@ -243,8 +243,7 @@ func _the_hand_stays() -> void:
 	remove([men[0]] + new)
 
 
-## Round X as round every button: the narrow edge presses it, farther out the
-## finger means the map.
+## X is exactly its cell: beside it the finger means the map.
 func _beside_x() -> void:
 	var men: Array[Node2D] = [place(T.INFANTRY, 0, _field), place(T.INFANTRY, 0, _field + Vector2(20, 20))]
 	await _ready_with(men)
@@ -255,15 +254,12 @@ func _beside_x() -> void:
 	_stop(men)
 	await _ready_with(men)
 	await wait(0.3)
-	tap_at(Vector2(x.position.x - 4, x.get_center().y))
-	expect(_sel.selected.is_empty() and not men[0].attack_move, "a tap on the edge of X does nothing")
 	# A thumb is never quite still.
-	await _ready_with(men)
-	var edge := Vector2(x.position.x - 5, x.get_center().y)
+	var edge := Vector2(x.position.x + 3, x.get_center().y)
 	touch(0, edge, true)
 	move(0, edge, edge + Vector2(-4, -3))
 	touch(0, edge + Vector2(-4, -3), false)
-	expect(_sel.selected.is_empty(), "a tap on the edge of X that slips a little does nothing")
+	expect(_sel.selected.is_empty(), "a tap just inside X that slips a little does nothing")
 	# With nobody picked and no bar its place is the map's, a moment after it went.
 	snap()
 	expect(deck.owns_point(x.get_center()), "a late tap on X falls through to the map")

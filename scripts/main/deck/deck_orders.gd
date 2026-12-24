@@ -51,7 +51,7 @@ func setup(main: Node2D, deck: ControlDeck) -> void:
 	# Last: it reads what the others put into the snapshot.
 	add_handler(&"start", GuidedStart.new())
 	_main.game_map.selection_mgr.selection_changed.connect(_on_selection_changed)
-	_main.game_map.selection_mgr.order_given.connect(_on_order_given)
+	_main.game_map.selection_mgr.order_given.connect(func(_order: TapRules.Order, _target: Node2D) -> void: _deck.forget_pick())
 	_main.game_map.selection_mgr.deck_owns_point = _deck.owns_point
 	GameManager.game_state_changed.connect(_on_game_state_changed)
 	# From this node, not from a handler: the connection ends with the match.
@@ -88,13 +88,24 @@ func _show() -> void:
 	_tell_delay(snapshot)
 
 
-## X, Back and Escape: nothing in his hands any more. In a fight an open bar
-## goes first and the picked stay. False when there was nothing to go back from.
+## Back and Escape: an open bar goes first, then the picked. False when there
+## was nothing to go back from.
 func back() -> bool:
-	var went: bool = _go_back()
-	if went:
+	# The bar of a picked building goes with it.
+	if _deck.bar_name != &"building" and _deck.back():
 		refresh()
-	return went
+		return true
+	return let_go()
+
+
+## X: nobody is picked any more. False when nobody was.
+func let_go() -> bool:
+	if _main.game_map.selection_mgr.selected.is_empty():
+		return false
+	MatchDiary.note("let go: X")
+	_main._deselect_from_hud()
+	refresh()
+	return true
 
 
 ## The numbers every panel draws from:
@@ -106,7 +117,6 @@ func back() -> bool:
 ##              fighters, workers, types {UnitType: count}, node: the building or null}
 ##   fighting   you watch a fight of yours (FightReport): gold and small news
 ##              wait
-##   calm       X closes the bar and lets go of the picked with one tap
 ##   placing    a building is being placed by hand
 ##   online     this match is played over the network
 ##   kept       the cards whose tap waits for its price, once for each tap
@@ -127,7 +137,7 @@ func build_snapshot() -> Dictionary:
 		"resources": ResourceManager.get_all_resources(0), "workers": workers, "fighters": fighters, "fighting": _main._fight_report != null and _main._fight_report.watching,
 		"population": GameManager.get_committed_population(0), "population_cap": int(GameManager.players.get(0, {}).get("population_cap", 0)),
 		"population_limit": GameManager.get_player_population_limit(0), "age": GameManager.get_player_age(0),
-		"selection": _describe_selection(), "calm": _is_calm(),
+		"selection": _describe_selection(),
 		"online": NetworkSession.is_network_match(), "holds": GameManager.hold_shortcuts_enabled, "kept": _waiting().map(func(each: KeptTap) -> StringName: return each.id),
 	}
 	for handler: DeckHandler in handlers.values():
@@ -332,29 +342,6 @@ func _on_plan_reached(player: int, plan: String) -> void:
 func _on_game_state_changed(state: int) -> void:
 	if state != GameManager.GameState.PLAYING:
 		_deck.cancel_presses()
-
-
-func _on_order_given(order: TapRules.Order, _target: Node2D) -> void:
-	if _ordering or order == TapRules.Order.GATHER_POINT:
-		_deck.forget_pick()
-	else:
-		_deck.note_map_order()
-
-
-func _is_calm() -> bool:
-	if _main.game_map.selection_mgr.selected.is_empty():
-		return true
-	return (_main._fight_report == null or not _main._fight_report.watching) and _main.game_map.selection_mgr.is_peace()
-
-
-func _go_back() -> bool:
-	var calm: bool = _is_calm()
-	var closed: bool = _deck.back()
-	if _main.game_map.selection_mgr.selected.is_empty() or closed and not calm:
-		return closed
-	MatchDiary.note("let go: X")
-	_main._deselect_from_hud()
-	return true
 
 
 func _on_selection_changed(selected: Array[Node2D]) -> void:

@@ -45,9 +45,9 @@ func build() -> void:
 func refresh(snapshot: Dictionary) -> void:
 	var data: Dictionary = snapshot.get("train", {})
 	var meet: String = data.get("meet", "")
-	cards[MEET].look = DeckCard.Look.EMPTY if meet.is_empty() else DeckCard.Look.NORMAL
+	cards[MEET].visible = not meet.is_empty()
 	cards[MEET].note = MEET_WORDS.get(meet, "")
-	cards[MEET].accessibility_name = "Meet: %s" % cards[MEET].note if meet != "" else "Meet, not yet"
+	cards[MEET].accessibility_name = "Meet: %s" % cards[MEET].note
 	_line = data.get("line", "")
 	if not data.has("offers"):
 		return
@@ -64,8 +64,8 @@ func refresh(snapshot: Dictionary) -> void:
 
 func _refresh_hire(hire: Dictionary, fresh: bool) -> void:
 	var card: DeckCard = cards[FREE]
+	card.visible = not hire.is_empty()
 	if hire.is_empty():
-		card.apply({"look": DeckCard.Look.EMPTY, "note": DeckWords.AGES[Hire.AGE], "cost": {}, "missing": {}, "badge": "", "progress": -1.0, "fresh": false})
 		return
 	card.apply({"fresh": fresh, "note": hire["note"], "look": DeckCard.Look.GREY if hire["note"] != "" else DeckCard.Look.NORMAL,
 		"icon": load(UnitData.get_unit_icon_path(hire["kind"], 0)), "badge": str(hire["coming"].size()) if not hire["coming"].is_empty() else "",
@@ -100,11 +100,9 @@ static func card_state(offer: Dictionary) -> Dictionary:
 	var state: int = offer["state"]
 	var picture: String = UnitData.get_unit_icon_path(type, 0)
 	var shown: Dictionary = {"caption": DeckWords.unit(type), "note": "", "plus": false, "leads_to": null,
-		"icon": load(picture), "cost": {}, "missing": {}, "progress": offer["progress"],
+		"icon": load(picture), "cost": {}, "missing": {}, "progress": offer["progress"], "visible": state != STATE.AGE,
 		"badge": str(offer["queued"]) if offer["queued"] > 0 else "", "look": DeckCard.Look.NORMAL}
 	match state:
-		STATE.AGE:
-			shown.merge({"note": DeckWords.AGES[TrainOffers.age_needed(type)], "look": DeckCard.Look.EMPTY}, true)
 		STATE.NO_TOWN:
 			shown.merge({"note": "No town", "look": DeckCard.Look.GREY}, true)
 		STATE.FULL:

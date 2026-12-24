@@ -11,6 +11,8 @@ var look := LookRules.new()
 func ready() -> void:
 	look.setup(main, deck)
 	main.home_attacked.connect(look.note_attack)
+	var hands: Node = main.game_map.selection_mgr
+	(deck.panel(ControlDeck.LET_GO_AREA) as LetGoCard).enemy_at = func(point: Vector2) -> bool: return hands._enemy_near(hands._screen_to_world(point)) != null
 
 
 func handle(id: StringName, args: Dictionary) -> void:
@@ -18,7 +20,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 		return
 	match id:
 		&"pad:back":
-			orders.back()
+			orders.let_go()
 		&"pad:look":
 			deck.card(&"pad:look").ignore_presses(LOOK_GUARD_MSEC)
 			var town: BuildingBase = look.town_to_show()

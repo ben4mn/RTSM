@@ -15,6 +15,7 @@ func run_cases() -> void:
 	await _to_the_next_trees()
 	await _to_trees_out_of_sight()
 	await _over_a_save()
+	await _keeps_its_word()
 
 
 func _setup() -> void:
@@ -70,6 +71,7 @@ func _beside_a_crew() -> void:
 	var finder: WorkFinder = TouchEconomy.of(main).finder
 	for kind: String in WorkFinder.JOBS:
 		finder.known(0, kind).clear()
+	expect(_plan().is_empty(), "a Camp for nothing: %s" % _orders._plan)
 	tap(&"build:camp")
 	expect(card(&"build:camp").look == DeckCard.Look.LIT, "then the Camp waits for a place: %s" % deck.line_shown())
 	tap(&"build:camp")
@@ -212,3 +214,47 @@ func _over_a_save() -> void:
 	if built:
 		var finished: bool = await step_until(func() -> bool: return _camps().back().state == BuildingBase.State.ACTIVE, 60.0)
 		expect(finished, "nobody finished the Camp")
+
+
+## What the card shows stays under the finger, is what the line asked for, and
+## leads nobody to where an enemy was a moment ago.
+func _keeps_its_word() -> void:
+	map.fog_of_war.reveal_all()
+	map.selection_mgr.deselect_all()
+	await step(1.0)
+	TouchEconomy.of(main).finder.forget()
+	deck.open_bar(&"build")
+	await _cut_at(tc_tile() + Vector2i(2, -18), 4)
+	var shown: Dictionary = _plan().duplicate()
+	expect(deck.panel(&"build").camp_for == shown.get("resource", ""), "the card shows '%s' for %s" % [deck.panel(&"build").camp_for, shown.get("resource", "")])
+	for kind: String in ["food", "gold"]:
+		ResourceManager._player_resources[0][kind] = 0
+	await wait(1.4)
+	expect(_orders._plan.get("tile") == shown.get("tile") and _orders._plan.get("resource") == shown.get("resource"), "the Camp changes under the finger: %s, then %s" % [shown, _orders._plan])
+	# The line asks for a Camp for gold, so that is what Build offers.
+	var town: TownOrders = main.deck_orders.handlers[&"town"]
+	deck.close_bar()
+	town._ending["gold"] = true
+	town._warn("gold", "Gold is gone. Tap Build, then Camp.")
+	deck.open_bar(&"build")
+	main.deck_orders.refresh()
+	var gold: Dictionary = _orders._plan.duplicate()
+	expect(gold.get("resource") == "gold" and gold["kind"] != "drag", "asked for gold it offers %s" % gold)
+	if gold.get("kind") != "move":
+		expect(false, "no gold in sight: %s" % gold.get("kind"))
+		return
+	var enemy: UnitBase = spawn_at(UnitData.UnitType.INFANTRY, 1, free_tile(gold["tile"]))
+	_orders.sites.note_enemies([enemy] as Array[UnitBase])
+	kill(enemy)
+	main.deck_orders.refresh()
+	await wait(1.2)
+	main.deck_orders.refresh()
+	expect(_orders._plan.get("resource") == "gold" and _orders._plan.get("tile") != gold["tile"], "it still sends them where an enemy was: %s" % _orders._plan)
+	# Enemies at all of it: the player is told, and chooses the place.
+	for place_of: Dictionary in _orders.sites._finder().known(0, "gold"):
+		_orders.sites._enemies_at[Vector2i(place_of["tile"]) / BuildSites.RISK_GRID] = GameManager.game_time
+	deck.say("", 0.0)
+	await wait(1.2)
+	main.deck_orders.refresh()
+	expect(_orders._plan.get("kind") == "drag" and deck.line_shown() == "No safe gold near. Place the Camp yourself.", "without safe gold: %s, %s" % [_orders._plan, deck.line_shown()])
+	deck.close_bar()

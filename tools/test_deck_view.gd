@@ -395,7 +395,7 @@ func _test_undo() -> void:
 	expect(undo.size.x > 100.0, "it shrinks before one can read it")
 	await wait(0.8)
 	expect(undo.size.x < 60.0 and undo.size.x >= 48.0 and undo.size.y >= 48.0, "in a fight it stays %s" % undo.size)
-	expect(undo.get_global_rect().position == whole.position, "it moved")
+	expect(undo.get_global_rect().end == whole.end, "it moved")
 	# A thumb that was on its way to the words gives no order.
 	expect(deck.owns_point(whole.end - Vector2(10, 10)), "the rest of its place is the map's at once")
 	deck.undo.push("Farm", 30.0, func() -> void: undone.append("Farm"))

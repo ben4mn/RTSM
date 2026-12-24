@@ -41,7 +41,7 @@ func run_cases() -> void:
 	await wait(0.8)
 	tap(&"army:all")
 	await wait(0.6)
-	tap(&"pad:back")  # In peace it closes the Train bar and lets go in one.
+	tap(&"pad:back")
 	await wait(0.1)
 	main.get_node("MatchDiary")._turn_page()
 	var diary: String = "; ".join(PackedStringArray(_store.get_report()["diary"]))

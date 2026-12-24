@@ -4,7 +4,6 @@ extends DeckPanel
 
 
 func build() -> void:
-	margin_below = MARGIN_BELOW_TOP
 	add_card(&"field:pause", {"layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon("pause"), "caption": "0:00",
 		"tooltip_text": "Pause"})
 
