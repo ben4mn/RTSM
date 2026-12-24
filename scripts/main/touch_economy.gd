@@ -1,10 +1,9 @@
 class_name TouchEconomy
 extends Node2D
 ## What the player's economy needs beyond the deck, one node per match:
-## - Job memory (authority): what each human-controlled villager last worked
-##   on, so "Back to work" can send raid-scattered or idled crews back with one
-##   tap. Never saved; a restored match starts with an empty memory.
-## - How many villagers would answer it, and which Town Centers stand still.
+## - Job memory (authority): what each villager of a person last worked on. Who
+##   stands idle goes back to it or on to the next work by himself (WorkFinder).
+## - "Back to work" for those hidden by hand, and which Town Centers stand still.
 ## - find_site and place_at: the tidy spot for a building, paid and founded.
 ## - A Farm by the home Town Center for a worker whose food ran out.
 ## - Auto-reseed is on by default for the human seat (Farms are finite).
@@ -12,23 +11,29 @@ extends Node2D
 ## Network: ext commands `back_to_work`, `dropoff` and `lure` (the authority
 ## runs the same functions). Placement reuses the built-in `place` command.
 
+const SECTION := "villagers"
+const NO_WORK_TEXT := "No work in reach. Tap Build, then Camp."
+## Standing about this long, a villager looks for work.
+const STANDS_SECONDS: float = 3.0
+const LOOK_AGAIN_SECONDS: float = 3.0
 const POLL_SECONDS: float = 0.5
 const JOB_POLL_SECONDS: float = 1.0
-## So many waiting villagers put "Back to work" on the bell.
+## So many hidden villagers put "Back to work" on the bell.
 const OFFER_MIN_IDLE: int = 2
 const TC_IDLE_GRACE_SECONDS: float = 2.0
 const TC_IDLE_OFFER_MAX: int = 3
 const SITE_SEARCH_RADIUS: int = 7
 const MAX_SITE_ANCHORS: int = 6
 const MAX_SITE_CHECKS: int = 140
-const FARM_AFTER_WORK_SECONDS: float = 30.0
 ## No automatic Farm while this much food is already banked (wood is scarcer).
 const FARM_FOOD_BANK_LIMIT: int = 800
 ## Automatic Farms leave this much wood for the player's own plans.
 const FARM_WOOD_RESERVE: int = 100
 
 var main: Node = null
-## instance id -> {"kind", "resource", "target": WeakRef, "position", "build": WeakRef}
+## instance id -> what he did last and what became of it: {"resource", "target":
+## WeakRef, "position", "build": WeakRef, "idle_since", "next_look", "lent": number
+## of his last order when he had to leave food for other work}
 var _jobs: Dictionary = {}
 var _poll: float = 0.0
 var _job_poll: float = 0.0
@@ -38,8 +43,10 @@ var _tc_busy_at: Dictionary = {}  # instance id -> game_time last seen busy
 var _auto_reseed_applied: bool = false
 var _selection_hooked: bool = false
 var _farm_note_msec: int = -100000
-var _farm_retry_at: float = 0.0
-const RESUME_CACHE_SECONDS: float = 3.0
+var _farm_retry_at: Dictionary[int, float] = {}
+var finder: WorkFinder = null
+## A match saved before villagers looked for work: who stood idle in it stays.
+var _old_save: bool = false
 var _lures: Array[Dictionary] = []  # {"worker": WeakRef, "boar": WeakRef, "until": game seconds}
 var _lure_poll: float = 0.0
 const LURE_SECONDS: float = 25.0
@@ -51,7 +58,10 @@ static func install(match_main: Node) -> void:
 	node.name = "TouchEconomy"
 	node.main = match_main
 	node.process_mode = Node.PROCESS_MODE_PAUSABLE
+	node.finder = WorkFinder.new(match_main)
+	node._old_save = SoloSave.is_restoring()
 	match_main.add_child(node)
+	match_main.ext.register_save(SECTION, node._capture, func(_saved: Dictionary, _codec: RefCounted) -> void: pass, node._finalize)
 	preload("res://scripts/main/economy_hints.gd").install(match_main)
 	match_main.ext.register_command("back_to_work", node._command_back_to_work, func(p: Dictionary) -> bool: return p.get("ids") is Array)
 	match_main.ext.register_command("dropoff", node._command_dropoff, func(p: Dictionary) -> bool: return p.get("ids") is Array and p.has("target"))
@@ -134,96 +144,158 @@ func _map() -> Node2D:
 
 func _remember_jobs() -> void:
 	var alive: Dictionary = {}
-	for player_id: int in _human_seats():
+	var people: Array[int] = _human_seats()
+	for player_id: int in [0, 1]:
 		for entry: Variant in _units_of(player_id):
 			if not is_instance_valid(entry) or not entry is Villager:
 				continue
 			var worker := entry as Villager
+			worker.work_finder = finder if player_id in people else null
+			if worker.work_finder == null or worker.current_state == UnitBase.State.DEAD:
+				continue
+			if _old_save and worker.current_state == UnitBase.State.IDLE:
+				worker.parked = true
 			var id: int = worker.get_instance_id()
 			alive[id] = true
-			if worker.current_state == UnitBase.State.DEAD:
-				continue
-			var job: Dictionary = _jobs.get(id, {})
+			var job: Dictionary = _jobs.get_or_add(id, {})
 			if worker.current_state == UnitBase.State.BUILDING and is_instance_valid(worker.build_target):
 				job["build"] = weakref(worker.build_target)
-			elif worker.current_state == UnitBase.State.GATHERING and worker.has_active_gather_order() and worker.carried_resource_type in ["food", "wood", "gold"]:
+			elif worker.current_state == UnitBase.State.GATHERING and worker.has_active_gather_order() and worker.carried_resource_type in WorkFinder.JOBS:
 				job.erase("build")
 				job["resource"] = worker.carried_resource_type
 				job["target"] = weakref(worker.gather_target) if is_instance_valid(worker.gather_target) else null
 				job["position"] = worker.gather_target.global_position if is_instance_valid(worker.gather_target) else worker.global_position
-				job["worked_at"] = GameManager.game_time
-				job.erase("replacement")
-			else:
-				if worker.current_state == UnitBase.State.IDLE and not job.is_empty():
-					_maybe_found_farm(worker, job)
-				continue
-			_jobs[id] = job
+			_look_after(worker, job)
+	_old_save = false
 	for id: Variant in _jobs.keys():
 		if not alive.has(id):
 			_jobs.erase(id)
 
 
-## A food worker whose last berries, animal or Farm ran out (and nothing else
-## is in reach) founds a Farm by the home Town Center when wood
-## allows, instead of standing idle. Only right after the work ended, so a
-## villager the player deliberately parked is left alone.
-func _maybe_found_farm(worker: Villager, job: Dictionary) -> void:
-	# The walk home with the last load can take a while; a worker idle for
-	# longer than this since the work ended is somebody's deliberate choice.
-	var worked_at: float = float(job.get("worked_at", -100.0))
-	if str(job.get("resource", "")) != "food" or worked_at < 0.0 or GameManager.game_time - worked_at > FARM_AFTER_WORK_SECONDS:
+## Who stands without work for a moment is sent to the next one. The player
+## notices nothing of it. Whom he parked or has picked stays.
+func _look_after(worker: Villager, job: Dictionary) -> void:
+	var now: float = GameManager.game_time
+	if job.has("lent"):
+		if _order_number(worker) != job["lent"]:
+			job.erase("lent")
+		elif worker.current_state == UnitBase.State.GATHERING and now >= job.get("next_look", 0.0):
+			job["next_look"] = now + LOOK_AGAIN_SECONDS
+			_call_back_to_food(worker, job)
+	if worker.current_state != UnitBase.State.IDLE or worker.parked or worker.is_selected \
+			or worker.is_auto_recovering() or not worker.queued_orders.is_empty() or _is_luring(worker):
+		job.erase("idle_since")
 		return
-	if worker.is_selected or worker.is_auto_recovering() or not worker.queued_orders.is_empty() or worker.carried_amount > 0:
+	if now - job.get_or_add("idle_since", now) < STANDS_SECONDS or now < job.get("next_look", 0.0) or finder.is_town_threatened(worker.player_owner):
 		return
+	job["next_look"] = now + LOOK_AGAIN_SECONDS
+	put_to_work(worker)
+
+
+## His own work, the next one like it, the source beside the Camp he built, then
+## whatever needs hands most. False when there is nothing for him anywhere.
+func put_to_work(worker: Villager) -> bool:
+	var job: Dictionary = _jobs.get_or_add(worker.get_instance_id(), {})
+	var old: Dictionary = resumable_job(worker)
+	if old.get("kind", "") == "build":
+		worker.command_build(old.target)
+		return worker.build_target == old.target
+	if not old.is_empty() and not finder.is_dangerous(worker.player_owner, Vector2(_map().world_to_tile(old.target.global_position))) and worker.command_gather(old.target):
+		return true
+	var kind: String = job.get("resource", "")
+	var needs: Array[String] = finder.by_need(worker.player_owner, worker)
+	var built: Variant = job["build"].get_ref() if job.get("build") is WeakRef else null
+	if is_instance_valid(built) and built.building_type == BuildingData.BuildingType.RESOURCE_CAMP:
+		var beside: Array[String] = needs.duplicate()
+		if not kind.is_empty():
+			beside.erase(kind)
+			beside.push_front(kind)
+		for each: String in beside:
+			if finder.go_on(worker, each, built.global_position, WorkFinder.PATCH_TILES):
+				return true
+	if not kind.is_empty() and finder.go_on(worker, kind, job.get("position", worker.global_position), INF):
+		return true
+	for each: String in needs:
+		if each != kind and finder.send(worker, each):
+			if kind == "food":
+				job["lent"] = _order_number(worker)
+			return true
+		if each == "food" and (kind == "food" or job.has("lent")) and _maybe_found_farm(worker, job):
+			return true
+	return needs.any(func(each: String) -> bool: return finder.send(worker, each, true))
+
+
+## A food worker who had to take other work comes back once there is food again,
+## while food is what lacks hands most.
+func _call_back_to_food(worker: Villager, job: Dictionary) -> void:
+	if worker.is_selected or worker.carried_amount * 2 > worker.carry_capacity or finder.is_town_threatened(worker.player_owner) \
+			or finder.by_need(worker.player_owner, worker)[0] != "food":
+		return
+	if finder.send(worker, "food") or _maybe_found_farm(worker, job):
+		job.erase("lent")
+
+
+## Every order of the player gives a villager the next number.
+static func _order_number(worker: Villager) -> int:
+	return int(worker.get_meta(WorkerMoves.ORDER_UNDO.REVISION_META, 0))
+
+
+func _is_luring(worker: Villager) -> bool:
+	return _lures.any(func(lure_order: Dictionary) -> bool: return lure_order["worker"].get_ref() == worker)
+
+
+## A food worker without food in reach founds a Farm by the home Town Center when
+## wood allows.
+func _maybe_found_farm(worker: Villager, job: Dictionary) -> bool:
 	var last_target: Variant = (job["target"] as WeakRef).get_ref() if job.get("target") is WeakRef else null
-	if FarmPlots.is_fallow(last_target):
-		job["worked_at"] = -100.0
-		return  # Reseeding (FarmPlots) owns a fallow Farm's farmer.
-	if not resumable_job(worker).is_empty():
-		return
-	if ResourceManager.get_resource(worker.player_owner, "food") >= FARM_FOOD_BANK_LIMIT:
-		job["worked_at"] = -100.0
-		return  # Food is floating: the wood is better spent; this one waits as idle.
-	var farm_cost: Dictionary = BuildingData.get_building_cost(BuildingData.BuildingType.FARM, worker.player_owner).duplicate()
-	farm_cost["wood"] = int(farm_cost.get("wood", 0)) + FARM_WOOD_RESERVE
-	if not ResourceManager.can_afford(worker.player_owner, farm_cost):
-		return  # Retried each second while wood may still arrive; never the last of it.
-	job["worked_at"] = -100.0
-	if GameManager.game_time < _farm_retry_at:
-		return  # A crowded base found no ring spot lately; do not search every second.
-	if worker.player_owner == 0:
-		var placed: bool = place_farm_for(worker)
-		if not placed:
-			_farm_retry_at = GameManager.game_time + 15.0
-		if placed and not NetworkSession.server_mode:
-			var hud: Node = main.get("hud") as Node
-			var now: int = Time.get_ticks_msec()
-			if hud != null and now - _farm_note_msec > 20000:
-				_farm_note_msec = now
-				hud.call("show_hint", "No food in reach · Starting a Farm", Color(0.62, 0.86, 0.6), 3.0)
-	else:
-		_place_for_seat(worker)
+	if FarmPlots.is_fallow(last_target) or not would_found_farm(worker.player_owner):
+		return false  # Reseeding is cheaper than a new Farm, and floating food needs none.
+	if GameManager.game_time < _farm_retry_at.get(worker.player_owner, 0.0):
+		return false
+	var placed: bool = place_farm_for(worker) if worker.player_owner == 0 else _place_for_seat(worker)
+	if not placed:
+		# A crowded base has no room beside it: do not search every second.
+		_farm_retry_at[worker.player_owner] = GameManager.game_time + 15.0
+	elif worker.player_owner == 0 and not NetworkSession.server_mode:
+		var hud: Node = main.get("hud") as Node
+		var now: int = Time.get_ticks_msec()
+		if hud != null and now - _farm_note_msec > 20000:
+			_farm_note_msec = now
+			hud.call("show_hint", "No food in reach · Starting a Farm", Color(0.62, 0.86, 0.6), 3.0)
+	return placed
 
 
-func _place_for_seat(worker: Villager) -> void:
+## Food workers without food would start a Farm by themselves now.
+func would_found_farm(owner: int) -> bool:
+	return can_pay_farm(owner) and ResourceManager.get_resource(owner, "food") < FARM_FOOD_BANK_LIMIT
+
+
+func can_pay_farm(owner: int) -> bool:
+	var cost: Dictionary = BuildingData.get_building_cost(BuildingData.BuildingType.FARM, owner).duplicate()
+	cost["wood"] = int(cost.get("wood", 0)) + FARM_WOOD_RESERVE
+	return ResourceManager.can_afford(owner, cost)
+
+
+func _place_for_seat(worker: Villager) -> bool:
 	# Server seats other than 0: the same transaction, paid by that seat.
 	var site: Variant = _home_farm_site(worker.player_owner)
 	if site == null:
-		return
+		return false
 	var map: Node2D = _map()
 	var world: Vector2 = map.call("tile_to_world", site)
 	var placement: Node = main.get("_building_placement") as Node
 	if not bool(placement.call("revalidate_confirmation", BuildingData.BuildingType.FARM, world, worker.player_owner)):
-		return
+		return false
 	var cost: Dictionary = BuildingData.get_building_cost(BuildingData.BuildingType.FARM, worker.player_owner)
 	if not ResourceManager.try_spend(worker.player_owner, cost):
-		return
+		return false
 	var building: BuildingBase = main.call("_spawn_building", BuildingData.BuildingType.FARM, worker.player_owner, site) as BuildingBase
 	if building == null:
 		ResourceManager.refund(worker.player_owner, cost)
-		return
+		return false
 	building.start_construction()
 	worker.command_build(building)
+	return true
 
 
 ## The work this villager would go back to, or {} when there is none.
@@ -243,21 +315,7 @@ func resumable_job(worker: Villager) -> Dictionary:
 	var target: Variant = (job["target"] as WeakRef).get_ref() if job.get("target") is WeakRef else null
 	if is_instance_valid(target) and not FarmPlots.is_fallow(target) and _harvestable(target, worker):
 		return {"kind": "gather", "target": target}
-	# The replacement search walks paths; idle crews are asked about every
-	# half second, so the answer is kept for a few seconds.
-	var cached: Variant = job.get("replacement")
-	if cached is Dictionary and GameManager.game_time - float((cached as Dictionary).get("t", -100.0)) < RESUME_CACHE_SECONDS:
-		var kept: Variant = ((cached as Dictionary)["ref"] as WeakRef).get_ref() if (cached as Dictionary).get("ref") is WeakRef else null
-		return {"kind": "gather", "target": kept} if is_instance_valid(kept) else {}
-	var map: Node2D = _map()
-	if map == null or not map.has_method("get_nearest_reachable_resource_node"):
-		return {}
-	var origin: Vector2 = job.get("position", worker.global_position)
-	var replacement: Node2D = map.call("get_nearest_reachable_resource_node", resource, origin, worker.player_owner, {}, worker) as Node2D
-	if replacement != null and replacement.global_position.distance_to(origin) > 12.0 * MapData.TILE_WIDTH:
-		replacement = null
-	job["replacement"] = {"t": GameManager.game_time, "ref": weakref(replacement) if replacement != null else null}
-	return {"kind": "gather", "target": replacement} if replacement != null else {}
+	return {}
 
 
 func _harvestable(target: Node2D, worker: Villager) -> bool:
@@ -267,107 +325,79 @@ func _harvestable(target: Node2D, worker: Villager) -> bool:
 	return target.has_method("get_remaining") and int(target.call("get_remaining")) > 0
 
 
-## Villagers that would answer "Back to work": idle with a job to resume,
-## sheltering by hand in a quiet building, or waiting out a scare.
+## Who was hidden in a building by hand stays there until he is called. All
+## others find their way back by themselves.
 func is_waiting_for_work(worker: Variant) -> bool:
-	if not is_instance_valid(worker) or not worker is Villager:
+	if not is_instance_valid(worker) or not worker is Villager or worker.current_state != UnitBase.State.GARRISONED:
 		return false
-	var villager := worker as Villager
-	if villager.current_state == UnitBase.State.DEAD:
-		return false
-	if villager.is_auto_recovering():
-		return bool(villager.get("_recovery_waiting"))
-	if villager.current_state == UnitBase.State.GARRISONED:
-		var shelter: Variant = villager._garrison_target
-		return is_instance_valid(shelter) and not bool((shelter as BuildingBase).bell_active) and not resumable_job(villager).is_empty()
-	if villager.current_state != UnitBase.State.IDLE or not villager.queued_orders.is_empty():
-		return false
-	return not resumable_job(villager).is_empty()
+	if NetworkSession.is_client():
+		return true
+	var shelter: Variant = worker._garrison_target
+	return is_instance_valid(shelter) and not shelter.bell_active
 
 
-## Authority: send `units` (or every waiting villager of `owner`) back to their
-## last jobs. Returns how many went.
-func back_to_work(owner: int, units: Array = []) -> int:
-	var pool: Array = units if not units.is_empty() else _units_of(owner)
+## Authority: every hidden villager of `owner` comes out and works. Returns how
+## many found something to do.
+func back_to_work(owner: int) -> int:
 	var sent: int = 0
-	for entry: Variant in pool:
-		if not is_instance_valid(entry) or not entry is Villager or (entry as Villager).player_owner != owner:
-			continue
-		var worker := entry as Villager
-		if not is_waiting_for_work(worker):
-			continue
-		if worker.is_auto_recovering():
-			worker._resume_after_recovery()
-			sent += 1
-			continue
-		var job: Dictionary = resumable_job(worker)
-		if job.is_empty():
-			continue
-		if worker.current_state == UnitBase.State.GARRISONED:
-			Garrison.release_unit(worker)
-		if job.kind == "build":
-			worker.command_build(job.target)
-		else:
-			worker.command_gather(job.target)
-		sent += 1
+	for entry: Variant in _units_of(owner):
+		if is_waiting_for_work(entry):
+			Garrison.release_unit(entry)
+			entry._clear_recovery()
+			sent += int(put_to_work(entry))
 	return sent
 
 
-func _command_back_to_work(owner: int, _packet: Dictionary, units: Array, _target: Node2D, _position: Vector2) -> String:
-	return "" if back_to_work(owner, units) > 0 else "Nobody to send back"
-
-
-func _waiting_workers() -> Array[Villager]:
-	var waiting: Array[Villager] = []
-	var selection: Array = []
-	var map: Node2D = _map()
-	if map != null and map.get("selection_mgr") != null:
-		selection = map.selection_mgr.selected
-	for entry: Variant in _units_of(0):
-		if not is_instance_valid(entry) or not entry is Villager or entry in selection:
-			continue
-		if NetworkSession.is_client():
-			# Replicas carry no job memory: an idle villager is a candidate and
-			# the authority decides who really goes.
-			if (entry as Villager).current_state == UnitBase.State.IDLE:
-				waiting.append(entry as Villager)
-		elif is_waiting_for_work(entry):
-			waiting.append(entry as Villager)
-	return waiting
+func _command_back_to_work(owner: int, _packet: Dictionary, _units: Array, _target: Node2D, _position: Vector2) -> String:
+	if finder.is_town_threatened(owner):
+		return "Enemies are still in town"
+	return "" if back_to_work(owner) > 0 else NO_WORK_TEXT
 
 
 ## Nobody is asked back while raiders are still in the base.
 func _count_waiting() -> void:
-	_waiting_count = 0 if Garrison.is_base_threatened(main, 0) else _waiting_workers().size()
+	_waiting_count = 0 if Garrison.is_base_threatened(main, 0) else _units_of(0).filter(is_waiting_for_work).size()
 
 
-## Local player: one tap. Online the authority picks who has a job.
+## Local player: one tap.
 func request_back_to_work() -> int:
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return 0
 	# A raid or bell can start between the half-second polls.
-	if Garrison.is_base_threatened(main, 0):
-		_waiting_count = 0
+	_count_waiting()
+	if _waiting_count == 0:
 		return 0
-	var hud: Node = main.get("hud") as Node
-	var sent: int = 0
+	var sent: int = _waiting_count
 	if NetworkSession.is_client():
-		var ids: Array = []
-		for worker: Villager in _waiting_workers():
-			ids.append(NetworkSession.entity_id(worker))
-		if ids.is_empty():
-			return 0
-		NetworkSession.send_command("back_to_work", {"ids": ids})
-		sent = ids.size()
+		NetworkSession.send_command("back_to_work", {"ids": []})
 	else:
-		var waiting: Array[Villager] = _waiting_workers()
-		if waiting.is_empty():
-			return 0
-		sent = back_to_work(0, waiting)
-	if sent > 0 and is_instance_valid(hud):
-		hud.call("show_notification", "%d back to work" % sent, Color(0.62, 0.86, 0.6), 2.0)
-		AudioManager.play_ui("command_move")
+		sent = back_to_work(0)
+	var hud: Node = main.get("hud") as Node
+	if is_instance_valid(hud):
+		if sent == 0:
+			hud.call("show_notification", NO_WORK_TEXT, Color(1.0, 0.45, 0.35), 4.0)
+		else:
+			hud.call("show_notification", "%d back to work" % sent, Color(0.62, 0.86, 0.6), 2.0)
+			AudioManager.play_ui("command_move")
 	return sent
+
+
+# --- Save ---
+
+func _capture(codec: RefCounted) -> Dictionary:
+	var parked: Array = []
+	for entry: Variant in _units_of(0):
+		if is_instance_valid(entry) and entry is Villager and entry.parked:
+			parked.append(codec.encode(entry))
+	return {"parked": parked}
+
+
+func _finalize(saved: Dictionary, codec: RefCounted) -> void:
+	_old_save = false
+	for reference: Variant in saved.get("parked", []):
+		var worker: Villager = codec.decode(reference) as Villager
+		if worker != null:
+			worker.parked = true
 
 
 # =============================================================================
@@ -448,6 +478,7 @@ func lure(owner: int, villagers: Array, town_center: BuildingBase) -> int:
 		var boar: Variant = worker.gather_target
 		var doorstep: Vector2 = Garrison._pick_exit(town_center, map, worker.global_position, {})
 		worker.command_move(doorstep)
+		worker.parked = false
 		if is_instance_valid(boar) and boar is WildlifeNode:
 			_lures.append({"worker": weakref(worker), "boar": weakref(boar), "until": GameManager.game_time + LURE_SECONDS})
 		sent += 1
@@ -534,12 +565,14 @@ func _undo_placement(building_ref: WeakRef, tile: Vector2i, cost: Dictionary) ->
 			(entry as Villager).build_target = null
 			if (entry as Villager).current_state == UnitBase.State.BUILDING:
 				(entry as Villager).command_stop()
+				(entry as Villager).parked = false
 	(main.get("_player_buildings")[0] as Array).erase(building)
 	var map: Node2D = _map()
 	map.call("remove_building_obstacle", tile, building.footprint)
 	building.queue_free()
 	ResourceManager.refund(0, cost)
-	back_to_work(0, builders)
+	for builder: Villager in builders:
+		put_to_work(builder)
 
 
 ## Nearest valid site for `building_type`, preferring a tidy spot beside the

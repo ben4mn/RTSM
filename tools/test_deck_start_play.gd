@@ -72,7 +72,7 @@ func run_cases() -> void:
 	await wait(0.5)
 	expect(card(&"build:barracks").pointed, "Barracks glows")
 	tap(&"build:barracks")
-	await wait(3.6)
+	await step_until(func() -> bool: return line().begins_with("They build"), 14.0)
 	expect(line() == "They build your Barracks. Drag the map to look around.", "while it is built: %s" % line())
 	await step_until(func() -> bool: return line().begins_with("Tap Train, then hold"), 90.0)
 	expect(line() == "Tap Train, then hold Warrior until you have three.", "warriors: %s" % line())

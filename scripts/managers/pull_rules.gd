@@ -100,8 +100,3 @@ func is_pull_off_button(msec: int, height: float) -> bool:
 ## A slip on a button too short to mean anything.
 func is_slip_on_button() -> bool:
 	return not _spoiled and _farthest < BUTTON_STROKE
-
-
-## Milliseconds between the touch and its first real move, -1 without one.
-func rested_msec() -> int:
-	return _left_msec - _pressed_msec if _left_msec > 0 else -1

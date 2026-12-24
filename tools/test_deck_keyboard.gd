@@ -157,7 +157,7 @@ func _test_mouse() -> void:
 	expect(picked().size() == 3, "a drag draws a box around the three, not %d" % picked().size())
 	var spot: Vector2 = open_ground()
 	await click(MOUSE_BUTTON_RIGHT, spot)
-	expect(fighters.all(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING), "a right click sends them")
+	expect(fighters.all(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING and unit.attack_move), "a right click sends them, ready to fight like a tap")
 	var zoom: float = map.camera.zoom.x
 	await click(MOUSE_BUTTON_WHEEL_DOWN, spot)
 	await wait(0.3)

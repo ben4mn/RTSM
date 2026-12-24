@@ -39,7 +39,7 @@ var initial_villagers: int = -1
 var resumed_train_baseline: int = -1
 var finished: bool = false
 var rejections: Dictionary = {}
-var stopped_ids: Array = []
+var hidden_ids: Array = []
 var next_train: Dictionary = {}  # building id -> game time of the next top-up
 
 func _ready() -> void:
@@ -321,16 +321,16 @@ func _drive(now: float, data: Dictionary) -> void:
 			_send("dropoff", {"ids": _ids(loaded.slice(0, 4)), "target": _id(tc)})
 	if done.has("dropoff") and now - float(done["dropoff"]) > 4.0 and not rejections.has("Nothing to deliver") and not rejections.has("Select your building"):
 		checks["cmd_dropoff"] = true
-	if now >= 125.0 and not done.has("stop_two") and villagers.size() >= 8:
-		done["stop_two"] = now
-		stopped_ids = _ids(villagers.slice(5, 7))
-		_send("stop", {"ids": stopped_ids})
-	if done.has("stop_two") and not done.has("back_to_work") and now - float(done["stop_two"]) > 3.0:
+	if now >= 125.0 and not done.has("hide_two") and villagers.size() >= 8:
+		done["hide_two"] = now
+		hidden_ids = _ids(villagers.slice(5, 7))
+		_send("garrison", {"ids": hidden_ids, "target": _id(tc)})
+	if done.has("hide_two") and not done.has("back_to_work") and now - float(done["hide_two"]) > 15.0:
 		done["back_to_work"] = now
-		_send("back_to_work", {"ids": stopped_ids})
-	if done.has("back_to_work") and not checks["cmd_back_to_work"] and now - float(done["back_to_work"]) > 2.0 and not rejections.has("Nobody to send back"):
+		_send("back_to_work", {"ids": []})
+	if done.has("back_to_work") and not checks["cmd_back_to_work"] and now - float(done["back_to_work"]) > 2.0 and not rejections.has(TouchEconomy.NO_WORK_TEXT):
 		for worker: Variant in villagers:
-			if _id(worker) in stopped_ids and worker.current_state != UnitBase.State.IDLE:
+			if _id(worker) in hidden_ids and worker.current_state not in [UnitBase.State.IDLE, UnitBase.State.GARRISONED]:
 				checks["cmd_back_to_work"] = true
 	if now >= 135.0 and not done.has("lure"):
 		done["lure"] = now

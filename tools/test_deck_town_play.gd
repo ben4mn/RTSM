@@ -44,6 +44,9 @@ func _test_stocks() -> void:
 		worker.command_stop()
 	main.deck_orders.refresh()
 	var all: int = _workers().size()
+	expect(not deck.line_shown().contains("idle"), "it tells of idle villagers before they had time to find work")
+	_town._idle_since -= TownOrders.IDLE_SECONDS
+	main.deck_orders.refresh()
 	expect(deck.line_shown().contains("idle"), "the line tells about idle villagers, says %s" % deck.line_shown())
 	tap(&"town:food")
 	expect(_jobs()["food"] == 1 and _jobs()["idle"] == all - 1, "a tap sends one idle villager: %s" % _jobs())
@@ -115,17 +118,23 @@ func _test_holds_and_pause() -> void:
 	deck.undo.clear()
 
 
+func _is_dangerous(place: Node2D) -> bool:
+	var finder: WorkFinder = TouchEconomy.of(main).finder
+	finder.dangers(0, true)
+	return finder.is_dangerous(0, Vector2(main.game_map.world_to_tile(place.global_position)))
+
+
 func _test_danger() -> void:
 	var goal: Node2D = _on("wood")[0].gather_target
 	var enemy: UnitBase = main._spawn_unit(UnitData.UnitType.INFANTRY, 1, goal.global_position + Vector2(30, 0))
 	enemy.set_process(false)
 	await frames(3)
-	expect(_town.moves.is_dangerous(goal.global_position), "an enemy Warrior in sight makes a grove unsafe")
+	expect(_is_dangerous(goal), "an enemy Warrior in sight makes a grove unsafe")
 	var before: Dictionary = _jobs()
 	tap(&"town:wood")
 	var sent: Array[Villager] = _on("wood").filter(func(worker: Villager) -> bool: return is_instance_valid(worker.gather_target) and worker.gather_target != goal)
 	for worker: Villager in sent:
-		expect(not _town.moves.is_dangerous(worker.gather_target.global_position), "he was sent beside the enemy")
+		expect(not _is_dangerous(worker.gather_target), "he was sent beside the enemy")
 	expect(_jobs()["wood"] > before["wood"] or deck.line_shown().contains("No safe"), "either a safe grove or a word: %s" % deck.line_shown())
 	# He who stands beside the enemy would run first, so he goes last.
 	var near: Villager = _workers()[0]
@@ -383,14 +392,24 @@ func _test_waiting() -> void:
 func _test_dry() -> void:
 	var strategy: Node = main.get_node("StrategyController")
 	strategy.set_process(false)
-	strategy.economy_status = {"attention": "Food low!", "no_food": false, "food_low": true}
+	var hints: EconomyHints = EconomyHints.of(main)
+	hints.set_process(false)
+	strategy.economy_status = {"attention": "", "no_food": false}
+	hints.lines = {"food": "Food is nearly gone. Tap Build, then Farm.", "wood": "", "gold": ""}
 	_town.tick()
 	main.deck_orders.refresh()
 	expect(card(&"town:food").badge == "!" and deck.line_shown().ends_with("nearly gone. Tap Build, then Farm."), "food runs dry: %s" % deck.line_shown())
 	deck.say("")
 	_town.tick()
 	expect(deck.line_shown() == "", "it says so once: %s" % deck.line_shown())
-	strategy.economy_status = {"attention": "Lost economy", "no_food": false, "food_low": false}
+	# A tap on the marked stock says it again and moves nobody.
+	var before: Dictionary = _jobs()
+	tap(&"town:food")
+	expect(deck.line_shown() == hints.lines["food"] and deck.bar_name == &"build" and _jobs() == before, "a tap on it says: %s" % deck.line_shown())
+	deck.close_bar()
+	deck.say("")
+	hints.lines["food"] = ""
+	strategy.economy_status = {"attention": "Lost economy", "no_food": false}
 	_town.tick()
 	main.deck_orders.refresh()
 	expect(card(&"town:food").badge == "!", "an economy that cannot restart is marked")
