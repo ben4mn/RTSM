@@ -135,7 +135,7 @@ func get_trade_status() -> String:
 	match _route_issue:
 		RouteIssue.MISSING_POST: return "Needs an active Trade Post"
 		RouteIssue.MISSING_HOME: return "Needs an active Town Center"
-		RouteIssue.TOO_CLOSE: return "Trade Post too close · build farther from Town Center"
+		RouteIssue.TOO_CLOSE: return "Trade Post too close to the Town Center"
 		RouteIssue.BLOCKED: return "Trade route blocked · retrying"
 		RouteIssue.FINDING: return "Finding route"
 	if not trade_route_active or not _endpoint_valid(trade_post) or not _endpoint_valid(home_town_center): return "Finding route"

@@ -115,8 +115,6 @@ var _pending_economy_rebalance_deadline: float = -INF
 var _economy_rebalance_deferred_scheduled: bool = false
 var _last_economy_action: String = "none"
 var _build_site_search_cursors: Dictionary = {}  # building_type -> bounded scalar cursor
-# Recomputed from fair observations; losing this short-lived plan on resume
-# cannot lose resources or duplicate a purchase.
 
 # Build-order tracking (what we have built so far)
 var _town_center_count: int = 0
