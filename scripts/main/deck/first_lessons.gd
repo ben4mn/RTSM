@@ -8,20 +8,18 @@ const AGE := "age"
 const ANSWER := "answer"
 const CAMP := "camp"
 const HOUSE := "house"
-const HURT := "hurt"
 const SHRINE := "shrine"
 const SITE := "site"
 const SPEND := "spend"
 ## The most pressing first.
-const ALL: Array[String] = [HURT, HOUSE, SITE, SHRINE, ANSWER, AGE, SPEND, CAMP]
+const ALL: Array[String] = [HOUSE, SITE, SHRINE, ANSWER, AGE, SPEND, CAMP]
 const SPEND_TIMES := 4
-const MIN_HURT := 2
 
 
 ## The lesson that fits now, {"id", "text", "target": the card to point at}, or {}.
-## `facts`: hurt, squad_up, wake (seconds until the site wakes, INF when it does
+## `facts`: wake (seconds until the site wakes, INF when it does
 ## not sleep), hold (seconds to hold it), bar (the open one), answer {type, against,
-## count}, house_due, shrine_full (its wood waits and nobody of yours is there), age_ready (Age II can be paid), age_name, age_brings, age_plans ("Raiders or Settlers"), spend {food, says, target} while food lies idle, walkers ("3 villagers" or "").
+## count}, house_due, shrine_full (nobody of yours is there), shrine_pays (what), age_ready (Age II can be paid), age_name, age_brings, age_plans ("Raiders or Settlers"), spend {food, says, target} while food lies idle, walkers ("3 villagers" or "").
 static func next(facts: Dictionary, left: Array[String]) -> Dictionary:
 	for id: String in ALL:
 		if id in left:
@@ -36,18 +34,13 @@ static func tell(id: String, facts: Dictionary) -> Dictionary:
 	var text: String = ""
 	var target: StringName = &""
 	match id:
-		HURT:
-			if facts.get("hurt", 0) >= MIN_HURT:
-				var up: bool = facts.get("squad_up", false)
-				text = "%d soldiers are badly hurt. %s." % [facts["hurt"], "Tap Save hurt and they heal at home" if up else "Tap Army, then Save hurt"]
-				target = &"army:hurt" if up else &"army:all"
 		HOUSE:
 			if facts.get("house_due", false) and facts.get("bar", &"") != &"build":
 				text = "Tap Homes to build a House. Everyone needs a place to live."
 				target = &"town:homes"
 		SHRINE:
 			if facts.get("shrine_full", false):
-				text = "A shrine is full again. Send soldiers for its wood."
+				text = "A shrine is full again. Send soldiers for %d %s." % [ShrineBonus.GIFT, facts.get("shrine_pays", "wood")]
 				target = &"army:all"
 		SITE:
 			var wake: float = facts.get("wake", INF)

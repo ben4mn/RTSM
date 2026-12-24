@@ -115,7 +115,7 @@ func _check_guide(main: Node) -> void:
 	main.deck_orders.refresh()
 	var guide: GuidedStart = main.deck_orders.handlers[&"start"]
 	guide._villagers_goal = guide._villagers() + GuidedStart.NEW_VILLAGERS
-	for stage: int in [GuidedStart.Stage.PICK_ARMY, GuidedStart.Stage.TAKE_SHRINE, GuidedStart.Stage.VILLAGERS, GuidedStart.Stage.WARRIORS]:
+	for stage: int in [GuidedStart.Stage.PICK_ARMY, GuidedStart.Stage.TAKE_SHRINE, GuidedStart.Stage.VILLAGERS, GuidedStart.Stage.ONE_WARRIOR, GuidedStart.Stage.MEET, GuidedStart.Stage.STOCK]:
 		_expect(not guide._is_done(stage), "the guide still asks for step %d" % stage)
 	_expect(guide._offer(UnitData.UnitType.INFANTRY)["state"] == TrainOffers.State.READY, "Warriors can be trained at once")
 	_expect(not GuidedStart.is_house_due(main.deck_orders.build_snapshot()), "the first thing one needs is a House")

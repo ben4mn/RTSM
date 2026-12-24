@@ -78,7 +78,7 @@ func _out_of_order() -> void:
 		if main._is_live_owned_fighter(man):
 			man.command_attack_move(Opening.nearest_shrine(map).global_position)
 	await wait(0.5)
-	expect(main._guided_stage == Stage.FIRST_FIGHT, "what is done is not asked for: %s" % Stage.keys()[Stage.values().find(main._guided_stage)])
+	expect(main._guided_stage == Stage.SEE_TOWN or main._guided_stage == Stage.MEET, "what is done is not asked for: %s" % Stage.keys()[Stage.values().find(main._guided_stage)])
 
 
 func _saved_and_resumed() -> void:
@@ -87,7 +87,7 @@ func _saved_and_resumed() -> void:
 	await save_and_reload()
 	await wait(0.6)
 	expect(guide().is_guiding() and guide()._villagers_goal == goal and guide().visit.came and guide().visit.is_over(), "the guide comes back with the save")
-	expect(main._guided_stage == Stage.RUN, "and goes on with the first step that is not done: %d" % main._guided_stage)
+	expect(main._guided_stage == Stage.MEET, "and goes on with the first step that is not done: %d" % main._guided_stage)
 
 
 ## Saves from the time of the older guides: their steps, their fields.
@@ -112,8 +112,8 @@ func _older_save() -> void:
 ## A tap without the money is remembered, and the guide says to wait for it.
 func _too_early() -> void:
 	ResourceManager._player_resources[0] = {"food": 0, "wood": 500, "gold": 0}
-	main._match_learning.paid_army = 0
-	await go_to(Stage.WARRIORS)
+	main._match_learning.paid_army = -guide()._soldiers_coming()
+	await go_to(Stage.ONE_WARRIOR)
 	tap(&"pad:train")
 	await wait(0.4)
 	ResourceManager._player_resources[0]["food"] = 0  # The villagers brought some.
@@ -122,21 +122,22 @@ func _too_early() -> void:
 	expect(guide()._text == "Your Warrior waits for food. Then it comes by itself." and guide()._target == &"", "a tap too early: %s" % guide()._text)
 	give(1000)
 	await wait(0.6)
-	expect(line().begins_with("Two more Warriors") or line().begins_with("One more Warrior") or main._guided_stage == Stage.RUN, "it came: %s" % line())
+	expect(main._guided_stage == Stage.MEET, "it came: %s" % line())
 	deck.close_bar()
 
 
 func _house_when_needed() -> void:
 	var player: Dictionary = GameManager.players[0]
 	var cap: int = player["population_cap"]
-	await go_to(Stage.WARRIORS)
+	guide().visit._over = true
+	guide()._declined = false
+	map.shrines[0].owning_player = -1
+	await go_to(Stage.HOW_TO_WIN)
 	expect(not line().contains("House"), "there is room and a House is asked for: %s" % line())
 	player["population_cap"] = GameManager.get_committed_population(0) + GuidedStart.FEW_PLACES
 	await wait(0.5)
-	expect(line() == "Hold Build and tap House. Everyone needs a place to live." and card(&"pad:build").pointed, "no room: %s" % line())
-	tap(&"pad:build")
-	await wait(0.5)
-	tap(&"build:house")
+	expect(line() == "Tap Homes to build a House. Everyone needs a place to live." and card(&"town:homes").pointed, "no room: %s" % line())
+	tap(&"town:homes")
 	await wait(2.0)
 	expect(guide()._house_told and not line().contains("House"), "it is built and still asked for: %s" % line())
 	deck.close_bar()
@@ -175,8 +176,8 @@ func _without_holds() -> void:
 	GameManager.hold_shortcuts_enabled = false
 	place(T.INFANTRY, 0, tc.global_position + Vector2(150, 330))
 	main._match_learning.paid_army = -guide()._soldiers_coming()
-	await go_to(Stage.WARRIORS)
-	expect(line() == "Tap Train, then Warrior three times.", "taps instead of a hold: %s" % line())
+	await go_to(Stage.ONE_WARRIOR)
+	expect(line() == "Tap Train, then Warrior.", "taps instead of a hold: %s" % line())
 	GameManager.hold_shortcuts_enabled = true
 
 
@@ -206,11 +207,11 @@ func _every_size() -> void:
 
 
 func _all_sentences() -> Array[String]:
-	var all: Array[String] = [GuidedStart.GOAL, "Losing a fight? Pull down behind them to run there.", "Losing a fight? Pull down on Army to run home.",
-		GuidedStart.LAST_WORD, "Too many enemies? Pull down here to run.", "Hold Build and tap House. Everyone needs a place to live.",
-		"Your Barracks is gone. Hold Build and tap Barracks.", "Your soldiers fell. Hold Train and tap Warrior.", "Your Warrior waits for food. Then it comes by itself.", "Your Warriors take the shrine. Let them stand there."]
+	var all: Array[String] = [GuidedStart.GOAL, "Losing a fight? Pull down on your men: they fall back.", "Losing a fight? Pull down on Army: they fall back.",
+		GuidedStart.LAST_WORD, "One more order for later? Press a place and pull up.", "Badly hurt! Tap Save hurt: they run home and heal.", "Hold Train and tap Meet. New soldiers go to your army.",
+		"Your Barracks is gone. Hold Build and tap Barracks.", "Your soldiers fell. Hold Train and tap Warrior.", "Your Warrior waits for food. Then it comes by itself.", "Enemies! Tap one, and they all attack him."]
 	for id: String in FirstLessons.ALL:
-		all.append(FirstLessons.tell(id, {"hurt": 12, "squad_up": false, "house_due": true, "shrine_full": true, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},
+		all.append(FirstLessons.tell(id, {"house_due": true, "shrine_full": true, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},
 			"spend": {"food": 1200, "says": "Hold Train and tap Villager three times.", "target": &"train:villager"},
 			"age_ready": true, "age_name": "Age II", "age_brings": "Archers, Horsemen and 9 upgrades", "age_plans": "Raiders or Settlers", "walkers": "12 villagers"})["text"])
 	return all
@@ -238,23 +239,35 @@ func _lessons() -> void:
 	main._fight_report.watching = true
 	main._fight_report.set_process(false)
 	deck.refresh(main.deck_orders.build_snapshot())
-	GameManager.lessons_left.assign(FirstLessons.ALL)
+	guide()._told.clear()
+	GameManager.lessons_left.assign([GuidedStart.HURT, FirstLessons.HOUSE])
 	await look_at_place(tc.global_position)
 	for index: int in 3:
-		var soldier: UnitBase = spawn(T.INFANTRY, 0, Vector2i(4, 3 + index))
-		soldier.hp = 1
-	await wait(1.6)
-	expect(guide()._lesson.is_empty(), "no lesson during a fight")
-	main._fight_report.watching = false
-	await wait(1.6)
-	expect(guide()._text.begins_with("3 soldiers are badly hurt."), "hurt soldiers: %s" % guide()._text)
-	expect(card(LessonPlate.BUTTON).caption == "OK" and FirstLessons.HURT not in GameManager.lessons_left, "told once")
+		spawn(T.INFANTRY, 0, Vector2i(4, 3 + index))
+	await wait(1.0)
+	expect(guide()._moment == "" and guide()._lesson.is_empty(), "nobody is hurt, and no lesson comes during a fight: %s" % line())
+	var hurt: UnitBase = main._player_units[0].filter(main._is_live_owned_fighter)[0]
+	hurt.global_position = tc.global_position + Vector2(120, 200)
+	hurt.hp = 1
+	await wait(0.6)
+	expect(guide()._text.begins_with("Badly hurt!") and guide()._target in [&"army:all", &"army:hurt"], "the first one badly hurt: %s" % guide()._text)
+	expect(card(LessonPlate.BUTTON).caption == "OK" and GuidedStart.HURT not in GameManager.lessons_left, "told once")
+	deck.open_bar(&"build")
+	await wait(0.4)
+	expect(not deck.panel(&"start").visible, "a sentence lies over the Build cards: %s" % line())
+	deck.close_bar()
+	await wait(0.4)
+	expect(deck.panel(&"start").visible, "and it does not come back")
+	await wait(0.4)
 	tap(LessonPlate.BUTTON)
 	await wait(0.4)
-	expect(not deck.panel(&"start").visible, "OK closes it")
-	guide()._lesson_wait = 0.0
-	await wait(1.4)
-	expect(guide()._lesson.get("id", "") != FirstLessons.HURT, "and it does not come again")
+	expect(not deck.panel(&"start").visible, "OK closes it: %s" % line())
+	hurt.hp = hurt.max_hp
+	await wait(0.4)
+	hurt.hp = 1
+	await wait(0.6)
+	expect(guide()._moment == "", "and it does not come again")
+	main._fight_report.watching = false
 	guide()._close_lesson()
 	GameManager.lessons_left.assign([FirstLessons.AGE] as Array[String])
 	give(1000)
@@ -298,7 +311,7 @@ func _running() -> void:
 		if main._is_live_owned_fighter(unit):
 			kill(unit)
 	await wait(1.0)
-	guide()._run_told = false
+	guide()._told.assign([GuidedStart.HURT, GuidedStart.LATER])
 	main._guided_opening_active = true
 	guide()._go_on(Stage.HOW_TO_WIN)
 	var men: Array[UnitBase] = []
@@ -309,27 +322,27 @@ func _running() -> void:
 	main._fight_report._fights.clear()
 	main._fight_report.watching = true
 	await wait(0.5)
-	expect(guide()._run_from == "", "a fight that goes well needs no lesson: %s" % line())
+	expect(guide()._moment == "", "a fight that goes well needs no lesson: %s" % line())
 	for man: UnitBase in men:
 		man.hp = man.max_hp * 0.3
 	await wait(0.5)
-	expect(line() == "Losing a fight? Pull down on Army to run home.", "nobody picked: %s" % line())
+	expect(line() == "Losing a fight? Pull down on Army: they fall back.", "nobody picked: %s" % line())
 	expect(card(&"army:all").pointed and card(LessonPlate.BUTTON).caption == "OK", "Army does not glow")
 	var picked: Array[Node2D] = []
 	picked.assign(men)
 	map.selection_mgr.select_many(picked)
 	await wait(0.5)
-	expect(line() == "Losing a fight? Pull down behind them to run there.", "picked: %s" % line())
-	expect(guide().beacon.visible and guide().beacon._pull, "the place behind them is not marked")
+	expect(line() == "Losing a fight? Pull down on your men: they fall back.", "picked: %s" % line())
+	expect(guide().beacon.visible and guide().beacon._pull, "the men to press are not marked")
 	pull(screen_of(guide().beacon.global_position), Vector2(2, 70))
 	await wait(0.6)
-	expect(guide()._run_from == "" and not guide().beacon.visible, "they run and the lesson stays: %s" % line())
+	expect(guide()._moment == "" and not guide().beacon.visible, "they run and the lesson stays: %s" % line())
 	await wait(0.6)
-	expect(guide()._run_from == "" and guide().is_guiding(), "it is told twice")
+	expect(guide()._moment == "" and guide().is_guiding(), "it is told twice")
 
 	# The arrows of a town, for one who has finished the guided start.
 	guide()._end()
-	guide()._run_told = false
+	guide()._told.clear()
 	GameManager.lessons_left.assign([GuidedStart.FLEE])
 	var town: BuildingBase = main._player_buildings[1].filter(func(entry: BuildingBase) -> bool: return entry.building_type == B.TOWN_CENTER)[0]
 	for man: UnitBase in men:
@@ -338,15 +351,42 @@ func _running() -> void:
 		man.command_stop()
 	await look_at_place(town.global_position + Vector2(-60, 200))
 	await wait(0.5)
-	expect(line().begins_with("Arrows hit them. Pull down behind"), "under the arrows of a town: %s" % line())
+	expect(line().begins_with("Arrows hit them. Pull down on"), "under the arrows of a town: %s" % line())
 	expect(GuidedStart.FLEE not in GameManager.lessons_left, "it would come again in the next match")
 	await wait(0.4)
 	tap(LessonPlate.BUTTON)
 	await wait(0.5)
-	expect(guide()._run_from == "" and not deck.panel(&"start").visible, "OK does not close it")
+	expect(guide()._moment == "" and not deck.panel(&"start").visible, "OK does not close it")
 	main._fight_report.watching = false
+	await _second_order(men, town)
 	main._fight_report.set_process(true)
 	remove(men)
+
+
+## A second order on the map: the next one can come after it.
+func _second_order(men: Array[UnitBase], town: BuildingBase) -> void:
+	for man: UnitBase in men:
+		man.hp = man.max_hp
+		man.position = tc.global_position + Vector2(150 + men.find(man) * 30, 330)
+		man.command_stop()
+	remove(main._player_units[1].filter(func(one: UnitBase) -> bool: return one.global_position.distance_to(tc.global_position) < 900.0))
+	await look_at_place(men[1].global_position)
+	GameManager.lessons_left.assign([GuidedStart.LATER])
+	guide()._told.clear()
+	guide()._orders = 0
+	var picked: Array[Node2D] = []
+	picked.assign(men)
+	map.selection_mgr.select_many(picked)
+	await wait(0.4)
+	tap_at(open_ground())
+	await wait(0.6)
+	expect(guide()._moment == "", "one order is no reason yet: %s" % line())
+	tap_at(open_ground())
+	await wait(0.6)
+	expect(line() == "One more order for later? Press a place and pull up.", "the second order: %s" % line())
+	pull(open_ground(), Vector2(2, -70))
+	await wait(0.6)
+	expect(guide()._moment == "" and GameManager.lessons_left.is_empty(), "done once, it is known: %s" % line())
 
 
 ## Who last played with older controls is guided once more, then never again.

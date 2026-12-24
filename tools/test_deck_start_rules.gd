@@ -22,7 +22,7 @@ func _ready() -> void:
 func _lessons() -> void:
 	var all: Array[String] = FirstLessons.ALL
 	_expect(FirstLessons.next({}, all).is_empty(), "nothing to say in a quiet match")
-	var facts: Dictionary = {"hurt": 2, "house_due": true, "shrine_full": true, "wake": 30.0, "hold": 300.0, "age_ready": true, "age_name": "Age II", "age_brings": "Archers", "age_plans": "Raiders or Settlers", "spend": {"food": 500, "says": "Tap Villager.", "target": &"train:villager"}, "walkers": "3 villagers",
+	var facts: Dictionary = {"house_due": true, "shrine_full": true, "wake": 30.0, "hold": 300.0, "age_ready": true, "age_name": "Age II", "age_brings": "Archers", "age_plans": "Raiders or Settlers", "spend": {"food": 500, "says": "Tap Villager.", "target": &"train:villager"}, "walkers": "3 villagers",
 		"answer": {"type": UnitData.UnitType.ARCHER, "against": UnitData.UnitType.INFANTRY, "count": 4}}
 	var left: Array[String] = all.duplicate()
 	var told: Array[String] = []
@@ -35,7 +35,6 @@ func _lessons() -> void:
 		left.erase(lesson["id"])
 	_expect(told == all, "the most pressing first: %s" % [told])
 	_expect(FirstLessons.next(facts, left).is_empty(), "each only once")
-	_expect(FirstLessons.tell(FirstLessons.HURT, {"hurt": 1}).is_empty(), "one hurt soldier is no lesson")
 	_expect(FirstLessons.tell(FirstLessons.SITE, {"wake": INF, "hold": 300.0}).is_empty() and FirstLessons.tell(FirstLessons.SITE, {"wake": 0.0, "hold": 300.0}).is_empty(), "the site is told of just before it wakes")
 	_expect(FirstLessons.tell(FirstLessons.AGE, facts.merged({"bar": &"upgrades"})).get("target") == &"upgrades:age", "the open bar shows which card to tap")
 	_expect(FirstLessons.tell(FirstLessons.SPEND, {"spend": {}}).is_empty(), "nothing idle, nothing said")
