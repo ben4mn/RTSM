@@ -75,7 +75,7 @@ func _outline() -> void:
 	expect(not bar.cards.values().any(func(one: DeckCard) -> bool: return one.pointed), "marks were left behind")
 
 
-## A card of a later age is not there, and its place is the map's. No card moves.
+## A card of a later age is not there, and its place says when. No card moves.
 func _ages() -> void:
 	var bar: BuildBar = deck.panel(&"build")
 	expect(bar.rows[1] == [&"build:barracks", &"build:smithy", &"build:range", &"build:stable", &"build:watch_tower", &"build:workshop"], "the lower row is %s" % [bar.rows[1]])
@@ -91,10 +91,10 @@ func _ages() -> void:
 				if age == 3:
 					places[id] = one.get_global_rect()
 				var needs: int = BuildOrders._ages()[id]
-				expect(one.visible == (needs <= age), "%s: %s in age %d" % [size, id, age])
+				expect((one.look != DeckCard.Look.EMPTY) == (needs <= age), "%s: %s in age %d" % [size, id, age])
 				expect(one.get_global_rect() == places[id], "%s: %s moved in age %d" % [size, id, age])
-				expect(deck.owns_point(places[id].get_center()) == one.visible, "%s: the place of %s in age %d" % [size, id, age])
-		expect(bar.cards.values().filter(func(one: DeckCard) -> bool: return one.visible).size() == 4, "four cards in the first age")
+				expect(deck.owns_point(places[id].get_center()), "%s: the place of %s in age %d is the map's" % [size, id, age])
+		expect(bar.cards.values().filter(func(one: DeckCard) -> bool: return one.look != DeckCard.Look.EMPTY).size() == 4, "four cards in the first age")
 		var last: Rect2 = places[&"build:barracks"]
 		expect(deck.owns_point(Vector2(last.get_center().x, size.y - 1.0)), "%s: a thumb below the Barracks card orders on the map" % size)
 	deck.close_bar()

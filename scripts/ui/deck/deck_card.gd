@@ -25,8 +25,9 @@ enum Hold { NONE, ONCE, REPEAT, CONFIRM }
 enum Layout { CARD, PAD, WIDE, TEXT, TALL }
 ## LIT: its bar is open, or it waits for its place. GOLD: do this now.
 ## GREY: named, but not possible yet. PICKED and UNPICKED: soldiers.
-## ALARM: somebody attacks you.
-enum Look { NORMAL, LIT, GOLD, GREY, PICKED, UNPICKED, ALARM }
+## ALARM: somebody attacks you. EMPTY: the place of something that comes later;
+## the note says when.
+enum Look { NORMAL, LIT, GOLD, GREY, PICKED, UNPICKED, ALARM, EMPTY }
 
 const HAPTICS := preload("res://scripts/ui/haptics.gd")
 const FACE: FontFile = preload("res://assets/fonts/BarlowCondensed-SemiBold.ttf")
@@ -37,6 +38,10 @@ const SECOND_TAP_MSEC := 1000
 const REACH := 6.0
 const TEXT_SIZE := 14
 const TEXT_MIN := 13
+## What the star takes from the line of the name.
+const STAR_ROOM := 15.0
+const PRICE_GAP := 1.0
+const SETTLE_MSEC := 250
 const PRICE_LARGE := 18
 const PRICE_LINE := 13.5
 ## The prices take this much of the width at most.
@@ -143,6 +148,7 @@ var _leading: bool = false
 var _repeats: int = 0
 var _next_repeat: int = 0
 var _ignore_until: int = 0
+var _seen_since: int = 0
 var _tapped_at: int = -SECOND_TAP_MSEC
 var _fill: float = 0.0
 var _glow: PointerGlow
@@ -252,6 +258,14 @@ func ignore_presses(msec: int) -> void:
 	_ignore_until = Time.get_ticks_msec() + msec
 
 
+## It means something else now: a finger on its way down did not mean that. In a
+## bar that has only just opened it is no change.
+func turned() -> void:
+	if is_inside_tree() and is_visible_in_tree() and Time.get_ticks_msec() - _seen_since > SETTLE_MSEC:
+		cancel_press()
+		ignore_presses(ControlDeck.LEAVE_MSEC)
+
+
 ## Jumps up a little, for a button that is there for the first time.
 func pop() -> void:
 	if GameManager.reduced_motion:
@@ -268,7 +282,7 @@ func place(rect: Rect2) -> void:
 	if not local.is_equal_approx(Rect2(position, size)):
 		cancel_press()
 		if is_visible_in_tree():
-			left_place.emit(get_global_rect(), inert)
+			_leave_place()
 		position = local.position
 		size = local.size
 		queue_redraw()
@@ -448,11 +462,19 @@ func _report(kind: StringName, at: Vector2, count: int = 1) -> void:
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_VISIBILITY_CHANGED:
-			if not is_visible_in_tree():
+			if is_visible_in_tree():
+				_seen_since = Time.get_ticks_msec()
+			else:
 				cancel_press()
-				left_place.emit(get_global_rect(), inert)
+				_leave_place()
 		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
 			cancel_press()
+
+
+## One that has faded, while another waits for a place on the map, had left before.
+func _leave_place() -> void:
+	if mouse_filter != MOUSE_FILTER_IGNORE:
+		left_place.emit(get_global_rect(), inert)
 
 
 # --- Fields: each redraws only when it really changed ---
@@ -465,6 +487,8 @@ func _set_layout(value: Layout) -> void:
 
 func _set_look(value: Look) -> void:
 	if value != look:
+		if look == Look.EMPTY:
+			turned()
 		look = value
 		queue_redraw()
 
@@ -627,6 +651,9 @@ func _set_inert(value: bool) -> void:
 # --- Drawing ---
 
 func _draw() -> void:
+	if look == Look.EMPTY:
+		_draw_empty()
+		return
 	var fill := Color(KingdomTheme.INK_PANEL, 0.96)
 	var ink: Color = KingdomTheme.PARCHMENT
 	var edge: Color = KingdomTheme.BORDER
@@ -701,14 +728,8 @@ func _draw() -> void:
 		draw_rect(Rect2(6, size.y - 4, (size.x - 12) * clampf(progress, 0, 1), 3), ink if light else MINT)
 	if star:
 		# The plus of a missing building stands on the left. It has no queue yet,
-		# so the corner of the number is free. Small and high there: the name of
-		# a building fills the whole line on a narrow phone.
-		if plus:
-			_draw_star(Vector2(size.x - 1.0, 0), 0.75)
-		elif layout == Layout.TEXT:
-			_draw_star(Vector2(4, 3), 0.75)  # The name is the whole line here too.
-		else:
-			_draw_star(Vector2(7, 5))
+		# so the corner of the number is free.
+		_draw_star(Vector2(size.x - 8.0 if plus and layout == Layout.CARD else 8.0, 9.0), 0.75)
 	if kept:
 		# With words at the foot the room is beside the picture.
 		_draw_clock(Vector2(9, size.y - 10) if layout != Layout.TALL and need.is_empty() else Vector2(10, 27), ink, light)
@@ -734,12 +755,20 @@ func _draw() -> void:
 		draw_circle(Vector2(size.x - 9, 9), 4.0, MINT if news else KingdomTheme.GOLD, true, -1.0, true)
 
 
+func _draw_empty() -> void:
+	var plate := StyleBoxFlat.new()
+	plate.bg_color = Color(KingdomTheme.INK_PANEL, 0.7 if is_held() else 0.5)
+	plate.set_corner_radius_all(9)
+	draw_style_box(plate, Rect2(Vector2.ZERO, size))
+	_draw_text(note, Rect2(3, size.y * 0.5 - 8.0, size.x - 6.0, 16), Color(KingdomTheme.PARCHMENT, 0.75), TEXT_MIN)
+
+
 func _draw_card(ink: Color, art: Color, light: bool) -> void:
 	const TOP := 17.0
-	var name_left: float = 12.0 if plus else (14.0 if star else 3.0)
+	var name_left: float = 12.0 if plus else (STAR_ROOM if star else 3.0)
 	if plus:
 		_draw_plus(Vector2(7, 9), ink)
-	_draw_text(caption, Rect2(name_left, 1, size.x - name_left - (12.0 if not badge.is_empty() else 3.0), 16), ink)
+	_draw_text(caption, Rect2(name_left, 1, size.x - name_left - (STAR_ROOM if star and plus else (12.0 if not badge.is_empty() else 3.0)), 16), ink)
 	var room := Rect2(3, TOP, size.x - 6, size.y - TOP - (5.0 if progress >= 0.0 else 3.0))
 	if not note.is_empty():
 		_draw_picture(icon, room.grow_individual(0, 0, 0, -15), art)
@@ -761,9 +790,8 @@ func _draw_card(ink: Color, art: Color, light: bool) -> void:
 			room = Rect2(room.get_center() - Vector2.ONE * radius * 0.7, Vector2.ONE * radius * 1.4)
 		_draw_picture(icon, room, art)
 		return
-	# The picture may reach a little under the prices: art has air around it.
 	column = minf(column, room.size.x * PRICE_SHARE)
-	var picture: Rect2 = room.grow_individual(0, 0, 4.0 - column if column > 0.0 else 0.0, 0)
+	var picture: Rect2 = room.grow_individual(0, 0, -column - PRICE_GAP if column > 0.0 else 0.0, 0)
 	_draw_picture(icon, picture, art)
 	var line: float = minf(PRICE_LINE, room.size.y / maxf(1.0, prices.size()))
 	var y: float = room.position.y + (room.size.y - line * prices.size()) * 0.5
@@ -874,7 +902,8 @@ func _draw_words(ink: Color, light: bool) -> void:
 	var top: float = 10.0 if large else 1.0
 	var line: float = 24.0 if large else 15.0
 	var width: float = size.x - 6.0
-	_draw_text(caption, Rect2(3, top, width, line), ink, 20 if large else TEXT_SIZE)
+	var name_left: float = STAR_ROOM if star else 3.0
+	_draw_text(caption, Rect2(name_left, top, size.x - (14.0 if plus else 3.0) - name_left, line), ink, 20 if large else TEXT_SIZE)
 	var note_size: int = 15 if large else TEXT_SIZE
 	var note_lines: Array[String] = break_text(note, width, note_size) if large else ([note] as Array[String])
 	var note_height: float = line if note_lines.size() == 1 else 32.0

@@ -2,38 +2,41 @@ class_name KeptTap
 extends RefCounted
 ## A tap that came a little too early. When only money is missing it is
 ## remembered and carried out the moment the price is there, once, as if it was
-## tapped then. The newest one counts. Nothing of it goes into a save.
+## tapped then. DeckOrders holds a few of them, the oldest first. Nothing of it
+## goes into a save.
 
 const SECONDS := 20.0
+## A second tap this soon after the first belongs to it.
+const SAME_TAP_MSEC := 400
 
-## The card it was, or &"".
-var id: StringName = &""
+## The card it was, or &"" once it is over.
+var id: StringName
 ## What the tap carries besides: {"tile", "crew"} for a building placed by hand.
 var args: Dictionary = {}
+var title: String
 
 var _deck: ControlDeck
-var _undo_key: StringName
-var _title: String = ""
 var _cost: Dictionary = {}
 var _left: float = 0.0
 ## Asked besides the price.
 var _ready: Callable = Callable()
-
-
-func _init(deck: ControlDeck, undo_key: StringName = &"kept") -> void:
-	_deck = deck
-	_undo_key = undo_key
+var _tapped_at: int = Time.get_ticks_msec()
 
 
 ## With `seconds` INF it stays until it is paid or undone.
-func keep(card: StringName, title: String, cost: Dictionary, seconds: float = SECONDS, with: Dictionary = {}, ready: Callable = Callable()) -> void:
+func _init(deck: ControlDeck, card: StringName, for_title: String, cost: Dictionary, seconds: float = SECONDS, with: Dictionary = {}, ready: Callable = Callable()) -> void:
+	_deck = deck
 	id = card
 	args = with
-	_title = title
+	title = for_title
 	_cost = cost.duplicate()
 	_left = seconds
 	_ready = ready
-	_deck.undo.push("%s, waiting" % title, INF, forget, _undo_key)
+	_deck.undo.push("%s, waiting" % title, INF, forget, _undo_key())
+
+
+func is_same_tap() -> bool:
+	return Time.get_ticks_msec() - _tapped_at < SAME_TAP_MSEC
 
 
 ## The price fell while it waited.
@@ -42,22 +45,47 @@ func lower(cost: Dictionary) -> void:
 
 
 func forget() -> void:
-	id = &""
-	_deck.undo.remove(_undo_key)
+	if id != &"":
+		_deck.undo.remove(_undo_key())
+		id = &""
 
 
 ## Returns the card to tap now, once, or &"". One that waited too long says so.
-func advance(seconds: float) -> StringName:
+## `promised` is what the older ones wait for: it is not for this one, and its
+## time stands still behind them. It adds its own price as long as it waits.
+func advance(seconds: float, promised: Dictionary = {}) -> StringName:
 	if id == &"":
 		return &""
-	_left -= seconds
-	var due: StringName = id if ResourceManager.can_afford(0, _cost) and (not _ready.is_valid() or _ready.call()) else &""
+	if not _cost.keys().any(func(kind: String) -> bool: return promised.has(kind)):
+		_left -= seconds
+	var due: StringName = id if is_due(promised) else &""
 	# What cannot be taken back any more is not done either.
-	if not _deck.undo.has(_undo_key):
+	if not _deck.undo.has(_undo_key()):
 		due = &""
 		_left = 0.0
 	if due == &"" and _left <= 0.0:
-		_deck.say("%s no longer waits" % _title)
+		_deck.say("%s no longer waits" % title)
 	if due != &"" or _left <= 0.0:
 		forget()
+	else:
+		promise(promised)
 	return due
+
+
+func is_due(promised: Dictionary) -> bool:
+	return ResourceManager.can_afford(0, _with(promised)) and (not _ready.is_valid() or _ready.call())
+
+
+func promise(promised: Dictionary) -> void:
+	promised.merge(_with(promised), true)
+
+
+func _with(promised: Dictionary) -> Dictionary:
+	var total: Dictionary = {}
+	for kind: String in _cost:
+		total[kind] = int(_cost[kind]) + int(promised.get(kind, 0))
+	return total
+
+
+func _undo_key() -> StringName:
+	return StringName("kept:" + id)

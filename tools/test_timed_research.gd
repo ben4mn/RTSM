@@ -117,7 +117,7 @@ func _check_research_slot() -> void:
 	var town_center: BuildingBase = main._player_town_center
 	var villager: UnitBase = main._player_units[0][0]
 	var carry: int = villager.carry_capacity
-	check(GameManager.get_research_failure_reason(0, town_center, "wheelbarrow") == "age_required" and GameManager.describe_research_failure(0, "wheelbarrow", "age_required") == "Need Feudal Age", "a later-age tech says which age it needs")
+	check(GameManager.get_research_failure_reason(0, town_center, "wheelbarrow") == "age_required" and GameManager.describe_research_failure(0, "wheelbarrow", "age_required") == "Need Age II", "a later-age tech says which age it needs")
 	GameManager.players[0]["age"] = 2
 	var actions: Array = town_center.get_context_actions(0).map(func(action: Dictionary) -> String: return action.id).filter(func(id: String) -> bool: return id.begins_with("research:"))
 	check(actions == ["research:age_3", "research:wheelbarrow"], "Town Center offers the age-up and Wheelbarrow: " + str(actions))
@@ -136,15 +136,13 @@ func _check_research_slot() -> void:
 	# One slot per building; the same research cannot run twice.
 	check(GameManager.get_research_failure_reason(0, town_center, "age_3") in ["needs_building", "building_busy"] and not GameManager.try_start_research(0, town_center, "age_3"), "a busy slot refuses a second research")
 	check(GameManager.get_research_failure_reason(0, town_center, "wheelbarrow") == "in_progress", "a running research cannot be started again")
-	# Queue blocking.
+	# Training goes on beside it.
 	_tick(5.0)
-	check(is_equal_approx(town_center.research_progress, 5.0) and is_equal_approx(queue.current_progress, trained_before), "research advances while the building's unit queue waits (%.2f, %.2f)" % [town_center.research_progress, queue.current_progress])
+	check(is_equal_approx(town_center.research_progress, 5.0) and queue.current_progress > trained_before, "research and the building's unit queue advance side by side (%.2f, %.2f)" % [town_center.research_progress, queue.current_progress])
 	check(is_equal_approx(town_center.get_context_actions(0)[1].progress, 5.0 / barrow), "card progress follows the slot")
-	# Cancel: full refund, queue resumes.
+	# Cancel: full refund.
 	check(GameManager.cancel_research(0, town_center) and _bank() == bank_before and town_center.research_id == "" and town_center.research_paid_cost.is_empty(), "cancel refunds 100% and frees the slot")
 	check(_events == ["started:0:wheelbarrow:%d" % barrow, "cancelled:0:wheelbarrow"] and not GameManager.cancel_research(0, town_center), "research_cancelled fires once: " + str(_events))
-	_tick(1.0)
-	check(queue.current_progress > trained_before, "the unit queue resumes after the cancel")
 	queue.cancel_all()
 	# Through the context action: start, asked again it runs on, cancel_research stops it.
 	main._on_building_action_requested(town_center, "research:wheelbarrow")
@@ -303,7 +301,7 @@ func _check_network() -> void:
 	check(server.execute_command(1, {"command": "cancel_research", "target": enemy_tc_id}) == "" and ResourceManager.get_all_resources(1) == bank_before and enemy_tc.research_id == "", "cancel_research refunds on the authority")
 	check(server.execute_command(1, {"command": "cancel_research", "target": enemy_tc_id}) == "Nothing to cancel", "nothing to cancel twice")
 	check(server.execute_command(1, {"command": "research", "target": enemy_tc_id, "research": "loom"}) != "" and enemy_tc.research_id == "" and ResourceManager.get_all_resources(1) == bank_before, "what is no longer sold is refused")
-	check(server.execute_command(1, {"command": "building_action", "target": enemy_tc_id, "action": "research:wheelbarrow"}) == "Need Feudal Age", "blocked research answers in card copy")
+	check(server.execute_command(1, {"command": "building_action", "target": enemy_tc_id, "action": "research:wheelbarrow"}) == "Need Age II", "blocked research answers in card copy")
 	GameManager.advance_age(1)
 	check(server._snapshot_for(1).modifiers.get("villager_hp") == 10.0, "the free health of the second age reaches its owner")
 	check(server.execute_command(1, {"command": "research", "target": enemy_tc_id, "research": "wheelbarrow"}) == "" and enemy_tc.research_id == "wheelbarrow" and not GameManager.has_research(1, "wheelbarrow"), "the research command starts a timed research")
@@ -386,7 +384,7 @@ func _check_save_round_trip() -> bool:
 
 func _finish() -> void:
 	SoloSave.discard_save("timed_research_fixture")
-	print(JSON.stringify({"test": "timed_research", "checks": checks, "failures": failures, "scope": "real Main scene; timed research slots, queue blocking, cancel/refund, destruction refund, timed age-up with prerequisites, authority commands and snapshot rows, native save/resume mid-research"}))
+	print(JSON.stringify({"test": "timed_research", "checks": checks, "failures": failures, "scope": "real Main scene; timed research slots, training beside them, cancel/refund, destruction refund, timed age-up with prerequisites, authority commands and snapshot rows, native save/resume mid-research"}))
 	if failures.is_empty():
 		print("[PASS] timed_research: %d checks" % checks)
 	else:

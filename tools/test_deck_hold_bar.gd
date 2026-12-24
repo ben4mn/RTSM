@@ -31,6 +31,7 @@ func run_cases() -> void:
 	await _holds_off()
 	await _the_hint()
 	await _age_button()
+	await _leaves_by_itself()
 
 
 func _building(kind: int) -> BuildingBase:
@@ -234,3 +235,30 @@ func _age_button() -> void:
 	expect(deck.bar_name == &"upgrades", "the age button waits for the lift")
 	touch(0, center(&"town:age"), false)
 	expect(deck.bar_name == &"upgrades", "a quick tap on the age button")
+
+
+## Opened by a tap, Build goes after the last touch, sooner after a purchase.
+## Train stays, and a finger on the bar holds it.
+func _leaves_by_itself() -> void:
+	await _reset()
+	give(5000)
+	deck.open_by_button(&"build", false)
+	await wait(BarHold.LEAVE_BOUGHT_SECONDS + 1.0)
+	expect(deck.bar_name == &"build", "it goes before anybody touched it")
+	touch(0, center(&"build:farm"), true)
+	await wait(BarHold.LEAVE_SECONDS)
+	expect(deck.bar_name == &"build", "it goes under the finger")
+	touch(0, center(&"build:farm"), false)
+	deck.close_bar()
+	await wait(0.8)
+	deck.open_by_button(&"build", false)
+	await wait(0.3)
+	tap(&"build:farm")
+	await wait(BarHold.LEAVE_BOUGHT_SECONDS - 0.8)
+	expect(deck.bar_name == &"build", "it goes at once after a purchase")
+	await wait(1.2)
+	expect(deck.bar_name == &"", "it stays after a purchase")
+	deck.open_by_button(&"train", false)
+	await wait(BarHold.LEAVE_SECONDS + 0.5)
+	expect(deck.bar_name == &"train", "Train went by itself")
+	await _reset()

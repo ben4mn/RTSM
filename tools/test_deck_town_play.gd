@@ -283,7 +283,7 @@ func _test_age_and_upgrades() -> void:
 	main.deck_orders.refresh()
 	expect(card(&"town:age").look == DeckCard.Look.GOLD, "gold when it can be bought")
 	tap(&"town:age")
-	expect(deck.bar_name == &"upgrades" and not card(&"upgrades:wheelbarrow").visible and not card(&"upgrades:forging").visible, "what a later age brings is not shown")
+	expect(deck.bar_name == &"upgrades" and not card(&"upgrades:carry").visible and not card(&"upgrades:attack").visible, "an upgrade is there in the first age")
 	expect(card(&"upgrades:age").note.ends_with("upgrades"), "the next age counts it: %s" % card(&"upgrades:age").note)
 	await wait(0.25)
 	tap(&"upgrades:age:raiders")
@@ -298,10 +298,9 @@ func _test_age_and_upgrades() -> void:
 	GameManager.advance_age(0)
 	tap(&"town:age")
 	await wait(0.25)
-	expect(deck.card(&"upgrades:loom") == null and deck.card(&"upgrades:hand_cart") == null, "two old upgrades are not for sale")
-	tap(&"upgrades:wheelbarrow")
-	expect(GameManager.find_researching_building(0, "wheelbarrow") != null and card(&"upgrades:wheelbarrow").progress >= 0.0, "Carry runs")
-	expect(card(&"upgrades:wheelbarrow").cost.is_empty() and card(&"upgrades:wheelbarrow").need.ends_with(" s"), "and shows its time, not its price: %s" % card(&"upgrades:wheelbarrow").need)
+	tap(&"upgrades:carry")
+	expect(GameManager.find_researching_building(0, "wheelbarrow") != null and card(&"upgrades:carry").progress >= 0.0, "Carry runs")
+	expect(card(&"upgrades:carry").cost.is_empty() and card(&"upgrades:carry").need.ends_with(" s"), "and shows its time, not its price: %s" % card(&"upgrades:carry").need)
 	deck.undo.pop()
 	expect(GameManager.find_researching_building(0, "wheelbarrow") == null and ResourceManager.get_resource(0, "food") == 900, "and can be undone")
 	await _test_missing_smithy()
@@ -312,53 +311,40 @@ func _test_age_and_upgrades() -> void:
 	await wait(0.25)
 	ResourceManager._player_resources[0] = {"food": 20, "wood": 900, "gold": 900}
 	main.deck_orders.refresh()
-	tap(&"upgrades:wheelbarrow")
+	tap(&"upgrades:carry")
 	expect(card(&"town:food").short and deck.line_shown() == "Carry +35%: 155 more food", "too dear: %s" % deck.line_shown())
 	deck.close_bar()
 	deck.undo.clear()
 
 
-## What waits for a Smithy is one card: it builds one, then says that it comes.
+## A card whose Smithy is missing builds one, then says that it comes.
 func _test_missing_smithy() -> void:
-	var smithy := StringName(UpgradesBar.SITE + str(BuildingData.BuildingType.BLACKSMITH))
-	var waiting: int = TechData.RESEARCH_DEFS.filter(func(each: Dictionary) -> bool: return each["building_type"] == BuildingData.BuildingType.BLACKSMITH and int(each["age_required"]) <= 2).size()
-	expect(not card(&"upgrades:forging").visible and not card(&"upgrades:scale_mail").visible, "an upgrade without its building is a card of its own")
-	expect(card(smithy).visible and card(smithy).caption == "Smithy" and card(smithy).plus and card(smithy).need == "%d upgrades" % waiting and not card(smithy).cost.is_empty(), "the Smithy card says %s, %s" % [card(smithy).caption, card(smithy).need])
+	const SMITHY := BuildingData.BuildingType.BLACKSMITH
+	const ATTACK := &"upgrades:attack"
+	expect(card(ATTACK).caption == "Attack" and card(ATTACK).note == "Smithy" and card(ATTACK).plus and not card(ATTACK).cost.is_empty(), "without a Smithy it says %s, %s" % [card(ATTACK).caption, card(ATTACK).note])
 	var stores: Dictionary = ResourceManager._player_resources[0].duplicate()
-	var before: int = _count(BuildingData.BuildingType.BLACKSMITH)
+	var before: int = _count(SMITHY)
 	for index: int in 3:
-		tap(smithy)
+		tap(ATTACK)
 		await frames(2)
-	expect(_count(BuildingData.BuildingType.BLACKSMITH) == before + 1, "three taps built %d" % (_count(BuildingData.BuildingType.BLACKSMITH) - before))
+	expect(_count(SMITHY) == before + 1, "three taps built %d" % (_count(SMITHY) - before))
 	main.deck_orders.refresh()
-	expect(deck.bar_name == &"upgrades" and card(smithy).note == "Coming" and not card(smithy).plus and card(smithy).progress >= 0.0, "then it says %s" % card(smithy).note)
+	expect(deck.bar_name == &"upgrades" and card(ATTACK).need == "Coming" and not card(ATTACK).plus and card(&"upgrades:armor").need == "Coming", "then it says %s" % card(ATTACK).need)
 	expect(deck.undo.newest_label() == "Smithy", "Undo says %s" % deck.undo.newest_label())
 	deck.undo.pop()
 	await frames(2)
 	main.deck_orders.refresh()
-	expect(_count(BuildingData.BuildingType.BLACKSMITH) == before and card(smithy).plus and ResourceManager._player_resources[0] == stores, "Undo takes the Smithy back")
+	expect(_count(SMITHY) == before and card(ATTACK).plus and ResourceManager._player_resources[0] == stores, "Undo takes the Smithy back")
 	# A Camp has no place of its own near home, yet its card finds one.
-	var camp := StringName(UpgradesBar.SITE + str(BuildingData.BuildingType.RESOURCE_CAMP))
-	if card(camp).visible:
+	if card(&"upgrades:wood").plus:
 		before = _count(BuildingData.BuildingType.RESOURCE_CAMP)
-		await reach(camp)
-		tap(camp)
+		await wait(0.8)
+		tap(&"upgrades:wood")
 		await frames(2)
 		expect(_count(BuildingData.BuildingType.RESOURCE_CAMP) == before + 1 or not deck.undo.newest_label().is_empty(), "the Camp card did nothing: %s" % deck.line_shown())
 		deck.undo.pop()
 		await frames(2)
 		main.deck_orders.refresh()
-
-
-## Slides the bar until a card can be touched.
-func reach(id: StringName) -> void:
-	var window: Rect2 = (deck.panel(&"upgrades").get_node("Window") as Control).get_global_rect()
-	for slide: int in 6:
-		if window.encloses(card(id).get_global_rect()):
-			return
-		await drag(window.get_center(), window.get_center() - Vector2(90, 0))
-		touch(0, window.get_center() - Vector2(90, 0), false)
-		await wait(0.25)
 
 
 ## Three stand idle and one holds a stock: those three go and nobody who works.
@@ -406,7 +392,7 @@ func _test_dry() -> void:
 	# A tap on the marked stock says it again and moves nobody.
 	var before: Dictionary = _jobs()
 	tap(&"town:food")
-	expect(deck.line_shown() == hints.lines["food"] and deck.bar_name == &"build" and _jobs() == before, "a tap on it says: %s" % deck.line_shown())
+	expect(deck.line_shown() == hints.lines["food"] and deck.bar_name == &"" and _jobs() == before, "a tap on it says: %s" % deck.line_shown())
 	deck.close_bar()
 	deck.say("")
 	hints.lines["food"] = ""

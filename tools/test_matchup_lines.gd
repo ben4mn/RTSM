@@ -40,7 +40,7 @@ func _ready() -> void:
 			var armor: int = UnitData.get_unit_stats(tier.unit_type, owner_id, tier.tier).armor - UnitData.get_unit_stats(tier.unit_type, owner_id, tier.tier - 1).armor
 			_expect(line.ends_with(" and %d more armor." % armor) if armor > 0 else "armor" not in line, "armor of %d: %s" % [armor, line])
 	_expect_line(TechData.get_effect_line("yam"), "Riders and Scouts ride 10% faster. Pillage pays 100% more gold.")
-	_expect_line(TechData.get_effect_line("age_2"), "Opens the Feudal Age: new buildings, units and upgrades.")
+	_expect_line(TechData.get_effect_line("age_2"), "Opens Age II: new buildings, units and upgrades.")
 	for failure: String in _failures:
 		push_error("[FAIL] matchup_lines: " + failure)
 	if _failures.is_empty():

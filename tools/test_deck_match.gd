@@ -124,7 +124,7 @@ func _look_at(place: Vector2) -> void:
 func _shows(place: Vector2) -> bool:
 	map.camera.force_update_scroll()
 	var at: Vector2 = get_viewport().get_canvas_transform() * place
-	return get_viewport().get_visible_rect().has_point(at) and not deck.owns_point(at)
+	return get_viewport().get_visible_rect().has_point(at) and not deck.covers(at)
 
 
 func _test_bars_and_back() -> void:

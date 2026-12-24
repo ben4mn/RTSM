@@ -42,7 +42,7 @@ const POPULATION_PREFERENCE_VERSION: int = 3
 const REFERENCE_POPULATION_LIMIT: int = 60
 ## Castle unlocks the siege endgame. Imperial has no skirmish content yet.
 const MAX_AGE: int = 3
-const AGE_NAMES: Array[String] = ["Dark Age", "Feudal Age", "Castle Age"]
+const AGE_NAMES: Array[String] = ["Age I", "Age II", "Age III"]
 ## Round 2 E2: the main win is destroying every enemy Town Center. The Sacred
 ## Site is one way to win among others: its clock wakes at 5:00 and then asks
 ## for a 3:30 hold, so the earliest Sacred win is 8:30. The clock runs only while the

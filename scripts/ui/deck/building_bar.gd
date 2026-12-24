@@ -69,8 +69,7 @@ func refresh(snapshot: Dictionary) -> void:
 			card.accessibility_name = card.caption
 	for index: int in UPGRADES.size():
 		var card: DeckCard = cards[UPGRADES[index]]
-		# One of a later age keeps its place free.
-		card.visible = index < data["upgrades"].size() and data["upgrades"][index]["block"] != "age"
+		card.visible = index < data["upgrades"].size()
 		if card.visible:
 			var action: Dictionary = data["upgrades"][index]
 			_elsewhere[UPGRADES[index]] = StringName("upgrades:" + str(action["research"]))
@@ -108,7 +107,9 @@ func _action_state(action: Dictionary, title: String) -> Dictionary:
 	var block: String = action["block"]
 	var state: Dictionary = {"caption": title, "accessibility_name": title, "icon": load(action["icon"]) if not action["icon"].is_empty() else null,
 		"cost": action["cost"], "missing": action["missing"], "progress": action["progress"], "note": "", "badge": "", "look": DeckCard.Look.NORMAL}
-	if action["progress"] >= 0.0:
+	if block == "age":
+		state.merge({"note": DeckWords.AGES[action["age"]], "look": DeckCard.Look.EMPTY}, true)
+	elif action["progress"] >= 0.0:
 		state["note"] = "Coming"
 	elif not block.is_empty():
 		state["look"] = DeckCard.Look.GREY

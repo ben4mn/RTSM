@@ -58,7 +58,7 @@ func _test_late() -> void:
 	tap_at(spot)
 	await frames(2)
 	expect(_seen == 0 and _orders == 0, "a tap just too late sent the soldiers: seen %d, orders %d" % [_seen, _orders])
-	await wait(0.7)
+	await wait(0.9)
 	tap_at(spot)
 	await frames(2)
 	expect(_orders == 1, "the place of the result never becomes map again")

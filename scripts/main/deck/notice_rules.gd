@@ -52,7 +52,7 @@ const TABLE: Array[Array] = [
 	["Enemy near Sacred victory", To.LANE, "They win in a minute", SACRED, "sacred"],
 	["Sacred Site opens", To.LANE, "", SACRED, "sacred"],
 	["Research complete: ", To.LANE, "% is ready", AGE, "research"],
-	["Enemy reached the Castle", To.LANE, "They reached Age III", AGE, "age_up"],
+	["Enemy reached Age III", To.LANE, "They reached Age III", AGE, "age_up"],
 	["Lost: ", To.LANE, "% lost", AGE, "attack"],
 	["Shrine full: ", To.LANE, "", OTHER, "wood"],
 	["Shrine: +", To.LANE, "", OTHER, "wood"],

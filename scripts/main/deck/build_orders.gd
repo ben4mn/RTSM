@@ -94,7 +94,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 	elif kind == &"drop":
 		_drop(id, args["position"])
 	elif kind == &"drag_cancel" and id == _dragged:
-		_put_down()
+		_bring_back(id)
 
 
 func tick() -> void:
@@ -129,11 +129,16 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 # --- What the cards say ---
 
 func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming: int) -> Dictionary:
+	if _age_needed(type) > int(snapshot["age"]):
+		return _later(_age_needed(type))
 	var cost: Dictionary = BuildingData.get_building_cost(type, 0)
 	var bargain: bool = GameManager.pays_half_for_town(0)
-	var state: Dictionary = {"visible": _age_needed(type) <= int(snapshot["age"]), "fresh": _news.is_new(id) and not bargain,
+	var state: Dictionary = {"fresh": _news.is_new(id) and not bargain,
 		"wanted": bargain and type == B.TOWN_CENTER, "need": "Half price" if bargain and type == B.TOWN_CENTER else "", "cost": cost, "missing": {}, "note": "", "look": DeckCard.Look.NORMAL,
 		"badge": str(coming) if coming > 0 else ""}
+	if type == B.RESOURCE_CAMP:
+		var short: String = BuildBar.caption_of(type)
+		state["caption"] = "%s, %s" % [short, _plan["resource"]] if _plan.has("resource") and id not in [_lit, _dragged] else short
 	if id == _lit or id == _dragged:
 		state["look"] = DeckCard.Look.LIT
 		if id == _dragged:
@@ -149,8 +154,15 @@ func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming:
 	return state
 
 
+## The card of something that comes with a later age.
+static func _later(age: int) -> Dictionary:
+	return {"look": DeckCard.Look.EMPTY, "note": DeckWords.AGES[age], "fresh": false, "wanted": false, "badge": ""}
+
+
 func _wood_state(snapshot: Dictionary) -> Dictionary:
-	return {"visible": int(snapshot["age"]) >= BUY_WOOD_AGE, "fresh": _news.is_new(BuildBar.WOOD) and not GameManager.pays_half_for_town(0),
+	if int(snapshot["age"]) < BUY_WOOD_AGE:
+		return _later(BUY_WOOD_AGE)
+	return {"look": DeckCard.Look.NORMAL, "note": "", "fresh": _news.is_new(BuildBar.WOOD) and not GameManager.pays_half_for_town(0),
 		"wanted": int(snapshot["resources"]["wood"]) < LOW_WOOD and int(snapshot["resources"]["gold"]) > SPARE_GOLD,
 		"missing": ResourceManager.get_missing_resources(0, {"gold": ResourceManager.TIMBER_GOLD_COST})}
 
@@ -217,7 +229,7 @@ static func _crew_name(plan: Dictionary) -> String:
 ## Why this cannot be built at all now, or "".
 func _refusal(type: int) -> String:
 	if _age_needed(type) > GameManager.get_player_age(0):
-		return "%s needs %s" % [DeckWords.building(type), DeckWords.AGES[_age_needed(type)]]
+		return DeckWords.comes(DeckWords.building(type), _age_needed(type))
 	if type == B.HOUSE and _are_homes_full():
 		return "%d is the most" % GameManager.get_player_population_limit(0)
 	var lack: Dictionary = ResourceManager.get_missing_resources(0, BuildingData.get_building_cost(type, 0))
@@ -337,6 +349,9 @@ func _say_on_its_way(type: int) -> void:
 
 
 func _buy_wood() -> void:
+	if GameManager.get_player_age(0) < BUY_WOOD_AGE:
+		deck.say(DeckWords.comes("Wood for gold", BUY_WOOD_AGE))
+		return
 	var lack: Dictionary = ResourceManager.get_missing_resources(0, {"gold": ResourceManager.TIMBER_GOLD_COST})
 	if not lack.is_empty():
 		orders.say_missing("Buy wood", lack)
@@ -385,13 +400,31 @@ func _place_by_tap(point: Vector2) -> void:
 	var tile: Vector2i = sites.snap(type, wished, TAP_TILES)
 	if tile == BuildSites.NONE and type == B.TOWN_CENTER and sites.is_remembered(type, wished):
 		_send_ahead(type, wished)
-		_put_down()
+		_leave()
 	elif tile == BuildSites.NONE:
 		deck.say(sites.why_not(type, wished))
 		ghost.flash(type, point, TAP_TILES)
 	elif _build(type, tile):
-		_put_down()
+		_leave()
 	orders.refresh()
+
+
+## A building has its place: the bar goes, or its cards would come back under
+## the thumb that turns to the fight. A held Build button keeps it.
+func _leave() -> void:
+	if deck.is_bar_held():
+		_bring_back(_dragged)
+	else:
+		deck.close_bar(true)
+
+
+## The cards come back where the finger has just been: only the one it had is
+## not deaf, for another try.
+func _bring_back(id: StringName) -> void:
+	_put_down()
+	deck.panel(&"build").ignore_presses(ControlDeck.LEAVE_MSEC)
+	if id != &"":
+		deck.card(id).ignore_presses(0)
 
 
 ## Ends whatever waits for a place.
@@ -472,15 +505,18 @@ func _drop(id: StringName, point: Vector2) -> void:
 	var fits: bool = ghost.fits and ghost.visible
 	var reason: String = ghost.reason
 	var on_map: bool = _left_bar and not main.hud.get_minimap_world(point).is_finite()
-	_put_down()
+	if on_map and fits and type == B.TOWN_CENTER and not sites.is_seen(type, tile):
+		_send_ahead(type, tile)
+		_leave()
+		return
+	if on_map and fits and _build(type, tile):
+		_leave()
+		return
+	_bring_back(id)
 	if not on_map:
 		deck.say(DRAG_FIRST)
 	elif not fits:
 		deck.say(reason if not reason.is_empty() else "It does not fit there")
-	elif type == B.TOWN_CENTER and not sites.is_seen(type, tile):
-		_send_ahead(type, tile)
-	else:
-		_build(type, tile)
 
 
 # --- Building ---

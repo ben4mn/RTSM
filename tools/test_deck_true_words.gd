@@ -50,7 +50,7 @@ func _men_at_the_site() -> void:
 	everybody.assign(held["units"])
 	map.selection_mgr.select_many(everybody)
 	main.deck_orders.refresh()
-	expect(card(&"army:infantry").badge == "4/7", "a tap takes the 4 in view and Warriors says %s" % card(&"army:infantry").badge)
+	expect(card(&"army:all").badge == "4/7", "a tap takes the 4 in view and Army says %s" % card(&"army:all").badge)
 	map.selection_mgr.deselect_all()
 	await look_at_place(tc.global_position)
 	held = _picker().army(true)

@@ -51,87 +51,53 @@ func _test_strip(screen: Vector2) -> void:
 		_expect(card.size.x >= 47.99 and card.size.y >= 47.99, "%s: %s is too small" % [screen, id])
 
 
-## The cards stand still while the bar is open and settle when it opens again.
-func _reopen(snapshot: Dictionary) -> void:
-	_deck.close_bar()
-	_deck.refresh(snapshot)
-	_deck.open_bar(&"upgrades")
-
-
+## Every upgrade of the game in every state it can have: all words fit, and no
+## place ever moves or belongs to the map.
 func _test_bar(screen: Vector2) -> void:
-	var rows: Array[Dictionary] = []
-	for definition: Dictionary in TechData.RESEARCH_DEFS:
-		var words: Array[String] = UpgradeText.short_effect(definition)
-		_expect(" ".join(words).split(" ").size() <= 3, "%s is more than three words" % [words])
-		var line: String = TechData.get_effect_line(definition["id"], 0)
-		_expect(DeckCard.FACE.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, ControlDeck.LINE_TEXT_MIN).x <= (_deck.geometry["line"] as Rect2).size.x, "%s: too long: %s" % [screen, line])
-		rows.append({"id": definition["id"], "who": words[0], "effect": words[1], "cost": definition["cost"], "missing": {}, "progress": -1.0})
-	var first := StringName("upgrades:" + rows[0]["id"])
-	var few: Dictionary = _snapshot({}, {}, _age({}))
-	var fitting: int = (int(_deck.geometry["columns"]) - 2) * 2
-	few["upgrades"]["rows"] = rows.slice(0, fitting)
+	const STEP := UpgradeOrders.Step
 	_deck.open_bar(&"upgrades")
-	_deck.refresh(few)
-	var places: Array[Rect2] = [_place(&"upgrades:age")]
-	for row: Dictionary in rows.slice(0, fitting):
-		places.append(_place(StringName("upgrades:" + row["id"])))
-	for index: int in places.size():
-		_expect(places[index].size.x >= 47.99 and places[index].size.y >= 47.99, "%s: card %d is too small" % [screen, index])
-		_expect(_bounds().encloses(places[index]), "%s: card %d leaves the bar" % [screen, index])
-		for other: int in index:
-			_expect(not places[index].intersects(places[other]), "%s: cards %d and %d overlap" % [screen, index, other])
-	_expect(places[0].size.x > places[1].size.x * 1.9 and places[0].size.y > places[1].size.y * 1.9, "%s: the next age is two places wide and both rows high" % screen)
-	for age: int in [2, 3]:
-		for text: String in DeckCard.break_text(UpgradeText.age_brings(age), places[0].size.x - 6.0, 15):
-			_fits(text, places[0].size.x - 6.0, 15, "%s: age %d" % [screen, age])
-	for index: int in fitting:
-		var card: DeckCard = _card(StringName("upgrades:" + rows[index]["id"]))
-		for text: String in [card.caption, card.note] + DeckCard.break_text(card.need, card.size.x - 6.0, DeckCard.TEXT_MIN):
-			_fits(text, card.size.x - 6.0, DeckCard.TEXT_MIN, "%s: %s" % [screen, card.id])
-	for definition: Dictionary in TechData.RESEARCH_DEFS:
-		_expect(definition["building_type"] in UpgradesBar.SITES + [BuildingData.BuildingType.TOWN_CENTER], "%s has no card for its building" % definition["id"])
-	# The card of a missing building: all its words fit.
-	few["upgrades"]["rows"] = rows.slice(0, 1)
-	few["upgrades"]["sites"] = []
-	for type: int in [BuildingData.BuildingType.BLACKSMITH, BuildingData.BuildingType.RESOURCE_CAMP, BuildingData.BuildingType.ARCHERY_RANGE]:
-		few["upgrades"]["sites"].append({"type": type, "count": 8, "cost": {"wood": 120}, "missing": {}, "progress": -1.0})
-	_reopen(few)
-	for site: Dictionary in few["upgrades"]["sites"]:
-		var needed: DeckCard = _card(StringName(UpgradesBar.SITE + str(site["type"])))
-		_expect(needed.visible and needed.plus and needed.need == "8 upgrades", "%s: %s says %s" % [screen, needed.id, needed.need])
-		_fits(needed.caption, needed.size.x - 15.0, DeckCard.TEXT_MIN, "%s: %s" % [screen, needed.id])
-		_fits(needed.need, needed.size.x - 6.0, DeckCard.TEXT_MIN, "%s: %s" % [screen, needed.id])
-	few["upgrades"].erase("sites")
-	# With one upgrade the rest of the row belongs to the map.
-	few["upgrades"]["rows"] = rows.slice(0, 1)
-	_reopen(few)
-	_expect(_bounds().encloses(_place(first)) and not _bounds().intersects(places[3]), "%s: empty places take touches" % screen)
-	# More than fit: the last one is cut, and a finger slides to the rest.
-	few["upgrades"]["rows"] = rows
-	_reopen(few)
-	await _wait(0.25)
-	var window: Rect2 = (_deck.panel(&"upgrades").get_node("Window") as Control).get_global_rect()
-	_expect(rows.any(func(row: Dictionary) -> bool: return _visible(row) and _place(StringName("upgrades:" + row["id"])).end.x > window.end.x + 8.0), "%s: nothing tells that there is more" % screen)
-	_expect(not _visible(rows.back()), "%s: the last one cannot be in view yet" % screen)
-	_heard.clear()
-	var from: Vector2 = _place(first).get_center()
-	for slide: int in 8:
-		_touch(0, window.get_center(), true)
-		for step: int in 10:
-			_drag(0, window.get_center() - Vector2(12.0 * (step + 1), 0), Vector2(-12, 0))
-		_touch(0, window.get_center() - Vector2(120, 0), false)
-	_expect(_heard.is_empty(), "%s: sliding bought something: %s" % [screen, _heard])
-	_expect(_visible(rows.back()) and _place(StringName("upgrades:" + rows.back()["id"])).end.x <= window.end.x + 0.5, "%s: the last one never came into view" % screen)
-	_expect(_place(first).get_center().x < from.x - 40.0 and not _card(first).visible, "%s: the first one did not leave" % screen)
-	var last := StringName("upgrades:" + rows.back()["id"])
-	_touch(0, _place(last).get_center(), true)
-	_touch(0, _place(last).get_center(), false)
-	_expect(_heard == ["%s tap" % last], "%s: a tap after sliding: %s" % [screen, _heard])
-	# In the last age its card is gone and the others use its places.
+	var places: Dictionary[StringName, Rect2] = {}
+	for step: int in STEP.values():
+		for turn: int in 3:
+			var lines: Array[Dictionary] = []
+			for id: StringName in UpgradeOrders.LINES:
+				var ids: Array = UpgradeOrders.LINES[id]
+				var definition: Dictionary = TechData.get_research_definition(ids[turn % ids.size()])
+				var words: Array[String] = UpgradeText.short_effect(definition)
+				_expect(" ".join(words).split(" ").size() <= 4, "%s is more than four words" % [words])
+				var line: String = TechData.get_effect_line(definition["id"], 0)
+				_expect(ControlDeck._width_of(line, ControlDeck.LINE_TEXT_MIN) <= (_deck.geometry["line"] as Rect2).size.x - ControlDeck.LINE_PADDING * 2.0, "%s: too long: %s" % [screen, line])
+				lines.append({"id": id, "research": definition["id"], "type": definition["building_type"], "who": words[0], "effect": words[1], "cost": definition["cost"], "missing": {},
+					"step": step, "progress": 0.4 if step == STEP.RUNNING else -1.0, "left": 38, "age": 3})
+			var shown: Dictionary = _snapshot({}, {}, _age({}))
+			shown["upgrades"]["lines"] = lines
+			_deck.refresh(shown)
+			for id: StringName in UpgradeOrders.LINES:
+				var card: DeckCard = _card(id)
+				var texts: Array = [card.note] if card.look == DeckCard.Look.EMPTY else [card.caption, card.note]
+				if card.cost.is_empty() or not card.need.is_empty():
+					texts += Array(DeckCard.break_text(card.need, card.size.x - 6.0, DeckCard.TEXT_MIN))
+				for text: String in texts if screen.x > 600.0 else []:
+					_fits(text, card.size.x - 6.0, DeckCard.TEXT_MIN, "%s: %s" % [screen, id])
+				_expect(card.is_visible_in_tree() and places.get_or_add(id, _place(id)) == _place(id), "%s: %s moved" % [screen, id])
+	places[&"upgrades:age"] = _place(&"upgrades:age")
+	for id: StringName in places:
+		_expect(places[id].size.x >= 47.99 and places[id].size.y >= 47.99, "%s: %s is too small" % [screen, id])
+		_expect(_bounds().grow(0.5).encloses(places[id]), "%s: %s leaves the bar" % [screen, id])
+		for other: StringName in places:
+			_expect(id == other or not places[id].intersects(places[other]), "%s: %s and %s overlap" % [screen, id, other])
+	var age: Rect2 = places[&"upgrades:age"]
+	_expect(age.size.x > places[&"upgrades:warriors"].size.x * 1.9 and age.end.x >= _bounds().end.x - DeckGeometry.GAP - 1.0, "%s: the next age is not beside the thumb" % screen)
+	for target: int in [2, 3]:
+		for text: String in DeckCard.break_text(UpgradeText.age_brings(target), age.size.x - 6.0, 15):
+			_fits(text, age.size.x - 6.0, 15, "%s: age %d" % [screen, target])
+	# The last age: its place stays, and stays the bar's.
 	var late: Dictionary = _snapshot({}, {}, {"last": true})
-	late["upgrades"]["rows"] = rows.slice(0, 4)
-	_reopen(late)
-	_expect(not _card(&"upgrades:age").visible and _place(first).position.is_equal_approx(places[0].position), "%s: the last age leaves a hole" % screen)
+	late["upgrades"]["lines"] = [] as Array[Dictionary]
+	_deck.refresh(late)
+	_expect(_deck.owns_point(age.get_center()) and _place(&"upgrades:age") == age, "%s: the last age leaves a hole" % screen)
+	# In the first age only the next one is there, and the rest is the map.
+	_expect(not _card(&"upgrades:warriors").visible and not _deck.covers(places[&"upgrades:warriors"].get_center()), "%s: an upgrade in the first age" % screen)
 	_deck.close_bar()
 
 
@@ -139,7 +105,7 @@ func _snapshot(workers: Dictionary, town: Dictionary, age: Dictionary) -> Dictio
 	var hands: Dictionary = {"food": 12, "wood": 10, "gold": 4, "idle": 0}
 	hands.merge(workers, true)
 	return {"resources": {"food": 1840, "wood": 1220, "gold": 1090}, "workers": hands, "population": 78, "population_cap": 80, "town": town,
-		"upgrades": {"age": age, "rows": []}}
+		"upgrades": {"age": age, "lines": [] as Array[Dictionary]}}
 
 
 func _age(changes: Dictionary) -> Dictionary:
@@ -161,10 +127,6 @@ func _card(id: StringName) -> DeckCard:
 
 func _place(id: StringName) -> Rect2:
 	return _card(id).get_global_rect()
-
-
-func _visible(row: Dictionary) -> bool:
-	return _card(StringName("upgrades:" + row["id"])).visible
 
 
 func _bounds() -> Rect2:

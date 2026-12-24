@@ -1,9 +1,9 @@
 class_name SquadPad
 extends DeckPanel
-## The left thumb: who fights. Orders go to `army:*`. The four types stand there
-## for the rest of the match once you own soldiers of two kinds; before that only
-## while soldiers are picked. Save hurt above them while somebody in view is
-## badly hurt, and as long as soldiers are picked once it was there.
+## The left thumb: who fights. Orders go to `army:*`. The types stand there for
+## the rest of the match once you have owned soldiers of two kinds; before that
+## Army says it all. Save hurt above them while somebody in view is badly hurt,
+## and as long as soldiers are picked once it was there.
 
 const TYPES: Dictionary[StringName, Array] = {
 	&"army:archer": ["squad_archer", UnitData.UnitType.ARCHER, "Archers"],
@@ -55,24 +55,24 @@ func layout(geo: Dictionary) -> void:
 func refresh(snapshot: Dictionary) -> void:
 	var army: Dictionary = snapshot.get("army", {})
 	var picked: bool = not army.is_empty() and int((snapshot.get("selection", {}) as Dictionary).get("fighters", 0)) > 0
-	var kinds: int = 0
 	for id: StringName in TYPES:
-		kinds += int(not army.is_empty() and army["types"][TYPES[id][1]]["have"] > 0)
-	_kept = _kept or kinds > 1
+		if cards[id].icon == null and not army.is_empty() and army["types"][TYPES[id][1]]["have"] > 0:
+			cards[id].icon = _picture(TYPES[id][1])
+	_kept = TYPES.keys().filter(func(id: StringName) -> bool: return cards[id].icon != null).size() > 1
+	var hurt: DeckCard = cards[&"army:hurt"]
 	var now: int = Time.get_ticks_msec()
 	if army.get("hurt", 0) > 0:
 		_hurt_until = now + HURT_LINGERS_MSEC
-	var up: bool = not army.is_empty() and (picked or _kept or now < _hurt_until)
+	# Once there it stays as long as soldiers are picked: the hurt come and go every
+	# second in a fight, and a late thumb must not send an order to the edge of the map.
+	var wanted: bool = now < _hurt_until or _up and hurt.visible and picked
+	var up: bool = not army.is_empty() and (_kept or wanted)
 	if up != _up:
 		_show_pad(up)
 	if not _up:
 		return
 	for id: StringName in TYPES:
-		_refresh_type(cards[id], army["types"][TYPES[id][1]], TYPES[id][1], picked or _kept, army.get("eye", &"") == id)
-	var hurt: DeckCard = cards[&"army:hurt"]
-	# Once there it stays as long as soldiers are picked: the hurt come and go every
-	# second in a fight, and a late thumb must not send an order to the edge of the map.
-	var wanted: bool = army["hurt"] > 0 or (hurt.visible and (picked or now < _hurt_until))
+		_refresh_type(cards[id], army["types"][TYPES[id][1]], army.get("eye", &"") == id)
 	if wanted and not hurt.visible:
 		hurt.ignore_presses(APPEAR_GUARD_MSEC)
 	hurt.visible = wanted
@@ -84,8 +84,11 @@ func refresh(snapshot: Dictionary) -> void:
 	hurt.badge = str(army["hurt"]) if army["hurt"] > 0 else ""
 
 
-## "20" when a tap takes all 20, "6/20" when it takes the 6 in view.
+## "20" when a tap takes all 20, "6/20" when it takes the 6 in view, "" when it
+## takes nobody and only says where they are.
 static func share(taken: int, all: int) -> String:
+	if taken == 0:
+		return ""
 	return str(all) if taken == all else "%d/%d" % [taken, all]
 
 
@@ -102,7 +105,7 @@ static func draw_eye(card: DeckCard, on: bool) -> void:
 		card.draw_texture_rect(CommandIcons.get_icon("view"), Rect2(EYE - Vector2.ONE * 7.0, Vector2.ONE * 14.0), false, KingdomTheme.PARCHMENT)
 
 
-## While it fades out its places already belong to the map.
+## While it fades out it takes no touch: LeftPlaces keeps the late ones.
 func _has_point(point: Vector2) -> bool:
 	return _up and super(point)
 
@@ -112,12 +115,10 @@ func get_bounds() -> Array[Rect2]:
 	return super() if _up else none
 
 
-func _refresh_type(card: DeckCard, numbers: Dictionary, type: int, up: bool, sees: bool) -> void:
-	if numbers["have"] > 0 and card.icon == null:
-		card.icon = _picture(type)
+func _refresh_type(card: DeckCard, numbers: Dictionary, sees: bool) -> void:
 	# Dead or gone: the tile stays, so nothing moves under the thumb.
-	card.visible = up and (card.visible or numbers["have"] > 0 or (_kept and card.icon != null))
-	card.badge = "" if numbers["have"] == 0 else share(numbers["picked"] if sees else numbers["would"], numbers["have"])
+	card.visible = _kept and card.icon != null
+	card.badge = share(numbers["picked"] if sees else numbers["would"], numbers["have"])
 	card.look = DeckCard.Look.GREY if numbers["have"] == 0 else (DeckCard.Look.PICKED if numbers["picked"] > 0 else DeckCard.Look.UNPICKED)
 	set_eye(card, sees)
 	# With the eye it leads to them when the finger lifts: a drag from it sends
@@ -141,6 +142,9 @@ func _show_pad(up: bool) -> void:
 		ignore_presses(APPEAR_GUARD_MSEC)
 	else:
 		cancel_presses()
+		for card: DeckCard in cards.values():
+			if card.visible:
+				card._leave_place()
 	if GameManager.reduced_motion:
 		modulate.a = 1.0
 		visible = up

@@ -20,8 +20,6 @@ const PADDING := 10.0
 const ARRIVE_MSEC := 300
 ## A card that goes still catches the tap that was meant for it.
 const LEAVE_MSEC := 300
-## The bell comes and goes in the middle of a raid.
-const BELL_LEAVE_MSEC := 700
 
 const RAID := &"field:raid"
 const BELL := &"field:bell"
@@ -186,6 +184,6 @@ func _show(id: StringName, wanted: bool) -> void:
 		if not _goes.has(id):
 			_goes[id] = now
 			card.inert = true
-		elif now - _goes[id] >= (BELL_LEAVE_MSEC if id == BELL else LEAVE_MSEC):
+		elif now - _goes[id] >= LEAVE_MSEC:
 			_goes.erase(id)
 			card.hide()

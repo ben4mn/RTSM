@@ -16,6 +16,7 @@ const RUNS_HOME := "Your army runs to town. New soldiers meet there."
 const STATE := TrainOffers.State
 
 var sightings := EnemySightings.new()
+var _advice: SoldierAdvice
 var _news := NewCards.new(_ages())
 var _hire: HireOrders
 var _next_look: int = 0
@@ -28,6 +29,7 @@ var _lengths: Dictionary[int, int] = {}
 
 func ready() -> void:
 	_hire = HireOrders.new(main, deck, orders)
+	_advice = SoldierAdvice.new(main, deck)
 	for id: StringName in TYPES:
 		deck.card(id).repeat_gate = is_answered
 	deck.bar_changed.connect(_on_bar_changed)
@@ -71,7 +73,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	data["fresh"] = _shown().filter(_news.is_new)
 	data["hire"] = _hire.describe()
 	data["answer"] = _answer(offers)
-	data["line"] = _line(offers, data["answer"])
+	data["line"] = _line(offers)
 	if data["line"] == "":
 		data["line"] = HireOrders.line(data["hire"], ResourceManager.get_resource(0, "gold"), snapshot["fighters"])
 
@@ -84,6 +86,7 @@ func tick() -> void:
 	if now >= _next_look:
 		_next_look = now + LOOK_MSEC
 		sightings.look(main)
+		_advice.tick(_answer(TrainOffers.survey(main)))
 	if _glow_until > 0 and now >= _glow_until:
 		_glow_until = 0
 		deck.highlight(&"")
@@ -181,7 +184,7 @@ static func _ages() -> Dictionary:
 	var ages: Dictionary = {TrainBar.FREE: Hire.AGE}
 	for id: StringName in TYPES:
 		if TYPES[id] != UnitData.UnitType.VILLAGER:
-			ages[id] = int(BuildingData.get_building_stats(TrainOffers.HOMES[TYPES[id]]).get("age_required", 1))
+			ages[id] = TrainOffers.age_needed(TYPES[id])
 	return ages
 
 
@@ -191,6 +194,8 @@ func _build_orders() -> BuildOrders:
 
 func _refusal(offer: Dictionary) -> String:
 	match offer["state"]:
+		STATE.AGE:
+			return DeckWords.comes(DeckWords.units(offer["type"]), TrainOffers.age_needed(offer["type"]))
 		STATE.NO_TOWN:
 			return "Build a Town Center first"
 		STATE.COMING:
@@ -221,7 +226,7 @@ func _answer(offers: Dictionary[int, Dictionary]) -> Dictionary:
 	return answer
 
 
-func _line(offers: Dictionary[int, Dictionary], answer: Dictionary) -> String:
+func _line(offers: Dictionary[int, Dictionary]) -> String:
 	if not offers.values().any(TrainOffers.can_buy):
 		var next: Dictionary = TrainOffers.nearest(offers)
 		if next.is_empty():
@@ -230,12 +235,6 @@ func _line(offers: Dictionary[int, Dictionary], answer: Dictionary) -> String:
 			return "No room. Your House is on its way." if main._house_under_construction(0) else "No room. Tap Homes for a House."
 		var title: String = DeckWords.building(next["kind"]) if next["state"] == STATE.BUILD else DeckWords.unit(next["type"])
 		return "Next: %s in %s" % [title, DeckWords.amounts(next["missing"])]
-	if not answer.is_empty():
-		var enemies: String = DeckWords.units(answer["against"])
-		var ours: String = DeckWords.units(answer["type"])
-		if answer["count"] == 0:
-			return "Their %s hurt you. %s beat them." % [enemies, ours]
-		return "They have %d %s. %s beat them." % [answer["count"], enemies if answer["count"] > 1 else DeckWords.unit(answer["against"]), ours]
 	if offers[UnitData.UnitType.INFANTRY]["state"] == STATE.BUILD and offers[UnitData.UnitType.INFANTRY]["missing"].is_empty():
 		return "Tap Barracks to build one near home"
 	return ""
@@ -268,6 +267,10 @@ func _meet_word() -> String:
 
 func _handle_meet(args: Dictionary) -> void:
 	var meet: RallyMode = main.rally_mode
+	if _meet_word() == "":
+		if args["kind"] != &"drag_move":
+			deck.say("Meet comes with your first Barracks")
+		return
 	match args["kind"]:
 		&"tap":
 			if meet.mode != RallyMode.Mode.TOWN:

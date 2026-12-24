@@ -25,6 +25,10 @@ const OFFER_SHARE := 0.4
 const BAR_LEFT := 130.0
 const BAR_RIGHT := 132.0
 const BAR_COLUMNS := 7
+## The Upgrades bar: two rows where a card of the least width still fits, as on
+## every phone we count on, else three.
+const WIDE_COLUMNS := 8
+const LOW_COLUMNS := 6
 const SLOT_MIN := 48.0
 const SLOT_MAX := 66.0
 const CARD_HEIGHT := 58.0
@@ -98,7 +102,7 @@ static func solve(safe: Rect2) -> Dictionary:
 	# One unit of rounding still counts as room: the bar keeps 9 of its 10 units to the pad.
 	var columns: int = clampi(floori((bar_width + 1.0 + GAP) / (SLOT_MIN + GAP)), 1, BAR_COLUMNS)
 	geo["columns"] = columns
-	geo["slot"] = clampf(floorf((bar_width - GAP * float(columns - 1)) / float(columns)), SLOT_MIN, SLOT_MAX)
+	geo["slot"] = _slot_width(bar_width, columns)
 	geo["bar"] = Rect2(bar_left, bottom - CARD_HEIGHT, bar_width, CARD_HEIGHT)
 	geo["line"] = Rect2(bar_left, bottom - LINE_HEIGHT, bar_width, LINE_HEIGHT)
 	return geo
@@ -108,9 +112,10 @@ static func solve(safe: Rect2) -> Dictionary:
 ## `counts` is the number of slots in each row, top row first; when one is
 ## longer than the phone allows, all cards run on from row to row. Returns {"area": Rect2 (swallows
 ## touches, down to the edge), "cards": Rect2, "slots":
-## Array[Rect2] in reading order, "line": Rect2}.
-static func bar(geo: Dictionary, counts: Array[int]) -> Dictionary:
-	var columns: int = geo["columns"]
+## Array[Rect2] in reading order, "line": Rect2}. `most`: cards in one row, for
+## a bar that has more of them than the others.
+static func bar(geo: Dictionary, counts: Array[int], most: int = 0) -> Dictionary:
+	var columns: int = most if most > 0 else geo["columns"]
 	var rows: Array[int] = counts.duplicate()
 	if not rows.is_empty() and rows.max() > columns:
 		var left_over: int = 0
@@ -124,7 +129,7 @@ static func bar(geo: Dictionary, counts: Array[int]) -> Dictionary:
 	var region: Rect2 = geo["bar"]
 	if rows.is_empty():
 		return {"area": Rect2(), "cards": Rect2(), "slots": slots, "line": geo["line"]}
-	var size := Vector2(geo["slot"], CARD_HEIGHT if rows.size() < 3 else CARD_HEIGHT_LOW)
+	var size := Vector2(_slot_width(region.size.x, columns), CARD_HEIGHT if rows.size() < 3 else CARD_HEIGHT_LOW)
 	var widest: int = rows.max()
 	var width: float = size.x * float(widest) + GAP * float(widest - 1)
 	# From the left edge when the row fills the region, so rounding never pushes
@@ -138,6 +143,15 @@ static func bar(geo: Dictionary, counts: Array[int]) -> Dictionary:
 	var area := Rect2(left - GAP, top - GAP, width + GAP * 2.0, (geo["safe"] as Rect2).end.y - top + GAP)
 	return {"area": area, "cards": cards, "slots": slots,
 		"line": Rect2(left, top - LINE_GAP - LINE_HEIGHT, width, LINE_HEIGHT)}
+
+
+## How many columns the twelve upgrades and the next age stand in.
+static func upgrade_columns(geo: Dictionary) -> int:
+	return WIDE_COLUMNS if (geo["bar"] as Rect2).size.x + 1.0 >= SLOT_MIN * WIDE_COLUMNS + GAP * (WIDE_COLUMNS - 1) else LOW_COLUMNS
+
+
+static func _slot_width(room: float, columns: int) -> float:
+	return clampf(floorf((room - GAP * float(columns - 1)) / float(columns)), SLOT_MIN, SLOT_MAX)
 
 
 ## Two columns, three rows. A place without a name stays free ground.

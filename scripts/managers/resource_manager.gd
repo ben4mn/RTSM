@@ -104,7 +104,7 @@ func timber_blocker(player_id: int) -> String:
 	if not GameManager.players.has(player_id) or GameManager.players[player_id].is_defeated:
 		return "Trade unavailable"
 	if GameManager.get_player_age(player_id) < 2:
-		return "Need Feudal Age"
+		return "Need Age II"
 	var gold := get_resource(player_id, "gold")
 	if gold < TIMBER_GOLD_COST:
 		return "Need %d more gold" % (TIMBER_GOLD_COST - gold)

@@ -137,11 +137,10 @@ func _test_ai() -> void:
 	_check(ResourceManager.get_all_resources(1) == before, "no trade without housing")
 	GameManager.release_population_reservation(reservation)
 	barracks.research_id = "man_at_arms"
+	# Research and recruits go side by side.
 	ai._check_military_production()
-	_check(ResourceManager.get_all_resources(1) == before, "no trade for busy Barracks")
 	barracks.research_id = ""
-	ai._check_military_production()
-	_check(queue.queue == [UnitData.UnitType.INFANTRY], "stranded idle Barracks recruits the planned Warrior")
+	_check(queue.queue == [UnitData.UnitType.INFANTRY], "stranded Barracks recruits the planned Warrior")
 	_check(ResourceManager.get_all_resources(1) == {"food": 0, "wood": LOT - int(warrior.wood), "gold": reserve}, "same paid trade then ordinary recruit cost")
 	queue.cancel_all()
 	_check(ResourceManager.get_all_resources(1) == {"food": int(warrior.food), "wood": LOT, "gold": reserve}, "cancel returns ordinary cost only")

@@ -97,7 +97,7 @@ func _handle_stock(kind: String, args: Dictionary) -> void:
 	match args["kind"]:
 		&"tap":
 			if _ending.has(kind):
-				_tell_what_to_do(kind)
+				deck.say(_dry[kind], WARN_SECONDS)
 			else:
 				_send(kind)
 		&"repeat":
@@ -123,19 +123,9 @@ func _send(job: String, quiet: bool = false, only_idle: bool = false) -> void:
 	if quiet:
 		return
 	if result["why"] == "nothing" and job == "food":
-		(orders.handlers[&"upgrades"] as UpgradeOrders).show_in_build([BuildingData.BuildingType.FARM], "No food left nearby. Tap Farm to build one.")
+		deck.say("No food left nearby. Tap Build, then Farm.", WARN_SECONDS)
 	else:
 		deck.say(_why_not(result["why"], job))
-
-
-## The sentence once more, with the card it names in front of the thumb.
-func _tell_what_to_do(kind: String) -> void:
-	var line: String = _dry[kind]
-	for type: int in [BuildingData.BuildingType.FARM, BuildingData.BuildingType.RESOURCE_CAMP]:
-		if line.ends_with("then %s." % DeckWords.building(type)):
-			(orders.handlers[&"upgrades"] as UpgradeOrders).show_in_build([type], line)
-			return
-	deck.say(line, WARN_SECONDS)
 
 
 func _why_not(why: String, job: String) -> String:

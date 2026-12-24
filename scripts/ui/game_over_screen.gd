@@ -374,13 +374,9 @@ func _show_details(open: bool) -> void:
 
 
 func _age_line(age: int, feudal_seconds: float, castle_seconds: float) -> String:
-	# The age reached comes first: a Castle kingdom whose Castle time is unknown
-	# (e.g. a resumed save) still reads "Castle Age", never its Feudal time.
-	if age >= 3:
-		return "Castle Age at %s" % _format_timing(castle_seconds) if castle_seconds >= 0.0 else "Castle Age"
-	if age >= 2 and feudal_seconds >= 0.0:
-		return "Feudal Age at %s" % _format_timing(feudal_seconds)
-	return ["", "Dark Age", "Feudal Age", "Castle Age"][clampi(age, 1, 3)]
+	# With the time of the age reached; a resumed save may not know it.
+	var reached: float = castle_seconds if age >= 3 else (feudal_seconds if age == 2 else -1.0)
+	return DeckWords.AGES[clampi(age, 1, 3)] + (" at %s" % _format_timing(reached) if reached >= 0.0 else "")
 
 
 func _format_timing(seconds_value: float) -> String:
