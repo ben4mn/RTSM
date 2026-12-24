@@ -110,15 +110,15 @@ func _check_first_picture(main: Node, label: String) -> void:
 			_expect(not buttons.any(func(button: Rect2) -> bool: return button.intersects(seen)), label + ": a button hides a first soldier")
 
 
-## The guided first match does not ask for what stands already.
+## Everything the guided first match asks for can be done at once.
 func _check_guide(main: Node) -> void:
 	main.deck_orders.refresh()
 	var guide: GuidedStart = main.deck_orders.handlers[&"start"]
 	guide._villagers_goal = guide._villagers() + GuidedStart.NEW_VILLAGERS
-	for stage: int in [GuidedStart.Stage.BUILD_HOUSE, GuidedStart.Stage.SEND_TO_WOOD, GuidedStart.Stage.BUILD_BARRACKS, GuidedStart.Stage.TRAIN_WARRIORS]:
-		_expect(guide._is_done(stage), "the guide skips step %d" % stage)
-	for stage: int in [GuidedStart.Stage.GATHER_FOOD, GuidedStart.Stage.TAKE_SHRINE]:
+	for stage: int in [GuidedStart.Stage.PICK_ARMY, GuidedStart.Stage.TAKE_SHRINE, GuidedStart.Stage.VILLAGERS, GuidedStart.Stage.WARRIORS]:
 		_expect(not guide._is_done(stage), "the guide still asks for step %d" % stage)
+	_expect(guide._offer(UnitData.UnitType.INFANTRY)["state"] == TrainOffers.State.READY, "Warriors can be trained at once")
+	_expect(not GuidedStart.is_house_due(main.deck_orders.build_snapshot()), "the first thing one needs is a House")
 
 
 func _check_first_walk(level: int, rival: int) -> void:
@@ -130,17 +130,20 @@ func _check_first_walk(level: int, rival: int) -> void:
 	for unit: UnitBase in main._player_units[0]:
 		if unit is Villager:
 			unit.damage_received.connect(func(_who: UnitBase, _loss: float) -> void: hit[0] = minf(hit[0], GameManager.game_time))
+	var near: Node2D = Opening.nearest_shrine(main.game_map)
+	var other: Node2D = main.game_map.shrines.filter(func(shrine: Node2D) -> bool: return shrine != near)[0]
+	var at := func(shrine: Node2D) -> int:
+		return ai._get_fighting_units().filter(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(shrine.global_position) < 160.0).size()
+	# Once it is taken they go on, so the most who stood there count.
+	var most: Dictionary[Node2D, int] = {near: 0, other: 0}
 	while GameManager.game_time < 50.0:
 		await get_tree().process_frame
-	var near: Node2D = Opening.nearest_shrine(main.game_map)
-	var men: Array = ai._get_fighting_units()
-	var at := func(shrine: Node2D) -> int:
-		return men.filter(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(shrine.global_position) < 160.0).size()
-	var other: Node2D = main.game_map.shrines.filter(func(shrine: Node2D) -> bool: return shrine != near)[0]
+		for shrine: Node2D in most:
+			most[shrine] = maxi(most[shrine], at.call(shrine))
 	if level == 0:
-		_expect(at.call(near) + at.call(other) == 0, label + ": Easy keeps its men at home")
+		_expect(most[near] + most[other] == 0, label + ": Easy keeps its men at home")
 	else:
-		_expect(at.call(near if rival == 1 else other) >= 2, label + ": its men stand at their shrine after 50 seconds")
+		_expect(most[near if rival == 1 else other] >= 2, label + ": its men go to their shrine in the first 50 seconds")
 	while GameManager.game_time < 89.0:
 		await get_tree().process_frame
 	_expect(hit[0] == INF or level == 2, label + ": nobody hits a villager before 1:30, first at %s" % hit[0])

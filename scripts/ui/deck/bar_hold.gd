@@ -11,6 +11,8 @@ const AFTER_MSEC := 3000
 const CLOSES_BEFORE_HINT := 3
 const HINTED: Dictionary[StringName, String] = {&"train": "Train", &"build": "Build"}
 const HINT_SECONDS := 5.0
+## So long after the last purchase: a quick next tap must not reach the map.
+const DONE_MSEC := 1500
 const NO_PURCHASE: Array[StringName] = [&"train:meet"]
 
 var _deck: ControlDeck
@@ -23,6 +25,8 @@ var _used: bool = false
 var _leaving: StringName = &""
 ## The card under the holding finger.
 var _under: DeckCard
+## An open bar that goes by itself once nobody buys there any more.
+var _done_with: StringName = &""
 var _bought_at: int = -AFTER_MSEC
 var _closed: int = 0
 
@@ -72,7 +76,17 @@ func note_closed(bar: StringName) -> void:
 		_deck.say("Hold %s: it closes when you let go." % HINTED[bar], HINT_SECONDS)
 
 
+func close_after_use(bar: StringName) -> void:
+	if _deck.bar_name == bar and _bar == &"":
+		_done_with = bar
+
+
 func tick() -> void:
+	if _done_with != &"" and (_deck.bar_name != _done_with or _bar != &""):
+		_done_with = &""
+	elif _done_with != &"" and Time.get_ticks_msec() - _bought_at >= DONE_MSEC and not (_deck.panel(_done_with) as DeckBar).is_in_use():
+		_deck.close_bar(true)
+		_done_with = &""
 	if _leaving == &"":
 		return
 	if _deck.bar_name != _leaving:

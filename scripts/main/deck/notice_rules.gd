@@ -59,6 +59,8 @@ const TABLE: Array[Array] = [
 	["Rival took a shrine", To.LANE, "They took a shrine", OTHER, "gold"],
 	["A boar killed", To.LANE, "A boar killed a villager", OTHER, "food"],
 	["A rival scout stole", To.LANE, "They stole your sheep", OTHER, "food"],
+	["Sheep stolen", To.LANE, "You stole a sheep", OTHER, "food"],
+	["Sheep found", To.LANE, "", OTHER, "food"],
 	["Boar is dangerous", To.LANE, "Boar attack", OTHER, "food"],
 	# The bell card says it.
 	["* back to work", To.LINE, "They go back to work"],
@@ -76,7 +78,7 @@ const TABLE: Array[Array] = [
 ]
 
 ## Their second sentence stands small under the first.
-const TWO_LINES: Array[String] = ["You lost ", "Your Scout fell", "Rival: ", "Sacred Site opens", "* fell. ", "You beat "]
+const TWO_LINES: Array[String] = ["You lost ", "Your Scout fell", "Rival: ", "Sacred Site opens", "* fell. ", "You beat ", "Sheep found"]
 ## A tap on these looks at the place; on the Scout it trains the next one.
 const PLACES: Array[String] = ["You lost ", "Your Scout fell", "* fell. ", "You beat ", "* kills", "Shrine full: ", "Shrine: +", "Rival took a shrine", "* on the Sacred Site"]
 
