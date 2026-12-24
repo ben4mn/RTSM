@@ -903,6 +903,11 @@ func _on_reached_destination() -> void:
 		move_target = _patrol_point_b if _patrol_to_b else _patrol_point_a
 		set_state(State.MOVING)
 		return
+	if queued_orders.is_empty():
+		var room: Vector2 = UnitBattleSense.room_beside(self)
+		if room.is_finite():
+			move_target = room
+			return
 	attack_move = false
 	set_state(State.IDLE)
 	if _told_to_run and UnitBattleSense.keeps_post(self):

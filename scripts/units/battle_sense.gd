@@ -32,6 +32,13 @@ const SECTION: String = "told_to_run"
 ## Soldiers sent together keep their places beside each other up to this far.
 const GROUP_SPREAD: float = 60.0
 
+## Friends who stand closer together than this (px) look like one man.
+const STACKED: float = 18.0
+## Who steps aside looks this many tiles around, for a place this far (px) from
+## everybody.
+const ROOM_TILES: int = 3
+const ROOM: float = 28.0
+
 ## Seats of this match a second computer player drives (tools only): its
 ## soldiers follow the computer's rules, whichever seat they have.
 static var computer_seats: Array[int] = []
@@ -71,6 +78,39 @@ static func settle(unit: UnitBase) -> void:
 		unit._ran_here = true
 	if not unit._post.is_finite():
 		unit._post = unit.global_position
+
+
+## Who arrives where a friend already stands goes to the nearest free place
+## beside him, so that everybody can be seen and counted. INF: he can stay.
+static func room_beside(unit: UnitBase) -> Vector2:
+	if unit.unit_type == UnitData.UnitType.VILLAGER or not unit._navigation_map_typed or unit._post.is_finite() or unit._garrison_target != null:
+		return Vector2.INF
+	var taken := PackedVector2Array()
+	var stacked: bool = false
+	for near: Node in unit.get_nearby_units((ROOM_TILES + 1) * MapData.TILE_WIDTH):
+		var friend := near as UnitBase
+		if friend == null or friend == unit or friend.player_owner != unit.player_owner or friend.current_state in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]:
+			continue
+		var walks: bool = friend.current_state == UnitBase.State.MOVING
+		taken.append(friend.move_target if walks else friend.global_position)
+		stacked = stacked or not walks and friend.global_position.distance_to(unit.global_position) < STACKED
+	if not stacked:
+		return Vector2.INF
+	var map: Node2D = unit._get_navigation_map()
+	var here: Vector2i = map.world_to_tile(unit.global_position)
+	var best: Vector2 = Vector2.INF
+	var best_way: int = (ROOM_TILES + 1) * (ROOM_TILES + 1) * 2
+	for y: int in range(-ROOM_TILES, ROOM_TILES + 1):
+		for x: int in range(-ROOM_TILES, ROOM_TILES + 1):
+			var way: int = x * x + y * y
+			if way == 0 or way >= best_way or not map.is_tile_walkable(here + Vector2i(x, y)):
+				continue
+			var place: Vector2 = map.tile_to_world(here + Vector2i(x, y))
+			if Array(taken).any(func(other: Vector2) -> bool: return other.distance_to(place) < ROOM) or not unit._is_navigation_segment_clear(unit.global_position, place, map):
+				continue
+			best = place
+			best_way = way
+	return best
 
 
 ## False when `enemy` is too far from the place `unit` guards. Who ran there also

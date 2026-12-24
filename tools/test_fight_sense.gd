@@ -45,14 +45,14 @@ func _run() -> void:
 	for check: Callable in [
 		_test_next_enemy_same_think, _test_next_enemy_order, _test_target_goes_inside, _test_queued_order_comes_first,
 		_test_no_arrows_for_the_dying, _test_crowded_target, _test_order_survives_opportunity,
-		_test_go_on_to_a_lost_enemy, _test_runner_is_let_go, _test_riding_through_is_no_retreat, _test_won_fight_then_walk, _test_group_keeps_good_matches, _test_charge_needs_a_way, _test_charge_during_a_swing, _test_warriors_stop_a_charge, _test_gallop_past_warriors, _test_target_dies_in_mid_gallop, _test_friends_help, _test_town_is_defended, _test_town_comes_down, _test_who_does_not_help, _test_run_is_saved, _test_surround,
+		_test_go_on_to_a_lost_enemy, _test_runner_is_let_go, _test_riding_through_is_no_retreat, _test_won_fight_then_walk, _test_group_keeps_good_matches, _test_charge_needs_a_way, _test_charge_during_a_swing, _test_warriors_stop_a_charge, _test_gallop_past_warriors, _test_target_dies_in_mid_gallop, _test_friends_help, _test_town_is_defended, _test_town_comes_down, _test_who_does_not_help, _test_run_is_saved, _test_surround, _test_room_for_everybody,
 	]:
 		check.call()
 		_clear()
 	for failure: String in _failures:
 		push_error("[FAIL] fight_sense: " + failure)
 	if _failures.is_empty():
-		print("[PASS] fight_sense: next enemy, no wasted shots, crowded targets, helping friends, surrounding walls")
+		print("[PASS] fight_sense: next enemy, no wasted shots, crowded targets, helping friends, surrounding walls, room for everybody")
 	get_tree().quit(0 if _failures.is_empty() else 1)
 
 
@@ -482,7 +482,7 @@ func _test_who_does_not_help() -> void:
 	runner.command_move(_center + Vector2(0, 10))
 	UnitBattleSense.run(runner)
 	runner.global_position = _center + Vector2(0, 10)
-	for tick: int in 12:
+	for tick: int in 40:  # He steps aside: the guard stands there already.
 		runner._process(STEP)
 	_expect(runner.current_state == UnitBase.State.IDLE, "a soldier who ran does not go back into his friend's fight")
 	runner.command_stop()
@@ -550,6 +550,31 @@ func _test_surround() -> void:
 	_expect(sides.size() >= 4, "they stand on every side of it (%s)" % [sides.keys()])
 	band[0].command_move(_center + Vector2(-300, 0))
 	_expect(not StandingPlaces._claims.has(band[0].get_instance_id()), "a new order gives the place back")
+
+
+## Five sent to one point stand beside each other, near it, and stay there; one
+## who arrives alone stands on it.
+func _test_room_for_everybody() -> void:
+	for owner: int in 2:
+		var squad: Array = []
+		for index: int in 5:
+			squad.append(_unit(W, owner, Vector2(-200.0 - 12.0 * index, 0.0)))
+			squad[index].command_attack_move(_center)
+		for _step_index: int in 260:
+			_step(squad)
+		var nearest: float = INF
+		for a: int in squad.size():
+			_expect(squad[a].current_state == UnitBase.State.IDLE, "who found his place stands still")
+			_expect(squad[a].global_position.distance_to(_center) <= 100.0, "everybody stands near the place he was sent to")
+			for b: int in range(a + 1, squad.size()):
+				nearest = minf(nearest, squad[a].global_position.distance_to(squad[b].global_position))
+		_expect(nearest >= 24.0, "nobody of side %d hides another (nearest two: %.1f)" % [owner, nearest])
+		_clear()
+	var lone: UnitBase = _unit(W, 1, Vector2(-120.0, 0.0))
+	lone.command_attack_move(_center)
+	for _step_index: int in 120:
+		_step([lone])
+	_expect(lone.global_position.distance_to(_center) <= 5.0, "one man alone stands where he was sent")
 
 
 func _unit(type: int, owner: int, at: Vector2) -> UnitBase:
