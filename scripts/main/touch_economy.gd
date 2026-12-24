@@ -324,8 +324,7 @@ func is_waiting_for_work(worker: Variant) -> bool:
 		return false
 	if NetworkSession.is_client():
 		return true
-	var shelter: Variant = worker._garrison_target
-	return is_instance_valid(shelter) and not shelter.bell_active
+	return is_instance_valid(worker._garrison_target) and not Garrison.is_kept(worker)
 
 
 ## Authority: every hidden villager of `owner` comes out and works. Returns how

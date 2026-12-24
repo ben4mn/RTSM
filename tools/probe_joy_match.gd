@@ -24,6 +24,8 @@ var float_peak: Array[int] = [0, 0]
 var float_samples: int = 0
 ## Every paid upgrade, with the soldiers alive at that moment.
 var research: Array[Dictionary] = []
+## Raid squads sent out, per player.
+var raids: Array[int] = [0, 0]
 ## [second, player, shrine] of each payment, [second, player, to the Sacred Site] of each last charge.
 var shrine_wood: Array = []
 var charges: Array = []
@@ -94,6 +96,8 @@ func _run() -> void:
 	if not passive:
 		bot.start_ai(spawn, game_map.tile_to_world(spawn))
 	GameManager.research_started.connect(_note_research)
+	for controller: AIController in [bot, match_scene.ai_controller]:
+		controller.ai_attack_launched.connect(func(units: Array, _target: Vector2) -> void: raids[controller.player_id] += int(units == controller._raid_units))
 	var started_usec: int = Time.get_ticks_usec()
 	var flag_at: float = -1.0
 	var next_sample: float = SAMPLE_SECONDS
@@ -121,6 +125,8 @@ func _run() -> void:
 			"final_units": player.units, "final_buildings": player.buildings, "units_lost": player.units_lost, "units_killed": player.units_killed,
 			"buildings_lost": player.buildings_lost, "resources_gathered": player.resources_gathered,
 			"average_float": average, "peak_float": float_peak[player_id], "totals": player.totals,
+			"plan": Plans.of(player_id).get("name", ""), "loot": match_scene.raid_loot.earned[player_id], "raids": raids[player_id],
+			"hired": match_scene.hire.hired[player_id], "army_trained": match_scene._stats[player_id]["army_trained"],
 			"abilities": (UnitAbilities.telemetry.get(player_id, {}) as Dictionary).duplicate()})
 	var sacred_events: Array = hooks.events.filter(func(event: Dictionary) -> bool: return str(event.type).begins_with("sacred_"))
 	var report: Dictionary = {
@@ -174,7 +180,8 @@ func _sample() -> Dictionary:
 		army.erase("villager")
 		sample.players.append({"villagers": player.villagers, "idle_villagers": player.idle_villagers, "military": army, "age": player.age,
 			"pop": player.pop, "pop_cap": player.pop_cap, "resources": player.resources, "gathered": (player.totals.gathered as Dictionary).duplicate(),
-			"buildings": player.buildings, "work": _work(sample.players.size())})
+			"buildings": player.buildings, "army_trained": match_scene._stats[sample.players.size()]["army_trained"], "hired": match_scene.hire.hired[sample.players.size()],
+			"work": _work(sample.players.size())})
 	return sample
 
 

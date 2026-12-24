@@ -192,24 +192,37 @@ static func rally_indicator(tree: SceneTree, pos: Vector2) -> void:
 	_order_indicator(tree, pos, "rally")
 
 
-static func resource_float(tree: SceneTree, pos: Vector2, text: String, color: Color) -> void:
+## `mark` stands small behind the text. With `stay` it is outlined, to be read
+## over a fight, and starts to fade that many seconds later.
+static func resource_float(tree: SceneTree, pos: Vector2, text: String, color: Color, size: int = 14, mark: String = "", stay: float = 0.0) -> Label:
 	var lbl := Label.new()
 	lbl.text = text
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	lbl.add_theme_font_size_override("font_size", 14)
+	lbl.add_theme_font_size_override("font_size", size)
 	lbl.add_theme_color_override("font_color", color)
 	lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	lbl.add_theme_constant_override("shadow_offset_x", 1)
 	lbl.add_theme_constant_override("shadow_offset_y", 1)
-	lbl.global_position = pos - Vector2(30, 10)
+	if stay > 0.0:
+		lbl.add_theme_color_override("font_outline_color", KingdomTheme.INK)
+		lbl.add_theme_constant_override("outline_size", 5)
 	lbl.z_index = 100
 	tree.current_scene.add_child(lbl)
+	lbl.global_position = pos - Vector2(lbl.get_minimum_size().x * 0.5, 10)
+	if mark != "":
+		var small := lbl.duplicate() as Label
+		small.text = mark
+		small.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		small.add_theme_font_size_override("font_size", roundi(size * 0.65))
+		lbl.add_child(small)
+		small.position = Vector2(lbl.get_minimum_size().x + 3.0, size * 0.35)
 	var tween := tree.create_tween()
 	tween.set_parallel(true)
 	if not GameManager.reduced_motion:
-		tween.tween_property(lbl, "global_position:y", pos.y - 40.0, 1.0)
-	tween.tween_property(lbl, "modulate:a", 0.0, 1.0)
+		tween.tween_property(lbl, "global_position:y", pos.y - 40.0, 1.0 + stay)
+	tween.tween_property(lbl, "modulate:a", 0.0, 1.0).set_delay(stay)
 	tween.chain().tween_callback(lbl.queue_free)
+	return lbl
 
 
 static func building_smoke(tree: SceneTree, pos: Vector2) -> void:

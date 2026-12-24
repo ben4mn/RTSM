@@ -224,7 +224,7 @@ func _test_homes() -> void:
 	ResourceManager._player_resources[0]["wood"] = 0
 	tap(&"town:homes")
 	expect(_count(BuildingData.BuildingType.HOUSE) == houses and card(&"town:wood").short and not card(&"town:food").short, "too little wood: the wood turns red")
-	expect(deck.line_shown().contains("wood is in"), "and the line says how much, says %s" % deck.line_shown())
+	expect(deck.line_shown().ends_with("more wood"), "and the line says how much, says %s" % deck.line_shown())
 	var jobs: Dictionary = _jobs()
 	await wait(1.3)
 	expect(not card(&"town:wood").short, "for a second only")
@@ -286,9 +286,9 @@ func _test_age_and_upgrades() -> void:
 	expect(deck.bar_name == &"upgrades" and not card(&"upgrades:wheelbarrow").visible and not card(&"upgrades:forging").visible, "what a later age brings is not shown")
 	expect(card(&"upgrades:age").note.ends_with("upgrades"), "the next age counts it: %s" % card(&"upgrades:age").note)
 	await wait(0.25)
-	tap(&"upgrades:age")
+	tap(&"upgrades:age:raiders")
 	expect(not GameManager.get_age_up_state(0).is_empty() and ResourceManager.get_resource(0, "food") == 900 - price, "the second tap starts the second age")
-	tap(&"upgrades:age")
+	tap(&"upgrades:age:raiders")
 	expect(not GameManager.get_age_up_state(0).is_empty(), "one more tap does not call it off")
 	expect(deck.undo.newest_label() == "Age II", "Undo names the age")
 	deck.undo.pop()
@@ -313,7 +313,7 @@ func _test_age_and_upgrades() -> void:
 	ResourceManager._player_resources[0] = {"food": 20, "wood": 900, "gold": 900}
 	main.deck_orders.refresh()
 	tap(&"upgrades:wheelbarrow")
-	expect(card(&"town:food").short and deck.line_shown() == "Carry +35% as soon as 155 food is in", "too dear: %s" % deck.line_shown())
+	expect(card(&"town:food").short and deck.line_shown() == "Carry +35%: 155 more food", "too dear: %s" % deck.line_shown())
 	deck.close_bar()
 	deck.undo.clear()
 

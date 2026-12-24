@@ -10,8 +10,6 @@ const CANCEL := &"building:cancel"
 const DEMOLISH := &"building:demolish"
 ## A double tap on "Cancel last" must not run on into the upgrade.
 const TURN_GUARD_MSEC := 600
-const LEVY_REASONS: Dictionary[String, String] = {"Busy": "The Barracks is busy", "Need housing": "Build a House first",
-	"Barracks inactive": "The Barracks is not ready"}
 
 var _picked: BuildingBase
 var _news := NewCards.new(_ages())
@@ -106,7 +104,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	elif _picked.is_researching() and not TechData.is_age_research(_picked.research_id):
 		data["cancel"] = {"what": "upgrade"}
 	data["demolish"] = _picked.state == BuildingBase.State.ACTIVE and _picked.building_type != BuildingData.BuildingType.TOWN_CENTER
-	if _picked.bell_active:
+	if Garrison.is_town_ringing([_picked]):
 		data["line"] = "Villagers hide. Tap Bell to send them back to work."
 	elif _picked.is_researching() and not TechData.is_age_research(_picked.research_id):
 		data["line"] = "%s under way" % UpgradeText.title(_picked.research_id)
@@ -199,22 +197,10 @@ func _carry_out(action: Dictionary, research: String) -> void:
 			deck.say(DeckWords.NOT_SENT)
 		return
 	main._on_building_action_requested(building, action["id"])
-	if action["id"] == EmergencyLevy.ACTION and not NetworkSession.is_client():
-		_train().offer_undo(building, "Levy")
 
 
 func _refusal(action: Dictionary) -> String:
-	match str(action["block"]):
-		"busy":
-			return "One upgrade at a time"
-	if action["id"] == EmergencyLevy.ACTION:
-		var reason: String = action["block"]
-		if reason.ends_with("troops"):
-			return "Levy is for when you have fewer than %d soldiers" % EmergencyLevy.FIGHTER_LIMIT
-		if reason.ends_with("only"):
-			return "Levy is for when you have less than %d wood" % EmergencyLevy.wood_limit(0)
-		return LEVY_REASONS.get(reason, reason)
-	return "Not possible now"
+	return "One upgrade at a time" if action["block"] == "busy" else "Not possible now"
 
 
 ## What was paid for units and upgrades inside comes back in full first.

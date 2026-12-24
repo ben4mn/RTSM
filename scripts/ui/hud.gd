@@ -232,8 +232,21 @@ func _toggle_pause_overlay(shown: bool) -> void:
 		return
 	if not NetworkSession.is_client():
 		(_pause_overlay.get_node("PauseMenu/PauseHelpLabel") as Label).text = GameManager.get_formatted_time() + ("" if DisplayServer.is_touchscreen_available() else " · Esc or P to resume")
+	var plans := _pause_overlay.get_node("PauseMenu/PausePlans") as Label
+	plans.text = plans_line(get_parent().named_rival() if get_parent().has_method("named_rival") else "")
+	plans.visible = not plans.text.is_empty()
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	_layout_pause_menu(viewport_size, _get_safe_area_rect(viewport_size))
+
+
+## "You: Raiders · Mason: Settlers", as far as it is known.
+static func plans_line(rival: String) -> String:
+	var parts := PackedStringArray()
+	for player_id: int in 2:
+		var plan: Dictionary = Plans.of(player_id)
+		if not plan.is_empty():
+			parts.append("%s: %s" % ["You" if player_id == 0 else (rival if rival != "" else "Rival"), plan["name"]])
+	return " · ".join(parts)
 
 
 func _create_pause_overlay() -> void:
@@ -253,7 +266,6 @@ func _create_pause_overlay() -> void:
 	vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	vbox.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	vbox.custom_minimum_size = Vector2(PAUSE_MENU_WIDTH, 0)
-	vbox.add_theme_constant_override("separation", 6)
 	vbox.process_mode = Node.PROCESS_MODE_ALWAYS
 
 	var title := Label.new()
@@ -274,6 +286,12 @@ func _create_pause_overlay() -> void:
 	pause_help.add_theme_font_size_override("font_size", 12)
 	pause_help.add_theme_color_override("font_color", KingdomTheme.AMBER)
 	vbox.add_child(pause_help)
+	var plans := Label.new()
+	plans.name = "PausePlans"
+	plans.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	plans.add_theme_font_size_override("font_size", 12)
+	plans.add_theme_color_override("font_color", KingdomTheme.MUTED)
+	vbox.add_child(plans)
 
 	var resume_btn := Button.new()
 	resume_btn.name = "ResumeButton"
@@ -495,7 +513,12 @@ func _layout_pause_menu(viewport_size: Vector2, safe_area: Rect2) -> void:
 	# The browser's Updates / Full screen buttons are hidden while paused in a
 	# match, so the card always centres in the safe area.
 	var available_size := Vector2(maxf(200.0, safe_bounds.size.x - 16.0), maxf(200.0, safe_bounds.size.y - 16.0))
+	pause_menu.add_theme_constant_override("separation", 6)
 	var desired_size: Vector2 = pause_menu.get_combined_minimum_size()
+	# The frame stands 14 outside of the menu on both sides.
+	if desired_size.y + 40.0 > safe_bounds.size.y:
+		pause_menu.add_theme_constant_override("separation", 3)
+		desired_size = pause_menu.get_combined_minimum_size()
 	desired_size.x = minf(maxf(250.0, desired_size.x), available_size.x)
 	desired_size.y = minf(desired_size.y, available_size.y)
 	pause_menu.size = desired_size
@@ -507,7 +530,7 @@ func _layout_pause_menu(viewport_size: Vector2, safe_area: Rect2) -> void:
 	var show_art: bool = available_size.x >= desired_size.x + art_width + 72.0
 	var card_width: float = desired_size.x + (art_width + 24.0 if show_art else 0.0)
 	var card_left: float = safe_bounds.position.x + (safe_bounds.size.x - card_width) * 0.5
-	pause_menu.position = Vector2(card_left + (art_width + 24.0 if show_art else 0.0), safe_bounds.position.y + (safe_bounds.size.y - desired_size.y) * 0.5)
+	pause_menu.position = Vector2(card_left + (art_width + 24.0 if show_art else 0.0), maxf(safe_bounds.position.y + (safe_bounds.size.y - desired_size.y) * 0.5, minf(18.0, (viewport_size.y - desired_size.y) * 0.5)))
 	if art:
 		art.visible = show_art
 		var art_height: float = minf(desired_size.y - 52.0, art_width * 0.92)

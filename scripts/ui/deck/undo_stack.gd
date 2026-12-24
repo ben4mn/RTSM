@@ -18,7 +18,8 @@ func push(label: String, seconds: float, callback: Callable, key: StringName = &
 		_drop(key)
 	_entries.push_back({"label": label, "left": seconds, "callback": callback, "key": key, "still_possible": still_possible})
 	if _entries.size() > LIMIT:
-		_entries.pop_front()
+		# One without an end, a tap that waits, does not make room for the others.
+		_entries.remove_at(maxi(0, _entries.find_custom(func(entry: Dictionary) -> bool: return is_finite(entry["left"]))))
 	changed.emit()
 
 

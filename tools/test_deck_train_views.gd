@@ -76,7 +76,7 @@ func _test_buildings(size: Vector2) -> void:
 	_show({"cancel": {"what": "site"}, "specials": [_action(FoundationRescue.ACTION, {})]})
 	_check_cards(size, "Site")
 	_expect(_deck.card(&"building:cancel").hold == DeckCard.Hold.CONFIRM, "giving up a site needs a hold")
-	_show({"makes": [_offer(U.INFANTRY, S.READY)], "specials": [_action(EmergencyLevy.ACTION, {"cost": EmergencyLevy.COST})], "demolish": true,
+	_show({"makes": [_offer(U.INFANTRY, S.READY)], "demolish": true,
 		"cancel": {"what": "unit", "type": U.INFANTRY, "count": 1}})
 	_check_cards(size, "Barracks")
 	_expect(_deck.card(&"building:cancel").hold == DeckCard.Hold.REPEAT, "Cancel last repeats")

@@ -311,7 +311,7 @@ func _say_purchase(bar: StringName, title: String, times: String) -> String:
 
 ## A tap that came too early is remembered: nothing is left to do but wait.
 func _say_waiting(id: StringName, title: String, cost: Dictionary) -> Array:
-	if deck.snapshot.get("kept", &"") != id:
+	if id not in deck.snapshot.get("kept", []):
 		return []
 	var missing: Dictionary = ResourceManager.get_missing_resources(0, cost)
 	return ["Your %s waits for %s. Then it comes by itself." % [title, "wood" if missing.keys() == ["wood"] else "food"], &""]
@@ -353,7 +353,7 @@ func _needed() -> int:
 
 func _say_shrine() -> Array:
 	var have: int = _soldiers() + _soldiers_coming()
-	if have == 0 and deck.bar_name != &"train" and deck.snapshot.get("kept", &"") == &"":
+	if have == 0 and deck.bar_name != &"train" and deck.snapshot.get("kept", []).is_empty():
 		return ["Your soldiers fell. " + _say_purchase(&"train", DeckWords.unit(UnitData.UnitType.INFANTRY), ""), &"train:infantry"]
 	if have < _needed():
 		_shrine_shown = false

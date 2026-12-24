@@ -30,17 +30,25 @@ func ready() -> void:
 func handle(id: StringName, args: Dictionary) -> void:
 	if args["kind"] == &"hold":
 		var research: String = String(id).get_slice(":", 1)
-		if research == "age":
+		var plan: String = _plan_of(id)
+		if plan != "":
+			research = TechData.PLAN_PREFIX + plan
+		elif research == "age":
 			research = TechData.age_research_id(GameManager.get_player_age(PLAYER) + 1)
 		deck.say(TechData.get_effect_line(research, 0), READ_SECONDS)
 	if args["kind"] != &"tap":
 		return
-	if id == &"upgrades:age":
-		_age_up()
+	if String(id).get_slice(":", 1) == "age":
+		_age_up(_plan_of(id))
 	elif String(id).begins_with(UpgradesBar.SITE):
 		_build(int(String(id).trim_prefix(UpgradesBar.SITE)))
 	else:
 		_research(String(id).get_slice(":", 1))
+
+
+## "raiders" of the card `upgrades:age:raiders`, else "".
+static func _plan_of(id: StringName) -> String:
+	return String(id).trim_prefix(UpgradesBar.PLAN) if String(id).begins_with(UpgradesBar.PLAN) else ""
 
 
 func tick() -> void:
@@ -77,7 +85,8 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 # --- The next age ---
 
 ## {"last": true} in the last age, else {"target", "name", "brings", "cost",
-## "missing", "paid_share", "ready", "need", "progress" (-1 while not running), "left"}.
+## "missing", "paid_share", "ready", "need", "progress" (-1 while not running), "left",
+## "plans" (Plans.choices, [] without a choice), "plan" (of the one that runs)}.
 func _describe_age() -> Dictionary:
 	var target: int = GameManager.get_player_age(PLAYER) + 1
 	var cost: Dictionary = GameManager.get_age_up_cost(PLAYER, target)
@@ -92,6 +101,7 @@ func _describe_age() -> Dictionary:
 	var running: Dictionary = GameManager.get_age_up_state(PLAYER) if reason == "in_progress" else {}
 	return {"target": target, "name": DeckWords.AGES[target], "brings": UpgradeText.age_brings(target, PLAYER), "cost": cost,
 		"missing": ResourceManager.get_missing_resources(PLAYER, cost), "paid_share": float(saved) / maxf(1.0, price), "ready": reason.is_empty(),
+		"plans": Plans.choices(target), "plan": TechData.age_research_plan(running["building"].research_id) if not running.is_empty() else "",
 		"need": _age_need(target, reason), "progress": float(running.get("progress", -1.0)),
 		"left": ceili(float(running.get("duration", 0.0)) * (1.0 - float(running.get("progress", 0.0))))}
 
@@ -108,10 +118,16 @@ func _age_need(target: int, reason: String) -> String:
 	return "%s on its way" % DeckWords.building(coming) if coming >= 0 else "Needs %s" % UpgradeText.any_of(types)
 
 
-func _age_up() -> void:
+## With the card `upgrades:age:raiders` the plan comes along; without one the
+## game takes Settlers.
+func _age_up(plan: String = "") -> void:
 	var age: Dictionary = _describe_age()
 	if age.has("last"):
 		return
+	if (age["plans"] as Array).is_empty():
+		plan = ""
+	elif plan.is_empty():
+		plan = TechData.DEFAULT_PLAN
 	var title: String = age["name"]
 	if age["progress"] >= 0.0:
 		deck.say("%s in %d s" % [title, age["left"]])
@@ -126,7 +142,10 @@ func _age_up() -> void:
 		return
 	if not (age["missing"] as Dictionary).is_empty():
 		if age["need"] == "":
-			orders.keep_tap(&"upgrades:age", title, age["cost"])
+			if plan.is_empty():
+				orders.keep_tap(UpgradesBar.AGE, title, age["cost"])
+			else:
+				orders.keep_tap(StringName(UpgradesBar.PLAN + plan), Plans.describe(plan)["name"], age["cost"])
 		else:
 			orders.say_missing(title, age["missing"], age["cost"])
 		return
@@ -138,12 +157,13 @@ func _age_up() -> void:
 		deck.say("%s is on its way" % title)
 		return
 	if NetworkSession.is_client():
-		if not NetworkSession.send_command("age"):
+		if not NetworkSession.send_command("age", {} if plan.is_empty() else {"plan": plan}):
 			deck.say(DeckWords.NOT_SENT)
 			return
-	elif not GameManager.try_start_age_up(PLAYER):
+	elif not GameManager.try_start_age_up(PLAYER, plan):
 		return
-	deck.say("%s in %d s. It brings %s." % [title, ceili(TechData.get_research_time(research)), age["brings"]])
+	deck.say("%s in %d s. %s" % [title, ceili(TechData.get_research_time(research)),
+		"It brings %s." % age["brings"] if plan.is_empty() else Plans.describe(plan)["line"]])
 	note_bought(title, research)
 
 

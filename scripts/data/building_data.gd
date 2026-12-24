@@ -121,6 +121,7 @@ const BUILDINGS: Dictionary = {
 		"can_train": [],
 		"age_required": 0,
 		"drop_off": ["food", "wood", "gold"],
+		"vision_radius": 10,  # Riders who come for its crew are seen in time.
 		"color": Color(0.65, 0.53, 0.33),
 	},
 	BuildingType.SIEGE_WORKSHOP: {
@@ -193,10 +194,23 @@ static func get_building_cost(building_type: int, player_id: int = -1) -> Dictio
 	## `player_id` applies that player's kingdom price (French Farms, English Camps).
 	if BUILDINGS.has(building_type):
 		var cost: Dictionary = BUILDINGS[building_type]["cost"].duplicate()
+		var half: bool = false
+		if building_type == BuildingType.TOWN_CENTER and player_id >= 0:
+			# SceneTree --script fixtures can compile data before autoload symbols exist.
+			var scene_tree := Engine.get_main_loop() as SceneTree
+			var game_manager: Node = scene_tree.root.get_node_or_null("GameManager") if scene_tree != null and scene_tree.root != null else null
+			half = game_manager != null and game_manager.call("pays_half_for_town", player_id)
 		if player_id >= 0:
 			CivilizationData.scale_cost(cost, CivilizationData.get_building_cost_multiplier(CivilizationData.for_player(player_id), building_type))
+			if half:
+				halve(cost)
 		return cost
 	return { "food": 0, "wood": 0, "gold": 0 }
+
+
+static func halve(cost: Dictionary) -> void:
+	for resource: String in cost:
+		cost[resource] = int(cost[resource]) / 2
 
 
 static func get_max_count(building_type: int) -> int:

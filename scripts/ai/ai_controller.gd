@@ -12,6 +12,8 @@ const GROUP_ORDER_PLANNER := preload("res://scripts/main/group_order_planner.gd"
 const ATTACK_MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
 const ARMY_MUSTER := preload("res://scripts/ai/army_muster.gd")
 const RAID_ANSWER := preload("res://scripts/ai/raid_answer.gd")
+const HIRE_HABITS := preload("res://scripts/ai/hire_habits.gd")
+const PLAN_HABITS := preload("res://scripts/ai/plan_habits.gd")
 const SHRINE_SQUAD := preload("res://scripts/ai/shrine_squad.gd")
 const RIVAL_PLAN := preload("res://scripts/ai/rival_plan.gd")
 const RAIDERS := preload("res://scripts/ai/raiders.gd")
@@ -795,6 +797,7 @@ func _on_decision_tick() -> void:
 	_check_repairs()  # Round 2 D1 (garrison.gd)
 	if not soldiers_first:
 		_check_military_production()
+	HIRE_HABITS.consider(self)
 	_check_research()
 	_check_scouting()
 	_micro_damaged_units()
@@ -1822,25 +1825,6 @@ func _check_military_production() -> void:
 			if trains_done >= trains_allowed:
 				break
 
-	if trains_done == 0 and _is_under_pressure and int(resources.wood) < EmergencyLevy.wood_limit(player_id):
-		_try_defensive_levy()
-
-
-func _try_defensive_levy() -> void:
-	# Only as a last defence. Keep one replacement worker's food and never
-	# displace planned age advances or spend through the Easy fighter limit.
-	if _saving_for_age_up or _timed_age_up_reserve_active or _needs_compact_worker_recovery() or not _has_easy_compact_fighter_room():
-		return
-	var worker_cost := UnitData.get_unit_cost(UnitData.UnitType.VILLAGER, player_id)
-	if ResourceManager.get_resource(player_id, "food") < EmergencyLevy.FOOD_COST + int(worker_cost.food):
-		return
-	if _get_fighting_units().size() >= 2 or _count_queued_military_units() > _count_queued_unit(UnitData.UnitType.SCOUT):
-		return
-	for barracks: BuildingBase in _get_buildings_of_type(BuildingData.BuildingType.BARRACKS):
-		if EmergencyLevy.blocked_reason(barracks, player_id).is_empty():
-			barracks.perform_context_action(player_id, EmergencyLevy.ACTION)
-			return
-
 
 func _try_train_from_building(building_type: int, unit_type: int) -> bool:
 	if unit_type not in [UnitData.UnitType.SCOUT, UnitData.UnitType.SIEGE] and not _has_easy_compact_fighter_room():
@@ -2223,11 +2207,16 @@ func _get_target_building_counts(age: int) -> Dictionary:
 	return targets
 
 
+## Seconds after the second age, -1 when it never builds one.
+func _second_town_delay() -> float:
+	return float(_plan.value("second_tc_delay", SECOND_TC_DELAYS.get(difficulty, -1.0)))
+
+
 func _apply_scale_building_targets(targets: Dictionary, age: int, villagers: int) -> void:
 	## Round 2 E: Town Centers, production buildings and camps grow with the
 	## economy so dozens of villagers have somewhere to spend.
 	var town_centers: int = 1
-	var delay: float = float(_plan.value("second_tc_delay", SECOND_TC_DELAYS.get(difficulty, -1.0)))
+	var delay: float = _second_town_delay()
 	if delay >= 0.0 and _feudal_reached_at >= 0.0 and _game_time >= _feudal_reached_at + delay:
 		town_centers = 2
 	if age >= 3 and difficulty == Difficulty.HARD and villagers >= 28:

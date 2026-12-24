@@ -79,13 +79,6 @@ static func _eligible_pools(main: Node, owner: int) -> Array[Array]:
 	return [idle, gathering]
 
 
-static func _bell_active(main: Node, owner: int) -> bool:
-	for town: Variant in main._player_buildings[owner]:
-		if is_instance_valid(town) and town.bell_active:
-			return true
-	return false
-
-
 static func _foundation(site: BuildingBase, owner: int) -> bool:
 	return site.player_owner == owner and site.state == BuildingBase.State.CONSTRUCTING \
 			and site.hp > 0 and not site.is_queued_for_deletion() and site.is_inside_tree()
@@ -98,7 +91,7 @@ static func _offer(site: BuildingBase, owner: int) -> Dictionary:
 		return {}
 	if NetworkSession.is_client():
 		return {"status": int(_replica_offers[str(NetworkSession.entity_id(site))])}
-	if _bell_active(main, owner):
+	if Garrison.is_town_ringing(main._player_buildings[owner]):
 		return {"status": Offer.BELL}
 	var pools := _eligible_pools(main, owner)
 	for pool: Array in pools:
@@ -168,7 +161,7 @@ static func _snapshot(owner: int) -> Dictionary:
 	if sites.is_empty():
 		return {}
 	var offers := {}
-	var bell := _bell_active(main, owner)
+	var bell := Garrison.is_town_ringing(main._player_buildings[owner])
 	var pools := _eligible_pools(main, owner) if not bell else []
 	# Region IDs are valid only for the current terrain. Group this seat's
 	# eligible workers once and discard the grouping after this snapshot.

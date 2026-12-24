@@ -4,6 +4,8 @@ extends RefCounted
 ## it is taken. After that a small party looks for villagers away from home, so
 ## that the player has something to answer between two armies. Raiders turn back
 ## when they meet a real defence, and those on foot who are caught are lost.
+## With the plan Raiders it goes for what pays: Houses, Farms and Camps in the
+## open. It rides on as soon as one burns.
 ## The members are `ai._raid_units`.
 
 ## First party and rhythm in game seconds. A rival's plan has its own numbers.
@@ -82,13 +84,13 @@ func _send_raid() -> void:
 	var size: int = int((ai._plan.value("raid_size", SIZE) as Array)[clampi(GameManager.get_player_age(ai.player_id), 1, 3) - 1])
 	var men: Array = ai._get_field_military([]).filter(func(unit: UnitBase) -> bool:
 		return unit.unit_type != UnitData.UnitType.SIEGE and unit not in ai._shrine.units and unit.current_state in [UnitBase.State.IDLE, UnitBase.State.MOVING] and unit.hp >= unit.max_hp * FIT)
-	goal = find_target()
-	if men.size() < size or goal == Vector2(-1, -1):
+	var target: Dictionary = choose()
+	if men.size() < size or target.is_empty():
 		return
 	men.sort_custom(func(a: UnitBase, b: UnitBase) -> bool: return a.speed > b.speed)
 	ai._raid_units = men.slice(0, size)
 	ai._last_raid_time = ai._game_time
-	ai._issue_attack_orders(ai._raid_units, goal)
+	ride(ai._raid_units, target)
 	ai.ai_attack_launched.emit(ai._raid_units, goal)
 	ai._last_strategy_decision = "raid"
 
@@ -97,10 +99,33 @@ func _follow_raid() -> void:
 	if _is_beaten(TOO_STRONG) or ai._game_time - ai._last_raid_time > LONGEST_SECONDS:
 		_go_home()
 		return
-	var idle: Array = ai._raid_units.filter(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE)
-	if idle.size() == ai._raid_units.size():
-		goal = find_target()  # The first villagers are dead or gone.
-	ai._issue_attack_orders(idle, goal)
+	var free: Array = ai._raid_units.filter(func(unit: UnitBase) -> bool:
+		return unit.current_state == UnitBase.State.IDLE or is_instance_valid(unit.attack_building_target) and BuildingFire.is_burning(unit.attack_building_target))
+	if free.size() < ai._raid_units.size():
+		ai._issue_attack_orders(free.filter(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), goal)
+		return
+	var target: Dictionary = choose()  # The first villagers are dead or gone, the first building burns.
+	if target.is_empty():
+		_go_home()
+	else:
+		ride(free, target)
+
+
+## Where the next raid goes: {"position", "node" (a building in sight, or
+## null)}, or {} when there is nothing worth the ride.
+func choose() -> Dictionary:
+	if ai.PLAN_HABITS.is_raider(ai):
+		return ai._raid_answer.find_open_target(true)
+	var place: Vector2 = find_target()
+	return {} if place == Vector2(-1, -1) else {"position": place, "node": null}
+
+
+func ride(men: Array, target: Dictionary) -> void:
+	goal = target["position"]
+	ai._issue_attack_orders(men, goal)
+	if target["node"] is BuildingBase:
+		for unit: UnitBase in men:
+			unit.command_attack_building(target["node"])
 
 
 func _is_beaten(ratio: float) -> bool:

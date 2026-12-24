@@ -948,6 +948,7 @@ func perform_context_action(player_id: int, action_id: String) -> String:
 const CANCEL_RESEARCH_ACTION: String = "cancel_research"
 
 var research_id: String = ""
+var half_price: bool = false  # A Town Center that Settlers paid half for.
 var research_progress: float = 0.0  # Game seconds spent.
 var research_duration: float = 0.0
 var research_paid_cost: Dictionary = {}  # Receipt: exactly what a cancel returns.
@@ -1025,7 +1026,7 @@ func get_research_actions(player_id: int) -> Array[Dictionary]:
 		var definition: Dictionary = GameManager.get_research_definition(player_id, id)
 		if definition.is_empty():
 			continue
-		var running: bool = research_id == id
+		var running: bool = TechData.is_same_research(research_id, id)
 		var reason: String = "" if running else str(GameManager.get_research_failure_reason(player_id, self, id))
 		actions.append({
 			"id": RESEARCH_ACTION_PREFIX + id,
@@ -1048,7 +1049,7 @@ func get_research_actions(player_id: int) -> Array[Dictionary]:
 func perform_research_action(player_id: int, id: String) -> String:
 	## Starts it. Asked again while it runs it just runs on, so a double tap that
 	## reaches the server never stops it: CANCEL_RESEARCH_ACTION does that.
-	if research_id == id:
+	if TechData.is_same_research(research_id, id):
 		return ""
 	if GameManager.try_start_research(player_id, self, id):
 		return ""

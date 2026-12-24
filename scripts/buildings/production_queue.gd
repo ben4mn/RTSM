@@ -82,18 +82,6 @@ func get_paid_cost(index: int) -> Dictionary:
 
 
 func enqueue_unit(unit_type: int) -> bool:
-	return _enqueue(unit_type, false)
-
-
-func enqueue_levy() -> bool:
-	if NetworkSession.is_client() or GameManager.current_state != GameManager.GameState.PLAYING:
-		return false
-	if not is_instance_valid(_building) or not EmergencyLevy.blocked_reason(_building, _building.player_owner).is_empty():
-		return false
-	return _enqueue(UnitData.UnitType.INFANTRY, true)
-
-
-func _enqueue(unit_type: int, levy: bool) -> bool:
 	if queue.size() >= MAX_QUEUE_SIZE:
 		return false
 	if not is_instance_valid(_building) or _building.state != BuildingBase.State.ACTIVE:
@@ -106,7 +94,7 @@ func _enqueue(unit_type: int, levy: bool) -> bool:
 	var owner := _building.player_owner
 	if _paying.has(owner):
 		return false
-	var cost: Dictionary = EmergencyLevy.COST if levy else UnitData.get_unit_cost(unit_type, owner)
+	var cost: Dictionary = UnitData.get_unit_cost(unit_type, owner)
 	if not _can_afford(cost):
 		return false
 	var pop_cost: int = int(UnitData.UNITS.get(unit_type, {}).get("pop_cost", 1))

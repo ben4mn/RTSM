@@ -17,6 +17,7 @@ const STATE := TrainOffers.State
 
 var sightings := EnemySightings.new()
 var _news := NewCards.new(_ages())
+var _hire: HireOrders
 var _next_look: int = 0
 var _glow_until: int = 0
 ## Online: orders the server has not answered yet, oldest first.
@@ -26,6 +27,7 @@ var _lengths: Dictionary[int, int] = {}
 
 
 func ready() -> void:
+	_hire = HireOrders.new(main, deck, orders)
 	for id: StringName in TYPES:
 		deck.card(id).repeat_gate = is_answered
 	deck.bar_changed.connect(_on_bar_changed)
@@ -37,6 +39,8 @@ func handle(id: StringName, args: Dictionary) -> void:
 		_handle_meet(args)
 	elif id == SCOUT:
 		_buy_scout()
+	elif id == TrainBar.FREE:
+		_hire.handle(args["kind"])
 	elif TYPES.has(id) and args["kind"] in [&"tap", &"repeat"]:
 		var offer: Dictionary = TrainOffers.survey(main, _build_orders().asked_types())[TYPES[id]]
 		# A finger that held Warrior must not build a Barracks when the old one falls.
@@ -64,15 +68,19 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 		return
 	var offers: Dictionary[int, Dictionary] = TrainOffers.survey(main, _build_orders().asked_types())
 	data["offers"] = offers
-	data["fresh"] = TYPES.keys().filter(_news.is_new)
+	data["fresh"] = _shown().filter(_news.is_new)
+	data["hire"] = _hire.describe()
 	data["answer"] = _answer(offers)
 	data["line"] = _line(offers, data["answer"])
+	if data["line"] == "":
+		data["line"] = HireOrders.line(data["hire"], ResourceManager.get_resource(0, "gold"), snapshot["fighters"])
 
 
 func tick() -> void:
 	var now: int = Time.get_ticks_msec()
 	main.rally_mode.tick()
-	_news.tick(TYPES.keys() if deck.bar_name == &"train" else [], DeckOrders.REFRESH_SECONDS)
+	_hire.tick()
+	_news.tick(_shown() if deck.bar_name == &"train" else [], DeckOrders.REFRESH_SECONDS)
 	if now >= _next_look:
 		_next_look = now + LOOK_MSEC
 		sightings.look(main)
@@ -163,9 +171,14 @@ func _place_in_queue(building_ref: WeakRef, receipt: Dictionary, type: int) -> i
 	return -1
 
 
+## The cards of soldiers and villagers.
+func _shown() -> Array:
+	return TYPES.keys() + [TrainBar.FREE]
+
+
 ## Card -> the age its building needs. Villagers were always there.
 static func _ages() -> Dictionary:
-	var ages: Dictionary = {}
+	var ages: Dictionary = {TrainBar.FREE: Hire.AGE}
 	for id: StringName in TYPES:
 		if TYPES[id] != UnitData.UnitType.VILLAGER:
 			ages[id] = int(BuildingData.get_building_stats(TrainOffers.HOMES[TYPES[id]]).get("age_required", 1))

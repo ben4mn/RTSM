@@ -393,7 +393,6 @@ static func validate(data: Dictionary) -> String:
 	var tiles: Dictionary = {}
 	var towns: Array[int] = [0, 0]
 	var population: Array[int] = [0, 0]
-	var reservations: Dictionary = {}
 	for owner: int in [0, 1]:
 		if not data.manager.players[owner] is Dictionary or not data.resources.get(owner) is Dictionary: return "Invalid player state."
 		for resource: String in ["food", "wood", "gold"]:
@@ -402,6 +401,9 @@ static func validate(data: Dictionary) -> String:
 		for key: Variant in data.manager.player_modifiers[owner]:
 			if not key is String or not data.manager.player_modifiers[owner][key] is float or not is_finite(data.manager.player_modifiers[owner][key]): return "Invalid player state."
 		if not data.manager.players[owner].get("civilization") is int or int(data.manager.players[owner].civilization) not in [0, 1, 2]: return "Invalid civilization."
+	var hired: Variant = Hire.saved_reservations(data.ext.get(Hire.SECTION), data.manager.players)
+	if hired == null: return "Invalid hired soldiers."
+	var reservations: Dictionary = hired
 	for record: Variant in data.actors:
 		if not record is Dictionary or not record.get("fields") is Dictionary or not record.get("id") is int or ids.has(record.id): return "Invalid actor identity."
 		ids[record.id] = true

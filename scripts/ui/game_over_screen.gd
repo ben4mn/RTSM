@@ -340,8 +340,8 @@ func _fill_details(stats: Dictionary) -> void:
 	_stats_header.get_node("Right").visible = not _online_result
 	_stats_header.get_node("Center").text = "YOUR TOTALS" if _online_result else "MATCH TOTALS"
 	_stats_header.get_node("Center").horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if _online_result else HORIZONTAL_ALIGNMENT_CENTER
-	_set_kingdom(true, int(stats.get("player_civilization", -1)), "YOU")
-	_set_kingdom(false, int(stats.get("opponent_civilization", -1)), str(stats.get("rival", "Rival")).to_upper())
+	_set_kingdom(true, int(stats.get("player_civilization", -1)), "YOU", str(stats.get("plan", "")))
+	_set_kingdom(false, int(stats.get("opponent_civilization", -1)), str(stats.get("rival", "Rival")).to_upper(), str(stats.get("ai_plan", "")))
 	score_bar.set_meta("known", not _online_result and stats.has_all(["score", "ai_score"]))
 	player_score_label.text = "" if _online_result else "You: %d" % stats.get("score", 0)
 	ai_score_label.text = "" if _online_result else "%s: %d" % [stats.get("rival", "Rival"), stats.get("ai_score", 0)]
@@ -353,6 +353,7 @@ func _fill_details(stats: Dictionary) -> void:
 	_add_stat_row("Resources Gathered", "resources_gathered", stats)
 	if not _online_result:
 		_add_stat_row("Sacred Control", "sacred_control_seconds", stats)
+	_add_raids(RaidLoot.summary(stats.get("raids", {})), "" if _online_result else RaidLoot.summary(stats.get("ai_raids", {})))
 
 
 func _show_details(open: bool) -> void:
@@ -387,7 +388,7 @@ func _format_timing(seconds_value: float) -> String:
 	return "%d:%02d" % [total_seconds / 60, total_seconds % 60]
 
 
-func _set_kingdom(home: bool, civilization: int, who: String) -> void:
+func _set_kingdom(home: bool, civilization: int, who: String, plan: String) -> void:
 	var heading: Label = _stats_header.get_node("Left" if home else "Right")
 	var crest: TextureRect = result_label.get_node("PlayerCrest" if home else "RivalCrest")
 	heading.text = who
@@ -397,6 +398,8 @@ func _set_kingdom(home: bool, civilization: int, who: String) -> void:
 		crest.texture = load(kingdom.icon_path)
 		var land: String = str(kingdom.name).to_upper()
 		heading.text = "%s · %s" % ([who, land] if home else [land, who])
+	if plan != "":
+		heading.text = "%s · %s" % ([heading.text, plan.to_upper()] if home else [plan.to_upper(), heading.text])
 
 
 func _closed_clock_note(stats: Dictionary) -> String:
@@ -468,6 +471,16 @@ func _add_stat_row(label_text: String, key: String, stats: Dictionary) -> void:
 		_add_bar(left, player / peak, true)
 		_add_bar(right, rival / peak, false)
 	stats_container.add_child(row)
+
+
+func _add_raids(own: String, theirs: String) -> void:
+	if own.is_empty() and theirs.is_empty():
+		return
+	_add_stat_row("Raids", "", {})
+	var row: HBoxContainer = stats_container.get_child(-1)
+	for side: Array in [[row.get_child(0), own], [row.get_child(2), theirs]]:
+		side[0].text = side[1] if side[1] != "" else "—"
+		side[0].add_theme_font_override("font", DeckCard.FACE)
 
 
 # Bars share one scale per pair and grow away from the metric. Zero earns no

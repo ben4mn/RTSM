@@ -2,7 +2,8 @@ class_name TrainBar
 extends DeckBar
 ## Buys soldiers and villagers from anywhere. Orders go to `train:*`.
 ## `snapshot["train"]`: offers {UnitType: TrainOffers offer}, answer (the star),
-## fresh (ids that came with the last age), news (one of them was never seen), line, meet ("", "town", "army" or "here").
+## fresh (ids that came with the last age), news (one of them was never seen), hire (HireOrders.describe), line,
+## meet ("", "town", "army" or "here").
 
 const STATE := TrainOffers.State
 const CARDS: Array[Array] = [
@@ -12,7 +13,7 @@ const CARDS: Array[Array] = [
 	[&"train:cavalry", UnitData.UnitType.CAVALRY],
 	[&"train:siege", UnitData.UnitType.SIEGE],
 ]
-## The place Hire takes later.
+## One soldier for gold, the last place.
 const FREE := &"train:hire"
 const MEET := &"train:meet"
 const MEET_WORDS: Dictionary[String, String] = {"town": "At town", "army": "At army", "here": "At flag"}
@@ -35,7 +36,8 @@ func build() -> void:
 		row.append(entry[0])
 	add_card(MEET, {"caption": "Meet", "draggable": true, "icon": CommandIcons.get_icon("rally"), "visible": false,
 		"tooltip_text": "Where new soldiers go. Drag it to a place on the map."})
-	add_card(FREE, {"visible": false})
+	add_card(FREE, {"caption": "Hire", "hold": DeckCard.Hold.ONCE, "visible": false, "draw_extra": _draw_hire,
+		"icon": load(UnitData.get_unit_icon_path(Hire.kind_of(0), 0))})
 	row.append_array([MEET, FREE])
 	rows = [row]
 
@@ -58,6 +60,31 @@ func refresh(snapshot: Dictionary) -> void:
 		if data["offers"][entry[1]]["state"] == STATE.BUILD:
 			_needs[entry[0]] = BuildBar.id_of(data["offers"][entry[1]]["kind"])
 		card.star = data["answer"].get("type", -1) == entry[1]
+	_refresh_hire(data.get("hire", {}), FREE in data.get("fresh", []))
+
+
+func _refresh_hire(hire: Dictionary, fresh: bool) -> void:
+	var card: DeckCard = cards[FREE]
+	card.visible = not hire.is_empty()
+	if hire.is_empty():
+		return
+	card.apply({"fresh": fresh, "note": hire["note"], "look": DeckCard.Look.GREY if hire["note"] != "" else DeckCard.Look.NORMAL,
+		"icon": load(UnitData.get_unit_icon_path(hire["kind"], 0)), "badge": str(hire["coming"].size()) if not hire["coming"].is_empty() else "",
+		"cost": {"gold": hire["price"]}, "missing": hire["missing"],
+		"progress": 1.0 - hire["coming"][0]["left"] / Hire.ARRIVAL_SECONDS if not hire["coming"].is_empty() else -1.0})
+	card.accessibility_name = "Hire " + DeckWords.one(DeckWords.unit(hire["kind"]))
+
+
+## A gold line inside the edge tells him from the card that trains the same
+## soldier.
+func _draw_hire(card: DeckCard) -> void:
+	var grey: bool = card.look == DeckCard.Look.GREY
+	var edge := StyleBoxFlat.new()
+	edge.draw_center = false
+	edge.border_color = Color(KingdomTheme.GOLD, 0.35 if grey else 0.8)
+	edge.set_border_width_all(1)
+	edge.set_corner_radius_all(7)
+	card.draw_style_box(edge, Rect2(Vector2.ZERO, card.size).grow(-1.5))
 
 
 func order_of(id: StringName) -> StringName:

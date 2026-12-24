@@ -5,6 +5,9 @@ extends Node
 
 signal game_state_changed(new_state: int)
 signal age_advanced(player_id: int, new_age: int)
+## After `age_advanced`, for an age that comes with a plan (Plans.of). An online
+## client hears it for both sides too, but not for what a rejoined page finds.
+signal plan_reached(player_id: int, plan: String)
 signal player_defeated(player_id: int)
 signal game_over(winner_id: int)
 signal research_completed(player_id: int, research_id: String)
@@ -407,7 +410,7 @@ func set_state(new_state: GameState) -> void:
 	get_tree().paused = new_state == GameState.PAUSED and not _is_online_client()
 
 
-func advance_age(player_id: int) -> bool:
+func advance_age(player_id: int, plan: String = TechData.DEFAULT_PLAN) -> bool:
 	## Completion primitive; normal player requests use the paid transaction.
 	if current_state != GameState.PLAYING or not players.has(player_id):
 		return false
@@ -419,8 +422,20 @@ func advance_age(player_id: int) -> bool:
 		return false
 
 	player["age"] += 1
+	var planned: bool = player["age"] == TechData.PLAN_AGE
+	if planned:
+		_apply_research(player_id, TechData.PLAN_PREFIX + plan)
 	age_advanced.emit(player_id, player["age"])
+	if planned:
+		plan_reached.emit(player_id, plan)
 	return true
+
+
+func pays_half_for_town(player_id: int) -> bool:
+	## Settlers: the second Town Center, once, beside one that stands.
+	if not has_research(player_id, "plan_settlers") or get_modifier(player_id, TechData.SECOND_TOWN_KEY) > 0.0:
+		return false
+	return get_player_buildings(player_id).filter(func(building: Node2D) -> bool: return building.building_type == BuildingData.BuildingType.TOWN_CENTER).size() == 1
 
 
 func try_advance_age(player_id: int) -> bool:
@@ -814,7 +829,7 @@ func count_active_buildings(player_id: int, building_types: Array) -> int:
 
 func find_researching_building(player_id: int, research_id: String) -> Node2D:
 	for building: Node2D in get_player_buildings(player_id):
-		if str(building.get("research_id")) == research_id:
+		if TechData.is_same_research(str(building.get("research_id")), research_id):
 			return building
 	return null
 
@@ -874,6 +889,8 @@ func _get_research_requirement_failure_reason(player_id: int, building: Node2D, 
 	var definition: Dictionary = get_research_definition(player_id, research_id)
 	if definition.is_empty():
 		return "max_age" if TechData.is_age_research(research_id) and get_player_age(player_id) >= MAX_AGE else "unknown_research"
+	if not definition.has("building_type"):
+		return "unknown_research"  # A plan comes with its age.
 	if int(building.get("building_type")) != int(definition["building_type"]):
 		return "wrong_building"
 	if definition.has("target_age"):
@@ -992,7 +1009,8 @@ func complete_building_research(building: Node2D) -> void:
 	building.call("clear_research")
 	if TechData.is_age_research(research_id):
 		if get_player_age(player_id) == TechData.age_research_target(research_id) - 1:
-			advance_age(player_id)
+			var plan: String = TechData.age_research_plan(research_id)
+			advance_age(player_id, plan if plan != "" else TechData.DEFAULT_PLAN)
 		return
 	_finish_research(player_id, research_id)
 
@@ -1000,18 +1018,21 @@ func complete_building_research(building: Node2D) -> void:
 func _finish_research(player_id: int, research_id: String) -> void:
 	if has_research(player_id, research_id):
 		return
-	var definition: Dictionary = TechData.get_research_definition(research_id)
-	complete_research(player_id, research_id)
-	var effects: Dictionary = definition.get("effects", {})
-	for key: String in effects:
-		add_modifier(player_id, key, float(effects[key]))
-	var tier: Dictionary = definition.get("tier", {})
+	_apply_research(player_id, research_id)
+	var tier: Dictionary = TechData.get_research_definition(research_id).get("tier", {})
 	if not tier.is_empty():
 		set_modifier(player_id, UnitData.tier_modifier_key(int(tier["unit_type"])), float(tier["tier"]))
 	# Listeners (main) bring living units and buildings up to the registry.
 	research_completed.emit(player_id, research_id)
 	if not tier.is_empty():
 		unit_tier_changed.emit(player_id, int(tier["unit_type"]), int(tier["tier"]))
+
+
+func _apply_research(player_id: int, research_id: String) -> void:
+	complete_research(player_id, research_id)
+	var effects: Dictionary = TechData.get_research_definition(research_id).get("effects", {})
+	for key: String in effects:
+		add_modifier(player_id, key, float(effects[key]))
 
 
 func try_research(player_id: int, building: Node2D, research_id: String) -> bool:
@@ -1083,11 +1104,12 @@ func describe_age_up_failure(player_id: int) -> String:
 	return describe_research_failure(player_id, TechData.age_research_id(get_player_age(player_id) + 1), get_age_up_failure_reason(player_id))
 
 
-func try_start_age_up(player_id: int) -> bool:
-	## Shared human/AI/online request: pay and start the timed age-up.
+func try_start_age_up(player_id: int, plan: String = "") -> bool:
+	## Shared human/AI/online request: pay and start the timed age-up. A plan the
+	## next age does not offer is refused.
 	if not get_age_up_failure_reason(player_id).is_empty():
 		return false
-	return try_start_research(player_id, get_age_up_town_center(player_id), TechData.age_research_id(get_player_age(player_id) + 1))
+	return try_start_research(player_id, get_age_up_town_center(player_id), TechData.age_research_id(get_player_age(player_id) + 1, plan))
 
 
 func cancel_age_up(player_id: int) -> bool:

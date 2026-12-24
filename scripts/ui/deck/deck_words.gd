@@ -31,6 +31,11 @@ static func units(type: int) -> String:
 	return PLAIN[type][1]
 
 
+## "a Rider", "an Archer"
+static func one(title: String) -> String:
+	return ("an " if title[0] in "AEIOU" else "a ") + title
+
+
 ## "20 more food and 10 more wood"
 static func more(missing: Dictionary) -> String:
 	return amounts(missing, "%d more %s")

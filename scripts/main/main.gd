@@ -22,6 +22,9 @@ var ext: RefCounted = MATCH_EXTENSIONS.new()
 var deck_orders: DeckOrders = null
 ## Where new soldiers go ("Meet" in the Train bar).
 var rally_mode: RallyMode
+var hire: Hire
+var raid_loot: RaidLoot
+const PLAN_HABITS := preload("res://scripts/ai/plan_habits.gd")
 var worker_split: WorkerSplit
 var _network_worker_undo: Dictionary = {}
 var _network_worker_undo_until: int = 0
@@ -1001,15 +1004,12 @@ func _delete_selected_building() -> void:
 	var b: BuildingBase = first as BuildingBase
 	if b.player_owner != 0:
 		return
-	# Don't allow deleting the Town Center
-	if b.building_type == BuildingData.BuildingType.TOWN_CENTER:
+	# A finished Town Center cannot be taken down, a site can.
+	if b.building_type == BuildingData.BuildingType.TOWN_CENTER and b.state != BuildingBase.State.CONSTRUCTING:
 		hud.show_notification("Cannot delete Town Center!", Color(1.0, 0.4, 0.3))
 		return
-	# Refund 50% of building cost
-	var cost: Dictionary = BuildingData.get_building_cost(b.building_type, 0)
-	for res_type in cost:
-		ResourceManager.add_resource(0, res_type, int(cost[res_type] * 0.5))
-	hud.show_notification("Building demolished (50%% refund)", Color(0.8, 0.7, 0.5))
+	Plans.pay_back_half(b)
+	hud.show_notification("Building demolished", Color(0.8, 0.7, 0.5))
 	game_map.selection_mgr.deselect_all()
 	b.take_damage(b.max_hp + 1)  # Destroy it
 
@@ -1202,6 +1202,7 @@ func _on_unit_attack_landed(attacker: UnitBase, defender: UnitBase, hp_loss: flo
 		return
 	if hp_loss <= 0.0 or defender.hp > 0.0 or attacker.player_owner == defender.player_owner:
 		return
+	raid_loot.unit_slain(attacker, defender)
 	if attacker.player_owner not in [0, 1] or defender.player_owner not in [0, 1]:
 		return
 	_heroes.note_kill(attacker)
@@ -1226,11 +1227,7 @@ func _on_unit_trained(unit_type: int, player_id: int, source_queue: ProductionQu
 		source_queue.reject_completed_unit()
 		push_warning("Training completed but unit type %d could not spawn for player %d" % [unit_type, player_id])
 		return
-	if player_id == 0:
-		_match_learning.observe_training(unit)
-	_stats[player_id]["units_trained"] += 1
-	if unit_type != UnitData.UnitType.VILLAGER:
-		_stats[player_id]["army_trained"] += 1
+	_count_trained(unit)
 	var use_default_villager_assignment: bool = (
 		(player_id == 0 or NetworkSession.server_mode)
 		and unit is Villager
@@ -1240,8 +1237,7 @@ func _on_unit_trained(unit_type: int, player_id: int, source_queue: ProductionQu
 	if unit is Trader:
 		(unit as Trader).command_trade(producer)
 	elif not use_default_villager_assignment:
-		if deck_orders == null or not rally_mode.send(unit, producer):
-			_issue_production_rally(unit, producer.rally_point, producer)
+		_send_to_rally(unit, producer)
 	elif player_id != 0 and unit is Villager:
 		_auto_assign_new_villager(unit)
 	if player_id == 0:
@@ -1257,6 +1253,27 @@ func _on_unit_trained(unit_type: int, player_id: int, source_queue: ProductionQu
 		# (it used to be a fresh pill on every birth near the cap).
 		if pop >= cap and cap >= GameManager.get_player_population_limit(0):
 			hud.show_notification("Maximum population reached (%d). Workers and troops share this limit." % cap, Color(1.0, 0.5, 0.2))
+
+
+func _count_trained(unit: UnitBase) -> void:
+	if unit.player_owner == 0:
+		_match_learning.observe_training(unit)
+	_stats[unit.player_owner]["units_trained"] += 1
+	if unit.unit_type != UnitData.UnitType.VILLAGER:
+		_stats[unit.player_owner]["army_trained"] += 1
+
+
+func _send_to_rally(unit: UnitBase, producer: BuildingBase) -> void:
+	if deck_orders == null or not rally_mode.send(unit, producer):
+		_issue_production_rally(unit, producer.rally_point, producer)
+
+
+## A hired man steps out of `producer` like one it trained.
+func _send_out_soldier(unit: UnitBase, producer: BuildingBase) -> void:
+	_count_trained(unit)
+	_send_to_rally(unit, producer)
+	if unit.player_owner == 0:
+		AudioManager.play_sfx("unit_trained")
 
 
 func _resolve_production_egress(producer: BuildingBase, excluded_tiles: Array[Vector2i] = []) -> Dictionary:
@@ -1529,6 +1546,7 @@ func _spawn_building(building_type: int, player_id: int, tile_pos: Vector2i) -> 
 	var building: BuildingBase = scene.instantiate()
 	building.player_owner = player_id
 	building.building_type = building_type
+	building.half_price = building_type == BuildingData.BuildingType.TOWN_CENTER and GameManager.pays_half_for_town(player_id)
 	building.global_position = game_map.tile_to_world(tile_pos)
 
 	game_map.get_node("BuildingsContainer").add_child(building)
@@ -1570,6 +1588,7 @@ func _on_building_constructed(building: BuildingBase, player_id: int) -> void:
 	if building.pop_provided > 0:
 		GameManager.grant_population_cap(player_id, building.get_instance_id(), building.pop_provided)
 	_stats[player_id]["buildings_built"] += 1
+	Plans.note_finished(self, building)
 	if player_id == 0:
 		AudioManager.play_sfx("building_complete")
 
@@ -2341,7 +2360,9 @@ func _register_match_extensions() -> void:
 	ShrineBonus.install(self)
 	WorkerSplit.install(self)
 	ResearchPips.install(self)  # HUD pass: world progress ring over researching buildings
-	EmergencyLevy.install(self)
+	Hire.install(self)
+	RaidLoot.install(self)
+	Plans.install(self)
 	FoundationRescue.install(self)
 	_match_story = MATCH_STORY.install(self)
 	if not NetworkSession.server_mode:
@@ -2362,8 +2383,6 @@ func _on_building_action_requested(building: Node2D, action_id: String) -> void:
 		var sent := NetworkSession.send_command("building_action", {"target": NetworkSession.entity_id(building), "action": action_id})
 		if FoundationRescue.is_action(action_id):
 			hud.show_notification("Builder requested" if sent else "Order not sent · check connection", KingdomTheme.TEAL if sent else KingdomTheme.AMBER)
-		elif action_id == EmergencyLevy.ACTION:
-			hud.show_notification("Levy requested" if sent else "Levy not sent · check connection", KingdomTheme.TEAL if sent else KingdomTheme.AMBER)
 		return
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return
@@ -2374,10 +2393,6 @@ func _on_building_action_requested(building: Node2D, action_id: String) -> void:
 		hud.show_notification(reason, Color(1.0, 0.4, 0.3))
 	elif FoundationRescue.is_action(action_id):
 		hud.show_notification("Builder sent", KingdomTheme.TEAL)
-	elif action_id == EmergencyLevy.ACTION:
-		var queue := (building as BuildingBase).get_production_queue() as ProductionQueue
-		if queue != null and queue.get_paid_cost(0) == EmergencyLevy.COST:
-			hud.show_notification("Levy · %s queued for %d food" % [UnitData.get_unit_name(UnitData.UnitType.INFANTRY, 0), EmergencyLevy.FOOD_COST], KingdomTheme.TEAL)
 
 
 ## False when nothing was started or sent.
@@ -2432,7 +2447,8 @@ func _announce_age_reached(player_id: int, new_age: int) -> void:
 	## Fired from age_advanced (authority) when a timed age-up completes.
 	var age_name: String = GameManager.get_age_name(new_age)
 	if player_id != 0:
-		hud.show_notification("Enemy reached the %s!" % age_name, Color(1.0, 0.4, 0.2))
+		if new_age != TechData.PLAN_AGE:  # There his plan is the news.
+			hud.show_notification("Enemy reached the %s!" % age_name, Color(1.0, 0.4, 0.2))
 		return
 	if new_age == GameManager.MAX_AGE:
 		var final_age_copy: String = "%s is the final age. Siege breaks bases. Guard Sacred with a fighter to win." if GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD else "%s is the final age. Siege breaks bases. Holding Sacred wins."
@@ -2850,7 +2866,7 @@ func _on_ai_wants_to_age_up(controller: AIController = null) -> void:
 	if cost.is_empty():
 		return
 	# Timed since Round 2 B; `_announce_age_reached` reports the completion.
-	GameManager.try_start_age_up(ai_player)
+	GameManager.try_start_age_up(ai_player, PLAN_HABITS.choice(controller if is_instance_valid(controller) else ai_controller))
 
 
 func _on_ai_attack_launched(_units: Array, _target_pos: Vector2) -> void:
@@ -2887,6 +2903,7 @@ func _process(delta: float) -> void:
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	if not NetworkSession.is_client():
 		_advance_production_queues(delta)
+		hire.advance(delta)
 		_process_ai_construction_recovery(delta)
 	if PerfProbe.on: _pp = PerfProbe.add(&"main.production", _pp)
 	# F3: sight follows the units' fixed simulation step (they move only when
@@ -3113,7 +3130,11 @@ func _show_game_over() -> void:
 		"player_civilization": GameManager.get_player_civilization(0),
 		"opponent_civilization": GameManager.get_player_civilization(1),
 		"facts": _match_story.summary(),
-		"rival": ai_controller._plan.rival_name().trim_prefix("The ") if is_instance_valid(ai_controller) and ai_controller._plan.is_active() else "Rival",
+		"rival": named_rival() if named_rival() != "" else "Rival",
+		"plan": Plans.of(0).get("name", ""),
+		"ai_plan": Plans.of(1).get("name", ""),
+		"raids": raid_loot.earned[0].duplicate(),
+		"ai_raids": raid_loot.earned[1].duplicate(),
 	}
 	var rematch: Dictionary = _solo_rematch_settings()
 	if not rematch.is_empty():
@@ -3129,6 +3150,11 @@ func _show_game_over() -> void:
 	add_child(ending)
 	ending.finished.connect(func() -> void: _show_result_card(stats, rematch, ending.was_tapped_lately()), CONNECT_ONE_SHOT)
 	ending.play(self, _ending_scene(winner_id))
+
+
+## "Wolf" or "Mason", "" for a rival without a name of his own.
+func named_rival() -> String:
+	return ai_controller._plan.rival_name().trim_prefix("The ") if is_instance_valid(ai_controller) and ai_controller._plan.is_active() else ""
 
 
 func _show_result_card(stats: Dictionary, rematch: Dictionary, after_tap: bool = false) -> void:

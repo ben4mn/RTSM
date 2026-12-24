@@ -1,6 +1,6 @@
 extends "res://tools/deck_fixture.gd"
 ## Every purchase in a real match is paid once and paid back in full: units
-## within the housing, the Levy, upgrades and the ages. Whatever is picked on
+## within the housing, upgrades and the ages. Whatever is picked on
 ## the map meanwhile stays picked, and nobody on the map gets an order.
 
 const U := UnitData.UnitType
@@ -24,7 +24,6 @@ func run_cases() -> void:
 	await _test_a_later_age()
 	await _test_age_prices()
 	await _test_upgrades()
-	await _test_levy()
 	await _test_old_repeat()
 
 
@@ -111,19 +110,19 @@ func _test_age_prices() -> void:
 		prices.append(price["food"])
 		_bank(int(price["food"]) - 1, 0, 0)
 		main.deck_orders.refresh()
-		expect(card(&"upgrades:age").cost == price, "%d people: the card says %s, not %s" % [limit, card(&"upgrades:age").cost, price])
-		tap(&"upgrades:age")
-		expect(GameManager.get_age_up_state(0).is_empty() and line() == "Age II as soon as 1 food is in", "one food short says %s" % line())
+		expect(card(&"upgrades:age:settlers").cost == price, "%d people: the card says %s, not %s" % [limit, card(&"upgrades:age:settlers").cost, price])
+		tap(&"upgrades:age:settlers")
+		expect(GameManager.get_age_up_state(0).is_empty() and line() == "Settlers: 1 more food", "one food short says %s" % line())
 		_bank(int(price["food"]), 0, 0)
 		main.deck_orders.refresh()
 		GameManager.set_paused(true)
 		await frames(2)
-		tap_at(center(&"upgrades:age"))
+		tap_at(center(&"upgrades:age:settlers"))
 		expect(GameManager.get_age_up_state(0).is_empty(), "a tap in a paused match started the age")
 		GameManager.set_paused(false)
 		await wait(0.45)
-		tap(&"upgrades:age")
-		tap(&"upgrades:age")
+		tap(&"upgrades:age:settlers")
+		tap(&"upgrades:age:settlers")
 		expect(not GameManager.get_age_up_state(0).is_empty() and _stores()[0] == 0, "the exact price did not start the age, %d food left" % _stores()[0])
 		await wait(0.45)
 		tap(&"undo:last")
@@ -169,37 +168,6 @@ func _test_upgrades() -> void:
 	deck.undo.clear()
 
 
-## One Warrior for food alone, only for a poor and nearly beaten kingdom.
-func _test_levy() -> void:
-	remove(_fighters())
-	_bank(400, 0, 0)
-	map.selection_mgr.select_single(_barracks)
-	await wait(0.45)
-	expect(card(&"building:special").caption == "Levy", "the Barracks offers %s" % card(&"building:special").caption)
-	await drag_card(&"building:special", open_ground())
-	expect(_queue(_barracks).is_empty() and _stores()[0] == 400, "a finger that slid off still called the Levy")
-	tap(&"building:special")
-	tap(&"building:special")
-	expect(_queue(_barracks) == [U.INFANTRY] and _stores() == [200, 0, 0], "a double tap on Levy left %s" % [_stores()])
-	await wait(0.45)
-	expect(undo_label() == "Levy", "Undo says %s" % undo_label())
-	tap(&"building:cancel")
-	expect(_queue(_barracks).is_empty() and _stores() == [400, 0, 0], "a cancelled Levy pays back what it cost, not a Warrior's price: %s" % [_stores()])
-	await wait(0.7)
-	_bank(400, EmergencyLevy.wood_limit(0), 0)
-	main.deck_orders.refresh()
-	tap(&"building:special")
-	expect(_queue(_barracks).is_empty() and line().contains("less than %d wood" % EmergencyLevy.wood_limit(0)), "with wood for a Warrior: %s" % line())
-	_bank(400, 0, 0)
-	var men: Array = []
-	for index: int in EmergencyLevy.FIGHTER_LIMIT:
-		men.append(place(U.INFANTRY, 0, tc.global_position + Vector2(200 + index * 20, 260)))
-	main.deck_orders.refresh()
-	tap(&"building:special")
-	expect(_queue(_barracks).is_empty() and line().contains("fewer than %d soldiers" % EmergencyLevy.FIGHTER_LIMIT), "with an army: %s" % line())
-	remove(men)
-
-
 ## Saves from before may have a building on Repeat. It must not spend by itself.
 func _test_old_repeat() -> void:
 	_bank(5000, 5000, 5000)
@@ -236,7 +204,7 @@ func _empty(building: BuildingBase) -> void:
 
 func _fighters() -> Array:
 	return main._player_units[0].filter(func(unit: Variant) -> bool:
-		return is_instance_valid(unit) and unit.unit_type in EmergencyLevy.FIGHTERS and unit.current_state != UnitBase.State.DEAD)
+		return is_instance_valid(unit) and unit.unit_type in RallyMode.SOLDIERS and unit.current_state != UnitBase.State.DEAD)
 
 
 ## Homes for so many more than there are now.

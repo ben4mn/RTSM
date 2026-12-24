@@ -266,7 +266,7 @@ static func _apply_snapshot(data: Variant, main: Node) -> void:
 			if int(signature[player_id]) > int(previous[player_id]):
 				on_age_advanced(main, player_id, int(signature[player_id]))
 		var researched: Array = GameManager.researched_upgrades.get(0, [])
-		if int(signature[2]) > int(previous[2]) and not researched.is_empty() and main.get("hud") != null:
+		if int(signature[2]) > int(previous[2]) and not researched.is_empty() and not str(researched[-1]).begins_with(TechData.PLAN_PREFIX) and main.get("hud") != null:
 			main.hud.show_notification("Research complete: %s" % UpgradeText.title(str(researched[-1])), Color(0.5, 0.8, 1.0))
 	refresh_presentation(main)
 

@@ -4,7 +4,7 @@ extends Node
 
 const GUIDE := preload("res://scripts/ui/field_guide.gd")
 const TITLES: Array[String] = ["Goal", "Villagers", "Homes and buildings", "Soldiers", "Who beats whom", "Moving and fighting", "Running away",
-	"Scout", "Ages and upgrades", "Sacred Site and shrines", "Your kingdom", "Two thumbs"]
+	"Scout", "Ages and upgrades", "Raids and plans", "Sacred Site and shrines", "Your kingdom"]
 
 var _failures: Array[String] = []
 
