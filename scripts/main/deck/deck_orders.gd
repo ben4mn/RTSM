@@ -90,8 +90,8 @@ func back() -> bool:
 ##   age 1-3    fighters             (without Scouts)
 ##   selection {kind: "" | "units" | "building" | "resource" | "other", count,
 ##              fighters, workers, types {UnitType: count}, node: the building or null}
-##   fighting   you watch a fight of yours (FightReport): gold, news and the
-##              banner of a new age wait
+##   fighting   you watch a fight of yours (FightReport): gold and small news
+##              wait
 ##   placing    a building is being placed by hand
 ##   online     this match is played over the network
 ##   kept       the cards whose tap waits for its price

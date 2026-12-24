@@ -57,7 +57,6 @@ const TABLE: Array[Array] = [
 	["Enemy near Sacred victory", To.LANE, "They win in a minute", SACRED, "sacred"],
 	["Sacred Site opens", To.LANE, "", SACRED, "sacred"],
 	["Research complete: ", To.LANE, "% is ready", AGE, "research"],
-	["Enemy reached Age III", To.LANE, "They reached Age III", AGE, "age_up"],
 	["Lost: ", To.LANE, "% lost", AGE, "attack"],
 	["Shrine full: ", To.LANE, "", OTHER, LAST_WORD],
 	["Shrine: +", To.LANE, "", OTHER, LAST_WORD],
@@ -71,7 +70,6 @@ const TABLE: Array[Array] = [
 	# The bell card says it.
 	["* back to work", To.LINE, "They go back to work"],
 	# The ceremony, the card itself or the unit on the map shows these.
-	["* is the final age", To.DROP],
 	["Waypoint added", To.DROP],
 	["Command mode", To.DROP],
 	["Town Bell active", To.LINE, "Tap Back to work first"],

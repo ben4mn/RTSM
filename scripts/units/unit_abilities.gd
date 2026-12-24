@@ -274,18 +274,6 @@ static func can_charge(units: Array) -> bool:
 	return units.any(_is_rested)
 
 
-## 0 to 1: how far the soldier closest to its next Charge has rested. 0 when
-## nobody here can ever charge.
-static func recharge_fraction(units: Array) -> float:
-	var best: float = 0.0
-	for unit: Variant in units:
-		if _is_rested(unit):
-			return 1.0
-		if _has_charge(unit):
-			best = maxf(best, clampf(unit._ability_timer / get_charge_recharge(unit.player_owner), 0.0, 1.0))
-	return best
-
-
 static func _has_charge(unit: Variant) -> bool:
 	return is_instance_valid(unit) and unit is UnitBase and unit._ability_kind == Kind.CHARGE and unit.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]
 

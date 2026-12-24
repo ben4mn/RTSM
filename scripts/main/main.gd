@@ -577,7 +577,6 @@ func _on_age_advanced_for_summary(player_id: int, new_age: int) -> void:
 	ResearchEffects.give_free_health(self, player_id)
 	ResearchEffects.on_age_advanced(self, player_id, new_age)
 	Plans.on_age_reached(self, player_id, new_age)
-	_announce_age_reached(player_id, new_age)
 	if not _age_reached_at[player_id].has(new_age):
 		_age_reached_at[player_id][new_age] = GameManager.game_time
 
@@ -2441,18 +2440,6 @@ func _setup_hud() -> void:
 
 
 
-func _announce_age_reached(player_id: int, new_age: int) -> void:
-	## Fired from age_advanced (authority) when a timed age-up completes.
-	var age_name: String = GameManager.get_age_name(new_age)
-	if player_id != 0:
-		if not TechData.AGE_PLANS.has(new_age):  # There his plan is the news.
-			hud.show_notification("Enemy reached %s!" % age_name, Color(1.0, 0.4, 0.2))
-		return
-	if new_age == GameManager.MAX_AGE:
-		var final_age_copy: String = "%s is the final age. Siege breaks bases. Guard Sacred with a fighter to win." if GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD else "%s is the final age. Siege breaks bases. Holding Sacred wins."
-		hud.show_hint(final_age_copy % age_name, Color(1.0, 0.85, 0.2), 8.0)
-
-
 # =========================================================================
 #  BUILDING PLACEMENT (PLAYER)
 # =========================================================================
@@ -2863,7 +2850,6 @@ func _on_ai_wants_to_age_up(controller: AIController = null) -> void:
 	var cost: Dictionary = GameManager.get_age_up_cost(ai_player, age + 1)
 	if cost.is_empty():
 		return
-	# Timed since Round 2 B; `_announce_age_reached` reports the completion.
 	GameManager.try_start_age_up(ai_player, PLAN_HABITS.choice(controller if is_instance_valid(controller) else ai_controller))
 
 

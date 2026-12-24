@@ -28,7 +28,6 @@ func _test_sorting() -> void:
 	for row: Array in [
 		["Enemy claimed Sacred. Enter the ring to contest.", NoticeRules.To.LANE, "They hold the Sacred Site"],
 		["Research complete: Forging", NoticeRules.To.LANE, "Forging is ready"],
-		["Enemy reached Age III!", NoticeRules.To.LANE, "They reached Age III"],
 		["You lost 3, they lost 9. Fight won. Best: Archer, 4 kills.", NoticeRules.To.LANE, "You lost 3, they lost 9"],
 		["You lost 5 and 2 Villagers, they lost 3", NoticeRules.To.LANE, "You lost 5 and 2 Villagers, they lost 3"],
 		["Rival: the Wolf. Strikes early, lives poor.", NoticeRules.To.LANE, "Rival: the Wolf"],
@@ -39,7 +38,6 @@ func _test_sorting() -> void:
 		["Town Bell active · use All clear", NoticeRules.To.LINE, "Tap Back to work first"],
 		["Need 30 more wood", NoticeRules.To.LINE, "Need 30 more wood"],
 		["Order not sent · check connection", NoticeRules.To.LINE, "Order not sent. Check connection."],
-		["Age III is the final age. Siege breaks bases; holding Sacred wins.", NoticeRules.To.DROP, ""],
 	]:
 		var said: Dictionary = NoticeRules.sort(row[0])
 		_expect(not "last charge" in said["text"] or said["note"] == "Everything he has", "the last charge says nothing more: %s" % said)
