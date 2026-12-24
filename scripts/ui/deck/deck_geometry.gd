@@ -33,7 +33,7 @@ const LINE_GAP := 4.0
 
 ## Keys with a Rect2: strip, food, wood, gold, homes, age, sacred, pause,
 ## minimap, undo, notices, pad, pad_back, pad_look, pad_army, pad_train,
-## pad_build, squad, squad_hurt, squad_charge, squad_archer,
+## pad_build, squad, squad_hurt, squad_archer,
 ## squad_cavalry, squad_infantry, squad_siege, offer, bar (where one row may
 ## go), line (while no bar is open), safe.
 ## Also slot (float, the width of a card) and columns (int, cards in one row).
@@ -63,7 +63,7 @@ static func solve(safe: Rect2) -> Dictionary:
 		["", "pad_back", "pad_look", "pad_army", "pad_train", "pad_build"])
 	geo["pad"] = pad
 	var squad: Rect2 = _grid(geo, Vector2(left, bottom - SQUAD_CELL.y * 3.0 - GAP * 2.0), SQUAD_CELL,
-		["squad_hurt", "squad_charge", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege"])
+		["squad_hurt", "", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege"])
 	geo["squad"] = squad
 
 	# Undo ends the row of the notices, far from the thumbs: it is never hit in

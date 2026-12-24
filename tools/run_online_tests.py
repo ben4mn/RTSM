@@ -20,7 +20,6 @@ parser = argparse.ArgumentParser()
 parser.add_argument('--project', type=Path, default=ROOT, help='Frozen runtime project; each subprocess gets private preferences')
 parser.add_argument('--url', help='Public WSS endpoint; otherwise start a local authoritative server')
 parser.add_argument('--combat', action='store_true', help='Also buy armies and verify replicated combat')
-parser.add_argument('--stand-ground-combat', action='store_true', help='Also verify replicated Stand Ground before paid attack-move combat')
 parser.add_argument('--combat-only', action='store_true', help='Run just the two paid combat clients')
 parser.add_argument('--combat-wall-timeout', type=float, default=160.0, help='Wall-clock allowance per combat client; multiplayer remains at fixed 1x speed')
 parser.add_argument('--deck-only', action='store_true', help='Two clients buy, build, set Meet, cancel and command soldiers through the touch deck')
@@ -263,10 +262,9 @@ try:
         second = launch('client-two', 'test_online_client', env=env)
         check('client-one', first, 100)
         check('client-two', second, 100)
-    if args.combat or args.stand_ground_combat or args.combat_only:
-        combat_args = ('--', '--stand-ground') if args.stand_ground_combat else ()
-        first = launch('combat-one', 'test_online_combat', extra=combat_args, env=env)
-        second = launch('combat-two', 'test_online_combat', extra=combat_args, env=env)
+    if args.combat or args.combat_only:
+        first = launch('combat-one', 'test_online_combat', env=env)
+        second = launch('combat-two', 'test_online_combat', env=env)
         check('combat-one', first, args.combat_wall_timeout)
         check('combat-two', second, args.combat_wall_timeout)
     if server and 'ERROR:' in read_log(output / 'server.log'):
