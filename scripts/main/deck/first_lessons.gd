@@ -21,7 +21,7 @@ const MIN_HURT := 2
 ## The lesson that fits now, {"id", "text", "target": the card to point at}, or {}.
 ## `facts`: hurt, squad_up, wake (seconds until the site wakes, INF when it does
 ## not sleep), hold (seconds to hold it), bar (the open one), answer {type, against,
-## count}, house_due, shrine_full (its wood waits and nobody of yours is there), age_ready (Age II can be paid), age_name, age_brings, spend {food, says, target} while food lies idle, walkers ("3 villagers" or "").
+## count}, house_due, shrine_full (its wood waits and nobody of yours is there), age_ready (Age II can be paid), age_name, age_brings, age_plans ("Raiders or Settlers"), spend {food, says, target} while food lies idle, walkers ("3 villagers" or "").
 static func next(facts: Dictionary, left: Array[String]) -> Dictionary:
 	for id: String in ALL:
 		if id in left:
@@ -63,7 +63,7 @@ static func tell(id: String, facts: Dictionary) -> Dictionary:
 		AGE:
 			if facts.get("age_ready", false):
 				var open: bool = facts.get("bar", &"") == &"upgrades"
-				text = "Tap %s%s. It brings %s." % ["" if open else "Age up for ", facts["age_name"], facts["age_brings"]]
+				text = "Choose %s. Both bring %s." % [facts["age_plans"], facts["age_brings"]] if open else "Tap Age up for %s. It brings %s." % [facts["age_name"], facts["age_brings"]]
 				target = &"upgrades:age" if open else &"town:age"
 		SPEND:
 			var spend: Dictionary = facts.get("spend", {})

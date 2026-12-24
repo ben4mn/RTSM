@@ -116,6 +116,7 @@ func _too_early() -> void:
 	await go_to(Stage.WARRIORS)
 	tap(&"pad:train")
 	await wait(0.4)
+	ResourceManager._player_resources[0]["food"] = 0  # The villagers brought some.
 	tap(&"train:infantry")
 	await wait(0.4)
 	expect(guide()._text == "Your Warrior waits for food. Then it comes by itself." and guide()._target == &"", "a tap too early: %s" % guide()._text)
@@ -211,7 +212,7 @@ func _all_sentences() -> Array[String]:
 	for id: String in FirstLessons.ALL:
 		all.append(FirstLessons.tell(id, {"hurt": 12, "squad_up": false, "house_due": true, "shrine_full": true, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},
 			"spend": {"food": 1200, "says": "Hold Train and tap Villager three times.", "target": &"train:villager"},
-			"age_ready": true, "age_name": "Age II", "age_brings": "Archers, Horsemen and 9 upgrades", "walkers": "12 villagers"})["text"])
+			"age_ready": true, "age_name": "Age II", "age_brings": "Archers, Horsemen and 9 upgrades", "age_plans": "Raiders or Settlers", "walkers": "12 villagers"})["text"])
 	return all
 
 
@@ -266,8 +267,8 @@ func _lessons() -> void:
 	expect(line().begins_with("Tap Age up for Age II."), "the second age: %s %s" % [line(), guide()._lesson])
 	tap(&"town:age")
 	await wait(0.5)
-	expect(card(&"upgrades:age").pointed and line().begins_with("Tap Age II."), "the card itself is shown next: %s" % line())
-	tap(&"upgrades:age")
+	expect(card(&"upgrades:age:raiders").pointed and card(&"upgrades:age:settlers").pointed and line().begins_with("Choose Raiders or Settlers."), "both plans are shown next: %s" % line())
+	tap(&"upgrades:age:settlers")
 	await wait(0.5)
 	expect(guide()._lesson.is_empty(), "doing it ends the lesson")
 	await wait(2.5)
