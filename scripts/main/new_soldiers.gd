@@ -38,7 +38,7 @@ func hold(unit: UnitBase, producer: BuildingBase) -> bool:
 		return false
 	var row: Dictionary = {"unit": weakref(unit), "producer": weakref(producer), "orders": unit.orders_given, "since": GameManager.game_time}
 	var place: Vector2 = _place_of(row)
-	if not _is_far(unit, place):
+	if not _is_far(unit, place) or (_is_solo() and _main.rally_mode.is_home(place)):
 		return false
 	_main._issue_production_rally(unit, _waiting_place(unit, producer, place))
 	row["orders"] = unit.orders_given
@@ -70,7 +70,7 @@ func advance() -> void:
 			continue
 		var unit: UnitBase = row["unit"].get_ref()
 		var place: Vector2 = _place_of(row)
-		if group.size() >= TOGETHER or now - float(row["since"]) >= WAIT_SECONDS or now < float(row["since"]) or not _is_far(unit, place):
+		if group.size() >= TOGETHER or now - float(row["since"]) >= WAIT_SECONDS or now < float(row["since"]) or not _is_far(unit, place) or (_is_solo() and _main.rally_mode.is_home(place)):
 			_set_out(group, place)
 
 

@@ -8,7 +8,7 @@ extends "res://tools/bench_fights.gd"
 ## have a third tier late, and Siege Engines have none at all.
 const WINNER: Dictionary = {
 	"w_v_a": [1, 0.55], "w_v_a_big": [1, 0.6], "w_v_a_mid": [1, 0.55], "w_v_a_late": [1, 0.55],
-	"a_v_h": [1, 0.55], "a_v_h_big": [1, 0.55], "a_v_h_mid": [1, 0.55], "a_v_h_late": [1, 0.55],
+	"a_v_h": [1, 0.6], "a_v_h_big": [1, 0.55], "a_v_h_mid": [1, 0.55], "a_v_h_late": [1, 0.55],
 	"h_v_w": [1, 0.6], "h_v_w_big": [1, 0.55], "h_v_w_mid": [1, 0.6], "h_v_w_late": [1, 0.8],
 	# An upgrade is a choice: its price in plain soldiers wins with the counter.
 	"maa_v_a": [1, 0.55], "maa_v_w": [0, 0.85], "maa_v_h": [0, 0.9], "x_v_h": [1, 0.7], "x_v_maa_big": [0, 0.8],

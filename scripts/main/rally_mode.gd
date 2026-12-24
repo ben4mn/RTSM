@@ -161,7 +161,7 @@ func is_army_running_home() -> bool:
 	var army: Array[UnitBase] = army_group()
 	var running: int = 0
 	for unit: UnitBase in army:
-		if not unit.is_resting and unit.current_state == UnitBase.State.MOVING and not unit.attack_move and _is_home(unit.move_target):
+		if not unit.is_resting and unit.current_state == UnitBase.State.MOVING and not unit.attack_move and is_home(unit.move_target):
 			running += 1
 	return running * 2 > army.size()
 
@@ -259,7 +259,7 @@ func _tell_buildings(now: int) -> void:
 		_main._set_production_rally(building, _main.game_map.world_to_tile(_clear_near(place)), false)
 
 
-func _is_home(place: Vector2) -> bool:
+func is_home(place: Vector2) -> bool:
 	for entry: Variant in _main._player_buildings[0]:
 		if is_instance_valid(entry) and entry is BuildingBase and entry.building_type == BuildingData.BuildingType.TOWN_CENTER \
 				and entry.state == BuildingBase.State.ACTIVE and Garrison.footprint_center(entry).distance_to(place) <= HOME_REACH:

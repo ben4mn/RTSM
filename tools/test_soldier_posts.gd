@@ -287,10 +287,10 @@ func _test_together() -> void:
 	for tick: int in 40:
 		_step(all)
 		for unit: UnitBase in [rider, scout]:
-			_expect(is_equal_approx(unit.get_movement_speed(), warrior.speed), "a fast one goes %.0f, the Warrior %.0f" % [unit.get_movement_speed(), warrior.speed])
-	_expect(is_equal_approx(warrior.get_movement_speed(), warrior.speed) and is_equal_approx(siege.get_movement_speed(), 30.0), "Siege slows nobody and keeps its own pace")
+			_expect(is_equal_approx(unit.get_movement_speed(), Marching.speed_of(warrior)), "a fast one goes %.0f, the Warrior %.0f" % [unit.get_movement_speed(), Marching.speed_of(warrior)])
+	_expect(is_equal_approx(warrior.get_movement_speed(), Marching.speed_of(warrior)) and is_equal_approx(siege.get_movement_speed(), Marching.speed_of(siege)), "Siege slows nobody and keeps its own pace")
 	warrior.command_stop()
-	_expect(is_equal_approx(rider.get_movement_speed(), rider.speed), "with no Warrior on the way any more they hurry")
+	_expect(is_equal_approx(rider.get_movement_speed(), Marching.speed_of(rider)), "with no Warrior on the way any more they hurry")
 	_expect(_march([rider, scout], Vector2(500, 0)) == null, "only Riders and Scouts: nobody waits")
 
 
@@ -312,7 +312,7 @@ func _test_run_apart() -> void:
 	_march([warrior, rider], Vector2(500, 0))
 	for unit: UnitBase in [warrior, rider]:
 		_run_to(unit, Vector2(-500, 0))
-	_expect(is_equal_approx(rider.get_movement_speed(), rider.speed), "everybody runs as fast as he can")
+	_expect(is_equal_approx(rider.get_movement_speed(), Marching.speed_of(rider)), "everybody runs as fast as he can")
 
 
 func _test_computer_keeps_its_rules() -> void:

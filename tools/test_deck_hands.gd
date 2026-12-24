@@ -54,6 +54,8 @@ func _pull_on_the_men() -> void:
 	expect(men.all(func(unit: UnitBase) -> bool: return _runs(unit) and unit.move_target.distance_to(beside) < 150.0), "free ground: they run to %s" % men[0].move_target)
 	# On the enemy they fight.
 	_stop(men)
+	for index: int in men.size():
+		men[index].global_position = _field + [Vector2.ZERO, Vector2(90, 0), Vector2(45, 80)][index]
 	var foe: UnitBase = _dummy(_field + Vector2(-50, -60))
 	await _ready_with(men)
 	pull(screen_of(foe.get_visual_position()), DOWN)

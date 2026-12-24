@@ -285,7 +285,17 @@ func _test_meet() -> void:
 	await frames(3)
 	tap(&"train:meet")
 	expect(meet.mode == RallyMode.Mode.ARMY and deck.card(&"train:meet").note == "At army", "a tap must switch to the army")
+	# The first waits beside the Barracks; with the third all three go.
 	var recruit: UnitBase = await _born(barracks, U.INFANTRY)
+	await wait(0.6)
+	expect(recruit != null and recruit.move_target.distance_to(barracks.global_position) < 400.0 and main.new_soldiers.is_waiting(recruit), "the first recruit walks alone to the army")
+	var second: UnitBase = await _born(barracks, U.INFANTRY)
+	await wait(0.6)
+	expect(main.new_soldiers.is_waiting(recruit) and main.new_soldiers.is_waiting(second), "two do not go yet")
+	var third: UnitBase = await _born(barracks, U.INFANTRY)
+	await wait(0.6)
+	for man: UnitBase in [recruit, second, third]:
+		expect(man.move_target.distance_to(army[0].global_position) < 400.0 and not main.new_soldiers.is_waiting(man), "the three do not set out together")
 	expect(recruit != null and recruit.move_target.distance_to(army[0].global_position) < 400.0, "the recruit does not run to the army")
 	expect(not recruit in map.selection_mgr.selected, "a recruit must not be picked")
 	var villager: UnitBase = await _born(tc, U.VILLAGER)
