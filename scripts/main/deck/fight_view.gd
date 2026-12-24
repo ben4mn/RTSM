@@ -173,6 +173,8 @@ func _subject() -> Rect2:
 # --- A bar over them ---
 
 func _on_bar_changed(bar: StringName) -> void:
+	if not is_inside_tree():
+		return  # The match ended in the same frame.
 	# A move that has not ended yet counts as done.
 	if _lift_to.is_finite():
 		_move_to(_lift_to)
