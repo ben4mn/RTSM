@@ -29,6 +29,7 @@ func _feet(warrior: UnitBase) -> void:
 	GameManager.players[1]["civilization"] = CivilizationData.Civilization.VERDANT_LEAGUE
 	_look_again(warrior)
 	map._process(0.0)
+	tc._update_sprite_appearance()
 	expect(not tc._ownership_marker.visible, "a flag on a town of a clearly different kingdom")
 	expect(not warrior._owner_marker.visible, "a mark under the feet of clearly different kingdoms")
 	GameManager.clearer_player_markers = true

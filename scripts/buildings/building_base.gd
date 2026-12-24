@@ -349,7 +349,6 @@ func _setup_sprite() -> void:
 	_ownership_marker.z_index = 1
 	_ownership_marker.draw.connect(_draw_ownership_pennant)
 	add_child(_ownership_marker)
-	refresh_pennant()
 	_update_sprite_appearance()
 	if tower_attack_damage > 0:
 		_defensive_flash = Node2D.new()
@@ -425,7 +424,7 @@ func _update_sprite_appearance() -> void:
 		_refresh_sprite_geometry()
 	var legacy_enemy_tint: bool = player_owner != 0 and not COMPANY_ENEMY_SPRITES.has(building_type) and not KingdomArt.is_kingdom_texture(_sprite.texture)
 	if _ownership_marker != null:
-		_ownership_marker.visible = KingdomArt.is_kingdom_texture(_sprite.texture)
+		refresh_pennant()
 		if _ownership_marker_owner != player_owner:
 			_ownership_marker_owner = player_owner
 			_ownership_marker.queue_redraw()
@@ -550,7 +549,7 @@ func _draw() -> void:
 
 
 func refresh_pennant() -> void:
-	_ownership_marker.visible = UnitBase.shows_side_marks() and state != State.DESTROYED
+	_ownership_marker.visible = UnitBase.shows_side_marks() and state != State.DESTROYED and KingdomArt.is_kingdom_texture(_sprite.texture)
 
 
 func _draw_ownership_pennant() -> void:

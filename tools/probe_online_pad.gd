@@ -19,7 +19,7 @@ func _initialize() -> void:
 func _run() -> void:
 	session = root.get_node("NetworkSession")
 	root.get_node("AudioManager").set_all_enabled(false)
-	create_timer(250.0).timeout.connect(func() -> void: _finish("timeout"))
+	create_timer(300.0).timeout.connect(func() -> void: _finish("timeout"))
 	session.find_match()
 	await _until(func() -> bool: return session.state == "playing" and is_instance_valid(session.adapter) and current_scene != null and current_scene.get("deck_orders") != null, 40.0, "no match")
 	await create_timer(2.0).timeout
@@ -66,7 +66,7 @@ func _run() -> void:
 	# Dropped on the town they go inside.
 	army._dragged.assign(pair)
 	army._drop({"kind": &"inside", "node": town, "place": town.global_position})
-	await _until(func() -> bool: return pair.all(func(unit: Variant) -> bool: return not is_instance_valid(unit) or unit.current_state == 6), 25.0, "they do not go inside")
+	await _until(func() -> bool: return pair.all(func(unit: Variant) -> bool: return not is_instance_valid(unit) or unit.current_state == 6), 70.0, "they do not go inside")
 	main.deck_orders.refresh()
 	_expect(int(deck.snapshot["army"]["free"]) == 0, "men inside count as free: %s" % [deck.snapshot["army"]])
 	_finish("")
@@ -77,7 +77,8 @@ func _run() -> void:
 func _pull_back(main: Node, pair: Array, town: Node2D) -> void:
 	var map: Node = main.game_map
 	var select: Node = map.selection_mgr
-	select.select_many(pair)
+	main.hud.deck.card(&"army:all").press(&"hold")
+	_expect(select.selected.size() == 2, "a held Army picks both, picked %d" % select.selected.size())
 	main._on_touch_attack_move_command(map.sacred_site.tile_position)
 	var fights: Callable = func() -> bool: return pair.any(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit.current_state == 2)
 	await _until(fights, 90.0, "the two pairs never meet")

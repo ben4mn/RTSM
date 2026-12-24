@@ -86,6 +86,12 @@ func _check_pad(deck: ControlDeck, at: String) -> void:
 	_heard.clear()
 	_press(deck, &"army:home")
 	_expect(_heard == [[&"army:home", &"tap"]], "%s: a short press on Run home is only a tap: %s" % [at, _heard])
+	var one: Dictionary = _snapshot(1, {UnitData.UnitType.INFANTRY: [1, 1, 1]})
+	deck.refresh(one)
+	_expect(not pad.cards[&"army:half"].visible, "%s: one soldier is offered a half" % at)
+	one["fighting"] = true
+	deck.refresh(one)
+	_expect(pad.cards[&"army:half"].visible and pad.cards[&"army:half"].inert, "%s: Half opens a hole in the pad during a fight" % at)
 	deck.refresh(_snapshot(0, {}))
 	_expect(not deck.owns_point((deck.geometry["squad_infantry"] as Rect2).get_center()), "%s: the leaving pad still takes touches" % at)
 	await _wait(0.25)

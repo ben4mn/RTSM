@@ -62,6 +62,8 @@ func refresh(snapshot: Dictionary) -> void:
 	var half: DeckCard = cards[&"army:half"]
 	half.badge = str(army["half"])
 	half.inert = army["half"] == 0
+	# One man has no half. In a fight it stays, so that no tap falls through it.
+	half.visible = army["half"] > 0 or snapshot.get("fighting", false)
 	var hurt: DeckCard = cards[&"army:hurt"]
 	var now: int = Time.get_ticks_msec()
 	if army["hurt"] > 0:
