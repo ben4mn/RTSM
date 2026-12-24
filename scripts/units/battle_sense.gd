@@ -235,7 +235,7 @@ static func enemy_of_friend(unit: UnitBase) -> UnitBase:
 	var guards: bool = keeps_post(unit)
 	# A tile is widest along the screen.
 	var radius: float = maxf(HELP_RADIUS, DEFEND_TILES * MapData.TILE_WIDTH / sqrt(2.0)) if guards else HELP_RADIUS
-	if unit._index_listed and not unit._live_unit_index.other_owner_near(unit.global_position, radius, unit.player_owner):
+	if unit._index_listed and not unit._live_unit_index.other_owner_near(unit.global_position, radius + FIGHT_RADIUS, unit.player_owner):
 		return null
 	var best: UnitBase = null
 	var best_distance: float = INF
