@@ -7,7 +7,7 @@ const DEV_HOOKS := preload("res://scripts/managers/dev_hooks.gd")
 var options: Dictionary = {"seed": "100", "map": "0", "difficulty": "1", "civ": "0", "max-seconds": "480", "output": ""}
 var main: Node
 var map: Node2D
-var result: Dictionary = {"path": [], "share": {}, "deaths": [], "sheep_home": -1.0, "sheep_all": -1.0, "sites": {}, "town": -1.0, "searches": 0}
+var result: Dictionary = {"path": [], "share": {}, "deaths": [], "sheep_home": -1.0, "sheep_all": -1.0, "sites": {}, "town": -1.0}
 var _known: Dictionary = {}
 
 
