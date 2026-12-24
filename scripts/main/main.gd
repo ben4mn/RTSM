@@ -576,6 +576,7 @@ func _on_age_advanced_for_summary(player_id: int, new_age: int) -> void:
 		return
 	ResearchEffects.give_free_health(self, player_id)
 	ResearchEffects.on_age_advanced(self, player_id, new_age)
+	Plans.on_age_reached(self, player_id, new_age)
 	_announce_age_reached(player_id, new_age)
 	if not _age_reached_at[player_id].has(new_age):
 		_age_reached_at[player_id][new_age] = GameManager.game_time

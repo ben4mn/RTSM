@@ -65,6 +65,13 @@ static func in_a_sentence(text: String) -> String:
 
 # --- Match ---
 
+## Authority only: what a plan brings with the age itself.
+static func on_age_reached(main: Node, player_id: int, new_age: int) -> void:
+	if new_age == TechData.PLAN_AGE and not NetworkSession.is_client() and of(player_id).get("plan", "") == "raiders":
+		main.hire.bring(player_id, UnitData.UnitType.CAVALRY, TechData.PLAN_RIDERS)
+
+
+
 static func install(main: Node) -> void:
 	main.ext.register_snapshot(SECTION, func(slot: int) -> String: return of(1 - slot).get("plan", ""), _apply_snapshot.bind(main))
 	main.ext.register_save(SECTION, _capture.bind(main), _restore.bind(main))

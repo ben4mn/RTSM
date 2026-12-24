@@ -172,26 +172,52 @@ func _drop(player_id: int, man: Dictionary) -> void:
 
 
 func _arrive(player_id: int, man: Dictionary) -> bool:
-	var building: BuildingBase = _place_for(player_id)
-	if building == null:
+	var door: Dictionary = _door(player_id)
+	if door.is_empty() or not GameManager.consume_population_reservation(man["reservation"]):
 		return false
-	var attacked: BuildingBase = _attacked_town(player_id)
-	if attacked != null:
-		building = attacked
-	var egress: Dictionary = _main._resolve_production_egress(building)
-	if not egress.get("valid", false) or not GameManager.consume_population_reservation(man["reservation"]):
-		return false
-	var unit: UnitBase = _main._spawn_unit(kind_of(player_id), player_id, egress["world_position"], null, true)
-	if unit == null:
+	if not _step_out(player_id, kind_of(player_id), door):
 		GameManager.remove_population(player_id, _room_for(player_id))
 		return false
 	_coming[player_id].erase(man)
 	hired[player_id] += 1
-	if attacked == null:
-		_main._send_out_soldier(unit, building)
+	return true
+
+
+## Men who come with a plan: at once and for nothing, room in town or not.
+func bring(player_id: int, kind: int, count: int) -> void:
+	var room: int = int(UnitData.UNITS[kind]["pop_cost"])
+	for index: int in count:
+		var door: Dictionary = _door(player_id)
+		if door.is_empty():
+			return
+		GameManager.add_population(player_id, room, true)
+		if not _step_out(player_id, kind, door):
+			GameManager.remove_population(player_id, room)
+			return
+
+
+## Where a new man steps out: {"building", "attacked", "place"}, {} without a way out.
+func _door(player_id: int) -> Dictionary:
+	var building: BuildingBase = _place_for(player_id)
+	if building == null:
+		return {}
+	var attacked: BuildingBase = _attacked_town(player_id)
+	if attacked != null:
+		building = attacked
+	var egress: Dictionary = _main._resolve_production_egress(building)
+	return {"building": building, "attacked": attacked != null, "place": egress["world_position"]} if egress.get("valid", false) else {}
+
+
+## His place in town is taken already.
+func _step_out(player_id: int, kind: int, door: Dictionary) -> bool:
+	var unit: UnitBase = _main._spawn_unit(kind, player_id, door["place"], null, true)
+	if unit == null:
+		return false
+	if not door["attacked"]:
+		_main._send_out_soldier(unit, door["building"])
 	else:
 		_main._count_trained(unit)  # He stays and fights here.
-		unit.command_attack_move(building.global_position)
+		unit.command_attack_move(door["building"].global_position)
 		if player_id == 0:
 			AudioManager.play_sfx("unit_trained")
 	return true

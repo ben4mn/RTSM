@@ -23,6 +23,8 @@ const AGE_RESEARCH_PREFIX: String = "age_"
 const PLAN_AGE: int = 2
 const AGE_PLANS: Dictionary = {PLAN_AGE: ["raiders", "settlers"]}
 const DEFAULT_PLAN: String = "settlers"
+## Riders who come at once with Raiders, room in town or not.
+const PLAN_RIDERS: int = 2
 const PLAN_PREFIX: String = "plan_"
 ## Registry: 1.0 once a player has had two Town Centers.
 const SECOND_TOWN_KEY: String = "second_town"
@@ -66,7 +68,7 @@ const RESEARCH_DEFS: Array[Dictionary] = [
 
 ## Come with the second age and are never bought. "line" is what they do.
 const PLAN_DEFS: Array[Dictionary] = [
-	{"id": "plan_raiders", "name": "Raiders", "short": "Triple loot", "line": "Slain villagers and burnt houses pay triple.", "effects": {"raid_loot": 2.0}},
+	{"id": "plan_raiders", "name": "Raiders", "short": "%d Riders, triple loot" % PLAN_RIDERS, "line": "%d Riders join you. Slain villagers and burnt houses pay triple." % PLAN_RIDERS, "effects": {"raid_loot": 2.0}},
 	{"id": "plan_settlers", "name": "Settlers", "short": "2nd Town half price", "line": "Your second Town Center costs half.", "effects": {}},
 ]
 

@@ -32,7 +32,7 @@ func _test_ids() -> void:
 	for id: String in ["age_3_raiders", "age_2_pirates", "age_", "age_x", "age_2_raiders_x", "plan_raiders"]:
 		expect(not TechData.is_age_research(id), "%s is an age" % id)
 	expect(TechData.age_research_plan("age_2_raiders") == "raiders" and TechData.age_research_plan("age_2") == "", "the plan in the id")
-	expect(Plans.choices(2).map(func(row: Dictionary) -> String: return row["name"] + ": " + row["short"]) == ["Raiders: Triple loot", "Settlers: 2nd Town half price"] and Plans.choices(3).is_empty(), "the choices")
+	expect(Plans.choices(2).map(func(row: Dictionary) -> String: return row["name"] + ": " + row["short"]) == ["Raiders: 2 Riders, triple loot", "Settlers: 2nd Town half price"] and Plans.choices(3).is_empty(), "the choices")
 	expect(not TechData.is_for_sale("plan_raiders") and TechData.get_effect_line("plan_raiders") != "" and TechData.get_effect_line("plan_settlers") != "", "a plan has a line and no price")
 
 
@@ -51,11 +51,22 @@ func _test_buying() -> void:
 
 func _test_reached() -> void:
 	expect(GameManager.try_start_age_up(0, "raiders"), "again")
+	expect(_riders(0).is_empty(), "Riders before the age")
+	# Every home is full: they come all the same.
+	GameManager.players[0]["population_cap"] = GameManager.get_committed_population(0)
+	var people: int = GameManager.players[0]["population"]
 	await step(TechData.AGE_UP_TIMES[2] + 1.0)
+	var room: int = TechData.PLAN_RIDERS * int(UnitData.UNITS[UnitData.UnitType.CAVALRY]["pop_cost"])
+	expect(_riders(0).size() == TechData.PLAN_RIDERS and GameManager.players[0]["population"] == people + room, "%d Riders came, %d people more" % [_riders(0).size(), GameManager.players[0]["population"] - people])
+	expect(main.hire.hired == ([0, 0] as Array[int]) and main.hire.state()["coming"].is_empty(), "they count as hired")
 	expect(told == [[0, "raiders", 2, true]], "the moment: %s" % [told])
-	expect(Plans.of(0) == {"player": 0, "plan": "raiders", "name": "Raiders", "short": "Triple loot", "line": TechData.get_research_definition("plan_raiders")["line"]}, "Plans.of: %s" % Plans.of(0))
+	expect(Plans.of(0) == {"player": 0, "plan": "raiders", "name": "Raiders", "short": "2 Riders, triple loot", "line": TechData.get_research_definition("plan_raiders")["line"]}, "Plans.of: %s" % Plans.of(0))
 	expect(is_equal_approx(GameManager.get_modifier_multiplier(0, RaidLoot.LOOT_KEY), 3.0) and Plans.of(1).is_empty(), "Raiders do not get three times the pay")
 	expect(BuildingData.get_building_cost(B.TOWN_CENTER, 0) == FULL, "Raiders build for half")
+
+
+func _riders(player_id: int) -> Array:
+	return main._player_units[player_id].filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit.unit_type == UnitData.UnitType.CAVALRY)
 
 
 ## The deck buys with the plan in the card's id.
@@ -67,6 +78,7 @@ func _test_card_tap() -> void:
 	expect(tc.research_id == "age_2_settlers" and upgrades._describe_age()["plan"] == "settlers", "the card bought %s" % tc.research_id)
 	await step(TechData.AGE_UP_TIMES[2] + 1.0)
 	expect(Plans.of(0).get("plan", "") == "settlers" and told.size() == 2, "Settlers: %s" % Plans.of(0))
+	expect(_riders(0).size() == TechData.PLAN_RIDERS, "Riders came with Settlers")
 	expect(upgrades._describe_age()["plans"].is_empty(), "the third age offers plans")
 
 
@@ -117,6 +129,7 @@ func _test_save() -> void:
 	_build(B.TOWN_CENTER, 0, Vector2i(14, 10), false)
 	_build(B.BARRACKS, 1, Vector2i(6, 6))
 	expect(GameManager.try_start_age_up(1, "raiders"), "the rival: %s" % GameManager.describe_age_up_failure(1))
+	var own: int = _riders(0).size()
 	await save_and_reload()
 	tc = main._player_town_center
 	var sites: Array = main._player_buildings[0].filter(func(entry: BuildingBase) -> bool: return entry.building_type == B.TOWN_CENTER and entry != tc)
@@ -126,6 +139,7 @@ func _test_save() -> void:
 	told.clear()
 	await step(TechData.AGE_UP_TIMES[2] + 1.0)
 	expect(told == [[1, "raiders", 2, true]] and Plans.of(1)["player"] == 1, "the saved age ended as %s" % [told])
+	expect(_riders(1).size() == TechData.PLAN_RIDERS and _riders(0).size() == own, "Riders after the save: %d for the rival, %d of ours were %d" % [_riders(1).size(), _riders(0).size(), own])
 
 
 ## Bought without a plan, and an age that was on its way in an old save.

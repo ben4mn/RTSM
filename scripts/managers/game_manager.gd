@@ -474,14 +474,15 @@ func get_age_name(age: int) -> String:
 	return "Unknown Age"
 
 
-func add_population(player_id: int, amount: int) -> bool:
+## `beyond`: a gift comes even when every home is full.
+func add_population(player_id: int, amount: int, beyond: bool = false) -> bool:
 	if not players.has(player_id):
 		return false
 	if amount < 0:
 		return false
 	var player: Dictionary = players[player_id]
 	var committed: int = int(player.get("population", 0)) + int(player.get("population_reserved", 0))
-	if committed + amount > int(player.get("population_cap", 0)):
+	if not beyond and committed + amount > int(player.get("population_cap", 0)):
 		return false
 	player["population"] = int(player.get("population", 0)) + amount
 	return true
