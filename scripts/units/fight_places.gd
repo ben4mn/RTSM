@@ -10,7 +10,7 @@ const WIDTHS: Dictionary = {
 	UnitData.UnitType.SCOUT: 23.0,
 	UnitData.UnitType.SIEGE: 27.0,
 }
-const WIDTH_ON_FOOT: float = 16.0
+const WIDTH_ON_FOOT: float = 19.0
 const WIDEST: float = 27.0
 ## Figures are taller than wide: one behind the other hides more of him.
 const VIEW := Vector2(1.0, 0.7)
@@ -32,7 +32,7 @@ const WAY_COST: float = 0.001
 const BODY: float = 22.0
 ## Whom he strikes may stand this near, as a share of his reach.
 const FOE_SHARE: float = 0.7
-const SPEED_SHARE: float = 0.7
+const SPEED_SHARE: float = 1.0
 ## Room is not flight: a bow gives way to an enemy only when he stands in him, and
 ## slowly. Else Archers get away from Warriors and Riders.
 const BOW_SPEED_SHARE: float = 0.5
