@@ -26,7 +26,7 @@ static func entries() -> Array[Array]:
 		["move", "Moving and fighting", "Tap Army, then the map, or drag Army there. They fight on the way. Tap an enemy to attack him.\nPress a place and pull up: they go there next." + _charge(civilization)],
 		["hurt", "Running away", "Press the ground behind your soldiers and pull down. They run there and do not fight.\nPull down on Army and they run home. Save hurt sends only the badly hurt ones, and they heal there."],
 		["view", "Scout", "He explores by himself and brings sheep home. He does not fight. Tap him, then tap a place to send him there."],
-		["age_up", "Ages and upgrades", "Age up brings new soldiers and buildings. Age II costs %s, Age III %s. Upgrades are behind the same button." % [DeckWords.amounts(second), DeckWords.amounts(third)]],
+		["age_up", "Ages and upgrades", "Age up brings new soldiers and buildings. Age II costs %s, Age III %s. %s asks for a plan. Upgrades are behind the same button." % [DeckWords.amounts(second), DeckWords.amounts(third), DeckWords.AGES[TechData.PLAN_AGE]]],
 		["gold", "Raids and plans", _raids()],
 		["sacred", "Sacred Site and shrines", _places(mode)],
 		["more", "Your kingdom", "%s. %s. %s." % [kingdom["name"], str(kingdom["strengths"]).replace(" · ", ". "), str(kingdom["signature"]).replace(" — ", ": ")]],
@@ -54,8 +54,8 @@ static func _charge(civilization: int) -> String:
 static func _raids() -> String:
 	var names: Array = RaidLoot.PAYING_BUILDINGS.map(func(type: int) -> String: return DeckWords.building(type))
 	var last: String = names.pop_back()
-	return "Burn a %s or %s and you get %d%% of its price. A slain villager pays %d gold and what he carried.\n%s asks for a plan. %s." % [
-		", ".join(names), last, roundi(RaidLoot.BURNT_SHARE * 100.0), RaidLoot.VILLAGER_GOLD, DeckWords.AGES[TechData.PLAN_AGE],
+	return "Burn a %s or %s and you get %d%% of its price. A slain villager pays %d gold and his load.\n%s." % [
+		", ".join(names), last, roundi(RaidLoot.BURNT_SHARE * 100.0), RaidLoot.VILLAGER_GOLD,
 		". ".join(Plans.choices(TechData.PLAN_AGE).map(Plans.words))]
 
 
