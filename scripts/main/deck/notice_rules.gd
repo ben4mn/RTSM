@@ -48,6 +48,9 @@ const TABLE: Array[Array] = [
 	["You beat ", To.LANE, "", AGE, "view"],
 	["* kills", To.LANE, "", AGE, "view"],
 	["Rival: ", To.LANE, "", OTHER, "info"],
+	# Before it opens it pays gold, and no clock runs.
+	["Sacred claimed for gold", To.LANE, "You took the Sacred Site. It is not open yet", SACRED, "sacred"],
+	["Enemy claimed Sacred for gold", To.LANE, "They took the Sacred Site. It is not open yet", SACRED, "sacred"],
 	["Sacred claimed", To.LANE, "You hold the Sacred Site", SACRED, "sacred"],
 	["Sacred Site secured", To.LANE, "You hold the Sacred Site", SACRED, "sacred"],
 	["Enemy claimed Sacred", To.LANE, THEY_HOLD, SACRED, "sacred"],
@@ -80,7 +83,7 @@ const TABLE: Array[Array] = [
 ]
 
 ## Their second sentence stands small under the first.
-const TWO_LINES: Array[String] = ["You lost ", "Your Scout fell", "Rival: ", "Sacred Site opens", "* fell. ", "You beat ", "Sheep found", "* last charge"]
+const TWO_LINES: Array[String] = ["You lost ", "Your Scout fell", "Rival: ", "Sacred claimed for gold", "Enemy claimed Sacred for gold", "Sacred Site opens", "* fell. ", "You beat ", "Sheep found", "* last charge"]
 ## A tap on these looks at the place; on the Scout it trains the next one.
 const PLACES: Array[String] = ["You lost ", "Your Scout fell", "* fell. ", "You beat ", "* kills", "Shrine full: ", "Shrine: +", "Rival took a shrine", "* on the Sacred Site", "* last charge"]
 
