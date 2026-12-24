@@ -34,6 +34,9 @@ const CARD_HEIGHT := 58.0
 ## In a long row: with it open a fifth of the screen is covered, not more.
 ## Touches below the row count for it, down to the edge.
 const LONG_CARD := Vector2(50, 44)
+## On a screen wider than this, a phone with the bars of its browser, a unit is
+## smaller and the cards are larger for it.
+const USUAL_WIDTH := 848.0
 ## Each plan of the next age, above the upgrades.
 const PLAN_SIZE := Vector2(56, 67)
 const HEADING_HEIGHT := 17.0
@@ -135,7 +138,8 @@ static func bar(geo: Dictionary, counts: Array[int]) -> Dictionary:
 	var slots: Array[Rect2] = []
 	if rows.is_empty():
 		return {"area": Rect2(), "cards": Rect2(), "slots": slots, "line": geo["line"]}
-	var size := LONG_CARD.min(Vector2(_slot_width(region.size.x, columns), CARD_HEIGHT)) if long else Vector2(_slot_width(region.size.x, columns), CARD_HEIGHT)
+	var long_card: Vector2 = (LONG_CARD * clampf((geo["screen"] as Rect2).size.x / USUAL_WIDTH, 1.0, 1.1)).floor()
+	var size := long_card.min(Vector2(_slot_width(region.size.x, columns), CARD_HEIGHT)) if long else Vector2(_slot_width(region.size.x, columns), CARD_HEIGHT)
 	var widest: int = rows.max()
 	var width: float = size.x * float(widest) + GAP * float(widest - 1)
 	# From the left edge when the row fills the region, so rounding never pushes
