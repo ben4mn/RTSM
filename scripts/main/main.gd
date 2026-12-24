@@ -134,7 +134,7 @@ var _sacred_site_victory_notified: bool = false
 
 # --- The guided start (GuidedStart leads it, the save keeps it) ---
 var _guided_opening_active: bool = true
-var _guided_stage: int = GuidedStart.Stage.GATHER_FOOD
+var _guided_stage: int = GuidedStart.Stage.PICK_ARMY
 var _pause_open_count: int = 0
 var _production_tick_counter: int = 0
 var _production_active_queue_count: int = 0
@@ -464,7 +464,7 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 	_match_learning = MATCH_LEARNING_SCRIPT.new()
 	_battle_receipts = BATTLE_RECEIPTS_SCRIPT.new()
 	_guided_opening_active = bool(GameManager.guided_opening_enabled) and not NetworkSession.is_network_match()
-	_guided_stage = GuidedStart.Stage.GATHER_FOOD
+	_guided_stage = GuidedStart.Stage.PICK_ARMY
 	_pause_open_count = 0
 	_production_tick_counter = 0
 	_production_active_queue_count = 0

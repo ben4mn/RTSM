@@ -221,6 +221,11 @@ func back() -> bool:
 	return open
 
 
+## It goes by itself a moment after the last purchase there.
+func close_after_use(bar: StringName) -> void:
+	_hold.close_after_use(bar)
+
+
 func opener_of(bar: StringName) -> StringName:
 	return _openers.get(bar, &"")
 
