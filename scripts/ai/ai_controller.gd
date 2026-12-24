@@ -63,6 +63,7 @@ var _shrine := SHRINE_SQUAD.new(self)
 var _plan := RIVAL_PLAN.new(self)
 var _last_stand := LAST_STAND.new(self)
 var _raiders := RAIDERS.new(self)
+var _momentum := preload("res://scripts/ai/momentum.gd").new(self)
 var _attack_wave_target_position: Vector2 = Vector2(-1, -1)
 var _attack_wave_target_ref: WeakRef = null
 var _attack_wave_best_distance: float = INF
@@ -219,7 +220,7 @@ const MASS_STALL_SECONDS: float = 75.0
 ## time, so Medium cannot end a passive player's match in the opening.
 const TC_ASSAULT_START_SECONDS: Dictionary = {
 	Difficulty.EASY: 900.0,
-	Difficulty.MEDIUM: 420.0,
+	Difficulty.MEDIUM: 360.0,
 	Difficulty.HARD: 300.0,
 }
 ## Easy rests this long after every wave before the next can leave home
@@ -275,10 +276,10 @@ const SACRED_SITE_START_TIMES: Dictionary = {
 	Difficulty.HARD: 90.0,
 }
 
-## Seconds relative to the Standard Sacred clock opening (Round 2 E2: the site
-## is a late tiebreaker, so armies only turn to it around 12:00).
+## Seconds relative to the Standard Sacred clock opening: armies turn to the
+## site shortly before it can count.
 const SCALE_SACRED_START_TIMES: Dictionary = {
-	Difficulty.EASY: 180.0,
+	Difficulty.EASY: 300.0,
 	Difficulty.MEDIUM: -45.0,
 	Difficulty.HARD: -75.0,
 }
@@ -797,6 +798,7 @@ func _on_decision_tick() -> void:
 	_check_research()
 	_check_scouting()
 	_micro_damaged_units()
+	_momentum.tick()
 	_raiders.tick()
 	_check_attack_or_defend()
 	_hold_off_town_centers()  # Round 2 E2: no early Town Center kills below Hard
@@ -2133,7 +2135,7 @@ func _get_target_villager_count() -> int:
 func _get_target_resource_ratio() -> Dictionary:
 	var age: int = GameManager.get_player_age(player_id)
 	if _is_under_pressure:
-		return {"food": 0.45, "wood": 0.35, "gold": 0.20}
+		return {"food": 0.50, "wood": 0.28, "gold": 0.22}
 	if _saving_for_age_up and age == 1:
 		match difficulty:
 			Difficulty.EASY:
@@ -2144,16 +2146,14 @@ func _get_target_resource_ratio() -> Dictionary:
 				return {"food": 0.54, "wood": 0.18, "gold": 0.28}
 	if _saving_for_age_up and age == 2:
 		if not _uses_compact_population_policy():
-			return {"food": 0.44, "wood": 0.36, "gold": 0.20}  # E2: keep the army and Farms in wood
+			return {"food": 0.52, "wood": 0.26, "gold": 0.22}
 		return {"food": 0.56, "wood": 0.14, "gold": 0.30}
 	if not _uses_compact_population_policy():
-		# Round 2 E: Farms, Houses and every line unit cost wood; wood
-		# was the bottleneck while food and gold piled up.
 		if age <= 1:
-			return {"food": 0.52, "wood": 0.38, "gold": 0.10}
+			return {"food": 0.54, "wood": 0.34, "gold": 0.12}
 		if age == 2:
-			return {"food": 0.40, "wood": 0.46, "gold": 0.14}
-		return {"food": 0.36, "wood": 0.46, "gold": 0.18}  # E2: siege and production need wood
+			return {"food": 0.50, "wood": 0.32, "gold": 0.18}
+		return {"food": 0.46, "wood": 0.32, "gold": 0.22}
 	if age <= 1:
 		return {"food": 0.5, "wood": 0.35, "gold": 0.15}
 	if age == 2:
@@ -2817,7 +2817,7 @@ func _is_sacred_timing_ready() -> bool:
 	if _uses_compact_population_policy() and not _has_launched_field_attack:
 		return false
 	if not _uses_compact_population_policy():
-		# Round 2 E: the site wakes at 9:00; the first claim comes with Feudal
+		# Round 2 E: the first claim comes with Feudal
 		# armies instead of a Dark Age scout race.
 		return _game_time >= SkirmishData.get_sacred_wake_seconds(GameManager.get_match_mode()) + float(SCALE_SACRED_START_TIMES.get(difficulty, 0.0))
 	return _game_time >= float(SACRED_SITE_START_TIMES.get(difficulty, 150.0))
@@ -3394,6 +3394,8 @@ func _micro_damaged_units() -> void:
 			continue
 		if (_uses_compact_population_policy() or _uses_large_army_objective_policy()) and _objective_mode == ObjectiveMode.CONTEST and unit in _objective_units:
 			continue  # Urgent committed forces must not have every attack canceled by micro.
+		if _momentum.is_finishing() and unit in _attack_wave_units:
+			continue
 		if hp_ratio > HEAL_RETREAT_RATIO:
 			continue
 		if _may_keep_wounded_sacred_guard(unit):
@@ -3438,6 +3440,8 @@ func _compute_prefers_town_center_targets() -> bool:
 		return false
 	if not _may_assault_town_centers():
 		return false
+	if _momentum.is_finishing():
+		return true
 	var fighters: Array = _get_fighting_units()
 	for unit: UnitBase in fighters:
 		if unit.unit_type == UnitData.UnitType.SIEGE:
@@ -3658,7 +3662,7 @@ func _check_attack_or_defend() -> void:
 	var army_away: bool = _attack_in_progress or not _objective_units.is_empty()
 	if not _uses_compact_population_policy() and (army_away or not _shrine.detached().is_empty()):
 		home_defenders = _get_fighting_units().filter(func(unit: Variant) -> bool: return unit not in _attack_wave_units and unit not in _muster.front and unit not in _objective_units and unit not in _shrine.detached())
-	var local_defense: bool = _raid_answer.striking or (not home_defenders.is_empty() and _evaluate_units_strength(home_defenders) >= 1.5 * _evaluate_units_strength(defense_threats))
+	var local_defense: bool = _raid_answer.striking or (_attack_in_progress and _momentum.is_finishing()) or (not home_defenders.is_empty() and _evaluate_units_strength(home_defenders) >= 1.5 * _evaluate_units_strength(defense_threats))
 	if not defense_threats.is_empty():
 		if local_defense:
 			_rally_defense(defense_threats, home_defenders)
@@ -3697,6 +3701,10 @@ func _check_attack_or_defend() -> void:
 	if _check_sacred_site_strategy():
 		return
 
+	if _momentum.is_recovering() and not _attack_in_progress:
+		_momentum.gather_home()
+		return
+
 	_shrine.tick()
 	# Objective guards and a small home reserve are deliberately omitted from
 	# ordinary raids. Difficulty changes cadence and commitment, not resources.
@@ -3727,6 +3735,8 @@ func _check_attack_or_defend() -> void:
 		if _muster.enabled():
 			if _muster.is_losing():
 				_muster.retreat()
+			elif _momentum.is_finishing():
+				_momentum.send_followers(military)
 			return
 		# Check if we should retreat
 		var outmatched: bool = visible_enemy_strength > own_strength * 1.2 and visible_enemy_strength > 180.0
@@ -3787,7 +3797,7 @@ func _check_attack_or_defend() -> void:
 			_mass_peak_time = _game_time
 		if _has_launched_field_attack and army_size >= maxi(6, ceili(float(threshold) * 0.7)) and _game_time - _mass_peak_time >= float(_plan.value("stall_seconds", MASS_STALL_SECONDS)):
 			force_attack = true
-		if army_size >= threshold:
+		if army_size >= threshold or _momentum.is_finishing():
 			force_attack = true
 		if not _has_launched_field_attack and _game_time < force_attack_time:
 			_last_strategy_decision = "opening_staging"
@@ -4436,6 +4446,10 @@ func _find_enemy_target() -> Vector2:
 
 
 func _find_enemy_target_selection() -> Dictionary:
+	if _momentum.is_finishing():
+		var town: Dictionary = _momentum.town_center()
+		if not town.is_empty():
+			return town
 	var enemies: Array = _get_visible_enemies()
 	var visible_enemy_buildings: Array = _get_visible_enemy_buildings()
 	var best_score: float = -INF

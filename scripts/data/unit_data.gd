@@ -35,11 +35,11 @@ const WORLD_SPRITE_SCALES: Dictionary = {
 # Shared carry slots preserve mixed cargo on retask; no harvest is discarded.
 const STARTING_VILLAGERS: int = 8
 const VILLAGER_BUILD_SPEED: float = 2.0
-const VILLAGER_GATHER_AMOUNT: float = 1.6  # Fewer, stronger workers
+const VILLAGER_GATHER_AMOUNT: float = 1.4  # Fewer, stronger workers
 const WHEELBARROW_GATHER_BONUS: float = VILLAGER_GATHER_AMOUNT * 0.25
 const VILLAGER_CARRY_CAPACITY: int = 30
 const VILLAGER_GATHER_TICK_SECONDS: float = 0.9
-const RESOURCE_GATHER_SPEEDS: Dictionary = {"food": 1.1, "wood": 1.2, "gold": 1.0}
+const RESOURCE_GATHER_SPEEDS: Dictionary = {"food": 1.1, "wood": 1.1, "gold": 1.0}
 
 # Cost format: { "food": int, "wood": int, "gold": int }
 # These base stats apply at every age; ages unlock options, not stat scaling.

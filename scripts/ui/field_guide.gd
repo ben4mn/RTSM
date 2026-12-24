@@ -59,4 +59,4 @@ static func _places(mode: int) -> String:
 
 
 static func _clock(seconds: float) -> String:
-	return "%d minutes" % roundi(seconds / 60.0)
+	return "%d%s minutes" % [int(seconds) / 60, " and a half" if int(seconds) % 60 == 30 else ""]

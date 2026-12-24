@@ -50,7 +50,9 @@ func _check_wolf() -> void:
 		ai._plan.id = PLAN.Id.WOLF
 		expect(ai._get_target_villager_count() < usual_villagers and ai._get_attack_threshold() < usual_wave, "the Wolf keeps few villagers and small packs")
 		expect(_soldiers_wanted(120.0, 1) >= 8, "it trains its pack before the second age")
-		expect(_soldiers_wanted(900.0, 3) <= 32, "its army stays small enough to be outgrown")
+		GameManager.players[1].age = 3
+		expect(_soldiers_wanted(900.0, 3) + ai._get_target_villager_count() <= GameManager.get_player_population_limit(1) * 0.9, "it never fills its houses and can be outgrown")
+		GameManager.players[1].age = 2
 		var late: float = ai._get_age_up_target_time(2)
 		ai._plan.id = PLAN.Id.MASON
 		expect(late > ai._get_age_up_target_time(2), "and pays for that with a later second age than the Mason")
