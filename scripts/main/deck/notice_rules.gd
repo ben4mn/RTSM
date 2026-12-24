@@ -33,6 +33,10 @@ const TABLE: Array[Array] = [
 	# What a fight came to, only from FightReport. A tap looks there.
 	["You lost ", To.LANE, "", FIGHT, "army"],
 	["Your Scout fell", To.LANE, "", AGE, "view"],
+	# Soldiers with a name, only from Heroes. A tap looks there.
+	["* fell. ", To.LANE, "", AGE, "view"],
+	["You beat ", To.LANE, "", AGE, "view"],
+	["* kills", To.LANE, "", AGE, "view"],
 	["Rival: ", To.LANE, "", OTHER, "info"],
 	["Sacred claimed", To.LANE, "You hold the Sacred Site", SACRED, "sacred"],
 	["Sacred Site secured", To.LANE, "You hold the Sacred Site", SACRED, "sacred"],
@@ -69,7 +73,7 @@ const TABLE: Array[Array] = [
 ]
 
 ## Their second sentence stands small under the first.
-const TWO_LINES: Array[String] = ["You lost ", "Rival: ", "Sacred Site opens"]
+const TWO_LINES: Array[String] = ["You lost ", "Rival: ", "Sacred Site opens", "* fell. ", "You beat "]
 
 ## {key, text, note, icon, rank, action, came, shown (msec on the screen so far)}
 var _news: Array[Dictionary] = []

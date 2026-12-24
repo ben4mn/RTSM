@@ -555,6 +555,8 @@ func _cmd_spawn(arguments: Array, named: Dictionary = {}) -> Dictionary:
 		_dev_spawned[unit.get_instance_id()] = true
 		ids.append(unit.get_instance_id())
 		spawned += 1
+		# `kills: 4`: the next one earns a name (Heroes).
+		unit.kills = maxi(0, int(named.get("kills", 0)))
 		# Optional economy staging: `gather: 'wood'|'food'|'gold'` sends each
 		# spawned villager to the nearest such resource (perf scenes with cargo).
 		var gather: String = str(named.get("gather", ""))

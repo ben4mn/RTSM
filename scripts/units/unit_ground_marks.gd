@@ -43,6 +43,17 @@ static func draw_cell(item: CanvasItem, cell: Rect2) -> void:
 	item.draw_texture_rect_region(texture(), Rect2(-cell.size * 0.5, cell.size), cell)
 
 
+## The star of a soldier with a name: `reach` from the middle to a point, the
+## dark edge included.
+static func draw_star(item: CanvasItem, middle: Vector2, reach: float, color: Color) -> void:
+	for part: Array in [[1.0, INK], [0.76, color]]:
+		var points := PackedVector2Array()
+		for corner: int in 10:
+			# A stout star: a thin one is only a cross on a phone.
+			points.append(middle + Vector2.UP.rotated(corner * PI / 5.0) * reach * float(part[0]) * (1.0 if corner % 2 == 0 else 0.58))
+		item.draw_colored_polygon(points, part[1])
+
+
 static func shadow_offset() -> Vector2:
 	return Vector2(0.0, 3.0)
 

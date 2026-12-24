@@ -216,6 +216,8 @@ static func resolve_unit_hit(attacker: UnitBase, defender: UnitBase, final_damag
 		defender.present_recoil((defender.global_position - attacker.global_position).normalized())
 	defender.take_damage(final_damage)
 	if is_instance_valid(attacker):
+		if was_alive and defender.hp <= 0.0:
+			attacker.kills += 1
 		attacker.attack_landed.emit(attacker, defender, maxf(0.0, previous_hp - maxf(0.0, defender.hp)), counter_bonus)
 
 	# A unit may have entered a shelter since release. It stays alive off-tree.
@@ -226,9 +228,6 @@ static func resolve_unit_hit(attacker: UnitBase, defender: UnitBase, final_damag
 	elif tree and tree.current_scene and defender.visible:
 		VFX.hit_burst(tree, defender.global_position + Vector2(0.0, -14.0))
 
-	# Track kill
-	if is_instance_valid(attacker) and was_alive and defender.hp <= 0.0:
-		attacker.kills += 1
 	# Round 2 C: Charge impact and Pillage payout.
 	UnitAbilities.on_unit_hit(attacker, defender, charged, was_alive and defender.hp <= 0.0)
 

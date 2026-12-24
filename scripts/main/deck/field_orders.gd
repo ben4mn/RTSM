@@ -112,7 +112,7 @@ func tell(text: String, action: Callable = Callable(), hint: bool = false) -> vo
 			said["note"] = "They win in %s" % SacredChip.clock(site.get_status()["remaining"])
 	match said["to"]:
 		NoticeRules.To.LANE:
-			notices.offer(said["text"], said["icon"], said["rank"], said["note"], action if said["rank"] == NoticeRules.FIGHT else Callable())
+			notices.offer(said["text"], said["icon"], said["rank"], said["note"], action if said["rank"] == NoticeRules.FIGHT or said["icon"] == "view" else Callable())
 		NoticeRules.To.LINE:
 			deck.say(said["text"])
 
