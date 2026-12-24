@@ -41,7 +41,7 @@ function page(options = {}) {
 		return node;
 	}});
 	let urls = 0;
-	const w = {document: doc, location: {hostname: 'example.test', search: '', ...options.location}, URLSearchParams, AbortController, Blob, setTimeout, clearTimeout, setInterval, clearInterval,
+	const w = {document: doc, scrollTo() {}, location: {hostname: 'example.test', search: '', ...options.location}, URLSearchParams, AbortController, Blob, setTimeout, clearTimeout, setInterval, clearInterval,
 		URL: Object.assign(function (name, base) { return new URL(name, base); }, {createObjectURL: () => { urls++; return 'blob:' + urls; }, revokeObjectURL: () => { urls--; }}),
 		requestAnimationFrame: (run) => setTimeout(run, 0), sessionStorage: storage(session), localStorage: storage(local),
 		matchMedia: () => ({matches: options.reduced === true}), navigator: {connection: {saveData: options.saveData === true}, audioSession: {type: 'auto'}},

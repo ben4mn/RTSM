@@ -162,6 +162,18 @@ Processing for every effect: source decoded to mono 32 kHz; each layer cut to th
 
 "Active RMS" is the RMS of the 20 ms frames within 20 dB of the loudest frame, which is meaningful for sounds too short for a gated EBU R128 measurement. Measured spread per class is within about 1.5 dB of target; per-cue run-time gains, random level/pitch spread, cooldowns and voice limits are in the `IDENTITY` table of `scripts/managers/audio_manager.gd`.
 
+## The clips and their sound (added 2026-12-24)
+
+The five videos in `web/cinema/`, their sound in `assets/audio/cinema/` and their last pictures in `assets/ui/cinema/` are not CC0 recordings. They were made on 24 December 2026 with a paid video generator, in the owner's own account, for this game. No recording, picture or footage of anybody else was taken over by hand; the terms of the generator apply to them.
+
+| File | Length | Shown |
+| --- | --- | --- |
+| `cinema_opening.mp4` | 7.33 s | while the game loads |
+| `cinema_victory_blue.mp4`, `_red`, `_green` | 5, 5, 4 s | after a victory of the French, the English, the Mongols |
+| `cinema_defeat.mp4` | 5 s | after a defeat |
+
+All are 1280x720, 24 fps, H.264 High with AAC, index first. The encoder's own note was taken out of the video stream without encoding again; pictures and sound are bit for bit the same. The Ogg files hold the sound of the clips after a match (red uses that of blue); loudness is -18 LUFS, -20 for the defeat.
+
 ## Verification performed (and not performed)
 
 - `tools/audio/verify_sound_identity.py` decodes each shipped file with ffmpeg and checks duration, sample peak, EBU R128 integrated and maximum momentary loudness, head/tail silence, and for loops the wrap-around step against the typical sample step plus the level either side of the boundary. All 136 files pass (peak under -0.9 dBFS; effects start within 20 ms and end within 120 ms of audible signal; loop wrap steps are under 0.3x a typical step and level differences under 1 dB).

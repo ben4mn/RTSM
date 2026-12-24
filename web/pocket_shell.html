@@ -103,8 +103,8 @@ body {
 /* The scene fills the viewport; only interactive UI uses the safe bounds. */
 html, body { width: 100%; height: 100%; background: #171c1d; overscroll-behavior: none; }
 /* The page comes back in the middle of a start: it stays the gold of the opening. */
-html.pocket-gold, html.pocket-gold body { background: #f8d385 !important; }
 html.pocket-gold body > * { visibility: hidden; }
+html.pocket-gold body::before { content: ""; position: absolute; inset: 0; background: #f8d385; }
 /* The installed game on a folding iPhone: after the phone was opened, iOS goes on
    taking the old status bar off the page and leaves a black band. A page as tall
    as the large viewport gets the whole screen back. */
@@ -212,7 +212,7 @@ body.pocket-report-open { touch-action: auto; }
 <path d="M44 78V63Q50 55 56 63V78" fill="#2b4239"/>
 <path d="M50 35V22M51 22H67L62 28H51" fill="#f4eddd" stroke="#f4eddd" stroke-width="2"/>
 <path d="M32 88L38 90M68 88L62 90" stroke="#e8bf77" stroke-width="2"/></svg><span>Pocket Kingdoms<small>A LITTLE KINGDOM. A GRAND PLAN.</small></span></div>
-					<nav class="pk-navigation" aria-label="Explore"><a href="#pocket-how-to-play">How to play</a><a href="#pocket-releases">Field notes</a><button id="pocket-watch-opening" type="button">Watch the opening</button></nav>
+					<nav class="pk-navigation" aria-label="Explore"><a href="#pocket-how-to-play">How to play</a><a href="#pocket-releases">Field notes</a></nav>
 				</header>
 				<section class="pk-hero" aria-labelledby="pocket-welcome-title">
 					<div>
@@ -259,6 +259,7 @@ body.pocket-report-open { touch-action: auto; }
 						<ol class="pk-steps" data-instructions="desktop"><li>Open this page in <strong>Chrome</strong> or <strong>Edge</strong>.</li><li>Use the address bar’s install icon or the browser menu’s <strong>Install app</strong> option when available.</li><li>On a Mac with Safari, use <strong>File → Add to Dock</strong> if available. You can also keep playing in your browser.</li></ol>
 					</div>
 				</section>
+				<button id="pocket-watch-opening" class="pk-text-button" type="button">Watch the opening</button>
 				<details id="pocket-releases" class="pk-updates">
 					<summary class="pk-updates-heading"><span id="pocket-releases-title">Field notes</span><span>Read release notes</span></summary>
 					<div id="pocket-release-list"><p class="pk-fine">Loading release notes…</p></div>

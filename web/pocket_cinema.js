@@ -247,7 +247,7 @@
 		show = current;
 		resumed = false;
 		if (watch) { current.layer.dataset.watch = ''; current.skip.textContent = 'Tap to close'; }
-		else mark('1');
+		else { mark('1'); w.scrollTo(0, 0); }
 		say(saved || downloads ? OPENING_GAME : SAVING);
 		paint();
 

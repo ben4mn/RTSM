@@ -152,10 +152,8 @@ body.pocket-shell-modal #pocket-runtime-recovery { visibility: hidden; }
 .pk-brand svg { width: 42px; height: 50px; flex: 0 0 42px; }
 .pk-brand small { display: block; color: var(--pk-muted); font: 500 8px/2 Barlow,sans-serif; letter-spacing: 1.8px; }
 .pk-navigation { display: flex; gap: 8px; }
-.pk-navigation a, .pk-navigation button { border: 1px solid #61746788; border-radius: 999px; padding: 0 18px; text-decoration: none; color: var(--pk-paper); }
-.pk-navigation button { min-height: 48px; background: none; font: 400 14px Barlow,sans-serif; cursor: pointer; touch-action: manipulation; }
-.pk-navigation button:focus-visible { outline: 3px solid var(--pk-gold); outline-offset: 4px; }
-.pk-navigation a:hover, .pk-navigation button:hover { background: #3b5548; border-color: var(--pk-gold); }
+.pk-navigation a { border: 1px solid #61746788; border-radius: 999px; padding: 0 18px; text-decoration: none; color: var(--pk-paper); }
+.pk-navigation a:hover { background: #3b5548; border-color: var(--pk-gold); }
 .pk-hero { min-height: 480px; grid-template-columns: .95fr 1.05fr; gap: 32px; padding-top: 36px; padding-bottom: 36px; }
 .pk-hero h1 { margin: 0 0 26px -8px; line-height: 0; }
 .pk-hero h1 svg { display: block; width: 100%; max-width: 560px; height: auto; overflow: visible; }
@@ -198,7 +196,7 @@ body.pocket-shell-modal #pocket-runtime-recovery { visibility: hidden; }
 @media (max-width: 760px) {
  .pk-header { gap: 10px; padding-bottom: 16px; }
  .pk-brand { font-size: 15px; } .pk-brand small { display: none; }
- .pk-navigation a, .pk-navigation button { padding: 0 12px; font-size: 12px; } .pk-navigation a:first-child { display: none; }
+ .pk-navigation a { padding: 0 12px; font-size: 12px; } .pk-navigation a:first-child { display: none; }
  .pk-hero { grid-template-columns: 1fr; min-height: 0; gap: 12px; padding-top: 30px; }
  .pk-hero h1 { max-width: 470px; margin-bottom: 20px; }
  .pk-description { font-size: 16px; }
@@ -218,9 +216,11 @@ body.pocket-shell-modal #pocket-runtime-recovery { visibility: hidden; }
  .pk-fine { font-size: 10px; margin-top: 8px; }
 }
 
-
-/* The opening over the whole window, under update and report surfaces only. */
-.pk-cinema { position: fixed; inset: 0; z-index: 62; overflow: hidden; background: var(--pk-ink); color: var(--pk-ink); font-family: Barlow,sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+/* The opening over the whole window, under update and report surfaces only.
+   Safari colours its own bars after fixed surfaces and would keep the gold. */
+.pk-cinema { position: absolute; top: 0; left: 0; width: 100%; height: 100vh; height: 100dvh; z-index: 62; overflow: hidden; background: var(--pk-ink); color: var(--pk-ink); font-family: Barlow,sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.pk-cinema[data-watch] { position: fixed; }
+body:has(> .pk-cinema) { overflow: hidden; }
 .pk-cinema video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; opacity: 0; }
 .pk-cinema[data-phase="clip"] video, .pk-cinema[data-phase="gold"] video { opacity: 1; }
 .pk-cinema-gold { position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
