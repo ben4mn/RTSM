@@ -44,6 +44,14 @@ const MOST_FARMS: int = 22
 const QUICK_REBALANCE: float = 2.0
 ## The Smithy and its upgrades pay from this many soldiers on.
 const SOLDIERS_FOR_SMITHY: int = 10
+## An upgrade makes this much more of every soldier it is for. Everything else
+## the Smithy sells: SMITHY_GAIN of all of them, towers nothing.
+const LINE_GAIN: Dictionary = {"man_at_arms": 0.7, "champion": 0.3, "crossbowman": 0.9, "knight": 0.7}
+const SMITHY_GAIN: float = 0.11
+## Food, wood and gold of one soldier.
+const SOLDIER_PRICE: float = 75.0
+## With so much left after it he need not count.
+const UPGRADE_LEAVES: int = 150
 ## Upgrades for the economy wait for this many villagers.
 const VILLAGERS_FOR_TOOLS: int = 18
 
@@ -198,6 +206,20 @@ func research_order() -> Array[String]:
 	var tools: Array[String] = TechData.AI_PRIORITY.filter(func(id: String) -> bool:
 		return int(TechData.get_research_definition(id).building_type) in [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.RESOURCE_CAMP])
 	return TechData.AI_PRIORITY.filter(func(id: String) -> bool: return id not in tools) + tools
+
+
+## The price of an upgrade in new men would add less than the upgrade does.
+func does_upgrade_pay(id: String, definition: Dictionary) -> bool:
+	var cost: Dictionary = definition.get("cost", {})
+	if cost.keys().all(func(kind: String) -> bool: return idle(kind) >= int(cost[kind]) + UPGRADE_LEAVES):
+		return true
+	if int(definition.building_type) == BuildingData.BuildingType.WATCH_TOWER:
+		return false
+	var men: Array = ai._get_fighting_units()
+	if definition.has("tier"):
+		men = men.filter(func(unit: UnitBase) -> bool: return unit.unit_type == int(definition.tier.unit_type))
+	var price: int = cost.values().reduce(func(sum: int, one: int) -> int: return sum + one, 0)
+	return men.size() * float(LINE_GAIN.get(id, SMITHY_GAIN)) * SOLDIER_PRICE >= price
 
 
 ## Farms before the flock, the deer and the berries near home are eaten.

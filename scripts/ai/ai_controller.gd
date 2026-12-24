@@ -2226,7 +2226,8 @@ func _apply_scale_building_targets(targets: Dictionary, age: int, villagers: int
 		town_centers = clampi(_town_center_count, 1, town_centers)
 	targets[BuildingData.BuildingType.TOWN_CENTER] = mini(town_centers, BuildingData.get_max_count(BuildingData.BuildingType.TOWN_CENTER))
 	if age >= 2:
-		targets[BuildingData.BuildingType.WATCH_TOWER] = maxi(int(targets[BuildingData.BuildingType.WATCH_TOWER]), int(_plan.value("towers", 0)))
+		if _growth.active() and int(_plan.value("towers", 0)) > 0:
+			targets[BuildingData.BuildingType.WATCH_TOWER] = _plan.towers_wanted()
 		# Round 2 E2: enough production to spend a 35-40 villager income on a
 		# massing army (two of each line by about 20 villagers, three in Castle).
 		var lines: int = 1
@@ -2593,12 +2594,14 @@ func _check_research() -> void:
 		if building == null:
 			continue
 		var cost: Dictionary = definition.get("cost", {})
-		if research_id == "stone_keep" and _growth.active() and not _growth.is_rich():
-			continue  # Men before towers.
-		if definition.has("tier"):
+		var for_economy: bool = int(definition["building_type"]) in [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.RESOURCE_CAMP]
+		if _growth.active() and not for_economy:
+			if not _growth.does_upgrade_pay(research_id, definition):
+				continue
+		elif definition.has("tier"):
 			if not _wants_line_upgrade(research_id, int(definition["tier"]["unit_type"])):
 				continue
-		elif int(definition["building_type"]) in [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.RESOURCE_CAMP]:
+		elif for_economy:
 			# Throughput techs wait for a safe, mature economy and never spend
 			# the next worker's or Archer's bank.
 			if not economy_ready:
@@ -2616,7 +2619,7 @@ func _check_research() -> void:
 func _wants_line_upgrade(research_id: String, unit_type: int) -> bool:
 	if difficulty == Difficulty.EASY:
 		return research_id != "crossbowman" or GameManager.get_player_age(player_id) >= 3
-	return _get_fighting_units().filter(func(unit: Node2D) -> bool: return unit.unit_type == unit_type).size() >= int(_plan.value("line_upgrade_from", TechData.AI_LINE_WORTH_UPGRADING))
+	return _get_fighting_units().filter(func(unit: Node2D) -> bool: return unit.unit_type == unit_type).size() >= TechData.AI_LINE_WORTH_UPGRADING
 
 
 func _can_invest_in_economy() -> bool:
