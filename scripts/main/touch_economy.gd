@@ -695,7 +695,7 @@ func _refresh_idle_centers() -> void:
 			continue
 		var id: int = building.get_instance_id()
 		var queue: Node = building.get_production_queue() if building.has_method("get_production_queue") else null
-		var busy: bool = not building.research_id.is_empty() or (queue != null and int(queue.call("get_queue_size")) > 0)
+		var busy: bool = queue != null and int(queue.call("get_queue_size")) > 0
 		if busy or not _tc_busy_at.has(id):
 			_tc_busy_at[id] = now
 			continue
