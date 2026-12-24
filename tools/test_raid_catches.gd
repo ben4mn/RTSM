@@ -155,6 +155,18 @@ func _test_squad() -> void:
 	expect(await drive(ai._raiders.tick, func() -> bool: return crew.all(_is_dead), 25.0), "they catch nobody")
 	expect(await drive(ai._raiders.tick, func() -> bool: return _is_dead_or_burning(farm), 20.0), "the Farm does not burn")
 	expect(main.raid_loot.earned[1]["gold"] == gold + 3 * RaidLoot.VILLAGER_GOLD + RaidLoot.FIRE_GOLD, "the raid brought %d" % (main.raid_loot.earned[1]["gold"] - gold))
+	# A Barracks brings nothing. They leave it for what does.
+	var barracks: BuildingBase = main._spawn_building(B.BARRACKS, 0, free_tile(_middle() + Vector2i(-1, -4)))
+	barracks.complete_instantly()
+	var house: BuildingBase = main._spawn_building(B.HOUSE, 0, free_tile(_middle() + Vector2i(4, 4)))
+	house.complete_instantly()
+	await step(0.5)
+	riders = riders.filter(func(rider: Variant) -> bool: return not _is_dead(rider))
+	ai._raid_units = riders.duplicate()
+	for rider: UnitBase in riders:
+		rider.command_attack_building(barracks)
+	ai._raiders.tick()
+	expect(riders.all(func(rider: UnitBase) -> bool: return rider.attack_building_target == house), "they stay at a Barracks")
 	# Soldiers of ours: more than they can beat.
 	riders = riders.filter(func(rider: Variant) -> bool: return not _is_dead(rider))
 	ai._raid_units = riders.duplicate()

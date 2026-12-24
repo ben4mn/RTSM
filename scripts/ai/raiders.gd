@@ -118,13 +118,15 @@ func _follow_raid() -> void:
 		if next != null:
 			unit.command_attack(next)
 			busy = true
-		elif is_instance_valid(unit.attack_building_target) or unit.current_state == UnitBase.State.MOVING and unit.attack_move:
+		elif _burns_something(unit) or unit.current_state == UnitBase.State.MOVING and unit.attack_move:
 			busy = true
 		else:
 			var building: BuildingBase = _nearest(unit, _tinder(unit.global_position))
 			if building != null:
 				unit.command_attack_building(building)
 				busy = true
+			elif is_instance_valid(unit.attack_building_target):
+				unit.command_stop()  # Nothing to earn at a Barracks.
 	if busy:
 		return
 	var target: Dictionary = choose()  # The villagers are dead or gone, the buildings burn.
@@ -132,6 +134,10 @@ func _follow_raid() -> void:
 		_go_home()
 	else:
 		ride(ai._raid_units, target)
+
+
+func _burns_something(unit: UnitBase) -> bool:
+	return is_instance_valid(unit.attack_building_target) and unit.attack_building_target.building_type in RaidLoot.PAYING_BUILDINGS
 
 
 ## He is at grips with a soldier, or hunts a villager who can still be hunted.
@@ -152,10 +158,9 @@ func _prey() -> Array:
 func _ride_on(units: Array) -> bool:
 	var busy: bool = false
 	for unit: UnitBase in units:
-		var building: BuildingBase = unit.attack_building_target if is_instance_valid(unit.attack_building_target) else null
-		if building == null or building.building_type not in RaidLoot.PAYING_BUILDINGS:
+		if not _burns_something(unit):
 			continue
-		if not BuildingFire.is_burning(building):
+		if not BuildingFire.is_burning(unit.attack_building_target):
 			busy = true
 			continue
 		var next: BuildingBase = _nearest(unit, _tinder(unit.global_position))
