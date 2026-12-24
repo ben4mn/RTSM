@@ -88,11 +88,14 @@ func _records() -> void:
 		_expect(false, "Use an empty test profile. An existing file was left alone.")
 		return
 	_expect(RECORDS.take_unseen().is_empty(), "a new profile has a last match")
+	_expect(RECORDS.best_line(0, 0) == "" and RECORDS.best_line(1, 0) == "", "somebody who never won has a best time")
 	var first: Dictionary = RECORDS.finish(true, 600.0, 1, 0)
 	_expect(first.is_new and first.previous < 0.0, "the first win is a record")
 	_expect(not RECORDS.finish(true, 700.0, 1, 0).is_new and is_equal_approx(RECORDS.finish(true, 700.0, 1, 0).best, 600.0), "a slower win replaced the best")
 	_expect(RECORDS.finish(true, 900.0, 2, 0).is_new and RECORDS.finish(true, 900.0, 1, 1).is_new, "difficulty and rules keep their own times")
 	_expect(is_equal_approx(RECORDS.finish(true, 552.0, 1, 0).previous, 600.0), "the old best is unknown")
+	_expect(RECORDS.best_line(1, 0) == "Your best: 9:12." and RECORDS.best_line(0, 0) == "", "the best time: '%s', '%s'" % [RECORDS.best_line(1, 0), RECORDS.best_line(0, 0)])
+	_expect(RECORDS.best_line(2, 1) == "Not beaten yet." and RECORDS.best_line(0, 1) == "", "the next level: '%s'" % RECORDS.best_line(2, 1))
 	_expect(not RECORDS.finish(false, 60.0, 1, 0).is_new, "a defeat set a record")
 	# A page closed during the ending: told once in the menu, never replayed.
 	var missed: Dictionary = RECORDS.take_unseen()
