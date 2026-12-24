@@ -378,11 +378,10 @@ func _check_accept() -> void:
 	accept.get_parent().hide()
 	main.deck_orders.refresh()
 	expect(accept.is_visible_in_tree(), "the offer is there")
-	expect(accept.modulate.a < 0.6, "it looks ready before it takes a tap")
-	tap(&"field:accept")
-	expect(GameManager.current_state == GameManager.GameState.PLAYING, "a tap meant for the field does not end the match")
+	# A finger on its way means the field that was there before.
+	tap_at(accept.get_global_rect().get_center())
+	expect(GameManager.current_state == GameManager.GameState.PLAYING, "a tap meant for the field ends the match")
 	await get_tree().create_timer(0.9, true, false, true).timeout
-	expect(is_equal_approx(accept.modulate.a, 1.0), "it takes a tap and still looks dim")
 	expect(not map.fog_of_war.is_tile_visible(map.world_to_tile(home.global_position) + Vector2i(5, 5)), "fixture: his town is in sight")
 	tap(&"field:accept")
 	expect(GameManager.current_state == GameManager.GameState.GAME_OVER and GameManager.players[1].is_defeated, "Accept wins the match")

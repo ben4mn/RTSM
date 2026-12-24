@@ -1,9 +1,9 @@
 class_name FieldMinimap
 extends DeckPanel
 ## The whole field, small, turned like the field itself: up here is up on the
-## screen. A tap looks there, or at the mark beside it. With the Scout or, in
-## peace, soldiers in hand it sends them there instead, and the edge is bright. A
-## drag always takes the camera along. Nobody is picked here. Terrain and dots are drawn once a second from
+## screen. A tap looks there, or at the mark beside it. With the Scout or soldiers
+## in hand it means what a tap at that place means: they go there, and the edge is
+## bright. A drag always takes the camera along. Nobody is picked here. Terrain and dots are drawn once a second from
 ## what the match hands over; only the camera's outline and the flash of an
 ## attack are drawn in between.
 
@@ -51,8 +51,6 @@ var _towns: Array = []
 var _marks: Array[Vector2] = []
 ## A tap sends the people in hand there instead of looking.
 var _sends: bool = false
-## Lifting the finger where it landed sends them.
-var _on_lift: bool = false
 var _next_flash: int = 0
 
 
@@ -147,12 +145,10 @@ func _gui_input(event: InputEvent) -> void:
 			_finger = touch.index
 			_down_at = touch.position
 			_dragging = false
-			_on_lift = _sends
-			if not _sends:
-				_look(&"down", _mark_near(touch.position))
+			_look(&"down", _mark_near(touch.position))
 		elif not touch.pressed and touch.index == _finger:
 			_finger = NO_FINGER
-			if not _dragging and _on_lift:
+			if not _dragging:
 				_look(&"tap", _mark_near(_down_at))
 	elif event is InputEventScreenDrag and (event as InputEventScreenDrag).index == _finger:
 		var point: Vector2 = (event as InputEventScreenDrag).position

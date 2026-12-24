@@ -64,6 +64,8 @@ var _held: bool = false
 var _goal_told: bool = false
 ## Where the picked people were last sent.
 var _sent_to := Vector2i.ZERO
+## Whoever is in hand as a finger lands on the small map goes there when it lifts.
+var _sends_on_lift: bool = false
 
 
 func ready() -> void:
@@ -80,13 +82,7 @@ func ready() -> void:
 func handle(id: StringName, args: Dictionary) -> void:
 	match id:
 		&"field:look":
-			var place: Vector2 = main.hud.get_minimap_world(args["position"])
-			if args["kind"] == &"tap" and main.game_map.selection_mgr.is_scout_in_hand():
-				main.game_map.selection_mgr.send_scout(place)
-			elif args["kind"] == &"tap" and place.is_finite() and deck.snapshot.get("selection", {}).get("fighters", 0) > 0:
-				_army().send_to(place)
-			elif place.is_finite():
-				(orders.handlers[&"pad"] as PadOrders).look.show(place, true)
+			_tap_small_map(args["kind"], main.hud.get_minimap_world(args["position"]))
 			return
 	if args["kind"] != &"tap":
 		return
@@ -106,6 +102,27 @@ func handle(id: StringName, args: Dictionary) -> void:
 			_flag().accept()
 		&"news:first", &"news:second":
 			(deck.panel(&"notices") as NoticeLane).act(id)
+
+
+## With the Scout or soldiers in hand a tap sends them when the finger lifts, in a
+## fight too. A drag, and every tap with nobody of them in hand, looks.
+func _tap_small_map(kind: StringName, place: Vector2) -> void:
+	if not place.is_finite():
+		return
+	if kind == &"down":
+		_sends_on_lift = _can_send()
+	if kind == &"drag_move" or not _sends_on_lift:
+		if kind != &"tap":
+			(orders.handlers[&"pad"] as PadOrders).look.show(place, true)
+	elif kind == &"tap":
+		if main.game_map.selection_mgr.is_scout_in_hand():
+			main.game_map.selection_mgr.send_scout(place)
+		else:
+			_army().send_to(place)
+
+
+func _can_send() -> bool:
+	return main.game_map.selection_mgr.is_scout_in_hand() or _army().can_send()
 
 
 ## Everything the match announces comes through here.
@@ -135,7 +152,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 		alarms.append(hit["place"])
 	snapshot["field"] = {"clock": SacredChip.clock(floorf(GameManager.game_time)), "sacred": _sacred(),
 		"raid": _raid, "bell": _bell, "bell_now": _bell_now, "news": _news, "alarms": alarms,
-		"fights": _fights(), "towns": _army()._their_towns(), "sends": main.game_map.selection_mgr.is_scout_in_hand() or _army().can_send(),
+		"fights": _fights(), "towns": _army()._their_towns(), "sends": _can_send(),
 		"offer": _flag().offer() if _flag() != null else ""}
 
 

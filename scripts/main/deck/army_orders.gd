@@ -283,9 +283,9 @@ func _needs_no_hand(place: Vector2) -> bool:
 		return orders.is_in_view(enemy.get_visual_position()) or FieldOrders.tiles_between(enemy.global_position, place) <= ENEMY_TILES)
 
 
-## A tap on the small map sends the picked soldiers there.
+## A tap on the small map sends the picked soldiers there, also out of a fight.
 func can_send() -> bool:
-	return main.game_map.selection_mgr.picked_kind() == TapRules.Picked.SOLDIERS and is_peace()
+	return main.game_map.selection_mgr.picked_kind() == TapRules.Picked.SOLDIERS
 
 
 func send_to(place: Vector2) -> void:
