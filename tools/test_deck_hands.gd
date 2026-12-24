@@ -252,6 +252,13 @@ func _beside_x() -> void:
 	_stop(men)
 	tap_at(Vector2(x.position.x - 4, x.get_center().y))
 	expect(_sel.selected.is_empty() and not men[0].attack_move, "a tap on the edge of X does nothing")
+	# A thumb is never quite still.
+	await _ready_with(men)
+	var edge := Vector2(x.position.x - 5, x.get_center().y)
+	touch(0, edge, true)
+	move(0, edge, edge + Vector2(-4, -3))
+	touch(0, edge + Vector2(-4, -3), false)
+	expect(_sel.selected.is_empty(), "a tap on the edge of X that slips a little does nothing")
 	# With nobody picked and no bar its place is the map's, a moment after it went.
 	snap()
 	expect(deck.owns_point(x.get_center()), "a late tap on X falls through to the map")

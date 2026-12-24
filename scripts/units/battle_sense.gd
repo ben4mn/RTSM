@@ -215,6 +215,8 @@ static func send_at(units: Array, target: Node2D) -> int:
 	var middle: Vector2 = Vector2.ZERO
 	for unit: UnitBase in units:
 		var before: BuildingBase = unit.attack_building_target if unit.current_state == UnitBase.State.ATTACKING else null
+		if before == null and holds_building_order(unit):
+			before = _ordered_building(unit)
 		if target is UnitBase:
 			order_attack(unit, target, units)
 		elif target is BuildingBase:
