@@ -45,7 +45,7 @@ func _run() -> void:
 	for check: Callable in [
 		_test_next_enemy_same_think, _test_next_enemy_order, _test_target_goes_inside, _test_queued_order_comes_first,
 		_test_no_arrows_for_the_dying, _test_crowded_target, _test_order_survives_opportunity,
-		_test_runner_is_let_go, _test_friends_help, _test_who_does_not_help, _test_run_is_saved, _test_surround,
+		_test_go_on_to_a_lost_enemy, _test_runner_is_let_go, _test_riding_through_is_no_retreat, _test_won_fight_then_walk, _test_group_keeps_good_matches, _test_charge_needs_a_way, _test_charge_during_a_swing, _test_friends_help, _test_who_does_not_help, _test_run_is_saved, _test_surround,
 	]:
 		check.call()
 		_clear()
@@ -65,6 +65,52 @@ func _test_next_enemy_same_think() -> void:
 	first.current_state = UnitBase.State.DEAD
 	fighter._process(STEP)
 	_expect(fighter.current_state == UnitBase.State.ATTACKING and fighter.attack_target == second, "a dead target is replaced in the same think")
+
+
+## An enemy tapped by hand who dies or gets away before the soldiers are there:
+## they march on to where he was last seen. The computer's soldiers stop.
+func _test_go_on_to_a_lost_enemy() -> void:
+	var men: Array = [_unit(W, 0, Vector2(-20, 0)), _unit(W, 0, Vector2(20, 0))]
+	var runner: UnitBase = _unit(W, 1, Vector2(0, -300))
+	_unit(W, 0, Vector2(40, -330))  # Sees him, and stays.
+	_expect(UnitBattleSense.send_at(men, runner) == 2, "both take the order")
+	runner.global_position += Vector2(0, -20)
+	for man: UnitBase in men:
+		man._process(STEP)
+	var last: Vector2 = runner.global_position
+	runner.current_state = UnitBase.State.DEAD
+	for man: UnitBase in men:
+		man._process(STEP)
+		_expect(man.current_state == UnitBase.State.MOVING and man.attack_move and man.move_target.distance_to(last) < 30.0, "he goes on to where the enemy was last seen: state %d, %s to %s" % [man.current_state, man.move_target, last])
+	_expect((men[0] as UnitBase).move_target.x < (men[1] as UnitBase).move_target.x, "side by side as they stood")
+	var next: UnitBase = _unit(W, 1, Vector2(0, -30))
+	(men[0] as UnitBase).command_attack(next)
+	_expect(not (men[0] as UnitBase)._ordered_place.is_finite(), "a new order forgets the old place")
+	next.current_state = UnitBase.State.DEAD
+	var near: UnitBase = _unit(W, 1, (men[1] as UnitBase).global_position - _center + Vector2(24, 0))
+	_expect(UnitBattleSense.send_at([men[1]], near) == 1, "he takes the next order on the way")
+	(men[1] as UnitBase)._process(STEP)
+	near.current_state = UnitBase.State.DEAD
+	(men[1] as UnitBase)._process(STEP)
+	_expect((men[1] as UnitBase).current_state == UnitBase.State.IDLE, "an enemy who dies in front of him leaves him there")
+	# In a group he first ends the fight he is winning, and still goes after.
+	var bow: UnitBase = _unit(A, 0, Vector2(300, 0))
+	var beaten: UnitBase = _unit(W, 1, Vector2(330, 0))
+	var tapped: UnitBase = _unit(H, 1, Vector2(300, -200))
+	_unit(W, 0, Vector2(300, -240))
+	bow.command_attack(beaten)
+	UnitBattleSense.send_at([bow, _unit(A, 0, Vector2(290, 20))], tapped)
+	_expect(bow.attack_target == beaten and bow.queued_orders.size() == 1, "he keeps the Warrior he beats and will go on")
+	tapped.current_state = UnitBase.State.DEAD
+	beaten.current_state = UnitBase.State.DEAD
+	bow._process(STEP)
+	_expect(bow.current_state == UnitBase.State.MOVING and bow.attack_move and bow.move_target.distance_to(tapped.global_position) < 40.0, "then he goes to where the tapped one was: state %d" % bow.current_state)
+	var rival: UnitBase = _unit(W, 1, Vector2(0, 600))
+	var prey: UnitBase = _unit(W, 0, Vector2(0, 750))
+	rival.command_attack(prey)
+	prey.current_state = UnitBase.State.DEAD
+	rival._process(STEP)
+	_expect(rival.current_state == UnitBase.State.IDLE, "the computer's soldiers keep their own rule")
 
 
 func _test_next_enemy_order() -> void:
@@ -88,7 +134,7 @@ func _test_runner_is_let_go() -> void:
 	hurt.current_state = UnitBase.State.ATTACKING
 	bow.command_attack(hurt, false, false)
 	hurt.command_move(_center + Vector2(600, 0))
-	_expect(hurt.is_running_away(), "fixture: a Move order out of a fight means run")
+	_expect(hurt.is_running_from(bow), "fixture: a Move order out of a fight means run")
 	bow._auto_attack_timer = 0.0
 	bow._process(STEP)
 	_expect(bow.attack_target == other, "a bow turns from a man running home to one who still fights")
@@ -98,6 +144,94 @@ func _test_runner_is_let_go() -> void:
 	_expect(bow.attack_target == hurt, "unless the player ordered that target")
 	other.current_state = UnitBase.State.DEAD
 	_expect(UnitAutoTargeting.best_unit(bow, 90.0) == hurt, "and with nobody else there he is still a target")
+
+
+func _test_riding_through_is_no_retreat() -> void:
+	var guard: UnitBase = _unit(W, 1, Vector2(40, 0))
+	var rider: UnitBase = _unit(H, 0, Vector2.ZERO)
+	rider.command_attack(guard)
+	rider.command_move(_center + Vector2(300, 0))
+	rider.global_position = _center + Vector2(60, 0)
+	_expect(not rider.is_running_from(guard), "a rider sent through the enemy line does not count as running, not even behind it")
+	var bow: UnitBase = _unit(A, 1, Vector2(-100, -50))
+	rider.global_position = _center
+	rider.command_attack(guard)
+	rider.command_move(_center + Vector2(-190, 0))
+	_expect(not rider.is_running_from(guard) and not rider.is_running_from(bow), "nor does one sent on to other enemies")
+	rider.command_attack(guard)
+	rider.command_move(_center + Vector2(0, 400))
+	_expect(rider.is_running_from(bow), "one that leaves them all does")
+	rider._told_to_run = true
+	rider.move_target = _center + Vector2(-400, 0)
+	_expect(rider.is_running_from(guard) and not rider.is_running_from(bow), "and only for the enemies it gets away from")
+
+
+func _test_won_fight_then_walk() -> void:
+	var fighter: UnitBase = _unit(W, 0, Vector2.ZERO)
+	var enemy: UnitBase = _unit(W, 1, Vector2(20, 0))
+	fighter.command_attack(enemy)
+	fighter.enqueue_order({"kind": "move", "position": _center + Vector2(-30, 0)})
+	fighter.take_damage(1.0)
+	enemy.current_state = UnitBase.State.DEAD
+	for tick: int in 40:
+		_step([fighter])
+	_expect(fighter.current_state == UnitBase.State.IDLE and not fighter._told_to_run, "the next leg of a route after a won fight is no retreat")
+
+
+func _test_group_keeps_good_matches() -> void:
+	var rider: UnitBase = _unit(H, 0, Vector2.ZERO)
+	var friend: UnitBase = _unit(W, 0, Vector2(0, 30))
+	var bow: UnitBase = _unit(A, 1, Vector2(20, 0))
+	var tapped: UnitBase = _unit(W, 1, Vector2(80, 0))
+	var group: Array = [rider, friend]
+	rider.command_attack(bow, false, false)
+	for unit: UnitBase in group:
+		UnitBattleSense.order_attack(unit, tapped, group)
+	_expect(rider.attack_target == bow and friend.attack_target == tapped, "in a group order a rider finishes the Archer it is fighting")
+	bow.current_state = UnitBase.State.DEAD
+	rider._process(STEP)
+	_expect(rider.attack_target == tapped, "then it takes the tapped enemy")
+	bow.current_state = UnitBase.State.ATTACKING
+	rider.command_attack(bow, false, false)
+	UnitBattleSense.order_attack(rider, tapped, [rider])
+	_expect(rider.attack_target == tapped, "ordered alone it goes at once")
+
+
+func _chevalier(owner: int, at: Vector2) -> UnitBase:
+	var rider: UnitBase = _unit(H, owner, at)
+	rider._ability_kind = UnitAbilities.Kind.CHARGE
+	rider._ability_ready = true
+	return rider
+
+
+func _test_charge_needs_a_way() -> void:
+	var rider: UnitBase = _chevalier(0, Vector2(-70, 0))
+	var across: UnitBase = _unit(W, 1, Vector2(70, 0))
+	var river: Array[Vector2i] = []
+	for y: int in MapData.MAP_HEIGHT:
+		for x: int in MapData.MAP_WIDTH:
+			if absf(_map.tile_to_world(Vector2i(x, y)).x - _center.x) < 34.0:
+				river.append(Vector2i(x, y))
+	for tile: Vector2i in river:
+		_map.pathfinding.set_solid(tile, true)
+	_expect(UnitAbilities.order_charge([rider]).contains("No enemy") and UnitAbilities.can_charge([rider]), "an enemy across the water is refused and the Charge is kept")
+	var near: UnitBase = _unit(W, 1, Vector2(-190, 0))
+	_expect(UnitAbilities.order_charge([rider]).is_empty() and rider.attack_target == near, "a farther enemy on this bank is charged instead")
+	_expect(UnitAbilities.order_charge([rider]).is_empty(), "a second tap during the gallop is no refusal")
+	_expect(across.hp == across.max_hp, "fixture: nobody was hit yet")
+	for tile: Vector2i in river:
+		_map.pathfinding.set_solid(tile, false)
+
+
+func _test_charge_during_a_swing() -> void:
+	var rider: UnitBase = _chevalier(0, Vector2.ZERO)
+	var enemy: UnitBase = _unit(W, 1, Vector2(20, 0))
+	enemy.hp = 5000.0
+	rider.command_attack(enemy)
+	rider._process(STEP)
+	_expect(rider._attack_windup_remaining >= 0.0, "fixture: the swing has started")
+	var rest: float = rider.attack_cooldown
+	_expect(UnitAbilities.order_charge([rider]).is_empty() and is_equal_approx(rider.attack_cooldown, rest), "a Charge during a swing gives no second blow for free")
 
 
 func _test_target_goes_inside() -> void:

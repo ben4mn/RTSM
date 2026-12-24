@@ -80,12 +80,11 @@ func _check_data() -> void:
 	var cavalry: int = UnitData.UnitType.CAVALRY
 	var base_infantry: Dictionary = UnitData.UNITS[infantry]
 	check(_stats(infantry, 0) == [int(base_infantry.hp), int(base_infantry.damage), int(base_infantry.armor)] and UnitData.get_kingdom_name(infantry, 0) == "Warrior" and not UnitData.get_unit_stats(infantry, 0).has("tier"), "an unresearched line reads its base data")
-	# Ratios relative to the base line, so the spec numbers hold at either scale.
-	for entry: Array in [[infantry, 2, [120, 16, 4], [150, 19, 5], [60, 8, 2], [75, 10, 3]], [infantry, 3, [120, 16, 4], [190, 23, 6], [60, 8, 2], [95, 12, 3]], [archer, 2, [80, 18, 0], [104, 25, 0], [40, 9, 0], [52, 13, 0]], [cavalry, 2, [160, 20, 2], [210, 25, 4], [80, 10, 1], [105, 13, 2]]]:
+	for entry: Array in [[infantry, 2, [75, 11, 3]], [infantry, 3, [90, 12, 3]], [archer, 2, [55, 14, 0]], [cavalry, 2, [105, 13, 2]]]:
 		var overlay: Dictionary = UnitData.UNIT_TIERS[entry[0]][entry[1]]
-		check(_scaled(entry[2], overlay) == entry[3], "%s matches the revision 1 stats at the current scale: %s" % [overlay.name, str(_scaled(entry[2], overlay))])
-		check(_scaled(entry[4], overlay) == entry[5], "%s matches the revision 2 stats at the halved scale: %s" % [overlay.name, str(_scaled(entry[4], overlay))])
 		var base: Dictionary = UnitData.UNITS[entry[0]]
+		var tuned: Array = _scaled([int(base.hp), int(base.damage), int(base.armor)], overlay)
+		check(tuned == entry[2], "%s has the stats the fights were tuned with: %s" % [overlay.name, str(tuned)])
 		check(_stats(entry[0], 0, entry[1]) == _scaled([int(base.hp), int(base.damage), int(base.armor)], overlay), "%s preview derives from today's base unit" % overlay.name)
 		# Round 2 C: the French player's cavalry is the Chevalier, which wears a rank.
 		var expected_name: String = "Chevalier II" if entry[0] == cavalry else str(overlay.name)
@@ -153,7 +152,7 @@ func _check_civilization_and_client() -> void:
 	# What a client does when the snapshot says a visible enemy line is tier 2.
 	ResearchEffects._apply_snapshot({"rows": [], "tiers": [[archer, 2]], "enemy_age": 3}, main)
 	var tiered: Dictionary = UnitData.get_unit_stats(archer, 1)
-	check(str(tiered.name) == "Longbow II" and int(tiered.hp) == int(round(int(longbow_base.hp) * 1.3)) and int(tiered.attack_range) == int(longbow_base.attack_range), "a civilization unit keeps its name, with the tier applied on its own stats: %s %d" % [tiered.name, tiered.hp])
+	check(str(tiered.name) == "Longbow II" and int(tiered.hp) == int(round(int(longbow_base.hp) * float(UnitData.UNIT_TIERS[UnitData.UnitType.ARCHER][2].hp_mult))) and int(tiered.attack_range) == int(longbow_base.attack_range), "a civilization unit keeps its name, with the tier applied on its own stats: %s %d" % [tiered.name, tiered.hp])
 	check(longbow.get_node_or_null("TierBadge") != null and (longbow.get_node("TierBadge") as Sprite2D).visible, "the client shows the opponent's chevron")
 	check(GameManager.get_player_age(1) == 3 and main._player_buildings[1][0].get_node_or_null("AgeBanner") != null, "and the banner of a visible enemy Town Center")
 	check(UnitData.get_unit_counter_name(UnitData.UnitType.INFANTRY, 1) == "Riders", "counter copy uses the plain word: " + UnitData.get_unit_counter_name(UnitData.UnitType.INFANTRY, 1))

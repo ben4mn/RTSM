@@ -84,6 +84,9 @@ var _auto_attack_timer: float = 0.0  # Throttles enemy scanning (seconds until n
 var _stuck_timer: float = 0.0        # Detects stuck units during movement
 var _last_move_pos: Vector2 = Vector2.ZERO
 var _forced_attack: bool = false      # True when explicit player/AI attack command should override stance chase limits.
+var _ordered_id: int = 0                    # The enemy tapped by hand (UnitBattleSense.send_at),
+var _ordered_place: Vector2 = Vector2.INF   # where he was last seen,
+var _ordered_offset: Vector2 = Vector2.ZERO  # and this soldier's place beside the others sent at him.
 var _force_move_active: bool = false  # Explicit Move ignores enemies until arrival, failure, or another command.
 var _auto_engagement_origin: Vector2 = Vector2.ZERO
 var _auto_chase_elapsed: float = 0.0
@@ -1154,6 +1157,7 @@ func _before_new_command() -> void:
 	if not _preserve_order_intent:
 		_suspended_building_target = null
 		if not _executing_queued_order:
+			_ordered_place = Vector2.INF
 			queued_orders.clear()
 			_told_to_run = false
 
@@ -1197,6 +1201,7 @@ func _advance_queued_order() -> bool:
 			if is_instance_valid(resource) and resource is Node2D and not (resource as Node2D).is_queued_for_deletion():
 				call("command_gather", resource)
 		elif order_kind == "attack":
+			_told_to_run = false
 			# A dead or vanished target is skipped; the route continues.
 			var foe: Object = instance_from_id(int(order.get("target_id", 0)))
 			if is_instance_valid(foe) and foe is Node2D and not (foe as Node2D).is_queued_for_deletion():
@@ -1301,6 +1306,8 @@ func _process_attacking(delta: float) -> void:
 	if not _is_valid_target(attack_target):
 		_leave_target()
 		return
+	if _ordered_place.is_finite() and attack_target.get_instance_id() == _ordered_id:
+		_ordered_place = attack_target.global_position
 
 	var dist: float = global_position.distance_to(attack_target.global_position)
 	if dist > attack_range + 8.0:
@@ -1346,6 +1353,7 @@ func _process_attacking_building(delta: float) -> void:
 		_leave_target()
 	elif dist <= reach:
 		_auto_chase_elapsed = 0.0
+		_ordered_place = Vector2.INF
 		if result == NavigationResult.ARRIVED:
 			_reset_navigation()
 			_relax_wall_spacing(delta, attack_building_target, reach)
@@ -1354,7 +1362,8 @@ func _process_attacking_building(delta: float) -> void:
 
 
 ## The target is dead, hidden, inside or out of reach. Turn to the next enemy
-## in this same think, then to interrupted orders, and only then stand idle.
+## in this same think, then to interrupted orders, then on to where the enemy
+## the player tapped was last seen, and only then stand idle.
 func _leave_target() -> void:
 	attack_target = null
 	attack_building_target = null
@@ -1369,7 +1378,7 @@ func _leave_target() -> void:
 		_try_auto_attack()
 		if attack_target != null or attack_building_target != null:
 			return
-	if not _resume_post_combat_movement():
+	if not _resume_post_combat_movement() and not UnitBattleSense.go_on(self):
 		set_state(State.IDLE)
 
 
@@ -1612,7 +1621,7 @@ func _consider_nearby_threat() -> void:
 	# siege retains its deliberate building role and explicit orders always win.
 	if _forced_attack or _suspended_building_target != null or _auto_attack_timer > 0.0 or _attack_windup_remaining >= 0.0:
 		return
-	if _is_valid_target(attack_target) and not attack_target.is_running_away() and global_position.distance_to(attack_target.global_position) <= attack_range + 8.0:
+	if _is_valid_target(attack_target) and not attack_target.is_running_from(self) and global_position.distance_to(attack_target.global_position) <= attack_range + 8.0:
 		return
 	if attack_building_target != null and bool(UnitData.UNITS.get(unit_type, {}).get("auto_target_buildings_first", false)):
 		return
@@ -1625,9 +1634,9 @@ func _consider_nearby_threat() -> void:
 		command_attack(threat, false, false)
 
 
-## Told to run and still on the way.
-func is_running_away() -> bool:
-	return _told_to_run and current_state == State.MOVING
+## Told to run, still on the way, and getting away from this enemy.
+func is_running_from(enemy: UnitBase) -> bool:
+	return _told_to_run and current_state == State.MOVING and (move_target - global_position).dot(global_position - enemy.global_position) > 0.0
 
 
 func _should_abandon_auto_chase(target: Node2D, delta: float) -> bool:
@@ -1886,7 +1895,7 @@ func get_remaining_navigation_path() -> PackedVector2Array:
 func command_move(target_pos: Vector2) -> void:
 	if current_state == State.DEAD:
 		return
-	var leaving_fight: bool = UnitBattleSense.is_leaving_fight(self)
+	var leaving_fight: bool = UnitBattleSense.is_leaving_fight(self, target_pos)
 	_before_new_command()
 	_told_to_run = _told_to_run or leaving_fight
 	_cancel_attack_windup()
@@ -1907,7 +1916,7 @@ func command_move_path(nav_path: PackedVector2Array) -> void:
 		return
 	if nav_path.is_empty():
 		return
-	var leaving_fight: bool = UnitBattleSense.is_leaving_fight(self)
+	var leaving_fight: bool = UnitBattleSense.is_leaving_fight(self, nav_path[nav_path.size() - 1])
 	_before_new_command()
 	_told_to_run = _told_to_run or leaving_fight
 	_cancel_attack_windup()

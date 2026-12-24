@@ -50,6 +50,8 @@ const DROP_OFF_RETRY_INTERVAL: float = 1.0
 const MAX_RECOVERY_PATH_CHECKS: int = 8
 # GameMap preflight and the interaction check share one exact route contract.
 const GATHER_APPROACH_DISTANCE: float = MapData.RESOURCE_GATHER_INTERACTION_RADIUS_WORLD
+## This far from where he stands a villager looks for the next patch by himself.
+const NEXT_PATCH_TILES: float = 14.0
 const BUILD_APPROACH_DISTANCE: float = 40.0
 const BUILDING_APPROACH_DISTANCE: float = 48.0
 const UNREACHABLE_TARGET_IGNORE_SECONDS: float = 5.0
@@ -1503,6 +1505,8 @@ func _clear_recovery() -> void:
 	_recovery_damage_remaining = 0.0
 
 
+## When a patch runs out a villager looks around him, not across the map: the
+## next patch out there is the player's choice. The computer sends its own.
 func _try_retarget_resource() -> bool:
 	if carried_resource_type == "":
 		return false
@@ -1515,12 +1519,17 @@ func _try_retarget_resource() -> bool:
 		new_target = _lookup_resource_for_worker(game_map, carried_resource_type, global_position, _unreachable_resource_ids_until)
 	else:
 		new_target = _lookup_resource_for_worker(game_map, carried_resource_type, global_position, {}, false)
-	if new_target != null and is_instance_valid(new_target):
+	var reach: float = NEXT_PATCH_TILES if UnitBattleSense.is_led_by_hand(self) else INF
+	if new_target != null and is_instance_valid(new_target) and _tiles_to(game_map, new_target.global_position) <= reach:
 		return command_gather(new_target)
-	return _try_remembered_resource(game_map, carried_resource_type)
+	return _try_remembered_resource(game_map, carried_resource_type, reach)
 
 
-func _try_remembered_resource(game_map: Node2D, resource_type: String) -> bool:
+func _tiles_to(game_map: Node2D, place: Vector2) -> float:
+	return Vector2(game_map.world_to_tile(place) - game_map.world_to_tile(global_position)).length()
+
+
+func _try_remembered_resource(game_map: Node2D, resource_type: String, reach: float = INF) -> bool:
 	## Beta 31: when nothing of this kind is in sight, walk to the nearest one
 	## the player has explored (fog memory) instead of standing idle. This uses
 	## the same position-only order as a rallied resource: the hidden node is
@@ -1531,7 +1540,7 @@ func _try_remembered_resource(game_map: Node2D, resource_type: String) -> bool:
 	if not is_instance_valid(memory) or not memory.has_method("nearest_remembered_resource"):
 		return false
 	var seen: Dictionary = memory.call("nearest_remembered_resource", resource_type, global_position, player_owner)
-	if seen.is_empty():
+	if seen.is_empty() or (reach < INF and _tiles_to(game_map, seen.position) > reach):
 		return false
 	return command_gather_last_observed(resource_type, seen.position, int(seen.id), false)
 

@@ -323,6 +323,10 @@ func _count_nearby_players() -> Array[int]:
 			var live := unit as UnitBase
 			if live.current_state == UnitBase.State.DEAD or global_position.distance_to(live.global_position) > radius:
 				continue
+			# Who only walks through on the way to somewhere else neither claims
+			# the site nor disturbs a claim.
+			if live.current_state == UnitBase.State.MOVING and global_position.distance_to(live.move_target) > radius:
+				continue
 			var owner_id: int = live.get_player_id()
 			if owner_id >= 0 and owner_id <= 1:
 				counts[owner_id] += 1

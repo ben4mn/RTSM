@@ -543,7 +543,7 @@ func _valid_packet(packet: Dictionary) -> bool:
 		if packet.has(key) and not packet[key] is String:
 			return false
 	if packet.has("ids"):
-		if not packet.ids is Array or packet.ids.size() > NetworkSession.MAX_ORDER_UNITS:
+		if not packet.ids is Array or packet.ids.size() > SkirmishData.MAX_POPULATION:
 			return false
 		for id: Variant in packet.ids:
 			if typeof(id) not in [TYPE_INT, TYPE_FLOAT]:
@@ -657,11 +657,7 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 			if target == null or target.player_owner == owner or not game_map.is_entity_visible_to_player(target, owner):
 				return "Target no longer visible"
 			affected_workers = units
-			for unit: UnitBase in units:
-				if target is UnitBase:
-					unit.command_attack(target)
-				elif target is BuildingBase:
-					unit.command_attack_building(target)
+			UnitBattleSense.send_at(units, target)
 		"gather":
 			if target == null:
 				target = game_map.get_resource_node_at(tile)

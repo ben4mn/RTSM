@@ -125,18 +125,18 @@ func _check_building(kind: int, owner: int, transformed: bool, civilization: int
 			arrow.set_process(false)
 			_expect(arrow.start_position.distance_to(expected) < 0.001 and arrow.global_position.distance_to(expected) < 0.001, "released arrow starts at the source window, including footprint-center offset")
 			_expect(is_equal_approx(arrow.flight_seconds, 0.2), "flight timing still uses60 logical ground distance at300 speed")
-			_expect(is_equal_approx(enemy.hp, 60.0), "TC release does not apply early damage")
+			_expect(is_equal_approx(enemy.hp, enemy.max_hp), "TC release does not apply early damage")
 			arrow.advance_projectile(0.199)
-			_expect(is_equal_approx(enemy.hp, 60.0), "TC damage waits until the original flight deadline")
+			_expect(is_equal_approx(enemy.hp, enemy.max_hp), "TC damage waits until the original flight deadline")
 			arrow.advance_projectile(0.002)
-			_expect(is_equal_approx(enemy.hp, 56.0), "TC still applies6 minus2 armor exactly once")
+			_expect(is_equal_approx(enemy.hp, enemy.max_hp - 4.0), "TC still applies6 minus2 armor exactly once")
 			arrow.advance_projectile(1.0)
-			_expect(is_equal_approx(enemy.hp, 56.0), "completed arrow cannot damage twice")
+			_expect(is_equal_approx(enemy.hp, enemy.max_hp - 4.0), "completed arrow cannot damage twice")
 			arrow.free()
 		_expect(is_equal_approx(building._defensive_shot_flash_remaining, 0.18), "TC retains its short shot flash")
 	else:
 		_expect(get_tree().get_nodes_in_group("defensive_projectiles").is_empty(), "Tower preserves instant defense without introducing a new travel delay")
-		_expect(is_equal_approx(enemy.hp, 56.0), "Tower retains immediate6 minus2 armor damage")
+		_expect(is_equal_approx(enemy.hp, enemy.max_hp - 4.0), "Tower retains immediate6 minus2 armor damage")
 	# A live art adjustment must affect attachment only, not range or schedule.
 	sprite.position += Vector2(-17, 9)
 	sprite.scale *= 0.8

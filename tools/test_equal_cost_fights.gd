@@ -1,10 +1,17 @@
 extends "res://tools/bench_fights.gd"
 ## The counter circle as it plays, on the bench's own field: at equal cost each
-## soldier clearly beats the one it counters and Siege Engines beat nobody. The
-## circle has three soldiers, so nobody can then beat two others.
+## soldier clearly beats the one it counters, without wiping it out for free,
+## and Siege Engines beat nobody. The circle has three soldiers, so nobody can
+## then beat two others.
 
-## fight: the side that must win.
-const WINNER: Dictionary = {"w_v_a": 1, "a_v_h": 1, "h_v_w": 1, "h_v_s": 0, "s_v_w": 1}
+## fight: [the side that must win, the most it may keep of its value]. Warriors
+## have a third tier late, and Siege Engines have none at all.
+const WINNER: Dictionary = {
+	"w_v_a": [1, 0.55], "w_v_a_big": [1, 0.6], "w_v_a_mid": [1, 0.55], "w_v_a_late": [1, 0.55],
+	"a_v_h": [1, 0.55], "a_v_h_big": [1, 0.55], "a_v_h_mid": [1, 0.55], "a_v_h_late": [1, 0.55],
+	"h_v_w": [1, 0.6], "h_v_w_big": [1, 0.55], "h_v_w_mid": [1, 0.6], "h_v_w_late": [1, 0.8],
+	"h_v_s": [0, 0.55], "h_v_s_late": [0, 0.92], "s_v_w": [1, 0.55],
+}
 ## Archers against Siege Engines may go either way, but not clearly to Siege.
 const LEAD: float = 0.15
 const SEEDS: int = 6
@@ -31,8 +38,12 @@ func _run() -> void:
 		if fight == "a_v_s":
 			if left[1] > left[0] + LEAD:
 				failures.append("Siege beats a second unit, " + line)
-		elif left[WINNER[fight]] < left[1 - WINNER[fight]] + LEAD:
+			continue
+		var winner: int = WINNER[fight][0]
+		if left[winner] < left[1 - winner] + LEAD:
 			failures.append("the counter does not win clearly, " + line)
+		elif left[winner] > float(WINNER[fight][1]):
+			failures.append("the counter wins too cheaply, " + line)
 	for failure: String in failures:
 		push_error("[FAIL] equal_cost_fights: " + failure)
 	if failures.is_empty():
