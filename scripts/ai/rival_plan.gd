@@ -26,7 +26,7 @@ const NUMBERS: Dictionary = {
 			"second_tc_delay": -1.0,
 		},
 		AIController.Difficulty.HARD: {
-			"villagers_dark": 20, "villagers_feudal": 30, "villagers_castle": 3,
+			"villagers_dark": 19, "villagers_feudal": 26, "villagers_castle": 6,
 			"feudal_at": 54.0, "castle_at": 245.0, "age_villagers": {2: 10, 3: 17},
 			"dark_barracks": 2, "dark_soldiers": 13, "soldiers": 46, "home_guard": 0,
 			"raid_from": 25.0, "raid_every": 60.0, "raid_size": [3, 5, 6],
@@ -36,7 +36,7 @@ const NUMBERS: Dictionary = {
 	},
 	Id.MASON: {
 		AIController.Difficulty.MEDIUM: {
-			"villagers_dark": 20, "villagers_feudal": 31, "villagers_castle": 4,
+			"villagers_dark": 18, "villagers_feudal": 27, "villagers_castle": 6,
 			"feudal_at": 84.0, "castle_at": 275.0, "age_villagers": {2: 11, 3: 18}, "age_soldiers": {2: 2, 3: 2},
 			"soldiers": 52, "soldiers_at": SLOW_GROWTH, "army_from": 210.0, "guard_soldiers": 12, "late_guard": 20, "late_guard_from": 120.0, "strikes_from": 480.0,
 			"raid_from": 100.0, "raid_every": 100.0, "raid_size": [2, 3, 4],
@@ -44,9 +44,9 @@ const NUMBERS: Dictionary = {
 			"second_tc_delay": 0.0, "towers": 2, "siege": 4, "gold_more": 0.08,
 		},
 		AIController.Difficulty.HARD: {
-			"villagers_dark": 20, "villagers_feudal": 36, "villagers_castle": 3,
+			"villagers_dark": 18, "villagers_feudal": 28, "villagers_castle": 9,
 			"feudal_at": 56.0, "castle_at": 245.0, "age_villagers": {2: 10, 3: 20}, "age_soldiers": {2: 2, 3: 2},
-			"army_from": 190.0, "guard_soldiers": 13, "late_guard": 22, "late_guard_from": 110.0, "strikes_from": 420.0,
+			"army_from": 190.0, "guard_soldiers": 13, "late_guard": 26, "late_guard_from": 110.0, "strikes_from": 420.0,
 			"raid_from": 25.0, "raid_every": 75.0, "raid_size": [3, 6, 6],
 			"first_attack_at": 290.0, "centre_from": 290.0, "first_wave": 20, "first_wave_most": 24, "later_wave": 28, "castle_wave": 34,
 			"second_tc_delay": 0.0, "towers": 3, "siege": 6, "gold_more": 0.08,
@@ -91,7 +91,7 @@ func first_shrine() -> Node2D:
 
 ## Soldiers and scouts wanted at home while nobody threatens it.
 func soldier_cap(dark_standard: int) -> int:
-	if is_active() and ai._growth.is_threatened():
+	if is_active() and ai._growth.is_at_war():
 		return 1000
 	if ai._game_time < float(value("army_from", 0.0)):
 		return int(value("late_guard" if ai._game_time >= float(value("late_guard_from", 0.0)) else "guard_soldiers", 0))
@@ -115,6 +115,9 @@ func arrange(order: Array) -> Array:
 	if due and int(value("towers", 0)) > 0 and not ai._is_under_pressure and ai._town_center_count >= 2:
 		order.erase(BuildingData.BuildingType.WATCH_TOWER)
 		order.insert(1, BuildingData.BuildingType.WATCH_TOWER)
+	if is_active() and ai._growth.wants_smithy():
+		order.erase(BuildingData.BuildingType.BLACKSMITH)
+		order.insert(1, BuildingData.BuildingType.BLACKSMITH)
 	return order
 
 

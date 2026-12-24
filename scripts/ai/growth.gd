@@ -10,7 +10,10 @@ const DANGER_SECONDS: float = 4.0
 const DANGER_SHARE: float = 0.75
 ## So long after an attack he still builds his army as fast as he can.
 const THREAT_SECONDS: float = 90.0
-## In danger only this share of the next age stays banked, until it is this late.
+## An attack by this share of his strength ends the measured pace for so long.
+const WAR_SHARE: float = 0.2
+const WAR_SECONDS: float = 240.0
+## Threatened, only this share of the next age stays banked, until it is this late.
 const SAVED_IN_DANGER: float = 0.5
 const LATE_SECONDS: float = 20.0
 ## Without this many soldiers nothing is saved while it is in danger.
@@ -37,12 +40,15 @@ const LAST_FOOD: int = 60
 const MOST_FARMS: int = 22
 ## Seconds between two villagers who change their work, while something is idle.
 const QUICK_REBALANCE: float = 2.0
+## The Smithy and its upgrades pay from this many soldiers on.
+const SOLDIERS_FOR_SMITHY: int = 10
 ## Upgrades for the economy wait for this many villagers.
 const VILLAGERS_FOR_TOOLS: int = 18
 
 var ai: AIController
 var _danger_until: float = -INF
 var _threat_until: float = -INF
+var _war_until: float = -INF
 var _largest_army: int = 0
 var _army_lost: bool = false
 
@@ -64,7 +70,12 @@ func look_around(threats: Array) -> void:
 	elif soldiers < _largest_army * LOST_SHARE:
 		_army_lost = true
 		_largest_army = soldiers
-	if ai._evaluate_units_strength(threats) > ai._evaluate_units_strength(ai._get_fighting_units()) * DANGER_SHARE and not threats.is_empty():
+	if threats.is_empty():
+		return
+	var share: float = ai._evaluate_units_strength(threats) / maxf(1.0, ai._evaluate_units_strength(ai._get_fighting_units()))
+	if share > WAR_SHARE:
+		_war_until = ai._game_time + WAR_SECONDS
+	if share > DANGER_SHARE:
 		_danger_until = ai._game_time + DANGER_SECONDS
 		_threat_until = ai._game_time + THREAT_SECONDS
 
@@ -73,7 +84,12 @@ func in_danger() -> bool:
 	return ai._game_time < _danger_until
 
 
-## Attacked a while ago, or without an army: no measured pace, no tools.
+## Somebody makes war on him: he trains as many as he can pay.
+func is_at_war() -> bool:
+	return ai._game_time < _war_until or _army_lost
+
+
+## Seriously attacked a while ago, or without an army: men first.
 func is_threatened() -> bool:
 	return ai._game_time < _threat_until or _army_lost
 
@@ -111,11 +127,10 @@ func reserve() -> Dictionary:
 	if target == 3 and _army_lost:
 		return {}
 	var share: float = clampf((1.0 - (due - ai._game_time) / float(SAVING_SECONDS[target])) * float(SAVING_SPEED[target]), 0.0, 1.0)
-	if in_danger():
-		if ai._get_fighting_units().size() < FEWEST_SOLDIERS:
-			return {}
-		if ai._game_time < due + LATE_SECONDS:
-			share *= SAVED_IN_DANGER
+	if in_danger() and ai._get_fighting_units().size() < FEWEST_SOLDIERS:
+		return {}
+	if is_threatened() and ai._game_time < due + LATE_SECONDS:
+		share *= SAVED_IN_DANGER
 	var kept: Dictionary = {}
 	var price: Dictionary = GameManager.get_age_up_cost(ai.player_id, target)
 	for kind: String in price:
@@ -154,6 +169,8 @@ func trains_another() -> bool:
 ## Soldiers' buildings of one kind, given what the standard rules want.
 func buildings_wanted(standard: int) -> int:
 	var age: int = GameManager.get_player_age(ai.player_id)
+	if is_threatened() and idle("food") + idle("wood") < IDLE_FOR_BUILDING:
+		return 1  # Men first.
 	if age < 2 or minf(idle("food"), idle("wood")) < 100 or idle("food") + idle("wood") < IDLE_FOR_BUILDING:
 		return standard
 	return mini(MOST_BUILDINGS, standard + 1)
@@ -165,6 +182,20 @@ func rebalance_seconds(standard: float) -> float:
 
 func can_invest() -> bool:
 	return not is_threatened() and GameManager.get_player_age(ai.player_id) >= 2 and ai._get_villagers().size() >= VILLAGERS_FOR_TOOLS
+
+
+## The Smithy comes as soon as there is an army whose blades it can sharpen.
+func wants_smithy() -> bool:
+	return GameManager.get_player_age(ai.player_id) >= 2 and ai._get_building_count(BuildingData.BuildingType.BLACKSMITH) == 0 and ai._get_fighting_units().size() >= SOLDIERS_FOR_SMITHY and ai._get_building_count(BuildingData.BuildingType.ARCHERY_RANGE) + ai._get_building_count(BuildingData.BuildingType.STABLE) > 0
+
+
+## With an army, what helps every soldier comes before the tools of villagers.
+func research_order() -> Array[String]:
+	if ai._get_fighting_units().size() < SOLDIERS_FOR_SMITHY:
+		return TechData.AI_PRIORITY
+	var tools: Array[String] = TechData.AI_PRIORITY.filter(func(id: String) -> bool:
+		return int(TechData.get_research_definition(id).building_type) in [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.RESOURCE_CAMP])
+	return TechData.AI_PRIORITY.filter(func(id: String) -> bool: return id not in tools) + tools
 
 
 ## Farms before the flock, the deer and the berries near home are eaten.

@@ -2620,7 +2620,7 @@ func _check_research() -> void:
 		return
 	var villager_count: int = _get_villagers().size()
 	var economy_ready: bool = _can_invest_in_economy() and villager_count >= 5
-	for research_id: String in TechData.AI_PRIORITY:
+	for research_id: String in _growth.research_order() if _growth.active() else TechData.AI_PRIORITY:
 		if difficulty == Difficulty.EASY and research_id not in TechData.AI_EASY_IDS:
 			continue
 		if GameManager.has_research(player_id, research_id):
