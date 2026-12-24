@@ -12,6 +12,8 @@ func _run() -> void:
 	gm.set("guided_opening_enabled", false)
 	gm.set("selected_population_limit", 30)
 	root.get_node("AudioManager").call("set_all_enabled", false)
+	# These Scouts have to stand where they gather.
+	load("res://scripts/main/scout_rides.gd").set("enabled", false)
 	var main: Node = load("res://scenes/main/main.tscn").instantiate()
 	root.add_child(main)
 	current_scene = main
