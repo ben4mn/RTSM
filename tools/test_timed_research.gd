@@ -142,11 +142,13 @@ func _check_research_slot() -> void:
 	_tick(1.0)
 	check(queue.current_progress > trained_before, "the unit queue resumes after the cancel")
 	queue.cancel_all()
-	# Through the context action (what the cards emit): start, tap again to cancel.
+	# Through the context action: start, asked again it runs on, cancel_research stops it.
 	main._on_building_action_requested(town_center, "research:loom")
 	check(town_center.research_id == "loom" and _bank().gold == bank_before.gold - 50, "the card starts the research")
 	main._on_building_action_requested(town_center, "research:loom")
-	check(town_center.research_id == "" and _bank().gold == bank_before.gold, "tapping the meter card cancels with a full refund")
+	check(town_center.research_id == "loom" and _bank().gold == bank_before.gold - 50, "a double tap neither stops the research nor pays twice")
+	main._on_building_action_requested(town_center, "cancel_research")
+	check(town_center.research_id == "" and _bank().gold == bank_before.gold, "cancel_research stops it with a full refund")
 	check(town_center.perform_context_action(0, "cancel_research") == "Nothing to cancel" and town_center.perform_context_action(1, "research:loom") == "Select your building", "idle cancel and foreign players are refused")
 	# Complete.
 	_events.clear()
@@ -297,7 +299,8 @@ func _check_network() -> void:
 	check(server.execute_command(1, {"command": "cancel_research", "target": enemy_tc_id}) == "Nothing to cancel", "nothing to cancel twice")
 	check(server.execute_command(1, {"command": "research", "target": enemy_tc_id, "research": "loom"}) == "" and enemy_tc.research_id == "loom" and not GameManager.has_research(1, "loom"), "the research command starts a timed research")
 	check(server.execute_command(1, {"command": "building_action", "target": enemy_tc_id, "action": "research:wheelbarrow"}) == "Need Feudal Age", "blocked research answers in card copy")
-	check(server.execute_command(1, {"command": "building_action", "target": enemy_tc_id, "action": "research:loom"}) == "" and enemy_tc.research_id == "" and ResourceManager.get_all_resources(1) == bank_before, "building_action on the running card cancels it")
+	check(server.execute_command(1, {"command": "building_action", "target": enemy_tc_id, "action": "research:loom"}) == "" and enemy_tc.research_id == "loom", "building_action on the running card leaves it running")
+	check(server.execute_command(1, {"command": "building_action", "target": enemy_tc_id, "action": "cancel_research"}) == "" and enemy_tc.research_id == "" and ResourceManager.get_all_resources(1) == bank_before, "building_action cancel_research stops it")
 	check(server.execute_command(1, {"command": "building_action", "target": enemy_tc_id, "action": "research:loom"}) == "", "and starts it again")
 	_tick(15.5)
 	check(GameManager.has_research(1, "loom") and server._snapshot_for(1).modifiers.get("villager_hp") == 10.0, "completion reaches the owner's replicated modifiers")
