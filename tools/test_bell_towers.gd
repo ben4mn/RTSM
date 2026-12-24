@@ -115,6 +115,12 @@ func _test_save() -> void:
 	await step(0.5)
 	Garrison.ring(tc)
 	await step_until(func() -> bool: return Garrison.count(tower) == crew.size(), 15.0)
+	# Another crew is kept in the town without a bell.
+	Garrison._stand_down(tc, Garrison.garrisoned_units(tc))
+	for worker: UnitBase in Garrison.garrisoned_units(tc):
+		Garrison.get_director()._kept[worker] = Garrison.KEEP_SECONDS
+	var kept: int = Garrison.count(tc)
+	expect(kept > 0 and not tc.bell_active, "nobody is kept in the town")
 	var data: Dictionary = bytes_to_var(var_to_bytes(SAVE.new().capture(main)))
 	expect(SAVE.validate(data) == "", "the save is refused: %s" % SAVE.validate(data))
 	main.free()
@@ -123,10 +129,11 @@ func _test_save() -> void:
 	expect(await boot(), "the save does not load")
 	tower = main._player_buildings[0].filter(func(entry: BuildingBase) -> bool: return entry.building_type == B.WATCH_TOWER)[0]
 	expect(tower.bell_active and Garrison.count(tower) == 3, "after the save %d are inside, bell %s" % [Garrison.count(tower), tower.bell_active])
+	expect(Garrison.count(tc) == kept and Garrison.get_director()._kept.size() == kept, "after the save the town keeps %d of %d" % [Garrison.get_director()._kept.size(), kept])
 	for unit: Variant in main._player_units[1].duplicate():
 		if not unit is Villager:
 			kill(unit)
-	expect(await step_until(func() -> bool: return Garrison.count(tower) == 0, Garrison.ALL_CLEAR_SECONDS + 3.0), "nobody lets them out after the save")
+	expect(await step_until(func() -> bool: return Garrison.count(tower) == 0 and Garrison.count(tc) == 0, Garrison.ALL_CLEAR_SECONDS + 3.0), "nobody lets them out after the save")
 
 
 # --- Help ---
