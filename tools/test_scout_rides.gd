@@ -163,6 +163,7 @@ func _test_enemy() -> void:
 	expect(rides.mode_of(scout) == EXPLORE and scout.current_state == UnitBase.State.MOVING, "he does not go on elsewhere")
 	remove([enemy])
 	# A hit by somebody he cannot see turns him round.
+	await step(ScoutRides.RUN_SECONDS + 0.5)
 	expect(await step_until(func() -> bool: return scout.get_remaining_navigation_path().size() > 5, 20.0), "he has no way ahead of him before the hit")
 	var way: Vector2 = scout.global_position.direction_to(scout.get_remaining_navigation_path()[1])
 	var there: Vector2 = scout.global_position
@@ -189,9 +190,7 @@ func _test_hit_ends_order_and_post() -> void:
 		scout.take_damage(3.0)
 		await step(0.5)
 		expect(rides.mode_of(scout) == EXPLORE and scout.current_state == UnitBase.State.MOVING, "hit, he does not leave: mode %d" % rides.mode_of(scout))
-		await step(4.0)
-		var away: float = WildlifeData.tile_distance(scout.global_position, enemy.global_position)
-		expect(away > ScoutRides.CLOSE_TILES, "hit, he stays near the enemy: %.1f tiles" % away)
+		expect(await step_until(func() -> bool: return WildlifeData.tile_distance(scout.global_position, enemy.global_position) > ScoutRides.CLOSE_TILES + 1.0, 8.0), "hit, he stays near the enemy")
 		remove([enemy])
 	scout.hp = scout.max_hp
 

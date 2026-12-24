@@ -3,7 +3,8 @@ extends "res://tools/deck_fixture.gd"
 ## map, on every map, and rides on without coming near the town. Two Scouts at
 ## home fetch different sheep.
 
-const CASES := [[2, 4207], [0, 100], [1, 318], [2, 100]]
+## Map, seed, and whether the whole map is seen: then he rides home.
+const CASES := [[2, 4207, true], [0, 100, true], [1, 318, false], [2, 100, false]]
 const TOWN_TILES := 10.0
 
 
@@ -22,7 +23,7 @@ func _start() -> void:
 		GameManager.selected_map_archetype = case[0]
 		GameManager.selected_map_seed = case[1]
 		expect(await boot(), "the match does not start")
-		await _test_leaves_the_corner("map %d seed %d" % case)
+		await _test_leaves_the_corner("map %d seed %d" % case.slice(0, 2), case[2])
 		main.free()
 		await get_tree().process_frame
 	expect(await boot(), "the match does not start")
@@ -34,7 +35,10 @@ func _scout() -> UnitBase:
 	return main._player_units[0].filter(func(unit: UnitBase) -> bool: return unit.unit_type == UnitData.UnitType.SCOUT)[0]
 
 
-func _test_leaves_the_corner(label: String) -> void:
+func _test_leaves_the_corner(label: String, all_seen: bool) -> void:
+	if all_seen:
+		for row: Array in map.fog_of_war.fog_grid:
+			row.fill(MapData.FogState.EXPLORED)
 	var scout: UnitBase = _scout()
 	var town: BuildingBase = main._player_buildings[1].filter(func(building: BuildingBase) -> bool: return building.building_type == BuildingData.BuildingType.TOWN_CENTER)[0]
 	var middle: Vector2 = Vector2(map.world_to_tile(town.global_position)) + Vector2(town.footprint) * 0.5
@@ -45,7 +49,7 @@ func _test_leaves_the_corner(label: String) -> void:
 	var in_range: float = INF
 	var away: float = INF
 	var start: float = GameManager.game_time
-	while GameManager.game_time < start + 75.0:
+	while GameManager.game_time < start + (45.0 if all_seen else 75.0):
 		await step(0.25)
 		var distance: float = Vector2(map.world_to_tile(scout.global_position)).distance_to(middle)
 		nearest = minf(nearest, distance)

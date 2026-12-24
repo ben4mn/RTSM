@@ -19,6 +19,8 @@ const ARMED_TILES := 9.0
 const FLIGHT_TILES := 12.0
 ## He keeps away from a place where he met somebody for so long.
 const SPOT_SECONDS := 30.0
+## So long another hit comes from the one he is running from.
+const RUN_SECONDS := 3.0
 ## From so far he looks at a rival's town: just near enough to see its edge. A
 ## tower only has to miss him.
 const TOWN_TILES := 12.0
@@ -239,7 +241,9 @@ func _who_hit(ride: Ride, here: Vector2, armed: Array[Vector2]) -> Array[Vector2
 	for circle: Vector3 in _towns[ride.unit.player_owner].values():
 		suspects.append(Vector2(circle.x, circle.y))
 	for spot: Dictionary in _spots[ride.unit.player_owner]:
-		suspects.append(spot["place"])
+		# He is on the run from there.
+		if spot["until"] > GameManager.game_time + SPOT_SECONDS - RUN_SECONDS:
+			suspects.append(spot["place"])
 	suspects = suspects.filter(func(place: Vector2) -> bool: return place.distance_to(here) <= FLIGHT_TILES)
 	if suspects.is_empty():
 		# Somebody he cannot see. Most likely he was about to meet him.
