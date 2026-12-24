@@ -1,6 +1,6 @@
 class_name ArmyOrders
 extends DeckHandler
-## Who fights and how: `army:*`. Army, the type buttons, Save hurt and Charge,
+## Who fights and how: `army:*`. Army, the type buttons, Save hurt,
 ## and their drags onto the map.
 
 const TYPE_OF: Dictionary[StringName, int] = {
@@ -13,12 +13,15 @@ const HELP_TAPS := 3
 const HELP_ORDERS := 9
 ## So often the line says what running and "next" are.
 const HELP_PULLS := 3
+## And so often what a gallop is.
+const HELP_CHARGES := 2
 ## An enemy this near makes a town a bad place to run to.
 const TOWN_DANGER_TILES := 10.0
 
 static var _orders_given: int = 0
 static var _runs_told: int = 0
 static var _nexts_told: int = 0
+static var _charges_told: int = 0
 
 var picker := ArmyPicker.new()
 var resting: Resting
@@ -26,6 +29,10 @@ var marks: OrderMarks
 var _dragged: Array[Node2D] = []
 ## Who was picked before, to tell a new pick from one of them leaving.
 var _known: Array[Node2D] = []
+## The picked Riders who could charge a moment ago.
+var _rested: Array = []
+## Once in a match the line says who stops a charge.
+var _warriors_told: bool = false
 
 
 func ready() -> void:
@@ -55,14 +62,24 @@ func handle(id: StringName, args: Dictionary) -> void:
 		_pick(picker.army(kind == &"hold", _help()))
 	elif id == &"army:hurt" and kind == &"tap":
 		_save_hurt()
-	elif id == &"army:charge" and kind == &"tap":
-		main.request_charge()
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
 	snapshot["army"] = picker.numbers(_picked())
 	# -1 without Chevaliers among the picked, else how far the best one has rested.
 	snapshot["army"]["charge"] = UnitAbilities.recharge_fraction(_picked()) if UnitAbilities.has_charge(_picked()) else -1.0
+
+
+func tick() -> void:
+	# Only a gallop ends the rest of a living Rider.
+	if _charges_told < HELP_CHARGES and _rested.any(func(rider: Variant) -> bool: return UnitAbilities.has_charge([rider]) and not UnitAbilities.can_charge([rider])):
+		_charges_told += 1
+		deck.say("Riders charge. Then they rest %d seconds." % roundi(UnitAbilities.get_charge_recharge(0)))
+	_look_who_rested()
+
+
+func _look_who_rested() -> void:
+	_rested = _picked().filter(func(unit: Node2D) -> bool: return UnitAbilities.can_charge([unit]))
 
 
 ## A soldier picked by hand is no longer resting, and the line says what the
@@ -286,6 +303,10 @@ func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 	marks.confirm(target if order not in [TapRules.Order.MARCH, TapRules.Order.RUN] else null)
 	if order == TapRules.Order.ATTACK and is_instance_valid(target):
 		deck.say("Attacking the %s" % _name_of(target))
+		_look_who_rested()
+		if not _warriors_told and target is UnitBase and UnitAbilities.stops_charge(target) and not _rested.is_empty():
+			_warriors_told = true
+			deck.say("Warriors stop a charge.")
 
 
 func _name_of(enemy: Node2D) -> String:

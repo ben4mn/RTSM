@@ -5,7 +5,7 @@ extends SceneTree
 const SIZES: Array[Vector2] = [Vector2(633, 357), Vector2(728, 409), Vector2(740, 508), Vector2(750, 369), Vector2(844, 390), Vector2(844, 594)]
 const TARGETS: Array[String] = ["food", "wood", "gold", "homes", "age", "sacred", "pause", "minimap", "undo", "notices",
 	"pad_back", "pad_look", "pad_army", "pad_train", "pad_build",
-	"squad_hurt", "squad_charge", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege", "offer"]
+	"squad_hurt", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege", "offer"]
 ## Cards in the rows of each bar: Train and a building, Build, Upgrades.
 const BARS: Array[Array] = [[7], [6, 6], [7, 7]]
 
@@ -58,7 +58,7 @@ func _check(safe: Rect2) -> void:
 			_inside(safe, "card %d" % index, slots[index])
 		# While a bar is open: both pads and Undo stay, the bar covers nothing.
 		for name: String in ["pad_look", "pad_train", "pad_back", "pad_army", "pad_build", "squad_infantry", "squad_siege",
-				"squad_archer", "squad_cavalry", "squad_hurt", "squad_charge", "undo", "minimap", "strip"]:
+				"squad_archer", "squad_cavalry", "squad_hurt", "undo", "minimap", "strip"]:
 			places[name] = geo[name]
 		_apart(safe, places.keys(), places)
 		_expect(not (bar["area"] as Rect2).intersects(geo["pad"]), "%s: the bar covers the pad" % safe)

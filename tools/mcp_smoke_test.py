@@ -574,7 +574,6 @@ def main() -> int:
 
         phase3_required_actions = [
             "patrol_command",
-            "toggle_stance",
             "select_all_military",
             "command",
         ]
@@ -582,7 +581,7 @@ def main() -> int:
         if missing_phase3_actions:
             record("phase3_action_bindings", False, f"Missing input actions: {', '.join(missing_phase3_actions)}")
             raise MCPError("missing phase3 actions")
-        record("phase3_action_bindings", True, "Patrol + stance + army command actions detected in input map")
+        record("phase3_action_bindings", True, "Patrol + army command actions detected in input map")
 
         run_input_scenario(
             "phase3_patrol_command_smoke",
@@ -596,12 +595,10 @@ def main() -> int:
         )
 
         run_input_scenario(
-            "phase3_stance_attack_move_smoke",
+            "phase3_army_command_smoke",
             [
                 {"action_name": "select_all_military", "start_ms": 0, "duration_ms": 0},
-                {"action_name": "toggle_stance", "start_ms": 220, "duration_ms": 0},
                 {"action_name": "command", "start_ms": 440, "duration_ms": 0},
-                {"action_name": "toggle_stance", "start_ms": 720, "duration_ms": 0},
                 {"action_name": "command", "start_ms": 940, "duration_ms": 0},
             ],
             timeout=30.0,

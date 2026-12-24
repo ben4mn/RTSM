@@ -636,15 +636,13 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 					unit.command_patrol(order.destination)
 				else:
 					unit.command_move_path(order.path) if order.path.size() > 1 else unit.command_move(order.destination)
+					UnitBattleSense.run(unit)
 			if operation == "attack_move":
-				ATTACK_MARCH.attach_compact_orders(orders)
-		"stop", "stance":
+				ATTACK_MARCH.attach_group(orders)
+		"stop":
 			affected_workers = units
 			for unit: UnitBase in units:
-				if operation == "stop":
-					unit.command_stop()
-				else:
-					unit.stance = UnitBase.Stance.STAND_GROUND if unit.stance == UnitBase.Stance.AGGRESSIVE else UnitBase.Stance.AGGRESSIVE
+				unit.command_stop()
 		"attack":
 			if target == null or target.player_owner == owner or not game_map.is_entity_visible_to_player(target, owner):
 				return "Target no longer visible"

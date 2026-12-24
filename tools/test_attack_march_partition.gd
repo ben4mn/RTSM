@@ -239,7 +239,7 @@ func _test_partition_authority() -> void:
 	var own: Array[UnitBase] = groups[0]
 	map.selection_mgr.select_many([own[0], own[1], own[2]] as Array[Node2D])
 	main.call("_on_touch_attack_move_command", Vector2i(30, 20))
-	_expect(own[0].is_attack_marching() and own[1].is_attack_marching() and not own[2].is_attack_marching(), "actual Main planner creates partial2/3 march")
+	_expect(own[0].is_attack_marching() and own[1].is_attack_marching() and own[2].is_attack_marching(), "all whom a person sends together march together, the one farther off too")
 	main.call("_on_move_command", Vector2i(31, 20))
 	_expect(own.all(func(unit: UnitBase) -> bool: return not unit.is_attack_marching()), "Main forced Move releases all selected march members")
 	var server: Node = NETWORK.new()
@@ -253,7 +253,7 @@ func _test_partition_authority() -> void:
 		var ids: Array = units.map(func(unit: UnitBase) -> int: return NetworkSession.entity_id(unit))
 		var goal: Vector2 = map.tile_to_world(Vector2i(30, 20 + owner * 2))
 		var response: String = server.execute_command(owner, {"command": "attack_move", "ids": ids, "position": [goal.x, goal.y]})
-		_expect(response.is_empty() and units[0].is_attack_marching() and units[1].is_attack_marching() and not units[2].is_attack_marching(), "authority slot%d uses same partial rule" % owner)
+		_expect(response.is_empty() and units[0].is_attack_marching() and units[1].is_attack_marching() and units[2].is_attack_marching(), "authority slot%d uses the same rule" % owner)
 	main.call("_update_fog_of_war")
 	for slot: int in 2:
 		var packet: Dictionary = server.call("_snapshot_for", slot)
@@ -268,7 +268,7 @@ func _test_partition_authority() -> void:
 			elif int(actor.owner) != slot:
 				enemy_seen += 1
 				_expect(not actor.has("marching"), "partial status remains absent from visible foreign actors")
-		_expect(own_seen == 3 and active == 2 and enemy_seen > 0, "slot%d receives own2/3 with nonvacuous enemy privacy" % slot)
+		_expect(own_seen == 3 and active == 3 and enemy_seen > 0, "slot%d receives its own three with nonvacuous enemy privacy" % slot)
 	var ai: Node = main.get_node("AIController")
 	var enemy_units: Array[UnitBase] = groups[1]
 	var target: Vector2 = map.tile_to_world(Vector2i(30, 22))

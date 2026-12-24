@@ -271,6 +271,8 @@ func restore_world(main: Node, data: Dictionary) -> bool:
 			if record.has("queue"): _restore_queue(actor.get_production_queue(), record.queue)
 		else:
 			_write(actor, UNIT_FIELDS, record.fields)
+			# Nobody can order Stand Ground any more, and nobody could end it.
+			if actor.player_owner == 0 and actor.unit_type != UnitData.UnitType.TRADER: actor.stance = UnitBase.Stance.AGGRESSIVE
 			if record.has("worker"):
 				_restore_worker(actor, record.worker)
 			if record.has("trader"): _write(actor, TRADER_FIELDS, record.trader)

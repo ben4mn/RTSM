@@ -38,7 +38,7 @@ const DEFINITIONS: Dictionary = {
 		"description": "Blue slate roofs rise over pale stone workshops. Bread cools beside the oven; a cooper rolls a barrel into the market. Blue surcoats and a single fleur-de-lis gather this small French town’s defenders.",
 		"strengths": "Villagers train 20% faster · Farms cost a third less wood",
 		"weakness": "No gathering bonus · a spent Chevalier must rest to charge again",
-		"signature": "Chevalier — heavy cavalry that charges on your order",
+		"signature": "Chevalier — heavy cavalry that gallops at the enemy you pick",
 		"play_style": "Quick villages & charging knights",
 		"preview_unit_icon": "res://assets/units/warrior.svg",
 		"icon_path": "res://assets/ui/civilizations/crownlands.svg",

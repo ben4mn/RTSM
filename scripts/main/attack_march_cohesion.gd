@@ -1,5 +1,6 @@
 extends RefCounted
-## One accepted, compact armed attack march.
+## One accepted, compact armed attack march of the computer, or everybody a
+## person sent on one march (`is_group`, see attach_group).
 ## Units own this token; it owns only weak references. No paths or stats change.
 
 const MAX_MEMBERS := 64
@@ -16,6 +17,10 @@ var _released: bool = false
 var _scan_frame: int = -1
 var _cached_speed: float = 0.0
 var member_scans: int = 0
+## Ordered together by a person: whatever way they take and wherever they start,
+## nobody walks faster than the slowest Warrior or Archer, until one of them
+## fights or no Warrior and Archer is on the way any more. Siege slows nobody.
+var is_group: bool = false
 
 
 ## Partition only the initial geometry of one explicit recipient batch. The
@@ -115,6 +120,30 @@ static func attach_compact_orders(orders: Array[Dictionary]) -> Array[RefCounted
 		if march != null:
 			result.append(march)
 	return result
+
+
+## `orders` as the planner gives them, already carried out. Null when nobody
+## would outrun the others.
+static func attach_group(orders: Array[Dictionary]) -> RefCounted:
+	var units: Array[UnitBase] = []
+	for order: Dictionary in orders:
+		var unit: UnitBase = order["unit"]
+		if unit.current_state == UnitBase.State.MOVING and unit.unit_type not in [UnitData.UnitType.VILLAGER, UnitData.UnitType.TRADER]:
+			units.append(unit)
+	var walkers: Array = units.filter(_sets_pace)
+	var pace: float = walkers.reduce(func(slowest: float, unit: UnitBase) -> float: return minf(slowest, unit.speed), INF)
+	if not units.any(func(unit: UnitBase) -> bool: return unit.speed > pace + 0.1):
+		return null
+	var march: RefCounted = load("res://scripts/main/attack_march_cohesion.gd").new()
+	march.is_group = true
+	for unit: UnitBase in units:
+		unit.detach_attack_march()
+		march._attach(unit)
+	return march
+
+
+static func _sets_pace(unit: UnitBase) -> bool:
+	return unit.unit_type in [UnitData.UnitType.INFANTRY, UnitData.UnitType.ARCHER]
 
 
 static func attach_orders(orders: Array[Dictionary]) -> RefCounted:
@@ -254,11 +283,21 @@ func _scan_members() -> void:
 	var maximum := Vector2(-INF, -INF)
 	for id: int in _members.keys():
 		var unit: UnitBase = (_members[id] as WeakRef).get_ref() as UnitBase
+		if is_group:
+			if not is_instance_valid(unit) or unit.current_state != UnitBase.State.MOVING or unit.get_attack_march() != self:
+				_members.erase(id)
+			elif _sets_pace(unit):
+				_cached_speed = minf(_cached_speed, unit.speed)
+			continue
 		if not is_instance_valid(unit) or not _eligible(unit) or unit.get_attack_march() != self or float(unit.get("_stuck_timer")) >= STALL_RELEASE_SECONDS or int(unit.get("_navigation_failed_repaths")) > 0 or int(unit.get("_navigation_stall_repaths")) > 0:
 			_members.erase(id)
 			continue
 		_cached_speed = minf(_cached_speed, unit.speed)
 		minimum = minimum.min(unit.global_position)
 		maximum = maximum.max(unit.global_position)
+	if is_group:
+		if _cached_speed == INF:
+			release()
+		return
 	if _members.size() < 2 or minimum.distance_to(maximum) > RELEASE_DIAMETER:
 		release()

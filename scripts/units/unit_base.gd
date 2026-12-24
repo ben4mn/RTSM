@@ -116,10 +116,16 @@ var _attack_windup_building: bool = false
 var _attack_windup_pledge: float = 0.0
 ## Damage already on its way to this unit: started swings and flying arrows.
 var _pledged_damage: float = 0.0
-## Moved out of a fight by an order; ends with the next order (UnitBattleSense).
+## On the way out of a fight. A person's soldier runs by order and until he is
+## there; the computer's until its next order (UnitBattleSense).
 var _told_to_run: bool = false
-## Sent home to heal and left out of everything until then. Only `Resting` sets
-## it, for the player on this device.
+## Where the last order of a person's soldier ended: he guards this place and
+## comes back to it. Vector2.INF while he carries an order out or takes a town down.
+var _post: Vector2 = Vector2.INF
+## He ran to his post. Then he follows nobody far from it.
+var _ran_here: bool = false
+## Sent home to heal and left out of everything until then. `Resting` sets it
+## for the player on this device, `UnitBattleSense.run` on a match server.
 var is_resting: bool = false
 var _helping_friend: bool = false     # Joined a friend's fight: may walk farther from its post.
 var _hit_wall_at: float = -INF        # Last blow at a building, and when to look for another
@@ -309,6 +315,8 @@ const SHOT_ON_THE_WAY_DISTANCE: float = 16.0
 ## army arriving one by one spreads the work by itself.
 const WALL_PLACE_DISTANCE: float = 96.0
 const WALL_WALK_MAX_SECONDS: float = 4.0
+## Nobody walks back to the place he guards for less than this.
+const POST_SLACK: float = 24.0
 
 
 func _ready() -> void:
@@ -827,6 +835,8 @@ func set_state(new_state: int) -> void:
 
 
 func _process_idle(_delta: float) -> void:
+	if UnitBattleSense.keeps_post(self):
+		UnitBattleSense.settle(self)
 	if _advance_queued_order():
 		return
 	# Look for nearby enemies to auto-attack (stand ground uses shorter range)
@@ -864,6 +874,8 @@ func _on_reached_destination() -> void:
 		return
 	attack_move = false
 	set_state(State.IDLE)
+	if _told_to_run and UnitBattleSense.keeps_post(self):
+		UnitBattleSense.settle(self)
 	arrived_at_destination.emit(self)
 	if current_state == State.IDLE:
 		_advance_queued_order()
@@ -972,9 +984,11 @@ func _request_navigation_path(
 	arrival_radius: float,
 	dynamic_target: bool
 ) -> bool:
-	# The token was admitted against the original accepted route. A fresh
-	# path may go around a different obstruction, so stop sharing transit speed.
-	_detach_active_attack_march()
+	# A cohort was admitted against the original accepted route. A fresh path
+	# may go around a different obstruction, so it stops sharing transit speed.
+	# Who was ordered together stays together on any route.
+	if _attack_march != null and not _attack_march.get("is_group"):
+		_detach_active_attack_march()
 	if not game_map.has_method("get_navigation_world_path"):
 		_cancel_pending_attack_march()
 		return false
@@ -1142,8 +1156,12 @@ func _on_navigation_unreachable(target_position: Vector2) -> void:
 	attack_move = false
 	_forced_attack = false
 	_force_move_active = false
+	if _post.is_finite():
+		_post = global_position  # No way back: he guards the place he is at.
 	navigation_failed.emit(self, target_position)
 	set_state(State.IDLE)
+	if _told_to_run and UnitBattleSense.keeps_post(self):
+		UnitBattleSense.settle(self)
 	_advance_queued_order()
 
 
@@ -1161,6 +1179,10 @@ func _before_new_command() -> void:
 	_release_wall_place()
 	if not _preserve_order_intent:
 		_suspended_building_target = null
+		_post = Vector2.INF
+		_ran_here = false
+		if NetworkSession.server_mode:
+			is_resting = false
 		if not _executing_queued_order:
 			orders_given += 1
 			_ordered_place = Vector2.INF
@@ -1295,7 +1317,7 @@ func get_movement_speed() -> float:
 	if _pending_attack_march != null:
 		var pending: RefCounted = _pending_attack_march
 		pending.call("expire_if_needed")
-	if _attack_march != null and current_state == State.MOVING and attack_move:
+	if _attack_march != null and current_state == State.MOVING and (attack_move or _attack_march.get("is_group")):
 		var cap: float = float(_attack_march.call("get_speed_cap", self))
 		if cap > 0.0:
 			return minf(speed, cap)
@@ -1380,8 +1402,10 @@ func _leave_target() -> void:
 	_reset_navigation()
 	_release_wall_place()
 	if _suspended_building_target == null and (queued_orders.is_empty() or NextOrders.waits(self)):
-		# A fresh engagement, measured from here.
-		_auto_engagement_origin = global_position
+		if not attack_move and not _post.is_finite() and UnitBattleSense.keeps_post(self):
+			_post = global_position  # The order ends here.
+		# A fresh engagement, measured from here or from the place it guards.
+		_auto_engagement_origin = _post if _post.is_finite() else global_position
 		_auto_chase_elapsed = 0.0
 		_auto_attack_timer = 0.0
 		_try_auto_attack()
@@ -1389,8 +1413,21 @@ func _leave_target() -> void:
 			return
 	if _resume_post_combat_movement():
 		return
-	if not queued_orders.is_empty() or not UnitBattleSense.go_on(self):
-		set_state(State.IDLE)
+	if queued_orders.is_empty() and (UnitBattleSense.go_on(self) or _go_back()):
+		return
+	set_state(State.IDLE)
+
+
+## Back to the place it guards, fighting whom it meets on the way.
+func _go_back() -> bool:
+	if not _post.is_finite() or global_position.distance_to(_post) <= POST_SLACK:
+		return false
+	_reset_navigation()
+	move_target = _post
+	attack_move = true
+	_forced_attack = false
+	set_state(State.MOVING)
+	return true
 
 
 ## On the way to a target it cannot reach yet: strike whoever is in reach
@@ -1573,16 +1610,17 @@ func _try_auto_attack() -> void:
 	# rejects hidden targets. Stand ground retains its bounded engagement.
 	var search_radius: float = attack_range + 16.0 if stance == Stance.STAND_GROUND else maxf(vision_radius, attack_range + 8.0)
 	search_radius = _get_auto_unit_acquisition_radius(search_radius)
-	# Who has a next order fights people on the way, not walls.
-	var building_radius: float = 0.0 if NextOrders.waits(self) else maxf(search_radius * 0.5, attack_range + 24.0)
+	# Who has a next order fights people on the way, not walls. Neither does
+	# who ran here.
+	var building_radius: float = 0.0 if NextOrders.waits(self) or _ran_here else maxf(search_radius * 0.5, attack_range + 24.0)
 	var buildings_first: bool = bool(UnitData.UNITS.get(unit_type, {}).get("auto_target_buildings_first", false))
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
-	var target: Node2D = UnitAutoTargeting.find_target(self, search_radius, building_radius, buildings_first)
+	var target: Node2D = UnitAutoTargeting.find_target(self, search_radius, building_radius, buildings_first, _who_to_follow())
 	if PerfProbe.on: PerfProbe.add(&"unit.state.autotarget", _pp)
 	if target is UnitBase:
 		command_attack(target as UnitBase, false, false)
 	elif target is BuildingBase:
-		command_attack_building(target as BuildingBase, false, false)
+		_take_down(target as BuildingBase)
 	elif current_state != State.MOVING and not attack_move:
 		var enemy: UnitBase = UnitBattleSense.enemy_of_friend(self)
 		if enemy != null:
@@ -1591,7 +1629,18 @@ func _try_auto_attack() -> void:
 			return
 		var wall: BuildingBase = UnitBattleSense.next_wall(self)
 		if wall != null:
-			command_attack_building(wall, false, false)
+			_take_down(wall)
+
+
+## In an enemy town nobody guards a place: they go on from wall to wall.
+func _take_down(building: BuildingBase) -> void:
+	_post = Vector2.INF
+	command_attack_building(building, false, false)
+
+
+## Leaves out the enemies too far from the place it guards.
+func _who_to_follow() -> Callable:
+	return UnitBattleSense.may_follow.bind(self) if _post.is_finite() else Callable()
 
 
 func _get_auto_unit_acquisition_radius(default_radius: float) -> float:
@@ -1619,6 +1668,8 @@ func respond_to_attacker(attacker: UnitBase) -> void:
 	if attacker.player_owner == player_owner or _is_valid_target(attack_target):
 		return
 	if stance == Stance.STAND_GROUND and not attack_move and global_position.distance_to(attacker.global_position) > attack_range + 8.0:
+		return
+	if global_position.distance_to(attacker.global_position) > attack_range + 8.0 and not UnitBattleSense.may_follow(attacker, self):
 		return
 	var saved_building: WeakRef = weakref(attack_building_target) if defending_assault else null
 	var saved_forced: bool = _forced_attack
@@ -1648,7 +1699,7 @@ func _consider_nearby_threat() -> void:
 	var threat_radius: float = _get_auto_unit_acquisition_radius(maxf(vision_radius, attack_range + 8.0))
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	# A person's soldiers leave a wall they chose themselves for anybody at all.
-	var threat: UnitBase = UnitAutoTargeting.best_unit(self, threat_radius) if attack_building_target != null and UnitBattleSense.is_led_by_hand(self) else UnitAutoTargeting.find_nearby_threat(self, threat_radius)
+	var threat: UnitBase = UnitAutoTargeting.best_unit(self, threat_radius, false, _who_to_follow()) if attack_building_target != null and UnitBattleSense.is_led_by_hand(self) else UnitAutoTargeting.find_nearby_threat(self, threat_radius, _who_to_follow())
 	if PerfProbe.on: PerfProbe.add(&"unit.state.autotarget", _pp)
 	if threat != null and threat != attack_target:
 		command_attack(threat, false, false)
@@ -1665,7 +1716,11 @@ func _should_abandon_auto_chase(target: Node2D, delta: float) -> bool:
 	if stance == Stance.STAND_GROUND and not attack_move:
 		return true
 	_auto_chase_elapsed += delta
-	return _auto_chase_elapsed >= AUTO_CHASE_MAX_SECONDS or (not target is BuildingBase and _auto_engagement_origin.distance_to(target.global_position) > _get_auto_chase_leash())
+	if _auto_chase_elapsed >= AUTO_CHASE_MAX_SECONDS:
+		return true
+	if target is UnitBase and _post.is_finite():
+		return not UnitBattleSense.may_follow(target, self)
+	return (not target is BuildingBase and _auto_engagement_origin.distance_to(target.global_position) > _get_auto_chase_leash())
 
 
 func _get_auto_chase_leash() -> float:
@@ -1682,13 +1737,19 @@ func _abandon_auto_chase() -> void:
 	if _resume_post_combat_movement():
 		return
 	# Somebody else may be fighting within the ground it guards.
-	var other: UnitBase = UnitAutoTargeting.best_unit(self, _get_auto_unit_acquisition_radius(maxf(vision_radius, attack_range + 8.0)))
+	var other: UnitBase = UnitAutoTargeting.best_unit(self, _get_auto_unit_acquisition_radius(maxf(vision_radius, attack_range + 8.0)), false, _who_to_follow())
 	if other != null and _auto_engagement_origin.distance_to(other.global_position) <= _get_auto_chase_leash():
 		_auto_chase_elapsed = 0.0
 		command_attack(other, false, false)
 		return
 	# An idle defender returns to the place it was guarding. A fleeing enemy
 	# cannot pull it farther away again on each acquisition cooldown.
+	if UnitBattleSense.keeps_post(self):
+		if not _post.is_finite():
+			_post = _auto_engagement_origin
+		if not _go_back():
+			set_state(State.IDLE)
+		return
 	if global_position.distance_to(_auto_engagement_origin) > NAVIGATION_POINT_TOLERANCE:
 		move_target = _auto_engagement_origin
 		_force_move_active = true
@@ -1964,7 +2025,7 @@ func command_attack(target: UnitBase, force_chase: bool = true, clear_patrol: bo
 		_release_attack_march_for_combat()
 	var same_target: bool = current_state == State.ATTACKING and attack_target == target
 	if current_state != State.ATTACKING or _forced_attack or force_chase:
-		_auto_engagement_origin = global_position
+		_auto_engagement_origin = _post if _post.is_finite() else global_position
 		_auto_chase_elapsed = 0.0
 		_helping_friend = false
 	var preserve_intent: bool = _preserve_order_intent
@@ -1999,7 +2060,7 @@ func command_attack_building(target: BuildingBase, force_chase: bool = true, cle
 		_release_attack_march_for_combat()
 	var same_target: bool = current_state == State.ATTACKING and attack_building_target == target
 	if current_state != State.ATTACKING or _forced_attack or force_chase:
-		_auto_engagement_origin = global_position
+		_auto_engagement_origin = _post if _post.is_finite() else global_position
 		_auto_chase_elapsed = 0.0
 		_helping_friend = false
 	var preserve_intent: bool = _preserve_order_intent
@@ -2259,6 +2320,9 @@ func heal(amount: float) -> void:
 		return
 	var was_wounded: bool = hp < max_hp
 	hp = minf(max_hp, hp + amount)
+	if NetworkSession.server_mode and hp >= max_hp * UnitBattleSense.HEALED_SHARE:
+		is_resting = false
+	# The computer's soldiers: a person's run ended where they arrived.
 	if _told_to_run and was_wounded and current_state != State.MOVING and hp >= max_hp * UnitBattleSense.HEALED_SHARE:
 		_told_to_run = false
 	if was_wounded and hp >= max_hp:
