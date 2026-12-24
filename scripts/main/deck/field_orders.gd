@@ -12,8 +12,8 @@ const TOWN_TILES := 18.0
 ## Soldiers who fight this near to one fight for the town too.
 const TOWN_FIGHT_TILES := 14.0
 const SITE_TILES := 6.0
-## Two enemies this near to a town are a raid and put villagers in danger, also
-## before the first hit.
+## Two enemies this near to a town put its villagers in danger, also before the
+## first hit.
 const DANGER_TILES := 9.0
 const DANGER_ENEMIES := 2
 ## The camera leans this far from a raid towards the town, so both are seen.
@@ -32,7 +32,8 @@ const TAKEN_SECONDS := 6.0
 
 var notices := NoticeRules.new()
 
-## {place: Vector2, at: game seconds}, one for each raid on villagers or buildings.
+## {place: Vector2, at: game seconds, struck: bool}, one for each raid on
+## villagers or buildings. Not struck: he is in the town and has hit nobody yet.
 var _hits: Array[Dictionary] = []
 ## {key, rank, place, view, count, where, also} of the raid in the notice row,
 ## or {}. `also` names a second place that is attacked now.
@@ -267,24 +268,24 @@ func tell_plan(player: int, plan: String) -> void:
 
 # --- Raids ---
 
-func _note_hit(place: Vector2) -> void:
+func _note_hit(place: Vector2, struck: bool = true) -> void:
 	for hit: Dictionary in _hits:
 		if tiles_between(hit["place"], place) <= RAID_TILES:
 			hit["place"] = place
 			hit["at"] = GameManager.game_time
+			hit["struck"] = hit["struck"] or struck
 			return
-	_hits.append({"place": place, "at": GameManager.game_time})
+	_hits.append({"place": place, "at": GameManager.game_time, "struck": struck})
 
 
-## A raid on a town goes on while somebody who fights is still in that town,
-## and it is where he is. It begins with a hit, or with two of them.
+## A raid on a town begins with the first enemy who fights and enters it, goes
+## on while one of them is there, and is where he is.
 func _follow_raiders(enemies: Array[UnitBase]) -> void:
 	for town: BuildingBase in _towns():
 		var inside: Array[UnitBase] = enemies.filter(func(enemy: UnitBase) -> bool:
 			return enemy.unit_type != UnitData.UnitType.SCOUT and tiles_between(enemy.global_position, town.global_position) <= TOWN_TILES)
 		if inside.is_empty():
 			continue
-		var close: Array[UnitBase] = inside.filter(func(enemy: UnitBase) -> bool: return tiles_between(enemy.global_position, town.global_position) <= DANGER_TILES)
 		var raided: bool = false
 		for hit: Dictionary in _hits:
 			var place: Vector2 = hit["place"]
@@ -296,8 +297,8 @@ func _follow_raiders(enemies: Array[UnitBase]) -> void:
 			if tiles_between(nearest.global_position, place) <= RAID_TILES:
 				hit["at"] = GameManager.game_time
 				hit["place"] = nearest.global_position
-		if not raided and close.size() >= DANGER_ENEMIES:
-			_note_hit(close[0].global_position)
+		if not raided:
+			_note_hit(inside[0].global_position, false)
 
 
 ## The attack you do not see: on a town first, then on villagers elsewhere,
@@ -395,8 +396,8 @@ func _who_could_come() -> String:
 # --- The bell ---
 
 func _find_bell(enemies: Array[UnitBase]) -> void:
-	# Who runs for a shelter already needs no bell.
-	var uncalled: Array[UnitBase] = _threatened.filter(func(villager: UnitBase) -> bool: return villager._garrison_target == null)
+	# Who was called to a shelter already needs no bell.
+	var uncalled: Array[UnitBase] = _threatened.filter(func(villager: UnitBase) -> bool: return villager._garrison_target == null or villager._hiding)
 	_bell = ""
 	_bell_town = null
 	var ringing: BuildingBase = null
@@ -421,7 +422,7 @@ func _find_bell(enemies: Array[UnitBase]) -> void:
 
 func _in_danger(town: BuildingBase, enemies: Array[UnitBase]) -> bool:
 	for hit: Dictionary in _hits:
-		if Garrison.tile_distance(town, hit["place"]) <= Garrison.BELL_RADIUS_TILES:
+		if hit["struck"] and Garrison.tile_distance(town, hit["place"]) <= Garrison.BELL_RADIUS_TILES:
 			return true
 	var near: int = 0
 	for enemy: UnitBase in enemies:

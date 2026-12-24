@@ -18,6 +18,7 @@ const SQUAD_CELL := Vector2(54, 50)
 const MINIMAP_SIZE := Vector2(128, 80)
 const UNDO_SIZE := Vector2(114, 48)
 const NOTICE_HEIGHT := 48.0
+const BELL_WIDTH := 178.0
 const OFFER_WIDTH := 170.0
 ## Of the row, at most: the notices need the rest.
 const OFFER_SHARE := 0.4
@@ -34,7 +35,7 @@ const LINE_GAP := 4.0
 
 
 ## Keys with a Rect2: strip, food, wood, gold, homes, age, sacred, pause,
-## minimap, undo, notices, pad, pad_back, pad_look, pad_army, pad_train,
+## minimap, undo, notices, bell, pad, pad_back, pad_look, pad_army, pad_train,
 ## pad_build, squad, squad_hurt, squad_archer,
 ## squad_cavalry, squad_infantry, squad_siege, offer (in the row of the
 ## notices), bar (where one row may go), line (while no bar is open), safe.
@@ -81,6 +82,11 @@ static func solve(safe: Rect2) -> Dictionary:
 		notice_left = squad.end.x + GAP
 	var notice_right: float = (geo["undo"] as Rect2).position.x - GAP
 	geo["notices"] = Rect2(notice_left, second, notice_right - notice_left, NOTICE_HEIGHT)
+
+	# At the left edge under them, beside no fight. A phone too low for that has
+	# an empty one, and the bell stands in the row itself.
+	var below: float = second + NOTICE_HEIGHT + GAP
+	geo["bell"] = Rect2(left, below, BELL_WIDTH, NOTICE_HEIGHT) if below + NOTICE_HEIGHT + GAP <= squad.position.y else Rect2()
 
 	# The first place of that row, away from the battle. The notices stand
 	# beside it while it is there.

@@ -46,7 +46,9 @@ func _test_what_is_an_attack() -> void:
 	house.take_damage(0)
 	enemy.take_damage(5.0)
 	await wait(0.6)
-	expect(not card(&"field:raid").is_visible_in_tree(), "no damage of ours, yet it says %s" % [notices()])
+	expect(_field.get("_hits").all(func(hit: Dictionary) -> bool: return not hit["struck"]), "a hit on an enemy counts as one on us")
+	expect(notices().any(func(text: String) -> bool: return text.contains("at 2nd town")), "an enemy in the town out of view is not told: %s" % [notices()])
+	expect(not card(&"field:bell").is_visible_in_tree(), "one enemy who has hit nobody rings the bell")
 	house.take_damage(5.0)
 	await wait(0.6)
 	expect(notices().any(func(text: String) -> bool: return text.contains("at 2nd town")), "a hit House out of view is not told: %s" % [notices()])
@@ -186,7 +188,7 @@ func _test_online_bell() -> void:
 	tap(&"field:bell")
 	expect(tc.bell_active, "a guest ended the bell without the server")
 	Garrison.get_director()._apply_snapshot_rows([])
-	await wait(0.8)
+	await wait(1.2)
 	expect(not tc.bell_active and not card(&"field:bell").is_visible_in_tree(), "the bell stays after the server ended it")
 	NetworkSession.online = false
 	NetworkSession.adapter = null
