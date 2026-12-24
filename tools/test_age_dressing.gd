@@ -28,6 +28,7 @@ func _run() -> void:
 	map = main.game_map
 	await _own_town()
 	_enemy_town()
+	_hidden_people()
 	await _wave()
 	main.queue_free()
 	await get_tree().process_frame
@@ -63,6 +64,43 @@ func _own_town() -> void:
 	town.select()
 	town.deselect()
 	_expect(_look(town).builds == builds, "hits, selection and refreshes build nothing again")
+
+
+## Whoever stands behind a banner, a tree or a fire keeps his white outline.
+func _hidden_people() -> void:
+	var overlay: Node = map.get_node("UnitOcclusionOverlay")
+	overlay.set("allow_headless_fixture", true)
+	var town: BuildingBase = main._player_town_center
+	var man: UnitBase = main._player_units[0][0]
+	var home: Vector2 = man.position
+	map.set("_user_zoom_override", true)
+	map.camera.position = town.global_position
+	map.camera.zoom = Vector2.ONE
+	map.camera.reset_smoothing()
+	map.camera.force_update_scroll()
+	var pieces: Array[Sprite2D] = AgeDressing.standing(town)
+	_expect(pieces.size() == 4, "a Town Center in Age III has a banner, something by the side and two fires")
+	for piece: Sprite2D in pieces:
+		var alone: bool = true
+		for behind: bool in [true, false]:
+			man.global_position = piece.global_position + Vector2(0, -4 if behind else 4)
+			overlay._begin_scan()
+			# Only this piece, not the Town Center behind it.
+			for cell: Vector2i in overlay._bins:
+				overlay._bins[cell] = overlay._bins[cell].filter(func(item: Dictionary) -> bool: return item.sprite == piece)
+			overlay._scan_units(overlay._pending.size())
+			var entry: Dictionary = overlay._entries.get(man.get_instance_id(), {})
+			alone = alone and bool(entry.get("occluded", false)) == behind
+		_expect(alone, "%s: outlined behind it, not in front of it" % piece.name)
+	man.position = home
+	overlay._begin_scan()
+	overlay.set("allow_headless_fixture", false)
+	var stable: BuildingBase = _place(BuildingData.BuildingType.STABLE, 0, Vector2i(36, 60))
+	stable.complete_instantly()
+	stable.set_age_dressing(3)
+	_expect(AgeDressing.standing(stable).size() == 2, "a Stable has a prop and a banner")
+	stable._destroy()
+	_expect(AgeDressing.standing(stable).all(func(piece: Sprite2D) -> bool: return not piece.visible) and (_look(stable).get_node("Ground") as Node2D).visible, "when it falls only the ground fades with it")
 
 
 func _enemy_town() -> void:
@@ -116,12 +154,17 @@ func _wave() -> void:
 		if building.global_position.distance_to(town.global_position) > far.global_position.distance_to(town.global_position): far = building
 	var near_first: bool = false
 	var glowed: bool = false
+	var kept: bool = true
 	for frame: int in 600:
 		await get_tree().process_frame
 		glowed = glowed or _glows() > 0
 		if _look(town)._shown.back() == 3 and _look(far)._shown.back() == 2: near_first = true
+		if _look(town)._shown.back() == 3:
+			var prop: Node2D = _look(town).get_node("Prop")
+			kept = kept and is_equal_approx(prop.scale.x, AgeDressing.PROP_SCALE / AgeDressing.ATLAS_SCALE) and (_look(town).get_node("Ground") as Node2D).scale == Vector2.ONE
 		if _look(far)._shown.back() == 3: break
 	_expect(glowed and AgeDressing.WAVE_SECONDS + AgeDressing.POP_SECONDS <= 1.5, "it glows, and is over within a second and a half")
+	_expect(kept, "what stood there in Age II does not shrink again")
 	_expect(near_first and _look(far)._shown.back() == 3, "the new age runs outward from the Town Center")
 	await get_tree().create_timer(0.7).timeout
 	_expect(_look(far).get_children().all(func(piece: Node2D) -> bool: return piece.scale.x > 0.0 and piece.scale.x == piece.scale.y), "and every piece ends at its size")

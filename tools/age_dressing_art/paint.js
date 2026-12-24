@@ -74,16 +74,21 @@ function floors() {
     for (let row = 0; row < 8; row++) { const n = 8; for (let i = 0; i < n; i++) { const w = 64 / n; stone(g, i * w + (row % 2) * w / 2 + rnd(.2, .7), row * 8 + rnd(.2, .7), w - rnd(.8, 1.5), 8 - rnd(.8, 1.5), 3.1, shadeOf([176, 172, 160], rnd(-22, 16)), 'rgba(60,56,48,.75)'); } }
     grain(c, 5, 6); pieces.floor_english = { c };
   }
-  { // Mongols: plain woven felt.
-    const [c, g] = floorBase('#e4d3ae'); seed = 3;
-    g.strokeStyle = 'rgba(150,112,66,.28)'; g.lineWidth = .5; for (let i = 0; i < 64; i += 2) { g.beginPath(); g.moveTo(0, i); g.lineTo(64, i); g.stroke(); }
+  { // Mongols: plain woven felt, red-brown so it stands out from sand.
+    const [c, g] = floorBase('#bf7f55'); seed = 3;
+    g.strokeStyle = 'rgba(96,48,26,.32)'; g.lineWidth = .5; for (let i = 0; i < 64; i += 2) { g.beginPath(); g.moveTo(0, i); g.lineTo(64, i); g.stroke(); }
     grain(c, 7, 7); pieces.floor_mongols = { c };
   }
 }
 /* A border strip, one tile long; its outer edge is at the top. */
 const RIM = 9;
 function rims() {
-  const make = (name, paint) => { const [c, g] = canvas(TILE, RIM); paint(g); grain(c, 5, 5); pieces['rim_' + name] = { c }; };
+  const make = (name, paint) => {
+    const [c, g] = canvas(TILE, RIM); paint(g); grain(c, 5, 5); pieces['rim_' + name] = { c };
+    // The corner where two strips meet, cut at 45 degrees.
+    const [k, q] = canvas(RIM, RIM); q.drawImage(c, 0, 0, TILE, RIM); q.save(); path(q, [[0, 0], [RIM, RIM], [0, RIM]]); q.clip(); q.transform(0, 1, 1, 0, 0, 0); q.drawImage(c, 0, 0, TILE, RIM); q.restore();
+    q.strokeStyle = INK; q.globalAlpha = .55; q.lineWidth = .7; q.beginPath(); q.moveTo(0, 0); q.lineTo(RIM, RIM); q.stroke(); pieces['corner_' + name] = { c: k };
+  };
   const edge = (g, ink) => { g.clearRect(0, 0, TILE, .5); g.fillStyle = ink; g.fillRect(0, .5, TILE, 1.3); g.globalAlpha = .7; g.fillRect(0, RIM - .8, TILE, .8); g.globalAlpha = 1; };
   const kerb = (rgb, n) => g => { g.fillStyle = shadeOf(rgb, -70); g.fillRect(0, 0, TILE, RIM); for (let i = 0; i < n; i++) { const w = TILE / n; g.fillStyle = shadeOf(rgb, rnd(-10, 8)); g.beginPath(); g.roundRect(i * w + .35, .8, w - .7, RIM - 1.4, 1); g.fill(); g.fillStyle = 'rgba(255,252,238,.5)'; g.fillRect(i * w + 1, 1.5, w - 2, 1); } edge(g, INK); };
   make('french_2', kerb([240, 230, 206], 2)); make('english_2', kerb([198, 195, 184], 4));
@@ -141,13 +146,14 @@ async function banners() {
       pole(g, x, 6, 65, 3); ball(g, x, 5, 3.4, GOLD);
       grain(c, 5, 6); pieces['banner_english_' + o] = { c, foot: [x, 65] };
     }
-    { // Mongols: the horse-tail standard with two streamers in the owner's cloth.
+    for (const name of ['banner_mongols_', 'streamer_mongols_']) { // Mongols: two streamers in the owner's cloth, under a horse-tail or a gilded ball.
       const [c, g] = canvas(44, 74), x = 15; shadow(g, x, 71, 8);
       pole(g, x, 10, 71, 2.6);
       cloth(g, [[x, 20], [x + 11, 18, x + 24, 25], [x + 19, 28, x + 26, 34], [x + 12, 32, x, 35]], c0, x, 26);
       cloth(g, [[x, 35], [x + 9, 34, x + 19, 41], [x + 14, 43, x + 18, 49], [x + 9, 46, x, 48]], c0, x, 20);
-      const k = .33; g.drawImage(tail, x - 38 * k, 1, 112 * k, 162 * k);
-      grain(c, 3, 3); pieces['banner_mongols_' + o] = { c, foot: [x, 71] };
+      if (name === 'streamer_mongols_') { pole(g, x, 10, 71, 2.6); ball(g, x, 9, 3.4, GOLD); }
+      else { const k = .33; g.drawImage(tail, x - 38 * k, 1, 112 * k, 162 * k); }
+      grain(c, 3, 3); pieces[name + o] = { c, foot: [x, 71] };
     }
   }
 }
@@ -212,7 +218,7 @@ async function paintAll() { floors(); rims(); steps(); await banners(); fires();
 /* Packs the pieces and lists where they are, for AgeDressing.PIECES. */
 async function buildAtlas() {
   await paintAll();
-  const W = 1024, H = 512, PAD = 3, out = document.createElement('canvas'); out.width = W; out.height = H; const g = out.getContext('2d');
+  const W = 1152, H = 512, PAD = 3, out = document.createElement('canvas'); out.width = W; out.height = H; const g = out.getContext('2d');
   const names = Object.keys(pieces).sort((a, b) => pieces[b].c.height - pieces[a].c.height || (a < b ? -1 : 1));
   const shelves = [], columns = [], lines = []; let bottom = 0;
   for (const name of names) {

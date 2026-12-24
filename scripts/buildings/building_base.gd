@@ -696,6 +696,7 @@ func _destroy() -> void:
 	# The collapse, dust, shake and rubble play on a BattleFX copy of the art;
 	# this node keeps its existing one-second lifetime.
 	BattleFX.building_collapse(self)
+	AgeDressing.fall(self)
 	queue_redraw()
 	# Fade out and remove
 	var tween := create_tween()

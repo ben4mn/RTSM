@@ -1,5 +1,6 @@
 extends Node
-## Presentation only: a unit behind a building or a tree keeps its silhouette.
+## Presentation only: a unit behind a building, what stands beside it or a tree
+## keeps its silhouette.
 ## Nothing else hides a unit: not another unit, gold, a rock, a bush or a sheep.
 ## Echoes inherit the real unit's visibility and sit below the existing fog layer.
 
@@ -106,6 +107,11 @@ func _begin_scan() -> void:
 			if not bool(_map.call("is_entity_visible_to_player", entity, 0)): continue
 			var source: Sprite2D = entity.get("_sprite") as Sprite2D
 			if source == null or source.texture == null or not source.is_visible_in_tree(): continue
+			if entity is BuildingBase:
+				for piece: Sprite2D in AgeDressing.standing(entity):
+					var place: Rect2 = piece.global_transform * AgeDressing.body(piece)
+					if screen.intersects(canvas * place):
+						_bin({"entity": entity, "sprite": piece, "rect": place, "depth": piece.global_position.y})
 			var rect: Rect2 = _drawn_transform(source) * _ink_rect(source)
 			if not screen.intersects(canvas * rect): continue
 			if entity is UnitBase:
@@ -147,13 +153,13 @@ func _scan_units(budget: int) -> void:
 				if not is_instance_valid(candidate.entity): continue
 				var other: Node2D = candidate.entity
 				if not is_instance_valid(other) or not other.is_visible_in_tree(): continue
-				if checked.has(other.get_instance_id()): continue
-				checked[other.get_instance_id()] = true
-				if float(candidate.depth) < unit.get_visual_position().y or not rect.intersects(candidate.rect): continue
-				if not bool(_map.call("is_entity_visible_to_player", other, 0)): continue
 				if not is_instance_valid(candidate.sprite): continue
 				var foreground: Sprite2D = candidate.sprite
-				if not is_instance_valid(foreground) or not foreground.is_visible_in_tree(): continue
+				if checked.has(foreground.get_instance_id()): continue
+				checked[foreground.get_instance_id()] = true
+				if float(candidate.depth) < unit.get_visual_position().y or not rect.intersects(candidate.rect): continue
+				if not bool(_map.call("is_entity_visible_to_player", other, 0)): continue
+				if not foreground.is_visible_in_tree(): continue
 				last_candidate_checks += 1
 				if body_points.is_empty():
 					body_points = _body_points(source)
@@ -232,8 +238,11 @@ func _drawn_transform(sprite: Sprite2D) -> Transform2D:
 
 func _points_covered(points: PackedVector2Array, foreground: Sprite2D) -> bool:
 	var inverse: Transform2D = _drawn_transform(foreground).affine_inverse()
+	# Only a piece of a town's dressing is cut from a sheet.
+	var body: Rect2 = AgeDressing.body(foreground) if foreground.region_enabled else foreground.get_rect()
 	for point: Vector2 in points:
-		if foreground.is_pixel_opaque(inverse * point): return true
+		var local: Vector2 = inverse * point
+		if body.has_point(local) and foreground.is_pixel_opaque(local): return true
 	return false
 
 
