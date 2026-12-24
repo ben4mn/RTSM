@@ -365,9 +365,9 @@ const FEUDAL_FARM_WOOD_WORKER_RATIO: float = 0.50
 
 ## When each level starts the second age.
 const AGE_UP_TARGET_TIMES: Dictionary = {
-	Difficulty.EASY: 200.0,
-	Difficulty.MEDIUM: 140.0,
-	Difficulty.HARD: 120.0,
+	Difficulty.EASY: 190.0,
+	Difficulty.MEDIUM: 125.0,
+	Difficulty.HARD: 110.0,
 }
 ## When each level starts the third age.
 const CASTLE_TARGET_TIMES: Dictionary = {
@@ -408,7 +408,7 @@ const AGE_UP_MIN_VILLAGERS: Dictionary = {
 }
 
 ## Soldiers and scouts a rival without a plan keeps in the first age.
-const DARK_SOLDIERS: Dictionary = {Difficulty.EASY: 5, Difficulty.MEDIUM: 8, Difficulty.HARD: 9}
+const DARK_SOLDIERS: Dictionary = {Difficulty.EASY: 6, Difficulty.MEDIUM: 14, Difficulty.HARD: 16}
 
 const AGE_UP_MIN_MILITARY: Dictionary = {
 	Difficulty.EASY: {2: 1, 3: 4},
@@ -2172,7 +2172,7 @@ func _get_target_building_counts(age: int) -> Dictionary:
 		BuildingData.BuildingType.HOUSE: 0,
 		BuildingData.BuildingType.RESOURCE_CAMP: 1 if age <= 1 else 2,
 		BuildingData.BuildingType.FARM: farm_target,
-		BuildingData.BuildingType.BARRACKS: 1 if age <= 1 else 2,
+		BuildingData.BuildingType.BARRACKS: int(_plan.value("dark_barracks", 1)) if age <= 1 else 2,
 		BuildingData.BuildingType.ARCHERY_RANGE: 0 if age < 2 else 1,
 		BuildingData.BuildingType.STABLE: 0 if age < 2 else 1,
 		BuildingData.BuildingType.BLACKSMITH: 1 if age >= 2 else 0,
@@ -2443,7 +2443,7 @@ func _get_scale_training_plan(plan: Array) -> Array:
 			ranked = open_lines
 	var wanted_siege: int = 0
 	if GameManager.get_player_age(player_id) >= 3:
-		if total >= 10:
+		if total >= mini(10, _get_attack_threshold()):
 			wanted_siege = 2
 		if total >= 24:
 			wanted_siege = int(_plan.value("siege", 4))
@@ -3368,8 +3368,8 @@ func _micro_damaged_units() -> void:
 	for unit in _get_military_units():
 		if not is_instance_valid(unit):
 			continue
-		if unit.unit_type in [UnitData.UnitType.SIEGE, UnitData.UnitType.SCOUT]:
-			continue
+		if unit.unit_type in [UnitData.UnitType.SIEGE, UnitData.UnitType.SCOUT] or unit in _raid_units:
+			continue  # A handful of men stays or goes together (raiders.gd).
 		var unit_id: int = unit.get_instance_id()
 		var hp_ratio: float = unit.hp / maxf(1.0, unit.max_hp)
 		if _healing_ids.has(unit_id):
@@ -3387,7 +3387,6 @@ func _micro_damaged_units() -> void:
 		if heals_at_home:
 			_healing_ids[unit_id] = true
 			_attack_wave_units.erase(unit)
-			_raid_units.erase(unit)
 			_objective_units.erase(unit)
 		if unit.global_position.distance_to(fallback_point) < 48.0:
 			continue
@@ -4497,6 +4496,8 @@ func _score_enemy_node(node: Node) -> float:
 		var unit: UnitBase = node as UnitBase
 		if unit.unit_type == UnitData.UnitType.VILLAGER:
 			score += 500.0
+		elif unit.unit_type == UnitData.UnitType.SCOUT:
+			score -= 1500.0  # An army marches on the town, not after a rider.
 		elif unit.unit_type == UnitData.UnitType.SIEGE:
 			score += 420.0
 		elif unit.unit_type == UnitData.UnitType.ARCHER:
@@ -4581,7 +4582,9 @@ func _prune_enemy_memory() -> void:
 	var lifetime: float = float(ENEMY_MEMORY_SECONDS.get(difficulty, 45.0))
 	for memory_id in _enemy_memory.keys():
 		var memory: Dictionary = _enemy_memory[memory_id]
-		if _game_time - float(memory.get("last_seen", -INF)) > lifetime:
+		# Whoever was seen in this decision has been written anew just before.
+		var gone: bool = memory.get("kind") == "unit" and _game_time > float(memory.get("last_seen", -INF)) and _is_tile_currently_visible(_world_to_tile(memory.get("position", Vector2.ZERO)))
+		if gone or _game_time - float(memory.get("last_seen", -INF)) > lifetime:
 			_enemy_memory.erase(memory_id)
 
 

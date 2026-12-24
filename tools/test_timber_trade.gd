@@ -117,10 +117,10 @@ func _test_ai() -> void:
 	var reserve := maxi(200, ai._get_gold_bank_target())
 	var before := {"food": 50, "wood": 0, "gold": 200 + reserve}
 	ResourceManager.initialize_player(1, before)
-	ai._game_time = 599.0
+	ai._game_time = AIController.TIMBER_TRADE_START_SECONDS - 1.0
 	ai._check_military_production()
 	_check(ResourceManager.get_all_resources(1) == before, "no early AI trade")
-	ai._game_time = 600.0
+	ai._game_time = AIController.TIMBER_TRADE_START_SECONDS
 	ai._saving_for_age_up = true
 	ai._check_military_production()
 	_check(ResourceManager.get_all_resources(1) == before, "AI preserves age savings")

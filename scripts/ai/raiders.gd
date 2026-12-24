@@ -3,7 +3,7 @@ extends RefCounted
 ## The three it starts with walk to a shrine in the first seconds and stay until
 ## it is taken. After that a small party looks for villagers away from home, so
 ## that the player has something to answer between two armies. Raiders turn back
-## when they meet a real defence: those on foot are lost when they are caught.
+## when they meet a real defence, and those on foot who are caught are lost.
 ## The members are `ai._raid_units`.
 
 ## First party and rhythm in game seconds. A rival's plan has its own numbers.
@@ -17,8 +17,7 @@ const MARCH_UNTIL: float = 6.0
 const SHRINE_RADIUS: float = 60.0
 const SHRINE_CAPTURED: int = 2  # SacredSite.SiteState
 const CONTACT_RADIUS: float = 320.0
-const TOO_STRONG: float = 1.0
-const WORN: float = 0.5
+const TOO_STRONG: float = 1.5
 const FIT: float = 0.8
 ## A worker this near to a Town Center or tower stands under its arrows.
 const ARROW_RADIUS: float = 170.0
@@ -108,12 +107,7 @@ func _is_beaten(ratio: float) -> bool:
 	var center: Vector2 = ai._average_node_position(ai._raid_units)
 	var defenders: Array = ai._get_visible_enemies().filter(func(enemy: UnitBase) -> bool:
 		return enemy.damage > 0.0 and enemy.unit_type != UnitData.UnitType.VILLAGER and enemy.global_position.distance_to(center) <= CONTACT_RADIUS)
-	var health: float = 0.0
-	var full: float = 0.0
-	for unit: UnitBase in ai._raid_units:
-		health += unit.hp
-		full += unit.max_hp
-	return health < full * WORN or ai._evaluate_units_strength(defenders) > ratio * ai._evaluate_units_strength(ai._raid_units)
+	return ai._evaluate_units_strength(defenders) > ratio * ai._evaluate_units_strength(ai._raid_units)
 
 
 func _go_home() -> void:

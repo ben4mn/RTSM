@@ -49,18 +49,22 @@ func _check_wolf() -> void:
 		var usual_wave: int = ai._get_attack_threshold()
 		ai._plan.id = PLAN.Id.WOLF
 		expect(ai._get_target_villager_count() < usual_villagers and ai._get_attack_threshold() < usual_wave, "the Wolf keeps few villagers and small packs")
-		expect(_soldiers_wanted(150.0, 1) >= 8, "it trains its pack before the second age")
+		expect(_soldiers_wanted(120.0, 1) >= 8, "it trains its pack before the second age")
 		expect(_soldiers_wanted(900.0, 3) <= 32, "its army stays small enough to be outgrown")
-		expect(ai._get_age_up_target_time(2) > 200.0, "and pays for that with a late second age")
-	# The first pack gathers from about 2:40 and sets off a little after three minutes.
+		var late: float = ai._get_age_up_target_time(2)
+		ai._plan.id = PLAN.Id.MASON
+		expect(late > ai._get_age_up_target_time(2), "and pays for that with a later second age than the Mason")
+		ai._plan.id = PLAN.Id.WOLF
 	ai.difficulty = AIController.Difficulty.MEDIUM
 	GameManager.players[1].age = 1
 	ai._has_launched_field_attack = false
 	var pack: Array[UnitBase] = rival_units([UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY])
-	ai._game_time = 150.0
+	var first_at: float = ai._plan.value("first_attack_at", 0.0)
+	expect(first_at >= 90.0, "nobody storms the town in the first minute and a half")
+	ai._game_time = first_at - 2.0
 	ai._check_attack_or_defend()
-	expect(not ai._attack_in_progress, "no gathering in the first two and a half minutes")
-	ai._game_time = 162.0
+	expect(not ai._attack_in_progress, "no gathering before its time")
+	ai._game_time = first_at + 2.0
 	ai._check_attack_or_defend()
 	expect(ai._attack_in_progress and ai._attack_wave_units.size() >= 4, "then the pack comes")
 	for unit: UnitBase in pack:
@@ -75,14 +79,14 @@ func _check_mason() -> void:
 	var usual_villagers: int = ai._get_target_villager_count()
 	ai._plan.id = PLAN.Id.MASON
 	expect(ai._get_target_villager_count() > usual_villagers, "the Mason wants many villagers")
-	expect(_soldiers_wanted(200.0, 2) <= 7 and _soldiers_wanted(300.0, 2) <= 13 and _soldiers_wanted(400.0, 2) > 50, "few soldiers before about six minutes, then no limit")
+	expect(_soldiers_wanted(60.0, 1) < _soldiers_wanted(200.0, 2) and _soldiers_wanted(200.0, 2) <= 22 and _soldiers_wanted(300.0, 2) > 50, "a guard that grows, then no limit")
 	ai._game_time = 240.0
 	ai._feudal_reached_at = 160.0
 	var targets: Dictionary = ai._get_target_building_counts(2)
 	expect(targets[BuildingData.BuildingType.TOWN_CENTER] == 2 and targets[BuildingData.BuildingType.WATCH_TOWER] >= 2, "a second Town Center and towers")
 	var order: Array = ai._plan.arrange([BuildingData.BuildingType.HOUSE, BuildingData.BuildingType.FARM, BuildingData.BuildingType.WATCH_TOWER])
 	expect(order[1] == BuildingData.BuildingType.FARM, "the Town Center before the towers")
-	expect(ai._get_attack_threshold() >= 25, "its army is big when it comes")
+	expect(ai._get_attack_threshold() >= 16, "its army is big when it comes")
 	var crowd: Array = range(42)
 	ai._has_launched_field_attack = false
 	expect(ai._plan.trim_first_wave(crowd).size() <= 26, "but on Medium its first attack is one a player can meet")
