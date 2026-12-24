@@ -1,6 +1,5 @@
 extends "res://tools/rival_fixture.gd"
-## The rival leaves a lost fight early and together, does not go out against
-## more than it can beat, trains against what it has seen, and lets a badly hurt
+## The rival leaves a lost fight early and together, trains against what it has seen, and lets a badly hurt
 ## man on foot go.
 
 const INF_ := UnitData.UnitType.INFANTRY
@@ -39,8 +38,6 @@ func _check_leaves_together() -> void:
 	ai._war.tick()
 	expect(own.all(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING and not unit.attack_move and unit.move_target.distance_to(home.global_position) < 400.0), "five against many: not everybody leaves for home at once")
 	expect(ai._attack_wave_units.is_empty() and ai._momentum.is_recovering(), "it would send them out again at once")
-	ai._momentum.tick()
-	expect(ai._momentum.would_lose(own), "it goes out against more than it can beat")
 
 
 func _check_stays_when_even() -> void:

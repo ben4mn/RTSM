@@ -22,16 +22,16 @@ const NUMBERS: Dictionary = {
 			"feudal_at": 82.0, "castle_at": 275.0, "age_villagers": {2: 11, 3: 15},
 			"dark_barracks": 2, "dark_soldiers": 11, "soldiers": 40, "soldiers_at": SLOW_GROWTH, "home_guard": 0,
 			"raid_from": 50.0, "raid_every": 70.0, "raid_size": [2, 3, 5],
-			"first_attack_at": 120.0, "first_wave": 6, "first_wave_most": 8, "later_wave": 9, "castle_wave": 16, "stall_seconds": 35.0,
-			"second_tc_delay": -1.0, "line_upgrade_from": 8,
+			"first_attack_at": 120.0, "first_wave": 6, "later_wave": 9, "castle_wave": 16,
+			"second_tc_delay": -1.0,
 		},
 		AIController.Difficulty.HARD: {
 			"villagers_dark": 19, "villagers_feudal": 26, "villagers_castle": 4,
 			"feudal_at": 54.0, "castle_at": 245.0, "age_villagers": {2: 10, 3: 17},
 			"dark_barracks": 2, "dark_soldiers": 13, "soldiers": 46, "home_guard": 0,
 			"raid_from": 25.0, "raid_every": 60.0, "raid_size": [3, 5, 6],
-			"first_attack_at": 95.0, "first_wave": 8, "first_wave_most": 12, "later_wave": 11, "castle_wave": 18, "stall_seconds": 30.0,
-			"second_tc_delay": -1.0, "line_upgrade_from": 8,
+			"first_attack_at": 95.0, "first_wave": 8, "later_wave": 11, "castle_wave": 18,
+			"second_tc_delay": -1.0,
 		},
 	},
 	Id.MASON: {
@@ -40,16 +40,16 @@ const NUMBERS: Dictionary = {
 			"feudal_at": 84.0, "castle_at": 275.0, "age_villagers": {2: 11, 3: 18}, "age_soldiers": {2: 2, 3: 2},
 			"soldiers": 52, "soldiers_at": SLOW_GROWTH, "army_from": 210.0, "guard_soldiers": 12, "late_guard": 20, "late_guard_from": 120.0, "strikes_from": 480.0,
 			"raid_from": 100.0, "raid_every": 100.0, "raid_size": [2, 3, 4],
-			"first_attack_at": 290.0, "centre_from": 270.0, "first_wave": 18, "first_wave_most": 24, "later_wave": 24, "castle_wave": 30,
-			"second_tc_delay": 0.0, "line_upgrade_from": 8, "towers": 2, "siege": 4, "gold_more": 0.08,
+			"first_attack_at": 290.0, "centre_from": 270.0, "first_wave": 18, "later_wave": 24, "castle_wave": 30,
+			"second_tc_delay": 0.0, "towers": 2, "towers_from": 170.0, "siege": 4, "gold_more": 0.08,
 		},
 		AIController.Difficulty.HARD: {
-			"villagers_dark": 20, "villagers_feudal": 28, "villagers_castle": 5,
+			"villagers_dark": 20, "villagers_feudal": 30, "villagers_castle": 6,
 			"feudal_at": 56.0, "castle_at": 245.0, "age_villagers": {2: 10, 3: 20}, "age_soldiers": {2: 2, 3: 2},
 			"army_from": 190.0, "guard_soldiers": 13, "late_guard": 26, "late_guard_from": 110.0, "strikes_from": 420.0,
 			"raid_from": 100.0, "raid_every": 100.0, "raid_size": [2, 3, 4],
-			"first_attack_at": 265.0, "centre_from": 245.0, "first_wave": 20, "first_wave_most": 24, "later_wave": 28, "castle_wave": 34,
-			"second_tc_delay": 0.0, "line_upgrade_from": 8, "towers": 2, "siege": 6, "gold_more": 0.08,
+			"first_attack_at": 265.0, "centre_from": 245.0, "first_wave": 20, "later_wave": 28, "castle_wave": 34,
+			"second_tc_delay": 0.0, "towers": 2, "towers_from": 170.0, "siege": 6, "gold_more": 0.08,
 		},
 	},
 }
@@ -103,16 +103,17 @@ func _cap_by_time() -> int:
 	return 1000 if slow.is_empty() or ai._growth.is_rich() else int(slow[1]) + maxi(0, int((ai._game_time - float(slow[0])) / 60.0 * float(slow[2])))
 
 
-## The first big attack is never larger than a careful player could have built.
-## Whoever is left over comes with the next one.
-func trim_first_wave(army: Array) -> Array:
-	return army if ai._has_launched_field_attack else army.slice(0, int(value("first_wave_most", army.size())))
+## One in the second age, not before `towers_from`: men come first.
+func towers_wanted() -> int:
+	if GameManager.get_player_age(ai.player_id) >= 3:
+		return int(value("towers", 0))
+	return mini(1, int(value("towers", 0))) if ai._game_time >= float(value("towers_from", 0.0)) else 0
 
 
-## A tower comes right after the second Town Center, the others in the third age
+## A tower comes after the second Town Center, the others in the third age
 ## while nobody attacks.
 func arrange(order: Array) -> Array:
-	var due: bool = ai._get_building_count(BuildingData.BuildingType.WATCH_TOWER) == 0 or ai._get_building_count(BuildingData.BuildingType.BLACKSMITH) > 0 and not ai._growth.is_at_war() and GameManager.get_player_age(ai.player_id) >= 3
+	var due: bool = towers_wanted() > ai._get_building_count(BuildingData.BuildingType.WATCH_TOWER) and GameManager.get_player_age(ai.player_id) == 2 or ai._get_building_count(BuildingData.BuildingType.BLACKSMITH) > 0 and not ai._growth.is_at_war() and GameManager.get_player_age(ai.player_id) >= 3
 	if due and int(value("towers", 0)) > 0 and not ai._is_under_pressure and ai._town_center_count >= 2:
 		order.erase(BuildingData.BuildingType.WATCH_TOWER)
 		order.insert(1, BuildingData.BuildingType.WATCH_TOWER)

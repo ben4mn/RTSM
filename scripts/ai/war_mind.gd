@@ -11,9 +11,6 @@ extends RefCounted
 
 enum Task { HOME, STRIKE, SITE }
 
-## Seats that lead their men the old way (tools only, to measure one against the other).
-static var old_ways: Array[int] = []
-
 ## A soldier he saw counts for this long, and where he saw him for this long.
 const MEMORY_SECONDS: float = 150.0
 const PLACE_SECONDS: float = 12.0
@@ -34,7 +31,7 @@ const BREAK_SHARE: float = 1.6
 const AT_GRIPS: float = 200.0
 const HOME_SHARE: float = 1.05
 ## Under his own arrows he fights against far more: there is nowhere else to go.
-const ARROWS_SHARE: float = 1.7
+const ARROWS_SHARE: float = 1.4
 const IN_IT_SHARE: float = 1.35
 ## A Town Center and a Tower count as so many Warriors.
 const TOWN_WARRIORS: float = 4.0
@@ -125,7 +122,7 @@ func _init(controller: AIController) -> void:
 
 
 func enabled() -> bool:
-	return ai._muster.enabled() and not ai._uses_compact_population_policy() and ai.player_id not in old_ways
+	return ai._muster.enabled() and not ai._uses_compact_population_policy()
 
 
 ## The army that sets off now goes to the Sacred Site.

@@ -2231,7 +2231,8 @@ func _apply_scale_building_targets(targets: Dictionary, age: int, villagers: int
 		town_centers = clampi(_town_center_count, 1, town_centers)
 	targets[BuildingData.BuildingType.TOWN_CENTER] = mini(town_centers, BuildingData.get_max_count(BuildingData.BuildingType.TOWN_CENTER))
 	if age >= 2:
-		targets[BuildingData.BuildingType.WATCH_TOWER] = maxi(int(targets[BuildingData.BuildingType.WATCH_TOWER]), int(_plan.value("towers", 0)))
+		if _growth.active() and int(_plan.value("towers", 0)) > 0:
+			targets[BuildingData.BuildingType.WATCH_TOWER] = _plan.towers_wanted()
 		# Round 2 E2: enough production to spend a 35-40 villager income on a
 		# massing army (two of each line by about 20 villagers, three in Castle).
 		var lines: int = 1
@@ -2598,12 +2599,14 @@ func _check_research() -> void:
 		if building == null:
 			continue
 		var cost: Dictionary = definition.get("cost", {})
-		if research_id == "stone_keep" and _growth.active() and not _growth.is_rich():
-			continue  # Men before towers.
-		if definition.has("tier"):
+		var for_economy: bool = int(definition["building_type"]) in [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.RESOURCE_CAMP]
+		if _growth.active() and not for_economy:
+			if not _growth.does_upgrade_pay(research_id, definition):
+				continue
+		elif definition.has("tier"):
 			if not _wants_line_upgrade(research_id, int(definition["tier"]["unit_type"])):
 				continue
-		elif int(definition["building_type"]) in [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.RESOURCE_CAMP]:
+		elif for_economy:
 			# Throughput techs wait for a safe, mature economy and never spend
 			# the next worker's or Archer's bank.
 			if not economy_ready:
@@ -2621,7 +2624,7 @@ func _check_research() -> void:
 func _wants_line_upgrade(research_id: String, unit_type: int) -> bool:
 	if difficulty == Difficulty.EASY:
 		return research_id != "crossbowman" or GameManager.get_player_age(player_id) >= 3
-	return _get_fighting_units().filter(func(unit: Node2D) -> bool: return unit.unit_type == unit_type).size() >= int(_plan.value("line_upgrade_from", TechData.AI_LINE_WORTH_UPGRADING))
+	return _get_fighting_units().filter(func(unit: Node2D) -> bool: return unit.unit_type == unit_type).size() >= TechData.AI_LINE_WORTH_UPGRADING
 
 
 func _can_invest_in_economy() -> bool:
@@ -3692,7 +3695,7 @@ func _check_attack_or_defend() -> void:
 	var army_away: bool = _attack_in_progress or not _objective_units.is_empty()
 	if not _uses_compact_population_policy() and (army_away or not _shrine.detached().is_empty()):
 		home_defenders = _get_fighting_units().filter(func(unit: Variant) -> bool: return unit not in _attack_wave_units and unit not in _muster.front and unit not in _objective_units and unit not in _shrine.detached())
-	var local_defense: bool = _raid_answer.striking or (_attack_in_progress and _momentum.is_finishing()) or (not home_defenders.is_empty() and _evaluate_units_strength(home_defenders) >= 1.5 * _evaluate_units_strength(defense_threats))
+	var local_defense: bool = _raid_answer.striking or (not home_defenders.is_empty() and _evaluate_units_strength(home_defenders) >= 1.5 * _evaluate_units_strength(defense_threats))
 	if not defense_threats.is_empty():
 		if local_defense:
 			_rally_defense(defense_threats, home_defenders)
@@ -3728,11 +3731,6 @@ func _check_attack_or_defend() -> void:
 		_last_strategy_decision = "learning_regroup"
 		return
 
-	if _momentum.is_recovering() and not _attack_in_progress and not _judgement.is_last_chance():
-		_release_objective_units()
-		_momentum.gather_home()
-		return
-
 	if _check_sacred_site_strategy():
 		return
 
@@ -3766,8 +3764,6 @@ func _check_attack_or_defend() -> void:
 		if _muster.enabled():
 			if _muster.is_losing():
 				_muster.retreat()
-			elif _momentum.is_finishing():
-				_momentum.send_followers(military)
 			return
 		# Check if we should retreat
 		var outmatched: bool = visible_enemy_strength > own_strength * 1.2 and visible_enemy_strength > 180.0
@@ -3815,7 +3811,7 @@ func _check_attack_or_defend() -> void:
 
 	var force_attack: bool = _game_time >= force_attack_time and military.size() >= 3
 	if not _uses_compact_population_policy():
-		force_attack_time = EASY_FIRST_ATTACK_SECONDS if difficulty == Difficulty.EASY else _plan.value("first_attack_at", 160.0 if difficulty == Difficulty.HARD else 180.0)
+		force_attack_time = EASY_FIRST_ATTACK_SECONDS
 		# Round 2 E2: the threshold measures the whole army (guards, healers and
 		# shrine pickets included); the free field army then marches. Healing
 		# soldiers above HEAL_JOIN_RATIO rejoin for the push.
@@ -3826,12 +3822,11 @@ func _check_attack_or_defend() -> void:
 		if army_size > _mass_peak:
 			_mass_peak = army_size
 			_mass_peak_time = _game_time
-		if _has_launched_field_attack and army_size >= maxi(6, ceili(float(threshold) * 0.7)) and _game_time - _mass_peak_time >= float(_plan.value("stall_seconds", MASS_STALL_SECONDS)):
+		if _has_launched_field_attack and army_size >= maxi(6, ceili(float(threshold) * 0.7)) and _game_time - _mass_peak_time >= MASS_STALL_SECONDS:
 			force_attack = true
-		var far_ahead: bool = _momentum.is_far_ahead(military)
-		if army_size >= threshold or _momentum.is_finishing() or far_ahead:
+		if army_size >= threshold:
 			force_attack = true
-		if not _has_launched_field_attack and _game_time < force_attack_time and not far_ahead:
+		if not _has_launched_field_attack and _game_time < force_attack_time:
 			_last_strategy_decision = "opening_staging"
 			return
 		if _gentle.visits_player() or difficulty == Difficulty.EASY and _game_time - _last_field_attack_time < EASY_WAVE_REST_SECONDS + 60.0:
@@ -3845,9 +3840,6 @@ func _check_attack_or_defend() -> void:
 					_healing_ids.erase(unit.get_instance_id())
 					military.append(unit)
 			military = military.filter(func(unit: Variant) -> bool: return unit not in _shrine.units)
-			var first: Array = _plan.trim_first_wave(military)
-			if not _momentum.would_lose(first):
-				military = first  # Else everybody goes, or nobody.
 			if difficulty == Difficulty.EASY:
 				# K: small waves that grow slowly; the rest of the army stays home.
 				military = military.slice(0, _get_easy_wave_size())
@@ -3855,9 +3847,6 @@ func _check_attack_or_defend() -> void:
 				force_attack = false
 
 	# Launch full attack if army is strong enough or timed threshold reached
-	if (military.size() >= threshold or force_attack) and _momentum.would_lose(military):
-		_last_strategy_decision = "outmatched"
-		return
 	if military.size() >= threshold or force_attack:
 		_mass_peak = 0
 		_mass_peak_time = _game_time
