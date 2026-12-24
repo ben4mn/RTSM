@@ -39,6 +39,7 @@ func _check_leaves_together() -> void:
 	ai._judgement.tick()
 	expect(own.all(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING and not unit.attack_move and unit.move_target.distance_to(home.global_position) < 400.0), "five against many: not everybody leaves for home at once")
 	expect(ai._objective_units.is_empty() and ai._momentum.is_recovering(), "it would send them out again at once")
+	ai._momentum.tick()
 	expect(ai._momentum.would_lose(own), "it goes out against more than it can beat")
 
 
