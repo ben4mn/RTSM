@@ -280,6 +280,20 @@ func _forgotten() -> void:
 	expect(kept.advance(KeptTap.SECONDS * 2.0, {"food": 60}) == &"" and kept.id != &"", "its time runs while it waits behind another")
 	expect(kept.advance(KeptTap.SECONDS - 1.0) == &"" and kept.id != &"", "forgotten too soon")
 	expect(kept.advance(2.0) == &"" and kept.id == &"" and deck.undo.size() == 0, "never forgotten")
+	# A Town Center whose builder is still walking.
+	var way: Array = [INF]
+	var far := KeptTap.new(deck, &"build:town_center", "Town Center", {"wood": 400}, 120.0, {}, func() -> float: return way[0])
+	var promised: Dictionary = {}
+	expect(far.advance(119.0, promised) == &"" and far.id != &"" and promised.is_empty(), "on the way it holds back %s" % promised)
+	way[0] = 0.0
+	expect(far.advance(5.0, promised) == &"" and line() == "Town Center: 400 more wood" and promised == {"wood": 400}, "he is there: %s, %s" % [line(), promised])
+	far.advance(KeptTap.SECONDS - 1.0)
+	expect(far.id != &"", "it has not its full time for the price")
+	far.advance(2.0)
+	expect(far.id == &"", "it waits for its price without an end")
+	far = KeptTap.new(deck, &"build:town_center", "Town Center", {"wood": 400}, 120.0, {}, func() -> float: return INF)
+	far.advance(121.0)
+	expect(far.id == &"" and deck.undo.size() == 0, "a builder who never arrives waits without an end")
 
 
 func _own_bar_of_a_building() -> void:
