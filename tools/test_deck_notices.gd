@@ -21,6 +21,7 @@ func run_cases() -> void:
 	await _test_late()
 	await _test_next_news()
 	await _test_under_a_pause()
+	await _test_horn()
 
 
 func _test_one_tap() -> void:
@@ -88,6 +89,21 @@ func _test_under_a_pause() -> void:
 	tap_at(center(RESULT))
 	expect(_seen == 0 and _orders == 0, "a notice answers under the pause menu")
 	main._on_resume_requested()
+
+
+## The horn and three smaller things in the same second: it comes first, and
+## for as long as the army needs to get here nothing takes its place.
+func _test_horn() -> void:
+	await _gone()
+	await wait(0.7)
+	for text: String in ["A rival scout stole a sheep", "Shrine taken +100 wood", "Research complete: Bow Saw!"]:
+		main.hud.show_notification(text, Color.WHITE, 6.0)
+	deck.panel(ControlDeck.MINIMAP_AREA).get_node("WarHorn").sound(tc.global_position + Vector2(3000, 0))
+	await wait(0.7)
+	expect(card(RESULT).caption == "War horn from the east", "the row says %s" % [notices()])
+	expect(deck.panel(ControlDeck.MINIMAP_AREA).get_node("WarHorn").visible, "the minimap has no arrow")
+	await wait(5.6)
+	expect(card(RESULT).is_visible_in_tree() and card(RESULT).caption == "War horn from the east", "after six seconds the row says %s" % [notices()])
 
 
 # --- Help ---

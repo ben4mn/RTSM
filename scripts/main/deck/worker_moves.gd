@@ -68,16 +68,16 @@ static func _best(workers: Array[Dictionary], job: String) -> int:
 	return best
 
 
-## Sends one more villager to `job`. Returns {"worker", "source", "at"} or
-## {"why": "busy" | "danger" | "nothing" | "offline"}.
-func send(job: String) -> Dictionary:
+## Sends one more villager to `job`, with `only_idle` nobody who works. Returns
+## {"worker", "source", "at"} or {"why": "busy" | "danger" | "nothing" | "offline"}.
+func send(job: String, only_idle: bool = false) -> Dictionary:
 	var found: Dictionary = _places(job)
 	var places: Array[Dictionary] = found["places"]
 	var units: Array[Villager] = villagers()
 	var goal: Vector2 = places[0]["at"] if not places.is_empty() else _home()
 	var facts: Array[Dictionary] = _describe(units, goal)
 	var chosen: int = donor(facts, job)
-	if chosen < 0:
+	if chosen < 0 or only_idle and facts[chosen]["job"] != "idle":
 		return {"why": "busy"}
 	var worker: Villager = units[chosen]
 	var source: String = facts[chosen]["job"]

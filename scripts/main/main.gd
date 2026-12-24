@@ -3194,7 +3194,7 @@ func _show_game_over() -> void:
 		"player_civilization": GameManager.get_player_civilization(0),
 		"opponent_civilization": GameManager.get_player_civilization(1),
 		"facts": _match_story.summary(),
-		"rival": ai_controller._plan.rival_name().trim_prefix("The ") if is_instance_valid(ai_controller) and ai_controller._plan.is_active() else "AI",
+		"rival": ai_controller._plan.rival_name().trim_prefix("The ") if is_instance_valid(ai_controller) and ai_controller._plan.is_active() else "Rival",
 	}
 	var rematch: Dictionary = _solo_rematch_settings()
 	if not rematch.is_empty():

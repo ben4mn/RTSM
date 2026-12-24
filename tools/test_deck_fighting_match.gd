@@ -270,8 +270,9 @@ func _test_drags() -> void:
 	expect(not _marks().is_aiming() and _all(men, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), "a drag back into a gap of the pad is an order")
 	# The thumb rolls off Army into the free place beside it.
 	touch(0, center(&"army:all"), true)
-	move(0, (deck.geometry["pad_idle"] as Rect2).get_center(), (deck.geometry["pad_idle"] as Rect2).get_center())
-	touch(0, (deck.geometry["pad_idle"] as Rect2).get_center(), false)
+	var free: Vector2 = (deck.geometry["pad"] as Rect2).position + DeckGeometry.PAD_CELL * 0.5
+	move(0, free, free)
+	touch(0, free, false)
 	expect(_all(men, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), "a slip off Army inside the pad marched everybody")
 	await drag_card(&"army:infantry", (deck.geometry["minimap"] as Rect2).get_center())
 	expect(_sel.selected.size() == 3 and _all(_sel.selected, func(unit: UnitBase) -> bool: return unit.attack_move), "a type dropped on the minimap marches")

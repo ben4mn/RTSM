@@ -6,7 +6,7 @@ const ICON_KEYS: PackedStringArray = [
 	"build", "base", "army", "food", "wood", "gold", "population",
 	"pause", "resume", "view", "select_area", "clear", "more", "back",
 	"move", "attack", "stop",
-	"patrol", "stance", "idle", "queue", "age_up", "info", "close",
+	"patrol", "stance", "queue", "age_up", "info", "close",
 	"check", "undo", "rally", "sacred", "farm",
 	"research", "bell", "garrison", "repair", "hurt", "charge",
 ]

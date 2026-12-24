@@ -69,7 +69,7 @@ func back() -> bool:
 ##   resources {food, wood, gold}    workers {food, wood, gold, idle, build, moving, recovering}
 ##   population, population_cap      with what is in training; the cap from Homes
 ##   population_limit                the most this match allows
-##   age 1-3    idle    fighters     (fighters without Scouts)
+##   age 1-3    fighters             (without Scouts)
 ##   selection {kind: "" | "units" | "building" | "resource" | "other", count,
 ##              fighters, workers, types {UnitType: count}, node: the building or null}
 ##   fighting   you watch a fight of yours (FightReport): gold, news and the
@@ -91,7 +91,7 @@ func build_snapshot() -> Dictionary:
 		elif _main._is_live_owned_fighter(entry):
 			fighters += 1
 	var snapshot: Dictionary = {
-		"resources": ResourceManager.get_all_resources(0), "workers": workers, "idle": workers["idle"], "fighters": fighters, "fighting": _main._fight_report != null and _main._fight_report.watching,
+		"resources": ResourceManager.get_all_resources(0), "workers": workers, "fighters": fighters, "fighting": _main._fight_report != null and _main._fight_report.watching,
 		"population": GameManager.get_committed_population(0), "population_cap": int(GameManager.players.get(0, {}).get("population_cap", 0)),
 		"population_limit": GameManager.get_player_population_limit(0), "age": GameManager.get_player_age(0),
 		"selection": _describe_selection(),

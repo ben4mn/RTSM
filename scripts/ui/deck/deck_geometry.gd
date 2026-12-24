@@ -32,8 +32,8 @@ const LINE_GAP := 4.0
 
 
 ## Keys with a Rect2: strip, food, wood, gold, homes, age, sacred, pause,
-## minimap, undo, notices, pad, pad_idle, pad_back, pad_look, pad_army,
-## pad_train, pad_build, squad, squad_hurt, squad_charge, squad_archer,
+## minimap, undo, notices, pad, pad_back, pad_look, pad_army, pad_train,
+## pad_build, squad, squad_hurt, squad_charge, squad_archer,
 ## squad_cavalry, squad_infantry, squad_siege, offer, bar (where one row may
 ## go), line (while no bar is open), safe.
 ## Also slot (float, the width of a card) and columns (int, cards in one row).
@@ -60,7 +60,7 @@ static func solve(safe: Rect2) -> Dictionary:
 	geo["sacred"] = Rect2(right - PAUSE_WIDTH - GAP - sacred_width, top, sacred_width, TOP_HEIGHT)
 
 	var pad: Rect2 = _grid(geo, Vector2(right - PAD_CELL.x * 2.0 - GAP, bottom - PAD_CELL.y * 3.0 - GAP * 2.0), PAD_CELL,
-		["pad_idle", "pad_back", "pad_look", "pad_army", "pad_train", "pad_build"])
+		["", "pad_back", "pad_look", "pad_army", "pad_train", "pad_build"])
 	geo["pad"] = pad
 	var squad: Rect2 = _grid(geo, Vector2(left, bottom - SQUAD_CELL.y * 3.0 - GAP * 2.0), SQUAD_CELL,
 		["squad_hurt", "squad_charge", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege"])
@@ -80,11 +80,10 @@ static func solve(safe: Rect2) -> Dictionary:
 	var notice_right: float = (geo["undo"] as Rect2).position.x - GAP
 	geo["notices"] = Rect2(notice_left, second, notice_right - notice_left, NOTICE_HEIGHT)
 
-	# Free ground: between the two pads, under the notices.
-	var offer_left: float = squad.end.x + GAP
+	# Beside the right thumb, over the open bars, between the two pads.
 	var offer_right: float = minf(pad.position.x, right - map_width) - GAP
-	var offer_width: float = minf(OFFER_SIZE.x, offer_right - offer_left)
-	geo["offer"] = Rect2(roundf((offer_left + offer_right - offer_width) * 0.5), (geo["notices"] as Rect2).end.y + GAP, offer_width, OFFER_SIZE.y)
+	var offer_width: float = minf(OFFER_SIZE.x, offer_right - squad.end.x - GAP)
+	geo["offer"] = Rect2(offer_right - offer_width, maxf((geo["notices"] as Rect2).end.y, pad.position.y - OFFER_SIZE.y) + GAP, offer_width, OFFER_SIZE.y)
 
 	var bar_left: float = safe.position.x + BAR_LEFT
 	var bar_right: float = safe.end.x - BAR_RIGHT
@@ -134,8 +133,10 @@ static func bar(geo: Dictionary, counts: Array[int]) -> Dictionary:
 		"line": Rect2(left, top - LINE_GAP - LINE_HEIGHT, width, LINE_HEIGHT)}
 
 
+## Two columns, three rows. A place without a name stays free ground.
 static func _grid(geo: Dictionary, origin: Vector2, cell: Vector2, names: Array[String]) -> Rect2:
 	for index: int in names.size():
 		var place := Vector2(float(index % 2), float(index / 2))
-		geo[names[index]] = Rect2(origin + place * (cell + Vector2(GAP, GAP)), cell)
+		if names[index] != "":
+			geo[names[index]] = Rect2(origin + place * (cell + Vector2(GAP, GAP)), cell)
 	return Rect2(origin, cell * Vector2(2, 3) + Vector2(GAP, GAP * 2.0))

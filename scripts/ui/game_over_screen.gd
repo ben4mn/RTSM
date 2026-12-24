@@ -332,19 +332,19 @@ func _fill_details(stats: Dictionary) -> void:
 	if _online_result:
 		time_label.text = "%s\nYour age: %s" % [times, _age_line(player_age, -1.0, -1.0)]
 	else:
-		time_label.text = "%s\nYou: %s  •  Rival: %s" % [times,
+		time_label.text = "%s\nYou: %s  •  %s: %s" % [times,
 			_age_line(player_age, float(stats.get("player_feudal_seconds", -1.0)), float(stats.get("player_castle_seconds", -1.0))),
-			_age_line(int(stats.get("ai_age", 1)), float(stats.get("ai_feudal_seconds", -1.0)), float(stats.get("ai_castle_seconds", -1.0)))]
+			stats.get("rival", "Rival"), _age_line(int(stats.get("ai_age", 1)), float(stats.get("ai_feudal_seconds", -1.0)), float(stats.get("ai_castle_seconds", -1.0)))]
 	# Opponent economy and statistics remain private during online play.
 	# Display only our authoritative statistics, without fabricated comparisons.
 	_stats_header.get_node("Right").visible = not _online_result
 	_stats_header.get_node("Center").text = "YOUR TOTALS" if _online_result else "MATCH TOTALS"
 	_stats_header.get_node("Center").horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if _online_result else HORIZONTAL_ALIGNMENT_CENTER
 	_set_kingdom(true, int(stats.get("player_civilization", -1)), "YOU")
-	_set_kingdom(false, int(stats.get("opponent_civilization", -1)), str(stats.get("rival", "AI")).to_upper())
+	_set_kingdom(false, int(stats.get("opponent_civilization", -1)), str(stats.get("rival", "Rival")).to_upper())
 	score_bar.set_meta("known", not _online_result and stats.has_all(["score", "ai_score"]))
 	player_score_label.text = "" if _online_result else "You: %d" % stats.get("score", 0)
-	ai_score_label.text = "" if _online_result else "%s: %d" % [stats.get("rival", "AI"), stats.get("ai_score", 0)]
+	ai_score_label.text = "" if _online_result else "%s: %d" % [stats.get("rival", "Rival"), stats.get("ai_score", 0)]
 	for child in stats_container.get_children():
 		child.free()
 	_add_stat_row("Army Produced", "army_trained", stats)

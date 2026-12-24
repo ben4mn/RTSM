@@ -1,7 +1,7 @@
 class_name OfferCard
 extends DeckPanel
 ## The one button of a beaten rival: accept the white flag and win. It has a
-## fixed place in the middle, away from both thumbs. `snapshot.field.offer` says
+## fixed place beside the right thumb. `snapshot.field.offer` says
 ## who gives up, "" while nobody does.
 
 const ACCEPT := &"field:accept"

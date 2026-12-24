@@ -35,13 +35,13 @@ func _run() -> void:
 
 func _test_strip(screen: Vector2) -> void:
 	_deck.refresh(_snapshot({"idle": 2}, {"homes": {"coming": 0, "progress": 0.0, "full": false, "urgent": true}, "dry": {"food": "x"}, "short": {"wood": true}, "falling": {"gold": true}}, _age({"ready": true})))
-	_expect(_card(&"town:food").badge == "!" and not _card(&"town:food").plus and _card(&"town:wood").plus, "%s: the warning takes the place of the plus" % screen)
+	_expect(_card(&"town:food").badge == "!" and _card(&"town:wood").badge == "+2" and _card(&"town:gold").badge == "+2", "%s: the warning takes the place of those who wait" % screen)
 	_expect(_card(&"town:wood").short and not _card(&"town:food").short and _card(&"town:gold").falling, "%s: red and falling stocks" % screen)
 	_expect(_card(&"town:homes").look == DeckCard.Look.GOLD and _card(&"town:homes").plus and _card(&"town:homes").progress < 0.0, "%s: Homes calls for a House" % screen)
 	_expect(_card(&"town:age").look == DeckCard.Look.GOLD and _card(&"town:age").caption == "Age up", "%s: Age up is gold when it can be bought" % screen)
 	_deck.refresh(_snapshot({}, {"homes": {"coming": 15, "progress": 0.4, "full": false, "urgent": false}}, _age({"progress": 0.3, "left": 10})))
 	_expect(_card(&"town:homes").note == "+15" and is_equal_approx(_card(&"town:homes").progress, 0.4) and _card(&"town:homes").look == DeckCard.Look.NORMAL, "%s: a House on its way" % screen)
-	_expect(is_equal_approx(_card(&"town:age").ring, 0.3) and not _card(&"town:wood").plus, "%s: the ring is the progress" % screen)
+	_expect(is_equal_approx(_card(&"town:age").ring, 0.3) and _card(&"town:wood").badge == "", "%s: the ring is the progress" % screen)
 	_deck.refresh(_snapshot({}, {"homes": {"full": true}}, {"last": true}))
 	_expect(_card(&"town:age").caption == "Upgrades" and _card(&"town:age").ring < 0.0 and not _card(&"town:homes").plus, "%s: the last age has no ring, full Homes no plus" % screen)
 	for id: StringName in CHIPS:

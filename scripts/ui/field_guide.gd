@@ -16,7 +16,7 @@ static func entries() -> Array[Array]:
 	var holds: bool = GameManager.hold_shortcuts_enabled
 	return [
 		["check", "Goal", "Destroy every enemy Town Center, or hold the Sacred Site for %s. Do not lose yours." % _clock(SkirmishData.get_sacred_target(mode))],
-		["food", "Villagers", "Tap Food, Wood or Gold at the top to send one villager there. Tap Idle to send those who stand around."],
+		["food", "Villagers", "Tap Food, Wood or Gold at the top to send one villager there%s. Those who stand idle go first. New villagers keep the split you set." % (", hold to send more" if holds else "")],
 		["population", "Homes", "Everyone needs a place to live. A House costs %s and gives %d places, up to %d in all." % [
 			DeckWords.amounts(BuildingData.get_building_cost(BuildingData.BuildingType.HOUSE, 0)), int(house["pop_provided"]), limit]],
 		["army", "Soldiers", "Build a Barracks first. Then tap a soldier in Train%s. Meet at says where new ones gather." % (", or hold him to get more" if holds else "")],

@@ -25,7 +25,6 @@ func run_cases() -> void:
 	expect(line().begins_with("Tap Train, then Villager."), "first sentence: %s" % line())
 	expect(card(&"pad:train").pointed, "Train glows")
 	expect(card(LessonPlate.BUTTON).is_visible_in_tree() and card(LessonPlate.BUTTON).caption == "Skip", "Skip is there")
-	expect(not card(&"town:idle").is_visible_in_tree(), "no Idle button for the Scout alone")
 	_check_plate("first")
 
 	tap(&"pad:train")

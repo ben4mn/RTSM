@@ -1,7 +1,7 @@
 class_name TownOrders
 extends DeckHandler
-## Villagers between jobs, Homes and Idle: `town:*`. `town:age` opens the
-## Upgrades bar by itself.
+## Villagers between jobs, and Homes: `town:*`. `town:age` opens the Upgrades
+## bar by itself.
 
 ## Homes turns gold at this many free places.
 const FEW_PLACES := 3
@@ -25,9 +25,8 @@ var _warned_at: Dictionary[String, int] = {}
 var _dry: Dictionary = {}
 var _pace: Array[Dictionary] = []
 var _paced_at: float = -1.0
-var _last_idle: int = 0
-## Scouts and Traders the player has seen standing there and left alone.
-var _left_alone: Dictionary[int, bool] = {}
+## The hold on a stock began with villagers who stood idle: it ends with them.
+var _sends_idle: bool = false
 
 
 func ready() -> void:
@@ -41,9 +40,6 @@ func handle(id: StringName, args: Dictionary) -> void:
 		&"town:homes":
 			if args["kind"] == &"tap":
 				(orders.handlers[&"build"] as BuildOrders).build_near_home(BuildingData.BuildingType.HOUSE)
-		&"town:idle":
-			if args["kind"] == &"tap":
-				_show_next_idle()
 
 
 ## Turns the stocks in `missing` light red for a second. For every handler
@@ -69,11 +65,9 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	var hint: String = ""
 	var idle: int = snapshot["workers"]["idle"]
 	if idle > 0 and _sent < HINT_MOVES and snapshot["selection"]["count"] == 0 and deck.bar_name == &"":
-		hint = "%s idle. Tap Food to send one." % ("1 villager" if idle == 1 else "%d villagers" % idle)
+		hint = "1 villager idle. Tap Food to send one." if idle == 1 else "%d villagers idle. %s Food to send them." % [idle, _hold_or_tap(idle)]
 	snapshot["town"] = {"short": short, "falling": _falling(), "dry": _dry, "homes": _homes(snapshot), "hint": hint,
 		"idle_centers": economy.count_wasted_town_centers() if economy != null else 0}
-	if idle == 0:
-		snapshot["idle"] = _standing().size()
 
 
 # --- Villagers ---
@@ -83,12 +77,19 @@ func _handle_stock(kind: String, args: Dictionary) -> void:
 		&"tap":
 			_send(kind)
 		&"repeat":
-			_send(kind, args["count"] > 1)
+			if args["count"] == 1:
+				_sends_idle = deck.snapshot["workers"]["idle"] > 0
+			_send(kind, args["count"] > 1, _sends_idle)
+
+
+## One hold sends everybody who waits, one tap sends one.
+static func _hold_or_tap(waiting: int) -> String:
+	return "Hold" if waiting > 1 and GameManager.hold_shortcuts_enabled else "Tap"
 
 
 ## A hold that runs out of villagers is `quiet`: the line keeps saying who went.
-func _send(job: String, quiet: bool = false) -> void:
-	var result: Dictionary = moves.send(job)
+func _send(job: String, quiet: bool = false, only_idle: bool = false) -> void:
+	var result: Dictionary = moves.send(job, only_idle)
 	if result.has("worker"):
 		_sent += 1
 		# Undo names it. Online there is none for villagers.
@@ -145,50 +146,6 @@ func _places_in(building: BuildingBase) -> int:
 	return int(BuildingData.get_building_stats(building.building_type).get("pop_provided", 0))
 
 
-# --- Idle ---
-
-## The next idle villager; without one, a Trader or Scout that stands still.
-func _show_next_idle() -> void:
-	var idle: Array[UnitBase] = []
-	for entry: Variant in main._player_units[0]:
-		if is_instance_valid(entry) and entry is Villager and WorkerMoves.STRATEGY._worker_source(entry) == "idle":
-			idle.append(entry)
-	if idle.is_empty():
-		idle = _standing()
-	if idle.is_empty():
-		return
-	var next: UnitBase = idle[0]
-	for index: int in idle.size():
-		if idle[index].get_instance_id() == _last_idle:
-			next = idle[(index + 1) % idle.size()]
-	_last_idle = next.get_instance_id()
-	if not next is Villager:
-		_left_alone[_last_idle] = true
-	main.game_map.selection_mgr.select_single(next)
-	var look: LookRules = (orders.handlers[&"pad"] as PadOrders).look
-	if not look.is_seen(next.global_position):
-		look.show(next.global_position)
-	deck.say("Villager picked. Tap food, a tree or gold." if next is Villager
-		else "%s picked. Tap where to go." % DeckWords.unit(next.unit_type))
-
-
-func _standing() -> Array[UnitBase]:
-	var found: Array[UnitBase] = []
-	for entry: Variant in main._player_units[0]:
-		if not is_instance_valid(entry) or entry is Villager:
-			continue
-		var still: bool = false
-		if entry is Trader:
-			still = entry.current_state == UnitBase.State.IDLE and entry.needs_trade_attention()
-		elif entry.unit_type == UnitData.UnitType.SCOUT:
-			still = entry.current_state == UnitBase.State.IDLE
-		if not still:
-			_left_alone.erase(entry.get_instance_id())
-		elif not _left_alone.has(entry.get_instance_id()):
-			found.append(entry)
-	return found
-
-
 # --- Running dry ---
 
 func _note_pace() -> void:
@@ -226,7 +183,7 @@ func _find_dry() -> void:
 		"Train worker":
 			dry["food"] = "No villagers left. Tap Train, then Villager."
 	if dry.is_empty() and status.get("no_food", false):
-		dry["food"] = "Nobody gathers food. Tap Food to send one."
+		dry["food"] = "Nobody gathers food. Tap Food to send one." if _hold_or_tap(deck.snapshot["workers"]["idle"]) == "Tap" else "Nobody gathers food. Hold Food to send them."
 	elif dry.is_empty() and status.get("food_low", false):
 		dry["food"] = "%s nearly gone. Tap Build, then Farm." % _food_worked()
 	var hints: EconomyHints = EconomyHints.of(main)
@@ -236,7 +193,7 @@ func _find_dry() -> void:
 			if facts.get("running_out", false):
 				var next: Variant = facts.get("next")
 				dry[kind] = "%s is nearly gone here. %s" % [kind.capitalize(), "Send a Scout to find more." if not is_instance_valid(next)
-					else ("Tap Build, then Camp." if hints.needs_camp_near(next.global_position) else "Tap %s to send them on." % kind.capitalize())]
+					else ("Tap Build, then Camp." if hints.needs_camp_near(next.global_position) else "%s %s to send them on." % [_hold_or_tap((facts["stranded"] as Array).size()), kind.capitalize()])]
 	for kind: String in dry:
 		if not _dry.has(kind) and Time.get_ticks_msec() - _warned_at.get(kind, -WARN_AGAIN_MSEC) >= WARN_AGAIN_MSEC:
 			_warned_at[kind] = Time.get_ticks_msec()

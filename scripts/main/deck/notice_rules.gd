@@ -15,8 +15,10 @@ const AGE := 5
 const OTHER := 6
 
 const QUIET_MSEC := 20000
-## How long one piece of news is on the screen.
+## How long one piece of news is on the screen. The horn sounds about ten
+## seconds before the army can be seen.
 const SHOW_MSEC := 5000
+const WARNING_MSEC := 8000
 ## How long it may wait for room. A new age, research and the end of another
 ## fight also wait for the end of the one you watch, however long it is.
 const WAIT_MSEC: Dictionary[int, int] = {WARNING: 8000, SACRED: 12000, FIGHT: 12000, AGE: 20000, OTHER: 10000}
@@ -143,7 +145,7 @@ func advance(msec: int, fighting: bool, room: int) -> Array[Dictionary]:
 			if entry["rank"] in [FIGHT, AGE]:
 				entry["came"] += msec
 	_news = _news.filter(func(entry: Dictionary) -> bool:
-		if entry["shown"] >= SHOW_MSEC:
+		if entry["shown"] >= (WARNING_MSEC if entry["rank"] == WARNING else SHOW_MSEC):
 			return false
 		return entry in _on_screen or _now - int(entry["came"]) <= WAIT_MSEC[entry["rank"]])
 	var ready: Array[Dictionary] = _news.filter(func(entry: Dictionary) -> bool: return not fighting or entry["rank"] <= SACRED)

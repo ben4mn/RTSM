@@ -38,7 +38,7 @@ const SHRINE_TILES := 3.5
 ## Between two lessons, and between two looks for the next one.
 const LESSON_PAUSE := 20.0
 const LESSON_LOOK := 1.0
-const POPS: Array[StringName] = [&"army:all", &"town:idle", &"field:sacred", &"train:meet"]
+const POPS: Array[StringName] = [&"army:all", &"field:sacred", &"train:meet"]
 
 var beacon := MapBeacon.new()
 
@@ -93,9 +93,6 @@ func tick() -> void:
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
 	snapshot["start"] = {"text": _text, "button": "Skip" if is_guiding() else "OK", "quiet": is_guiding() and _target != &""}
-	# The Scout that stands at the start is no reason for one more button.
-	if is_guiding() and main._guided_stage != Stage.PULL_BACK and main._guided_stage != Stage.HOW_TO_WIN and snapshot["workers"]["idle"] == 0:
-		snapshot["idle"] = 0
 
 
 # --- The steps ---

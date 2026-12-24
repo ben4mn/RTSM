@@ -1,7 +1,7 @@
 extends "res://tools/deck_fixture.gd"
-## What villagers and Traders do, and what the deck says about it: numbers on
-## the stocks, a load that is delivered once, Back to work, a tap on the Town
-## Center, the Farm somebody starts when the berries are gone, and Idle.
+## What villagers do, and what the deck says about it: numbers on the stocks, a
+## load that is delivered once, Back to work, a tap on the Town Center, and the
+## Farm somebody starts when the berries are gone.
 
 const FARM := BuildingData.BuildingType.FARM
 
@@ -18,7 +18,6 @@ func run_cases() -> void:
 	await _wrong_order()
 	await _back_to_work()
 	await _idle_town()
-	await _traders()
 	await _home_farm()
 
 
@@ -150,34 +149,6 @@ func _idle_town() -> void:
 	queue.enqueue_unit(UnitData.UnitType.VILLAGER)
 	expect(await step_until(func() -> bool: return _economy.count_wasted_town_centers() == 0, 4.0), "it trains and counts as idle")
 	queue.cancel_all()
-
-
-## With no idle villager Idle finds my Trader who stands still, and no other.
-func _traders() -> void:
-	for worker: Villager in own_villagers():
-		worker.command_gather(map.get_nearest_reachable_resource_node("wood", worker.global_position, 0, {}, worker))
-	for unit: UnitBase in main._player_units[0]:
-		if unit.unit_type == UnitData.UnitType.SCOUT:
-			unit.command_move(map.tile_to_world(tc_tile() + Vector2i(20, 0)))
-	var post: BuildingBase = main._spawn_building(BuildingData.BuildingType.TRADE_POST, 0, map.map_generator.get_expansion_pocket_centers()[0])
-	post.complete_instantly()
-	var active := place(UnitData.UnitType.TRADER, 0, post.global_position + Vector2(80, 0)) as Trader
-	expect(active.command_trade(post), "no way to trade")
-	var still := place(UnitData.UnitType.TRADER, 0, post.global_position + Vector2(-80, 0)) as Trader
-	still.command_stop()
-	var foreign := place(UnitData.UnitType.TRADER, 1, post.global_position + Vector2(40, 80)) as Trader
-	foreign.command_stop()
-	for unit: Trader in [active, still, foreign]:
-		unit.set_process(false)
-	var bank: Dictionary = ResourceManager.get_all_resources(0).duplicate()
-	expect(snap()["workers"]["idle"] == 0 and snap()["idle"] == 1, "%s stand still, not one Trader" % snap()["idle"])
-	tap(&"town:idle")
-	expect(map.selection_mgr.selected == [still], "Idle does not find the Trader who stands still")
-	expect(get_viewport().get_visible_rect().has_point(screen_of(still.global_position)), "he is not in view")
-	expect(still._manual_pause and active.trade_route_active and ResourceManager.get_all_resources(0) == bank, "looking at him gave an order")
-	kill(still)
-	expect(snap()["idle"] == 0, "a dead Trader still waits")
-	remove([active, foreign])
 
 
 ## Who finds no more food starts a Farm, always at home, never into danger.

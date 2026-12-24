@@ -85,7 +85,7 @@ var falling: bool = false: set = _set_falling
 var dot: bool = false: set = _set_dot
 ## It came with the last age: a soft mint glow, on a PAD a small mint dot.
 var fresh: bool = false: set = _set_fresh
-## A small plus: this adds a building, or one more villager.
+## A small plus: this adds a building.
 var plus: bool = false: set = _set_plus
 ## On a CARD: an arrow to this picture, for a building that is needed first.
 var leads_to: Texture2D: set = _set_leads_to
@@ -581,7 +581,9 @@ func _draw() -> void:
 	if layout != Layout.PAD and not badge.is_empty():
 		var width: float = maxf(16.0, _text_width(badge, TEXT_MIN) + 8.0)
 		var pill := StyleBoxFlat.new()
-		pill.bg_color = KingdomTheme.INK if light else KingdomTheme.PARCHMENT
+		# "+3": so many wait for you, in the gold of "do this now".
+		var calls: bool = badge.begins_with("+") and not hushed
+		pill.bg_color = KingdomTheme.INK if light else (KingdomTheme.GOLD if calls else KingdomTheme.PARCHMENT)
 		pill.border_color = KingdomTheme.INK
 		pill.set_border_width_all(1)
 		pill.set_corner_radius_all(8)

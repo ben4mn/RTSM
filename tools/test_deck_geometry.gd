@@ -4,7 +4,7 @@ extends SceneTree
 
 const SIZES: Array[Vector2] = [Vector2(633, 357), Vector2(728, 409), Vector2(740, 508), Vector2(750, 369), Vector2(844, 390), Vector2(844, 594)]
 const TARGETS: Array[String] = ["food", "wood", "gold", "homes", "age", "sacred", "pause", "minimap", "undo", "notices",
-	"pad_idle", "pad_back", "pad_look", "pad_army", "pad_train", "pad_build",
+	"pad_back", "pad_look", "pad_army", "pad_train", "pad_build",
 	"squad_hurt", "squad_charge", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege", "offer"]
 ## Cards in the rows of each bar: Train and a building, Build, Upgrades.
 const BARS: Array[Array] = [[7], [6, 6], [7, 7]]
@@ -57,11 +57,17 @@ func _check(safe: Rect2) -> void:
 			_expect((bar["area"] as Rect2).encloses(slots[index]), "%s: a card sticks out of the bar" % safe)
 			_inside(safe, "card %d" % index, slots[index])
 		# While a bar is open: both pads and Undo stay, the bar covers nothing.
-		for name: String in ["pad_idle", "pad_look", "pad_train", "pad_back", "pad_army", "pad_build", "squad_infantry", "squad_siege",
+		for name: String in ["pad_look", "pad_train", "pad_back", "pad_army", "pad_build", "squad_infantry", "squad_siege",
 				"squad_archer", "squad_cavalry", "squad_hurt", "squad_charge", "undo", "minimap", "strip"]:
 			places[name] = geo[name]
 		_apart(safe, places.keys(), places)
 		_expect(not (bar["area"] as Rect2).intersects(geo["pad"]), "%s: the bar covers the pad" % safe)
+	# On an opened phone the white flag lies where the thumb is, and no bar hides it.
+	if safe.size.y >= 500.0:
+		var offer: Rect2 = geo["offer"]
+		var highest: Dictionary = DeckGeometry.bar(geo, [6, 6] as Array[int])
+		_expect((geo["pad"] as Rect2).position.y - offer.position.y <= 60.0 and offer.end.x >= (geo["pad"] as Rect2).position.x - 40.0, "%s: Accept is out of the thumb's reach: %s" % [safe, offer])
+		_expect(not offer.intersects((highest["area"] as Rect2).merge(highest["line"])), "%s: an open bar hides Accept" % safe)
 
 
 func _inside(safe: Rect2, name: String, rect: Rect2) -> void:

@@ -8,7 +8,8 @@ extends DeckPanel
 const MAX_WIDTH := 260.0
 ## The left place, when both are taken.
 const FIRST_WIDTH := 178.0
-const SHORT_WIDTH := 96.0
+## Two that are narrower than this say too little: then there is one.
+const SHORT_WIDTH := 150.0
 const TEXT_SIZE := 19
 const ICON_ROOM := 33.0
 const PADDING := 10.0

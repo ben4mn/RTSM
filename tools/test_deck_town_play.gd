@@ -1,6 +1,6 @@
 extends "res://tools/deck_fixture.gd"
 ## Running the town in a real match with real touches: villagers between jobs,
-## a House, the second age, an upgrade, Idle, and what each Undo gives back.
+## a House, the second age, an upgrade, those who stand idle, and what each Undo gives back.
 
 class Memory extends Node2D:
 	var tile: Vector2i
@@ -32,7 +32,7 @@ func run_cases() -> void:
 	await _test_shelter()
 	await _test_homes()
 	await _test_age_and_upgrades()
-	await _test_idle()
+	await _test_waiting()
 	_test_dry()
 	_test_offline()
 
@@ -349,36 +349,33 @@ func reach(id: StringName) -> void:
 		await wait(0.25)
 
 
-func _test_idle() -> void:
-	for worker: Villager in _workers():
-		worker.command_stop()
-	main.deck_orders.refresh()
-	var seen: Dictionary = {}
-	for turn: int in _workers().size():
-		tap(&"town:idle")
-		expect(map.selection_mgr.selected.size() == 1, "one at a time")
-		seen[map.selection_mgr.selected[0]] = true
-	expect(seen.size() == _workers().size(), "each tap shows the next, saw %d" % seen.size())
+## Three stand idle and one holds a stock: those three go and nobody who works.
+func _test_waiting() -> void:
 	map.selection_mgr.deselect_all()
 	var berries: Node2D = map.get_nearest_reachable_resource_node("food", _workers()[0].global_position, 0, {}, _workers()[0])
 	for worker: Villager in _workers():
 		worker.command_gather(berries)
-	var scouts: Array = main._player_units[0].filter(func(unit: UnitBase) -> bool: return unit.unit_type == UnitData.UnitType.SCOUT)
+	while _workers().size() < 6:
+		var more: Villager = main._spawn_unit(UnitData.UnitType.VILLAGER, 0, _workers()[0].global_position + Vector2(20, 10))
+		more.command_gather(berries)
+	for index: int in 3:
+		_workers()[index].command_stop()
 	main.deck_orders.refresh()
-	expect(not scouts.is_empty() and card(&"town:idle").visible, "then a Scout that stands still")
-	tap(&"town:idle")
-	expect(map.selection_mgr.selected == [scouts[0]], "the Scout is picked")
-	expect(deck.line_shown().begins_with("Scout picked"), "the line says %s" % deck.line_shown())
-	tap_at(open_ground())
-	await frames(2)
-	expect(scouts[0].current_state == UnitBase.State.MOVING and not "picked" in deck.line_shown(), "he has his order and the line still says %s" % deck.line_shown())
-	scouts[0].command_stop()
-	map.selection_mgr.select_many([scouts[0]] as Array[Node2D])
-	await wait(4.0)
-	expect(not "picked" in deck.line_shown(), "after 4 s the line still says %s" % deck.line_shown())
-	map.selection_mgr.deselect_all()
+	for stock: StringName in [&"town:food", &"town:wood", &"town:gold"]:
+		expect(card(stock).badge == "+3", "three wait and %s says '%s'" % [stock, card(stock).badge])
+	var before: Dictionary = _jobs()
+	touch(0, center(&"town:wood"), true)
+	await wait(2.2)
+	touch(0, center(&"town:wood"), false)
+	expect(_jobs()["wood"] == before["wood"] + 3 and _jobs()["food"] == before["food"], "a hold sends those who wait and stops: %s to %s" % [before, _jobs()])
 	main.deck_orders.refresh()
-	expect(not card(&"town:idle").visible, "a Scout left standing on purpose is not named again")
+	expect(card(&"town:wood").badge == "", "nobody waits and it says '%s'" % card(&"town:wood").badge)
+	# Nobody waits: the next hold takes from the largest job.
+	touch(0, center(&"town:gold"), true)
+	await wait(0.9)
+	touch(0, center(&"town:gold"), false)
+	expect(_jobs()["gold"] >= before["gold"] + 2, "with nobody idle a hold moves nobody: %s" % _jobs())
+	deck.undo.clear()
 
 
 func _test_dry() -> void:
@@ -403,12 +400,14 @@ func _test_dry() -> void:
 
 ## Online the server moves the villager; nothing may change here.
 func _test_offline() -> void:
+	_workers()[0].command_stop()
 	NetworkSession.online = true
 	var before: Dictionary = _jobs()
 	var result: Dictionary = _town.moves.send("wood")
 	# The server cannot take the order back: no pill that does nothing.
 	deck.undo.clear()
-	_town.moves._remember("wood", "idle", [])
+	for turn: int in 2:
+		_town.moves._remember("wood", "idle", [])
 	expect(deck.undo.size() == 0, "online there is no Undo for an idle one")
 	_town.moves._remember("wood", "food", [])
 	expect(deck.undo.size() == 0 and _town.moves.summary("wood", "food") == "Wood: 2 idle, 1 from Food", "nor for one with a job, but the line adds them up: %s" % _town.moves.summary("wood", "food"))

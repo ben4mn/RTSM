@@ -1,15 +1,14 @@
 class_name MainPad
 extends DeckPanel
-## The right thumb: Idle and X, See town or army and Army, Train and Build.
+## The right thumb: X, See town or army and Army, Train and Build.
 
 const PLACES: Dictionary[StringName, String] = {
-	&"town:idle": "pad_idle", &"pad:back": "pad_back", &"pad:look": "pad_look",
-	&"army:all": "pad_army", &"pad:train": "pad_train", &"pad:build": "pad_build",
+	&"pad:back": "pad_back", &"pad:look": "pad_look", &"army:all": "pad_army",
+	&"pad:train": "pad_train", &"pad:build": "pad_build",
 }
 
 
 func build() -> void:
-	_add(&"town:idle", "Idle", "idle", "Next idle villager")
 	_add(&"pad:back", "Unpick", "close", "Let go of what is picked").deaf_again_msec = ControlDeck.BACK_GUARD_MSEC
 	_add(&"pad:look", "See town", "view", "Show your town")
 	var army: DeckCard = _add(&"army:all", "Army", "army", "Pick your fighters in view, hold for all")
@@ -30,9 +29,6 @@ func layout(geo: Dictionary) -> void:
 func refresh(snapshot: Dictionary) -> void:
 	var picked: Dictionary = snapshot.get("selection", {})
 	var soldiers: int = picked.get("fighters", 0)
-	var idle: int = snapshot.get("idle", 0)
-	cards[&"town:idle"].visible = idle > 0 and soldiers == 0
-	cards[&"town:idle"].badge = str(idle)
 	cards[&"pad:train"].dot = int((snapshot.get("town", {}) as Dictionary).get("idle_centers", 0)) > 0
 	for bar: String in ["train", "build"]:
 		cards[StringName("pad:" + bar)].fresh = (snapshot.get(bar, {}) as Dictionary).get("news", false)
