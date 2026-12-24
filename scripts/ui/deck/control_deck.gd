@@ -11,6 +11,8 @@ const OPEN_GUARD_MSEC := 200
 ## How long X is deaf once it has turned into "Unpick".
 const BACK_GUARD_MSEC := 400
 const UNDO_GUARD_MSEC := 400
+## In a fight Undo shows its words this long, then only its arrow.
+const UNDO_WORDS_SECONDS := 3.0
 const SAY_SECONDS := 3.0
 const LINE_TEXT := 16
 const LINE_TEXT_MIN := 11
@@ -44,6 +46,7 @@ var _highlighted: StringName = &""
 var _quiet: bool = false
 var _undo_card: DeckCard
 var _undo_shown: Dictionary = {}
+var _undo_words_left: float = 0.0
 var _hold: BarHold
 ## When something other than its button opened the bar.
 var _opened_at: int = -OPENED_MSEC
@@ -106,6 +109,9 @@ func _process(delta: float) -> void:
 		return
 	var seconds: float = delta / maxf(0.01, Engine.time_scale)
 	undo.tick(seconds)
+	_undo_words_left -= seconds
+	if _undo_words_left <= 0.0 and not _undo_card.is_small and not _undo_card.is_held() and undo.size() > 0 and snapshot.get("fighting", false):
+		_place_undo(true)
 	_hold.rest(seconds)
 	if _said_left > 0.0:
 		_said_left -= seconds
@@ -285,8 +291,7 @@ func apply_layout(safe: Rect2, whole: Rect2 = Rect2()) -> void:
 	geometry = DeckGeometry.solve(safe, whole)
 	for each: DeckPanel in _all():
 		each.layout(geometry)
-	(_panels[&"undo"] as DeckPanel).place(geometry["undo"])
-	_undo_card.place(geometry["undo"])
+	_place_undo(_undo_card.is_small)
 	_left.clear()
 	_show_line()
 
@@ -341,6 +346,11 @@ func held_ids() -> Array[StringName]:
 			if each.cards[id].is_held():
 				held.append(id)
 	return held
+
+
+## The map takes no touch for a moment: the view has jumped.
+func deafen_map(msec: int) -> void:
+	_left.keep_all(msec)
 
 
 func cancel_presses() -> void:
@@ -502,6 +512,15 @@ static func _width_of(text: String, text_size: int) -> float:
 	return DeckCard.FACE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, text_size).x
 
 
+func _place_undo(small: bool) -> void:
+	if geometry.is_empty():
+		return
+	var spot: Rect2 = geometry["undo_small" if small else "undo"]
+	_undo_card.is_small = small
+	(_panels[&"undo"] as DeckPanel).place(spot)
+	_undo_card.place(spot)
+
+
 func _show_undo() -> void:
 	var newest: Dictionary = undo.newest()
 	# The pill now stands for another action: a finger that is on it, or already
@@ -509,6 +528,9 @@ func _show_undo() -> void:
 	if not is_same(newest, _undo_shown) and (newest.get("key", &"") == &"" or newest["key"] != _undo_shown.get("key", &"")):
 		_undo_card.cancel_press()
 		_undo_card.ignore_presses(UNDO_GUARD_MSEC)
+	if not is_same(newest, _undo_shown):
+		_undo_words_left = UNDO_WORDS_SECONDS
+		_place_undo(false)
 	_undo_shown = newest
 	_panels[&"undo"].visible = undo.size() > 0
 	_undo_card.note = undo.newest_label()

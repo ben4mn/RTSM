@@ -92,6 +92,8 @@ const OWN_HIT_PX := 14.0
 const PICKED_HIT_PX := 6.0
 ## A Scout is picked by his body, not by the ground around him.
 const SCOUT_HIT_PX := 12.0
+const SECOND_TAP_MSEC := 450
+const SECOND_TAP_PX := 28.0
 ## A stroke that begins this near to one of the picked began on them.
 const ON_THEM_PX := 36.0
 ## Selection targets stay the same size after selecting another unit. Explicit
@@ -165,6 +167,11 @@ var fall_back: Callable = Callable()
 var kind_around: Callable = Callable()
 ## Called before a tap is read: a button that is still down may pick first.
 var before_tap: Callable = Callable()
+## The man the last tap picked, where and when. A second tap there takes his kind
+## around him, whoever stands nearer to the finger by then.
+var _tapped_man: WeakRef = null
+var _tapped_spot := Vector2.INF
+var _tapped_msec: int = 0
 ## Set while a lit card waits for a place: the next tap on the map goes there
 ## (Callable(screen_point)) and selects or orders nothing.
 var deck_tap: Callable = Callable()
@@ -731,6 +738,9 @@ func _handle_tap(screen_pos: Vector2, is_touch_input: bool, pressed_unit: Node2D
 	_prune_stale_selection()
 	if is_touch_input and before_tap.is_valid():
 		before_tap.call()
+	if is_touch_input and _takes_kind(screen_pos):
+		get_viewport().set_input_as_handled()
+		return
 	var world_pos := _screen_to_world(screen_pos)
 	# A one-shot command from the keyboard owns the next tap, whatever lies
 	# under it.
@@ -745,6 +755,16 @@ func _handle_tap(screen_pos: Vector2, is_touch_input: bool, pressed_unit: Node2D
 		_carry_out(TapRules.order(picked, found["under"], seen.is_empty() and _leads_away(picked, place)), found["node"], screen_pos, seen)
 	if is_touch_input:
 		get_viewport().set_input_as_handled()
+
+
+func _takes_kind(screen_pos: Vector2) -> bool:
+	var man: UnitBase = _tapped_man.get_ref() as UnitBase if _tapped_man != null else null
+	_tapped_man = null
+	if man == null or selected.size() != 1 or selected[0] != man or not kind_around.is_valid() \
+			or Time.get_ticks_msec() - _tapped_msec > SECOND_TAP_MSEC or screen_pos.distance_to(_tapped_spot) > SECOND_TAP_PX:
+		return false
+	select_many(kind_around.call(man))
+	return true
 
 
 func _leads_away(picked: TapRules.Picked, place: Vector2) -> bool:
@@ -872,6 +892,9 @@ func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2, seen: 
 		TapRules.Order.PICK:
 			if selected.size() != 1 or selected[0] != node:
 				select_single(node)
+				_tapped_man = weakref(node)
+				_tapped_spot = screen_pos
+				_tapped_msec = Time.get_ticks_msec()
 			elif kind_around.is_valid() and node is UnitBase:
 				select_many(kind_around.call(node))
 			return

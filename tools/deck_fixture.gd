@@ -222,6 +222,8 @@ func look_at_place(world: Vector2) -> void:
 	map._clamp_camera()
 	map.camera.reset_smoothing()
 	map.camera.force_update_scroll()
+	# A jump of the view a moment ago would keep the map deaf.
+	deck._left.clear()
 	main.deck_orders.refresh()
 	await frames(2)
 

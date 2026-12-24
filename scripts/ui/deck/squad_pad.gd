@@ -37,9 +37,9 @@ func build() -> void:
 	add_card(&"army:hurt", {"caption": "Save hurt", "layout": DeckCard.Layout.PAD, "icon": CommandIcons.get_icon("hurt"), "badge_warn": true,
 		"accessibility_name": "Send hurt soldiers home to heal", "tooltip_text": "Hurt soldiers run home and heal"})
 	for id: StringName in TYPES:
-		add_card(id, {"caption": TYPES[id][2], "layout": DeckCard.Layout.PAD, "on_down": true, "draggable": true,
+		add_card(id, {"caption": TYPES[id][2], "layout": DeckCard.Layout.PAD, "on_down": true, "draggable": true, "hold": DeckCard.Hold.ONCE,
 			"visible": false,
-			"accessibility_name": "Pick " + TYPES[id][2], "tooltip_text": "Pick them. Drag them to a place. Pull down: they fall back"}).pull = PullRules.new()
+			"accessibility_name": "Pick " + TYPES[id][2], "tooltip_text": "Pick them, hold for all of them. Drag them to a place. Pull down: they fall back"}).pull = PullRules.new()
 		cards[id].draw_extra = draw_eye.bind(false)
 	hide()
 
@@ -121,11 +121,6 @@ func _refresh_type(card: DeckCard, numbers: Dictionary, sees: bool) -> void:
 	card.badge = share(numbers["picked"] if sees else numbers["would"], numbers["have"])
 	card.look = DeckCard.Look.GREY if numbers["have"] == 0 else (DeckCard.Look.PICKED if numbers["picked"] > 0 else DeckCard.Look.UNPICKED)
 	set_eye(card, sees)
-	# With the eye it leads to them when the finger lifts: a drag from it sends
-	# them and must not move the view first. Never in the middle of a press, or
-	# its own lifting would count as the second tap.
-	if not card.is_held():
-		card.on_down = not sees
 
 
 func _show_pad(up: bool) -> void:

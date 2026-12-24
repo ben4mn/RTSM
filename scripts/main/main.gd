@@ -888,9 +888,7 @@ func _find_army() -> void:
 			center += (entry as UnitBase).global_position
 			count += 1
 	if count > 0:
-		game_map.note_camera_interaction()
-		game_map.camera.position = center / float(count)
-		game_map._clamp_camera()
+		_on_minimap_clicked(center / float(count))
 	else:
 		hud.show_notification("No fighters yet. Recruit Warriors from a Barracks.", KingdomTheme.AMBER)
 
@@ -1102,8 +1100,7 @@ func _on_idle_villager_pressed() -> void:
 	game_map.selection_mgr.deselect_all()
 	game_map.selection_mgr._add_to_selection(target)
 	_idle_find_last = weakref(target)
-	game_map.note_camera_interaction()
-	game_map.camera.position = target.global_position
+	_on_minimap_clicked(target.global_position)
 
 
 # =========================================================================

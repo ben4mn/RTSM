@@ -18,7 +18,7 @@ const BAND := 4.0
 const CORNER := 14.0
 const NO_FINGER := -1
 ## A tap this near to a town, a shrine, the Sacred Site, an attack or a fight means it.
-const MARK_REACH := 14.0
+const MARK_REACH := 16.0
 ## A finger that moves less still taps.
 const DRAG_START := 6.0
 const MINE := Color("7be0ff")
