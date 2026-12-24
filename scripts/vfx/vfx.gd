@@ -212,6 +212,7 @@ static func resource_float(tree: SceneTree, pos: Vector2, text: String, color: C
 	if mark != "":
 		var small := lbl.duplicate() as Label
 		small.text = mark
+		small.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		small.add_theme_font_size_override("font_size", roundi(size * 0.65))
 		lbl.add_child(small)
 		small.position = Vector2(lbl.get_minimum_size().x + 3.0, size * 0.35)
