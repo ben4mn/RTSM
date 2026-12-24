@@ -164,9 +164,7 @@ func _home_farm() -> void:
 		animal.remaining = 0
 	ResourceManager._player_resources[0]["food"] = 0
 	var wood: int = ResourceManager.get_resource(0, "wood")
-	var job: Dictionary = {"resource": "food", "position": worker.global_position}
-	_economy._jobs[worker.get_instance_id()] = job
-	_economy._maybe_found_farm(worker, job)
+	_economy._maybe_found_farm(worker)
 	var farm: BuildingBase = main._player_buildings[0].back()
 	expect(farm.building_type == FARM and worker.build_target == farm and worker.has_active_build_order(), "he starts no Farm")
 	expect(map.world_to_tile(farm.global_position).distance_to(tc_tile()) <= 9.0, "the Farm lies at %s, home at %s" % [map.world_to_tile(farm.global_position), tc_tile()])

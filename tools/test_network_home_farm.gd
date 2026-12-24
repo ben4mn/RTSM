@@ -70,6 +70,6 @@ func _check_guest_farm() -> void:
 	var waiting := spawn_at(UnitData.UnitType.VILLAGER, 1, free_tile(pocket + Vector2i(-2, 1))) as Villager
 	waiting.command_stop()
 	town.bell_active = true
-	economy._maybe_found_farm(waiting, {"resource": "food"})
+	economy._maybe_found_farm(waiting)
 	expect(waiting.build_target == null and ResourceManager.get_resource(1, "wood") == guest_wood - cost, "guest bell blocks a second automatic Farm without spending")
 	town.bell_active = false

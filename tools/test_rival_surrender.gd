@@ -236,7 +236,10 @@ func _check_site_march() -> void:
 	wait_out(1.5)
 	expect(stand.phase == stand.Phase.FIGHTING, "but two men do not go on without it")
 	wait_out(20.0)
-	expect(stand.phase == stand.Phase.FLAG and charges.size() == 1, "beaten after the march, the flag is next")
+	expect(stand.phase == stand.Phase.FIGHTING, "beaten after the march, but nobody is at the site or in their town")
+	site.owning_player = 0
+	wait_out(1.5)
+	expect(stand.phase == stand.Phase.FLAG and charges.size() == 1, "once the player's clock runs the flag is next")
 	# Beaten outright: to the site as well, but not while its own town is attacked.
 	for in_town: bool in [false, true]:
 		reset()
