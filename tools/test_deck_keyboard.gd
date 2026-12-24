@@ -76,8 +76,6 @@ func _test_picking() -> void:
 func _test_orders() -> void:
 	key(KEY_M)
 	var fighters: Array = picked().duplicate()
-	key(KEY_G)
-	expect(fighters.all(func(unit: UnitBase) -> bool: return unit.stance == UnitBase.Stance.STAND_GROUND), "G changes the stance")
 	key(KEY_R)
 	await look_at_place(fighters[0].global_position)
 	await click(MOUSE_BUTTON_LEFT, open_ground())
@@ -168,13 +166,13 @@ func _test_mouse() -> void:
 	key(KEY_ESCAPE)
 
 
-## Stances, patrols and groups come back; a Repeat switch of an old save is
+## Patrols and groups come back, nobody goes on standing his ground, and a Repeat switch of an old save is
 ## read and does nothing.
 func _test_old_save() -> void:
 	key(KEY_M)
 	key(KEY_2, true)
 	var fighter: UnitBase = picked()[0]
-	expect(fighter.stance == UnitBase.Stance.STAND_GROUND, "the stance was lost before the save")
+	fighter.stance = UnitBase.Stance.STAND_GROUND
 	fighter.command_patrol(fighter.global_position + Vector2(200, 0))
 	expect(fighter._patrol_active, "no patrol to save")
 	give(500)
@@ -192,7 +190,7 @@ func _test_old_save() -> void:
 	expect(await boot(), "the old save does not start")
 	key(KEY_2)
 	expect(picked().size() == 3, "the group came back with %d" % picked().size())
-	expect(picked().all(func(unit: UnitBase) -> bool: return unit.stance == UnitBase.Stance.STAND_GROUND), "the stance did not come back")
+	expect(picked().all(func(unit: UnitBase) -> bool: return unit.stance == UnitBase.Stance.AGGRESSIVE), "somebody still stands his ground and nobody can tell him not to")
 	expect(picked().any(func(unit: UnitBase) -> bool: return unit._patrol_active), "the patrol did not come back")
 	var queue: ProductionQueue = tc.get_production_queue()
 	await step(3.0)

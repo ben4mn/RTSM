@@ -4,6 +4,8 @@ extends DeckBar
 ## one card for each building that is still missing for more of them.
 ## Orders go to `upgrades:*`. Two rows; when they do not fit, they slide
 ## sideways and a cut card shows that there is more.
+## While the bar is open no card moves: one that is done says so in its place,
+## and new ones come at the end. The order settles when it opens again.
 
 const ROWS := 2
 ## The next age takes this many places of both rows.
@@ -27,6 +29,8 @@ var _sheet: Control
 var _shown: Array[StringName] = []
 var _places: Dictionary = {}
 var _with_age: bool = true
+## The width of a card as long as the bar is open; 0 while it is closed.
+var _width: float = 0.0
 var _slide: float = 0.0
 var _slide_limit: float = 0.0
 var _finger_x: float = 0.0
@@ -65,12 +69,20 @@ func layout(geo: Dictionary) -> void:
 	_places = DeckGeometry.bar(geo, counts)
 	place(_places["area"])
 	line_rect = _places["line"]
+	_width = 0.0
 	_arrange()
 
 
 func refresh(snapshot: Dictionary) -> void:
+	var fresh_start: bool = not is_visible_in_tree()
+	if fresh_start:
+		_shown.clear()
+		_width = 0.0
+		_slide = 0.0
 	var upgrades: Dictionary = snapshot.get("upgrades", {})
 	var age: Dictionary = upgrades.get("age", {})
+	if fresh_start or _shown.is_empty():
+		_with_age = not age.get("last", false)
 	_refresh_age(age)
 	var shown: Array[StringName] = []
 	for row: Dictionary in upgrades.get("rows", []):
@@ -78,6 +90,8 @@ func refresh(snapshot: Dictionary) -> void:
 		shown.append(id)
 		var card: DeckCard = cards[id]
 		card.caption = row["who"]
+		card.look = DeckCard.Look.NORMAL
+		card.star = row["id"] == upgrades.get("star", "")
 		card.note = row["effect"]
 		var running: bool = row["progress"] >= 0.0
 		card.cost = {} if running else row["cost"]
@@ -92,14 +106,41 @@ func refresh(snapshot: Dictionary) -> void:
 		card.apply(BuildBar.needed_state(site["type"], site["cost"], site["missing"], site["progress"]))
 		card.need = "1 upgrade" if site["count"] == 1 else "%d upgrades" % site["count"]
 		card.accessibility_name = "%s, %s" % [card.caption, card.need]
-	if shown != _shown or _with_age == age.get("last", false):
-		# A thumb on its way down must not buy the card that has just moved in.
-		if is_visible_in_tree() and not _shown.is_empty():
-			ignore_presses(SETTLE_MSEC)
-		_shown = shown
-		_with_age = not age.get("last", false)
+	var all: Array[StringName] = _shown.duplicate()
+	for id: StringName in _shown:
+		if id not in shown:
+			_retire(cards[id], String(id).get_slice(":", 1) in upgrades.get("done", []) or String(id).begins_with(SITE))
+	for id: StringName in shown:
+		if id not in all:
+			all.append(id)
+			# A thumb on its way down must not buy the card that has just come.
+			if not _shown.is_empty():
+				cards[id].ignore_presses(SETTLE_MSEC)
+	if all != _shown or fresh_start:
+		if _shown.is_empty():
+			_width = 0.0
+		_shown = all
 		_arrange()
 	_line = "Everything is researched" if shown.is_empty() and not _with_age and not upgrades.is_empty() and bool(is_visible_in_tree()) else ""
+
+
+## It keeps its place. What is not done has lost its building.
+func _retire(card: DeckCard, done: bool) -> void:
+	card.look = DeckCard.Look.GREY
+	card.star = false
+	card.plus = false
+	card.cost = {}
+	card.missing = {}
+	card.progress = -1.0
+	if done and card.layout == DeckCard.Layout.CARD:
+		card.note = "Done"
+		card.need = ""
+	elif done:
+		card.need = "Done"
+
+
+func order_of(id: StringName) -> StringName:
+	return BuildBar.id_of(int(String(id).trim_prefix(SITE))) if String(id).begins_with(SITE) else id
 
 
 ## The cards lie on a sheet that slides: the whole bar takes the finger.
@@ -113,8 +154,11 @@ func line_text() -> String:
 
 func _refresh_age(age: Dictionary) -> void:
 	var card: DeckCard = cards[&"upgrades:age"]
-	card.visible = not age.is_empty() and not age.get("last", false)
-	if not card.visible:
+	card.visible = not age.is_empty() and _with_age
+	if card.visible and age.get("last", false):
+		_retire(card, true)
+		card.need = "Done"
+	if not card.visible or age.get("last", false):
 		return
 	var running: bool = age["progress"] >= 0.0
 	card.caption = age["name"]
@@ -140,9 +184,9 @@ func _arrange() -> void:
 	_window.size = view.size + Vector2(0, HEADROOM)
 	var needed: int = ceili(float(_shown.size()) / float(ROWS))
 	var fitting: int = columns - from
-	var width: float = slots[0].size.x
-	if needed > fitting:
-		width = _cut_width(view.size.x, fitting)
+	if _width == 0.0:
+		_width = _cut_width(view.size.x, fitting) if needed > fitting else slots[0].size.x
+	var width: float = _width
 	var step: float = width + DeckGeometry.GAP
 	_slide_limit = maxf(0.0, step * needed - DeckGeometry.GAP - view.size.x) if needed > fitting else 0.0
 	# Beyond the last card the map is free.

@@ -80,6 +80,15 @@ static func sentence(status: Dictionary, soldiers: int) -> String:
 	return "Hold the ring for %s to win" % time
 
 
+## The ring is full and it is yours: what comes next, and when.
+static func taken(status: Dictionary) -> String:
+	var wake: float = float(status.get("wake_remaining", 0.0))
+	var hold: String = clock(float(status.get("remaining", 0.0)))
+	if wake > 0.0:
+		return "It is yours and pays gold. In %s, hold it for %s to win." % [clock(wake), hold]
+	return "It is yours. Keep a soldier in the ring for %s to win." % hold
+
+
 static func clock(seconds: float) -> String:
 	var whole: int = maxi(0, ceili(seconds))
 	return "%d:%02d" % [whole / 60, whole % 60]

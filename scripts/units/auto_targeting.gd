@@ -8,12 +8,12 @@ const FOOTPRINT_REACH_PER_TILE: float = float(maxi(MapData.TILE_WIDTH, MapData.T
 const MELEE_RING: int = 5
 
 
-static func find_target(attacker: UnitBase, unit_radius: float, building_radius: float, buildings_first: bool) -> Node2D:
+static func find_target(attacker: UnitBase, unit_radius: float, building_radius: float, buildings_first: bool, accept: Callable = Callable()) -> Node2D:
 	if buildings_first:
 		var building: BuildingBase = nearest_building(attacker, building_radius)
 		if building != null:
 			return building
-	var unit: UnitBase = best_unit(attacker, unit_radius)
+	var unit: UnitBase = best_unit(attacker, unit_radius, false, accept)
 	if unit != null:
 		return unit
 	if not buildings_first:
@@ -65,8 +65,8 @@ static func best_unit(attacker: UnitBase, radius: float, skip_doomed: bool = fal
 	return best
 
 
-static func find_nearby_threat(attacker: UnitBase, radius: float) -> UnitBase:
-	var target := best_unit(attacker, radius)
+static func find_nearby_threat(attacker: UnitBase, radius: float, accept: Callable = Callable()) -> UnitBase:
+	var target := best_unit(attacker, radius, false, accept)
 	return target if target != null and _unit_priority(attacker, target) >= 2 else null
 
 

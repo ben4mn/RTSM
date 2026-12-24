@@ -105,11 +105,8 @@ func _taps() -> void:
 	deck.open_bar(&"build")
 	await wait(0.25)
 	var before: int = _count()
-	# A double tap is one House. Two Houses before the server has answered must
-	# not ask for one place.
+	# Two Houses before the server has answered must not ask for one place.
 	tap(&"build:house")
-	tap(&"build:house")
-	await wait(0.9)
 	tap(&"build:house")
 	tap(&"build:barracks")
 	expect(_count() == before, "a client may not build by itself")

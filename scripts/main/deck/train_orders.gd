@@ -6,6 +6,8 @@ extends DeckHandler
 const TYPES: Dictionary[StringName, int] = {&"train:villager": UnitData.UnitType.VILLAGER, &"train:infantry": UnitData.UnitType.INFANTRY,
 	&"train:archer": UnitData.UnitType.ARCHER, &"train:cavalry": UnitData.UnitType.CAVALRY, &"train:siege": UnitData.UnitType.SIEGE}
 const MEET := &"train:meet"
+## Has no card in the bar: a tap in the Town Center's own bar is remembered as this.
+const SCOUT := &"train:scout"
 const LOOK_MSEC := 1000
 ## How long an online order may stay unanswered before the next one goes out.
 const ANSWER_MSEC := 2000
@@ -33,13 +35,26 @@ func ready() -> void:
 func handle(id: StringName, args: Dictionary) -> void:
 	if id == MEET:
 		_handle_meet(args)
+	elif id == SCOUT:
+		_buy_scout()
 	elif TYPES.has(id) and args["kind"] in [&"tap", &"repeat"]:
 		var offer: Dictionary = TrainOffers.survey(main, _build_orders().asked_types())[TYPES[id]]
 		# A finger that held Warrior must not build a Barracks when the old one falls.
 		var turned: bool = offer["state"] == STATE.BUILD and args["count"] > 1
-		var going: bool = not turned and buy(offer)
+		var going: bool = not turned and buy(offer, args["kind"] == &"tap")
 		if args["kind"] == &"repeat":
 			held(id, offer, going)
+
+
+static func id_of(type: int) -> StringName:
+	return SCOUT if type == UnitData.UnitType.SCOUT else TYPES.find_key(type)
+
+
+func _buy_scout() -> void:
+	for entry: Variant in main._player_buildings[0]:
+		if is_instance_valid(entry) and entry.state == BuildingBase.State.ACTIVE and UnitData.UnitType.SCOUT in entry.trainable_units:
+			buy(TrainOffers.at(entry, UnitData.UnitType.SCOUT), true)
+			return
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
@@ -84,16 +99,20 @@ func held(id: StringName, offer: Dictionary, going: bool) -> void:
 
 
 ## Trains one, or starts the building that is missing, or says why not.
-## True when another one may follow at once.
-func buy(offer: Dictionary) -> bool:
+## True when another one may follow at once. With `keeps` a purchase that lacks
+## nothing but money is remembered.
+func buy(offer: Dictionary, keeps: bool = false) -> bool:
 	var type: int = offer["type"]
 	match offer["state"]:
 		STATE.READY:
 			return _train(offer["producer"], type)
 		STATE.BUILD:
-			_build_orders().build_near_home(offer["kind"])
+			_build_orders().build_near_home(offer["kind"], keeps)
 		STATE.PRICE:
-			orders.say_missing(DeckWords.unit(type), offer["missing"])
+			if keeps:
+				orders.keep_tap(id_of(type), DeckWords.unit(type), offer["cost"])
+			else:
+				orders.say_missing(DeckWords.unit(type), offer["missing"], offer["cost"])
 		_:
 			deck.say(_refusal(offer))
 			if offer["state"] == STATE.ROOM and GameManager.players[0]["population_cap"] < GameManager.get_player_population_limit(0):
@@ -241,8 +260,6 @@ func _handle_meet(args: Dictionary) -> void:
 			if meet.mode != RallyMode.Mode.TOWN:
 				meet.set_mode(RallyMode.Mode.TOWN)
 				deck.say("New soldiers meet in town")
-			elif meet.is_army_running_home():
-				deck.say(RUNS_HOME)
 			else:
 				meet.set_mode(RallyMode.Mode.ARMY)
 				deck.say("New soldiers run to your largest group")

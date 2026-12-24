@@ -94,7 +94,7 @@ func _ages() -> void:
 				expect(one.visible == (needs <= age), "%s: %s in age %d" % [size, id, age])
 				expect(one.get_global_rect() == places[id], "%s: %s moved in age %d" % [size, id, age])
 				expect(deck.owns_point(places[id].get_center()) == one.visible, "%s: the place of %s in age %d" % [size, id, age])
-		expect(bar.cards.values().filter(func(one: DeckCard) -> bool: return one.visible).size() == 5, "five cards in the first age")
+		expect(bar.cards.values().filter(func(one: DeckCard) -> bool: return one.visible).size() == 4, "four cards in the first age")
 		var last: Rect2 = places[&"build:barracks"]
 		expect(deck.owns_point(Vector2(last.get_center().x, size.y - 1.0)), "%s: a thumb below the Barracks card orders on the map" % size)
 	deck.close_bar()

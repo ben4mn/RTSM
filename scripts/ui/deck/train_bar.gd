@@ -24,6 +24,8 @@ const NUMBER := 9.0
 const NAME_SQUEEZE := 0.85
 
 var _line: String = ""
+## Unit card -> the card of the building it stands for now.
+var _needs: Dictionary[StringName, StringName] = {}
 
 
 func build() -> void:
@@ -52,7 +54,14 @@ func refresh(snapshot: Dictionary) -> void:
 		card.visible = data["offers"][entry[1]]["state"] != STATE.AGE
 		card.fresh = entry[0] in data.get("fresh", [])
 		card.apply(card_state(data["offers"][entry[1]]))
+		_needs.erase(entry[0])
+		if data["offers"][entry[1]]["state"] == STATE.BUILD:
+			_needs[entry[0]] = BuildBar.id_of(data["offers"][entry[1]]["kind"])
 		card.star = data["answer"].get("type", -1) == entry[1]
+
+
+func order_of(id: StringName) -> StringName:
+	return _needs.get(id, id)
 
 
 func line_text() -> String:

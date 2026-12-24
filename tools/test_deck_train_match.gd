@@ -95,7 +95,7 @@ func _test_refusals() -> void:
 	var said: String = deck.panel(&"train").line_text()
 	expect(said.begins_with("Next: "), "nothing to buy: the line says %s" % said)
 	tap(&"train:villager")
-	expect(_queue(tc).is_empty() and "more" in deck.line_shown(), "too dear says %s" % deck.line_shown())
+	expect(_queue(tc).is_empty() and "as soon as" in deck.line_shown(), "too dear says %s" % deck.line_shown())
 	give(5000)
 	_room(0)
 	await wait(0.3)
@@ -345,10 +345,10 @@ func _test_edges() -> void:
 		touch(0, spot, false)
 		await get_tree().process_frame
 	expect(_food() == food and _queue(tc).is_empty(), "taps around the bar spent %d food" % (food - _food()))
-	# The tap that opens the bar must not run on into a card.
+	# A nervous double tap on the button buys nothing.
 	deck.close_bar()
 	tap(&"pad:train")
-	tap(&"train:villager")
+	tap(&"pad:train")
 	expect(_queue(tc).is_empty(), "a double tap on Train bought a Villager")
 
 

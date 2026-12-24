@@ -25,14 +25,14 @@ func run_cases() -> void:
 
 
 func _test_one_tap() -> void:
-	await _tell("Fight won: 4 down, 1 lost. Best: Archer, 2.")
+	await _tell("You lost 1, they lost 4. Fight won. Best: Archer, 2 kills.")
 	tap(RESULT)
 	expect(_seen == 1, "one tap on the result acted %d times" % _seen)
 	expect(_orders == 0 and map.selection_mgr.selected.size() == 3, "the tap reached the map")
 
 
 func _test_let_go() -> void:
-	await _tell("Fight won: 5 down, 1 lost. Best: Archer, 3.")
+	await _tell("You lost 1, they lost 5. Fight won. Best: Archer, 3 kills.")
 	await drag_card(RESULT, center(RESULT) + Vector2(0, 90))
 	expect(_seen == 0 and _orders == 0, "a finger that slid off acted: seen %d, orders %d" % [_seen, _orders])
 	var event := InputEventScreenTouch.new()
@@ -46,14 +46,14 @@ func _test_let_go() -> void:
 
 ## It leaves under the finger, or just before the finger lands.
 func _test_late() -> void:
-	await _tell("Fight won: 6 down, 1 lost. Best: Archer, 4.")
+	await _tell("You lost 1, they lost 6. Fight won. Best: Archer, 4 kills.")
 	var spot: Vector2 = center(RESULT)
 	touch(0, spot, true)
 	await _gone()
 	touch(0, spot, false)
 	expect(_seen == 0 and _orders == 0, "lifting from a result that has left acted: seen %d, orders %d" % [_seen, _orders])
 	await wait(0.6)
-	await _tell("Fight won: 7 down, 1 lost. Best: Archer, 5.")
+	await _tell("You lost 1, they lost 7. Fight won. Best: Archer, 5 kills.")
 	await _gone()
 	tap_at(spot)
 	await frames(2)
@@ -67,7 +67,7 @@ func _test_late() -> void:
 
 
 func _test_next_news() -> void:
-	await _tell("Fight won: 8 down, 1 lost. Best: Archer, 6.")
+	await _tell("You lost 1, they lost 8. Fight won. Best: Archer, 6 kills.")
 	var spot: Vector2 = center(RESULT)
 	_rules().offer("Loom is ready", "research", NoticeRules.OTHER)
 	await _gone()
@@ -83,7 +83,7 @@ func _test_next_news() -> void:
 
 
 func _test_under_a_pause() -> void:
-	await _tell("Fight won: 9 down, 1 lost. Best: Archer, 7.")
+	await _tell("You lost 1, they lost 9. Fight won. Best: Archer, 7 kills.")
 	main._on_pause_requested()
 	await frames(3)
 	tap_at(center(RESULT))

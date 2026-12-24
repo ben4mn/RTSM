@@ -31,7 +31,7 @@ func _lines() -> void:
 	plain.facts.behind = {"mine": 4, "rival": 15, "at": 372.0}
 	_expect(STORY.win_line(plain) == "At 6:12 you had 4 soldiers against 15. You came back.", STORY.win_line(plain))
 	plain.facts.best_fight = {"at": 540.0, "down": 20, "lost": 2, "lead_before": -3, "lead_after": 14}
-	_expect(STORY.win_line(plain) == "The fight at 9:00 decided it: 20 down, 2 lost.", STORY.win_line(plain))
+	_expect(STORY.win_line(plain) == "The fight at 9:00 decided it: you lost 2, they lost 20.", STORY.win_line(plain))
 	_expect(STORY.win_line({"units_killed": 9, "units_lost": 0}) == "You did not lose a single unit.", "a perfect army is not told")
 
 
