@@ -2610,7 +2610,7 @@ func _check_research() -> void:
 			if ResourceManager.get_resource(player_id, "food") < int(cost.get("food", 0)) + 50 or ResourceManager.get_resource(player_id, "wood") < int(cost.get("wood", 0)) + 45:
 				continue
 		if not _allows_boom_spend(cost): continue
-		if not _uses_compact_population_policy() and not _respects_age_reserve(cost): continue
+		if not _uses_compact_population_policy() and not _respects_age_reserve(cost) and not (_growth.active() and _growth.is_bargain(research_id, definition)): continue
 		if GameManager.try_start_research(player_id, building, research_id):
 			return  # One paid research per decision.
 
