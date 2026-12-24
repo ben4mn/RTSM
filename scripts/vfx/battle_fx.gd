@@ -27,6 +27,10 @@ const MAX_CORPSES: int = 40
 const MAX_RUBBLE: int = 10
 const CORPSE_SECONDS: float = 20.0
 const CORPSE_FADE_SECONDS: float = 3.0
+## Then a body sinks into the ground: darker and greyer than any living man.
+const CORPSE_SINK_AFTER: float = 2.0
+const CORPSE_SINK_STEPS: int = 4
+const CORPSE_SINK_STEP_SECONDS: float = 0.25
 const RUBBLE_SECONDS: float = 45.0
 const RUBBLE_FADE_SECONDS: float = 6.0
 const COLLAPSE_SECONDS: float = 1.15
@@ -44,7 +48,7 @@ const DUST_DARK := Color(0.50, 0.45, 0.36)
 
 static var _instance: BattleFX = null
 static var _flash_material: ShaderMaterial = null
-static var _corpse_material: ShaderMaterial = null
+static var _corpse_materials: Array[ShaderMaterial] = []
 
 var _map: Node2D = null
 var _rng := RandomNumberGenerator.new()
@@ -261,11 +265,18 @@ static func flash_material() -> ShaderMaterial:
 	return _flash_material
 
 
-static func corpse_material() -> ShaderMaterial:
-	if _corpse_material == null:
-		_corpse_material = ShaderMaterial.new()
-		_corpse_material.shader = CORPSE_SHADER
-	return _corpse_material
+## Shared by all bodies that lie equally long: 0 just fallen, CORPSE_SINK_STEPS for good.
+static func corpse_material(sunk: int = 0) -> ShaderMaterial:
+	while _corpse_materials.size() <= CORPSE_SINK_STEPS:
+		var created := ShaderMaterial.new()
+		created.shader = CORPSE_SHADER
+		created.set_shader_parameter("sunk", float(_corpse_materials.size()) / CORPSE_SINK_STEPS)
+		_corpse_materials.append(created)
+	return _corpse_materials[sunk]
+
+
+static func _sunk_at(age: float) -> int:
+	return clampi(ceili((age - CORPSE_SINK_AFTER) / CORPSE_SINK_STEP_SECONDS), 0, CORPSE_SINK_STEPS)
 
 
 ## Reusable camera shake. `strength` 0..1; an optional world position attenuates
@@ -1111,6 +1122,8 @@ func _step_corpses(delta: float) -> void:
 					dust(sprite.global_position + Vector2(_c_side[i] * 12.0, 4.0), 3 if kind == 1 else 5, 0.7 if kind == 1 else 1.1)
 				if kind == 2:
 					add_shake(0.12, sprite.global_position)
+		elif _sunk_at(age) != _sunk_at(before):
+			sprite.material = corpse_material(_sunk_at(age))
 		elif age > CORPSE_SECONDS - CORPSE_FADE_SECONDS:
 			sprite.modulate.a = clampf((CORPSE_SECONDS - age) / CORPSE_FADE_SECONDS, 0.0, 1.0)
 	_c_live = live
