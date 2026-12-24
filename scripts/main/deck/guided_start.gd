@@ -89,6 +89,7 @@ var _run_read: float = 0.0
 var _house_told: bool = false
 var _house_read: float = 0.0
 var _shrine_shown: bool = false
+var _shown_at: int = 0
 var _shrine: Node2D
 var _site_shown: bool = false
 ## The view before the Site was shown, and what the glide last did to it.
@@ -358,6 +359,8 @@ func _say_shrine() -> Array:
 		_shrine_shown = false
 		return _say_training(UnitData.UnitType.INFANTRY, _needed() - have, NEW_SOLDIERS)
 	if _soldiers() < _needed():
+		if main._guided_stage < Stage.VILLAGERS and _villagers() < _villagers_goal:
+			return _say_training(UnitData.UnitType.VILLAGER, _villagers_goal - _villagers(), NEW_VILLAGERS)  # Meanwhile.
 		return ["New Warriors are on their way.", &""]
 	if _picked_soldiers() == 0:
 		return ["Tap Army. It picks your soldiers.", &"army:all"]
@@ -366,9 +369,11 @@ func _say_shrine() -> Array:
 		return ["Tap the map. They march there and fight.", &""]
 	if not _shrine_shown and deck.held_ids().is_empty():
 		_shrine_shown = true
+		_shown_at = Time.get_ticks_msec()
+		deck.close_after_use(&"train")
 		if not _has_looked_around():
 			_glide_to(shrine.global_position)
-	if _shrine_shown and _read > GLIDE_SECONDS * 2.0 and not orders.is_in_view(shrine.global_position):
+	if _shrine_shown and Time.get_ticks_msec() - _shown_at > GLIDE_SECONDS * 2000.0 and not orders.is_in_view(shrine.global_position):
 		return ["Tap the shrine on the small map to look.", &""]
 	if shrine.get_player_id() == 1:
 		return ["Tap the shrine. Take it from them.", &""]

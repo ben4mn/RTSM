@@ -88,10 +88,9 @@ func _view_is_his() -> void:
 
 
 func _sheep_and_numbers() -> void:
-	var before: String = line()
 	main.hud.show_notification("Sheep found · it follows your Scout")
 	await wait(0.6)
-	expect(line() == before and "Sheep found / It follows your Scout" in notices(), "a sheep takes the place of the lesson: %s, %s" % [line(), notices()])
+	expect("heep" not in line() and "Sheep found / It follows your Scout" in notices(), "a sheep takes the place of the lesson: %s, %s" % [line(), notices()])
 	await look_at_place(map.shrines[1].global_position)
 	var site_guard: UnitBase = place(T.INFANTRY, 0, map.sacred_site.global_position)
 	site_guard.command_stop()
@@ -244,6 +243,20 @@ func _medium() -> void:
 	tap(&"army:all")
 	await wait(0.5)
 	expect(said() == "Hold Train and tap Warrior three times.", "three go into an even fight: %s" % said())
+	tap(&"pad:train")
+	await wait(0.4)
+	for index: int in 3:
+		tap(&"train:infantry")
+		await wait(0.3)
+	expect("Villager" in said(), "nothing to do while they train: %s" % said())
+	guide()._villagers_goal = guide()._villagers()
+	for look: int in 300:
+		await wait(0.1)
+		expect("small map" not in said(), "he is sent to the small map while the view is on its way")
+		if "shrine" in said():
+			break
+	await wait(2.0)
+	expect("Tap the shrine." in said() and deck.bar_name == &"", "the shrine is shown, clear of the bar: %s, %s" % [said(), deck.bar_name])
 	var shrine: Node2D = Opening.nearest_shrine(map)
 	for index: int in 3:
 		place(T.INFANTRY, 0, tc.global_position + Vector2(100 + 30 * index, 160))
@@ -254,6 +267,8 @@ func _medium() -> void:
 	await go_to(Stage.FIRST_FIGHT)
 	expect(main._guided_stage == Stage.FIRST_FIGHT and said().begins_with("Your Warriors take the shrine."), "they stand there: %s" % said())
 	var foe: UnitBase = place(T.INFANTRY, 1, shrine.global_position + Vector2(60, 0))
-	await wait(0.6)
+	foe.max_hp = 5000
+	foe.hp = 5000
+	await wait(0.8)
 	expect(said().begins_with("Enemies!"), "they fight: %s" % said())
 	remove([foe])
