@@ -67,7 +67,7 @@ func _out_of_order() -> void:
 	give(1000)
 	tap(&"pad:train")
 	await wait(0.4)
-	for id: StringName in [&"train:villager", &"train:villager", &"train:infantry", &"train:infantry", &"train:infantry"]:
+	for id: StringName in [&"train:villager", &"train:villager", &"train:villager", &"train:infantry", &"train:infantry", &"train:infantry"]:
 		tap(id)
 		await wait(0.3)
 	tap(&"pad:back")

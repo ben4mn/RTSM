@@ -245,7 +245,7 @@ func _medium() -> void:
 		man.command_stop()
 	await look_at_place(shrine.global_position)
 	await go_to(Stage.FIRST_FIGHT)
-	expect(main._guided_stage == Stage.FIRST_FIGHT and said() == "", "they stand there and he is told to watch: %s" % said())
+	expect(main._guided_stage == Stage.FIRST_FIGHT and (said() == "" or said().contains("tap Villager")), "they stand there and he is told to watch: %s" % said())
 	var foe: UnitBase = place(T.INFANTRY, 1, shrine.global_position + Vector2(60, 0))
 	foe.max_hp = 5000
 	foe.hp = 5000

@@ -28,6 +28,7 @@ func _known_shrines() -> void:
 					hidden += 1
 		expect(hidden == 0, "%d places around a shrine are dark" % hidden)
 		expect(not map.is_tile_visible_to_player(map.world_to_tile(shrine.global_position)), "one sees what happens there")
+	expect(NoticeRules.sort("Shrine: +100 gold")["icon"] == "gold" and NoticeRules.sort("Shrine full: 100 food")["icon"] == "food", "the notice shows another stock than it names")
 
 
 func _work(kind: String, workers: Array) -> void:

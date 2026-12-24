@@ -27,9 +27,9 @@ const MOMENTS: Array[String] = [HURT, FLEE, LATER]
 const RUNS: Array[String] = ["RUN", "HOME", "BACK"]
 const SECTION := "first_steps"
 const GOAL := "Destroy their last Town Center and you win. Or hold the Sacred Site."
-const LAST_WORD := "Hold Army to pick everybody. Then tap the Sacred Site."
+const LAST_WORD := "Hold Army to pick everybody, wherever they are. Need help? Tap pause."
 const SKIPPED := "No more lessons. Need help? Tap pause."
-const NEW_VILLAGERS := 2
+const NEW_VILLAGERS := 3
 const NEW_SOLDIERS := 3
 const TIMES: Array[String] = ["", "", " twice", " three times", " four times", " five times", " six times"]
 const NUMBERS: Array[String] = ["", "One", "Two", "Three"]
@@ -401,7 +401,10 @@ func _say_shrine() -> Array:
 
 ## Nothing to do for the shrine while they march there and stand in its ring.
 func _say_fight() -> Array:
-	return ["", &""] if _is_shrine_taken() else _say_shrine()
+	if not _is_shrine_taken():
+		return _say_shrine()
+	var spend: Dictionary = {} if _is_fighting() else _idle_food()
+	return ["", &""] if spend.is_empty() else [spend["says"], spend["target"]]
 
 
 func _wants_house() -> bool:

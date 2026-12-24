@@ -28,6 +28,8 @@ const WARNING_MSEC := 8000
 ## does the plan of the rival.
 const WAIT_MSEC: Dictionary[int, int] = {WARNING: 8000, SACRED: 12000, FALL: 20000, FIGHT: 12000, AGE: 20000, OTHER: 10000, PLAN: 20000}
 
+## The picture is the stock the text ends with.
+const LAST_WORD := "last word"
 ## [how the old text begins ("*" in front: a part of it), where it goes, the
 ## new text ("" keeps it, "%" is the rest of the old one), rank, picture].
 ## The first row that fits counts. A text without a row goes to the line.
@@ -54,8 +56,8 @@ const TABLE: Array[Array] = [
 	["Research complete: ", To.LANE, "% is ready", AGE, "research"],
 	["Enemy reached the Castle", To.LANE, "They reached Age III", AGE, "age_up"],
 	["Lost: ", To.LANE, "% lost", AGE, "attack"],
-	["Shrine full: ", To.LANE, "", OTHER, "wood"],
-	["Shrine: +", To.LANE, "", OTHER, "wood"],
+	["Shrine full: ", To.LANE, "", OTHER, LAST_WORD],
+	["Shrine: +", To.LANE, "", OTHER, LAST_WORD],
 	["Shrine taken", To.LANE, "Shrine taken", OTHER, "gold"],
 	["Rival took a shrine", To.LANE, "They took a shrine", OTHER, "gold"],
 	["A boar killed", To.LANE, "A boar killed a villager", OTHER, "food"],
@@ -103,7 +105,10 @@ static func sort(text: String) -> Dictionary:
 		if pattern in TWO_LINES:
 			note = words.split(". ", true, 1)[1].trim_suffix(".") if ". " in words else ""
 			words = words.get_slice(". ", 0).trim_suffix(".")
-		return {"to": row[1], "place": pattern in PLACES, "text": words, "note": note, "rank": row[3] if row.size() > 3 else OTHER, "icon": row[4] if row.size() > 4 else ""}
+		var icon: String = row[4] if row.size() > 4 else ""
+		if icon == LAST_WORD:
+			icon = words.get_slice(" ", words.get_slice_count(" ") - 1)
+		return {"to": row[1], "place": pattern in PLACES, "text": words, "note": note, "rank": row[3] if row.size() > 3 else OTHER, "icon": icon}
 	var line: String = plain(text)
 	# Two sentences in a row both end like sentences.
 	if ". " in line and not line.right(1) in [".", "!", "?"]:

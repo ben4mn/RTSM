@@ -47,12 +47,15 @@ func run_cases() -> void:
 	expect(not guide.beacon.visible, "one thing glows at a time")
 	tap(&"pad:look")
 	await wait(0.5)
-	_says("Hold Train and tap Villager twice.", &"train:villager")
+	_says("Hold Train and tap Villager three times.", &"train:villager")
 	expect(card(&"pad:train").pointed, "Train glows")
 	touch(0, center(&"pad:train"), true)
 	await wait(0.5)
-	_says("Keep holding. Tap Villager twice.", &"train:villager")
+	_says("Keep holding. Tap Villager three times.", &"train:villager")
 	expect(card(&"train:villager").pointed, "Villager glows")
+	tap(&"train:villager", 1)
+	await wait(0.4)
+	_says("Two more Villagers.", &"train:villager")
 	tap(&"train:villager", 1)
 	await wait(0.4)
 	_says("One more Villager.", &"train:villager")
@@ -80,7 +83,7 @@ func run_cases() -> void:
 	expect(stock in [&"town:food", &"town:wood", &"town:gold"] and card(stock).pointed and line().ends_with("one more villager works there."), "a stock: %s" % line())
 	tap(stock)
 	await wait(0.4)
-	expect(main._guided_stage == Stage.FIRST_FIGHT and guide._text == "", "while they march nothing is asked: %s" % guide._text)
+	expect(main._guided_stage == Stage.FIRST_FIGHT and (guide._text == "" or guide._text.contains("tap Villager")), "while they march only idle food is named: %s" % guide._text)
 	await step_until(func() -> bool:
 		if not _men().is_empty():
 			map.camera.position = _men()[0].global_position
