@@ -14,6 +14,7 @@ const ARMY_MUSTER := preload("res://scripts/ai/army_muster.gd")
 const RAID_ANSWER := preload("res://scripts/ai/raid_answer.gd")
 const SHRINE_SQUAD := preload("res://scripts/ai/shrine_squad.gd")
 const RIVAL_PLAN := preload("res://scripts/ai/rival_plan.gd")
+const RAIDERS := preload("res://scripts/ai/raiders.gd")
 const LAST_STAND := preload("res://scripts/ai/last_stand.gd")
 
 signal ai_wants_to_build(building_type: int, tile_pos: Vector2i, is_rebuild: bool)
@@ -61,6 +62,7 @@ var _raid_answer := RAID_ANSWER.new(self)
 var _shrine := SHRINE_SQUAD.new(self)
 var _plan := RIVAL_PLAN.new(self)
 var _last_stand := LAST_STAND.new(self)
+var _raiders := RAIDERS.new(self)
 var _attack_wave_target_position: Vector2 = Vector2(-1, -1)
 var _attack_wave_target_ref: WeakRef = null
 var _attack_wave_best_distance: float = INF
@@ -71,6 +73,7 @@ var _game_time: float = 0.0  # Track elapsed time for timed aggression
 var _last_harass_time: float = 0.0  # Cooldown for harassment raids
 var _last_field_attack_time: float = -INF
 var _easy_regroup_until: float = -INF
+var _easy_horn_due: bool = false
 var _scout_waypoints: Array[Vector2] = []
 var _next_scout_waypoint_index: int = 0
 var _objective_scout_sent: bool = false
@@ -175,12 +178,12 @@ const DECISION_INTERVALS: Dictionary = {
 ## Feel pass: sized for the 80-body default with stronger workers (Medium
 ## about 24 villagers and 50+ soldiers in Castle). Easy stays visibly smaller.
 const VILLAGER_TARGETS: Dictionary = {
-	Difficulty.EASY: 8,
-	Difficulty.MEDIUM: 12,
-	Difficulty.HARD: 13,
+	Difficulty.EASY: 10,
+	Difficulty.MEDIUM: 14,
+	Difficulty.HARD: 15,
 }
 const MATURE_VILLAGER_TARGETS: Dictionary = {
-	Difficulty.EASY: 12,
+	Difficulty.EASY: 14,
 	Difficulty.MEDIUM: 20,
 	Difficulty.HARD: 22,
 }
@@ -195,9 +198,9 @@ const MAX_VILLAGER_SHARE: float = 0.5
 ## LATER_WAVE_THRESHOLDS fighters, Castle waves for CASTLE_WAVE_THRESHOLDS
 ## (Round 2 E2: mass a real army, then break the enemy).
 const ARMY_ATTACK_THRESHOLDS: Dictionary = {
-	Difficulty.EASY: 5,
-	Difficulty.MEDIUM: 10,
-	Difficulty.HARD: 10,
+	Difficulty.EASY: 4,
+	Difficulty.MEDIUM: 8,
+	Difficulty.HARD: 9,
 }
 const LATER_WAVE_THRESHOLDS: Dictionary = {
 	Difficulty.EASY: 6,
@@ -215,21 +218,23 @@ const MASS_STALL_SECONDS: float = 75.0
 ## Waves never aim at (and soldiers stop hitting) a Town Center before this game
 ## time, so Medium cannot end a passive player's match in the opening.
 const TC_ASSAULT_START_SECONDS: Dictionary = {
-	Difficulty.EASY: 1500.0,
-	Difficulty.MEDIUM: 630.0,
-	Difficulty.HARD: 420.0,
+	Difficulty.EASY: 900.0,
+	Difficulty.MEDIUM: 420.0,
+	Difficulty.HARD: 300.0,
 }
 ## Easy rests this long after every wave before the next can leave home
-## (plus one more minute: a wave leaves at most every 5:00).
-const EASY_WAVE_REST_SECONDS: float = 240.0
+## (plus one more minute: a wave leaves at most every 3:00).
+const EASY_WAVE_REST_SECONDS: float = 120.0
 ## Easy never fields more than this many soldiers outside a home defense.
 const EASY_ARMY_CAP: int = 10
-## Feel pass: Easy sends no wave or raid at the player before 8:00 (shrine 10:00).
-const EASY_FIRST_ATTACK_SECONDS: float = 480.0
+## Easy sends no wave at the player earlier. The walk takes another minute.
+const EASY_FIRST_ATTACK_SECONDS: float = 270.0
+## Its horn sounds when the wave is this near to its target, about ten seconds away.
+const EASY_HORN_DISTANCE: float = 900.0
 ## K: Easy's first wave is this small and grows by one soldier every
 ## EASY_WAVE_GROWTH_SECONDS of game time after EASY_FIRST_ATTACK_SECONDS.
-const EASY_FIRST_WAVE_SIZE: int = 5
-const EASY_WAVE_GROWTH_SECONDS: float = 300.0
+const EASY_FIRST_WAVE_SIZE: int = 4
+const EASY_WAVE_GROWTH_SECONDS: float = 150.0
 ## K: an Easy wave turns home once it is down to this share of its wave size
 ## or visibly outmatched by this ratio.
 const EASY_RETREAT_SHARE: float = 0.6
@@ -240,12 +245,12 @@ const EASY_SITE_REGROUP_SECONDS: float = 75.0
 ## Seconds after reaching Feudal before the second Town Center (-1 = never).
 const SECOND_TC_DELAYS: Dictionary = {
 	Difficulty.EASY: -1.0,
-	Difficulty.MEDIUM: 60.0,
+	Difficulty.MEDIUM: 30.0,
 	Difficulty.HARD: 0.0,
 }
 ## A fallow Farm is reseeded once the bank holds this much wood.
 const FARM_RESEED_WOOD: int = 100
-const TIMBER_TRADE_START_SECONDS := 600.0
+const TIMBER_TRADE_START_SECONDS := 240.0
 ## Units below this HP share walk home to heal and rejoin above HEAL_RESUME_RATIO.
 const HEAL_RETREAT_RATIO: float = 0.35
 const HEAL_RESUME_RATIO: float = 0.85
@@ -255,10 +260,6 @@ const HEAL_JOIN_RATIO: float = 0.6
 const BOAR_HUNT_RADIUS_TILES: float = 16.0
 const BOAR_PARTY_SIZE: int = 4
 const BOAR_HUNT_START_SECONDS: float = 45.0
-## Outrider raids (Mongols, Medium/Hard).
-const RAID_PARTY_SIZE: int = 6
-const RAID_COOLDOWN_SECONDS: float = 75.0
-
 const SCOUT_TARGETS: Dictionary = {
 	Difficulty.EASY: 1,
 	Difficulty.MEDIUM: 1,
@@ -345,7 +346,7 @@ const ECONOMY_REBALANCE_INTERVALS: Dictionary = {
 	Difficulty.HARD: 16.0,
 }
 const ECONOMY_REBALANCE_RETRY_SECONDS: float = 18.0
-const ECONOMY_INVESTMENT_START_SECONDS: float = 240.0
+const ECONOMY_INVESTMENT_START_SECONDS: float = 150.0
 const EXPANSION_CAMP_HAUL_DISTANCE: float = 300.0
 const EXPANSION_CAMP_CLUSTER_RADIUS: float = 160.0
 const EXPANSION_CAMP_MIN_RESOURCE: int = 400
@@ -362,17 +363,17 @@ const FEUDAL_FARM_CAPACITY_TARGET: int = 3
 # released as soon as all four foundations are registered.
 const FEUDAL_FARM_WOOD_WORKER_RATIO: float = 0.50
 
-## Feudal click times (feel pass, cheaper ages): 4:30 / 2:30 / 2:10.
+## When each level starts the second age.
 const AGE_UP_TARGET_TIMES: Dictionary = {
-	Difficulty.EASY: 270.0,
-	Difficulty.MEDIUM: 150.0,
-	Difficulty.HARD: 130.0,
+	Difficulty.EASY: 200.0,
+	Difficulty.MEDIUM: 140.0,
+	Difficulty.HARD: 120.0,
 }
-## Castle click times: 10:00 / 6:20 / 5:40.
+## When each level starts the third age.
 const CASTLE_TARGET_TIMES: Dictionary = {
-	Difficulty.EASY: 600.0,
-	Difficulty.MEDIUM: 380.0,
-	Difficulty.HARD: 340.0,
+	Difficulty.EASY: 420.0,
+	Difficulty.MEDIUM: 290.0,
+	Difficulty.HARD: 260.0,
 }
 
 const AGE_UP_RESERVE_THRESHOLDS: Dictionary = {
@@ -389,22 +390,25 @@ const AGE_UP_SAVING_LEAD_TIMES: Dictionary = {
 
 ## Round 2 E runways (seconds before the click time when saving starts).
 const AGE_UP_SAVING_LEAD_TIMES_E: Dictionary = {
-	Difficulty.EASY: 60.0,
-	Difficulty.MEDIUM: 60.0,
-	Difficulty.HARD: 50.0,
+	Difficulty.EASY: 50.0,
+	Difficulty.MEDIUM: 40.0,
+	Difficulty.HARD: 35.0,
 }
 const CASTLE_SAVING_LEAD_TIMES: Dictionary = {
-	Difficulty.EASY: 120.0,
-	Difficulty.MEDIUM: 110.0,
-	Difficulty.HARD: 100.0,
+	Difficulty.EASY: 80.0,
+	Difficulty.MEDIUM: 70.0,
+	Difficulty.HARD: 65.0,
 }
 
 ## Feel pass: a stronger worker means a smaller, quicker economy.
 const AGE_UP_MIN_VILLAGERS: Dictionary = {
-	Difficulty.EASY: {2: 8, 3: 12},
-	Difficulty.MEDIUM: {2: 10, 3: 16},
+	Difficulty.EASY: {2: 9, 3: 12},
+	Difficulty.MEDIUM: {2: 11, 3: 16},
 	Difficulty.HARD: {2: 11, 3: 18},
 }
+
+## Soldiers and scouts a rival without a plan keeps in the first age.
+const DARK_SOLDIERS: Dictionary = {Difficulty.EASY: 5, Difficulty.MEDIUM: 8, Difficulty.HARD: 9}
 
 const AGE_UP_MIN_MILITARY: Dictionary = {
 	Difficulty.EASY: {2: 1, 3: 4},
@@ -791,7 +795,7 @@ func _on_decision_tick() -> void:
 	_check_research()
 	_check_scouting()
 	_micro_damaged_units()
-	_check_outrider_raid()  # Round 2 E: Mongol signature pressure
+	_raiders.tick()
 	_check_attack_or_defend()
 	_hold_off_town_centers()  # Round 2 E2: no early Town Center kills below Hard
 	if _TRACE and int(_game_time) / 20 != _trace_bucket:
@@ -1776,7 +1780,7 @@ func _check_military_production() -> void:
 			return
 	if difficulty == Difficulty.EASY and not _uses_compact_population_policy() and not _is_under_pressure and military_count + queued_military_count >= EASY_ARMY_CAP:
 		return  # Round 2 E: Easy stays beatable for a new player.
-	if not _is_under_pressure and military_count >= _plan.soldier_cap(4 if difficulty == Difficulty.HARD and not _uses_compact_population_policy() else 3): return
+	if not _is_under_pressure and military_count >= _plan.soldier_cap(DARK_SOLDIERS[difficulty]): return
 
 	var resources: Dictionary = ResourceManager.get_all_resources(player_id)
 	var training_plan: Array = _get_military_training_plan(resources)
@@ -3638,95 +3642,6 @@ func _find_nearest_own_town_center(position: Vector2) -> Node2D:
 	return best
 
 
-func _check_outrider_raid() -> void:
-	## Mongols (Medium/Hard) send a pack of Outriders at enemy villagers from
-	## Feudal on; Pillage turns every kill into gold.
-	if difficulty == Difficulty.EASY or _uses_compact_population_policy():
-		return
-	if GameManager.get_player_civilization(player_id) != CivilizationData.Civilization.SUNSTRIDE_CLANS:
-		return
-	_raid_units = _raid_units.filter(func(unit: Variant) -> bool:
-		return is_instance_valid(unit) and (unit as UnitBase).current_state != UnitBase.State.DEAD and not _healing_ids.has((unit as UnitBase).get_instance_id()))
-	if not _raid_units.is_empty():
-		# Round 2 E2: a raid that meets a real defence, or has been worn down,
-		# rides home to heal instead of bleeding riders one by one.
-		var raid_strength: float = _evaluate_units_strength(_raid_units)
-		var raid_center: Vector2 = _average_node_position(_raid_units)
-		var defenders: Array = _get_visible_enemies().filter(func(enemy: Variant) -> bool:
-			return (enemy as UnitBase).damage > 0.0 and (enemy as UnitBase).unit_type != UnitData.UnitType.VILLAGER and (enemy as Node2D).global_position.distance_to(raid_center) <= 320.0)
-		var raid_hp: float = 0.0
-		var raid_max_hp: float = 0.0
-		for unit: Variant in _raid_units:
-			raid_hp += (unit as UnitBase).hp
-			raid_max_hp += (unit as UnitBase).max_hp
-		if _raid_units.size() < 3 or raid_hp < raid_max_hp * 0.55 or _evaluate_units_strength(defenders) > raid_strength * 0.8:
-			for unit: Variant in _raid_units:
-				(unit as UnitBase).command_move(_staging_point)
-			_raid_units.clear()
-			_last_raid_time = _game_time
-			_last_strategy_decision = "raid_retreat"
-			return
-		var idle: int = 0
-		for unit: Variant in _raid_units:
-			if (unit as UnitBase).current_state == UnitBase.State.IDLE:
-				idle += 1
-		if idle * 2 >= _raid_units.size() and _game_time - _last_raid_time > 20.0:
-			var target: Vector2 = _find_raid_target()
-			if target != Vector2(-1, -1) and _raid_units.size() >= 3 and _game_time - _last_raid_time < 60.0:
-				_issue_attack_orders(_raid_units, target)
-			else:
-				_raid_units.clear()  # Back to the army.
-		return
-	if GameManager.get_player_age(player_id) < 2 or _is_under_pressure or _game_time - _last_raid_time < RAID_COOLDOWN_SECONDS:
-		return
-	# Round 2 E2: riders raid only from a surplus; the main army keeps its size
-	# (an early raid used to leave the Mongol army short for the first battle).
-	if _get_fighting_units().size() < _get_attack_threshold() + RAID_PARTY_SIZE or _has_recent_defense_threat():
-		return
-	var riders: Array = []
-	for unit: Variant in _get_field_military([]):
-		if (unit as UnitBase).unit_type == UnitData.UnitType.CAVALRY and (unit as UnitBase).current_state == UnitBase.State.IDLE and unit not in _attack_wave_units and (unit as UnitBase).hp >= (unit as UnitBase).max_hp * 0.8:
-			riders.append(unit)  # E2: only healthy riders go raiding.
-	if riders.size() < RAID_PARTY_SIZE:
-		return
-	var raid_target: Vector2 = _find_raid_target()
-	if raid_target == Vector2(-1, -1):
-		return
-	_raid_units = riders.slice(0, RAID_PARTY_SIZE)
-	_issue_attack_orders(_raid_units, raid_target)
-	_last_raid_time = _game_time
-	ai_attack_launched.emit(_raid_units, raid_target)
-	_last_strategy_decision = "outrider_raid"
-
-
-func _find_raid_target() -> Vector2:
-	## The best remembered enemy villager, else the known enemy start.
-	var best: Vector2 = Vector2(-1, -1)
-	var best_score: float = -INF
-	# Round 2 E2: prefer workers away from Town Center and tower arrows.
-	var guarded: Array[Vector2] = []
-	if map_generator:
-		guarded.append(_tile_to_world(_get_symmetric_enemy_spawn_tile()))
-	for building: BuildingBase in _get_visible_enemy_buildings():
-		if building.tower_attack_damage > 0 and building.state == BuildingBase.State.ACTIVE:
-			guarded.append(building.global_position)
-	for enemy: Variant in _get_visible_enemies():
-		if (enemy as UnitBase).unit_type == UnitData.UnitType.VILLAGER:
-			var score: float = -enemy.global_position.distance_to(_base_position)
-			for anchor: Vector2 in guarded:
-				if enemy.global_position.distance_to(anchor) < float(MapData.TILE_WIDTH) * 7.0:
-					score -= 2000.0
-			if score > best_score:
-				best_score = score
-				best = enemy.global_position
-	if best != Vector2(-1, -1):
-		return best
-	var memory: Dictionary = _find_best_enemy_memory()
-	if not memory.is_empty():
-		return memory.get("position", Vector2(-1, -1))
-	return _tile_to_world(_get_symmetric_enemy_spawn_tile()) if map_generator else Vector2(-1, -1)
-
-
 # ═════════════════════════════════════════════════════════════════════════
 #  ATTACK / DEFENSE
 # ═════════════════════════════════════════════════════════════════════════
@@ -3822,6 +3737,9 @@ func _check_attack_or_defend() -> void:
 			# turns back early, so a new player's defence feels like a win.
 			var wave: Array = _get_attack_wave_survivors()
 			military = wave
+			if _easy_horn_due and _get_closest_wave_distance(wave, _attack_wave_target_position) <= EASY_HORN_DISTANCE:
+				_easy_horn_due = false
+				ai_war_horn.emit(_average_node_position(wave))
 			outmatched = visible_enemy_strength > maxf(1.0, _evaluate_units_strength(wave)) * EASY_OUTMATCHED_RATIO and visible_enemy_strength > 60.0
 			retreat_floor = maxi(2, ceili(float(_get_easy_wave_size()) * EASY_RETREAT_SHARE))
 		if military.size() < retreat_floor or outmatched:
@@ -3857,8 +3775,7 @@ func _check_attack_or_defend() -> void:
 
 	var force_attack: bool = _game_time >= force_attack_time and military.size() >= 3
 	if not _uses_compact_population_policy():
-		# Round 2 E: first fights at about 4-6 minutes, with a real squad.
-		force_attack_time = EASY_FIRST_ATTACK_SECONDS if difficulty == Difficulty.EASY else _plan.value("first_attack_at", 255.0 if difficulty == Difficulty.HARD else 300.0)
+		force_attack_time = EASY_FIRST_ATTACK_SECONDS if difficulty == Difficulty.EASY else _plan.value("first_attack_at", 160.0 if difficulty == Difficulty.HARD else 180.0)
 		# Round 2 E2: the threshold measures the whole army (guards, healers and
 		# shrine pickets included); the free field army then marches. Healing
 		# soldiers above HEAL_JOIN_RATIO rejoin for the push.
@@ -3875,7 +3792,7 @@ func _check_attack_or_defend() -> void:
 			force_attack = true
 		if not _has_launched_field_attack and _game_time < force_attack_time:
 			_last_strategy_decision = "opening_staging"
-			return  # E2: no field wave before the difficulty's first-fight time (Easy 14:00).
+			return
 		if difficulty == Difficulty.EASY and _game_time - _last_field_attack_time < EASY_WAVE_REST_SECONDS + 60.0:
 			_last_strategy_decision = "learning_rest"
 			return  # E2: long, visible gaps between Easy's waves.
@@ -3904,6 +3821,7 @@ func _check_attack_or_defend() -> void:
 			if not _muster.begin(military, target, target_node):
 				_send_attack(military, target)
 				_begin_attack_wave(military, target, target_node)
+				_easy_horn_due = true
 			_last_strategy_decision = "full_attack"
 		return
 
@@ -3927,7 +3845,7 @@ func _check_attack_or_defend() -> void:
 				_last_strategy_decision = "harass"
 
 
-## K: legacy Easy wave size (5 at 14:00, one more every 5:00, capped).
+## Easy's wave size: EASY_FIRST_WAVE_SIZE, growing with time, capped.
 func _get_easy_wave_size() -> int:
 	var grown: int = int(maxf(0.0, _game_time - EASY_FIRST_ATTACK_SECONDS) / EASY_WAVE_GROWTH_SECONDS)
 	return mini(EASY_FIRST_WAVE_SIZE + grown, EASY_ARMY_CAP)
@@ -4443,7 +4361,7 @@ func _get_base_reserve_units(military: Array) -> Array:
 		return []
 	var candidates: Array = []
 	for unit in military:
-		if not is_instance_valid(unit) or unit in _objective_units or unit in _shrine.detached() or unit in _muster.front:
+		if not is_instance_valid(unit) or unit in _objective_units or unit in _raid_units or unit in _shrine.detached() or unit in _muster.front:
 			continue
 		if _uses_large_army_objective_policy() and unit in _attack_wave_units:
 			continue
