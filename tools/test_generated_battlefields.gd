@@ -22,7 +22,7 @@ func _initialize() -> void:
 				var key: String = "wood" if kind == MapData.TileType.FOREST else ("food" if kind == MapData.TileType.BERRY_BUSH else "gold")
 				stock[key] += first.get_resource_amount(tile)
 				if first.get_resource_amount(tile) <= 0: failures.append("empty initial resource")
-				if key == "food" and first._is_near_spawn(tile, 12) and first.get_resource_amount(tile) != 90: failures.append("opening food changed")
+				if key == "food" and first._is_near_spawn(tile, 12) and first.get_resource_amount(tile) != SkirmishData.OPENING_BERRY_STOCK: failures.append("opening food changed")
 			if stock != SkirmishData.NATURAL_RESOURCE_BUDGETS: failures.append("style changed finite budget: %s" % str(stock))
 			if first._resource_amounts != second._resource_amounts: failures.append("non deterministic stock")
 			var rng_state: int = first._rng.state
