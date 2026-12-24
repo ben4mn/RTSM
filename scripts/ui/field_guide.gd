@@ -16,7 +16,7 @@ static func entries() -> Array[Array]:
 	var kingdom: Dictionary = CivilizationData.get_definition(civilization)
 	var holds: bool = GameManager.hold_shortcuts_enabled
 	return [
-		["check", "Goal", "Destroy every enemy Town Center, or hold the Sacred Site for %s. Do not lose yours. A beaten rival may give up. Tap Accept and you win." % _clock(SkirmishData.get_sacred_target(mode))],
+		["check", "Goal", "Destroy every enemy Town Center, or hold the Sacred Site for %s. Do not lose yours. A beaten rival may give up. Tap Accept and you win." % _clock(_hold(mode, playing))],
 		["food", "Villagers", "Tap Food, Wood or Gold at the top to send one villager there%s. Idle ones go first. New villagers keep the split you set. When a source runs out, they look for the next one." % (", hold to send more" if holds else "")],
 		["build", "Homes and buildings", "A House costs %s and gives %d places, up to %d in all.\nTap a building in Build and it gets a good place near your town. Drag it to the map to choose the place. Undo gives everything back." % [
 			DeckWords.amounts(BuildingData.get_building_cost(BuildingData.BuildingType.HOUSE, 0)), int(house["pop_provided"]), limit]],
@@ -31,6 +31,12 @@ static func entries() -> Array[Array]:
 		["sacred", "Sacred Site and shrines", _places(mode)],
 		["more", "Your kingdom", "%s. %s. %s." % [kingdom["name"], str(kingdom["strengths"]).replace(" · ", ". "), str(kingdom["signature"]).replace(" — ", ": ")]],
 	]
+
+
+## A match from an older save keeps the hold it was started with.
+static func _hold(mode: int, playing: bool) -> float:
+	var site: Node = (Engine.get_main_loop() as SceneTree).get_first_node_in_group("sacred_sites") if playing else null
+	return site.victory_hold_time if site != null else SkirmishData.get_sacred_target(mode)
 
 
 ## One line for each soldier, with whom he beats.

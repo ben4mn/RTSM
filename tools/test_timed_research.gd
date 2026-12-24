@@ -367,12 +367,15 @@ func _check_save_round_trip() -> bool:
 	_tick(1.0)
 	check(GameManager.has_research(0, "man_at_arms") and UnitData.get_unit_tier(UnitData.UnitType.INFANTRY, 0) == 2, "the restored research completes and raises the tier")
 	check(restored_warrior != null and restored_warrior.max_hp == float(UnitData.get_unit_stats(UnitData.UnitType.INFANTRY, 0, 2).hp) and restored_warrior.get_node_or_null("TierBadge") != null, "living Warriors upgrade when it lands")
-	# Tiers survive a second save.
+	# Tiers survive a second save. An older one has a Horse Collar without its faster farming.
+	GameManager.researched_upgrades[0].append("horse_collar")
+	GameManager.player_modifiers[0].erase("gather_food_farm")
 	check(SoloSave.save_current("timed_research_tier"), "checkpoint with a researched tier")
 	GameManager.player_modifiers = {0: {}, 1: {}}
 	check(SoloSave.resume_match(), "second resume")
 	if not await _wait_main(): return false
 	GameManager.set_paused(false)
+	check(is_equal_approx(GameManager.get_modifier(0, "gather_food_farm"), TechData.get_research_definition("horse_collar")["effects"]["gather_food_farm"]), "an older Horse Collar works again")
 	var tiered: UnitBase = null
 	for unit: UnitBase in main._player_units[0]:
 		if unit.unit_type == UnitData.UnitType.INFANTRY: tiered = unit

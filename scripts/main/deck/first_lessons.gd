@@ -1,7 +1,7 @@
 class_name FirstLessons
 extends RefCounted
 ## Things worth knowing after the guided start. Each is told once in a
-## player's life, when it is of use and nobody is fighting. `next()` is a pure
+## player's life (SPEND a few times), when it is of use and nobody is fighting. `next()` is a pure
 ## rule. The ones still to come are kept in GameManager.lessons_left.
 
 const AGE := "age"
@@ -11,15 +11,17 @@ const HOUSE := "house"
 const HURT := "hurt"
 const SHRINE := "shrine"
 const SITE := "site"
+const SPEND := "spend"
 ## The most pressing first.
-const ALL: Array[String] = [HURT, HOUSE, SITE, SHRINE, ANSWER, AGE, CAMP]
+const ALL: Array[String] = [HURT, HOUSE, SITE, SHRINE, ANSWER, AGE, SPEND, CAMP]
+const SPEND_TIMES := 4
 const MIN_HURT := 2
 
 
 ## The lesson that fits now, {"id", "text", "target": the card to point at}, or {}.
 ## `facts`: hurt, squad_up, wake (seconds until the site wakes, INF when it does
 ## not sleep), hold (seconds to hold it), bar (the open one), answer {type, against,
-## count}, house_due, shrine_full (its wood waits and nobody of yours is there), age_ready (Age II can be paid), age_name, age_brings, walkers ("3 villagers" or "").
+## count}, house_due, shrine_full (its wood waits and nobody of yours is there), age_ready (Age II can be paid), age_name, age_brings, age_plans ("Raiders or Settlers"), spend {food, says, target} while food lies idle, walkers ("3 villagers" or "").
 static func next(facts: Dictionary, left: Array[String]) -> Dictionary:
 	for id: String in ALL:
 		if id in left:
@@ -59,9 +61,15 @@ static func tell(id: String, facts: Dictionary) -> Dictionary:
 					DeckWords.units(answer["against"]) if answer["count"] > 1 else DeckWords.unit(answer["against"]), DeckWords.units(answer["type"])]
 				target = &"pad:train"
 		AGE:
-			if facts.get("age_ready", false) and facts.get("bar", &"") != &"upgrades":
-				text = "Tap Age up for %s. It brings %s." % [facts["age_name"], facts["age_brings"]]
-				target = &"town:age"
+			if facts.get("age_ready", false):
+				var open: bool = facts.get("bar", &"") == &"upgrades"
+				text = "Choose %s. Both bring %s." % [facts["age_plans"], facts["age_brings"]] if open else "Tap Age up for %s. It brings %s." % [facts["age_name"], facts["age_brings"]]
+				target = &"upgrades:age" if open else &"town:age"
+		SPEND:
+			var spend: Dictionary = facts.get("spend", {})
+			if not spend.is_empty():
+				text = "%d food lies idle. %s" % [spend["food"], spend["says"]]
+				target = spend["target"]
 		CAMP:
 			if facts.get("walkers", "") != "":
 				text = "%s walk a long way. Tap Build, then Camp." % facts["walkers"]

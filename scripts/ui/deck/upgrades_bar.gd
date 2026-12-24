@@ -162,6 +162,13 @@ func line_text() -> String:
 	return _line
 
 
+## An age that comes with a plan is bought by either of its two cards.
+func highlight(id: StringName) -> bool:
+	for key: StringName in cards:
+		cards[key].pointed = key == id if id != AGE or not _with_plans else String(key).begins_with(PLAN)
+	return cards.has(id)
+
+
 func _refresh_age(age: Dictionary) -> void:
 	var card: DeckCard = cards[AGE]
 	card.visible = not age.is_empty() and _with_age
