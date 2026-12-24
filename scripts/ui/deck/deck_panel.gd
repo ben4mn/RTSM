@@ -44,6 +44,11 @@ func refresh(_snapshot: Dictionary) -> void:
 	pass
 
 
+## Override: the id under which a tap on this card is remembered (snapshot["kept"]).
+func order_of(id: StringName) -> StringName:
+	return id
+
+
 ## Override: the sentence shown while nothing else is being said.
 func line_text() -> String:
 	return ""

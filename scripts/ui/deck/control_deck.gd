@@ -232,8 +232,16 @@ func refresh(numbers: Dictionary) -> void:
 		each.refresh(snapshot)
 	if bar_name != &"":
 		_bars[bar_name].refresh(snapshot)
+	_mark_kept()
 	_light_opener()
 	_show_line()
+
+
+func _mark_kept() -> void:
+	var kept: StringName = snapshot.get("kept", &"")
+	if bar_name != &"":
+		for id: StringName in _bars[bar_name].cards:
+			_bars[bar_name].cards[id].kept = kept != &"" and _bars[bar_name].order_of(id) == kept
 
 
 func apply_layout(safe: Rect2) -> void:

@@ -36,6 +36,14 @@ static func short_effect(definition: Dictionary, player: int = 0) -> Array[Strin
 	return [str(definition.get("name", "")), ""]
 
 
+## The one name of an upgrade, on its card and wherever else it is spoken of:
+## "Warriors +3 attack".
+static func title(research_id: String, player: int = 0) -> String:
+	if TechData.is_age_research(research_id):
+		return DeckWords.AGES[TechData.age_research_target(research_id)]
+	return " ".join(short_effect(TechData.get_research_definition(research_id), player)).strip_edges()
+
+
 ## For a narrow card, the longest first: "Wood +20%", "+20%", "Wood".
 static func names(research_id: String) -> Array[String]:
 	var words: Array[String] = short_effect(TechData.get_research_definition(research_id))

@@ -5,14 +5,22 @@ extends DeckHandler
 const PLAYER := 0
 ## What an upgrade does stays in the line this long.
 const READ_SECONDS := 4.0
+## Always in this order, so that a thumb finds them blind: the soldiers and what
+## they fight with, then the villagers' work, then the rest.
+const ORDER: Array[String] = ["man_at_arms", "champion", "crossbowman", "knight", "forging", "iron_casting", "scale_mail", "chain_mail",
+	"fletching", "yeomen", "wheelbarrow", "horse_collar", "double_bit_axe", "gold_panning", "stone_keep", "chivalry", "yam"]
 ## How long an online order may stay unanswered before another tap sends it again.
 const ANSWER_MSEC := 3000
 
 ## Research asked of the server -> {title, until}. Undo comes once it runs.
 var _asked: Dictionary[String, Dictionary] = {}
+## Research id -> its place in the fixed order of the bar.
+var _rank: Dictionary[String, int] = {}
 
 
 func ready() -> void:
+	for id: String in ORDER:
+		_rank[id] = _rank.size()
 	# The rows are only counted while the bar is open.
 	deck.bar_changed.connect(func(bar: StringName) -> void:
 		if bar == &"upgrades" and orders.handlers.has(&"upgrades"):
@@ -63,8 +71,7 @@ func _offer_undo(title: String, id: String) -> void:
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
 	snapshot["upgrades"] = {"age": _describe_age()}
-	if deck.bar_name == &"upgrades":
-		_describe_all(snapshot["upgrades"])
+	_describe_all(snapshot["upgrades"], deck.bar_name == &"upgrades")
 
 
 # --- The next age ---
@@ -118,13 +125,17 @@ func _age_up() -> void:
 			show_in_build(types, "Build one of these for %s" % title, true)
 		return
 	if not (age["missing"] as Dictionary).is_empty():
-		orders.say_missing(title, age["missing"])
+		if age["need"] == "":
+			orders.keep_tap(&"upgrades:age", title, age["cost"])
+		else:
+			orders.say_missing(title, age["missing"], age["cost"])
 		return
 	if not age["ready"]:
 		deck.say("%s: %s" % [title, age["need"] if age["need"] != "" else "wait a moment"])
 		return
 	var research: String = TechData.age_research_id(age["target"])
 	if is_asked(research):
+		deck.say("%s is on its way" % title)
 		return
 	if NetworkSession.is_client():
 		if not NetworkSession.send_command("age"):
@@ -142,16 +153,22 @@ func _age_up() -> void:
 ## [{"id", "who", "effect", "cost", "missing", "progress", "left"}].
 ## "sites": the buildings that are missing for more,
 ## [{"type", "count", "cost", "missing", "progress" (-1: not on its way)}].
-func _describe_all(upgrades: Dictionary) -> void:
+## "done": what is researched. "payable": how many could be bought right now;
+## a closed bar needs no more than that.
+func _describe_all(upgrades: Dictionary, open: bool) -> void:
 	var age: int = GameManager.get_player_age(PLAYER)
 	var have: Dictionary[int, bool] = {}
 	var running: Dictionary[String, float] = {}
+	var idle: Dictionary[int, bool] = {}
 	for entry: Variant in main._player_buildings[0]:
 		if is_instance_valid(entry) and entry.state == BuildingBase.State.ACTIVE:
 			have[entry.building_type] = true
-			if not entry.research_id.is_empty():
+			if entry.research_id.is_empty():
+				idle[entry.building_type] = true
+			else:
 				running[entry.research_id] = entry.get_research_ratio()
 	var rows: Array[Dictionary] = []
+	var payable: int = 0
 	var waiting: Dictionary[int, int] = {}
 	for definition: Dictionary in TechData.RESEARCH_DEFS:
 		var id: String = definition["id"]
@@ -163,17 +180,41 @@ func _describe_all(upgrades: Dictionary) -> void:
 		if not have.has(type):
 			waiting[type] = waiting.get(type, 0) + 1
 			continue
+		if idle.has(type) and not running.has(id) and ResourceManager.can_afford(PLAYER, definition["cost"]):
+			payable += 1
+		if not open:
+			continue
 		var words: Array[String] = UpgradeText.short_effect(definition, PLAYER)
 		rows.append({"id": id, "who": words[0], "effect": words[1], "cost": definition["cost"],
 			"missing": ResourceManager.get_missing_resources(PLAYER, definition["cost"]), "progress": running.get(id, -1.0),
 			"left": ceili(float(definition["time"]) * (1.0 - running.get(id, 0.0)))})
+	upgrades["payable"] = payable
+	if not open:
+		return
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _rank.get(a["id"], ORDER.size()) < _rank.get(b["id"], ORDER.size()))
 	upgrades["rows"] = rows
+	upgrades["done"] = GameManager.researched_upgrades.get(PLAYER, [])
+	upgrades["star"] = _for_most_soldiers(rows)
 	var sites: Array[Dictionary] = []
 	for type: int in UpgradesBar.SITES:
 		if waiting.has(type):
 			var cost: Dictionary = BuildingData.get_building_cost(type, PLAYER)
 			sites.append({"type": type, "count": waiting[type], "cost": cost, "missing": ResourceManager.get_missing_resources(PLAYER, cost), "progress": _site_progress(type)})
 	upgrades["sites"] = sites
+
+
+## The upgrade of the kind of soldier you have most of, or "".
+func _for_most_soldiers(rows: Array[Dictionary]) -> String:
+	var counts: Dictionary[int, int] = {}
+	for entry: Variant in main._player_units[PLAYER]:
+		if main._is_live_owned_fighter(entry):
+			counts[entry.unit_type] = counts.get(entry.unit_type, 0) + 1
+	var most: int = counts.values().max() if not counts.is_empty() else 0
+	for row: Dictionary in rows:
+		var tier: Dictionary = TechData.get_research_definition(row["id"]).get("tier", {})
+		if not tier.is_empty() and row["progress"] < 0.0 and most > 0 and counts.get(int(tier["unit_type"]), 0) == most:
+			return row["id"]
+	return ""
 
 
 ## How far a building that was ordered has come, -1 without one.
@@ -186,17 +227,22 @@ func _site_progress(type: int) -> float:
 
 
 func _build(type: int) -> void:
-	if _site_progress(type) >= 0.0:
-		deck.say("%s is on its way" % DeckWords.building(type))
+	var stands: bool = main._player_buildings[PLAYER].any(func(entry: Variant) -> bool:
+		return is_instance_valid(entry) and entry.building_type == type and entry.state == BuildingBase.State.ACTIVE)
+	if stands or _site_progress(type) >= 0.0:
+		deck.say("%s is %s" % [DeckWords.building(type), "ready" if stands else "on its way"])
 	else:
 		(orders.handlers[&"build"] as BuildOrders).build_needed(type)
 
 
 func _research(id: String) -> void:
 	var definition: Dictionary = GameManager.get_research_definition(PLAYER, id)
-	if definition.is_empty() or is_asked(id):
+	if definition.is_empty():
 		return
-	var title: String = " ".join(UpgradeText.short_effect(definition, PLAYER))
+	var title: String = UpgradeText.title(id, PLAYER)
+	if GameManager.has_research(PLAYER, id) or is_asked(id):
+		deck.say("%s is %s" % [title, "on its way" if is_asked(id) else "done"])
+		return
 	var type: int = definition["building_type"]
 	var maker: BuildingBase = null
 	var soonest: float = INF
@@ -215,8 +261,11 @@ func _research(id: String) -> void:
 		deck.say("%s needs a %s" % [title, DeckWords.building(type)])
 		return
 	var missing: Dictionary = ResourceManager.get_missing_resources(PLAYER, definition["cost"])
+	if not missing.is_empty() and soonest <= 0.0:
+		orders.keep_tap(StringName("upgrades:" + id), title, definition["cost"])
+		return
 	if not missing.is_empty():
-		orders.say_missing(title, missing)
+		orders.say_missing(title, missing, definition["cost"])
 		return
 	if soonest > 0.0:
 		deck.say("The %s is busy for %d s" % [DeckWords.building(type), ceili(soonest)])
