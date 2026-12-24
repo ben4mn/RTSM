@@ -19,6 +19,7 @@ func run_cases() -> void:
 	case_name = "deck_hands"
 	map.fog_of_war.reveal_all()
 	_sel = map.selection_mgr
+	map.camera.zoom = Vector2.ONE * 1.35
 	_field = _open_field()
 	await _pull_on_the_men()
 	await _pull_on_a_button()
