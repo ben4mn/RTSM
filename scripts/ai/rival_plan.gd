@@ -17,7 +17,7 @@ const NUMBERS: Dictionary = {
 			"villagers_dark": 10, "villagers_feudal": 13, "villagers_castle": 3,
 			"feudal_at": 240.0, "castle_at": 600.0, "age_villagers": {2: 8, 3: 11},
 			"dark_soldiers": 9, "soldiers": 24, "home_guard": 0,
-			"first_attack_at": 175.0, "first_wave": 6, "later_wave": 9, "castle_wave": 16, "stall_seconds": 40.0,
+			"first_attack_at": 160.0, "first_wave": 6, "later_wave": 9, "castle_wave": 16, "stall_seconds": 40.0,
 			"second_tc_delay": -1.0,
 		},
 		AIController.Difficulty.HARD: {
@@ -31,15 +31,15 @@ const NUMBERS: Dictionary = {
 	Id.MASON: {
 		AIController.Difficulty.MEDIUM: {
 			"villagers_dark": 14, "villagers_feudal": 25, "villagers_castle": 7,
-			"castle_at": 400.0, "age_villagers": {2: 11, 3: 18}, "age_soldiers": {2: 2, 3: 2},
-			"army_from": 345.0, "guard_soldiers": 4,
-			"first_attack_at": 540.0, "first_wave": 26, "later_wave": 30, "castle_wave": 34,
+			"castle_at": 480.0, "age_villagers": {2: 11, 3: 18}, "age_soldiers": {2: 2, 3: 2},
+			"army_from": 330.0, "guard_soldiers": 7, "late_guard": 13, "late_guard_from": 235.0, "strikes_from": 900.0,
+			"first_attack_at": 540.0, "first_wave": 26, "first_wave_most": 24, "later_wave": 30, "castle_wave": 34,
 			"second_tc_delay": 0.0, "towers": 2, "siege": 4,
 		},
 		AIController.Difficulty.HARD: {
 			"villagers_dark": 15, "villagers_feudal": 28, "villagers_castle": 8,
-			"castle_at": 360.0, "age_villagers": {2: 12, 3: 20}, "age_soldiers": {2: 2, 3: 2},
-			"army_from": 330.0, "guard_soldiers": 4,
+			"castle_at": 440.0, "age_villagers": {2: 12, 3: 20}, "age_soldiers": {2: 2, 3: 2},
+			"army_from": 300.0, "guard_soldiers": 8, "late_guard": 14, "late_guard_from": 195.0, "strikes_from": 900.0,
 			"first_attack_at": 480.0, "first_wave": 28, "later_wave": 32, "castle_wave": 38,
 			"second_tc_delay": 0.0, "towers": 3, "siege": 6,
 		},
@@ -73,13 +73,14 @@ func value(key: String, standard: Variant) -> Variant:
 ## Soldiers and scouts wanted at home while nobody threatens it.
 func soldier_cap(dark_standard: int) -> int:
 	if ai._game_time < float(value("army_from", 0.0)):
-		return int(value("guard_soldiers", 0))
+		return int(value("late_guard" if ai._game_time >= float(value("late_guard_from", 0.0)) else "guard_soldiers", 0))
 	return int(value("dark_soldiers", dark_standard) if GameManager.get_player_age(ai.player_id) <= 1 else value("soldiers", 1000))
 
 
-## True while the few soldiers are the plan and not a defeat.
-func is_still_building() -> bool:
-	return ai._game_time < float(value("army_from", 0.0)) and ai._get_villagers().size() > int(value("villagers_dark", 0)) / 2
+## The first big attack is never larger than a careful player could have built.
+## Whoever is left over comes with the next one.
+func trim_first_wave(army: Array) -> Array:
+	return army if ai._has_launched_field_attack else army.slice(0, int(value("first_wave_most", army.size())))
 
 
 ## Towers come right after the second Town Center.

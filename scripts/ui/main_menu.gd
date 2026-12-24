@@ -4,6 +4,7 @@ extends Control
 const THEME := preload("res://scripts/ui/kingdom_theme.gd")
 const DIORAMA := preload("res://scripts/ui/menu_diorama.gd")
 const MAP_PREVIEW := preload("res://scripts/ui/map_preview.gd")
+const RIVAL_PLAN := preload("res://scripts/ai/rival_plan.gd")
 const WEB_SHELL_BRIDGE := preload("res://scripts/ui/web_shell_bridge.gd")
 const HOME_NOTE := "English · French · Mongols\nSolo against AI · Friends or quick match"
 const OUTDATED_SAVE_NOTE := "Your saved solo battle is from an older version\nand can't be resumed. Start a new one."
@@ -17,7 +18,6 @@ const TEAL := Color("b1ceb4")
 const BORDER := Color("617467")
 const SOLO_RECORDS := preload("res://scripts/managers/solo_records.gd")
 const MATCH_STORY := preload("res://scripts/main/match_story.gd")
-const RIVAL_PLAN := preload("res://scripts/ai/rival_plan.gd")
 const DIFFICULTY_NAMES: Array[String] = ["Easy", "Medium", "Hard"]
 const DIFFICULTY_DESCRIPTIONS: Array[String] = ["Time to build. Light pressure.", "Regular raids. Balanced pressure.", "Early raids. Relentless pressure."]
 const MAP_TRAITS: Array[String] = ["Room to manoeuvre", "Control the crossings", "Find the side routes", "Raid around the lakes", "Contest the central gold"]

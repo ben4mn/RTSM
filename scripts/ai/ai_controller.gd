@@ -475,8 +475,6 @@ func start_ai(base_tile: Vector2i, base_world_pos: Vector2) -> void:
 	_boar_party_assembling = false
 	_raid_units.clear()
 	_last_raid_time = -INF
-	_raid_answer = RAID_ANSWER.new(self)
-	_shrine = SHRINE_SQUAD.new(self)
 	_feudal_paid_farm_foundations = 0
 	_feudal_paid_farm_foundation_ids.clear()
 	_build_site_search_cursors.clear()
@@ -3897,7 +3895,7 @@ func _check_attack_or_defend() -> void:
 	var home_defenders: Array = []
 	var army_away: bool = _attack_in_progress or not _objective_units.is_empty()
 	if not _uses_compact_population_policy() and (army_away or not _shrine.detached().is_empty()):
-		home_defenders = _get_fighting_units().filter(func(unit: Variant) -> bool: return unit not in _attack_wave_units and unit not in _objective_units and unit not in _shrine.detached())
+		home_defenders = _get_fighting_units().filter(func(unit: Variant) -> bool: return unit not in _attack_wave_units and unit not in _muster.front and unit not in _objective_units and unit not in _shrine.detached())
 	var local_defense: bool = _raid_answer.striking or (not home_defenders.is_empty() and _evaluate_units_strength(home_defenders) >= 1.5 * _evaluate_units_strength(defense_threats))
 	if not defense_threats.is_empty():
 		if local_defense:
@@ -4040,7 +4038,7 @@ func _check_attack_or_defend() -> void:
 				if _healing_ids.has(unit.get_instance_id()) and unit.hp >= unit.max_hp * HEAL_JOIN_RATIO:
 					_healing_ids.erase(unit.get_instance_id())
 					military.append(unit)
-			military = military.filter(func(unit: Variant) -> bool: return unit not in _shrine.units)
+			military = _plan.trim_first_wave(military.filter(func(unit: Variant) -> bool: return unit not in _shrine.units))
 			if difficulty == Difficulty.EASY:
 				# K: small waves that grow slowly; the rest of the army stays home.
 				military = military.slice(0, _get_easy_wave_size())
@@ -4597,7 +4595,7 @@ func _get_base_reserve_units(military: Array) -> Array:
 		return []
 	var candidates: Array = []
 	for unit in military:
-		if not is_instance_valid(unit) or unit in _objective_units or unit in _shrine.detached():
+		if not is_instance_valid(unit) or unit in _objective_units or unit in _shrine.detached() or unit in _muster.front:
 			continue
 		if _uses_large_army_objective_policy() and unit in _attack_wave_units:
 			continue

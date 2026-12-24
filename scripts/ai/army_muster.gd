@@ -37,6 +37,9 @@ var deadline: float = 0.0
 var horn_at: float = INF
 var leave_at: Dictionary = {}  # unit instance id -> game time
 var departed_size: int = 0
+## Soldiers of the last army who still fight at the target. They stay there while
+## the next one gathers, and join it when it arrives.
+var front: Array = []
 var ai: AIController
 
 
@@ -59,23 +62,26 @@ func cancel() -> void:
 	leave_at.clear()
 	horn_at = INF
 	departed_size = 0
+	front.clear()
 
 
 ## Take over a launch. Returns false when the attack should simply set off.
 func begin(units: Array, target_position: Vector2, target_node: Node) -> bool:
 	if not enabled() or units.is_empty():
 		return false
-	var route: PackedVector2Array = ai.game_map.get_navigation_world_path(ai._average_node_position(units), target_position, 64.0)
+	var ahead: Array = units.filter(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(target_position) <= AT_THE_GATES)
+	units = units.filter(func(unit: UnitBase) -> bool: return unit not in ahead)
+	var route: PackedVector2Array = ai.game_map.get_navigation_world_path(ai._average_node_position(ahead if units.is_empty() else units), target_position, 64.0)
 	if route.size() < 2:
 		return false
 	cancel()
-	var front: Array = units.filter(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(target_position) <= AT_THE_GATES)
-	if front.size() * 2 >= units.size():
+	if ahead.size() >= units.size():
 		# Whoever is still at home comes with the next army.
-		ai._send_attack(front, target_position)
-		ai._begin_attack_wave(front, target_position, target_node)
-		departed_size = front.size()
+		ai._send_attack(ahead, target_position)
+		ai._begin_attack_wave(ahead, target_position, target_node)
+		departed_size = ahead.size()
 		return true
+	front = ahead
 	target = target_position
 	ai._begin_attack_wave(units, target_position, target_node)
 	var index: int = _stage_index(route)
@@ -137,11 +143,29 @@ func _seen_by_enemy(position: Vector2) -> bool:
 
 ## Runs once per decision while a wave exists. True while it still gathers.
 func tick() -> bool:
+	_tick_front()
 	if phase == Phase.GATHER:
 		_tick_gather()
 	if phase == Phase.MARCH:
 		_tick_march()
 	return phase == Phase.GATHER
+
+
+func _tick_front() -> void:
+	var goal: Vector2 = ai._attack_wave_target_position
+	front = front.filter(func(unit: Variant) -> bool:
+		return ai._is_live_tree_node(unit) and (unit as UnitBase).current_state != UnitBase.State.DEAD and unit not in ai._objective_units and not ai._healing_ids.has((unit as UnitBase).get_instance_id()) and (unit as UnitBase).global_position.distance_to(goal) <= AT_THE_GATES)
+	if front.is_empty():
+		return
+	if _enemy_strength_near(ai._average_node_position(front)) > OUTMATCHED_RATIO * ai._evaluate_units_strength(front):
+		_walk_home(front)
+		front.clear()
+	elif phase == Phase.NONE and ai._get_closest_wave_distance(ai._attack_wave_units, goal) <= AT_THE_GATES:
+		ai._attack_wave_units.append_array(front)
+		departed_size += front.size()
+		front.clear()
+	else:
+		ai._issue_attack_orders(front.filter(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), goal)
 
 
 func _tick_gather() -> void:
@@ -222,15 +246,21 @@ func is_losing() -> bool:
 
 ## Everyone breaks off in the same moment and gathers at the Town Center.
 func retreat() -> void:
-	var members: Array[UnitBase] = []
-	members.assign(ai._get_attack_wave_survivors())
+	var members: Array = ai._get_attack_wave_survivors()
+	members.append_array(front.filter(func(unit: Variant) -> bool: return ai._is_live_tree_node(unit) and (unit as UnitBase).current_state != UnitBase.State.DEAD))
 	ai._clear_attack_wave()
+	_walk_home(members)
+	ai._last_strategy_decision = "retreat"
+
+
+func _walk_home(units: Array) -> void:
+	var members: Array[UnitBase] = []
+	members.assign(units)
 	for order: Dictionary in PLANNER.plan(ai.game_map, members, ai._world_to_tile(home_point()), ai._my_units, ai.player_id):
 		if (order.path as PackedVector2Array).is_empty():
 			(order.unit as UnitBase).command_move(home_point())
 		else:
 			(order.unit as UnitBase).command_move_path(order.path)
-	ai._last_strategy_decision = "retreat"
 
 
 ## In front of the Town Center, under its arrows.
@@ -262,7 +292,7 @@ static func _length(route: PackedVector2Array, from: int) -> float:
 
 
 func capture() -> Dictionary:
-	return {"phase": phase, "stage": stage, "target": target, "deadline": deadline, "horn_at": horn_at, "leave_at": leave_at.duplicate(), "departed_size": departed_size}
+	return {"phase": phase, "stage": stage, "target": target, "deadline": deadline, "horn_at": horn_at, "leave_at": leave_at.duplicate(), "departed_size": departed_size, "front": front.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))}
 
 
 func restore(saved: Dictionary) -> void:
@@ -273,3 +303,4 @@ func restore(saved: Dictionary) -> void:
 	horn_at = float(saved.get("horn_at", INF))
 	leave_at = saved.get("leave_at", {})
 	departed_size = int(saved.get("departed_size", 0))
+	front = (saved.get("front", []) as Array).filter(func(unit: Variant) -> bool: return is_instance_valid(unit))

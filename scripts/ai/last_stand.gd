@@ -1,17 +1,30 @@
 extends RefCounted
 ## The end of a war that is already won: the beaten rival throws in everything
 ## it has once, then raises a white flag. The flag is only an offer. The war
-## goes on until the player accepts it. Easy raises the flag without a charge.
+## goes on until the player accepts it, or until the rival has an army again.
+## Easy raises the flag without a charge.
 
 enum Phase { FIGHTING, CHARGE, FLAG }
 
-const FEW_FIGHTERS: int = 2
-const FEW_SECONDS: float = 45.0
-const NONE_SECONDS: float = 90.0
-const OUTNUMBERED_RATIO: int = 4
+## The war is decided when the player's army stays this much bigger for this
+## long. In 120 recorded matches nobody came back from there, and it comes half
+## a minute after the fight that settled it.
+const OUTNUMBERED_RATIO: float = 2.5
 const OUTNUMBERED_BY: int = 8
-const PLAYER_KILLS: int = 8
+const OUTNUMBERED_SECONDS: float = 30.0
+const PLAYER_KILLS: int = 12
+## Nobody gives up earlier: a rush that failed is not yet a lost war, and the
+## Mason has few soldiers until then because it builds.
+const EARLIEST_SECONDS: float = 420.0
+## A rival without any soldier needs fewer lost fights.
+const NONE_SECONDS: float = 45.0
+const NONE_KILLS: int = 5
+## The flag comes down when the player no longer has this much more.
+const RECOVERED_RATIO: float = 1.5
+const FEW_FIGHTERS: int = 2
 const CHARGE_SECONDS: float = 40.0
+## Three stragglers are no charge. Then the flag goes up at once.
+const CHARGE_SOLDIERS: int = 4
 ## Villagers join the charge when the player's soldiers are this near, and
 ## this many stay at work: the war may go on.
 const VILLAGER_CHARGE_RADIUS: float = 700.0
@@ -23,10 +36,12 @@ var ai: AIController
 ## The match, for the player's army and kills. Nothing happens without it.
 var main: Node = null
 var phase: Phase = Phase.FIGHTING
-var few_since: float = INF
+var outnumbered_since: float = INF
 var none_since: float = INF
 var charge_until: float = 0.0
 var charging: Array = []
+## There is only one last charge in a match.
+var charged: bool = false
 
 
 func _init(controller: AIController) -> void:
@@ -35,34 +50,48 @@ func _init(controller: AIController) -> void:
 
 ## Once per decision. True while the last charge has every soldier.
 func tick() -> bool:
-	if main == null or phase == Phase.FLAG:
+	if main == null:
+		return false
+	if phase == Phase.FLAG:
+		if _has_recovered():
+			phase = Phase.FIGHTING
+			outnumbered_since = INF
+			none_since = INF
 		return false
 	if phase == Phase.CHARGE:
 		return _tick_charge()
 	if not _is_beaten() or not may_surrender():
 		return false
-	if ai.difficulty == AIController.Difficulty.EASY:
+	if charged or ai.difficulty == AIController.Difficulty.EASY:
 		phase = Phase.FLAG
 		return false
 	return _charge()
 
 
-## The offer stands now. It is taken back while the player is in danger.
+## The offer stands now. It is taken back while the player is in danger, and
+## when the rival is no longer beaten.
 func is_offered() -> bool:
-	return phase == Phase.FLAG and may_surrender()
+	return phase == Phase.FLAG and not _has_recovered() and may_surrender()
+
+
+## A soldier or two is no army, unless the player has even fewer. The player's
+## own losses alone do not take the offer away.
+func _has_recovered() -> bool:
+	var own: int = ai._get_fighting_units().size()
+	return _player_fighters().size() < own * (RECOVERED_RATIO if own > FEW_FIGHTERS else 1.0)
 
 
 func _is_beaten() -> bool:
 	var now: float = ai._game_time
 	var own: int = ai._get_fighting_units().size()
 	var theirs: int = _player_fighters().size()
-	few_since = minf(few_since, now) if own <= FEW_FIGHTERS else INF
-	none_since = minf(none_since, now) if own == 0 else INF
-	if ai._plan.is_still_building():
+	var outnumbered: bool = theirs - own >= OUTNUMBERED_BY
+	none_since = minf(none_since, now) if own == 0 and outnumbered else INF
+	outnumbered_since = minf(outnumbered_since, now) if outnumbered and theirs >= own * OUTNUMBERED_RATIO else INF
+	if now < EARLIEST_SECONDS:
 		return false
-	if now - none_since >= NONE_SECONDS and theirs >= OUTNUMBERED_BY:
-		return true
-	return now - few_since >= FEW_SECONDS and theirs >= own * OUTNUMBERED_RATIO and theirs - own >= OUTNUMBERED_BY and int(main._stats[ai.enemy_id].units_killed) >= PLAYER_KILLS
+	var kills: int = int(main._stats[ai.enemy_id].units_killed)
+	return (now - none_since >= NONE_SECONDS and kills >= NONE_KILLS) or (now - outnumbered_since >= OUTNUMBERED_SECONDS and kills >= PLAYER_KILLS)
 
 
 func _player_fighters() -> Array:
@@ -95,12 +124,13 @@ func _player_in_danger() -> bool:
 func _charge() -> bool:
 	var goal: Vector2 = _charge_goal()
 	charging = ai._get_fighting_units()
+	if charging.size() < CHARGE_SOLDIERS:
+		charging.clear()
+		phase = Phase.FLAG
+		return false
 	var hands: Array = ai._get_villagers()
 	hands.sort_custom(func(a: UnitBase, b: UnitBase) -> bool: return a.global_position.distance_squared_to(goal) < b.global_position.distance_squared_to(goal))
 	charging.append_array(hands.slice(0, maxi(0, hands.size() - VILLAGERS_KEPT)).filter(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(goal) <= VILLAGER_CHARGE_RADIUS))
-	if charging.is_empty():
-		phase = Phase.FLAG  # Nobody is left to charge.
-		return false
 	ai._clear_attack_wave()
 	ai._release_objective_units()
 	ai._raid_units.clear()
@@ -108,6 +138,7 @@ func _charge() -> bool:
 	ai._healing_ids.clear()
 	ai._raid_answer.militia.clear()
 	phase = Phase.CHARGE
+	charged = true
 	charge_until = ai._game_time + CHARGE_SECONDS
 	_send(charging, goal)
 	ai.ai_last_charge.emit()
@@ -158,12 +189,13 @@ func _charge_goal() -> Vector2:
 
 
 func capture() -> Dictionary:
-	return {"phase": phase, "few_since": few_since, "none_since": none_since, "charge_until": charge_until, "charging": charging.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))}
+	return {"phase": phase, "outnumbered_since": outnumbered_since, "none_since": none_since, "charge_until": charge_until, "charged": charged, "charging": charging.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))}
 
 
 func restore(saved: Dictionary) -> void:
 	phase = int(saved.get("phase", Phase.FIGHTING)) as Phase
-	few_since = float(saved.get("few_since", INF))
+	outnumbered_since = float(saved.get("outnumbered_since", INF))
 	none_since = float(saved.get("none_since", INF))
 	charge_until = float(saved.get("charge_until", 0.0))
+	charged = bool(saved.get("charged", phase != Phase.FIGHTING))
 	charging = (saved.get("charging", []) as Array).filter(func(unit: Variant) -> bool: return is_instance_valid(unit))

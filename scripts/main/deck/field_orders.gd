@@ -110,7 +110,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 		alarms.append(hit["place"])
 	snapshot["field"] = {"clock": SacredChip.clock(floorf(GameManager.game_time)), "sacred": _sacred(),
 		"raid": _raid, "bell": _bell, "bell_now": _bell_now, "news": _news, "alarms": alarms,
-		"offer": _flag() != null and _flag().offered}
+		"offer": _flag().offer() if _flag() != null else ""}
 
 
 func tick() -> void:

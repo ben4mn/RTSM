@@ -41,11 +41,17 @@ func _name() -> String:
 
 
 func _process(_delta: float) -> void:
-	if main.ai_controller._last_stand.phase != main.ai_controller._last_stand.Phase.FLAG:
-		offered = false
-		return
-	offered = GameManager.current_state in [GameManager.GameState.PLAYING, GameManager.GameState.PAUSED] and main.ai_controller._last_stand.is_offered()
+	var stand: RefCounted = main.ai_controller._last_stand
+	var now: bool = GameManager.current_state in [GameManager.GameState.PLAYING, GameManager.GameState.PAUSED] and stand.phase == stand.Phase.FLAG and stand.is_offered()
+	if now and not offered:
+		AudioManager.play_ui("sacred_captured")
+	offered = now
 	_fly()
+
+
+## "The Wolf surrenders" while the player may accept, else "".
+func offer() -> String:
+	return "%s %s" % [_name(), "surrenders" if main.ai_controller._plan.is_active() else "surrender"] if offered else ""
 
 
 ## The ordinary end of a match, with its own reason.

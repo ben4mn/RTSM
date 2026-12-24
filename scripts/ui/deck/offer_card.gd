@@ -1,7 +1,8 @@
 class_name OfferCard
 extends DeckPanel
 ## The one button of a beaten rival: accept the white flag and win. It has a
-## fixed place in the middle, away from both thumbs. `snapshot.field.offer`.
+## fixed place in the middle, away from both thumbs. `snapshot.field.offer` says
+## who gives up, "" while nobody does.
 
 const ACCEPT := &"field:accept"
 ## It appears during a fight: a tap this early was meant for the field.
@@ -9,7 +10,7 @@ const TAP_GUARD_MSEC := 700
 
 
 func build() -> void:
-	add_card(ACCEPT, {"caption": "Accept", "note": "They surrender", "layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon("check"),
+	add_card(ACCEPT, {"caption": "Accept", "layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon("check"),
 		"look": DeckCard.Look.GOLD, "accessibility_name": "Accept their surrender and win"})
 	hide()
 
@@ -20,7 +21,10 @@ func layout(geo: Dictionary) -> void:
 
 
 func refresh(snapshot: Dictionary) -> void:
-	var offered: bool = (snapshot.get("field", {}) as Dictionary).get("offer", false) and not _is_under_a_bar()
+	var offer: String = (snapshot.get("field", {}) as Dictionary).get("offer", "")
+	var offered: bool = offer != "" and not _is_under_a_bar()
+	if offered:
+		cards[ACCEPT].note = offer
 	if offered and not visible:
 		ignore_presses(TAP_GUARD_MSEC)
 	elif not offered and visible:
