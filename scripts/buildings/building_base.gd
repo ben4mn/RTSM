@@ -104,7 +104,7 @@ class ConstructionFrame extends Node2D:
 			draw_line(foot + rise + Vector2(-2.5, 1.0), foot + rise + Vector2(2.5, -1.0), lit_edge, 1.2, true)
 
 # Defensive building weapons. Names preserve the existing tower damage API.
-const SEE_THROUGH_ALPHA: float = 0.35
+const SEE_THROUGH_ALPHA: float = 0.55
 const SEE_THROUGH_SECONDS: float = 0.18
 var _see_through: bool = false
 var _solidity: float = 1.0

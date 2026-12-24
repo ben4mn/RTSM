@@ -24,6 +24,7 @@ func run_cases() -> void:
 	await _an_army()
 	await _who_stays()
 	await _too_far()
+	await _who_ran_home()
 
 
 func _a_raid() -> void:
@@ -80,6 +81,24 @@ func _too_far() -> void:
 	await wait(TownWatch.AFTER_SECONDS + 2.0)
 	expect(men.all(_is_idle), "they leave the town")
 	remove(men + raiders)
+
+
+## Pulled back into the town: after a while in peace they watch it again.
+func _who_ran_home() -> void:
+	var men: Array[Node2D] = _squad(T.INFANTRY, 6, 0, _yard)
+	var out: UnitBase = place(T.INFANTRY, 0, tc.global_position + Vector2(0, -900))
+	await wait(0.5)
+	for man: UnitBase in men + [out]:
+		man._post = man.global_position
+		man._ran_here = true
+	await step(TownWatch.RESTED_SECONDS * 0.6)
+	expect(men.all(func(man: UnitBase) -> bool: return man._ran_here), "they forget at once that they ran")
+	await step(TownWatch.RESTED_SECONDS * 0.8)
+	expect(not men.any(func(man: UnitBase) -> bool: return man._ran_here), "in peace at home they never forget it")
+	expect(out._ran_here, "out in the field he forgets it")
+	var raiders: Array[Node2D] = _strike(2, _house)
+	expect(await step_until(func() -> bool: return _gone(men).size() > 0, 18.0), "who ran home once never goes to raiders again")
+	remove(men + raiders + [out])
 
 
 # --- Helpers ---

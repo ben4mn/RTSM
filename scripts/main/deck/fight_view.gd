@@ -7,16 +7,16 @@ extends Node
 
 const LOOK_SECONDS := 0.2
 ## No finger on the map for this long.
-const REST_SECONDS := 0.6
+const REST_SECONDS := 1.0
 ## The player, or a button, has moved the view: it stays there this long.
 const OWN_LOOK_SECONDS := 3.0
 ## Screen units in a second, and how fast it gets up to that.
-const SPEED := 90.0
+const SPEED := 50.0
 const GATHER_SPEED := 160.0
 ## It slows down over this many seconds before it stops.
 const SLOW_SECONDS := 0.4
 ## Less than this out of place is left as it is.
-const LEAST := 16.0
+const LEAST := 40.0
 ## Air around them.
 const MARGIN := 10.0
 ## A man, seen from his feet.

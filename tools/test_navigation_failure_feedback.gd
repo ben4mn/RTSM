@@ -46,6 +46,9 @@ func _run() -> void:
 	var selection: SelectionManager = map.get("selection_mgr")
 	selection.select_single(unit)
 	_clear_notices()
+	unit.navigation_failed.emit(unit, target)
+	_expect(_notices().is_empty(), "without an order of the player a blocked way is no news")
+	selection.order_given.emit(TapRules.Order.MARCH, null)
 	unit.command_move(target)
 	for tick: int in 100:
 		unit._process(0.05)

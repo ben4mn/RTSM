@@ -1,7 +1,8 @@
 class_name PullBack
 extends RefCounted
 ## Who runs when a tap on the map leads out of a fight: those who are in it.
-## Everybody else marches there and fights what he meets.
+## Everybody else marches there and fights what he meets. Only what can hurt them
+## makes a fight: soldiers and buildings that shoot, not a House they burn.
 
 ## An enemy this near to one of them who fights is a fight, in tiles, and one
 ## this near who only stands there.
@@ -9,9 +10,14 @@ const NEAR_TILES := 6.0
 const BESIDE_TILES := 4.0
 ## Hit this short a time ago: he is still in the fight.
 const HIT_SECONDS := 2.5
-## No flight ends nearer to an enemy one sees, or nearer to where it began: that
-## is a step back in the fight, and they go on shooting.
-const CLEAR_TILES := 4.0
+## No flight ends nearer to other enemies who fight, or to a building of theirs
+## one knows: whoever is sent there comes to fight.
+const CLEAR_TILES := 8.0
+## Nor nearer than this to those of the fight itself. More would leave no way out
+## on a phone, which shows ten tiles to each side.
+const FOE_TILES := 4.0
+## Nor nearer to where it began: that is a step back in the fight, and they go on
+## shooting.
 const STEP_TILES := 4.0
 ## From here on nearly every place is a way out. Nearer it has to lie behind them.
 const FAR_TILES := 8.0
@@ -30,7 +36,8 @@ const AT_FIGHT_TILES := 10.0
 
 
 ## The fights `units` are in: [{"center": Vector2, "men": who is there, "against":
-## the enemies in it}]. `enemies` are the visible ones who fight, `buildings` may shoot.
+## the enemies in it}]. `enemies` are the visible ones who fight, `buildings` all of
+## theirs: some shoot.
 static func fights(units: Array, enemies: Array[UnitBase], buildings: Array) -> Array[Dictionary]:
 	var against: Dictionary[UnitBase, Array] = {}
 	for unit: UnitBase in units:
@@ -52,9 +59,11 @@ static func fights(units: Array, enemies: Array[UnitBase], buildings: Array) -> 
 
 
 ## Who of `units` runs when they are all sent to `place`. `home`: the nearest
-## town, Vector2.INF without one. `their_towns`: those one knows.
-static func runners(units: Array, enemies: Array[UnitBase], buildings: Array, home: Vector2, their_towns: Array[Vector2], place: Vector2) -> Array[Node2D]:
+## town, Vector2.INF without one. `their_towns` and `their_buildings`: those one knows.
+static func runners(units: Array, enemies: Array[UnitBase], buildings: Array, home: Vector2, their_towns: Array[Vector2], place: Vector2, their_buildings: Array[Vector2] = []) -> Array[Node2D]:
 	var run: Array[Node2D] = []
+	if their_buildings.any(func(building: Vector2) -> bool: return FieldOrders.tiles_between(building, place) < CLEAR_TILES):
+		return run
 	for fight: Dictionary in fights(units, enemies, buildings):
 		if _leads_out(fight, enemies, home, their_towns, place):
 			for unit: UnitBase in fight["men"]:
@@ -66,13 +75,15 @@ static func runners(units: Array, enemies: Array[UnitBase], buildings: Array, ho
 static func _leads_out(fight: Dictionary, enemies: Array[UnitBase], home: Vector2, their_towns: Array[Vector2], place: Vector2) -> bool:
 	var center: Vector2 = fight["center"]
 	var far: float = FieldOrders.tiles_between(place, center)
-	if far < STEP_TILES or enemies.any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, place) < CLEAR_TILES):
+	if far < STEP_TILES:
 		return false
 	var around: Array[Node2D] = []
 	around.assign(enemies.filter(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, center) <= AT_FIGHT_TILES))
 	for foe: Node2D in fight["against"]:
 		if foe not in around:
 			around.append(foe)
+	if enemies.any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, place) < (FOE_TILES if enemy in around else CLEAR_TILES)):
+		return false
 	var way: Vector2 = FieldOrders.on_ground(place - center)
 	if far >= FAR_TILES:
 		if _cosine(center, middle(around), home, place) > THROUGH_COSINE:
@@ -105,7 +116,7 @@ static func _foes_of(unit: UnitBase, enemies: Array[UnitBase], buildings: Array)
 			foes.append(enemy)
 	if unit.current_state == UnitBase.State.ATTACKING:
 		for target: Variant in [unit.attack_target, unit.attack_building_target]:
-			if is_instance_valid(target) and target not in foes:
+			if is_instance_valid(target) and target not in foes and _can_hurt(target):
 				foes.append(target)
 	if unit.get_seconds_since_hit() <= HIT_SECONDS:
 		for entry: Variant in buildings:

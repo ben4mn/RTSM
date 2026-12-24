@@ -403,7 +403,7 @@ func _say_shrine() -> Array:
 		return ["Tap the shrine on the small map: they march there.", &""]
 	if shrine.get_player_id() == 1:
 		return ["Tap the shrine. Take it from them.", &""]
-	return ["Tap the shrine. The first side there gets %d %s." % [ShrineBonus.GIFT, ShrineBonus.kind_for(0)], &""]
+	return ["Tap the shrine. The first side there gets %d %s." % [ShrineBonus.GIFT, ShrineBonus.prize_of(shrine, 0)], &""]
 
 
 ## Nothing to do for the shrine while they march there and stand in its ring.
@@ -585,8 +585,9 @@ func _facts(wanted: Array) -> Dictionary:
 		facts["spend"] = _idle_food()
 	facts["house_due"] = is_house_due(deck.snapshot) and not main._house_under_construction(0)
 	facts["idle"] = int(deck.snapshot.get("workers", {}).get("idle", 0)) > 0 and main.game_map.selection_mgr.selected.is_empty()
-	facts["shrine_pays"] = ShrineBonus.kind_for(0)
-	facts["shrine_full"] = main.game_map.shrines.any(func(each: Node2D) -> bool: return each.fill >= 1.0) and _soldiers() >= NEW_SOLDIERS and not _is_shrine_taken()
+	var full: Array = main.game_map.shrines.filter(func(each: Node2D) -> bool: return each.fill >= 1.0)
+	facts["shrine_pays"] = ShrineBonus.kind_for(0) if full.is_empty() else ShrineBonus.prize_of(full[0], 0)
+	facts["shrine_full"] = not full.is_empty() and _soldiers() >= NEW_SOLDIERS and not _is_shrine_taken()
 	return facts
 
 

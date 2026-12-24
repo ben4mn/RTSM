@@ -35,10 +35,13 @@ func _test_groups() -> void:
 		var unit := UnitBase.new()
 		unit.position = place
 		units.append(unit)
-	var group: Array[UnitBase] = RallyMode.largest_group(units)
+	var group: Array[UnitBase] = RallyMode.front_group(RallyMode.groups_of(units), Vector2.INF)
 	_expect(group.size() == 3 and units[2] in group and units[3] in group and units[4] in group, "the three far ones are the largest group, got %d" % group.size())
 	_expect(RallyMode.middle_man(group) == units[3], "recruits go to the man in the middle, not to the ground between two armies")
-	_expect(RallyMode.largest_group([] as Array[UnitBase]).is_empty(), "no soldiers, no group")
+	_expect(RallyMode.front_group(RallyMode.groups_of([] as Array[UnitBase]), Vector2.INF).is_empty(), "no soldiers, no group")
+	_expect(RallyMode.front_group(RallyMode.groups_of(units), Vector2(-500, 0)).size() == 2, "of two like groups the one nearer to the enemy is the front")
+	units[4].current_state = UnitBase.State.ATTACKING
+	_expect(RallyMode.front_group(RallyMode.groups_of(units), Vector2(-500, 0)).size() == 3, "the front is where they fight")
 	for unit: UnitBase in units:
 		unit.free()
 

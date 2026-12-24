@@ -383,10 +383,12 @@ func _check_accept() -> void:
 	expect(GameManager.current_state == GameManager.GameState.PLAYING, "a tap meant for the field does not end the match")
 	await get_tree().create_timer(0.9, true, false, true).timeout
 	expect(is_equal_approx(accept.modulate.a, 1.0), "it takes a tap and still looks dim")
+	expect(not map.fog_of_war.is_tile_visible(map.world_to_tile(home.global_position) + Vector2i(5, 5)), "fixture: his town is in sight")
 	tap(&"field:accept")
 	expect(GameManager.current_state == GameManager.GameState.GAME_OVER and GameManager.players[1].is_defeated, "Accept wins the match")
 	expect(main._victory_reason == "The Wolf surrendered", "and says how")
 	var ending: Node = main.get_node("MatchEnding")
 	var town: BuildingBase = main._match_story.find_town_center(1)
 	expect(town != null and ending._fallen == town and ending._place == town.global_position and not ending.done, "his Town Center falls before the result comes")
+	expect(town.visible and map.fog_of_war.is_tile_visible(map.world_to_tile(town.global_position) + Vector2i(5, 5)), "his town lies in the fog as he gives up")
 	expect(main.match_summary_diagnostics.rival == "Wolf", "and the results name the rival")

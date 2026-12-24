@@ -23,6 +23,8 @@ func run_cases() -> void:
 	_field = _open_field()
 	await _each_man_for_himself()
 	await _an_advance_is_no_way_out()
+	await _a_house_is_no_fight()
+	await _the_edge_of_the_arrows()
 	await _the_building_under_the_finger()
 	await _siege_keeps_to_buildings()
 	await _no_hopeless_chase()
@@ -68,7 +70,71 @@ func _an_advance_is_no_way_out() -> void:
 	expect(PullBack.runners(men, armed, [], home, town, aside).is_empty(), "towards their town is a way out")
 	expect(PullBack.runners(men, armed, [], home, none, _field + Vector2(500, 0)).is_empty(), "through the enemies is a way out")
 	expect(army._runners(_field + Vector2(-40, 0)).is_empty(), "one step back is a way out")
-	remove(men + [foe])
+	# Where others of them stand, or a building one knows, he comes to fight.
+	var other: UnitBase = _foe(aside + Vector2(0, -170))
+	armed.append(other)
+	expect(PullBack.runners(men, armed, [], home, none, aside).is_empty(), "to other enemies is a way out")
+	var known: Array[Vector2] = [aside + Vector2(0, -170)]
+	expect(PullBack.runners(men, [foe] as Array[UnitBase], [], home, none, aside, known).is_empty(), "to a building of theirs is a way out")
+	known = [aside + Vector2(0, -400)]
+	expect(PullBack.runners(men, [foe] as Array[UnitBase], [], home, none, aside, known).size() == 2, "a building far from there keeps them in the fight")
+	remove(men + [foe, other])
+
+
+## They burn a House, and nobody is there to stop them.
+func _a_house_is_no_fight() -> void:
+	var house: BuildingBase = _building(B.HOUSE, _field + Vector2(60, 0))
+	var men: Array[Node2D] = [place(T.INFANTRY, 0, _field), place(T.INFANTRY, 0, _field + Vector2(0, 20))]
+	await _ready_with(men)
+	for man: UnitBase in men:
+		man.command_attack_building(house)
+	var home: Vector2 = tc.global_position
+	var none: Array[Vector2] = []
+	var far: Vector2 = _field + Vector2(-500, 0)
+	expect(PullBack.fights(men, [], [house]).is_empty() and PullBack.runners(men, [], [house], home, none, far).is_empty(), "who burns a House is in a fight")
+	house.tower_attack_damage = 5
+	expect(PullBack.runners(men, [], [house], home, none, far).size() == 2, "who storms a tower is in no fight")
+	house.tower_attack_damage = 0
+	map.fog_memory.observe_building(house)
+	await look_at_place(_field + Vector2(-160, 0))
+	_tap(far)
+	expect(men.all(func(unit: UnitBase) -> bool: return unit.attack_move and not unit._told_to_run), "a tap away from a burning House makes them run")
+	map.fog_memory._erase(map.fog_memory.buildings, house.get_instance_id())
+	remove(men)
+	_raze(house)
+
+
+## Riders sent at a man who flees under the arrows of a Town Center.
+func _the_edge_of_the_arrows() -> void:
+	var town: BuildingBase = _building(B.TOWN_CENTER, _field)
+	var reach: float = town.tower_attack_range
+	for count: int in [2, UnitBattleSense.MANY_UNDER_ARROWS]:
+		var prey: UnitBase = _foe(_field + Vector2(reach + 80, 0))
+		prey.speed = 70.0
+		var riders: Array[Node2D] = _squad(T.CAVALRY, count, _field + Vector2(reach + 190, -10))
+		await frames(3)
+		deck.say("")
+		UnitBattleSense.send_at(riders, prey)
+		prey.command_move(town.global_position + Vector2(-80, 40))
+		var nearest: Array[float] = [INF]
+		await step_until(func() -> bool:
+			for rider: UnitBase in riders:
+				rider.hp = rider.max_hp
+				nearest[0] = minf(nearest[0], rider.global_position.distance_to(town.global_position))
+			return nearest[0] < reach - 20.0, 12.0)
+		if count == 2:
+			expect(nearest[0] > reach - 6.0, "two Riders follow him under the arrows: %.0f of %.0f" % [nearest[0], reach])
+			expect(line() == "Too few to go under the arrows of the Town Center.", "it says '%s'" % line())
+			# Sent at him where he stands now, they go.
+			prey.global_position = town.global_position + Vector2(90, 50)
+			prey.command_stop()
+			await step_until(func() -> bool: return map.is_entity_visible_to_player(prey, 0), 3.0)
+			UnitBattleSense.send_at(riders, prey)
+			expect(await step_until(func() -> bool: return riders.any(func(rider: UnitBase) -> bool: return rider.global_position.distance_to(prey.global_position) <= rider.strike_reach(prey)), 12.0), "an order under the arrows is refused")
+		else:
+			expect(nearest[0] < reach - 20.0, "eight stop at the edge: %.0f of %.0f" % [nearest[0], reach])
+		remove(riders + [prey])
+	_raze(town)
 
 
 func _the_building_under_the_finger() -> void:
@@ -141,7 +207,7 @@ func _no_hopeless_chase() -> void:
 	var barracks: BuildingBase = _building(B.BARRACKS, _field + Vector2(60, 0))
 	man = place(T.INFANTRY, 0, _field + Vector2(-60, 0))
 	prey = place(T.INFANTRY, 1, _field + Vector2(-130, 60))
-	await step_until(func() -> bool: return map.is_entity_visible_to_player(barracks, 0), 3.0)
+	await step_until(func() -> bool: return map.is_entity_visible_to_player(barracks, 0) and map.is_entity_visible_to_player(prey, 0), 3.0)
 	UnitBattleSense.send_at([man], barracks)
 	expect(man.attack_building_target == barracks, "fixture: he does not hit the building")
 	UnitBattleSense.send_at([man], prey)
@@ -226,7 +292,7 @@ func _the_raid_shows_the_enemies() -> void:
 	await wait(0.8)
 	expect(card(&"field:raid").is_visible_in_tree(), "fixture: no box")
 	tap(&"field:raid")
-	expect(raiders.any(func(raider: UnitBase) -> bool: return screen_of(raider.global_position).distance_to(_look.free_part().get_center()) < 4.0), "they stand at %s" % screen_of(raiders[0].global_position))
+	expect(raiders.any(func(raider: UnitBase) -> bool: return screen_of(raider.global_position).distance_to(_look.free_part().get_center()) < 12.0), "they stand at %s" % screen_of(raiders[0].global_position))
 	remove(raiders)
 	field._hits.clear()
 	await wait(0.8)

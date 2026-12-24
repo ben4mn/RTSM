@@ -12,6 +12,8 @@ signal attack_landed(attacker: UnitBase, defender: UnitBase, hp_loss: float, cou
 signal state_changed(unit: UnitBase, new_state: int)
 signal arrived_at_destination(unit: UnitBase)
 signal navigation_failed(unit: UnitBase, target_position: Vector2)
+## The man he was sent after fled under the arrows of `building`.
+signal stopped_at_arrows(unit: UnitBase, building: BuildingBase)
 
 enum State { IDLE, MOVING, ATTACKING, GATHERING, BUILDING, DEAD, GARRISONED }  # append only: saved as ints
 enum Stance { AGGRESSIVE, STAND_GROUND }
@@ -101,6 +103,8 @@ var _last_move_pos: Vector2 = Vector2.ZERO
 var _forced_attack: bool = false      # True when explicit player/AI attack command should override stance chase limits.
 var _ordered_id: int = 0                    # The enemy tapped by hand (UnitBattleSense.send_at),
 var _ordered_place: Vector2 = Vector2.INF   # where he was last seen,
+var _may_enter_arrows: bool = false         # that enemy stood under arrows when he was sent,
+var _arrows_look_at: float = 0.0
 var _sent_at_building: bool = false         # whether it is a building (that order holds until it falls),
 var _ordered_offset: Vector2 = Vector2.ZERO  # and this soldier's place beside the others sent at him.
 var _force_move_active: bool = false  # Explicit Move ignores enemies until arrival, failure, or another command.
@@ -1407,7 +1411,7 @@ func _process_attacking(delta: float) -> void:
 			return
 		if _is_held_up(dist, delta):
 			return
-		if UnitBattleSense.is_hopeless(self, attack_target):
+		if UnitBattleSense.is_hopeless(self, attack_target) or UnitBattleSense.stops_at_arrows(self, attack_target):
 			UnitBattleSense.give_up_chase(self)
 			return
 		if RunDown.is_at_heels(self, dist):

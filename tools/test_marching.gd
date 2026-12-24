@@ -12,6 +12,7 @@ const SCENES: Dictionary = {
 	W: preload("res://scenes/units/infantry.tscn"),
 	A: preload("res://scenes/units/archer.tscn"),
 	H: preload("res://scenes/units/cavalry.tscn"),
+	UnitData.UnitType.SIEGE: preload("res://scenes/units/siege.tscn"),
 }
 
 var _map: Node2D
@@ -55,15 +56,17 @@ func _run() -> void:
 
 
 func _test_pace() -> void:
+	var foot: float = UnitData.UNITS[W]["speed"] * Marching.PACE[W]
+	_expect(absf(UnitData.UNITS[UnitData.UnitType.SIEGE]["speed"] * Marching.PACE[UnitData.UnitType.SIEGE] - foot) < 1.0, "Siege does not keep up with men on foot")
 	for type: int in SCENES:
 		var man: UnitBase = _spawn(type, 0, Vector2i(20, 20))
 		var start: Vector2 = man.global_position
 		man.command_attack_move(_at(Vector2i(60, 20)))
 		_step(4.0)
 		var way: float = man.global_position.distance_to(start)
-		var pace: float = 1.2 if type == H else 1.4
+		var pace: float = {H: 1.2, UnitData.UnitType.SIEGE: 1.83}.get(type, 1.4)
 		_expect(absf(way - man.speed * pace * 4.0) < 12.0, "%s came %.0f in 4 s" % [man.get_unit_type(), way])
-		var foe: UnitBase = _spawn(W, 1, _map.world_to_tile(man.global_position) + Vector2i(4, 0))
+		var foe: UnitBase = _spawn(W, 1, _map.world_to_tile(man.global_position) + Vector2i(2 if type == UnitData.UnitType.SIEGE else 4, 0))
 		foe.set_meta("still", true)
 		_step(0.3)
 		_expect(is_equal_approx(man.get_movement_speed(), man.speed), "he goes on at %.0f in sight of an enemy" % man.get_movement_speed())

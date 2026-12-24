@@ -13,6 +13,8 @@ func run_cases() -> void:
 	await _test_news()
 	await _test_raid()
 	await _test_battle_near_a_town()
+	await _test_where_it_is()
+	await _test_scout_is_no_alarm()
 	await _test_bell()
 	await _test_runaways()
 	await _test_loss()
@@ -179,7 +181,7 @@ func _test_battle_near_a_town() -> void:
 	var at: Vector2 = map.tile_to_world(origin + Vector2i(18, 0))
 	main._battlefield_feedback.report_attack("Warrior", at)
 	await wait(0.5)
-	expect(raid.is_visible_in_tree() and raid.caption.ends_with("at your army"), "a battle far from the town says: %s" % raid.caption)
+	expect(raid.is_visible_in_tree() and raid.caption.ends_with("at your soldiers"), "a battle far from the town says: %s" % raid.caption)
 	var half: float = get_viewport().get_visible_rect().size.x * 0.5 / map.camera.zoom.x
 	var enemy: Node2D = main.call("_spawn_unit", UnitData.UnitType.INFANTRY, 1, at + Vector2(80, 0))
 	var witness: Node2D = place(UnitData.UnitType.SCOUT, 0, at + Vector2(200, 0))
@@ -193,7 +195,7 @@ func _test_battle_near_a_town() -> void:
 	main._battlefield_feedback.report_attack("Warrior", at)
 	main.home_attacked.emit(town.global_position + Vector2(60, 40))
 	await wait(0.9)
-	expect(raid.caption.ends_with("at home") and raid.note == "also at your army", "two attacks at once: %s, %s" % [raid.caption, raid.note])
+	expect(raid.caption.ends_with("at home") and raid.note == "also at your soldiers", "two attacks at once: %s, %s" % [raid.caption, raid.note])
 	# A pause in the raid. It goes on before anybody looked there.
 	field.get("_hits").clear()
 	main._battlefield_feedback.fronts.clear()
@@ -207,6 +209,46 @@ func _test_battle_near_a_town() -> void:
 	main._battlefield_feedback.fronts.clear()
 	map.selection_mgr.deselect_all()
 	await wait(0.6)
+
+
+## Each fight away from the town is told with its place.
+func _test_where_it_is() -> void:
+	var field: FieldOrders = main.deck_orders.handlers[&"field"]
+	var town: BuildingBase = main.get("_player_town_center")
+	var out: Vector2 = map.tile_to_world(map.world_to_tile(town.global_position) + Vector2i(18, 0))
+	var shrine: Node2D = map.shrines[0]
+	expect(field._name_place(shrine.global_position, true).where == "at the " + ShrineBonus.name_of(shrine, map.shrines), "a fight at a shrine: %s" % field._name_place(shrine.global_position, true).where)
+	expect(field._name_place(map.sacred_site.global_position, true).where == "at the Sacred Site", "a fight at the Sacred Site")
+	var riders: Array[Node2D] = [place(UnitData.UnitType.CAVALRY, 0, out), place(UnitData.UnitType.CAVALRY, 0, out + Vector2(20, 0))]
+	var riders_there: String = field._name_place(out, true).where
+	expect(riders_there == "at your 2 " + UnitData.get_unit_name(UnitData.UnitType.CAVALRY, 0) + "s", "two Riders fight: %s" % riders_there)
+	var barracks: BuildingBase = main.call("_spawn_building", BuildingData.BuildingType.BARRACKS, 0, map.world_to_tile(out) + Vector2i(1, 1))
+	barracks.state = BuildingBase.State.ACTIVE
+	expect(field._name_place(out, true).where == "at your Barracks", "a fight at the Barracks: %s" % field._name_place(out, true).where)
+	remove(riders)
+	main.get("_player_buildings")[0].erase(barracks)
+	barracks.free()
+
+
+func _test_scout_is_no_alarm() -> void:
+	var field: FieldOrders = main.deck_orders.handlers[&"field"]
+	var town: BuildingBase = main.get("_player_town_center")
+	field.notices = NoticeRules.new()
+	main._battlefield_feedback.fronts.clear()
+	_look_at(town.global_position)
+	var scout: Node2D = place(UnitData.UnitType.SCOUT, 0, map.tile_to_world(map.world_to_tile(town.global_position) + Vector2i(18, 0)))
+	for blow: int in 3:
+		main._on_player_unit_damaged(scout, 5.0)
+	await _until_news("Enemies at your Scout")
+	expect(not card(&"field:raid").is_visible_in_tree() and main._battlefield_feedback.fronts.is_empty(), "a blow at the Scout is a red alarm")
+	await wait(1.0)
+	for id: StringName in NoticeLane.NEWS:
+		if card(id).caption == "Enemies at your Scout" and card(id).is_visible_in_tree():
+			tap(id)
+	expect(_shows(scout.global_position), "a tap on it does not show the Scout")
+	remove([scout])
+	field.notices = NoticeRules.new()
+	await wait(0.4)
 
 
 ## Villagers who ran by themselves and still wait.

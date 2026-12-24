@@ -30,6 +30,11 @@ const RESTING_HEALTH: float = 0.5
 const OWN_MATCH_REACH: float = 32.0
 ## Whoever went home to heal helps his friends again from this health on.
 const HEALED_SHARE: float = 0.9
+## So many together go after somebody under the arrows of a building.
+const MANY_UNDER_ARROWS: int = 8
+## He looks this far ahead for arrows, in world units, and this often.
+const ARROWS_AHEAD: float = 40.0
+const ARROWS_LOOK_SECONDS: float = 0.2
 const SECTION: String = "told_to_run"
 ## Soldiers sent together keep their places beside each other up to this far.
 const GROUP_SPREAD: float = 60.0
@@ -230,7 +235,9 @@ static func send_at(units: Array, target: Node2D) -> int:
 		if unit.unit_type != UnitData.UnitType.VILLAGER:
 			sent.append(unit)
 			middle += unit.global_position
+	var under_arrows: bool = not sent.is_empty() and target is UnitBase and _shooter_over(sent[0], target.global_position) != null
 	for unit: UnitBase in sent:
+		unit._may_enter_arrows = under_arrows
 		unit._ordered_id = target.get_instance_id()
 		unit._ordered_place = target.global_position
 		unit._sent_at_building = target is BuildingBase
@@ -284,6 +291,38 @@ static func is_hopeless(unit: UnitBase, target: UnitBase) -> bool:
 			return true
 	return unit._approach_stalled >= HOPELESS_SECONDS and target.get_movement_speed() >= unit.get_movement_speed() \
 		and (target.global_position - unit.global_position).dot(target.move_target - target.global_position) > 0.0
+
+
+## The man he was sent after has fled under the arrows of a building: he stops at
+## their edge. Not when that man stood there when the order was given, when he is
+## under them already, or when many go together.
+static func stops_at_arrows(unit: UnitBase, target: UnitBase) -> bool:
+	if not unit._forced_attack or unit._may_enter_arrows or target.get_instance_id() != unit._ordered_id or not unit._ordered_place.is_finite() \
+			or unit._simulation_elapsed_seconds < unit._arrows_look_at or not keeps_post(unit):
+		return false
+	unit._arrows_look_at = unit._simulation_elapsed_seconds + ARROWS_LOOK_SECONDS
+	var way: float = unit.global_position.distance_to(target.global_position)
+	var building: BuildingBase = _shooter_over(unit, unit.global_position.move_toward(target.global_position, minf(ARROWS_AHEAD, way)))
+	if building == null or building.global_position.distance_to(unit.global_position) <= building.tower_attack_range \
+			or building.global_position.distance_to(unit.global_position.move_toward(target.global_position, way - unit.strike_reach(target))) > building.tower_attack_range:
+		return false
+	var together: int = 0  # He too.
+	for node: Node in unit.get_nearby_units(HELP_RADIUS):
+		var friend := node as UnitBase
+		if friend != null and friend.player_owner == unit.player_owner and friend.current_state == UnitBase.State.ATTACKING and friend._ordered_id == unit._ordered_id:
+			together += 1
+	if together >= MANY_UNDER_ARROWS:
+		return false
+	unit.stopped_at_arrows.emit(unit, building)
+	return true
+
+
+static func _shooter_over(unit: UnitBase, place: Vector2) -> BuildingBase:
+	for node: Node in unit.get_tree().get_nodes_in_group("buildings"):
+		var building := node as BuildingBase
+		if building != null and building.player_owner != unit.player_owner and shoots(building) and building.global_position.distance_to(place) <= building.tower_attack_range:
+			return building
+	return null
 
 
 ## Back to what he did before: the building he hit, his march, or his place here.

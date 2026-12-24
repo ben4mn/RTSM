@@ -11,6 +11,9 @@ const MEN_FOR_ONE: int = 3
 ## More are no raid.
 const MOST_RAIDERS: int = 8
 const LOOK_SECONDS: float = 1.0
+## Who ran home and has seen no enemy for so long there stands in his town like
+## everybody else again.
+const RESTED_SECONDS: float = 10.0
 
 # What everybody asks is worked out once in a while: owner -> …
 static var _map: int = 0
@@ -18,10 +21,15 @@ static var _looked_at: Dictionary[int, float] = {}
 static var _towns: Dictionary[int, PackedVector2Array] = {}   # where his Town Centers stand
 static var _since: Dictionary[int, Dictionary] = {}           # town -> when raiders began to strike there
 static var _sent: Dictionary[int, Dictionary] = {}            # man -> where he is needed
+static var _calm: Dictionary[int, Array] = {}                 # man who ran -> [since when he sees no enemy, his order then]
 
 
 ## He stands idle and nobody fights near him: true when he sets off.
 static func calls(unit: UnitBase) -> bool:
+	if unit._get_navigation_map() == null:
+		return false
+	if unit._ran_here:
+		_forget_run(unit)
 	if not _is_free(unit):
 		return false
 	_look(unit)
@@ -31,6 +39,19 @@ static func calls(unit: UnitBase) -> bool:
 	unit.command_attack_move(_sent[unit.player_owner][unit.get_instance_id()])
 	unit._post = post
 	return true
+
+
+static func _forget_run(unit: UnitBase) -> void:
+	_look(unit)
+	var id: int = unit.get_instance_id()
+	var at_home: bool = Array(_towns[unit.player_owner]).any(func(town: Vector2) -> bool: return _is_in(town, unit.global_position))
+	if not at_home or Marching.sees_enemy(unit):
+		_calm.erase(id)
+	elif not _calm.has(id) or _calm[id][1] != unit.get_command_generation() or _calm[id][0] > GameManager.game_time:
+		_calm[id] = [GameManager.game_time, unit.get_command_generation()]
+	elif GameManager.game_time - _calm[id][0] >= RESTED_SECONDS:
+		_calm.erase(id)
+		unit._ran_here = false
 
 
 ## Whoever guards a place in his town follows an enemy all over it.
@@ -58,7 +79,7 @@ static func _look(unit: UnitBase) -> void:
 	var map: Node2D = unit._get_navigation_map()
 	if map.get_instance_id() != _map:
 		_map = map.get_instance_id()
-		for cache: Dictionary in [_looked_at, _towns, _since, _sent]:
+		for cache: Dictionary in [_looked_at, _towns, _since, _sent, _calm]:
 			cache.clear()
 	if _looked_at.has(owner) and now >= _looked_at[owner] and now < _looked_at[owner] + LOOK_SECONDS:
 		return

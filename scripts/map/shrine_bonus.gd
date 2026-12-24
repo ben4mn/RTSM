@@ -3,7 +3,8 @@ extends RefCounted
 ## A flank shrine fills up. When it is full, the side that holds it alone with
 ## a soldier is paid what it has least of, and it starts to fill again. How full it
 ## is (`fill` on the shrine, 0 to 1) is public: saved in `ext` and sent to
-## clients. Only the authority fills and pays.
+## clients. Only the authority fills and pays. What it holds for a side is chosen
+## when it becomes full and stays until it is paid; each side is told its own.
 
 const GIFT: int = 100
 const KINDS: Array[String] = ["food", "wood", "gold"]
@@ -31,10 +32,12 @@ static func tick(shrine: Node2D, delta: float) -> void:
 	shrine.fill = minf(1.0, shrine.fill + delta / FILL_SECONDS)
 	if shrine.fill < 1.0:
 		return
+	_choose(shrine)
 	if is_guarded(shrine):
+		shrine.paid_kind = prize_of(shrine, shrine.owning_player)
 		shrine.fill = 0.0
 		shrine.payments += 1
-		shrine.paid_kind = kind_for(shrine.owning_player)
+		shrine.prize = ["", ""] as Array[String]
 		shrine.paid_player = shrine.owning_player
 		ResourceManager.add_resource(shrine.owning_player, shrine.paid_kind, GIFT)
 		shrine.paid.emit(shrine.owning_player)
@@ -42,7 +45,28 @@ static func tick(shrine: Node2D, delta: float) -> void:
 		shrine.filled.emit()
 
 
-## What a shrine would pay this side now: the lowest of its stocks.
+## What a full shrine holds for this side.
+static func prize_of(shrine: Node2D, player: int) -> String:
+	return shrine.prize[player] if shrine.fill >= 1.0 and shrine.prize[player] in KINDS else kind_for(player)
+
+
+static func _choose(shrine: Node2D) -> void:
+	for player: int in 2:
+		if shrine.prize[player] not in KINDS:
+			shrine.prize[player] = kind_for(player)
+
+
+## "north shrine", or "shrine" when there is only one.
+static func name_of(shrine: Node2D, shrines: Array) -> String:
+	if shrines.size() != 2:
+		return "shrine"
+	var way: Vector2 = shrine.global_position - (shrines[1] if shrine == shrines[0] else shrines[0]).global_position
+	if absf(way.x) > absf(way.y) * 2.0:
+		return "west shrine" if way.x < 0.0 else "east shrine"
+	return "north shrine" if way.y < 0.0 else "south shrine"
+
+
+## What a shrine that becomes full now would hold: the lowest of the stocks.
 static func kind_for(player: int) -> String:
 	var least: String = KINDS[0]
 	for kind: String in KINDS:
@@ -74,7 +98,8 @@ static func _on_captured(player: int, shrine: Node2D, main: Node) -> void:
 
 
 static func _on_filled(shrine: Node2D, main: Node) -> void:
-	main.hud.show_notification("Shrine full: %d %s" % [GIFT, kind_for(0)], TAKEN, 6.0, _look.bind(shrine, main))
+	var name: String = name_of(shrine, main.game_map.shrines)
+	main.hud.show_notification("%s full: %d %s" % [name.left(1).to_upper() + name.substr(1), GIFT, prize_of(shrine, 0)], TAKEN, 6.0, _look.bind(shrine, main))
 
 
 ## What the rival takes shows on the minimap only: its ring is empty again.
@@ -96,7 +121,7 @@ static func _fills(main: Node) -> Array:
 
 
 static func _capture(_codec: RefCounted, main: Node) -> Dictionary:
-	return {"fill": _fills(main)}
+	return {"fill": _fills(main), "prize": main.game_map.shrines.map(func(shrine: Node2D) -> Array: return shrine.prize.duplicate())}
 
 
 ## Older saves know only which shrines were taken once. Those start empty.
@@ -106,11 +131,16 @@ static func _restore(saved: Dictionary, _codec: RefCounted, main: Node) -> void:
 		var taken: Variant = saved.get("taken")
 		fills = taken.map(func(done: Variant) -> float: return 0.0 if done is bool and done else 1.0) if taken is Array else []
 	_fill_up(fills, main)
+	var prizes: Variant = saved.get("prize")
+	for index: int in main.game_map.shrines.size():
+		var prize: Variant = prizes[index] if prizes is Array and index < prizes.size() else null
+		for player: int in 2:
+			main.game_map.shrines[index].prize[player] = prize[player] if prize is Array and prize.size() == 2 and prize[player] in KINDS else ""
 
 
-## What was paid is the lowest stock of who got it: only he is told.
+## What it holds or paid is the lowest stock of that side: only it is told.
 static func _snapshot(slot: int, main: Node) -> Dictionary:
-	return {"fill": _fills(main), "paid": main.game_map.shrines.map(func(shrine: Node2D) -> int: return shrine.payments),
+	return {"fill": _fills(main), "prize": main.game_map.shrines.map(func(shrine: Node2D) -> int: return KINDS.find(shrine.prize[slot])), "paid": main.game_map.shrines.map(func(shrine: Node2D) -> int: return shrine.payments),
 		"kind": main.game_map.shrines.map(func(shrine: Node2D) -> int: return KINDS.find(shrine.paid_kind) if shrine.paid_player == slot else -1)}
 
 
@@ -125,8 +155,11 @@ static func _apply_snapshot(data: Variant, main: Node) -> void:
 	_fill_up(data.get("fill"), main)
 	var paid: Variant = data.get("paid")
 	var kinds: Variant = data.get("kind")
+	var prizes: Variant = data.get("prize")
 	for index: int in main.game_map.shrines.size():
 		var shrine: Node2D = main.game_map.shrines[index]
+		var prize: int = int(prizes[index]) if prizes is Array and index < prizes.size() and (prizes[index] is int or prizes[index] is float) else -1
+		shrine.prize[0] = KINDS[prize] if prize in range(KINDS.size()) else ""
 		var held: bool = shrine.state == shrine.SiteState.CAPTURED and shrine.owning_player in [0, 1]
 		var news: bool = paid is Array and index < paid.size() and (paid[index] is int or paid[index] is float) and int(paid[index]) != shrine.payments
 		if news:

@@ -12,6 +12,10 @@ const TOWN_TILES := 18.0
 ## Soldiers who fight this near to one fight for the town too.
 const TOWN_FIGHT_TILES := 14.0
 const SITE_TILES := 6.0
+## A blow this near to a building of yours, with no villager about, struck it.
+const BUILDING_TILES := 4.0
+## Whoever stands this near to a raider belongs to the same fight.
+const FIGHT_TILES := 5.0
 ## Two enemies this near to a town put its villagers in danger, also before the
 ## first hit.
 const DANGER_TILES := 9.0
@@ -353,7 +357,7 @@ func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 			return false
 		return true)
 	for raid: Dictionary in raids:
-		var near: Array[UnitBase] = enemies.filter(func(enemy: UnitBase) -> bool: return tiles_between(enemy.global_position, raid["place"]) <= RAID_TILES)
+		var near: Array[UnitBase] = _enemies_there(enemies, raid["place"])
 		raid["enemies"] = near.size()
 		# The edge of a battle you watch is no news.
 		raid["watched"] = raid["soldiers"] and near.any(func(enemy: UnitBase) -> bool: return orders.is_in_view(enemy.global_position))
@@ -375,6 +379,13 @@ func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 	return best
 
 
+## Those near the place, and who stands beside one of them.
+static func _enemies_there(enemies: Array[UnitBase], place: Vector2) -> Array[UnitBase]:
+	var near: Array[UnitBase] = enemies.filter(func(enemy: UnitBase) -> bool: return tiles_between(enemy.global_position, place) <= RAID_TILES)
+	return enemies.filter(func(enemy: UnitBase) -> bool:
+		return enemy in near or near.any(func(other: UnitBase) -> bool: return tiles_between(other.global_position, enemy.global_position) <= FIGHT_TILES))
+
+
 func _name_place(place: Vector2, soldiers: bool) -> Dictionary:
 	var towns: Array[BuildingBase] = _towns()
 	var nearest: int = -1
@@ -385,11 +396,49 @@ func _name_place(place: Vector2, soldiers: bool) -> Dictionary:
 	if nearest >= 0:
 		return {"key": "raid:%d" % towns[nearest].get_instance_id(), "rank": 0, "place": place, "soldiers": soldiers, "where": "at " + town_name(nearest)}
 	if not soldiers:
-		return {"key": "raid:villagers", "rank": 1, "place": place, "soldiers": false, "where": "at your workers"}
+		return {"key": "raid:villagers", "rank": 1, "place": place, "soldiers": false, "where": "at your " + _struck_there(place)}
 	var site: Variant = main.game_map.sacred_site
 	if is_instance_valid(site) and tiles_between(site.global_position, place) <= SITE_TILES:
-		return {"key": "raid:site", "rank": 2, "place": place, "soldiers": true, "where": "at the Site"}
-	return {"key": "raid:army", "rank": 3, "place": place, "soldiers": true, "where": "at your army"}
+		return {"key": "raid:site", "rank": 2, "place": place, "soldiers": true, "where": "at the Sacred Site"}
+	for shrine: Node2D in main.game_map.shrines:
+		if tiles_between(shrine.global_position, place) <= SITE_TILES:
+			var name: String = ShrineBonus.name_of(shrine, main.game_map.shrines)
+			return {"key": "raid:" + name, "rank": 2, "place": place, "soldiers": true, "where": "at the " + name}
+	var building: BuildingBase = _building_at(place, SITE_TILES)
+	return {"key": "raid:army", "rank": 3, "place": place, "soldiers": true, "where": "at your " + (_soldiers_at(place) if building == null else DeckWords.building(building.building_type))}
+
+
+## "workers", or "Barracks" when that stands there alone.
+func _struck_there(place: Vector2) -> String:
+	var building: BuildingBase = _building_at(place, BUILDING_TILES)
+	if building == null or main._player_units[0].any(func(unit: Variant) -> bool:
+			return is_instance_valid(unit) and unit is Villager and unit.current_state != UnitBase.State.DEAD and tiles_between(unit.global_position, place) <= BUILDING_TILES):
+		return "workers"
+	return DeckWords.building(building.building_type)
+
+
+func _building_at(place: Vector2, reach: float) -> BuildingBase:
+	var best: BuildingBase = null
+	for entry: Variant in main._player_buildings[0]:
+		if is_instance_valid(entry) and entry is BuildingBase and entry.state != BuildingBase.State.DESTROYED:
+			var away: float = tiles_between(Garrison.footprint_center(entry), place)
+			if away <= reach:
+				reach = away
+				best = entry
+	return best
+
+
+## "2 Riders", "Rider", "7 soldiers": your men in a fight out there.
+func _soldiers_at(place: Vector2) -> String:
+	var types: Array[int] = []
+	for entry: Variant in main._player_units[0]:
+		if main._is_live_owned_fighter(entry) and tiles_between(entry.global_position, place) <= RAID_TILES:
+			types.append(entry.unit_type)
+	if types.is_empty():
+		return "soldiers"
+	if types.any(func(type: int) -> bool: return type != types[0]):
+		return "%d soldiers" % types.size()
+	return DeckWords.unit(types[0]) if types.size() == 1 else "%d %s" % [types.size(), DeckWords.units(types[0])]
 
 
 static func town_name(index: int) -> String:
@@ -403,7 +452,7 @@ func _go_to_raid() -> void:
 		deck.say(GONE)
 		return
 	var raider: UnitBase = _raider_at(_raid["place"])
-	_look_at(_raid["place"] if raider == null else raider.global_position)
+	_look_at(_raid["place"] if raider == null else _middle_of_fight(raider))
 	if raider == null and _is_in_sight(_raid["place"]):
 		deck.say(GONE)
 		return
@@ -417,17 +466,30 @@ func _go_to_raid() -> void:
 	deck.say("1 soldier here is picked" if there.size() == 1 else "%d soldiers here are picked" % there.size())
 
 
+## The middle of those who fight around him, when they all fit into the free part
+## of the screen, else his own place.
+func _middle_of_fight(raider: UnitBase) -> Vector2:
+	var fight := Rect2(raider.global_position, Vector2.ZERO)
+	for enemy: UnitBase in armed_enemies():
+		if tiles_between(enemy.global_position, raider.global_position) <= FIGHT_TILES:
+			fight = fight.expand(enemy.global_position)
+			if is_instance_valid(enemy.attack_target) and tiles_between(enemy.attack_target.global_position, raider.global_position) <= FIGHT_TILES:
+				fight = fight.expand(enemy.attack_target.global_position)
+	var room: Vector2 = (orders.handlers[&"pad"] as PadOrders).look.free_part().size / main.game_map.camera.zoom.x
+	return fight.get_center() if fight.size.x <= room.x and fight.size.y <= room.y else raider.global_position
+
+
 ## The one of them who stands nearest to what he strikes, else nearest to the
-## place. Null when none is seen there.
+## place, also when they have gone on a little. Null when none is seen there.
 func _raider_at(place: Vector2) -> UnitBase:
 	var best: UnitBase = null
 	var least: Array = []
 	for enemy: UnitBase in armed_enemies():
 		var from_place: float = tiles_between(enemy.global_position, place)
-		if from_place > RAID_TILES:
+		if from_place > RAID_TILES * 2.0:
 			continue
 		var struck: Node2D = enemy.attack_target if is_instance_valid(enemy.attack_target) else enemy.attack_building_target if is_instance_valid(enemy.attack_building_target) else null
-		var score: Array = [int(struck == null), from_place if struck == null else tiles_between(enemy.global_position, struck.global_position)]
+		var score: Array = [int(from_place > RAID_TILES), int(struck == null), from_place if struck == null else tiles_between(enemy.global_position, struck.global_position)]
 		if best == null or score < least:
 			best = enemy
 			least = score

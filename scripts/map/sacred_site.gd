@@ -54,6 +54,8 @@ var payments: int = 0
 var paid_kind: String = "wood"
 var paid_player: int = -1
 var last_holder: int = -1
+## What it holds for each side since it is full, or "".
+var prize: Array[String] = ["", ""]
 
 ## How long whoever holds the site now has to hold it for a victory (seconds).
 @export var victory_hold_time: float = SkirmishData.SACRED_VICTORY_HOLD_SECONDS:

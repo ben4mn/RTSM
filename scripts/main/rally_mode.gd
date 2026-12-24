@@ -12,6 +12,11 @@ const SAVED_NAMES: Array[String] = ["town", "army", "here"]
 const SOLDIERS: Array[int] = [UnitData.UnitType.INFANTRY, UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY, UnitData.UnitType.SIEGE]
 ## Soldiers in the same or a neighbouring square of this size are one group.
 const GROUP_CELL := 200.0
+## A group with fewer than one in so many of the largest is a party beside the
+## army: it does not call the new ones to its fight.
+const PARTY := 4
+## So few who stand idle at a shrine guard it.
+const GUARDS := 3
 ## The army has moved on when it stands this far from the last place given (6 tiles).
 const MOVED_ON := 384.0
 ## A fixed place needs no new order for less than this.
@@ -100,7 +105,7 @@ func place_now(newborn: UnitBase = null) -> Vector2:
 	return _town_place()
 
 
-## The largest group of soldiers; those still walking to it do not count, and the
+## The front: see `front_group`. Those still walking to it do not count, and the
 ## hurt who were sent home only when there is nobody else.
 func army_group(leave_out: UnitBase = null) -> Array[UnitBase]:
 	var soldiers: Array[UnitBase] = []
@@ -108,17 +113,52 @@ func army_group(leave_out: UnitBase = null) -> Array[UnitBase]:
 	for entry: Variant in _main._player_units[0]:
 		if _main._is_live_owned_fighter(entry) and entry != leave_out and not _is_joining(entry):
 			(hurt if entry.is_resting else soldiers).append(entry)
-	return largest_group(soldiers if not soldiers.is_empty() else hurt)
+	var groups: Array[Array] = groups_of(soldiers if not soldiers.is_empty() else hurt)
+	var others: Array[Array] = groups.filter(func(group: Array) -> bool: return not _guards_shrine(group))
+	return front_group(others if not others.is_empty() else groups, _their_place())
 
 
-static func largest_group(units: Array[UnitBase]) -> Array[UnitBase]:
+## The group that fights. While none does, the one nearest to `enemy` of those at
+## least half as large as the largest; without a place, the largest.
+static func front_group(groups: Array[Array], enemy: Vector2) -> Array[UnitBase]:
+	var most: int = groups.reduce(func(size: int, group: Array) -> int: return maxi(size, group.size()), 0)
+	var best: Array[UnitBase] = []
+	var best_score: Array = []
+	for group: Array[UnitBase] in groups:
+		var fights: bool = group.size() * PARTY >= most and group.any(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.ATTACKING)
+		var near: float = 0.0
+		if not fights and enemy.is_finite():
+			near = -middle_man(group).global_position.distance_to(enemy)
+		var score: Array = [int(fights), int(group.size() * 2 >= most), near, group.size()]
+		if best.is_empty() or score > best_score:
+			best = group
+			best_score = score
+	return best
+
+
+func _guards_shrine(group: Array) -> bool:
+	return group.size() <= GUARDS and _main.game_map.shrines.any(func(shrine: Node2D) -> bool:
+		return group.all(func(unit: UnitBase) -> bool:
+			return unit.current_state == UnitBase.State.IDLE and unit.global_position.distance_to(shrine.global_position) <= shrine.get_capture_radius_world()))
+
+
+## Their town: the one that was seen, else the far side of the field.
+func _their_place() -> Vector2:
+	for record: Dictionary in _main.game_map._ensure_fog_memory().buildings.values():
+		if int(record.owner) != 0 and int(record.type) == BuildingData.BuildingType.TOWN_CENTER:
+			return Vector2(record.x, record.y)
+	var home: BuildingBase = _main._fall_back_home()
+	return Vector2.INF if home == null else _main.game_map.tile_to_world(Vector2i(MapData.MAP_WIDTH, MapData.MAP_HEIGHT) / 2) * 2.0 - home.global_position
+
+
+static func groups_of(units: Array[UnitBase]) -> Array[Array]:
 	var cells: Dictionary[Vector2i, Array] = {}
 	for unit: UnitBase in units:
 		var cell := Vector2i((unit.global_position / GROUP_CELL).floor())
 		if not cells.has(cell):
 			cells[cell] = []
 		cells[cell].append(unit)
-	var best: Array[UnitBase] = []
+	var groups: Array[Array] = []
 	while not cells.is_empty():
 		var group: Array[UnitBase] = []
 		var open: Array[Vector2i] = [cells.keys()[0]]
@@ -131,9 +171,8 @@ static func largest_group(units: Array[UnitBase]) -> Array[UnitBase]:
 			for y: int in range(-1, 2):
 				for x: int in range(-1, 2):
 					open.append(cell + Vector2i(x, y))
-		if group.size() > best.size():
-			best = group
-	return best
+		groups.append(group)
+	return groups
 
 
 ## The soldier nearest to the middle: he stands on ground one can walk to.
@@ -158,7 +197,7 @@ func producers() -> Array[BuildingBase]:
 	return found
 
 
-## True while most of the largest group runs home without fighting, because you
+## True while most of the army runs home without fighting, because you
 ## said so. Save hurt is not that.
 func is_army_running_home() -> bool:
 	var army: Array[UnitBase] = army_group()
