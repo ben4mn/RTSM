@@ -36,7 +36,8 @@ func run_cases() -> void:
 
 
 func _test_tap_or_pan() -> void:
-	for distance: float in [0.0, 11.0, 12.0, 24.0]:
+	# A quick tap may slip 22 units: the view follows it and springs back.
+	for distance: float in [0.0, 11.0, 12.0, 21.0, 24.0]:
 		await _fresh()
 		var from: Vector2 = map.camera.position
 		var to: Vector2 = _spot + Vector2(distance, 0)
@@ -44,8 +45,8 @@ func _test_tap_or_pan() -> void:
 		if distance > 0.0:
 			move(_finger, _spot, to)
 		touch(_finger, to, false)
-		await frames(1)
-		var pans: bool = distance >= 12.0
+		await wait(0.3)
+		var pans: bool = distance >= 22.0
 		expect(_orders == (0 if pans else 1), "a finger that moved %d gave %d orders" % [distance, _orders])
 		expect((map.camera.position != from) == pans, "a finger that moved %d and the camera disagree" % distance)
 		_clean("moved %d" % distance)
