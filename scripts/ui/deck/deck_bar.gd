@@ -53,6 +53,11 @@ func keep_closed(msec: int) -> void:
 	_closed_until = Time.get_ticks_msec() + msec
 
 
+## In a gap of a bar a fast finger must not buy anything.
+func _card_beside(_point: Vector2) -> DeckCard:
+	return null
+
+
 ## The card under a point of the screen that takes touches now, or null.
 func card_at(point: Vector2) -> DeckCard:
 	for card: DeckCard in cards.values():

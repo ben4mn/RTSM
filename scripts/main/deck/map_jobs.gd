@@ -20,6 +20,8 @@ const REPAIR_GATHERERS := 3
 ## Online the people follow a moment after the order.
 const PENDING_MSEC := 2500
 const HELP_ENEMY := 2
+## With soldiers in hand the finger has to be on the thing itself, or this near.
+const ON_IT_PX := 14.0
 const DARK_HINT := "Tap the dark: your Scout rides there."
 ## The hint is for the first minute, once the goal has been read.
 const HINT_FROM := FieldOrders.GOAL_SECONDS + 2.0
@@ -46,6 +48,7 @@ var _was_raided: bool = false
 
 func ready() -> void:
 	main.game_map.selection_mgr.bare_tap = tap
+	main.game_map.selection_mgr.job_tap = tap_with_soldiers
 	main.game_map.add_child(mark)
 
 
@@ -67,6 +70,41 @@ func tap(found: Dictionary, world: Vector2) -> bool:
 	if done:
 		orders.refresh()
 	return done
+
+
+## The same tap in peace with soldiers in hand, right on gold, food, an animal or
+## a Farm: the job is done as if nobody were picked, and the soldiers stay. A tree
+## is ground for them, and where nobody can be sent they march there.
+func tap_with_soldiers(world: Vector2) -> bool:
+	var selection: SelectionManager = main.game_map.selection_mgr
+	if GameManager.current_state != GameManager.GameState.PLAYING:
+		return false
+	var found: Dictionary = selection._find_under(world, true, TapRules.Picked.NOTHING, null)
+	var job: Node2D = found["node"]
+	if job == null:
+		job = _nearest_at(world, WildlifeDirector.of(main.game_map).nodes.filter(_is_stray), selection.touch_resource_hit_radius_px)
+	var place: bool = job is BuildingBase and job.player_owner == 0 and job.provides_food and job.state == BuildingBase.State.ACTIVE
+	if not place and not (job is ResourceNode and job.resource_type in ["food", "gold"] and _is_on(job, world)) \
+			or WorkerMoves._near_danger(main.game_map.world_to_tile(job.global_position), _moves()._dangers()):
+		return false
+	var done: bool = false
+	if place:
+		done = _send_farmer(job)
+	elif _is_stray(job):
+		done = (_nearest_scout(world) != null or not _idle_near(world).is_empty()) and _fetch(job)
+	else:
+		done = _work_at(job)
+		if not done and job is WildlifeNode:
+			selection.told.emit(job)
+			done = true
+	if done:
+		orders.refresh()
+	return done
+
+
+func _is_on(thing: Node2D, world: Vector2) -> bool:
+	return thing.global_position.distance_to(world) <= main.game_map.selection_mgr._screen_px_to_world_radius(ON_IT_PX) \
+		or thing._sprite != null and thing._sprite.is_pixel_opaque(thing._sprite.to_local(world))
 
 
 func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool:
@@ -246,7 +284,7 @@ func _send_gatherers(source: Node2D, workers: Array[Villager], op: String, paylo
 
 
 func _is_stray(animal: Variant) -> bool:
-	return is_instance_valid(animal) and animal.kind == WildlifeData.SHEEP and animal.is_alive() and animal.owner_id < 0 and animal.visible
+	return is_instance_valid(animal) and animal is WildlifeNode and animal.kind == WildlifeData.SHEEP and animal.is_alive() and animal.owner_id < 0 and animal.visible
 
 
 ## Whoever comes near a stray sheep makes it his, and it walks home by itself.

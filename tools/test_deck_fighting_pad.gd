@@ -90,11 +90,6 @@ func _check_pad(deck: ControlDeck, at: String) -> void:
 	deck.refresh(none)
 	_expect(pad.is_visible_in_tree() and pad.cards[&"army:archer"].visible and pad.cards[&"army:infantry"].visible and not pad.cards[&"army:hurt"].visible, "%s: the types went" % at)
 	_expect(pad.cards[&"army:archer"].badge == "2", "%s: 2 of 6 in view says %s" % [at, pad.cards[&"army:archer"].badge])
-	# With the eye it says how many you hold.
-	var away: Dictionary = _snapshot(4, {T.ARCHER: [6, 4, 2]})
-	away["army"]["eye"] = &"army:archer"
-	deck.refresh(away)
-	_expect(pad.cards[&"army:archer"].badge == "4", "%s: with the eye: %s" % [at, pad.cards[&"army:archer"].badge])
 
 
 func _snapshot(fighters: int, types: Dictionary, hurt: int = 0) -> Dictionary:

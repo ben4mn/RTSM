@@ -16,14 +16,36 @@ var cards: Dictionary[StringName, DeckCard] = {}
 ## The host, set before `build()`. For `deck.say()` and `deck.bar_name` only.
 var deck: ControlDeck
 var margin_below: float = TOUCH_MARGIN
+## Finger -> the card whose edge it landed on.
+var _beside: Dictionary[int, DeckCard] = {}
 
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 
 
-func _gui_input(_event: InputEvent) -> void:
+## A finger that lands on the narrow edge round a card presses that card.
+func _gui_input(event: InputEvent) -> void:
 	accept_event()
+	var finger: int = event.index if event is InputEventScreenTouch or event is InputEventScreenDrag else -1
+	if event is InputEventScreenTouch and event.pressed:
+		_beside[finger] = _card_beside(event.position)
+	var card: DeckCard = _beside.get(finger)
+	if card != null:
+		card._gui_input(event.xformed_by(Transform2D(0.0, -card.position)))
+	if event is InputEventScreenTouch and not event.pressed:
+		_beside.erase(finger)
+
+
+func _card_beside(point: Vector2) -> DeckCard:
+	var nearest: DeckCard = null
+	var least: float = INF
+	for card: DeckCard in cards.values():
+		var away: float = point.distance_to(point.clamp(card.position, card.position + card.size))
+		if card.visible and card.mouse_filter != MOUSE_FILTER_IGNORE and _touched(card).has_point(point) and away < least:
+			least = away
+			nearest = card
+	return nearest
 
 
 func _has_point(point: Vector2) -> bool:

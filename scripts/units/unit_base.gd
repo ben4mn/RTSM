@@ -141,6 +141,7 @@ var _ran_here: bool = false
 var _cornered: bool = false
 var _held_seconds: float = 0.0
 var _way_look_at: float = 0.0
+var _shooters: Array[Vector3] = []  # What shoots near his way as he runs (WayOut.begin).
 ## Marching: when he looks round next, and from when on he may march.
 var _march_look_at: float = 0.0
 var _march_from: float = 0.0
@@ -157,6 +158,8 @@ var _hit_wall_at: float = -INF        # Last blow at a building, and when to loo
 var _wall_look_at: float = 0.0        # (UnitBattleSense.next_wall); simulation seconds.
 var _approach_best: float = INF       # Closest it has come to its target on this approach.
 var _approach_stalled: float = 0.0    # Seconds without coming closer.
+var _chased_from: Vector2 = Vector2.INF  # Where he began to run after a villager, or last hit him.
+var _before_chase: WeakRef = null     # The building he hit before he was sent at a man.
 var _wall_place_target_id: int = 0    # Building whose wall this soldier has a place at.
 var _wall_place: Vector2 = Vector2.ZERO
 var _wall_walk_seconds: float = 0.0
@@ -1277,6 +1280,7 @@ func _before_new_command() -> void:
 		if not _executing_queued_order:
 			orders_given += 1
 			_ordered_place = Vector2.INF
+			_before_chase = null
 			queued_orders.clear()
 			_told_to_run = false
 
@@ -1398,6 +1402,9 @@ func _process_attacking(delta: float) -> void:
 			return
 		if _is_held_up(dist, delta):
 			return
+		if UnitBattleSense.is_hopeless(self, attack_target):
+			UnitBattleSense.give_up_chase(self)
+			return
 		if RunDown.is_at_heels(self, dist):
 			_reset_navigation()
 			_move_in_direction(attack_target.global_position - global_position, delta, _get_navigation_map())
@@ -1460,6 +1467,8 @@ func _leave_target() -> void:
 	_forced_attack = false
 	_reset_navigation()
 	_release_wall_place()
+	if _before_chase != null:
+		UnitBattleSense.recall_building(self)
 	if UnitBattleSense.back_to_building(self):
 		return
 	if _suspended_building_target == null and (queued_orders.is_empty() or NextOrders.waits(self)):
@@ -2115,6 +2124,7 @@ func command_attack(target: UnitBase, force_chase: bool = true, clear_patrol: bo
 	# A strike already winding up is always finished first. Reconfirming the
 	# same opponent also keeps the route to a moving target.
 	if not same_target:
+		_chased_from = Vector2.INF
 		_approach_best = INF
 		_approach_stalled = 0.0
 		_reset_navigation()

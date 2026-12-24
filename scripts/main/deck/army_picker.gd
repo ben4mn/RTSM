@@ -15,7 +15,7 @@ const GROUP_TILES := 8.0
 const ANY_TYPE := -1
 ## A man or two at the edge are no army: a tap on Army then takes the largest group.
 const GROUP_LEAST := 3
-## With a smaller share of the taken in view the view goes to them.
+## Of the taken: enough of them in view. Of the army: those in view are meant.
 const NEAR_SHARE := 1.0 / 3.0
 ## With a smaller share of the taken this near to each other the line says so.
 const TOGETHER_SHARE := 2.0 / 3.0
@@ -23,6 +23,8 @@ const TOGETHER_SHARE := 2.0 / 3.0
 var main: Node2D
 var orders: DeckOrders
 var resting: Resting
+## (men) -> bool: the view shows somewhere to send them, so it stays.
+var is_goal: Callable = func(_men: Array) -> bool: return false
 ## Who came to stand at the Sacred Site. He keeps his post while he fights there
 ## by himself, until you give him an order.
 var _posts: Dictionary[int, bool] = {}
@@ -41,7 +43,7 @@ func setup(for_main: Node2D, for_orders: DeckOrders, for_resting: Resting) -> vo
 ##   free     ready and no guard, wherever they are
 ##   here     ready and on the screen, guards too, and the free ones of their
 ##            group who stand outside
-##   groups   guards and free by who stands together: [{men, seen}],
+##   groups   guards and free by who stands together: [{men, seen, fights}],
 ##            the largest first. `seen`: those no button lies on
 func census() -> Dictionary:
 	var sorted: Dictionary = {"all": [], "resting": [], "guards": [], "free": [], "here": [], "groups": []}
@@ -91,11 +93,15 @@ func _groups(free: Array, guards: Array) -> Array[Dictionary]:
 		# Who only passes by the Sacred Site does not take its guards along.
 		var held: Array = men.filter(func(unit: UnitBase) -> bool: return on_guard.has(unit))
 		if not guard_seen and not held.is_empty() and (not seen.is_empty() or held.size() * 2 <= men.size()):
-			groups.append({"men": held, "seen": {}})
+			groups.append({"men": held, "seen": {}, "fights": _is_fighting(held)})
 			men = men.filter(func(unit: UnitBase) -> bool: return not on_guard.has(unit))
-		groups.append({"men": men, "seen": seen})
+		groups.append({"men": men, "seen": seen, "fights": _is_fighting(men)})
 	groups.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["men"].size() > b["men"].size())
 	return groups
+
+
+static func _is_fighting(men: Array) -> bool:
+	return men.any(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.ATTACKING)
 
 
 ## By who stands within GROUP_TILES of whom.
@@ -167,21 +173,43 @@ func is_fighter(entry: Variant) -> bool:
 	return main._is_live_owned_fighter(entry) and entry.current_state != UnitBase.State.GARRISONED
 
 
-## Whom a tap takes, of one type or of all: {men, near}. The largest group in the
-## free part of the screen, for a type also a single man there; without any the
-## largest of all. `near`: the view need not move for them.
+## Whom a tap takes, of one type or of all: {men, near}. A group that fights in
+## view, else the largest that fights elsewhere, else those in view when they are
+## a good part of the army, else the largest group. For Army a man or two who
+## fight by themselves are no fight. `near`: enough of them are in view.
 func tapped(who: Dictionary, type: int = ANY_TYPE) -> Dictionary:
-	var best: Dictionary = {"men": [], "near": false}
-	var most: Array[int] = [0, 0]
+	var all: int = 0
+	var all_seen: int = 0
+	var in_view: Array = []
+	var best: Dictionary = {}
+	var highest: Array[int] = []
 	for group: Dictionary in who["groups"]:
 		var men: Array = of(group["men"], type)
+		if men.is_empty():
+			continue
 		var seen: int = of(group["seen"].keys(), type).size()
-		var here: bool = seen >= (GROUP_LEAST if type == ANY_TYPE else 1)
-		var rank: Array[int] = [int(here), seen if here else men.size()]
-		if not men.is_empty() and (rank[0] > most[0] or rank[0] == most[0] and rank[1] > most[1]):
-			most = rank
+		all += men.size()
+		all_seen += seen
+		if seen > 0:
+			in_view.append_array(men)
+		var fights: bool = group["fights"] and (type != ANY_TYPE or men.size() >= GROUP_LEAST)
+		var rank: Array[int] = [int(fights), int(fights and seen > 0), men.size()]
+		if best.is_empty() or rank > highest:
+			highest = rank
 			best = {"men": men, "near": seen >= men.size() * NEAR_SHARE}
+	if best.is_empty():
+		return {"men": [], "near": false}
+	if highest[0] == 0 and all_seen > 0 and all_seen >= all * NEAR_SHARE:
+		return {"men": in_view, "near": true}
 	return best
+
+
+## Enough of these men stand where no button lies on them.
+func is_near(who: Dictionary, men: Array) -> bool:
+	var seen: int = 0
+	for group: Dictionary in who["groups"]:
+		seen += group["seen"].keys().filter(func(unit: UnitBase) -> bool: return unit in men).size()
+	return seen >= men.size() * NEAR_SHARE
 
 
 static func of(units: Array, type: int) -> Array:
@@ -221,26 +249,26 @@ func everybody(who: Dictionary) -> Array:
 
 
 ## {"units": Array, "line": String, "open": the sentence may go on with a help,
-## "near": they are in view}.
+## "stays": the view does not go to them}.
 func army(everyone: bool) -> Dictionary:
 	var who: Dictionary = census()
 	if who["all"].is_empty():
-		return {"units": [], "line": "No soldiers yet. Train some first.", "open": false, "near": true}
+		return {"units": [], "line": "No soldiers yet. Train some first.", "open": false, "stays": true}
 	var healing: int = who["resting"].size()
 	var tap: Dictionary = tapped(who)
-	var near: bool = everyone or tap["near"]
 	var units: Array = everybody(who) if everyone else tap["men"]
+	var stays: bool = everyone or tap["near"] or is_goal.call(units)
 	if units.is_empty():
-		return {"units": [], "line": "All %d are healing. Tap one to pick him." % healing, "open": false, "near": true}
-	var spread: String = apart(units, not near)
+		return {"units": [], "line": "All %d are healing. Tap one to pick him." % healing, "open": false, "stays": true}
+	var spread: String = apart(units, not stays)
 	if spread != "":
-		return {"units": units, "line": spread, "open": false, "near": near}
+		return {"units": units, "line": spread, "open": false, "stays": stays}
 	var guards_left: int = _without(who["guards"], units)
 	if _without(who["free"], units) > 0:
-		return {"units": units, "line": "%d here. Hold Army for %d." % [units.size(), everybody(who).size()], "open": false, "near": near}
+		return {"units": units, "line": "%d %s. Hold Army for %d." % [units.size(), "picked" if stays and not tap["near"] else "here", everybody(who).size()], "open": false, "stays": stays}
 	if guards_left > 0:
-		return {"units": units, "line": "%d picked. %d %s at the Site." % [units.size(), guards_left, "stays" if guards_left == 1 else "stay"], "open": false, "near": near}
-	return {"units": units, "line": "%d picked." % units.size() if healing == 0 else "%d ready, %d healing." % [units.size(), healing], "open": true, "near": near}
+		return {"units": units, "line": "%d picked. %d %s at the Site." % [units.size(), guards_left, "stays" if guards_left == 1 else "stay"], "open": false, "stays": stays}
+	return {"units": units, "line": "%d picked." % units.size() if healing == 0 else "%d ready, %d healing." % [units.size(), healing], "open": true, "stays": stays}
 
 
 ## Who a single man with a name is, "" for anybody else.
@@ -254,16 +282,16 @@ static func hero_line(units: Array) -> String:
 func of_type(type: int, everyone: bool = false) -> Dictionary:
 	var who: Dictionary = census()
 	var tap: Dictionary = tapped(who, type)
-	var near: bool = everyone or tap["near"]
 	var units: Array = of(everybody(who), type) if everyone else tap["men"]
+	var stays: bool = everyone or tap["near"] or is_goal.call(units)
 	if not units.is_empty():
 		var hero: String = hero_line(units)
-		var spread: String = apart(units, not near)
-		return {"units": units, "line": hero if hero != "" else spread if spread != "" else "%s picked." % name_of(type, units.size()), "open": hero + spread == "", "near": near}
+		var spread: String = apart(units, not stays)
+		return {"units": units, "line": hero if hero != "" else spread if spread != "" else "%s picked." % name_of(type, units.size()), "open": hero + spread == "", "stays": stays}
 	var healing: int = _count(who["resting"], type)
 	var inside: int = _count(main._player_units[0].filter(func(entry: Variant) -> bool:
 		return main._is_live_owned_fighter(entry) and entry.current_state == UnitBase.State.GARRISONED), type)
-	return {"units": [], "open": false, "near": true, "line": "%s healing." % name_of(type, healing) if healing > 0 else \
+	return {"units": [], "open": false, "stays": true, "line": "%s healing." % name_of(type, healing) if healing > 0 else \
 		"%s inside a building." % name_of(type, inside) if inside > 0 else "No %s left." % DeckWords.PLAIN[type][1]}
 
 
@@ -273,7 +301,8 @@ func hurt(who: Dictionary) -> Array:
 
 
 ## What the pads draw from: {all, would: how many a tap on Army takes, hurt,
-## whole: those are picked, types {type: {have, picked, would}}}
+## whole: those are picked, types {type: {have, picked, would, split: only some of
+## those it takes are picked}}}
 func numbers(who: Dictionary, picked: Array[Node2D]) -> Dictionary:
 	var have: Dictionary[int, int] = _count_types(who["all"])
 	var in_hand: Dictionary = {}
@@ -283,7 +312,9 @@ func numbers(who: Dictionary, picked: Array[Node2D]) -> Dictionary:
 	var held: Dictionary[int, int] = _count_types(in_hand.keys())
 	var types: Dictionary = {}
 	for type: int in TYPES:
-		types[type] = {"have": have[type], "would": tapped(who, type)["men"].size(), "picked": held[type]}
+		var men: Array = tapped(who, type)["men"]
+		var known: int = men.filter(func(unit: UnitBase) -> bool: return in_hand.has(unit)).size()
+		types[type] = {"have": have[type], "would": men.size(), "picked": held[type], "split": known > 0 and known < men.size()}
 	var taken: Array = tapped(who)["men"]
 	return {"all": who["all"].size(), "would": taken.size(), "picked": in_hand.size(), "hurt": hurt(who).size(), "types": types,
 		"whole": not taken.is_empty() and taken.all(func(unit: UnitBase) -> bool: return in_hand.has(unit))}

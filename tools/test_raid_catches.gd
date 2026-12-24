@@ -46,7 +46,16 @@ func _is_dead(unit: Variant) -> bool:
 
 
 func _test_on_foot() -> void:
-	var chase: Dictionary = await _chase(U.INFANTRY, 2, 70.0)
+	# From far behind they give up after a few steps.
+	var far: Dictionary = await _chase(U.INFANTRY, 1, 260.0)
+	var runner: UnitBase = far["hunters"][0]
+	var from: Vector2 = runner.global_position
+	expect(await step_until(func() -> bool: return runner.attack_target == null, 14.0) and not _is_dead(far["worker"]), "a Warrior hunts a villager across the map")
+	expect(UnitBattleSense.tiles_on_ground(runner.global_position - from) < UnitBattleSense.VILLAGER_CHASE_TILES + 1.0, "he went %.1f tiles" % UnitBattleSense.tiles_on_ground(runner.global_position - from))
+	kill(runner)
+	if not _is_dead(far["worker"]):
+		kill(far["worker"])
+	var chase: Dictionary = await _chase(U.INFANTRY, 2, 40.0)
 	await step(0.5)
 	var worker: Villager = chase["worker"]
 	expect(worker.is_retreating() and worker.get_movement_speed() < worker.speed, "he runs at %.0f" % worker.get_movement_speed())

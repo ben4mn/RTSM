@@ -47,7 +47,6 @@ func _riders_past_the_others() -> void:
 	for offset: Vector2 in [Vector2(22, -8), Vector2(26, 14), Vector2(18, 28), Vector2(-10, -119), Vector2(5, -119), Vector2(22, -125)]:
 		others.append(_foe(offset))
 	await _ready_with(riders)
-	(main.deck_orders.handlers[&"army"] as ArmyOrders)._rides_told = 0
 	expect(not _leads_away(Vector2(555, -441)), "a way through the others is no way out")
 	remove(riders + others)
 
@@ -69,7 +68,10 @@ func _a_good_escape() -> void:
 	expect(men.all(_marches), "they run into an enemy without fighting")
 	# To the side.
 	remove([others.pop_back()])
-	expect(not _leads_away(Vector2(60, -200)), "a way along the enemies is no way out")
+	_sel.select_many(men)
+	for man: UnitBase in men:
+		man.command_attack(others[0])
+	expect(not _leads_away(Vector2(30, -90)), "a short way along the enemies is no way out")
 	remove(men + others)
 
 
@@ -91,7 +93,7 @@ func _tap_from(men: Array[Node2D], way: Vector2) -> void:
 
 
 func _leads_away(way: Vector2) -> bool:
-	return (main.deck_orders.handlers[&"army"] as ArmyOrders)._leads_away(_field + way)
+	return (main.deck_orders.handlers[&"army"] as ArmyOrders)._runners(_field + way).size() == _sel.selected.size()
 
 
 func _ready_with(men: Array[Node2D]) -> void:

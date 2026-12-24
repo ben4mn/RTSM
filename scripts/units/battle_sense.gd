@@ -33,6 +33,10 @@ const HEALED_SHARE: float = 0.9
 const SECTION: String = "told_to_run"
 ## Soldiers sent together keep their places beside each other up to this far.
 const GROUP_SPREAD: float = 60.0
+## Nobody runs longer after somebody who gets no nearer.
+const HOPELESS_SECONDS: float = 4.0
+## On foot nobody follows a villager farther than this between two blows.
+const VILLAGER_CHASE_TILES: float = 6.0
 ## A step this much nearer to what shoots is no way deeper under its arrows yet.
 const DEEPER: float = 2.0 * MapData.WORLD_UNITS_PER_RANGE_TILE
 
@@ -71,6 +75,7 @@ static func run(unit: UnitBase) -> void:
 	if not keeps_post(unit) or unit.current_state != UnitBase.State.MOVING:
 		return
 	unit._told_to_run = true
+	WayOut.begin(unit)
 	if NetworkSession.server_mode:
 		unit.is_resting = unit.hp <= unit.max_hp * UnitBase.RED_HEALTH_SHARE
 
@@ -201,9 +206,15 @@ static func drop_own_errand(unit: UnitBase) -> void:
 ## took the order.
 static func send_at(units: Array, target: Node2D) -> int:
 	var accepted: int = 0
+	if target is UnitBase:
+		var siege: Array = units.filter(func(unit: UnitBase) -> bool: return unit.unit_type == UnitData.UnitType.SIEGE and keeps_post(unit))
+		if not siege.is_empty():
+			units = units.filter(func(unit: UnitBase) -> bool: return unit not in siege)
+			accepted += _send_siege(siege, target, not units.is_empty())
 	var sent: Array[UnitBase] = []
 	var middle: Vector2 = Vector2.ZERO
 	for unit: UnitBase in units:
+		var before: BuildingBase = unit.attack_building_target if unit.current_state == UnitBase.State.ATTACKING else null
 		if target is UnitBase:
 			order_attack(unit, target, units)
 		elif target is BuildingBase:
@@ -211,6 +222,7 @@ static func send_at(units: Array, target: Node2D) -> int:
 		if unit.damage <= 0.0 or unit.current_state != UnitBase.State.ATTACKING:
 			continue
 		accepted += 1
+		unit._before_chase = weakref(before) if target is UnitBase and is_instance_valid(before) else null
 		if unit.unit_type != UnitData.UnitType.VILLAGER:
 			sent.append(unit)
 			middle += unit.global_position
@@ -220,6 +232,77 @@ static func send_at(units: Array, target: Node2D) -> int:
 		unit._sent_at_building = target is BuildingBase
 		unit._ordered_offset = (unit.global_position - middle / sent.size()).limit_length(GROUP_SPREAD)
 	return accepted
+
+
+## Siege sent at a man: `others` go after him while it stays with the building it
+## hits. Else it takes the one beside him, and without any it goes there.
+static func _send_siege(siege: Array, target: UnitBase, others: bool) -> int:
+	var building: BuildingBase = building_beside(target, siege[0])
+	var accepted: int = 0
+	var there: Array = []
+	for unit: UnitBase in siege:
+		if others and unit.current_state == UnitBase.State.ATTACKING and is_instance_valid(unit.attack_building_target):
+			accepted += 1
+		else:
+			there.append(unit)
+	if building != null:
+		return accepted + send_at(there, building)
+	for unit: UnitBase in there:
+		unit.command_attack_move(target.global_position)
+	return accepted + there.size()
+
+
+## The nearest building of his side within reach of `enemy` that `unit` can hit.
+static func building_beside(enemy: UnitBase, unit: UnitBase) -> BuildingBase:
+	var best: BuildingBase = null
+	var least: float = FIGHT_RADIUS
+	for node: Node in unit.get_tree().get_nodes_in_group("buildings"):
+		var building := node as BuildingBase
+		if building != null and building.player_owner == enemy.player_owner and unit._is_valid_building_target(building):
+			var away: float = unit._wall_distance_from(enemy.global_position, building)
+			if away <= least:
+				least = away
+				best = building
+	return best
+
+
+## He runs after somebody he cannot catch: one who gets away at least as fast as
+## he comes and has not come nearer for a while, or, on foot, a villager who has
+## led him too far without being hit.
+static func is_hopeless(unit: UnitBase, target: UnitBase) -> bool:
+	if not keeps_post(unit) or target.current_state != UnitBase.State.MOVING and not RunDown.is_prey(target):
+		return false
+	if target is Villager and unit.unit_type in RunDown.FEET:
+		# A blow that landed shows that he has him.
+		if not unit._chased_from.is_finite() or unit.attack_cooldown > 0.0:
+			unit._chased_from = unit.global_position
+		if tiles_on_ground(unit.global_position - unit._chased_from) > VILLAGER_CHASE_TILES:
+			return true
+	return unit._approach_stalled >= HOPELESS_SECONDS and target.get_movement_speed() >= unit.get_movement_speed() \
+		and (target.global_position - unit.global_position).dot(target.move_target - target.global_position) > 0.0
+
+
+## Back to what he did before: the building he hit, his march, or his place here.
+static func give_up_chase(unit: UnitBase) -> void:
+	if unit._forced_attack:
+		unit._forced_attack = false
+		unit._auto_engagement_origin = unit.global_position
+	recall_building(unit)
+	unit._abandon_auto_chase()
+
+
+## The man he was sent at is dead or gone: the building he hit before is his
+## order again.
+static func recall_building(unit: UnitBase) -> void:
+	var building: Variant = unit._before_chase.get_ref() if unit._before_chase != null else null
+	unit._before_chase = null
+	if is_instance_valid(building) and building.state != BuildingBase.State.DESTROYED:
+		unit._ordered_id = building.get_instance_id()
+		unit._ordered_place = building.global_position
+		unit._sent_at_building = true
+		unit._ordered_offset = Vector2.ZERO
+	elif not holds_building_order(unit):
+		unit._ordered_place = Vector2.INF
 
 
 ## A march that ends on the ground of an enemy building is an attack on it. The

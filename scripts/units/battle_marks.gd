@@ -207,17 +207,8 @@ func _draw() -> void:
 func _look_for_arrows(view: Rect2) -> void:
 	var found: Array[Array] = []
 	if main.game_map.selection_mgr.selected.any(_is_soldier):
-		for entry: Variant in main._player_buildings[1]:
-			if is_instance_valid(entry) and UnitBattleSense.shoots(entry) and main.game_map.is_entity_visible_to_player(entry, 0):
-				_add_arrows(found, entry.global_position, entry.tower_attack_range, view)
-		var memory: Variant = main.game_map.fog_memory
-		if is_instance_valid(memory):
-			for record: Dictionary in memory.buildings.values():
-				if int(record.owner) == 0 or not is_instance_valid(record.visual) or not record.visual.visible:
-					continue
-				var stats: Dictionary = BuildingData.get_building_stats(int(record.type))
-				if int(stats.get("attack_damage", 0)) > 0:
-					_add_arrows(found, main.game_map.tile_to_world(record.tile), MapData.range_tiles_to_world(float(stats["attack_range"])), view)
+		for shooter: Vector3 in WayOut.known_shooters(main.game_map, 0):
+			_add_arrows(found, Vector2(shooter.x, shooter.y), shooter.z, view)
 	if found != arrows:
 		arrows = found
 		_ground.queue_redraw()
