@@ -70,6 +70,7 @@ func _beside_a_crew() -> void:
 	var finder: WorkFinder = TouchEconomy.of(main).finder
 	for kind: String in WorkFinder.JOBS:
 		finder.known(0, kind).clear()
+	expect(_plan().is_empty(), "a Camp for nothing: %s" % _orders._plan)
 	tap(&"build:camp")
 	expect(card(&"build:camp").look == DeckCard.Look.LIT, "then the Camp waits for a place: %s" % deck.line_shown())
 	tap(&"build:camp")

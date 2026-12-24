@@ -757,7 +757,7 @@ func _draw() -> void:
 			ink = KingdomTheme.MUTED
 		Look.PICKED:
 			edge = KingdomTheme.PARCHMENT
-			edge_width = 3
+			edge_width = 2
 		Look.UNPICKED:
 			ink = KingdomTheme.MUTED
 			edge_width = 0
@@ -808,10 +808,10 @@ func _draw() -> void:
 	if star:
 		# The plus of a missing building stands on the left. It has no queue yet,
 		# so the corner of the number is free.
-		_draw_star(Vector2(size.x - 8.0 if plus and layout == Layout.CARD else 8.0, 9.0), 0.75)
+		_draw_star(Vector2(size.x - 8.0 if plus and layout == Layout.CARD else 8.0, 9.0), KingdomTheme.INK if light else MINT)
 	if kept:
 		# Over the corner where there are only words; with words at the foot beside the picture.
-		_draw_clock(Vector2(size.x - 3, 1) if layout == Layout.TEXT else (Vector2(9, size.y - 10) if layout != Layout.TALL and need.is_empty() else Vector2(10, 24)), ink, light)
+		_draw_clock(Vector2(size.x - 8, 9) if layout == Layout.TEXT else (Vector2(9, size.y - 10) if layout != Layout.TALL and need.is_empty() else Vector2(10, 24)), ink, light)
 	if draw_extra.is_valid() and not closes:
 		draw_extra.call(self)
 	var number: String = shown_badge()
@@ -881,7 +881,7 @@ func _draw_card(ink: Color, art: Color, light: bool) -> void:
 
 
 func _draw_pad(ink: Color, art: Color, light: bool) -> void:
-	_draw_text(shown_caption(), Rect2(3, size.y - 19, size.x - 6, 16), ink)
+	_draw_text(shown_caption(), Rect2(4, size.y - 20, size.x - 8, 16), ink)
 	# Line icons are drawn light; on a light plate they take the ink.
 	var tint: Color = Color(ink, art.a) if light else art
 	var field := Rect2(4, 4, size.x - 8, size.y - 23)
@@ -969,7 +969,7 @@ func _draw_tall(ink: Color, art: Color, light: bool) -> void:
 func _draw_words(ink: Color, light: bool) -> void:
 	const LINE := 14.0
 	var name_left: float = STAR_ROOM if star else 3.0
-	_draw_text(caption, Rect2(name_left, 1, size.x - (14.0 if plus else 3.0) - name_left, LINE), ink)
+	_draw_text(caption, Rect2(name_left, 1, size.x - (14.0 if plus or kept else 3.0) - name_left, LINE), ink)
 	_draw_text(note, Rect2(3, 1.0 + LINE, size.x - 6.0, LINE), ink if light or look == Look.GREY else MINT)
 	var foot := Rect2(3, 1.0 + LINE * 2.0, size.x - 6.0, size.y - 2.0 - LINE * 2.0)
 	if not need.is_empty():
@@ -1079,10 +1079,8 @@ func _draw_clock(center: Vector2, ink: Color, light: bool) -> void:
 	draw_polyline(PackedVector2Array([center - Vector2(0, 3.5), center, center + Vector2(2.5, 0)]), ink, 1.5, true)
 
 
-func _draw_star(center: Vector2, scale_by: float = 1.0) -> void:
+func _draw_star(center: Vector2, color: Color) -> void:
 	var points := PackedVector2Array()
 	for index: int in 10:
-		points.append(center + Vector2.from_angle(-PI * 0.5 + TAU * float(index) / 10.0) * (8.0 if index % 2 == 0 else 3.6) * scale_by)
-	draw_colored_polygon(points, MINT)
-	points.append(points[0])
-	draw_polyline(points, KingdomTheme.INK, 1.0, true)
+		points.append(center + Vector2.from_angle(-PI * 0.5 + TAU * float(index) / 10.0) * (7.5 if index % 2 == 0 else 3.4))
+	draw_colored_polygon(points, color)

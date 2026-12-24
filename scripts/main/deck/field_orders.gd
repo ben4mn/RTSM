@@ -463,7 +463,7 @@ func _find_bell(enemies: Array[UnitBase]) -> void:
 			continue
 		if town.bell_active:
 			ringing = town if ringing == null else ringing
-		elif _is_refuge(town, uncalled) or _in_danger(town, enemies) and _has_villagers_out(town):
+		elif _is_refuge(town, uncalled) or (_in_danger(town, enemies) or _is_told_of(town)) and _has_villagers_out(town):
 			_bell = "hide"
 			_bell_town = town
 			_bell_now = true
@@ -475,6 +475,11 @@ func _find_bell(enemies: Array[UnitBase]) -> void:
 	elif _waiting() > 0:
 		_bell = "work"
 		_bell_now = true
+
+
+## The notice names this town: the bell comes with it.
+func _is_told_of(town: BuildingBase) -> bool:
+	return _raid.get("key", "") == "raid:%d" % town.get_instance_id()
 
 
 ## While raiders are in the town, "Back to work" is there but does not glow.

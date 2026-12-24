@@ -16,7 +16,8 @@ const FADE_SECONDS := 0.12
 const HURT_LINGERS_MSEC := 2000
 ## Farther than any notch or home bar.
 const BEYOND := 120.0
-const EYE := Vector2(5, 4)
+## Inside the card: the next button is near.
+const EYE := Vector2(10, 9)
 
 var _up: bool = false
 ## Two kinds of soldiers were there: the types stay.

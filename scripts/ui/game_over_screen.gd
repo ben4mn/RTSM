@@ -105,23 +105,13 @@ func _ready() -> void:
 	lesson.content_margin_top = 8.0
 	lesson.content_margin_bottom = 8.0
 	_debrief_label.add_theme_stylebox_override("normal", lesson)
-	KingdomTheme.apply_menu_primary(rematch_button)
-	KingdomTheme.apply_menu_secondary(harder_button)
 	KingdomTheme.apply_menu_secondary(main_menu_button)
 	KingdomTheme.apply_tertiary(stats_button)
 	KingdomTheme.apply_tertiary(report_button)
 	for button: Button in [stats_button, report_button]:
 		button.add_theme_font_size_override("font_size", 16)
-	# Two-line buttons: the caption moves up, the note sits below it.
-	for button: Button in [rematch_button, harder_button]:
-		var cue: Label = button.get_child(0)
-		KingdomTheme.apply_note(cue, 12)
-		if button == rematch_button:
-			cue.add_theme_color_override("font_color", KingdomTheme.INK)
-		for state: String in KingdomTheme.FLAT_STATES:
-			var plate: StyleBox = button.get_theme_stylebox(state)
-			plate.content_margin_top = 3
-			plate.content_margin_bottom = 17
+	_dress_next(rematch_button, true)
+	_dress_next(harder_button, false)
 	# A final battlefield tap can land on the result row as it fades in.
 	# Decide on down so holding past the deadline cannot turn it into a choice.
 	for button: Button in _actions():
@@ -637,9 +627,28 @@ func _animate_in(guard_msec: int) -> void:
 func _configure_actions(can_rematch: bool, can_go_harder: bool) -> void:
 	rematch_button.visible = can_rematch
 	harder_button.visible = can_rematch and can_go_harder
+	# Gold is the next match worth playing: after a win the harder rival.
+	_dress_next(rematch_button, not harder_button.visible)
+	_dress_next(harder_button, true)
 	play_again_button.visible = not can_rematch
 	KingdomTheme.apply_menu_primary(play_again_button)
 	_lock_actions(false)
+
+
+## Two lines on a button: the caption moves up, the note sits below it.
+func _dress_next(button: Button, gold: bool) -> void:
+	if gold:
+		KingdomTheme.apply_menu_primary(button)
+	else:
+		KingdomTheme.apply_menu_secondary(button)
+	var cue: Label = button.get_child(0)
+	KingdomTheme.apply_note(cue, 12)
+	if gold:
+		cue.add_theme_color_override("font_color", KingdomTheme.INK)
+	for state: String in KingdomTheme.FLAT_STATES:
+		var plate: StyleBox = button.get_theme_stylebox(state)
+		plate.content_margin_top = 3
+		plate.content_margin_bottom = 17
 
 
 func _lock_actions(locked: bool) -> void:

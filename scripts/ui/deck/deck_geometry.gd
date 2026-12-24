@@ -88,10 +88,11 @@ static func solve(safe: Rect2, screen: Rect2 = Rect2()) -> Dictionary:
 		["squad_hurt", "pad_back", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege"])
 	geo["squad"] = squad
 
-	# Only an enlarged interface on the smallest phone shrinks the map.
+	# Only an enlarged interface on the smallest phone shrinks the map: the plans
+	# of the next age stand between it and the pad.
 	var second: float = top + TOP_HEIGHT + GAP
 	var map_size: Vector2 = minimap_size(safe)
-	var map_height: float = minf(map_size.y, pad.position.y - GAP - second)
+	var map_height: float = minf(map_size.y, pad.position.y - PAD_CELL.y - GAP * 2.0 - second)
 	var map_width: float = roundf(map_height * map_size.x / map_size.y)
 	geo["minimap"] = Rect2(right - map_width, second, map_width, map_height)
 	# Far from the thumbs and off the battlefield: Undo is never hit in passing.

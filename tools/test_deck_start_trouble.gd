@@ -71,7 +71,7 @@ func _out_of_order() -> void:
 	for id: StringName in [&"train:villager", &"train:villager", &"train:villager", &"train:infantry", &"train:infantry", &"train:infantry"]:
 		tap(id)
 		await wait(0.3)
-	tap(&"pad:back")
+	tap(&"pad:train")
 	await wait(0.4)
 	expect(main._guided_stage == Stage.PICK_ARMY and card(&"army:all").pointed, "nothing is held back, and the first step waits: %s" % line())
 	guide().visit._over = true

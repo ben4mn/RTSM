@@ -12,6 +12,9 @@ const CARDS: Array[Array] = [
 ## the Workshop. Their orders are `build:*` all the same.
 const ELSEWHERE: Array[Array] = [[&"build:smithy", "Smithy", B.BLACKSMITH], [&"build:workshop", "Workshop", B.SIEGE_WORKSHOP]]
 
+## What the Camp is for, a small picture at the foot of its card, or "".
+var camp_for: String = "": set = _set_camp_for
+
 var _line: String = ""
 
 
@@ -22,6 +25,21 @@ func build() -> void:
 			"icon": load(BuildingBase.get_sprite_texture_path(entry[2], 0)), "cost": BuildingData.get_building_cost(entry[2])})
 		row.append(entry[0])
 	rows = [row]
+	cards[&"build:camp"].draw_extra = _draw_kind
+
+
+func _set_camp_for(kind: String) -> void:
+	if kind != camp_for:
+		camp_for = kind
+		cards[&"build:camp"].queue_redraw()
+
+
+## Right of the place where the clock of one that waits stands.
+func _draw_kind(card: DeckCard) -> void:
+	if camp_for != "" and card.note.is_empty():
+		var at := Vector2(22, card.size.y - 11.0)
+		card.draw_circle(at, 9.0, KingdomTheme.INK_PANEL, true, -1.0, true)
+		card.draw_texture_rect(CommandIcons.get_icon(camp_for), Rect2(at - Vector2.ONE * 7.0, Vector2.ONE * 14.0), false)
 
 
 func refresh(snapshot: Dictionary) -> void:

@@ -103,7 +103,7 @@ func _every_button(phone: String) -> void:
 					for point: Vector2 in _beside(one):
 						_tap_and_listen("%s '%s' %s" % [phone, bar, id], one, point)
 		deck.close_bar()
-	for id: StringName in [&"town:food", &"town:age", &"field:pause", &"army:hurt", &"army:archer", &"army:infantry", &"pad:back", &"army:all",
+	for id: StringName in [&"town:food", &"town:age", &"field:pause", &"army:hurt", &"army:archer", &"army:infantry", &"army:all",
 			&"pad:train", &"pad:build", &"train:infantry", &"build:barracks", &"upgrades:age:raiders"]:
 		expect(tried.has(id), "%s: %s stands at no edge" % [phone, id])
 	expect(not tried.has(&"pad:look") and not tried.has(&"army:cavalry"), "%s: a button inside its pad reaches out" % phone)

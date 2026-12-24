@@ -10,7 +10,6 @@ signal bar_changed(name: StringName)
 signal routed(id: StringName, args: Dictionary)
 
 const OPEN_GUARD_MSEC := 200
-const UNDO_GUARD_MSEC := 400
 ## In a fight Undo shows its words this long, then only its arrow.
 const UNDO_WORDS_SECONDS := 3.0
 const SAY_SECONDS := 3.0
@@ -229,7 +228,8 @@ func toggle_bar(bar: StringName) -> void:
 ## how to do without.
 func close_by_hand() -> void:
 	var closed: StringName = bar_name
-	close_bar()
+	# What a purchase just said, "That delays Age II.", outlives the row.
+	close_bar(true)
 	_hold.note_closed(closed)
 
 
@@ -539,7 +539,7 @@ func _show_undo() -> void:
 	# on its way, meant the one before. An action that only grew is the same one.
 	if not is_same(newest, _undo_shown) and (newest.get("key", &"") == &"" or newest["key"] != _undo_shown.get("key", &"")):
 		_undo_card.cancel_press()
-		_undo_card.ignore_presses(UNDO_GUARD_MSEC)
+		_undo_card.ignore_presses(DeckCard.TURN_MSEC if _undo_card.is_visible_in_tree() else 0)
 	if not is_same(newest, _undo_shown):
 		_undo_words_left = UNDO_WORDS_SECONDS
 		_place_undo(false)

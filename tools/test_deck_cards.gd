@@ -325,6 +325,7 @@ func _test_own_panel() -> void:
 	deck.register_handler(&"bell", func(id: StringName, args: Dictionary) -> void: heard.append([id, args["kind"]]))
 	deck.refresh({})
 	deck.card(&"bell:ring").press(&"confirm")
+	deck.card(&"bell:ring")._here_from = 0
 	_expect(heard == [[&"bell:ring", &"confirm"]], "the handler of a new area heard %s" % [heard])
 	_expect(deck.owns_point((deck.geometry["offer"] as Rect2).get_center()), "a new panel must own its place")
 	var rows: Array = deck.describe().filter(func(row: Dictionary) -> bool: return row["id"] == "bell:ring")

@@ -103,9 +103,7 @@ func _held_card() -> void:
 func _hire_not_yet() -> void:
 	deck.open_bar(&"train")
 	await wait(0.25)
-	expect(card(HIRE).look == DeckCard.Look.EMPTY and deck.owns_point(center(HIRE)), "the place of Hire belongs to the map in the first age")
-	tap(HIRE)
-	expect(line() == "Hire comes with Age II" and card(HIRE).look == DeckCard.Look.EMPTY, "its place says %s" % line())
+	expect(not card(HIRE).visible and not deck.covers(center(HIRE)), "the empty place of Hire takes touches in the first age")
 	deck.close_bar()
 
 

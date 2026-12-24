@@ -109,8 +109,8 @@ func _lit_card() -> void:
 	tap(&"build:watch_tower")
 	expect(card(&"build:watch_tower").look == DeckCard.Look.NORMAL and _count() == before, "a second tap must put the card down")
 	tap(&"build:watch_tower")
-	tap(&"pad:back")
-	expect(deck.bar_name == &"" and not map.selection_mgr.deck_tap.is_valid(), "X closes the bar and puts the card down")
+	tap(&"pad:build")
+	expect(deck.bar_name == &"" and not map.selection_mgr.deck_tap.is_valid(), "its own button closes the row and puts the card down")
 	await wait(0.45)
 	await _open()
 	expect(card(&"build:watch_tower").look == DeckCard.Look.NORMAL, "the card is still lit when the bar opens again")
@@ -258,7 +258,7 @@ func _too_dear_and_too_early() -> void:
 	ResourceManager._player_resources[0] = {"food": 0, "wood": 10, "gold": 0}
 	GameManager.players[0].age = 1
 	main.deck_orders.refresh()
-	expect(card(&"build:house").missing.has("wood") and [&"build:range", &"build:stable", &"build:watch_tower"].all(func(id: StringName) -> bool: return card(id).look == DeckCard.Look.EMPTY),
+	expect(card(&"build:house").missing.has("wood") and [&"build:range", &"build:stable", &"build:watch_tower"].all(func(id: StringName) -> bool: return not card(id).visible),
 		"cards: %s" % card(&"build:house").missing)
 	tap(&"build:house")
 	expect(deck.line_shown().begins_with("House: ") and deck.line_shown().ends_with("more wood"), "too dear says: %s" % deck.line_shown())

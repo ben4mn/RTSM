@@ -103,13 +103,6 @@ func highlight(id: StringName) -> bool:
 	return cards.has(id) or id == AGE
 
 
-## "Camp, gold", without its end where that would be cut.
-static func fitting(words: String, room: float) -> String:
-	while ", " in words and DeckCard._text_width(words, DeckCard.TEXT_MIN) * 0.8 > room:
-		words = words.left(words.rfind(", "))
-	return words
-
-
 ## The one that was taken keeps its place and shows the time, the other goes
 ## quiet. The price is the same for both and stands once above them.
 func _refresh_plans(age: Dictionary) -> void:
@@ -159,10 +152,11 @@ func _arrange() -> void:
 	_heading.size = (places["heading"] as Rect2).size
 
 
-## The name of the next age and its price, in letters on the map: no button.
+## The name of the next age and its price, on a plate like the sentence: no button.
 class Heading extends Control:
 	const LETTERS := 14
 	const SIDE := 11.0
+	const PADDING := 5.0
 	var _title: String = ""
 	var _cost: Dictionary = {}
 	var _missing: Dictionary = {}
@@ -181,17 +175,19 @@ class Heading extends Control:
 		if _title.is_empty():
 			return
 		var kinds: Array = ["food", "wood", "gold"].filter(func(kind: String) -> bool: return int(_cost.get(kind, 0)) > 0)
-		var x: float = size.x
+		var x: float = size.x - PADDING
+		var plate := StyleBoxFlat.new()
+		plate.bg_color = Color(KingdomTheme.INK_PANEL, 0.86)
+		plate.set_corner_radius_all(7)
+		draw_style_box(plate, Rect2(0, 0, size.x, size.y - 2.0))
 		for index: int in range(kinds.size() - 1, -1, -1):
 			var amount: String = str(int(_cost[kinds[index]]))
 			x -= DeckCard._text_width(amount, LETTERS)
 			_write(amount, x, DeckCard.LACK if _missing.has(kinds[index]) else KingdomTheme.PARCHMENT)
 			x -= SIDE + 1.0
-			draw_texture_rect(CommandIcons.get_icon(kinds[index]), Rect2(x, (size.y - SIDE) * 0.5, SIDE, SIDE), false)
-			x -= 6.0
+			draw_texture_rect(CommandIcons.get_icon(kinds[index]), Rect2(x, (size.y - SIDE) * 0.5 - 1.0, SIDE, SIDE), false)
+			x -= 5.0
 		_write(_title, x - DeckCard._text_width(_title, LETTERS), KingdomTheme.PARCHMENT)
 
 	func _write(text: String, x: float, color: Color) -> void:
-		var at := Vector2(x, size.y * 0.5 + 5.0)
-		draw_string_outline(DeckCard.FACE, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS, 6, KingdomTheme.INK)
-		draw_string(DeckCard.FACE, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS, color)
+		draw_string(DeckCard.FACE, Vector2(x, size.y * 0.5 + 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS, color)

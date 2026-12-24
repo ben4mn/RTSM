@@ -173,7 +173,7 @@ func _lit_tower() -> void:
 	expect((deck.panel(&"build") as DeckBar).alone == &"build:watch_tower", "the lifting thumb puts the Tower away")
 	tap_at(open_ground())
 	await frames(3)
-	expect(deck.bar_name == &"build" and (deck.panel(&"build") as DeckBar).alone == &"", "the row is not back after the Tower has its place")
+	expect(deck.bar_name == &"", "the row of a button that has lifted stays after the Tower has its place")
 
 
 func _opened_by_something_else() -> void:
@@ -248,7 +248,7 @@ func _stays_until_he_closes_it() -> void:
 		expect(deck.bar_name == bar and man.is_selected, "%s goes when he looks around or picks" % bar)
 		for turn: int in 2:
 			var order: int = man.get_command_generation()
-			tap_at(open_ground())
+			tap_at(open_ground() + Vector2(turn * 45, 0))
 			await frames(2)
 			expect(man.get_command_generation() > order and deck.bar_name == bar, "after order %d %s is '%s'" % [turn, bar, deck.bar_name])
 			await wait(0.4)

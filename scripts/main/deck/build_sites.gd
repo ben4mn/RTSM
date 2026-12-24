@@ -52,13 +52,19 @@ const LONGEST_WALK := 60.0
 ## An idle builder may be this many tiles farther away than one who works.
 const IDLE_TILES := 8.0
 
-## What the notice row has just offered a Camp for, or "".
+## So long nobody is sent by a tap where an enemy was seen, or past him.
+const RISK_SECONDS := 30.0
+const RISK_GRID := 3
+
+## What the notice row or the line has just asked a Camp for, or "".
 var wish: String = ""
 
 var _main: Node2D
 var _map: Node2D
 ## Online: villager -> [what, where] he was last seen gathering.
 var _worked_at: Dictionary[int, Array] = {}
+## Where armed enemies were seen, in squares of RISK_GRID tiles -> match time.
+var _enemies_at: Dictionary[Vector2i, float] = {}
 var _lanes: Dictionary[Vector2i, bool] = {}
 var _lanes_key: Array = []
 
@@ -351,7 +357,8 @@ static func _around(place: Rect2i) -> Array[Vector2i]:
 ##   {} there is no place for one    kind: "beside", "move" (the next source, in
 ##   sight) or "walk" (one seen earlier)    crew: Array[Villager]    resource
 ##   tile: where the Camp goes, NONE for "walk"    trees: Vector2, where the
-##   crew works next    source: that source or its id    old, new: tiles to walk
+##   crew works next, or "drag": what is `wish`ed for lies only where it is not
+##   safe, the player has to choose    source: that source or its id    old, new: tiles to walk
 ##   glows: it saves a third of the walk or more
 func camp_plan() -> Dictionary:
 	var crews: Array[Dictionary] = crews_at_work()
@@ -363,8 +370,11 @@ func camp_plan() -> Dictionary:
 	ending.sort_custom(func(a: String, b: String) -> bool:
 		return a in worked if (a in worked) != (b in worked) else ResourceManager.get_resource(0, a) < ResourceManager.get_resource(0, b))
 	if wish != "":
-		ending.erase(wish)
-		ending.push_front(wish)
+		var asked: Dictionary = _plan_move(_crew_of(wish, crews))
+		if not asked.is_empty():
+			return asked
+		if _finder().known(0, wish).any(func(place: Dictionary) -> bool: return place["what"] == "plant" and place["haul"] >= NEW_CAMP_WALK):
+			return {"kind": "drag", "resource": wish, "crew": [], "tile": NONE, "glows": false}
 	for kind: String in ending:
 		var next: Dictionary = _plan_move(_crew_of(kind, crews))
 		if not next.is_empty():
@@ -381,7 +391,7 @@ func camp_plan() -> Dictionary:
 	for crew: Dictionary in crews:
 		if _all_walk(crew) <= saves:
 			break
-		if crew["old"] < CAMP_MIN_WALK or _finder().is_dangerous(0, crew["spot"]):
+		if crew["old"] < CAMP_MIN_WALK or _is_risky(crew["spot"]):
 			continue
 		var plan: Dictionary = _plan_beside(crew, crew["spot"], crew["old"])
 		if not plan.is_empty() and (minf(plan["old"], LONGEST_WALK) - plan["new"]) * (crew["crew"] as Array).size() > saves:
@@ -393,7 +403,7 @@ func camp_plan() -> Dictionary:
 	# Else for what will be short, beside its crew or something new.
 	for kind: String in _by_stock():
 		for crew: Dictionary in crews:
-			if crew["resource"] == kind and crew["old"] >= CAMP_SHORT_WALK and not _finder().is_dangerous(0, crew["spot"]):
+			if crew["resource"] == kind and crew["old"] >= CAMP_SHORT_WALK and not _is_risky(crew["spot"]):
 				var plan: Dictionary = _plan_beside(crew, crew["spot"], crew["old"])
 				if not plan.is_empty():
 					plan["kind"] = "beside"
@@ -403,6 +413,39 @@ func camp_plan() -> Dictionary:
 			new_one["glows"] = false
 			return new_one
 	return best
+
+
+## True while this plan can still be carried out as it was shown.
+func still_good(plan: Dictionary) -> bool:
+	var kind: String = plan.get("kind", "")
+	if kind in ["", "drag"] or not (plan["crew"] as Array).any(func(one: Variant) -> bool: return is_instance_valid(one)):
+		return false
+	if kind == "walk":
+		return not _is_risky(_map.world_to_tile(plan["trees"]))
+	if kind == "move" and (not is_instance_valid(plan["source"]) or int(plan["source"].remaining) <= 0):
+		return false
+	return not _is_risky(plan["tile"]) and is_legal(B.RESOURCE_CAMP, plan["tile"])
+
+
+func note_enemies(enemies: Array[UnitBase]) -> void:
+	for enemy: UnitBase in enemies:
+		_enemies_at[_map.world_to_tile(enemy.global_position) / RISK_GRID] = GameManager.game_time
+
+
+## An enemy is or was a moment ago near this tile, or near the straight way
+## there `from` where they work now.
+func _is_risky(tile: Vector2i, from: Vector2i = NONE) -> bool:
+	if _finder().is_dangerous(0, tile):
+		return true
+	for square: Vector2i in _enemies_at.keys():
+		if GameManager.game_time - _enemies_at[square] > RISK_SECONDS:
+			_enemies_at.erase(square)
+			continue
+		var spot: Vector2 = (Vector2(square) + Vector2.ONE * 0.5) * RISK_GRID
+		if spot.distance_to(tile) <= WorkFinder.ENEMY_TILES \
+				or from != NONE and spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, from, tile)) <= WorkFinder.ROUTE_TILES:
+			return true
+	return false
 
 
 ## The lowest stock first, as it is once the Camp is paid. Little gold goes a
@@ -564,10 +607,8 @@ func _plan_move(crew: Dictionary) -> Dictionary:
 	var remembered: Dictionary = {}
 	var nobody: bool = (crew["crew"] as Array).is_empty()
 	for place: Dictionary in _finder().places(0, kind):
-		if nobody and (place["haul"] < NEW_CAMP_WALK or not place["own"]):
-			continue
 		var tile := Vector2i(place["tile"])
-		if place["what"] != "plant":
+		if place["what"] != "plant" or not place["own"] or nobody and place["haul"] < NEW_CAMP_WALK or _is_risky(tile, here):
 			continue
 		if is_instance_valid(place["node"]):
 			seen[tile] = place["left"]

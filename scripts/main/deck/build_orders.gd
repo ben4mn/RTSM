@@ -84,7 +84,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 	var kind: StringName = args["kind"]
 	if kind == &"tap":
 		# A Camp that was paid for later never waits for a place on the map.
-		if args.get("kept", false) and id == &"build:camp" and sites.camp_plan().is_empty():
+		if args.get("kept", false) and id == &"build:camp" and _camp_plan().is_empty():
 			build_near_home(B.RESOURCE_CAMP)
 		else:
 			_tap(id, args)
@@ -102,6 +102,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 func tick() -> void:
 	if _dragged != &"" and not deck.card(_dragged).is_held():
 		_put_down()
+	sites.note_enemies((orders.handlers[&"field"] as FieldOrders).armed_enemies())
 	_advance_walk()
 	_send_to_next()
 	_watch_sites()
@@ -114,7 +115,11 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	if deck.bar_name != &"build":
 		return
 	var now: int = Time.get_ticks_msec()
-	if now >= _plan_until and _dragged == &"":
+	if sites.wish == "" and _town().camp_asked_for() != "":
+		sites.wish = _town().camp_asked_for()
+		_plan_until = 0
+	# What is shown stays under the finger until he buys here or it cannot be done.
+	if now >= _plan_until and _dragged == &"" and (_plan_until == 0 or not sites.still_good(_plan)):
 		_plan_until = now + CAMP_PLAN_MSEC
 		var started: int = Time.get_ticks_usec() if PerfProbe.on else 0
 		_plan = sites.camp_plan()
@@ -152,8 +157,9 @@ func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming:
 		"wanted": bargain and type == B.TOWN_CENTER or sites.wish != "" and type == B.RESOURCE_CAMP, "cost": cost, "missing": {}, "note": "", "look": DeckCard.Look.NORMAL,
 		"badge": str(coming) if coming > 0 else ""}
 	if type == B.RESOURCE_CAMP:
-		var short: String = BuildBar.caption_of(type)
-		state["caption"] = UpgradesBar.fitting("%s, %s" % [short, _plan["resource"]], deck.card(id).size.x - 6.0) if _plan.has("resource") and id not in [_lit, _dragged] else short
+		var kind: String = _plan.get("resource", "") if id not in [_lit, _dragged] and _plan.get("kind", "") != "drag" else ""
+		deck.panel(&"build").camp_for = kind
+		state["accessibility_name"] = BuildBar.caption_of(type) + (", " + kind if kind != "" else "")
 	if id == _lit or id == _dragged:
 		state["look"] = DeckCard.Look.LIT
 		if id == _dragged:
@@ -172,6 +178,8 @@ func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming:
 func _hint(free: bool) -> String:
 	if not free:
 		return _nobody().get_slice(".", 0)
+	if _plan.get("kind", "") == "drag":
+		return _no_safe(_plan)
 	if _plan_is_news() and ResourceManager.can_afford(0, BuildingData.get_building_cost(B.RESOURCE_CAMP, 0)):
 		match _plan["kind"]:
 			"move":
@@ -186,7 +194,7 @@ func _hint(free: bool) -> String:
 ## "3 villagers" while a Camp would save a crew a long walk and can be paid, or "".
 func long_walkers() -> String:
 	var now: int = Time.get_ticks_msec()
-	if now >= _plan_until:
+	if now >= _plan_until and deck.bar_name != &"build":
 		_plan_until = now + CAMP_LESSON_MSEC
 		_plan = sites.camp_plan()
 	if not _plan_is_news() or _plan["kind"] != "beside" or not ResourceManager.can_afford(0, BuildingData.get_building_cost(B.RESOURCE_CAMP, 0)):
@@ -291,7 +299,7 @@ func _tap(id: StringName, args: Dictionary = {}) -> void:
 		_say_on_its_way(type)
 	elif _waits_for_price(type):
 		_light(id)
-	elif _refuse(type, type == B.RESOURCE_CAMP and not str(sites.camp_plan().get("kind", "")).is_empty()):
+	elif _refuse(type, type == B.RESOURCE_CAMP and not str(_camp_plan().get("kind", "")).is_empty()):
 		pass
 	elif type in BY_HAND:
 		_light(id)
@@ -320,7 +328,7 @@ func build_near_home(type: int, keeps: bool = false) -> bool:
 ## A building that upgrades wait for. A Camp goes where a crew has use of it,
 ## else near home like all others.
 func build_needed(type: int) -> void:
-	if type != B.RESOURCE_CAMP or str(sites.camp_plan().get("kind", "")) not in ["beside", "move"]:
+	if type != B.RESOURCE_CAMP or str(_camp_plan().get("kind", "")) not in ["beside", "move"]:
 		build_near_home(type, true)
 	elif not _refuse(type, true):
 		_tap_camp(&"build:camp")
@@ -339,8 +347,16 @@ func _is_again(type: int) -> bool:
 
 
 func _note_started(type: int, site: BuildingBase) -> void:
+	_plan_until = 0
+	if type == B.RESOURCE_CAMP:
+		_forget_wish()
 	VoiceLines.sent("build")
 	_just_now = {"type": type, "until": Time.get_ticks_msec() + AGAIN_MSEC, "site": weakref(site) if site != null else null}
+
+
+func _forget_wish() -> void:
+	sites.wish = ""
+	_town().forget_camp()
 
 
 func _say_on_its_way(type: int) -> void:
@@ -661,7 +677,11 @@ static func _undo_key(site: BuildingBase) -> StringName:
 
 ## What villagers did before, kept in one way for every order.
 func _moves() -> WorkerMoves:
-	return (orders.handlers[&"town"] as TownOrders).moves
+	return _town().moves
+
+
+func _town() -> TownOrders:
+	return orders.handlers[&"town"]
 
 
 func _count_coming() -> Dictionary[int, int]:
@@ -908,8 +928,13 @@ func offer_camp(kind: String) -> void:
 	deck.open_bar(&"build")
 
 
+## In the open row what its card shows, as long as that can be done.
+func _camp_plan() -> Dictionary:
+	return _plan if deck.bar_name == &"build" and sites.still_good(_plan) else sites.camp_plan()
+
+
 func _tap_camp(id: StringName) -> void:
-	var plan: Dictionary = sites.camp_plan()
+	var plan: Dictionary = _camp_plan()
 	_plan_until = 0
 	match str(plan.get("kind", "")):
 		"beside":
@@ -922,8 +947,15 @@ func _tap_camp(id: StringName) -> void:
 				_line = "Drag it to the next %s" % BuildSites.next_name(plan)
 			else:
 				_send_crew_ahead(plan)
+		"drag":
+			_light(id)
+			_line = _no_safe(plan)
 		_:
 			_light(id)
+
+
+static func _no_safe(plan: Dictionary) -> String:
+	return "No safe %s near. Place the Camp yourself." % BuildSites.next_name(plan)
 
 
 func _move_crew(plan: Dictionary) -> void:
@@ -963,6 +995,7 @@ func _send_crew_ahead(plan: Dictionary) -> void:
 	var paid: Dictionary = BuildingData.get_building_cost(B.RESOURCE_CAMP, 0)
 	if not ResourceManager.try_spend(0, paid):
 		return
+	_forget_wish()
 	for worker: Villager in crew:
 		worker.command_gather_last_observed(plan["resource"], plan["trees"], plan["source"], false)
 	main._supersede_worker_orders(0, crew)

@@ -265,7 +265,7 @@ func _test_field_panels() -> void:
 		# News is only read: it takes no touch, so its place is the map's.
 		for each: DeckCard in deck.panel(area).cards.values():
 			if each.is_visible_in_tree() and each.mouse_filter != Control.MOUSE_FILTER_IGNORE:
-				var middle: Vector2 = each.get_global_rect().get_center()
+				var middle: Vector2 = center(each.id)
 				expect(deck.owns_point(middle) and deck.call("_off_the_map", middle), "%s is not the deck's" % each.id)
 	touch(0, center(&"army:all"), true)
 	tap(&"field:pause", 1)
@@ -281,7 +281,7 @@ func _test_undo() -> void:
 	deck.undo.push("House", 8.0, func() -> void: undone.append("house"))
 	expect(card(&"undo:last").is_visible_in_tree(), "Undo does not show")
 	tap(&"undo:last")
-	expect(undone.is_empty(), "Undo must be deaf while it appears")
+	expect(undone.is_empty(), "Undo must be deaf when another action takes its place")
 	await wait(0.45)
 	tap(&"undo:last")
 	expect(undone == ["house"] and not card(&"undo:last").is_visible_in_tree(), "Undo did not undo")

@@ -70,26 +70,39 @@ func _save_hurt() -> void:
 	remove([soldier])
 
 
-## Every tap in a burst keeps X deaf, so it closes one thing.
+## What comes up by itself lets the finger through to the map for a moment, X
+## for longer when an enemy stands under it. Then it works at once.
 func _unpick() -> void:
-	var card_x: DeckCard = card(&"pad:back")
-	expect(card_x.deaf_again_msec == ControlDeck.BACK_GUARD_MSEC, "X does not stay deaf in a burst")
-	var heard: Array[int] = [0]
-	var probe := DeckCard.new(&"probe")
-	probe.deaf_again_msec = 300
-	probe.size = Vector2(60, 60)
-	probe.position = Vector2(300, 150)
-	deck.add_child(probe)
-	probe.acted.connect(func(_id: StringName, _args: Dictionary) -> void: heard[0] += 1)
-	probe.ignore_presses(300)
-	for turn: int in 4:
-		await wait(0.2)
-		tap_at(probe.get_global_rect().get_center())
-	expect(heard[0] == 0, "a tap in the burst got through: %d" % heard[0])
+	var soldier: UnitBase = spawn(U.INFANTRY, 0, Vector2i(5, 3))
+	await wait(0.8)
+	map.selection_mgr.select_single(soldier)
+	snap()
+	var place_of: Vector2 = card(&"pad:back").get_global_rect().get_center()
+	var order: int = soldier.get_command_generation()
+	expect(card(&"pad:back").is_visible_in_tree() and not deck.covers(place_of), "X is there for the finger at once")
+	tap_at(place_of)
+	expect(soldier.get_command_generation() > order and map.selection_mgr.selected == [soldier], "a tap where X just came up is no order")
 	await wait(0.4)
-	tap_at(probe.get_global_rect().get_center())
-	expect(heard[0] == 1, "after a pause the card stays deaf")
-	probe.free()
+	expect(deck.covers(place_of), "X does not take touches after 0.4 s")
+	tap_at(place_of)
+	expect(map.selection_mgr.selected.is_empty(), "then X does not let go")
+	await wait(0.8)
+	var enemy: UnitBase = spawn(U.INFANTRY, 1, Vector2i(5, 3))
+	enemy.set_physics_process(false)
+	enemy.global_position = map.get_canvas_transform().affine_inverse() * place_of
+	await frames(3)
+	map.selection_mgr.select_single(soldier)
+	snap()
+	await wait(0.5)
+	order = soldier.get_command_generation()
+	tap_at(place_of)
+	expect(soldier.get_command_generation() > order and map.selection_mgr.selected == [soldier], "X catches the tap on an enemy under it")
+	await wait(1.4)
+	tap_at(place_of)
+	expect(map.selection_mgr.selected.is_empty(), "X is never there while an enemy stands under it")
+	remove([soldier, enemy])
+
+
 
 
 ## One thumb lies on open ground; the other one still gives orders.
