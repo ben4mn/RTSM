@@ -96,6 +96,29 @@ func _check_mason() -> void:
 	ai._has_launched_field_attack = true
 	expect(ai._plan.trim_first_wave(crowd).size() == 42, "and later ones bring everybody")
 	ai._has_launched_field_attack = false
+	_check_mason_leaves_the_centre()
+
+
+func _check_mason_leaves_the_centre() -> void:
+	var site: Node2D = map.sacred_site
+	var before: Array = [site.owning_player, site.state, site.victory_wake_time]
+	var guard: Array[UnitBase] = rival_units([UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY])
+	site.owning_player = 0
+	site.state = site.SiteState.CAPTURED
+	site.victory_wake_time = 0.0
+	for id: int in [PLAN.Id.MASON, PLAN.Id.WOLF]:
+		ai._plan.id = id as PLAN.Id
+		var marches_at: float = ai._plan.value("first_attack_at", 0.0)
+		for at: float in [200.0, marches_at + 100.0]:
+			ai._game_time = at
+			ai._check_sacred_site_strategy()
+			expect(ai._objective_units.is_empty() == (at < marches_at), "%s at %d seconds: %d soldiers go for the centre" % [PLAN.NAMES[id], at, ai._objective_units.size()])
+			ai._release_objective_units()
+	for unit: UnitBase in guard:
+		kill(unit)
+	site.owning_player = before[0]
+	site.state = before[1]
+	site.victory_wake_time = before[2]
 
 
 func _check_standard() -> void:

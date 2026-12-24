@@ -3004,10 +3004,11 @@ func _check_sacred_site_strategy() -> bool:
 	var enemy_claiming: bool = owner == enemy_id and site_state in [SITE_CAPTURING, SITE_CAPTURED, SITE_CONTESTED]
 	var own_claim: bool = owner == player_id and site_state in [SITE_CAPTURING, SITE_CAPTURED, SITE_CONTESTED]
 	var active_contest: bool = site_state == SITE_CONTESTED or not site_threats.is_empty()
-	if not _uses_compact_population_policy() and sacred_site.has_method("victory_wake_remaining") and float(sacred_site.call("victory_wake_remaining")) > 120.0:
+	if not _uses_compact_population_policy() and sacred_site.has_method("victory_wake_remaining") and (float(sacred_site.call("victory_wake_remaining")) > 120.0 or _game_time < float(_plan.value("centre_from", 0.0))):
 		# Round 2 E2: before the clock nears its opening the site only pays a
 		# little gold. The army masses for the real fight instead of trickling
-		# squads into the centre; a later claim is answered in force.
+		# squads into the centre; a later claim is answered in force. The Mason
+		# leaves the centre to the player until his army marches.
 		if _objective_mode != ObjectiveMode.SCOUT:
 			_release_objective_units()
 		return false
