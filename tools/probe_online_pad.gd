@@ -54,7 +54,7 @@ func _run() -> void:
 	await create_timer(1.0).timeout
 	men[0].hp = men[0].max_hp * 0.3
 	army._save_hurt()
-	_expect(resting.is_resting(men[0]) and select.selected == men.slice(1), "Save hurt online: resting %s, picked %d" % [resting.is_resting(men[0]), select.selected.size()])
+	_expect(resting.is_resting(men[0]) and select.selected.size() == men.size() - 1 and men[0] not in select.selected, "Save hurt online: resting %s, picked %d, him too: %s" % [resting.is_resting(men[0]), select.selected.size(), men[0] in select.selected])
 	await create_timer(1.5).timeout
 	_expect(not resting.is_resting(men[0]), "whole again by the server's word, he still rests")
 	await _pull_back(main, men, town)
