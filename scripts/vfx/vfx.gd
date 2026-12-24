@@ -192,8 +192,9 @@ static func rally_indicator(tree: SceneTree, pos: Vector2) -> void:
 	_order_indicator(tree, pos, "rally")
 
 
-## `mark` stands small behind the text.
-static func resource_float(tree: SceneTree, pos: Vector2, text: String, color: Color, size: int = 14, mark: String = "") -> void:
+## `mark` stands small behind the text. With `stay` it is outlined, to be read
+## over a fight, and starts to fade that many seconds later.
+static func resource_float(tree: SceneTree, pos: Vector2, text: String, color: Color, size: int = 14, mark: String = "", stay: float = 0.0) -> void:
 	var lbl := Label.new()
 	lbl.text = text
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -202,6 +203,9 @@ static func resource_float(tree: SceneTree, pos: Vector2, text: String, color: C
 	lbl.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
 	lbl.add_theme_constant_override("shadow_offset_x", 1)
 	lbl.add_theme_constant_override("shadow_offset_y", 1)
+	if stay > 0.0:
+		lbl.add_theme_color_override("font_outline_color", KingdomTheme.INK)
+		lbl.add_theme_constant_override("outline_size", 5)
 	lbl.z_index = 100
 	tree.current_scene.add_child(lbl)
 	lbl.global_position = pos - Vector2(lbl.get_minimum_size().x * 0.5, 10)
@@ -214,8 +218,8 @@ static func resource_float(tree: SceneTree, pos: Vector2, text: String, color: C
 	var tween := tree.create_tween()
 	tween.set_parallel(true)
 	if not GameManager.reduced_motion:
-		tween.tween_property(lbl, "global_position:y", pos.y - 40.0, 1.0)
-	tween.tween_property(lbl, "modulate:a", 0.0, 1.0)
+		tween.tween_property(lbl, "global_position:y", pos.y - 40.0, 1.0 + stay)
+	tween.tween_property(lbl, "modulate:a", 0.0, 1.0).set_delay(stay)
 	tween.chain().tween_callback(lbl.queue_free)
 
 

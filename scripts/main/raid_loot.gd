@@ -17,6 +17,7 @@ const KINDS: Array[String] = ["food", "wood", "gold"]
 ## A payment stays in the snapshots this long, so that a skipped one loses nothing.
 const TELL_SECONDS := 3.0
 const NUMBER_SIZE := 20
+const NUMBER_STAYS := 0.8
 
 static var _live: WeakRef
 
@@ -93,7 +94,7 @@ func _show(pay: Dictionary, place: Vector2) -> void:
 	AudioManager.play_ui("coins")
 	if _main.get_tree().current_scene != null:
 		var raiders: bool = Plans.of(0).get("plan", "") == "raiders"
-		VFX.resource_float(_main.get_tree(), place + Vector2(0.0, -30.0), text_of(pay), KingdomTheme.GOLD if raiders else KingdomTheme.PARCHMENT, NUMBER_SIZE, "x2" if raiders else "")
+		VFX.resource_float(_main.get_tree(), place + Vector2(0.0, -30.0), text_of(pay), KingdomTheme.GOLD if raiders else KingdomTheme.PARCHMENT, NUMBER_SIZE, "x2" if raiders else "", NUMBER_STAYS)
 
 
 ## "+40 wood" or "+6 food +4 wood"
