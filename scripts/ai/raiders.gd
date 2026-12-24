@@ -8,7 +8,7 @@ extends RefCounted
 ## or a Camp on fire and rides on as soon as it burns. It leaves when more come
 ## than it can beat. The members are `ai._raid_units`.
 ## On Easy nobody raids. The men of its waves leave villagers alone (RunDown)
-## and go on to the next building when one burns.
+## and set fire to what they pass, one building after the other.
 
 ## First party and rhythm in game seconds. A rival's plan has its own numbers.
 const FROM: Dictionary = {AIController.Difficulty.MEDIUM: 60.0, AIController.Difficulty.HARD: 50.0}
@@ -180,9 +180,9 @@ func _prey() -> Array:
 func _ride_on(units: Array) -> bool:
 	var busy: bool = false
 	for unit: UnitBase in units:
-		if not _burns_something(unit):
+		if not _burns_something(unit) and (ai._raid_units.has(unit) or not is_instance_valid(unit.attack_building_target)):
 			continue
-		if not BuildingFire.is_burning(unit.attack_building_target):
+		if _burns_something(unit) and not BuildingFire.is_burning(unit.attack_building_target):
 			busy = true
 			continue
 		var next: BuildingBase = _nearest(unit, _tinder(unit.global_position))

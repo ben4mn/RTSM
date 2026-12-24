@@ -147,6 +147,13 @@ func _test_gentle() -> void:
 	houses[0].hp = 60
 	ai._raiders.tick()
 	expect(soldier.attack_building_target == houses[1], "he stays at a House that burns")
+	var barracks: BuildingBase = main._spawn_building(B.BARRACKS, 0, free_tile(_middle() + Vector2i(-1, -4)))
+	barracks.complete_instantly()
+	await step(0.2)
+	soldier.command_attack_building(barracks)
+	ai._raiders.tick()
+	expect(soldier.attack_building_target == houses[1], "he breaks a Barracks with a House beside it")
+	barracks.take_damage(100000)
 	ai._clear_attack_wave()
 	kill(soldier)
 	for house: BuildingBase in houses:
