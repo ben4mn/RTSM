@@ -51,6 +51,9 @@ func tick() -> void:
 		finishing = false
 	elif _knows():
 		finishing = own >= seen_strength * FINISH_RATIO
+	elif town_center().get("node") != null:
+		# It looks at their Town Center, and no soldier has come for a long time.
+		finishing = true
 
 
 func is_recovering() -> bool:
