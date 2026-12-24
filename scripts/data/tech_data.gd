@@ -17,6 +17,15 @@ const ICON_DIR: String = "res://assets/ui/icons/"
 ## Age-up is research `age_<target>` in a Town Center slot. Costs stay in
 ## SkirmishData.get_age_up_cost; these are the timed parts.
 const AGE_RESEARCH_PREFIX: String = "age_"
+## The age that is reached with a plan, and the plans it offers (Plans). An age
+## bought without one gets the default. The id of the running research carries
+## the plan: "age_2_raiders".
+const PLAN_AGE: int = 2
+const AGE_PLANS: Dictionary = {PLAN_AGE: ["raiders", "settlers"]}
+const DEFAULT_PLAN: String = "settlers"
+const PLAN_PREFIX: String = "plan_"
+## Registry: 1.0 once a player has had two Town Centers.
+const SECOND_TOWN_KEY: String = "second_town"
 const AGE_UP_TIMES: Dictionary = {2: 25.0, 3: 40.0}
 ## target age -> {"count": completed buildings needed, "types": [BuildingType]}.
 ## Feel pass (2026-11-16): Feudal needs only food; Castle needs one Feudal
@@ -55,6 +64,12 @@ const RESEARCH_DEFS: Array[Dictionary] = [
 	{"id": "yam", "name": "Yam", "short": "Yam", "desc": "Riders +10% speed, Pillage x2", "cost": {"food": 150, "gold": 100}, "time": 30.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 2, "civilization": CivilizationData.Civilization.SUNSTRIDE_CLANS, "icon": ICON_DIR + "tech_yam.svg", "effects": {"speed_mult_3": 0.10, "speed_mult_4": 0.10, "civ_pillage": 1.0}},
 ]
 
+## Come with the second age and are never bought. "line" is what they do.
+const PLAN_DEFS: Array[Dictionary] = [
+	{"id": "plan_raiders", "name": "Raiders", "short": "Double loot", "line": "Your raids pay double.", "effects": {"raid_loot": 1.0}},
+	{"id": "plan_settlers", "name": "Settlers", "short": "2nd Town half price", "line": "Your second Town Center costs half.", "effects": {}},
+]
+
 ## No longer for sale. Saves may hold them finished or in work.
 const OLD_RESEARCH_DEFS: Array[Dictionary] = [
 	{"id": "loom", "name": "Loom", "desc": "+10 Villager HP", "cost": {"gold": 50}, "time": 15.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 1, "icon": ICON_DIR + "tech_loom.svg", "effects": {"villager_hp": 10.0}},
@@ -91,7 +106,7 @@ const EFFECT_LINES: Array[Array] = [
 ]
 
 static func get_research_definition(research_id: String) -> Dictionary:
-	for definition: Dictionary in RESEARCH_DEFS + OLD_RESEARCH_DEFS:
+	for definition: Dictionary in RESEARCH_DEFS + PLAN_DEFS + OLD_RESEARCH_DEFS:
 		if String(definition["id"]) == research_id:
 			return definition.duplicate(true)
 	return {}
@@ -124,8 +139,12 @@ static func get_research_name(research_id: String) -> String:
 ## unit upgrade are those of that kingdom.
 static func get_effect_line(research_id: String, player_id: int = -1) -> String:
 	if is_age_research(research_id):
-		return "Opens the %s: new buildings, units and upgrades." % get_research_name(research_id)
+		var opens: String = "Opens the %s: new buildings, units and upgrades." % get_research_name(research_id)
+		var plan: String = age_research_plan(research_id)
+		return opens if plan.is_empty() else "%s %s" % [opens, get_effect_line(PLAN_PREFIX + plan)]
 	var definition: Dictionary = get_research_definition(research_id)
+	if definition.has("line"):
+		return definition["line"]
 	if definition.has("tier"):
 		return _tier_line(int(definition["tier"]["unit_type"]), int(definition["tier"]["tier"]), player_id)
 	var effects: Dictionary = definition.get("effects", {})
@@ -171,16 +190,28 @@ static func get_successor_id(research_id: String) -> String:
 	return ""
 
 
-static func age_research_id(target_age: int) -> String:
-	return AGE_RESEARCH_PREFIX + str(target_age)
+static func age_research_id(target_age: int, plan: String = "") -> String:
+	return AGE_RESEARCH_PREFIX + str(target_age) + ("" if plan.is_empty() else "_" + plan)
 
 
+## "age_2", "age_3", "age_2_raiders"; a plan the age does not offer is none.
 static func is_age_research(research_id: String) -> bool:
-	return research_id.begins_with(AGE_RESEARCH_PREFIX) and research_id.trim_prefix(AGE_RESEARCH_PREFIX).is_valid_int()
+	var parts: PackedStringArray = research_id.split("_")
+	return research_id.begins_with(AGE_RESEARCH_PREFIX) and parts[1].is_valid_int() \
+		and (parts.size() == 2 or parts.size() == 3 and parts[2] in AGE_PLANS.get(int(parts[1]), []))
 
 
 static func age_research_target(research_id: String) -> int:
-	return int(research_id.trim_prefix(AGE_RESEARCH_PREFIX)) if is_age_research(research_id) else 0
+	return int(research_id.get_slice("_", 1)) if is_age_research(research_id) else 0
+
+
+static func age_research_plan(research_id: String) -> String:
+	return research_id.get_slice("_", 2) if is_age_research(research_id) and research_id.get_slice_count("_") == 3 else ""
+
+
+## One age with any plan is one research: it runs once.
+static func is_same_research(one: String, other: String) -> bool:
+	return one == other or is_age_research(one) and age_research_target(one) == age_research_target(other)
 
 
 static func describe_age_requirement(target_age: int) -> String:

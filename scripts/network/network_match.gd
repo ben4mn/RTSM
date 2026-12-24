@@ -534,7 +534,7 @@ func _valid_packet(packet: Dictionary) -> bool:
 	if packet.has("undo_id"):
 		var undo_id: float = float(packet.undo_id)
 		if not is_finite(undo_id) or undo_id <= 0.0 or undo_id != floor(undo_id) or undo_id > 9007199254740991.0: return false
-	for key: String in ["command", "research", "source", "destination", "action"]:
+	for key: String in ["command", "research", "source", "destination", "action", "plan"]:
 		if packet.has(key) and not packet[key] is String:
 			return false
 	if packet.has("ids"):
@@ -675,7 +675,7 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 					if unit.has_active_build_order() and unit.build_target == target: affected_workers.append(unit)
 		"age":
 			# Timed (Round 2 B): starts the age-up in an idle Town Center slot.
-			if not GameManager.try_start_age_up(owner):
+			if not GameManager.try_start_age_up(owner, packet.get("plan", "")):
 				var age_blocked: String = GameManager.describe_age_up_failure(owner)
 				return age_blocked if not age_blocked.is_empty() else "Cannot advance age yet"
 		"place":
@@ -715,10 +715,11 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 					if resource != null and game_map.is_resource_target_visible_to_player(resource, owner):
 						target.set_resource_rally(resource)
 				"delete":
-					if target.building_type == BuildingData.BuildingType.TOWN_CENTER:
+					if target.building_type == BuildingData.BuildingType.TOWN_CENTER and target.state != BuildingBase.State.CONSTRUCTING:
 						return "Cannot demolish Town Center"
-					for resource: String in BuildingData.get_building_cost(target.building_type, owner):
-						ResourceManager.add_resource(owner, resource, int(BuildingData.get_building_cost(target.building_type, owner)[resource] * 0.5))
+					var paid: Dictionary = Plans.paid_cost(target)
+					for resource: String in paid:
+						ResourceManager.add_resource(owner, resource, int(paid[resource] * 0.5))
 					target.take_damage(target.max_hp + 1)
 		_:
 			# Round 2 seam: every operation without a branch above belongs to a

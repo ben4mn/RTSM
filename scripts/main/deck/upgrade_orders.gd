@@ -23,12 +23,12 @@ func handle(id: StringName, args: Dictionary) -> void:
 	if args["kind"] == &"hold":
 		var research: String = String(id).get_slice(":", 1)
 		if research == "age":
-			research = TechData.age_research_id(GameManager.get_player_age(PLAYER) + 1)
+			research = TechData.age_research_id(GameManager.get_player_age(PLAYER) + 1, String(id).get_slice(":", 2) if String(id).get_slice_count(":") > 2 else "")
 		deck.say(TechData.get_effect_line(research, 0), READ_SECONDS)
 	if args["kind"] != &"tap":
 		return
-	if id == &"upgrades:age":
-		_age_up()
+	if String(id).get_slice(":", 1) == "age":
+		_age_up(String(id).get_slice(":", 2) if String(id).get_slice_count(":") > 2 else "")
 	elif String(id).begins_with(UpgradesBar.SITE):
 		_build(int(String(id).trim_prefix(UpgradesBar.SITE)))
 	else:
@@ -70,7 +70,8 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 # --- The next age ---
 
 ## {"last": true} in the last age, else {"target", "name", "brings", "cost",
-## "missing", "paid_share", "ready", "need", "progress" (-1 while not running), "left"}.
+## "missing", "paid_share", "ready", "need", "progress" (-1 while not running), "left",
+## "plans" (Plans.choices, [] without a choice), "plan" (of the one that runs)}.
 func _describe_age() -> Dictionary:
 	var target: int = GameManager.get_player_age(PLAYER) + 1
 	var cost: Dictionary = GameManager.get_age_up_cost(PLAYER, target)
@@ -85,6 +86,7 @@ func _describe_age() -> Dictionary:
 	var running: Dictionary = GameManager.get_age_up_state(PLAYER) if reason == "in_progress" else {}
 	return {"target": target, "name": DeckWords.AGES[target], "brings": UpgradeText.age_brings(target, PLAYER), "cost": cost,
 		"missing": ResourceManager.get_missing_resources(PLAYER, cost), "paid_share": float(saved) / maxf(1.0, price), "ready": reason.is_empty(),
+		"plans": Plans.choices(target), "plan": TechData.age_research_plan(running["building"].research_id) if not running.is_empty() else "",
 		"need": _age_need(target, reason), "progress": float(running.get("progress", -1.0)),
 		"left": ceili(float(running.get("duration", 0.0)) * (1.0 - float(running.get("progress", 0.0))))}
 
@@ -101,7 +103,9 @@ func _age_need(target: int, reason: String) -> String:
 	return "%s on its way" % DeckWords.building(coming) if coming >= 0 else "Needs %s" % UpgradeText.any_of(types)
 
 
-func _age_up() -> void:
+## With the card `upgrades:age:raiders` the plan comes along; without one the
+## game takes Settlers.
+func _age_up(plan: String = "") -> void:
 	var age: Dictionary = _describe_age()
 	if age.has("last"):
 		return
@@ -127,10 +131,10 @@ func _age_up() -> void:
 	if is_asked(research):
 		return
 	if NetworkSession.is_client():
-		if not NetworkSession.send_command("age"):
+		if not NetworkSession.send_command("age", {} if plan.is_empty() else {"plan": plan}):
 			deck.say(DeckWords.NOT_SENT)
 			return
-	elif not GameManager.try_start_age_up(PLAYER):
+	elif not GameManager.try_start_age_up(PLAYER, plan):
 		return
 	deck.say("%s in %d s. It brings %s." % [title, ceili(TechData.get_research_time(research)), age["brings"]])
 	note_bought(title, research)

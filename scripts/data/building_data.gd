@@ -204,16 +204,25 @@ static func get_building_cost(building_type: int, player_id: int = -1) -> Dictio
 		# Resolve the live singleton at call time so its latched match mode still owns costs.
 		var match_mode: int = SkirmishData.MatchMode.STANDARD
 		var scene_tree: SceneTree = Engine.get_main_loop() as SceneTree
+		var half: bool = false
 		if scene_tree != null and scene_tree.root != null:
 			var game_manager: Node = scene_tree.root.get_node_or_null("GameManager")
 			if game_manager != null and game_manager.has_method("get_match_mode"):
 				match_mode = int(game_manager.call("get_match_mode"))
+				half = building_type == BuildingType.TOWN_CENTER and player_id >= 0 and game_manager.call("pays_half_for_town", player_id)
 		if match_mode != SkirmishData.MatchMode.STANDARD and building_type in [BuildingType.BARRACKS, BuildingType.ARCHERY_RANGE, BuildingType.STABLE]:
 			cost["wood"] = 100
 		if player_id >= 0:
 			CivilizationData.scale_cost(cost, CivilizationData.get_building_cost_multiplier(CivilizationData.for_player(player_id), building_type))
+			if half:
+				halve(cost)
 		return cost
 	return { "food": 0, "wood": 0, "gold": 0 }
+
+
+static func halve(cost: Dictionary) -> void:
+	for resource: String in cost:
+		cost[resource] = int(cost[resource]) / 2
 
 
 static func get_max_count(building_type: int) -> int:

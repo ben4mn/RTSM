@@ -23,6 +23,8 @@ const OPEN_DISTANCE: float = 330.0
 const SEEN_WORKER_SECONDS: float = 120.0
 const OPEN_VALUE: Dictionary = {BuildingData.BuildingType.TRADE_POST: 700.0, BuildingData.BuildingType.RESOURCE_CAMP: 600.0}
 const OPEN_VALUE_WORKER: float = 500.0
+## With Raiders also what pays when it burns.
+const LOOT_VALUE: Dictionary = {BuildingData.BuildingType.HOUSE: 550.0, BuildingData.BuildingType.FARM: 550.0}
 
 ## Villagers stay under the bell this long, then those with safe work leave.
 const BELL_PATIENCE_SECONDS: float = 20.0
@@ -161,8 +163,9 @@ func _remember_open_targets() -> void:
 		if enemy.unit_type == UnitData.UnitType.VILLAGER:
 			seen_open[enemy.get_instance_id()] = {"position": enemy.global_position, "time": ai._game_time, "value": OPEN_VALUE_WORKER, "building": false}
 	for building: BuildingBase in ai._get_visible_enemy_buildings():
-		if OPEN_VALUE.has(building.building_type):
-			seen_open[building.get_instance_id()] = {"position": building.global_position, "time": ai._game_time, "value": float(OPEN_VALUE[building.building_type]), "building": true}
+		var value: float = OPEN_VALUE.get(building.building_type, LOOT_VALUE.get(building.building_type, 0.0) if ai.PLAN_HABITS.is_raider(ai) else 0.0)
+		if value > 0.0:
+			seen_open[building.get_instance_id()] = {"position": building.global_position, "time": ai._game_time, "value": value, "building": true}
 
 
 ## The best place the player left open, from what this rival has seen. With

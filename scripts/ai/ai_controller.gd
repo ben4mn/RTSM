@@ -13,6 +13,7 @@ const PENDING_ATTACK_MARCH := preload("res://scripts/main/pending_attack_march.g
 const ARMY_MUSTER := preload("res://scripts/ai/army_muster.gd")
 const RAID_ANSWER := preload("res://scripts/ai/raid_answer.gd")
 const HIRE_HABITS := preload("res://scripts/ai/hire_habits.gd")
+const PLAN_HABITS := preload("res://scripts/ai/plan_habits.gd")
 const SHRINE_SQUAD := preload("res://scripts/ai/shrine_squad.gd")
 const RIVAL_PLAN := preload("res://scripts/ai/rival_plan.gd")
 const LAST_STAND := preload("res://scripts/ai/last_stand.gd")
@@ -3640,10 +3641,10 @@ func _find_nearest_own_town_center(position: Vector2) -> Node2D:
 
 func _check_outrider_raid() -> void:
 	## Mongols (Medium/Hard) send a pack of Outriders at enemy villagers from
-	## Feudal on; Pillage turns every kill into gold.
+	## Feudal on; Pillage turns every kill into gold. So does a rival with Raiders.
 	if difficulty == Difficulty.EASY or _uses_compact_population_policy():
 		return
-	if GameManager.get_player_civilization(player_id) != CivilizationData.Civilization.SUNSTRIDE_CLANS:
+	if GameManager.get_player_civilization(player_id) != CivilizationData.Civilization.SUNSTRIDE_CLANS and not PLAN_HABITS.is_raider(self):
 		return
 	_raid_units = _raid_units.filter(func(unit: Variant) -> bool:
 		return is_instance_valid(unit) and (unit as UnitBase).current_state != UnitBase.State.DEAD and not _healing_ids.has((unit as UnitBase).get_instance_id()))
@@ -3671,9 +3672,9 @@ func _check_outrider_raid() -> void:
 			if (unit as UnitBase).current_state == UnitBase.State.IDLE:
 				idle += 1
 		if idle * 2 >= _raid_units.size() and _game_time - _last_raid_time > 20.0:
-			var target: Vector2 = _find_raid_target()
-			if target != Vector2(-1, -1) and _raid_units.size() >= 3 and _game_time - _last_raid_time < 60.0:
-				_issue_attack_orders(_raid_units, target)
+			var goal: Dictionary = PLAN_HABITS.raid_target(self)
+			if goal["position"] != Vector2(-1, -1) and _raid_units.size() >= 3 and _game_time - _last_raid_time < 60.0:
+				PLAN_HABITS.send(self, _raid_units, goal)
 			else:
 				_raid_units.clear()  # Back to the army.
 		return
@@ -3685,17 +3686,18 @@ func _check_outrider_raid() -> void:
 		return
 	var riders: Array = []
 	for unit: Variant in _get_field_military([]):
-		if (unit as UnitBase).unit_type == UnitData.UnitType.CAVALRY and (unit as UnitBase).current_state == UnitBase.State.IDLE and unit not in _attack_wave_units and (unit as UnitBase).hp >= (unit as UnitBase).max_hp * 0.8:
+		if (unit as UnitBase).current_state == UnitBase.State.IDLE and unit not in _attack_wave_units and (unit as UnitBase).hp >= (unit as UnitBase).max_hp * 0.8:
 			riders.append(unit)  # E2: only healthy riders go raiding.
+	riders = PLAN_HABITS.raid_party(self, riders)
 	if riders.size() < RAID_PARTY_SIZE:
 		return
-	var raid_target: Vector2 = _find_raid_target()
-	if raid_target == Vector2(-1, -1):
+	var raid_goal: Dictionary = PLAN_HABITS.raid_target(self)
+	if raid_goal["position"] == Vector2(-1, -1):
 		return
 	_raid_units = riders.slice(0, RAID_PARTY_SIZE)
-	_issue_attack_orders(_raid_units, raid_target)
+	PLAN_HABITS.send(self, _raid_units, raid_goal)
 	_last_raid_time = _game_time
-	ai_attack_launched.emit(_raid_units, raid_target)
+	ai_attack_launched.emit(_raid_units, raid_goal["position"])
 	_last_strategy_decision = "outrider_raid"
 
 

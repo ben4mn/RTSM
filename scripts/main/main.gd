@@ -24,6 +24,7 @@ var deck_orders: DeckOrders = null
 var rally_mode: RallyMode
 var hire: Hire
 var raid_loot: RaidLoot
+const PLAN_HABITS := preload("res://scripts/ai/plan_habits.gd")
 var worker_split: WorkerSplit
 var _network_worker_undo: Dictionary = {}
 var _network_worker_undo_until: int = 0
@@ -1006,12 +1007,12 @@ func _delete_selected_building() -> void:
 	var b: BuildingBase = first as BuildingBase
 	if b.player_owner != 0:
 		return
-	# Don't allow deleting the Town Center
-	if b.building_type == BuildingData.BuildingType.TOWN_CENTER:
+	# A finished Town Center cannot be taken down, a site can.
+	if b.building_type == BuildingData.BuildingType.TOWN_CENTER and b.state != BuildingBase.State.CONSTRUCTING:
 		hud.show_notification("Cannot delete Town Center!", Color(1.0, 0.4, 0.3))
 		return
 	# Refund 50% of building cost
-	var cost: Dictionary = BuildingData.get_building_cost(b.building_type, 0)
+	var cost: Dictionary = Plans.paid_cost(b)
 	for res_type in cost:
 		ResourceManager.add_resource(0, res_type, int(cost[res_type] * 0.5))
 	hud.show_notification("Building demolished (50%% refund)", Color(0.8, 0.7, 0.5))
@@ -1635,6 +1636,7 @@ func _spawn_building(building_type: int, player_id: int, tile_pos: Vector2i) -> 
 	var building: BuildingBase = scene.instantiate()
 	building.player_owner = player_id
 	building.building_type = building_type
+	building.half_price = building_type == BuildingData.BuildingType.TOWN_CENTER and GameManager.pays_half_for_town(player_id)
 	building.global_position = game_map.tile_to_world(tile_pos)
 
 	game_map.get_node("BuildingsContainer").add_child(building)
@@ -1676,6 +1678,7 @@ func _on_building_constructed(building: BuildingBase, player_id: int) -> void:
 	if building.pop_provided > 0:
 		GameManager.grant_population_cap(player_id, building.get_instance_id(), building.pop_provided)
 	_stats[player_id]["buildings_built"] += 1
+	Plans.note_finished(self, building)
 	if player_id == 0:
 		AudioManager.play_sfx("building_complete")
 
@@ -2443,6 +2446,7 @@ func _register_match_extensions() -> void:
 	FarmPlots.install(self)  # Round 2 E: finite Farms, reseed, auto-reseed
 	Hire.install(self)
 	RaidLoot.install(self)
+	Plans.install(self)
 	FoundationRescue.install(self)
 	_match_story = MATCH_STORY.install(self)
 	if not NetworkSession.server_mode:
@@ -2940,7 +2944,7 @@ func _on_ai_wants_to_age_up(controller: AIController = null) -> void:
 	if cost.is_empty():
 		return
 	# Timed since Round 2 B; `_announce_age_reached` reports the completion.
-	GameManager.try_start_age_up(ai_player)
+	GameManager.try_start_age_up(ai_player, PLAN_HABITS.choice(controller if is_instance_valid(controller) else ai_controller))
 
 
 func _on_ai_attack_launched(_units: Array, _target_pos: Vector2) -> void:
