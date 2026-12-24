@@ -81,7 +81,9 @@
 		const stop = () => { over = true; w.clearInterval(timer); };
 		const say = (what) => { if (over) return; if (what !== 'playing') stop(); on(what); };
 		const first = () => { if (started || over) return; started = true; say('playing'); };
-		if (typeof video.requestVideoFrameCallback === 'function') video.requestVideoFrameCallback(first);
+		// A paused clip shows its first picture too: only one that moves is playing.
+		const frame = () => { if (video.currentTime > 0) first(); else if (!over) video.requestVideoFrameCallback(frame); };
+		if (typeof video.requestVideoFrameCallback === 'function') video.requestVideoFrameCallback(frame);
 		// Without that callback, or when it stays silent: the clock of the clip.
 		video.addEventListener('timeupdate', () => { if (video.currentTime > 0.2 && !video.ended) first(); });
 		// A damaged clip can jump to its end without a single picture.
