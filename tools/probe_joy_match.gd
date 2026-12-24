@@ -9,10 +9,11 @@ extends Node
 ## the other seats, for seat-fairness checks.
 
 const DEV_HOOKS := preload("res://scripts/managers/dev_hooks.gd")
+const WAVE_TRACKER := preload("res://tools/attack_wave_tracker.gd")
 const SAMPLE_SECONDS: float = 60.0
 const FLOAT_SAMPLE_SECONDS: float = 5.0
 
-var options: Dictionary = {"seed": "100", "difficulty": "1", "civ": "0", "opp": "1", "map": "0", "pop": "100", "max-seconds": "1800", "output": "", "swap": "0", "difficulty1": "-1"}
+var options: Dictionary = {"seed": "100", "difficulty": "1", "civ": "0", "opp": "1", "map": "0", "pop": "100", "max-seconds": "1800", "output": "", "swap": "0", "difficulty1": "-1", "plan0": "0", "plan1": "0", "passive0": "0"}
 var match_scene: Node
 var bot: AIController
 var hooks: Node
@@ -62,17 +63,31 @@ func _run() -> void:
 	bot.map_generator = game_map.map_generator
 	bot.pathfinding = game_map.pathfinding
 	match_scene.add_child(bot)
-	match_scene.attach_seat_ai(bot)
+	# `plan0` and `plan1` name a rival (rival_plan.gd), 0 keeps the standard clocks.
+	# `passive0` leaves seat 0 to its two starting villagers.
+	var passive: bool = int(options["passive0"]) == 1
+	if not passive:
+		match_scene.attach_seat_ai(bot)
+	bot._plan.id = int(options["plan0"])
+	match_scene.ai_controller._plan.id = int(options["plan1"])
 	hooks = DEV_HOOKS.new()
 	match_scene.add_child(hooks)
 	hooks.bind(match_scene)
 	hooks.watch_ai(bot, 0)
+	var tracker := WAVE_TRACKER.new()
+	match_scene.add_child(tracker)
+	tracker.watch(bot)
+	tracker.watch(match_scene.ai_controller)
 	var spawn: Vector2i = game_map.map_generator.spawn_positions[0]
-	bot.start_ai(spawn, game_map.tile_to_world(spawn))
+	if not passive:
+		bot.start_ai(spawn, game_map.tile_to_world(spawn))
 	var started_usec: int = Time.get_ticks_usec()
+	var flag_at: float = -1.0
 	var next_sample: float = SAMPLE_SECONDS
 	var next_float: float = FLOAT_SAMPLE_SECONDS
 	while GameManager.current_state == GameManager.GameState.PLAYING and GameManager.game_time < max_seconds:
+		if flag_at < 0.0 and match_scene.ai_controller._last_stand.is_offered():
+			flag_at = GameManager.game_time
 		if GameManager.game_time >= next_float:
 			next_float += FLOAT_SAMPLE_SECONDS
 			_sample_float()
@@ -103,7 +118,8 @@ func _run() -> void:
 		"speedup": snappedf(GameManager.game_time / maxf(0.001, wall_seconds), 0.1),
 		"first_combat_time": final.first_combat_time, "first_building_lost_time": final.first_building_lost_time,
 		"players": players, "timeline": timeline, "sacred_events": sacred_events, "sacred_final": final.get("sacred_site", {}),
-		"events": hooks.events,
+		"events": hooks.events, "waves": tracker.rows(), "shrine_arrivals": tracker.shrine_arrivals,
+		"plans": [int(options["plan0"]), int(options["plan1"])], "passive0": passive, "white_flag_time": snappedf(flag_at, 0.1),
 	}
 	var file: FileAccess = FileAccess.open(str(options["output"]), FileAccess.WRITE)
 	if file != null:

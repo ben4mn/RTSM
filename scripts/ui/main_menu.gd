@@ -4,6 +4,7 @@ extends Control
 const THEME := preload("res://scripts/ui/kingdom_theme.gd")
 const DIORAMA := preload("res://scripts/ui/menu_diorama.gd")
 const MAP_PREVIEW := preload("res://scripts/ui/map_preview.gd")
+const RIVAL_PLAN := preload("res://scripts/ai/rival_plan.gd")
 const WEB_SHELL_BRIDGE := preload("res://scripts/ui/web_shell_bridge.gd")
 const HOME_NOTE := "English · French · Mongols\nSolo against AI · Friends or quick match"
 const OUTDATED_SAVE_NOTE := "Your saved solo battle is from an older version\nand can't be resumed. Start a new one."
@@ -101,6 +102,7 @@ var guided_opening_toggle: CheckButton
 var _population_buttons: Array[Button] = []
 var _population_migration_note: Label
 var _rules_option: OptionButton
+var _rival_option: OptionButton
 var _rules_description: Label
 var _advanced_button: Button
 var _advanced_options: VBoxContainer
@@ -578,6 +580,16 @@ func _build_options() -> void:
 	difficulty_description = _label("", 13, true)
 	difficulty_description.add_theme_color_override("font_color", MUTED)
 	_solo_options.add_child(difficulty_description)
+	_rival_option = OptionButton.new()
+	_rival_option.name = "RivalOption"
+	_rival_option.custom_minimum_size.y = 48
+	for rival: String in ["Rival: Surprise me", "Rival: the Wolf", "Rival: the Mason"]:
+		_rival_option.add_item(rival)
+	_rival_option.item_selected.connect(func(index: int) -> void:
+		GameManager.selected_rival = index
+		_refresh_selection()
+	)
+	_solo_options.add_child(_rival_option)
 	guided_opening_toggle = CheckButton.new()
 	guided_opening_toggle.name = "GuidedOpeningToggle"
 	guided_opening_toggle.text = "Opening tips"
@@ -948,7 +960,13 @@ func _refresh_selection() -> void:
 	for i: int in _difficulty_buttons.size():
 		_difficulty_buttons[i].set_pressed_no_signal(i == _selected_difficulty)
 	difficulty_option.select(_selected_difficulty)
-	difficulty_description.text = DIFFICULTY_DESCRIPTIONS[_selected_difficulty]
+	# Easy and small battles have no named rival.
+	_rival_option.visible = _selected_difficulty > 0 and _selected_population_limit >= 80
+	_rival_option.select(GameManager.selected_rival)
+	_rules_description.visible = not (_compact_layout and _rival_option.visible)  # Room for every choice without scrolling.
+	difficulty_description.text = RIVAL_PLAN.TRAITS.get(GameManager.selected_rival, "") if _rival_option.visible else ""
+	if difficulty_description.text.is_empty():
+		difficulty_description.text = DIFFICULTY_DESCRIPTIONS[_selected_difficulty]
 	for button: Button in _population_buttons:
 		button.set_pressed_no_signal(int(button.text) == _selected_population_limit)
 	_population_migration_note.visible = GameManager.population_limit_migrated
@@ -1247,6 +1265,7 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2, shell_top_cle
 	_options_body.add_theme_constant_override("separation", 6 if compact else 12)
 	_solo_options.add_theme_constant_override("separation", 4 if compact else 8)
 	difficulty_description.visible = not compact
+	_rules_description.visible = not (compact and _rival_option.visible)
 	_columns.vertical = available.size.x < 500
 	_page_title.add_theme_font_size_override("font_size", THEME.TITLE_SIZE_COMPACT if compact else THEME.TITLE_SIZE)
 	_header.add_theme_constant_override("separation", 8 if compact else 16)

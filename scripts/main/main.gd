@@ -3300,6 +3300,9 @@ func _register_match_extensions() -> void:
 	if not NetworkSession.server_mode:
 		_fight_report = FIGHT_REPORT.install(self)
 	TouchEconomy.install(self)  # H: back to work, housing warning, TC idle mark, farm ring
+	preload("res://scripts/ai/rival_state.gd").install(self)
+	preload("res://scripts/ui/war_horn.gd").install(self)
+	preload("res://scripts/ui/white_flag.gd").install(self)
 
 
 func _on_building_action_requested(building: Node2D, action_id: String) -> void:
@@ -4024,6 +4027,8 @@ func _setup_ai(map_gen: MapGenerator) -> void:
 	ai_controller.map_generator = map_gen
 	ai_controller.pathfinding = game_map.pathfinding
 	ai_controller.game_map = game_map
+	if not SoloSave.is_restoring():
+		ai_controller._plan.choose(GameManager.selected_rival, game_map.map_seed)
 
 	# Connect AI signals.
 	ai_controller.ai_wants_to_build.connect(_on_ai_wants_to_build.bind(ai_controller))
@@ -4856,6 +4861,7 @@ func _show_game_over() -> void:
 		"player_civilization": GameManager.get_player_civilization(0),
 		"opponent_civilization": GameManager.get_player_civilization(1),
 		"facts": _match_story.summary(),
+		"rival": ai_controller._plan.rival_name().trim_prefix("The ") if is_instance_valid(ai_controller) and ai_controller._plan.is_active() else "AI",
 	}
 	var rematch: Dictionary = _solo_rematch_settings()
 	if not rematch.is_empty():
@@ -4965,6 +4971,7 @@ func _solo_rematch_settings() -> Dictionary:
 		"selected_match_mode": GameManager.get_match_mode(),
 		"selected_civilization": GameManager.get_player_civilization(0),
 		"selected_opponent_civilization": GameManager.get_player_civilization(1),
+		"selected_rival": ai_controller._plan.id,
 	}
 
 

@@ -65,7 +65,7 @@ func _check(main: Node, map_seed: int) -> void:
 	_expect(ResourceManager.get_resource(0, "gold") >= 9, "seed %d held shrine pays gold" % map_seed)
 	_expect(is_zero_approx(float(shrine.get("victory_timer"))), "seed %d shrine never runs a victory clock" % map_seed)
 	var ai: Node = main.get("ai_controller") as Node
-	var target: Node2D = ai.call("_pick_shrine_target") as Node2D
+	var target: Node2D = ai.get("_shrine").call("_pick_shrine") as Node2D
 	_expect(target == shrine, "seed %d AI should go for the shrine the player holds" % map_seed)
 	await get_tree().process_frame
 

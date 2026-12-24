@@ -1,0 +1,158 @@
+extends "res://tools/rival_fixture.gd"
+## The two named rivals: who is picked, how their clocks and sizes differ, that
+## the pick is announced, saved and carried into a rematch, and that Easy, small
+## populations and older saves keep the standard rival.
+
+const CODEC: GDScript = preload("res://scripts/main/solo_match_state.gd")
+const PLAN := preload("res://scripts/ai/rival_plan.gd")
+
+
+func run_cases() -> void:
+	case_name = "rival_plan"
+	take_over(AIController.Difficulty.MEDIUM, 0.0)
+	_check_choice()
+	_check_wolf()
+	_check_mason()
+	_check_standard()
+	await _check_save_and_rematch()
+	await _check_setup()
+
+
+func _check_choice() -> void:
+	var plan: RefCounted = ai._plan
+	var seen: Dictionary = {}
+	for map_seed: int in range(100, 110):
+		plan.choose(PLAN.Id.NONE, map_seed)
+		var first: int = plan.id
+		plan.choose(PLAN.Id.NONE, map_seed)
+		expect(plan.id == first and first != PLAN.Id.NONE, "the map seed always picks the same rival")
+		seen[first] = true
+	expect(seen.size() == 2, "different maps bring both rivals")
+	plan.choose(PLAN.Id.WOLF, 101)
+	expect(plan.id == PLAN.Id.WOLF and plan.introduction() == "Rival: the Wolf. Strikes early, lives poor.", "a chosen rival is the one you meet, and says so")
+	plan.choose(PLAN.Id.MASON, 100)
+	expect(plan.id == PLAN.Id.MASON and plan.rival_name() == "The Mason", "the other one too")
+
+
+func _soldiers_wanted(at: float, age: int) -> int:
+	ai._game_time = at
+	GameManager.players[1].age = age
+	return ai._plan.soldier_cap(3)
+
+
+func _check_wolf() -> void:
+	for level: int in [AIController.Difficulty.MEDIUM, AIController.Difficulty.HARD]:
+		ai.difficulty = level as AIController.Difficulty
+		ai._plan.id = PLAN.Id.NONE
+		GameManager.players[1].age = 2
+		var usual_villagers: int = ai._get_target_villager_count()
+		var usual_wave: int = ai._get_attack_threshold()
+		ai._plan.id = PLAN.Id.WOLF
+		expect(ai._get_target_villager_count() < usual_villagers and ai._get_attack_threshold() < usual_wave, "the Wolf keeps few villagers and small packs")
+		expect(_soldiers_wanted(150.0, 1) >= 8, "it trains its pack before the second age")
+		expect(_soldiers_wanted(900.0, 3) <= 32, "its army stays small enough to be outgrown")
+		expect(ai._get_age_up_target_time(2) > 200.0, "and pays for that with a late second age")
+	# The first pack gathers from about 2:40 and sets off a little after three minutes.
+	ai.difficulty = AIController.Difficulty.MEDIUM
+	GameManager.players[1].age = 1
+	ai._has_launched_field_attack = false
+	var pack: Array[UnitBase] = rival_units([UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.INFANTRY])
+	ai._game_time = 150.0
+	ai._check_attack_or_defend()
+	expect(not ai._attack_in_progress, "no gathering in the first two and a half minutes")
+	ai._game_time = 162.0
+	ai._check_attack_or_defend()
+	expect(ai._attack_in_progress and ai._attack_wave_units.size() >= 4, "then the pack comes")
+	for unit: UnitBase in pack:
+		kill(unit)
+	ai._clear_attack_wave()
+	ai._has_launched_field_attack = false
+
+
+func _check_mason() -> void:
+	ai._plan.id = PLAN.Id.NONE
+	GameManager.players[1].age = 2
+	var usual_villagers: int = ai._get_target_villager_count()
+	ai._plan.id = PLAN.Id.MASON
+	expect(ai._get_target_villager_count() > usual_villagers, "the Mason wants many villagers")
+	expect(_soldiers_wanted(200.0, 2) <= 7 and _soldiers_wanted(300.0, 2) <= 13 and _soldiers_wanted(400.0, 2) > 50, "few soldiers before about six minutes, then no limit")
+	ai._game_time = 240.0
+	ai._feudal_reached_at = 160.0
+	var targets: Dictionary = ai._get_target_building_counts(2)
+	expect(targets[BuildingData.BuildingType.TOWN_CENTER] == 2 and targets[BuildingData.BuildingType.WATCH_TOWER] >= 2, "a second Town Center and towers")
+	var order: Array = ai._plan.arrange([BuildingData.BuildingType.HOUSE, BuildingData.BuildingType.FARM, BuildingData.BuildingType.WATCH_TOWER])
+	expect(order[1] == BuildingData.BuildingType.FARM, "the Town Center before the towers")
+	expect(ai._get_attack_threshold() >= 25, "its army is big when it comes")
+	var crowd: Array = range(42)
+	ai._has_launched_field_attack = false
+	expect(ai._plan.trim_first_wave(crowd).size() <= 26, "but on Medium its first attack is one a player can meet")
+	ai._has_launched_field_attack = true
+	expect(ai._plan.trim_first_wave(crowd).size() == 42, "and later ones bring everybody")
+	ai._has_launched_field_attack = false
+
+
+func _check_standard() -> void:
+	for id: int in [PLAN.Id.WOLF, PLAN.Id.MASON]:
+		ai.difficulty = AIController.Difficulty.EASY
+		ai._plan.choose(id, 100)
+		expect(ai._plan.id == PLAN.Id.NONE and ai._plan.introduction().is_empty(), "Easy has no named rival")
+		ai._plan.id = id as PLAN.Id
+		expect(ai._get_target_villager_count() == int(AIController.MATURE_VILLAGER_TARGETS[AIController.Difficulty.EASY]), "and never plays one")
+	ai.difficulty = AIController.Difficulty.MEDIUM
+	GameManager.players[1].max_population = 60
+	var limit: int = GameManager._match_population_limit
+	GameManager._match_population_limit = 60
+	ai._plan.choose(PLAN.Id.WOLF, 100)
+	expect(GameManager.get_player_population_limit(1) == 60 and ai._plan.id == PLAN.Id.NONE, "small battles have no named rival")
+	GameManager._match_population_limit = limit
+	GameManager.players[1].max_population = limit
+	GameManager.players[1].age = 1
+
+
+func _check_save_and_rematch() -> void:
+	ai._plan.id = PLAN.Id.MASON
+	GameManager.selected_rival = PLAN.Id.WOLF
+	var data: Dictionary = bytes_to_var(var_to_bytes(CODEC.new().capture(main)))
+	expect(CODEC.validate(data) == "", "the match can be saved")
+	main.free()
+	await get_tree().process_frame
+	SoloSave._pending_restore = data.duplicate(true)
+	expect(await boot(), "and loaded")
+	expect(main.ai_controller._plan.id == PLAN.Id.MASON, "the same rival goes on, whatever the setup says now")
+	main._game_over_shown = true
+	GameManager.players[1].is_defeated = true
+	var playing: int = GameManager.current_state
+	GameManager.current_state = GameManager.GameState.GAME_OVER
+	expect(main._solo_rematch_settings().get("selected_rival") == PLAN.Id.MASON, "a rematch meets the same rival")
+	GameManager.current_state = playing as GameManager.GameState
+	GameManager.players[1].is_defeated = false
+	main.free()
+	await get_tree().process_frame
+	data.ext.rival.erase("plan")
+	data.ext.rival.erase("last_stand")
+	SoloSave._pending_restore = data
+	expect(await boot() and main.ai_controller._plan.id == PLAN.Id.NONE, "a save from before the plans keeps the rival it had")
+
+
+func _check_setup() -> void:
+	main.free()
+	GameManager.set_state(GameManager.GameState.MENU)
+	GameManager.selected_rival = PLAN.Id.NONE
+	GameManager.selected_population_limit = 80
+	var menu: Control = (load("res://scenes/ui/main_menu.tscn") as PackedScene).instantiate()
+	add_child(menu)
+	await get_tree().process_frame
+	var choice: OptionButton = menu._rival_option
+	menu._on_difficulty_changed(AIController.Difficulty.EASY)
+	expect(not choice.visible, "Easy offers no choice of rival")
+	menu._on_difficulty_changed(AIController.Difficulty.MEDIUM)
+	expect(choice.visible and choice.selected == 0, "Medium does, and starts with a surprise")
+	menu._on_population_selected(40)
+	expect(not choice.visible, "a small battle does not")
+	menu._on_population_selected(80)
+	choice.item_selected.emit(PLAN.Id.MASON)
+	expect(GameManager.selected_rival == PLAN.Id.MASON and GameManager.save_preferences(), "the choice counts for the next match")
+	GameManager.selected_rival = PLAN.Id.NONE
+	GameManager._load_preferences()
+	expect(GameManager.selected_rival == PLAN.Id.MASON, "and is remembered")
+	menu.free()

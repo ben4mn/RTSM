@@ -68,6 +68,7 @@ var selected_map_archetype: int = MapData.MapArchetype.OPEN_PLAINS
 var selected_population_limit: int = SkirmishData.DEFAULT_POPULATION_LIMIT
 var population_limit_migrated: bool = false
 var selected_match_mode: int = SkirmishData.MatchMode.STANDARD
+var selected_rival: int = 0  # rival_plan.gd: 0 lets the map seed pick
 var selected_civilization: int = CivilizationData.Civilization.CROWNLANDS
 var selected_opponent_civilization: int = CivilizationData.Civilization.CROWNLANDS
 var _match_mode: int = SkirmishData.MatchMode.STANDARD
@@ -152,6 +153,7 @@ func _load_preferences() -> void:
 	selected_map_seed = maxi(-1, int(config.get_value("skirmish", "map_seed", selected_map_seed)))
 	selected_map_archetype = MapData.normalize_archetype(int(config.get_value("skirmish", "map_archetype", selected_map_archetype)))
 	selected_difficulty = clampi(int(config.get_value("skirmish", "difficulty", selected_difficulty)), 0, 2)
+	selected_rival = clampi(int(config.get_value("skirmish", "rival", selected_rival)), 0, 2)
 	var saved_population_limit: int = int(config.get_value("skirmish", "population_limit", selected_population_limit))
 	var population_preference_version: int = int(config.get_value("skirmish", "population_preference_version", 0))
 	selected_population_limit = SkirmishData.restore_population_limit(saved_population_limit, population_preference_version)
@@ -186,6 +188,7 @@ func save_preferences() -> bool:
 	config.set_value("skirmish", "map_seed", selected_map_seed)
 	config.set_value("skirmish", "map_archetype", MapData.normalize_archetype(selected_map_archetype))
 	config.set_value("skirmish", "difficulty", clampi(selected_difficulty, 0, 2))
+	config.set_value("skirmish", "rival", clampi(selected_rival, 0, 2))
 	config.set_value("skirmish", "population_limit", SkirmishData.normalize_population_limit(selected_population_limit))
 	config.set_value("skirmish", "population_preference_version", SkirmishData.POPULATION_PREFERENCE_VERSION)
 	config.set_value("onboarding", "guided_opening", guided_opening_enabled)
@@ -236,6 +239,7 @@ func reset_preferences() -> void:
 	clearer_player_markers = true
 	guided_opening_enabled = true
 	selected_difficulty = 0
+	selected_rival = 0
 	selected_match_mode = SkirmishData.MatchMode.STANDARD
 	selected_civilization = CivilizationData.Civilization.CROWNLANDS
 	selected_opponent_civilization = CivilizationData.Civilization.CROWNLANDS
