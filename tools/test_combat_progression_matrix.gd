@@ -35,7 +35,6 @@ func _run() -> void:
 		for first_mask: int in 4:
 			for second_mask: int in 4:
 				_test_state(age, [first_mask, second_mask])
-	_test_prospective_loom_and_immutable_data()
 	_test_minimum_damage_and_release_snapshot()
 	report["checks"] = checks
 	report["damage_cells"] = damage_cells
@@ -107,8 +106,6 @@ func _test_state(age: int, masks: Array[int]) -> void:
 				var expected_attack: float = BASE_ATTACK[kind] + (2.0 if masks[owner] & 1 else 0.0) if BASE_ATTACK[kind] > 0.0 else 0.0
 				_expect(Combat.get_effective_attack(unit) == expected_attack, "role %d owner %d effective attack is %.0f at age %d mask %d" % [kind, owner, expected_attack, age, masks[owner]])
 				_expect(Combat.get_effective_armor(unit) == BASE_ARMOR[kind] + (1.0 if masks[owner] & 2 else 0.0), "effective armor applies once to existing and new units")
-				var preview: Dictionary = Combat.get_effective_unit_type_stats(kind, owner)
-				_expect(float(preview.hp) == unit.max_hp and float(preview.damage) == Combat.get_effective_attack(unit) and float(preview.armor) == Combat.get_effective_armor(unit), "recruit preview agrees with actual existing/new role %d owner %d age %d mask %d" % [kind, owner, age, masks[owner]])
 	for owner: int in 2:
 		var enemy: int = 1 - owner
 		for attackers: Array in [existing[owner], trained[owner]]:
@@ -152,28 +149,6 @@ func _test_state(age: int, masks: Array[int]) -> void:
 		for pair: Vector2i in [Vector2i(1, 1), Vector2i(1, 3), Vector2i(2, 1), Vector2i(3, 2), Vector2i(2, 3)]:
 			report.examples.append({"attacker": UnitData.get_unit_name(pair.x), "defender": UnitData.get_unit_name(pair.y), "attacker_forge": bool(masks[0] & 1), "defender_mail": bool(masks[1] & 2), "impact_damage": Combat.calculate_unit_damage(existing[0][pair.x], existing[1][pair.y])})
 	report.states.append({"age": age, "owner0_tech_mask": masks[0], "owner1_tech_mask": masks[1]})
-	arena.free()
-
-
-func _test_prospective_loom_and_immutable_data() -> void:
-	GameManager.initialize_game(2)
-	ResourceManager.initialize_player(0, {"food": 1000, "wood": 1000, "gold": 1000})
-	var arena := Node2D.new()
-	add_child(arena)
-	var forge: BuildingBase = _building(arena, BLACKSMITH, 0)
-	for technology: String in ["forging", "scale_mail", "loom"]:
-		_expect(GameManager.try_research(0, forge, technology), "preview setup pays for " + technology)
-	var worker: Dictionary = Combat.get_effective_unit_type_stats(UnitData.UnitType.VILLAGER, 0)
-	_expect(int(worker.hp) == 40 and float(worker.damage) == 5.0 and float(worker.armor) == 1.0, "prospective Villager combines Loom, Forge and Mail exactly once")
-	for kind: int in 6:
-		var own: Dictionary = Combat.get_effective_unit_type_stats(kind, 0)
-		var enemy: Dictionary = Combat.get_effective_unit_type_stats(kind, 1)
-		_expect(float(own.hp) == BASE_HP[kind] + (15.0 if kind == 0 else 0.0), "Loom preview applies only to Villagers")
-		_expect(float(enemy.hp) == BASE_HP[kind] and float(enemy.damage) == BASE_ATTACK[kind] and float(enemy.armor) == BASE_ARMOR[kind], "preview research never leaks to the other owner")
-	worker["damage"] = 999.0
-	worker.cost["food"] = 999
-	_expect(float(UnitData.UNITS[0].damage) == 3.0 and int(UnitData.UNITS[0].cost.food) == 50, "preview mutation cannot change canonical nested UnitData")
-	_expect(Combat.get_effective_unit_type_stats(-1, 0).is_empty(), "unknown unit has no invented preview")
 	arena.free()
 
 

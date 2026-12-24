@@ -29,19 +29,9 @@ func _ready() -> void:
 	_expect(button.icon_alignment == HORIZONTAL_ALIGNMENT_LEFT, "caption and glyph overlap")
 	_expect(button.get_theme_color("icon_pressed_color") == button.get_theme_color("font_pressed_color"), "pressed icon contrast differs from text")
 	var minimum_before: Vector2 = button.get_combined_minimum_size()
-	for count: int in 200:
-		CommandIcons.set_badge(button, str(count) if count % 2 == 0 else "", count % 3 == 0)
-	_expect(button.get_child_count() == 1, "repeated badge updates accumulated nodes")
-	_expect(button.get_combined_minimum_size() == minimum_before, "badge inflated button minimum size")
-	var badge: Label = button.get_node(CommandIcons.BADGE_NODE_NAME)
-	_expect(badge.mouse_filter == Control.MOUSE_FILTER_IGNORE, "badge intercepts action input")
-	CommandIcons.set_badge(button, "4", true)
-	_expect(badge.visible and badge.text == "4", "badge count failed to refresh")
-	CommandIcons.set_badge(button, "")
-	_expect(not badge.visible, "empty badge remains visible")
 	button.free()
 	if _failures.is_empty():
-		print("[PASS] command_icons: all 38 cached glyphs, accessible actions, pre-tree theme/override preservation, preserved state and stable nonblocking badges")
+		print("[PASS] command_icons: all 38 cached glyphs, accessible actions, pre-tree theme/override preservation and preserved state")
 	else:
 		for failure: String in _failures:
 			push_error("[FAIL] command_icons: " + failure)

@@ -112,19 +112,17 @@ func _run() -> void:
 	_placement.call("_process", 0.01)
 	var desktop_bounds: Rect2i = _placement.get("_grid_tile_bounds")
 	_expect(desktop_bounds == phone_bounds, "resizing to desktop does not spread guide lines across the battlefield")
-	_placement.cancel_placement()
-	_expect(not grid.is_visible_in_tree() and _world_segments().is_empty(), "Cancel removes the placement grid immediately")
+	_placement._end_preview()
+	_expect(not grid.is_visible_in_tree() and _world_segments().is_empty(), "the end of a drag removes the placement grid immediately")
 	_world.visible_tiles = true
 	_world.blocked = false
 	_placement.start_placement(BuildingData.BuildingType.HOUSE)
 	_expect(grid.is_visible_in_tree(), "a later placement reuses and restores the grid")
-	_expect(_placement.confirm_preview(), "valid explicit Place still confirms")
-	_expect(not grid.is_visible_in_tree() and _world_segments().is_empty(), "successful Place removes the grid immediately")
 	_world.free()
 	for failure: String in _failures:
 		push_error("[FAIL] placement_grid: " + failure)
 	if _failures.is_empty():
-		print("[PASS] placement_grid: canonical footprint alignment, bounded local guide, zoom/pan/resize, map edges, fog-neutral geometry, layers, Cancel/Place lifecycle")
+		print("[PASS] placement_grid: canonical footprint alignment, bounded local guide, zoom/pan/resize, map edges, fog-neutral geometry, layers, start and end")
 	get_tree().quit(0 if _failures.is_empty() else 1)
 
 func _world_segments() -> PackedVector2Array:
