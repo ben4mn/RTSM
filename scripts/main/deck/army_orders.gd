@@ -183,6 +183,7 @@ func _see_picked() -> void:
 	var men: Array[UnitBase] = []
 	men.assign(_picked().filter(picker.is_fighter))
 	_look().show_soldiers(men)
+	deck.forget_pick()
 
 
 func _look() -> LookRules:
