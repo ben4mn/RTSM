@@ -70,7 +70,6 @@ var path_index: int = 0
 var team_color: Color = Color.BLUE
 var attack_move: bool = false
 var _attack_march: RefCounted = null
-var _pending_attack_march: RefCounted = null
 var _command_generation: int = 0
 ## Grows with every order from outside, also one for later. The next leg of a
 ## queued route does not count, and neither does an answer to an attack.
@@ -984,13 +983,7 @@ func _request_navigation_path(
 	arrival_radius: float,
 	dynamic_target: bool
 ) -> bool:
-	# A cohort was admitted against the original accepted route. A fresh path
-	# may go around a different obstruction, so it stops sharing transit speed.
-	# Who was ordered together stays together on any route.
-	if _attack_march != null and not _attack_march.get("is_group"):
-		_detach_active_attack_march()
 	if not game_map.has_method("get_navigation_world_path"):
-		_cancel_pending_attack_march()
 		return false
 	var route: PackedVector2Array = game_map.call(
 		"get_navigation_world_path",
@@ -1001,14 +994,10 @@ func _request_navigation_path(
 	_navigation_target_snapshot = target_position
 	_navigation_repath_cooldown = NAVIGATION_DYNAMIC_REPATH_INTERVAL if dynamic_target else NAVIGATION_REPATH_INTERVAL
 	if route.is_empty():
-		_cancel_pending_attack_march()
 		_navigation_failed_repaths += 1
 		return false
 	path = route
 	path_index = 0
-	if _pending_attack_march != null:
-		var pending: RefCounted = _pending_attack_march
-		pending.call("accept_route", self)
 	return true
 
 
@@ -1258,66 +1247,25 @@ func get_attack_march() -> RefCounted:
 	return _attack_march
 
 
-func is_attack_marching() -> bool:
-	# Replicas have no local cohort. Only the recipient's validated boolean
-	# can describe their own march; base speed remains the ordinary unit stat.
-	if not is_inside_tree() or is_queued_for_deletion() or hp <= 0.0 or current_state != State.MOVING or not attack_move or damage <= 0.0 or unit_type in [UnitData.UnitType.VILLAGER, UnitData.UnitType.SCOUT]:
-		return false
-	if NetworkSession.is_client():
-		return player_owner == 0 and get_meta("network_attack_march", false) == true
-	return _attack_march != null and bool(_attack_march.call("is_active_member", self))
-
-
 func detach_attack_march() -> void:
-	_cancel_pending_attack_march()
-	_detach_active_attack_march()
-
-
-func _detach_active_attack_march() -> void:
 	if _attack_march != null:
 		_attack_march.call("detach", self)
 		_attack_march = null
 
 
 func _release_attack_march_for_combat() -> void:
-	_cancel_pending_attack_march()
 	if _attack_march != null:
 		_attack_march.call("release")
 		_attack_march = null
-
-
-func set_pending_attack_march(pending: RefCounted) -> void:
-	_cancel_pending_attack_march()
-	_pending_attack_march = pending
-
-
-func get_pending_attack_march() -> RefCounted:
-	return _pending_attack_march
 
 
 func get_command_generation() -> int:
 	return _command_generation
 
 
-func clear_pending_attack_march(pending: RefCounted) -> void:
-	if _pending_attack_march == pending:
-		_pending_attack_march = null
-
-
-func _cancel_pending_attack_march() -> void:
-	if _pending_attack_march != null:
-		var pending: RefCounted = _pending_attack_march
-		_pending_attack_march = null
-		pending.call("cancel")
-
-
 func get_movement_speed() -> float:
-	# The public base stat, animation, combat spacing, forced Move and pursuit
-	# keep their native speed. Only this one attack march has a transit cap.
-	if _pending_attack_march != null:
-		var pending: RefCounted = _pending_attack_march
-		pending.call("expire_if_needed")
-	if _attack_march != null and current_state == State.MOVING and (attack_move or _attack_march.get("is_group")):
+	# Whoever was sent together walks together; everything else keeps its speed.
+	if _attack_march != null and current_state == State.MOVING:
 		var cap: float = float(_attack_march.call("get_speed_cap", self))
 		if cap > 0.0:
 			return minf(speed, cap)

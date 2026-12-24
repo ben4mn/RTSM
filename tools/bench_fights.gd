@@ -257,10 +257,7 @@ func _order_ground(units: Array[UnitBase], at: Vector2, attack: bool) -> void:
 			UnitBattleSense.run(unit)
 	if not attack:
 		return
-	if units[0].player_owner == 0:
-		MARCH.attach_group(orders)
-	else:
-		MARCH.attach_compact_orders(orders)
+	MARCH.attach_group(orders)
 
 
 ## The player sees something now and the order lands a human reaction later.
