@@ -63,16 +63,17 @@ const FAR_AWAY: float = 1500.0
 ## He sets off for the Sacred Site this long before its clock opens, unless he
 ## has less than this share of what he knows of.
 const SITE_LEAD_SECONDS: float = 50.0
-const SITE_SHARE: float = 0.7
+const SITE_SHARE: float = 0.85
 ## Later he goes there only as strong as they are.
 const SITE_LATER_SHARE: float = 1.1
 ## Whom he saw this near and this lately comes into the fight too.
 const COMING_RADIUS: float = 900.0
 const COMING_SECONDS: float = 6.0
 const SITE_RADIUS: float = 112.0
-## While the player's clock runs, or with so many men and nothing to fear, he
-## goes for the Site with this share of what he knows of.
-const SITE_HELD_SHARE: float = 0.75
+## While the player's clock runs he goes for the Site as strong as they are, and
+## the less time is left the weaker: down to this share at the last call.
+const SITE_HELD_SHARE: float = 0.6
+## With so many men and nothing to fear he goes there too.
 const SITE_CROWD: int = 25
 const SITE_CROWD_SHARE: float = 0.9
 ## With so little left on the player's clock everybody goes, whatever waits
@@ -469,7 +470,7 @@ func _consider(threats: Array) -> void:
 		health += unit.hp / maxf(1.0, unit.max_hp)
 	var own: float = ai._evaluate_units_strength(men)
 	var theirs: float = known_strength()
-	if _is_site_due() and (_is_site_near() and own >= theirs * SITE_SHARE or held and own >= theirs * SITE_HELD_SHARE) and ai._game_time - lost_at > BREATH_SECONDS:
+	if _is_site_due() and (_is_site_near() and own >= theirs * float(ai._plan.value("site_share", SITE_SHARE)) or held and own >= theirs * _held_share()) and ai._game_time - lost_at > BREATH_SECONDS:
 		_set_off(men, ai._get_sacred_site().global_position, null, Task.SITE)
 		return
 	if health < men.size() * WHOLE_SHARE or men.filter(_is_in_shelter).size() < men.size() * TOGETHER_SHARE:
@@ -534,6 +535,11 @@ func _is_last_call() -> bool:
 func _is_site_held() -> bool:
 	var site: Node2D = ai._get_sacred_site()
 	return site != null and int(site.owning_player) == ai.enemy_id and site.victory_wake_remaining() <= 0.0
+
+
+func _held_share() -> float:
+	var site: Node2D = ai._get_sacred_site()
+	return lerpf(1.0, SITE_HELD_SHARE, clampf(float(site.victory_timer) / maxf(1.0, float(site.victory_hold_time) - LAST_CALL_SECONDS), 0.0, 1.0))
 
 
 ## He goes for the Town Center: with the end in sight, or with a Siege engine

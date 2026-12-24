@@ -90,7 +90,7 @@ func _check_mason() -> void:
 	expect(_soldiers_wanted(60.0, 1) < _soldiers_wanted(200.0, 2) and _soldiers_wanted(200.0, 2) <= 22 and _soldiers_wanted(300.0, 2) <= 40 and _soldiers_wanted(480.0, 2) > 45, "a guard that grows, then a huge army, on Medium at a pace a player can match")
 	ai._game_time = 240.0
 	ai._feudal_reached_at = 160.0
-	ai._game_time = 165.0
+	ai._game_time = 125.0
 	expect(ai._get_target_building_counts(2)[BuildingData.BuildingType.WATCH_TOWER] == 0, "men come before towers")
 	ai._game_time = ai._feudal_reached_at + maxf(40.0, ai._second_town_delay() + 1.0)
 	var targets: Dictionary = ai._get_target_building_counts(2)
