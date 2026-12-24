@@ -118,7 +118,6 @@ func _process(delta: float) -> void:
 	_undo_words_left -= seconds
 	if _undo_words_left <= 0.0 and not _undo_card.is_small and not _undo_card.is_held() and undo.size() > 0 and snapshot.get("fighting", false):
 		_place_undo(true)
-	_hold.rest(seconds)
 	if _said_left > 0.0:
 		_said_left -= seconds
 		if _said_left <= 0.0:
@@ -314,6 +313,12 @@ func say(text: String, seconds: float = SAY_SECONDS) -> void:
 func forget_pick() -> void:
 	if " picked" in _said:
 		say("", 0.0)
+
+
+## A tap or a pull on the map has sent people somewhere.
+func note_map_order() -> void:
+	forget_pick()
+	_hold.give_way()
 
 
 func is_saying() -> bool:

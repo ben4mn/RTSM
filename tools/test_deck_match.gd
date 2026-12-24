@@ -147,16 +147,21 @@ func _test_bars_and_back() -> void:
 	expect(deck.bar_name == &"", "the Build key must close the bar it opened")
 	tap(&"town:age")
 	expect(deck.bar_name == &"upgrades", "Age did not open Upgrades")
+	await wait(0.4)
 	field_spot = open_ground()
 	touch(0, field_spot, true)
 	touch(0, field_spot, false)
 	await frames(2)
-	expect(deck.bar_name == &"upgrades" and map.selection_mgr.selected.size() == 3, "a tap on the map closes and drops nothing")
-	expect(card(&"pad:back").caption == "Close", "X must say Close over an open bar, says %s" % card(&"pad:back").caption)
+	expect(deck.bar_name == &"" and map.selection_mgr.selected.size() == 3, "an order on the map leaves Upgrades open or drops somebody")
+	await wait(0.8)
+	tap(&"town:age")
+	expect(card(&"pad:back").caption == "3 picked", "X in peace says %s over a bar" % card(&"pad:back").caption)
 	tap(&"pad:back")
-	expect(deck.bar_name == &"" and map.selection_mgr.selected.size() == 3, "the first tap on X closes the bar and nothing more")
+	expect(deck.bar_name == &"" and map.selection_mgr.selected.is_empty(), "one tap on X in peace does not empty his hands")
+	tap(&"pad:train")
+	expect(card(&"pad:back").caption == "Close", "X with nobody picked says %s" % card(&"pad:back").caption)
 	tap(&"pad:back")
-	expect(deck.bar_name == &"" and map.selection_mgr.selected.is_empty(), "the second tap on X does not let go of the soldiers")
+	expect(deck.bar_name == &"", "X does not close the bar")
 	await wait(0.2)
 	tap(&"army:all")
 	expect(card(&"pad:back").caption == "3 picked", "X says whom it lets go of: %s" % card(&"pad:back").caption)
@@ -172,8 +177,12 @@ func _test_bars_and_back() -> void:
 	deck.close_bar()
 
 
-## X closes a bar or lets go of people. A tap for a bar that went by itself does neither.
+## In a fight X closes the bar first. A tap for a bar that went by itself does nothing.
 func _test_back_guard() -> void:
+	var enemy: UnitBase = spawn(UnitData.UnitType.INFANTRY, 1, Vector2i(5, 5))
+	enemy.set_process(false)
+	var seen: Vector2 = map.camera.position
+	await look_at_place(enemy.global_position)
 	var picked: Callable = func() -> int: return map.selection_mgr.selected.size()
 	tap(&"army:all")
 	tap(&"pad:train")
@@ -193,6 +202,8 @@ func _test_back_guard() -> void:
 	expect(deck.bar_name == &"" and picked.call() == 3, "X must close the next bar at once")
 	tap(&"pad:back")
 	expect(picked.call() == 0, "X must let go of them")
+	remove([enemy])
+	await look_at_place(seen)
 
 
 func _test_two_fingers() -> void:

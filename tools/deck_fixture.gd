@@ -46,15 +46,8 @@ func boot() -> bool:
 # --- Fingers ---
 
 func tap(id: StringName, finger: int = 0) -> void:
-	back_in(StringName(String(id).get_slice(":", 0)))
 	expect(card(id).is_visible_in_tree(), "%s is not there to tap" % id)
 	tap_at(center(id), finger)
-
-
-## Build and Upgrades leave by themselves. Who goes on in them opens them again.
-func back_in(bar: StringName) -> void:
-	if bar in BarHold.LEAVES and deck.bar_name == &"":
-		deck.open_by_button(bar, true)
 
 
 func tap_at(point: Vector2, finger: int = 0) -> void:

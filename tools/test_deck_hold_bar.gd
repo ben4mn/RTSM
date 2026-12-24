@@ -31,7 +31,7 @@ func run_cases() -> void:
 	await _holds_off()
 	await _the_hint()
 	await _age_button()
-	await _leaves_by_itself()
+	await _stays_until_he_goes_on()
 
 
 func _building(kind: int) -> BuildingBase:
@@ -234,28 +234,35 @@ func _age_button() -> void:
 	expect(deck.bar_name == &"upgrades", "a quick tap on the age button")
 
 
-## Opened by a tap, Build goes after the last touch, sooner after a purchase.
-## Train stays, and a finger on the bar holds it.
-func _leaves_by_itself() -> void:
-	await _reset()
-	give(5000)
-	deck.open_by_button(&"build", false)
-	await wait(BarHold.LEAVE_BOUGHT_SECONDS + 1.0)
-	expect(deck.bar_name == &"build", "it goes before anybody touched it")
-	touch(0, center(&"build:farm"), true)
-	await wait(BarHold.LEAVE_SECONDS)
-	expect(deck.bar_name == &"build", "it goes under the finger")
-	touch(0, center(&"build:farm"), false)
-	deck.close_bar()
-	await wait(0.8)
-	deck.open_by_button(&"build", false)
-	await wait(0.3)
-	tap(&"build:farm")
-	await wait(BarHold.LEAVE_BOUGHT_SECONDS - 0.8)
-	expect(deck.bar_name == &"build", "it goes at once after a purchase")
-	await wait(1.2)
-	expect(deck.bar_name == &"", "it stays after a purchase")
-	deck.open_by_button(&"train", false)
-	await wait(BarHold.LEAVE_SECONDS + 0.5)
-	expect(deck.bar_name == &"train", "Train went by itself")
+## No row goes because time has passed or because he looks around. An order on
+## the map puts Build and Upgrades away, Train stays.
+func _stays_until_he_goes_on() -> void:
+	var man: UnitBase = spawn(U.INFANTRY, 0, Vector2i(5, 3))
+	for bar: StringName in [&"build", &"upgrades", &"train"]:
+		await _reset()
+		map.selection_mgr.deselect_all()
+		give(5000)
+		deck.open_by_button(bar, false)
+		await wait(0.3)
+		if bar == &"build":
+			tap(&"build:farm")
+		await wait(9.0 if bar == &"build" else 1.0)
+		expect(deck.bar_name == bar, "%s went by itself" % bar)
+		var ground: Vector2 = open_ground()
+		await drag(ground, ground + Vector2(60, 0))
+		touch(0, ground + Vector2(60, 0), false)
+		tap(&"pad:look")
+		tap(&"army:all")
+		await wait(0.5)
+		expect(deck.bar_name == bar and man.is_selected, "%s goes when he looks around or picks" % bar)
+		var order: int = man.get_command_generation()
+		tap_at(open_ground())
+		await frames(2)
+		expect(man.get_command_generation() > order, "the tap on the map is no order")
+		expect(deck.bar_name == (&"train" if bar == &"train" else &""), "after an order %s is '%s'" % [bar, deck.bar_name])
+		order = man.get_command_generation()
+		if bar != &"train":
+			tap_at((deck.panel(bar) as DeckBar).line_rect.get_center() + Vector2(0, 40))
+			expect(man.get_command_generation() == order, "a tap for a card that has just gone became an order")
+	remove([man])
 	await _reset()

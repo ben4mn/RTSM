@@ -12,7 +12,7 @@ const BACK_MARGIN := 16.0
 ## What only swallows a near miss of X, in the pad's own units.
 var _fence: Array[Rect2] = []
 var _ceiling: float = 0.0
-## X closes a bar now, else it lets go of people.
+## X only closes the bar now; else it lets go of people, with the bar if one is open.
 var _closes: bool = false
 
 
@@ -48,10 +48,11 @@ func refresh(snapshot: Dictionary) -> void:
 		cards[StringName("pad:" + bar)].fresh = (snapshot.get(bar, {}) as Dictionary).get("news", false)
 	var back: DeckCard = cards[&"pad:back"]
 	back.visible = deck.bar_name != &"" or count > 0
-	if _closes != (deck.bar_name != &""):
+	var closes: bool = deck.bar_name != &"" and (picked.get("kind", "") != "units" or not snapshot.get("calm", true))
+	if _closes != closes:
 		# The bar went by itself: a tap meant for Close must not let go of people.
 		# After a tap on Close the deck takes the guard away again.
-		_closes = not _closes
+		_closes = closes
 		back.cancel_press()
 		back.ignore_presses(0 if _closes else ControlDeck.BACK_GUARD_MSEC)
 	if back.visible:
