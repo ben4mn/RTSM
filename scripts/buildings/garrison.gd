@@ -25,7 +25,7 @@ const BELL_RADIUS_TILES: float = 14.0
 ## ALL_CLEAR_RADIUS_TILES of the Town Center.
 const ALL_CLEAR_SECONDS: float = 12.0
 const ALL_CLEAR_RADIUS_TILES: float = 10.0
-## After that a villager with soldiers at his work, or behind him on his way in,
+## After that a villager with soldiers at his work or on the way, or behind him,
 ## is kept this long at most. The others go.
 const KEEP_SECONDS: float = 45.0
 ## One extra arrow of the building's own arrow damage per garrisoned villager
@@ -998,8 +998,13 @@ func _tick_kept(step: float) -> void:
 			_let_out(villager)
 
 
+## At his work, on the straight way there, or beside him while he runs.
 func _is_unsafe_outside(villager: Villager) -> bool:
-	var places: Array[Vector2] = [villager.get_work_place()]
+	var work: Vector2 = villager.get_work_place()
+	var places: Array[Vector2] = []
+	if work != Vector2.INF:
+		for part: int in [1, 2, 3, 4]:
+			places.append(footprint_center(villager._garrison_target).lerp(work, part / 4.0))
 	if villager.current_state != UnitBase.State.GARRISONED:
 		places.append(villager.global_position)
 	return RaidWarning.is_soldier_near(places, main.game_map.get_visible_enemy_units_for_player(villager.player_owner))

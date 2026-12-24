@@ -61,7 +61,7 @@ func run_cases() -> void:
 		for index: int in 4:
 			guards.append(spawn_at(UnitData.UnitType.INFANTRY, 0, free_tile(map.world_to_tile(camp.global_position), index + 2)))
 	elif options["mode"] == "tower":
-		var tower: BuildingBase = main._spawn_building(BuildingData.BuildingType.WATCH_TOWER, 0, free_tile(map.world_to_tile(wood + out.orthogonal() * 90.0)))
+		var tower: BuildingBase = main._spawn_building(BuildingData.BuildingType.WATCH_TOWER, 0, free_tile(map.world_to_tile(wood - out * 55.0)))
 		tower.complete_instantly()
 	await step(WORK_SECONDS)
 	for index: int in RIDERS:
