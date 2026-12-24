@@ -23,7 +23,7 @@ func run_cases() -> void:
 	case_name = "deck_town_play"
 	_town = main.deck_orders.handlers[&"town"]
 	await _test_stocks()
-	await _test_drag()
+	await _test_sliding_finger()
 	await _test_holds_and_pause()
 	await _test_danger()
 	_test_nobody_free()
@@ -74,33 +74,19 @@ func _test_stocks() -> void:
 	kept.command_gather(first.gather_target)
 
 
-func _test_drag() -> void:
-	tap(&"town:wood")
+## A chip is tapped, never dragged.
+func _test_sliding_finger() -> void:
 	deck.undo.clear()
 	var before: Dictionary = _jobs()
 	var from: Vector2 = center(&"town:food")
-	var to: Vector2 = center(&"town:gold")
-	touch(0, from, true)
-	move(0, from.lerp(to, 0.5) - (to - from), from.lerp(to, 0.5))
-	move(0, to - (to - from), to)
-	expect(card(&"town:gold").look == DeckCard.Look.PICKED, "the stock under the finger is marked")
-	touch(0, to, false)
-	expect(_jobs()["gold"] == before["gold"] + 1 and _jobs()["food"] == before["food"] - 1, "a drag moves one: %s to %s" % [before, _jobs()])
-	expect(card(&"town:gold").look == DeckCard.Look.NORMAL, "and the mark goes")
-	before = _jobs()
-	touch(0, from, true)
-	move(0, Vector2(400, 200) - Vector2(200, 100), Vector2(400, 200))
-	touch(0, Vector2(400, 200), false)
-	touch(0, from, true)
-	move(0, center(&"town:homes") - Vector2(200, 0), center(&"town:homes"))
-	touch(0, center(&"town:homes"), false)
-	touch(0, from, true)
-	move(0, to - (to - from), to)
-	var lost := InputEventScreenTouch.new()
-	lost.position = to
-	lost.canceled = true
-	get_viewport().push_input(lost, true)
-	expect(_jobs() == before, "a drop on the map, on Homes or a lost finger moves nobody: %s" % _jobs())
+	for to: Vector2 in [center(&"town:gold"), center(&"town:homes"), Vector2(400, 200)]:
+		await drag(from, to)
+		touch(0, to, false)
+	expect(_jobs() == before, "a finger that leaves a chip moves nobody: %s to %s" % [before, _jobs()])
+	var wood: Vector2 = center(&"town:wood")
+	await drag(wood - Vector2(25, 0), wood + Vector2(25, 0))
+	touch(0, wood + Vector2(25, 0), false)
+	expect(_jobs()["wood"] == before["wood"] + 1, "a finger that slides on a chip is a tap: %s to %s" % [before, _jobs()])
 	deck.undo.clear()
 
 
@@ -157,8 +143,7 @@ func _test_danger() -> void:
 	deck.undo.clear()
 
 
-## The last man of a job stays, a hold that runs out keeps its line, and a
-## slow drag is no hold.
+## The last man of a job stays, and a hold that runs out keeps its line.
 func _test_nobody_free() -> void:
 	var trees: Node2D = map.get_nearest_reachable_resource_node("wood", _workers()[0].global_position, 0, {}, _workers()[0])
 	for worker: Villager in _workers():
@@ -170,14 +155,6 @@ func _test_nobody_free() -> void:
 	deck.say("kept")
 	card(&"town:wood").acted.emit(&"town:wood", {"kind": &"repeat", "position": Vector2.ZERO, "count": 2})
 	expect(deck.line_shown() == "kept", "a hold that runs out says nothing new: %s" % deck.line_shown())
-	var card: DeckCard = card(&"town:food")
-	var before: Dictionary = _jobs()
-	touch(0, center(&"town:food"), true)
-	move(0, center(&"town:food") + Vector2(20, 0) - Vector2(20, 0), center(&"town:food") + Vector2(20, 0))
-	card._next_repeat = 0
-	card._process(0.0)
-	expect(_jobs() == before, "a slow drag sent somebody first: %s to %s" % [before, _jobs()])
-	card.cancel_press()
 	deck.undo.clear()
 
 

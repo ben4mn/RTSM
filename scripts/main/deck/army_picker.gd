@@ -8,6 +8,8 @@ const TYPES: Array[int] = [UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY, 
 const BODY := Vector2(0, -20)
 const HELP := " Tap a place or an enemy."
 const HELP_FIGHT := " Tap an enemy to fight."
+## A free man this near to somebody who is taken belongs to the same group.
+const GROUP_TILES := 8.0
 
 var main: Node2D
 var orders: DeckOrders
@@ -27,11 +29,13 @@ func setup(for_main: Node2D, for_orders: DeckOrders, for_resting: Resting) -> vo
 ##   resting  sent home to heal
 ##   guards   ready, inside the ring of the Sacred Site: they hold it or take it
 ##   free     ready and no guard, wherever they are
-##   here     ready and in view, guards too
+##   here     ready and in view, guards too, and the free ones of their group
+##            who stand outside the view
 func census() -> Dictionary:
 	var sorted: Dictionary = {"all": [], "resting": [], "guards": [], "free": [], "here": []}
 	var site: Variant = main.game_map.sacred_site
 	var reach: float = site.get_capture_radius_world() if is_instance_valid(site) else 0.0
+	var outside: Array[UnitBase] = []
 	for entry: Variant in main._player_units[0]:
 		if not is_fighter(entry):
 			continue
@@ -39,14 +43,32 @@ func census() -> Dictionary:
 		if resting.is_resting(entry):
 			sorted["resting"].append(entry)
 			continue
-		if reach > 0.0 and entry.global_position.distance_to(site.global_position) <= reach:
-			sorted["guards"].append(entry)
-		else:
-			sorted["free"].append(entry)
-		var feet: Vector2 = entry.get_visual_position()
-		if orders.is_in_view(feet) or orders.is_in_view(feet + BODY):
+		var guard: bool = reach > 0.0 and entry.global_position.distance_to(site.global_position) <= reach
+		sorted["guards" if guard else "free"].append(entry)
+		if is_seen(entry):
 			sorted["here"].append(entry)
+		elif not guard:
+			outside.append(entry)
+	_add_group(sorted["here"], outside)
 	return sorted
+
+
+func is_seen(unit: UnitBase) -> bool:
+	var feet: Vector2 = unit.get_visual_position()
+	return orders.is_in_view(feet) or orders.is_in_view(feet + BODY)
+
+
+## Moves everybody from `outside` who stands near one of `taken`, then who
+## stands near those, until nobody is added.
+func _add_group(taken: Array, outside: Array[UnitBase]) -> void:
+	var next: int = 0
+	while next < taken.size() and not outside.is_empty():
+		var place: Vector2 = taken[next].global_position
+		next += 1
+		for index: int in range(outside.size() - 1, -1, -1):
+			if FieldOrders.tiles_between(place, outside[index].global_position) <= GROUP_TILES:
+				taken.append(outside[index])
+				outside.remove_at(index)
 
 
 func is_fighter(entry: Variant) -> bool:
@@ -86,7 +108,7 @@ func army(everyone: bool, help: bool) -> Dictionary:
 	return {"units": units, "line": line}
 
 
-## One type: those in view, else every free one.
+## One type: those of the group in view, else every free one.
 func of_type(type: int, help: bool) -> Dictionary:
 	var who: Dictionary = census()
 	var units: Array = _type_from(who, type)
@@ -111,7 +133,7 @@ func half(picked: Array[Node2D]) -> Dictionary:
 	return {"units": other, "line": "The other half. %d picked." % other.size()}
 
 
-## Ready and in view with a red health bar.
+## Of the group in view, those with a red health bar.
 func hurt(who: Dictionary) -> Array:
 	return who["here"].filter(func(unit: UnitBase) -> bool: return unit.hp <= unit.max_hp * UnitBase.RED_HEALTH_SHARE)
 

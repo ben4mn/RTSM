@@ -161,19 +161,25 @@ func _test_raid() -> void:
 	(main.deck_orders.handlers[&"field"] as FieldOrders).get("_hits").clear()
 
 
-## A battle 14 tiles from a town is no raid on it. A second raid is named under the first.
+## A battle 13 tiles from a town is a raid on it, one 18 tiles away is not. A second raid is named under the first.
 func _test_battle_near_a_town() -> void:
 	var field: FieldOrders = main.deck_orders.handlers[&"field"]
 	var town: BuildingBase = main.get("_player_town_center")
 	var origin: Vector2i = map.world_to_tile(town.global_position)
 	field.notices = NoticeRules.new()
 	_look_at(map.tile_to_world(origin + Vector2i(40, 0)))
-	main._battlefield_feedback.report_attack("Warrior", map.tile_to_world(origin + Vector2i(14, 0)))
+	main._battlefield_feedback.report_attack("Warrior", map.tile_to_world(origin + Vector2i(13, 0)))
 	await wait(0.5)
 	var raid: DeckCard = card(&"field:raid")
-	expect(raid.is_visible_in_tree() and raid.caption.ends_with("at your army"), "a battle far from the town says: %s" % raid.caption)
+	expect(raid.is_visible_in_tree() and raid.caption.ends_with("at home"), "a battle beside the town says: %s" % raid.caption)
+	main._battlefield_feedback.fronts.clear()
+	await wait(0.4)
+	field.notices = NoticeRules.new()
 	# The same battle while one of the enemies stands on the screen.
-	var at: Vector2 = map.tile_to_world(origin + Vector2i(14, 0))
+	var at: Vector2 = map.tile_to_world(origin + Vector2i(18, 0))
+	main._battlefield_feedback.report_attack("Warrior", at)
+	await wait(0.5)
+	expect(raid.is_visible_in_tree() and raid.caption.ends_with("at your army"), "a battle far from the town says: %s" % raid.caption)
 	var half: float = get_viewport().get_visible_rect().size.x * 0.5 / map.camera.zoom.x
 	var enemy: Node2D = main.call("_spawn_unit", UnitData.UnitType.INFANTRY, 1, at + Vector2(80, 0))
 	var witness: Node2D = place(UnitData.UnitType.SCOUT, 0, at + Vector2(200, 0))

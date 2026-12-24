@@ -194,20 +194,16 @@ func _test_two_thumbs() -> void:
 		touch(1, _spot, false)
 		touch(0, center(&"army:archer"), false)
 		expect(_sel.selected.size() == 2 and _all(_sel.selected, func(unit: UnitBase) -> bool: return unit.attack_move), "a fast second thumb is a normal order")
-	# Ring full: they run, tap after tap, and stay picked.
+	# A type that is held means nothing more than one that is touched.
 	touch(0, center(&"army:archer"), true)
-	await wait(0.4)
-	expect(deck.armed_ids().has(&"army:archer"), "0.4 s fills the ring")
+	await wait(0.6)
 	for turn: int in 2:
 		tap_at(_spot + Vector2(turn * 20, 0), 1)
-		expect(_sel.selected.size() == 2 and _all(_sel.selected, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING and not unit.attack_move), "a held type runs without fighting, tap %d" % turn)
+		expect(_sel.selected.size() == 2 and _all(_sel.selected, func(unit: UnitBase) -> bool: return unit.attack_move), "a held type changes what a tap on the map means, tap %d" % turn)
 	touch(0, center(&"army:archer"), false)
-	tap_at(_spot)
-	expect(_all(_sel.selected, func(unit: UnitBase) -> bool: return unit.attack_move), "and marches again once it is let go")
 	# The last Archers fall while their button is held.
 	var archers: Array = men.filter(func(unit: UnitBase) -> bool: return unit.unit_type == T.ARCHER)
 	touch(0, center(&"army:archer"), true)
-	await wait(0.4)
 	for unit: UnitBase in archers:
 		unit.take_damage(9999.0)
 		men.erase(unit)
@@ -215,7 +211,7 @@ func _test_two_thumbs() -> void:
 	_stop(men)
 	tap_at(_spot, 1)
 	touch(0, center(&"army:archer"), false)
-	expect(deck.armed_ids().is_empty() and _all(men, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), "a button whose men are dead still gives orders")
+	expect(_all(men, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), "a button whose men are dead still gives orders")
 	tap(&"army:all")
 	expect(_same(_sel.selected, men), "Army after the Archers fell")
 	remove(men)

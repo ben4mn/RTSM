@@ -63,8 +63,6 @@ var repeat_gate: Callable = Callable()
 var layout: Layout = Layout.CARD: set = _set_layout
 var look: Look = Look.NORMAL: set = _set_look
 var caption: String = "": set = _set_caption
-## Stands in the place of the caption once the ring of a held card is full.
-var held_caption: String = ""
 ## A second line. On a CARD it stands in the place of the prices.
 var note: String = "": set = _set_note
 var icon: Texture2D: set = _set_icon
@@ -156,12 +154,6 @@ func press(kind: StringName = &"tap", at: Vector2 = Vector2.INF) -> void:
 
 func is_held() -> bool:
 	return _finger != NO_FINGER
-
-
-## Held past its time and not being dragged: what the other thumb does on the
-## map now has the held meaning.
-func is_armed() -> bool:
-	return is_held() and hold == Hold.ONCE and _repeats > 0 and not _dragging
 
 
 ## The hold of this press was already reported.
@@ -309,7 +301,7 @@ func _process(_delta: float) -> void:
 	if _spent or (_left and _repeats == 0):
 		return
 	var now: int = Time.get_ticks_msec()
-	if _fill < 1.0 and (hold == Hold.CONFIRM or not held_caption.is_empty()):
+	if _fill < 1.0 and hold == Hold.CONFIRM:
 		_fill = clampf(float(now - _pressed_at) / float(hold_time()), 0.0, 1.0)
 		queue_redraw()
 	if now < _next_repeat or (draggable and _repeats == 0 and hold == Hold.REPEAT and _position.distance_to(_landed) > SLIDE):
@@ -644,8 +636,7 @@ func _draw_card(ink: Color, art: Color, light: bool) -> void:
 
 
 func _draw_pad(ink: Color, art: Color, light: bool) -> void:
-	var words: String = held_caption if is_armed() and not held_caption.is_empty() else caption
-	_draw_text(words, Rect2(3, size.y - 19, size.x - 6, 16), ink)
+	_draw_text(caption, Rect2(3, size.y - 19, size.x - 6, 16), ink)
 	# Line icons are drawn light; on a light plate they take the ink.
 	var tint: Color = Color(ink, art.a) if light else art
 	var field := Rect2(4, 4, size.x - 8, size.y - 23)

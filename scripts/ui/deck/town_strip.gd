@@ -9,24 +9,18 @@ const STOCKS: Array[String] = ["food", "wood", "gold"]
 const UP := preload("res://assets/ui/icons/arrow_up.svg")
 const FLIGHT_SECONDS := 0.3
 const FLYER := Vector2(34, 34)
-## Above the finger, so that the thumb does not hide him.
-const CARRIED_OFFSET := Vector2(0, -34)
 
-var _carried: TextureRect
 var _hint: String = ""
 
 
 func build() -> void:
 	for kind: String in STOCKS:
-		var card: DeckCard = add_card(StringName("town:" + kind), {"layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon(kind),
-			"note": kind.capitalize(), "crew": 0, "hold": DeckCard.Hold.REPEAT, "draggable": true,
-			"tooltip_text": "Tap sends one more villager to %s. Drag it onto another stock to move one there" % kind})
-		card.acted.connect(_follow_finger)
+		add_card(StringName("town:" + kind), {"layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon(kind),
+			"note": kind.capitalize(), "crew": 0, "hold": DeckCard.Hold.REPEAT,
+			"tooltip_text": "Tap sends one more villager to %s" % kind})
 	add_card(&"town:homes", {"layout": DeckCard.Layout.WIDE, "note": "Homes", "tooltip_text": "Build a House near home",
 		"icon": load(BuildingBase.get_sprite_texture_path(BuildingData.BuildingType.HOUSE, 0))})
 	add_card(&"town:age", {"layout": DeckCard.Layout.PAD, "icon": UP, "caption": "Age up", "tooltip_text": "The next age and upgrades"})
-	_carried = _villager()
-	_carried.hide()
 
 
 func layout(geo: Dictionary) -> void:
@@ -69,14 +63,6 @@ func fly(from: Vector2, kind: String) -> void:
 	tween.tween_callback(flyer.queue_free)
 
 
-## The stock under a point, or "".
-func stock_at(point: Vector2) -> String:
-	for kind: String in STOCKS:
-		if cards[StringName("town:" + kind)].get_global_rect().grow(DeckGeometry.GAP * 0.5).has_point(point):
-			return kind
-	return ""
-
-
 func _refresh_homes(snapshot: Dictionary, homes: Dictionary) -> void:
 	var card: DeckCard = cards[&"town:homes"]
 	card.caption = "%d/%d" % [snapshot.get("population", 0), snapshot.get("population_cap", 0)]
@@ -97,18 +83,6 @@ func _refresh_age(age: Dictionary) -> void:
 	if deck.bar_name != &"upgrades":
 		card.look = DeckCard.Look.GOLD if age.get("ready", false) else DeckCard.Look.NORMAL
 	card.accessibility_name = card.caption
-
-
-func _follow_finger(id: StringName, args: Dictionary) -> void:
-	var dragging: bool = args["kind"] in [&"drag_start", &"drag_move"]
-	_carried.visible = dragging
-	var over: String = stock_at(args["position"]) if dragging else ""
-	if dragging:
-		var at: Vector2 = (args["position"] as Vector2) + CARRIED_OFFSET - FLYER * 0.5
-		_carried.global_position = at.max(Vector2(at.x, global_position.y - DeckGeometry.GAP))
-	for kind: String in STOCKS:
-		var card: DeckCard = cards[StringName("town:" + kind)]
-		card.look = DeckCard.Look.PICKED if kind == over and card.id != id else DeckCard.Look.NORMAL
 
 
 func _villager() -> TextureRect:

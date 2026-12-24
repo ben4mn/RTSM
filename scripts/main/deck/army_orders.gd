@@ -1,7 +1,7 @@
 class_name ArmyOrders
 extends DeckHandler
 ## Who fights and how: `army:*`. Army, the type buttons, Half, Save hurt and
-## Run home, their drags onto the map, and what a map tap means beside them.
+## Run home, and their drags onto the map.
 
 signal ran_home()
 
@@ -11,10 +11,13 @@ const TYPE_OF: Dictionary[StringName, int] = {
 }
 ## The sentences stop explaining after this many orders on the map.
 const HELP_ORDERS := 6
+## So often the line says that a tap behind the fight pulls them back.
+const HELP_PULLS := 3
 ## An enemy this near makes a town a bad place to run to.
 const TOWN_DANGER_TILES := 10.0
 
 static var _orders_given: int = 0
+static var _pulls_told: int = 0
 
 var picker := ArmyPicker.new()
 var resting: Resting
@@ -33,7 +36,7 @@ func ready() -> void:
 	main.game_map.add_child(marks)
 	marks.setup(deck)
 	var selection: SelectionManager = main.game_map.selection_mgr
-	selection.is_run_held = is_run_held
+	selection.leads_away = _leads_away
 	selection.before_tap = _finish_army_press
 	selection.told.connect(_tell)
 	selection.order_given.connect(_on_order_given)
@@ -46,8 +49,6 @@ func handle(id: StringName, args: Dictionary) -> void:
 	elif TYPE_OF.has(id):
 		if kind == &"down":
 			_pick(picker.of_type(TYPE_OF[id], _helps()))
-		elif kind == &"hold":
-			deck.say("Tap the map. They run there without fighting.")
 	elif id == &"army:all" and kind in [&"tap", &"hold"]:
 		_pick(picker.army(kind == &"hold", _helps()))
 	elif id == &"army:half" and kind == &"down":
@@ -96,11 +97,6 @@ func on_selection(selected: Array[Node2D]) -> void:
 		deck.say("Scout picked. Tap a place. Hold to add a stop." if scout else "%s picked. Tap a place." % selected[0].get_unit_type())
 
 
-## True while the other thumb keeps a soldier type down past its ring.
-func is_run_held() -> bool:
-	return deck.armed_ids().any(func(id: StringName) -> bool: return TYPE_OF.has(id))
-
-
 # --- Picking ---
 
 func _picked() -> Array[Node2D]:
@@ -144,7 +140,7 @@ func _drag(id: StringName, args: Dictionary) -> void:
 			_dragged.clear()
 			if id == &"army:all":
 				_dragged.assign(picker.army(deck.card(id).has_fired(), false)["units"])
-				# Held a moment ago: everyone who was picked goes, not only those in view.
+				# Held a moment ago: everyone who was picked goes, not only the group in view.
 				if _dragged.all(func(unit: Node2D) -> bool: return unit in _picked()):
 					_dragged.assign(_picked().filter(picker.is_fighter))
 			elif TYPE_OF.has(id):
@@ -181,8 +177,13 @@ func _drop(target: Dictionary) -> void:
 		&"inside":
 			_send_inside(units, target["node"])
 		&"march":
-			main._on_touch_attack_move_command(main.game_map.world_to_tile(target["place"]))
-			selection.order_given.emit(TapRules.Order.MARCH, null)
+			var tile: Vector2i = main.game_map.world_to_tile(target["place"])
+			var away: bool = _leads_away(target["place"])
+			if away:
+				main._dispatch_unit_movement(units, main.game_map.clamp_tile_to_map(tile), false, false, false)
+			else:
+				main._on_touch_attack_move_command(tile)
+			selection.order_given.emit(TapRules.Order.RUN if away else TapRules.Order.MARCH, null)
 
 
 func _send_inside(units: Array[Node2D], shelter: BuildingBase) -> void:
@@ -247,8 +248,7 @@ func _run_home() -> void:
 	var units: Array = _picked().filter(picker.is_fighter)
 	if units.is_empty():
 		return
-	var middle: Vector2 = units.reduce(func(sum: Vector2, unit: Node2D) -> Vector2: return sum + unit.global_position, Vector2.ZERO) / units.size()
-	var home: BuildingBase = _home_for(middle)
+	var home: BuildingBase = _home_for(PullBack.middle(units))
 	if home == null or not _send_running(units, home):
 		deck.say("No town to run to" if home == null else "The way home is blocked")
 		return
@@ -277,12 +277,24 @@ func _home_for(place: Vector2) -> BuildingBase:
 	return best
 
 
-# --- What a tap on the map says and shows ---
+# --- What a tap on the map means, says and shows ---
+
+func _leads_away(place: Vector2) -> bool:
+	var units: Array = _picked().filter(picker.is_fighter)
+	if units.is_empty():
+		return false
+	var home: BuildingBase = _home_for(PullBack.middle(units))
+	return PullBack.leads_away(units, (orders.handlers[&"field"] as FieldOrders).armed_enemies(), main._player_buildings[1],
+		home.global_position if home != null else Vector2.INF, place)
+
 
 func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 	if order in [TapRules.Order.MARCH, TapRules.Order.ATTACK, TapRules.Order.RUN]:
 		_orders_given += 1
-	marks.confirm(_picked(), target if order != TapRules.Order.MARCH else null)
+	if order == TapRules.Order.RUN and _pulls_told < HELP_PULLS:
+		_pulls_told += 1
+		deck.say("They pull back.")
+	marks.confirm(_picked(), target if order not in [TapRules.Order.MARCH, TapRules.Order.RUN] else null)
 	if order == TapRules.Order.ATTACK and is_instance_valid(target):
 		deck.say("Attacking the %s" % (target.get_unit_type() if target is UnitBase else target.building_name))
 

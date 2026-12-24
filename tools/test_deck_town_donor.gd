@@ -49,12 +49,6 @@ func _check_mix(counts: Dictionary, loads: int) -> void:
 				var most: int = givers.map(func(job: String) -> int: return counts[job]).max()
 				_expect(counts[workers[chosen]["job"]] == most, said + ": not from the largest job")
 				_expect(not workers[chosen]["heavy"], said + ": a loaded one went although another was free")
-		for source: String in JOBS:
-			var named: int = WorkerMoves.donor(workers, target, source)
-			if source == target or counts[source] == 0:
-				_expect(named == -1, said + ": nobody can come from %s" % source)
-			else:
-				_expect(named >= 0 and workers[named]["job"] == source and not workers[named]["heavy"], said + ": dragged from %s" % source)
 
 
 func _one(job: String, heavy: bool, distance: float) -> Dictionary:
