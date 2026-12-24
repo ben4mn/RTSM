@@ -98,14 +98,17 @@ static func _go_around(unit: UnitBase) -> void:
 
 
 ## What he keeps away from. One he is close to already he may leave, not approach.
+## Those who stand where he was sent are no reason for another way.
 static func _circles(unit: UnitBase, map: Node2D, from: Vector2i) -> Array[Vector3]:
 	var circles: Array[Vector3] = []
+	var goal: Vector2i = map.world_to_tile(unit.move_target)
 	for enemy: UnitBase in map.get_visible_enemy_units_for_player(unit.player_owner):
 		if not is_instance_valid(enemy) or not Marching.is_threat(enemy, unit.player_owner):
 			continue
 		var at := Vector2(map.world_to_tile(enemy.global_position))
 		var clear: float = CLEAR_TILES_RANGED if enemy.is_ranged else CLEAR_TILES
-		circles.append(Vector3(at.x, at.y, minf(clear, at.distance_to(from))))
+		if at.distance_to(goal) >= clear:
+			circles.append(Vector3(at.x, at.y, minf(clear, at.distance_to(from))))
 	return circles
 
 

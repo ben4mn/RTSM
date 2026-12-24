@@ -114,7 +114,7 @@ func _test_held() -> void:
 	var man: UnitBase = _spawn(W, 0, Vector2i(20, 40))
 	man.max_hp = 2000.0
 	man.hp = 2000.0
-	var riders: Array[UnitBase] = [_spawn(H, 1, Vector2i(18, 40)), _spawn(H, 1, Vector2i(18, 41))]
+	var riders: Array = [_spawn(H, 1, Vector2i(18, 40)), _spawn(H, 1, Vector2i(18, 41))]
 	for rider: UnitBase in riders:
 		rider.hp = 20.0
 		rider.command_attack(man)
@@ -123,7 +123,7 @@ func _test_held() -> void:
 	_step(1.0)
 	_expect(riders.all(func(rider: UnitBase) -> bool: return rider.hp == 20.0), "he does not turn at once")
 	await _step_and_land(14.0)
-	_expect(riders.all(func(rider: UnitBase) -> bool: return not is_instance_valid(rider) or rider.current_state == UnitBase.State.DEAD), "he hits those who hold him")
+	_expect(riders.all(func(rider: Variant) -> bool: return not is_instance_valid(rider) or rider.current_state == UnitBase.State.DEAD), "he hits those who hold him")
 	_expect(man.current_state == UnitBase.State.MOVING and man._told_to_run and not man._cornered, "then he runs on")
 	await _step_and_land(20.0)
 	_expect(man.global_position.distance_to(_at(Vector2i(70, 40))) < 12.0, "he gets home, %s" % man.global_position)
