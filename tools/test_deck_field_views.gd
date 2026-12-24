@@ -30,7 +30,7 @@ func _test_sorting() -> void:
 		["Research complete: Forging", NoticeRules.To.LANE, "Forging is ready"],
 		["You lost 3, they lost 9. Fight won. Best: Archer, 4 kills.", NoticeRules.To.LANE, "You lost 3, they lost 9"],
 		["You lost 5 and 2 Villagers, they lost 3", NoticeRules.To.LANE, "You lost 5 and 2 Villagers, they lost 3"],
-		["Rival: the Wolf. Strikes early, lives poor.", NoticeRules.To.LANE, "Rival: the Wolf"],
+		["Rival: the Wolf. Strikes early, strikes often.", NoticeRules.To.LANE, "Rival: the Wolf"],
 		["War horn from the north-east", NoticeRules.To.LANE, "War horn from the north-east"],
 		["The Wolf's last charge. Everything he has", NoticeRules.To.LANE, "The Wolf's last charge"],
 		["Lost: House", NoticeRules.To.LANE, "House lost"],

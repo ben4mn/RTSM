@@ -30,7 +30,7 @@ func _check_choice() -> void:
 		seen[first] = true
 	expect(seen.size() == 2, "different maps bring both rivals")
 	plan.choose(PLAN.Id.WOLF, 101)
-	expect(plan.id == PLAN.Id.WOLF and plan.introduction() == "Rival: the Wolf. Strikes early, lives poor.", "a chosen rival is the one you meet, and says so")
+	expect(plan.id == PLAN.Id.WOLF and plan.introduction() == "Rival: the Wolf. Strikes early, strikes often.", "a chosen rival is the one you meet, and says so")
 	plan.choose(PLAN.Id.MASON, 100)
 	expect(plan.id == PLAN.Id.MASON and plan.rival_name() == "The Mason", "the other one too")
 
@@ -38,6 +38,7 @@ func _check_choice() -> void:
 func _soldiers_wanted(at: float, age: int) -> int:
 	ai._game_time = at
 	GameManager.players[1].age = age
+	ResourceManager._player_resources[1].merge({"food": 0, "wood": 0, "gold": 0}, true)
 	return ai._plan.soldier_cap(3)
 
 
@@ -85,7 +86,7 @@ func _check_mason() -> void:
 	var usual_villagers: int = ai._get_target_villager_count()
 	ai._plan.id = PLAN.Id.MASON
 	expect(ai._get_target_villager_count() > usual_villagers, "the Mason wants many villagers")
-	expect(_soldiers_wanted(60.0, 1) < _soldiers_wanted(200.0, 2) and _soldiers_wanted(200.0, 2) <= 22 and _soldiers_wanted(300.0, 2) > 50, "a guard that grows, then no limit")
+	expect(_soldiers_wanted(60.0, 1) < _soldiers_wanted(200.0, 2) and _soldiers_wanted(200.0, 2) <= 22 and _soldiers_wanted(300.0, 2) <= 40 and _soldiers_wanted(480.0, 2) > 45, "a guard that grows, then a huge army, on Medium at a pace a player can match")
 	ai._game_time = 240.0
 	ai._feudal_reached_at = 160.0
 	var targets: Dictionary = ai._get_target_building_counts(2)
