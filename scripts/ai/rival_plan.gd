@@ -17,7 +17,7 @@ const NUMBERS: Dictionary = {
 			"villagers_dark": 10, "villagers_feudal": 13, "villagers_castle": 3,
 			"feudal_at": 240.0, "castle_at": 600.0, "age_villagers": {2: 8, 3: 11},
 			"dark_soldiers": 9, "soldiers": 24, "home_guard": 0,
-			"first_attack_at": 148.0, "first_wave": 6, "later_wave": 9, "castle_wave": 16, "stall_seconds": 40.0,
+			"first_attack_at": 160.0, "first_wave": 6, "later_wave": 9, "castle_wave": 16, "stall_seconds": 40.0,
 			"second_tc_delay": -1.0,
 		},
 		AIController.Difficulty.HARD: {
