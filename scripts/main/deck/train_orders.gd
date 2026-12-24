@@ -74,7 +74,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	data["hire"] = _hire.describe()
 	data["answer"] = _answer(offers)
 	data["line"] = _line(offers)
-	if data["line"] == "":
+	if data["line"] == "" and not snapshot["fighting"]:
 		data["line"] = HireOrders.line(data["hire"], ResourceManager.get_resource(0, "gold"), snapshot["fighters"])
 
 
