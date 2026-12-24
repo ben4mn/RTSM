@@ -3,12 +3,12 @@ extends RefCounted
 ## Original, shared command glyphs. Button behavior belongs to the caller.
 
 const ICON_KEYS: PackedStringArray = [
-	"build", "base", "army", "food", "wood", "gold", "population",
+	"build", "army", "food", "wood", "gold", "population",
 	"pause", "resume", "view", "select_area", "clear", "more", "back",
 	"move", "attack", "stop",
-	"patrol", "stance", "queue", "age_up", "info", "close",
+	"queue", "age_up", "info", "close",
 	"check", "undo", "rally", "sacred", "farm",
-	"research", "bell", "garrison", "repair", "hurt", "charge",
+	"research", "bell", "garrison", "repair", "hurt",
 ]
 const GLYPH_SIZE := 24
 const GAP := 6

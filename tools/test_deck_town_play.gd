@@ -118,17 +118,23 @@ func _test_holds_and_pause() -> void:
 	deck.undo.clear()
 
 
+func _is_dangerous(place: Node2D) -> bool:
+	var finder: WorkFinder = TouchEconomy.of(main).finder
+	finder.dangers(0, true)
+	return finder.is_dangerous(0, Vector2(main.game_map.world_to_tile(place.global_position)))
+
+
 func _test_danger() -> void:
 	var goal: Node2D = _on("wood")[0].gather_target
 	var enemy: UnitBase = main._spawn_unit(UnitData.UnitType.INFANTRY, 1, goal.global_position + Vector2(30, 0))
 	enemy.set_process(false)
 	await frames(3)
-	expect(_town.moves.is_dangerous(goal.global_position), "an enemy Warrior in sight makes a grove unsafe")
+	expect(_is_dangerous(goal), "an enemy Warrior in sight makes a grove unsafe")
 	var before: Dictionary = _jobs()
 	tap(&"town:wood")
 	var sent: Array[Villager] = _on("wood").filter(func(worker: Villager) -> bool: return is_instance_valid(worker.gather_target) and worker.gather_target != goal)
 	for worker: Villager in sent:
-		expect(not _town.moves.is_dangerous(worker.gather_target.global_position), "he was sent beside the enemy")
+		expect(not _is_dangerous(worker.gather_target), "he was sent beside the enemy")
 	expect(_jobs()["wood"] > before["wood"] or deck.line_shown().contains("No safe"), "either a safe grove or a word: %s" % deck.line_shown())
 	# He who stands beside the enemy would run first, so he goes last.
 	var near: Villager = _workers()[0]

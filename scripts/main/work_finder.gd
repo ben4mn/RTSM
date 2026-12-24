@@ -281,9 +281,9 @@ func note_chased(seat: int, place: Vector2) -> void:
 
 
 ## Armed enemies in sight and enemy buildings the person knows, as circles.
-func dangers(seat: int) -> Array[Vector3]:
+func dangers(seat: int, fresh: bool = false) -> Array[Vector3]:
 	var known: Dictionary = _dangers.get(seat, {})
-	if not known.is_empty() and GameManager.game_time >= known["at"] and GameManager.game_time - known["at"] < LOOK_SECONDS:
+	if not fresh and not known.is_empty() and GameManager.game_time >= known["at"] and GameManager.game_time - known["at"] < LOOK_SECONDS:
 		return known["list"]
 	var map: Node2D = main.game_map
 	var circles: Array[Vector3] = []
