@@ -264,6 +264,9 @@ func _check_site_march() -> void:
 	site.owning_player = 1
 	wait_out(stand.MARCH_SECONDS + 20.0)
 	expect(stand.phase == stand.Phase.CHARGE and not stand.is_offered(), "they stay while the site is theirs")
+	home.hp = int(home.max_hp * 0.4)
+	expect(stand._is_charge_over(), "their Town Center falls and they stand at the site")
+	home.hp = home.max_hp
 	for unit: UnitBase in last.slice(2):
 		kill(unit)
 	await step(0.5)

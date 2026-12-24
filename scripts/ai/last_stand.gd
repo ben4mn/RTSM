@@ -112,7 +112,7 @@ func _advance() -> bool:
 			return _charge(_is_site_open() and not _is_town_attacked())
 		phase = Phase.FLAG
 		return false
-	if not charged and not marched and _is_behind() and _is_site_worth_all() and ai._get_fighting_units().size() >= MARCH_SOLDIERS:
+	if not charged and not marched and _is_behind() and not _is_town_struck() and _is_site_worth_all() and ai._get_fighting_units().size() >= MARCH_SOLDIERS:
 		marched = true
 		return _charge(true, true)
 	return false
@@ -164,6 +164,10 @@ func _is_struck() -> bool:
 	var site: Node2D = ai._get_sacred_site()
 	if site != null and int(site.owning_player) == ai.enemy_id and site.victory_wake_remaining() <= 0.0:
 		return true
+	return _is_town_struck()
+
+
+func _is_town_struck() -> bool:
 	var towns: Array = ai._get_buildings_of_type(BuildingData.BuildingType.TOWN_CENTER).filter(func(town: BuildingBase) -> bool: return town.state == BuildingBase.State.ACTIVE)
 	return towns.is_empty() or towns.any(func(town: BuildingBase) -> bool:
 		return town.hp < town.max_hp * TOWN_HP_SHARE or _player_fighters().filter(func(unit: UnitBase) -> bool:
@@ -286,7 +290,8 @@ func _tick_charge() -> bool:
 func _is_charge_over() -> bool:
 	if not to_site:
 		return ai._game_time >= charge_until or charging.size() <= charge_size * BROKEN_SHARE
-	if ai._get_fighting_units().size() >= _player_fighters().size():
+	# A march is no reason to let the town fall: they come back for it.
+	if ai._get_fighting_units().size() >= _player_fighters().size() or (not charged and _is_town_struck()):
 		return true
 	# Fresh men who trickle in one by one do not keep a broken march alive.
 	return (ai._game_time >= charge_until or charging.size() < MARCH_SOLDIERS) and int(ai._get_sacred_site().owning_player) != ai.player_id
