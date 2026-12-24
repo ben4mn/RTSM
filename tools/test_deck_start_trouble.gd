@@ -346,6 +346,7 @@ func _running() -> void:
 	GameManager.lessons_left.assign([GuidedStart.FLEE])
 	var town: BuildingBase = main._player_buildings[1].filter(func(entry: BuildingBase) -> bool: return entry.building_type == B.TOWN_CENTER)[0]
 	for man: UnitBase in men:
+		man.max_hp *= 4  # They outlive the test under its arrows.
 		man.hp = man.max_hp - 5
 		man.position = town.global_position + Vector2(-30 * men.find(man), 110)
 		man.command_stop()

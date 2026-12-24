@@ -559,8 +559,10 @@ func _close_lesson() -> void:
 	_lesson_wait = LESSON_PAUSE
 
 
+## A raid you look at has no notice any more, but it still has its bell.
 func _is_busy() -> bool:
-	return deck.snapshot.get("fighting", false) or not (deck.snapshot.get("field", {}) as Dictionary).get("raid", {}).is_empty()
+	var field: Dictionary = deck.snapshot.get("field", {})
+	return deck.snapshot.get("fighting", false) or not field.get("raid", {}).is_empty() or field.get("bell", "") != ""
 
 
 ## Only what the lessons in `wanted` ask for: some of it takes a search.
