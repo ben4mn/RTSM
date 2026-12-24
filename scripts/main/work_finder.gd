@@ -288,8 +288,7 @@ func dangers(seat: int, fresh: bool = false) -> Array[Vector3]:
 	var map: Node2D = main.game_map
 	var circles: Array[Vector3] = []
 	for enemy: UnitBase in map.get_visible_enemy_units_for_player(seat):
-		if is_instance_valid(enemy) and enemy.current_state != UnitBase.State.DEAD and enemy.damage > 0.0 \
-				and not (enemy is Villager and enemy.current_state != UnitBase.State.ATTACKING):
+		if is_instance_valid(enemy) and is_danger(enemy):
 			var tile: Vector2i = map.world_to_tile(enemy.global_position)
 			circles.append(Vector3(tile.x, tile.y, ENEMY_TILES))
 	if not NetworkSession.server_mode:
@@ -303,6 +302,14 @@ func dangers(seat: int, fresh: bool = false) -> Array[Vector3]:
 				circles.append(_sight_of(building.building_type, map.world_to_tile(building.global_position)))
 	_dangers[seat] = {"at": GameManager.game_time, "list": circles}
 	return circles
+
+
+## Who fights, and is not on his way out of a fight. One nearly dead who walks
+## away keeps nobody from work.
+static func is_danger(enemy: UnitBase) -> bool:
+	if enemy.current_state == UnitBase.State.DEAD or enemy.damage <= 0.0 or enemy is Villager and enemy.current_state != UnitBase.State.ATTACKING:
+		return false
+	return enemy.current_state != UnitBase.State.MOVING or enemy.attack_move or not enemy._told_to_run and enemy.hp > enemy.max_hp * UnitBase.RED_HEALTH_SHARE
 
 
 static func _sight_of(type: int, tile: Vector2i) -> Vector3:

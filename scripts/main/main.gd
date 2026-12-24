@@ -490,6 +490,8 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 		# Main owns the update order during a match: sources, fog grid, then entity
 		# visibility in one frame, without a one-frame hidden-state exposure.
 		game_map.fog_of_war.set_process(false)
+	if not restoring_solo and not NetworkSession.server_mode:
+		Opening.show_shrines(game_map)
 	_update_fog_of_war()
 	_update_fog_entity_visibility()
 

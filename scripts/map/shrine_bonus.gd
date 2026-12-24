@@ -1,11 +1,12 @@
 class_name ShrineBonus
 extends RefCounted
-## A flank shrine fills up with wood. When it is full, the side that holds it
-## alone with a soldier takes the wood, and it starts to fill again. How full it
+## A flank shrine fills up. When it is full, the side that holds it alone with
+## a soldier is paid what it has least of, and it starts to fill again. How full it
 ## is (`fill` on the shrine, 0 to 1) is public: saved in `ext` and sent to
 ## clients. Only the authority fills and pays.
 
-const WOOD: int = 100
+const GIFT: int = 100
+const KINDS: Array[String] = ["food", "wood", "gold"]
 ## With the gold, both shrines are worth about four villagers.
 const FILL_SECONDS: float = 90.0
 const SECTION: String = "shrine_bonus"
@@ -33,10 +34,20 @@ static func tick(shrine: Node2D, delta: float) -> void:
 	if is_guarded(shrine):
 		shrine.fill = 0.0
 		shrine.payments += 1
-		ResourceManager.add_resource(shrine.owning_player, "wood", WOOD)
+		shrine.paid_kind = kind_for(shrine.owning_player)
+		ResourceManager.add_resource(shrine.owning_player, shrine.paid_kind, GIFT)
 		shrine.paid.emit(shrine.owning_player)
 	elif not was_full:
 		shrine.filled.emit()
+
+
+## What a shrine would pay this side now: the lowest of its stocks.
+static func kind_for(player: int) -> String:
+	var least: String = KINDS[0]
+	for kind: String in KINDS:
+		if ResourceManager.get_resource(player, kind) < ResourceManager.get_resource(player, least):
+			least = kind
+	return least
 
 
 ## Held by one side alone, with at least one soldier in the ring.
@@ -62,7 +73,7 @@ static func _on_captured(player: int, shrine: Node2D, main: Node) -> void:
 
 
 static func _on_filled(shrine: Node2D, main: Node) -> void:
-	main.hud.show_notification("Shrine full: %d wood" % WOOD, TAKEN, 6.0, _look.bind(shrine, main))
+	main.hud.show_notification("Shrine full: %d %s" % [GIFT, kind_for(0)], TAKEN, 6.0, _look.bind(shrine, main))
 
 
 ## What the rival takes shows on the minimap only: its ring is empty again.
@@ -70,7 +81,7 @@ static func _on_paid(player: int, shrine: Node2D, main: Node) -> void:
 	if player != 0:
 		return
 	AudioManager.play_ui("coins")
-	main.hud.show_notification("Shrine: +%d wood" % WOOD, TAKEN, 6.0, _look.bind(shrine, main))
+	main.hud.show_notification("Shrine: +%d %s" % [GIFT, shrine.paid_kind], TAKEN, 6.0, _look.bind(shrine, main))
 
 
 static func _look(shrine: Node2D, main: Node) -> void:
@@ -97,7 +108,8 @@ static func _restore(saved: Dictionary, _codec: RefCounted, main: Node) -> void:
 
 
 static func _snapshot(_slot: int, main: Node) -> Dictionary:
-	return {"fill": _fills(main), "paid": main.game_map.shrines.map(func(shrine: Node2D) -> int: return shrine.payments)}
+	return {"fill": _fills(main), "paid": main.game_map.shrines.map(func(shrine: Node2D) -> int: return shrine.payments),
+		"kind": main.game_map.shrines.map(func(shrine: Node2D) -> int: return KINDS.find(shrine.paid_kind))}
 
 
 ## The shrine's owner is already up to date, and it is the one who was paid.
@@ -110,12 +122,15 @@ static func _apply_snapshot(data: Variant, main: Node) -> void:
 	var before: Array = _fills(main)
 	_fill_up(data.get("fill"), main)
 	var paid: Variant = data.get("paid")
+	var kinds: Variant = data.get("kind")
 	for index: int in main.game_map.shrines.size():
 		var shrine: Node2D = main.game_map.shrines[index]
 		var held: bool = shrine.state == shrine.SiteState.CAPTURED and shrine.owning_player in [0, 1]
 		var news: bool = paid is Array and index < paid.size() and (paid[index] is int or paid[index] is float) and int(paid[index]) != shrine.payments
 		if news:
 			shrine.payments = int(paid[index])
+			if kinds is Array and index < kinds.size() and (kinds[index] is int or kinds[index] is float) and int(kinds[index]) in range(KINDS.size()):
+				shrine.paid_kind = KINDS[int(kinds[index])]
 		if not known or (news and held and shrine.owning_player == 0):
 			shrine.last_holder = shrine.owning_player if held else -1
 		if not known:

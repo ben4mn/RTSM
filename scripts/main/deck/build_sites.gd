@@ -36,6 +36,8 @@ const CAMP_SAVES := 4.0
 const NEW_CAMP_WALK := 8.0
 ## Shorter walks than this many tiles need no Camp.
 const CAMP_MIN_WALK := 5.0
+## From here on one may stand beside the crew whose stock is the lowest.
+const CAMP_SHORT_WALK := 3.0
 ## Trees with less than this for each cutter are nearly gone.
 const WOOD_LOW := 30
 const GROVE_TILES := 5.0
@@ -49,9 +51,6 @@ const TILE_WALK := 35.8
 const LONGEST_WALK := 60.0
 ## An idle builder may be this many tiles farther away than one who works.
 const IDLE_TILES := 8.0
-## Who carries much or minds a field is asked last.
-const LAST_CHOICE_TILES := 24.0
-const NEAREST_CHECKS := 4
 
 var _main: Node2D
 var _map: Node2D
@@ -369,7 +368,7 @@ func camp_plan() -> Dictionary:
 			var move: Dictionary = _plan_move(crew)
 			if not move.is_empty():
 				return move
-	# Then where it saves all of them together the longest way.
+	# Then a crew with a long walk, where it saves all of them together the most.
 	crews.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _all_walk(a) > _all_walk(b))
 	var best: Dictionary = {}
 	var saves: float = 0.0
@@ -383,15 +382,33 @@ func camp_plan() -> Dictionary:
 			saves = (minf(plan["old"], LONGEST_WALK) - plan["new"]) * (crew["crew"] as Array).size()
 			plan["kind"] = "beside"
 			best = plan
-	if not best.is_empty():
+	if best.get("glows", false) and (best["crew"] as Array).size() > 1:
 		return best
-	# Else beside something new, for whoever builds it.
-	for kind: String in needs:
+	# Else for what will be short, beside its crew or something new.
+	for kind: String in _by_stock():
+		for crew: Dictionary in crews:
+			if crew["resource"] == kind and crew["old"] >= CAMP_SHORT_WALK and not _finder().is_dangerous(0, crew["spot"]):
+				var plan: Dictionary = _plan_beside(crew, crew["spot"], crew["old"])
+				if not plan.is_empty():
+					plan["kind"] = "beside"
+					return plan
 		var new_one: Dictionary = _plan_move({"crew": [], "resource": kind, "spot": _home_tile()})
 		if not new_one.is_empty():
 			new_one["glows"] = false
 			return new_one
-	return {}
+	return best
+
+
+## The lowest stock first, as it is once the Camp is paid. Little gold goes a
+## long way, so it counts double.
+func _by_stock() -> Array[String]:
+	var cost: Dictionary = BuildingData.get_building_cost(B.RESOURCE_CAMP, 0)
+	var left: Dictionary = {}
+	for kind: String in WorkFinder.JOBS:
+		left[kind] = (ResourceManager.get_resource(0, kind) - int(cost.get(kind, 0))) * (2 if kind == "gold" else 1)
+	var kinds: Array[String] = WorkFinder.JOBS.duplicate()
+	kinds.sort_custom(func(a: String, b: String) -> bool: return left[a] < left[b])
+	return kinds
 
 
 func _finder() -> WorkFinder:
@@ -574,30 +591,37 @@ func _plan_move(crew: Dictionary) -> Dictionary:
 		"source": int(remembered[grove]["seen"]), "old": INF, "new": 0.0, "glows": false}
 
 
-## The villager who would go there when nobody works on that kind.
+## The villager who would go there when nobody works on that kind: an idle one,
+## else the nearest of the largest job.
 func _nearest_hand(place: Vector2) -> Array:
 	var free: Array = _main._player_units[0].filter(func(one: Variant) -> bool:
 		return is_instance_valid(one) and one is Villager and one.is_inside_tree() and (one.current_state == UnitBase.State.IDLE or not one.get_economy_task() in ["", "build"]))
-	free.sort_custom(func(a: Villager, b: Villager) -> bool: return a.global_position.distance_squared_to(place) < b.global_position.distance_squared_to(place))
+	var on_job: Dictionary = {"": 1000}
+	for one: Villager in free:
+		on_job[one.get_economy_task()] = on_job.get(one.get_economy_task(), 0) + 1
+	free.sort_custom(func(a: Villager, b: Villager) -> bool:
+		var more: int = on_job[a.get_economy_task()] - on_job[b.get_economy_task()]
+		return more > 0 if more != 0 else a.global_position.distance_squared_to(place) < b.global_position.distance_squared_to(place))
 	return free.slice(0, 1)
 
 
 # --- Who builds ---
 
-## The free villagers by how near they are, one group each for the nearest, then
-## the groups as they were. An idle one may come from a little farther.
+## `groups` is who is idle and then the others, the first to ask in front. When
+## the idle ones are much farther away than those, they wait for the next order.
 func nearest_first(groups: Array[Array], place: Vector2) -> Array[Array]:
-	var rated: Array[Array] = []
-	for index: int in groups.size():
-		for worker: Villager in groups[index]:
-			var away: float = worker.global_position.distance_to(place) / TILE_WALK
-			rated.append([away + (0.0 if index == 0 else (LAST_CHOICE_TILES if index == groups.size() - 1 else IDLE_TILES)), worker.get_instance_id(), worker])
-	rated.sort()
-	var ordered: Array[Array] = []
-	for entry: Array in rated.slice(0, NEAREST_CHECKS):
-		ordered.append([entry[2]])
-	ordered.append_array(groups)
+	var ordered: Array[Array] = groups.duplicate()
+	var others: int = 1
+	while others < groups.size() and groups[others].is_empty():
+		others += 1
+	if others < groups.size() and _way_of(groups[0], place) > _way_of(groups[others], place) + IDLE_TILES:
+		ordered.push_front(groups[others])
 	return ordered
+
+
+## Tiles to the nearest of them.
+static func _way_of(group: Array, place: Vector2) -> float:
+	return group.reduce(func(least: float, worker: Villager) -> float: return minf(least, worker.global_position.distance_to(place) / TILE_WALK), INF)
 
 
 func _trees_in_sight() -> Dictionary:

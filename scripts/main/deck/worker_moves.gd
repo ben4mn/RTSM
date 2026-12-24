@@ -33,17 +33,18 @@ func setup(for_main: Node2D, for_deck: ControlDeck) -> void:
 ## Index of the villager who goes, or -1. Each of `workers` is {"job": food,
 ## wood, gold, idle, build, moving or recovering, "heavy": more than half a
 ## load, or enemies beside him so that he would run, "distance": to the place}.
-## An idle one, else one from the largest job, but never the last of a job.
+## An idle one, else one from the largest job, loaded or not, but never the
+## last of a job.
 static func donor(workers: Array[Dictionary], job: String) -> int:
 	var idle: int = _best(workers, "idle")
 	if idle >= 0:
 		return idle
 	var givers: Array[String] = JOBS.filter(func(each: String) -> bool: return each != job and _count(workers, each) > 1)
-	givers.sort_custom(func(a: String, b: String) -> bool:
-		var more: int = _count(workers, a) - _count(workers, b)
-		return more > 0 if more != 0 else JOBS.find(a) < JOBS.find(b))
+	var most: int = givers.reduce(func(so_far: int, each: String) -> int: return maxi(so_far, _count(workers, each)), 0)
 	var loaded: int = -1
 	for giver: String in givers:
+		if _count(workers, giver) < most:
+			continue
 		var one: int = _best(workers, giver)
 		if not workers[one]["heavy"]:
 			return one

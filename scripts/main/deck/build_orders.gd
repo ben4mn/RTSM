@@ -679,8 +679,8 @@ func _pending_places() -> Array[Rect2i]:
 
 # --- Who builds ---
 
-## The picked villagers, else for a forward building the nearest two, else the
-## nearest idle one, else one from the job with the most villagers. `crew` is
+## The picked villagers, else for a forward building the nearest two, else an
+## idle one, else the nearest of the job with the most villagers. `crew` is
 ## asked before all others who were not picked.
 func _choose_builders(type: int, tile: Vector2i, crew: Array = []) -> Array[Villager]:
 	var place: Vector2 = main.game_map.tile_to_world(tile)
@@ -728,12 +728,13 @@ func _nearest_able(group: Array, place: Vector2, footprint: Vector2i, count: int
 	return able
 
 
-## Idle first, then each job, the one with the most villagers first, then
-## those who may be spared less gladly: full loads, fields, hunters. The last one
-## on a job is only asked while nobody builds at all.
+## Idle first, then each job, the one with the most villagers first and in it
+## those on fields or with a full load last, then hunters and who has more to do
+## than one thing. The last one on a job is only asked while nobody builds at all.
 func _free_villagers() -> Array[Array]:
 	var idle: Array = []
 	var jobs: Dictionary = {}
+	var loaded: Dictionary = {}
 	var last: Array = []
 	var sent: Array = []
 	var on_job: Dictionary = {}
@@ -761,12 +762,17 @@ func _free_villagers() -> Array[Array]:
 			last.append(worker)
 		elif NetworkSession.is_client() or FoundationRescue.available(worker):
 			jobs.get_or_add(job, []).append(worker)
+		elif worker.queued_orders.is_empty() and not (worker.gather_target is WildlifeNode and worker.gather_target.is_fighting()):
+			loaded.get_or_add(job, []).append(worker)
 		else:
 			last.append(worker)
 	var groups: Array[Array] = [idle]
-	var by_size: Array = jobs.values()
-	by_size.sort_custom(func(a: Array, b: Array) -> bool: return a.size() > b.size())
-	groups.append_array(by_size)
+	var by_size: Array = on_job.keys()
+	by_size.sort_custom(func(a: String, b: String) -> bool: return on_job[a] > on_job[b])
+	for job: String in by_size:
+		for hands: Dictionary in [jobs, loaded]:
+			if hands.has(job):
+				groups.append(hands[job])
 	groups.append(last)
 	return groups
 

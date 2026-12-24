@@ -70,7 +70,7 @@ static func _places(mode: int) -> String:
 	var rule: String = "Take the Sacred Site and its clock runs for you, even when you leave. "
 	if wake > 0.0:
 		rule = "Keep soldiers in the ring of the Site after minute %d and its clock runs for you. Leave and you lose time. " % roundi(wake / 60.0)
-	return rule + "A shrine pays %d gold a second and %d wood each time it is full." % [roundi(preload("res://scripts/map/game_map.gd").SHRINE_GOLD_PER_SECOND), ShrineBonus.WOOD]
+	return rule + "A shrine pays %d gold a second, and %d of what you have least each time it is full." % [roundi(preload("res://scripts/map/game_map.gd").SHRINE_GOLD_PER_SECOND), ShrineBonus.GIFT]
 
 
 static func _clock(seconds: float) -> String:

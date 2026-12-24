@@ -8,7 +8,7 @@ signal contested()
 signal neutralized()
 signal victory_timer_tick(player_id: int, remaining: float, total: float)
 signal status_changed()
-## Shrines only: full with nobody to take the wood, and the wood taken.
+## Shrines only: full with nobody to take the gift, and the gift taken.
 signal filled()
 signal paid(player_id: int)
 
@@ -50,6 +50,8 @@ var capture_progress: float = 0.0
 ## last announced as its holder.
 var fill: float = 1.0
 var payments: int = 0
+## What it paid last (ShrineBonus.KINDS).
+var paid_kind: String = "wood"
 var last_holder: int = -1
 
 ## Time to hold sacred site for a victory (seconds).
