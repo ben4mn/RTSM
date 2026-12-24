@@ -70,6 +70,7 @@ function createPocketWorker(env, release, options = {}) {
 		return {response: isolate(new Response(response.body, {status: response.status, statusText: response.statusText, headers})), size: bytes.byteLength};
 	}
 	let progress = null;
+	const newProgress = () => ({loaded: 0, total: Object.keys(release.files).reduce((sum, name) => sum + (sizes[name] || 0), 0), told: 0});
 	function advance(bytes) {
 		if (!progress) return;
 		progress.loaded += bytes;
@@ -171,9 +172,8 @@ function createPocketWorker(env, release, options = {}) {
 			transfer = {downloadedBytes: 0, reusedBytes: 0, downloadedFiles: [], reusedFiles: []};
 			await (await env.caches.open(cacheName)).delete(completeKey);
 			await broadcast({type: 'STATUS', state: 'downloading'});
-			const names = Object.keys(release.files);
-			progress = {loaded: 0, total: names.reduce((sum, name) => sum + (sizes[name] || 0), 0), told: 0};
-			const cache = await cacheFiles(names);
+			progress = newProgress();
+			const cache = await cacheFiles(Object.keys(release.files));
 			await cache.put(completeKey, new Response(JSON.stringify({release: release.id, manifestBinding, transfer})));
 			audited = true;
 			await broadcast({type: 'STATUS', state: 'ready', offlineReady: true, transfer});
@@ -360,7 +360,11 @@ function createPocketWorker(env, release, options = {}) {
 		// even if the next launch is offline. First visits download only the shell.
 		if (env.registration.active) {
 			if (!await stage()) throw new Error('Update payload could not be verified');
-		} else await cacheFiles(release.shell);
+		} else {
+			// Somebody may have tapped Play already: tell that it moves.
+			progress = newProgress();
+			try { await cacheFiles(release.shell); } finally { progress = null; }
+		}
 	}
 	function installListeners() {
 		env.addEventListener('install', (event) => event.waitUntil(install()));

@@ -628,3 +628,33 @@ test('the reload after the first download waits for the opening; the page knows 
 	assert.equal((await result).reloading, true);
 	assert.equal(f.reloads(), 1);
 });
+
+test('a first visit waits while the small first part installs; an update does not hold up the game that is here', async () => {
+	for (const first of [true, false]) {
+		const f = browserFixture({uncontrolled: first});
+		await f.api.init({checkTimeout: 15, prepareTimeout: 60, safeToReload: true});
+		await pause(5);
+		const worker = f.registration.installing = Object.assign(new EventTarget(), {state: 'installing', postMessage: () => {}});
+		if (first) f.registration.active = null;
+		const timer = setInterval(() => f.emit({type: 'PROGRESS', loaded: 1, total: 2}, worker), 10);
+		const began = Date.now();
+		setTimeout(() => { worker.state = 'activated'; if (first) Object.assign(f.registration, {active: f.active, installing: null}); worker.dispatchEvent(new Event('statechange')); }, 150);
+		const result = await f.api.prepareForPlay();
+		clearInterval(timer);
+		if (first) assert.equal(result.reloading, true, 'gave up although the download moved');
+		else { assert.equal(result.ready, true); assert.ok(Date.now() - began < 120, 'an update held the game up'); }
+	}
+	const still = browserFixture({uncontrolled: true});
+	await still.api.init({checkTimeout: 15, prepareTimeout: 60, safeToReload: true});
+	Object.assign(still.registration, {active: null, installing: Object.assign(new EventTarget(), {state: 'installing', postMessage: () => {}})});
+	assert.equal((await still.api.prepareForPlay()).ready, false);
+});
+
+test('the small first part of a first visit tells how far it is', async () => {
+	const f = workerFixture();
+	const page = f.client('page');
+	await f.worker.install();
+	const told = page.messages.filter((message) => message.type === 'PROGRESS');
+	assert.ok(told.length > 0);
+	assert.ok(told.every((message) => message.loaded < message.total));
+});
