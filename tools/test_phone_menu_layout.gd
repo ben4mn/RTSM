@@ -124,13 +124,15 @@ func _exercise(profile: Dictionary) -> void:
 	_expect(GameManager.selected_difficulty == 2, context + " difficulty applied")
 	# The scroll area around the settings has no height of its own.
 	var options: ScrollContainer = menu.get("_options_scroll")
-	var choices: Array = (menu.get("_difficulty_buttons") as Array) + [menu.get("_rules_option"), menu.get("_advanced_button")]
+	var choices: Array = (menu.get("_difficulty_buttons") as Array) + [menu.get("_rival_option"), menu.get("_advanced_button")]
 	for choice: Control in choices:
 		options.ensure_control_visible(choice)
 		await get_tree().process_frame
 		_touch(choice, safe, context + " " + choice.name)
 		_bounds(choice, options.get_global_rect(), context + " " + choice.name + " inside its frame")
 	options.scroll_vertical = 0
+	if profile.scale == 1.0:
+		_expect((menu.get("_options_body") as Control).size.y <= options.size.y + 0.5, "%s every choice fits without scrolling: %.0f of %.0f" % [context, (menu.get("_options_body") as Control).size.y, options.size.y])
 	_expect(not (menu.get("_advanced_options") as Control).visible, context + " optional details begin collapsed")
 	(menu.get("_advanced_button") as Button).pressed.emit()
 	await _settle(menu, logical, safe)
@@ -139,6 +141,14 @@ func _exercise(profile: Dictionary) -> void:
 	_expect(GameManager.selected_population_limit == SkirmishData.POPULATION_OPTIONS[0], context + " population applied")
 	var scroll: ScrollContainer = menu.find_child("MatchOptionsScroll", true, false)
 	_bounds(menu.get("_advanced_card"), safe, context + " dedicated options card")
+	var rules: OptionButton = menu.get("_rules_option")
+	scroll.ensure_control_visible(rules)
+	await get_tree().process_frame
+	_touch(rules, safe, context + " match rules")
+	rules.item_selected.emit(SkirmishData.MatchMode.QUICK_CONTROL)
+	_expect(GameManager.selected_match_mode == SkirmishData.MatchMode.QUICK_CONTROL and (menu.get("_advanced_button") as Button).text.contains("Control race"), context + " other rules are named on the options row")
+	rules.item_selected.emit(SkirmishData.MatchMode.STANDARD)
+	_expect(not (menu.get("_advanced_button") as Button).text.contains("Standard"), context + " the usual rules need no word")
 	_touch(menu.find_child("MatchOptionsDone", true, false), safe, context + " finish options")
 	_expect(scroll.size.y >= (96.0 if bool(profile.get("scroll_map", false)) else 120.0), context + " useful options scroll viewport")
 	_expect((menu.get("_population_buttons") as Array).size() == SkirmishData.POPULATION_OPTIONS.size(), context + " every population limit remains available")
