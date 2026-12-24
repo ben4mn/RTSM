@@ -279,10 +279,10 @@ func release(order: StringName) -> void:
 				_bars[bar_name].cards[id].consume_press()
 
 
-func apply_layout(safe: Rect2) -> void:
+func apply_layout(safe: Rect2, whole: Rect2 = Rect2()) -> void:
 	if geometry.get("safe", safe) != safe:
 		cancel_presses()
-	geometry = DeckGeometry.solve(safe)
+	geometry = DeckGeometry.solve(safe, whole)
 	for each: DeckPanel in _all():
 		each.layout(geometry)
 	(_panels[&"undo"] as DeckPanel).place(geometry["undo"])

@@ -50,7 +50,7 @@ func keep_closed(msec: int) -> void:
 ## The card under a point of the screen that takes touches now, or null.
 func card_at(point: Vector2) -> DeckCard:
 	for card: DeckCard in cards.values():
-		if card.is_visible_in_tree() and card.mouse_filter != MOUSE_FILTER_IGNORE and card.get_global_rect().grow(DeckGeometry.GAP * 0.5).has_point(point):
+		if card.is_visible_in_tree() and card.mouse_filter != MOUSE_FILTER_IGNORE and card.touch_rect().grow(DeckGeometry.GAP * 0.5).has_point(point):
 			return card
 	return null
 

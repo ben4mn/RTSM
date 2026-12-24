@@ -14,6 +14,8 @@ const REACH := 2.0
 const DROP_REACH := 6.0
 ## Touches go to the diamond, cut into bands this high.
 const BAND := 4.0
+## Half the height of what lies between its right corner and the edge of the screen.
+const CORNER := 14.0
 const NO_FINGER := -1
 ## A tap this near to a town, a shrine, the Sacred Site, an attack or a fight means it.
 const MARK_REACH := 14.0
@@ -69,6 +71,9 @@ func layout(geo: Dictionary) -> void:
 		var half: float = minf(size.x * 0.5 * (1.0 - absf(middle / size.y * 2.0 - 1.0)) + aside, size.x * 0.5 + REACH)
 		_bands.append(Rect2(size.x * 0.5 - half, y, half * 2.0, BAND))
 		y += BAND
+	# From its corner to the edge of the screen: the enemy's town lies there.
+	var corner := Vector2(size.x, size.y * 0.5)
+	_bands.append(Rect2(corner.x, corner.y - CORNER, (geo["screen"] as Rect2).end.x - (geo["minimap"] as Rect2).end.x, CORNER * 2.0))
 	queue_redraw()
 	_overlay.queue_redraw()
 

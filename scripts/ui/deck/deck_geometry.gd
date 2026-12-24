@@ -43,13 +43,14 @@ const LINE_GAP := 4.0
 ## pad_build, squad, squad_hurt, squad_archer,
 ## squad_cavalry, squad_infantry, squad_siege, offer (in the row of the
 ## notices), bar (where one row may go), line (while no bar is open), safe.
-## Also slot (float, the width of a card) and columns (int, cards in one row).
-static func solve(safe: Rect2) -> Dictionary:
+## Also slot (float, the width of a card) and columns (int, cards in one row),
+## and screen: all of it, the notch and the home bar too.
+static func solve(safe: Rect2, screen: Rect2 = Rect2()) -> Dictionary:
 	var left: float = safe.position.x + MARGIN
 	var right: float = safe.end.x - MARGIN
 	var top: float = safe.position.y + MARGIN
 	var bottom: float = safe.end.y - MARGIN
-	var geo: Dictionary = {"safe": safe}
+	var geo: Dictionary = {"safe": safe, "screen": screen if screen.has_area() else safe}
 
 	# The strip gives up width first on a narrow phone, never below 48 a cell.
 	geo["pause"] = Rect2(right - PAUSE_WIDTH, top, PAUSE_WIDTH, TOP_HEIGHT)
@@ -140,9 +141,22 @@ static func bar(geo: Dictionary, counts: Array[int], most: int = 0) -> Dictionar
 		for column: int in rows[row]:
 			slots.append(Rect2(Vector2(left + float(column) * (size.x + GAP), top + float(row) * (size.y + GAP)), size))
 	var cards := Rect2(left, top, width, region.end.y - top)
-	var area := Rect2(left - GAP, top - GAP, width + GAP * 2.0, (geo["safe"] as Rect2).end.y - top + GAP)
+	var area := Rect2(left - GAP, top - GAP, width + GAP * 2.0, (geo["screen"] as Rect2).end.y - top + GAP)
 	return {"area": area, "cards": cards, "slots": slots,
 		"line": Rect2(left, top - LINE_GAP - LINE_HEIGHT, width, LINE_HEIGHT)}
+
+
+## How far a button takes touches beyond its left, top, right and bottom: at the
+## edge of the screen all the way out. A thumb that lands there means the button.
+static func beyond(place: Rect2, geo: Dictionary) -> Vector4:
+	var safe: Rect2 = geo["safe"]
+	var screen: Rect2 = geo["screen"]
+	var near: float = MARGIN + 1.0
+	return Vector4(
+		place.position.x - screen.position.x if place.position.x - safe.position.x <= near else 0.0,
+		place.position.y - screen.position.y if place.position.y - safe.position.y <= near else 0.0,
+		screen.end.x - place.end.x if safe.end.x - place.end.x <= near else 0.0,
+		screen.end.y - place.end.y if safe.end.y - place.end.y <= near else 0.0)
 
 
 ## How many columns the twelve upgrades and the next age stand in.
