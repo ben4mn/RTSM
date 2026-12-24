@@ -38,7 +38,8 @@ static func best_unit(attacker: UnitBase, radius: float, skip_doomed: bool = fal
 			continue
 		var unit: UnitBase = candidate as UnitBase
 		if unit.player_owner != attacker.player_owner:
-			enemies.append(unit)
+			if not RunDown.is_spared(attacker, unit):
+				enemies.append(unit)
 		elif not unit.is_ranged and unit.current_state == UnitBase.State.ATTACKING and is_instance_valid(unit.attack_target) and unit.global_position.distance_to(unit.attack_target.global_position) <= unit.attack_range + 8.0:
 			ringed_by[unit.attack_target] = int(ringed_by.get(unit.attack_target, 0)) + 1
 	var charging: bool = UnitAbilities.is_charging(attacker)

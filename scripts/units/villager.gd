@@ -93,6 +93,9 @@ var _auto_recovering: bool = false
 var _recovery_waiting: bool = false
 var _recovery_work_state: int = State.IDLE
 var _recovery_refuge: BuildingBase = null
+## He runs to a shelter by himself; `_garrison_target` is where. Garrison lets
+## him out when nobody is near any more.
+var _hiding: bool = false
 var _recovery_check_timer: float = 0.0
 var _recovery_quiet_seconds: float = 0.0
 var _recovery_damage_remaining: float = 0.0
@@ -104,9 +107,17 @@ var _avoid_recovery_dropoff_danger: bool = false
 var _economic_threat_check_timer: float = 0.0
 var _observed_worker_threat_distances: Dictionary = {}
 
+## Of his speed, while he runs from an enemy. See RunDown.
+const FLEE_SPEED: float = 0.8
+## Who hears the bell knows where to go and drops everything.
+const BELL_SPEED: float = 1.2
+## The way to a building he can hide in counts for this much of its length.
+const SHELTER_WAY: float = 0.2
 const RECOVERY_CHECK_INTERVAL: float = 0.5
 const ECONOMIC_THREAT_CHECK_INTERVAL: float = 0.25
 const ECONOMIC_THREAT_MIN_DISTANCE: float = 80.0
+## Riders are heard from farther away than men on foot.
+const HOOVES_DISTANCE: float = 150.0
 const ECONOMIC_THREAT_RANGE_MARGIN: float = 48.0
 const ECONOMIC_THREAT_CLOSING_STEP: float = 4.0
 const ECONOMIC_THREAT_SCAN_REACH: float = 640.0
@@ -279,6 +290,12 @@ func is_retreating() -> bool:
 	return _auto_recovering and current_state != State.DEAD
 
 
+func get_movement_speed() -> float:
+	if not _auto_recovering:
+		return super.get_movement_speed()
+	return super.get_movement_speed() * (FLEE_SPEED if _garrison_target == null or _hiding else BELL_SPEED)
+
+
 func is_auto_recovering() -> bool:
 	return _auto_recovering and current_state != State.DEAD
 
@@ -317,7 +334,7 @@ func _check_visible_economic_threats() -> void:
 		var distance: float = global_position.distance_to(enemy.global_position)
 		var instance_id: int = enemy.get_instance_id()
 		observed[instance_id] = distance
-		if distance > maxf(ECONOMIC_THREAT_MIN_DISTANCE, enemy.attack_range + ECONOMIC_THREAT_RANGE_MARGIN):
+		if distance > maxf(HOOVES_DISTANCE if enemy.unit_type == UnitData.UnitType.CAVALRY else ECONOMIC_THREAT_MIN_DISTANCE, enemy.attack_range + ECONOMIC_THREAT_RANGE_MARGIN):
 			continue
 		var closing: bool = (
 			_observed_worker_threat_distances.has(instance_id)
@@ -1185,6 +1202,7 @@ func command_retreat(safe_position: Vector2) -> bool:
 		return false
 	if not _auto_recovering:
 		_begin_recovery()
+	_hiding = false
 	var route: PackedVector2Array = _get_navigation_route(safe_position, NAVIGATION_POINT_TOLERANCE)
 	if route.is_empty():
 		_flee_to_safety()
@@ -1258,7 +1276,9 @@ func _flee_from_threats(threats: Array[Node2D]) -> void:
 			continue
 		var endpoint: Vector2 = route[route.size() - 1]
 		var score: float = global_position.distance_to(endpoint)
-		if candidate.tower_attack_damage > 0 or candidate.building_type == BuildingData.BuildingType.TOWN_CENTER:
+		if Garrison.has_room(candidate):
+			score *= SHELTER_WAY
+		elif candidate.tower_attack_damage > 0 or candidate.building_type == BuildingData.BuildingType.TOWN_CENTER:
 			score *= 0.5
 		for threat: Node2D in threats:
 			var distance: float = endpoint.distance_to(threat.global_position)
@@ -1270,6 +1290,9 @@ func _flee_from_threats(threats: Array[Node2D]) -> void:
 	if not best_route.is_empty():
 		_recovery_refuge = best_refuge
 		_move_for_recovery(best_route)
+		if Garrison.has_room(best_refuge):
+			_garrison_target = best_refuge
+			_hiding = true
 		return
 	# With no surviving/reachable base, a visible threat still supplies a legal
 	# escape direction. A blocked escape holds the order and retries safely.
@@ -1507,6 +1530,7 @@ func _resume_after_recovery() -> void:
 
 func _clear_recovery() -> void:
 	_garrison_target = null
+	_hiding = false
 	_auto_recovering = false
 	_recovery_waiting = false
 	_recovery_work_state = State.IDLE
@@ -2055,4 +2079,5 @@ func command_garrison(building: BuildingBase) -> bool:
 	else:
 		_move_for_recovery(route)
 	_garrison_target = building
+	_hiding = false
 	return true

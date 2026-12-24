@@ -2,11 +2,12 @@ extends RefCounted
 ## What the rival does with a handful of men (Medium and Hard, full-size armies).
 ## The three it starts with walk to a shrine in the first seconds and stay until
 ## it is taken. After that a small party looks for villagers away from home, so
-## that the player has something to answer between two armies. Raiders turn back
-## when they meet a real defence, and those on foot who are caught are lost.
-## With the plan Raiders it goes for what pays: Houses, Farms and Camps in the
-## open. It rides on as soon as one burns.
-## The members are `ai._raid_units`.
+## that the player has something to answer between two armies. There it hunts
+## whoever has no soldiers beside him, never under arrows, sets a House, a Farm
+## or a Camp on fire and rides on as soon as it burns. It leaves when more come
+## than it can beat. The members are `ai._raid_units`.
+## On Easy nobody raids. The men of its waves leave villagers alone (RunDown)
+## and go on to the next building when one burns.
 
 ## First party and rhythm in game seconds. A rival's plan has its own numbers.
 const FROM: Dictionary = {AIController.Difficulty.MEDIUM: 60.0, AIController.Difficulty.HARD: 50.0}
@@ -19,11 +20,13 @@ const MARCH_UNTIL: float = 6.0
 const SHRINE_RADIUS: float = 60.0
 const SHRINE_CAPTURED: int = 2  # SacredSite.SiteState
 const CONTACT_RADIUS: float = 320.0
-const TOO_STRONG: float = 1.5
+const TOO_STRONG: float = 1.0
 const FIT: float = 0.8
 ## A worker this near to a Town Center or tower stands under its arrows.
 const ARROW_RADIUS: float = 170.0
-const UNDER_ARROWS: float = 2000.0
+## Villagers and buildings this near to the squad are its next work.
+const HUNT_RADIUS: float = 300.0
+const HUNTERS_EACH: int = 2
 
 var goal: Vector2 = Vector2(-1, -1)
 var shrine: Node2D = null
@@ -40,6 +43,9 @@ func enabled() -> bool:
 
 ## Once per decision, before the army is counted.
 func tick() -> void:
+	RunDown.set_gentle(ai.player_id, ai.difficulty == AIController.Difficulty.EASY)
+	if ai.difficulty == AIController.Difficulty.EASY and ai._attack_in_progress:
+		_ride_on(ai._attack_wave_units.filter(func(unit: Variant) -> bool: return ai._is_live_tree_node(unit)))
 	if not enabled():
 		return
 	ai._raid_units = ai._raid_units.filter(func(unit: Variant) -> bool:
@@ -99,23 +105,90 @@ func _follow_raid() -> void:
 	if _is_beaten(TOO_STRONG) or ai._game_time - ai._last_raid_time > LONGEST_SECONDS:
 		_go_home()
 		return
-	var free: Array = ai._raid_units.filter(func(unit: UnitBase) -> bool:
-		return unit.current_state == UnitBase.State.IDLE or is_instance_valid(unit.attack_building_target) and BuildingFire.is_burning(unit.attack_building_target))
-	if free.size() < ai._raid_units.size():
-		ai._issue_attack_orders(free.filter(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), goal)
+	var prey: Array = _prey()
+	var busy: bool = _ride_on(ai._raid_units)
+	for unit: UnitBase in ai._raid_units:
+		if _is_after_somebody(unit, prey):
+			busy = true
+			continue
+		var next: UnitBase = _nearest(unit, prey.filter(func(villager: UnitBase) -> bool:
+			return ai._raid_units.filter(func(other: UnitBase) -> bool: return other.attack_target == villager).size() < HUNTERS_EACH))
+		if next == null:
+			next = _nearest(unit, prey)
+		if next != null:
+			unit.command_attack(next)
+			busy = true
+		elif is_instance_valid(unit.attack_building_target) or unit.current_state == UnitBase.State.MOVING and unit.attack_move:
+			busy = true
+		else:
+			var building: BuildingBase = _nearest(unit, _tinder(unit.global_position))
+			if building != null:
+				unit.command_attack_building(building)
+				busy = true
+	if busy:
 		return
-	var target: Dictionary = choose()  # The first villagers are dead or gone, the first building burns.
+	var target: Dictionary = choose()  # The villagers are dead or gone, the buildings burn.
 	if target.is_empty():
 		_go_home()
 	else:
-		ride(free, target)
+		ride(ai._raid_units, target)
+
+
+## He is at grips with a soldier, or hunts a villager who can still be hunted.
+func _is_after_somebody(unit: UnitBase, prey: Array) -> bool:
+	return is_instance_valid(unit.attack_target) and (not unit.attack_target is Villager or unit.attack_target in prey)
+
+
+## The villagers one sees near the squad who are not under arrows.
+func _prey() -> Array:
+	var center: Vector2 = ai._average_node_position(ai._raid_units)
+	var arrows: Array[Vector2] = _arrows()
+	return ai._get_visible_enemies().filter(func(enemy: UnitBase) -> bool:
+		return enemy is Villager and enemy.global_position.distance_to(center) <= HUNT_RADIUS and not _is_under(enemy.global_position, arrows))
+
+
+## Who strikes a building that burns already takes the next one, if there is one
+## near. True when somebody has one that does not burn yet.
+func _ride_on(units: Array) -> bool:
+	var busy: bool = false
+	for unit: UnitBase in units:
+		var building: BuildingBase = unit.attack_building_target if is_instance_valid(unit.attack_building_target) else null
+		if building == null or building.building_type not in RaidLoot.PAYING_BUILDINGS:
+			continue
+		if not BuildingFire.is_burning(building):
+			busy = true
+			continue
+		var next: BuildingBase = _nearest(unit, _tinder(unit.global_position))
+		if next != null:
+			unit.command_attack_building(next)
+			busy = true
+		elif unit in ai._raid_units:
+			unit.command_stop()
+	return busy
+
+
+## What pays, does not burn yet and is in sight near this place.
+func _tinder(place: Vector2) -> Array:
+	var arrows: Array[Vector2] = _arrows()
+	return ai._get_visible_enemy_buildings().filter(func(building: BuildingBase) -> bool:
+		return building.building_type in RaidLoot.PAYING_BUILDINGS and building.state == BuildingBase.State.ACTIVE and not BuildingFire.is_burning(building) \
+			and building.global_position.distance_to(place) <= HUNT_RADIUS and not _is_under(building.global_position, arrows))
+
+
+static func _nearest(unit: UnitBase, places: Array) -> Node2D:
+	var best: Node2D = null
+	for node: Node2D in places:
+		if best == null or unit.global_position.distance_squared_to(node.global_position) < unit.global_position.distance_squared_to(best.global_position):
+			best = node
+	return best
 
 
 ## Where the next raid goes: {"position", "node" (a building in sight, or
 ## null)}, or {} when there is nothing worth the ride.
 func choose() -> Dictionary:
-	if ai.PLAN_HABITS.is_raider(ai):
-		return ai._raid_answer.find_open_target(true)
+	var open: Dictionary = ai._raid_answer.find_open_target(true)
+	if not open.is_empty() or ai.PLAN_HABITS.is_raider(ai):
+		return open
 	var place: Vector2 = find_target()
 	return {} if place == Vector2(-1, -1) else {"position": place, "node": null}
 
@@ -143,33 +216,31 @@ func _go_home() -> void:
 	ai._last_strategy_decision = "raid_retreat"
 
 
-## The villager it sees or remembers who is easiest to reach away from arrows.
-## Without one, the woods beside the player's town: both towns have the same.
-func find_target() -> Vector2:
+## The Town Centers and towers it knows of.
+func _arrows() -> Array[Vector2]:
 	var arrows: Array[Vector2] = [ai._tile_to_world(ai._get_symmetric_enemy_spawn_tile() + Vector2i(1, 1))]
 	arrows.append_array(ai._enemy_town_centers.values())
 	for building: BuildingBase in ai._get_visible_enemy_buildings():
 		if building.tower_attack_damage > 0 and building.state == BuildingBase.State.ACTIVE:
 			arrows.append(building.global_position)
-	var best: Vector2 = Vector2(-1, -1)
-	var best_cost: float = INF
-	for entry: Dictionary in ai._raid_answer.seen_open.values():
-		if bool(entry.building):
-			continue
-		var place: Vector2 = entry.position
-		var cost: float = place.distance_to(ai._base_position)
-		if arrows.any(func(from: Vector2) -> bool: return from.distance_to(place) < ARROW_RADIUS):
-			cost += UNDER_ARROWS
-		if cost < best_cost:
-			best_cost = cost
-			best = place
-	if best_cost < UNDER_ARROWS:
-		return best
+	return arrows
+
+
+static func _is_under(place: Vector2, arrows: Array[Vector2]) -> bool:
+	return arrows.any(func(from: Vector2) -> bool: return from.distance_to(place) < ARROW_RADIUS)
+
+
+## With nothing seen: the woods beside the player's town, both towns have the
+## same. Without those, the villager it remembers best.
+func find_target() -> Vector2:
 	var trees: Node2D = ai.game_map.get_nearest_resource_node("wood", ai._base_position, ai.player_id)
-	if trees == null:
-		return best
-	var tile: Vector2i = ai._world_to_tile(trees.global_position)
-	return ai._tile_to_world(Vector2i(tile.y, tile.x))
+	if trees != null:
+		var tile: Vector2i = ai._world_to_tile(trees.global_position)
+		return ai._tile_to_world(Vector2i(tile.y, tile.x))
+	for entry: Dictionary in ai._raid_answer.seen_open.values():
+		if not bool(entry.building):
+			return entry.position
+	return Vector2(-1, -1)
 
 
 func capture() -> Dictionary:

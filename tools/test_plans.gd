@@ -163,7 +163,7 @@ func _test_rival_choice() -> void:
 	GameManager.cancel_age_up(1)
 
 
-## With Raiders a House in the open is worth a ride, without them it is not.
+## A House in the open is worth a ride, but not worth a counter-strike.
 func _test_raid_targets() -> void:
 	for unit: Variant in main._player_units[0].duplicate():
 		kill(unit)
@@ -176,7 +176,8 @@ func _test_raid_targets() -> void:
 	await step(0.5)
 	ai._raid_answer.seen_open.clear()
 	ai._raid_answer._remember_open_targets()
-	expect(not ai._raid_answer.seen_open.has(house.get_instance_id()), "a House without Raiders")
+	expect(ai._raid_answer.find_open_target().get("node") != house, "the counter-strike goes for a House")
+	expect(ai._raiders.choose().get("node") == house, "without Raiders they ride to %s" % ai._raiders.choose())
 	GameManager.advance_age(1, "raiders")
 	ai._raid_answer._remember_open_targets()
 	var goal: Dictionary = ai._raiders.choose()
