@@ -193,7 +193,6 @@ func _exercise(profile: Dictionary) -> void:
 	await _settle(menu, logical, safe)
 	_expect((menu.get("start_button") as Button).disabled, context + " guest cannot start")
 	_footer_bounds(menu, safe, context + " guest")
-	_expect((menu.get("_room_map") as Label).text.contains("River Crossings"), context + " guest sees host map")
 	_expect((menu.get("_map_choice_button") as Button).disabled, context + " guest disclosure is disabled")
 	(menu.get("_map_choice_button") as Button).pressed.emit()
 	_expect(not bool(menu.get("_map_picker_expanded")), context + " guest cannot expand host map choices")

@@ -134,7 +134,6 @@ var _room_details: VBoxContainer
 var _room_facts: BoxContainer
 var _room_code: Label
 var _room_players: Label
-var _room_map: Label
 var _network_status: Label
 var _footer: HBoxContainer
 var _selection_summary: Label
@@ -445,9 +444,9 @@ func _build_setup() -> void:
 		var stack := VBoxContainer.new()
 		stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		stack.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		stack.offset_left = 8
+		stack.offset_left = 3
 		stack.offset_top = 5
-		stack.offset_right = -8
+		stack.offset_right = -3
 		stack.offset_bottom = -7
 		stack.add_theme_constant_override("separation", 2)
 		button.add_child(stack)
@@ -837,8 +836,6 @@ func _build_multiplayer_options() -> void:
 	_room_civilizations = _label("", 14, true)
 	_room_civilizations.name = "RoomCivilizations"
 	_room_facts.add_child(_room_civilizations)
-	_room_map = _label("", 15, true)
-	_room_facts.add_child(_room_map)
 	for fact: Label in [_room_code, _room_players, _room_civilizations]:
 		fact.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		fact.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -1175,7 +1172,6 @@ func _on_room_changed() -> void:
 		_show_screen("setup")
 		_room_code.text = str(_session.get("room_code"))
 		_room_players.text = "You are the host\n%d / 2 players joined" % int(_session.get("room_players")) if bool(_session.get("room_host")) else "You joined the room\n2 / 2 players joined"
-		_room_map.text = "Battlefield\n" + MapData.get_archetype_name(int(_session.get("match_map_archetype")))
 	_refresh_selection()
 
 
@@ -1402,7 +1398,6 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2, shell_top_cle
 	for choices: BoxContainer in [_solo_choices, _ways_in, _room_facts]:
 		choices.vertical = not open
 		choices.add_theme_constant_override("separation", 12 if open else (6 if compact else 8))
-	_room_map.visible = not open
 	_footer.custom_minimum_size.y = 48 if open else 0
 	_options_body.add_theme_constant_override("separation", 6 if compact else 12)
 	_solo_options.add_theme_constant_override("separation", 4 if compact else 8)
@@ -1426,11 +1421,13 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2, shell_top_cle
 	settings_button.tooltip_text = "Settings"
 	settings_button.accessibility_name = "Settings"
 	_tabs.add_theme_constant_override("separation", 6 if compact else 8)
+	# On a phone wide enough for a name in one line both rows fit without scrolling.
+	var low_tiles: bool = compact and not short_body and available.size.x >= 690.0
 	for i: int in _map_buttons.size():
-		_map_buttons[i].custom_minimum_size.y = 88 if open else (106 if compact else 156)
+		_map_buttons[i].custom_minimum_size.y = 88 if open else (83 if low_tiles else (106 if compact else 156))
 		_map_previews[i].visible = true
 		_map_previews[i].custom_minimum_size.y = 56 if open else (50 if compact else 86)
-		_map_names[i].text = MapData.get_archetype_name(i) if open else MapData.get_archetype_name(i).replace(" ", "\n")
+		_map_names[i].text = MapData.get_archetype_name(i) if open or low_tiles else MapData.get_archetype_name(i).replace(" ", "\n")
 		_map_names[i].add_theme_font_size_override("font_size", 14 if compact or open else 18)
 		# The selected border carries state; traits already appear on the closed
 		# choice. Avoid a third text row spilling below the illustrated card.
