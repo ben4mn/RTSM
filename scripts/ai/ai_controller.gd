@@ -275,7 +275,7 @@ const SACRED_SITE_START_TIMES: Dictionary = {
 ## Seconds relative to the Standard Sacred clock opening: armies turn to the
 ## site shortly before it can count.
 const SCALE_SACRED_START_TIMES: Dictionary = {
-	Difficulty.EASY: 180.0,
+	Difficulty.EASY: 300.0,
 	Difficulty.MEDIUM: -45.0,
 	Difficulty.HARD: -75.0,
 }
