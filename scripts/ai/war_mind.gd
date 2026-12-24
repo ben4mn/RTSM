@@ -34,7 +34,7 @@ const BREAK_SHARE: float = 1.6
 const AT_GRIPS: float = 200.0
 const HOME_SHARE: float = 1.05
 ## Under his own arrows he fights against far more: there is nowhere else to go.
-const ARROWS_SHARE: float = 1.7
+const ARROWS_SHARE: float = 1.4
 const IN_IT_SHARE: float = 1.35
 ## A Town Center and a Tower count as so many Warriors.
 const TOWN_WARRIORS: float = 4.0
