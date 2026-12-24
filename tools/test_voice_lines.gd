@@ -539,3 +539,7 @@ func _test_ending() -> void:
 	_now += 3.0
 	_voices.tick()
 	expect(_said() == "narrator_defeat_1", "a defeat: '%s'" % _said())
+	# The victory cue must not sound any more when the test leaves.
+	for player: Node in get_tree().root.find_children("*", "AudioStreamPlayer", true, false):
+		(player as AudioStreamPlayer).stop()
+	await wait(0.3)
