@@ -67,6 +67,7 @@ func _test_scout() -> void:
 	map.selection_mgr.select_single(scout)
 	tap_at(open_ground())
 	expect(line() != "Scouts do not fight.", "a Scout on his way is told about fights")
+	map.selection_mgr.select_single(scout)
 	tap_at(screen_of(enemy.global_position + Vector2(0, -10)))
 	expect(line() == "Scouts do not fight.", "a Scout sent at an enemy: '%s'" % line())
 	remove([enemy])

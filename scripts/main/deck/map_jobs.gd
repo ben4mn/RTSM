@@ -61,7 +61,7 @@ func tick() -> void:
 ## SelectionManager._find_under says. False: the tap means what it always meant.
 func tap(found: Dictionary, world: Vector2) -> bool:
 	var selection: SelectionManager = main.game_map.selection_mgr
-	if GameManager.current_state != GameManager.GameState.PLAYING or selection.has_method("let_go_recently") and selection.call("let_go_recently"):
+	if GameManager.current_state != GameManager.GameState.PLAYING or selection.let_go_recently():
 		return false
 	var done: bool = _do(found, world, selection)
 	if done:

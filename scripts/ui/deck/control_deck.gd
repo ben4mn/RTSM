@@ -8,7 +8,7 @@ extends Control
 signal bar_changed(name: StringName)
 
 const OPEN_GUARD_MSEC := 200
-## How long X is deaf once it has turned into "Unpick".
+## How long X is deaf after a bar that went by itself: it lets go of people then.
 const BACK_GUARD_MSEC := 400
 const UNDO_GUARD_MSEC := 400
 ## In a fight Undo shows its words this long, then only its arrow.
@@ -227,6 +227,7 @@ func back() -> bool:
 	var open: bool = bar_name != &""
 	if open:
 		close_by_hand()
+		card(&"pad:back").ignore_presses(0)
 	return open
 
 

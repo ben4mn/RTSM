@@ -34,6 +34,13 @@ const JUMP_MSEC := 350
 const CALL_MSEC := 10000
 ## The view has not left the men it was led to, in tiles.
 const STILL_THERE_TILES := 6.0
+## So long after the last thing you did with them they are let go. In five
+## matches of testers 9 of 578 touches on the map came after a longer rest.
+const QUIET_SECONDS := 10.0
+## An enemy soldier this near to one of them, in tiles, and they stay in your hand.
+const ENEMY_TILES := 10.0
+## So often in a match a tap says that nobody is picked any more.
+const NOBODY_TOLD := 3
 
 static var _orders_given: int = 0
 static var _runs_told: int = 0
@@ -71,6 +78,13 @@ var _called_to := Vector2.INF
 var _call_ends: int = 0
 ## Unit instance id -> the place he falls back to, until his next order.
 var _falling_back: Dictionary[int, Vector2] = {}
+var _fight_view := FightView.new()
+## Real seconds since you did something with the picked people.
+var _quiet: float = 0.0
+var _view_moves: int = 0
+## They were let go without you, and no tap has told you yet.
+var _went_alone: bool = false
+var _nobody_told: int = 0
 
 
 func ready() -> void:
@@ -82,13 +96,15 @@ func ready() -> void:
 	main.game_map.add_child(marks)
 	marks.setup(deck)
 	var selection: SelectionManager = main.game_map.selection_mgr
-	var fight_view := FightView.new()
-	fight_view.setup(main, deck, _look(), picker)
-	main.game_map.add_child(fight_view)
+	_fight_view.setup(main, deck, _look(), picker)
+	main.game_map.add_child(_fight_view)
 	selection.leads_away = _leads_away
 	selection.before_tap = _finish_army_press
 	selection.fall_back = func() -> void: _fall_back(_picked().filter(picker.is_fighter))
 	selection.kind_around = _kind_around
+	selection.in_peace = is_peace
+	selection.sent_off.connect(func(order: TapRules.Order) -> void: deck.say(_count("run" if order == TapRules.Order.RUN else "march") + " there."))
+	selection.found_nothing.connect(_say_nobody)
 	main.rally_mode.is_falling_back = is_falling_back
 	selection.told.connect(_tell)
 	selection.order_given.connect(_on_order_given)
@@ -96,6 +112,7 @@ func ready() -> void:
 
 
 func handle(id: StringName, args: Dictionary) -> void:
+	_quiet = 0.0
 	var kind: StringName = args["kind"]
 	if kind in [&"drag_start", &"drag_move", &"drop", &"drag_cancel"]:
 		_drag(id, args)
@@ -152,6 +169,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 
 
 func tick() -> void:
+	_let_go_when_done()
 	_take_in_new()
 	# Only a gallop ends the rest of a living Rider.
 	if _charges_told < HELP_CHARGES and _rested.any(func(rider: Variant) -> bool: return UnitAbilities.has_charge([rider]) and not UnitAbilities.can_charge([rider])):
@@ -170,12 +188,17 @@ func on_selection(selected: Array[Node2D]) -> void:
 	var selection: SelectionManager = main.game_map.selection_mgr
 	if selection.is_scout_in_hand():
 		_held_before_scout = _held_as if _held_as != &"" else _held_before_scout
+	if not selection.is_selection_cleanup():
+		_quiet = 0.0
+		_went_alone = false
 	if not _picking and not selection.is_selection_cleanup():
 		_held_as = _held_before_scout if selection.gives_back else &""
 	if not selection.is_scout_in_hand():
 		_held_before_scout = &""
 	if selection.gives_back:
 		_known = selected.duplicate()
+		if selected.is_empty() and deck.line_shown() == FieldOrders.NO_FIGHT:
+			return
 		deck.say("The Scout is on his way." if selected.is_empty() else "The Scout is on his way. %d picked again." % selected.size())
 		return
 	var nobody_new: bool = selected.all(func(unit: Node2D) -> bool: return unit in _known)
@@ -201,6 +224,68 @@ func on_selection(selected: Array[Node2D]) -> void:
 	elif not selected.is_empty() and selected[0] is UnitBase and selected[0].player_owner == 0:
 		var scout: bool = selected[0].unit_type == UnitData.UnitType.SCOUT
 		deck.say("Scout picked. Tap a place or the small map. Pull up to add stops." if scout else "%s picked. Tap a place." % selected[0].get_unit_type())
+
+
+# --- Letting go ---
+
+## Nobody has to put his people down: some time after the last order, pick or
+## look round they are let go without a word. A fight, an enemy near them and a
+## lesson that asks for them keep them; tapping cards does not.
+func _let_go_when_done() -> void:
+	var selection: SelectionManager = main.game_map.selection_mgr
+	var moves: int = main.game_map.get_camera_interaction_revision()
+	_quiet += DeckOrders.REFRESH_SECONDS
+	if moves != _view_moves or _fight_view.is_map_touched() or (orders.handlers[&"start"] as GuidedStart).wants_soldiers():
+		_quiet = 0.0
+	_view_moves = moves
+	if selection.picked_kind() not in [TapRules.Picked.SOLDIERS, TapRules.Picked.WALKERS, TapRules.Picked.VILLAGERS]:
+		return
+	if not _is_calm():
+		# After a fight he has the whole time again.
+		_quiet = 0.0
+	elif _quiet >= QUIET_SECONDS and not _fight_view.is_touched():
+		var soldiers: bool = not _fighters().is_empty()
+		for unit: Node2D in _picked():
+			if unit is UnitBase:
+				unit.fade_ring()
+		selection.deselect_all()
+		_went_alone = soldiers
+
+
+## None of the picked fights and no enemy soldier is near them.
+func _is_calm() -> bool:
+	return _is_quiet_among(_enemy_soldiers())
+
+
+## Calm, and no enemy soldier on the screen either.
+func is_peace() -> bool:
+	var enemies: Array[UnitBase] = _enemy_soldiers()
+	return not enemies.any(func(enemy: UnitBase) -> bool: return orders.is_in_view(enemy.get_visual_position())) and _is_quiet_among(enemies)
+
+
+func _is_quiet_among(enemies: Array[UnitBase]) -> bool:
+	var people: Array = _picked().filter(func(node: Node2D) -> bool: return node is UnitBase)
+	return not people.any(func(man: UnitBase) -> bool:
+		return man.current_state == UnitBase.State.ATTACKING or man.get_seconds_since_hit() <= PullBack.HIT_SECONDS \
+			or enemies.any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(man.global_position, enemy.global_position) <= ENEMY_TILES))
+
+
+func _enemy_soldiers() -> Array[UnitBase]:
+	return (orders.handlers[&"field"] as FieldOrders).armed_enemies().filter(func(enemy: UnitBase) -> bool: return enemy.unit_type != UnitData.UnitType.SCOUT)
+
+
+## The first tap on known ground after they were let go without him. He wants
+## them there: with none of them in view, Army picks them and the view stays.
+func _say_nobody(place: Vector2) -> void:
+	var map: Node2D = main.game_map
+	if not _went_alone or not map.fog_of_war.is_explored(map.world_to_tile(place)):
+		return
+	_went_alone = false
+	if picker.census()["here"].is_empty():
+		expect_call()
+	if _nobody_told < NOBODY_TOLD:
+		_nobody_told += 1
+		deck.say("Nobody picked. Tap Army.")
 
 
 # --- Picking ---
@@ -301,8 +386,8 @@ func _see_picked() -> void:
 
 # --- Calling them to a raid ---
 
-## Nobody is at the raid you look at: the next tap on Army calls those who are
-## free, and the view stays with the raid.
+## Nobody is at the raid or the place you look at: the next tap on Army calls
+## those who are free, and the view stays there.
 func expect_call() -> void:
 	_called_to = _look().focus()
 	_call_ends = Time.get_ticks_msec() + CALL_MSEC
@@ -321,7 +406,7 @@ func _call() -> void:
 		return
 	_select(men)
 	_held_as = EVERYONE
-	deck.say("%d picked. Tap an enemy to call %s." % [men.size(), "him" if men.size() == 1 else "them"])
+	deck.say("%d picked.%s" % [men.size(), ArmyPicker.HELP_TAP])
 
 
 func _look() -> LookRules:

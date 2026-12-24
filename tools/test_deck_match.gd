@@ -154,9 +154,12 @@ func _test_bars_and_back() -> void:
 	expect(deck.bar_name == &"upgrades" and map.selection_mgr.selected.size() == 3, "a tap on the map closes and drops nothing")
 	expect(card(&"pad:back").caption == "Close", "X must say Close over an open bar, says %s" % card(&"pad:back").caption)
 	tap(&"pad:back")
+	expect(deck.bar_name == &"" and map.selection_mgr.selected.size() == 3, "the first tap on X closes the bar and nothing more")
 	tap(&"pad:back")
-	expect(deck.bar_name == &"" and map.selection_mgr.selected.size() == 3, "X closes the bar first, and its double tap drops nobody")
-	expect(card(&"pad:back").caption == "Unpick", "and then says Unpick")
+	expect(deck.bar_name == &"" and map.selection_mgr.selected.is_empty(), "the second tap on X does not let go of the soldiers")
+	await wait(0.2)
+	tap(&"army:all")
+	expect(card(&"pad:back").caption == "3 picked", "X says whom it lets go of: %s" % card(&"pad:back").caption)
 	main.call("_handle_escape")
 	expect(map.selection_mgr.selected.is_empty() and GameManager.current_state == GameManager.GameState.PLAYING, "Back then lets go of the soldiers")
 	expect(not card(&"pad:back").visible, "X has nothing left to do")
@@ -169,7 +172,7 @@ func _test_bars_and_back() -> void:
 	deck.close_bar()
 
 
-## X says Close or Unpick; a tap meant for the one never does the other.
+## X closes a bar or lets go of people. A tap for a bar that went by itself does neither.
 func _test_back_guard() -> void:
 	var picked: Callable = func() -> int: return map.selection_mgr.selected.size()
 	tap(&"army:all")
@@ -188,9 +191,8 @@ func _test_back_guard() -> void:
 	tap(&"pad:build")
 	tap(&"pad:back")
 	expect(deck.bar_name == &"" and picked.call() == 3, "X must close the next bar at once")
-	await wait(0.45)
 	tap(&"pad:back")
-	expect(picked.call() == 0, "X must unpick once it has said so for a while")
+	expect(picked.call() == 0, "X must let go of them")
 
 
 func _test_two_fingers() -> void:

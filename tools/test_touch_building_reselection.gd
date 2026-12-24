@@ -60,7 +60,7 @@ func _run() -> void:
 	var nearby_ground := Vector2(maxf(building.global_position.x + 36.0, art_world.end.x + 8.0), building.global_position.y)
 	_expect(not selection_manager.call("_is_touch_on_building_facade", building, nearby_ground), "ground fixture is outside transformed facade")
 	selection_manager.call("_handle_tap", selection_manager.call("_world_to_screen", nearby_ground), true)
-	_expect(selection_manager.selected.size() == 1 and selection_manager.selected[0] == worker, "nearby ground tap retains the unit selection")
+	_expect(selection_manager.selected.is_empty(), "a villager sent beside the building is let go of")
 	_expect_eq(_move_count, 1, "nearby ground tap emits exactly one move")
 	_expect_eq(String(selection_manager.touch_input_diagnostics.get("action", "")), "walk", "nearby tap remains a move command")
 

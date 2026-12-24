@@ -64,6 +64,8 @@ var is_selected: bool = false:
 			if _ground_shadow != null:
 				_ground_shadow.queue_redraw()
 			queue_redraw()
+## What is left of the ring of somebody who was let go of, 1 to 0.
+var _ring_fades: float = 0.0
 var attack_cooldown: float = 0.0
 var path: PackedVector2Array = PackedVector2Array()
 var path_index: int = 0
@@ -281,6 +283,7 @@ static var _sprite_opaque_rect_cache: Dictionary = {}
 ## Shadow, selection ring and owner marker share a layer above the terrain
 ## and under the y-sorted world. Health bars sit above echoes (5), below fog (10).
 const GROUND_MARK_Z: int = -1
+const RING_FADE_SECONDS := 0.5
 const HEALTH_BAR_Z: int = 6
 const HEALTH_BAR_HEIGHT: float = 3.0
 ## At or below this share the health bar is gold, and Save hurt sends him home.
@@ -830,8 +833,15 @@ func _draw_star() -> void:
 
 func _draw_ground_shadow() -> void:
 	UnitGroundMarks.draw_cell(_ground_shadow, UnitGroundMarks.SHADOW_RECT)
-	if is_selected:
-		UnitGroundMarks.draw_cell(_ground_shadow, UnitGroundMarks.RING_RECT)
+	if is_selected or _ring_fades > 0.0:
+		UnitGroundMarks.draw_cell(_ground_shadow, UnitGroundMarks.RING_RECT, 1.0 if is_selected else _ring_fades)
+
+
+## He is let go of without a finger: his ring goes slowly.
+func fade_ring() -> void:
+	create_tween().tween_method(func(left: float) -> void:
+		_ring_fades = left
+		_ground_shadow.queue_redraw(), 1.0, 0.0, RING_FADE_SECONDS)
 
 
 func _setup_ground_marks() -> void:

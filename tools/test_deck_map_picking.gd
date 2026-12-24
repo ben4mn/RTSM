@@ -149,7 +149,7 @@ func _test_pan_between_orders() -> void:
 	touch(0, spot + Vector2(-60, 0), false)
 	expect(map.camera.position != from and _same() and _men[0].move_target == goal and _marches == 1, "a pan changed the pick or the order")
 	await frames(2)
-	spot = open_ground()
+	spot = open_ground() + Vector2(0, 40)
 	tap_at(spot)
 	expect(_marches == 2 and _men[0].move_target != goal, "a tap right after a pan gave no new order")
 

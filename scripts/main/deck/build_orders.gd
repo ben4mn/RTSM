@@ -516,6 +516,9 @@ func _build(type: int, tile: Vector2i, crew: Array = [], news: String = "", crew
 			return false
 	var middle: Vector2 = sites.center_of(type, tile)
 	_note_started(type, site)
+	if _picked_villagers().any(func(worker: Villager) -> bool: return worker in builders):
+		# He has his order. While this bar is open he is still the first to be asked.
+		main.game_map.selection_mgr.deselect_all()
 	if not news.is_empty():
 		deck.say(news)
 	elif not crew_only:

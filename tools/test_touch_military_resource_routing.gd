@@ -93,12 +93,12 @@ func _run() -> void:
 	selection_manager.call("_handle_tap", nearby_ground, true)
 	_expect_eq(_gather_count, 1, "unarmed edge tap gathers the resource")
 	_expect_eq(_move_count, 1, "ground beside the resource is no resource")
-	_expect(selection_manager.selected == [villager], "a walk keeps the worker picked")
+	_expect(selection_manager.selected.is_empty(), "a worker sent for a walk is let go of")
 	selection_manager.call("_handle_tap", nearby_ground, true)
-	_expect(selection_manager.selected == [villager] and _move_count == 2, "repeated ground tap remains a destination order")
+	_expect(selection_manager.selected.is_empty() and _move_count == 1, "a second tap there does nothing")
 	selection_manager.select_single(villager)
 	selection_manager.call("_handle_tap", nearby_ground, true)
-	_expect(selection_manager.selected == [villager] and _move_count == 3, "HUD/programmatic selection preserves subsequent ground orders")
+	_expect(_move_count == 2, "HUD/programmatic selection preserves subsequent ground orders")
 
 	# A worker standing over a resource must not steal another worker's order.
 	var overlap: Villager = villager_scene.instantiate() as Villager

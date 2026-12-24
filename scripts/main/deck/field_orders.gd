@@ -29,6 +29,7 @@ const HINT_SECONDS := 60.0
 const BUZZ_MSEC := 80
 const GOAL_SECONDS := 8.0
 const TAKEN_SECONDS := 6.0
+const NO_FIGHT := "Scouts do not fight."
 const PLAN_ICONS: Dictionary[String, String] = {"raiders": "attack", "settlers": "build", "besiegers": "attack", "guardians": "sacred"}
 
 var notices := NoticeRules.new()
@@ -258,7 +259,7 @@ func _on_order_given(order: TapRules.Order, _target: Node2D) -> void:
 	var picker: Node2D = main.game_map.selection_mgr
 	if order == TapRules.Order.WALK and picker._enemy_near(main.game_map.tile_to_world(_sent_to)) != null \
 			and picker.selected.any(func(unit: Node2D) -> bool: return unit is UnitBase and unit.unit_type == UnitData.UnitType.SCOUT):
-		deck.say("Scouts do not fight.")
+		deck.say(NO_FIGHT)
 
 
 ## Your new age does not wait for the end of a fight: after it, it is old news.

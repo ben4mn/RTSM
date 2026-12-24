@@ -78,6 +78,15 @@ func _input(event: InputEvent) -> void:
 		_fingers.erase(touch.index)
 
 
+## A finger is down, on the map or on a button.
+func is_touched() -> bool:
+	return not _fingers.is_empty()
+
+
+func is_map_touched() -> bool:
+	return _fingers.values().has(true)
+
+
 func _process(delta: float) -> void:
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return
@@ -181,7 +190,7 @@ func _on_bar_changed(bar: StringName) -> void:
 		_lift_to = Vector2.INF
 	if _map.camera.position != _camera:
 		_forget_lift()
-	if _fingers.values().has(true) or _map.selection_mgr.deck_tap.is_valid():
+	if is_map_touched() or _map.selection_mgr.deck_tap.is_valid():
 		return
 	var zoom: float = _map.camera.zoom.x
 	if bar != &"":

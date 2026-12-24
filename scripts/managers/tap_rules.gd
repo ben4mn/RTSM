@@ -2,7 +2,8 @@ class_name TapRules
 extends RefCounted
 ## What one tap or pull on the map means: who is picked, what lies under the
 ## finger, and the order that follows. Pure, so the whole table is one small test.
-## A repeated tap always gives the same order.
+## The same tap always gives the same order; a second quick one on the same ground
+## lets them go (SelectionManager._sends_off).
 
 ## WALKERS are Scouts and Traders: they never fight. A TOWN is a building
 ## that trains villagers. HERD is a sheep of your own.

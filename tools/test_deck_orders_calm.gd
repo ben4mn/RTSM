@@ -201,12 +201,15 @@ func _test_town_answers() -> void:
 	_sel.select_many(men)
 	tap_at(open_ground())
 	expect(_sel.selected == men and _all(men, func(unit: UnitBase) -> bool: return unit.attack_move), "plain ground is no order any more")
-	# One of them in view, and the town is ground again.
+	# One of them in view and an enemy too, and the town is ground again.
+	var foe: UnitBase = place(T.INFANTRY, 1, tc.global_position + Vector2(-190, 90))
+	foe.set_process(false)
+	await frames(3)
 	_stop(men)
 	_sel.select_many(men + ([guard] as Array[Node2D]))
 	tap_at(house)
 	expect(_sel.selected.size() == 3 and guard.current_state == S.MOVING, "with one of them in view the town must stay ground")
-	remove(men + ([guard, worker] as Array[Node2D]))
+	remove(men + ([guard, worker, foe] as Array[Node2D]))
 
 
 ## Two of five skirmish far away: an order for all five is still a march. And
