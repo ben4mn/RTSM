@@ -5,6 +5,8 @@ extends Node
 
 const STRATEGY := preload("res://scripts/managers/strategy_controller.gd")
 const REFRESH_SECONDS := 0.2
+## This long before a refresh the handlers begin to look around.
+const PREPARE_SECONDS := 0.08
 
 var handlers: Dictionary[StringName, DeckHandler] = {}
 
@@ -14,6 +16,7 @@ var _elapsed: float = 0.0
 ## How many of the steps before the next refresh are done: every handler's tick,
 ## then every handler's `prepare`.
 var _steps_done: int = 0
+var _ticking: bool = false
 var _ordering: bool = false
 
 
@@ -55,6 +58,9 @@ func is_ordering() -> bool:
 
 
 func refresh() -> void:
+	if not _ticking:
+		_elapsed = 0.0
+		_steps_done = 0
 	for handler: DeckHandler in handlers.values():
 		handler.prepare()
 	_show()
@@ -125,13 +131,16 @@ func say_missing(title: String, missing: Dictionary) -> void:
 func _process(delta: float) -> void:
 	_elapsed += delta / maxf(0.01, Engine.time_scale)
 	var started: int = Time.get_ticks_usec() if PerfProbe.on else 0
-	# Spread over the frames of the pause, so that no frame carries it all.
+	# Spread over the last frames before the refresh, so that no frame carries it
+	# all and what is shown is hardly older than now.
 	var all: Array[DeckHandler] = handlers.values()
-	var due: int = mini(all.size() * 2, ceili(all.size() * 2 * _elapsed / REFRESH_SECONDS))
+	var due: int = clampi(ceili(all.size() * 2 * (1.0 - (REFRESH_SECONDS - _elapsed) / PREPARE_SECONDS)), 0, all.size() * 2)
 	while _steps_done < due:
 		var handler: DeckHandler = all[_steps_done % all.size()]
 		if _steps_done < all.size():
+			_ticking = true
 			handler.tick()
+			_ticking = false
 		else:
 			handler.prepare()
 		_steps_done += 1
