@@ -352,7 +352,9 @@ func _gather(threats: Array) -> bool:
 	var foes: Array = _foes_in_town()
 	var ready: Array = men.filter(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(ai._muster.home_point()) <= SHELTER * 2.0)
 	var enough: int = clampi(ceili(foes.size() * 0.5), GATHER_LEAST, GATHER_MOST)
-	if ready.size() >= enough or since >= GATHER_SECONDS and ready.size() >= GATHER_LATE_LEAST:
+	# With nobody in his town they go visiting, but not while others are out there.
+	var may_go: bool = not foes.is_empty() or not visiting
+	if may_go and (ready.size() >= enough or since >= GATHER_SECONDS and ready.size() >= GATHER_LATE_LEAST):
 		var party: Array = _fair_share(ready, ai._evaluate_units_strength(foes if not foes.is_empty() else _player_soldiers()))
 		if party.size() >= FEWEST_TOGETHER:
 			_come_out(men, party, foes)
@@ -386,8 +388,7 @@ func _come_out(men: Array, party: Array, foes: Array) -> void:
 	if foes.is_empty():
 		# The player has gone home, and they go after him.
 		breath_over_at = ai._game_time
-		if not visiting:
-			_set_off(party.slice(0, MOST_VISITORS), _choose_goal())
+		_set_off(party.slice(0, MOST_VISITORS), _choose_goal())
 		return
 	sally = party
 	sally_since = ai._game_time
