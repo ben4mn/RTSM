@@ -73,7 +73,7 @@ func tell(seconds: float) -> void:
 		return
 	var result: Dictionary = _results.pop_front()
 	_line_left = LINE_SECONDS
-	main.hud.show_notification(result.line, KingdomTheme.TEAL if result.line.begins_with("Fight won") else KingdomTheme.PARCHMENT, LINE_SECONDS, _look_at.bind(result.place))
+	main.hud.show_notification(result.line, KingdomTheme.TEAL if "Fight won" in result.line else KingdomTheme.PARCHMENT, LINE_SECONDS, _look_at.bind(result.place))
 
 
 func _look_at(place: Vector2) -> void:
@@ -101,6 +101,8 @@ func note_hit(unit: UnitBase) -> void:
 
 ## Main calls this after the unit has left its owner's list.
 func note_death(unit: UnitBase) -> void:
+	if unit.player_owner == 0 and unit.unit_type == UnitData.UnitType.SCOUT:
+		main.hud.show_notification("Your Scout fell", KingdomTheme.RUST)
 	if unit.get("wildlife_hit") == true or not _is_seen(unit):
 		return
 	_add_fallen(unit.player_owner, unit.unit_type, STORY.is_fighter(unit), unit.global_position)
@@ -135,18 +137,21 @@ func settle_vanished(kills: int) -> void:
 func describe(fight: Dictionary) -> String:
 	if int(fight.down) + int(fight.lost) < MIN_FALLEN:
 		return ""
-	var tally: String = "%d down, %d lost" % [fight.down, fight.lost]
+	var lost := PackedStringArray()
+	if int(fight.lost) > 0 or int(fight.workers) == 0:
+		lost.append("%d" % fight.lost)
 	if int(fight.workers) > 0:
-		tally += " and %d Villager%s" % [fight.workers, "" if int(fight.workers) == 1 else "s"]
+		lost.append("%d Villager%s" % [fight.workers, "" if int(fight.workers) == 1 else "s"])
+	var tally: String = "You lost %s, they lost %d" % [" and ".join(lost), fight.down]
 	if int(fight.down) == 0 or fight.down_value < fight.lost_value or not _is_ground_seen(fight.place) or _has_fighter_near(1, fight.place):
 		return tally
 	var best: Dictionary = {}
 	if fight.has("resumed"):
-		return "Fight won: %s." % tally
+		return "%s. Fight won." % tally
 	for entry: Dictionary in fight.best.values():
 		if int(entry.kills) > int(best.get("kills", 1)):
 			best = entry
-	return "Fight won: %s.%s" % [tally, " Best: %s, %d." % [best.name, best.kills] if not best.is_empty() else ""]
+	return "%s. Fight won.%s" % [tally, " Best: %s, %d kills." % [best.name, best.kills] if not best.is_empty() else ""]
 
 
 func _add_fallen(owner_id: int, unit_type: int, fighter: bool, place: Vector2) -> void:

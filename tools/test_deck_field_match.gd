@@ -144,7 +144,7 @@ func _test_raid() -> void:
 	_look_at(town.global_position)
 	main.home_attacked.emit(at)
 	await wait(0.4)
-	expect(not raid.is_visible_in_tree(), "the same raid is told twice within 20 s")
+	expect(raid.is_visible_in_tree(), "the raid is hushed up while the enemies are still in the town")
 	# Nobody there to fight: what is picked stays picked.
 	for unit: Node2D in there:
 		remove([unit])
@@ -274,7 +274,7 @@ func _test_fight() -> void:
 	expect(deck.snapshot["fighting"], "the fight did not begin")
 	GameManager.players[0]["age"] = 2
 	# What another fight came to waits as well.
-	_hud.call("show_notification", "Fight won: 9 down, 3 lost. Best: Archer, 4.", KingdomTheme.TEAL, 6.0, _look_at.bind(town.global_position + Vector2(700, 300)))
+	_hud.call("show_notification", "You lost 3, they lost 9. Fight won. Best: Archer, 4 kills.", KingdomTheme.TEAL, 6.0, _look_at.bind(town.global_position + Vector2(700, 300)))
 	# Between two blows nobody attacks. The fight still goes on.
 	mine.command_stop()
 	main.deck_orders.refresh()
@@ -289,7 +289,7 @@ func _test_fight() -> void:
 	await _until_news("You reached Age II")
 	expect(NoticeLane.NEWS.any(func(id: StringName) -> bool: return card(id).is_visible_in_tree() and card(id).caption.begins_with("You reached Age")), "after the fight the new age is not told")
 	var result: DeckCard = card(&"news:first")
-	expect(result.is_visible_in_tree() and result.caption == "Fight won: 9 down, 3 lost" and result.note == "Best: Archer, 4", "what the fight came to is not told: %s, %s" % [result.caption, result.note])
+	expect(result.is_visible_in_tree() and result.caption == "You lost 3, they lost 9" and result.note == "Fight won. Best: Archer, 4 kills", "what the fight came to is not told: %s, %s" % [result.caption, result.note])
 	await wait(0.4)
 	_look_at(town.global_position)
 	tap(&"news:first")

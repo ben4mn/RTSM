@@ -12,7 +12,8 @@ const TOWN_TILES := 18.0
 ## Soldiers who fight this near to one fight for the town too.
 const TOWN_FIGHT_TILES := 14.0
 const SITE_TILES := 6.0
-## Two enemies this near to a town put villagers in danger before the first hit.
+## Two enemies this near to a town are a raid and put villagers in danger, also
+## before the first hit.
 const DANGER_TILES := 9.0
 const DANGER_ENEMIES := 2
 ## The camera leans this far from a raid towards the town, so both are seen.
@@ -26,6 +27,8 @@ const FALL_SECONDS := 1.0
 const HINT_SECONDS := 60.0
 ## One short buzz for a new raid you do not see.
 const BUZZ_MSEC := 80
+const GOAL_SECONDS := 8.0
+const TAKEN_SECONDS := 6.0
 
 var notices := NoticeRules.new()
 
@@ -48,10 +51,17 @@ var _hold: float = 0.0
 var _hold_fell_at: float = -INF
 var _age: int = 0
 var _played: float = 0.0
+## The Sacred Site was fully yours at the last look.
+var _held: bool = false
+var _goal_told: bool = false
+## Where the picked people were last sent.
+var _sent_to := Vector2i.ZERO
 
 
 func ready() -> void:
 	main.home_attacked.connect(_note_hit)
+	main.game_map.selection_mgr.move_command.connect(func(tile: Vector2i) -> void: _sent_to = tile)
+	main.game_map.selection_mgr.order_given.connect(_on_order_given)
 	deck.register_handler(&"news", orders.carry_out.bind(self))
 	main.hud.notice_router = tell
 	main.hud.notice_retirer = func(text: String) -> void: notices.forget(NoticeRules.sort(text)["text"])
@@ -95,8 +105,11 @@ func tell(text: String, action: Callable = Callable(), hint: bool = false) -> vo
 		return
 	var said: Dictionary = NoticeRules.sort(text)
 	var site: Variant = main.game_map.sacred_site
-	if said["rank"] == NoticeRules.SACRED and is_instance_valid(site) and site.victory_wake_remaining() > SacredChip.NEAR_SECONDS:
-		return
+	if said["rank"] == NoticeRules.SACRED and is_instance_valid(site):
+		if site.victory_wake_remaining() > SacredChip.NEAR_SECONDS:
+			return
+		if said["text"] == NoticeRules.THEY_HOLD:
+			said["note"] = "They win in %s" % SacredChip.clock(site.get_status()["remaining"])
 	match said["to"]:
 		NoticeRules.To.LANE:
 			notices.offer(said["text"], said["icon"], said["rank"], said["note"], action if said["rank"] == NoticeRules.FIGHT else Callable())
@@ -120,12 +133,15 @@ func tick() -> void:
 	_ticked_at = now
 	_hits = _hits.filter(func(hit: Dictionary) -> bool: return GameManager.game_time - float(hit["at"]) <= RAID_SECONDS)
 	var enemies: Array[UnitBase] = armed_enemies()
+	_follow_raiders(enemies)
 	# What a thumb already presses keeps its meaning until it lifts.
 	if not deck.card(&"field:raid").is_held():
 		var before: String = _raid.get("key", "")
 		_raid = _find_raid(enemies)
-		if not _raid.is_empty() and _raid["key"] != before and (OS.has_feature("mobile") or OS.has_feature("web")):
-			Input.vibrate_handheld(BUZZ_MSEC)
+		if not _raid.is_empty():
+			if _raid["key"] != before and notices.is_rested(_raid["key"]) and (OS.has_feature("mobile") or OS.has_feature("web")):
+				Input.vibrate_handheld(BUZZ_MSEC)
+			notices.note_shown(_raid["key"])
 	if not deck.card(&"field:bell").is_held():
 		_find_bell(enemies)
 	var loaded: bool = absf(GameManager.game_time - _played) > JUMP_SECONDS
@@ -135,8 +151,10 @@ func tick() -> void:
 		_hold_fell_at = -INF
 		_wake = INF
 		_age = GameManager.get_player_age(0)
+		_held = _is_held()
 	_watch_site()
 	_watch_age()
+	_tell_goal()
 	if not _hint.is_empty() and not deck.snapshot.get("fighting", false):
 		if GameManager.game_time - float(_hint[2]) <= HINT_SECONDS and not loaded:
 			tell(_hint[0], _hint[1])
@@ -186,11 +204,40 @@ func _watch_site() -> void:
 	if site.capture_progress < _hold:
 		_hold_fell_at = GameManager.game_time
 	_hold = site.capture_progress
+	if _is_held() and not _held:
+		deck.say(SacredChip.taken(site.get_status()), TAKEN_SECONDS)
+	_held = _is_held()
 	var wake: float = site.victory_wake_remaining()
 	if is_finite(_wake):
 		if _wake > SacredChip.NEAR_SECONDS and wake <= SacredChip.NEAR_SECONDS and wake > 0.0:
 			tell("Sacred Site opens in %s. Hold it to win." % SacredChip.clock(SacredChip.NEAR_SECONDS))
 	_wake = wake
+
+
+func _is_held() -> bool:
+	var site: Variant = main.game_map.sacred_site
+	return is_instance_valid(site) and site.owning_player == 0 and site.capture_progress >= 1.0
+
+
+## Once, as the match begins. The guided start says it in its own first sentence.
+func _tell_goal() -> void:
+	if _goal_told:
+		return
+	_goal_told = true
+	if GameManager.game_time < JUMP_SECONDS and not main._guided_opening_active:
+		deck.say(goal(), GOAL_SECONDS)
+
+
+static func goal() -> String:
+	var wake: float = SkirmishData.get_sacred_wake_seconds(GameManager.get_match_mode())
+	return "Destroy their Town Center, or hold the Sacred Site%s." % (" from " + SacredChip.clock(wake) if wake > 0.0 else "")
+
+
+func _on_order_given(order: TapRules.Order, _target: Node2D) -> void:
+	var picker: Node2D = main.game_map.selection_mgr
+	if order == TapRules.Order.WALK and picker._enemy_near(main.game_map.tile_to_world(_sent_to)) != null \
+			and picker.selected.any(func(unit: Node2D) -> bool: return unit is UnitBase and unit.unit_type == UnitData.UnitType.SCOUT):
+		deck.say("Scouts do not fight.")
 
 
 func _watch_age() -> void:
@@ -211,9 +258,33 @@ func _note_hit(place: Vector2) -> void:
 	_hits.append({"place": place, "at": GameManager.game_time})
 
 
+## A raid on a town goes on while somebody who fights is still in that town,
+## and it is where he is. It begins with a hit, or with two of them.
+func _follow_raiders(enemies: Array[UnitBase]) -> void:
+	for town: BuildingBase in _towns():
+		var inside: Array[UnitBase] = enemies.filter(func(enemy: UnitBase) -> bool:
+			return enemy.unit_type != UnitData.UnitType.SCOUT and tiles_between(enemy.global_position, town.global_position) <= TOWN_TILES)
+		if inside.is_empty():
+			continue
+		var close: Array[UnitBase] = inside.filter(func(enemy: UnitBase) -> bool: return tiles_between(enemy.global_position, town.global_position) <= DANGER_TILES)
+		var raided: bool = false
+		for hit: Dictionary in _hits:
+			var place: Vector2 = hit["place"]
+			if tiles_between(place, town.global_position) > TOWN_TILES:
+				continue
+			raided = true
+			var nearest: UnitBase = inside.reduce(func(best: UnitBase, enemy: UnitBase) -> UnitBase:
+				return enemy if enemy.global_position.distance_squared_to(place) < best.global_position.distance_squared_to(place) else best)
+			if tiles_between(nearest.global_position, place) <= RAID_TILES:
+				hit["at"] = GameManager.game_time
+				hit["place"] = nearest.global_position
+		if not raided and close.size() >= DANGER_ENEMIES:
+			_note_hit(close[0].global_position)
+
+
 ## The attack you do not see: on a town first, then on villagers elsewhere,
-## then on soldiers. The one that is already shown stays while it goes on. One
-## that you looked at is not told again for a while.
+## then on soldiers. The one that is already shown stays while it goes on. A
+## battle of your soldiers that you looked at is not told again for a while.
 func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 	var shown: String = _raid.get("key", "")
 	var raids: Array[Dictionary] = []
@@ -239,7 +310,7 @@ func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 		if a["key"] != b["key"]:
 			return a["key"] == shown or b["key"] != shown and a["key"] < b["key"]
 		return a["enemies"] > b["enemies"])
-	var fresh: int = raids.find_custom(func(raid: Dictionary) -> bool: return raid["key"] == shown or notices.is_rested(raid["key"]))
+	var fresh: int = raids.find_custom(func(raid: Dictionary) -> bool: return raid["key"] == shown or not raid["soldiers"] or notices.is_rested(raid["key"]))
 	if fresh < 0:
 		return {}
 	var best: Dictionary = raids[fresh]
