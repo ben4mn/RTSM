@@ -110,6 +110,13 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 - **Shrines** pay gold every second, and 100 of what you have least each time they are full.
 - A beaten rival makes one last charge: "The Wolf's last charge. Everything he has". When it is broken he shows a white flag. "Accept" ends the match and you see his Town Center fall. Play on, and his buildings fall fast but pay nothing any more.
 
+- **The ending:** the place where it was decided, a short clip, then the card beside its last picture. A tap goes straight to the card. The clip is left out when it is not there yet or with Reduced motion.
+
+## Before the match
+- **The opening:** one short clip while the game loads, then a gold picture with a tip. A tap skips it.
+- **An upright phone** asks to be turned, and after five seconds says how to unlock the rotation.
+- **One page:** kingdom, map style, difficulty, Start match. Beside the difficulty stands your best time there, or "Not beaten yet." once you have won on the level below.
+
 ## Letting go
 - **Villagers and the Scout go after every order**, walking included. A Scout who gets stops by pull up stays for the next one. Whoever was picked before the Scout is in your hand again.
 - **Soldiers go by themselves** 10 s after the last order, pick, pull, look round or zoom. Never in a fight, with enemy soldiers near them or on the screen, or under a finger. After a fight the 10 s start again. No word, the rings fade.
@@ -120,12 +127,12 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 
 ## Nobody picked? Tap a job
 The right people go, only those with nothing to do. Nobody is picked by it, and Undo takes it back.
-- **The dark:** the Scout rides there and waits. **A stray sheep:** he fetches it. It walks home by itself.
+- **The dark:** the Scout rides there and waits. A small ring marks the place until he is there. Without one: "No Scout. A Town Center trains one." **A stray sheep:** he fetches it. It walks home by itself.
 - **Trees, food, gold, deer:** the idle villagers, up to six at one place. **An empty Farm:** one.
-- **A building site without a builder:** the nearest villager. **A damaged building:** its bar opens with Repair first.
+- **A building site without a builder:** the nearest villager. **A damaged building:** its bar opens with Repair first, not while enemies are near.
 - **A shrine** that is full or not yours: the three nearest idle soldiers. **The Sacred Site**, once open: the idle soldiers of your largest group.
 - **After a raid** one notice names the damaged buildings; a tap on it sends villagers to them.
-- **An enemy:** nobody goes, the line says what he is.
+- **An enemy:** nobody goes: "Enemy Archer. Tap Army, then him."
 
 ## Villagers and Scouts by hand
 Tap a villager: "Villager picked. Tap food, a tree or gold." Then the tree, mine, animal, field, site or damaged building. Villagers with nothing left to do look for the next source of the same kind.

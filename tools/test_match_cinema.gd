@@ -69,6 +69,7 @@ func _plays_to_its_end() -> void:
 	_expect(_music() == "silent", "the result music plays under the clip: " + _music())
 	await _until(func() -> bool: return not _page.played.is_empty(), 4000)
 	_expect(_page.played == ["cinema_victory_green.mp4"], "played %s" % [_page.played])
+	_expect(VoiceLines.current._last_of.has(&"narrator_victory") and not VoiceLines.current._player.playing, "the narrator is not over when the clip begins")
 	_expect(ending._elapsed >= ending.VICTORY_BEFORE_CLIP_SECONDS and ending._elapsed < ending.VICTORY_SECONDS, "the field had %.1f s" % ending._elapsed)
 	_expect(ending._sound == null, "sound before the first picture")
 	_page.tell.call("playing")
@@ -87,6 +88,7 @@ func _tap_ends_the_clip() -> void:
 	_case = "tap in the clip"
 	var main: Node = await _start(CivilizationData.Civilization.VERDANT_LEAGUE)
 	var ending: Node = _conclude(main, 1)
+	_expect(not VoiceLines.current._last_of.has(&"narrator_defeat") and VoiceLines.current._waiting.is_empty(), "the narrator would talk into the clip of a defeat")
 	await _until(func() -> bool: return not _page.played.is_empty(), 4000)
 	_expect(_page.played == ["cinema_defeat.mp4"], "played %s" % [_page.played])
 	_expect(ending._elapsed < ending.DEFEAT_SECONDS, "the field had %.1f s" % ending._elapsed)
@@ -186,6 +188,8 @@ func _check_card(main: Node, ending: Node, word: String, clip: String) -> void:
 
 
 func _start(civilization: int, has: bool = true) -> Node:
+	AudioManager.set_meta("headless_voices", true)
+	AudioManager.voices_enabled = true
 	_page = Page.new()
 	_page.has = has
 	MATCH_CINEMA.stage = _page
