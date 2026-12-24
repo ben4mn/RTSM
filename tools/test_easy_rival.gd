@@ -235,6 +235,9 @@ func _check_breath() -> void:
 		kill(unit)
 	decide()
 	expect(gentle.sally.is_empty() and not gentle.is_gathering(), "not twice within a minute")
+	expect(ai._last_stand._rallies(), "nor does the last charge come right after them")
+	ai._game_time += gentle.CHARGE_WAITS
+	expect(not ai._last_stand._rallies(), "but it does not wait for long")
 	main._stats[0].units_killed = 0  # Else it is time for the last charge.
 	ai._game_time += gentle.BREATH_REST
 	gentle.losses = [ai._game_time, ai._game_time, ai._game_time, ai._game_time]
