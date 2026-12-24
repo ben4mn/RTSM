@@ -202,6 +202,7 @@ func _by_themselves() -> void:
 	_sel.select_many(men)
 	await wait(11.0)
 	expect(_sel.selected.is_empty(), "far away they stay picked for ever")
+	tap_at(open_ground())
 	var view: Vector2 = map.camera.position
 	tap(&"army:all")
 	expect(_sel.selected.size() == 3 and map.camera.position == view, "Army leads away from the place he looks at")
@@ -225,6 +226,9 @@ func _in_a_fight() -> void:
 	expect(_sel.selected.size() == 3, "an empty box in a fight drops the army")
 	tap_at(screen_of(men[0].get_visual_position()))
 	expect(_sel.selected.size() == 3, "a tap on one of them in a fight drops the army")
+	tap_at(_spot + Vector2(-20, -20))
+	tap_at(_spot + Vector2(-20, -20))
+	expect(_sel.selected.size() == 3, "hammering on the ground in a fight drops the army")
 	_sel.select_many(men)
 	await wait(11.5)
 	expect(_sel.selected.size() == 3, "with an enemy in view they are let go")

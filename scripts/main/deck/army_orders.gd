@@ -249,8 +249,6 @@ func _let_go_when_done() -> void:
 				unit.fade_ring()
 		selection.deselect_all()
 		_went_alone = soldiers
-		if soldiers:
-			_keep_view()
 
 
 ## None of the picked fights and no enemy soldier is near them.
@@ -275,21 +273,18 @@ func _enemy_soldiers() -> Array[UnitBase]:
 	return (orders.handlers[&"field"] as FieldOrders).armed_enemies().filter(func(enemy: UnitBase) -> bool: return enemy.unit_type != UnitData.UnitType.SCOUT)
 
 
-## The first tap on known ground after they were let go without him.
+## The first tap on known ground after they were let go without him. He wants
+## them there: with none of them in view, Army picks them and the view stays.
 func _say_nobody(place: Vector2) -> void:
 	var map: Node2D = main.game_map
-	if _went_alone and _nobody_told < NOBODY_TOLD and map.fog_of_war.is_explored(map.world_to_tile(place)):
-		_went_alone = false
-		_nobody_told += 1
-		_keep_view()
-		deck.say("Nobody picked. Tap Army.")
-
-
-## He looks at a place where none of them is, perhaps to send them there: the
-## next tap on Army picks them and does not lead away from it.
-func _keep_view() -> void:
+	if not _went_alone or not map.fog_of_war.is_explored(map.world_to_tile(place)):
+		return
+	_went_alone = false
 	if picker.census()["here"].is_empty():
 		expect_call()
+	if _nobody_told < NOBODY_TOLD:
+		_nobody_told += 1
+		deck.say("Nobody picked. Tap Army.")
 
 
 # --- Picking ---

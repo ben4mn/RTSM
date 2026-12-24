@@ -8,7 +8,7 @@ What the player sees and does. Numbers in "units" are layout units (48 units is 
 - **Tap** = do it once. **Hold** = more of it; Train, Build and Age up show their bar while held. **Drag** = send it or put it there. **Pull** (a short, quick stroke with somebody picked): up = this comes next, down = away from the fight.
 - **With soldiers picked, a tap on the map is an order.** It never buys, closes or drops anything. In peace a tap on your own building, villager or soldier picks that instead; with an enemy soldier on the screen, or one of them fighting, it is ground.
 - **X goes back one step**: "Close" closes the bar, "9 picked" lets go of them.
-- **Letting go takes no effort.** Villagers and the Scout are let go after every order (a Scout who gets stops stays). Everybody else goes by himself 10 s after the last order, pick or look round, but not in a fight, with an enemy soldier near them or under a finger. At once: tap the same ground twice, tap one of them, or draw a box round nobody (the last two only in peace).
+- **Letting go takes no effort.** Villagers and the Scout are let go after every order (a Scout who gets stops stays). Everybody else goes by himself 10 s after the last order, pick or look round, but not in a fight, with an enemy soldier near them or under a finger. At once: tap the same ground twice, tap one of them, or draw a box round nobody; all three only in peace.
 
 ## Layout
 Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (about 727x371 to 847x390 inside the notch). Smaller and folded ones only have to keep working. Margin 8, gap 6. **Every place is fixed.** A button may be absent until it is useful; it never moves, and its place never means something else.

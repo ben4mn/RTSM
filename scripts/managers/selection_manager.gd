@@ -847,9 +847,10 @@ func _landed_after(msec: int) -> int:
 
 
 ## A second quick tap on the same ground says that this was all: they go there.
+## In a fight fingers hammer, and it is one more order.
 func _sends_off(screen_pos: Vector2) -> bool:
 	var again: bool = not selected.is_empty() and _landed_after(_sent_msec) <= SECOND_TAP_MSEC and screen_pos.distance_to(_sent_spot) <= SECOND_TAP_PX \
-		and _enemy_near(_screen_to_world(screen_pos)) == null
+		and is_peace() and _enemy_near(_screen_to_world(screen_pos)) == null
 	if again:
 		sent_off.emit(_sent_order)
 		_let_go_by_hand(screen_pos)
