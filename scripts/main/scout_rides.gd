@@ -19,10 +19,16 @@ const ARMED_TILES := 9.0
 const FLIGHT_TILES := 12.0
 ## He keeps away from a place where he met somebody for so long.
 const SPOT_SECONDS := 30.0
+## So long another hit comes from the one he is running from.
+const RUN_SECONDS := 3.0
 ## From so far he looks at a rival's town: just near enough to see its edge. A
 ## tower only has to miss him.
 const TOWN_TILES := 12.0
 const TOWER_TILES := 7.0
+## Danger farther along his way than this many steps does not count yet.
+const LOOK_AHEAD := 20
+## A way round soldiers may be this much longer before he gives the goal up.
+const WAY_ROUND := 20
 ## A cell without a safe way there is tried again after this time.
 const REFUSED_SECONDS := 30.0
 const HOME_TILES := 6.0
@@ -30,6 +36,8 @@ const HOME_TILES := 6.0
 ## time a place is refused: an army that passes by does not end his rides.
 const DONE_SECONDS := 40.0
 const SHEEP_TILES := 24.0
+## Sheep farther from home than this many steps are not worth the way.
+const WAY_HOME := 30
 ## With sheep behind him he first takes along others this near.
 const SAME_FLOCK_TILES := 10.0
 ## Sheep that do not arrive are left behind after this time.
@@ -55,12 +63,10 @@ class Ride:
 	var errand: Vector2 = Vector2.INF
 	var hp: float = 0.0
 	var next_search: float = 0.0
-	## Cell -> how much longer the way is than it looks, and until when a cell is refused.
-	var detours: Dictionary[int, float] = {}
-	var detours_from: Vector2 = Vector2.INF
+	## Cell -> until when it is no goal.
 	var refused: Dictionary[int, float] = {}
-	## Searches in a row without a safe way. In a corner behind a town he dares more.
-	var stuck: int = 0
+	## Shut in behind a town he passes it by so many tiles nearer than else.
+	var nearer: int = 0
 	var home_since: float = -1.0
 	var herding_since: float = -1.0
 	var no_herding_until: float = 0.0
@@ -137,6 +143,9 @@ func _process(delta: float) -> void:
 
 ## One look around for every Scout of a person.
 func look() -> void:
+	if _site_tiles.is_empty():
+		for site: Node2D in [main.game_map.sacred_site] + main.game_map.shrines:
+			_site_tiles[ScoutRoute.cell_at(Vector2(site.tile_position))] = site.tile_position
 	var seats: Array[int] = _seats()
 	var alive: Dictionary[int, Ride] = {}
 	for seat: int in seats:
@@ -203,10 +212,14 @@ func _step(ride: Ride, armed: Array[Vector2]) -> void:
 		return
 	if ride.mode == Mode.ORDERED and unit.current_state == UnitBase.State.IDLE and unit.queued_orders.is_empty():
 		ride.mode = Mode.EXPLORE if ride.into_dark else Mode.STAY
-		ride.detours.clear()
 	if ride.mode != Mode.EXPLORE:
-		ride.hp = unit.hp
-		return
+		if unit.hp >= ride.hp:
+			ride.hp = unit.hp
+			return
+		# A hit ends an order and a post.
+		ride.mode = Mode.EXPLORE
+	if unit.hp < ride.hp:
+		ride.next_search = 0.0
 	var here: Vector2 = _tile(unit.global_position)
 	var threats: Array[Vector2] = armed.filter(func(place: Vector2) -> bool: return place.distance_to(here) <= CLOSE_TILES)
 	if unit.hp < ride.hp and threats.is_empty():
@@ -216,17 +229,21 @@ func _step(ride: Ride, armed: Array[Vector2]) -> void:
 	if GameManager.game_time < ride.next_search:
 		return
 	ride.hp = unit.hp
-	var dangers: Array[Vector3] = _dangers(unit.player_owner, armed, ride.stuck)
+	var dangers: Array[Vector3] = _dangers(unit.player_owner, armed, ride.nearer)
 	if not threats.is_empty():
 		_turn_away(ride, here, threats, dangers)
 	elif not _herd(ride, dangers):
-		_explore(ride, here, dangers)
+		_explore(ride, here, armed, dangers)
 
 
 func _who_hit(ride: Ride, here: Vector2, armed: Array[Vector2]) -> Array[Vector2]:
 	var suspects: Array[Vector2] = armed.duplicate()
 	for circle: Vector3 in _towns[ride.unit.player_owner].values():
 		suspects.append(Vector2(circle.x, circle.y))
+	for spot: Dictionary in _spots[ride.unit.player_owner]:
+		# He is on the run from there.
+		if spot["until"] > GameManager.game_time + SPOT_SECONDS - RUN_SECONDS:
+			suspects.append(spot["place"])
 	suspects = suspects.filter(func(place: Vector2) -> bool: return place.distance_to(here) <= FLIGHT_TILES)
 	if suspects.is_empty():
 		# Somebody he cannot see. Most likely he was about to meet him.
@@ -240,7 +257,9 @@ func _turn_away(ride: Ride, here: Vector2, threats: Array[Vector2], dangers: Arr
 		return
 	ride.goal = ScoutRoute.NONE
 	ride.herding_since = -1.0
-	var route: PackedVector2Array = _search(ride, main.game_map.tile_to_world(Vector2i(out)))
+	var route: PackedVector2Array = _search(ride, out, dangers)
+	if route.is_empty():
+		route = _search(ride, out, [])
 	if route.size() > 1:
 		_ride(ride, route)
 
@@ -250,13 +269,18 @@ func _herd(ride: Ride, dangers: Array[Vector3]) -> bool:
 	var unit: UnitBase = ride.unit
 	var director: WildlifeDirector = WildlifeDirector.of(main.game_map)
 	var town: BuildingBase = _town_of(unit)
-	if director == null or town == null or not director.walk_home[unit.player_owner] or GameManager.game_time < ride.no_herding_until:
+	if director == null or town == null or not director.walk_home[unit.player_owner]:
 		return false
-	var home: Vector2 = town.global_position
+	var home: Vector2 = _before(town)
+	var has_flock: bool = director.count_followers(unit) > 0
+	if has_flock and ride.herding_since < 0.0 and (_is_nearer_to_rival(unit, home) or main.game_map.get_navigation_world_path(unit.global_position, home).size() > WAY_HOME):
+		director.leave_followers(unit)
+		has_flock = false
+	if GameManager.game_time < ride.no_herding_until:
+		return false
 	var place: Vector2 = home
 	var stray: WildlifeNode = director.nearest_stray(unit, home, main.game_map.tile_to_world(_spawn(1 - unit.player_owner)), SHEEP_TILES)
-	var has_flock: bool = director.count_followers(unit) > 0
-	if stray != null and (not has_flock or WildlifeData.tile_distance(stray.global_position, unit.global_position) <= SAME_FLOCK_TILES):
+	if stray != null and (not has_flock or WildlifeData.tile_distance(stray.global_position, unit.global_position) <= SAME_FLOCK_TILES) and not _is_fetched(ride, stray.global_position):
 		place = stray.global_position
 	elif not has_flock:
 		ride.herding_since = -1.0
@@ -269,81 +293,109 @@ func _herd(ride: Ride, dangers: Array[Vector3]) -> bool:
 		ride.herding_since = -1.0
 		ride.no_herding_until = GameManager.game_time + HERD_SECONDS
 		return false
-	ride.goal = ScoutRoute.NONE
 	if unit.current_state != UnitBase.State.MOVING or ride.errand.distance_to(place) > MapData.TILE_HEIGHT:
-		var route: PackedVector2Array = _search(ride, place)
-		if route.size() < 2:
+		var route: PackedVector2Array = _search(ride, _tile(place), dangers)
+		if route.size() < 2 or main.game_map.get_navigation_world_path(place, home).size() > WAY_HOME:
+			ride.herding_since = -1.0
 			ride.no_herding_until = GameManager.game_time + HERD_SECONDS
 			return false
+		ride.goal = ScoutRoute.NONE
 		_ride(ride, route)
 		ride.errand = place
 	return true
 
 
-func _explore(ride: Ride, here: Vector2, dangers: Array[Vector3]) -> void:
+func _is_nearer_to_rival(unit: UnitBase, home: Vector2) -> bool:
+	var here: Vector2 = _tile(unit.global_position)
+	return here.distance_to(Vector2(_spawn(1 - unit.player_owner))) < here.distance_to(_tile(home))
+
+
+## Another Scout already rides to that sheep.
+func _is_fetched(ride: Ride, sheep: Vector2) -> bool:
+	return _rides.values().any(func(other: Ride) -> bool:
+		return other != ride and is_instance_valid(other.unit) and other.unit.player_owner == ride.unit.player_owner and other.mode == Mode.EXPLORE \
+			and other.errand.is_finite() and WildlifeData.tile_distance(other.errand, sheep) <= SAME_FLOCK_TILES)
+
+
+func _explore(ride: Ride, here: Vector2, armed: Array[Vector2], dangers: Array[Vector3]) -> void:
 	var unit: UnitBase = ride.unit
 	var seat: int = unit.player_owner
-	var rides_on: bool = unit.current_state == UnitBase.State.MOVING and ride.goal != ScoutRoute.NONE
-	if rides_on and _is_dark(seat, ride.goal) and _is_safe(unit.get_remaining_navigation_path(), dangers):
-		return
 	for cell: int in ride.refused.keys():
 		if ride.refused[cell] <= GameManager.game_time:
 			ride.refused.erase(cell)
-	if here.distance_to(ride.detours_from) > FLIGHT_TILES:
-		ride.detours.clear()
-	var ways: Dictionary = ride.detours.duplicate()
-	for cell: int in ride.refused:
-		ways[cell] = INF
-	var home: Vector2 = Vector2(_spawn(seat))
-	var goal: int = ScoutRoute.next_cell(_dark(seat), here, _heading(unit), home, Vector2(_spawn(1 - seat)), dangers, _others(ride), ways)
+	if unit.current_state == UnitBase.State.MOVING and ride.goal != ScoutRoute.NONE and _is_dark(seat, ride.goal):
+		var rest: PackedVector2Array = unit.get_remaining_navigation_path()
+		if _is_safe(rest, dangers):
+			return
+		# Somebody stands in the way: round him, or another goal.
+		var round_him: PackedVector2Array = _search(ride, _tile(ride.leg), dangers)
+		if round_him.size() > 1 and round_him.size() <= rest.size() + WAY_ROUND:
+			_ride(ride, round_him)
+			return
+	if ride.goal != ScoutRoute.NONE and _is_dark(seat, ride.goal):
+		# No way round, or he is there and something hides it.
+		ride.refused[ride.goal] = GameManager.game_time + REFUSED_SECONDS
+	ride.goal = ScoutRoute.NONE
+	for nearer: int in int(TOWN_TILES - TOWER_TILES) + 1:
+		ride.nearer = nearer
+		dangers = _dangers(seat, armed, nearer)
+		if _ride_to_dark(ride, here, dangers) or _ride_home(ride, here, dangers):
+			return
+
+
+func _ride_to_dark(ride: Ride, here: Vector2, dangers: Array[Vector3]) -> bool:
+	var unit: UnitBase = ride.unit
+	var seat: int = unit.player_owner
+	var dark: PackedByteArray = _dark(seat)
+	if ride.nearer > 0:
+		# He passes nearer only to get out, not to look at the town from there.
+		var towns: Array[Vector3] = _dangers(seat, [], 0)
+		for cell: int in dark.size():
+			if dark[cell] == 1 and ScoutRoute.in_danger(ScoutRoute.middle(cell), towns):
+				dark[cell] = 0
+	var steps: PackedInt32Array = ScoutRoute.ways(main.game_map.pathfinding._solid, here, dangers)
+	var goal: int = ScoutRoute.next_cell(dark, steps, here, _heading(unit), Vector2(_spawn(seat)), Vector2(_spawn(1 - seat)), _others(ride), ride.refused)
 	if goal == ScoutRoute.NONE:
-		_go_home(ride, here)
-		return
-	var middle: Vector2 = ScoutRoute.middle(goal)
-	var route: PackedVector2Array = _search(ride, _clear_of_sites(main.game_map.tile_to_world(Vector2i(middle)), unit.global_position))
-	if route.size() < 2 or _tile(route[-1]).distance_to(middle) > 2.0 * ScoutRoute.CELL or not _is_safe(route, dangers):
-		for cell: int in _around(goal):
-			ride.refused[cell] = GameManager.game_time + REFUSED_SECONDS
-		if not rides_on:
-			ride.stuck += 1
-		return
-	var detour: float = route.size() - here.distance_to(middle)
-	if rides_on and detour > 12.0 and not ride.detours.has(goal):
-		# Water lies between: another place may be nearer than this one.
-		ride.detours_from = here
-		for cell: int in _around(goal):
-			ride.detours[cell] = detour
-		return
+		return false
+	var place: Vector2 = main.game_map.tile_to_world(Vector2i(ScoutRoute.block_middle(ScoutRoute.block_for(goal, steps))))
+	var route: PackedVector2Array = _search(ride, _tile(_clear_of_sites(place, unit.global_position)), dangers)
+	if route.size() < 2:
+		ride.refused[goal] = GameManager.game_time + REFUSED_SECONDS
+		return false
 	ride.goal = goal
-	ride.stuck = 0
 	ride.home_since = -1.0
 	_ride(ride, route)
+	return true
 
 
 ## Nothing dark is safe to reach: he rides home and, when that does not change, stays.
-func _go_home(ride: Ride, here: Vector2) -> void:
+func _ride_home(ride: Ride, here: Vector2, dangers: Array[Vector3]) -> bool:
 	var town: BuildingBase = _town_of(ride.unit)
-	var home: Vector2 = town.global_position if town != null else main.game_map.tile_to_world(_spawn(ride.unit.player_owner))
-	ride.goal = ScoutRoute.NONE
+	var home: Vector2 = _before(town) if town != null else main.game_map.tile_to_world(_spawn(ride.unit.player_owner))
+	ride.next_search = GameManager.game_time + SEARCH_SECONDS
 	if here.distance_to(_tile(home)) <= HOME_TILES:
 		if ride.home_since < 0.0:
 			ride.home_since = GameManager.game_time
 		elif GameManager.game_time - ride.home_since > DONE_SECONDS:
 			ride.mode = Mode.STAY
-		ride.next_search = GameManager.game_time + SEARCH_SECONDS
-	elif ride.unit.current_state != UnitBase.State.MOVING or ride.leg.distance_to(home) > HOME_TILES * MapData.TILE_HEIGHT:
-		var route: PackedVector2Array = _search(ride, home)
-		if route.size() < 2:
-			ride.mode = Mode.STAY
-		else:
-			_ride(ride, route)
-	else:
-		ride.next_search = GameManager.game_time + SEARCH_SECONDS
+		return true
+	if ride.unit.current_state == UnitBase.State.MOVING and ride.leg.distance_to(home) <= HOME_TILES * MapData.TILE_HEIGHT and _is_safe(ride.unit.get_remaining_navigation_path(), dangers):
+		return true
+	var route: PackedVector2Array = _search(ride, _tile(home), dangers)
+	if route.size() < 2:
+		return false
+	_ride(ride, route)
+	return true
 
 
-func _search(ride: Ride, place: Vector2) -> PackedVector2Array:
+## A safe way to a tile, or none.
+func _search(ride: Ride, tile: Vector2, dangers: Array[Vector3]) -> PackedVector2Array:
 	ride.next_search = GameManager.game_time + SEARCH_SECONDS
-	return main.game_map.get_navigation_world_path(ride.unit.global_position, place)
+	var here: Vector2 = _tile(ride.unit.global_position)
+	var route := PackedVector2Array()
+	for step: Vector2i in main.game_map.pathfinding.get_tile_path_around(Vector2i(here), Vector2i(tile), ScoutRoute.ahead(here, dangers)):
+		route.append(main.game_map.tile_to_world(step))
+	return route
 
 
 ## His own way. It is no order of the player.
@@ -376,16 +428,21 @@ func _others(ride: Ride) -> Array[Vector2]:
 func _dark(seat: int) -> PackedByteArray:
 	var dark := PackedByteArray()
 	dark.resize(ScoutRoute.COLUMNS * ScoutRoute.ROWS)
-	for cell: int in dark.size():
+	if _has_fog(seat):
+		var fog: Array = main.game_map.fog_of_war.fog_grid
+		for cell: int in dark.size():
+			var tile := Vector2i(ScoutRoute.middle(cell))
+			dark[cell] = 1 if fog[tile.y][tile.x] == MapData.FogState.UNEXPLORED else 0
+	else:
+		for cell: int in dark.size():
+			dark[cell] = 1 if _is_dark(seat, cell) else 0
+	for cell: int in _site_tiles:
 		dark[cell] = 1 if _is_dark(seat, cell) else 0
 	return dark
 
 
 ## A cell is dark until its middle is seen, one with a shrine until that is seen.
 func _is_dark(seat: int, cell: int) -> bool:
-	if _site_tiles.is_empty():
-		for site: Node2D in [main.game_map.sacred_site] + main.game_map.shrines:
-			_site_tiles[ScoutRoute.cell_at(Vector2(site.tile_position))] = site.tile_position
 	return not has_seen(seat, _site_tiles.get(cell, Vector2i(ScoutRoute.middle(cell))))
 
 
@@ -428,13 +485,14 @@ func _watch_towns(seat: int) -> void:
 		known[START] = Vector3(start.x + 2, start.y + 2, TOWN_TILES)
 		if main.game_map.is_tile_visible_to_player(start, seat):
 			known.erase(START)
+	for id: int in known.keys():
+		if id != START and (not is_instance_id_valid(id) or instance_from_id(id).state == BuildingBase.State.DESTROYED):
+			known.erase(id)
 	for building: Variant in main._player_buildings[1 - seat]:
-		if not is_instance_valid(building) or building.tower_attack_damage <= 0:
+		if not is_instance_valid(building) or building.tower_attack_damage <= 0 or building.state == BuildingBase.State.DESTROYED:
 			continue
 		var id: int = building.get_instance_id()
-		if building.state == BuildingBase.State.DESTROYED:
-			known.erase(id)
-		elif not known.has(id) and main.game_map.is_entity_visible_to_player(building, seat):
+		if not known.has(id) and main.game_map.is_entity_visible_to_player(building, seat):
 			var middle: Vector2 = _tile(building.global_position) + Vector2(building.footprint) * 0.5
 			known[id] = Vector3(middle.x, middle.y, TOWN_TILES if building.building_type == BuildingData.BuildingType.TOWN_CENTER else TOWER_TILES)
 
@@ -447,15 +505,15 @@ func _remember_spot(seat: int, place: Vector2) -> void:
 	_spots[seat].append({"place": place, "until": GameManager.game_time + SPOT_SECONDS})
 
 
-func _dangers(seat: int, armed: Array[Vector2], stuck: int) -> Array[Vector3]:
+func _dangers(seat: int, armed: Array[Vector2], nearer: int) -> Array[Vector3]:
 	var circles: Array[Vector3] = []
 	for town: Vector3 in _towns[seat].values():
-		circles.append(Vector3(town.x, town.y, maxf(TOWER_TILES, town.z - stuck)))
+		circles.append(Vector3(town.x, town.y, maxf(TOWER_TILES, town.z - nearer)))
 	for place: Vector2 in armed:
-		circles.append(Vector3(place.x, place.y, ARMED_TILES))
+		circles.append(Vector3(place.x, place.y, maxf(CLOSE_TILES, ARMED_TILES - nearer)))
 	_spots[seat] = _spots[seat].filter(func(spot: Dictionary) -> bool: return spot["until"] > GameManager.game_time)
 	for spot: Dictionary in _spots[seat]:
-		circles.append(Vector3(spot["place"].x, spot["place"].y, maxf(CLOSE_TILES, ARMED_TILES - stuck)))
+		circles.append(Vector3(spot["place"].x, spot["place"].y, maxf(CLOSE_TILES, ARMED_TILES - nearer)))
 	return circles
 
 
@@ -463,7 +521,7 @@ func _is_safe(route: PackedVector2Array, dangers: Array[Vector3]) -> bool:
 	if route.is_empty() or dangers.is_empty():
 		return true
 	var ahead: Array[Vector3] = ScoutRoute.ahead(_tile(route[0]), dangers)
-	for point: Vector2 in route:
+	for point: Vector2 in route.slice(0, LOOK_AHEAD):
 		if ScoutRoute.in_danger(_tile(point), ahead):
 			return false
 	return true
@@ -473,7 +531,7 @@ func _is_safe(route: PackedVector2Array, dangers: Array[Vector3]) -> bool:
 func _clear_of_sites(place: Vector2, from: Vector2) -> Vector2:
 	for site: Node2D in [main.game_map.sacred_site] + main.game_map.shrines:
 		if is_instance_valid(site):
-			var reach: float = site.get_capture_radius_world() + 2.0 * MapData.TILE_WIDTH
+			var reach: float = site.get_capture_radius_world() + MapData.TILE_HEIGHT
 			if place.distance_to(site.global_position) < reach:
 				place = site.global_position + site.global_position.direction_to(from) * reach
 	return place
@@ -503,13 +561,9 @@ func _town_of(unit: UnitBase) -> BuildingBase:
 	return nearest
 
 
-static func _around(cell: int) -> Array[int]:
-	var cells: Array[int] = [cell]
-	for way: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
-		var neighbour: int = ScoutRoute.cell_at(ScoutRoute.middle(cell) + way * ScoutRoute.CELL)
-		if neighbour not in cells:
-			cells.append(neighbour)
-	return cells
+## The ground in front of a Town Center, where its roof hides nobody.
+func _before(town: BuildingBase) -> Vector2:
+	return main.game_map.tile_to_world(main.game_map.world_to_tile(town.global_position) + town.footprint)
 
 
 # --- Save ---

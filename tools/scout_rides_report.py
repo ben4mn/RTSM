@@ -67,12 +67,12 @@ def draw(data, path):
 cases = [(int(kind), seed) for kind in args.maps.split(',') for seed in range(int(first), int(last or first) + 1)]
 with ThreadPoolExecutor(args.jobs) as pool:
     results = list(pool.map(run, cases))
-print('map seed | sheep home, all | site  shrines    town | seen 2:00 4:00 6:00 | deaths | us/frame')
+print('map seed | sheep home, all | site  shrines    town | seen 2:00 4:00 6:00 | nearest town / its range | stood | deaths | us/frame')
 for (kind, seed), data in zip(cases, results):
     sites = data['sites']
     print(f"{kind} {seed} | {data['sheep_home']:5.0f} {data['sheep_all']:5.0f} | {sites.get('0', -1):4.0f} {sites.get('1', -1):4.0f} {sites.get('2', -1):4.0f} {data['town']:6.0f} | "
           + ' '.join(f"{data['share'].get(key, 0):.0%}" for key in ('120', '240', '360'))
-          + f" | {[(d[0], d[1], d[2]) for d in data['deaths']]} | {data['usec'] / data['frames']:.1f}" + (' ERRORS' if data['errors'] else ''))
+          + f" | {data['nearest_town']:.2f} | {data['stood']:.0f} | {[(d[0], d[1], d[2]) for d in data['deaths']]} | {data['usec'] / data['frames']:.1f}" + (' ERRORS' if data['errors'] else ''))
     draw(data, args.out / f'map{kind}-seed{seed}.svg')
 middle = lambda values: statistics.median([value for value in values if value >= 0] or [-1])
 print('median: first sheep', middle([d['sheep_home'] for d in results]), 'site', middle([d['sites'].get('0', -1) for d in results]),
