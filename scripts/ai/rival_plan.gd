@@ -36,8 +36,8 @@ const NUMBERS: Dictionary = {
 			"castle_at": 310.0, "age_villagers": {2: 11, 3: 18}, "age_soldiers": {2: 2, 3: 2},
 			"army_from": 210.0, "guard_soldiers": 12, "late_guard": 20, "late_guard_from": 120.0, "strikes_from": 480.0,
 			"raid_from": 100.0, "raid_every": 100.0, "raid_size": [2, 3, 4],
-			"first_attack_at": 320.0, "centre_from": 320.0, "first_wave": 18, "first_wave_most": 18, "later_wave": 24, "castle_wave": 30,
-			"second_tc_delay": 0.0, "towers": 2, "siege": 4,
+			"first_attack_at": 320.0, "centre_from": 320.0, "first_wave": 18, "first_wave_most": 24, "later_wave": 24, "castle_wave": 30,
+			"second_tc_delay": 0.0, "towers": 2, "siege": 4, "gold_more": 0.08,
 		},
 		AIController.Difficulty.HARD: {
 			"villagers_dark": 16, "villagers_feudal": 30, "villagers_castle": 8,
@@ -45,7 +45,7 @@ const NUMBERS: Dictionary = {
 			"army_from": 190.0, "guard_soldiers": 13, "late_guard": 22, "late_guard_from": 110.0, "strikes_from": 420.0,
 			"raid_from": 25.0, "raid_every": 75.0, "raid_size": [3, 6, 6],
 			"first_attack_at": 290.0, "centre_from": 290.0, "first_wave": 20, "first_wave_most": 24, "later_wave": 28, "castle_wave": 34,
-			"second_tc_delay": 0.0, "towers": 3, "siege": 6,
+			"second_tc_delay": 0.0, "towers": 3, "siege": 6, "gold_more": 0.08,
 		},
 	},
 }
@@ -98,9 +98,10 @@ func trim_first_wave(army: Array) -> Array:
 	return army if ai._has_launched_field_attack else army.slice(0, int(value("first_wave_most", army.size())))
 
 
-## Towers come right after the second Town Center.
+## A tower comes right after the second Town Center, the others after the Smithy.
 func arrange(order: Array) -> Array:
-	if int(value("towers", 0)) > 0 and not ai._is_under_pressure and ai._town_center_count >= 2:
+	var due: bool = ai._get_building_count(BuildingData.BuildingType.WATCH_TOWER) == 0 or ai._get_building_count(BuildingData.BuildingType.BLACKSMITH) > 0
+	if due and int(value("towers", 0)) > 0 and not ai._is_under_pressure and ai._town_center_count >= 2:
 		order.erase(BuildingData.BuildingType.WATCH_TOWER)
 		order.insert(1, BuildingData.BuildingType.WATCH_TOWER)
 	return order
