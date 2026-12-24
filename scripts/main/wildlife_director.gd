@@ -336,6 +336,14 @@ func _start_follow(sheep: WildlifeNode, leader: UnitBase) -> void:
 	sheep.start_following(leader, count_followers(leader))
 
 
+## The sheep that trail `leader` stay where they are now.
+func leave_followers(leader: UnitBase) -> void:
+	for node: WildlifeNode in get_nodes(WildlifeData.SHEEP):
+		if node.get_leader() == leader:
+			node.stop_following()
+			node.manual_stay = true
+
+
 ## Sheep currently trailing `leader` (authority).
 func count_followers(leader: Node) -> int:
 	var count: int = 0
