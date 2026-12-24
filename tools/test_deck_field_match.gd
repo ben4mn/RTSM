@@ -221,12 +221,11 @@ func _test_runaways() -> void:
 	for worker: Node2D in crew:
 		worker.call("_begin_recovery")
 		worker.set("_recovery_waiting", true)
-		worker.set("_recovery_damage_remaining", 60.0)
+		worker.set("_recovery_damage_remaining", 2.0)
 	await wait(1.2)
-	var bell: DeckCard = card(&"field:bell")
-	expect(bell.is_visible_in_tree() and bell.caption == "Back to work" and bell.look == DeckCard.Look.GOLD, "nobody calls back the villagers who ran: %s" % bell.caption)
-	tap(&"field:bell")
-	expect(crew.all(func(worker: Node2D) -> bool: return not worker.call("is_auto_recovering")), "they do not go back to work")
+	expect(not card(&"field:bell").is_visible_in_tree() or card(&"field:bell").caption != "Back to work", "who ran is called back by hand")
+	await step(Villager.TOWN_QUIET_SECONDS + 3.0)
+	expect(crew.all(func(worker: Node2D) -> bool: return not worker.call("is_auto_recovering") and worker.call("has_active_gather_order")), "with the town quiet they do not go back to work")
 	for worker: Node2D in crew:
 		remove([worker])
 	await wait(1.0)
