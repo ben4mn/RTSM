@@ -309,7 +309,7 @@ const FRIENDLY_SEPARATION_REFRESH: float = 0.06
 const COMBAT_SPACING_SPEED_FRACTION: float = 0.5
 ## Men who fight keep this much more between them than men who walk, and a blade
 ## strikes this much farther, so that both sides can be told apart.
-const COMBAT_ROOM: float = 14.0
+const COMBAT_ROOM: float = 24.0
 ## Beyond its range a weapon still reaches this far.
 const REACH_MARGIN: float = 8.0
 const NAVIGATION_POINT_TOLERANCE: float = 4.0
@@ -1337,7 +1337,7 @@ func _process_attacking(delta: float) -> void:
 		_ordered_place = attack_target.global_position
 
 	var dist: float = global_position.distance_to(attack_target.global_position)
-	if dist > strike_reach():
+	if dist > strike_reach(attack_target):
 		if _should_abandon_auto_chase(attack_target, delta):
 			_abandon_auto_chase()
 			return
@@ -1349,7 +1349,7 @@ func _process_attacking(delta: float) -> void:
 			return
 		var unit_result: int = _navigate_toward(
 			attack_target.global_position,
-			strike_reach(),
+			strike_reach(attack_target),
 			delta,
 			true,
 			false
@@ -1440,7 +1440,7 @@ func _is_held_up(distance: float, delta: float) -> bool:
 		_approach_stalled = 0.0
 	else:
 		_approach_stalled += delta
-	if attack_cooldown <= 0.0 and (_approach_stalled >= APPROACH_BLOCKED_SECONDS or (is_ranged and distance > strike_reach() + SHOT_ON_THE_WAY_DISTANCE)):
+	if attack_cooldown <= 0.0 and (_approach_stalled >= APPROACH_BLOCKED_SECONDS or (is_ranged and distance > strike_reach(attack_target) + SHOT_ON_THE_WAY_DISTANCE)):
 		var near: UnitBase = UnitBattleSense.enemy_in_reach(self)
 		if near != null:
 			_strike(near)
@@ -1457,9 +1457,11 @@ func _is_held_up(distance: float, delta: float) -> bool:
 	return true
 
 
-## A man this near can be hit.
-func strike_reach() -> float:
-	return attack_range + REACH_MARGIN + (0.0 if is_ranged or unit_type == UnitData.UnitType.VILLAGER else COMBAT_ROOM)
+## `target` can be hit from this near. Two blades fight at arm's length; a bow has
+## to be reached, or Warriors would beat Archers. Null: the longest reach he has.
+func strike_reach(target: UnitBase = null) -> float:
+	var at_arms_length: bool = not is_ranged and unit_type != UnitData.UnitType.VILLAGER and (target == null or not target.is_ranged)
+	return attack_range + REACH_MARGIN + (COMBAT_ROOM if at_arms_length else 0.0)
 
 
 func _relax_combat_spacing(delta: float, target_position: Vector2) -> void:
@@ -1474,10 +1476,10 @@ func _relax_combat_spacing(delta: float, target_position: Vector2) -> void:
 		return
 	var proposed: Vector2 = global_position + _separation_vector * speed * COMBAT_SPACING_SPEED_FRACTION * delta
 	var from_target: Vector2 = proposed - target_position
-	var allowed_radius: float = strike_reach()
+	var allowed_radius: float = strike_reach(attack_target)
 	# Resolve friendly pressure around the opponent, not through its body.
 	# Preserve an already closer position instead of teleporting outwards.
-	var inner_radius: float = minf(strike_reach() - REACH_MARGIN, global_position.distance_to(target_position))
+	var inner_radius: float = minf(allowed_radius - REACH_MARGIN, global_position.distance_to(target_position))
 	if from_target.length() < inner_radius:
 		var radial: Vector2 = from_target.normalized() if not from_target.is_zero_approx() else (global_position - target_position).normalized()
 		proposed = target_position + radial * inner_radius
@@ -1678,9 +1680,9 @@ func respond_to_attacker(attacker: UnitBase) -> void:
 		return
 	if attacker.player_owner == player_owner or _is_valid_target(attack_target):
 		return
-	if stance == Stance.STAND_GROUND and not attack_move and global_position.distance_to(attacker.global_position) > strike_reach():
+	if stance == Stance.STAND_GROUND and not attack_move and global_position.distance_to(attacker.global_position) > strike_reach(attacker):
 		return
-	if global_position.distance_to(attacker.global_position) > strike_reach() and not UnitBattleSense.may_follow(attacker, self):
+	if global_position.distance_to(attacker.global_position) > strike_reach(attacker) and not UnitBattleSense.may_follow(attacker, self):
 		return
 	var saved_building: WeakRef = weakref(attack_building_target) if defending_assault else null
 	var saved_forced: bool = _forced_attack
@@ -1702,7 +1704,7 @@ func _consider_nearby_threat() -> void:
 		return
 	if _forced_attack or _suspended_building_target != null or _auto_attack_timer > 0.0 or _attack_windup_remaining >= 0.0:
 		return
-	if _is_valid_target(attack_target) and not attack_target.is_running_from(self) and global_position.distance_to(attack_target.global_position) <= strike_reach():
+	if _is_valid_target(attack_target) and not attack_target.is_running_from(self) and global_position.distance_to(attack_target.global_position) <= strike_reach(attack_target):
 		return
 	if attack_building_target != null and bool(UnitData.UNITS.get(unit_type, {}).get("auto_target_buildings_first", false)):
 		return
@@ -1831,7 +1833,7 @@ func _advance_attack_windup(delta: float) -> void:
 			VFX.hit_burst(get_tree(), building.global_position, Color(1.0, 0.7, 0.3))
 	else:
 		var unit := target as UnitBase
-		if global_position.distance_to(unit.global_position) > strike_reach() + 4.0 + RunDown.step_of(unit):
+		if global_position.distance_to(unit.global_position) > strike_reach(unit) + 4.0 + RunDown.step_of(unit):
 			return
 		if is_ranged:
 			Combat.launch_ranged_attack(self, unit)
@@ -1974,7 +1976,7 @@ func get_remaining_navigation_path() -> PackedVector2Array:
 	# A reusable chase route is internal while the fighter is already in
 	# reach. Hide it until movement actually resumes, including target loss.
 	if current_state == State.ATTACKING and attack_target != null:
-		if not _is_valid_target(attack_target) or global_position.distance_to(attack_target.global_position) <= strike_reach():
+		if not _is_valid_target(attack_target) or global_position.distance_to(attack_target.global_position) <= strike_reach(attack_target):
 			return remaining
 	remaining.append(global_position)
 	for index: int in range(maxi(0, path_index), path.size()):
@@ -2224,7 +2226,7 @@ func _update_friendly_separation(movement_direction: Vector2 = Vector2.ZERO) -> 
 	# 18 is the largest current role radius (Siege); exact role checks follow.
 	var own_size: float = UNIT_SIZES.get(unit_type, 12.0)
 	var own_position: Vector2 = global_position
-	var room: float = 8.0 + (COMBAT_ROOM if current_state == State.ATTACKING and unit_type != UnitData.UnitType.VILLAGER else 0.0)
+	var room: float = 8.0 + (COMBAT_ROOM if current_state == State.ATTACKING and movement_direction.is_zero_approx() and unit_type != UnitData.UnitType.VILLAGER else 0.0)
 	var neighborhood: float = maxf(FRIENDLY_SEPARATION_RADIUS, own_size + 18.0 + room)
 	if navigating: neighborhood += NAVIGATION_CROWDED_WAYPOINT_RADIUS
 	for node in get_nearby_units(neighborhood):

@@ -40,7 +40,7 @@ static func best_unit(attacker: UnitBase, radius: float, skip_doomed: bool = fal
 		if unit.player_owner != attacker.player_owner:
 			if not RunDown.is_spared(attacker, unit):
 				enemies.append(unit)
-		elif not unit.is_ranged and unit.current_state == UnitBase.State.ATTACKING and is_instance_valid(unit.attack_target) and unit.global_position.distance_to(unit.attack_target.global_position) <= unit.strike_reach():
+		elif not unit.is_ranged and unit.current_state == UnitBase.State.ATTACKING and is_instance_valid(unit.attack_target) and unit.global_position.distance_to(unit.attack_target.global_position) <= unit.strike_reach(unit.attack_target):
 			ringed_by[unit.attack_target] = int(ringed_by.get(unit.attack_target, 0)) + 1
 	var charging: bool = UnitAbilities.is_charging(attacker)
 	var best: UnitBase = null
@@ -51,7 +51,7 @@ static func best_unit(attacker: UnitBase, radius: float, skip_doomed: bool = fal
 		if distance > radius:
 			continue
 		var rank: int = _unit_priority(attacker, unit) * 2 + int(Combat.get_counter_bonus(attacker.unit_type, unit.unit_type) > 1.0)
-		if not attacker.is_ranged and int(ringed_by.get(unit, 0)) >= MELEE_RING and distance > attacker.strike_reach():
+		if not attacker.is_ranged and int(ringed_by.get(unit, 0)) >= MELEE_RING and distance > attacker.strike_reach(unit):
 			rank = 0
 		if charging and UnitAbilities.stops_charge(unit):
 			rank = 0

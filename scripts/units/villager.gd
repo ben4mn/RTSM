@@ -340,7 +340,7 @@ func _check_visible_economic_threats() -> void:
 			_observed_worker_threat_distances.has(instance_id)
 			and float(_observed_worker_threat_distances[instance_id]) - distance >= ECONOMIC_THREAT_CLOSING_STEP
 		)
-		if distance <= enemy.strike_reach() or enemy.current_state == State.ATTACKING or closing:
+		if distance <= enemy.strike_reach(self) or enemy.current_state == State.ATTACKING or closing:
 			threatened = true
 	_observed_worker_threat_distances = observed
 	if threatened:
