@@ -2,8 +2,8 @@ extends RefCounted
 ## The end of a war that is already won: the beaten rival throws in everything
 ## it has once, then raises a white flag. The flag is only an offer. The war
 ## goes on until the player accepts it, or until the rival has an army again.
-## Once the Sacred clock is open the charge goes there, and it comes earlier,
-## while the rival is only behind: holding the site is its way back into the
+## Once the Sacred clock is open the charge goes there unless its town is under
+## attack, and it comes earlier, while the rival is only behind: holding the site is its way back into the
 ## match. Easy raises the flag without a charge.
 
 enum Phase { FIGHTING, CHARGE, FLAG }
@@ -81,7 +81,7 @@ func tick() -> bool:
 	if charged or ai.difficulty == AIController.Difficulty.EASY:
 		phase = Phase.FLAG
 		return false
-	return _charge(false)
+	return _charge(_is_site_open() and not _is_town_attacked())
 
 
 ## The offer stands now. It is taken back while the player is in danger, and
@@ -128,6 +128,11 @@ func _is_site_open() -> bool:
 func _is_site_worth_all() -> bool:
 	var site: Node2D = ai._get_sacred_site()
 	return _is_site_open() and (int(site.owning_player) != ai.enemy_id or site.victory_timer >= site.victory_hold_time * 0.5)
+
+
+func _is_town_attacked() -> bool:
+	return ai._get_visible_enemies().any(func(foe: UnitBase) -> bool:
+		return foe.damage > 0.0 and foe.unit_type not in [UnitData.UnitType.VILLAGER, UnitData.UnitType.SCOUT] and foe.global_position.distance_to(ai._base_position) <= VILLAGER_CHARGE_RADIUS)
 
 
 func _player_fighters() -> Array:
