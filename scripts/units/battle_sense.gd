@@ -27,12 +27,14 @@ const WALL_LOOK_SECONDS: float = 1.0
 const RESTING_HEALTH: float = 0.5
 ## A group order leaves a soldier this close (px beyond its reach) to an enemy
 ## it beats with that enemy.
-const OWN_MATCH_REACH: float = 40.0
+const OWN_MATCH_REACH: float = 32.0
 ## Whoever went home to heal helps his friends again from this health on.
 const HEALED_SHARE: float = 0.9
 const SECTION: String = "told_to_run"
 ## Soldiers sent together keep their places beside each other up to this far.
 const GROUP_SPREAD: float = 60.0
+## A step this much nearer to what shoots is no way deeper under its arrows yet.
+const DEEPER: float = 2.0 * MapData.WORLD_UNITS_PER_RANGE_TILE
 
 ## Friends who stand closer together than this (px) look like one man.
 const STACKED: float = 18.0
@@ -115,14 +117,17 @@ static func room_beside(unit: UnitBase) -> Vector2:
 	return best
 
 
-## False when `enemy` is too far from the place `unit` guards. Who ran there also
-## leaves alone whom he could only reach under arrows he does not stand in.
+## False when `enemy` is too far from the place `unit` guards, or could only be
+## reached under arrows his order does not lead him into.
 static func may_follow(enemy: UnitBase, unit: UnitBase, helping: bool = false) -> bool:
+	if keeps_post(unit) and unit.global_position.distance_to(enemy.global_position) > unit.strike_reach(enemy) \
+			and _leads_under_arrows(unit, enemy.global_position, unit.global_position.distance_to(enemy.global_position) - unit.attack_range):
+		return false
 	if not unit._post.is_finite():
 		return true
 	var way: Vector2 = enemy.global_position - unit._post
 	if unit._ran_here:
-		return tiles_on_ground(way) <= RAN_LEASH_TILES and not _is_under_arrows(unit, way)
+		return tiles_on_ground(way) <= RAN_LEASH_TILES
 	if (helping or unit._helping_friend) and tiles_on_ground(way) <= DEFEND_TILES:
 		return true
 	return way.length() <= unit._get_auto_chase_leash() + (HELP_RADIUS if helping and not unit._helping_friend else 0.0)
@@ -133,16 +138,49 @@ static func tiles_on_ground(step: Vector2) -> float:
 	return (step / Vector2(MapData.TILE_WIDTH, MapData.TILE_HEIGHT)).length() * sqrt(2.0)
 
 
-## `way`: from his place to the enemy. He stops as soon as he can hit.
-static func _is_under_arrows(unit: UnitBase, way: Vector2) -> bool:
-	var spot: Vector2 = unit._post + way.limit_length(maxf(0.0, way.length() - unit.attack_range))
+## A wall he picks himself must not cost him more than it is worth.
+static func may_raze(building: BuildingBase, unit: UnitBase) -> bool:
+	var way: float = unit._get_building_attack_distance(building) - unit.attack_range
+	return way <= UnitBase.WALL_REACH or not _leads_under_arrows(unit, building.global_position, way)
+
+
+static func shoots(building: BuildingBase) -> bool:
+	return building.state == BuildingBase.State.ACTIVE and building.tower_attack_damage > 0 and not building.is_queued_for_deletion()
+
+
+## He would walk `way` toward `goal` and stand under the arrows of a building
+## that does not reach the place of his order. Only an order leads there. Who was
+## sent at a building goes no deeper under them than his way to it does.
+static func _leads_under_arrows(unit: UnitBase, goal: Vector2, way: float) -> bool:
+	var spot: Vector2 = unit.global_position.move_toward(goal, maxf(0.0, way))
+	var sent_to: Vector2 = Vector2.INF
+	var holds: bool = holds_building_order(unit)
 	for node: Node in unit.get_tree().get_nodes_in_group("buildings"):
 		var building := node as BuildingBase
-		if building == null or building.player_owner == unit.player_owner or building.state != BuildingBase.State.ACTIVE or building.tower_attack_damage <= 0:
+		if building == null or building.player_owner == unit.player_owner or not shoots(building) or building.global_position.distance_to(spot) > building.tower_attack_range:
 			continue
-		if building.global_position.distance_to(spot) <= building.tower_attack_range and building.global_position.distance_to(unit._post) > building.tower_attack_range:
+		if not sent_to.is_finite():
+			sent_to = _place_of_order(unit)
+		var ordered: float = building.global_position.distance_to(sent_to)
+		if holds:
+			ordered = minf(ordered, building.global_position.distance_to(unit.global_position))
+		if ordered > building.tower_attack_range or holds and building.global_position.distance_to(spot) < ordered - DEEPER:
 			return true
 	return false
+
+
+## Where the last order leads, or where he stands since it ended.
+static func _place_of_order(unit: UnitBase) -> Vector2:
+	if unit._ordered_place.is_finite():
+		return unit._ordered_place
+	var building: Variant = unit._suspended_building_target.get_ref() if unit._suspended_building_target != null else null
+	if building == null and unit._forced_attack:
+		building = unit.attack_building_target
+	if is_instance_valid(building):
+		return building.global_position
+	if unit._post.is_finite():
+		return unit._post
+	return unit.move_target if unit.attack_move else unit.global_position
 
 
 ## Drops what he does without an order: a wall he chose himself, or the way back
@@ -283,14 +321,15 @@ static func _striker_of(unit: UnitBase) -> UnitBase:
 				or not unit._is_valid_target(enemy) or unit._is_auto_target_temporarily_ignored(enemy):
 			continue
 		var score: Array = [int(enemy.attack_target != unit), unit.global_position.distance_squared_to(enemy.global_position)]
-		if (best == null or score < best_score) and (enemy.attack_target == unit or has_room(unit, enemy)):
+		if (best == null or score < best_score) and (enemy.attack_target == unit or has_room(unit, enemy)) and may_follow(enemy, unit):
 			best = enemy
 			best_score = score
 	return best
 
 
-static func strikes_side_of(enemy: UnitBase, unit: UnitBase) -> bool:
-	return enemy.current_state == UnitBase.State.ATTACKING and _strikes(enemy, unit.player_owner)
+## On the way to a building he was sent at: only who strikes his side stops him.
+static func may_turn_on(enemy: UnitBase, unit: UnitBase) -> bool:
+	return enemy.current_state == UnitBase.State.ATTACKING and _strikes(enemy, unit.player_owner) and may_follow(enemy, unit)
 
 
 ## Nobody left to fight here and no other order: march on to where the enemy
@@ -314,7 +353,7 @@ static func strike_target(unit: UnitBase, wanted: UnitBase) -> UnitBase:
 
 ## Best enemy the unit can hit from where it stands, leaving out the doomed.
 static func enemy_in_reach(unit: UnitBase) -> UnitBase:
-	return UnitAutoTargeting.best_unit(unit, unit.attack_range + 8.0, true)
+	return UnitAutoTargeting.best_unit(unit, unit.strike_reach(), true, func(enemy: UnitBase) -> bool: return unit.global_position.distance_to(enemy.global_position) <= unit.strike_reach(enemy))
 
 
 ## False when blows on their way already finish `target`, or for a melee
@@ -327,7 +366,7 @@ static func has_room(unit: UnitBase, target: UnitBase) -> bool:
 	var friends: int = 0
 	for node: Node in target.get_nearby_units(FIGHT_RADIUS):
 		var other := node as UnitBase
-		if other != null and other.player_owner == unit.player_owner and other.current_state == UnitBase.State.ATTACKING and other.attack_target == target and other.global_position.distance_to(target.global_position) <= other.attack_range + 8.0:
+		if other != null and other.player_owner == unit.player_owner and other.current_state == UnitBase.State.ATTACKING and other.attack_target == target and other.global_position.distance_to(target.global_position) <= other.strike_reach(target):
 			friends += 1
 	return friends < UnitAutoTargeting.MELEE_RING
 
@@ -377,7 +416,7 @@ static func _would_leave_site(unit: UnitBase, enemy: UnitBase) -> bool:
 		return false
 	var ring: float = site.get_capture_radius_world()
 	return unit.global_position.distance_to(site.global_position) <= ring \
-		and enemy.global_position.distance_to(site.global_position) > ring + unit.attack_range + 8.0
+		and enemy.global_position.distance_to(site.global_position) > ring + unit.strike_reach(enemy)
 
 
 ## A town that soldiers were sent into comes down without another order: the
@@ -391,21 +430,21 @@ static func next_wall(unit: UnitBase) -> BuildingBase:
 	if not one_fell and unit._simulation_elapsed_seconds < unit._wall_look_at:
 		return null
 	unit._wall_look_at = unit._simulation_elapsed_seconds + WALL_LOOK_SECONDS
-	var wall: BuildingBase = UnitAutoTargeting.nearest_building(unit, NEXT_WALL_RADIUS if one_fell else RAZE_RADIUS)
+	var wall: BuildingBase = UnitAutoTargeting.nearest_building(unit, NEXT_WALL_RADIUS if one_fell else RAZE_RADIUS, may_raze.bind(unit))
 	if wall != null:
 		return wall
 	for node: Node in unit.get_nearby_units(FIGHT_RADIUS):
 		var friend := node as UnitBase
 		if friend == null or friend == unit or friend.player_owner != unit.player_owner or friend.current_state != UnitBase.State.ATTACKING:
 			continue
-		if unit._is_valid_building_target(friend.attack_building_target) and not unit._is_auto_target_temporarily_ignored(friend.attack_building_target) and unit.global_position.distance_to(friend.global_position) <= FIGHT_RADIUS:
+		if unit._is_valid_building_target(friend.attack_building_target) and not unit._is_auto_target_temporarily_ignored(friend.attack_building_target) and unit.global_position.distance_to(friend.global_position) <= FIGHT_RADIUS and may_raze(friend.attack_building_target, unit):
 			return friend.attack_building_target
 	return null
 
 
 ## Really fighting, not merely chasing something across the map.
 static func _is_fighting(unit: UnitBase) -> bool:
-	return is_instance_valid(unit.attack_target) and unit.global_position.distance_to(unit.attack_target.global_position) <= unit.attack_range + 8.0
+	return is_instance_valid(unit.attack_target) and unit.global_position.distance_to(unit.attack_target.global_position) <= unit.strike_reach(unit.attack_target)
 
 
 ## `enemy` is hitting somebody or something of `owner`.
@@ -428,7 +467,7 @@ static func _is_met(enemy: UnitBase) -> bool:
 static func order_attack(unit: UnitBase, target: UnitBase, group: Array) -> void:
 	var own: UnitBase = unit.attack_target if group.size() > 1 and unit._is_valid_target(unit.attack_target) else null
 	if own == null or own == target or not unit._is_valid_target(target) or Combat.get_counter_bonus(unit.unit_type, own.unit_type) <= 1.0 or Combat.get_counter_bonus(unit.unit_type, target.unit_type) > 1.0 \
-			or unit.global_position.distance_to(own.global_position) > unit.attack_range + OWN_MATCH_REACH:
+			or unit.global_position.distance_to(own.global_position) > unit.strike_reach(own) + OWN_MATCH_REACH:
 		unit.command_attack(target)
 		return
 	unit.command_attack(own)

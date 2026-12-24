@@ -86,7 +86,7 @@ func _test_picks() -> void:
 	expect(_sel.is_picked_in_view(), "and the view does not go to them")
 	await _show(tc.global_position)
 	tap(&"army:all")
-	expect(card(&"army:all").badge == "6/11" and card(&"army:all").look == DeckCard.Look.PICKED, "a tap picked 6 of 11 and Army says %s" % card(&"army:all").badge)
+	expect(card(&"army:all").badge == "6" and card(&"army:all").look == DeckCard.Look.PICKED, "a tap picked 6 of 11 and Army says %s" % card(&"army:all").badge)
 	await hold(&"army:all", 0.45)
 	expect(card(&"army:all").look == DeckCard.Look.PICKED, "Army is not outlined with all 11 picked")
 	tap(&"army:archer")
@@ -396,7 +396,7 @@ func _test_hammer() -> void:
 
 
 ## An attack by hand is the charge. At a Warrior nobody gallops and the line says
-## why, once. At anybody else they do, and the ring on the Riders fills again.
+## why, once. At anybody else they do.
 func _test_charge() -> void:
 	var civ: int = GameManager.players[0]["civilization"]
 	GameManager.players[0]["civilization"] = CivilizationData.Civilization.CROWNLANDS
@@ -408,9 +408,6 @@ func _test_charge() -> void:
 	rider._ability_ready = true
 	ArmyOrders._charges_told = 0
 	tap(&"army:all")
-	main.deck_orders.refresh()
-	var card_of_riders: DeckCard = card(&"army:cavalry")
-	expect(card_of_riders.ring < 0.0, "a rested Rider shows a ring")
 	await frames(3)
 	tap_at(screen_of(warrior.get_visual_position()))
 	expect(rider.attack_target == warrior and line() == "Warriors stop a charge.", "sent at a Warrior the line says: " + line())
@@ -424,7 +421,6 @@ func _test_charge() -> void:
 	main.deck_orders.handlers.values().map(func(handler: DeckHandler) -> void: handler.tick())
 	main.deck_orders.refresh()
 	expect(line() == "Riders charge. Then they rest %d seconds." % UnitAbilities.CHARGE_RECHARGE_SECONDS, "the line does not say what a gallop is: " + line())
-	expect(card_of_riders.ring >= 0.0, "the ring does not show his rest")
 	remove(riders + ([warrior, target] as Array[Node2D]))
 	GameManager.players[0]["civilization"] = civ
 	main.deck_orders.refresh()

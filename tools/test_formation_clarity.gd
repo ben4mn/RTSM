@@ -126,10 +126,7 @@ func _selection_contracts() -> void:
 	_expect(first._health_bar.visible, "new wound reveals a bar")
 	first.heal(first.max_hp)
 	await _frames(3)
-	_expect(first._health_bar.visible, "freshly healed bar remains through fade")
-	first._update_sprite_motion(0.6)
-	await _frames(3)
-	_expect(not first._health_bar.visible, "full health recedes again")
+	_expect(not first._health_bar.visible, "only the hurt wear a bar")
 	selection.select_many(riders.slice(0, 3))
 	(riders[2] as UnitBase).current_state = UnitBase.State.DEAD
 	selection._prune_stale_selection()

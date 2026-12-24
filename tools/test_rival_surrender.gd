@@ -213,9 +213,7 @@ func _check_stragglers() -> void:
 		main._stats[0].units_killed = 20
 		await twelve_hands()
 		stand.tick()
-		var whole: int = home.hp
-		Combat.deal_damage_to_building(men[0], home)
-		var usual: int = whole - home.hp
+		var usual: int = roundi(Combat.calculate_building_damage(men[0]))
 		wait_out(33.0)
 		expect(stand.phase == stand.Phase.CHARGE and charges.size() == 1, "level %d: without a soldier he does not make a last charge" % level)
 		expect(stand.charging.size() == int(stand.MOB[level]), "level %d: %d come" % [level, stand.charging.size()])
@@ -225,7 +223,7 @@ func _check_stragglers() -> void:
 		await step(0.5)
 		wait_out(1.5)
 		expect(stand.phase == stand.Phase.FLAG and stand.is_offered(), "level %d: broken, it raises the flag" % level)
-		whole = home.hp
+		var whole: int = home.hp
 		Combat.deal_damage_to_building(men[0], home)
 		expect(whole - home.hp >= usual * 2, "his walls hold as if somebody defended them: %d, before %d" % [whole - home.hp, usual])
 		home.hp = int(home.max_hp * 0.6)

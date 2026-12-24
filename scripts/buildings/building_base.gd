@@ -109,6 +109,12 @@ const SEE_THROUGH_SECONDS: float = 0.18
 var _see_through: bool = false
 var _solidity: float = 1.0
 var _solidity_tween: Tween = null
+## The player sent his men at it; BattleMarks draws the mark.
+var is_given_target: bool = false:
+	set(value):
+		if value != is_given_target:
+			is_given_target = value
+			queue_redraw()
 var tower_attack_damage: int = 0
 var tower_attack_range: float = 0.0  # Runtime world units; data is range tiles.
 var tower_attack_interval: float = 1.5
@@ -519,15 +525,11 @@ func _draw() -> void:
 		draw_rect(Rect2(_footprint_center.x - bar_w * 0.5, bar_y, bar_w, bar_h), Color(0.2, 0.2, 0.2))
 		draw_rect(Rect2(_footprint_center.x - bar_w * 0.5, bar_y, bar_w * build_progress, bar_h), Color(0.2, 0.8, 0.2))
 
-	# Health bar (only when active and damaged)
-	if state == State.ACTIVE and hp < max_hp:
-		var bar_w := pixel_w * 0.6
-		var bar_h := 3.0
-		var bar_y := _visual_top - 8.0
+	if state == State.ACTIVE and (hp < max_hp or is_given_target):
+		var bar := Rect2(_footprint_center.x - pixel_w * 0.3, _visual_top - 8.0, pixel_w * 0.6, 4.0)
 		var hp_ratio := float(hp) / float(max_hp)
-		var hp_color := Color(0.2, 0.8, 0.2) if hp_ratio > 0.5 else Color(0.8, 0.8, 0.2) if hp_ratio > 0.25 else Color(0.8, 0.2, 0.2)
-		draw_rect(Rect2(_footprint_center.x - bar_w * 0.5, bar_y, bar_w, bar_h), Color(0.2, 0.2, 0.2))
-		draw_rect(Rect2(_footprint_center.x - bar_w * 0.5, bar_y, bar_w * hp_ratio, bar_h), hp_color)
+		draw_rect(bar.grow(1.0), Color("293235"))
+		draw_rect(Rect2(bar.position, Vector2(bar.size.x * hp_ratio, bar.size.y)), UnitBase.health_color(player_owner, hp_ratio))
 
 	# Only the selected producer shows its own rally flag; without one Meet decides.
 	if is_selected and rally_point_is_custom and state == State.ACTIVE and not trainable_units.is_empty():
@@ -538,6 +540,11 @@ func _draw() -> void:
 		draw_arc(rp_local, 5.0 * scale_factor, 0.0, TAU, 20, flag_color, scale_factor)
 		draw_line(rp_local, rp_local + Vector2(0, -14) * scale_factor, flag_color, 1.5 * scale_factor)
 		draw_colored_polygon(PackedVector2Array([rp_local + Vector2(0, -14) * scale_factor, rp_local + Vector2(9, -11) * scale_factor, rp_local + Vector2(0, -8) * scale_factor]), flag_color)
+
+
+## The top of the health bar, from the middle of the footprint.
+func bar_top() -> float:
+	return _visual_top - 9.0 - _footprint_center.y
 
 
 func refresh_pennant() -> void:

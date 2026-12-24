@@ -60,7 +60,7 @@ func _test_shared_target(blocked: bool) -> void:
 		for attacker: UnitBase in attackers:
 			attacker._process(1.0 / 60.0)
 			_expect(arena.is_tile_walkable(arena.world_to_tile(attacker.position)), "spacing stays outside a blocked tile")
-			_expect(attacker.position.distance_to(defender.position) <= attacker.attack_range + 8.01, "spacing remains inside the current attack circle")
+			_expect(attacker.position.distance_to(defender.position) <= attacker.strike_reach(defender) + 0.01, "spacing remains inside the current attack circle")
 			_expect(attacker.position.distance_to(defender.position) >= 15.99, "spacing does not push attackers through the target body")
 		for child: Node in arena.get_children():
 			if child.has_method("advance_committed_hit"):

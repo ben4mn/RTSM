@@ -233,7 +233,7 @@ func _test_fight_elsewhere() -> void:
 	_stop(men)
 	await look_at_place(site.global_position)
 	main.deck_orders.refresh()
-	expect(card(&"army:all").badge == "3/8", "a tap takes the guards you see: %s" % card(&"army:all").badge)
+	expect(card(&"army:all").badge == "3", "a tap takes the guards you see: %s" % card(&"army:all").badge)
 	men.resize(5)
 	_sel.select_many(men)
 	tap_at(screen_of(site.global_position))

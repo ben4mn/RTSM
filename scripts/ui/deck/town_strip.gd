@@ -43,7 +43,6 @@ func refresh(snapshot: Dictionary) -> void:
 		var idle: int = workers.get("idle", 0)
 		card.badge = "!" if (town.get("dry", {}) as Dictionary).has(kind) else ("+%d" % idle if idle > 0 and town.get("needed", "") == kind else "")
 		card.short = (town.get("short", {}) as Dictionary).has(kind)
-		card.falling = (town.get("falling", {}) as Dictionary).has(kind)
 		card.accessibility_name = "%s %s, villagers %d%s" % [kind.capitalize(), card.caption, card.crew, ", idle %d" % idle if idle > 0 else ""]
 	_refresh_homes(snapshot, town.get("homes", {}))
 	_refresh_age(snapshot.get("upgrades", {}), int(snapshot.get("age", 1)))
@@ -74,7 +73,7 @@ func _refresh_homes(snapshot: Dictionary, homes: Dictionary) -> void:
 	var card: DeckCard = cards[&"town:homes"]
 	card.caption = "%d/%d" % [snapshot.get("population", 0), snapshot.get("population_cap", 0)]
 	var coming: int = homes.get("coming", 0)
-	card.note = "+%d" % coming if coming > 0 else ("The most" if homes.get("full", false) else "Homes")
+	card.note = "+%d" % coming if coming > 0 else "Homes"
 	card.progress = homes.get("progress", -1.0) if coming > 0 else -1.0
 	card.plus = not homes.get("full", false)
 	card.look = DeckCard.Look.GOLD if homes.get("urgent", false) else DeckCard.Look.NORMAL

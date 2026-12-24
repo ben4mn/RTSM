@@ -149,8 +149,6 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 			var numbers: Dictionary = snapshot["army"]["types"][TYPE_OF[id]]
 			numbers["would"] = numbers["picked"]
 	snapshot["army"]["eye"] = _eye()
-	# -1 without Chevaliers among the picked, else how far the best one has rested.
-	snapshot["army"]["charge"] = UnitAbilities.recharge_fraction(_picked()) if UnitAbilities.has_charge(_picked()) else -1.0
 
 
 func tick() -> void:

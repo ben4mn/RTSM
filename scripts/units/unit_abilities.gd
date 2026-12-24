@@ -314,7 +314,7 @@ static func _gallop_reaches(target: Variant, unit: UnitBase) -> bool:
 		return false
 	if map == null or not map.has_method("get_navigation_world_path") or unit._is_navigation_segment_clear(from, to, map):
 		return true
-	var reach: float = unit.attack_range + 8.0
+	var reach: float = unit.strike_reach()
 	# A person's rider looks along the way he is riding already.
 	var route: PackedVector2Array = map.get_navigation_world_path(from, to, reach) if _charges_by_itself(unit.player_owner) else unit.get_remaining_navigation_path()
 	if route.is_empty() or route[route.size() - 1].distance_to(to) > reach + MapData.TILE_WIDTH * 0.5:

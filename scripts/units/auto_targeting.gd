@@ -8,16 +8,16 @@ const FOOTPRINT_REACH_PER_TILE: float = float(maxi(MapData.TILE_WIDTH, MapData.T
 const MELEE_RING: int = 5
 
 
-static func find_target(attacker: UnitBase, unit_radius: float, building_radius: float, buildings_first: bool, accept: Callable = Callable()) -> Node2D:
+static func find_target(attacker: UnitBase, unit_radius: float, building_radius: float, buildings_first: bool, accept: Callable = Callable(), accept_wall: Callable = Callable()) -> Node2D:
 	if buildings_first:
-		var building: BuildingBase = nearest_building(attacker, building_radius)
+		var building: BuildingBase = nearest_building(attacker, building_radius, accept_wall)
 		if building != null:
 			return building
 	var unit: UnitBase = best_unit(attacker, unit_radius, false, accept)
 	if unit != null:
 		return unit
 	if not buildings_first:
-		return nearest_building(attacker, building_radius)
+		return nearest_building(attacker, building_radius, accept_wall)
 	return null
 
 
@@ -40,7 +40,7 @@ static func best_unit(attacker: UnitBase, radius: float, skip_doomed: bool = fal
 		if unit.player_owner != attacker.player_owner:
 			if not RunDown.is_spared(attacker, unit):
 				enemies.append(unit)
-		elif not unit.is_ranged and unit.current_state == UnitBase.State.ATTACKING and is_instance_valid(unit.attack_target) and unit.global_position.distance_to(unit.attack_target.global_position) <= unit.attack_range + 8.0:
+		elif not unit.is_ranged and unit.current_state == UnitBase.State.ATTACKING and is_instance_valid(unit.attack_target) and unit.global_position.distance_to(unit.attack_target.global_position) <= unit.strike_reach(unit.attack_target):
 			ringed_by[unit.attack_target] = int(ringed_by.get(unit.attack_target, 0)) + 1
 	var charging: bool = UnitAbilities.is_charging(attacker)
 	var best: UnitBase = null
@@ -51,7 +51,7 @@ static func best_unit(attacker: UnitBase, radius: float, skip_doomed: bool = fal
 		if distance > radius:
 			continue
 		var rank: int = _unit_priority(attacker, unit) * 2 + int(Combat.get_counter_bonus(attacker.unit_type, unit.unit_type) > 1.0)
-		if not attacker.is_ranged and int(ringed_by.get(unit, 0)) >= MELEE_RING and distance > attacker.attack_range + 8.0:
+		if not attacker.is_ranged and int(ringed_by.get(unit, 0)) >= MELEE_RING and distance > attacker.strike_reach(unit):
 			rank = 0
 		if charging and UnitAbilities.stops_charge(unit):
 			rank = 0
@@ -83,7 +83,8 @@ static func _unit_priority(attacker: UnitBase, target: UnitBase) -> int:
 	return 1
 
 
-static func nearest_building(attacker: UnitBase, radius: float) -> BuildingBase:
+## `accept` (building) -> bool leaves some out.
+static func nearest_building(attacker: UnitBase, radius: float, accept: Callable = Callable()) -> BuildingBase:
 	var nearest: BuildingBase = null
 	var nearest_distance: float = radius
 	for candidate: Node in attacker.get_tree().get_nodes_in_group("buildings"):
@@ -99,7 +100,7 @@ static func nearest_building(attacker: UnitBase, radius: float) -> BuildingBase:
 			continue
 		var distance: float = attacker._get_building_attack_distance(building)
 		if distance < nearest_distance:
-			if not attacker._is_valid_building_target(building) or attacker._is_auto_target_temporarily_ignored(building):
+			if not attacker._is_valid_building_target(building) or attacker._is_auto_target_temporarily_ignored(building) or (accept.is_valid() and not accept.call(building)):
 				continue
 			nearest_distance = distance
 			nearest = building

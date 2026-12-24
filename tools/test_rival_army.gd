@@ -205,6 +205,9 @@ func _check_momentum() -> void:
 	expect(momentum.is_recovering(), "a save remembers the rest")
 	own.append_array(rival_units([INF_, INF_, INF_, INF_, INF_, INF_]))
 	await step(0.3)
+	# The two sides stand near enough to trade the first blows.
+	for unit: UnitBase in own:
+		unit.hp = unit.max_hp
 	momentum.tick()
 	expect(not momentum.is_recovering(), "with an army again the rest is over")
 	for foe: UnitBase in foes.slice(2):

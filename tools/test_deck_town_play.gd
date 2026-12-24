@@ -30,7 +30,6 @@ func run_cases() -> void:
 	await _test_danger()
 	_test_nobody_free()
 	_test_seen_before()
-	_test_falling()
 	await _test_shelter()
 	await _test_homes()
 	await _test_age_and_upgrades()
@@ -189,23 +188,6 @@ func _test_seen_before() -> void:
 	var places: Array[Dictionary] = [{"score": 0.0, "at": far, "seen": 7}]
 	expect(_town.moves._go(worker, "gold", places) and worker.get("_gather_last_known_position") == far and worker.get_economy_task() == "gold", "he walks to a place out of sight")
 	worker.command_stop()
-
-
-## The small arrow is for a stock that keeps sinking, not for one purchase.
-func _test_falling() -> void:
-	var stock: Dictionary = ResourceManager._player_resources[0].duplicate()
-	ResourceManager._player_resources[0]["food"] = 50
-	var once: Array[Dictionary] = []
-	var steadily: Array[Dictionary] = []
-	for second: int in TownOrders.PACE_SECONDS + 1:
-		once.append({"food": 550 if second < 5 else 50, "wood": 200, "gold": 100})
-		steadily.append({"food": 150 - 10 * second, "wood": 200, "gold": 100})
-	_town._pace = once
-	expect(_town._falling().is_empty(), "one purchase is called a falling stock")
-	_town._pace = steadily
-	expect(_town._falling() == {"food": true}, "a sinking stock is not marked: %s" % _town._falling())
-	_town._pace = []
-	ResourceManager._player_resources[0] = stock
 
 
 ## Villagers inside after the bell are not on the map and take no orders.

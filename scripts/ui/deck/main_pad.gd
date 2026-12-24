@@ -63,7 +63,7 @@ func refresh(snapshot: Dictionary) -> void:
 	army.visible = fighters > 0
 	var numbers: Dictionary = snapshot.get("army", {})
 	var sees: bool = numbers.get("eye", &"") == &"army:all"
-	army.badge = SquadPad.share(numbers.get("picked" if sees else "would", fighters), numbers.get("all", fighters))
+	army.badge = SquadPad.share(numbers.get("picked" if sees else "would", fighters))
 	SquadPad.set_eye(army, sees)
 	army.look = DeckCard.Look.PICKED if sees or numbers.get("whole", soldiers > 0) else DeckCard.Look.NORMAL
 

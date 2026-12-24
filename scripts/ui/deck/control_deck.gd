@@ -390,7 +390,7 @@ func describe() -> Array:
 				"state": {"look": DeckCard.Look.keys()[one.look].to_lower(), "caption": one.caption, "note": one.note,
 					"badge": one.badge, "star": one.star, "progress": one.progress, "held": one.is_held(),
 					"inert": one.inert, "pointed": one.pointed, "cost": one.cost, "missing": one.missing.keys(),
-					"kept": one.kept, "wanted": one.wanted, "need": one.need, "plus": one.plus, "dot": one.dot, "fresh": one.fresh, "short": one.short, "falling": one.falling, "ring": one.ring, "crew": one.crew}})
+					"kept": one.kept, "wanted": one.wanted, "need": one.need, "plus": one.plus, "dot": one.dot, "fresh": one.fresh, "short": one.short, "ring": one.ring, "crew": one.crew}})
 	return rows
 
 

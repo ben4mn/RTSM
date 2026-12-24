@@ -179,8 +179,8 @@ func _test_one_place() -> void:
 	man.hp = 5000.0
 	man._process(STEP)
 	var line: Array = []
-	for index: int in 8:
-		line.append(_unit(W, 1, Vector2(40.0 + 32.0 * index, 0)))
+	for index: int in 16:
+		line.append(_unit(W, 1, Vector2(40.0 + 16.0 * index, 0)))
 		line[index].hp = 1.0
 		line[index].damage = 0.0
 	var farthest: float = 0.0
@@ -189,7 +189,7 @@ func _test_one_place() -> void:
 		farthest = maxf(farthest, _place(man).x)
 	_expect(line[0].hp <= 0.0 and line[1].hp <= 0.0, "fixture: he fights those near his place")
 	_expect(farthest <= man._get_auto_chase_leash() + 4.0, "he goes %.0f from his place, the leash is %.0f" % [farthest, man._get_auto_chase_leash()])
-	_expect(line[7].hp > 0.0, "the row leads him away")
+	_expect(line[15].hp > 0.0, "the row leads him away")
 	_expect(man.current_state == UnitBase.State.IDLE and _place(man).length() < 30.0, "with nobody left he does not go back: %s, state %d" % [_place(man), man.current_state])
 	# On the way back his eyes are open.
 	man.global_position = _center + Vector2(120, 0)

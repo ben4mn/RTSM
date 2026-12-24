@@ -6,12 +6,6 @@ extends DeckHandler
 ## Homes turns gold at this many free places.
 const FEW_PLACES := 3
 const SHORT_MSEC := 1000
-## A stock runs to zero when at its pace it is empty within this time.
-const EMPTY_SECONDS := 20.0
-const PACE_SECONDS := 10
-const LOW_STOCK := 120
-## One large purchase is no trend: it has to sink this often in that time.
-const SINKS := 3
 const WARN_AGAIN_MSEC := 90000
 const WARN_SECONDS := 6.0
 ## The hint about idle villagers stops after so many moves.
@@ -30,8 +24,6 @@ var _dry: Dictionary = {}
 var _ending: Dictionary[String, bool] = {}
 ## Match time since which somebody stands idle.
 var _idle_since: float = INF
-var _pace: Array[Dictionary] = []
-var _paced_at: float = -1.0
 ## The hold on a stock began with villagers who stood idle: it ends with them.
 var _sends_idle: bool = false
 ## The stock that is needed most while villagers stand idle. It stays the same
@@ -61,7 +53,6 @@ func show_missing(missing: Dictionary) -> void:
 
 
 func tick() -> void:
-	_note_pace()
 	_find_dry()
 
 
@@ -83,7 +74,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	if idle > 0 and GameManager.game_time - _idle_since >= IDLE_SECONDS and _sent < HINT_MOVES and snapshot["selection"]["count"] == 0 and deck.bar_name == &"":
 		hint = "%d idle. Tap Build, then Camp." % idle if _ending.size() == WorkerMoves.JOBS.size() \
 			else "1 villager idle. Tap %s to send one." % _needed.capitalize() if idle == 1 else "%d villagers idle. Tap %s to send all." % [idle, _needed.capitalize()]
-	snapshot["town"] = {"short": short, "falling": _falling(), "dry": _dry, "needed": _needed, "homes": _homes(snapshot), "hint": hint,
+	snapshot["town"] = {"short": short, "dry": _dry, "needed": _needed, "homes": _homes(snapshot), "hint": hint,
 		"idle_centers": economy.count_wasted_town_centers() if economy != null else 0}
 
 
@@ -186,28 +177,6 @@ func _places_in(building: BuildingBase) -> int:
 
 
 # --- Running dry ---
-
-func _note_pace() -> void:
-	if GameManager.game_time < _paced_at + 1.0 and GameManager.game_time >= _paced_at:
-		return
-	_paced_at = GameManager.game_time
-	_pace.append(ResourceManager.get_all_resources(0).duplicate())
-	if _pace.size() > PACE_SECONDS + 1:
-		_pace.pop_front()
-
-
-func _falling() -> Dictionary:
-	var falling: Dictionary = {}
-	if _pace.size() <= PACE_SECONDS:
-		return falling
-	for kind: String in WorkerMoves.JOBS:
-		var stock: float = ResourceManager.get_resource(0, kind)
-		var lost: float = (float(_pace[0][kind]) - stock) / float(PACE_SECONDS)
-		var sinks: int = range(1, _pace.size()).filter(func(second: int) -> bool: return _pace[second][kind] < _pace[second - 1][kind]).size()
-		if sinks >= SINKS and stock > 0.0 and stock < LOW_STOCK and lost > 0.0 and stock / lost < EMPTY_SECONDS:
-			falling[kind] = true
-	return falling
-
 
 func _find_dry() -> void:
 	var dry: Dictionary = {}

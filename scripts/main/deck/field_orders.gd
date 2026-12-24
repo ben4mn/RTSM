@@ -267,11 +267,12 @@ func _on_order_given(order: TapRules.Order, _target: Node2D) -> void:
 		deck.say("Scouts do not fight.")
 
 
+## Your new age does not wait for the end of a fight: after it, it is old news.
 func _watch_age() -> void:
 	var age: int = GameManager.get_player_age(0)
 	if age > _age:
 		var plan: Dictionary = Plans.of(0) if age == TechData.PLAN_AGE else {}
-		notices.offer("You reached %s" % DeckWords.AGES[age], "age_up", NoticeRules.AGE, UpgradeText.age_brings(age) if plan.is_empty() else Plans.words(plan))
+		notices.offer("You reached %s" % DeckWords.AGES[age], "age_up", NoticeRules.FALL, UpgradeText.age_brings(age) if plan.is_empty() else Plans.words(plan))
 	_age = age
 
 

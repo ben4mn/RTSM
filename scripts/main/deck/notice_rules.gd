@@ -10,7 +10,8 @@ enum To { LANE, LINE, DROP }
 ## and always come first.
 const WARNING := 2
 const SACRED := 3
-## Your own soldier with a name. It does not wait for the end of a fight.
+## Your own soldier with a name, and your new age. They do not wait for the end
+## of a fight.
 const FALL := 4
 const FIGHT := 5
 const AGE := 6
