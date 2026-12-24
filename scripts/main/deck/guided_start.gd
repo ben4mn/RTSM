@@ -1,43 +1,46 @@
 class_name GuidedStart
 extends DeckHandler
-## The first match: one sentence and one glowing target at a time, `start:*`.
-## A step is over as soon as the thing is done, however it was done, and one
-## tap on Skip ends them all. Nothing else is ever held back. Running away is
-## told once, over any step, when a fight goes badly. Afterwards it tells the
-## five FirstLessons. Solo matches only.
+## The first match, `start:*`: first play, then build. One sentence and one
+## glowing target at a time. A step is over as soon as the thing is done, however
+## it was done, and one tap on Skip ends them all. Nothing else is ever held
+## back. Running away is told once more when a fight goes badly. Afterwards it
+## tells the FirstLessons. Solo matches only.
 
-## Saved as numbers in main._guided_stage: the first five keep their values.
-## TRAIN_SCOUT and MOVE_MILITARY are only found in old saves.
-enum Stage { GATHER_FOOD, BUILD_HOUSE, TRAIN_SCOUT, MOVE_MILITARY, FREE_PLAY,
-	SEND_TO_WOOD, BUILD_BARRACKS, TRAIN_WARRIORS, TAKE_SHRINE, PULL_BACK, HOW_TO_WIN }
+## Saved as numbers in main._guided_stage. Those below PICK_ARMY, but for
+## FREE_PLAY, belong to an older guide: such a match begins with the first step
+## here that is not done.
+enum Stage { FREE_PLAY = 4, PICK_ARMY = 11, TAKE_SHRINE, SEE_TOWN, VILLAGERS, FIRST_FIGHT, WON, WARRIORS, RUN, HOW_TO_WIN }
 
 const NEXT: Dictionary[int, int] = {
-	Stage.GATHER_FOOD: Stage.BUILD_HOUSE, Stage.BUILD_HOUSE: Stage.SEND_TO_WOOD, Stage.TRAIN_SCOUT: Stage.SEND_TO_WOOD,
-	Stage.MOVE_MILITARY: Stage.SEND_TO_WOOD, Stage.SEND_TO_WOOD: Stage.BUILD_BARRACKS, Stage.BUILD_BARRACKS: Stage.TRAIN_WARRIORS,
-	Stage.TRAIN_WARRIORS: Stage.TAKE_SHRINE, Stage.TAKE_SHRINE: Stage.PULL_BACK, Stage.PULL_BACK: Stage.HOW_TO_WIN, Stage.HOW_TO_WIN: Stage.FREE_PLAY,
+	Stage.PICK_ARMY: Stage.TAKE_SHRINE, Stage.TAKE_SHRINE: Stage.SEE_TOWN, Stage.SEE_TOWN: Stage.VILLAGERS, Stage.VILLAGERS: Stage.FIRST_FIGHT,
+	Stage.FIRST_FIGHT: Stage.WON, Stage.WON: Stage.WARRIORS, Stage.WARRIORS: Stage.RUN, Stage.RUN: Stage.HOW_TO_WIN, Stage.HOW_TO_WIN: Stage.FREE_PLAY,
 }
 const SECTION := "first_steps"
-const GOAL := "To win, destroy their last Town Center or hold the Sacred Site."
+const GOAL := "Destroy their last Town Center and you win. Or hold the Sacred Site."
 const NEW_VILLAGERS := 2
-const CUTTERS := 2
-## As many go when the wood for the Barracks was spent on something else.
-const MORE_CUTTERS := 4
-const SOLDIERS := 3
-## The goal, as the first sentence of the match.
-const GOAL_SECONDS := 4.0
-## Quiet between the first march and the last sentence, in match seconds.
-const GOAL_PAUSE := 20.0
+const NEW_SOLDIERS := 3
+const TIMES: Array[String] = ["", "", " twice", " three times"]
+const NUMBERS: Array[String] = ["", "One", "Two", "Three"]
+## With so few places left a House is due.
+const FEW_PLACES := 4
+## Quiet before the last sentence, in match seconds.
+const GOAL_PAUSE := 5.0
 ## Running away, among GameManager.lessons_left while nobody needed it.
-const RUN := "run"
+const FLEE := "run"
 ## So few have no business under the arrows of a town.
 const SMALL_GROUP := 8
-## The way back is told while the first march lasts.
+## The way back to the town is told while the first march lasts.
 const MARCH_SECONDS := 40.0
+## Without a fight at the shrine the guide goes on after this.
+const FIGHT_SECONDS := 90.0
+const WON_SECONDS := 4.0
 ## A fight goes badly when those in view have less than this of their health.
 const BAD_HEALTH := 0.5
 ## How long a sentence stays that asks for nothing, or that nobody follows.
 const READ_SECONDS := 12.0
 const SITE_SECONDS := 2.0
+## The first view is this far on the way from the town to the men.
+const MEN_SHARE := 0.75
 const GLIDE_SECONDS := 0.6
 ## The place to pull back to lies this far behind the men.
 const BEHIND_TILES := 5.0
@@ -46,13 +49,14 @@ const SHRINE_TILES := 3.5
 ## Between two lessons, and between two looks for the next one.
 const LESSON_PAUSE := 20.0
 const LESSON_LOOK := 1.0
-const POPS: Array[StringName] = [&"army:all", &"field:sacred", &"train:meet"]
+const POPS: Array[StringName] = [&"field:sacred", &"train:meet"]
 
 var beacon := MapBeacon.new()
+var visit: FirstVisit
 
 var _text: String = ""
 var _target: StringName = &""
-## Villagers, with those in training, that end the first step. 0: not known yet.
+## Villagers, with those in training, that end their step. 0: not known yet.
 var _villagers_goal: int = 0
 ## Game time when this step began.
 var _since: float = 0.0
@@ -63,7 +67,12 @@ var _run_told: bool = false
 ## What they run from, "" while the lesson is not on the screen.
 var _run_from: String = ""
 var _run_read: float = 0.0
+## The House was asked for, and for how long.
+var _house_told: bool = false
+var _house_read: float = 0.0
+var _men_shown: bool = false
 var _shrine_shown: bool = false
+var _fight_shown: bool = false
 var _shrine: Node2D
 var _site_shown: bool = false
 var _popped: Array[StringName] = []
@@ -72,8 +81,9 @@ var _lesson_wait: float = 0.0
 
 
 func ready() -> void:
+	visit = FirstVisit.new(main)
 	main.game_map.add_child(beacon)
-	main.game_map.selection_mgr.order_given.connect(func(order: TapRules.Order, _on: Node2D) -> void: _ran = _ran or order == TapRules.Order.RUN)
+	main.game_map.selection_mgr.order_given.connect(func(order: TapRules.Order, _on: Node2D) -> void: _ran = _ran or order in [TapRules.Order.RUN, TapRules.Order.HOME])
 	if main.ext != null:
 		main.ext.register_save(SECTION, _capture, func(_saved: Dictionary, _codec: RefCounted) -> void: pass, _restore)
 
@@ -98,6 +108,8 @@ func is_guiding() -> bool:
 func tick() -> void:
 	if NetworkSession.is_network_match():
 		return
+	if is_guiding():
+		visit.tick()
 	if _teach_running():
 		return
 	if is_guiding():
@@ -116,12 +128,14 @@ func _guide() -> void:
 	_pop_new_buttons()
 	if _villagers_goal == 0:
 		_villagers_goal = _villagers() + NEW_VILLAGERS
+	if main._guided_stage < Stage.PICK_ARMY:
+		_go_on(Stage.PICK_ARMY)
 	_read += DeckOrders.REFRESH_SECONDS if _text != "" else 0.0
 	while is_guiding() and _is_done(main._guided_stage):
 		_go_on(NEXT[main._guided_stage])
 	if not is_guiding():
 		return
-	var step: Array = _sentence(main._guided_stage)
+	var step: Array = _say_house() if _wants_house() else _sentence(main._guided_stage)
 	_show(step[0], step[1])
 
 
@@ -129,9 +143,12 @@ func _go_on(stage: int) -> void:
 	main._guided_stage = stage
 	_since = GameManager.game_time
 	_read = 0.0
+	_ran = false
 	if stage == Stage.FREE_PLAY:
 		_end()
-		GameManager.lessons_left.assign(FirstLessons.ALL if _run_told else FirstLessons.ALL + [RUN])
+		GameManager.lessons_left.assign(FirstLessons.ALL.filter(func(id: String) -> bool: return id != FirstLessons.HOUSE or not _house_told))
+		if not _run_told:
+			GameManager.lessons_left.append(FLEE)
 		GameManager.save_preferences()
 		_lesson_wait = LESSON_PAUSE
 		_show("", &"")
@@ -141,6 +158,7 @@ func _go_on(stage: int) -> void:
 func _end() -> void:
 	main._guided_stage = Stage.FREE_PLAY
 	main._guided_opening_active = false
+	visit.call_off()
 	GameManager.guided_opening_enabled = false
 	GameManager.lessons_left.clear()
 	GameManager.save_preferences()
@@ -148,24 +166,24 @@ func _end() -> void:
 
 func _is_done(stage: int) -> bool:
 	match stage:
-		Stage.TRAIN_SCOUT, Stage.MOVE_MILITARY:
-			return true
-		Stage.GATHER_FOOD:
-			# Without room for more people a House is the next step anyway.
-			return _villagers() >= _villagers_goal or _offer(UnitData.UnitType.VILLAGER)["state"] == TrainOffers.State.ROOM
-		Stage.BUILD_HOUSE:
-			return main._has_player_building_started(0, BuildingData.BuildingType.HOUSE)
-		Stage.SEND_TO_WOOD:
-			return _cutters() >= CUTTERS
-		Stage.BUILD_BARRACKS:
-			return main._has_player_building_started(0, BuildingData.BuildingType.BARRACKS)
-		Stage.TRAIN_WARRIORS:
-			return _soldiers() + _soldiers_coming() >= SOLDIERS
+		Stage.PICK_ARMY:
+			return _picked_soldiers() > 0 or _is_shrine_taken()
 		Stage.TAKE_SHRINE:
 			return _is_shrine_taken()
-		Stage.PULL_BACK:
-			# The way back is told while the march lasts.
-			return GameManager.game_time - _since >= MARCH_SECONDS or _read > 0.0 and (deck.snapshot.get("look", "") != "town" or not _soldiers_here().is_empty())
+		Stage.SEE_TOWN:
+			return _is_town_seen() or GameManager.game_time - _since >= MARCH_SECONDS
+		Stage.VILLAGERS:
+			return _villagers() >= _villagers_goal or _offer(UnitData.UnitType.VILLAGER)["state"] == TrainOffers.State.ROOM
+		Stage.FIRST_FIGHT:
+			return visit.is_over() and (visit.came or _is_shrine_mine()) or GameManager.game_time - _since >= FIGHT_SECONDS
+		Stage.WON:
+			return not visit.won or _read >= WON_SECONDS
+		Stage.WARRIORS:
+			return _new_soldiers() >= NEW_SOLDIERS
+		Stage.RUN:
+			if _ran:
+				_run_told = true
+			return _ran or _read >= READ_SECONDS
 		Stage.HOW_TO_WIN:
 			return _read >= READ_SECONDS
 	return false
@@ -175,85 +193,143 @@ func _is_done(stage: int) -> bool:
 ## step in two taps names the second one once the first is done.
 func _sentence(stage: int) -> Array:
 	match stage:
-		Stage.GATHER_FOOD:
-			return _say_villagers()
-		Stage.BUILD_HOUSE:
-			var missing: String = _missing(BuildingData.get_building_cost(BuildingData.BuildingType.HOUSE, 0))
-			return ["Tap Homes to build a House. Everyone needs a place to live." if missing.is_empty() else "A House needs %s." % missing, &"town:homes"]
-		Stage.SEND_TO_WOOD:
-			return ["Tap Wood twice. Two villagers go and chop." if _cutters() == 0 else "Tap Wood. One more villager goes and chops.", &"town:wood"]
-		Stage.BUILD_BARRACKS:
-			var missing: String = _missing(BuildingData.get_building_cost(BuildingData.BuildingType.BARRACKS, 0))
-			if not missing.is_empty():
-				if _cutters() < MORE_CUTTERS:
-					return ["A Barracks needs %s. Tap Wood to send more villagers." % missing, &"town:wood"]
-				return ["A Barracks needs %s. Your villagers are on it." % missing, &""]
-			return ["Tap Barracks. Your soldiers come from there." if deck.bar_name == &"build" else "Soldiers come from a Barracks. Tap Build, then Barracks.", &"build:barracks"]
-		Stage.TRAIN_WARRIORS:
-			return _say_warriors()
+		Stage.PICK_ARMY:
+			if _soldiers() == 0:
+				return _say_shrine()
+			if not _men_shown:
+				_men_shown = true
+				_show_men()
+			return ["These Warriors are yours. Tap Army.", &"army:all"]
 		Stage.TAKE_SHRINE:
 			return _say_shrine()
-		Stage.PULL_BACK:
-			return ["They are on their way. Tap See town to go back home.", &"pad:look"] if deck.snapshot.get("look", "") == "town" else ["", &""]
+		Stage.SEE_TOWN:
+			return ["They are on their way. Tap See town.", &"pad:look" if deck.snapshot.get("look", "") == "town" else &""]
+		Stage.VILLAGERS:
+			return _say_training(UnitData.UnitType.VILLAGER, _villagers_goal - _villagers(), NEW_VILLAGERS)
+		Stage.FIRST_FIGHT:
+			return _say_fight()
+		Stage.WON:
+			return ["You won. The shrine and its wood are yours." if visit.shrine != null and visit.shrine.get_player_id() == 0 and visit.shrine.payments > 0 else "You won. Keep your men at the shrine.", &""]
+		Stage.WARRIORS:
+			return _say_training(UnitData.UnitType.INFANTRY, NEW_SOLDIERS - _new_soldiers(), NEW_SOLDIERS)
+		Stage.RUN:
+			return _say_run()
 		Stage.HOW_TO_WIN:
 			return _say_goal()
 	return ["", &""]
 
 
-func _say_villagers() -> Array:
-	if _read < GOAL_SECONDS and GameManager.game_time < READ_SECONDS and deck.bar_name == &"":
-		return [GOAL, &""]
-	var offer: Dictionary = _offer(UnitData.UnitType.VILLAGER)
-	if offer["state"] == TrainOffers.State.PRICE:
-		return ["The next Villager needs %s. Wait for it." % DeckWords.more(offer["missing"]), &""]
-	var left: int = _villagers_goal - _villagers()
-	if left < NEW_VILLAGERS:
-		return ["Good. One more Villager.", &"train:villager"]
-	if deck.bar_name == &"train":
-		return ["Tap Villager twice. They bring in food, wood and gold.", &"train:villager"]
-	return ["Tap Train, then Villager. They bring in food, wood and gold.", &"train:villager"]
+## The other thumb taps while one holds the button. Without holds, or once the
+## bar is open, only the next tap is named.
+func _say_purchase(bar: StringName, title: String, times: String) -> String:
+	var button := StringName("pad:%s" % bar)
+	if deck.bar_name == bar:
+		return "%sTap %s%s." % ["Keep holding. " if button in deck.held_ids() else "", title, times]
+	return ("Hold %s and tap %s%s." if GameManager.hold_shortcuts_enabled else "Tap %s, then %s%s.") % [String(bar).capitalize(), title, times]
 
 
-func _say_warriors() -> Array:
-	var offer: Dictionary = _offer(UnitData.UnitType.INFANTRY)
-	var title: String = DeckWords.unit(UnitData.UnitType.INFANTRY)
+## A tap that came too early is remembered: nothing is left to do but wait.
+func _say_waiting(id: StringName, title: String, cost: Dictionary) -> Array:
+	if deck.snapshot.get("kept", &"") != id:
+		return []
+	var missing: Dictionary = ResourceManager.get_missing_resources(0, cost)
+	return ["Your %s waits for %s. Then it comes by itself." % [title, "wood" if missing.keys() == ["wood"] else "food"], &""]
+
+
+func _say_training(type: int, left: int, all: int) -> Array:
+	var offer: Dictionary = _offer(type)
+	var title: String = DeckWords.unit(type)
+	var id: StringName = TrainOrders.id_of(type)
 	match offer["state"]:
+		TrainOffers.State.NO_TOWN:
+			return ["", &""]
 		TrainOffers.State.COMING:
-			return ["They build your Barracks. Drag the map to look around.", &""]
+			return ["Your %s is on its way." % DeckWords.building(offer["kind"]), &""]
 		TrainOffers.State.BUILD:
-			return ["Your Barracks is gone. Tap Build, then Barracks.", &"build:barracks"]
+			var card: StringName = BuildBar.id_of(offer["kind"])
+			var waits: Array = _say_waiting(card, DeckWords.building(offer["kind"]), offer["cost"])
+			return waits if not waits.is_empty() else ["Your Barracks is gone. " + _say_purchase(&"build", "Barracks", "").trim_prefix("Keep holding. "), card]
 		TrainOffers.State.ROOM:
-			if main._house_under_construction(0):
-				return ["No room for soldiers yet. Your House is on its way.", &""]
-			return ["No room for soldiers. Tap Homes to build a House.", &"town:homes"]
-		TrainOffers.State.PRICE:
-			var lack: Dictionary = offer["missing"]
-			var kind: String = "food" if int(lack.get("food", 0)) > 0 else "wood"
-			return ["The next %s needs %s. Tap %s to send help." % [title, DeckWords.more(lack), kind.capitalize()], StringName("town:" + kind)]
-	var have: int = _soldiers() + _soldiers_coming()
-	var how: String = "hold %s until you have three" % title
-	if not GameManager.hold_shortcuts_enabled:
-		how = "tap %s until you have three" % title
-	if have > 0:
-		return ["%d of %d. %s." % [have, SOLDIERS, "One more" if SOLDIERS - have == 1 else "Two more"], &"train:infantry"]
-	return ["%s." % (how.left(1).to_upper() + how.substr(1)) if deck.bar_name == &"train" else "Tap Train, then %s." % how, &"train:infantry"]
+			return ["No room. Your House is on its way.", &""] if main._house_under_construction(0) else _say_house()
+	var waiting: Array = _say_waiting(id, title, offer["cost"])
+	if not waiting.is_empty():
+		return waiting
+	if left < all:
+		return ["%s more %s." % [NUMBERS[left], title if left == 1 else DeckWords.units(type)], id]
+	return [_say_purchase(&"train", title, TIMES[left]), id]
 
 
 func _say_shrine() -> Array:
-	var ready_now: int = _soldiers()
-	if ready_now == 0 and _soldiers_coming() == 0:
-		return ["Your soldiers fell. Tap Train for new ones.", &"train:infantry"]
-	if ready_now < SOLDIERS and _soldiers_coming() > 0:
-		return ["%d of %d soldiers are ready. They gather at home." % [ready_now, mini(SOLDIERS, ready_now + _soldiers_coming())], &""]
-	if deck.snapshot.get("selection", {}).get("fighters", 0) == 0:
+	if _soldiers() == 0:
+		return ["Your soldiers fell. Train new Warriors." if _soldiers_coming() == 0 else "New soldiers are on their way.", &"train:infantry" if _soldiers_coming() == 0 else &""]
+	if _picked_soldiers() == 0:
 		return ["Tap Army. It picks your soldiers.", &"army:all"]
 	var shrine: Node2D = _nearest_shrine()
 	if shrine == null:
-		return ["Now tap the map. They march there and fight.", &""]
-	if not _shrine_shown:
+		return ["Tap the map. They march there and fight.", &""]
+	if not _shrine_shown and deck.held_ids().is_empty():
 		_shrine_shown = true
 		_glide_to(shrine.global_position)
-	return ["Now tap the shrine. They march there and it pays you wood and gold.", &""]
+	if _shrine_shown and _read > GLIDE_SECONDS * 2.0 and not orders.is_in_view(shrine.global_position):
+		return ["Tap the shrine on the small map to look.", &""]
+	if shrine.get_player_id() == 1:
+		return ["Tap the shrine. Take it from them.", &""]
+	return ["Tap the shrine. The first side there gets its wood.", &""]
+
+
+## It is won by standing there: nothing to do but look.
+func _say_fight() -> Array:
+	if not _is_shrine_taken() and not visit.is_near():
+		return _say_shrine()
+	if deck.snapshot.get("look", "") == "army" and _is_town_seen():
+		return ["Watch your Warriors at the shrine. Tap See army.", &"pad:look"]
+	if not _fight_shown and visit.shrine != null and deck.held_ids().is_empty() and _is_shrine_taken():
+		# He may have looked while they still walk.
+		_fight_shown = true
+		if not orders.is_in_view(visit.shrine.global_position):
+			_glide_to(visit.shrine.global_position)
+	if visit.is_near():
+		return ["Enemies! Your Warriors fight by themselves.", &""]
+	if not visit.has_stood():
+		return ["Your Warriors are coming. Wait for them here.", &""]
+	return ["Your Warriors take the shrine. Let them stand there.", &""]
+
+
+## Only while the place behind them can be seen does the time to read run.
+func _say_run() -> Array:
+	var says: Array = []
+	if _soldiers() == 0 or deck.snapshot.get("fighting", false):
+		says = ["", &""]
+	elif _picked_soldiers() == 0:
+		says = ["Learn to run away. Tap Army.", &"army:all"]
+	elif not _behind_the_men().is_finite() and deck.snapshot.get("look", "") == "army":
+		says = ["Learn to run away. Tap See army.", &"pad:look"]
+	else:
+		return ["Pull down behind your men: they run there. Pull up: they go there next.", &""]
+	_read = 0.0
+	return says
+
+
+func _wants_house() -> bool:
+	if _house_told or main._guided_stage < Stage.WARRIORS or deck.snapshot.get("fighting", false):
+		return false
+	_house_told = main._house_under_construction(0) or _house_read >= READ_SECONDS
+	return not _house_told and is_house_due(deck.snapshot)
+
+
+static func is_house_due(snapshot: Dictionary) -> bool:
+	var places: int = snapshot.get("population_cap", 0)
+	return places < int(snapshot.get("population_limit", 0)) and places - int(snapshot.get("population", 0)) <= FEW_PLACES
+
+
+func _say_house() -> Array:
+	_house_read += DeckOrders.REFRESH_SECONDS
+	var title: String = DeckWords.building(BuildingData.BuildingType.HOUSE)
+	var waits: Array = _say_waiting(&"build:house", title, BuildingData.get_building_cost(BuildingData.BuildingType.HOUSE, 0))
+	if not waits.is_empty():
+		return waits
+	var says: String = _say_purchase(&"build", title, "")
+	return [says if "Keep" in says else says + " Everyone needs a place to live.", &"build:house"]
 
 
 func _say_goal() -> Array:
@@ -271,7 +347,8 @@ func _say_goal() -> Array:
 ## needs it, and ends when they run, when it was read or when the fight is over.
 func _teach_running() -> bool:
 	if _run_from == "":
-		if _run_told or not is_guiding() and RUN not in GameManager.lessons_left:
+		# The first fight is won by standing there.
+		if _run_told or is_guiding() and visit.is_on() or not is_guiding() and FLEE not in GameManager.lessons_left:
 			return false
 		_run_from = _danger()
 		if _run_from == "":
@@ -280,8 +357,8 @@ func _teach_running() -> bool:
 		_run_told = true
 		_ran = false
 		_run_read = 0.0
-		if RUN in GameManager.lessons_left:
-			GameManager.lessons_left.erase(RUN)
+		if FLEE in GameManager.lessons_left:
+			GameManager.lessons_left.erase(FLEE)
 			GameManager.save_preferences()
 	_run_read += DeckOrders.REFRESH_SECONDS
 	if _ran or _run_read >= READ_SECONDS or not deck.snapshot.get("fighting", false):
@@ -289,9 +366,9 @@ func _teach_running() -> bool:
 		_show("", &"")
 		return false
 	if deck.snapshot.get("selection", {}).get("fighters", 0) == 0:
-		_show("%s Press Army and pull down. They run home." % _run_from, &"army:all")
+		_show("%s Pull down on Army to run home." % _run_from, &"army:all")
 	else:
-		_show("%s Press the ground behind them and pull down. They run there." % _run_from, &"")
+		_show("%s Pull down behind them to run there." % _run_from, &"")
 	return true
 
 
@@ -357,6 +434,8 @@ func _facts(wanted: Array) -> Dictionary:
 		facts["answer"] = (orders.handlers[&"train"] as TrainOrders).answer_in_sight()
 	if FirstLessons.CAMP in wanted:
 		facts["walkers"] = (orders.handlers[&"build"] as BuildOrders).long_walkers()
+	facts["house_due"] = is_house_due(deck.snapshot) and not main._house_under_construction(0)
+	facts["shrine_full"] = main.game_map.shrines.any(func(each: Node2D) -> bool: return each.fill >= 1.0) and _soldiers() >= NEW_SOLDIERS and not _is_shrine_taken()
 	return facts
 
 
@@ -376,8 +455,11 @@ func _show(text: String, target: StringName) -> void:
 	if _run_from != "":
 		place = _behind_the_men() if target == &"" else Vector2.INF
 		pull = true
-	elif _text != "" and is_guiding():
-		if main._guided_stage == Stage.TAKE_SHRINE and _shrine_shown and deck.snapshot.get("selection", {}).get("fighters", 0) > 0:
+	elif _text != "" and is_guiding() and target == &"":
+		if main._guided_stage == Stage.RUN:
+			place = _behind_the_men()
+			pull = true
+		elif _text.begins_with("Tap the shrine") and _shrine_shown:
 			var shrine: Node2D = _nearest_shrine()
 			place = shrine.global_position if shrine != null else Vector2.INF
 		elif main._guided_stage == Stage.HOW_TO_WIN and is_instance_valid(main.game_map.sacred_site):
@@ -397,6 +479,15 @@ func _glide_to(place: Vector2) -> Tween:
 	var tween: Tween = main.create_tween().set_ignore_time_scale().set_trans(Tween.TRANS_SINE)
 	tween.tween_method(look.show, main.game_map.camera.position, place, 0.01 if GameManager.reduced_motion else GLIDE_SECONDS)
 	return tween
+
+
+## They stand on one side of the town. Both can be seen from between them, clear
+## of the buttons. Whoever has already moved the view keeps it.
+func _show_men() -> void:
+	var men: Array = main._player_units[0].filter(main._is_live_owned_fighter)
+	var town: BuildingBase = main._player_town_center
+	if GameManager.game_time < READ_SECONDS and is_instance_valid(town):
+		_glide_to(town.global_position.lerp(PullBack.middle(men), MEN_SHARE))
 
 
 ## There, two seconds, and back, unless the player has moved the view himself.
@@ -425,12 +516,17 @@ func _villagers() -> int:
 		+ int(_offer(UnitData.UnitType.VILLAGER)["queued"])
 
 
-func _cutters() -> int:
-	return int(deck.snapshot.get("workers", {}).get("wood", 0))
-
-
 func _soldiers() -> int:
 	return int(deck.snapshot.get("fighters", 0))
+
+
+func _picked_soldiers() -> int:
+	return deck.snapshot.get("selection", {}).get("fighters", 0)
+
+
+## Trained since the match began, with those in training.
+func _new_soldiers() -> int:
+	return main._match_learning.paid_army + _soldiers_coming()
 
 
 func _soldiers_here() -> Array:
@@ -442,24 +538,23 @@ func _soldiers_coming() -> int:
 	return int(offers[UnitData.UnitType.INFANTRY]["queued"]) + int(offers[UnitData.UnitType.ARCHER]["queued"]) + int(offers[UnitData.UnitType.CAVALRY]["queued"])
 
 
-## " more" amounts that a price lacks, or "".
-func _missing(cost: Dictionary) -> String:
-	return DeckWords.more(ResourceManager.get_missing_resources(0, cost))
-
-
-## The one nearest to your soldiers that is not yours yet. Both lie equally far
-## from the town, so the first choice stays.
+## The one the rival's first men walk to as well, while it is not yours.
 func _nearest_shrine() -> Node2D:
 	if is_instance_valid(_shrine) and _shrine.get_player_id() != 0:
 		return _shrine
-	var from: Vector2 = (orders.handlers[&"pad"] as PadOrders).look.army_place()
-	var best: Node2D = null
-	for shrine: Node2D in main.game_map.shrines:
-		if is_instance_valid(shrine) and shrine.get_player_id() != 0 and (best == null or not from.is_finite()
-				or shrine.global_position.distance_squared_to(from) < best.global_position.distance_squared_to(from)):
-			best = shrine
-	_shrine = best
-	return best
+	var others: Array = main.game_map.shrines.filter(func(each: Variant) -> bool: return is_instance_valid(each) and each.get_player_id() != 0)
+	var first: Node2D = visit.shrine if visit.shrine != null else Opening.nearest_shrine(main.game_map)
+	_shrine = first if first in others else (null if others.is_empty() else others[0])
+	return _shrine
+
+
+func _is_town_seen() -> bool:
+	var look: LookRules = (orders.handlers[&"pad"] as PadOrders).look
+	return look.towns().any(func(town: BuildingBase) -> bool: return look.is_seen(town.global_position))
+
+
+func _is_shrine_mine() -> bool:
+	return main.game_map.shrines.any(func(each: Node2D) -> bool: return each.get_player_id() == 0 and each.get_capture_progress() >= 1.0)
 
 
 ## Between the picked soldiers and home, where a finger can press.
@@ -475,16 +570,9 @@ func _behind_the_men() -> Vector2:
 	return place if orders.is_in_view(place) else Vector2.INF
 
 
-## One is yours, or soldiers are on their way to one.
+## One is yours, or soldiers are there or on their way.
 func _is_shrine_taken() -> bool:
-	for shrine: Node2D in main.game_map.shrines:
-		if shrine.get_player_id() == 0:
-			return true
-		for entry: Variant in main._player_units[0]:
-			if main._is_live_owned_fighter(entry) and entry.current_state != UnitBase.State.IDLE \
-					and FieldOrders.tiles_between(entry.move_target, shrine.global_position) <= SHRINE_TILES:
-				return true
-	return false
+	return main.game_map.shrines.any(func(each: Node2D) -> bool: return each.get_player_id() == 0 or visit.is_goal(each))
 
 
 ## You watch a fight in which your men are nearly dead, or more of them fell.
@@ -503,12 +591,14 @@ func _is_losing(here: Array) -> bool:
 # --- Saves ---
 
 func _capture(_codec: RefCounted) -> Dictionary:
-	return {"villagers": _villagers_goal, "since": _since, "run_told": _run_told}
+	return {"villagers": _villagers_goal, "since": _since, "run_told": _run_told, "house_told": _house_told, "visit": visit.capture()}
 
 
 ## A save from before this guide has no goal: it counts from now.
 func _restore(saved: Dictionary, _codec: RefCounted) -> void:
 	_villagers_goal = int(saved.get("villagers", 0))
 	_run_told = bool(saved.get("run_told", false))
+	_house_told = bool(saved.get("house_told", false))
+	visit.restore(saved.get("visit", {}))
 	_since = float(saved.get("since", GameManager.game_time))
 	_read = 0.0

@@ -53,6 +53,8 @@ const AGE_NAMES: Array[String] = SkirmishData.AGE_NAMES
 const PREFERENCES_PATH: String = "user://preferences.cfg"
 const MIN_SCREEN_TOUCH_SIZE := 44.0
 const AUTHORED_TOUCH_SIZE := 48.0
+## Whoever last played with older controls gets the guided start once more.
+const GUIDE_VERSION := 1
 
 var current_state: GameState = GameState.MENU
 var players: Dictionary = {}  # player_id -> PlayerData dict
@@ -166,6 +168,9 @@ func _load_preferences() -> void:
 	population_limit_migrated = saved_population_limit != selected_population_limit and saved_population_limit == 30
 	guided_opening_enabled = bool(config.get_value("onboarding", "guided_opening", guided_opening_enabled))
 	lessons_left.assign(config.get_value("onboarding", "lessons_left", []))
+	if int(config.get_value("onboarding", "guide_version", 0)) < GUIDE_VERSION:
+		guided_opening_enabled = true
+		lessons_left.clear()
 	hold_hints_left = int(config.get_value("onboarding", "hold_hints_left", hold_hints_left))
 	audio_enabled = bool(config.get_value("accessibility", "audio_enabled", audio_enabled))
 	camera_speed_scale = clampf(float(config.get_value("controls", "camera_speed_scale", camera_speed_scale)), 0.75, 1.25)
@@ -201,6 +206,7 @@ func save_preferences() -> bool:
 	config.set_value("skirmish", "population_limit", SkirmishData.normalize_population_limit(selected_population_limit))
 	config.set_value("skirmish", "population_preference_version", SkirmishData.POPULATION_PREFERENCE_VERSION)
 	config.set_value("onboarding", "guided_opening", guided_opening_enabled)
+	config.set_value("onboarding", "guide_version", GUIDE_VERSION)
 	config.set_value("onboarding", "lessons_left", lessons_left)
 	config.set_value("onboarding", "hold_hints_left", hold_hints_left)
 	config.set_value("accessibility", "audio_enabled", audio_enabled)
