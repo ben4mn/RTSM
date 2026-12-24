@@ -70,7 +70,7 @@ const WIND_SWAY: Dictionary = {
 }
 
 ## What stays of a tree while men fight behind it, and how fast it goes.
-const SEE_THROUGH_ALPHA: float = 0.3
+const SEE_THROUGH_ALPHA: float = 0.55
 const SEE_THROUGH_SECONDS: float = 0.18
 
 var _sprite: Sprite2D = null
