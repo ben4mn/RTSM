@@ -172,6 +172,7 @@ func _soldiers_fell() -> void:
 
 func _without_holds() -> void:
 	GameManager.hold_shortcuts_enabled = false
+	place(T.INFANTRY, 0, tc.global_position + Vector2(150, 330))
 	main._match_learning.paid_army = -guide()._soldiers_coming()
 	await go_to(Stage.WARRIORS)
 	expect(line() == "Tap Train, then Warrior three times.", "taps instead of a hold: %s" % line())
@@ -205,11 +206,11 @@ func _every_size() -> void:
 
 func _all_sentences() -> Array[String]:
 	var all: Array[String] = [GuidedStart.GOAL, "Losing a fight? Pull down behind them to run there.", "Losing a fight? Pull down on Army to run home.",
-		"Pull down behind your men to run. Pull up: go there next.", "Hold Build and tap House. Everyone needs a place to live.",
+		GuidedStart.LAST_WORD, "Too many enemies? Pull down here to run.", "Hold Build and tap House. Everyone needs a place to live.",
 		"Your Barracks is gone. Hold Build and tap Barracks.", "Your soldiers fell. Hold Train and tap Warrior.", "Your Warrior waits for food. Then it comes by itself.", "Your Warriors take the shrine. Let them stand there."]
 	for id: String in FirstLessons.ALL:
 		all.append(FirstLessons.tell(id, {"hurt": 12, "squad_up": false, "house_due": true, "shrine_full": true, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},
-			"age_ready": true, "age_name": "Age II", "age_brings": "Archers, Horsemen and 9 upgrades", "walkers": "12 gatherers"})["text"])
+			"age_ready": true, "age_name": "Age II", "age_brings": "Archers, Horsemen and 9 upgrades", "walkers": "12 Villagers"})["text"])
 	return all
 
 
@@ -220,7 +221,9 @@ func _skip() -> void:
 	tap(LessonPlate.BUTTON)
 	await wait(0.4)
 	expect(not main._guided_opening_active and not deck.panel(&"start").visible, "one tap ends the guide")
-	expect(line().begins_with("No more lessons."), "and says so: %s" % line())
+	expect(line() == GuidedStart.SKIPPED, "and says so: %s" % line())
+	await wait(3.0)
+	expect(line() == GuidedStart.SKIPPED, "too short to read: %s" % line())
 	GameManager.guided_opening_enabled = true
 	GameManager.lessons_left.assign(FirstLessons.ALL)
 	GameManager._load_preferences()

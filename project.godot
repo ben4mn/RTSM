@@ -61,6 +61,8 @@ port_override=6550
 [gui]
 
 theme/default_font_size=18
+timers/tooltip_delay_sec.web_android=100000.0
+timers/tooltip_delay_sec.web_ios=100000.0
 
 [input]
 

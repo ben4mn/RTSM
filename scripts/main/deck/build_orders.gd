@@ -167,7 +167,7 @@ func _hint(free: bool) -> String:
 	return ""
 
 
-## "3 cutters" while a Camp would save a crew a long walk and can be paid, or "".
+## "3 Villagers" while a Camp would save a crew a long walk and can be paid, or "".
 func long_walkers() -> String:
 	var now: int = Time.get_ticks_msec()
 	if now >= _plan_until:
@@ -175,7 +175,7 @@ func long_walkers() -> String:
 		_plan = sites.camp_plan()
 	if not _plan_is_news() or _plan["kind"] != "beside" or not ResourceManager.can_afford(0, BuildingData.get_building_cost(B.RESOURCE_CAMP, 0)):
 		return ""
-	return _crew_name(_plan)
+	return "%d Villagers" % (_plan["crew"] as Array).size()
 
 
 ## A tap serves a lone worker too, but nobody is told to pay a Camp for one.

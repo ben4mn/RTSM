@@ -30,6 +30,8 @@ var main: Node
 ## Match time at which the player's men reached the shrine.
 var _stood: float = INF
 var _over: bool = false
+## Who set off, the fallen too.
+var _sent: Array = []
 
 
 func _init(match_scene: Node) -> void:
@@ -45,9 +47,10 @@ func is_on() -> bool:
 	return came and not _over
 
 
-## They fight, or are about to.
+## They fight the player's men, or are about to.
 func is_near() -> bool:
-	return is_on() and shrine != null and _men().any(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.ATTACKING or man.global_position.distance_to(shrine.global_position) < WAIT_WAY * 0.75)
+	return is_on() and _men().any(func(man: UnitBase) -> bool:
+		return man.current_state == UnitBase.State.ATTACKING or _own().any(func(foe: UnitBase) -> bool: return foe.global_position.distance_to(man.global_position) <= MEET_WAY))
 
 
 ## The player's men have reached the shrine.
@@ -107,6 +110,7 @@ func _set_off() -> void:
 	men.sort_custom(func(a: UnitBase, b: UnitBase) -> bool: return a.global_position.distance_squared_to(goal) < b.global_position.distance_squared_to(goal))
 	came = true
 	ai._raid_units = men.slice(0, MEN)
+	_sent = ai._raid_units.duplicate()
 	for man: UnitBase in ai._raid_units:
 		man.command_move(goal)
 
@@ -114,9 +118,12 @@ func _set_off() -> void:
 func _lead(now: float) -> void:
 	var men: Array = _men()
 	var own: Array = _own()
+	if _sent.is_empty():
+		_sent = men.duplicate()  # They came with a save.
 	if men.is_empty():
 		_over = true
-		won = not own.is_empty()
+		# The rival may also have called them away.
+		won = not own.is_empty() and _sent.all(func(man: Variant) -> bool: return not is_instance_valid(man) or man.current_state == UnitBase.State.DEAD)
 		return
 	var goal: Vector2 = shrine.global_position
 	if not has_stood() and own.any(func(man: UnitBase) -> bool: return man.global_position.distance_to(goal) <= AT_SHRINE):
