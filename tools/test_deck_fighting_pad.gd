@@ -113,7 +113,7 @@ func _snapshot(fighters: int, types: Dictionary, hurt: int = 0) -> Dictionary:
 		var row: Array = types.get(type, [0, 0, 0])
 		all[type] = {"have": row[0], "picked": row[1], "would": row[2]}
 	return {"fighters": fighters, "selection": {"kind": "units", "count": fighters, "fighters": fighters},
-		"army": {"free": fighters, "hurt": hurt, "whole": true, "types": all}}
+		"army": {"hurt": hurt, "types": all}}
 
 
 func _press(deck: ControlDeck, id: StringName) -> void:

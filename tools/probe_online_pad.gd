@@ -62,8 +62,7 @@ func _run() -> void:
 	army._dragged.assign(men)
 	army._drop({"kind": &"inside", "node": town, "place": town.global_position})
 	await _until(func() -> bool: return men.all(func(unit: Variant) -> bool: return not is_instance_valid(unit) or unit.current_state == 6), 70.0, "they do not go inside")
-	main.deck_orders.refresh()
-	_expect(int(deck.snapshot["army"]["free"]) == 0, "men inside count as free: %s" % [deck.snapshot["army"]])
+	_expect(army.picker.census()["free"].is_empty(), "men inside count as free: %s" % [army.picker.census()])
 	_finish("")
 
 

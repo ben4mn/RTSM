@@ -172,7 +172,7 @@ func _barracks() -> void:
 	_expect(_own(B.BARRACKS).size() == 1, "three quick taps started %d Barracks" % _own(B.BARRACKS).size())
 	_expect(_deck.card(&"train:infantry").note == "Coming", "the card says %s" % _deck.card(&"train:infantry").note)
 	await _until(func() -> bool: return _own(B.BARRACKS)[0].state == BuildingBase.State.ACTIVE, 60.0, "the Barracks was never finished")
-	await _wait(0.5)
+	await _wait(1.0)  # The new cards are deaf for a moment.
 
 
 func _meet() -> void:
