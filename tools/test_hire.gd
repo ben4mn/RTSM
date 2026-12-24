@@ -57,7 +57,7 @@ func _test_one_man() -> void:
 	expect(hire.order() == "" and _gold_of(0) == gold - 100, "the first costs %d" % (gold - _gold_of(0)))
 	expect(ResourceManager.get_resource(0, "food") == bank["food"] and ResourceManager.get_resource(0, "wood") == bank["wood"], "he cost more than gold")
 	var state: Dictionary = hire.state()
-	expect(state["price"] == 140 and state["kind"] == U.CAVALRY and state["coming"].size() == 1 and is_equal_approx(state["coming"][0]["left"], 5.0), "after the first: %s" % state)
+	expect(state["price"] == 125 and state["kind"] == U.CAVALRY and state["coming"].size() == 1 and is_equal_approx(state["coming"][0]["left"], 5.0), "after the first: %s" % state)
 	expect(GameManager.get_committed_population(0) == people + 1 and queue.queue.size() == 2, "he takes one place in town and none in the queue")
 	await step_until(func() -> bool: return _count(U.CAVALRY, 0) > before, 4.0)
 	expect(_count(U.CAVALRY, 0) == before, "he came too early")
@@ -78,9 +78,9 @@ func _test_undo() -> void:
 	var people: int = GameManager.get_committed_population(0)
 	hire.order()
 	hire.order()
-	expect(_gold_of(0) == 760 and hire.state()["price"] == 180, "two cost %d" % (1000 - _gold_of(0)))
+	expect(_gold_of(0) == 775 and hire.state()["price"] == 150, "two cost %d" % (1000 - _gold_of(0)))
 	var first: int = hire.state()["coming"][0]["id"]
-	expect(hire.take_back() == "" and _gold_of(0) == 900 and hire.state()["price"] == 140, "the newest pays back 140: %d" % _gold_of(0))
+	expect(hire.take_back() == "" and _gold_of(0) == 900 and hire.state()["price"] == 125, "the newest pays back 125: %d" % _gold_of(0))
 	expect(hire.state()["coming"].size() == 1 and hire.state()["coming"][0]["id"] == first, "Undo took the wrong one")
 	expect(hire.take_back(first) == "" and _gold_of(0) == 1000 and hire.state()["price"] == 100 and hire.state()["falls_in"] == 0.0, "all taken back: %s" % hire.state())
 	expect(hire.take_back(first) != "" and hire.take_back() != "" and _gold_of(0) == 1000, "nobody was there to take back")
@@ -94,11 +94,11 @@ func _test_price_falls() -> void:
 		hire.order()
 	for man: int in 3:
 		hire._coming[0][man]["left"] = 1000.0
-	expect(hire.state()["price"] == 220, "after three: %d" % hire.state()["price"])
-	hire.advance(44.0)
-	expect(hire.state()["price"] == 220 and is_equal_approx(hire.state()["falls_in"], 1.0), "after 44 s: %s" % hire.state())
+	expect(hire.state()["price"] == 175, "after three: %d" % hire.state()["price"])
+	hire.advance(29.0)
+	expect(hire.state()["price"] == 175 and is_equal_approx(hire.state()["falls_in"], 1.0), "after 29 s: %s" % hire.state())
 	hire.advance(1.5)
-	expect(hire.state()["price"] == 180 and is_equal_approx(hire.state()["falls_in"], 44.5), "after 45 s: %s" % hire.state())
+	expect(hire.state()["price"] == 150 and is_equal_approx(hire.state()["falls_in"], 29.5), "after 30 s: %s" % hire.state())
 	hire.advance(200.0)
 	expect(hire.state()["price"] == 100 and hire.state()["falls_in"] == 0.0, "never below 100: %s" % hire.state())
 	while hire.take_back() == "":
@@ -210,7 +210,7 @@ func _test_save() -> void:
 	await save_and_reload()
 	hire = main.hire
 	var now: Dictionary = hire.state()
-	expect(now["price"] == 180 and now["coming"].size() == 2 and kept["falls_in"] - now["falls_in"] < 4.0, "after the save %s, before it %s" % [now, kept])
+	expect(now["price"] == 150 and now["coming"].size() == 2 and kept["falls_in"] - now["falls_in"] < 4.0, "after the save %s, before it %s" % [now, kept])
 	var before: int = _count(U.CAVALRY, 0)
 	expect(hire.take_back() == "" and _gold_of(0) == 900, "the second pays back what he cost: %d" % _gold_of(0))
 	await step(5.5)
