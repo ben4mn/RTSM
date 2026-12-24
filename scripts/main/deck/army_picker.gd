@@ -155,8 +155,8 @@ func hurt(who: Dictionary) -> Array:
 	return who["here"].filter(func(unit: UnitBase) -> bool: return unit.hp <= unit.max_hp * UnitBase.RED_HEALTH_SHARE)
 
 
-## What the pads draw from: {would (how many a tap on Army picks), whole: exactly
-## those are picked, hurt, types {type: {have, picked, would}}}
+## What the pads draw from: {free (the men at the site too while you see them),
+## whole: exactly those are picked, hurt, types {type: {have, picked, would}}}
 func numbers(who: Dictionary, picked: Array[Node2D]) -> Dictionary:
 	var have: Dictionary[int, int] = _count_types(who["all"])
 	var here: Dictionary[int, int] = _count_types(who["here"])
@@ -169,9 +169,9 @@ func numbers(who: Dictionary, picked: Array[Node2D]) -> Dictionary:
 	var types: Dictionary = {}
 	for type: int in TYPES:
 		types[type] = {"have": have[type], "would": here[type] if here[type] > 0 else free[type], "picked": held[type]}
-	var taken: Array = who["here"] if not who["here"].is_empty() else who["free"] if not who["free"].is_empty() else who["guards"]
-	return {"would": taken.size(), "hurt": hurt(who).size(), "types": types,
-		"whole": not taken.is_empty() and in_hand.size() == taken.size() and taken.all(func(unit: UnitBase) -> bool: return in_hand.has(unit))}
+	var counted: Array = everybody(who)
+	return {"free": counted.size(), "hurt": hurt(who).size(), "types": types,
+		"whole": not counted.is_empty() and in_hand.size() == counted.size() and counted.all(func(unit: UnitBase) -> bool: return in_hand.has(unit))}
 
 
 func _count_types(units: Array) -> Dictionary[int, int]:

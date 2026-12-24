@@ -72,7 +72,7 @@ func _run() -> void:
 	army._drop({"kind": &"inside", "node": town, "place": town.global_position})
 	await _until(func() -> bool: return pair.all(func(unit: Variant) -> bool: return not is_instance_valid(unit) or unit.current_state == 6), 70.0, "they do not go inside")
 	main.deck_orders.refresh()
-	_expect(int(deck.snapshot["army"]["would"]) == 0, "men inside count as free: %s" % [deck.snapshot["army"]])
+	_expect(int(deck.snapshot["army"]["free"]) == 0, "men inside count as free: %s" % [deck.snapshot["army"]])
 	_finish("")
 
 

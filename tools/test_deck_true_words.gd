@@ -81,17 +81,28 @@ func _raid_far_away() -> void:
 	remove(squad)
 
 
-## The bigger group is in view; See army leads to the other one.
+## See army only leads somewhere when the bigger group is out of view, or when
+## those out of view fight.
 func _hidden_army() -> void:
 	var look: LookRules = (main.deck_orders.handlers[&"pad"] as PadOrders).look
 	var near: Array[UnitBase] = _squad(6, tc.global_position + Vector2(60, 90))
 	var far: Array[UnitBase] = _squad(3, tc.global_position + FAR)
 	await look_at_place(tc.global_position)
 	map.selection_mgr.deselect_all()
-	expect(look.army_place(true).distance_to(far[0].global_position) < 200.0, "See army leads to %s" % look.army_place(true))
+	expect(look.goal()["kind"] == "", "with the army in view See army leads to %s" % look.goal())
+	var enemy: UnitBase = place(U.VILLAGER, 1, far[0].global_position + Vector2(40, 0))
+	far[0].command_attack(enemy)
+	expect(look.goal()["kind"] == "army" and look.goal()["place"].distance_to(far[0].global_position) < 200.0, "a fight out of view is not shown: %s" % look.goal())
+	remove([enemy])
+	far[0].command_stop()
 	expect(look.army_place().distance_to(near[0].global_position) < 200.0, "the army is where most of them are")
 	remove(far)
-	expect(not look.army_place(true).is_finite(), "with everyone in view there is nothing to see")
+	expect(look.goal()["kind"] == "", "with everyone in view there is nothing to see")
+	# Away from both: the town first, but the soldiers in your hand before it.
+	await look_at_place(tc.global_position + FAR)
+	expect(look.goal()["kind"] == "town", "with nobody picked it does not lead home")
+	map.selection_mgr.select_single(near[0])
+	expect(look.goal()["kind"] == "army", "it does not lead to those in your hand")
 	remove(near)
 
 

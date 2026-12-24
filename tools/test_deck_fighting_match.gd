@@ -81,7 +81,9 @@ func _test_picks() -> void:
 	tap(&"army:cavalry")
 	expect(_same(_sel.selected, far.filter(func(unit: UnitBase) -> bool: return unit.unit_type == T.CAVALRY)), "no Horseman in view: all free ones")
 	tap(&"army:all")
-	expect(card(&"army:all").look == DeckCard.Look.PICKED, "Army is outlined when all in view are picked")
+	expect(card(&"army:all").badge == "11" and card(&"army:all").look == DeckCard.Look.NORMAL, "6 of 11 are picked and Army is outlined")
+	await hold(&"army:all", 0.45)
+	expect(card(&"army:all").look == DeckCard.Look.PICKED, "Army is not outlined with all 11 picked")
 	tap(&"army:archer")
 	expect(card(&"army:all").look == DeckCard.Look.NORMAL, "Army is outlined with only the Archers picked")
 	# One of the picked leaves, as when he steps inside: the line keeps what it said.
