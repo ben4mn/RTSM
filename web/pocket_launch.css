@@ -228,7 +228,7 @@ body.pocket-shell-modal #pocket-runtime-recovery { visibility: hidden; }
 .pk-cinema[data-phase="gold"] .pk-cinema-gold { opacity: 1; }
 .pk-cinema-logo { width: min(460px,62vw,130vh); margin: 0 0 clamp(16px,5vh,40px); font: 600 40px Barlow,sans-serif; }
 .pk-cinema-logo svg { display: block; width: 100%; height: auto; overflow: visible; }
-.pk-cinema-logo svg > g[fill="#e8bf77"] { fill: var(--pk-ink); }
+.pk-cinema-logo svg > g[fill] { fill: var(--pk-ink); }
 .pk-cinema-bar { width: min(420px,70vw); height: 6px; flex: none; border-radius: 3px; overflow: hidden; background: #1d302c30; }
 .pk-cinema-bar i, .pk-cinema-line i { display: block; height: 100%; background: var(--pk-ink); transform: scaleX(0); transform-origin: 0 50%; transition: transform .3s linear; }
 .pk-cinema p { margin: 0; line-height: 1.4; }

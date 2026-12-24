@@ -7,6 +7,7 @@ extends Node
 ## Class-aware cues are resolved HERE from existing signals and the legacy cue
 ## names other scripts already call, so gameplay code needs no audio knowledge.
 
+const MATCH_CINEMA := preload("res://scripts/main/match_cinema.gd")
 const WORLD_VOICES: int = 14
 const UI_VOICES: int = 6
 const RESERVED_ALERT_VOICES: int = 2
@@ -384,7 +385,14 @@ func _on_sacred_neutralized() -> void:
 func _on_game_over(winner: int) -> void:
 	play_ui("victory" if winner == 0 else "defeat")
 	_set_battle(false)
-	_music.call("set_mode", "victory" if winner == 0 else "defeat")
+	if MATCH_CINEMA.is_ready(MATCH_CINEMA.name_for(winner == 0)):
+		_music.call("set_mode", "silent")  # The clip has its own sound. The ending asks for the rest.
+	else:
+		play_result_music(winner == 0)
+
+
+func play_result_music(victory: bool) -> void:
+	_music.call("set_mode", "victory" if victory else "defeat")
 
 
 # --- Public cue API (unchanged names; richer resolution) ---

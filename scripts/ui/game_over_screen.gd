@@ -14,6 +14,9 @@ const LONGEST_GUARD_MSEC := 2000
 const WAITING_ALPHA := 0.45
 const CARD_WIDTH := 560.0
 const FRONT_HEIGHT := 296.0
+## Over the picture the card is a narrow one at the left edge, under the sky.
+const SIDE_WIDTH := 344.0
+const SLIDE := 36.0
 const HARDEST := 2
 const DIFFICULTY_NAMES: Array[String] = ["Easy", "Medium", "Hard"]
 signal restart_requested()
@@ -32,7 +35,7 @@ signal problem_report_requested()
 @onready var ai_score_label: Label = %AIScoreLabel
 @onready var _separator: HSeparator = panel.get_node("Margin/VBox/Separator2")
 @onready var _stats_header: HBoxContainer = panel.get_node("Margin/VBox/StatsHeader")
-@onready var _button_row: HBoxContainer = panel.get_node("Margin/VBox/ButtonRow")
+@onready var _button_row: HFlowContainer = panel.get_node("Margin/VBox/ButtonRow")
 @onready var _debrief_label: Label = %MatchDebriefLabel
 @onready var stats_container: VBoxContainer = %StatsContainer
 @onready var play_again_button: Button = %PlayAgainButton
@@ -51,6 +54,8 @@ const RIVAL := Color("f2ae98")
 ## Who comes with the harder match: "the Mason, English".
 var harder_rival: String = ""
 var opened_by_tap: bool = false
+var picture: Texture2D  # fills the screen behind the card
+var _entrance: Tween
 var _online_result: bool = false
 var _details_open: bool = false
 var _accept_actions_at_msec: int = 0
@@ -69,6 +74,8 @@ func _ready() -> void:
 	panel.add_theme_stylebox_override("panel", KingdomTheme.modal_style())
 	# Same scrim as Pause: the field stays faintly visible behind the result.
 	(get_node("Background") as ColorRect).color = Color(KingdomTheme.INK, 0.62)
+	if picture != null:
+		_show_picture()
 	KingdomTheme.apply_title(result_label, 36)
 	KingdomTheme.apply_heading(story_label, 18)
 	KingdomTheme.apply_heading(time_label, 14)
@@ -158,6 +165,12 @@ func _fit_panel_to_size(viewport_size: Vector2, safe_area: Rect2 = Rect2(), web_
 	var safe_bounds: Rect2 = safe_area.intersection(viewport_rect) if safe_area.has_area() else viewport_rect
 	if not safe_bounds.has_area():
 		safe_bounds = viewport_rect
+	if _entrance != null:
+		_entrance.kill()
+		panel.modulate.a = 1.0
+	if _place_title(picture != null and not _details_open):
+		_fit_beside_picture(safe_bounds, viewport_size)
+		return
 	var width: float = minf(CARD_WIDTH, safe_bounds.size.x - 16.0)
 	var height: float = safe_bounds.size.y - 16.0
 	var panel_center: Vector2 = safe_bounds.get_center()
@@ -209,6 +222,57 @@ func _fit_panel_to_size(viewport_size: Vector2, safe_area: Rect2 = Rect2(), web_
 	panel.offset_top = (web_tools_clearance if below_browser_tools else panel_center.y) - viewport_size.y * 0.5
 	panel.offset_bottom = panel.offset_top
 	result_label.visible = not (_details_open and tight)
+
+
+## The word stands in the sky of the picture, the card below it.
+func _fit_beside_picture(safe: Rect2, viewport_size: Vector2) -> void:
+	var tight: bool = safe.size.y < 400.0
+	var width: float = minf(SIDE_WIDTH, safe.size.x - 16.0)
+	var corner: Vector2 = safe.position + (Vector2(8.0, 4.0) if tight else Vector2(20.0, 28.0))
+	var style: StyleBox = panel.get_theme_stylebox("panel")
+	style.content_margin_top = 8.0 if tight else 12.0
+	style.content_margin_bottom = 2.0 if tight else 6.0
+	var margin: MarginContainer = panel.get_node("Margin")
+	for side: String in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
+		margin.add_theme_constant_override(side, 0)
+	margin.get_node("VBox").add_theme_constant_override("separation", 5 if tight else 10)
+	result_label.add_theme_font_size_override("font_size", 42 if tight else 56)
+	story_label.add_theme_font_size_override("font_size", 16 if tight else 18)
+	result_label.position = corner
+	result_label.size = Vector2(width, 0.0)
+	panel.custom_minimum_size = Vector2(width, 0.0)
+	panel.grow_vertical = Control.GROW_DIRECTION_END
+	panel.offset_left = corner.x - viewport_size.x * 0.5
+	panel.offset_right = panel.offset_left + width
+	panel.offset_top = corner.y + result_label.get_combined_minimum_size().y + (2.0 if tight else 8.0) - viewport_size.y * 0.5
+	panel.offset_bottom = panel.offset_top
+	result_label.show()
+
+
+## Takes the word out of the card, or puts it back on top. The buttons follow:
+## the narrow card has the same map beside Menu and the harder rival below.
+func _place_title(in_sky: bool) -> bool:
+	if in_sky != (result_label.get_parent() == self):
+		result_label.reparent(self if in_sky else panel.get_node("Margin/VBox"), false)
+		if not in_sky:
+			result_label.get_parent().move_child(result_label, 0)
+		result_label.add_theme_constant_override("outline_size", 12 if in_sky else 0)
+		result_label.add_theme_color_override("font_outline_color", KingdomTheme.INK)
+		_button_row.move_child(harder_button, 3 if in_sky else 2)
+	if picture != null:
+		(get_node("Background") as ColorRect).color.a = 0.0 if in_sky else 0.62
+	return in_sky
+
+
+func _show_picture() -> void:
+	var behind := TextureRect.new()
+	behind.name = "Picture"
+	behind.texture = picture
+	behind.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	behind.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	behind.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(behind)
+	move_child(behind, 0)
 
 
 func _get_safe_area_rect(viewport_size: Vector2) -> Rect2:
@@ -521,13 +585,19 @@ func _animate_in(guard_msec: int) -> void:
 		return
 	panel.modulate.a = 0.0
 
-	var tween := create_tween().set_ignore_time_scale(true)
+	_entrance = create_tween().set_ignore_time_scale(true)
+	var tween: Tween = _entrance
 	tween.set_parallel(true)
 	tween.set_ease(Tween.EASE_OUT)
 	tween.set_trans(Tween.TRANS_CUBIC)
 
-	# Fade without moving the panel outside its fitted safe rectangle.
 	tween.tween_property(panel, "modulate", Color(1, 1, 1, 1), RESULT_FADE_MSEC / 1000.0)
+	if result_label.get_parent() == self:
+		# Slides in from the edge it stands at. The buttons do not answer yet.
+		for side: String in ["offset_left", "offset_right"]:
+			var there: float = panel.get(side)
+			panel.set(side, there - SLIDE)
+			tween.tween_property(panel, side, there, RESULT_FADE_MSEC / 1000.0)
 
 
 func _configure_actions(can_rematch: bool, can_go_harder: bool) -> void:

@@ -82,8 +82,10 @@
 		const say = (what) => { if (over) return; if (what !== 'playing') stop(); on(what); };
 		const first = () => { if (started || over) return; started = true; say('playing'); };
 		if (typeof video.requestVideoFrameCallback === 'function') video.requestVideoFrameCallback(first);
-		video.addEventListener('timeupdate', () => { if (video.currentTime > 0) first(); });
-		video.addEventListener('ended', () => { first(); say('ended'); });
+		// Without that callback, or when it stays silent: the clock of the clip.
+		video.addEventListener('timeupdate', () => { if (video.currentTime > 0.2 && !video.ended) first(); });
+		// A damaged clip can jump to its end without a single picture.
+		video.addEventListener('ended', () => say(started ? 'ended' : 'failed'));
 		video.addEventListener('error', () => say('failed'));
 		const timer = w.setInterval(() => {
 			if (doc.visibilityState === 'hidden' || video.currentTime !== place) { place = video.currentTime; moved = Date.now(); }
@@ -390,7 +392,12 @@
 			current.ending = true;
 			current.stop();
 			let done = false;
-			const go = () => { if (!done) { done = true; dropMatch(current); } };
+			const go = () => {
+				if (done) return;
+				done = true;
+				current.box.classList.remove('pk-on');
+				w.setTimeout(() => dropMatch(current), 260);
+			};
 			w.requestAnimationFrame(() => w.requestAnimationFrame(() => w.requestAnimationFrame(go)));
 			w.setTimeout(go, 500);
 		}
