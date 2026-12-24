@@ -23,6 +23,7 @@ func run_cases() -> void:
 	await _out_of_sight_on_the_way()
 	await _past_the_others()
 	await _hit_back_and_return()
+	await _those_beside_him_help()
 	await _after_a_save()
 	await _no_way()
 
@@ -75,6 +76,21 @@ func _hit_back_and_return() -> void:
 	second.command_attack(_men[0])
 	expect(await step_until(func() -> bool: return not is_instance_valid(second) or second.current_state == S.DEAD, 40.0), "at the wall he strikes them and nobody answers")
 	expect(await step_until(func() -> bool: return _fell(house), 60.0), "they do not finish the House")
+	_clear([house])
+
+
+## Two strike one of three at a wall: the others do not go on hitting the wall.
+func _those_beside_him_help() -> void:
+	var house: BuildingBase = _house(_field + Vector2(170, 0), 3000)
+	await _men_at(house.global_position + Vector2(-110, 20))
+	_sel.attack_command.emit(house)
+	await step(3.0)
+	expect(_men.all(func(man: UnitBase) -> bool: return man.attack_building_target == house), "fixture: not all are at the wall")
+	var foe: UnitBase = _foe((_men[0] as UnitBase).global_position + Vector2(-26, 10), 2.0)
+	foe.command_attack(_men[0])
+	expect(await step_until(func() -> bool: return _men.all(func(man: UnitBase) -> bool: return man.attack_target == foe), 4.0), "one is struck and the others go on hitting the wall")
+	foe.hp = 1.0
+	expect(await step_until(func() -> bool: return _men.all(func(man: UnitBase) -> bool: return man.attack_building_target == house), 8.0), "after that not all return to the wall")
 	_clear([house])
 
 

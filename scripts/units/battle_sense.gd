@@ -255,16 +255,37 @@ static func give_up_building(unit: UnitBase) -> void:
 		unit._ordered_place = Vector2.INF
 
 
-## The nearest enemy who is striking `unit`.
+## He hits the building he was sent at while somebody strikes him or a soldier
+## beside him: people come first. True when he turned to one of them. Siege goes on.
+static func defends_group(unit: UnitBase) -> bool:
+	if unit._auto_attack_timer > 0.0 or unit._attack_windup_remaining >= 0.0 or unit._simulation_elapsed_seconds < unit._retaliation_ready_at \
+			or unit.unit_type == UnitData.UnitType.SIEGE or not holds_building_order(unit):
+		return false
+	unit._auto_attack_timer = 0.3
+	var striker: UnitBase = _striker_of(unit)
+	if striker == null:
+		return false
+	unit._preserve_order_intent = true
+	unit.command_attack(striker, false, false)
+	unit._preserve_order_intent = false
+	return true
+
+
+## The nearest enemy who is striking `unit`, else the nearest one with room round
+## him who is striking a soldier beside him.
 static func _striker_of(unit: UnitBase) -> UnitBase:
 	var best: UnitBase = null
+	var best_score: Array = []
 	for node: Node in unit.get_nearby_units(FIGHT_RADIUS):
 		var enemy := node as UnitBase
-		if enemy == null or enemy.player_owner == unit.player_owner or enemy.current_state != UnitBase.State.ATTACKING or enemy.attack_target != unit \
-				or not _is_fighting(enemy) or not unit._is_valid_target(enemy) or unit._is_auto_target_temporarily_ignored(enemy):
+		if enemy == null or enemy.player_owner == unit.player_owner or enemy.current_state != UnitBase.State.ATTACKING or not is_instance_valid(enemy.attack_target) \
+				or enemy.attack_target.player_owner != unit.player_owner or enemy.attack_target is Villager or not _is_fighting(enemy) \
+				or not unit._is_valid_target(enemy) or unit._is_auto_target_temporarily_ignored(enemy):
 			continue
-		if best == null or unit.global_position.distance_squared_to(enemy.global_position) < unit.global_position.distance_squared_to(best.global_position):
+		var score: Array = [int(enemy.attack_target != unit), unit.global_position.distance_squared_to(enemy.global_position)]
+		if (best == null or score < best_score) and (enemy.attack_target == unit or has_room(unit, enemy)):
 			best = enemy
+			best_score = score
 	return best
 
 

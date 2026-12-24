@@ -1372,6 +1372,8 @@ func _process_attacking_building(delta: float) -> void:
 	if not _is_valid_building_target(attack_building_target):
 		_leave_target()
 		return
+	if UnitBattleSense.defends_group(self):
+		return
 	var reach: float = attack_range + WALL_REACH
 	var dist: float = _get_building_attack_distance(attack_building_target)
 	if dist > reach and _should_abandon_auto_chase(attack_building_target, delta):
