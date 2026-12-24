@@ -1,6 +1,16 @@
 {
   "releases": [
     {
+      "id": "2026-12-23-setup-screen",
+      "date": "2026-12-23",
+      "version": "0.5.0-beta.41",
+      "title": "Every match choice is back",
+      "summary": "On an opened folding phone and on tablets, the match setup shows its choices again: difficulty, rival, rules and match size.",
+      "changes": [
+        "The buttons to create or join an online room are back on the same screens."
+      ]
+    },
+    {
       "id": "2026-12-23-rivals",
       "date": "2026-12-23",
       "version": "0.5.0-beta.40",

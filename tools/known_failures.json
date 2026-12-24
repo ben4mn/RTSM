@@ -84,8 +84,13 @@
  "test_map_style_menu": {
   "reason": "timeout"
  },
+<<<<<<< HEAD
  "test_menu_mode_reflow": {
   "reason": "ERROR: [FAIL] menu_mode_reflow: (1280, 720) shell=0.0 direct=true initial online Create room inside [P: (692.0, 124.0), S: (544.0, 0.0)]: [P: (692.0, 177.0), S: (536.0, 48.0)]"
+=======
+ "test_match_hud_pointer_input": {
+  "reason": "timeout"
+>>>>>>> origin/main
  },
  "test_menu_update_safety": {
   "reason": "ERROR: [FAIL] menu_update_safety: idle: options restore launch-page focus"
