@@ -115,12 +115,6 @@ var _pending_economy_rebalance_deadline: float = -INF
 var _economy_rebalance_deferred_scheduled: bool = false
 var _last_economy_action: String = "none"
 var _build_site_search_cursors: Dictionary = {}  # building_type -> bounded scalar cursor
-var _next_trade_decision: float = 0.0
-var _trade_site_cursor: int = 0
-# Recomputed from fair observations; losing this short-lived plan on resume
-# cannot lose resources or duplicate a purchase.
-var _trade_capital: Dictionary = {}
-var _trade_capital_until: float = 0.0
 
 # Build-order tracking (what we have built so far)
 var _town_center_count: int = 0
@@ -478,8 +472,6 @@ func start_ai(base_tile: Vector2i, base_world_pos: Vector2) -> void:
 	_feudal_paid_farm_foundations = 0
 	_feudal_paid_farm_foundation_ids.clear()
 	_build_site_search_cursors.clear()
-	_next_trade_decision = 0.0
-	_trade_site_cursor = 0
 	_base_tile = base_tile
 	_base_position = base_world_pos
 	_reset_economy_recovery()
@@ -785,7 +777,6 @@ func _on_decision_tick() -> void:
 	if not rebuilding:
 		_check_house_need()
 		if not soldiers_first:
-			_check_trade_economy()
 			_check_building_construction()
 	_check_farm_reseeds()  # Round 2 E: finite Farms
 	_check_boar_hunt()  # Round 2 E: Hard lures, Medium hunts with four, Easy skips
@@ -1663,8 +1654,6 @@ func _check_building_construction() -> void:
 			continue
 
 		var cost: Dictionary = BuildingData.get_building_cost(b_type, player_id)
-		if b_type not in [BuildingData.BuildingType.HOUSE, BuildingData.BuildingType.FARM, BuildingData.BuildingType.RESOURCE_CAMP] and not _allows_trade_capital_spend(cost):
-			continue
 		if not ResourceManager.can_afford(player_id, cost):
 			if b_type == BuildingData.BuildingType.TOWN_CENTER and (not _get_boom_reserve_cost().is_empty() or not _uses_compact_population_policy()): return
 			if not _uses_compact_population_policy() and age >= 2 and _farm_count >= 3 and current_count == 0 and b_type in [BuildingData.BuildingType.BARRACKS, BuildingData.BuildingType.ARCHERY_RANGE, BuildingData.BuildingType.STABLE, BuildingData.BuildingType.SIEGE_WORKSHOP]:
@@ -1692,135 +1681,6 @@ func _check_building_construction() -> void:
 
 		ai_wants_to_build.emit(b_type, pos, false)
 		return  # Only build one thing per tick to stay responsive
-
-
-func _check_trade_economy() -> void:
-	# Invest before the bank is empty. Normal Main transactions still pay every
-	# foundation and recruit; this policy never grants income or reveals terrain.
-	# Round 2 E: the bigger economy has ample gold; caravans are a late option.
-	var earliest: float = 0.0 if _uses_strategy_opening() and _uses_compact_population_policy() else 600.0
-	if _game_time < maxf(earliest, _next_trade_decision) or GameManager.get_player_age(player_id) < 2:
-		return
-	_next_trade_decision = _game_time + 20.0
-	_trade_capital.clear()
-	_trade_capital_until = 0.0
-	if _is_under_pressure or _needs_compact_worker_recovery() or game_map == null:
-		return
-	if _get_villagers().size() < 5: return
-	if not game_map.has_method("get_building_dropoff_world_path"): return
-	var gold: int = ResourceManager.get_resource(player_id, "gold")
-	if gold >= maxi(80, floori(float(_get_gold_bank_target()) * 0.75)):
-		return
-	var tc: BuildingBase = _find_building_of_type(BuildingData.BuildingType.TOWN_CENTER) as BuildingBase
-	if tc == null or tc.state != BuildingBase.State.ACTIVE:
-		return
-	if not GameManager.can_reserve_population(player_id, 2): return
-	var threats: Array = _get_visible_worker_threats()
-	var traders: Array[Trader] = []
-	var committed: int = _count_queued_unit(UnitData.UnitType.TRADER)
-	var delivered: int = 0
-	for unit: Node in _my_units:
-		if is_instance_valid(unit) and unit is Trader and unit.current_state != UnitBase.State.DEAD:
-			traders.append(unit)
-			delivered += unit.delivered_gold
-			committed += 1
-	# Let the first caravan prove its income before expanding. Two is enough
-	# for replacement siege; scarce wood must not fund three speculative units.
-	var target_traders: int = 2 if delivered > 0 and gold < 60 else 1
-	if committed >= target_traders: return
-	var posts: Array = _get_buildings_of_type(BuildingData.BuildingType.TRADE_POST)
-	if posts.is_empty():
-		if _has_productive_known_gold(tc): return
-		var cost: Dictionary = BuildingData.get_building_cost(BuildingData.BuildingType.TRADE_POST, player_id)
-		var footprint := Vector2i(2, 2)
-		var directions: Array[Vector2i] = [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1), Vector2i(0, -1), Vector2i(1, -1)]
-		# Eight candidates per interval; later intervals rotate around the base.
-		for attempt: int in 8:
-			var index: int = _trade_site_cursor % 32
-			_trade_site_cursor += 1
-			var anchor: Vector2i = _base_tile + directions[index % 8] * (16 + 4 * (index / 8))
-			var tile: Vector2i = _find_build_location_near_tile(anchor, footprint, 1, 3)
-			if tile == Vector2i(-1, -1): continue
-			var position: Vector2 = _tile_to_world(tile)
-			if position.distance_to(tc.global_position) < Trader.MIN_ROUTE_DISTANCE or _is_worker_position_exposed(position, threats): continue
-			var route: PackedVector2Array = _get_prospective_trade_route(position)
-			if not _trade_route_is_safe(route, threats): continue
-			_trade_capital = {"wood": int(cost.wood) + int(UnitData.get_unit_cost(UnitData.UnitType.TRADER, player_id).wood), "gold": int(UnitData.get_unit_cost(UnitData.UnitType.TRADER, player_id).gold)}
-			# A depleted gold bank cannot bootstrap trade. Protect incoming gold,
-			# but do not strand usable army wood behind an unfunded caravan.
-			if gold < int(_trade_capital.gold): _trade_capital.wood = 0
-			_trade_capital_until = _game_time + 22.0
-			if ResourceManager.can_afford(player_id, _trade_capital):
-				ai_wants_to_build.emit(BuildingData.BuildingType.TRADE_POST, tile, false)
-				if not _get_buildings_of_type(BuildingData.BuildingType.TRADE_POST).is_empty(): _trade_capital.wood = int(UnitData.get_unit_cost(UnitData.UnitType.TRADER, player_id).wood)
-			return
-		return
-	var post: BuildingBase = posts[0] as BuildingBase
-	if post.state == BuildingBase.State.DESTROYED or post.global_position.distance_to(tc.global_position) < Trader.MIN_ROUTE_DISTANCE:
-		return
-	var return_route: PackedVector2Array = _get_prospective_trade_route(post.global_position)
-	if not _trade_route_is_safe(return_route, threats): return
-	_trade_capital = UnitData.get_unit_cost(UnitData.UnitType.TRADER, player_id)
-	if gold < int(_trade_capital.gold): _trade_capital.wood = 0
-	_trade_capital_until = _game_time + 22.0
-	if post.state != BuildingBase.State.ACTIVE: return
-	for trader: Trader in traders:
-		if not trader.trade_route_active: trader.command_trade(post)
-	if ResourceManager.can_afford(player_id, _trade_capital):
-		ai_wants_to_train.emit(post, UnitData.UnitType.TRADER)
-		_trade_capital.clear()
-
-
-func _allows_trade_capital_spend(cost: Dictionary) -> bool:
-	if _trade_capital.is_empty() or _game_time >= _trade_capital_until or _is_under_pressure or _needs_compact_worker_recovery(): return true
-	for resource: String in ["wood", "gold"]:
-		if int(cost.get(resource, 0)) > 0 and ResourceManager.get_resource(player_id, resource) - int(cost.get(resource, 0)) < int(_trade_capital.get(resource, 0)):
-			return false
-	return true
-
-
-func _trade_route_is_safe(route: PackedVector2Array, threats: Array) -> bool:
-	if route.is_empty(): return false
-	for threat: Node2D in threats:
-		if not is_instance_valid(threat): continue
-		for index: int in route.size():
-			var nearest: Vector2 = route[index] if index == 0 else Geometry2D.get_closest_point_to_segment(threat.global_position, route[index - 1], route[index])
-			if _is_worker_position_exposed(nearest, [threat]): return false
-	return true
-
-
-func _get_prospective_trade_route(position: Vector2) -> PackedVector2Array:
-	# Match Trader's farthest reachable owned Town Center, including expansions.
-	var best := PackedVector2Array()
-	var longest: float = Trader.MIN_ROUTE_DISTANCE
-	for building: Node in _get_buildings_of_type(BuildingData.BuildingType.TOWN_CENTER):
-		if building.player_owner != player_id or building.state != BuildingBase.State.ACTIVE: continue
-		var distance: float = position.distance_to(building.global_position)
-		if distance < longest: continue
-		var route: PackedVector2Array = game_map.get_building_dropoff_world_path(position, building.global_position, building.footprint, 36.0)
-		if not route.is_empty():
-			longest = distance
-			best = route
-	return best
-
-
-func _has_productive_known_gold(tc: BuildingBase) -> bool:
-	# Normal fog-aware lookup only. Hidden stock is neither enumerated nor read.
-	var workers: Array = _get_villagers()
-	for index: int in mini(3, workers.size()):
-		var source: Node2D = _find_resource_for_villager("gold", workers[index])
-		if not source is ResourceNode: continue
-		if game_map.has_method("is_entity_visible_to_player") and not game_map.is_entity_visible_to_player(source, player_id): continue
-		var haul: float = source.global_position.distance_to(tc.global_position)
-		for building: Node in _my_buildings:
-			if is_instance_valid(building) and building is BuildingBase and building.player_owner == player_id and building.state == BuildingBase.State.ACTIVE and building.is_drop_off_point("gold"):
-				haul = minf(haul, source.global_position.distance_to(building.global_position))
-		# About a minute of three miners' raw work leaves time to construct the
-		# post, train and complete a first exposed trip before this pocket ends.
-		var runway: int = 360 if _uses_strategy_opening() else 150
-		if haul <= 600.0 and _visible_expansion_resources(source) >= runway:
-			return true
-	return false
 
 
 func _check_rebuilding() -> bool:
@@ -1903,7 +1763,7 @@ func _check_military_production() -> void:
 		if tc:
 			var scout_cost: Dictionary = UnitData.get_unit_cost(UnitData.UnitType.SCOUT, player_id)
 			var scout_pop_cost: int = int(UnitData.UNITS[UnitData.UnitType.SCOUT].get("pop_cost", 1))
-			if GameManager.can_reserve_population(player_id, scout_pop_cost) and ResourceManager.can_afford(player_id, scout_cost) and _allows_trade_capital_spend(scout_cost):
+			if GameManager.can_reserve_population(player_id, scout_pop_cost) and ResourceManager.can_afford(player_id, scout_cost):
 				ai_wants_to_train.emit(tc, UnitData.UnitType.SCOUT)
 				_last_scout_order_time = _game_time
 				return
@@ -1985,7 +1845,6 @@ func _try_train_from_building(building_type: int, unit_type: int) -> bool:
 		return false
 
 	var cost: Dictionary = UnitData.get_unit_cost(unit_type, player_id)
-	if not _allows_trade_capital_spend(cost): return false
 	if not _allows_boom_spend(cost): return false
 	if not _uses_compact_population_policy() and not _is_under_pressure and not _respects_age_reserve(cost):
 		return false  # Round 2 E: the age-up's food and gold stay banked.
@@ -2088,7 +1947,7 @@ func _check_age_up() -> void:
 			return
 	if target_age == 3 and not _get_boom_reserve_cost().is_empty(): return
 
-	if ResourceManager.can_afford(player_id, cost) and _allows_trade_capital_spend(cost):
+	if ResourceManager.can_afford(player_id, cost):
 		_saving_for_age_up = false
 		ai_wants_to_age_up.emit()
 
@@ -2715,22 +2574,28 @@ func _check_research() -> void:
 		if building == null:
 			continue
 		var cost: Dictionary = definition.get("cost", {})
-		if research_id == "loom":
-			# Protect workers during a real home threat, or once the village is up.
-			if not _is_under_pressure and villager_count < 4:
+		if definition.has("tier"):
+			if not _wants_line_upgrade(research_id, int(definition["tier"]["unit_type"])):
 				continue
-		elif (definition.get("tier", {}) as Dictionary).is_empty() and int(definition["building_type"]) in [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.RESOURCE_CAMP]:
+		elif int(definition["building_type"]) in [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.RESOURCE_CAMP]:
 			# Throughput techs wait for a safe, mature economy and never spend
 			# the next worker's or Archer's bank.
 			if not economy_ready:
 				continue
 			if ResourceManager.get_resource(player_id, "food") < int(cost.get("food", 0)) + 50 or ResourceManager.get_resource(player_id, "wood") < int(cost.get("wood", 0)) + 45:
 				continue
-		if not _allows_trade_capital_spend(cost): continue
 		if not _allows_boom_spend(cost): continue
 		if not _uses_compact_population_policy() and not _respects_age_reserve(cost): continue
 		if GameManager.try_start_research(player_id, building, research_id):
 			return  # One paid research per decision.
+
+
+## An upgraded line pays from about ten soldiers on. Easy buys by age alone, and
+## its Crossbow stays in the third.
+func _wants_line_upgrade(research_id: String, unit_type: int) -> bool:
+	if difficulty == Difficulty.EASY:
+		return research_id != "crossbowman" or GameManager.get_player_age(player_id) >= 3
+	return _get_fighting_units().filter(func(unit: Node2D) -> bool: return unit.unit_type == unit_type).size() >= TechData.AI_LINE_WORTH_UPGRADING
 
 
 func _can_invest_in_economy() -> bool:

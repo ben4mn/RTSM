@@ -177,16 +177,6 @@ func _traders() -> void:
 	expect(still._manual_pause and active.trade_route_active and ResourceManager.get_all_resources(0) == bank, "looking at him gave an order")
 	kill(still)
 	expect(snap()["idle"] == 0, "a dead Trader still waits")
-	# Online only the server knows the way; its words decide.
-	NetworkSession.online = true
-	active.set_meta("network_trade_income", 32)
-	active.set_meta("network_trade_status", "Travelling to Trade Post · 32 gold per round trip")
-	expect(not active.needs_trade_attention(), "online a Trader on his way looks idle")
-	active.set_meta("network_trade_status", "Route blocked · retrying")
-	expect(active.needs_trade_attention(), "online a blocked Trader looks busy")
-	active.set_meta("network_trade_income", 0)
-	expect(active.needs_trade_attention(), "online a Trader who earns nothing looks busy")
-	NetworkSession.online = false
 	remove([active, foreign])
 
 

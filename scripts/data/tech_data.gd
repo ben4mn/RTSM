@@ -25,11 +25,10 @@ const AGE_UP_REQUIREMENTS: Dictionary = {
 	3: {"count": 1, "types": [BuildingData.BuildingType.ARCHERY_RANGE, BuildingData.BuildingType.STABLE, BuildingData.BuildingType.BLACKSMITH]},
 }
 
+## Everything that can be bought. What is not in here is in no list and no count.
 const RESEARCH_DEFS: Array[Dictionary] = [
 	# --- Town Center ---
-	{"id": "loom", "name": "Loom", "desc": "+10 Villager HP", "cost": {"gold": 50}, "time": 15.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 1, "icon": ICON_DIR + "tech_loom.svg", "effects": {"villager_hp": 10.0}},
 	{"id": "wheelbarrow", "name": "Wheelbarrow", "short": "Barrow", "desc": "Carry +35%, walk +10%", "cost": {"food": 175, "wood": 50}, "time": 35.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 2, "icon": ICON_DIR + "tech_cart.svg", "effects": {"carry": 0.35, "villager_speed": 0.10}},
-	{"id": "hand_cart", "name": "Hand Cart", "short": "Hand Cart", "desc": "+15% all gathering", "cost": {"food": 300, "wood": 200}, "time": 45.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 3, "requires": "wheelbarrow", "icon": ICON_DIR + "tech_cart2.svg", "effects": {"gather_all": 0.15}},
 	# --- Resource Camp ---
 	{"id": "double_bit_axe", "name": "Double-Bit Axe", "short": "Axe", "desc": "+20% wood", "cost": {"food": 100, "wood": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_axe.svg", "effects": {"gather_wood": 0.20}},
 	{"id": "gold_panning", "name": "Gold Panning", "short": "Panning", "desc": "+20% gold", "cost": {"food": 100, "wood": 75}, "time": 25.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_pan.svg", "effects": {"gather_gold": 0.20}},
@@ -42,9 +41,9 @@ const RESEARCH_DEFS: Array[Dictionary] = [
 	{"id": "fletching", "name": "Fletching", "short": "Fletching", "desc": "+1 Range", "cost": {"food": 100, "gold": 50}, "time": 30.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 2, "icon": ICON_DIR + "tech_arrow.svg", "effects": {"range_ranged": 1.0}},
 	{"id": "stone_keep", "name": "Stone Keep", "short": "Keep", "desc": "Tough towers", "cost": {"wood": 150, "gold": 100}, "time": 40.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 3, "icon": ICON_DIR + "tech_keep.svg", "effects": {"tower_hp": 300.0, "tower_damage": 3.0}},
 	# --- Unit lines (same UnitType, higher tier) ---
-	{"id": "man_at_arms", "name": "Man-at-Arms", "short": "Man-at-Arms", "desc": "Stronger infantry", "cost": {"food": 100, "gold": 40}, "time": 30.0, "building_type": BuildingData.BuildingType.BARRACKS, "age_required": 2, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.INFANTRY, "tier": 2}},
+	{"id": "man_at_arms", "name": "Man-at-Arms", "short": "Man-at-Arms", "desc": "Stronger infantry", "cost": {"food": 200, "gold": 100}, "time": 30.0, "building_type": BuildingData.BuildingType.BARRACKS, "age_required": 2, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.INFANTRY, "tier": 2}},
 	{"id": "champion", "name": "Champion", "short": "Champion", "desc": "Elite infantry", "cost": {"food": 300, "gold": 150}, "time": 45.0, "building_type": BuildingData.BuildingType.BARRACKS, "age_required": 3, "requires": "man_at_arms", "icon": ICON_DIR + "tier3.svg", "tier": {"unit_type": UnitData.UnitType.INFANTRY, "tier": 3}},
-	{"id": "crossbowman", "name": "Crossbowman", "short": "Crossbow", "desc": "Stronger archers", "cost": {"food": 200, "gold": 125}, "time": 45.0, "building_type": BuildingData.BuildingType.ARCHERY_RANGE, "age_required": 3, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.ARCHER, "tier": 2}},
+	{"id": "crossbowman", "name": "Crossbowman", "short": "Crossbow", "desc": "Stronger archers", "cost": {"food": 200, "gold": 125}, "time": 45.0, "building_type": BuildingData.BuildingType.ARCHERY_RANGE, "age_required": 2, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.ARCHER, "tier": 2}},
 	{"id": "knight", "name": "Knight", "short": "Knight", "desc": "Stronger Riders", "cost": {"food": 400, "gold": 200}, "time": 50.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 3, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.CAVALRY, "tier": 2}},
 	# --- Unique technologies (Round 2 workstream C) ---
 	# "civilization" limits a row to one kingdom: it is hidden from, and cannot
@@ -56,19 +55,29 @@ const RESEARCH_DEFS: Array[Dictionary] = [
 	{"id": "yam", "name": "Yam", "short": "Yam", "desc": "Riders +10% speed, Pillage x2", "cost": {"food": 150, "gold": 100}, "time": 30.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 2, "civilization": CivilizationData.Civilization.SUNSTRIDE_CLANS, "icon": ICON_DIR + "tech_yam.svg", "effects": {"speed_mult_3": 0.10, "speed_mult_4": 0.10, "civ_pillage": 1.0}},
 ]
 
+## No longer for sale. Saves may hold them finished or in work.
+const OLD_RESEARCH_DEFS: Array[Dictionary] = [
+	{"id": "loom", "name": "Loom", "desc": "+10 Villager HP", "cost": {"gold": 50}, "time": 15.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 1, "icon": ICON_DIR + "tech_loom.svg", "effects": {"villager_hp": 10.0}},
+	{"id": "hand_cart", "name": "Hand Cart", "short": "Hand Cart", "desc": "+15% all gathering", "cost": {"food": 300, "wood": 200}, "time": 45.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 3, "requires": "wheelbarrow", "icon": ICON_DIR + "tech_cart2.svg", "effects": {"gather_all": 0.15}},
+]
+
+## Health every Villager gains for free when the second age arrives (once Loom).
+const FREE_VILLAGER_HEALTH: float = 10.0
+
 ## Unique technologies sit in the same list; an AI skips other kingdoms' rows.
-## Order an AI works through its own idle buildings (Loom first, then the
-## line upgrades and economy, then the Blacksmith). Unknown ids are skipped.
-const AI_PRIORITY: Array[String] = ["loom", "double_bit_axe", "wheelbarrow", "man_at_arms", "horse_collar", "forging", "gold_panning", "scale_mail", "yam", "fletching", "hand_cart", "knight", "crossbowman", "chivalry", "yeomen", "champion", "iron_casting", "chain_mail", "stone_keep"]
+## Order an AI works through its own idle buildings (economy and unit lines,
+## then the Blacksmith). Unknown ids are skipped.
+const AI_PRIORITY: Array[String] = ["double_bit_axe", "wheelbarrow", "man_at_arms", "knight", "crossbowman", "horse_collar", "forging", "gold_panning", "scale_mail", "yam", "fletching", "chivalry", "yeomen", "champion", "iron_casting", "chain_mail", "stone_keep"]
 ## The subset an Easy AI may research.
-const AI_EASY_IDS: Array[String] = ["loom", "man_at_arms", "champion", "crossbowman", "knight"]
+const AI_EASY_IDS: Array[String] = ["man_at_arms", "champion", "crossbowman", "knight"]
+## A better kind of soldier pays only for a long line: Medium and Hard buy it
+## with this many of them alive.
+const AI_LINE_WORTH_UPGRADING: int = 10
 
 ## [words, the effects whose numbers they need, in order]. The first line that
 ## fits an effect says it; one with two effects needs both.
 const EFFECT_LINES: Array[Array] = [
-	["Villagers have %d more health.", "villager_hp"],
 	["Villagers carry %d%% more and walk %d%% faster.", "carry", "villager_speed"],
-	["Villagers gather everything %d%% faster.", "gather_all"],
 	["Villagers chop wood %d%% faster.", "gather_wood"],
 	["Villagers mine gold %d%% faster.", "gather_gold"],
 	["Farms hold %d more food.", "farm_food"],
@@ -85,10 +94,14 @@ const EFFECT_LINES: Array[Array] = [
 
 
 static func get_research_definition(research_id: String) -> Dictionary:
-	for definition: Dictionary in RESEARCH_DEFS:
+	for definition: Dictionary in RESEARCH_DEFS + OLD_RESEARCH_DEFS:
 		if String(definition["id"]) == research_id:
 			return definition.duplicate(true)
 	return {}
+
+
+static func is_for_sale(research_id: String) -> bool:
+	return RESEARCH_DEFS.any(func(definition: Dictionary) -> bool: return definition["id"] == research_id)
 
 
 static func is_available_to(definition: Dictionary, civilization: int) -> bool:

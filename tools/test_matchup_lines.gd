@@ -27,9 +27,9 @@ func _ready() -> void:
 	_expect_line(TechData.get_effect_line("double_bit_axe"), "Villagers chop wood 20% faster.")
 	_expect_line(TechData.get_effect_line("wheelbarrow"), "Villagers carry 35% more and walk 10% faster.")
 	_expect_line(TechData.get_effect_line("stone_keep"), "Watch Towers have 300 more health and deal 3 more damage.")
-	_expect_line(TechData.get_effect_line("man_at_arms"), "Warriors hit 20% harder, have 25% more health and 1 more armor.")
+	_expect_line(TechData.get_effect_line("man_at_arms"), "Warriors hit 38% harder, have 36% more health and 1 more armor.")
 	# The second step is told against the first, not against the plain unit.
-	_expect_line(TechData.get_effect_line("champion"), "Warriors hit 21% harder and have 27% more health.")
+	_expect_line(TechData.get_effect_line("champion"), "Warriors hit 9% harder and have 20% more health.")
 	# One word per soldier, whoever buys it.
 	_expect(TechData.get_effect_line("crossbowman", 1).begins_with("Archers ") and TechData.get_effect_line("crossbowman").begins_with("Archers "), "plain archers lost their name")
 	for id: String in ["man_at_arms", "champion", "crossbowman", "knight"]:

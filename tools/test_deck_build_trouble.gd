@@ -21,7 +21,6 @@ func run_cases() -> void:
 	await _builder_dies()
 	await _site_is_lost()
 	await _picked_builder_dies()
-	await _trade_post_beside_home()
 	await _fresh_words()
 	await _scroll_under_the_strip()
 	await _all_inside()
@@ -141,18 +140,6 @@ func _picked_builder_dies() -> void:
 	tap(&"build:house")
 	expect(_last().building_type == B.HOUSE and _builders_of(_last()).size() == 1, "nobody builds for the dead: %s" % deck.line_shown())
 	await _undo()
-
-
-## No Trader earns anything there, and online nobody can take it back.
-func _trade_post_beside_home() -> void:
-	var before: int = _count()
-	await look_at_place(tc.global_position)
-	tap(&"build:trade_post")
-	var beside: Vector2i = tc_tile() + Vector2i(6, 1)
-	expect(main._building_placement.revalidate_confirmation(B.TRADE_POST, map.tile_to_world(beside), 0), "the test needs open ground")
-	tap_at(screen_of(_orders.sites.center_of(B.TRADE_POST, beside)))
-	expect(_count() == before and "trade" in deck.line_shown() and _orders._lit == &"build:trade_post", "a Trade Post beside home: %s" % deck.line_shown())
-	tap(&"build:trade_post")
 
 
 func _fresh_words() -> void:

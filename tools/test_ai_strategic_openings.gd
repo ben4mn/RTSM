@@ -1,5 +1,51 @@
-extends "res://tools/test_ai_trade_demand.gd"
+extends "res://tools/test_ai_economic_investment.gd"
 ## Bounded policy/paid transaction checks; full-match results are separate.
+var checks: int = 0
+var gold_map: GoldMap
+
+class GoldMap extends InvestmentMap:
+	var mine: ResourceNode
+	func get_nearest_reachable_resource_node(kind: String, _from: Vector2, _owner: int, excluded: Dictionary) -> Node2D:
+		return mine if kind == "gold" and is_instance_valid(mine) and enemy_visible and not excluded.has(mine.get_instance_id()) else null
+
+func _expect(ok: bool, label: String) -> void:
+	checks += 1
+	super._expect(ok, label)
+
+func _reset() -> void:
+	_setup()
+	GameManager.players[1].max_population = 100
+	GameManager.players[1].population_cap = 100
+	GameManager.players[1].age = 3
+	ai._game_time = 900.0
+	gold_map = GoldMap.new()
+	fixture.add_child(gold_map)
+	ai.game_map = gold_map
+	ResourceManager.initialize_player(1, {"food": 1000, "wood": 500, "gold": 120})
+
+## A low bank with little gold left in sight once bought a Trade Post here.
+func _test_low_gold_plan() -> void:
+	_reset()
+	var rich := {"food": 1000, "wood": 100, "gold": 1500}
+	var targets: Dictionary = ai._get_economy_worker_targets(10, rich)
+	_expect(targets.gold == 0 and targets.food + targets.wood == 10 and targets.wood > 3, "spare gold sends its workers to scarce wood")
+	_expect(ai._get_economy_worker_targets(10, {"food": 1000, "wood": 100, "gold": 0}).gold > 0, "no gold sends workers to the mine")
+	ResourceManager.initialize_player(1, {"food": 1000, "wood": 500, "gold": 300})
+	while ai._get_fighting_units().size() < ai._get_attack_threshold(): ai._my_units.append(_unit("infantry", 1))
+	var workshop: BuildingBase = _building("siege_workshop", Vector2i(20, 14))
+	ai._update_building_counts()
+	var plan: Array = ai._get_military_training_plan(ResourceManager.get_all_resources(1))
+	_expect(ai._needs_compact_siege_purchase() and plan[0] == UnitData.UnitType.SIEGE, "an army of full size buys a Siege Engine first")
+	_expect(workshop.get_production_queue().enqueue_unit(UnitData.UnitType.SIEGE) and not ai._needs_compact_siege_purchase(), "and only one")
+	_reset()
+	for age: int in [1, 2, 3]:
+		_expect(ai._get_target_building_counts(age).keys().all(func(type: int) -> bool: return BuildingData.is_for_sale(type)), "a plan of age %d waits for something nobody can build" % age)
+	var asked: Array[int] = []
+	ai.ai_wants_to_build.connect(func(kind: int, _tile: Vector2i, _rebuild: bool) -> void: asked.append(kind))
+	for turn: int in 40:
+		ai._game_time += 20.0
+		ai._check_building_construction()
+	_expect(not asked.is_empty() and asked.all(func(type: int) -> bool: return BuildingData.is_for_sale(type)), "low on gold it asked for %s" % [asked])
 
 func _profile(name: String) -> void:
 	for seed_value: int in range(1, 10):
@@ -65,13 +111,12 @@ func _run() -> void:
 	var enemy: UnitBase = _unit("archer", 0)
 	plan = ai._get_military_training_plan(ResourceManager.get_all_resources(1))
 	_expect(plan[0] == UnitData.UnitType.CAVALRY, "visible counter overrides civilization preference at100pop")
-	trade_map.enemy_visible = false
+	gold_map.enemy_visible = false
 	plan = ai._get_military_training_plan(ResourceManager.get_all_resources(1))
 	_expect(plan[0] == UnitData.UnitType.ARCHER, "hidden enemy cannot alter composition")
 	enemy.free()
 	_reset()
 	GameManager.players[1].age = 2
-	ai._game_time = 600.0  # Round 2 E: caravans are a late option at the large scale (_check_trade_economy)
 	_profile("feudal_pressure")
 	var mine := ResourceNode.new()
 	mine.resource_type = "gold"
@@ -79,13 +124,12 @@ func _run() -> void:
 	mine.tile_position = Vector2i(10, 8)
 	mine.position = map.tile_to_world(mine.tile_position)
 	fixture.add_child(mine)
-	trade_map.mine = mine
-	ai._check_trade_economy()
-	_expect(builds.size() == 1 and builds[0].kind == BuildingData.BuildingType.TRADE_POST, "visible200-gold runway starts paid trade before mine exhaustion")
+	gold_map.mine = mine
 	_expect(mine.remaining == 200 and ResourceManager.get_resource(1, "gold") == 120, "planning reads visible stock without harvesting or granting income")
 	var target_gold: int = ai._get_gold_bank_target()
 	var recurring: int = 2 * int(UnitData.get_unit_cost(UnitData.UnitType.ARCHER).gold) + int(UnitData.get_unit_cost(UnitData.UnitType.CAVALRY).gold)
 	_expect(target_gold >= int(GameManager.get_age_up_cost(1, 3).gold) + recurring, "gold labor budget includes recurring mixed-army costs")
+	_test_low_gold_plan()
 	fixture.free()
 	print(JSON.stringify({"test": "ai_strategic_openings", "checks": checks, "failures": failures}))
 	get_tree().quit(0 if failures.is_empty() else 1)

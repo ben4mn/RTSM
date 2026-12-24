@@ -22,6 +22,8 @@ var timeline: Array[Dictionary] = []
 var float_sum: Array[Dictionary] = [{}, {}]
 var float_peak: Array[int] = [0, 0]
 var float_samples: int = 0
+## Every paid upgrade, with the soldiers alive at that moment.
+var research: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -81,6 +83,7 @@ func _run() -> void:
 	var spawn: Vector2i = game_map.map_generator.spawn_positions[0]
 	if not passive:
 		bot.start_ai(spawn, game_map.tile_to_world(spawn))
+	GameManager.research_started.connect(_note_research)
 	var started_usec: int = Time.get_ticks_usec()
 	var flag_at: float = -1.0
 	var next_sample: float = SAMPLE_SECONDS
@@ -118,7 +121,7 @@ func _run() -> void:
 		"speedup": snappedf(GameManager.game_time / maxf(0.001, wall_seconds), 0.1),
 		"first_combat_time": final.first_combat_time, "first_building_lost_time": final.first_building_lost_time,
 		"players": players, "timeline": timeline, "sacred_events": sacred_events, "sacred_final": final.get("sacred_site", {}),
-		"events": hooks.events, "waves": tracker.rows(), "shrine_arrivals": tracker.shrine_arrivals,
+		"events": hooks.events, "research": research, "waves": tracker.rows(), "shrine_arrivals": tracker.shrine_arrivals,
 		"plans": [int(options["plan0"]), int(options["plan1"])], "passive0": passive, "white_flag_time": snappedf(flag_at, 0.1),
 	}
 	var file: FileAccess = FileAccess.open(str(options["output"]), FileAccess.WRITE)
@@ -129,6 +132,14 @@ func _run() -> void:
 	Engine.time_scale = 1.0
 	match_scene.free()
 	get_tree().quit()
+
+
+func _note_research(player_id: int, _building: Node2D, research_id: String, _duration: float) -> void:
+	var army: Dictionary = {}
+	for unit: UnitBase in match_scene._player_units[player_id]:
+		if is_instance_valid(unit) and unit.current_state != UnitBase.State.DEAD and not unit is Villager:
+			army[unit.unit_type] = int(army.get(unit.unit_type, 0)) + 1
+	research.append({"t": snappedf(GameManager.game_time, 0.1), "player": player_id, "id": research_id, "army": army})
 
 
 func _sample_float() -> void:

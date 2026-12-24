@@ -144,8 +144,6 @@ func _snapshot_for(slot: int) -> Dictionary:
 				actor["attack_move"] = node.attack_move
 				actor["marching"] = node.is_attack_marching()
 				actor["queued_orders"] = _serialize_orders(node.queued_orders)
-			if detailed and node is Trader and node.player_owner == slot:
-				actor.merge({"trade_status": node.get_trade_status(), "trade_cargo": node.carried_gold, "trade_income": node.get_trip_income()})
 			if detailed and node is Villager and node.player_owner == slot:
 				actor.merge({"gather": node.gather_type, "cargo": node.carried_amount, "cargo_type": node.carried_resource_type, "cargo_manifest": node.get_carried_resources(), "work": node.get_economy_task(), "work_status": node.get_work_status(), "recovering": node.is_auto_recovering(), "building_order": node.has_active_build_order()})
 		else:
@@ -284,10 +282,6 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 				node._attack_animation_direction = Vector2(float(animation[2]), float(animation[3]))
 				if node._sprite != null:
 					node._sprite.flip_h = bool(animation[4])
-			if detailed and node is Trader:
-				node.set_meta("network_trade_status", str(actor.get("trade_status", "")))
-				node.carried_gold = int(actor.get("trade_cargo", 0))
-				node.set_meta("network_trade_income", int(actor.get("trade_income", 0)))
 			if detailed and node is Villager:
 				node.gather_type = int(actor.get("gather", 0))
 				node.carried_amount = int(actor.get("cargo", 0))
@@ -627,13 +621,6 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 		"allocate":
 			var result: Dictionary = main.get_node("StrategyController").try_allocate_worker(owner, str(packet.get("source", "")), str(packet.get("destination", "")))
 			return str(result.get("error", ""))
-		"trade":
-			if not target is BuildingBase or target.player_owner != owner or target.building_type != BuildingData.BuildingType.TRADE_POST:
-				return "Select your Trade Post"
-			var accepted: bool = false
-			for unit: UnitBase in units:
-				if unit is Trader: accepted = unit.command_trade(target) or accepted
-			if not accepted: return "Trade needs a clear route to a distant Town Center"
 		"surrender":
 			main._conclude_match(1 - owner, "Surrender")
 		"move", "attack_move", "patrol":
@@ -747,6 +734,8 @@ func _place_building(owner: int, type: int, position: Vector2, selected: Array[U
 	var definition: Dictionary = BuildingData.get_building_stats(type)
 	if definition.is_empty() or not main._building_scenes.has(type):
 		return "Building unavailable"
+	if not BuildingData.is_for_sale(type):
+		return "%ss can no longer be built" % definition.name
 	if GameManager.get_player_age(owner) < int(definition.get("age_required", 1)):
 		return "Advance age first"
 	if main._player_buildings[owner].size() >= 80:

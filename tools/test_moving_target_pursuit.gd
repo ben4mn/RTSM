@@ -79,7 +79,7 @@ func _test_real_map_pursuit() -> void:
 		_expect(navigation.is_walkable(game_map.world_to_tile(attacker.position)), "pursuer never leaves walkable terrain")
 	var damage: float = target.max_hp - target.hp
 	print("[METRIC] moving_target_pursuit ", JSON.stringify({"damage_10s": damage, "first_hit_seconds": first_hit, "longest_out_of_range_wait_seconds": longest_wait, "navigation_requests": navigation.requests, "cpu_ms": float(Time.get_ticks_usec() - started) / 1000.0}))
-	_expect(damage >= 48.0, "faster cavalry sustains attacks on a moving infantry target")
+	_expect(damage >= 6.0 * Combat.calculate_unit_damage(attacker, target), "faster cavalry sustains attacks on a moving infantry target")
 	_expect(first_hit >= 0.0 and first_hit < 3.0, "pursuer connects after naturally closing the initial gap")
 	_expect(longest_wait < 0.1, "expired target waypoints cannot introduce a stationary failure delay")
 	_expect(navigation.requests <= 32, "brief weapon-range crossings reuse pursuit paths instead of repathing every frame")

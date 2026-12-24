@@ -135,7 +135,7 @@ func _check_data_and_copy() -> void:
 			check(TechData.is_available_to(tech, other) == (other == civilization), "%s belongs to %s only (asked as %d)" % [tech.id, definition.name, other])
 	for kind: int in UnitAbilities.OVERLAY_TEXTURES:
 		check(ResourceLoader.exists(str(UnitAbilities.OVERLAY_TEXTURES[kind])), "overlay art %d is authored" % kind)
-	check(TechData.is_available_to(TechData.get_research_definition("loom"), MONGOLS), "generic research stays open to everyone")
+	check(TechData.is_available_to(TechData.get_research_definition("wheelbarrow"), MONGOLS), "generic research stays open to everyone")
 	# Names and ability kinds through the live player ids.
 	_become(0, FRENCH)
 	_become(1, MONGOLS)
@@ -205,7 +205,7 @@ func _check_charge() -> void:
 	_become(0, FRENCH)
 	_become(1, ENGLISH)
 	var chevalier: UnitBase = _unit(CAVALRY, 0, Vector2(60, 0))
-	var target: UnitBase = _unit(UnitData.UnitType.INFANTRY, 1, Vector2(80, 0))
+	var target: UnitBase = _unit(ARCHER, 1, Vector2(80, 0))
 	var horseman: UnitBase = _unit(CAVALRY, 1, Vector2(100, 0))
 	target.max_hp = 5000.0
 	target.hp = 5000.0
@@ -223,15 +223,15 @@ func _check_charge() -> void:
 	var plain: float = Combat.calculate_unit_damage(chevalier, target)
 	var bonus: float = UnitAbilities.get_charge_bonus(chevalier)
 	check(bonus == roundf(float(UnitData.UNITS[CAVALRY].damage) * UnitAbilities.CHARGE_DAMAGE_RATIO), "the bonus is +%d" % int(bonus))
-	check(await _blow(chevalier, target) == plain and chevalier._ability_ready, "without the order the blow is ordinary and the Charge is kept")
+	check(is_equal_approx(await _blow(chevalier, target), plain) and chevalier._ability_ready, "without the order the blow is ordinary and the Charge is kept")
 	var walk: float = chevalier.get_movement_speed()
 	main.game_map.selection_mgr.select_many([chevalier, horseman] as Array[Node2D])
 	main.request_charge()
 	check(UnitAbilities.is_charging(chevalier) and not UnitAbilities.can_charge([chevalier]) and is_equal_approx(chevalier.get_movement_speed(), walk * UnitAbilities.CHARGE_SPEED), "the order makes the selected Chevalier gallop")
 	check(not UnitAbilities.is_charging(horseman), "nobody else")
-	check(await _blow(chevalier, target) == plain + bonus, "the first hit of the gallop is heavy")
+	check(is_equal_approx(await _blow(chevalier, target), plain + bonus), "the first hit of the gallop is heavy")
 	check(not chevalier._ability_ready and chevalier._ability_timer == 0.0 and not _overlay_visible(chevalier) and is_equal_approx(chevalier.get_movement_speed(), walk), "the Charge is spent: no pennon, no speed")
-	check(await _blow(chevalier, target) == plain, "the next hit is an ordinary one")
+	check(is_equal_approx(await _blow(chevalier, target), plain), "the next hit is an ordinary one")
 	check(UnitAbilities.order_charge([chevalier]).contains("resting") and UnitAbilities.order_charge([horseman]).contains("Select"), "a tired rider and a stranger are refused with a reason")
 	_tick(chevalier, recharge * 0.5)
 	check(is_equal_approx(snappedf(UnitAbilities.recharge_fraction([chevalier, horseman]), 0.01), 0.5), "half rested reads 0.5")
@@ -241,7 +241,7 @@ func _check_charge() -> void:
 	# A gallop that hits nobody is spent. With nobody near it does not start.
 	check(UnitAbilities.order_charge([chevalier]).is_empty(), "rested again, it charges again")
 	_tick(chevalier, UnitAbilities.CHARGE_SECONDS + 0.1)
-	check(not chevalier._ability_ready and not UnitAbilities.is_charging(chevalier) and await _blow(chevalier, target) == plain, "a gallop that hits nobody is wasted")
+	check(not chevalier._ability_ready and not UnitAbilities.is_charging(chevalier) and is_equal_approx(await _blow(chevalier, target), plain), "a gallop that hits nobody is wasted")
 	_tick(chevalier, recharge)
 	var home: Vector2 = chevalier.global_position
 	chevalier.command_stop()
@@ -256,6 +256,11 @@ func _check_charge() -> void:
 	rival.command_attack(chevalier, false)
 	UnitAbilities.tick(rival, 0.05)
 	check(UnitAbilities.is_charging(rival), "the computer's Chevalier charges by itself")
+	UnitAbilities._set_ready(rival, true)
+	rival._ability_timer = 0.0
+	rival.command_attack(_unit(UnitData.UnitType.INFANTRY, 0, Vector2(130, 0)), false)
+	UnitAbilities.tick(rival, 0.05)
+	check(not UnitAbilities.is_charging(rival) and rival._ability_ready, "but never at a Warrior")
 	rival.global_position += Vector2(0, 3000)
 	# Walls do not feel a Charge, and it is not lost on them.
 	var house: BuildingBase = _building(BuildingData.BuildingType.HOUSE, 1)
@@ -500,7 +505,7 @@ func _check_ai() -> void:
 	ai._my_buildings = main._player_buildings[1]
 	ai._is_under_pressure = true
 	ai._saving_for_age_up = false
-	ai.difficulty = 0  # Easy keeps to Loom and line upgrades.
+	ai.difficulty = 0  # Easy keeps to line upgrades.
 	for attempt: int in 6:
 		ai._check_research()
 		main._advance_production_queues(60.0)
@@ -513,7 +518,7 @@ func _check_ai() -> void:
 			started = true
 			break
 		main._advance_production_queues(60.0)
-	check(started, "the Mongol AI starts Yam at its Stable (researched: %s, reason: %s, trade %s, boom %s, recovery %s)" % [str(GameManager.researched_upgrades[1]), GameManager.get_research_failure_reason(1, stable, "yam"), str(ai._allows_trade_capital_spend({"food": 150, "gold": 100})), str(ai._allows_boom_spend({"food": 150, "gold": 100})), str(ai._needs_compact_worker_recovery())])
+	check(started, "the Mongol AI starts Yam at its Stable (researched: %s, reason: %s, boom %s, recovery %s)" % [str(GameManager.researched_upgrades[1]), GameManager.get_research_failure_reason(1, stable, "yam"), str(ai._allows_boom_spend({"food": 150, "gold": 100})), str(ai._needs_compact_worker_recovery())])
 	check(not GameManager.has_research(1, "chivalry") and not GameManager.has_research(1, "yeomen"), "and never another kingdom's technology")
 
 

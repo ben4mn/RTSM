@@ -177,8 +177,8 @@ static func queue_melee_attack(attacker: UnitBase, defender: UnitBase) -> void:
 	hit.defender_ref = weakref(defender)
 	hit.final_damage = calculate_unit_damage(attacker, defender)
 	hit.counter_bonus = get_counter_bonus(attacker.unit_type, defender.unit_type)
-	# A charging Chevalier's first blow is a heavy one.
-	var ability_bonus: float = UnitAbilities.melee_bonus_damage(attacker)
+	# A charging Chevalier's first blow is a heavy one, except on a Warrior.
+	var ability_bonus: float = UnitAbilities.melee_bonus_damage(attacker, defender)
 	hit.final_damage += ability_bonus
 	hit.charged = ability_bonus > 0.0
 	attacker.get_parent().add_child(hit)

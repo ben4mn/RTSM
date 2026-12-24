@@ -25,7 +25,6 @@ var _grid_tile_bounds: Rect2i = Rect2i()
 var _grid_cache_valid: bool = false
 var _grid_preview_tile := Vector2i(-1000, -1000)
 
-const TRADE_PREVIEW = preload("res://scripts/units/trade_preview.gd")
 
 const GENERIC_INVALID_REASON := "Invalid placement"
 const FOG_INVALID_REASON := "Move all tiles into sight"
@@ -269,7 +268,7 @@ func _check_validity() -> bool:
 func revalidate_confirmation(building_type: int, world_pos: Vector2, player_owner: int = 0) -> bool:
 	_try_find_terrain_layer()
 	var stats: Dictionary = BuildingData.get_building_stats(building_type)
-	if stats.is_empty():
+	if stats.is_empty() or not BuildingData.is_for_sale(building_type):
 		_invalid_reason = GENERIC_INVALID_REASON
 		_invalid_tiles.clear()
 		_clearance_tiles.clear()

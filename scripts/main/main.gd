@@ -557,6 +557,7 @@ func _frame_starting_economy(player_spawn: Vector2, camera_revision: int) -> voi
 func _on_age_advanced_for_summary(player_id: int, new_age: int) -> void:
 	if player_id < 0 or player_id >= _age_reached_at.size():
 		return
+	ResearchEffects.give_free_health(self, player_id)
 	ResearchEffects.on_age_advanced(self, player_id, new_age)
 	_announce_age_reached(player_id, new_age)
 	if not _age_reached_at[player_id].has(new_age):
@@ -2085,9 +2086,6 @@ func _on_gather_command(resource_node: Node2D) -> void:
 
 func _on_trade_command(post: Node2D) -> void:
 	if GameManager.current_state != GameManager.GameState.PLAYING:
-		return
-	if NetworkSession.is_client():
-		_send_network_selection("trade", NetworkSession.target_payload(post))
 		return
 	var accepted: bool = false
 	for unit: Node2D in game_map.selection_mgr.selected:

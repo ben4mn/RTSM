@@ -7,7 +7,7 @@ const MAP_ARCHETYPES: Dictionary = {
 	MapArchetype.OPEN_PLAINS: {"name": "Open Plains", "description": "Roomy homesteads and open approaches. Expand into rich side clearings."},
 	MapArchetype.RIVER_CROSSINGS: {"name": "River Crossings", "description": "Three broad crossings connect rich banks. Build behind one and raid another."},
 	MapArchetype.WOODLAND_FLANKS: {"name": "Woodland Flanks", "description": "Deep woods frame broad routes and sheltered expansion clearings."},
-	MapArchetype.TWIN_LAKES: {"name": "Twin Lakes", "description": "Large lakes frame the middle. Broad outer routes reward raids and exposed trade."},
+	MapArchetype.TWIN_LAKES: {"name": "Twin Lakes", "description": "Large lakes frame the middle. Broad outer routes reward raids."},
 	MapArchetype.GOLDEN_BASIN: {"name": "Golden Basin", "description": "A wooded rim surrounds an open basin rich in contested gold. Control the approaches."},
 }
 

@@ -5,7 +5,7 @@ extends DeckHandler
 
 const B := BuildingData.BuildingType
 const SECTION := "deck_build"
-const BY_HAND: Array[int] = [B.TRADE_POST, B.TOWN_CENTER, B.WATCH_TOWER]
+const BY_HAND: Array[int] = [B.TOWN_CENTER, B.WATCH_TOWER]
 ## A tap on the map may be this many tiles beside a place that fits.
 const TAP_TILES := 2
 ## Picked soldiers this near (tiles) make it a forward building.
@@ -339,19 +339,12 @@ func _move_drag(id: StringName, args: Dictionary) -> void:
 func _drag_line(type: int) -> String:
 	if not ghost.fits:
 		return ghost.reason
-	if type == B.TRADE_POST:
-		return _trade_line(ghost.tile)
 	if not _is_forward(type, ghost.tile):
 		return "%s: let go to build" % DeckWords.building(type)
 	if ghost.tile != _seconds_tile:
 		_seconds_tile = ghost.tile
 		_seconds_text = _arrival(type, ghost.tile, _choose_builders(type, ghost.tile))
 	return _seconds_text
-
-
-func _trade_line(tile: Vector2i) -> String:
-	var payout: int = int(sites.trade_offer(tile)["payout"])
-	return "Trade Post: up to %d gold a trip" % payout if payout > 0 else "Trade Post: needs a Town Center to trade with"
 
 
 func _drop(id: StringName, point: Vector2) -> void:
@@ -385,9 +378,7 @@ func _build(type: int, tile: Vector2i, crew: Array = [], news: String = "", crew
 	if builders.is_empty():
 		deck.say("No villager can get there" if _has_free_villager() else _nobody())
 		return false
-	if type == B.TRADE_POST:
-		news = _trade_line(tile)
-	elif _is_forward(type, tile):
+	if _is_forward(type, tile):
 		news = _arrival(type, tile, builders)
 	var site: BuildingBase = null
 	if NetworkSession.is_client():

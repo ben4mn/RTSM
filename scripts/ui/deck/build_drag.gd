@@ -94,7 +94,7 @@ func _refresh_preview_state() -> void:
 	super()
 	fits = is_valid_placement
 	reason = "" if fits else sites.explain(get_invalid_reason(), current_building_type, tile)
-	# The limit on Town Centers and a pointless Trade Post are no matter of ground.
+	# The limit on Town Centers is no matter of ground.
 	if fits and not sites.is_legal(current_building_type, tile):
 		fits = false
 		is_valid_placement = false

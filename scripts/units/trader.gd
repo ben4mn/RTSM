@@ -1,8 +1,11 @@
 class_name Trader
 extends UnitBase
 ## Paid, exposed gold: no income until a full TC -> Post -> TC trip completes.
-const TRADE_PREVIEW = preload("res://scripts/units/trade_preview.gd")
-const MIN_ROUTE_DISTANCE: float = TRADE_PREVIEW.MIN_ROUTE_DISTANCE
+## Nobody can buy one any more. Those in old saves work until they die.
+const MIN_ROUTE_DISTANCE: float = 500.0
+const GOLD_PER_WORLD_UNIT: float = 0.04
+const MIN_TRIP_GOLD: int = 20
+const MAX_TRIP_GOLD: int = 60
 const HANDLING_SECONDS: float = 3.0
 var trade_post: BuildingBase = null
 var home_town_center: BuildingBase = null
@@ -27,7 +30,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if NetworkSession.is_client() or _is_engine_tick(): return
+	if _is_engine_tick(): return
 	super._process(delta)
 	if current_state == State.DEAD or get_tree().paused: return
 	_retry_left = maxf(0.0, _retry_left - delta)
@@ -123,20 +126,16 @@ func command_trade(post: BuildingBase) -> bool:
 
 
 func get_trip_income() -> int:
-	if NetworkSession.is_client(): return int(get_meta("network_trade_income", 0))
 	if not _endpoint_valid(trade_post) or not _endpoint_valid(home_town_center): return 0
-	return TRADE_PREVIEW.income_for_distance(trade_post.global_position.distance_to(home_town_center.global_position))
+	return clampi(floori(trade_post.global_position.distance_to(home_town_center.global_position) * GOLD_PER_WORLD_UNIT), MIN_TRIP_GOLD, MAX_TRIP_GOLD)
 
 
 func get_trade_status() -> String:
-	if NetworkSession.is_client():
-		var status: String = str(get_meta("network_trade_status", ""))
-		return status if not status.is_empty() else "Finding route"
 	if _manual_pause: return "Trade paused · tap your Trade Post to resume"
 	match _route_issue:
 		RouteIssue.MISSING_POST: return "Needs an active Trade Post"
 		RouteIssue.MISSING_HOME: return "Needs an active Town Center"
-		RouteIssue.TOO_CLOSE: return "Trade Post too close · build farther from Town Center"
+		RouteIssue.TOO_CLOSE: return "Trade Post too close to the Town Center"
 		RouteIssue.BLOCKED: return "Trade route blocked · retrying"
 		RouteIssue.FINDING: return "Finding route"
 	if not trade_route_active or not _endpoint_valid(trade_post) or not _endpoint_valid(home_town_center): return "Finding route"
@@ -147,12 +146,6 @@ func get_trade_status() -> String:
 
 
 func needs_trade_attention() -> bool:
-	if NetworkSession.is_client():
-		# Replicas have no local route assignment. Interpret the already-sent
-		# authoritative status, including the previous protocol's income text.
-		var status: String = str(get_meta("network_trade_status", ""))
-		if int(get_meta("network_trade_income", 0)) <= 0: return true
-		return not (status.begins_with("Travelling to ") or status.begins_with("Loading · ") or status.begins_with("Returning · ") or status.begins_with("Preparing next trip · ") or status.contains("gold aboard · "))
 	return _manual_pause or not trade_route_active or _route_issue != RouteIssue.NONE or not _endpoint_valid(trade_post) or not _endpoint_valid(home_town_center)
 
 
