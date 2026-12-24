@@ -43,7 +43,7 @@ const NUMBERS: Dictionary = {
 			"villagers_dark": 16, "villagers_feudal": 30, "villagers_castle": 8,
 			"castle_at": 285.0, "age_villagers": {2: 12, 3: 20}, "age_soldiers": {2: 2, 3: 2},
 			"army_from": 190.0, "guard_soldiers": 13, "late_guard": 22, "late_guard_from": 110.0, "strikes_from": 420.0,
-			"raid_from": 55.0, "raid_every": 55.0, "raid_size": [4, 6, 6],
+			"raid_from": 55.0, "raid_every": 80.0, "raid_size": [4, 5, 5],
 			"first_attack_at": 290.0, "first_wave": 20, "first_wave_most": 24, "later_wave": 28, "castle_wave": 34,
 			"second_tc_delay": 0.0, "towers": 3, "siege": 6,
 		},
