@@ -1073,7 +1073,7 @@ func _refresh_selection() -> void:
 		difficulty_description.text = DIFFICULTY_DESCRIPTIONS[_selected_difficulty]
 	var best: String = SOLO_RECORDS.best_line(_selected_difficulty, GameManager.selected_match_mode)
 	if not best.is_empty():
-		difficulty_description.text += " " + best
+		difficulty_description.text += " " + best.replace(" ", "\u00a0")  # Stays in one piece.
 	for button: Button in _population_buttons:
 		button.set_pressed_no_signal(int(button.text) == _selected_population_limit)
 	_population_migration_note.visible = GameManager.population_limit_migrated
