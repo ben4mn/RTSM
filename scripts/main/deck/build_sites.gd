@@ -32,6 +32,8 @@ const CAMP_HELPS := 0.85
 const CAMP_GLOWS := 0.667
 ## It glows only when it saves this many tiles too: a third of a short walk is little.
 const CAMP_SAVES := 4.0
+## Where nobody works yet a Camp only serves what lies this far from home.
+const NEW_CAMP_WALK := 10.0
 ## Shorter walks than this many tiles need no Camp.
 const CAMP_MIN_WALK := 5.0
 ## Trees with less than this for each cutter are nearly gone.
@@ -43,6 +45,13 @@ const GROVE_TRIES := 40
 const GROVE_WOOD := 60
 const GROVE_ENOUGH := 400
 const TILE_WALK := 35.8
+## No way counts as longer than this, also without any drop-off.
+const LONGEST_WALK := 60.0
+## An idle builder may be this many tiles farther away than one who works.
+const IDLE_TILES := 8.0
+## Who carries much or minds a field is asked last.
+const LAST_CHOICE_TILES := 24.0
+const NEAREST_CHECKS := 4
 
 var _main: Node2D
 var _map: Node2D
@@ -317,31 +326,81 @@ static func _around(place: Rect2i) -> Array[Vector2i]:
 
 # --- Camps ---
 
-## What one tap on Camp would do now:
-##   {} nothing useful    kind: "beside", "move" (new trees in sight) or
-##   "walk" (trees seen earlier)    crew: Array[Villager]    resource
+## What one tap on Camp would do now, wherever the player looks:
+##   {} there is no place for one    kind: "beside", "move" (the next source, in
+##   sight) or "walk" (one seen earlier)    crew: Array[Villager]    resource
 ##   tile: where the Camp goes, NONE for "walk"    trees: Vector2, where the
-##   crew cuts next    source: the tree or its id    old, new: tiles to walk
+##   crew works next    source: that source or its id    old, new: tiles to walk
 ##   glows: it saves a third of the walk or more
 func camp_plan() -> Dictionary:
 	var crews: Array[Dictionary] = crews_at_work()
-	crews.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["old"] > b["old"])
-	var several: Callable = func(crew: Dictionary) -> bool: return (crew["crew"] as Array).size() > 1
-	# A lone worker counts only when no crew needs the Camp.
-	for group: Array in [crews.filter(several), crews.filter(func(crew: Dictionary) -> bool: return not several.call(crew))]:
-		for crew: Dictionary in group:
-			if crew["resource"] == "wood" and _wood_near(crew["spot"], CREW_TILES) < WOOD_LOW * (crew["crew"] as Array).size():
-				var move: Dictionary = _plan_move(crew)
-				if not move.is_empty():
-					return move
-		for crew: Dictionary in group:
-			if crew["old"] < CAMP_MIN_WALK:
-				continue
-			var plan: Dictionary = _plan_beside(crew, crew["spot"], crew["old"])
-			if not plan.is_empty():
-				plan["kind"] = "beside"
-				return plan
+	crews.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["crew"] as Array).size() > (b["crew"] as Array).size())
+	# First who has no work any more, or soon.
+	var needs: Array[String] = _finder().by_need(0)
+	for kind: String in needs:
+		if _runs_out(kind):
+			var next: Dictionary = _plan_move(_crew_of(kind, crews))
+			if not next.is_empty():
+				return next
+	for crew: Dictionary in crews:
+		if crew["resource"] == "wood" and _wood_near(crew["spot"], CREW_TILES) < WOOD_LOW * (crew["crew"] as Array).size():
+			var move: Dictionary = _plan_move(crew)
+			if not move.is_empty():
+				return move
+	# Then where it saves all of them together the longest way.
+	crews.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _all_walk(a) > _all_walk(b))
+	var best: Dictionary = {}
+	var saves: float = 0.0
+	for crew: Dictionary in crews:
+		if _all_walk(crew) <= saves:
+			break
+		if crew["old"] < CAMP_MIN_WALK or _finder().is_dangerous(0, crew["spot"]):
+			continue
+		var plan: Dictionary = _plan_beside(crew, crew["spot"], crew["old"])
+		if not plan.is_empty() and (minf(plan["old"], LONGEST_WALK) - plan["new"]) * (crew["crew"] as Array).size() > saves:
+			saves = (minf(plan["old"], LONGEST_WALK) - plan["new"]) * (crew["crew"] as Array).size()
+			plan["kind"] = "beside"
+			best = plan
+	if not best.is_empty():
+		return best
+	# Else beside something new, for whoever builds it.
+	for kind: String in needs:
+		var new_one: Dictionary = _plan_move({"crew": [], "resource": kind, "spot": _home_tile()})
+		if not new_one.is_empty():
+			new_one["glows"] = false
+			return new_one
 	return {}
+
+
+func _finder() -> WorkFinder:
+	return TouchEconomy.of(_main).finder
+
+
+static func _all_walk(crew: Dictionary) -> float:
+	return minf(crew["old"], LONGEST_WALK) * (crew["crew"] as Array).size()
+
+
+func _runs_out(kind: String) -> bool:
+	var hints: EconomyHints = EconomyHints.of(_main)
+	return hints != null and not hints.assess(kind).is_empty()
+
+
+## The largest crew on this kind, else those who stand idle.
+func _crew_of(kind: String, crews: Array[Dictionary]) -> Dictionary:
+	for crew: Dictionary in crews:
+		if crew["resource"] == kind:
+			return crew
+	var idle: Array = _main._player_units[0].filter(func(one: Variant) -> bool:
+		return is_instance_valid(one) and one is Villager and one.current_state == UnitBase.State.IDLE and not one.parked)
+	return {"crew": idle, "resource": kind, "spot": _map.world_to_tile(idle[0].global_position) if not idle.is_empty() else _home_tile()}
+
+
+func _home_tile() -> Vector2i:
+	var towns: Array[BuildingBase] = _own_buildings([B.TOWN_CENTER], true)
+	if towns.is_empty():
+		return NONE
+	var tile: Vector2i = _map.world_to_tile(towns[0].global_position)
+	return _doorstep(Rect2i(tile, towns[0].footprint), tile)
 
 
 ## Villagers who work together: {crew, resource, spot (tile), old (walk to the
@@ -439,25 +498,82 @@ func camp_place(spot: Vector2i) -> Vector2i:
 	return NONE
 
 
-# --- The next trees ---
+# --- The next source ---
 
+static func next_name(plan: Dictionary) -> String:
+	return {"wood": "trees", "gold": "gold", "food": "berries"}[plan["resource"]]
+
+
+static func next_line(plan: Dictionary) -> String:
+	return "Camp at the next %s" % next_name(plan)
+
+
+## A Camp at the next trees, gold or berries. `crew` may be empty.
 func _plan_move(crew: Dictionary) -> Dictionary:
-	var need: int = mini(GROVE_WOOD * (crew["crew"] as Array).size(), GROVE_ENOUGH)
 	var here: Vector2i = crew["spot"]
-	var grove: Vector2i = _next_grove(here, _trees_in_sight(), need)
+	if here == NONE:
+		return {}
+	var kind: String = crew["resource"]
+	var need: int = clampi(GROVE_WOOD * (crew["crew"] as Array).size(), GROVE_WOOD, GROVE_ENOUGH)
+	var seen: Dictionary = {}
+	var remembered: Dictionary = {}
+	var nobody: bool = (crew["crew"] as Array).is_empty()
+	for place: Dictionary in _finder().places(0, kind):
+		if nobody and (place["haul"] < NEW_CAMP_WALK or not place["own"]):
+			continue
+		var tile := Vector2i(place["tile"])
+		if place["node"] is ResourceNode and not place["node"] is WildlifeNode:
+			seen[tile] = place["left"]
+		elif place["node"] == null and int(place["seen"]) > 0:
+			remembered[tile] = place
+	var grove: Vector2i = _next_grove(here, seen, need)
 	if grove != NONE:
-		var old: float = _walk_to_depot(grove, "wood")
-		var plan: Dictionary = _plan_beside(crew, grove, old)
-		if plan.is_empty():
-			# These trees already have a drop-off beside them.
+		var old: float = _walk_to_depot(grove, kind)
+		var plan: Dictionary = _plan_beside(crew, grove, old) if old >= CAMP_MIN_WALK else {}
+		if not plan.is_empty():
+			plan.merge({"kind": "move", "trees": _map.tile_to_world(grove), "source": _map.resource_nodes[grove]})
+			return plan
+		if not nobody:
+			# A drop-off stands beside it already.
 			return {}
-		plan.merge({"kind": "move", "trees": _map.tile_to_world(grove), "source": _map.resource_nodes[grove]})
-		return plan
-	grove = _next_grove(here, _trees_remembered(), need)
+	var stock: Dictionary = {}
+	for tile: Vector2i in remembered:
+		if remembered[tile]["haul"] >= CAMP_MIN_WALK:
+			stock[tile] = remembered[tile]["left"]
+	grove = _next_grove(here, stock, need)
 	if grove == NONE:
 		return {}
-	return {"kind": "walk", "crew": crew["crew"], "resource": "wood", "tile": NONE, "trees": _map.tile_to_world(grove),
-		"source": int(_map.fog_memory.resources[grove].source_id), "old": INF, "new": 0.0, "glows": false}
+	var hands: Array = crew["crew"]
+	if hands.is_empty():
+		hands = _nearest_hand(_map.tile_to_world(grove))
+	return {} if hands.is_empty() else {"kind": "walk", "crew": hands, "resource": kind, "tile": NONE, "trees": _map.tile_to_world(grove),
+		"source": int(remembered[grove]["seen"]), "old": INF, "new": 0.0, "glows": false}
+
+
+## The villager who would go there when nobody works on that kind.
+func _nearest_hand(place: Vector2) -> Array:
+	var free: Array = _main._player_units[0].filter(func(one: Variant) -> bool:
+		return is_instance_valid(one) and one is Villager and one.is_inside_tree() and (one.current_state == UnitBase.State.IDLE or not one.get_economy_task() in ["", "build"]))
+	free.sort_custom(func(a: Villager, b: Villager) -> bool: return a.global_position.distance_squared_to(place) < b.global_position.distance_squared_to(place))
+	return free.slice(0, 1)
+
+
+# --- Who builds ---
+
+## The free villagers by how near they are, one group each for the nearest, then
+## the groups as they were. An idle one may come from a little farther.
+func nearest_first(groups: Array[Array], place: Vector2) -> Array[Array]:
+	var rated: Array[Array] = []
+	for index: int in groups.size():
+		for worker: Villager in groups[index]:
+			var away: float = worker.global_position.distance_to(place) / TILE_WALK
+			rated.append([away + (0.0 if index == 0 else (LAST_CHOICE_TILES if index == groups.size() - 1 else IDLE_TILES)), worker.get_instance_id(), worker])
+	rated.sort()
+	var ordered: Array[Array] = []
+	for entry: Array in rated.slice(0, NEAREST_CHECKS):
+		ordered.append([entry[2]])
+	ordered.append_array(groups)
+	return ordered
 
 
 func _trees_in_sight() -> Dictionary:
@@ -488,7 +604,7 @@ func _wood_near(spot: Vector2i, reach: float) -> int:
 	return sum
 
 
-## The nearest tree outside the old place with enough wood around it. `trees`
+## The nearest source outside the old place with enough around it. `trees`
 ## holds what each tile still gives.
 func _next_grove(here: Vector2i, trees: Dictionary, need: int) -> Vector2i:
 	var tiles: Array = trees.keys()

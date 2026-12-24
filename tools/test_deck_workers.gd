@@ -109,7 +109,7 @@ func _wrong_order() -> void:
 		worker.set_process(true)
 
 
-## One tap sends all who wait to their old work, but never into a raid.
+## One tap calls out all who were hidden by hand, but never into a raid.
 func _back_to_work() -> void:
 	_rest()
 	(main.deck_orders.handlers[&"field"] as FieldOrders).get("_hits").clear()
@@ -118,10 +118,9 @@ func _back_to_work() -> void:
 		worker.command_gather(map.get_nearest_reachable_resource_node("wood", worker.global_position, 0, {}, worker))
 	await step(4.0)
 	for worker: Villager in crew:
-		worker.command_stop()
-	var picked: Villager = crew[0]
-	map.selection_mgr.select_single(picked)
-	expect(await step_until(func() -> bool: return "Back to work" in notices(), 12.0), "nobody offers to send %d idle villagers back: %s" % [crew.size(), notices()])
+		worker.command_garrison(tc)
+	expect(await step_until(func() -> bool: return crew.all(func(worker: Villager) -> bool: return worker.current_state == UnitBase.State.GARRISONED), 40.0), "they do not hide")
+	expect(await step_until(func() -> bool: return "Back to work" in notices(), 12.0), "nobody offers to call %d hidden villagers: %s" % [crew.size(), notices()])
 	await wait(0.8)
 	# Raiders come while the thumb rests on the card.
 	touch(0, center(&"field:bell"), true)
@@ -129,16 +128,13 @@ func _back_to_work() -> void:
 	raider.set_process(false)
 	await frames(2)
 	touch(0, center(&"field:bell"), false)
-	expect(crew.all(func(worker: Villager) -> bool: return not worker.has_active_gather_order()), "they were sent into the raid")
+	expect(crew.all(func(worker: Villager) -> bool: return worker.current_state == UnitBase.State.GARRISONED), "they were sent into the raid")
 	expect(await step_until(func() -> bool: return "Back to work" not in notices(), 12.0), "the offer stays though raiders are at home")
 	kill(raider)
 	expect(await step_until(func() -> bool: return "Back to work" in notices(), 40.0), "after the raid the offer does not come back")
 	await wait(0.8)
 	tap(&"field:bell")
-	for index: int in range(1, crew.size()):
-		var job: Dictionary = _economy.resumable_job(crew[index])
-		expect(crew[index].has_active_gather_order() and crew[index].gather_target == job.get("target"), "villager %d does not go back to his trees" % index)
-	expect(picked.current_state == UnitBase.State.IDLE, "the picked one was taken out of my hand")
+	expect(crew.all(func(worker: Villager) -> bool: return worker.has_active_gather_order() and worker.carried_resource_type == "wood"), "they do not go back to their trees")
 	_rest()
 
 
@@ -169,7 +165,7 @@ func _home_farm() -> void:
 		animal.remaining = 0
 	ResourceManager._player_resources[0]["food"] = 0
 	var wood: int = ResourceManager.get_resource(0, "wood")
-	var job: Dictionary = {"resource": "food", "worked_at": GameManager.game_time}
+	var job: Dictionary = {"resource": "food", "position": worker.global_position}
 	_economy._jobs[worker.get_instance_id()] = job
 	_economy._maybe_found_farm(worker, job)
 	var farm: BuildingBase = main._player_buildings[0].back()

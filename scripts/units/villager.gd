@@ -82,6 +82,11 @@ var _service_destination: Vector2 = Vector2.ZERO
 var _service_kind: String = ""
 const WILDLIFE_FOLLOW_DISTANCE: float = 10.0
 
+## Finds the next work for a person's villager (TouchEconomy). The computer's have none.
+var work_finder: WorkFinder = null
+## The player told him to go or stop here: he looks for no work until the next order.
+var parked: bool = false
+
 # Automatic raid recovery retains the economic order independently of the
 # movement state. A fresh player/AI command always supersedes this intent.
 var _auto_recovering: bool = false
@@ -106,6 +111,8 @@ const ECONOMIC_THREAT_RANGE_MARGIN: float = 48.0
 const ECONOMIC_THREAT_CLOSING_STEP: float = 4.0
 const ECONOMIC_THREAT_SCAN_REACH: float = 640.0
 const RECOVERY_QUIET_SECONDS: float = 3.0
+## A person's villagers wait this long, and until the whole town is quiet.
+const TOWN_QUIET_SECONDS: float = 4.0
 const RECOVERY_DAMAGE_DELAY: float = 4.0
 const RECOVERY_THREAT_MARGIN: float = 56.0
 const RECOVERY_MIN_THREAT_DISTANCE: float = 96.0
@@ -727,6 +734,7 @@ func command_dropoff(building: Node2D) -> bool:
 	_preserve_pending_gather_on_command = preserve_pending or resume_gather
 	command_move_path(route)
 	_preserve_pending_gather_on_command = preserve_pending
+	parked = false
 	dropoff_target = building
 	_dropoff_route_active = true
 	_manual_dropoff = true
@@ -1208,6 +1216,8 @@ func _begin_recovery() -> void:
 	_recovery_alternate_retry_remaining = RECOVERY_DAMAGE_DELAY
 	_cancel_dropoff_route()
 	_reset_navigation()
+	if work_finder != null and not _get_visible_recovery_threats().is_empty():
+		work_finder.note_chased(player_owner, global_position)
 
 
 func _move_for_recovery(route: PackedVector2Array) -> void:
@@ -1375,6 +1385,7 @@ func _process_recovery(delta: float) -> void:
 		if (
 			_recovery_waiting and _recovery_danger_present
 			and _recovery_damage_remaining <= 0.0 and _recovery_alternate_retry_remaining <= 0.0
+			and (work_finder == null or not work_finder.is_town_threatened(player_owner))
 			and not _position_is_threatened(global_position, threats)
 		):
 			_recovery_alternate_retry_remaining = RECOVERY_QUIET_SECONDS
@@ -1394,8 +1405,11 @@ func _process_recovery(delta: float) -> void:
 	if _recovery_damage_remaining > 0.0 or _recovery_danger_present:
 		_recovery_quiet_seconds = 0.0
 		return
+	if work_finder != null and work_finder.is_town_threatened(player_owner):
+		_recovery_quiet_seconds = 0.0
+		return
 	_recovery_quiet_seconds += delta
-	if _recovery_quiet_seconds >= RECOVERY_QUIET_SECONDS:
+	if _recovery_quiet_seconds >= (RECOVERY_QUIET_SECONDS if work_finder == null else TOWN_QUIET_SECONDS):
 		_resume_after_recovery()
 
 
@@ -1506,10 +1520,12 @@ func _clear_recovery() -> void:
 
 
 ## When a patch runs out a villager looks around him, not across the map: the
-## next patch out there is the player's choice. The computer sends its own.
+## next patch out there is found by TouchEconomy once he stands idle.
 func _try_retarget_resource() -> bool:
 	if carried_resource_type == "":
 		return false
+	if work_finder != null:
+		return work_finder.go_on(self, carried_resource_type, global_position, NEXT_PATCH_TILES)
 	var game_map: Node2D = _find_resource_game_map()
 	if game_map == null:
 		return false
@@ -1797,7 +1813,40 @@ func _gather_type_for_resource(resource_type: String) -> int:
 	return GatherType.NONE
 
 
+func command_move(target_pos: Vector2) -> void:
+	super.command_move(target_pos)
+	parked = true
+
+
+func command_move_path(nav_path: PackedVector2Array) -> void:
+	super.command_move_path(nav_path)
+	if not _preserve_pending_gather_on_command and not _preserve_recovery_on_command and not nav_path.is_empty():
+		parked = true
+
+
+func command_stop() -> void:
+	super.command_stop()
+	parked = true
+
+
+func command_attack_move(target_pos: Vector2) -> void:
+	super.command_attack_move(target_pos)
+	parked = true
+
+
+func command_attack_move_path(nav_path: PackedVector2Array) -> void:
+	super.command_attack_move_path(nav_path)
+	parked = parked or not nav_path.is_empty()
+
+
+func command_patrol(target_pos: Vector2) -> void:
+	super.command_patrol(target_pos)
+	parked = true
+
+
 func _before_new_command() -> void:
+	if not _preserve_recovery_on_command:
+		parked = false
 	var preserve_intent: bool = _preserve_order_intent
 	_preserve_order_intent = preserve_intent or _preserve_pending_gather_on_command or _preserve_recovery_on_command or _preserve_farm_assignment_on_command
 	super._before_new_command()

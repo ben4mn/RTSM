@@ -147,9 +147,9 @@ func _hint(free: bool) -> String:
 	if _plan_is_news() and ResourceManager.can_afford(0, BuildingData.get_building_cost(B.RESOURCE_CAMP, 0)):
 		match _plan["kind"]:
 			"move":
-				return "%s to the next trees" % _camp_and_crew(_plan)
+				return BuildSites.next_line(_plan)
 			"walk":
-				return "Drag the Camp to the next trees" if NetworkSession.is_client() else "%s to the next trees" % _camp_and_crew(_plan)
+				return "Drag the Camp to the next %s" % BuildSites.next_name(_plan) if NetworkSession.is_client() else BuildSites.next_line(_plan)
 			"beside":
 				return "A Camp saves %s a long walk" % _crew_name(_plan)
 	return ""
@@ -188,10 +188,6 @@ static func _crew_name(plan: Dictionary) -> String:
 	var count: int = (plan["crew"] as Array).size()
 	var one: String = {"wood": "cutter", "gold": "miner", "food": "gatherer"}[plan["resource"]]
 	return "%d %s%s" % [count, one, "" if count == 1 else "s"]
-
-
-static func _camp_and_crew(plan: Dictionary) -> String:
-	return "Camp and %s" % _crew_name(plan)
 
 
 ## Why this cannot be built at all now, or "".
@@ -611,7 +607,7 @@ func _choose_builders(type: int, tile: Vector2i, crew: Array = []) -> Array[Vill
 		for group: Array in groups:
 			all.append_array(group)
 		return _nearest_able(all, place, footprint, FORWARD_BUILDERS)
-	for group: Array in groups:
+	for group: Array in sites.nearest_first(groups, place):
 		chosen = _nearest_able(group, place, footprint, 1)
 		if not chosen.is_empty():
 			return chosen
@@ -804,7 +800,7 @@ func _tap_camp(id: StringName) -> void:
 		"walk":
 			if NetworkSession.is_client():
 				_light(id)
-				_line = "Drag it to the trees"
+				_line = "Drag it to the next %s" % BuildSites.next_name(plan)
 			else:
 				_send_crew_ahead(plan)
 		_:
@@ -812,7 +808,7 @@ func _tap_camp(id: StringName) -> void:
 
 
 func _move_crew(plan: Dictionary) -> void:
-	var news: String = "%s to the next trees" % _camp_and_crew(plan)
+	var news: String = BuildSites.next_line(plan)
 	var crew: Array = plan["crew"]
 	if NetworkSession.is_client():
 		var order: Dictionary = NetworkSession.target_payload(plan["source"])
@@ -841,7 +837,7 @@ func _move_crew(plan: Dictionary) -> void:
 ## The trees lie out of sight: pay now, walk there, build on arrival.
 func _send_crew_ahead(plan: Dictionary) -> void:
 	if not _walk.is_empty():
-		deck.say("A crew is on its way to new trees already")
+		deck.say("A crew is on its way to build one already")
 		return
 	var crew: Array = plan["crew"]
 	var before: Array[Dictionary] = _moves().note_orders(crew)
@@ -849,11 +845,11 @@ func _send_crew_ahead(plan: Dictionary) -> void:
 	if not ResourceManager.try_spend(0, paid):
 		return
 	for worker: Villager in crew:
-		worker.command_gather_last_observed("wood", plan["trees"], plan["source"], false)
+		worker.command_gather_last_observed(plan["resource"], plan["trees"], plan["source"], false)
 	main._supersede_worker_orders(0, crew)
 	_moves().seal_orders(before)
-	_begin_walk({"crew": crew.duplicate(), "tile": main.game_map.world_to_tile(plan["trees"]), "paid": paid, "left": WALK_SECONDS}, before)
-	deck.say("%s to the next trees" % _camp_and_crew(plan))
+	_begin_walk({"crew": crew.duplicate(), "tile": main.game_map.world_to_tile(plan["trees"]), "paid": paid, "left": WALK_SECONDS, "resource": plan["resource"]}, before)
+	deck.say(BuildSites.next_line(plan))
 
 
 func _begin_walk(walk: Dictionary, before: Array[Dictionary]) -> void:
@@ -879,7 +875,7 @@ func _advance_walk() -> void:
 		return
 	_walk["left"] = float(_walk["left"]) - DeckOrders.REFRESH_SECONDS * Engine.time_scale
 	var crew: Array = (_walk["crew"] as Array).filter(func(worker: Variant) -> bool:
-		return is_instance_valid(worker) and _can_work(worker) and worker.get_economy_task() == "wood")
+		return is_instance_valid(worker) and _can_work(worker) and worker.get_economy_task() == _walk.get("resource", "wood"))
 	if crew.is_empty() or float(_walk["left"]) <= 0.0:
 		_end_walk("Camp called off. You got the wood back.")
 		return
@@ -891,7 +887,7 @@ func _advance_walk() -> void:
 		return
 	# The price is paid already; it only passes through the bank.
 	_end_walk("")
-	_build(B.RESOURCE_CAMP, tile, crew, "The Camp goes up at the new trees", true)
+	_build(B.RESOURCE_CAMP, tile, crew, "The Camp goes up there now", true)
 
 
 func _capture(codec: RefCounted) -> Dictionary:
@@ -904,7 +900,7 @@ func _capture(codec: RefCounted) -> Dictionary:
 	if _walk.is_empty():
 		return {"next": next}
 	return {"next": next, "crew": codec.encode(_walk["crew"].filter(func(worker: Variant) -> bool: return is_instance_valid(worker))),
-		"tile": _walk["tile"], "paid": _walk["paid"].duplicate(), "left": _walk["left"]}
+		"tile": _walk["tile"], "paid": _walk["paid"].duplicate(), "left": _walk["left"], "resource": _walk.get("resource", "wood")}
 
 
 func _restore(saved: Dictionary, codec: RefCounted) -> void:
@@ -918,4 +914,4 @@ func _restore(saved: Dictionary, codec: RefCounted) -> void:
 	if not saved.get("crew") is Array or not saved.get("tile") is Vector2i or not saved.get("paid") is Dictionary:
 		return
 	var crew: Array = (codec.decode(saved["crew"]) as Array).filter(func(worker: Variant) -> bool: return is_instance_valid(worker) and worker is Villager)
-	_begin_walk({"crew": crew, "tile": saved["tile"], "paid": saved["paid"], "left": clampf(float(saved.get("left", WALK_SECONDS)), 0.0, WALK_SECONDS)}, [])
+	_begin_walk({"crew": crew, "tile": saved["tile"], "paid": saved["paid"], "left": clampf(float(saved.get("left", WALK_SECONDS)), 0.0, WALK_SECONDS), "resource": str(saved.get("resource", "wood"))}, [])
