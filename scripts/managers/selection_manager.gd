@@ -198,6 +198,18 @@ func cancel_touch_gesture() -> void:
 	queue_redraw()
 
 
+## An order from a button came while a finger lay on the map: its lifting is no
+## tap any more, or it would send the same men somewhere else at once.
+func outrank_map_finger() -> void:
+	if _active_touch_indices.is_empty():
+		return
+	_disarm_hold_gesture()
+	_cancel_pending_touch_hold()
+	_touch_pan_gesture = true
+	_stroke.spoil()
+	_show_pull()
+
+
 func _ready() -> void:
 	set_process_unhandled_input(true)
 	set_process(true)

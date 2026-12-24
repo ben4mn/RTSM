@@ -302,6 +302,7 @@ func _pull_off(id: StringName, args: Dictionary) -> void:
 	if units.is_empty():
 		_pick(picker.army(false) if id == EVERYONE else picker.of_type(TYPE_OF[id]), id)
 		return
+	main.game_map.selection_mgr.outrank_map_finger()
 	_select(units)
 	_held_as = id
 	_fall_back(units)
@@ -377,6 +378,7 @@ func _save_hurt() -> void:
 		resting.rest(trip["towns"][home], home)
 	var saved: Array = trip["sent"]
 	if not saved.is_empty():
+		main.game_map.selection_mgr.outrank_map_finger()
 		_forget_falling(saved)
 		main.game_map.stop_following(saved)
 		_select(_picked().filter(func(unit: Node2D) -> bool: return unit not in saved))

@@ -26,6 +26,8 @@ func run_cases() -> void:
 	await _where_a_jump_ends()
 	await _the_type_with_the_eye()
 	await _after_save_hurt()
+	await _two_thumbs_fall_back()
+	await _the_view_and_the_fight()
 	await _around_the_enemy()
 	await _a_resting_finger()
 	await _the_shrine_first()
@@ -138,6 +140,38 @@ func _the_type_with_the_eye() -> void:
 	tap(&"army:archer")
 	expect(map.camera.position != camera and _sel.selected.size() == 2 and _sel.is_picked_in_view(), "the second tap does not go there")
 	remove(men)
+
+
+## One thumb rests on the map, the other pulls on Army: lifting the first must
+## not send them somewhere else.
+func _two_thumbs_fall_back() -> void:
+	var men: Array[Node2D] = [place(T.INFANTRY, 0, _field), place(T.INFANTRY, 0, _field + Vector2(24, 0))]
+	await _ready_with(men)
+	touch(1, open_ground(), true)
+	await _stroke(&"army:all")
+	var stop: Vector2 = men[0].move_target
+	expect(men.all(_runs), "with a thumb on the map they do not fall back")
+	touch(1, open_ground(), false)
+	expect(men[0].move_target == stop and men.all(_runs), "the resting thumb sent them elsewhere")
+	remove(men)
+
+
+## The view comes after a fight that leaves the middle.
+func _the_view_and_the_fight() -> void:
+	var men: Array[Node2D] = [place(T.INFANTRY, 0, _field), place(T.INFANTRY, 0, _field + Vector2(24, 0))]
+	await _ready_with(men)
+	var look: LookRules = main.deck_orders.handlers[&"pad"].look
+	look.show(_field + Vector2(260, 0))
+	look.go_along(_units(men))
+	var foe: UnitBase = _dummy(_field + Vector2(20, 24))
+	expect(await step_until(func() -> bool: return screen_of(men[0].global_position).distance_to(look.free_part().get_center()) < 180.0, 4.0), "the fight stays at the edge")
+	remove(men + ([foe] as Array[Node2D]))
+
+
+func _units(men: Array[Node2D]) -> Array[UnitBase]:
+	var units: Array[UnitBase] = []
+	units.assign(men)
+	return units
 
 
 func _after_save_hurt() -> void:
