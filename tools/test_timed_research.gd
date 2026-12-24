@@ -258,7 +258,8 @@ func _check_effects_and_destruction() -> void:
 	check(GameManager.try_start_research(0, camp, "horse_collar"), "Horse Collar starts")
 	_tick(25.5)
 	var farm: BuildingBase = _spawn(BuildingData.BuildingType.FARM)
-	check(FarmPlots.capacity_for(0) == int(BuildingData.BUILDINGS[BuildingData.BuildingType.FARM].farm_food) + 75 and FarmPlots.capacity_for(1) == int(BuildingData.BUILDINGS[BuildingData.BuildingType.FARM].farm_food) and is_equal_approx(ResearchEffects.gather_multiplier(0, "food", farm), 1.15), "Horse Collar: +75 food in every Farm sown afterwards (Round 2 E)")
+	var collar: float = float(TechData.get_research_definition("horse_collar")["effects"]["gather_food_farm"])
+	check(is_equal_approx(ResearchEffects.gather_multiplier(0, "food", farm), 1.15 + collar) and is_equal_approx(ResearchEffects.gather_multiplier(0, "food", null), 1.15) and is_equal_approx(ResearchEffects.gather_multiplier(1, "food", farm), 1.0), "Horse Collar: Farms are worked faster, for their owner only")
 	# Stone Keep on standing and future towers.
 	var tower: BuildingBase = _spawn(BuildingData.BuildingType.WATCH_TOWER)
 	var tower_hp: int = tower.max_hp

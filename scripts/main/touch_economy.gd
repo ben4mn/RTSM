@@ -7,7 +7,6 @@ extends Node2D
 ## - How many villagers would answer it, and which Town Centers stand still.
 ## - find_site and place_at: the tidy spot for a building, paid and founded.
 ## - A Farm by the home Town Center for a worker whose food ran out.
-## - Auto-reseed is on by default for the human seat (Farms are finite).
 ##
 ## Network: ext commands `back_to_work`, `dropoff` and `lure` (the authority
 ## runs the same functions). Placement reuses the built-in `place` command.
@@ -35,7 +34,6 @@ var _job_poll: float = 0.0
 var _waiting_count: int = 0
 var _idle_centers: Array[BuildingBase] = []
 var _tc_busy_at: Dictionary = {}  # instance id -> game_time last seen busy
-var _auto_reseed_applied: bool = false
 var _selection_hooked: bool = false
 var _farm_note_msec: int = -100000
 var _farm_retry_at: float = 0.0
@@ -77,11 +75,6 @@ func _process(delta: float) -> void:
 			if _lure_poll <= 0.0:
 				_lure_poll = 0.25
 				_advance_lures()
-		if not _auto_reseed_applied:
-			_auto_reseed_applied = true
-			if GameManager.game_time < 5.0:
-				for player_id: int in _human_seats():
-					FarmPlots.set_auto_reseed(player_id, true)
 	if _headless():
 		return
 	_poll -= delta
@@ -163,7 +156,7 @@ func _remember_jobs() -> void:
 			_jobs.erase(id)
 
 
-## A food worker whose last berries, animal or Farm ran out (and nothing else
+## A food worker whose last berries or animal ran out (and nothing else
 ## is in reach) founds a Farm by the home Town Center when wood
 ## allows, instead of standing idle. Only right after the work ended, so a
 ## villager the player deliberately parked is left alone.
@@ -175,10 +168,6 @@ func _maybe_found_farm(worker: Villager, job: Dictionary) -> void:
 		return
 	if worker.is_selected or worker.is_auto_recovering() or not worker.queued_orders.is_empty() or worker.carried_amount > 0:
 		return
-	var last_target: Variant = (job["target"] as WeakRef).get_ref() if job.get("target") is WeakRef else null
-	if FarmPlots.is_fallow(last_target):
-		job["worked_at"] = -100.0
-		return  # Reseeding (FarmPlots) owns a fallow Farm's farmer.
 	if not resumable_job(worker).is_empty():
 		return
 	if ResourceManager.get_resource(worker.player_owner, "food") >= FARM_FOOD_BANK_LIMIT:
@@ -241,7 +230,7 @@ func resumable_job(worker: Villager) -> Dictionary:
 	if resource.is_empty():
 		return {}
 	var target: Variant = (job["target"] as WeakRef).get_ref() if job.get("target") is WeakRef else null
-	if is_instance_valid(target) and not FarmPlots.is_fallow(target) and _harvestable(target, worker):
+	if is_instance_valid(target) and _harvestable(target, worker):
 		return {"kind": "gather", "target": target}
 	# The replacement search walks paths; idle crews are asked about every
 	# half second, so the answer is kept for a few seconds.

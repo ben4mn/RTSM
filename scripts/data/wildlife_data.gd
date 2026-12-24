@@ -11,7 +11,7 @@ const BOAR: String = "boar"
 const KINDS: Array[String] = [SHEEP, DEER, BOAR]
 
 const NAMES: Dictionary = {SHEEP: "Sheep", DEER: "Deer", BOAR: "Wild Boar"}
-const FOOD: Dictionary = {SHEEP: 100, DEER: 140, BOAR: 340}
+const FOOD: Dictionary = {SHEEP: 130, DEER: 180, BOAR: 440}
 ## Villagers work wildlife this much faster than berries or farms.
 const GATHER_MULTIPLIER: float = 1.3
 

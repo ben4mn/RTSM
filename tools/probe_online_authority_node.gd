@@ -8,20 +8,15 @@ extends Node
 ## The paired clients (tools/probe_online_match.gd) print the same digest from
 ## their replicas for the same tick; the runner compares the two.
 ##
-## Two fixture nudges keep a ~6 minute scripted match covering every system.
-## They touch only authority state, so replication of their effects is still
-## what is being tested:
-##   * each seat gets PROBE_BANK extra of every resource once, so a timed age,
-##     a technology, a Barracks and an army all fit in the script;
-##   * each seat's first sown Farm is cut to PROBE_FARM_FOOD food, so it runs
-##     fallow (and is reseeded) inside the match.
+## One fixture nudge keeps a ~6 minute scripted match covering every system. It
+## touches only authority state, so replication of its effects is still what is
+## being tested: each seat gets PROBE_BANK extra of every resource once, so a
+## timed age, a technology, a Barracks and an army all fit in the script.
 const PROBE_BANK := 1500
-const PROBE_FARM_FOOD := 30
 const AUDIT_EVERY_TICKS := 10
 
 var session: Node
 var _granted: Dictionary = {}
-var _shrunk_farms: Dictionary = {}
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -35,7 +30,7 @@ func _on_snapshots(tick: int) -> void:
 	var main: Node = adapter.main
 	var match_id: int = int(session.match_id)
 	# Audit first: the state this snapshot round was built from. The fixture
-	# nudges below then show up in the next round, like any authority change.
+	# nudge below then shows up in the next round, like any authority change.
 	if tick % AUDIT_EVERY_TICKS == 0:
 		for slot: int in 2:
 			var digest: Dictionary = authority_digest(main, slot)
@@ -49,14 +44,6 @@ func _on_snapshots(tick: int) -> void:
 			for resource: String in ["food", "wood", "gold"]:
 				ResourceManager.add_resource(slot, resource, PROBE_BANK)
 			print("PROBE_AUTHORITY_GRANT match=%d slot=%d bank=%d" % [match_id, slot, PROBE_BANK])
-		if not _shrunk_farms.has(key):
-			for building: Variant in main._player_buildings[slot]:
-				if is_instance_valid(building) and building.building_type == BuildingData.BuildingType.FARM and building.state == BuildingBase.State.ACTIVE \
-						and not building.farm_fallow and int(building.farm_food_total) > 0 and int(building.farm_food_remaining) > PROBE_FARM_FOOD:
-					building.farm_food_remaining = PROBE_FARM_FOOD
-					_shrunk_farms[key] = NetworkSession.entity_id(building)
-					print("PROBE_AUTHORITY_FARM match=%d slot=%d farm=%d food=%d" % [match_id, slot, _shrunk_farms[key], PROBE_FARM_FOOD])
-					break
 
 static func authority_digest(main: Node, slot: int) -> Dictionary:
 	var map: Node = main.game_map
@@ -77,7 +64,7 @@ static func authority_digest(main: Node, slot: int) -> Dictionary:
 		if not building.research_id.is_empty():
 			research.append([id, building.research_id, snappedf(building.research_progress, 0.01)])
 		if building.building_type == BuildingData.BuildingType.FARM and building.state == BuildingBase.State.ACTIVE:
-			farms.append([id, 1 if building.farm_fallow else 0, int(building.farm_food_remaining)])
+			farms.append(id)
 		if building.state == BuildingBase.State.ACTIVE:
 			var inside: int = Garrison.garrisoned_units(building).size()
 			if inside > 0 or building.bell_active:

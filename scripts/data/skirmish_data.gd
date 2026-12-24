@@ -53,8 +53,8 @@ const SACRED_VICTORY_HOLD_SECONDS: float = 180.0
 const SACRED_VICTORY_WAKE_SECONDS: float = 360.0
 ## Standard only: held seconds lost per second while unguarded or contested.
 const SACRED_DRAIN_RATE: float = 1.0
-const NATURAL_RESOURCE_BUDGETS: Dictionary = {"food": 4000, "wood": 10000, "gold": 4000}
-const OPENING_BERRY_STOCK: int = 90
+const NATURAL_RESOURCE_BUDGETS: Dictionary = {"food": 5200, "wood": 10000, "gold": 5200}
+const OPENING_BERRY_STOCK: int = 115
 # Four Villagers, two Houses and a Resource Camp fit the bank; everything after
 # that is earned by the opening flock.
 const STARTING_RESOURCES: Dictionary = {"food": 200, "wood": 200, "gold": 100}

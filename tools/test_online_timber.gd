@@ -103,12 +103,12 @@ func _snapshot(data: Dictionary) -> void:
 		return
 	if not verified and int(data.bank.wood) == int(before.wood):
 		return
-	var expected := {"food": before.food, "wood": before.wood + 80, "gold": before.gold - 200}
+	var expected := {"food": before.food, "wood": before.wood + resources.TIMBER_WOOD, "gold": before.gold - resources.TIMBER_GOLD_COST}
 	if resources.get_all_resources(0) != expected or int(data.stats.resources_gathered) != deposits:
 		_fail("Incorrect paid bank or delivery stats: %s -> %s" % [before, data.bank])
 		return
 	if not verified:
-		if not current_scene.hud.deck.line_shown().begins_with("Bought 80 wood"):
+		if not current_scene.hud.deck.line_shown().begins_with("Bought %d wood" % resources.TIMBER_WOOD):
 			_fail("Missing authoritative trade confirmation")
 			return
 		verified = true

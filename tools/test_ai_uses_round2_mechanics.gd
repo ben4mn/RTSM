@@ -15,7 +15,6 @@ func run_cases() -> void:
 	_check_villager_targets()
 	_check_town_center_plan()
 	await _check_continuous_villagers()
-	_check_reseed()
 	await _check_boar()
 	_check_mixed_army()
 	await _check_healing()
@@ -75,20 +74,6 @@ func _check_continuous_villagers() -> void:
 				busy_centers += 1
 	expect(busy_centers >= 2 and queued <= 4, "every Town Center trains villagers at once, with short queues (%d centers, %d queued)" % [busy_centers, queued])
 	await step(0.5)
-
-
-func _check_reseed() -> void:
-	var farm: BuildingBase = main._spawn_building(BuildingData.BuildingType.FARM, 1, free_tile(map.world_to_tile(main._player_buildings[1][0].global_position) + Vector2i(-5, 2)))
-	farm.complete_instantly()
-	FarmPlots.ensure_sown(farm)
-	farm.farm_food_remaining = 0
-	farm.farm_fallow = true
-	ResourceManager._player_resources[1]["wood"] = ai.FARM_RESEED_WOOD - 1
-	ai._check_farm_reseeds()
-	expect(farm.farm_fallow, "the AI keeps a fallow Farm while wood is under %d" % ai.FARM_RESEED_WOOD)
-	ResourceManager._player_resources[1]["wood"] = ai.FARM_RESEED_WOOD + 50
-	ai._check_farm_reseeds()
-	expect(not farm.farm_fallow and farm.farm_food_remaining == FarmPlots.capacity_for(1), "and reseeds it once it has the wood")
 
 
 func _check_boar() -> void:
