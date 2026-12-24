@@ -17,7 +17,7 @@ const APPEAR_GUARD_MSEC := 100
 const HURT_LINGERS_MSEC := 2000
 ## Farther than any notch or home bar.
 const BEYOND := 120.0
-const EYE := Vector2(9, 9)
+const EYE := Vector2(5, 4)
 
 var _up: bool = false
 ## Two kinds of soldiers were there: the types stay.
@@ -99,7 +99,7 @@ static func set_eye(card: DeckCard, on: bool) -> void:
 static func draw_eye(card: DeckCard, on: bool) -> void:
 	if on:
 		card.draw_circle(EYE, 9.0, KingdomTheme.INK, true, -1.0, true)
-		card.draw_texture_rect(CommandIcons.get_icon("view"), Rect2(EYE - Vector2.ONE * 7.0, Vector2.ONE * 14.0), false, KingdomTheme.GOLD)
+		card.draw_texture_rect(CommandIcons.get_icon("view"), Rect2(EYE - Vector2.ONE * 7.0, Vector2.ONE * 14.0), false, KingdomTheme.PARCHMENT)
 
 
 ## While it fades out its places already belong to the map.

@@ -65,7 +65,7 @@ func refresh(snapshot: Dictionary) -> void:
 	var sees: bool = numbers.get("eye", &"") == &"army:all"
 	army.badge = SquadPad.share(numbers.get("picked" if sees else "would", fighters), numbers.get("all", fighters))
 	SquadPad.set_eye(army, sees)
-	army.look = DeckCard.Look.PICKED if numbers.get("whole", soldiers > 0) else DeckCard.Look.NORMAL
+	army.look = DeckCard.Look.PICKED if sees or numbers.get("whole", soldiers > 0) else DeckCard.Look.NORMAL
 
 
 func _has_point(point: Vector2) -> bool:
