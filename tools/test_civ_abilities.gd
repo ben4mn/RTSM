@@ -296,8 +296,8 @@ func _check_charge() -> void:
 	wounded.hp = wounded.max_hp * 0.5
 	var base_hp: float = chevalier.max_hp
 	var bank: Dictionary = ResourceManager.get_all_resources(0)
-	check(GameManager.try_start_research(0, stable, "chivalry") and int(bank.food) - int(ResourceManager.get_resource(0, "food")) == 200 and int(bank.gold) - _gold(0) == 150 and stable.research_duration == 40.0, "Chivalry costs 200 food 150 gold and takes 40 s")
-	main._advance_production_queues(39.0)
+	check(GameManager.try_start_research(0, stable, "chivalry") and int(bank.food) - int(ResourceManager.get_resource(0, "food")) == 200 and int(bank.gold) - _gold(0) == 150 and stable.research_duration == TechData.get_research_time("chivalry"), "Chivalry costs 200 food 150 gold and takes its time")
+	main._advance_production_queues(TechData.get_research_time("chivalry") - 1.0)
 	check(chevalier.max_hp == base_hp and UnitAbilities.get_charge_recharge(0) == recharge, "nothing changes until it completes")
 	main._advance_production_queues(1.5)
 	check(GameManager.has_research(0, "chivalry") and UnitAbilities.get_charge_recharge(0) == 11.0 and UnitAbilities.get_charge_recharge(1) == recharge, "Chivalry halves the rest to 11 s for its owner only")
@@ -359,7 +359,7 @@ func _check_emplace() -> void:
 	var tower_range: float = tower.tower_attack_range
 	_tick(longbow, UnitAbilities.EMPLACE_SECONDS + 0.1)
 	var bank: Dictionary = ResourceManager.get_all_resources(0)
-	check(_action_ids(archery, 0).has("research:yeomen") and GameManager.try_start_research(0, archery, "yeomen") and int(bank.wood) - int(ResourceManager.get_resource(0, "wood")) == 150 and int(bank.gold) - _gold(0) == 150 and archery.research_duration == 40.0, "Yeomen costs 150 wood 150 gold and takes 40 s")
+	check(_action_ids(archery, 0).has("research:yeomen") and GameManager.try_start_research(0, archery, "yeomen") and int(bank.wood) - int(ResourceManager.get_resource(0, "wood")) == 150 and int(bank.gold) - _gold(0) == 150 and archery.research_duration == TechData.get_research_time("yeomen"), "Yeomen costs 150 wood 150 gold and takes its time")
 	main._advance_production_queues(41.0)
 	check(GameManager.has_research(0, "yeomen") and is_equal_approx(longbow.attack_range, base_range + tile * 2.0) and is_equal_approx(tower.tower_attack_range, tower_range + tile), "Yeomen: Longbows (emplaced or not) and towers gain +1 range")
 	longbow.global_position += Vector2(40.0, 0.0)
@@ -409,7 +409,7 @@ func _check_pillage() -> void:
 	var stable: BuildingBase = _building(BuildingData.BuildingType.STABLE, 0)
 	GameManager.players[0]["age"] = 2
 	var bank: Dictionary = ResourceManager.get_all_resources(0)
-	check(_action_ids(stable, 0).has("research:yam") and not _action_ids(stable, 0).has("research:chivalry") and GameManager.try_start_research(0, stable, "yam") and int(bank.food) - int(ResourceManager.get_resource(0, "food")) == 150 and int(bank.gold) - _gold(0) == 100 and stable.research_duration == 30.0, "Yam is a Feudal research: 150 food 100 gold, 30 s")
+	check(_action_ids(stable, 0).has("research:yam") and not _action_ids(stable, 0).has("research:chivalry") and GameManager.try_start_research(0, stable, "yam") and int(bank.food) - int(ResourceManager.get_resource(0, "food")) == 150 and int(bank.gold) - _gold(0) == 100 and stable.research_duration == TechData.get_research_time("yam"), "Yam is a Feudal research: 150 food 100 gold")
 	main._advance_production_queues(31.0)
 	check(GameManager.has_research(0, "yam") and is_equal_approx(outrider.speed, 121.0) and is_equal_approx(scout.speed, float(UnitData.UNITS[UnitData.UnitType.SCOUT].speed) * 1.1), "Yam: living Outriders and Scouts move 10%% faster (%.1f, %.1f)" % [outrider.speed, scout.speed])
 	check(is_equal_approx(_unit(CAVALRY, 0, Vector2(0, 110)).speed, 121.0) and chevalier.speed == float(UnitData.UNITS[CAVALRY].speed), "new Outriders too; enemy cavalry is unchanged")

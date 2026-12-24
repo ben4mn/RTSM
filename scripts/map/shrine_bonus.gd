@@ -1,65 +1,137 @@
 class_name ShrineBonus
 extends RefCounted
-## The first side to take each flank shrine is paid once per match. The mark is
-## `first_taken` on the shrine: saved in `ext`, and sent to clients so that they
-## can announce it. Only the authority pays.
+## A flank shrine fills up with wood. When it is full, the side that holds it
+## alone with a soldier takes the wood, and it starts to fill again. How full it
+## is (`fill` on the shrine, 0 to 1) is public: saved in `ext` and sent to
+## clients. Only the authority fills and pays.
 
 const WOOD: int = 100
+## With the gold, both shrines are worth about four villagers.
+const FILL_SECONDS: float = 90.0
 const SECTION: String = "shrine_bonus"
+const TAKEN := Color(0.9, 0.8, 0.2)
+const LOST := Color(1.0, 0.4, 0.2)
 
 
 static func install(main: Node) -> void:
 	main.ext.register_save(SECTION, _capture.bind(main), _restore.bind(main))
-	main.ext.register_snapshot(SECTION, func(_slot: int) -> Variant: return _taken(main), _apply_snapshot.bind(main))
+	main.ext.register_snapshot(SECTION, _snapshot.bind(main), _apply_snapshot.bind(main))
 
 
-static func on_captured(player_id: int, shrine: Node2D, main: Node) -> void:
-	var first: bool = not shrine.first_taken
-	if first:
-		shrine.first_taken = true
-		ResourceManager.add_resource(player_id, "wood", WOOD)
-	_announce(player_id, shrine, main, first)
+static func watch(shrine: Node2D, main: Node) -> void:
+	shrine.captured.connect(_on_captured.bind(shrine, main))
+	shrine.filled.connect(_on_filled.bind(shrine, main))
+	shrine.paid.connect(_on_paid.bind(shrine, main))
 
 
-static func _announce(player_id: int, shrine: Node2D, main: Node, first: bool) -> void:
-	if first and player_id == 0:
-		AudioManager.play_ui("coins")
-	if player_id == 0:
-		var gold: int = roundi(float(shrine.gold_per_second))
-		main.hud.show_notification("First to this shrine · +%d wood, +%d gold/s" % [WOOD, gold] if first else "Shrine taken · +%d gold/s" % gold, Color(0.9, 0.8, 0.2))
-	else:
-		main.hud.show_notification("Rival took a shrine first · tap to view" if first else "Rival took a shrine · tap to view", Color(1.0, 0.4, 0.2), 6.0, main._on_minimap_clicked.bind(shrine.global_position))
+## Once per frame on the authority, after the shrine knows who holds it.
+static func tick(shrine: Node2D, delta: float) -> void:
+	var was_full: bool = shrine.fill >= 1.0
+	shrine.fill = minf(1.0, shrine.fill + delta / FILL_SECONDS)
+	if shrine.fill < 1.0:
+		return
+	if is_guarded(shrine):
+		shrine.fill = 0.0
+		shrine.payments += 1
+		ResourceManager.add_resource(shrine.owning_player, "wood", WOOD)
+		shrine.paid.emit(shrine.owning_player)
+	elif not was_full:
+		shrine.filled.emit()
 
 
-static func _taken(main: Node) -> Array:
-	return main.game_map.shrines.map(func(shrine: Node2D) -> bool: return shrine.first_taken)
+## Held by one side alone, with at least one soldier in the ring.
+static func is_guarded(shrine: Node2D) -> bool:
+	return shrine.state == shrine.SiteState.CAPTURED and shrine._armed_nearby_counts[shrine.owning_player] > 0 and shrine._census[1 - shrine.owning_player] == 0
+
+
+static func seconds_until_full(shrine: Node2D) -> float:
+	return (1.0 - shrine.fill) * FILL_SECONDS
+
+
+# --- What the player hears. Player 0 is always the one at this screen. ---
+
+static func _on_captured(player: int, shrine: Node2D, main: Node) -> void:
+	# After a fight in the ring its holder takes it again, which is no news.
+	if player == shrine.last_holder:
+		return
+	shrine.last_holder = player
+	if player == 1:
+		main.hud.show_notification("Rival took a shrine", LOST, 6.0, _look.bind(shrine, main))
+	elif shrine.fill < 1.0 or not is_guarded(shrine):
+		main.hud.show_notification("Shrine taken", TAKEN)
+
+
+static func _on_filled(shrine: Node2D, main: Node) -> void:
+	main.hud.show_notification("Shrine full: %d wood" % WOOD, TAKEN, 6.0, _look.bind(shrine, main))
+
+
+## What the rival takes shows on the minimap only: its ring is empty again.
+static func _on_paid(player: int, shrine: Node2D, main: Node) -> void:
+	if player != 0:
+		return
+	AudioManager.play_ui("coins")
+	main.hud.show_notification("Shrine: +%d wood" % WOOD, TAKEN, 6.0, _look.bind(shrine, main))
+
+
+static func _look(shrine: Node2D, main: Node) -> void:
+	main._on_minimap_clicked(shrine.global_position)
+
+
+# --- Saves and clients ---
+
+static func _fills(main: Node) -> Array:
+	return main.game_map.shrines.map(func(shrine: Node2D) -> float: return snappedf(shrine.fill, 0.001))
 
 
 static func _capture(_codec: RefCounted, main: Node) -> Dictionary:
-	return {"taken": _taken(main)}
+	return {"fill": _fills(main)}
 
 
+## Older saves know only which shrines were taken once. Those start empty.
 static func _restore(saved: Dictionary, _codec: RefCounted, main: Node) -> void:
-	_mark(saved.get("taken"), main)
+	var fills: Variant = saved.get("fill")
+	if not fills is Array:
+		var taken: Variant = saved.get("taken")
+		fills = taken.map(func(done: Variant) -> float: return 0.0 if done is bool and done else 1.0) if taken is Array else []
+	_fill_up(fills, main)
 
 
-## Client: the shrine's owner is already up to date. The first snapshot of a
-## match (or of a page that rejoined one) only fills in the marks.
+static func _snapshot(_slot: int, main: Node) -> Dictionary:
+	return {"fill": _fills(main), "paid": main.game_map.shrines.map(func(shrine: Node2D) -> int: return shrine.payments)}
+
+
+## The shrine's owner is already up to date, and it is the one who was paid.
+## The first snapshot of a match, or of a page that rejoined one, is no news.
 static func _apply_snapshot(data: Variant, main: Node) -> void:
+	if not data is Dictionary:
+		return
 	var known: bool = main.has_meta(SECTION)
 	main.set_meta(SECTION, true)
-	for shrine: Node2D in _mark(data, main):
-		if known and shrine.owning_player in [0, 1]:
-			_announce(shrine.owning_player, shrine, main, true)
-
-
-static func _mark(taken: Variant, main: Node) -> Array[Node2D]:
-	var fresh: Array[Node2D] = []
-	if not taken is Array:
-		return fresh
-	for index: int in mini(taken.size(), main.game_map.shrines.size()):
+	var before: Array = _fills(main)
+	_fill_up(data.get("fill"), main)
+	var paid: Variant = data.get("paid")
+	for index: int in main.game_map.shrines.size():
 		var shrine: Node2D = main.game_map.shrines[index]
-		if typeof(taken[index]) == TYPE_BOOL and taken[index] and not shrine.first_taken:
-			shrine.first_taken = true
-			fresh.append(shrine)
-	return fresh
+		var held: bool = shrine.state == shrine.SiteState.CAPTURED and shrine.owning_player in [0, 1]
+		var news: bool = paid is Array and index < paid.size() and (paid[index] is int or paid[index] is float) and int(paid[index]) != shrine.payments
+		if news:
+			shrine.payments = int(paid[index])
+		if not known or (news and held and shrine.owning_player == 0):
+			shrine.last_holder = shrine.owning_player if held else -1
+		if not known:
+			continue
+		if held:
+			_on_captured(shrine.owning_player, shrine, main)
+		if news and held:
+			shrine.paid.emit(shrine.owning_player)
+		elif not news and before[index] < 1.0 and shrine.fill >= 1.0:
+			shrine.filled.emit()
+
+
+static func _fill_up(fills: Variant, main: Node) -> void:
+	if not fills is Array:
+		return
+	for index: int in mini(fills.size(), main.game_map.shrines.size()):
+		if (fills[index] is float or fills[index] is int) and is_finite(float(fills[index])):
+			main.game_map.shrines[index].fill = clampf(float(fills[index]), 0.0, 1.0)
+			main.game_map.shrines[index]._update_visuals()

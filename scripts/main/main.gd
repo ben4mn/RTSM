@@ -470,16 +470,16 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 	_production_latest_progress = 0.0
 	_navigation_feedback_available_msec = 0
 
-	# Place both starting towns, two workers and one Scout. Online clients
-	# receive these actors from authority; they never create a second starter.
+	# Online clients receive both starting towns from authority; they never
+	# create a second starter.
 	var restoring_solo: bool = SoloSave.is_restoring()
 	if restoring_solo:
 		if not SoloSave.restore_world(self):
 			SoloSave.abort_restore("Could not restore this battlefield. Your saved match is still available.")
 			return
 	elif not NetworkSession.is_client():
-		_setup_player_start(0, map_gen.spawn_positions[0])
-		_setup_player_start(1, map_gen.spawn_positions[1])
+		Opening.set_up(self, 0, map_gen.spawn_positions[0])
+		Opening.set_up(self, 1, map_gen.spawn_positions[1])
 	# Establish real current vision before camera framing and deferred economy
 	# assignment query fog-aware resource discovery for the first time.
 	if game_map.fog_of_war != null:
@@ -510,7 +510,7 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 		game_map.sacred_site.status_changed.connect(_refresh_sacred_site_status)
 		_refresh_sacred_site_status()
 	for shrine: Node2D in game_map.shrines:
-		shrine.captured.connect(ShrineBonus.on_captured.bind(shrine, self))
+		ShrineBonus.watch(shrine, self)
 
 	# Wire up HUD.
 	_setup_hud()
@@ -1110,62 +1110,6 @@ func _on_idle_villager_pressed() -> void:
 	_idle_find_last = weakref(target)
 	game_map.note_camera_interaction()
 	game_map.camera.position = target.global_position
-
-
-# =========================================================================
-#  PLAYER START SETUP
-# =========================================================================
-
-func _setup_player_start(player_id: int, spawn_tile: Vector2i) -> void:
-	# Place Town Center.
-	var tc := _spawn_building(BuildingData.BuildingType.TOWN_CENTER, player_id, spawn_tile)
-	tc.complete_instantly()
-	if player_id == 0:
-		_player_town_center = tc
-	# Note: pop cap is already handled by _on_building_constructed via complete_instantly()
-
-	# Note: TC production queue is already connected in _spawn_building().
-
-	# Every starting worker uses the same per-civilization rates as a paid recruit.
-	var offsets: Array[Vector2i] = game_map.map_generator.get_starting_villager_offsets(player_id).slice(0, UnitData.get_starting_villager_count())
-	var villagers: Array[UnitBase] = []
-	for offset in offsets:
-		var vill_tile: Vector2i = spawn_tile + offset
-		var vill_pos: Vector2 = game_map.tile_to_world(vill_tile)
-		var v := _spawn_unit(UnitData.UnitType.VILLAGER, player_id, vill_pos)
-		if v:
-			villagers.append(v)
-
-	# A free initial Scout uses ordinary population accounting and the same
-	# connected egress as paid recruits, without overlapping a starting worker.
-	var occupied_tiles: Array[Vector2i] = []
-	for villager: UnitBase in villagers:
-		occupied_tiles.append(game_map.world_to_tile(villager.global_position))
-	var scout_start: Dictionary = _resolve_production_egress(tc, occupied_tiles)
-	if bool(scout_start.get("valid", false)):
-		_spawn_unit(UnitData.UnitType.SCOUT, player_id, scout_start.world_position)
-	else:
-		push_error("Starting town has no connected Scout egress for player %d" % player_id)
-
-	# Initial workers gather food and wood; new workers open the gold assignment.
-	# Use call_deferred so resource nodes are spawned first.
-	call_deferred("_auto_assign_starting_villagers", villagers)
-
-
-func _auto_assign_starting_villagers(villagers: Array) -> void:
-	# Workstream A: the opening is the home flock, so every starting villager
-	# begins on one sheep. Maps without wildlife keep the old split below.
-	if WildlifeDirector.assign_opening_villagers(self, villagers):
-		return
-	var assignments: Array[String] = ["food", "wood", "gold", "food"]
-	for i in villagers.size():
-		var v: UnitBase = villagers[i] as UnitBase
-		if not is_instance_valid(v):
-			continue
-		var res_type: String = assignments[i] if i < assignments.size() else "food"
-		var resource_node: Node2D = game_map.get_nearest_resource_node(res_type, v.global_position, v.player_owner, v)
-		if resource_node and v.has_method("command_gather"):
-			v.command_gather(resource_node)
 
 
 # =========================================================================
@@ -1974,8 +1918,6 @@ func _on_gather_command(resource_node: Node2D) -> void:
 	if _route_armed_unit_command_to_target(resource_node):
 		return
 	_clear_armed_unit_commands()
-	if not FarmPlots.prepare_player_gather(self, resource_node):  # Round 2 E: the order reseeds a fallow Farm.
-		return
 	if NetworkSession.is_client():
 		if WildlifeDirector.send_network_gather(self, resource_node):  # Workstream A: `hunt` ext command.
 			return
@@ -2382,12 +2324,12 @@ func _register_match_extensions() -> void:
 	ResearchEffects.install(self)
 	WildlifeDirector.install(self)  # Workstream A: sheep, deer, boar.
 	Garrison.install(self)  # D1: town bell, garrison, repair, healing at home
+	BuildingFire.install(self)
 	UnitAbilities.install(self)
 	UnitBattleSense.install(self)
 	ShrineBonus.install(self)
 	WorkerSplit.install(self)
 	ResearchPips.install(self)  # HUD pass: world progress ring over researching buildings
-	FarmPlots.install(self)  # Round 2 E: finite Farms, reseed, auto-reseed
 	EmergencyLevy.install(self)
 	FoundationRescue.install(self)
 	_match_story = MATCH_STORY.install(self)

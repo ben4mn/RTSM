@@ -6,7 +6,6 @@ extends Node2D
 ## - "Back to work" for those hidden by hand, and which Town Centers stand still.
 ## - find_site and place_at: the tidy spot for a building, paid and founded.
 ## - A Farm by the home Town Center for a worker whose food ran out.
-## - Auto-reseed is on by default for the human seat (Farms are finite).
 ##
 ## Network: ext commands `back_to_work`, `dropoff` and `lure` (the authority
 ## runs the same functions). Placement reuses the built-in `place` command.
@@ -40,7 +39,6 @@ var _job_poll: float = 0.0
 var _waiting_count: int = 0
 var _idle_centers: Array[BuildingBase] = []
 var _tc_busy_at: Dictionary = {}  # instance id -> game_time last seen busy
-var _auto_reseed_applied: bool = false
 var _selection_hooked: bool = false
 var _farm_note_msec: int = -100000
 var _farm_retry_at: Dictionary[int, float] = {}
@@ -87,11 +85,6 @@ func _process(delta: float) -> void:
 			if _lure_poll <= 0.0:
 				_lure_poll = 0.25
 				_advance_lures()
-		if not _auto_reseed_applied:
-			_auto_reseed_applied = true
-			if GameManager.game_time < 5.0:
-				for player_id: int in _human_seats():
-					FarmPlots.set_auto_reseed(player_id, true)
 	if _headless():
 		return
 	_poll -= delta
@@ -220,7 +213,7 @@ func put_to_work(worker: Villager) -> bool:
 			if kind == "food":
 				job["lent"] = _order_number(worker)
 			return true
-		if each == "food" and (kind == "food" or job.has("lent")) and _maybe_found_farm(worker, job):
+		if each == "food" and (kind == "food" or job.has("lent")) and _maybe_found_farm(worker):
 			return true
 	return needs.any(func(each: String) -> bool: return finder.send(worker, each, true))
 
@@ -231,7 +224,7 @@ func _call_back_to_food(worker: Villager, job: Dictionary) -> void:
 	if worker.is_selected or worker.carried_amount * 2 > worker.carry_capacity or finder.is_town_threatened(worker.player_owner) \
 			or finder.by_need(worker.player_owner, worker)[0] != "food":
 		return
-	if finder.send(worker, "food") or _maybe_found_farm(worker, job):
+	if finder.send(worker, "food") or _maybe_found_farm(worker):
 		job.erase("lent")
 
 
@@ -246,10 +239,9 @@ func _is_luring(worker: Villager) -> bool:
 
 ## A food worker without food in reach founds a Farm by the home Town Center when
 ## wood allows.
-func _maybe_found_farm(worker: Villager, job: Dictionary) -> bool:
-	var last_target: Variant = (job["target"] as WeakRef).get_ref() if job.get("target") is WeakRef else null
-	if FarmPlots.is_fallow(last_target) or not would_found_farm(worker.player_owner):
-		return false  # Reseeding is cheaper than a new Farm, and floating food needs none.
+func _maybe_found_farm(worker: Villager) -> bool:
+	if not would_found_farm(worker.player_owner):
+		return false
 	if GameManager.game_time < _farm_retry_at.get(worker.player_owner, 0.0):
 		return false
 	var placed: bool = place_farm_for(worker) if worker.player_owner == 0 else _place_for_seat(worker)
@@ -313,7 +305,7 @@ func resumable_job(worker: Villager) -> Dictionary:
 	if resource.is_empty():
 		return {}
 	var target: Variant = (job["target"] as WeakRef).get_ref() if job.get("target") is WeakRef else null
-	if is_instance_valid(target) and not FarmPlots.is_fallow(target) and _harvestable(target, worker):
+	if is_instance_valid(target) and _harvestable(target, worker):
 		return {"kind": "gather", "target": target}
 	return {}
 

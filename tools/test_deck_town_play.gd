@@ -228,7 +228,7 @@ func _test_homes() -> void:
 	expect(card(&"town:homes").look == DeckCard.Look.GOLD, "three places left: gold")
 	tap(&"town:homes")
 	expect(_count(BuildingData.BuildingType.HOUSE) == houses + 1 and _jobs()["build"] == 1, "one tap, one House, one builder: %s" % _jobs())
-	expect(card(&"town:homes").look == DeckCard.Look.NORMAL and card(&"town:homes").note == "+15" and card(&"town:homes").progress >= 0.0, "a House is on its way")
+	expect(card(&"town:homes").look == DeckCard.Look.NORMAL and card(&"town:homes").note == "+%d" % int(BuildingData.BUILDINGS[BuildingData.BuildingType.HOUSE].pop_provided) and card(&"town:homes").progress >= 0.0, "a House is on its way")
 	deck.undo.pop()
 	await frames(2)
 	expect(_count(BuildingData.BuildingType.HOUSE) == houses and ResourceManager.get_resource(0, "wood") == 500, "Undo gives the House back")
@@ -269,7 +269,8 @@ func _test_homes() -> void:
 
 
 func _test_age_and_upgrades() -> void:
-	ResourceManager._player_resources[0] = {"food": 250, "wood": 0, "gold": 0}
+	var price: int = GameManager.get_age_up_cost(0, 2)["food"]
+	ResourceManager._player_resources[0] = {"food": price / 2, "wood": 0, "gold": 0}
 	main.deck_orders.refresh()
 	expect(is_equal_approx(card(&"town:age").ring, 0.5) and card(&"town:age").look == DeckCard.Look.NORMAL, "half the price, half the ring: %s" % card(&"town:age").ring)
 	ResourceManager._player_resources[0] = {"food": 900, "wood": 900, "gold": 900}
@@ -280,7 +281,7 @@ func _test_age_and_upgrades() -> void:
 	expect(card(&"upgrades:age").note.ends_with("upgrades"), "the next age counts it: %s" % card(&"upgrades:age").note)
 	await wait(0.25)
 	tap(&"upgrades:age")
-	expect(not GameManager.get_age_up_state(0).is_empty() and ResourceManager.get_resource(0, "food") == 400, "the second tap starts the second age")
+	expect(not GameManager.get_age_up_state(0).is_empty() and ResourceManager.get_resource(0, "food") == 900 - price, "the second tap starts the second age")
 	tap(&"upgrades:age")
 	expect(not GameManager.get_age_up_state(0).is_empty(), "one more tap does not call it off")
 	expect(deck.undo.newest_label() == "Age II", "Undo names the age")

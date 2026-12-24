@@ -150,7 +150,6 @@ func _buy_wood() -> void:
 	map.selection_mgr.select_single(soldier)
 	main._on_move_command(tc_tile() + Vector2i(14, 5))
 	await _open()
-	var rival: Dictionary = ResourceManager.get_all_resources(1).duplicate()
 	_set_bank(500, 100, gold * 3 + 10)
 	var start: Dictionary = _bank()
 	var at: Vector2 = center(WOOD)
@@ -177,6 +176,7 @@ func _buy_wood() -> void:
 	expect(_bank() == start, "wood was bought in the pause")
 	await wait(0.3)
 
+	var rival: Dictionary = ResourceManager.get_all_resources(1).duplicate()
 	for turn: int in 3:
 		tap(WOOD)
 		expect(_bank() == {"food": 500, "wood": 100 + wood * (turn + 1), "gold": gold * (2 - turn) + 10}, "after %d taps: %s" % [turn + 1, _bank()])

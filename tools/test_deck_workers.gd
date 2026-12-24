@@ -11,7 +11,6 @@ var _economy: TouchEconomy
 func run_cases() -> void:
 	case_name = "deck_workers"
 	_economy = TouchEconomy.of(main)
-	expect(FarmPlots.is_auto_reseed(0) and not FarmPlots.is_auto_reseed(1), "Farms must start over by themselves for the player only")
 	await look_at_place(tc.global_position)
 	await _numbers_and_one_load()
 	await _tap_on_the_town()

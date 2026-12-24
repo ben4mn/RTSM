@@ -299,7 +299,7 @@ func _buy_wood() -> void:
 	var wood: int = ResourceManager.get_resource(0, "wood")
 	var gold: int = ResourceManager.get_resource(0, "gold")
 	tap(&"build:buy_wood")
-	expect(ResourceManager.get_resource(0, "wood") == wood + 80 and ResourceManager.get_resource(0, "gold") == gold - 200, "Buy wood: %s" % deck.line_shown())
+	expect(ResourceManager.get_resource(0, "wood") == wood + ResourceManager.TIMBER_WOOD and ResourceManager.get_resource(0, "gold") == gold - ResourceManager.TIMBER_GOLD_COST, "Buy wood: %s" % deck.line_shown())
 
 
 func _holds_off() -> void:

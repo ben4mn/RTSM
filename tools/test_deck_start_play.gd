@@ -92,7 +92,7 @@ func run_cases() -> void:
 
 	tap(&"army:all")
 	await wait(3.6)
-	expect(line() == "Now tap the shrine. They march there and it pays you gold.", "shrine: %s" % line())
+	expect(line() == "Now tap the shrine. They march there and it pays you wood and gold.", "shrine: %s" % line())
 	expect(guide.beacon.visible, "the shrine is marked")
 	var shrine: Node2D = guide._nearest_shrine()
 	var at: Vector2 = map.get_viewport().get_canvas_transform() * shrine.global_position

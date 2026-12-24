@@ -20,7 +20,7 @@ static func entries() -> Array[Array]:
 		["food", "Villagers", "Tap Food, Wood or Gold at the top to send one villager there%s. Idle ones go first. New villagers keep the split you set. When a source runs out, they look for the next one." % (", hold to send more" if holds else "")],
 		["build", "Homes and buildings", "A House costs %s and gives %d places, up to %d in all.\nTap a building in Build and it gets a good place near your town. Drag it to the map to choose the place. Undo gives everything back." % [
 			DeckWords.amounts(BuildingData.get_building_cost(BuildingData.BuildingType.HOUSE, 0)), int(house["pop_provided"]), limit]],
-		["army", "Soldiers", "Build a Barracks first. Then tap a soldier in Train%s. Meet at says where new ones gather." % (", or hold him to get more" if holds else "")],
+		["army", "Soldiers", "Your Barracks stands. Tap a soldier in Train%s. Meet at says where new ones gather." % (", or hold him to get more" if holds else "")],
 		["attack", "Who beats whom", _table() + "\nThe star in Train marks what beats the soldiers you saw."],
 		["move", "Moving and fighting", "Tap Army, then tap the map. They march there and fight on the way. Tap an enemy to attack him.\nPress a place and pull up: they go there next." + _charge(civilization)],
 		["hurt", "Running away", "Press the ground behind your soldiers and pull down. They run there and do not fight.\nPull down on Army and they run home. Save hurt sends only the badly hurt ones, and they heal there."],
@@ -55,7 +55,7 @@ static func _places(mode: int) -> String:
 	var rule: String = "Take the Sacred Site and its clock runs for you, even when you leave. "
 	if wake > 0.0:
 		rule = "Keep soldiers in the ring of the Sacred Site after minute %d and its clock runs for you. Leave and you lose time. " % roundi(wake / 60.0)
-	return rule + "A shrine pays %d gold a second. The first to take it gets %d wood." % [roundi(preload("res://scripts/map/game_map.gd").SHRINE_GOLD_PER_SECOND), ShrineBonus.WOOD]
+	return rule + "A shrine pays %d gold a second and, when it is full, %d wood to soldiers who hold it." % [roundi(preload("res://scripts/map/game_map.gd").SHRINE_GOLD_PER_SECOND), ShrineBonus.WOOD]
 
 
 static func _clock(seconds: float) -> String:

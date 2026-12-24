@@ -4,7 +4,7 @@ extends Node
 ## Two of these play a ~5.5 minute match against the real authority
 ## (tools/probe_online_authority.gd) using only the commands a player's taps
 ## send: gather, train, build House/Farm/Barracks, the timed age, town
-## bell, hunting, reseeding a fallow Farm, an army that fights, and (with
+## bell, hunting, an army that fights, and (with
 ## AOEM_PROBE_RECONNECT=1) a dropped connection that resumes mid-match.
 ##
 ## Every tenth snapshot it prints the replica's digest:
@@ -27,7 +27,6 @@ var done: Dictionary = {}
 var notes: Array[String] = []
 var pending_places: Dictionary = {}  # building type -> {"at": game time, "attempt": n}
 var farm_builder: int = 0
-var farm_seen_total: Dictionary = {}  # farm id -> highest food seen
 var hunted: Dictionary = {}  # wildlife id -> remaining when ordered
 var reconnect_dropped_at: float = -1.0
 var reconnect_resumed_at: float = -1.0
@@ -53,7 +52,7 @@ func _ready() -> void:
 		rejections[reason] = int(rejections.get(reason, 0)) + 1
 		if int(rejections[reason]) <= 3:
 			print("PROBE_REJECTED slot=%d at=%.1f %s" % [slot, GameManager.game_time, reason]))
-	for name: String in ["map", "villagers_trained", "house", "barracks", "farm_built", "farm_gathered", "free_health", "age_research_seen", "age_2", "bell_garrison", "bell_release", "wildlife_hunted", "farm_fallow", "farm_reseeded", "army", "fight", "replica_digests", "result", "cmd_dropoff", "cmd_back_to_work", "cmd_lure"]:
+	for name: String in ["map", "villagers_trained", "house", "barracks", "farm_built", "farm_gathered", "free_health", "age_research_seen", "age_2", "bell_garrison", "bell_release", "wildlife_hunted", "army", "fight", "replica_digests", "result", "cmd_dropoff", "cmd_back_to_work", "cmd_lure"]:
 		checks[name] = false
 	if reconnect_client:
 		checks["reconnect"] = false
@@ -168,7 +167,7 @@ func replica_digest() -> Dictionary:
 		if not building.research_id.is_empty():
 			research.append([id, building.research_id, snappedf(building.research_progress, 0.01)])
 		if building.building_type == BuildingData.BuildingType.FARM and building.state == BuildingBase.State.ACTIVE:
-			farms.append([id, 1 if building.farm_fallow else 0, int(building.farm_food_remaining)])
+			farms.append(id)
 		if building.state == BuildingBase.State.ACTIVE:
 			var inside: int = int(building.get_meta("network_garrison", 0))
 			if inside > 0 or building.bell_active:
@@ -246,31 +245,13 @@ func _drive(now: float, data: Dictionary) -> void:
 		_place(BuildingData.BuildingType.FARM, [villagers[3]], home + Vector2i(-2, 3), now)
 	var farms: Array = _own_buildings(BuildingData.BuildingType.FARM, true)
 	checks["farm_built"] = checks["farm_built"] or not farms.is_empty()
-	if not farms.is_empty() and not done.has("auto_reseed_off"):
-		# Auto-reseed starts on for players (H); switch it off from the Farm's
-		# own button so the fallow field and a manual reseed can be seen.
-		done["auto_reseed_off"] = true
-		_send("building_action", {"target": _id(farms[0]), "action": FarmPlots.ACTION_AUTO})
 	for farm: BuildingBase in farms:
 		var id: int = _id(farm)
-		var last: int = int(farm_seen_total.get(id, -1))
-		if last >= 0 and farm.farm_food_remaining < last:
-			checks["farm_gathered"] = true
-		if last >= 0 and farm.farm_food_remaining > last and not farm.farm_fallow and done.has("reseed_sent"):
-			checks["farm_reseeded"] = true
-		farm_seen_total[id] = farm.farm_food_remaining
-		if farm.farm_fallow:
-			checks["farm_fallow"] = true
-			if not done.has("reseed_sent"):
-				done["reseed_sent"] = now
-				print("PROBE_FALLOW slot=%d farm=%d at=%.1f" % [slot, id, now])
-				_send("building_action", {"target": id, "action": FarmPlots.ACTION_RESEED})
-			elif now - float(done["reseed_sent"]) > 10.0 and not done.has("reseed_retry"):
-				done["reseed_retry"] = true
-				_send("gather", {"ids": [farm_builder], "target": id, "position": [farm.global_position.x, farm.global_position.y]})
 		if not done.has("farm_gather") and farm_builder > 0:
 			done["farm_gather"] = true
 			_send("gather", {"ids": [farm_builder], "target": id, "position": [farm.global_position.x, farm.global_position.y]})
+	if done.has("farm_gather") and not checks["farm_gathered"]:
+		checks["farm_gathered"] = _own_units().any(func(unit: UnitBase) -> bool: return _id(unit) == farm_builder and unit.carried_resource_type == "food" and unit.carried_amount > 0)
 	# The timed age at the Town Center. It makes the Villagers tougher.
 	if tc.research_id == TechData.age_research_id(2):
 		checks["age_research_seen"] = true

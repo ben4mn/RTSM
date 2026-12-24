@@ -17,7 +17,7 @@ const ICON_DIR: String = "res://assets/ui/icons/"
 ## Age-up is research `age_<target>` in a Town Center slot. Costs stay in
 ## SkirmishData.get_age_up_cost; these are the timed parts.
 const AGE_RESEARCH_PREFIX: String = "age_"
-const AGE_UP_TIMES: Dictionary = {2: 25.0, 3: 40.0}
+const AGE_UP_TIMES: Dictionary = {2: 20.0, 3: 30.0}
 ## target age -> {"count": completed buildings needed, "types": [BuildingType]}.
 ## Feel pass (2026-11-16): Feudal needs only food; Castle needs one Feudal
 ## building so the player has chosen a direction, not three chores.
@@ -28,31 +28,31 @@ const AGE_UP_REQUIREMENTS: Dictionary = {
 ## Everything that can be bought. What is not in here is in no list and no count.
 const RESEARCH_DEFS: Array[Dictionary] = [
 	# --- Town Center ---
-	{"id": "wheelbarrow", "name": "Wheelbarrow", "short": "Barrow", "desc": "Carry +35%, walk +10%", "cost": {"food": 175, "wood": 50}, "time": 35.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 2, "icon": ICON_DIR + "tech_cart.svg", "effects": {"carry": 0.35, "villager_speed": 0.10}},
+	{"id": "wheelbarrow", "name": "Wheelbarrow", "short": "Barrow", "desc": "Carry +35%, walk +10%", "cost": {"food": 175, "wood": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 2, "icon": ICON_DIR + "tech_cart.svg", "effects": {"carry": 0.35, "villager_speed": 0.10}},
 	# --- Resource Camp ---
-	{"id": "double_bit_axe", "name": "Double-Bit Axe", "short": "Axe", "desc": "+20% wood", "cost": {"food": 100, "wood": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_axe.svg", "effects": {"gather_wood": 0.20}},
-	{"id": "gold_panning", "name": "Gold Panning", "short": "Panning", "desc": "+20% gold", "cost": {"food": 100, "wood": 75}, "time": 25.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_pan.svg", "effects": {"gather_gold": 0.20}},
-	{"id": "horse_collar", "name": "Horse Collar", "short": "Collar", "desc": "+75 food per Farm", "cost": {"food": 75, "wood": 75}, "time": 25.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_collar.svg", "effects": {"farm_food": 75.0}},
+	{"id": "double_bit_axe", "name": "Double-Bit Axe", "short": "Axe", "desc": "+20% wood", "cost": {"food": 100, "wood": 50}, "time": 20.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_axe.svg", "effects": {"gather_wood": 0.20}},
+	{"id": "gold_panning", "name": "Gold Panning", "short": "Panning", "desc": "+20% gold", "cost": {"food": 100, "wood": 75}, "time": 20.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_pan.svg", "effects": {"gather_gold": 0.20}},
+	{"id": "horse_collar", "name": "Horse Collar", "short": "Collar", "desc": "Farms +20%", "cost": {"food": 75, "wood": 75}, "time": 20.0, "building_type": BuildingData.BuildingType.RESOURCE_CAMP, "age_required": 2, "icon": ICON_DIR + "tech_collar.svg", "effects": {"gather_food_farm": 0.20}},
 	# --- Blacksmith ---
-	{"id": "forging", "name": "Forging", "short": "Forging", "desc": "+1 Attack", "cost": {"food": 100, "gold": 50}, "time": 30.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 2, "icon": ICON_DIR + "tech_sword.svg", "effects": {"attack": 1.0}},
-	{"id": "iron_casting", "name": "Iron Casting", "short": "Iron Cast", "desc": "+1 Attack", "cost": {"food": 200, "gold": 120}, "time": 45.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 3, "requires": "forging", "icon": ICON_DIR + "tech_sword2.svg", "effects": {"attack": 1.0}},
-	{"id": "scale_mail", "name": "Scale Mail", "short": "Mail", "desc": "+1 Armor", "cost": {"food": 100, "gold": 50}, "time": 30.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 2, "icon": ICON_DIR + "tech_shield.svg", "effects": {"armor": 1.0}},
-	{"id": "chain_mail", "name": "Chain Mail", "short": "Chain", "desc": "+1 Armor", "cost": {"food": 200, "gold": 120}, "time": 45.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 3, "requires": "scale_mail", "icon": ICON_DIR + "tech_shield2.svg", "effects": {"armor": 1.0}},
-	{"id": "fletching", "name": "Fletching", "short": "Fletching", "desc": "+1 Range", "cost": {"food": 100, "gold": 50}, "time": 30.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 2, "icon": ICON_DIR + "tech_arrow.svg", "effects": {"range_ranged": 1.0}},
-	{"id": "stone_keep", "name": "Stone Keep", "short": "Keep", "desc": "Tough towers", "cost": {"wood": 150, "gold": 100}, "time": 40.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 3, "icon": ICON_DIR + "tech_keep.svg", "effects": {"tower_hp": 300.0, "tower_damage": 3.0}},
+	{"id": "forging", "name": "Forging", "short": "Forging", "desc": "+1 Attack", "cost": {"food": 100, "gold": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 2, "icon": ICON_DIR + "tech_sword.svg", "effects": {"attack": 1.0}},
+	{"id": "iron_casting", "name": "Iron Casting", "short": "Iron Cast", "desc": "+1 Attack", "cost": {"food": 200, "gold": 120}, "time": 35.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 3, "requires": "forging", "icon": ICON_DIR + "tech_sword2.svg", "effects": {"attack": 1.0}},
+	{"id": "scale_mail", "name": "Scale Mail", "short": "Mail", "desc": "+1 Armor", "cost": {"food": 100, "gold": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 2, "icon": ICON_DIR + "tech_shield.svg", "effects": {"armor": 1.0}},
+	{"id": "chain_mail", "name": "Chain Mail", "short": "Chain", "desc": "+1 Armor", "cost": {"food": 200, "gold": 120}, "time": 35.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 3, "requires": "scale_mail", "icon": ICON_DIR + "tech_shield2.svg", "effects": {"armor": 1.0}},
+	{"id": "fletching", "name": "Fletching", "short": "Fletching", "desc": "+1 Range", "cost": {"food": 100, "gold": 50}, "time": 25.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 2, "icon": ICON_DIR + "tech_arrow.svg", "effects": {"range_ranged": 1.0}},
+	{"id": "stone_keep", "name": "Stone Keep", "short": "Keep", "desc": "Tough towers", "cost": {"wood": 150, "gold": 100}, "time": 30.0, "building_type": BuildingData.BuildingType.BLACKSMITH, "age_required": 3, "icon": ICON_DIR + "tech_keep.svg", "effects": {"tower_hp": 300.0, "tower_damage": 3.0}},
 	# --- Unit lines (same UnitType, higher tier) ---
-	{"id": "man_at_arms", "name": "Man-at-Arms", "short": "Man-at-Arms", "desc": "Stronger infantry", "cost": {"food": 200, "gold": 100}, "time": 30.0, "building_type": BuildingData.BuildingType.BARRACKS, "age_required": 2, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.INFANTRY, "tier": 2}},
-	{"id": "champion", "name": "Champion", "short": "Champion", "desc": "Elite infantry", "cost": {"food": 300, "gold": 150}, "time": 45.0, "building_type": BuildingData.BuildingType.BARRACKS, "age_required": 3, "requires": "man_at_arms", "icon": ICON_DIR + "tier3.svg", "tier": {"unit_type": UnitData.UnitType.INFANTRY, "tier": 3}},
-	{"id": "crossbowman", "name": "Crossbowman", "short": "Crossbow", "desc": "Stronger archers", "cost": {"food": 200, "gold": 125}, "time": 45.0, "building_type": BuildingData.BuildingType.ARCHERY_RANGE, "age_required": 2, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.ARCHER, "tier": 2}},
-	{"id": "knight", "name": "Knight", "short": "Knight", "desc": "Stronger Riders", "cost": {"food": 400, "gold": 200}, "time": 50.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 3, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.CAVALRY, "tier": 2}},
+	{"id": "man_at_arms", "name": "Man-at-Arms", "short": "Man-at-Arms", "desc": "Stronger infantry", "cost": {"food": 200, "gold": 100}, "time": 25.0, "building_type": BuildingData.BuildingType.BARRACKS, "age_required": 2, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.INFANTRY, "tier": 2}},
+	{"id": "champion", "name": "Champion", "short": "Champion", "desc": "Elite infantry", "cost": {"food": 300, "gold": 150}, "time": 35.0, "building_type": BuildingData.BuildingType.BARRACKS, "age_required": 3, "requires": "man_at_arms", "icon": ICON_DIR + "tier3.svg", "tier": {"unit_type": UnitData.UnitType.INFANTRY, "tier": 3}},
+	{"id": "crossbowman", "name": "Crossbowman", "short": "Crossbow", "desc": "Stronger archers", "cost": {"food": 200, "gold": 125}, "time": 35.0, "building_type": BuildingData.BuildingType.ARCHERY_RANGE, "age_required": 2, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.ARCHER, "tier": 2}},
+	{"id": "knight", "name": "Knight", "short": "Knight", "desc": "Stronger Riders", "cost": {"food": 400, "gold": 200}, "time": 40.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 3, "icon": ICON_DIR + "tier2.svg", "tier": {"unit_type": UnitData.UnitType.CAVALRY, "tier": 2}},
 	# --- Unique technologies (Round 2 workstream C) ---
 	# "civilization" limits a row to one kingdom: it is hidden from, and cannot
 	# be researched by, anyone else (TechData.is_available_to). Effects use the
 	# registry: `civ_*` keys are read by UnitAbilities, `<stat>_mult_<unit type>`
 	# fractions by UnitData.get_unit_stats.
-	{"id": "chivalry", "name": "Chivalry", "short": "Chivalry", "desc": "Charge twice as often", "cost": {"food": 200, "gold": 150}, "time": 40.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 3, "civilization": CivilizationData.Civilization.CROWNLANDS, "icon": ICON_DIR + "tech_chivalry.svg", "effects": {"civ_charge_recharge": -11.0, "hp_mult_3": 0.12}},
-	{"id": "yeomen", "name": "Yeomen", "short": "Yeomen", "desc": "+1 Range", "cost": {"wood": 150, "gold": 150}, "time": 40.0, "building_type": BuildingData.BuildingType.ARCHERY_RANGE, "age_required": 3, "civilization": CivilizationData.Civilization.VERDANT_LEAGUE, "icon": ICON_DIR + "tech_yeomen.svg", "effects": {"range_ranged": 1.0}},
-	{"id": "yam", "name": "Yam", "short": "Yam", "desc": "Riders +10% speed, Pillage x2", "cost": {"food": 150, "gold": 100}, "time": 30.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 2, "civilization": CivilizationData.Civilization.SUNSTRIDE_CLANS, "icon": ICON_DIR + "tech_yam.svg", "effects": {"speed_mult_3": 0.10, "speed_mult_4": 0.10, "civ_pillage": 1.0}},
+	{"id": "chivalry", "name": "Chivalry", "short": "Chivalry", "desc": "Charge twice as often", "cost": {"food": 200, "gold": 150}, "time": 30.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 3, "civilization": CivilizationData.Civilization.CROWNLANDS, "icon": ICON_DIR + "tech_chivalry.svg", "effects": {"civ_charge_recharge": -11.0, "hp_mult_3": 0.12}},
+	{"id": "yeomen", "name": "Yeomen", "short": "Yeomen", "desc": "+1 Range", "cost": {"wood": 150, "gold": 150}, "time": 30.0, "building_type": BuildingData.BuildingType.ARCHERY_RANGE, "age_required": 3, "civilization": CivilizationData.Civilization.VERDANT_LEAGUE, "icon": ICON_DIR + "tech_yeomen.svg", "effects": {"range_ranged": 1.0}},
+	{"id": "yam", "name": "Yam", "short": "Yam", "desc": "Riders +10% speed, Pillage x2", "cost": {"food": 150, "gold": 100}, "time": 25.0, "building_type": BuildingData.BuildingType.STABLE, "age_required": 2, "civilization": CivilizationData.Civilization.SUNSTRIDE_CLANS, "icon": ICON_DIR + "tech_yam.svg", "effects": {"speed_mult_3": 0.10, "speed_mult_4": 0.10, "civ_pillage": 1.0}},
 ]
 
 ## No longer for sale. Saves may hold them finished or in work.
@@ -80,7 +80,7 @@ const EFFECT_LINES: Array[Array] = [
 	["Villagers carry %d%% more and walk %d%% faster.", "carry", "villager_speed"],
 	["Villagers chop wood %d%% faster.", "gather_wood"],
 	["Villagers mine gold %d%% faster.", "gather_gold"],
-	["Farms hold %d more food.", "farm_food"],
+	["Villagers farm %d%% faster.", "gather_food_farm"],
 	["Soldiers deal %d more damage with every hit.", "attack"],
 	["Units take %d less damage from every hit.", "armor"],
 	["Archers, Watch Towers and Town Centers shoot %d tile farther.", "range_ranged"],

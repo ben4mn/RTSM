@@ -137,8 +137,8 @@ func _sort_action(action: Dictionary, data: Dictionary) -> void:
 				shown["block"] = "other"
 		data["upgrades"].append(shown)
 		return
-	if id == WildlifeDirector.ACTION_WALK_HOME or id == FarmPlots.ACTION_AUTO:
-		return  # Settings, not orders.
+	if id == WildlifeDirector.ACTION_WALK_HOME:
+		return  # A setting, not an order.
 	if id == Garrison.ACTION_BELL:
 		shown["active"] = _picked.bell_active
 	elif id == Garrison.ACTION_RELEASE:
