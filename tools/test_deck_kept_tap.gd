@@ -349,6 +349,7 @@ func _age_holds_up_nobody() -> void:
 	await _open(&"upgrades")
 	tap(&"upgrades:age:raiders")
 	await _open(&"train")
+	_bank(0, 0, 0)
 	tap(&"train:villager")
 	expect(card(&"train:villager").kept, "the Villager does not wait: %s" % line())
 	var before: int = _queue(tc)
@@ -360,6 +361,8 @@ func _age_holds_up_nobody() -> void:
 	# An older tap still comes first, but whoever taps again with the money there buys.
 	_bank(0, 0, 0)
 	await wait(0.3)
+	# What the villagers brought meanwhile would buy it at once.
+	_bank(0, 0, 0)
 	tap(&"train:infantry")
 	tap(&"train:villager")
 	_bank(55, 0, 0)
