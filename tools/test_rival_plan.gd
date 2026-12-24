@@ -92,7 +92,7 @@ func _check_mason() -> void:
 	ai._feudal_reached_at = 160.0
 	ai._game_time = 165.0
 	expect(ai._get_target_building_counts(2)[BuildingData.BuildingType.WATCH_TOWER] == 0, "men come before towers")
-	ai._game_time = 200.0
+	ai._game_time = ai._feudal_reached_at + maxf(40.0, ai._second_town_delay() + 1.0)
 	var targets: Dictionary = ai._get_target_building_counts(2)
 	expect(targets[BuildingData.BuildingType.TOWN_CENTER] == 2 and targets[BuildingData.BuildingType.WATCH_TOWER] == 1, "a second Town Center and a tower")
 	var order: Array = ai._plan.arrange([BuildingData.BuildingType.HOUSE, BuildingData.BuildingType.FARM, BuildingData.BuildingType.WATCH_TOWER])
