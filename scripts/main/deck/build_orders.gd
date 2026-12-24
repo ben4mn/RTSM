@@ -555,6 +555,8 @@ func _send_ahead(type: int, tile: Vector2i) -> void:
 	if _refusal(type) == _nobody():
 		deck.say(_nobody())
 		return
+	if not orders.has_room(BuildBar.id_of(type)):
+		return
 	var builders: Array[Villager] = _choose_builders(type, tile)
 	if builders.is_empty():
 		deck.say("No villager can get there")

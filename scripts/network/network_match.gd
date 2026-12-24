@@ -483,6 +483,10 @@ func show_feedback(message: String) -> void:
 func finish_match(server_winner: int, reason: String) -> void:
 	get_tree().paused = false
 	if server_winner >= 0:
+		# The last snapshot knows of the defeat already. The phone of the loser
+		# hears of it here: its music, voices and diary go by the signal.
+		if not main._game_over_shown:
+			GameManager.players[1 - _local_owner(server_winner)]["is_defeated"] = false
 		main._conclude_match(_local_owner(server_winner), reason)
 	else:
 		# A transport failure/draw must not falsely award either player victory.

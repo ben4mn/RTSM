@@ -290,13 +290,18 @@
     // below: without it the page looks as it always did.
     function openCinema(gesture) {
         const state = window.PocketUpdates.getStatus();
-        covered = cinema.open({gesture, saved: state.offlineReady || state.state === 'unsupported', onGone() {
+        // An installed window opens it before the worker has answered.
+        const served = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+        covered = cinema.open({gesture, saved: served || state.offlineReady || state.state === 'unsupported', onGone() {
             covered = false; welcome.inert = held;
         }}) === true;
         if (covered) welcome.inert = true;
         document.documentElement.classList.remove('pocket-gold');
     }
-    window.addEventListener('pocket-update-progress', (event) => cinema.download(event.detail.loaded, event.detail.total));
+    window.addEventListener('pocket-update-progress', (event) => {
+        // A saved game opens while its update comes down in the background.
+        if (!window.PocketUpdates.getStatus().offlineReady) cinema.download(event.detail.loaded, event.detail.total);
+    });
 
     async function start(event) {
         if (preparing || bootResolved || held) return;

@@ -26,6 +26,7 @@ func run_cases() -> void:
 	await _check_appointment()
 	await _check_last_call()
 	await _check_held_site()
+	await _check_dead_man_waits_for_nobody()
 	_check_save()
 
 
@@ -180,6 +181,14 @@ func _check_last_call() -> void:
 	await wait(0.3)
 	expect(horns.size() == 1 and notices().any(func(line: String) -> bool: return "on the Sacred Site" in line), "%d horns, or they do not say where to: %s" % [horns.size(), notices()])
 	expect(site.victory_timer < site.victory_hold_time - 15.0, "he waits until it is too late")
+	site.owning_player = 1
+	site.state = 1
+	site.victory_timer = 0.0
+	ai._check_attack_or_defend()
+	expect(war.all_in, "he breaks off before the Site is his")
+	site.state = 2
+	ai._check_attack_or_defend()
+	expect(not war.all_in, "the Site is his and he still thinks of nothing else")
 	site.owning_player = -1
 
 
@@ -200,10 +209,26 @@ func _check_held_site() -> void:
 	site.victory_timer = 0.0
 
 
+## One of those who wait for their turn falls: the others are not held up by him.
+func _check_dead_man_waits_for_nobody() -> void:
+	await reset(420.0)
+	var men: Array[UnitBase] = rival_units([INF_, INF_, INF_, CAV])
+	ai._begin_attack_wave(men, home.global_position + Vector2(600, 0), null)
+	ai._muster.phase = ai._muster.Phase.MARCH
+	ai._muster.leave_at = {men[3].get_instance_id(): ai._game_time + 60.0}
+	kill(men[3])
+	await step(0.3)
+	ai._cleanup_references()
+	ai._muster._tick_march()
+	expect(ai._muster.leave_at.is_empty() and ai._muster.phase == ai._muster.Phase.NONE, "they wait for a dead man")
+
+
 func _check_save() -> void:
+	war.known = {tc.get_instance_id(): [12.0, Vector2(3, 4), 60.0]}
 	war.lures = [1.0, 2.0]
 	war.stay_until = 77.0
 	var saved: Dictionary = bytes_to_var(var_to_bytes(war.capture().merged({"followers": []}, true)))
 	var again: RefCounted = war.get_script().new(ai)
 	again.restore(saved)
 	expect(again.task == war.task and again.goal == war.goal and again.all_in == war.all_in and again.lures == war.lures and again.stay_until == 77.0, "a save forgets what the army wants")
+	expect(again.known_strength() == 12.0, "a save forgets the player's army")

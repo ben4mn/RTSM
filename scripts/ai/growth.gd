@@ -260,3 +260,15 @@ func is_rich() -> bool:
 ## Gold nobody needs hires a soldier.
 func has_gold_to_spare(price: int) -> bool:
 	return idle("gold") - price >= IDLE_STOCK / 2 and leaves_reserve({"gold": price})
+
+
+func capture() -> Dictionary:
+	return {"danger_until": _danger_until, "threat_until": _threat_until, "war_until": _war_until, "largest_army": _largest_army, "army_lost": _army_lost}
+
+
+func restore(saved: Dictionary) -> void:
+	_danger_until = float(saved.get("danger_until", -INF))
+	_threat_until = float(saved.get("threat_until", -INF))
+	_war_until = float(saved.get("war_until", -INF))
+	_largest_army = int(saved.get("largest_army", 0))
+	_army_lost = bool(saved.get("army_lost", false))

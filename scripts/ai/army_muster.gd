@@ -230,7 +230,12 @@ func _depart(units: Array) -> void:
 
 
 func _tick_march() -> void:
-	for unit: UnitBase in ai._get_attack_wave_survivors():
+	# Whoever fell or went home to heal while he waited is not waited for.
+	var men: Array = ai._get_attack_wave_survivors()
+	for id: int in leave_at.keys():
+		if not men.any(func(unit: UnitBase) -> bool: return unit.get_instance_id() == id):
+			leave_at.erase(id)
+	for unit: UnitBase in men:
 		var id: int = unit.get_instance_id()
 		# Half a decision early is closer to the plan than half a decision late.
 		if leave_at.has(id) and ai._game_time + ai._decision_interval * 0.5 >= float(leave_at[id]):

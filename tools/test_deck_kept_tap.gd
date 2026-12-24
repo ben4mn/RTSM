@@ -16,6 +16,7 @@ func run_cases() -> void:
 		worker.command_stop()
 	await _warrior_waits()
 	await _each_tap_counts()
+	await _one_more_while_one_comes()
 	await _undo_keeps_its_place()
 	await _several_wait_in_order()
 	await _barracks_waits()
@@ -27,6 +28,7 @@ func run_cases() -> void:
 	_each_upgrade_has_its_line()
 	await _upgrades_stand_still()
 	await _undo_of_a_waiting_upgrade()
+	await _tools_wait_without_their_bar()
 	await _age_waits()
 	await _age_holds_up_nobody()
 	await _spending_delays_the_age()
@@ -105,6 +107,26 @@ func _each_tap_counts() -> void:
 		tap(&"undo:last")
 		await wait(0.25)
 		expect(card(&"train:villager").waits == left, "Undo leaves %d of %d" % [card(&"train:villager").waits, left])
+	deck.close_bar()
+
+
+## The money for the first one comes while a finger is down for the next.
+func _one_more_while_one_comes() -> void:
+	const VILLAGER := &"train:villager"
+	var queued: int = _queue(tc)
+	_bank(0, 0, 0)
+	await _open(&"train")
+	tap(VILLAGER)
+	await wait(0.5)
+	var spot: Vector2 = card(VILLAGER).get_global_rect().get_center()
+	touch(0, spot, true)
+	_bank(60, 0, 0)
+	await wait(0.25)
+	touch(0, spot, false)
+	await wait(0.25)
+	expect(_queue(tc) == queued + 1 and card(VILLAGER).waits == 1, "%d came and %d wait" % [_queue(tc) - queued, card(VILLAGER).waits])
+	deck.undo.clear()
+	await wait(0.25)
 	deck.close_bar()
 
 
@@ -418,6 +440,27 @@ func _undo_of_a_waiting_upgrade() -> void:
 	tap(ARMOR)
 	expect(not card(ARMOR).kept and deck.undo.size() == 0, "taken back on the card, Undo still offers '%s'" % undo_label())
 	deck.close_bar()
+
+
+## An order on the map puts the bar away: the price comes later all the same.
+func _tools_wait_without_their_bar() -> void:
+	const TOOLS := &"upgrades:tools"
+	GameManager.players[0]["age"] = 2
+	GameManager.researched_upgrades[0] = []
+	if _own(B.RESOURCE_CAMP).is_empty():
+		_stand(B.RESOURCE_CAMP)
+	_bank(0, 0, 0)
+	await _open(&"upgrades")
+	await wait(0.8)
+	tap(TOOLS)
+	expect(card(TOOLS).kept, "Tools do not wait: %s" % line())
+	deck.close_bar()
+	_bank(1000, 1000, 1000)
+	await wait(0.5)
+	expect(GameManager.find_researching_building(0, "tools") != null, "their price came and nobody works on them")
+	for camp: BuildingBase in _own(B.RESOURCE_CAMP):
+		camp.clear_research()
+	deck.undo.clear()
 
 
 func _age_waits() -> void:

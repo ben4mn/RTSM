@@ -321,7 +321,7 @@ func _sentence(stage: int) -> Array:
 			return [("Keep holding. " if &"pad:train" in deck.held_ids() else "") + "Tap Meet. New soldiers go to your army." if deck.bar_name == &"train" \
 				else ("Hold Train and tap Meet." if GameManager.hold_shortcuts_enabled else "Tap Train, then Meet.") + " New soldiers go to your army.", TrainOrders.MEET]
 		Stage.STOCK:
-			return ["Tap %s: one more villager works there." % _stock, StringName("town:%s" % _stock.to_lower())]
+			return ["Tap %s: one more villager works there." % _stock.capitalize(), StringName("town:%s" % _stock.to_lower())]
 		Stage.HOW_TO_WIN:
 			return _say_goal()
 		Stage.LAST_WORD:

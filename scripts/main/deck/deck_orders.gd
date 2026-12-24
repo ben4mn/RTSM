@@ -11,6 +11,9 @@ const KEPT_MOST := 3
 ## "That delays Age III." at most this often, and only for a delay that counts.
 const DELAY_MSEC := 15000
 const DELAY_SECONDS := 3.0
+## Online the stocks follow with the server's answer: until then nothing else
+## that waits is bought with the same money.
+const ANSWER_SECONDS := 1.0
 
 var handlers: Dictionary[StringName, DeckHandler] = {}
 
@@ -29,6 +32,7 @@ var _kept: Array[KeptTap] = []
 var _oldest: KeptTap
 var _stocks: Dictionary = {}
 var _delay_told: int = -DELAY_MSEC
+var _answer_in: float = 0.0
 
 
 func setup(main: Node2D, deck: ControlDeck) -> void:
@@ -142,8 +146,7 @@ func is_in_view(place: Vector2) -> bool:
 func keep_tap(card: StringName, title: String, cost: Dictionary, seconds: float = KeptTap.SECONDS, with: Dictionary = {}, ready: Callable = Callable()) -> void:
 	var missing: Dictionary = ResourceManager.get_missing_resources(0, cost)
 	(handlers[&"town"] as TownOrders).show_missing(missing)
-	if _waiting().size() >= KEPT_MOST and (_adds_up(card) or not is_kept(card)):
-		_deck.say("%d wait already. Undo takes one back." % KEPT_MOST)
+	if not has_room(card):
 		return
 	if not _adds_up(card):
 		_forget(card)
@@ -154,6 +157,14 @@ func keep_tap(card: StringName, title: String, cost: Dictionary, seconds: float 
 	if missing.is_empty():
 		return
 	_deck.say("%s: %s" % [title, DeckWords.more(_kept[-1].lacks(before))])
+
+
+## Whether one more tap on `card` can wait. Says so when it cannot.
+func has_room(card: StringName) -> bool:
+	if _waiting().size() < KEPT_MOST or is_kept(card) and not _adds_up(card):
+		return true
+	_deck.say("%d wait already. Undo takes one back." % KEPT_MOST)
+	return false
 
 
 ## Every tap on a unit is one unit, as when the money is there.
@@ -272,18 +283,24 @@ func _process(delta: float) -> void:
 func _tap_kept(seconds: float) -> void:
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return
+	_answer_in -= seconds
 	var promised: Dictionary = {}
 	for each: KeptTap in _waiting().duplicate():
+		if _answer_in > 0.0:
+			return
 		var place: int = each.undo_place()
 		var due: StringName = each.advance(seconds, promised)
 		if due == &"":
 			continue
 		var before: Dictionary = _deck.undo.newest()
-		# A finger that is down on it tapped for the same thing.
-		_deck.release(due)
+		# A finger that is down on it tapped for the same thing, or for one more unit.
+		if not _adds_up(due):
+			_deck.release(due)
 		carry_out(due, {"kind": &"tap", "position": Vector2.INF, "count": 1, "kept": true}.merged(each.args), handlers[StringName(String(due).get_slice(":", 0))])
 		if not is_same(_deck.undo.newest(), before):
 			_deck.undo.sink_newest(place)
+		if NetworkSession.is_client():
+			_answer_in = ANSWER_SECONDS
 
 
 ## One order from the deck: nothing happens in a pause, and the numbers follow at once.

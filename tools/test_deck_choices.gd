@@ -403,6 +403,12 @@ func _town_waits() -> void:
 		return
 	give(1000)
 	var wood: int = ResourceManager.get_resource(0, "wood")
+	for turn: int in 3:
+		main.deck_orders.keep_tap(&"train:villager", "Villager", {"food": 90000})
+	build._send_ahead(B.TOWN_CENTER, far)
+	expect("Undo" in line() and own_villagers().all(func(worker: Villager) -> bool: return worker.move_target.distance_to(build.sites.center_of(B.TOWN_CENTER, far)) > 200.0), "with three waiting somebody goes there: %s" % line())
+	deck.undo.clear()
+	await wait(0.3)
 	build._send_ahead(B.TOWN_CENTER, far)
 	expect(line() == "Town Center: the builder goes there first" and ResourceManager.get_resource(0, "wood") == wood and towns.call() == before, "it says %s" % line())
 	await step_until(func() -> bool: return not main.deck_orders.is_kept(&"build:town_center"), 60.0)

@@ -55,7 +55,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 			deck.say(TechData.get_effect_line(TechData.PLAN_PREFIX + plan, 0), READ_SECONDS)
 		else:
 			_age_up(plan)
-	elif LINES.has(id):
+	elif LINES.has(id) and not args.get("kept", false):
 		# What the card showed when the finger came down.
 		var shown: Array = deck.snapshot["upgrades"].get("lines", []).filter(func(line: Dictionary) -> bool: return line["id"] == id)
 		if not shown.is_empty():

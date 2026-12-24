@@ -153,6 +153,10 @@ func tick() -> void:
 		set_off_at = ai._game_time
 	if not _is_last_call():
 		called = false
+		# The fight for the Site is decided: he uses his head again.
+		var site: Node2D = ai._get_sacred_site()
+		if all_in and site != null and site.state == site.SiteState.CAPTURED:
+			all_in = false
 	elif not all_in:
 		_call_all()
 	if task != Task.HOME:
@@ -682,7 +686,7 @@ func describe() -> String:
 
 func capture() -> Dictionary:
 	return {"task": task, "goal": goal, "all_in": all_in, "called": called, "set_off_at": set_off_at, "origin": origin, "fought_at": fought_at, "lures": lures.duplicate(), "stay_until": stay_until,
-		"lost_place": lost_place, "lost_at": lost_at, "fights_lost": fights_lost, "followers": followers.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))}
+		"known": known.duplicate(true), "lost_place": lost_place, "lost_at": lost_at, "fights_lost": fights_lost, "followers": followers.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))}
 
 
 ## A save from before has an army out, and no word of what it wants.
@@ -696,6 +700,7 @@ func restore(saved: Dictionary) -> void:
 	fought_at = float(saved.get("fought_at", -INF))
 	lures = saved.get("lures", [])
 	stay_until = float(saved.get("stay_until", -INF))
+	known = saved.get("known", {})
 	lost_place = saved.get("lost_place", Vector2.INF)
 	lost_at = float(saved.get("lost_at", -INF))
 	followers = (saved.get("followers", []) as Array).filter(func(unit: Variant) -> bool: return is_instance_valid(unit))

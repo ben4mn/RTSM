@@ -85,6 +85,8 @@ var _zoom_transition_world: Vector2 = Vector2.ZERO
 ## (INF while it rests). Anything else that moves the view ends the spring.
 var _pan_found: Vector2 = Vector2.INF
 var _pan_back: Vector2 = Vector2.INF
+## The zoom when the second finger came down.
+var _pinch_from: float = 0.0
 ## The men the view goes along with, where it last was with them, and for how
 ## long none of them has walked or fought.
 const FOLLOW_SPEED: float = 3.0
@@ -542,7 +544,9 @@ func _release_camera_touch(index: int) -> void:
 		return
 	if _touch_points.size() == 2:
 		_playtest_camera_record("camera_pinch_end", {"released_finger_id": index, "zoom": camera.zoom.x})
-		_like_zoom()
+		# Two thumbs that tap at the same time have chosen nothing.
+		if absf(camera.zoom.x - _pinch_from) > 0.01:
+			_like_zoom()
 	_touch_points.erase(index)
 	_touch_start_points.erase(index)
 	_touch_pan_active.erase(index)
@@ -594,6 +598,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_pan_found = camera.position
 				_pan_back = Vector2.INF
 			if _touch_points.size() == 2:
+				_pinch_from = camera.zoom.x
 				_playtest_camera_record("camera_pinch_begin", {"finger_ids": _touch_points.keys(), "zoom": camera.zoom.x})
 				for index: int in _playtest_camera_contacts:
 					(_playtest_camera_contacts[index] as Dictionary)["mode"] = "pinch"

@@ -10,6 +10,7 @@ func run_cases() -> void:
 	case_name = "deck_liked_zoom"
 	await _again(DUO)
 	expect(map.camera.zoom.x <= 0.701, "an opened Duo starts at %s" % map.camera.zoom.x)
+	_pinch(60.0, 60.0)
 	expect(GameManager.liked_zooms.is_empty(), "a zoom nobody chose is kept: %s" % GameManager.liked_zooms)
 	_pinch(60.0, 90.0)
 	var duo: float = map.camera.zoom.x
