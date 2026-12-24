@@ -9,8 +9,8 @@ const SHRINE_PX := 34.0
 const SHRINE_MEN := 3
 ## Fewer than three do not go where enemies stand this near to the shrine.
 const SHRINE_ENEMY_TILES := 7.0
-## A finger this near to the edge of the map still means the map.
-const EDGE_TILES := 3
+## The mark in the dark goes when the Scout is this near to it.
+const THERE_TILES := 2.0
 ## A building this large takes two for its repair.
 const BIG_TILES := 9
 ## No repair while an enemy soldier is this near, or a hit fell there lately.
@@ -30,6 +30,11 @@ const WORK_WORDS: Dictionary[String, Array] = {"wood": ["cuts wood", "cut wood"]
 
 static var _enemies_told: int = 0
 
+## Where the Scout rides, and the order that sent him there.
+var mark := GoalMark.new()
+var _scout: WeakRef
+var _scout_orders: int = 0
+var _sent_at: int = 0
 var _hint_told: bool = false
 ## Since when nobody guides the player, in match seconds.
 var _free_since: float = 0.0
@@ -41,9 +46,11 @@ var _was_raided: bool = false
 
 func ready() -> void:
 	main.game_map.selection_mgr.bare_tap = tap
+	main.game_map.add_child(mark)
 
 
 func tick() -> void:
+	_follow_scout()
 	_tell_dark()
 	_offer_repairs()
 
@@ -85,7 +92,7 @@ func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool
 	match under:
 		TapRules.Under.OWN_BUILDING:
 			_send_builder(node)
-			return false  # Its bar opens as always.
+			return _send_farmer(node)  # Else its bar opens as always.
 		TapRules.Under.SITE:
 			return _take_site(node)
 		TapRules.Under.GROUND:
@@ -106,12 +113,16 @@ func _tell_enemy(enemy: Node2D) -> bool:
 
 # --- The Scout ---
 
+## The dark goes on behind the edge of the map and looks the same there: a tap
+## on it means the nearest place inside.
 func _ride_into_dark(world: Vector2) -> bool:
 	var map: Node2D = main.game_map
 	var tile: Vector2i = map.world_to_tile(world)
 	var inside: Vector2i = map.clamp_tile_to_map(tile)
-	if Vector2(tile - inside).length() > EDGE_TILES or map.fog_of_war.is_explored(inside):
-		return false
+	if map.fog_of_war.is_explored(inside):
+		if tile != inside:
+			deck.say("The map ends there.")
+		return tile != inside
 	var scout: UnitBase = _nearest_scout(world)
 	if scout == null:
 		_say_no_scout()
@@ -134,7 +145,22 @@ func _nearest_scout(world: Vector2) -> UnitBase:
 
 func _send_scout(scout: UnitBase, tile: Vector2i, news: String) -> void:
 	_march([scout], tile, false, "Scout", &"jobs:scout")
+	_scout = weakref(scout)
+	_scout_orders = scout.orders_given
+	_sent_at = Time.get_ticks_msec()
+	mark.global_position = main.game_map.tile_to_world(tile)
+	mark.show()
 	deck.say(news)
+
+
+## The mark stays until he is there, stands, or has another order.
+func _follow_scout() -> void:
+	if not mark.visible:
+		return
+	var scout := _scout.get_ref() as UnitBase
+	mark.visible = scout != null and scout.current_state != UnitBase.State.DEAD and scout.orders_given == _scout_orders \
+		and FieldOrders.tiles_between(scout.global_position, mark.global_position) > THERE_TILES \
+		and (scout.current_state == UnitBase.State.MOVING or NetworkSession.is_client() and Time.get_ticks_msec() - _sent_at < PENDING_MSEC)
 
 
 ## The bar of a Town Center shows the card that trains one.
@@ -189,27 +215,32 @@ func _work_at(source: ResourceNode) -> bool:
 	if WorkerMoves._near_danger(map.world_to_tile(source.global_position), _moves()._dangers()):
 		deck.say("Enemies are too near. Nobody goes there.")
 		return true
+	_send_gatherers(source, workers, "hunt" if animal != null else "gather", {"wid": animal.wildlife_id} if animal != null else NetworkSession.target_payload(source),
+		seen, WORK_WORDS[animal.kind if animal != null else source.resource_type])
+	return true
+
+
+## `op` and `payload` are the order as a server takes it, `seen` what is
+## remembered of a place in the fog.
+func _send_gatherers(source: Node2D, workers: Array[Villager], op: String, payload: Dictionary, seen: Dictionary, words: Array) -> void:
 	var sent: Array[Villager] = workers
 	if NetworkSession.is_client():
-		var payload: Dictionary = {"wid": animal.wildlife_id} if animal != null else NetworkSession.target_payload(source)
-		if not main._dispatch_network_units("hunt" if animal != null else "gather", payload, workers):
+		if not main._dispatch_network_units(op, payload, workers):
 			deck.say(DeckWords.NOT_SENT)
-			return true
+			return
 	else:
 		var before: Array[Dictionary] = _moves().note_orders(workers)
 		sent = workers.filter(func(worker: Villager) -> bool:
-			return worker.command_gather(source) if seen.is_empty() else worker.command_gather_last_observed(source.resource_type, seen["position"], seen["id"], false))
+			return worker.command_gather(source) if seen.is_empty() else worker.command_gather_last_observed(source.get_resource_type(), seen["position"], seen["id"], false))
 		if sent.is_empty():
 			deck.say("No villager can get there")
-			return true
+			return
 		before = before.filter(func(entry: Dictionary) -> bool: return entry["worker"].get_ref() in sent)
 		main._supersede_worker_orders(0, sent)
 		_moves().seal_orders(before)
-		deck.undo.push("%d to %s" % [sent.size(), source.resource_type.capitalize()], UndoStack.SECONDS, _moves().send_back.bind(before))
+		deck.undo.push("%d to %s" % [sent.size(), source.get_resource_type().capitalize()], UndoStack.SECONDS, _moves().send_back.bind(before))
 	VFX.gather_indicator(main.get_tree(), source.global_position)
-	var words: Array = WORK_WORDS[animal.kind if animal != null else source.resource_type]
 	deck.say("1 idle villager %s." % words[0] if sent.size() == 1 else "%d idle villagers %s." % [sent.size(), words[1]])
-	return true
 
 
 func _is_stray(animal: Variant) -> bool:
@@ -240,16 +271,27 @@ func _idle_near(place: Vector2) -> Array[Villager]:
 
 
 ## How many work there already. A guest is not told, he sees them stand there.
-func _count_at(source: ResourceNode) -> int:
+func _count_at(source: Node2D) -> int:
 	return _moves().villagers().filter(func(worker: Villager) -> bool:
 		if NetworkSession.is_client():
-			return worker.get_economy_task() == source.resource_type and FieldOrders.tiles_between(worker.global_position, source.global_position) <= 1.5
+			return worker.get_economy_task() == source.get_resource_type() and FieldOrders.tiles_between(worker.global_position, source.global_position) <= 1.5
 		return worker.has_active_gather_order() and worker.gather_target == source).size()
 
 
 func _send_builder(building: BuildingBase) -> void:
 	if building.player_owner == 0 and building.state == BuildingBase.State.CONSTRUCTING and FoundationRescue.needs_builder(building) and not _build()._is_waiting(building):
 		_build().send_builder(building)
+
+
+## A Farm nobody works on gets the nearest idle villager.
+func _send_farmer(farm: BuildingBase) -> bool:
+	if farm.player_owner != 0 or not farm.provides_food or farm.state != BuildingBase.State.ACTIVE or not farm.is_available_to_worker() or _count_at(farm) > 0:
+		return false
+	var idle: Array[Villager] = _idle_near(farm.global_position).slice(0, 1)
+	if idle.is_empty() or WorkerMoves._near_danger(main.game_map.world_to_tile(farm.global_position), _moves()._dangers()):
+		return false
+	_send_gatherers(farm, idle, "gather", NetworkSession.target_payload(farm), {}, ["works the Farm", "work the Farm"])
+	return true
 
 
 # --- Repairs ---
@@ -498,3 +540,21 @@ func _build() -> BuildOrders:
 
 func _moves() -> WorkerMoves:
 	return _build()._moves()
+
+
+## A small ring over the dark, of one size at every zoom.
+class GoalMark extends Node2D:
+	const PX := 13.0
+
+	func _init() -> void:
+		z_index = 79
+		hide()
+
+	func _process(_delta: float) -> void:
+		if visible:
+			queue_redraw()
+
+	func _draw() -> void:
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5) / maxf(0.1, get_canvas_transform().get_scale().x))
+		draw_circle(Vector2.ZERO, PX * 0.35, OrderMarks.MARCH)
+		draw_arc(Vector2.ZERO, PX, 0.0, TAU, 32, OrderMarks.MARCH, 3.0, true)

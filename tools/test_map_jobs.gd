@@ -23,6 +23,7 @@ func run_cases() -> void:
 	await _test_sheep()
 	await _test_trees()
 	await _test_site_without_builder()
+	await _test_farm()
 	await _test_repair()
 	await _test_after_a_raid()
 	await _test_shrine()
@@ -66,6 +67,7 @@ func _test_dark() -> void:
 	tap_at(point)
 	expect(line() == "The Scout is on his way." and _is_nobody_picked(), "a tap in the dark: '%s', %d picked" % [line(), map.selection_mgr.selected.size()])
 	expect(scout.current_state == UnitBase.State.MOVING and Vector2(map.world_to_tile(scout.move_target)).distance_to(goal) < 3.0, "he does not ride there")
+	expect(main.deck_orders.handlers[&"jobs"].mark.visible, "no mark in the dark")
 	expect(GameManager.scout_hint_done, "the hint would come again in the next match")
 	var first: Vector2 = scout.move_target
 	await step(0.5)
@@ -76,7 +78,12 @@ func _test_dark() -> void:
 	tap(&"undo:last")
 	await frames(2)
 	expect(scout.move_target.distance_to(first) < 40.0, "Undo does not give him his first goal back")
+	# Behind the edge of the map it is as dark.
+	map.selection_mgr.bare_tap.call({"under": TapRules.Under.GROUND, "node": null}, map.tile_to_world(Vector2i(40, -20)))
+	expect(map.world_to_tile(scout.move_target).y < 4, "a tap behind the edge does not send him to the edge")
 	scout.command_stop()
+	await wait(0.6)
+	expect(not main.deck_orders.handlers[&"jobs"].mark.visible, "the mark stays when he stands")
 
 
 func _test_sheep() -> void:
@@ -159,6 +166,19 @@ func _test_site_without_builder() -> void:
 	map.selection_mgr.deselect_all()
 	site.complete_instantly()
 	await frames(3)
+
+
+func _test_farm() -> void:
+	var farm: BuildingBase = main._spawn_building(B.FARM, 0, _room(tc_tile() + Vector2i(6, 6)))
+	farm.complete_instantly()
+	await frames(3)
+	var man: UnitBase = place(T.VILLAGER, 0, tc.global_position + Vector2(0, 280))
+	await look_at_place(farm.global_position)
+	tap_at(screen_of(Garrison.footprint_center(farm)))
+	await frames(2)
+	expect(man.gather_target == farm and "Farm" in line(), "an empty Farm gets nobody: '%s', %s, %s, %s" % [line(), man.gather_target, map.selection_mgr.selected, farm.get_assigned_worker()])
+	map.selection_mgr.deselect_all()
+	remove([man])
 
 
 func _test_repair() -> void:
