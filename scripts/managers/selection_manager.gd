@@ -92,8 +92,8 @@ const ENEMY_HIT_PX := 36.0
 ## himself: the ground beside him is where the others are to go.
 const OWN_HIT_PX := 14.0
 const PICKED_HIT_PX := 6.0
-## A Scout is picked by his body, not by the ground around him.
-const SCOUT_HIT_PX := 12.0
+## A Scout rides alone and is on his way: he is picked from farther.
+const SCOUT_HIT_PX := 24.0
 ## A stroke that begins this near to one of the picked began on them.
 const ON_THEM_PX := 36.0
 ## Selection targets stay the same size after selecting another unit. Explicit
@@ -139,6 +139,12 @@ var _on_own: int = -1
 ## A button that is still down was asked to pick, once for each finger.
 var _rest_asked: bool = false
 var _ring_shown: bool = false
+## A tap took a Scout in hand: the next one sends him, and then those who were
+## picked before him are in hand again.
+var _borrowed_scout: bool = false
+var _before_scout: Array[Node2D] = []
+## While they come back.
+var gives_back: bool = false
 var _last_touch_input_msec: int = 0
 var _last_world_touch_msec: int = -1
 var _building_facade_art_bounds: Dictionary = {}  # texture instance id -> opaque art bounds
@@ -913,7 +919,9 @@ func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2, seen: 
 		TapRules.Order.TRADE:
 			_try_trade_target(node)
 		TapRules.Order.PICK:
-			if selected.size() != 1 or selected[0] != node:
+			if node is UnitBase and (node as UnitBase).unit_type == UnitData.UnitType.SCOUT:
+				take_scout(node)
+			elif selected.size() != 1 or selected[0] != node:
 				select_single(node)
 			elif kind_around.is_valid() and node is UnitBase:
 				select_many(kind_around.call(node))
@@ -933,8 +941,42 @@ func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2, seen: 
 		TapRules.Order.NONE:
 			return
 	order_given.emit(order, node)
+	if order == TapRules.Order.WALK:
+		_give_back()
 	if order in [TapRules.Order.GATHER, TapRules.Order.WORK, TapRules.Order.SHELTER] and not _was_refused(node):
 		_clear_selection()
+
+
+## Whoever was picked waits until the next tap has sent him.
+func take_scout(scout: UnitBase) -> void:
+	if not is_scout_in_hand():
+		_before_scout.assign(selected if picked_kind() == TapRules.Picked.SOLDIERS else [])
+	_borrowed_scout = true
+	select_many([scout] as Array[Node2D])
+
+
+func is_scout_in_hand() -> bool:
+	return not selected.is_empty() and selected.all(func(entry: Variant) -> bool:
+		return _is_current_selection_entry(entry) and entry is UnitBase and entry.unit_type == UnitData.UnitType.SCOUT)
+
+
+## A tap on the small map while a Scout is in hand.
+func send_scout(place: Vector2) -> void:
+	order_place = place
+	ground_tap_order = ""
+	move_command.emit(_world_to_tile(place))
+	order_given.emit(TapRules.Order.WALK, null)
+	_give_back()
+
+
+func _give_back() -> void:
+	if not _borrowed_scout or not is_scout_in_hand():
+		return
+	_borrowed_scout = false
+	gives_back = true
+	select_many(_before_scout.filter(func(entry: Variant) -> bool: return is_instance_valid(entry)))
+	gives_back = false
+	_before_scout.clear()
 
 
 ## A Farm that has its worker takes nobody else: they stay picked for a better one.

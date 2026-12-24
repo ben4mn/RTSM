@@ -7,6 +7,8 @@ extends DeckPanel
 ## outline and the flash of an attack are drawn in between.
 
 const LOOK := &"field:look"
+## The kind of a LOOK that means the Scout whose dot was tapped.
+const SCOUT := &"scout"
 const TILES := Vector2(MapData.MAP_WIDTH, MapData.MAP_HEIGHT)
 ## The ground beside the diamond is the field's, so it reaches hardly past itself.
 const REACH := 2.0
@@ -19,6 +21,8 @@ const CORNER := 14.0
 const NO_FINGER := -1
 ## A tap this near to a town, a shrine, the Sacred Site, an attack or a fight means it.
 const MARK_REACH := 14.0
+## The Scout is meant from this near, unless something else is nearer.
+const SCOUT_REACH := 13.0
 ## A finger that moves less still taps.
 const DRAG_START := 6.0
 const MINE := Color("7be0ff")
@@ -46,6 +50,11 @@ var _alarms: Array = []
 var _fights: Array = []
 ## Places on the field that a tap beside them means.
 var _marks: Array[Vector2] = []
+var _scouts: Array[Vector2] = []
+## A Scout is in hand: a tap sends him there instead of looking.
+var _sends: bool = false
+## What lifting the finger where it landed does, &"" when it has looked already.
+var _on_lift: StringName = &""
 var _next_flash: int = 0
 
 
@@ -81,6 +90,7 @@ func layout(geo: Dictionary) -> void:
 func refresh(snapshot: Dictionary) -> void:
 	_alarms = (snapshot.get("field", {}) as Dictionary).get("alarms", [])
 	_fights = (snapshot.get("field", {}) as Dictionary).get("fights", [])
+	_sends = (snapshot.get("field", {}) as Dictionary).get("scout", false)
 
 
 ## True where the map takes a drop: the diamond and a little around it.
@@ -135,9 +145,13 @@ func _gui_input(event: InputEvent) -> void:
 			_finger = touch.index
 			_down_at = touch.position
 			_dragging = false
-			_look(&"down", _mark_near(touch.position))
+			_on_lift = &"tap" if _sends else SCOUT if _is_scout_near(touch.position) else &""
+			if _on_lift == &"":
+				_look(&"down", _mark_near(touch.position))
 		elif not touch.pressed and touch.index == _finger:
 			_finger = NO_FINGER
+			if not _dragging and _on_lift != &"":
+				_look(_on_lift, _mark_near(_down_at) if _on_lift == &"tap" else _down_at)
 	elif event is InputEventScreenDrag and (event as InputEventScreenDrag).index == _finger:
 		var point: Vector2 = (event as InputEventScreenDrag).position
 		_dragging = _dragging or point.distance_to(_down_at) >= DRAG_START
@@ -162,6 +176,11 @@ func _mark_near(point: Vector2) -> Vector2:
 	return best
 
 
+func _is_scout_near(point: Vector2) -> bool:
+	var nearest: float = _scouts.reduce(func(least: float, place: Vector2) -> float: return minf(least, spot_of(place).distance_to(point)), INF)
+	return nearest <= SCOUT_REACH and (_marks + _alarms + _fights).all(func(place: Vector2) -> bool: return spot_of(place).distance_to(point) >= nearest)
+
+
 ## A finger that slides off the diamond keeps leading the camera along its edge.
 func _look(kind: StringName, point: Vector2) -> void:
 	order.emit(LOOK, {"kind": kind, "position": global_position + _onto_diamond(point), "count": 1})
@@ -177,6 +196,7 @@ func show_field(grid: Array, fog: Array, units: Array, enemies: Array, buildings
 	_paint_terrain(grid, fog)
 	_dots.clear()
 	_marks.clear()
+	_scouts.clear()
 	_fills.clear()
 	for building: Variant in buildings:
 		if is_instance_valid(building):
@@ -197,6 +217,8 @@ func show_field(grid: Array, fog: Array, units: Array, enemies: Array, buildings
 	var picked: Array[Vector2] = []
 	for unit: Variant in units:
 		if is_instance_valid(unit):
+			if unit.unit_type == UnitData.UnitType.SCOUT:
+				_scouts.append(unit.global_position)
 			if unit.is_selected:
 				picked.append(unit.global_position)
 			elif unit.unit_type == UnitData.UnitType.SCOUT:

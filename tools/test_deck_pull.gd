@@ -292,7 +292,7 @@ func _test_scout() -> void:
 	await look_at_place(middle)
 	var scout: UnitBase = place(T.SCOUT, 0, middle)
 	_sel.select_single(scout)
-	expect(line() == "Scout picked. Tap a place. Press another and pull up to add it.", "the line says '%s'" % line())
+	expect(line() == "Scout picked. Tap a place or the small map. Pull up to add stops.", "the line says '%s'" % line())
 	var spot: Vector2 = open_ground()
 	tap_at(spot)
 	pull(spot + Vector2(-60, 40), UP)

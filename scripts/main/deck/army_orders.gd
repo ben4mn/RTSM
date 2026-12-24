@@ -40,6 +40,7 @@ var _who: Dictionary = {}
 ## join. &"" when you picked them on the map.
 var _held_as: StringName = &""
 var _picking: bool = false
+var _held_before_scout: StringName = &""
 ## Who was picked before, to tell a new pick from one of them leaving.
 var _known: Array[Node2D] = []
 ## The picked Riders who could charge a moment ago.
@@ -123,8 +124,17 @@ func _look_who_rested() -> void:
 ## A soldier picked by hand is no longer resting, and the line says what the
 ## picked people can do.
 func on_selection(selected: Array[Node2D]) -> void:
-	if not _picking and not main.game_map.selection_mgr.is_selection_cleanup():
-		_held_as = &""
+	var selection: SelectionManager = main.game_map.selection_mgr
+	if selection.is_scout_in_hand():
+		_held_before_scout = _held_as if _held_as != &"" else _held_before_scout
+	if not _picking and not selection.is_selection_cleanup():
+		_held_as = _held_before_scout if selection.gives_back else &""
+	if not selection.is_scout_in_hand():
+		_held_before_scout = &""
+	if selection.gives_back:
+		_known = selected.duplicate()
+		deck.say("The Scout is on his way." if selected.is_empty() else "The Scout is on his way. %d picked again." % selected.size())
+		return
 	var nobody_new: bool = selected.all(func(unit: Node2D) -> bool: return unit in _known)
 	_known = selected.duplicate()
 	if nobody_new or orders.is_ordering() or main.game_map.selection_mgr.is_selection_cleanup():
@@ -147,7 +157,7 @@ func on_selection(selected: Array[Node2D]) -> void:
 		deck.say("%s picked. Tap food, a tree or gold." % ("Villager" if workers == 1 else "%d Villagers" % workers))
 	elif not selected.is_empty() and selected[0] is UnitBase and selected[0].player_owner == 0:
 		var scout: bool = selected[0].unit_type == UnitData.UnitType.SCOUT
-		deck.say("Scout picked. Tap a place. Press another and pull up to add it." if scout else "%s picked. Tap a place." % selected[0].get_unit_type())
+		deck.say("Scout picked. Tap a place or the small map. Pull up to add stops." if scout else "%s picked. Tap a place." % selected[0].get_unit_type())
 
 
 # --- Picking ---
