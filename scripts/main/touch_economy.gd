@@ -357,7 +357,7 @@ func request_back_to_work() -> int:
 			ids.append(NetworkSession.entity_id(worker))
 		if ids.is_empty():
 			return 0
-		NetworkSession.send_command("back_to_work", {"ids": ids.slice(0, 64)})
+		NetworkSession.send_command("back_to_work", {"ids": ids})
 		sent = ids.size()
 	else:
 		var waiting: Array[Villager] = _waiting_workers()

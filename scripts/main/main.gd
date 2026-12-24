@@ -3429,8 +3429,8 @@ func _dispatch_network_units(operation: String, payload: Dictionary, units: Arra
 	# goes in several. Without a living recipient there is no visual receipt.
 	var ids: Array = NetworkSession.selection_ids(units)
 	var sent: bool = true
-	for first: int in range(0, maxi(1, ids.size()), NetworkSession.MAX_ORDER_UNITS):
-		payload["ids"] = ids.slice(first, first + NetworkSession.MAX_ORDER_UNITS)
+	for first: int in range(0, maxi(1, ids.size()), SkirmishData.MAX_POPULATION):
+		payload["ids"] = ids.slice(first, first + SkirmishData.MAX_POPULATION)
 		sent = NetworkSession.send_command(operation, payload) and sent
 	return sent and not ids.is_empty()
 

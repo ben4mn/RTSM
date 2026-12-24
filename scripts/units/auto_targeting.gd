@@ -24,8 +24,9 @@ static func find_target(attacker: UnitBase, unit_radius: float, building_radius:
 ## The enemy worth fighting within `radius`: first those attacking our side,
 ## then those this unit counters, then the nearest. Workers and soldiers
 ## running away come last. A melee opponent already
-## ringed by friends is taken only when there is nobody else.
-static func best_unit(attacker: UnitBase, radius: float, skip_doomed: bool = false) -> UnitBase:
+## ringed by friends is taken only when there is nobody else. `accept` (enemy)
+## -> bool leaves out more of them.
+static func best_unit(attacker: UnitBase, radius: float, skip_doomed: bool = false, accept: Callable = Callable()) -> UnitBase:
 	# Most scans find nobody: armies wait at home and march through empty land.
 	if attacker._index_listed and not attacker._live_unit_index.other_owner_near(attacker.global_position, radius, attacker.player_owner):
 		return null
@@ -52,7 +53,7 @@ static func best_unit(attacker: UnitBase, radius: float, skip_doomed: bool = fal
 		if rank < best_rank or (rank == best_rank and distance >= best_distance) or (skip_doomed and unit._pledged_damage >= unit.hp):
 			continue
 		# The live fog query may inspect every vision source: ask it last.
-		if not attacker._is_valid_target(unit) or attacker._is_auto_target_temporarily_ignored(unit):
+		if not attacker._is_valid_target(unit) or attacker._is_auto_target_temporarily_ignored(unit) or (accept.is_valid() and not accept.call(unit)):
 			continue
 		best_rank = rank
 		best_distance = distance
@@ -70,7 +71,7 @@ static func _unit_priority(attacker: UnitBase, target: UnitBase) -> int:
 		return 3
 	if is_instance_valid(target.attack_building_target) and target.attack_building_target.player_owner == attacker.player_owner:
 		return 3
-	if target.is_running_away():
+	if target.is_running_from(attacker):
 		return 1
 	if target.damage > 0.0 and target.unit_type != UnitData.UnitType.VILLAGER:
 		return 2
