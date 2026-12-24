@@ -200,7 +200,7 @@ func _judge() -> void:
 		# A named rival keeps its villagers and buildings going whatever happens;
 		# only the order changes while it is in danger.
 		soldiers_first = ai._growth.in_danger()
-	ai._is_under_pressure = ai._is_under_pressure or soldiers_first
+	ai._is_under_pressure = ai._is_under_pressure or soldiers_first or ai._gentle.is_gathering()
 	ai._update_age_up_reserve()
 	if ai._feudal_reached_at < 0.0 and GameManager.get_player_age(ai.player_id) >= 2:
 		ai._feudal_reached_at = ai._game_time

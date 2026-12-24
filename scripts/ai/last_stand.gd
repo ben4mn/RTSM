@@ -140,7 +140,7 @@ func _is_beaten() -> bool:
 ## unless there is nothing left to gather with.
 func _rallies() -> bool:
 	if ai.difficulty == AIController.Difficulty.EASY:
-		return false
+		return ai._gentle.is_catching_breath()
 	if rally_until == 0.0:
 		rally_until = minf(ai._game_time + RALLY_SECONDS, maxf(ai._game_time, LATEST_RALLY_SECONDS))
 		ai._momentum.rest(ai._evaluate_units_strength(_player_fighters()), rally_until - ai._game_time)
