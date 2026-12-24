@@ -128,9 +128,10 @@ func _is_at_post(unit: UnitBase, site: Vector2, reach: float) -> bool:
 		UnitBase.State.IDLE:
 			return unit.global_position.distance_to(site) <= reach
 		UnitBase.State.ATTACKING:
-			return _posts.has(unit.get_instance_id()) and not unit._forced_attack
+			# Sent there to fight, he holds the Site as well while he stands in its ring.
+			return unit.global_position.distance_to(site) <= reach or _posts.has(unit.get_instance_id()) and not unit._forced_attack
 		UnitBase.State.MOVING:  # Back from a short chase.
-			return _posts.has(unit.get_instance_id()) and unit.move_target.distance_to(site) <= reach
+			return (_posts.has(unit.get_instance_id()) or unit.global_position.distance_to(site) <= reach) and unit.move_target.distance_to(site) <= reach
 	return false
 
 

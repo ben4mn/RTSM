@@ -373,7 +373,7 @@ func _what_the_line_says() -> void:
 	foe.damage = 1.0
 	await _ready_with(riders)
 	tap_at(screen_of(_field + Vector2(170, 110)))
-	expect(line() == "Pull down to ride there.", "Riders sent past a melee: '%s'" % line())
+	expect(line() == "2 march and fight. Pull down: they run.", "Riders sent past a melee: '%s'" % line())
 	await look_at_place(tc.global_position)
 	_stop(riders)
 	remove([foe])

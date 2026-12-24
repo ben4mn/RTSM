@@ -76,7 +76,11 @@ func handle(id: StringName, args: Dictionary) -> void:
 	match id:
 		&"field:look":
 			var place: Vector2 = main.hud.get_minimap_world(args["position"])
-			if place.is_finite():
+			if args["kind"] == FieldMinimap.SCOUT:
+				_take_scout(place)
+			elif args["kind"] == &"tap":
+				main.game_map.selection_mgr.send_scout(place)
+			elif place.is_finite():
 				_look_at(place)
 			return
 	if args["kind"] != &"tap":
@@ -126,7 +130,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 		alarms.append(hit["place"])
 	snapshot["field"] = {"clock": SacredChip.clock(floorf(GameManager.game_time)), "sacred": _sacred(),
 		"raid": _raid, "bell": _bell, "bell_now": _bell_now, "news": _news, "alarms": alarms,
-		"fights": _fights(),
+		"fights": _fights(), "scout": main.game_map.selection_mgr.is_scout_in_hand(),
 		"offer": _flag().offer() if _flag() != null else ""}
 
 
@@ -192,6 +196,16 @@ func _flag() -> Node:
 
 
 # --- Looking ---
+
+func _take_scout(place: Vector2) -> void:
+	var nearest: UnitBase = null
+	for unit: Variant in main._player_units[0]:
+		if is_instance_valid(unit) and unit.unit_type == UnitData.UnitType.SCOUT and unit.current_state != UnitBase.State.DEAD \
+				and (nearest == null or unit.global_position.distance_squared_to(place) < nearest.global_position.distance_squared_to(place)):
+			nearest = unit
+	if nearest != null:
+		main.game_map.selection_mgr.take_scout(nearest)
+
 
 func _look_at(place: Vector2) -> void:
 	(orders.handlers[&"pad"] as PadOrders).look.show(place)
@@ -396,7 +410,9 @@ func _who_could_come() -> String:
 	if picked > 0:
 		return "%s far away. Tap an enemy to call %s." % (["Your soldier is", "him"] if picked == 1 else ["Your %d are" % picked, "them"])
 	var who: Dictionary = (orders.handlers[&"army"] as ArmyOrders).picker.census()
-	var ready: int = who["free"].size() if not who["free"].is_empty() else who["guards"].size()
+	var ready: int = who["free"].size()
+	if ready == 0 and not who["guards"].is_empty():
+		return "Your soldiers hold the Site. Tap Army to call them."
 	if ready == 0:
 		return "No soldiers to send. Train some or hide the villagers."
 	return "No soldiers here. Tap Army to call %d." % ready

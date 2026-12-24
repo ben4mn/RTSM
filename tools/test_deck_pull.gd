@@ -73,7 +73,7 @@ func _test_one_pull() -> void:
 	goal = world_of(back)
 	pull(back, DOWN)
 	expect(_runs(man) and man.move_target.distance_to(goal) < 60.0, "a pull down does not make him run")
-	expect(line() == "They run and do not fight.", "the line says '%s'" % line())
+	expect(line() == "1 runs and does not fight.", "the line says '%s'" % line())
 	# Reduced motion: the view is back at once.
 	await wait(0.4)
 	GameManager.reduced_motion = true
@@ -292,7 +292,7 @@ func _test_scout() -> void:
 	await look_at_place(middle)
 	var scout: UnitBase = place(T.SCOUT, 0, middle)
 	_sel.select_single(scout)
-	expect(line() == "Scout picked. Tap a place. Press another and pull up to add it.", "the line says '%s'" % line())
+	expect(line() == "Scout picked. Tap a place or the small map. Pull up to add stops.", "the line says '%s'" % line())
 	var spot: Vector2 = open_ground()
 	tap_at(spot)
 	pull(spot + Vector2(-60, 40), UP)

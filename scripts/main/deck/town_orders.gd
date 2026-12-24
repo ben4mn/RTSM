@@ -17,6 +17,8 @@ const WARN_SECONDS := 6.0
 ## The hint about idle villagers stops after so many moves.
 const HINT_MOVES := 3
 const IDLE_SECONDS := 6.0
+## Each villager is one order to the server, which hangs up on more than 40 at once.
+const SENT_AT_ONCE_ONLINE := 12
 
 var moves := WorkerMoves.new()
 var _sent: int = 0
@@ -32,6 +34,9 @@ var _pace: Array[Dictionary] = []
 var _paced_at: float = -1.0
 ## The hold on a stock began with villagers who stood idle: it ends with them.
 var _sends_idle: bool = false
+## The stock that is needed most while villagers stand idle. It stays the same
+## one until they have work or it runs dry, so that the badge does not jump.
+var _needed: String = ""
 
 
 func ready() -> void:
@@ -70,11 +75,15 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	var hint: String = ""
 	var idle: int = snapshot["workers"]["idle"]
 	_idle_since = INF if idle == 0 else minf(_idle_since, GameManager.game_time)
+	if idle == 0:
+		_needed = ""
+	elif _needed == "" or _dry.has(_needed):
+		_needed = _scarcest()
 	# Most find work by themselves before anybody has to tell of them.
 	if idle > 0 and GameManager.game_time - _idle_since >= IDLE_SECONDS and _sent < HINT_MOVES and snapshot["selection"]["count"] == 0 and deck.bar_name == &"":
 		hint = "%d idle. Tap Build, then Camp." % idle if _ending.size() == WorkerMoves.JOBS.size() \
-			else "1 villager idle. Tap %s to send one." % _scarcest() if idle == 1 else "%d villagers idle. %s %s to send them." % [idle, _hold_or_tap(idle), _scarcest()]
-	snapshot["town"] = {"short": short, "falling": _falling(), "dry": _dry, "homes": _homes(snapshot), "hint": hint,
+			else "1 villager idle. Tap %s to send one." % _needed.capitalize() if idle == 1 else "%d villagers idle. Tap %s to send all." % [idle, _needed.capitalize()]
+	snapshot["town"] = {"short": short, "falling": _falling(), "dry": _dry, "needed": _needed, "homes": _homes(snapshot), "hint": hint,
 		"idle_centers": economy.count_wasted_town_centers() if economy != null else 0}
 
 
@@ -88,7 +97,7 @@ func _scarcest() -> String:
 		if amount < least and not _dry.has(kind):
 			least = amount
 			best = kind
-	return best.capitalize()
+	return best
 
 
 # --- Villagers ---
@@ -99,16 +108,22 @@ func _handle_stock(kind: String, args: Dictionary) -> void:
 			if _ending.has(kind):
 				deck.say(_dry[kind], WARN_SECONDS)
 			else:
-				_send(kind)
+				_send_waiting(kind)
 		&"repeat":
 			if args["count"] == 1:
 				_sends_idle = deck.snapshot["workers"]["idle"] > 0
 			_send(kind, args["count"] > 1, _sends_idle)
 
 
-## One hold sends everybody who waits, one tap sends one.
-static func _hold_or_tap(waiting: int) -> String:
-	return "Hold" if waiting > 1 and GameManager.hold_shortcuts_enabled else "Tap"
+## A tap sends everybody who stands idle, or one from another job when nobody
+## does. A hold sends one after the other.
+func _send_waiting(job: String) -> void:
+	var waiting: int = deck.snapshot["workers"]["idle"]
+	if NetworkSession.is_client():
+		waiting = mini(waiting, SENT_AT_ONCE_ONLINE)
+	_send(job)
+	for one: int in waiting - 1:
+		_send(job, true, true)
 
 
 ## A hold that runs out of villagers is `quiet`: the line keeps saying who went.
@@ -208,7 +223,7 @@ func _find_dry() -> void:
 			dry["food"] = "No villagers left. Tap Train, then Villager."
 	var helpless: bool = not dry.is_empty()
 	if not helpless and status.get("no_food", false):
-		dry["food"] = "Nobody gathers food. Tap Food to send one." if _hold_or_tap(deck.snapshot["workers"]["idle"]) == "Tap" else "Nobody gathers food. Hold Food to send them."
+		dry["food"] = "Nobody gathers food. Tap Food to send %s." % ("one" if deck.snapshot["workers"]["idle"] < 2 else "all who are idle")
 	_ending.clear()
 	var hints: EconomyHints = EconomyHints.of(main)
 	for kind: String in hints.lines if hints != null else {}:
