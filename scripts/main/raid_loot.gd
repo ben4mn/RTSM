@@ -3,12 +3,13 @@ extends RefCounted
 ## What a raid pays.
 ##
 ## Burning down a finished House, Farm or Camp pays half of what it cost its
-## owner, a slain villager what he carried. Raiders (Plans) get double. The last
-## blow must be a soldier's; what soldiers left burning pays when it falls.
-## Online the server keeps the last payments and the one who earned them sees
-## them. One instance per match, `main.raid_loot`.
+## owner, a slain villager a little gold and what he carried. Raiders (Plans)
+## get double. The last blow must be a soldier's; what soldiers left burning
+## pays when it falls. Online the server keeps the last payments and the one who
+## earned them sees them. One instance per match, `main.raid_loot`.
 
 const BURNT_SHARE := 0.5
+const VILLAGER_GOLD := 20
 const PAYING_BUILDINGS: Array[int] = [BuildingData.BuildingType.HOUSE, BuildingData.BuildingType.FARM, BuildingData.BuildingType.RESOURCE_CAMP]
 const LOOT_KEY := "raid_loot"  # Registry: 1.0 doubles the pay.
 const SECTION := "loot"
@@ -56,7 +57,9 @@ static func building_burned(building: BuildingBase) -> void:
 ## A blow of a unit killed another one.
 func unit_slain(attacker: UnitBase, victim: UnitBase) -> void:
 	if victim is Villager and is_raider(attacker, victim.player_owner):
-		_pay(attacker.player_owner, (victim as Villager).get_carried_resources(), victim.global_position, "villagers")
+		var pay: Dictionary = (victim as Villager).get_carried_resources()
+		pay["gold"] = int(pay.get("gold", 0)) + VILLAGER_GOLD
+		_pay(attacker.player_owner, pay, victim.global_position, "villagers")
 
 
 static func is_raider(attacker: UnitBase, owner: int) -> bool:

@@ -76,8 +76,9 @@ func _test_loot() -> void:
 	var rider: UnitBase = spawn(UnitData.UnitType.CAVALRY, 1, Vector2i(9, 0))
 	var wood: int = _bank(1)["wood"]
 	Combat.deal_damage_to_building(rider, house)
-	expect(_bank(1)["wood"] == wood + 40, "Raiders got %d" % (_bank(1)["wood"] - wood))
-	expect(_ext(0)["loot"].is_empty() and _ext(1)["loot"].size() == 1 and _ext(1)["loot"][0].slice(3) == [0, 40, 0], "the news: %s and %s" % [_ext(0)["loot"], _ext(1)["loot"]])
+	var pay: int = int(BuildingData.get_building_cost(B.HOUSE, 0)["wood"])  # Half, doubled.
+	expect(_bank(1)["wood"] == wood + pay, "Raiders got %d" % (_bank(1)["wood"] - wood))
+	expect(_ext(0)["loot"].is_empty() and _ext(1)["loot"].size() == 1 and _ext(1)["loot"][0].slice(3) == [0, pay, 0], "the news: %s and %s" % [_ext(0)["loot"], _ext(1)["loot"]])
 
 
 ## The guest (slot 1) reads what the server sent him, after JSON as on the wire.

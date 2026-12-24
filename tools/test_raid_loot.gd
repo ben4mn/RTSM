@@ -78,8 +78,8 @@ func _test_who_is_not_paid() -> void:
 
 
 func _test_villagers() -> void:
-	expect(_slay({"wood": 7}) == {"food": 0, "wood": 7, "gold": 0}, "seven wood carried")
-	expect(_slay({}) == NOTHING, "empty hands pay")
+	expect(_slay({"wood": 7}) == {"food": 0, "wood": 7, "gold": RaidLoot.VILLAGER_GOLD}, "seven wood carried")
+	expect(_slay({}) == {"food": 0, "wood": 0, "gold": RaidLoot.VILLAGER_GOLD}, "empty hands")
 	var victim: Villager = _loaded({"gold": 5})
 	var bank: Dictionary = _bank(0)
 	victim.take_damage(1000.0)
@@ -90,7 +90,7 @@ func _test_raiders() -> void:
 	GameManager.set_modifier(0, RaidLoot.LOOT_KEY, 1.0)
 	var wood: int = int(BuildingData.get_building_cost(B.HOUSE, 1)["wood"]) / 2
 	expect(_burn(B.HOUSE, 1, 0)["wood"] == wood * 2, "Raiders do not get double for a House")
-	expect(_slay({"food": 6})["food"] == 12, "Raiders do not get double for a villager")
+	expect(_slay({"food": 6}) == {"food": 12, "wood": 0, "gold": 2 * RaidLoot.VILLAGER_GOLD}, "Raiders do not get double for a villager")
 	expect(_burn(B.HOUSE, 0, 1)["wood"] == wood, "the other side gets double too")
 	GameManager.set_modifier(0, RaidLoot.LOOT_KEY, 0.0)
 
