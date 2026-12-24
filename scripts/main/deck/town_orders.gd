@@ -65,9 +65,22 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	var hint: String = ""
 	var idle: int = snapshot["workers"]["idle"]
 	if idle > 0 and _sent < HINT_MOVES and snapshot["selection"]["count"] == 0 and deck.bar_name == &"":
-		hint = "1 villager idle. Tap Food to send one." if idle == 1 else "%d villagers idle. %s Food to send them." % [idle, _hold_or_tap(idle)]
+		hint = "1 villager idle. Tap %s to send one." % _scarcest() if idle == 1 else "%d villagers idle. %s %s to send them." % [idle, _hold_or_tap(idle), _scarcest()]
 	snapshot["town"] = {"short": short, "falling": _falling(), "dry": _dry, "homes": _homes(snapshot), "hint": hint,
 		"idle_centers": economy.count_wasted_town_centers() if economy != null else 0}
+
+
+## Where idle hands help most: the lowest stock that is not running out here.
+## Little gold goes a long way, so it counts double.
+func _scarcest() -> String:
+	var best: String = "food"
+	var least: float = INF
+	for kind: String in ["food", "wood", "gold"]:
+		var amount: float = ResourceManager.get_resource(0, kind) * (2.0 if kind == "gold" else 1.0)
+		if amount < least and not _dry.has(kind):
+			least = amount
+			best = kind
+	return best.capitalize()
 
 
 # --- Villagers ---

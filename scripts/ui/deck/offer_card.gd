@@ -10,7 +10,7 @@ const TAP_GUARD_MSEC := 700
 
 
 func build() -> void:
-	add_card(ACCEPT, {"caption": "Accept", "layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon("check"),
+	add_card(ACCEPT, {"caption": "Accept", "layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon("check"), "plain_icon": true,
 		"look": DeckCard.Look.GOLD, "accessibility_name": "Accept their surrender and win"})
 	hide()
 
