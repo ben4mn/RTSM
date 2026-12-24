@@ -80,7 +80,8 @@ func _refresh_type(card: DeckCard, numbers: Dictionary, type: int) -> void:
 		card.icon = _picture(type)
 		card.show()
 	var in_hand: bool = numbers["picked"] > 0
-	card.badge = str(numbers["picked"] if in_hand else numbers["would"])
+	var count: int = numbers["picked"] if in_hand else numbers["would"]
+	card.badge = str(count) if count > 0 else ""  # A tap says where they are.
 	card.look = DeckCard.Look.PICKED if in_hand else DeckCard.Look.UNPICKED
 	# Dead or gone: the tile stays, so nothing moves under the thumb.
 	card.inert = numbers["have"] == 0

@@ -7,7 +7,6 @@ const AGAIN_SECONDS := 90.0
 const READ_SECONDS := 5.0
 ## So many at one Town Center are an attack on it.
 const BESIEGERS := 8
-const NUMBERS: Array[String] = ["", "", "twice", "three times", "four times", "five times", "six times", "seven times", "eight times", "nine times", "ten times"]
 
 var _main: Node2D
 var _deck: ControlDeck
@@ -44,9 +43,9 @@ static func counter_line(answer: Dictionary) -> String:
 	return "They have %d %s. %s beat them." % [answer["count"], enemies if answer["count"] > 1 else DeckWords.unit(answer["against"]), ours]
 
 
-## Against a Warrior, by the numbers of both.
+## How many Warriors one is worth, by the numbers of both.
 static func siege_line() -> String:
-	var line: String = "Siege breaks a Town Center %s as fast." % NUMBERS[clampi(roundi(_razes(UnitData.UnitType.SIEGE) / _razes(UnitData.UnitType.INFANTRY)), 2, NUMBERS.size() - 1)]
+	var line: String = "One Siege breaks a Town Center as fast as %d Warriors." % roundi(_razes(UnitData.UnitType.SIEGE) / _razes(UnitData.UnitType.INFANTRY))
 	var age: int = TrainOffers.age_needed(UnitData.UnitType.SIEGE)
 	return line + (" It comes with %s." % DeckWords.AGES[age] if GameManager.get_player_age(0) < age else "")
 

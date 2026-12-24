@@ -38,6 +38,9 @@ const SECOND_TAP_MSEC := 1000
 const REACH := 6.0
 const TEXT_SIZE := 14
 const TEXT_MIN := 13
+## What the star takes from the line of the name.
+const STAR_ROOM := 15.0
+const PRICE_GAP := 1.0
 const SETTLE_MSEC := 250
 const PRICE_LARGE := 18
 const PRICE_LINE := 13.5
@@ -725,14 +728,8 @@ func _draw() -> void:
 		draw_rect(Rect2(6, size.y - 4, (size.x - 12) * clampf(progress, 0, 1), 3), ink if light else MINT)
 	if star:
 		# The plus of a missing building stands on the left. It has no queue yet,
-		# so the corner of the number is free. Small and high there: the name of
-		# a building fills the whole line on a narrow phone.
-		if plus:
-			_draw_star(Vector2(size.x - 1.0, 0), 0.75)
-		elif layout == Layout.TEXT:
-			_draw_star(Vector2(4, 3), 0.75)  # The name is the whole line here too.
-		else:
-			_draw_star(Vector2(7, 5))
+		# so the corner of the number is free.
+		_draw_star(Vector2(size.x - 8.0 if plus and layout == Layout.CARD else 8.0, 9.0), 0.75)
 	if kept:
 		# With words at the foot the room is beside the picture.
 		_draw_clock(Vector2(9, size.y - 10) if layout != Layout.TALL and need.is_empty() else Vector2(10, 27), ink, light)
@@ -760,18 +757,18 @@ func _draw() -> void:
 
 func _draw_empty() -> void:
 	var plate := StyleBoxFlat.new()
-	plate.bg_color = Color(KingdomTheme.INK_PANEL, 0.6 if is_held() else 0.38)
+	plate.bg_color = Color(KingdomTheme.INK_PANEL, 0.7 if is_held() else 0.5)
 	plate.set_corner_radius_all(9)
 	draw_style_box(plate, Rect2(Vector2.ZERO, size))
-	_draw_text(note, Rect2(3, size.y * 0.5 - 8.0, size.x - 6.0, 16), Color(KingdomTheme.PARCHMENT, 0.6), TEXT_MIN)
+	_draw_text(note, Rect2(3, size.y * 0.5 - 8.0, size.x - 6.0, 16), Color(KingdomTheme.PARCHMENT, 0.75), TEXT_MIN)
 
 
 func _draw_card(ink: Color, art: Color, light: bool) -> void:
 	const TOP := 17.0
-	var name_left: float = 12.0 if plus else (14.0 if star else 3.0)
+	var name_left: float = 12.0 if plus else (STAR_ROOM if star else 3.0)
 	if plus:
 		_draw_plus(Vector2(7, 9), ink)
-	_draw_text(caption, Rect2(name_left, 1, size.x - name_left - (12.0 if not badge.is_empty() else 3.0), 16), ink)
+	_draw_text(caption, Rect2(name_left, 1, size.x - name_left - (STAR_ROOM if star and plus else (12.0 if not badge.is_empty() else 3.0)), 16), ink)
 	var room := Rect2(3, TOP, size.x - 6, size.y - TOP - (5.0 if progress >= 0.0 else 3.0))
 	if not note.is_empty():
 		_draw_picture(icon, room.grow_individual(0, 0, 0, -15), art)
@@ -793,9 +790,8 @@ func _draw_card(ink: Color, art: Color, light: bool) -> void:
 			room = Rect2(room.get_center() - Vector2.ONE * radius * 0.7, Vector2.ONE * radius * 1.4)
 		_draw_picture(icon, room, art)
 		return
-	# The picture may reach a little under the prices: art has air around it.
 	column = minf(column, room.size.x * PRICE_SHARE)
-	var picture: Rect2 = room.grow_individual(0, 0, 4.0 - column if column > 0.0 else 0.0, 0)
+	var picture: Rect2 = room.grow_individual(0, 0, -column - PRICE_GAP if column > 0.0 else 0.0, 0)
 	_draw_picture(icon, picture, art)
 	var line: float = minf(PRICE_LINE, room.size.y / maxf(1.0, prices.size()))
 	var y: float = room.position.y + (room.size.y - line * prices.size()) * 0.5
@@ -900,7 +896,8 @@ func _draw_words(ink: Color, light: bool) -> void:
 	var top: float = 10.0 if large else 1.0
 	var line: float = 24.0 if large else 15.0
 	var width: float = size.x - 6.0
-	_draw_text(caption, Rect2(3, top, width, line), ink, 20 if large else TEXT_SIZE)
+	var name_left: float = STAR_ROOM if star else 3.0
+	_draw_text(caption, Rect2(name_left, top, size.x - 3.0 - name_left, line), ink, 20 if large else TEXT_SIZE)
 	var note_size: int = 15 if large else TEXT_SIZE
 	var note_lines: Array[String] = break_text(note, width, note_size) if large else ([note] as Array[String])
 	var note_height: float = line if note_lines.size() == 1 else 32.0

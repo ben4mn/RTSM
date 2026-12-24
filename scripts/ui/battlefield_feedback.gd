@@ -173,6 +173,8 @@ func _draw_shrines() -> void:
 		var font: Font = KingdomTheme.FONT_MEDIUM
 		var text_size: Vector2 = font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 11)
 		var label_rect := Rect2(center + Vector2(-text_size.x * 0.5 - 5, 18), text_size + Vector2(10, 6))
+		if (_hud.call("get_world_occlusion_rects") as Array[Rect2]).any(label_rect.intersects):
+			continue  # Half under a button it is only in the way.
 		draw_style_box(KingdomTheme.panel_style(Color(KingdomTheme.INK, 0.9), color, 4), label_rect)
 		draw_string(font, label_rect.position + Vector2(5, 14), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, color)
 

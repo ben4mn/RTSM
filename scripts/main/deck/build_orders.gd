@@ -136,6 +136,9 @@ func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming:
 	var state: Dictionary = {"fresh": _news.is_new(id) and not bargain,
 		"wanted": bargain and type == B.TOWN_CENTER, "need": "Half price" if bargain and type == B.TOWN_CENTER else "", "cost": cost, "missing": {}, "note": "", "look": DeckCard.Look.NORMAL,
 		"badge": str(coming) if coming > 0 else ""}
+	if type == B.RESOURCE_CAMP:
+		var short: String = BuildBar.caption_of(type)
+		state["caption"] = "%s, %s" % [short, _plan["resource"]] if _plan.has("resource") and id not in [_lit, _dragged] else short
 	if id == _lit or id == _dragged:
 		state["look"] = DeckCard.Look.LIT
 		if id == _dragged:
