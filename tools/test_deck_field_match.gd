@@ -21,6 +21,7 @@ func run_cases() -> void:
 	await _test_site_wakes()
 	await _test_site_lost_after_a_fight()
 	await _test_looking()
+	await _test_going_along()
 
 
 func _test_minimap() -> void:
@@ -385,3 +386,31 @@ func _test_looking() -> void:
 		remove([unit])
 	main.get("_player_buildings")[0].erase(second)
 	second.free()
+
+
+## See army goes along with a march, rests while they fight and ends with the first touch.
+func _test_going_along() -> void:
+	var town: Vector2 = main.get("_player_town_center").global_position
+	var start: Vector2 = town + Vector2(700, 0)
+	var men: Array[Node2D] = []
+	for index: int in 3:
+		men.append(place(UnitData.UnitType.INFANTRY, 0, start + Vector2(index * 24, 0)))
+	_look_at(town)
+	var far: Vector2 = start + Vector2(900, 0)
+	for unit: UnitBase in men:
+		unit.command_move(far)
+	await frames(3)
+	tap(&"pad:look")
+	await wait(4.0)
+	var middle: Vector2 = men.reduce(func(sum: Vector2, unit: UnitBase) -> Vector2: return sum + unit.global_position, Vector2.ZERO) / men.size()
+	expect(middle.distance_to(start) > 150.0, "the men did not march")
+	expect(map.camera.position.distance_to(middle) < 70.0, "the view stays behind: %s, the men at %s" % [map.camera.position, middle])
+	expect(main.deck_orders.handlers[&"pad"].look.goal()["kind"] == "town", "the eye does not lead home while the view goes along")
+	var spot: Vector2 = main.get_viewport().get_visible_rect().size * Vector2(0.3, 0.45)
+	touch(0, spot, true)
+	touch(0, spot, false)
+	var kept: Vector2 = map.camera.position
+	await wait(1.0)
+	expect(map.camera.position.distance_to(kept) < 1.0, "a touch on the map does not end it")
+	for unit: Node2D in men:
+		remove([unit])

@@ -67,7 +67,7 @@ const STARTING_WOODCUTTERS: int = 3
 ## The fixtures in tools/test_* place their own houses, barracks and soldiers. For
 ## them a town starts as the Town Center, its shepherds and the Scout, unless a
 ## test sets this to false.
-static var town_only: bool = Array(OS.get_cmdline_args()).any(func(argument: String) -> bool: return argument.begins_with("res://tools/test_"))
+static var town_only: bool = OS.has_feature("editor") and Array(OS.get_cmdline_args()).any(func(argument: String) -> bool: return argument.contains("/tools/test_"))
 # Difficulty changes planning time, never costs, income or unit strength.
 # Home defense remains immediate. Easy gives a learner until 5:00 to build and explore, then sends small coherent squads with a visible recovery interval.
 const AI_RAID_START_SECONDS: Dictionary = {0: 300.0, 1: 90.0, 2: 0.0}
