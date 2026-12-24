@@ -40,7 +40,7 @@ func build() -> void:
 		row.append(entry[0])
 	add_card(MEET, {"caption": "Meet", "draggable": true, "icon": CommandIcons.get_icon("rally"), "visible": false,
 		"tooltip_text": "Where new soldiers go. Drag it to a place on the map."})
-	add_card(FREE, {"caption": "Hire", "hold": DeckCard.Hold.ONCE, "visible": false, "draw_extra": _draw_hire,
+	add_card(FREE, {"caption": "Hire", "hold": DeckCard.Hold.ONCE, "visible": false, "draw_extra": _draw_hire, "price_margin": 3.0,
 		"icon": load(UnitData.get_unit_icon_path(Hire.kind_of(0), 0))})
 	row.append_array([MEET, FREE])
 	rows = [row]
@@ -96,7 +96,7 @@ func _draw_hire(card: DeckCard) -> void:
 	card.draw_style_box(edge, Rect2(Vector2.ZERO, card.size).grow(-2.5))
 	if _falls < 0.0 or not card.note.is_empty():
 		return
-	var place: Rect2 = card.price_place().grow_individual(2.0, 1.0, 1.0, 1.0)
+	var place: Rect2 = card.price_place().grow_individual(1.0, 0.5, 1.5, 0.5)
 	_draw_round(card, place, 1.0, Color(KingdomTheme.GOLD, 0.3))
 	_draw_round(card, place, _falls, KingdomTheme.GOLD)
 
