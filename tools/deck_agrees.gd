@@ -31,9 +31,8 @@ static func problems(main: Node, age: int) -> Array[String]:
 		wrong.append("%s can be chosen before its building stands" % DeckWords.AGES[age + 1])
 	deck.open_bar(&"build")
 	main.deck_orders.refresh()
-	var early: bool = deck.card(&"build:range").note == DeckWords.AGES[2]
-	if early != (age < 2):
-		wrong.append("in age %d the Range says %s" % [age, deck.card(&"build:range").note])
+	if deck.card(&"build:range").visible != (age >= 2):
+		wrong.append("in age %d the Range is %s" % [age, "there" if age < 2 else "missing"])
 	deck.close_bar()
 	return wrong
 

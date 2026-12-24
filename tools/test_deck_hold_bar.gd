@@ -251,6 +251,8 @@ func _stays_until_he_closes_it() -> void:
 			tap_at(open_ground() + Vector2(turn * 45, 0))
 			await frames(2)
 			expect(man.get_command_generation() > order and deck.bar_name == bar, "after order %d %s is '%s'" % [turn, bar, deck.bar_name])
+			await wait(0.8)
+			tap(&"army:all")
 			await wait(0.4)
 		tap(&"pad:back")
 		expect(not man.is_selected and deck.bar_name == bar, "X closes %s" % bar)

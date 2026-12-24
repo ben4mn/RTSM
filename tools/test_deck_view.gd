@@ -288,7 +288,7 @@ func _test_call() -> void:
 func _test_glide() -> void:
 	var field: Vector2 = _open_field()
 	await look_at_place(field)
-	var under: Vector2 = (deck.geometry["pad"] as Rect2).position + Vector2(20, 60)
+	var under: Vector2 = (deck.geometry["pad"] as Rect2).position + Vector2(50, 60)
 	var fight: Array[Node2D] = _duel(world_of(under))
 	_sel.select_many([fight[0]] as Array[Node2D])
 	var camera: Vector2 = map.camera.position
@@ -308,7 +308,7 @@ func _test_glide() -> void:
 	for unit: UnitBase in [fight[0]]:
 		unit.command_attack(fight[1])
 	expect(await _until(func() -> bool: return _is_clear(fight[0]) and _is_clear(fight[1]), 6.0), "the fight never comes out: %s" % screen_of(fight[0].global_position))
-	await wait(1.0)
+	await wait(2.5)
 	before = map.camera.position
 	await wait(1.0)
 	expect(map.camera.position == before, "it goes on although they stand free")

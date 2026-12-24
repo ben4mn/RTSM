@@ -60,7 +60,17 @@ static func covers(unit: UnitBase, enemy: UnitBase) -> bool:
 		return false
 	for town: Vector2 in _towns.get(unit.player_owner, PackedVector2Array()):
 		if _is_in(town, unit._post) and _is_in(town, enemy.global_position):
-			return true
+			return not _guards_ring(unit, unit._post)
+	return false
+
+
+## In the ring of the Sacred Site or of a shrine that is his: he holds that, also
+## when a town of his lies near.
+static func _guards_ring(unit: UnitBase, place: Vector2) -> bool:
+	for group: StringName in [&"sacred_sites", &"shrines"]:
+		for ring: Node in unit.get_tree().get_nodes_in_group(group):
+			if int(ring.owning_player) == unit.player_owner and ring.global_position.distance_to(place) <= ring.get_capture_radius_world():
+				return true
 	return false
 
 
@@ -96,7 +106,7 @@ static func _look(unit: UnitBase) -> void:
 	if raiders.is_empty():
 		_since[owner] = {}
 		return
-	var free: Array = units.filter(func(node: Node) -> bool: return node is UnitBase and node.player_owner == owner and _is_free(node))
+	var free: Array = units.filter(func(node: Node) -> bool: return node is UnitBase and node.player_owner == owner and _is_free(node) and not _guards_ring(node, node.global_position))
 	var busy: Array = units.filter(func(node: Node) -> bool:
 		return node is UnitBase and node.player_owner == owner and node.damage > 0.0 and not node is Villager and node.current_state in [UnitBase.State.ATTACKING, UnitBase.State.MOVING])
 	var since: Dictionary = {}

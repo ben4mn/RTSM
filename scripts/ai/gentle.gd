@@ -166,7 +166,7 @@ func _may_visit() -> bool:
 	if ai._game_time < VISIT_FROM or ai._game_time < _next_visit_at or is_catching_breath() or ai._attack_in_progress or not ai._objective_units.filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit.damage > 0.0).is_empty():
 		return false
 	var main: Node = ai._last_stand.main
-	if main._guided_opening_active or _player_soldiers().size() < STRONG_PLAYER:
+	if main._guided_opening_active or _player_soldiers().size() < STRONG_PLAYER or ai._last_stand.phase == ai._last_stand.Phase.FLAG:
 		return false
 	ai._raid_units.clear()  # Whoever is left of the guided start.
 	return true

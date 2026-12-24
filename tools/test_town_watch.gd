@@ -25,6 +25,7 @@ func run_cases() -> void:
 	await _who_stays()
 	await _too_far()
 	await _who_ran_home()
+	await _who_holds_a_ring()
 
 
 func _a_raid() -> void:
@@ -43,6 +44,25 @@ func _a_raid() -> void:
 		if is_instance_valid(men[index]) and men[index].current_state != S.DEAD:
 			expect(men[index].global_position.distance_to(posts[index]) < 70.0, "one does not go back to his place: %.0f off" % men[index].global_position.distance_to(posts[index]))
 	remove(_alive(men))
+
+
+## A shrine or the Sacred Site beside a town: who stands in its ring holds it.
+func _who_holds_a_ring() -> void:
+	var shrine: Node2D = map.shrines[0]
+	var before: Array = [shrine.global_position, shrine.state, shrine.owning_player]
+	shrine.global_position = _yard
+	shrine.state = shrine.SiteState.CAPTURED
+	shrine.owning_player = 0
+	var guards: Array[Node2D] = _squad(T.INFANTRY, 3, 0, _yard)
+	var others: Array[Node2D] = _squad(T.INFANTRY, 3, 0, _yard + Vector2(40, 190))
+	expect(others.all(func(man: Node2D) -> bool: return man.global_position.distance_to(_yard) > shrine.get_capture_radius_world()), "fixture: the others stand in the ring")
+	var raiders: Array[Node2D] = _strike(1, _house)
+	expect(await step_until(func() -> bool: return _gone(others).size() == 3, 15.0), "%d of three free men go to the raider" % _gone(others).size())
+	expect(_gone(guards).is_empty(), "%d leave the ring they hold" % _gone(guards).size())
+	remove(_alive(guards + others + raiders))
+	shrine.global_position = before[0]
+	shrine.state = before[1]
+	shrine.owning_player = before[2]
 
 
 ## Too many for a raid, or more than there are men: the player decides.
