@@ -13,7 +13,9 @@ const SAVED_IN_DANGER: float = 0.5
 const LATE_SECONDS: float = 20.0
 ## Without this many soldiers nothing is saved while it is in danger.
 const FEWEST_SOLDIERS: int = 4
-## From the second age on an army this small comes before the third age.
+## An army that fell below this share of its largest, and below so many men, is
+## lost: until it has them again soldiers come before the third age and upgrades.
+const LOST_SHARE: float = 0.6
 const SMALL_ARMY: int = 14
 ## Seconds before the click in which the price of an age is put aside.
 const SAVING_SECONDS: Dictionary = {2: 50.0, 3: 60.0}
@@ -24,6 +26,11 @@ const IDLE_STOCK: int = 200
 ## Of food and wood together: one more building for soldiers.
 const IDLE_FOR_BUILDING: int = 450
 const MOST_BUILDINGS: int = 4
+## Food farther than this from the next drop-off, in tiles, or a source with less
+## than this left, soon needs a Farm instead.
+const FAR_TILES: float = 10.0
+const LAST_FOOD: int = 60
+const MOST_FARMS: int = 22
 ## Seconds between two villagers who change their work, while something is idle.
 const QUICK_REBALANCE: float = 2.0
 ## Upgrades for the economy wait for this many villagers.
@@ -31,6 +38,8 @@ const VILLAGERS_FOR_TOOLS: int = 18
 
 var ai: AIController
 var _danger_until: float = -INF
+var _largest_army: int = 0
+var _army_lost: bool = false
 
 
 func _init(controller: AIController) -> void:
@@ -41,8 +50,15 @@ func active() -> bool:
 	return ai._plan.is_active()
 
 
-## Once per decision: is home attacked by a serious number of men?
-func look_for_danger(threats: Array) -> void:
+## Once per decision: is home attacked by a serious number of men, is the army gone?
+func look_around(threats: Array) -> void:
+	var soldiers: int = ai._get_fighting_units().size()
+	_largest_army = maxi(_largest_army, soldiers)
+	if soldiers >= SMALL_ARMY:
+		_army_lost = false
+	elif soldiers < _largest_army * LOST_SHARE:
+		_army_lost = true
+		_largest_army = soldiers
 	if ai._evaluate_units_strength(threats) > ai._evaluate_units_strength(ai._get_fighting_units()) * DANGER_SHARE and not threats.is_empty():
 		_danger_until = ai._game_time + DANGER_SECONDS
 
@@ -80,7 +96,7 @@ func reserve() -> Dictionary:
 	if target == 0 or not ai._saving_for_age_up:
 		return {}
 	var due: float = ai._get_age_up_target_time(target)
-	if target == 3 and is_army_lost():
+	if target == 3 and _army_lost:
 		return {}
 	var share: float = clampf(1.0 - (due - ai._game_time) / float(SAVING_SECONDS[target]), 0.0, 1.0)
 	if in_danger():
@@ -95,9 +111,8 @@ func reserve() -> Dictionary:
 	return kept
 
 
-## It has fought and has hardly anybody left: soldiers before the third age.
 func is_army_lost() -> bool:
-	return GameManager.get_player_age(ai.player_id) >= 2 and ai._has_launched_field_attack and ai._get_fighting_units().size() < SMALL_ARMY
+	return _army_lost
 
 
 func leaves_reserve(cost: Dictionary) -> bool:
@@ -137,4 +152,40 @@ func rebalance_seconds(standard: float) -> float:
 
 
 func can_invest() -> bool:
-	return not in_danger() and GameManager.get_player_age(ai.player_id) >= 2 and ai._get_villagers().size() >= VILLAGERS_FOR_TOOLS
+	return not in_danger() and not _army_lost and GameManager.get_player_age(ai.player_id) >= 2 and ai._get_villagers().size() >= VILLAGERS_FOR_TOOLS
+
+
+## Farms before the flock, the deer and the berries near home are eaten.
+func farms_wanted(standard: int) -> int:
+	if GameManager.get_player_age(ai.player_id) < 2:
+		return standard
+	var farmers: int = 0
+	var soon: int = 0
+	for villager: UnitBase in ai._get_villagers():
+		if not is_instance_valid(villager.gather_target):
+			continue
+		if villager.gather_target is BuildingBase and villager.gather_target.building_type == BuildingData.BuildingType.FARM:
+			farmers += 1
+		elif needs_farm(villager):
+			soon += 1
+	if ai._farm_count > farmers:
+		return mini(standard, ai._farm_count)  # One stands empty or is being built.
+	return maxi(standard, mini(MOST_FARMS, farmers + mini(soon, 1)))
+
+
+func needs_farm(villager: UnitBase) -> bool:
+	var source: ResourceNode = villager.gather_target as ResourceNode if is_instance_valid(villager.gather_target) else null
+	if source == null or source.resource_type != "food":
+		return false
+	return source.remaining < LAST_FOOD or not ai._my_buildings.any(func(building: Variant) -> bool:
+		return is_instance_valid(building) and building.is_drop_off_point("food") and WildlifeData.tile_distance(building.global_position, source.global_position) <= FAR_TILES)
+
+
+## With so much of everything in the bank nobody trains at a measured pace.
+func is_rich() -> bool:
+	return minf(idle("food"), idle("wood")) >= IDLE_STOCK
+
+
+## Gold nobody needs hires a soldier.
+func has_gold_to_spare(price: int) -> bool:
+	return idle("gold") - price >= IDLE_STOCK / 2 and leaves_reserve({"gold": price})

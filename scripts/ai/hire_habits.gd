@@ -22,6 +22,10 @@ static func consider(ai: AIController) -> void:
 		if price <= PRICE_IN_NEED:
 			hire.buy(ai.player_id)
 		return
+	if ai._growth.active():
+		if price <= PRICE_TO_SPARE and soldiers < ai._plan.soldier_cap(1000) and ai._allows_boom_spend({"gold": price}) and ai._growth.has_gold_to_spare(price):
+			hire.buy(ai.player_id)
+		return
 	if price > PRICE_TO_SPARE or soldiers >= ai._plan.soldier_cap(1000) or not ai._allows_boom_spend({"gold": price}):
 		return
 	if ResourceManager.get_resource(ai.player_id, "gold") - price >= ai._get_gold_bank_target() + SPARE_GOLD:

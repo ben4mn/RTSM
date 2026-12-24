@@ -685,7 +685,7 @@ func _assign_safe_worker_to_completed_farm(farm_node: Node) -> void:
 			continue
 		if (
 			state == UnitBase.State.GATHERING
-			and str(villager.get("carried_resource_type")) != "food"
+			and (str(villager.get("carried_resource_type")) != "food" or _growth.active() and _growth.needs_farm(villager))
 		):
 			candidates.append(villager)
 	# Prefer idle workers, then surplus gold before the wood that is funding the
@@ -746,7 +746,7 @@ func _is_specific_resource_reachable(
 
 
 func _completed_farm_worker_score(villager: UnitBase) -> int:
-	if int(villager.get("current_state")) == UnitBase.State.IDLE:
+	if int(villager.get("current_state")) == UnitBase.State.IDLE or _growth.active() and _growth.needs_farm(villager):
 		return 0
 	if str(villager.get("carried_resource_type")) == "gold":
 		return 1
@@ -877,7 +877,7 @@ func _update_pressure_state() -> void:
 		_last_defense_threat_position = _average_node_position(threats)
 		_last_defense_threat_time = _game_time
 	if _growth.active():
-		_growth.look_for_danger(threats)
+		_growth.look_around(threats)
 		_is_under_pressure = _growth.in_danger()
 		return
 
@@ -2200,6 +2200,8 @@ func _get_target_building_counts(age: int) -> Dictionary:
 		var worker_targets: Dictionary = _get_economy_worker_targets(villagers, ResourceManager.get_all_resources(player_id))
 		farm_target = maxi(farm_target, clampi(int(worker_targets.get("food", 1)), 1, 12 if _uses_compact_population_policy() else 22))
 
+	if _growth.active():
+		farm_target = _growth.farms_wanted(farm_target)
 	var targets: Dictionary = {
 		# Houses are exclusively demand-driven by _check_house_need().
 		BuildingData.BuildingType.HOUSE: 0,
@@ -2591,6 +2593,8 @@ func _check_research() -> void:
 	if _needs_compact_worker_recovery():
 		return
 	if _saving_for_age_up and not _is_under_pressure and _uses_compact_population_policy():
+		return
+	if _growth.active() and _growth.is_army_lost():
 		return
 
 	# Round 2 B (minimal port): research is timed and occupies one building's

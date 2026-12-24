@@ -7,7 +7,7 @@ extends RefCounted
 enum Id { NONE, WOLF, MASON }
 
 const NAMES: Dictionary = {Id.WOLF: "The Wolf", Id.MASON: "The Mason"}
-const TRAITS: Dictionary = {Id.WOLF: "Strikes early, lives poor.", Id.MASON: "Starts slow, ends huge."}
+const TRAITS: Dictionary = {Id.WOLF: "Strikes early, strikes often.", Id.MASON: "Starts slow, ends huge."}
 const OPENINGS: Dictionary = {Id.WOLF: "feudal_pressure", Id.MASON: "two_tc_boom"}
 
 ## On Medium an army that nobody harms is no larger than this: at the first
@@ -98,7 +98,7 @@ func soldier_cap(dark_standard: int) -> int:
 
 func _cap_by_time() -> int:
 	var slow: Array = value("soldiers_at", [])
-	return 1000 if slow.is_empty() else int(slow[1]) + maxi(0, int((ai._game_time - float(slow[0])) / 60.0 * float(slow[2])))
+	return 1000 if slow.is_empty() or ai._growth.is_rich() else int(slow[1]) + maxi(0, int((ai._game_time - float(slow[0])) / 60.0 * float(slow[2])))
 
 
 ## The first big attack is never larger than a careful player could have built.
