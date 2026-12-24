@@ -78,7 +78,7 @@ func tick() -> void:
 	if _deck.bar_name != _leaving:
 		_leaving = &""
 	elif not (_deck.panel(_leaving) as DeckBar).is_in_use():
-		_deck.close_bar()
+		_deck.close_bar(true)
 		_leaving = &""
 
 

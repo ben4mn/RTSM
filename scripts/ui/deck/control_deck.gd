@@ -186,11 +186,16 @@ func _open(bar: StringName, deaf_msec: int) -> void:
 	_after_bar_change()
 
 
-func close_bar() -> void:
+## With `keeps_line` what the last card answered stays to be read.
+func close_bar(keeps_line: bool = false) -> void:
 	if bar_name != &"":
+		var said: String = _said
+		var left: float = _said_left
 		_put_away(bar_name)
 		bar_name = &""
 		_after_bar_change()
+		if keeps_line and left > 0.0:
+			say(said, left)
 
 
 func toggle_bar(bar: StringName) -> void:
