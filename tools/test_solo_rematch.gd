@@ -44,6 +44,7 @@ func _profiles(screen: CanvasLayer) -> void:
 	screen.show_defeat(stats)
 	_expect(not screen.rematch_button.visible and screen.play_again_button.text == "New game", "online results keep their three actions")
 	NetworkSession.online = false
+	screen.harder_rival = "the Mason, Mongols"
 	for phone: Vector2i in [Vector2i(667, 375), Vector2i(844, 390)]:
 		for scale_factor: float in [1.0, 1.075, 1.15]:
 			get_window().size = phone
@@ -169,14 +170,18 @@ func _real_matches() -> void:
 	_expect(result.harder_button.is_visible_in_tree() and not result.play_again_button.visible, "a Medium win offers a harder rival")
 	await _after_fade(last_shown, result)
 	var harder: Vector2 = result.harder_button.get_global_rect().get_center()
+	var announced: String = result.harder_button.text
 	await _touch(harder, true)
 	await _touch(harder, false)
 	main = await _wait_main(beaten)
 	if main == null: return
 	var next: Dictionary = _match_facts(main)
 	_expect(next.difficulty == original.difficulty + 1 and next.seed != original.seed, "harder rival, new map: " + str(next))
-	for kept: String in ["style", "you", "rival", "mode", "cap"]:
+	for kept: String in ["you", "mode", "cap"]:
 		_expect(next[kept] == original[kept], "harder rival keeps " + kept)
+	for other: String in ["style", "rival"]:
+		_expect(next[other] != original[other], "the harder match has the same " + other)
+	_expect(CivilizationData.get_civilization_name(next.rival) in announced, "the button named somebody else: " + announced)
 	_expect(_preferences() == preferences, "next-game preferences survive a harder rival")
 	main._conclude_match(0, "Sacred control banked for 3:00")
 	main.get_node("MatchEnding").finish()

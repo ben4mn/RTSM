@@ -25,6 +25,7 @@ signal ai_wants_to_age_up()
 signal ai_attack_launched(units: Array, target_pos: Vector2)
 signal ai_war_horn(from: Vector2)  # the army set off from here and is about ten seconds away
 signal ai_last_charge()
+signal ai_answers(kind: int, against: int)  # it trains `kind` now, because it saw many of `against`
 
 # ── Difficulty ───────────────────────────────────────────────────────────
 enum Difficulty { EASY, MEDIUM, HARD }
@@ -66,6 +67,8 @@ var _plan := RIVAL_PLAN.new(self)
 var _last_stand := LAST_STAND.new(self)
 var _raiders := RAIDERS.new(self)
 var _momentum := preload("res://scripts/ai/momentum.gd").new(self)
+var _judgement := preload("res://scripts/ai/judgement.gd").new(self)
+var _answer := preload("res://scripts/ai/answer.gd").new(self)
 var _attack_wave_target_position: Vector2 = Vector2(-1, -1)
 var _attack_wave_target_ref: WeakRef = null
 var _attack_wave_best_distance: float = INF
@@ -765,7 +768,8 @@ func _on_decision_tick() -> void:
 	_cleanup_references()
 	_update_enemy_memory()
 
-	var soldiers_first: bool = _raid_answer.tick()
+	_answer.tick()
+	var soldiers_first: bool = _raid_answer.tick() or _momentum.needs_soldiers()
 	# Update game phase
 	_update_ai_state()
 	_update_pressure_state()
@@ -783,8 +787,10 @@ func _on_decision_tick() -> void:
 		_shrine.recruit_first_pair()
 		_check_villager_production()
 		_check_age_up()
-	var rebuilding: bool = _check_rebuilding()
-	if not rebuilding:
+	# Nobody lays foundations at the feet of an army that rules the town.
+	var besieged: bool = _is_besieged()
+	var rebuilding: bool = not besieged and _check_rebuilding()
+	if not rebuilding and not besieged:
 		_check_house_need()
 		if not soldiers_first:
 			_check_building_construction()
@@ -802,6 +808,7 @@ func _on_decision_tick() -> void:
 	_check_scouting()
 	_micro_damaged_units()
 	_momentum.tick()
+	_judgement.tick()
 	_raiders.tick()
 	_check_attack_or_defend()
 	_hold_off_town_centers()  # Round 2 E2: no early Town Center kills below Hard
@@ -810,6 +817,10 @@ func _on_decision_tick() -> void:
 		var work: Dictionary = _get_economy_work_counts()
 		print("[AI_TRACE] t=%d p%d %s mil=%d field=%d obj=%d mode=%s thr=%d wave=%s prefTC=%s work=%s want=%s bank=%s camps=%d farms=%d" % [int(_game_time), player_id, _last_strategy_decision, _get_military_units().size(), _get_field_military(_get_base_reserve_units(_get_military_units())).size(), _objective_units.size(), _objective_mode_name(), _get_attack_threshold(), _attack_in_progress, _prefer_town_centers, str(work), str(_get_economy_worker_targets(int(work.get("food", 0)) + int(work.get("wood", 0)) + int(work.get("gold", 0)), ResourceManager.get_all_resources(player_id))), str(ResourceManager.get_all_resources(player_id)), _resource_camp_count, _farm_count])
 	if PerfProbe.on: PerfProbe.add(&"ai.tick", _pp)
+
+
+func _is_besieged() -> bool:
+	return _raid_answer.should_hold(_find_defense_threats(), _get_fighting_units()) if _raid_answer.enabled() else false
 
 
 func _build_scout_waypoints(map_center: Vector2) -> void:
@@ -1821,6 +1832,7 @@ func _check_military_production() -> void:
 				_try_train_from_building(building_type, unit_type)
 				return
 		if _try_train_from_building(building_type, unit_type):
+			_answer.note_order(unit_type)
 			trains_done += 1
 			if trains_done >= trains_allowed:
 				break
@@ -2344,6 +2356,10 @@ func _missing_production_lines() -> Array:
 			lines = [BuildingData.BuildingType.STABLE, BuildingData.BuildingType.BARRACKS, BuildingData.BuildingType.ARCHERY_RANGE]
 		CivilizationData.Civilization.VERDANT_LEAGUE:
 			lines = [BuildingData.BuildingType.ARCHERY_RANGE, BuildingData.BuildingType.BARRACKS, BuildingData.BuildingType.STABLE]
+	var answer: int = _get_training_building_type_for_unit(_answer.kind)
+	if answer in lines:
+		lines.erase(answer)
+		lines.push_front(answer)
 	return lines.filter(func(building_type: int) -> bool: return _get_building_count(building_type) == 0)
 
 
@@ -2444,6 +2460,7 @@ func _get_scale_training_plan(plan: Array) -> Array:
 			return float(counts.get(unit_type, 0)) / float(total) < MAX_LINE_SHARE and _find_building_of_type(_get_training_building_type_for_unit(int(unit_type))) != null)
 		if not open_lines.is_empty():
 			ranked = open_lines
+	ranked = _answer.arrange(ranked)
 	var wanted_siege: int = 0
 	if GameManager.get_player_age(player_id) >= 3:
 		if total >= mini(10, _get_attack_threshold()):
@@ -3368,6 +3385,8 @@ func _micro_damaged_units() -> void:
 		# regenerate (Garrison.HOME_HEAL_RADIUS_TILES), and rejoin when whole.
 		var outward: Vector2 = _staging_point - _base_position
 		fallback_point = _base_position + (outward.normalized() if outward.length() > 1.0 else Vector2.DOWN) * float(MapData.TILE_WIDTH) * 2.5
+	if heals_at_home and difficulty != Difficulty.HARD:
+		return  # Only Hard saves its wounded: a kill nobody can prevent is worth more to the player.
 	for unit in _get_military_units():
 		if not is_instance_valid(unit):
 			continue
@@ -3687,11 +3706,12 @@ func _check_attack_or_defend() -> void:
 		_last_strategy_decision = "learning_regroup"
 		return
 
-	if _check_sacred_site_strategy():
+	if _momentum.is_recovering() and not _attack_in_progress and not _judgement.is_last_chance():
+		_release_objective_units()
+		_momentum.gather_home()
 		return
 
-	if _momentum.is_recovering() and not _attack_in_progress:
-		_momentum.gather_home()
+	if _check_sacred_site_strategy():
 		return
 
 	_shrine.tick()
@@ -3786,9 +3806,10 @@ func _check_attack_or_defend() -> void:
 			_mass_peak_time = _game_time
 		if _has_launched_field_attack and army_size >= maxi(6, ceili(float(threshold) * 0.7)) and _game_time - _mass_peak_time >= float(_plan.value("stall_seconds", MASS_STALL_SECONDS)):
 			force_attack = true
-		if army_size >= threshold or _momentum.is_finishing():
+		var far_ahead: bool = _momentum.is_far_ahead(military)
+		if army_size >= threshold or _momentum.is_finishing() or far_ahead:
 			force_attack = true
-		if not _has_launched_field_attack and _game_time < force_attack_time:
+		if not _has_launched_field_attack and _game_time < force_attack_time and not far_ahead:
 			_last_strategy_decision = "opening_staging"
 			return
 		if difficulty == Difficulty.EASY and _game_time - _last_field_attack_time < EASY_WAVE_REST_SECONDS + 60.0:
@@ -3801,7 +3822,10 @@ func _check_attack_or_defend() -> void:
 				if _healing_ids.has(unit.get_instance_id()) and unit.hp >= unit.max_hp * HEAL_JOIN_RATIO:
 					_healing_ids.erase(unit.get_instance_id())
 					military.append(unit)
-			military = _plan.trim_first_wave(military.filter(func(unit: Variant) -> bool: return unit not in _shrine.units))
+			military = military.filter(func(unit: Variant) -> bool: return unit not in _shrine.units)
+			var first: Array = _plan.trim_first_wave(military)
+			if not _momentum.would_lose(first):
+				military = first  # Else everybody goes, or nobody.
 			if difficulty == Difficulty.EASY:
 				# K: small waves that grow slowly; the rest of the army stays home.
 				military = military.slice(0, _get_easy_wave_size())
@@ -3809,6 +3833,9 @@ func _check_attack_or_defend() -> void:
 				force_attack = false
 
 	# Launch full attack if army is strong enough or timed threshold reached
+	if (military.size() >= threshold or force_attack) and _momentum.would_lose(military):
+		_last_strategy_decision = "outmatched"
+		return
 	if military.size() >= threshold or force_attack:
 		_mass_peak = 0
 		_mass_peak_time = _game_time
@@ -4302,7 +4329,7 @@ func _choose_counter_target(unit: UnitBase, threats: Array, allocations: Diction
 	var best: UnitBase = null
 	var best_score: float = -INF
 	for threat: UnitBase in threats:
-		if not is_instance_valid(threat) or threat.current_state == UnitBase.State.DEAD:
+		if not is_instance_valid(threat) or threat.current_state == UnitBase.State.DEAD or _judgement.is_let_go(unit, threat):
 			continue
 		var score: float = 240.0 if Combat.get_counter_bonus(unit.unit_type, threat.unit_type) > 1.0 else 120.0
 		score -= minf(500.0, unit.global_position.distance_to(threat.global_position)) * 0.1

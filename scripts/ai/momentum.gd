@@ -8,14 +8,20 @@ extends RefCounted
 ## What was seen counts for this long.
 const MEMORY_SECONDS: float = 45.0
 ## Below this share of the army it saw a side has lost, above the second it comes again.
-const LOST_SHARE: float = 0.5
-const READY_SHARE: float = 0.8
+const LOST_SHARE: float = 0.6
+const READY_SHARE: float = 1.0
+## An army goes out only when it has at least this share of what it saw last.
+const WORTH_SHARE: float = 0.95
+const GAMBLE_SHARE: float = 0.75
 const REST_SECONDS: float = 75.0
 ## After a rest it has to try something, ready or not.
 const AWAKE_SECONDS: float = 45.0
+## With fewer villagers than this they come first.
+const FEWEST_HANDS: int = 10
 ## So much stronger, with at least so many men, is the time to end the match.
 const FINISH_RATIO: float = 2.0
 const FINISH_SOLDIERS: int = 14
+const AHEAD_SOLDIERS: int = 8
 ## Fresh soldiers follow the army to the Town Center in groups of this size.
 const FOLLOW_GROUP: int = 6
 
@@ -54,6 +60,28 @@ func tick() -> void:
 	elif town_center().get("node") != null:
 		# It looks at their Town Center, and no soldier has come for a long time.
 		finishing = true
+
+
+## The army left a fight it was losing against so much.
+func rest(against: float, seconds: float = REST_SECONDS) -> void:
+	rest_until = maxf(rest_until, ai._game_time + seconds)
+	wanted_strength = maxf(against, seen_strength if _knows() else 0.0)
+
+
+## While it recovers every resource goes to soldiers first.
+func needs_soldiers() -> bool:
+	return is_recovering() and ai._get_villagers().size() >= FEWEST_HANDS and ai._evaluate_units_strength(ai._get_fighting_units()) < wanted_strength
+
+
+## Hard does not wait for its clocks with so many more than it saw.
+func is_far_ahead(units: Array) -> bool:
+	return ai.difficulty == AIController.Difficulty.HARD and units.size() >= AHEAD_SOLDIERS and _knows() and ai._evaluate_units_strength(units) >= seen_strength * FINISH_RATIO
+
+
+func would_lose(units: Array) -> bool:
+	# On Hard the first attack comes early, and may be a gamble.
+	var gamble: bool = ai.difficulty == AIController.Difficulty.HARD and not ai._has_launched_field_attack
+	return _knows() and ai._evaluate_units_strength(units) < seen_strength * (GAMBLE_SHARE if gamble else WORTH_SHARE)
 
 
 func is_recovering() -> bool:

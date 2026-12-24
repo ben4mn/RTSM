@@ -16,6 +16,7 @@ func run_cases() -> void:
 	_check_standard()
 	await _check_save_and_rematch()
 	await _check_setup()
+	_check_harder()
 
 
 func _check_choice() -> void:
@@ -162,3 +163,16 @@ func _check_setup() -> void:
 	GameManager._load_preferences()
 	expect(GameManager.selected_rival == PLAN.Id.MASON, "and is remembered")
 	menu.free()
+
+
+## "Harder rival" is somebody else on another map, and the button knows who.
+func _check_harder() -> void:
+	for played_rival: int in [PLAN.Id.NONE, PLAN.Id.WOLF, PLAN.Id.MASON]:
+		for map_seed: int in [7, 8]:
+			var played := {"selected_map_seed": map_seed, "selected_map_archetype": map_seed % 5, "selected_difficulty": AIController.Difficulty.EASY if played_rival == PLAN.Id.NONE else AIController.Difficulty.MEDIUM,
+				"selected_population_limit": 80, "selected_match_mode": SkirmishData.MatchMode.STANDARD, "selected_civilization": 0, "selected_opponent_civilization": 1, "selected_rival": played_rival}
+			var next: Dictionary = PLAN.harder_than(played)
+			expect(next.selected_difficulty == played.selected_difficulty + 1 and next.selected_civilization == 0, "one step up, with my own kingdom")
+			expect(next.selected_rival in PLAN.NAMES and next.selected_rival != played_rival, "it is the same character again")
+			expect(next.selected_opponent_civilization != 1 and next.selected_map_archetype != played.selected_map_archetype and next.selected_map_seed == -1, "the same kingdom or map again")
+			expect(CivilizationData.get_civilization_name(next.selected_opponent_civilization) in PLAN.describe(next), "the button does not say who comes")

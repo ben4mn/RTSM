@@ -243,7 +243,8 @@ static func resolve_unit_hit(attacker: UnitBase, defender: UnitBase, final_damag
 
 static func deal_damage_to_building(attacker: UnitBase, defender: BuildingBase) -> void:
 	var stood: bool = defender.state == BuildingBase.State.ACTIVE
-	defender.take_damage(roundi(calculate_building_damage(attacker) * RaidLoot.blow(attacker, defender)))
+	# A falling town gives way faster than a raid does: one of the two counts.
+	defender.take_damage(roundi(calculate_building_damage(attacker) * maxf(RaidLoot.blow(attacker, defender), FallingTown.blow(defender))))
 	if stood:
 		RaidLoot.building_struck(attacker, defender)
 	UnitAbilities.on_building_hit(attacker, defender)  # An Outrider's hit pillages gold.

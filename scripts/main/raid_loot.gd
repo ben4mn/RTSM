@@ -4,10 +4,11 @@ extends RefCounted
 ##
 ## A finished House, Farm or Camp pays at the moment soldiers set it on fire,
 ## and not again before it was repaired to full. A slain villager pays a little
-## gold and what he carried. Raiders (Plans) get three times that. Soldiers' blows on what
-## pays count double, so that a raid is over before the army is home. Online the
-## server keeps the last payments and the one who earned them sees them. One
-## instance per match, `main.raid_loot`.
+## gold and what he carried. Raiders (Plans) get three times that. A town that falls
+## (FallingTown) pays nothing. Soldiers' blows on what pays count double, so that
+## a raid is over before the army is home. Online the server keeps the last
+## payments and the one who earned them sees them. One instance per match,
+## `main.raid_loot`.
 
 const FIRE_GOLD := 40
 const VILLAGER_GOLD := 20
@@ -57,7 +58,7 @@ static func install(main: Node) -> void:
 ## A unit has just hit a finished building. It burns now, or fell at once.
 static func building_struck(attacker: UnitBase, building: BuildingBase) -> void:
 	var loot: RaidLoot = _live.get_ref() as RaidLoot if _live != null else null
-	if loot == null or building.building_type not in PAYING_BUILDINGS or loot._paid.has(building.get_instance_id()) or not is_raider(attacker, building.player_owner):
+	if loot == null or building.building_type not in PAYING_BUILDINGS or loot._paid.has(building.get_instance_id()) or not is_raider(attacker, building.player_owner) or FallingTown.is_falling(building):
 		return
 	if building.state == BuildingBase.State.DESTROYED or BuildingFire.is_burning(building):
 		loot._paid[building.get_instance_id()] = true
@@ -78,7 +79,7 @@ static func blow(attacker: UnitBase, building: BuildingBase) -> float:
 
 ## A blow of a unit killed another one.
 func unit_slain(attacker: UnitBase, victim: UnitBase) -> void:
-	if victim is Villager and is_raider(attacker, victim.player_owner):
+	if victim is Villager and is_raider(attacker, victim.player_owner) and not FallingTown.falls(victim.player_owner):
 		var pay: Dictionary = (victim as Villager).get_carried_resources()
 		pay["gold"] = int(pay.get("gold", 0)) + VILLAGER_GOLD
 		_pay(attacker.player_owner, pay, victim.global_position, "villagers")
@@ -122,7 +123,7 @@ func _show(pay: Dictionary, place: Vector2) -> void:
 				_number["label"].hide()
 		_number = {"at": GameManager.game_time, "place": place, "pay": pay}
 		var raiders: bool = Plans.of(0).get("plan", "") == "raiders"
-		_number["label"] = VFX.resource_float(_main.get_tree(), place + Vector2(0.0, -30.0), text_of(pay), KingdomTheme.GOLD if raiders else KingdomTheme.PARCHMENT, NUMBER_SIZE, "x2" if raiders else "", NUMBER_STAYS)
+		_number["label"] = VFX.resource_float(_main.get_tree(), place + Vector2(0.0, -30.0), text_of(pay), KingdomTheme.GOLD if raiders else KingdomTheme.PARCHMENT, NUMBER_SIZE, "x3" if raiders else "", NUMBER_STAYS)
 
 
 ## "+40 wood" or "+6 food +4 wood"

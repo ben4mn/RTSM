@@ -96,6 +96,17 @@ func _test_who_is_not_paid() -> void:
 	Combat.deal_damage(rider, soldier)
 	expect(_bank(0) == bank and soldier.current_state == UnitBase.State.DEAD, "a soldier pays")
 	kill(rider)
+	# The town of a beaten rival falls faster than a raid burns, and pays nothing.
+	FallingTown.set_falling(1, true)
+	expect(_burn(B.HOUSE, 1, 0) == NOTHING and _slay({"wood": 7}) == NOTHING, "a falling town pays")
+	house = _build(B.HOUSE, 1)
+	rider = _rider(0)
+	var whole: float = house.hp
+	Combat.deal_damage_to_building(rider, house)
+	expect(is_equal_approx(whole - house.hp, roundf(Combat.calculate_building_damage(rider) * FallingTown.BLOW)), "one blow at a House of a falling town took %s" % (whole - house.hp))
+	FallingTown.set_falling(1, false)
+	house.take_damage(100000.0)
+	kill(rider)
 
 
 func _test_villagers() -> void:

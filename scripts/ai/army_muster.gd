@@ -10,7 +10,7 @@ enum Phase { NONE, GATHER, MARCH }
 
 ## The horn sounds this long before the first soldiers can be seen. The first
 ## blows fall a few seconds later.
-const WARNING_SECONDS: float = 7.0
+const WARNING_SECONDS: float = 9.0
 const MARCH_SPEED: float = 77.0
 ## An army that already stands this near its next target goes on without a halt.
 const AT_THE_GATES: float = 900.0
@@ -24,8 +24,8 @@ const LATECOMER_SECONDS: float = 45.0
 const CONTACT_RADIUS: float = 420.0
 ## A wave turns home when what it can see near it is this much stronger, or
 ## when it is down to LOSS_SHARE of what set off and still the weaker side.
-const OUTMATCHED_RATIO: float = 1.5
-const LOSS_SHARE: float = 0.4
+const OUTMATCHED_RATIO: float = 1.25
+const LOSS_SHARE: float = 0.5
 ## Fresh soldiers join a fight at the Sacred Site in groups of this size.
 const JOIN_GROUP: int = 4
 const JOIN_DISTANCE: float = 520.0
@@ -158,7 +158,7 @@ func _tick_front() -> void:
 	if front.is_empty():
 		return
 	if _enemy_strength_near(ai._average_node_position(front)) > OUTMATCHED_RATIO * ai._evaluate_units_strength(front):
-		_walk_home(front)
+		walk_home(front)
 		front.clear()
 	elif phase == Phase.NONE and ai._get_closest_wave_distance(ai._attack_wave_units, goal) <= AT_THE_GATES:
 		ai._attack_wave_units.append_array(front)
@@ -249,11 +249,11 @@ func retreat() -> void:
 	var members: Array = ai._get_attack_wave_survivors()
 	members.append_array(front.filter(func(unit: Variant) -> bool: return ai._is_live_tree_node(unit) and (unit as UnitBase).current_state != UnitBase.State.DEAD))
 	ai._clear_attack_wave()
-	_walk_home(members)
+	walk_home(members)
 	ai._last_strategy_decision = "retreat"
 
 
-func _walk_home(units: Array) -> void:
+func walk_home(units: Array) -> void:
 	var members: Array[UnitBase] = []
 	members.assign(units)
 	for order: Dictionary in PLANNER.plan(ai.game_map, members, ai._world_to_tile(home_point()), ai._my_units, ai.player_id):

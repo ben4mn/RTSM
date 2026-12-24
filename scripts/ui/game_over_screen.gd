@@ -48,6 +48,8 @@ signal problem_report_requested()
 const HOME := Color("a4d9c0")
 const RIVAL := Color("f2ae98")
 ## Taps from the end of the fight may still be coming.
+## Who comes with the harder match: "the Mason, English".
+var harder_rival: String = ""
 var opened_by_tap: bool = false
 var _online_result: bool = false
 var _details_open: bool = false
@@ -255,6 +257,7 @@ func _show_result(text: String, color: Color, stats: Dictionary) -> void:
 	var won: bool = decided and color == KingdomTheme.GOLD
 	_configure_actions(not _online_result and rematch_requested.has_connections(), won and int(stats.get("difficulty", HARDEST)) < HARDEST)
 	if harder_button.visible:
+		harder_button.text = "Harder: %s" % harder_rival
 		(harder_button.get_child(0) as Label).text = "%s, new map" % DIFFICULTY_NAMES[int(stats.difficulty) + 1]
 	result_label.text = text
 	result_label.add_theme_color_override("font_color", color)
