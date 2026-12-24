@@ -126,7 +126,10 @@ func card(id: StringName) -> DeckCard:
 	return deck.card(id)
 
 
+## Of a card the player has seen for a moment: one that has only just come lets
+## the finger through to the map. `card(id).get_global_rect()` does not wait.
 func center(id: StringName) -> Vector2:
+	card(id)._here_from = 0
 	return card(id).get_global_rect().get_center()
 
 

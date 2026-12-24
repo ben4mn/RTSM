@@ -10,8 +10,6 @@ signal bar_changed(name: StringName)
 signal routed(id: StringName, args: Dictionary)
 
 const OPEN_GUARD_MSEC := 200
-## How long X is deaf after a bar that went by itself: it lets go of people then.
-const BACK_GUARD_MSEC := 400
 const UNDO_GUARD_MSEC := 400
 ## In a fight Undo shows its words this long, then only its arrow.
 const UNDO_WORDS_SECONDS := 3.0
@@ -22,6 +20,7 @@ const MINIMAP_AREA := &"minimap"
 ## An answer gives way sooner to the next step of a lesson.
 const SAY_IN_LESSON := 1.6
 const LESSON_AREA := &"start"
+const LET_GO_AREA := &"back"
 
 ## A bar that something else opened stays through a tap on its own button this
 ## long: he wanted it open too.
@@ -53,6 +52,8 @@ var _hold: BarHold
 ## When something other than its button opened the bar.
 var _opened_at: int = -OPENED_MSEC
 var _left := LeftPlaces.new()
+## When the whole deck was shown: what comes with it is there at once.
+var _shown_at: int = 0
 
 
 func _init() -> void:
@@ -70,6 +71,7 @@ func _ready() -> void:
 	add_panel(MINIMAP_AREA, FieldMinimap.new())
 	add_panel(&"squad", SquadPad.new())
 	add_panel(&"pad", MainPad.new())
+	add_panel(LET_GO_AREA, LetGoCard.new())
 	add_panel(&"clock", ClockButton.new())
 	add_panel(&"sacred", SacredChip.new())
 	add_panel(&"notices", NoticeLane.new())
@@ -103,6 +105,15 @@ func _ready() -> void:
 	_line.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_line.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	add_child(_line)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_VISIBILITY_CHANGED and is_visible_in_tree():
+		_shown_at = Time.get_ticks_msec()
+
+
+func was_just_shown() -> bool:
+	return Time.get_ticks_msec() - _shown_at < DeckPanel.TOGETHER_MSEC
 
 
 func _input(event: InputEvent) -> void:
@@ -189,7 +200,6 @@ func _open(bar: StringName, deaf_msec: int) -> void:
 	if bar_name != &"":
 		_put_away(bar_name)
 	bar_name = bar
-	_hold.note_opened()
 	_bars[bar].refresh(snapshot)
 	_bars[bar].ignore_presses(deaf_msec)
 	_bars[bar].show()
@@ -215,7 +225,7 @@ func toggle_bar(bar: StringName) -> void:
 		close_by_hand()
 
 
-## X or its button. After the third time right after a purchase the line tells
+## With its button. After the third time right after a purchase the line tells
 ## how to do without.
 func close_by_hand() -> void:
 	var closed: StringName = bar_name
@@ -223,23 +233,12 @@ func close_by_hand() -> void:
 	_hold.note_closed(closed)
 
 
-## Closes the open bar. False when there was none.
+## Back and Escape: closes the open bar. False when there was none.
 func back() -> bool:
 	var open: bool = bar_name != &""
 	if open:
 		close_by_hand()
-		card(&"pad:back").ignore_presses(0)
 	return open
-
-
-## It goes by itself a moment after the last purchase there.
-func close_after_use(bar: StringName) -> void:
-	_hold.close_after_use(bar)
-
-
-## Its button is down: the bar is there as long as that.
-func is_bar_held() -> bool:
-	return _hold.is_holding()
 
 
 func opener_of(bar: StringName) -> StringName:
@@ -315,12 +314,6 @@ func forget_pick() -> void:
 		say("", 0.0)
 
 
-## A tap or a pull on the map has sent people somewhere.
-func note_map_order() -> void:
-	forget_pick()
-	_hold.give_way()
-
-
 func is_saying() -> bool:
 	return _said_left > 0.0
 
@@ -383,7 +376,7 @@ func owns_point(point: Vector2) -> bool:
 ## True where something of the deck is now. What is dropped where a card was a
 ## moment ago is meant for the map.
 func covers(point: Vector2) -> bool:
-	return get_occlusion_rects().any(func(rect: Rect2) -> bool: return rect.has_point(point))
+	return _all().any(func(each: DeckPanel) -> bool: return each.takes(point))
 
 
 ## Everything the deck covers now, in viewport units.
@@ -404,7 +397,7 @@ func describe() -> Array:
 				continue
 			var rect: Rect2 = one.get_global_rect()
 			rows.append({"id": String(id), "rect": [rect.position.x, rect.position.y, rect.size.x, rect.size.y],
-				"state": {"look": DeckCard.Look.keys()[one.look].to_lower(), "caption": one.caption, "note": one.note,
+				"state": {"look": DeckCard.Look.keys()[one.look].to_lower(), "caption": one.shown_caption(), "note": one.note,
 					"badge": one.shown_badge(), "star": one.star, "progress": one.progress, "held": one.is_held(),
 					"inert": one.inert, "pointed": one.pointed, "cost": one.cost, "missing": one.missing.keys(),
 					"kept": one.kept, "waits": one.waits, "cut": one.cut, "wanted": one.wanted, "need": one.need, "plus": one.plus, "dot": one.dot, "fresh": one.fresh, "short": one.short, "ring": one.ring, "crew": one.crew}})
@@ -493,7 +486,8 @@ func _light_opener() -> void:
 		var opener: DeckCard = card(_openers[bar])
 		if opener == null:
 			continue
-		if bar == bar_name:
+		opener.closes = bar == bar_name
+		if opener.closes:
 			opener.look = DeckCard.Look.LIT
 		elif opener.look == DeckCard.Look.LIT:
 			opener.look = DeckCard.Look.NORMAL

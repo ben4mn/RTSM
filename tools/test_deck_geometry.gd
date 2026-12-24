@@ -41,7 +41,13 @@ func _check(safe: Rect2) -> void:
 	_apart(safe, TARGETS, geo)
 	if safe.size.y >= 356.0:
 		_expect((geo["minimap"] as Rect2).size == DeckGeometry.minimap_size(safe), "%s: the minimap shrank to %s" % [safe, geo["minimap"]])
-	_expect((geo["undo"] as Rect2).position.y == (geo["notices"] as Rect2).position.y, "%s: Undo left the row of the notices" % safe)
+	# Off the battlefield wherever the strip has room for it, always at one end.
+	var undo: Rect2 = geo["undo"]
+	_expect(undo.end == (geo["undo_small"] as Rect2).end, "%s: the small Undo stands elsewhere" % safe)
+	if safe.size.x >= 800.0:
+		_expect(undo.position.y == (geo["strip"] as Rect2).position.y and absf(undo.end.x + DeckGeometry.GAP - (geo["sacred"] as Rect2).position.x) < 0.1, "%s: Undo is not beside the Site: %s" % [safe, undo])
+		_expect(absf((geo["notices"] as Rect2).end.x + DeckGeometry.GAP - (geo["minimap"] as Rect2).position.x) < 0.1, "%s: the notices do not reach the small map" % safe)
+	_expect((geo["squad"] as Rect2).encloses(geo["pad_back"]) and (geo["pad_back"] as Rect2).position.y == (geo["squad_hurt"] as Rect2).position.y, "%s: X is not beside Save hurt" % safe)
 	for counts: Array in BARS:
 		var bar: Dictionary = DeckGeometry.bar(geo, [counts[0]] as Array[int]) if counts[1] == 0 else DeckGeometry.upgrades(geo, counts[0], counts[1])
 		var wanted: int = counts[0] + counts[1]

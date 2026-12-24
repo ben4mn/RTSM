@@ -1,20 +1,14 @@
 class_name MainPad
 extends DeckPanel
-## The right thumb: X over both columns, See town and Army, Train and Build.
+## The right thumb: See town and Army, Train and Build.
 
 const PLACES: Dictionary[StringName, String] = {
-	&"pad:back": "pad_back", &"pad:look": "pad_look", &"army:all": "pad_army",
+	&"pad:look": "pad_look", &"army:all": "pad_army",
 	&"pad:train": "pad_train", &"pad:build": "pad_build",
 }
 
-## X only closes the bar now; else it lets go of people, with the bar if one is open.
-var _closes: bool = false
-
 
 func build() -> void:
-	var back: DeckCard = _add(&"pad:back", "Close", "close", "Close the bar")
-	back.layout = DeckCard.Layout.WIDE
-	back.deaf_again_msec = ControlDeck.BACK_GUARD_MSEC
 	_add(&"pad:look", "See town", "view", "Show your town")
 	var army: DeckCard = _add(&"army:all", "Army", "army", "Pick your fighters in view, hold for all, pull down to fall back")
 	army.hold = DeckCard.Hold.ONCE
@@ -36,22 +30,9 @@ func layout(geo: Dictionary) -> void:
 func refresh(snapshot: Dictionary) -> void:
 	var picked: Dictionary = snapshot.get("selection", {})
 	var soldiers: int = picked.get("fighters", 0)
-	var count: int = picked.get("count", 0)
 	cards[&"pad:train"].dot = int((snapshot.get("town", {}) as Dictionary).get("idle_centers", 0)) > 0
 	for bar: String in ["train", "build"]:
 		cards[StringName("pad:" + bar)].fresh = (snapshot.get(bar, {}) as Dictionary).get("news", false)
-	var back: DeckCard = cards[&"pad:back"]
-	back.visible = deck.bar_name != &"" or count > 0
-	var closes: bool = deck.bar_name != &"" and (picked.get("kind", "") != "units" or not snapshot.get("calm", true))
-	if _closes != closes:
-		# The bar went by itself: a tap meant for Close must not let go of people.
-		# After a tap on Close the deck takes the guard away again.
-		_closes = closes
-		back.cancel_press()
-		back.ignore_presses(0 if _closes else ControlDeck.BACK_GUARD_MSEC)
-	if back.visible:
-		back.caption = "Close" if _closes else "%d picked" % count
-		back.accessibility_name = "Close the bar" if _closes else "Let go of the %d picked" % count
 	var fighters: int = snapshot.get("fighters", 0)
 	var army: DeckCard = cards[&"army:all"]
 	army.visible = fighters > 0

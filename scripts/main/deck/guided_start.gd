@@ -248,9 +248,6 @@ func _go_on(stage: int) -> void:
 	_asked = 0.0
 	if stage == Stage.STOCK:
 		_stock = _town()._scarcest()
-	if stage in [Stage.STOCK, Stage.FIRST_FIGHT]:
-		# A short tap on Train left it open, and it covers what comes now.
-		deck.close_after_use(&"train")
 	if stage == Stage.FREE_PLAY:
 		_end()
 		GameManager.lessons_left.assign(FirstLessons.ALL.filter(func(id: String) -> bool: return id != FirstLessons.HOUSE or not _house_told))
@@ -397,8 +394,7 @@ func _say_shrine() -> Array:
 	if shrine == null:
 		return ["Tap the map. They march there and fight.", &""]
 	if not _shrine_shown and deck.held_ids().is_empty():
-		deck.close_after_use(&"train")
-		if deck.bar_name == &"" and not deck.snapshot.get("fighting", false):
+		if not deck.snapshot.get("fighting", false):
 			_shrine_shown = true
 			_shown_at = Time.get_ticks_msec()
 			if not _has_looked_around():
@@ -538,8 +534,6 @@ func _teach() -> void:
 		_read += DeckOrders.REFRESH_SECONDS
 		var now: Dictionary = {} if _is_busy() or _read >= READ_SECONDS else FirstLessons.tell(_lesson["id"], _facts([_lesson["id"]]))
 		if now.is_empty():
-			if _lesson["id"] in [FirstLessons.AGE, FirstLessons.SPEND] and not _is_busy() and _read < READ_SECONDS:
-				deck.close_after_use(deck.bar_name)  # It was bought.
 			_close_lesson()
 			_show("", &"")
 		else:

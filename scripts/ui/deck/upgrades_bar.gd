@@ -45,17 +45,13 @@ func refresh(snapshot: Dictionary) -> void:
 	var only_age: bool = upgrades["lines"].is_empty()
 	var age: Dictionary = upgrades["age"]
 	var open: int = age["target"] if not age.has("last") and (age["need"] == "" or age["progress"] >= 0.0) else 0
-	var settled: bool = is_visible_in_tree() and cards.values().any(func(card: DeckCard) -> bool: return card.is_settled())
 	if only_age != _only_age or open != _age:
 		_only_age = only_age
 		_age = open
 		_arrange()
 	for id: StringName in cards:
-		var shown: bool = not only_age if UpgradeOrders.LINES.has(id) else id in _plan_cards()
-		# In an open bar they come where the map was.
-		if shown and not cards[id].visible and settled:
-			cards[id].ignore_presses(ControlDeck.LEAVE_MSEC)
-		cards[id].visible = shown
+		if only_age or not UpgradeOrders.LINES.has(id):
+			cards[id].visible = id in _plan_cards()
 	for line: Dictionary in upgrades["lines"]:
 		_refresh_line(cards[line["id"]], line)
 		cards[line["id"]].star = line["id"] == upgrades.get("star", &"")
@@ -72,12 +68,12 @@ func _refresh_line(card: DeckCard, line: Dictionary) -> void:
 	var type: int = line["type"]
 	var building: String = DeckWords.building(type)
 	var state: Dictionary = {"caption": line["who"], "note": line["effect"], "cost": line["cost"], "missing": line["missing"], "need": "",
-		"progress": line["progress"], "plus": false, "look": DeckCard.Look.NORMAL}
+		"progress": line["progress"], "plus": false, "visible": true, "look": DeckCard.Look.NORMAL}
 	match step:
 		STEP.DONE:
 			state.merge({"look": DeckCard.Look.GREY, "cost": {}, "missing": {}}, true)
 		STEP.LATER:
-			state.merge({"look": DeckCard.Look.EMPTY, "note": DeckWords.AGES[line["age"]], "cost": {}, "missing": {}}, true)
+			state["visible"] = false
 		STEP.BUILD:
 			state.merge({"note": BuildBar.caption_of(type), "plus": true}, true)
 		STEP.COMING:
@@ -90,7 +86,7 @@ func _refresh_line(card: DeckCard, line: Dictionary) -> void:
 	_orders[card.id] = order
 	_done[card.id] = step == STEP.DONE
 	card.apply(state)
-	card.accessibility_name = "%s %s%s" % [line["who"], line["effect"], {STEP.DONE: ", done", STEP.LATER: ", not yet", STEP.BUILD: ", needs a %s" % building}.get(step, "")]
+	card.accessibility_name = "%s %s%s" % [line["who"], line["effect"], {STEP.DONE: ", done", STEP.BUILD: ", needs a %s" % building}.get(step, "")]
 
 
 func _draw_tick(card: DeckCard) -> void:
@@ -153,7 +149,7 @@ func _arrange() -> void:
 	var plans: Array[StringName] = _plan_cards()
 	var places: Dictionary = DeckGeometry.upgrades(_geo, 0 if _only_age else UpgradeOrders.LINES.size(), plans.size())
 	var slots: Array[Rect2] = places["slots"]
-	take_places(places, slots + (places["plans"] as Array[Rect2]))
+	take_places(places)
 	var ids: Array = UpgradeOrders.LINES.keys()
 	for index: int in slots.size():
 		cards[ids[index]].place(slots[index])

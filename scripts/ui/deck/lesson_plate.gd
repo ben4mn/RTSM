@@ -12,8 +12,6 @@ const BUTTON_WIDTH := 56.0
 const PADDING := 12.0
 const TEXT_SIZE := 18
 const MIN_WIDTH := 200.0
-## A lesson that just came does not take the tap that was meant for the map.
-const ARRIVE_MSEC := 400
 
 var _plate := Panel.new()
 var _words := Label.new()
@@ -49,9 +47,7 @@ func refresh(snapshot: Dictionary) -> void:
 	cards[BUTTON].caption = start.get("button", "Skip")
 	cards[BUTTON].icon = SKIP_ICON if cards[BUTTON].caption == "Skip" else OK_ICON
 	cards[BUTTON].accessibility_name = "Skip all lessons" if cards[BUTTON].caption == "Skip" else "Close this lesson"
-	if visible == _lesson.is_empty():
-		visible = not _lesson.is_empty()
-		ignore_presses(ARRIVE_MSEC)
+	visible = not _lesson.is_empty()
 
 
 func line_text() -> String:

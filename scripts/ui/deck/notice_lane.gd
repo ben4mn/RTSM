@@ -15,9 +15,6 @@ const SHORT_WIDTH := 150.0
 const TEXT_SIZE := 19
 const ICON_ROOM := 33.0
 const PADDING := 10.0
-## A card that just came, or says something new, swallows the tap that was
-## meant for what was there before.
-const ARRIVE_MSEC := 300
 ## A card that goes still catches the tap that was meant for it.
 const LEAVE_MSEC := 300
 
@@ -98,13 +95,15 @@ func refresh(snapshot: Dictionary) -> void:
 			else:
 				cards[id].hide()
 		else:
+			if cards[id].visible and _told.get(id, {}).get("key", "") != news[index].get("key", ""):
+				# The tap on its way was meant for the news before.
+				cards[id].cancel_press()
+				cards[id].ignore_presses(DeckCard.TURN_MSEC)
 			_show(id, true)
 			cards[id].caption = news[index]["text"]
 			cards[id].icon = CommandIcons.get_icon(news[index]["icon"])
 			cards[id].note = news[index].get("note", "")
 			cards[id].accessibility_name = "%s %s" % [news[index]["text"], cards[id].note]
-			if _told.get(id, {}).get("key", "") != news[index].get("key", ""):
-				_greet(id)
 			_told[id] = news[index]
 	for id: StringName in NEWS:
 		if cards[id].visible:
@@ -116,11 +115,6 @@ func act(id: StringName) -> void:
 	var action: Callable = _told.get(id, {}).get("action", Callable())
 	if action.is_valid():
 		action.call()
-
-
-func _greet(id: StringName) -> void:
-	cards[id].cancel_press()
-	cards[id].ignore_presses(ARRIVE_MSEC)
 
 
 ## How many news fit beside a raid and the bell.
@@ -175,8 +169,6 @@ func _show(id: StringName, wanted: bool) -> void:
 	var card: DeckCard = cards[id]
 	var now: int = Time.get_ticks_msec()
 	if wanted:
-		if not card.visible:
-			_greet(id)
 		card.show()
 		card.inert = false
 		_goes.erase(id)

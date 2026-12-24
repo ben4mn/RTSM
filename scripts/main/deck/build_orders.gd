@@ -145,10 +145,10 @@ func _show_waiting() -> void:
 
 func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming: int) -> Dictionary:
 	if _age_needed(type) > int(snapshot["age"]):
-		return _later(_age_needed(type))
+		return {"visible": false}
 	var cost: Dictionary = BuildingData.get_building_cost(type, 0)
 	var bargain: bool = GameManager.pays_half_for_town(0)
-	var state: Dictionary = {"fresh": _news.is_new(id) and not bargain,
+	var state: Dictionary = {"visible": true, "fresh": _news.is_new(id) and not bargain,
 		"wanted": bargain and type == B.TOWN_CENTER or sites.wish != "" and type == B.RESOURCE_CAMP, "cost": cost, "missing": {}, "note": "", "look": DeckCard.Look.NORMAL,
 		"badge": str(coming) if coming > 0 else ""}
 	if type == B.RESOURCE_CAMP:
@@ -167,11 +167,6 @@ func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming:
 	if type == B.HOUSE and _are_homes_full():
 		state.merge({"look": DeckCard.Look.GREY, "note": "Full", "missing": {}}, true)
 	return state
-
-
-## The card of something that comes with a later age.
-static func _later(age: int) -> Dictionary:
-	return {"look": DeckCard.Look.EMPTY, "note": DeckWords.AGES[age], "fresh": false, "wanted": false, "badge": ""}
 
 
 func _hint(free: bool) -> String:
@@ -391,20 +386,11 @@ func _go_on(point: Vector2) -> void:
 			card.ignore_presses(ControlDeck.LEAVE_MSEC)
 
 
-## A drag gave it its place: the bar goes, or its cards would come back under
-## the thumb that turns to the fight. A held Build button keeps it.
-func _leave() -> void:
-	if deck.is_bar_held():
-		_bring_back(_dragged)
-	else:
-		deck.close_bar(true)
-
-
 ## The cards come back where the finger has just been: only the one it had is
-## not deaf, for another try.
+## not deaf, for one more or another try.
 func _bring_back(id: StringName) -> void:
 	_put_down()
-	deck.panel(&"build").ignore_presses(ControlDeck.LEAVE_MSEC)
+	deck.panel(&"build").ignore_presses(DeckCard.TURN_MSEC)
 	if id != &"":
 		deck.card(id).ignore_presses(0)
 
@@ -491,10 +477,10 @@ func _drop(id: StringName, point: Vector2) -> void:
 	var on_map: bool = _left_bar and not main.hud.get_minimap_world(point).is_finite()
 	if on_map and fits and type == B.TOWN_CENTER and not sites.is_seen(type, tile):
 		_send_ahead(type, tile)
-		_leave()
+		_bring_back(id)
 		return
 	if on_map and fits and _build(type, tile):
-		_leave()
+		_bring_back(id)
 		return
 	_bring_back(id)
 	if not on_map:

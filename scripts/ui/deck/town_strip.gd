@@ -16,7 +16,6 @@ var _payable: int = 0
 
 
 func build() -> void:
-	margin_below = MARGIN_BELOW_TOP
 	for kind: String in STOCKS:
 		add_card(StringName("town:" + kind), {"layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon(kind),
 			"note": kind.capitalize(), "crew": 0, "hold": DeckCard.Hold.REPEAT,
