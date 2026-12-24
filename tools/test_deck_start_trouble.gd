@@ -166,6 +166,7 @@ func _soldiers_fell() -> void:
 		tap(&"train:infantry")
 		await wait(0.4)
 		expect(guide()._text == "Two more Warriors.", "one alone would lose: %s" % guide()._text)
+		expect(not guide()._shrine_shown, "the new ones are not shown the way again")
 		deck.close_bar()
 
 
@@ -253,8 +254,12 @@ func _lessons() -> void:
 	GameManager.lessons_left.assign([FirstLessons.AGE] as Array[String])
 	give(1000)
 	guide()._lesson_wait = 0.0
-	await wait(1.4)
-	expect(line().begins_with("Tap Age up for Age II."), "the second age: %s %s %s %s" % [line(), guide()._lesson, guide()._is_busy(), guide()._facts(GameManager.lessons_left)])
+	# The line follows the lesson one refresh later: wait for it, not for a time.
+	for look: int in 40:
+		if line().begins_with("Tap Age up for Age II."):
+			break
+		await wait(0.1)
+	expect(line().begins_with("Tap Age up for Age II."), "the second age: %s %s" % [line(), guide()._lesson])
 	tap(&"town:age")
 	await wait(0.5)
 	expect(guide()._lesson.is_empty(), "doing it ends the lesson")
