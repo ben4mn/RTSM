@@ -897,7 +897,7 @@ func _draw_words(ink: Color, light: bool) -> void:
 	var line: float = 24.0 if large else 15.0
 	var width: float = size.x - 6.0
 	var name_left: float = STAR_ROOM if star else 3.0
-	_draw_text(caption, Rect2(name_left, top, size.x - 3.0 - name_left, line), ink, 20 if large else TEXT_SIZE)
+	_draw_text(caption, Rect2(name_left, top, size.x - (14.0 if plus else 3.0) - name_left, line), ink, 20 if large else TEXT_SIZE)
 	var note_size: int = 15 if large else TEXT_SIZE
 	var note_lines: Array[String] = break_text(note, width, note_size) if large else ([note] as Array[String])
 	var note_height: float = line if note_lines.size() == 1 else 32.0
