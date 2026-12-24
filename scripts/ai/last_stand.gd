@@ -35,6 +35,7 @@ const TOWN_RADIUS: float = 560.0
 const TOWN_HP_SHARE: float = 0.5
 const RALLY_SECONDS: float = 80.0
 const LATEST_RALLY_SECONDS: float = 480.0
+const SITE_WINS_SECONDS: float = 45.0
 const RALLY_HANDS: int = 6
 const CHARGE_SECONDS: float = 60.0
 ## The charge is broken when no more than this share of it is left.
@@ -199,12 +200,14 @@ func _player_fighters() -> Array:
 		return is_instance_valid(unit) and (unit as UnitBase).current_state != UnitBase.State.DEAD and (unit as UnitBase).damage > 0.0 and (unit as UnitBase).unit_type not in [UnitData.UnitType.VILLAGER, UnitData.UnitType.SCOUT])
 
 
-## Never while its Sacred countdown can still win, or while the player's own
+## Never while its Sacred countdown can still win (it cannot once the Town
+## Center is half down and much is left on the clock), or while the player's own
 ## Town Center could fall.
 func may_surrender() -> bool:
 	var site: Node2D = ai._get_sacred_site()
 	if site != null and int(site.get("owning_player")) == ai.player_id:
-		return false
+		if not _is_town_half_down() or float(site.victory_hold_time) - float(site.victory_timer) <= SITE_WINS_SECONDS:
+			return false
 	return not _player_in_danger()
 
 

@@ -22,6 +22,7 @@ func run_cases() -> void:
 	await _check_stragglers()
 	await _check_site_march()
 	await _check_easy()
+	await _check_site_or_town()
 	await _check_rally()
 	await _check_accept()
 
@@ -339,6 +340,32 @@ func _check_rally() -> void:
 			kill(unit)
 		await step(0.5)
 		wait_out(1.5)
+	ai._game_time = 500.0
+
+
+## Half his Town Center is gone and the Sacred Site he holds needs three more
+## minutes: his men come home for the last charge. In its last seconds they stay.
+func _check_site_or_town() -> void:
+	var site: Node2D = map.sacred_site
+	for seconds_left: float in [20.0, 180.0]:
+		reset()
+		charges.clear()
+		await clear_soldiers()
+		await twelve_hands()
+		ai._game_time = 420.0
+		besiege(16)
+		rival_units([INF_, INF_, INF_])
+		main._stats[0].units_killed = 20
+		site.owning_player = 1
+		site.victory_timer = site.victory_hold_time - seconds_left
+		home.hp = int(home.max_hp * 0.4)
+		stand.tick()
+		ai._game_time += 1.5
+		stand.tick()
+		expect(charges.size() == (1 if seconds_left > 60.0 else 0), "holding the site with %d s left, last charges: %d" % [seconds_left, charges.size()])
+		home.hp = home.max_hp
+		site.owning_player = -1
+		site.victory_timer = 0.0
 	ai._game_time = 500.0
 
 
