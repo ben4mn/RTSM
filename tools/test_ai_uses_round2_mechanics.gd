@@ -157,12 +157,18 @@ func _check_healing() -> void:
 		return
 	soldier.global_position = main._player_buildings[1][0].global_position + Vector2(600, 0)
 	soldier.hp = soldier.max_hp * 0.3
+	var usual: int = ai.difficulty
+	ai.difficulty = AIController.Difficulty.MEDIUM
+	ai._micro_damaged_units()
+	expect(not ai._healing_ids.has(soldier.get_instance_id()), "Medium takes its wounded out of a fight, only Hard may")
+	ai.difficulty = AIController.Difficulty.HARD
 	ai._micro_damaged_units()
 	expect(ai._healing_ids.has(soldier.get_instance_id()) and soldier.current_state == UnitBase.State.MOVING, "a soldier under 35% HP walks home to heal")
 	expect(soldier not in ai._get_field_military([]), "and is left out of the field army")
 	soldier.hp = soldier.max_hp
 	ai._micro_damaged_units()
 	expect(not ai._healing_ids.has(soldier.get_instance_id()), "a healed soldier rejoins")
+	ai.difficulty = usual as AIController.Difficulty
 	await step(0.2)
 
 
