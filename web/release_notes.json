@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-24-two-thumbs",
+      "date": "2026-12-24",
+      "version": "0.5.0-beta.42",
+      "title": "Two thumbs, one army",
+      "summary": "New controls: tap to march or attack, pull down to fall back, pull up for what comes next. Half the buttons are gone, and the whole field is yours.",
+      "changes": [
+        "Every match starts with a Barracks and three Warriors, and the first clash comes in the first minute. Shrines pay what you lack, and the Sacred Site opens at 5:00.",
+        "Skill decides fights: Warriors stop Riders, Riders hunt Archers, Archers thin out Warriors. Save your hurt soldiers, and the best of them earn a name.",
+        "At Age II you choose: Raiders get two Riders and triple loot, Settlers a second town at half price. Hire soldiers for gold, burn houses for more. Playing online? Both of you need this version: reload the page."
+      ]
+    },
+    {
       "id": "2026-12-23-setup-screen",
       "date": "2026-12-23",
       "version": "0.5.0-beta.41",
