@@ -787,8 +787,10 @@ func _on_decision_tick() -> void:
 		_shrine.recruit_first_pair()
 		_check_villager_production()
 		_check_age_up()
-	var rebuilding: bool = _check_rebuilding()
-	if not rebuilding:
+	# Nobody lays foundations at the feet of an army that rules the town.
+	var besieged: bool = _is_besieged()
+	var rebuilding: bool = not besieged and _check_rebuilding()
+	if not rebuilding and not besieged:
 		_check_house_need()
 		if not soldiers_first:
 			_check_building_construction()
@@ -815,6 +817,10 @@ func _on_decision_tick() -> void:
 		var work: Dictionary = _get_economy_work_counts()
 		print("[AI_TRACE] t=%d p%d %s mil=%d field=%d obj=%d mode=%s thr=%d wave=%s prefTC=%s work=%s want=%s bank=%s camps=%d farms=%d" % [int(_game_time), player_id, _last_strategy_decision, _get_military_units().size(), _get_field_military(_get_base_reserve_units(_get_military_units())).size(), _objective_units.size(), _objective_mode_name(), _get_attack_threshold(), _attack_in_progress, _prefer_town_centers, str(work), str(_get_economy_worker_targets(int(work.get("food", 0)) + int(work.get("wood", 0)) + int(work.get("gold", 0)), ResourceManager.get_all_resources(player_id))), str(ResourceManager.get_all_resources(player_id)), _resource_camp_count, _farm_count])
 	if PerfProbe.on: PerfProbe.add(&"ai.tick", _pp)
+
+
+func _is_besieged() -> bool:
+	return _raid_answer.should_hold(_find_defense_threats(), _get_fighting_units()) if _raid_answer.enabled() else false
 
 
 func _build_scout_waypoints(map_center: Vector2) -> void:

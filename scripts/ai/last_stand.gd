@@ -137,6 +137,8 @@ func _is_beaten() -> bool:
 	var outnumbered: bool = theirs - own >= OUTNUMBERED_BY
 	none_since = minf(none_since, now) if own == 0 and outnumbered else INF
 	outnumbered_since = minf(outnumbered_since, now) if outnumbered and theirs >= own * OUTNUMBERED_RATIO else INF
+	if outnumbered_since <= now and _is_town_half_down():
+		outnumbered_since = -OUTNUMBERED_SECONDS  # No time to wait for a doubt.
 	var kills: int = int(main._stats[ai.enemy_id].units_killed)
 	return (now - none_since >= NONE_SECONDS and kills >= NONE_KILLS) or (now - outnumbered_since >= OUTNUMBERED_SECONDS and kills >= PLAYER_KILLS)
 
