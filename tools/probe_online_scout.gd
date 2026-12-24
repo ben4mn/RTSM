@@ -35,12 +35,12 @@ func _run() -> void:
 	await create_timer(6.0).timeout
 	_expect(_tiles(map, scout, dark) < 3.0, "he does not stay there, %.0f tiles away" % _tiles(map, scout, dark))
 	# Idle villagers go to the tree.
-	var villagers: Array = main._player_units[0].filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit is Villager)
+	var villagers: Array = main._player_units[0].filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit.unit_type == UnitData.UnitType.VILLAGER)
 	main._dispatch_network_units("stop", {}, villagers)
-	await _until(func() -> bool: return villagers.all(func(worker: Villager) -> bool: return worker.get_economy_task() == "idle"), 6.0, "they do not stop: %s" % [villagers.map(func(worker: Villager) -> String: return worker.get_economy_task())])
+	await _until(func() -> bool: return villagers.all(func(worker: Node2D) -> bool: return worker.get_economy_task() == "idle"), 6.0, "they do not stop: %s" % [villagers.map(func(worker: Node2D) -> String: return worker.get_economy_task())])
 	var tree: Node2D = map.get_nearest_resource_node("wood", town.global_position, 0)
 	_tap(map, tree.global_position)
-	await _until(func() -> bool: return villagers.all(func(worker: Villager) -> bool: return worker.get_economy_task() == "wood"), 8.0, "nobody cuts the tree: '%s'" % main.hud.deck.snapshot.get("line", ""))
+	await _until(func() -> bool: return villagers.all(func(worker: Node2D) -> bool: return worker.get_economy_task() == "wood"), 8.0, "nobody cuts the tree: '%s'" % main.hud.deck.snapshot.get("line", ""))
 	_finish("")
 
 
