@@ -168,7 +168,7 @@ func _test_flag_on_the_minimap() -> void:
 	expect(world.is_finite() and meet.mode == RallyMode.Mode.HERE and meet.spot.distance_to(world) < 400.0, "the minimap set %s, wanted %s" % [meet.spot, world])
 
 
-## Out of a tower, a fallow farm, and the Levy of a poor kingdom.
+## Out of a tower and a fallow farm.
 func _test_special_orders() -> void:
 	var tower: BuildingBase = _building(B.WATCH_TOWER, Vector2i(6, -9))
 	var guard: UnitBase = _spawn(U.ARCHER, Vector2(200, 200))
@@ -187,20 +187,6 @@ func _test_special_orders() -> void:
 	tap(&"building:special")
 	await frames(2)
 	expect(not farm.farm_fallow, "Reseed did nothing")
-	while GameManager.get_player_age(0) < 2:
-		GameManager.advance_age(0)
-	for unit: Variant in main._player_units[0].duplicate():
-		if is_instance_valid(unit) and unit is UnitBase and not unit is Villager:
-			remove([unit] as Array[Node2D])
-	var barracks: BuildingBase = _own(B.BARRACKS)[0]
-	await _pick(barracks)
-	tap(&"building:special")
-	expect(_queue(barracks).is_empty() and "wood" in deck.line_shown(), "a rich kingdom hears: %s" % deck.line_shown())
-	ResourceManager._player_resources[0] = {"food": 250, "wood": 0, "gold": 0}
-	await wait(0.3)
-	tap(&"building:special")
-	expect(_queue(barracks) == [U.INFANTRY] and _food() == 50, "the Levy did not come: %s" % deck.line_shown())
-	expect(deck.undo.newest_label() == "Levy", "the Levy cannot be undone")
 
 
 func _pick(building: BuildingBase) -> void:

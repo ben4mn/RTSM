@@ -146,7 +146,7 @@ func _touches() -> void:
 	await _end(site)
 
 
-## The Barracks stands before the finger lifts: its Levy lies there now.
+## The Barracks stands before the finger lifts.
 func _site_done_under_the_finger() -> void:
 	var site: BuildingBase = await _new_site()
 	_builder(site).command_stop()

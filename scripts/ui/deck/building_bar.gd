@@ -83,8 +83,8 @@ func refresh(snapshot: Dictionary) -> void:
 
 
 ## A finger that came down for one order must not carry out the next one that
-## takes its place: a finished site turns Builder into Levy, a bell that falls
-## silent would ring again, and Cancel of the last man would stop the upgrade.
+## takes its place: a bell that falls silent would ring again, and Cancel of the
+## last man would stop the upgrade.
 func _let_go_if_new(card: DeckCard, order: String) -> void:
 	if _orders.get(card, "") != order:
 		card.cancel_press()
@@ -116,8 +116,6 @@ func _special_state(action: Dictionary) -> Dictionary:
 			var state: Dictionary = _action_state(action, "Out")
 			state["note"] = "%d inside" % action["inside"]
 			return state
-		EmergencyLevy.ACTION:
-			return _action_state(action, "Levy")
 		FarmPlots.ACTION_RESEED:
 			return _action_state(action, "Reseed")
 	var state: Dictionary = _action_state(action, "Builder")
