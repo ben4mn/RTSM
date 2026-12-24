@@ -83,7 +83,7 @@ const FEUDAL_WORKER_WEIGHTS: Dictionary = {"food": 0.55, "wood": 0.40, "gold": 0
 ## Feel pass: a smaller, sharper economy reaches each age sooner.
 const AGE_UP_COSTS: Dictionary = {
 	2: {"food": 400},
-	3: {"food": 500, "gold": 200},
+	3: {"food": 400, "gold": 150},
 }
 ## Control race is a short mode: its Feudal Age is cheaper.
 const QUICK_CONTROL_FEUDAL_COST: Dictionary = {"food": 300}

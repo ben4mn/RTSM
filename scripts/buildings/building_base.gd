@@ -104,6 +104,11 @@ class ConstructionFrame extends Node2D:
 			draw_line(foot + rise + Vector2(-2.5, 1.0), foot + rise + Vector2(2.5, -1.0), lit_edge, 1.2, true)
 
 # Defensive building weapons. Names preserve the existing tower damage API.
+const SEE_THROUGH_ALPHA: float = 0.35
+const SEE_THROUGH_SECONDS: float = 0.18
+var _see_through: bool = false
+var _solidity: float = 1.0
+var _solidity_tween: Tween = null
 var tower_attack_damage: int = 0
 var tower_attack_range: float = 0.0  # Runtime world units; data is range tiles.
 var tower_attack_interval: float = 1.5
@@ -429,7 +434,7 @@ func _update_sprite_appearance() -> void:
 		State.ACTIVE:
 			# Staged damage: walls darken toward a scorched tone as HP drops.
 			# BattleFX adds the matching smoke and fire for locals and replicas.
-			_sprite.modulate = base_color * get_damage_tint()
+			_sprite.modulate = Color(base_color * get_damage_tint(), _solidity)
 		_:
 			_sprite.modulate = base_color
 	_update_construction_presentation()
@@ -1082,7 +1087,33 @@ func _refresh_age_dressing() -> void:
 		return
 	var dressing: AgeDressing = AgeDressing.dress(self, building_type, player_owner, footprint, _footprint_center, age_dressing)
 	if dressing != null:
-		dressing.modulate = _sprite.modulate
+		dressing.modulate = Color(_sprite.modulate, 1.0)
+		_show_solidity(_solidity)
+
+
+## Men who fight or are picked stand behind it: it fades so that they can be
+## seen (UnitOcclusionOverlay decides). Presentation only.
+func set_see_through(on: bool) -> void:
+	if on == _see_through:
+		return
+	_see_through = on
+	if _solidity_tween != null:
+		_solidity_tween.kill()
+	_solidity_tween = create_tween()
+	_solidity_tween.tween_method(_show_solidity, _solidity, SEE_THROUGH_ALPHA if on else 1.0, SEE_THROUGH_SECONDS)
+
+
+func is_see_through() -> bool:
+	return _see_through
+
+
+func _show_solidity(value: float) -> void:
+	_solidity = value
+	if state != State.ACTIVE or _sprite == null:
+		return
+	_sprite.modulate.a = value
+	for piece: Sprite2D in AgeDressing.standing(self):
+		piece.modulate.a = value
 
 
 func _tower_try_attack() -> bool:

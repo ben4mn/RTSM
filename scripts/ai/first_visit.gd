@@ -140,7 +140,7 @@ func _lead(now: float) -> void:
 				man.command_attack_move(near[0].global_position)
 		elif way <= AT_SHRINE * 0.5:
 			continue
-		elif not expected or now >= _stood + LATER_SECONDS + APART_SECONDS * index - (WAIT_WAY - AT_SHRINE) / man.speed:
+		elif not expected or now >= _stood + LATER_SECONDS + APART_SECONDS * index - (WAIT_WAY - AT_SHRINE) / Marching.speed_of(man):
 			if not man.attack_move or man.current_state == UnitBase.State.IDLE:
 				man.command_attack_move(goal)
 		elif way <= WAIT_WAY:

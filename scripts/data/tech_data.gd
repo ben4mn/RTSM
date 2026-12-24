@@ -26,7 +26,7 @@ const DEFAULT_PLAN: String = "settlers"
 const PLAN_PREFIX: String = "plan_"
 ## Registry: 1.0 once a player has had two Town Centers.
 const SECOND_TOWN_KEY: String = "second_town"
-const AGE_UP_TIMES: Dictionary = {2: 20.0, 3: 30.0}
+const AGE_UP_TIMES: Dictionary = {2: 20.0, 3: 25.0}
 ## target age -> {"count": completed buildings needed, "types": [BuildingType]}.
 ## Feel pass (2026-11-16): Feudal needs only food; Castle needs one Feudal
 ## building so the player has chosen a direction, not three chores.

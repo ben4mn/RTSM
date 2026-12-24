@@ -1,6 +1,7 @@
 extends Node
 ## Presentation only: a unit behind a building, what stands beside it or a tree
-## keeps its silhouette.
+## keeps its silhouette. Behind a building a man who fights or is picked is shown
+## as himself: the building turns see-through, and nobody behind it needs one.
 ## Nothing else hides a unit: not another unit, gold, a rock, a bush or a sheep.
 ## Echoes inherit the real unit's visibility and sit below the existing fog layer.
 
@@ -8,6 +9,10 @@ const REFRESH_SECONDS: float = 0.10
 const CELL_SIZE: float = 128.0
 const ECHO_Z: int = 5 # World=0, fog=10. Never draw on top of fog.
 const UNITS_PER_FRAME: int = 32
+## So long a building stays see-through after the last man left it.
+const FADED_SECONDS: float = 0.8
+## Hit so short a time ago, he fights.
+const HIT_SECONDS: float = 2.0
 const ANCHOR_MARGIN: float = 320.0
 const OUTLINE := preload("res://assets/shaders/unit_occlusion.gdshader")
 var _map: Node2D
@@ -18,6 +23,8 @@ var _pending: Array[WeakRef] = []
 var _scan_cursor: int = 0
 var _sample_cache: Dictionary = {}
 var last_candidate_checks: int = 0
+## Buildings that are see-through, by instance id: [WeakRef, seconds until solid].
+var _faded: Dictionary = {}
 var allow_headless_fixture: bool = false
 static var _materials: Array[ShaderMaterial] = [null, null]
 
@@ -33,6 +40,7 @@ func _process(delta: float) -> void:
 	if PerfProbe.on: PerfProbe.count(&"occlusion.echoes", _entries.size())
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
 	_elapsed += delta
+	_let_solid(delta)
 	if _elapsed >= REFRESH_SECONDS and _scan_cursor >= _pending.size():
 		_elapsed = 0.0
 		_begin_scan()
@@ -126,6 +134,25 @@ func _begin_scan() -> void:
 		if not seen.has(id): _entries[id].occluded = false
 
 
+static func _is_wanted(unit: UnitBase) -> bool:
+	return unit.is_selected or unit.current_state == UnitBase.State.ATTACKING or unit.get_seconds_since_hit() < HIT_SECONDS
+
+
+func _fade(building: BuildingBase) -> void:
+	_faded[building.get_instance_id()] = [weakref(building), FADED_SECONDS]
+	building.set_see_through(true)
+
+
+func _let_solid(delta: float) -> void:
+	for id: int in _faded.keys():
+		_faded[id][1] -= delta
+		if _faded[id][1] <= 0.0:
+			var building: BuildingBase = _faded[id][0].get_ref() as BuildingBase
+			_faded.erase(id)
+			if building != null:
+				building.set_see_through(false)
+
+
 static func _hides_units(entity: Node) -> bool:
 	return entity is BuildingBase or (entity is ResourceNode and entity.resource_type == "wood")
 
@@ -147,8 +174,9 @@ func _scan_units(budget: int) -> void:
 		var body_points := PackedVector2Array()
 		var checked: Dictionary = {}
 		var occluded: bool = false
+		var wanted: bool = _is_wanted(unit)
 		for cell: Vector2i in _cells(rect):
-			if occluded: break
+			if occluded and not wanted: break
 			for candidate: Dictionary in _bins.get(cell, []):
 				if not is_instance_valid(candidate.entity): continue
 				var other: Node2D = candidate.entity
@@ -163,9 +191,12 @@ func _scan_units(budget: int) -> void:
 				last_candidate_checks += 1
 				if body_points.is_empty():
 					body_points = _body_points(source)
-				if _points_covered(body_points, foreground):
-					occluded = true
-					break
+				if not _points_covered(body_points, foreground): continue
+				if other is BuildingBase and other.state == BuildingBase.State.ACTIVE:
+					if wanted: _fade(other)
+					if other.is_see_through(): continue
+				occluded = true
+				if not wanted: break
 		var id: int = unit.get_instance_id()
 		if occluded and not _entries.has(id): _create_echo(unit)
 		if _entries.has(id):

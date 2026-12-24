@@ -11,7 +11,7 @@ enum Phase { NONE, GATHER, MARCH }
 ## The horn sounds this long before the first soldiers can be seen. The first
 ## blows fall a few seconds later.
 const WARNING_SECONDS: float = 7.0
-const MARCH_SPEED: float = 55.0
+const MARCH_SPEED: float = 77.0
 ## An army that already stands this near its next target goes on without a halt.
 const AT_THE_GATES: float = 900.0
 ## Smaller parties are harassment and come unannounced.
@@ -100,7 +100,7 @@ func begin(units: Array, target_position: Vector2, target_node: Node) -> bool:
 			unit.command_attack_move(stage)
 		else:
 			unit.command_attack_move_path(path)
-		travel.append(_length(path, 0) / maxf(1.0, unit.speed))
+		travel.append(_length(path, 0) / maxf(1.0, Marching.speed_of(unit)))
 	travel.sort()
 	var usual: float = travel[travel.size() / 2] if not travel.is_empty() else 0.0
 	var longest: float = travel[-1] if not travel.is_empty() else 0.0
@@ -201,7 +201,7 @@ func _depart(units: Array) -> void:
 	var travel: Dictionary = {}
 	var longest: float = 0.0
 	for unit: UnitBase in units:
-		var seconds: float = _length(ai.game_map.get_navigation_world_path(unit.global_position, target, 64.0), 0) / maxf(1.0, unit.speed)
+		var seconds: float = _length(ai.game_map.get_navigation_world_path(unit.global_position, target, 64.0), 0) / maxf(1.0, Marching.speed_of(unit))
 		travel[unit.get_instance_id()] = seconds
 		longest = maxf(longest, seconds)
 	leave_at.clear()
@@ -211,7 +211,7 @@ func _depart(units: Array) -> void:
 		var id: int = unit.get_instance_id()
 		leave_at[id] = ai._game_time + longest - float(travel[id])
 		if units.size() >= HORN_MIN_SIZE:
-			horn_at = minf(horn_at, float(leave_at[id]) + hidden / maxf(1.0, unit.speed) - WARNING_SECONDS)
+			horn_at = minf(horn_at, float(leave_at[id]) + hidden / maxf(1.0, Marching.speed_of(unit)) - WARNING_SECONDS)
 	departed_size = units.size()
 	phase = Phase.MARCH
 	ai._begin_attack_wave(units, target, node)

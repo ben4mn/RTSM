@@ -143,7 +143,7 @@ const UNITS: Dictionary = {
 		"hp": 100,
 		"damage": 30,
 		"armor": 3,
-		"speed": 30.0,
+		"speed": 42.0,
 		"cost": { "food": 0, "wood": 100, "gold": 150 },  # Round 2 E2: gold-heavy finishing tool
 		"build_time": 20.0,
 		"vision_radius": 3,
