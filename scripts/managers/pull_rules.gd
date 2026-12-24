@@ -14,8 +14,8 @@ const SLIP := 22.0
 const SLIP_MSEC := 600
 ## Longer than this is a look round. A thumb's own short stroke is 40 to 100.
 const LONGEST := 110.0
-## From the moment it leaves its place until it lifts. A finger that rested
-## first (it holds the ground) may take its time.
+## From the moment it leaves its place until it lifts. After a rest a stroke up
+## may take its time, it means "next" as the rest does; a slow one down is a box.
 const PULL_MSEC := 400
 ## Sideways at most this part of the way up or down: 31 degrees.
 const SLANT := 0.6
@@ -84,7 +84,7 @@ func why_not(msec: int, height: float, held: bool = false) -> String:
 		return "edge"
 	if way.y < SLIP or from.distance_to(_at) < _farthest * KEPT:
 		return "short"
-	if not held and msec - _left_msec > PULL_MSEC:
+	if msec - _left_msec > PULL_MSEC and not (held and _at.y < from.y):
 		return "late"
 	return ""
 

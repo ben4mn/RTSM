@@ -76,8 +76,9 @@ static func solve(safe: Rect2, screen: Rect2 = Rect2()) -> Dictionary:
 	geo["sacred"] = Rect2(right - PAUSE_WIDTH - GAP - sacred_width, top, sacred_width, TOP_HEIGHT)
 
 	var pad: Rect2 = _grid(geo, Vector2(right - PAD_CELL.x * 2.0 - GAP, bottom - PAD_CELL.y * 3.0 - GAP * 2.0), PAD_CELL,
-		["", "pad_back", "pad_look", "pad_army", "pad_train", "pad_build"])
+		["", "", "pad_look", "pad_army", "pad_train", "pad_build"])
 	geo["pad"] = pad
+	geo["pad_back"] = Rect2(pad.position, Vector2(pad.size.x, PAD_CELL.y))
 	var squad: Rect2 = _grid(geo, Vector2(left, bottom - SQUAD_CELL.y * 3.0 - GAP * 2.0), SQUAD_CELL,
 		["squad_hurt", "", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege"])
 	geo["squad"] = squad

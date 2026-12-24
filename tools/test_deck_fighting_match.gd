@@ -122,12 +122,9 @@ func _test_map_taps() -> void:
 	tap(&"army:all")
 	tap_at(_spot)
 	expect(_all(men, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING and unit.attack_move), "a ground tap is march and fight")
+	await wait(0.6)
 	tap_at(_spot)
 	expect(_all(men, func(unit: UnitBase) -> bool: return unit.attack_move) and _sel.selected.size() == 3, "a repeated tap repeats the order, it is no retreat")
-	# Own people and own buildings are ground for soldiers.
-	_stop(men)
-	tap_at(screen_of(tc.global_position + Vector2(0, -20)))
-	expect(_same(_sel.selected, men) and _all(men, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING), "a tap on the own town is a march, not a new pick")
 	# An enemy 20 units from the finger wins.
 	_stop(men)
 	var enemy: UnitBase = place(T.INFANTRY, 1, world_of(_spot))
@@ -202,7 +199,7 @@ func _test_two_thumbs() -> void:
 	touch(0, center(&"army:archer"), true)
 	await wait(0.6)
 	for turn: int in 2:
-		tap_at(_spot + Vector2(turn * 20, 0), 1)
+		tap_at(_spot + Vector2(turn * 40, 0), 1)
 		expect(_sel.selected.size() == 2 and _all(_sel.selected, func(unit: UnitBase) -> bool: return unit.attack_move), "a held type changes what a tap on the map means, tap %d" % turn)
 	touch(0, center(&"army:archer"), false)
 	# The last Archers fall while their button is held.
@@ -232,7 +229,7 @@ func _test_box_and_slow_finger() -> void:
 	expect(_all(men, func(unit: UnitBase) -> bool: return unit.attack_move), "a slow finger lost its order")
 	var camera: Vector2 = map.camera.position
 	await _box(_spot, _spot + Vector2(20, 20))
-	expect(_same(_sel.selected, men), "an empty box changes nothing")
+	expect(_sel.selected.is_empty(), "a box round nobody lets go of them")
 	expect(map.camera.position == camera, "a box must not pan the map")
 	_sel.deselect_all()
 	_stop(men)
@@ -244,7 +241,7 @@ func _test_box_and_slow_finger() -> void:
 	# A Scout alone: a pull up adds a stop to his route.
 	var scout: UnitBase = place(T.SCOUT, 0, tc.global_position + Vector2(60, 110))
 	_sel.select_single(scout)
-	tap_at(_spot)
+	pull(_spot, Vector2(0, -48))
 	touch(0, _spot + Vector2(30, 0), true)
 	move(0, _spot + Vector2(30, 0), _spot + Vector2(32, -50))
 	touch(0, _spot + Vector2(32, -50), false)

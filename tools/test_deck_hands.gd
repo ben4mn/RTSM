@@ -261,18 +261,17 @@ func _beside_x() -> void:
 	var men: Array[Node2D] = [place(T.INFANTRY, 0, _field), place(T.INFANTRY, 0, _field + Vector2(20, 20))]
 	await _ready_with(men)
 	var x: Rect2 = card(&"pad:back").get_global_rect()
-	var free: Vector2 = (deck.geometry["pad"] as Rect2).position + DeckGeometry.PAD_CELL * 0.5
-	for miss: Vector2 in [Vector2(x.get_center().x, x.position.y - 13), Vector2(x.end.x + 5, x.position.y - 12), free, free + Vector2(-20, -20)]:
+	for miss: Vector2 in [Vector2(x.get_center().x, x.position.y - 13), Vector2(x.end.x + 5, x.position.y - 12), Vector2(x.position.x - 12, x.get_center().y)]:
 		_stop(men)
 		tap_at(miss)
 		expect(not men[0].attack_move and _sel.selected == men, "a near miss of X at %s sends them there" % (miss - x.position))
 	expect(not deck.owns_point(Vector2(x.get_center().x, x.position.y - 22)), "X takes more than it should")
-	# Without soldiers the free place is the map's.
+	# With nobody picked and no bar its place is the map's, a moment after it went.
 	_sel.deselect_all()
-	deck.open_bar(&"train")
 	snap()
-	expect(not deck.owns_point(free + Vector2(-15, -5)), "with a bar open the free place takes touches")
-	deck.close_bar()
+	expect(deck.owns_point(x.get_center()), "a late tap on X falls through to the map")
+	await wait(0.8)
+	expect(not deck.owns_point(x.get_center()), "X takes touches when it is not there")
 	remove(men)
 
 

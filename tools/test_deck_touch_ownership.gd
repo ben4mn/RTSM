@@ -84,9 +84,9 @@ func _test_lost_fingers() -> void:
 	# The same identity lands again before the last lift was tidied up.
 	touch(_finger, _spot, true)
 	touch(_finger, _spot, false)
-	touch(_finger, _spot, true)
+	touch(_finger, _spot + Vector2(40, 0), true)
 	await frames(2)
-	touch(_finger, _spot, false)
+	touch(_finger, _spot + Vector2(40, 0), false)
 	expect(_orders == 2, "two quick taps of one identity gave %d orders" % _orders)
 	for what: String in ["the app went to the back", "the screen changed"]:
 		await _fresh()

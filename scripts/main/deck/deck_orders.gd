@@ -75,7 +75,7 @@ func _show() -> void:
 
 
 ## X, Back and Escape. One step, the one X names: Close the bar, Cancel the
-## building in hand, Unpick. False when there was nothing to go back from.
+## building in hand, let go of who is picked. False when there was nothing to go back from.
 func back() -> bool:
 	var went: bool = _go_back()
 	if went:

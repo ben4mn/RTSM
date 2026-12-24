@@ -159,6 +159,11 @@ func is_guiding() -> bool:
 	return main._guided_opening_active and not NetworkSession.is_network_match()
 
 
+## A sentence on the screen is about the soldiers in his hand.
+func wants_soldiers() -> bool:
+	return _moment != "" or is_guiding() and main._guided_stage in [Stage.PICK_ARMY, Stage.TAKE_SHRINE, Stage.FIRST_FIGHT]
+
+
 func tick() -> void:
 	if NetworkSession.is_network_match():
 		return
