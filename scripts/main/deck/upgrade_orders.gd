@@ -115,7 +115,7 @@ func _age_up() -> void:
 		if coming >= 0:
 			deck.say("Your %s is not finished yet" % DeckWords.building(coming))
 		else:
-			show_in_build(types, "Build one of these for %s" % title)
+			show_in_build(types, "Build one of these for %s" % title, true)
 		return
 	if not (age["missing"] as Dictionary).is_empty():
 		orders.say_missing(title, age["missing"])
@@ -238,8 +238,13 @@ func _cancel(id: String) -> bool:
 	return true
 
 
-## Opens Build with these buildings marked.
-func show_in_build(types: Array, text: String) -> void:
+## Opens Build with these buildings marked. Another open bar stays when
+## `may_swap` is false: then the line says where to find them.
+func show_in_build(types: Array, text: String, may_swap: bool = false) -> void:
+	if deck.bar_name not in [&"", &"build"] and not may_swap:
+		var names: Array = types.map(func(type: int) -> String: return DeckWords.building(type))
+		deck.say("%s. Tap Build, then %s." % [text.get_slice(". ", 0), " or ".join(names)], 5.0)
+		return
 	deck.open_bar(&"build")
 	var bar: DeckPanel = deck.panel(&"build")
 	if bar.has_method("outline"):

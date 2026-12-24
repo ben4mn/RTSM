@@ -11,7 +11,10 @@ extends Control
 ##   repeat       again and again while held (Hold.REPEAT), count is 1, 2, 3...
 ##   confirm      the ring filled (Hold.CONFIRM)
 ##   drag_start, drag_move, drop, drag_cancel      (draggable)
+##   down, slide, lift, drag_cancel   every move of the finger (`leads`)
 signal acted(id: StringName, args: Dictionary)
+## It goes away or moves: the place (viewport units) it had until now.
+signal left_place(rect: Rect2)
 
 enum Hold { NONE, ONCE, REPEAT, CONFIRM }
 ## CARD: name on top, picture left, prices stacked right. PAD: icon over a
@@ -37,6 +40,8 @@ const LACK := Color("ff9d8a")
 const ALARM_FILL := Color("5b302a")
 const MINT := Color("8fe3b4")
 const NO_FINGER := -1
+## The finger that holds the bar's button lies on this card.
+const LENT := -2
 ## A sideways slide this long starts the drag of a card that `slides`. A finger
 ## that has moved this far is dragging, so it no longer starts a repeat.
 const SLIDE := 12.0
@@ -57,6 +62,9 @@ var drag_from: Rect2
 ## A short sideways slide starts a drag before the finger has left the card,
 ## for a bar that scrolls.
 var slides: bool = false
+## Reports its finger wherever it goes: what it opens is there while it is held.
+## With holds switched off it is a card like all others.
+var leads: bool = false
 ## A press while the card is deaf keeps it deaf this much longer, so that a
 ## burst of taps does one thing.
 var deaf_again_msec: int = 0
@@ -107,6 +115,10 @@ var inert: bool = false: set = _set_inert
 var hushed: bool = false: set = _set_hushed
 ## Stays gold all the same (the bell).
 var loud: bool = false
+## A thin gold edge: a good idea now, but no more than that.
+var wanted: bool = false: set = _set_wanted
+## A tap came too early and is carried out once its price is there.
+var kept: bool = false: set = _set_kept
 ## Called with this card once its picture and words are drawn, for a mark only
 ## one panel needs. Its owner calls `queue_redraw()` when the mark changes.
 var draw_extra: Callable = Callable()
@@ -119,6 +131,7 @@ var _landed: Vector2
 var _left: bool = false
 var _spent: bool = false
 var _dragging: bool = false
+var _leading: bool = false
 var _repeats: int = 0
 var _next_repeat: int = 0
 var _ignore_until: int = 0
@@ -186,9 +199,41 @@ func consume_press() -> void:
 func cancel_press() -> void:
 	if _finger == NO_FINGER:
 		return
-	if _dragging:
+	if _dragging or _leading:
 		_report(&"drag_cancel", _position)
 	_end()
+
+
+## The finger that slid here from the button of the bar takes this card as if
+## it had landed on it. False while another finger has it, or it takes none.
+func lend(at: Vector2) -> bool:
+	if _finger != NO_FINGER or inert or not is_visible_in_tree() or Time.get_ticks_msec() < _ignore_until:
+		return false
+	_take(LENT, at)
+	return true
+
+
+func is_lent() -> bool:
+	return _finger == LENT
+
+
+## The sliding finger is still on this card. Only one that rests holds it.
+func slide_lent(at: Vector2) -> void:
+	_position = at
+	if _repeats == 0 and at.distance_to(_landed) > SLIDE:
+		_landed = at
+		_pressed_at = Time.get_ticks_msec()
+		_next_repeat = _pressed_at + hold_time()
+
+
+## The sliding finger lifts here, or leaves.
+func end_loan(lifts: bool) -> void:
+	if _finger != LENT:
+		return
+	if lifts:
+		_lift()
+	else:
+		cancel_press()
 
 
 ## Deaf for a moment: a bar that opens under a finger must not take the tail
@@ -212,6 +257,8 @@ func place(rect: Rect2) -> void:
 	var local := Rect2(rect.position - (get_parent() as Control).global_position, rect.size)
 	if not local.is_equal_approx(Rect2(position, size)):
 		cancel_press()
+		if is_visible_in_tree():
+			left_place.emit(get_global_rect())
 		position = local.position
 		size = local.size
 		queue_redraw()
@@ -235,6 +282,8 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _begin(finger: int, point: Vector2) -> void:
+	# A finger of its own comes before one that slid here.
+	end_loan(false)
 	# Two fingers drumming on one card: the next one lands before the first
 	# lifts. The first has tapped, and the card follows the new one.
 	if _finger != NO_FINGER and hold in [Hold.NONE, Hold.REPEAT] and _repeats == 0 and not _dragging:
@@ -245,21 +294,29 @@ func _begin(finger: int, point: Vector2) -> void:
 		return
 	if _finger != NO_FINGER or inert or not is_visible_in_tree():
 		return
+	_take(finger, get_global_transform() * point)
+	_leading = leads and GameManager.hold_shortcuts_enabled
+	if on_down or _leading:
+		_report(&"down", _position)
+
+
+func _take(finger: int, at: Vector2) -> void:
 	_finger = finger
-	_pressed_at = now
+	_pressed_at = Time.get_ticks_msec()
 	_next_repeat = _pressed_at + hold_time()
-	_position = get_global_transform() * point
-	_landed = _position
+	_position = at
+	_landed = at
 	set_process(hold != Hold.NONE and GameManager.hold_shortcuts_enabled)
 	queue_redraw()
-	if on_down:
-		_report(&"down", _position)
 
 
 func _move(point: Vector2) -> void:
 	var before: Vector2 = _position
 	_position = get_global_transform() * point
-	if _dragging:
+	if _leading:
+		if _position != before:
+			_report(&"slide", _position)
+	elif _dragging:
 		if _position != before:
 			_report(&"drag_move", _position)
 	elif not _spent and (not Rect2(Vector2.ZERO, size).grow(REACH).has_point(point) or (slides and absf(_position.x - _landed.x) > SLIDE)):
@@ -277,9 +334,12 @@ func _move(point: Vector2) -> void:
 
 func _lift() -> void:
 	var kind: StringName = &""
-	if _dragging:
+	if _leading:
+		kind = &"lift"
+	elif _dragging:
 		kind = &"drop"
-	elif not _spent and not _left and not on_down and _repeats == 0:
+	# What a card says when it is held does not take the purchase from a finger that slid here.
+	elif not _spent and not _left and not on_down and (_repeats == 0 or _finger == LENT and hold == Hold.ONCE):
 		kind = &"tap"
 		if hold == Hold.CONFIRM and not GameManager.hold_shortcuts_enabled:
 			if Time.get_ticks_msec() - _tapped_at <= SECOND_TAP_MSEC:
@@ -298,6 +358,7 @@ func _end() -> void:
 	_left = false
 	_spent = false
 	_dragging = false
+	_leading = false
 	_repeats = 0
 	_fill = 0.0
 	set_process(false)
@@ -340,6 +401,7 @@ func _notification(what: int) -> void:
 		NOTIFICATION_VISIBILITY_CHANGED:
 			if not is_visible_in_tree():
 				cancel_press()
+				left_place.emit(get_global_rect())
 		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
 			cancel_press()
 
@@ -493,6 +555,18 @@ func _set_pointed(value: bool) -> void:
 			_glow.queue_free()
 
 
+func _set_wanted(value: bool) -> void:
+	if value != wanted:
+		wanted = value
+		queue_redraw()
+
+
+func _set_kept(value: bool) -> void:
+	if value != kept:
+		kept = value
+		queue_redraw()
+
+
 func _set_inert(value: bool) -> void:
 	if value != inert:
 		inert = value
@@ -544,8 +618,14 @@ func _draw() -> void:
 	var glows: bool = fresh and layout != Layout.PAD
 	if glows:
 		edge = Color(MINT, 0.6)
+	if wanted:
+		edge = KingdomTheme.GOLD
+		edge_width = 2
 	if pointed:
 		edge = KingdomTheme.GOLD
+		edge_width = 3
+	if is_lent():
+		edge = KingdomTheme.PARCHMENT
 		edge_width = 3
 	var plate := StyleBoxFlat.new()
 	if glows:
@@ -576,6 +656,8 @@ func _draw() -> void:
 			_draw_star(Vector2(size.x - 1.0, 0), 0.75)
 		else:
 			_draw_star(Vector2(7, 5))
+	if kept:
+		_draw_clock(Vector2(9, size.y - 10), ink, light)
 	if draw_extra.is_valid():
 		draw_extra.call(self)
 	if layout != Layout.PAD and not badge.is_empty():
@@ -809,6 +891,13 @@ func _draw_price(kind: String, amount: String, area: Rect2, ink: Color, light: b
 func _draw_plus(center: Vector2, color: Color) -> void:
 	draw_line(center - Vector2(4, 0), center + Vector2(4, 0), color, 2.0)
 	draw_line(center - Vector2(0, 4), center + Vector2(0, 4), color, 2.0)
+
+
+## It waits for its price.
+func _draw_clock(center: Vector2, ink: Color, light: bool) -> void:
+	draw_circle(center, 6.5, KingdomTheme.PARCHMENT if light else KingdomTheme.INK_PANEL, true, -1.0, true)
+	draw_arc(center, 5.5, 0, TAU, 20, ink, 1.5, true)
+	draw_polyline(PackedVector2Array([center - Vector2(0, 3.5), center, center + Vector2(2.5, 0)]), ink, 1.5, true)
 
 
 func _draw_star(center: Vector2, scale_by: float = 1.0) -> void:
