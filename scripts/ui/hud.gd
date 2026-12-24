@@ -1,28 +1,19 @@
 extends CanvasLayer
-## Everything on the screen that is not the deck: the pause card, the lesson
-## card, the guide, and the way news reaches the notice row. The deck itself
+## Everything on the screen that is not the deck: the pause card, the
+## guide, and the way news reaches the notice row. The deck itself
 ## (scripts/ui/deck/) is created here.
 
 signal surrender_requested()
 signal save_and_exit_requested()
-signal sacred_lesson_changed()
 signal worker_order_undo_requested(record_id: int)
 signal pause_requested()
 signal resume_requested()
 signal quit_to_menu_requested()
-signal guidance_dismissed()
-signal match_learning_requested()
 signal problem_report_requested()
 
 const GAME_SPEEDS: Array[float] = [0.5, 1.0, 2.0, 3.0]
 const SPEED_LABELS: Array[String] = ["0.5x", "1x", "2x", "3x"]
 const PAUSE_MENU_WIDTH := 248.0
-const GUIDANCE_WIDTH := 360.0
-const LESSON_GUIDANCE_WIDTH := 444.0
-const GUIDANCE_HEIGHT := 54.0
-const COUNTER_WAIT_MSEC := 5000
-## After a fight the advice also has to wait for the line with its result.
-const COUNTER_WAIT_AFTER_FIGHT_MSEC := 15000
 const SURRENDER_ASK_SECONDS := 3.0
 ## The second half of a double tap is not an answer.
 const SURRENDER_GUARD_MSEC := 500
@@ -56,17 +47,6 @@ var _surrender_asked: bool = false
 var _surrender_question: int = 0
 var _surrender_asked_msec: int = 0
 
-var _progression_hint_panel: PanelContainer = null
-var _progression_hint_label: Label = null
-var _guidance_dismiss_button: Button = null
-var _guided_opening_active: bool = false
-var _match_learning_active: bool = false
-var _match_learning_button: Button = null
-
-var _watching_fight := false
-var _counter_loss_peak: int = -1
-var _counter_roles_seen: Array[int] = []
-var _counter_offer: Dictionary = {}
 var _worker_undo_id: int = 0
 var _sacred_site_status: Dictionary = {}
 var _sacred_notice_format := ""
@@ -76,7 +56,6 @@ func _ready() -> void:
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	($Root as Control).theme = KingdomTheme.create_theme()
-	_create_progression_hint()
 	_secondary_dismissal_shield = DISMISS_SHIELD.new()
 	_secondary_dismissal_shield.name = "SecondaryDismissalShield"
 	_secondary_dismissal_shield.z_index = 50
@@ -122,15 +101,10 @@ func apply_mobile_layout(viewport_size: Vector2, safe_area: Rect2) -> void:
 	_world_safe_rect = safe_area
 	_layout_pause_menu(viewport_size, safe_area)
 	deck.apply_layout(safe_area)
-	_refresh_progression_hint_visibility()
 	_layout_guide()
-	var area: Rect2 = _notice_area()
-	var width: float = minf(LESSON_GUIDANCE_WIDTH if _match_learning_active else GUIDANCE_WIDTH, area.size.x)
-	_progression_hint_panel.position = Vector2(area.end.x - width, area.position.y)
-	_progression_hint_panel.size = Vector2(width, GUIDANCE_HEIGHT)
 
 
-## Where the lesson card and the guide go: under the notice row.
+## Where the guide goes: under the notice row.
 func _notice_area() -> Rect2:
 	var notices: Rect2 = deck.geometry["notices"]
 	var top: float = notices.end.y + 6.0
@@ -257,7 +231,7 @@ func _toggle_pause_overlay(shown: bool) -> void:
 	if not shown:
 		return
 	if not NetworkSession.is_client():
-		(_pause_overlay.get_node("PauseMenu/PauseHelpLabel") as Label).text = "%s · Esc or P to resume" % GameManager.get_formatted_time()
+		(_pause_overlay.get_node("PauseMenu/PauseHelpLabel") as Label).text = GameManager.get_formatted_time() + ("" if DisplayServer.is_touchscreen_available() else " · Esc or P to resume")
 	var viewport_size: Vector2 = get_viewport().get_visible_rect().size
 	_layout_pause_menu(viewport_size, _get_safe_area_rect(viewport_size))
 
@@ -292,7 +266,7 @@ func _create_pause_overlay() -> void:
 
 	var pause_help := Label.new()
 	pause_help.name = "PauseHelpLabel"
-	pause_help.text = "Still running · leaving forfeits" if online else "Esc or P to resume"
+	pause_help.text = "Still running · leaving forfeits" if online else ""
 	pause_help.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pause_help.custom_minimum_size = Vector2(PAUSE_MENU_WIDTH, 16)
 	pause_help.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -375,21 +349,12 @@ func _create_pause_overlay() -> void:
 			settings.connect("closed", _hide_web_tools_while_paused)
 	)
 	utility_row.add_child(sound_btn)
-	var guide_btn := _pause_tool("FieldGuideButton", "info", "Field guide: learn icons, orders and resource costs", "Guide")
+	var guide_btn := _pause_tool("FieldGuideButton", "info", "Guide: how to play", "Guide")
 	guide_btn.pressed.connect(func() -> void: _set_secondary_surface(SecondarySurface.HELP))
 	utility_row.add_child(guide_btn)
 	var report_btn := _pause_tool("ReportProblemButton", "queue", "Report a problem", "Report")
 	report_btn.pressed.connect(func() -> void: problem_report_requested.emit())
 	utility_row.add_child(report_btn)
-	# Lessons is the fourth round tool rather than a lone row of its own; its
-	# pressed (lit) state says lessons are on.
-	_match_learning_button = _pause_tool("MatchLearningButton", "age_up", "Battle lessons", "Lessons")
-	_match_learning_button.toggle_mode = true
-	_match_learning_button.set_pressed_no_signal(_match_learning_active)
-	_match_learning_button.pressed.connect(func() -> void: match_learning_requested.emit())
-	utility_row.add_child(_match_learning_button)
-	_match_learning_button.visible = not online
-	_refresh_match_learning_button()
 	var departure_row := HBoxContainer.new()
 	departure_row.name = "DepartureRow"
 	departure_row.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -518,15 +483,6 @@ func set_save_status(status: Dictionary) -> void:
 			menu.add_theme_constant_override("separation", 4 if failed else 6)
 
 
-func _refresh_match_learning_button() -> void:
-	if not is_instance_valid(_match_learning_button):
-		return
-	_match_learning_button.set_pressed_no_signal(_match_learning_active)
-	_match_learning_button.text = "Lessons on" if _match_learning_active else "Lessons"
-	_match_learning_button.tooltip_text = "Stop battle lessons" if _match_learning_active else "Learn full match: tips through the whole battle"
-	_match_learning_button.accessibility_name = _match_learning_button.tooltip_text
-
-
 func _layout_pause_menu(viewport_size: Vector2, safe_area: Rect2) -> void:
 	if _pause_overlay == null:
 		return
@@ -588,97 +544,13 @@ func get_world_safe_rect() -> Rect2:
 ## What lies over the map, for framing the camera.
 func get_world_occlusion_rects() -> Array[Rect2]:
 	var obstacles: Array[Rect2] = deck.get_occlusion_rects()
-	for card: Control in [_progression_hint_panel, _hotkey_panel]:
-		if card != null and card.is_visible_in_tree():
-			obstacles.append(card.get_global_rect())
+	if _hotkey_panel != null and _hotkey_panel.is_visible_in_tree():
+		obstacles.append(_hotkey_panel.get_global_rect())
 	return obstacles
-
-
-## The guided opening runs: its card can be skipped.
-func set_guided_opening_active(active: bool) -> void:
-	_guided_opening_active = active
-	_guidance_dismiss_button.visible = active or _match_learning_active
-
-
-func set_match_learning_active(active: bool) -> void:
-	_match_learning_active = active
-	_guidance_dismiss_button.visible = active or _guided_opening_active
-	_guidance_dismiss_button.tooltip_text = "Stop battle lessons" if active else "End guided opener"
-	_refresh_match_learning_button()
-	_queue_mobile_layout_refresh()
-
-
-func set_progression_hint(text: String, emphasis: bool = false) -> void:
-	_progression_hint_label.text = text.strip_edges()
-	_refresh_progression_hint_visibility()
-	var color: Color = KingdomTheme.PARCHMENT
-	if emphasis:
-		color = KingdomTheme.TEAL
-	_progression_hint_label.add_theme_color_override("font_color", color)
-	var style: StyleBoxFlat = KingdomTheme.panel_style()
-	style.border_color = KingdomTheme.AMBER if emphasis else KingdomTheme.BORDER
-	style.set_border_width_all(2 if emphasis else 1)
-	style.set_corner_radius_all(8)
-	style.set_content_margin_all(3)
-	_progression_hint_panel.add_theme_stylebox_override("panel", style)
-
-
-func _refresh_progression_hint_visibility() -> void:
-	# The latest instruction comes back when the guide or a pause is over.
-	_progression_hint_panel.visible = not _progression_hint_label.text.is_empty() and _ui_modal_state == UIModalState.NONE \
-		and _secondary_surface == SecondarySurface.NONE and not _watching_fight
-
-
-func _create_progression_hint() -> void:
-	_progression_hint_panel = PanelContainer.new()
-	_progression_hint_panel.name = "ProgressionHintPanel"
-	_progression_hint_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_progression_hint_panel.visible = false
-	var hint_style: StyleBoxFlat = KingdomTheme.panel_style()
-	hint_style.set_content_margin_all(3)
-	_progression_hint_panel.add_theme_stylebox_override("panel", hint_style)
-	var row := HBoxContainer.new()
-	row.name = "GuidanceRow"
-	row.add_theme_constant_override("separation", 6)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_progression_hint_panel.add_child(row)
-	_progression_hint_label = Label.new()
-	_progression_hint_label.name = "ProgressionHintLabel"
-	_progression_hint_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_progression_hint_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_progression_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_progression_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_progression_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_progression_hint_label.max_lines_visible = 2
-	_progression_hint_label.clip_text = true
-	_progression_hint_label.add_theme_font_size_override("font_size", 14)
-	_progression_hint_label.add_theme_color_override("font_color", KingdomTheme.PARCHMENT)
-	_progression_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(_progression_hint_label)
-	_guidance_dismiss_button = Button.new()
-	_guidance_dismiss_button.name = "DismissGuidanceButton"
-	_guidance_dismiss_button.text = "Skip"
-	_guidance_dismiss_button.custom_minimum_size = Vector2(52, 48)
-	_guidance_dismiss_button.tooltip_text = "End guided opener"
-	_guidance_dismiss_button.visible = false
-	_guidance_dismiss_button.pressed.connect(_on_guidance_dismiss_pressed)
-	row.add_child(_guidance_dismiss_button)
-	$Root.add_child(_progression_hint_panel)
-
-
-func _on_guidance_dismiss_pressed() -> void:
-	AudioManager.play_ui("button_click")
-	guidance_dismissed.emit()
-
-
-## True while the guided lesson banner is showing its instruction.
-func is_guidance_on_screen() -> bool:
-	return _progression_hint_panel.is_visible_in_tree()
 
 
 func _on_game_state_changed(new_state: int) -> void:
 	if new_state in [GameManager.GameState.GAME_OVER, GameManager.GameState.MENU]:
-		_counter_offer.clear()
 		close_secondary_surface()
 	elif new_state == GameManager.GameState.PAUSED:
 		set_ui_modal_state(UIModalState.PAUSE_MENU)
@@ -686,10 +558,8 @@ func _on_game_state_changed(new_state: int) -> void:
 		set_ui_modal_state(UIModalState.NONE)
 
 
-## A new or restored match: losses from before it are no news.
+## A new or restored match.
 func refresh_match_state() -> void:
-	_counter_loss_peak = -1
-	_counter_offer.clear()
 	_queue_mobile_layout_refresh()
 
 
@@ -712,42 +582,6 @@ func dismiss_notification(text: String) -> void:
 		notice_retirer.call(text)
 
 
-## Only the strongest witnessed matchup is told, each counter at most once and
-## only after a new high: a change of leader at the same count can expose old
-## losses. During a fight it waits.
-func update_battle_lesson(lesson: Dictionary) -> void:
-	var count: int = int(lesson.get("count", 0))
-	var role: int = int(lesson.get("unit_type", -1))
-	var previous: int = _counter_loss_peak
-	_counter_loss_peak = maxi(count, previous)
-	if not _counter_offer.is_empty() and (role != _counter_offer.role or count < previous):
-		_counter_offer.clear()
-	if role < 0:
-		return
-	var now := Time.get_ticks_msec()
-	if count > previous and role not in _counter_roles_seen:
-		if previous < 0:
-			_counter_roles_seen.append(role)
-			return
-		_counter_offer = {"role": role, "until": now + COUNTER_WAIT_MSEC}
-	if _counter_offer.is_empty():
-		return
-	if _watching_fight:
-		_counter_offer.until = now + COUNTER_WAIT_AFTER_FIGHT_MSEC
-		return
-	var in_time: bool = now <= _counter_offer.until
-	_counter_offer.clear()
-	if in_time:
-		_counter_roles_seen.append(role)
-		show_hint(str(lesson.field_text).trim_prefix("Enemy ").replace(" finished ", " beat ").replace(". Add ", ". Try "))
-
-
-## While you watch your soldiers fight, lessons and tips wait.
-func set_watching_fight(watching: bool) -> void:
-	_watching_fight = watching
-	_refresh_progression_hint_visibility()
-
-
 func _create_hotkey_panel() -> void:
 	_hotkey_panel = PanelContainer.new()
 	_hotkey_panel.theme = ($Root as Control).theme
@@ -756,14 +590,13 @@ func _create_hotkey_panel() -> void:
 	_hotkey_panel.process_mode = Node.PROCESS_MODE_ALWAYS
 
 	var vbox := VBoxContainer.new()
-	vbox.add_theme_constant_override("separation", 2)
+	vbox.add_theme_constant_override("separation", 10)
 
 	var title := Label.new()
-	title.text = "Field guide"
+	title.text = "Guide"
 	KingdomTheme.apply_heading(title, 20)
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vbox.add_child(title)
-	# Ordinary tap-access rows teach symbols without a hover or long press.
 	for entry: Array in preload("res://scripts/ui/field_guide.gd").entries():
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
@@ -776,17 +609,30 @@ func _create_hotkey_panel() -> void:
 		glyph.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		glyph.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(glyph)
+		var words := VBoxContainer.new()
+		words.add_theme_constant_override("separation", 0)
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(words)
+		var heading := Label.new()
+		heading.text = entry[1]
+		heading.add_theme_font_size_override("font_size", 15)
+		heading.add_theme_color_override("font_color", KingdomTheme.GOLD)
+		words.add_child(heading)
 		var explanation := Label.new()
-		explanation.text = "%s — %s" % [entry[1], entry[2]]
+		explanation.text = entry[2]
 		explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		explanation.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		explanation.add_theme_font_size_override("font_size", 13)
-		row.add_child(explanation)
+		words.add_child(explanation)
 		vbox.add_child(row)
+	var keyboard := VBoxContainer.new()
+	keyboard.name = "Keyboard"
+	keyboard.visible = not DisplayServer.is_touchscreen_available()
+	vbox.add_child(keyboard)
 	var keyboard_heading := Label.new()
 	keyboard_heading.text = "Keyboard shortcuts [F2]"
 	KingdomTheme.apply_eyebrow(keyboard_heading)
-	vbox.add_child(keyboard_heading)
+	keyboard.add_child(keyboard_heading)
 
 	var hotkeys: Array = [
 		["Q", "Train the selected building's first unit"],
@@ -821,9 +667,13 @@ func _create_hotkey_panel() -> void:
 		desc_lbl.text = pair[1]
 		desc_lbl.add_theme_font_size_override("font_size", 13)
 		hbox.add_child(desc_lbl)
-		vbox.add_child(hbox)
+		keyboard.add_child(hbox)
 
+	var margin := MarginContainer.new()
+	for side: String in ["margin_left", "margin_right", "margin_bottom"]:
+		margin.add_theme_constant_override(side, 10)
 	var outer := VBoxContainer.new()
+	margin.add_child(outer)
 	var guide_header := HBoxContainer.new()
 	outer.add_child(guide_header)
 	title.reparent(guide_header)
@@ -841,7 +691,7 @@ func _create_hotkey_panel() -> void:
 	outer.add_child(scroll)
 	scroll.add_child(vbox)
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_hotkey_panel.add_child(outer)
+	_hotkey_panel.add_child(margin)
 	add_child(_hotkey_panel)
 
 
@@ -876,17 +726,8 @@ func _refresh_sacred_notice(status: Dictionary) -> void:
 
 
 func update_sacred_site_status(status: Dictionary) -> void:
-	# The lesson follows the public clock at once, not once a second.
-	var lesson_changed: bool = _match_learning_active and (
-		status.get("phase") != _sacred_site_status.get("phase") or status.get("owner") != _sacred_site_status.get("owner")
-		or status.get("draining") != _sacred_site_status.get("draining")
-		or status.get("clock_ticking") != _sacred_site_status.get("clock_ticking")
-		or (float(status.get("wake_remaining", 0.0)) > 0.0) != (float(_sacred_site_status.get("wake_remaining", 0.0)) > 0.0)
-	)
 	_refresh_sacred_notice(status)
 	_sacred_site_status = status.duplicate()
-	if lesson_changed:
-		sacred_lesson_changed.emit()
 
 
 func _sacred_clock(seconds: float) -> String:
@@ -918,7 +759,6 @@ func _set_secondary_surface(surface: SecondarySurface) -> void:
 	if _hotkey_panel != null:
 		_hotkey_panel.visible = guide_open
 	_secondary_dismissal_shield.call("set_active", guide_open)
-	_refresh_progression_hint_visibility()
 
 
 func _layout_guide() -> void:

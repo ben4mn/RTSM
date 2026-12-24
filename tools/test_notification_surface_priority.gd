@@ -51,7 +51,6 @@ func _notification_journey(phone: Vector2i, interface_scale: float) -> void:
 	var feedback: Control = _main.get("_battlefield_feedback")
 	var selected: UnitBase = _main.get("_player_units")[0][0]
 	_selection.select_single(selected)
-	_main.call("_update_progression_hint")
 	await _frames(4)
 	var selection_before: Array = _selection.selected.duplicate()
 	var banks: Dictionary = ResourceManager.get_all_resources(0)

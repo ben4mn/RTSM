@@ -64,7 +64,6 @@ func check(view: Rect2) -> void:
 			main._match_story.consider_fight(fight)
 	tell(0.0)
 	watching = _is_watching(view)
-	main.hud.set_watching_fight(watching)
 
 
 ## Shows the next result once the one before has had its time.

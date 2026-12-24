@@ -17,6 +17,8 @@ const HEAD_WIDTH := 150.0
 
 var _line: String = ""
 var _head := Head.new()
+## Card -> id of the order it shows.
+var _orders: Dictionary[DeckCard, String] = {}
 
 
 func build() -> void:
@@ -64,13 +66,25 @@ func refresh(snapshot: Dictionary) -> void:
 		card.visible = index < data["upgrades"].size()
 		if card.visible:
 			var action: Dictionary = data["upgrades"][index]
+			_let_go_if_new(card, action["id"])
 			card.apply(_action_state(action, TrainBar.fitting(UpgradeText.names(action["research"]), card.size.x + TrainBar.NUMBER)))
 			card.tooltip_text = "%s. %s" % [action["title"], action["about"]]
 	var special: DeckCard = cards[BuildingOrders.SPECIAL]
 	special.visible = not data["specials"].is_empty()
 	if special.visible:
+		var order: String = data["specials"][0]["id"]
+		_let_go_if_new(special, FoundationRescue.ACTION if FoundationRescue.is_action(order) else order + str(data["specials"][0].get("active", "")))
 		special.apply(_special_state(data["specials"][0]))
 	_show_cancel(data["cancel"])
+
+
+## A finger that came down for one order must not carry out the next one that
+## takes its place: a finished site turns Builder into Levy, a bell that falls
+## silent would ring again, and Cancel of the last man would stop the upgrade.
+func _let_go_if_new(card: DeckCard, order: String) -> void:
+	if _orders.get(card, "") != order:
+		card.cancel_press()
+	_orders[card] = order
 
 
 func line_text() -> String:
@@ -114,6 +128,7 @@ func _show_cancel(cancel: Dictionary) -> void:
 	card.visible = not cancel.is_empty()
 	if not card.visible:
 		return
+	_let_go_if_new(card, cancel["what"])
 	match cancel["what"]:
 		"site":
 			card.apply({"caption": "Cancel", "note": "", "icon": CommandIcons.get_icon("clear"), "hold": DeckCard.Hold.CONFIRM, "hold_msec": DEMOLISH_MSEC})

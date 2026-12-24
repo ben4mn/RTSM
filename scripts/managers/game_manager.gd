@@ -73,6 +73,8 @@ var selected_opponent_civilization: int = CivilizationData.Civilization.CROWNLAN
 var _match_mode: int = SkirmishData.MatchMode.STANDARD
 var _match_civilizations: Array[int] = []
 var guided_opening_enabled: bool = true
+## FirstLessons still to be told; filled when the guided start is finished.
+var lessons_left: Array[String] = []
 var audio_enabled: bool = true
 var master_volume: float = 0.8
 var sfx_volume: float = 0.75
@@ -164,6 +166,7 @@ func _load_preferences() -> void:
 	selected_population_limit = SkirmishData.restore_population_limit(saved_population_limit, population_preference_version)
 	population_limit_migrated = saved_population_limit != selected_population_limit and saved_population_limit == 30
 	guided_opening_enabled = bool(config.get_value("onboarding", "guided_opening", guided_opening_enabled))
+	lessons_left.assign(config.get_value("onboarding", "lessons_left", []))
 	audio_enabled = bool(config.get_value("accessibility", "audio_enabled", audio_enabled))
 	camera_speed_scale = clampf(float(config.get_value("controls", "camera_speed_scale", camera_speed_scale)), 0.75, 1.25)
 	hold_shortcuts_enabled = bool(config.get_value("controls", "hold_shortcuts_enabled", hold_shortcuts_enabled))
@@ -198,6 +201,7 @@ func save_preferences() -> bool:
 	config.set_value("skirmish", "population_limit", SkirmishData.normalize_population_limit(selected_population_limit))
 	config.set_value("skirmish", "population_preference_version", SkirmishData.POPULATION_PREFERENCE_VERSION)
 	config.set_value("onboarding", "guided_opening", guided_opening_enabled)
+	config.set_value("onboarding", "lessons_left", lessons_left)
 	config.set_value("accessibility", "audio_enabled", audio_enabled)
 	config.set_value("controls", "camera_speed_scale", camera_speed_scale)
 	config.set_value("controls", "hold_shortcuts_enabled", hold_shortcuts_enabled)
@@ -244,6 +248,7 @@ func reset_preferences() -> void:
 	reduced_flashes = false
 	clearer_player_markers = false
 	guided_opening_enabled = true
+	lessons_left.clear()
 	selected_difficulty = 0
 	selected_rival = 0
 	selected_match_mode = SkirmishData.MatchMode.STANDARD

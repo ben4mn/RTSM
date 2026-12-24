@@ -3,7 +3,7 @@ extends DeckPanel
 ## The row under the town strip: at most two notices. A raid stands on the
 ## left and the bell right of it, always in the same places. Both are buttons.
 ## News is only read: a tap on it reaches the map. Only the result of a fight
-## is a button too, and leads there.
+## and a site without a builder are buttons too, and lead there.
 
 const MAX_WIDTH := 260.0
 ## The left place, when both are taken.

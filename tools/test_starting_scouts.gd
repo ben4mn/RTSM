@@ -21,16 +21,6 @@ func _run() -> void:
 				var main: Node = await _open_match()
 				var context := "solo map=%d civ=%d mode=%d" % [map_type, civilization, mode]
 				_check_start(main, context)
-				main.set("_guided_opening_active", true)
-				main.set("_guided_stage", main.GuidedOpeningStage.BUILD_HOUSE)
-				main.set("_opening_house_complete", true)
-				main.call("_refresh_guided_opening_stage")
-				_expect(main.get("_guided_stage") == main.GuidedOpeningStage.MOVE_MILITARY, context + " guide uses the available Scout")
-				for unit: UnitBase in (main.get("_player_units")[0] as Array).duplicate():
-					if unit.unit_type == UnitData.UnitType.SCOUT:
-						unit.die()
-				main.call("_refresh_guided_opening_stage")
-				_expect(main.get("_guided_stage") == main.GuidedOpeningStage.TRAIN_SCOUT, context + " guide offers replacement after starter is lost")
 				_close_match(main)
 				await get_tree().process_frame
 	# The map generator guarantees broad spawn clearings. Probe distant seeds

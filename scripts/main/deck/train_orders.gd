@@ -112,8 +112,6 @@ func _train(building: BuildingBase, type: int) -> bool:
 		"queued":
 			offer_undo(building, DeckWords.unit(type))
 			return true
-		"fast_track_completed":
-			return true
 		"requested":
 			_waiting.append({"building": weakref(building), "type": type, "until": Time.get_ticks_msec() + ANSWER_MSEC})
 			_lengths[building.get_instance_id()] = _lengths.get(building.get_instance_id(), _length(building))
@@ -168,10 +166,7 @@ func _refusal(offer: Dictionary) -> String:
 # --- What the bar says ---
 
 func _answer(offers: Dictionary[int, Dictionary]) -> Dictionary:
-	var possible: Array[int] = []
-	for type: int in offers:
-		if offers[type]["state"] != STATE.AGE:
-			possible.append(type)
+	var possible: Array[int] = _possible(offers)
 	var answer: Dictionary = EnemySightings.best_answer(sightings.counts(), possible)
 	if answer.is_empty():
 		# Nobody in sight for a while, but the losses still say who did it.
@@ -200,6 +195,19 @@ func _line(offers: Dictionary[int, Dictionary], answer: Dictionary) -> String:
 	if offers[UnitData.UnitType.INFANTRY]["state"] == STATE.BUILD and offers[UnitData.UnitType.INFANTRY]["missing"].is_empty():
 		return "Tap Barracks to build one near home"
 	return ""
+
+
+## What beats most of the enemy soldiers seen in the last minute, or {}.
+func answer_in_sight() -> Dictionary:
+	return EnemySightings.best_answer(sightings.counts(), _possible(TrainOffers.survey(main)))
+
+
+func _possible(offers: Dictionary[int, Dictionary]) -> Array[int]:
+	var possible: Array[int] = []
+	for type: int in offers:
+		if offers[type]["state"] != STATE.AGE:
+			possible.append(type)
+	return possible
 
 
 func _on_bar_changed(bar: StringName) -> void:

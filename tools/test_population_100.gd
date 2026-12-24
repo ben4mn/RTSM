@@ -64,9 +64,6 @@ func _match(civ: int, mode: int) -> void:
 	var nominal: int = initial + house_count * per_house
 	for number: int in house_count:
 		var expected: int = mini(100, initial + number * per_house)
-		var menu: Control = _main.get("_build_menu")
-		var gain: Dictionary = menu.call("_housing_gain", BuildingData.get_building_stats(BuildingData.BuildingType.HOUSE,0))
-		_expect(gain.gain == mini(per_house,100-expected), "House shows remaining capacity before house%d" % number)
 		var house: BuildingBase = _paid_house()
 		if house == null: break
 		houses.append(house)
@@ -74,11 +71,6 @@ func _match(civ: int, mode: int) -> void:
 		house.add_build_progress(house.build_time)
 		_expect(_cap() == mini(100,expected+per_house), "paid House raises actual capacity")
 	_expect(houses.size() == house_count and _cap() == 100, "paid Houses reach 100")
-	var hud: Node = _main.get("hud")
-	hud.update_population(GameManager.get_committed_population(0),_cap())
-	_expect(hud.get("pop_label").text.contains("100"), "visible global max")
-	var house_info: String = _main.get("_build_menu").call("_format_tooltip",BuildingData.get_building_stats(BuildingData.BuildingType.HOUSE,0),BuildingData.BuildingType.HOUSE)
-	_expect(house_info.contains("Match limit reached") and house_info.contains("reserve"), "max card explains why extra House cannot increase max")
 	# Explicit synthetic pressure isolates ledger boundaries without recruiting
 	# ninety-four units or changing costs/timing; real paid queues still run.
 	var vpop: int = int(UnitData.UNITS[UnitData.UnitType.VILLAGER]["pop_cost"])
@@ -111,19 +103,19 @@ func _match(civ: int, mode: int) -> void:
 
 func _paid_house() -> BuildingBase:
 	var placement: BuildingPlacement = _main.get("_building_placement")
-	var position := Vector2.ZERO
+	var site := Vector2i(-1, -1)
 	for y: int in range(4, MapData.MAP_HEIGHT-4, 3):
 		for x: int in range(4, MapData.MAP_WIDTH-4, 3):
 			var candidate: Vector2 = _main.game_map.tile_to_world(Vector2i(x,y))
 			if placement.revalidate_confirmation(BuildingData.BuildingType.HOUSE,candidate,0):
-				position=candidate
+				site = Vector2i(x, y)
 				break
-		if position != Vector2.ZERO: break
-	_expect(position != Vector2.ZERO,"legal House footprint")
-	if position==Vector2.ZERO: return null
+		if site.x >= 0: break
+	_expect(site.x >= 0,"legal House footprint")
+	if site.x < 0: return null
 	var count: int = _main.get("_player_buildings")[0].size()
 	var wood: int = ResourceManager.get_resource(0,"wood")
-	_main.call("_on_placement_confirmed",BuildingData.BuildingType.HOUSE,position)
+	_expect(TouchEconomy.of(_main).place_at(BuildingData.BuildingType.HOUSE, site), "House is placed")
 	_expect(_main.get("_player_buildings")[0].size()==count+1,"normal placement transaction createdhouse")
 	_expect(ResourceManager.get_resource(0,"wood")==wood-int(BuildingData.get_building_cost(BuildingData.BuildingType.HOUSE).wood),"House charged normalcost")
 	return _main.get("_player_buildings")[0].back() as BuildingBase if _main.get("_player_buildings")[0].size()==count+1 else null

@@ -56,7 +56,6 @@ const TABLE: Array[Array] = [
 	["* back to work", To.LINE, "They go back to work"],
 	["Raided?", To.DROP],
 	# The ceremony, the card itself or the unit on the map shows these.
-	["Milestone", To.DROP],
 	["* is the final age", To.DROP],
 	["Waypoint added", To.DROP],
 	["Command mode", To.DROP],
@@ -64,12 +63,7 @@ const TABLE: Array[Array] = [
 	["Town Bell active", To.LINE, "Tap Back to work first"],
 	["Town bell", To.LINE, "Villagers run inside"],
 	["All clear", To.LINE, "They go back to work"],
-	["Opening complete", To.LINE, "You know the basics. More lessons are in Pause."],
 	# Lessons of the old buttons, and those too long for the line.
-	["Every building has research", To.LINE, "Upgrades are behind Age up. Try Loom first."],
-	["Villagers repair", To.LINE, "Tap a villager, then a damaged building to repair it"],
-	["Hold the central Sacred", To.LINE, "To win, hold the Sacred Site or destroy their Town Center"],
-	["Destroy the enemy Town Center to win", To.LINE, "Destroy their Town Center to win"],
 	["Maximum population", To.LINE, "This match allows no more people"],
 ]
 

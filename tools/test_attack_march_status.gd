@@ -1,16 +1,12 @@
 extends Node
-## Synthetic actors in real Main, actual authority snapshots/remapped replicas,
-## and native HUD layout. No socket, paid-gameplay, pacing or phone claim.
+## Synthetic actors in real Main, actual authority snapshots and remapped
+## replicas: who marches as a group is told to its owner only. No socket.
 
 const NETWORK := preload("res://scripts/network/network_match.gd")
 var checks: int = 0
 var failures: Array[String] = []
-var records: Array[Dictionary] = []
-var output: String = ""
 var main: Node
 var map: Node2D
-var hud: CanvasLayer
-var safe: Rect2
 var own: Array[UnitBase] = []
 var opposing: Array[UnitBase] = []
 
@@ -20,11 +16,6 @@ func _ready() -> void:
 
 
 func _run() -> void:
-	for argument: String in OS.get_cmdline_user_args():
-		if argument.begins_with("--output="):
-			output = argument.trim_prefix("--output=")
-	if not output.is_empty():
-		DirAccess.make_dir_recursive_absolute(output)
 	AudioManager.set_all_enabled(false)
 	NetworkSession.online = false
 	GameManager.guided_opening_enabled = false
@@ -43,7 +34,6 @@ func _run() -> void:
 	main.get_node("AIController").process_mode = Node.PROCESS_MODE_DISABLED
 	main.get_node("StrategyController").set_process(false)
 	map = main.get("game_map")
-	hud = main.get_node("HUD")
 	map.set_process(false)
 	var generator := MapGenerator.new(101)
 	generator.call("_init_grid")
@@ -92,24 +82,18 @@ func _run() -> void:
 		_expect(own_seen == 2 and enemies_seen == 2, "actual fog admits both visible opposing actors without private status")
 		active_packets.append(packet)
 	_check_direct_free_status()
-	await _check_layouts()
 	own[0].take_damage(1.0)
 	_expect(own[1].get_attack_march() != null and not own[1].is_attack_marching(), "retained released token cannot leave visible status true")
 	var released: Dictionary = server.call("_snapshot_for", 0)
 	for actor: Dictionary in _only_fixture_actors(released.actors):
 		if int(actor.owner) == 0:
 			_expect(actor.get("marching") == false, "actual damage clears the next own authority snapshot")
-	main.call("_on_selection_changed", [own[1]] as Array[Node2D])
-	_expect(not str(hud.get("selection_details").text).contains("together"), "contact clears actual Main HUD even before movement consumes token")
 	_expect(own[1].speed == 110.0 and opposing[1].speed == 95.0, "base civilization speeds remain unchanged")
 	await _check_replicas(active_packets)
 	NetworkSession.online = false
 	NetworkSession.player_slot = 0
 	get_tree().paused = false
 	main.free()
-	if not output.is_empty():
-		var file := FileAccess.open(output + "/receipt.json", FileAccess.WRITE)
-		file.store_string(JSON.stringify({"scope": "Synthetic actors, actual offline authority serialization and local remapped replica application, native HUD font/rectangle checks. No sockets, paid match, physical phone or performance claim.", "checks": checks, "failures": failures, "states": records}, "  "))
 	for failure: String in failures:
 		push_error("[FAIL] attack_march_status: " + failure)
 	print("ATTACK_MARCH_STATUS checks=%d failures=%s" % [checks, failures])
@@ -148,66 +132,6 @@ func _check_direct_free_status() -> void:
 	second.free()
 
 
-func _check_layouts() -> void:
-	hud.call("set_early_game_ui_state", false)
-	hud.call("set_progression_hint", "")
-	hud.set("_movement_controls_hint_shown", true)
-	var extra: UnitBase = main.call("_spawn_unit", UnitData.UnitType.CAVALRY, 0, own[1].position + Vector2(40, 0))
-	extra.set_process(false)
-	for size: Vector2i in [Vector2i(844, 390), Vector2i(932, 430)]:
-		for scale: float in [0.85, 1.0, 1.15]:
-			get_window().size = size
-			get_window().content_scale_size = Vector2i(844, 390)
-			get_window().content_scale_factor = scale
-			await get_tree().process_frame
-			var logical: Vector2 = get_viewport().get_visible_rect().size
-			safe = Rect2(Vector2.ZERO, logical)
-			if scale > 1.0:
-				safe = Rect2(Vector2(44.0 / scale, 0), logical - Vector2(88.0 / scale, 18.0 / scale + 60.0))
-			var profile: String = "%dx%d-%d" % [size.x, size.y, roundi(scale * 100.0)]
-			map.selection_mgr.select_single(own[1])
-			await _layout_state(profile, "single", "Marching\ntogether")
-			map.selection_mgr.select_many([own[0], own[1], extra] as Array[Node2D])
-			await _layout_state(profile, "partial", "Group march\n2/3 fighters")
-			var info: Dictionary = hud.call("_selection_information")
-			_expect(str(info.body).contains("Group march · 2/3 fighters") and str(info.body).contains("Move travels at normal speed."), "Info explains original group pace without replacing base stats")
-			map.selection_mgr.select_single(opposing[1])
-			await _layout_state(profile, "enemy", "")
-			_expect(not str(hud.call("_selection_information").body).contains("Group march"), "enemy inspection never exposes group state")
-			map.selection_mgr.select_single(own[1])
-			hud.call("configure_unit_commands", true, true, "Aggressive", "move")
-			await _layout_state(profile, "armed-move", "Tap to move")
-			hud.call("configure_unit_commands", true, true, "Aggressive", "smart")
-			# Worst supported count must fit the same minimum text column.
-			hud.call("show_unit_selection", "Army", 100, 100, "Moving", 64, {"player_owner": 0, "selected_fighters": 64, "marching_fighters": 64, "role_counts": {UnitData.UnitType.CAVALRY: 32, UnitData.UnitType.INFANTRY: 32}})
-			await _layout_state(profile, "max-count", "Group march\n64/64 fighters")
-
-
-func _layout_state(profile: String, state: String, expected: String) -> void:
-	for frame: int in 4:
-		await get_tree().process_frame
-		hud.call("apply_mobile_layout", get_viewport().get_visible_rect().size, safe)
-	var label: Label = hud.get("selection_details")
-	if state == "enemy":
-		_expect(not label.text.contains("march") and not label.text.contains("together"), profile + " enemy dock hides march")
-	elif state == "armed-move":
-		_expect(label.text.begins_with(expected), profile + " new order prompt has priority")
-	else:
-		_expect(label.text == expected, profile + " " + state + " actual Main payload reaches dock")
-	var widths: Array[float] = []
-	if state != "enemy" and state != "armed-move":
-		for line: String in label.text.split("\n"):
-			var width: float = label.get_theme_font("font").get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, label.get_theme_font_size("font_size")).x
-			widths.append(width)
-			_expect(width <= minf(96.0, label.size.x) + 0.5, profile + " complete march line fits96px: " + line)
-	var panel: Control = hud.get("selection_panel")
-	_expect(panel.size.y <= 80.5 and safe.grow(1.0).encloses(panel.get_global_rect()), profile + " compact dock fits safe bounds")
-	records.append({"profile": profile, "state": state, "details": label.text, "widths": widths, "available": label.size.x, "dock": str(panel.get_global_rect()), "safe": str(safe)})
-	if not output.is_empty() and DisplayServer.get_name() != "headless":
-		await RenderingServer.frame_post_draw
-		get_viewport().get_texture().get_image().save_png(output + "/" + profile + "-" + state + ".png")
-
-
 func _check_replicas(packets: Array[Dictionary]) -> void:
 	NetworkSession.online = true
 	for slot: int in 2:
@@ -231,8 +155,6 @@ func _check_replicas(packets: Array[Dictionary]) -> void:
 		_expect(replica.player_owner == 0 and enemy.player_owner == 1, "actual replica remapping for slot%d" % slot)
 		_expect(replica.process_mode == Node.PROCESS_MODE_DISABLED and replica.get_attack_march() == null and replica.is_attack_marching(), "own inert replica displays authority boolean without a local token")
 		_expect(not enemy.is_attack_marching(), "opponent replica never infers march")
-		map.selection_mgr.select_single(replica)
-		_expect(str(hud.get("selection_details").text) == "Marching\ntogether", "actual remapped own replica reaches Main HUD")
 		enemy_actor["marching"] = true
 		enemy_actor["attack_move"] = true
 		client.apply_snapshot(packet)

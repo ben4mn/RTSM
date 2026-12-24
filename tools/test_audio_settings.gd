@@ -111,9 +111,11 @@ func _check_layout(physical: Vector2, scale_value: float, notched: bool) -> void
 			var entry: Control = panel.find_child("Guide_move", true, false)
 			var learn: Button = entry.get_node("LearnButton")
 			var explanation: Label = entry.get_node("Explanation")
+			scroll.ensure_control_visible(learn)
+			await get_tree().process_frame
 			_expect(not explanation.visible and learn.icon != null, "Guide starts folded with visible icon " + suffix)
 			await _pointer_button(viewport, learn.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
-			_expect(explanation.visible and explanation.text.contains("destination"), "tap opens Guide explanation " + suffix)
+			_expect(explanation.visible and explanation.text.contains("Tap Army"), "tap opens Guide explanation " + suffix)
 			_check_guide_contrast(learn, suffix)
 			await _pointer_button(viewport, learn.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
 			_expect(not explanation.visible, "tap folds Guide explanation " + suffix)

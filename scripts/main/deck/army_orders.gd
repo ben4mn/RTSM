@@ -3,6 +3,8 @@ extends DeckHandler
 ## Who fights and how: `army:*`. Army, the type buttons, Half, Save hurt and
 ## Run home, their drags onto the map, and what a map tap means beside them.
 
+signal ran_home()
+
 const TYPE_OF: Dictionary[StringName, int] = {
 	&"army:archer": UnitData.UnitType.ARCHER, &"army:cavalry": UnitData.UnitType.CAVALRY,
 	&"army:infantry": UnitData.UnitType.INFANTRY, &"army:siege": UnitData.UnitType.SIEGE,
@@ -250,8 +252,7 @@ func _run_home() -> void:
 	if home == null or not _send_running(units, home):
 		deck.say("No town to run to" if home == null else "The way home is blocked")
 		return
-	if main._match_learning.active and not NetworkSession.is_network_match():
-		main._match_learning.observe_fall_back()
+	ran_home.emit()
 	deck.say("Running home. Tap the map to turn them round.")
 
 
