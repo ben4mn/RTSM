@@ -8,27 +8,51 @@ const ENEMIES := 2
 
 
 ## The villagers in the field with two of these enemies near them. `enemies` are
-## those their side can see.
-static func threatened(villagers: Array, enemies: Array) -> Array[UnitBase]:
+## those their side can see. Who has more of his own `guards` near him than
+## enemies is not counted.
+static func threatened(villagers: Array, enemies: Array, guards: Array = []) -> Array[UnitBase]:
 	var found: Array[UnitBase] = []
-	var soldiers: Array = enemies.filter(func(enemy: Variant) -> bool:
-		return is_instance_valid(enemy) and enemy.unit_type in RallyMode.SOLDIERS and enemy.current_state != UnitBase.State.DEAD)
-	if soldiers.size() < ENEMIES:
-		return found
+	var crew: Array[UnitBase] = []
+	var places := PackedVector2Array()
+	var field := Rect2()
 	for villager: Variant in villagers:
-		if not is_instance_valid(villager) or not villager is Villager or villager.current_state in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]:
-			continue
-		var near: int = 0
-		for soldier: UnitBase in soldiers:
-			if FieldOrders.tiles_between(soldier.global_position, villager.global_position) <= TILES:
-				near += 1
-				if near == ENEMIES:
-					found.append(villager)
-					break
+		if is_instance_valid(villager) and villager is Villager and villager.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]:
+			var place: Vector2 = FieldOrders.on_ground(villager.global_position)
+			field = field.expand(place) if not crew.is_empty() else Rect2(place, Vector2.ZERO)
+			crew.append(villager)
+			places.append(place)
+	field = field.grow(TILES)
+	var foes: PackedVector2Array = _soldiers_in(field, enemies)
+	if crew.is_empty() or foes.size() < ENEMIES:
+		return found
+	var friends: PackedVector2Array = _soldiers_in(field, guards)
+	for index: int in crew.size():
+		var near: int = _count_near(places[index], foes)
+		if near >= ENEMIES and _count_near(places[index], friends) <= near:
+			found.append(crew[index])
 	return found
 
 
-## Of several Town Centers the nearest one is the refuge.
+## Where the soldiers among these units stand, in tiles on the ground.
+static func _soldiers_in(field: Rect2, units: Array) -> PackedVector2Array:
+	var places := PackedVector2Array()
+	for unit: Variant in units:
+		if is_instance_valid(unit) and unit.unit_type in RallyMode.SOLDIERS and unit.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]:
+			var place: Vector2 = FieldOrders.on_ground(unit.global_position)
+			if field.has_point(place):
+				places.append(place)
+	return places
+
+
+static func _count_near(place: Vector2, others: PackedVector2Array) -> int:
+	var near: int = 0
+	for other: Vector2 in others:
+		if place.distance_squared_to(other) <= TILES * TILES:
+			near += 1
+	return near
+
+
+## Of several Town Centers the nearest one rings for him.
 static func refuge(villager: UnitBase, towns: Array) -> BuildingBase:
 	var best: BuildingBase = null
 	for town: BuildingBase in towns:

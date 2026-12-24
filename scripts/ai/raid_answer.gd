@@ -170,8 +170,9 @@ func _remember_open_targets() -> void:
 
 ## The best place the player left open, from what this rival has seen. With
 ## nothing seen, the mirror image of its own camps: both sides start with the
-## same woods and mines.
-func find_open_target() -> Dictionary:
+## same woods and mines. When all of it is guarded: the least bad place, or {}
+## for a raid, which then stays with the army.
+func find_open_target(raid: bool = false) -> Dictionary:
 	var guarded: Array[Vector2] = [ai._tile_to_world(ai._get_symmetric_enemy_spawn_tile())]
 	guarded.append_array(ai._enemy_town_centers.values())
 	for building: BuildingBase in ai._get_visible_enemy_buildings():
@@ -195,6 +196,8 @@ func find_open_target() -> Dictionary:
 		var mirrored: Vector2 = ai._tile_to_world(Vector2i(tile.y, tile.x))
 		if not _is_guarded(mirrored, guarded) and mirrored.distance_to(guarded[0]) < camp.global_position.distance_to(guarded[0]):
 			return {"position": mirrored, "node": null}
+	if raid:
+		return {}
 	return best if not best.is_empty() else {"position": guarded[0], "node": null}
 
 
@@ -250,11 +253,11 @@ func _tick_militia() -> void:
 				villager.command_stop()  # Idle hands get work, or run, in this same decision.
 
 
-## Riders parked beside a Town Center keep its bell ringing. After a while the
+## Riders parked beside a shelter keep its bell ringing. After a while the
 ## villagers who can reach safe work go back to it.
 func _tick_bell() -> void:
 	var now: float = ai._game_time
-	for entry: Variant in ai._get_buildings_of_type(BuildingData.BuildingType.TOWN_CENTER):
+	for entry: Variant in ai._get_buildings_of_type(BuildingData.BuildingType.TOWN_CENTER) + ai._get_buildings_of_type(BuildingData.BuildingType.WATCH_TOWER):
 		var town_center: BuildingBase = entry as BuildingBase
 		if not is_instance_valid(town_center) or not town_center.bell_active:
 			continue

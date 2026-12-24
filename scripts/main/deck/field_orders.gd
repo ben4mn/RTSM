@@ -36,7 +36,7 @@ var _hits: Array[Dictionary] = []
 var _raid: Dictionary = {}
 ## "hide", "work" or "", and the town whose bell it is (null: no bell rang).
 var _bell: String = ""
-## Villagers with enemy soldiers near them (RaidWarning).
+## Villagers with more enemy soldiers near them than guards (RaidWarning).
 var _threatened: Array[UnitBase] = []
 var _bell_town: BuildingBase
 var _bell_now: bool = false
@@ -122,7 +122,7 @@ func tick() -> void:
 	_ticked_at = now
 	_hits = _hits.filter(func(hit: Dictionary) -> bool: return GameManager.game_time - float(hit["at"]) <= RAID_SECONDS)
 	var enemies: Array[UnitBase] = armed_enemies()
-	_threatened = RaidWarning.threatened(main._player_units[0], enemies)
+	_threatened = RaidWarning.threatened(main._player_units[0], enemies, main._player_units[0])
 	# What a thumb already presses keeps its meaning until it lifts.
 	if not deck.card(&"field:raid").is_held():
 		var before: String = _raid.get("key", "")
@@ -344,7 +344,8 @@ func _in_danger(town: BuildingBase, enemies: Array[UnitBase]) -> bool:
 
 
 func _is_refuge(town: BuildingBase) -> bool:
-	return _threatened.any(func(villager: UnitBase) -> bool: return RaidWarning.refuge(villager, _towns()) == town)
+	var towns: Array[BuildingBase] = _towns()
+	return _threatened.any(func(villager: UnitBase) -> bool: return RaidWarning.refuge(villager, towns) == town)
 
 
 func _has_villagers_out(town: BuildingBase) -> bool:

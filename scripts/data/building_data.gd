@@ -128,6 +128,7 @@ const BUILDINGS: Dictionary = {
 		"can_train": [],
 		"age_required": 0,
 		"drop_off": ["food", "wood", "gold"],
+		"vision_radius": 10,  # Riders who come for its crew are seen in time.
 		"color": Color(0.65, 0.53, 0.33),
 	},
 	BuildingType.SIEGE_WORKSHOP: {

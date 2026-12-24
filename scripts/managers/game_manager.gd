@@ -5,7 +5,8 @@ extends Node
 
 signal game_state_changed(new_state: int)
 signal age_advanced(player_id: int, new_age: int)
-## After `age_advanced`, for an age that comes with a plan (Plans.of).
+## After `age_advanced`, for an age that comes with a plan (Plans.of). An online
+## client hears it for both sides too, but not for what a rejoined page finds.
 signal plan_reached(player_id: int, plan: String)
 signal player_defeated(player_id: int)
 signal game_over(winner_id: int)
@@ -879,6 +880,8 @@ func _get_research_requirement_failure_reason(player_id: int, building: Node2D, 
 	var definition: Dictionary = get_research_definition(player_id, research_id)
 	if definition.is_empty():
 		return "max_age" if TechData.is_age_research(research_id) and get_player_age(player_id) >= MAX_AGE else "unknown_research"
+	if not definition.has("building_type"):
+		return "unknown_research"  # A plan comes with its age.
 	if int(building.get("building_type")) != int(definition["building_type"]):
 		return "wrong_building"
 	if definition.has("target_age"):

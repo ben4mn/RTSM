@@ -1,6 +1,7 @@
 extends RefCounted
-## When the rival hires (Medium and Hard): at once when it is attacked at home
-## or has lost its army, else only with gold that nothing else waits for.
+## When the rival hires (Medium and Hard): at once when it has lost its army or is
+## attacked at home by more than it has, else only with gold that nothing else
+## waits for, the next age first of all.
 
 ## With fewer soldiers than this it has no army.
 const ARMY_LOST := 4
@@ -17,8 +18,7 @@ static func consider(ai: AIController) -> void:
 		return
 	var price: int = hire.price(ai.player_id)
 	var soldiers: int = ai._get_fighting_units().size()
-	var in_need: bool = ai._is_under_pressure or (soldiers < ARMY_LOST and ai._has_launched_field_attack)
-	if in_need:
+	if soldiers < ARMY_LOST and (ai._is_under_pressure or ai._has_launched_field_attack) or _is_outmatched(ai):
 		if price <= PRICE_IN_NEED:
 			hire.buy(ai.player_id)
 		return
@@ -26,3 +26,7 @@ static func consider(ai: AIController) -> void:
 		return
 	if ResourceManager.get_resource(ai.player_id, "gold") - price >= ai._get_gold_bank_target() + SPARE_GOLD:
 		hire.buy(ai.player_id)
+
+
+static func _is_outmatched(ai: AIController) -> bool:
+	return ai._is_under_pressure and ai._evaluate_units_strength(ai._find_defense_threats()) > ai._evaluate_units_strength(ai._get_fighting_units())

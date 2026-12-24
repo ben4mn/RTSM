@@ -43,10 +43,21 @@ static func paid_cost(building: BuildingBase) -> Dictionary:
 	return cost
 
 
+## Demolished: half of what was paid, less for a building that is damaged. So
+## nobody takes a burning House down to keep the raider's pay.
+static func pay_back_half(building: BuildingBase) -> void:
+	var share: float = 0.5
+	if building.state == BuildingBase.State.ACTIVE:
+		share *= clampf(float(building.hp) / float(building.max_hp), 0.0, 1.0)
+	var paid: Dictionary = paid_cost(building)
+	for kind: String in paid:
+		ResourceManager.add_resource(building.player_owner, kind, int(paid[kind] * share))
+
+
 # --- Match ---
 
 static func install(main: Node) -> void:
-	main.ext.register_snapshot(SECTION, func(slot: int) -> String: return of(1 - slot).get("plan", ""), _apply_snapshot)
+	main.ext.register_snapshot(SECTION, func(slot: int) -> String: return of(1 - slot).get("plan", ""), _apply_snapshot.bind(main))
 	main.ext.register_save(SECTION, _capture.bind(main), _restore.bind(main))
 
 
@@ -61,12 +72,17 @@ static func _towns(main: Node, player_id: int) -> Array:
 		return is_instance_valid(entry) and entry.building_type == BuildingData.BuildingType.TOWN_CENTER and entry.state != BuildingBase.State.DESTROYED)
 
 
-## Client: the other side is local player 1. Its own plan comes with its research.
-static func _apply_snapshot(data: Variant) -> void:
-	var known: Array = GameManager.researched_upgrades.get(1, [])
-	if data in TechData.AGE_PLANS[TechData.PLAN_AGE] and TechData.PLAN_PREFIX + data not in known:
+## Client: the other side is local player 1. Its own plan came with its research.
+## What the first snapshot of a page brings is old news.
+static func _apply_snapshot(data: Variant, main: Node) -> void:
+	if data in TechData.AGE_PLANS[TechData.PLAN_AGE] and not GameManager.has_research(1, TechData.PLAN_PREFIX + data):
 		GameManager.complete_research(1, TechData.PLAN_PREFIX + data)
-		GameManager.plan_reached.emit(1, data)
+	var plans: Array = [of(0).get("plan", ""), of(1).get("plan", "")]
+	var known: Array = main.get_meta("known_plans", plans)
+	main.set_meta("known_plans", plans)
+	for player_id: int in 2:
+		if plans[player_id] != known[player_id]:
+			GameManager.plan_reached.emit(player_id, plans[player_id])
 
 
 static func _capture(codec: RefCounted, main: Node) -> Dictionary:

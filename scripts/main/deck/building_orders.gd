@@ -104,7 +104,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	elif _picked.is_researching() and not TechData.is_age_research(_picked.research_id):
 		data["cancel"] = {"what": "upgrade"}
 	data["demolish"] = _picked.state == BuildingBase.State.ACTIVE and _picked.building_type != BuildingData.BuildingType.TOWN_CENTER
-	if _picked.bell_active:
+	if Garrison.is_town_ringing([_picked]):
 		data["line"] = "Villagers hide. Tap Bell to send them back to work."
 	elif _picked.is_researching() and not TechData.is_age_research(_picked.research_id):
 		data["line"] = "%s under way" % TechData.get_research_name(_picked.research_id)

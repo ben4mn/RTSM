@@ -18,6 +18,7 @@ func run_cases() -> void:
 	await _test_reached()
 	await _test_card_tap()
 	await _test_second_town()
+	await _test_demolish()
 	await _test_save()
 	_test_old_ways()
 	_test_rival_choice()
@@ -93,6 +94,19 @@ func _test_second_town() -> void:
 	expect(BuildingData.get_building_cost(B.TOWN_CENTER, 0) == FULL, "one that replaces a lost one costs half")
 
 
+## A burning House taken down pays back what is left of it, not half.
+func _test_demolish() -> void:
+	for health: float in [1.0, 0.25]:
+		var house: BuildingBase = _build(B.HOUSE, 0, Vector2i(10, 8))
+		house.hp = roundi(house.max_hp * health)
+		var bank: Dictionary = _bank()
+		map.selection_mgr.deselect_all()
+		map.selection_mgr.select_single(house)
+		main._delete_selected_building()
+		await step(0.3)
+		expect(-_spent(bank).get("wood", 0) == int(BuildingData.get_building_cost(B.HOUSE, 0)["wood"] * 0.5 * health), "at %.2f health it paid back %s" % [health, _spent(bank)])
+
+
 ## A running plan and a half paid site come back.
 func _test_save() -> void:
 	GameManager.set_modifier(0, TechData.SECOND_TOWN_KEY, 0.0)
@@ -165,6 +179,13 @@ func _test_raid_targets() -> void:
 	expect(goal["node"] == house, "Raiders ride to %s" % goal)
 	ai.PLAN_HABITS.send(ai, [scout], goal)
 	expect(scout.attack_building_target == house, "he does not attack the House")
+	# Nothing open: the squad stays with the army and does not ride at the Town Center.
+	house.take_damage(1000000.0)
+	ai._raid_answer.seen_open.clear()
+	var beside: BuildingBase = _build(B.HOUSE, 0, Vector2i(3, 3))
+	ai._raid_answer.seen_open[beside.get_instance_id()] = {"position": beside.global_position, "time": ai._game_time, "value": 550.0, "building": true}
+	expect(ai.PLAN_HABITS.raid_target(ai) == {"position": Vector2(-1, -1), "node": null}, "a guarded House is raided: %s" % ai.PLAN_HABITS.raid_target(ai))
+	expect(not ai._raid_answer.find_open_target().is_empty(), "the counter-strike has nowhere to go")
 	kill(scout)
 
 

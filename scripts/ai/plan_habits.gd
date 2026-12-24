@@ -23,10 +23,12 @@ static func raid_party(ai: AIController, idle: Array) -> Array:
 	return idle.filter(func(unit: UnitBase) -> bool: return unit.unit_type == UnitData.UnitType.INFANTRY)
 
 
-## Raiders go for what pays: {"position", "node" (a building in sight, or null)}.
+## Raiders go for what pays and lies open: {"position" ((-1, -1): nowhere),
+## "node" (a building in sight, or null)}.
 static func raid_target(ai: AIController) -> Dictionary:
 	if is_raider(ai) and ai._raid_answer.enabled():
-		return ai._raid_answer.find_open_target()
+		var open: Dictionary = ai._raid_answer.find_open_target(true)
+		return open if not open.is_empty() else {"position": Vector2(-1, -1), "node": null}
 	return {"position": ai._find_raid_target(), "node": null}
 
 

@@ -717,9 +717,7 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 				"delete":
 					if target.building_type == BuildingData.BuildingType.TOWN_CENTER and target.state != BuildingBase.State.CONSTRUCTING:
 						return "Cannot demolish Town Center"
-					var paid: Dictionary = Plans.paid_cost(target)
-					for resource: String in paid:
-						ResourceManager.add_resource(owner, resource, int(paid[resource] * 0.5))
+					Plans.pay_back_half(target)
 					target.take_damage(target.max_hp + 1)
 		_:
 			# Round 2 seam: every operation without a branch above belongs to a
@@ -759,9 +757,8 @@ func _place_building(owner: int, type: int, position: Vector2, selected: Array[U
 		if main._can_ai_builder_reach(worker, position, footprint):
 			builders.append(worker)
 	if builders.is_empty():
-		for town: Variant in main._player_buildings[owner]:
-			if is_instance_valid(town) and town.bell_active:
-				return "Town Bell active · use All clear"
+		if Garrison.is_town_ringing(main._player_buildings[owner]):
+			return "Town Bell active · use All clear"
 		for worker: Villager in _automatic_builders(owner):
 			has_candidate = true
 			if main._can_ai_builder_reach(worker, position, footprint):

@@ -20,7 +20,7 @@ func run_cases() -> void:
 	await _test_other_building()
 	await _test_nowhere_to_arrive()
 	_test_kinds()
-	_test_rival()
+	await _test_rival()
 	await _test_save()
 	await _test_old_levy()
 
@@ -139,6 +139,9 @@ func _test_kinds() -> void:
 ## In need at once, in peace only with gold to spare, on Easy never.
 func _test_rival() -> void:
 	take_over(AIController.Difficulty.MEDIUM, 400.0)
+	for unit: Variant in main._player_units[1].duplicate():
+		if is_instance_valid(unit) and not unit is Villager:
+			kill(unit)
 	GameManager.players[1]["age"] = 2
 	GameManager.players[1]["population_cap"] = 60
 	var barracks: BuildingBase = _build(B.BARRACKS, 1, Vector2i(6, 6))
@@ -149,17 +152,42 @@ func _test_rival() -> void:
 	ai._is_under_pressure = true
 	ai.HIRE_HABITS.consider(ai)
 	expect(hire._coming[1].size() == 1 and _gold_of(1) == 20, "attacked at home it did not hire: %s" % hire.blocked_reason(1))
+	# Two riders at home against twenty Warriors are no reason to spend the next age.
+	var army: Array[UnitBase] = rival_units(range(20).map(func(_index: int) -> int: return U.INFANTRY))
+	var riders: Array[UnitBase] = []
+	for index: int in 2:
+		riders.append(spawn_at(U.CAVALRY, 0, free_tile(map.world_to_tile(home.global_position) + Vector2i(4, 4), index)))
+		riders[index].process_mode = Node.PROCESS_MODE_DISABLED
+	await step(0.3)
+	_gold(1, 420)
+	for turn: int in 4:
+		ai.HIRE_HABITS.consider(ai)
+	expect(ai._find_defense_threats().size() == 2 and hire._coming[1].size() <= 1 and _gold_of(1) == 420, "with twenty Warriors it hired against two riders: %d gold left" % _gold_of(1))
+	# Against more than it has it hires.
+	for unit: UnitBase in army.slice(5):
+		kill(unit)
+	for index: int in 8:
+		riders.append(spawn_at(U.CAVALRY, 0, free_tile(map.world_to_tile(home.global_position) + Vector2i(5, 5), index)))
+		riders[-1].process_mode = Node.PROCESS_MODE_DISABLED
+	await step(0.3)
+	ai.HIRE_HABITS.consider(ai)
+	expect(_gold_of(1) < 420, "ten riders against five Warriors and it does not hire")
+	for unit: UnitBase in riders + army.slice(0, 5):
+		kill(unit)
+	for man: Dictionary in hire._coming[1].duplicate():
+		hire.undo(1, man["id"])
+	hire.advance(1000.0)
 	ai._is_under_pressure = false
 	_gold(1, ai._get_gold_bank_target() + 250)
 	ai.HIRE_HABITS.consider(ai)
-	expect(hire._coming[1].size() == 2, "it did not hire with gold to spare")
+	expect(hire._coming[1].size() == 1, "it did not hire with gold to spare")
 	ai._is_under_pressure = true
 	ai.difficulty = AIController.Difficulty.EASY
 	_gold(1, 900)
 	ai.HIRE_HABITS.consider(ai)
-	expect(hire._coming[1].size() == 2 and hire._coming[0].is_empty(), "Easy hired")
-	while hire.undo(1) == "":
-		pass
+	expect(hire._coming[1].size() == 1 and hire._coming[0].is_empty(), "Easy hired")
+	for man: Dictionary in hire._coming[1].duplicate():
+		hire.undo(1, man["id"])
 	ai.difficulty = AIController.Difficulty.MEDIUM
 	ai.process_mode = Node.PROCESS_MODE_DISABLED
 	barracks.take_damage(100000)
@@ -216,7 +244,7 @@ func _test_old_levy() -> void:
 # --- Help ---
 
 func _calm() -> void:
-	while hire.undo(0) == "":
+	while hire.take_back() == "":
 		pass
 	hire.advance(1000.0)
 

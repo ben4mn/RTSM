@@ -19,7 +19,7 @@ const KINDS: Dictionary = {
 	CivilizationData.Civilization.SUNSTRIDE_CLANS: UnitData.UnitType.CAVALRY,
 }
 ## What a client may send besides the order itself.
-const PACKET_KEYS: Array[String] = ["op", "command", "sequence", "match", "id"]
+const PACKET_KEYS: Array[String] = ["op", "command", "sequence", "match", "id", "price"]
 
 static var _live: WeakRef
 
@@ -39,7 +39,7 @@ static func install(main: Node) -> void:
 	hire._main = main
 	main.hire = hire
 	_live = weakref(hire)
-	main.ext.register_command(COMMAND, func(owner: int, _packet: Dictionary, _units: Array, _target: Node2D, _place: Vector2) -> String: return hire.buy(owner), _valid_packet)
+	main.ext.register_command(COMMAND, func(owner: int, packet: Dictionary, _units: Array, _target: Node2D, _place: Vector2) -> String: return hire.buy(owner, int(packet.get("price", 0))), _valid_packet)
 	main.ext.register_command(UNDO_COMMAND, func(owner: int, packet: Dictionary, _units: Array, _target: Node2D, _place: Vector2) -> String: return hire.undo(owner, int(packet.get("id", 0))), _valid_packet)
 	main.ext.register_snapshot(SECTION, hire._snapshot_for, hire._apply_snapshot)
 	main.ext.register_save(SECTION, hire._capture, hire._restore)
@@ -68,18 +68,20 @@ func state(player_id: int = 0) -> Dictionary:
 		"coming": _coming[player_id].map(func(man: Dictionary) -> Dictionary: return {"id": man["id"], "left": man["left"]})}
 
 
-## Hires one, solo and online. "" or the reason why not.
+## Hires one, solo and online, at the price shown. "" or the reason why not.
 func order() -> String:
 	if not NetworkSession.is_client():
 		return buy(0)
 	var reason: String = blocked_reason(0)
-	if reason.is_empty() and not NetworkSession.send_command(COMMAND):
+	if reason.is_empty() and not NetworkSession.send_command(COMMAND, {"price": price(0)}):
 		return DeckWords.NOT_SENT
 	return reason
 
 
-## Takes back the one with this id, or the newest, while he is still on his way.
+## Takes back the one with this id, or the newest shown, while he is still on his way.
 func take_back(id: int = 0) -> String:
+	if id <= 0 and not _coming[0].is_empty():
+		id = _coming[0].back()["id"]
 	if not NetworkSession.is_client():
 		return undo(0, id)
 	return "" if NetworkSession.send_command(UNDO_COMMAND, {"id": id}) else DeckWords.NOT_SENT
@@ -100,11 +102,14 @@ func blocked_reason(player_id: int) -> String:
 	return "" if missing.is_empty() else "Needs %s" % DeckWords.more(missing)
 
 
-func buy(player_id: int) -> String:
+## `most`: what the buyer saw. A second tap before the new price arrived buys nothing.
+func buy(player_id: int, most: int = price(player_id)) -> String:
 	var reason: String = blocked_reason(player_id)
 	if not reason.is_empty():
 		return reason
 	var paid: int = price(player_id)
+	if paid > most:
+		return "Costs %d gold now" % paid
 	var reservation: int = GameManager.reserve_population(player_id, _room_for(player_id))
 	# He counts before the gold goes: whoever hears of the payment sees the new price.
 	var man: Dictionary = {"id": _next_id, "left": ARRIVAL_SECONDS, "paid": paid, "reservation": reservation}
@@ -117,10 +122,9 @@ func buy(player_id: int) -> String:
 	return ""
 
 
-func undo(player_id: int, id: int = 0) -> String:
-	for index: int in range(_coming[player_id].size() - 1, -1, -1):
-		var man: Dictionary = _coming[player_id][index]
-		if id <= 0 or man["id"] == id:
+func undo(player_id: int, id: int) -> String:
+	for man: Dictionary in _coming[player_id]:
+		if man["id"] == id:
 			_drop(player_id, man)
 			ResourceManager.refund(player_id, {"gold": man["paid"]})
 			return ""
@@ -194,7 +198,8 @@ static func _room_for(player_id: int) -> int:
 # --- Network: the price and the wait go to their owner only ---
 
 static func _valid_packet(packet: Dictionary) -> bool:
-	return packet.keys().all(func(key: String) -> bool: return key in PACKET_KEYS) and (not packet.has("id") or NetworkSession._whole_number(packet["id"]))
+	return packet.keys().all(func(key: String) -> bool: return key in PACKET_KEYS) \
+		and ["id", "price"].all(func(key: String) -> bool: return not packet.has(key) or NetworkSession._whole_number(packet[key]))
 
 
 func _snapshot_for(slot: int) -> Dictionary:

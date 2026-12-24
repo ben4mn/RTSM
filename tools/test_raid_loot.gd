@@ -1,6 +1,6 @@
 extends "res://tools/rival_fixture.gd"
-## What a raid pays: who gets it, for what, how much, once. And the limp of a
-## villager a soldier has hit.
+## What a raid pays: who gets it, for what, how much, once. And the
+## warning before a raid.
 
 const U := UnitData.UnitType
 const B := BuildingData.BuildingType
@@ -18,7 +18,6 @@ func run_cases() -> void:
 	_test_villagers()
 	_test_raiders()
 	await _test_a_real_fire()
-	await _test_limp()
 	await _test_warning()
 	_test_words()
 	await _test_save()
@@ -112,29 +111,6 @@ func _test_a_real_fire() -> void:
 		kill(rider)
 
 
-## A soldier's blow slows him for three seconds, the next one starts them again.
-func _test_limp() -> void:
-	var victim: Villager = _loaded({})
-	var rider: UnitBase = _rider(0)
-	rider.process_mode = Node.PROCESS_MODE_DISABLED
-	victim.max_hp = 500.0
-	victim.hp = 500.0
-	var quick: float = victim.get_movement_speed()
-	victim.take_damage(5.0)
-	expect(victim.get_movement_speed() == quick, "a tower's arrow slows him")
-	Combat.deal_damage(rider, victim)
-	expect(is_equal_approx(victim.get_movement_speed(), quick * 0.7), "hit, he runs at %.2f" % (victim.get_movement_speed() / quick))
-	await step(2.0)
-	Combat.deal_damage(rider, victim)
-	await step(2.0)
-	expect(victim.get_movement_speed() < quick, "the second blow did not start the three seconds again")
-	await step(1.3)
-	expect(is_equal_approx(victim.get_movement_speed(), quick), "he limps on")
-	kill(victim)
-	kill(rider)
-	await step(0.5)
-
-
 ## Two riders in sight of a crew far from home: notice and bell before the
 ## first hit, the crew runs, and the bell rings on while it is hunted.
 func _test_warning() -> void:
@@ -157,17 +133,46 @@ func _test_warning() -> void:
 	expect(crew.all(func(worker: UnitBase) -> bool: return worker.hp == worker.max_hp), "that was after the first hit")
 	Garrison.request_bell(main, tc)
 	expect(crew.all(func(worker: UnitBase) -> bool: return worker._garrison_target == tc), "the crew does not hear the bell")
+	# They never arrive: the bell waits longer for them, but the town is not locked for good.
 	for worker: UnitBase in crew:
 		worker.process_mode = Node.PROCESS_MODE_DISABLED
 	await step(Garrison.ALL_CLEAR_SECONDS + 3.0)
-	expect(tc.bell_active, "all clear with riders beside them")
-	for rider: UnitBase in riders:
-		kill(rider)
-	await step(Garrison.ALL_CLEAR_SECONDS + 3.0)
-	expect(not tc.bell_active, "no all clear with the riders dead")
-	for worker: UnitBase in crew:
-		kill(worker)
+	expect(tc.bell_active, "all clear while riders are beside those who still run")
+	await step(Garrison.ALL_CLEAR_SECONDS / Garrison.CHASED_PACE - Garrison.ALL_CLEAR_SECONDS)
+	expect(not tc.bell_active, "one crew that cannot come home locks the town")
+	# Villagers with more soldiers beside them than enemies need no warning.
+	await step(1.0)
+	expect(_field()["bell"] == "hide" and not _field()["raid"].is_empty(), "the bell is not offered again")
+	var guards: Array[UnitBase] = []
+	for index: int in 3:
+		guards.append(spawn_at(U.INFANTRY, 0, free_tile(far + Vector2i(-2, -2), index)))
+		guards[index].process_mode = Node.PROCESS_MODE_DISABLED
+	await step(1.0)
+	expect(_field()["bell"] == "" and _field()["raid"].is_empty(), "three guards against two riders: bell '%s', notice %s" % [_field()["bell"], _field()["raid"]])
+	kill(guards.pop_back())
+	await step(1.0)
+	expect(_field()["bell"] == "hide", "two guards against two riders and no bell")
+	for unit: UnitBase in riders + crew + guards:
+		kill(unit)
 	await step(0.5)
+	_test_warning_cost()
+
+
+## Five times a second on a phone: far apart it costs next to nothing.
+func _test_warning_cost() -> void:
+	var crew: Array[UnitBase] = []
+	var enemies: Array[UnitBase] = []
+	for index: int in 60:
+		crew.append(spawn_at(U.VILLAGER, 0, free_tile(tc_tile() + Vector2i(6, 6), index % 25)))
+		enemies.append(spawn_at(U.INFANTRY, 1, free_tile(tc_tile() + Vector2i(30, 6), index % 25)))
+	var from: int = Time.get_ticks_usec()
+	for turn: int in 20:
+		RaidWarning.threatened(crew, enemies, crew)
+	var cost: float = (Time.get_ticks_usec() - from) / 20000.0
+	print("[COST] threatened, 60 villagers and 60 soldiers: %.2f ms" % cost)
+	expect(cost < 1.0, "the warning costs %.2f ms" % cost)
+	for unit: UnitBase in crew + enemies:
+		kill(unit)
 
 
 func _still(type: int, tile: Vector2i) -> UnitBase:

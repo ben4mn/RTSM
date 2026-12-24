@@ -1,6 +1,6 @@
 class_name RaidLoot
 extends RefCounted
-## What a raid pays, and how a villager who was hit limps.
+## What a raid pays.
 ##
 ## Burning down a finished House, Farm or Camp pays half of what it cost its
 ## owner, a slain villager what he carried. Raiders (Plans) get double. Only the
@@ -10,8 +10,6 @@ extends RefCounted
 const BURNT_SHARE := 0.5
 const PAYING_BUILDINGS: Array[int] = [BuildingData.BuildingType.HOUSE, BuildingData.BuildingType.FARM, BuildingData.BuildingType.RESOURCE_CAMP]
 const LOOT_KEY := "raid_loot"  # Registry: 1.0 doubles the pay.
-const LIMP_SPEED := 0.7
-const LIMP_SECONDS := 3.0
 const SECTION := "loot"
 const KINDS: Array[String] = ["food", "wood", "gold"]
 ## A payment stays in the snapshots this long, so that a skipped one loses nothing.
@@ -54,13 +52,9 @@ static func building_burned(attacker: UnitBase, building: BuildingBase) -> void:
 	loot._pay(attacker.player_owner, pay, Garrison.footprint_center(building), "buildings")
 
 
-## Every blow of a unit that landed on another one.
-func unit_hit(attacker: UnitBase, victim: UnitBase) -> void:
-	if not victim is Villager or not is_raider(attacker, victim.player_owner):
-		return
-	if victim.hp > 0.0:
-		(victim as Villager).limps_until = GameManager.game_time + LIMP_SECONDS
-	else:
+## A blow of a unit killed another one.
+func unit_slain(attacker: UnitBase, victim: UnitBase) -> void:
+	if victim is Villager and is_raider(attacker, victim.player_owner):
 		_pay(attacker.player_owner, (victim as Villager).get_carried_resources(), victim.global_position, "villagers")
 
 

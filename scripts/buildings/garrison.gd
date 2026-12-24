@@ -25,6 +25,9 @@ const BELL_RADIUS_TILES: float = 14.0
 ## ALL_CLEAR_RADIUS_TILES of the Town Center.
 const ALL_CLEAR_SECONDS: float = 12.0
 const ALL_CLEAR_RADIUS_TILES: float = 10.0
+## The quiet seconds pass this much slower (30 s in all) while soldiers are near
+## a villager who still runs for the shelter.
+const CHASED_PACE: float = 0.4
 ## One extra arrow of the building's own arrow damage per garrisoned villager
 ## or ranged soldier, so a later Town Center retune carries over.
 const MAX_BONUS_ARROWS: int = 8
@@ -456,25 +459,62 @@ static func _on_shelter_destroyed(building: BuildingBase) -> void:
 # =============================================================================
 
 static func ring(town_center: BuildingBase) -> bool:
-	## The AoE2 moment: every villager near this Town Center runs inside.
+	## The AoE2 moment: every villager near this Town Center, and those farther
+	## out with soldiers near them, run to the nearest shelter with a free place:
+	## this Town Center or a Watch Tower. A tower that is asked rings as well, so
+	## it lets them out when it is quiet there. Who is in danger chooses first.
 	if not accepts(town_center) or town_center.building_type != BuildingData.BuildingType.TOWN_CENTER:
 		return false
-	town_center.bell_active = true
-	town_center._bell_quiet = 0.0
-	_watch(town_center)
-	var center: Vector2 = footprint_center(town_center)
-	var nearby: Array[UnitBase] = []
-	var hunted: Array[UnitBase] = _hunted(town_center)
+	_start_bell(town_center)
+	var called: Array[UnitBase] = _hunted(town_center)
+	var safe: Array[UnitBase] = []
 	for unit: UnitBase in _own_units(town_center):
-		if unit is Villager and unit._garrison_target != town_center and (unit in hunted or tile_distance(town_center, unit.global_position) <= BELL_RADIUS_TILES):
-			nearby.append(unit)
-	nearby.sort_custom(func(a: UnitBase, b: UnitBase) -> bool:
-		return a.global_position.distance_squared_to(center) < b.global_position.distance_squared_to(center)
-	)
-	order_garrison(nearby, town_center)
+		if unit is Villager and unit not in called and tile_distance(town_center, unit.global_position) <= BELL_RADIUS_TILES:
+			safe.append(unit)
+	var room: Dictionary = {town_center: free_slots(town_center)}
+	for tower: BuildingBase in _towers(town_center.player_owner):
+		room[tower] = free_slots(tower)
+	for group: Array[UnitBase] in [called, safe]:
+		var center: Vector2 = footprint_center(town_center)
+		group.sort_custom(func(a: UnitBase, b: UnitBase) -> bool:
+			return a.global_position.distance_squared_to(center) < b.global_position.distance_squared_to(center)
+		)
+		for villager: Villager in group:
+			if villager._garrison_target == null:
+				_send_to_shelter(villager, room)
 	_announce_bell(town_center, true)
-	_refresh_badge(town_center)
 	return true
+
+
+static func _start_bell(shelter: BuildingBase) -> void:
+	shelter.bell_active = true
+	shelter._bell_quiet = 0.0
+	_watch(shelter)
+	_refresh_badge(shelter)
+
+
+## `room`: shelter -> free places.
+static func _send_to_shelter(villager: Villager, room: Dictionary) -> void:
+	var open: Array = room.keys().filter(func(shelter: BuildingBase) -> bool: return room[shelter] > 0)
+	open.sort_custom(func(a: BuildingBase, b: BuildingBase) -> bool:
+		return tile_distance(a, villager.global_position) < tile_distance(b, villager.global_position))
+	for shelter: BuildingBase in open:
+		if villager.command_garrison(shelter):
+			room[shelter] -= 1
+			if not shelter.bell_active:
+				_start_bell(shelter)
+			return
+
+
+static func _towers(player_id: int) -> Array:
+	return GameManager.get_player_buildings(player_id).filter(func(building: Node2D) -> bool:
+		return building.building_type == BuildingData.BuildingType.WATCH_TOWER and accepts(building))
+
+
+## A Town Center of this list rings. (A tower's own bell stops nothing at home.)
+static func is_town_ringing(buildings: Array) -> bool:
+	return buildings.any(func(building: Variant) -> bool:
+		return is_instance_valid(building) and building.bell_active and building.building_type == BuildingData.BuildingType.TOWN_CENTER)
 
 
 ## Villagers out in the field for whom this Town Center is the refuge from
@@ -489,23 +529,32 @@ static func _hunted(town_center: BuildingBase) -> Array[UnitBase]:
 
 
 static func release(town_center: BuildingBase) -> void:
-	## All clear: sheltering villagers go back to what they were doing.
-	## Soldiers garrisoned by hand stay until "Ungarrison".
+	## All clear by hand: also for those in the towers, unless another town rings.
 	if not is_instance_valid(town_center):
 		return
-	var was_ringing: bool = town_center.bell_active
-	town_center.bell_active = false
-	town_center._bell_quiet = 0.0
-	for unit: UnitBase in _own_units(town_center):
-		if unit is Villager and unit._garrison_target == town_center:
+	_stand_down(town_center)
+	if town_center.building_type == BuildingData.BuildingType.TOWN_CENTER and not is_town_ringing(GameManager.get_player_buildings(town_center.player_owner)):
+		for tower: BuildingBase in _towers(town_center.player_owner):
+			if tower.bell_active:
+				_stand_down(tower)
+
+
+static func _stand_down(shelter: BuildingBase) -> void:
+	## Sheltering villagers go back to what they were doing.
+	## Soldiers garrisoned by hand stay until "Ungarrison".
+	var was_ringing: bool = shelter.bell_active
+	shelter.bell_active = false
+	shelter._bell_quiet = 0.0
+	for unit: UnitBase in _own_units(shelter):
+		if unit is Villager and unit._garrison_target == shelter:
 			var villager := unit as Villager
 			if villager._auto_recovering:
 				villager._resume_after_recovery()
 			villager._garrison_target = null
-	eject_all(town_center, true)
+	eject_all(shelter, true)
 	if was_ringing:
-		_announce_bell(town_center, false)
-	_refresh_badge(town_center)
+		_announce_bell(shelter, false)
+	_refresh_badge(shelter)
 
 
 static func toggle(town_center: BuildingBase) -> bool:
@@ -544,7 +593,7 @@ static func _armed_enemy_near(building: BuildingBase, radius_tiles: float) -> bo
 
 static func _announce_bell(town_center: BuildingBase, active: bool) -> void:
 	## Local player's own bell only; the dedicated server has no audience.
-	if NetworkSession.server_mode or town_center.player_owner != 0:
+	if NetworkSession.server_mode or town_center.player_owner != 0 or town_center.building_type != BuildingData.BuildingType.TOWN_CENTER:
 		return
 	if active:
 		AudioManager.play_town_bell()
@@ -674,7 +723,7 @@ static func _context_actions(building: BuildingBase, _player_id: int) -> Array:
 		"disabled_reason": "",
 		# Icon only, like the rally flag beside it.
 		"short": "", "desc": "",
-		"details": "Villagers within %d tiles run inside the Town Center (up to %d). Each one adds an arrow to its volley and heals. Tap again for all clear; the bell also stands down by itself %d seconds after the last raider leaves." % [int(BELL_RADIUS_TILES), capacity_of(building), int(ALL_CLEAR_SECONDS)],
+		"details": "Villagers within %d tiles run inside the Town Center (up to %d) or a nearer Watch Tower. Each one adds an arrow to its volley and heals. Tap again for all clear; the bell also stands down by itself %d seconds after the last raider leaves." % [int(BELL_RADIUS_TILES), capacity_of(building), int(ALL_CLEAR_SECONDS)],
 	}
 	var release_card: Dictionary = {
 		"id": ACTION_RELEASE, "label": "Ungarrison", "icon": ICON_GARRISON, "cost": {}, "time": 0.0, "progress": -1.0,
@@ -690,7 +739,7 @@ static func _context_actions(building: BuildingBase, _player_id: int) -> Array:
 		return actions
 	if is_town_center:
 		actions.append(bell_card)
-	if inside > 0 and (not building.bell_active or _soldiers_inside(building) > 0):
+	if inside > 0 and (not is_town_center or not building.bell_active or _soldiers_inside(building) > 0):
 		actions.append(release_card)
 	return actions
 
@@ -898,14 +947,16 @@ func _try_enter(unit: UnitBase) -> void:
 		unit._garrison_target = null
 
 
-func _tick_bell(town_center: BuildingBase, step: float) -> void:
-	# No all clear for those who are still running home with riders behind them.
-	if _armed_enemy_near(town_center, ALL_CLEAR_RADIUS_TILES) or not _hunted(town_center).is_empty():
-		town_center._bell_quiet = 0.0
+func _tick_bell(shelter: BuildingBase, step: float) -> void:
+	if _armed_enemy_near(shelter, ALL_CLEAR_RADIUS_TILES):
+		shelter._bell_quiet = 0.0
 		return
-	town_center._bell_quiet += step
-	if town_center._bell_quiet >= ALL_CLEAR_SECONDS:
-		release(town_center)
+	# Those still on their way with riders behind them hold it longer, not for ever.
+	var inbound: Array = _own_units(shelter).filter(func(unit: UnitBase) -> bool: return unit._garrison_target == shelter)
+	var chased: bool = not inbound.is_empty() and not RaidWarning.threatened(inbound, main.game_map.get_visible_enemy_units_for_player(shelter.player_owner)).is_empty()
+	shelter._bell_quiet += step * (CHASED_PACE if chased else 1.0)
+	if shelter._bell_quiet >= ALL_CLEAR_SECONDS:
+		_stand_down(shelter)
 
 
 func _heal_garrison(building: BuildingBase, step: float) -> void:

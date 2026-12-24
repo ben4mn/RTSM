@@ -1011,11 +1011,8 @@ func _delete_selected_building() -> void:
 	if b.building_type == BuildingData.BuildingType.TOWN_CENTER and b.state != BuildingBase.State.CONSTRUCTING:
 		hud.show_notification("Cannot delete Town Center!", Color(1.0, 0.4, 0.3))
 		return
-	# Refund 50% of building cost
-	var cost: Dictionary = Plans.paid_cost(b)
-	for res_type in cost:
-		ResourceManager.add_resource(0, res_type, int(cost[res_type] * 0.5))
-	hud.show_notification("Building demolished (50%% refund)", Color(0.8, 0.7, 0.5))
+	Plans.pay_back_half(b)
+	hud.show_notification("Building demolished", Color(0.8, 0.7, 0.5))
 	game_map.selection_mgr.deselect_all()
 	b.take_damage(b.max_hp + 1)  # Destroy it
 
@@ -1291,10 +1288,9 @@ func _on_unit_attack_landed(attacker: UnitBase, defender: UnitBase, hp_loss: flo
 	# A final score or a hidden enemy never supplies a guessed killer.
 	if NetworkSession.is_client() or not is_instance_valid(attacker) or not is_instance_valid(defender):
 		return
-	if hp_loss > 0.0:
-		raid_loot.unit_hit(attacker, defender)
 	if hp_loss <= 0.0 or defender.hp > 0.0 or attacker.player_owner == defender.player_owner:
 		return
+	raid_loot.unit_slain(attacker, defender)
 	if attacker.player_owner not in [0, 1] or defender.player_owner not in [0, 1]:
 		return
 	if _fight_report != null:
