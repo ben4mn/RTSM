@@ -3800,9 +3800,10 @@ func _check_attack_or_defend() -> void:
 			_mass_peak_time = _game_time
 		if _has_launched_field_attack and army_size >= maxi(6, ceili(float(threshold) * 0.7)) and _game_time - _mass_peak_time >= float(_plan.value("stall_seconds", MASS_STALL_SECONDS)):
 			force_attack = true
-		if army_size >= threshold or _momentum.is_finishing():
+		var far_ahead: bool = _momentum.is_far_ahead(military)
+		if army_size >= threshold or _momentum.is_finishing() or far_ahead:
 			force_attack = true
-		if not _has_launched_field_attack and _game_time < force_attack_time:
+		if not _has_launched_field_attack and _game_time < force_attack_time and not far_ahead:
 			_last_strategy_decision = "opening_staging"
 			return
 		if difficulty == Difficulty.EASY and _game_time - _last_field_attack_time < EASY_WAVE_REST_SECONDS + 60.0:

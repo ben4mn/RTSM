@@ -20,6 +20,7 @@ const FEWEST_HANDS: int = 10
 ## So much stronger, with at least so many men, is the time to end the match.
 const FINISH_RATIO: float = 2.0
 const FINISH_SOLDIERS: int = 14
+const AHEAD_SOLDIERS: int = 8
 ## Fresh soldiers follow the army to the Town Center in groups of this size.
 const FOLLOW_GROUP: int = 6
 
@@ -69,6 +70,11 @@ func rest(against: float) -> void:
 ## While it recovers every resource goes to soldiers first.
 func needs_soldiers() -> bool:
 	return is_recovering() and ai._get_villagers().size() >= FEWEST_HANDS and ai._evaluate_units_strength(ai._get_fighting_units()) < wanted_strength
+
+
+## Hard does not wait for its clocks with so many more than it saw.
+func is_far_ahead(units: Array) -> bool:
+	return ai.difficulty == AIController.Difficulty.HARD and units.size() >= AHEAD_SOLDIERS and _knows() and ai._evaluate_units_strength(units) >= seen_strength * FINISH_RATIO
 
 
 func would_lose(units: Array) -> bool:

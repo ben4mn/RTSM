@@ -25,8 +25,8 @@ const NUMBERS: Dictionary = {
 			"villagers_dark": 13, "villagers_feudal": 21, "villagers_castle": 4,
 			"feudal_at": 120.0, "castle_at": 345.0, "age_villagers": {2: 11, 3: 15},
 			"dark_barracks": 2, "dark_soldiers": 18, "soldiers": 42, "home_guard": 0,
-			"raid_from": 45.0, "raid_every": 60.0, "raid_size": [3, 4, 6],
-			"first_attack_at": 115.0, "first_wave": 7, "first_wave_most": 10, "later_wave": 11, "castle_wave": 18, "stall_seconds": 30.0,
+			"raid_from": 45.0, "raid_every": 50.0, "raid_size": [4, 5, 6],
+			"first_attack_at": 95.0, "first_wave": 8, "first_wave_most": 12, "later_wave": 11, "castle_wave": 18, "stall_seconds": 30.0,
 			"second_tc_delay": -1.0,
 		},
 	},
@@ -43,7 +43,7 @@ const NUMBERS: Dictionary = {
 			"villagers_dark": 16, "villagers_feudal": 30, "villagers_castle": 8,
 			"castle_at": 285.0, "age_villagers": {2: 12, 3: 20}, "age_soldiers": {2: 2, 3: 2},
 			"army_from": 190.0, "guard_soldiers": 13, "late_guard": 22, "late_guard_from": 110.0, "strikes_from": 420.0,
-			"raid_from": 90.0, "raid_every": 75.0, "raid_size": [2, 4, 5],
+			"raid_from": 55.0, "raid_every": 55.0, "raid_size": [4, 6, 6],
 			"first_attack_at": 290.0, "first_wave": 20, "first_wave_most": 24, "later_wave": 28, "castle_wave": 34,
 			"second_tc_delay": 0.0, "towers": 3, "siege": 6,
 		},
@@ -104,6 +104,27 @@ func arrange(order: Array) -> Array:
 		order.erase(BuildingData.BuildingType.WATCH_TOWER)
 		order.insert(1, BuildingData.BuildingType.WATCH_TOWER)
 	return order
+
+
+## "Harder rival" after a won match: one step up, another character, kingdom and
+## map than `played` (the settings of that match).
+static func harder_than(played: Dictionary) -> Dictionary:
+	var next: Dictionary = played.duplicate()
+	var map_seed: int = int(played.selected_map_seed)
+	next.selected_difficulty = mini(int(played.selected_difficulty) + 1, AIController.Difficulty.HARD)
+	next.selected_map_seed = -1
+	next.selected_rival = Id.WOLF if int(played.selected_rival) == Id.MASON else Id.MASON if int(played.selected_rival) == Id.WOLF else 1 + posmod(map_seed, NAMES.size())
+	var kingdoms: Array = CivilizationData.ORDERED_IDS.filter(func(kingdom: int) -> bool: return kingdom != int(played.selected_opponent_civilization))
+	next.selected_opponent_civilization = kingdoms[posmod(map_seed, kingdoms.size())]
+	next.selected_map_archetype = posmod(int(played.selected_map_archetype) + 1, MapData.MapArchetype.size())
+	return next
+
+
+## "the Mason, English", or only the kingdom where the match has no characters.
+static func describe(settings: Dictionary) -> String:
+	var kingdom: String = CivilizationData.get_civilization_name(int(settings.selected_opponent_civilization))
+	var named: bool = int(settings.selected_population_limit) >= 80 and int(settings.selected_match_mode) == SkirmishData.MatchMode.STANDARD
+	return "%s, %s" % [str(NAMES[int(settings.selected_rival)]).replace("The", "the"), kingdom] if named else "the %s" % kingdom
 
 
 ## Who surrenders, attacks or is announced: the plan's name, else the kingdom.

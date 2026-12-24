@@ -3168,7 +3168,9 @@ func _show_result_card(stats: Dictionary, rematch: Dictionary, after_tap: bool =
 		SOLO_RECORDS.mark_seen()
 		# Do not replace the scene until the releasing contact has unwound.
 		game_over.rematch_requested.connect(_start_solo_rematch.bind(game_over, rematch), CONNECT_DEFERRED)
-		game_over.harder_requested.connect(func() -> void: _start_solo_rematch(game_over, rematch, true), CONNECT_DEFERRED)
+		var harder: Dictionary = ai_controller._plan.harder_than(rematch)
+		game_over.harder_rival = ai_controller._plan.describe(harder)
+		game_over.harder_requested.connect(func() -> void: _start_solo_rematch(game_over, rematch, harder), CONNECT_DEFERRED)
 	game_over.opened_by_tap = after_tap
 	if bool(stats.is_victory):
 		game_over.show_victory(stats)
@@ -3253,18 +3255,14 @@ func _solo_rematch_settings() -> Dictionary:
 	}
 
 
-func _start_solo_rematch(result: CanvasLayer, settings: Dictionary, harder: bool = false) -> void:
+func _start_solo_rematch(result: CanvasLayer, settings: Dictionary, next: Dictionary = {}) -> void:
 	if settings != _solo_rematch_settings() or SoloSave.has_save() or SoloSave.has_outdated_save():
 		result.rematch_unavailable()
 		return
-	if harder:
-		settings = settings.duplicate()
-		settings.selected_difficulty = mini(int(settings.selected_difficulty) + 1, 2)
-		settings.selected_map_seed = -1
 	var scene: PackedScene = load("res://scenes/main/main.tscn")
 	var fresh: Node = scene.instantiate() if scene != null else null
 	if fresh != null:
-		fresh._rematch_settings = settings
+		fresh._rematch_settings = settings if next.is_empty() else next
 		# Let the old HUD and audio director receive LOADING while still
 		# in the tree. The new map_ready starts both players from scratch.
 		GameManager.set_state(GameManager.GameState.LOADING)
