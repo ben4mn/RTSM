@@ -1,8 +1,9 @@
 class_name MapJobs
 extends DeckHandler
 ## With nobody picked the map is a list of jobs: tap one, and the right people
-## go. Only those with nothing to do are taken, and Undo takes it back. Who was
-## sent is never picked by it.
+## go: those with nothing to do, and for food and gold near home, when there are
+## none, one from the job with the most hands. Undo takes it back. Who was sent is
+## never picked by it.
 
 const STRATEGY := preload("res://scripts/managers/strategy_controller.gd")
 const SHRINE_PX := 34.0
@@ -22,6 +23,9 @@ const PENDING_MSEC := 2500
 const HELP_ENEMY := 2
 ## With soldiers in hand the finger has to be on the thing itself, or this near.
 const ON_IT_PX := 14.0
+## Farther from your Town Centers and Camps nobody leaves his work for it, and
+## soldiers who are sent there march.
+const HOME_TILES := 14.0
 const DARK_HINT := "Tap the dark: your Scout rides there."
 ## The hint is for the first minute, once the goal has been read.
 const HINT_FROM := FieldOrders.GOAL_SECONDS + 2.0
@@ -66,6 +70,10 @@ func tap(found: Dictionary, world: Vector2) -> bool:
 	var selection: SelectionManager = main.game_map.selection_mgr
 	if GameManager.current_state != GameManager.GameState.PLAYING or selection.let_go_recently():
 		return false
+	var army: ArmyOrders = orders.handlers[&"army"]
+	if army.went_just_now() and found["under"] not in [TapRules.Under.OWN_UNIT, TapRules.Under.OWN_BUILDING, TapRules.Under.ENEMY]:
+		army.say_nobody(true)
+		return true
 	var done: bool = _do(found, world, selection)
 	if done:
 		orders.refresh()
@@ -73,8 +81,8 @@ func tap(found: Dictionary, world: Vector2) -> bool:
 
 
 ## The same tap in peace with soldiers in hand, right on gold, food, an animal or
-## a Farm: the job is done as if nobody were picked, and the soldiers stay. A tree
-## is ground for them, and where nobody can be sent they march there.
+## a Farm near home: the job is done as if nobody were picked, and the soldiers
+## stay. A tree is ground for them, and where nobody can be sent they march there.
 func tap_with_soldiers(world: Vector2) -> bool:
 	var selection: SelectionManager = main.game_map.selection_mgr
 	if GameManager.current_state != GameManager.GameState.PLAYING:
@@ -84,7 +92,7 @@ func tap_with_soldiers(world: Vector2) -> bool:
 	if job == null:
 		job = _nearest_at(world, WildlifeDirector.of(main.game_map).nodes.filter(_is_stray), selection.touch_resource_hit_radius_px)
 	var place: bool = job is BuildingBase and job.player_owner == 0 and job.provides_food and job.state == BuildingBase.State.ACTIVE
-	if not place and not (job is ResourceNode and job.resource_type in ["food", "gold"] and _is_on(job, world)) \
+	if not place and not (job is ResourceNode and job.resource_type in ["food", "gold"] and _is_on(job, world)) or not _is_near_home(job.global_position) \
 			or WorkerMoves._near_danger(main.game_map.world_to_tile(job.global_position), _moves()._dangers()):
 		return false
 	var done: bool = false
@@ -102,6 +110,12 @@ func tap_with_soldiers(world: Vector2) -> bool:
 	return done
 
 
+func _is_near_home(place: Vector2) -> bool:
+	return main._player_buildings[0].any(func(entry: Variant) -> bool:
+		return is_instance_valid(entry) and entry.state == BuildingBase.State.ACTIVE and entry.building_type in [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.RESOURCE_CAMP] \
+			and FieldOrders.tiles_between(entry.global_position, place) <= HOME_TILES)
+
+
 func _is_on(thing: Node2D, world: Vector2) -> bool:
 	return thing.global_position.distance_to(world) <= main.game_map.selection_mgr._screen_px_to_world_radius(ON_IT_PX) \
 		or thing._sprite != null and thing._sprite.is_pixel_opaque(thing._sprite.to_local(world))
@@ -113,9 +127,13 @@ func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool
 	var away: float = INF if node == null else 0.0 if node is BuildingBase else node.global_position.distance_to(world)
 	if node is UnitBase:
 		away = selection._unit_figure_distance(node, world)
+	# Whoever of yours stands on it hides neither a shrine nor the Sacred Site.
+	var guest: bool = under == TapRules.Under.OWN_UNIT and node is UnitBase
 	var shrine: Node2D = _nearest_at(world, main.game_map.shrines, SHRINE_PX)
-	if shrine != null and shrine.global_position.distance_to(world) < away:
+	if shrine != null and (guest and shrine.get_player_id() != 0 or shrine.global_position.distance_to(world) < away):
 		return _take_shrine(shrine)
+	if guest and main.game_map.sacred_site.get_player_id() != 0 and _nearest_at(world, [main.game_map.sacred_site], SHRINE_PX) != null:
+		return _take_site(main.game_map.sacred_site)
 	if under == TapRules.Under.ENEMY:
 		return _tell_enemy(node)
 	if node is Villager:
@@ -248,27 +266,40 @@ func _work_at(source: ResourceNode) -> bool:
 		seen = map.fog_memory.nearest_remembered_resource(source.resource_type, source.global_position, 0)
 		if NetworkSession.is_client() or seen.get("tile", Vector2i.MAX) != map.world_to_tile(source.global_position):
 			return false
-	var workers: Array[Villager] = _idle_near(source.global_position).slice(0, maxi(0, WorkFinder.MOST_AT_ONE - _count_at(source)))
+	var room: int = maxi(0, WorkFinder.MOST_AT_ONE - _count_at(source))
+	var workers: Array[Villager] = _idle_near(source.global_position).slice(0, room)
+	var spared: Dictionary = {}
+	if workers.is_empty() and room > 0 and source.resource_type != "wood":
+		spared = _spare(source.resource_type, source.global_position, workers)
 	if workers.is_empty():
 		return false
 	if WorkerMoves._near_danger(map.world_to_tile(source.global_position), _moves()._dangers()):
 		deck.say("Enemies are too near. Nobody goes there.")
 		return true
 	_send_gatherers(source, workers, "hunt" if animal != null else "gather", {"wid": animal.wildlife_id} if animal != null else NetworkSession.target_payload(source),
-		seen, WORK_WORDS[animal.kind if animal != null else source.resource_type])
+		seen, WORK_WORDS[animal.kind if animal != null else source.resource_type], spared)
 	return true
 
 
+## Nobody is idle: puts the one who can best leave his work for it into `workers`.
+func _spare(job: String, place: Vector2, workers: Array[Villager]) -> Dictionary:
+	var spared: Dictionary = _moves().spare(job, place) if _is_near_home(place) else {}
+	if not spared.is_empty():
+		workers.append(spared["worker"])
+	return spared
+
+
 ## `op` and `payload` are the order as a server takes it, `seen` what is
-## remembered of a place in the fog.
-func _send_gatherers(source: Node2D, workers: Array[Villager], op: String, payload: Dictionary, seen: Dictionary, words: Array) -> void:
+## remembered of a place in the fog, `spared` who left his work for it.
+func _send_gatherers(source: Node2D, workers: Array[Villager], op: String, payload: Dictionary, seen: Dictionary, words: Array, spared: Dictionary = {}) -> void:
 	var sent: Array[Villager] = workers
+	var before: Array[Dictionary] = []
 	if NetworkSession.is_client():
 		if not main._dispatch_network_units(op, payload, workers):
 			deck.say(DeckWords.NOT_SENT)
 			return
 	else:
-		var before: Array[Dictionary] = _moves().note_orders(workers)
+		before = _moves().note_orders(workers)
 		sent = workers.filter(func(worker: Villager) -> bool:
 			return worker.command_gather(source) if seen.is_empty() else worker.command_gather_last_observed(source.get_resource_type(), seen["position"], seen["id"], false))
 		if sent.is_empty():
@@ -277,10 +308,14 @@ func _send_gatherers(source: Node2D, workers: Array[Villager], op: String, paylo
 		before = before.filter(func(entry: Dictionary) -> bool: return entry["worker"].get_ref() in sent)
 		main._supersede_worker_orders(0, sent)
 		_moves().seal_orders(before)
-		deck.undo.push("%d to %s" % [sent.size(), source.get_resource_type().capitalize()], UndoStack.SECONDS, _moves().send_back.bind(before))
+		if spared.is_empty():
+			deck.undo.push("%d to %s" % [sent.size(), source.get_resource_type().capitalize()], UndoStack.SECONDS, _moves().send_back.bind(before))
 	VFX.gather_indicator(main.get_tree(), source.global_position)
 	VoiceLines.sent(source.get_resource_type())
 	_note(source.get_resource_type(), sent)
+	if not spared.is_empty():
+		deck.say(_moves().note_spare(source.get_resource_type(), spared, before))
+		return
 	deck.say("1 idle villager %s." % words[0] if sent.size() == 1 else "%d idle villagers %s." % [sent.size(), words[1]])
 
 
@@ -324,14 +359,15 @@ func _send_builder(building: BuildingBase) -> void:
 		_build().send_builder(building)
 
 
-## A Farm nobody works on gets the nearest idle villager.
+## A Farm nobody works on gets the nearest idle villager, else one from another job.
 func _send_farmer(farm: BuildingBase) -> bool:
 	if farm.player_owner != 0 or not farm.provides_food or farm.state != BuildingBase.State.ACTIVE or not farm.is_available_to_worker() or _count_at(farm) > 0:
 		return false
-	var idle: Array[Villager] = _idle_near(farm.global_position).slice(0, 1)
-	if idle.is_empty() or WorkerMoves._near_danger(main.game_map.world_to_tile(farm.global_position), _moves()._dangers()):
+	var worker: Array[Villager] = _idle_near(farm.global_position).slice(0, 1)
+	var spared: Dictionary = _spare("food", farm.global_position, worker) if worker.is_empty() else {}
+	if worker.is_empty() or WorkerMoves._near_danger(main.game_map.world_to_tile(farm.global_position), _moves()._dangers()):
 		return false
-	_send_gatherers(farm, idle, "gather", NetworkSession.target_payload(farm), {}, ["works the Farm", "work the Farm"])
+	_send_gatherers(farm, worker, "gather", NetworkSession.target_payload(farm), {}, ["works the Farm", "work the Farm"], spared)
 	return true
 
 
@@ -497,7 +533,8 @@ func _take_shrine(shrine: Node2D) -> bool:
 	return true
 
 
-## All who stand idle in the largest group.
+## All who stand idle in the group with the most of them. One man alone would only
+## be killed there.
 func _take_site(site: Node2D) -> bool:
 	if site.victory_wake_remaining() > 0.0:
 		deck.say("Sacred Site. It opens in %s." % SacredChip.clock(site.victory_wake_remaining()))
@@ -508,13 +545,17 @@ func _take_site(site: Node2D) -> bool:
 		deck.say("Your soldiers are on their way.")
 		return true
 	var who: Dictionary = _picker().census()
+	if who["free"].is_empty():
+		return false
+	var men: Array = []
 	for group: Dictionary in who["groups"]:
-		var men: Array = _idle_men(group["men"].filter(func(unit: UnitBase) -> bool: return unit in who["free"]))
-		if not men.is_empty():
-			if _march(men, main.game_map.world_to_tile(site.global_position), true, "%d to Site" % men.size(), &"", "site"):
-				deck.say("%s %s to the Sacred Site." % [_name(men), "marches" if men.size() == 1 else "march"])
-			return true
-	return false
+		var idle: Array = _idle_men(group["men"].filter(func(unit: UnitBase) -> bool: return unit in who["free"]))
+		men = idle if idle.size() > men.size() else men
+	if men.size() < SHRINE_MEN:
+		deck.say("Tap Army, then the Sacred Site.")
+	elif _march(men, main.game_map.world_to_tile(site.global_position), true, "%d to Site" % men.size(), &"", "site"):
+		deck.say("%s march to the Sacred Site." % _name(men))
+	return true
 
 
 ## Nobody who guards a shrine of yours either.

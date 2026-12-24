@@ -268,6 +268,8 @@ func _test_deaf_after_a_jump() -> void:
 ## Nobody at the raid: Army brings those who are free, not those at the Site,
 ## and the view stays with the raid.
 func _test_call() -> void:
+	var began: float = GameManager.game_time
+	GameManager.game_time = maxf(GameManager.game_time, map.sacred_site.victory_wake_time - ArmyPicker.SITE_LEAD_SECONDS + 5.0)
 	var men: Array[Node2D] = _squad(T.INFANTRY, 4, _open_field(), 16.0)
 	var guards: Array[Node2D] = _squad(T.INFANTRY, 6, map.sacred_site.global_position, 12.0)
 	_stop(guards)
@@ -279,6 +281,7 @@ func _test_call() -> void:
 	var camera: Vector2 = map.camera.position
 	tap(&"army:all")
 	expect(_same(_sel.selected, men) and map.camera.position == camera, "Army calls %d and the view moved by %s" % [_sel.selected.size(), map.camera.position - camera])
+	GameManager.game_time = began
 	remove(men + guards)
 
 

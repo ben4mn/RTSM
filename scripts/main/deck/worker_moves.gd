@@ -100,6 +100,23 @@ func send(job: String, only_idle: bool = false) -> Dictionary:
 	return sent
 
 
+## Whom `send` would take for a place the player chose himself: {"worker",
+## "source"}, or {}.
+func spare(job: String, place: Vector2) -> Dictionary:
+	var units: Array[Villager] = villagers()
+	var facts: Array[Dictionary] = _describe(units, place)
+	var chosen: int = donor(facts, job)
+	return {} if chosen < 0 else {"worker": units[chosen], "source": facts[chosen]["job"]}
+
+
+## He went there. `before`: from `note_orders`, empty online. The line for it.
+func note_spare(job: String, spared: Dictionary, before: Array[Dictionary]) -> String:
+	if NetworkSession.is_client():
+		_pending.append({"to": job, "id": spared["worker"].get_instance_id(), "until": Time.get_ticks_msec() + PENDING_MSEC})
+	_remember(job, spared["source"], before)
+	return summary(job, spared["source"])
+
+
 ## What the moves one after another add up to: "Wood: 2 idle, 1 from Food".
 func summary(job: String, source: String) -> String:
 	var sources: Dictionary = _group.get("sources", {}) if _group.get("job", "") == job and _is_open() else {source: 1}

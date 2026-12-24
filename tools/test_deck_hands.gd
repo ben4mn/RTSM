@@ -84,8 +84,8 @@ func _pull_on_a_button() -> void:
 		_sel.select_many(men)
 		await _stroke(case[0], case[1], 0.18, "Fall back")
 		expect(deck.bar_name == &"", "%s: the button below opened a bar" % case[0])
-		expect(_sel.selected.size() == case[2] and _sel.selected.all(_falls_back), "%s: %d picked, %s" % [case[0], _sel.selected.size(), _sel.selected.map(func(unit: UnitBase) -> Vector2: return unit.move_target)])
-		expect(men.filter(_falls_back).size() == case[2], "%s: others run too" % case[0])
+		expect(men.filter(_falls_back).size() == case[2], "%s: %d fall back, %s" % [case[0], men.filter(_falls_back).size(), men.map(func(unit: UnitBase) -> Vector2: return unit.move_target)])
+		expect(_sel.selected.is_empty(), "%s: in peace %d stay in the hand" % [case[0], _sel.selected.size()])
 	# A slip, a slow stroke, one that comes back, one that leans too far: they are only picked.
 	for case: Array in [["a slip", Vector2(4, 20), 0.1], ["a slow stroke", Vector2(2, 50), 0.75], ["a slanted one", Vector2(50, 50), 0.1]]:
 		_stop(men)
@@ -143,7 +143,7 @@ func _slow_slips() -> void:
 			move(0, at, spot + part[1])
 			at = spot + part[1]
 		touch(0, at, false)
-		expect(man.attack_move == case[2] and _sel.selected == [man], "%s: %s" % [case[0], "no order" if case[2] else "an order"])
+		expect(man.attack_move == case[2] and _sel.selected.is_empty() == case[2], "%s: %s" % [case[0], "no order" if case[2] else "an order"])
 		if case[2]:
 			expect(man.move_target.distance_to(goal) < 60.0, "%s: he goes to another place" % case[0])
 	remove([man])
@@ -161,6 +161,7 @@ func _finger_in_a_melee() -> void:
 	tap_at(screen_of(beside))
 	expect(men[0].attack_move, "without a fight 38 units beside an enemy is not the ground")
 	_stop(men)
+	_sel.select_many(men)
 	men[0].command_attack(foe, false, false)
 	tap_at(screen_of(beside))
 	expect(men.all(func(unit: UnitBase) -> bool: return unit.attack_target == foe), "in the melee a tap 38 units beside the enemy misses him")
@@ -172,6 +173,7 @@ func _finger_in_a_melee() -> void:
 	men[0].global_position = house.global_position + Vector2(-60, 20)
 	foe.damage = 1.0
 	await wait(0.4)
+	_sel.select_many(men)
 	men[0].command_attack(foe, false, false)
 	await frames(2)
 	tap_at(screen_of(foe.get_visual_position() + Vector2(0, -14)))
@@ -192,9 +194,10 @@ func _scout_in_the_way() -> void:
 	expect(_sel.selected == [scout] and not men[0].attack_move, "a tap on the Scout sends the army there: %s" % [_sel.selected])
 	_sel.select_many(men)
 	tap_at(screen_of(scout.get_visual_position() + Vector2(50, 20)))
-	expect(_sel.selected == men and men[0].attack_move, "the ground beside the Scout picks him")
+	expect(_sel.selected.is_empty() and men[0].attack_move, "the ground beside the Scout picks him")
 	# He rides on under a slow finger.
 	_stop(men)
+	_sel.select_many(men)
 	touch(0, screen_of(body), true)
 	scout.global_position += Vector2(90, 0)
 	await frames(2)
@@ -248,8 +251,10 @@ func _beside_x() -> void:
 	await wait(0.3)
 	var x: Rect2 = card(&"pad:back").get_global_rect()
 	tap_at(Vector2(x.position.x - 12, x.get_center().y))
-	expect(_all(men, func(unit: UnitBase) -> bool: return unit.attack_move) and _sel.selected == men, "a tap 12 beside X is neither X nor an order")
+	expect(_all(men, func(unit: UnitBase) -> bool: return unit.attack_move), "a tap 12 beside X is neither X nor an order")
 	_stop(men)
+	await _ready_with(men)
+	await wait(0.3)
 	tap_at(Vector2(x.position.x - 4, x.get_center().y))
 	expect(_sel.selected.is_empty() and not men[0].attack_move, "a tap on the edge of X does nothing")
 	# A thumb is never quite still.
@@ -288,6 +293,7 @@ func _save_hurt_only_saves() -> void:
 	tap(&"army:all")
 	await wait(0.1)
 	for step: int in 8:
+		_sel.select_single(men[4])
 		pull(screen_of(men[4].get_visual_position()), DOWN)
 		await wait(0.5)
 	expect(_runs_home(men[4]), "again and again they do not reach the town: %s" % men[4].move_target)
@@ -345,6 +351,7 @@ func _pull_beside_a_resting_thumb() -> void:
 	expect(is_equal_approx(map.camera.zoom.x, zoom) and map.camera.position == camera, "the view moved")
 	# A slipped tap is a tap there too, a pinch is still a pinch.
 	man.command_stop()
+	_sel.select_single(man)
 	pull(from, Vector2(15, 6), 1)
 	expect(man.attack_move, "a slipped tap beside a resting thumb is lost")
 	man.command_stop()

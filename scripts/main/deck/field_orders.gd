@@ -77,8 +77,10 @@ func handle(id: StringName, args: Dictionary) -> void:
 	match id:
 		&"field:look":
 			var place: Vector2 = main.hud.get_minimap_world(args["position"])
-			if args["kind"] == &"tap":
+			if args["kind"] == &"tap" and main.game_map.selection_mgr.is_scout_in_hand():
 				main.game_map.selection_mgr.send_scout(place)
+			elif args["kind"] == &"tap" and place.is_finite() and deck.snapshot.get("selection", {}).get("fighters", 0) > 0:
+				_army().send_to(place)
 			elif place.is_finite():
 				(orders.handlers[&"pad"] as PadOrders).look.show(place, true)
 			return
@@ -129,7 +131,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 		alarms.append(hit["place"])
 	snapshot["field"] = {"clock": SacredChip.clock(floorf(GameManager.game_time)), "sacred": _sacred(),
 		"raid": _raid, "bell": _bell, "bell_now": _bell_now, "news": _news, "alarms": alarms,
-		"fights": _fights(), "scout": main.game_map.selection_mgr.is_scout_in_hand(),
+		"fights": _fights(), "towns": _army()._their_towns(), "sends": main.game_map.selection_mgr.is_scout_in_hand() or _army().can_send(),
 		"offer": _flag().offer() if _flag() != null else ""}
 
 
@@ -406,10 +408,10 @@ func _go_to_raid() -> void:
 		deck.say(GONE)
 		return
 	var there: Array[Node2D] = []
-	there.assign((orders.handlers[&"army"] as ArmyOrders).picker.census()["here"])
+	there.assign(_army().picker.census()["here"])
 	if there.is_empty():
 		deck.say(_who_could_come())
-		(orders.handlers[&"army"] as ArmyOrders).expect_call()
+		_army().expect_call()
 		return
 	main.game_map.selection_mgr.select_many(there)
 	deck.say("1 soldier here is picked" if there.size() == 1 else "%d soldiers here are picked" % there.size())
@@ -441,10 +443,10 @@ func _who_could_come() -> String:
 	var picked: int = deck.snapshot.get("selection", {}).get("fighters", 0)
 	if picked > 0:
 		return "%s far away. Tap an enemy to call %s." % (["Your soldier is", "him"] if picked == 1 else ["Your %d are" % picked, "them"])
-	var who: Dictionary = (orders.handlers[&"army"] as ArmyOrders).picker.census()
+	var who: Dictionary = _army().picker.census()
 	var ready: int = who["free"].size()
 	if ready == 0 and not who["guards"].is_empty():
-		return "Your soldiers hold the Site. Tap Army to call them."
+		return "Your soldiers are at %s. Tap Army to call them." % _army().picker.where(who["guards"])
 	if ready == 0:
 		return "No soldiers to send. Train some or hide the villagers."
 	return "No soldiers here. Tap Army to call %d." % ready
@@ -526,6 +528,10 @@ func _answer_bell() -> void:
 
 
 # --- Facts ---
+
+func _army() -> ArmyOrders:
+	return orders.handlers[&"army"]
+
 
 func _towns() -> Array[BuildingBase]:
 	return (orders.handlers[&"pad"] as PadOrders).look.towns()

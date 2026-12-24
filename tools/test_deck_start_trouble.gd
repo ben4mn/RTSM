@@ -209,7 +209,7 @@ func _every_size() -> void:
 
 func _all_sentences() -> Array[String]:
 	var all: Array[String] = [main.deck_orders.handlers[&"field"].goal(), "Losing a fight? Pull down on your men: they fall back.", "Losing a fight? Pull down on Army: they fall back.",
-		GuidedStart.LAST_WORD, "One more order for later? Press a place and pull up.", "Badly hurt! Tap Save hurt: they run home and heal.", "Hold Train and tap Meet. New soldiers go to your army.",
+		GuidedStart.LAST_WORD, "One more order for them? Press a place and pull up.", "Badly hurt! Tap Save hurt: they run home and heal.", "Hold Train and tap Meet. New soldiers go to your army.",
 		"Your Barracks is gone. Hold Build and tap Barracks.", "Your soldiers fell. Hold Train and tap Warrior.", "Your Warrior waits for food. Then it comes by itself.", "Enemies! Tap one, and they all attack him."]
 	for id: String in FirstLessons.ALL:
 		all.append(FirstLessons.tell(id, {"house_due": true, "idle": true, "shrine_full": true, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},
@@ -383,9 +383,10 @@ func _second_order(men: Array[UnitBase], town: BuildingBase) -> void:
 	tap_at(open_ground())
 	await wait(0.6)
 	expect(guide()._moment == "", "one order is no reason yet: %s" % line())
+	map.selection_mgr.select_many(picked)
 	tap_at(open_ground())
 	await wait(0.6)
-	expect(line() == "One more order for later? Press a place and pull up.", "the second order: %s" % line())
+	expect(line() == "One more order for them? Press a place and pull up.", "the second order: %s" % line())
 	pull(open_ground(), Vector2(2, -70))
 	await wait(0.6)
 	expect(guide()._moment == "" and GameManager.lessons_left.is_empty(), "done once, it is known: %s" % line())

@@ -47,7 +47,7 @@ func run_cases() -> void:
 	var diary: String = "; ".join(PackedStringArray(_store.get_report()["diary"]))
 	for words: String in ["begin crownlands against", " card pad:train;", " card train:infantry;", " card army:all;", " picked 3 infantry;",
 			" map march", " pan ", " says \"Nine march there.\"", " | me 1 ", " | foe 1 ",
-			" map job scout", " let go: second tap", " let go: X"]:
+			" map job scout", " let go: sent", " let go: X"]:
 		expect(words in diary, "the diary does not tell '%s': %s" % [words, diary])
 	GameManager.game_over.emit(1)
 	await frames(2)

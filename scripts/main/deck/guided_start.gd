@@ -404,7 +404,7 @@ func _say_shrine() -> Array:
 			if not _has_looked_around():
 				_glide_to(shrine.global_position)
 	if _shrine_shown and Time.get_ticks_msec() - _shown_at > GLIDE_SECONDS * 2000.0 and not orders.is_in_view(shrine.global_position):
-		return ["Tap the shrine on the small map to look.", &""]
+		return ["Tap the shrine on the small map: they march there.", &""]
 	if shrine.get_player_id() == 1:
 		return ["Tap the shrine. Take it from them.", &""]
 	return ["Tap the shrine. The first side there gets %d %s." % [ShrineBonus.GIFT, ShrineBonus.kind_for(0)], &""]
@@ -490,6 +490,11 @@ func _end_moment() -> void:
 	_lesson_wait = LESSON_PAUSE
 
 
+## Orders a pull up can add to: for whoever is in hand or has just left it.
+func _can_add_order() -> bool:
+	return _picked_soldiers() > 0 or main.game_map.selection_mgr.just_sent().any((orders.handlers[&"army"] as ArmyOrders).picker.is_fighter)
+
+
 func _is_moment(id: String) -> bool:
 	match id:
 		HURT:
@@ -498,7 +503,7 @@ func _is_moment(id: String) -> bool:
 			# The first fight is won by standing there.
 			return not (is_guiding() and visit.is_near()) and _is_losing(_soldiers_here())
 		LATER:
-			return _orders >= ORDERS and not _queued and _picked_soldiers() > 0 and not _is_busy() and deck.bar_name == &"" and (not is_guiding() or main._guided_stage >= Stage.FIRST_FIGHT)
+			return _orders >= ORDERS and not _queued and _can_add_order() and not _is_busy() and deck.bar_name == &"" and (not is_guiding() or main._guided_stage >= Stage.FIRST_FIGHT)
 	return false
 
 
@@ -508,7 +513,7 @@ func _is_moment_over() -> bool:
 			return _badly_hurt() == 0
 		FLEE:
 			return _ran or not deck.snapshot.get("fighting", false)
-	return _queued or _picked_soldiers() == 0 or deck.snapshot.get("fighting", false)
+	return _queued or not _can_add_order() or deck.snapshot.get("fighting", false)
 
 
 func _say_moment() -> Array:
@@ -521,7 +526,8 @@ func _say_moment() -> Array:
 			if _picked_soldiers() == 0:
 				return ["Losing a fight? Pull down on Army: they fall back.", &"army:all"]
 			return ["Losing a fight? Pull down on your men: they fall back.", &""]
-	return ["One more order for later? Press a place and pull up.", &""]
+	main.game_map.selection_mgr.wait_for_next()
+	return ["One more order for them? Press a place and pull up.", &""]
 
 
 func _badly_hurt() -> int:

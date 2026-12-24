@@ -36,6 +36,9 @@ func _picker() -> ArmyPicker:
 
 func _men_at_the_site() -> void:
 	var site: Vector2 = map.sacred_site.global_position
+	var began: float = GameManager.game_time
+	# Shortly before it opens. Earlier nobody has to stand there.
+	GameManager.game_time = maxf(GameManager.game_time, map.sacred_site.victory_wake_time - ArmyPicker.SITE_LEAD_SECONDS + 5.0)
 	var guards: Array[UnitBase] = _squad(4, site + Vector2(-30, -30))
 	var others: Array[UnitBase] = _squad(3, tc.global_position + Vector2(90, 120))
 	await step(0.5)
@@ -43,7 +46,7 @@ func _men_at_the_site() -> void:
 	map.selection_mgr.deselect_all()
 	var tapped: Dictionary = _picker().army(false)
 	expect(tapped["units"].size() == 4 and str(tapped["line"]).begins_with("4 here. Hold Army for 7."), "Army at the Site: %s" % tapped["line"])
-	var held: Dictionary = _picker().army(true)
+	var held: Dictionary = _picker().army(true, tapped["units"])
 	expect(held["units"].size() == 7, "Hold picks %d of 7" % held["units"].size())
 	expect(guards.all(func(unit: UnitBase) -> bool: return unit in held["units"]), "Hold lets go of the men in view")
 	var everybody: Array[Node2D] = []
@@ -59,7 +62,9 @@ func _men_at_the_site() -> void:
 	held = _picker().army(true)
 	tapped = _picker().army(false)
 	expect(tapped["units"].size() == 3 and str(tapped["line"]) == "3 picked. 4 stay at the Site.", "from home a tap takes %d: %s" % [tapped["units"].size(), tapped["line"]])
-	expect(held["units"].size() == 7, "from home Hold takes %d: %s" % [held["units"].size(), held["line"]])
+	expect(held["units"].size() == 3 and str(held["line"]) == "3 picked. 4 stay at the Site.", "from home Hold takes %d: %s" % [held["units"].size(), held["line"]])
+	held = _picker().army(true, held["units"])
+	expect(held["units"].size() == 7, "once more it takes %d of 7" % held["units"].size())
 	main.deck_orders.refresh()
 	expect(card(&"army:all").badge == "3", "4 guard the Site, a tap takes the 3 at home, and Army says %s" % card(&"army:all").badge)
 	# A fight there changes nothing. An order does, before he leaves the ring.
@@ -75,6 +80,8 @@ func _men_at_the_site() -> void:
 	others[0].global_position = site
 	others[0].command_move(tc.global_position)
 	expect(others[0] in _picker().census()["free"], "a man on his way counts as a guard")
+	GameManager.game_time = began
+	expect(_picker().census()["guards"].is_empty(), "long before it opens they guard it")
 	remove(guards + others)
 
 

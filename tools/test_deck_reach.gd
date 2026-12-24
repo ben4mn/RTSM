@@ -48,7 +48,7 @@ func _own_men() -> void:
 	expect(_sel.selected.size() == 2 and men[1] in _sel.selected, "a second tap picks %s" % [_sel.selected])
 	# The ground beside one of the picked is ground.
 	tap_at(screen_of(men[1].get_visual_position()) + Vector2(30, 18))
-	expect(_sel.selected.size() == 2 and men[0].attack_move, "30 units beside a picked man is no longer the ground")
+	expect(_sel.selected.is_empty() and men[0].attack_move, "30 units beside a picked man is no longer the ground")
 	_stop(men)
 	# An enemy under the finger, or a fight right there: that is an order.
 	var foe: UnitBase = _dummy(men[2].global_position + Vector2(8, 6))
@@ -80,6 +80,7 @@ func _enemies() -> void:
 	tap_at(screen_of(house.global_position + Vector2(0, -14)))
 	expect(man.attack_building_target == house, "a tap on the house misses it")
 	man.command_stop()
+	_sel.select_single(man)
 	var beside := Vector2.INF
 	for off: int in range(20, 90):
 		var at: Vector2 = house.global_position + Vector2(0, off)
@@ -93,6 +94,7 @@ func _enemies() -> void:
 	man.global_position = beside + Vector2(-90, 20)
 	await wait(0.3)
 	man.command_stop()
+	_sel.select_single(man)
 	tap_at(screen_of(beside + Vector2(0, -12)))
 	expect(man.attack_target == foe, "the man before the house does not come first: %s, %s" % [man.attack_target, man.attack_building_target])
 	main._player_buildings[1].erase(house)
@@ -123,7 +125,7 @@ func _the_type_with_the_eye() -> void:
 	# A drag from it sends them and leaves the view where it is.
 	var goal: Vector2 = open_ground()
 	await drag_card(&"army:archer", goal)
-	expect(_sel.selected.size() == 2 and men[0].attack_move and map.camera.position == camera, "a drag from the button moved the view")
+	expect(_sel.selected.is_empty() and men[0].attack_move and map.camera.position == camera, "a drag from the button moved the view")
 	_stop(men)
 	await wait(0.3)
 	# Two thumbs: Archers is down, the map tap lifts. The view must stay.
@@ -226,6 +228,7 @@ func _a_resting_finger() -> void:
 	tap_at(screen_of(first))
 	var goal: Vector2 = men[0].move_target
 	await wait(0.2)
+	_sel.select_many(men)
 	var spot: Vector2 = screen_of(second)
 	touch(0, spot, true)
 	await wait(0.25)
@@ -287,6 +290,7 @@ func _the_ground_beside_the_buttons() -> void:
 	for at: Vector2 in [Vector2(strip.get_center().x, strip.end.y + 4), small.position + Vector2(8, 10), Vector2(small.position.x + 8, small.end.y - 10), Vector2(small.end.x - 8, small.end.y - 10),
 			Vector2(small.position.x + small.size.x * 0.25 - 6, small.position.y + small.size.y * 0.75 + 6)]:
 		man.command_stop()
+		_sel.select_single(man)
 		await wait(0.35)
 		tap_at(at)
 		expect(man.attack_move, "the ground at %s takes no order, the small map is %s" % [at, small])

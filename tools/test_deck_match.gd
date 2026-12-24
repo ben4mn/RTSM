@@ -224,6 +224,7 @@ func _test_two_fingers() -> void:
 	deck.close_bar()
 	# The map finger is first, and a card is tapped before it lifts.
 	_reset(fighters)
+	map.selection_mgr.select_many(Array(fighters, TYPE_OBJECT, &"Node2D", null))
 	await frames(20)
 	touch(0, field_spot + Vector2(20, 20), true)
 	tap(&"pad:build", 1)
@@ -240,7 +241,7 @@ func _test_two_fingers() -> void:
 	tap(&"army:all", 1)
 	touch(0, field_spot, false)
 	await frames(2)
-	expect(map.selection_mgr.selected.size() == 3 and _moving(fighters), "Army and a map tap together must send the army")
+	expect(map.selection_mgr.selected.is_empty() and _moving(fighters), "Army and a map tap together must send the army")
 	# One finger pans the map while another holds a card.
 	var from: Vector2 = map.camera.position
 	touch(0, field_spot, true)
@@ -359,6 +360,13 @@ class Spy extends DeckHandler:
 
 	func handle(_id: StringName, args: Dictionary) -> void:
 		heard.append(String(args["kind"]))
+
+	# What the small map asks the army.
+	func _their_towns() -> Array[Vector2]:
+		return []
+
+	func can_send() -> bool:
+		return false
 
 
 ## The deck refreshes 5 times a second, so 1 ms here is 5 ms in every second.
