@@ -3,6 +3,8 @@ extends Node
 ## charge, and the white flag. The button that accepts it is OfferCard.
 
 const RISE_SECONDS: float = 0.9
+## So far round his Town Center the fog lifts when he has given up, in tiles.
+const LAST_LOOK_TILES: int = 16
 const POLE := Vector2(0, -118)
 
 var main: Node
@@ -70,7 +72,21 @@ func accept() -> void:
 	if not offered or not main.ai_controller._last_stand.is_offered():
 		return
 	offered = false
+	_lift_fog()
 	main._conclude_match(main.ai_controller.enemy_id, "%s surrendered" % _name())
+
+
+## The last picture goes to his town: one sees it stand, not the fog over it.
+func _lift_fog() -> void:
+	var home: Node2D = main.ai_controller._find_building_of_type(BuildingData.BuildingType.TOWN_CENTER)
+	if home == null:
+		return
+	var fog: FogManager = main.game_map.fog_of_war
+	fog.register_vision_source(main.game_map.world_to_tile(home.global_position), LAST_LOOK_TILES, false)
+	fog.refresh_visibility_now()
+	main._update_fog_entity_visibility()
+	# The match stands still from here on, the veil still has to part.
+	main.game_map.get_node("FogLayer").process_mode = Node.PROCESS_MODE_ALWAYS
 
 
 ## The flag over the Town Center, or over whatever still stands.
