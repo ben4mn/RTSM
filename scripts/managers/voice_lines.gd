@@ -18,10 +18,19 @@ const CROWD := 8
 const QUIET_SECONDS := 2.5
 ## An attack order may cut off a "picked" line after this time.
 const ATTACK_SECONDS := 0.8
-## So many answers in so many seconds, then a rest.
-const BURST := 3
+## So many answers in so many seconds, then a rest. [answers, rest]: each step
+## is for a player who goes on tapping fast after the one before.
+const BURSTS: Array[Array] = [[3, 8.0], [3, 16.0], [2, 30.0]]
 const BURST_SECONDS := 10.0
-const REST_SECONDS := 8.0
+## Picks and orders closer together than this are fast tapping.
+const FAST_SECONDS := 5.0
+## So long without fast tapping, and the rests are short again.
+const CALM_SECONDS := 30.0
+## The first order after a pause like this is answered, rest or not.
+const PAUSE_SECONDS := 8.0
+## A march order given again to the same kind of soldiers.
+const MARCH_SECONDS := 20.0
+const BELL := &"villagers_bell"
 ## A narrator line that could not be said by now is old news.
 const WAIT_SECONDS := 3.0
 const WARN_SECONDS := 25.0
@@ -69,6 +78,10 @@ var _answered_at: float = -INF
 var _answered_pick: bool = false
 var _answers: Array[float] = []
 var _rest_until: float = -INF
+var _step: int = 0
+var _asked_at: float = -INF
+var _fast_at: float = -INF
+var _marched_at: Dictionary[StringName, float] = {}
 ## Narrator lines that wait: {key, at, until, always}.
 var _waiting: Array[Dictionary] = []
 var _told_at: Dictionary[StringName, float] = {}
@@ -144,7 +157,12 @@ func answer(key: StringName) -> bool:
 	var now: float = clock.call()
 	if not PALETTE.LINES.has(key) or not allowed.call() or GameManager.current_state != GameManager.GameState.PLAYING:
 		return false
-	if not _waiting.is_empty() or (_narrating and now < _ends_at) or now < _rest_until:
+	if key != BELL:
+		_note_tap(now)
+	if not _waiting.is_empty() or (_narrating and now < _ends_at) or (now < _rest_until and key != BELL):
+		return false
+	var march: bool = String(key).ends_with("_march")
+	if march and now - _marched_at.get(key, -INF) < MARCH_SECONDS:
 		return false
 	var since: float = now - _answered_at
 	var cuts: bool = _answered_pick and String(key).ends_with("_attack") and since >= ATTACK_SECONDS
@@ -152,14 +170,30 @@ func answer(key: StringName) -> bool:
 		return false
 	_answered_at = now
 	_answered_pick = String(key).ends_with("_pick")
-	_answers = _answers.filter(func(at: float) -> bool: return now - at < BURST_SECONDS)
-	_answers.append(now)
-	if _answers.size() >= BURST:
-		_answers.clear()
-		_rest_until = now + REST_SECONDS
+	if march:
+		_marched_at[key] = now
+	if key != BELL:
+		_answers = _answers.filter(func(at: float) -> bool: return now - at < BURST_SECONDS)
+		_answers.append(now)
+		if _answers.size() >= BURSTS[_step][0]:
+			_answers.clear()
+			_rest_until = now + BURSTS[_step][1]
+			_step = mini(_step + 1, BURSTS.size() - 1)
 	_narrating = false
 	_say(key, PEOPLE_DB)
 	return true
+
+
+## Answered or not, every pick and order tells how fast the player taps.
+func _note_tap(now: float) -> void:
+	var pause: float = now - _asked_at
+	_asked_at = now
+	if pause >= PAUSE_SECONDS:
+		_rest_until = -INF
+	if now - _fast_at >= CALM_SECONDS:
+		_step = 0
+	if pause < FAST_SECONDS:
+		_fast_at = now
 
 
 ## `topic`: lines that share one pause. An ending is always told, and nothing after it.
@@ -182,7 +216,7 @@ func tick() -> void:
 	var now: float = clock.call()
 	if now >= _bell_at:
 		_bell_at = INF
-		answer(&"villagers_bell")
+		answer(BELL)
 	_waiting = _waiting.filter(func(line: Dictionary) -> bool: return now <= line["until"])
 	if (_narrating and now < _ends_at) or not allowed.call():
 		return
@@ -331,7 +365,7 @@ func _look() -> void:
 	var step: float = seen["time"] - _was.get("time", -INF)
 	if step >= 0.0 and step <= JUMP_SECONDS:
 		if seen["bell"] and not _was["bell"]:
-			_bell_at = clock.call() + LEADS[&"villagers_bell"]
+			_bell_at = clock.call() + LEADS[BELL]
 		for key: StringName in news(_was, seen):
 			narrate(key, &"", HOMES_SECONDS if key == &"narrator_homes_needed" else WARN_SECONDS)
 		_warn(seen["hit"])
@@ -356,6 +390,8 @@ static func news(was: Dictionary, now: Dictionary) -> Array[StringName]:
 		found.append(&"narrator_our_center_falling")
 	if now["minute"] != was["minute"] and now["minute"] >= 0:
 		found.append(&"narrator_minute_ours" if now["minute"] == 0 else &"narrator_minute_theirs")
+	if was["asleep"] and not now["asleep"]:
+		found.append(&"narrator_site_open")
 	if now["site"] != was["site"]:
 		if now["site"] == 0:
 			found.append(&"narrator_site_ours")
@@ -371,8 +407,6 @@ static func news(was: Dictionary, now: Dictionary) -> Array[StringName]:
 		found.append(StringName("narrator_age_%d" % now["age"]))
 	if now["rival_age"] > was["rival_age"]:
 		found.append(&"narrator_enemy_age")
-	if was["asleep"] and not now["asleep"]:
-		found.append(&"narrator_site_open")
 	if now["shrines"] > was["shrines"]:
 		found.append(&"narrator_shrine_ours")
 	if now["homes_full"] and not was["homes_full"]:
@@ -384,6 +418,7 @@ func _read() -> Dictionary:
 	var site: Variant = main.game_map.sacred_site
 	var status: Dictionary = site.get_status() if is_instance_valid(site) else {}
 	var owner: int = status.get("owner", -1)
+	var asleep: bool = status.get("wake_remaining", 0.0) > 0.0
 	if owner != _minute or status.get("remaining", INF) > MINUTE_AGAIN:
 		_minute = -1
 	if owner >= 0 and status["clock_ticking"] and status["remaining"] <= LAST_MINUTE and status["remaining"] >= MINUTE_TOLD:
@@ -393,8 +428,9 @@ func _read() -> Dictionary:
 		"time": GameManager.game_time,
 		"age": GameManager.get_player_age(0),
 		"rival_age": GameManager.get_player_age(1),
-		"site": owner,
-		"asleep": status.get("wake_remaining", 0.0) > 0.0,
+		# Before it opens it only pays: nobody holds it yet.
+		"site": -1 if asleep else owner,
+		"asleep": asleep,
 		"minute": _minute,
 		"shrines": main.game_map.shrines.filter(func(shrine: Variant) -> bool: return is_instance_valid(shrine) and shrine.owning_player == 0).size(),
 		"flag": flag != null and flag.offered,

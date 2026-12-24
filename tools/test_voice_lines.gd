@@ -27,6 +27,7 @@ func run_cases() -> void:
 	_voices.set_process(false)
 	_voices.clock = func() -> float: return _now
 	_test_answers()
+	_test_quick_thumbs()
 	_test_narrator()
 	_test_never_twice()
 	_test_missing_file()
@@ -36,6 +37,7 @@ func run_cases() -> void:
 	await _test_fingers()
 	_test_rival()
 	_test_last_minute()
+	_test_site_opens()
 	await _test_match_news()
 	await _test_ending()
 	_voices.hush()
@@ -152,12 +154,60 @@ func _test_answers() -> void:
 	expect(_voices.answer(&"archers_attack"), "the rest does not end")
 	for turn: int in 6:
 		_now += 6.0
-		expect(_voices.answer(&"riders_march"), "a slow player hears no answer %d" % turn)
+		expect(_voices.answer(&"riders_attack"), "a slow player hears no answer %d" % turn)
+	_fresh()
+	expect(_voices.answer(&"riders_march"), "no answer to a march")
+	_now += 12.0
+	expect(not _voices.answer(&"riders_march"), "the same march is answered again after 12 seconds")
+	expect(_voices.answer(&"archers_march"), "another group does not answer its march")
+	_now += 8.1
+	expect(_voices.answer(&"riders_march"), "a march is not answered after 20 seconds")
 	_fresh()
 	expect(not _voices.answer(&"traders_pick"), "somebody without lines speaks")
 	GameManager.current_state = GameManager.GameState.PAUSED
 	expect(not _voices.answer(&"warriors_pick"), "somebody speaks in the pause")
 	GameManager.current_state = GameManager.GameState.PLAYING
+
+
+## Taps for `seconds`, one every 0.4 to 2 seconds, half of them marches, and
+## returns when somebody answered.
+func _tap_fast(seconds: float, dice: RandomNumberGenerator) -> Array[float]:
+	const OTHERS: Array[StringName] = [&"army_pick", &"warriors_pick", &"archers_attack", &"villagers_wood", &"villagers_food", &"scout_sent"]
+	var heard: Array[float] = []
+	var until: float = _now + seconds
+	while _now < until:
+		_now += dice.randf_range(0.4, 2.0)
+		var march: StringName = &"army_march" if dice.randf() < 0.75 else &"warriors_march"
+		if _voices.answer(march if dice.randf() < 0.5 else OTHERS[dice.randi() % OTHERS.size()]):
+			heard.append(_now)
+	return heard
+
+
+func _longest_rest(heard: Array[float]) -> float:
+	var longest: float = 0.0
+	for index: int in range(1, heard.size()):
+		longest = maxf(longest, heard[index] - heard[index - 1])
+	return longest
+
+
+func _test_quick_thumbs() -> void:
+	var dice := RandomNumberGenerator.new()
+	for number: int in 20:
+		dice.seed = number
+		_fresh()
+		var heard: Array[float] = _tap_fast(300.0, dice)
+		expect(heard.size() <= 25 and heard.size() >= 12, "quick thumbs %d hear %d answers in 300 s" % [number, heard.size()])
+		expect(_longest_rest(heard) >= 30.0, "the rests do not grow: %.1f s" % _longest_rest(heard))
+		_voices._bell_at = _now
+		_now += VoiceLines.QUIET_SECONDS
+		_voices.tick()
+		expect(_said().begins_with("villagers_bell"), "the bell waits for the soldiers' rest: '%s'" % _said())
+		_tap_fast(10.0, dice)
+		_now += 8.0
+		expect(_voices.answer(&"siege_march"), "no answer to the first order after a pause")
+		_now += 30.0
+		heard = _tap_fast(16.0, dice)
+		expect(heard.size() >= 3, "after a calm half minute the rests are still long: %s" % [heard])
 
 
 func _test_narrator() -> void:
@@ -238,6 +288,30 @@ func _test_last_minute() -> void:
 	site.victory_timer = was[1]
 	site.clock_ticking = was[2]
 	_voices._read()
+
+
+## Before it opens nobody holds it, whoever stands there. Then: open, and whose.
+func _test_site_opens() -> void:
+	var site: Node2D = map.sacred_site
+	var was: Array = [site.owning_player, site.victory_wake_time]
+	for owner: int in [0, 1, -1]:
+		_fresh()
+		site.owning_player = -1
+		site.victory_wake_time = GameManager.game_time + 26.0
+		_voices._was = _voices._read()
+		site.owning_player = owner
+		_look_after(0.25)
+		_look_after(1.5)
+		expect(_said() == "" and _voices._waiting.is_empty(), "owner %d before it opens: '%s' %s" % [owner, _said(), _voices._waiting])
+		site.victory_wake_time = GameManager.game_time
+		_look_after(0.25)
+		expect(_said() == "narrator_site_open_1", "owner %d, it opens: '%s'" % [owner, _said()])
+		_look_after(2.6)
+		var whose: String = {0: "narrator_site_ours_1", 1: "narrator_site_theirs_1", -1: "narrator_site_open_1"}[owner]
+		expect(_said() == whose, "owner %d after it opened: '%s'" % [owner, _said()])
+	site.owning_player = was[0]
+	site.victory_wake_time = was[1]
+	_voices._was = {}
 
 
 func _test_kinds() -> void:
