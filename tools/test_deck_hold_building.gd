@@ -24,6 +24,7 @@ func run_cases() -> void:
 	await _past_the_others()
 	await _hit_back_and_return()
 	await _those_beside_him_help()
+	await _under_arrows()
 	await _after_a_save()
 	await _no_way()
 
@@ -92,6 +93,36 @@ func _those_beside_him_help() -> void:
 	foe.hp = 1.0
 	expect(await step_until(func() -> bool: return _men.all(func(man: UnitBase) -> bool: return man.attack_building_target == house), 8.0), "after that not all return to the wall")
 	_clear([house])
+
+
+## The House stands under the arrows of another building. Who strikes them from
+## deeper under it leads nobody off the wall, who stands beside them does.
+func _under_arrows() -> void:
+	var house: BuildingBase = _house(_field + Vector2(100, 0), 5000)
+	var shooter: BuildingBase = _house(_field + Vector2(330, 0), 5000)
+	shooter.tower_attack_damage = 1
+	shooter.tower_attack_range = 320.0
+	await _men_at(house.global_position + Vector2(70, 0))
+	_sel.attack_command.emit(house)
+	await step(3.0)
+	expect(_men.all(func(man: UnitBase) -> bool: return man.attack_building_target == house), "fixture: not all are at the wall")
+	var from: Vector2 = (_men[0] as UnitBase).global_position
+	var bow: UnitBase = _foe(from.move_toward(shooter.global_position, 150.0), 2.0)
+	bow.attack_range = 200.0
+	bow.command_attack(_men[0])
+	var health: float = _men[0].hp
+	var left: Array[int] = [0]
+	await step_until(func() -> bool:
+		left[0] += int(_men.any(func(man: UnitBase) -> bool: return man.attack_target == bow))
+		return false, 4.0)
+	expect(_men[0].hp < health, "fixture: he does not strike")
+	expect(left[0] == 0, "they follow him deeper under the arrows")
+	remove([bow])
+	var foe: UnitBase = _foe(from.move_toward(shooter.global_position, 24.0), 2.0)
+	foe.command_attack(_men[0])
+	expect(await step_until(func() -> bool: return _men.any(func(man: UnitBase) -> bool: return man.attack_target == foe), 4.0), "under arrows nobody answers the one beside them")
+	remove([foe])
+	_clear([house, shooter])
 
 
 func _after_a_save() -> void:

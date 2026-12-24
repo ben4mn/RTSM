@@ -141,7 +141,7 @@ func _test_last_two() -> void:
 	(men.pop_back() as UnitBase).take_damage(9999.0)
 	await _fresh()
 	var camera: Vector2 = map.camera.position
-	expect(card(&"army:all").badge == "2/5" and card(&"army:all").look == DeckCard.Look.PICKED, "with two in hand Army says %s" % card(&"army:all").badge)
+	expect(card(&"army:all").badge == "2" and card(&"army:all").look == DeckCard.Look.PICKED, "with two in hand Army says %s" % card(&"army:all").badge)
 	tap(&"army:all")
 	expect(_same(_sel.selected, men) and map.camera.position == camera, "Army leaves the last two of a fight")
 	remove(men + home)
