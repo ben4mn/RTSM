@@ -45,7 +45,7 @@ def build(destination: Path) -> None:
         shutil.copy2(ROOT / "web" / name, destination / name)
     for font in (ROOT / "assets/fonts").glob("*.ttf"):
         shutil.copy2(font, destination / font.name)
-    shutil.copy2(ROOT / "assets/ui/field_company.png", destination / "field_company.png")
+    shutil.copy2(ROOT / "assets/ui/kingdom_company_v2.png", destination / "kingdom_company_v2.png")
     shutil.copy2(ROOT / "assets/ui/icons/play_dark.svg", destination / "play_dark.svg")
     for plate in (ROOT / "assets/ui/plates").glob("*.svg"):
         shutil.copy2(plate, destination / plate.name)

@@ -5,7 +5,6 @@ extends Node
 
 signal unit_queued(unit_type: int)
 signal unit_training_started(unit_type: int)
-signal unit_training_progress(unit_type: int, progress: float)
 signal unit_trained(unit_type: int)
 signal unit_cancelled(unit_type: int)
 
@@ -66,10 +65,6 @@ func advance(delta: float) -> void:
 		return
 
 	current_progress += delta
-	var progress_ratio := current_progress / current_train_time if current_train_time > 0 else 1.0
-	if not queue.is_empty():
-		unit_training_progress.emit(queue[0], clampf(progress_ratio, 0.0, 1.0))
-
 	if current_progress >= current_train_time:
 		_complete_current_unit()
 

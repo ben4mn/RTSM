@@ -20,7 +20,7 @@ const requests = [], posts = [], checks = [], inputs = [], pageErrors = [], bloc
 let server, browser, context;
 const fixtureAssets = {
     'Barlow-Regular.ttf': 'assets/fonts/Barlow-Regular.ttf', 'Barlow-Medium.ttf': 'assets/fonts/Barlow-Medium.ttf',
-    'BarlowCondensed-SemiBold.ttf': 'assets/fonts/BarlowCondensed-SemiBold.ttf', 'field_company.png': 'assets/ui/field_company.png',
+    'BarlowCondensed-SemiBold.ttf': 'assets/fonts/BarlowCondensed-SemiBold.ttf', 'kingdom_company_v2.png': 'assets/ui/kingdom_company_v2.png',
     'play_dark.svg': 'assets/ui/icons/play_dark.svg',
 };
 for (const kind of ['primary', 'secondary']) for (const state of ['normal', 'hover', 'pressed']) fixtureAssets[`${kind}_${state}.svg`] = `assets/ui/plates/${kind}_${state}.svg`;
