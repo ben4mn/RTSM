@@ -274,7 +274,8 @@ static func _apply_snapshot(data: Variant, main: Node) -> void:
 # --- Save seam --------------------------------------------------------------
 # The slot itself travels in BUILDING_FIELDS and tiers in the modifier registry;
 # this section only re-derives presentation once everything is restored, and
-# gives the second age's free health to saves from before it was free.
+# gives older saves what they lack: the second age's free health and the faster
+# farming of a Horse Collar.
 
 static func _capture(_codec: RefCounted) -> Dictionary:
 	return {"version": 1}
@@ -287,4 +288,12 @@ static func _restore(_saved: Dictionary, _codec: RefCounted) -> void:
 static func _finalize_restore(_saved: Dictionary, _codec: RefCounted, main: Node) -> void:
 	for player_id: int in main._player_units.size():
 		give_free_health(main, player_id)
+		_give_missing_collar(player_id)
 	refresh_presentation(main)
+
+
+static func _give_missing_collar(player_id: int) -> void:
+	var effects: Dictionary = TechData.get_research_definition("horse_collar")["effects"]
+	for key: String in effects:
+		if GameManager.has_research(player_id, "horse_collar") and GameManager.get_modifier(player_id, key) == 0.0:
+			GameManager.add_modifier(player_id, key, effects[key])
