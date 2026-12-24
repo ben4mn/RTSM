@@ -71,7 +71,7 @@ func send(worker: Villager, kind: String, far: bool = false) -> bool:
 	var ranked: Array[Array] = []
 	_count_crowds(worker)
 	for place: Dictionary in places(worker.player_owner, kind):
-		if place["near"] or far and place["own"] and place["haul"] <= LONG_HAUL_TILES and not place["node"] is WildlifeNode:
+		if place["near"] or far and place["own"] and place["haul"] <= LONG_HAUL_TILES and place["what"] != "animal":
 			ranked.append([place["rank"] + place["haul"] + here.distance_to(place["tile"]) * WALK_WEIGHT + _crowd(place) * CROWD_TILES, place])
 	return _take_first(worker, kind, ranked)
 
@@ -146,7 +146,8 @@ func _count_crowds(worker: Villager) -> void:
 # --- What the person knows ---
 
 ## Sources of a kind away from enemies:
-## {"tile": Vector2, "node": live and in sight, or null, "seen": id of one out of
+## {"tile": Vector2, "node": live and in sight, or null; it may be gone since,
+## "what": plant, animal or farm, "seen": id of one out of
 ## sight, "haul": tiles to the nearest drop-off, "own": on his half of the map,
 ## "near": he may go there by himself, "rank": what is better first, "left": what it still gives}.
 func places(seat: int, kind: String) -> Array[Dictionary]:
@@ -201,7 +202,7 @@ func _find_places(seat: int, kind: String) -> Array[Dictionary]:
 		var rank: float = 0.0
 		if kind == "food":
 			rank = 0.0 if node is WildlifeNode else (2000.0 if node is BuildingBase else 1000.0)
-		found.append({"tile": tile, "node": node, "seen": 0, "haul": haul, "rank": rank, "left": 0 if node is BuildingBase else int(node.remaining)})
+		found.append({"tile": tile, "node": node, "what": "animal" if node is WildlifeNode else ("farm" if node is BuildingBase else "plant"), "seen": 0, "haul": haul, "rank": rank, "left": 0 if node is BuildingBase else int(node.remaining)})
 	for place: Dictionary in _remembered(seat, kind):
 		place["haul"] = _haul(place["tile"], takers)
 		place["rank"] = 1000.0 if kind == "food" else 0.0
@@ -210,7 +211,7 @@ func _find_places(seat: int, kind: String) -> Array[Dictionary]:
 	var any_way: bool = kind == "wood" and not ResourceManager.can_afford(seat, BuildingData.get_building_cost(BuildingData.BuildingType.RESOURCE_CAMP, seat))
 	for place: Dictionary in found:
 		place["own"] = is_own_half(seat, place["tile"])
-		place["near"] = place["own"] and (any_way or place["haul"] <= (ANIMAL_TILES if place["node"] is WildlifeNode else HAUL_TILES))
+		place["near"] = place["own"] and (any_way or place["haul"] <= (ANIMAL_TILES if place["what"] == "animal" else HAUL_TILES))
 	return found
 
 
@@ -231,7 +232,7 @@ func _remembered(seat: int, kind: String) -> Array[Dictionary]:
 			return found
 		for record: Dictionary in map.fog_memory.resources.values():
 			if str(record.resource_type) == kind and int(record.remaining) > 0 and not map.is_tile_visible_to_player(record.tile, seat) and map.fog_of_war.is_explored(record.tile):
-				found.append({"tile": Vector2(record.tile), "node": null, "seen": _id_of(record), "left": int(record.remaining)})
+				found.append({"tile": Vector2(record.tile), "node": null, "what": "plant", "seen": _id_of(record), "left": int(record.remaining)})
 		return found
 	var rides: ScoutRides = ScoutRides.of(main)
 	if rides == null:
@@ -239,7 +240,7 @@ func _remembered(seat: int, kind: String) -> Array[Dictionary]:
 	for tile: Vector2i in map.resource_nodes:
 		var node: Variant = map.resource_nodes[tile]
 		if is_instance_valid(node) and node.resource_type == kind and rides.has_seen(seat, tile) and not map.is_tile_visible_to_player(tile, seat):
-			found.append({"tile": Vector2(tile), "node": null, "seen": node.get_instance_id(), "left": int(node.total_amount)})
+			found.append({"tile": Vector2(tile), "node": null, "what": "plant", "seen": node.get_instance_id(), "left": int(node.total_amount)})
 	return found
 
 

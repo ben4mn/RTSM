@@ -525,9 +525,11 @@ func _plan_move(crew: Dictionary) -> Dictionary:
 		if nobody and (place["haul"] < NEW_CAMP_WALK or not place["own"]):
 			continue
 		var tile := Vector2i(place["tile"])
-		if place["node"] is ResourceNode and not place["node"] is WildlifeNode:
+		if place["what"] != "plant":
+			continue
+		if is_instance_valid(place["node"]):
 			seen[tile] = place["left"]
-		elif place["node"] == null and int(place["seen"]) > 0:
+		elif int(place["seen"]) > 0:
 			remembered[tile] = place
 	var grove: Vector2i = _next_grove(here, seen, need)
 	if grove != NONE:

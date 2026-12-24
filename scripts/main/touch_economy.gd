@@ -200,7 +200,7 @@ func put_to_work(worker: Villager) -> bool:
 	if old.get("kind", "") == "build":
 		worker.command_build(old.target)
 		return worker.build_target == old.target
-	if not old.is_empty() and worker.command_gather(old.target):
+	if not old.is_empty() and not finder.is_dangerous(worker.player_owner, Vector2(_map().world_to_tile(old.target.global_position))) and worker.command_gather(old.target):
 		return true
 	var kind: String = job.get("resource", "")
 	var needs: Array[String] = finder.by_need(worker.player_owner, worker)

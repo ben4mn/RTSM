@@ -76,7 +76,7 @@ func assess(kind: String) -> String:
 		return ""
 	var left: int = 0
 	for place: Dictionary in finder.known(0, kind):
-		if not place["node"] is BuildingBase and patches.any(func(patch: Vector2) -> bool: return patch.distance_to(place["tile"]) <= WorkFinder.PATCH_TILES):
+		if place["what"] != "farm" and patches.any(func(patch: Vector2) -> bool: return patch.distance_to(place["tile"]) <= WorkFinder.PATCH_TILES):
 			left += place["left"]
 	if crew > 0 and left / (crew * _pace(kind)) >= WARN_SECONDS:
 		return ""
