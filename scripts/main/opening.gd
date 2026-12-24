@@ -7,26 +7,24 @@ extends RefCounted
 
 const HOUSE: Vector2i = Vector2i(-6, 0)
 const BARRACKS: Vector2i = Vector2i(4, -6)
-## The last villagers of the list cut wood, everyone else starts on the home flock.
-const WOODCUTTERS: int = 3
 ## Three men stand on the way to the nearest shrine: there is one up the map and one along it.
 const GUARDS_UP: Array[Vector2i] = [Vector2i(0, -6), Vector2i(1, -7), Vector2i(2, -6)]
 const GUARDS_ALONG: Array[Vector2i] = [Vector2i(9, 0), Vector2i(10, 1), Vector2i(9, 2)]
 ## Two ways to the shrines that differ by less than this are equally long.
 const SAME_WAY: float = 96.0
 
-
 static func set_up(main: Node, player_id: int, spawn: Vector2i) -> void:
 	var town_center: BuildingBase = _build(main, BuildingData.BuildingType.TOWN_CENTER, player_id, spawn)
 	if player_id == 0:
 		main._player_town_center = town_center
-	_build(main, BuildingData.BuildingType.HOUSE, player_id, spawn + turned(HOUSE, spawn))
-	_build(main, BuildingData.BuildingType.BARRACKS, player_id, spawn + turned(BARRACKS, spawn))
+	if not SkirmishData.town_only:
+		_build(main, BuildingData.BuildingType.HOUSE, player_id, spawn + turned(HOUSE, spawn))
+		_build(main, BuildingData.BuildingType.BARRACKS, player_id, spawn + turned(BARRACKS, spawn))
 	var taken: Array[Vector2i] = []
 	var villagers: Array = []
 	for offset: Vector2i in main.game_map.map_generator.get_starting_villager_offsets(player_id).slice(0, UnitData.get_starting_villager_count()):
 		villagers.append(_place(main, UnitData.UnitType.VILLAGER, player_id, spawn + offset, taken))
-	var shrine: Node2D = nearest_shrine(main.game_map)
+	var shrine: Node2D = null if SkirmishData.town_only else nearest_shrine(main.game_map)
 	if shrine != null:
 		var way: Vector2i = turned(main.game_map.world_to_tile(shrine.global_position) - spawn, spawn)
 		for offset: Vector2i in GUARDS_UP if absi(way.y) > absi(way.x) else GUARDS_ALONG:
@@ -78,7 +76,7 @@ static func _send_to_work(main: Node, villagers: Array) -> void:
 	if not is_instance_valid(main):
 		return
 	villagers = villagers.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))
-	var shepherds: Array = villagers.slice(0, maxi(1, villagers.size() - WOODCUTTERS))
+	var shepherds: Array = villagers if SkirmishData.town_only else villagers.slice(0, maxi(1, villagers.size() - SkirmishData.STARTING_WOODCUTTERS))
 	var herded: bool = WildlifeDirector.assign_opening_villagers(main, shepherds)
 	for villager: Villager in villagers:
 		if herded and villager in shepherds:

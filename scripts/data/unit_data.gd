@@ -342,4 +342,4 @@ static func get_starting_villager_count() -> int:
 	# Only headless comparative probes may override; live games share this default.
 	if OS.has_feature("dedicated_server") or not DisplayServer.get_name() == "headless":
 		return STARTING_VILLAGERS
-	return clampi(int(Engine.get_meta("balance_starting_villagers", STARTING_VILLAGERS)), 3, STARTING_VILLAGERS)
+	return clampi(int(Engine.get_meta("balance_starting_villagers", STARTING_VILLAGERS - (SkirmishData.STARTING_WOODCUTTERS if SkirmishData.town_only else 0))), 3, STARTING_VILLAGERS)

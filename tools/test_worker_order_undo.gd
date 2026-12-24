@@ -78,12 +78,12 @@ func _authority_checks() -> void:
 	_expect(int(_main._worker_order_undo.status(0).get("id", 0)) == id, "invalid IDs leave valid record intact")
 	_expect(not _adapter.execute_command(1, {"command": "undo_workers", "undo_id": id}).is_empty(), "other owner cannot use record")
 	_expect(_adapter._snapshot_for(1).worker_undo.is_empty(), "other owner's snapshot omits record")
-	_expect(_adapter._snapshot_for(0).worker_undo.count == UnitData.STARTING_VILLAGERS, "own snapshot contains availability only")
+	_expect(_adapter._snapshot_for(0).worker_undo.count == UnitData.get_starting_villager_count(), "own snapshot contains availability only")
 	_expect(_adapter.execute_command(0, {"command": "undo_workers", "undo_id": float(id)}).is_empty(), "integral JSON ID accepted")
 	for worker: Villager in _workers: _expect(worker.has_active_gather_order() and worker.gather_target == _wood, "each worker returns to his job")
 	_expect(_workers[0].get_carried_resources() == {"wood": 5} and ResourceManager.get_all_resources(0) == bank, "cargo and bank are not rewound")
 	_expect(not _adapter.execute_command(0, {"command": "undo_workers", "undo_id": id}).is_empty(), "replay rejected")
-	_expect(_adapter._snapshot_for(0).worker_undo_result.restored == UnitData.STARTING_VILLAGERS, "authority supplies recipient's result counts")
+	_expect(_adapter._snapshot_for(0).worker_undo_result.restored == UnitData.get_starting_villager_count(), "authority supplies recipient's result counts")
 	# A newer single-worker order invalidates the previous group action.
 	_adapter.execute_command(0, move)
 	_adapter.execute_command(0, {"command": "stop", "ids": [ids[0]]})
@@ -109,7 +109,7 @@ func _authority_checks() -> void:
 	var tile: Vector2i = _map.world_to_tile(_wood.global_position)
 	_map.fog_of_war.fog_grid[tile.y][tile.x] = MapData.FogState.EXPLORED
 	_adapter.execute_command(0, {"command": "undo_workers", "undo_id": id})
-	_expect(_main._worker_order_undo.result(0).stopped == UnitData.STARTING_VILLAGERS, "hidden old job stops safely with result feedback")
+	_expect(_main._worker_order_undo.result(0).stopped == UnitData.get_starting_villager_count(), "hidden old job stops safely with result feedback")
 	for worker: Villager in _workers: _expect(worker.current_state == UnitBase.State.IDLE, "hidden resource is not reactivated")
 	_map.fog_of_war.reveal_all()
 	# Build intent restores via ordinary commands without changing progress.
@@ -129,7 +129,7 @@ func _authority_checks() -> void:
 	_workers[0].current_state = UnitBase.State.DEAD
 	foundation.free()
 	_adapter.execute_command(0, {"command": "undo_workers", "undo_id": id})
-	_expect(_main._worker_order_undo.result(0).stopped == UnitData.STARTING_VILLAGERS - 1, "dead worker skipped; removed foundation stops survivors")
+	_expect(_main._worker_order_undo.result(0).stopped == UnitData.get_starting_villager_count() - 1, "dead worker skipped; removed foundation stops survivors")
 	_expect(_workers[0].current_state == UnitBase.State.DEAD, "Undo never revives workers")
 	var guests: Array = (_main.get("_player_units")[1] as Array).filter(func(unit: UnitBase) -> bool: return unit is Villager)
 	var guest_job: Node2D = _resource("food", 1)
@@ -139,7 +139,7 @@ func _authority_checks() -> void:
 	var guest_destination: Vector2 = _map.tile_to_world(_map.world_to_tile(guests[0].global_position) + Vector2i(-3, 0))
 	_expect(_adapter.execute_command(1, {"command": "move", "ids": guest_ids, "position": [guest_destination.x, guest_destination.y]}).is_empty(), "guest authority group Move accepted")
 	var guest_status: Dictionary = _main._worker_order_undo.status(1)
-	_expect(int(guest_status.get("count", 0)) == UnitData.STARTING_VILLAGERS, "guest authority owns its own record")
+	_expect(int(guest_status.get("count", 0)) == UnitData.get_starting_villager_count(), "guest authority owns its own record")
 	_expect(_adapter._snapshot_for(0).worker_undo.is_empty(), "host never receives guest availability")
 	_expect(_adapter.execute_command(1, {"command": "undo_workers", "undo_id": guest_status.id}).is_empty(), "guest record restores successfully")
 	for worker: Villager in guests: _expect(worker.has_active_gather_order() and worker.gather_target == guest_job, "guest restores original work")

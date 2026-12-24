@@ -22,6 +22,7 @@ func _run() -> void:
 	GameManager.selected_population_limit = 80
 	GameManager.selected_match_mode = SkirmishData.MatchMode.STANDARD
 	ScoutRides.enabled = false
+	SkirmishData.town_only = false
 	for map_type: int in MapData.MAP_ARCHETYPES:
 		for seed_value: int in OPENING_SEEDS:
 			var main: Node = await _open(seed_value, map_type, 1, 1)
@@ -86,7 +87,7 @@ func _check_towns(main: Node, label: String) -> void:
 				var kind: String = str(target.get("resource_type")) if is_instance_valid(target) else "none"
 				work[kind] = int(work.get(kind, 0)) + 1
 		_expect(units == {UnitData.UnitType.VILLAGER: UnitData.STARTING_VILLAGERS, UnitData.UnitType.INFANTRY: 3, UnitData.UnitType.SCOUT: 1}, town + ": who stands there: %s" % units)
-		_expect(int(work.get("wood", 0)) == Opening.WOODCUTTERS and int(work.get("food", 0)) == UnitData.STARTING_VILLAGERS - Opening.WOODCUTTERS, town + ": who works on what: %s" % work)
+		_expect(int(work.get("wood", 0)) == SkirmishData.STARTING_WOODCUTTERS and int(work.get("food", 0)) == UnitData.STARTING_VILLAGERS - SkirmishData.STARTING_WOODCUTTERS, town + ": who works on what: %s" % work)
 		var shrine: Node2D = Opening.nearest_shrine(map)
 		var men: Array = main._player_units[player_id].filter(func(unit: UnitBase) -> bool: return unit.unit_type == UnitData.UnitType.INFANTRY)
 		var home: Vector2 = main._player_buildings[player_id][0].global_position
