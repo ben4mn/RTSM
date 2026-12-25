@@ -278,13 +278,6 @@ static func _is_age(card: StringName) -> bool:
 	return String(card).begins_with(UpgradesBar.PLAN)
 
 
-## What the remembered tap waits for has become cheaper.
-func lower_kept(card: StringName, cost: Dictionary) -> void:
-	for each: KeptTap in _waiting():
-		if each.id == card:
-			each.lower(cost)
-
-
 ## The one answer to a price that is too high: how much is missing, and those
 ## stocks turn red.
 func say_missing(title: String, missing: Dictionary) -> void:
