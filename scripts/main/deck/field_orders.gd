@@ -577,8 +577,11 @@ func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 	var raids: Array[Dictionary] = []
 	for hit: Dictionary in _hits:
 		raids.append(_name_place(hit["place"], false))
+	# Of a raid in view he may stand outside the picture or under a button.
+	var seen: Array[Dictionary] = _hits.filter(func(hit: Dictionary) -> bool: return _is_shown(hit["place"]))
 	for villager: UnitBase in _threatened:
-		raids.append(_name_place(villager.global_position, false))
+		if not seen.any(func(hit: Dictionary) -> bool: return tiles_between(hit["place"], villager.global_position) <= RAID_TILES):
+			raids.append(_name_place(villager.global_position, false))
 	for front: Dictionary in main._battlefield_feedback.fronts:
 		if GameManager.game_time - float(front["last_hit"]) <= RAID_SECONDS and main._battlefield_feedback._front_kind(front["target"]) == "BATTLE" \
 				and not _is_over(front, front["position"], front["last_hit"], enemies):

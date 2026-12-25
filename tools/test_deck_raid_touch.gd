@@ -157,6 +157,22 @@ func _test_late_for_the_raid() -> void:
 	_field._go_to_raid(_field._name_place(map.camera.position, false).merged({"enemies": 1, "other": elsewhere}))
 	expect(map.camera.position.distance_to(out) < 500.0, "in view already it leads to %s and not to the other place" % map.camera.position)
 	_field.set("_back", {})
+	await _quiet()
+	# A villager they threaten stands outside the picture: you look at that raid all the same.
+	var foes: Array[UnitBase] = []
+	for index: int in 2:
+		foes.append(place(T.INFANTRY, 1, town.global_position + Vector2(40 + index * 24, 90)))
+		foes[index].set_process(false)
+		foes[index].set_physics_process(false)
+	var worker: UnitBase = place(T.VILLAGER, 0, foes[0].global_position + Vector2(230, 0))
+	worker.set_process(false)
+	worker.set_physics_process(false)
+	await look_at_place(foes[0].global_position - Vector2(300, 0))
+	main.home_attacked.emit(foes[0].global_position)
+	await wait(0.6)
+	expect(worker in _field.get("_threatened") and _field._is_shown(foes[0].global_position) and not _field._is_shown(worker.global_position), "fixture: threatened %s, he at %s, they at %s" % [worker in _field.get("_threatened"), screen_of(worker.global_position), screen_of(foes[0].global_position)])
+	expect((_field.get("_raid") as Dictionary).is_empty(), "a raid in view is told for a villager beside the picture: %s" % [notices()])
+	remove(foes + ([worker] as Array[UnitBase]))
 	await look_at_place(tc.global_position)
 	await _quiet()
 	await _raid_on(town)
