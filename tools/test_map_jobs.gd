@@ -209,6 +209,20 @@ func _test_site_without_builder() -> void:
 	expect(line().ends_with("% built"), "he works on it, and it says: '%s'" % line())
 	map.selection_mgr.deselect_all()
 	site.complete_instantly()
+	# A Town Center is wide: who builds at its far corner is there.
+	var town: BuildingBase = main._spawn_building(B.TOWN_CENTER, 0, tc_tile() + Vector2i(-14, 2))
+	town.state = BuildingBase.State.CONSTRUCTING
+	town.build_progress = 0.1
+	town.hp = 60
+	builder.command_build(town)
+	map.selection_mgr.select_single(town)
+	for far: Array in [[Vector2(0, 400), true], [Vector2(0, 32), false]]:
+		builder.global_position = 2.0 * Garrison.footprint_center(town) - town.global_position + far[0]
+		main.deck_orders.refresh()
+		expect(line().ends_with("A villager is on the way.") == far[1] and "% built" in line(), "at its far corner%s: '%s'" % [", still far" if far[1] else "", line()])
+	map.selection_mgr.deselect_all()
+	town.complete_instantly()
+	town._destroy()
 	await frames(3)
 
 

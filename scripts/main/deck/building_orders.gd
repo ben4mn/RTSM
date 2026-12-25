@@ -122,7 +122,7 @@ func _is_builder_coming() -> bool:
 	var crew: Array = main._player_units[0].filter(func(unit: Variant) -> bool:
 		return is_instance_valid(unit) and unit is Villager and unit.has_active_build_order() and unit.build_target == _picked)
 	return not NetworkSession.is_client() and not crew.is_empty() \
-		and crew.all(func(worker: Villager) -> bool: return FieldOrders.tiles_between(worker.global_position, _picked.global_position) > THERE_TILES)
+		and crew.all(func(worker: Villager) -> bool: return FieldOrders.tiles_between(worker.global_position, Garrison.footprint_center(_picked)) > THERE_TILES)
 
 
 ## Upgrades by their price and what they wait for; everything else is a special order.
