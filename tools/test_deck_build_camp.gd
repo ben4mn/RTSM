@@ -200,7 +200,8 @@ func _turned_on_the_way() -> void:
 		expect(_orders._walk.is_empty() and _camps().size() == camps + 1, "the crew walks on: %s" % line())
 		expect(line() == ("Camp moves to the %s." % FreshSite.SOURCE_WORDS[source.resource_type] if at_source else "Camp moves there."), "the line says: %s" % line())
 		var camp: BuildingBase = _camps().back()
-		expect(crew.any(func(worker: Villager) -> bool: return worker.build_target == camp), "others build it: %s, %s" % [at_source, crew.map(func(worker: Villager) -> Variant: return [worker.current_state, worker.build_target, worker.gather_target])])
+		# Beside a source an idle one may build it while the crew works there.
+		expect((own_villagers() if at_source else crew).any(func(worker: Villager) -> bool: return worker.build_target == camp), "nobody builds it")
 		expect(ResourceManager.get_resource(0, "wood") == int(bank["wood"]) - int(BuildingData.get_building_cost(B.RESOURCE_CAMP, 0)["wood"]), "paid %d wood" % (int(bank["wood"]) - ResourceManager.get_resource(0, "wood")))
 		if at_source:
 			expect(crew.all(func(worker: Villager) -> bool: return worker.build_target == camp or worker.gather_target == source), "the crew does not go to the %s" % source.resource_type)
