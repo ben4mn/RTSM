@@ -192,7 +192,7 @@ static func _march(units: Array[UnitBase], place: Vector2) -> void:
 			plan["unit"].command_attack_move_path(plan["path"])
 		else:
 			plan["unit"].command_attack_move(plan["destination"])
-	MARCH.attach_group(plans)
+	MARCH.attach_group(plans, true)
 	UnitBattleSense.aim(units, map.world_to_tile(place))
 
 

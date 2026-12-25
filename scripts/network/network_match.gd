@@ -638,7 +638,7 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 					unit.command_move_path(order.path) if order.path.size() > 1 else unit.command_move(order.destination)
 					UnitBattleSense.run(unit)
 			if operation == "attack_move":
-				ATTACK_MARCH.attach_group(orders)
+				ATTACK_MARCH.attach_group(orders, true)
 				UnitBattleSense.aim(units, tile)
 		"stop":
 			affected_workers = units
