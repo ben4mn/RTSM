@@ -251,7 +251,8 @@ func _test_resting_second_tap() -> void:
 ## in the picture before: they go there. A moment later it means the new one.
 func _test_a_tap_after_a_jump() -> void:
 	var field: Vector2 = _open_field()
-	for late: bool in [false, true]:
+	for after: float in [0.1, 0.42, ArmyOrders.JUMP_MSEC / 1000.0 + 0.15]:
+		var late: bool = after * 1000.0 > ArmyOrders.JUMP_MSEC
 		await look_at_place(field)
 		var men: Array[Node2D] = _squad(T.INFANTRY, 3, field, 16.0)
 		_stop(men)
@@ -261,13 +262,13 @@ func _test_a_tap_after_a_jump() -> void:
 		var meant: Vector2 = world_of(at)
 		tap(&"army:all")
 		expect(_same(_sel.selected, men) and _stands_free(men[0].global_position), "fixture: Army did not jump to them")
-		await wait(ArmyOrders.JUMP_MSEC / 1000.0 + 0.15 if late else 0.1)
+		await wait(after)
 		if late:
 			at = open_ground()
 			meant = world_of(at)
 		tap_at(at)
 		expect(_units(men).all(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.MOVING and FieldOrders.tiles_between(man.move_target, meant) < 6.0),
-			"a tap %s after the jump sends them %.0f tiles beside the place it meant" % ["late" if late else "right", FieldOrders.tiles_between((men[0] as UnitBase).move_target, meant)])
+			"a tap %.2f s after the jump sends them %.0f tiles beside the place it meant" % [after, FieldOrders.tiles_between((men[0] as UnitBase).move_target, meant)])
 		remove(men)
 
 

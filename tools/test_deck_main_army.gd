@@ -276,7 +276,24 @@ func _guards_in_the_picture() -> void:
 					man.global_position = shrine.global_position + Vector2(guards.find(man) * 16 - 16, 0)
 				_stop(guards)
 			remove(men + [foe])
-	remove(guards)
+	# The army is elsewhere: two who fight before his eyes come along with it, two who
+	# only stand there are not meant, and the three stay in both cases.
+	var army: Array[Node2D] = _squad(T.INFANTRY, 8, _home)
+	for fights: bool in [true, false]:
+		var few: Array[Node2D] = _squad(T.INFANTRY, 2, beside)
+		var foe: UnitBase = _foe(beside + Vector2(30, 0) if fights else _far_from_both())
+		await _nobody_picked((shrine.global_position + beside) * 0.5)
+		if fights:
+			for man: UnitBase in few:
+				man.command_attack(foe)
+		await frames(2)
+		main.deck_orders.refresh()
+		expect(army.all(func(man: UnitBase) -> bool: return not _army.picker.is_on_screen(man)), "fixture: the army is in view")
+		tap(&"army:all")
+		expect(_same(_sel.selected, few + army if fights else army), "two %s, 8 are elsewhere, 3 hold the shrine: Army takes %d, '%s'" % [
+			"fight" if fights else "stand there", _sel.selected.size(), line()])
+		remove(few + [foe])
+	remove(army + guards)
 	map.camera.zoom = Vector2.ONE
 
 
@@ -297,7 +314,17 @@ func _one_is_sent_from_the_army() -> void:
 	await _nobody_picked(men[0].global_position)
 	tap(&"army:all")
 	expect(_same(_sel.selected, men), "once he is there Army takes %d of 9: '%s'" % [_sel.selected.size(), line()])
-	remove(men + [rider])
+	# Of five who are sent there three meet an enemy: the other two are no guards.
+	remove([rider])
+	var foe: UnitBase = _foe(men[0].global_position + Vector2(-26, 0))
+	for index: int in men.size():
+		if index < 5:
+			(men[index] as UnitBase).command_attack_move(shrine.global_position)
+		if index < 3:
+			men[index].attack_target = foe
+			men[index].current_state = S.ATTACKING
+	expect(_army.picker.census()["guards"].is_empty(), "five go there, three of them fight, and %d count as its guards" % _army.picker.census()["guards"].size())
+	remove(men + [foe])
 
 
 ## The one that lies farthest from every building.

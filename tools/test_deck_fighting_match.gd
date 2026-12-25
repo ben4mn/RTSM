@@ -68,6 +68,7 @@ func _test_picks() -> void:
 	# His feet are below the edge of the screen, his body is not.
 	var stood: Vector2 = here[0].global_position
 	here[0].global_position = world_of(Vector2(420, 400))
+	_sel.deselect_all()
 	tap(&"army:all")
 	expect(_same(_sel.selected, here), "a man seen from the hips up is left out")
 	here[0].global_position = stood

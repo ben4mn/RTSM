@@ -387,7 +387,9 @@ func _tapped(who: Dictionary, type: int) -> Dictionary:
 	if here.size() - alone.size() < among.size() * STAY_LEAST:
 		among = []
 	var stay: Array = alone + among
-	if here.size() - stay.size() < GROUP_LEAST:
+	# One or two others in view take them along, unless the army is elsewhere.
+	var rest: int = here.size() - stay.size()
+	if rest < GROUP_LEAST and (type != ANY_TYPE or rest == 0 or rest >= army_away.size() * MAIN_SHARE):
 		stay = []
 	elif not stay.is_empty():
 		here = _without(here, stay)

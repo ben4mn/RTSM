@@ -27,6 +27,7 @@ func run_cases() -> void:
 	await _soldiers_hunt()
 	await _soldiers_in_hand()
 	await _over_a_save()
+	await _she_digs_before_it()
 	await _by_the_server()
 
 
@@ -209,6 +210,36 @@ func _soldiers_in_hand() -> void:
 	await frames(2)
 	expect(line() == "3 Warriors hunt the boar." and _wild.hunt.after(boar, 0) == 3, "with soldiers in hand: %s" % line())
 	expect(map.selection_mgr.selected.is_empty(), "they stay in the hand")
+
+
+## Gold with a villager before it is a job, whoever is picked: she is not meant.
+func _she_digs_before_it() -> void:
+	var gold: ResourceNode = map.get_nearest_resource_node("gold", tc.global_position, 0, own_villagers()[0])
+	var digger: Villager = own_villagers()[0]
+	digger.command_gather(gold)
+	await step_until(func() -> bool: return digger._presentation_working, 30.0)
+	digger.process_mode = Node.PROCESS_MODE_DISABLED
+	await _look(gold.global_position)
+	var others: Array[Node2D] = [spawn(T.INFANTRY, 0, Vector2i(-6, 4)), spawn(T.INFANTRY, 0, Vector2i(-6, 4), 1)]
+	map.selection_mgr.select_many(others)
+	await frames(2)
+	var on_her: Vector2 = Vector2.INF
+	for step: int in 20 * 20:
+		var at: Vector2 = screen_of(digger.get_visual_position()) + Vector2(step % 20 * 2 - 20, step / 20 * 2 - 36)
+		if map.selection_mgr._is_touch_on_unit_body(digger, world_of(at)) and _jobs()._source_at(world_of(at), map.selection_mgr) == gold:
+			on_her = at
+	expect(on_her.is_finite(), "fixture: she does not stand before the gold")
+	var before: int = own_villagers().filter(func(worker: Villager) -> bool: return worker.get_economy_task() == "gold").size()
+	tap_at(on_her)
+	await frames(2)
+	expect(own_villagers().filter(func(worker: Villager) -> bool: return worker.get_economy_task() == "gold").size() > before and map.selection_mgr.selected.size() == 2,
+		"a tap on her with soldiers in the hand: %s, '%s'" % [map.selection_mgr.selected, line()])
+	digger.process_mode = Node.PROCESS_MODE_INHERIT
+	remove(others)
+
+
+func _jobs() -> MapJobs:
+	return main.deck_orders.handlers[&"jobs"]
 
 
 ## They are on their way, the match is saved, and they go on.
