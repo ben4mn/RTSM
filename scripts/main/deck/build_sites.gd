@@ -409,9 +409,7 @@ func camp_plan(lacking: Array[String] = []) -> Dictionary:
 		if not there.is_empty():
 			return there
 	if wish != "":
-		var asked: Dictionary = _plan_move(_crew_of(wish, crews), true)
-		if asked.is_empty():
-			asked = _plan_move(_crew_of(wish, crews), true, INF, true)
+		var asked: Dictionary = _plan_asked(wish, crews)
 		if not asked.is_empty():
 			return asked
 		if _finder().known(0, wish).any(func(place: Dictionary) -> bool: return place["what"] == "plant" and place["haul"] >= NEW_CAMP_WALK):
@@ -505,9 +503,20 @@ func _plan_new(kind: String) -> Dictionary:
 		var spot := Vector2i(tile)
 		var old: float = _walk_to_depot(spot, kind)
 		var plan: Dictionary = _plan_beside({"crew": [], "resource": kind}, spot, old) if old >= CAMP_MIN_WALK and is_finite(old) else {}
-		if not plan.is_empty() and old - plan["new"] >= NEW_SAVES and not _is_risky(plan["tile"]):
+		if not plan.is_empty() and old - plan["new"] >= NEW_SAVES and not _is_risky(plan["tile"]) and not is_contested(Rect2i(plan["tile"], footprint_of(B.RESOURCE_CAMP))):
 			return plan.merged({"kind": "move", "trees": _map.tile_to_world(spot), "source": place["node"], "glows": false}, true)
 	return {}
+
+
+## A Camp at the next source of the kind the player was told to build one for.
+func _plan_asked(kind: String, crews: Array[Dictionary]) -> Dictionary:
+	var plan: Dictionary = _plan_move(_crew_of(kind, crews), true)
+	return _plan_move(_crew_of(kind, crews), true, INF, true) if plan.is_empty() else plan
+
+
+## Whether the card would be a Camp for this kind if the line asked for one.
+func has_camp_for(kind: String) -> bool:
+	return not _plan_asked(kind, crews_at_work()).is_empty()
 
 
 func _in_sight_near_town(kind: String) -> Array:
@@ -606,6 +615,21 @@ func is_threatened(tile: Vector2i) -> bool:
 	return threats.any(func(spot: Vector2) -> bool: return spot.distance_to(tile) <= SAFE_TILES)
 
 
+## A fight is likely there: near the Sacred Site, but for his own, or where armed
+## enemies were seen a moment ago.
+func is_contested(place: Rect2i) -> bool:
+	var middle: Vector2 = Vector2(place.position) + Vector2(place.size - Vector2i.ONE) * 0.5
+	var site: Node2D = _map.sacred_site
+	if is_instance_valid(site) and site.get_player_id() != 0 and Vector2(_map.world_to_tile(site.global_position)).distance_to(middle) < SAFE_TILES:
+		return true
+	return _enemies_at.keys().any(func(square: Vector2i) -> bool:
+		return GameManager.game_time - _enemies_at[square] <= RISK_SECONDS and _middle_of(square).distance_to(middle) < SAFE_TILES)
+
+
+static func _middle_of(square: Vector2i) -> Vector2:
+	return (Vector2(square) + Vector2.ONE * 0.5) * RISK_GRID
+
+
 ## The straight way between these tiles leads through them.
 func is_way_threatened(from: Vector2i, to: Vector2i) -> bool:
 	return threats.any(func(spot: Vector2) -> bool: return spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, from, to)) <= WorkFinder.ROUTE_TILES)
@@ -620,7 +644,7 @@ func _is_risky(tile: Vector2i, from: Vector2i = NONE) -> bool:
 		if GameManager.game_time - _enemies_at[square] > RISK_SECONDS:
 			_enemies_at.erase(square)
 			continue
-		var spot: Vector2 = (Vector2(square) + Vector2.ONE * 0.5) * RISK_GRID
+		var spot: Vector2 = _middle_of(square)
 		if spot.distance_to(tile) <= WorkFinder.ENEMY_TILES \
 				or from != NONE and spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, from, tile)) <= WorkFinder.ROUTE_TILES:
 			return true
@@ -799,7 +823,7 @@ func _plan_move(crew: Dictionary, walks: bool = false, reach: float = INF, crumb
 	for place: Dictionary in _finder().places(0, kind):
 		var tile := Vector2i(place["tile"])
 		if place["what"] != "plant" or not place["own"] or place["haul"] > reach \
-				or nobody and (place["haul"] < NEW_CAMP_WALK or _is_served(tile, served, int(CAMP_MIN_WALK) - 1)) or _is_risky(tile, here):
+				or nobody and (place["haul"] < NEW_CAMP_WALK or _is_served(tile, served, int(CAMP_MIN_WALK) - 1) or is_contested(Rect2i(tile, Vector2i.ONE))) or _is_risky(tile, here):
 			continue
 		if is_instance_valid(place["node"]):
 			seen[tile] = place["left"]

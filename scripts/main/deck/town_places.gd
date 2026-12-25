@@ -2,7 +2,7 @@ class_name TownPlaces
 extends RefCounted
 ## Where one more Town Center is worth its price: beside gold nobody has a
 ## drop-off for, with wood or food around it, on the own side of the map and
-## away from the other towns and from enemies.
+## away from the other towns, from enemies and from the fight for the Sacred Site.
 
 const TC := BuildingData.BuildingType.TOWN_CENTER
 ## Free tiles to the nearest other town, least and most.
@@ -56,7 +56,7 @@ static func _rank(sites: BuildSites) -> Array[Array]:
 				continue
 			seen[tile] = true
 			var nearest: int = towns.reduce(func(least: int, town: Rect2i) -> int: return mini(least, BuildSites._gap(town, Rect2i(tile, size))), 1 << 20)
-			if nearest < APART or not towns.is_empty() and nearest > FARTHEST or sites._is_risky(tile):
+			if nearest < APART or not towns.is_empty() and nearest > FARTHEST or sites._is_risky(tile) or sites.is_contested(Rect2i(tile, size)):
 				continue
 			var middle: Vector2 = Vector2(tile) + Vector2(size) * 0.5
 			var gold_there: int = _sum(free["gold"], middle)

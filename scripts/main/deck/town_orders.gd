@@ -8,10 +8,13 @@ const FEW_PLACES := 3
 const SHORT_MSEC := 1000
 const WARN_AGAIN_MSEC := 90000
 const WARN_SECONDS := 6.0
+## So long after "Tap again for a Farm." the next tap on Food builds it.
+const FARM_MSEC := 5000
 ## With this much in store it is no news that a source runs out.
 const LOW_STOCK := 200
 const LAST_SECONDS := 60.0
-## So long after "Tap Build, then Camp." the Camp is for what was missing.
+## After "Tap Build, then Camp." the Camp is for what was missing as long as that is
+## so, and this much longer: the line may come and go.
 const CAMP_ASKED_MSEC := 30000
 ## The hint about idle villagers stops after so many moves.
 const HINT_MOVES := 3
@@ -25,9 +28,10 @@ var _sent: int = 0
 ## Resource -> when its number stops being red.
 var _short_until: Dictionary[String, int] = {}
 var _warned_at: Dictionary[String, int] = {}
-## The stock for which the line last asked for a Camp, and when.
+## The stock for which the line last asked for a Camp, and when that was last true.
 var _camp_for: String = ""
 var _camp_asked_at: int = 0
+var _farm_until: int = 0
 var _dry: Dictionary = {}
 ## What nobody can be sent to because it runs out, with what to do about it. Told
 ## by itself only when it is in `_dry` too.
@@ -110,7 +114,10 @@ func _scarcest() -> String:
 func _handle_stock(kind: String, args: Dictionary) -> void:
 	match args["kind"]:
 		&"tap":
-			if _ending.has(kind):
+			if kind == "food" and Time.get_ticks_msec() < _farm_until:
+				_farm_until = 0
+				(orders.handlers[&"build"] as BuildOrders).build_near_home(BuildingData.BuildingType.FARM, true)
+			elif _ending.has(kind) and kind != "food":
 				_warn(kind, _ending[kind])
 			else:
 				_send_waiting(kind)
@@ -144,7 +151,9 @@ func _send(job: String, quiet: bool = false, only_idle: bool = false) -> void:
 	if quiet:
 		return
 	if result["why"] == "nothing" and job == "food":
-		deck.say("No food left nearby. Tap Build, then Farm.", WARN_SECONDS)
+		if not (orders.handlers[&"jobs"] as MapJobs).fetch_sheep():
+			_farm_until = Time.get_ticks_msec() + FARM_MSEC
+			deck.say("No food left nearby. Tap again for a Farm.", WARN_SECONDS)
 	else:
 		deck.say(_why_not(result["why"], job))
 
@@ -215,6 +224,8 @@ func _find_dry() -> void:
 			_ending[kind] = hints.lines[kind]
 			if int(deck.snapshot["resources"][kind]) < LOW_STOCK and (_dry.has(kind) or not _is_decisive()):
 				dry[kind] = hints.lines[kind]
+	if _ending.has(_camp_for):
+		_camp_asked_at = Time.get_ticks_msec()
 	for kind: String in dry:
 		if not _dry.has(kind) and Time.get_ticks_msec() - _warned_at.get(kind, -WARN_AGAIN_MSEC) >= WARN_AGAIN_MSEC:
 			_warned_at[kind] = Time.get_ticks_msec()
@@ -238,9 +249,10 @@ func _warn(kind: String, text: String) -> void:
 		_camp_asked_at = Time.get_ticks_msec()
 
 
-## The kind of Camp the line has just asked for, as long as it is missing, or "".
+## The kind of Camp the line has asked for, until one is built or it is no longer
+## missing, or "".
 func camp_asked_for() -> String:
-	return _camp_for if _ending.has(_camp_for) and Time.get_ticks_msec() - _camp_asked_at < CAMP_ASKED_MSEC else ""
+	return _camp_for if Time.get_ticks_msec() - _camp_asked_at < CAMP_ASKED_MSEC else ""
 
 
 func forget_camp() -> void:

@@ -21,6 +21,10 @@ func _ready() -> void:
 	for index: int in 5:
 		crowd.append(_one("food", true, 50.0))
 	_expect(crowd[WorkerMoves.donor(crowd, "wood")]["job"] == "food", "gold has the fewest and gives one up")
+	_expect(crowd[WorkerMoves.donor(crowd, "wood", {"food": 40, "gold": 700})]["job"] == "gold", "food is short and gives one up")
+	_expect(crowd[WorkerMoves.donor(crowd, "wood", {"food": 400, "gold": 100})]["job"] == "food", "gold is short and gives one up")
+	var last: Array[Dictionary] = [_one("gold", false, 5.0), _one("food", true, 6.0), _one("food", true, 7.0)]
+	_expect(last[WorkerMoves.donor(last, "wood", {"food": 40, "gold": 700})]["job"] == "food", "the last one on gold leaves it")
 	var near: Array[Dictionary] = [_one("idle", false, 90.0), _one("idle", true, 5.0), _one("idle", false, 40.0)]
 	_expect(WorkerMoves.donor(near, "wood") == 2, "the nearest idle one without a load goes")
 	if _failures.is_empty():

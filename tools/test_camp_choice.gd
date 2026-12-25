@@ -215,7 +215,7 @@ func _a_crumb() -> void:
 	_stop_all()
 
 
-## For 6 s whoever stands under the finger is no reason to pick him.
+## While the row is open, for 6 s, whoever stands under the finger is no reason to pick him.
 func _the_next_tap_moves_it() -> void:
 	_see_all()
 	give(5000)
@@ -235,7 +235,14 @@ func _the_next_tap_moves_it() -> void:
 		tap_at(spot)
 		await frames(2)
 		var now: BuildingBase = main._player_buildings[0].back()
-		expect(_selection.selected.is_empty() and now != site and line() == "Barracks moves there.", "a villager under the finger: '%s', %s picked" % [line(), _selection.selected])
+		if row_open:
+			expect(_selection.selected.is_empty() and now != site and line() == "Barracks moves there.", "a villager under the finger: '%s', %s picked" % [line(), _selection.selected])
+		else:
+			expect(_selection.selected == [man] and now == site, "with the row closed: '%s', %s picked" % [line(), _selection.selected])
+			_selection.deselect_all()
+			remove([man])
+			await _clear()
+			continue
 		# On the site itself the finger means nothing, also when somebody builds there.
 		man.global_position = _orders.sites.center_of(B.BARRACKS, map.world_to_tile(now.global_position))
 		await look_at_place(man.global_position)

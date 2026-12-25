@@ -233,7 +233,7 @@ func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool
 		return _take_site(main.game_map.sacred_site)
 	if under == TapRules.Under.ENEMY:
 		return _tell_enemy(node)
-	if guest and _build().fresh.is_open() and (node is Villager or _walks_past(node, selection)):
+	if guest and _build().fresh.is_just_placed() and (node is Villager or _walks_past(node, selection)):
 		return _move_fresh(world, selection)
 	if guest:
 		var source: ResourceNode = _source_behind(node, world, selection)
@@ -586,6 +586,15 @@ func _fetch(sheep: WildlifeNode) -> bool:
 	elif _march(idle, tile, false, "1 to sheep", &"", "sheep"):
 		deck.say("1 idle villager fetches the sheep.")
 	return true
+
+
+## For Food when nothing else is left: a stray sheep in sight near home, if somebody
+## is free to fetch it.
+func fetch_sheep() -> bool:
+	for sheep: Node2D in WildlifeDirector.of(main.game_map).nodes.filter(_is_stray):
+		if is_near_home(sheep.global_position) and (_nearest_scout(sheep.global_position) != null or not _idle_near(sheep.global_position).is_empty()):
+			return _fetch(sheep)
+	return false
 
 
 func _idle_near(place: Vector2) -> Array[Villager]:

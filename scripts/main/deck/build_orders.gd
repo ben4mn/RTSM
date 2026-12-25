@@ -164,7 +164,8 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	if deck.bar_name != &"build":
 		return
 	var now: int = Time.get_ticks_msec()
-	if _plan_until == 0 and sites.wish == "":
+	if sites.wish == "" and (_plan_until == 0 or _town().camp_asked_for() != "" and _asked_source() == null):
+		_plan_until = 0
 		var asked: ResourceNode = _asked_source()
 		sites.wish_source = weakref(asked) if asked != null else null
 		sites.wish = asked.resource_type if asked != null else _town().camp_asked_for()
@@ -628,6 +629,7 @@ func _on_bar_changed(bar: StringName) -> void:
 	_held = {}
 	_picked_first.clear()
 	if bar != &"build":
+		fresh.forget()
 		sites.wish = ""
 		sites.wish_source = null
 	else:

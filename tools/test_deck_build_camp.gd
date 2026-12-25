@@ -313,6 +313,24 @@ func _keeps_its_word() -> void:
 	main.deck_orders.refresh()
 	var gold: Dictionary = _orders._plan.duplicate()
 	expect(gold.get("resource") == "gold" and gold["kind"] != "drag", "asked for gold it offers %s" % gold)
+	# As long as it is missing, also a minute later, and at once in a row that is open.
+	deck.close_bar()
+	town._camp_asked_at -= TownOrders.CAMP_ASKED_MSEC * 2
+	var hints: EconomyHints = EconomyHints.of(main)
+	hints.set_process(false)
+	hints.lines["gold"] = "Gold is nearly gone. Tap Build, then Camp."
+	town.tick()
+	deck.open_bar(&"build")
+	main.deck_orders.refresh()
+	expect(card(&"build:camp").caption == "Gold camp", "a minute after the line asked for gold the card says %s" % card(&"build:camp").caption)
+	town.forget_camp()
+	_orders.sites.wish = ""
+	_orders._plan = {"kind": "drag"}
+	_orders._plan_until = Time.get_ticks_msec() + 60000
+	town._warn("gold", "Gold is gone. Tap Build, then Camp.")
+	main.deck_orders.refresh()
+	expect(card(&"build:camp").caption == "Gold camp", "asked while the row is open the card says %s" % card(&"build:camp").caption)
+	expect(_orders.sites.has_camp_for("gold") and hints._remedy("gold", _orders.sites._finder(), []) == "Tap Build, then Camp.", "with safe gold the line says %s" % hints._remedy("gold", _orders.sites._finder(), []))
 	if gold.get("kind") != "move":
 		expect(false, "no gold in sight: %s" % gold.get("kind"))
 		return
@@ -330,6 +348,9 @@ func _keeps_its_word() -> void:
 	await wait(1.2)
 	main.deck_orders.refresh()
 	expect(_orders._plan.get("kind") == "drag" and deck.line_shown() == "No safe gold near. Place the Camp yourself.", "without safe gold: %s, %s" % [_orders._plan, deck.line_shown()])
+	expect(hints._remedy("gold", _orders.sites._finder(), []) == "The next gold is not safe.", "without safe gold the line asks for a Camp: %s" % hints._remedy("gold", _orders.sites._finder(), []))
+	hints.lines["gold"] = ""
+	hints.set_process(true)
 	deck.close_bar()
 
 

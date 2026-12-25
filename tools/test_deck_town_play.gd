@@ -36,6 +36,7 @@ func run_cases() -> void:
 	await _test_waiting()
 	_test_dry()
 	_test_offline()
+	await _test_all_food()
 
 
 func _test_stocks() -> void:
@@ -357,6 +358,82 @@ func _test_waiting() -> void:
 	deck.undo.clear()
 
 
+## The number sends to whatever a tap on the source itself would: a deer farther
+## than usual, a stray sheep. With nothing left a second tap puts up a Farm.
+func _test_all_food() -> void:
+	const B := BuildingData.BuildingType
+	deck.close_bar()
+	deck.undo.clear()
+	give(1000)
+	var stock: Dictionary = {}
+	for node: Node2D in map.resource_nodes.values().filter(func(one: Variant) -> bool: return is_instance_valid(one)) + map.get_wildlife_nodes():
+		if node.resource_type == "food":
+			stock[node] = node.remaining
+			node.remaining = 0
+	for farm: BuildingBase in main._player_buildings[0].filter(func(one: BuildingBase) -> bool: return one.building_type == B.FARM):
+		main._player_buildings[0].erase(farm)
+		farm.free()
+	for worker: Villager in _workers():
+		worker.command_gather(map.get_nearest_reachable_resource_node("wood", worker.global_position, 0, {}, worker))
+	var director: WildlifeDirector = WildlifeDirector.of(map)
+	var far := Vector2i.ZERO
+	for step_to: Vector2i in BuildSites.rings(14):
+		var tile: Vector2i = tc_tile() + step_to
+		var away: float = FieldOrders.tiles_between(map.tile_to_world(tile), tc.global_position)
+		if away > 12.0 and away < 13.5 and map.is_tile_walkable(tile) and map.is_tile_visible_to_player(tile) and map.pathfinding.get_tile_path(map.world_to_tile(_workers()[0].global_position), tile).size() > 1 \
+				and main._player_buildings[0].all(func(one: BuildingBase) -> bool: return FieldOrders.tiles_between(one.global_position, map.tile_to_world(tile)) > WorkerMoves.ANIMAL_TILES):
+			far = tile
+			break
+	expect(far != Vector2i.ZERO, "no ground for a far deer")
+	var deer: WildlifeNode = director.spawn(9001, WildlifeData.DEER, map.tile_to_world(far))
+	await frames(2)
+	main.deck_orders.refresh()
+	tap(&"town:food")
+	expect(_workers().any(func(worker: Villager) -> bool: return worker.gather_target == deer), "a deer near home is no food for the number: %s" % line())
+	deer.remaining = 0
+	for worker: Villager in _workers():
+		worker.command_gather(map.get_nearest_reachable_resource_node("wood", worker.global_position, 0, {}, worker))
+	await wait(0.6)
+	var farms: Callable = func() -> int: return main._player_buildings[0].filter(func(one: BuildingBase) -> bool: return one.building_type == B.FARM).size()
+	main.deck_orders.refresh()
+	tap(&"town:food")
+	expect(line() == "No food left nearby. Tap again for a Farm." and farms.call() == 0, "without food the line says: %s" % line())
+	await wait(0.6)
+	tap(&"town:food")
+	await frames(2)
+	expect(farms.call() == 1, "the second tap builds %d Farms: %s" % [farms.call(), line()])
+	await wait(0.6)
+	tap(&"undo:last")
+	await frames(2)
+	expect(farms.call() == 0, "Undo leaves the Farm")
+	await wait(0.6)
+	# Without the wood it waits for it, as its card does.
+	ResourceManager._player_resources[0]["wood"] = 0
+	tap(&"town:food")
+	await wait(0.6)
+	tap(&"town:food")
+	await frames(2)
+	expect(main.deck_orders.is_kept(&"build:farm"), "without wood the Farm does not wait: %s" % line())
+	deck.undo.clear()
+	main.deck_orders._forget(&"build:farm")
+	# Too late it is a tap like the first.
+	await wait(0.6)
+	tap(&"town:food")
+	_town._farm_until = 0
+	await wait(0.6)
+	give(1000)
+	tap(&"town:food")
+	await frames(2)
+	expect(farms.call() == 0, "a late tap builds a Farm")
+	_town._farm_until = 0
+	for node: Node in stock:
+		if is_instance_valid(node):
+			node.remaining = stock[node]
+	director.nodes.erase(deer)
+	deer.queue_free()
+	await wait(0.6)
+
+
 func _test_dry() -> void:
 	var strategy: Node = main.get_node("StrategyController")
 	strategy.set_process(false)
@@ -370,10 +447,16 @@ func _test_dry() -> void:
 	deck.say("")
 	_town.tick()
 	expect(deck.line_shown() == "", "it says so once: %s" % deck.line_shown())
-	# A tap on the marked stock says it again and moves nobody.
+	# A tap on a marked stock says it again and moves nobody, but for food there is always something to do.
+	hints.lines["gold"] = "Gold is nearly gone. Tap Build, then Camp."
+	_town.tick()
+	deck.say("")
 	var before: Dictionary = _jobs()
+	tap(&"town:gold")
+	expect(deck.line_shown() == hints.lines["gold"] and deck.bar_name == &"" and _jobs() == before, "a tap on it says: %s" % deck.line_shown())
 	tap(&"town:food")
-	expect(deck.line_shown() == hints.lines["food"] and deck.bar_name == &"" and _jobs() == before, "a tap on it says: %s" % deck.line_shown())
+	expect(_jobs()["food"] == before["food"] + 1, "some food is left and nobody goes: %s" % deck.line_shown())
+	hints.lines["gold"] = ""
 	deck.close_bar()
 	deck.say("")
 	hints.lines["food"] = ""

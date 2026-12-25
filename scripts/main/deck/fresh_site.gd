@@ -1,15 +1,16 @@
 class_name FreshSite
 extends RefCounted
-## The building a tap on the row has just placed by itself. For a few seconds the
-## next tap on the map means "there instead": the site goes with its full price
+## The building a tap on the row has just placed by itself. While the row is open
+## the next tap on the map means "there instead": the site goes with its full price
 ## back, and the same villagers build it where the finger is.
 
 const B := BuildingData.BuildingType
+## So long a tap on a man of yours means the place where he stands.
 const SECONDS := 6.0
-## The free place may be this many tiles beside the finger.
-const REACH := 6
 ## A source with a drop-off this near is a job, not a place for the Camp.
 const SERVED_TILES := 6
+## The free place may be this many tiles beside the finger.
+const REACH := 6
 const SOURCE_WORDS: Dictionary[String, String] = {"wood": "trees", "gold": "gold", "food": "berries",
 	WildlifeData.DEER: "deer", WildlifeData.SHEEP: "sheep", WildlifeData.BOAR: "boar"}
 
@@ -23,7 +24,7 @@ var _tile: Vector2i
 ## Null online, until the map shows it.
 var _site: WeakRef
 var _builders: Array = []
-var _until: int = 0
+var _placed: int = 0
 
 
 func _init(orders: BuildOrders) -> void:
@@ -41,10 +42,10 @@ func begin(type: int, tile: Vector2i, site: BuildingBase, builders: Array, title
 	_tile = tile
 	_site = weakref(site) if site != null else null
 	_builders = builders
-	_until = Time.get_ticks_msec() + int(SECONDS * 1000.0)
+	_placed = Time.get_ticks_msec()
 	_main.game_map.add_child(SiteMark.new(_orders.sites.center_of(type, tile)))
-	# With somebody in the hand the next tap is his order.
-	if not _main.game_map.selection_mgr.selected.is_empty():
+	# With somebody in the hand the next tap is his order, without the row a job.
+	if _orders.deck.bar_name != &"build" or not _main.game_map.selection_mgr.selected.is_empty():
 		forget()
 	elif GameManager.move_hints_left > 0 and not _waits() and (_orders.is_in_sight(_orders.sites.center_of(type, tile)) if type == B.RESOURCE_CAMP else _orders.orders.is_in_view(_orders.sites.center_of(type, tile))):
 		GameManager.move_hints_left -= 1
@@ -57,7 +58,11 @@ func forget() -> void:
 
 
 func is_open() -> bool:
-	return _type >= 0 and Time.get_ticks_msec() < _until and (building() != null or _site == null and (_orders.is_asked_at(_tile) or _waits()))
+	return _type >= 0 and (building() != null or _site == null and (_orders.is_asked_at(_tile) or _waits()))
+
+
+func is_just_placed() -> bool:
+	return is_open() and Time.get_ticks_msec() - _placed < int(SECONDS * 1000.0)
 
 
 ## A Town Center has its place, and its price or a look at the ground is missing.
@@ -73,7 +78,7 @@ func building() -> BuildingBase:
 			if is_instance_valid(entry) and entry.building_type == _type and _main.game_map.world_to_tile(entry.global_position) == _tile:
 				_site = weakref(entry)
 	var site := _site.get_ref() as BuildingBase if _site != null else null
-	return site if site != null and not site.is_queued_for_deletion() and site.state == BuildingBase.State.CONSTRUCTING else null
+	return site if site != null and not site.is_queued_for_deletion() and site.state == BuildingBase.State.CONSTRUCTING and site.build_progress < TouchEconomy.MOVES_UNTIL else null
 
 
 func is_it(node: Node2D) -> bool:
@@ -104,17 +109,12 @@ func move_to(world: Vector2) -> bool:
 	return true
 
 
-## A tap on trees, gold, berries or an animal. While the row is open the Camp goes
-## beside them, unless a drop-off is as near. With the row closed that is a job,
-## but for a place too far from home, where nobody would go without the Camp.
+## A tap on trees, gold, berries or an animal: the Camp goes beside them, unless a
+## drop-off is as near.
 func move_beside(source: ResourceNode) -> bool:
 	if not is_open() or _type != B.RESOURCE_CAMP or not _main.game_map.is_resource_target_visible_to_player(source, 0):
 		return false
 	var spot: Vector2i = _main.game_map.world_to_tile(source.global_position)
-	var is_row_open: bool = _orders.deck.bar_name == &"build"
-	if not is_row_open and ((_orders.orders.handlers[&"jobs"] as MapJobs).is_near_home(source.global_position) \
-			or _orders.sites.has_drop_off(spot, source.resource_type, SERVED_TILES) or not _waits() and _gap_to(spot) <= SERVED_TILES):
-		return false
 	var tile: Vector2i = _without_it(func() -> Vector2i: return _orders.sites.camp_place(spot))
 	if tile == BuildSites.NONE:
 		_orders.deck.say("No room for a Camp there.")
