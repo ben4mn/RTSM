@@ -26,6 +26,7 @@ func run_cases() -> void:
 				GameManager.players[0]["age"] = age
 				for waits: bool in [false, true]:
 					await _rows("%s, kingdom %d, Age %d%s" % [phone[0], civ, age, ", waiting" if waits else ""], waits)
+		await _camp_names(phone[0])
 		await _undo(phone[0])
 		await _notices(phone[0])
 
@@ -55,6 +56,22 @@ func _rows(what: String, waits: bool) -> void:
 		for one: DeckCard in deck.panel(bar).cards.values():
 			expect(one.cut.is_empty(), "%s: %s cuts %s" % [what, one.id, one.cut])
 		expect(row.size() <= 1, "%s: %s has %d rows" % [what, bar, row.size()])
+
+
+## Whatever the Camp is for, also with one on its way in the corner.
+func _camp_names(phone: String) -> void:
+	deck.close_bar()
+	deck.open_by_button(&"build", true)
+	main.deck_orders.set_process(false)
+	var camp: DeckCard = card(&"build:camp")
+	for kind: String in ["wood", "gold", "food", ""]:
+		for coming: int in [0, 2]:
+			(deck.panel(&"build") as BuildBar).camps_coming = coming
+			camp.apply({"caption": BuildBar.camp_name(kind), "note": "", "look": DeckCard.Look.NORMAL})
+			camp.queue_redraw()
+			await frames(2)
+			expect(camp.cut.is_empty(), "%s: the Camp cuts %s with %d on their way" % [phone, camp.cut, coming])
+	main.deck_orders.set_process(true)
 
 
 func _undo(phone: String) -> void:

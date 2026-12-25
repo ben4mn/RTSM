@@ -39,8 +39,6 @@ const HALF_AS_MUCH := 100.0
 const NEW_CAMP_WALK := 8.0
 ## Shorter walks than this many tiles need no Camp.
 const CAMP_MIN_WALK := 5.0
-## From here on one may stand beside the crew whose stock is the lowest.
-const CAMP_SHORT_WALK := 3.0
 ## Trees with less than this for each cutter are nearly gone.
 const WOOD_LOW := 30
 const GROVE_TILES := 5.0
@@ -366,6 +364,8 @@ static func _around(place: Rect2i) -> Array[Vector2i]:
 ##   crew works next    source: that source or its id    old, new: tiles to walk
 ##   glows: it saves a third of the walk or more
 ## `lacking`: what orders that wait for their price still need.
+## Out of sight it sends a crew only to what the player asked for, or when the wood
+## runs out and no trees are left in sight.
 func camp_plan(lacking: Array[String] = []) -> Dictionary:
 	var crews: Array[Dictionary] = crews_at_work()
 	crews.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["crew"] as Array).size() > (b["crew"] as Array).size())
@@ -381,7 +381,7 @@ func camp_plan(lacking: Array[String] = []) -> Dictionary:
 		if not there.is_empty():
 			return there
 	if wish != "":
-		var asked: Dictionary = _plan_move(_crew_of(wish, crews))
+		var asked: Dictionary = _plan_move(_crew_of(wish, crews), true)
 		if not asked.is_empty():
 			return asked
 		if _finder().known(0, wish).any(func(place: Dictionary) -> bool: return place["what"] == "plant" and place["haul"] >= NEW_CAMP_WALK):
@@ -391,12 +391,12 @@ func camp_plan(lacking: Array[String] = []) -> Dictionary:
 		if not wanted.is_empty():
 			return wanted
 	for kind: String in ending:
-		var next: Dictionary = _plan_move(_crew_of(kind, crews))
+		var next: Dictionary = _plan_move(_crew_of(kind, crews), kind == "wood")
 		if not next.is_empty():
 			return next
 	for crew: Dictionary in crews:
 		if crew["resource"] == "wood" and _wood_near(crew["spot"], CREW_TILES) < WOOD_LOW * (crew["crew"] as Array).size():
-			var move: Dictionary = _plan_move(crew)
+			var move: Dictionary = _plan_move(crew, true)
 			if not move.is_empty():
 				return move
 	# Then a crew with a long walk, where it saves all of them together the most.
@@ -419,19 +419,19 @@ func camp_plan(lacking: Array[String] = []) -> Dictionary:
 			best = plan
 	if best.get("glows", false) and (best["crew"] as Array).size() > 1:
 		return best
-	# Else for what will be short, beside its crew or something new.
+	# Else for what will be short, beside its crew or something new near home.
 	for kind: String in _by_stock():
 		for crew: Dictionary in crews:
-			if crew["resource"] == kind and crew["old"] >= CAMP_SHORT_WALK and not _is_risky(crew["spot"]):
+			if crew["resource"] == kind and crew["old"] >= CAMP_MIN_WALK and not _is_risky(crew["spot"]):
 				var plan: Dictionary = _plan_beside(crew, crew["spot"], crew["old"])
 				if not plan.is_empty():
 					plan["kind"] = "beside"
 					return plan
-		var new_one: Dictionary = _plan_move({"crew": [], "resource": kind, "spot": _home_tile()})
+		var new_one: Dictionary = _plan_move({"crew": [], "resource": kind, "spot": _home_tile()}, false, WorkFinder.HAUL_TILES)
 		if not new_one.is_empty():
 			new_one["glows"] = false
 			return new_one
-	return best
+	return {}
 
 
 ## A Camp beside this source, wherever it is: one villager builds it and stays.
@@ -459,7 +459,7 @@ func _plan_for(kind: String, crews: Array[Dictionary]) -> Dictionary:
 			if not plan.is_empty():
 				plan["kind"] = "beside"
 				return plan
-	return _plan_move({"crew": [], "resource": kind, "spot": _home_tile()}) if of_kind.is_empty() else {}
+	return _plan_move({"crew": [], "resource": kind, "spot": _home_tile()}, false, WorkFinder.LONG_HAUL_TILES) if of_kind.is_empty() else {}
 
 
 ## True while this plan can still be carried out as it was shown.
@@ -649,8 +649,9 @@ static func next_line(plan: Dictionary) -> String:
 	return plan.get("line", "Camp at the next %s" % next_name(plan))
 
 
-## A Camp at the next trees, gold or berries. `crew` may be empty.
-func _plan_move(crew: Dictionary) -> Dictionary:
+## A Camp at the next trees, gold or berries. `crew` may be empty. With `walks`
+## also where one has only seen them before. `reach`: tiles from a drop-off.
+func _plan_move(crew: Dictionary, walks: bool = false, reach: float = INF) -> Dictionary:
 	var here: Vector2i = crew["spot"]
 	if here == NONE:
 		return {}
@@ -659,9 +660,11 @@ func _plan_move(crew: Dictionary) -> Dictionary:
 	var seen: Dictionary = {}
 	var remembered: Dictionary = {}
 	var nobody: bool = (crew["crew"] as Array).is_empty()
+	var served: Array[Rect2i] = _drop_offs(kind)
 	for place: Dictionary in _finder().places(0, kind):
 		var tile := Vector2i(place["tile"])
-		if place["what"] != "plant" or not place["own"] or nobody and place["haul"] < NEW_CAMP_WALK or _is_risky(tile, here):
+		if place["what"] != "plant" or not place["own"] or place["haul"] > reach \
+				or nobody and (place["haul"] < NEW_CAMP_WALK or _is_served(tile, served, int(CAMP_MIN_WALK) - 1)) or _is_risky(tile, here):
 			continue
 		if is_instance_valid(place["node"]):
 			seen[tile] = place["left"]
@@ -677,6 +680,8 @@ func _plan_move(crew: Dictionary) -> Dictionary:
 		if not nobody:
 			# A drop-off stands beside it already.
 			return {}
+	if not walks:
+		return {}
 	var stock: Dictionary = {}
 	for tile: Vector2i in remembered:
 		if remembered[tile]["haul"] >= NEW_CAMP_WALK:
@@ -810,8 +815,24 @@ func _what_blocks(place: Rect2i) -> String:
 
 ## A drop-off of this kind stands within so many tiles, or is being built there.
 func has_drop_off(spot: Vector2i, kind: String, tiles: int) -> bool:
-	return _own_buildings([B.TOWN_CENTER, B.RESOURCE_CAMP]).any(func(one: BuildingBase) -> bool:
-		return BuildingData.is_drop_off_for(one.building_type, kind) and _gap(Rect2i(_map.world_to_tile(one.global_position), one.footprint), Rect2i(spot, Vector2i.ONE)) <= tiles)
+	return _is_served(spot, _drop_offs(kind), tiles)
+
+
+static func _is_served(spot: Vector2i, drop_offs: Array[Rect2i], tiles: int) -> bool:
+	return drop_offs.any(func(place: Rect2i) -> bool: return _gap(place, Rect2i(spot, Vector2i.ONE)) <= tiles)
+
+
+func _drop_offs(kind: String) -> Array[Rect2i]:
+	var places: Array[Rect2i] = []
+	for one: BuildingBase in _own_buildings([B.TOWN_CENTER, B.RESOURCE_CAMP]):
+		if BuildingData.is_drop_off_for(one.building_type, kind):
+			places.append(Rect2i(_map.world_to_tile(one.global_position), one.footprint))
+	return places
+
+
+## The drop-off of this kind with the fewest tiles between, or null.
+func nearest_drop_off(spot: Vector2i, kind: String) -> BuildingBase:
+	return _nearest(_own_buildings([B.TOWN_CENTER, B.RESOURCE_CAMP]).filter(func(one: BuildingBase) -> bool: return BuildingData.is_drop_off_for(one.building_type, kind)), spot)
 
 
 ## Free tiles between two footprints, the longer of the two directions.

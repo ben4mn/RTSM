@@ -107,6 +107,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 		_drop(id, args["position"])
 	elif kind == &"drag_cancel" and id == _dragged:
 		_bring_back(id)
+	_was_kept = false
 
 
 func on_selection(selected: Array[Node2D]) -> void:
@@ -174,8 +175,9 @@ func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming:
 		"badge": str(coming) if coming > 0 else ""}
 	if type == B.RESOURCE_CAMP:
 		var kind: String = _plan.get("resource", "") if id not in [_lit, _dragged] and _plan.get("kind", "") != "drag" else ""
-		deck.panel(&"build").camp_for = kind
-		state["accessibility_name"] = BuildBar.caption_of(type) + (", " + kind if kind != "" else "")
+		state.merge({"caption": BuildBar.camp_name(kind), "accessibility_name": BuildBar.camp_name(kind),
+			"badge": "", "icon": BuildBar.icon_of(type) if kind == "" else CommandIcons.get_icon(kind)}, true)
+		(deck.panel(&"build") as BuildBar).camps_coming = coming
 	if id == _lit or id == _dragged:
 		state["look"] = DeckCard.Look.LIT
 		if id == _dragged:
@@ -354,12 +356,22 @@ func build_near_home(type: int, keeps: bool = false) -> bool:
 	return _by_itself(_build(type, tile))
 
 
-## The row chose the place: the next tap on the map may choose another.
-func _by_itself(done: bool) -> bool:
+## The row chose the place: the next tap on the map may choose another. `title`:
+## what the line calls it.
+func _by_itself(done: bool, title: String = "") -> bool:
 	if done and not _was_kept and not _started.is_empty():
-		fresh.begin(_started["type"], _started["tile"], _started["site"], _started["builders"])
+		_empty_hand()
+		fresh.begin(_started["type"], _started["tile"], _started["site"], _started["builders"], title)
 	_started = {}
 	return done
+
+
+## Whoever places a building is done with those in his hand, but for a fight he watches.
+func _empty_hand() -> void:
+	var selection: SelectionManager = main.game_map.selection_mgr
+	if selection.selected.any(func(one: Variant) -> bool: return is_instance_valid(one) and one is UnitBase) \
+			and not (SelectionManager.is_in_fight(selection.selected) and selection.is_picked_in_view()):
+		selection.deselect_all()
 
 
 ## A building that upgrades wait for. A Camp goes where a crew has use of it,
@@ -417,7 +429,7 @@ func _say_on_its_way(type: int) -> void:
 func _light(id: StringName) -> void:
 	_put_down()
 	_lit = id
-	_line = "%s: now tap the map" % DeckWords.building(BuildBar.type_of(id))
+	_line = "Tap where the Camp should stand." if id == &"build:camp" else "%s: now tap the map" % DeckWords.building(BuildBar.type_of(id))
 	deck.say("", 0.0)
 	(deck.panel(&"build") as DeckBar).alone = id
 	(deck.panel(&"build") as DeckBar).keep_closed(LIT_GUARD_MSEC)
@@ -433,12 +445,14 @@ func _place_by_tap(point: Vector2) -> void:
 		return
 	var tile: Vector2i = sites.snap(type, wished, TAP_TILES)
 	if tile == BuildSites.NONE and type == B.TOWN_CENTER and sites.is_remembered(type, wished):
-		_send_ahead(type, wished)
+		if _send_ahead(type, wished):
+			_empty_hand()
 		_go_on(point)
 	elif tile == BuildSites.NONE:
 		deck.say(sites.why_not(type, wished))
 		ghost.flash(type, point, TAP_TILES)
 	elif _build(type, tile):
+		_empty_hand()
 		_go_on(point)
 	orders.refresh()
 
@@ -1053,11 +1067,12 @@ func _camp_plan() -> Dictionary:
 func _tap_camp(id: StringName) -> void:
 	var plan: Dictionary = _camp_plan()
 	_plan_until = 0
+	var title: String = BuildBar.camp_name(plan.get("resource", ""))
 	match str(plan.get("kind", "")):
 		"beside":
-			_by_itself(_build(B.RESOURCE_CAMP, plan["tile"], plan["crew"], "Camp beside %s" % _crew_name(plan)))
+			_by_itself(_build(B.RESOURCE_CAMP, plan["tile"], plan["crew"], _placed(title, plan, "beside %s" % _crew_name(plan))), title)
 		"move":
-			_by_itself(_move_crew(plan))
+			_by_itself(_move_crew(plan, _placed(title, plan, BuildSites.next_line(plan).trim_prefix("Camp "))), title)
 		"walk":
 			if NetworkSession.is_client():
 				_light(id)
@@ -1075,8 +1090,12 @@ static func _no_safe(plan: Dictionary) -> String:
 	return "No safe %s near. Place the Camp yourself." % BuildSites.next_name(plan)
 
 
-func _move_crew(plan: Dictionary) -> bool:
-	var news: String = BuildSites.next_line(plan)
+## "Gold camp placed." One that is not on the screen says where.
+func _placed(title: String, plan: Dictionary, where: String) -> String:
+	return "%s placed." % title if orders.is_in_view(sites.center_of(B.RESOURCE_CAMP, plan["tile"])) else "%s placed %s." % [title, where]
+
+
+func _move_crew(plan: Dictionary, news: String) -> bool:
 	var crew: Array = plan["crew"]
 	if NetworkSession.is_client():
 		return (plan["source"] is WildlifeNode and plan["source"].is_fighting() or _gather_online(plan["source"], crew)) and _build(B.RESOURCE_CAMP, plan["tile"], crew, news)
@@ -1117,8 +1136,10 @@ func _send_crew_ahead(plan: Dictionary) -> void:
 	main._supersede_worker_orders(0, crew)
 	_moves().seal_orders(before)
 	_begin_walk({"crew": crew.duplicate(), "before": before, "tile": main.game_map.world_to_tile(plan["trees"]), "paid": paid, "left": WALK_SECONDS, "resource": plan["resource"]}, before)
-	fresh.begin(B.RESOURCE_CAMP, _walk["tile"], null, crew)
-	deck.say(BuildSites.next_line(plan))
+	if not _was_kept:
+		_empty_hand()
+		fresh.begin(B.RESOURCE_CAMP, _walk["tile"], null, crew)
+	deck.say("%s: the %s there first" % [BuildBar.camp_name(plan["resource"]), "builder goes" if crew.size() == 1 else "crew goes"])
 
 
 ## Without him the paid Camp is called off: no other job takes him.
@@ -1144,7 +1165,7 @@ func turn_crew(tile: Vector2i, source: ResourceNode, news: String) -> bool:
 	_moves().send_back(before)
 	if source == null:
 		return _by_itself(_build(B.RESOURCE_CAMP, tile, crew, news, true))
-	return _by_itself(_move_crew({"crew": crew, "tile": tile, "source": source, "resource": source.resource_type, "line": news}))
+	return _by_itself(_move_crew({"crew": crew, "tile": tile, "source": source, "resource": source.resource_type}, news))
 
 
 func _begin_walk(walk: Dictionary, before: Array[Dictionary]) -> void:
