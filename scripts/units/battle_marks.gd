@@ -5,6 +5,8 @@ extends Node2D
 ## health bar where several would lie on top of each other. Presentation only.
 
 const LOOK_SECONDS := 0.2
+## So near the edge of their reach a man of yours should know about arrows.
+const COMES_NEAR := 110.0
 ## Between two targets nobody holds the order for a moment.
 const LOST_SECONDS := 1.0
 const GIVEN := Color("ff7a52")
@@ -207,12 +209,16 @@ func _draw() -> void:
 
 # --- Arrows ---
 
-## Only while soldiers are picked: then the ground matters.
+## While soldiers are picked all of them: then the ground matters. Else those that one
+## of yours comes near, for whoever is sent leaves the hand (raider 5:20).
 func _look_for_arrows(view: Rect2) -> void:
 	var found: Array[Array] = []
-	if main.game_map.selection_mgr.selected.any(_is_soldier):
-		for shooter: Vector3 in WayOut.known_shooters(main.game_map, 0):
-			_add_arrows(found, Vector2(shooter.x, shooter.y), shooter.z, view)
+	var picked: bool = main.game_map.selection_mgr.selected.any(_is_soldier)
+	var men: Array = main._player_units[0].filter(_is_soldier)
+	for shooter: Vector3 in WayOut.known_shooters(main.game_map, 0) if picked or not men.is_empty() else []:
+		var place := Vector2(shooter.x, shooter.y)
+		if picked or men.any(func(man: UnitBase) -> bool: return man.global_position.distance_to(place) <= shooter.z + COMES_NEAR):
+			_add_arrows(found, place, shooter.z, view)
 	if found != arrows:
 		arrows = found
 		_ground.queue_redraw()

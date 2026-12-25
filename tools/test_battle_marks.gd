@@ -111,14 +111,20 @@ func _bars(ground: Vector2) -> void:
 
 func _arrows() -> void:
 	var town: BuildingBase = main._player_buildings[1].filter(func(entry: BuildingBase) -> bool: return entry.building_type == B.TOWN_CENTER)[0]
-	var edge: Vector2 = town.global_position + Vector2(-town.tower_attack_range - 60.0, 0)
+	var edge: Vector2 = town.global_position + Vector2(-town.tower_attack_range - BattleMarks.COMES_NEAR - 30.0, 0)
 	for man: UnitBase in _men:
 		strong(man).position = edge + Vector2(0, 30 * _men.find(man))
 		man.command_stop()
 	await look_at_place(town.global_position)
 	map.selection_mgr.deselect_all()
 	await wait(0.5)
-	expect(marks().arrows.is_empty(), "rings without soldiers picked")
+	expect(marks().arrows.is_empty(), "rings without soldiers picked, and nobody near")
+	_men[0].position = town.global_position + Vector2(-town.tower_attack_range - BattleMarks.COMES_NEAR + 20.0, 0)
+	_men[0].command_stop()
+	await wait(0.5)
+	expect(marks().arrows.size() == 1, "one comes near, and nothing shows how far the arrows reach")
+	_men[0].position = edge
+	_men[0].command_stop()
 	pick_men()
 	await wait(0.5)
 	expect(marks().arrows.any(func(ring: Array) -> bool: return ring[0] == town.global_position and is_equal_approx(ring[1], town.tower_attack_range)), "the reach of the Town Center is not drawn: %s" % [marks().arrows])
