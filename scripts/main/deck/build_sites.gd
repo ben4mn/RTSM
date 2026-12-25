@@ -365,7 +365,7 @@ static func _around(place: Rect2i) -> Array[Vector2i]:
 ##   glows: it saves a third of the walk or more
 ## `lacking`: what orders that wait for their price still need.
 ## Out of sight it sends a crew only to what the player asked for, or when the wood
-## runs out and no trees are left in sight.
+## runs out and too few trees are left in sight.
 func camp_plan(lacking: Array[String] = []) -> Dictionary:
 	var crews: Array[Dictionary] = crews_at_work()
 	crews.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["crew"] as Array).size() > (b["crew"] as Array).size())
@@ -397,11 +397,14 @@ func camp_plan(lacking: Array[String] = []) -> Dictionary:
 			next = _plan_move({"crew": [], "resource": kind, "spot": _home_tile()}, true)
 		if not next.is_empty():
 			return next
-	for crew: Dictionary in crews:
-		if crew["resource"] == "wood" and _wood_near(crew["spot"], CREW_TILES) < WOOD_LOW * (crew["crew"] as Array).size():
-			var move: Dictionary = _plan_move(crew, true)
+	for crew: Dictionary in crews.duplicate():
+		var low: int = WOOD_LOW * (crew["crew"] as Array).size()
+		if crew["resource"] == "wood" and _wood_near(crew["spot"], CREW_TILES) < low:
+			var move: Dictionary = _plan_move(crew, _wood_at_home(crew["spot"]) < low)
 			if not move.is_empty():
 				return move
+			# No Camp beside trees that are nearly gone.
+			crews.erase(crew)
 	# Then a crew with a long walk, where it saves all of them together the most.
 	# What there is least of counts most.
 	var left: Dictionary = _left()
@@ -748,6 +751,12 @@ func _trees_remembered() -> Dictionary:
 		if str(record.resource_type) == "wood" and int(record.remaining) > 0 and int(record.get("source_id", 0)) > 0 and not _map.is_tile_visible_to_player(record.tile):
 			trees[record.tile] = int(record.remaining)
 	return trees
+
+
+## In sight, near a drop-off and not where those at `besides` cut.
+func _wood_at_home(besides: Vector2i) -> int:
+	return _finder().known(0, "wood").reduce(func(sum: int, place: Dictionary) -> int:
+		return sum + int(place["left"]) if place["node"] != null and place["haul"] <= WorkFinder.HAUL_TILES and place["tile"].distance_to(besides) > CREW_TILES else sum, 0)
 
 
 func _wood_near(spot: Vector2i, reach: float) -> int:

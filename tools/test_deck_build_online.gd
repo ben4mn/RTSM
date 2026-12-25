@@ -32,6 +32,7 @@ func run_cases() -> void:
 	expect(NetworkSession._socket.get_ready_state() == WebSocketPeer.STATE_OPEN, "no connection for the test")
 	await _taps()
 	await _there_instead()
+	await _camp_to_served_trees()
 	await _boar()
 	await _by_hand()
 	await _camp()
@@ -150,6 +151,50 @@ func _there_instead() -> void:
 	expect(_server.execute_command(1, {"command": "move_site", "type": B.HOUSE, "from": [1, 1], "position": [0.0, 0.0], "ids": []}) != "", "the server moves what is not there")
 	main._player_buildings[0].back().complete_instantly()
 	await step(0.5)
+
+
+## With soldiers in the hand, and with the row open: they are let go, and a tap on
+## trees the Town Center serves moves the Camp, before the map shows it and after.
+func _camp_to_served_trees() -> void:
+	give(2000)
+	var men: Array[Node2D] = []
+	for index: int in 3:
+		men.append(spawn(UnitData.UnitType.INFANTRY, 0, Vector2i(6, 6), index))
+	map.selection_mgr.select_many(men)
+	if deck.bar_name != &"build":
+		deck.open_bar(&"build")
+	await wait(0.8)
+	var before: int = _count()
+	_orders._plan_until = 0
+	main.deck_orders.refresh()
+	expect(_orders._plan.get("kind") == "move" and _orders._plan["crew"].is_empty(), "the test needs a Camp nobody works at yet: %s" % _orders._plan)
+	tap(&"build:camp")
+	expect("camp placed" in line(), "online the card does nothing: %s" % line())
+	expect(map.selection_mgr.selected.is_empty(), "%d are still in the hand" % map.selection_mgr.selected.size())
+	var trees: Array = []
+	for shown: bool in [false, true]:
+		trees = map.resource_nodes.values().filter(func(node: Variant) -> bool:
+			if not is_instance_valid(node) or node.resource_type != ("wood" if not shown else "gold") or not map.is_tile_visible_to_player(node.tile_position):
+				return false
+			var spot: Vector2i = _orders.sites.camp_place(node.tile_position)
+			return spot != BuildSites.NONE and _orders.fresh._gap(spot, node.tile_position) < _orders.fresh._gap_to(node.tile_position) \
+				and _orders.fresh._gap(spot, node.tile_position) < BuildSites._gap(Rect2i(tc_tile(), tc.footprint), Rect2i(node.tile_position, Vector2i.ONE)) \
+				and map.selection_mgr._find_under(node.global_position, true, TapRules.Picked.NOTHING, null)["node"] == node)
+		expect(not trees.is_empty(), "nothing to tap")
+		if trees.is_empty():
+			break
+		await look_at_place(trees[0].global_position)
+		await wait(0.8)
+		tap_at(screen_of(trees[0].global_position))
+		expect(line().begins_with("Camp moves to the "), "online the Camp stays: %s" % line())
+		await _serve()
+		_all_accepted("a Camp that moves")
+		var site: BuildingBase = main._player_buildings[0].back()
+		expect(_count() == before + 1 and site.building_type == B.RESOURCE_CAMP and BuildSites._gap(Rect2i(map.world_to_tile(site.global_position), site.footprint), Rect2i(trees[0].tile_position, Vector2i.ONE)) <= 3, "%d Camps, the last at %s" % [_count() - before, map.world_to_tile(site.global_position)])
+	remove(men)
+	main._player_buildings[0].back().complete_instantly()
+	await step(0.5)
+	await look_at_place(tc.global_position)
 
 
 ## Three soldiers go, once: another tap sends nobody after them.

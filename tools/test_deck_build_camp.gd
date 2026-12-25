@@ -184,6 +184,8 @@ func _turned_on_the_way() -> void:
 		Engine.time_scale = 0.0001
 		var bank: Dictionary = ResourceManager.get_all_resources(0).duplicate()
 		var camps: int = _camps().size()
+		# Whoever still reads the hint hears where the Camp goes all the same.
+		GameManager.move_hints_left = 2
 		tap(&"build:camp")
 		var crew: Array = _orders._walk["crew"].duplicate()
 		var found: Array = map.resource_nodes.values().filter(func(node: Variant) -> bool:

@@ -144,6 +144,7 @@ func _move(tile: Vector2i, source: ResourceNode, news: String) -> void:
 		return
 	if _waits() and type == B.RESOURCE_CAMP:
 		if _orders.turn_crew(tile, source, news):
+			_orders.deck.say(news)
 			GameManager.move_hints_left = 0
 			GameManager.save_preferences()
 		return

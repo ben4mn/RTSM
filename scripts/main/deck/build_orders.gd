@@ -1098,7 +1098,7 @@ func _placed(title: String, plan: Dictionary, where: String) -> String:
 func _move_crew(plan: Dictionary, news: String) -> bool:
 	var crew: Array = plan["crew"]
 	if NetworkSession.is_client():
-		return (plan["source"] is WildlifeNode and plan["source"].is_fighting() or _gather_online(plan["source"], crew)) and _build(B.RESOURCE_CAMP, plan["tile"], crew, news)
+		return (crew.is_empty() or plan["source"] is WildlifeNode and plan["source"].is_fighting() or _gather_online(plan["source"], crew)) and _build(B.RESOURCE_CAMP, plan["tile"], crew, news)
 	var before: Array[Dictionary] = _moves().note_orders(crew)
 	# They cut first in name: the builder then goes back to these trees himself.
 	if not (plan["source"] is WildlifeNode and plan["source"].is_fighting()):

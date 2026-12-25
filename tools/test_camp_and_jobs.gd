@@ -19,6 +19,7 @@ func run_cases() -> void:
 		worker.work_finder = null
 	await _never_out_of_sight()
 	await _nothing_fits()
+	await _a_patch_far_out_is_empty()
 	await _the_card_says_it()
 	await _row_open_and_closed()
 	await _the_hand_is_empty()
@@ -97,6 +98,47 @@ func _never_out_of_sight() -> void:
 	if deck.panel(&"build").alone != &"":
 		tap(&"build:camp")
 	await _clear()
+
+
+## Five cut the last tree of a far patch and the trees at home are not enough for
+## all of them: still nobody goes to those one only remembers, and no Camp is paid
+## beside the last tree.
+func _a_patch_far_out_is_empty() -> void:
+	var finder: WorkFinder = TouchEconomy.of(main).finder
+	var left: Dictionary = {}
+	for node: ResourceNode in _sources("wood"):
+		left[node] = node.remaining
+	var far: Array = left.keys().filter(func(node: ResourceNode) -> bool: return Vector2(node.tile_position - tc_tile()).length() > 16.0 and finder.is_own_half(0, Vector2(node.tile_position)))
+	far.sort_custom(func(a: ResourceNode, b: ResourceNode) -> bool: return a.global_position.distance_to(tc.global_position) < b.global_position.distance_to(tc.global_position))
+	var last: ResourceNode = far[0]
+	var other: Array = far.filter(func(node: ResourceNode) -> bool: return Vector2(node.tile_position - last.tile_position).length() > 14.0)
+	var scout: UnitBase = spawn_at(T.SCOUT, 0, free_tile(other[0].tile_position))
+	await step(1.0)
+	kill(scout)
+	await step(3.0)
+	var here: UnitBase = spawn_at(T.SCOUT, 0, free_tile(last.tile_position))
+	await step(1.0)
+	var home: Array = left.keys().filter(func(node: ResourceNode) -> bool: return Vector2(node.tile_position - tc_tile()).length() <= 16.0)
+	for node: ResourceNode in home:
+		node.remaining = 240 / home.size()
+	for node: ResourceNode in far:
+		if Vector2(node.tile_position - last.tile_position).length() <= 10.0:
+			node.remaining = 0
+	last.remaining = 20
+	_stop_all()
+	for worker: Villager in own_villagers().slice(0, 5):
+		worker.command_gather(last)
+	finder.forget()
+	expect(finder.known(0, "wood").any(func(place: Dictionary) -> bool: return place["node"] == null), "the test needs trees that are only remembered")
+	expect(not _orders.sites._runs_out("wood"), "the test needs trees at home")
+	var plan: Dictionary = _orders.sites.camp_plan()
+	expect(plan.get("kind", "") != "walk", "with trees at home the crew walks out of sight")
+	expect(plan.is_empty() or Vector2(plan["tile"] - last.tile_position).length() > 8.0, "a Camp beside the last tree: %s" % plan)
+	for node: ResourceNode in left:
+		node.remaining = left[node]
+	remove([here])
+	_stop_all()
+	finder.forget()
 
 
 ## No source in sight wants a Camp: the plain card, and he chooses the place.
