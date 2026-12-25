@@ -98,22 +98,22 @@ func tick() -> bool:
 	if not enabled() or not _is_soon() or size() < LEAST or not is_town_open():
 		return false
 	var riders: Array = _free(UnitData.UnitType.CAVALRY)
-	kept = riders.slice(0, size())
+	kept = riders.filter(_is_home).slice(0, size())
 	if ai._game_time < _due():
 		return true
 	var waited: bool = ai._game_time >= _due() + (0.0 if is_finite(set_off_at) else float(WAIT_SECONDS[ai.difficulty]))
-	if riders.size() >= (LEAST if waited else size()):
+	if kept.size() >= (LEAST if waited else size()):
 		return _set_off(kept.duplicate())
-	if waited:
+	if waited and riders.size() < LEAST:
 		# On foot nobody comes past the player's army.
-		var men: Array = _free(UnitData.UnitType.INFANTRY).filter(func(unit: UnitBase) -> bool: return ai._war.known_near(unit.global_position, SEES, LATELY) <= 0.0).slice(0, size())
+		var men: Array = _free(UnitData.UnitType.INFANTRY).filter(func(unit: UnitBase) -> bool: return _is_home(unit) and ai._war.known_near(unit.global_position, SEES, LATELY) <= 0.0).slice(0, size())
 		return men.size() >= LEAST and _set_off(men)
 	return true
 
 
-## Never more than a third of his men.
+## About a third of his men.
 func size() -> int:
-	return clampi(ceili(ai._get_fighting_units().size() * SHARE), 0, MOST)
+	return clampi(roundi(ai._get_fighting_units().size() * SHARE), 0, MOST)
 
 
 ## The next Riders are for this.
@@ -156,6 +156,11 @@ func _is_soon() -> bool:
 func _free(kind: int) -> Array:
 	return ai._war._at_home().filter(func(unit: UnitBase) -> bool:
 		return unit.unit_type == kind and unit.hp >= unit.max_hp * FIT and not ai._healing_ids.has(unit.get_instance_id()) and (kind == UnitData.UnitType.CAVALRY or unit.current_state != UnitBase.State.ATTACKING))
+
+
+## From anywhere else the way to a corner leads through the middle of the map.
+func _is_home(unit: UnitBase) -> bool:
+	return unit.global_position.distance_to(ai._base_position) <= ai._war.NEAR_HOME
 
 
 # --- On the way ------------------------------------------------------------------

@@ -98,6 +98,19 @@ func _check_who() -> void:
 	rival_units(many(U.INFANTRY, 1) + many(U.CAVALRY, 2))
 	seen(8, town() + Vector2i(-9, 0))
 	expect(not raid.tick(), "with three men nobody goes")
+	await reset(110.0)
+	rival_units(many(U.INFANTRY, 2) + many(U.CAVALRY, 2))
+	seen(8, town() + Vector2i(-9, 0))
+	expect(not raid.tick(), "nor with four: two would be half of them")
+	await reset(200.0)
+	rival_units(many(U.INFANTRY, 9))
+	for index: int in 3:
+		spawn_at(U.CAVALRY, 1, free_tile(map.world_to_tile(raid.corner_place(0)), index))
+	seen(8, town() + Vector2i(-9, 0))
+	raid.set_off_at = 120.0
+	raid.side = 1
+	ai._raiders.tick()
+	expect(not raid.is_on(), "Riders who turned round come home first and do not cross the map to the other corner")
 
 
 func _begin(at: float) -> void:
