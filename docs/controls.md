@@ -1,4 +1,4 @@
-# Pocket Kingdoms: the controls (version 10, 24 Dec 2026)
+# Pocket Kingdoms: the controls (version 11, 24 Dec 2026)
 
 What the player sees and does. Numbers in "units" are layout units (48 units is at least 44 CSS px on every phone).
 
@@ -10,7 +10,8 @@ What the player sees and does. Numbers in "units" are layout units (48 units is 
   1. People picked, and one of them fights or an enemy soldier is on the screen: **an order**.
   2. People picked, in peace: one of your own people right under the finger **answers**, with villagers picked a building does too. Everything else is an order.
   3. Nobody picked, and you let go of somebody a moment ago (0.7 s): **nothing** there, and no job anywhere.
-  4. Nobody picked: **a job**, else a building or a person, else nothing.
+  4. Nobody picked, and a row has just placed a building by itself (6 s): open ground means **there instead**.
+  5. Nobody picked: **a job**, else a building or a person, else nothing.
   - In peace food, gold, an animal and a Farm are a job whoever is picked: idle people go, and your soldiers stay in the hand. A tree and your own buildings are ground for soldiers.
 - **An order never buys or closes anything.**
 - **In peace, whoever you send leaves your hand.** The hand is for the next thing you want to do (see "Letting go").
@@ -65,13 +66,16 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 **Train** (7 places): Villager, Warrior, Archer, Rider, Siege, Meet, Hire.
 - Tap trains one at the building that is free first, from anywhere, whoever is picked. Hold keeps training.
 - Its building is missing: the card is that building ("+ Range") and a tap builds it near home, then "Coming". "No room": build a House.
-- **Meet:** where new soldiers go. "At town" or "At army"; tap switches. The army is the group that fights, else the large group nearest to the enemy's town; two men at a shrine are none. Drag the flag to the map or minimap: there. When the army falls it goes back to town.
-- **Hire** (from Age II): one soldier for gold alone, here in 5 s. 100 gold; each one makes the next 25 dearer, and every 30 s it falls by 25 again. It sends what beats the enemies you saw.
+- **Meet:** where new soldiers go. "At town" or "At army"; tap switches. The army is the group that fights, else the large group nearest to the enemy's town; two men at a shrine are none. Who is on his way keeps to the group he was sent to while it stands nearer to the enemy. Drag the flag to the map or minimap: there. When the army falls it goes back to town.
+- **Hire** (from Age II): one soldier for gold alone, here in 5 s. 100 gold; each one makes the next 25 dearer, and every 30 s it falls by 25 again. The card shows what the next one costs. It sends what beats the enemies you saw.
 
 **Build** (one row): House, Farm, Camp, Town, Barracks, Range, Stable, Tower. The Smithy comes with Attack or Armor, the Workshop with Siege: a tap there builds it.
 - Tap builds near home at once; the nearest free villager goes, the camera stays.
-- **Camp** goes beside the crew with the longest walk and names it: "Camp, gold". What it offers stays the same while the row is open, unless the place is taken or enemies stand there. Gold fill when it saves them a long way. "No safe gold near. Place the Camp yourself.": drag it.
-- **Town, Tower:** tap lights the card, then tap the map.
+- **Not there? Tap where it should stand.** For 6 s, with nobody picked, the next tap on the map moves it: "House moves there." The whole price comes back, the same villagers build it, one Undo takes it away. A Camp tapped onto trees, gold, berries or animals goes beside them, unless a Camp or Town Center serves them already: then the tap is a job. The dark still means the Scout. Any button except the pad and the small map ends it, and so does picking somebody.
+- **Camp** goes to what a waiting order lacks, else to what you have least of, beside the crew with the longest walk, and names it: "Camp, gold". What it offers stays the same while the row is open, unless the place is taken or enemies stand there. Gold fill when it saves them a long way. "No safe gold near. Place the Camp yourself.": drag it.
+- **Town:** a tap finds the place by itself: free gold with food or wood beside it, 14 to 28 tiles from home. It moves like any other. Without such a place the card lights, then tap the map.
+- **Tower:** tap lights the card, then tap the map.
+- **A Farm that starts by itself** names its price ("No food in reach: a Farm, 60 wood.") and has its own Undo; after that none starts for a minute.
 - Any card can be dragged onto the map: a ghost rides above the finger, let go to build, over the bar to cancel. Meanwhile the other cards fade away.
 - A picked villager is the builder. Several buildings in a burst go to one builder, one after the other.
 
@@ -89,11 +93,11 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
   - **Drag** Army or a type button onto the map or minimap: they march there. Onto an enemy: they attack it. Onto your Town Center or Tower: they go inside.
 - **Type buttons:** there for the rest of the match once you have had two kinds of soldiers.
 - **Map:** tap ground = march there and fight what you meet. Tap an enemy = attack it, now, everybody who is picked, also who is winning a fight of his own. **A building seen before** can be tapped like any other, also under the grey: they march there and attack it. On a building's picture you mean the building, unless an armed enemy stands within a finger's width or has just fallen there: then the next one is meant, or the ground. A shrine and the Sacred Site count before the men who stand on them. Siege hits buildings only. The enemy you gave them wears a pointer and a health bar until he falls or they get another order, also after you let go of them.
-- **Pull up**, or rest the finger until the ring is full ("Next"): that place or enemy comes next, after what they do now.
+- **Pull up**, or rest the finger until the ring is full ("Next"): that place or enemy comes next, after what they do now. At a shrine or the Sacred Site they take it first, a Scout too, unless the next one is a man: he would be gone.
 - **Pull down on your men, on an enemy beside them, on Army or a type button: they fall back.** They run about ten tiles toward home, around the enemies you know, turn and fight again. Within 14 tiles of a town they run right into it. Pull again to go farther. The line: "14 fall back. Pull again to go farther." In a fight a hasty pull down that begins near your men may be long and lean to the side.
 - **Pull down on any other place:** they run there and do not fight on the way. **A tap behind a fight** does the same for those who fight, the others march ("2 run, 9 march."). Only armed enemies make a fight. Within 8 tiles of an enemy building or of other armed enemies a tap does not run: it is an attack, and so is one through the enemies or on towards their town. But in the middle of his buildings a tap that leads clearly away from them runs too, and so does one out from under his arrows. In peace a pull down after a rest draws a box.
 - **Save hurt 3:** those in view with a red health bar run home and heal, the rest stay and fight. It works without anybody picked. They wear a red cross and Army leaves them alone until they are healed, for 45 s at most. Enemies at home call them out only from half their health on. The button stands there from the first blow; too early it says "Nobody here is badly hurt."
-- **Marching:** with no enemy in sight Warriors and Archers go 1.4 times as fast, Riders 1.2 times, and Siege keeps pace with the men on foot. A group sent together keeps together. The moment an enemy who fights is in sight, all walk.
+- **Marching:** with no enemy in sight Warriors and Archers go 1.4 times as fast, Riders 1.2 times, and Siege keeps pace with the men on foot. The moment an enemy who fights is in sight, all walk. **Who is sent together arrives together:** whoever is far ahead waits about 14 tiles before the goal until two thirds are there, 25 s at most. "4 wait for the other 11." The same tap again sends them on. Nobody waits when an enemy is in sight, when friends already fight there, when a shrine of yours is being taken, or in your own town. Siege stays a little behind the men.
 - **Everyone takes his own place** around the man or along the wall he strikes. The fallen fade after 2 s.
 - **Enemies stand on red ground.** Seen from far away only the badly wounded, the enemy you gave them and a single picked man have a health bar.
 - **They think for themselves:** who stands idle helps friends who fight near him and defends people and buildings struck beside him. **In their town they watch all of it:** when raiders have struck for 3 s, three men go for each of them and come back to their places. They stay when they are fewer, and against more than eight: that is your decision. Who stands in the ring of a shrine or the Sacred Site stays there. Nobody hunts what he cannot catch: after 4 s he turns back, to the building he was at if there was one. When the man they were sent at slips out of sight they go to where he was last seen, and then back to that building. Sent after a man, fewer than eight stop where the arrows of his town begin; who fights there already counts. In an enemy town they take one building after another. Who was told to fall back or run, rests, or waits outside a town stays; back in his own town he is himself again after 10 quiet seconds. Nobody runs through a crowd that blocks him: he goes around, and also around towers and Town Centers you have seen.
@@ -104,7 +108,8 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 
 ## Raids
 - **Voices:** a horn, then one sentence: "Our town is under attack!" A raid that goes on is told once.
-- **Notice** the moment enemies come: it names the place. "5 enemies at home", "at 2nd town", "at your workers", "at the north shrine", "at the Sacred Site", "at your Barracks", "at your 7 soldiers". A Scout alone is a quiet one: "Enemies at your Scout". Tap: the view shows the fight in the free part of the screen, at home the raider nearest to what he strikes, and the soldiers there are picked; they stay picked while enemies are near. Nobody there: the line says how to call them. Too late: "They are gone."
+- **Notice** the moment enemies come: it names the place. "5 enemies at home", "at 2nd town", "at your workers", "at the north shrine", "at the Sacred Site", "at your Barracks", "at your 7 soldiers". A Scout alone is a quiet one: "Enemies at your Scout". Tap: the view shows the fight in the free part of the screen, at home the raider nearest to what he strikes, and the soldiers there are picked; they stay picked while enemies are near. Nobody there: the line says how to call them. Too late: "North shrine: they lost 3, you none.", or "They are gone."
+- **Back:** after that tap the card reads "Back, to 15 soldiers" for 10 s. A tap returns the view and the people you had in your hand.
 - **Bell**, with every notice that names a town: "Hide villagers", then "Back to work", which turns gold when the raiders are gone. It works wherever you look. Villagers also run into Watch Towers.
 - **Loot:** setting fire to a House, Farm or Camp pays 40 gold at once, a slain villager 20 gold and his load; Raiders get three times that. Riders catch villagers who run.
 
@@ -119,7 +124,7 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 - **Shrines** pay gold every second, and 100 of what you have least each time they are full, if a soldier stands in the ring. What it will be is settled the moment one is full: "North shrine full: 100 food".
 - A beaten rival makes one last charge: "The Wolf's last charge. Everything he has". When it is broken he shows a white flag. "Accept" ends the match and you see his Town Center fall. Play on, and his buildings fall fast but pay nothing any more.
 
-- **The ending:** the place where it was decided, a short clip, then the card beside its last picture. A tap goes straight to the card. The clip is left out when it is not there yet or with Reduced motion. After a win the large gold button is the harder rival, otherwise Rematch.
+- **The ending:** the place where it was decided, a short clip, then the card beside its last picture. A tap goes straight to the card. The clip is left out when it is not there yet or with Reduced motion. The card names the fight that decided the match, or the biggest one. After a win the large gold button is the harder rival, otherwise Rematch.
 
 ## Before the match
 - **The opening:** one short clip while the game loads, then a gold picture with a tip. A tap skips it.
@@ -136,9 +141,10 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 - The next tap that finds nobody says "Nobody picked. Tap Army.", three times a match at most.
 
 ## Nobody picked? Tap a job
-The right people go, those with nothing to do first. Near home, when nobody is idle, one leaves the job with the most hands. Nobody is picked by it, and Undo takes it back.
+The right people go, those with nothing to do first. When nobody is idle, one leaves the job with the most hands. Nobody is picked by it, and Undo takes it back. When nobody can go, the line says why.
 - **The dark:** the Scout rides there and waits. A small ring marks the place until he is there. Without one: "No Scout. A Town Center trains one." **A stray sheep:** he fetches it. It walks home by itself.
-- **Trees, food, gold, deer:** the idle villagers, up to six at one place. **An empty Farm:** one.
+- **Trees, food, gold, deer:** the idle villagers, up to six at one place. **An empty Farm:** one. More than 14 tiles from every Town Center and Camp: "Too far from home. Build a Camp there first.", and for 30 s the Camp card means that very place.
+- **A boar:** up to three idle soldiers, else four villagers. Soldiers in your hand hunt it, too. Afterwards they go back to where they stood.
 - **A building site without a builder:** the nearest villager. **A damaged building:** its bar opens with Repair first, not while enemies are near.
 - **A shrine** that is full or not yours: the three nearest idle soldiers. **The Sacred Site**, once open: the idle soldiers of your largest group.
 - **After a raid** one notice names the damaged buildings; a tap on it sends villagers to them.

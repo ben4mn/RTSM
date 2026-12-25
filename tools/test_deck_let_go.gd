@@ -159,6 +159,8 @@ func _own_town() -> void:
 	worker.command_stop()
 	await frames(3)
 	_sel.select_many(men)
+	# Where the bar of the town stood the map is deaf for a moment.
+	await wait(0.8)
 	tap_at(screen_of(worker.get_visual_position()))
 	expect(_sel.selected == [worker], "a villager does not answer in peace: %s" % [_sel.selected])
 	var foe: UnitBase = place(T.INFANTRY, 1, world_of(_spot + Vector2(0, 150)))

@@ -275,7 +275,8 @@ func _beside_x() -> void:
 	await _ready_with(men)
 	await wait(0.3)
 	var x: Rect2 = card(&"pad:back").get_global_rect()
-	tap_at(Vector2(x.position.x - 12, x.get_center().y))
+	# On its left Save hurt may still stand after the fight before.
+	tap_at(Vector2(x.end.x + 12, x.get_center().y))
 	expect(_all(men, func(unit: UnitBase) -> bool: return unit.attack_move), "a tap 12 beside X is neither X nor an order")
 	_stop(men)
 	await _ready_with(men)
