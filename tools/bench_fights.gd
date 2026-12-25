@@ -380,7 +380,7 @@ func _keep_target(key: Variant, group: Array[UnitBase], foes: Array[UnitBase]) -
 	_memory.group[key] = target
 	_soon(func() -> void:
 		for unit: Variant in group:
-			if is_instance_valid(unit) and is_instance_valid(target): UnitBattleSense.order_attack(unit, target, group))
+			if is_instance_valid(unit) and is_instance_valid(target): unit.command_attack(target))
 
 
 func _play_flank(mine: Array[UnitBase], foes: Array[UnitBase]) -> void:

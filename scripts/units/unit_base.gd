@@ -983,6 +983,8 @@ func _on_reached_destination() -> void:
 		move_target = _patrol_point_b if _patrol_to_b else _patrol_point_a
 		set_state(State.MOVING)
 		return
+	if UnitBattleSense.returns_to_building(self):
+		return
 	if queued_orders.is_empty():
 		var room: Vector2 = UnitBattleSense.room_beside(self)
 		if room.is_finite():
@@ -1267,6 +1269,8 @@ func _on_navigation_unreachable(target_position: Vector2) -> void:
 	attack_move = false
 	_forced_attack = false
 	_force_move_active = false
+	if UnitBattleSense.returns_to_building(self):
+		return
 	if _post.is_finite():
 		_post = global_position  # No way back: he guards the place he is at.
 	navigation_failed.emit(self, target_position)
@@ -1485,6 +1489,8 @@ func _process_attacking_building(delta: float) -> void:
 ## in this same think, then to interrupted orders, then on to where the enemy
 ## the player tapped was last seen, and only then stand idle.
 func _leave_target() -> void:
+	if UnitBattleSense.looks_for_him(self):
+		return
 	attack_target = null
 	attack_building_target = null
 	_forced_attack = false

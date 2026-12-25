@@ -45,7 +45,7 @@ func _run() -> void:
 	for check: Callable in [
 		_test_next_enemy_same_think, _test_next_enemy_order, _test_target_goes_inside, _test_queued_order_comes_first,
 		_test_no_arrows_for_the_dying, _test_crowded_target, _test_order_survives_opportunity,
-		_test_go_on_to_a_lost_enemy, _test_runner_is_let_go, _test_riding_through_is_no_retreat, _test_won_fight_then_walk, _test_group_keeps_good_matches, _test_charge_needs_a_way, _test_charge_during_a_swing, _test_warriors_stop_a_charge, _test_gallop_past_warriors, _test_target_dies_in_mid_gallop, _test_friends_help, _test_town_is_defended, _test_town_comes_down, _test_nobody_drifts_under_arrows, _test_undefended_town, _test_who_does_not_help, _test_run_is_saved, _test_surround, _test_room_for_everybody,
+		_test_go_on_to_a_lost_enemy, _test_runner_is_let_go, _test_riding_through_is_no_retreat, _test_won_fight_then_walk, _test_a_tap_means_now, _test_charge_needs_a_way, _test_charge_during_a_swing, _test_warriors_stop_a_charge, _test_gallop_past_warriors, _test_target_dies_in_mid_gallop, _test_friends_help, _test_town_is_defended, _test_town_comes_down, _test_nobody_drifts_under_arrows, _test_undefended_town, _test_who_does_not_help, _test_run_is_saved, _test_surround, _test_room_for_everybody,
 	]:
 		check.call()
 		_clear()
@@ -93,16 +93,16 @@ func _test_go_on_to_a_lost_enemy() -> void:
 	near.current_state = UnitBase.State.DEAD
 	(men[1] as UnitBase)._process(STEP)
 	_expect((men[1] as UnitBase).current_state == UnitBase.State.IDLE, "an enemy who dies in front of him leaves him there")
-	# In a group he first ends the fight he is winning, and still goes after.
+	# In a group too the tap means now, also for who is winning his fight.
 	var bow: UnitBase = _unit(A, 0, Vector2(300, 0))
 	var beaten: UnitBase = _unit(W, 1, Vector2(330, 0))
 	var tapped: UnitBase = _unit(H, 1, Vector2(300, -200))
 	_unit(W, 0, Vector2(300, -240))
 	bow.command_attack(beaten)
 	UnitBattleSense.send_at([bow, _unit(A, 0, Vector2(290, 20))], tapped)
-	_expect(bow.attack_target == beaten and bow.queued_orders.size() == 1, "he keeps the Warrior he beats and will go on")
-	tapped.current_state = UnitBase.State.DEAD
+	_expect(bow.attack_target == tapped and bow.queued_orders.is_empty(), "he goes on with the Warrior he beats")
 	beaten.current_state = UnitBase.State.DEAD
+	tapped.current_state = UnitBase.State.DEAD
 	bow._process(STEP)
 	_expect(bow.current_state == UnitBase.State.MOVING and bow.attack_move and bow.move_target.distance_to(tapped.global_position) < 40.0, "then he goes to where the tapped one was: state %d" % bow.current_state)
 	var rival: UnitBase = _unit(W, 1, Vector2(0, 600))
@@ -179,23 +179,15 @@ func _test_won_fight_then_walk() -> void:
 	_expect(fighter.current_state == UnitBase.State.IDLE and not fighter._told_to_run, "the next leg of a route after a won fight is no retreat")
 
 
-func _test_group_keeps_good_matches() -> void:
+func _test_a_tap_means_now() -> void:
 	var rider: UnitBase = _unit(H, 0, Vector2.ZERO)
 	var friend: UnitBase = _unit(W, 0, Vector2(0, 30))
 	var bow: UnitBase = _unit(A, 1, Vector2(20, 0))
 	var tapped: UnitBase = _unit(W, 1, Vector2(80, 0))
 	var group: Array = [rider, friend]
 	rider.command_attack(bow, false, false)
-	for unit: UnitBase in group:
-		UnitBattleSense.order_attack(unit, tapped, group)
-	_expect(rider.attack_target == bow and friend.attack_target == tapped, "in a group order a rider finishes the Archer it is fighting")
-	bow.current_state = UnitBase.State.DEAD
-	rider._process(STEP)
-	_expect(rider.attack_target == tapped, "then it takes the tapped enemy")
-	bow.current_state = UnitBase.State.ATTACKING
-	rider.command_attack(bow, false, false)
-	UnitBattleSense.order_attack(rider, tapped, [rider])
-	_expect(rider.attack_target == tapped, "ordered alone it goes at once")
+	UnitBattleSense.send_at(group, tapped)
+	_expect(group.all(func(unit: UnitBase) -> bool: return unit.attack_target == tapped and unit.queued_orders.is_empty()), "a tap on an enemy means now, for everybody who is picked")
 
 
 func _chevalier(owner: int, at: Vector2) -> UnitBase:

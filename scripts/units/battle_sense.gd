@@ -25,9 +25,6 @@ const NEXT_WALL_SECONDS: float = 4.0
 const WALL_LOOK_SECONDS: float = 1.0
 ## Badly hurt soldiers beside their own Town Center rest instead of joining in.
 const RESTING_HEALTH: float = 0.5
-## A group order leaves a soldier this close (px beyond its reach) to an enemy
-## it beats with that enemy.
-const OWN_MATCH_REACH: float = 32.0
 ## Whoever went home to heal helps his friends again from this health on.
 const HEALED_SHARE: float = 0.9
 ## So many together go after somebody under the arrows of a building.
@@ -225,7 +222,7 @@ static func send_at(units: Array, target: Node2D) -> int:
 		if before == null and holds_building_order(unit):
 			before = _ordered_building(unit)
 		if target is UnitBase:
-			order_attack(unit, target, units)
+			unit.command_attack(target)
 		elif target is BuildingBase:
 			unit.command_attack_building(target)
 		if unit.damage <= 0.0 or unit.current_state != UnitBase.State.ATTACKING:
@@ -295,7 +292,7 @@ static func is_hopeless(unit: UnitBase, target: UnitBase) -> bool:
 
 ## The man he was sent after has fled under the arrows of a building: he stops at
 ## their edge. Not when that man stood there when the order was given, when he is
-## under them already, or when many go together.
+## under them already, or when many go together or fight under them already.
 static func stops_at_arrows(unit: UnitBase, target: UnitBase) -> bool:
 	if not unit._forced_attack or unit._may_enter_arrows or target.get_instance_id() != unit._ordered_id or not unit._ordered_place.is_finite() \
 			or unit._simulation_elapsed_seconds < unit._arrows_look_at or not keeps_post(unit):
@@ -306,12 +303,13 @@ static func stops_at_arrows(unit: UnitBase, target: UnitBase) -> bool:
 	if building == null or building.global_position.distance_to(unit.global_position) <= building.tower_attack_range \
 			or building.global_position.distance_to(unit.global_position.move_toward(target.global_position, way - unit.strike_reach(target))) > building.tower_attack_range:
 		return false
-	var together: int = 0  # He too.
-	for node: Node in unit.get_nearby_units(HELP_RADIUS):
+	var together: Dictionary[UnitBase, bool] = {}  # He too.
+	for node: Node in unit.get_nearby_units(HELP_RADIUS) + target.get_nearby_units(HELP_RADIUS):
 		var friend := node as UnitBase
-		if friend != null and friend.player_owner == unit.player_owner and friend.current_state == UnitBase.State.ATTACKING and friend._ordered_id == unit._ordered_id:
-			together += 1
-	if together >= MANY_UNDER_ARROWS:
+		if friend != null and friend.player_owner == unit.player_owner and friend.current_state == UnitBase.State.ATTACKING \
+				and (friend._ordered_id == unit._ordered_id or friend.attack_building_target == building or building.global_position.distance_to(friend.global_position) <= building.tower_attack_range):
+			together[friend] = true
+	if together.size() >= MANY_UNDER_ARROWS:
 		return false
 	unit.stopped_at_arrows.emit(unit, building)
 	return true
@@ -346,6 +344,29 @@ static func recall_building(unit: UnitBase) -> void:
 		unit._ordered_offset = Vector2.ZERO
 	elif not holds_building_order(unit):
 		unit._ordered_place = Vector2.INF
+
+
+## The man he was sent at, away from a building, only walked out of sight: he goes to
+## where that man was last seen and fights whom he meets there. True when he does.
+static func looks_for_him(unit: UnitBase) -> bool:
+	if unit._before_chase == null or not unit._forced_attack or not unit._ordered_place.is_finite() or not is_instance_valid(unit.attack_target) or not keeps_post(unit):
+		return false
+	var prey: UnitBase = unit.attack_target
+	if prey.get_instance_id() != unit._ordered_id or prey.current_state in [UnitBase.State.DEAD, UnitBase.State.GARRISONED] or unit._is_valid_target(prey) \
+			or unit.global_position.distance_to(unit._ordered_place) <= unit.strike_reach(prey):
+		return false
+	unit._preserve_order_intent = true
+	unit.command_attack_move(unit._ordered_place + unit._ordered_offset)
+	unit._preserve_order_intent = false
+	return true
+
+
+## Nobody was there: back to the building he hit before. True when he goes.
+static func returns_to_building(unit: UnitBase) -> bool:
+	if unit._before_chase == null:
+		return false
+	recall_building(unit)
+	return back_to_building(unit)
 
 
 ## A march that ends on the ground of an enemy building is an attack on it. The
@@ -585,19 +606,6 @@ static func _strikes(enemy: UnitBase, owner: int) -> bool:
 static func _is_met(enemy: UnitBase) -> bool:
 	var struck: UnitBase = enemy.attack_target if is_instance_valid(enemy.attack_target) else null
 	return struck != null and not struck._ran_here and struck.current_state == UnitBase.State.ATTACKING and struck.unit_type != UnitData.UnitType.VILLAGER
-
-
-## An attack order for `unit` as one of the `group` it was given to. A soldier
-## at grips with a kind it beats finishes that enemy first when the
-## tapped one is not of such a kind. A soldier ordered alone always goes.
-static func order_attack(unit: UnitBase, target: UnitBase, group: Array) -> void:
-	var own: UnitBase = unit.attack_target if group.size() > 1 and unit._is_valid_target(unit.attack_target) else null
-	if own == null or own == target or not unit._is_valid_target(target) or Combat.get_counter_bonus(unit.unit_type, own.unit_type) <= 1.0 or Combat.get_counter_bonus(unit.unit_type, target.unit_type) > 1.0 \
-			or unit.global_position.distance_to(own.global_position) > unit.strike_reach(own) + OWN_MATCH_REACH:
-		unit.command_attack(target)
-		return
-	unit.command_attack(own)
-	unit.enqueue_order({"kind": "attack", "target_id": target.get_instance_id(), "position": target.global_position})
 
 
 ## The computer's soldiers, when a Move order arrives. Leaving a fight means
