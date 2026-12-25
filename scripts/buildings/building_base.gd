@@ -518,7 +518,7 @@ func _draw() -> void:
 		var bar_h := 4.0
 		var bar_y := _visual_top - 8.0
 		draw_rect(Rect2(_footprint_center.x - bar_w * 0.5, bar_y, bar_w, bar_h), Color(0.2, 0.2, 0.2))
-		draw_rect(Rect2(_footprint_center.x - bar_w * 0.5, bar_y, bar_w * build_progress, bar_h), Color(0.2, 0.8, 0.2) if player_owner == 0 else UnitBase.health_color(player_owner, 1.0))
+		draw_rect(Rect2(_footprint_center.x - bar_w * 0.5, bar_y, bar_w * build_progress, bar_h), progress_color(player_owner))
 
 	if state == State.ACTIVE and (hp < max_hp or is_given_target):
 		var bar := Rect2(_footprint_center.x - pixel_w * 0.3, _visual_top - 8.0, pixel_w * 0.6, 4.0)
@@ -535,6 +535,11 @@ func _draw() -> void:
 		draw_arc(rp_local, 5.0 * scale_factor, 0.0, TAU, 20, flag_color, scale_factor)
 		draw_line(rp_local, rp_local + Vector2(0, -14) * scale_factor, flag_color, 1.5 * scale_factor)
 		draw_colored_polygon(PackedVector2Array([rp_local + Vector2(0, -14) * scale_factor, rp_local + Vector2(9, -11) * scale_factor, rp_local + Vector2(0, -8) * scale_factor]), flag_color)
+
+
+## A building site shows whose it is as a health bar does.
+static func progress_color(owner: int) -> Color:
+	return Color(0.2, 0.8, 0.2) if owner == 0 else UnitBase.health_color(owner, 1.0)
 
 
 ## The top of the health bar, from the middle of the footprint.

@@ -564,7 +564,7 @@ func _waits_for_its_own_price_only() -> void:
 	await _open(&"train")
 	tap(&"train:infantry")
 	tap(&"train:villager")
-	expect(line() == "Villager after Warrior: 160 more food", "behind Attack and a Warrior: %s" % line())
+	expect(line() == "Villager after 2 others: 160 more food", "behind Attack and a Warrior: %s" % line())
 	var before: int = _queue(tc)
 	_bank(210, 0, 0)
 	await wait(0.5)

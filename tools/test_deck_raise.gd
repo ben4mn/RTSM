@@ -249,7 +249,7 @@ func _money_is_short() -> void:
 	for turn: int in 3:
 		await _raise(&"army:archer")
 		expect(card(&"army:archer").coming == turn + 1, "%d wait, the button says %d" % [turn + 1, card(&"army:archer").coming])
-	expect(line().begins_with("Archer: ") and undo_label().begins_with("Archer"), "it waits without a word: '%s', Undo '%s'" % [line(), undo_label()])
+	expect(line().begins_with("Archer after 2 others: ") and undo_label().begins_with("Archer"), "it waits without a word: '%s', Undo '%s'" % [line(), undo_label()])
 	await _raise(&"army:archer")
 	expect(line().begins_with("3 wait already") and card(&"army:archer").coming == 3, "a fourth: '%s', %d" % [line(), card(&"army:archer").coming])
 	await wait(0.4)

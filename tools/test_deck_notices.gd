@@ -45,21 +45,22 @@ func _test_let_go() -> void:
 	expect(_seen == 0 and _orders == 0, "a touch taken by the system acted")
 
 
-## It leaves under the finger, or just before the finger lands.
+## It leaves under the finger, or just before the finger lands: half a second long
+## it still answers as what the finger saw.
 func _test_late() -> void:
 	await _tell("You lost 1, they lost 6. Fight won. Best: Archer, 4 kills.")
 	var spot: Vector2 = center(RESULT)
 	touch(0, spot, true)
 	await _gone()
 	touch(0, spot, false)
-	expect(_seen == 0 and _orders == 0, "lifting from a result that has left acted: seen %d, orders %d" % [_seen, _orders])
+	expect(_seen == 1 and _orders == 0, "lifting from a result that has just left: seen %d, orders %d" % [_seen, _orders])
 	await wait(0.6)
 	await _tell("You lost 1, they lost 7. Fight won. Best: Archer, 5 kills.")
 	await _gone()
 	tap_at(spot)
 	await frames(2)
-	expect(_seen == 0 and _orders == 0, "a tap just too late sent the soldiers: seen %d, orders %d" % [_seen, _orders])
-	await wait(0.9)
+	expect(_seen == 1 and _orders == 0, "a tap just too late: seen %d, orders %d" % [_seen, _orders])
+	await wait(1.3)
 	tap_at(spot)
 	await frames(2)
 	expect(_orders == 1, "the place of the result never becomes map again")
@@ -75,11 +76,12 @@ func _test_next_news() -> void:
 	expect(card(RESULT).caption == "Loom is ready", "the next news is %s" % card(RESULT).caption)
 	tap_at(spot)
 	await frames(2)
-	expect(_seen == 0 and _orders == 0, "a tap on the result that has just become other news: seen %d, orders %d" % [_seen, _orders])
+	expect(_seen == 1 and _orders == 0, "a tap on the result that has just become other news: seen %d, orders %d" % [_seen, _orders])
 	await wait(0.7)
 	tap_at(spot)
 	await frames(2)
 	expect(_orders == 0, "a tap on news became an order for the ground behind it")
+	expect(_seen == 1, "half a second later the new news still answers as the old")
 	_orders = 0
 
 
