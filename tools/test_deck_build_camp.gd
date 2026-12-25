@@ -22,6 +22,7 @@ func _setup() -> void:
 	await resize(Vector2i(844, 390))
 	await step(1.0)
 	_orders = main.deck_orders.handlers[&"build"]
+	GameManager.move_hints_left = 0
 	# The crew stays together, though some would go on to other work.
 	TouchEconomy.of(main).set_process(false)
 	for worker: Villager in own_villagers():

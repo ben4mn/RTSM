@@ -37,6 +37,8 @@ var sites: BuildSites
 var waiting: Node2D
 var _shown_waiting: Array = []
 var ghost: BuildDrag
+## What a tap on the row placed by itself: the next tap on the map moves it.
+var fresh: FreshSite
 var _news := NewCards.new(_ages())
 
 var _lit: StringName = &""
@@ -59,6 +61,10 @@ var _site_crews: Dictionary[StringName, Array] = {}
 var _next: Array[Dictionary] = []
 ## The building started last by a tap: {type, until, site: WeakRef or null online}.
 var _just_now: Dictionary = {}
+## The building started last, however: {type, tile, site, builders}.
+var _started: Dictionary = {}
+## This order waited for its price: the finger is somewhere else by now.
+var _was_kept: bool = false
 ## Site id -> match time from which nobody built it; INF once it was told.
 var _deserted: Dictionary[int, float] = {}
 ## Text in the notice row -> id of the site it means.
@@ -70,6 +76,7 @@ var _seconds_text: String = ""
 func ready() -> void:
 	sites = BuildSites.new(main)
 	ghost = BuildDrag.new(sites)
+	fresh = FreshSite.new(self)
 	main.game_map.add_child(ghost)
 	waiting = Node2D.new()
 	waiting.name = "WaitingPlaces"
@@ -82,6 +89,7 @@ func ready() -> void:
 
 func handle(id: StringName, args: Dictionary) -> void:
 	var kind: StringName = args["kind"]
+	_was_kept = args.get("kept", false)
 	if kind == &"tap":
 		# A Camp that was paid for later never waits for a place on the map.
 		if args.get("kept", false) and id == &"build:camp" and _camp_plan().is_empty():
@@ -97,6 +105,11 @@ func handle(id: StringName, args: Dictionary) -> void:
 		_drop(id, args["position"])
 	elif kind == &"drag_cancel" and id == _dragged:
 		_bring_back(id)
+
+
+func on_selection(selected: Array[Node2D]) -> void:
+	if not selected.is_empty():
+		fresh.forget()
 
 
 func tick() -> void:
@@ -320,8 +333,16 @@ func build_near_home(type: int, keeps: bool = false) -> bool:
 		return false
 	var builder: Villager = _next_builder(type)
 	if builder != null and _picked_villagers().is_empty():
-		return _build_next(type, tile, builder)
-	return _build(type, tile)
+		return _by_itself(_build_next(type, tile, builder))
+	return _by_itself(_build(type, tile))
+
+
+## The row chose the place: the next tap on the map may choose another.
+func _by_itself(done: bool) -> bool:
+	if done and not _was_kept and not _started.is_empty():
+		fresh.begin(_started["type"], _started["tile"], _started["site"], _started["builders"])
+	_started = {}
+	return done
 
 
 ## A building that upgrades wait for. A Camp goes where a crew has use of it,
@@ -532,6 +553,7 @@ func _build(type: int, tile: Vector2i, crew: Array = [], news: String = "", crew
 			deck.say(DeckWords.NOT_SENT)
 			return false
 		_pending.append({"place": Rect2i(tile, BuildSites.footprint_of(type)), "until": Time.get_ticks_msec() + PENDING_MSEC, "builders": builders, "type": type})
+		_started = {"type": type, "tile": tile, "site": null, "builders": builders}
 		VFX.move_indicator(main.get_tree(), sites.center_of(type, tile))
 	else:
 		site = _place_solo(type, tile, builders, crew)
@@ -672,7 +694,55 @@ func _start_site(type: int, tile: Vector2i, builders: Array[Villager], hands: Ar
 	for old: StringName in _site_crews.keys():
 		if not deck.undo.has(old):
 			_site_crews.erase(old)
+	_started = {"type": type, "tile": tile, "site": site, "builders": builders}
 	return site
+
+
+## The site goes, with its full price back, and the same villagers build one at
+## `tile`. With `source` that is where they work afterwards. One Undo takes back
+## the whole building. {"site", "builders"}, or {"why": nothing has changed}.
+func move_site(type: int, from: Vector2i, site: BuildingBase, crew: Array, tile: Vector2i, source: ResourceNode) -> Dictionary:
+	var place: Vector2 = main.game_map.tile_to_world(tile)
+	var footprint: Vector2i = BuildSites.footprint_of(type)
+	var online: bool = NetworkSession.is_client()
+	var next: Array = _next.filter(func(entry: Dictionary) -> bool: return site != null and entry["site"].get_ref() == site)
+	if not online:
+		crew = _moves().villagers().filter(func(worker: Villager) -> bool: return worker.build_target == site)
+	crew = crew.filter(_is_there)
+	var builders: Array[Villager] = _nearest_able(crew, place, footprint, crew.size())
+	if builders.is_empty() and next.is_empty():
+		builders = _choose_builders(type, tile)
+	if builders.is_empty() and next.is_empty():
+		return {"why": "No villager can get there"}
+	var cuts: bool = source != null and not (source is WildlifeNode and source.kind == WildlifeData.BOAR)
+	if online:
+		if cuts:
+			main._dispatch_network_units("gather", NetworkSession.target_payload(source), builders)
+		if not NetworkSession.send_command("move_site", {"type": type, "from": [from.x, from.y], "position": [place.x, place.y], "ids": NetworkSession.selection_ids(builders)}):
+			return {"why": DeckWords.NOT_SENT}
+		_pending = _pending.filter(func(entry: Dictionary) -> bool: return entry["place"].position != from)
+		_pending.append({"place": Rect2i(tile, footprint), "until": Time.get_ticks_msec() + PENDING_MSEC, "builders": builders, "type": type})
+		return {"site": null, "builders": builders}
+	var before: Array[Dictionary] = []
+	before.assign(WorkerMoves.still_ours(_site_crews.get(_undo_key(site), [] as Array[Dictionary])))
+	for worker: Villager in builders:
+		if not before.any(func(entry: Dictionary) -> bool: return entry["worker"].get_ref() == worker):
+			before.append_array(_moves().note_orders([worker]))
+	deck.undo.remove(_undo_key(site))
+	TouchEconomy.of(main)._undo_placement(weakref(site), from, BuildingData.get_building_cost(type, 0))
+	if cuts:
+		for worker: Villager in builders:
+			worker.command_gather(source)
+	var moved: BuildingBase = _start_site(type, tile, builders, before.map(func(entry: Dictionary) -> Villager: return entry["worker"].get_ref()), before)
+	for entry: Dictionary in next:
+		entry["site"] = weakref(moved)
+	_note_started(type, moved)
+	return {"site": moved, "builders": builders}
+
+
+## Online: ordered there, and the map does not show it yet.
+func is_asked_at(tile: Vector2i) -> bool:
+	return _pending_places().any(func(place: Rect2i) -> bool: return place.position == tile)
 
 
 static func _undo_key(site: BuildingBase) -> StringName:
@@ -942,9 +1012,9 @@ func _tap_camp(id: StringName) -> void:
 	_plan_until = 0
 	match str(plan.get("kind", "")):
 		"beside":
-			_build(B.RESOURCE_CAMP, plan["tile"], plan["crew"], "Camp beside %s" % _crew_name(plan))
+			_by_itself(_build(B.RESOURCE_CAMP, plan["tile"], plan["crew"], "Camp beside %s" % _crew_name(plan)))
 		"move":
-			_move_crew(plan)
+			_by_itself(_move_crew(plan))
 		"walk":
 			if NetworkSession.is_client():
 				_light(id)
@@ -962,15 +1032,13 @@ static func _no_safe(plan: Dictionary) -> String:
 	return "No safe %s near. Place the Camp yourself." % BuildSites.next_name(plan)
 
 
-func _move_crew(plan: Dictionary) -> void:
+func _move_crew(plan: Dictionary) -> bool:
 	var news: String = BuildSites.next_line(plan)
 	var crew: Array = plan["crew"]
 	if NetworkSession.is_client():
 		var order: Dictionary = NetworkSession.target_payload(plan["source"])
 		order["ids"] = NetworkSession.selection_ids(crew)
-		if NetworkSession.send_command("gather", order):
-			_build(B.RESOURCE_CAMP, plan["tile"], crew, news)
-		return
+		return NetworkSession.send_command("gather", order) and _build(B.RESOURCE_CAMP, plan["tile"], crew, news)
 	var before: Array[Dictionary] = _moves().note_orders(crew)
 	# They cut first in name: the builder then goes back to these trees himself.
 	for worker: Villager in crew:
@@ -985,8 +1053,9 @@ func _move_crew(plan: Dictionary) -> void:
 		_moves().seal_orders(before)
 		_moves().send_back(before)
 		deck.say("No villager can get there")
-		return
+		return false
 	deck.say(news)
+	return true
 
 
 ## The trees lie out of sight: pay now, walk there, build on arrival.

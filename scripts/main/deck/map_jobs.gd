@@ -144,9 +144,11 @@ func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool
 	if sheep != null and sheep.global_position.distance_to(world) < away:
 		return _fetch(sheep)
 	if node is ResourceNode:
-		return _work_at(node)
+		return _build().fresh.move_beside(node) or _work_at(node)
 	match under:
 		TapRules.Under.OWN_BUILDING:
+			if _build().fresh.is_it(node):
+				return true
 			_send_builder(node)
 			return _send_farmer(node)  # Else its bar opens as always.
 		TapRules.Under.SITE:
@@ -155,7 +157,7 @@ func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool
 			var site: Node2D = _nearest_at(world, [main.game_map.sacred_site], selection.touch_building_hit_radius_px)
 			if site != null:
 				return _take_site(site)
-			return _ride_into_dark(world)
+			return _build().fresh.move_to(world) or _ride_into_dark(world)
 	return false
 
 

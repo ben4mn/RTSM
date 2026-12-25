@@ -755,6 +755,12 @@ func _what_blocks(place: Rect2i) -> String:
 	return "A building is in the way"
 
 
+## A finished drop-off of this kind stands within so many tiles.
+func has_drop_off(spot: Vector2i, kind: String, tiles: int) -> bool:
+	return _own_buildings([B.TOWN_CENTER, B.RESOURCE_CAMP]).any(func(one: BuildingBase) -> bool:
+		return BuildingData.is_drop_off_for(one.building_type, kind) and _gap(Rect2i(_map.world_to_tile(one.global_position), one.footprint), Rect2i(spot, Vector2i.ONE)) <= tiles)
+
+
 ## Free tiles between two footprints, the longer of the two directions.
 static func _gap(a: Rect2i, b: Rect2i) -> int:
 	return maxi(maxi(a.position.x - b.end.x, b.position.x - a.end.x), maxi(a.position.y - b.end.y, b.position.y - a.end.y))

@@ -32,6 +32,8 @@ const MAX_SITE_CHECKS: int = 140
 const FARM_FOOD_BANK_LIMIT: int = 800
 ## Automatic Farms leave this much wood for the player's own plans.
 const FARM_WOOD_RESERVE: int = 100
+## A site this far built stays where it is.
+const MOVES_UNTIL: float = 0.6
 
 var main: Node = null
 ## instance id -> what he did last and what became of it: {"resource", "target":
@@ -68,6 +70,7 @@ static func install(match_main: Node) -> void:
 	preload("res://scripts/main/economy_hints.gd").install(match_main)
 	match_main.ext.register_command("back_to_work", node._command_back_to_work, func(p: Dictionary) -> bool: return p.get("ids") is Array)
 	match_main.ext.register_command("dropoff", node._command_dropoff, func(p: Dictionary) -> bool: return p.get("ids") is Array and p.has("target"))
+	match_main.ext.register_command("move_site", node._command_move_site, func(p: Dictionary) -> bool: return p.get("ids") is Array and p.get("from") is Array and p.from.size() == 2 and p.has("position") and p.has("type"))
 	match_main.ext.register_command("lure", node._command_lure, func(p: Dictionary) -> bool: return p.get("ids") is Array and p.has("target"))
 
 
@@ -571,20 +574,72 @@ func _undo_placement(building_ref: WeakRef, tile: Vector2i, cost: Dictionary) ->
 	if building == null or building.state != BuildingBase.State.CONSTRUCTING:
 		return
 	var builders: Array = []
-	for entry: Variant in _units_of(0):
+	var owner: int = building.player_owner
+	for entry: Variant in _units_of(owner):
 		if is_instance_valid(entry) and entry is Villager and (entry as Villager).build_target == building:
 			builders.append(entry)
 			(entry as Villager).build_target = null
 			if (entry as Villager).current_state == UnitBase.State.BUILDING:
 				(entry as Villager).command_stop()
 				(entry as Villager).parked = false
-	(main.get("_player_buildings")[0] as Array).erase(building)
+	(main.get("_player_buildings")[owner] as Array).erase(building)
 	var map: Node2D = _map()
 	map.call("remove_building_obstacle", tile, building.footprint)
+	# Another site may take this ground before the frame ends.
+	building.state = BuildingBase.State.DESTROYED
 	building.queue_free()
-	ResourceManager.refund(0, cost)
+	ResourceManager.refund(owner, cost)
 	for builder: Villager in builders:
 		put_to_work(builder)
+
+
+## Asks as if `site`, null for none, did not stand there.
+func without(site: BuildingBase, question: Callable) -> Variant:
+	if site == null:
+		return question.call()
+	var tile: Vector2i = _map().call("world_to_tile", site.global_position)
+	var state: int = site.state
+	site.state = BuildingBase.State.DESTROYED
+	_map().call("remove_building_obstacle", tile, site.footprint)
+	var answer: Variant = question.call()
+	_map().call("place_building_obstacle", tile, site.footprint)
+	site.state = state
+	return answer
+
+
+## Server: a site that was placed a moment ago goes to another place, `from` is
+## its first tile. Its price goes back and is paid again. `ids`: who builds it.
+func _command_move_site(owner: int, packet: Dictionary, units: Array, _target: Node2D, position: Vector2) -> String:
+	var map: Node2D = _map()
+	var from := Vector2i(int(packet.from[0]), int(packet.from[1]))
+	var type: int = int(packet.type)
+	for entry: Variant in _buildings_of(owner):
+		if not is_instance_valid(entry) or entry.building_type != type or entry.state != BuildingBase.State.CONSTRUCTING or map.call("world_to_tile", entry.global_position) != from:
+			continue
+		var site := entry as BuildingBase
+		if site.build_progress > MOVES_UNTIL:
+			return "It is nearly built"
+		var fits: bool = without(site, func() -> bool:
+			return main.get("_building_placement").call("revalidate_confirmation", type, position, owner))
+		var builders: Array[Villager] = []
+		for unit: Variant in units:
+			if unit is Villager and unit.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED] and not unit.is_auto_recovering() \
+					and main.call("_can_ai_builder_reach", unit, position, site.footprint):
+				builders.append(unit)
+		if not fits:
+			return "Choose clear, visible ground"
+		if builders.is_empty():
+			return "No worker can reach this site"
+		var cost: Dictionary = BuildingData.get_building_cost(type, owner)
+		_undo_placement(weakref(site), from, cost)
+		ResourceManager.try_spend(owner, cost)
+		var moved: BuildingBase = main.call("_spawn_building", type, owner, map.call("world_to_tile", position))
+		moved.start_construction()
+		for builder: Villager in builders:
+			builder.command_build(moved)
+		main.get("_worker_order_undo").supersede(owner, builders)
+		return ""
+	return "It is not there any more"
 
 
 ## Nearest valid site for `building_type`, preferring a tidy spot beside the
