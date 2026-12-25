@@ -77,7 +77,11 @@ func one_more(type: int) -> void:
 		orders.say_missing(DeckWords.building(offer["kind"]), offer["missing"])
 		return
 	(deck.panel(&"train") as TrainBar).learn_needs(offers)
+	# Who is in the hand has his next order coming: a building this one brings neither
+	# empties it nor takes the next tap.
+	_build_orders().keeps_hand = main.game_map.selection_mgr.selected.any(func(one: Variant) -> bool: return is_instance_valid(one) and one is UnitBase)
 	orders.carry_out(id_of(type), {"kind": &"tap", "position": Vector2.INF, "count": 1}, self)
+	_build_orders().keeps_hand = false
 
 
 ## What that would bring: "+1 Archer", or "+ Range" when it is missing. Else why

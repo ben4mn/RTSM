@@ -39,6 +39,9 @@ var _shown_waiting: Array = []
 var ghost: BuildDrag
 ## What a tap on the row placed by itself: the next tap on the map moves it.
 var fresh: FreshSite
+## While a pull up on a type button builds what is missing: those in the hand stay, and
+## the next tap on the map is theirs.
+var keeps_hand: bool = false
 var _news := NewCards.new(_ages())
 
 var _lit: StringName = &""
@@ -399,7 +402,9 @@ func build_near_home(type: int, keeps: bool = false) -> bool:
 ## The row chose the place: the next tap on the map may choose another. `title`:
 ## what the line calls it.
 func _by_itself(done: bool, title: String = "") -> bool:
-	if done and not _was_kept and not _started.is_empty():
+	if done and not _was_kept and not _started.is_empty() and keeps_hand:
+		deck.say("%s placed." % DeckWords.building(_started["type"]))
+	elif done and not _was_kept and not _started.is_empty():
 		_empty_hand()
 		fresh.begin(_started["type"], _started["tile"], _started["site"], _started["builders"], title)
 	_started = {}

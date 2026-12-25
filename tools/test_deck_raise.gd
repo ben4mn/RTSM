@@ -61,7 +61,19 @@ func _missing_building() -> void:
 	expect(_own(B.ARCHERY_RANGE).size() == 1 and line() == "Range is on its way", "while it is built: %d, the line says '%s'" % [_own(B.ARCHERY_RANGE).size(), line()])
 	_own(B.ARCHERY_RANGE)[0].complete_instantly()
 	_homes[T.ARCHER] = _own(B.ARCHERY_RANGE)[0]
-	for kind: int in [T.CAVALRY, T.INFANTRY, T.SIEGE]:
+	# Soldiers in the hand stay there, and the next tap on the map is theirs: it does not
+	# move the building.
+	await _ready_again()
+	_bank(5000)
+	var warrior: Array[Node2D] = [_men[T.INFANTRY]]
+	_sel.select_many(warrior)
+	await _raise(&"army:cavalry", UP, 0.12, "+ Stable")
+	expect(_own(B.STABLE).size() == 1 and _sel.selected == warrior, "with a Warrior in the hand: %d Stables, %d picked" % [_own(B.STABLE).size(), _sel.selected.size()])
+	expect(not (main.deck_orders.handlers[&"build"] as BuildOrders).fresh.is_open() and line() == "Stable placed.", "the next tap still moves the building: '%s'" % line())
+	_sel.deselect_all()
+	_own(B.STABLE)[0].complete_instantly()
+	_homes[T.CAVALRY] = _own(B.STABLE)[0]
+	for kind: int in [T.INFANTRY, T.SIEGE]:
 		_homes[kind] = _building(HOMES[kind], Vector2i(-9 + 4 * _homes.size(), 7))
 	deck.undo.clear()
 
