@@ -19,6 +19,7 @@ func run_cases() -> void:
 	await _over_a_save()
 	await _keeps_its_word()
 	await _what_lacks_most()
+	await _waits_for_its_wood()
 
 
 func _setup() -> void:
@@ -391,3 +392,30 @@ func _what_lacks_most() -> void:
 	deck.undo.pop()
 	expect(_plan().get("resource") == "wood", "nothing waits and the Camp is for %s" % _orders._plan.get("resource"))
 	deck.close_bar()
+
+
+## Too little wood: the tap waits, and then it is the Camp the card named, also when another
+## would be the better one by then.
+func _waits_for_its_wood() -> void:
+	for camp: BuildingBase in _camps():
+		main._player_buildings[0].erase(camp)
+		camp.queue_free()
+	var tree: ResourceNode = await _cut_at(tc_tile() + Vector2i(2, -18), 4)
+	if deck.bar_name != &"build":
+		deck.open_bar(&"build")
+		await wait(0.4)
+	deck.undo.clear()
+	var bank: int = ResourceManager.get_resource(0, "wood")
+	ResourceManager.add_resource(0, "wood", -bank)
+	var plan: Dictionary = _plan()
+	expect(plan.get("kind") in ["beside", "move"] and plan["resource"] == "wood", "fixture: the card names no Wood camp: %s" % [plan.get("kind")])
+	tap(&"build:camp")
+	expect(_camps().is_empty() and card(&"build:camp").kept and line().begins_with("Wood camp: ") and line().ends_with(" more wood"), "a Camp without wood says '%s'" % line())
+	for worker: Villager in own_villagers():
+		worker.command_stop()
+	_orders._plan_until = 0
+	main.deck_orders.refresh()
+	expect(_orders._plan.get("tile") != plan["tile"], "fixture: the card still means the same place")
+	ResourceManager.add_resource(0, "wood", bank)
+	await wait(0.6)
+	expect(_camps().size() == 1 and map.world_to_tile(_camps()[0].global_position) == plan["tile"] and line().begins_with("Wood camp placed"), "%d Camps, not the one the card named beside %s: '%s'" % [_camps().size(), tree.tile_position, line()])

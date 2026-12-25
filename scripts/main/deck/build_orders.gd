@@ -24,6 +24,8 @@ const AGAIN_MSEC := 800
 const ONE_A_TAP: Array[int] = [B.HOUSE, B.FARM]
 ## The places of the other cards stay deaf this long once a card is lit.
 const LIT_GUARD_MSEC := 600
+## So often a building that waits for the enemies to leave looks for a place again.
+const PEACE_MSEC := 1500
 ## Match seconds a crew may look for trees it once saw.
 const WALK_SECONDS := 120.0
 const WALK_KEY := &"build:walk"
@@ -374,7 +376,8 @@ func _refuse(type: int, keeps: bool = false) -> bool:
 	var lack: Dictionary = ResourceManager.get_missing_resources(0, cost)
 	if not lack.is_empty() and refusal == "%s needs %s" % [DeckWords.building(type), DeckWords.more(lack)]:
 		if keeps and (_has_free_villager() or _next_builder(type) != null):
-			orders.keep_tap(BuildBar.id_of(type), DeckWords.building(type), cost)
+			var plan: Dictionary = _camp_plan() if type == B.RESOURCE_CAMP else {}
+			orders.keep_tap(BuildBar.id_of(type), DeckWords.building(type) if plan.is_empty() else BuildBar.camp_name(plan.get("resource", "")), cost, KeptTap.SECONDS, {} if plan.is_empty() else {"camp": plan})
 		else:
 			orders.say_missing(DeckWords.building(type), lack)
 		return true
@@ -408,7 +411,7 @@ func _tap(id: StringName, args: Dictionary = {}) -> void:
 	elif type in BY_HAND:
 		_light(id)
 	else:
-		_tap_camp(id)
+		_tap_camp(id, args.get("camp", {}))
 
 
 ## The card still names the Camp that has just been placed. When the next one would
@@ -468,12 +471,28 @@ func build_near_home(type: int, keeps: bool = false) -> bool:
 	_look_for_threats()
 	var tile: Vector2i = sites.near_home(type, _pending_places())
 	if tile == BuildSites.NONE:
-		deck.say("%s near home. %s." % ["No safe place" if sites.left_out else "No room", DRAG_FIRST])
+		if _was_kept and sites.left_out:
+			_wait_for_peace(type)
+		else:
+			deck.say("%s near home. %s." % ["No safe place" if sites.left_out else "No room", DRAG_FIRST])
 		return false
 	var builder: Villager = _next_builder(type)
 	if builder != null and _picked_villagers().is_empty() and not _is_through_fight(builder, tile):
 		return _by_itself(_build_next(type, tile, builder))
 	return _by_itself(_build(type, tile))
+
+
+## The price of a tap that waited is there now, but enemies stand wherever the building
+## could be. It waits on for them to leave.
+func _wait_for_peace(type: int) -> void:
+	var look := {"next": Time.get_ticks_msec() + PEACE_MSEC, "is_safe": false}
+	orders.keep_tap(BuildBar.id_of(type), DeckWords.building(type), BuildingData.get_building_cost(type, 0), KeptTap.SECONDS, {}, func() -> float:
+		if not look["is_safe"] and Time.get_ticks_msec() >= look["next"]:
+			look["next"] = Time.get_ticks_msec() + PEACE_MSEC
+			_look_for_threats()
+			look["is_safe"] = sites.near_home(type, _pending_places()) != BuildSites.NONE
+		return 0.0 if look["is_safe"] else INF)
+	deck.say("%s waits: enemies are near." % DeckWords.building(type))
 
 
 ## The row chose the place: the next tap on the map may choose another. `title`:
@@ -1211,8 +1230,9 @@ func _camp_plan() -> Dictionary:
 	return _plan if deck.bar_name == &"build" and sites.still_good(_plan) else sites.camp_plan(orders.lacking())
 
 
-func _tap_camp(id: StringName) -> void:
-	var plan: Dictionary = _camp_plan()
+## `named`: the Camp its card named when a tap that waited for its price was made, or {}.
+func _tap_camp(id: StringName, named: Dictionary = {}) -> void:
+	var plan: Dictionary = named if sites.still_good(named) else _camp_plan()
 	_plan_until = 0
 	var title: String = BuildBar.camp_name(plan.get("resource", ""))
 	match str(plan.get("kind", "")):

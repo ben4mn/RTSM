@@ -19,6 +19,7 @@ func run_cases() -> void:
 	await _undo_keeps_its_place()
 	await _several_wait_in_order()
 	await _barracks_waits()
+	await _raiders_are_there()
 	await _a_hold_does_not_wait()
 	await _forgotten()
 	await _own_bar_of_a_building()
@@ -270,6 +271,31 @@ func _barracks_waits() -> void:
 	await wait(0.5)
 	expect(_own(B.BARRACKS).size() == 1, "%d Barracks" % _own(B.BARRACKS).size())
 	_own(B.BARRACKS)[0].complete_instantly()
+	deck.undo.clear()
+
+
+## The price comes while raiders leave no safe place: it is placed when they are gone.
+func _raiders_are_there() -> void:
+	await _open(&"build")
+	_bank(0, 10, 0)
+	var before: int = _own(B.HOUSE).size()
+	tap(&"build:house")
+	expect(card(&"build:house").kept, "a House without wood does not wait: %s" % line())
+	var raiders: Array[Node2D] = []
+	for beside: Vector2i in [Vector2i(9, 0), Vector2i(-7, 0), Vector2i(0, 9), Vector2i(0, -7)]:
+		var raider: UnitBase = place(UnitData.UnitType.INFANTRY, 1, map.tile_to_world(tc_tile() + beside))
+		raider.set_physics_process(false)
+		raider.set_process(false)
+		raiders.append(raider)
+	await wait(0.3)
+	_bank(0, 200, 0)
+	await wait(0.5)
+	expect(_own(B.HOUSE).size() == before and card(&"build:house").kept and line() == "House waits: enemies are near.", "beside raiders %d are built: '%s'" % [_own(B.HOUSE).size() - before, line()])
+	remove(raiders)
+	(main.deck_orders.handlers[&"field"] as FieldOrders)._raid = {}
+	await wait(2.0)
+	expect(_own(B.HOUSE).size() == before + 1 and not card(&"build:house").kept, "they are gone, and %d are built: '%s'" % [_own(B.HOUSE).size() - before, line()])
+	_own(B.HOUSE).back().complete_instantly()
 	deck.undo.clear()
 
 

@@ -111,6 +111,8 @@ func _hurt_men_in_the_hand() -> void:
 	var men: Array[Node2D] = _squad(T.INFANTRY, 4, _far_from_both())
 	for man: UnitBase in men.slice(0, 2):
 		man.hp = man.max_hp * 0.2
+	# Below 60 % he runs only when nobody is red.
+	(men[2] as UnitBase).hp = men[2].max_hp * 0.5
 	await _nobody_picked(_field)
 	expect(card(&"army:hurt").look == DeckCard.Look.GREY or not card(&"army:hurt").is_visible_in_tree(), "fixture: Save hurt is lit for nobody here")
 	_sel.select_many(men)
@@ -169,6 +171,14 @@ func _one_man_he_has_touched() -> void:
 	await wait(0.8)
 	tap_at(screen_of(foes[1].get_visual_position() + Vector2(4, -8)))
 	expect((men[2] as UnitBase).attack_target == foes[1] and men[1] not in _sel.selected, "a tap on an enemy beside another man is no attack: '%s'" % line())
+	# From far away a finger covers both.
+	map.camera.zoom = Vector2.ONE * 0.42
+	await look_at_place(_field)
+	await wait(0.8)
+	tap_at(screen_of(foes[0].get_visual_position() + Vector2(-2, -8)))
+	expect((men[2] as UnitBase).attack_target == foes[0] and men[0] not in _sel.selected, "from far away a tap on an enemy beside another man is no attack: '%s'" % line())
+	map.camera.zoom = Vector2.ONE
+	await look_at_place(_field)
 	await wait(0.8)
 	_sel.select_many([men[0], men[1]] as Array[Node2D])
 	await wait(0.1)

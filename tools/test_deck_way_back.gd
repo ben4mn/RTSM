@@ -126,6 +126,15 @@ func _too_few_there() -> void:
 	tap(&"army:all")
 	expect(_riders.all(func(rider: Node2D) -> bool: return rider in map.selection_mgr.selected) and map.camera.position == there, "Army calls %d: '%s'" % [map.selection_mgr.selected.size(), line()])
 	await _quiet()
+	# Who stands there and does not fight yet is none of those who come.
+	for unit: UnitBase in raiders + guards:
+		unit.set_physics_process(false)
+		unit.set_process(false)
+		unit.command_stop()
+	await _fly()
+	expect(guards.all(func(guard: UnitBase) -> bool: return guard.current_state == UnitBase.State.IDLE), "fixture: the two there fight already")
+	expect(line() == "2 here. Tap Army to call 3.", "two stand there against five, and it says '%s'" % line())
+	await _quiet()
 	remove(guards + raiders)
 
 
