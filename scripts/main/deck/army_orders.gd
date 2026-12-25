@@ -37,7 +37,8 @@ const STILL_THERE_TILES := 6.0
 ## On the small map a place this near to a shrine means it, in tiles.
 const SITE_TILES := 2.0
 ## So long after the last thing you did with them they are let go. In eight
-## matches of testers 2 of 393 taps for soldiers came after a longer rest.
+## matches of testers 35 of 672 taps on the map for soldiers came after such a
+## rest, many of them in fights, where this clock stands still.
 const QUIET_SECONDS := 7.0
 ## And so long after their fight, when you did nothing since: what comes next is
 ## mostly a job for somebody else.
