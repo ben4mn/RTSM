@@ -94,6 +94,20 @@ func _test_dark() -> void:
 	await wait(0.8)
 	tap_at(spot)
 	expect(scout.move_target.distance_to(first) > 100.0 and line() == "The Scout is on his way.", "the line says tap again, and he stays: '%s'" % line())
+	# The same where a button is near: the line has asked for this tap.
+	await wait(0.8)
+	first = scout.move_target
+	spot = _dark_point(true)
+	deck.deafen_spot(spot, 12.0)
+	await wait(1.4)
+	tap_at(spot)
+	expect(line() == ControlDeck.LEFT_WORDS, "fixture: it asks for no second tap: '%s'" % line())
+	await wait(0.8)
+	tap_at(spot)
+	expect(line() == "The Scout is on his way.", "it asks for a second tap and refuses that: '%s'" % line())
+	expect(not deck.is_beside_card(spot, MapJobs.SLIP), "the third tap there is a slip again at once")
+	await wait(ControlDeck.AGAIN_MSEC / 1000.0)
+	expect(deck.is_beside_card(spot, MapJobs.SLIP), "that place is never near a button again")
 	# Behind the edge of the map it is as dark.
 	map.selection_mgr.bare_tap.call({"under": TapRules.Under.GROUND, "node": null}, map.tile_to_world(Vector2i(40, -20)))
 	expect(map.world_to_tile(scout.move_target).y < 4, "a tap behind the edge does not send him to the edge")
@@ -186,6 +200,13 @@ func _test_site_without_builder() -> void:
 	await frames(2)
 	expect(_workers_at(site) == 1, "a second tap sends one more")
 	expect(deck.bar_name == &"building", "its bar with Cancel does not open")
+	var builder: Villager = own_villagers().filter(func(worker: Villager) -> bool: return worker.build_target == site)[0]
+	builder.global_position = site.global_position + Vector2(0, 400)
+	main.deck_orders.refresh()
+	expect(line().ends_with("% built. A villager is on the way."), "it does not say that somebody comes: '%s'" % line())
+	builder.global_position = site.global_position + Vector2(0, 40)
+	main.deck_orders.refresh()
+	expect(line().ends_with("% built"), "he works on it, and it says: '%s'" % line())
 	map.selection_mgr.deselect_all()
 	site.complete_instantly()
 	await frames(3)
@@ -254,6 +275,8 @@ func _test_after_a_raid() -> void:
 	tap(&"news:first")
 	await frames(2)
 	expect(_workers_at(houses[0]) == 1 and _workers_at(houses[1]) == 1, "one tap sends %d and %d: '%s'" % [_workers_at(houses[0]), _workers_at(houses[1]), line()])
+	await wait(0.9)
+	expect(not notices().any(func(text: String) -> bool: return "damaged" in text), "they repair, and the notice still asks for it")
 	await step(30.0)
 	expect(not notices().any(func(text: String) -> bool: return "damaged" in text), "it is offered again for the same raid")
 

@@ -14,6 +14,8 @@ const LONGEST_GUARD_MSEC := 2000
 const WAITING_ALPHA := 0.45
 const CARD_WIDTH := 560.0
 const FRONT_HEIGHT := 296.0
+## So high is the table of numbers.
+const TABLE_HEIGHT := 370.0
 ## Over the picture the card is a narrow one at the left edge, under the sky.
 const SIDE_WIDTH := 344.0
 const SLIDE := 36.0
@@ -184,8 +186,8 @@ func _fit_panel_to_size(viewport_size: Vector2, safe_area: Rect2 = Rect2(), web_
 		if panel_center.x + width * 0.5 > tools_left:
 			var beside_tools := tools_left - safe_bounds.position.x - 8.0
 			var below_tools := safe_bounds.end.y - web_tools_clearance
-			# The short front fits below them in the middle. The table does not.
-			if beside_tools >= 480.0 and (_details_open or below_tools < FRONT_HEIGHT):
+			# The short front fits below them in the middle, the table only on an opened Duo.
+			if beside_tools >= 480.0 and below_tools < (TABLE_HEIGHT if _details_open else FRONT_HEIGHT):
 				width = minf(width, beside_tools)
 				panel_center.x = tools_left - width * 0.5
 			elif below_tools >= 200.0:
@@ -433,8 +435,8 @@ func _fill_details(stats: Dictionary) -> void:
 	_stats_header.get_node("Right").visible = not _online_result
 	_stats_header.get_node("Center").text = "YOUR TOTALS" if _online_result else "MATCH TOTALS"
 	_stats_header.get_node("Center").horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if _online_result else HORIZONTAL_ALIGNMENT_CENTER
-	_set_kingdom(true, int(stats.get("player_civilization", -1)), "YOU", str(stats.get("plan", "")))
-	_set_kingdom(false, int(stats.get("opponent_civilization", -1)), str(stats.get("rival", "Rival")).to_upper(), str(stats.get("ai_plan", "")))
+	_set_kingdom(true, int(stats.get("player_civilization", -1)), "YOU")
+	_set_kingdom(false, int(stats.get("opponent_civilization", -1)), str(stats.get("rival", "Rival")).to_upper())
 	score_bar.set_meta("known", not _online_result and stats.has_all(["score", "ai_score"]))
 	player_score_label.text = "" if _online_result else "You: %d" % stats.get("score", 0)
 	ai_score_label.text = "" if _online_result else "%s: %d" % [stats.get("rival", "Rival"), stats.get("ai_score", 0)]
@@ -446,7 +448,9 @@ func _fill_details(stats: Dictionary) -> void:
 	_add_stat_row("Resources Gathered", "resources_gathered", stats)
 	if not _online_result:
 		_add_stat_row("Sacred Control", "sacred_control_seconds", stats)
-	_add_raids(RaidLoot.summary(stats.get("raids", {})), "" if _online_result else RaidLoot.summary(stats.get("ai_raids", {})))
+	_add_words("Raids", RaidLoot.summary(stats.get("raids", {})), "" if _online_result else RaidLoot.summary(stats.get("ai_raids", {})))
+	# In the headings two plans each made the card wider than the screen.
+	_add_words("Chose", str(stats.get("plan", "")), "" if _online_result else str(stats.get("ai_plan", "")))
 
 
 func _show_details(open: bool) -> void:
@@ -477,7 +481,7 @@ func _format_timing(seconds_value: float) -> String:
 	return "%d:%02d" % [total_seconds / 60, total_seconds % 60]
 
 
-func _set_kingdom(home: bool, civilization: int, who: String, plan: String) -> void:
+func _set_kingdom(home: bool, civilization: int, who: String) -> void:
 	var heading: Label = _stats_header.get_node("Left" if home else "Right")
 	var crest: TextureRect = result_label.get_node("PlayerCrest" if home else "RivalCrest")
 	heading.text = who
@@ -487,8 +491,6 @@ func _set_kingdom(home: bool, civilization: int, who: String, plan: String) -> v
 		crest.texture = load(kingdom.icon_path)
 		var land: String = str(kingdom.name).to_upper()
 		heading.text = "%s · %s" % ([who, land] if home else [land, who])
-	if plan != "":
-		heading.text = "%s · %s" % ([heading.text, plan.to_upper()] if home else [plan.to_upper(), heading.text])
 
 
 func _closed_clock_note(stats: Dictionary) -> String:
@@ -562,10 +564,10 @@ func _add_stat_row(label_text: String, key: String, stats: Dictionary) -> void:
 	stats_container.add_child(row)
 
 
-func _add_raids(own: String, theirs: String) -> void:
+func _add_words(title: String, own: String, theirs: String) -> void:
 	if own.is_empty() and theirs.is_empty():
 		return
-	_add_stat_row("Raids", "", {})
+	_add_stat_row(title, "", {})
 	var row: HBoxContainer = stats_container.get_child(-1)
 	for side: Array in [[row.get_child(0), own], [row.get_child(2), theirs]]:
 		side[0].text = side[1] if side[1] != "" else "—"

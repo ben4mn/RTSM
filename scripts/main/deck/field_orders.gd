@@ -98,6 +98,8 @@ var _ticked_at: int = 0
 var _hint: Array = []
 ## [text, msec] of small news that waits for a free line; the newest.
 var _aside: Array = []
+## When the Sacred Site became yours and the line has not told so yet (msec).
+var _taken_at: int = -ASIDE_MSEC - 1
 var _wake: float = INF
 ## How far the site is held, and when that last fell.
 var _hold: float = 0.0
@@ -109,6 +111,8 @@ var _played: float = 0.0
 ## The Sacred Site was fully yours at the last look.
 var _held: bool = false
 var _goal_told: bool = false
+## How many Town Centers of yours and of theirs had fallen at the last look.
+var _towns_fallen: Array[int] = [0, 0]
 ## Where the picked people were last sent.
 var _sent_to := Vector2i.ZERO
 ## Whoever is in hand as a finger lands on the small map goes there when it lifts.
@@ -344,6 +348,7 @@ func tick() -> void:
 		_back = {}
 	_watch_site()
 	_watch_age()
+	_watch_towns(loaded)
 	_tell_goal()
 	_tell_waits()
 	if not _hint.is_empty() and not deck.snapshot.get("fighting", false):
@@ -404,8 +409,12 @@ func _watch_site() -> void:
 		_hold_fell_at = GameManager.game_time
 	_hold = site.capture_progress
 	if _is_held() and not _held:
-		deck.say(SacredChip.taken(site.get_status()), TAKEN_SECONDS)
+		_taken_at = Time.get_ticks_msec()
 	_held = _is_held()
+	# It waits until the answer to your last tap has been read.
+	if _held and not deck.is_saying() and Time.get_ticks_msec() - _taken_at <= ASIDE_MSEC:
+		deck.say(SacredChip.taken(site.get_status()), TAKEN_SECONDS)
+		_taken_at = -ASIDE_MSEC - 1
 	_watch_ring(site)
 	var wake: float = site.victory_wake_remaining()
 	if is_finite(_wake):
@@ -422,6 +431,29 @@ func _watch_ring(site: Node2D) -> void:
 	if GameManager.game_time - _empty_since >= EMPTY_SECONDS and absf(GameManager.game_time - _empty_told) > EMPTY_TOLD_SECONDS:
 		_empty_told = GameManager.game_time
 		tell("Sacred Site empty", _look_at.bind(site.global_position))
+
+
+## A Town Center fell and the match goes on: how many still stand. Theirs gets a fanfare.
+func _watch_towns(loaded: bool) -> void:
+	var fallen: Array = main._stats[0].get("fallen_towns", [[0, 0], [0, 0]])
+	for side: int in 2:
+		var count: int = int(fallen[side][0])
+		var standing: int = int(fallen[side][1])
+		if count > _towns_fallen[side] and not loaded:
+			tell("%s Town Center fell. %s" % ["Your" if side == 0 else "Their", "1 more stands" if standing == 1 else "%d more stand" % standing], _look_at_their_town)
+			AudioManager.play_ui("sacred_lost" if side == 0 else "age_up")
+		_towns_fallen[side] = count
+
+
+## The nearest one of theirs one has seen.
+func _look_at_their_town() -> void:
+	var here: Vector2 = main.game_map.camera.position
+	var towns: Array[Vector2] = _army()._their_towns()
+	if towns.is_empty():
+		deck.say("You have not found it yet.")
+		return
+	towns.sort_custom(func(a: Vector2, b: Vector2) -> bool: return tiles_between(a, here) < tiles_between(b, here))
+	_look_at(towns[0])
 
 
 func _is_held() -> bool:

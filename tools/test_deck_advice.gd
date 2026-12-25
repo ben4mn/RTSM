@@ -31,6 +31,10 @@ func _counter_once(advice: SoldierAdvice) -> void:
 	expect(not "beat them" in _said(advice, warriors), "the same kind again: %s" % line())
 	expect(not "beat them" in _said(advice, riders), "another kind too soon: %s" % line())
 	GameManager.game_time += SoldierAdvice.AGAIN_SECONDS
+	# A lit card asks where it should stand: nothing talks over that.
+	deck.snapshot.get_or_add("build", {})["asks"] = true
+	expect(not "beat them" in _said(advice, riders), "it talks over a question: %s" % line())
+	deck.snapshot["build"]["asks"] = false
 	expect(_said(advice, riders) == SoldierAdvice.counter_line(riders), "another kind later: %s" % line())
 
 

@@ -726,6 +726,7 @@ func repair_all() -> void:
 		deck.say(_nobody_went())
 		return
 	_keep_repair(entries, sent)
+	_forget_offer()
 	var who: String = "1 villager repairs" if sent == 1 else "%d villagers repair" % sent
 	deck.say("%s. The other %d wait." % [who, wanted - sent] if sent < wanted - 1 else "%s. One building waits." % who if sent < wanted else "%s." % who)
 
@@ -798,8 +799,7 @@ func _offer_repairs() -> void:
 	if field._hits.any(func(hit: Dictionary) -> bool: return hit["struck"]):
 		if not _was_raided:
 			_was_raided = true
-			for count: int in range(1, 100):
-				field.notices.forget(_repair_text(count))
+			_forget_offer()
 		return
 	if not _was_raided or not field._hits.is_empty() or deck.snapshot.get("fighting", false):
 		return
@@ -807,6 +807,12 @@ func _offer_repairs() -> void:
 	var damaged: Array[BuildingBase] = _damaged()
 	if not damaged.is_empty() and not damaged.any(_is_under_attack):
 		field.notices.offer(_repair_text(damaged.size()), "repair", NoticeRules.OTHER, "Tap: repair", repair_all)
+
+
+## The notice that offers repairs goes: they are on their way, or the next raid is here.
+func _forget_offer() -> void:
+	for count: int in range(1, 100):
+		(orders.handlers[&"field"] as FieldOrders).notices.forget(_repair_text(count))
 
 
 static func _repair_text(count: int) -> String:

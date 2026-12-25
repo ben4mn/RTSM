@@ -31,6 +31,9 @@ const LINE_PADDING := 8.0
 const LEFT_WORDS := "A button was there just now. Tap again."
 ## What was said a moment ago is not read yet.
 const FRESH_MSEC := 400
+## So long, and so near, the second tap counts that the line has asked for.
+const AGAIN_MSEC := 4000
+const AGAIN_REACH := 48.0
 
 var undo := UndoStack.new()
 ## The open bar, or &"".
@@ -47,6 +50,9 @@ var _line: Label
 var _said: String = ""
 var _said_left: float = 0.0
 var _said_at: int = -FRESH_MSEC
+## Where the line asked for a second tap last, and when.
+var _again_at: Vector2 = Vector2.INF
+var _again_msec: int = -AGAIN_MSEC
 var _highlighted: StringName = &""
 var _quiet: bool = false
 var _undo_card: DeckCard
@@ -219,6 +225,7 @@ func close_bar(keeps_line: bool = false) -> void:
 	if bar_name != &"":
 		var said: String = _said
 		var left: float = _said_left
+		var at: int = _said_at
 		# Closed by the player's own hand, which goes on to the map.
 		_left.is_soon = keeps_line
 		_put_away(bar_name)
@@ -227,6 +234,8 @@ func close_bar(keeps_line: bool = false) -> void:
 		_after_bar_change()
 		if keeps_line and left > 0.0:
 			say(said, left)
+			# It is no answer to what the finger does next.
+			_said_at = at
 
 
 func toggle_bar(bar: StringName) -> void:
@@ -380,6 +389,8 @@ func _on_caught(point: Vector2) -> void:
 
 func _tell_left(point: Vector2) -> void:
 	_left.forget(point)
+	_again_at = point
+	_again_msec = Time.get_ticks_msec()
 	say(LEFT_WORDS)
 
 
@@ -393,7 +404,10 @@ func was_card_at(point: Vector2) -> bool:
 
 
 ## A card or the small map is so near to this point that a thumb may have slipped off it.
+## Not where the line has just asked for a second tap.
 func is_beside_card(point: Vector2, reach: float) -> bool:
+	if Time.get_ticks_msec() - _again_msec < AGAIN_MSEC and point.distance_to(_again_at) <= AGAIN_REACH:
+		return false
 	return get_occlusion_rects().any(func(rect: Rect2) -> bool: return rect.grow(reach).has_point(point))
 
 

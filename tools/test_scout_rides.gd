@@ -18,6 +18,7 @@ func run_cases() -> void:
 	await _test_sheep_walk_home()
 	await _test_stands_in_the_dark()
 	await _test_hit()
+	await _test_hit_and_goes_on()
 	await _test_shelter()
 	await _test_old_save()
 
@@ -113,6 +114,27 @@ func _test_hit() -> void:
 	await step(2.5)
 	expect((scout.global_position - there).dot(ahead) < 60.0, "a hit does not turn him: %.0f on" % (scout.global_position - there).dot(ahead))
 	scout.hp = scout.max_hp
+
+
+## What he was to do next outlives a run (small, round 13: he forgot it and stood for two
+## minutes). Hit on the way there he has nothing more to do.
+func _test_hit_and_goes_on() -> void:
+	scout.command_stop()
+	var home: Vector2 = tc.global_position
+	scout.global_position = map.tile_to_world(free_tile(tc_tile() + Vector2i(9, -9)))
+	var enemy: UnitBase = place(T.INFANTRY, 1, scout.global_position + Vector2(150, 0))
+	enemy.set_process(false)
+	await step(1.0)
+	var goal: Vector2 = map.tile_to_world(free_tile(tc_tile() + Vector2i(12, 6)))
+	scout.command_move(scout.global_position + Vector2(100, 0))
+	expect(NextOrders.give([scout], goal, null) == 1, "fixture: he takes no second order")
+	scout.take_damage(3.0)
+	expect(await step_until(func() -> bool: return FieldOrders.tiles_between(scout.global_position, enemy.global_position) > ScoutRides.CLOSE_TILES + 1.0, 8.0), "hit, he stays near the enemy")
+	expect(scout.queued_orders.size() == 1 or scout.move_target.distance_to(goal) < 100.0, "he forgets his second order as he runs")
+	expect(await step_until(func() -> bool: return scout.global_position.distance_to(goal) < 100.0, 60.0), "he does not go on: %.0f from it, %.0f from home" % [scout.global_position.distance_to(goal), scout.global_position.distance_to(home)])
+	remove([enemy])
+	scout.hp = scout.max_hp
+	scout.command_stop()
 
 
 func _test_shelter() -> void:

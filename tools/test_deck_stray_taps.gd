@@ -250,6 +250,23 @@ func _a_row_that_closes() -> void:
 		await wait(0.4)
 		expect(not deck.owns_point(spot), "%s: the place never becomes map" % way)
 	deck.undo.clear()
+	# What the line said before is no answer to the tap that now comes too soon.
+	var soldier: UnitBase = spawn(U.INFANTRY, 0, Vector2i(5, 3))
+	map.selection_mgr.select_single(soldier)
+	soldier.command_stop()
+	deck.open_bar(&"train")
+	await wait(ControlDeck.OPENED_MSEC / 1000.0 + 0.2)
+	deck.say("1 picked.")
+	await wait(0.6)
+	spot = center(&"train:infantry")
+	var order: int = soldier.get_command_generation()
+	tap(&"pad:train")
+	expect(deck.bar_name == &"" and line() == "1 picked.", "fixture: the row is closed and the line stands: '%s'" % line())
+	await wait(0.15)
+	tap_at(spot)
+	expect(soldier.get_command_generation() == order and line() == ControlDeck.LEFT_WORDS, "an order is lost in silence behind a row just closed: '%s'" % line())
+	remove([soldier])
+	await wait(0.8)
 
 
 ## In a fight Undo is a bare arrow: the first tap says what it takes back.

@@ -152,6 +152,8 @@ var _last_train_feedback: String = ""
 var _navigation_feedback_available_msec: int = 0
 ## When the player last gave an order on the map.
 var _ordered_msec: int = -ORDER_ANSWER_MSEC
+## The instance id of what that order was for, 0 for a place.
+var _ordered_at: int = 0
 
 const MATCH_LEARNING_SCRIPT := preload("res://scripts/main/match_learning.gd")
 const BATTLE_RECEIPTS_SCRIPT := preload("res://scripts/main/battle_receipts.gd")
@@ -506,7 +508,9 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 	var selection_mgr: Node = game_map.selection_mgr
 	selection_mgr.move_command.connect(_on_move_command)
 	selection_mgr.queue_order_command.connect(_on_queue_order_command)
-	selection_mgr.order_given.connect(func(_order: TapRules.Order, _target: Node2D) -> void: _ordered_msec = Time.get_ticks_msec())
+	selection_mgr.order_given.connect(func(_order: TapRules.Order, target: Node2D) -> void:
+		_ordered_msec = Time.get_ticks_msec()
+		_ordered_at = target.get_instance_id() if target != null else 0)
 	selection_mgr.attack_command.connect(_on_attack_command)
 	selection_mgr.gather_command.connect(_on_gather_command)
 	selection_mgr.build_command.connect(_on_build_command)
@@ -1522,11 +1526,20 @@ func _on_player_unit_navigation_failed(unit: UnitBase, _target_position: Vector2
 	):
 		return
 	var now: int = Time.get_ticks_msec()
-	if now < _navigation_feedback_available_msec or now - _ordered_msec > ORDER_ANSWER_MSEC:
+	if now < _navigation_feedback_available_msec or now - _ordered_msec > ORDER_ANSWER_MSEC or _has_fallen(_ordered_at):
 		return
 	_navigation_feedback_available_msec = now + 3000
 	# Explain the failed order without disclosing unseen terrain or blockers.
 	hud.show_notification("Route blocked. Try another spot.", KingdomTheme.RUST)
+
+
+## What they were sent at is gone: where they walk now is no order of yours.
+static func _has_fallen(id: int) -> bool:
+	if id == 0:
+		return false
+	var target: Object = instance_from_id(id)
+	return not is_instance_valid(target) or target is BuildingBase and target.state == BuildingBase.State.DESTROYED \
+		or target is UnitBase and target.current_state == UnitBase.State.DEAD
 
 
 ## Nobody of those who were sent at it gets there.
@@ -1619,9 +1632,12 @@ func _on_building_destroyed(building: BuildingBase, player_id: int, tile_pos: Ve
 		game_map.unregister_harvestable(building)
 	_stats[player_id]["buildings_lost"] += 1
 	game_map.remove_building_obstacle(tile_pos, building.footprint)
+	var is_town: bool = building.building_type == BuildingData.BuildingType.TOWN_CENTER
 	if player_id == 0 and is_instance_valid(_battlefield_feedback):
 		_battlefield_feedback.call("report_attack", building.building_name, building.global_position)
-		hud.show_notification("Lost: " + building.building_name)
+		# Of a finished Town Center FieldOrders tells more.
+		if not is_town or building.build_progress < 1.0:
+			hud.show_notification("Lost: " + building.building_name)
 
 	if building.pop_provided > 0:
 		# Existing units and reservations survive an over-cap state. The cap ledger
@@ -1629,17 +1645,25 @@ func _on_building_destroyed(building: BuildingBase, player_id: int, tile_pos: Ve
 		GameManager.revoke_population_cap(building.get_instance_id())
 
 	# Check win condition: Town Center destroyed.
-	if building.building_type == BuildingData.BuildingType.TOWN_CENTER:
-		var has_tc := false
-		for b in _player_buildings[player_id]:
-			# Round 2 E2: an unfinished foundation does not keep a broken kingdom alive.
-			if is_instance_valid(b) and b.building_type == BuildingData.BuildingType.TOWN_CENTER and b.state == BuildingBase.State.ACTIVE:
-				has_tc = true
-				break
-		if not has_tc:
+	if is_town:
+		# Round 2 E2: an unfinished foundation does not keep a broken kingdom alive.
+		var standing: int = _player_buildings[player_id].filter(func(entry: Variant) -> bool:
+			return is_instance_valid(entry) and entry.building_type == BuildingData.BuildingType.TOWN_CENTER and entry.state == BuildingBase.State.ACTIVE).size()
+		if standing == 0:
 			_fallen_town_center = building
 			var winner_id: int = 1 if player_id == 0 else 0
 			_conclude_match(winner_id, "%s destroyed" % building.building_name)
+		elif building.build_progress >= 1.0:
+			_note_town_fell(player_id, standing)
+
+
+## Each side's "fallen_towns": first its own, then the other's, [how many fell, how many
+## stood then]. Online they go to the players with the rest of their numbers.
+func _note_town_fell(player_id: int, standing: int) -> void:
+	for side: int in 2:
+		var towns: Array = _stats[side].get_or_add("fallen_towns", [[0, 0], [0, 0]])
+		var whose: int = 0 if side == player_id else 1
+		towns[whose] = [int(towns[whose][0]) + 1, standing]
 
 
 # =========================================================================

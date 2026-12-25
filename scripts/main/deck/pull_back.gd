@@ -47,7 +47,9 @@ const AT_FIGHT_TILES := 10.0
 ## towards home. Fewer Riders by themselves leave to any side, through the enemies and
 ## past their buildings too: a raid is over sooner than one can say so.
 const ASSAULT_TILES := 8.0
-## Against so many times their number men on foot flee through them as well.
+## Against so many times their number men on foot flee through them as well. Whoever does not
+## win flees also to a far place towards home where other enemies are: first away from
+## here, and there he fights.
 const HOPELESS := 2
 ## So many times the enemies' number, and nothing that shoots against them: they win, so
 ## a tap sends them on, and who is in their way is fought. Only home from out there they
@@ -179,7 +181,8 @@ static func _leads_out(fight: Dictionary, enemies: Array[UnitBase], home: Vector
 		return false
 	var around: Array[Node2D] = _around(fight, enemies)
 	var clear: float = BLADES_FOE_TILES if blades else FOE_TILES
-	if enemies.any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, place) < (clear if enemy in around else CLEAR_TILES)):
+	var goes_home: bool = far >= FAR_TILES and _is_homeward(center, home, place) and _strength(fight, enemies) >= fight["men"].size()
+	if enemies.any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, place) < (clear if enemy in around else 0.0 if goes_home else CLEAR_TILES)):
 		return false
 	var way: Vector2 = FieldOrders.on_ground(place - center)
 	if far >= FAR_TILES:

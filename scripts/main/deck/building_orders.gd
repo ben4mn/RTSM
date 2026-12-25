@@ -11,6 +11,8 @@ const DEMOLISH := &"building:demolish"
 const REPAIR := &"building:repair"
 ## A double tap on "Cancel last" must not run on into the upgrade.
 const TURN_GUARD_MSEC := 600
+## Who is this near to a site works on it.
+const THERE_TILES := 4.0
 
 var _picked: BuildingBase
 var _news := NewCards.new(_ages())
@@ -95,7 +97,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 		"cancel": {}, "demolish": false, "repair": _jobs().repair_offer(_picked), "line": ""}
 	snapshot["building"] = data
 	if _picked.state == BuildingBase.State.CONSTRUCTING:
-		data["line"] = "%d%% built" % int(_picked.build_progress * 100.0)
+		data["line"] = "%d%% built%s" % [int(_picked.build_progress * 100.0), ". A villager is on the way." if _is_builder_coming() else ""]
 		data["cancel"] = {"what": "site"}
 	for type: int in _makes(_picked):
 		data["makes"].append(TrainOffers.at(_picked, type))
@@ -113,6 +115,14 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 		data["line"] = "%s under way" % UpgradeText.title(_picked.research_id)
 	elif UnitData.UnitType.VILLAGER in _picked.trainable_units and _picked.state == BuildingBase.State.ACTIVE:
 		data["line"] = "Tap food, a tree or gold for new Villagers"
+
+
+## They are to build it and none is there yet. A guest cannot tell.
+func _is_builder_coming() -> bool:
+	var crew: Array = main._player_units[0].filter(func(unit: Variant) -> bool:
+		return is_instance_valid(unit) and unit is Villager and unit.has_active_build_order() and unit.build_target == _picked)
+	return not NetworkSession.is_client() and not crew.is_empty() \
+		and crew.all(func(worker: Villager) -> bool: return FieldOrders.tiles_between(worker.global_position, _picked.global_position) > THERE_TILES)
 
 
 ## Upgrades by their price and what they wait for; everything else is a special order.

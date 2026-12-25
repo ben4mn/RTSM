@@ -99,7 +99,14 @@ func _test_site() -> void:
 	var site: Node2D = map.sacred_site
 	var man: UnitBase = place(T.INFANTRY, 0, site.global_position)
 	await look_at_place(tc.global_position)
-	expect(await step_until(func() -> bool: return line().begins_with("It is yours"), 90.0), "the ring is full and nobody says what comes next: '%s'" % line())
+	# It lets an answer to a tap be read first.
+	var field: FieldOrders = main.deck_orders.handlers[&"field"]
+	expect(await step_until(field._is_held, 90.0), "fixture: he does not take it")
+	field._held = false
+	deck.say("Tower at the gold mine. Tap the map to move it.", 1.5)
+	main.deck_orders.refresh()
+	expect(line().begins_with("Tower at"), "it talks over an answer: '%s'" % line())
+	expect(await step_until(func() -> bool: return line().begins_with("It is yours"), 12.0), "the ring is full and nobody says what comes next: '%s'" % line())
 	expect("%s to win" % SacredChip.clock(site.get_status()["remaining"]) in line() and SacredChip.clock(site.victory_wake_remaining()).left(3) in line(), "when does it win: '%s'" % line())
 	remove([man])
 

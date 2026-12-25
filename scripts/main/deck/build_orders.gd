@@ -191,7 +191,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	var states: Dictionary = {}
 	for entry: Array in BuildBar.CARDS:
 		states[entry[0]] = _state(entry[0], entry[2], snapshot, free, coming.get(entry[2], 0))
-	snapshot["build"].merge({"cards": states, "line": _line if not _line.is_empty() else _hint(free)})
+	snapshot["build"].merge({"cards": states, "line": _line if not _line.is_empty() else _hint(free), "asks": not _line.is_empty()})
 
 
 ## What was placed by hand and waits for its price stands there as a shadow.

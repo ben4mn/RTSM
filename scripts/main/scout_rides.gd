@@ -1,7 +1,8 @@
 class_name ScoutRides
 extends Node
 ## The Scouts of a person stand until somebody sends them. Only blows move one
-## by himself: he rides a little way out of them, towards home, and stands again.
+## by himself: he rides a little way out of them, towards home, and stands again,
+## or goes on with what he was told to do next.
 ## Keeps what each side has ever seen as well. Runs on the authority only, never
 ## for a computer player.
 
@@ -170,7 +171,9 @@ func _turn_away(unit: UnitBase, here: Vector2, threats: Array[Vector2], circles:
 		for step: Vector2i in map.pathfinding.get_tile_path_around(Vector2i(here), Vector2i(out), dangers):
 			route.append(map.tile_to_world(step))
 		if route.size() > 1:
+			var next: Array[Dictionary] = unit.queued_orders.duplicate(true)
 			unit.command_move_path(route)
+			unit.queued_orders = next
 			return
 
 

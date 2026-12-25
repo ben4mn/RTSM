@@ -68,8 +68,9 @@ func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 ## About once a second. `answer`: see EnemySightings.best_answer.
 func tick(answer: Dictionary) -> void:
 	var in_vain: bool = _is_struck_in_vain()
-	# It never talks over an answer to something the player did.
-	if _deck.is_saying():
+	# It never talks over an answer to something the player did, nor over a building's
+	# question where it should stand.
+	if _deck.is_saying() or _deck.snapshot.get("build", {}).get("asks", false):
 		return
 	if not _siege_told and _is_siege_wanted():
 		_siege_told = true

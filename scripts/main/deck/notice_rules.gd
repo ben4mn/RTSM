@@ -12,8 +12,8 @@ enum To { LANE, LINE, ASIDE, DROP }
 ## and always come first.
 const WARNING := 2
 const SACRED := 3
-## Your own soldier with a name, and your new age. They do not wait for the end
-## of a fight.
+## Your own soldier with a name, your new age, and a Town Center. They do not wait for
+## the end of a fight.
 const FALL := 4
 const FIGHT := 5
 const AGE := 6
@@ -47,6 +47,9 @@ const TABLE: Array[Array] = [
 	["Raid: ", To.LANE, "", FIGHT, "army"],
 	["Your Scout fell", To.LANE, "", AGE, "view"],
 	["Enemies at your Scout", To.LANE, "", OTHER, "view"],
+	# While another one stands. A tap on theirs looks at the next one you know.
+	["Their Town Center fell", To.LANE, "", FALL, "attack"],
+	["Your Town Center fell", To.LANE, "", FALL, "attack"],
 	# Soldiers with a name, only from Heroes. A tap looks there.
 	["* fell. ", To.LANE, "", FALL, "view"],
 	["You beat ", To.LANE, "", AGE, "view"],
@@ -91,9 +94,9 @@ const TABLE: Array[Array] = [
 ]
 
 ## Their second sentence stands small under the first.
-const TWO_LINES: Array[String] = ["* To the Sacred Site", "You lost ", "Raid: ", "* shrine full. ", "Your Scout fell", "Rival: ", "Sacred claimed for gold", "Enemy claimed Sacred for gold", "Sacred Site opens", "* fell. ", "You beat ", "Sheep found", "* last charge"]
+const TWO_LINES: Array[String] = ["Their Town Center fell", "Your Town Center fell", "* To the Sacred Site", "You lost ", "Raid: ", "* shrine full. ", "Your Scout fell", "Rival: ", "Sacred claimed for gold", "Enemy claimed Sacred for gold", "Sacred Site opens", "* fell. ", "You beat ", "Sheep found", "* last charge"]
 ## A tap on these looks at the place; on the Scout it trains the next one.
-const PLACES: Array[String] = ["You lost ", "Your Scout fell", "* fell. ", "Raid: ", "You beat ", "* kills", "Enemies at your Scout", "* shrine full. ", "Shrine: +", "Rival took a shrine", "* To the Sacred Site", "* last charge"]
+const PLACES: Array[String] = ["Their Town Center fell", "You lost ", "Your Scout fell", "* fell. ", "Raid: ", "You beat ", "* kills", "Enemies at your Scout", "* shrine full. ", "Shrine: +", "Rival took a shrine", "* To the Sacred Site", "* last charge"]
 
 ## {key, text, note, icon, rank, action, came, shown (msec on the screen so far)}
 var _news: Array[Dictionary] = []
@@ -140,8 +143,8 @@ static func plain(text: String) -> String:
 
 
 func offer(text: String, icon: String, rank: int, note: String = "", action: Callable = Callable()) -> void:
-	# Two fights can end alike, and both are news.
-	var key: String = "%s %d" % [text, _now] if rank == FIGHT else text
+	# Two fights can end alike, and both are news. So can two towns.
+	var key: String = "%s %d" % [text, _now] if rank == FIGHT else "%s %s" % [text, note] if rank == FALL else text
 	# The site has one state: what was said about it before is no longer true.
 	if rank == SACRED:
 		_news = _news.filter(func(entry: Dictionary) -> bool: return entry["rank"] != SACRED or entry["key"] == key)
