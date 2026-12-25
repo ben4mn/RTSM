@@ -102,6 +102,12 @@ func _out_of_the_arrows() -> void:
 	var out: Vector2 = _field + Vector2(-reach - 200, 0)
 	expect(PullBack.runners(men, none, [town], home, towns, out, known).size() == 2, "out of the arrows, beside a House, is no way out")
 	expect(PullBack.runners(men, none, [town], home, towns, _field + Vector2(-reach * 0.8, 60), known).is_empty(), "under the arrows is a way out")
+	# On the far side of his town the finger beside a House means that House.
+	for man: UnitBase in men:
+		man.global_position.x = _field.x + reach * 0.8
+	expect(home.x < _field.x, "fixture: home lies on the other side")
+	known = [town.global_position, _field + Vector2(reach + 260, 60)]
+	expect(PullBack.runners(men, none, [town], home, towns, _field + Vector2(reach + 200, 0), known).is_empty(), "beside his next House, farther into his land, they run")
 	remove(men)
 	_raze(town)
 
@@ -166,7 +172,21 @@ func _few_on_their_way_to_a_shrine() -> void:
 	main.deck_orders.refresh()
 	tap(&"army:all")
 	expect(_same(_sel.selected, few), "with nobody else Army does not take them: %d" % _sel.selected.size())
-	remove(few)
+	# Stopped on their way by an enemy they are no guards but the group that fights.
+	others = _squad(T.INFANTRY, 5, tc.global_position + Vector2(200, 160))
+	for index: int in few.size():
+		few[index].global_position = _field + Vector2(index * 16, 0)
+		few[index].command_attack_move(shrine.global_position)
+	_sel.deselect_all()
+	main.deck_orders.refresh()
+	var foe: UnitBase = _foe(few[0].global_position + Vector2(20, 0))
+	expect(await step_until(func() -> bool: return few.all(func(unit: UnitBase) -> bool: return unit.current_state == S.ATTACKING), 6.0), "fixture: nobody stops them")
+	await look_at_place(_field + Vector2(1500, 0))
+	await wait(0.65)
+	main.deck_orders.refresh()
+	tap(&"army:all")
+	expect(_same(_sel.selected, few), "Army leaves those alone who fight on their way: '%s'" % line())
+	remove(few + others + [foe])
 
 
 func _let_go_after_the_fight() -> void:
@@ -240,6 +260,15 @@ func _he_steps_into_the_dark() -> void:
 	expect(riders.all(func(rider: UnitBase) -> bool: return rider.current_state == S.MOVING and rider.attack_move and rider.move_target.distance_to(last_seen) < 90.0), "they do not go to where he was last seen: %s" % [riders.map(func(rider: UnitBase) -> int: return rider.current_state)])
 	expect(await step_until(func() -> bool: return riders.any(func(rider: UnitBase) -> bool: return rider.global_position.distance_to(last_seen) < 100.0), 12.0), "they do not get there")
 	expect(await step_until(func() -> bool: return riders.all(func(rider: UnitBase) -> bool: return rider.attack_building_target == house), 20.0), "with nobody there they do not go back to the building")
+	# What was to come after him does not wait for the building.
+	bow.global_position = _field + Vector2(-170, 40)
+	bow.command_stop()
+	await step_until(func() -> bool: return riders.all(func(rider: UnitBase) -> bool: return rider._is_valid_target(bow)), 3.0)
+	UnitBattleSense.send_at(riders, bow)
+	var next: Vector2 = _field + Vector2(-100, 380)
+	NextOrders.give(riders, next, null)
+	bow.global_position = _field + Vector2(-1500, 900)
+	expect(await step_until(func() -> bool: return riders.all(func(rider: UnitBase) -> bool: return rider.global_position.distance_to(next) < 100.0), 25.0), "they lost him, and the next place waits until the building falls")
 	remove(riders + [bow])
 	_raze(house)
 
