@@ -273,6 +273,11 @@ func _hands(source: ResourceNode) -> int:
 	return own_villagers().filter(func(worker: Villager) -> bool: return worker.gather_target == source and worker.has_active_gather_order()).size()
 
 
+## A crowded tile hands one on to the next.
+func _diggers() -> int:
+	return own_villagers().filter(func(worker: Villager) -> bool: return worker.get_economy_task() == "gold").size()
+
+
 ## A point of the screen on the man where the finger would find him, on or off
 ## the picture of any source.
 func _point_on(man: UnitBase, source: ResourceNode) -> Vector2:
@@ -329,13 +334,13 @@ func _the_gold_before_the_miner() -> void:
 				# Another tap later is one more.
 				if zoom == 0.94 and kind == "gold":
 					point = _point_on(workers[0], source)
-					before = _hands(source)
+					before = _diggers()
 					if point.is_finite():
 						tap_at(point)
 						await wait(0.9)
 						tap_at(point)
 						await frames(2)
-						expect(_selection.selected.is_empty() and _hands(source) == before + 2, "two slow taps send %d" % (_hands(source) - before))
+						expect(_selection.selected.is_empty() and _diggers() == before + 2, "two slow taps send %d: %s" % [_diggers() - before, line()])
 					await _clear()
 	expect(tested >= 6, "only %d places tested" % tested)
 	# He walks past the gold, a soldier too; who stands idle there is meant himself.
