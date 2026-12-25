@@ -63,7 +63,7 @@ func _spot(type: int, from: Vector2i, least: int = 4) -> Vector2:
 			if not deck.owns_point(Vector2(x, y)) and Vector2(tile - from).length() >= least and _orders.sites.is_legal(type, tile) \
 					and map.selection_mgr._get_node_at(world, true) == null and map.selection_mgr._get_resource_at(world, true) == null:
 				return Vector2(x, y)
-	expect(false, "no open ground")
+	expect(false, "no open ground for %s beside %s, the view is at %s" % [DeckWords.building(type), from, map.world_to_tile(map.camera.position)])
 	return Vector2.ZERO
 
 
@@ -295,7 +295,7 @@ func _tower() -> void:
 	var farm: BuildingBase = _last()
 	expect(farm.building_type == B.FARM, "no Farm: %s" % line())
 	deck.close_bar()
-	await look_at_place(farm.global_position)
+	await look_at_place(tc.global_position)
 	await wait(0.6)
 	tap_at(_spot(B.HOUSE, _tile(farm)))
 	await frames(2)
