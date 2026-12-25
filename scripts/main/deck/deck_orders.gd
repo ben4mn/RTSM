@@ -11,6 +11,7 @@ const KEPT_MOST := 3
 ## "That delays Age III." at most this often, and only for a delay that counts.
 const DELAY_MSEC := 15000
 const DELAY_SECONDS := 3.0
+const AGE_DELAY_SECONDS := 6.0
 ## Online the stocks follow with the server's answer: until then nothing else
 ## that waits is bought with the same money.
 const ANSWER_SECONDS := 1.0
@@ -32,6 +33,8 @@ var _kept: Array[KeptTap] = []
 var _oldest: KeptTap
 var _stocks: Dictionary = {}
 var _delay_told: int = -DELAY_MSEC
+## The waiting age whose delay was told.
+var _age_told: KeptTap
 var _answer_in: float = 0.0
 
 
@@ -199,14 +202,17 @@ func waiting_places() -> Array:
 	return _waiting().filter(func(each: KeptTap) -> bool: return each.args.has("tile")).map(func(each: KeptTap) -> Array: return [BuildBar.type_of(each.id), each.args["tile"]])
 
 
-## Somebody spent what the tap that waits longest still lacks.
+## Somebody spent what a tap that waits still lacks: the next age, once for each
+## time it waits and long enough to read among quick taps, else the oldest.
 func _tell_delay(snapshot: Dictionary) -> void:
 	var before: Dictionary = _stocks
 	var oldest: KeptTap = _oldest
 	_stocks = snapshot["resources"].duplicate()
-	var place: int = _waiting().find_custom(func(each: KeptTap) -> bool: return each.has_turn())
+	var place: int = _waiting().find_custom(func(each: KeptTap) -> bool: return _is_age(each.id) and each != _age_told)
+	if place < 0:
+		place = _kept.find_custom(func(each: KeptTap) -> bool: return each.has_turn() and not _is_age(each.id))
 	_oldest = _kept[place] if place >= 0 else null
-	if oldest == null or oldest != _oldest or Time.get_ticks_msec() - _delay_told < DELAY_MSEC:
+	if oldest == null or oldest != _oldest or not _is_age(oldest.id) and Time.get_ticks_msec() - _delay_told < DELAY_MSEC:
 		return
 	var lacks: Dictionary = oldest.lacks()
 	if not lacks.keys().any(func(kind: String) -> bool: return _stocks[kind] < before[kind]):
@@ -220,9 +226,14 @@ func _tell_delay(snapshot: Dictionary) -> void:
 		var pace: float = maxf(0.01, hands * EconomyHints._pace(kind))
 		now = maxf(now, lacks[kind] / pace)
 		then = maxf(then, (lacks[kind] + _stocks[kind] - before[kind]) / pace)
-	if now - then >= DELAY_SECONDS:
+	if now - then < DELAY_SECONDS:
+		return
+	if _is_age(oldest.id):
+		_age_told = oldest
+		_deck.say("That delays %s." % DeckWords.AGES[GameManager.get_player_age(0) + 1], AGE_DELAY_SECONDS)
+	else:
 		_delay_told = Time.get_ticks_msec()
-		_deck.say("That delays %s." % (DeckWords.AGES[GameManager.get_player_age(0) + 1] if _is_age(oldest.id) else oldest.title))
+		_deck.say("That delays %s." % oldest.title)
 
 
 func is_kept(card: StringName) -> bool:
