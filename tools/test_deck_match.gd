@@ -340,6 +340,9 @@ class Spy extends DeckHandler:
 	func can_send() -> bool:
 		return false
 
+	func is_button_held() -> bool:
+		return false
+
 
 ## The deck refreshes 5 times a second, so 1 ms here is 5 ms in every second.
 func _measure() -> void:

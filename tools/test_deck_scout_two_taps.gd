@@ -123,14 +123,15 @@ func _a_look_stays_a_look() -> void:
 	main.call("_update_minimap")
 	var small := deck.panel(&"minimap") as FieldMinimap
 	var camera: Vector2 = map.camera.position
-	# In a fight it means the same: behind it they run home, and stay in the hand.
+	# In a fight it means the same: behind it they run home. You do not see them there,
+	# so they leave the hand.
 	var foe: UnitBase = place(T.INFANTRY, 1, _field + Vector2(60, 0))
 	foe.set_process(false)
 	await frames(3)
 	main.deck_orders.refresh()
 	expect(small._sends, "in a fight the edge of the small map is not bright")
 	tap_at(small.global_position + small.spot_of(tc.global_position))
-	expect(map.camera.position.distance_to(camera) < 1.0 and _same(_sel.selected, _men), "in a fight a tap there looks, or lets them go: %s" % [_sel.selected])
+	expect(map.camera.position.distance_to(camera) < 1.0 and _sel.selected.is_empty(), "in a fight a tap there looks, or keeps them: %s" % [_sel.selected])
 	expect(_men.all(func(man: UnitBase) -> bool: return man.current_state == S.MOVING and not man.attack_move and FieldOrders.tiles_between(man.move_target, tc.global_position) < 10.0), "they do not run home: %s, '%s'" % [_men.map(func(man: UnitBase) -> Array: return [man.current_state, man.attack_move, man.move_target]), line()])
 	remove([foe] as Array[Node2D])
 	await _army_in_hand()

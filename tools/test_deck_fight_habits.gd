@@ -266,8 +266,8 @@ func _let_go_after_the_fight() -> void:
 	expect(_sel.selected.size() == 3, "let go while they fight")
 	remove([foe])
 	_stop(men)
-	await wait(ArmyOrders.AFTER_FIGHT_SECONDS + PullBack.HIT_SECONDS + 0.8)
-	expect(_sel.selected.is_empty(), "still picked %d s after the fight" % roundi(ArmyOrders.AFTER_FIGHT_SECONDS + PullBack.HIT_SECONDS))
+	await wait(ArmyOrders.USED_SECONDS + PullBack.HIT_SECONDS + 0.8)
+	expect(_sel.selected.is_empty(), "still picked %d s after the fight" % roundi(ArmyOrders.USED_SECONDS + PullBack.HIT_SECONDS))
 	remove(men)
 
 

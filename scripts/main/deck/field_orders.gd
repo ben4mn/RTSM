@@ -33,6 +33,9 @@ const GOAL_SECONDS := 8.0
 ## Older small news is not told any more.
 const ASIDE_MSEC := 5000
 const TAKEN_SECONDS := 6.0
+## So often in a match, after a tap on the small map has sent somebody, the line says
+## how to look there instead.
+const HELP_LOOKS := 2
 const GONE := "They are gone."
 ## After a tap on a raid its card leads back for so long.
 const BACK_MSEC := 10000
@@ -85,6 +88,7 @@ var _goal_told: bool = false
 var _sent_to := Vector2i.ZERO
 ## Whoever is in hand as a finger lands on the small map goes there when it lifts.
 var _sends_on_lift: bool = false
+var _looks_told: int = 0
 
 
 func ready() -> void:
@@ -96,12 +100,15 @@ func ready() -> void:
 	main.hud.notice_retirer = func(text: String) -> void: notices.forget(NoticeRules.sort(text)["text"])
 	_age = GameManager.get_player_age(0)
 	_ticked_at = Time.get_ticks_msec()
+	var small_map := deck.panel(ControlDeck.MINIMAP_AREA) as FieldMinimap
+	small_map.pulled_by = func(stroke: PullRules.Stroke) -> TapRules.Order: return main.game_map.selection_mgr.small_pull(stroke, _army().is_button_held())
+	small_map.hand_at = _army().hand_at
 
 
 func handle(id: StringName, args: Dictionary) -> void:
 	match id:
 		&"field:look":
-			_tap_small_map(args["kind"], main.hud.get_minimap_world(args["position"]))
+			_touch_small_map(args["kind"], main.hud.get_minimap_world(args["position"]), main.hud.get_minimap_world(args.get("goal", args["position"])))
 			return
 	if args["kind"] != &"tap":
 		return
@@ -126,25 +133,40 @@ func handle(id: StringName, args: Dictionary) -> void:
 			(deck.panel(&"notices") as NoticeLane).act(id)
 
 
-## With the Scout or soldiers in hand a tap sends them when the finger lifts, in a
-## fight too. A drag, and every tap with nobody of them in hand, looks.
-func _tap_small_map(kind: StringName, place: Vector2) -> void:
+## With the Scout or soldiers in hand, or a thumb on Army or a type button, a tap
+## sends them to `goal` when the finger lifts, in a fight too, and a stroke up or down
+## says "there next" or "run there". A drag, and every tap with nobody of them in hand,
+## looks at `place`.
+func _touch_small_map(kind: StringName, place: Vector2, goal: Vector2) -> void:
 	if not place.is_finite():
+		return
+	if kind in [&"pull_up", &"pull_down"]:
+		_army().finish_press()
+		_army().pull_to(PullRules.Stroke.UP if kind == &"pull_up" else PullRules.Stroke.DOWN, goal)
 		return
 	if kind == &"down":
 		_sends_on_lift = _can_send()
 	if kind == &"drag_move" or not _sends_on_lift:
 		if kind != &"tap":
 			(orders.handlers[&"pad"] as PadOrders).look.show(place, true)
+		if kind == &"drag_move":
+			_looks_told = HELP_LOOKS
 	elif kind == &"tap":
+		_army().finish_press()
 		if main.game_map.selection_mgr.is_scout_in_hand():
-			main.game_map.selection_mgr.send_scout(place)
+			main.game_map.selection_mgr.send_scout(goal)
 		else:
-			_army().send_to(place)
+			_army().send_to(goal)
+		if _looks_told < HELP_LOOKS:
+			_looks_told += 1
+			_aside = ["Drag the small map to look.", Time.get_ticks_msec()]
 
 
+## A tap on the small map sends somebody. While a building waits for its place it
+## looks for that.
 func _can_send() -> bool:
-	return main.game_map.selection_mgr.is_scout_in_hand() or _army().can_send()
+	var selection: SelectionManager = main.game_map.selection_mgr
+	return not selection.deck_tap.is_valid() and (selection.is_scout_in_hand() or _army().can_send() or _army().is_button_held())
 
 
 ## Everything the match announces comes through here.

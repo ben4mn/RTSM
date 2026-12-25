@@ -26,5 +26,9 @@ func handle(id: StringName, args: Dictionary) -> void:
 			var town: BuildingBase = look.town_to_show()
 			if town == null:
 				deck.say("No town left.")
-			else:
-				look.show(town.global_position)
+				return
+			look.show(town.global_position)
+			# What he does at home is for others: in ten matches of testers 61 of 62
+			# such looks were followed by something else than an order for the soldiers.
+			if main.game_map.selection_mgr.picked_kind() == TapRules.Picked.SOLDIERS:
+				(orders.handlers[&"army"] as ArmyOrders).let_go("See town")

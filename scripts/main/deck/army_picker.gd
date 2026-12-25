@@ -22,6 +22,9 @@ const NEAR_SHARE := 1.0 / 3.0
 const SHRINE_GUARDS := 3
 ## Whoever stands at the Sacred Site guards it from this long before it opens.
 const SITE_LEAD_SECONDS := 60.0
+## Who is on his way to a place farther than this from where the others stand is with
+## them no more.
+const PASSING_TILES := 10.0
 ## With a smaller share of the taken this near to each other the line says so.
 const TOGETHER_SHARE := 2.0 / 3.0
 
@@ -57,7 +60,7 @@ func census() -> Dictionary:
 	var sorted: Dictionary = {"all": [], "resting": [], "guards": [], "free": [], "here": [], "groups": [], "tapped": {}}
 	var outside: Array[UnitBase] = []
 	var posts: Dictionary[int, Array] = _find_guards()
-	var view: Rect2 = _view()
+	var view: Rect2 = get_view()
 	for entry: Variant in main._player_units[0]:
 		if not is_fighter(entry):
 			continue
@@ -85,7 +88,7 @@ func _groups(free: Array, guards: Array) -> Array[Dictionary]:
 	var covers: Array[Rect2] = look.covers()
 	var field: Rect2 = look.field()
 	var screen: Transform2D = main.get_viewport().get_canvas_transform()
-	var view: Rect2 = _view()
+	var view: Rect2 = get_view()
 	var groups: Array[Dictionary] = []
 	for men: Array in split(free + guards):
 		var seen: Dictionary = {}
@@ -204,10 +207,11 @@ func where(guards: Array) -> String:
 
 
 func is_on_screen(unit: UnitBase) -> bool:
-	return is_seen(unit, _view())
+	return is_seen(unit, get_view())
 
 
-func _view() -> Rect2:
+## The part of the world on the screen.
+func get_view() -> Rect2:
 	var viewport: Viewport = main.get_viewport()
 	return viewport.get_canvas_transform().affine_inverse() * viewport.get_visible_rect()
 
@@ -235,8 +239,35 @@ func is_fighter(entry: Variant) -> bool:
 	return main._is_live_owned_fighter(entry) and entry.current_state != UnitBase.State.GARRISONED
 
 
-## Whom a tap takes, of one type or of all: {men, near}. Those you see, with who
-## stands beside them; Army takes those a button hides on the screen too. For Army a
+## Where he is on his way to, or whom he goes for. Vector2.INF: he stays.
+static func goal_of(unit: UnitBase) -> Vector2:
+	if unit.current_state == UnitBase.State.MOVING:
+		return unit.move_target
+	if unit.current_state == UnitBase.State.ATTACKING:
+		for target: Variant in [unit.attack_target, unit.attack_building_target]:
+			if is_instance_valid(target):
+				return (target as Node2D).global_position
+	return Vector2.INF
+
+
+## Those of `men` whom you have sent away from the others: a smaller part that marches
+## to somewhere else. Who falls back, or marches to them, belongs to them.
+static func passing(men: Array) -> Array:
+	var walking: Array = men.filter(func(unit: UnitBase) -> bool:
+		var goal: Vector2 = goal_of(unit)
+		return goal.is_finite() and (unit.attack_move if unit.current_state == UnitBase.State.MOVING else FieldOrders.tiles_between(goal, unit.global_position) > PASSING_TILES))
+	if walking.is_empty() or walking.size() == men.size():
+		return []
+	var others: Array[UnitBase] = []
+	others.assign(_without(men, walking))
+	var middle: Vector2 = LookRules.thickest(others)
+	var gone: Array = walking.filter(func(unit: UnitBase) -> bool: return FieldOrders.tiles_between(goal_of(unit), middle) > PASSING_TILES)
+	return gone if gone.size() * 2 < men.size() else []
+
+
+## Whom a tap takes, of one type or of all: {men, near, on}. Those you see, with who
+## stands beside them, but not the few who are on their way elsewhere: `on` counts
+## those. Army takes those a button hides on the screen too. For Army a
 ## man or two who only stand there are none, unless they are a good part of it.
 ## Without any the largest group that fights, else the largest; for Army a man or
 ## two who fight by themselves are no fight. Guards elsewhere come last. `near`:
@@ -273,11 +304,15 @@ func _tapped(who: Dictionary, type: int) -> Dictionary:
 		var rank: Array[int] = [int(not group["posted"]), int(fights), men.size()]
 		if best.is_empty() or rank > highest:
 			highest = rank
-			best = {"men": men, "near": _are_near(men, seen)}
+			best = {"men": men, "near": _are_near(men, seen), "on": 0}
 	if best.is_empty():
-		return {"men": [], "near": false}
+		return {"men": [], "near": false, "on": 0}
 	if all_shown > 0 and (type != ANY_TYPE or fight_seen or all_shown >= GROUP_LEAST or all_shown >= all * NEAR_SHARE):
-		return {"men": in_view, "near": _are_near(in_view, all_seen)}
+		var gone: Array = passing(in_view)
+		if not gone.is_empty():
+			in_view = _without(in_view, gone)
+			all_seen = _without(all_seen, gone)
+		return {"men": in_view, "near": _are_near(in_view, all_seen), "on": gone.size()}
 	return best
 
 
@@ -292,7 +327,7 @@ func meant(who: Dictionary, type: int, held: Array) -> Dictionary:
 	var tap: Dictionary = tapped(who, type)
 	var mine: Array = of(held, type)
 	if type != ANY_TYPE and not mine.is_empty() and mine.size() < held.size() and (not tap["near"] or are_all_in(tap["men"], mine)):
-		return {"men": mine, "near": is_near(who, mine)}
+		return {"men": mine, "near": is_near(who, mine), "on": 0}
 	return tap
 
 
@@ -340,7 +375,7 @@ func apart(units: Array, shown: bool) -> String:
 		return ""
 	var walking: int = others.filter(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING).size()
 	var ahead: int = others.filter(MARCH.is_waiting).size()
-	return "%d %s, %d %s." % [there, "here" if shown or _view().has_point(middle) else "together", others.size(),
+	return "%d %s, %d %s." % [there, "here" if shown or get_view().has_point(middle) else "together", others.size(),
 		("waits ahead" if others.size() == 1 else "wait ahead") if ahead * 2 >= others.size() else "on the way" if walking * 2 >= others.size() else "elsewhere"]
 
 
@@ -369,6 +404,8 @@ func army(everyone: bool, held: Array = []) -> Dictionary:
 	var spread: String = apart(units, not stays)
 	if spread != "":
 		return {"units": units, "line": spread, "open": false, "stays": stays}
+	if not everyone and tap["on"] > 0:
+		return {"units": units, "line": "%d picked.%s" % [units.size(), _who_goes_on(tap["on"], "march")], "open": false, "stays": stays}
 	if _without(who["free"], units).size() > 0:
 		return {"units": units, "line": "%d %s. Hold Army for %d." % [units.size(), "picked" if stays and not tap["near"] else "here", most.size()], "open": false, "stays": stays}
 	var left: String = _who_stays(_without(who["guards"], units))
@@ -389,6 +426,11 @@ func _who_stays(guards: Array) -> String:
 	return "" if guards.is_empty() else " %d %s at %s." % [guards.size(), "stays" if guards.size() == 1 else "stay", where(guards)]
 
 
+## " 4 march on.", "" for nobody.
+static func _who_goes_on(men: int, verb: String) -> String:
+	return "" if men == 0 else " %d %s%s on." % [men, verb, ("es" if verb.ends_with("ch") else "s") if men == 1 else ""]
+
+
 ## One type, as `army` does it.
 func of_type(type: int, everyone: bool = false, held: Array = []) -> Dictionary:
 	var who: Dictionary = census()
@@ -398,7 +440,8 @@ func of_type(type: int, everyone: bool = false, held: Array = []) -> Dictionary:
 	if not units.is_empty():
 		var hero: String = hero_line(units)
 		var spread: String = apart(units, not stays)
-		var left: String = _who_stays(_without(of(who["guards"], type), units)) if everyone else ""
+		var left: String = _who_stays(_without(of(who["guards"], type), units)) if everyone \
+			else _who_goes_on(tap["on"], "ride" if type == UnitData.UnitType.CAVALRY else "march")
 		return {"units": units, "line": hero if hero != "" else spread if spread != "" else "%s picked.%s" % [name_of(type, units.size()), left],
 			"open": hero + spread + left == "", "stays": stays}
 	var healing: int = _count(who["resting"], type)

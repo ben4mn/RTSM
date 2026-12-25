@@ -22,6 +22,9 @@ const FOE_TILES := 4.0
 ## Nor nearer to where it began: that is a step back in the fight, and they go on
 ## shooting.
 const STEP_TILES := 4.0
+## Who has only blades does not go on by that: for them a shorter way leads out.
+const BLADES_STEP_TILES := 2.5
+const BLADES_FOE_TILES := 3.0
 ## From here on nearly every place is a way out. Nearer it has to lie behind them.
 const FAR_TILES := 8.0
 ## Straight through the enemies is none, within 45 degrees of their middle.
@@ -107,7 +110,8 @@ static func _is_homeward(from: Vector2, home: Vector2, place: Vector2) -> bool:
 static func _leads_out(fight: Dictionary, enemies: Array[UnitBase], home: Vector2, their_towns: Array[Vector2], place: Vector2) -> bool:
 	var center: Vector2 = fight["center"]
 	var far: float = FieldOrders.tiles_between(place, center)
-	if far < STEP_TILES:
+	var blades: bool = fight["men"].all(func(unit: UnitBase) -> bool: return unit.unit_type in [UnitData.UnitType.INFANTRY, UnitData.UnitType.CAVALRY])
+	if far < (BLADES_STEP_TILES if blades else STEP_TILES):
 		return false
 	if fight["men"].size() >= UnitBattleSense.MANY_UNDER_ARROWS and not _is_homeward(center, home, place) \
 			and their_towns.any(func(town: Vector2) -> bool: return FieldOrders.tiles_between(town, center) <= ASSAULT_TILES):
@@ -117,7 +121,8 @@ static func _leads_out(fight: Dictionary, enemies: Array[UnitBase], home: Vector
 	for foe: Node2D in fight["against"]:
 		if foe not in around:
 			around.append(foe)
-	if enemies.any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, place) < (FOE_TILES if enemy in around else CLEAR_TILES)):
+	var clear: float = BLADES_FOE_TILES if blades else FOE_TILES
+	if enemies.any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, place) < (clear if enemy in around else CLEAR_TILES)):
 		return false
 	var way: Vector2 = FieldOrders.on_ground(place - center)
 	if far >= FAR_TILES:

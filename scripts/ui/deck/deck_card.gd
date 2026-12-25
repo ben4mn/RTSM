@@ -91,7 +91,8 @@ var leads: bool = false
 var lets_through: Callable = Callable()
 ## Reads the short stroke down from this button. Null where that means nothing.
 var pull: PullRules
-## Asked before each repeat; false waits (online, until the queue has grown).
+## Asked before each repeat, and before a hold (Hold.ONCE): false waits (online, until
+## the queue has grown; Army, while the other thumb is on the map).
 var repeat_gate: Callable = Callable()
 
 var layout: Layout = Layout.CARD: set = _set_layout
@@ -517,7 +518,9 @@ func _process(_delta: float) -> void:
 			consume_press()
 			_report(&"confirm", _position)
 		Hold.ONCE:
-			if _repeats == 0:
+			if _repeats == 0 and repeat_gate.is_valid() and not bool(repeat_gate.call()):
+				_next_repeat = now + hold_time()
+			elif _repeats == 0:
 				_repeats = 1
 				_report(&"hold", _position)
 		Hold.REPEAT:

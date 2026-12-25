@@ -1,4 +1,4 @@
-# Pocket Kingdoms: the controls (version 13, 24 Dec 2026)
+# Pocket Kingdoms: the controls (version 14, 25 Dec 2026)
 
 What the player sees and does. Numbers in "units" are layout units (48 units is at least 44 CSS px on every phone).
 
@@ -8,13 +8,13 @@ What the player sees and does. Numbers in "units" are layout units (48 units is 
 - **Tap** = do it once. **Hold** = more of it; Train, Build and Age up show their bar while held. **Drag** = send it or put it there. **Pull** (a short, quick stroke with somebody picked): up = this comes next, down = away from the fight.
 - **One tap on the map, asked in this order:**
   1. People picked, and one of them fights or an enemy soldier is on the screen: **an order**.
-  2. People picked, in peace: one of your own people right under the finger **answers**, with villagers picked a building does too. Everything else is an order.
+  2. People picked, in peace: one of your own people who stands right under the finger **answers**, with villagers picked a building does too. Everything else is an order; a soldier who only walks past takes no tap away.
   3. Nobody picked, and you let go of somebody a moment ago (0.7 s): **nothing** there, and no job anywhere.
   4. Nobody picked, and a row has just placed a building by itself (6 s): open ground means **there instead**.
   5. Nobody picked: **a job**, else a building or a person, else nothing.
   - In peace food, gold, an animal and a Farm are a job whoever is picked: idle people go, and your soldiers stay in the hand. A tree and your own buildings are ground for soldiers.
 - **An order never buys or closes anything.**
-- **In peace, whoever you send leaves your hand.** The hand is for the next thing you want to do (see "Letting go").
+- **Whoever you send leaves your hand,** unless you watch a fight of theirs. The hand is for the next thing you want to do (see "Letting go").
 - **X only lets go.** It says of how many: "9 picked". It closes no row.
 
 ## Layout
@@ -86,16 +86,17 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 **A building** (tap it in peace, or with nobody picked): what it makes, its upgrades, its special order (Bell, Out, Levy, Send builder), **Repair** first when it is damaged, "Cancel last".
 
 ## Fighting
-- **Army and the type buttons take whom you see:** those in view and who stands beside them; for Army those a button hides are in view too. Nobody in view: the largest group that fights, else the largest. For Army a man or two who only stand there do not count. A type button takes that kind only. **Hold: everyone who is free**, wherever they are. The number: how many are picked of all alive, "6/20". Light edge: a tap would pick exactly those in your hand. Soldiers who arrive later stay out of the hand.
+- **Army and the type buttons take whom you see:** those in view and who stands beside them; for Army those a button hides are in view too. Nobody in view: the largest group that fights, else the largest. For Army a man or two who only stand there do not count. A type button takes that kind only. **Hold: everyone who is free**, wherever they are. The number: how many are picked of all alive, "6/20". Light edge: a tap would pick exactly those in your hand. Soldiers who arrive later stay out of the hand. **Who is on his way elsewhere is left alone:** a smaller part that you have sent more than ten tiles from where the others stand: "16 picked. 4 ride on."
+  - **Two thumbs:** one lies on Army or a type button, the other taps the map, an enemy or the small map: those go, and nobody stays in your hand. Every further tap sends them again, as long as the thumb lies there. It works with pulls too.
   - **Guards stay on guard:** soldiers in the ring of the Sacred Site (from a minute before it opens) and up to three at a shrine, or on their way to it and not in a fight, are left out, and so are resting men. **Hold once more: everybody**, guards too. Guards you picked yourself stay in your hand.
   - **In a fight the view stays** when you tap them once more: somebody you see fights. Where they fight at several places it goes to the fight.
   - **A small eye** on Army or a type button: the tap moves the view to them. Without one it stays, also when they are elsewhere: you look at enemies, a fight, other soldiers of yours, or have just gone there yourself, and that is where you will send them.
   - **Drag** Army or a type button onto the map or minimap: they march there. Onto an enemy: they attack it. Onto your Town Center or Tower: they go inside.
 - **Type buttons:** there for the rest of the match once you have had two kinds of soldiers.
-- **Map:** tap ground = march there and fight what you meet. Tap an enemy = attack it, now, everybody who is picked, also who is winning a fight of his own. **A building seen before** can be tapped like any other, also under the grey: they march there and attack it. On a building's picture you mean the building, unless an armed enemy stands within a finger's width or has just fallen there: then the next one is meant, or the ground. A shrine and the Sacred Site count before the men who stand on them. Siege hits buildings only. The enemy you gave them wears a pointer and a health bar until he falls or they get another order, also after you let go of them.
+- **Map:** tap ground = march there and fight what you meet. Tap an enemy = attack it, now, everybody who is picked, also who is winning a fight of his own. **A building seen before** can be tapped like any other, also under the grey: they march there and attack it. On a building's picture you mean the building, unless an armed enemy stands within a finger's width or has just fallen there: then the next one is meant, or the ground. Whom the building hides you must hit himself. A shrine and the Sacred Site count before the men who stand on them. Siege hits buildings only. The enemy you gave them wears a pointer and a health bar until he falls or they get another order, also after you let go of them.
 - **Pull up**, or rest the finger until the ring is full ("Next"): that place or enemy comes next, after what they do now. At a shrine or the Sacred Site they take it first, a Scout too, unless the next one is a man: he would be gone.
-- **Pull down on your men, on an enemy beside them, on Army or a type button: they fall back.** They run about ten tiles toward home, around the enemies you know, turn and fight again. Within 14 tiles of a town they run right into it. Pull again to go farther. The line: "14 fall back. Pull again to go farther." In a fight a hasty pull down that begins near your men may be long and lean to the side; with an enemy only in sight such a stroke is a look round.
-- **Pull down on any other place:** they run there and do not fight on the way. **A tap behind a fight** does the same for those who fight, the others march ("2 run, 9 march."). Only armed enemies make a fight. Within 8 tiles of an enemy building or of other armed enemies a tap does not run: it is an attack, and so is one through the enemies or on towards their town. But in the middle of his buildings a tap that leads clearly away from them runs too, and so does one towards home out from under his arrows. **Eight or more who fight at his Town Center are there to take it:** for them only a tap towards home runs, one farther into his land is a march. A pull down always runs. In peace a pull down after a rest draws a box.
+- **Pull down on your men, on an enemy beside them, on Army or a type button: they fall back.** They run about ten tiles toward home, around the enemies you know, turn and fight again. Within 14 tiles of a town they run right into it. Pull again to go farther. The line: "14 fall back. Pull again to go farther." In a fight a hasty pull down that begins near your men may be long and lean to the side; with an enemy only in sight such a stroke is a look round. **Nobody picked?** A pull down on one of yours who fights, or was hit a moment ago, does it for him and those around him, and nobody is picked by it.
+- **Pull down on any other place:** they run there and do not fight on the way. **A tap behind a fight** does the same for those who fight, the others march ("2 run, 9 march."). Warriors and Riders alone run from two and a half tiles on; with Archers or Siege among them it takes four, nearer they step back and go on shooting. Only armed enemies make a fight. Within 8 tiles of an enemy building or of other armed enemies a tap does not run: it is an attack, and so is one through the enemies or on towards their town. But in the middle of his buildings a tap that leads clearly away from them runs too, and so does one towards home out from under his arrows. **Eight or more who fight at his Town Center are there to take it:** for them only a tap towards home runs, one farther into his land is a march. A pull down always runs. In peace a pull down after a rest draws a box.
 - **Save hurt 3:** those in view with a red health bar run home and heal, the rest stay and fight. It works without anybody picked. They wear a red cross and Army leaves them alone until they are healed, for 45 s at most. Enemies at home call them out only from half their health on. The button stands there from the first blow; too early it says "Nobody here is badly hurt."
 - **Marching:** with no enemy in sight Warriors and Archers go 1.4 times as fast, Riders 1.2 times, and Siege keeps pace with the men on foot. The moment an enemy who fights is in sight, all walk. **Who is sent together arrives together:** whoever is far ahead waits about 14 tiles before the goal until two thirds are there, 25 s at most. "4 wait for the other 11." The same tap again sends them on, and nobody is stopped twice for one place. Nobody waits when an enemy is in sight, when friends already fight there, when a shrine of yours is being taken, when he is about to win at the Sacred Site, or in your own town. Siege stays a little behind the men.
 - **Everyone takes his own place** around the man or along the wall he strikes. The fallen fade after 2 s.
@@ -114,10 +115,12 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 - **Loot:** setting fire to a House, Farm or Camp pays 40 gold at once, a slain villager 20 gold and his load; Raiders get three times that. Riders catch villagers who run.
 
 ## Looking around
-- **See town** shows only towns: one under attack that you do not see, else your Town Center, and with several towns the next one on each tap. It changes nothing that is picked.
+- **See town** shows only towns: one under attack that you do not see, else your Town Center, and with several towns the next one on each tap. Soldiers in your hand leave it: what you do at home is for others. A Scout or villagers stay.
 - Every jump puts its goal into the free part of the screen, not under a pad or a bar.
 - Drag the ground to look around, pinch to zoom. The zoom you leave is where your next match begins.
-- **The minimap sends whoever you hold.** With soldiers or the Scout in your hand a tap there means the same as a tap at that place, also in a fight. Its edge is bright while a tap would send. With nobody picked, or villagers, it looks. A tap near a shrine, the site, a town or a fight means exactly that place. A drag always moves the view, and what you drag from Army lands there.
+- **The minimap sends whoever you hold.** With soldiers or the Scout in your hand, or a thumb on Army or a type button, a tap there means the same as a tap at that place, also in a fight. Its edge is bright while a tap would send. With nobody picked, or villagers, it looks, and so it does while a building waits for its place.
+  - **A short, quick stroke** there is a pull: up = this comes next, down = run there. For 5 s after you sent them a stroke up still means them. A plate says "Next" or "Run". A slow, long or slanting drag moves the view; the first two times a tap sends somebody the line says so.
+  - A tap near a shrine, the site, a town or a fight means exactly that place. For people you send, a town only from close by, and a place they hold already only when you hit it. What you drag from Army lands there.
 
 ## How it ends
 - **Goal:** destroy every enemy Town Center, or hold the Sacred Site. It opens at 5:00; the side that keeps soldiers in its ring for 3:30 wins. Leave and the time runs back.
@@ -132,8 +135,10 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 - **One page:** kingdom, map style, difficulty, Start match. Beside the difficulty stands your best time there, or "Not beaten yet." once you have won on the level below.
 
 ## Letting go
-- **In peace whoever you send leaves your hand at once:** villagers and the Scout with every order, soldiers when you send them to a place or at a building that does not shoot. "9 march there." For 5 s a pull up still gives them the next stop.
-- **They stay in your hand** when you send them at a man, and while enemies are on the screen, near them or near the place. They go by themselves 4 s after a fight in which you no longer touched them, else after 7 quiet seconds. Never under a finger. No word, the rings fade.
+- **Whoever you send leaves your hand at once:** villagers and the Scout with every order, soldiers when you send them to a place or at a building that does not shoot. "9 march there." For 5 s a pull up still gives them the next stop.
+- **Soldiers stay only for a fight you watch:** when you send them at a man, or when you see one of them fight, or an enemy soldier within ten tiles of them or of the place. An enemy elsewhere on the screen keeps nobody. Whom a held button took, whom you do not see and who runs out of the picture leaves in any case.
+- **By themselves** they go 4 s after their last order or their fight, and 7 quiet seconds after you only picked them. Never under a finger. No word, the rings fade.
+- **See town** lets soldiers go.
 - **By hand:** X; tap one of them; draw a box round nobody.
 - Whoever was picked before the Scout is in your hand again only in a fight.
 - With a mouse the selection stays, as on every computer.
@@ -143,7 +148,7 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 ## Nobody picked? Tap a job
 The right people go, those with nothing to do first. When nobody is idle, one leaves the job with the most hands. Nobody is picked by it, and Undo takes it back. When nobody can go, the line says why.
 - **The dark:** the Scout rides there and waits. A small ring marks the place until he is there. Without one: "No Scout. A Town Center trains one." **A stray sheep:** he fetches it. It walks home by itself.
-- **Trees, food, gold, deer:** the idle villagers, up to six at one place. **An empty Farm:** one. More than 14 tiles from every Town Center and Camp: "Too far from home. Build a Camp there first.", and for 30 s the Camp card means that very place.
+- **Trees, food, gold, deer:** the idle villagers, up to six at one place. An animal under the finger counts before your man who only stands beside it. **An empty Farm:** one. More than 14 tiles from every Town Center and Camp: "Too far from home. Build a Camp there first.", and for 30 s the Camp card means that very place.
 - **A boar:** up to three idle soldiers, else four villagers. Soldiers in your hand hunt it, too. They fight enemies they meet on the way, and afterwards go back to where they stood.
 - **A building site without a builder:** the nearest villager. **A damaged building:** its bar opens with Repair first, not while enemies are near.
 - **A shrine** that is full or not yours: the three nearest idle soldiers. **The Sacred Site**, once open: the idle soldiers of your largest group.

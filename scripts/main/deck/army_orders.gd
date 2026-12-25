@@ -40,9 +40,9 @@ const SITE_TILES := 2.0
 ## matches of testers 35 of 672 taps on the map for soldiers came after such a
 ## rest, many of them in fights, where this clock stands still.
 const QUIET_SECONDS := 7.0
-## And so long after their fight, when you did nothing since: what comes next is
-## mostly a job for somebody else.
-const AFTER_FIGHT_SECONDS := 4.0
+## And so long once they have had an order from your hand or fought: what comes next
+## is mostly a job for somebody else.
+const USED_SECONDS := 4.0
 ## An enemy soldier this near to one of them, in tiles, and they stay in your hand.
 const ENEMY_TILES := 10.0
 ## A tap on an enemy with nobody picked sends those who are this near to him.
@@ -92,6 +92,10 @@ var _falling_back: Dictionary[int, Vector2] = {}
 var _fight_view := FightView.new()
 ## Real seconds since you did something with the picked people.
 var _quiet: float = 0.0
+## Those in your hand have had an order from it, or were in a fight you saw.
+var _is_used: bool = false
+## The order that goes out now is for whom a button takes that the other thumb holds.
+var _is_chord: bool = false
 var _view_moves: int = 0
 ## They were let go without you, or left with their order, and no tap has told you
 ## yet. And when they were let go.
@@ -113,8 +117,9 @@ func ready() -> void:
 	_fight_view.setup(main, deck, _look(), picker)
 	main.game_map.add_child(_fight_view)
 	selection.leads_away = _runners
-	selection.before_tap = _finish_army_press
-	selection.fall_back = func() -> void: _fall_back(_picked().filter(picker.is_fighter))
+	selection.before_tap = finish_press
+	selection.fall_back = func(men: Array) -> void: _fall_back(men.filter(picker.is_fighter))
+	selection.beset_at = _beset_at
 	selection.kind_around = _kind_around
 	selection.in_peace = is_peace
 	selection.in_fight = func() -> bool:
@@ -127,10 +132,14 @@ func ready() -> void:
 	selection.told.connect(_tell)
 	selection.order_given.connect(_on_order_given)
 	selection.pulling.connect(marks.pull)
+	# While the other thumb is on a map the button only says who: it takes nobody more.
+	for id: StringName in [EVERYONE] + TYPE_OF.keys():
+		deck.card(id).repeat_gate = func() -> bool: return not _fight_view.is_map_touched() and not (deck.panel(ControlDeck.MINIMAP_AREA) as FieldMinimap).is_touched()
 
 
 func handle(id: StringName, args: Dictionary) -> void:
 	_quiet = 0.0
+	_is_chord = false
 	var kind: StringName = args["kind"]
 	if kind in [&"drag_start", &"drag_move", &"drop", &"drag_cancel"]:
 		_drag(id, args)
@@ -219,6 +228,7 @@ func on_selection(selected: Array[Node2D]) -> void:
 		return
 	var nobody_new: bool = selected.all(func(unit: Node2D) -> bool: return unit in _known)
 	_known = selected.duplicate()
+	_is_used = _is_used and nobody_new
 	if nobody_new or orders.is_ordering() or main.game_map.selection_mgr.is_selection_cleanup():
 		return
 	var fighters: int = 0
@@ -255,8 +265,8 @@ func _say_scout(again: int) -> void:
 
 ## Nobody has to put his people down. Whom you send leaves your hand with the
 ## order, and who is only picked is let go without a word some time after the last
-## pick or look round. A fight, an enemy near them and a lesson that asks for them
-## keep them; tapping cards does not.
+## pick or look round. A fight of theirs that you see and a lesson that asks for them
+## keep them, unless they all run from it; tapping cards does not.
 func _let_go_when_done() -> void:
 	var selection: SelectionManager = main.game_map.selection_mgr
 	var moves: int = main.game_map.get_camera_interaction_revision()
@@ -267,16 +277,27 @@ func _let_go_when_done() -> void:
 	_view_moves = moves
 	if selection.picked_kind() not in [TapRules.Picked.SOLDIERS, TapRules.Picked.WALKERS, TapRules.Picked.VILLAGERS]:
 		return
-	if not is_peace():
-		_quiet = QUIET_SECONDS - AFTER_FIGHT_SECONDS
-	elif _quiet >= QUIET_SECONDS and not _fight_view.is_touched():
-		var people: Array[UnitBase] = _people()
-		for unit: UnitBase in people:
-			unit.fade_ring()
-		MatchDiary.note("let go: rest")
-		selection.deselect_all()
-		_went_alone = people.any(picker.is_fighter)
+	if _needs_a_hand(_people_in_view(), _enemy_soldiers()) and not _people().all(_runs):
+		_quiet = 0.0
+		_is_used = true
+	elif _quiet >= (USED_SECONDS if _is_used else QUIET_SECONDS) and not _fight_view.is_touched():
+		let_go("rest")
 		_alone_msec = Time.get_ticks_msec() if _went_alone else -ALONE_MSEC
+
+
+## Those in your hand leave it without a word, and their rings fade.
+func let_go(why: String) -> void:
+	var people: Array[UnitBase] = _people()
+	for unit: UnitBase in people:
+		unit.fade_ring()
+	MatchDiary.note("let go: %s" % why)
+	main.game_map.selection_mgr.deselect_all()
+	_went_alone = people.any(picker.is_fighter)
+
+
+## He walks and does not fight on the way.
+static func _runs(unit: UnitBase) -> bool:
+	return unit.current_state == UnitBase.State.MOVING and not unit.attack_move
 
 
 ## They were let go so short a time ago that a tap on the map still means them.
@@ -284,13 +305,25 @@ func went_just_now() -> bool:
 	return _went_alone and Time.get_ticks_msec() - _alone_msec < ALONE_MSEC
 
 
-## The picked soldiers, sent to `place`, need no hand: nobody of them is in a
-## fight, and there is no enemy soldier near them, near that place or on the screen.
-func _needs_no_hand(place: Vector2) -> bool:
-	var people: Array[UnitBase] = _people()
-	var enemies: Array[UnitBase] = _enemy_soldiers()
-	return not SelectionManager.is_in_fight(people) and not _is_near(people, enemies) and not enemies.any(func(enemy: UnitBase) -> bool:
-		return orders.is_in_view(enemy.get_visual_position()) or FieldOrders.tiles_between(enemy.global_position, place) <= ENEMY_TILES)
+## The picked soldiers leave the hand with this order. Those a held button took always
+## do: it takes them again with the next tap. Whom you do not see and who runs out of
+## the picture needs no hand either. Sent at a man they stay for him and the next one.
+func _needs_no_hand(order: TapRules.Order, place: Vector2, target: Node2D) -> bool:
+	if _is_chord:
+		return true
+	var seen: Array[UnitBase] = _people_in_view()
+	if seen.is_empty() or order == TapRules.Order.RUN and not orders.is_in_view(place):
+		return true
+	return not target is UnitBase and not _needs_a_hand(seen, _enemy_soldiers(), place)
+
+
+## A fight you watch: one of `seen`, the picked on the screen, is in it, or an enemy
+## soldier is near one of them, or near `place` when you see that.
+func _needs_a_hand(seen: Array[UnitBase], enemies: Array[UnitBase], place: Vector2 = Vector2.INF) -> bool:
+	if seen.is_empty():
+		return false
+	return SelectionManager.is_in_fight(seen) or _is_near(seen, enemies) or place.is_finite() and orders.is_in_view(place) \
+		and enemies.any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, place) <= ENEMY_TILES)
 
 
 ## A tap on the small map sends the picked soldiers there, also out of a fight.
@@ -302,6 +335,19 @@ func send_to(place: Vector2) -> void:
 	_dragged.assign(_fighters())
 	_drop(_field_target(place))
 	_dragged.clear()
+
+
+## A stroke up or down on the small map.
+func pull_to(stroke: PullRules.Stroke, place: Vector2) -> void:
+	var target: Dictionary = _field_target(place)
+	main.game_map.selection_mgr.pull_far(stroke, target["place"], target.get("site"), target.get("seen", {}))
+
+
+## Where most of the picked soldiers stand, Vector2.INF without any.
+func hand_at() -> Vector2:
+	var men: Array[UnitBase] = []
+	men.assign(_fighters())
+	return Vector2.INF if men.is_empty() else LookRules.thickest(men)
 
 
 ## None of the picked fights, and no enemy soldier is near them or on the screen.
@@ -326,6 +372,11 @@ static func _is_near(people: Array[UnitBase], enemies: Array[UnitBase]) -> bool:
 	around = around.grow(ENEMY_TILES)
 	return enemies.any(func(enemy: UnitBase) -> bool: return around.has_point(FieldOrders.on_ground(enemy.global_position)) \
 		and people.any(func(man: UnitBase) -> bool: return FieldOrders.tiles_between(man.global_position, enemy.global_position) <= ENEMY_TILES))
+
+
+func _people_in_view() -> Array[UnitBase]:
+	var view: Rect2 = picker.get_view()
+	return _people().filter(func(unit: UnitBase) -> bool: return picker.is_seen(unit, view))
 
 
 ## The picked people who are still there: one who just fell can be in the hand.
@@ -379,6 +430,7 @@ func _choose(id: StringName, everyone: bool = false) -> Dictionary:
 func _pick(choice: Dictionary) -> Dictionary:
 	var line: String = choice["line"]
 	_shown_by = &""
+	_is_used = false
 	if not choice["units"].is_empty():
 		_select(choice["units"])
 		if choice["open"]:
@@ -413,6 +465,7 @@ func _lift_type(id: StringName) -> void:
 ## The largest group of the picked comes into view. One more tap, not in the
 ## same hurry, goes on to the next largest group, and round.
 func _tap_again(id: StringName) -> void:
+	_is_used = false
 	var men: Array = _picked().filter(picker.is_fighter)
 	var next: Array = _next_group(id, men)
 	var is_next_due: bool = _is_next_due(id, men)
@@ -561,17 +614,33 @@ func _select(units: Array) -> void:
 		main.game_map.selection_mgr.select_many(nodes)
 
 
-## Two quick thumbs: Army is still down when the map tap lifts. The tap is an
-## order for the army, so Army picks now and its own lifting does nothing. The
-## view stays: the other finger means what it sees.
-func _finish_army_press() -> void:
+## Two thumbs: Army or a type button is still down when a tap on the map or the small
+## map lifts. The tap is an order for whom the button takes, so it picks now and its own
+## lifting does nothing. The view stays: the other finger means what it sees. With every
+## tap those leave the hand again, and the next one takes them anew.
+func finish_press() -> void:
+	var chord: bool = false
 	for id: StringName in [EVERYONE] + TYPE_OF.keys():
 		var button: DeckCard = deck.card(id)
-		if button.is_held() and not button.has_fired() and not button.is_dragging():
-			button.consume_press()
-			_on_lift = &""
-			if id == EVERYONE and (_is_called() or not _is_second(EVERYONE)):
-				orders.carry_out(&"army:two_thumbs", {"kind": &"tap"}, self)
+		if not button.is_held() or button.is_dragging():
+			continue
+		chord = true
+		_on_lift = &""
+		if button.has_fired():
+			if _fighters().is_empty():
+				_pick(_choose(id, true))
+			continue
+		button.consume_press()
+		if id == EVERYONE and (_is_called() or not _is_second(EVERYONE)):
+			orders.carry_out(&"army:two_thumbs", {"kind": &"tap"}, self)
+		elif id != EVERYONE and _fighters().is_empty():
+			_pick(_choose(id))
+	_is_chord = chord
+
+
+## A thumb lies on Army or a type button: a tap on a map is an order for those.
+func is_button_held() -> bool:
+	return ([EVERYONE] + TYPE_OF.keys()).any(func(id: StringName) -> bool: return deck.card(id).is_held() and not deck.card(id).is_dragging())
 
 
 func _help() -> String:
@@ -666,8 +735,9 @@ func _drop(target: Dictionary) -> void:
 func send_near(target: Dictionary) -> bool:
 	var place: Vector2 = target["place"]
 	var men: Array = picker.tapped(picker.census())["men"].filter(func(unit: UnitBase) -> bool:
+		var goal: Vector2 = ArmyPicker.goal_of(unit)
 		return FieldOrders.tiles_between(unit.global_position, place) <= SENT_NEAR_TILES \
-			or unit.current_state == UnitBase.State.MOVING and FieldOrders.tiles_between(unit.move_target, place) <= SENT_NEAR_TILES)
+			or goal.is_finite() and FieldOrders.tiles_between(goal, place) <= SENT_NEAR_TILES)
 	if men.is_empty():
 		return false
 	_dragged.assign(men)
@@ -796,6 +866,26 @@ func _fall_back(units: Array) -> void:
 	deck.say(line)
 
 
+## The finger went down within `reach` of a man of yours who fights, was hit a moment
+## ago or falls back: he and all who stand around him.
+func _beset_at(place: Vector2, reach: float) -> Array:
+	var selection: SelectionManager = main.game_map.selection_mgr
+	var men: Array = main._player_units[0].filter(picker.is_fighter)
+	var him: UnitBase = null
+	var nearest: float = reach
+	for man: UnitBase in men:
+		var away: float = selection._unit_figure_distance(man, place)
+		if away <= nearest and (is_falling_back(man) or SelectionManager.is_in_fight([man])):
+			nearest = away
+			him = man
+	if him == null:
+		return []
+	for group: Array in ArmyPicker.split(men.filter(func(man: UnitBase) -> bool: return not resting.is_resting(man))):
+		if him in group:
+			return group
+	return [him]
+
+
 ## He still runs where a pull down sent him.
 func is_falling_back(unit: UnitBase) -> bool:
 	return _falling_back.has(unit.get_instance_id()) and unit.current_state == UnitBase.State.MOVING and not unit.attack_move
@@ -894,6 +984,7 @@ func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 		_orders_given += 1
 	if order != TapRules.Order.NEXT:
 		_forget_falling(_picked())
+	_is_used = true
 	var men: int = _fighters().size()
 	# Who leaves the hand is counted once more.
 	var sends_off: bool = main.game_map.selection_mgr.sends_off

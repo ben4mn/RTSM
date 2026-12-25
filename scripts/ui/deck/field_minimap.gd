@@ -3,9 +3,10 @@ extends DeckPanel
 ## The whole field, small, turned like the field itself: up here is up on the
 ## screen. A tap looks there, or at the mark beside it. With the Scout or soldiers
 ## in hand it means what a tap at that place means: they go there, and the edge is
-## bright. A drag always takes the camera along. Nobody is picked here. Terrain and dots are drawn once a second from
-## what the match hands over; only the camera's outline and the flash of an
-## attack are drawn in between.
+## bright. A short stroke up or down is for them, too: there next, or run there. Any
+## other drag takes the camera along. Nobody is picked here. Terrain and dots are
+## drawn once a second from what the match hands over; only the camera's outline and
+## the flash of an attack are drawn in between.
 
 const LOOK := &"field:look"
 const TILES := Vector2(MapData.MAP_WIDTH, MapData.MAP_HEIGHT)
@@ -20,8 +21,15 @@ const CORNER := 14.0
 const NO_FINGER := -1
 ## A tap this near to a town, a shrine, the Sacred Site, an attack or a fight means it.
 const MARK_REACH := 16.0
+## A tap that sends people means a town only from this near: a place beside it is one
+## to stand at. And only right on it a mark where they are already, in tiles.
+const TOWN_REACH := 8.0
+const ON_MARK := 5.0
+const THERE_TILES := 8.0
 ## A finger that moves less still taps.
 const DRAG_START := 6.0
+## With nobody in hand a finger that rests so long only looks.
+const REST_MSEC := 250
 const MINE := Color("7be0ff")
 const PICKED := Color.WHITE
 const ENEMY := Color("ff6a4d")
@@ -30,10 +38,23 @@ const PALETTE := preload("res://scripts/ui/minimap_palette.gd")
 
 ## Where tile (0, 0) lies in the world.
 var origin := Vector2(MapData.TILE_WIDTH, MapData.TILE_HEIGHT) * 0.5
+## (stroke) -> TapRules.Order: what this stroke would do with the people in hand.
+var pulled_by: Callable = Callable()
+## () -> Vector2: where most of the picked soldiers stand, INF without any.
+var hand_at: Callable = Callable()
 
 var _finger: int = NO_FINGER
 var _down_at := Vector2.ZERO
+var _point := Vector2.ZERO
 var _dragging: bool = false
+var _stroke := PullRules.new()
+## This finger may still turn out to be a stroke: until then the view waits. With
+## nobody in hand, for those who have just been sent, even a press does.
+var _may_pull: bool = false
+var _is_late: bool = false
+var _pressed_msec: int = 0
+## What it does if it lifts now: the plate beside the map says so.
+var _pulled: TapRules.Order = TapRules.Order.NONE
 var _bands: Array[Rect2] = []
 var _colors := PackedInt32Array()
 var _texture: ImageTexture
@@ -47,8 +68,9 @@ var _alarms: Array = []
 var _fights: Array = []
 ## Their Town Centers one has seen.
 var _towns: Array = []
-## Places on the field that a tap beside them means.
+## Places on the field that a tap beside them means, and the Town Centers one sees.
 var _marks: Array[Vector2] = []
+var _homes: Array[Vector2] = []
 ## A tap sends the people in hand there instead of looking.
 var _sends: bool = false
 var _next_flash: int = 0
@@ -144,34 +166,118 @@ func _gui_input(event: InputEvent) -> void:
 		if touch.pressed and _finger == NO_FINGER:
 			_finger = touch.index
 			_down_at = touch.position
+			_point = touch.position
 			_dragging = false
-			_look(&"down", _mark_near(touch.position))
+			_pressed_msec = Time.get_ticks_msec()
+			_stroke.press(touch.position, _pressed_msec)
+			_is_late = _pull_of(PullRules.Stroke.DOWN) == TapRules.Order.NONE and _pull_of(PullRules.Stroke.UP) != TapRules.Order.NONE
+			_may_pull = _is_late or _pull_of(PullRules.Stroke.DOWN) != TapRules.Order.NONE
+			if not _is_late:
+				_tell(&"down")
 		elif not touch.pressed and touch.index == _finger:
-			_finger = NO_FINGER
-			if not _dragging:
-				_look(&"tap", _mark_near(_down_at))
+			if touch.canceled:
+				cancel_presses()
+				return
+			if touch.position != _point and touch.position.distance_to(_down_at) >= DRAG_START:
+				_move(touch.position)
+			_lift()
 	elif event is InputEventScreenDrag and (event as InputEventScreenDrag).index == _finger:
-		var point: Vector2 = (event as InputEventScreenDrag).position
-		_dragging = _dragging or point.distance_to(_down_at) >= DRAG_START
-		if _dragging:
-			_look(&"drag_move", point)
+		_move((event as InputEventScreenDrag).position)
+
+
+func _move(point: Vector2) -> void:
+	_point = point
+	_stroke.move(point, Time.get_ticks_msec())
+	_read()
+	if _dragging:
+		_look(&"drag_move", point)
+
+
+## A stroke that is too slow, too long or goes aside looks round after all.
+func _read() -> void:
+	var stroke: PullRules.Stroke = _stroke.read_small(Time.get_ticks_msec()) if _may_pull else PullRules.Stroke.LOOK
+	var pulled: TapRules.Order = _pull_of(stroke)
+	_may_pull = stroke == PullRules.Stroke.TAP or pulled != TapRules.Order.NONE
+	_dragging = _dragging or not _may_pull and _point.distance_to(_down_at) >= DRAG_START
+	_is_late = _is_late and not _dragging
+	if pulled != _pulled:
+		_pulled = pulled
+		_overlay.queue_redraw()
+
+
+func _lift() -> void:
+	_finger = NO_FINGER
+	var pulled: TapRules.Order = _pulled
+	_pulled = TapRules.Order.NONE
+	_overlay.queue_redraw()
+	if pulled != TapRules.Order.NONE:
+		_tell(&"pull_up" if pulled == TapRules.Order.NEXT else &"pull_down")
+	elif not _dragging:
+		_press_late()
+		_tell(&"tap")
+
+
+func _press_late() -> void:
+	if _is_late:
+		_is_late = false
+		_tell(&"down")
+
+
+func _pull_of(stroke: PullRules.Stroke) -> TapRules.Order:
+	return pulled_by.call(stroke) if pulled_by.is_valid() and stroke in [PullRules.Stroke.UP, PullRules.Stroke.DOWN] else TapRules.Order.NONE
 
 
 func cancel_presses() -> void:
 	super()
 	_finger = NO_FINGER
+	_dragging = false
+	if _pulled != TapRules.Order.NONE:
+		_pulled = TapRules.Order.NONE
+		_overlay.queue_redraw()
+
+
+## A finger lies on it.
+func is_touched() -> bool:
+	return _finger != NO_FINGER
+
+
+## The word on the plate beside the map, "" without one.
+func plate_shown() -> String:
+	return OrderMarks.PLATE_WORDS.get(_pulled, "")
 
 
 ## The nearest mark, or the point itself where there is none.
 func _mark_near(point: Vector2) -> Vector2:
+	return _nearest(point, _marks + _homes + _towns + _alarms + _fights, func(_place: Vector2) -> float: return MARK_REACH)
+
+
+## The same for people who are sent there.
+func _goal_near(point: Vector2) -> Vector2:
+	var hand: Vector2 = hand_at.call() if hand_at.is_valid() else Vector2.INF
+	var towns: Array = _homes + _towns
+	return _nearest(point, _marks + towns + _alarms + _fights, func(place: Vector2) -> float:
+		if hand.is_finite() and FieldOrders.tiles_between(place, hand) <= THERE_TILES:
+			return ON_MARK
+		return TOWN_REACH if place in towns and place not in _alarms and place not in _fights else MARK_REACH)
+
+
+## `reach`: (place) -> from how far a point means it.
+func _nearest(point: Vector2, places: Array, reach: Callable) -> Vector2:
 	var best: Vector2 = point
-	var distance: float = MARK_REACH
-	for place: Vector2 in _marks + _towns + _alarms + _fights:
+	var distance: float = INF
+	for place: Vector2 in places:
 		var spot: Vector2 = spot_of(place)
-		if spot.distance_to(point) <= distance:
-			distance = spot.distance_to(point)
+		var away: float = spot.distance_to(point)
+		if away < distance and away <= float(reach.call(place)):
+			distance = away
 			best = spot
 	return best
+
+
+## What the finger did where it landed: "position" is where that looks, "goal" where it
+## sends somebody.
+func _tell(kind: StringName) -> void:
+	order.emit(LOOK, {"kind": kind, "position": global_position + _onto_diamond(_mark_near(_down_at)), "goal": global_position + _onto_diamond(_goal_near(_down_at)), "count": 1})
 
 
 ## A finger that slides off the diamond keeps leading the camera along its edge.
@@ -189,6 +295,7 @@ func show_field(grid: Array, fog: Array, units: Array, enemies: Array, buildings
 	_paint_terrain(grid, fog)
 	_dots.clear()
 	_marks.clear()
+	_homes.clear()
 	_fills.clear()
 	for building: Variant in buildings:
 		if is_instance_valid(building):
@@ -227,7 +334,7 @@ func show_field(grid: Array, fog: Array, units: Array, enemies: Array, buildings
 
 func _mark_town(building: BuildingBase) -> void:
 	if building.building_type == BuildingData.BuildingType.TOWN_CENTER:
-		_marks.append(building.global_position)
+		_homes.append(building.global_position)
 
 
 static func _owner_color(shrine: Object) -> Color:
@@ -310,6 +417,12 @@ func _draw() -> void:
 func _process(_delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	if _may_pull and _finger != NO_FINGER and _point != _down_at:
+		_read()
+		if _dragging:
+			_look(&"drag_move", _point)
+	if _finger != NO_FINGER and _point == _down_at and Time.get_ticks_msec() - _pressed_msec >= REST_MSEC:
+		_press_late()
 	var viewport: Viewport = get_viewport()
 	var seen: Rect2 = viewport.get_canvas_transform().affine_inverse() * viewport.get_visible_rect()
 	var view := Rect2(spot_of(seen.position), Vector2.ZERO).expand(spot_of(seen.end)).intersection(Rect2(Vector2.ZERO, size))
@@ -333,3 +446,8 @@ func _draw_overlay() -> void:
 		var spot: Vector2 = spot_of(place)
 		_overlay.draw_circle(spot, 2.0, ENEMY)
 		_overlay.draw_arc(spot, 3.0 + 6.0 * beat, 0.0, TAU, 20, Color(ENEMY, 1.0 - beat * 0.7), 1.5, true)
+	if _pulled != TapRules.Order.NONE:
+		# In the free corner below: the hand comes from the other side.
+		_overlay.draw_set_transform(Vector2(size.x * 0.1, size.y))
+		OrderMarks.draw_plate(_overlay, _pulled, 1.0)
+		_overlay.draw_set_transform(Vector2.ZERO)

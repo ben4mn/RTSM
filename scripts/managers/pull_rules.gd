@@ -32,6 +32,9 @@ const EDGE := 40.0
 const BUTTON_STROKE := 30.0
 const BUTTON_STROKE_AT_EDGE := 16.0
 const BUTTON_MSEC := 500
+## On the small map a stroke is shorter, and quicker than a look round.
+const SMALL_LONGEST := 90.0
+const SMALL_MSEC := 300
 
 var from: Vector2
 var _at: Vector2
@@ -81,6 +84,17 @@ func read(msec: int, height: float, held: bool = false) -> Stroke:
 	if _farthest < STILL or (_farthest < SLIP and not held and msec - _pressed_msec <= SLIP_MSEC):
 		return Stroke.TAP
 	return Stroke.LOOK if why_not(msec, height, held) != "" else (Stroke.UP if _at.y < from.y else Stroke.DOWN)
+
+
+## The same on the small map, where no edge belongs to the phone and a slow finger
+## looks round.
+func read_small(msec: int) -> Stroke:
+	if _farthest < STILL:
+		return Stroke.TAP if msec - _pressed_msec <= SLIP_MSEC else Stroke.LOOK
+	var way: Vector2 = _at - from
+	if _spoiled or absf(way.x) > absf(way.y) * SLANT or _farthest > SMALL_LONGEST or way.length() < _farthest * KEPT or msec - _left_msec > SMALL_MSEC:
+		return Stroke.LOOK
+	return Stroke.UP if way.y < 0.0 else Stroke.DOWN
 
 
 ## The first thing that makes this stroke a look round, for the play records.

@@ -294,15 +294,18 @@ func _in_a_fight() -> void:
 	_sel.select_many(men)
 	await wait(11.5)
 	expect(_sel.selected.size() == 3, "with an enemy beside them they are let go")
-	# A raid on the screen, farther from them than ten tiles.
+	# A raid on the screen, farther from them than ten tiles, is not theirs.
 	other.global_position = world_of(_spot + Vector2(250, 60))
 	other.set_process(true)
 	foe.global_position = world_of(_spot + Vector2(250, 20))
 	await frames(3)
 	expect(FieldOrders.tiles_between(foe.global_position, men[0].global_position) > ArmyOrders.ENEMY_TILES, "this enemy is too near for the case")
+	_sel.deselect_all()
 	_sel.select_many(men)
-	await wait(11.5)
-	expect(_sel.selected.size() == 3, "with a raid on the screen they are let go")
+	await wait(5.0)
+	expect(_sel.selected.size() == 3, "with a raid on the screen they are let go too early")
+	await wait(3.0)
+	expect(_sel.selected.is_empty(), "a raid far from them keeps them for ever")
 	remove(men + ([foe, other] as Array[Node2D]))
 
 
