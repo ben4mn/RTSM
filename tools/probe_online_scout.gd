@@ -61,10 +61,13 @@ func _tap(map: Node, world: Vector2) -> void:
 	map.selection_mgr._handle_tap(root.get_canvas_transform() * world, true)
 
 
-## A tree near the town that no building stands in front of.
+## A tree near the town that no building stands in front of. Farther away nobody
+## is sent.
 func _open_tree(map: Node, town: Vector2) -> Node2D:
 	for step: int in 12:
 		var tree: Node2D = map.get_nearest_resource_node("wood", town + Vector2.from_angle(TAU * step / 12.0) * 260.0, 0)
+		if _tiles(map, tree, map.world_to_tile(town)) > 11.0:
+			continue
 		map.camera.position = tree.global_position
 		map.camera.reset_smoothing()
 		map.camera.force_update_scroll()
@@ -100,7 +103,8 @@ func _until(test: Callable, seconds: float, message: String) -> void:
 		if test.call():
 			return
 		await process_frame
-	failures.append(message)
+	var hud: Variant = current_scene.get("hud") if current_scene != null else null
+	failures.append(message if hud == null else "%s (the line says: %s)" % [message, hud.deck.line_shown()])
 
 
 func _expect(condition: bool, message: String) -> void:
