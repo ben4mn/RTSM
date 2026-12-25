@@ -274,12 +274,34 @@ func _needs() -> Array[String]:
 	return [first, other if ResourceManager.get_resource(ai.player_id, other) < PLENTY else first]
 
 
-func _send_one(villager: Villager, kind: String, foes: Array[Vector2]) -> void:
-	for other: String in [kind] + ["wood", "food", "gold"].filter(func(what: String) -> bool: return what != kind):
-		var work: Node2D = find_work(other, villager, foes)
-		if work != null:
-			villager.command_gather(work)
-			return
+## One look at the map in each step (Thinking): around the town, on the far side
+## and near home first, then for the next kind of work.
+func _send_one(villager: Villager, kind: String, foes: Array[Vector2], look: int = 0) -> void:
+	var kinds: Array = [kind] + ["wood", "food", "gold"].filter(func(what: String) -> bool: return what != kind)
+	var looks: int = LOOK_WAYS.size() * TURNS.size()
+	if look >= looks * kinds.size():
+		return
+	var part: int = look % looks
+	var from: Vector2 = ai._base_position + _away_from(foes).rotated(TURNS[part % TURNS.size()]) * LOOK_WAYS[part / TURNS.size()]
+	var place: Node2D = ai.game_map.get_nearest_resource_node(kinds[look / looks], from, ai.player_id, villager) as Node2D
+	if place != null and _is_work_safe(place.global_position, foes):
+		villager.command_gather(place)
+		return
+	ai._thinking.send(villager, _send_one.bind(villager, kind, foes, look + 1 if place != null else (look / looks + 1) * looks))
+
+
+func _away_from(foes: Array[Vector2]) -> Vector2:
+	if foes.is_empty():
+		return Vector2.DOWN
+	var middle: Vector2 = Vector2.ZERO
+	for foe: Vector2 in foes:
+		middle += foe
+	return (ai._base_position - middle / foes.size()).normalized()
+
+
+func _is_work_safe(place: Vector2, foes: Array[Vector2]) -> bool:
+	var way: float = place.distance_to(ai._base_position)
+	return way <= FARTHEST_WORK and is_safe(place, foes, SAFE_UNDER_ARROWS if way <= ARROWS_WAY else SAFE_WAY)
 
 
 func _foes_near_home() -> Array[Vector2]:
@@ -288,26 +310,6 @@ func _foes_near_home() -> Array[Vector2]:
 		if ai._game_time - float(entry[2]) <= 5.0 and (entry[1] as Vector2).distance_to(ai._base_position) <= FARTHEST_WORK:
 			places.append(entry[1])
 	return places
-
-
-## Work of this kind near home with no raider near it, on the far side first.
-func find_work(kind: String, villager: Villager, foes: Array[Vector2]) -> Node2D:
-	var away: Vector2 = Vector2.DOWN
-	if not foes.is_empty():
-		var middle: Vector2 = Vector2.ZERO
-		for foe: Vector2 in foes:
-			middle += foe
-		away = (ai._base_position - middle / foes.size()).normalized()
-	for far: float in LOOK_WAYS:
-		for turn: float in TURNS:
-			var from: Vector2 = ai._base_position + away.rotated(turn) * far
-			var place: Node2D = ai.game_map.get_nearest_resource_node(kind, from, ai.player_id, villager) as Node2D
-			if place == null:
-				return null
-			var way: float = place.global_position.distance_to(ai._base_position)
-			if way <= FARTHEST_WORK and is_safe(place.global_position, foes, SAFE_UNDER_ARROWS if way <= ARROWS_WAY else SAFE_WAY):
-				return place
-	return null
 
 
 static func is_safe(place: Vector2, foes: Array[Vector2], way: float = SAFE_WAY) -> bool:
