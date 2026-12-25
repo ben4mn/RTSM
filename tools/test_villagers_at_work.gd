@@ -339,6 +339,8 @@ func _what_the_line_says() -> void:
 
 func _where_a_camp_goes() -> void:
 	var sites: BuildSites = (main.deck_orders.handlers[&"build"] as BuildOrders).sites
+	# The raid of a moment ago is over.
+	sites.threats.clear()
 	_all_stay()
 	# Three walk some way, one walks a longer way.
 	var near: ResourceNode = null
