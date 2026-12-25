@@ -91,7 +91,7 @@ func _beside_a_crew() -> void:
 	expect("4 villagers" in deck.line_shown(), "the line says: %s" % deck.line_shown())
 	tap(&"build:camp")
 	await frames(2)
-	expect(_camps().size() == 1 and deck.line_shown() == "Camp beside 4 villagers", "no Camp: %s" % deck.line_shown())
+	expect(_camps().size() == 1 and deck.line_shown().begins_with("Wood camp placed"), "no Camp: %s" % deck.line_shown())
 	if _camps().is_empty():
 		return
 	expect(map.world_to_tile(_camps()[0].global_position).distance_to(tree.tile_position) < 5.0, "the Camp stands %s from the tree" % (map.world_to_tile(_camps()[0].global_position) - tree.tile_position))
@@ -184,6 +184,8 @@ func _turned_on_the_way() -> void:
 		Engine.time_scale = 0.0001
 		var bank: Dictionary = ResourceManager.get_all_resources(0).duplicate()
 		var camps: int = _camps().size()
+		# Whoever still reads the hint hears where the Camp goes all the same.
+		GameManager.move_hints_left = 2
 		tap(&"build:camp")
 		var crew: Array = _orders._walk["crew"].duplicate()
 		var found: Array = map.resource_nodes.values().filter(func(node: Variant) -> bool:
@@ -294,7 +296,7 @@ func _keeps_its_word() -> void:
 	deck.open_bar(&"build")
 	await _cut_at(tc_tile() + Vector2i(2, -18), 4)
 	var shown: Dictionary = _plan().duplicate()
-	expect(deck.panel(&"build").camp_for == shown.get("resource", ""), "the card shows '%s' for %s" % [deck.panel(&"build").camp_for, shown.get("resource", "")])
+	expect(card(&"build:camp").caption == BuildBar.camp_name(shown.get("resource", "")), "the card shows '%s' for %s" % [card(&"build:camp").caption, shown.get("resource", "")])
 	for kind: String in ["food", "gold"]:
 		ResourceManager._player_resources[0][kind] = 0
 	await wait(1.4)

@@ -293,9 +293,11 @@ func _camp_far_away() -> void:
 	await look_at_place(camp.global_position)
 	var jobs: MapJobs = main.deck_orders.handlers[&"jobs"]
 	var beside: Array = map.resource_nodes.values().filter(func(node: Variant) -> bool:
-		return is_instance_valid(node) and node.remaining > 0 and _orders.fresh._gap_to(node.tile_position) <= FreshSite.SERVED_TILES and not jobs._is_near_home(node.global_position) \
+		return is_instance_valid(node) and node.remaining > 0 and _orders.fresh._gap_to(node.tile_position) <= FreshSite.SERVED_TILES and not jobs.is_near_home(node.global_position) \
 			and map.is_tile_visible_to_player(node.tile_position) and map.selection_mgr._find_under(node.global_position, true, TapRules.Picked.NOTHING, null)["node"] == node)
 	expect(not beside.is_empty(), "nothing to tap beside the new Camp")
+	deck.close_bar(true)
+	await wait(0.8)
 	if not beside.is_empty():
 		tap_at(screen_of(beside[0].global_position))
 		await frames(2)

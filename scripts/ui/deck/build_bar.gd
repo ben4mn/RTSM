@@ -12,8 +12,9 @@ const CARDS: Array[Array] = [
 ## the Workshop. Their orders are `build:*` all the same.
 const ELSEWHERE: Array[Array] = [[&"build:smithy", "Smithy", B.BLACKSMITH], [&"build:workshop", "Workshop", B.SIEGE_WORKSHOP]]
 
-## What the Camp is for, a small picture at the foot of its card, or "".
-var camp_for: String = "": set = _set_camp_for
+## Camps on their way. "Wood camp" fills the whole width, so the number stands on
+## the picture and not in the corner.
+var camps_coming: int = 0: set = _set_camps_coming
 
 var _line: String = ""
 
@@ -25,21 +26,21 @@ func build() -> void:
 			"icon": load(BuildingBase.get_sprite_texture_path(entry[2], 0)), "cost": BuildingData.get_building_cost(entry[2])})
 		row.append(entry[0])
 	rows = [row]
-	cards[&"build:camp"].draw_extra = _draw_kind
+	cards[&"build:camp"].draw_extra = _draw_camps
 
 
-func _set_camp_for(kind: String) -> void:
-	if kind != camp_for:
-		camp_for = kind
+func _set_camps_coming(count: int) -> void:
+	if count != camps_coming:
+		camps_coming = count
 		cards[&"build:camp"].queue_redraw()
 
 
-## On its picture, clear of the price.
-func _draw_kind(card: DeckCard) -> void:
-	if camp_for != "" and card.note.is_empty():
-		var at := Vector2(14, card.size.y - 11.0)
-		card.draw_circle(at, 8.0, KingdomTheme.INK_PANEL, true, -1.0, true)
-		card.draw_texture_rect(CommandIcons.get_icon(camp_for), Rect2(at - Vector2.ONE * 6.5, Vector2.ONE * 13.0), false)
+func _draw_camps(card: DeckCard) -> void:
+	if camps_coming > 0:
+		var middle := Vector2(8, 24)
+		card.draw_circle(middle, 8.0, KingdomTheme.INK, true, -1.0, true)
+		card.draw_circle(middle, 7.0, KingdomTheme.PARCHMENT, true, -1.0, true)
+		card._draw_text(str(camps_coming), Rect2(middle - Vector2.ONE * 8.0, Vector2.ONE * 16.0), KingdomTheme.PAPER_INK, DeckCard.TEXT_MIN)
 
 
 func refresh(snapshot: Dictionary) -> void:
@@ -73,6 +74,11 @@ static func caption_of(type: int) -> String:
 		if entry[2] == type:
 			return entry[1]
 	return DeckWords.building(type)
+
+
+## "Gold camp", or "Camp" when it is for nothing certain.
+static func camp_name(kind: String) -> String:
+	return caption_of(B.RESOURCE_CAMP) if kind == "" else "%s camp" % kind.capitalize()
 
 
 ## The fields of a card for a building that is needed first, in any bar. With

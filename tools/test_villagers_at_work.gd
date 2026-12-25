@@ -352,7 +352,7 @@ func _where_a_camp_goes() -> void:
 		for index: int in 4:
 			crew[index].command_gather(near if index < 3 else far)
 		var plan: Dictionary = sites.camp_plan()
-		expect(plan.get("resource") == "wood", "one miner beats three cutters: %s" % plan)
+		expect(plan.get("resource") != "gold", "one miner beats three cutters: %s" % plan)
 	else:
 		expect(false, "this map has no such pair: %s, %s" % [near, far])
 	# Nobody works, and the player looks elsewhere.

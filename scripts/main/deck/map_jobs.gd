@@ -55,6 +55,8 @@ var _asked: Dictionary[int, int] = {}
 var _hunted: Dictionary = {}
 ## Somebody hit the town, and no repair has been offered since.
 var _was_raided: bool = false
+## The last "nobody can go": {"job", "place", "line"}.
+var _refused: Dictionary = {}
 
 
 func ready() -> void:
@@ -67,6 +69,7 @@ func tick() -> void:
 	_follow_scout()
 	_tell_dark()
 	_offer_repairs()
+	_take_back_refusal()
 
 
 # --- One tap ---
@@ -110,7 +113,7 @@ func tap_with_soldiers(world: Vector2) -> bool:
 			orders.refresh()
 			return true
 	var place: bool = job is BuildingBase and job.player_owner == 0 and job.provides_food and job.state == BuildingBase.State.ACTIVE
-	if not place and not (job is ResourceNode and job.resource_type in ["food", "gold"] and _is_on(job, world)) or not _is_near_home(job.global_position) \
+	if not place and not (job is ResourceNode and job.resource_type in ["food", "gold"] and _is_on(job, world)) or not is_near_home(job.global_position) \
 			or WorkerMoves._near_danger(main.game_map.world_to_tile(job.global_position), _moves()._dangers()):
 		return false
 	var done: bool = false
@@ -128,7 +131,7 @@ func tap_with_soldiers(world: Vector2) -> bool:
 	return done
 
 
-func _is_near_home(place: Vector2) -> bool:
+func is_near_home(place: Vector2) -> bool:
 	return main._player_buildings[0].any(func(entry: Variant) -> bool:
 		return is_instance_valid(entry) and entry.state == BuildingBase.State.ACTIVE and entry.building_type in [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.RESOURCE_CAMP] \
 			and FieldOrders.tiles_between(entry.global_position, place) <= HOME_TILES)
@@ -157,7 +160,7 @@ func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool
 	if node is Villager:
 		# At his tree the finger may mean the tree.
 		var resource: Node2D = selection._get_resource_at(world, true)
-		return resource != null and resource.global_position.distance_to(world) < away and _work_at(resource)
+		return resource != null and resource.global_position.distance_to(world) < away and (_build().fresh.move_beside(resource) or _work_at(resource))
 	var sheep: Node2D = _nearest_at(world, WildlifeDirector.of(main.game_map).nodes.filter(_is_stray), selection.touch_resource_hit_radius_px)
 	if sheep != null and sheep.global_position.distance_to(world) < away:
 		return _fetch(sheep)
@@ -282,7 +285,7 @@ func _tell_dark() -> void:
 
 func _work_at(source: ResourceNode) -> bool:
 	var animal := source as WildlifeNode
-	if not _is_near_home(source.global_position) and not _build().sites.has_drop_off(main.game_map.world_to_tile(source.global_position), source.resource_type, FreshSite.SERVED_TILES):
+	if not is_near_home(source.global_position) and not _build().sites.has_drop_off(main.game_map.world_to_tile(source.global_position), source.resource_type, FreshSite.SERVED_TILES):
 		_build().ask_camp_at(source)
 		deck.say("Too far from home. Build a Camp there first.")
 		return true
@@ -309,12 +312,30 @@ func _work_at(source: ResourceNode) -> bool:
 	return true
 
 
-## Nobody went though there was room: why.
+## Nobody went though there was room and nobody can be spared: why.
 func _tell_why(source: ResourceNode) -> bool:
-	if _count_at(source) >= WorkFinder.MOST_AT_ONE or _moves().villagers().all(func(worker: Villager) -> bool: return worker.get_economy_task() == source.resource_type):
+	if _count_at(source) >= WorkFinder.MOST_AT_ONE or _moves().villagers().all(func(worker: Villager) -> bool: return worker.get_economy_task() == source.resource_type) \
+			or _has_somebody(source.resource_type, source.global_position):
 		return false
-	deck.say(_build()._nobody())
+	_refused = {"job": source.resource_type, "place": source.global_position, "line": _build()._nobody()}
+	deck.say(_refused["line"])
 	return true
+
+
+func _has_somebody(job: String, place: Vector2) -> bool:
+	return not _idle_near(place).is_empty() or not _moves().spare(job, place).is_empty()
+
+
+## A new villager came out meanwhile: the numbers above say that one can go, so the
+## line no longer says that nobody can.
+func _take_back_refusal() -> void:
+	if _refused.is_empty():
+		return
+	if deck.line_shown() != _refused["line"]:
+		_refused = {}
+	elif _has_somebody(_refused["job"], _refused["place"]):
+		_refused = {}
+		deck.say("", 0.0)
 
 
 ## Up to three idle soldiers, else as many villagers as win cleanly.

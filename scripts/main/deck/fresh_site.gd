@@ -35,7 +35,8 @@ func _init(orders: BuildOrders) -> void:
 			forget())
 
 
-func begin(type: int, tile: Vector2i, site: BuildingBase, builders: Array) -> void:
+## `title`: what the line calls it, if not by the name of its card.
+func begin(type: int, tile: Vector2i, site: BuildingBase, builders: Array, title: String = "") -> void:
 	_type = type
 	_tile = tile
 	_site = weakref(site) if site != null else null
@@ -48,7 +49,7 @@ func begin(type: int, tile: Vector2i, site: BuildingBase, builders: Array) -> vo
 	elif GameManager.move_hints_left > 0 and not _waits():
 		GameManager.move_hints_left -= 1
 		GameManager.save_preferences()
-		_orders.deck.say("%s placed. Tap the map to move it." % DeckWords.building(type))
+		_orders.deck.say("%s placed. Tap the map to move it." % (DeckWords.building(type) if title == "" else title))
 
 
 func forget() -> void:
@@ -98,17 +99,27 @@ func move_to(world: Vector2) -> bool:
 	return true
 
 
-## A tap on trees, gold, berries or an animal: a Camp goes beside them, unless
-## they have a drop-off already.
+## A tap on trees, gold, berries or an animal. While the row is open the Camp goes
+## beside them, unless a drop-off is as near. With the row closed that is a job,
+## but for a place too far from home, where nobody would go without the Camp.
 func move_beside(source: ResourceNode) -> bool:
 	if not is_open() or _type != B.RESOURCE_CAMP or not _main.game_map.is_resource_target_visible_to_player(source, 0):
 		return false
 	var spot: Vector2i = _main.game_map.world_to_tile(source.global_position)
-	if _orders.sites.has_drop_off(spot, source.resource_type, SERVED_TILES) or _gap_to(spot) <= SERVED_TILES:
+	var is_row_open: bool = _orders.deck.bar_name == &"build"
+	if not is_row_open and ((_orders.orders.handlers[&"jobs"] as MapJobs).is_near_home(source.global_position) \
+			or _orders.sites.has_drop_off(spot, source.resource_type, SERVED_TILES) or not _waits() and _gap_to(spot) <= SERVED_TILES):
 		return false
 	var tile: Vector2i = _without_it(func() -> Vector2i: return _orders.sites.camp_place(spot))
 	if tile == BuildSites.NONE:
 		_orders.deck.say("No room for a Camp there.")
+		return true
+	var present: BuildingBase = _orders.sites.nearest_drop_off(spot, source.resource_type)
+	if not _waits() and _gap(tile, spot) >= _gap_to(spot):
+		_orders.deck.say("The Camp stands beside it already.")
+		return true
+	if present != null and present != building() and _gap(tile, spot) >= BuildSites._gap(Rect2i(_main.game_map.world_to_tile(present.global_position), present.footprint), Rect2i(spot, Vector2i.ONE)):
+		_orders.deck.say("Your %s is as near. The Camp stays." % DeckWords.building(present.building_type))
 		return true
 	var animal := source as WildlifeNode
 	_move(tile, source, "Camp moves to the %s." % SOURCE_WORDS[source.resource_type if animal == null else animal.kind])
@@ -116,7 +127,11 @@ func move_beside(source: ResourceNode) -> bool:
 
 
 func _gap_to(spot: Vector2i) -> int:
-	return BuildSites._gap(Rect2i(_tile, BuildSites.footprint_of(_type)), Rect2i(spot, Vector2i.ONE))
+	return _gap(_tile, spot)
+
+
+func _gap(tile: Vector2i, spot: Vector2i) -> int:
+	return BuildSites._gap(Rect2i(tile, BuildSites.footprint_of(_type)), Rect2i(spot, Vector2i.ONE))
 
 
 func _without_it(question: Callable) -> Variant:
@@ -129,6 +144,7 @@ func _move(tile: Vector2i, source: ResourceNode, news: String) -> void:
 		return
 	if _waits() and type == B.RESOURCE_CAMP:
 		if _orders.turn_crew(tile, source, news):
+			_orders.deck.say(news)
 			GameManager.move_hints_left = 0
 			GameManager.save_preferences()
 		return
