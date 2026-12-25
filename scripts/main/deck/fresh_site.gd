@@ -7,6 +7,8 @@ extends RefCounted
 const B := BuildingData.BuildingType
 ## So long a tap on a man of yours means the place where he stands.
 const SECONDS := 6.0
+## So long after it was placed a Tower can be moved with the row closed.
+const TOWER_SECONDS := 20.0
 ## A source with a drop-off this near is a job, not a place for the Camp.
 const SERVED_TILES := 6
 ## The free place may be this many tiles beside the finger.
@@ -25,6 +27,8 @@ var _tile: Vector2i
 var _site: WeakRef
 var _builders: Array = []
 var _placed: int = 0
+## The Tower whose row has closed: {tile, site, builders, until}, or {}.
+var _tower: Dictionary = {}
 
 
 func _init(orders: BuildOrders) -> void:
@@ -33,11 +37,12 @@ func _init(orders: BuildOrders) -> void:
 	# On the pad and the small map he only looks, or opens another row.
 	orders.deck.routed.connect(func(id: StringName, _args: Dictionary) -> void:
 		if id != FieldMinimap.LOOK and not String(id).begins_with("pad:"):
-			forget())
+			put_aside())
 
 
 ## `title`: what the line calls it, if not by the name of its card.
 func begin(type: int, tile: Vector2i, site: BuildingBase, builders: Array, title: String = "") -> void:
+	_tower = {}
 	_type = type
 	_tile = tile
 	_site = weakref(site) if site != null else null
@@ -55,6 +60,31 @@ func begin(type: int, tile: Vector2i, site: BuildingBase, builders: Array, title
 
 func forget() -> void:
 	_type = -1
+	_tower = {}
+
+
+## The row has closed, or another card was tapped.
+func put_aside() -> void:
+	var until: int = _placed + int(TOWER_SECONDS * 1000.0)
+	if _type == B.WATCH_TOWER and is_open():
+		_tower = {"tile": _tile, "site": _site, "builders": _builders, "until": until}
+	_type = -1
+
+
+## A tap on open ground that would only have been told "Nobody picked".
+func move_tower(world: Vector2) -> bool:
+	if _tower.is_empty() or Time.get_ticks_msec() >= int(_tower["until"]):
+		return false
+	var kept: Dictionary = _tower
+	_type = B.WATCH_TOWER
+	_tile = kept["tile"]
+	_site = kept["site"]
+	_builders = kept["builders"]
+	var moved: bool = move_to(world)
+	# Not a new offer: it ends when the first one would have.
+	_tower = {"tile": _tile, "site": _site, "builders": _builders, "until": kept["until"]} if moved else kept
+	_type = -1
+	return moved
 
 
 func is_open() -> bool:

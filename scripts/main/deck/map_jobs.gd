@@ -271,7 +271,7 @@ func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool
 			var source: ResourceNode = null if _build().fresh.is_open() else _source_at(world, selection)
 			if source != null and source.resource_type != "wood":
 				return _work_at(source) or _tell_why(source)
-			return _build().fresh.move_to(world) or _ride_into_dark(world)
+			return _build().fresh.move_to(world) or source == null and _build().fresh.move_tower(world) or _ride_into_dark(world)
 	return false
 
 
@@ -815,7 +815,7 @@ func _take_shrine(shrine: Node2D) -> bool:
 	men = men.slice(0, SHRINE_MEN)
 	var guarded: bool = (orders.handlers[&"field"] as FieldOrders).armed_enemies().any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, place) <= SHRINE_ENEMY_TILES)
 	if men.is_empty() or guarded and men.size() < SHRINE_MEN:
-		deck.say("Full: send a soldier." if shrine.fill >= 1.0 and not guarded else "Send 3 soldiers to take it.")
+		deck.say("%d %s, nobody free." % [ShrineBonus.GIFT, ShrineBonus.prize_of(shrine, 0)] if shrine.fill >= 1.0 and not guarded else "Send 3 soldiers to take it.")
 	elif _march(men, main.game_map.world_to_tile(place), true, "%d to shrine" % men.size(), &"", "shrine"):
 		deck.say("%s %s the shrine." % [_name(men), "takes" if men.size() == 1 else "take"])
 	return true

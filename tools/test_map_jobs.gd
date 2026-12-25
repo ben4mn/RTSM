@@ -258,7 +258,7 @@ func _test_shrine() -> void:
 	await wait(0.8)
 	deck.say("", 0.0)
 	tap_at(main._battlefield_feedback._gift_place(shrine))
-	expect(line() == "Full: send a soldier.", "a tap on the sign: '%s'" % line())
+	expect(line() == "100 %s, nobody free." % ShrineBonus.prize_of(shrine, 0), "a tap on the sign: '%s'" % line())
 	shrine.fill = 0.5
 	shrine.owning_player = 0
 	await wait(0.8)

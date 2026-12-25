@@ -683,7 +683,7 @@ func _on_bar_changed(bar: StringName) -> void:
 		_plan = _plan_before["plan"]
 		_plan_until = Time.get_ticks_msec() + CAMP_PLAN_MSEC
 	if bar != &"build":
-		fresh.forget()
+		fresh.put_aside()
 		sites.wish = ""
 		sites.wish_source = null
 	else:
