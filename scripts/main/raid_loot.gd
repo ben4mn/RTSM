@@ -42,8 +42,10 @@ var _news: Array[Array] = [[], []]
 var _next_id: int = 1
 ## Client: the newest payment already shown, -1 before the first snapshot.
 var _shown: int = -1
-## The newest number on the map: {"at", "place", "pay", "label"}.
+## The newest number on the map: {"at", "place", "pay", "label"}, and all that
+## may still be seen.
 var _number: Dictionary = {}
+var _numbers: Array[Dictionary] = []
 
 
 static func install(main: Node) -> void:
@@ -119,15 +121,18 @@ func _show(pay: Dictionary, place: Vector2) -> void:
 	if _main.get("_fight_report") != null:
 		_main._fight_report.note_loot(pay, place)
 	if _main.get_tree().current_scene != null:
-		if not _number.is_empty() and GameManager.game_time - _number["at"] <= ONE_NUMBER_SECONDS and place.distance_to(_number["place"]) <= ONE_NUMBER_NEAR:
-			pay = pay.duplicate()
-			for kind: String in _number["pay"]:
-				pay[kind] = int(pay.get(kind, 0)) + int(_number["pay"][kind])
-		if not _number.is_empty() and is_instance_valid(_number["label"]) and place.distance_to(_number["place"]) <= ONE_NUMBER_NEAR:
-			_number["label"].hide()
+		pay = pay.duplicate()
+		_numbers = _numbers.filter(func(each: Dictionary) -> bool: return is_instance_valid(each["label"]))
+		for old: Dictionary in _numbers.filter(func(each: Dictionary) -> bool: return place.distance_to(each["place"]) <= ONE_NUMBER_NEAR):
+			if GameManager.game_time - old["at"] <= ONE_NUMBER_SECONDS:
+				for kind: String in old["pay"]:
+					pay[kind] = int(pay.get(kind, 0)) + int(old["pay"][kind])
+			old["label"].hide()
+			_numbers.erase(old)
 		_number = {"at": GameManager.game_time, "place": place, "pay": pay}
 		var raiders: bool = Plans.of(0).get("plan", "") == "raiders"
 		_number["label"] = VFX.resource_float(_main.get_tree(), place + Vector2(0.0, -NUMBER_HEIGHT), text_of(pay), KingdomTheme.GOLD if raiders else KingdomTheme.PARCHMENT, NUMBER_SIZE, "x3" if raiders else "", NUMBER_STAYS)
+		_numbers.append(_number)
 
 
 ## "+40 wood", or "+10 loot" for several kinds: the stocks show which.

@@ -122,7 +122,7 @@ func on_selection(selected: Array[Node2D]) -> void:
 	var siege: bool = not selected.is_empty() and selected.all(func(unit: Node2D) -> bool: return unit is UnitBase and unit.player_owner == 0 and unit.unit_type == UnitData.UnitType.SIEGE)
 	if siege and not _siege_in_hand and _siege_told < SIEGE_TOLD and not main.game_map.selection_mgr.is_selection_cleanup():
 		_siege_told += 1
-		deck.say("Siege picked. Tap a building, it is weak against men.")
+		deck.say("Siege picked. Tap a building. Weak against men.")
 	_siege_in_hand = siege
 
 

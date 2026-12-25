@@ -63,9 +63,10 @@ func refresh(snapshot: Dictionary) -> void:
 ## How long they take, where that has no room beside the prices.
 func line_text() -> String:
 	var parts := PackedStringArray()
-	var hidden: Array = cards.values().filter(func(card: DeckCard) -> bool: return card.visible and card.seconds > 0 and not card.shows_seconds()).map(func(card: DeckCard) -> int: return card.seconds)
-	if not hidden.is_empty():
-		parts.append("Each takes %s s" % (str(hidden.min()) if hidden.min() == hidden.max() else "%d to %d" % [hidden.min(), hidden.max()]))
+	var timed: Array = cards.values().filter(func(card: DeckCard) -> bool: return card.visible and card.seconds > 0)
+	if not timed.all(func(card: DeckCard) -> bool: return card.shows_seconds()):
+		var times: Array = timed.map(func(card: DeckCard) -> int: return card.seconds)
+		parts.append("Each takes %s s" % (str(times.min()) if times.min() == times.max() else "%d to %d" % [times.min(), times.max()]))
 	if _age_seconds > 0:
 		parts.append("%s%s %d s" % [DeckWords.AGES[_age], " takes" if parts.is_empty() else "", _age_seconds])
 	return ", ".join(parts)

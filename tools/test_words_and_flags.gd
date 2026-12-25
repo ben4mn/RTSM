@@ -101,6 +101,11 @@ func _dry_only_when_it_counts() -> void:
 		site.owning_player = 0 if case[3] else -1
 		town._find_dry()
 		expect(line().begins_with("Wood is nearly gone") == case[4], "%s: the line says '%s'" % [case[0], line()])
+		expect(town._scarcest() != "wood", "%s: idle people are to go where wood runs out" % case[0])
+		# Who taps the stock is answered in any case.
+		deck.say("", 0.0)
+		town._handle_stock("wood", {"kind": &"tap"})
+		expect(line().begins_with("Wood is nearly gone"), "%s: a tap on Wood says '%s'" % [case[0], line()])
 	site.clock_ticking = false
 	hints.lines["wood"] = ""
 	hints.set_process(true)
@@ -116,7 +121,7 @@ func _siege() -> void:
 	remove([foe])
 	map.selection_mgr.select_many([siege] as Array[Node2D])
 	await frames(2)
-	expect("building" in line() and "weak against men" in line(), "Siege in hand: '%s'" % line())
+	expect("building" in line() and "Weak against men" in line(), "Siege in hand: '%s'" % line())
 	map.selection_mgr.deselect_all()
 	remove([siege])
 	deck.say("", 0.0)
@@ -140,13 +145,20 @@ func _times() -> void:
 	expect(attack.shows_seconds() or "Each takes" in line(), "nobody says how long Attack takes: '%s'" % line())
 	attack.size = Vector2(62, 58)
 	expect(attack.shows_seconds(), "a high card hides the time")
+	# One card shows its time, another cannot: what is said of each holds for both.
+	var bar: UpgradesBar = deck.panel(&"upgrades")
+	attack.seconds = 35
+	var warriors: DeckCard = card(&"upgrades:armor")
+	warriors.seconds = 20
+	warriors.size = Vector2(40, 58)
+	expect(not warriors.shows_seconds() and "35" in bar.line_text(), "'%s' is not true of Attack" % bar.line_text())
 	deck.close_bar()
 
 
 ## Kills within a second are one number, and a new one never lies on the old.
 func _loot() -> void:
 	var loot: RaidLoot = main.raid_loot
-	loot._number = {}
+	loot._numbers.clear()
 	loot._show({"gold": 60, "food": 81, "wood": 9}, tc.global_position)
 	var first: Label = loot._number["label"]
 	expect(first.text == "+150 loot", "the number reads %s" % first.text)
@@ -154,6 +166,14 @@ func _loot() -> void:
 	loot._number["at"] = GameManager.game_time - RaidLoot.ONE_NUMBER_SECONDS - 0.1
 	loot._show({"gold": 60}, tc.global_position + Vector2(20, 0))
 	expect(not first.visible and loot._number["label"].text == "+60 gold", "two numbers lie on each other")
+	# Two places at a time: each keeps its own sum.
+	loot._numbers.clear()
+	var beside: Vector2 = tc.global_position + Vector2(RaidLoot.ONE_NUMBER_NEAR + 50.0, 0)
+	for turn: int in 5:
+		loot._show({"gold": 20}, tc.global_position)
+		loot._show({"gold": 20}, beside)
+	var sums: Array = loot._numbers.map(func(each: Dictionary) -> String: return each["label"].text)
+	expect(sums == ["+100 gold", "+100 gold"], "ten kills at two places read %s" % [sums])
 	await frames(1)
 
 
@@ -208,7 +228,7 @@ func _lines_fit() -> void:
 			await frames(2)
 			var room: float = (deck.geometry["line"] if bar == &"" else deck._bars[bar].line_rect).size.x - ControlDeck.LINE_PADDING * 2.0
 			var texts: Array[String] = ["Without Train: a quick pull up on Warriors.", "Stays open: tap again for more.", "Siege breaks buildings. Weak against men.",
-				"Siege picked. Tap a building, it is weak against men.", "Villager after 2 others: 160 more food"]
+				"Siege picked. Tap a building. Weak against men.", "Villager after 2 others: 160 more food"]
 			if bar == &"":
 				texts.append("18 march there." + ArmyPicker.HELP_PULL)
 			elif bar == &"upgrades":

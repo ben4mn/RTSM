@@ -3,12 +3,14 @@ extends Node2D
 ## The small flag in front of every building: whose it is. It wears the colour of
 ## its owner's men. Only when both sides play the same kingdom, so that the men
 ## look alike, yours is the kingdom's own or blue and the rival's red, and the
-## painted cloth and roofs are dyed to match.
+## painted cloth and roofs are dyed to match. The rival's bears a dark cross, for
+## those who cannot tell the colours.
 
 const COLORS: Dictionary[String, Color] = {"blue": Color("4f86cf"), "red": Color("dc4a44"), "green": Color("5fa77d")}
 const DYE_SHADER: Shader = preload("res://assets/shaders/team_cloth.gdshader")
 const INK := Color("293235")
 const POLE := 25.0
+const CROSS: PackedVector2Array = [Vector2(3.5, -21.8), Vector2(9.5, -16.4), Vector2(9.5, -21.8), Vector2(3.5, -16.4)]
 ## Kingdom -> what its men wear.
 const WORN: Array[String] = ["blue", "red", "green"]
 
@@ -16,7 +18,9 @@ static var _dyes: Dictionary[int, ShaderMaterial] = {}
 
 var player_owner: int = 0:
 	set(value):
-		player_owner = value
+		if value != player_owner:
+			player_owner = value
+			queue_redraw()
 		_refresh()
 var _cloth: String = ""
 
@@ -84,3 +88,5 @@ func _draw() -> void:
 	draw_colored_polygon(flag, COLORS[_cloth])
 	flag.append(top)
 	draw_polyline(flag, INK, 1.2, true)
+	if player_owner != 0:
+		draw_multiline(CROSS, INK, 1.8)
