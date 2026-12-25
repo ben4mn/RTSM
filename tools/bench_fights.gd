@@ -319,7 +319,7 @@ func _order_ground(units: Array[UnitBase], at: Vector2, attack: bool) -> void:
 			UnitBattleSense.run(unit)
 	if not attack:
 		return
-	MARCH.attach_group(orders)
+	MARCH.attach_group(orders, true)
 
 
 ## The player sees something now and the order lands a human reaction later.
