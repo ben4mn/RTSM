@@ -61,16 +61,17 @@ func _men_at_the_site() -> void:
 	await look_at_place(tc.global_position)
 	held = _picker().army(true)
 	tapped = _picker().army(false)
-	expect(tapped["units"].size() == 3 and str(tapped["line"]) == "3 picked. 4 stay at the Site.", "from home a tap takes %d: %s" % [tapped["units"].size(), tapped["line"]])
-	expect(held["units"].size() == 3 and str(held["line"]) == "3 picked. 4 stay at the Site.", "from home Hold takes %d: %s" % [held["units"].size(), held["line"]])
+	# Three hold the Site, the fourth is free.
+	expect(tapped["units"].size() == 3 and str(tapped["line"]) == "3 here. Hold Army for 4.", "from home a tap takes %d: %s" % [tapped["units"].size(), tapped["line"]])
+	expect(held["units"].size() == 4 and str(held["line"]) == "4 picked. 3 stay at the Site.", "from home Hold takes %d: %s" % [held["units"].size(), held["line"]])
 	held = _picker().army(true, held["units"])
 	expect(held["units"].size() == 7, "once more it takes %d of 7" % held["units"].size())
 	main.deck_orders.refresh()
-	expect(card(&"army:all").badge == "3", "4 guard the Site, a tap takes the 3 at home, and Army says %s" % card(&"army:all").badge)
+	expect(card(&"army:all").badge == "3", "a tap takes the 3 at home, and Army says %s" % card(&"army:all").badge)
 	# A fight there changes nothing. An order does, before he leaves the ring.
 	var enemy: UnitBase = place(U.INFANTRY, 1, guards[0].global_position + Vector2(30, 0))
 	guards[0].command_attack(enemy, false, false)  # As he does by himself.
-	expect(guards[0].current_state == UnitBase.State.ATTACKING and _picker().census()["guards"].size() == 4, "a guard who fights no longer counts as one")
+	expect(guards[0].current_state == UnitBase.State.ATTACKING and _picker().census()["guards"].size() == 3, "who fights there no longer holds it")
 	remove([enemy])
 	guards[0].command_stop()
 	_picker().census()

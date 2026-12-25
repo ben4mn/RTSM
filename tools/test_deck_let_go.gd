@@ -27,6 +27,8 @@ func run_cases() -> void:
 	# Nobody stands before the town.
 	remove(main._player_units[0].duplicate())
 	await _in_a_fight()
+	# The view went along with that fight.
+	await look_at_place(tc.global_position)
 	await _villagers_and_scout()
 	await _sent_and_gone()
 	await _a_fight_keeps_them()

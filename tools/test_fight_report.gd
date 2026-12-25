@@ -127,7 +127,7 @@ func _ready() -> void:
 	for index: int in 3:
 		_kill(_unit(UnitData.UnitType.VILLAGER, 1))
 	_wait(7.0)
-	_expect_line("Raid: 3 villagers, 40 gold")
+	_expect_line("Raid: +40 gold. 3 villagers")
 	_start()
 	for index: int in 3:
 		_kill(_unit(UnitData.UnitType.VILLAGER, 1))

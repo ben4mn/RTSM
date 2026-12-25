@@ -149,7 +149,7 @@ func _subject() -> Rect2:
 	var men: Array = _map.selection_mgr.selected.filter(picker.is_fighter)
 	if men.is_empty():
 		men = main._player_units[0].filter(func(entry: Variant) -> bool:
-			return picker.is_fighter(entry) and entry.current_state == UnitBase.State.ATTACKING and is_instance_valid(entry.attack_target))
+			return picker.is_fighter(entry) and entry.current_state == UnitBase.State.ATTACKING and is_instance_valid(entry.attack_target) and entry.attack_target is UnitBase)
 	for entry: Variant in men:
 		var man := entry as UnitBase
 		var at: Vector2 = view * man.get_visual_position()
