@@ -16,6 +16,8 @@ const SITE_TILES := 6.0
 const BUILDING_TILES := 4.0
 ## Whoever stands this near to a raider belongs to the same fight.
 const FIGHT_TILES := 5.0
+## So high above its middle a building ends.
+const ROOF := 80.0
 ## Two enemies this near to a town put its villagers in danger, also before the
 ## first hit.
 const DANGER_TILES := 9.0
@@ -40,6 +42,10 @@ const EMPTY_TOLD_SECONDS := 20.0
 ## So often in a match, after a tap on the small map has sent somebody, the line says
 ## how to look there instead.
 const HELP_LOOKS := 2
+## A tap on the small map only looks when those in hand have had an order. One more on
+## the same place, this long after it, sends them there.
+const AGAIN_MSEC := 150
+const AGAIN_ENDS_MSEC := 10000
 ## Against so many times those who are at a raid Army is offered to call the others.
 const TOO_FEW := 1.5
 const GONE := "They are gone."
@@ -98,6 +104,13 @@ var _sent_to := Vector2i.ZERO
 ## Whoever is in hand as a finger lands on the small map goes there when it lifts.
 var _sends_on_lift: bool = false
 var _looks_told: int = 0
+## The tap that has only looked, or {}: its finger (see _touch_small_map) and {"goal", "who":
+## those in hand, "msec"}.
+var _looked: Dictionary = {}
+## The finger that is down is the second one there.
+var _is_again: bool = false
+## Where the small map is sending somebody just now.
+var _sending_to := Vector2.INF
 
 
 func ready() -> void:
@@ -112,13 +125,15 @@ func ready() -> void:
 	var small_map := deck.panel(ControlDeck.MINIMAP_AREA) as FieldMinimap
 	small_map.pulled_by = func(stroke: PullRules.Stroke) -> TapRules.Order: return main.game_map.selection_mgr.small_pull(stroke, _army().is_button_held())
 	small_map.hand_at = _army().hand_at
+	small_map.sends_scout = main.game_map.selection_mgr.is_scout_in_hand
 	small_map.enemy_at = func(point: Vector2) -> bool: return main.game_map.selection_mgr.enemy_at(point) != null
 
 
 func handle(id: StringName, args: Dictionary) -> void:
 	match id:
 		&"field:look":
-			_touch_small_map(args["kind"], main.hud.get_minimap_world(args["position"]), main.hud.get_minimap_world(args.get("goal", args["position"])))
+			_touch_small_map(args["kind"], main.hud.get_minimap_world(args["position"]), main.hud.get_minimap_world(args.get("goal", args["position"])),
+				{"at": args.get("at", Vector2.INF), "marked": args.get("marked", false), "pressed": args.get("pressed", 0)})
 			return
 	if args["kind"] != &"tap":
 		return
@@ -146,16 +161,34 @@ func handle(id: StringName, args: Dictionary) -> void:
 ## With the Scout or soldiers you have just picked in hand, or a thumb on Army or a type
 ## button, a tap sends them to `goal` when the finger lifts, in a fight too, and a stroke
 ## up or down says "there next" or "run there". A drag, and every other tap, looks at
-## `place`.
-func _touch_small_map(kind: StringName, place: Vector2, goal: Vector2) -> void:
+## `place`. Soldiers who have had their order go with the second tap on the same place.
+## `finger`: {"at": where on the small map it landed, "marked": `goal` is a mark there,
+## "pressed": when}.
+func _touch_small_map(kind: StringName, place: Vector2, goal: Vector2, finger: Dictionary = {}) -> void:
 	if not place.is_finite():
 		return
 	if kind in [&"pull_up", &"pull_down"]:
 		_army().finish_press()
+		_sending_to = goal
 		_army().pull_to(PullRules.Stroke.UP if kind == &"pull_up" else PullRules.Stroke.DOWN, goal)
+		_sending_to = Vector2.INF
 		return
 	if kind == &"down" or kind == &"tap" and _army().is_button_held():
+		_is_again = false
 		_sends_on_lift = _can_send(goal)
+		if not _sends_on_lift and _could_send_again():
+			_is_again = _is_same_place(goal, finger)
+			_sends_on_lift = _is_again
+			if not _is_again:
+				# It shows where they would go.
+				place = goal
+				var hand: Array[Node2D] = main.game_map.selection_mgr.selected.duplicate()
+				_looked = finger.merged({"goal": goal, "who": hand, "msec": Time.get_ticks_msec()})
+				_army().note_look()
+				var count: int = hand.filter(_army().picker.is_fighter).size()
+				deck.say("Tap there again: %d %s." % [count, "goes" if count == 1 else "go"])
+	if kind == &"drag_move":
+		_looked = {}
 	if kind == &"drag_move" or not _sends_on_lift:
 		if kind != &"tap":
 			(orders.handlers[&"pad"] as PadOrders).look.show(place, true)
@@ -163,13 +196,34 @@ func _touch_small_map(kind: StringName, place: Vector2, goal: Vector2) -> void:
 			_looks_told = HELP_LOOKS
 	elif kind == &"tap":
 		_army().finish_press()
+		_sending_to = goal
 		if main.game_map.selection_mgr.is_scout_in_hand():
 			main.game_map.selection_mgr.send_scout(goal)
 		else:
 			_army().send_to(goal)
-		if _looks_told < HELP_LOOKS:
+		_sending_to = Vector2.INF
+		if _looks_told < HELP_LOOKS and not _is_again:
 			_looks_told += 1
 			_aside = ["Drag the small map to look.", Time.get_ticks_msec()]
+
+
+## Soldiers are in hand whom one more tap may send.
+func _could_send_again() -> bool:
+	var selection: SelectionManager = main.game_map.selection_mgr
+	return not selection.deck_tap.is_valid() and selection.picked_kind() == TapRules.Picked.SOLDIERS
+
+
+## The tap before has looked here, and the same people are in hand, or who is left of them.
+## Beside a mark it means the mark; another mark is another place.
+func _is_same_place(goal: Vector2, finger: Dictionary) -> bool:
+	if _looked.is_empty():
+		return false
+	var ago: int = int(finger["pressed"]) - int(_looked["msec"])
+	if ago < AGAIN_MSEC or ago > AGAIN_ENDS_MSEC or not main.game_map.selection_mgr.selected.all(func(node: Variant) -> bool: return node in _looked["who"]):
+		return false
+	if goal.distance_to(_looked["goal"]) < 1.0:
+		return true
+	return finger["at"].distance_to(_looked["at"]) <= FieldMinimap.SAME_PLACE and not (_looked["marked"] and finger["marked"])
 
 
 ## A tap on the small map, at `goal`, sends somebody. While a building waits for its place
@@ -380,6 +434,9 @@ func _tell_waits() -> void:
 
 
 func _on_order_given(order: TapRules.Order, _target: Node2D) -> void:
+	_looked = {}
+	if _sending_to.is_finite() and order != TapRules.Order.NONE:
+		(deck.panel(ControlDeck.MINIMAP_AREA) as FieldMinimap).plant_flag(_sending_to)
 	var picker: Node2D = main.game_map.selection_mgr
 	for entry: Dictionary in _back.get("people", []):
 		entry["sent"] = entry["sent"] or entry["unit"].get_ref() in picker.selected
@@ -684,17 +741,26 @@ func _go_back() -> void:
 		look.show_soldiers(soldiers)
 
 
-## The middle of those who fight around him, when they all fit into the free part
-## of the screen, else his own place.
+## The middle of those who fight around him and what they strike, from head to foot, when
+## it all fits into the free part of the screen, else his own.
 func _middle_of_fight(raider: UnitBase) -> Vector2:
-	var fight := Rect2(raider.global_position, Vector2.ZERO)
+	var him: Rect2 = _picture_of(raider)
+	var fight: Rect2 = him
 	for enemy: UnitBase in armed_enemies():
 		if tiles_between(enemy.global_position, raider.global_position) <= FIGHT_TILES:
-			fight = fight.expand(enemy.global_position)
-			if is_instance_valid(enemy.attack_target) and tiles_between(enemy.attack_target.global_position, raider.global_position) <= FIGHT_TILES:
-				fight = fight.expand(enemy.attack_target.global_position)
+			fight = fight.merge(_picture_of(enemy))
+			for struck: Variant in [enemy.attack_target, enemy.attack_building_target]:
+				if is_instance_valid(struck) and tiles_between(Garrison.footprint_center(struck) if struck is BuildingBase else struck.global_position, raider.global_position) <= FIGHT_TILES:
+					fight = fight.merge(_picture_of(struck))
 	var room: Vector2 = (orders.handlers[&"pad"] as PadOrders).look.free_part().size / main.game_map.camera.zoom.x
-	return fight.get_center() if fight.size.x <= room.x and fight.size.y <= room.y else raider.global_position
+	return fight.get_center() if fight.size.x <= room.x and fight.size.y <= room.y else him.get_center()
+
+
+## Where he, or a building up to its roof, is drawn, in the world.
+static func _picture_of(node: Node2D) -> Rect2:
+	if node is BuildingBase:
+		return Rect2(Garrison.footprint_center(node), Vector2.ZERO).expand(Garrison.footprint_center(node) - Vector2(0.0, ROOF))
+	return Rect2(node.global_position + FightView.FIGURE.position, FightView.FIGURE.size)
 
 
 ## The one of them who stands nearest to what he strikes, else nearest to the

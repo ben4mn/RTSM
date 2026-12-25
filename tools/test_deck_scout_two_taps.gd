@@ -188,7 +188,7 @@ func _away_from_marks() -> Vector2:
 	for x: int in range(6, MapData.MAP_WIDTH - 6, 3):
 		for y: int in range(6, MapData.MAP_HEIGHT - 6, 3):
 			var at: Vector2 = map.tile_to_world(Vector2i(x, y))
-			if map.is_tile_walkable(Vector2i(x, y)) and marks.all(func(mark: Vector2) -> bool: return small.spot_of(mark).distance_to(small.spot_of(at)) > 16.0):
+			if map.is_tile_walkable(Vector2i(x, y)) and marks.all(func(mark: Vector2) -> bool: return small.spot_of(mark).distance_to(small.spot_of(at)) > FieldMinimap.SHRINE_REACH + 4.0):
 				return at
 	expect(false, "no free place on the small map")
 	return _field

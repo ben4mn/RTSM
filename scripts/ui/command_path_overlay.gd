@@ -7,21 +7,34 @@ const MAX_ROUTE_GROUPS: int = 3
 const PREVIEW_SECONDS: float = 1.4
 const FADE_SECONDS: float = 0.6
 const FORMATION_GOAL_RADIUS: float = 96.0
+## Those who have just been given a next place show it so long, also out of the hand.
+const NEXT_SECONDS: float = 2.5
 const MOVE_COLOR := Color("8cdecf")
 const WORK_COLOR := Color("f1d18a")
 
 ## The order whose line is showing: {"unit": id, "goal": Vector2, "started": seconds}.
 var _shown_order: Dictionary = {}
 
+var _given: Array[Node2D] = []
+var _given_until: int = 0
+
 @onready var selection_manager: SelectionManager = get_parent().get_node("SelectionManager") as SelectionManager
 
 
 func _process(_delta: float) -> void:
-	if not selection_manager.selected.is_empty():
+	if not _given.is_empty() and Time.get_ticks_msec() >= _given_until:
+		_given.clear()
+		queue_redraw()
+	if not selection_manager.selected.is_empty() or not _given.is_empty():
 		queue_redraw()
 
 
 func _ready() -> void:
+	selection_manager.order_given.connect(func(order: TapRules.Order, _target: Node2D) -> void:
+		_given.clear()
+		if order == TapRules.Order.NEXT:
+			_given = selection_manager.selected.duplicate()
+			_given_until = Time.get_ticks_msec() + roundi(NEXT_SECONDS * 1000.0))
 	selection_manager.selection_changed.connect(func(selection: Array[Node2D]) -> void:
 		_update_formation_marks(selection)
 		_shown_order.clear()
@@ -82,7 +95,7 @@ func _draw() -> void:
 
 func get_queued_destination_markers() -> Array[Dictionary]:
 	var groups: Array[Dictionary] = []
-	for entry: Node2D in selection_manager.selected:
+	for entry: Variant in selection_manager.selected + _given:
 		if not is_instance_valid(entry) or not (entry is UnitBase or entry is BuildingBase) or entry.player_owner != 0:
 			continue
 		var orders: Array[Dictionary] = entry.queued_orders if entry is UnitBase else entry.rally_orders

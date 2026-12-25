@@ -43,6 +43,7 @@ func run_cases() -> void:
 	await _after_an_order_there()
 	await _told_once()
 	await _it_was_won()
+	await _the_fight_lies_in_the_free_part()
 
 
 func _back_again() -> void:
@@ -289,6 +290,41 @@ func _it_was_won() -> void:
 # --- Helpers ---
 
 ## `ordered`: they have had an order since they were picked.
+## Heads to feet, and the building they strike: on every phone, with a bar open or without.
+func _the_fight_lies_in_the_free_part() -> void:
+	var look: LookRules = (main.deck_orders.handlers[&"pad"] as PadOrders).look
+	await _quiet()
+	remove(_riders)
+	_riders.clear()
+	var raiders: Array[Node2D] = []
+	var spot: Vector2 = Garrison.footprint_center(_town) + Vector2(0, 100)
+	for index: int in 4:
+		var raider: UnitBase = place(T.INFANTRY, 1, spot + Vector2(index * 26 - 40, 0))
+		raider.command_attack_building(_town)
+		raider.set_process(false)
+		raiders.append(raider)
+	for phone: Vector2i in [Vector2i(852, 393), Vector2i(874, 402), Vector2i(867, 669)]:
+		await resize(phone)
+		for bar: StringName in [&"", &"train"]:
+			if bar == &"":
+				deck.close_bar()
+			else:
+				deck.open_bar(bar)
+			await frames(3)
+			map.camera.zoom = Vector2.ONE * 0.6
+			map.camera.position = _field._middle_of_fight(raiders[0])
+			look.show(_field._middle_of_fight(raiders[0]))
+			await frames(2)
+			var free: Rect2 = look.free_part()
+			for raider: UnitBase in raiders:
+				var figure := Rect2(screen_of(raider.global_position) + FightView.FIGURE.position * 0.6, FightView.FIGURE.size * 0.6)
+				expect(free.encloses(figure), "%s, bar '%s': a raider at %s outside of %s" % [phone, bar, figure, free])
+			var roof: Vector2 = screen_of(Garrison.footprint_center(_town) - Vector2(0, FieldOrders.ROOF))
+			expect(free.has_point(roof), "%s, bar '%s': what they strike lies at %s outside of %s" % [phone, bar, roof, free])
+	deck.close_bar()
+	remove(raiders)
+
+
 func _fly(people: Array[Node2D] = _riders, ordered: bool = true) -> void:
 	map.selection_mgr.select_many(people)
 	_army.note_pick(ordered)

@@ -21,6 +21,9 @@ const CORNER := 14.0
 const NO_FINGER := -1
 ## A tap this near to a town, a shrine, the Sacred Site, an attack or a fight means it.
 const MARK_REACH := 16.0
+## Sent soldiers mean a shrine from farther away: it lies close to the Sacred Site, and a
+## thumb hides both. Until the Site matters, that must be hit itself.
+const SHRINE_REACH := 24.0
 ## A tap that sends people means a town, or a Camp of theirs, only from this near: a place
 ## beside it is one to stand at. And only right on it a mark where they are already, in
 ## tiles.
@@ -32,6 +35,10 @@ const DRAG_START := 6.0
 ## With nobody in hand a finger that rests so long only looks. Until then a button for the
 ## other thumb may still come, or a stroke for those who have just been sent.
 const REST_MSEC := 250
+## A second tap this near to the one before is on the same place.
+const SAME_PLACE := 20.0
+## Where somebody was sent a small flag stands so long.
+const FLAG_SECONDS := 2.5
 const MINE := Color("7be0ff")
 const PICKED := Color.WHITE
 const ENEMY := Color("ff6a4d")
@@ -49,6 +56,8 @@ var origin := Vector2(MapData.TILE_WIDTH, MapData.TILE_HEIGHT) * 0.5
 var pulled_by: Callable = Callable()
 ## () -> Vector2: where most of the picked soldiers stand, INF without any.
 var hand_at: Callable = Callable()
+## () -> bool: the Scout alone is in hand, who also rides to places beside a shrine.
+var sends_scout: Callable = Callable()
 ## (point of the screen) -> bool: an enemy who can be hit is there.
 var enemy_at: Callable = Callable()
 
@@ -83,6 +92,13 @@ var _camps: Array = []
 ## Places on the field that a tap beside them means, and the Town Centers one sees.
 var _marks: Array[Vector2] = []
 var _homes: Array[Vector2] = []
+## The shrines and the Sacred Site among the marks. It `_sleeps` until a minute before it opens.
+var _shrines: Array[Vector2] = []
+var _site := Vector2.INF
+var _sleeps: bool = false
+## Where people were sent last, and until when the flag stands there.
+var _flag := Vector2.INF
+var _flag_until: int = 0
 ## A tap sends the people in hand there instead of looking.
 var _sends: bool = false
 var _next_flash: int = 0
@@ -134,6 +150,7 @@ func refresh(snapshot: Dictionary) -> void:
 	_fights = field.get("fights", [])
 	_towns = field.get("towns", [])
 	_camps = field.get("camps", [])
+	_sleeps = float(field.get("sacred", {}).get("wake_remaining", 0.0)) > SacredChip.NEAR_SECONDS
 	if field.get("behind_map", false):
 		_veiled_until = Time.get_ticks_msec() + VEIL_KEEP_MSEC
 	if _sends != field.get("sends", false):
@@ -299,8 +316,13 @@ func _mark_near(point: Vector2) -> Vector2:
 func _goal_near(point: Vector2) -> Vector2:
 	var hand: Vector2 = hand_at.call() if hand_at.is_valid() else Vector2.INF
 	var towns: Array = _homes + _towns + _camps
+	var soldiers: bool = not (sends_scout.is_valid() and bool(sends_scout.call()))
 	return _nearest(point, _marks + towns + _alarms + _fights, func(place: Vector2) -> float:
 		if hand.is_finite() and FieldOrders.tiles_between(place, hand) <= THERE_TILES:
+			return ON_MARK
+		if soldiers and place in _shrines:
+			return SHRINE_REACH
+		if soldiers and _sleeps and place == _site:
 			return ON_MARK
 		return TOWN_REACH if place in towns and place not in _alarms and place not in _fights else MARK_REACH)
 
@@ -318,10 +340,23 @@ func _nearest(point: Vector2, places: Array, reach: Callable) -> Vector2:
 	return best
 
 
-## What the finger did where it landed: "position" is where that looks, "goal" where it
-## sends somebody.
+## What the finger did where it landed, "at", and when, "pressed": "position" is where that
+## looks, "goal" where it sends somebody, "marked" when that is a mark.
 func _tell(kind: StringName) -> void:
-	order.emit(LOOK, {"kind": kind, "position": global_position + _onto_diamond(_mark_near(_down_at)), "goal": global_position + _onto_diamond(_goal_near(_down_at)), "count": 1})
+	var goal: Vector2 = _goal_near(_down_at)
+	order.emit(LOOK, {"kind": kind, "position": global_position + _onto_diamond(_mark_near(_down_at)), "goal": global_position + _onto_diamond(goal),
+		"at": _down_at, "marked": goal != _down_at, "pressed": _pressed_msec, "count": 1})
+
+
+## People were sent to this place on the field.
+func plant_flag(world: Vector2) -> void:
+	_flag = world
+	_flag_until = Time.get_ticks_msec() + roundi(FLAG_SECONDS * 1000.0)
+	_overlay.queue_redraw()
+
+
+func is_flag_shown() -> bool:
+	return Time.get_ticks_msec() < _flag_until
 
 
 ## A finger that slides off the diamond keeps leading the camera along its edge.
@@ -340,6 +375,7 @@ func show_field(grid: Array, fog: Array, units: Array, enemies: Array, buildings
 	_dots.clear()
 	_marks.clear()
 	_homes.clear()
+	_shrines.clear()
 	_fills.clear()
 	for building: Variant in buildings:
 		if is_instance_valid(building):
@@ -353,11 +389,13 @@ func show_field(grid: Array, fog: Array, units: Array, enemies: Array, buildings
 		if is_instance_valid(shrine):
 			_dot(shrine.global_position, 3.0, _owner_color(shrine), false)
 			_marks.append(shrine.global_position)
+			_shrines.append(shrine.global_position)
 			if shrine.fill >= 1.0:
 				_fills.append(shrine.global_position)
 	_dot(origin + Vector2(0, float(MapData.MAP_HEIGHT * MapData.TILE_HEIGHT) * 0.5), 5.0, PALETTE.SACRED_RING, false)
 	_dots.append([_dots[-1][0], 2.5, site_color, false])
-	_marks.append(_dots[-1][0])
+	_site = _dots[-1][0]
+	_marks.append(_site)
 	var picked: Array[Vector2] = []
 	for unit: Variant in units:
 		if is_instance_valid(unit):
@@ -480,6 +518,9 @@ func _process(delta: float) -> void:
 		_view = view
 		_next_flash = now + FLASH_MSEC if lively else 0
 		_overlay.queue_redraw()
+	if _flag.is_finite() and now >= _flag_until:
+		_flag = Vector2.INF
+		_overlay.queue_redraw()
 
 
 func _draw_overlay() -> void:
@@ -494,8 +535,19 @@ func _draw_overlay() -> void:
 		var spot: Vector2 = spot_of(place)
 		_overlay.draw_circle(spot, 2.0, ENEMY)
 		_overlay.draw_arc(spot, 3.0 + 6.0 * beat, 0.0, TAU, 20, Color(ENEMY, 1.0 - beat * 0.7), 1.5, true)
+	if _flag.is_finite():
+		_draw_flag(spot_of(_flag))
 	if _pulled != TapRules.Order.NONE:
 		# In the free corner below: the hand comes from the other side.
 		_overlay.draw_set_transform(Vector2(size.x * 0.1, size.y))
 		OrderMarks.draw_plate(_overlay, _pulled, 1.0)
 		_overlay.draw_set_transform(Vector2.ZERO)
+
+
+## Its foot stands on the place.
+func _draw_flag(foot: Vector2) -> void:
+	var cloth := PackedVector2Array([foot + Vector2(0, -17), foot + Vector2(12, -13), foot + Vector2(0, -9)])
+	_overlay.draw_line(foot, foot + Vector2(0, -17), KingdomTheme.INK, 4.0)
+	_overlay.draw_polyline(PackedVector2Array([cloth[0], cloth[1], cloth[2]]), KingdomTheme.INK, 3.0, true)
+	_overlay.draw_colored_polygon(cloth, MINE)
+	_overlay.draw_line(foot, foot + Vector2(0, -17), PICKED, 1.5)
