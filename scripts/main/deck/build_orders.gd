@@ -895,7 +895,7 @@ func _free_villagers() -> Array[Array]:
 	for worker: Villager in _moves().villagers():
 		if not _can_work(worker):
 			continue
-		if _is_building(worker) or worker in sent:
+		if _is_building(worker) or worker in sent or is_last_walker(worker):
 			building = true
 			continue
 		ready.append(worker)
@@ -1119,6 +1119,12 @@ func _send_crew_ahead(plan: Dictionary) -> void:
 	_begin_walk({"crew": crew.duplicate(), "before": before, "tile": main.game_map.world_to_tile(plan["trees"]), "paid": paid, "left": WALK_SECONDS, "resource": plan["resource"]}, before)
 	fresh.begin(B.RESOURCE_CAMP, _walk["tile"], null, crew)
 	deck.say(BuildSites.next_line(plan))
+
+
+## Without him the paid Camp is called off: no other job takes him.
+func is_last_walker(worker: Villager) -> bool:
+	return not _walk.is_empty() and (_walk["crew"] as Array).filter(func(one: Variant) -> bool:
+		return is_instance_valid(one) and _can_work(one)) == [worker]
 
 
 func is_crew_walking() -> bool:

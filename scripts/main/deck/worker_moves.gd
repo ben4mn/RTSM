@@ -240,7 +240,7 @@ func _describe(units: Array[Villager], goal: Vector2) -> Array[Dictionary]:
 	var dangers: Array[Vector3] = _dangers()
 	var facts: Array[Dictionary] = []
 	for worker: Villager in units:
-		var job: String = STRATEGY._worker_source(worker)
+		var job: String = "build" if (main.deck_orders.handlers[&"build"] as BuildOrders).is_last_walker(worker) else STRATEGY._worker_source(worker)
 		for move: Dictionary in _pending:
 			if move["id"] == worker.get_instance_id():
 				job = move["to"]

@@ -15,6 +15,7 @@ func run_cases() -> void:
 	await _to_the_next_trees()
 	await _to_trees_out_of_sight()
 	await _turned_on_the_way()
+	await _keeps_the_last_walker()
 	await _over_a_save()
 	await _keeps_its_word()
 	await _what_lacks_most()
@@ -212,6 +213,24 @@ func _turned_on_the_way() -> void:
 		expect(crew.all(func(worker: Villager) -> bool: return worker.get_economy_task() == "wood"), "the crew does not go back to its trees")
 		Engine.time_scale = speed
 		await wait(0.8)
+
+
+## Only one walks there: neither a job on the map nor a House takes him away.
+func _keeps_the_last_walker() -> void:
+	_thin_out()
+	var plan: Dictionary = _plan()
+	expect(plan.get("kind") == "walk", "no walk: %s" % plan.get("kind"))
+	if plan.get("kind") != "walk":
+		return
+	tap(&"build:camp")
+	var one: Villager = _orders._walk["crew"][0]
+	_orders._walk["crew"] = [one]
+	var facts: Array = _orders._moves()._describe([one] as Array[Villager], one.global_position)
+	expect(facts[0]["job"] == "build", "a tap on another source takes him: %s" % facts[0]["job"])
+	expect(not _orders._free_villagers().any(func(group: Array) -> bool: return one in group), "a House takes him")
+	await wait(0.45)
+	tap(&"undo:last")
+	await step(0.5)
 
 
 ## Every tree in sight is nearly gone.
