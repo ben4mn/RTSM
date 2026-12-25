@@ -22,6 +22,18 @@ func run_cases() -> void:
 	await _check_ride()
 	await _check_guard()
 	await _check_save()
+	_check_corners()
+
+
+## On every map there is a way round both ends of it, also where a river runs across.
+func _check_corners() -> void:
+	for archetype: int in MapData.MAP_ARCHETYPES:
+		for seed_value: int in [7, 33, 101, 521, 4103]:
+			var generator := MapGenerator.new(seed_value, archetype)
+			generator.generate()
+			for near_end: bool in [true, false]:
+				expect(raid.CORNERS.any(func(depth: int) -> bool: return not MapData.is_obstacle(generator.get_tile(Vector2i.ONE * (depth if near_end else MapData.MAP_WIDTH - 1 - depth)))),
+					"%s seed %d has no way round its %s end" % [MapData.get_archetype_name(archetype), seed_value, "near" if near_end else "far"])
 
 
 func reset(at: float) -> void:

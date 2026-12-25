@@ -45,8 +45,9 @@ const LONGEST_BACK: float = 70.0
 const REACHED: float = 170.0
 const MOST_STARTS: int = 4
 
-## Tiles from the corner of the map, the first where one can stand.
-const CORNERS: Array[int] = [8, 10, 12, 15, 18]
+## Tiles from the corner of the map, the first where one can stand. On River Crossings
+## the first ones lie in the water: the crossing there is deeper.
+const CORNERS: Array[int] = [8, 10, 12, 15, 18, 21, 24, 27, 30]
 const CORNER_WATCHED: float = 700.0
 ## What a place is worth. World units of way cost WAY_COST each.
 const VALUE_VILLAGER: float = 700.0
