@@ -3,6 +3,7 @@ extends RefCounted
 ## Who a button picks, and the sentence that says who was left out.
 ## It reads the soldiers, never what is picked now.
 
+const MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
 const TYPES: Array[int] = [UnitData.UnitType.ARCHER, UnitData.UnitType.CAVALRY, UnitData.UnitType.INFANTRY, UnitData.UnitType.SIEGE]
 ## Up from the feet: a man whose body shows at the bottom edge counts as seen.
 const BODY := Vector2(0, -20)
@@ -325,7 +326,7 @@ func rounds(who: Dictionary, type: int) -> Array[Array]:
 	return found
 
 
-## "7 here, 10 on the way." when many of them are not where most are, else "".
+## "7 here, 10 on the way.", or "wait ahead", when many of them are not where most are, else "".
 ## `shown`: the view goes to them.
 func apart(units: Array, shown: bool) -> String:
 	if units.size() < GROUP_LEAST:
@@ -338,7 +339,9 @@ func apart(units: Array, shown: bool) -> String:
 	if there >= men.size() * TOGETHER_SHARE:
 		return ""
 	var walking: int = others.filter(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING).size()
-	return "%d %s, %d %s." % [there, "here" if shown or _view().has_point(middle) else "together", others.size(), "on the way" if walking * 2 >= others.size() else "elsewhere"]
+	var ahead: int = others.filter(MARCH.is_waiting).size()
+	return "%d %s, %d %s." % [there, "here" if shown or _view().has_point(middle) else "together", others.size(),
+		("waits ahead" if others.size() == 1 else "wait ahead") if ahead * 2 >= others.size() else "on the way" if walking * 2 >= others.size() else "elsewhere"]
 
 
 ## What a held button takes: everybody who can walk. Of the guards those in your

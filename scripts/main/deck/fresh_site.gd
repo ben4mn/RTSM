@@ -10,8 +10,6 @@ const SECONDS := 6.0
 const REACH := 6
 ## A source with a drop-off this near is a job, not a place for the Camp.
 const SERVED_TILES := 6
-## A tap on one of these is no order: he only looks, or opens another row.
-const NO_ORDER: Array[StringName] = [&"pad", &"minimap"]
 const SOURCE_WORDS: Dictionary[String, String] = {"wood": "trees", "gold": "gold", "food": "berries",
 	WildlifeData.DEER: "deer", WildlifeData.SHEEP: "sheep", WildlifeData.BOAR: "boar"}
 
@@ -31,8 +29,9 @@ var _until: int = 0
 func _init(orders: BuildOrders) -> void:
 	_owner = weakref(orders)
 	_main = orders.main
+	# On the pad and the small map he only looks, or opens another row.
 	orders.deck.routed.connect(func(id: StringName, _args: Dictionary) -> void:
-		if StringName(String(id).get_slice(":", 0)) not in NO_ORDER:
+		if id != FieldMinimap.LOOK and not String(id).begins_with("pad:"):
 			forget())
 
 

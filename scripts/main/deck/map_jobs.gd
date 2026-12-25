@@ -690,6 +690,8 @@ func _push_walk_back(before: Array[Dictionary], label: String, key: StringName) 
 
 
 func _note(job: String, units: Array) -> void:
+	# Whoever gives out jobs is done with the building he placed.
+	_build().fresh.forget()
 	MatchDiary.note("map job " + job if job == "scout" else "map job %s %d %s" % [job, units.size(), "villagers" if units[0] is Villager else "soldiers"])
 
 

@@ -16,6 +16,8 @@ func run_cases() -> void:
 	await _undo_takes_all()
 	await _other_orders_end_it()
 	await _next_house_moves()
+	await _by_the_small_map()
+	await _a_job_ends_it()
 	await _camp_to_a_source()
 	await _town()
 
@@ -144,6 +146,44 @@ func _other_orders_end_it() -> void:
 	expect(_last() == site, "soldiers in hand: the House moved")
 	map.selection_mgr.deselect_all()
 	remove([man])
+	await _finish()
+
+
+## A look at the small map, and the Barracks stand at the front.
+func _by_the_small_map() -> void:
+	var front: Vector2i = free_tile(tc_tile() + Vector2i(24, -24))
+	var man: UnitBase = spawn_at(UnitData.UnitType.INFANTRY, 0, front)
+	await step(1.0)
+	await _open()
+	tap(&"build:barracks")
+	await wait(0.4)
+	var first: BuildingBase = _last()
+	deck.routed.emit(FieldMinimap.LOOK, {"kind": &"down", "position": Vector2.ZERO})
+	expect(_orders.fresh.is_it(first), "a look at the small map ends the move")
+	await look_at_place(map.tile_to_world(front))
+	await wait(0.8)
+	tap_at(_spot(B.BARRACKS, _tile(first)))
+	await frames(2)
+	expect(_last() != first and _last().building_type == B.BARRACKS and Vector2(_tile(_last()) - front).length() < 14.0, "the Barracks are not at the front: %s" % line())
+	remove([man])
+	await _finish()
+
+
+## Whoever sends people to a job after it is done with the building.
+func _a_job_ends_it() -> void:
+	await _open()
+	tap(&"build:house")
+	await wait(0.8)
+	var site: BuildingBase = _last()
+	var jobs: MapJobs = main.deck_orders.handlers[&"jobs"]
+	var tree: ResourceNode = null
+	for node: Variant in map.resource_nodes.values():
+		if is_instance_valid(node) and node.resource_type == "wood" and node.remaining > 0 and (tree == null or node.global_position.distance_to(tc.global_position) < tree.global_position.distance_to(tc.global_position)):
+			tree = node
+	expect(jobs._work_at(tree), "nobody goes to the tree: %s" % line())
+	tap_at(_spot(B.HOUSE, _tile(site)))
+	await frames(2)
+	expect(_last() == site, "after a job the House still moves")
 	await _finish()
 
 

@@ -636,7 +636,7 @@ func _tell_found() -> void:
 
 func _on_enraged(boar: WildlifeNode, target: Node2D) -> void:
 	var hud: Node = _local_hud()
-	if hud == null or not target is UnitBase or (target as UnitBase).player_owner != 0:
+	if hud == null or not target is UnitBase or (target as UnitBase).player_owner != 0 or hunt.is_out(target):
 		return
 	_present_boar_warning(boar, hud)
 

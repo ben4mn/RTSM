@@ -14,6 +14,8 @@ const MOVED := 20.0
 ## {"unit": WeakRef, "boar": WeakRef, "from": where he stood, "orders": the order that sent him, -1 after
 ## a load, "ready": seconds to his next blow, "look": seconds to his next step}.
 var _hunters: Array[Dictionary] = []
+## Unit instance id -> the order that sent him, for those who walk back.
+var _going_back: Dictionary[int, int] = {}
 
 
 static func can_hunt(unit: Variant) -> bool:
@@ -46,6 +48,12 @@ func after(boar: WildlifeNode, owner: int) -> int:
 		return entry["boar"].get_ref() == boar and unit != null and unit.player_owner == owner).size()
 
 
+## On his way to a boar or back from it, by the order of the hunt.
+func is_out(unit: UnitBase) -> bool:
+	return unit.current_state == UnitBase.State.MOVING and _going_back.get(unit.get_instance_id(), -1) == unit.orders_given \
+		or _hunters.any(func(entry: Dictionary) -> bool: return entry["unit"].get_ref() == unit and entry["orders"] in [-1, unit.orders_given])
+
+
 func advance(delta: float) -> void:
 	for entry: Dictionary in _hunters.duplicate():
 		var unit := entry["unit"].get_ref() as UnitBase
@@ -55,6 +63,7 @@ func advance(delta: float) -> void:
 		if boar == null or not boar.is_fighting() or not can_hunt(unit) or unit.orders_given != entry["orders"] or unit.current_state == UnitBase.State.ATTACKING:
 			_hunters.erase(entry)
 			if boar != null and not boar.is_fighting() and can_hunt(unit) and unit.orders_given == entry["orders"] and unit.current_state != UnitBase.State.ATTACKING:
+				_going_back[unit.get_instance_id()] = unit.orders_given
 				_step(unit, unit.command_move.bind(entry["from"]))
 			if boar != null:
 				boar.hunters = boar.hunters.filter(func(one: WeakRef) -> bool: return one.get_ref() != null and one.get_ref() != unit)

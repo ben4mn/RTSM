@@ -74,6 +74,9 @@ var _sees_told: int = 0
 ## The button a tap last led to its men with, and when.
 var _shown_by: StringName = &""
 var _tapped_at: int = -HURRY_MSEC
+## The button that was held last, and when.
+var _held: StringName = &""
+var _held_at: int = 0
 ## What the lift of a type button still does: &"see" its men, &"look" at those it
 ## has just picked. A drag or a second thumb in between and it does nothing.
 var _on_lift: StringName = &""
@@ -359,7 +362,14 @@ func _picked() -> Array[Node2D]:
 
 
 func _choose(id: StringName, everyone: bool = false) -> Dictionary:
-	return picker.of_type(TYPE_OF[id], everyone, _fighters()) if TYPE_OF.has(id) else picker.army(everyone, _fighters())
+	var held: Array = _fighters()
+	if everyone:
+		# Held once more it takes the guards too, also when somebody was trained since.
+		if _held == id and Time.get_ticks_msec() - _held_at < ROUND_MSEC and not held.is_empty():
+			held.append_array(picker.census()["free"])
+		_held = id
+		_held_at = Time.get_ticks_msec()
+	return picker.of_type(TYPE_OF[id], everyone, held) if TYPE_OF.has(id) else picker.army(everyone, held)
 
 
 func _pick(choice: Dictionary) -> Dictionary:

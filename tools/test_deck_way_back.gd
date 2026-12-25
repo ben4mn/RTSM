@@ -30,6 +30,7 @@ func run_cases() -> void:
 	await _those_who_went()
 	await _it_goes_by_itself()
 	await _another_raid()
+	await _the_raid_he_watched()
 	await _it_was_won()
 
 
@@ -93,6 +94,19 @@ func _another_raid() -> void:
 	main.home_attacked.emit(tc.global_position + Vector2(60, 40))
 	await wait(0.5)
 	expect(_raid_card.is_visible_in_tree() and _raid_card.caption.ends_with("at home") and _raid_card.look == DeckCard.Look.ALARM, "a new raid does not take the card: %s" % [notices()])
+	await _quiet()
+
+
+## The raid he saw before he left is no news that takes the way back.
+func _the_raid_he_watched() -> void:
+	await look_at_place(_out)
+	main.home_attacked.emit(_out)
+	await wait(0.5)
+	main.home_attacked.emit(_raid_at)
+	await wait(0.6)
+	tap(&"field:raid")
+	await wait(0.6)
+	expect(_raid_card.is_visible_in_tree() and _raid_card.caption == "Back" and _raid_card.note == "also at home", "the raid he watched takes the card: %s" % [notices()])
 	await _quiet()
 
 
