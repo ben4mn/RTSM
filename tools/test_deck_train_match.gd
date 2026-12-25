@@ -305,6 +305,17 @@ func _test_meet() -> void:
 		(unit as UnitBase).command_move(tc.global_position + Vector2(200, 160))
 	await wait(0.7)
 	expect(meet.mode == RallyMode.Mode.TOWN, "an army that runs home must turn Meet back to the town")
+	# He sent them home and taps Meet to say so: it stays, once.
+	var trains: TrainOrders = main.deck_orders.handlers[&"train"]
+	tap(&"train:meet")
+	expect(meet.mode == RallyMode.Mode.TOWN and line() == "New soldiers meet in town", "a tap turns Meet back to the army that runs: %s" % line())
+	tap(&"train:meet")
+	expect(meet.mode == RallyMode.Mode.ARMY, "a second tap means the army")
+	tap(&"train:meet")
+	trains._turned_at = Time.get_ticks_msec() - TrainOrders.TURNED_MSEC
+	tap(&"train:meet")
+	expect(meet.mode == RallyMode.Mode.ARMY, "long after it has turned a tap changes nothing")
+	tap(&"train:meet")
 	expect(recruit.move_target.distance_to(tc.global_position) < RallyMode.HOME_REACH + 200.0, "the recruit still runs to the front")
 	# A fixed place, dragged onto the map.
 	var from: Vector2 = center(&"train:meet")
