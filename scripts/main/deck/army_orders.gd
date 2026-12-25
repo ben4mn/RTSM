@@ -78,6 +78,9 @@ var _sees_told: int = 0
 ## The button a tap last led to its men with, and when.
 var _shown_by: StringName = &""
 var _tapped_at: int = -HURRY_MSEC
+## The type button that picked those in your hand, and when. No order since.
+var _picked_by: StringName = &""
+var _picked_at: int = 0
 ## The button that was held last, and when.
 var _held: StringName = &""
 var _held_at: int = 0
@@ -162,7 +165,11 @@ func handle(id: StringName, args: Dictionary) -> void:
 				_sent_before = main.game_map.selection_mgr.just_sent()
 				_alone_before = _went_alone
 				_used_before = _is_used
-				_on_lift = &"see" if _is_second(id) else &"" if _pick(_choose(id))["stays"] else &"look"
+				var second: bool = _is_second(id)
+				_on_lift = &"see" if second else &"" if _pick(_choose(id))["stays"] else &"look"
+				if not second:
+					_picked_by = id
+					_picked_at = Time.get_ticks_msec()
 			&"lift", &"tap":
 				_lift_type(id)
 			&"hold":
@@ -455,6 +462,7 @@ func _choose(id: StringName, everyone: bool = false) -> Dictionary:
 func _pick(choice: Dictionary) -> Dictionary:
 	var line: String = choice["line"]
 	_shown_by = &""
+	_picked_by = &""
 	_is_used = false
 	if not choice["units"].is_empty():
 		_select(choice["units"])
@@ -524,8 +532,12 @@ func _tap_again(id: StringName) -> void:
 	_shown_by = id
 
 
-## The view has shown him these men, and he has seen them.
+## The view has shown him these men, and he has seen them. In a fight he sees them as
+## soon as he picks them.
 func _is_next_due(id: StringName, men: Array) -> bool:
+	if _picked_by == id and ArmyPicker._is_fighting(men):
+		var ago: int = Time.get_ticks_msec() - _picked_at
+		return ago >= HURRY_MSEC and ago < ROUND_MSEC
 	return Time.get_ticks_msec() - _tapped_at >= HURRY_MSEC and _is_showing(id, men)
 
 
@@ -765,6 +777,7 @@ func _pull_off(id: StringName, args: Dictionary) -> void:
 ## in the hand is there again.
 func _give_hand_back() -> void:
 	_on_lift = &""
+	_picked_by = &""
 	deck.say("", 0.0)
 	var before: Array[Node2D] = []
 	before.assign(_hand_before.filter(func(node: Variant) -> bool: return is_instance_valid(node)))
@@ -1077,6 +1090,9 @@ func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 		_orders_given += 1
 	if order != TapRules.Order.NEXT:
 		_forget_falling(_picked())
+	# The next tap on the button only makes sure of them.
+	_shown_by = &""
+	_picked_by = &""
 	_is_used = true
 	var men: int = _fighters().size()
 	# Who leaves the hand is counted once more.

@@ -96,9 +96,38 @@ func _ready() -> void:
 	for index: int in 3:
 		_kill(_unit(UnitData.UnitType.VILLAGER, 1))
 		_kill(_unit(W, 1))
+	_kill(_unit(UnitData.UnitType.VILLAGER, 1))
 	_kill(_unit(W, 0))
 	_wait(7.0)
-	_expect_line("Raid: 3 villagers. You lost 1, they lost 3")
+	_expect_line("Raid: 4 villagers. You lost 1, they lost 3")
+	# Where more soldiers fell it was a fight.
+	_start()
+	for index: int in 3:
+		_kill(_unit(UnitData.UnitType.VILLAGER, 1))
+	for index: int in 4:
+		_kill(_unit(W, 1))
+	_kill(_unit(W, 0))
+	_wait(7.0)
+	_expect_line("You lost 1, they lost 4. Fight won.")
+	# Told in the middle, it is told again when villagers fell since.
+	_start()
+	for index: int in 2:
+		_kill(_unit(W, 0))
+	_expect(_report.tell_fallen(HERE) == "they lost none, you 2", "the fallen: '%s'" % _report.tell_fallen(HERE))
+	for index: int in 5:
+		_kill(_unit(UnitData.UnitType.VILLAGER, 1))
+	_wait(7.0)
+	_expect_line("Raid: 5 villagers. You lost 2")
+	# A blow far away does not lose what a House paid here.
+	_start()
+	_report.note_loot({"gold": 40}, HERE)
+	var far: UnitBase = _unit(W, 0)
+	far.global_position = HERE + Vector2(3000, 0)
+	_report.note_hit(far)
+	for index: int in 3:
+		_kill(_unit(UnitData.UnitType.VILLAGER, 1))
+	_wait(7.0)
+	_expect_line("Raid: 3 villagers, 40 gold")
 	_start()
 	for index: int in 3:
 		_kill(_unit(UnitData.UnitType.VILLAGER, 1))

@@ -1,0 +1,259 @@
+extends "res://tools/deck_fixture.gd"
+## Who Army and a type button mean: the main army and not a few recruits, never the
+## three who hold the Site, everybody who fights before your eyes. What a second tap
+## adds. Who is hit in a melee, and which way soldiers fall back.
+
+const T := UnitData.UnitType
+const S := UnitBase.State
+
+var _sel: SelectionManager
+var _army: ArmyOrders
+var _field: Vector2
+var _home: Vector2
+
+
+func _init() -> void:
+	screen = Vector2i(867, 669)
+	speed = 1.0
+
+
+func run_cases() -> void:
+	case_name = "deck_main_army"
+	map.fog_of_war.reveal_all()
+	_sel = map.selection_mgr
+	_army = main.deck_orders.handlers[&"army"]
+	remove(main._player_units[0].filter(func(unit: UnitBase) -> bool: return unit.unit_type != T.VILLAGER))
+	_field = _open_field()
+	_home = tc.global_position + Vector2(-120, 130)
+	await _a_few_at_home()
+	await _a_man_fights_before_your_eyes()
+	await _the_others_of_this_kind()
+	await _a_fight_elsewhere()
+	await _three_hold_the_site()
+	_on_the_same_march()
+	await _armed_men_first()
+	await _back_around_them()
+
+
+## Recruits in view and the army elsewhere: Army means the army, and one more tap the
+## recruits. Half as many as the army are one themselves.
+func _a_few_at_home() -> void:
+	var men: Array[Node2D] = _squad(T.INFANTRY, 8, _field)
+	var few: Array[Node2D] = _squad(T.ARCHER, 3, _home)
+	await _nobody_picked(tc.global_position)
+	tap(&"army:all")
+	expect(_same(_sel.selected, men) and _is_seen(men), "Army takes %d, the main army are 8, and leads there %s: '%s'" % [_sel.selected.size(), _is_seen(men), line()])
+	for more: int in 2:
+		await wait(0.8)
+		tap(&"army:all")
+	expect(_same(_sel.selected, few) and _is_seen(few), "one more tap takes %d, not the 3 at home: '%s'" % [_sel.selected.size(), line()])
+	# The button of their kind takes them at once.
+	await _nobody_picked(tc.global_position)
+	tap(&"army:archer")
+	expect(_same(_sel.selected, few), "Archers takes %d, not the 3 in view" % _sel.selected.size())
+	few.append_array(_squad(T.ARCHER, 1, _home + Vector2(0, 40)))
+	await _nobody_picked(tc.global_position)
+	tap(&"army:all")
+	expect(_same(_sel.selected, few), "half as many in view are no army: %d picked, '%s'" % [_sel.selected.size(), line()])
+	remove(men + few)
+
+
+func _a_man_fights_before_your_eyes() -> void:
+	var men: Array[Node2D] = _squad(T.INFANTRY, 6, _field)
+	var one: Array[Node2D] = _squad(T.INFANTRY, 1, _home)
+	var foe: UnitBase = _foe(_home + Vector2(20, 0))
+	await _nobody_picked(tc.global_position)
+	(one[0] as UnitBase).command_attack(foe)
+	await frames(3)
+	var view: Vector2 = map.camera.position
+	main.deck_orders.refresh()
+	tap(&"army:all")
+	expect(_same(_sel.selected, men + one) and map.camera.position == view, "a man fights in view and Army takes %d of 7: '%s'" % [_sel.selected.size(), line()])
+	expect(line() == "7 picked. 6 are elsewhere.", "it says '%s'" % line())
+	remove(men + one + [foe])
+
+
+## In a fight a second tap on a type button brings the others of that kind.
+func _the_others_of_this_kind() -> void:
+	var here: Array[Node2D] = _squad(T.CAVALRY, 3, _field)
+	var bows: Array[Node2D] = _squad(T.ARCHER, 3, _field + Vector2(-60, 0))
+	var others: Array[Node2D] = _squad(T.CAVALRY, 5, _home)
+	var foe: UnitBase = _foe(_field + Vector2(70, 10))
+	await _nobody_picked(_field)
+	for man: UnitBase in here + bows:
+		man.command_attack(foe)
+	await frames(3)
+	main.deck_orders.refresh()
+	var view: Vector2 = map.camera.position
+	tap(&"army:cavalry")
+	expect(_same(_sel.selected, here), "Riders takes %d, not the 3 who fight here" % _sel.selected.size())
+	await wait(0.8)
+	tap(&"army:cavalry")
+	expect(_same(_sel.selected, others) and map.camera.position == view, "one more tap takes %d of the 5 others, the view stays %s: '%s'" % [_sel.selected.size(), map.camera.position == view, line()])
+	expect(line() == "5 more Riders picked.", "it says '%s'" % line())
+	# In a hurry, or after an order, a second tap only makes sure of those here.
+	for hurried: bool in [true, false]:
+		_sel.deselect_all()
+		await wait(0.8)
+		main.deck_orders.refresh()
+		tap(&"army:cavalry")
+		if not hurried:
+			await wait(0.8)
+			tap_at(screen_of(foe.get_visual_position() + Vector2(0, -10)))
+			await wait(0.8)
+		tap(&"army:cavalry")
+		expect(_same(_sel.selected, here), "hurried %s: the second tap takes %d, not the 3 here: '%s'" % [hurried, _sel.selected.size(), line()])
+	remove(here + bows + others + [foe])
+
+
+## Those in view stand about, others fight far away: a double tap leads to them.
+func _a_fight_elsewhere() -> void:
+	var men: Array[Node2D] = _squad(T.INFANTRY, 4, _home)
+	var others: Array[Node2D] = _squad(T.INFANTRY, 5, _field)
+	var foe: UnitBase = _foe(_field + Vector2(30, 40))
+	for man: UnitBase in others:
+		man.command_attack(foe)
+	await _nobody_picked(tc.global_position)
+	tap(&"army:all")
+	expect(_same(_sel.selected, men), "Army takes %d, not the 4 in view" % _sel.selected.size())
+	await frames(2)
+	tap(&"army:all")
+	expect(_same(_sel.selected, others) and _is_seen(others), "a double tap takes %d of the 5 who fight elsewhere: '%s'" % [_sel.selected.size(), line()])
+	remove(men + others + [foe])
+
+
+## Three stay at the Site while many are there. Of a few everybody goes.
+func _three_hold_the_site() -> void:
+	var site: Node2D = map.sacred_site
+	var began: float = GameManager.game_time
+	GameManager.game_time = maxf(began, site.victory_wake_time - ArmyPicker.SITE_LEAD_SECONDS + 5.0)
+	for count: int in [5, 12]:
+		var men: Array[Node2D] = _squad(T.INFANTRY, count, site.global_position + Vector2(-27, -16), 3)
+		await _nobody_picked(site.global_position)
+		var held: int = _army.picker.census()["guards"].size()
+		expect(held == 3, "%d stand there and %d hold it" % [count, held])
+		tap(&"army:all")
+		var taken: int = count if count == 5 else count - 3
+		expect(_sel.selected.size() == taken, "of %d at the Site Army takes %d: '%s'" % [count, _sel.selected.size(), line()])
+		expect(count == 5 or line() == "9 picked. 3 stay at the Site.", "it says '%s'" % line())
+		# From elsewhere it is the same.
+		await _nobody_picked(tc.global_position)
+		tap(&"army:all")
+		expect(_sel.selected.size() == taken, "from home Army takes %d of %d: '%s'" % [_sel.selected.size(), count, line()])
+		# Pulled down, everybody leaves.
+		await _nobody_picked(site.global_position)
+		pull(center(&"army:all"), Vector2(0, 40))
+		expect(men.all(func(man: UnitBase) -> bool: return man.current_state == S.MOVING and not man.attack_move), "Army pulled down leaves %d of %d there" % [men.filter(func(man: UnitBase) -> bool: return man.current_state != S.MOVING).size(), count])
+		remove(men)
+	GameManager.game_time = began
+
+
+## Who is still on the march the others were on when they met the enemy is with them.
+## Who was sent away is not.
+func _on_the_same_march() -> void:
+	var goal: Vector2 = _field + Vector2(-700, 350)
+	var first: Array[Node2D] = _squad(T.INFANTRY, 5, _field)
+	var rest: Array[Node2D] = _squad(T.INFANTRY, 4, _field + Vector2(60, 0))
+	for man: UnitBase in rest:
+		man.command_attack_move(goal)
+	expect(_same(ArmyPicker.passing(first + rest), rest), "4 of 9 who march away are counted in: %d" % ArmyPicker.passing(first + rest).size())
+	var foe: UnitBase = _foe(_field + Vector2(-20, 0))
+	for man: UnitBase in first:
+		man.command_attack_move(goal)
+		man.attack_target = foe
+		man.current_state = S.ATTACKING
+	expect(ArmyPicker.passing(first + rest).is_empty(), "%d who come behind on the same march are left out" % ArmyPicker.passing(first + rest).size())
+	remove(first + rest + [foe])
+
+
+## A villager and a soldier side by side: the tap means the soldier, on a villager alone
+## it means him.
+func _armed_men_first() -> void:
+	var men: Array[Node2D] = _squad(T.INFANTRY, 3, _field)
+	var soldier: UnitBase = _foe(_field + Vector2(40, 0))
+	var villager: UnitBase = place(T.VILLAGER, 1, _field + Vector2(54, 0))
+	villager.command_stop()
+	villager.set_process(false)
+	await _nobody_picked(_field)
+	for man: UnitBase in men:
+		man.command_attack(soldier)
+	_sel.select_many(men)
+	await frames(3)
+	var point: Vector2 = screen_of(villager.get_visual_position().lerp(soldier.get_visual_position(), 0.35) + Vector2(0, -8))
+	expect(_sel.enemy_at(point) == soldier, "between both the tap means %s" % _sel.enemy_at(point))
+	remove([soldier])
+	await frames(2)
+	expect(_sel.enemy_at(point) == villager, "alone the villager is not hit")
+	remove(men + [villager])
+
+
+## Enemies stand between them and home: they go around, and come nearer to none.
+func _back_around_them() -> void:
+	var from: Vector2i = map.world_to_tile(_field)
+	var town: Vector2i = map.world_to_tile(_home)
+	var way: Array[Vector2i] = map.get_movement_path(from, town)
+	var foes: Array[UnitBase] = []
+	for aside: int in 3:
+		foes.append(_foe(map.tile_to_world(way[4]) + Vector2(aside * 18 - 18, aside * 9 - 9)))
+	var circles: Array[Vector3] = FallBack.dangers(map, foes, [])
+	var began: int = Time.get_ticks_usec()
+	var place_there: Vector2i = FallBack.stop(map, from, town, circles)
+	print("fall back: stop %.2f ms" % [(Time.get_ticks_usec() - began) / 1000.0])
+	var nearest: Callable = func(tile: Vector2i) -> float:
+		return foes.reduce(func(least: float, foe: UnitBase) -> float: return minf(least, map.world_to_tile_float(foe.global_position).distance_to(tile)), INF)
+	expect(nearest.call(place_there) > nearest.call(from) + 3.0, "they fall back to %.1f tiles from the enemies, and stood at %.1f" % [nearest.call(place_there), nearest.call(from)])
+	# With nobody there it is the way home.
+	expect(way.has(FallBack.stop(map, from, town, [] as Array[Vector3])), "a way around nobody")
+	remove(foes)
+
+
+# --- Helpers ---
+
+func _squad(type: int, count: int, at: Vector2, across: int = 4) -> Array[Node2D]:
+	var men: Array[Node2D] = []
+	for index: int in count:
+		@warning_ignore("integer_division")
+		men.append(place(type, 0, at + Vector2(index % across * 18, index / across * 16)))
+	for man: UnitBase in men:
+		man.command_stop()
+	return men
+
+
+## An enemy who does nothing and does not fall.
+func _foe(at: Vector2) -> UnitBase:
+	var foe: UnitBase = place(T.INFANTRY, 1, at)
+	foe.max_hp = 9999.0
+	foe.hp = 9999.0
+	foe.command_stop()
+	foe.set_process(false)
+	return foe
+
+
+func _nobody_picked(at: Vector2) -> void:
+	await look_at_place(at)
+	_sel.deselect_all()
+	await wait(0.8)
+	main.deck_orders.refresh()
+
+
+func _is_seen(men: Array) -> bool:
+	return men.any(func(man: UnitBase) -> bool: return _army.picker.is_on_screen(man))
+
+
+func _same(some: Array, others: Array) -> bool:
+	return some.size() == others.size() and some.all(func(unit: Variant) -> bool: return unit in others)
+
+
+func _open_field() -> Vector2:
+	var home: Vector2i = map.world_to_tile(tc.global_position)
+	for far: int in range(16, 40, 2):
+		for side: int in range(-14, 15, 2):
+			var tile: Vector2i = home + Vector2i(far + side, -far + side)
+			var clear: bool = true
+			for x: int in range(-7, 8):
+				for y: int in range(-4, 5):
+					clear = clear and map.is_tile_walkable(tile + Vector2i(x + y, -x + y))
+			if clear and FieldOrders.tiles_between(map.tile_to_world(tile), map.sacred_site.global_position) > 14.0:
+				return map.tile_to_world(tile)
+	expect(false, "no open field")
+	return tc.global_position

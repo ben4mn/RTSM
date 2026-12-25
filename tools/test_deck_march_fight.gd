@@ -182,6 +182,11 @@ func _back_to_the_army() -> void:
 		else:
 			await step(1.5)
 			expect(not goes.call(), "they leave while the enemy is at home")
+			# Beyond the Town Center, far from them: the town is raided all the same.
+			raider.global_position = map.tile_to_world(_home + Vector2i(-6, -6))
+			raider.set("_visual_position", raider.global_position)
+			await step(1.5)
+			expect(not goes.call(), "they leave while the enemy is on the other side of the town")
 			remove([raider])
 			deck.say("", 0.0)
 			expect(await step_until(goes, 6.0), "healed they stay at home")
