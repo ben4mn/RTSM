@@ -218,10 +218,10 @@ func _test_empty_ring() -> void:
 	_site.victory_timer = 0.0
 	var field: FieldOrders = main.deck_orders.handlers[&"field"]
 	field.notices = NoticeRules.new()
-	var told: float = field._empty_told
+	field._empty_told = -INF
 	for turn: int in 3:
 		_pass(21.0)
-		expect(await _told("", "Nobody") and field._empty_told == told, "with an empty clock it says that it runs back: %s" % [notices()])
+		expect(await _told("", "Nobody") and field._empty_told == -INF, "with an empty clock it says that it runs back: %s" % [notices()])
 
 
 ## Before it wakes nobody wins by it, whoever stands there.
