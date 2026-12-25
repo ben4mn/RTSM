@@ -109,6 +109,8 @@ var _looks_told: int = 0
 var _looked: Dictionary = {}
 ## The finger that is down is the second one there.
 var _is_again: bool = false
+## And where it sends them: beside the mark the first one has shown, still that mark.
+var _again_to := Vector2.INF
 ## Where the small map is sending somebody just now.
 var _sending_to := Vector2.INF
 
@@ -179,6 +181,7 @@ func _touch_small_map(kind: StringName, place: Vector2, goal: Vector2, finger: D
 		if not _sends_on_lift and _could_send_again():
 			_is_again = _is_same_place(goal, finger)
 			_sends_on_lift = _is_again
+			_again_to = _looked["goal"] if _is_again and _looked["marked"] and not finger["marked"] else goal
 			if not _is_again:
 				# It shows where they would go.
 				place = goal
@@ -195,6 +198,8 @@ func _touch_small_map(kind: StringName, place: Vector2, goal: Vector2, finger: D
 		if kind == &"drag_move":
 			_looks_told = HELP_LOOKS
 	elif kind == &"tap":
+		if _is_again:
+			goal = _again_to
 		_army().finish_press()
 		_sending_to = goal
 		if main.game_map.selection_mgr.is_scout_in_hand():
@@ -214,14 +219,15 @@ func _could_send_again() -> bool:
 
 
 ## The tap before has looked here, and the same people are in hand, or who is left of them.
-## Beside a mark it means the mark; another mark is another place.
+## Beside a mark it means the mark; another mark is another place, but the mark of a
+## fight wanders with every hit.
 func _is_same_place(goal: Vector2, finger: Dictionary) -> bool:
 	if _looked.is_empty():
 		return false
 	var ago: int = int(finger["pressed"]) - int(_looked["msec"])
 	if ago < AGAIN_MSEC or ago > AGAIN_ENDS_MSEC or not main.game_map.selection_mgr.selected.all(func(node: Variant) -> bool: return node in _looked["who"]):
 		return false
-	if goal.distance_to(_looked["goal"]) < 1.0:
+	if tiles_between(goal, _looked["goal"]) <= SITE_TILES:
 		return true
 	return finger["at"].distance_to(_looked["at"]) <= FieldMinimap.SAME_PLACE and not (_looked["marked"] and finger["marked"])
 

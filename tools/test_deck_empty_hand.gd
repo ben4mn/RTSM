@@ -312,6 +312,30 @@ func _a_second_tap_sends() -> void:
 			await wait(0.4)
 			tap_at(_dot(_far))
 			expect(goes.call(), "the third tap, on the place of the second, sends nobody: '%s'" % line())
+	# The first tap has shown the shrine; the second, just out of its reach, means it still.
+	var shrine: Vector2 = map.shrines[0].global_position
+	var beside: Vector2 = _dot(shrine) + Vector2(14, 0)
+	_stop(men)
+	await _in_hand(men)
+	tap_at(screen_of(foe.get_visual_position()))
+	await wait(0.8)
+	tap_at(beside)
+	await wait(0.4)
+	tap_at(beside + Vector2(13, 0))
+	expect(men.all(_goes_to.bind(shrine)), "beside the shrine the first tap showed the second sends them elsewhere: '%s'" % line())
+	# The mark of a fight moves with every hit.
+	_stop(men)
+	await _in_hand(men)
+	tap_at(screen_of(foe.get_visual_position()))
+	await wait(0.8)
+	for shift: float in [0.0, 150.0]:
+		main._battlefield_feedback.fronts.assign([{"position": _far + Vector2(shift, 0), "target": "Infantry", "last_hit": GameManager.game_time, "last_sound": GameManager.game_time}])
+		main.deck_orders.refresh()
+		await wait(0.3)
+		tap_at(_dot(_far) + Vector2(6, 0))
+	expect(goes.call(), "the fight there has moved a little, and the second tap sends nobody: '%s'" % line())
+	main._battlefield_feedback.fronts.clear()
+	main.deck_orders.refresh()
 	# Whoever falls in between changes nothing.
 	await used.call()
 	await wait(0.4)
