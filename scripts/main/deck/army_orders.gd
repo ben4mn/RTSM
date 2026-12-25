@@ -828,10 +828,21 @@ func _send_home(units: Array) -> Dictionary:
 	return trip
 
 
-## A plain walk: nobody stops to fight.
+## A plain walk: nobody stops to fight. Those who stand together go together, around
+## the enemies one knows; `Resting` leads them on from there.
 func _send_running(units: Array, home: BuildingBase) -> bool:
 	var exit: Dictionary = main._resolve_production_egress(home)
-	return exit["valid"] and main._dispatch_unit_movement(units, exit["tile"], false, false, false) > 0
+	if not exit["valid"]:
+		return false
+	var circles: Array[Vector3] = resting.dangers()
+	var sent: int = 0
+	for group: Array in FallBack.groups(units):
+		var men: Array[UnitBase] = []
+		men.assign(group)
+		var first: Vector2i = FallBack.leg(main.game_map, main.game_map.world_to_tile(RallyMode.middle_man(men).global_position), exit["tile"], circles)
+		sent += main._dispatch_unit_movement(men, first, false, false, false)
+		resting.lead_around(men, Vector2.INF if first == exit["tile"] else main.game_map.tile_to_world(first))
+	return sent > 0
 
 
 ## The nearest Town Center that is not under attack, else the nearest.

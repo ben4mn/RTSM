@@ -208,6 +208,22 @@ static func drop_own_errand(unit: UnitBase) -> void:
 		unit._leave_target()
 
 
+## Out of sight of a building he is sent at, in tiles on the ground.
+static func is_far_from(unit: UnitBase, building: BuildingBase) -> bool:
+	return tiles_on_ground(Garrison.footprint_center(building) - unit.global_position) > Marching.SIGHT_TILES
+
+
+## Soldiers whom one order sends at a building out of sight of all of them march
+## there, so that they arrive together. Empty: each goes for himself.
+static func _marchers(units: Array, target: Node2D) -> Array[UnitBase]:
+	var soldiers: Array[UnitBase] = []
+	if target is BuildingBase:
+		soldiers.assign(units.filter(func(unit: UnitBase) -> bool: return keeps_post(unit) and unit.current_state != UnitBase.State.DEAD and unit._is_valid_building_target(target)))
+	if soldiers.size() < 2 or not soldiers.all(is_far_from.bind(target)):
+		soldiers.clear()
+	return soldiers
+
+
 ## One tap on an enemy, for all who are picked. Should he die or get away
 ## before they are there, the soldiers still go: see `go_on`. Returns how many
 ## took the order.
@@ -218,6 +234,13 @@ static func send_at(units: Array, target: Node2D) -> int:
 		if not siege.is_empty():
 			units = units.filter(func(unit: UnitBase) -> bool: return unit not in siege)
 			accepted += _send_siege(siege, target, not units.is_empty())
+	var marchers: Array[UnitBase] = _marchers(units, target)
+	if not marchers.is_empty():
+		NextOrders.march(marchers, target.global_position)
+		for unit: UnitBase in marchers:
+			unit._before_chase = null
+		accepted += marchers.size()
+		units = units.filter(func(unit: UnitBase) -> bool: return unit not in marchers)
 	var sent: Array[UnitBase] = []
 	var middle: Vector2 = Vector2.ZERO
 	for unit: UnitBase in units:
@@ -298,7 +321,7 @@ static func is_hopeless(unit: UnitBase, target: UnitBase) -> bool:
 
 ## The man he was sent after has fled under the arrows of a building: he stops at
 ## their edge. Not when one of the two stood there when the order was given, or
-## when many go together or fight under them already.
+## when many go together or friends fight near one of the two.
 static func stops_at_arrows(unit: UnitBase, target: UnitBase) -> bool:
 	if not unit._forced_attack or unit._may_enter_arrows or target.get_instance_id() != unit._ordered_id or not unit._ordered_place.is_finite() \
 			or unit._simulation_elapsed_seconds < unit._arrows_look_at or not keeps_post(unit):
@@ -314,8 +337,8 @@ static func stops_at_arrows(unit: UnitBase, target: UnitBase) -> bool:
 	var together: Dictionary[UnitBase, bool] = {}  # He too.
 	for node: Node in unit.get_nearby_units(HELP_RADIUS) + target.get_nearby_units(HELP_RADIUS):
 		var friend := node as UnitBase
-		if friend != null and friend.player_owner == unit.player_owner and friend.current_state == UnitBase.State.ATTACKING \
-				and (friend._ordered_id == unit._ordered_id or friend.attack_building_target == building or building.global_position.distance_to(friend.global_position) <= building.tower_attack_range):
+		if friend != null and friend.player_owner == unit.player_owner and friend.current_state == UnitBase.State.ATTACKING and keeps_post(friend) \
+				and minf(friend.global_position.distance_to(unit.global_position), friend.global_position.distance_to(target.global_position)) <= HELP_RADIUS:
 			together[friend] = true
 	if together.size() >= MANY_UNDER_ARROWS:
 		unit._may_enter_arrows = true
