@@ -125,10 +125,11 @@ func _is_at_work() -> bool:
 	return _map.selection_mgr.selected.is_empty() and (deck.bar_name != &"" or (main.deck_orders.handlers[&"build"] as BuildOrders).fresh.is_open())
 
 
-## A button has picked men who fight under the buttons: the picture makes room while the
-## thumb is on its way to the map. True when it moves.
+## A button has picked men who fight under the buttons, most of them: the picture makes
+## room while the thumb is on its way to the map. True when it moves. While he sees half of
+## them it stays, since he has aimed in it, and glides later.
 func make_room() -> bool:
-	if is_map_touched() or _map.selection_mgr.deck_tap.is_valid():
+	if is_map_touched() or _map.selection_mgr.deck_tap.is_valid() or _sees_half():
 		return false
 	var way: Vector2 = way_out()
 	if way.length() <= LEAST:
@@ -136,6 +137,15 @@ func make_room() -> bool:
 	_forget_lift()
 	_start_lift(-way / _map.camera.zoom.x)
 	return true
+
+
+## No button lies on half of the picked, or more.
+func _sees_half() -> bool:
+	var screen: Transform2D = _map.get_viewport().get_canvas_transform()
+	var field: Rect2 = look.field()
+	var covers: Array[Rect2] = look.covers()
+	var men: Array = _map.selection_mgr.selected.filter(picker.is_fighter)
+	return men.filter(func(man: UnitBase) -> bool: return LookRules.is_clear(screen * (man.get_visual_position() + ArmyPicker.BODY), field, covers)).size() * 2 >= men.size()
 
 
 func _glide(seconds: float) -> void:

@@ -19,6 +19,8 @@ func run_cases() -> void:
 	await _the_saved_stay_away()
 	await _out_of_his_town()
 	await _out_of_the_arrows()
+	await _winners_go_on()
+	await _one_beside_the_way_out()
 	await _an_assault_goes_on()
 	await _who_is_there_goes_on()
 	await _the_view_stays_on_the_fight()
@@ -142,6 +144,52 @@ func _out_of_the_arrows() -> void:
 	_raze(town)
 
 
+## Three against one, and a tap on the next place: "3 run and do not fight." (first 0:43).
+## Whoever is three times as strong as all who are there goes on and fights. Home from
+## out there they run all the same, and out of arrows.
+func _winners_go_on() -> void:
+	var men: Array[Node2D] = _squad(T.INFANTRY, 3, _field)
+	var armed: Array[UnitBase] = [_foe(_field + Vector2(26, 0))]
+	await _ready_with(men)
+	var home: Vector2 = tc.global_position
+	var none: Array[Vector2] = []
+	var towns: Array[Vector2] = [home]
+	var back: Vector2 = _field + Vector2(-500, 60)
+	expect(FieldOrders.tiles_between(back, home) > FieldOrders.TOWN_FIGHT_TILES and FieldOrders.tiles_between(_field, home) > FieldOrders.TOWN_FIGHT_TILES, "fixture: too near to home")
+	expect(PullBack.runners(men, armed, [], home, none, back, none, none, towns).is_empty(), "three against one run away")
+	expect(PullBack.runners(men, armed, [], home, none, home + Vector2(60, 90), none, none, towns).size() == 3, "called home they fight on")
+	expect(not PullBack.is_losing(men, armed, []), "three against one lose")
+	# One more of them comes along.
+	armed.append(_foe(_field + Vector2(300, 0)))
+	expect(PullBack.runners(men, armed, [], home, none, back, none, none, towns).size() == 3, "three against two fight on")
+	armed.append(_foe(_field + Vector2(300, 20)))
+	expect(PullBack.is_losing(men, armed, []), "three against three do not lose")
+	remove([armed.pop_back(), armed.pop_back()])
+	# In the town they defend the others go on, too.
+	var at_home: Array[Vector2] = [_field + Vector2(-100, 0)]
+	expect(PullBack.runners(men, armed, [], at_home[0], none, _field + Vector2(-200, 0), none, none, at_home).is_empty(), "at home three run from one")
+	var tower: BuildingBase = _building(B.WATCH_TOWER, _field + Vector2(120, 0))
+	for man: UnitBase in men:
+		man.command_attack_building(tower)
+	await frames(2)
+	expect(PullBack.runners(men, armed, [tower], home, none, back, none, none, towns).size() == 3, "out of the arrows of a tower nobody runs")
+	remove(men + armed)
+	_raze(tower)
+
+
+## One of them stands beside the way back, not on it: that is a way out. On it he is not.
+func _one_beside_the_way_out() -> void:
+	var men: Array[Node2D] = _squad(T.INFANTRY, 3, _field)
+	var armed: Array[UnitBase] = [_foe(_field + Vector2(30, 0)), _foe(_field + Vector2(34, 16)), _foe(_field + Vector2(-60, -110))]
+	await _ready_with(men)
+	var none: Array[Vector2] = []
+	var back: Vector2 = _field + Vector2(-200, 0)
+	expect(PullBack.runners(men, armed, [], Vector2.INF, none, back).size() == 3, "one who stands beside the way holds them")
+	armed[2].global_position = _field + Vector2(-110, -10)
+	expect(PullBack.runners(men, armed, [], Vector2.INF, none, back).is_empty(), "they run past one who stands on their way")
+	remove(men + armed)
+
+
 ## Most of them fight at the edge or elsewhere, and one more tap moved the view away
 ## from those one watches (small 2, 2:38; raider 3:54).
 ## Twenty men at his Town Center: a tap beyond the town made them all run, deeper into
@@ -149,7 +197,7 @@ func _out_of_the_arrows() -> void:
 func _an_assault_goes_on() -> void:
 	var town: BuildingBase = _building(B.TOWN_CENTER, _field)
 	var men: Array[Node2D] = _squad(T.INFANTRY, UnitBattleSense.MANY_UNDER_ARROWS, _field + Vector2(-100, -20))
-	var foes: Array[UnitBase] = [_foe(_field + Vector2(-20, -10))]
+	var foes: Array[UnitBase] = [_foe(_field + Vector2(-20, -10)), _foe(_field + Vector2(-20, 10)), _foe(_field + Vector2(-20, 30))]
 	await frames(3)
 	var home: Vector2 = tc.global_position
 	var towns: Array[Vector2] = [town.global_position]

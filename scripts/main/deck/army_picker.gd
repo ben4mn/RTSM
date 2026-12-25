@@ -29,7 +29,8 @@ const WOUNDED_SHARE := 0.6
 ## the Sacred Site so many of those who are there.
 const SHRINE_GUARDS := 3
 const SITE_GUARDS := 3
-## Guards you see stay when with them there are at least so many times as many.
+## Guards who stand among others stay when with them there are at least so many times as
+## many. Who guards a place by himself stays as soon as a few others are in view.
 const STAY_LEAST := 3
 ## Whoever stands at the Sacred Site guards it from this long before it opens.
 const SITE_LEAD_SECONDS := 60.0
@@ -174,10 +175,16 @@ func _find_guards() -> Dictionary[int, Array]:
 		if not is_instance_valid(shrine):
 			continue
 		var few: bool = fighters.filter(_belongs_to.bind(shrine)).size() <= SHRINE_GUARDS
-		var there: Array = fighters.filter(func(unit: UnitBase) -> bool: return _is_at_post(unit, shrine) or few and _is_sent_to(unit, shrine))
+		var there: Array = fighters.filter(_is_at_post.bind(shrine))
+		# An army that stands or fights beside it makes the few you send there no fewer.
+		var sent: Array = fighters.filter(_is_sent_to.bind(shrine))
+		var few_sent: bool = sent.size() + there.filter(func(unit: UnitBase) -> bool: return unit not in sent).size() <= SHRINE_GUARDS
 		for unit: UnitBase in there:
 			var before: Array = _posts.get(unit.get_instance_id(), [null, 0])
 			if few or before[0] == shrine and before[1] == unit.orders_given:
+				posts[unit.get_instance_id()] = [shrine, unit.orders_given, true]
+		for unit: UnitBase in (sent if few_sent else []):
+			if unit.current_state == UnitBase.State.MOVING and not posts.has(unit.get_instance_id()):
 				posts[unit.get_instance_id()] = [shrine, unit.orders_given, _is_at_post(unit, shrine)]
 	return posts
 
@@ -209,9 +216,9 @@ func _is_at_post(unit: UnitBase, site: Node2D) -> bool:
 	return false
 
 
-## On his way to take it.
+## On his way to take it, or in a fight on that way.
 func _is_sent_to(unit: UnitBase, site: Node2D) -> bool:
-	return unit.current_state == UnitBase.State.MOVING and unit.attack_move and unit.move_target.distance_to(site.global_position) <= site.get_capture_radius_world()
+	return unit.current_state in [UnitBase.State.MOVING, UnitBase.State.ATTACKING] and unit.attack_move and unit.move_target.distance_to(site.global_position) <= site.get_capture_radius_world()
 
 
 func _is_posted(unit: UnitBase, site: Node2D) -> bool:
@@ -304,7 +311,7 @@ static func passing(men: Array) -> Array:
 
 ## Whom a tap takes, of one type or of all: {men, near, on, stay, far}. Those you see,
 ## with who stands beside them. Not the few of them who are on their way elsewhere: `on`
-## counts those. Nor, while nobody fights there, who holds the Site or a shrine: `stay`
+## counts those. Nor who holds the Site or a shrine while nobody fights right there: `stay`
 ## are those, unless they are a good part of all you see. Nor, while several fight there, a
 ## man or two who stand by themselves. Army takes whom a button hides on the screen too.
 ## For Army a man or two who only stand there are none, nor are a few while the main army
@@ -329,6 +336,9 @@ func _tapped(who: Dictionary, type: int) -> Dictionary:
 	var here: Array = []
 	var seen_here: Array = []
 	var shown_here: Array = []
+	# Guards among others, and by themselves.
+	var among: Array = []
+	var alone: Array = []
 	# Of every type: those in view, and the largest group elsewhere.
 	var crowd_here: int = 0
 	var crowd_away: int = 0
@@ -354,6 +364,9 @@ func _tapped(who: Dictionary, type: int) -> Dictionary:
 			seen_here.append_array(seen)
 			shown_here.append_array(shown)
 			fight_seen = fight_seen or group["fights"]
+			if not group["fights"]:
+				var held: Array = men.filter(func(unit: UnitBase) -> bool: return unit in who["guards"])
+				(alone if held.size() == men.size() else among).append_array(held)
 		elif not group["posted"] and men.size() > army_away.size():
 			army_away = men
 		if not group["posted"]:
@@ -370,9 +383,11 @@ func _tapped(who: Dictionary, type: int) -> Dictionary:
 		var is_closer: bool = not closest.is_empty() and closest_rank.slice(0, 2) == highest.slice(0, 2) \
 			and closest_rank[2] >= highest[2] * (1.0 if type == ANY_TYPE else MAIN_SHARE)
 		return closest if is_closer else best
-	var stay: Array = [] if fight_seen else here.filter(func(unit: UnitBase) -> bool: return unit in who["guards"])
-	var is_post: bool = stay.size() == here.size()
-	if here.size() < stay.size() * STAY_LEAST:
+	var is_post: bool = alone.size() == here.size()
+	if here.size() - alone.size() < among.size() * STAY_LEAST:
+		among = []
+	var stay: Array = alone + among
+	if here.size() - stay.size() < GROUP_LEAST:
 		stay = []
 	elif not stay.is_empty():
 		here = _without(here, stay)
@@ -390,7 +405,7 @@ func _tapped(who: Dictionary, type: int) -> Dictionary:
 		if fight_seen:
 			# Not a few who fight or burn something elsewhere.
 			var others: Array = _without(army_away, here)
-			return {"men": here + others, "near": true, "on": 0, "stay": [], "far": others.size()}
+			return {"men": here + others, "near": true, "on": 0, "stay": stay, "far": others.size()}
 		return best
 	var gone: Array = passing(here)
 	if not gone.is_empty():

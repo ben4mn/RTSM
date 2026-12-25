@@ -64,7 +64,7 @@ var _hunted: Dictionary = {}
 var _was_raided: bool = false
 ## The last "nobody can go": {"job", "place", "line"}.
 var _refused: Dictionary = {}
-## Who stood before the source of the last tap: a double tap means him.
+## The soldier who stood before the source of the last tap: a double tap means him.
 var _before_it: WeakRef
 ## Whom that tap sent, from `note_orders`, the job they left, "" when idle, its Undo, the
 ## source and when.
@@ -149,6 +149,8 @@ func tap_with_soldiers(world: Vector2) -> bool:
 	if found["under"] == TapRules.Under.OWN_BUILDING and _call_out(world):
 		return true
 	var job: Node2D = found["node"]
+	if job is Villager and _source_behind(job, world, selection) != null:
+		job = _source_behind(job, world, selection)
 	if job == null:
 		job = _nearest_at(world, WildlifeDirector.of(main.game_map).nodes.filter(_is_stray), selection.touch_resource_hit_radius_px)
 	if job is WildlifeNode and job.is_fighting() and _is_on(job, world):
@@ -243,7 +245,8 @@ func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool
 	if guest:
 		var source: ResourceNode = _source_behind(node, world, selection)
 		if source != null:
-			_before_it = weakref(node)
+			# A villager there is part of the work: one more tap is one more villager.
+			_before_it = null if node is Villager else weakref(node)
 			if not (_build().fresh.move_beside(source) or _work_at(source) or _tell_why(source)):
 				selection.told.emit(source)
 			return true

@@ -58,6 +58,8 @@ func _ground_order(warriors: Array[UnitBase], spot: Vector2) -> void:
 func _enemy_order(warriors: Array[UnitBase], spot: Vector2) -> void:
 	var enemy: UnitBase = place(UnitData.UnitType.INFANTRY, 1, world_of(spot + Vector2(70, 0)))
 	enemy.visible = true
+	enemy.max_hp = 9999.0
+	enemy.hp = 9999.0
 	await frames(3)
 	var marks: OrderMarks = map.get_node("OrderMarks")
 	# Those sent before have left the hand.
@@ -68,7 +70,8 @@ func _enemy_order(warriors: Array[UnitBase], spot: Vector2) -> void:
 	expect(warriors.any(func(unit: UnitBase) -> bool: return unit.attack_target == enemy), "nobody attacks")
 	expect(marks.is_marking(enemy) and _rings().is_empty(), "an enemy you tapped has one ring, not %d more" % _rings().size())
 	await wait(0.55)
-	expect(is_instance_valid(enemy) and not marks.is_marking(enemy), "the enemy keeps his mark")
+	expect(is_instance_valid(enemy), "fixture: he is dead")
+	expect(not marks.is_marking(enemy), "the enemy keeps his mark")
 	remove([enemy])
 
 

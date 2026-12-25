@@ -27,7 +27,7 @@ const HURRY_MSEC := 600
 const ROUND_MSEC := 5000
 ## The view has jumped under the finger: a tap already on its way to the map was
 ## meant for the picture before.
-const JUMP_MSEC := 350
+const JUMP_MSEC := 500
 ## A tap on Army this long after "Tap Army to call 21" calls them.
 const CALL_MSEC := 10000
 ## The player has moved the view this short a time ago: he wants them there.
@@ -384,12 +384,16 @@ func _is_in_fight(people: Array[UnitBase], tiles: float) -> bool:
 
 ## A tap on the small map sends the soldiers you have just picked there, also out of a
 ## fight. Once they have had an order it looks, but on a town of yours it still calls
-## them home.
+## them home, and out of a fight they lose they run at once.
 func can_send(goal: Vector2 = Vector2.INF) -> bool:
 	if main.game_map.selection_mgr.picked_kind() != TapRules.Picked.SOLDIERS:
 		return false
-	return not _had_order or goal.is_finite() and _homes().keys().any(func(home: BuildingBase) -> bool:
-		return FieldOrders.tiles_between(home.global_position, goal) <= SITE_TILES)
+	if not _had_order:
+		return true
+	if not goal.is_finite():
+		return false
+	return _homes().keys().any(func(home: BuildingBase) -> bool: return FieldOrders.tiles_between(home.global_position, goal) <= SITE_TILES) \
+		or PullBack.is_losing(_fighters(), (orders.handlers[&"field"] as FieldOrders).armed_enemies(), main._player_buildings[1]) and not _runners(goal).is_empty()
 
 
 ## Whether those in your hand have had an order since you picked them.

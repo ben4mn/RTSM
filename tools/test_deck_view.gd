@@ -34,6 +34,7 @@ func run_cases() -> void:
 	await _test_call()
 	await _test_glide()
 	await _test_make_room()
+	await _test_most_stand_free()
 	await _test_nothing_slides_away()
 	await _test_room_ahead()
 	await _test_see_through_map()
@@ -260,7 +261,7 @@ func _test_a_tap_after_a_jump() -> void:
 		var meant: Vector2 = world_of(at)
 		tap(&"army:all")
 		expect(_same(_sel.selected, men) and _stands_free(men[0].global_position), "fixture: Army did not jump to them")
-		await wait(0.45 if late else 0.1)
+		await wait(ArmyOrders.JUMP_MSEC / 1000.0 + 0.15 if late else 0.1)
 		if late:
 			at = open_ground()
 			meant = world_of(at)
@@ -338,7 +339,8 @@ func _test_make_room() -> void:
 	for id: StringName in [&"army:all", &"army:infantry"]:
 		await look_at_place(field)
 		var pad: Rect2 = deck.geometry["pad"]
-		var fight: Array[Node2D] = _duel(world_of(pad.position + Vector2(50, 60))) + _duel(world_of(pad.position + Vector2(-80, 40)))
+		var fight: Array[Node2D] = _duel(world_of(pad.position + Vector2(50, 60))) + _duel(world_of(pad.position + Vector2(40, 110))) + _duel(world_of(pad.position + Vector2(-80, 40)))
+		var men: Array[Node2D] = [fight[0], fight[2], fight[4]]
 		await _fresh()
 		var camera: Vector2 = map.camera.position
 		var foe: UnitBase = place(T.INFANTRY, 1, world_of(pad.position + Vector2(-140, -60)))
@@ -348,16 +350,16 @@ func _test_make_room() -> void:
 		tap(id)
 		await wait(0.05)
 		tap_at(aimed)
-		expect(_units([fight[0], fight[2]]).all(func(man: UnitBase) -> bool: return man.attack_target == foe), "%s, and a quick tap on an enemy where he stood before the picture moved is lost" % id)
+		expect(_units(men).all(func(man: UnitBase) -> bool: return man.attack_target == foe), "%s, and a quick tap on an enemy where he stood before the picture moved is lost" % id)
 		remove([foe])
-		for index: int in [0, 2]:
+		for index: int in [0, 2, 4]:
 			(fight[index] as UnitBase).command_attack(fight[index + 1])
 		await _fresh()
 		await look_at_place(field)
 		tap(id)
 		expect(await _until(func() -> bool: return fight.all(_is_clear), 0.6), "%s leaves the fight under the pad: %s" % [id, screen_of(fight[0].global_position)])
 		await wait(0.3)
-		expect(_same(_sel.selected, [fight[0], fight[2]]) and map.camera.position.distance_to(camera) * map.camera.zoom.x < 160.0, "%s: %d picked, the view went %.0f" % [id, _sel.selected.size(), map.camera.position.distance_to(camera) * map.camera.zoom.x])
+		expect(_same(_sel.selected, men) and map.camera.position.distance_to(camera) * map.camera.zoom.x < 160.0, "%s: %d picked, the view went %.0f" % [id, _sel.selected.size(), map.camera.position.distance_to(camera) * map.camera.zoom.x])
 		# In the free part it stays where it is.
 		_sel.deselect_all()
 		await _fresh()
@@ -366,6 +368,22 @@ func _test_make_room() -> void:
 		await wait(0.4)
 		expect(map.camera.position == camera, "%s moves the view although they stand free" % id)
 		remove(fight)
+
+
+## Only a few of them stand under a button: he sees most of them, and has aimed in this
+## picture (veteran 4:45). It makes room later, slowly.
+func _test_most_stand_free() -> void:
+	var field: Vector2 = _open_field()
+	await look_at_place(field)
+	var pad: Rect2 = deck.geometry["pad"]
+	var fight: Array[Node2D] = _duel(world_of(pad.position + Vector2(50, 60))) + _duel(world_of(pad.position + Vector2(-80, 40)))
+	await _fresh()
+	var camera: Vector2 = map.camera.position
+	tap(&"army:all")
+	await wait(0.6)
+	expect(_same(_sel.selected, [fight[0], fight[2]]) and map.camera.position == camera, "with half of them free the picture slides %.0f under the next tap" % (map.camera.position.distance_to(camera) * map.camera.zoom.x))
+	expect(await _until(func() -> bool: return fight.all(_is_clear), 8.0), "they stay under the pad")
+	remove(fight)
 
 
 ## Not while his fingers are busy on the buttons, nor while he works in a row with nobody

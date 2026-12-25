@@ -50,6 +50,7 @@ func run_cases() -> void:
 	await _pull_on_a_man_in_a_fight()
 	await _who_is_under_the_finger()
 	await _a_short_way_out()
+	await _out_of_a_lost_fight()
 
 
 # --- Two thumbs ---
@@ -118,6 +119,7 @@ func _a_button_and_the_small_map() -> void:
 func _a_button_in_a_fight() -> void:
 	var men: Array[Node2D] = _squad(T.INFANTRY, 3, _field)
 	var foe: UnitBase = _foe(_field + Vector2(-30, 0))
+	var other: UnitBase = _foe(_field + Vector2(-30, -20))
 	await _nobody_picked()
 	await chord(&"army:infantry", screen_of(_field + Vector2(10, 130)))
 	expect(_sel.selected.is_empty() and men.all(func(man: UnitBase) -> bool: return man.current_state == S.MOVING), "in a fight a chord keeps %d" % _sel.selected.size())
@@ -127,7 +129,7 @@ func _a_button_in_a_fight() -> void:
 	await wait(0.75)
 	tap_at(screen_of(_field + Vector2(60, 100)))
 	expect(_same(_sel.selected, men), "in a fight one watches they leave the hand")
-	remove(men + [foe])
+	remove(men + [foe, other])
 
 
 # --- The small map ---
@@ -219,6 +221,33 @@ func _a_look_on_the_small_map() -> void:
 ## Whoever has had an order stays in the hand in a fight, and the next tap on the small
 ## map was a look (nine times in round 9): it sends whom you have just picked. Home it
 ## always calls them.
+## They have had their order and lose: the first tap on the small map already sends them
+## out of it (veteran 2:07, small 1:41). Out of a fight they win he only looks
+## (small 7:14), and through the enemies as well.
+func _out_of_a_lost_fight() -> void:
+	var away: Vector2 = (_field - _far).normalized()
+	for case: Array in [[1, true, false], [5, true, true], [5, false, false]]:
+		var men: Array[Node2D] = _squad(T.INFANTRY, 3, _field)
+		var foes: Array[Node2D] = []
+		for index: int in case[0]:
+			foes.append(_foe(_field + away * (40.0 if case[1] else -40.0) + away.orthogonal() * (index - case[0] * 0.5) * 16.0))
+		await _in_hand(men)
+		_army._had_order = true
+		for man: UnitBase in men:
+			man.command_attack(foes[0])
+		await frames(2)
+		main.deck_orders.refresh()
+		var name: String = "3 against %d, the way %s" % [case[0], "back" if case[1] else "through them"]
+		expect(not _army.can_send(), "%s: the small map wears the frame that says a tap sends them" % name)
+		var view: Vector2 = map.camera.position
+		tap_at(_dot(_far))
+		await frames(2)
+		expect(men.all(func(man: UnitBase) -> bool: return man.current_state == S.MOVING and FieldOrders.tiles_between(man.move_target, _far) < 8.0) == case[2], "%s: '%s'" % [name, line()])
+		expect((map.camera.position == view) == case[2], "%s: the view %s" % [name, "stays" if map.camera.position == view else "goes there"])
+		remove(men + foes)
+		await wait(0.8)
+
+
 func _after_their_first_order() -> void:
 	var men: Array[Node2D] = _squad(T.INFANTRY, 3, _field)
 	var foe: UnitBase = _foe(_field + _field.direction_to(_far) * 45.0)

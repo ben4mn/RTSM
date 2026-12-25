@@ -33,6 +33,8 @@ func run_cases() -> void:
 	await _a_fight_elsewhere()
 	await _three_hold_the_site()
 	await _a_few_take_it_early()
+	await _guards_in_the_picture()
+	await _one_is_sent_from_the_army()
 	_on_the_same_march()
 	await _armed_men_first()
 	await _back_around_them()
@@ -241,6 +243,80 @@ func _a_few_take_it_early() -> void:
 	expect(_same(_army.picker.census()["guards"], few), "in its ring %d are counted as its guards" % _army.picker.census()["guards"].size())
 	remove(men + few)
 	GameManager.game_time = began
+
+
+## Three hold a shrine at the edge of his picture, and an enemy or a fight is in it too:
+## Army took the three along each time (owner 3:55; Medium 2:47, 3:03). Two others are no
+## army: then all go.
+func _guards_in_the_picture() -> void:
+	var shrine: Node2D = _open_shrine()
+	var beside: Vector2 = shrine.global_position + (_field - shrine.global_position).normalized() * 520.0
+	map.camera.zoom = Vector2.ONE * 0.42
+	var guards: Array[Node2D] = _squad(T.INFANTRY, 3, shrine.global_position)
+	for count: int in [2, 3, 9]:
+		for fights: bool in [false, true]:
+			var men: Array[Node2D] = _squad(T.INFANTRY, count, beside)
+			var foe: UnitBase = _foe(beside + Vector2(30, 0))
+			await _nobody_picked((shrine.global_position + beside) * 0.5)
+			if fights:
+				for man: UnitBase in men:
+					man.command_attack(foe)
+			await frames(2)
+			main.deck_orders.refresh()
+			expect(_same(_army.picker.census()["guards"], guards), "fixture: %d guards" % _army.picker.census()["guards"].size())
+			tap(&"army:all")
+			var name: String = "%d %s and 3 at the shrine" % [count, "fight" if fights else "stand there"]
+			expect(_same(_sel.selected, men if count > 2 else men + guards), "%s: Army takes %d, '%s'" % [name, _sel.selected.size(), line()])
+			if count > 2:
+				_stop(men)
+				await _nobody_picked((shrine.global_position + beside) * 0.5)
+				pull(center(&"army:all"), Vector2(0, 40))
+				expect(guards.all(func(man: UnitBase) -> bool: return man.current_state == S.MOVING), "%s: pulled down, Army leaves the guards there" % name)
+				for man: UnitBase in guards:
+					man.global_position = shrine.global_position + Vector2(guards.find(man) * 16 - 16, 0)
+				_stop(guards)
+			remove(men + [foe])
+	remove(guards)
+	map.camera.zoom = Vector2.ONE
+
+
+## He sends one Rider to the shrine beside which his army stands: Army leaves him to it
+## (veteran 2:24).
+func _one_is_sent_from_the_army() -> void:
+	var shrine: Node2D = _open_shrine()
+	var men: Array[Node2D] = _squad(T.INFANTRY, 8, shrine.global_position + (_field - shrine.global_position).normalized() * 260.0)
+	var rider: UnitBase = place(T.CAVALRY, 0, men[0].global_position + Vector2(0, 30))
+	await _nobody_picked(men[0].global_position)
+	rider.command_attack_move(shrine.global_position)
+	await frames(2)
+	main.deck_orders.refresh()
+	tap(&"army:all")
+	expect(_same(_sel.selected, men), "Army takes %d of 9, with the one who is sent: '%s'" % [_sel.selected.size(), line()])
+	rider.global_position = shrine.global_position
+	rider.command_stop()
+	await _nobody_picked(men[0].global_position)
+	tap(&"army:all")
+	expect(_same(_sel.selected, men), "once he is there Army takes %d of 9: '%s'" % [_sel.selected.size(), line()])
+	remove(men + [rider])
+
+
+## The one that lies farthest from every building.
+func _open_shrine() -> Node2D:
+	var best: Node2D = null
+	var farthest: float = -INF
+	for shrine: Node2D in map.shrines:
+		var clear: float = INF
+		for building: Node2D in main._player_buildings[0] + main._player_buildings[1]:
+			clear = minf(clear, FieldOrders.tiles_between(building.global_position, shrine.global_position))
+		if clear > farthest:
+			farthest = clear
+			best = shrine
+	return best
+
+
+func _stop(men: Array) -> void:
+	for man: UnitBase in men:
+		man.command_stop()
 
 
 ## Who is still on the march the others were on when they met the enemy is with them.

@@ -1399,13 +1399,17 @@ func _is_own_man(entry: Node) -> bool:
 
 ## What of your own a tap means before it is an order for the soldiers in your
 ## hand. In peace one of your people right under the finger, never a building: they
-## are called there. In a fight nothing, but while it goes on out of view, a tap
-## at home means your town and does not call them out of it.
+## are called there. With enemies in view, too, the Scout, who rides by himself, unless
+## they fight before your eyes. In a fight else nothing, but while it goes on out of
+## view, a tap at home means your town and does not call them out of it.
 func _own_before_order(world_pos: Vector2, pressed: Node2D, touch: bool) -> Node2D:
+	var man: UnitBase = _own_man_at(world_pos, pressed, true)
 	if is_peace():
-		var man: UnitBase = _own_man_at(world_pos, pressed, true)
 		return man if man != null else _own_villager_at(world_pos, pressed)
-	if is_picked_in_view() or not is_in_fight(selected):
+	var fights: bool = is_in_fight(selected)
+	if man != null and man.unit_type == UnitData.UnitType.SCOUT and not man.is_selected and not (fights and is_picked_in_view()):
+		return man
+	if is_picked_in_view() or not fights:
 		return null
 	var own: Node2D = pressed if pressed != null else _get_node_at(world_pos, touch)
 	return own if (own is UnitBase or own is BuildingBase) and not _is_enemy(own) else null
@@ -1433,21 +1437,27 @@ func _another_man_at(world_pos: Vector2, enemy: Node2D, pressed: Node2D) -> Unit
 	return best if best != null and not best.is_selected else null
 
 
-## Your villager under the finger himself. Beside him is ground: one marches there
-## to guard him.
+## Your villager under the finger himself, who stands there. Beside him is ground: one
+## marches there to guard him.
 func _own_villager_at(world_pos: Vector2, pressed: Node2D) -> Villager:
 	if pressed is Villager and not _is_enemy(pressed):
 		return pressed
 	var best: Villager = null
 	var nearest: float = INF
 	for entry: Node in get_tree().get_nodes_in_group("units"):
-		if not entry is Villager or not _is_current_selection_entry(entry) or _is_enemy(entry):
+		if not entry is Villager or not _is_current_selection_entry(entry) or _is_enemy(entry) or _only_passes(entry):
 			continue
 		var away: float = _unit_figure_distance(entry, world_pos)
 		if away < nearest and (away <= _screen_px_to_world_radius(PICKED_HIT_PX) or _is_touch_on_unit_body(entry, world_pos) or _is_touch_on_unit_echo(entry, world_pos)):
 			nearest = away
 			best = entry
 	return best
+
+
+## On her way somewhere, to her work or home with a load.
+static func _only_passes(worker: Villager) -> bool:
+	return worker.current_state == UnitBase.State.MOVING or not NetworkSession.is_client() and not worker._presentation_working \
+		and worker.current_state in [UnitBase.State.GATHERING, UnitBase.State.BUILDING]
 
 
 ## One of the picked soldiers fights beside the finger.

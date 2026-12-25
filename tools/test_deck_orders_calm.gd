@@ -167,6 +167,7 @@ func _test_other_ways_back() -> void:
 	await look_at_place(middle)
 	var men: Array[Node2D] = [place(T.INFANTRY, 0, middle), place(T.INFANTRY, 0, middle + Vector2(0, 20)), place(T.ARCHER, 0, middle - Vector2(40, 0))]
 	var enemy: UnitBase = place(T.INFANTRY, 1, middle + Vector2(60, 0))
+	var second: UnitBase = place(T.INFANTRY, 1, middle + Vector2(60, 20))
 	# Somebody who is still on his way does not count as the middle of the fight.
 	var late: UnitBase = place(T.INFANTRY, 0, middle - Vector2(500, 0))
 	await frames(3)
@@ -189,7 +190,7 @@ func _test_other_ways_back() -> void:
 	_sel.select_many(men)
 	tap_at(screen_of(middle - Vector2(200, 0)))
 	expect(_all(men, _runs), "in a melee a tap towards home does not pull back")
-	remove(men + ([enemy, late] as Array[Node2D]))
+	remove(men + ([enemy, second, late] as Array[Node2D]))
 
 
 func _test_town_answers() -> void:

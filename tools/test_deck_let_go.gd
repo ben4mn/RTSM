@@ -147,6 +147,11 @@ func _tap_on_one_of_them() -> void:
 	remove(men)
 
 
+func _stop(men: Array[Node2D]) -> void:
+	for man: UnitBase in men:
+		man.command_stop()
+
+
 func _own_town() -> void:
 	var men: Array[Node2D] = _squad(3)
 	var house: Vector2 = screen_of(tc.global_position + Vector2(0, -20))
@@ -165,6 +170,16 @@ func _own_town() -> void:
 	await wait(0.8)
 	tap_at(screen_of(worker.get_visual_position()))
 	expect(_sel.selected == [worker], "a villager does not answer in peace: %s" % [_sel.selected])
+	# She only walks past there, to a place or to her work (small 3:53).
+	var trees: ResourceNode = map.get_nearest_resource_node("wood", worker.global_position + Vector2(400, 0), 0, worker)
+	for way: Callable in [worker.command_move.bind(worker.global_position + Vector2(300, 0)), worker.command_gather.bind(trees)]:
+		_stop(men)
+		way.call()
+		await wait(0.8)
+		_sel.select_many(men)
+		tap_at(screen_of(worker.get_visual_position() + Vector2(0, -8)))
+		expect(_sel.selected.is_empty() and _all_move(men), "a villager who walks past there is meant: %s" % [_sel.selected])
+	worker.command_stop()
 	var foe: UnitBase = place(T.INFANTRY, 1, world_of(_spot + Vector2(0, 150)))
 	foe.set_process(false)
 	foe.hp = 99999.0
@@ -172,6 +187,23 @@ func _own_town() -> void:
 	_sel.select_many(men)
 	tap_at(house)
 	expect(_sel.selected.size() == 3 and _all_move(men), "with an enemy on the screen the town must be ground")
+	# The Scout answers all the same (first 1:02), but not while they fight before his eyes.
+	var scout: UnitBase = place(T.SCOUT, 0, world_of(_spot + Vector2(-60, -90)))
+	for fights: bool in [false, true]:
+		_stop(men)
+		await wait(0.8)
+		_sel.select_many(men)
+		for man: UnitBase in (men if fights else ([] as Array[Node2D])):
+			man.command_attack(foe)
+		scout.command_move(scout.global_position + Vector2(200, 0))
+		await frames(4)
+		tap_at(screen_of(scout.get_visual_position() + Vector2(0, -8)))
+		if fights:
+			expect(scout not in _sel.selected, "in a fight he watches a tap means the Scout and not the way out")
+		else:
+			expect(_sel.selected == [scout], "with an enemy in view the Scout under the finger does not answer: %s" % [_sel.selected])
+		scout.command_stop()
+	remove([scout])
 	remove(men + ([worker, foe] as Array[Node2D]))
 
 
