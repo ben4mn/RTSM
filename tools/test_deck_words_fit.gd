@@ -110,6 +110,7 @@ func _notices(phone: String) -> void:
 			"A boar killed a Villager", "Sheep stolen", "Lost: Resource Camp", "You lost 12 of 34. They lost 28",
 			"Raid: +1420 gold. 17 villagers. You lost 16, they lost 13", "Raid: 17 villagers. You lost 16, they lost 13"]:
 		news.append(NoticeRules.sort(text))
+		news.back().erase("place")  # In a shown notice that is where it stands.
 	for one: Dictionary in news:
 		await _shown(lane, phone, {"news": [one]}, [&"news:first"])
 		await _shown(lane, phone, {"news": [one, news[0]]}, [&"news:first", &"news:second"])
