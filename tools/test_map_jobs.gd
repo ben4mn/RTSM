@@ -248,8 +248,27 @@ func _test_shrine() -> void:
 	map.fog_of_war.reveal_area(shrine.tile_position, 6) if map.fog_of_war.has_method("reveal_area") else null
 	await look_at_place(shrine.global_position)
 	expect(map.fog_of_war.is_explored(map.world_to_tile(shrine.global_position)), "this case needs a shrine one knows")
+	shrine.fill = minf(shrine.fill, 0.5)
 	tap_at(screen_of(shrine.global_position))
 	expect(line() == "Send 3 soldiers to take it.", "a shrine without soldiers: '%s'" % line())
+	# The sign above a full one is the shrine as well.
+	var was: Array = [shrine.fill, shrine.owning_player, shrine.state]
+	shrine.set_process(false)
+	shrine.fill = 1.0
+	await wait(0.8)
+	deck.say("", 0.0)
+	tap_at(main._battlefield_feedback._gift_place(shrine))
+	expect(line() == "Full: send a soldier.", "a tap on the sign: '%s'" % line())
+	shrine.fill = 0.5
+	shrine.owning_player = 0
+	await wait(0.8)
+	tap_at(screen_of(shrine.global_position))
+	expect(line() == "100 %s here in %d s." % [ShrineBonus.prize_of(shrine, 0), ceili(ShrineBonus.seconds_until_full(shrine))], "his own half full shrine: '%s'" % line())
+	shrine.fill = was[0]
+	shrine.owning_player = was[1]
+	shrine.state = was[2]
+	shrine.set_process(true)
+	await wait(0.8)
 	var men: Array[UnitBase] = []
 	for index: int in 5:
 		men.append(place(T.INFANTRY, 0, tc.global_position + Vector2(-100 + 40 * index, 300)))

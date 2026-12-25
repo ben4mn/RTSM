@@ -314,7 +314,7 @@ func _holds_off() -> void:
 	tap(&"build:house")
 	await frames(1)
 	expect(deck.bar_name == &"build", "a House closed the bar at once")
-	tap(&"build:watch_tower")
+	_orders._light(&"build:watch_tower")  # As when it knows no place itself.
 	await frames(1)
 	# A slow tap counts as well.
 	var spot: Vector2 = _open_ground(B.WATCH_TOWER)
@@ -325,7 +325,7 @@ func _holds_off() -> void:
 	expect(_count() == before + 2, "with holds off: %s" % deck.line_shown())
 	GameManager.hold_shortcuts_enabled = true
 	await _open()
-	tap(&"build:watch_tower")
+	_orders._light(&"build:watch_tower")  # As when it knows no place itself.
 	spot = _open_ground(B.WATCH_TOWER)
 	touch(0, spot, true)
 	await wait(0.6)

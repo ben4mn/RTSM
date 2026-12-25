@@ -228,6 +228,9 @@ func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool
 		away = selection._unit_figure_distance(node, world)
 	# Whoever of yours stands on it hides neither a shrine nor the Sacred Site.
 	var guest: bool = under == TapRules.Under.OWN_UNIT and node is UnitBase
+	var full: Array = main.game_map.shrines.filter(func(one: Variant) -> bool: return main._battlefield_feedback.is_gift_at(one, world))
+	if not full.is_empty() and under != TapRules.Under.ENEMY:
+		return _take_shrine(full[0])
 	var shrine: Node2D = _nearest_at(world, main.game_map.shrines, SHRINE_PX)
 	if shrine != null and (guest and shrine.get_player_id() != 0 or shrine.global_position.distance_to(world) < away):
 		return _take_shrine(shrine)
@@ -801,7 +804,7 @@ static func _repair_text(count: int) -> String:
 
 func _take_shrine(shrine: Node2D) -> bool:
 	if shrine.get_player_id() == 0 and shrine.fill < 1.0:
-		deck.say("Your shrine. Full in %s." % SacredChip.clock(ShrineBonus.seconds_until_full(shrine)))
+		deck.say("%d %s here in %d s." % [ShrineBonus.GIFT, ShrineBonus.prize_of(shrine, 0), ceili(ShrineBonus.seconds_until_full(shrine))])
 		return true
 	if _is_somebody_coming(shrine):
 		deck.say("Your soldiers are on their way.")
@@ -812,7 +815,7 @@ func _take_shrine(shrine: Node2D) -> bool:
 	men = men.slice(0, SHRINE_MEN)
 	var guarded: bool = (orders.handlers[&"field"] as FieldOrders).armed_enemies().any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, place) <= SHRINE_ENEMY_TILES)
 	if men.is_empty() or guarded and men.size() < SHRINE_MEN:
-		deck.say("Send 3 soldiers to take it.")
+		deck.say("Full: send a soldier." if shrine.fill >= 1.0 and not guarded else "Send 3 soldiers to take it.")
 	elif _march(men, main.game_map.world_to_tile(place), true, "%d to shrine" % men.size(), &"", "shrine"):
 		deck.say("%s %s the shrine." % [_name(men), "takes" if men.size() == 1 else "take"])
 	return true

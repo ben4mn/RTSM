@@ -19,6 +19,7 @@ func run_cases() -> void:
 	await _by_the_small_map()
 	await _a_job_ends_it()
 	await _camp_to_a_source()
+	await _tower()
 	await _town()
 
 
@@ -225,6 +226,62 @@ func _next_house_moves() -> void:
 	worker.build_target.complete_instantly()
 	await step(2.0)
 	expect(worker.build_target == _last(), "nobody builds the House that moved")
+	await _finish()
+
+
+## The Tower stands by itself at the gold, away from home, but beside workers who
+## were raided first. While the row is open the next tap moves it.
+func _tower() -> void:
+	await _finish()
+	give(3000)
+	_orders.sites._raided = {}
+	var kinds: Dictionary = {}
+	var workers: Array[Villager] = own_villagers()
+	for worker: Villager in workers:
+		worker.command_stop()
+	for kind: String in ["gold", "wood"]:
+		kinds[kind] = map.get_nearest_reachable_resource_node(kind, tc.global_position, 0, {}, workers[0])
+		for worker: Villager in [workers.pop_back(), workers.pop_back()]:
+			worker.command_gather(kinds[kind])
+	await _open()
+	tap(&"build:watch_tower")
+	await frames(2)
+	var tower: BuildingBase = _last()
+	expect(tower.building_type == B.WATCH_TOWER and line() == "Tower at the gold mine. Tap the map to move it.", "one tap on Tower: %s" % line())
+	if tower.building_type != B.WATCH_TOWER:
+		return
+	var from_gold: Vector2 = Vector2(_tile(tower) - kinds["gold"].tile_position)
+	expect(from_gold.length() <= 8.0 and from_gold.dot(Vector2(kinds["gold"].tile_position - tc_tile())) > 0.0, "the Tower stands %s from the gold" % from_gold)
+	await wait(0.8)
+	_orders.fresh._placed -= 60000
+	tap_at(_spot(B.WATCH_TOWER, _tile(tower)))
+	await frames(2)
+	expect(_last() != tower and _last().building_type == B.WATCH_TOWER, "a tap does not move the Tower: %s" % line())
+	deck.undo.clear()
+	await _finish()
+	for old: BuildingBase in main._player_buildings[0].filter(func(one: BuildingBase) -> bool: return one.building_type == B.WATCH_TOWER):
+		main._player_buildings[0].erase(old)
+		old.free()
+	# Cutters are hit.
+	var cutter: Villager = own_villagers().filter(func(worker: Villager) -> bool: return worker.gather_target == kinds["wood"])[0]
+	main.home_attacked.emit(cutter.global_position)
+	var place: Dictionary = _orders.sites.tower_place()
+	expect(place.get("words", "") == "at the trees" and Vector2(place["tile"] - kinds["wood"].tile_position).length() <= 8.0, "after a raid on the cutters: %s" % place)
+	_orders.sites._raided["at"] -= BuildSites.RAIDED_SECONDS + 1.0
+	expect(_orders.sites.tower_place().get("words", "") == "at the gold mine", "an old raid: %s" % _orders.sites.tower_place())
+	# Enemies in sight there.
+	_orders.sites.threats = [Vector2(kinds["gold"].tile_position)] as Array[Vector2]
+	place = _orders.sites.tower_place()
+	expect(place.is_empty() or Vector2(place["tile"] - kinds["gold"].tile_position).length() > BuildSites.SAFE_TILES, "it goes up beside enemies: %s" % place)
+	_orders.sites.threats = []
+	# Nobody works: the player chooses.
+	for worker: Villager in own_villagers():
+		worker.command_stop()
+	await _open()
+	tap(&"build:watch_tower")
+	await frames(2)
+	expect(card(&"build:watch_tower").look == DeckCard.Look.LIT and line() == "Tap where the Watch Tower should stand.", "without a place it says: %s" % line())
+	deck.close_bar()
 	await _finish()
 
 

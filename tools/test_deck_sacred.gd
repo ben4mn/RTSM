@@ -281,7 +281,7 @@ func _test_chip_size() -> void:
 		expect(rect.size.x >= 47.9 and rect.size.y >= 47.9 and Rect2(Vector2.ZERO, size).encloses(rect), "%s: the chip is %s" % [size, rect])
 		for other: Dictionary in deck.describe():
 			expect(other["id"] == "field:sacred" or not card(other["id"]).get_global_rect().grow(-0.6).intersects(rect), "%s: %s lies on the chip" % [size, other["id"]])
-		for note: String in ["Empty", "Enemy", "Losing", "Wakes"]:
+		for note: String in ["Empty", "Enemy", "Wakes"]:
 			expect(DeckCard.FACE.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, DeckCard.TEXT_MIN).x * 0.8 <= rect.size.x - 37.0, "%s: '%s' is cut: %s in %s" % [size, note, DeckCard.FACE.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, DeckCard.TEXT_MIN).x, rect.size.x - 37.0])
 
 

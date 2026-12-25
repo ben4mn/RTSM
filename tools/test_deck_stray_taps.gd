@@ -271,7 +271,7 @@ func _lit_card() -> void:
 	await _open()
 	var place_of_house: Vector2 = center(&"build:house")
 	var before: int = main._player_buildings[0].size()
-	tap(&"build:watch_tower")
+	_orders._light(&"build:watch_tower")  # As when it knows no place itself.
 	expect((deck.panel(&"build") as DeckBar).alone == &"build:watch_tower", "the Tower card is not lit")
 	tap_at(place_of_house)
 	expect(main._player_buildings[0].size() == before, "a tap where House was built a Tower there")

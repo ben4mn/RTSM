@@ -112,7 +112,7 @@ func _four_farms() -> void:
 func _price_gone() -> void:
 	var cost: Dictionary = BuildingData.get_building_cost(B.WATCH_TOWER, 0)
 	_set_bank(1000, 1000, 1000)
-	tap(TOWER)
+	_orders._light(TOWER)
 	_set_bank(1000, int(cost["wood"]) - 1, 1000)
 	var bank: Dictionary = _bank()
 	var at: Vector2 = _ground()
