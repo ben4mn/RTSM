@@ -895,7 +895,10 @@ func _alive_dragged() -> Array[Node2D]:
 # --- Falling back and going home ---
 
 func _save_hurt() -> void:
-	var hurt: Array = picker.hurt(picker.census())
+	var who_is_there: Dictionary = picker.census()
+	var hurt: Array = picker.hurt(who_is_there)
+	if hurt.is_empty():
+		hurt = picker.wounded(who_is_there)
 	if hurt.is_empty():
 		deck.say("Nobody here is badly hurt.")
 		return

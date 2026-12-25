@@ -1842,6 +1842,10 @@ func _fall_back_home() -> BuildingBase:
 
 func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patrol: bool, issue_attack_move: bool, soldiers_attack_move: bool) -> int:
 	var issue_force_move: bool = not issue_attack_move and not issue_patrol
+	if issue_attack_move or soldiers_attack_move:
+		var stay: Array = UnitBattleSense.stays_at_building(selected, game_map.tile_to_world(target_tile))
+		if not stay.is_empty():
+			selected = selected.filter(func(node: Variant) -> bool: return node not in stay)
 	if NetworkSession.is_client():
 		var world: Vector2 = game_map.tile_to_world(target_tile)
 		if soldiers_attack_move:

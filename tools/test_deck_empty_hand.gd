@@ -247,7 +247,19 @@ func _see_town() -> void:
 	await wait(0.5)
 	tap(&"pad:look")
 	expect(_sel.selected == [scout], "See town lets the Scout go")
-	remove(men + [scout])
+	expect(not card(&"field:raid").is_visible_in_tree(), "in peace a card leads back")
+	# Out of a fight (a thumb beside an enemy, small 7:19) the card leads back to it.
+	var foe: UnitBase = _foe(_field + Vector2(-30, 0))
+	await _in_hand(men)
+	var there: Vector2 = map.camera.position
+	tap(&"pad:look")
+	expect(_sel.selected.is_empty() and map.camera.position.distance_to(there) > 300.0, "See town stays with the fight")
+	await wait(0.9)
+	var raid: DeckCard = card(&"field:raid")
+	expect(raid.is_visible_in_tree() and raid.caption == "Back" and raid.note == "to 3 soldiers", "nothing leads back to the fight: '%s' '%s'" % [raid.caption, raid.note])
+	tap(&"field:raid")
+	expect(map.camera.position.distance_to(there) < 60.0 and _same(_sel.selected, men), "back in the fight with %d in the hand" % _sel.selected.size())
+	remove(men + [scout, foe])
 
 
 func _out_of_sight() -> void:

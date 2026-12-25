@@ -33,6 +33,10 @@ const GOAL_SECONDS := 8.0
 ## Older small news is not told any more.
 const ASIDE_MSEC := 5000
 const TAKEN_SECONDS := 6.0
+## The Sacred Site is yours and open, and nobody has stood in the ring for so long. Not
+## told again for a while: in a fight people step in and out.
+const EMPTY_SECONDS := 1.0
+const EMPTY_TOLD_SECONDS := 20.0
 ## So often in a match, after a tap on the small map has sent somebody, the line says
 ## how to look there instead.
 const HELP_LOOKS := 2
@@ -79,6 +83,8 @@ var _wake: float = INF
 ## How far the site is held, and when that last fell.
 var _hold: float = 0.0
 var _hold_fell_at: float = -INF
+var _empty_since: float = INF
+var _empty_told: float = -INF
 var _age: int = 0
 var _played: float = 0.0
 ## The Sacred Site was fully yours at the last look.
@@ -309,11 +315,22 @@ func _watch_site() -> void:
 	if _is_held() and not _held:
 		deck.say(SacredChip.taken(site.get_status()), TAKEN_SECONDS)
 	_held = _is_held()
+	_watch_ring(site)
 	var wake: float = site.victory_wake_remaining()
 	if is_finite(_wake):
 		if _wake > SacredChip.NEAR_SECONDS and wake <= SacredChip.NEAR_SECONDS and wake > 0.0:
 			tell("Sacred Site opens in %s. Hold it to win." % SacredChip.clock(SacredChip.NEAR_SECONDS))
 	_wake = wake
+
+
+func _watch_ring(site: Node2D) -> void:
+	if site.owning_player != 0 or site.get_status()["phase"] != "unguarded":
+		_empty_since = INF
+		return
+	_empty_since = minf(_empty_since, GameManager.game_time)
+	if GameManager.game_time - _empty_since >= EMPTY_SECONDS and absf(GameManager.game_time - _empty_told) > EMPTY_TOLD_SECONDS:
+		_empty_told = GameManager.game_time
+		tell("Sacred Site empty", _look_at.bind(site.global_position))
 
 
 func _is_held() -> bool:
@@ -538,7 +555,7 @@ func _go_to_raid() -> void:
 	if _raid.is_empty():
 		deck.say(_what_it_came_to())
 		return
-	_remember_way_back()
+	_remember_way_back([_raid["key"]])
 	var raider: UnitBase = _raider_at(_raid["place"])
 	_look_at(_raid["place"] if raider == null else _middle_of_fight(raider))
 	if raider == null and _is_in_sight(_raid["place"]):
@@ -568,13 +585,20 @@ func _what_it_came_to() -> String:
 
 # --- The way back from a raid ---
 
-func _remember_way_back() -> void:
+## See town, tapped or hit by a slip while they fight: the card leads back to them, as
+## after a raid. A raid that is on keeps its card.
+func keep_way_back() -> void:
+	if _raid.is_empty():
+		_remember_way_back([])
+
+
+func _remember_way_back(told: Array) -> void:
 	var people: Array[Dictionary] = []
 	for node: Node2D in main.game_map.selection_mgr.selected:
 		if node is UnitBase and node.player_owner == 0:
 			people.append({"unit": weakref(node), "orders": node.orders_given})
 	_back = {"focus": (orders.handlers[&"pad"] as PadOrders).look.focus(), "people": people, "there": main.game_map.selection_mgr.selected.duplicate(),
-		"raids": [_raid["key"]] + _raid_keys, "until": Time.get_ticks_msec() + BACK_MSEC}
+		"raids": told + _raid_keys, "until": Time.get_ticks_msec() + BACK_MSEC}
 	# The second tap of a quick thumb was meant for the raid.
 	deck.card(&"field:raid").ignore_presses(ControlDeck.LEAVE_MSEC)
 
@@ -605,7 +629,7 @@ func _back_words() -> Dictionary:
 	if _back.is_empty():
 		return {}
 	var soldiers: int = _people_before().filter(_army().picker.is_fighter).size()
-	return {"note": "also " + _raid["where"] if not _raid.is_empty() and _raid["key"] != _back["raids"][0] else "" if soldiers == 0 else "to %d soldier%s" % [soldiers, "" if soldiers == 1 else "s"]}
+	return {"note": "also " + _raid["where"] if not _raid.is_empty() and _raid["key"] != _back["raids"].front() else "" if soldiers == 0 else "to %d soldier%s" % [soldiers, "" if soldiers == 1 else "s"]}
 
 
 ## The view and the people from before the tap on the raid.

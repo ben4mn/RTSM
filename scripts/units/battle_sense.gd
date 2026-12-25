@@ -33,6 +33,8 @@ const MANY_UNDER_ARROWS: int = 8
 ## near, in tiles: so many of them take him on, and the others walk on.
 const PASS_TILES: float = 3.0
 const TAKE_ON: int = 3
+## Siege goes on hitting a building when the others march to a place this near to it, in tiles.
+const SIEGE_STAYS_TILES: float = 10.0
 ## He looks this far ahead for arrows, in world units, and this often.
 const ARROWS_AHEAD: float = 40.0
 const ARROWS_LOOK_SECONDS: float = 0.2
@@ -291,6 +293,15 @@ static func _send_siege(siege: Array, target: UnitBase, others: bool) -> int:
 	for unit: UnitBase in there:
 		unit.command_attack_move(target.global_position)
 	return accepted + there.size()
+
+
+## A march of others to a place near it does not call Siege away from a building it hits.
+static func stays_at_building(units: Array, place: Vector2) -> Array:
+	var siege: Array = units.filter(func(node: Variant) -> bool: return is_instance_valid(node) and node is UnitBase and node.unit_type == UnitData.UnitType.SIEGE)
+	if siege.size() == units.size():
+		return []
+	return siege.filter(func(unit: UnitBase) -> bool:
+		return unit.current_state == UnitBase.State.ATTACKING and is_instance_valid(unit.attack_building_target) and tiles_on_ground(place - unit.global_position) <= SIEGE_STAYS_TILES)
 
 
 ## The nearest building of his side within reach of `enemy` that `unit` can hit.

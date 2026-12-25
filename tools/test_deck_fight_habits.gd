@@ -43,6 +43,12 @@ func _save_hurt_stands_through_a_fight() -> void:
 	var orders: Array = men.map(func(unit: UnitBase) -> int: return unit.orders_given)
 	tap(&"army:hurt")
 	expect(men.map(func(unit: UnitBase) -> int: return unit.orders_given) == orders and line() == "Nobody here is badly hurt.", "a tap too early says '%s'" % line())
+	# Nobody is red yet, but one has lost half his health: the press means him (first 4:12).
+	men[1].hp = men[1].max_hp * 0.5
+	await wait(0.7)
+	expect(_pad.cards[&"army:hurt"].look == DeckCard.Look.GREY, "fixture: half his health is badly hurt")
+	tap(&"army:hurt")
+	expect(line().begins_with("1 hurt runs home") and men[1].is_resting and men[1] not in _sel.selected, "pressed a little early it says '%s'" % line())
 	_sel.deselect_all()
 	await wait(1.0)
 	expect(_pad.cards[&"army:hurt"].is_visible_in_tree(), "with nobody picked it goes in the middle of the fight")

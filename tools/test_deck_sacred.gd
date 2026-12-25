@@ -24,6 +24,7 @@ func run_cases() -> void:
 	_test_ring()
 	_test_clock()
 	await _test_news()
+	await _test_empty_ring()
 	_test_wake()
 	await _test_early_news()
 	_test_control()
@@ -194,6 +195,25 @@ func _told(text: String, gone: String = "-") -> bool:
 		if (text.is_empty() or row.any(func(one: String) -> bool: return one.get_slice(" / ", 0) == text)) and not row.any(func(one: String) -> bool: return gone in one):
 			return true
 	return false
+
+
+## It is yours, and the army walks one step out of the ring: the clock runs back, and the
+## row says so (veteran 5:01).
+func _test_empty_ring() -> void:
+	_site.owning_player = 0
+	_site.state = _site.SiteState.CAPTURED
+	_site.capture_progress = 1.0
+	_site.victory_timer = 30.0
+	_stand(true, false)
+	_pass(1.0)
+	expect(await _told("", "Nobody"), "with a man in the ring it says that nobody is there: %s" % [notices()])
+	_stand(false, false)
+	_pass(0.2)
+	expect(_site.get_status()["phase"] == "unguarded", "fixture: the ring is %s" % _site.get_status()["phase"])
+	main.deck_orders.handlers[&"field"].tick()
+	expect(not notices().any(func(one: String) -> bool: return "Nobody" in one), "it cries at the first step out of the ring")
+	_pass(1.5)
+	expect(await _told("Nobody is in the ring. Its clock runs back"), "nobody says that the clock runs back: %s" % [notices()])
 
 
 ## Before it wakes nobody wins by it, whoever stands there.

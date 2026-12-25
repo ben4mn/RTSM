@@ -178,6 +178,20 @@ func _siege_keeps_to_buildings() -> void:
 	_sel.attack_command.emit(barracks)
 	_tap(foe.get_visual_position() + Vector2(0, -10))
 	expect(man.attack_target == foe and ram.attack_building_target == barracks, "Siege leaves its building for a man")
+	# A march to a place near it leaves it there, one farther away takes it along.
+	ram.global_position = barracks.global_position + Vector2(-90, 45)
+	await step_until(func() -> bool: return ram.current_state == S.ATTACKING, 3.0)
+	for near: bool in [true, false]:
+		await wait(0.7)
+		await _ready_with([ram, man])
+		main._on_touch_attack_move_command(map.world_to_tile(ram.global_position + Vector2(-60 if near else -560, 40)))
+		expect(man.current_state == S.MOVING and (ram.attack_building_target == barracks) == near, "Siege %s its building for a march to a place %s" % ["leaves" if near else "stays at", "near it" if near else "far away"])
+	_sel.attack_command.emit(barracks)
+	await _ready_with([ram])
+	main._on_touch_attack_move_command(map.world_to_tile(ram.global_position + Vector2(-60, 40)))
+	expect(ram.current_state == S.MOVING, "Siege alone in the hand does not go where it is sent")
+	ram.global_position = _field + Vector2(-100, 0)
+	await _ready_with([ram, man])
 	# Alone and sent at a man it takes the building beside him.
 	ram.command_stop()
 	remove([man])

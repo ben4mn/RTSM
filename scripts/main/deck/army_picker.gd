@@ -21,6 +21,8 @@ const NEAR_SHARE := 1.0 / 3.0
 ## And for Army they are not much fewer than the largest group you do not see: a few
 ## recruits at home are no army.
 const MAIN_SHARE := 0.5
+## Save hurt, pressed before anybody is red, takes those with no more health than this.
+const WOUNDED_SHARE := 0.6
 ## So many at a shrine stand guard there. More are an army that rests. In the ring of
 ## the Sacred Site so many of those who are there.
 const SHRINE_GUARDS := 3
@@ -497,6 +499,11 @@ func of_type(type: int, everyone: bool = false, held: Array = []) -> Dictionary:
 		return main._is_live_owned_fighter(entry) and entry.current_state == UnitBase.State.GARRISONED), type)
 	return {"units": [], "open": false, "stays": true, "line": "%s healing." % name_of(type, healing) if healing > 0 else \
 		"%s inside a building." % name_of(type, inside) if inside > 0 else "No %s left." % DeckWords.PLAIN[type][1]}
+
+
+## Nobody of them is red yet: those who have lost a good part of their health.
+func wounded(who: Dictionary) -> Array:
+	return who["here"].filter(func(unit: UnitBase) -> bool: return unit.hp <= unit.max_hp * WOUNDED_SHARE)
 
 
 ## Of the group in view, those with a red health bar.

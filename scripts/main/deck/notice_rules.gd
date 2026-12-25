@@ -60,6 +60,7 @@ const TABLE: Array[Array] = [
 	["Enemy claimed Sacred", To.LANE, THEY_HOLD, SACRED, "sacred"],
 	["Enemy holds Sacred", To.LANE, THEY_HOLD, SACRED, "sacred"],
 	["Sacred Site neutralized", To.LANE, "Nobody holds the Sacred Site", SACRED, "sacred"],
+	["Sacred Site empty", To.LANE, "Nobody is in the ring. Its clock runs back", SACRED, "sacred"],
 	["Sacred victory", To.LANE, "You win in a minute", SACRED, "sacred"],
 	["Enemy near Sacred victory", To.LANE, "They win in a minute", SACRED, "sacred"],
 	["Sacred Site opens", To.LANE, "", SACRED, "sacred"],
