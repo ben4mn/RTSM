@@ -6,12 +6,14 @@ extends Node2D
 ## painted cloth and roofs are dyed to match. The rival's bears a dark cross, for
 ## those who cannot tell the colours.
 
-const COLORS: Dictionary[String, Color] = {"blue": Color("4f86cf"), "red": Color("dc4a44"), "green": Color("5fa77d")}
+## One picture for all of them, so that all flags are drawn in one go: a column
+## for each colour, yours above, the rival's below.
+const FLAGS: Texture2D = preload("res://assets/buildings/owner_flags.svg")
+const FLAGS_SCALE := 4.0
+const CELL := Vector2(24, 32)
+const FOOT := Vector2(3, 29)
 const DYE_SHADER: Shader = preload("res://assets/shaders/team_cloth.gdshader")
-const INK := Color("293235")
-const POLE := 25.0
-const CROSS: PackedVector2Array = [Vector2(3.5, -21.8), Vector2(9.5, -16.4), Vector2(9.5, -21.8), Vector2(3.5, -16.4)]
-## Kingdom -> what its men wear.
+## Kingdom -> what its men wear. The columns of FLAGS stand in the same order.
 const WORN: Array[String] = ["blue", "red", "green"]
 
 static var _dyes: Dictionary[int, ShaderMaterial] = {}
@@ -64,6 +66,7 @@ static func foot(tiles: Vector2i) -> Vector2:
 func _init() -> void:
 	name = "OwnershipPennant"
 	z_index = 1
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func _ready() -> void:
@@ -82,11 +85,5 @@ func show_for(building_shown: bool) -> void:
 
 
 func _draw() -> void:
-	var top := Vector2(0, -POLE)
-	draw_line(Vector2.ZERO, top, INK, 2.4)
-	var flag := PackedVector2Array([top, top + Vector2(17, 2.5), top + Vector2(12.5, 7), top + Vector2(16, 12), top + Vector2(0, 10)])
-	draw_colored_polygon(flag, COLORS[_cloth])
-	flag.append(top)
-	draw_polyline(flag, INK, 1.2, true)
-	if player_owner != 0:
-		draw_multiline(CROSS, INK, 1.8)
+	var cell := Rect2(Vector2(WORN.find(_cloth), mini(player_owner, 1)) * CELL, CELL)
+	draw_texture_rect_region(FLAGS, Rect2(-FOOT, CELL), Rect2(cell.position * FLAGS_SCALE, cell.size * FLAGS_SCALE))

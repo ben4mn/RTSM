@@ -304,7 +304,7 @@ func _keeps_its_word() -> void:
 	# The line asks for a Camp for gold, so that is what Build offers.
 	var town: TownOrders = main.deck_orders.handlers[&"town"]
 	deck.close_bar()
-	town._ending["gold"] = true
+	town._ending["gold"] = "Gold is nearly gone. Tap Build, then Camp."
 	town._warn("gold", "Gold is gone. Tap Build, then Camp.")
 	deck.open_bar(&"build")
 	main.deck_orders.refresh()

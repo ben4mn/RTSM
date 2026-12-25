@@ -320,9 +320,13 @@ func _what_the_line_says() -> void:
 		worker.remove_meta("network_work")
 		worker.command_gather(tree)
 	_hints.refresh()
-	main.deck_orders.handlers[&"town"].tick()
-	main.deck_orders.refresh()
-	expect(card(&"town:wood").badge == "!", "no mark on Wood")
+	# With plenty in store it is no news.
+	for stock: Array in [[1000, ""], [50, "!"]]:
+		ResourceManager.add_resource(0, "wood", stock[0] - ResourceManager.get_resource(0, "wood"))
+		main.deck_orders.refresh()
+		main.deck_orders.handlers[&"town"].tick()
+		main.deck_orders.refresh()
+		expect((card(&"town:wood").badge == "!") == (stock[1] == "!"), "%d wood in store, the mark on Wood is '%s'" % [stock[0], card(&"town:wood").badge])
 	var plan: Dictionary = (main.deck_orders.handlers[&"build"] as BuildOrders).sites.camp_plan()
 	expect(plan.get("resource") == "wood" and plan["kind"] in ["move", "walk"], "a tap on Camp does not serve those without trees: %s" % plan)
 	_give_back(held)
