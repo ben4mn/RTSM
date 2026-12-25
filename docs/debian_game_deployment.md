@@ -79,7 +79,19 @@ On iPhone, open the URL in Safari and use Share → Add to Home Screen. Enable *
 
 This is a rough public preview. Desktop browser automation does not certify physical-phone touch behavior, safe areas, audio, or prolonged performance.
 
-## Latest release — 2026-12-25 a rival who answers
+## Latest release — 2026-12-25 easier on your phone
+
+`0.5.0-beta.44` (protocol 32, saves schema 3) from `30f3a57d15fe` (main after PR #96), release id `v050beta44-30f3a57d15fe`. It replaces the site and the match server `v050beta43-6b3f210cb61c`. No rule or number of a match has changed; the server was replaced so that both sides are the same build.
+
+Built like beta.43 below: two exports on the Mac mini, 45 files, that differ only in the second of their build time, and a match server prepared on Debian, 2784 context files, image `sha256:0770819720ec…`, tagged `aoem-online:v050beta44-30f3a57d15fe`.
+
+Cut over on 2026-12-25 at 16:32 UTC, server first, with the steps of beta.43 (`AOEM_MATCH_SERVER_READY port=9080 protocol=32`). The collector and the tunnel were not touched.
+
+Verified: public `version.json`, 45 of 45 public hashes, `run_online_tests.py --url wss://game.4mn.org/match --rooms-only` and `--combat-only` one after the other, and a first solo match by touch on the public page in the sizes of the opened Duo and of iPhone 17 without a browser error. Before the release: the whole suite on the mini (361 tests: the 35 known failures, nothing new), solo saves and the save guard, five online modes with a private server, the tests of the web shell, 45 s of a grown Hard match (median 16.7 ms, 14 of 2,696 frames over 24 ms, longest 43 ms), and the installed game in the iPhone Duo simulator: it updated itself, stayed asleep behind the Home Screen after iOS had taken its memory, and started when it was opened.
+
+Rollback: as described under beta.43, with this release's `previous-state.txt` and `rollback-v050beta44-30f3a57d15fe`; the protocol stays 32.
+
+## Previous release — 2026-12-25 a rival who answers
 
 `0.5.0-beta.43` (protocol 32, saves schema 3) from `6b3f210cb61c` (main after PR #95), release id `v050beta43-6b3f210cb61c`. It replaces the site and the match server `v050beta42-ce86c0e8a7c0` (protocol 31).
 
