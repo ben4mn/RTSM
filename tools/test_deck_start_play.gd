@@ -70,7 +70,8 @@ func run_cases() -> void:
 	await wait(0.4)
 	expect(deck.bar_name == &"", "the bar goes with the thumb")
 
-	_says("Hold Train and tap Meet. New soldiers go to your army.", &"train:meet")
+	# He has let go: nobody asks him to hold it again.
+	_says("Tap Train, then Meet. New soldiers go to your army.", &"train:meet")
 	touch(0, center(&"pad:train"), true)
 	await wait(0.5)
 	_says("Keep holding. Tap Meet. New soldiers go to your army.", &"train:meet")
@@ -98,11 +99,11 @@ func run_cases() -> void:
 	expect(main._guided_stage == Stage.HOW_TO_WIN, "then how the match is won: %s" % line())
 	GameManager.game_time += GuidedStart.GOAL_PAUSE
 	await wait(1.0)
-	await _save_until(func() -> bool: return guide._text == GuidedStart.GOAL, 20.0)
-	expect(guide._text == GuidedStart.GOAL, "goal: %s" % guide._text)
+	await _save_until(func() -> bool: return guide._text == main.deck_orders.handlers[&"field"].goal(), 20.0)
+	expect(guide._text == main.deck_orders.handlers[&"field"].goal(), "goal: %s" % guide._text)
 	map.camera.position = tc.global_position
 	var seen: Vector2 = map.camera.position
-	await step_until(func() -> bool: return guide._text != GuidedStart.GOAL, 120.0)
+	await step_until(func() -> bool: return guide._text != main.deck_orders.handlers[&"field"].goal(), 120.0)
 	await wait(0.4)
 	_says(GuidedStart.LAST_WORD, &"army:all" if guide._picked_soldiers() < guide._soldiers() else &"")
 	expect(map.camera.position == seen, "the guide takes the view to the Site")

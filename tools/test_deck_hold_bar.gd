@@ -26,12 +26,11 @@ func run_cases() -> void:
 	await _slide_and_rest()
 	await _other_hand_goes_on()
 	await _lit_tower()
-	await _x_while_held()
 	await _opened_by_something_else()
 	await _holds_off()
 	await _the_hint()
 	await _age_button()
-	await _leaves_by_itself()
+	await _stays_until_he_closes_it()
 
 
 func _building(kind: int) -> BuildingBase:
@@ -174,17 +173,7 @@ func _lit_tower() -> void:
 	expect((deck.panel(&"build") as DeckBar).alone == &"build:watch_tower", "the lifting thumb puts the Tower away")
 	tap_at(open_ground())
 	await frames(3)
-	expect(deck.bar_name == &"", "the bar stays after the Tower has its place")
-
-
-func _x_while_held() -> void:
-	await _reset()
-	touch(0, center(TRAIN), true)
-	await wait(0.1)
-	tap(&"pad:back", 1)
-	expect(deck.bar_name == &"", "X does nothing beside a held button")
-	touch(0, center(TRAIN), false)
-	expect(deck.bar_name == &"", "the lifting thumb opens the bar again")
+	expect(deck.bar_name == &"", "the row of a button that has lifted stays after the Tower has its place")
 
 
 func _opened_by_something_else() -> void:
@@ -195,9 +184,6 @@ func _opened_by_something_else() -> void:
 	expect(deck.bar_name == &"build", "a tap on Build closes the bar that has just opened by itself")
 	tap(&"pad:build")
 	expect(deck.bar_name == &"", "the next tap does not close it")
-	deck.open_bar(&"train")
-	(main.deck_orders.handlers[&"upgrades"] as UpgradeOrders).show_in_build([B.FARM], "No food left nearby. Tap Farm to build one.")
-	expect(deck.bar_name == &"train" and "Build" in line(), "a message swapped the open bar: %s, %s" % [deck.bar_name, line()])
 
 
 func _holds_off() -> void:
@@ -222,7 +208,7 @@ func _the_hint() -> void:
 		await wait(0.25)
 		tap(WARRIOR)
 		await wait(0.1)
-		tap(&"pad:back" if turn == 1 else TRAIN)
+		tap(TRAIN)
 	expect(line().begins_with("Hold Train"), "no hint after the third time: %s" % line())
 	expect(GameManager.hold_hints_left == 1, "the hint is not counted")
 
@@ -237,28 +223,40 @@ func _age_button() -> void:
 	expect(deck.bar_name == &"upgrades", "a quick tap on the age button")
 
 
-## Opened by a tap, Build goes after the last touch, sooner after a purchase.
-## Train stays, and a finger on the bar holds it.
-func _leaves_by_itself() -> void:
-	await _reset()
-	give(5000)
-	deck.open_by_button(&"build", false)
-	await wait(BarHold.LEAVE_BOUGHT_SECONDS + 1.0)
-	expect(deck.bar_name == &"build", "it goes before anybody touched it")
-	touch(0, center(&"build:farm"), true)
-	await wait(BarHold.LEAVE_SECONDS)
-	expect(deck.bar_name == &"build", "it goes under the finger")
-	touch(0, center(&"build:farm"), false)
-	deck.close_bar()
-	await wait(0.8)
-	deck.open_by_button(&"build", false)
-	await wait(0.3)
-	tap(&"build:farm")
-	await wait(BarHold.LEAVE_BOUGHT_SECONDS - 0.8)
-	expect(deck.bar_name == &"build", "it goes at once after a purchase")
-	await wait(1.2)
-	expect(deck.bar_name == &"", "it stays after a purchase")
-	deck.open_by_button(&"train", false)
-	await wait(BarHold.LEAVE_SECONDS + 0.5)
-	expect(deck.bar_name == &"train", "Train went by itself")
+## No row goes by itself: not with time, a look around, a pick or an order. Its
+## own button closes it and says so.
+func _stays_until_he_closes_it() -> void:
+	var man: UnitBase = spawn(U.INFANTRY, 0, Vector2i(5, 3))
+	for bar: StringName in [&"build", &"upgrades", &"train"]:
+		await _reset()
+		map.selection_mgr.deselect_all()
+		give(5000)
+		var opener: DeckCard = card(deck.opener_of(bar))
+		var word: String = opener.shown_caption()
+		deck.open_by_button(bar, false)
+		await wait(0.3)
+		expect(opener.shown_caption() == "Close", "the button of %s says %s" % [bar, opener.shown_caption()])
+		if bar == &"build":
+			tap(&"build:farm")
+		await wait(9.0 if bar == &"build" else 1.0)
+		var ground: Vector2 = open_ground()
+		await drag(ground, ground + Vector2(60, 0))
+		touch(0, ground + Vector2(60, 0), false)
+		tap(&"pad:look")
+		tap(&"army:all")
+		await wait(0.5)
+		expect(deck.bar_name == bar and man.is_selected, "%s goes when he looks around or picks" % bar)
+		for turn: int in 2:
+			var order: int = man.get_command_generation()
+			tap_at(open_ground() + Vector2(turn * 45, 0))
+			await frames(2)
+			expect(man.get_command_generation() > order and deck.bar_name == bar, "after order %d %s is '%s'" % [turn, bar, deck.bar_name])
+			await wait(0.8)
+			tap(&"army:all")
+			await wait(0.4)
+		tap(&"pad:back")
+		expect(not man.is_selected and deck.bar_name == bar, "X closes %s" % bar)
+		tap(deck.opener_of(bar))
+		expect(deck.bar_name == &"" and opener.shown_caption() == word, "its button leaves %s open and says %s" % [bar, opener.shown_caption()])
+	remove([man])
 	await _reset()

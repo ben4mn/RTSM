@@ -17,16 +17,13 @@ func run_cases() -> void:
 	for size: Vector2i in SIZES:
 		deck.apply_layout(Rect2(Vector2.ZERO, size))
 		_check(size)
-	_outline()
 	_ages()
 
 
 func _check(size: Vector2i) -> void:
 	deck.open_bar(&"build")
 	var bar: BuildBar = deck.panel(&"build")
-	expect(bar.rows.size() == 2 and bar.rows[0] == [&"build:house", &"build:farm", &"build:camp", &"build:town_center", BuildBar.WOOD] and bar.rows[1].size() == 6, "five above six, Buy wood last")
-	for column: int in bar.rows[0].size():
-		expect(is_equal_approx(bar.cards[bar.rows[0][column]].position.x, bar.cards[bar.rows[1][column]].position.x), "%s: column %d is crooked" % [size, column])
+	expect(bar.rows == [[&"build:house", &"build:farm", &"build:camp", &"build:town_center", &"build:barracks", &"build:range", &"build:stable", &"build:watch_tower"]], "the row is %s" % [bar.rows])
 	for age: int in [1, 3]:
 		for rich: bool in [true, false]:
 			GameManager.players[0].age = age
@@ -35,7 +32,7 @@ func _check(size: Vector2i) -> void:
 			for id: StringName in bar.cards:
 				var one: DeckCard = bar.cards[id]
 				var rect: Rect2 = one.get_global_rect()
-				expect(minf(rect.size.x, rect.size.y) >= 48.0, "%s: %s is %s" % [size, id, rect.size])
+				expect(rect.size.x >= 48.0 and rect.size.y >= 44.0, "%s: %s is %s" % [size, id, rect.size])
 				expect(Rect2(Vector2.ZERO, size).encloses(rect), "%s: %s leaves the screen" % [size, id])
 				expect(one._text_width(one.caption, DeckCard.TEXT_MIN) * SQUEEZE <= rect.size.x - (15.0 if not one.badge.is_empty() else 6.0), "%s: the name %s is cut off (%.0f in %.0f)" % [size, one.caption, one._text_width(one.caption, DeckCard.TEXT_MIN), rect.size.x])
 				expect(one._text_width(one.note, DeckCard.TEXT_MIN) * SQUEEZE <= rect.size.x - 6.0, "%s: %s is cut off" % [size, one.note])
@@ -60,25 +57,13 @@ func _sentences() -> Array[String]:
 		for type: int in [B.HOUSE, B.FARM, B.RESOURCE_CAMP, B.TOWN_CENTER, B.BARRACKS, B.ARCHERY_RANGE, B.STABLE, B.SIEGE_WORKSHOP, B.BLACKSMITH, B.WATCH_TOWER]:
 			texts.append(_orders._refusal(type))
 			texts.append("Too close to your %s" % DeckWords.building(type))
-			texts.append("%s: now tap the map" % DeckWords.building(type))
+			texts.append("Tap where the %s should stand." % DeckWords.building(type))
 	return texts
-
-
-func _outline() -> void:
-	var bar: BuildBar = deck.panel(&"build")
-	bar.outline([B.BARRACKS, B.BLACKSMITH])
-	deck.highlight(&"build:house")
-	deck.open_bar(&"build")
-	expect(bar.cards[&"build:barracks"].pointed and bar.cards[&"build:smithy"].pointed and bar.cards[&"build:house"].pointed and not bar.cards[&"build:farm"].pointed, "the marks of the next age are wrong")
-	deck.highlight(&"")
-	bar.outline([])
-	expect(not bar.cards.values().any(func(one: DeckCard) -> bool: return one.pointed), "marks were left behind")
 
 
 ## A card of a later age is not there, and its place says when. No card moves.
 func _ages() -> void:
 	var bar: BuildBar = deck.panel(&"build")
-	expect(bar.rows[1] == [&"build:barracks", &"build:smithy", &"build:range", &"build:stable", &"build:watch_tower", &"build:workshop"], "the lower row is %s" % [bar.rows[1]])
 	for size: Vector2i in SIZES:
 		deck.apply_layout(Rect2(Vector2.ZERO, size))
 		deck.open_bar(&"build")
@@ -91,10 +76,10 @@ func _ages() -> void:
 				if age == 3:
 					places[id] = one.get_global_rect()
 				var needs: int = BuildOrders._ages()[id]
-				expect((one.look != DeckCard.Look.EMPTY) == (needs <= age), "%s: %s in age %d" % [size, id, age])
+				expect(one.visible == (needs <= age), "%s: %s in age %d" % [size, id, age])
 				expect(one.get_global_rect() == places[id], "%s: %s moved in age %d" % [size, id, age])
-				expect(deck.owns_point(places[id].get_center()), "%s: the place of %s in age %d is the map's" % [size, id, age])
-		expect(bar.cards.values().filter(func(one: DeckCard) -> bool: return one.look != DeckCard.Look.EMPTY).size() == 4, "four cards in the first age")
+				expect(bar.takes(places[id].get_center()) == (needs <= age), "%s: who owns the place of %s in age %d" % [size, id, age])
+		expect(bar.cards.values().filter(func(one: DeckCard) -> bool: return one.visible).size() == 4, "four cards in the first age")
 		var last: Rect2 = places[&"build:barracks"]
 		expect(deck.owns_point(Vector2(last.get_center().x, size.y - 1.0)), "%s: a thumb below the Barracks card orders on the map" % size)
 	deck.close_bar()

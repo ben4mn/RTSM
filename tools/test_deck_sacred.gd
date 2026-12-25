@@ -24,7 +24,9 @@ func run_cases() -> void:
 	_test_ring()
 	_test_clock()
 	await _test_news()
+	await _test_empty_ring()
 	_test_wake()
+	await _test_early_news()
 	_test_control()
 	_test_chip_size()
 
@@ -195,6 +197,33 @@ func _told(text: String, gone: String = "-") -> bool:
 	return false
 
 
+## It is yours, and the army walks one step out of the ring: the clock runs back, and the
+## row says so (veteran 5:01).
+func _test_empty_ring() -> void:
+	_site.owning_player = 0
+	_site.state = _site.SiteState.CAPTURED
+	_site.capture_progress = 1.0
+	_site.victory_timer = 30.0
+	_stand(true, false)
+	_pass(1.0)
+	expect(await _told("", "Nobody"), "with a man in the ring it says that nobody is there: %s" % [notices()])
+	_stand(false, false)
+	_pass(0.2)
+	expect(_site.get_status()["phase"] == "unguarded", "fixture: the ring is %s" % _site.get_status()["phase"])
+	main.deck_orders.handlers[&"field"].tick()
+	expect(not notices().any(func(one: String) -> bool: return "Nobody" in one), "it cries at the first step out of the ring")
+	_pass(1.5)
+	expect(await _told("Nobody is in the ring. Its clock runs back"), "nobody says that the clock runs back: %s" % [notices()])
+	# Back at the start nothing runs back.
+	_site.victory_timer = 0.0
+	var field: FieldOrders = main.deck_orders.handlers[&"field"]
+	field.notices = NoticeRules.new()
+	field._empty_told = -INF
+	for turn: int in 3:
+		_pass(21.0)
+		expect(await _told("", "Nobody") and field._empty_told == -INF, "with an empty clock it says that it runs back: %s" % [notices()])
+
+
 ## Before it wakes nobody wins by it, whoever stands there.
 func _test_wake() -> void:
 	_site.victory_wake_time = GameManager.game_time + 482.6
@@ -209,6 +238,24 @@ func _test_wake() -> void:
 		_site.owning_player = owner
 		_says("Opens", "0:43")
 	expect(SacredChip.sentence(_site.get_status(), 0).contains("0:43"), "a tap does not say when it opens")
+
+
+## Taken shortly before it opens: the news says so, and claims no clock.
+func _test_early_news() -> void:
+	var field: FieldOrders = main.deck_orders.handlers[&"field"]
+	for owner: int in [0, 1]:
+		_site.victory_wake_time = GameManager.game_time + 26.0
+		_site.owning_player = owner
+		_site.state = _site.SiteState.CAPTURED
+		_site.capture_progress = 1.0
+		field.notices = NoticeRules.new()
+		main._on_sacred_site_captured(owner)
+		expect(await _told("You took the Sacred Site" if owner == 0 else "They took the Sacred Site"), "nobody says who took it: %s" % [notices()])
+		expect(notices().any(func(one: String) -> bool: return one.ends_with(" / It is not open yet")), "it does not say that it is closed: %s" % [notices()])
+		expect(not notices().any(func(one: String) -> bool: return "win" in one or "hold" in one), "a clock runs before it opens: %s" % [notices()])
+		_site.victory_wake_time = GameManager.game_time
+		main._refresh_sacred_site_status()
+		expect(await _told("", "not open"), "it is open, and the news says no: %s" % [notices()])
 
 
 ## In a Control match the site scores without a guard.
@@ -234,7 +281,7 @@ func _test_chip_size() -> void:
 		expect(rect.size.x >= 47.9 and rect.size.y >= 47.9 and Rect2(Vector2.ZERO, size).encloses(rect), "%s: the chip is %s" % [size, rect])
 		for other: Dictionary in deck.describe():
 			expect(other["id"] == "field:sacred" or not card(other["id"]).get_global_rect().grow(-0.6).intersects(rect), "%s: %s lies on the chip" % [size, other["id"]])
-		for note: String in ["Empty", "Enemy", "Losing", "Wakes"]:
+		for note: String in ["Empty", "Enemy", "Wakes"]:
 			expect(DeckCard.FACE.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, DeckCard.TEXT_MIN).x * 0.8 <= rect.size.x - 37.0, "%s: '%s' is cut: %s in %s" % [size, note, DeckCard.FACE.get_string_size(note, HORIZONTAL_ALIGNMENT_LEFT, -1, DeckCard.TEXT_MIN).x, rect.size.x - 37.0])
 
 

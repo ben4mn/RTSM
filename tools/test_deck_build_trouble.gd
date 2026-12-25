@@ -72,7 +72,7 @@ func _undo_down_to_nothing() -> void:
 	_bank(1000)
 	var before: int = _count()
 	var work: Array = own_villagers().map(func(worker: Villager) -> Variant: return worker.gather_target)
-	for id: StringName in [&"build:house", &"build:barracks", &"build:farm", &"build:smithy"]:
+	for id: StringName in [&"build:house", &"build:barracks", &"build:farm", &"build:range"]:
 		tap(id)
 	expect(_count() == before + 4, "four taps made %d sites" % (_count() - before))
 	for turn: int in 4:
@@ -85,7 +85,6 @@ func _undo_down_to_nothing() -> void:
 func _money_gone_in_the_air() -> void:
 	_bank(1000)
 	var before: int = _count()
-	back_in(&"build")
 	await drag(center(&"build:barracks"), Vector2(330, 170))
 	_bank(10)
 	touch(0, Vector2(330, 170), false)
@@ -147,7 +146,7 @@ func _picked_builder_dies() -> void:
 
 
 func _fresh_words() -> void:
-	tap(&"build:watch_tower")
+	_orders._light(&"build:watch_tower")  # As when it knows no place itself.
 	tap_at(screen_of(_orders.sites.center_of(B.TOWN_CENTER, tc_tile())))
 	expect(deck.line_shown().begins_with("Too close"), "the Town Center is in the way: %s" % deck.line_shown())
 	var free: Vector2i = _orders.sites.near_home(B.HOUSE)
@@ -161,7 +160,6 @@ func _fresh_words() -> void:
 func _scroll_under_the_strip() -> void:
 	await look_at_place(tc.global_position)
 	var spot: Vector2 = (deck.geometry["wood"] as Rect2).get_center()
-	back_in(&"build")
 	await drag(center(&"build:house"), Vector2(330, 170))
 	await wait(0.2)
 	var camera: Vector2 = map.camera.position

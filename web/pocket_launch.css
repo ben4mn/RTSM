@@ -215,3 +215,49 @@ body.pocket-shell-modal #pocket-runtime-recovery { visibility: hidden; }
  .pk-art figcaption { font-size: 9px; gap: 4px; padding: 6px 0; } .pk-art figcaption span:last-child { display: none; }
  .pk-fine { font-size: 10px; margin-top: 8px; }
 }
+
+/* The opening over the whole window, under update and report surfaces only.
+   Safari colours its own bars after fixed surfaces and would keep the gold. */
+.pk-cinema { position: absolute; top: 0; left: 0; width: 100%; height: 100vh; height: 100dvh; z-index: 62; overflow: hidden; background: var(--pk-ink); color: var(--pk-ink); font-family: Barlow,sans-serif; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.pk-cinema[data-watch] { position: fixed; }
+body:has(> .pk-cinema) { overflow: hidden; }
+.pk-cinema video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; opacity: 0; }
+.pk-cinema[data-phase="clip"] video, .pk-cinema[data-phase="gold"] video { opacity: 1; }
+.pk-cinema-gold { position: absolute; inset: 0; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+ padding: max(16px,var(--pocket-safe-top)) max(24px,var(--pocket-safe-right)) max(24px,var(--pocket-safe-bottom)) max(24px,var(--pocket-safe-left)); background: #f8d385; opacity: 0; transition: opacity .3s; }
+.pk-cinema[data-phase="gold"] .pk-cinema-gold { opacity: 1; }
+.pk-cinema-logo { width: min(460px,62vw,130vh); margin: 0 0 clamp(16px,5vh,40px); font: 600 40px Barlow,sans-serif; }
+.pk-cinema-logo svg { display: block; width: 100%; height: auto; overflow: visible; }
+.pk-cinema-logo svg > g[fill] { fill: var(--pk-ink); }
+.pk-cinema-bar { width: min(420px,70vw); height: 6px; flex: none; border-radius: 3px; overflow: hidden; background: #1d302c30; }
+.pk-cinema-bar i, .pk-cinema-line i { display: block; height: 100%; background: var(--pk-ink); transform: scaleX(0); transform-origin: 0 50%; transition: transform .3s linear; }
+.pk-cinema p { margin: 0; line-height: 1.4; }
+.pk-cinema-status { padding-top: 14px; font-size: 16px; font-weight: 500; }
+.pk-cinema-amount { font-size: 14px; min-height: 20px; }
+.pk-cinema-tip { padding-top: clamp(14px,5vh,44px); font-size: 18px; min-height: 26px; }
+.pk-cinema-line { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: #1d302c80; transition: opacity .3s; }
+.pk-cinema-line i { background: var(--pk-gold); }
+.pk-cinema[data-phase="gold"] .pk-cinema-line, .pk-cinema[data-watch] .pk-cinema-line { opacity: 0; }
+.pk-cinema-skip, .pk-cinema-sound { position: absolute; bottom: calc(max(12px,var(--pocket-safe-bottom)) + 6px); }
+.pk-cinema-skip { right: max(18px,var(--pocket-safe-right)); padding: 6px 12px; border-radius: 999px; background: #1d302c80; color: #f4eddd; font-size: 13px; opacity: 0; transition: opacity .4s; pointer-events: none; }
+.pk-cinema.pk-hint[data-phase="clip"] .pk-cinema-skip { opacity: .9; }
+.pocket-button.pk-cinema-sound { left: max(18px,var(--pocket-safe-left)); bottom: calc(max(8px,var(--pocket-safe-bottom)) + 4px); padding: 8px 20px; background: #1d302cb0; }
+.pk-cinema:not([data-phase="clip"]) .pk-cinema-sound { display: none; }
+.pk-cinema-turn { display: none; position: absolute; left: 0; right: 0; top: max(8vh,var(--pocket-safe-top)); padding: 0 24px; text-align: center; color: #f4eddd; }
+.pk-cinema-turn strong { display: block; font-size: 26px; margin-bottom: 6px; } .pk-cinema-turn span { font-size: 16px; }
+.pk-cinema[data-phase="gold"] .pk-cinema-turn { color: var(--pk-ink); }
+@media (orientation: portrait) and (max-width: 700px) {
+ .pk-cinema-turn { display: block; }
+ .pk-cinema video { object-fit: contain; }
+ .pk-cinema[data-watch] .pk-cinema-turn { display: none; }
+ .pk-cinema-logo { width: 84vw; } .pk-cinema-bar { width: 84vw; }
+}
+/* Out of the gold and into the menu. A clip that is still running goes first. */
+.pk-cinema.pk-leave { opacity: 0; transition: opacity .4s; }
+.pk-cinema.pk-leave[data-phase="clip"]:not([data-watch]) { background: #f8d385; }
+.pk-cinema.pk-leave[data-phase="clip"]:not([data-watch]) video { opacity: 0; transition: opacity .15s; }
+@media (prefers-reduced-motion: reduce) { .pk-cinema-gold { transition: none; } }
+/* After a match: over the field, under every button of the page. */
+.pk-match-cinema { position: absolute; inset: 0; z-index: 5; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .25s; }
+.pk-match-cinema.pk-on { opacity: 1; }
+.pk-match-cinema video { display: block; width: 100%; height: 100%; object-fit: cover; }

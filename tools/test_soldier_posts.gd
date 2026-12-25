@@ -179,8 +179,8 @@ func _test_one_place() -> void:
 	man.hp = 5000.0
 	man._process(STEP)
 	var line: Array = []
-	for index: int in 8:
-		line.append(_unit(W, 1, Vector2(40.0 + 32.0 * index, 0)))
+	for index: int in 16:
+		line.append(_unit(W, 1, Vector2(40.0 + 16.0 * index, 0)))
 		line[index].hp = 1.0
 		line[index].damage = 0.0
 	var farthest: float = 0.0
@@ -189,7 +189,7 @@ func _test_one_place() -> void:
 		farthest = maxf(farthest, _place(man).x)
 	_expect(line[0].hp <= 0.0 and line[1].hp <= 0.0, "fixture: he fights those near his place")
 	_expect(farthest <= man._get_auto_chase_leash() + 4.0, "he goes %.0f from his place, the leash is %.0f" % [farthest, man._get_auto_chase_leash()])
-	_expect(line[7].hp > 0.0, "the row leads him away")
+	_expect(line[15].hp > 0.0, "the row leads him away")
 	_expect(man.current_state == UnitBase.State.IDLE and _place(man).length() < 30.0, "with nobody left he does not go back: %s, state %d" % [_place(man), man.current_state])
 	# On the way back his eyes are open.
 	man.global_position = _center + Vector2(120, 0)
@@ -387,9 +387,15 @@ func _test_saved() -> void:
 	_live([ran], 1.0)
 	UnitBattleSense.send_at([sent], house)
 	var place: Vector2 = sent._ordered_place
+	# Sent at a man since: the building he was at is not forgotten.
+	var prey: UnitBase = _unit(W, 1, Vector2(120, 0))
+	UnitBattleSense.send_at([sent], prey)
+	sent._may_enter_arrows = true
+	sent._ordered_place = place
+	sent._ordered_id = house.get_instance_id()
 	main._player_units[0].assign([ran, sent])
 	var codec: RefCounted = SOLO_STATE.new()
-	for node: Node in [ran, sent, house]:
+	for node: Node in [ran, sent, house, prey]:
 		codec.track(node)
 	var saved: Dictionary = bytes_to_var(var_to_bytes(UnitBattleSense._capture(codec, main)))
 	var post: Vector2 = ran._post
@@ -398,7 +404,11 @@ func _test_saved() -> void:
 		unit._ran_here = false
 		unit._ordered_place = Vector2.INF
 		unit._ordered_id = 0
+		unit._before_chase = null
+		unit._may_enter_arrows = false
 	UnitBattleSense._restore(saved, codec)
+	_expect(sent._may_enter_arrows and not ran._may_enter_arrows, "a save forgets who may go under the arrows")
+	_expect(sent._before_chase != null and sent._before_chase.get_ref() == house and ran._before_chase == null, "a save forgets the building he was at before the chase")
 	_expect(post.is_finite() and ran._post == post and ran._ran_here and not sent._ran_here, "his place comes back with the match")
 	_expect(place.is_finite() and sent._ordered_place == place and sent._ordered_id == house.get_instance_id(), "so does the town they were sent to: %s and %s, %d and %d" % [place, sent._ordered_place, sent._ordered_id, house.get_instance_id()])
 	UnitBattleSense._restore({"units": []}, codec)

@@ -12,13 +12,25 @@ const TOWN_TILES := FieldOrders.TOWN_TILES
 const GROUP_CELL := 240.0
 ## Soldiers this near to where the view goes are the ones it goes along with.
 const SAME_GROUP_TILES := 10.0
+## Of the height of the screen: men this near to the middle stand in it. The
+## view stays, and a finger on its way to the map meets what it saw.
+const MIDDLE_SHARE := 0.2
 ## A place this close to the edge of the free part is not yet seen well.
 const EDGE := 16.0
+## The view leaves up to this share of the free part more room on one side of them: where
+## enemies this near stand, in tiles, else where they go. From there comes what one has
+## to see, and it is mostly the side of the small map.
+const AHEAD_SHARE := 0.15
+const AHEAD_TILES := 16.0
 
 var main: Node2D
 var deck: ControlDeck
 ## Town Center instance id -> when something near it was last hit.
 var _hit_at: Dictionary[int, float] = {}
+## What moved the view last: a button, or the player himself, and when.
+var _led: int = 0
+var _moves: int = 0
+var _by_hand_at: int = -100000
 
 
 func setup(for_main: Node2D, for_deck: ControlDeck) -> void:
@@ -50,23 +62,69 @@ func _from_focus(town: BuildingBase) -> float:
 func show_soldiers(units: Array[UnitBase]) -> void:
 	if units.is_empty():
 		return
-	var place: Vector2 = _thickest(units)
-	show(place)
+	var place: Vector2 = thickest(units)
+	var spot: Vector2 = main.get_viewport().get_canvas_transform() * place
+	var free: Rect2 = free_part()
+	if not free.has_point(spot) or spot.distance_to(free.get_center()) > main.get_viewport().get_visible_rect().size.y * MIDDLE_SHARE:
+		show(place + ahead_of(units, place))
 	go_along(units.filter(func(unit: UnitBase) -> bool: return FieldOrders.tiles_between(unit.global_position, place) <= SAME_GROUP_TILES))
 
 
 func go_along(units: Array[UnitBase]) -> void:
-	main.game_map.follow(units, _aside())
+	main.game_map.follow(units, _aside() if units.is_empty() else _aside() - ahead_of(units, thickest(units)))
+
+
+## How far the middle of the view lies ahead of soldiers who stand at `place`.
+func ahead_of(units: Array[UnitBase], place: Vector2) -> Vector2:
+	var goals := PackedVector2Array()
+	for enemy: UnitBase in main.game_map.get_visible_enemy_units_for_player(0):
+		if is_instance_valid(enemy) and enemy.current_state != UnitBase.State.DEAD and enemy.damage > 0.0 and not enemy is Villager \
+				and FieldOrders.tiles_between(enemy.global_position, place) <= AHEAD_TILES:
+			goals.append(enemy.global_position)
+	if goals.is_empty():
+		for unit: UnitBase in units:
+			if unit.current_state == UnitBase.State.MOVING:
+				goals.append(unit.move_target)
+	if goals.is_empty():
+		return Vector2.ZERO
+	var middle := Vector2.ZERO
+	for goal: Vector2 in goals:
+		middle += goal / goals.size()
+	var most: Vector2 = free_part().size * AHEAD_SHARE / main.game_map.camera.zoom.x
+	return ((middle - place) * 0.5).clamp(-most, most)
 
 
 ## Every jump of the view goes through here: `place` comes to stand in the
-## middle of what the buttons leave free.
-func show(place: Vector2) -> void:
+## middle of what the buttons leave free. `by_hand`: the player chose the place.
+func show(place: Vector2, by_hand: bool = false) -> void:
 	var map: Node2D = main.game_map
+	note_moves()
 	map.note_camera_interaction()
+	if not by_hand:
+		_led = map.get_camera_interaction_revision()
+	note_moves()
 	map.camera.position = place - _aside()
 	map._clamp_camera()
 	map.camera.reset_smoothing()
+	map.camera.force_update_scroll()
+
+
+## Called often: whether a finger has moved the view since the last time.
+func note_moves() -> void:
+	var moves: int = main.game_map.get_camera_interaction_revision()
+	if moves != _moves and moves != _led:
+		_by_hand_at = Time.get_ticks_msec()
+	_moves = moves
+
+
+## The player has moved the view here himself, this short a time ago.
+func came_by_hand(msec: int) -> bool:
+	note_moves()
+	return _moves != _led and Time.get_ticks_msec() - _by_hand_at < msec
+
+
+func is_at_home(place: Vector2) -> bool:
+	return towns().any(func(town: BuildingBase) -> bool: return FieldOrders.tiles_between(town.global_position, place) <= FieldOrders.TOWN_FIGHT_TILES)
 
 
 ## The place in the middle of the free part now.
@@ -79,9 +137,25 @@ func _aside() -> Vector2:
 	return (free_part().get_center() - main.get_viewport().get_visible_rect().get_center()) / main.game_map.camera.zoom.x
 
 
-## What lies between the pads, below the notices and above the line, on the
-## screen. The left pad counts while it is empty too.
+## The largest part of the screen between the pads, below the notices and above
+## the line, on which nothing of an open bar stands.
 func free_part() -> Rect2:
+	var free: Rect2 = _between_pads()
+	var plans: Rect2 = _above_bar()
+	if not plans.has_area() or not plans.intersects(free):
+		return free
+	var beside := Rect2(free.position, Vector2(maxf(1.0, plans.position.x - free.position.x), free.size.y))
+	var over := Rect2(free.position, Vector2(free.size.x, maxf(1.0, plans.position.y - free.position.y)))
+	return beside if beside.get_area() >= over.get_area() else over
+
+
+## The plans of the next age stand above the upgrades, beside the line.
+func _above_bar() -> Rect2:
+	return Rect2() if deck.bar_name == &"" else (deck.panel(deck.bar_name) as DeckBar).above
+
+
+## The left pad counts while it is empty too.
+func _between_pads() -> Rect2:
 	var geo: Dictionary = deck.geometry
 	if geo.is_empty():
 		return main.get_viewport().get_visible_rect()
@@ -90,6 +164,54 @@ func free_part() -> Rect2:
 	var top: float = (geo["notices"] as Rect2).end.y
 	var line: Rect2 = geo["line"] if deck.bar_name == &"" else (deck.panel(deck.bar_name) as DeckBar).line_rect
 	return Rect2(left, top, right - left, maxf(1.0, line.position.y - top))
+
+
+## What the buttons leave of the screen: this without `covers()`. More than the
+## free part, which lies between the pads from top to bottom.
+func field() -> Rect2:
+	var geo: Dictionary = deck.geometry
+	var free: Rect2 = _between_pads()
+	if geo.is_empty():
+		return free
+	var safe: Rect2 = geo["safe"]
+	return Rect2(safe.position.x, free.position.y, safe.size.x, free.size.y)
+
+
+## The pads, the small map and what stands above an open bar.
+func covers() -> Array[Rect2]:
+	var rects: Array[Rect2] = []
+	for name: String in ["squad", "pad", "minimap"]:
+		if deck.geometry.has(name):
+			rects.append(deck.geometry[name])
+	if _above_bar().has_area():
+		rects.append(_above_bar())
+	return rects
+
+
+static func is_clear(point: Vector2, inside: Rect2, covered: Array[Rect2]) -> bool:
+	return inside.has_point(point) and not covered.any(func(rect: Rect2) -> bool: return rect.has_point(point))
+
+
+## The shortest way for `rect` to a place inside `inside` that is not `covered`,
+## or nothing when there is none.
+static func shortest_way_out(rect: Rect2, inside: Rect2, covered: Array[Rect2]) -> Vector2:
+	var least: Vector2 = inside.position - rect.position
+	var most: Vector2 = inside.end - rect.end
+	if least.x > most.x or least.y > most.y:
+		return Vector2.ZERO
+	var across: Array[float] = [clampf(0.0, least.x, most.x)]
+	var along: Array[float] = [clampf(0.0, least.y, most.y)]
+	for cover: Rect2 in covered:
+		across.append_array([cover.position.x - rect.end.x, cover.end.x - rect.position.x])
+		along.append_array([cover.position.y - rect.end.y, cover.end.y - rect.position.y])
+	var best := Vector2.INF
+	for x: float in across:
+		for y: float in along:
+			var way := Vector2(x, y)
+			if x >= least.x and x <= most.x and y >= least.y and y <= most.y and way.length_squared() < best.length_squared() \
+					and not covered.any(func(cover: Rect2) -> bool: return Rect2(rect.position + way, rect.size).grow(-0.01).intersects(cover)):
+				best = way
+	return best if best.is_finite() else Vector2.ZERO
 
 
 func is_seen(place: Vector2) -> bool:
@@ -108,7 +230,7 @@ func note_attack(place: Vector2) -> void:
 ## The middle of the fullest part of the field, so that two armies far apart
 ## never lead to the empty ground between them. Every two by two squares are
 ## tried, so a group is never cut at the edge of one.
-func _thickest(units: Array[UnitBase]) -> Vector2:
+static func thickest(units: Array[UnitBase]) -> Vector2:
 	var blocks: Dictionary[Vector2i, Array] = {}
 	var best: Array = [0, Vector2.ZERO]
 	for unit: UnitBase in units:

@@ -64,7 +64,7 @@ const BUILDINGS: Dictionary = {
 	},
 	BuildingType.BARRACKS: {
 		"name": "Barracks",
-		"hp": 1500,
+		"hp": 700,
 		"cost": { "food": 0, "wood": 100, "gold": 0 },
 		"build_time": 15.0,
 		"pop_provided": 0,
@@ -76,7 +76,7 @@ const BUILDINGS: Dictionary = {
 	},
 	BuildingType.ARCHERY_RANGE: {
 		"name": "Archery Range",
-		"hp": 1200,
+		"hp": 600,
 		"cost": { "food": 0, "wood": 100, "gold": 0 },
 		"build_time": 15.0,
 		"pop_provided": 0,
@@ -88,7 +88,7 @@ const BUILDINGS: Dictionary = {
 	},
 	BuildingType.STABLE: {
 		"name": "Stable",
-		"hp": 1200,
+		"hp": 600,
 		"cost": { "food": 0, "wood": 100, "gold": 0 },
 		"build_time": 15.0,
 		"pop_provided": 0,
@@ -126,7 +126,7 @@ const BUILDINGS: Dictionary = {
 	},
 	BuildingType.SIEGE_WORKSHOP: {
 		"name": "Siege Workshop",
-		"hp": 1500,
+		"hp": 700,
 		"cost": { "food": 0, "wood": 150, "gold": 100 },
 		"build_time": 28.0,
 		"pop_provided": 0,
@@ -138,7 +138,7 @@ const BUILDINGS: Dictionary = {
 	},
 	BuildingType.BLACKSMITH: {
 		"name": "Blacksmith",
-		"hp": 1200,
+		"hp": 600,
 		"cost": { "food": 0, "wood": 100, "gold": 0 },
 		"build_time": 14.0,
 		"pop_provided": 0,
@@ -195,11 +195,11 @@ static func get_building_cost(building_type: int, player_id: int = -1) -> Dictio
 	if BUILDINGS.has(building_type):
 		var cost: Dictionary = BUILDINGS[building_type]["cost"].duplicate()
 		var half: bool = false
-		if building_type == BuildingType.TOWN_CENTER and player_id >= 0:
+		if building_type in [BuildingType.TOWN_CENTER, BuildingType.SIEGE_WORKSHOP] and player_id >= 0:
 			# SceneTree --script fixtures can compile data before autoload symbols exist.
 			var scene_tree := Engine.get_main_loop() as SceneTree
 			var game_manager: Node = scene_tree.root.get_node_or_null("GameManager") if scene_tree != null and scene_tree.root != null else null
-			half = game_manager != null and game_manager.call("pays_half_for_town", player_id)
+			half = game_manager != null and game_manager.call("pays_half", player_id, building_type)
 		if player_id >= 0:
 			CivilizationData.scale_cost(cost, CivilizationData.get_building_cost_multiplier(CivilizationData.for_player(player_id), building_type))
 			if half:

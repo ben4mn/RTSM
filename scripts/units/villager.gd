@@ -233,12 +233,6 @@ func take_damage(amount: float) -> void:
 
 # --- Wildlife (workstream A) ---------------------------------------------------
 
-## True only while a boar bite is being applied, so listeners of the ordinary
-## damage and death signals can tell an animal from a raid (no RAID card, no
-## under-attack sting, no battle music).
-var wildlife_hit: bool = false
-
-
 ## A boar's bite. It takes the ordinary damage path (flash, death) but never
 ## starts the economic auto-flee: the player is luring the boar on purpose and
 ## must stay in control of where this villager runs.
@@ -340,7 +334,7 @@ func _check_visible_economic_threats() -> void:
 			_observed_worker_threat_distances.has(instance_id)
 			and float(_observed_worker_threat_distances[instance_id]) - distance >= ECONOMIC_THREAT_CLOSING_STEP
 		)
-		if distance <= enemy.attack_range + 8.0 or enemy.current_state == State.ATTACKING or closing:
+		if distance <= enemy.strike_reach(self) or enemy.current_state == State.ATTACKING or closing:
 			threatened = true
 	_observed_worker_threat_distances = observed
 	if threatened:

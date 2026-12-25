@@ -16,11 +16,10 @@ var _payable: int = 0
 
 
 func build() -> void:
-	margin_below = MARGIN_BELOW_TOP
 	for kind: String in STOCKS:
 		add_card(StringName("town:" + kind), {"layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon(kind),
 			"note": kind.capitalize(), "crew": 0, "hold": DeckCard.Hold.REPEAT,
-			"tooltip_text": "Tap sends one more villager to %s" % kind})
+			"tooltip_text": "Tap: everybody idle goes to %s. With nobody idle, one more villager" % kind})
 	add_card(&"town:homes", {"layout": DeckCard.Layout.WIDE, "note": "Homes", "tooltip_text": "Build a House near home",
 		"icon": load(BuildingBase.get_sprite_texture_path(BuildingData.BuildingType.HOUSE, 0))})
 	add_card(&"town:age", {"layout": DeckCard.Layout.PAD, "icon": UP, "caption": "Age up", "tooltip_text": "The next age and upgrades", "draw_extra": _draw_payable})
@@ -41,9 +40,8 @@ func refresh(snapshot: Dictionary) -> void:
 		card.caption = str(int(stocks.get(kind, 0)))
 		card.crew = int(workers.get(kind, 0))
 		var idle: int = workers.get("idle", 0)
-		card.badge = "!" if (town.get("dry", {}) as Dictionary).has(kind) else ("+%d" % idle if idle > 0 else "")
+		card.badge = "!" if (town.get("dry", {}) as Dictionary).has(kind) else ("+%d" % idle if idle > 0 and town.get("needed", "") == kind else "")
 		card.short = (town.get("short", {}) as Dictionary).has(kind)
-		card.falling = (town.get("falling", {}) as Dictionary).has(kind)
 		card.accessibility_name = "%s %s, villagers %d%s" % [kind.capitalize(), card.caption, card.crew, ", idle %d" % idle if idle > 0 else ""]
 	_refresh_homes(snapshot, town.get("homes", {}))
 	_refresh_age(snapshot.get("upgrades", {}), int(snapshot.get("age", 1)))
@@ -74,7 +72,7 @@ func _refresh_homes(snapshot: Dictionary, homes: Dictionary) -> void:
 	var card: DeckCard = cards[&"town:homes"]
 	card.caption = "%d/%d" % [snapshot.get("population", 0), snapshot.get("population_cap", 0)]
 	var coming: int = homes.get("coming", 0)
-	card.note = "+%d" % coming if coming > 0 else ("The most" if homes.get("full", false) else "Homes")
+	card.note = "+%d" % coming if coming > 0 else "Homes"
 	card.progress = homes.get("progress", -1.0) if coming > 0 else -1.0
 	card.plus = not homes.get("full", false)
 	card.look = DeckCard.Look.GOLD if homes.get("urgent", false) else DeckCard.Look.NORMAL
@@ -103,7 +101,7 @@ func _refresh_age(upgrades: Dictionary, reached: int) -> void:
 func _draw_payable(card: DeckCard) -> void:
 	if _payable <= 0:
 		return
-	var light: bool = card.look in [DeckCard.Look.LIT, DeckCard.Look.GOLD]
+	var light: bool = card.look == DeckCard.Look.GOLD and not card.hushed
 	card._draw_text(str(_payable), Rect2(card.size.x - 19, 2, 16, 16), KingdomTheme.INK if light else DeckCard.MINT, DeckCard.TEXT_SIZE)
 
 

@@ -15,7 +15,7 @@ import zipfile
 from html.parser import HTMLParser
 from pathlib import Path
 
-from package_mobile_web_pwa import png_dimensions
+from package_mobile_web_pwa import MEDIA, png_dimensions
 
 
 # Reviewed CC0 provenance. A change to the credits requires a new review.
@@ -265,7 +265,7 @@ def verify_service_worker(root: Path) -> None:
     cache_manifest = json.loads(cache_manifest_path.read_text(encoding="utf-8"))
     files = cache_manifest.get("files", {})
     required_payload = {"index.html", "index.js", "index.pck", "index.wasm", "index.audio.worklet.js", "index.audio.position.worklet.js", "pocket_launch.js", "pocket_launch.css",
-                        "pocket_updates.js", "field_atlas.svg", "kingdom_company_v2.png", "play_dark.svg",
+                        "pocket_updates.js", "pocket_cinema.js", "field_atlas.svg", "kingdom_company_v2.png", "play_dark.svg",
                         "primary_normal.svg", "primary_hover.svg", "primary_pressed.svg",
                         "secondary_normal.svg", "secondary_hover.svg", "secondary_pressed.svg", "release_notes.json", "playtest_diagnostics.js",
                         "Barlow-Regular.ttf", "Barlow-Medium.ttf", "BarlowCondensed-SemiBold.ttf",
@@ -277,6 +277,11 @@ def verify_service_worker(root: Path) -> None:
         name: sha256(root / name) for name in ("index.audio.worklet.js", "index.audio.position.worklet.js")
     }:
         raise VerificationError("page audio modules do not match this release")
+    media = cache_manifest.get("media")
+    if not isinstance(media, dict) or set(media) != set(MEDIA) or set(media) & set(files):
+        raise VerificationError("release does not list its clips apart from the game")
+    if cache_manifest.get("sizes") != {name: (root / name).stat().st_size for name in files.keys() | media.keys() if (root / name).is_file()}:
+        raise VerificationError("release sizes disagree with its files")
     if "version.json" in files:
         raise VerificationError("served version metadata must remain network-only")
     embedded = re.search(r"const POCKET_SW_RELEASE = /\*POCKET_SW_RELEASE\*/(\{[^\n]+\});", worker)
@@ -291,7 +296,7 @@ def verify_service_worker(root: Path) -> None:
     shell = cache_manifest.get("shell")
     if not isinstance(shell, list) or len(shell) != len(set(shell)) or set(shell) != set(files) - {"index.js", "index.wasm", "index.pck"}:
         raise VerificationError("update cache welcome shell is incomplete")
-    for name, digest in files.items():
+    for name, digest in (files | media).items():
         if not isinstance(name, str) or Path(name).name != name or not re.fullmatch(r"[0-9a-f]{64}", str(digest)):
             raise VerificationError("invalid update cache manifest entry")
         path = root / name

@@ -11,6 +11,9 @@ extends RefCounted
 ##   do not inherit unit weapon upgrades, and subtract a unit's effective armor.
 
 const COUNTER_BONUSES: Dictionary = UnitData.COUNTER_BONUSES
+## So many people inside still defend a Town Center, and so do soldiers this near.
+const FEW_INSIDE: int = 5
+const DEFENDER_RADIUS: float = 12.0 * MapData.WORLD_UNITS_PER_RANGE_TILE
 
 
 class CommittedMeleeHit extends Node:
@@ -238,11 +241,27 @@ static func resolve_unit_hit(attacker: UnitBase, defender: UnitBase, final_damag
 
 static func deal_damage_to_building(attacker: UnitBase, defender: BuildingBase) -> void:
 	var stood: bool = defender.state == BuildingBase.State.ACTIVE
-	# A falling town gives way faster than a raid does: one of the two counts.
-	defender.take_damage(roundi(calculate_building_damage(attacker) * maxf(RaidLoot.blow(attacker, defender), FallingTown.blow(defender))))
+	# One of the reasons to give way faster counts, never two.
+	var blow: float = maxf(RaidLoot.blow(attacker, defender), FallingTown.blow(defender))
+	if blow < FallingTown.BLOW and _is_left_alone(attacker, defender):
+		blow = FallingTown.BLOW
+	defender.take_damage(roundi(calculate_building_damage(attacker) * blow))
 	if stood:
 		RaidLoot.building_struck(attacker, defender)
 	UnitAbilities.on_building_hit(attacker, defender)  # An Outrider's hit pillages gold.
+
+
+## A Town Center of the computer with none of its soldiers near and hardly
+## anybody inside: nothing is left to decide there. Siege is fast enough. Solo
+## only, like the falling town.
+static func _is_left_alone(attacker: UnitBase, town: BuildingBase) -> bool:
+	if NetworkSession.is_network_match() or town.building_type != BuildingData.BuildingType.TOWN_CENTER or attacker.unit_type == UnitData.UnitType.SIEGE \
+			or not (town.player_owner == 1 or town.player_owner in UnitBattleSense.computer_seats) or Garrison.garrisoned_units(town).size() >= FEW_INSIDE:
+		return false
+	return not town.get_tree().get_nodes_in_group("units").any(func(node: Node) -> bool:
+		var man := node as UnitBase
+		return man != null and man.player_owner == town.player_owner and man.damage > 0.0 and man.unit_type != UnitData.UnitType.VILLAGER and man.current_state != UnitBase.State.DEAD \
+			and man.global_position.distance_to(town.global_position) <= DEFENDER_RADIUS)
 
 
 static func deal_tower_damage(attacker: BuildingBase, defender: UnitBase) -> void:

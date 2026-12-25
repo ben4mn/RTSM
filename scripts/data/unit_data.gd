@@ -164,7 +164,7 @@ const UNITS: Dictionary = {
 # measure again after any change (tools/test_equal_cost_fights has the limits).
 # Horsemen need little bonus on Archers: they beat them by reaching them.
 const COUNTER_BONUSES: Dictionary = {
-	UnitType.INFANTRY: { UnitType.CAVALRY: 1.1 },
+	UnitType.INFANTRY: { UnitType.CAVALRY: 1.2 },
 	UnitType.ARCHER: { UnitType.INFANTRY: 1.25 },
 	UnitType.CAVALRY: { UnitType.ARCHER: 1.04, UnitType.SIEGE: 1.5 },
 	UnitType.SIEGE: { UnitType.INFANTRY: 0.6, UnitType.ARCHER: 0.6 },
@@ -279,13 +279,23 @@ static func _apply_line_modifiers(stats: Dictionary, unit_type: int, player_id: 
 
 
 static func get_unit_cost(unit_type: int, player_id: int = -1) -> Dictionary:
-	## `player_id` applies that player's kingdom price (none today; data-driven).
+	## `player_id` applies that player's kingdom price (none today; data-driven)
+	## and what Besiegers save.
 	if UNITS.has(unit_type):
 		var cost: Dictionary = UNITS[unit_type]["cost"].duplicate()
 		if player_id >= 0:
 			CivilizationData.scale_cost(cost, CivilizationData.get_unit_cost_multiplier(CivilizationData.for_player(player_id), unit_type))
+			if unit_type == UnitType.SIEGE and _is_besieger(player_id):
+				CivilizationData.scale_cost(cost, 0.5)
 		return cost
 	return { "food": 0, "wood": 0, "gold": 0 }
+
+
+static func _is_besieger(player_id: int) -> bool:
+	# SceneTree --script fixtures can compile data before autoload symbols exist.
+	var tree := Engine.get_main_loop() as SceneTree
+	var manager: Node = tree.root.get_node_or_null("GameManager") if tree != null and tree.root != null else null
+	return manager != null and bool(manager.call("has_research", player_id, "plan_besiegers"))
 
 
 ## The one word a player reads for this unit, whoever owns it.
@@ -293,10 +303,10 @@ static func get_unit_name(unit_type: int, _player_id: int = -1) -> String:
 	return str(UNITS[unit_type]["name"]) if UNITS.has(unit_type) else "Unknown"
 
 
-## What the kingdom itself calls it, by the rank it has reached: Chevalier,
-## Longbow, Knight. For its held card and its building's bar.
+## The same word, or the rank it has reached (Knight, Champion) in every
+## kingdom. For its held card and its building's bar.
 static func get_kingdom_name(unit_type: int, player_id: int) -> String:
-	return str(get_unit_stats(unit_type, player_id)["name"])
+	return str(UNIT_TIERS.get(unit_type, {}).get(get_unit_tier(unit_type, player_id), {}).get("name", get_unit_name(unit_type)))
 
 
 static func get_unit_icon_path(unit_type: int, player_id: int = -1) -> String:
@@ -326,7 +336,7 @@ static func get_matchup_line(unit_type: int, _player_id: int = -1) -> String:
 			loses_to.append(plural_name(get_unit_name(other)))
 	var parts: PackedStringArray = []
 	if unit_type == UnitType.SIEGE:
-		parts.append("Breaks buildings.")
+		parts.append("Breaks buildings. Weak against soldiers.")
 	if not beats.is_empty():
 		parts.append("Beats %s." % " and ".join(beats))
 	if not loses_to.is_empty():

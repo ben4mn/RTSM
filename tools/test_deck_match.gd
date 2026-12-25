@@ -147,50 +147,34 @@ func _test_bars_and_back() -> void:
 	expect(deck.bar_name == &"", "the Build key must close the bar it opened")
 	tap(&"town:age")
 	expect(deck.bar_name == &"upgrades", "Age did not open Upgrades")
+	await wait(0.4)
 	field_spot = open_ground()
 	touch(0, field_spot, true)
 	touch(0, field_spot, false)
 	await frames(2)
-	expect(deck.bar_name == &"upgrades" and map.selection_mgr.selected.size() == 3, "a tap on the map closes and drops nothing")
-	expect(card(&"pad:back").caption == "Close", "X must say Close over an open bar, says %s" % card(&"pad:back").caption)
+	expect(deck.bar_name == &"upgrades" and map.selection_mgr.selected.is_empty(), "an order on the map closes Upgrades or leaves them in the hand")
+	tap(&"army:all")
+	expect(card(&"pad:back").caption == "3 picked", "X over a row says %s" % card(&"pad:back").caption)
 	tap(&"pad:back")
-	tap(&"pad:back")
-	expect(deck.bar_name == &"" and map.selection_mgr.selected.size() == 3, "X closes the bar first, and its double tap drops nobody")
-	expect(card(&"pad:back").caption == "Unpick", "and then says Unpick")
+	expect(deck.bar_name == &"upgrades" and map.selection_mgr.selected.is_empty(), "X does not let go, or closes the row")
+	expect(not card(&"pad:back").visible, "X has nothing left to do")
+	await wait(0.8)
+	tap(&"army:all")
+	main.call("_handle_escape")
+	expect(deck.bar_name == &"" and map.selection_mgr.selected.size() == 3, "Back takes the row first")
 	main.call("_handle_escape")
 	expect(map.selection_mgr.selected.is_empty() and GameManager.current_state == GameManager.GameState.PLAYING, "Back then lets go of the soldiers")
-	expect(not card(&"pad:back").visible, "X has nothing left to do")
-	await _test_back_guard()
+	map.selection_mgr.select_single(main.get("_player_town_center"))
+	await frames(2)
+	expect(card(&"pad:back").caption == "Close" and deck.bar_name == &"building", "X with a building picked says %s" % card(&"pad:back").caption)
+	tap(&"pad:back")
+	expect(map.selection_mgr.selected.is_empty() and deck.bar_name == &"", "X leaves the building picked")
 	deck.highlight(&"train:archer")
 	expect(card(&"pad:train").pointed, "a card in a closed bar is pointed at through its opener")
 	tap(&"pad:train")
 	expect(card(&"train:archer").pointed and not card(&"pad:train").pointed, "and by itself once the bar is open")
 	deck.highlight(&"")
 	deck.close_bar()
-
-
-## X says Close or Unpick; a tap meant for the one never does the other.
-func _test_back_guard() -> void:
-	var picked: Callable = func() -> int: return map.selection_mgr.selected.size()
-	tap(&"army:all")
-	tap(&"pad:train")
-	tap(&"pad:train")
-	tap(&"pad:back")
-	expect(deck.bar_name == &"" and picked.call() == 3, "X just after Train closed its own bar dropped the army")
-	await wait(0.45)
-	tap(&"pad:train")
-	touch(0, center(&"pad:back"), true)
-	tap(&"pad:train", 1)
-	touch(0, center(&"pad:back"), false)
-	expect(deck.bar_name == &"" and picked.call() == 3, "a finger that landed on Close dropped the army")
-	tap(&"pad:train")
-	tap(&"pad:back")
-	tap(&"pad:build")
-	tap(&"pad:back")
-	expect(deck.bar_name == &"" and picked.call() == 3, "X must close the next bar at once")
-	await wait(0.45)
-	tap(&"pad:back")
-	expect(picked.call() == 0, "X must unpick once it has said so for a while")
 
 
 func _test_two_fingers() -> void:
@@ -211,6 +195,7 @@ func _test_two_fingers() -> void:
 	deck.close_bar()
 	# The map finger is first, and a card is tapped before it lifts.
 	_reset(fighters)
+	map.selection_mgr.select_many(Array(fighters, TYPE_OBJECT, &"Node2D", null))
 	await frames(20)
 	touch(0, field_spot + Vector2(20, 20), true)
 	tap(&"pad:build", 1)
@@ -227,7 +212,7 @@ func _test_two_fingers() -> void:
 	tap(&"army:all", 1)
 	touch(0, field_spot, false)
 	await frames(2)
-	expect(map.selection_mgr.selected.size() == 3 and _moving(fighters), "Army and a map tap together must send the army")
+	expect(map.selection_mgr.selected.is_empty() and _moving(fighters), "Army and a map tap together must send the army")
 	# One finger pans the map while another holds a card.
 	var from: Vector2 = map.camera.position
 	touch(0, field_spot, true)
@@ -282,7 +267,7 @@ func _test_field_panels() -> void:
 		# News is only read: it takes no touch, so its place is the map's.
 		for each: DeckCard in deck.panel(area).cards.values():
 			if each.is_visible_in_tree() and each.mouse_filter != Control.MOUSE_FILTER_IGNORE:
-				var middle: Vector2 = each.get_global_rect().get_center()
+				var middle: Vector2 = center(each.id)
 				expect(deck.owns_point(middle) and deck.call("_off_the_map", middle), "%s is not the deck's" % each.id)
 	touch(0, center(&"army:all"), true)
 	tap(&"field:pause", 1)
@@ -297,8 +282,9 @@ func _test_undo() -> void:
 	expect(card(&"undo:last") != null and not card(&"undo:last").is_visible_in_tree(), "Undo shows with nothing to undo")
 	deck.undo.push("House", 8.0, func() -> void: undone.append("house"))
 	expect(card(&"undo:last").is_visible_in_tree(), "Undo does not show")
-	tap(&"undo:last")
-	expect(undone.is_empty(), "Undo must be deaf while it appears")
+	var spot: Vector2 = card(&"undo:last").get_global_rect().get_center()
+	tap_at(spot)
+	expect(undone.is_empty() and not deck.covers(spot), "Undo is there for the finger at once")
 	await wait(0.45)
 	tap(&"undo:last")
 	expect(undone == ["house"] and not card(&"undo:last").is_visible_in_tree(), "Undo did not undo")
@@ -346,6 +332,16 @@ class Spy extends DeckHandler:
 
 	func handle(_id: StringName, args: Dictionary) -> void:
 		heard.append(String(args["kind"]))
+
+	# What the small map asks the army.
+	func _their_towns(_type: int = 0) -> Array[Vector2]:
+		return []
+
+	func can_send(_goal: Vector2 = Vector2.INF) -> bool:
+		return false
+
+	func is_button_held() -> bool:
+		return false
 
 
 ## The deck refreshes 5 times a second, so 1 ms here is 5 ms in every second.

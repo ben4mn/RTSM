@@ -5,7 +5,8 @@ extends RefCounted
 const STRATEGY := preload("res://scripts/managers/strategy_controller.gd")
 const ORDER_UNDO := preload("res://scripts/main/worker_order_undo.gd")
 const JOBS: Array[String] = ["food", "wood", "gold"]
-## In tiles from the nearest building that takes the food.
+## In tiles from the nearest building that takes the food. What lies farther but near
+## home comes after all the rest.
 const ANIMAL_TILES := 11.0
 const BERRY_TILES := 16.0
 ## No place this near to an armed enemy, an enemy Town Center or Watch Tower.
@@ -33,17 +34,18 @@ func setup(for_main: Node2D, for_deck: ControlDeck) -> void:
 ## Index of the villager who goes, or -1. Each of `workers` is {"job": food,
 ## wood, gold, idle, build, moving or recovering, "heavy": more than half a
 ## load, or enemies beside him so that he would run, "distance": to the place}.
-## An idle one, else one from the largest job, loaded or not, but never the
-## last of a job.
-static func donor(workers: Array[Dictionary], job: String) -> int:
+## An idle one, else one from the job he has most of in `stocks`, of equals the
+## largest, loaded or not, but never the last of a job.
+static func donor(workers: Array[Dictionary], job: String, stocks: Dictionary = {}) -> int:
 	var idle: int = _best(workers, "idle")
 	if idle >= 0:
 		return idle
 	var givers: Array[String] = JOBS.filter(func(each: String) -> bool: return each != job and _count(workers, each) > 1)
-	var most: int = givers.reduce(func(so_far: int, each: String) -> int: return maxi(so_far, _count(workers, each)), 0)
+	var rank: Callable = func(giver: String) -> Array: return [int(stocks.get(giver, 0)), _count(workers, giver)]
+	var most: Array = givers.reduce(func(so_far: Array, each: String) -> Array: return rank.call(each) if rank.call(each) > so_far else so_far, [-1, 0])
 	var loaded: int = -1
 	for giver: String in givers:
-		if _count(workers, giver) < most:
+		if rank.call(giver) != most:
 			continue
 		var one: int = _best(workers, giver)
 		if not workers[one]["heavy"]:
@@ -77,7 +79,7 @@ func send(job: String, only_idle: bool = false) -> Dictionary:
 	var units: Array[Villager] = villagers()
 	var goal: Vector2 = places[0]["at"] if not places.is_empty() else _home()
 	var facts: Array[Dictionary] = _describe(units, goal)
-	var chosen: int = donor(facts, job)
+	var chosen: int = donor(facts, job, ResourceManager.get_all_resources(0))
 	if chosen < 0 or only_idle and facts[chosen]["job"] != "idle":
 		return {"why": "busy"}
 	var worker: Villager = units[chosen]
@@ -98,6 +100,33 @@ func send(job: String, only_idle: bool = false) -> Dictionary:
 	seal_orders(before)
 	_remember(job, source, before)
 	return sent
+
+
+## Whom `send` would take for a place the player chose himself: {"worker",
+## "source"}, or {}.
+func spare(job: String, place: Vector2) -> Dictionary:
+	var units: Array[Villager] = villagers()
+	var facts: Array[Dictionary] = _describe(units, place)
+	var chosen: int = donor(facts, job, ResourceManager.get_all_resources(0))
+	return {} if chosen < 0 else {"worker": units[chosen], "source": facts[chosen]["job"]}
+
+
+## He went there. `before`: from `note_orders`, empty online. The line for it.
+func note_spare(job: String, spared: Dictionary, before: Array[Dictionary]) -> String:
+	if NetworkSession.is_client():
+		_pending.append({"to": job, "id": spared["worker"].get_instance_id(), "until": Time.get_ticks_msec() + PENDING_MSEC})
+	_remember(job, spared["source"], before)
+	return summary(job, spared["source"])
+
+
+## Online the map shows them idle until the server has answered.
+func note_sent(workers: Array[Villager], job: String) -> void:
+	for worker: Villager in workers:
+		_pending.append({"to": job, "id": worker.get_instance_id(), "until": Time.get_ticks_msec() + PENDING_MSEC})
+
+
+func is_sent(worker: Villager) -> bool:
+	return _pending.any(func(move: Dictionary) -> bool: return move["id"] == worker.get_instance_id() and Time.get_ticks_msec() < move["until"])
 
 
 ## What the moves one after another add up to: "Wood: 2 idle, 1 from Food".
@@ -168,14 +197,13 @@ func _places(job: String) -> Dictionary:
 		var haul: float = haul_from.call(tile)
 		var score: float = haul
 		if job == "food":
-			if node is WildlifeNode:
-				if haul > ANIMAL_TILES:
-					continue
-			elif node is BuildingBase:
+			if node is BuildingBase:
 				score += 2000.0
-			elif haul > BERRY_TILES:
-				continue
-			else:
+			elif haul > (ANIMAL_TILES if node is WildlifeNode else BERRY_TILES):
+				if not (main.deck_orders.handlers[&"jobs"] as MapJobs).is_near_home(node.global_position):
+					continue
+				score += 3000.0
+			elif not node is WildlifeNode:
 				score += 1000.0
 		if not map.is_resource_target_visible_to_player(node, 0):
 			continue
@@ -223,7 +251,7 @@ func _describe(units: Array[Villager], goal: Vector2) -> Array[Dictionary]:
 	var dangers: Array[Vector3] = _dangers()
 	var facts: Array[Dictionary] = []
 	for worker: Villager in units:
-		var job: String = STRATEGY._worker_source(worker)
+		var job: String = "build" if (main.deck_orders.handlers[&"build"] as BuildOrders).is_last_walker(worker) else STRATEGY._worker_source(worker)
 		for move: Dictionary in _pending:
 			if move["id"] == worker.get_instance_id():
 				job = move["to"]
@@ -256,6 +284,18 @@ static func still_ours(entries: Array[Dictionary]) -> Array[Dictionary]:
 ## Only who still does what he was told then goes back. False when nobody does.
 func send_back(entries: Array[Dictionary]) -> bool:
 	return put_back(still_ours(entries).filter(func(entry: Dictionary) -> bool: return not entry["worker"].get_ref().has_active_build_order()))
+
+
+## The newest order was no order: they go back, and Undo no longer names them.
+## `source`: the job one of them was spared from, or "" when they stood idle.
+func take_back(entries: Array[Dictionary], source: String) -> void:
+	if source == "" or _group.get("entries", []).size() <= 1:
+		deck.undo.pop()
+		return
+	send_back(entries)
+	_group["entries"].erase(entries[0])
+	_group["sources"][source] = int(_group["sources"].get(source, 1)) - 1
+	deck.undo.push("%d to %s" % [_group["entries"].size(), _group["job"].capitalize()], UndoStack.SECONDS, send_back.bind(_group["entries"]), _group["key"])
 
 
 func put_back(ours: Array[Dictionary]) -> bool:

@@ -15,8 +15,16 @@ const HOMES_WIDTH := 84.0
 const AGE_WIDTH := 64.0
 const PAD_CELL := Vector2(54, 52)
 const SQUAD_CELL := Vector2(54, 50)
-const MINIMAP_SIZE := Vector2(128, 80)
+const MINIMAP_SIZE := Vector2(144, 90)
+## On a screen as high as an opened Duo's.
+const MINIMAP_LARGE := Vector2(176, 110)
+const LARGE_HEIGHT := 480.0
 const UNDO_SIZE := Vector2(114, 48)
+## Between Upgrades and the Sacred Site; a screen without that much room has it
+## beside the small map.
+const UNDO_MIN_WIDTH := 80.0
+## In a fight only its arrow is left, at the same right end.
+const UNDO_SMALL := Vector2(48, 48)
 const NOTICE_HEIGHT := 48.0
 const BELL_WIDTH := 178.0
 const OFFER_WIDTH := 170.0
@@ -25,22 +33,28 @@ const OFFER_SHARE := 0.4
 const BAR_LEFT := 130.0
 const BAR_RIGHT := 132.0
 const BAR_COLUMNS := 7
-## The Upgrades bar: two rows where a card of the least width still fits, as on
-## every phone we count on, else three.
-const WIDE_COLUMNS := 8
-const LOW_COLUMNS := 6
+## Build and Upgrades: eight cards in one row, as on every phone we count on,
+## else two rows of four.
+const LONG_ROW := 8
 const SLOT_MIN := 48.0
 const SLOT_MAX := 66.0
 const CARD_HEIGHT := 58.0
-## When a narrow phone breaks two rows into three.
-const CARD_HEIGHT_LOW := 50.0
+## In a long row, as wide as there is room: with it open a fifth of the screen
+## is covered, not more. Touches below the row count for it, down to the edge.
+const LONG_CARD := Vector2(56, 44)
+## On a screen wider than this, a phone with the bars of its browser, a unit is
+## smaller and the cards are larger for it.
+const USUAL_WIDTH := 848.0
+## Each plan of the next age, above the upgrades.
+const PLAN_SIZE := Vector2(56, 67)
+const HEADING_HEIGHT := 17.0
 const LINE_HEIGHT := 22.0
 const LINE_GAP := 4.0
 
 
 ## Keys with a Rect2: strip, food, wood, gold, homes, age, sacred, pause,
-## minimap, undo, notices, bell, pad, pad_back, pad_look, pad_army, pad_train,
-## pad_build, squad, squad_hurt, squad_archer,
+## minimap, undo, undo_small, notices, bell, pad, pad_look, pad_army, pad_train,
+## pad_build, squad, squad_hurt, pad_back (X), squad_archer,
 ## squad_cavalry, squad_infantry, squad_siege, offer (in the row of the
 ## notices), bar (where one row may go), line (while no bar is open), safe.
 ## Also slot (float, the width of a card) and columns (int, cards in one row),
@@ -67,25 +81,34 @@ static func solve(safe: Rect2, screen: Rect2 = Rect2()) -> Dictionary:
 	var sacred_width: float = clampf(right - PAUSE_WIDTH - GAP * 2.0 - (left + strip_width), 48.0, SACRED_WIDTH)
 	geo["sacred"] = Rect2(right - PAUSE_WIDTH - GAP - sacred_width, top, sacred_width, TOP_HEIGHT)
 
-	var pad: Rect2 = _grid(geo, Vector2(right - PAD_CELL.x * 2.0 - GAP, bottom - PAD_CELL.y * 3.0 - GAP * 2.0), PAD_CELL,
-		["", "pad_back", "pad_look", "pad_army", "pad_train", "pad_build"])
+	var pad: Rect2 = _grid(geo, Vector2(right - PAD_CELL.x * 2.0 - GAP, bottom - PAD_CELL.y * 2.0 - GAP), PAD_CELL,
+		["pad_look", "pad_army", "pad_train", "pad_build"])
 	geo["pad"] = pad
 	var squad: Rect2 = _grid(geo, Vector2(left, bottom - SQUAD_CELL.y * 3.0 - GAP * 2.0), SQUAD_CELL,
-		["squad_hurt", "", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege"])
+		["squad_hurt", "pad_back", "squad_archer", "squad_cavalry", "squad_infantry", "squad_siege"])
 	geo["squad"] = squad
 
-	# Undo ends the row of the notices, far from the thumbs: it is never hit in
-	# passing. Only an enlarged interface on the smallest phone shrinks the map.
+	# Only an enlarged interface on the smallest phone shrinks the map: the plans
+	# of the next age stand between it and the pad.
 	var second: float = top + TOP_HEIGHT + GAP
-	var map_height: float = minf(MINIMAP_SIZE.y, pad.position.y - GAP - second)
-	var map_width: float = roundf(map_height * MINIMAP_SIZE.x / MINIMAP_SIZE.y)
+	var map_size: Vector2 = minimap_size(safe)
+	var map_height: float = minf(map_size.y, pad.position.y - PAD_CELL.y - GAP * 2.0 - second)
+	var map_width: float = roundf(map_height * map_size.x / map_size.y)
 	geo["minimap"] = Rect2(right - map_width, second, map_width, map_height)
-	geo["undo"] = Rect2(Vector2(right - map_width - GAP - UNDO_SIZE.x, second), UNDO_SIZE)
+	# Far from the thumbs and off the battlefield: Undo is never hit in passing.
+	var undo_end: float = (geo["sacred"] as Rect2).position.x - GAP
+	var room: float = undo_end - (left + strip_width + GAP)
+	var in_strip: bool = room >= UNDO_MIN_WIDTH
+	var notice_right: float = right - map_width - GAP
+	var undo_size := Vector2(minf(UNDO_SIZE.x, room) if in_strip else UNDO_SIZE.x, UNDO_SIZE.y)
+	geo["undo"] = Rect2(Vector2((undo_end if in_strip else notice_right) - undo_size.x, top if in_strip else second), undo_size)
+	geo["undo_small"] = Rect2(Vector2((geo["undo"] as Rect2).end.x - UNDO_SMALL.x, (geo["undo"] as Rect2).position.y), UNDO_SMALL)
+	if not in_strip:
+		notice_right = (geo["undo"] as Rect2).position.x - GAP
 
 	var notice_left: float = left
 	if second + NOTICE_HEIGHT + GAP > squad.position.y:
 		notice_left = squad.end.x + GAP
-	var notice_right: float = (geo["undo"] as Rect2).position.x - GAP
 	geo["notices"] = Rect2(notice_left, second, notice_right - notice_left, NOTICE_HEIGHT)
 
 	# At the left edge under them, beside no fight. A phone too low for that has
@@ -109,14 +132,22 @@ static func solve(safe: Rect2, screen: Rect2 = Rect2()) -> Dictionary:
 	return geo
 
 
+## The size of the small map while nothing is in its way.
+static func minimap_size(safe: Rect2) -> Vector2:
+	return MINIMAP_LARGE if safe.size.y >= LARGE_HEIGHT else MINIMAP_SIZE
+
+
 ## Places the rows of an open bar, last row at the bottom, against the pad.
-## `counts` is the number of slots in each row, top row first; when one is
-## longer than the phone allows, all cards run on from row to row. Returns {"area": Rect2 (swallows
-## touches, down to the edge), "cards": Rect2, "slots":
-## Array[Rect2] in reading order, "line": Rect2}. `most`: cards in one row, for
-## a bar that has more of them than the others.
-static func bar(geo: Dictionary, counts: Array[int], most: int = 0) -> Dictionary:
-	var columns: int = most if most > 0 else geo["columns"]
+## `counts` is the number of slots in each row, top row first; one that is
+## longer than the phone allows runs on in the next. A bar with a long row has
+## lower cards, unless they are `high`. Returns {"area": Rect2 (swallows touches, down to the edge),
+## "cards": Rect2, "slots": Array[Rect2] in reading order, "line": Rect2}.
+static func bar(geo: Dictionary, counts: Array[int], high: bool = false) -> Dictionary:
+	var region: Rect2 = geo["bar"]
+	var long: bool = not counts.is_empty() and counts.max() >= LONG_ROW
+	var columns: int = geo["columns"]
+	if long:
+		columns = LONG_ROW if region.size.x + 1.0 >= SLOT_MIN * LONG_ROW + GAP * (LONG_ROW - 1) else LONG_ROW / 2
 	var rows: Array[int] = counts.duplicate()
 	if not rows.is_empty() and rows.max() > columns:
 		var left_over: int = 0
@@ -127,10 +158,12 @@ static func bar(geo: Dictionary, counts: Array[int], most: int = 0) -> Dictionar
 			rows.append(mini(left_over, columns))
 			left_over -= columns
 	var slots: Array[Rect2] = []
-	var region: Rect2 = geo["bar"]
 	if rows.is_empty():
 		return {"area": Rect2(), "cards": Rect2(), "slots": slots, "line": geo["line"]}
-	var size := Vector2(_slot_width(region.size.x, columns), CARD_HEIGHT if rows.size() < 3 else CARD_HEIGHT_LOW)
+	var long_card: Vector2 = (LONG_CARD * clampf((geo["screen"] as Rect2).size.x / USUAL_WIDTH, 1.0, 1.1)).floor()
+	if high and columns == LONG_ROW:
+		long_card.y = CARD_HEIGHT
+	var size := long_card.min(Vector2(_slot_width(region.size.x, columns), CARD_HEIGHT)) if long else Vector2(_slot_width(region.size.x, columns), CARD_HEIGHT)
 	var widest: int = rows.max()
 	var width: float = size.x * float(widest) + GAP * float(widest - 1)
 	# From the left edge when the row fills the region, so rounding never pushes
@@ -141,9 +174,44 @@ static func bar(geo: Dictionary, counts: Array[int], most: int = 0) -> Dictionar
 		for column: int in rows[row]:
 			slots.append(Rect2(Vector2(left + float(column) * (size.x + GAP), top + float(row) * (size.y + GAP)), size))
 	var cards := Rect2(left, top, width, region.end.y - top)
-	var area := Rect2(left - GAP, top - GAP, width + GAP * 2.0, (geo["screen"] as Rect2).end.y - top + GAP)
-	return {"area": area, "cards": cards, "slots": slots,
-		"line": Rect2(left, top - LINE_GAP - LINE_HEIGHT, width, LINE_HEIGHT)}
+	# Two short rows on a small screen: the sentence may be longer than they are.
+	var from: float = minf(left, region.position.x) if rows.size() > 1 else left
+	return {"area": _area_of(cards, geo), "cards": cards, "slots": slots,
+		"line": Rect2(from, top - LINE_GAP - LINE_HEIGHT, cards.end.x - from, LINE_HEIGHT)}
+
+
+## The Upgrades bar: as `bar`, with `plans` (Array[Rect2]) for the next age and
+## its `heading`, `above` for all of that, and `lesson` where a lesson stands then.
+## They stand above the row at its right end, or alone, against the pad, while
+## there are no upgrades yet. The sentence stays beside them.
+static func upgrades(geo: Dictionary, lines: int, plans: int) -> Dictionary:
+	var counts: Array[int] = []
+	if lines > 0:
+		counts.append(lines)
+	var places: Dictionary = bar(geo, counts, true)
+	var region: Rect2 = geo["bar"]
+	var end := Vector2(region.end.x, region.end.y if lines == 0 else (places["cards"] as Rect2).position.y - GAP)
+	if lines > 0:
+		end.x = (places["cards"] as Rect2).end.x
+	var above: Array[Rect2] = []
+	for index: int in plans:
+		above.append(Rect2(end - Vector2(PLAN_SIZE.x * (plans - index) + GAP * (plans - index - 1), PLAN_SIZE.y), PLAN_SIZE))
+	places["plans"] = above
+	places["heading"] = Rect2()
+	if plans > 0:
+		var all: Rect2 = above[0].merge(above[-1])
+		var line: Rect2 = places["line"]
+		places["heading"] = Rect2(all.position.x, all.position.y - HEADING_HEIGHT, all.size.x, HEADING_HEIGHT)
+		places["above"] = all.merge(places["heading"])
+		places["lesson"] = Rect2(line.position.x, all.position.y - HEADING_HEIGHT - LINE_GAP - LINE_HEIGHT, line.size.x, LINE_HEIGHT)
+		places["cards"] = all if lines == 0 else (places["cards"] as Rect2).merge(all)
+		places["area"] = _area_of(places["cards"], geo)
+		places["line"] = Rect2(line.position, Vector2(all.position.x - GAP - line.position.x, line.size.y))
+	return places
+
+
+static func _area_of(cards: Rect2, geo: Dictionary) -> Rect2:
+	return Rect2(cards.position - Vector2.ONE * GAP, Vector2(cards.size.x + GAP * 2.0, (geo["screen"] as Rect2).end.y - cards.position.y + GAP))
 
 
 ## How far a button takes touches beyond its left, top, right and bottom: at the
@@ -159,19 +227,14 @@ static func beyond(place: Rect2, geo: Dictionary) -> Vector4:
 		screen.end.y - place.end.y if safe.end.y - place.end.y <= near else 0.0)
 
 
-## How many columns the twelve upgrades and the next age stand in.
-static func upgrade_columns(geo: Dictionary) -> int:
-	return WIDE_COLUMNS if (geo["bar"] as Rect2).size.x + 1.0 >= SLOT_MIN * WIDE_COLUMNS + GAP * (WIDE_COLUMNS - 1) else LOW_COLUMNS
-
-
 static func _slot_width(room: float, columns: int) -> float:
 	return clampf(floorf((room - GAP * float(columns - 1)) / float(columns)), SLOT_MIN, SLOT_MAX)
 
 
-## Two columns, three rows. A place without a name stays free ground.
+## Two columns.
 static func _grid(geo: Dictionary, origin: Vector2, cell: Vector2, names: Array[String]) -> Rect2:
 	for index: int in names.size():
 		var place := Vector2(float(index % 2), float(index / 2))
-		if names[index] != "":
-			geo[names[index]] = Rect2(origin + place * (cell + Vector2(GAP, GAP)), cell)
-	return Rect2(origin, cell * Vector2(2, 3) + Vector2(GAP, GAP * 2.0))
+		geo[names[index]] = Rect2(origin + place * (cell + Vector2(GAP, GAP)), cell)
+	var rows: int = names.size() / 2
+	return Rect2(origin, cell * Vector2(2, rows) + Vector2(GAP, GAP * (rows - 1)))

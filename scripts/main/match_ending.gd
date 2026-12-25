@@ -1,12 +1,22 @@
 extends CanvasLayer
-## The few seconds between the result and its card. The match is already over
-## and the tree is paused, so nothing can fight, earn or be ordered. Only this
-## node, the collapse effects and the standing poses keep moving, in real time.
+## The few seconds between the result and its card: the place on the field where
+## it was decided, then the clip of the kingdom if the page has it. The match is
+## already over and the tree is paused, so nothing can fight, earn or be ordered.
+## Only this node, the collapse effects and the standing poses keep moving, in
+## real time.
 
 signal finished()
 
 const VICTORY_SECONDS := 3.0
 const DEFEAT_SECONDS := 2.0
+## The same when a clip follows.
+const VICTORY_BEFORE_CLIP_SECONDS := 2.4
+const DEFEAT_BEFORE_CLIP_SECONDS := 1.6
+## A clip that shows nothing by then is left out.
+const CLIP_PATIENCE_SECONDS := 0.6
+const CLIP_FADE_SECONDS := 0.3
+## No clip is longer than this. Whoever hears nothing more goes on.
+const LONGEST_CLIP_SECONDS := 8.0
 ## A tap skips only after this long without one: until then the player is
 ## still busy with the fight.
 const TAP_PAUSE_SECONDS := 0.5
@@ -21,11 +31,17 @@ const MAX_STEP := 0.1
 ## Screen pixels the place sits below the middle, clear of the big word.
 const BANNER_CLEARANCE := 45.0
 const WEB_SHELL_BRIDGE := preload("res://scripts/ui/web_shell_bridge.gd")
+const MATCH_CINEMA := preload("res://scripts/main/match_cinema.gd")
 
 var main: Node
 var victory: bool = false
 var done: bool = false
 var skipped: bool = false
+var picture: Texture2D  # what the clip ends on, for the card
+var _clip: String = ""
+var _clip_from: float = INF  # when the page was asked to play
+var _clip_seen: float = INF  # when its first picture came
+var _sound: AudioStreamPlayer
 var _elapsed: float = 0.0
 var _last_press: float = -INF
 var _match_speed: float = 1.0
@@ -47,6 +63,9 @@ func play(target_main: Node, scene: Dictionary) -> void:
 	victory = scene.victory
 	_place = scene.place
 	_fallen = scene.fallen
+	picture = MATCH_CINEMA.picture(MATCH_CINEMA.name_for(victory))
+	if MATCH_CINEMA.is_ready(MATCH_CINEMA.name_for(victory)):
+		_clip = MATCH_CINEMA.name_for(victory)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	layer = 19
 	_last_msec = Time.get_ticks_msec()
@@ -76,14 +95,62 @@ func _process(_delta: float) -> void:
 	var step: float = clampf((now - _last_msec) / 1000.0, 0.0, MAX_STEP)
 	_last_msec = now
 	_elapsed += step
+	if done:
+		return
+	if _clip_from < INF:
+		_present_clip()
+		return
 	_present_units(step)
 	if _light != null:
 		_light.advance(step)
-	if done:
-		return
 	_present_interface()
 	_present_camera()
-	if _elapsed >= (VICTORY_SECONDS if victory else DEFEAT_SECONDS):
+	if _elapsed >= _moment_seconds() and not _start_clip():
+		finish()
+
+
+func _moment_seconds() -> float:
+	if _clip != "":
+		return VICTORY_BEFORE_CLIP_SECONDS if victory else DEFEAT_BEFORE_CLIP_SECONDS
+	return VICTORY_SECONDS if victory else DEFEAT_SECONDS
+
+
+func _start_clip() -> bool:
+	if _clip == "" or not MATCH_CINEMA.play(_clip, _on_clip):
+		return false
+	_clip_from = _elapsed
+	if is_instance_valid(VoiceLines.current):
+		VoiceLines.current.hush()
+	return true
+
+
+func _on_clip(what: String) -> void:
+	if done:
+		return
+	if what != "playing":
+		finish()
+		return
+	_clip_seen = _elapsed
+	_sound = AudioStreamPlayer.new()
+	_sound.stream = MATCH_CINEMA.sound(_clip)
+	_sound.bus = "Music"
+	_sound.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
+	add_child(_sound)
+	_sound.play()
+
+
+## Under the video the field gives way to the picture the video ends on.
+func _present_clip() -> void:
+	if _elapsed - minf(_clip_seen, _elapsed) >= CLIP_FADE_SECONDS and _banner.visible:
+		_banner.hide()
+		var behind := TextureRect.new()
+		behind.texture = picture
+		behind.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		behind.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		behind.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		behind.set_anchors_preset(Control.PRESET_FULL_RECT)
+		add_child(behind)
+	if (_clip_seen == INF and _elapsed - _clip_from >= CLIP_PATIENCE_SECONDS) or _elapsed - _clip_from >= LONGEST_CLIP_SECONDS:
 		finish()
 
 
@@ -116,6 +183,21 @@ func finish() -> void:
 	_hide_interface(0.0)
 	Engine.time_scale = _match_speed
 	finished.emit()
+	if _clip == "":
+		return
+	# The card stands: the video may go, and the result music may begin.
+	MATCH_CINEMA.end()
+	AudioManager.play_result_music(victory)
+	if _sound != null:
+		var fade: Tween = create_tween().set_ignore_time_scale(true)
+		fade.tween_property(_sound, "volume_db", -60.0, 0.4)
+		fade.tween_callback(_sound.queue_free)
+
+
+## The match can be left without a card. The page must not keep the clip.
+func _exit_tree() -> void:
+	if not done and _clip_from < INF:
+		MATCH_CINEMA.end()
 
 
 func _quiet_field() -> void:

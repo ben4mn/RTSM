@@ -36,7 +36,11 @@ func sound(from: Vector2) -> void:
 	_until = GameManager.game_time + SHOW_SECONDS
 	visible = true
 	AudioManager.play_ui("war_horn")
-	main.hud.show_notification("War horn from the %s" % compass_name(_direction), KingdomTheme.AMBER, 6.0)
+	var rival: AIController = main.ai_controller
+	if rival._war.is_for_site():
+		main.hud.show_notification("%s %s. To the Sacred Site" % [rival._plan.rival_name(), "marches" if rival._plan.is_active() else "march"], KingdomTheme.RUST, 6.0, main._on_sacred_site_pressed)
+	else:
+		main.hud.show_notification("War horn from the %s" % compass_name(_direction), KingdomTheme.AMBER, 6.0)
 
 
 static func compass_name(direction: Vector2) -> String:

@@ -41,7 +41,7 @@ func _run() -> void:
 			var context: String = "%s scale %.2f" % [pixels, scale_value]
 			_bounds(menu.get("_header"), safe, context + " setup header")
 			_bounds(menu.get("settings_button"), safe, context + " settings beside setup choices")
-			_kingdom_choice(menu.get("_civilization_button"), menu.get("_civilization_name"), GameManager.selected_civilization, safe, context + " player setup")
+			_kingdom_choice(menu, GameManager.selected_civilization, safe, context + " player setup")
 			_expect(menu.find_child("ChooseOpponentCivilizationButton", true, false) == null, context + " setup has no second kingdom selector")
 			_bounds(menu.get("start_button"), safe, context + " Start remains reachable")
 			for id: int in CivilizationData.ORDERED_IDS:
@@ -75,7 +75,7 @@ func _run() -> void:
 				reopened.call("close")
 				await _settle()
 				_expect(GameManager.selected_civilization == id, context + " confirms player kingdom")
-				_kingdom_choice(menu.get("_civilization_button"), menu.get("_civilization_name"), id, safe, context + " confirmed player setup")
+				_kingdom_choice(menu, id, safe, context + " confirmed player setup")
 				_expect(not (menu.get("_selection_summary") as Label).text.contains(str(definition.name)), context + " footer does not repeat the kingdom choice")
 				_expect(bool(menu.get("_web_update_safe")), context + " closed modal restores menu update safety")
 			_expect(GameManager.selected_opponent_civilization == original_rival, context + " setup leaves rival resolution until match seed exists")
@@ -155,8 +155,15 @@ func _visible_pickers(menu: Control) -> int:
 	return count
 
 
-func _kingdom_choice(button: Button, name_label: Label, civilization: int, safe: Rect2, context: String) -> void:
+func _kingdom_choice(menu: Control, civilization: int, safe: Rect2, context: String) -> void:
+	var button: Button = menu.get("_civilization_button")
+	var name_label: Label = menu.get("_civilization_name")
 	var expected_name: String = CivilizationData.get_civilization_name(civilization)
+	if menu.get("_open_layout"):
+		for card: Button in menu.get("_kingdom_cards"):
+			_bounds(card, safe, context + " picture on the page")
+			_expect(card.button_pressed == (card.kingdom == civilization), context + " one picture is the chosen one")
+		return
 	_bounds(button, safe, context + " reachable choice")
 	_bounds(name_label, button.get_global_rect(), context + " selected name remains within choice")
 	_expect(button.size.x >= 48.0 and button.size.y >= 48.0 and not button.disabled, context + " usable touch target")

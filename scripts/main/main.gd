@@ -6,6 +6,9 @@ extends Node2D
 signal home_attacked(place: Vector2)
 
 const WEB_SHELL_BRIDGE := preload("res://scripts/ui/web_shell_bridge.gd")
+## A way that turns out to be blocked this long after the last order on the map is
+## told; later nobody knows which order is meant.
+const ORDER_ANSWER_MSEC := 5000
 const GROUP_ORDER_PLANNER := preload("res://scripts/main/group_order_planner.gd")
 const ATTACK_MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
 const MATCH_BACKGROUND_GUARD := preload("res://scripts/main/match_background_guard.gd")
@@ -147,6 +150,10 @@ var _last_train_request_result: String = "none"
 var _last_train_request_unit_type: int = -1
 var _last_train_feedback: String = ""
 var _navigation_feedback_available_msec: int = 0
+## When the player last gave an order on the map.
+var _ordered_msec: int = -ORDER_ANSWER_MSEC
+## The instance id of what that order was for, 0 for a place.
+var _ordered_at: int = 0
 
 const MATCH_LEARNING_SCRIPT := preload("res://scripts/main/match_learning.gd")
 const BATTLE_RECEIPTS_SCRIPT := preload("res://scripts/main/battle_receipts.gd")
@@ -236,6 +243,7 @@ func _on_game_state_changed(state: int) -> void:
 		# set_state emits before it updates SceneTree.paused. A nested pause
 		# here would otherwise be overwritten by the outer PLAYING transition.
 		_pause_offline_if_backgrounded.call_deferred()
+		MATCH_ENDING.MATCH_CINEMA.prepare()
 	var is_modal: bool = state == GameManager.GameState.PAUSED or state == GameManager.GameState.GAME_OVER or state == GameManager.GameState.MENU
 	# The browser's Updates / Full screen buttons stay hidden while paused in a
 	# match: the pause card is the only surface (updates are unsafe mid-match).
@@ -500,6 +508,9 @@ func _on_map_ready(map_gen: MapGenerator) -> void:
 	var selection_mgr: Node = game_map.selection_mgr
 	selection_mgr.move_command.connect(_on_move_command)
 	selection_mgr.queue_order_command.connect(_on_queue_order_command)
+	selection_mgr.order_given.connect(func(_order: TapRules.Order, target: Node2D) -> void:
+		_ordered_msec = Time.get_ticks_msec()
+		_ordered_at = target.get_instance_id() if target != null else 0)
 	selection_mgr.attack_command.connect(_on_attack_command)
 	selection_mgr.gather_command.connect(_on_gather_command)
 	selection_mgr.build_command.connect(_on_build_command)
@@ -577,7 +588,6 @@ func _on_age_advanced_for_summary(player_id: int, new_age: int) -> void:
 	ResearchEffects.give_free_health(self, player_id)
 	ResearchEffects.on_age_advanced(self, player_id, new_age)
 	Plans.on_age_reached(self, player_id, new_age)
-	_announce_age_reached(player_id, new_age)
 	if not _age_reached_at[player_id].has(new_age):
 		_age_reached_at[player_id][new_age] = GameManager.game_time
 
@@ -607,12 +617,12 @@ func _on_sacred_site_captured(player_id: int) -> void:
 	if player_id == 0:
 		var claim := "Sacred claimed. Keep a fighter in the ring · %s to win." if standard else "Sacred Site secured! Hold %s more to win."
 		if early:
-			claim = "Sacred claimed. Earn gold while the clock is closed."
+			claim = "Sacred claimed for gold. It is not open yet."
 		hud.show_sacred_notice(claim, Color(0.9, 0.8, 0.2))
 	else:
 		var claim := "Enemy claimed Sacred. Enter the ring to contest." if standard else "Enemy holds Sacred Site. Enter its ring to pause victory. Tap to view."
 		if early:
-			claim = "Enemy claimed Sacred for gold. Enter the ring to contest."
+			claim = "Enemy claimed Sacred for gold. It is not open yet."
 		hud.show_sacred_notice(claim, Color(1.0, 0.4, 0.2), _on_sacred_site_pressed)
 
 
@@ -888,9 +898,7 @@ func _find_army() -> void:
 			center += (entry as UnitBase).global_position
 			count += 1
 	if count > 0:
-		game_map.note_camera_interaction()
-		game_map.camera.position = center / float(count)
-		game_map._clamp_camera()
+		_on_minimap_clicked(center / float(count))
 	else:
 		hud.show_notification("No fighters yet. Recruit Warriors from a Barracks.", KingdomTheme.AMBER)
 
@@ -1102,8 +1110,7 @@ func _on_idle_villager_pressed() -> void:
 	game_map.selection_mgr.deselect_all()
 	game_map.selection_mgr._add_to_selection(target)
 	_idle_find_last = weakref(target)
-	game_map.note_camera_interaction()
-	game_map.camera.position = target.global_position
+	_on_minimap_clicked(target.global_position)
 
 
 # =========================================================================
@@ -1170,6 +1177,7 @@ func _spawn_unit(
 	if player_id == 0:
 		unit.damage_received.connect(_on_player_unit_damaged)
 		unit.navigation_failed.connect(_on_player_unit_navigation_failed)
+		unit.stopped_at_arrows.connect(func(_unit: UnitBase, building: BuildingBase) -> void: hud.deck.say("Too few to go under the arrows of the %s." % building.building_name))
 
 	# Track resource deposits for stats.
 	if unit.has_signal("resource_deposited"):
@@ -1445,12 +1453,13 @@ func _on_unit_died(unit: UnitBase, player_id: int) -> void:
 		_match_story.consider_best_unit(unit)
 	if _fight_report != null:
 		_fight_report.note_death(unit)
+	game_map.selection_mgr.note_gone(unit)
 	_heroes.note_fall(unit)
 	if player_id == 0:
 		if unit.get("wildlife_hit") == true:
 			if hud != null:
-				hud.show_notification("A boar killed a Villager", KingdomTheme.RUST, 4.0)
-		elif is_instance_valid(_battlefield_feedback):
+				hud.show_notification("A boar killed a %s" % UnitData.get_unit_name(unit.unit_type, unit.player_owner), KingdomTheme.RUST, 4.0)
+		elif is_instance_valid(_battlefield_feedback) and unit.unit_type != UnitData.UnitType.SCOUT:
 			_battlefield_feedback.call("report_attack", UnitData.get_unit_name(unit.unit_type, unit.player_owner), unit.global_position)
 
 
@@ -1492,12 +1501,19 @@ func _auto_assign_new_villager(villager: UnitBase) -> void:
 func _on_player_unit_damaged(unit: UnitBase, _hp_loss: float) -> void:
 	if unit.get("wildlife_hit") == true:
 		return  # A boar bite is not a raid; WildlifeDirector warns about the boar.
+	if unit.unit_type == UnitData.UnitType.SCOUT:
+		# He rides alone and can get away: news, but no alarm.
+		hud.show_notification("Enemies at your Scout", KingdomTheme.AMBER, 0.0, _on_minimap_clicked.bind(unit.global_position))
+		return
 	_show_under_attack_alert(UnitData.get_unit_name(unit.unit_type, unit.player_owner), unit.global_position)
 	if unit is Villager:
 		home_attacked.emit(unit.global_position)
 
 
 func _on_player_unit_navigation_failed(unit: UnitBase, _target_position: Vector2) -> void:
+	if is_instance_valid(unit) and unit.current_state == UnitBase.State.ATTACKING and is_instance_valid(unit.attack_building_target):
+		_say_no_way(unit.attack_building_target)
+		return
 	if (
 		GameManager.current_state != GameManager.GameState.PLAYING
 		or not is_instance_valid(unit)
@@ -1510,11 +1526,29 @@ func _on_player_unit_navigation_failed(unit: UnitBase, _target_position: Vector2
 	):
 		return
 	var now: int = Time.get_ticks_msec()
-	if now < _navigation_feedback_available_msec:
+	if now < _navigation_feedback_available_msec or now - _ordered_msec > ORDER_ANSWER_MSEC or _has_fallen(_ordered_at):
 		return
 	_navigation_feedback_available_msec = now + 3000
 	# Explain the failed order without disclosing unseen terrain or blockers.
 	hud.show_notification("Route blocked. Try another spot.", KingdomTheme.RUST)
+
+
+## What they were sent at is gone: where they walk now is no order of yours.
+static func _has_fallen(id: int) -> bool:
+	if id == 0:
+		return false
+	var target: Object = instance_from_id(id)
+	return not is_instance_valid(target) or target is BuildingBase and target.state == BuildingBase.State.DESTROYED \
+		or target is UnitBase and target.current_state == UnitBase.State.DEAD
+
+
+## Nobody of those who were sent at it gets there.
+func _say_no_way(building: BuildingBase) -> void:
+	for unit: Variant in _player_units[0]:
+		if is_instance_valid(unit) and unit.current_state == UnitBase.State.ATTACKING and unit.attack_building_target == building \
+				and unit._get_building_attack_distance(building) <= unit.attack_range + UnitBase.WALL_REACH:
+			return
+	hud.deck.say("No way to the %s. Something blocks it." % building.building_name)
 
 
 func _on_player_building_damaged(building: BuildingBase, _hp_loss: int) -> void:
@@ -1598,9 +1632,12 @@ func _on_building_destroyed(building: BuildingBase, player_id: int, tile_pos: Ve
 		game_map.unregister_harvestable(building)
 	_stats[player_id]["buildings_lost"] += 1
 	game_map.remove_building_obstacle(tile_pos, building.footprint)
+	var is_town: bool = building.building_type == BuildingData.BuildingType.TOWN_CENTER
 	if player_id == 0 and is_instance_valid(_battlefield_feedback):
 		_battlefield_feedback.call("report_attack", building.building_name, building.global_position)
-		hud.show_notification("Lost: " + building.building_name)
+		# Of a finished Town Center FieldOrders tells more.
+		if not is_town or building.build_progress < 1.0:
+			hud.show_notification("Lost: " + building.building_name)
 
 	if building.pop_provided > 0:
 		# Existing units and reservations survive an over-cap state. The cap ledger
@@ -1608,17 +1645,25 @@ func _on_building_destroyed(building: BuildingBase, player_id: int, tile_pos: Ve
 		GameManager.revoke_population_cap(building.get_instance_id())
 
 	# Check win condition: Town Center destroyed.
-	if building.building_type == BuildingData.BuildingType.TOWN_CENTER:
-		var has_tc := false
-		for b in _player_buildings[player_id]:
-			# Round 2 E2: an unfinished foundation does not keep a broken kingdom alive.
-			if is_instance_valid(b) and b.building_type == BuildingData.BuildingType.TOWN_CENTER and b.state == BuildingBase.State.ACTIVE:
-				has_tc = true
-				break
-		if not has_tc:
+	if is_town:
+		# Round 2 E2: an unfinished foundation does not keep a broken kingdom alive.
+		var standing: int = _player_buildings[player_id].filter(func(entry: Variant) -> bool:
+			return is_instance_valid(entry) and entry.building_type == BuildingData.BuildingType.TOWN_CENTER and entry.state == BuildingBase.State.ACTIVE).size()
+		if standing == 0:
 			_fallen_town_center = building
 			var winner_id: int = 1 if player_id == 0 else 0
 			_conclude_match(winner_id, "%s destroyed" % building.building_name)
+		elif building.build_progress >= 1.0:
+			_note_town_fell(player_id, standing)
+
+
+## Each side's "fallen_towns": first its own, then the other's, [how many fell, how many
+## stood then]. Online they go to the players with the rest of their numbers.
+func _note_town_fell(player_id: int, standing: int) -> void:
+	for side: int in 2:
+		var towns: Array = _stats[side].get_or_add("fallen_towns", [[0, 0], [0, 0]])
+		var whose: int = 0 if side == player_id else 1
+		towns[whose] = [int(towns[whose][0]) + 1, standing]
 
 
 # =========================================================================
@@ -1689,6 +1734,11 @@ func _on_queue_order_command(world_position: Vector2, target: Node2D) -> void:
 	var soldiers: Array = game_map.selection_mgr.selected.filter(_is_live_owned_fighter)
 	if not soldiers.is_empty():
 		var enemy: Node2D = target if is_instance_valid(target) and target.get("player_owner") == 1 else null
+		var boar: Node2D = game_map.selection_mgr.boar_pulled_on(world_position) if enemy == null and soldiers.any(BoarHunt.can_hunt) else null
+		if boar != null:
+			world_position = boar.global_position
+			game_map.selection_mgr.order_place = world_position
+			game_map.selection_mgr.seen_name = "boar"
 		var goal: Vector2i = game_map.world_to_tile(world_position)
 		if goal != game_map.clamp_tile_to_map(goal):
 			world_position = game_map.tile_to_world(game_map.clamp_tile_to_map(goal))
@@ -1704,6 +1754,7 @@ func _on_queue_order_command(world_position: Vector2, target: Node2D) -> void:
 			HAPTICS.tap()
 		else:
 			HAPTICS.refuse()
+			hud.deck.say.call_deferred("Too many orders wait already.")
 		return
 	if NetworkSession.is_client():
 		var payload: Dictionary = {"position": [world_position.x, world_position.y]}
@@ -1795,7 +1846,16 @@ func _on_move_command(target_tile: Vector2i, issue_attack_move: bool = false) ->
 			_set_production_rally(b, target_tile)
 			return 0
 
+	if game_map.selection_mgr.ground_tap_order == "run":
+		return _run_out(selected, game_map.selection_mgr.runners, target_tile)
 	return _dispatch_unit_movement(selected, target_tile, issue_patrol, issue_attack_move, soldiers_attack_move)
+
+
+## One tap leads `runners` out of their fight; the others march there.
+func _run_out(selected: Array, runners: Array[Node2D], target_tile: Vector2i) -> int:
+	var others: Array = selected.filter(func(node: Node2D) -> bool: return node not in runners)
+	var marching: int = 0 if others.is_empty() else _dispatch_unit_movement(others, target_tile, false, false, true)
+	return marching + _dispatch_unit_movement(runners, target_tile, false, false, false)
 
 
 ## The town "home" means: the starting Town Center, then the oldest one left.
@@ -1812,6 +1872,10 @@ func _fall_back_home() -> BuildingBase:
 
 func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patrol: bool, issue_attack_move: bool, soldiers_attack_move: bool) -> int:
 	var issue_force_move: bool = not issue_attack_move and not issue_patrol
+	if issue_attack_move or soldiers_attack_move:
+		var stay: Array = UnitBattleSense.stays_at_building(selected, game_map.tile_to_world(target_tile))
+		if not stay.is_empty():
+			selected = selected.filter(func(node: Variant) -> bool: return node not in stay)
 	if NetworkSession.is_client():
 		var world: Vector2 = game_map.tile_to_world(target_tile)
 		if soldiers_attack_move:
@@ -1887,11 +1951,11 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 	_worker_order_undo.remember(0, worker_before, ordered_units)
 	_refresh_worker_undo_hud()
 	if soldiers_attack_move and has_military:
-		ATTACK_MARCH.attach_group(orders)
+		ATTACK_MARCH.attach_group(orders, true)
 		issue_force_move = false
 		issue_attack_move = true
 	elif issue_attack_move and not issue_patrol:
-		ATTACK_MARCH.attach_group(orders)
+		ATTACK_MARCH.attach_group(orders, true)
 	if issue_attack_move and not issue_patrol:
 		UnitBattleSense.aim(ordered_units, target_tile)
 	# An accepted blind order may still need navigation recovery. Its path
@@ -1921,7 +1985,7 @@ func _on_attack_command(target: Node2D) -> void:
 			if node.damage > 0.0:
 				armed_units += 1
 	if own_units > 0 and armed_units == 0:
-		hud.show_notification("Scouts are unarmed · send them exploring", KingdomTheme.RUST)
+		hud.show_notification(FieldOrders.NO_FIGHT, KingdomTheme.RUST)
 		return
 	if NetworkSession.is_client():
 		if _dispatch_network_selection("attack", NetworkSession.target_payload(target)):
@@ -2358,6 +2422,7 @@ func _register_match_extensions() -> void:
 	_heroes = preload("res://scripts/main/heroes.gd").install(self)
 	RallyMode.install(self)
 	NewSoldiers.install(self)
+	ATTACK_MARCH.install(self)
 	TouchEconomy.install(self)  # H: back to work, housing warning, TC idle mark, farm ring
 	ScoutRides.install(self)
 	preload("res://scripts/ai/rival_state.gd").install(self)
@@ -2429,19 +2494,9 @@ func _setup_hud() -> void:
 		deck_orders = DeckOrders.new()
 		add_child(deck_orders)
 		deck_orders.setup(self, hud.deck)
+		MatchDiary.install(self)
+		VoiceLines.install(self)
 
-
-
-func _announce_age_reached(player_id: int, new_age: int) -> void:
-	## Fired from age_advanced (authority) when a timed age-up completes.
-	var age_name: String = GameManager.get_age_name(new_age)
-	if player_id != 0:
-		if new_age != TechData.PLAN_AGE:  # There his plan is the news.
-			hud.show_notification("Enemy reached %s!" % age_name, Color(1.0, 0.4, 0.2))
-		return
-	if new_age == GameManager.MAX_AGE:
-		var final_age_copy: String = "%s is the final age. Siege breaks bases. Guard Sacred with a fighter to win." if GameManager.get_match_mode() == SkirmishData.MatchMode.STANDARD else "%s is the final age. Siege breaks bases. Holding Sacred wins."
-		hud.show_hint(final_age_copy % age_name, Color(1.0, 0.85, 0.2), 8.0)
 
 
 # =========================================================================
@@ -2854,7 +2909,6 @@ func _on_ai_wants_to_age_up(controller: AIController = null) -> void:
 	var cost: Dictionary = GameManager.get_age_up_cost(ai_player, age + 1)
 	if cost.is_empty():
 		return
-	# Timed since Round 2 B; `_announce_age_reached` reports the completion.
 	GameManager.try_start_age_up(ai_player, PLAN_HABITS.choice(controller if is_instance_valid(controller) else ai_controller))
 
 
@@ -2893,8 +2947,8 @@ func _process(delta: float) -> void:
 	if not NetworkSession.is_client():
 		_advance_production_queues(delta)
 		hire.advance(delta)
-		new_soldiers.advance()
 		_process_ai_construction_recovery(delta)
+	new_soldiers.advance()
 	if PerfProbe.on: _pp = PerfProbe.add(&"main.production", _pp)
 	# F3: sight follows the units' fixed simulation step (they move only when
 	# they think), plus at once when either roster changes size.
@@ -3116,8 +3170,8 @@ func _show_game_over() -> void:
 		"opponent_civilization": GameManager.get_player_civilization(1),
 		"facts": _match_story.summary(),
 		"rival": named_rival() if named_rival() != "" else "Rival",
-		"plan": Plans.of(0).get("name", ""),
-		"ai_plan": Plans.of(1).get("name", ""),
+		"plan": Plans.names(0),
+		"ai_plan": Plans.names(1),
 		"raids": raid_loot.earned[0].duplicate(),
 		"ai_raids": raid_loot.earned[1].duplicate(),
 	}
@@ -3133,7 +3187,7 @@ func _show_game_over() -> void:
 	var ending: CanvasLayer = MATCH_ENDING.new()
 	ending.name = "MatchEnding"
 	add_child(ending)
-	ending.finished.connect(func() -> void: _show_result_card(stats, rematch, ending.was_tapped_lately()), CONNECT_ONE_SHOT)
+	ending.finished.connect(func() -> void: _show_result_card(stats, rematch, ending.was_tapped_lately(), ending.picture), CONNECT_ONE_SHOT)
 	ending.play(self, _ending_scene(winner_id))
 
 
@@ -3142,8 +3196,9 @@ func named_rival() -> String:
 	return ai_controller._plan.rival_name().trim_prefix("The ") if is_instance_valid(ai_controller) and ai_controller._plan.is_active() else ""
 
 
-func _show_result_card(stats: Dictionary, rematch: Dictionary, after_tap: bool = false) -> void:
+func _show_result_card(stats: Dictionary, rematch: Dictionary, after_tap: bool = false, picture: Texture2D = null) -> void:
 	var game_over: CanvasLayer = preload("res://scenes/ui/game_over_screen.tscn").instantiate()
+	game_over.picture = picture
 	add_child(game_over)
 	WEB_SHELL_BRIDGE.set_controls_visible(true)
 	game_over.restart_requested.connect(_on_restart)
@@ -3304,6 +3359,11 @@ func _dispatch_network_units(operation: String, payload: Dictionary, units: Arra
 	for first: int in range(0, maxi(1, ids.size()), SkirmishData.MAX_POPULATION):
 		payload["ids"] = ids.slice(first, first + SkirmishData.MAX_POPULATION)
 		sent = NetworkSession.send_command(operation, payload) and sent
+	if sent:
+		# The replica takes no order itself. What asks whether he has a new one looks here.
+		for unit: Variant in units:
+			if is_instance_valid(unit) and unit is UnitBase:
+				unit.orders_given += 1
 	return sent and not ids.is_empty()
 
 

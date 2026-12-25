@@ -10,7 +10,6 @@ const THEIRS := Color("ff9d8a")
 
 
 func build() -> void:
-	margin_below = MARGIN_BELOW_TOP
 	add_card(&"field:sacred", {"layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon("sacred"), "plain_icon": true, "tooltip_text": "Show the Sacred Site"})
 	hide()
 
@@ -49,11 +48,13 @@ static func describe(status: Dictionary) -> Dictionary:
 			note = "Taking" if owner == 0 else "Enemy"
 			ring = float(status.get("capture_progress", 0.0))
 		"neutralizing":
-			note = "Losing" if owner == 0 else "Taking"
+			note = "Enemy" if owner == 0 else "Taking"
 			ring = float(status.get("capture_progress", 0.0))
 		"unguarded":
 			# Without a soldier in the ring the time you held it runs away again.
 			note = "Empty" if owner == 0 else "Theirs"
+			if float(status.get("capture_progress", 1.0)) < 1.0:
+				ring = float(status["capture_progress"])
 	if wake > 0.0:
 		# It cannot win yet; the ring's color says whose men stand there.
 		note = "Opens"
@@ -75,6 +76,8 @@ static func sentence(status: Dictionary, soldiers: int) -> String:
 	var time: String = clock(float(status.get("remaining", 0.0)))
 	if status.get("phase", "") == "unguarded" and int(status.get("owner", -1)) == 0:
 		return "Nobody guards it. Send a soldier into the ring."
+	if status.get("phase", "") == "neutralizing" and int(status.get("owner", -1)) == 0:
+		return "Enemies take it from you. Send soldiers into the ring."
 	match int(status.get("owner", -1)):
 		0: return "Keep a soldier in the ring for %s to win" % time
 		1: return "They win in %s. Send soldiers into the ring." % time

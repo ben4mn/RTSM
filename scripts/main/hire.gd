@@ -187,7 +187,7 @@ func _arrive(player_id: int, man: Dictionary) -> bool:
 func bring(player_id: int, kind: int, count: int) -> void:
 	var room: int = int(UnitData.UNITS[kind]["pop_cost"])
 	for index: int in count:
-		var door: Dictionary = _door(player_id)
+		var door: Dictionary = _door(player_id, kind)
 		if door.is_empty():
 			return
 		GameManager.add_population(player_id, room, true)
@@ -196,9 +196,10 @@ func bring(player_id: int, kind: int, count: int) -> void:
 			return
 
 
-## Where a new man steps out: {"building", "attacked", "place"}, {} without a way out.
-func _door(player_id: int) -> Dictionary:
-	var building: BuildingBase = _place_for(player_id)
+## Where a new man steps out: {"building", "attacked", "place"}, {} without a way
+## out. Men of a plan (`brought`) come out of a Town Center where nothing trains soldiers.
+func _door(player_id: int, brought: int = -1) -> Dictionary:
+	var building: BuildingBase = _place_for(player_id, brought)
 	if building == null:
 		return {}
 	var attacked: BuildingBase = _attacked_town(player_id)
@@ -233,9 +234,10 @@ func _attacked_town(player_id: int) -> BuildingBase:
 
 
 ## The building that trains him, else any that trains soldiers.
-func _place_for(player_id: int) -> BuildingBase:
-	var kind: int = kind_of(player_id)
+func _place_for(player_id: int, brought: int = -1) -> BuildingBase:
+	var kind: int = kind_of(player_id) if brought < 0 else brought
 	var other: BuildingBase = null
+	var town: BuildingBase = null
 	for entry: Variant in _main._player_buildings[player_id]:
 		if not is_instance_valid(entry) or entry.state != BuildingBase.State.ACTIVE or entry.is_queued_for_deletion():
 			continue
@@ -243,7 +245,9 @@ func _place_for(player_id: int) -> BuildingBase:
 			return entry
 		if other == null and entry.trainable_units.any(func(type: int) -> bool: return type in RallyMode.SOLDIERS):
 			other = entry
-	return other
+		elif other == null and brought >= 0 and entry.building_type == BuildingData.BuildingType.TOWN_CENTER:
+			town = entry
+	return other if other != null else town
 
 
 static func _room_for(player_id: int) -> int:

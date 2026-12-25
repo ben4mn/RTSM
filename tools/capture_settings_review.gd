@@ -59,17 +59,20 @@ func _profile(phone: Vector2i, notched: bool) -> void:
 		var name: String = "%dx%d-max-%s-%s" % [phone.x, phone.y, "notched" if notched else "ordinary", SECTIONS[index].to_lower()]
 		_expect(int(settings.get("_section")) == index, "touch selected " + name)
 		var card: Control = settings.get("_panel")
-		var scroll: Control = settings.get("_scroll")
+		var scroll: ScrollContainer = settings.get("_scroll")
 		var body: Control = settings.get("_body")
 		_expect(safe.grow(0.5).encloses(card.get_global_rect()), "card within safe area " + name)
-		_expect(scroll.get_global_rect().grow(1.0).encloses(body.get_global_rect()), "all settings fit without hidden scrolling " + name)
+		_expect(body.size.x <= scroll.size.x + 1.0, "settings fit the width " + name)
 		var controls: Array[Dictionary] = []
 		for child: Node in settings.find_children("*", "Control", true, false):
 			var control := child as Control
 			if not control.is_visible_in_tree() or not (control is BaseButton or control is Label or control is Range or control is LineEdit):
 				continue
+			if body.is_ancestor_of(control):
+				scroll.ensure_control_visible(control)
+				await get_tree().process_frame
 			var rect: Rect2 = control.get_global_rect()
-			_expect(safe.grow(0.5).encloses(rect), "visible control inside safe area: " + name + " " + control.name)
+			_expect(safe.grow(0.5).encloses(rect), "control can be scrolled into the safe area: " + name + " " + control.name)
 			controls.append({"name": str(control.name), "rect": str(rect), "text": str(control.get("text")) if control is Label or control is Button or control is LineEdit else ""})
 			if control is BaseButton:
 				_expect(control.size.y * pixel_scale.y >= 47.5, "48px physical touch height " + name + " " + control.name)

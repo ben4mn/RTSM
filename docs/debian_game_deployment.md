@@ -9,6 +9,7 @@ Public rough preview: https://game.4mn.org. The owner authorized public deployme
 - Active relative symlink: `/home/ben/aoem/site/current`.
 - Origin smoke endpoint: `http://127.0.0.1:3062/` on Debian, bound to loopback.
 - Containers: `aoem-game`, `aoem-game-tunnel` and `aoem-playtest-diagnostics`, all restart automatically.
+- What a player did in a match: `ssh debian 'docker exec aoem-playtest-diagnostics tar -C /data -cf - .'` gives one `latest.json` for each visit, and `python3 tools/playtest_diary.py <latest.json>` prints its diary (from beta.43 on): every card, every finger on the map, what the game said and how both sides stood.
 - Private report storage: `/home/ben/aoem/diagnostics-data`, outside the static releases, mode `0700`, owned by collector UID/GID `10001:10001`.
 - Isolated Compose network: `10.33.0.0/24`, selected after checking existing Docker networks and host routes; the server's automatic pools are exhausted.
 - Tunnel: `aoem-game`, UUID `a81df93e-953f-4e38-9e7f-a5d208f1af1d`.
@@ -78,7 +79,19 @@ On iPhone, open the URL in Safari and use Share → Add to Home Screen. Enable *
 
 This is a rough public preview. Desktop browser automation does not certify physical-phone touch behavior, safe areas, audio, or prolonged performance.
 
-## Latest release — 2026-11-17 swift riders
+## Latest release — 2026-12-24 two thumbs, one army
+
+`0.5.0-beta.42` (protocol 31, saves schema 3) from `ce86c0e8a7c0` (main after PR #94), release id `v050beta42-ce86c0e8a7c0`. It replaces the site `v050beta41-76b2621c830f` and the match server `v050beta25-291e13f35fdd` (protocol 29). The releases beta.6 to beta.41 are not described here: see `docs/overnight/` and `deployment-backups/<id>/` on Debian.
+
+Built from clean clones of a git bundle of main. The site was exported twice on the Mac mini with `tools/build_mobile_web_beta.sh`; both exports were identical, 39 files. The match server was prepared on Debian with `tools/prepare_match_server.py` at low priority: 2245 context files, image `sha256:9d8b710a948a…`, tagged `aoem-online:v050beta42-ce86c0e8a7c0`.
+
+Cut over on 2026-12-24 at 14:56 UTC, server first: `deployment-backups/<id>/previous-state.txt`, tag `aoem-online:rollback-<id>`, no connection on 9080, `match-server` repointed, `up -d --no-build --no-deps online` (`AOEM_MATCH_SERVER_READY port=9080 protocol=31`), then `site/current` switched under the publication lock and `new-state.txt` written. The collector and the tunnel were not touched.
+
+Verified: public `version.json`, 39 of 39 public hashes, `run_online_tests.py --url wss://game.4mn.org/match --rooms-only` and `--combat-only`, and a first solo match by touch on the public page in the sizes of the opened Duo and of iPhone 17 without a browser error. Before the release: the focused suite on the mini, solo saves, a beta.41 save resumed, the six online modes with a private server.
+
+Rollback: as described under swift riders below, with this release's `previous-state.txt` and `rollback-v050beta42-ce86c0e8a7c0`; it brings back protocol 29.
+
+## Previous release — 2026-11-17 swift riders
 
 `0.5.0-beta.5` (protocol 22) from `a3fc2840cc3a`, release id `v050beta5-a3fc2840cc3a`. Cut over with the scripted procedure below (same steps as beta.2), after `0.5.0-beta.3` (`v050beta3-c605949773ba`, protocol 21: long-press queued attack, tap-to-drop, View tray removed, Villager first lesson, Mongol buildings full HP) and `0.5.0-beta.4` (`v050beta4-2eace69b65e3`, protocol 21: Scout+TC fix, one-tap Build, More+Close command bar, single cues). beta.5: Mongol Outriders cost 20% less (36 Medium AI matches: Mongols 42%, French 58%, English 50%) and a single idle count.
 

@@ -47,7 +47,7 @@ func _test_villagers() -> void:
 	expect(_queue(tc).size() == 5, "five quick taps must queue five, got %d" % _queue(tc).size())
 	expect(food - _food() == 5 * int(UnitData.get_unit_cost(U.VILLAGER, 0)["food"]), "five villagers cost %d" % (food - _food()))
 	expect(deck.card(&"train:villager").badge == "5", "the card says %s" % deck.card(&"train:villager").badge)
-	expect(deck.card(&"train:meet").look == DeckCard.Look.EMPTY, "Meet shows before the first soldier building")
+	expect(not deck.card(&"train:meet").visible, "Meet shows before the first soldier building")
 	_clear_queues()
 
 
@@ -104,8 +104,8 @@ func _test_refusals() -> void:
 	expect(deck.line_shown() == "Build a House first" and deck.card(&"town:homes").pointed, "no room says %s" % deck.line_shown())
 	_room(200)
 	await wait(0.3)
-	expect(TrainOrders.TYPES.keys().filter(func(id: StringName) -> bool: return deck.card(id).look != DeckCard.Look.EMPTY) == [&"train:villager", &"train:infantry"], "the first age has a Villager and the Barracks")
-	expect(deck.owns_point(center(&"train:archer")), "the place of the Archer is the map's")
+	expect(TrainOrders.TYPES.keys().filter(func(id: StringName) -> bool: return deck.card(id).visible) == [&"train:villager", &"train:infantry"], "the first age has a Villager and the Barracks")
+	expect(not deck.covers(center(&"train:archer")), "the empty place of the Archer takes touches")
 
 
 ## Cards that come with an age glow until they were on the screen for 4 s; till
@@ -118,7 +118,7 @@ func _test_new_age() -> void:
 	await wait(0.4)
 	expect(card(&"pad:train").fresh and card(&"pad:build").fresh, "no dot for the new cards")
 	await _open_train()
-	expect(card(&"train:archer").look != DeckCard.Look.EMPTY and card(&"train:archer").fresh and not card(&"train:infantry").fresh and not card(&"train:villager").fresh and card(&"train:siege").look == DeckCard.Look.EMPTY, "the Archer card is there and glows")
+	expect(card(&"train:archer").visible and card(&"train:archer").fresh and not card(&"train:infantry").fresh and not card(&"train:villager").fresh and not card(&"train:siege").visible, "the Archer card is there and glows")
 	await wait(0.4)
 	expect(not card(&"pad:train").fresh and card(&"pad:build").fresh, "the dot goes when its bar opens, the other stays")
 	await wait(1.5)
@@ -285,6 +285,7 @@ func _test_meet() -> void:
 	await frames(3)
 	tap(&"train:meet")
 	expect(meet.mode == RallyMode.Mode.ARMY and deck.card(&"train:meet").note == "At army", "a tap must switch to the army")
+	expect(line() == "New soldiers run to your largest group", "with an army it says '%s'" % line())
 	# The first waits beside the Barracks; with the third all three go.
 	var recruit: UnitBase = await _born(barracks, U.INFANTRY)
 	await wait(0.6)
@@ -305,6 +306,17 @@ func _test_meet() -> void:
 		(unit as UnitBase).command_move(tc.global_position + Vector2(200, 160))
 	await wait(0.7)
 	expect(meet.mode == RallyMode.Mode.TOWN, "an army that runs home must turn Meet back to the town")
+	# He sent them home and taps Meet to say so: it stays, once.
+	var trains: TrainOrders = main.deck_orders.handlers[&"train"]
+	tap(&"train:meet")
+	expect(meet.mode == RallyMode.Mode.TOWN and line() == "New soldiers meet in town", "a tap turns Meet back to the army that runs: %s" % line())
+	tap(&"train:meet")
+	expect(meet.mode == RallyMode.Mode.ARMY, "a second tap means the army")
+	tap(&"train:meet")
+	trains._turned_at = Time.get_ticks_msec() - TrainOrders.TURNED_MSEC
+	tap(&"train:meet")
+	expect(meet.mode == RallyMode.Mode.ARMY, "long after it has turned a tap changes nothing")
+	tap(&"train:meet")
 	expect(recruit.move_target.distance_to(tc.global_position) < RallyMode.HOME_REACH + 200.0, "the recruit still runs to the front")
 	# A fixed place, dragged onto the map.
 	var from: Vector2 = center(&"train:meet")
@@ -325,7 +337,11 @@ func _test_meet() -> void:
 	await _open_train()
 	tap(&"train:meet")
 	expect(meet.mode == RallyMode.Mode.TOWN, "a tap must take the flag back")
-	remove(army)
+	remove(main._player_units[0].filter(func(unit: Variant) -> bool: return main._is_live_owned_fighter(unit)))
+	(main.deck_orders.handlers[&"train"] as TrainOrders)._turned_at = -TrainOrders.TURNED_MSEC
+	tap(&"train:meet")
+	expect(meet.mode == RallyMode.Mode.ARMY and line() == "No army yet. New soldiers wait in town.", "without a soldier it says '%s'" % line())
+	tap(&"train:meet")
 
 
 func _test_star() -> void:

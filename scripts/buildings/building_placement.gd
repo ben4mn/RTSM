@@ -167,6 +167,8 @@ func _setup_ghost_sprite() -> void:
 	var tex_path: String = BuildingBase.get_sprite_texture_path(current_building_type, _player_owner)
 	if tex_path != "" and ResourceLoader.exists(tex_path):
 		_ghost_sprite.texture = load(tex_path)
+		if KingdomArt.is_kingdom_texture(_ghost_sprite.texture):
+			_ghost_sprite.material = OwnerPennant.material_of(_player_owner)
 	BuildingBase.configure_art_sprite(_ghost_sprite, current_building_type, current_footprint)
 	_ghost_sprite.position = BuildingBase.get_footprint_center_offset(current_footprint, get_parent())
 	_ghost_art_rect = _ghost_sprite.get_rect()

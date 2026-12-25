@@ -63,7 +63,7 @@ func run_cases() -> void:
 	var tower: BuildingBase = main._spawn_building(BuildingData.BuildingType.WATCH_TOWER, 0, free_tile(tc_tile() + Vector2i(8, 2)))
 	tower.complete_instantly()
 	expect(Garrison.capacity_of(tower) == 5, "Watch Tower holds five")
-	expect(tower.get_context_actions(0).is_empty(), "an empty tower offers no bell and no Ungarrison")
+	expect(not tower.get_context_actions(0).any(_is_release), "an empty tower offers no bell and no Ungarrison")
 	var archers: Array = []
 	for index: int in 6:
 		archers.append(spawn_at(UnitData.UnitType.ARCHER, 0, free_tile(map.world_to_tile(tower.global_position) + Vector2i(2, 2), index)))
@@ -71,11 +71,21 @@ func run_cases() -> void:
 	expect(Garrison.order_garrison(archers, tower) == 5, "a sixth archer is refused the order")
 	await step_until(func() -> bool: return Garrison.count(tower) == 5, 25.0)
 	expect(Garrison.count(tower) == 5 and Garrison.bonus_arrows(tower) == 5, "five archers inside add five arrows")
-	expect(str(tower.get_context_actions(0)[0].id) == Garrison.ACTION_RELEASE, "a manned tower offers Ungarrison")
+	expect(tower.get_context_actions(0).any(_is_release), "a manned tower offers Ungarrison")
+	expect(main.ext.run_command("ungarrison", 0, {"target": 1, "villagers": 1}, [], tower, Vector2.ZERO) == "Nobody inside" and Garrison.count(tower) == 5, "Back to work empties a tower of soldiers")
 	expect(Garrison.ungarrison(tower) == 5 and Garrison.count(tower) == 0, "tower empties on Ungarrison")
 	for archer: UnitBase in archers:
 		expect(archer.is_inside_tree() and archer.current_state != UnitBase.State.GARRISONED, "archer is back outside")
 
+	# --- Back to work from a guest: also a villager who still runs there.
+	var worker: UnitBase = spawn_at(UnitData.UnitType.VILLAGER, 0, free_tile(map.world_to_tile(tower.global_position) + Vector2i(5, 5)))
+	expect(Garrison.order_garrison([worker], tower) == 1, "the villager is refused")
+	expect(main.ext.run_command("ungarrison", 0, {"target": 1, "villagers": 1}, [], tower, Vector2.ZERO) == "" and worker._garrison_target == null, "Back to work does not turn the villager round")
+
 	# --- Siege never garrisons.
 	var ram: UnitBase = spawn_at(UnitData.UnitType.SIEGE, 0, free_tile(tc_tile() + Vector2i(6, 2)))
 	expect(Garrison.order_garrison([ram], tc) == 0, "siege cannot garrison")
+
+
+func _is_release(action: Dictionary) -> bool:
+	return str(action.id) == Garrison.ACTION_RELEASE

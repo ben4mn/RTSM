@@ -36,6 +36,9 @@ func _picker() -> ArmyPicker:
 
 func _men_at_the_site() -> void:
 	var site: Vector2 = map.sacred_site.global_position
+	var began: float = GameManager.game_time
+	# Shortly before it opens. Earlier nobody has to stand there.
+	GameManager.game_time = maxf(GameManager.game_time, map.sacred_site.victory_wake_time - ArmyPicker.SITE_LEAD_SECONDS + 5.0)
 	var guards: Array[UnitBase] = _squad(4, site + Vector2(-30, -30))
 	var others: Array[UnitBase] = _squad(3, tc.global_position + Vector2(90, 120))
 	await step(0.5)
@@ -43,26 +46,32 @@ func _men_at_the_site() -> void:
 	map.selection_mgr.deselect_all()
 	var tapped: Dictionary = _picker().army(false)
 	expect(tapped["units"].size() == 4 and str(tapped["line"]).begins_with("4 here. Hold Army for 7."), "Army at the Site: %s" % tapped["line"])
-	var held: Dictionary = _picker().army(true)
+	var held: Dictionary = _picker().army(true, tapped["units"])
 	expect(held["units"].size() == 7, "Hold picks %d of 7" % held["units"].size())
 	expect(guards.all(func(unit: UnitBase) -> bool: return unit in held["units"]), "Hold lets go of the men in view")
 	var everybody: Array[Node2D] = []
 	everybody.assign(held["units"])
 	map.selection_mgr.select_many(everybody)
 	main.deck_orders.refresh()
-	expect(card(&"army:all").badge == "4/7", "a tap takes the 4 in view and Army says %s" % card(&"army:all").badge)
+	expect(card(&"army:all").badge == "7", "all 7 are in your hand and Army says %s" % card(&"army:all").badge)
+	map.selection_mgr.deselect_all()
+	main.deck_orders.refresh()
+	expect(card(&"army:all").badge == "4", "a tap takes the 4 in view and Army says %s" % card(&"army:all").badge)
 	map.selection_mgr.deselect_all()
 	await look_at_place(tc.global_position)
 	held = _picker().army(true)
 	tapped = _picker().army(false)
-	expect(tapped["units"].size() == 3 and str(tapped["line"]) == "3 picked. 4 stay at the Site.", "from home a tap takes %d: %s" % [tapped["units"].size(), tapped["line"]])
-	expect(held["units"].size() == 7, "from home Hold takes %d: %s" % [held["units"].size(), held["line"]])
+	# Three hold the Site, the fourth is free.
+	expect(tapped["units"].size() == 3 and str(tapped["line"]) == "3 here. Hold Army for 4.", "from home a tap takes %d: %s" % [tapped["units"].size(), tapped["line"]])
+	expect(held["units"].size() == 4 and str(held["line"]) == "4 picked. 3 stay at the Site.", "from home Hold takes %d: %s" % [held["units"].size(), held["line"]])
+	held = _picker().army(true, held["units"])
+	expect(held["units"].size() == 7, "once more it takes %d of 7" % held["units"].size())
 	main.deck_orders.refresh()
-	expect(card(&"army:all").badge == "3/7", "4 guard the Site, a tap takes the 3 at home, and Army says %s" % card(&"army:all").badge)
+	expect(card(&"army:all").badge == "3", "a tap takes the 3 at home, and Army says %s" % card(&"army:all").badge)
 	# A fight there changes nothing. An order does, before he leaves the ring.
 	var enemy: UnitBase = place(U.INFANTRY, 1, guards[0].global_position + Vector2(30, 0))
 	guards[0].command_attack(enemy, false, false)  # As he does by himself.
-	expect(guards[0].current_state == UnitBase.State.ATTACKING and _picker().census()["guards"].size() == 4, "a guard who fights no longer counts as one")
+	expect(guards[0].current_state == UnitBase.State.ATTACKING and _picker().census()["guards"].size() == 3, "who fights there no longer holds it")
 	remove([enemy])
 	guards[0].command_stop()
 	_picker().census()
@@ -72,7 +81,12 @@ func _men_at_the_site() -> void:
 	others[0].global_position = site
 	others[0].command_move(tc.global_position)
 	expect(others[0] in _picker().census()["free"], "a man on his way counts as a guard")
-	remove(guards + others)
+	# Long before it opens a few keep it as they do a shrine, and a crowd is an army.
+	GameManager.game_time = began
+	expect(_picker().census()["guards"].size() == ArmyPicker.SHRINE_GUARDS, "long before it opens %d guard it" % _picker().census()["guards"].size())
+	var crowd: Array[UnitBase] = _squad(2, site)
+	expect(crowd.all(func(man: UnitBase) -> bool: return man in _picker().census()["free"]), "long before it opens a crowd guards it")
+	remove(guards + others + crowd)
 
 
 func _raid_far_away() -> void:
@@ -97,15 +111,21 @@ func _hidden_army() -> void:
 	var far: Array[UnitBase] = _squad(3, tc.global_position + FAR)
 	await look_at_place(tc.global_position)
 	map.selection_mgr.deselect_all()
-	expect(snap()["army"]["eye"] == &"", "with nobody picked there is an eye")
+	expect(&"army:all" not in snap()["army"]["eyes"], "with nobody picked there is an eye")
 	map.selection_mgr.select_single(near[0])
-	expect(snap()["army"]["eye"] == &"", "with the picked in view there is an eye")
+	expect(&"army:all" not in snap()["army"]["eyes"], "with the picked in view there is an eye")
 	map.selection_mgr.select_single(far[0])
-	expect(snap()["army"]["eye"] == &"army:all", "Army does not lead to those in your hand: %s" % snap()["army"]["eye"])
+	expect(&"army:all" not in snap()["army"]["eyes"], "with others in view Army leads to one who is far away: %s" % [snap()["army"]["eyes"]])
+	await hold(&"army:all", 0.45)
+	expect(map.selection_mgr.selected.size() == 9, "a held Army takes %d of 9" % map.selection_mgr.selected.size())
+	remove(near)
+	near.clear()
+	map.selection_mgr.select_many(Array(far, TYPE_OBJECT, &"Node2D", null))
+	expect(&"army:all" in snap()["army"]["eyes"], "Army does not lead to those in your hand: %s" % [snap()["army"]["eyes"]])
 	tap(&"army:all")
 	await frames(2)
-	expect(map.selection_mgr.selected == [far[0]] and map.selection_mgr.is_picked_in_view(), "Army picked anew or did not go there")
-	expect(snap()["army"]["eye"] == &"", "the eye stays while you see them")
+	expect(map.selection_mgr.selected.size() == 3 and map.selection_mgr.is_picked_in_view(), "Army picked anew or did not go there")
+	expect(&"army:all" not in snap()["army"]["eyes"], "the eye stays while you see them")
 	remove(far)
 	remove(near)
 
@@ -163,16 +183,22 @@ func _healed_men_help_again() -> void:
 	remove([soldier])
 
 
+## The age and the plan with its men on one card, Age III like Age II.
 func _new_age() -> void:
-	main.deck_orders.refresh()
-	GameManager.advance_age(0, "raiders")
-	for turn: int in 20:
-		await wait(0.2)
+	var before: int = GameManager.get_player_age(0)
+	for step_of: Array in [[2, "raiders", "Raiders: 2 Riders, triple loot"], [3, "guardians", "Guardians: 3 Warriors, Site in 2:00"]]:
+		var opens: String = "You reached %s / " % DeckWords.AGES[step_of[0]]
 		main.deck_orders.refresh()
-		if notices().any(func(text: String) -> bool: return text.begins_with("You reached Age II / ")):
-			break
-	var told: Array = notices().filter(func(text: String) -> bool: return text.begins_with("You reached Age II / "))
-	expect(told.size() == 1 and told[0].ends_with("Raiders: 2 Riders, triple loot"), "a new age is told as %s" % [notices()])
+		GameManager.advance_age(0, step_of[1])
+		var told: Array = []
+		for turn: int in 40:
+			await wait(0.2)
+			main.deck_orders.refresh()
+			told = notices().filter(func(text: String) -> bool: return text.begins_with(opens))
+			if not told.is_empty():
+				break
+		expect(told.size() == 1 and told[0].ends_with(step_of[2]), "a new age is told as %s" % [notices()])
+	GameManager.players[0]["age"] = before
 
 
 ## Each match left a listener behind on the bank.

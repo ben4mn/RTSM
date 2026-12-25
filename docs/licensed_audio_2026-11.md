@@ -1,6 +1,6 @@
 # Sound identity audio: sources, licences and processing (2026-11)
 
-Every file under `assets/audio/identity/` is an edit of a recording released under **CC0 1.0** (public-domain dedication). Nothing here carries an attribution or share-alike obligation; the credits below are given by choice. No file was shipped whose licence could not be confirmed on its source page. The earlier Kenney palette is documented in `docs/licensed_audio_2026-10-25.md` and is unchanged.
+Every file under `assets/audio/identity/` (the spoken lines have their own section below) is an edit of a recording released under **CC0 1.0** (public-domain dedication). Nothing here carries an attribution or share-alike obligation; the credits below are given by choice. No file was shipped whose licence could not be confirmed on its source page. The earlier Kenney palette is documented in `docs/licensed_audio_2026-10-25.md` and is unchanged.
 
 **Listening quality is unverified.** The set was chosen from descriptions, titles, waveform envelopes and spectral measurements, and built and measured without anyone hearing it. Treat every track and cue as a candidate the owner can veto; removing one is a one-line change in `tools/audio/build_sound_identity.py` (effects, ambience) or `scripts/audio/music_director.gd` (playlists).
 
@@ -146,6 +146,14 @@ Processing for every effect: source decoded to mono 32 kHz; each layer cut to th
 | `trained_villager_NN.wav` | 2 | event | 0.35-0.51 s | -7.8 to -6.1 | RPG Sound Pack (artisticdude); Kenney Interface Sounds 1.0 |
 | `villager_hit_NN.wav` | 3 | combat | 0.25-0.34 s | -4.9 to -3.4 | 75 CC0 breaking / falling / hit sfx (rubberduck); RPG Sound Pack (artisticdude); Kenney Impact Sounds 1.0; 100 CC0 SFX (rubberduck) |
 
+## Spoken lines (2026-12)
+
+The 91 lines in `assets/audio/voices/` are not recordings. They were synthesised with **Kokoro-82M v1.0** by hexgrad, licence **Apache 2.0**, from https://huggingface.co/hexgrad/Kokoro-82M (revision `f3ff3571791e39611d31c381e3a41a3af07b4987`, `kokoro-v1_0.pth` SHA-256 `496dba118d1a58f5f3db2efc88dbdc216e0483fc89fe6e47ee1f2c53f18ad1e4`, retrieved 2026-12-24). The model is not in this repository and the game does not need it. The words, phonemes and mixes are our own.
+
+`tools/audio/build_voices.py` holds the table of lines and makes them again: `make` and `check` where the model and WhisperX are, then `install` here. `assets/audio/voices/manifest.json` has words, phonemes, voice, length, level, peak and SHA-256 of every file. It names its source without a web scheme, because `tools/verify_mobile_web_artifacts.py` allows no new addresses in the game.
+
+People are at -20 dBFS spoken level and play at -3 dB, the narrator at -19 dBFS and 0 dB; peaks are at most -3 dBFS. A speech recogniser read every line back word for word. **Nobody has judged by ear how they sound.**
+
 ## Loudness targets
 
 | Group | Target | Ceiling | Why |
@@ -161,6 +169,18 @@ Processing for every effect: source decoded to mono 32 kHz; each layer cut to th
 | Effects `ack`, `building` (selection and orders) | -24 dBFS active RMS | -6 dBFS | Heard on every tap; must stay pleasant |
 
 "Active RMS" is the RMS of the 20 ms frames within 20 dB of the loudest frame, which is meaningful for sounds too short for a gated EBU R128 measurement. Measured spread per class is within about 1.5 dB of target; per-cue run-time gains, random level/pitch spread, cooldowns and voice limits are in the `IDENTITY` table of `scripts/managers/audio_manager.gd`.
+
+## The clips and their sound (added 2026-12-24)
+
+The five videos in `web/cinema/`, their sound in `assets/audio/cinema/` and their last pictures in `assets/ui/cinema/` are not CC0 recordings. They were made on 24 December 2026 with a paid video generator, in the owner's own account, for this game. No recording, picture or footage of anybody else was taken over by hand; the terms of the generator apply to them.
+
+| File | Length | Shown |
+| --- | --- | --- |
+| `cinema_opening.mp4` | 7.33 s | while the game loads |
+| `cinema_victory_blue.mp4`, `_red`, `_green` | 5, 5, 4 s | after a victory of the French, the English, the Mongols |
+| `cinema_defeat.mp4` | 5 s | after a defeat |
+
+All are 1280x720, 24 fps, H.264 High with AAC, index first. The encoder's own note was taken out of the video stream without encoding again; pictures and sound are bit for bit the same. The Ogg files hold the sound of the clips after a match (red uses that of blue); loudness is -18 LUFS, -20 for the defeat.
 
 ## Verification performed (and not performed)
 

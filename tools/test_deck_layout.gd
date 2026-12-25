@@ -91,13 +91,8 @@ func _check(what: String, safe: Rect2) -> void:
 			if not each.is_visible_in_tree():
 				continue
 			var place: Rect2 = each.get_global_rect()
-			var window: Control = each.get_parent().get_parent() if String(id).begins_with("upgrades:") and id != &"upgrades:age" else null
-			if window != null:
-				# The last upgrade is cut on purpose: it tells that there is more.
-				var part: Rect2 = place.intersection(window.get_global_rect())
-				if part.size.x < place.size.x - 0.1:
-					continue
-			expect(place.size.x >= 47.99 and place.size.y >= 47.99, "%s: %s is too small %s" % [what, id, place.size])
+			# The cards of a long row take touches down to the edge.
+			expect(place.size.x >= 47.99 and place.size.y >= (43.99 if String(id).get_slice(":", 0) in ["build", "upgrades"] else 47.99), "%s: %s is too small %s" % [what, id, place.size])
 			expect(safe.grow(0.1).encloses(place), "%s: %s leaves the safe area %s" % [what, id, place])
 			for other: StringName in seen:
 				expect(not seen[other].grow(-0.1).intersects(place.grow(-0.1)), "%s: %s lies on %s" % [what, id, other])

@@ -45,7 +45,7 @@ func _run() -> void:
 	for check: Callable in [
 		_test_next_enemy_same_think, _test_next_enemy_order, _test_target_goes_inside, _test_queued_order_comes_first,
 		_test_no_arrows_for_the_dying, _test_crowded_target, _test_order_survives_opportunity,
-		_test_go_on_to_a_lost_enemy, _test_runner_is_let_go, _test_riding_through_is_no_retreat, _test_won_fight_then_walk, _test_group_keeps_good_matches, _test_charge_needs_a_way, _test_charge_during_a_swing, _test_warriors_stop_a_charge, _test_gallop_past_warriors, _test_target_dies_in_mid_gallop, _test_friends_help, _test_town_is_defended, _test_town_comes_down, _test_who_does_not_help, _test_run_is_saved, _test_surround, _test_room_for_everybody,
+		_test_go_on_to_a_lost_enemy, _test_runner_is_let_go, _test_riding_through_is_no_retreat, _test_won_fight_then_walk, _test_a_tap_means_now, _test_charge_needs_a_way, _test_charge_during_a_swing, _test_warriors_stop_a_charge, _test_gallop_past_warriors, _test_target_dies_in_mid_gallop, _test_friends_help, _test_town_is_defended, _test_town_comes_down, _test_nobody_drifts_under_arrows, _test_undefended_town, _test_who_does_not_help, _test_run_is_saved, _test_surround, _test_room_for_everybody,
 	]:
 		check.call()
 		_clear()
@@ -93,16 +93,16 @@ func _test_go_on_to_a_lost_enemy() -> void:
 	near.current_state = UnitBase.State.DEAD
 	(men[1] as UnitBase)._process(STEP)
 	_expect((men[1] as UnitBase).current_state == UnitBase.State.IDLE, "an enemy who dies in front of him leaves him there")
-	# In a group he first ends the fight he is winning, and still goes after.
+	# In a group too the tap means now, also for who is winning his fight.
 	var bow: UnitBase = _unit(A, 0, Vector2(300, 0))
 	var beaten: UnitBase = _unit(W, 1, Vector2(330, 0))
 	var tapped: UnitBase = _unit(H, 1, Vector2(300, -200))
 	_unit(W, 0, Vector2(300, -240))
 	bow.command_attack(beaten)
 	UnitBattleSense.send_at([bow, _unit(A, 0, Vector2(290, 20))], tapped)
-	_expect(bow.attack_target == beaten and bow.queued_orders.size() == 1, "he keeps the Warrior he beats and will go on")
-	tapped.current_state = UnitBase.State.DEAD
+	_expect(bow.attack_target == tapped and bow.queued_orders.is_empty(), "he goes on with the Warrior he beats")
 	beaten.current_state = UnitBase.State.DEAD
+	tapped.current_state = UnitBase.State.DEAD
 	bow._process(STEP)
 	_expect(bow.current_state == UnitBase.State.MOVING and bow.attack_move and bow.move_target.distance_to(tapped.global_position) < 40.0, "then he goes to where the tapped one was: state %d" % bow.current_state)
 	var rival: UnitBase = _unit(W, 1, Vector2(0, 600))
@@ -179,23 +179,15 @@ func _test_won_fight_then_walk() -> void:
 	_expect(fighter.current_state == UnitBase.State.IDLE and not fighter._told_to_run, "the next leg of a route after a won fight is no retreat")
 
 
-func _test_group_keeps_good_matches() -> void:
+func _test_a_tap_means_now() -> void:
 	var rider: UnitBase = _unit(H, 0, Vector2.ZERO)
 	var friend: UnitBase = _unit(W, 0, Vector2(0, 30))
 	var bow: UnitBase = _unit(A, 1, Vector2(20, 0))
 	var tapped: UnitBase = _unit(W, 1, Vector2(80, 0))
 	var group: Array = [rider, friend]
 	rider.command_attack(bow, false, false)
-	for unit: UnitBase in group:
-		UnitBattleSense.order_attack(unit, tapped, group)
-	_expect(rider.attack_target == bow and friend.attack_target == tapped, "in a group order a rider finishes the Archer it is fighting")
-	bow.current_state = UnitBase.State.DEAD
-	rider._process(STEP)
-	_expect(rider.attack_target == tapped, "then it takes the tapped enemy")
-	bow.current_state = UnitBase.State.ATTACKING
-	rider.command_attack(bow, false, false)
-	UnitBattleSense.order_attack(rider, tapped, [rider])
-	_expect(rider.attack_target == tapped, "ordered alone it goes at once")
+	UnitBattleSense.send_at(group, tapped)
+	_expect(group.all(func(unit: UnitBase) -> bool: return unit.attack_target == tapped and unit.queued_orders.is_empty()), "a tap on an enemy means now, for everybody who is picked")
 
 
 func _chevalier(owner: int, at: Vector2) -> UnitBase:
@@ -364,7 +356,7 @@ func _test_crowded_target() -> void:
 		_step(crowd)
 	_expect(wanted.hp < 5000.0, "soldiers with room at the target hit it")
 	_expect(beside.hp < 5000.0, "soldiers without room fight the enemy in front of them")
-	_expect(crowd.all(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(unit.attack_target.global_position) <= unit.attack_range + 8.5), "nobody is left waiting behind the crowd")
+	_expect(crowd.all(func(unit: UnitBase) -> bool: return unit.global_position.distance_to(unit.attack_target.global_position) <= unit.strike_reach(unit.attack_target) + 0.5), "nobody is left waiting behind the crowd")
 
 
 func _test_order_survives_opportunity() -> void:
@@ -391,7 +383,7 @@ func _test_friends_help() -> void:
 	enemy.hp = 5000.0
 	for tick: int in 60:
 		_step([idle])
-	_expect(idle.global_position.distance_to(enemy.global_position) <= idle.attack_range + 8.5, "it gets all the way there")
+	_expect(idle.global_position.distance_to(enemy.global_position) <= idle.strike_reach(enemy) + 0.5, "it gets all the way there")
 
 
 ## A raider at a wall or on a villager: the soldiers who stand near by do not
@@ -467,6 +459,61 @@ func _test_town_comes_down() -> void:
 	for tick: int in 4:
 		rival._process(0.4)
 	_expect(rival.current_state == UnitBase.State.IDLE, "the computer picks its targets itself")
+
+
+func _test_nobody_drifts_under_arrows() -> void:
+	var town: BuildingBase = _building(TOWN_CENTER, 1, Vector2.ZERO)
+	var reach: float = town.tower_attack_range
+	var tower: BuildingBase = _building(HOUSE, 1, Vector2(-reach - 130.0, 0))
+	var man: UnitBase = _unit(W, 0, tower.global_position - _center + Vector2(-50, 0))
+	_expect(UnitBattleSense.send_at([man], tower) == 1, "he takes the order")
+	for tick: int in 200:
+		_step([man])
+	_expect(tower.hp < tower.max_hp, "he hits what he was sent at")
+	tower.state = BuildingBase.State.DESTROYED
+	var least: float = INF
+	for tick: int in 400:
+		_step([man])
+		least = minf(least, man.global_position.distance_to(town.global_position))
+	_expect(man.attack_building_target == null and least > reach, "he goes on to the Town Center by himself: %.0f from it, it reaches %.0f" % [least, reach])
+	# Nor after a man who runs under its arrows, whom he chose himself.
+	var lure: UnitBase = _unit(W, 1, Vector2(-reach - 60.0, 0))
+	lure.damage = 0.0
+	lure.max_hp = 100000.0
+	lure.hp = lure.max_hp
+	man.command_stop()
+	man.position = _center + Vector2(-reach - 110.0, 0)
+	for tick: int in 20:
+		_step([man])
+	_expect(man.attack_target == lure, "he fights who stands outside the arrows")
+	lure.command_move(_center + Vector2(-reach + 40.0, 0))
+	for tick: int in 300:
+		_step([man, lure])
+		least = minf(least, man.global_position.distance_to(town.global_position))
+	_expect(least > reach - 8.0 and man.attack_target != lure, "he follows under the arrows: %.0f of %.0f" % [least, reach])
+	# An order leads there.
+	man.command_attack(lure)
+	for tick: int in 200:
+		_step([man])
+	_expect(man.attack_target == lure and lure.hp < lure.max_hp, "an order is an order")
+	UnitBattleSense.send_at([man], town)
+	for tick: int in 400:
+		_step([man])
+	_expect(town.hp < town.max_hp, "and so is one at the Town Center")
+
+
+## Twenty Warriors at a Town Center nobody defends.
+func _test_undefended_town() -> void:
+	var town: BuildingBase = _building(TOWN_CENTER, 1, Vector2.ZERO)
+	var man: UnitBase = _unit(W, 0, Vector2(-200, 0))
+	Combat.deal_damage_to_building(man, town)
+	var alone: float = town.max_hp - town.hp
+	var seconds: float = town.max_hp / (alone * 20.0 * man.attack_speed)
+	_expect(seconds <= 30.0, "it takes 20 Warriors %.0f s" % seconds)
+	_unit(A, 1, Vector2(100, 60))
+	town.hp = town.max_hp
+	Combat.deal_damage_to_building(man, town)
+	_expect((town.max_hp - town.hp) * 2.0 < alone, "a defended one stands longer: %d and %.0f" % [town.max_hp - town.hp, alone])
 
 
 func _test_who_does_not_help() -> void:

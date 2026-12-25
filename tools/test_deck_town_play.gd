@@ -30,13 +30,13 @@ func run_cases() -> void:
 	await _test_danger()
 	_test_nobody_free()
 	_test_seen_before()
-	_test_falling()
 	await _test_shelter()
 	await _test_homes()
 	await _test_age_and_upgrades()
 	await _test_waiting()
 	_test_dry()
 	_test_offline()
+	await _test_all_food()
 
 
 func _test_stocks() -> void:
@@ -49,7 +49,12 @@ func _test_stocks() -> void:
 	main.deck_orders.refresh()
 	expect(deck.line_shown().contains("idle"), "the line tells about idle villagers, says %s" % deck.line_shown())
 	tap(&"town:food")
-	expect(_jobs()["food"] == 1 and _jobs()["idle"] == all - 1, "a tap sends one idle villager: %s" % _jobs())
+	expect(_jobs()["food"] == all and _jobs()["idle"] == 0, "a tap sends all who are idle: %s" % _jobs())
+	expect(deck.undo.newest_label() == "%d to Food" % all, "Undo names them all, says %s" % deck.undo.newest_label())
+	deck.undo.pop()
+	expect(_jobs()["food"] == 0 and _jobs()["idle"] == all, "one Undo brings them all back: %s" % _jobs())
+	main.deck_orders.refresh()
+	_town._send("food")
 	expect(not deck.line_shown().begins_with("Food") and deck.undo.newest_label() == "1 to Food", "Undo names it, the line says %s" % deck.line_shown())
 	var first: Villager = _on("food")[0]
 	expect(first.gather_target is WildlifeNode, "sheep near home come before berries, he went to %s" % first.gather_target)
@@ -186,23 +191,6 @@ func _test_seen_before() -> void:
 	worker.command_stop()
 
 
-## The small arrow is for a stock that keeps sinking, not for one purchase.
-func _test_falling() -> void:
-	var stock: Dictionary = ResourceManager._player_resources[0].duplicate()
-	ResourceManager._player_resources[0]["food"] = 50
-	var once: Array[Dictionary] = []
-	var steadily: Array[Dictionary] = []
-	for second: int in TownOrders.PACE_SECONDS + 1:
-		once.append({"food": 550 if second < 5 else 50, "wood": 200, "gold": 100})
-		steadily.append({"food": 150 - 10 * second, "wood": 200, "gold": 100})
-	_town._pace = once
-	expect(_town._falling().is_empty(), "one purchase is called a falling stock")
-	_town._pace = steadily
-	expect(_town._falling() == {"food": true}, "a sinking stock is not marked: %s" % _town._falling())
-	_town._pace = []
-	ResourceManager._player_resources[0] = stock
-
-
 ## Villagers inside after the bell are not on the map and take no orders.
 func _test_shelter() -> void:
 	var town: BuildingBase = main._player_town_center
@@ -283,8 +271,7 @@ func _test_age_and_upgrades() -> void:
 	main.deck_orders.refresh()
 	expect(card(&"town:age").look == DeckCard.Look.GOLD, "gold when it can be bought")
 	tap(&"town:age")
-	expect(deck.bar_name == &"upgrades" and not card(&"upgrades:carry").visible and not card(&"upgrades:attack").visible, "an upgrade is there in the first age")
-	expect(card(&"upgrades:age").note.ends_with("upgrades"), "the next age counts it: %s" % card(&"upgrades:age").note)
+	expect(deck.bar_name == &"upgrades" and not card(&"upgrades:tools").visible and not card(&"upgrades:attack").visible, "an upgrade is there in the first age")
 	await wait(0.25)
 	tap(&"upgrades:age:raiders")
 	expect(not GameManager.get_age_up_state(0).is_empty() and ResourceManager.get_resource(0, "food") == 900 - price, "the second tap starts the second age")
@@ -298,21 +285,26 @@ func _test_age_and_upgrades() -> void:
 	GameManager.advance_age(0)
 	tap(&"town:age")
 	await wait(0.25)
-	tap(&"upgrades:carry")
-	expect(GameManager.find_researching_building(0, "wheelbarrow") != null and card(&"upgrades:carry").progress >= 0.0, "Carry runs")
-	expect(card(&"upgrades:carry").cost.is_empty() and card(&"upgrades:carry").need.ends_with(" s"), "and shows its time, not its price: %s" % card(&"upgrades:carry").need)
+	var camp: BuildingBase = main._spawn_building(BuildingData.BuildingType.RESOURCE_CAMP, 0, free_tile(tc_tile() + Vector2i(-8, 5)))
+	camp.complete_instantly()
+	main.deck_orders.refresh()
+	await wait(0.8)
+	tap(&"upgrades:tools")
+	expect(GameManager.find_researching_building(0, "tools") != null and card(&"upgrades:tools").progress >= 0.0, "Tools runs")
+	expect(card(&"upgrades:tools").cost.is_empty() and card(&"upgrades:tools").need.ends_with(" s"), "and shows its time, not its price: %s" % card(&"upgrades:tools").need)
 	deck.undo.pop()
-	expect(GameManager.find_researching_building(0, "wheelbarrow") == null and ResourceManager.get_resource(0, "food") == 900, "and can be undone")
+	expect(GameManager.find_researching_building(0, "tools") == null and ResourceManager.get_resource(0, "food") == 900, "and can be undone")
 	await _test_missing_smithy()
-	expect(card(&"upgrades:age").need.begins_with("Needs a Range") and card(&"town:age").look != DeckCard.Look.GOLD, "the third age needs a building: %s" % card(&"upgrades:age").need)
-	tap(&"upgrades:age")
-	expect(deck.bar_name == &"build" and deck.line_shown() == "Build one of these for Age III", "a tap leads to Build: %s" % deck.line_shown())
+	expect(not card(&"upgrades:age:guardians").visible and card(&"town:age").look != DeckCard.Look.GOLD, "the third age can be chosen without its building")
+	deck.close_bar()
+	await wait(0.3)
 	tap(&"town:age")
 	await wait(0.25)
+	expect("Age III needs" in deck.line_shown(), "nobody says what the third age needs: %s" % deck.line_shown())
 	ResourceManager._player_resources[0] = {"food": 20, "wood": 900, "gold": 900}
 	main.deck_orders.refresh()
-	tap(&"upgrades:carry")
-	expect(card(&"town:food").short and deck.line_shown() == "Carry +35%: 155 more food", "too dear: %s" % deck.line_shown())
+	tap(&"upgrades:tools")
+	expect(card(&"town:food").short and deck.line_shown() == "Tools +25%: 180 more food", "too dear: %s" % deck.line_shown())
 	deck.close_bar()
 	deck.undo.clear()
 
@@ -335,16 +327,6 @@ func _test_missing_smithy() -> void:
 	await frames(2)
 	main.deck_orders.refresh()
 	expect(_count(SMITHY) == before and card(ATTACK).plus and ResourceManager._player_resources[0] == stores, "Undo takes the Smithy back")
-	# A Camp has no place of its own near home, yet its card finds one.
-	if card(&"upgrades:wood").plus:
-		before = _count(BuildingData.BuildingType.RESOURCE_CAMP)
-		await wait(0.8)
-		tap(&"upgrades:wood")
-		await frames(2)
-		expect(_count(BuildingData.BuildingType.RESOURCE_CAMP) == before + 1 or not deck.undo.newest_label().is_empty(), "the Camp card did nothing: %s" % deck.line_shown())
-		deck.undo.pop()
-		await frames(2)
-		main.deck_orders.refresh()
 
 
 ## Three stand idle and one holds a stock: those three go and nobody who works.
@@ -359,8 +341,8 @@ func _test_waiting() -> void:
 	for index: int in 3:
 		_workers()[index].command_stop()
 	main.deck_orders.refresh()
-	for stock: StringName in [&"town:food", &"town:wood", &"town:gold"]:
-		expect(card(stock).badge == "+3", "three wait and %s says '%s'" % [stock, card(stock).badge])
+	var badges: Array = [&"town:food", &"town:wood", &"town:gold"].map(func(stock: StringName) -> String: return card(stock).badge)
+	expect(badges.count("+3") == 1 and badges.count("") == 2, "three wait and the stocks say %s" % [badges])
 	var before: Dictionary = _jobs()
 	touch(0, center(&"town:wood"), true)
 	await wait(2.2)
@@ -376,6 +358,89 @@ func _test_waiting() -> void:
 	deck.undo.clear()
 
 
+## The number sends to whatever a tap on the source itself would: a deer farther
+## than usual, a stray sheep. With nothing left a second tap puts up a Farm.
+func _test_all_food() -> void:
+	const B := BuildingData.BuildingType
+	deck.close_bar()
+	deck.undo.clear()
+	give(1000)
+	var stock: Dictionary = {}
+	for node: Node2D in map.resource_nodes.values().filter(func(one: Variant) -> bool: return is_instance_valid(one)) + map.get_wildlife_nodes():
+		if node.resource_type == "food":
+			stock[node] = node.remaining
+			node.remaining = 0
+	for farm: BuildingBase in main._player_buildings[0].filter(func(one: BuildingBase) -> bool: return one.building_type == B.FARM):
+		main._player_buildings[0].erase(farm)
+		farm.free()
+	for worker: Villager in _workers():
+		worker.command_gather(map.get_nearest_reachable_resource_node("wood", worker.global_position, 0, {}, worker))
+	var director: WildlifeDirector = WildlifeDirector.of(map)
+	var far := Vector2i.ZERO
+	for step_to: Vector2i in BuildSites.rings(14):
+		var tile: Vector2i = tc_tile() + step_to
+		var away: float = FieldOrders.tiles_between(map.tile_to_world(tile), tc.global_position)
+		if away > 12.0 and away < 13.5 and map.is_tile_walkable(tile) and map.is_tile_visible_to_player(tile) and map.pathfinding.get_tile_path(map.world_to_tile(_workers()[0].global_position), tile).size() > 1 \
+				and main._player_buildings[0].all(func(one: BuildingBase) -> bool: return FieldOrders.tiles_between(one.global_position, map.tile_to_world(tile)) > WorkerMoves.ANIMAL_TILES):
+			far = tile
+			break
+	expect(far != Vector2i.ZERO, "no ground for a far deer")
+	var deer: WildlifeNode = director.spawn(9001, WildlifeData.DEER, map.tile_to_world(far))
+	await frames(2)
+	main.deck_orders.refresh()
+	tap(&"town:food")
+	expect(_workers().any(func(worker: Villager) -> bool: return worker.gather_target == deer), "a deer near home is no food for the number: %s" % line())
+	deer.remaining = 0
+	for worker: Villager in _workers():
+		worker.command_gather(map.get_nearest_reachable_resource_node("wood", worker.global_position, 0, {}, worker))
+	await wait(0.6)
+	var farms: Callable = func() -> int: return main._player_buildings[0].filter(func(one: BuildingBase) -> bool: return one.building_type == B.FARM).size()
+	main.deck_orders.refresh()
+	tap(&"town:food")
+	expect(line() == "No food left nearby. Tap again for a Farm." and farms.call() == 0, "without food the line says: %s" % line())
+	await wait(0.6)
+	tap(&"town:food")
+	await frames(2)
+	expect(farms.call() == 1, "the second tap builds %d Farms: %s" % [farms.call(), line()])
+	await wait(0.6)
+	tap(&"undo:last")
+	await frames(2)
+	expect(farms.call() == 0, "Undo leaves the Farm")
+	await wait(0.6)
+	# Without the wood it waits for it, as its card does.
+	ResourceManager._player_resources[0]["wood"] = 0
+	tap(&"town:food")
+	await wait(0.6)
+	tap(&"town:food")
+	await frames(2)
+	expect(main.deck_orders.is_kept(&"build:farm"), "without wood the Farm does not wait: %s" % line())
+	var price: String = line()
+	for turn: int in 2:
+		await wait(0.6)
+		deck.say("")
+		tap(&"town:food")
+		await frames(2)
+		expect(line() == price and main.deck_orders._waiting().size() == 1, "tap %d while a Farm waits: %s" % [turn, line()])
+	deck.undo.clear()
+	main.deck_orders._forget(&"build:farm")
+	# Too late it is a tap like the first.
+	await wait(0.6)
+	tap(&"town:food")
+	_town._farm_until = 0
+	await wait(0.6)
+	give(1000)
+	tap(&"town:food")
+	await frames(2)
+	expect(farms.call() == 0, "a late tap builds a Farm")
+	_town._farm_until = 0
+	for node: Node in stock:
+		if is_instance_valid(node):
+			node.remaining = stock[node]
+	director.nodes.erase(deer)
+	deer.queue_free()
+	await wait(0.6)
+
+
 func _test_dry() -> void:
 	var strategy: Node = main.get_node("StrategyController")
 	strategy.set_process(false)
@@ -389,10 +454,16 @@ func _test_dry() -> void:
 	deck.say("")
 	_town.tick()
 	expect(deck.line_shown() == "", "it says so once: %s" % deck.line_shown())
-	# A tap on the marked stock says it again and moves nobody.
+	# A tap on a marked stock says it again and moves nobody, but for food there is always something to do.
+	hints.lines["gold"] = "Gold is nearly gone. Tap Build, then Camp."
+	_town.tick()
+	deck.say("")
 	var before: Dictionary = _jobs()
+	tap(&"town:gold")
+	expect(deck.line_shown() == hints.lines["gold"] and deck.bar_name == &"" and _jobs() == before, "a tap on it says: %s" % deck.line_shown())
 	tap(&"town:food")
-	expect(deck.line_shown() == hints.lines["food"] and deck.bar_name == &"" and _jobs() == before, "a tap on it says: %s" % deck.line_shown())
+	expect(_jobs()["food"] == before["food"] + 1, "some food is left and nobody goes: %s" % deck.line_shown())
+	hints.lines["gold"] = ""
 	deck.close_bar()
 	deck.say("")
 	hints.lines["food"] = ""

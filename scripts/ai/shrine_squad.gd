@@ -65,7 +65,7 @@ func tick() -> void:
 	if units.is_empty():
 		if shrine != null:
 			_form(shrine)
-	elif shrine == null or _is_outmatched():
+	elif shrine == null or _is_outmatched() or ai._stand.is_alarmed():
 		for unit: UnitBase in units:
 			unit.command_move(ai._staging_point)
 		units.clear()
@@ -87,7 +87,7 @@ func recruit_first_pair() -> void:
 
 
 func _form(shrine: Node2D) -> void:
-	if ai._game_time < _retry_at:
+	if ai._stand.is_alarmed() or ai._game_time < _retry_at:
 		return
 	var wanted: int = _squad_for(shrine)
 	var free: Array = ai._get_fighting_units().filter(func(unit: UnitBase) -> bool:

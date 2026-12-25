@@ -32,6 +32,7 @@ func _lines() -> void:
 	_expect(STORY.win_line(plain) == "At 6:12 you had 4 soldiers against 15. You came back.", STORY.win_line(plain))
 	plain.facts.best_fight = {"at": 540.0, "down": 20, "lost": 2, "lead_before": -3, "lead_after": 14}
 	_expect(STORY.win_line(plain) == "The fight at 9:00 decided it: you lost 2, they lost 20.", STORY.win_line(plain))
+	_expect(STORY.win_line({"facts": {"best_fight": {"at": 271.0, "down": 15, "lost": 13}}}) == "Your biggest fight came at 4:31: you lost 13, they lost 15.", "the biggest fight reads differently")
 	_expect(STORY.win_line({"units_killed": 9, "units_lost": 0}) == "You did not lose a single unit.", "a perfect army is not told")
 
 
@@ -60,7 +61,10 @@ func _tracking() -> void:
 	main._fight_report.fights.clear()
 	story.consider_fight(fight)
 	story.consider_fight({"at": 150.0, "down": 6, "lost": 0})
+	story.consider_fight({"at": 155.0, "down": 14, "lost": 16})
+	_expect(int(story.summary().best_fight.down) == 8, "a lost fight is honoured: %s" % story.summary().best_fight)
 	story.consider_fight({"at": 160.0, "down": 14, "lost": 9})
+	story.consider_fight({"at": 170.0, "down": 9, "lost": 1})
 	# The best soldier still counts after falling.
 	main._player_units[0].erase(hero)
 	story.consider_best_unit(hero)
@@ -70,7 +74,7 @@ func _tracking() -> void:
 	resumed._restore(saved, null)
 	for told: Dictionary in [resumed.summary(), story.summary()]:
 		_expect(int(told.behind.get("mine", -1)) == 1 and int(told.behind.get("rival", -1)) == 8, "worst moment: %s" % told.behind)
-		_expect(int(told.best_fight.get("down", 0)) == 8 and int(told.best_fight.get("lost", -1)) == 0, "best fight: %s" % told.best_fight)
+		_expect(int(told.best_fight.get("down", 0)) == 14 and int(told.best_fight.get("lost", -1)) == 9, "best fight: %s" % told.best_fight)
 		_expect(int(told.best_unit.get("kills", 0)) == 8, "best soldier: %s" % told.best_unit)
 	resumed._restore({"behind": 4, "best_fight": {"down": 3}}, null)
 	_expect(resumed.summary().behind.is_empty() and resumed.summary().best_fight.is_empty(), "a damaged save invents facts")
@@ -88,11 +92,14 @@ func _records() -> void:
 		_expect(false, "Use an empty test profile. An existing file was left alone.")
 		return
 	_expect(RECORDS.take_unseen().is_empty(), "a new profile has a last match")
+	_expect(RECORDS.best_line(0, 0) == "" and RECORDS.best_line(1, 0) == "", "somebody who never won has a best time")
 	var first: Dictionary = RECORDS.finish(true, 600.0, 1, 0)
 	_expect(first.is_new and first.previous < 0.0, "the first win is a record")
 	_expect(not RECORDS.finish(true, 700.0, 1, 0).is_new and is_equal_approx(RECORDS.finish(true, 700.0, 1, 0).best, 600.0), "a slower win replaced the best")
 	_expect(RECORDS.finish(true, 900.0, 2, 0).is_new and RECORDS.finish(true, 900.0, 1, 1).is_new, "difficulty and rules keep their own times")
 	_expect(is_equal_approx(RECORDS.finish(true, 552.0, 1, 0).previous, 600.0), "the old best is unknown")
+	_expect(RECORDS.best_line(1, 0) == "Your best: 9:12." and RECORDS.best_line(0, 0) == "", "the best time: '%s', '%s'" % [RECORDS.best_line(1, 0), RECORDS.best_line(0, 0)])
+	_expect(RECORDS.best_line(2, 1) == "Not beaten yet." and RECORDS.best_line(0, 1) == "", "the next level: '%s'" % RECORDS.best_line(2, 1))
 	_expect(not RECORDS.finish(false, 60.0, 1, 0).is_new, "a defeat set a record")
 	# A page closed during the ending: told once in the menu, never replayed.
 	var missed: Dictionary = RECORDS.take_unseen()

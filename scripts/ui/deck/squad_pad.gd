@@ -2,8 +2,9 @@ class_name SquadPad
 extends DeckPanel
 ## The left thumb: who fights. Orders go to `army:*`. The types stand there for
 ## the rest of the match once you have owned soldiers of two kinds; before that
-## Army says it all. Save hurt above them while somebody in view is badly hurt,
-## and as long as soldiers are picked once it was there.
+## Army says it all. Save hurt above them through every fight you watch, while
+## somebody in view is badly hurt, and as long as soldiers are picked once it was
+## there.
 
 const TYPES: Dictionary[StringName, Array] = {
 	&"army:archer": ["squad_archer", UnitData.UnitType.ARCHER, "Archers"],
@@ -12,12 +13,13 @@ const TYPES: Dictionary[StringName, Array] = {
 	&"army:siege": ["squad_siege", UnitData.UnitType.SIEGE, "Siege"],
 }
 const FADE_SECONDS := 0.12
-const APPEAR_GUARD_MSEC := 100
-## Without anybody picked Save hurt stays this long after the last hurt one.
+## Without anybody picked Save hurt stays this long after the last hurt one and
+## after the fight.
 const HURT_LINGERS_MSEC := 2000
 ## Farther than any notch or home bar.
 const BEYOND := 120.0
-const EYE := Vector2(5, 4)
+## Inside the card: the next button is near.
+const EYE := Vector2(10, 9)
 
 var _up: bool = false
 ## Two kinds of soldiers were there: the types stay.
@@ -37,9 +39,11 @@ func build() -> void:
 	add_card(&"army:hurt", {"caption": "Save hurt", "layout": DeckCard.Layout.PAD, "icon": CommandIcons.get_icon("hurt"), "badge_warn": true,
 		"accessibility_name": "Send hurt soldiers home to heal", "tooltip_text": "Hurt soldiers run home and heal"})
 	for id: StringName in TYPES:
-		add_card(id, {"caption": TYPES[id][2], "layout": DeckCard.Layout.PAD, "on_down": true, "draggable": true,
+		add_card(id, {"caption": TYPES[id][2], "layout": DeckCard.Layout.PAD, "on_down": true, "draggable": true, "hold": DeckCard.Hold.ONCE,
 			"visible": false,
-			"accessibility_name": "Pick " + TYPES[id][2], "tooltip_text": "Pick them. Drag them to a place. Pull down: they fall back"}).pull = PullRules.new()
+			"accessibility_name": "Pick %s, pull up to train one more" % TYPES[id][2],
+			"tooltip_text": "Pick them, hold for all of them. Drag them to a place. Pull up: one more. Pull down: they fall back"}).pull = PullRules.new()
+		cards[id].rises = true
 		cards[id].draw_extra = draw_eye.bind(false)
 	hide()
 
@@ -61,10 +65,10 @@ func refresh(snapshot: Dictionary) -> void:
 	_kept = TYPES.keys().filter(func(id: StringName) -> bool: return cards[id].icon != null).size() > 1
 	var hurt: DeckCard = cards[&"army:hurt"]
 	var now: int = Time.get_ticks_msec()
-	if army.get("hurt", 0) > 0:
+	# The hurt come and go every second in a fight, so it stands there from the first
+	# blow: a thumb that is early or late must not send an order to the edge of the map.
+	if army.get("hurt", 0) > 0 or snapshot.get("fighting", false):
 		_hurt_until = now + HURT_LINGERS_MSEC
-	# Once there it stays as long as soldiers are picked: the hurt come and go every
-	# second in a fight, and a late thumb must not send an order to the edge of the map.
 	var wanted: bool = now < _hurt_until or _up and hurt.visible and picked
 	var up: bool = not army.is_empty() and (_kept or wanted)
 	if up != _up:
@@ -72,27 +76,20 @@ func refresh(snapshot: Dictionary) -> void:
 	if not _up:
 		return
 	for id: StringName in TYPES:
-		_refresh_type(cards[id], army["types"][TYPES[id][1]], army.get("eye", &"") == id)
-	if wanted and not hurt.visible:
-		hurt.ignore_presses(APPEAR_GUARD_MSEC)
+		_refresh_type(cards[id], army["types"][TYPES[id][1]], id in army.get("eyes", []))
+		cards[id].coming = ((snapshot.get("train", {}) as Dictionary).get("coming", {}) as Dictionary).get(TYPES[id][1], 0)
 	hurt.visible = wanted
 	# Not inert: a bar that has just turned red is saved before the next refresh.
 	hurt.look = DeckCard.Look.GREY if army["hurt"] == 0 else DeckCard.Look.NORMAL
-	# Riders rest after a charge: the ring fills until they can again.
-	var rested: float = army.get("charge", -1.0)
-	cards[&"army:cavalry"].ring = rested if rested < 1.0 else -1.0
 	hurt.badge = str(army["hurt"]) if army["hurt"] > 0 else ""
 
 
-## "20" when a tap takes all 20, "6/20" when it takes the 6 in view, "" when it
-## takes nobody and only says where they are.
-static func share(taken: int, all: int) -> String:
-	if taken == 0:
-		return ""
-	return str(all) if taken == all else "%d/%d" % [taken, all]
+## How many a tap takes, "" when it takes nobody and only says where they are.
+static func share(taken: int) -> String:
+	return "" if taken == 0 else str(taken)
 
 
-## The men this button picked are out of view: a tap on it leads to them.
+## A tap on it leads the view to its men.
 static func set_eye(card: DeckCard, on: bool) -> void:
 	if card.draw_extra.get_bound_arguments() != [on]:
 		card.draw_extra = draw_eye.bind(on)
@@ -118,14 +115,9 @@ func get_bounds() -> Array[Rect2]:
 func _refresh_type(card: DeckCard, numbers: Dictionary, sees: bool) -> void:
 	# Dead or gone: the tile stays, so nothing moves under the thumb.
 	card.visible = _kept and card.icon != null
-	card.badge = share(numbers["picked"] if sees else numbers["would"], numbers["have"])
-	card.look = DeckCard.Look.GREY if numbers["have"] == 0 else (DeckCard.Look.PICKED if numbers["picked"] > 0 else DeckCard.Look.UNPICKED)
+	card.badge = share(numbers["would"])
+	card.look = DeckCard.Look.GREY if numbers["have"] == 0 else (DeckCard.Look.PICKED if numbers["picked"] > 0 and numbers.get("whole", true) else DeckCard.Look.UNPICKED)
 	set_eye(card, sees)
-	# With the eye it leads to them when the finger lifts: a drag from it sends
-	# them and must not move the view first. Never in the middle of a press, or
-	# its own lifting would count as the second tap.
-	if not card.is_held():
-		card.on_down = not sees
 
 
 func _show_pad(up: bool) -> void:
@@ -139,7 +131,6 @@ func _show_pad(up: bool) -> void:
 			for id: StringName in TYPES:
 				cards[id].hide()
 		show()
-		ignore_presses(APPEAR_GUARD_MSEC)
 	else:
 		cancel_presses()
 		for card: DeckCard in cards.values():

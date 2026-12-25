@@ -26,6 +26,8 @@ var pathfinding: Pathfinding
 @export var mobile_default_zoom: float = 1.25
 @export var mobile_zoom_min: float = 0.42
 @export var mobile_zoom_max: float = 2.2
+## On a screen as high as an opened Duo's.
+@export var tablet_default_zoom: float = 0.7
 @export var desktop_default_zoom: float = 1.35
 @export var mobile_disable_camera_smoothing: bool = true
 
@@ -62,6 +64,8 @@ const MOBILE_SHORT_SIDE_MAX_SCALE := 1.08
 const MOBILE_SHORT_SIDE_PROFILE_MAX := 460.0  # Landscape phone short side cap.
 const MOBILE_SHORT_SIDE_MIN := 360.0
 const MOBILE_SHORT_SIDE_MAX := 520.0
+## An opened Duo and tablets keep a zoom of their own, apart from phones.
+const TABLET_SHORT_SIDE := 480.0
 
 var _camera_zoom_min: float = DESKTOP_ZOOM_MIN
 var _camera_zoom_max: float = DESKTOP_ZOOM_MAX
@@ -81,6 +85,8 @@ var _zoom_transition_world: Vector2 = Vector2.ZERO
 ## (INF while it rests). Anything else that moves the view ends the spring.
 var _pan_found: Vector2 = Vector2.INF
 var _pan_back: Vector2 = Vector2.INF
+## The zoom when the second finger came down.
+var _pinch_from: float = 0.0
 ## The men the view goes along with, where it last was with them, and for how
 ## long none of them has walked or fought.
 const FOLLOW_SPEED: float = 3.0
@@ -319,7 +325,7 @@ func _apply_camera_profile(viewport_size: Vector2, preserve_existing_zoom: bool)
 	# A resize must retain the opening's fitted view as well as deliberate zoom.
 	# Explicit profile application still chooses the configured default; neither
 	# path changes whether the player has chosen their own zoom.
-	var desired_zoom: float = camera.zoom.x if preserve_existing_zoom else _get_default_zoom()
+	var desired_zoom: float = camera.zoom.x if preserve_existing_zoom else (_liked_zoom() if _liked_zoom() > 0.0 else _get_default_zoom())
 	_set_zoom_anchored(desired_zoom, NO_ZOOM_ANCHOR, NO_ZOOM_ANCHOR, false)
 
 
@@ -538,6 +544,9 @@ func _release_camera_touch(index: int) -> void:
 		return
 	if _touch_points.size() == 2:
 		_playtest_camera_record("camera_pinch_end", {"released_finger_id": index, "zoom": camera.zoom.x})
+		# Two thumbs that tap at the same time have chosen nothing.
+		if absf(camera.zoom.x - _pinch_from) > 0.01:
+			_like_zoom()
 	_touch_points.erase(index)
 	_touch_start_points.erase(index)
 	_touch_pan_active.erase(index)
@@ -589,6 +598,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_pan_found = camera.position
 				_pan_back = Vector2.INF
 			if _touch_points.size() == 2:
+				_pinch_from = camera.zoom.x
 				_playtest_camera_record("camera_pinch_begin", {"finger_ids": _touch_points.keys(), "zoom": camera.zoom.x})
 				for index: int in _playtest_camera_contacts:
 					(_playtest_camera_contacts[index] as Dictionary)["mode"] = "pinch"
@@ -662,6 +672,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMagnifyGesture:
 		var magnify := event as InputEventMagnifyGesture
 		_apply_zoom(magnify.factor, true, magnify.position)
+		_like_zoom()
 		get_viewport().set_input_as_handled()
 
 	# --- Mouse wheel zoom (desktop) ---
@@ -820,8 +831,25 @@ func _set_zoom_anchored(level: float, previous_anchor: Vector2, next_anchor: Vec
 func _get_default_zoom() -> float:
 	var default_level: float = desktop_default_zoom
 	if _mobile_profile_active:
-		default_level = mobile_default_zoom * _get_mobile_short_side_scale(get_viewport().get_visible_rect().size)
+		default_level = tablet_default_zoom if _screen_kind() == "tablet" else mobile_default_zoom * _get_mobile_short_side_scale(get_viewport().get_visible_rect().size)
 	return clampf(default_level, _camera_zoom_min, _camera_zoom_max)
+
+
+func _screen_kind() -> String:
+	var view: Vector2 = get_viewport().get_visible_rect().size
+	return "tablet" if minf(view.x, view.y) >= TABLET_SHORT_SIDE else "phone"
+
+
+## The zoom he last chose with his fingers on this kind of screen, or 0.
+func _liked_zoom() -> float:
+	return float(GameManager.liked_zooms.get(_screen_kind(), 0.0))
+
+
+## Every match starts with it.
+func _like_zoom() -> void:
+	if absf(_liked_zoom() - camera.zoom.x) > 0.01:
+		GameManager.liked_zooms[_screen_kind()] = snappedf(camera.zoom.x, 0.001)
+		GameManager.save_preferences()
 
 
 func zoom_in(anchor_screen: Vector2 = NO_ZOOM_ANCHOR) -> void:
@@ -837,7 +865,7 @@ func reset_zoom(anchor_screen: Vector2 = NO_ZOOM_ANCHOR) -> void:
 
 
 func fit_opening_zoom(maximum: float) -> void:
-	if _user_zoom_override:
+	if _user_zoom_override or _liked_zoom() > 0.0:
 		return
 	_set_zoom_anchored(minf(_get_default_zoom(), maximum), NO_ZOOM_ANCHOR, NO_ZOOM_ANCHOR, false)
 

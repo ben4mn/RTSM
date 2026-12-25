@@ -91,7 +91,7 @@ func _payment() -> void:
 	await _until(func() -> bool: return _queue(town).size() == 1, 5.0, "the Villager was not queued")
 	_expect(worth - _worth() == price, "a Villager of %d cost %d" % [price, worth - _worth()])
 	_expect(int(_told["player"]["population_reserved"]) == 1, "no place is kept for the Villager")
-	await _wait(0.4)
+	await _wait(0.8)  # Cancel has just come up and is deaf for a moment.
 	_tap(&"building:cancel")
 	_expect(_queue(town).size() == 1, "the screen cancelled before the server")
 	await _until(func() -> bool: return _queue(town).is_empty(), 5.0, "Cancel left the Villager")
@@ -210,7 +210,7 @@ func _meet() -> void:
 	await _wait(0.4)
 	_tap(&"building:make_0")
 	await _until(func() -> bool: return _queue(barracks).size() == 1, 3.0, "its own bar trained nobody")
-	await _wait(0.3)
+	await _wait(0.8)
 	_tap(&"building:cancel")
 	await _until(func() -> bool: return _queue(barracks).is_empty(), 3.0, "Cancel last left it in the queue")
 	# What is still inside is paid back before the building goes.

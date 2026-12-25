@@ -141,7 +141,7 @@ func _check_snapshots(adapter: Node, workers: Array[Villager]) -> void:
 		expect(id > 0 and own_states.get(id, -1) == UnitBase.State.GARRISONED, "owner snapshot keeps the garrisoned villager as GARRISONED")
 		expect(not rival_ids.has(id), "rival snapshot never contains a garrisoned villager")
 	var own_rows: Array = own.ext.get("garrison", [])
-	expect(own_rows.size() == 1 and own_rows[0] == [tc_id, workers.size(), 1, 0], "owner gets [id, count, bell, repair] for the Town Center")
+	expect(own_rows.size() == 1 and own_rows[0] == [tc_id, workers.size(), 1, 0, workers.size()], "owner gets [id, count, bell, repair, kept] for the Town Center")
 	expect((rival.ext.get("garrison", []) as Array).is_empty(), "rival gets no garrison row")
 	expect(adapter.execute_command(1, {"command": "bell", "target": tc_id}) == "Select your Town Center" and tc.bell_active, "rival cannot ring or silence this bell")
 	expect(adapter.execute_command(1, {"command": "ungarrison", "target": tc_id}) != "" and Garrison.count(tc) == workers.size(), "rival cannot empty this Town Center")

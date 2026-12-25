@@ -47,13 +47,13 @@ func _check_pad(deck: ControlDeck, at: String) -> void:
 	_expect(not pad.visible, "%s: Save hurt never goes" % at)
 	deck.refresh(_snapshot(5, {T.ARCHER: [2, 2, 2], T.INFANTRY: [3, 3, 3]}, 2))
 	_expect(pad.is_visible_in_tree(), "%s: the pad is missing" % at)
-	# Deaf while it appears, then it answers.
+	# What comes up by itself is not there for the finger yet, then it answers.
 	_heard.clear()
 	_press(deck, &"army:archer")
 	_expect(_heard.is_empty(), "%s: the pad answered while it appeared: %s" % [at, _heard])
-	await _wait(0.15)
+	await _wait(0.35)
 	_press(deck, &"army:archer")
-	_expect(_heard == [[&"army:archer", &"down"]], "%s: a type acts when the finger lands: %s" % [at, _heard])
+	_expect(_heard == [[&"army:archer", &"down"], [&"army:archer", &"lift"]], "%s: a type acts when the finger lands: %s" % [at, _heard])
 	# Types one does not have leave their place to the map.
 	_expect(not pad.cards[&"army:siege"].visible and not deck.owns_point((deck.geometry["squad_siege"] as Rect2).get_center()), "%s: Siege covers the map" % at)
 	_expect(pad.cards[&"army:archer"].look == DeckCard.Look.PICKED and pad.cards[&"army:hurt"].badge == "2", "%s: looks" % at)
@@ -62,7 +62,7 @@ func _check_pad(deck: ControlDeck, at: String) -> void:
 	var archers: DeckCard = pad.cards[&"army:archer"]
 	_heard.clear()
 	_press(deck, &"army:archer")
-	_expect(archers.visible and archers.look == DeckCard.Look.GREY and archers.badge == "" and _heard.size() == 1, "%s: a dead type must stay and answer" % at)
+	_expect(archers.visible and archers.look == DeckCard.Look.GREY and archers.badge == "" and _heard.size() == 2, "%s: a dead type must stay and answer" % at)
 	_heard.clear()
 	# A bar may have turned red since the last refresh, so Save hurt still answers.
 	_press(deck, &"army:hurt")
@@ -74,7 +74,6 @@ func _check_pad(deck: ControlDeck, at: String) -> void:
 	_expect(deck.owns_point((deck.geometry["squad_hurt"] as Rect2).get_center()) and pad.cards[&"army:hurt"].look == DeckCard.Look.GREY, "%s: Save hurt goes away while the pad is up" % at)
 	# All shown at once: no overlap, nothing under 48, no caption cut.
 	var full: Dictionary = _snapshot(9, {T.ARCHER: [2, 2, 2], T.INFANTRY: [3, 3, 3], T.CAVALRY: [12, 12, 12], T.SIEGE: [2, 2, 2]}, 12)
-	full["army"]["charge"] = 0.4
 	deck.refresh(full)
 	var shown: Array = pad.cards.values()
 	for card: DeckCard in shown:
@@ -84,27 +83,13 @@ func _check_pad(deck: ControlDeck, at: String) -> void:
 		_expect(width * 0.8 <= card.size.x - 6.0, "%s: '%s' does not fit" % [at, card.caption])
 		for other: DeckCard in deck.panel(&"pad").cards.values() + shown:
 			_expect(other == card or not other.is_visible_in_tree() or not other.get_global_rect().intersects(card.get_global_rect()), "%s: %s covers %s" % [at, other.name, card.name])
-	# The ring on the Riders fills while Chevaliers rest from a charge, and only then.
-	var riders: DeckCard = pad.cards[&"army:cavalry"]
-	for row: Array in [[-1.0, -1.0], [0.4, 0.4], [1.0, -1.0]]:
-		var state: Dictionary = _snapshot(3, {T.CAVALRY: [3, 3, 3]})
-		state["army"]["charge"] = row[0]
-		deck.refresh(state)
-		_expect(riders.visible and is_equal_approx(riders.ring, row[1]) and riders.look != DeckCard.Look.GREY, "%s: Riders rested %s show a ring of %s" % [at, row[0], riders.ring])
 	# Two kinds were there: the types stay with nobody picked and with nobody left.
 	var none: Dictionary = _snapshot(0, {T.ARCHER: [6, 0, 2]})
 	deck.refresh(none)
 	await _wait(2.1)
 	deck.refresh(none)
 	_expect(pad.is_visible_in_tree() and pad.cards[&"army:archer"].visible and pad.cards[&"army:infantry"].visible and not pad.cards[&"army:hurt"].visible, "%s: the types went" % at)
-	_expect(pad.cards[&"army:archer"].badge == "2/6", "%s: 2 of 6 in view says %s" % [at, pad.cards[&"army:archer"].badge])
-	# With the eye it acts when the finger lifts, and says how many you hold.
-	var away: Dictionary = _snapshot(4, {T.ARCHER: [6, 4, 2]})
-	away["army"]["eye"] = &"army:archer"
-	deck.refresh(away)
-	_heard.clear()
-	_press(deck, &"army:archer")
-	_expect(_heard == [[&"army:archer", &"tap"]] and pad.cards[&"army:archer"].badge == "4/6", "%s: with the eye: %s, %s" % [at, _heard, pad.cards[&"army:archer"].badge])
+	_expect(pad.cards[&"army:archer"].badge == "2", "%s: 2 of 6 in view says %s" % [at, pad.cards[&"army:archer"].badge])
 
 
 func _snapshot(fighters: int, types: Dictionary, hurt: int = 0) -> Dictionary:

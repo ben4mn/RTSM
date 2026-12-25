@@ -122,8 +122,12 @@ func get_tile_path_to_any(
 
 ## A route that stays out of circles (x, y, radius in tiles), to the walkable tile
 ## nearest to `to` outside them. Empty when there is no such way.
-func get_tile_path_around(from: Vector2i, to: Vector2i, circles: Array[Vector3]) -> Array[Vector2i]:
+func get_tile_path_around(from: Vector2i, to: Vector2i, circles: Array[Vector3], tiles: Array[Vector2i] = []) -> Array[Vector2i]:
 	var closed: Array[Vector2i] = []
+	for tile: Vector2i in tiles:
+		if _astar.is_in_boundsv(tile) and not _astar.is_point_solid(tile):
+			_astar.set_point_solid(tile, true)
+			closed.append(tile)
 	for circle: Vector3 in circles:
 		var center := Vector2(circle.x, circle.y)
 		for y: int in range(maxi(0, ceili(circle.y - circle.z)), mini(MapData.MAP_HEIGHT - 1, floori(circle.y + circle.z)) + 1):
@@ -139,6 +143,23 @@ func get_tile_path_around(from: Vector2i, to: Vector2i, circles: Array[Vector3])
 			break
 	for tile: Vector2i in closed:
 		_astar.set_point_solid(tile, false)
+	return found
+
+
+## A route that shuns some tiles: `shun` holds how much dearer than plain ground each
+## one is. Unlike get_tile_path_around it leads through them where nothing else does.
+func get_tile_path_shunning(from: Vector2i, to: Vector2i, shun: Dictionary[Vector2i, float]) -> Array[Vector2i]:
+	var found: Array[Vector2i] = []
+	if not _astar.is_in_boundsv(from) or not _astar.is_in_boundsv(to) or _astar.is_point_solid(from) or _astar.is_point_solid(to):
+		return found
+	var before: Dictionary[Vector2i, float] = {}
+	for tile: Vector2i in shun:
+		if _astar.is_in_boundsv(tile) and not _astar.is_point_solid(tile):
+			before[tile] = _astar.get_point_weight_scale(tile)
+			_astar.set_point_weight_scale(tile, before[tile] + shun[tile])
+	found = _astar.get_id_path(from, to)
+	for tile: Vector2i in before:
+		_astar.set_point_weight_scale(tile, before[tile])
 	return found
 
 

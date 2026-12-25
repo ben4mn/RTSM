@@ -23,7 +23,6 @@ func run_cases() -> void:
 	await _too_dear_and_too_early()
 	await _nobody_free()
 	await _pause()
-	await _buy_wood()
 	await _holds_off()
 
 
@@ -85,11 +84,11 @@ func _undo_gives_back() -> void:
 	for worker: Villager in own_villagers():
 		jobs[worker] = worker.gather_target if worker.has_active_gather_order() else null
 	var before: int = _count()
-	tap(&"build:smithy")
+	tap(&"build:barracks")
 	await frames(2)
 	var builder: Villager = _builder_of(_last())
-	expect(_count() == before + 1 and builder != null, "no Smithy: %s" % deck.line_shown())
-	expect(card(&"undo:last").is_visible_in_tree() and card(&"undo:last").note == "Smithy", "Undo says %s" % card(&"undo:last").note)
+	expect(_count() == before + 1 and builder != null, "no Barracks: %s" % deck.line_shown())
+	expect(card(&"undo:last").is_visible_in_tree() and card(&"undo:last").note == "Barracks", "Undo says %s" % card(&"undo:last").note)
 	await wait(0.45)
 	var place: Rect2i = Rect2i(map.world_to_tile(_last().global_position), _last().footprint)
 	tap(&"undo:last")
@@ -104,14 +103,14 @@ func _lit_card() -> void:
 	var before: int = _count()
 	tap(&"build:watch_tower")
 	await wait(0.2)
-	expect(card(&"build:watch_tower").look == DeckCard.Look.LIT and "tap the map" in deck.line_shown(), "the card does not wait: %s" % deck.line_shown())
+	expect(card(&"build:watch_tower").look == DeckCard.Look.LIT and deck.line_shown() == "Tap where the Watch Tower should stand.", "the card does not wait: %s" % deck.line_shown())
 	await wait(0.6)  # Late taps on the other cards are swallowed this long.
 	expect(card(&"build:house").modulate.a < 0.1 and not deck.owns_point(center(&"build:house")), "the other cards must make room")
 	tap(&"build:watch_tower")
 	expect(card(&"build:watch_tower").look == DeckCard.Look.NORMAL and _count() == before, "a second tap must put the card down")
 	tap(&"build:watch_tower")
-	tap(&"pad:back")
-	expect(deck.bar_name == &"" and not map.selection_mgr.deck_tap.is_valid(), "X closes the bar and puts the card down")
+	tap(&"pad:build")
+	expect(deck.bar_name == &"" and not map.selection_mgr.deck_tap.is_valid(), "its own button closes the row and puts the card down")
 	await wait(0.45)
 	await _open()
 	expect(card(&"build:watch_tower").look == DeckCard.Look.NORMAL, "the card is still lit when the bar opens again")
@@ -128,13 +127,24 @@ func _lit_card() -> void:
 	tap_at(open)
 	await frames(2)
 	expect(_count() == before + 1 and _last().building_type == B.WATCH_TOWER, "no Tower: %s" % deck.line_shown())
-	expect(deck.bar_name == &"" and not deck.owns_point(center(&"build:house")), "the bar came back under the thumb")
+	expect(deck.bar_name == &"build", "the bar is gone after a place on the map")
+	var bought: int = _count()
+	tap_at(open)
+	await frames(2)
+	expect(_count() == bought and deck.bar_name == &"build" and map.selection_mgr.selected.is_empty(), "a second tap on the same spot counts")
+	await wait(0.8)
 	await _finish_sites()
-	await _open()
 	tap(&"build:town_center")
 	tap_at(_open_ground(B.TOWN_CENTER))
 	await frames(2)
 	expect(_last().building_type == B.TOWN_CENTER and _last() != tc, "no second Town Center: %s" % deck.line_shown())
+	# Without a pause the next card.
+	before = _count()
+	tap(&"build:range")
+	await frames(2)
+	expect(_count() == before + 1 and _last().building_type == B.ARCHERY_RANGE, "after a place for the Town the tap on Range is lost: %s" % deck.line_shown())
+	await wait(0.45)
+	tap(&"undo:last")
 	await wait(0.45)
 	tap(&"undo:last")
 	await frames(2)
@@ -192,7 +202,7 @@ func _drag_to_the_front() -> void:
 	await frames(2)
 	expect(_count() == before + 1 and _last().building_type == B.BARRACKS and not _orders.ghost.active, "no forward Barracks: %s" % deck.line_shown())
 	var builders: int = own_villagers().filter(func(worker: Villager) -> bool: return worker.build_target == _last()).size()
-	expect(deck.bar_name == &"", "the bar came back after the drag")
+	expect(deck.bar_name == &"build", "the row does not stay after the drag")
 	expect(builders == 2, "%d villagers walk to the front" % builders)
 	expect(map.selection_mgr.selected.size() == 3, "the soldiers must stay picked")
 	await _finish_sites()
@@ -248,7 +258,7 @@ func _too_dear_and_too_early() -> void:
 	ResourceManager._player_resources[0] = {"food": 0, "wood": 10, "gold": 0}
 	GameManager.players[0].age = 1
 	main.deck_orders.refresh()
-	expect(card(&"build:house").missing.has("wood") and [&"build:range", &"build:workshop", &"build:buy_wood"].all(func(id: StringName) -> bool: return card(id).look == DeckCard.Look.EMPTY),
+	expect(card(&"build:house").missing.has("wood") and [&"build:range", &"build:stable", &"build:watch_tower"].all(func(id: StringName) -> bool: return not card(id).visible),
 		"cards: %s" % card(&"build:house").missing)
 	tap(&"build:house")
 	expect(deck.line_shown().begins_with("House: ") and deck.line_shown().ends_with("more wood"), "too dear says: %s" % deck.line_shown())
@@ -263,6 +273,7 @@ func _too_dear_and_too_early() -> void:
 
 func _nobody_free() -> void:
 	await _open()
+	await wait(0.35)  # The other cards are deaf for 0.3 s after a drop.
 	var site: BuildingBase = main._spawn_building(B.HOUSE, 0, _orders.sites.near_home(B.HOUSE))
 	site.start_construction()
 	for worker: Villager in own_villagers():
@@ -296,14 +307,6 @@ func _pause() -> void:
 	expect(_count() == before, "and nothing is built after it")
 
 
-func _buy_wood() -> void:
-	await _open()
-	var wood: int = ResourceManager.get_resource(0, "wood")
-	var gold: int = ResourceManager.get_resource(0, "gold")
-	tap(&"build:buy_wood")
-	expect(ResourceManager.get_resource(0, "wood") == wood + ResourceManager.TIMBER_WOOD and ResourceManager.get_resource(0, "gold") == gold - ResourceManager.TIMBER_GOLD_COST, "Buy wood: %s" % deck.line_shown())
-
-
 func _holds_off() -> void:
 	GameManager.hold_shortcuts_enabled = false
 	await _open()
@@ -311,7 +314,7 @@ func _holds_off() -> void:
 	tap(&"build:house")
 	await frames(1)
 	expect(deck.bar_name == &"build", "a House closed the bar at once")
-	tap(&"build:watch_tower")
+	_orders._light(&"build:watch_tower")  # As when it knows no place itself.
 	await frames(1)
 	# A slow tap counts as well.
 	var spot: Vector2 = _open_ground(B.WATCH_TOWER)
@@ -322,7 +325,7 @@ func _holds_off() -> void:
 	expect(_count() == before + 2, "with holds off: %s" % deck.line_shown())
 	GameManager.hold_shortcuts_enabled = true
 	await _open()
-	tap(&"build:watch_tower")
+	_orders._light(&"build:watch_tower")  # As when it knows no place itself.
 	spot = _open_ground(B.WATCH_TOWER)
 	touch(0, spot, true)
 	await wait(0.6)

@@ -15,7 +15,7 @@ func _init() -> void:
 func run_cases() -> void:
 	_field = main.deck_orders.handlers[&"field"]
 	await wait(0.3)
-	expect(line() == FieldOrders.goal() and "Town Center" in line() and "Sacred Site" in line(), "the match begins without its goal: '%s'" % line())
+	expect(line() == _field.goal() and "Town Center" in line() and "Sacred Site" in line(), "the match begins without its goal: '%s'" % line())
 	await _test_raid_lasts()
 	await _test_scout()
 	await _test_small_map()
@@ -40,7 +40,7 @@ func _test_raid_lasts() -> void:
 	expect(raid.is_visible_in_tree(), "the notice leaves while they are still there")
 	tap(&"field:raid")
 	await wait(1.0)
-	expect(not raid.is_visible_in_tree(), "a raid one looks at needs no notice")
+	expect(raid.is_visible_in_tree() and raid.caption == "Back", "a raid one looks at is told again, or nothing leads back: %s" % raid.caption)
 	await look_at_place(tc.global_position + Vector2(3000, 0))
 	await wait(0.6)
 	expect(raid.is_visible_in_tree(), "one look and the raid is never told again")
@@ -67,6 +67,7 @@ func _test_scout() -> void:
 	map.selection_mgr.select_single(scout)
 	tap_at(open_ground())
 	expect(line() != "Scouts do not fight.", "a Scout on his way is told about fights")
+	map.selection_mgr.select_single(scout)
 	tap_at(screen_of(enemy.global_position + Vector2(0, -10)))
 	expect(line() == "Scouts do not fight.", "a Scout sent at an enemy: '%s'" % line())
 	remove([enemy])
@@ -98,7 +99,14 @@ func _test_site() -> void:
 	var site: Node2D = map.sacred_site
 	var man: UnitBase = place(T.INFANTRY, 0, site.global_position)
 	await look_at_place(tc.global_position)
-	expect(await step_until(func() -> bool: return line().begins_with("It is yours"), 90.0), "the ring is full and nobody says what comes next: '%s'" % line())
+	# It lets an answer to a tap be read first.
+	var field: FieldOrders = main.deck_orders.handlers[&"field"]
+	expect(await step_until(field._is_held, 90.0), "fixture: he does not take it")
+	field._held = false
+	deck.say("Tower at the gold mine. Tap the map to move it.", 2.0)
+	await wait(1.0)
+	expect(field._held and line().begins_with("Tower at"), "it talks over an answer: '%s'" % line())
+	expect(await step_until(func() -> bool: return line().begins_with("It is yours"), 12.0), "the ring is full and nobody says what comes next: '%s'" % line())
 	expect("%s to win" % SacredChip.clock(site.get_status()["remaining"]) in line() and SacredChip.clock(site.victory_wake_remaining()).left(3) in line(), "when does it win: '%s'" % line())
 	remove([man])
 

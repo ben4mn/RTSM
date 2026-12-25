@@ -14,9 +14,6 @@
  "test_ai_resource_deficit_search": {
   "reason": "[FAIL] ai_resource_deficit_search {\"criteria_failures\":[\"one empty worker searches for missing Wood while another remains productive\",\"one active deficit search leaves the second worker on safe visibl"
  },
- "test_ai_trade_sustained": {
-  "reason": "{\"checks\":1,\"failures\":[\"support infrastructure is built by paid Main construction\"],\"scope\":\"controlled funded Castle economy with finite gold absent; paid support setup, then full _on_decision_tick "
- },
  "test_building_character_presentation": {
   "reason": "ERROR: [FAIL] building_character: Town Center canonical source ground anchor"
  },
@@ -59,10 +56,6 @@
  "test_easy_learning_pressure": {
   "reason": "ERROR: 20-pop Easy threshold fits its actual pressure squad at 481s"
  },
- "test_field_network": {
-  "reason": "ERROR: [FAIL] field_network: seat 0: worker traveling to gather",
-  "flaky": true
- },
  "test_human_construction_assignment": {
   "reason": "ERROR: [FAIL] human_construction_assignment: seeded opening should have four human workers"
  },
@@ -83,12 +76,6 @@
  },
  "test_map_style_menu": {
   "reason": "timeout"
- },
- "test_menu_update_safety": {
-  "reason": "ERROR: [FAIL] menu_update_safety: idle: options restore launch-page focus"
- },
- "test_moving_target_pursuit": {
-  "reason": "ERROR: [FAIL] moving_target_pursuit: pursuer connects after naturally closing the initial gap"
  },
  "test_network_resource_rally": {
   "reason": "ERROR: one exact100F debit"

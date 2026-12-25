@@ -1,5 +1,7 @@
 shader_type canvas_item;
 
+#include "res://assets/shaders/team_cloth.gdshaderinc"
+
 // A destroyed building sinks into its own footing: the artwork slides down and
 // everything that passes below the ground line is cut away.
 uniform float sink : hint_range(0.0, 1.0) = 0.0;
@@ -15,6 +17,6 @@ void fragment() {
 	// A ragged, dusty edge where the walls meet the ground.
 	float edge = smoothstep(ink_bottom - 0.004, ink_bottom - 0.03, UV.y);
 	ink.a *= mix(1.0, edge, step(0.001, sink));
-	ink.rgb *= mix(1.0, 0.70, sink);
+	ink.rgb = dyed(ink.rgb) * mix(1.0, 0.70, sink);
 	COLOR = ink;
 }

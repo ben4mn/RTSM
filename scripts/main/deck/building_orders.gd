@@ -8,8 +8,11 @@ const UPGRADES: Array[StringName] = [&"building:up_0", &"building:up_1", &"build
 const SPECIAL := &"building:special"
 const CANCEL := &"building:cancel"
 const DEMOLISH := &"building:demolish"
+const REPAIR := &"building:repair"
 ## A double tap on "Cancel last" must not run on into the upgrade.
 const TURN_GUARD_MSEC := 600
+## Who is this near to a site works on it.
+const THERE_TILES := 4.0
 
 var _picked: BuildingBase
 var _news := NewCards.new(_ages())
@@ -46,6 +49,8 @@ func handle(id: StringName, args: Dictionary) -> void:
 		_act(_shown("specials", 0))
 	elif id == CANCEL:
 		_cancel(kind, args["count"])
+	elif id == REPAIR and kind == &"tap":
+		_jobs().repair(_picked)
 	elif id == DEMOLISH and kind == &"confirm":
 		_demolish()
 	elif id == DEMOLISH and kind == &"tap":
@@ -89,10 +94,10 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	if not is_instance_valid(_picked) or deck.bar_name != &"building":
 		return
 	var data: Dictionary = {"name": _picked.building_name, "hp": _picked.hp, "max_hp": _picked.max_hp, "makes": [], "upgrades": [], "specials": [],
-		"cancel": {}, "demolish": false, "line": ""}
+		"cancel": {}, "demolish": false, "repair": _jobs().repair_offer(_picked), "line": ""}
 	snapshot["building"] = data
 	if _picked.state == BuildingBase.State.CONSTRUCTING:
-		data["line"] = "%d%% built" % int(_picked.build_progress * 100.0)
+		data["line"] = "%d%% built%s" % [int(_picked.build_progress * 100.0), ". A villager is on the way." if _is_builder_coming() else ""]
 		data["cancel"] = {"what": "site"}
 	for type: int in _makes(_picked):
 		data["makes"].append(TrainOffers.at(_picked, type))
@@ -110,6 +115,14 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 		data["line"] = "%s under way" % UpgradeText.title(_picked.research_id)
 	elif UnitData.UnitType.VILLAGER in _picked.trainable_units and _picked.state == BuildingBase.State.ACTIVE:
 		data["line"] = "Tap food, a tree or gold for new Villagers"
+
+
+## They are to build it and none is there yet. A guest cannot tell.
+func _is_builder_coming() -> bool:
+	var crew: Array = main._player_units[0].filter(func(unit: Variant) -> bool:
+		return is_instance_valid(unit) and unit is Villager and unit.has_active_build_order() and unit.build_target == _picked)
+	return not NetworkSession.is_client() and not crew.is_empty() \
+		and crew.all(func(worker: Villager) -> bool: return FieldOrders.tiles_between(worker.global_position, Garrison.footprint_center(_picked)) > THERE_TILES)
 
 
 ## Upgrades by their price and what they wait for; everything else is a special order.
@@ -130,6 +143,7 @@ func _sort_action(action: Dictionary, data: Dictionary) -> void:
 				shown["age"] = int(TechData.get_research_definition(research)["age_required"])
 			"building_busy":
 				shown["block"] = "busy"
+				shown["missing"] = ResourceManager.get_missing_resources(0, shown["cost"])
 			"unaffordable", "":
 				shown["missing"] = ResourceManager.get_missing_resources(0, shown["cost"])
 			_:
@@ -171,13 +185,13 @@ func _act(action: Dictionary) -> void:
 		deck.say(DeckWords.comes(action["title"], action["age"]))
 	elif not research.is_empty() and _picked.research_id == research:
 		deck.say("%s is under way" % action["title"])
+	elif not research.is_empty() and (action["block"] == "busy" or not (action["missing"] as Dictionary).is_empty()):
+		# It waits for its price or its turn, as the same tap in Upgrades does.
+		(orders.handlers[&"upgrades"] as UpgradeOrders).research(research)
 	elif not (action["missing"] as Dictionary).is_empty():
-		if research.is_empty() or not _picked.research_id.is_empty():
-			orders.say_missing(action["title"], action["missing"], action["cost"])
-		else:
-			orders.keep_tap(StringName("upgrades:" + research), action["title"], action["cost"])
+		orders.say_missing(action["title"], action["missing"])
 	elif not str(action["block"]).is_empty():
-		deck.say(_refusal(action))
+		deck.say("Not possible now")
 	else:
 		_carry_out(action, research)
 
@@ -200,10 +214,6 @@ func _carry_out(action: Dictionary, research: String) -> void:
 			deck.say(DeckWords.NOT_SENT)
 		return
 	main._on_building_action_requested(building, action["id"])
-
-
-func _refusal(action: Dictionary) -> String:
-	return "One upgrade at a time" if action["block"] == "busy" else "Not possible now"
 
 
 ## What was paid for units and upgrades inside comes back in full first.
@@ -282,6 +292,10 @@ static func _ages() -> Dictionary:
 	for definition: Dictionary in TechData.RESEARCH_DEFS:
 		ages[definition["id"]] = int(definition["age_required"])
 	return ages
+
+
+func _jobs() -> MapJobs:
+	return orders.handlers[&"jobs"]
 
 
 func _train() -> TrainOrders:

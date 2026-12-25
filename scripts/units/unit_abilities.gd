@@ -163,7 +163,7 @@ static func describe(kind: int, player_id: int = -1, unit_type: int = UnitData.U
 			var bonus: int = int(round(float(UnitData.get_unit_stats(unit_type, player_id).get("damage", 0)) * CHARGE_DAMAGE_RATIO))
 			return _describe_charge(bonus, get_charge_recharge(player_id))
 		Kind.EMPLACE:
-			return "Emplace: stands still %s s to plant stakes: +%d range and shoots %d%% faster until it moves." % [str(EMPLACE_SECONDS).trim_suffix(".0"), int(EMPLACE_RANGE_TILES), int(round((1.0 / EMPLACE_INTERVAL_MULTIPLIER - 1.0) * 100.0))]
+			return "Dig in: after %s s standing still they shoot %d tile farther and %d%% faster." % [str(EMPLACE_SECONDS).trim_suffix(".0"), int(EMPLACE_RANGE_TILES), int(round((1.0 / EMPLACE_INTERVAL_MULTIPLIER - 1.0) * 100.0))]
 		Kind.PILLAGE:
 			return "Pillage: +%d gold for every hit on a building, +%d for every Villager slain." % [get_pillage_gold(player_id, false), get_pillage_gold(player_id, true)]
 	return ""
@@ -274,18 +274,6 @@ static func can_charge(units: Array) -> bool:
 	return units.any(_is_rested)
 
 
-## 0 to 1: how far the soldier closest to its next Charge has rested. 0 when
-## nobody here can ever charge.
-static func recharge_fraction(units: Array) -> float:
-	var best: float = 0.0
-	for unit: Variant in units:
-		if _is_rested(unit):
-			return 1.0
-		if _has_charge(unit):
-			best = maxf(best, clampf(unit._ability_timer / get_charge_recharge(unit.player_owner), 0.0, 1.0))
-	return best
-
-
 static func _has_charge(unit: Variant) -> bool:
 	return is_instance_valid(unit) and unit is UnitBase and unit._ability_kind == Kind.CHARGE and unit.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED]
 
@@ -314,7 +302,7 @@ static func _gallop_reaches(target: Variant, unit: UnitBase) -> bool:
 		return false
 	if map == null or not map.has_method("get_navigation_world_path") or unit._is_navigation_segment_clear(from, to, map):
 		return true
-	var reach: float = unit.attack_range + 8.0
+	var reach: float = unit.strike_reach()
 	# A person's rider looks along the way he is riding already.
 	var route: PackedVector2Array = map.get_navigation_world_path(from, to, reach) if _charges_by_itself(unit.player_owner) else unit.get_remaining_navigation_path()
 	if route.is_empty() or route[route.size() - 1].distance_to(to) > reach + MapData.TILE_WIDTH * 0.5:

@@ -67,6 +67,7 @@ func visitors(at: Vector2) -> Array:
 	visit._sent = two.duplicate()
 	main.ai_controller._raid_units = two.duplicate()
 	guide()._won_told = false
+	guide()._won_left = 0.0
 	return two
 
 
@@ -93,7 +94,7 @@ func _sheep_and_numbers() -> void:
 	var site_guard: UnitBase = place(T.INFANTRY, 0, map.sacred_site.global_position)
 	site_guard.command_stop()
 	await wait(0.6)
-	expect(card(&"army:all").badge == "%d/%d" % [men().size() - 1, men().size()], "one at the Site looks like a loss: %s of %d" % [card(&"army:all").badge, men().size()])
+	expect(card(&"army:all").badge == str(men().size() - 1), "one at the Site looks like a loss: %s of %d" % [card(&"army:all").badge, men().size()])
 	remove([site_guard])
 
 
@@ -110,14 +111,12 @@ func _bar_goes() -> void:
 	expect(deck.bar_name == &"train" and guide()._target == &"train:meet", "the next step is in the same bar: %s" % said())
 	tap(&"train:meet")
 	await wait(2.5)
-	expect(deck.bar_name == &"", "the bar stays open over the shrine")
-	deck.open_bar(&"train")
-	await wait(2.0)
-	expect(deck.bar_name == &"train", "a bar he opens himself is taken away")
+	expect(deck.bar_name == &"train", "a bar he opened himself is taken away")
 	deck.close_bar()
 
 
 func _men_at_home() -> void:
+	guide()._has_learned(GuidedStart.HURT)  # Whoever is hurt first is not the matter here.
 	await go_to(Stage.FIRST_FIGHT)
 	for man: UnitBase in men():
 		man.position = tc.global_position + Vector2(100 + 25 * men().find(man), 160)
@@ -142,13 +141,13 @@ func _arrows_during_the_visit() -> void:
 	for man: UnitBase in men():
 		man.position = town.global_position + Vector2(-30 * men().find(man), 110)
 		man.command_stop()
-		man.hp = man.max_hp - 5
+		man.hp = man.max_hp * 0.45
 	main._fight_report.set_process(false)
 	main._fight_report.watching = true
 	guide()._told.assign([GuidedStart.HURT])
 	await look_at_place(town.global_position + Vector2(-60, 200))
 	await wait(0.5)
-	expect(said().begins_with("Arrows hit them."), "he is not told to run: %s" % said())
+	expect(said().begins_with("Losing a fight?"), "he is not told to run: %s" % said())
 	main._fight_report.watching = false
 	main._fight_report.set_process(true)
 	for man: UnitBase in men():
@@ -170,8 +169,16 @@ func _victory() -> void:
 	expect(guide().visit.is_over() and not guide().visit.won, "called away counts as beaten")
 	remove(two)
 	two = visitors(Opening.nearest_shrine(map).global_position)
+	# A third one still strikes his men: nothing is won yet.
+	var third: UnitBase = place(T.INFANTRY, 1, men()[0].global_position + Vector2(90, 0))
+	third.set_process(false)
+	third.max_hp = 100000
+	third.hp = 100000
 	for man: UnitBase in two:
 		kill(man)
+	await wait(0.8)
+	expect(guide().visit.won and not said().begins_with("You won."), "with an enemy beside his men it says: %s" % said())
+	remove([third])
 	await wait(0.6)
 	expect(said().begins_with("You won."), "the victory is not told at once: %s" % said())
 	expect("Keep your men" not in said(), "nobody stands there: %s" % said())
@@ -236,7 +243,7 @@ func _medium() -> void:
 		if "shrine" in said():
 			break
 	await wait(2.0)
-	expect("Tap the shrine." in said() and deck.bar_name == &"", "the shrine is shown, clear of the bar: %s, %s" % [said(), deck.bar_name])
+	expect("Tap the shrine." in said() and deck.bar_name == &"train", "the shrine is shown and the row stays his: %s, %s" % [said(), deck.bar_name])
 	var shrine: Node2D = Opening.nearest_shrine(map)
 	for index: int in 3:
 		place(T.INFANTRY, 0, tc.global_position + Vector2(100 + 30 * index, 160))
@@ -245,7 +252,7 @@ func _medium() -> void:
 		man.command_stop()
 	await look_at_place(shrine.global_position)
 	await go_to(Stage.FIRST_FIGHT)
-	expect(main._guided_stage == Stage.FIRST_FIGHT and (said() == "" or said().contains("tap Villager")), "they stand there and he is told to watch: %s" % said())
+	expect(main._guided_stage == Stage.FIRST_FIGHT and (said() == "" or said().to_lower().contains("tap villager")), "they stand there and he is told to watch: %s" % said())
 	var foe: UnitBase = place(T.INFANTRY, 1, shrine.global_position + Vector2(60, 0))
 	foe.max_hp = 5000
 	foe.hp = 5000

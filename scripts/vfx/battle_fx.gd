@@ -25,10 +25,10 @@ const MAX_STUCK: int = 36
 const MAX_RINGS: int = 8
 const MAX_CORPSES: int = 40
 const MAX_RUBBLE: int = 10
-const CORPSE_SECONDS: float = 20.0
+const CORPSE_SECONDS: float = 9.0
 const CORPSE_FADE_SECONDS: float = 3.0
 ## Then a body sinks into the ground: darker and greyer than any living man.
-const CORPSE_SINK_AFTER: float = 2.0
+const CORPSE_SINK_AFTER: float = 1.0
 const CORPSE_SINK_STEPS: int = 4
 const CORPSE_SINK_STEP_SECONDS: float = 0.25
 const RUBBLE_SECONDS: float = 45.0
@@ -1172,6 +1172,7 @@ func _begin_collapse(building: BuildingBase) -> void:
 	sprite.global_position = source.global_position
 	var material := ShaderMaterial.new()
 	material.shader = COLLAPSE_SHADER
+	material.set_shader_parameter("dye", OwnerPennant.dye_of(building.player_owner))
 	var uv_range: Vector2 = KingdomArt.vertical_uv_range(source.texture)
 	material.set_shader_parameter("ink_top", uv_range.x)
 	material.set_shader_parameter("ink_bottom", uv_range.y)

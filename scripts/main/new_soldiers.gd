@@ -3,7 +3,8 @@ extends RefCounted
 ## New soldiers do not walk to a far army one by one. They wait beside the
 ## building they came from until some are together, and set out as one march.
 ## Where they go is the business of RallyMode, or of the building's own flag;
-## online the match server keeps them, for both players.
+## online the match server keeps them, for both players. Who was sent home to heal
+## goes back to the army in the same way; those the player's own device keeps.
 
 const SECTION := "new_soldiers"
 const TOGETHER := 3
@@ -20,9 +21,12 @@ const LOOK_SECONDS := 0.4
 const MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
 
 var _main: Node2D
-## {"unit": WeakRef, "producer": WeakRef, "orders": his count of orders, "since": game seconds}
+## {"unit": WeakRef, "producer": WeakRef, "orders": his count of orders, "since": game seconds,
+## "healed": true for one who goes back as soon as he is}
 var _waiting: Array[Dictionary] = []
 var _next_look: float = 0.0
+## Where the army of those who healed stands: [when it was looked for, the place].
+var _army_place: Array = [-1.0, Vector2.INF]
 
 
 static func install(main: Node2D) -> void:
@@ -47,6 +51,18 @@ func hold(unit: UnitBase, producer: BuildingBase) -> bool:
 	return true
 
 
+## He has rested at home. While Meet says "At army" he goes back to it once he is
+## healed, unless the player picks him before that.
+func rejoin(unit: UnitBase) -> void:
+	if _main.rally_mode.mode != RallyMode.Mode.ARMY or unit.unit_type not in RallyMode.SOLDIERS or unit.player_owner != 0:
+		return
+	var row: Dictionary = {"unit": weakref(unit), "producer": weakref(unit), "orders": unit.orders_given, "since": GameManager.game_time, "healed": true}
+	var place: Vector2 = _place_of(row)
+	if _is_far(unit, place) and not _main.rally_mode.is_home(place):
+		_waiting.append(row)
+		_next_look = 0.0
+
+
 func is_waiting(unit: UnitBase) -> bool:
 	return _waiting.any(func(row: Dictionary) -> bool: return row["unit"].get_ref() == unit and row["orders"] == unit.orders_given)
 
@@ -56,21 +72,25 @@ func advance() -> void:
 	if _waiting.is_empty() or now < _next_look and _next_look - now <= LOOK_SECONDS:
 		return
 	_next_look = now + LOOK_SECONDS
-	# A new order, from a hand or from death, and he waits no more.
+	# A new order, or death, and he waits no more.
 	_waiting = _waiting.filter(func(row: Dictionary) -> bool:
 		var unit: UnitBase = row["unit"].get_ref() as UnitBase
-		return unit != null and unit.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED] and unit.orders_given == row["orders"])
+		return unit != null and unit.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED] and unit.orders_given == row["orders"] \
+			and not (row.has("healed") and (unit.is_selected or _main.rally_mode.mode != RallyMode.Mode.ARMY)))
 	var looked: Array[Dictionary] = []
 	for row: Dictionary in _waiting.duplicate():
 		if row not in _waiting or row in looked:
 			continue
+		if _is_hurt(row):
+			row["since"] = now
+			continue
 		var group: Array[Dictionary] = _group_of(row)
 		looked.append_array(group)
-		if _fights(group):
+		if _fights(group) or _is_town_raided(row["unit"].get_ref()):
 			continue
 		var unit: UnitBase = row["unit"].get_ref()
 		var place: Vector2 = _place_of(row)
-		if group.size() >= TOGETHER or now - float(row["since"]) >= WAIT_SECONDS or now < float(row["since"]) or not _is_far(unit, place) or (_is_solo() and _main.rally_mode.is_home(place)):
+		if group.size() >= TOGETHER or now - float(row["since"]) >= WAIT_SECONDS or now < float(row["since"]) or not _is_far(unit, place) or (_asks_meet(row) and _main.rally_mode.is_home(place)):
 			_set_out(group, place)
 
 
@@ -81,8 +101,14 @@ func _group_of(row: Dictionary) -> Array[Dictionary]:
 	var place: Vector2 = _place_of(row)
 	return _waiting.filter(func(other: Dictionary) -> bool:
 		var man: UnitBase = other["unit"].get_ref()
-		return man.player_owner == unit.player_owner and _tiles(man.global_position, unit.global_position) <= GROUP_TILES \
+		return man.player_owner == unit.player_owner and not _is_hurt(other) and _tiles(man.global_position, unit.global_position) <= GROUP_TILES \
 			and (other == row or _place_of(other).distance_to(place) <= RallyMode.MOVED_ON))
+
+
+## His rest is over before he is healed: a strong man needs longer.
+static func _is_hurt(row: Dictionary) -> bool:
+	var unit: UnitBase = row["unit"].get_ref()
+	return row.has("healed") and unit.hp < unit.max_hp * Resting.HEALED_SHARE
 
 
 ## Enemies at home: those who wait go for them, and leave when it is over.
@@ -94,14 +120,36 @@ func _fights(group: Array[Dictionary]) -> bool:
 		return false
 	for row: Dictionary in group:
 		var unit: UnitBase = row["unit"].get_ref()
-		if unit.current_state == UnitBase.State.IDLE:
+		# Online the server lets whoever stands there join in.
+		if unit.current_state == UnitBase.State.IDLE and not NetworkSession.is_client():
 			enemies.sort_custom(func(a: UnitBase, b: UnitBase) -> bool: return a.global_position.distance_squared_to(unit.global_position) < b.global_position.distance_squared_to(unit.global_position))
 			unit.command_attack_move(enemies[0].global_position)
 			row["orders"] = unit.orders_given
 	return true
 
 
+## Enemies strike at the town he waits in, though not beside him. Nobody leaves it then:
+## TownWatch sends whoever is needed.
+func _is_town_raided(unit: UnitBase) -> bool:
+	var enemies: Array = []
+	for entry: Variant in _main._player_buildings[unit.player_owner]:
+		if not is_instance_valid(entry) or entry.building_type != BuildingData.BuildingType.TOWN_CENTER or entry.state != BuildingBase.State.ACTIVE \
+				or _tiles(entry.global_position, unit.global_position) > TownWatch.TOWN_TILES:
+			continue
+		if enemies.is_empty():
+			enemies = _main.game_map.get_visible_enemy_units_for_player(unit.player_owner).filter(Marching.is_threat.bind(unit.player_owner))
+		if enemies.any(func(enemy: UnitBase) -> bool: return _tiles(enemy.global_position, entry.global_position) <= TownWatch.TOWN_TILES):
+			return true
+	return false
+
+
 func _set_out(group: Array[Dictionary], place: Vector2) -> void:
+	if NetworkSession.is_client():
+		_waiting = _waiting.filter(func(row: Dictionary) -> bool: return row not in group)
+		if place.is_finite() and _main._dispatch_network_units("attack_move", {"position": [place.x, place.y]}, group.map(func(row: Dictionary) -> UnitBase: return row["unit"].get_ref())):
+			_say_healed(group.size())
+		return
+	var healed: int = 0
 	var sent: Array[Dictionary] = []
 	for row: Dictionary in group:
 		_waiting.erase(row)
@@ -112,7 +160,14 @@ func _set_out(group: Array[Dictionary], place: Vector2) -> void:
 			goes = _main._issue_production_rally(unit, place) if _has_flag(producer) else _main.rally_mode.join(unit, place)
 		if goes:
 			sent.append({"unit": unit})
+			healed += int(row.has("healed"))
 	MARCH.attach_group(sent)
+	_say_healed(healed)
+
+
+func _say_healed(count: int) -> void:
+	if count > 0 and not _main.hud.deck.is_saying():
+		_main.hud.deck.say("%d healed, back to the army." % count)
 
 
 ## Where he is to go now; Vector2.INF: nowhere.
@@ -121,7 +176,16 @@ func _place_of(row: Dictionary) -> Vector2:
 	var producer: BuildingBase = row["producer"].get_ref() as BuildingBase
 	if _has_flag(producer):
 		return producer.rally_point
-	return _main.rally_mode.place_now(unit) if _is_solo() else Vector2.INF
+	if row.has("healed"):
+		# It is the same for all of them, and dear to find.
+		if _army_place[0] != GameManager.game_time:
+			_army_place = [GameManager.game_time, _main.rally_mode.place_now(unit)]
+		return _army_place[1]
+	return _main.rally_mode.place_now(unit) if _asks_meet(row) else Vector2.INF
+
+
+func _asks_meet(row: Dictionary) -> bool:
+	return _is_solo() or row.has("healed")
 
 
 func _is_solo() -> bool:
@@ -156,7 +220,10 @@ func _capture(codec: RefCounted) -> Dictionary:
 	for row: Dictionary in _waiting:
 		var unit: UnitBase = row["unit"].get_ref() as UnitBase
 		if unit != null and is_waiting(unit) and unit.current_state != UnitBase.State.DEAD:
-			rows.append({"unit": codec.encode(unit), "producer": codec.encode(row["producer"].get_ref()), "since": row["since"]})
+			var saved: Dictionary = {"unit": codec.encode(unit), "producer": codec.encode(row["producer"].get_ref()), "since": row["since"]}
+			if row.has("healed"):
+				saved["healed"] = true
+			rows.append(saved)
 	return {"rows": rows}
 
 
@@ -166,3 +233,5 @@ func _finalize(saved: Dictionary, codec: RefCounted) -> void:
 		if unit != null:
 			var producer: Variant = codec.decode(entry.get("producer"))
 			_waiting.append({"unit": weakref(unit), "producer": weakref(producer) if producer is BuildingBase else weakref(unit), "orders": unit.orders_given, "since": float(entry.get("since", 0.0))})
+			if entry.get("healed", false):
+				_waiting[-1]["healed"] = true

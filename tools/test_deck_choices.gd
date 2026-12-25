@@ -22,8 +22,7 @@ func run_cases() -> void:
 	await _hire()
 	await _hire_refused()
 	_hire_spoken()
-	await _hire_waits_for_gold()
-	await _kept_hire_under_the_finger()
+	await _hire_never_waits()
 	await _hired_where_the_fight_is()
 	await _rival_plan()
 	_easy_rival()
@@ -40,12 +39,11 @@ func _places() -> void:
 	for screen_size: Vector2 in SCREENS:
 		deck.apply_layout(Rect2(Vector2.ZERO, screen_size))
 		main.deck_orders.refresh()
-		var heading: Rect2 = card(&"upgrades:age").get_global_rect()
+		var heading: Control = (deck.panel(&"upgrades") as UpgradesBar)._heading
 		var one: Rect2 = card(RAIDERS).get_global_rect()
 		var other: Rect2 = card(SETTLERS).get_global_rect()
 		expect(minf(one.size.x, other.size.x) >= 47.9 and minf(one.size.y, other.size.y) >= 47.9, "%s: too small, %s" % [screen_size, one])
-		expect(other.position.x - one.end.x >= (7.9 if screen_size.x > 700 else 5.9) and heading.end.y < one.position.y, "%s: %s, %s, %s" % [screen_size, heading, one, other])
-		expect(is_equal_approx(heading.position.x, one.position.x) and is_equal_approx(heading.end.x, other.end.x), "%s: not the place of the age" % screen_size)
+		expect(other.position.x - one.end.x >= 5.9 and heading.get_global_rect().end.y <= one.position.y + 0.1, "%s: %s, %s, %s" % [screen_size, heading.get_global_rect(), one, other])
 		for id: StringName in [RAIDERS, SETTLERS]:
 			for text: String in [card(id).caption] + DeckCard.break_text(card(id).note, one.size.x - 6.0, DeckCard.TEXT_MIN) + DeckCard.break_text("Ready in 40 s", one.size.x - 6.0, DeckCard.TEXT_MIN):
 				expect(DeckCard._text_width(text, DeckCard.TEXT_MIN) * 0.8 <= one.size.x - 6.0, "%s: %s is cut" % [screen_size, text])
@@ -63,7 +61,7 @@ func _one_slide() -> void:
 	var from: Vector2 = center(&"town:age")
 	touch(0, from, true)
 	await frames(2)
-	var heading: Vector2 = center(&"upgrades:age")
+	var heading: Vector2 = (deck.panel(&"upgrades") as UpgradesBar)._heading.get_global_rect().get_center()
 	move(0, from, heading)
 	touch(0, heading, false)
 	expect(GameManager.get_age_up_state(0).is_empty(), "the heading bought an age")
@@ -104,9 +102,7 @@ func _held_card() -> void:
 func _hire_not_yet() -> void:
 	deck.open_bar(&"train")
 	await wait(0.25)
-	expect(card(HIRE).look == DeckCard.Look.EMPTY and deck.owns_point(center(HIRE)), "the place of Hire belongs to the map in the first age")
-	tap(HIRE)
-	expect(line() == "Hire comes with Age II" and card(HIRE).look == DeckCard.Look.EMPTY, "its place says %s" % line())
+	expect(not card(HIRE).visible and not deck.covers(center(HIRE)), "the empty place of Hire takes touches in the first age")
 	deck.close_bar()
 
 
@@ -116,8 +112,7 @@ func _reached() -> void:
 	tap(RAIDERS)
 	tc.advance_research(100.0)
 	main.deck_orders.refresh()
-	expect(not card(RAIDERS).visible and not card(&"upgrades:age").inert and card(&"upgrades:age").caption == "Age III", "after the age the bar shows %s" % card(&"upgrades:age").caption)
-	expect(card(&"upgrades:age").size.y > 100.0 and not card(&"upgrades:age").cost.is_empty(), "the next age is no card of its own")
+	expect(not card(RAIDERS).visible and card(&"upgrades:warriors").visible, "after the age the bar still asks for the old one")
 	deck.close_bar()
 
 
@@ -161,18 +156,19 @@ func _hire_refused() -> void:
 
 
 ## The kept tap is carried out at the price there is then.
-func _hire_waits_for_gold() -> void:
+func _hire_never_waits() -> void:
 	main.hire._steps[0] = 1
 	main.hire._fall_left[0] = 2.0
 	ResourceManager._player_resources[0]["gold"] = Hire.BASE_PRICE - 10
 	main.deck_orders.refresh()
 	tap(HIRE)
-	expect(card(HIRE).kept and main.hire.state()["coming"].is_empty(), "the tap is not kept: %s" % line())
-	ResourceManager._player_resources[0]["gold"] = Hire.BASE_PRICE
 	main.deck_orders.refresh()
+	expect(not card(HIRE).kept and main.hire.state()["coming"].is_empty() and undo_label() == "", "Hire waits for its gold: %s" % line())
+	expect(line() == "Hire costs %d gold: %d more gold" % [Hire.BASE_PRICE + Hire.PRICE_STEP, Hire.PRICE_STEP + 10], "without gold the line says: %s" % line())
+	expect(card(HIRE).cost == {"gold": Hire.BASE_PRICE + Hire.PRICE_STEP}, "the next costs %s" % card(HIRE).cost)
+	ResourceManager._player_resources[0]["gold"] = 1000
 	await step(1.0)
-	expect(main.hire.state()["coming"].is_empty(), "he came for less than his price")
-	expect(await step_until(func() -> bool: return not main.hire.state()["coming"].is_empty(), 4.0), "the price fell and he did not come")
+	expect(main.hire.state()["coming"].is_empty() and ResourceManager.get_resource(0, "gold") >= 1000, "the gold came and he was hired without a tap")
 	deck.close_bar()
 
 
@@ -185,8 +181,8 @@ func _rival_plan() -> void:
 	var rules := NoticeRules.new()
 	rules.offer("He chose", "attack", NoticeRules.PLAN)
 	for second: int in 60:
-		expect(rules.advance(1000, true, 2).is_empty(), "it comes over a fight")
-	expect(rules.advance(200, false, 2).size() == 1, "after the fight nobody tells it")
+		expect(rules.advance(1000, true, [0, 1]).is_empty(), "it comes over a fight")
+	expect(rules.advance(200, false, [0, 1]).size() == 1, "after the fight nobody tells it")
 
 
 func _words() -> void:
@@ -265,24 +261,6 @@ func _plan_waits() -> void:
 
 
 ## The gold comes while a finger is down on the kept card: one man, one price.
-func _kept_hire_under_the_finger() -> void:
-	while main.hire.take_back() == "":
-		pass
-	main.hire._steps[0] = 0
-	ResourceManager._player_resources[0]["gold"] = 0
-	deck.open_bar(&"train")
-	await wait(0.25)
-	tap(HIRE)
-	touch(0, center(HIRE), true)
-	ResourceManager._player_resources[0]["gold"] = 1000
-	main.deck_orders._tap_kept(0.2)
-	touch(0, center(HIRE), false)
-	expect(main.hire.state()["coming"].size() == 1 and ResourceManager.get_resource(0, "gold") == 1000 - Hire.BASE_PRICE, "one more press hired %d" % main.hire.state()["coming"].size())
-	deck.close_bar()
-	while main.hire.take_back() == "":
-		pass
-
-
 func _hire_spoken() -> void:
 	var before: int = GameManager.players[0]["civilization"]
 	GameManager.players[0]["civilization"] = CivilizationData.Civilization.VERDANT_LEAGUE
@@ -336,10 +314,10 @@ func _easy_rival() -> void:
 ## Two payments beside each other within a second are one number.
 func _one_number() -> void:
 	var loot: RaidLoot = main.raid_loot
-	loot._number = {}
+	loot._numbers.clear()
 	loot._show({"gold": 20}, tc.global_position)
 	loot._show({"gold": 20, "food": 4}, tc.global_position + Vector2(40, 0))
-	expect(loot._number["pay"] == {"gold": 40, "food": 4} and loot._number["label"].text == "+4 food +40 gold", "two at once read %s" % loot._number["label"].text)
+	expect(loot._number["pay"] == {"gold": 40, "food": 4} and loot._number["label"].text == "+44 loot", "two at once read %s" % loot._number["label"].text)
 	loot._show({"gold": 20}, tc.global_position + Vector2(900, 0))
 	expect(loot._number["pay"] == {"gold": 20}, "one far away is added")
 
@@ -358,7 +336,7 @@ func _bargain() -> void:
 	deck.open_bar(&"build")
 	build._news._left = {&"build:range": 4.0, &"build:town_center": 4.0}
 	main.deck_orders.refresh()
-	expect(card(&"build:town_center").wanted and card(&"build:town_center").need == "Half price" and not card(&"build:range").fresh, "the bargain is not the one mark")
+	expect(card(&"build:town_center").wanted and card(&"build:town_center").need == "" and not card(&"build:range").fresh, "the bargain is not the one mark")
 	build._plan = {"kind": "beside", "crew": [1, 2, 3], "glows": true}
 	expect(not build._plan_is_news(), "a Camp is praised while the Town is not paid")
 	give(1000)
@@ -384,7 +362,10 @@ func _town_waits() -> void:
 	deck.open_bar(&"build")
 	await wait(0.25)
 	tap(&"build:town_center")
-	expect(build._lit == &"build:town_center", "without the gold the card is not taken up: %s" % line())
+	expect(main.deck_orders.waiting_places().size() == 1, "without the gold its place does not wait: %s" % line())
+	deck.undo.clear()
+	main.deck_orders.refresh()
+	await wait(0.45)
 	expect(build._build(B.TOWN_CENTER, near) and towns.call() == before and line().begins_with("Town Center: ") and undo_label() == "Town Center, waiting", "it does not wait: %s" % line())
 	build._put_down()
 	deck.close_bar()
@@ -405,6 +386,12 @@ func _town_waits() -> void:
 		return
 	give(1000)
 	var wood: int = ResourceManager.get_resource(0, "wood")
+	for turn: int in 3:
+		main.deck_orders.keep_tap(&"train:villager", "Villager", {"food": 90000})
+	build._send_ahead(B.TOWN_CENTER, far)
+	expect("Undo" in line() and own_villagers().all(func(worker: Villager) -> bool: return worker.move_target.distance_to(build.sites.center_of(B.TOWN_CENTER, far)) > 200.0), "with three waiting somebody goes there: %s" % line())
+	deck.undo.clear()
+	await wait(0.3)
 	build._send_ahead(B.TOWN_CENTER, far)
 	expect(line() == "Town Center: the builder goes there first" and ResourceManager.get_resource(0, "wood") == wood and towns.call() == before, "it says %s" % line())
 	await step_until(func() -> bool: return not main.deck_orders.is_kept(&"build:town_center"), 60.0)

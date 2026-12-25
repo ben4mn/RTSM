@@ -57,7 +57,7 @@ if args.out:
     args.out.write_text(json.dumps(rows))
 now = grouped(rows)
 before = grouped(json.loads(args.before.read_text())) if args.before else {}
-print(f"{'fight':12}{'policy':9}{'net':>7}{'sd':>6}{'left':>6}{'enemy':>7}{'secs':>6}{'idle':>6}  {'vs walk':10}{'before':>7}")
+print(f"{'fight':12}{'policy':9}{'net':>7}{'sd':>6}{'left':>6}{'enemy':>7}{'secs':>6}{'idle':>6}{'room':>6}{'hid':>5}{'stk':>5}  {'vs walk':10}{'before':>7}")
 for (fight, policy), seeds in now.items():
     nets = [net(row) for row in seeds.values()]
     mean = lambda values: statistics.mean(list(values))
@@ -67,5 +67,5 @@ for (fight, policy), seeds in now.items():
     old = before.get((fight, policy))
     print(f"{fight:12}{policy:9}{mean(nets):7.0f}{statistics.pstdev(nets):6.0f}"
           f"{mean(r['left'][0] / r['start'][0] for r in seeds.values()):6.0%}{mean(r['left'][1] / max(1, r['start'][1]) for r in seeds.values()):7.0%}"
-          f"{mean(r['seconds'] for r in seeds.values()):6.1f}{mean(r['idle'] for r in seeds.values()):6.1%}  {versus:10}"
+          f"{mean(r['seconds'] for r in seeds.values()):6.1f}{mean(r['idle'] for r in seeds.values()):6.1%}{mean(r.get('room', 0) for r in seeds.values()):6.1f}{mean(r.get('hidden', 0) for r in seeds.values()):5.0%}{mean(r.get('stacked', 0) for r in seeds.values()):5.0%}  {versus:10}"
           f"{mean(net(r) for r in old.values()) if old else float('nan'):7.0f}")

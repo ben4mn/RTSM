@@ -52,6 +52,8 @@ const MIN_SCREEN_TOUCH_SIZE := 44.0
 const AUTHORED_TOUCH_SIZE := 48.0
 ## Whoever last played with older controls gets the guided start once more.
 const GUIDE_VERSION := 1
+const MOVE_HINTS := 3
+const PULL_HINTS := 3
 
 var current_state: GameState = GameState.MENU
 var players: Dictionary = {}  # player_id -> PlayerData dict
@@ -73,15 +75,26 @@ var guided_opening_enabled: bool = true
 var lessons_left: Array[String] = []
 ## How often the line may still tell that a held Train closes by itself.
 var hold_hints_left: int = 2
+## "Stays open: tap again for more.", after a purchase in Train.
+var open_hints_left: int = 1
+## He has sent his Scout into the dark once: nobody tells him how any more.
+var scout_hint_done: bool = false
+## So many times the line still says that a tap on the map moves a new building.
+var move_hints_left: int = MOVE_HINTS
+## And so many times that a type button pulled up trains one more.
+var pull_hints_left: int = PULL_HINTS
 var audio_enabled: bool = true
 var master_volume: float = 0.8
 var sfx_volume: float = 0.75
 var sfx_muted: bool = false
 var ui_alert_muted: bool = false
 var ui_alert_volume: float = 0.9
+var voices_enabled: bool = true
 var music_volume: float = 0.5
 var music_muted: bool = false
 var zoom_sensitivity_scale: float = 1.0
+## The zoom last chosen with two fingers, for "phone" and "tablet" screens.
+var liked_zooms: Dictionary = {}
 var reduced_motion: bool = false
 var reduced_flashes: bool = false
 ## Small marks under everybody's feet, for people who cannot tell the colors.
@@ -168,7 +181,11 @@ func _load_preferences() -> void:
 	if int(config.get_value("onboarding", "guide_version", 0)) < GUIDE_VERSION:
 		guided_opening_enabled = true
 		lessons_left.clear()
+	scout_hint_done = bool(config.get_value("onboarding", "scout_hint_done", scout_hint_done))
+	move_hints_left = int(config.get_value("onboarding", "move_hints_left", move_hints_left))
+	pull_hints_left = int(config.get_value("onboarding", "pull_hints_left", pull_hints_left))
 	hold_hints_left = int(config.get_value("onboarding", "hold_hints_left", hold_hints_left))
+	open_hints_left = int(config.get_value("onboarding", "open_hints_left", open_hints_left))
 	audio_enabled = bool(config.get_value("accessibility", "audio_enabled", audio_enabled))
 	camera_speed_scale = clampf(float(config.get_value("controls", "camera_speed_scale", camera_speed_scale)), 0.75, 1.25)
 	hold_shortcuts_enabled = bool(config.get_value("controls", "hold_shortcuts_enabled", hold_shortcuts_enabled))
@@ -180,10 +197,15 @@ func _load_preferences() -> void:
 	sfx_volume = clampf(float(config.get_value("audio", "sfx_volume", sfx_volume)), 0.0, 1.0)
 	sfx_muted = bool(config.get_value("audio", "sfx_muted", sfx_muted))
 	ui_alert_muted = bool(config.get_value("audio", "ui_alert_muted", ui_alert_muted))
+	voices_enabled = bool(config.get_value("audio", "voices_enabled", voices_enabled))
 	ui_alert_volume = clampf(float(config.get_value("audio", "ui_alert_volume", ui_alert_volume)), 0.0, 1.0)
 	music_volume = clampf(float(config.get_value("audio", "music_volume", music_volume)), 0.0, 1.0)
 	music_muted = bool(config.get_value("audio", "music_muted", music_muted))
 	zoom_sensitivity_scale = clampf(float(config.get_value("controls", "zoom_sensitivity_scale", zoom_sensitivity_scale)), 0.75, 1.25)
+	for kind: String in ["phone", "tablet"]:
+		var zoom: float = float(config.get_value("controls", "zoom_" + kind, 0.0))
+		if zoom > 0.0 and is_finite(zoom):
+			liked_zooms[kind] = zoom
 	reduced_motion = bool(config.get_value("accessibility", "reduced_motion", reduced_motion))
 	reduced_flashes = bool(config.get_value("accessibility", "reduced_flashes", reduced_flashes))
 	# A new key: the old one was saved as on for everybody.
@@ -206,6 +228,10 @@ func save_preferences() -> bool:
 	config.set_value("onboarding", "guide_version", GUIDE_VERSION)
 	config.set_value("onboarding", "lessons_left", lessons_left)
 	config.set_value("onboarding", "hold_hints_left", hold_hints_left)
+	config.set_value("onboarding", "open_hints_left", open_hints_left)
+	config.set_value("onboarding", "scout_hint_done", scout_hint_done)
+	config.set_value("onboarding", "move_hints_left", move_hints_left)
+	config.set_value("onboarding", "pull_hints_left", pull_hints_left)
 	config.set_value("accessibility", "audio_enabled", audio_enabled)
 	config.set_value("controls", "camera_speed_scale", camera_speed_scale)
 	config.set_value("controls", "hold_shortcuts_enabled", hold_shortcuts_enabled)
@@ -216,9 +242,12 @@ func save_preferences() -> bool:
 	config.set_value("audio", "sfx_muted", sfx_muted)
 	config.set_value("audio", "ui_alert_muted", ui_alert_muted)
 	config.set_value("audio", "ui_alert_volume", ui_alert_volume)
+	config.set_value("audio", "voices_enabled", voices_enabled)
 	config.set_value("audio", "music_volume", music_volume)
 	config.set_value("audio", "music_muted", music_muted)
 	config.set_value("controls", "zoom_sensitivity_scale", zoom_sensitivity_scale)
+	for kind: String in liked_zooms:
+		config.set_value("controls", "zoom_" + kind, liked_zooms[kind])
 	config.set_value("accessibility", "reduced_motion", reduced_motion)
 	config.set_value("accessibility", "reduced_flashes", reduced_flashes)
 	config.set_value("accessibility", "side_marks", clearer_player_markers)
@@ -240,10 +269,12 @@ func reset_preferences() -> void:
 	sfx_muted = false
 	ui_alert_muted = false
 	ui_alert_volume = 0.9
+	voices_enabled = true
 	music_volume = 0.5
 	music_muted = false
 	camera_speed_scale = 1.0
 	zoom_sensitivity_scale = 1.0
+	liked_zooms.clear()
 	ui_scale = 1.0
 	hold_shortcuts_enabled = true
 	haptics_enabled = true
@@ -253,6 +284,10 @@ func reset_preferences() -> void:
 	guided_opening_enabled = true
 	lessons_left.clear()
 	hold_hints_left = 2
+	open_hints_left = 1
+	scout_hint_done = false
+	move_hints_left = MOVE_HINTS
+	pull_hints_left = PULL_HINTS
 	selected_difficulty = 0
 	selected_rival = 0
 	selected_match_mode = SkirmishData.MatchMode.STANDARD
@@ -404,8 +439,9 @@ func set_state(new_state: GameState) -> void:
 	get_tree().paused = new_state == GameState.PAUSED and not _is_online_client()
 
 
-func advance_age(player_id: int, plan: String = TechData.DEFAULT_PLAN) -> bool:
-	## Completion primitive; normal player requests use the paid transaction.
+func advance_age(player_id: int, plan: String = "") -> bool:
+	## Completion primitive; normal player requests use the paid transaction. An
+	## age reached without a plan of its own gets the default.
 	if current_state != GameState.PLAYING or not players.has(player_id):
 		return false
 
@@ -416,7 +452,9 @@ func advance_age(player_id: int, plan: String = TechData.DEFAULT_PLAN) -> bool:
 		return false
 
 	player["age"] += 1
-	var planned: bool = player["age"] == TechData.PLAN_AGE
+	if plan not in TechData.AGE_PLANS.get(player["age"], []):
+		plan = TechData.default_plan(player["age"])
+	var planned: bool = not plan.is_empty()
 	if planned:
 		_apply_research(player_id, TechData.PLAN_PREFIX + plan)
 	age_advanced.emit(player_id, player["age"])
@@ -430,6 +468,16 @@ func pays_half_for_town(player_id: int) -> bool:
 	if not has_research(player_id, "plan_settlers") or get_modifier(player_id, TechData.SECOND_TOWN_KEY) > 0.0:
 		return false
 	return get_player_buildings(player_id).filter(func(building: Node2D) -> bool: return building.building_type == BuildingData.BuildingType.TOWN_CENTER).size() == 1
+
+
+func pays_half(player_id: int, building_type: int) -> bool:
+	## What a plan makes cheaper to build.
+	match building_type:
+		BuildingData.BuildingType.TOWN_CENTER:
+			return pays_half_for_town(player_id)
+		BuildingData.BuildingType.SIEGE_WORKSHOP:
+			return has_research(player_id, "plan_besiegers")
+	return false
 
 
 func try_advance_age(player_id: int) -> bool:
@@ -992,8 +1040,7 @@ func complete_building_research(building: Node2D) -> void:
 	building.call("clear_research")
 	if TechData.is_age_research(research_id):
 		if get_player_age(player_id) == TechData.age_research_target(research_id) - 1:
-			var plan: String = TechData.age_research_plan(research_id)
-			advance_age(player_id, plan if plan != "" else TechData.DEFAULT_PLAN)
+			advance_age(player_id, TechData.age_research_plan(research_id))
 		return
 	_finish_research(player_id, research_id)
 

@@ -12,8 +12,13 @@ const GROUP_ORDER_PLANNER := preload("res://scripts/main/group_order_planner.gd"
 const ATTACK_MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
 const ARMY_MUSTER := preload("res://scripts/ai/army_muster.gd")
 const RAID_ANSWER := preload("res://scripts/ai/raid_answer.gd")
+const STAND := preload("res://scripts/ai/stand.gd")
 const HIRE_HABITS := preload("res://scripts/ai/hire_habits.gd")
 const PLAN_HABITS := preload("res://scripts/ai/plan_habits.gd")
+## What a soldier is worth in a fight for the same health and blows, by staged
+## fights at equal cost (tools/bench_fights.py): an Archer strikes from afar, a
+## Siege engine is slow to.
+const STRENGTH_WORTH: Dictionary = {UnitData.UnitType.ARCHER: 1.45, UnitData.UnitType.CAVALRY: 0.9, UnitData.UnitType.SIEGE: 0.55}
 const SHRINE_SQUAD := preload("res://scripts/ai/shrine_squad.gd")
 const RIVAL_PLAN := preload("res://scripts/ai/rival_plan.gd")
 const RAIDERS := preload("res://scripts/ai/raiders.gd")
@@ -62,13 +67,21 @@ var _has_launched_field_attack: bool = false
 var _attack_wave_units: Array = []
 var _muster := ARMY_MUSTER.new(self)
 var _raid_answer := RAID_ANSWER.new(self)
+var _stand := STAND.new(self)
 var _shrine := SHRINE_SQUAD.new(self)
 var _plan := RIVAL_PLAN.new(self)
 var _last_stand := LAST_STAND.new(self)
 var _raiders := RAIDERS.new(self)
+var _counter_raid := preload("res://scripts/ai/counter_raid.gd").new(self)
 var _momentum := preload("res://scripts/ai/momentum.gd").new(self)
 var _judgement := preload("res://scripts/ai/judgement.gd").new(self)
 var _answer := preload("res://scripts/ai/answer.gd").new(self)
+var _growth := preload("res://scripts/ai/growth.gd").new(self)
+var _camp_anchor_asked: Array = []
+var _camp_anchor := Vector2i(-1, -1)
+var _war := preload("res://scripts/ai/war_mind.gd").new(self)
+var _thinking := preload("res://scripts/ai/thinking.gd").new(self)
+var _gentle := preload("res://scripts/ai/gentle.gd").new(self)
 var _attack_wave_target_position: Vector2 = Vector2(-1, -1)
 var _attack_wave_target_ref: WeakRef = null
 var _attack_wave_best_distance: float = INF
@@ -182,14 +195,14 @@ const DECISION_INTERVALS: Dictionary = {
 ## from Feudal, and Castle adds CASTLE_VILLAGER_BONUS (never above
 ## MAX_VILLAGER_SHARE of the population limit).
 ## Feel pass: sized for the 80-body default with stronger workers (Medium
-## about 24 villagers and 50+ soldiers in Castle). Easy stays visibly smaller.
+## about 24 villagers and 50+ soldiers in Castle). Easy stays smaller.
 const VILLAGER_TARGETS: Dictionary = {
-	Difficulty.EASY: 10,
+	Difficulty.EASY: 14,
 	Difficulty.MEDIUM: 14,
 	Difficulty.HARD: 15,
 }
 const MATURE_VILLAGER_TARGETS: Dictionary = {
-	Difficulty.EASY: 14,
+	Difficulty.EASY: 18,
 	Difficulty.MEDIUM: 20,
 	Difficulty.HARD: 22,
 }
@@ -374,13 +387,13 @@ const FEUDAL_FARM_WOOD_WORKER_RATIO: float = 0.50
 
 ## When each level starts the second age.
 const AGE_UP_TARGET_TIMES: Dictionary = {
-	Difficulty.EASY: 190.0,
+	Difficulty.EASY: 160.0,
 	Difficulty.MEDIUM: 125.0,
 	Difficulty.HARD: 110.0,
 }
 ## When each level starts the third age.
 const CASTLE_TARGET_TIMES: Dictionary = {
-	Difficulty.EASY: 420.0,
+	Difficulty.EASY: 360.0,
 	Difficulty.MEDIUM: 290.0,
 	Difficulty.HARD: 260.0,
 }
@@ -434,13 +447,14 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	if GameManager.current_state == GameManager.GameState.PLAYING:
 		_game_time += delta
+		_thinking.advance()
 
 
 func _setup_timer() -> void:
 	_decision_timer = Timer.new()
 	_decision_timer.wait_time = _decision_interval
 	_decision_timer.one_shot = false
-	_decision_timer.timeout.connect(_on_decision_tick)
+	_decision_timer.timeout.connect(_on_decision_due)
 	add_child(_decision_timer)
 
 
@@ -455,6 +469,7 @@ func _apply_difficulty_profile() -> void:
 ## Call this once the game scene is ready and the TC is placed.
 func start_ai(base_tile: Vector2i, base_world_pos: Vector2) -> void:
 	_apply_difficulty_profile()
+	_thinking.stop()
 	_clear_attack_wave()
 	_release_objective_units()
 	_enemy_memory.clear()
@@ -576,6 +591,7 @@ func _on_unit_died(unit: UnitBase) -> void:
 		var site := _get_sacred_site()
 		if site != null and int(site.get("owning_player")) == enemy_id:
 			_easy_regroup_until = _game_time + EASY_SITE_REGROUP_SECONDS
+	_gentle.note_loss(unit)
 	_my_units.erase(unit)
 	_attack_wave_units.erase(unit)
 	_objective_units.erase(unit)
@@ -616,6 +632,8 @@ func _on_ai_building_damaged(_current_hp: int, _maximum_hp: int, building: Build
 		return
 	_last_defense_threat_position = building.global_position
 	_last_defense_threat_time = _game_time
+	if _growth.active():
+		return
 	_pressure_memory = PRESSURE_MEMORY_SECONDS
 	_is_under_pressure = true
 
@@ -682,7 +700,7 @@ func _assign_safe_worker_to_completed_farm(farm_node: Node) -> void:
 			continue
 		if (
 			state == UnitBase.State.GATHERING
-			and str(villager.get("carried_resource_type")) != "food"
+			and (str(villager.get("carried_resource_type")) != "food" or _growth.active() and _growth.needs_farm(villager))
 		):
 			candidates.append(villager)
 	# Prefer idle workers, then surplus gold before the wood that is funding the
@@ -743,7 +761,7 @@ func _is_specific_resource_reachable(
 
 
 func _completed_farm_worker_score(villager: UnitBase) -> int:
-	if int(villager.get("current_state")) == UnitBase.State.IDLE:
+	if int(villager.get("current_state")) == UnitBase.State.IDLE or _growth.active() and _growth.needs_farm(villager):
 		return 0
 	if str(villager.get("carried_resource_type")) == "gold":
 		return 1
@@ -754,72 +772,35 @@ func _completed_farm_worker_score(villager: UnitBase) -> int:
 #  MAIN DECISION LOOP
 # ═════════════════════════════════════════════════════════════════════════
 
+## Everything at once. In a match the timer starts the same decision step by step.
 func _on_decision_tick() -> void:
-	if GameManager.current_state != GameManager.GameState.PLAYING:
-		return
-	if not GameManager.players.has(player_id):
-		return
+	if _may_decide():
+		_thinking.whole()
+
+
+func _on_decision_due() -> void:
+	_thinking.begin()
+
+
+func _may_decide() -> bool:
+	if GameManager.current_state != GameManager.GameState.PLAYING or not GameManager.players.has(player_id):
+		return false
 	if GameManager.players[player_id].get("is_defeated", false):
 		_decision_timer.stop()
-		return
+		return false
+	return true
 
-	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0
-	# Clean stale references
-	_cleanup_references()
-	_update_enemy_memory()
 
-	_answer.tick()
-	var soldiers_first: bool = _raid_answer.tick() or _momentum.needs_soldiers()
-	# Update game phase
-	_update_ai_state()
-	_update_pressure_state()
-	_is_under_pressure = _is_under_pressure or soldiers_first
-	_update_age_up_reserve()
-	if _feudal_reached_at < 0.0 and GameManager.get_player_age(player_id) >= 2:
-		_feudal_reached_at = _game_time
-	_prefer_town_centers = _compute_prefers_town_center_targets()
-
-	# Run decision tree in priority order
-	if soldiers_first:
-		_saving_for_age_up = false
-		_check_military_production()
-	else:
-		_shrine.recruit_first_pair()
-		_check_villager_production()
-		_check_age_up()
-	# Nobody lays foundations at the feet of an army that rules the town.
-	var besieged: bool = _is_besieged()
-	var rebuilding: bool = not besieged and _check_rebuilding()
-	if not rebuilding and not besieged:
-		_check_house_need()
-		if not soldiers_first:
-			_check_building_construction()
-	_check_boar_hunt()  # Round 2 E: Hard lures, Medium hunts with four, Easy skips
-	# Construction transactions need an IDLE/GATHERING builder at synchronous
-	# Main preflight. Only after those intents are dispatched may recovery move
-	# idle workers or rebalance their current gather jobs.
-	_rebalance_gathering_villagers()
-	_assign_idle_villagers()
-	_check_repairs()  # Round 2 D1 (garrison.gd)
-	if not soldiers_first:
-		_check_military_production()
-	HIRE_HABITS.consider(self)
-	_check_research()
-	_check_scouting()
-	_micro_damaged_units()
-	_momentum.tick()
-	_judgement.tick()
-	_raiders.tick()
-	_check_attack_or_defend()
-	_hold_off_town_centers()  # Round 2 E2: no early Town Center kills below Hard
-	if _TRACE and int(_game_time) / 20 != _trace_bucket:
-		_trace_bucket = int(_game_time) / 20
+func _trace() -> void:
+	if _TRACE and int(_game_time) / 5 != _trace_bucket:
+		_trace_bucket = int(_game_time) / 5
 		var work: Dictionary = _get_economy_work_counts()
-		print("[AI_TRACE] t=%d p%d %s mil=%d field=%d obj=%d mode=%s thr=%d wave=%s prefTC=%s work=%s want=%s bank=%s camps=%d farms=%d" % [int(_game_time), player_id, _last_strategy_decision, _get_military_units().size(), _get_field_military(_get_base_reserve_units(_get_military_units())).size(), _objective_units.size(), _objective_mode_name(), _get_attack_threshold(), _attack_in_progress, _prefer_town_centers, str(work), str(_get_economy_worker_targets(int(work.get("food", 0)) + int(work.get("wood", 0)) + int(work.get("gold", 0)), ResourceManager.get_all_resources(player_id))), str(ResourceManager.get_all_resources(player_id)), _resource_camp_count, _farm_count])
-	if PerfProbe.on: PerfProbe.add(&"ai.tick", _pp)
+		print("[AI_TRACE] t=%d p%d %s mil=%d field=%d obj=%d mode=%s thr=%d wave=%s prefTC=%s work=%s want=%s bank=%s camps=%d farms=%d %s" % [int(_game_time), player_id, _last_strategy_decision, _get_military_units().size(), _get_field_military(_get_base_reserve_units(_get_military_units())).size(), _objective_units.size(), _objective_mode_name(), _get_attack_threshold(), _attack_in_progress, _prefer_town_centers, str(work), str(_get_economy_worker_targets(int(work.get("food", 0)) + int(work.get("wood", 0)) + int(work.get("gold", 0)), ResourceManager.get_all_resources(player_id))), str(ResourceManager.get_all_resources(player_id)), _resource_camp_count, _farm_count, _war.describe()])
 
 
 func _is_besieged() -> bool:
+	if _stand.enabled():
+		return false  # He builds beside the raiders (Stand.may_build), away from them.
 	return _raid_answer.should_hold(_find_defense_threats(), _get_fighting_units()) if _raid_answer.enabled() else false
 
 
@@ -869,6 +850,11 @@ func _update_pressure_state() -> void:
 	if not threats.is_empty():
 		_last_defense_threat_position = _average_node_position(threats)
 		_last_defense_threat_time = _game_time
+	if _growth.active():
+		_growth.look_around(threats)
+		_stand.tick(threats)
+		_is_under_pressure = _growth.in_danger()
+		return
 
 	var own_strength: float = maxf(1.0, _evaluate_army_strength())
 	var pressure_now: bool = threats.size() >= 2 or enemy_pressure_strength > own_strength * 0.65
@@ -880,6 +866,9 @@ func _update_pressure_state() -> void:
 
 
 func _update_age_up_reserve() -> void:
+	if _growth.active():
+		_growth.update_saving()
+		return
 	_timed_age_up_reserve_active = false
 	# An economy hit is recovered with normal paid workers before optional ages.
 	if _needs_compact_worker_recovery():
@@ -960,7 +949,7 @@ func _check_villager_production() -> void:
 		# Sheltering villagers still count toward the workforce target.
 		if is_instance_valid(unit) and unit is Villager and (unit as UnitBase).current_state == UnitBase.State.GARRISONED:
 			queued_villagers += 1
-	if _should_pause_villager_production_for_age_up(villagers.size(), queued_villagers):
+	if not _growth.active() and _should_pause_villager_production_for_age_up(villagers.size(), queued_villagers):
 		return
 
 	if villagers.size() + queued_villagers >= target:
@@ -1078,7 +1067,7 @@ func _check_house_need() -> void:
 			return
 
 	var cost: Dictionary = BuildingData.get_building_cost(BuildingData.BuildingType.HOUSE, player_id)
-	if ResourceManager.can_afford(player_id, cost):
+	if ResourceManager.can_afford(player_id, cost) and _stand.may_build(BuildingData.BuildingType.HOUSE):
 		var pos: Vector2i = _find_build_location(BuildingData.BuildingType.HOUSE)
 		if pos != Vector2i(-1, -1):
 			ai_wants_to_build.emit(BuildingData.BuildingType.HOUSE, pos, false)
@@ -1116,7 +1105,7 @@ func _assign_idle_villagers() -> void:
 	# If vision contains no valid target, revisit a position-only fair sighting or
 	# advance a finite deterministic search sweep instead of idling at the base.
 	for villager in idle:
-		if _is_worker_retreating(villager):
+		if _is_worker_retreating(villager) or _thinking.is_served(villager):
 			continue
 		# Recompute labor gaps after every accepted assignment. A batch of idle
 		# survivors must not all take the same bank-priority job and starve wood.
@@ -1143,8 +1132,14 @@ func _assign_idle_villagers() -> void:
 		for res_type in priority:
 			if res_type == "gold" and int(targets.gold) == 0:
 				continue
+			if _thinking.is_served(villager, res_type):
+				continue
+			if not _thinking.has_time(_thinking.WORKERS_PER_FRAME):
+				return
+			_thinking.serve(villager, res_type)
 			var resource_node: Node2D = _find_resource_for_villager(res_type, villager)
 			if resource_node != null and _assign_villager_to_resource(villager, resource_node):
+				_thinking.serve(villager)
 				_remember_resource_sighting(res_type, resource_node.global_position)
 				_economy_resource_assignments += 1
 				_last_economy_action = "gather_%s" % res_type
@@ -1164,7 +1159,9 @@ func _assign_idle_villagers() -> void:
 				break
 		if assigned:
 			continue
-
+		if not _thinking.has_time(_thinking.WORKERS_PER_FRAME):
+			return
+		_thinking.serve(villager)
 		if _try_order_economy_search(villager, priority):
 			continue
 
@@ -1312,9 +1309,8 @@ func _rebalance_gathering_villagers() -> void:
 		# Round 2 E: one donor per interval cannot steer forty workers; the
 		# interval shrinks as the workforce grows (never below 3 s).
 		var workforce_scale: float = maxf(1.0, float(_get_villagers().size()) / 8.0)
-		_next_economy_rebalance_time = _game_time + maxf(3.0, float(
-			ECONOMY_REBALANCE_INTERVALS.get(difficulty, 28.0)
-		) / workforce_scale)
+		var pause: float = maxf(3.0, float(ECONOMY_REBALANCE_INTERVALS.get(difficulty, 28.0)) / workforce_scale)
+		_next_economy_rebalance_time = _game_time + (_growth.rebalance_seconds(pause) if _growth.active() else pause)
 	# A parked or temporarily unassignable idle worker cannot fill this deficit.
 	# Do not let it block the existing one-donor, visible-target correction for
 	# the productive workforce (for example 14 Food / 1 Wood late in a match).
@@ -1590,6 +1586,11 @@ func _service_pending_economy_rebalance() -> void:
 	var preferred_type: String = _pending_economy_rebalance_type
 	for candidate_variant: Variant in candidates:
 		var chosen: UnitBase = candidate_variant as UnitBase
+		if _thinking.is_served(chosen):
+			continue
+		if not _thinking.has_time(_thinking.WORKERS_PER_FRAME):
+			return
+		_thinking.serve(chosen)
 		# Only a direct current-visible, route-checked target may retask a loaded
 		# donor. With no such target the request remains pending; memory/exploration
 		# movement would strand or overwrite cargo and is intentionally forbidden.
@@ -1673,7 +1674,7 @@ func _check_building_construction() -> void:
 			continue
 		# A loss already owned by the rebuild ledger must not also be satisfied by
 		# the normal target loop while its replacement foundation is constructing.
-		if int(_rebuild_requests.get(b_type, 0)) > 0:
+		if int(_rebuild_requests.get(b_type, 0)) > 0 or not _stand.may_build(b_type):
 			continue
 
 		if _saving_for_age_up and not _is_essential_building_while_saving(b_type) and not _respects_age_reserve(BuildingData.get_building_cost(b_type, player_id)):
@@ -1702,6 +1703,8 @@ func _check_building_construction() -> void:
 			continue
 
 		var pos: Vector2i = _find_build_location(b_type)
+		if _thinking.again:
+			return
 		if pos == Vector2i(-1, -1):
 			continue
 
@@ -1729,9 +1732,11 @@ func _check_rebuilding() -> bool:
 		if _has_building_under_construction(building_type):
 			continue
 		var cost: Dictionary = BuildingData.get_building_cost(building_type, player_id)
-		if not ResourceManager.can_afford(player_id, cost):
+		if not ResourceManager.can_afford(player_id, cost) or not _stand.may_build(building_type):
 			continue
 		var build_position: Vector2i = _find_build_location(building_type)
+		if _thinking.again:
+			return false
 		if build_position == Vector2i(-1, -1):
 			continue
 
@@ -1828,6 +1833,8 @@ func _check_military_production() -> void:
 			if _find_trainable_building_of_type(building_type) != null and not ResourceManager.can_afford(player_id, UnitData.get_unit_cost(unit_type, player_id)):
 				if _uses_strategy_opening() and ResourceManager.get_resource(player_id, "gold") < int(UnitData.get_unit_cost(unit_type, player_id).get("gold", 0)):
 					continue  # No-gold Warrior remains a useful exhausted-mine fallback.
+				if _growth.active() and _growth.trains_another():
+					continue
 				# Only the ranked recruit may break this wait, with one paid trade.
 				_try_train_from_building(building_type, unit_type)
 				return
@@ -1874,7 +1881,7 @@ func _try_train_from_building(building_type: int, unit_type: int) -> bool:
 		var unlock_wood: int = int(BuildingData.get_building_cost(role_unlock, player_id).get("wood", 0))
 		if int(cost.get("wood", 0)) > 0 and ResourceManager.get_resource(player_id, "wood") - int(cost.get("wood", 0)) < unlock_wood:
 			return false
-	if ResourceManager.can_afford(player_id, cost) or _try_timber_for_recruit(building, cost):
+	if ResourceManager.can_afford(player_id, cost):
 		ai_wants_to_train.emit(building, unit_type)
 		return true
 	return false
@@ -1889,32 +1896,14 @@ func _saves_wood_for_camp(spend: int) -> bool:
 	return left < int(BuildingData.get_building_cost(BuildingData.BuildingType.RESOURCE_CAMP, player_id)["wood"]) and _get_expansion_camp_anchor() != Vector2i(-1, -1)
 
 
-func _try_timber_for_recruit(building: Node, cost: Dictionary) -> bool:
-	# Idle gold feeds an idle line when one lot pays the whole shortfall.
-	# Keep the existing age, siege and replacement reserves.
-	if _is_under_pressure or _saving_for_age_up or _timed_age_up_reserve_active:
-		return false
-	var wood := ResourceManager.get_resource(player_id, "wood")
-	if wood >= mini(20, int(cost.wood)) or wood + ResourceManager.TIMBER_WOOD < int(cost.wood):
-		return false
-	if ResourceManager.get_resource(player_id, "food") < int(cost.food):
-		return false
-	var gold_left := ResourceManager.get_resource(player_id, "gold") - ResourceManager.TIMBER_GOLD_COST - int(cost.gold)
-	if gold_left < maxi(200, _get_gold_bank_target()) or _needs_compact_worker_recovery():
-		return false
-	if not building is BuildingBase:
-		return false
-	var queue: ProductionQueue = building.get_production_queue()
-	if queue == null or not queue.queue.is_empty():
-		return false
-	return ResourceManager.try_buy_timber(player_id).is_empty()
-
-
 # ═════════════════════════════════════════════════════════════════════════
 #  AGE UP
 # ═════════════════════════════════════════════════════════════════════════
 
 func _check_age_up() -> void:
+	if _growth.active():
+		_growth.check_age_up()
+		return
 	if _needs_compact_worker_recovery():
 		return
 	if _get_compact_missing_role_building() >= 0:
@@ -2035,6 +2024,8 @@ func get_opening_strategy() -> String:
 func _get_boom_reserve_cost() -> Dictionary:
 	if not _uses_strategy_opening() or get_opening_strategy() != "two_tc_boom" or _is_under_pressure: return {}
 	if GameManager.get_player_age(player_id) < 2 or _town_center_count >= 2 or _get_villagers().size() < 8 or _get_fighting_units().size() < 2: return {}
+	if _stand.is_pressed(): return {}
+	if _plan.is_active() and (_feudal_reached_at < 0.0 or _game_time < _feudal_reached_at + _second_town_delay()): return {}
 	return BuildingData.get_building_cost(BuildingData.BuildingType.TOWN_CENTER, player_id)
 
 
@@ -2114,6 +2105,8 @@ func _get_target_villager_count() -> int:
 		base_target += int(_plan.value("villagers_castle", CASTLE_VILLAGER_BONUS.get(difficulty, 0)))
 	var limit: int = GameManager.get_player_population_limit(player_id)
 	base_target = mini(base_target, maxi(10, int(float(limit) * MAX_VILLAGER_SHARE)))
+	if _growth.active() or _gentle.active():
+		return base_target
 	if _is_under_pressure:
 		base_target = maxi(5, base_target - 2)
 	var next_age: int = age + 1
@@ -2130,7 +2123,9 @@ func _get_target_villager_count() -> int:
 
 func _get_target_resource_ratio() -> Dictionary:
 	var age: int = GameManager.get_player_age(player_id)
-	if _is_under_pressure:
+	if _gentle.wants_wood():
+		return {"food": 0.38, "wood": 0.47, "gold": 0.15}
+	if _is_under_pressure and not _growth.active():
 		return {"food": 0.50, "wood": 0.28, "gold": 0.22}
 	if _saving_for_age_up and age == 1:
 		match difficulty:
@@ -2180,6 +2175,8 @@ func _get_target_building_counts(age: int) -> Dictionary:
 		var worker_targets: Dictionary = _get_economy_worker_targets(villagers, ResourceManager.get_all_resources(player_id))
 		farm_target = maxi(farm_target, clampi(int(worker_targets.get("food", 1)), 1, 12 if _uses_compact_population_policy() else 22))
 
+	if _growth.active():
+		farm_target = _growth.farms_wanted(farm_target)
 	var targets: Dictionary = {
 		# Houses are exclusively demand-driven by _check_house_need().
 		BuildingData.BuildingType.HOUSE: 0,
@@ -2208,6 +2205,7 @@ func _get_target_building_counts(age: int) -> Dictionary:
 		targets[BuildingData.BuildingType.TOWN_CENTER] = 1
 	if not _uses_compact_population_policy():
 		_apply_scale_building_targets(targets, age, villagers)
+		_gentle.add_buildings(targets, villagers)
 	if _uses_compact_population_policy():
 		# A second TC/production duplicate cannot earn its cost back with a ten
 		# to twenty worker economy and small replacement queues. Spend on troops.
@@ -2237,11 +2235,12 @@ func _apply_scale_building_targets(targets: Dictionary, age: int, villagers: int
 		town_centers = 3
 	if not _get_boom_reserve_cost().is_empty():
 		town_centers = maxi(town_centers, 2)
-	if _is_under_pressure:
+	if _is_under_pressure or _stand.is_pressed():
 		town_centers = clampi(_town_center_count, 1, town_centers)
 	targets[BuildingData.BuildingType.TOWN_CENTER] = mini(town_centers, BuildingData.get_max_count(BuildingData.BuildingType.TOWN_CENTER))
 	if age >= 2:
-		targets[BuildingData.BuildingType.WATCH_TOWER] = maxi(int(targets[BuildingData.BuildingType.WATCH_TOWER]), int(_plan.value("towers", 0)))
+		if _growth.active() and int(_plan.value("towers", 0)) > 0:
+			targets[BuildingData.BuildingType.WATCH_TOWER] = _plan.towers_wanted()
 		# Round 2 E2: enough production to spend a 35-40 villager income on a
 		# massing army (two of each line by about 20 villagers, three in Castle).
 		var lines: int = 1
@@ -2253,6 +2252,8 @@ func _apply_scale_building_targets(targets: Dictionary, age: int, villagers: int
 			lines = 1
 		for building_type: int in [BuildingData.BuildingType.BARRACKS, BuildingData.BuildingType.ARCHERY_RANGE, BuildingData.BuildingType.STABLE]:
 			targets[building_type] = maxi(int(targets.get(building_type, 0)), lines)
+			if _growth.active():
+				targets[building_type] = _growth.buildings_wanted(int(targets[building_type]))
 	var camps: int = 1 if villagers < 10 else 2
 	if _get_expansion_camp_anchor() != Vector2i(-1, -1):
 		camps = maxi(camps, _resource_camp_count + 1)
@@ -2475,6 +2476,9 @@ func _get_scale_training_plan(plan: Array) -> Array:
 			wanted_siege = int(_plan.value("siege", 4))
 	if siege < wanted_siege:
 		ranked.push_front(UnitData.UnitType.SIEGE)
+	if _find_building_of_type(BuildingData.BuildingType.STABLE) != null and _counter_raid.wants_riders():
+		ranked.erase(UnitData.UnitType.CAVALRY)
+		ranked.push_front(UnitData.UnitType.CAVALRY)
 	return ranked
 
 
@@ -2570,6 +2574,8 @@ func _check_research() -> void:
 		return
 	if _saving_for_age_up and not _is_under_pressure and _uses_compact_population_policy():
 		return
+	if _growth.active() and _growth.is_army_lost():
+		return
 
 	# Round 2 B (minimal port): research is timed and occupies one building's
 	# slot, so walk TechData.AI_PRIORITY over this player's own idle, completed
@@ -2592,7 +2598,7 @@ func _check_research() -> void:
 		return
 	var villager_count: int = _get_villagers().size()
 	var economy_ready: bool = _can_invest_in_economy() and villager_count >= 5
-	for research_id: String in TechData.AI_PRIORITY:
+	for research_id: String in _growth.research_order() if _growth.active() else TechData.AI_PRIORITY:
 		if difficulty == Difficulty.EASY and research_id not in TechData.AI_EASY_IDS:
 			continue
 		if GameManager.has_research(player_id, research_id):
@@ -2604,10 +2610,14 @@ func _check_research() -> void:
 		if building == null:
 			continue
 		var cost: Dictionary = definition.get("cost", {})
-		if definition.has("tier"):
+		var for_economy: bool = int(definition["building_type"]) in [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.RESOURCE_CAMP]
+		if _growth.active() and not for_economy:
+			if not _growth.does_upgrade_pay(research_id, definition):
+				continue
+		elif definition.has("tier"):
 			if not _wants_line_upgrade(research_id, int(definition["tier"]["unit_type"])):
 				continue
-		elif int(definition["building_type"]) in [BuildingData.BuildingType.TOWN_CENTER, BuildingData.BuildingType.RESOURCE_CAMP]:
+		elif for_economy:
 			# Throughput techs wait for a safe, mature economy and never spend
 			# the next worker's or Archer's bank.
 			if not economy_ready:
@@ -2615,7 +2625,7 @@ func _check_research() -> void:
 			if ResourceManager.get_resource(player_id, "food") < int(cost.get("food", 0)) + 50 or ResourceManager.get_resource(player_id, "wood") < int(cost.get("wood", 0)) + 45:
 				continue
 		if not _allows_boom_spend(cost): continue
-		if not _uses_compact_population_policy() and not _respects_age_reserve(cost): continue
+		if not _uses_compact_population_policy() and not _respects_age_reserve(cost) and not (_growth.active() and _growth.is_bargain(research_id, definition)): continue
 		if GameManager.try_start_research(player_id, building, research_id):
 			return  # One paid research per decision.
 
@@ -2629,6 +2639,8 @@ func _wants_line_upgrade(research_id: String, unit_type: int) -> bool:
 
 
 func _can_invest_in_economy() -> bool:
+	if _growth.active():
+		return _growth.can_invest()
 	if _game_time < ECONOMY_INVESTMENT_START_SECONDS or GameManager.get_player_age(player_id) < 2:
 		return false
 	if _is_under_pressure or _saving_for_age_up or _needs_compact_worker_recovery():
@@ -2645,7 +2657,18 @@ func _can_invest_in_economy() -> bool:
 	return true
 
 
+## A named rival asks several times in one decision and gets one search.
 func _get_expansion_camp_anchor() -> Vector2i:
+	if not _growth.active():
+		return _search_expansion_camp_anchor()
+	var asked: Array = [_thinking.decision, _resource_camp_count, _is_under_pressure]
+	if _camp_anchor_asked != asked:
+		_camp_anchor_asked = asked
+		_camp_anchor = _search_expansion_camp_anchor()
+	return _camp_anchor
+
+
+func _search_expansion_camp_anchor() -> Vector2i:
 	if _uses_compact_population_policy():
 		if _resource_camp_count != 1 or not _can_invest_in_economy():
 			return Vector2i(-1, -1)
@@ -3409,7 +3432,7 @@ func _micro_damaged_units() -> void:
 			continue
 		if (_uses_compact_population_policy() or _uses_large_army_objective_policy()) and _objective_mode == ObjectiveMode.CONTEST and unit in _objective_units:
 			continue  # Urgent committed forces must not have every attack canceled by micro.
-		if _momentum.is_finishing() and unit in _attack_wave_units:
+		if (_momentum.is_finishing() or _war.all_in) and unit in _attack_wave_units:
 			continue
 		if hp_ratio > HEAL_RETREAT_RATIO:
 			continue
@@ -3436,6 +3459,8 @@ func _respects_age_reserve(cost: Dictionary) -> bool:
 		return false
 	if not _saving_for_age_up:
 		return true
+	if _growth.active():
+		return _growth.leaves_reserve(cost)
 	var age_cost: Dictionary = GameManager.get_age_up_cost(player_id, GameManager.get_player_age(player_id) + 1)
 	for resource: String in age_cost:
 		var spend: int = int(cost.get(resource, 0))
@@ -3665,11 +3690,15 @@ func _find_nearest_own_town_center(position: Vector2) -> Node2D:
 # ═════════════════════════════════════════════════════════════════════════
 
 func _check_attack_or_defend() -> void:
+	if _war.enabled():
+		if not _last_stand.tick():
+			_war.tick()
+		return
 	# A current or very recent threat to any critical home structure overrides
 	# map objectives and offense. This prevents armies from marching away while
 	# production, population, or drop-off infrastructure is being dismantled.
 	var defense_threats: Array = _find_defense_threats()
-	if _last_stand.tick() or _raid_answer.try_strike(defense_threats):
+	if _last_stand.tick() or _raid_answer.try_strike(defense_threats) or _gentle.tick(defense_threats):
 		return
 	# Round 2 E2: a raid that the soldiers already at home can answer does not
 	# recall a field army (a lone rider used to pull 30 soldiers back home).
@@ -3677,7 +3706,7 @@ func _check_attack_or_defend() -> void:
 	var army_away: bool = _attack_in_progress or not _objective_units.is_empty()
 	if not _uses_compact_population_policy() and (army_away or not _shrine.detached().is_empty()):
 		home_defenders = _get_fighting_units().filter(func(unit: Variant) -> bool: return unit not in _attack_wave_units and unit not in _muster.front and unit not in _objective_units and unit not in _shrine.detached())
-	var local_defense: bool = _raid_answer.striking or (_attack_in_progress and _momentum.is_finishing()) or (not home_defenders.is_empty() and _evaluate_units_strength(home_defenders) >= 1.5 * _evaluate_units_strength(defense_threats))
+	var local_defense: bool = _raid_answer.striking or (not home_defenders.is_empty() and _evaluate_units_strength(home_defenders) >= 1.5 * _evaluate_units_strength(defense_threats))
 	if not defense_threats.is_empty():
 		if local_defense:
 			_rally_defense(defense_threats, home_defenders)
@@ -3713,11 +3742,6 @@ func _check_attack_or_defend() -> void:
 		_last_strategy_decision = "learning_regroup"
 		return
 
-	if _momentum.is_recovering() and not _attack_in_progress and not _judgement.is_last_chance():
-		_release_objective_units()
-		_momentum.gather_home()
-		return
-
 	if _check_sacred_site_strategy():
 		return
 
@@ -3751,8 +3775,6 @@ func _check_attack_or_defend() -> void:
 		if _muster.enabled():
 			if _muster.is_losing():
 				_muster.retreat()
-			elif _momentum.is_finishing():
-				_momentum.send_followers(military)
 			return
 		# Check if we should retreat
 		var outmatched: bool = visible_enemy_strength > own_strength * 1.2 and visible_enemy_strength > 180.0
@@ -3800,7 +3822,7 @@ func _check_attack_or_defend() -> void:
 
 	var force_attack: bool = _game_time >= force_attack_time and military.size() >= 3
 	if not _uses_compact_population_policy():
-		force_attack_time = EASY_FIRST_ATTACK_SECONDS if difficulty == Difficulty.EASY else _plan.value("first_attack_at", 160.0 if difficulty == Difficulty.HARD else 180.0)
+		force_attack_time = EASY_FIRST_ATTACK_SECONDS
 		# Round 2 E2: the threshold measures the whole army (guards, healers and
 		# shrine pickets included); the free field army then marches. Healing
 		# soldiers above HEAL_JOIN_RATIO rejoin for the push.
@@ -3811,15 +3833,14 @@ func _check_attack_or_defend() -> void:
 		if army_size > _mass_peak:
 			_mass_peak = army_size
 			_mass_peak_time = _game_time
-		if _has_launched_field_attack and army_size >= maxi(6, ceili(float(threshold) * 0.7)) and _game_time - _mass_peak_time >= float(_plan.value("stall_seconds", MASS_STALL_SECONDS)):
+		if _has_launched_field_attack and army_size >= maxi(6, ceili(float(threshold) * 0.7)) and _game_time - _mass_peak_time >= MASS_STALL_SECONDS:
 			force_attack = true
-		var far_ahead: bool = _momentum.is_far_ahead(military)
-		if army_size >= threshold or _momentum.is_finishing() or far_ahead:
+		if army_size >= threshold:
 			force_attack = true
-		if not _has_launched_field_attack and _game_time < force_attack_time and not far_ahead:
+		if not _has_launched_field_attack and _game_time < force_attack_time:
 			_last_strategy_decision = "opening_staging"
 			return
-		if difficulty == Difficulty.EASY and _game_time - _last_field_attack_time < EASY_WAVE_REST_SECONDS + 60.0:
+		if _gentle.visits_player() or difficulty == Difficulty.EASY and _game_time - _last_field_attack_time < EASY_WAVE_REST_SECONDS + 60.0:
 			_last_strategy_decision = "learning_rest"
 			return  # E2: long, visible gaps between Easy's waves.
 		if difficulty == Difficulty.EASY and army_size >= _get_easy_wave_size():
@@ -3830,9 +3851,6 @@ func _check_attack_or_defend() -> void:
 					_healing_ids.erase(unit.get_instance_id())
 					military.append(unit)
 			military = military.filter(func(unit: Variant) -> bool: return unit not in _shrine.units)
-			var first: Array = _plan.trim_first_wave(military)
-			if not _momentum.would_lose(first):
-				military = first  # Else everybody goes, or nobody.
 			if difficulty == Difficulty.EASY:
 				# K: small waves that grow slowly; the rest of the army stays home.
 				military = military.slice(0, _get_easy_wave_size())
@@ -3840,9 +3858,6 @@ func _check_attack_or_defend() -> void:
 				force_attack = false
 
 	# Launch full attack if army is strong enough or timed threshold reached
-	if (military.size() >= threshold or force_attack) and _momentum.would_lose(military):
-		_last_strategy_decision = "outmatched"
-		return
 	if military.size() >= threshold or force_attack:
 		_mass_peak = 0
 		_mass_peak_time = _game_time
@@ -3897,7 +3912,7 @@ func _count_easy_objective_fighters() -> int:
 
 func _recall_easy_unassigned_units(assigned: Array) -> void:
 	for unit: UnitBase in _get_fighting_units():
-		if unit in assigned or (_uses_easy_site_squads() and _healing_ids.has(unit.get_instance_id())):
+		if unit in assigned or _gentle.leads(unit) or (_uses_easy_site_squads() and _healing_ids.has(unit.get_instance_id())):
 			continue
 		# Local in-range self-defense is allowed; a held reserve cannot pursue
 		# a distant sighting and become an untracked extra pressure squad.
@@ -4211,7 +4226,7 @@ func _has_recent_defense_threat() -> bool:
 
 func _rally_defense(threats: Array = [], defenders: Variant = null) -> void:
 	## `defenders` (Round 2 E2): only these soldiers answer; null = every fighter.
-	var military: Array = _get_fighting_units() if defenders == null else (defenders as Array)
+	var military: Array = _get_fighting_units().filter(func(unit: UnitBase) -> bool: return not _gentle.leads(unit)) if defenders == null else (defenders as Array)
 	if _uses_easy_learning_policy() or _uses_easy_site_squads():
 		for unit: UnitBase in military:
 			unit.stance = UnitBase.Stance.AGGRESSIVE
@@ -4236,7 +4251,11 @@ func _rally_defense(threats: Array = [], defenders: Variant = null) -> void:
 		var target_enemy: UnitBase = _choose_counter_target(unit, threats, target_allocations)
 		if is_instance_valid(target_enemy) and not (unit.current_state == UnitBase.State.ATTACKING and unit.attack_target == target_enemy):
 			unit.command_attack(target_enemy)
-	if not _raid_answer.raise_militia(threats, military) and _raid_answer.may_ring():
+	_protect_villagers(threats, military)
+
+
+func _protect_villagers(threats: Array, military: Array) -> void:
+	if not _raid_answer.raise_militia(threats, military) and _raid_answer.may_ring() and _stand.may_ring(threats):
 		_ring_bell_if_outmatched(threats, military)  # Round 2 D1 (garrison.gd)
 
 	# Evacuate villagers actually exposed to the remembered threat, including
@@ -4616,8 +4635,8 @@ func _prune_enemy_memory() -> void:
 	var lifetime: float = float(ENEMY_MEMORY_SECONDS.get(difficulty, 45.0))
 	for memory_id in _enemy_memory.keys():
 		var memory: Dictionary = _enemy_memory[memory_id]
-		# Whoever was seen in this decision has been written anew just before.
-		var gone: bool = memory.get("kind") == "unit" and _game_time > float(memory.get("last_seen", -INF)) and _is_tile_currently_visible(_world_to_tile(memory.get("position", Vector2.ZERO)))
+		# Whoever was seen in this decision has been written anew at its start.
+		var gone: bool = memory.get("kind") == "unit" and _game_time > float(memory.get("last_seen", -INF)) + _decision_interval and _is_tile_currently_visible(_world_to_tile(memory.get("position", Vector2.ZERO)))
 		if gone or _game_time - float(memory.get("last_seen", -INF)) > lifetime:
 			_enemy_memory.erase(memory_id)
 
@@ -4902,6 +4921,8 @@ func _get_idle_units_from(units: Array) -> Array:
 
 func _get_visible_enemies() -> Array:
 	## Returns enemy units admitted by the map's canonical current-vision API.
+	if _thinking.looked != null and _thinking.looked.has("enemies"):
+		return _thinking.looked.enemies.duplicate()
 	var result: Array = []
 	var all_units: Array = get_tree().get_nodes_in_group("units")
 	for unit in all_units:
@@ -4914,10 +4935,14 @@ func _get_visible_enemies() -> Array:
 		if unit.current_state == UnitBase.State.DEAD:
 			continue
 		result.append(unit)
+	if _thinking.looked != null:
+		_thinking.looked.enemies = result.duplicate()
 	return result
 
 
 func _get_visible_enemy_buildings() -> Array:
+	if _thinking.looked != null and _thinking.looked.has("walls"):
+		return _thinking.looked.walls.duplicate()
 	var result: Array = []
 	var all_buildings: Array = get_tree().get_nodes_in_group("buildings")
 	for building in all_buildings:
@@ -4930,6 +4955,8 @@ func _get_visible_enemy_buildings() -> Array:
 		if building.state == BuildingBase.State.DESTROYED:
 			continue
 		result.append(building)
+	if _thinking.looked != null:
+		_thinking.looked.walls = result.duplicate()
 	return result
 
 
@@ -4971,7 +4998,7 @@ func _evaluate_unit_combat_strength(unit: UnitBase) -> float:
 		return 0.0
 	var effective_attack: float = Combat.get_effective_attack(unit)
 	var effective_armor: float = Combat.get_effective_armor(unit)
-	return unit.hp * maxf(1.0, effective_attack + effective_armor)
+	return unit.hp * maxf(1.0, effective_attack + effective_armor) * float(STRENGTH_WORTH.get(unit.unit_type, 1.0))
 
 
 func _get_buildings_of_type(building_type: int) -> Array:
@@ -5054,7 +5081,7 @@ func _find_resource_for_villager(resource_type: String, villager: UnitBase) -> N
 		var visible_threats: Array = _get_visible_worker_threats()
 		# Query only current-visible, reachable candidates. Excluding an exposed
 		# endpoint avoids immediately sending a recovered worker back into a raid.
-		for _candidate_index: int in range(8):
+		for _candidate_index: int in range(4):
 			var arguments: Array = [resource_type, villager.global_position, player_id, excluded_instance_ids]
 			if game_map.has_method("is_resource_target_available_to_worker"):
 				arguments.append(villager)
@@ -5261,12 +5288,16 @@ func _find_build_location(building_type: int) -> Vector2i:
 		footprint,
 		search_cursor
 	)
+	if _thinking.again:
+		return Vector2i(-1, -1)  # Goes on in the next frame.
 	if selected == Vector2i(-1, -1) and search_cursor > 0:
 		# The complete currently valid domain was exhausted or shrank. Restart once
 		# from its deterministic beginning; each invocation still performs two finite
 		# scans at most and stores only one bounded integer per building type.
 		search_cursor = 0
 		selected = _find_build_location_candidate(building_type, footprint, search_cursor)
+	if _thinking.again:
+		return Vector2i(-1, -1)
 	if selected != Vector2i(-1, -1):
 		_build_site_search_cursors[building_type] = search_cursor + 1
 	return selected
@@ -5277,6 +5308,8 @@ func _find_build_location_candidate(
 	footprint: Vector2i,
 	search_cursor: int
 ) -> Vector2i:
+	if building_type == BuildingData.BuildingType.WATCH_TOWER and _stand.wants_tower():
+		return _find_build_location_near_tile(_stand.tower_tile(), footprint, 0, 5, search_cursor)
 	if building_type == BuildingData.BuildingType.WATCH_TOWER:
 		var sacred_site: Node2D = _get_sacred_site()
 		if sacred_site != null and int(sacred_site.get("owning_player")) == player_id and _game_time >= float(_plan.value("centre_from", 0.0)) and game_map.has_method("world_to_tile"):
@@ -5352,7 +5385,25 @@ func _collect_build_locations_near_tile(
 					candidates.append(tile)
 					if limit >= 0 and candidates.size() >= limit:
 						return candidates
+				elif _thinking.again:
+					return candidates
 	return candidates
+
+
+func _get_visible_tiles_in_row(y: int, kind: MapData.TileType) -> Array:
+	var key := Vector2i(y, kind)
+	if _thinking.looked != null and _thinking.spots.has(key):
+		return _thinking.spots[key]
+	var tiles: Array = []
+	if not _thinking.has_time(_thinking.ROWS_PER_FRAME):
+		return tiles
+	for x: int in range(MapData.MAP_WIDTH):
+		# Vision is checked before reading the generated terrain type so this
+		# search cannot use the map grid as an unexplored-resource oracle.
+		if _is_tile_currently_visible(Vector2i(x, y)) and map_generator.grid[y][x] == kind:
+			tiles.append(Vector2i(x, y))
+	_thinking.spots[key] = tiles
+	return tiles
 
 
 func _find_build_near_resource(
@@ -5368,14 +5419,7 @@ func _find_build_near_resource(
 	var seen_candidates: Dictionary = {}
 
 	for y in range(MapData.MAP_HEIGHT):
-		for x in range(MapData.MAP_WIDTH):
-			var resource_position := Vector2i(x, y)
-			# Vision is checked before reading the generated terrain type so this
-			# search cannot use the map grid as an unexplored-resource oracle.
-			if not _is_tile_currently_visible(resource_position):
-				continue
-			if map_generator.grid[y][x] != resource_tile:
-				continue
+		for resource_position: Vector2i in _get_visible_tiles_in_row(y, resource_tile):
 			# Try spots adjacent to this resource
 			for offset in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 				var candidate: Vector2i = resource_position + offset
@@ -5387,6 +5431,8 @@ func _find_build_near_resource(
 						"tile": candidate,
 						"distance": _base_tile.distance_squared_to(candidate),
 					})
+		if _thinking.again:
+			return Vector2i(-1, -1)
 	candidates.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var a_distance: int = int(a.get("distance", 0))
 		var b_distance: int = int(b.get("distance", 0))
@@ -5403,7 +5449,20 @@ func _find_build_near_resource(
 	return candidates[search_cursor].get("tile", Vector2i(-1, -1)) as Vector2i
 
 
+## While a decision is spread over frames only so many spots are looked at in
+## each. The search then goes on in the next frame with what is known already.
 func _is_valid_build_spot(origin: Vector2i, footprint: Vector2i) -> bool:
+	if _thinking.looked == null:
+		return _is_buildable_spot(origin, footprint)
+	var key := Vector4i(origin.x, origin.y, footprint.x, footprint.y)
+	if not _thinking.spots.has(key):
+		if not _thinking.has_time(_thinking.SPOTS_PER_FRAME):
+			return false
+		_thinking.spots[key] = _is_buildable_spot(origin, footprint)
+	return _thinking.spots[key]
+
+
+func _is_buildable_spot(origin: Vector2i, footprint: Vector2i) -> bool:
 	## Check bounds and current vision before reading terrain/pathfinding. Only a
 	## fully visible footprint may disclose whether its tiles are buildable.
 	for dy in range(footprint.y):

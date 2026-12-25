@@ -60,7 +60,7 @@ func _test_shared_target(blocked: bool) -> void:
 		for attacker: UnitBase in attackers:
 			attacker._process(1.0 / 60.0)
 			_expect(arena.is_tile_walkable(arena.world_to_tile(attacker.position)), "spacing stays outside a blocked tile")
-			_expect(attacker.position.distance_to(defender.position) <= attacker.attack_range + 8.01, "spacing remains inside the current attack circle")
+			_expect(attacker.position.distance_to(defender.position) <= attacker.strike_reach(defender) + 0.01, "spacing remains inside the current attack circle")
 			_expect(attacker.position.distance_to(defender.position) >= 15.99, "spacing does not push attackers through the target body")
 		for child: Node in arena.get_children():
 			if child.has_method("advance_committed_hit"):
@@ -72,7 +72,7 @@ func _test_shared_target(blocked: bool) -> void:
 		for j: int in range(i + 1, attackers.size()):
 			spacing = minf(spacing, attackers[i].position.distance_to(attackers[j].position))
 	print("[METRIC] combat_spacing ", JSON.stringify({"blocked": blocked, "minimum_spacing": spacing, "damage": 10000.0 - defender.hp}))
-	_expect(spacing >= 9.0, "exactly coincident melee allies visibly separate")
+	_expect(spacing >= UnitBattleSense.STACKED, "exactly coincident melee allies visibly separate")
 	_expect(10000.0 - defender.hp == 120.0, "five regular six-damage hits per attacker retain original cadence")
 	arena.free()
 
@@ -86,9 +86,9 @@ func _test_nearby_opponent_body() -> void:
 	_spawn(arena, 0, Vector2(-20.0, -6.0))
 	attacker.command_attack(target)
 	for tick: int in 120:
-		attacker._separation_timer = 0.0
-		attacker._relax_combat_spacing(1.0 / 60.0, target.position)
-		_expect(attacker.position.distance_to(neighbor.position) >= 16.79, "friendly pressure cannot squeeze through a neighboring opponent")
+		attacker._simulation_elapsed_seconds += 1.0 / 60.0
+		FightPlaces.step(attacker, 1.0 / 60.0)
+	_expect(attacker.position.distance_to(neighbor.position) >= 16.79, "nobody makes room by standing in another opponent")
 	arena.free()
 
 
@@ -101,10 +101,10 @@ func _test_stand_ground_holds_position() -> void:
 	guard.stance = UnitBase.Stance.STAND_GROUND
 	guard.command_attack(target, false)
 	var start: Vector2 = guard.position
-	guard._relax_combat_spacing(0.1, target.position)
+	FightPlaces.step(guard, 0.1)
 	_expect(guard.position == start, "autonomous Stand Ground keeps its exact position under friendly pressure")
 	guard.command_attack(target)
-	guard._relax_combat_spacing(0.1, target.position)
+	FightPlaces.step(guard, 0.1)
 	_expect(guard.position != start, "explicit attack retains its position-adjustment authority over stance")
 	arena.free()
 

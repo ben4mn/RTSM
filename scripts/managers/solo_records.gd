@@ -4,6 +4,7 @@ extends RefCounted
 
 const FILE_NAME := "solo-records.json"
 const MAX_BYTES := 64 * 1024
+const STORY := preload("res://scripts/main/match_story.gd")
 
 
 ## Stores a finished match at once, so a reload cannot lose it. Returns what the
@@ -18,6 +19,16 @@ static func finish(won: bool, seconds: float, difficulty: int, match_mode: int) 
 	data.last = {"won": won, "seconds": seconds, "seen": false}
 	_write(data)
 	return {"best": seconds if is_new else previous, "previous": previous, "is_new": is_new}
+
+
+## Under the difficulty keys: his best time there, what is still to be beaten once
+## he has won on the level below, else nothing.
+static func best_line(difficulty: int, match_mode: int) -> String:
+	var best: Dictionary = _read().best
+	var key: String = "%d:%d" % [match_mode, difficulty]
+	if best.has(key):
+		return "Your best: %s." % STORY.clock(best[key])
+	return "Not beaten yet." if best.has("%d:%d" % [match_mode, difficulty - 1]) else ""
 
 
 static func mark_seen() -> void:

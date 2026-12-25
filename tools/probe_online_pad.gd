@@ -45,6 +45,10 @@ func _run() -> void:
 	# A pull down behind them turns them.
 	await _until(func() -> bool: return men[0].global_position.distance_to(town.global_position) > 400.0, 20.0, "they never leave the town")
 	var far: float = men[0].global_position.distance_to(town.global_position)
+	# They were let go on the long way here.
+	map.camera.position = men[0].global_position
+	await process_frame
+	deck.card(&"army:all").press(&"hold")
 	select._carry_out(TapRules.Order.RUN, null, select._world_to_screen(town.global_position.lerp(men[0].global_position, 0.3)))
 	await _until(func() -> bool: return men[0].global_position.distance_to(town.global_position) < far - 60.0, 8.0, "a pull down does not turn them on the server: from %.0f" % far)
 	# Save hurt: the server owns health, so the red bar lasts for this frame only.
@@ -59,6 +63,7 @@ func _run() -> void:
 	_expect(not resting.is_resting(men[0]), "whole again by the server's word, he still rests")
 	await _pull_back(main, men, town)
 	# Dropped on the town they go inside.
+	men = men.filter(func(unit: Variant) -> bool: return is_instance_valid(unit))
 	army._dragged.assign(men)
 	army._drop({"kind": &"inside", "node": town, "place": town.global_position})
 	await _until(func() -> bool: return men.all(func(unit: Variant) -> bool: return not is_instance_valid(unit) or unit.current_state == 6), 70.0, "they do not go inside")
@@ -67,7 +72,8 @@ func _run() -> void:
 
 
 ## Both sides march to the site and meet. The first seat taps behind the fight:
-## the server runs them away from it, without a stop.
+## the server runs them away from it, without a stop. Nearer than PullBack.STEP_TILES
+## it would be a step back in the fight.
 func _pull_back(main: Node, men: Array, town: Node2D) -> void:
 	var map: Node = main.game_map
 	var select: Node = map.selection_mgr
@@ -80,9 +86,13 @@ func _pull_back(main: Node, men: Array, town: Node2D) -> void:
 		await create_timer(5.0).timeout
 		return
 	map.camera.position = men[0].global_position
+	# A long march lets go of them.
+	main.hud.deck.card(&"army:all").press(&"hold")
 	await create_timer(0.3).timeout
+	# They were let go on the long way here.
+	main.hud.deck.card(&"army:all").press(&"tap")
 	var start: Vector2 = men[0].global_position
-	var back: Vector2 = start + (town.global_position - start).normalized() * 170.0
+	var back: Vector2 = start + (town.global_position - start).normalized() * 280.0
 	var orders: Array = []
 	select.order_given.connect(func(order: int, _target: Node2D) -> void: orders.append(order))
 	select._handle_tap(select._world_to_screen(back), true)

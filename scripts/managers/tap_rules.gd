@@ -2,7 +2,20 @@ class_name TapRules
 extends RefCounted
 ## What one tap or pull on the map means: who is picked, what lies under the
 ## finger, and the order that follows. Pure, so the whole table is one small test.
-## A repeated tap always gives the same order.
+## The same tap always gives the same order, and in peace whoever is sent leaves
+## the hand with it (SelectionManager.order_out).
+##
+## What a tap on the map is asked, in this order:
+## 1. Soldiers picked, one of them fights or an enemy soldier is in view: an order,
+##    whoever of your own stands there. Only while their fight is out of view does a
+##    tap at home mean your town, and with the one man in your hand whom you have
+##    touched a tap on another one picks that one.
+## 2. Soldiers picked, in peace: gold, food and Farms near home are a job (MapJobs),
+##    one of your people right under the finger is picked, everything else is an
+##    order. Your buildings are ground.
+## 3. Nobody picked, and people have just left the hand (0.7 s): nothing there, and
+##    nowhere a job.
+## 4. Nobody picked: a job (MapJobs), else a building or a person, else nothing.
 
 ## WALKERS are Scouts and Traders: they never fight. A TOWN is a building
 ## that trains villagers. HERD is a sheep of your own.

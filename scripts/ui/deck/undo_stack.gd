@@ -38,6 +38,13 @@ func pop() -> String:
 	return "" if answer is bool and not answer else str(entry["label"])
 
 
+func rename(key: StringName, label: String) -> void:
+	for entry: Dictionary in _entries:
+		if entry["key"] == key and entry["label"] != label:
+			entry["label"] = label
+			changed.emit()
+
+
 func has(key: StringName) -> bool:
 	return _entries.any(func(entry: Dictionary) -> bool: return entry["key"] == key)
 

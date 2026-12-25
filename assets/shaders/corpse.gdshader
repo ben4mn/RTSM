@@ -9,6 +9,6 @@ void fragment() {
 	vec4 ink = COLOR;
 	float grey = dot(ink.rgb, vec3(0.30, 0.59, 0.11));
 	ink.rgb = mix(ink.rgb, vec3(grey), mix(0.5, 0.85, sunk)) * mix(vec3(0.80, 0.76, 0.72), vec3(0.50, 0.48, 0.45), sunk);
-	ink.a *= mix(0.92, 0.72, sunk);
+	ink.a *= mix(0.92, 0.42, sunk);
 	COLOR = ink;
 }

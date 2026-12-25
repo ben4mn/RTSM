@@ -69,6 +69,30 @@ func _run() -> void:
 		_expect(not row.get_child(2).visible and row.find_child("Track", true, false) == null, "online rival value or relative bar")
 	root.get_node("NetworkSession").online = false
 	_screen.free()
+	# Over the picture of a clip the card is narrow and leaves most of it free.
+	for clip: String in ["victory_blue", "victory_red", "victory_green", "defeat"]:
+		_screen = load("res://scenes/ui/game_over_screen.tscn").instantiate()
+		_screen.picture = load("res://assets/ui/cinema/%s.webp" % clip)
+		root.add_child(_screen)
+		_screen.rematch_requested.connect(func() -> void: pass)
+		_screen.harder_rival = "the Mason, Sunstride Clans"
+		var stats: Dictionary = (VICTORY.merged({"difficulty": 1, "facts": {"best_unit": {"name": "Archer Wilhelmina", "kills": 12}}}) if clip != "defeat" else DEFEAT)
+		for web: bool in [true, false]:
+			await _profile(clip + "-duo", Vector2i(867, 669), 1.0, false, web, stats)
+			await _profile(clip + "-phone", Vector2i(874, 402), 1.0, true, web, stats)
+			await _profile(clip + "-large-text", Vector2i(844, 390), 1.15, true, web, stats)
+		# The longest words both cards can have.
+		var long: Dictionary = VICTORY.merged({"difficulty": 1, "units_killed": 118, "units_lost": 104, "record": {"is_new": true, "previous": 0.0, "best": 1064.0},
+			"facts": {"best_unit": {"name": "Thierry, Warrior", "kills": 112}, "best_fight": {"at": 754, "down": 34, "lost": 12, "lead_before": 1, "lead_after": 9}}}, true) if clip != "defeat" else DEFEAT.merged({
+			"victory_reason": "Surrender", "battle": {}, "learning": {"army_losses": 114, "army_replacements": 104, "worker_losses": 0, "paid_army": 9}}, true)
+		for web: bool in [true, false]:
+			await _profile(clip + "-long-duo", Vector2i(867, 669), 1.0, false, web, long)
+			await _profile(clip + "-long-phone", Vector2i(874, 402), 1.0, true, web, long)
+			await _profile(clip + "-long-large-text", Vector2i(844, 390), 1.15, true, web, long)
+			for column: Control in _screen.facts.get_children():
+				for label: Label in column.get_children():
+					_expect(label.get_minimum_size().x <= label.size.x + 0.5, "cut off: " + label.text)
+		_screen.free()
 	paused = false
 	for failure in _failures:
 		push_error("[FAIL] battle_result: " + failure)
@@ -102,6 +126,8 @@ func _profile(tag: String, phone: Vector2i, scale: float, notch: bool, web: bool
 			await process_frame
 		if not details:
 			_check_front(safe, clearance, ratio, bool(stats.is_victory))
+			if _screen.picture != null:
+				_check_picture(safe, logical)
 	var panel: Rect2 = _screen.panel.get_global_rect()
 	var totals: Rect2 = _screen.stats_container.get_global_rect()
 	_expect(safe.grow(0.5).encloses(panel), "statistics outside safe bounds " + str(panel))
@@ -131,6 +157,28 @@ func _check_front(safe: Rect2, clearance: float, ratio: Vector2, won: bool) -> v
 	if _screen.rematch_button.visible:
 		_expect(_screen.result_label.get_node("PlayerCrest").visible and _screen.result_label.get_node("RivalCrest").visible, "missing kingdom crests")
 		_expect(_screen.rematch_button.size.x >= _screen.main_menu_button.size.x, "same-map action lost priority")
+
+
+func _check_picture(safe: Rect2, logical: Vector2) -> void:
+	var panel: Rect2 = _screen.panel.get_global_rect()
+	var title: Rect2 = _screen.result_label.get_global_rect()
+	_expect(safe.grow(0.5).encloses(title) and title.end.y <= panel.position.y, "the word is not in the sky above the card")
+	# A light word needs a dark edge in front of a sky, a dark word none.
+	var ink: Color = _screen.result_label.get_theme_color("font_color")
+	var edge: int = _screen.result_label.get_theme_constant("outline_size")
+	_expect(edge == 0 if ink == KingdomTheme.INK else edge >= 6 and _screen.result_label.get_theme_color("font_outline_color") == KingdomTheme.INK, "'%s' is lost in the sky" % _screen.result_label.text)
+	_expect(panel.end.x <= logical.x * 0.54, "the card covers the middle of the picture: %s" % panel)
+	_expect(panel.get_area() + title.get_area() < logical.x * logical.y * 0.45, "too little of the picture is left")
+	# On a phone the people stand beside the card, and the picture still fills the screen.
+	var behind: TextureRect = _screen.get_node("Picture")
+	var drawn: Vector2 = behind.texture.get_size() * maxf(logical.x / behind.texture.get_width(), logical.y / behind.texture.get_height())
+	var share: float = _screen.PEOPLE_FROM[behind.texture.resource_path.get_file().get_basename()]
+	var people: Vector2 = behind.get_global_transform() * Vector2((logical.x - drawn.x) * 0.5 + drawn.x * share, 0.0)
+	_expect(behind.get_global_rect().grow(0.5).encloses(Rect2(Vector2.ZERO, logical)), "the picture leaves an edge free")
+	if safe.size.y < 400.0:
+		_expect(people.x >= panel.end.x - logical.x * 0.02, "the card stands on the people: %.0f, card to %.0f" % [people.x, panel.end.x])
+	else:
+		_expect(behind.scale == Vector2.ONE, "closer without a need")
 
 
 func _cell(row: int, column: int) -> Label:

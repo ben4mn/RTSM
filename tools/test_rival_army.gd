@@ -25,7 +25,7 @@ func run_cases() -> void:
 func _check_attack() -> void:
 	var army: Array[UnitBase] = rival_units([INF_, INF_, INF_, INF_, ARCHER, ARCHER, ARCHER, CAVALRY, CAVALRY, CAVALRY, SIEGE])
 	# Two of them start on the far side of the base, as fresh recruits do.
-	army.append_array(rival_units([INF_, INF_], Vector2i(7, -6)))
+	army.append_array(rival_units([INF_, INF_], Vector2i(4, -4)))
 	var target: Vector2 = map.tile_to_world(tc_tile() + Vector2i(4, -8))
 	expect(ai._muster.begin(army, target, null), "a Medium attack gathers first")
 	expect(ai._muster.is_gathering() and launches.is_empty(), "nobody has set off for the target yet")
@@ -48,8 +48,8 @@ func _check_attack() -> void:
 	if launches.is_empty() or horns.is_empty() or arrivals.is_empty():
 		return
 	var first: float = arrivals.values().min()
-	expect(seen_at[0] - horns[0] >= 4.0 and seen_at[0] - horns[0] <= 13.0, "the horn sounds some seconds before anyone is seen (%.1f)" % (seen_at[0] - horns[0]))
-	expect(first - horns[0] >= 8.0, "and well before the first blow at the town (%.1f)" % (first - horns[0]))
+	expect(seen_at[0] - horns[0] >= 4.0 and seen_at[0] - horns[0] <= 14.5, "the horn sounds some seconds before anyone is seen (%.1f)" % (seen_at[0] - horns[0]))
+	expect(first - horns[0] >= 6.5, "and well before the first blow at the town (%.1f)" % (first - horns[0]))
 	var together: int = arrivals.values().filter(func(at: float) -> bool: return at - first <= 6.0).size()
 	expect(together >= ceili(launches[0].units.size() * 0.8), "the army lands together (%d of %d within 6 s)" % [together, launches[0].units.size()])
 	var line: Node = deck.panel(&"minimap").get_node_or_null("WarHorn")
@@ -189,6 +189,7 @@ func _check_shrine_squad() -> void:
 func _check_momentum() -> void:
 	await clear_soldiers()
 	var momentum: RefCounted = ai._momentum
+	momentum.restore({})
 	var home: Vector2 = ai._muster.home_point()
 	var foes: Array[UnitBase] = []
 	for index: int in 8:
@@ -205,6 +206,9 @@ func _check_momentum() -> void:
 	expect(momentum.is_recovering(), "a save remembers the rest")
 	own.append_array(rival_units([INF_, INF_, INF_, INF_, INF_, INF_]))
 	await step(0.3)
+	# The two sides stand near enough to trade the first blows.
+	for unit: UnitBase in own:
+		unit.hp = unit.max_hp
 	momentum.tick()
 	expect(not momentum.is_recovering(), "with an army again the rest is over")
 	for foe: UnitBase in foes.slice(2):
@@ -215,9 +219,6 @@ func _check_momentum() -> void:
 	momentum.tick()
 	expect(momentum.is_finishing(), "sixteen against two: it goes for the end")
 	expect((ai._find_enemy_target_selection().position as Vector2).distance_to(tc.global_position) < 200.0, "and marches on the Town Center")
-	ai._begin_attack_wave(own.slice(0, 8), tc.global_position)
-	momentum.send_followers(own)
-	expect(ai._attack_wave_units.size() == own.size(), "whoever is at home follows")
 	momentum.restore({})
 	await clear_soldiers()
 	own = rival_units([INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_, INF_])

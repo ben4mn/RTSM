@@ -46,15 +46,8 @@ func boot() -> bool:
 # --- Fingers ---
 
 func tap(id: StringName, finger: int = 0) -> void:
-	back_in(StringName(String(id).get_slice(":", 0)))
 	expect(card(id).is_visible_in_tree(), "%s is not there to tap" % id)
 	tap_at(center(id), finger)
-
-
-## Build and Upgrades leave by themselves. Who goes on in them opens them again.
-func back_in(bar: StringName) -> void:
-	if bar in BarHold.LEAVES and deck.bar_name == &"":
-		deck.open_by_button(bar, true)
 
 
 func tap_at(point: Vector2, finger: int = 0) -> void:
@@ -133,7 +126,10 @@ func card(id: StringName) -> DeckCard:
 	return deck.card(id)
 
 
+## Of a card the player has seen for a moment: one that has only just come lets
+## the finger through to the map. `card(id).get_global_rect()` does not wait.
 func center(id: StringName) -> Vector2:
+	card(id)._here_from = 0
 	return card(id).get_global_rect().get_center()
 
 
@@ -222,6 +218,11 @@ func look_at_place(world: Vector2) -> void:
 	map._clamp_camera()
 	map.camera.reset_smoothing()
 	map.camera.force_update_scroll()
+	# A place where a button was a moment ago would be deaf, and this jump is not
+	# the player's.
+	deck._left.clear()
+	map.selection_mgr._jump_ends = 0
+	(main.deck_orders.handlers[&"pad"] as PadOrders).look._by_hand_at = -100000
 	main.deck_orders.refresh()
 	await frames(2)
 

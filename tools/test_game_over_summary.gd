@@ -69,6 +69,7 @@ func _run() -> void:
 		failures.append("game-over panel exceeds 844x390 safe bounds: %s" % panel.size)
 	paused = false
 	failures.append_array(await _check_scaled_notched_layout(packed, stats))
+	failures.append_array(await _check_longest_words(packed, stats))
 
 	if failures.is_empty():
 		print("[PASS] game_over_summary_contract: reason, duration, comparison rows, diagnostics, and touch targets")
@@ -77,6 +78,46 @@ func _run() -> void:
 	for failure in failures:
 		push_error("[FAIL] game_over_summary_contract: %s" % failure)
 	quit(1)
+
+
+## Two plans each and the longest names, beside or under the browser's own buttons: the
+## table stays on the screen (it did not on an opened Duo, round 13).
+func _check_longest_words(packed: PackedScene, stats: Dictionary) -> Array[String]:
+	var failures: Array[String] = []
+	var full: Dictionary = stats.duplicate()
+	full.merge({"player_civilization": 1, "opponent_civilization": 2, "rival": "Mason", "plan": "Raiders, Besiegers", "ai_plan": "Settlers, Guardians",
+		"raids": {"buildings": 3, "villagers": 28, "food": 868, "wood": 300, "gold": 200}, "ai_raids": {"buildings": 12, "villagers": 11, "food": 1414}}, true)
+	for shape: Array in [["opened Duo", Vector2(844, 651), Rect2(0, 0, 844, 630), 58.0], ["iPhone 17", Vector2(847, 390), Rect2(60, 0, 727, 370), 58.0],
+			["iPhone 15", Vector2(844, 390), Rect2(63, 0, 718, 369), 58.0], ["iPhone 15, installed", Vector2(844, 390), Rect2(63, 0, 718, 369), 0.0]]:
+		var view := SubViewport.new()
+		view.size = Vector2i(shape[1])
+		view.process_mode = Node.PROCESS_MODE_ALWAYS
+		root.add_child(view)
+		var screen: CanvasLayer = packed.instantiate()
+		view.add_child(screen)
+		await process_frame
+		screen.show_victory(full)
+		screen._show_details(true)
+		screen.call("_fit_panel_to_size", shape[1], shape[2], shape[3])
+		for frame: int in 3:
+			await process_frame
+		var card: Rect2 = (screen.get_node("GameOverPanel") as Control).get_global_rect()
+		var tools := Rect2(shape[1].x - screen.WEB_TOOLS_WIDTH, 0, screen.WEB_TOOLS_WIDTH, shape[3])
+		print("%s: %s" % [shape[0], card])
+		if not (shape[2] as Rect2).grow(0.5).encloses(card):
+			failures.append("%s: the statistics leave the screen: %s" % [shape[0], card])
+		if absf(card.get_center().x - (shape[2] as Rect2).get_center().x) > 1.0:
+			failures.append("%s: with room below the buttons the statistics stand beside them: %s" % [shape[0], card])
+		if shape[3] > 0.0 and card.intersects(tools):
+			failures.append("%s: the statistics lie under the browser's buttons: %s" % [shape[0], card])
+		var words: Array = screen.stats_container.get_children().map(func(row: Node) -> String: return "%s|%s|%s" % [row.get_child(0).text, row.get_child(1).text, row.get_child(2).text])
+		if "Raiders, Besiegers|Chose|Settlers, Guardians" not in words:
+			failures.append("%s: the table does not name the plans: %s" % [shape[0], words])
+		paused = false
+		screen.free()
+		view.free()
+		await process_frame
+	return failures
 
 
 func _check_scaled_notched_layout(packed: PackedScene, stats: Dictionary) -> Array[String]:

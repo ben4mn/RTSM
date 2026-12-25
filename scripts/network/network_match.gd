@@ -341,6 +341,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		if not seen.has(id):
 			if fight_report != null and is_instance_valid(entities[id]) and entities[id] is UnitBase:
 				fight_report.note_vanished(entities[id])
+				main.game_map.selection_mgr.note_gone(entities[id])
 			_remove_replica(id)
 	if fight_report != null:
 		fight_report.settle_vanished(int(main._stats[0].get("units_killed", 0)) - kills_before)
@@ -483,6 +484,10 @@ func show_feedback(message: String) -> void:
 func finish_match(server_winner: int, reason: String) -> void:
 	get_tree().paused = false
 	if server_winner >= 0:
+		# The last snapshot knows of the defeat already. The phone of the loser
+		# hears of it here: its music, voices and diary go by the signal.
+		if not main._game_over_shown:
+			GameManager.players[1 - _local_owner(server_winner)]["is_defeated"] = false
 		main._conclude_match(_local_owner(server_winner), reason)
 	else:
 		# A transport failure/draw must not falsely award either player victory.
@@ -553,8 +558,6 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 	if not _valid_packet(packet) or owner not in [0, 1] or GameManager.current_state != GameManager.GameState.PLAYING:
 		return "Invalid order"
 	var operation: String = str(packet.get("command", ""))
-	if operation == "buy_timber":
-		return ResourceManager.try_buy_timber(owner)
 	_register_server_entities()
 	var units: Array[UnitBase] = []
 	for id: Variant in packet.get("ids", []):
@@ -622,6 +625,10 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 		"surrender":
 			main._conclude_match(1 - owner, "Surrender")
 		"move", "attack_move", "patrol":
+			if operation == "attack_move":
+				# A client does not know what its Siege is hitting.
+				for unit: UnitBase in UnitBattleSense.stays_at_building(units, position):
+					units.erase(unit)
 			if units.is_empty():
 				return "Select your units"
 			var orders: Array[Dictionary] = PLANNER.plan(game_map, units, tile, main._player_units[owner], owner)
@@ -636,7 +643,7 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 					unit.command_move_path(order.path) if order.path.size() > 1 else unit.command_move(order.destination)
 					UnitBattleSense.run(unit)
 			if operation == "attack_move":
-				ATTACK_MARCH.attach_group(orders)
+				ATTACK_MARCH.attach_group(orders, true)
 				UnitBattleSense.aim(units, tile)
 		"stop":
 			affected_workers = units

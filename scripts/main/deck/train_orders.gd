@@ -12,13 +12,26 @@ const LOOK_MSEC := 1000
 ## How long an online order may stay unanswered before the next one goes out.
 const ANSWER_MSEC := 2000
 const GLOW_MSEC := 3000
+## So long after Meet went back to the town by itself a tap on it does not undo that.
+const TURNED_MSEC := 6000
 const RUNS_HOME := "Your army runs to town. New soldiers meet there."
+## Whoever opens Train so often in a match is told of the pull on a type button.
+const OPENED_BEFORE_HINT := 2
+const HINT_SECONDS := 5.0
+## What Siege is for is said so often in a match when it is picked.
+const SIEGE_TOLD := 3
 const STATE := TrainOffers.State
 
 var sightings := EnemySightings.new()
 var _advice: SoldierAdvice
+## When Meet went back to the town by itself.
+var _turned_at: int = -TURNED_MSEC
 var _news := NewCards.new(_ages())
 var _hire: HireOrders
+## How often Train was opened in this match; -1 once the hint was given.
+var _opened: int = 0
+var _siege_told: int = 0
+var _siege_in_hand: bool = false
 var _next_look: int = 0
 var _glow_until: int = 0
 ## Online: orders the server has not answered yet, oldest first.
@@ -33,7 +46,9 @@ func ready() -> void:
 	for id: StringName in TYPES:
 		deck.card(id).repeat_gate = is_answered
 	deck.bar_changed.connect(_on_bar_changed)
-	main.rally_mode.army_lost.connect(func(alive: bool) -> void: deck.say(RUNS_HOME if alive else "Your army fell. New soldiers meet in town."))
+	main.rally_mode.army_lost.connect(func(alive: bool) -> void:
+		_turned_at = Time.get_ticks_msec()
+		deck.say(RUNS_HOME if alive else "Your army fell. New soldiers meet in town."))
 
 
 func handle(id: StringName, args: Dictionary) -> void:
@@ -50,6 +65,75 @@ func handle(id: StringName, args: Dictionary) -> void:
 		var going: bool = not turned and buy(offer, args["kind"] == &"tap")
 		if args["kind"] == &"repeat":
 			held(id, offer, going)
+		elif going and deck.bar_name == &"train" and not args.get("kept", false):
+			_tell_pull(TYPES[id])
+			_tell_open()
+
+
+## A type button was pulled up: the same as a tap on the card of its unit,
+## whether that is on the screen or not.
+func one_more(type: int) -> void:
+	if GameManager.pull_hints_left > 0:
+		GameManager.pull_hints_left = 0
+		GameManager.save_preferences()
+	var offers: Dictionary[int, Dictionary] = TrainOffers.survey(main, _build_orders().asked_types())
+	var offer: Dictionary = offers[type]
+	# A second tap on that card would take the building back. A pull up never does.
+	if offer["state"] == STATE.BUILD and not offer["missing"].is_empty() and orders.is_kept(BuildBar.id_of(offer["kind"])):
+		orders.say_missing(DeckWords.building(offer["kind"]), offer["missing"])
+		return
+	(deck.panel(&"train") as TrainBar).learn_needs(offers)
+	# Who is in the hand has his next order coming: a building this one brings neither
+	# empties it nor takes the next tap.
+	_build_orders().keeps_hand = main.game_map.selection_mgr.selected.any(func(one: Variant) -> bool: return is_instance_valid(one) and one is UnitBase)
+	orders.carry_out(id_of(type), {"kind": &"tap", "position": Vector2.INF, "count": 1}, self)
+	_build_orders().keeps_hand = false
+
+
+## What that would bring: "+1 Archer", or "+ Range" when it is missing. Else why
+## nobody comes, in the words of the card.
+func brings(type: int) -> String:
+	var offer: Dictionary = TrainOffers.survey(main, _build_orders().asked_types())[type]
+	match offer["state"]:
+		STATE.BUILD:
+			return "+ " + DeckWords.building(offer["kind"])
+		STATE.COMING:
+			return DeckWords.building(offer["kind"]) + " coming"
+		STATE.ROOM:
+			return "No room"
+		STATE.FULL:
+			return "Full"
+	return "+1 " + DeckWords.unit(type)
+
+
+## He opens Train again and again for soldiers whose button stands there.
+func _tell_pull(type: int) -> void:
+	var button: DeckCard = deck.card(ArmyOrders.TYPE_OF.find_key(type)) if ArmyOrders.TYPE_OF.values().has(type) else null
+	if _opened < OPENED_BEFORE_HINT or GameManager.pull_hints_left <= 0 or button == null or not button.is_visible_in_tree() \
+			or int(deck.snapshot["army"]["types"][type]["have"]) == 0 or deck.is_saying() or deck.panel(ControlDeck.LESSON_AREA).visible:
+		return
+	_opened = -1
+	GameManager.pull_hints_left -= 1
+	GameManager.save_preferences()
+	deck.say("Without Train: a quick pull up on %s." % button.caption, HINT_SECONDS)
+
+
+## After the first purchase ever: the row need not be opened again for the next.
+func _tell_open() -> void:
+	if GameManager.open_hints_left <= 0 or deck.card(&"pad:train").is_held() or deck.is_saying() or deck.panel(ControlDeck.LESSON_AREA).visible or deck.snapshot.get("fighting", false):
+		return
+	GameManager.open_hints_left -= 1
+	GameManager.save_preferences()
+	deck.say("Stays open: tap again for more.")
+
+
+## Siege in hand, and nobody else: what to send it at.
+func on_selection(selected: Array[Node2D]) -> void:
+	var siege: bool = not selected.is_empty() and selected.all(func(unit: Node2D) -> bool: return unit is UnitBase and unit.player_owner == 0 and unit.unit_type == UnitData.UnitType.SIEGE)
+	if siege and not _siege_in_hand and _siege_told < SIEGE_TOLD and not main.game_map.selection_mgr.is_selection_cleanup():
+		_siege_told += 1
+		deck.say("Siege picked. Tap a building. Weak against men.")
+	_siege_in_hand = siege
 
 
 static func id_of(type: int) -> StringName:
@@ -66,6 +150,11 @@ func _buy_scout() -> void:
 func add_to_snapshot(snapshot: Dictionary) -> void:
 	var data: Dictionary = {"meet": _meet_word(), "news": _news.is_waiting()}
 	snapshot["train"] = data
+	# As on the cards of the bar: those in the queues and those that wait for money.
+	data["coming"] = TrainOffers.in_queues(main)
+	for id: StringName in snapshot["kept"]:
+		if TYPES.has(id):
+			data["coming"][TYPES[id]] = data["coming"].get(TYPES[id], 0) + 1
 	if deck.bar_name != &"train":
 		return
 	var offers: Dictionary[int, Dictionary] = TrainOffers.survey(main, _build_orders().asked_types())
@@ -74,7 +163,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	data["hire"] = _hire.describe()
 	data["answer"] = _answer(offers)
 	data["line"] = _line(offers)
-	if data["line"] == "":
+	if data["line"] == "" and not snapshot["fighting"]:
 		data["line"] = HireOrders.line(data["hire"], ResourceManager.get_resource(0, "gold"), snapshot["fighters"])
 
 
@@ -123,7 +212,7 @@ func buy(offer: Dictionary, keeps: bool = false) -> bool:
 			if keeps:
 				orders.keep_tap(id_of(type), DeckWords.unit(type), offer["cost"])
 			else:
-				orders.say_missing(DeckWords.unit(type), offer["missing"], offer["cost"])
+				orders.say_missing(DeckWords.unit(type), offer["missing"])
 		_:
 			deck.say(_refusal(offer))
 			if offer["state"] == STATE.ROOM and GameManager.players[0]["population_cap"] < GameManager.get_player_population_limit(0):
@@ -237,6 +326,9 @@ func _line(offers: Dictionary[int, Dictionary]) -> String:
 		return "Next: %s in %s" % [title, DeckWords.amounts(next["missing"])]
 	if offers[UnitData.UnitType.INFANTRY]["state"] == STATE.BUILD and offers[UnitData.UnitType.INFANTRY]["missing"].is_empty():
 		return "Tap Barracks to build one near home"
+	# Until he has one: a second price for soldiers would be the wrong idea.
+	if offers[UnitData.UnitType.SIEGE]["state"] in [STATE.READY, STATE.PRICE] and int(deck.snapshot["army"]["types"][UnitData.UnitType.SIEGE]["have"]) == 0:
+		return "Siege breaks buildings. Weak against men."
 	return ""
 
 
@@ -255,6 +347,8 @@ func _possible(offers: Dictionary[int, Dictionary]) -> Array[int]:
 
 func _on_bar_changed(bar: StringName) -> void:
 	if bar == &"train":
+		if _opened >= 0:
+			_opened += 1
 		orders.refresh()
 	_show_spot()
 
@@ -273,12 +367,14 @@ func _handle_meet(args: Dictionary) -> void:
 		return
 	match args["kind"]:
 		&"tap":
-			if meet.mode != RallyMode.Mode.TOWN:
+			var turned: bool = Time.get_ticks_msec() - _turned_at < TURNED_MSEC
+			_turned_at = -TURNED_MSEC
+			if meet.mode != RallyMode.Mode.TOWN or turned:
 				meet.set_mode(RallyMode.Mode.TOWN)
 				deck.say("New soldiers meet in town")
 			else:
 				meet.set_mode(RallyMode.Mode.ARMY)
-				deck.say("New soldiers run to your largest group")
+				deck.say("New soldiers run to your largest group" if not meet.army_group().is_empty() else "No army yet. New soldiers wait in town.")
 			_show_spot()
 		&"drag_start", &"drag_move":
 			var under: Vector2 = Vector2.INF if args.get("over_deck", false) else world_at(args["position"])

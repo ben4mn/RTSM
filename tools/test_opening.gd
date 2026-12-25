@@ -21,7 +21,6 @@ func _run() -> void:
 	GameManager.guided_opening_enabled = false
 	GameManager.selected_population_limit = 80
 	GameManager.selected_match_mode = SkirmishData.MatchMode.STANDARD
-	ScoutRides.enabled = false
 	SkirmishData.town_only = false
 	for map_type: int in MapData.MAP_ARCHETYPES:
 		for seed_value: int in OPENING_SEEDS:

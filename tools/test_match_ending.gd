@@ -84,8 +84,13 @@ func _town_center_win() -> void:
 	var record: Label = card.facts.get_child(0).get_child(1)
 	_expect(record.text.ends_with(" on Medium"), "the time does not name its difficulty: " + record.text)
 	_expect(card.harder_button.visible, "a Medium win has no harder rival")
+	_expect(_is_gold(card.harder_button) and not _is_gold(card.rematch_button), "after a win the harder rival is not the gold button")
 	Engine.time_scale = 1.0
 	await _close(main)
+
+
+func _is_gold(button: Button) -> bool:
+	return button.get_theme_color("font_color") == KingdomTheme.INK
 
 
 func _defeat() -> void:
@@ -101,6 +106,7 @@ func _defeat() -> void:
 	_expect(ending.done and ending.skipped and _cards(main) == 1, "a tap did not skip")
 	var card: Node = main.get_node("GameOverScreen")
 	_expect(card._accept_actions_at_msec - Time.get_ticks_msec() > 450, "the skipping tap can fall through to the card")
+	_expect(_is_gold(card.rematch_button), "after a defeat Rematch is not the gold button")
 	await _close(main)
 
 

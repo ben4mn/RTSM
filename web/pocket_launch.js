@@ -15,6 +15,8 @@
     const launchStatus = byId('pocket-launch-status');
     const blocker = byId('pocket-update-blocker');
     const boot = byId('pocket-boot');
+    const still = () => false;
+    const cinema = window.PocketCinema || {open: still, prefetch: still, watch: still, whenFree: still, download: still, engine: still, gameReady: still, abort: still};
     const standalone = window.matchMedia('(display-mode: standalone)');
     let deferredInstall = null;
     let controlsAllowed = false;
@@ -28,6 +30,7 @@
     let safeWanted = true;
     let installPromptOpen = false;
     let releaseFocus = null;
+    let covered = false;
     let resolveReady;
     const ready = new Promise((resolve) => { resolveReady = resolve; });
     let resumeLaunch = false;
@@ -278,19 +281,44 @@
         held = event.detail.held === true;
         blocker.hidden = !held;
         app.inert = held || !playing;
-        welcome.inert = held;
+        welcome.inert = held || covered;
         if (recovery) recovery.inert = held;
         if (held) closeReleases(false);
     });
 
-    async function start() {
+    // The opening lies over everything while the game loads. It changes nothing
+    // below: without it the page looks as it always did.
+    function openCinema(gesture) {
+        const state = window.PocketUpdates.getStatus();
+        // An installed window opens it before the worker has answered.
+        const served = !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+        covered = cinema.open({gesture, saved: served || state.offlineReady || state.state === 'unsupported', onGone() {
+            covered = false; welcome.inert = held;
+        }}) === true;
+        if (covered) welcome.inert = true;
+        document.documentElement.classList.remove('pocket-gold');
+    }
+    window.addEventListener('pocket-update-progress', (event) => {
+        // A saved game opens while its update comes down in the background.
+        if (!window.PocketUpdates.getStatus().offlineReady) cinema.download(event.detail.loaded, event.detail.total);
+    });
+
+    async function start(event) {
         if (preparing || bootResolved || held) return;
+        openCinema(!!event);
         preparing = true; play.disabled = true;
+        let reloading = false;
         play.textContent = 'Preparing the game…';
         launchStatus.textContent = window.PocketUpdates.getStatus().offlineReady ? 'Opening the saved game…' : 'First launch saves the complete game for offline Solo. Keep this page open for a moment.';
         try {
             await updatesReady;
             const result = await window.PocketUpdates.prepareForPlay();
+            if (result.reloading) {
+                // The page comes back by itself. Should it not, say so as before.
+                reloading = true;
+                window.setTimeout(() => { preparing = false; play.disabled = false; showFailure('The game isn’t ready yet. Check your connection, then try again.'); }, 12000);
+                return;
+            }
             if (!result.ready) throw new Error(result.offline ? 'The complete game is not saved yet. Connect and choose Play once, then Solo will work offline.' : 'The game isn’t ready yet. Check your connection, then try again.');
             bootResolved = true; playing = true;
             boot.hidden = false;
@@ -299,11 +327,12 @@
         } catch (error) {
             showFailure(error.message);
         } finally {
-            preparing = false; play.disabled = false;
-            if (!bootResolved) play.textContent = 'Play in browser →';
+            preparing = reloading; play.disabled = reloading;
+            if (!bootResolved && !reloading) play.textContent = 'Play in browser →';
         }
     }
     function showFailure(message) {
+        cinema.abort();
         engineReady = false;
         boot.hidden = true;
         playing = false; showWelcome();
@@ -313,11 +342,12 @@
     }
     play.addEventListener('click', start);
     showWelcome();
-    const updatesReady = window.PocketUpdates.init({deferPayload: !installedWindow(), safeToReload: true});
+    const updatesReady = window.PocketUpdates.init({deferPayload: !installedWindow(), safeToReload: true, beforeReload: () => cinema.whenFree()});
     new MutationObserver(updateSafety).observe(document.body, {attributes:true, attributeFilter:['class']});
     window.PocketLaunch = Object.freeze({
         ready, showFailure,
-        engineFinishedLoading() { boot.hidden = true; engineReady = true; },
+        engineProgress(current, total) { cinema.engine(current, total); },
+        engineFinishedLoading() { boot.hidden = true; engineReady = true; cinema.gameReady(); },
         setUpdateSafe(safe) { safeWanted = safe === true; return updateSafety(); },
         setControlsVisible(visible) {
             controlsAllowed = visible === true;
@@ -331,4 +361,10 @@
     const devAutostart = ['localhost', '127.0.0.1'].includes(window.location.hostname)
         && /[?&]dev=1(&|$)/.test(window.location.search) && /[?&]autostart=1(&|$)/.test(window.location.search);
     if (installedWindow() || resumeLaunch || devAutostart) { showGame(); boot.hidden = false; start(); }
+    else {
+        document.documentElement.classList.remove('pocket-gold');
+        const idle = () => (window.requestIdleCallback || ((run) => window.setTimeout(run, 600)))(() => { if (!playing && !preparing) cinema.prefetch(); });
+        if (document.readyState === 'complete') idle(); else window.addEventListener('load', idle, {once: true});
+    }
+    byId('pocket-watch-opening').addEventListener('click', () => { if (!held && !preparing) cinema.watch(); });
 }());

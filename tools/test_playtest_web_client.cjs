@@ -381,8 +381,29 @@ async function check(name, run) {
         assert(bytes <= 60 * 1024, 'background beacon exceeded 60 KiB: ' + bytes);
     });
 
+    await check('the diary of a match leads the report and outlives its events', async () => {
+        const env = await boot();
+        const write = text => env.client.record(JSON.stringify({schema: 1, session_id: 'anonymous-runtime-session', type: 'diary', text}));
+        for (let index = 0; index < 900; index++) write(index + '.5 card army:all');
+        const fields = Object.fromEntries(Array.from({length: 32}, (_, index) => ['candidate_' + index, 'x'.repeat(400)]));
+        for (let index = 0; index < 130; index++) record(env, 'selection_tap_result', fields, index);
+        await env.dispatch('pagehide');
+        const body = JSON.parse(await env.beacons[0].blob.text());
+        const pages = body.events.filter(event => event.kind === 'diary');
+        assert(pages.every(event => event.fields.text.length <= 400), 'a page is longer than the collector takes');
+        assert.equal(pages.map(event => event.fields.text).join('; ').split('; ').length, 900);
+        assert(pages[0].fields.text.startsWith('0.5 card') && body.events[0].kind === 'diary');
+        assert(body.events.some(event => event.kind === 'selection_tap_result'), 'the last touches are gone');
+        for (let index = 0; index < 9000; index++) write(index + '.5 card army:all');
+        await env.dispatch('pagehide');
+        const later = JSON.parse(await env.beacons[1].blob.text()).events.filter(event => event.kind === 'diary');
+        assert(later.length <= 100 && later[later.length - 1].fields.text.endsWith('8999.5 card army:all'), 'the newest page is missing');
+        assert((await env.beacons[1].blob.text()).length <= 60 * 1024);
+    });
+
     await check('ordinary and marked Web envelopes satisfy the actual collector contract', async () => {
         const env = await boot(); record(env, 'selection_tap_result', {target_type: 'Villager'});
+        env.client.record(JSON.stringify({schema: 1, session_id: 'anonymous-runtime-session', type: 'diary', text: '61.2 map march; 62 says "9 march there."'}));
         await env.client.flush(); env.client.openReport(); await settle();
         const validate = 'import importlib.util,json,sys; s=importlib.util.spec_from_file_location("collector",sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m); m.validate_envelope(json.loads(sys.stdin.read()))';
         assert(env.posts.some(post => !post.body.report_id));

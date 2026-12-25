@@ -14,6 +14,20 @@ const LONGEST_GUARD_MSEC := 2000
 const WAITING_ALPHA := 0.45
 const CARD_WIDTH := 560.0
 const FRONT_HEIGHT := 296.0
+## So high is the table of numbers.
+const TABLE_HEIGHT := 370.0
+## Over the picture the card is a narrow one at the left edge, under the sky.
+const SIDE_WIDTH := 344.0
+const SLIDE := 36.0
+## Where the people begin in each picture, as a share of its width. On a phone
+## the card would stand on their heads: while it slides in, the view moves
+## closer until they are beside it.
+const PEOPLE_FROM: Dictionary[String, float] = {"victory_blue": 0.42, "victory_red": 0.42, "victory_green": 0.475, "defeat": 0.345}
+const CLOSEST := 1.55
+const CLOSER_SECONDS := 1.6
+## What stays where it is meanwhile: the left edge, at their feet.
+const CLOSER_FROM := Vector2(0.0, 0.87)
+const FACT_SIZE := 19
 const HARDEST := 2
 const DIFFICULTY_NAMES: Array[String] = ["Easy", "Medium", "Hard"]
 signal restart_requested()
@@ -32,7 +46,7 @@ signal problem_report_requested()
 @onready var ai_score_label: Label = %AIScoreLabel
 @onready var _separator: HSeparator = panel.get_node("Margin/VBox/Separator2")
 @onready var _stats_header: HBoxContainer = panel.get_node("Margin/VBox/StatsHeader")
-@onready var _button_row: HBoxContainer = panel.get_node("Margin/VBox/ButtonRow")
+@onready var _button_row: HFlowContainer = panel.get_node("Margin/VBox/ButtonRow")
 @onready var _debrief_label: Label = %MatchDebriefLabel
 @onready var stats_container: VBoxContainer = %StatsContainer
 @onready var play_again_button: Button = %PlayAgainButton
@@ -51,6 +65,9 @@ const RIVAL := Color("f2ae98")
 ## Who comes with the harder match: "the Mason, English".
 var harder_rival: String = ""
 var opened_by_tap: bool = false
+var picture: Texture2D  # fills the screen behind the card
+var _title_color: Color = KingdomTheme.GOLD
+var _entrance: Tween
 var _online_result: bool = false
 var _details_open: bool = false
 var _accept_actions_at_msec: int = 0
@@ -69,6 +86,8 @@ func _ready() -> void:
 	panel.add_theme_stylebox_override("panel", KingdomTheme.modal_style())
 	# Same scrim as Pause: the field stays faintly visible behind the result.
 	(get_node("Background") as ColorRect).color = Color(KingdomTheme.INK, 0.62)
+	if picture != null:
+		_show_picture()
 	KingdomTheme.apply_title(result_label, 36)
 	KingdomTheme.apply_heading(story_label, 18)
 	KingdomTheme.apply_heading(time_label, 14)
@@ -88,23 +107,13 @@ func _ready() -> void:
 	lesson.content_margin_top = 8.0
 	lesson.content_margin_bottom = 8.0
 	_debrief_label.add_theme_stylebox_override("normal", lesson)
-	KingdomTheme.apply_menu_primary(rematch_button)
-	KingdomTheme.apply_menu_secondary(harder_button)
 	KingdomTheme.apply_menu_secondary(main_menu_button)
 	KingdomTheme.apply_tertiary(stats_button)
 	KingdomTheme.apply_tertiary(report_button)
 	for button: Button in [stats_button, report_button]:
 		button.add_theme_font_size_override("font_size", 16)
-	# Two-line buttons: the caption moves up, the note sits below it.
-	for button: Button in [rematch_button, harder_button]:
-		var cue: Label = button.get_child(0)
-		KingdomTheme.apply_note(cue, 12)
-		if button == rematch_button:
-			cue.add_theme_color_override("font_color", KingdomTheme.INK)
-		for state: String in KingdomTheme.FLAT_STATES:
-			var plate: StyleBox = button.get_theme_stylebox(state)
-			plate.content_margin_top = 3
-			plate.content_margin_bottom = 17
+	_dress_next(rematch_button, true)
+	_dress_next(harder_button, false)
 	# A final battlefield tap can land on the result row as it fades in.
 	# Decide on down so holding past the deadline cannot turn it into a choice.
 	for button: Button in _actions():
@@ -158,6 +167,13 @@ func _fit_panel_to_size(viewport_size: Vector2, safe_area: Rect2 = Rect2(), web_
 	var safe_bounds: Rect2 = safe_area.intersection(viewport_rect) if safe_area.has_area() else viewport_rect
 	if not safe_bounds.has_area():
 		safe_bounds = viewport_rect
+	if _entrance != null:
+		_entrance.kill()
+		panel.modulate.a = 1.0
+	if _place_title(picture != null and not _details_open):
+		_fit_beside_picture(safe_bounds, viewport_size)
+		return
+	_size_facts(FACT_SIZE)
 	var width: float = minf(CARD_WIDTH, safe_bounds.size.x - 16.0)
 	var height: float = safe_bounds.size.y - 16.0
 	var panel_center: Vector2 = safe_bounds.get_center()
@@ -170,8 +186,8 @@ func _fit_panel_to_size(viewport_size: Vector2, safe_area: Rect2 = Rect2(), web_
 		if panel_center.x + width * 0.5 > tools_left:
 			var beside_tools := tools_left - safe_bounds.position.x - 8.0
 			var below_tools := safe_bounds.end.y - web_tools_clearance
-			# The short front fits below them in the middle. The table does not.
-			if beside_tools >= 480.0 and (_details_open or below_tools < FRONT_HEIGHT):
+			# The short front fits below them in the middle, the table only on an opened Duo.
+			if beside_tools >= 480.0 and below_tools < (TABLE_HEIGHT if _details_open else FRONT_HEIGHT):
 				width = minf(width, beside_tools)
 				panel_center.x = tools_left - width * 0.5
 			elif below_tools >= 200.0:
@@ -209,6 +225,82 @@ func _fit_panel_to_size(viewport_size: Vector2, safe_area: Rect2 = Rect2(), web_
 	panel.offset_top = (web_tools_clearance if below_browser_tools else panel_center.y) - viewport_size.y * 0.5
 	panel.offset_bottom = panel.offset_top
 	result_label.visible = not (_details_open and tight)
+
+
+## The word stands in the sky of the picture, the card below it.
+func _fit_beside_picture(safe: Rect2, viewport_size: Vector2) -> void:
+	var tight: bool = safe.size.y < 400.0
+	var width: float = minf(SIDE_WIDTH, safe.size.x - 16.0)
+	var corner: Vector2 = safe.position + (Vector2(8.0, 4.0) if tight else Vector2(20.0, 28.0))
+	var style: StyleBox = panel.get_theme_stylebox("panel")
+	style.content_margin_top = 8.0 if tight else 12.0
+	style.content_margin_bottom = 2.0 if tight else 6.0
+	var margin: MarginContainer = panel.get_node("Margin")
+	for side: String in ["margin_left", "margin_right", "margin_top", "margin_bottom"]:
+		margin.add_theme_constant_override(side, 0)
+	margin.get_node("VBox").add_theme_constant_override("separation", 4 if tight else 10)
+	result_label.add_theme_font_size_override("font_size", 40 if tight else 44)
+	story_label.add_theme_font_size_override("font_size", 16 if tight else 18)
+	# A long name must not push the card wider, over the edge of the screen.
+	var room: float = width - style.content_margin_left - style.content_margin_right
+	for size: int in [FACT_SIZE, 17, 15]:
+		_size_facts(size)
+		if facts.get_combined_minimum_size().x <= room:
+			break
+	result_label.position = corner
+	result_label.size = Vector2(width, 0.0)
+	panel.custom_minimum_size = Vector2(width, 0.0)
+	panel.grow_vertical = Control.GROW_DIRECTION_END
+	panel.offset_left = corner.x - viewport_size.x * 0.5
+	panel.offset_right = panel.offset_left + width
+	panel.offset_top = corner.y + result_label.get_combined_minimum_size().y + (2.0 if tight else 8.0) - viewport_size.y * 0.5
+	panel.offset_bottom = panel.offset_top
+	result_label.show()
+	_fit_picture(corner.x + width if tight else 0.0, viewport_size)
+
+
+func _size_facts(size: int) -> void:
+	for column: Node in facts.get_children():
+		(column.get_child(0) as Label).add_theme_font_size_override("font_size", size)
+
+
+## Takes the word out of the card, or puts it back on top. The buttons follow:
+## the narrow card has the same map beside Menu and the harder rival below.
+func _place_title(in_sky: bool) -> bool:
+	if in_sky != (result_label.get_parent() == self):
+		result_label.reparent(self if in_sky else panel.get_node("Margin/VBox"), false)
+		if not in_sky:
+			result_label.get_parent().move_child(result_label, 0)
+		_button_row.move_child(harder_button, 3 if in_sky else 2)
+	# Gold is lost in a golden sky: there the word is dark. Any other word is
+	# light and gets a dark edge, as over the battlefield (MatchEnding).
+	var dark: bool = in_sky and _title_color == KingdomTheme.GOLD
+	result_label.add_theme_color_override("font_color", KingdomTheme.INK if dark else _title_color)
+	result_label.add_theme_color_override("font_outline_color", KingdomTheme.INK)
+	result_label.add_theme_constant_override("outline_size", 6 if in_sky and not dark else 0)
+	if picture != null:
+		(get_node("Background") as ColorRect).color.a = 0.0 if in_sky else 0.62
+	return in_sky
+
+
+## `card_end`: where the card ends that stands in front of the people.
+func _fit_picture(card_end: float, viewport_size: Vector2) -> void:
+	var behind: TextureRect = get_node("Picture")
+	var width: float = maxf(viewport_size.x, viewport_size.y * picture.get_size().aspect())
+	var people: float = (viewport_size.x - width) * 0.5 + width * PEOPLE_FROM.get(picture.resource_path.get_file().get_basename(), 1.0)
+	behind.pivot_offset = viewport_size * CLOSER_FROM
+	behind.scale = Vector2.ONE * clampf(card_end / people, 1.0, CLOSEST)
+
+
+func _show_picture() -> void:
+	var behind := TextureRect.new()
+	behind.name = "Picture"
+	behind.texture = picture
+	behind.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	behind.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	behind.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(behind)
+	move_child(behind, 0)
 
 
 func _get_safe_area_rect(viewport_size: Vector2) -> Rect2:
@@ -260,7 +352,7 @@ func _show_result(text: String, color: Color, stats: Dictionary) -> void:
 		harder_button.text = "Harder: %s" % harder_rival
 		(harder_button.get_child(0) as Label).text = "%s, new map" % DIFFICULTY_NAMES[int(stats.difficulty) + 1]
 	result_label.text = text
-	result_label.add_theme_color_override("font_color", color)
+	_title_color = color
 	_fill_front(stats, won, decided)
 	_fill_details(stats)
 	summary_diagnostics = stats.duplicate(true)
@@ -317,7 +409,7 @@ func _add_fact(value: String, note: String, bright: bool = false) -> void:
 	column.add_theme_constant_override("separation", -2)
 	var number := Label.new()
 	number.text = value
-	KingdomTheme.apply_heading(number, 19)
+	KingdomTheme.apply_heading(number, FACT_SIZE)
 	var caption := Label.new()
 	caption.text = note
 	KingdomTheme.apply_note(caption, 13)
@@ -343,8 +435,8 @@ func _fill_details(stats: Dictionary) -> void:
 	_stats_header.get_node("Right").visible = not _online_result
 	_stats_header.get_node("Center").text = "YOUR TOTALS" if _online_result else "MATCH TOTALS"
 	_stats_header.get_node("Center").horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if _online_result else HORIZONTAL_ALIGNMENT_CENTER
-	_set_kingdom(true, int(stats.get("player_civilization", -1)), "YOU", str(stats.get("plan", "")))
-	_set_kingdom(false, int(stats.get("opponent_civilization", -1)), str(stats.get("rival", "Rival")).to_upper(), str(stats.get("ai_plan", "")))
+	_set_kingdom(true, int(stats.get("player_civilization", -1)), "YOU")
+	_set_kingdom(false, int(stats.get("opponent_civilization", -1)), str(stats.get("rival", "Rival")).to_upper())
 	score_bar.set_meta("known", not _online_result and stats.has_all(["score", "ai_score"]))
 	player_score_label.text = "" if _online_result else "You: %d" % stats.get("score", 0)
 	ai_score_label.text = "" if _online_result else "%s: %d" % [stats.get("rival", "Rival"), stats.get("ai_score", 0)]
@@ -356,7 +448,9 @@ func _fill_details(stats: Dictionary) -> void:
 	_add_stat_row("Resources Gathered", "resources_gathered", stats)
 	if not _online_result:
 		_add_stat_row("Sacred Control", "sacred_control_seconds", stats)
-	_add_raids(RaidLoot.summary(stats.get("raids", {})), "" if _online_result else RaidLoot.summary(stats.get("ai_raids", {})))
+	_add_words("Raids", RaidLoot.summary(stats.get("raids", {})), "" if _online_result else RaidLoot.summary(stats.get("ai_raids", {})))
+	# In the headings two plans each made the card wider than the screen.
+	_add_words("Chose", str(stats.get("plan", "")), "" if _online_result else str(stats.get("ai_plan", "")))
 
 
 func _show_details(open: bool) -> void:
@@ -387,7 +481,7 @@ func _format_timing(seconds_value: float) -> String:
 	return "%d:%02d" % [total_seconds / 60, total_seconds % 60]
 
 
-func _set_kingdom(home: bool, civilization: int, who: String, plan: String) -> void:
+func _set_kingdom(home: bool, civilization: int, who: String) -> void:
 	var heading: Label = _stats_header.get_node("Left" if home else "Right")
 	var crest: TextureRect = result_label.get_node("PlayerCrest" if home else "RivalCrest")
 	heading.text = who
@@ -397,8 +491,6 @@ func _set_kingdom(home: bool, civilization: int, who: String, plan: String) -> v
 		crest.texture = load(kingdom.icon_path)
 		var land: String = str(kingdom.name).to_upper()
 		heading.text = "%s · %s" % ([who, land] if home else [land, who])
-	if plan != "":
-		heading.text = "%s · %s" % ([heading.text, plan.to_upper()] if home else [plan.to_upper(), heading.text])
 
 
 func _closed_clock_note(stats: Dictionary) -> String:
@@ -472,10 +564,10 @@ func _add_stat_row(label_text: String, key: String, stats: Dictionary) -> void:
 	stats_container.add_child(row)
 
 
-func _add_raids(own: String, theirs: String) -> void:
+func _add_words(title: String, own: String, theirs: String) -> void:
 	if own.is_empty() and theirs.is_empty():
 		return
-	_add_stat_row("Raids", "", {})
+	_add_stat_row(title, "", {})
 	var row: HBoxContainer = stats_container.get_child(-1)
 	for side: Array in [[row.get_child(0), own], [row.get_child(2), theirs]]:
 		side[0].text = side[1] if side[1] != "" else "—"
@@ -521,21 +613,48 @@ func _animate_in(guard_msec: int) -> void:
 		return
 	panel.modulate.a = 0.0
 
-	var tween := create_tween().set_ignore_time_scale(true)
+	_entrance = create_tween().set_ignore_time_scale(true)
+	var tween: Tween = _entrance
 	tween.set_parallel(true)
 	tween.set_ease(Tween.EASE_OUT)
 	tween.set_trans(Tween.TRANS_CUBIC)
 
-	# Fade without moving the panel outside its fitted safe rectangle.
 	tween.tween_property(panel, "modulate", Color(1, 1, 1, 1), RESULT_FADE_MSEC / 1000.0)
+	if result_label.get_parent() == self:
+		# Slides in from the edge it stands at. The buttons do not answer yet.
+		for side: String in ["offset_left", "offset_right"]:
+			var there: float = panel.get(side)
+			panel.set(side, there - SLIDE)
+			tween.tween_property(panel, side, there, RESULT_FADE_MSEC / 1000.0)
+		var behind: TextureRect = get_node("Picture")
+		tween.tween_property(behind, "scale", behind.scale, CLOSER_SECONDS).from(Vector2.ONE).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
 
 func _configure_actions(can_rematch: bool, can_go_harder: bool) -> void:
 	rematch_button.visible = can_rematch
 	harder_button.visible = can_rematch and can_go_harder
+	# Gold is the next match worth playing: after a win the harder rival.
+	_dress_next(rematch_button, not harder_button.visible)
+	_dress_next(harder_button, true)
 	play_again_button.visible = not can_rematch
 	KingdomTheme.apply_menu_primary(play_again_button)
 	_lock_actions(false)
+
+
+## Two lines on a button: the caption moves up, the note sits below it.
+func _dress_next(button: Button, gold: bool) -> void:
+	if gold:
+		KingdomTheme.apply_menu_primary(button)
+	else:
+		KingdomTheme.apply_menu_secondary(button)
+	var cue: Label = button.get_child(0)
+	KingdomTheme.apply_note(cue, 12)
+	if gold:
+		cue.add_theme_color_override("font_color", KingdomTheme.INK)
+	for state: String in KingdomTheme.FLAT_STATES:
+		var plate: StyleBox = button.get_theme_stylebox(state)
+		plate.content_margin_top = 3
+		plate.content_margin_bottom = 17
 
 
 func _lock_actions(locked: bool) -> void:

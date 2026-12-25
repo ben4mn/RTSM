@@ -13,6 +13,8 @@ func run_cases() -> void:
 	await _test_news()
 	await _test_raid()
 	await _test_battle_near_a_town()
+	await _test_where_it_is()
+	await _test_scout_is_no_alarm()
 	await _test_bell()
 	await _test_runaways()
 	await _test_loss()
@@ -29,12 +31,19 @@ func _test_minimap() -> void:
 	var soldier: Node2D = place(UnitData.UnitType.INFANTRY, 0, main.get("_player_town_center").global_position + Vector2(80, 90))
 	map.selection_mgr.select_single(soldier)
 	soldier.command_stop()
-	var spot: Vector2 = box.get_center() + Vector2(12, 6)
+	var spot: Vector2 = box.get_center() + Vector2(30, 14)  # Away from the marks, which draw a tap to them.
 	var there: Vector2 = diamond.world_at(spot)
 	touch(0, spot, true)
 	touch(0, spot, false)
+	expect(soldier.current_state == UnitBase.State.MOVING and soldier.move_target.distance_to(there) < 200.0, "with a soldier in the hand a tap sends him to %s, not %s" % [soldier.move_target, there])
+	expect(map.selection_mgr.selected.is_empty() and map.camera.position.distance_to(there) > 40.0, "he stays in the hand, or the view goes along")
+	await wait(0.8)
+	soldier.command_stop()
+	touch(0, spot, true)
+	touch(0, spot, false)
 	expect(map.camera.position.distance_to(there) < 40.0, "a tap on the minimap shows %s, not %s" % [map.camera.position, there])
-	expect(map.selection_mgr.selected == [soldier] and soldier.current_state == UnitBase.State.IDLE, "with soldiers picked a tap only looks")
+	expect(soldier.current_state == UnitBase.State.IDLE, "with nobody picked a tap only looks")
+	map.selection_mgr.select_single(soldier)
 	touch(0, spot, true)
 	move(0, box.get_center() - (box.get_center() - spot), box.get_center())
 	expect(map.camera.position.distance_to(diamond.world_at(box.get_center())) < 40.0, "the camera does not follow a drag")
@@ -123,6 +132,7 @@ func _test_raid() -> void:
 		raiders.append(main.call("_spawn_unit", UnitData.UnitType.INFANTRY, 1, at + Vector2(index * 14, 0)))
 	_look_at(town.global_position)
 	map.selection_mgr.select_many(home)
+	(main.deck_orders.handlers[&"army"] as ArmyOrders).note_pick(true)
 	await frames(12)
 	main.home_attacked.emit(at)
 	await wait(0.75)
@@ -140,7 +150,7 @@ func _test_raid() -> void:
 	var picked: Array = map.selection_mgr.selected
 	expect(picked.size() == there.size() and there.all(func(unit: Node2D) -> bool: return unit in picked), "the soldiers there are not picked: %s" % [picked])
 	await wait(0.6)
-	expect(not raid.is_visible_in_tree(), "a raid one looks at needs no notice")
+	expect(raid.is_visible_in_tree() and raid.caption == "Back", "a raid one looks at is told again, or nothing leads back: %s" % raid.caption)
 	_look_at(town.global_position)
 	main.home_attacked.emit(at)
 	await wait(0.4)
@@ -179,7 +189,7 @@ func _test_battle_near_a_town() -> void:
 	var at: Vector2 = map.tile_to_world(origin + Vector2i(18, 0))
 	main._battlefield_feedback.report_attack("Warrior", at)
 	await wait(0.5)
-	expect(raid.is_visible_in_tree() and raid.caption.ends_with("at your army"), "a battle far from the town says: %s" % raid.caption)
+	expect(raid.is_visible_in_tree() and raid.caption.ends_with("at your soldiers"), "a battle far from the town says: %s" % raid.caption)
 	var half: float = get_viewport().get_visible_rect().size.x * 0.5 / map.camera.zoom.x
 	var enemy: Node2D = main.call("_spawn_unit", UnitData.UnitType.INFANTRY, 1, at + Vector2(80, 0))
 	var witness: Node2D = place(UnitData.UnitType.SCOUT, 0, at + Vector2(200, 0))
@@ -193,7 +203,7 @@ func _test_battle_near_a_town() -> void:
 	main._battlefield_feedback.report_attack("Warrior", at)
 	main.home_attacked.emit(town.global_position + Vector2(60, 40))
 	await wait(0.9)
-	expect(raid.caption.ends_with("at home") and raid.note == "also at your army", "two attacks at once: %s, %s" % [raid.caption, raid.note])
+	expect(raid.caption.ends_with("at home") and raid.note == "also at your soldiers", "two attacks at once: %s, %s" % [raid.caption, raid.note])
 	# A pause in the raid. It goes on before anybody looked there.
 	field.get("_hits").clear()
 	main._battlefield_feedback.fronts.clear()
@@ -203,10 +213,51 @@ func _test_battle_near_a_town() -> void:
 	expect(raid.is_visible_in_tree() and raid.caption.ends_with("at home"), "a raid nobody looked at is hushed up")
 	tap(&"field:raid")
 	expect(_shows(town.global_position), "with two attacks the tap must go to the first")
+	field._back = {}
 	field.get("_hits").clear()
 	main._battlefield_feedback.fronts.clear()
 	map.selection_mgr.deselect_all()
 	await wait(0.6)
+
+
+## Each fight away from the town is told with its place.
+func _test_where_it_is() -> void:
+	var field: FieldOrders = main.deck_orders.handlers[&"field"]
+	var town: BuildingBase = main.get("_player_town_center")
+	var out: Vector2 = map.tile_to_world(map.world_to_tile(town.global_position) + Vector2i(18, 0))
+	var shrine: Node2D = map.shrines[0]
+	expect(field._name_place(shrine.global_position, true).where == "at the " + ShrineBonus.name_of(shrine, map.shrines), "a fight at a shrine: %s" % field._name_place(shrine.global_position, true).where)
+	expect(field._name_place(map.sacred_site.global_position, true).where == "at the Sacred Site", "a fight at the Sacred Site")
+	var riders: Array[Node2D] = [place(UnitData.UnitType.CAVALRY, 0, out), place(UnitData.UnitType.CAVALRY, 0, out + Vector2(20, 0))]
+	var riders_there: String = field._name_place(out, true).where
+	expect(riders_there == "at your 2 " + UnitData.get_unit_name(UnitData.UnitType.CAVALRY, 0) + "s", "two Riders fight: %s" % riders_there)
+	var barracks: BuildingBase = main.call("_spawn_building", BuildingData.BuildingType.BARRACKS, 0, map.world_to_tile(out) + Vector2i(1, 1))
+	barracks.state = BuildingBase.State.ACTIVE
+	expect(field._name_place(out, true).where == "at your Barracks", "a fight at the Barracks: %s" % field._name_place(out, true).where)
+	remove(riders)
+	main.get("_player_buildings")[0].erase(barracks)
+	barracks.free()
+
+
+func _test_scout_is_no_alarm() -> void:
+	var field: FieldOrders = main.deck_orders.handlers[&"field"]
+	var town: BuildingBase = main.get("_player_town_center")
+	field.notices = NoticeRules.new()
+	main._battlefield_feedback.fronts.clear()
+	_look_at(town.global_position)
+	var scout: Node2D = place(UnitData.UnitType.SCOUT, 0, map.tile_to_world(map.world_to_tile(town.global_position) + Vector2i(18, 0)))
+	for blow: int in 3:
+		main._on_player_unit_damaged(scout, 5.0)
+	await _until_news("Enemies at your Scout")
+	expect(not card(&"field:raid").is_visible_in_tree() and main._battlefield_feedback.fronts.is_empty(), "a blow at the Scout is a red alarm")
+	await wait(1.0)
+	for id: StringName in NoticeLane.NEWS:
+		if card(id).caption == "Enemies at your Scout" and card(id).is_visible_in_tree():
+			tap(id)
+	expect(_shows(scout.global_position), "a tap on it does not show the Scout")
+	remove([scout])
+	field.notices = NoticeRules.new()
+	await wait(0.4)
 
 
 ## Villagers who ran by themselves and still wait.
@@ -253,7 +304,8 @@ func _test_bell() -> void:
 	tap(&"field:bell")
 	expect(town.bell_active, "the bell did not ring")
 	(main.deck_orders.handlers[&"field"] as FieldOrders).get("_hits").clear()
-	await wait(0.6)
+	# It turns after a moment, and is deaf for 0.7 s then.
+	await wait(1.1)
 	expect(bell.is_visible_in_tree() and bell.caption == "Back to work" and bell.position == at, "then it says: %s" % bell.caption)
 	tap(&"field:bell")
 	expect(not town.bell_active, "back to work did not end the bell")
@@ -280,18 +332,18 @@ func _test_fight() -> void:
 	expect(deck.snapshot["fighting"], "between two blows the fight is over")
 	mine.command_attack(other)
 	await wait(0.5)
-	expect(not card(&"news:first").is_visible_in_tree(), "the new age is told in the middle of a fight")
+	expect(card(&"news:first").is_visible_in_tree() and card(&"news:first").caption == "You reached Age II" and not card(&"news:second").is_visible_in_tree(), "the new age waits, or more than it is told in the middle of a fight")
 	_test_every_touch_has_an_owner()
 	remove([other])
 	mine.command_stop()
 	# A fight counts for some seconds after the last blow (FightReport).
-	await _until_news("You reached Age II")
-	expect(NoticeLane.NEWS.any(func(id: StringName) -> bool: return card(id).is_visible_in_tree() and card(id).caption.begins_with("You reached Age")), "after the fight the new age is not told")
-	var result: DeckCard = card(&"news:first")
+	await _until_news("You lost 3, they lost 9")
+	var first: bool = card(&"news:first").caption == "You lost 3, they lost 9"
+	var result: DeckCard = card(&"news:first" if first else &"news:second")
 	expect(result.is_visible_in_tree() and result.caption == "You lost 3, they lost 9" and result.note == "Fight won. Best: Archer, 4 kills", "what the fight came to is not told: %s, %s" % [result.caption, result.note])
 	await wait(0.4)
 	_look_at(town.global_position)
-	tap(&"news:first")
+	tap(&"news:first" if first else &"news:second")
 	expect(map.camera.position.distance_to(town.global_position) > 400.0, "a tap on the result does not lead there")
 	remove([mine])
 
@@ -307,6 +359,7 @@ func _test_site_wakes() -> void:
 	var site: Node2D = map.sacred_site
 	var field: FieldOrders = main.deck_orders.handlers[&"field"]
 	field.notices = NoticeRules.new()
+	await wait(NoticeLane.RAID_KEEPS_MSEC / 1000.0)
 	GameManager.game_time = site.victory_wake_time - 61.5
 	await _until_news("Sacred Site opens in 1:00")
 	expect(card(&"news:first").caption == "Sacred Site opens in 1:00" and card(&"news:first").note == "Hold it to win" and card(&"news:first").is_visible_in_tree(), "nobody says that the site opens")
@@ -350,10 +403,19 @@ func _test_site_lost_after_a_fight() -> void:
 	site.capture_progress = 1.0
 	for turn: int in 15:
 		await wait(0.2)
-		if card(&"field:sacred").note == "Losing":
+		if card(&"field:sacred").note == "Enemy":
 			break
-	expect(site.get_status()["phase"] == "contested" and card(&"field:sacred").note == "Losing", "while they take it the site says %s" % card(&"field:sacred").note)
+	expect(site.get_status()["phase"] == "contested" and card(&"field:sacred").note == "Enemy", "while they take it the site says %s" % card(&"field:sacred").note)
 	remove([enemy])
+	# Half made, and nobody of yours stands there any more.
+	site.state = site.SiteState.CAPTURING
+	site.owning_player = 0
+	site.capture_progress = 0.9
+	for turn: int in 10:
+		await wait(0.1)
+		if card(&"field:sacred").note == "Empty":
+			break
+	expect(site.get_status()["phase"] == "capturing" and card(&"field:sacred").note == "Empty", "with nobody there the site says %s" % card(&"field:sacred").note)
 
 
 ## The view goes along with a march, rests while they fight and ends with the first touch.
@@ -368,12 +430,10 @@ func _test_going_along() -> void:
 	for unit: UnitBase in men:
 		unit.command_move(far)
 	await frames(3)
-	# The first tap picks them, the second one goes there.
+	# Nobody in view: the tap that picks them goes there.
 	tap(&"army:all")
-	expect(line() == "3 picked. Tap Army again to see them.", "men out of view: '%s'" % line())
-	expect(map.camera.position.distance_to(start) > 400.0, "the first tap already moved the view")
-	await wait(0.3)
-	tap(&"army:all")
+	expect(line().begins_with("3 picked."), "men out of view: '%s'" % line())
+	expect(map.camera.position.distance_to(start) < 300.0, "the tap does not lead to the only men")
 	await wait(4.0)
 	var middle: Vector2 = men.reduce(func(sum: Vector2, unit: UnitBase) -> Vector2: return sum + unit.global_position, Vector2.ZERO) / men.size()
 	expect(middle.distance_to(start) > 150.0, "the men did not march")

@@ -325,6 +325,8 @@ func _interrupted_result(message: String) -> void:
 
 func _finish() -> void:
 	await process_frame
+	# Winner or loser: music, voices and diary hear of the end by the signal.
+	if int(report.get("winner", -1)) >= 0 and manager.current_state != manager.GameState.GAME_OVER: failures.append("ending_not_told")
 	if current_scene.has_node("MatchEnding"): current_scene.get_node("MatchEnding").finish()
 	# The ordinary result panel fades in over 0.4 seconds, even while paused.
 	await create_timer(0.5, true, false, true).timeout

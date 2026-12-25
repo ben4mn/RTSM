@@ -223,12 +223,14 @@ func _build_guide() -> void:
 
 
 func _build_audio() -> void:
-	_toggle("Sound enabled", "audio_enabled")
-	var toggle: Control = _body.get_child(_body.get_child_count() - 1)
 	var row := HBoxContainer.new()
+	for setting: Array in [["Sound enabled", "audio_enabled"], ["Voices", "voices_enabled"]]:
+		_toggle(setting[0], setting[1])
+		var toggle: Control = _body.get_child(-1)
+		_body.remove_child(toggle)
+		row.add_child(toggle)
+		toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_body.add_child(row)
-	toggle.reparent(row)
-	toggle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(_button("Preview", "AudioPreviewButton", AudioManager.preview))
 	_volume("Master", "master_volume")
 	_volume("Music", "music_volume")

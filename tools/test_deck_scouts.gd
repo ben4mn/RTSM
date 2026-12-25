@@ -76,9 +76,10 @@ func _test_walk() -> void:
 	enemy.set_process(false)
 	_selection.select_single(scout)
 	for turn: int in 2:
+		_selection.select_single(scout)
 		tap_at(screen_of(enemy.get_visual_position()))
 		expect(scout.current_state == UnitBase.State.MOVING and not scout.attack_move and scout.attack_target == null, "tap %d on an enemy does not simply send the Scout there" % turn)
-	expect(_selection.selected == [scout], "the Scout is no longer picked")
+	expect(_selection.selected.is_empty(), "the Scout is still picked after his order")
 	expect(not card(&"army:infantry").is_visible_in_tree() and not card(&"army:hurt").is_visible_in_tree(), "a Scout alone brings up the soldiers' pad")
 	remove([scout, enemy])
 
@@ -92,10 +93,11 @@ func _test_no_fight() -> void:
 	_selection.select_single(scout)
 	tap_at(_spot)
 	var goal: Vector2 = scout.move_target
+	_selection.select_single(scout)
 	main._on_attack_command(enemy)
 	expect(scout.attack_target == null and scout.move_target == goal and scout.current_state == UnitBase.State.MOVING, "a refused attack stopped the Scout")
 	await wait(0.4)
-	expect(line().contains("unarmed") or notices().any(func(text: String) -> bool: return text.contains("unarmed")), "nobody says that Scouts are unarmed: '%s' %s" % [line(), notices()])
+	expect(line() == FieldOrders.NO_FIGHT, "nobody says that Scouts do not fight: '%s' %s" % [line(), notices()])
 	# In a mixed group the soldier fights and the Scout does not.
 	_selection.select_many([scout, soldier] as Array[Node2D])
 	tap_at(screen_of(enemy.get_visual_position()))

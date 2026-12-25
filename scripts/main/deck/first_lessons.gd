@@ -8,18 +8,19 @@ const AGE := "age"
 const ANSWER := "answer"
 const CAMP := "camp"
 const HOUSE := "house"
+const JOBS := "jobs"
 const SHRINE := "shrine"
 const SITE := "site"
 const SPEND := "spend"
 ## The most pressing first.
-const ALL: Array[String] = [HOUSE, SITE, SHRINE, ANSWER, AGE, SPEND, CAMP]
+const ALL: Array[String] = [HOUSE, SITE, JOBS, SHRINE, ANSWER, AGE, SPEND, CAMP]
 const SPEND_TIMES := 4
 
 
 ## The lesson that fits now, {"id", "text", "target": the card to point at}, or {}.
 ## `facts`: wake (seconds until the site wakes, INF when it does
 ## not sleep), hold (seconds to hold it), bar (the open one), answer {type, against,
-## count}, house_due, shrine_full (nobody of yours is there), shrine_pays (what), age_ready (Age II can be paid), age_name, age_brings, age_plans ("Raiders or Settlers"), spend {food, says, target} while food lies idle, walkers ("3 villagers" or "").
+## count}, house_due, idle (a villager has nothing to do and nobody is picked), shrine_full (nobody of yours is there), shrine_pays (what), age_ready (Age II can be paid), age_name, age_brings, age_plans ("Raiders or Settlers"), spend {food, says, target} while food lies idle, walkers ("3 villagers" or "").
 static func next(facts: Dictionary, left: Array[String]) -> Dictionary:
 	for id: String in ALL:
 		if id in left:
@@ -38,6 +39,9 @@ static func tell(id: String, facts: Dictionary) -> Dictionary:
 			if facts.get("house_due", false) and facts.get("bar", &"") != &"build":
 				text = "Tap Homes to build a House. Everyone needs a place to live."
 				target = &"town:homes"
+		JOBS:
+			if facts.get("idle", false):
+				text = "Nobody picked? Tap a job and the right people go."
 		SHRINE:
 			if facts.get("shrine_full", false):
 				text = "A shrine is full again. Send soldiers for %d %s." % [ShrineBonus.GIFT, facts.get("shrine_pays", "wood")]

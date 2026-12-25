@@ -62,13 +62,17 @@ func _test_picks() -> void:
 	expect(_same(_sel.selected, here), "Army takes the men in view, took %d" % _sel.selected.size())
 	expect(line() == "6 here. Hold Army for 11.", "says '%s'" % line())
 	tap(&"army:all")
-	expect(_same(_sel.selected, here), "a second tap changes nothing")
+	expect(_same(_sel.selected, here), "a second tap picks others")
+	await _show(tc.global_position)
+	camera = map.camera.position
 	# His feet are below the edge of the screen, his body is not.
 	var stood: Vector2 = here[0].global_position
 	here[0].global_position = world_of(Vector2(420, 400))
+	_sel.deselect_all()
 	tap(&"army:all")
 	expect(_same(_sel.selected, here), "a man seen from the hips up is left out")
 	here[0].global_position = stood
+	camera = map.camera.position
 	await hold(&"army:all", 0.45)
 	expect(_same(_sel.selected, here + far) and map.camera.position == camera, "a held Army takes all 11 and leaves the camera: %d" % _sel.selected.size())
 	await wait(0.15)
@@ -79,9 +83,11 @@ func _test_picks() -> void:
 	tap(&"army:infantry")
 	expect(_sel.selected.size() == 4, "Warriors after Archers: the 4 in view, got %d" % _sel.selected.size())
 	tap(&"army:cavalry")
-	expect(_same(_sel.selected, far.filter(func(unit: UnitBase) -> bool: return unit.unit_type == T.CAVALRY)), "no Horseman in view: all free ones")
+	expect(_same(_sel.selected, far.filter(func(unit: UnitBase) -> bool: return unit.unit_type == T.CAVALRY)), "no Horseman in view: those elsewhere")
+	expect(_sel.is_picked_in_view(), "and the view does not go to them")
+	await _show(tc.global_position)
 	tap(&"army:all")
-	expect(card(&"army:all").badge == "6/11" and card(&"army:all").look == DeckCard.Look.PICKED, "a tap picked 6 of 11 and Army says %s" % card(&"army:all").badge)
+	expect(card(&"army:all").badge == "6" and card(&"army:all").look == DeckCard.Look.PICKED, "a tap picked 6 of 11 and Army says %s" % card(&"army:all").badge)
 	await hold(&"army:all", 0.45)
 	expect(card(&"army:all").look == DeckCard.Look.PICKED, "Army is not outlined with all 11 picked")
 	tap(&"army:archer")
@@ -93,18 +99,28 @@ func _test_picks() -> void:
 	expect(line() == "kept", "one of the picked left and the line says '%s'" % line())
 	tap(&"pad:back")
 	expect(_sel.selected.is_empty(), "X lets go")
-	# A tap leaves the men who take the Sacred Site there, a hold takes them along.
+	# Shortly before it opens three of the men in the Sacred Site stay there, also for a
+	# hold. One more takes them along.
 	var site: Node2D = map.sacred_site
+	var began: float = GameManager.game_time
+	GameManager.game_time = maxf(GameManager.game_time, map.sacred_site.victory_wake_time - ArmyPicker.SITE_LEAD_SECONDS + 5.0)
 	for unit: UnitBase in far:
 		unit.global_position = site.global_position + Vector2(far.find(unit) * 12, 0)
 	await frames(20)
 	expect(site.owning_player != 0 or site.state == site.SiteState.CAPTURING, "the site is not being taken")
 	await hold(&"army:all", 0.45)
-	expect(_same(_sel.selected, here + far), "a held Army leaves the men at the site: '%s'" % line())
+	expect(_sel.selected.size() == here.size() + 2 and here.all(func(unit: Node2D) -> bool: return unit in _sel.selected) and line().contains("3 stay at the Site"), "a held Army takes the men off the site: '%s'" % line())
+	# Somebody trained in between changes nothing.
+	here.append(place(T.INFANTRY, 0, here[0].global_position + Vector2(20, 20)))
 	await wait(0.15)
+	await hold(&"army:all", 0.45)
+	expect(_same(_sel.selected, here + far), "held once more it leaves the men at the site: '%s'" % line())
+	await wait(0.15)
+	tap(&"pad:back")
 	tap(&"army:all")
-	expect(_same(_sel.selected, here) and line().contains("5 stay at the Site"), "a tap takes the men off the site: '%s'" % line())
+	expect(_same(_sel.selected, here) and line() == "7 here. Hold Army for 9.", "a tap takes the men off the site: '%s'" % line())
 	_sel.deselect_all()
+	GameManager.game_time = began
 	await wait(0.2)
 	remove(far)
 	remove(here)
@@ -116,14 +132,14 @@ func _test_map_taps() -> void:
 	tap(&"army:all")
 	tap_at(_spot)
 	expect(_all(men, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING and unit.attack_move), "a ground tap is march and fight")
+	expect(_sel.selected.is_empty(), "in peace who was sent stays in the hand")
+	await wait(0.6)
+	_sel.select_many(men)
 	tap_at(_spot)
-	expect(_all(men, func(unit: UnitBase) -> bool: return unit.attack_move) and _sel.selected.size() == 3, "a repeated tap repeats the order, it is no retreat")
-	# Own people and own buildings are ground for soldiers.
-	_stop(men)
-	tap_at(screen_of(tc.global_position + Vector2(0, -20)))
-	expect(_same(_sel.selected, men) and _all(men, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING), "a tap on the own town is a march, not a new pick")
+	expect(_all(men, func(unit: UnitBase) -> bool: return unit.attack_move), "a repeated tap repeats the order, it is no retreat")
 	# An enemy 20 units from the finger wins.
 	_stop(men)
+	_sel.select_many(men)
 	var enemy: UnitBase = place(T.INFANTRY, 1, world_of(_spot))
 	await frames(3)
 	tap_at(screen_of(enemy.get_visual_position()) + Vector2(20, 0))
@@ -147,11 +163,11 @@ func _test_map_taps() -> void:
 	touch(0, _spot, false)
 	expect(_all(men, func(unit: UnitBase) -> bool: return unit.attack_target == enemy), "the man under the finger stays the target when he walks on")
 	remove([enemy])
-	# With nothing picked an enemy is only told about.
+	# With nobody picked those who are near him go, and nobody stays in the hand.
 	enemy = place(T.ARCHER, 1, world_of(_spot))
 	await frames(3)
 	tap_at(screen_of(enemy.get_visual_position()))
-	expect(_sel.selected.is_empty() and line().begins_with("Enemy Archer."), "an enemy tapped with nobody picked: '%s'" % line())
+	expect(_sel.selected.is_empty() and line() == "3 attack the Archer.", "an enemy tapped with nobody picked: '%s'" % line())
 	remove([enemy])
 	remove(men)
 
@@ -159,6 +175,7 @@ func _test_map_taps() -> void:
 func _test_two_thumbs() -> void:
 	var men: Array[Node2D] = _squad({T.INFANTRY: 3, T.ARCHER: 2}, 0, Vector2(60, 110))
 	await _show(tc.global_position)
+	var archers: Array = men.filter(func(unit: UnitBase) -> bool: return unit.unit_type == T.ARCHER)
 	for overlap: float in [0.05, 0.1]:
 		# Army goes down, the map finger lands before Army lifts.
 		_sel.deselect_all()
@@ -171,7 +188,7 @@ func _test_two_thumbs() -> void:
 		touch(0, center(&"army:all"), false)
 		await wait(0.03)
 		touch(1, _spot, false)
-		expect(_sel.selected.size() == 5 and _all(men, func(unit: UnitBase) -> bool: return unit.attack_move), "Army and map %d ms together: the army marches and fights" % int(overlap * 1000))
+		expect(_sel.selected.is_empty() and _all(men, func(unit: UnitBase) -> bool: return unit.attack_move), "Army and map %d ms together: the army marches and fights" % int(overlap * 1000))
 		# The map tap ends while Army is still down.
 		_sel.deselect_all()
 		_stop(men)
@@ -180,7 +197,7 @@ func _test_two_thumbs() -> void:
 		touch(1, _spot, true)
 		await wait(overlap)
 		touch(1, _spot, false)
-		expect(_sel.selected.size() == 5 and _all(men, func(unit: UnitBase) -> bool: return unit.attack_move), "a map tap inside a press of Army commands the army")
+		expect(_sel.selected.is_empty() and _all(men, func(unit: UnitBase) -> bool: return unit.attack_move), "a map tap inside a press of Army commands the army")
 		touch(0, center(&"army:all"), false)
 		# A type, then the map before the ring is full: a normal order.
 		await wait(0.2)
@@ -191,16 +208,15 @@ func _test_two_thumbs() -> void:
 		await wait(overlap)
 		touch(1, _spot, false)
 		touch(0, center(&"army:archer"), false)
-		expect(_sel.selected.size() == 2 and _all(_sel.selected, func(unit: UnitBase) -> bool: return unit.attack_move), "a fast second thumb is a normal order")
+		expect(_sel.selected.is_empty() and _only(archers, men), "a fast second thumb is a normal order")
 	# A type that is held means nothing more than one that is touched.
+	_stop(men)
 	touch(0, center(&"army:archer"), true)
 	await wait(0.6)
-	for turn: int in 2:
-		tap_at(_spot + Vector2(turn * 20, 0), 1)
-		expect(_sel.selected.size() == 2 and _all(_sel.selected, func(unit: UnitBase) -> bool: return unit.attack_move), "a held type changes what a tap on the map means, tap %d" % turn)
+	tap_at(_spot, 1)
+	expect(_sel.selected.is_empty() and _only(archers, men), "a held type changes what a tap on the map means")
 	touch(0, center(&"army:archer"), false)
 	# The last Archers fall while their button is held.
-	var archers: Array = men.filter(func(unit: UnitBase) -> bool: return unit.unit_type == T.ARCHER)
 	touch(0, center(&"army:archer"), true)
 	for unit: UnitBase in archers:
 		unit.take_damage(9999.0)
@@ -224,9 +240,10 @@ func _test_box_and_slow_finger() -> void:
 	await wait(0.7)
 	touch(0, _spot + Vector2(8, 4), false)
 	expect(_all(men, func(unit: UnitBase) -> bool: return unit.attack_move), "a slow finger lost its order")
+	_sel.select_many(men)
 	var camera: Vector2 = map.camera.position
 	await _box(_spot, _spot + Vector2(20, 20))
-	expect(_same(_sel.selected, men), "an empty box changes nothing")
+	expect(_sel.selected.is_empty(), "a box round nobody lets go of them")
 	expect(map.camera.position == camera, "a box must not pan the map")
 	_sel.deselect_all()
 	_stop(men)
@@ -238,7 +255,7 @@ func _test_box_and_slow_finger() -> void:
 	# A Scout alone: a pull up adds a stop to his route.
 	var scout: UnitBase = place(T.SCOUT, 0, tc.global_position + Vector2(60, 110))
 	_sel.select_single(scout)
-	tap_at(_spot)
+	pull(_spot, Vector2(0, -48))
 	touch(0, _spot + Vector2(30, 0), true)
 	move(0, _spot + Vector2(30, 0), _spot + Vector2(32, -50))
 	touch(0, _spot + Vector2(32, -50), false)
@@ -257,7 +274,7 @@ func _test_drags() -> void:
 	await frames(2)
 	expect(_marks().is_aiming(), "no line to the finger")
 	touch(0, _spot, false)
-	expect(not _marks().is_aiming() and _same(_sel.selected, archers) and _all(archers, func(unit: UnitBase) -> bool: return unit.attack_move), "a dragged type marches and is what is picked")
+	expect(not _marks().is_aiming() and _sel.selected.is_empty() and _all(archers, func(unit: UnitBase) -> bool: return unit.attack_move), "a dragged type marches and leaves the hand")
 	expect(_all(men, func(unit: UnitBase) -> bool: return unit in archers or unit.current_state == UnitBase.State.IDLE), "the others stay where they are")
 	# Letting go inside the pad only picks.
 	_stop(men)
@@ -280,7 +297,7 @@ func _test_drags() -> void:
 	touch(0, free, false)
 	expect(_all(men, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), "a slip off Army inside the pad marched everybody")
 	await drag_card(&"army:infantry", (deck.geometry["minimap"] as Rect2).get_center())
-	expect(_sel.selected.size() == 3 and _all(_sel.selected, func(unit: UnitBase) -> bool: return unit.attack_move), "a type dropped on the minimap marches")
+	expect(_only(men.filter(func(unit: UnitBase) -> bool: return unit not in archers), men), "a type dropped on the minimap marches")
 	var enemy: UnitBase = place(T.INFANTRY, 1, world_of(_spot))
 	await frames(3)
 	await drag_card(&"army:archer", screen_of(enemy.get_visual_position()))
@@ -298,7 +315,7 @@ func _test_drags() -> void:
 	await frames(2)
 	await hold(&"army:all", 0.45)
 	await drag_card(&"army:all", _spot)
-	expect(_sel.selected.size() > 2 and _all(far, func(unit: UnitBase) -> bool: return unit.attack_move), "Army dragged after a hold sends everyone picked")
+	expect(_all(men.filter(func(unit: UnitBase) -> bool: return unit.current_state != UnitBase.State.GARRISONED) + far, func(unit: UnitBase) -> bool: return unit.attack_move), "Army dragged after a hold sends everyone picked")
 	remove(far)
 	remove(men)
 
@@ -333,7 +350,10 @@ func _test_going_home() -> void:
 	enemy.global_position = men[0].global_position + Vector2(60, 0)
 	await frames(12)
 	resting.step(0.25)
-	expect(not resting.is_resting(men[0]), "an enemy at home wakes him")
+	expect(resting.is_resting(men[0]), "an enemy at home wakes him although he is badly hurt")
+	men[0].hp = men[0].max_hp * 0.6
+	resting.step(0.25)
+	expect(not resting.is_resting(men[0]), "an enemy at home does not wake him")
 	remove([enemy])
 	_sel.select_single(men[1])
 	expect(not resting.is_resting(men[1]) and not men[1].has_node(Resting.MARK_NAME), "picked by hand, he is ready again")
@@ -368,7 +388,7 @@ func _test_hammer() -> void:
 	tap(&"army:all")
 	await wait(0.15)
 	var picked_far: int = 0
-	var ran: int = 0
+	var ran: Array[String] = []
 	var cards: Array[StringName] = [&"army:all", &"army:archer", &"army:infantry"]
 	for turn: int in 40:
 		var id: StringName = cards[turn % 3]
@@ -379,18 +399,21 @@ func _test_hammer() -> void:
 		touch(0, center(id), false)
 		await wait(0.03)
 		touch(1, _spot + Vector2(turn % 5 * 6, 0), false)
-		picked_far += _sel.selected.filter(func(unit: Node2D) -> bool: return unit in far).size()
-		ran += _sel.selected.filter(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING and not unit.attack_move).size()
+		picked_far += _sel.selected.filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit in far).size()
+		for unit: Variant in _sel.selected:
+			# A villager on his way to work may walk under the finger.
+			if main._is_live_owned_fighter(unit) and unit.current_state == UnitBase.State.MOVING and not unit.attack_move:
+				ran.append("%s in turn %d after %s" % [DeckWords.unit(unit.unit_type), turn, id])
 		await wait(0.03)
 	expect(picked_far == 0 and _all(far, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), "men outside the view joined: picked %d, states %s" % [picked_far, far.map(func(unit: UnitBase) -> int: return unit.current_state)])
-	expect(ran == 0, "%d men ran instead of fighting" % ran)
+	expect(ran.is_empty(), "somebody ran instead of fighting: %s" % [ran])
 	expect((main.get_node("Resting") as Resting).count() == 0 and _all(here, func(unit: UnitBase) -> bool: return unit.current_state != UnitBase.State.GARRISONED), "somebody went home")
 	remove(here)
 	remove(far)
 
 
 ## An attack by hand is the charge. At a Warrior nobody gallops and the line says
-## why, once. At anybody else they do, and the ring on the Riders fills again.
+## why, once. At anybody else they do.
 func _test_charge() -> void:
 	var civ: int = GameManager.players[0]["civilization"]
 	GameManager.players[0]["civilization"] = CivilizationData.Civilization.CROWNLANDS
@@ -402,9 +425,6 @@ func _test_charge() -> void:
 	rider._ability_ready = true
 	ArmyOrders._charges_told = 0
 	tap(&"army:all")
-	main.deck_orders.refresh()
-	var card_of_riders: DeckCard = card(&"army:cavalry")
-	expect(card_of_riders.ring < 0.0, "a rested Rider shows a ring")
 	await frames(3)
 	tap_at(screen_of(warrior.get_visual_position()))
 	expect(rider.attack_target == warrior and line() == "Warriors stop a charge.", "sent at a Warrior the line says: " + line())
@@ -418,7 +438,6 @@ func _test_charge() -> void:
 	main.deck_orders.handlers.values().map(func(handler: DeckHandler) -> void: handler.tick())
 	main.deck_orders.refresh()
 	expect(line() == "Riders charge. Then they rest %d seconds." % UnitAbilities.CHARGE_RECHARGE_SECONDS, "the line does not say what a gallop is: " + line())
-	expect(card_of_riders.ring >= 0.0, "the ring does not show his rest")
 	remove(riders + ([warrior, target] as Array[Node2D]))
 	GameManager.players[0]["civilization"] = civ
 	main.deck_orders.refresh()
@@ -457,6 +476,7 @@ func _test_no_holds_and_pause() -> void:
 	touch(0, _spot, false)
 	expect(_all(men, func(unit: UnitBase) -> bool: return unit.attack_move), "holds off: a slow tap is still a tap")
 	GameManager.hold_shortcuts_enabled = true
+	_sel.select_many(men)
 	var far: Array[Node2D] = _squad({T.INFANTRY: 2}, 0, Vector2(1500, 500))
 	await frames(2)
 	touch(0, center(&"army:all"), true)
@@ -507,6 +527,8 @@ func _show(place: Vector2) -> void:
 	while Time.get_ticks_msec() < until and world_of(get_viewport().get_visible_rect().get_center()).distance_to(map.camera.position) > 2.0:
 		await get_tree().process_frame
 	await frames(14)
+	# After a jump of the view a finger means the picture before for a moment.
+	await wait(ArmyOrders.JUMP_MSEC * 0.001)
 	main.deck_orders.refresh()
 	_find_ground()
 
@@ -532,6 +554,11 @@ func _marks() -> OrderMarks:
 
 func _all(units: Array, test: Callable) -> bool:
 	return not units.is_empty() and units.all(test)
+
+
+## These march, and nobody else of `men`.
+func _only(some: Array, men: Array) -> bool:
+	return _all(men, func(unit: UnitBase) -> bool: return unit.attack_move == (unit in some))
 
 
 func _same(some: Array, others: Array) -> bool:

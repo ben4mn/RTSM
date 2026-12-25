@@ -2,11 +2,16 @@ extends Node
 ## Sound identity hub. Edited CC0 recordings only (Kenney + the sources listed in
 ## docs/licensed_audio_2026-11.md). World cues require visible, on-screen sources;
 ## owned alerts and interface responses use a separate, reserved voice pool.
+## Spoken lines have their own player and rules in voice_lines.gd.
 ## Music and ambience live in child directors on their own buses.
 ##
 ## Class-aware cues are resolved HERE from existing signals and the legacy cue
 ## names other scripts already call, so gameplay code needs no audio knowledge.
 
+## Every sound stops now; VoiceLines has its own player.
+signal silenced
+
+const MATCH_CINEMA := preload("res://scripts/main/match_cinema.gd")
 const WORLD_VOICES: int = 14
 const UI_VOICES: int = 6
 const RESERVED_ALERT_VOICES: int = 2
@@ -90,6 +95,7 @@ const BATTLE_CALM_SECONDS: float = 8.0
 
 var sfx_enabled: bool = true
 var ui_enabled: bool = true
+var voices_enabled: bool = true
 var music_enabled: bool = true
 var battle_active: bool = false
 var _sounds: Dictionary = {}
@@ -384,7 +390,14 @@ func _on_sacred_neutralized() -> void:
 func _on_game_over(winner: int) -> void:
 	play_ui("victory" if winner == 0 else "defeat")
 	_set_battle(false)
-	_music.call("set_mode", "victory" if winner == 0 else "defeat")
+	if MATCH_CINEMA.is_ready(MATCH_CINEMA.name_for(winner == 0)):
+		_music.call("set_mode", "silent")  # The clip has its own sound. The ending asks for the rest.
+	else:
+		play_result_music(winner == 0)
+
+
+func play_result_music(victory: bool) -> void:
+	_music.call("set_mode", "victory" if victory else "defeat")
 
 
 # --- Public cue API (unchanged names; richer resolution) ---
@@ -506,6 +519,13 @@ func play_ui(sound_name: String) -> void:
 	_play(sound_name, _ui_players, 0.0, resolved)
 
 
+## For VoiceLines, which has the rules. Without a screen nobody listens, unless a
+## test asks for it with the metadata "headless_voices".
+func may_speak() -> bool:
+	return voices_enabled and _web_activated and not _backgrounded \
+		and (DisplayServer.get_name() != "headless" or bool(get_meta("headless_voices", false)))
+
+
 ## Cues owned by features that land later (timed research, garrison bell).
 func play_research_complete() -> void:
 	play_ui("research_complete")
@@ -540,6 +560,7 @@ func set_ui_enabled(enabled: bool) -> void:
 func set_all_enabled(enabled: bool) -> void:
 	sfx_enabled = enabled
 	ui_enabled = enabled
+	voices_enabled = enabled
 	AudioServer.set_bus_mute(AudioServer.get_bus_index("Master"), not enabled)
 	if not enabled: stop_all()
 
@@ -548,6 +569,7 @@ func apply_preferences() -> void:
 	set_all_enabled(GameManager.audio_enabled)
 	set_sfx_enabled(GameManager.audio_enabled and not GameManager.sfx_muted)
 	set_ui_enabled(GameManager.audio_enabled and not GameManager.ui_alert_muted)
+	voices_enabled = GameManager.audio_enabled and GameManager.voices_enabled
 	music_enabled = GameManager.audio_enabled and not GameManager.music_muted and GameManager.music_volume > 0.0
 	_set_volume("Master", GameManager.master_volume)
 	_set_volume("World", GameManager.sfx_volume)
@@ -688,6 +710,7 @@ func stop_all() -> void:
 	_preview_serial += 1
 	_stop_pool(_world_players)
 	_stop_pool(_ui_players)
+	silenced.emit()
 	_cooldowns.clear()
 	_group_cooldowns.clear()
 	_last_intent_time = -100.0

@@ -15,6 +15,7 @@ func run_cases() -> void:
 	await _next_of_the_same_kind()
 	await _nobody_the_player_put_there()
 	await _another_job()
+	await _used_up()
 	await _out_of_food()
 	await _never_into_danger()
 	await _after_a_scare()
@@ -145,6 +146,37 @@ func _another_job() -> void:
 	remove([newborn])
 
 
+## The mine is empty and there is no other: two go to what the town has least
+## of, a third whom the player has just sent stays, and it is told once with a
+## Camp for more. Raiders near the Town Center do not keep them at the mine.
+func _used_up() -> void:
+	ResourceManager._player_resources[0] = {"food": 900, "wood": 0, "gold": 100}
+	var mine: ResourceNode = _nearest("gold", tc_tile())
+	var men: Array[Villager] = [_jobless("", mine.tile_position), _jobless("", mine.tile_position)]
+	for man: Villager in men:
+		man.command_gather(mine)
+	var raider := spawn_at(UnitData.UnitType.INFANTRY, 1, free_tile(tc_tile() + Vector2i(-9, -9))) as UnitBase
+	raider.set_process(false)
+	await step(8.0)
+	var gold: Dictionary = _stock("gold", 0)
+	expect(await step_until(func() -> bool: return men.all(func(man: Villager) -> bool: return man.get_economy_task() == "food"), 14.0), "they do %s, %s" % [men[0].get_economy_task(), men[1].get_economy_task()])
+	remove([raider])
+	expect(await step_until(func() -> bool: return "Gold is used up here / 2 gather food" in notices(), 30.0), "the notices: %s" % [notices()])
+	(main.deck_orders.handlers[&"build"] as BuildOrders).offer_camp("gold")
+	expect(deck.bar_name == &"build" and card(&"build:camp").wanted, "the notice does not lead to a Camp")
+	deck.close_bar()
+	# The player's own word counts for a while.
+	var told := _jobless("gold", tc_tile() + Vector2i(-3, 4))
+	main._supersede_worker_orders(0, [told])
+	_economy._remember_jobs()
+	await step(4.0)
+	expect(told.current_state == UnitBase.State.IDLE, "one who was sent 4 s ago is taken away")
+	expect(await step_until(func() -> bool: return told.has_active_gather_order(), 6.0), "and later he stands about")
+	remove(men + ([told] as Array[Villager]))
+	_give_back(gold)
+	give(3000)
+
+
 func _out_of_food() -> void:
 	var berries: Dictionary = _stock("food", 0)
 	var animals: Dictionary = {}
@@ -267,7 +299,23 @@ func _what_the_line_says() -> void:
 			_hold(node, 0)
 	_hold(tree, 10)
 	_finder.forget()
+	# Where enemies were a moment ago the card offers no Camp, so the line asks for none.
+	var sites: BuildSites = (main.deck_orders.handlers[&"build"] as BuildOrders).sites
+	for place: Dictionary in _finder.places(0, "wood"):
+		sites._enemies_at[Vector2i(place["tile"]) / BuildSites.RISK_GRID] = GameManager.game_time
+	expect(_hints.assess("wood") == "Wood is nearly gone. The next wood is not safe.", "beside enemies it says: %s" % _hints.assess("wood"))
+	sites._enemies_at.clear()
 	expect(_hints.assess("wood") == "Wood is nearly gone. Tap Build, then Camp.", "it says: %s" % _hints.assess("wood"))
+	# Too little everywhere for a Camp, and no enemy anywhere: nothing is unsafe.
+	var poor: Dictionary = {}
+	for node: ResourceNode in _sources("wood"):
+		if node != tree and node not in held:
+			poor[node] = node.remaining
+			_hold(node, 1)
+	_finder.forget()
+	expect(_hints.assess("wood") == "Wood is nearly gone. Send a Scout to find more.", "without enemies it says: %s" % _hints.assess("wood"))
+	_give_back(poor)
+	_finder.forget()
 	_hold(tree, 5000)
 	_finder.forget()
 	expect(_hints.assess("wood") == "", "a warning though it lasts for minutes")
@@ -288,9 +336,13 @@ func _what_the_line_says() -> void:
 		worker.remove_meta("network_work")
 		worker.command_gather(tree)
 	_hints.refresh()
-	main.deck_orders.handlers[&"town"].tick()
-	main.deck_orders.refresh()
-	expect(card(&"town:wood").badge == "!", "no mark on Wood")
+	# With plenty in store it is no news.
+	for stock: Array in [[1000, ""], [50, "!"]]:
+		ResourceManager.add_resource(0, "wood", stock[0] - ResourceManager.get_resource(0, "wood"))
+		main.deck_orders.refresh()
+		main.deck_orders.handlers[&"town"].tick()
+		main.deck_orders.refresh()
+		expect((card(&"town:wood").badge == "!") == (stock[1] == "!"), "%d wood in store, the mark on Wood is '%s'" % [stock[0], card(&"town:wood").badge])
 	var plan: Dictionary = (main.deck_orders.handlers[&"build"] as BuildOrders).sites.camp_plan()
 	expect(plan.get("resource") == "wood" and plan["kind"] in ["move", "walk"], "a tap on Camp does not serve those without trees: %s" % plan)
 	_give_back(held)
@@ -303,6 +355,8 @@ func _what_the_line_says() -> void:
 
 func _where_a_camp_goes() -> void:
 	var sites: BuildSites = (main.deck_orders.handlers[&"build"] as BuildOrders).sites
+	# The raid of a moment ago is over.
+	sites.threats.clear()
 	_all_stay()
 	# Three walk some way, one walks a longer way.
 	var near: ResourceNode = null
@@ -320,7 +374,8 @@ func _where_a_camp_goes() -> void:
 		for index: int in 4:
 			crew[index].command_gather(near if index < 3 else far)
 		var plan: Dictionary = sites.camp_plan()
-		expect(plan.get("resource") == "wood", "one miner beats three cutters: %s" % plan)
+		# Gold near home may come first, his far away does not.
+		expect(not plan.is_empty() and (plan["resource"] != "gold" or Vector2(plan["tile"] - far.tile_position).length() > 9.0), "one miner beats three cutters: %s" % plan)
 	else:
 		expect(false, "this map has no such pair: %s, %s" % [near, far])
 	# Nobody works, and the player looks elsewhere.

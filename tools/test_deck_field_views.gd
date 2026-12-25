@@ -15,6 +15,7 @@ func _run() -> void:
 	AudioManager.set_all_enabled(false)
 	_test_sorting()
 	_test_order()
+	_test_places()
 	_test_sacred()
 	await _test_views()
 	if _failures.is_empty():
@@ -27,19 +28,19 @@ func _run() -> void:
 func _test_sorting() -> void:
 	for row: Array in [
 		["Enemy claimed Sacred. Enter the ring to contest.", NoticeRules.To.LANE, "They hold the Sacred Site"],
+		["Enemy claimed Sacred for gold. It is not open yet.", NoticeRules.To.LANE, "They took the Sacred Site"],
+		["Sacred claimed for gold. It is not open yet.", NoticeRules.To.LANE, "You took the Sacred Site"],
 		["Research complete: Forging", NoticeRules.To.LANE, "Forging is ready"],
-		["Enemy reached Age III!", NoticeRules.To.LANE, "They reached Age III"],
 		["You lost 3, they lost 9. Fight won. Best: Archer, 4 kills.", NoticeRules.To.LANE, "You lost 3, they lost 9"],
 		["You lost 5 and 2 Villagers, they lost 3", NoticeRules.To.LANE, "You lost 5 and 2 Villagers, they lost 3"],
-		["Rival: the Wolf. Strikes early, lives poor.", NoticeRules.To.LANE, "Rival: the Wolf"],
+		["Rival: the Wolf. Strikes early, strikes often.", NoticeRules.To.LANE, "Rival: the Wolf"],
 		["War horn from the north-east", NoticeRules.To.LANE, "War horn from the north-east"],
 		["The Wolf's last charge. Everything he has", NoticeRules.To.LANE, "The Wolf's last charge"],
 		["Lost: House", NoticeRules.To.LANE, "House lost"],
-		["Shrine full: 100 wood", NoticeRules.To.LANE, "Shrine full: 100 wood"],
+		["North shrine full. Send a soldier: 100 wood", NoticeRules.To.LANE, "North shrine full"],
 		["Town Bell active · use All clear", NoticeRules.To.LINE, "Tap Back to work first"],
 		["Need 30 more wood", NoticeRules.To.LINE, "Need 30 more wood"],
 		["Order not sent · check connection", NoticeRules.To.LINE, "Order not sent. Check connection."],
-		["Age III is the final age. Siege breaks bases; holding Sacred wins.", NoticeRules.To.DROP, ""],
 	]:
 		var said: Dictionary = NoticeRules.sort(row[0])
 		_expect(not "last charge" in said["text"] or said["note"] == "Everything he has", "the last charge says nothing more: %s" % said)
@@ -51,44 +52,69 @@ func _test_order() -> void:
 	rules.offer("A farm lies empty", "farm", NoticeRules.OTHER)
 	rules.offer("Forging is ready", "research", NoticeRules.AGE)
 	rules.offer("You hold the Sacred Site", "sacred", NoticeRules.SACRED)
-	_expect(_texts(rules.advance(200, false, 2)) == ["You hold the Sacred Site", "Forging is ready"], "the two most important come first")
-	_expect(_texts(rules.advance(200, true, 2)) == ["You hold the Sacred Site"], "in a fight only Sacred news")
-	_expect(rules.advance(200, true, 0).is_empty(), "a raid and the bell leave no room")
+	_expect(_texts(rules.advance(200, false, [0, 1])) == ["You hold the Sacred Site", "Forging is ready"], "the two most important come first")
+	_expect(_texts(rules.advance(200, true, [0, 1])) == ["You hold the Sacred Site"], "in a fight only Sacred news")
+	_expect(rules.advance(200, true, []).is_empty(), "a raid and the bell leave no room")
 	for step: int in 24:
-		rules.advance(500, true, 2)
-	_expect(_texts(rules.advance(200, false, 2)) == ["Forging is ready"], "after the fight the age and research are told, small news is old")
+		rules.advance(500, true, [0, 1])
+	_expect(_texts(rules.advance(200, false, [0, 1])) == ["Forging is ready"], "after the fight the age and research are told, small news is old")
 	for step: int in 12:
-		rules.advance(500, false, 2)
-	_expect(rules.advance(200, false, 2).is_empty(), "news leaves after its time")
+		rules.advance(500, false, [0, 1])
+	_expect(rules.advance(200, false, [0, 1]).is_empty(), "news leaves after its time")
 	rules.offer("Forging is ready", "research", NoticeRules.AGE)
-	_expect(rules.advance(200, false, 2).is_empty(), "the same news twice within 20 s")
+	_expect(rules.advance(200, false, [0, 1]).is_empty(), "the same news twice within 20 s")
 	for step: int in 41:
-		rules.advance(500, false, 2)
+		rules.advance(500, false, [0, 1])
 	rules.offer("Forging is ready", "research", NoticeRules.AGE)
-	_expect(_texts(rules.advance(200, false, 2)) == ["Forging is ready"], "and again after 20 s")
+	_expect(_texts(rules.advance(200, false, [0, 1])) == ["Forging is ready"], "and again after 20 s")
 	rules.offer("You hold the Sacred Site", "sacred", NoticeRules.SACRED)
-	rules.advance(200, false, 2)
+	rules.advance(200, false, [0, 1])
 	rules.offer("They hold the Sacred Site", "sacred", NoticeRules.SACRED)
-	_expect(_texts(rules.advance(200, false, 2)) == ["They hold the Sacred Site", "Forging is ready"], "two holders at once")
+	_expect(_texts(rules.advance(200, false, [0, 1])) == ["They hold the Sacred Site", "Forging is ready"], "two holders at once")
 	rules.offer("You hold the Sacred Site", "sacred", NoticeRules.SACRED)
-	_expect(_texts(rules.advance(200, false, 2)) == ["Forging is ready"], "the old holder stays because the new one was just told")
+	_expect(_texts(rules.advance(200, false, [0, 1])) == ["Forging is ready"], "the old holder stays because the new one was just told")
 	rules = NoticeRules.new()
 	rules.offer("You lost 3, they lost 9", "army", NoticeRules.FIGHT, "Fight won. Best: Archer, 4 kills")
 	rules.offer("War horn from the north", "attack", NoticeRules.WARNING)
-	_expect(_texts(rules.advance(200, true, 2)) == ["War horn from the north"], "in a fight a warning comes, the end of another fight waits")
-	_expect(_texts(rules.advance(200, false, 2)) == ["War horn from the north", "You lost 3, they lost 9"], "and is told afterwards")
+	_expect(_texts(rules.advance(200, true, [0, 1])) == ["War horn from the north"], "in a fight a warning comes, the end of another fight waits")
+	_expect(_texts(rules.advance(200, false, [0, 1])) == ["War horn from the north", "You lost 3, they lost 9"], "and is told afterwards")
 	rules = NoticeRules.new()
 	rules.offer("Forging is ready", "research", NoticeRules.AGE)
 	rules.offer("You lost 3, they lost 9", "army", NoticeRules.FIGHT, "Fight won")
 	rules.offer("He chose Raiders", "attack", NoticeRules.PLAN)
 	for step: int in 34:
-		rules.advance(500, true, 2)
-	_expect(_texts(rules.advance(200, false, 2)) == ["He chose Raiders"], "after a long fight old research and an old fight are told")
+		rules.advance(500, true, [0, 1])
+	_expect(_texts(rules.advance(200, false, [0, 1])) == ["He chose Raiders"], "after a long fight old research and an old fight are told")
 	rules = NoticeRules.new()
 	rules.offer("Forging is ready", "research", NoticeRules.AGE)
-	rules.advance(200, false, 2)
+	rules.advance(200, false, [0, 1])
 	rules.forget("Forging is ready")
-	_expect(rules.advance(200, false, 2).is_empty(), "what is no longer true leaves at once")
+	_expect(rules.advance(200, false, [0, 1]).is_empty(), "what is no longer true leaves at once")
+
+
+## What stands somewhere stays there until it ends; what comes takes the place that is
+## free, and nothing makes room for it.
+func _test_places() -> void:
+	var rules := NoticeRules.new()
+	rules.offer("Forging is ready", "research", NoticeRules.AGE)
+	rules.offer("Shrine taken", "gold", NoticeRules.OTHER)
+	_expect(_places(rules.advance(200, false, [0, 1])) == {"Forging is ready": 0, "Shrine taken": 1}, "the greater news does not come first")
+	rules.advance(3000, false, [0, 1])
+	rules.forget("Forging is ready")
+	_expect(_places(rules.advance(200, false, [0, 1])) == {"Shrine taken": 1}, "the second notice slides when the first one ends")
+	rules.offer("You hold the Sacred Site", "sacred", NoticeRules.SACRED)
+	_expect(_places(rules.advance(200, false, [0, 1])) == {"You hold the Sacred Site": 0, "Shrine taken": 1}, "greater news moves what stands there")
+	rules.offer("War horn from the north", "attack", NoticeRules.WARNING)
+	_expect(_places(rules.advance(200, false, [0, 1])) == {"You hold the Sacred Site": 0, "Shrine taken": 1}, "a third notice takes a place that is not free")
+	_expect(_places(rules.advance(200, false, [1])) == {"Shrine taken": 1}, "a raid in the first place moves its news down")
+	_expect(_places(rules.advance(200, false, [0, 1])) == {"War horn from the north": 0, "Shrine taken": 1}, "news that a raid has ended comes back, or the waiting one does not come")
+
+
+func _places(news: Array[Dictionary]) -> Dictionary:
+	var places: Dictionary = {}
+	for entry: Dictionary in news:
+		places[entry["text"]] = entry["place"]
+	return places
 
 
 func _texts(news: Array[Dictionary]) -> Array:
@@ -120,10 +146,12 @@ func _test_views() -> void:
 		deck.apply_layout(Rect2(Vector2.ZERO, screen))
 		for state: Array in [["raid and bell", {"raid": {"count": "14 enemies", "where": "at 2nd town", "also": "also at your workers"}, "bell": "hide", "news": news}, 2],
 				["work", {"bell": "work", "news": news}, 2], ["news", {"news": news}, 2], ["raid", {"raid": {"count": "9 enemies", "where": "at your workers"}, "news": news}, 2]]:
+			lane._raid_until = 0
 			var field: Dictionary = {"clock": "12:05", "sacred": sacred}
 			field.merge(state[1])
 			deck.refresh({"field": field})
 			await get_tree().create_timer(NoticeLane.LEAVE_MSEC / 1000.0 + 0.05).timeout
+			lane._raid_until = 0
 			deck.refresh({"field": field})
 			var shown: Array[DeckCard] = []
 			for card: DeckCard in lane.cards.values():
@@ -150,7 +178,16 @@ func _test_views() -> void:
 		var box: Rect2 = deck.geometry["minimap"]
 		_expect(map.is_inside(box.get_center()) and not map.is_inside(box.position + Vector2(8, 8)) and not map.world_at(box.position + Vector2(8, 8)).is_finite(), "the corners are not the map, %s" % screen)
 		_expect(not deck.owns_point(box.position + Vector2(8, 8)) and deck.owns_point(box.get_center()), "the corners take touches, %s" % screen)
-		_expect(deck.owns_point(Vector2(box.get_center().x, box.end.y + 1.0)) and not deck.owns_point(Vector2(box.get_center().x, box.end.y + 5.0)), "the ground right below the diamond is not the field's, %s" % screen)
+		_expect(deck.owns_point(Vector2(box.get_center().x, box.end.y + 1.0)) and deck.owns_point(Vector2(box.get_center().x, box.end.y + 7.0)) \
+			and not deck.owns_point(Vector2(box.get_center().x, box.end.y + FieldMinimap.SLIP_REACH + 3.0)), "a thumb that slips off the diamond misses it, or the ground below is not the field's, %s" % screen)
+		# Its right corner is thin: beside it, up and down, a thumb still means it.
+		var corner := Vector2(box.end.x, box.get_center().y)
+		_expect([Vector2(-3, -11), Vector2(-3, 11), Vector2(5, -11)].all(func(aside: Vector2) -> bool: return deck.owns_point(corner + aside)), "a thumb beside the right corner is on the field, %s" % screen)
+		# But an enemy there is meant himself.
+		var finder: Callable = map.enemy_at
+		map.enemy_at = func(_point: Vector2) -> bool: return true
+		_expect(not deck.owns_point(Vector2(box.get_center().x, box.end.y + 7.0)) and deck.owns_point(box.get_center()), "beside the diamond an enemy is not meant, %s" % screen)
+		map.enemy_at = finder
 		# A drop there lands on the nearest edge.
 		var beside: Vector2 = box.position + box.size * 0.25 - Vector2(box.size.y, box.size.x).normalized() * 5.0
 		_expect(map.world_at(beside).is_finite() and map.world_at(beside).distance_to(map.world_at(box.position + box.size * 0.26)) < 500.0, "a drop just beside the diamond is lost, %s" % screen)

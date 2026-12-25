@@ -85,7 +85,7 @@ func _test_stationary_boundary(scene: PackedScene, owner: int, offset: float) ->
 	var arena := _arena()
 	var guard := _unit(arena, scene, owner, Vector2.ZERO)
 	guard.stance = UnitBase.Stance.STAND_GROUND
-	var distance: float = guard.attack_range + offset
+	var distance: float = guard.strike_reach() - UnitBase.REACH_MARGIN + offset
 	var enemy := _unit(arena, INFANTRY, 1 - owner, Vector2(distance, 0.0))
 	var health: float = enemy.hp
 	var acquisitions: int = 0
@@ -220,7 +220,7 @@ func _test_building_threat_boundary(owner: int) -> void:
 			var arena := _arena()
 			var guard := _unit(arena, scene, owner, Vector2.ZERO)
 			guard.stance = UnitBase.Stance.STAND_GROUND
-			var distance: float = guard.attack_range + offset
+			var distance: float = guard.strike_reach() - UnitBase.REACH_MARGIN + offset
 			var building := HOUSE.instantiate() as BuildingBase
 			building.player_owner = 1 - owner
 			building.position = Vector2(0.0, guard.attack_range + 20.0)

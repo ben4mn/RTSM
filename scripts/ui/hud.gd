@@ -239,13 +239,13 @@ func _toggle_pause_overlay(shown: bool) -> void:
 	_layout_pause_menu(viewport_size, _get_safe_area_rect(viewport_size))
 
 
-## "You: Raiders · Mason: Settlers", as far as it is known.
+## "You: Raiders, Guardians · Mason: Settlers", as far as it is known.
 static func plans_line(rival: String) -> String:
 	var parts := PackedStringArray()
 	for player_id: int in 2:
-		var plan: Dictionary = Plans.of(player_id)
-		if not plan.is_empty():
-			parts.append("%s: %s" % ["You" if player_id == 0 else (rival if rival != "" else "Rival"), plan["name"]])
+		var plans: String = Plans.names(player_id)
+		if not plans.is_empty():
+			parts.append("%s: %s" % ["You" if player_id == 0 else (rival if rival != "" else "Rival"), plans])
 	return " · ".join(parts)
 
 

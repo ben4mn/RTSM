@@ -45,31 +45,38 @@ func build() -> void:
 func refresh(snapshot: Dictionary) -> void:
 	var data: Dictionary = snapshot.get("train", {})
 	var meet: String = data.get("meet", "")
-	cards[MEET].look = DeckCard.Look.EMPTY if meet.is_empty() else DeckCard.Look.NORMAL
+	cards[MEET].visible = not meet.is_empty()
 	cards[MEET].note = MEET_WORDS.get(meet, "")
-	cards[MEET].accessibility_name = "Meet: %s" % cards[MEET].note if meet != "" else "Meet, not yet"
+	cards[MEET].accessibility_name = "Meet: %s" % cards[MEET].note
 	_line = data.get("line", "")
 	if not data.has("offers"):
 		return
+	learn_needs(data["offers"])
 	for entry: Array in CARDS:
 		var card: DeckCard = cards[entry[0]]
 		card.fresh = entry[0] in data.get("fresh", [])
 		card.apply(card_state(data["offers"][entry[1]]))
-		_needs.erase(entry[0])
-		if data["offers"][entry[1]]["state"] == STATE.BUILD:
-			_needs[entry[0]] = BuildBar.id_of(data["offers"][entry[1]]["kind"])
 		card.star = data["answer"].get("type", -1) == entry[1]
 	_refresh_hire(data.get("hire", {}), FREE in data.get("fresh", []))
 
 
+## Which cards stand for a building that is missing. Also asked while the bar is
+## closed and a type button orders for it.
+func learn_needs(offers: Dictionary) -> void:
+	_needs.clear()
+	for entry: Array in CARDS:
+		if offers[entry[1]]["state"] == STATE.BUILD:
+			_needs[entry[0]] = BuildBar.id_of(offers[entry[1]]["kind"])
+
+
 func _refresh_hire(hire: Dictionary, fresh: bool) -> void:
 	var card: DeckCard = cards[FREE]
+	card.visible = not hire.is_empty()
 	if hire.is_empty():
-		card.apply({"look": DeckCard.Look.EMPTY, "note": DeckWords.AGES[Hire.AGE], "cost": {}, "missing": {}, "badge": "", "progress": -1.0, "fresh": false})
 		return
 	card.apply({"fresh": fresh, "note": hire["note"], "look": DeckCard.Look.GREY if hire["note"] != "" else DeckCard.Look.NORMAL,
 		"icon": load(UnitData.get_unit_icon_path(hire["kind"], 0)), "badge": str(hire["coming"].size()) if not hire["coming"].is_empty() else "",
-		"cost": {"gold": hire["price"]}, "missing": hire["missing"],
+		"cost": {"gold": hire["next"]}, "missing": hire["next_missing"],
 		"progress": 1.0 - hire["coming"][0]["left"] / Hire.ARRIVAL_SECONDS if not hire["coming"].is_empty() else -1.0})
 	card.accessibility_name = "Hire " + DeckWords.one(DeckWords.unit(hire["kind"]))
 
@@ -94,17 +101,19 @@ func line_text() -> String:
 	return _line
 
 
+func empty_line(id: StringName) -> String:
+	return DeckWords.comes("Hire" if id == FREE else DeckWords.units(TrainOrders.TYPES[id]), TrainOrders._ages()[id]) if TrainOrders._ages().has(id) else ""
+
+
 ## The fields of a unit card. Shared with a building's own bar.
 static func card_state(offer: Dictionary) -> Dictionary:
 	var type: int = offer["type"]
 	var state: int = offer["state"]
 	var picture: String = UnitData.get_unit_icon_path(type, 0)
 	var shown: Dictionary = {"caption": DeckWords.unit(type), "note": "", "plus": false, "leads_to": null,
-		"icon": load(picture), "cost": {}, "missing": {}, "progress": offer["progress"],
+		"icon": load(picture), "cost": {}, "missing": {}, "progress": offer["progress"], "visible": state != STATE.AGE,
 		"badge": str(offer["queued"]) if offer["queued"] > 0 else "", "look": DeckCard.Look.NORMAL}
 	match state:
-		STATE.AGE:
-			shown.merge({"note": DeckWords.AGES[TrainOffers.age_needed(type)], "look": DeckCard.Look.EMPTY}, true)
 		STATE.NO_TOWN:
 			shown.merge({"note": "No town", "look": DeckCard.Look.GREY}, true)
 		STATE.FULL:

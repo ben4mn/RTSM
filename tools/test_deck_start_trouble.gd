@@ -25,6 +25,7 @@ func boot() -> bool:
 
 func run_cases() -> void:
 	await wait(0.4)
+	GameManager.scout_hint_done = true
 	await _never_in_the_way()
 	await _out_of_order()
 	await _saved_and_resumed()
@@ -70,7 +71,7 @@ func _out_of_order() -> void:
 	for id: StringName in [&"train:villager", &"train:villager", &"train:villager", &"train:infantry", &"train:infantry", &"train:infantry"]:
 		tap(id)
 		await wait(0.3)
-	tap(&"pad:back")
+	tap(&"pad:train")
 	await wait(0.4)
 	expect(main._guided_stage == Stage.PICK_ARMY and card(&"army:all").pointed, "nothing is held back, and the first step waits: %s" % line())
 	guide().visit._over = true
@@ -207,11 +208,11 @@ func _every_size() -> void:
 
 
 func _all_sentences() -> Array[String]:
-	var all: Array[String] = [GuidedStart.GOAL, "Losing a fight? Pull down on your men: they fall back.", "Losing a fight? Pull down on Army: they fall back.",
-		GuidedStart.LAST_WORD, "One more order for later? Press a place and pull up.", "Badly hurt! Tap Save hurt: they run home and heal.", "Hold Train and tap Meet. New soldiers go to your army.",
+	var all: Array[String] = [main.deck_orders.handlers[&"field"].goal(), "Losing a fight? Pull down on your men: they fall back.", "Losing a fight? Pull down on Army: they fall back.",
+		GuidedStart.LAST_WORD, "One more order for them? Pull up on a place.", "Badly hurt! Tap Save hurt: they run home and heal.", "Hold Train and tap Meet. New soldiers go to your army.",
 		"Your Barracks is gone. Hold Build and tap Barracks.", "Your soldiers fell. Hold Train and tap Warrior.", "Your Warrior waits for food. Then it comes by itself.", "Enemies! Tap one, and they all attack him."]
 	for id: String in FirstLessons.ALL:
-		all.append(FirstLessons.tell(id, {"house_due": true, "shrine_full": true, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},
+		all.append(FirstLessons.tell(id, {"house_due": true, "idle": true, "shrine_full": true, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},
 			"spend": {"food": 1200, "says": "Hold Train and tap Villager three times.", "target": &"train:villager"},
 			"age_ready": true, "age_name": "Age II", "age_brings": "Archers, Horsemen and 9 upgrades", "age_plans": "Raiders or Settlers", "walkers": "12 villagers"})["text"])
 	return all
@@ -285,7 +286,8 @@ func _lessons() -> void:
 	await wait(0.5)
 	expect(guide()._lesson.is_empty(), "doing it ends the lesson")
 	await wait(2.5)
-	expect(deck.bar_name == &"", "and the bar goes")
+	expect(deck.bar_name == &"upgrades", "the row closes by itself")
+	deck.close_by_hand()
 	GameManager.cancel_research(0, tc)
 	GameManager.lessons_left.assign([FirstLessons.SPEND, FirstLessons.SPEND] as Array[String])
 	give(1000)
@@ -340,19 +342,19 @@ func _running() -> void:
 	await wait(0.6)
 	expect(guide()._moment == "" and guide().is_guiding(), "it is told twice")
 
-	# The arrows of a town, for one who has finished the guided start.
+	# Badly beaten under a town, for one who has finished the guided start.
 	guide()._end()
 	guide()._told.clear()
 	GameManager.lessons_left.assign([GuidedStart.FLEE])
 	var town: BuildingBase = main._player_buildings[1].filter(func(entry: BuildingBase) -> bool: return entry.building_type == B.TOWN_CENTER)[0]
 	for man: UnitBase in men:
 		man.max_hp *= 4  # They outlive the test under its arrows.
-		man.hp = man.max_hp - 5
+		man.hp = man.max_hp * 0.45
 		man.position = town.global_position + Vector2(-30 * men.find(man), 110)
 		man.command_stop()
 	await look_at_place(town.global_position + Vector2(-60, 200))
 	await wait(0.5)
-	expect(line().begins_with("Arrows hit them. Pull down on"), "under the arrows of a town: %s" % line())
+	expect(line().begins_with("Losing a fight? Pull down on"), "under the arrows of a town: %s" % line())
 	expect(GuidedStart.FLEE not in GameManager.lessons_left, "it would come again in the next match")
 	await wait(0.4)
 	tap(LessonPlate.BUTTON)
@@ -382,9 +384,10 @@ func _second_order(men: Array[UnitBase], town: BuildingBase) -> void:
 	tap_at(open_ground())
 	await wait(0.6)
 	expect(guide()._moment == "", "one order is no reason yet: %s" % line())
+	map.selection_mgr.select_many(picked)
 	tap_at(open_ground())
 	await wait(0.6)
-	expect(line() == "One more order for later? Press a place and pull up.", "the second order: %s" % line())
+	expect(line() == "One more order for them? Pull up on a place.", "the second order: %s" % line())
 	pull(open_ground(), Vector2(2, -70))
 	await wait(0.6)
 	expect(guide()._moment == "" and GameManager.lessons_left.is_empty(), "done once, it is known: %s" % line())

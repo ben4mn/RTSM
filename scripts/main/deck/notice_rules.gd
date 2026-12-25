@@ -3,14 +3,17 @@ extends RefCounted
 ## What the match has to say, sorted: news for the notice row, a short answer
 ## for the line above the bar, or nothing. It also decides which news is on
 ## the screen now. It knows no nodes, only texts and the time.
+## ASIDE is the line too, but it waits a moment until that is free: nobody asked
+## for it, and it never wipes the answer to a touch.
 
-enum To { LANE, LINE, DROP }
+enum To { LANE, LINE, ASIDE, DROP }
 
 ## Smaller is more important. The raid and the bell have places of their own
 ## and always come first.
 const WARNING := 2
 const SACRED := 3
-## Your own soldier with a name. It does not wait for the end of a fight.
+## Your own soldier with a name, your new age, and a Town Center. They do not wait for
+## the end of a fight.
 const FALL := 4
 const FIGHT := 5
 const AGE := 6
@@ -38,27 +41,35 @@ const LAST_WORD := "last word"
 const TABLE: Array[Array] = [
 	["War horn from the", To.LANE, "", WARNING, "attack"],
 	["* last charge", To.LANE, "", WARNING, "attack"],
-	["* on the Sacred Site", To.LANE, "", WARNING, "sacred"],
+	["* To the Sacred Site", To.LANE, "", WARNING, "sacred"],
 	# What a fight came to, only from FightReport. A tap looks there.
 	["You lost ", To.LANE, "", FIGHT, "army"],
+	["Raid: ", To.LANE, "", FIGHT, "army"],
 	["Your Scout fell", To.LANE, "", AGE, "view"],
+	["Enemies at your Scout", To.LANE, "", OTHER, "view"],
+	# While another one stands. A tap on theirs looks at the next one you know.
+	["Their Town Center fell", To.LANE, "", FALL, "attack"],
+	["Your Town Center fell", To.LANE, "", FALL, "attack"],
 	# Soldiers with a name, only from Heroes. A tap looks there.
 	["* fell. ", To.LANE, "", FALL, "view"],
 	["You beat ", To.LANE, "", AGE, "view"],
 	["* kills", To.LANE, "", AGE, "view"],
 	["Rival: ", To.LANE, "", OTHER, "info"],
+	# Before it opens it pays gold, and no clock runs.
+	["Sacred claimed for gold", To.LANE, "You took the Sacred Site. It is not open yet", SACRED, "sacred"],
+	["Enemy claimed Sacred for gold", To.LANE, "They took the Sacred Site. It is not open yet", SACRED, "sacred"],
 	["Sacred claimed", To.LANE, "You hold the Sacred Site", SACRED, "sacred"],
 	["Sacred Site secured", To.LANE, "You hold the Sacred Site", SACRED, "sacred"],
 	["Enemy claimed Sacred", To.LANE, THEY_HOLD, SACRED, "sacred"],
 	["Enemy holds Sacred", To.LANE, THEY_HOLD, SACRED, "sacred"],
 	["Sacred Site neutralized", To.LANE, "Nobody holds the Sacred Site", SACRED, "sacred"],
+	["Sacred Site empty", To.LANE, "Nobody is in the ring. Its clock runs back", SACRED, "sacred"],
 	["Sacred victory", To.LANE, "You win in a minute", SACRED, "sacred"],
 	["Enemy near Sacred victory", To.LANE, "They win in a minute", SACRED, "sacred"],
 	["Sacred Site opens", To.LANE, "", SACRED, "sacred"],
 	["Research complete: ", To.LANE, "% is ready", AGE, "research"],
-	["Enemy reached Age III", To.LANE, "They reached Age III", AGE, "age_up"],
 	["Lost: ", To.LANE, "% lost", AGE, "attack"],
-	["Shrine full: ", To.LANE, "", OTHER, LAST_WORD],
+	["* shrine full. ", To.LANE, "", OTHER, LAST_WORD],
 	["Shrine: +", To.LANE, "", OTHER, LAST_WORD],
 	["Shrine taken", To.LANE, "Shrine taken", OTHER, "gold"],
 	["Rival took a shrine", To.LANE, "They took a shrine", OTHER, "gold"],
@@ -67,10 +78,12 @@ const TABLE: Array[Array] = [
 	["Sheep stolen", To.LANE, "You stole a sheep", OTHER, "food"],
 	["Sheep found", To.LANE, "", OTHER, "food"],
 	["Boar is dangerous", To.LANE, "Boar attack", OTHER, "food"],
+	["* sheep walks home", To.ASIDE],
+	["* sheep walk home", To.ASIDE],
+	["Boar felled", To.ASIDE],
 	# The bell card says it.
 	["* back to work", To.LINE, "They go back to work"],
 	# The ceremony, the card itself or the unit on the map shows these.
-	["* is the final age", To.DROP],
 	["Waypoint added", To.DROP],
 	["Command mode", To.DROP],
 	["Town Bell active", To.LINE, "Tap Back to work first"],
@@ -81,9 +94,9 @@ const TABLE: Array[Array] = [
 ]
 
 ## Their second sentence stands small under the first.
-const TWO_LINES: Array[String] = ["You lost ", "Your Scout fell", "Rival: ", "Sacred Site opens", "* fell. ", "You beat ", "Sheep found", "* last charge"]
+const TWO_LINES: Array[String] = ["Their Town Center fell", "Your Town Center fell", "* To the Sacred Site", "You lost ", "Raid: ", "* shrine full. ", "Your Scout fell", "Rival: ", "Sacred claimed for gold", "Enemy claimed Sacred for gold", "Sacred Site opens", "* fell. ", "You beat ", "Sheep found", "* last charge"]
 ## A tap on these looks at the place; on the Scout it trains the next one.
-const PLACES: Array[String] = ["You lost ", "Your Scout fell", "* fell. ", "You beat ", "* kills", "Shrine full: ", "Shrine: +", "Rival took a shrine", "* on the Sacred Site", "* last charge"]
+const PLACES: Array[String] = ["Their Town Center fell", "You lost ", "Your Scout fell", "* fell. ", "Raid: ", "You beat ", "* kills", "Enemies at your Scout", "* shrine full. ", "Shrine: +", "Rival took a shrine", "* To the Sacred Site", "* last charge"]
 
 ## {key, text, note, icon, rank, action, came, shown (msec on the screen so far)}
 var _news: Array[Dictionary] = []
@@ -107,13 +120,16 @@ static func sort(text: String) -> Dictionary:
 			words = words.get_slice(". ", 0).trim_suffix(".")
 		var icon: String = row[4] if row.size() > 4 else ""
 		if icon == LAST_WORD:
-			icon = words.get_slice(" ", words.get_slice_count(" ") - 1)
+			icon = text.get_slice(" ", text.get_slice_count(" ") - 1)
+		if row[1] == To.ASIDE:
+			words = _ended(words)
 		return {"to": row[1], "place": pattern in PLACES, "text": words, "note": note, "rank": row[3] if row.size() > 3 else OTHER, "icon": icon}
-	var line: String = plain(text)
-	# Two sentences in a row both end like sentences.
-	if ". " in line and not line.right(1) in [".", "!", "?"]:
-		line += "."
-	return {"to": To.LINE, "place": false, "text": line, "note": "", "rank": OTHER, "icon": ""}
+	return {"to": To.LINE, "place": false, "text": _ended(plain(text)), "note": "", "rank": OTHER, "icon": ""}
+
+
+## Two sentences in a row both end like sentences.
+static func _ended(line: String) -> String:
+	return line + "." if ". " in line and not line.right(1) in [".", "!", "?"] else line
 
 
 ## Old texts join their parts with dots and end in "tap to view". In the line
@@ -127,8 +143,8 @@ static func plain(text: String) -> String:
 
 
 func offer(text: String, icon: String, rank: int, note: String = "", action: Callable = Callable()) -> void:
-	# Two fights can end alike, and both are news.
-	var key: String = "%s %d" % [text, _now] if rank == FIGHT else text
+	# Two fights can end alike, and both are news. So can two towns.
+	var key: String = "%s %d" % [text, _now] if rank == FIGHT else "%s %s" % [text, note] if rank == FALL else text
 	# The site has one state: what was said about it before is no longer true.
 	if rank == SACRED:
 		_news = _news.filter(func(entry: Dictionary) -> bool: return entry["rank"] != SACRED or entry["key"] == key)
@@ -157,8 +173,9 @@ func note_shown(key: String) -> void:
 
 ## Goes on by `msec` and returns what is on the screen now, best first. While
 ## you watch a fight only warnings, Sacred news and your fallen appear; the
-## rest waits.
-func advance(msec: int, fighting: bool, room: int) -> Array[Dictionary]:
+## rest waits. `free`: the places that news may have, the first one first. Each entry
+## keeps its "place" until it ends, and it ends when something greater takes that.
+func advance(msec: int, fighting: bool, free: Array[int]) -> Array[Dictionary]:
 	_now += msec
 	for entry: Dictionary in _on_screen:
 		entry["shown"] += msec
@@ -172,10 +189,18 @@ func advance(msec: int, fighting: bool, room: int) -> Array[Dictionary]:
 			return false
 		if entry not in _on_screen and entry["rank"] in [FIGHT, AGE] and _now - int(entry["born"]) > OLDEST_MSEC:
 			return false
-		return entry in _on_screen or _now - int(entry["came"]) <= WAIT_MSEC[entry["rank"]])
+		return entry["place"] in free if entry in _on_screen else _now - int(entry["came"]) <= WAIT_MSEC[entry["rank"]])
 	var ready: Array[Dictionary] = _news.filter(func(entry: Dictionary) -> bool: return not fighting or entry["rank"] <= FALL)
 	var order: Array[Dictionary] = _news.duplicate()
 	ready.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a["rank"] < b["rank"] if a["rank"] != b["rank"] else order.find(a) < order.find(b))
-	_on_screen = ready.slice(0, maxi(0, room))
+	var left: Array[int] = free.duplicate()
+	var stays: Array[Dictionary] = _on_screen.filter(func(entry: Dictionary) -> bool: return entry in ready)
+	for entry: Dictionary in stays:
+		left.erase(entry["place"])
+	for entry: Dictionary in ready:
+		if entry not in stays and not left.is_empty():
+			entry["place"] = left.pop_front()
+			stays.append(entry)
+	_on_screen = ready.filter(func(entry: Dictionary) -> bool: return entry in stays)
 	return _on_screen

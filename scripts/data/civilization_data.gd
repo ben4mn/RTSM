@@ -26,6 +26,8 @@ const CATALOG_VERSION: int = 3
 ##   "extra_home_sheep": extra pre-claimed sheep beside the first Town Center
 ##       (WildlifePlacement.plan appends them after the shared mirrored herd).
 ##   "unique_tech": TechData research id only this kingdom can research.
+## Menu copy calls soldiers what the buttons call them. A {number} in it is
+## filled in from the rules above by get_definition.
 ## Stable ids used below: units 0 Villager, 2 Archer, 3 Cavalry, 4 Scout;
 ## buildings 5 Farm, 6 Resource Camp. Avoids a cyclic data dependency.
 ## One-line data switch: until herds and game are on the map, the wildlife
@@ -36,11 +38,10 @@ const DEFINITIONS: Dictionary = {
 		"name": "French",
 		"tagline": "Slate roofs and market mornings",
 		"description": "Blue slate roofs rise over pale stone workshops. Bread cools beside the oven; a cooper rolls a barrel into the market. Blue surcoats and a single fleur-de-lis gather this small French town’s defenders.",
-		"strengths": "Villagers train 20% faster · Farms cost half",
-		"weakness": "No gathering bonus · a spent Chevalier must rest to charge again",
-		"signature": "Chevalier — heavy cavalry that charges when you send it at an enemy",
-		"play_style": "Quick villages & charging knights",
-		"preview_unit_icon": "res://assets/units/warrior.svg",
+		"caption": "Riders that charge",
+		"signature": "Riders charge when you send them at an enemy",
+		"strengths": "Villagers train {villager_speed}% faster. Farms cost {farm_price}.",
+		"weakness": "Riders must rest after a charge.",
 		"icon_path": "res://assets/ui/civilizations/crownlands.svg",
 		"gather_multipliers": {},
 		"modifiers": {},
@@ -58,11 +59,10 @@ const DEFINITIONS: Dictionary = {
 		"name": "English",
 		"tagline": "Thatched cottages and yew bows",
 		"description": "Warm timber frames and ochre thatch shelter a village green. A bowyer checks a long yew stave while woollen hoods dry by the door. Dusty red cloth and a little rose badge identify the English company.",
-		"strengths": "+20% wood gathering · Resource Camps cost half",
-		"weakness": "Longbows are fragile and must stand still to excel · weaker Riders",
-		"signature": "Longbow — archer that digs in when it stands still",
-		"play_style": "Timber & longbow lines",
-		"preview_unit_icon": "res://assets/units/longbow.svg",
+		"caption": "Archers that dig in",
+		"signature": "Archers shoot farther and faster once they stand still",
+		"strengths": "{wood}% more wood. Resource Camps cost {camp_price}.",
+		"weakness": "Archers and Riders have less health.",
 		"icon_path": "res://assets/ui/civilizations/verdant_league.svg",
 		"gather_multipliers": {},
 		"modifiers": {"gather_wood": 0.20},
@@ -80,11 +80,10 @@ const DEFINITIONS: Dictionary = {
 		"name": "Mongols",
 		"tagline": "Felt homes and well-kept saddles",
 		"description": "Round felt gers cluster beside timber workshops and a small millet field. Saddle blankets air on a rail; a rider tightens a deel’s sash. Sage cloth and a horsehair standard give this Mongol frontier camp its identity.",
-		"strengths": "+30% food from herds and game · 2 extra home sheep",
-		"weakness": "Lighter Outriders · no wood, gold or Farm bonus",
-		"signature": "Outrider — swift, 20% cheaper raider that pillages gold",
-		"play_style": "Herds & raiding riders",
-		"preview_unit_icon": "res://assets/units/outrider.svg",
+		"caption": "Riders that loot gold",
+		"signature": "Riders are faster, cheaper and loot gold",
+		"strengths": "{wildlife}% more food from herds and game. {sheep} more sheep at home.",
+		"weakness": "Riders have less health.",
 		"icon_path": "res://assets/ui/civilizations/sunstride_clans.svg",
 		"gather_multipliers": {},
 		"modifiers": {"gather_wildlife": 0.30},
@@ -109,7 +108,21 @@ static func is_valid(value: int) -> bool:
 
 
 static func get_definition(civilization: int) -> Dictionary:
-	return DEFINITIONS[normalize(civilization)].duplicate(true)
+	var definition: Dictionary = DEFINITIONS[normalize(civilization)].duplicate(true)
+	var numbers: Dictionary = {
+		"villager_speed": roundi((1.0 / float(definition.unit_overrides.get(0, {}).get("build_time_mult", 1.0)) - 1.0) * 100.0),
+		"farm_price": _price_word(definition.building_cost_multipliers.get(5, 1.0)),
+		"camp_price": _price_word(definition.building_cost_multipliers.get(6, 1.0)),
+		"wood": roundi(float(definition.modifiers.get("gather_wood", 0.0)) * 100.0),
+		"wildlife": roundi(float(definition.modifiers.get("gather_wildlife", 0.0)) * 100.0),
+		"sheep": definition.extra_home_sheep,
+	}
+	definition.strengths = str(definition.strengths).format(numbers)
+	return definition
+
+
+static func _price_word(factor: float) -> String:
+	return "half" if is_equal_approx(factor, 0.5) else "%d%% less" % roundi((1.0 - factor) * 100.0)
 
 
 static func get_civilization_name(civilization: int) -> String:

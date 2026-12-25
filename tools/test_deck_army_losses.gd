@@ -157,6 +157,7 @@ func _test_one_signal_one_mark() -> void:
 	# One ring where the order went answers it, not a tap that ordered nothing.
 	VFX.mark_headless = true
 	await wait(0.6)
+	_spot = open_ground()  # The second tap showed them.
 	expect(_order_rings() == 0, "the ring of an old order stays")
 	tap_at(_spot)
 	expect(_order_rings() == 1 and _marks.get("_left") <= 0.0, "an order has %d rings" % _order_rings())

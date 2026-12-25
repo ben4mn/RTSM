@@ -30,7 +30,7 @@ func _feet(warrior: UnitBase) -> void:
 	_look_again(warrior)
 	map._process(0.0)
 	tc._update_sprite_appearance()
-	expect(not tc._ownership_marker.visible, "a flag on a town of a clearly different kingdom")
+	expect(tc._ownership_marker.visible, "a town of another kingdom has no flag")
 	expect(not warrior._owner_marker.visible, "a mark under the feet of clearly different kingdoms")
 	GameManager.clearer_player_markers = true
 	map._process(0.0)
@@ -58,13 +58,20 @@ func _ground_order(warriors: Array[UnitBase], spot: Vector2) -> void:
 func _enemy_order(warriors: Array[UnitBase], spot: Vector2) -> void:
 	var enemy: UnitBase = place(UnitData.UnitType.INFANTRY, 1, world_of(spot + Vector2(70, 0)))
 	enemy.visible = true
+	enemy.max_hp = 9999.0
+	enemy.hp = 9999.0
 	await frames(3)
 	var marks: OrderMarks = map.get_node("OrderMarks")
+	# Those sent before have left the hand.
+	tap(&"army:all")
+	# The picture may have moved, and for so long a finger means the one before.
+	await wait(ArmyOrders.JUMP_MSEC * 0.001 + 0.05)
 	tap_at(screen_of(enemy.get_visual_position() - Vector2(0, 16)))
 	expect(warriors.any(func(unit: UnitBase) -> bool: return unit.attack_target == enemy), "nobody attacks")
 	expect(marks.is_marking(enemy) and _rings().is_empty(), "an enemy you tapped has one ring, not %d more" % _rings().size())
 	await wait(0.55)
-	expect(is_instance_valid(enemy) and not marks.is_marking(enemy), "the enemy keeps his mark")
+	expect(is_instance_valid(enemy), "fixture: he is dead")
+	expect(not marks.is_marking(enemy), "the enemy keeps his mark")
 	remove([enemy])
 
 

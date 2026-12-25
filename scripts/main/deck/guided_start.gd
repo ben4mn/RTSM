@@ -24,7 +24,6 @@ const FLEE := "run"
 const LATER := "next"
 const MOMENTS: Array[String] = [HURT, FLEE, LATER]
 const SECTION := "first_steps"
-const GOAL := "Destroy their last Town Center and you win. Or hold the Sacred Site."
 const LAST_WORD := "Hold Army to pick everybody. Need help? Tap pause."
 const SKIPPED := "No more lessons. Need help? Tap pause."
 const NEW_VILLAGERS := 3
@@ -35,8 +34,6 @@ const NUMBERS: Array[String] = ["", "One", "Two", "Three"]
 const FEW_PLACES := 4
 ## Quiet before the last sentence, in match seconds.
 const GOAL_PAUSE := 5.0
-## So few have no business under the arrows of a town.
-const SMALL_GROUP := 8
 ## The way back to the town is told while the first march lasts.
 const MARCH_SECONDS := 40.0
 ## Without a fight at the shrine the guide goes on after this.
@@ -52,6 +49,8 @@ const BAD_HEALTH := 0.5
 const ORDERS := 2
 ## How long a sentence stays that asks for nothing, or that nobody follows.
 const READ_SECONDS := 12.0
+## In a fight the eye belongs to the men.
+const FIGHT_READ_SECONDS := 6.0
 const GOAL_SECONDS := 8.0
 const LAST_SECONDS := 7.0
 const GLIDE_SECONDS := 0.6
@@ -59,6 +58,8 @@ const LOOKING_MSEC := 2000
 ## A soldier on his way to a place this near to a shrine goes there, in tiles.
 const SHRINE_TILES := 3.5
 const SITE_TILES := 6.0
+## An armed enemy one sees this near to a soldier: nothing is won yet.
+const NEAR_ENEMY_TILES := 10.0
 ## So much food lies idle while the next one could be in training: Villagers
 ## up to a good number, then Warriors, so many at a time.
 const IDLE_FOOD := 300
@@ -89,14 +90,17 @@ var _stock: String = ""
 var _declined: bool = false
 var _had_men: bool = false
 var _won_told: bool = false
+## He held Train and has let go of it.
+var _held_train: bool = false
+var _let_go: bool = false
 var _won_left: float = 0.0
 var _fight_left: float = 0.0
 var _told: Array[String] = []
 ## The one of MOMENTS on the screen, or "".
 var _moment: String = ""
 var _moment_read: float = 0.0
-## What they run from.
-var _run_from: String = ""
+## He has sent men at an enemy: nobody tells him how any more.
+var _attacked: bool = false
 ## Orders on the map for soldiers, and whether one was for later.
 var _orders: int = 0
 var _queued: bool = false
@@ -124,7 +128,15 @@ func ready() -> void:
 		_ran = _ran or order in [TapRules.Order.RUN, TapRules.Order.BACK]
 		_queued = _queued or order == TapRules.Order.NEXT
 		if order in [TapRules.Order.MARCH, TapRules.Order.ATTACK]:
-			_orders += 1)
+			_orders += 1
+		_attacked = _attacked or order == TapRules.Order.ATTACK
+		if _ran:
+			_has_learned(FLEE)
+		if _queued:
+			_has_learned(LATER))
+	main.get_node("Resting").changed.connect(func() -> void:
+		if _men().any(func(man: UnitBase) -> bool: return man.is_resting):
+			_has_learned(HURT))
 	if main.ext != null:
 		main.ext.register_save(SECTION, _capture, func(_saved: Dictionary, _codec: RefCounted) -> void: pass, _restore)
 
@@ -151,6 +163,11 @@ func is_guiding() -> bool:
 	return main._guided_opening_active and not NetworkSession.is_network_match()
 
 
+## A sentence on the screen is about the soldiers in his hand.
+func wants_soldiers() -> bool:
+	return _moment != "" or is_guiding() and main._guided_stage in [Stage.PICK_ARMY, Stage.TAKE_SHRINE, Stage.FIRST_FIGHT]
+
+
 func tick() -> void:
 	if NetworkSession.is_network_match():
 		return
@@ -173,6 +190,8 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 
 func _guide() -> void:
 	_pop_new_buttons()
+	_let_go = _let_go or _held_train and &"pad:train" not in deck.held_ids()
+	_held_train = &"pad:train" in deck.held_ids()
 	if _villagers_goal == 0:
 		_villagers_goal = _villagers() + NEW_VILLAGERS
 	if main._guided_stage < Stage.PICK_ARMY:
@@ -201,7 +220,7 @@ func _guide() -> void:
 
 ## What happens to his men comes before any step. [] when there is nothing.
 func _say_news() -> Array:
-	if visit.won and not _won_told:
+	if visit.won and not _won_told and (_soldiers() == 0 or not _is_enemy_near()):
 		_won_told = true
 		_won_left = WON_SECONDS
 	_won_left = _won_left - DeckOrders.REFRESH_SECONDS if _soldiers() > 0 else 0.0
@@ -216,6 +235,8 @@ func _say_news() -> Array:
 		return []
 	if not _is_enemy_seen():
 		return ["Your men fight. Tap Army until you see them.", &"army:all"] if _is_fighting() and _soldiers_seen() == 0 else []
+	if _attacked:
+		return ["", &""]
 	if _picked_soldiers() == 0:
 		return ["Enemies! Tap Army, then one of them.", &"army:all"]
 	return ["Enemies! Tap one, and they all attack him.", &""]
@@ -234,9 +255,6 @@ func _go_on(stage: int) -> void:
 	_asked = 0.0
 	if stage == Stage.STOCK:
 		_stock = _town()._scarcest()
-	if stage in [Stage.STOCK, Stage.FIRST_FIGHT]:
-		# A short tap on Train left it open, and it covers what comes now.
-		deck.close_after_use(&"train")
 	if stage == Stage.FREE_PLAY:
 		_end()
 		GameManager.lessons_left.assign(FirstLessons.ALL.filter(func(id: String) -> bool: return id != FirstLessons.HOUSE or not _house_told))
@@ -305,9 +323,9 @@ func _sentence(stage: int) -> Array:
 			return _say_training(UnitData.UnitType.INFANTRY, 1, 1)
 		Stage.MEET:
 			return [("Keep holding. " if &"pad:train" in deck.held_ids() else "") + "Tap Meet. New soldiers go to your army." if deck.bar_name == &"train" \
-				else ("Hold Train and tap Meet." if GameManager.hold_shortcuts_enabled else "Tap Train, then Meet.") + " New soldiers go to your army.", TrainOrders.MEET]
+				else ("Hold Train and tap Meet." if _asks_to_hold() else "Tap Train, then Meet.") + " New soldiers go to your army.", TrainOrders.MEET]
 		Stage.STOCK:
-			return ["Tap %s: one more villager works there." % _stock, StringName("town:%s" % _stock.to_lower())]
+			return ["Tap %s: one more villager works there." % _stock.capitalize(), StringName("town:%s" % _stock.to_lower())]
 		Stage.HOW_TO_WIN:
 			return _say_goal()
 		Stage.LAST_WORD:
@@ -321,7 +339,12 @@ func _say_purchase(bar: StringName, title: String, times: String) -> String:
 	var button := StringName("pad:%s" % bar)
 	if deck.bar_name == bar:
 		return "%sTap %s%s." % ["Keep holding. " if button in deck.held_ids() else "", title, times]
-	return ("Hold %s and tap %s%s." if GameManager.hold_shortcuts_enabled else "Tap %s, then %s%s.") % [String(bar).capitalize(), title, times]
+	return ("Hold %s and tap %s%s." if _asks_to_hold() else "Tap %s, then %s%s.") % [String(bar).capitalize(), title, times]
+
+
+## Once in these steps: whoever has let go is not asked to hold it again.
+func _asks_to_hold() -> bool:
+	return GameManager.hold_shortcuts_enabled and not (_let_go and is_guiding() and main._guided_stage <= Stage.MEET)
 
 
 ## A tap that came too early is remembered: nothing is left to do but wait.
@@ -383,17 +406,16 @@ func _say_shrine() -> Array:
 	if shrine == null:
 		return ["Tap the map. They march there and fight.", &""]
 	if not _shrine_shown and deck.held_ids().is_empty():
-		deck.close_after_use(&"train")
-		if deck.bar_name == &"" and not deck.snapshot.get("fighting", false):
+		if not deck.snapshot.get("fighting", false):
 			_shrine_shown = true
 			_shown_at = Time.get_ticks_msec()
 			if not _has_looked_around():
 				_glide_to(shrine.global_position)
 	if _shrine_shown and Time.get_ticks_msec() - _shown_at > GLIDE_SECONDS * 2000.0 and not orders.is_in_view(shrine.global_position):
-		return ["Tap the shrine on the small map to look.", &""]
+		return ["Tap the shrine on the small map: they march there.", &""]
 	if shrine.get_player_id() == 1:
 		return ["Tap the shrine. Take it from them.", &""]
-	return ["Tap the shrine. The first side there gets %d %s." % [ShrineBonus.GIFT, ShrineBonus.kind_for(0)], &""]
+	return ["Tap the shrine. The first side there gets %d %s." % [ShrineBonus.GIFT, ShrineBonus.prize_of(shrine, 0)], &""]
 
 
 ## Nothing to do for the shrine while they march there and stand in its ring.
@@ -426,9 +448,9 @@ func _say_house() -> Array:
 
 
 func _say_goal() -> Array:
-	if deck.snapshot.get("fighting", false) or GameManager.game_time - _since < GOAL_PAUSE:
+	if _is_busy() or GameManager.game_time - _since < GOAL_PAUSE:
 		return ["", &""]
-	return [GOAL, &""]
+	return [(orders.handlers[&"field"] as FieldOrders).goal(), &""]
 
 
 # --- In the middle of a match ---
@@ -444,7 +466,7 @@ func _teach_moment() -> bool:
 		if _moment == "":
 			return false
 	_moment_read += DeckOrders.REFRESH_SECONDS
-	if _moment_read >= READ_SECONDS or _is_moment_over():
+	if _moment_read >= (READ_SECONDS if _moment == LATER else FIGHT_READ_SECONDS) or _is_moment_over():
 		_end_moment()
 		_show("", &"")
 		return false
@@ -459,8 +481,13 @@ func _begin_moment(id: String) -> void:
 	_moment_read = 0.0
 	_ran = false
 	_queued = false
-	_run_from = _danger()
-	_told.append(id)
+	_has_learned(id)
+
+
+## Told, or done without being told: it never comes again.
+func _has_learned(id: String) -> void:
+	if id not in _told:
+		_told.append(id)
 	if id in GameManager.lessons_left:
 		GameManager.lessons_left.erase(id)
 		GameManager.save_preferences()
@@ -471,15 +498,20 @@ func _end_moment() -> void:
 	_lesson_wait = LESSON_PAUSE
 
 
+## Orders a pull up can add to: for whoever is in hand or has just left it.
+func _can_add_order() -> bool:
+	return _picked_soldiers() > 0 or main.game_map.selection_mgr.just_sent().any((orders.handlers[&"army"] as ArmyOrders).picker.is_fighter)
+
+
 func _is_moment(id: String) -> bool:
 	match id:
 		HURT:
 			return _badly_hurt() > 0
 		FLEE:
 			# The first fight is won by standing there.
-			return not (is_guiding() and visit.is_near()) and _danger() != ""
+			return not (is_guiding() and visit.is_near()) and _is_losing(_soldiers_here())
 		LATER:
-			return _orders >= ORDERS and not _queued and _picked_soldiers() > 0 and not _is_busy() and deck.bar_name == &"" and (not is_guiding() or main._guided_stage >= Stage.FIRST_FIGHT)
+			return _orders >= ORDERS and not _queued and _can_add_order() and not _is_busy() and deck.bar_name == &"" and (not is_guiding() or main._guided_stage >= Stage.FIRST_FIGHT)
 	return false
 
 
@@ -489,7 +521,7 @@ func _is_moment_over() -> bool:
 			return _badly_hurt() == 0
 		FLEE:
 			return _ran or not deck.snapshot.get("fighting", false)
-	return _queued or _picked_soldiers() == 0 or deck.snapshot.get("fighting", false)
+	return _queued or not _can_add_order() or deck.snapshot.get("fighting", false)
 
 
 func _say_moment() -> Array:
@@ -500,30 +532,14 @@ func _say_moment() -> Array:
 			return ["Badly hurt! Tap Army, then Save hurt.", &"army:all"]
 		FLEE:
 			if _picked_soldiers() == 0:
-				return ["%s Pull down on Army: they fall back." % _run_from, &"army:all"]
-			return ["%s Pull down on your men: they fall back." % _run_from, &""]
-	return ["One more order for later? Press a place and pull up.", &""]
+				return ["Losing a fight? Pull down on Army: they fall back.", &"army:all"]
+			return ["Losing a fight? Pull down on your men: they fall back.", &""]
+	main.game_map.selection_mgr.wait_for_next()
+	return ["One more order for them? Pull up on a place.", &""]
 
 
 func _badly_hurt() -> int:
 	return int(deck.snapshot.get("army", {}).get("hurt", 0)) if _soldiers_seen() > 0 else 0
-
-
-func _danger() -> String:
-	if not deck.snapshot.get("fighting", false):
-		return ""
-	var here: Array = _soldiers_here()
-	if here.is_empty():
-		return ""
-	if here.size() < SMALL_GROUP and here.any(_is_under_arrows):
-		return "Arrows hit them."
-	return "Losing a fight?" if _is_losing(here) else ""
-
-
-func _is_under_arrows(unit: UnitBase) -> bool:
-	return unit.hp < unit.max_hp and main._player_buildings[1].any(func(entry: Variant) -> bool:
-		return is_instance_valid(entry) and entry.state == BuildingBase.State.ACTIVE and entry.tower_attack_range > 0.0 \
-			and entry.global_position.distance_to(unit.global_position) <= entry.tower_attack_range)
 
 
 # --- After the first match ---
@@ -536,8 +552,6 @@ func _teach() -> void:
 		_read += DeckOrders.REFRESH_SECONDS
 		var now: Dictionary = {} if _is_busy() or _read >= READ_SECONDS else FirstLessons.tell(_lesson["id"], _facts([_lesson["id"]]))
 		if now.is_empty():
-			if _lesson["id"] in [FirstLessons.AGE, FirstLessons.SPEND] and not _is_busy() and _read < READ_SECONDS:
-				deck.close_after_use(deck.bar_name)  # It was bought.
 			_close_lesson()
 			_show("", &"")
 		else:
@@ -559,10 +573,11 @@ func _close_lesson() -> void:
 	_lesson_wait = LESSON_PAUSE
 
 
-## A raid you look at has no notice any more, but it still has its bell.
+## A raid you look at has no notice any more, but it still has its bell. A fight
+## begins for the eye when they come, not with the first blow.
 func _is_busy() -> bool:
 	var field: Dictionary = deck.snapshot.get("field", {})
-	return deck.snapshot.get("fighting", false) or not field.get("raid", {}).is_empty() or field.get("bell", "") != ""
+	return _is_enemy_seen() and _soldiers_seen() > 0 or deck.snapshot.get("fighting", false) or not field.get("raid", {}).is_empty() or field.get("bell", "") != ""
 
 
 ## Only what the lessons in `wanted` ask for: some of it takes a search.
@@ -581,8 +596,10 @@ func _facts(wanted: Array) -> Dictionary:
 	if FirstLessons.SPEND in wanted:
 		facts["spend"] = _idle_food()
 	facts["house_due"] = is_house_due(deck.snapshot) and not main._house_under_construction(0)
-	facts["shrine_pays"] = ShrineBonus.kind_for(0)
-	facts["shrine_full"] = main.game_map.shrines.any(func(each: Node2D) -> bool: return each.fill >= 1.0) and _soldiers() >= NEW_SOLDIERS and not _is_shrine_taken()
+	facts["idle"] = int(deck.snapshot.get("workers", {}).get("idle", 0)) > 0 and main.game_map.selection_mgr.selected.is_empty()
+	var full: Array = main.game_map.shrines.filter(func(each: Node2D) -> bool: return each.fill >= 1.0)
+	facts["shrine_pays"] = ShrineBonus.kind_for(0) if full.is_empty() else ShrineBonus.prize_of(full[0], 0)
+	facts["shrine_full"] = not full.is_empty() and _soldiers() >= NEW_SOLDIERS and not _is_shrine_taken()
 	return facts
 
 
@@ -740,6 +757,12 @@ func _are_men_away() -> bool:
 
 func _is_fighting() -> bool:
 	return visit.is_near() or _men().any(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.ATTACKING and is_instance_valid(man.attack_target))
+
+
+func _is_enemy_near() -> bool:
+	var men: Array = _men()
+	return (orders.handlers[&"field"] as FieldOrders).armed_enemies().any(func(foe: UnitBase) -> bool:
+		return foe.unit_type != UnitData.UnitType.SCOUT and men.any(func(man: UnitBase) -> bool: return FieldOrders.tiles_between(man.global_position, foe.global_position) <= NEAR_ENEMY_TILES))
 
 
 func _is_enemy_seen() -> bool:

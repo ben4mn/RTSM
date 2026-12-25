@@ -19,13 +19,15 @@ func run_cases() -> void:
 	case_name = "deck_hands"
 	map.fog_of_war.reveal_all()
 	_sel = map.selection_mgr
+	map.camera.zoom = Vector2.ONE * 1.35
 	_field = _open_field()
 	await _pull_on_the_men()
+	await _frightened_thumb()
 	await _pull_on_a_button()
 	await _slow_slips()
 	await _finger_in_a_melee()
 	await _scout_in_the_way()
-	await _new_soldiers_join()
+	await _the_hand_stays()
 	await _beside_x()
 	await _save_hurt_only_saves()
 	await _raid_at_home()
@@ -70,6 +72,41 @@ func _pull_on_the_men() -> void:
 	remove(men + ([foe] as Array[Node2D]))
 
 
+## In a fight nobody aims: two strokes of a player who lost men by them began
+## beside his men and leaned to the side. In peace the same is a look round.
+func _frightened_thumb() -> void:
+	var men: Array[Node2D] = [place(T.INFANTRY, 0, _field), place(T.INFANTRY, 0, _field + Vector2(26, 0)), place(T.ARCHER, 0, _field + Vector2(13, 20))]
+	var beside := Vector2(-47, -70)
+	for case: Array in [[Vector2(-85, 122), false], [Vector2(-70, 104), false], [Vector2(6, 185), false]]:
+		await _ready_with(men)
+		pull(screen_of(men[0].global_position) + beside, case[0])
+		expect(not men.any(_runs), "in peace a stroke of %s is an order" % case[0])
+		await wait(0.2)
+	var foe: UnitBase = _dummy(_field + Vector2(-60, -30))
+	foe.damage = 0.1
+	# In sight, but nobody fights yet: a quick look round sent them all home.
+	foe.global_position = _field + Vector2(-190, -30)
+	await _ready_with(men)
+	expect(not _sel.is_peace(), "fixture: he is not in sight")
+	for stroke: Vector2 in [Vector2(-85, 122), Vector2(6, 185)]:
+		await _ready_with(men)
+		pull(screen_of(men[0].global_position) + beside, stroke)
+		expect(not men.any(_runs), "with an enemy only in sight a stroke of %s is a retreat" % stroke)
+		await wait(0.2)
+	foe.global_position = _field + Vector2(-60, -30)
+	for case: Array in [[Vector2(-85, 122), true], [Vector2(-70, 104), true], [Vector2(6, 185), true], [Vector2(-120, 80), false], [Vector2(70, -90), false], [Vector2(6, 260), false]]:
+		_stop(men)
+		await wait(0.5)
+		await _ready_with(men)
+		var camera: Vector2 = map.camera.position
+		pull(screen_of(men[0].global_position) + beside, case[0])
+		expect(men.all(_falls_back) == case[1], "in a fight a stroke of %s: they go to %s" % [case[0], men[0].move_target])
+		if case[1]:
+			await wait(0.35)
+			expect(map.camera.position.distance_to(camera) < 30.0, "the view went along by %s" % (map.camera.position - camera))
+	remove(men + ([foe] as Array[Node2D]))
+
+
 func _pull_on_a_button() -> void:
 	var men: Array[Node2D] = [place(T.INFANTRY, 0, _field), place(T.INFANTRY, 0, _field + Vector2(30, 0)), place(T.ARCHER, 0, _field + Vector2(60, 20))]
 	await _ready_with(men)
@@ -83,8 +120,8 @@ func _pull_on_a_button() -> void:
 		_sel.select_many(men)
 		await _stroke(case[0], case[1], 0.18, "Fall back")
 		expect(deck.bar_name == &"", "%s: the button below opened a bar" % case[0])
-		expect(_sel.selected.size() == case[2] and _sel.selected.all(_falls_back), "%s: %d picked, %s" % [case[0], _sel.selected.size(), _sel.selected.map(func(unit: UnitBase) -> Vector2: return unit.move_target)])
-		expect(men.filter(_falls_back).size() == case[2], "%s: others run too" % case[0])
+		expect(men.filter(_falls_back).size() == case[2], "%s: %d fall back, %s" % [case[0], men.filter(_falls_back).size(), men.map(func(unit: UnitBase) -> Vector2: return unit.move_target)])
+		expect(_sel.selected.is_empty(), "%s: in peace %d stay in the hand" % [case[0], _sel.selected.size()])
 	# A slip, a slow stroke, one that comes back, one that leans too far: they are only picked.
 	for case: Array in [["a slip", Vector2(4, 20), 0.1], ["a slow stroke", Vector2(2, 50), 0.75], ["a slanted one", Vector2(50, 50), 0.1]]:
 		_stop(men)
@@ -142,7 +179,7 @@ func _slow_slips() -> void:
 			move(0, at, spot + part[1])
 			at = spot + part[1]
 		touch(0, at, false)
-		expect(man.attack_move == case[2] and _sel.selected == [man], "%s: %s" % [case[0], "no order" if case[2] else "an order"])
+		expect(man.attack_move == case[2] and _sel.selected.is_empty() == case[2], "%s: %s" % [case[0], "no order" if case[2] else "an order"])
 		if case[2]:
 			expect(man.move_target.distance_to(goal) < 60.0, "%s: he goes to another place" % case[0])
 	remove([man])
@@ -160,6 +197,7 @@ func _finger_in_a_melee() -> void:
 	tap_at(screen_of(beside))
 	expect(men[0].attack_move, "without a fight 38 units beside an enemy is not the ground")
 	_stop(men)
+	_sel.select_many(men)
 	men[0].command_attack(foe, false, false)
 	tap_at(screen_of(beside))
 	expect(men.all(func(unit: UnitBase) -> bool: return unit.attack_target == foe), "in the melee a tap 38 units beside the enemy misses him")
@@ -169,11 +207,13 @@ func _finger_in_a_melee() -> void:
 	# An enemy under the roof's edge, fought by a man beside him.
 	foe.global_position = house.global_position + Vector2(-10, -30)
 	men[0].global_position = house.global_position + Vector2(-60, 20)
-	await frames(4)
+	foe.damage = 1.0
+	await wait(0.4)
+	_sel.select_many(men)
 	men[0].command_attack(foe, false, false)
 	await frames(2)
-	tap_at(screen_of(house.global_position + Vector2(-4, -14)))
-	expect(men[1].attack_target == foe, "a tap on the roof before him hits the building, not the man")
+	tap_at(screen_of(foe.get_visual_position() + Vector2(0, -14)))
+	expect(men[1].attack_target == foe, "a tap on a soldier before the roof hits the building")
 	main._player_buildings[1].erase(house)
 	house.free()
 	remove(men + ([foe] as Array[Node2D]))
@@ -190,9 +230,10 @@ func _scout_in_the_way() -> void:
 	expect(_sel.selected == [scout] and not men[0].attack_move, "a tap on the Scout sends the army there: %s" % [_sel.selected])
 	_sel.select_many(men)
 	tap_at(screen_of(scout.get_visual_position() + Vector2(50, 20)))
-	expect(_sel.selected == men and men[0].attack_move, "the ground beside the Scout picks him")
+	expect(_sel.selected.is_empty() and men[0].attack_move, "the ground beside the Scout picks him")
 	# He rides on under a slow finger.
 	_stop(men)
+	_sel.select_many(men)
 	touch(0, screen_of(body), true)
 	scout.global_position += Vector2(90, 0)
 	await frames(2)
@@ -213,66 +254,54 @@ func _scout_in_the_way() -> void:
 	remove(men + ([scout, other, foe] as Array[Node2D]))
 
 
-func _new_soldiers_join() -> void:
+## Whoever comes up to them stays out of your hand, and Army says so.
+func _the_hand_stays() -> void:
 	var men: Array[Node2D] = [place(T.INFANTRY, 0, _field), place(T.ARCHER, 0, _field + Vector2(30, 0))]
 	await _ready_with([])
 	tap(&"army:all")
-	expect(_sel.selected.size() == 2, "Army picks %d" % _sel.selected.size())
-	deck.say("kept")
-	# While a finger is down: its order goes on.
-	var ground: Vector2 = screen_of(_field + Vector2(-140, 60))
-	touch(0, ground, true)
-	var new: Array[Node2D] = [place(T.INFANTRY, 0, _field + Vector2(0, 60)), place(T.ARCHER, 0, _field + Vector2(-40, 0)),
-		place(T.INFANTRY, 0, tc.global_position + Vector2(60, 110))]
-	(main.get_node("Resting") as Resting).rest([new[1]], tc)
-	new[1].hp = 5.0
-	await wait(0.28)
-	touch(0, ground, false)
-	await wait(0.3)
-	expect(new[0] in _sel.selected and new[0].is_selected, "a new man beside them does not join")
-	expect(new[1] not in _sel.selected and new[2] not in _sel.selected, "one who rests or is far away joined")
-	expect(line() == "kept" and men[0].attack_move, "the new man changed the line to '%s' or broke the order" % line())
-	# By type: only the same.
-	_stop(men + new)
-	(main.get_node("Resting") as Resting).wake(new[1])
-	_sel.deselect_all()
-	await wait(0.3)
+	expect(_same(_sel.selected, men), "Army picks %d" % _sel.selected.size())
+	snap()
+	expect(card(&"army:all").look == DeckCard.Look.PICKED, "with all of them in hand Army is not framed")
+	var new: Array[Node2D] = [place(T.INFANTRY, 0, _field + Vector2(0, 60)), place(T.ARCHER, 0, _field + Vector2(-40, 0))]
+	await wait(0.6)
+	expect(_same(_sel.selected, men), "new men changed the hand: %d" % _sel.selected.size())
+	expect(card(&"army:all").badge == "4" and card(&"army:all").look != DeckCard.Look.PICKED, "Army says %s and is framed" % card(&"army:all").badge)
 	tap(&"army:all")
+	expect(_same(_sel.selected, men + new), "one more tap picks %d of 4" % _sel.selected.size())
 	await wait(0.15)
 	tap(&"army:archer")
-	expect(_sel.selected.size() == 2, "Archers picks %d" % _sel.selected.size())
 	new.append(place(T.ARCHER, 0, _field + Vector2(20, 50)))
-	new.append(place(T.INFANTRY, 0, _field + Vector2(50, 50)))
 	await wait(0.6)
-	expect(new[3] in _sel.selected and new[4] not in _sel.selected, "Archers in hand: %s" % [_sel.selected])
-	# One of them stayed at home: whoever is trained there does not join.
-	men[1].global_position = tc.global_position + Vector2(90, 120)
-	new.append(place(T.ARCHER, 0, tc.global_position + Vector2(110, 130)))
-	await wait(0.6)
-	expect(men[1] in _sel.selected and new[5] not in _sel.selected, "a straggler at home draws in new soldiers: %s" % [_sel.selected])
-	# By hand: nobody.
-	_sel.select_single(men[0])
-	await wait(0.6)
-	expect(_sel.selected == [men[0]], "picked by hand and others joined")
-	remove(men + new)
+	expect(_same(_sel.selected, [men[1], new[1]]) and card(&"army:archer").badge == "3" and card(&"army:archer").look != DeckCard.Look.PICKED, "Archers: %d in hand, the card says %s" % [_sel.selected.size(), card(&"army:archer").badge])
+	(men[1] as UnitBase).take_damage(9999.0)
+	await frames(4)
+	expect(_sel.selected == [new[1]], "who dies stays in the hand")
+	remove([men[0]] + new)
 
 
+## X is exactly its cell: beside it the finger means the map.
 func _beside_x() -> void:
 	var men: Array[Node2D] = [place(T.INFANTRY, 0, _field), place(T.INFANTRY, 0, _field + Vector2(20, 20))]
 	await _ready_with(men)
+	await wait(0.3)
 	var x: Rect2 = card(&"pad:back").get_global_rect()
-	var free: Vector2 = (deck.geometry["pad"] as Rect2).position + DeckGeometry.PAD_CELL * 0.5
-	for miss: Vector2 in [Vector2(x.get_center().x, x.position.y - 13), Vector2(x.end.x + 5, x.position.y - 12), free, free + Vector2(-20, -20)]:
-		_stop(men)
-		tap_at(miss)
-		expect(not men[0].attack_move and _sel.selected == men, "a near miss of X at %s sends them there" % (miss - x.position))
-	expect(not deck.owns_point(Vector2(x.get_center().x, x.position.y - 22)), "X takes more than it should")
-	# Without soldiers the free place is the map's.
-	_sel.deselect_all()
-	deck.open_bar(&"train")
+	# On its left Save hurt may still stand after the fight before.
+	tap_at(Vector2(x.end.x + 12, x.get_center().y))
+	expect(_all(men, func(unit: UnitBase) -> bool: return unit.attack_move), "a tap 12 beside X is neither X nor an order")
+	_stop(men)
+	await _ready_with(men)
+	await wait(0.3)
+	# A thumb is never quite still.
+	var edge := Vector2(x.position.x + 3, x.get_center().y)
+	touch(0, edge, true)
+	move(0, edge, edge + Vector2(-4, -3))
+	touch(0, edge + Vector2(-4, -3), false)
+	expect(_sel.selected.is_empty(), "a tap just inside X that slips a little does nothing")
+	# With nobody picked and no bar its place is the map's, a moment after it went.
 	snap()
-	expect(not deck.owns_point(free + Vector2(-15, -5)), "with a bar open the free place takes touches")
-	deck.close_bar()
+	expect(deck.owns_point(x.get_center()), "a late tap on X falls through to the map")
+	await wait(0.8)
+	expect(not deck.owns_point(x.get_center()), "X takes touches when it is not there")
 	remove(men)
 
 
@@ -297,6 +326,7 @@ func _save_hurt_only_saves() -> void:
 	tap(&"army:all")
 	await wait(0.1)
 	for step: int in 8:
+		_sel.select_single(men[4])
 		pull(screen_of(men[4].get_visual_position()), DOWN)
 		await wait(0.5)
 	expect(_runs_home(men[4]), "again and again they do not reach the town: %s" % men[4].move_target)
@@ -322,17 +352,17 @@ func _raid_at_home() -> void:
 	await _ready_with(men)
 	var army: ArmyOrders = main.deck_orders.handlers[&"army"]
 	var home: Vector2 = tc.global_position + Vector2(100, 60)
-	expect(army._leads_away(home), "home does not lead away from the fight")
+	expect(not army._runners(home).is_empty(), "home does not lead away from the fight")
 	var raiders: Array[Node2D] = [_dummy(home + Vector2(60, 20)), _dummy(home + Vector2(90, 0))]
 	for raider: UnitBase in raiders:
 		raider.damage = 1.0
 	await frames(2)
-	expect(not army._leads_away(home), "they would run into the raiders without fighting")
+	expect(army._runners(home).is_empty(), "they would run into the raiders without fighting")
 	# More of the enemies they fight stand behind the first: back is still back.
 	raiders[0].global_position = _field + Vector2(330, 0)
 	raiders[1].global_position = _field + Vector2(360, 30)
 	await frames(2)
-	expect(army._leads_away(_field + Vector2(-190, 20)), "with more enemies ahead a step back is no longer a run")
+	expect(not army._runners(_field + Vector2(-190, 20)).is_empty(), "with more enemies ahead a step back is no longer a run")
 	remove(men + raiders + ([foe] as Array[Node2D]))
 
 
@@ -354,6 +384,7 @@ func _pull_beside_a_resting_thumb() -> void:
 	expect(is_equal_approx(map.camera.zoom.x, zoom) and map.camera.position == camera, "the view moved")
 	# A slipped tap is a tap there too, a pinch is still a pinch.
 	man.command_stop()
+	_sel.select_single(man)
 	pull(from, Vector2(15, 6), 1)
 	expect(man.attack_move, "a slipped tap beside a resting thumb is lost")
 	man.command_stop()
@@ -368,12 +399,12 @@ func _pull_beside_a_resting_thumb() -> void:
 
 
 func _what_the_line_says() -> void:
-	var riders: Array[Node2D] = [place(T.CAVALRY, 0, _field), place(T.CAVALRY, 0, _field + Vector2(0, 24))]
+	var riders: Array[Node2D] = [place(T.INFANTRY, 0, _field), place(T.INFANTRY, 0, _field + Vector2(0, 24))]
 	var foe: UnitBase = _dummy(_field + Vector2(50, 0))
 	foe.damage = 1.0
 	await _ready_with(riders)
 	tap_at(screen_of(_field + Vector2(170, 110)))
-	expect(line() == "Pull down to ride there.", "Riders sent past a melee: '%s'" % line())
+	expect(line() == "2 march and fight.", "Warriors sent past a melee: '%s'" % line())
 	await look_at_place(tc.global_position)
 	_stop(riders)
 	remove([foe])
@@ -384,6 +415,14 @@ func _what_the_line_says() -> void:
 
 
 # --- Helpers ---
+
+func _same(some: Array, others: Array) -> bool:
+	return some.size() == others.size() and some.all(func(unit: Variant) -> bool: return unit in others)
+
+
+func _all(units: Array, check: Callable) -> bool:
+	return not units.is_empty() and units.all(check)
+
 
 func _marks() -> OrderMarks:
 	return (main.deck_orders.handlers[&"army"] as ArmyOrders).marks

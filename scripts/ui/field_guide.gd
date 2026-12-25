@@ -17,26 +17,26 @@ static func entries() -> Array[Array]:
 	var holds: bool = GameManager.hold_shortcuts_enabled
 	return [
 		["check", "Goal", "Destroy every enemy Town Center, or hold the Sacred Site for %s. Do not lose yours. A beaten rival makes a last charge, then gives up. Accept, or play on: his buildings fall fast." % _clock(_hold(mode, playing))],
-		["food", "Villagers", "Tap Food, Wood or Gold at the top to send one villager there%s. He comes from the job with the most hands, idle ones first. New villagers keep the split you set." % (", hold to send more" if holds else "")],
-		["build", "Homes and buildings", "A House costs %s and gives %d places, up to %d in all.\nTap a building in Build and it gets a good place near your town. Drag it to the map to choose the place. Undo gives everything back." % [
+		["food", "Villagers", "Tap Food, Wood or Gold at the top: everybody idle goes there. With nobody idle, one comes from what you have most of%s. New villagers keep your split.\nOr tap the gold, berries or Farm itself." % (", hold to send more" if holds else "")],
+		["build", "Homes and buildings", "A House costs %s and gives %d places, up to %d in all.\nTap a building and it gets a good place. Not there? Tap the map and it moves.\nAttack and Armor build the Smithy, Siege its Workshop." % [
 			DeckWords.amounts(BuildingData.get_building_cost(BuildingData.BuildingType.HOUSE, 0)), int(house["pop_provided"]), limit]],
-		["army", "Soldiers", "%s Meet says where new ones gather.\nFrom %s on, Hire brings one for gold alone in %d seconds. Each makes the next one dearer for a while." % [
-			"Hold Train and tap soldiers. Let go and it closes." if holds else "Tap Train, then a soldier.", DeckWords.AGES[Hire.AGE], roundi(Hire.ARRIVAL_SECONDS)]],
+		["army", "Soldiers", "%s Or pull Archers up: one more.\nMeet says where new ones gather.\nFrom %s on, Hire brings one for gold alone in %d seconds. Each makes the next dearer for a while." % [
+			"Hold Train, tap soldiers, let go: it closes." if holds else "Tap Train, then a soldier.", DeckWords.AGES[Hire.AGE], roundi(Hire.ARRIVAL_SECONDS)]],
 		["attack", "Who beats whom", _table() + "\nThe star in Train marks what beats the soldiers you saw."],
-		["move", "Moving and fighting", "Tap Army for those in view, hold it for all. Tap the map or an enemy. They fight on the way.\nPull up at a place: they go there next." + _charge(civilization)],
-		["hurt", "Falling back", "Pull down on your soldiers, or on Army: they fall back a few steps toward home and turn to fight. Near home they run into town.\nSave hurt sends only the badly hurt ones home, and they heal there."],
-		["view", "Scout", "He explores by himself and brings sheep home. He does not fight. Tap him, then tap a place to send him there.\nSoldiers march faster while no enemy is in sight."],
-		["age_up", "Ages and upgrades", "Age up brings new soldiers and buildings. Age II costs %s, Age III %s. %s asks for a plan. Upgrades are behind the same button, each always in its place, and never stop training." % [DeckWords.amounts(second), DeckWords.amounts(third), DeckWords.AGES[TechData.PLAN_AGE]]],
+		["move", "Moving and fighting", "Tap Army for those in view, hold it for all. Tap a place, an enemy or the small map: they go. Again on the small map: tap twice.\nPull up: there next." + _charge(civilization)],
+		["hurt", "Falling back", "Pull down on your soldiers or on Army: they fall back a few steps toward home and turn. Near home they run into town.\nSave hurt sends the badly hurt home to heal. With Meet at army they return by themselves."],
+		["view", "Scout", "With nobody picked, tap the dark: he rides there and waits. Sheep he finds walk home. He does not fight.\nNobody picked? Tap a job and the right people go.\nSoldiers march faster while no enemy is in sight."],
+		["age_up", "Ages and upgrades", "Age II costs %s, Age III %s. Each asks how you want to win.\nUpgrades are behind the same button and never stop training. At a busy building the next one waits its turn." % [DeckWords.amounts(second), DeckWords.amounts(third)]],
 		["gold", "Raids and plans", _raids()],
 		["sacred", "Sacred Site and shrines", _places(mode)],
-		["more", "Your kingdom", "%s. %s. %s." % [kingdom["name"], str(kingdom["strengths"]).replace(" · ", ". "), str(kingdom["signature"]).replace(" — ", ": ")]],
+		["more", "Your kingdom", "%s. %s. %s %s" % [kingdom["name"], kingdom["signature"], kingdom["weakness"], kingdom["strengths"]]],
 	]
 
 
 ## A match from an older save keeps the hold it was started with.
 static func _hold(mode: int, playing: bool) -> float:
 	var site: Node = (Engine.get_main_loop() as SceneTree).get_first_node_in_group("sacred_sites") if playing else null
-	return site.victory_hold_time if site != null else SkirmishData.get_sacred_target(mode)
+	return site.hold_time_of(0) if site != null else SkirmishData.get_sacred_target(mode)
 
 
 ## One line for each soldier, with whom he beats.
@@ -54,15 +54,15 @@ static func _table() -> String:
 static func _charge(civilization: int) -> String:
 	if CivilizationData.get_unit_ability(civilization, UnitData.UnitType.CAVALRY) != "charge":
 		return ""
-	return " %s charge when you send them at an enemy. Then they rest." % DeckWords.PLAIN[UnitData.UnitType.CAVALRY][1]
+	return " %s charge at an enemy you tap, then rest." % DeckWords.PLAIN[UnitData.UnitType.CAVALRY][1]
 
 
 static func _raids() -> String:
 	var names: Array = RaidLoot.PAYING_BUILDINGS.map(func(type: int) -> String: return DeckWords.building(type))
 	var last: String = names.pop_back()
-	return "Set fire to a %s or %s and you get %d gold at once. A slain villager pays %d gold and his load.\n%s." % [
+	return "Burn a %s or %s for %d gold, slay a villager for %d and his load.\n%s." % [
 		", ".join(names), last, RaidLoot.FIRE_GOLD, RaidLoot.VILLAGER_GOLD,
-		". ".join(Plans.choices(TechData.PLAN_AGE).map(Plans.words))]
+		"\n".join(TechData.AGE_PLANS.keys().map(func(age: int) -> String: return ". ".join(Plans.choices(age).map(Plans.words))))]
 
 
 static func _places(mode: int) -> String:
