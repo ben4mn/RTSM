@@ -27,11 +27,13 @@ func run_cases() -> void:
 		worker.work_finder = null
 	give(5000)
 	await _one_more()
+	await _another_order_between()
 	await _camp_for_the_next_source()
 	await _nothing_needs_one()
 	await _not_placed()
 	await _used_up()
 	await _under_the_thumb()
+	await _gone_under_the_thumb()
 	await _undo_says_which()
 	await _a_builder_with_a_safe_way()
 	await _away_from_the_fight()
@@ -108,6 +110,24 @@ func _one_more() -> void:
 		expect(line().ends_with(" already."), "nobody is left for the %s and the line says '%s'" % [kind, line()])
 		deck.undo.clear()
 		await wait(0.8)
+	await _clear()
+
+
+## A job, then soldiers sent somewhere else: a second tap there is not one more for the job.
+func _another_order_between() -> void:
+	var tree: ResourceNode = _sources("wood")[0]
+	for worker: Villager in own_villagers():
+		worker.command_gather(_sources("food")[0])
+	await look_at_place(tree.global_position)
+	await wait(0.8)
+	tap_at(screen_of(tree.global_position))
+	expect(_at(tree) == 1, "the test needs one at the tree: %s" % line())
+	await wait(0.8)
+	var ground: Vector2 = open_ground()
+	map.selection_mgr._send_off(ground)
+	await wait(0.2)
+	tap_at(ground)
+	expect(_at(tree) == 1, "a second tap elsewhere sends %d to the tree" % _at(tree))
 	await _clear()
 
 
@@ -233,6 +253,28 @@ func _under_the_thumb() -> void:
 	await _clear()
 
 
+## What the card shows runs out while the finger lies on it.
+func _gone_under_the_thumb() -> void:
+	await _open()
+	var kind: String = _orders._plan.get("resource", "")
+	var at: Vector2 = center(&"build:camp")
+	touch(0, at, true)
+	var left: Dictionary = {}
+	for node: ResourceNode in _sources(kind):
+		left[node] = node.remaining
+		node.remaining = 0
+	TouchEconomy.of(main).finder.forget()
+	await wait(0.15)
+	touch(0, at, false)
+	main.deck_orders.refresh()
+	expect(_camps().is_empty() and line() == "Next: a %s. Tap again to build it." % card(&"build:camp").caption and _orders._plan.get("resource", "") != kind,
+		"the %s is gone, the card says %s and the line: %s" % [kind, card(&"build:camp").caption, line()])
+	for node: ResourceNode in left:
+		node.remaining = left[node]
+	TouchEconomy.of(main).finder.forget()
+	await _clear()
+
+
 func _undo_says_which() -> void:
 	await _open()
 	var kind: String = _orders._plan.get("resource", "?")
@@ -292,6 +334,20 @@ func _away_from_the_fight() -> void:
 		await _clear()
 	await _open()
 	expect(_orders._plan.is_empty() or not _sites.is_threatened(_orders._plan["tile"]), "a Camp beside the enemy: %s" % _orders._plan)
+	# It waited for its price: the line says where all the same.
+	_orders._just_now = {}
+	_orders.handle(BuildBar.id_of(B.ARCHERY_RANGE), {"kind": &"tap", "kept": true})
+	expect(line() == "Range placed at 2nd town.", "one that waited stands out of sight: %s" % line())
+	await _clear()
+	# Enemies far from every town are no reason.
+	var threats: Array[Vector2] = _sites.threats.duplicate()
+	var full: Array[Rect2i] = [Rect2i(0, 0, MapData.MAP_WIDTH, MapData.MAP_HEIGHT)]
+	_sites.near_home(B.HOUSE, full)
+	expect(_sites.left_out, "the soldier at home leaves no ground out")
+	_sites.threats.assign([Vector2(-100, -100)])
+	_sites.near_home(B.HOUSE, full)
+	expect(not _sites.left_out, "a far one does")
+	_sites.threats = threats
 	# No town is safe: he is asked.
 	var others: Array = [spawn(T.INFANTRY, 1, Vector2i(-6, -4)), spawn_at(T.INFANTRY, 1, free_tile(there + Vector2i(5, 3))), spawn_at(T.INFANTRY, 1, free_tile(there + Vector2i(-6, -4)))]
 	for other: UnitBase in others:

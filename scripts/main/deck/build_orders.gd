@@ -220,15 +220,17 @@ func _turned_under_thumb() -> bool:
 	var place: int = _offered.find_custom(func(offer: Dictionary) -> bool:
 		return offer["until"] > decided and _camp_kind(offer["plan"]) != "")
 	var meant: Dictionary = _offered[place]["plan"] if place >= 0 else {}
-	if meant.is_empty() or _camp_kind(meant) == _camp_kind(_camp_plan()):
+	var now: Dictionary = _camp_plan()
+	if meant.is_empty() or _camp_kind(meant) == _camp_kind(now):
 		return false
 	_offered.clear()
 	if sites.still_good(meant):
 		_plan = meant
 		return false
-	if _camp_kind(_plan) == "":
+	_plan = now
+	if _camp_kind(now) == "":
 		return false
-	_say_next(_plan)
+	_say_next(now)
 	return true
 
 
@@ -465,7 +467,7 @@ func build_near_home(type: int, keeps: bool = false) -> bool:
 	_look_for_threats()
 	var tile: Vector2i = sites.near_home(type, _pending_places())
 	if tile == BuildSites.NONE:
-		deck.say("%s near home. %s." % ["No room" if sites.threats.is_empty() else "No safe place", DRAG_FIRST])
+		deck.say("%s near home. %s." % ["No safe place" if sites.left_out else "No room", DRAG_FIRST])
 		return false
 	var builder: Villager = _next_builder(type)
 	if builder != null and _picked_villagers().is_empty() and not _is_through_fight(builder, tile):
@@ -478,12 +480,14 @@ func build_near_home(type: int, keeps: bool = false) -> bool:
 func _by_itself(done: bool, title: String = "") -> bool:
 	if done and not _was_kept and not _started.is_empty() and keeps_hand:
 		deck.say("%s placed%s." % [DeckWords.building(_started["type"]), _where(_started["type"], _started["tile"])])
-	elif done and not _was_kept and not _started.is_empty():
-		_empty_hand()
+	elif done and not _started.is_empty():
+		if not _was_kept:
+			_empty_hand()
 		var where: String = _where(_started["type"], _started["tile"])
 		if where != "" and not _is_waiting(_started["site"]):
 			deck.say("%s placed%s." % [DeckWords.building(_started["type"]), where])
-		fresh.begin(_started["type"], _started["tile"], _started["site"], _started["builders"], title)
+		if not _was_kept:
+			fresh.begin(_started["type"], _started["tile"], _started["site"], _started["builders"], title)
 	_started = {}
 	return done
 

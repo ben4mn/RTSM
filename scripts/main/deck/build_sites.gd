@@ -82,6 +82,8 @@ var used_up: String = ""
 var used_up_at: float = 0.0
 ## Tiles of the enemies one sees and of the raid that is told now.
 var threats: Array[Vector2] = []
+## The last search near home passed over ground because of them.
+var left_out: bool = false
 
 var _main: Node2D
 var _map: Node2D
@@ -190,6 +192,7 @@ func near_home(type: int, taken: Array[Rect2i] = []) -> Vector2i:
 	var ranked: Array[Array] = []
 	var seen: Dictionary[Vector2i, bool] = {}
 	var turn: int = 0
+	left_out = false
 	var canvas: Transform2D = _map.get_viewport().get_canvas_transform()
 	var view: Rect2 = _map.get_viewport().get_visible_rect()
 	for anchor: BuildingBase in _anchors(type):
@@ -201,7 +204,10 @@ func near_home(type: int, taken: Array[Rect2i] = []) -> Vector2i:
 			for x: int in range(area.position.x, area.end.x):
 				var tile := Vector2i(x, y)
 				var gap: int = _gap(home, Rect2i(tile, footprint))
-				if gap < gaps.x or gap > gaps.y or seen.has(tile) or is_threatened(tile):
+				if gap < gaps.x or gap > gaps.y or seen.has(tile):
+					continue
+				if is_threatened(tile):
+					left_out = true
 					continue
 				seen[tile] = true
 				var score: float = _score(type, home, Rect2i(tile, footprint), gap) + later
