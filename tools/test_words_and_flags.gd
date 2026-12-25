@@ -21,6 +21,7 @@ func run_cases() -> void:
 	await _times()
 	await _loot()
 	await _stays_open()
+	_same_stocks()
 	await _lines_fit()
 
 
@@ -172,6 +173,25 @@ func _stays_open() -> void:
 	expect(not line().begins_with("Stays open"), "it is said again")
 	deck.close_bar()
 	GameManager.open_hints_left = before
+
+
+## The stocks that turn red are those the line names, also when an order that
+## waits already holds what is there.
+func _same_stocks() -> void:
+	var orders: DeckOrders = main.deck_orders
+	var town: TownOrders = orders.handlers[&"town"]
+	orders.set_process(false)
+	for kind: String in ["food", "wood"]:
+		ResourceManager.add_resource(0, kind, (90 if kind == "food" else 0) - ResourceManager.get_resource(0, kind))
+	orders.keep_tap(&"train:infantry", "Warrior", {"food": 100})
+	town._short_until.clear()
+	orders.keep_tap(&"train:archer", "Archer", {"food": 50, "wood": 50})
+	expect("after Warrior" in line() and "food" in line() and "wood" in line(), "the second one: '%s'" % line())
+	expect(town._short_until.has("food") and town._short_until.has("wood"), "red are %s, the line says '%s'" % [town._short_until.keys(), line()])
+	orders._forget(&"train:infantry")
+	orders._forget(&"train:archer")
+	orders.set_process(true)
+	deck.say("", 0.0)
 
 
 func _lines_fit() -> void:

@@ -167,6 +167,7 @@ func keep_tap(card: StringName, title: String, cost: Dictionary, seconds: float 
 	if missing.is_empty():
 		return
 	var lacks: Dictionary = _kept[-1].lacks(before)
+	(handlers[&"town"] as TownOrders).show_missing(lacks)
 	_deck.say("%s%s: %s" % [title, _after(lacks, missing), DeckWords.more(lacks)])
 
 

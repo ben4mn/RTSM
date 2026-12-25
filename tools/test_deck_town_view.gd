@@ -115,7 +115,7 @@ func _lines_of(step: int, turn: int = 0) -> Array[Dictionary]:
 		var definition: Dictionary = TechData.get_research_definition(ids[turn % ids.size()])
 		var words: Array[String] = UpgradeText.short_effect(definition)
 		lines.append({"id": id, "research": definition["id"], "type": definition["building_type"], "who": words[0], "effect": words[1], "cost": definition["cost"], "missing": {},
-			"step": step, "progress": 0.4 if step == UpgradeOrders.Step.RUNNING else -1.0, "left": 38, "age": 3})
+			"step": step, "progress": 0.4 if step == UpgradeOrders.Step.RUNNING else -1.0, "left": 38, "seconds": 38, "age": 3})
 	return lines
 
 
@@ -128,7 +128,7 @@ func _snapshot(workers: Dictionary, town: Dictionary, age: Dictionary) -> Dictio
 
 func _age(changes: Dictionary) -> Dictionary:
 	var age: Dictionary = {"target": 3, "name": "Age III", "brings": UpgradeText.age_brings(3), "cost": {"food": 600, "gold": 150}, "missing": {}, "paid_share": 1.0,
-		"ready": false, "need": "Needs a Range, Stable or Smithy", "progress": -1.0, "left": 0, "plans": Plans.choices(3), "plan": ""}
+		"ready": false, "need": "Needs a Range, Stable or Smithy", "progress": -1.0, "left": 0, "seconds": 30, "plans": Plans.choices(3), "plan": ""}
 	age.merge(changes, true)
 	return age
 
