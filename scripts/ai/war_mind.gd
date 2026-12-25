@@ -39,6 +39,9 @@ const TOWER_WARRIORS: float = 2.5
 const WARRIOR_STRENGTH: float = 550.0
 ## Against a few he sends this much more than they are, not everybody.
 const DETACHMENT_SHARE: float = 2.0
+## Whoever wins by the Site goes there although somebody stands at his door, when
+## he has this much more. A detachment stays.
+const GUARD_SHARE: float = 4.0
 ## Nobody follows farther from where the fight began, in tiles on the ground.
 const LEASH_TILES: float = 8.0
 ## Lured twice within LURE_SECONDS he stays at home for STAY_SECONDS.
@@ -159,6 +162,7 @@ func tick() -> void:
 		_call_all()
 	if task != Task.HOME:
 		_lead(threats)
+	ai._stand.try_ride(threats)
 	_keep_home(threats)
 	if task == Task.HOME:
 		_consider(threats)
@@ -217,7 +221,7 @@ func _arrows_at(place: Vector2, mine: bool) -> float:
 	var total: float = 0.0
 	for building: Variant in ai._my_buildings if mine else ai._get_visible_enemy_buildings():
 		if is_instance_valid(building) and building is BuildingBase and building.tower_attack_damage > 0 and building.state == BuildingBase.State.ACTIVE and building.global_position.distance_to(place) <= building.tower_attack_range + 48.0:
-			total += WARRIOR_STRENGTH * (TOWN_WARRIORS if building.building_type == BuildingData.BuildingType.TOWN_CENTER else TOWER_WARRIORS)
+			total += WARRIOR_STRENGTH * ai._stand.arrows_worth(building) if mine and ai._stand.enabled() else WARRIOR_STRENGTH * (TOWN_WARRIORS if building.building_type == BuildingData.BuildingType.TOWN_CENTER else TOWER_WARRIORS)
 	return total
 
 
@@ -399,12 +403,18 @@ func _at_home() -> Array:
 		return unit not in ai._attack_wave_units and unit not in followers and unit not in ai._muster.front and unit not in ai._raid_units and unit not in ai._shrine.units and unit.current_state != UnitBase.State.GARRISONED)
 
 
+func _shelter_place() -> Vector2:
+	return ai._stand.shelter() if ai._stand.is_alarmed() else ai._muster.home_point()
+
+
 func _shelter_radius() -> float:
+	if ai._stand.is_alarmed():
+		return ai._stand.shelter_radius(ai._get_fighting_units().size())
 	return SHELTER_RADIUS + SHELTER_PER_MAN * ai._get_fighting_units().size()
 
 
 func _is_in_shelter(unit: UnitBase) -> bool:
-	return unit.global_position.distance_to(ai._muster.home_point()) <= _shelter_radius() + 40.0
+	return unit.global_position.distance_to(_shelter_place()) <= _shelter_radius() + 40.0
 
 
 func _keep_home(threats: Array) -> void:
@@ -420,7 +430,7 @@ func _keep_home(threats: Array) -> void:
 		if not fighters.is_empty() and _fight(fighters, foes):
 			men = men.filter(func(unit: UnitBase) -> bool: return unit not in fighters)
 		ai._last_strategy_decision = "base_defense" if not fighters.is_empty() else "hold_home"
-	var shelter: Vector2 = ai._muster.home_point()
+	var shelter: Vector2 = _shelter_place()
 	var radius: float = _shelter_radius()
 	for unit: UnitBase in men:
 		if not _is_in_shelter(unit) and (unit.current_state != UnitBase.State.MOVING or unit.move_target.distance_to(shelter) > radius + 40.0):
@@ -439,15 +449,20 @@ func _who_answers(men: Array, foes: Array, place: Vector2) -> Array:
 		return []
 	if ai._game_time < stay_until and arrows <= 0.0 and not _are_after_villagers(foes):
 		return []
-	if own <= against * DETACHMENT_SHARE:
-		return men
+	if arrows <= 0.0 and not ai._stand.may_go_out(men, place, against):
+		return []
+	return men if own <= against * DETACHMENT_SHARE else _nearest_party(men, place, against * DETACHMENT_SHARE)
+
+
+## The first of them at `place` who together have this strength.
+func _nearest_party(men: Array, place: Vector2, strength: float) -> Array:
 	var party: Array = men.duplicate()
 	party.sort_custom(func(a: UnitBase, b: UnitBase) -> bool:
 		return a.global_position.distance_squared_to(place) / (a.speed * a.speed) < b.global_position.distance_squared_to(place) / (b.speed * b.speed))
 	var sent: float = 0.0
 	for index: int in party.size():
 		sent += ai._evaluate_unit_combat_strength(party[index])
-		if sent >= against * DETACHMENT_SHARE:
+		if sent >= strength:
 			return party.slice(0, index + 1)
 	return party
 
@@ -463,7 +478,9 @@ func _consider(threats: Array) -> void:
 		goal = ai._attack_wave_target_position
 		set_off_at = ai._game_time
 		return
-	if not threats.is_empty() or men.size() < FEWEST:
+	var guard: Array = _guard_against(threats, men)
+	men = men.filter(func(unit: UnitBase) -> bool: return unit not in guard)
+	if not threats.is_empty() and guard.is_empty() or men.size() < FEWEST or ai._stand.is_resting() and not held:
 		return
 	var health: float = 0.0
 	for unit: UnitBase in men:
@@ -478,7 +495,7 @@ func _consider(threats: Array) -> void:
 	if _is_site_due() and own >= theirs * (SITE_CROWD_SHARE if men.size() >= SITE_CROWD else SITE_LATER_SHARE) and not ai._momentum.is_finishing():
 		_set_off(men, ai._get_sacred_site().global_position, null, Task.SITE)
 		return
-	if held:
+	if held or not guard.is_empty():
 		return  # Nothing else is worth a man now.
 	if ai._game_time < float(ai._plan.value("first_attack_at", 160.0)):
 		return
@@ -488,6 +505,19 @@ func _consider(threats: Array) -> void:
 		return
 	if strong or men.size() >= SNEAK_LEAST and _is_army_far_from(target.position) and own >= 1.3 * known_near(target.position):
 		_set_off(men, target.position, target.node, Task.STRIKE)
+
+
+## Who stays at home against `threats` while the others go to the Site. Nobody:
+## the threat keeps them all, or the Site is not his way to win.
+func _guard_against(threats: Array, men: Array) -> Array:
+	var site: Node2D = ai._get_sacred_site()
+	if threats.is_empty() or site == null or not _is_site_due() or int(site.owning_player) != ai.player_id and not GameManager.has_research(ai.player_id, "plan_guardians"):
+		return []
+	var place: Vector2 = _middle(threats)
+	var against: float = maxf(ai._evaluate_units_strength(threats), known_near(place, COMING_RADIUS, COMING_SECONDS))
+	if ai._evaluate_units_strength(men) < GUARD_SHARE * against:
+		return []
+	return _nearest_party(men, place, against * DETACHMENT_SHARE)
 
 
 ## Whoever can fight, wherever he is, in one body, and the horn says so. Later

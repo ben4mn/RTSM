@@ -272,6 +272,8 @@ func _tick_militia() -> void:
 ## Riders parked beside a shelter keep its bell ringing. After a while the
 ## villagers who can reach safe work go back to it.
 func _tick_bell() -> void:
+	if ai._stand.enabled():
+		return  # Stand.send_to_work
 	var now: float = ai._game_time
 	for entry: Variant in ai._get_buildings_of_type(BuildingData.BuildingType.TOWN_CENTER) + ai._get_buildings_of_type(BuildingData.BuildingType.WATCH_TOWER):
 		var town_center: BuildingBase = entry as BuildingBase

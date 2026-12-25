@@ -219,6 +219,11 @@ func _train_villagers() -> void:
 		ai._check_military_production()
 	else:
 		ai._shrine.recruit_first_pair()
+		if ai._stand.wants_soldiers_first():
+			ai._check_military_production()
+		elif ai._stand.is_age_in_reach():
+			ai._check_age_up()
+			return
 		ai._check_villager_production()
 		ai._check_age_up()
 
@@ -248,6 +253,8 @@ func _rebalance() -> void:
 
 
 func _assign() -> void:
+	ai._stand.send_to_work()
+	ai._stand.shift_worker()
 	ai._assign_idle_villagers()
 
 
@@ -256,12 +263,13 @@ func _repair() -> void:
 
 
 func _train_soldiers() -> void:
-	if not _soldiers_only():
+	if not _soldiers_only() and not ai._stand.waits_for_upgrade():
 		ai._check_military_production()
 
 
 func _hire() -> void:
-	ai.HIRE_HABITS.consider(ai)
+	if not ai._stand.waits_for_upgrade():
+		ai.HIRE_HABITS.consider(ai)
 
 
 func _research() -> void:
