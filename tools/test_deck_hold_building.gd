@@ -39,7 +39,7 @@ func _out_of_sight_on_the_way() -> void:
 	expect(map.is_entity_visible_to_player(house, 0), "fixture: nobody sees the House")
 	_sel.attack_command.emit(house)
 	await frames(2)
-	expect(_men.all(func(man: UnitBase) -> bool: return man.attack_building_target == house), "fixture: they do not attack it")
+	expect(_men.all(func(man: UnitBase) -> bool: return man._ordered_id == house.get_instance_id() and UnitBattleSense.holds_building_order(man)), "fixture: they do not go for it")
 	remove([friend])
 	expect(await step_until(func() -> bool: return _fell(house), 60.0), "it goes out of sight and they forget it: %s" % [_men.map(func(man: UnitBase) -> Array: return [man.current_state, man.global_position - _field])])
 	expect(other.hp == 5000, "they stopped at the House beside them")
