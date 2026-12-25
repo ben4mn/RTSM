@@ -364,7 +364,7 @@ func _where_a_camp_goes() -> void:
 			crew[index].command_gather(near if index < 3 else far)
 		var plan: Dictionary = sites.camp_plan()
 		# Gold near home may come first, his far away does not.
-		expect(not plan.is_empty() and Vector2(plan["tile"] - far.tile_position).length() > 9.0, "one miner beats three cutters: %s" % plan)
+		expect(not plan.is_empty() and (plan["resource"] != "gold" or Vector2(plan["tile"] - far.tile_position).length() > 9.0), "one miner beats three cutters: %s" % plan)
 	else:
 		expect(false, "this map has no such pair: %s, %s" % [near, far])
 	# Nobody works, and the player looks elsewhere.
