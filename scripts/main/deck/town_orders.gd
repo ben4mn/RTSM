@@ -151,9 +151,14 @@ func _send(job: String, quiet: bool = false, only_idle: bool = false) -> void:
 	if quiet:
 		return
 	if result["why"] == "nothing" and job == "food":
-		if not (orders.handlers[&"jobs"] as MapJobs).fetch_sheep():
-			_farm_until = Time.get_ticks_msec() + FARM_MSEC
-			deck.say("No food left nearby. Tap again for a Farm.", WARN_SECONDS)
+		if (orders.handlers[&"jobs"] as MapJobs).fetch_sheep():
+			return
+		if orders.is_kept(&"build:farm"):
+			# It waits already: say what for.
+			(orders.handlers[&"build"] as BuildOrders).build_near_home(BuildingData.BuildingType.FARM, true)
+			return
+		_farm_until = Time.get_ticks_msec() + FARM_MSEC
+		deck.say("No food left nearby. Tap again for a Farm.", WARN_SECONDS)
 	else:
 		deck.say(_why_not(result["why"], job))
 
