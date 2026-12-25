@@ -66,8 +66,8 @@ var _raid_keys: Array = []
 var _last_raid: Dictionary = {}
 ## What a tap on a raid led away from, or {}: {"focus": the place in the middle of
 ## the view, "people": [{"unit": weak reference, "sent": you have sent him elsewhere
-## since}], "ordered": they had had an order, "there": who was in the hand after it,
-## "raids": the keys told by then, "until": msec}.
+## since}], "ordered": they had had an order, "raids": the keys told by then,
+## "until": msec}.
 var _back: Dictionary = {}
 var _waited_at: float = -INF
 ## "hide", "work" or "", and the town whose bell it is (null: no bell rang).
@@ -592,7 +592,6 @@ func _go_to_raid() -> void:
 		return
 	main.game_map.selection_mgr.select_many(there)
 	_army().note_pick()
-	_back["there"] = there
 	var called: Array = ArmyPicker._without(ArmyOrders._who_is_called(who), there)
 	if _raid["enemies"] >= there.size() * TOO_FEW and called.size() >= ArmyPicker.GROUP_LEAST:
 		_army().expect_call()
@@ -633,7 +632,7 @@ func _remember_way_back(told: Array) -> void:
 	for node: Node2D in main.game_map.selection_mgr.selected:
 		if node is UnitBase and node.player_owner == 0:
 			people.append({"unit": weakref(node), "sent": false})
-	_back = {"focus": (orders.handlers[&"pad"] as PadOrders).look.focus(), "people": people, "ordered": _army().had_order(), "there": main.game_map.selection_mgr.selected.duplicate(),
+	_back = {"focus": (orders.handlers[&"pad"] as PadOrders).look.focus(), "people": people, "ordered": _army().had_order(),
 		"raids": told + _raid_keys, "until": Time.get_ticks_msec() + BACK_MSEC}
 	# The second tap of a quick thumb was meant for the raid.
 	deck.card(&"field:raid").ignore_presses(ControlDeck.LEAVE_MSEC)
