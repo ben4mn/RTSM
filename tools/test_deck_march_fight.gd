@@ -22,6 +22,7 @@ func run_cases() -> void:
 	_home = map.world_to_tile(tc.global_position)
 	await _a_far_building()
 	await _in_sight_of_it()
+	await _somebody_walks_beside_them()
 	await _a_gathering()
 	await _friends_under_the_arrows()
 	await _around_the_enemy()
@@ -70,6 +71,32 @@ func _in_sight_of_it() -> void:
 	UnitBattleSense.send_at(men, house)
 	expect(men.all(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.ATTACKING and man.attack_building_target == house), "in sight of the House they march")
 	remove(men)
+	_raze(house)
+
+
+## Sent at a building, they pass an enemy who strikes nobody: a few of an army take him
+## on and the others walk on. A raid goes on.
+func _somebody_walks_beside_them() -> void:
+	var goal: Vector2i = _home + Vector2i(44, -44)
+	var house: BuildingBase = _their_house(goal)
+	for count: int in [12, 4]:
+		GameManager.game_time += 60.0
+		var men: Array[Node2D] = _group(T.CAVALRY if count == 4 else T.INFANTRY, count, _home + Vector2i(18, -18))
+		map.selection_mgr.select_many(men)
+		main._on_touch_attack_move_command(goal)
+		await step(1.0)
+		expect(men.all(UnitBattleSense.holds_building_order), "the House is not their order")
+		var foe: UnitBase = _still(place(T.INFANTRY, 1, men[0].global_position + Vector2(-60, 10)))
+		foe.max_hp = 900.0
+		foe.hp = 900.0
+		await step(1.0)
+		var on_him: int = men.filter(func(man: UnitBase) -> bool: return man.attack_target == foe).size()
+		expect(on_him == 0 if count == 4 else on_him >= 1 and on_him <= UnitBattleSense.TAKE_ON + 1, "%d of %d turn on one enemy they pass" % [on_him, count])
+		expect(men.any(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.MOVING and UnitBattleSense.holds_building_order(man)), "nobody walks on")
+		foe.take_damage(99999.0)
+		await step(1.0)
+		expect(men.all(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.MOVING and UnitBattleSense.holds_building_order(man)), "after him they do not go on to the House")
+		remove(men)
 	_raze(house)
 
 

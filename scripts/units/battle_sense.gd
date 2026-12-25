@@ -29,6 +29,10 @@ const RESTING_HEALTH: float = 0.5
 const HEALED_SHARE: float = 0.9
 ## So many together go after somebody under the arrows of a building.
 const MANY_UNDER_ARROWS: int = 8
+## An army on its way to a building does not leave a soldier of theirs alone who is this
+## near, in tiles: so many of them take him on, and the others walk on.
+const PASS_TILES: float = 3.0
+const TAKE_ON: int = 3
 ## He looks this far ahead for arrows, in world units, and this often.
 const ARROWS_AHEAD: float = 40.0
 const ARROWS_LOOK_SECONDS: float = 0.2
@@ -519,9 +523,24 @@ static func _striker_of(unit: UnitBase) -> UnitBase:
 	return best
 
 
-## On the way to a building he was sent at: only who strikes his side stops him.
+## On the way to a building he was sent at: only who strikes his side stops him, and
+## some of an army whoever is right beside them.
 static func may_turn_on(enemy: UnitBase, unit: UnitBase) -> bool:
-	return enemy.current_state == UnitBase.State.ATTACKING and _strikes(enemy, unit.player_owner) and may_follow(enemy, unit)
+	return (enemy.current_state == UnitBase.State.ATTACKING and _strikes(enemy, unit.player_owner) or _is_passed(enemy, unit)) and may_follow(enemy, unit)
+
+
+static func _is_passed(enemy: UnitBase, unit: UnitBase) -> bool:
+	if enemy.damage <= 0.0 or enemy.unit_type == UnitData.UnitType.VILLAGER or unit.unit_type == UnitData.UnitType.SIEGE \
+			or tiles_on_ground(enemy.global_position - unit.global_position) > PASS_TILES:
+		return false
+	var men: int = 1
+	var on_him: int = 0
+	for node: Node in unit.get_nearby_units(FIGHT_RADIUS):
+		var other := node as UnitBase
+		if other != null and other != unit and other.player_owner == unit.player_owner and keeps_post(other):
+			men += 1
+			on_him += int(is_instance_valid(other.attack_target) and other.attack_target == enemy)
+	return men >= MANY_UNDER_ARROWS and on_him < TAKE_ON
 
 
 ## Nobody left to fight here and no other order: march on to where the enemy
