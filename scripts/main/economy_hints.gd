@@ -119,7 +119,10 @@ func _remedy(kind: String, finder: WorkFinder, patches: Array[Vector2]) -> Strin
 	if kind == "food":
 		var cost: Dictionary = BuildingData.get_building_cost(BuildingData.BuildingType.FARM, 0)
 		return "Tap Build, then Farm." if ResourceManager.can_afford(0, cost) else "Cut wood for a Farm."
-	if finder.places(0, kind).any(func(place: Dictionary) -> bool:
-			return not patches.any(func(patch: Vector2) -> bool: return patch.distance_to(place["tile"]) <= WorkFinder.PATCH_TILES)):
+	var others: Array = finder.places(0, kind).filter(func(place: Dictionary) -> bool:
+		return not patches.any(func(patch: Vector2) -> bool: return patch.distance_to(place["tile"]) <= WorkFinder.PATCH_TILES))
+	# Never a Camp that its card would not offer.
+	var deck_orders: DeckOrders = main.get("deck_orders") as DeckOrders
+	if not others.is_empty() and (deck_orders == null or (deck_orders.handlers[&"build"] as BuildOrders).sites.has_camp_for(kind)):
 		return "Tap Build, then Camp."
-	return "Send a Scout to find more."
+	return "The next %s is not safe." % kind if others.any(func(place: Dictionary) -> bool: return place["own"] and int(place["left"]) > 0) else "Send a Scout to find more."

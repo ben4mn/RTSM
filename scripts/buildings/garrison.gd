@@ -807,6 +807,31 @@ static func request_bell(match_main: Node, town_center: BuildingBase, clearing: 
 		ring(town_center)
 
 
+## Local player: the villagers hidden there go back to work, whether a bell called
+## them, they ran in or were sent. A Town Center lets out its towers as well.
+## How many came out, 0 where only the server knows.
+static func request_release(shelter: BuildingBase) -> int:
+	if not accepts(shelter) or shelter.player_owner != 0 or GameManager.current_state != GameManager.GameState.PLAYING:
+		return 0
+	if NetworkSession.is_client():
+		var rings: bool = shelter.bell_active and shelter.building_type == BuildingData.BuildingType.TOWN_CENTER
+		NetworkSession.send_command("bell" if rings else "ungarrison", {"target": NetworkSession.entity_id(shelter)})
+		return 0
+	var hidden: Array[UnitBase] = _own_units(shelter) + garrisoned_units(shelter)
+	for tower: BuildingBase in _towers(shelter.player_owner):
+		if tower != shelter:
+			hidden.append_array(garrisoned_units(tower))
+	hidden = hidden.filter(func(unit: UnitBase) -> bool: return unit is Villager and unit._garrison_target != null)
+	release(shelter)
+	hidden = hidden.filter(func(unit: UnitBase) -> bool: return unit._garrison_target == null)
+	var economy: TouchEconomy = TouchEconomy.of(get_director().main) if get_director() != null else null
+	for villager: Villager in hidden:
+		if economy != null and villager.current_state == UnitBase.State.IDLE and not villager.has_active_gather_order():
+			villager._clear_recovery()
+			economy.put_to_work(villager)
+	return hidden.size()
+
+
 func _on_player_garrison_command(building: Node2D) -> void:
 	## SelectionManager "Garrison" (hold an own Town Center / Watch Tower with
 	## units selected).
@@ -1147,6 +1172,21 @@ class Badge extends Node2D:
 		visible = bell or inside > 0 or repairing
 		set_process(visible)
 
+	## The bell or the number of those inside, drawn there, under a finger that may
+	## miss it by `reach`. The hammer is none.
+	func is_at(world: Vector2, reach: float) -> bool:
+		if not is_visible_in_tree() or not (bell or inside > 0):
+			return false
+		var middle: Vector2 = building.global_position + _anchor() * DRAW_SCALE
+		var plate := Rect2(middle, Vector2.ZERO).grow(12.5 * DRAW_SCALE)
+		if bell and inside > 0:
+			plate.end.x += 26.0 * DRAW_SCALE
+		return plate.grow(reach).has_point(world)
+
+	## Above the health bar and the drop-off letters of a selected building.
+	func _anchor() -> Vector2:
+		return Vector2(building._footprint_center.x, building._visual_top - 46.0) / DRAW_SCALE
+
 	func _process(delta: float) -> void:
 		if repairing and not Garrison.is_being_repaired(building):
 			refresh()
@@ -1158,8 +1198,7 @@ class Badge extends Node2D:
 	func _draw() -> void:
 		if not is_instance_valid(building):
 			return
-		# Above the health bar and the drop-off letters of a selected building.
-		var anchor := Vector2(building._footprint_center.x, building._visual_top - 46.0) / DRAW_SCALE
+		var anchor: Vector2 = _anchor()
 		var ink := Color("1d2b2c")
 		var paper := Color("e8e5db")
 		if bell:

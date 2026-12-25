@@ -2,8 +2,9 @@ class_name DeckBar
 extends DeckPanel
 ## A row or rows of cards along the bottom. Override `build()`: add the cards,
 ## then name their order in `rows`. No card ever moves. The place of one that is
-## not there stays free: one sees the map there, and a tap between its neighbours
-## does nothing.
+## not there stays free: one sees the map there, but a tap in the band of an open
+## row never reaches it, and says what will stand there. Only what is dropped
+## there is meant for the map.
 
 const FADE_SECONDS := 0.12
 
@@ -79,7 +80,21 @@ func is_in_use() -> bool:
 
 
 func _has_point(point: Vector2) -> bool:
-	return _touch_rects().any(func(rect: Rect2) -> bool: return rect.has_point(point))
+	return spans(global_position + point) or _touch_rects().any(func(rect: Rect2) -> bool: return rect.has_point(point))
+
+
+func _gui_input(event: InputEvent) -> void:
+	super(event)
+	if event is InputEventScreenTouch and event.pressed and alone == &"":
+		for card: DeckCard in cards.values():
+			if not card.visible and Rect2(card.position, card.size).has_point(event.position) and empty_line(card.id) != "":
+				deck.say(empty_line(card.id))
+				return
+
+
+## Override: what a tap on the place of a card that is not there yet says.
+func empty_line(_id: StringName) -> String:
+	return ""
 
 
 func get_bounds() -> Array[Rect2]:
@@ -90,17 +105,27 @@ func get_bounds() -> Array[Rect2]:
 	return bounds
 
 
-## `point`, of the screen, lies between two cards of a row.
+## `point`, of the screen, lies in the band of an open row: on a card, in a gap or
+## on a place that is empty now.
 func spans(point: Vector2) -> bool:
 	if not is_visible_in_tree() or alone != &"":
 		return false
-	return rows.any(func(row: Array) -> bool:
-		var across: Rect2 = Rect2()
+	return _bands().any(func(row: Array) -> bool:
+		var band: Rect2 = Rect2()
 		for id: StringName in row:
-			if cards[id].visible and cards[id].is_here():
-				var rect := Rect2(global_position + cards[id].position, cards[id].size)
-				across = rect if not across.has_area() else across.merge(rect)
-		return across.has_point(point))
+			var rect := Rect2(global_position + cards[id].position, cards[id].size)
+			band = rect if not band.has_area() else band.merge(rect)
+		if not band.has_area():
+			return false
+		band = band.grow(TOUCH_MARGIN)
+		if band.end.y + DeckGeometry.GAP * 2.0 >= global_position.y + size.y:
+			band.end.y = global_position.y + size.y
+		return band.has_point(point))
+
+
+## Override: the cards of each row, with those whose place is empty now.
+func _bands() -> Array[Array]:
+	return rows
 
 
 ## What takes touches, in the bar's own units: every card, the gap around it,

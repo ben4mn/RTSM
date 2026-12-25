@@ -25,6 +25,7 @@ func run_cases() -> void:
 	await _test_held_raid()
 	await _test_bell()
 	await _test_bell_meaning()
+	await _test_sign()
 	await _test_online_bell()
 	await _test_bar_bell()
 	await _test_bar_changes_under_a_thumb()
@@ -162,9 +163,12 @@ func _test_bell_meaning() -> void:
 	touch(0, bell, true)
 	main.home_attacked.emit(other.global_position)
 	await wait(0.5)
+	expect(card(&"field:bell").caption == "Back to work", "under the thumb it became %s" % card(&"field:bell").caption)
 	touch(0, bell, false)
 	expect(not other.bell_active and not tc.bell_active, "a held Back to work rang in the other town")
 	await wait(0.6)
+	main.home_attacked.emit(other.global_position)
+	await wait(0.4)
 	expect(card(&"field:bell").caption == "Hide villagers", "the other town offers %s" % card(&"field:bell").caption)
 	tap(&"field:bell")
 	expect(other.bell_active and not tc.bell_active, "a fresh tap does not ring there")
@@ -179,6 +183,47 @@ func _test_bell_meaning() -> void:
 	await _quiet()
 	remove([worker])
 	_raze(other)
+
+
+## While villagers hide, a raid elsewhere does not take "Back to work" away, and a
+## tap on the bell above the Town Center calls them out, raid or not.
+func _test_sign() -> void:
+	var other: BuildingBase = _second_town(Vector2i(18, -18))
+	var tower: BuildingBase = main._spawn_building(B.WATCH_TOWER, 0, free_tile(tc_tile() + Vector2i(-6, 4)))
+	tower.complete_instantly()
+	var worker: UnitBase = place(T.VILLAGER, 0, other.global_position + Vector2(-60, 110))
+	await look_at_place(tc.global_position)
+	await _quiet()
+	map.selection_mgr.deselect_all()
+	Garrison.ring(tc)
+	await step_until(func() -> bool: return Garrison.count(tc) + Garrison.count(tower) >= 4, 30.0)
+	for turn: int in 3:
+		main.home_attacked.emit(other.global_position)
+		await wait(0.3)
+		expect(card(&"field:bell").caption == "Back to work", "with villagers hidden the button became %s" % card(&"field:bell").caption)
+	var badge: Garrison.Badge = tc.get_meta("garrison_badge")
+	expect(badge.visible, "no bell above the Town Center")
+	var sign_at: Vector2 = tc.global_position + badge._anchor() * Garrison.Badge.DRAW_SCALE
+	await look_at_place(sign_at)
+	expect(not deck.owns_point(screen_of(sign_at)), "the sign is not on open screen: %s" % screen_of(sign_at))
+	tap_at(screen_of(sign_at))
+	await wait(0.2)
+	expect(not tc.bell_active and not tower.bell_active and Garrison.count(tc) + Garrison.count(tower) == 0 and "back to work" in line(), "a tap on the sign leaves %d inside: '%s'" % [Garrison.count(tc), line()])
+	await _quiet()
+	# Sent inside by hand, and a raider before the door.
+	var crew: Array = own_villagers().slice(0, 2)
+	for villager: Villager in crew:
+		villager.command_garrison(tc)
+	await step_until(func() -> bool: return Garrison.count(tc) >= 2, 40.0)
+	var raider: UnitBase = spawn(T.INFANTRY, 1, Vector2i(4, 4))
+	raider.set_process(false)
+	await wait(0.6)
+	tap_at(screen_of(sign_at))
+	expect(Garrison.count(tc) == 0, "the number above the Town Center lets nobody out: '%s'" % line())
+	remove([raider, worker])
+	_raze(other)
+	_raze(tower)
+	await _quiet()
 
 
 ## Online the bell answers when the server says so, and a tap only asks.

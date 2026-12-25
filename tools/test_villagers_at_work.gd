@@ -299,6 +299,11 @@ func _what_the_line_says() -> void:
 			_hold(node, 0)
 	_hold(tree, 10)
 	_finder.forget()
+	# Where enemies were a moment ago the card offers no Camp, so the line asks for none.
+	var sites: BuildSites = (main.deck_orders.handlers[&"build"] as BuildOrders).sites
+	sites._enemies_at[Vector2i(tree.tile_position) / BuildSites.RISK_GRID] = GameManager.game_time
+	expect(_hints.assess("wood") == "Wood is nearly gone. The next wood is not safe.", "beside enemies it says: %s" % _hints.assess("wood"))
+	sites._enemies_at.clear()
 	expect(_hints.assess("wood") == "Wood is nearly gone. Tap Build, then Camp.", "it says: %s" % _hints.assess("wood"))
 	_hold(tree, 5000)
 	_finder.forget()

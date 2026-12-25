@@ -101,6 +101,10 @@ func line_text() -> String:
 	return _line
 
 
+func empty_line(id: StringName) -> String:
+	return DeckWords.comes("Hire" if id == FREE else DeckWords.units(TrainOrders.TYPES[id]), TrainOrders._ages()[id]) if TrainOrders._ages().has(id) else ""
+
+
 ## The fields of a unit card. Shared with a building's own bar.
 static func card_state(offer: Dictionary) -> Dictionary:
 	var type: int = offer["type"]

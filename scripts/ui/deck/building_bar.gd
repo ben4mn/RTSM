@@ -49,6 +49,11 @@ func layout(geo: Dictionary) -> void:
 	line_rect = line_rect.grow_individual(-HEAD_WIDTH - DeckGeometry.GAP, 0, 0, 0)
 
 
+## A building has few cards and seven places: the free ones at the ends are the map's.
+func _bands() -> Array[Array]:
+	return [rows[0].filter(func(id: StringName) -> bool: return cards[id].visible)]
+
+
 func refresh(snapshot: Dictionary) -> void:
 	var data: Dictionary = snapshot.get("building", {})
 	_line = data.get("line", "")

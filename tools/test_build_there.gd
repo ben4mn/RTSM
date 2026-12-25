@@ -129,10 +129,32 @@ func _other_orders_end_it() -> void:
 	tap(&"build:house")
 	await wait(0.8)
 	site = _last()
-	_orders.fresh._until = 0
+	deck.close_bar(true)
+	await wait(0.8)
 	tap_at(_spot(B.HOUSE, _tile(site)))
 	await frames(2)
-	expect(_last() == site, "after six seconds it must stay")
+	expect(_last() == site and not _orders.fresh.is_open(), "with the row closed a tap still moves the House")
+	await _open()
+	await wait(0.4)
+	tap_at(_spot(B.HOUSE, _tile(site)))
+	await frames(2)
+	expect(_last() == site, "with the row open again it moves once more")
+	await _finish()
+	await _open()
+	tap(&"build:farm")
+	await wait(0.8)
+	site = _last()
+	site.build_progress = TouchEconomy.MOVES_UNTIL
+	tap_at(_spot(B.FARM, _tile(site)))
+	await frames(2)
+	expect(_last() == site, "a Farm this far built moves")
+	await _finish()
+	# Placed without the row: nothing to move, and the line does not offer it.
+	deck.close_bar(true)
+	GameManager.move_hints_left = 2
+	_orders.build_near_home(B.FARM)
+	expect(not _orders.fresh.is_open() and "Tap the map" not in line(), "without the row it says: %s" % line())
+	GameManager.move_hints_left = 0
 	await _finish()
 	# With soldiers in hand a tap is their order.
 	await _open()
@@ -258,6 +280,23 @@ func _town() -> void:
 	for offset: Vector2i in [Vector2i(6, 0), Vector2i(-6, 0), Vector2i(0, 6), Vector2i(0, -6)]:
 		spawn_at(UnitData.UnitType.SCOUT, 0, free_tile(gold.tile_position + offset))
 	await step(1.5)
+	# Where enemies were seen half a minute ago, or beside a Sacred Site that is not his, none is founded.
+	var sites: BuildSites = _orders.sites
+	var free: Vector2i = TownPlaces.find(sites)
+	sites._enemies_at[(free + Vector2i(12, 0)) / BuildSites.RISK_GRID] = GameManager.game_time
+	var other: Vector2i = TownPlaces.find(sites)
+	expect(free != BuildSites.NONE and (other == BuildSites.NONE or Vector2(other - free - Vector2i(12, 0)).length() > 11.0), "with enemies seen 12 tiles from %s it goes to %s" % [free, other])
+	sites._enemies_at.clear()
+	var ring: Node2D = map.sacred_site
+	var ring_at: Vector2 = ring.global_position
+	ring.global_position = map.tile_to_world(free + Vector2i(9, 0))
+	other = TownPlaces.find(sites)
+	expect(other == BuildSites.NONE or Vector2(other - free - Vector2i(9, 0)).length() > 11.0, "with the Sacred Site 9 tiles from %s it goes to %s" % [free, other])
+	var holder: int = ring.owning_player
+	ring.owning_player = 0
+	expect(TownPlaces.find(sites) == free, "his own Sacred Site keeps his town away")
+	ring.owning_player = holder
+	ring.global_position = ring_at
 	await _open()
 	tap(&"build:town_center")
 	await frames(2)
