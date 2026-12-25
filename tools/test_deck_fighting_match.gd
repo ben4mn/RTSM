@@ -395,7 +395,8 @@ func _test_hammer() -> void:
 		touch(1, _spot + Vector2(turn % 5 * 6, 0), false)
 		picked_far += _sel.selected.filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit in far).size()
 		for unit: Variant in _sel.selected:
-			if is_instance_valid(unit) and unit is UnitBase and unit.current_state == UnitBase.State.MOVING and not unit.attack_move:
+			# A villager who carries his food past the finger is at work.
+			if is_instance_valid(unit) and unit is UnitBase and not unit is Villager and unit.current_state == UnitBase.State.MOVING and not unit.attack_move:
 				ran.append("%s in turn %d after %s" % [DeckWords.unit(unit.unit_type), turn, id])
 		await wait(0.03)
 	expect(picked_far == 0 and _all(far, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), "men outside the view joined: picked %d, states %s" % [picked_far, far.map(func(unit: UnitBase) -> int: return unit.current_state)])
