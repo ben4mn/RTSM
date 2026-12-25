@@ -275,7 +275,7 @@ func _test_in_a_fight() -> void:
 	for line: String in ["Etienne fell. 7 kills.", "Etienne has 7 kills"]:
 		var said: Dictionary = NoticeRules.sort(line)
 		rules.offer(said["text"], said["icon"], said["rank"], said["note"])
-	var shown: Array[Dictionary] = rules.advance(100, true, 2)
+	var shown: Array[Dictionary] = rules.advance(100, true, [0, 1])
 	expect(shown.size() == 1 and shown[0]["text"] == "Etienne fell", "in a fight the row shows %s" % [shown])
 	main._fight_report.watching = false
 	await _clear()

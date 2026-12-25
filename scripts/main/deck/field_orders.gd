@@ -339,7 +339,8 @@ func tick() -> void:
 		if now - int(_aside[1]) <= ASIDE_MSEC and not loaded:
 			deck.say(_aside[0])
 		_aside = []
-	_news = notices.advance(passed, deck.snapshot.get("fighting", false), (deck.panel(&"notices") as NoticeLane).room())
+	var free: Array[int] = (deck.panel(&"notices") as NoticeLane).places(not _raid.is_empty() or not _back.is_empty() or _bell == "hide", _bell != "")
+	_news = notices.advance(passed, deck.snapshot.get("fighting", false), free)
 
 
 ## Distance on the ground in tiles: the field is seen from an angle.

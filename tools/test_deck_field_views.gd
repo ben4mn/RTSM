@@ -15,6 +15,7 @@ func _run() -> void:
 	AudioManager.set_all_enabled(false)
 	_test_sorting()
 	_test_order()
+	_test_places()
 	_test_sacred()
 	await _test_views()
 	if _failures.is_empty():
@@ -51,44 +52,69 @@ func _test_order() -> void:
 	rules.offer("A farm lies empty", "farm", NoticeRules.OTHER)
 	rules.offer("Forging is ready", "research", NoticeRules.AGE)
 	rules.offer("You hold the Sacred Site", "sacred", NoticeRules.SACRED)
-	_expect(_texts(rules.advance(200, false, 2)) == ["You hold the Sacred Site", "Forging is ready"], "the two most important come first")
-	_expect(_texts(rules.advance(200, true, 2)) == ["You hold the Sacred Site"], "in a fight only Sacred news")
-	_expect(rules.advance(200, true, 0).is_empty(), "a raid and the bell leave no room")
+	_expect(_texts(rules.advance(200, false, [0, 1])) == ["You hold the Sacred Site", "Forging is ready"], "the two most important come first")
+	_expect(_texts(rules.advance(200, true, [0, 1])) == ["You hold the Sacred Site"], "in a fight only Sacred news")
+	_expect(rules.advance(200, true, []).is_empty(), "a raid and the bell leave no room")
 	for step: int in 24:
-		rules.advance(500, true, 2)
-	_expect(_texts(rules.advance(200, false, 2)) == ["Forging is ready"], "after the fight the age and research are told, small news is old")
+		rules.advance(500, true, [0, 1])
+	_expect(_texts(rules.advance(200, false, [0, 1])) == ["Forging is ready"], "after the fight the age and research are told, small news is old")
 	for step: int in 12:
-		rules.advance(500, false, 2)
-	_expect(rules.advance(200, false, 2).is_empty(), "news leaves after its time")
+		rules.advance(500, false, [0, 1])
+	_expect(rules.advance(200, false, [0, 1]).is_empty(), "news leaves after its time")
 	rules.offer("Forging is ready", "research", NoticeRules.AGE)
-	_expect(rules.advance(200, false, 2).is_empty(), "the same news twice within 20 s")
+	_expect(rules.advance(200, false, [0, 1]).is_empty(), "the same news twice within 20 s")
 	for step: int in 41:
-		rules.advance(500, false, 2)
+		rules.advance(500, false, [0, 1])
 	rules.offer("Forging is ready", "research", NoticeRules.AGE)
-	_expect(_texts(rules.advance(200, false, 2)) == ["Forging is ready"], "and again after 20 s")
+	_expect(_texts(rules.advance(200, false, [0, 1])) == ["Forging is ready"], "and again after 20 s")
 	rules.offer("You hold the Sacred Site", "sacred", NoticeRules.SACRED)
-	rules.advance(200, false, 2)
+	rules.advance(200, false, [0, 1])
 	rules.offer("They hold the Sacred Site", "sacred", NoticeRules.SACRED)
-	_expect(_texts(rules.advance(200, false, 2)) == ["They hold the Sacred Site", "Forging is ready"], "two holders at once")
+	_expect(_texts(rules.advance(200, false, [0, 1])) == ["They hold the Sacred Site", "Forging is ready"], "two holders at once")
 	rules.offer("You hold the Sacred Site", "sacred", NoticeRules.SACRED)
-	_expect(_texts(rules.advance(200, false, 2)) == ["Forging is ready"], "the old holder stays because the new one was just told")
+	_expect(_texts(rules.advance(200, false, [0, 1])) == ["Forging is ready"], "the old holder stays because the new one was just told")
 	rules = NoticeRules.new()
 	rules.offer("You lost 3, they lost 9", "army", NoticeRules.FIGHT, "Fight won. Best: Archer, 4 kills")
 	rules.offer("War horn from the north", "attack", NoticeRules.WARNING)
-	_expect(_texts(rules.advance(200, true, 2)) == ["War horn from the north"], "in a fight a warning comes, the end of another fight waits")
-	_expect(_texts(rules.advance(200, false, 2)) == ["War horn from the north", "You lost 3, they lost 9"], "and is told afterwards")
+	_expect(_texts(rules.advance(200, true, [0, 1])) == ["War horn from the north"], "in a fight a warning comes, the end of another fight waits")
+	_expect(_texts(rules.advance(200, false, [0, 1])) == ["War horn from the north", "You lost 3, they lost 9"], "and is told afterwards")
 	rules = NoticeRules.new()
 	rules.offer("Forging is ready", "research", NoticeRules.AGE)
 	rules.offer("You lost 3, they lost 9", "army", NoticeRules.FIGHT, "Fight won")
 	rules.offer("He chose Raiders", "attack", NoticeRules.PLAN)
 	for step: int in 34:
-		rules.advance(500, true, 2)
-	_expect(_texts(rules.advance(200, false, 2)) == ["He chose Raiders"], "after a long fight old research and an old fight are told")
+		rules.advance(500, true, [0, 1])
+	_expect(_texts(rules.advance(200, false, [0, 1])) == ["He chose Raiders"], "after a long fight old research and an old fight are told")
 	rules = NoticeRules.new()
 	rules.offer("Forging is ready", "research", NoticeRules.AGE)
-	rules.advance(200, false, 2)
+	rules.advance(200, false, [0, 1])
 	rules.forget("Forging is ready")
-	_expect(rules.advance(200, false, 2).is_empty(), "what is no longer true leaves at once")
+	_expect(rules.advance(200, false, [0, 1]).is_empty(), "what is no longer true leaves at once")
+
+
+## What stands somewhere stays there until it ends; what comes takes the place that is
+## free, and nothing makes room for it.
+func _test_places() -> void:
+	var rules := NoticeRules.new()
+	rules.offer("Forging is ready", "research", NoticeRules.AGE)
+	rules.offer("Shrine taken", "gold", NoticeRules.OTHER)
+	_expect(_places(rules.advance(200, false, [0, 1])) == {"Forging is ready": 0, "Shrine taken": 1}, "the greater news does not come first")
+	rules.advance(3000, false, [0, 1])
+	rules.forget("Forging is ready")
+	_expect(_places(rules.advance(200, false, [0, 1])) == {"Shrine taken": 1}, "the second notice slides when the first one ends")
+	rules.offer("You hold the Sacred Site", "sacred", NoticeRules.SACRED)
+	_expect(_places(rules.advance(200, false, [0, 1])) == {"You hold the Sacred Site": 0, "Shrine taken": 1}, "greater news moves what stands there")
+	rules.offer("War horn from the north", "attack", NoticeRules.WARNING)
+	_expect(_places(rules.advance(200, false, [0, 1])) == {"You hold the Sacred Site": 0, "Shrine taken": 1}, "a third notice takes a place that is not free")
+	_expect(_places(rules.advance(200, false, [1])) == {"Shrine taken": 1}, "a raid in the first place moves its news down")
+	_expect(_places(rules.advance(200, false, [0, 1])) == {"War horn from the north": 0, "Shrine taken": 1}, "news that a raid has ended comes back, or the waiting one does not come")
+
+
+func _places(news: Array[Dictionary]) -> Dictionary:
+	var places: Dictionary = {}
+	for entry: Dictionary in news:
+		places[entry["text"]] = entry["place"]
+	return places
 
 
 func _texts(news: Array[Dictionary]) -> Array:
