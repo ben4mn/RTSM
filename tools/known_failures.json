@@ -77,9 +77,6 @@
  "test_map_style_menu": {
   "reason": "timeout"
  },
- "test_moving_target_pursuit": {
-  "reason": "ERROR: [FAIL] moving_target_pursuit: pursuer connects after naturally closing the initial gap"
- },
  "test_network_resource_rally": {
   "reason": "ERROR: one exact100F debit"
  },
