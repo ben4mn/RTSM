@@ -26,6 +26,8 @@ const ON_IT_PX := 14.0
 ## Farther from your Town Centers and Camps nobody leaves his work for it, and
 ## soldiers who are sent there march.
 const HOME_TILES := 14.0
+## Who works this near to a source works there.
+const AT_IT_TILES := 3.0
 ## Idle soldiers come from this far for a boar.
 const HUNT_TILES := 24.0
 ## So long the way there and the fight take about.
@@ -57,11 +59,14 @@ var _hunted: Dictionary = {}
 var _was_raided: bool = false
 ## The last "nobody can go": {"job", "place", "line"}.
 var _refused: Dictionary = {}
+## Who stood before the source of the last tap: a double tap means him.
+var _before_it: WeakRef
 
 
 func ready() -> void:
 	main.game_map.selection_mgr.bare_tap = tap
 	main.game_map.selection_mgr.job_tap = tap_with_soldiers
+	main.game_map.selection_mgr.again_tap = _pick_who_stands_there
 	main.game_map.add_child(mark)
 
 
@@ -78,6 +83,7 @@ func tick() -> void:
 ## SelectionManager._find_under says. False: the tap means what it always meant.
 func tap(found: Dictionary, world: Vector2) -> bool:
 	var selection: SelectionManager = main.game_map.selection_mgr
+	_before_it = null
 	if GameManager.current_state != GameManager.GameState.PLAYING or selection.let_go_recently():
 		return false
 	var army: ArmyOrders = orders.handlers[&"army"]
@@ -110,6 +116,9 @@ func tap_with_soldiers(world: Vector2) -> bool:
 		if not men.is_empty() and _send_hunters(job, men):
 			# They have their order.
 			selection.deselect_all()
+			var hunters: Array[Node2D] = []
+			hunters.assign(men)
+			selection.keep_sent(hunters)
 			orders.refresh()
 			return true
 	var place: bool = job is BuildingBase and job.player_owner == 0 and job.provides_food and job.state == BuildingBase.State.ACTIVE
@@ -157,9 +166,18 @@ func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool
 		return _take_site(main.game_map.sacred_site)
 	if under == TapRules.Under.ENEMY:
 		return _tell_enemy(node)
+	if guest and _build().fresh.is_open() and (node is Villager or _walks_past(node, selection)):
+		return _move_fresh(world, selection)
+	if guest:
+		var source: ResourceNode = _source_behind(node, world, selection)
+		if source != null:
+			_before_it = weakref(node)
+			if not (_build().fresh.move_beside(source) or _work_at(source) or _tell_why(source)):
+				selection.told.emit(source)
+			return true
 	if node is Villager:
 		# At his tree the finger may mean the tree.
-		var resource: Node2D = selection._get_resource_at(world, true)
+		var resource := selection._get_resource_at(world, true) as ResourceNode
 		return resource != null and resource.global_position.distance_to(world) < away and (_build().fresh.move_beside(resource) or _work_at(resource))
 	var sheep: Node2D = _nearest_at(world, WildlifeDirector.of(main.game_map).nodes.filter(_is_stray), selection.touch_resource_hit_radius_px)
 	if sheep != null and sheep.global_position.distance_to(world) < away:
@@ -170,8 +188,7 @@ func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool
 		TapRules.Under.OWN_BUILDING:
 			if _build().fresh.is_it(node):
 				return true
-			_send_builder(node)
-			return _send_farmer(node)  # Else its bar opens as always.
+			return _send_builder(node) or _send_farmer(node)  # Else its bar opens as always.
 		TapRules.Under.SITE:
 			return _take_site(node)
 		TapRules.Under.GROUND:
@@ -180,6 +197,52 @@ func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool
 				return _take_site(site)
 			return _build().fresh.move_to(world) or _ride_into_dark(world)
 	return false
+
+
+## The next tap means "there instead", whoever stands under the finger.
+func _move_fresh(world: Vector2, selection: SelectionManager) -> bool:
+	var fresh: FreshSite = _build().fresh
+	if fresh.stands_at(world):
+		return true
+	var source := selection._get_resource_at(world, true) as ResourceNode
+	return source != null and (fresh.move_beside(source) or _work_at(source)) or fresh.move_to(world)
+
+
+## The source on whose picture the finger lies, when `man` before it only works
+## there or walks past, or null: then the finger means him.
+func _source_behind(man: UnitBase, world: Vector2, selection: SelectionManager) -> ResourceNode:
+	var source: ResourceNode = _source_at(world, selection)
+	if source == null:
+		return null
+	if man is Villager and man.get_economy_task() == source.resource_type and FieldOrders.tiles_between(man.global_position, source.global_position) <= AT_IT_TILES:
+		return source
+	# Woods are large: a soldier who is hit himself is meant there.
+	return source if _walks_past(man, selection) and (man is Villager or source.resource_type != "wood" or not selection._is_touch_on_unit_body(man, world)) else null
+
+
+func _walks_past(man: UnitBase, selection: SelectionManager) -> bool:
+	return man.current_state == UnitBase.State.MOVING and (man is Villager or selection.is_peace())
+
+
+func _source_at(world: Vector2, selection: SelectionManager) -> ResourceNode:
+	var best := selection._get_resource_at(world, true) as ResourceNode
+	if best != null and _is_on(best, world):
+		return best
+	best = null
+	for entry: Node in main.get_tree().get_nodes_in_group("resources"):
+		var source := entry as ResourceNode
+		if source != null and _is_on(source, world) and selection._is_resource_target_valid_for_local_player(source) \
+				and (best == null or source.global_position.distance_squared_to(world) < best.global_position.distance_squared_to(world)):
+			best = source
+	return best
+
+
+func _pick_who_stands_there() -> void:
+	var man := _before_it.get_ref() as UnitBase if _before_it != null else null
+	_before_it = null
+	if man != null and man.is_inside_tree() and man.current_state != UnitBase.State.DEAD:
+		main.game_map.selection_mgr.select_single(man)
+		orders.refresh()
 
 
 ## At every next House of his the hand is empty again: the soldiers who are there
@@ -456,10 +519,34 @@ func _count_at(source: Node2D) -> int:
 		return worker.has_active_gather_order() and worker.gather_target == source).size()
 
 
-func _send_builder(building: BuildingBase) -> void:
-	if building.player_owner == 0 and building.state == BuildingBase.State.CONSTRUCTING and FoundationRescue.needs_builder(building) and not _build()._is_waiting(building):
-		MatchDiary.note("map job build")
-		_build().send_builder(building)
+## False: somebody builds there, or nobody can, and its bar opens.
+func _send_builder(building: BuildingBase) -> bool:
+	if building.player_owner != 0 or building.state != BuildingBase.State.CONSTRUCTING or _build()._is_waiting(building):
+		return false
+	if not FoundationRescue.needs_builder(building):
+		return not NetworkSession.is_client() and _call_builder_back(building)
+	if not _build().send_builder(building):
+		return false
+	MatchDiary.note("map job build")
+	deck.say("1 villager builds the %s." % DeckWords.building(building.building_type))
+	return true
+
+
+## Its builder ran from enemies and waits somewhere: he goes back to it now.
+func _call_builder_back(site: BuildingBase) -> bool:
+	var crew: Array[Villager] = _moves().villagers().filter(func(worker: Villager) -> bool: return worker.has_active_build_order() and worker.build_target == site)
+	if crew.is_empty() or not crew.all(func(worker: Villager) -> bool: return worker.is_auto_recovering()):
+		return false
+	if WorkerMoves._near_danger(main.game_map.world_to_tile(site.global_position), _moves()._dangers()):
+		deck.say("Enemies are too near. Nobody goes there.")
+		return false
+	MatchDiary.note("map job build")
+	for worker: Villager in crew:
+		worker.command_build(site)
+	main._supersede_worker_orders(0, crew)
+	VoiceLines.sent("build")
+	deck.say("The builder goes back to it.")
+	return true
 
 
 ## A Farm nobody works on gets the nearest idle villager, else one from another job.

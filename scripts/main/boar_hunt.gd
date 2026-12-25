@@ -54,7 +54,14 @@ func is_out(unit: UnitBase) -> bool:
 		or _hunters.any(func(entry: Dictionary) -> bool: return entry["unit"].get_ref() == unit and entry["orders"] in [-1, unit.orders_given])
 
 
+## What he was told to do next waits until the boar is down.
+func holds(unit: UnitBase) -> bool:
+	return _hunters.any(func(entry: Dictionary) -> bool: return entry["unit"].get_ref() == unit and entry["orders"] in [-1, unit.orders_given])
+
+
 func advance(delta: float) -> void:
+	# The first who stops may take the others along to what comes next.
+	var have_next: Array = _hunters.map(func(entry: Dictionary) -> UnitBase: return entry["unit"].get_ref() as UnitBase).filter(func(unit: UnitBase) -> bool: return unit != null and NextOrders.waits(unit))
 	for entry: Dictionary in _hunters.duplicate():
 		var unit := entry["unit"].get_ref() as UnitBase
 		var boar := entry["boar"].get_ref() as WildlifeNode
@@ -63,8 +70,11 @@ func advance(delta: float) -> void:
 		if boar == null or not boar.is_fighting() or not can_hunt(unit) or unit.orders_given != entry["orders"] or unit.current_state == UnitBase.State.ATTACKING:
 			_hunters.erase(entry)
 			if boar != null and not boar.is_fighting() and can_hunt(unit) and unit.orders_given == entry["orders"] and unit.current_state != UnitBase.State.ATTACKING:
-				_going_back[unit.get_instance_id()] = unit.orders_given
-				_step(unit, unit.command_attack_move.bind(entry["from"]))
+				if NextOrders.waits(unit):
+					_step(unit, unit.command_stop)
+				elif unit not in have_next:
+					_going_back[unit.get_instance_id()] = unit.orders_given
+					_step(unit, unit.command_attack_move.bind(entry["from"]))
 			if boar != null:
 				boar.hunters = boar.hunters.filter(func(one: WeakRef) -> bool: return one.get_ref() != null and one.get_ref() != unit)
 			continue

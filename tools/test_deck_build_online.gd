@@ -285,6 +285,7 @@ func _camp() -> void:
 	expect(_count() == before + 1 and main._player_buildings[0].back().building_type == B.RESOURCE_CAMP, "no Camp")
 	# Trees out of sight: online the player drags.
 	_orders._plan = {"kind": "walk", "crew": own_villagers(), "resource": "wood", "glows": false}
+	_orders._held = {}
 	_orders._plan_until = Time.get_ticks_msec() + 5000
 	deck.say("", 0.0)
 	main.deck_orders.refresh()

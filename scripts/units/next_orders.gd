@@ -77,6 +77,9 @@ static func start(unit: UnitBase) -> bool:
 
 
 static func _try(unit: UnitBase, for_comers: bool) -> bool:
+	var wild: WildlifeDirector = WildlifeDirector.of(unit._get_navigation_map())
+	if wild != null and wild.hunt.holds(unit):
+		return false
 	var number: int = unit.queued_orders[0]["wave"]
 	var wave: Dictionary = _wave(unit, number)
 	var id: int = unit.get_instance_id()
