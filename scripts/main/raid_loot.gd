@@ -114,6 +114,8 @@ func _pay(player_id: int, amounts: Dictionary, place: Vector2, from: String) -> 
 ## The number is only drawn; off the screen nobody sees it, the coins are heard.
 func _show(pay: Dictionary, place: Vector2) -> void:
 	AudioManager.play_ui("coins")
+	if _main.get("_fight_report") != null:
+		_main._fight_report.note_loot(pay, place)
 	if _main.get_tree().current_scene != null:
 		if not _number.is_empty() and GameManager.game_time - _number["at"] <= ONE_NUMBER_SECONDS and place.distance_to(_number["place"]) <= ONE_NUMBER_NEAR:
 			pay = pay.duplicate()

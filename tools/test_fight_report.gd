@@ -75,10 +75,37 @@ func _ready() -> void:
 		foe = _unit(W, 1)
 		_main.game_map.hidden.append(foe)
 		_kill(foe)
-	for index: int in 4:
+	for index: int in 2:
 		_kill(_unit(UnitData.UnitType.VILLAGER, 1))
 	_wait(7.0)
-	_expect(_main.hud.lines.is_empty(), "unseen deaths or villagers make a fight: %s" % [_main.hud.lines])
+	_expect(_main.hud.lines.is_empty(), "unseen deaths or two villagers make a fight: %s" % [_main.hud.lines])
+	# A raid tells the villagers and the gold, also gold from a House just before,
+	# but not what was paid elsewhere.
+	_start()
+	_report.note_loot({"gold": 40}, HERE)
+	_report.note_loot({"gold": 500}, HERE + Vector2(3000, 0))
+	for index: int in 10:
+		_kill(_unit(UnitData.UnitType.VILLAGER, 1))
+		_report.note_loot({"gold": 20, "food": 7}, HERE)
+	for index: int in 4:
+		_kill(_unit(W, 0))
+	_report._restore(JSON.parse_string(JSON.stringify(_report._capture(null))), null)
+	_wait(7.0)
+	_expect_line("Raid: 10 villagers, 240 gold. You lost 4")
+	_start()
+	for index: int in 3:
+		_kill(_unit(UnitData.UnitType.VILLAGER, 1))
+		_kill(_unit(W, 1))
+	_kill(_unit(W, 0))
+	_wait(7.0)
+	_expect_line("Raid: 3 villagers. You lost 1, they lost 3")
+	_start()
+	for index: int in 3:
+		_kill(_unit(UnitData.UnitType.VILLAGER, 1))
+	_wait(7.0)
+	_expect_line("Raid: 3 villagers")
+	_expect(NoticeRules.TABLE.any(func(row: Array) -> bool: return "Raid: 3 villagers".begins_with(row[0]) and row[1] == NoticeRules.To.LANE), "the lane does not know a raid")
+	_start()
 	# Your own villagers are not kept quiet.
 	for index: int in 3:
 		_kill(_unit(W, 1))

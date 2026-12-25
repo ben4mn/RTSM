@@ -44,6 +44,7 @@ const TABLE: Array[Array] = [
 	["* To the Sacred Site", To.LANE, "", WARNING, "sacred"],
 	# What a fight came to, only from FightReport. A tap looks there.
 	["You lost ", To.LANE, "", FIGHT, "army"],
+	["Raid: ", To.LANE, "", FIGHT, "army"],
 	["Your Scout fell", To.LANE, "", AGE, "view"],
 	["Enemies at your Scout", To.LANE, "", OTHER, "view"],
 	# Soldiers with a name, only from Heroes. A tap looks there.
