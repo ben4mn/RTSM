@@ -24,6 +24,8 @@ var _geo: Dictionary = {}
 ## Card -> the order a tap on it is now.
 var _orders: Dictionary[StringName, StringName] = {}
 var _done: Dictionary[StringName, bool] = {}
+## Card whose place is still empty -> what stands there, and when.
+var _later: Dictionary[StringName, String] = {}
 
 
 func build() -> void:
@@ -72,6 +74,14 @@ func line_text() -> String:
 	return ", ".join(parts)
 
 
+func empty_line(id: StringName) -> String:
+	return _later.get(id, "")
+
+
+func _bands() -> Array[Array]:
+	return [[] if _only_age else UpgradeOrders.LINES.keys(), _plan_cards()]
+
+
 func order_of(id: StringName) -> StringName:
 	return _orders.get(id, id)
 
@@ -100,6 +110,7 @@ func _refresh_line(card: DeckCard, line: Dictionary) -> void:
 		card.turned()
 	_orders[card.id] = order
 	_done[card.id] = step == STEP.DONE
+	_later[card.id] = UpgradeOrders.comes(line) if step == STEP.LATER else ""
 	card.apply(state)
 	card.accessibility_name = "%s %s%s" % [line["who"], line["effect"], {STEP.DONE: ", done", STEP.BUILD: ", needs a %s" % building}.get(step, "")]
 

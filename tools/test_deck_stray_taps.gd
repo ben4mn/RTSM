@@ -13,6 +13,7 @@ func run_cases() -> void:
 	map.fog_of_war.reveal_all()
 	await step(1.0)
 	_orders = main.deck_orders.handlers[&"build"]
+	await _empty_places()
 	await _notices()
 	await _save_hurt()
 	await _unpick()
@@ -22,6 +23,33 @@ func run_cases() -> void:
 	await _next_house()
 	await _next_house_in_a_save()
 	await _lit_card()
+
+
+## The whole band of an open row keeps a tap, also where a card comes later, and
+## says what comes there. Beside the row lies the map.
+func _empty_places() -> void:
+	var age: int = GameManager.players[0].age
+	GameManager.players[0].age = 1
+	var scout: UnitBase = spawn(U.SCOUT, 0, Vector2i(5, 3))
+	for case: Array in [[&"build", &"build:stable", "Stable comes with Age II"], [&"build", &"build:watch_tower", ""], [&"train", &"train:siege", "Siege comes with Age III"], [&"train", &"train:hire", "Hire comes with Age II"]]:
+		deck.open_bar(case[0])
+		main.deck_orders.refresh()
+		await wait(0.8)
+		map.selection_mgr.select_single(scout)
+		scout.command_stop()
+		var order: int = scout.get_command_generation()
+		expect(not card(case[1]).visible, "%s is there in Age I" % case[1])
+		tap_at(card(case[1]).get_global_rect().get_center())
+		await wait(0.1)
+		expect(scout.get_command_generation() == order, "a tap on the empty place of %s sent the Scout away" % case[1])
+		expect(case[2] == "" or line() == case[2], "the empty place of %s says '%s'" % [case[1], line()])
+	deck.open_bar(&"build")
+	expect(not deck.owns_point(card(&"build:house").get_global_rect().position - Vector2(4, 60)), "the map above the row is closed")
+	deck.close_bar()
+	remove([scout])
+	GameManager.players[0].age = age
+	main.deck_orders.refresh()
+	await wait(0.8)
 
 
 ## A fresh raid card and a fresh news card both keep the tap.

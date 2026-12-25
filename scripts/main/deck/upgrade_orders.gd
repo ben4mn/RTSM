@@ -67,7 +67,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 func _take(line: Dictionary, holds: bool) -> void:
 	var step: int = line["step"]
 	if step == Step.LATER or step == Step.DONE and line.has("next"):
-		deck.say(DeckWords.comes(line.get("next", "%s %s" % [line["who"], line["effect"]]), line["age"]))
+		deck.say(comes(line))
 	elif holds:
 		deck.say(TechData.get_effect_line(line["research"], 0), READ_SECONDS)
 	elif step in [Step.BUILD, Step.COMING]:
@@ -76,6 +76,10 @@ func _take(line: Dictionary, holds: bool) -> void:
 		deck.say("Build a Town Center first")
 	else:
 		research(line["research"])
+
+
+static func comes(line: Dictionary) -> String:
+	return DeckWords.comes(line.get("next", "%s %s" % [line["who"], line["effect"]]), line["age"])
 
 
 ## "raiders" of the card `upgrades:age:raiders`, else "".

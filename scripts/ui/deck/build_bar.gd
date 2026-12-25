@@ -54,6 +54,10 @@ func line_text() -> String:
 	return _line
 
 
+func empty_line(id: StringName) -> String:
+	return DeckWords.comes(DeckWords.building(type_of(id)), BuildOrders._ages()[id])
+
+
 static func type_of(id: StringName) -> int:
 	for entry: Array in CARDS + ELSEWHERE:
 		if entry[0] == id:
