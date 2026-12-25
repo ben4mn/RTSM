@@ -6,7 +6,7 @@ extends RefCounted
 ## idle goes at once. Nobody goes alone while others are just arriving: four are
 ## a group and wait only a moment, fewer wait longer.
 ## It waits in `UnitBase.queued_orders`:
-##   {"kind": "march" or "attack", "position", "target_id", "wave"}
+##   {"kind": "march", "attack" or "hunt", "position", "target_id" or for a boar "wid", "wave"}
 ## `wave` is one number for everybody who was given this order.
 
 const PLANNER := preload("res://scripts/main/group_order_planner.gd")
@@ -29,6 +29,11 @@ const NEAR := 10.0 * MapData.WORLD_UNITS_PER_RANGE_TILE
 const STUCK_SECONDS := 5.0
 ## A second pull at the same place is the same order.
 const SAME_PLACE := 48.0
+## A place this near to a living boar means the boar: whoever pulls on it sends its own
+## place. And so far from there they look for another when it is gone.
+const ON_BOAR := 24.0
+const OTHER_BOAR_TILES := 10.0
+const LOOK_TILES := 4.0
 
 ## wave -> {"units": Array[WeakRef], "since": game seconds when the first was
 ## ready (INF: nobody is), "looked": Dictionary of unit id to game seconds, "idle":
@@ -45,8 +50,12 @@ static func give(units: Array, place: Vector2, target: Node2D) -> int:
 	_forget_done()
 	_newest = maxi(_newest + 1, int(Time.get_unix_time_from_system() * 1000.0))
 	var order: Dictionary = {"kind": "march" if target == null else "attack", "position": place, "wave": _newest}
+	var boar: WildlifeNode = _boar_at(units, place) if target == null else null
 	if target != null:
 		order["target_id"] = target.get_instance_id()
+	elif boar != null:
+		order["kind"] = "hunt"
+		order["wid"] = boar.wildlife_id
 	var takers: Array[WeakRef] = []
 	var accepted: int = 0
 	for unit: UnitBase in units:
@@ -57,10 +66,13 @@ static func give(units: Array, place: Vector2, target: Node2D) -> int:
 			takers.append(weakref(unit))
 	if not takers.is_empty():
 		_waves[_newest] = _new_wave(takers)
+		var wild: WildlifeDirector = WildlifeDirector.of((takers[0].get_ref() as UnitBase)._get_navigation_map())
 		for taker: WeakRef in takers:
 			var unit: UnitBase = taker.get_ref()
 			if _is_first(unit, _newest):
 				UnitBattleSense.drop_own_errand(unit)
+				if wild != null:
+					wild.hunt.end_walk_back(unit)
 			if _is_first(unit, _newest) and unit.current_state == UnitBase.State.IDLE:
 				_try(unit, false)
 	return accepted + takers.size()
@@ -125,7 +137,7 @@ static func _try(unit: UnitBase, for_comers: bool) -> bool:
 static func _patience(unit: UnitBase, count: int) -> float:
 	if count < GROUP:
 		return WAIT_SECONDS
-	return 0.0 if unit.queued_orders[0]["kind"] == "attack" else GROUP_WAIT_SECONDS
+	return GROUP_WAIT_SECONDS if unit.queued_orders[0]["kind"] == "march" else 0.0
 
 
 ## Those of `units` who are not taking a place that becomes theirs just now, nor
@@ -205,10 +217,56 @@ static func _set_out(units: Array[UnitBase]) -> void:
 		unit._executing_queued_order = true
 	if foe != null:
 		UnitBattleSense.send_at(units, foe)
+	elif order["kind"] == "hunt":
+		_hunt(units, order)
 	else:
 		march(units, order["position"])
 	for unit: UnitBase in units:
 		unit._executing_queued_order = false
+
+
+## The boar of the order, else the nearest one close by that they see, here or where that
+## one was. Without any they stand. Siege, which hunts nothing, goes along.
+static func _hunt(units: Array[UnitBase], order: Dictionary) -> void:
+	var map: Node2D = units[0]._get_navigation_map()
+	var wild: WildlifeDirector = WildlifeDirector.of(map)
+	if wild == null:
+		return
+	var boar: WildlifeNode = null
+	for node: WildlifeNode in wild.get_nodes(WildlifeData.BOAR):
+		if not node.is_fighting():
+			continue
+		if node.wildlife_id == int(order["wid"]):
+			boar = node
+			break
+		if WildlifeData.tile_distance(node.global_position, order["position"]) <= OTHER_BOAR_TILES and map.is_resource_target_visible_to_player(node, units[0].player_owner) \
+				and (boar == null or node.global_position.distance_to(order["position"]) < boar.global_position.distance_to(order["position"])):
+			boar = node
+	if boar == null:
+		if not order.has("looked") and units.any(func(unit: UnitBase) -> bool: return WildlifeData.tile_distance(unit.global_position, order["position"]) > LOOK_TILES):
+			order["looked"] = true
+			for unit: UnitBase in units:
+				unit.queued_orders.push_front(order.duplicate())
+			march(units, order["position"])
+		return
+	wild.hunt.send(units, boar)
+	var others: Array[UnitBase] = units.filter(func(unit: UnitBase) -> bool: return not BoarHunt.can_hunt(unit))
+	if not others.is_empty():
+		march(others, boar.global_position)
+
+
+## The living boar they see right at `place`, if one of `units` can hunt it.
+static func _boar_at(units: Array, place: Vector2) -> WildlifeNode:
+	if not units.any(BoarHunt.can_hunt):
+		return null
+	var map: Node2D = units[0]._get_navigation_map()
+	var wild: WildlifeDirector = WildlifeDirector.of(map)
+	if wild == null:
+		return null
+	for node: WildlifeNode in wild.get_nodes(WildlifeData.BOAR):
+		if node.is_fighting() and node.global_position.distance_to(place) <= ON_BOAR and map.is_resource_target_visible_to_player(node, units[0].player_owner):
+			return node
+	return null
 
 
 ## One order of a person to a place: they arrive together.

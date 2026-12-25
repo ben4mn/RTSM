@@ -1989,6 +1989,15 @@ func _get_resource_at(world_pos: Vector2, use_touch_radius: bool = false) -> Nod
 	return best_node if best_node != null else body_node
 
 
+## The living boar under the finger that pulled or rested at `place`, or null. A stroke on
+## the small map is too coarse for one.
+func boar_pulled_on(place: Vector2) -> WildlifeNode:
+	if place.distance_to(_pressed_world) > 1.0:
+		return null
+	var animal := _get_resource_at(place, true) as WildlifeNode
+	return animal if animal != null and animal.is_fighting() else null
+
+
 func _is_resource_target_valid_for_local_player(entry: Variant) -> bool:
 	if not _is_current_selection_entry(entry):
 		return false

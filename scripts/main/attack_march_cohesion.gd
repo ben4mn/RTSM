@@ -32,6 +32,8 @@ const FIGHT_TILES := 9.0
 const LAST_SECONDS := 60.0
 ## The same goal ordered again while they wait, or up to WAIT_SECONDS later: they go.
 const SAME_GOAL_TILES := 6.0
+## Hit this short a time ago: nobody waits under fire, nor for somebody who is.
+const HIT_SECONDS := 3.0
 ## Siege stays so far behind the men this near to it, and slows down for that.
 const SIEGE_BEHIND_TILES := 2.0
 const SIEGE_NEAR_TILES := 10.0
@@ -103,9 +105,25 @@ static func attach_group(orders: Array[Dictionary], by_hand: bool = false) -> Re
 
 ## Of your own soldiers, also where the match server moves them.
 static func who_waits_now(main: Node) -> Vector2i:
+	if _is_hit_in_view(main):
+		return Vector2i.ZERO
 	if not NetworkSession.is_client():
 		return who_waits(main._player_units[0])
 	return _told["who"] if not _told.is_empty() and absf(GameManager.game_time - float(_told["at"])) < LOOK_SECONDS else Vector2i.ZERO
+
+
+## While you watch your soldiers being hit nobody says that somebody waits: it would sound
+## as if those did.
+static func _is_hit_in_view(main: Node) -> bool:
+	var viewport: Viewport = main.get_viewport()
+	var view: Rect2 = viewport.get_canvas_transform().affine_inverse() * viewport.get_visible_rect()
+	return main._player_units[0].any(func(unit: Variant) -> bool:
+		return main._is_live_owned_fighter(unit) and unit.get_seconds_since_hit() <= HIT_SECONDS and view.has_point(unit.global_position))
+
+
+## Hit a moment ago, or within reach of a building that shoots at him.
+static func is_under_fire(unit: UnitBase) -> bool:
+	return unit.is_hit_within(HIT_SECONDS) or UnitBattleSense._shooter_over(unit, unit.global_position) != null
 
 
 ## How many of `units` wait for how many others, as soon as the first of them
@@ -240,6 +258,9 @@ func _look(now: float) -> void:
 		if _is_soldier(unit):
 			ways[unit] = way_left(unit)
 	_keep_siege_behind(ways)
+	for unit: UnitBase in ways.keys():
+		if is_under_fire(unit):
+			ways.erase(unit)
 	if not _gathers or _wary:
 		return
 	if _waits_since >= 0.0 and now - _waits_since > WAIT_SECONDS:
@@ -305,7 +326,7 @@ func _waiting_now() -> Vector2i:
 		return Vector2i.ZERO
 	var soldiers: int = _members.values().filter(func(entry: WeakRef) -> bool:
 		var unit: UnitBase = entry.get_ref() as UnitBase
-		return is_instance_valid(unit) and _is_soldier(unit)).size()
+		return is_instance_valid(unit) and _is_soldier(unit) and not is_under_fire(unit)).size()
 	var ahead: int = clampi(_ahead, _waiting.size(), maxi(_waiting.size(), soldiers - 1))
 	return Vector2i(ahead, maxi(1, soldiers - ahead))
 
