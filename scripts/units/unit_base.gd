@@ -2302,7 +2302,10 @@ func _update_friendly_separation(movement_direction: Vector2 = Vector2.ZERO) -> 
 	var own_size: float = UNIT_SIZES.get(unit_type, 12.0)
 	var own_position: Vector2 = global_position
 	var fights: bool = current_state == State.ATTACKING and attack_building_target == null and unit_type != UnitData.UnitType.VILLAGER
-	var room: float = 8.0 + (COMBAT_ROOM if fights else 0.0)
+	# Whoever is still on his way to his man passes close by his friends. Else the
+	# right soldiers reach the enemies they beat too late.
+	var has_come_up: bool = fights and is_instance_valid(attack_target) and attack_target.get_instance_id() == _reached_id
+	var room: float = 8.0 + (COMBAT_ROOM if has_come_up else 0.0)
 	var neighborhood: float = maxf(FRIENDLY_SEPARATION_RADIUS, own_size + 18.0 + room)
 	if navigating: neighborhood += NAVIGATION_CROWDED_WAYPOINT_RADIUS
 	for node in get_nearby_units(neighborhood):

@@ -164,7 +164,7 @@ const UNITS: Dictionary = {
 # measure again after any change (tools/test_equal_cost_fights has the limits).
 # Horsemen need little bonus on Archers: they beat them by reaching them.
 const COUNTER_BONUSES: Dictionary = {
-	UnitType.INFANTRY: { UnitType.CAVALRY: 1.1 },
+	UnitType.INFANTRY: { UnitType.CAVALRY: 1.2 },
 	UnitType.ARCHER: { UnitType.INFANTRY: 1.25 },
 	UnitType.CAVALRY: { UnitType.ARCHER: 1.04, UnitType.SIEGE: 1.5 },
 	UnitType.SIEGE: { UnitType.INFANTRY: 0.6, UnitType.ARCHER: 0.6 },

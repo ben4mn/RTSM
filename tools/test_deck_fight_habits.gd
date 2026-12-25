@@ -356,7 +356,7 @@ func _many_are_there_already() -> void:
 	prey.command_move(town.global_position + Vector2(-80, 40))
 	var nearest: Array[float] = [INF]
 	await step_until(func() -> bool:
-		for unit: UnitBase in riders + there:
+		for unit: UnitBase in riders + there + [prey]:
 			unit.hp = unit.max_hp
 		for rider: UnitBase in riders:
 			nearest[0] = minf(nearest[0], rider.global_position.distance_to(town.global_position))
