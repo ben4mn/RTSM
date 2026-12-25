@@ -311,8 +311,11 @@ func _sacred() -> Dictionary:
 	var status: Dictionary = site.get_status()
 	# After a fight the site still says "contested" while the winner takes it,
 	# and "capturing" while your half-made hold runs out with nobody there.
-	if (status["phase"] == "contested" or status["phase"] == "capturing" and status["owner"] == 0) and GameManager.game_time - _hold_fell_at <= FALL_SECONDS:
-		status["phase"] = "neutralizing"
+	if GameManager.game_time - _hold_fell_at <= FALL_SECONDS:
+		if status["phase"] == "contested":
+			status["phase"] = "neutralizing"
+		elif status["phase"] == "capturing" and status["owner"] == 0:
+			status["phase"] = "unguarded"
 	status["wake_total"] = SkirmishData.get_sacred_wake_seconds(GameManager.get_match_mode())
 	return status
 

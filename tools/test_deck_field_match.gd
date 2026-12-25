@@ -401,10 +401,19 @@ func _test_site_lost_after_a_fight() -> void:
 	site.capture_progress = 1.0
 	for turn: int in 15:
 		await wait(0.2)
-		if card(&"field:sacred").note == "Losing":
+		if card(&"field:sacred").note == "Enemy":
 			break
-	expect(site.get_status()["phase"] == "contested" and card(&"field:sacred").note == "Losing", "while they take it the site says %s" % card(&"field:sacred").note)
+	expect(site.get_status()["phase"] == "contested" and card(&"field:sacred").note == "Enemy", "while they take it the site says %s" % card(&"field:sacred").note)
 	remove([enemy])
+	# Half made, and nobody of yours stands there any more.
+	site.state = site.SiteState.CAPTURING
+	site.owning_player = 0
+	site.capture_progress = 0.9
+	for turn: int in 10:
+		await wait(0.1)
+		if card(&"field:sacred").note == "Empty":
+			break
+	expect(site.get_status()["phase"] == "capturing" and card(&"field:sacred").note == "Empty", "with nobody there the site says %s" % card(&"field:sacred").note)
 
 
 ## The view goes along with a march, rests while they fight and ends with the first touch.

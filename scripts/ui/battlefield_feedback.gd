@@ -158,7 +158,7 @@ func _draw_shrines() -> void:
 		draw_arc(center, radius, 0, TAU, 64, Color(color, 0.55), 2.0, true)
 		var full: bool = shrine.fill >= 1.0
 		if full:
-			_draw_gift(center - Vector2(0, radius * 0.55 + GIFT_RADIUS), ShrineBonus.prize_of(shrine, 0))
+			_draw_gift(_gift_place(shrine), ShrineBonus.prize_of(shrine, 0))
 		if bool(_map.call("is_tile_visible_to_player", _map.call("world_to_tile", shrine.global_position), 0)):
 			continue
 		draw_circle(center, 15, Color(KingdomTheme.INK, 0.95))
@@ -178,6 +178,20 @@ func _draw_shrines() -> void:
 			continue  # Half under a button it is only in the way.
 		draw_style_box(KingdomTheme.panel_style(Color(KingdomTheme.INK, 0.9), color, 4), label_rect)
 		draw_string(font, label_rect.position + Vector2(5, 14), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, color)
+
+
+## On the screen, above the ring.
+func _gift_place(shrine: Node2D) -> Vector2:
+	var radius: float = float(shrine.call("get_capture_radius_world")) * (_map.get("camera") as Camera2D).zoom.x
+	return shrine.get_global_transform_with_canvas().origin - Vector2(0, radius * 0.55 + GIFT_RADIUS)
+
+
+## A finger at this place of the world is on the sign of a full shrine.
+func is_gift_at(shrine: Node2D, world: Vector2) -> bool:
+	if not is_instance_valid(shrine) or shrine.fill < 1.0:
+		return false
+	var at: Vector2 = shrine.get_canvas_transform() * world - _gift_place(shrine)
+	return absf(at.x) <= 34.0 and absf(at.y) <= GIFT_RADIUS + 6.0
 
 
 ## What a full shrine holds for you, as a picture and a number.
