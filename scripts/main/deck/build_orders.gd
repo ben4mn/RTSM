@@ -766,11 +766,12 @@ func move_site(type: int, from: Vector2i, site: BuildingBase, crew: Array, tile:
 		if not before.any(func(entry: Dictionary) -> bool: return entry["worker"].get_ref() == worker):
 			before.append_array(_moves().note_orders([worker]))
 	deck.undo.remove(_undo_key(site))
-	TouchEconomy.of(main)._undo_placement(weakref(site), from, BuildingData.get_building_cost(type, 0))
+	TouchEconomy.of(main).lift_site(site, from)
 	if cuts:
 		for worker: Villager in builders:
 			worker.command_gather(source)
 	var moved: BuildingBase = _start_site(type, tile, builders, before.map(func(entry: Dictionary) -> Villager: return entry["worker"].get_ref()), before)
+	TouchEconomy.of(main).release_builders(crew)
 	for entry: Dictionary in next:
 		entry["site"] = weakref(moved)
 	_note_started(type, moved)

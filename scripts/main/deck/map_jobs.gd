@@ -270,7 +270,7 @@ func _tell_dark() -> void:
 
 func _work_at(source: ResourceNode) -> bool:
 	var animal := source as WildlifeNode
-	if not _is_near_home(source.global_position):
+	if not _is_near_home(source.global_position) and not _build().sites.has_drop_off(main.game_map.world_to_tile(source.global_position), source.resource_type, FreshSite.SERVED_TILES):
 		_build().ask_camp_at(source)
 		deck.say("Too far from home. Build a Camp there first.")
 		return true
@@ -689,7 +689,9 @@ func _push_walk_back(before: Array[Dictionary], label: String, key: StringName) 
 	deck.undo.push(label, UndoStack.SECONDS, _walk_back.bind(before), key)
 
 
+## Somebody has his order: the next tap on the ground moves no building.
 func _note(job: String, units: Array) -> void:
+	_build().fresh.forget()
 	MatchDiary.note("map job " + job if job == "scout" else "map job %s %d %s" % [job, units.size(), "villagers" if units[0] is Villager else "soldiers"])
 
 
