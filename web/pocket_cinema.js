@@ -16,6 +16,7 @@
 	const TIPS = [
 		'Pull down on your men: they fall back.',
 		'Hold Train, tap with the other thumb.',
+		'Pull Archers up: one more Archer, and Train stays closed.',
 		'Tap a place: your soldiers march and your hand is free again.',
 		'Pull up on a place or an enemy: that comes next.',
 		'Tap the dark: your Scout rides there.',

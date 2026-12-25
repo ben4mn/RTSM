@@ -18,10 +18,10 @@ static func entries() -> Array[Array]:
 	return [
 		["check", "Goal", "Destroy every enemy Town Center, or hold the Sacred Site for %s. Do not lose yours. A beaten rival makes a last charge, then gives up. Accept, or play on: his buildings fall fast." % _clock(_hold(mode, playing))],
 		["food", "Villagers", "Tap Food, Wood or Gold at the top: everybody idle goes there. With nobody idle, one comes from the biggest job%s. New villagers keep your split.\nOr tap the gold, berries or Farm itself." % (", hold to send more" if holds else "")],
-		["build", "Homes and buildings", "A House costs %s and gives %d places, up to %d in all.\nTap a building and it gets a good place. Drag it to choose the place.\nAttack and Armor build the Smithy, Siege its Workshop." % [
+		["build", "Homes and buildings", "A House costs %s and gives %d places, up to %d in all.\nTap a building and it gets a good place. Not there? Tap the map and it moves.\nAttack and Armor build the Smithy, Siege its Workshop." % [
 			DeckWords.amounts(BuildingData.get_building_cost(BuildingData.BuildingType.HOUSE, 0)), int(house["pop_provided"]), limit]],
-		["army", "Soldiers", "%s Meet says where new ones gather.\nFrom %s on, Hire brings one for gold alone in %d seconds. Each makes the next one dearer for a while." % [
-			"Hold Train and tap soldiers. Let go and it closes." if holds else "Tap Train, then a soldier.", DeckWords.AGES[Hire.AGE], roundi(Hire.ARRIVAL_SECONDS)]],
+		["army", "Soldiers", "%s Or pull Archers up: one more.\nMeet says where new ones gather.\nFrom %s on, Hire brings one for gold alone in %d seconds. Each makes the next dearer for a while." % [
+			"Hold Train, tap soldiers, let go: it closes." if holds else "Tap Train, then a soldier.", DeckWords.AGES[Hire.AGE], roundi(Hire.ARRIVAL_SECONDS)]],
 		["attack", "Who beats whom", _table() + "\nThe star in Train marks what beats the soldiers you saw."],
 		["move", "Moving and fighting", "Tap Army for those in view, hold it for all. Tap a place, an enemy or the small map: they go. In a fight you watch they stay.\nPull up: there next, on both maps." + _charge(civilization)],
 		["hurt", "Falling back", "Pull down on your soldiers, or on Army: they fall back a few steps toward home and turn to fight. Near home they run into town.\nSave hurt sends only the badly hurt ones home, and they heal there."],
