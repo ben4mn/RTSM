@@ -29,6 +29,10 @@ const SIEGE_BEHIND_TILES := 2.0
 const SIEGE_NEAR_TILES := 10.0
 const SIEGE_SLOW := 0.5
 
+const SECTION := "march"
+
+## What the match server says about yours: {"who": Vector2i, "at": game seconds}.
+static var _told: Dictionary = {}
 ## Owner -> {"goal", "at": game seconds} of those who wait now.
 static var _waits_at: Dictionary[int, Dictionary] = {}
 
@@ -51,6 +55,17 @@ var _next_look: float = -INF
 var _waits_since: float = -1.0
 
 
+static func install(main: Node) -> void:
+	main.ext.register_snapshot(SECTION, func(slot: int) -> Variant:
+		var who: Vector2i = who_waits(main._player_units[slot])
+		return null if who.x == 0 else [who.x, who.y], _hear)
+
+
+static func _hear(data: Variant) -> void:
+	if data is Array and data.size() == 2:
+		_told = {"who": Vector2i(int(data[0]), int(data[1])), "at": GameManager.game_time}
+
+
 ## `orders` as the planner gives them, already carried out. Null for one man
 ## alone, and without a Warrior or Archer whom the others keep pace with, unless
 ## they have to wait for each other. `by_hand`: one order of a person to a place.
@@ -71,6 +86,13 @@ static func attach_group(orders: Array[Dictionary], by_hand: bool = false) -> Re
 		unit.detach_attack_march()
 		march._attach(unit)
 	return march
+
+
+## Of your own soldiers, also where the match server moves them.
+static func who_waits_now(main: Node) -> Vector2i:
+	if not NetworkSession.is_client():
+		return who_waits(main._player_units[0])
+	return _told["who"] if not _told.is_empty() and absf(GameManager.game_time - float(_told["at"])) < LOOK_SECONDS else Vector2i.ZERO
 
 
 ## How many of `units` stand and wait for how many others: (0, 0) when nobody does.

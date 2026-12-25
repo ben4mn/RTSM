@@ -58,7 +58,7 @@ func check(view: Rect2) -> void:
 		if GameManager.game_time - float(fight.last) >= QUIET_SECONDS:
 			_fights.remove_at(index)
 			var line: String = describe(fight)
-			if not line.is_empty():
+			if not line.is_empty() and fight.get("told") != [fight.down, fight.lost, fight.workers]:
 				_results.append({"line": line, "place": fight.place})
 				main._battlefield_feedback.settle_battle(fight.place)
 			main._match_story.consider_fight(fight)
@@ -136,6 +136,21 @@ func settle_vanished(kills: int) -> void:
 	for rival: Dictionary in _vanished.slice(0, maxi(0, kills)):
 		_add_fallen(1, rival.type, rival.fighter, rival.place)
 	_vanished.clear()
+
+
+## "they lost 3, you none": what the fight at this place came to so far, or "" when
+## there was none or nobody fell. It is not told again at its end.
+func tell_fallen(place: Vector2) -> String:
+	for fight: Dictionary in _fights:
+		if place.distance_to(fight.place) <= FIGHT_RADIUS and int(fight.down) + int(fight.lost) + int(fight.workers) > 0:
+			fight.told = [fight.down, fight.lost, fight.workers]
+			var yours := PackedStringArray()
+			if int(fight.lost) > 0:
+				yours.append(str(fight.lost))
+			if int(fight.workers) > 0:
+				yours.append("%d Villager%s" % [fight.workers, "" if int(fight.workers) == 1 else "s"])
+			return "they lost %s, you %s" % [str(fight.down) if int(fight.down) > 0 else "none", "none" if yours.is_empty() else " and ".join(yours)]
+	return ""
 
 
 ## The line for a fight that is over, or "" when it was too small to tell.

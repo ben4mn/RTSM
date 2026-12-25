@@ -1333,7 +1333,7 @@ func enqueue_order(order: Dictionary) -> bool:
 	queued_orders.append(order.duplicate())
 	orders_given += 1
 	if current_state == State.IDLE:
-		return _advance_queued_order()
+		return _advance_queued_order() or not queued_orders.is_empty()
 	return true
 
 
@@ -1345,6 +1345,8 @@ func _advance_queued_order() -> bool:
 	while not queued_orders.is_empty() and current_state != State.DEAD:
 		if NextOrders.waits(self):
 			return NextOrders.start(self)
+		if NextOrders.keeps_scout(self):
+			return false
 		var order: Dictionary = queued_orders.pop_front()
 		_executing_queued_order = true
 		var order_kind: String = str(order.get("kind", ""))

@@ -149,7 +149,7 @@ func _test_raid() -> void:
 	var picked: Array = map.selection_mgr.selected
 	expect(picked.size() == there.size() and there.all(func(unit: Node2D) -> bool: return unit in picked), "the soldiers there are not picked: %s" % [picked])
 	await wait(0.6)
-	expect(not raid.is_visible_in_tree(), "a raid one looks at needs no notice")
+	expect(raid.is_visible_in_tree() and raid.caption == "Back", "a raid one looks at is told again, or nothing leads back: %s" % raid.caption)
 	_look_at(town.global_position)
 	main.home_attacked.emit(at)
 	await wait(0.4)
@@ -212,6 +212,7 @@ func _test_battle_near_a_town() -> void:
 	expect(raid.is_visible_in_tree() and raid.caption.ends_with("at home"), "a raid nobody looked at is hushed up")
 	tap(&"field:raid")
 	expect(_shows(town.global_position), "with two attacks the tap must go to the first")
+	field._back = {}
 	field.get("_hits").clear()
 	main._battlefield_feedback.fronts.clear()
 	map.selection_mgr.deselect_all()

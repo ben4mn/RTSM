@@ -2387,6 +2387,7 @@ func _register_match_extensions() -> void:
 	_heroes = preload("res://scripts/main/heroes.gd").install(self)
 	RallyMode.install(self)
 	NewSoldiers.install(self)
+	ATTACK_MARCH.install(self)
 	TouchEconomy.install(self)  # H: back to work, housing warning, TC idle mark, farm ring
 	ScoutRides.install(self)
 	preload("res://scripts/ai/rival_state.gd").install(self)
