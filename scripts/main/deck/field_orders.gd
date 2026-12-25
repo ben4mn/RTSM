@@ -40,6 +40,8 @@ const EMPTY_TOLD_SECONDS := 20.0
 ## So often in a match, after a tap on the small map has sent somebody, the line says
 ## how to look there instead.
 const HELP_LOOKS := 2
+## Against so many times those who are at a raid Army is offered to call the others.
+const TOO_FEW := 1.5
 const GONE := "They are gone."
 ## After a tap on a raid its card leads back for so long.
 const BACK_MSEC := 10000
@@ -63,8 +65,9 @@ var _raid_keys: Array = []
 ## The raid that was in the row last, for a tap that comes too late.
 var _last_raid: Dictionary = {}
 ## What a tap on a raid led away from, or {}: {"focus": the place in the middle of
-## the view, "people": [{"unit": weak reference, "orders": how many he had}],
-## "there": who was in the hand after it, "raids": the keys told by then, "until": msec}.
+## the view, "people": [{"unit": weak reference, "sent": you have sent him elsewhere
+## since}], "ordered": they had had an order, "there": who was in the hand after it,
+## "raids": the keys told by then, "until": msec}.
 var _back: Dictionary = {}
 var _waited_at: float = -INF
 ## "hide", "work" or "", and the town whose bell it is (null: no bell rang).
@@ -140,10 +143,10 @@ func handle(id: StringName, args: Dictionary) -> void:
 			(deck.panel(&"notices") as NoticeLane).act(id)
 
 
-## With the Scout or soldiers in hand, or a thumb on Army or a type button, a tap
-## sends them to `goal` when the finger lifts, in a fight too, and a stroke up or down
-## says "there next" or "run there". A drag, and every tap with nobody of them in hand,
-## looks at `place`.
+## With the Scout or soldiers you have just picked in hand, or a thumb on Army or a type
+## button, a tap sends them to `goal` when the finger lifts, in a fight too, and a stroke
+## up or down says "there next" or "run there". A drag, and every other tap, looks at
+## `place`.
 func _touch_small_map(kind: StringName, place: Vector2, goal: Vector2) -> void:
 	if not place.is_finite():
 		return
@@ -152,7 +155,7 @@ func _touch_small_map(kind: StringName, place: Vector2, goal: Vector2) -> void:
 		_army().pull_to(PullRules.Stroke.UP if kind == &"pull_up" else PullRules.Stroke.DOWN, goal)
 		return
 	if kind == &"down" or kind == &"tap" and _army().is_button_held():
-		_sends_on_lift = _can_send()
+		_sends_on_lift = _can_send(goal)
 	if kind == &"drag_move" or not _sends_on_lift:
 		if kind != &"tap":
 			(orders.handlers[&"pad"] as PadOrders).look.show(place, true)
@@ -169,11 +172,11 @@ func _touch_small_map(kind: StringName, place: Vector2, goal: Vector2) -> void:
 			_aside = ["Drag the small map to look.", Time.get_ticks_msec()]
 
 
-## A tap on the small map sends somebody. While a building waits for its place it
-## looks for that.
-func _can_send() -> bool:
+## A tap on the small map, at `goal`, sends somebody. While a building waits for its place
+## it looks for that.
+func _can_send(goal: Vector2 = Vector2.INF) -> bool:
 	var selection: SelectionManager = main.game_map.selection_mgr
-	return not selection.deck_tap.is_valid() and (selection.is_scout_in_hand() or _army().can_send() or _army().is_button_held())
+	return not selection.deck_tap.is_valid() and (selection.is_scout_in_hand() or _army().can_send(goal) or _army().is_button_held())
 
 
 ## Everything the match announces comes through here.
@@ -378,6 +381,8 @@ func _tell_waits() -> void:
 
 func _on_order_given(order: TapRules.Order, _target: Node2D) -> void:
 	var picker: Node2D = main.game_map.selection_mgr
+	for entry: Dictionary in _back.get("people", []):
+		entry["sent"] = entry["sent"] or entry["unit"].get_ref() in picker.selected
 	if order == TapRules.Order.WALK and picker._enemy_near(main.game_map.tile_to_world(_sent_to)) != null \
 			and picker.selected.any(func(unit: Node2D) -> bool: return unit is UnitBase and unit.unit_type == UnitData.UnitType.SCOUT):
 		deck.say(NO_FIGHT)
@@ -558,27 +563,49 @@ static func town_name(index: int) -> String:
 	return "home" if index == 0 else ["2nd", "3rd"][index - 1] + " town" if index < 3 else "%dth town" % (index + 1)
 
 
-## Shows the enemies and picks the group one then sees, as Army does. Without
-## any, what is picked stays picked.
+## Shows the enemies and picks the group one then sees, but nobody who marches off to
+## somewhere else. Without any, what is picked stays picked, and so does whom you have
+## just picked, unless they fight: you want them there. When those there are too few Army
+## calls the others.
 func _go_to_raid() -> void:
 	if _raid.is_empty():
 		deck.say(_what_it_came_to())
 		return
+	var just_picked: Array = main.game_map.selection_mgr.selected.filter(_army().picker.is_fighter)
+	if not _army().can_send() or ArmyPicker._is_fighting(just_picked):
+		just_picked = []
 	_remember_way_back([_raid["key"]])
 	var raider: UnitBase = _raider_at(_raid["place"])
 	_look_at(_raid["place"] if raider == null else _middle_of_fight(raider))
 	if raider == null and _is_in_sight(_raid["place"]):
 		deck.say(_what_it_came_to())
 		return
+	var who: Dictionary = _army().picker.census()
 	var there: Array[Node2D] = []
-	there.assign(_army().picker.census()["here"])
+	there.assign(_who_helps(who["here"], _raid["place"]))
 	if there.is_empty():
 		deck.say(_who_could_come())
 		_army().expect_call()
 		return
+	if not ArmyPicker.are_all_in(just_picked, there):
+		deck.say(_who_could_come() if not just_picked.any(func(unit: UnitBase) -> bool: return unit in there) else "%d picked.%s" % [just_picked.size(), ArmyPicker.HELP_TAP])
+		return
 	main.game_map.selection_mgr.select_many(there)
+	_army().note_pick()
 	_back["there"] = there
-	deck.say("1 soldier here is picked" if there.size() == 1 else "%d soldiers here are picked" % there.size())
+	var called: Array = ArmyOrders._who_is_called(who)
+	if _raid["enemies"] >= there.size() * TOO_FEW and ArmyPicker._without(called, there).size() >= ArmyPicker.GROUP_LEAST:
+		_army().expect_call()
+		deck.say("%d here. Tap Army to call %d." % [there.size(), called.size()])
+	else:
+		deck.say("1 soldier here is picked" if there.size() == 1 else "%d soldiers here are picked" % there.size())
+
+
+## Those of `here` who are not on a march to somewhere else, if there are any.
+static func _who_helps(here: Array, place: Vector2) -> Array:
+	var staying: Array = here.filter(func(unit: UnitBase) -> bool:
+		return not (unit.current_state == UnitBase.State.MOVING and unit.attack_move) or tiles_between(unit.move_target, place) <= ArmyPicker.PASSING_TILES)
+	return here if staying.is_empty() else staying
 
 
 ## "North shrine: they lost 3, you none.", or only that they are gone.
@@ -605,8 +632,8 @@ func _remember_way_back(told: Array) -> void:
 	var people: Array[Dictionary] = []
 	for node: Node2D in main.game_map.selection_mgr.selected:
 		if node is UnitBase and node.player_owner == 0:
-			people.append({"unit": weakref(node), "orders": node.orders_given})
-	_back = {"focus": (orders.handlers[&"pad"] as PadOrders).look.focus(), "people": people, "there": main.game_map.selection_mgr.selected.duplicate(),
+			people.append({"unit": weakref(node), "sent": false})
+	_back = {"focus": (orders.handlers[&"pad"] as PadOrders).look.focus(), "people": people, "ordered": _army().had_order(), "there": main.game_map.selection_mgr.selected.duplicate(),
 		"raids": told + _raid_keys, "until": Time.get_ticks_msec() + BACK_MSEC}
 	# The second tap of a quick thumb was meant for the raid.
 	deck.card(&"field:raid").ignore_presses(ControlDeck.LEAVE_MSEC)
@@ -624,11 +651,12 @@ func _look_at_back() -> void:
 		_back = {}
 
 
+## Whoever has not been sent elsewhere by you, nor home to heal.
 func _people_before() -> Array[Node2D]:
 	var people: Array[Node2D] = []
 	for entry: Dictionary in _back["people"]:
 		var unit: UnitBase = entry["unit"].get_ref() as UnitBase
-		if unit != null and unit.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED] and unit.orders_given == entry["orders"]:
+		if unit != null and unit.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED] and not entry["sent"] and not _army().resting.is_resting(unit):
 			people.append(unit)
 	return people
 
@@ -645,9 +673,11 @@ func _back_words() -> Dictionary:
 func _go_back() -> void:
 	var look: LookRules = (orders.handlers[&"pad"] as PadOrders).look
 	var people: Array[Node2D] = _people_before()
+	var ordered: bool = _back["ordered"]
 	look.show(_back["focus"])
 	_back = {}
 	main.game_map.selection_mgr.select_many(people)
+	_army().note_pick(ordered)
 	deck.say("%d picked." % people.size() if not people.is_empty() else "")
 	# They went on with what they do.
 	var soldiers: Array[UnitBase] = []

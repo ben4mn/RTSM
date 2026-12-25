@@ -84,6 +84,12 @@ func _a_ring_on_the_way() -> void:
 	expect(NextOrders.site_in_hand(man) == shrine, "who stands in the ring takes it")
 	man.command_attack(foe)
 	expect(NextOrders.site_in_hand(man) == null, "who runs through the ring at an enemy takes it")
+	# Nor does who runs for his life, or has run there: the next order is for now (small 6:28).
+	for flag: String in ["_told_to_run", "_ran_here"]:
+		man.command_stop()
+		expect(NextOrders.site_in_hand(man) == shrine, "fixture: he does not take it")
+		man.set(flag, true)
+		expect(NextOrders.site_in_hand(man) == null, "%s, and he stays to take the shrine" % flag)
 	remove([man, foe, spotter])
 
 

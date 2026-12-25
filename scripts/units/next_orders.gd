@@ -156,8 +156,11 @@ static func _is_at_a_man(order: Dictionary) -> bool:
 
 ## The shrine or the Sacred Site he stands at or marches to while it is not yet
 ## his side's, or null. Whoever only comes through on his way to an enemy he was
-## sent at takes none, and nobody does whose next order is a man.
+## sent at takes none, nor does a soldier who runs or has run there: he was called away
+## from it. And nobody does whose next order is a man.
 static func site_in_hand(unit: UnitBase) -> Node2D:
+	if unit.damage > 0.0 and (unit._told_to_run or unit._ran_here):
+		return null
 	var map: Node2D = unit._get_navigation_map()
 	if map == null or unit.damage <= 0.0 and unit.unit_type != UnitData.UnitType.SCOUT \
 			or unit.current_state == UnitBase.State.ATTACKING and unit._forced_attack or waits(unit) and _is_at_a_man(unit.queued_orders[0]):

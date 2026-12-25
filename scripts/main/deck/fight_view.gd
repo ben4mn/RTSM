@@ -1,13 +1,14 @@
 class_name FightView
 extends Node
-## Keeps the picked men and those they fight clear of the buttons. While no
-## finger is on the map the view glides there slowly, and only as far as it must.
+## Keeps the picked men and those they fight clear of the buttons. A button that picks
+## them moves the picture at once. Else, when no finger has touched anything for a while,
+## the view glides there slowly, and only as far as it must.
 ## A bar that opens over them lifts the picture, and closing it lets it down.
 ## It never leads the view to men who are not on the screen.
 
 const LOOK_SECONDS := 0.2
-## No finger on the map for this long.
-const REST_SECONDS := 1.0
+## No finger on the map or a button for this long: nothing slides away while he aims.
+const REST_SECONDS := 2.5
 ## The player, or a button, has moved the view: it stays there this long.
 const OWN_LOOK_SECONDS := 3.0
 ## Screen units in a second, and how fast it gets up to that.
@@ -71,10 +72,8 @@ func _input(event: InputEvent) -> void:
 	var touch := event as InputEventScreenTouch
 	if touch.pressed:
 		_fingers[touch.index] = not deck.owns_point(touch.position)
-	elif _fingers.get(touch.index, false):
-		_rested = 0.0
-		_fingers.erase(touch.index)
 	else:
+		_rested = 0.0
 		_fingers.erase(touch.index)
 
 
@@ -117,7 +116,26 @@ func _process(delta: float) -> void:
 
 func _may_glide() -> bool:
 	return _fingers.is_empty() and _rested >= REST_SECONDS and _own_look >= OWN_LOOK_SECONDS \
-		and not GameManager.reduced_motion and not _map.selection_mgr.deck_tap.is_valid()
+		and not GameManager.reduced_motion and not _map.selection_mgr.deck_tap.is_valid() and not _is_at_work()
+
+
+## With nobody picked and a row open, or a building that can still be moved, he looks at
+## his town and not at them.
+func _is_at_work() -> bool:
+	return _map.selection_mgr.selected.is_empty() and (deck.bar_name != &"" or (main.deck_orders.handlers[&"build"] as BuildOrders).fresh.is_open())
+
+
+## A button has picked men who fight under the buttons: the picture makes room while the
+## thumb is on its way to the map. True when it moves.
+func make_room() -> bool:
+	if is_map_touched() or _map.selection_mgr.deck_tap.is_valid():
+		return false
+	var way: Vector2 = way_out()
+	if way.length() <= LEAST:
+		return false
+	_forget_lift()
+	_start_lift(-way / _map.camera.zoom.x)
+	return true
 
 
 func _glide(seconds: float) -> void:

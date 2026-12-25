@@ -5,6 +5,7 @@ extends "res://tools/deck_fixture.gd"
 const T := UnitData.UnitType
 
 var _field: FieldOrders
+var _army: ArmyOrders
 var _raid_card: DeckCard
 var _town: BuildingBase
 var _raid_at: Vector2
@@ -20,6 +21,7 @@ func _init() -> void:
 func run_cases() -> void:
 	case_name = "deck_way_back"
 	_field = main.deck_orders.handlers[&"field"]
+	_army = main.deck_orders.handlers[&"army"]
 	_raid_card = card(&"field:raid")
 	_town = main._spawn_building(BuildingData.BuildingType.TOWN_CENTER, 0, map.world_to_tile(tc.global_position) + Vector2i(18, -18))
 	_town.complete_instantly()
@@ -30,6 +32,9 @@ func run_cases() -> void:
 		_riders.append(place(T.CAVALRY, 0, _out + Vector2(index * 24, 0)))
 	await _back_again()
 	await _those_who_went()
+	await _whom_he_has_just_picked()
+	await _too_few_there()
+	_who_marches_through()
 	await _it_goes_by_itself()
 	await _another_raid()
 	await _the_raid_he_watched()
@@ -57,19 +62,78 @@ func _back_again() -> void:
 	expect(_is_home(), "Back does not lead back: %s" % map.camera.position)
 	expect(map.selection_mgr.selected.size() == 3 and _riders.all(func(unit: Node2D) -> bool: return unit in map.selection_mgr.selected), "the Riders are not in the hand again")
 	expect(line() == "3 picked.", "the line still speaks of the raid: %s" % line())
+	expect(_army.had_order(), "back in the hand they count as just picked, and the small map sends them")
 	await _quiet()
 	remove([guard, raider])
 
 
-## Who got another order in the meantime stays out of the hand.
+## Who got another order from you in the meantime stays out of the hand. Whoever does
+## something else by himself, as men in a fight do, comes back into it.
 func _those_who_went() -> void:
-	await _fly()
+	var man: UnitBase = place(T.INFANTRY, 0, _out + Vector2(-40, 20))
+	await _fly(_riders + ([man] as Array[Node2D]))
 	_riders[0].command_move(_out + Vector2(200, 0))
+	await chord(&"army:infantry", open_ground())
+	expect(man.current_state == UnitBase.State.MOVING, "fixture: a thumb on Warriors and a tap send nobody")
 	await wait(0.8)
-	expect(_raid_card.note == "to 2 soldiers", "the card counts who went elsewhere: %s" % _raid_card.note)
+	expect(_raid_card.note == "to 3 soldiers", "the card counts who went elsewhere: %s" % _raid_card.note)
 	tap(&"field:raid")
-	expect(map.selection_mgr.selected.size() == 2 and _riders[0] not in map.selection_mgr.selected, "who was sent elsewhere is picked again")
+	expect(_same(map.selection_mgr.selected, _riders), "%d are picked again, not the 3 Riders" % map.selection_mgr.selected.size())
 	await _quiet()
+	remove([man])
+
+
+## Picked, and not sent anywhere yet: he wants them there. Not out of a fight.
+func _whom_he_has_just_picked() -> void:
+	var guard: UnitBase = place(T.INFANTRY, 0, _raid_at + Vector2(-60, 10))
+	var raider: UnitBase = place(T.INFANTRY, 1, _raid_at)
+	var men: Array[Node2D] = [place(T.ARCHER, 0, _far), place(T.ARCHER, 0, _far + Vector2(24, 0))]
+	var foe: UnitBase = place(T.INFANTRY, 1, _far + Vector2(60, 0))
+	for unit: UnitBase in [guard, raider, foe] + men:
+		unit.damage = 0.01
+	await _fly(_riders, false)
+	expect(_same(map.selection_mgr.selected, _riders), "%d are in the hand, not the 3 he has just picked" % map.selection_mgr.selected.size())
+	expect(line() == "Your 3 are far away. Tap an enemy to call them.", "it says '%s'" % line())
+	await _quiet()
+	for man: UnitBase in men:
+		man.command_attack(foe)
+	_field.notices.note_shown("raid:army")
+	await _fly(men, false)
+	expect(map.selection_mgr.selected == ([guard] as Array[Node2D]), "those who fight elsewhere stay in the hand: %d" % map.selection_mgr.selected.size())
+	await _quiet()
+	remove([guard, raider, foe] + men)
+
+
+## Two against five: the line says how to bring the others (small 7:32).
+func _too_few_there() -> void:
+	var guards: Array[Node2D] = [place(T.INFANTRY, 0, _raid_at + Vector2(-60, 10)), place(T.INFANTRY, 0, _raid_at + Vector2(-60, 30))]
+	var raiders: Array[Node2D] = []
+	for index: int in 5:
+		raiders.append(place(T.INFANTRY, 1, _raid_at + Vector2(index * 16, 0)))
+	for unit: UnitBase in guards + raiders:
+		unit.damage = 0.01
+	await _fly()
+	expect(_same(map.selection_mgr.selected, guards) and line().begins_with("2 here. Tap Army to call "), "two against five, and it says '%s'" % line())
+	var there: Vector2 = map.camera.position
+	await wait(0.6)
+	tap(&"army:all")
+	expect(_riders.all(func(rider: Node2D) -> bool: return rider in map.selection_mgr.selected) and map.camera.position == there, "Army calls %d: '%s'" % [map.selection_mgr.selected.size(), line()])
+	await _quiet()
+	remove(guards + raiders)
+
+
+## They are on the screen when he comes to the raid, and on their way to somewhere else.
+func _who_marches_through() -> void:
+	var men: Array[Node2D] = []
+	for index: int in 4:
+		men.append(place(T.INFANTRY, 0, _raid_at + Vector2(-60, index * 20)))
+	(men[2] as UnitBase).command_attack_move(_far)
+	(men[3] as UnitBase).command_attack_move(_raid_at + Vector2(60, 0))
+	expect(_same(FieldOrders._who_helps(men, _raid_at), [men[0], men[1], men[3]]), "who marches through is picked for the raid")
+	for man: UnitBase in men:
+		man.command_attack_move(_far)
+	expect(FieldOrders._who_helps(men, _raid_at).size() == 4, "when all of them march nobody is picked")
+	remove(men)
 
 
 func _it_goes_by_itself() -> void:
@@ -215,8 +279,10 @@ func _it_was_won() -> void:
 
 # --- Helpers ---
 
-func _fly(people: Array[Node2D] = _riders) -> void:
+## `ordered`: they have had an order since they were picked.
+func _fly(people: Array[Node2D] = _riders, ordered: bool = true) -> void:
 	map.selection_mgr.select_many(people)
+	_army.note_pick(ordered)
 	await look_at_place(_out)
 	_field.notices.get("_seen").clear()
 	main.home_attacked.emit(_raid_at)
@@ -225,6 +291,10 @@ func _fly(people: Array[Node2D] = _riders) -> void:
 	tap(&"field:raid")
 	expect(not _is_home(), "a tap on the raid does not go there")
 	await wait(0.3)
+
+
+func _same(some: Array, others: Array) -> bool:
+	return some.size() == others.size() and some.all(func(unit: Variant) -> bool: return unit in others)
 
 
 func _is_home() -> bool:

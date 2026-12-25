@@ -40,6 +40,7 @@ func run_cases() -> void:
 	await _beside_a_town()
 	await _a_building_waits_for_its_place()
 	await _see_town()
+	await _after_their_first_order()
 	await _out_of_sight()
 	await _an_enemy_far_from_them()
 	await _the_few_who_ride_elsewhere()
@@ -210,6 +211,52 @@ func _a_look_on_the_small_map() -> void:
 	pull(_dot(_far), UP)
 	expect(map.camera.position.distance_to(before) > 200.0 and men.all(func(man: UnitBase) -> bool: return man.current_state == S.IDLE), "with nobody in hand a stroke does not look")
 	remove(men)
+
+
+## Whoever has had an order stays in the hand in a fight, and the next tap on the small
+## map was a look (nine times in round 9): it sends whom you have just picked. Home it
+## always calls them.
+func _after_their_first_order() -> void:
+	var men: Array[Node2D] = _squad(T.INFANTRY, 3, _field)
+	var foe: UnitBase = _foe(_field + Vector2(-40, 0))
+	await _in_hand(men)
+	expect(snap()["field"]["sends"], "fixture: just picked, and the small map does not send them")
+	tap_at(screen_of(foe.get_visual_position()))
+	expect(_same(_sel.selected, men), "fixture: sent at a man they are gone")
+	await wait(0.8)
+	expect(not snap()["field"]["sends"], "after their order the small map still offers to send them")
+	var view: Vector2 = map.camera.position
+	tap_at(_dot(_far))
+	expect(map.camera.position.distance_to(view) > 200.0 and men.all(func(man: UnitBase) -> bool: return man.attack_target == foe) and _same(_sel.selected, men),
+		"a look on the small map sends %d: '%s'" % [men.filter(_goes_to.bind(_far)).size(), line()])
+	await look_at_place(_field)
+	await wait(0.8)
+	tap_at(_dot(tc.global_position))
+	expect(men.all(_is_running) and _sel.selected.is_empty(), "their own town does not call them home: '%s'" % line())
+	# Picked again, by the button or by a box around the same men, it sends them.
+	for by_button: bool in [true, false]:
+		_stop(men)
+		await _in_hand(men)
+		tap_at(screen_of(foe.get_visual_position()))
+		await wait(0.8)
+		if by_button:
+			tap(&"army:all")
+		else:
+			_sel.select_many(men)
+		expect(_same(_sel.selected, men) and snap()["field"]["sends"], "picked again by %s the small map does not send them" % ("the button" if by_button else "a box"))
+		tap_at(_dot(_far))
+		expect(men.all(_goes_to.bind(_far)), "picked again by %s %d go: '%s'" % ["the button" if by_button else "a box", men.filter(_goes_to.bind(_far)).size(), line()])
+		await wait(0.8)
+	# Nobody was picked: nobody is afterwards, and the small map looks.
+	_stop(men)
+	await _nobody_picked()
+	tap_at(screen_of(foe.get_visual_position()))
+	expect(men.all(func(man: UnitBase) -> bool: return man.attack_target == foe) and _sel.selected.is_empty(), "a tap on an enemy leaves %d in the hand: '%s'" % [_sel.selected.size(), line()])
+	remove(men + [foe])
+	# The fight he looked away from is told no longer.
+	main._battlefield_feedback.fronts.clear()
+	(main.deck_orders.handlers[&"field"] as FieldOrders)._hits.clear()
+	(main.deck_orders.handlers[&"field"] as FieldOrders).notices = NoticeRules.new()
 
 
 ## For people who are sent a place beside a town is that place, for a look the town.

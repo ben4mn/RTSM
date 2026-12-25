@@ -296,12 +296,16 @@ static func _send_siege(siege: Array, target: UnitBase, others: bool) -> int:
 
 
 ## A march of others to a place near it does not call Siege away from a building it hits.
+## One to the next building does, also when that is only remembered.
 static func stays_at_building(units: Array, place: Vector2) -> Array:
 	var siege: Array = units.filter(func(node: Variant) -> bool: return is_instance_valid(node) and node is UnitBase and node.unit_type == UnitData.UnitType.SIEGE)
 	if siege.size() == units.size():
 		return []
-	return siege.filter(func(unit: UnitBase) -> bool:
+	var stay: Array = siege.filter(func(unit: UnitBase) -> bool:
 		return unit.current_state == UnitBase.State.ATTACKING and is_instance_valid(unit.attack_building_target) and tiles_on_ground(place - unit.global_position) <= SIEGE_STAYS_TILES)
+	if stay.is_empty() or _building_on(place, stay[0]) != null:
+		return []
+	return stay
 
 
 ## The nearest building of his side within reach of `enemy` that `unit` can hit.
@@ -435,18 +439,27 @@ static func aim(units: Array, goal: Vector2i) -> void:
 	var soldiers: Array = units.filter(func(unit: UnitBase) -> bool: return unit.attack_move and keeps_post(unit))
 	if soldiers.is_empty():
 		return
-	var map: Node2D = soldiers[0]._get_navigation_map()
-	for node: Node in soldiers[0].get_tree().get_nodes_in_group("buildings"):
-		var building := node as BuildingBase
-		if building == null or building.player_owner == soldiers[0].player_owner or building.state == BuildingBase.State.DESTROYED \
-				or not Rect2i(map.world_to_tile(building.global_position), building.footprint).has_point(goal):
-			continue
-		for unit: UnitBase in soldiers:
-			unit._ordered_id = building.get_instance_id()
-			unit._ordered_place = building.global_position
-			unit._sent_at_building = true
-			unit._ordered_offset = Vector2.ZERO
+	var building: BuildingBase = _building_on(soldiers[0]._get_navigation_map().tile_to_world(goal), soldiers[0])
+	if building == null:
 		return
+	for unit: UnitBase in soldiers:
+		unit._ordered_id = building.get_instance_id()
+		unit._ordered_place = building.global_position
+		unit._sent_at_building = true
+		unit._ordered_offset = Vector2.ZERO
+
+
+## The building of the other side that stands on the ground at `place`, seen or not.
+static func _building_on(place: Vector2, unit: UnitBase) -> BuildingBase:
+	var map: Node2D = unit._get_navigation_map()
+	if map == null:
+		return null
+	for node: Node in unit.get_tree().get_nodes_in_group("buildings"):
+		var building := node as BuildingBase
+		if building != null and building.player_owner != unit.player_owner and building.state != BuildingBase.State.DESTROYED \
+				and Rect2i(map.world_to_tile(building.global_position), building.footprint).has_point(map.world_to_tile(place)):
+			return building
+	return null
 
 
 ## The building `unit` was sent at, once it is in sight and this near. Null: none.

@@ -337,7 +337,7 @@ class Spy extends DeckHandler:
 	func _their_towns(_type: int = 0) -> Array[Vector2]:
 		return []
 
-	func can_send() -> bool:
+	func can_send(_goal: Vector2 = Vector2.INF) -> bool:
 		return false
 
 	func is_button_held() -> bool:

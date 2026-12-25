@@ -132,6 +132,7 @@ func _test_raid() -> void:
 		raiders.append(main.call("_spawn_unit", UnitData.UnitType.INFANTRY, 1, at + Vector2(index * 14, 0)))
 	_look_at(town.global_position)
 	map.selection_mgr.select_many(home)
+	(main.deck_orders.handlers[&"army"] as ArmyOrders).note_pick(true)
 	await frames(12)
 	main.home_attacked.emit(at)
 	await wait(0.75)

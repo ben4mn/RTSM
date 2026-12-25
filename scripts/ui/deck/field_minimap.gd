@@ -1,11 +1,11 @@
 class_name FieldMinimap
 extends DeckPanel
 ## The whole field, small, turned like the field itself: up here is up on the
-## screen. A tap looks there, or at the mark beside it. With the Scout or soldiers
-## in hand it means what a tap at that place means: they go there, and the edge is
-## bright. A short stroke up or down is for them, too: there next, or run there. Any
-## other drag takes the camera along. Nobody is picked here. Terrain and dots are
-## drawn once a second from what the match hands over; only the camera's outline and
+## screen. A tap looks there, or at the mark beside it. With the Scout or soldiers you
+## have just picked in hand it means what a tap at that place means: they go there, and
+## the edge is bright. A short stroke up or down is for them, too: there next, or run
+## there. Any other drag takes the camera along. Nobody is picked here. Terrain and dots
+## are drawn once a second from what the match hands over; only the camera's outline and
 ## the flash of an attack are drawn in between.
 
 const LOOK := &"field:look"

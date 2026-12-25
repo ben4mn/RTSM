@@ -40,15 +40,18 @@ func _step_back_of_archers() -> void:
 	remove(archers + others)
 
 
-## Riders at grips get a tap far away, past more enemies.
+## At grips they get a tap far away, past more enemies: a few Riders by themselves run
+## there, men on foot do not.
 func _riders_past_the_others() -> void:
-	var riders: Array[Node2D] = [place(T.CAVALRY, 0, _field), place(T.CAVALRY, 0, _field + Vector2(0, 20))]
 	var others: Array[Node2D] = []
 	for offset: Vector2 in [Vector2(22, -8), Vector2(26, 14), Vector2(18, 28), Vector2(-10, -119), Vector2(5, -119), Vector2(22, -125)]:
 		others.append(_foe(offset))
-	await _ready_with(riders)
-	expect(not _leads_away(Vector2(555, -441)), "a way through the others is no way out")
-	remove(riders + others)
+	for type: int in [T.CAVALRY, T.INFANTRY]:
+		var men: Array[Node2D] = [place(type, 0, _field), place(type, 0, _field + Vector2(0, 20))]
+		await _ready_with(men)
+		expect(_leads_away(Vector2(555, -441)) == (type == T.CAVALRY), "%s: a way through the others is %s way out" % [T.find_key(type), "no" if type == T.CAVALRY else "a"])
+		remove(men)
+	remove(others)
 
 
 ## Three Warriors among five, and a tap nine tiles behind them.

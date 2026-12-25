@@ -28,8 +28,11 @@ func run_cases() -> void:
 	await _a_few_at_home()
 	await _a_man_fights_before_your_eyes()
 	await _the_others_of_this_kind()
+	await _a_type_of_the_main_army()
+	await _one_who_stands_alone()
 	await _a_fight_elsewhere()
 	await _three_hold_the_site()
+	await _a_few_take_it_early()
 	_on_the_same_march()
 	await _armed_men_first()
 	await _back_around_them()
@@ -115,6 +118,64 @@ func _the_others_of_this_kind() -> void:
 	remove(here + bows + others + [foe])
 
 
+## One of each in view, away from home, and the main army elsewhere: Archers means those
+## who are with it, as Army does (raider 2:56). A party of Archers alone is one of its own.
+func _a_type_of_the_main_army() -> void:
+	var there: Vector2 = _far_from_both()
+	var men: Array[Node2D] = _squad(T.INFANTRY, 5, _field)
+	var bows: Array[Node2D] = _squad(T.ARCHER, 5, _field + Vector2(0, 50))
+	var party: Array[Node2D] = _squad(T.ARCHER, 1, there)
+	var others: Array[Node2D] = _squad(T.INFANTRY, 1, there + Vector2(20, 0))
+	await _nobody_picked(there)
+	tap(&"army:archer")
+	expect(_same(_sel.selected, bows), "1 in view, 5 with the army: Archers takes %d: '%s'" % [_sel.selected.size(), line()])
+	# He fights: he and those of the main army.
+	var foe: UnitBase = _foe(there + Vector2(-20, 0))
+	await _nobody_picked(there)
+	(party[0] as UnitBase).command_attack(foe)
+	await frames(3)
+	main.deck_orders.refresh()
+	tap(&"army:archer")
+	expect(_same(_sel.selected, party + bows) and line() == "6 Archers picked. 5 are elsewhere.", "one fights in view: Archers takes %d, '%s'" % [_sel.selected.size(), line()])
+	remove(others)
+	for fights: bool in [true, false]:
+		await _nobody_picked(there)
+		if fights:
+			(party[0] as UnitBase).command_attack(foe)
+		else:
+			remove([foe])
+			(party[0] as UnitBase).command_stop()
+		await frames(3)
+		main.deck_orders.refresh()
+		tap(&"army:archer")
+		expect(_same(_sel.selected, party), "only Archers in view, in a fight %s: the button takes %d of them: '%s'" % [fights, _sel.selected.size(), line()])
+	remove(men + bows + party)
+
+
+## While several fight in view, one who stands by himself is not called away (veteran 4:37).
+func _one_who_stands_alone() -> void:
+	var men: Array[Node2D] = _squad(T.INFANTRY, 4, _field)
+	var one: Array[Node2D] = _squad(T.INFANTRY, 1, _field + Vector2(0, -330))
+	var foe: UnitBase = _foe(_field + Vector2(-20, 0))
+	for id: StringName in [&"army:all", &"army:infantry"]:
+		await _nobody_picked(_field)
+		for man: UnitBase in men:
+			man.command_attack(foe)
+		await frames(3)
+		main.deck_orders.refresh()
+		expect(_army.picker.is_on_screen(one[0]), "fixture: he is not on the screen")
+		tap(id)
+		expect(_same(_sel.selected, men), "%s takes %d, not the 4 who fight: '%s'" % [id, _sel.selected.size(), line()])
+	# In peace everybody in view is meant.
+	remove([foe])
+	for man: UnitBase in men:
+		man.command_stop()
+	await _nobody_picked(_field)
+	tap(&"army:all")
+	expect(_sel.selected.size() == 5, "in peace Army takes %d of 5 in view" % _sel.selected.size())
+	remove(men + one)
+
+
 ## Those in view stand about, others fight far away: a double tap leads to them.
 func _a_fight_elsewhere() -> void:
 	var men: Array[Node2D] = _squad(T.INFANTRY, 4, _home)
@@ -154,6 +215,31 @@ func _three_hold_the_site() -> void:
 		pull(center(&"army:all"), Vector2(0, 40))
 		expect(men.all(func(man: UnitBase) -> bool: return man.current_state == S.MOVING and not man.attack_move), "Army pulled down leaves %d of %d there" % [men.filter(func(man: UnitBase) -> bool: return man.current_state != S.MOVING).size(), count])
 		remove(men)
+	GameManager.game_time = began
+
+
+## Long before it opens a few go and take it, as they do a shrine: the next tap on Army
+## does not call them back (veteran 1:41).
+func _a_few_take_it_early() -> void:
+	var site: Node2D = map.sacred_site
+	var began: float = GameManager.game_time
+	GameManager.game_time = minf(began, site.victory_wake_time - ArmyPicker.SITE_LEAD_SECONDS - 60.0)
+	var men: Array[Node2D] = _squad(T.INFANTRY, 4, _field)
+	var few: Array[Node2D] = _squad(T.INFANTRY, 3, _field + Vector2(0, 60))
+	await _nobody_picked(_field)
+	for man: UnitBase in few:
+		man.command_attack_move(site.global_position)
+	await frames(2)
+	main.deck_orders.refresh()
+	expect(_same(_army.picker.census()["guards"], few), "on their way there %d are counted as its guards" % _army.picker.census()["guards"].size())
+	tap(&"army:all")
+	expect(_same(_sel.selected, men), "Army takes %d, not the 4 who stay: '%s'" % [_sel.selected.size(), line()])
+	for man: UnitBase in few:
+		man.global_position = site.global_position + Vector2(few.find(man) * 16 - 16, 0)
+		man.command_stop()
+	await _nobody_picked(_field)
+	expect(_same(_army.picker.census()["guards"], few), "in its ring %d are counted as its guards" % _army.picker.census()["guards"].size())
+	remove(men + few)
 	GameManager.game_time = began
 
 

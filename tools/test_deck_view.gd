@@ -33,6 +33,8 @@ func run_cases() -> void:
 	await _test_deaf_after_a_jump()
 	await _test_call()
 	await _test_glide()
+	await _test_make_room()
+	await _test_nothing_slides_away()
 	await _test_room_ahead()
 	await _test_see_through_map()
 	await _test_bar_lifts()
@@ -325,6 +327,58 @@ func _test_glide() -> void:
 	camera = map.camera.position
 	await wait(3.8)
 	expect(map.camera.position == camera, "it leaves for a fight elsewhere")
+	remove(fight)
+
+
+## A button picks men who fight, some of them under the buttons: the picture makes room
+## at once, as far as it must.
+func _test_make_room() -> void:
+	var field: Vector2 = _open_field()
+	for id: StringName in [&"army:all", &"army:infantry"]:
+		await look_at_place(field)
+		var pad: Rect2 = deck.geometry["pad"]
+		var fight: Array[Node2D] = _duel(world_of(pad.position + Vector2(50, 60))) + _duel(world_of(pad.position + Vector2(-80, 40)))
+		await _fresh()
+		var camera: Vector2 = map.camera.position
+		tap(id)
+		expect(await _until(func() -> bool: return fight.all(_is_clear), 0.6), "%s leaves the fight under the pad: %s" % [id, screen_of(fight[0].global_position)])
+		await wait(0.3)
+		expect(_same(_sel.selected, [fight[0], fight[2]]) and map.camera.position.distance_to(camera) * map.camera.zoom.x < 160.0, "%s: %d picked, the view went %.0f" % [id, _sel.selected.size(), map.camera.position.distance_to(camera) * map.camera.zoom.x])
+		# In the free part it stays where it is.
+		_sel.deselect_all()
+		await _fresh()
+		camera = map.camera.position
+		tap(id)
+		await wait(0.4)
+		expect(map.camera.position == camera, "%s moves the view although they stand free" % id)
+		remove(fight)
+
+
+## Not while his fingers are busy on the buttons, nor while he works in a row with nobody
+## in the hand.
+func _test_nothing_slides_away() -> void:
+	var field: Vector2 = _open_field()
+	await look_at_place(field)
+	var fight: Array[Node2D] = _duel(world_of((deck.geometry["pad"] as Rect2).position + Vector2(50, 60)))
+	_sel.select_many([fight[0]] as Array[Node2D])
+	var camera: Vector2 = map.camera.position
+	for turn: int in 5:
+		await wait(1.0)
+		for pressed: bool in [true, false]:
+			var event := InputEventScreenTouch.new()
+			event.index = 7
+			event.position = center(&"pad:train")
+			event.pressed = pressed
+			_view._input(event)
+	expect(map.camera.position == camera, "the view slides away while a thumb is on the buttons")
+	expect(await _until(func() -> bool: return map.camera.position != camera, 4.0), "and it stays there for ever")
+	_sel.deselect_all()
+	deck.open_bar(&"train")
+	await wait(0.6)
+	camera = map.camera.position
+	await wait(5.0)
+	expect(map.camera.position == camera, "with a row open and nobody picked the view slides away")
+	deck.close_bar()
 	remove(fight)
 
 
