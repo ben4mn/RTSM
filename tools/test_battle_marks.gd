@@ -62,6 +62,23 @@ func _given_target(ground: Vector2) -> void:
 	await wait(0.6)
 	expect(not foes[0].is_given_target, "whom they pick themselves is marked")
 	remove([foes[0]])
+	# They run from their last target: its mark is wiped from the ground.
+	var last: UnitBase = strong(place(T.INFANTRY, 1, ground + Vector2(60, 50)))
+	last.damage = 0.0
+	pick_men()
+	await wait(0.8)
+	tap_at(screen_of(last.get_visual_position()))
+	await wait(0.5)
+	expect(marks().given_targets() == [last], "the last target is not marked")
+	var drawn: Array[int] = [0]
+	var count: Callable = func() -> void: drawn[0] += 1 if marks().given_targets().is_empty() else 0
+	marks().draw.connect(count)
+	main._dispatch_unit_movement(_men, map.world_to_tile(ground + Vector2(-200, 0)), false, false, false)
+	marks().note_order(TapRules.Order.RUN, null)
+	await frames(3)
+	expect(marks().given_targets().is_empty() and drawn[0] > 0, "nobody goes for him, and the mark stays on the map")
+	marks().draw.disconnect(count)
+	remove([last])
 
 
 func _bars(ground: Vector2) -> void:

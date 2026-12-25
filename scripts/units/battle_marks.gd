@@ -158,6 +158,7 @@ func _take_off(men: Array[int], keep_later: bool, but: Given = null) -> void:
 		if given.men.is_empty():
 			var target: Node2D = _target_of(given)
 			_given.erase(given)
+			queue_redraw()  # With the last of them nobody else would wipe the mark.
 			if target != null and target not in given_targets():
 				target.is_given_target = false
 
