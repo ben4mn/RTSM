@@ -103,9 +103,11 @@ func _test_site_center(zoom: float) -> void:
 	_selection.move_command.connect(note)
 	_ready_men()
 	tap_at(screen_of(site.global_position))
-	expect(goal == [site.tile_position] and _same(), "zoom %s: a tap on the site sends the army to %s" % [zoom, goal])
+	# At the nearest zoom they stand outside the picture, and leave the hand.
+	expect(goal == [site.tile_position] and (_same() if zoom < 2.0 else _selection.selected.is_empty()), "zoom %s: a tap on the site sends the army to %s" % [zoom, goal])
 	_selection.move_command.disconnect(note)
 	_selection.deselect_all()
+	await wait(0.8)
 	tap_at(screen_of(site.global_position))
 	expect(_selection.selected == [scout], "zoom %s: with nobody picked the Scout on the site is not found" % zoom)
 	remove([scout])
@@ -139,8 +141,8 @@ func _test_man_behind_a_wall() -> void:
 
 ## March, pan, march again: the pan keeps the pick and the first order.
 func _test_pan_between_orders() -> void:
-	_enemy.global_position = map.sacred_site.global_position + Vector2(500, 0)
 	_men[0].global_position = tc.global_position + Vector2(60, 110)
+	_enemy.global_position = _men[0].global_position + Vector2(-300, 0)
 	await look_at_place(tc.global_position)
 	var spot: Vector2 = open_ground()
 	_ready_men()
@@ -154,6 +156,7 @@ func _test_pan_between_orders() -> void:
 	spot = open_ground() + Vector2(0, 40)
 	tap_at(spot)
 	expect(_marches == 2 and _men[0].move_target != goal, "a tap right after a pan gave no new order")
+	_enemy.global_position = map.sacred_site.global_position + Vector2(500, 0)
 
 
 ## A tree or a building site under the finger is ground for soldiers.

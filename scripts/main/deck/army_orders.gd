@@ -266,16 +266,19 @@ func _say_scout(again: int) -> void:
 ## Nobody has to put his people down. Whom you send leaves your hand with the
 ## order, and who is only picked is let go without a word some time after the last
 ## pick or look round. A fight of theirs that you see and a lesson that asks for them
-## keep them, unless they all run from it; tapping cards does not.
+## keep them, unless they all run from it; tapping cards does not, nor does looking
+## away from those who have their order.
 func _let_go_when_done() -> void:
 	var selection: SelectionManager = main.game_map.selection_mgr
 	var moves: int = main.game_map.get_camera_interaction_revision()
 	_look().note_moves()
 	_quiet += DeckOrders.REFRESH_SECONDS
-	if moves != _view_moves or _fight_view.is_map_touched() or (orders.handlers[&"start"] as GuidedStart).wants_soldiers():
-		_quiet = 0.0
+	var looks_round: bool = moves != _view_moves or _fight_view.is_map_touched()
 	_view_moves = moves
-	if selection.picked_kind() not in [TapRules.Picked.SOLDIERS, TapRules.Picked.WALKERS, TapRules.Picked.VILLAGERS]:
+	var is_held: bool = selection.picked_kind() in [TapRules.Picked.SOLDIERS, TapRules.Picked.WALKERS, TapRules.Picked.VILLAGERS]
+	if looks_round and not (is_held and _is_used and _people_in_view().is_empty()) or (orders.handlers[&"start"] as GuidedStart).wants_soldiers():
+		_quiet = 0.0
+	if not is_held:
 		return
 	if is_fight_watched() and not _people().all(_runs):
 		_quiet = 0.0
@@ -314,21 +317,27 @@ func _needs_no_hand(order: TapRules.Order, place: Vector2, target: Node2D) -> bo
 	var seen: Array[UnitBase] = _people_in_view()
 	if seen.is_empty() or order == TapRules.Order.RUN and not orders.is_in_view(place):
 		return true
-	return not target is UnitBase and not _needs_a_hand(seen, _enemy_soldiers(), place)
+	return not target is UnitBase and not _needs_a_hand(seen, place)
 
 
-## You see one of the picked in a fight, or an enemy soldier near him.
+## You see one of the picked in a fight, near an enemy soldier or on his way to one.
 func is_fight_watched() -> bool:
-	return _needs_a_hand(_people_in_view(), _enemy_soldiers())
+	var seen: Array[UnitBase] = _people_in_view()
+	if seen.is_empty():
+		return false
+	var him: UnitBase = RallyMode.middle_man(seen)
+	return _needs_a_hand(seen, Vector2.INF if _runs(him) else ArmyPicker.goal_of(him))
 
 
 ## A fight you watch: one of `seen`, the picked on the screen, is in it, or an enemy
-## soldier is near one of them, or near `place` when you see that.
-func _needs_a_hand(seen: Array[UnitBase], enemies: Array[UnitBase], place: Vector2 = Vector2.INF) -> bool:
-	if seen.is_empty():
-		return false
-	return SelectionManager.is_in_fight(seen) or _is_near(seen, enemies) or place.is_finite() and orders.is_in_view(place) \
-		and enemies.any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, place) <= ENEMY_TILES)
+## soldier is near one of them; or you see that enemy soldiers or arrows wait for
+## them at `place`.
+func _needs_a_hand(seen: Array[UnitBase], place: Vector2) -> bool:
+	var enemies: Array[UnitBase] = _enemy_soldiers()
+	if SelectionManager.is_in_fight(seen) or _is_near(seen, enemies):
+		return true
+	return place.is_finite() and orders.is_in_view(place) and (enemies.any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, place) <= ENEMY_TILES) \
+		or main._player_buildings[1].any(func(entry: Variant) -> bool: return is_instance_valid(entry) and UnitBattleSense.shoots(entry) and entry.global_position.distance_to(place) <= entry.tower_attack_range))
 
 
 ## A tap on the small map sends the picked soldiers there, also out of a fight.

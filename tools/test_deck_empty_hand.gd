@@ -257,6 +257,25 @@ func _out_of_sight() -> void:
 	await _in_hand(men)
 	tap_at(_dot(tc.global_position))
 	expect(_sel.selected.is_empty() and men.all(_is_running), "who runs home stays in the hand: %d, '%s'" % [_sel.selected.size(), line()])
+	# He looks away from a fight and goes on looking round: it is no longer his.
+	_stop(men)
+	await _in_hand(men)
+	tap_at(screen_of(foe.get_visual_position()))
+	await wait(1.0)
+	expect(_same(_sel.selected, men), "fixture: sent at a man they are gone")
+	await look_at_place(_far)
+	for turn: int in 11:
+		await _look_round()
+		await wait(0.4)
+	expect(_sel.selected.is_empty(), "as long as he looks round they stay in the hand")
+	# Picked for the place he looks for they stay.
+	_stop(men)
+	await _in_hand(men)
+	await look_at_place(_far)
+	for turn: int in 18:
+		await _look_round()
+		await wait(0.4)
+	expect(_same(_sel.selected, men), "while he looks for their place they go")
 	remove(men + [foe])
 
 
@@ -278,6 +297,13 @@ func _an_enemy_far_from_them() -> void:
 	await _in_hand(men)
 	tap_at(screen_of(foe.global_position + Vector2(60, 60)))
 	expect(_same(_sel.selected, men), "sent to an enemy they leave the hand: '%s'" % line())
+	# And on their way there, longer than four seconds.
+	for man: UnitBase in men:
+		man.speed = 4.0
+	await wait(5.0)
+	expect(_same(_sel.selected, men) and men.all(func(man: UnitBase) -> bool: return man.current_state == S.MOVING), "on their way to a fight one sees they are let go")
+	for man: UnitBase in men:
+		man.speed = 55.0
 	# In your hand and used: four seconds. Never used: seven.
 	_stop(men)
 	_sel.deselect_all()
@@ -460,6 +486,16 @@ func _foe(at: Vector2) -> UnitBase:
 	foe.command_stop()
 	foe.set_process(false)
 	return foe
+
+
+## A finger that draws the map a little to one side and back.
+func _look_round() -> void:
+	var from: Vector2 = open_ground()
+	touch(0, from, true)
+	for step_of: int in 4:
+		move(0, from + Vector2(step_of * 12, 0), from + Vector2((step_of + 1) * 12, 0))
+		await frames(1)
+	touch(0, from + Vector2(48, 0), false)
 
 
 func _none_in_hand() -> void:
