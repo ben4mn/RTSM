@@ -312,6 +312,12 @@ func _a_second_tap_sends() -> void:
 			await wait(0.4)
 			tap_at(_dot(_far))
 			expect(goes.call(), "the third tap, on the place of the second, sends nobody: '%s'" % line())
+	# Whoever has to look first has the time for it: they wait longer than after an order.
+	await used.call()
+	await wait(ArmyOrders.USED_SECONDS + 1.2)
+	expect(_same(_sel.selected, men), "%d of them wait for the second tap" % _sel.selected.size())
+	tap_at(_dot(_far))
+	expect(goes.call(), "a slow second tap sends nobody: '%s'" % line())
 	# The first tap has shown the shrine; the second, just out of its reach, means it still.
 	var shrine: Vector2 = map.shrines[0].global_position
 	var beside: Vector2 = _dot(shrine) + Vector2(14, 0)

@@ -403,9 +403,10 @@ func note_pick(with_order: bool = false) -> void:
 	_is_used = with_order
 
 
-## A tap on the small map has looked where they may go: they stay for the second one.
+## A tap on the small map has looked where they may go, and the line has asked for a second
+## one: they stay for it as long as people you have only just picked.
 func note_look() -> void:
-	_quiet = 0.0
+	_quiet = USED_SECONDS - QUIET_SECONDS
 
 
 func send_to(place: Vector2) -> void:

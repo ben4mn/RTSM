@@ -87,6 +87,11 @@ func _test_away() -> void:
 	expect(PullBack.is_away(_world(Vector2(30, 30)), _world(Vector2(35, 30)), Vector2.INF, _world(Vector2(25, 30))), "without a town there is no way back")
 
 
+## On the ground, in tiles.
+func _from(middle: Vector2, place: Vector2) -> Vector2:
+	return FieldOrders.on_ground(place - middle).snapped(Vector2(0.1, 0.1))
+
+
 func _world(tile: Vector2) -> Vector2:
 	return Vector2((tile.x - tile.y) * MapData.TILE_WIDTH, (tile.x + tile.y) * MapData.TILE_HEIGHT) * 0.5
 
@@ -115,7 +120,8 @@ func _test_pull_back() -> void:
 	var goal: Vector2 = _middle(mine) - Vector2(190, 0)
 	var from: Vector2 = _middle(mine)
 	tap_at(screen_of(goal))
-	expect(_all(mine, _runs), "a tap behind them: %d of %d run" % [mine.filter(_runs).size(), mine.size()])
+	expect(_all(mine, _runs), "a tap behind them: %d of %d run; from their middle, in tiles, the tap was at %s and the enemies are at %s" % [mine.filter(_runs).size(), mine.size(),
+		_from(from, goal), _alive(theirs).map(func(foe: Node2D) -> Vector2: return _from(from, foe.global_position))])
 	expect(line() == "%d run and do not fight." % _sel.selected.size(), "the line says '%s'" % line())
 	var stayed: int = 0
 	for turn: int in 8:
@@ -127,7 +133,8 @@ func _test_pull_back() -> void:
 	# One tap turns them round.
 	theirs = _alive(theirs)
 	tap_at(screen_of(theirs[0].get_visual_position()))
-	expect(_all(mine, func(unit: UnitBase) -> bool: return unit.current_state == S.ATTACKING and not unit._told_to_run), "a tap on an enemy does not turn them round")
+	expect(_all(mine, func(unit: UnitBase) -> bool: return unit.current_state == S.ATTACKING and not unit._told_to_run), "a tap on an enemy does not turn them round: '%s', he was at %s of the screen, they at %s, %d of them picked" % [line(),
+		screen_of(theirs[0].get_visual_position()), mine.map(func(unit: Node2D) -> Vector2: return screen_of(unit.get_visual_position())), _sel.selected.size()])
 	# Ahead is march and fight.
 	tap_at(screen_of(_middle(theirs) + Vector2(100, 20)))
 	expect(not mine.any(_runs), "a tap ahead makes them run")
