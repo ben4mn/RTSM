@@ -68,7 +68,12 @@ func _check_when() -> void:
 	expect(raid.is_town_open(), "with the player's men in his town theirs is open")
 	ai.difficulty = AIController.Difficulty.EASY
 	expect(not raid.tick(), "nobody on Easy")
+	ai.difficulty = AIController.Difficulty.HARD
+	expect(raid.can_spare_them(), "on Hard three of twelve can be spared against eight")
+	seen(12, town() + Vector2i(-9, 0))
+	expect(not raid.can_spare_them() and not raid.tick(), "but not while twenty stand in his town")
 	ai.difficulty = AIController.Difficulty.MEDIUM
+	expect(raid.can_spare_them(), "on Medium they go also then")
 	ai._game_time = 60.0
 	expect(not raid.tick(), "nor in the first minute")
 

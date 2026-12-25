@@ -255,7 +255,7 @@ func _lead(threats: Array) -> void:
 	if not ai._muster.leave_at.is_empty():
 		return
 	var ahead: float = known_near(here, FAR_AWAY, 30.0)
-	if not all_in and (men.size() < (FEWEST if not ai._raid_answer.striking else STRIKE_LEAST) or _is_needed_at_home(threats) or ahead > ai._evaluate_units_strength(men) * LEAVE_SHARE and not foes.is_empty()):
+	if not all_in and (men.size() < _fewest() or _is_needed_at_home(threats) or ahead > ai._evaluate_units_strength(men) * LEAVE_SHARE and not foes.is_empty()):
 		ai._last_strategy_decision = "back_for_home"
 		_come_home(men)
 		return
@@ -270,6 +270,13 @@ func _lead(threats: Array) -> void:
 		_come_home(men)
 	else:
 		_raze(ai._attack_wave_units)
+
+
+## With fewer men an army turns back, unless no more set out: those who stood
+## beside the place already went without the others.
+func _fewest() -> int:
+	var set_out: int = ai._muster.departed_size
+	return STRIKE_LEAST if ai._raid_answer.striking else mini(FEWEST, set_out) if set_out > 0 else FEWEST
 
 
 func _are_after_villagers(foes: Array) -> bool:

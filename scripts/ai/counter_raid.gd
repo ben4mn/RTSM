@@ -95,7 +95,7 @@ func is_on() -> bool:
 func tick() -> bool:
 	leg = Leg.NONE
 	kept.clear()
-	if not enabled() or not _is_soon() or size() < LEAST or not is_town_open():
+	if not enabled() or not _is_soon() or size() < LEAST or not is_town_open() or not can_spare_them():
 		return false
 	var riders: Array = _free(UnitData.UnitType.CAVALRY)
 	kept = riders.filter(_is_home).slice(0, size())
@@ -118,7 +118,7 @@ func size() -> int:
 
 ## The next Riders are for this.
 func wants_riders() -> bool:
-	return enabled() and leg == Leg.NONE and _is_soon() and size() >= LEAST and is_town_open() and _free(UnitData.UnitType.CAVALRY).size() + ai._count_queued_unit(UnitData.UnitType.CAVALRY) < size()
+	return enabled() and leg == Leg.NONE and _is_soon() and size() >= LEAST and is_town_open() and can_spare_them() and _free(UnitData.UnitType.CAVALRY).size() + ai._count_queued_unit(UnitData.UnitType.CAVALRY) < size()
 
 
 func keeps(unit: UnitBase) -> bool:
@@ -139,6 +139,13 @@ func is_town_open() -> bool:
 	if at_home > ai._war.WARRIOR_STRENGTH * size() * TOO_STRONG:
 		return false
 	return ai._war._is_site_held() or away > 0.0 and away >= ai._war.known_strength() * MOST_AWAY
+
+
+## On Hard nobody leaves a fight for his own town: those who stay have to be a match
+## for whoever he saw on his side of the map lately.
+func can_spare_them() -> bool:
+	return ai.difficulty != AIController.Difficulty.HARD \
+		or ai._stand.own_strength() - ai._war.WARRIOR_STRENGTH * size() >= ai._war.known_near(ai._base_position, ai._stand.COMING_WAY, LATELY)
 
 
 func player_town() -> Vector2:
