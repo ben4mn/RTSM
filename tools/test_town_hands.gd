@@ -92,8 +92,15 @@ func _camp() -> void:
 	var sites: BuildSites = (main.deck_orders.handlers[&"build"] as BuildOrders).sites
 	for worker: Villager in own_villagers():
 		worker.command_stop()
-	# Wood is the lowest, but the Town Center serves all trees in sight.
-	for stocks: Array in [["food", {"food": 200, "wood": 150, "gold": 100}], ["gold", {"food": 900, "wood": 900, "gold": 0}]]:
+	var finder: WorkFinder = TouchEconomy.of(main).finder
+	# Wood is the lowest, but the Town Center serves all trees in sight, and the
+	# nearest berries too as long as there are any.
+	for stocks: Array in [["gold", {"food": 200, "wood": 150, "gold": 300}], ["gold", {"food": 900, "wood": 900, "gold": 0}], ["food", {"food": 200, "wood": 150, "gold": 300}]]:
+		if stocks[0] == "food":
+			for place: Dictionary in finder.known(0, "food"):
+				if place["what"] == "plant" and place["haul"] < BuildSites.NEW_CAMP_WALK:
+					map.resource_nodes[Vector2i(place["tile"])].remaining = 0
+			finder.forget()
 		ResourceManager._player_resources[0] = stocks[1].duplicate()
 		var plan: Dictionary = sites.camp_plan()
 		expect(plan.get("resource", "") == stocks[0], "with %s a Camp is for %s, not %s" % [stocks[1], stocks[0], plan.get("resource", "")])
