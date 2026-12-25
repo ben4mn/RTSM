@@ -32,6 +32,7 @@ func run_cases() -> void:
 	expect(NetworkSession._socket.get_ready_state() == WebSocketPeer.STATE_OPEN, "no connection for the test")
 	await _taps()
 	await _there_instead()
+	await _boar()
 	await _by_hand()
 	await _camp()
 	await _upgrade()
@@ -149,6 +150,41 @@ func _there_instead() -> void:
 	expect(_server.execute_command(1, {"command": "move_site", "type": B.HOUSE, "from": [1, 1], "position": [0.0, 0.0], "ids": []}) != "", "the server moves what is not there")
 	main._player_buildings[0].back().complete_instantly()
 	await step(0.5)
+
+
+## Three soldiers go, once: another tap sends nobody after them.
+func _boar() -> void:
+	var wild: WildlifeDirector = WildlifeDirector.of(map)
+	for node: WildlifeNode in wild.get_nodes():
+		if node.kind == WildlifeData.BOAR:
+			wild._remove(node)
+			node.free()
+	deck.close_bar()
+	remove(main._player_units[0].filter(func(unit: UnitBase) -> bool: return main._is_live_owned_fighter(unit)))
+	var boar: WildlifeNode = wild.spawn(900, WildlifeData.BOAR, map.tile_to_world(free_tile(tc_tile() + Vector2i(10, -3))))
+	var men: Array = []
+	for index: int in 6:
+		men.append(spawn(UnitData.UnitType.INFANTRY, 0, Vector2i(6, 4), index))
+	await step(0.5)
+	await _serve()
+	await look_at_place(boar.global_position)
+	await wait(0.8)
+	tap_at(screen_of(boar.global_position))
+	expect(line() == "3 Warriors hunt the boar." and await _serve() == 1, "online: %s" % line())
+	_all_accepted("the hunt")
+	expect(wild.hunt.after(boar, 0) == 3, "%d hunt" % wild.hunt.after(boar, 0))
+	# The guest does not know who hunts.
+	var hunters: Array[Dictionary] = wild.hunt._hunters
+	wild.hunt._hunters = [] as Array[Dictionary]
+	await wait(0.8)
+	tap_at(screen_of(boar.global_position))
+	expect(line() == "Your soldiers hunt it already." and await _serve() == 0, "a second tap: %s" % line())
+	wild.hunt._hunters = hunters
+	await step(15.0)
+	expect(not boar.is_fighting(), "they do not fell it")
+	remove(men)
+	deck.open_bar(&"build")
+	await wait(0.4)
 
 
 func _house_ground() -> Vector2:

@@ -28,6 +28,8 @@ const ON_IT_PX := 14.0
 const HOME_TILES := 14.0
 ## Idle soldiers come from this far for a boar.
 const HUNT_TILES := 24.0
+## So long the way there and the fight take about.
+const HUNT_MSEC := 15000
 const DARK_HINT := "Tap the dark: your Scout rides there."
 ## The hint is for the first minute, once the goal has been read.
 const HINT_FROM := FieldOrders.GOAL_SECONDS + 2.0
@@ -49,6 +51,8 @@ var _hint_told: bool = false
 var _free_since: float = 0.0
 ## Building id -> until when somebody asked to repair it counts as on his way (online).
 var _asked: Dictionary[int, int] = {}
+## Online: the boar enough soldiers were sent at, and how long that counts.
+var _hunted: Dictionary = {}
 ## Somebody hit the town, and no repair has been offered since.
 var _was_raided: bool = false
 
@@ -311,7 +315,7 @@ func _hunt(boar: WildlifeNode) -> bool:
 	if WorkerMoves._near_danger(main.game_map.world_to_tile(place), _moves()._dangers()):
 		deck.say("Enemies are too near. Nobody goes there.")
 		return true
-	if WildlifeDirector.of(main.game_map).hunt.after(boar, 0) >= BoarHunt.PARTY:
+	if WildlifeDirector.of(main.game_map).hunt.after(boar, 0) >= BoarHunt.PARTY or _hunted.get("wid", -1) == boar.wildlife_id and Time.get_ticks_msec() < _hunted["until"]:
 		deck.say("Your soldiers hunt it already.")
 		return true
 	var men: Array = _idle_men(_picker().census()["free"]).filter(func(unit: UnitBase) -> bool:
@@ -337,6 +341,8 @@ func _send_hunters(boar: WildlifeNode, men: Array) -> bool:
 		if not main._dispatch_network_units("hunt", {"wid": boar.wildlife_id}, men):
 			deck.say(DeckWords.NOT_SENT)
 			return true
+		if men.size() >= BoarHunt.PARTY:
+			_hunted = {"wid": boar.wildlife_id, "until": Time.get_ticks_msec() + HUNT_MSEC}
 	elif WildlifeDirector.of(main.game_map).hunt.send(men, boar) == 0:
 		return false
 	else:
