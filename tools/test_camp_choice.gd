@@ -380,9 +380,36 @@ func _the_gold_before_the_miner() -> void:
 			man.current_state = UnitBase.State.MOVING if walking else UnitBase.State.IDLE
 			var point: Vector2 = _point_on(man, gold)
 			expect(point.is_finite(), "the test needs him before the gold")
-			var source: ResourceNode = _jobs._source_behind(man, world_of(point), _selection)
-			expect((source == gold) == walking, "type %d, walking %s: the finger means %s" % [type, walking, source])
+			var on_him: Vector2 = Vector2.INF
+			var beside: Vector2 = Vector2.INF
+			for step: int in 20 * 20:
+				var at: Vector2 = screen_of(man.global_position) + Vector2(step % 20 * 2 - 20, step / 20 * 2 - 30)
+				if _jobs._source_at(world_of(at), _selection) == gold and _selection._find_under(world_of(at), true, TapRules.Picked.NOTHING, null)["node"] == man:
+					if _selection._is_touch_on_unit_body(man, world_of(at)):
+						on_him = at
+					else:
+						beside = at
+			expect(on_him.is_finite() and beside.is_finite(), "the test needs a place on him and one beside him: %s, %s" % [on_him, beside])
+			expect((_jobs._source_behind(man, world_of(on_him), _selection) == gold) == walking, "type %d, walking %s: a finger on him means %s" % [type, walking, _jobs._source_behind(man, world_of(on_him), _selection)])
+			expect(_jobs._source_behind(man, world_of(beside), _selection) == gold, "type %d, walking %s: a finger beside him is not the gold's" % [type, walking])
 		remove([man])
+	# The edge of the picture is the gold, also with nobody there.
+	_stop_all()
+	await wait(0.8)
+	var edge: Vector2 = Vector2.INF
+	for step: int in 40 * 40:
+		var at: Vector2 = screen_of(gold.global_position) + Vector2(step % 40 * 3 - 60, step / 40 * 3 - 80)
+		if _jobs._source_at(world_of(at), _selection) == gold and _selection._find_under(world_of(at), true, TapRules.Picked.NOTHING, null)["under"] == TapRules.Under.GROUND and not deck.owns_point(at):
+			edge = at
+	if edge.is_finite():
+		var hands_there: int = _hands(gold)
+		tap_at(edge)
+		await frames(2)
+		expect(_hands(gold) > hands_there, "the edge of the gold is ground: %s" % line())
+		_stop_all()
+	else:
+		print("[METRIC] the gold has no edge that counts as ground")
+	await wait(0.8)
 	# Off the gold the finger means the miner.
 	var miner: Villager = place(T.VILLAGER, 0, gold.global_position + Vector2(0, 90))
 	miner.process_mode = Node.PROCESS_MODE_DISABLED

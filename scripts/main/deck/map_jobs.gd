@@ -199,6 +199,10 @@ func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool
 			var site: Node2D = _nearest_at(world, [main.game_map.sacred_site], selection.touch_building_hit_radius_px)
 			if site != null:
 				return _take_site(site)
+			# The edge of its picture is the gold, too. Trees stand high.
+			var source: ResourceNode = null if _build().fresh.is_open() else _source_at(world, selection)
+			if source != null and source.resource_type != "wood":
+				return _work_at(source) or _tell_why(source)
 			return _build().fresh.move_to(world) or _ride_into_dark(world)
 	return false
 
@@ -213,15 +217,18 @@ func _move_fresh(world: Vector2, selection: SelectionManager) -> bool:
 
 
 ## The source on whose picture the finger lies, when `man` before it only works
-## there or walks past, or null: then the finger means him.
+## there or walks past, or the finger is beside him, or null: then it means him.
 func _source_behind(man: UnitBase, world: Vector2, selection: SelectionManager) -> ResourceNode:
 	var source: ResourceNode = _source_at(world, selection)
 	if source == null:
 		return null
 	if man is Villager and man.get_economy_task() == source.resource_type and FieldOrders.tiles_between(man.global_position, source.global_position) <= AT_IT_TILES:
 		return source
-	# Woods are large: a soldier who is hit himself is meant there.
-	return source if _walks_past(man, selection) and (man is Villager or source.resource_type != "wood" or not selection._is_touch_on_unit_body(man, world)) else null
+	var on_him: bool = selection._is_touch_on_unit_body(man, world)
+	if source.resource_type == "wood":
+		# Woods are large: a soldier who is hit himself is meant there.
+		return source if _walks_past(man, selection) and (man is Villager or not on_him) else null
+	return source if _walks_past(man, selection) or not on_him and selection.is_peace() else null
 
 
 func _walks_past(man: UnitBase, selection: SelectionManager) -> bool:
