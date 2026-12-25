@@ -8,7 +8,9 @@ extends RefCounted
 ## On a march a person ordered they also arrive together: who is far ahead of the
 ## others stops before the goal until most of them are there, and Siege goes
 ## behind the men beside it. Whoever is called to a place in the middle of them, or
-## comes from another side than the rest, has nobody behind him and walks in.
+## comes from another side than the rest, has nobody behind him and walks in. To a shrine
+## or the Sacred Site where no enemy soldier is seen nobody waits, and to a shrine
+## everybody goes at his own pace: the first one there takes it.
 
 ## Who has this much less to go than the last man of the first two thirds is
 ## ahead, in tiles on the ground.
@@ -85,6 +87,8 @@ static func attach_group(orders: Array[Dictionary], by_hand: bool = false) -> Re
 		if unit.current_state == UnitBase.State.MOVING and unit.unit_type not in [UnitData.UnitType.VILLAGER, UnitData.UnitType.TRADER]:
 			units.append(unit)
 	if units.size() < 2:
+		return null
+	if by_hand and _is_free_shrine(units[0]):
 		return null
 	var march: RefCounted = load("res://scripts/main/attack_march_cohesion.gd").new()
 	if by_hand:
@@ -254,6 +258,8 @@ func _look(now: float) -> void:
 	var first: Array[UnitBase] = ahead.filter(func(unit: UnitBase) -> bool: return ways[unit] <= WAIT_TILES)
 	if first.is_empty():
 		return
+	if _is_site_free(_site_at(_goal), first[0]):
+		return
 	if _is_fought_over(first[0]) or _is_site_in_need(first[0].player_owner):
 		_gathers = false
 		return
@@ -345,13 +351,40 @@ func _is_fought_over(unit: UnitBase) -> bool:
 			return mine and node.player_owner == unit.player_owner and _tiles(node.global_position, _goal) <= FIGHT_TILES)
 
 
+## The shrine or the Sacred Site they were sent to, or null.
+static func _site_at(goal: Vector2) -> Node2D:
+	for site: Node in Engine.get_main_loop().get_nodes_in_group("shrines") + Engine.get_main_loop().get_nodes_in_group("sacred_sites"):
+		if site.global_position.distance_to(goal) <= site.get_capture_radius_world():
+			return site as Node2D
+	return null
+
+
+## `unit` sees no enemy soldier near it. The Sacred Site while the enemy has it is not free
+## before one sees it: there he keeps his men.
+static func _is_site_free(site: Node2D, unit: UnitBase) -> bool:
+	if site == null:
+		return false
+	var map: Node2D = unit._get_navigation_map()
+	if site.is_in_group("sacred_sites") and site.owning_player == 1 - unit.player_owner \
+			and not map.is_tile_visible_to_player(map.world_to_tile(site.global_position), unit.player_owner):
+		return false
+	return not unit.get_tree().get_nodes_in_group("units").any(func(node: Node) -> bool:
+		var enemy := node as UnitBase
+		return enemy != null and enemy.unit_type != UnitData.UnitType.SCOUT and Marching.is_threat(enemy, unit.player_owner) \
+			and _tiles(enemy.global_position, site.global_position) <= FIGHT_TILES and unit._can_track_entity(enemy))
+
+
+static func _is_free_shrine(unit: UnitBase) -> bool:
+	var site: Node2D = _site_at(unit.move_target)
+	return site != null and site.is_in_group("shrines") and _is_site_free(site, unit)
+
+
 ## They were sent to a shrine or the Sacred Site that the enemy is taking from
 ## them, or where he wins in a moment.
 func _is_site_in_need(owner: int) -> bool:
-	var sites: Array[Node] = Engine.get_main_loop().get_nodes_in_group("shrines") + Engine.get_main_loop().get_nodes_in_group("sacred_sites")
-	return sites.any(func(site: Node) -> bool:
-		if site.global_position.distance_to(_goal) > site.get_capture_radius_world():
-			return false
-		var status: Dictionary = site.get_status()
-		return status["owner"] == owner and status["phase"] in ["contested", "neutralizing"] \
-			or status["owner"] == 1 - owner and status["clock_ticking"] and status["remaining"] <= LAST_SECONDS)
+	var site: Node2D = _site_at(_goal)
+	if site == null:
+		return false
+	var status: Dictionary = site.get_status()
+	return status["owner"] == owner and status["phase"] in ["contested", "neutralizing"] \
+		or status["owner"] == 1 - owner and status["clock_ticking"] and status["remaining"] <= LAST_SECONDS

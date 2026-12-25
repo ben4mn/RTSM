@@ -53,6 +53,7 @@ func _run() -> void:
 	_test_two_armies()
 	_test_other_places()
 	_test_own_site_attacked()
+	_test_free_site()
 	_test_their_last_minute()
 	_test_three_parts()
 	_test_no_way()
@@ -252,7 +253,7 @@ func _test_own_site_attacked() -> void:
 			site.capture_progress = 1.0 if held else 0.0
 			site._being_neutralized = held
 			var men: Array[UnitBase] = _group(W, 4, FRONT) + _group(W, 8, HOME)
-			_spawn(W, 1, GOAL).set_meta("still", true)
+			_enemy_in_sight()
 			_send(men)
 			_step(3.0)
 			_expect((MARCH.who_waits(men).x == 0) == held, "%s, %s: %s" % [site.name, "his own" if held else "nobody's", MARCH.who_waits(men)])
@@ -261,6 +262,30 @@ func _test_own_site_attacked() -> void:
 		site.state = site.SiteState.NEUTRAL
 		site.capture_progress = 0.0
 		site._being_neutralized = false
+		site.global_position = before
+
+
+## Nobody is there to wait for: to a shrine each goes at his own pace, to the Sacred
+## Site they go on together. With an enemy in sight, or on a Site he holds, they wait.
+func _test_free_site() -> void:
+	for site: Node2D in [_map.shrines[0], _map.sacred_site]:
+		var before: Vector2 = site.global_position
+		site.global_position = _at(GOAL)
+		for case: String in ["free", "guarded", "his"]:
+			site.owning_player = 1 if case == "his" else -1
+			if case == "guarded":
+				_enemy_in_sight()
+			var men: Array[UnitBase] = _group(W, 4, FRONT) + _group(H, 2, FRONT + Vector2i(-4, 0)) + _group(W, 8, HOME)
+			_send(men)
+			_step(3.0)
+			var waits: bool = case == "guarded" or case == "his" and site == _map.sacred_site
+			_expect((MARCH.who_waits(men).x > 0) == waits, "%s, %s: %s wait" % [site.name, case, MARCH.who_waits(men)])
+			if case == "free":
+				_expect((men[4].get_attack_march() == null) == (site != _map.sacred_site), "%s: the pace of the Riders" % site.name)
+				_step(12.0)
+				_expect(men.slice(0, 6).all(func(man: UnitBase) -> bool: return _tiles_to_goal(man) < 4.0), "%s: those in front are not there" % site.name)
+			_clear()
+		site.owning_player = -1
 		site.global_position = before
 
 
@@ -358,6 +383,12 @@ func _test_count() -> void:
 
 
 # --- Helpers ---
+
+## Beside the goal, and one of yours looks at him from outside.
+func _enemy_in_sight() -> void:
+	_spawn(W, 1, GOAL + Vector2i(0, 8)).set_meta("still", true)
+	_spawn(W, 0, GOAL + Vector2i(0, 11)).set_meta("still", true)
+
 
 ## The longest any one of them stood and waited.
 func _longest_wait(men: Array[UnitBase], seconds: float) -> float:
