@@ -1000,6 +1000,9 @@ func _on_reached_destination() -> void:
 		# Sent out from the place he guards, and nobody is left to fight.
 		if attack_move and _post.is_finite() and move_target.distance_to(_post) > POST_SLACK and _go_back():
 			return
+	# He is as near as he gets, and the others show him the building he was sent at.
+	if attack_move and UnitBattleSense.holds_building_order(self) and _is_valid_building_target(UnitBattleSense._ordered_building(self)) and UnitBattleSense.back_to_building(self):
+		return
 	if UnitBattleSense.holds_building_order(self) and global_position.distance_to(_ordered_place) > vision_radius:
 		UnitBattleSense.give_up_building(self)
 	attack_move = false

@@ -61,7 +61,7 @@ func check(view: Rect2) -> void:
 		if GameManager.game_time - float(fight.last) >= QUIET_SECONDS:
 			_fights.remove_at(index)
 			var line: String = describe(fight)
-			if not line.is_empty() and fight.get("told") != [fight.down, fight.lost, fight.workers]:
+			if not line.is_empty() and fight.get("told") != _count_of(fight):
 				_results.append({"line": line, "place": fight.place})
 				main._battlefield_feedback.settle_battle(fight.place)
 			main._match_story.consider_fight(fight)
@@ -146,7 +146,7 @@ func settle_vanished(kills: int) -> void:
 func tell_fallen(place: Vector2) -> String:
 	for fight: Dictionary in _fights:
 		if place.distance_to(fight.place) <= FIGHT_RADIUS and int(fight.down) + int(fight.lost) + int(fight.workers) > 0:
-			fight.told = [fight.down, fight.lost, fight.workers]
+			fight.told = _count_of(fight)
 			var yours := PackedStringArray()
 			if int(fight.lost) > 0:
 				yours.append(str(fight.lost))
@@ -154,6 +154,10 @@ func tell_fallen(place: Vector2) -> String:
 				yours.append("%d Villager%s" % [fight.workers, "" if int(fight.workers) == 1 else "s"])
 			return "they lost %s, you %s" % [str(fight.down) if int(fight.down) > 0 else "none", "none" if yours.is_empty() else " and ".join(yours)]
 	return ""
+
+
+static func _count_of(fight: Dictionary) -> Array:
+	return [fight.down, fight.lost, fight.workers, fight.raided]
 
 
 ## A raid paid at this place.
@@ -168,9 +172,9 @@ func note_loot(pay: Dictionary, place: Vector2) -> void:
 
 
 ## The line for a fight that is over, or "" when it was too small to tell. So many
-## villagers of theirs make it a raid.
+## villagers of theirs, more than soldiers, make it a raid.
 func describe(fight: Dictionary) -> String:
-	var is_raid: bool = int(fight.raided) >= MIN_FALLEN
+	var is_raid: bool = int(fight.raided) >= MIN_FALLEN and int(fight.raided) > int(fight.down)
 	if int(fight.down) + int(fight.lost) < MIN_FALLEN and not is_raid:
 		return ""
 	var lost := PackedStringArray()
@@ -222,7 +226,7 @@ func _fight_at(place: Vector2) -> Dictionary:
 		for loot: Dictionary in _loot:
 			if _is_fresh(loot) and place.distance_to(loot.place) <= FIGHT_RADIUS:
 				nearest.gold += loot.gold
-		_loot.clear()
+		_loot = _loot.filter(func(loot: Dictionary) -> bool: return place.distance_to(loot.place) > FIGHT_RADIUS)
 		if not NetworkSession.is_client():
 			nearest.lead_before = main._match_story.army_lead()
 		_fights.append(nearest)

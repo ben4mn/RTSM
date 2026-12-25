@@ -25,6 +25,8 @@ var _main: Node2D
 ## "healed": true for one who goes back as soon as he is}
 var _waiting: Array[Dictionary] = []
 var _next_look: float = 0.0
+## Where the army of those who healed stands: [when it was looked for, the place].
+var _army_place: Array = [-1.0, Vector2.INF]
 
 
 static func install(main: Node2D) -> void:
@@ -84,7 +86,7 @@ func advance() -> void:
 			continue
 		var group: Array[Dictionary] = _group_of(row)
 		looked.append_array(group)
-		if _fights(group):
+		if _fights(group) or _is_town_raided(row["unit"].get_ref()):
 			continue
 		var unit: UnitBase = row["unit"].get_ref()
 		var place: Vector2 = _place_of(row)
@@ -126,6 +128,21 @@ func _fights(group: Array[Dictionary]) -> bool:
 	return true
 
 
+## Enemies strike at the town he waits in, though not beside him. Nobody leaves it then:
+## TownWatch sends whoever is needed.
+func _is_town_raided(unit: UnitBase) -> bool:
+	var enemies: Array = []
+	for entry: Variant in _main._player_buildings[unit.player_owner]:
+		if not is_instance_valid(entry) or entry.building_type != BuildingData.BuildingType.TOWN_CENTER or entry.state != BuildingBase.State.ACTIVE \
+				or _tiles(entry.global_position, unit.global_position) > TownWatch.TOWN_TILES:
+			continue
+		if enemies.is_empty():
+			enemies = _main.game_map.get_visible_enemy_units_for_player(unit.player_owner).filter(Marching.is_threat.bind(unit.player_owner))
+		if enemies.any(func(enemy: UnitBase) -> bool: return _tiles(enemy.global_position, entry.global_position) <= TownWatch.TOWN_TILES):
+			return true
+	return false
+
+
 func _set_out(group: Array[Dictionary], place: Vector2) -> void:
 	if NetworkSession.is_client():
 		_waiting = _waiting.filter(func(row: Dictionary) -> bool: return row not in group)
@@ -159,6 +176,11 @@ func _place_of(row: Dictionary) -> Vector2:
 	var producer: BuildingBase = row["producer"].get_ref() as BuildingBase
 	if _has_flag(producer):
 		return producer.rally_point
+	if row.has("healed"):
+		# It is the same for all of them, and dear to find.
+		if _army_place[0] != GameManager.game_time:
+			_army_place = [GameManager.game_time, _main.rally_mode.place_now(unit)]
+		return _army_place[1]
 	return _main.rally_mode.place_now(unit) if _asks_meet(row) else Vector2.INF
 
 
