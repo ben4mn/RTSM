@@ -741,17 +741,18 @@ func _find_bell(enemies: Array[UnitBase]) -> void:
 	var uncalled: Array[UnitBase] = _threatened.filter(func(villager: UnitBase) -> bool: return villager._garrison_target == null or villager._hiding)
 	_bell = ""
 	_bell_town = null
-	var ringing: BuildingBase = null
+	# Until those who hide are out it means nothing else.
+	var ringing: BuildingBase = _ringing(true)
 	for town: BuildingBase in _towns():
-		if not Garrison.accepts(town):
-			continue
-		if town.bell_active:
-			ringing = town if ringing == null else ringing
-		elif _is_refuge(town, uncalled) or (_in_danger(town, enemies) or _is_told_of(town)) and _has_villagers_out(town):
+		if ringing != null:
+			break
+		if Garrison.accepts(town) and not town.bell_active and (_is_refuge(town, uncalled) or (_in_danger(town, enemies) or _is_told_of(town)) and _has_villagers_out(town)):
 			_bell = "hide"
 			_bell_town = town
 			_bell_now = true
 			return
+	if ringing == null:
+		ringing = _ringing(false)
 	if ringing != null:
 		_bell = "work"
 		_bell_town = ringing
@@ -759,6 +760,17 @@ func _find_bell(enemies: Array[UnitBase]) -> void:
 	elif _waiting() > 0:
 		_bell = "work"
 		_bell_now = true
+
+
+## A shelter whose bell rings, with villagers in it or on their way if it must be,
+## a Town Center first.
+func _ringing(with_villagers: bool) -> BuildingBase:
+	var shelters: Array[BuildingBase] = _towns()
+	shelters.append_array(Garrison._towers(0))
+	for shelter: BuildingBase in shelters:
+		if Garrison.accepts(shelter) and shelter.bell_active and (not with_villagers or NetworkSession.is_client() or not Garrison._sheltering(shelter).is_empty()):
+			return shelter
+	return null
 
 
 ## The notice names this town: the bell comes with it.
@@ -808,7 +820,8 @@ func _answer_bell() -> void:
 	if _bell == "hide" and is_instance_valid(_bell_town):
 		Garrison.request_bell(main, _bell_town, false)
 	elif _bell == "work" and is_instance_valid(_bell_town):
-		Garrison.request_bell(main, _bell_town, true)
+		if _bell_town.bell_active:
+			Garrison.request_release(_bell_town)
 	elif _bell == "work":
 		TouchEconomy.of(main).request_back_to_work()
 	deck.card(&"field:bell").ignore_presses(Garrison.BELL_REPEAT_MSEC)

@@ -7,6 +7,7 @@ extends DeckHandler
 
 const STRATEGY := preload("res://scripts/managers/strategy_controller.gd")
 const SHRINE_PX := 34.0
+const SIGN_PX := 8.0
 const SHRINE_MEN := 3
 ## Fewer than three do not go where enemies stand this near to the shrine.
 const SHRINE_ENEMY_TILES := 7.0
@@ -94,6 +95,8 @@ func tap(found: Dictionary, world: Vector2) -> bool:
 	_sent_there = {}
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return false
+	if _call_out(world):
+		return true
 	var army: ArmyOrders = orders.handlers[&"army"]
 	var seen: Dictionary = selection.building_seen_at(world) if found["under"] == TapRules.Under.GROUND else {}
 	if not seen.is_empty() and army.send_near({"kind": &"march", "place": world, "seen": seen}):
@@ -111,6 +114,25 @@ func tap(found: Dictionary, world: Vector2) -> bool:
 	return done
 
 
+## The bell or the number above a building where villagers hide: they come out and
+## work, also in a raid. Soldiers inside stay.
+func _call_out(world: Vector2) -> bool:
+	for entry: Variant in main._player_buildings[0]:
+		if not is_instance_valid(entry) or not entry.has_meta("garrison_badge"):
+			continue
+		var badge: Garrison.Badge = entry.get_meta("garrison_badge") as Garrison.Badge
+		if not is_instance_valid(badge) or not badge.is_at(world, main.game_map.selection_mgr._screen_px_to_world_radius(SIGN_PX)):
+			continue
+		var out: int = Garrison.request_release(entry)
+		if out > 0:
+			deck.say("%d villager%s back to work." % [out, " goes" if out == 1 else "s go"])
+		elif not NetworkSession.is_client() and not badge.bell:
+			return false
+		_end_tap()
+		return true
+	return false
+
+
 ## The same tap in peace with soldiers in hand, right on gold, food, an animal or
 ## a Farm near home: the job is done as if nobody were picked, and the soldiers
 ## stay. A tree is ground for them, and where nobody can be sent they march there.
@@ -121,6 +143,9 @@ func tap_with_soldiers(world: Vector2) -> bool:
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return false
 	var found: Dictionary = selection._find_under(world, true, TapRules.Picked.NOTHING, null)
+	# Beside the house the ground behind the sign is a place to march to.
+	if found["under"] == TapRules.Under.OWN_BUILDING and _call_out(world):
+		return true
 	var job: Node2D = found["node"]
 	if job == null:
 		job = _nearest_at(world, WildlifeDirector.of(main.game_map).nodes.filter(_is_stray), selection.touch_resource_hit_radius_px)
