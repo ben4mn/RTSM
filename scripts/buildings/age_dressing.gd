@@ -17,7 +17,6 @@ const GROUND_INSET: float = 0.07 # Tiles kept free inside the footprint's edge.
 const RIM_TILES: float = 27.0 / 96.0
 const SMALL_RIM_TILES: float = 0.19 # Two tiles wide: clear of the painted yard.
 const KINGDOMS: Array[String] = ["french", "english", "mongols"]
-const OWNERS: Array[String] = ["blue", "red"]
 
 const TOWN: int = BuildingData.BuildingType.TOWN_CENTER
 const TOWER: int = BuildingData.BuildingType.WATCH_TOWER
@@ -53,7 +52,7 @@ const PIECES: Dictionary = {
 	&"banner_english_red": [Rect2(669, 3, 108, 204), Vector2(18, 195)],
 	&"banner_french_blue": [Rect2(783, 3, 90, 204), Vector2(45, 195)],
 	&"banner_french_red": [Rect2(879, 3, 90, 204), Vector2(45, 195)],
-	&"banner_mongols_blue": [Rect2(3, 3, 132, 222), Vector2(45, 213)],
+	&"banner_mongols_green": [Rect2(3, 3, 132, 222), Vector2(45, 213)],
 	&"banner_mongols_red": [Rect2(141, 3, 132, 222), Vector2(45, 213)],
 	&"corner_english_2": [Rect2(873, 357, 27, 27), Vector2(0, 0)],
 	&"corner_english_3_blue": [Rect2(873, 390, 27, 27), Vector2(0, 0)],
@@ -62,7 +61,7 @@ const PIECES: Dictionary = {
 	&"corner_french_3_blue": [Rect2(735, 396, 27, 27), Vector2(0, 0)],
 	&"corner_french_3_red": [Rect2(1113, 3, 27, 27), Vector2(0, 0)],
 	&"corner_mongols_2": [Rect2(1113, 36, 27, 27), Vector2(0, 0)],
-	&"corner_mongols_3_blue": [Rect2(1113, 69, 27, 27), Vector2(0, 0)],
+	&"corner_mongols_3_green": [Rect2(1113, 69, 27, 27), Vector2(0, 0)],
 	&"corner_mongols_3_red": [Rect2(1113, 102, 27, 27), Vector2(0, 0)],
 	&"fire_english": [Rect2(975, 3, 132, 159), Vector2(66, 147)],
 	&"fire_french": [Rect2(597, 231, 132, 159), Vector2(66, 147)],
@@ -80,12 +79,12 @@ const PIECES: Dictionary = {
 	&"rim_french_3_blue": [Rect2(411, 429, 96, 27), Vector2(0, 0)],
 	&"rim_french_3_red": [Rect2(513, 429, 96, 27), Vector2(0, 0)],
 	&"rim_mongols_2": [Rect2(615, 429, 96, 27), Vector2(0, 0)],
-	&"rim_mongols_3_blue": [Rect2(717, 429, 96, 27), Vector2(0, 0)],
+	&"rim_mongols_3_green": [Rect2(717, 429, 96, 27), Vector2(0, 0)],
 	&"rim_mongols_3_red": [Rect2(819, 429, 96, 27), Vector2(0, 0)],
 	&"step_english": [Rect2(975, 201, 96, 15), Vector2(0, 0)],
 	&"step_french": [Rect2(921, 429, 96, 15), Vector2(0, 0)],
 	&"step_mongols": [Rect2(1023, 429, 96, 15), Vector2(0, 0)],
-	&"streamer_mongols_blue": [Rect2(279, 3, 132, 222), Vector2(45, 213)],
+	&"streamer_mongols_green": [Rect2(279, 3, 132, 222), Vector2(45, 213)],
 	&"streamer_mongols_red": [Rect2(417, 3, 132, 222), Vector2(45, 213)],
 }
 
@@ -157,7 +156,7 @@ static func dress(host: Node2D, type: int, owner: int, tiles: Vector2i, center: 
 
 func _build(type: int, owner: int, tiles: Vector2i, age: int) -> void:
 	var kingdom: String = KINGDOMS[clampi(CivilizationData.for_player(owner), 0, KINGDOMS.size() - 1)]
-	var wanted: Array = [type, owner, kingdom, tiles, age]
+	var wanted: Array = [type, OwnerPennant.cloth_of(owner), kingdom, tiles, age]
 	if wanted == _shown:
 		return
 	_shown = wanted
@@ -172,7 +171,7 @@ func _build(type: int, owner: int, tiles: Vector2i, age: int) -> void:
 	_fresh.clear()
 	if age < 2:
 		return
-	var side: String = OWNERS[clampi(owner, 0, 1)]
+	var side: String = OwnerPennant.cloth_of(owner)
 	var ground := Ground.new()
 	ground.name = "Ground"
 	ground.z_index = GROUND_Z

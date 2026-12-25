@@ -131,7 +131,7 @@ func _describe_age() -> Dictionary:
 		saved += mini(int(cost[kind]), ResourceManager.get_resource(PLAYER, kind))
 	var reason: String = GameManager.get_age_up_failure_reason(PLAYER)
 	var running: Dictionary = GameManager.get_age_up_state(PLAYER) if reason == "in_progress" else {}
-	return {"target": target, "name": DeckWords.AGES[target], "brings": UpgradeText.age_brings(target, PLAYER), "cost": cost,
+	return {"target": target, "name": DeckWords.AGES[target], "brings": UpgradeText.age_brings(target, PLAYER), "cost": cost, "seconds": ceili(TechData.AGE_UP_TIMES[target]),
 		"missing": ResourceManager.get_missing_resources(PLAYER, cost), "paid_share": float(saved) / maxf(1.0, price), "ready": reason.is_empty(),
 		"plans": Plans.choices(target), "plan": TechData.age_research_plan(running["building"].research_id) if not running.is_empty() else "",
 		"need": _age_need(target, reason), "progress": float(running.get("progress", -1.0)),
@@ -235,7 +235,7 @@ func _describe_line(id: StringName, makers: Dictionary[int, Dictionary]) -> Dict
 		line["step"] = Step.LATER
 	var words: Array[String] = UpgradeText.short_effect(definition, PLAYER)
 	var type: int = definition["building_type"]
-	line.merge({"research": definition["id"], "type": type, "who": words[0], "effect": words[1], "cost": definition["cost"], "missing": {}})
+	line.merge({"research": definition["id"], "type": type, "who": words[0], "effect": words[1], "cost": definition["cost"], "missing": {}, "seconds": ceili(TechData.get_research_time(definition["id"]))})
 	if later or open.is_empty():
 		return line
 	if not makers.has(type):

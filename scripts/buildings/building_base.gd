@@ -52,8 +52,7 @@ var rally_resource_is_building: bool = false
 var is_selected: bool = false
 var _production_queue: Node = null
 var _sprite: Sprite2D = null
-var _ownership_marker: Node2D = null
-var _ownership_marker_owner: int = -1
+var _ownership_marker: OwnerPennant = null
 var _defensive_flash: Node2D = null
 var _footprint_center: Vector2 = Vector2.ZERO
 var _sprite_visual_rect: Rect2 = Rect2()
@@ -343,10 +342,8 @@ func _setup_sprite() -> void:
 	_sprite.position = _footprint_center
 	add_child(_sprite)
 	_refresh_sprite_geometry()
-	_ownership_marker = Node2D.new()
-	_ownership_marker.name = "OwnershipPennant"
-	_ownership_marker.z_index = 1
-	_ownership_marker.draw.connect(_draw_ownership_pennant)
+	_ownership_marker = OwnerPennant.new()
+	_ownership_marker.position = _footprint_center + OwnerPennant.foot(footprint)
 	add_child(_ownership_marker)
 	_update_sprite_appearance()
 	if tower_attack_damage > 0:
@@ -424,9 +421,6 @@ func _update_sprite_appearance() -> void:
 	var legacy_enemy_tint: bool = player_owner != 0 and not COMPANY_ENEMY_SPRITES.has(building_type) and not KingdomArt.is_kingdom_texture(_sprite.texture)
 	if _ownership_marker != null:
 		refresh_pennant()
-		if _ownership_marker_owner != player_owner:
-			_ownership_marker_owner = player_owner
-			_ownership_marker.queue_redraw()
 	var base_color: Color = Color(1.0, 0.55, 0.55) if legacy_enemy_tint else Color.WHITE
 	match state:
 		State.CONSTRUCTING:
@@ -464,12 +458,13 @@ func _update_construction_presentation() -> void:
 			_construction_frame.hide()
 			_construction_frame.queue_free()
 			_construction_frame = null
-		_sprite.material = null
+		_sprite.material = OwnerPennant.material_of(player_owner) if KingdomArt.is_kingdom_texture(_sprite.texture) else null
 		_construction_material = null
 		return
 	if _construction_material == null:
 		_construction_material = ShaderMaterial.new()
 		_construction_material.shader = CONSTRUCTION_REVEAL_SHADER
+		_construction_material.set_shader_parameter("dye", OwnerPennant.dye_of(player_owner))
 		if _sprite.texture != null:
 			var uv_range: Vector2 = KingdomArt.vertical_uv_range(_sprite.texture)
 			_construction_material.set_shader_parameter("ink_top", uv_range.x)
@@ -523,7 +518,7 @@ func _draw() -> void:
 		var bar_h := 4.0
 		var bar_y := _visual_top - 8.0
 		draw_rect(Rect2(_footprint_center.x - bar_w * 0.5, bar_y, bar_w, bar_h), Color(0.2, 0.2, 0.2))
-		draw_rect(Rect2(_footprint_center.x - bar_w * 0.5, bar_y, bar_w * build_progress, bar_h), Color(0.2, 0.8, 0.2))
+		draw_rect(Rect2(_footprint_center.x - bar_w * 0.5, bar_y, bar_w * build_progress, bar_h), Color(0.2, 0.8, 0.2) if player_owner == 0 else UnitBase.health_color(player_owner, 1.0))
 
 	if state == State.ACTIVE and (hp < max_hp or is_given_target):
 		var bar := Rect2(_footprint_center.x - pixel_w * 0.3, _visual_top - 8.0, pixel_w * 0.6, 4.0)
@@ -548,21 +543,8 @@ func bar_top() -> float:
 
 
 func refresh_pennant() -> void:
-	_ownership_marker.visible = UnitBase.shows_side_marks() and state != State.DESTROYED and KingdomArt.is_kingdom_texture(_sprite.texture)
-
-
-func _draw_ownership_pennant() -> void:
-	# Draw above the sprite, so an isometric facade cannot hide ownership.
-	# Civ architecture, skin, stone and crops keep their original materials.
-	var pixel_w: float = footprint.x * MapData.TILE_WIDTH
-	var pixel_h: float = footprint.y * MapData.TILE_HEIGHT
-	var pole := _footprint_center + Vector2(pixel_w * 0.29, pixel_h * 0.20)
-	var flag_color := Color("88b7ad") if player_owner == 0 else Color("d69477")
-	_ownership_marker.draw_line(pole, pole - Vector2(0, 19), Color("293235"), 2.0)
-	var flag := PackedVector2Array([pole + Vector2(0, -19), pole + Vector2(13, -17), pole + Vector2(10, -10), pole + Vector2(0, -12)])
-	_ownership_marker.draw_colored_polygon(flag, flag_color)
-	if player_owner != 0:
-		_ownership_marker.draw_polyline(PackedVector2Array([pole + Vector2(4, -16), pole + Vector2(7, -13), pole + Vector2(10, -15)]), Color("293235"), 1.4)
+	_ownership_marker.player_owner = player_owner
+	_ownership_marker.show_for(state != State.DESTROYED and KingdomArt.is_kingdom_texture(_sprite.texture))
 
 
 func _process(delta: float) -> void:

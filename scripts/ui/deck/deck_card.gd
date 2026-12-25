@@ -50,6 +50,7 @@ const ARRIVE_MSEC := 300
 ## In the place of another card, or with another meaning: so long it is deaf.
 const TURN_MSEC := 300
 const PRICE_LINE := 13.5
+const TIME_GAP := 4.0
 ## The prices take this much of the width at most.
 const PRICE_SHARE := 0.62
 const LACK := Color("ff9d8a")
@@ -115,6 +116,9 @@ var coming: int = 0: set = _set_coming
 ## On a TEXT card, in the place of the prices: "12 s". On a CARD, a line under
 ## picture and prices: "3 upgrades".
 var need: String = "": set = _set_need
+## On a TEXT card: how long it takes, small beside the prices where there is
+## room (`shows_seconds`); 0 nothing.
+var seconds: int = 0: set = _set_seconds
 ## On a WIDE card: a purchase failed because of this stock.
 var short: bool = false: set = _set_short
 ## A small gold dot: something here stands idle.
@@ -641,6 +645,12 @@ func _set_coming(value: int) -> void:
 		queue_redraw()
 
 
+func _set_seconds(value: int) -> void:
+	if value != seconds:
+		seconds = value
+		queue_redraw()
+
+
 func _set_need(value: String) -> void:
 	if value != need:
 		need = value
@@ -1009,23 +1019,55 @@ func _draw_words(ink: Color, light: bool) -> void:
 	if not need.is_empty():
 		_draw_text(need, foot.grow_individual(0, 0, 0, -3.0 if progress >= 0.0 else 0.0), ink, TEXT_MIN)
 		return
-	var prices: Array = ["food", "wood", "gold"].filter(func(kind: String) -> bool: return int(cost.get(kind, 0)) > 0)
-	var widths: Array = prices.map(func(kind: String) -> float: return 11.0 + _text_width(str(int(cost[kind])), TEXT_MIN))
-	if prices.size() > 1 and foot.size.y >= PRICE_LINE * prices.size() - 1.0:
+	var prices: Array = _prices()
+	var widths: Array = prices.map(_price_width)
+	var time: float = _text_width(_time(), TEXT_MIN) + TIME_GAP if shows_seconds() else 0.0
+	if _is_stacked():
 		var column: float = widths.max()
+		if time > 0.0:
+			_draw_text(_time(), Rect2((size.x + column + time) * 0.5 - time + TIME_GAP, foot.position.y, time - TIME_GAP, foot.size.y), Color(ink, 0.75), TEXT_MIN)
 		for index: int in prices.size():
-			_draw_price(prices[index], str(int(cost[prices[index]])), Rect2((size.x - column) * 0.5, foot.position.y + index * foot.size.y / prices.size(), column, foot.size.y / prices.size()), ink, light)
+			_draw_price(prices[index], str(int(cost[prices[index]])), Rect2((size.x - column - time) * 0.5, foot.position.y + index * foot.size.y / prices.size(), column, foot.size.y / prices.size()), ink, light)
 		return
 	var width: float = widths.reduce(func(sum: float, each: float) -> float: return sum + each, 4.0 * (prices.size() - 1))
 	var squeeze: float = minf(1.0, (size.x - 3.0) / maxf(1.0, width))
 	if squeeze < 1.0:
 		cut.append("prices")
-	draw_set_transform(Vector2((size.x - width * squeeze) * 0.5, 0), 0.0, Vector2(squeeze, 1.0))
+	if time > 0.0:
+		_draw_text(_time(), Rect2((size.x + width + time) * 0.5 - time + TIME_GAP, foot.position.y, time - TIME_GAP, foot.size.y), Color(ink, 0.75), TEXT_MIN)
+	draw_set_transform(Vector2((size.x - width * squeeze - time) * 0.5, 0), 0.0, Vector2(squeeze, 1.0))
 	var x: float = 0.0
 	for index: int in prices.size():
 		_draw_price(prices[index], str(int(cost[prices[index]])), Rect2(x, foot.position.y, widths[index], foot.size.y), ink, light)
 		x += widths[index] + 4.0
 	draw_set_transform(Vector2.ZERO)
+
+
+func _prices() -> Array:
+	return ["food", "wood", "gold"].filter(func(kind: String) -> bool: return int(cost.get(kind, 0)) > 0)
+
+
+func _price_width(kind: String) -> float:
+	return 11.0 + _text_width(str(int(cost[kind])), TEXT_MIN)
+
+
+## Two prices below each other, on a TEXT card that is high enough.
+func _is_stacked() -> bool:
+	var count: int = _prices().size()
+	return count > 1 and size.y - 30.0 >= PRICE_LINE * count - 1.0
+
+
+func _time() -> String:
+	return "%d s" % seconds
+
+
+## Its time has room beside the prices.
+func shows_seconds() -> bool:
+	if seconds <= 0 or not need.is_empty() or _prices().is_empty():
+		return false
+	var widths: Array = _prices().map(_price_width)
+	var wide: float = widths.max() if _is_stacked() else widths.reduce(func(sum: float, each: float) -> float: return sum + each, 4.0 * (widths.size() - 1))
+	return wide + TIME_GAP + _text_width(_time(), TEXT_MIN) <= size.x - 4.0
 
 
 ## One line, or two when it is wider than `room`, as even as they come out.

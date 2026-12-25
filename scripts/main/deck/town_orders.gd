@@ -8,6 +8,9 @@ const FEW_PLACES := 3
 const SHORT_MSEC := 1000
 const WARN_AGAIN_MSEC := 90000
 const WARN_SECONDS := 6.0
+## With this much in store it is no news that a source runs out.
+const LOW_STOCK := 200
+const LAST_SECONDS := 60.0
 ## So long after "Tap Build, then Camp." the Camp is for what was missing.
 const CAMP_ASKED_MSEC := 30000
 ## The hint about idle villagers stops after so many moves.
@@ -208,13 +211,23 @@ func _find_dry() -> void:
 	var hints: EconomyHints = EconomyHints.of(main)
 	for kind: String in hints.lines if hints != null else {}:
 		if not hints.lines[kind].is_empty() and not helpless:
-			dry[kind] = hints.lines[kind]
 			_ending[kind] = true
+			if int(deck.snapshot["resources"][kind]) < LOW_STOCK and (_dry.has(kind) or not _is_decisive()):
+				dry[kind] = hints.lines[kind]
 	for kind: String in dry:
 		if not _dry.has(kind) and Time.get_ticks_msec() - _warned_at.get(kind, -WARN_AGAIN_MSEC) >= WARN_AGAIN_MSEC:
 			_warned_at[kind] = Time.get_ticks_msec()
 			_warn(kind, dry[kind])
 	_dry = dry
+
+
+## You watch a fight, or somebody wins at the Sacred Site within a minute: a
+## source that runs out can wait.
+func _is_decisive() -> bool:
+	if deck.snapshot.get("fighting", false):
+		return true
+	var site: Variant = main.game_map.sacred_site
+	return is_instance_valid(site) and site.clock_ticking and site.get_status()["remaining"] < LAST_SECONDS
 
 
 func _warn(kind: String, text: String) -> void:

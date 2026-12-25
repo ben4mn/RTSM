@@ -336,7 +336,7 @@ static func get_matchup_line(unit_type: int, _player_id: int = -1) -> String:
 			loses_to.append(plural_name(get_unit_name(other)))
 	var parts: PackedStringArray = []
 	if unit_type == UnitType.SIEGE:
-		parts.append("Breaks buildings.")
+		parts.append("Breaks buildings. Weak against soldiers.")
 	if not beats.is_empty():
 		parts.append("Beats %s." % " and ".join(beats))
 	if not loses_to.is_empty():

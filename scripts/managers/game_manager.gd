@@ -75,6 +75,8 @@ var guided_opening_enabled: bool = true
 var lessons_left: Array[String] = []
 ## How often the line may still tell that a held Train closes by itself.
 var hold_hints_left: int = 2
+## "Stays open: tap again for more.", after a purchase in Train.
+var open_hints_left: int = 1
 ## He has sent his Scout into the dark once: nobody tells him how any more.
 var scout_hint_done: bool = false
 ## So many times the line still says that a tap on the map moves a new building.
@@ -183,6 +185,7 @@ func _load_preferences() -> void:
 	move_hints_left = int(config.get_value("onboarding", "move_hints_left", move_hints_left))
 	pull_hints_left = int(config.get_value("onboarding", "pull_hints_left", pull_hints_left))
 	hold_hints_left = int(config.get_value("onboarding", "hold_hints_left", hold_hints_left))
+	open_hints_left = int(config.get_value("onboarding", "open_hints_left", open_hints_left))
 	audio_enabled = bool(config.get_value("accessibility", "audio_enabled", audio_enabled))
 	camera_speed_scale = clampf(float(config.get_value("controls", "camera_speed_scale", camera_speed_scale)), 0.75, 1.25)
 	hold_shortcuts_enabled = bool(config.get_value("controls", "hold_shortcuts_enabled", hold_shortcuts_enabled))
@@ -225,6 +228,7 @@ func save_preferences() -> bool:
 	config.set_value("onboarding", "guide_version", GUIDE_VERSION)
 	config.set_value("onboarding", "lessons_left", lessons_left)
 	config.set_value("onboarding", "hold_hints_left", hold_hints_left)
+	config.set_value("onboarding", "open_hints_left", open_hints_left)
 	config.set_value("onboarding", "scout_hint_done", scout_hint_done)
 	config.set_value("onboarding", "move_hints_left", move_hints_left)
 	config.set_value("onboarding", "pull_hints_left", pull_hints_left)
@@ -280,6 +284,7 @@ func reset_preferences() -> void:
 	guided_opening_enabled = true
 	lessons_left.clear()
 	hold_hints_left = 2
+	open_hints_left = 1
 	scout_hint_done = false
 	move_hints_left = MOVE_HINTS
 	pull_hints_left = PULL_HINTS

@@ -227,7 +227,7 @@ func _field() -> Dictionary:
 
 
 func _test_words() -> void:
-	expect(RaidLoot.text_of({"wood": 40}) == "+40 wood" and RaidLoot.text_of({"gold": 3, "food": 2}) == "+2 food +3 gold", "the number reads %s" % RaidLoot.text_of({"wood": 40}))
+	expect(RaidLoot.text_of({"wood": 40}) == "+40 wood" and RaidLoot.text_of({"gold": 3, "food": 2}) == "+5 loot" and RaidLoot.text_of({}) == "", "the number reads %s" % RaidLoot.text_of({"gold": 3, "food": 2}))
 
 
 func _test_save() -> void:

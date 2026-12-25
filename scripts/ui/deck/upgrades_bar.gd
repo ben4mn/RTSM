@@ -16,6 +16,8 @@ const TICK := 14.0
 var _heading := Heading.new()
 ## The age whose plans are there, 0 without any.
 var _age: int = 0
+## How long that will take, 0 once it runs.
+var _age_seconds: int = 0
 ## Nothing but the next age can be bought in the first one.
 var _only_age: bool = false
 var _geo: Dictionary = {}
@@ -58,12 +60,24 @@ func refresh(snapshot: Dictionary) -> void:
 	_refresh_plans(age)
 
 
+## How long they take, where that has no room beside the prices.
+func line_text() -> String:
+	var parts := PackedStringArray()
+	var hidden: Array = cards.values().filter(func(card: DeckCard) -> bool: return card.visible and card.seconds > 0 and not card.shows_seconds()).map(func(card: DeckCard) -> int: return card.seconds)
+	if not hidden.is_empty():
+		parts.append("Each takes %s s" % (str(hidden.min()) if hidden.min() == hidden.max() else "%d to %d" % [hidden.min(), hidden.max()]))
+	if _age_seconds > 0:
+		parts.append("%s%s %d s" % [DeckWords.AGES[_age], " takes" if parts.is_empty() else "", _age_seconds])
+	return ", ".join(parts)
+
+
 func order_of(id: StringName) -> StringName:
 	return _orders.get(id, id)
 
 
 func _refresh_line(card: DeckCard, line: Dictionary) -> void:
 	const STEP := UpgradeOrders.Step
+	card.seconds = line["seconds"] if line["step"] in [STEP.OPEN, STEP.BUSY] else 0
 	var step: int = line["step"]
 	var type: int = line["type"]
 	var building: String = DeckWords.building(type)
@@ -106,6 +120,7 @@ func highlight(id: StringName) -> bool:
 ## The one that was taken keeps its place and shows the time, the other goes
 ## quiet. The price is the same for both and stands once above them.
 func _refresh_plans(age: Dictionary) -> void:
+	_age_seconds = age["seconds"] if _age > 0 and age["progress"] < 0.0 else 0
 	if _age == 0:
 		_heading.tell("", {}, {})
 		return

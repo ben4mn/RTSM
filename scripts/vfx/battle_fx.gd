@@ -1172,6 +1172,7 @@ func _begin_collapse(building: BuildingBase) -> void:
 	sprite.global_position = source.global_position
 	var material := ShaderMaterial.new()
 	material.shader = COLLAPSE_SHADER
+	material.set_shader_parameter("dye", OwnerPennant.dye_of(building.player_owner))
 	var uv_range: Vector2 = KingdomArt.vertical_uv_range(source.texture)
 	material.set_shader_parameter("ink_top", uv_range.x)
 	material.set_shader_parameter("ink_bottom", uv_range.y)

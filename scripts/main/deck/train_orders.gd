@@ -14,8 +14,10 @@ const ANSWER_MSEC := 2000
 const GLOW_MSEC := 3000
 const RUNS_HOME := "Your army runs to town. New soldiers meet there."
 ## Whoever opens Train so often in a match is told of the pull on a type button.
-const OPENED_BEFORE_HINT := 3
+const OPENED_BEFORE_HINT := 2
 const HINT_SECONDS := 5.0
+## What Siege is for is said so often in a match when it is picked.
+const SIEGE_TOLD := 3
 const STATE := TrainOffers.State
 
 var sightings := EnemySightings.new()
@@ -24,6 +26,8 @@ var _news := NewCards.new(_ages())
 var _hire: HireOrders
 ## How often Train was opened in this match; -1 once the hint was given.
 var _opened: int = 0
+var _siege_told: int = 0
+var _siege_in_hand: bool = false
 var _next_look: int = 0
 var _glow_until: int = 0
 ## Online: orders the server has not answered yet, oldest first.
@@ -57,6 +61,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 			held(id, offer, going)
 		elif going and deck.bar_name == &"train" and not args.get("kept", false):
 			_tell_pull(TYPES[id])
+			_tell_open()
 
 
 ## A type button was pulled up: the same as a tap on the card of its unit,
@@ -100,7 +105,25 @@ func _tell_pull(type: int) -> void:
 	_opened = -1
 	GameManager.pull_hints_left -= 1
 	GameManager.save_preferences()
-	deck.say("Quicker: pull %s up. One more each time." % button.caption, HINT_SECONDS)
+	deck.say("Without Train: a quick pull up on %s." % button.caption, HINT_SECONDS)
+
+
+## After the first purchase ever: the row need not be opened again for the next.
+func _tell_open() -> void:
+	if GameManager.open_hints_left <= 0 or deck.card(&"pad:train").is_held() or deck.is_saying() or deck.panel(ControlDeck.LESSON_AREA).visible or deck.snapshot.get("fighting", false):
+		return
+	GameManager.open_hints_left -= 1
+	GameManager.save_preferences()
+	deck.say("Stays open: tap again for more.")
+
+
+## Siege in hand, and nobody else: what to send it at.
+func on_selection(selected: Array[Node2D]) -> void:
+	var siege: bool = not selected.is_empty() and selected.all(func(unit: Node2D) -> bool: return unit is UnitBase and unit.player_owner == 0 and unit.unit_type == UnitData.UnitType.SIEGE)
+	if siege and not _siege_in_hand and _siege_told < SIEGE_TOLD and not main.game_map.selection_mgr.is_selection_cleanup():
+		_siege_told += 1
+		deck.say("Siege picked. Tap a building, it is weak against men.")
+	_siege_in_hand = siege
 
 
 static func id_of(type: int) -> StringName:
@@ -293,6 +316,9 @@ func _line(offers: Dictionary[int, Dictionary]) -> String:
 		return "Next: %s in %s" % [title, DeckWords.amounts(next["missing"])]
 	if offers[UnitData.UnitType.INFANTRY]["state"] == STATE.BUILD and offers[UnitData.UnitType.INFANTRY]["missing"].is_empty():
 		return "Tap Barracks to build one near home"
+	# Until he has one: a second price for soldiers would be the wrong idea.
+	if offers[UnitData.UnitType.SIEGE]["state"] in [STATE.READY, STATE.PRICE] and int(deck.snapshot["army"]["types"][UnitData.UnitType.SIEGE]["have"]) == 0:
+		return "Siege breaks buildings. Weak against men."
 	return ""
 
 

@@ -20,6 +20,9 @@ const ICON_ROOM := 33.0
 const PADDING := 10.0
 ## A card that goes still catches the tap that was meant for it.
 const LEAVE_MSEC := 300
+## News that goes or gives its place to other news answers for so long as what
+## the finger saw.
+const ANSWERS_MSEC := 500
 
 const RAID := &"field:raid"
 const BELL := &"field:bell"
@@ -37,6 +40,8 @@ var _bell: Rect2
 var _goes: Dictionary[StringName, int] = {}
 ## News card -> the entry of NoticeRules it shows.
 var _told: Dictionary[StringName, Dictionary] = {}
+## News card -> what stood there before: {"entry", "until", "held"}.
+var _before: Dictionary[StringName, Dictionary] = {}
 ## A raid goes on, in view or not: its place is not for news.
 var _raided: bool = false
 ## The button of the white flag has the first place.
@@ -97,6 +102,8 @@ func refresh(snapshot: Dictionary) -> void:
 	var news: Array = field.get("news", [])
 	var free: Array[StringName] = free_places(cards[RAID].visible or _raided, cards[BELL].visible)
 	for id: StringName in NEWS:
+		if _before.has(id):
+			_before[id]["held"] = _before[id]["held"] and cards[id].is_held()
 		var index: int = free.find(id)
 		var there: bool = index >= 0 and index < news.size()
 		if not there:
@@ -108,9 +115,11 @@ func refresh(snapshot: Dictionary) -> void:
 				cards[id].hide()
 		else:
 			if cards[id].visible and _told.get(id, {}).get("key", "") != news[index].get("key", ""):
-				# The tap on its way was meant for the news before.
-				cards[id].cancel_press()
-				cards[id].ignore_presses(DeckCard.TURN_MSEC)
+				# The tap on its way is meant for the news before.
+				if not _answers_for_before(id):
+					_before[id] = {"entry": _told[id], "until": Time.get_ticks_msec() + ANSWERS_MSEC, "held": cards[id].is_held()}
+			elif not _answers_for_before(id):
+				_before.erase(id)
 			_show(id, true)
 			cards[id].caption = news[index]["text"]
 			cards[id].icon = CommandIcons.get_icon(news[index]["icon"])
@@ -124,9 +133,15 @@ func refresh(snapshot: Dictionary) -> void:
 
 ## What a tap on this news does.
 func act(id: StringName) -> void:
-	var action: Callable = _told.get(id, {}).get("action", Callable())
+	var entry: Dictionary = _before[id]["entry"] if _answers_for_before(id) else _told.get(id, {})
+	_before.erase(id)
+	var action: Callable = entry.get("action", Callable())
 	if action.is_valid():
 		action.call()
+
+
+func _answers_for_before(id: StringName) -> bool:
+	return _before.has(id) and (Time.get_ticks_msec() < _before[id]["until"] or _before[id]["held"])
 
 
 ## How many news fit beside a raid and the bell.
@@ -190,8 +205,8 @@ func _show(id: StringName, wanted: bool) -> void:
 	elif card.visible:
 		if not _goes.has(id):
 			_goes[id] = now
-			# A tap that comes too late for a raid is told so.
-			card.inert = id != RAID or card.caption == BACK_WORD
-		elif now - _goes[id] >= LEAVE_MSEC:
+			# A tap that comes too late for a raid is told so, news still leads there.
+			card.inert = id not in NEWS and (id != RAID or card.caption == BACK_WORD)
+		elif now - _goes[id] >= (ANSWERS_MSEC if id in NEWS else LEAVE_MSEC) and not (id in NEWS and card.is_held()):
 			_goes.erase(id)
 			card.hide()

@@ -107,6 +107,7 @@ func _draw_building(record: Dictionary) -> void:
 		if record.material == null:
 			var material := ShaderMaterial.new()
 			material.shader = BuildingBase.CONSTRUCTION_REVEAL_SHADER
+			material.set_shader_parameter("dye", OwnerPennant.dye_of(owner))
 			var ink: Vector2 = KingdomArt.vertical_uv_range(sprite.texture)
 			material.set_shader_parameter("ink_top", ink.x)
 			material.set_shader_parameter("ink_bottom", ink.y)
@@ -127,8 +128,14 @@ func _draw_building(record: Dictionary) -> void:
 		frame.queue_redraw()
 	else:
 		sprite.modulate = tint
-		sprite.material = null
+		sprite.material = OwnerPennant.material_of(owner)
 		if frame != null: frame.hide()
+	var pennant: OwnerPennant = visual.get_node_or_null("OwnershipPennant") as OwnerPennant
+	if pennant == null:
+		pennant = OwnerPennant.new()
+		visual.add_child(pennant)
+	pennant.position = sprite.position + OwnerPennant.foot(record.footprint)
+	pennant.player_owner = owner
 	AgeDressing.dress(visual, type, owner, record.footprint, sprite.position, int(record.age) if int(record.state) == BuildingBase.State.ACTIVE else 1)
 
 ## Stock and health drift while something stays in sight. Refresh no longer

@@ -301,23 +301,23 @@ func _the_hint() -> void:
 	orders._opened = 0
 	GameManager.pull_hints_left = 3
 	(deck.get("_hold") as BarHold).set("_closed", -1)
-	for turn: int in 3:
-		expect(not line().begins_with("Quicker"), "the hint comes after %d" % turn)
+	for turn: int in 2:
+		expect(not line().begins_with("Without Train"), "the hint comes after %d" % turn)
 		tap(&"pad:train")
 		await wait(0.3)
-		if turn == 2:
+		if turn == 1:
 			tap(&"train:villager")
-			expect(not line().begins_with("Quicker"), "a Villager has no button")
+			expect(not line().begins_with("Without Train"), "a Villager has no button")
 		tap(&"train:archer")
-		if turn < 2:
+		if turn < 1:
 			tap(&"pad:train")
 			await wait(0.3)
-	expect(line() == "Quicker: pull Archers up. One more each time.", "the third time the line says '%s'" % line())
+	expect(line() == "Without Train: a quick pull up on Archers.", "the second time the line says '%s'" % line())
 	expect(GameManager.pull_hints_left == 2, "%d hints are left" % GameManager.pull_hints_left)
 	# Once in a match.
 	deck.say("", 0.0)
 	tap(&"train:archer")
-	expect(not line().begins_with("Quicker"), "it is said twice in one match")
+	expect(not line().begins_with("Without Train"), "it is said twice in one match")
 	# Not in a lesson, and not when he has none of them.
 	for case: String in ["lesson", "none"]:
 		orders._opened = 3
