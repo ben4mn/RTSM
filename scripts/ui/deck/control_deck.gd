@@ -370,6 +370,11 @@ func owns_point(point: Vector2) -> bool:
 		or bar_name != &"" and _bars[bar_name].spans(point)
 
 
+## A tap here was on its way to the X, which the last order has taken away.
+func was_x_here(point: Vector2) -> bool:
+	return (_panels[LET_GO_AREA] as LetGoCard).was_here(point)
+
+
 ## True where something of the deck is now. What is dropped where a card was a
 ## moment ago is meant for the map.
 func covers(point: Vector2) -> bool:

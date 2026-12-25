@@ -80,6 +80,13 @@ func is_rough_down() -> bool:
 	return _at.y > from.y and (_farthest > LONGEST or absf(_at.x - from.x) > (_at.y - from.y) * SLANT)
 
 
+## A quick and nearly straight stroke down that is too long for an order: a look round,
+## or a frightened thumb that has missed its men.
+func is_hasty_down(msec: int) -> bool:
+	var way: Vector2 = _at - from
+	return not _spoiled and way.y > LONGEST and absf(way.x) <= way.y * SLANT and _farthest <= LONGEST_FLIGHT and msec - _left_msec <= PULL_MSEC
+
+
 ## What lifting the finger now means. `held`: it rested before it moved.
 func read(msec: int, height: float, held: bool = false) -> Stroke:
 	if _spoiled:

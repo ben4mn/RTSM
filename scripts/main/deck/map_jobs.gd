@@ -94,6 +94,8 @@ func tap(found: Dictionary, world: Vector2) -> bool:
 	_sent_there = {}
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return false
+	if found["under"] != TapRules.Under.ENEMY and deck.was_x_here(selection._world_to_screen(world)):
+		return true
 	var army: ArmyOrders = orders.handlers[&"army"]
 	var seen: Dictionary = selection.building_seen_at(world) if found["under"] == TapRules.Under.GROUND else {}
 	if not seen.is_empty() and army.send_near({"kind": &"march", "place": world, "seen": seen}):

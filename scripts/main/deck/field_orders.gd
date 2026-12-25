@@ -565,8 +565,8 @@ static func town_name(index: int) -> String:
 
 ## Shows the enemies and picks the group one then sees, but nobody who marches off to
 ## somewhere else. Without any, what is picked stays picked, and so does whom you have
-## just picked, unless they fight: you want them there. When those there are too few Army
-## calls the others.
+## just picked, unless they fight or as many stand there: you want them there. When those
+## there are too few Army calls the others.
 func _go_to_raid() -> void:
 	if _raid.is_empty():
 		deck.say(_what_it_came_to())
@@ -587,14 +587,14 @@ func _go_to_raid() -> void:
 		deck.say(_who_could_come())
 		_army().expect_call()
 		return
-	if not ArmyPicker.are_all_in(just_picked, there):
+	if just_picked.size() > there.size() and not ArmyPicker.are_all_in(just_picked, there):
 		deck.say(_who_could_come() if not just_picked.any(func(unit: UnitBase) -> bool: return unit in there) else "%d picked.%s" % [just_picked.size(), ArmyPicker.HELP_TAP])
 		return
 	main.game_map.selection_mgr.select_many(there)
 	_army().note_pick()
 	_back["there"] = there
-	var called: Array = ArmyOrders._who_is_called(who)
-	if _raid["enemies"] >= there.size() * TOO_FEW and ArmyPicker._without(called, there).size() >= ArmyPicker.GROUP_LEAST:
+	var called: Array = ArmyPicker._without(ArmyOrders._who_is_called(who), there)
+	if _raid["enemies"] >= there.size() * TOO_FEW and called.size() >= ArmyPicker.GROUP_LEAST:
 		_army().expect_call()
 		deck.say("%d here. Tap Army to call %d." % [there.size(), called.size()])
 	else:
@@ -639,15 +639,14 @@ func _remember_way_back(told: Array) -> void:
 	deck.card(&"field:raid").ignore_presses(ControlDeck.LEAVE_MSEC)
 
 
-## It goes when its time is over, when the old place is in view again, when
-## somebody else is picked, and for a raid that was not told yet.
+## It goes when its time is over, when the old place is in view again, and for a raid
+## that was not told yet. It stays when somebody else is picked: he does one thing here
+## and then goes back.
 func _look_at_back() -> void:
 	if _back.is_empty():
 		return
-	var there: Array = _back["there"]
 	if Time.get_ticks_msec() >= int(_back["until"]) or (orders.handlers[&"pad"] as PadOrders).look.is_seen(_back["focus"]) \
-			or _raid.get("keys", []).any(func(key: String) -> bool: return key not in _back["raids"]) \
-			or main.game_map.selection_mgr.selected.any(func(node: Variant) -> bool: return is_instance_valid(node) and node not in there):
+			or _raid.get("keys", []).any(func(key: String) -> bool: return key not in _back["raids"]):
 		_back = {}
 
 

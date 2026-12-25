@@ -8,7 +8,8 @@ extends RefCounted
 ## What a tap on the map is asked, in this order:
 ## 1. Soldiers picked, one of them fights or an enemy soldier is in view: an order,
 ##    whoever of your own stands there. Only while their fight is out of view does a
-##    tap at home mean your town.
+##    tap at home mean your town, and with the one man in your hand whom you have
+##    touched a tap on another one picks that one.
 ## 2. Soldiers picked, in peace: gold, food and Farms near home are a job (MapJobs),
 ##    one of your people right under the finger is picked, everything else is an
 ##    order. Your buildings are ground.

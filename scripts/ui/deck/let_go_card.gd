@@ -6,9 +6,13 @@ extends DeckPanel
 const BACK := &"pad:back"
 ## So long after it came a finger on an enemy means the enemy.
 const ENEMY_MSEC := 1500
+## An order that lets them go takes the X away under a thumb that is on its way to it.
+const LATE_MSEC := 2500
 
 ## (point of the screen) -> bool: an enemy who can be hit is there.
 var enemy_at: Callable = Callable()
+
+var _gone_msec: int = -LATE_MSEC
 
 
 func build() -> void:
@@ -23,6 +27,8 @@ func layout(geo: Dictionary) -> void:
 func refresh(snapshot: Dictionary) -> void:
 	var picked: Dictionary = snapshot.get("selection", {})
 	var count: int = picked.get("count", 0)
+	if cards[BACK].visible and count == 0:
+		_gone_msec = Time.get_ticks_msec()
 	cards[BACK].visible = count > 0
 	if count > 0:
 		var people: bool = picked.get("kind", "") == "units"
@@ -32,6 +38,11 @@ func refresh(snapshot: Dictionary) -> void:
 
 func takes(point: Vector2) -> bool:
 	return super(point) and not _means_enemy(point)
+
+
+## The X stood here a moment ago.
+func was_here(point: Vector2) -> bool:
+	return not cards[BACK].visible and Time.get_ticks_msec() - _gone_msec < LATE_MSEC and cards[BACK].get_global_rect().has_point(point)
 
 
 ## Beside it is the open map.

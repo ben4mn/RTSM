@@ -95,6 +95,12 @@ func _whom_he_has_just_picked() -> void:
 	expect(_same(map.selection_mgr.selected, _riders), "%d are in the hand, not the 3 he has just picked" % map.selection_mgr.selected.size())
 	expect(line() == "Your 3 are far away. Tap an enemy to call them.", "it says '%s'" % line())
 	await _quiet()
+	# As many as he has picked stand there already: they are meant (owner 2:39).
+	var more: Array[Node2D] = [guard, place(T.INFANTRY, 0, _raid_at + Vector2(-60, 30)), place(T.INFANTRY, 0, _raid_at + Vector2(-60, 50))]
+	await _fly(_riders, false)
+	expect(_same(map.selection_mgr.selected, more), "3 stand there, 3 are picked far away, and %d are in the hand: '%s'" % [map.selection_mgr.selected.size(), line()])
+	remove(more.slice(1))
+	await _quiet()
 	for man: UnitBase in men:
 		man.command_attack(foe)
 	_field.notices.note_shown("raid:army")
@@ -113,7 +119,7 @@ func _too_few_there() -> void:
 	for unit: UnitBase in guards + raiders:
 		unit.damage = 0.01
 	await _fly()
-	expect(_same(map.selection_mgr.selected, guards) and line().begins_with("2 here. Tap Army to call "), "two against five, and it says '%s'" % line())
+	expect(_same(map.selection_mgr.selected, guards) and line() == "2 here. Tap Army to call 3.", "two against five, and it says '%s'" % line())
 	var there: Vector2 = map.camera.position
 	await wait(0.6)
 	tap(&"army:all")
@@ -143,12 +149,15 @@ func _it_goes_by_itself() -> void:
 	await wait(1.0)
 	expect(_raid_card.caption != "Back" or not _raid_card.is_visible_in_tree(), "Back stays although he is back")
 	await _quiet()
-	# He picks others.
-	var other: UnitBase = place(T.ARCHER, 0, _out + Vector2(-60, 0))
+	# He picks somebody else there, does one thing with him, and then wants to go back
+	# (raider 3:12, veteran 3:14).
+	var other: UnitBase = place(T.ARCHER, 0, _raid_at + Vector2(-90, 40))
 	await _fly()
 	map.selection_mgr.select_single(other)
 	await wait(1.0)
-	expect(_raid_card.caption != "Back" or not _raid_card.is_visible_in_tree(), "Back stays although others are picked")
+	expect(_raid_card.caption == "Back" and _raid_card.note == "to 3 soldiers" and _raid_card.is_visible_in_tree(), "Back goes when somebody else is picked: %s" % [notices()])
+	tap(&"field:raid")
+	expect(_is_home() and _same(map.selection_mgr.selected, _riders), "Back leads to %d" % map.selection_mgr.selected.size())
 	await _quiet()
 	remove([other])
 	# Its time is over.

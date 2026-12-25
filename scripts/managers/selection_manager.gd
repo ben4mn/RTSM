@@ -24,6 +24,8 @@ signal found_nothing(place: Vector2)
 ## While a finger pulls: the order it gives if it lifts now, NONE when that
 ## would be none. `place` is where it began, in the world.
 signal pulling(order: TapRules.Order, place: Vector2)
+## A hasty stroke down in a fight has only moved the picture.
+signal looked_away
 ## Emitted when an attack command is issued against a target.
 signal attack_command(target: Node2D)
 ## Emitted when a gather command is issued on a resource node.
@@ -244,6 +246,8 @@ var sends_off: bool = false
 ## The man the last tap picked, where and when. A second tap there takes his kind
 ## around him, whoever stands nearer to the finger by then.
 var _tapped_man: WeakRef = null
+## Whom a finger on him has picked last.
+var _touched: WeakRef = null
 var _tapped_spot := Vector2.INF
 var _tapped_msec: int = 0
 ## Who has just been sent and left the hand. For SENT_MSEC a pull up means them.
@@ -597,7 +601,7 @@ func _screen_height() -> float:
 func _read_pull() -> PullRules.Stroke:
 	if deck_tap.is_valid() or unit_command_armed:
 		return PullRules.Stroke.LOOK
-	if _stroke.is_rough_down() and picked_kind() == TapRules.Picked.SOLDIERS and _began_at_them() and _began_in_fight():
+	if _stroke.is_rough_down() and picked_kind() == TapRules.Picked.SOLDIERS and _began_at_them() and _began_in_fight() and is_picked_in_view():
 		_stroke.flees = true
 	var stroke: PullRules.Stroke = _stroke.read(Time.get_ticks_msec(), _screen_height(), _hold_gesture_armed)
 	if stroke == PullRules.Stroke.TAP or (_hold_gesture_armed and not _people_in_box().is_empty()) \
@@ -774,6 +778,8 @@ func _finish_pull(index: int) -> bool:
 	_prune_stale_selection()
 	var order: TapRules.Order = _pull_order(stroke)
 	if order == TapRules.Order.NONE:
+		if _stroke.is_hasty_down(Time.get_ticks_msec()) and picked_kind() == TapRules.Picked.SOLDIERS and _began_in_fight() and is_picked_in_view():
+			looked_away.emit()
 		return false
 	_playtest_classify_contact(index, "pull_up" if stroke == PullRules.Stroke.UP else "pull_down", "held" if _hold_gesture_armed else "quick")
 	_carry_out_from_start(order)
@@ -1070,6 +1076,9 @@ func _find_under(world_pos: Vector2, touch: bool, picked: TapRules.Picked, press
 		var enemy: Node2D = _enemy_near(world_pos)
 		if enemy == null and _is_enemy(pressed):
 			enemy = pressed
+		var another: UnitBase = _another_man_at(world_pos, enemy, pressed)
+		if another != null:
+			return {"under": TapRules.Under.OWN_UNIT, "node": another}
 		if enemy != null:
 			return {"under": TapRules.Under.ENEMY, "node": enemy}
 		var site: Node2D = _site_near(world_pos)
@@ -1168,6 +1177,7 @@ func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2, seen: 
 			else:
 				select_single(node)
 				_tapped_man = weakref(node)
+				_touched = _tapped_man
 			_tapped_spot = screen_pos
 			_tapped_msec = Time.get_ticks_msec()
 			return
@@ -1323,8 +1333,12 @@ func building_seen_at(world_pos: Vector2) -> Dictionary:
 func _unit_pressed(screen_pos: Vector2) -> UnitBase:
 	match picked_kind():
 		TapRules.Picked.SOLDIERS:
+			var spot: Vector2 = _screen_to_world(screen_pos)
 			var enemy: Node2D = enemy_at(screen_pos)
-			return (enemy if enemy != null else _own_before_order(_screen_to_world(screen_pos), null, true)) as UnitBase
+			var another: UnitBase = _another_man_at(spot, enemy, null)
+			if another != null:
+				return another
+			return (enemy if enemy != null else _own_before_order(spot, null, true)) as UnitBase
 		TapRules.Picked.WALKERS: return _own_man_at(_screen_to_world(screen_pos), null)
 		TapRules.Picked.NOTHING:
 			var place: Vector2 = _screen_to_world(screen_pos)
@@ -1395,6 +1409,28 @@ func _own_before_order(world_pos: Vector2, pressed: Node2D, touch: bool) -> Node
 		return null
 	var own: Node2D = pressed if pressed != null else _get_node_at(world_pos, touch)
 	return own if (own is UnitBase or own is BuildingBase) and not _is_enemy(own) else null
+
+
+## He has touched one man, who is alone in the hand, and now touches another soldier of
+## his: that one is meant, also in the middle of a fight, unless an enemy or the first
+## one is nearer to the finger.
+func _another_man_at(world_pos: Vector2, enemy: Node2D, pressed: Node2D) -> UnitBase:
+	if selected.size() != 1 or _touched == null or selected[0] != _touched.get_ref():
+		return null
+	if _is_own_man(pressed) and not pressed.is_selected and pressed.unit_type != UnitData.UnitType.SCOUT:
+		return pressed
+	var best: UnitBase = null
+	var nearest: float = _screen_px_to_world_radius(OWN_HIT_PX if enemy == null or enemy is UnitBase else PICKED_HIT_PX)
+	if enemy is UnitBase:
+		nearest = minf(nearest, _unit_figure_distance(enemy, world_pos))
+	for entry: Node in get_tree().get_nodes_in_group("units"):
+		if not _is_own_man(entry) or entry.unit_type == UnitData.UnitType.SCOUT:
+			continue
+		var away: float = _unit_figure_distance(entry, world_pos)
+		if away < nearest:
+			nearest = away
+			best = entry
+	return best if best != null and not best.is_selected else null
 
 
 ## Your villager under the finger himself. Beside him is ground: one marches there

@@ -21,6 +21,8 @@ const NEAR_SHARE := 1.0 / 3.0
 ## And for Army they are not much fewer than the largest group you do not see: a few
 ## recruits at home are no army.
 const MAIN_SHARE := 0.5
+## Who stands no farther outside the picture than this share of its width is beside it.
+const BESIDE_SHARE := 0.25
 ## Save hurt, pressed before anybody is red, takes those with no more health than this.
 const WOUNDED_SHARE := 0.6
 ## So many at a shrine stand guard there. More are an army that rests. In the ring of
@@ -63,9 +65,10 @@ func setup(for_main: Node2D, for_orders: DeckOrders, for_resting: Resting) -> vo
 ##   free     ready and no guard, wherever they are
 ##   here     ready and on the screen, guards too, and the free ones of their
 ##            group who stand outside
-##   groups   guards and free by who stands together: [{men, seen, shown, fights,
-##            posted}], the largest first. `seen`: those no button lies on.
-##            `shown`: all on the screen. `posted`: guards one does not see
+##   groups   guards and free by who stands together: [{men, seen, shown, beside,
+##            fights, posted}], the largest first. `seen`: those no button lies on.
+##            `shown`: all on the screen. `beside`: one of them is there or a little
+##            outside. `posted`: guards one does not see
 func census() -> Dictionary:
 	var sorted: Dictionary = {"all": [], "resting": [], "guards": [], "free": [], "here": [], "groups": [], "tapped": {}}
 	var outside: Array[UnitBase] = []
@@ -99,11 +102,13 @@ func _groups(free: Array, guards: Array) -> Array[Dictionary]:
 	var field: Rect2 = look.field()
 	var screen: Transform2D = main.get_viewport().get_canvas_transform()
 	var view: Rect2 = get_view()
+	var around: Rect2 = view.grow(view.size.x * BESIDE_SHARE)
 	var groups: Array[Dictionary] = []
 	for men: Array in split(free + guards):
 		var seen: Dictionary = {}
 		var shown: Dictionary = {}
 		var guard_seen: bool = false
+		var beside: bool = men.any(func(unit: UnitBase) -> bool: return around.has_point(unit.get_visual_position()))
 		for unit: UnitBase in men:
 			if LookRules.is_clear(screen * (unit.get_visual_position() + BODY), field, covers):
 				seen[unit] = true
@@ -115,12 +120,12 @@ func _groups(free: Array, guards: Array) -> Array[Dictionary]:
 		var held: Array = men.filter(func(unit: UnitBase) -> bool: return on_guard.has(unit))
 		var posted: bool = not guard_seen and not held.is_empty()
 		if posted and (not seen.is_empty() or held.size() * 2 <= men.size()):
-			groups.append({"men": held, "seen": {}, "shown": {}, "fights": _is_fighting(held), "posted": true})
+			groups.append({"men": held, "seen": {}, "shown": {}, "beside": beside, "fights": _is_fighting(held), "posted": true})
 			men = men.filter(func(unit: UnitBase) -> bool: return not on_guard.has(unit))
 			for unit: UnitBase in held:
 				shown.erase(unit)
 			posted = false
-		groups.append({"men": men, "seen": seen, "shown": {} if posted else shown, "fights": _is_fighting(men), "posted": posted})
+		groups.append({"men": men, "seen": seen, "shown": {} if posted else shown, "beside": beside, "fights": _is_fighting(men), "posted": posted})
 	groups.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["men"].size() > b["men"].size())
 	return groups
 
@@ -307,7 +312,8 @@ static func passing(men: Array) -> Array:
 ## one or two of a type who stand among a few others. When a man or two of yours fight in
 ## view, they are taken together with those of the main army: `far` counts these. Without
 ## any in view the largest group that fights, else the largest; for Army a man or two who
-## fight by themselves are no fight. Guards elsewhere come last.
+## fight by themselves are no fight. A party of one type a little outside the picture comes
+## before one farther away that is not twice as large. Guards elsewhere come last.
 ## `near`: enough of them are in view, or their fight is. The answer is kept in `who`:
 ## the buttons ask for it several times.
 func tapped(who: Dictionary, type: int = ANY_TYPE) -> Dictionary:
@@ -328,6 +334,8 @@ func _tapped(who: Dictionary, type: int) -> Dictionary:
 	var crowd_away: int = 0
 	var best: Dictionary = {"men": [], "near": false, "on": 0, "stay": [], "far": 0}
 	var highest: Array[int] = []
+	var closest: Dictionary = {}
+	var closest_rank: Array[int] = []
 	var battle: bool = who["groups"].any(func(group: Dictionary) -> bool: return group["fights"] and of(group["shown"].keys(), type).size() >= GROUP_LEAST)
 	for group: Dictionary in who["groups"]:
 		if not group["shown"].is_empty():
@@ -355,8 +363,13 @@ func _tapped(who: Dictionary, type: int) -> Dictionary:
 		if highest.is_empty() or rank > highest:
 			highest = rank
 			best = {"men": men, "near": _are_near(men, seen), "on": 0, "stay": [], "far": 0}
+		if group["beside"] and (closest_rank.is_empty() or rank > closest_rank):
+			closest_rank = rank
+			closest = {"men": men, "near": _are_near(men, seen), "on": 0, "stay": [], "far": 0}
 	if shown_here.is_empty():
-		return best
+		var is_closer: bool = not closest.is_empty() and closest_rank.slice(0, 2) == highest.slice(0, 2) \
+			and closest_rank[2] >= highest[2] * (1.0 if type == ANY_TYPE else MAIN_SHARE)
+		return closest if is_closer else best
 	var stay: Array = [] if fight_seen else here.filter(func(unit: UnitBase) -> bool: return unit in who["guards"])
 	var is_post: bool = stay.size() == here.size()
 	if here.size() < stay.size() * STAY_LEAST:
@@ -530,13 +543,18 @@ func of_type(type: int, everyone: bool = false, held: Array = []) -> Dictionary:
 
 
 ## Nobody of them is red yet: those who have lost a good part of their health.
-func wounded(who: Dictionary) -> Array:
-	return _below(who["here"], WOUNDED_SHARE)
+func wounded(who: Dictionary, held: Array = []) -> Array:
+	return _below(_joined(who["here"], held), WOUNDED_SHARE)
 
 
-## Of the group in view, those with a red health bar.
-func hurt(who: Dictionary) -> Array:
-	return _below(who["here"], UnitBase.RED_HEALTH_SHARE)
+## Of the group in view and of those in your hand, wherever these are: who has a red
+## health bar.
+func hurt(who: Dictionary, held: Array = []) -> Array:
+	return _below(_joined(who["here"], held), UnitBase.RED_HEALTH_SHARE)
+
+
+static func _joined(men: Array, others: Array) -> Array:
+	return men if others.is_empty() else men + _without(others, men)
 
 
 ## Siege stays: it is slow, and nobody saves himself with it.
@@ -560,7 +578,7 @@ func numbers(who: Dictionary, picked: Array[Node2D]) -> Dictionary:
 		var known: int = men.filter(func(unit: UnitBase) -> bool: return in_hand.has(unit)).size()
 		types[type] = {"have": have[type], "would": men.size(), "picked": held[type], "whole": known > 0 and known == men.size()}
 	var taken: Array = tapped(who)["men"]
-	return {"all": who["all"].size(), "would": taken.size(), "picked": in_hand.size(), "hurt": hurt(who).size(), "types": types,
+	return {"all": who["all"].size(), "would": taken.size(), "picked": in_hand.size(), "hurt": hurt(who, hand).size(), "types": types,
 		"whole": not taken.is_empty() and taken.all(func(unit: UnitBase) -> bool: return in_hand.has(unit))}
 
 

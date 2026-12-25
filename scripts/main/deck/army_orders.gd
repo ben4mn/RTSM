@@ -77,12 +77,16 @@ var _rested: Array = []
 ## Once in a match the line says who stops a charge.
 var _warriors_told: bool = false
 var _sees_told: int = 0
+var _flights_told: int = 0
 ## The button a tap last led to its men with, and when.
 var _shown_by: StringName = &""
 var _tapped_at: int = -HURRY_MSEC
 ## The type button that picked those in your hand, and when. No order since.
 var _picked_by: StringName = &""
 var _picked_at: int = 0
+## The line has told him to tap this button again for the others.
+var _others_told_by: StringName = &""
+var _others_told_at: int = 0
 ## The button that was held last, and when.
 var _held: StringName = &""
 var _held_at: int = 0
@@ -112,6 +116,8 @@ var _quiet: float = 0.0
 var _is_used: bool = false
 ## They have had an order since you picked them: a tap on the small map looks again.
 var _had_order: bool = false
+## The same of those who come back to the hand when the Scout has gone.
+var _had_before_scout: bool = false
 ## The order that goes out now is for whom a button takes that the other thumb holds.
 var _is_chord: bool = false
 var _view_moves: int = 0
@@ -140,6 +146,7 @@ func ready() -> void:
 	selection.beset_at = _beset_at
 	selection.kind_around = _kind_around
 	selection.in_peace = is_peace
+	selection.looked_away.connect(_tell_flight)
 	selection.in_fight = func() -> bool:
 		return PullBack.is_fight(_fighters(), (orders.handlers[&"field"] as FieldOrders).armed_enemies(), main._player_buildings[1])
 	selection.in_danger = func() -> bool: return _is_in_fight(_people(), ENEMY_TILES)
@@ -176,8 +183,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 				var second: bool = _is_second(id)
 				_on_lift = &"see" if second else &"room" if _pick(_choose(id))["stays"] else &"look"
 				if not second:
-					_picked_by = id
-					_picked_at = Time.get_ticks_msec()
+					_note_picked_by(id)
 			&"lift", &"tap":
 				_lift_type(id)
 			&"hold":
@@ -189,10 +195,13 @@ func handle(id: StringName, args: Dictionary) -> void:
 			_call()
 		elif _is_second(id):
 			_tap_again(id)
-		elif not _pick(_choose(id))["stays"]:
-			_see_picked()
 		else:
-			_make_room()
+			var stays: bool = _pick(_choose(id))["stays"]
+			_note_picked_by(id)
+			if stays:
+				_make_room()
+			else:
+				_see_picked()
 	elif id == &"army:two_thumbs":
 		if _is_called():
 			_call()
@@ -256,6 +265,9 @@ func on_selection(selected: Array[Node2D]) -> void:
 	if selection.gives_back:
 		_known = selected.duplicate()
 		return
+	# They wait for the Scout to go, and are then in your hand as they were.
+	if selection.is_scout_in_hand() and _known != selected:
+		_had_before_scout = _had_order
 	var nobody_new: bool = selected.all(func(unit: Node2D) -> bool: return unit in _known)
 	_known = selected.duplicate()
 	_is_used = _is_used and nobody_new
@@ -510,6 +522,11 @@ func _is_second(id: StringName, held: Array = _fighters()) -> bool:
 	return ArmyPicker.are_all_in(picker.tapped(who(), type)["men"], held) or _is_showing(id, held)
 
 
+func _note_picked_by(id: StringName) -> void:
+	_picked_by = id
+	_picked_at = Time.get_ticks_msec()
+
+
 ## Its last tap has led the view to these men, and there it still is.
 func _is_showing(id: StringName, men: Array) -> bool:
 	return _shown_by == id and Time.get_ticks_msec() - _tapped_at < ROUND_MSEC and picker.is_near(who(), men)
@@ -559,6 +576,8 @@ func _tap_again(id: StringName) -> void:
 		var healing: int = who()["resting"].size()
 		if not next.is_empty() and _sees_told < HELP_SEES:
 			_sees_told += 1
+			_others_told_by = id
+			_others_told_at = Time.get_ticks_msec()
 			deck.say("Tap %s again %s the others." % [deck.card(id).caption, "for" if ArmyPicker._is_fighting(men) else "to see"])
 		elif id == EVERYONE:
 			deck.say(apart if apart != "" else "%d ready, %d healing." % [men.size(), healing] if healing > 0 else "%d picked." % men.size())
@@ -568,10 +587,14 @@ func _tap_again(id: StringName) -> void:
 ## The view has shown him these men, and he has seen them. In a fight he sees them as
 ## soon as he picks them.
 func _is_next_due(id: StringName, men: Array) -> bool:
-	if _picked_by == id and ArmyPicker._is_fighting(men):
-		var ago: int = Time.get_ticks_msec() - _picked_at
-		return ago >= HURRY_MSEC and ago < ROUND_MSEC
-	return Time.get_ticks_msec() - _tapped_at >= HURRY_MSEC and _is_showing(id, men)
+	if not picker.is_near(who(), men):
+		return false
+	var now: int = Time.get_ticks_msec()
+	var fight: bool = ArmyPicker._is_fighting(men)
+	if _picked_by == id and (fight or now - _picked_at < HURRY_MSEC):
+		return now - _picked_at >= HURRY_MSEC and now - _picked_at < ROUND_MSEC
+	# In peace he does what the line has told him, also after an order in between.
+	return now - _tapped_at >= HURRY_MSEC and (_is_showing(id, men) or not fight and _others_told_by == id and now - _others_told_at < ROUND_MSEC)
 
 
 ## Those who fight somewhere else while the picked ones, whom you see, do not.
@@ -667,6 +690,13 @@ func _make_room() -> void:
 	var view: Transform2D = main.get_viewport().get_canvas_transform()
 	if ArmyPicker._is_fighting(_fighters()) and _fight_view.make_room():
 		main.game_map.selection_mgr.picture_jumped(view, JUMP_MSEC)
+
+
+## He pulled down in a fight, but too far from them, and the picture moved instead.
+func _tell_flight() -> void:
+	if _flights_told < HELP_SEES:
+		_flights_told += 1
+		deck.say("Pull Army down: they fall back.")
 
 
 # --- Calling them to a raid ---
@@ -942,10 +972,11 @@ func _alive_dragged() -> Array[Node2D]:
 
 func _save_hurt() -> void:
 	var who_is_there: Dictionary = picker.census()
-	var hurt: Array = picker.hurt(who_is_there)
+	var held: Array = _fighters()
+	var hurt: Array = picker.hurt(who_is_there, held)
 	# The second tap of a quick thumb was meant for those who have just left.
 	if hurt.is_empty() and Time.get_ticks_msec() - _saved_msec > SAVED_MSEC:
-		hurt = picker.wounded(who_is_there)
+		hurt = picker.wounded(who_is_there, held)
 	if hurt.is_empty():
 		deck.say("Nobody here is badly hurt.")
 		return
@@ -1148,7 +1179,7 @@ func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 	_shown_by = &""
 	_picked_by = &""
 	_is_used = true
-	_had_order = true
+	_had_order = _had_before_scout if main.game_map.selection_mgr.is_scout_in_hand() else true
 	var men: int = _fighters().size()
 	# Who leaves the hand is counted once more.
 	var sends_off: bool = main.game_map.selection_mgr.sends_off
