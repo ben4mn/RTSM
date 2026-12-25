@@ -65,8 +65,8 @@ const PLAN_ICONS: Dictionary[String, String] = {"raiders": "attack", "settlers":
 
 var notices := NoticeRules.new()
 
-## {place: Vector2, at: game seconds, struck: bool}, one for each raid on
-## villagers or buildings. Not struck: he is in the town and has hit nobody yet.
+## {place: Vector2, at: game seconds, struck: bool, struck_at: of the last blow}, one for
+## each raid on villagers or buildings. Not struck: he is in the town and has hit nobody yet.
 var _hits: Array[Dictionary] = []
 ## {key, rank, place, view, count, where, also, other, keys} of the raid in the notice
 ## row, or {}. `also` names a second place that is attacked now, `other` is the raid
@@ -508,8 +508,10 @@ func _note_hit(place: Vector2, struck: bool = true) -> void:
 			hit["place"] = place
 			hit["at"] = GameManager.game_time
 			hit["struck"] = hit["struck"] or struck
+			if struck:
+				hit["struck_at"] = GameManager.game_time
 			return
-	_hits.append({"place": place, "at": GameManager.game_time, "struck": struck})
+	_hits.append({"place": place, "at": GameManager.game_time, "struck": struck, "struck_at": GameManager.game_time if struck else -INF})
 
 
 ## A raid on a town begins with the first enemy who fights and enters it, goes
@@ -933,6 +935,10 @@ func _is_harmless(town: BuildingBase, enemies: Array[UnitBase]) -> bool:
 		_strikes_at[town.get_instance_id()] = GameManager.game_time
 	if there.is_empty():
 		return _hits.any(func(hit: Dictionary) -> bool: return hit.has("over_at") and _town_at(hit["place"], TOWN_TILES) == town)
+	# The only one in sight strikes nobody, and yet blows fall: there are more in the dark.
+	if there[0].current_state != UnitBase.State.ATTACKING and _hits.any(func(hit: Dictionary) -> bool:
+			return GameManager.game_time - float(hit["struck_at"]) <= STRIKES_SECONDS and _town_at(hit["place"], TOWN_TILES) == town):
+		return false
 	return there.size() == 1 and absf(GameManager.game_time - _strikes_at.get(town.get_instance_id(), -INF)) > STRIKES_SECONDS
 
 

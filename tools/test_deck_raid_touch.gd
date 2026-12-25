@@ -53,6 +53,11 @@ func _test_what_is_an_attack() -> void:
 	expect(_field.get("_hits").all(func(hit: Dictionary) -> bool: return not hit["struck"]), "a hit on an enemy counts as one on us")
 	expect(notices().any(func(text: String) -> bool: return text.contains("at 2nd town")), "an enemy in the town out of view is not told: %s" % [notices()])
 	expect(not card(&"field:bell").is_visible_in_tree(), "one raider who lets the villagers be, and the bell says %s" % card(&"field:bell").caption)
+	worker.take_damage(1.0)
+	await wait(0.4)
+	expect(card(&"field:bell").is_visible_in_tree(), "the one in sight strikes nobody, another strikes from the dark, and no bell")
+	await wait(FieldOrders.STRIKES_SECONDS + 0.4)
+	expect(not card(&"field:bell").is_visible_in_tree(), "nobody strikes any more and the bell stays")
 	enemy.command_attack(worker)
 	enemy.current_state = UnitBase.State.ATTACKING
 	await wait(0.4)
