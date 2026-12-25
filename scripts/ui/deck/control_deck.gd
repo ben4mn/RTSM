@@ -368,9 +368,11 @@ func cancel_presses() -> void:
 		each.cancel_presses()
 
 
-## True where the deck takes the touch, so the map must not.
+## True where the deck takes the touch, so the map must not. Between the cards of an open
+## row lies the place of one that is not there yet: the thumb means its neighbours.
 func owns_point(point: Vector2) -> bool:
-	return covers(point) or _left.rects().any(func(rect: Rect2) -> bool: return rect.has_point(point))
+	return covers(point) or _left.rects().any(func(rect: Rect2) -> bool: return rect.has_point(point)) \
+		or bar_name != &"" and _bars[bar_name].spans(point)
 
 
 ## True where something of the deck is now. What is dropped where a card was a

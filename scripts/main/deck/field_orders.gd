@@ -103,6 +103,7 @@ func ready() -> void:
 	var small_map := deck.panel(ControlDeck.MINIMAP_AREA) as FieldMinimap
 	small_map.pulled_by = func(stroke: PullRules.Stroke) -> TapRules.Order: return main.game_map.selection_mgr.small_pull(stroke, _army().is_button_held())
 	small_map.hand_at = _army().hand_at
+	small_map.enemy_at = func(point: Vector2) -> bool: return main.game_map.selection_mgr.enemy_at(point) != null
 
 
 func handle(id: StringName, args: Dictionary) -> void:
@@ -201,7 +202,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 		alarms.append(hit["place"])
 	snapshot["field"] = {"clock": SacredChip.clock(floorf(GameManager.game_time)), "sacred": _sacred(),
 		"raid": _raid if _back.is_empty() else {}, "back": _back_words(), "bell": _bell, "bell_now": _bell_now, "news": _news, "alarms": alarms,
-		"fights": _fights(), "towns": _army()._their_towns(), "sends": _can_send(),
+		"fights": _fights(), "towns": _army()._their_towns(), "camps": _army()._their_towns(BuildingData.BuildingType.RESOURCE_CAMP), "sends": _can_send(),
 		"offer": _flag().offer() if _flag() != null else ""}
 
 

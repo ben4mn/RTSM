@@ -150,7 +150,16 @@ func _test_views() -> void:
 		var box: Rect2 = deck.geometry["minimap"]
 		_expect(map.is_inside(box.get_center()) and not map.is_inside(box.position + Vector2(8, 8)) and not map.world_at(box.position + Vector2(8, 8)).is_finite(), "the corners are not the map, %s" % screen)
 		_expect(not deck.owns_point(box.position + Vector2(8, 8)) and deck.owns_point(box.get_center()), "the corners take touches, %s" % screen)
-		_expect(deck.owns_point(Vector2(box.get_center().x, box.end.y + 1.0)) and not deck.owns_point(Vector2(box.get_center().x, box.end.y + 5.0)), "the ground right below the diamond is not the field's, %s" % screen)
+		_expect(deck.owns_point(Vector2(box.get_center().x, box.end.y + 1.0)) and deck.owns_point(Vector2(box.get_center().x, box.end.y + 7.0)) \
+			and not deck.owns_point(Vector2(box.get_center().x, box.end.y + FieldMinimap.SLIP_REACH + 3.0)), "a thumb that slips off the diamond misses it, or the ground below is not the field's, %s" % screen)
+		# Its right corner is thin: beside it, up and down, a thumb still means it.
+		var corner := Vector2(box.end.x, box.get_center().y)
+		_expect([Vector2(-3, -11), Vector2(-3, 11), Vector2(5, -11)].all(func(aside: Vector2) -> bool: return deck.owns_point(corner + aside)), "a thumb beside the right corner is on the field, %s" % screen)
+		# But an enemy there is meant himself.
+		var finder: Callable = map.enemy_at
+		map.enemy_at = func(_point: Vector2) -> bool: return true
+		_expect(not deck.owns_point(Vector2(box.get_center().x, box.end.y + 7.0)) and deck.owns_point(box.get_center()), "beside the diamond an enemy is not meant, %s" % screen)
+		map.enemy_at = finder
 		# A drop there lands on the nearest edge.
 		var beside: Vector2 = box.position + box.size * 0.25 - Vector2(box.size.y, box.size.x).normalized() * 5.0
 		_expect(map.world_at(beside).is_finite() and map.world_at(beside).distance_to(map.world_at(box.position + box.size * 0.26)) < 500.0, "a drop just beside the diamond is lost, %s" % screen)

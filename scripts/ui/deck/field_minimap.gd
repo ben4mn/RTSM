@@ -10,10 +10,10 @@ extends DeckPanel
 
 const LOOK := &"field:look"
 const TILES := Vector2(MapData.MAP_WIDTH, MapData.MAP_HEIGHT)
-## The ground beside the diamond is the field's, so it reaches hardly past itself.
+## The ground beside the diamond is the field's, so it reaches hardly past itself. But a
+## thumb that slips off its edge still means it, unless it lands on an enemy.
 const REACH := 2.0
-## What is dragged and let go this near to it lands on its edge.
-const DROP_REACH := 6.0
+const SLIP_REACH := 10.0
 ## Touches go to the diamond, cut into bands this high.
 const BAND := 4.0
 ## Half the height of what lies between its right corner and the edge of the screen.
@@ -21,14 +21,16 @@ const CORNER := 14.0
 const NO_FINGER := -1
 ## A tap this near to a town, a shrine, the Sacred Site, an attack or a fight means it.
 const MARK_REACH := 16.0
-## A tap that sends people means a town only from this near: a place beside it is one
-## to stand at. And only right on it a mark where they are already, in tiles.
+## A tap that sends people means a town, or a Camp of theirs, only from this near: a place
+## beside it is one to stand at. And only right on it a mark where they are already, in
+## tiles.
 const TOWN_REACH := 8.0
 const ON_MARK := 5.0
 const THERE_TILES := 8.0
 ## A finger that moves less still taps.
 const DRAG_START := 6.0
-## With nobody in hand a finger that rests so long only looks.
+## With nobody in hand a finger that rests so long only looks. Until then a button for the
+## other thumb may still come, or a stroke for those who have just been sent.
 const REST_MSEC := 250
 const MINE := Color("7be0ff")
 const PICKED := Color.WHITE
@@ -42,20 +44,24 @@ var origin := Vector2(MapData.TILE_WIDTH, MapData.TILE_HEIGHT) * 0.5
 var pulled_by: Callable = Callable()
 ## () -> Vector2: where most of the picked soldiers stand, INF without any.
 var hand_at: Callable = Callable()
+## (point of the screen) -> bool: an enemy who can be hit is there.
+var enemy_at: Callable = Callable()
 
 var _finger: int = NO_FINGER
 var _down_at := Vector2.ZERO
 var _point := Vector2.ZERO
 var _dragging: bool = false
 var _stroke := PullRules.new()
-## This finger may still turn out to be a stroke: until then the view waits. With
-## nobody in hand, for those who have just been sent, even a press does.
+## This finger may still turn out to be a stroke: until then the view waits.
 var _may_pull: bool = false
+## Nobody knows yet that it came down.
 var _is_late: bool = false
 var _pressed_msec: int = 0
 ## What it does if it lifts now: the plate beside the map says so.
 var _pulled: TapRules.Order = TapRules.Order.NONE
 var _bands: Array[Rect2] = []
+## The same with SLIP_REACH.
+var _wide_bands: Array[Rect2] = []
 var _colors := PackedInt32Array()
 var _texture: ImageTexture
 ## [place on the field, radius, color, square] in drawing order.
@@ -66,8 +72,9 @@ var _overlay: Control
 var _view: Rect2
 var _alarms: Array = []
 var _fights: Array = []
-## Their Town Centers one has seen.
+## Their Town Centers and their Camps one has seen.
 var _towns: Array = []
+var _camps: Array = []
 ## Places on the field that a tap beside them means, and the Town Centers one sees.
 var _marks: Array[Vector2] = []
 var _homes: Array[Vector2] = []
@@ -89,20 +96,28 @@ func build() -> void:
 func layout(geo: Dictionary) -> void:
 	place(geo["minimap"])
 	_overlay.size = size
-	_bands.clear()
-	var y: float = -REACH
-	# REACH counts straight out from the slanted edge, so sideways it is more.
-	var aside: float = REACH * size.length() / size.y
-	while y < size.y + REACH:
-		var middle: float = clampf(y + BAND * 0.5, 0.0, size.y)
-		var half: float = minf(size.x * 0.5 * (1.0 - absf(middle / size.y * 2.0 - 1.0)) + aside, size.x * 0.5 + REACH)
-		_bands.append(Rect2(size.x * 0.5 - half, y, half * 2.0, BAND))
-		y += BAND
-	# From its corner to the edge of the screen: the enemy's town lies there.
-	var corner := Vector2(size.x, size.y * 0.5)
-	_bands.append(Rect2(corner.x, corner.y - CORNER, (geo["screen"] as Rect2).end.x - (geo["minimap"] as Rect2).end.x, CORNER * 2.0))
+	_bands = _cut(REACH)
+	_wide_bands = _cut(SLIP_REACH)
+	# Its right corner is thin, and the enemy's town lies there: from where it is as high
+	# as this band to the edge of the screen.
+	var corner := Vector2(size.x * (1.0 - CORNER / size.y), size.y * 0.5)
+	_bands.append(Rect2(corner.x, corner.y - CORNER, (geo["screen"] as Rect2).end.x - (geo["minimap"] as Rect2).position.x - corner.x, CORNER * 2.0))
 	queue_redraw()
 	_overlay.queue_redraw()
+
+
+## The diamond in bands, with `reach` around it.
+func _cut(reach: float) -> Array[Rect2]:
+	var bands: Array[Rect2] = []
+	var y: float = -reach
+	# It counts straight out from the slanted edge, so sideways it is more.
+	var aside: float = reach * size.length() / size.y
+	while y < size.y + reach:
+		var middle: float = clampf(y + BAND * 0.5, 0.0, size.y)
+		var half: float = minf(size.x * 0.5 * (1.0 - absf(middle / size.y * 2.0 - 1.0)) + aside, size.x * 0.5 + reach)
+		bands.append(Rect2(size.x * 0.5 - half, y, half * 2.0, BAND))
+		y += BAND
+	return bands
 
 
 func refresh(snapshot: Dictionary) -> void:
@@ -110,17 +125,21 @@ func refresh(snapshot: Dictionary) -> void:
 	_alarms = field.get("alarms", [])
 	_fights = field.get("fights", [])
 	_towns = field.get("towns", [])
+	_camps = field.get("camps", [])
 	if _sends != field.get("sends", false):
 		_sends = not _sends
 		queue_redraw()
 
 
-## True where the map takes a drop: the diamond and a little around it.
+## True where the map takes a drop: the diamond and, with no enemy there, a little
+## around it. That lands on its edge.
 func is_inside(screen_pos: Vector2) -> bool:
+	if not is_visible_in_tree():
+		return false
 	var half: Vector2 = size * 0.5
 	var from: Vector2 = (screen_pos - global_position - half).abs()
-	var outside: float = (from.x / half.x + from.y / half.y - 1.0) * half.x * half.y / half.length()
-	return is_visible_in_tree() and outside <= DROP_REACH and from.x <= half.x + DROP_REACH and from.y <= half.y + DROP_REACH
+	var outside: float = maxf((from.x / half.x + from.y / half.y - 1.0) * half.x * half.y / half.length(), maxf(from.x - half.x, from.y - half.y))
+	return outside <= REACH or outside <= SLIP_REACH and not _is_enemy_at(screen_pos)
 
 
 ## The place on the field under a point of the screen, for a drop. Just beside
@@ -146,7 +165,19 @@ func _onto_diamond(point: Vector2) -> Vector2:
 
 
 func _has_point(point: Vector2) -> bool:
-	return _bands.any(func(band: Rect2) -> bool: return band.has_point(point))
+	return _is_in(_bands, point) or _is_in(_wide_bands, point) and not _is_enemy_at(global_position + point)
+
+
+func _is_enemy_at(screen_pos: Vector2) -> bool:
+	return enemy_at.is_valid() and bool(enemy_at.call(screen_pos))
+
+
+static func _is_in(bands: Array[Rect2], point: Vector2) -> bool:
+	return bands.any(func(band: Rect2) -> bool: return band.has_point(point))
+
+
+func takes(point: Vector2) -> bool:
+	return is_visible_in_tree() and _has_point(point - global_position)
 
 
 func get_bounds() -> Array[Rect2]:
@@ -170,10 +201,8 @@ func _gui_input(event: InputEvent) -> void:
 			_dragging = false
 			_pressed_msec = Time.get_ticks_msec()
 			_stroke.press(touch.position, _pressed_msec)
-			_is_late = _pull_of(PullRules.Stroke.DOWN) == TapRules.Order.NONE and _pull_of(PullRules.Stroke.UP) != TapRules.Order.NONE
-			_may_pull = _is_late or _pull_of(PullRules.Stroke.DOWN) != TapRules.Order.NONE
-			if not _is_late:
-				_tell(&"down")
+			_is_late = true
+			_may_pull = [PullRules.Stroke.DOWN, PullRules.Stroke.UP].any(func(stroke: PullRules.Stroke) -> bool: return _pull_of(stroke) != TapRules.Order.NONE)
 		elif not touch.pressed and touch.index == _finger:
 			if touch.canceled:
 				cancel_presses()
@@ -254,7 +283,7 @@ func _mark_near(point: Vector2) -> Vector2:
 ## The same for people who are sent there.
 func _goal_near(point: Vector2) -> Vector2:
 	var hand: Vector2 = hand_at.call() if hand_at.is_valid() else Vector2.INF
-	var towns: Array = _homes + _towns
+	var towns: Array = _homes + _towns + _camps
 	return _nearest(point, _marks + towns + _alarms + _fights, func(place: Vector2) -> float:
 		if hand.is_finite() and FieldOrders.tiles_between(place, hand) <= THERE_TILES:
 			return ON_MARK

@@ -51,14 +51,15 @@ func _test_whole_group() -> void:
 	await look_at_place(middle)
 	tap(&"army:all")
 	expect(not line().contains("Hold Army"), "there is no second group: '%s'" % line())
-	# Men at the Sacred Site stay there from a minute before it opens, however
+	# Three men at the Sacred Site stay there from a minute before it opens, however
 	# near the group stands.
+	remove([row.pop_at(4)])
 	var site: Node2D = map.sacred_site
 	var clock: float = GameManager.game_time
 	GameManager.game_time = site.victory_wake_time - 30.0
 	var ring: float = site.get_capture_radius_world()
 	row[0].global_position = site.global_position + Vector2(-ring - 40.0, 0)
-	for index: int in range(1, 5):
+	for index: int in range(1, 4):
 		row[index].global_position = site.global_position + Vector2(-ring * 0.7, index * 4.0)
 	# He stands beside the pad, they under it.
 	var beside: Vector2 = Vector2((deck.geometry["pad"] as Rect2).position.x - 15.0, 300.0) - get_viewport().get_visible_rect().get_center()
@@ -67,7 +68,7 @@ func _test_whole_group() -> void:
 		row.append(place(T.INFANTRY, 0, row[0].global_position + Vector2(-20 - turn * 20, 0)))
 	main.deck_orders.refresh()
 	tap(&"army:all")
-	expect(_same(_sel.selected, [row[0], row[5], row[6]]), "guards out of view joined the group: %d" % _sel.selected.size())
+	expect(_same(_sel.selected, [row[0], row[4], row[5]]), "guards out of view joined the group: %d" % _sel.selected.size())
 	GameManager.game_time = clock
 	remove(row + ([resting] as Array[Node2D]))
 

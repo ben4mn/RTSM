@@ -92,6 +92,10 @@ var _hold_gesture_armed := false
 ## While one of the picked fights this near to the finger, an enemy this near is meant.
 const MELEE_PX := 60.0
 const MELEE_HIT_PX := 44.0
+## There whoever strikes counts as hit when the finger lands this near to him, and a
+## villager beside him so much farther away than he is.
+const BESIDE_PX := 8.0
+const HARMLESS_PX := 12.0
 ## An enemy this near is meant anywhere else: he walks, and a thumb hides him.
 const ENEMY_HIT_PX := 36.0
 ## And a soldier of theirs this near before the building behind him.
@@ -223,6 +227,8 @@ var job_tap: Callable = Callable()
 var in_peace: Callable = Callable()
 ## () -> bool: an enemy who can hurt them is beside those picked.
 var in_fight: Callable = Callable()
+## () -> bool: one of those picked fights, or an enemy soldier is not far from him.
+var in_danger: Callable = Callable()
 ## (order, place they were sent to, what they were sent at or null) -> bool: no fight
 ## you watch needs a hand for them, so they leave it with their order.
 var leaves_hand: Callable = Callable()
@@ -784,9 +790,9 @@ func _node_pressed_on() -> Node2D:
 
 ## What a stroke on the small map would do now with those in hand, or with those who
 ## have just been sent, who only take a next place. `soldiers`: a button that is held
-## picks some first.
+## picks some first. In peace nobody runs: a stroke down looks round like any other.
 func small_pull(stroke: PullRules.Stroke, soldiers: bool = false) -> TapRules.Order:
-	if deck_tap.is_valid() or unit_command_armed:
+	if deck_tap.is_valid() or unit_command_armed or stroke == PullRules.Stroke.DOWN and not soldiers and not (in_danger.is_valid() and bool(in_danger.call())):
 		return TapRules.Order.NONE
 	var picked: TapRules.Picked = TapRules.Picked.SOLDIERS if soldiers else picked_kind()
 	if stroke == PullRules.Stroke.UP and picked == TapRules.Picked.NOTHING:
@@ -796,9 +802,10 @@ func small_pull(stroke: PullRules.Stroke, soldiers: bool = false) -> TapRules.Or
 
 ## A stroke on the small map, for a place that need not be on the screen. `site`: the
 ## shrine or Sacred Site there, `seen`: the building of theirs, see building_seen_at.
-func pull_far(stroke: PullRules.Stroke, place: Vector2, site: Node2D, seen: Dictionary) -> void:
+## `soldiers`: a held button has picked them for it.
+func pull_far(stroke: PullRules.Stroke, place: Vector2, site: Node2D, seen: Dictionary, soldiers: bool = false) -> void:
 	_prune_stale_selection()
-	var order: TapRules.Order = small_pull(stroke)
+	var order: TapRules.Order = small_pull(stroke, soldiers)
 	if order == TapRules.Order.NONE:
 		return
 	_playtest_pointer_source = "touch"
@@ -1326,7 +1333,8 @@ func own_building_at(screen_pos: Vector2) -> BuildingBase:
 ## Your own soldier or Scout under the finger.
 ## Not a villager, whom one marches to so that he is guarded, and nobody where
 ## the picked fight: there a tap is an order.
-## `standing`: who only walks past there does not count, unless he is picked or a Scout.
+## `standing`: with others in the hand he must be hit himself, and who only walks past
+## there does not count, unless he is picked or a Scout.
 func _own_man_at(world_pos: Vector2, pressed: Node2D, standing: bool = false) -> UnitBase:
 	if _is_melee_at(world_pos):
 		return null
@@ -1343,7 +1351,7 @@ func _own_man_at(world_pos: Vector2, pressed: Node2D, standing: bool = false) ->
 		var held: bool = man.is_selected
 		var away: float = _unit_figure_distance(man, world_pos, not held)
 		var scout: bool = man.unit_type == UnitData.UnitType.SCOUT
-		var reach: float = _screen_px_to_world_radius(SCOUT_HIT_PX if scout else (PICKED_HIT_PX if held else OWN_HIT_PX))
+		var reach: float = _screen_px_to_world_radius(SCOUT_HIT_PX if scout else (PICKED_HIT_PX if held or standing else OWN_HIT_PX))
 		if away < nearest and (away <= reach or _is_touch_on_unit_echo(man, world_pos) or (scout and _is_touch_on_unit_body(man, world_pos))):
 			nearest = away
 			best = man
@@ -1395,7 +1403,8 @@ func _is_melee_at(world_pos: Vector2) -> bool:
 
 
 ## Men come before the Scout who rides among them: first whoever is drawn here,
-## then the nearest within reach. In a melee he is found from farther away. A
+## then the nearest within reach. In a melee he is found from farther away, and one who
+## strikes comes before a villager whom the finger hits as well as him. A
 ## building is meant on its picture, nowhere beside it: there only an armed enemy
 ## near the finger comes before it, since he moves and it does not; whom it hides must
 ## be nearly hit. Over a Farm he does so from as far as anywhere else. An unarmed one
@@ -1403,7 +1412,8 @@ func _is_melee_at(world_pos: Vector2) -> bool:
 ## while nobody of the picked is at this building. Where one has just fallen the next
 ## one is meant, and without any the ground: they go on fighting there.
 func _enemy_near(world_pos: Vector2) -> Node2D:
-	var reach: float = _screen_px_to_world_radius(MELEE_HIT_PX if _is_melee_at(world_pos) else ENEMY_HIT_PX)
+	var melee: bool = _is_melee_at(world_pos)
+	var reach: float = _screen_px_to_world_radius(MELEE_HIT_PX if melee else ENEMY_HIT_PX)
 	var roof: BuildingBase = _enemy_building_under(world_pos)
 	var fell: bool = roof != null and _fell_at(world_pos)
 	var open: bool = fell or roof != null and roof.provides_food
@@ -1421,7 +1431,11 @@ func _enemy_near(world_pos: Vector2) -> Node2D:
 			continue
 		if not on_him and away > reach and not (_is_touch_on_unit_art(man, world_pos) and not _unit_art_covered(man, world_pos)):
 			continue
-		var score: Array = [int(man is UnitBase and man.unit_type == UnitData.UnitType.SCOUT), int(not on_him), away]
+		# In a melee whoever strikes comes before a villager beside him.
+		var harmless: bool = melee and not _is_armed(man)
+		if harmless and not on_him:
+			away += _screen_px_to_world_radius(HARMLESS_PX)
+		var score: Array = [int(man is UnitBase and man.unit_type == UnitData.UnitType.SCOUT), int(not on_him and not (melee and not harmless and away <= _screen_px_to_world_radius(BESIDE_PX))), int(harmless), away]
 		if best == null or score < best_score:
 			best = man
 			best_score = score

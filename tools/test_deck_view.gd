@@ -265,13 +265,13 @@ func _test_deaf_after_a_jump() -> void:
 	remove(men)
 
 
-## Nobody at the raid: Army brings those who are free, not those at the Site,
+## Nobody at the raid: Army brings those who are free, not the three who hold the Site,
 ## and the view stays with the raid.
 func _test_call() -> void:
 	var began: float = GameManager.game_time
 	GameManager.game_time = maxf(GameManager.game_time, map.sacred_site.victory_wake_time - ArmyPicker.SITE_LEAD_SECONDS + 5.0)
 	var men: Array[Node2D] = _squad(T.INFANTRY, 4, _open_field(), 16.0)
-	var guards: Array[Node2D] = _squad(T.INFANTRY, 6, map.sacred_site.global_position, 12.0)
+	var guards: Array[Node2D] = _squad(T.INFANTRY, ArmyPicker.SITE_GUARDS, map.sacred_site.global_position, 12.0)
 	_stop(guards)
 	await look_at_place(tc.global_position)
 	await _fresh()

@@ -2,7 +2,8 @@ class_name DeckBar
 extends DeckPanel
 ## A row or rows of cards along the bottom. Override `build()`: add the cards,
 ## then name their order in `rows`. No card ever moves. The place of one that is
-## not there belongs to the map; it comes back to the same place.
+## not there stays free: one sees the map there, and a tap between its neighbours
+## does nothing.
 
 const FADE_SECONDS := 0.12
 
@@ -87,6 +88,19 @@ func get_bounds() -> Array[Rect2]:
 		for rect: Rect2 in _touch_rects():
 			bounds.append(Rect2(global_position + rect.position, rect.size))
 	return bounds
+
+
+## `point`, of the screen, lies between two cards of a row.
+func spans(point: Vector2) -> bool:
+	if not is_visible_in_tree() or alone != &"":
+		return false
+	return rows.any(func(row: Array) -> bool:
+		var across: Rect2 = Rect2()
+		for id: StringName in row:
+			if cards[id].visible and cards[id].is_here():
+				var rect := Rect2(global_position + cards[id].position, cards[id].size)
+				across = rect if not across.has_area() else across.merge(rect)
+		return across.has_point(point))
 
 
 ## What takes touches, in the bar's own units: every card, the gap around it,

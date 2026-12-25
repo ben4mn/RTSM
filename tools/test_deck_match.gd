@@ -334,7 +334,7 @@ class Spy extends DeckHandler:
 		heard.append(String(args["kind"]))
 
 	# What the small map asks the army.
-	func _their_towns() -> Array[Vector2]:
+	func _their_towns(_type: int = 0) -> Array[Vector2]:
 		return []
 
 	func can_send() -> bool:

@@ -134,8 +134,14 @@ func _strokes_on_the_small_map() -> void:
 	touch(0, spot + UP, false)
 	expect(men.all(func(man: UnitBase) -> bool: return man.queued_orders.size() == 1 and _goes_to(man, _far)), "a stroke up adds no stop: %s, '%s'" % [men[0].queued_orders, line()])
 	expect(_sel.selected.is_empty() and map.camera.position == view and _small.plate_shown() == "", "after the stroke %d are picked, or it looked" % _sel.selected.size())
-	# Down: run there.
+	# Down in peace is a look round.
 	_stop(men)
+	await _in_hand(men)
+	pull(spot, DOWN)
+	expect(_same(_sel.selected, men) and men.all(func(man: UnitBase) -> bool: return man.current_state == S.IDLE) and map.camera.position.distance_to(view) > 200.0, "in peace a stroke down is an order: '%s'" % line())
+	# With an enemy near: run there.
+	var foe: UnitBase = _foe(_field + Vector2(-130, 0))
+	await wait(0.4)
 	await _in_hand(men)
 	pull(spot, DOWN)
 	expect(men.all(func(man: UnitBase) -> bool: return man.current_state == S.MOVING and not man.attack_move and FieldOrders.tiles_between(man.move_target, next) < 8.0) and _sel.selected.is_empty(),
@@ -149,7 +155,7 @@ func _strokes_on_the_small_map() -> void:
 	touch(0, center(&"army:infantry"), false)
 	await frames(2)
 	expect(men.all(_is_running) and _sel.selected.is_empty(), "a button held and a stroke down: %d run, %d picked" % [men.filter(_is_running).size(), _sel.selected.size()])
-	remove(men)
+	remove(men + [foe])
 
 
 ## The first two taps there that send somebody say how to look instead.
@@ -292,18 +298,28 @@ func _an_enemy_far_from_them() -> void:
 	expect(FieldOrders.tiles_between(foe.global_position, men[0].global_position) > ArmyOrders.ENEMY_TILES and not _army.is_peace(), "fixture: he is too near, or out of view")
 	tap_at(screen_of(_field + Vector2(120, 60)))
 	expect(_sel.selected.is_empty() and men.all(func(man: UnitBase) -> bool: return man.current_state == S.MOVING), "an enemy far from them keeps them: %d" % _sel.selected.size())
-	# Sent to where he stands, in view, they are in for a fight.
+	# Nor when they are sent to where he stands, or at him: that is far away.
+	for goal: Vector2 in [foe.global_position + Vector2(60, 60), foe.get_visual_position() + Vector2(0, -8)]:
+		_stop(men)
+		await _in_hand(men)
+		tap_at(screen_of(goal))
+		expect(_sel.selected.is_empty() and men.all(func(man: UnitBase) -> bool: return man.current_state != S.IDLE) and line() != "", "sent to an enemy far away %d stay: '%s'" % [_sel.selected.size(), line()])
+	# He comes near: whoever is picked then stays, sent at him or past him.
+	foe.global_position = _field + Vector2(-140, 0)
+	foe.set("_visual_position", foe.global_position)
+	await wait(0.4)
+	for goal: Vector2 in [_field + Vector2(60, 90), foe.global_position + Vector2(0, -8)]:
+		_stop(men)
+		await _in_hand(men)
+		tap_at(screen_of(goal))
+		expect(_same(_sel.selected, men), "beside an enemy they leave the hand with an order: '%s'" % line())
+	# But not when the order leads out of the picture.
 	_stop(men)
 	await _in_hand(men)
-	tap_at(screen_of(foe.global_position + Vector2(60, 60)))
-	expect(_same(_sel.selected, men), "sent to an enemy they leave the hand: '%s'" % line())
-	# And on their way there, longer than four seconds.
-	for man: UnitBase in men:
-		man.speed = 4.0
-	await wait(5.0)
-	expect(_same(_sel.selected, men) and men.all(func(man: UnitBase) -> bool: return man.current_state == S.MOVING), "on their way to a fight one sees they are let go")
-	for man: UnitBase in men:
-		man.speed = 55.0
+	tap_at(_dot(_far))
+	expect(_sel.selected.is_empty(), "sent away over the small map %d stay: '%s'" % [_sel.selected.size(), line()])
+	foe.global_position = _field + Vector2(-540, 0)
+	foe.set("_visual_position", foe.global_position)
 	# In your hand and used: four seconds. Never used: seven.
 	_stop(men)
 	_sel.deselect_all()
