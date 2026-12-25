@@ -1,6 +1,6 @@
 extends Node
 ## A few facts about this match for the results card: the worst moment, the
-## best fight (as fight_report.gd saw it) and the best soldier. Read only after
+## biggest fight (as fight_report.gd saw it) and the best soldier. Read only after
 ## the match has ended.
 
 const SECTION := "story"
@@ -45,16 +45,23 @@ func sample() -> void:
 			_behind = {"mine": mine, "rival": rival, "at": GameManager.game_time}
 
 
-## The report hands over every fight once it is over.
+## The report hands over every fight once it is over. The one with the most
+## fallen on both sides counts, if he won it or it turned the match.
 func consider_fight(fight: Dictionary) -> void:
 	var down: int = int(fight.down)
 	var lost: int = int(fight.lost)
-	if down < 5 or down < lost * 2 or down - lost <= int(_best_fight.get("down", 0)) - int(_best_fight.get("lost", 0)):
-		return
-	_best_fight = {"at": fight.at, "down": down, "lost": lost}
+	var told: Dictionary = {"at": fight.at, "down": down, "lost": lost}
 	if fight.has("lead_before"):
-		_best_fight.lead_before = fight.lead_before
-		_best_fight.lead_after = army_lead()
+		told.lead_before = fight.lead_before
+		told.lead_after = army_lead()
+	if down < 5 or down <= lost and not _turned(told) or down + lost <= int(_best_fight.get("down", 0)) + int(_best_fight.get("lost", 0)):
+		return
+	_best_fight = told
+
+
+## Before it the armies were about even or worse, after it yours was ahead.
+static func _turned(fight: Dictionary) -> bool:
+	return fight.has("lead_before") and int(fight.lead_before) <= 2 and int(fight.lead_after) >= 5
 
 
 ## How many more soldiers you have than the rival.
@@ -100,8 +107,9 @@ static func win_line(stats: Dictionary) -> String:
 	if not fight.is_empty():
 		var down: int = int(fight.down)
 		var lost: int = int(fight.lost)
-		var turned: bool = fight.has("lead_before") and int(fight.lead_before) <= 2 and int(fight.lead_after) >= 5
-		lines.append([30 + (down - lost) * 2 + (15 if turned else 0), ("The fight at %s decided it: you lost %d, they lost %d." if turned else "Your best fight came at %s: you lost %d, they lost %d.") % [clock(fight.at), lost, down]])
+		var turned: bool = _turned(fight)
+		@warning_ignore("integer_division")
+		lines.append([30 + (down + lost) * 3 / 2 + (15 if turned else 0), ("The fight at %s decided it: you lost %d, they lost %d." if turned else "Your biggest fight came at %s: you lost %d, they lost %d.") % [clock(fight.at), lost, down]])
 	if kills >= 5 and int(stats.get("units_lost", -1)) == 0:
 		lines.append([90, "You did not lose a single unit."])
 	var villagers: int = int(facts.get("villagers_left", -1))

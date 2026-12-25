@@ -164,6 +164,8 @@ func _hire_waits_for_gold() -> void:
 	main.deck_orders.refresh()
 	tap(HIRE)
 	expect(card(HIRE).kept and main.hire.state()["coming"].is_empty(), "the tap is not kept: %s" % line())
+	main.deck_orders.refresh()
+	expect(card(HIRE).cost == {"gold": Hire.BASE_PRICE + 2 * Hire.PRICE_STEP}, "one waits and the next costs %s" % card(HIRE).cost)
 	ResourceManager._player_resources[0]["gold"] = Hire.BASE_PRICE
 	main.deck_orders.refresh()
 	await step(1.0)

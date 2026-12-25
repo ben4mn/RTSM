@@ -32,6 +32,7 @@ func _lines() -> void:
 	_expect(STORY.win_line(plain) == "At 6:12 you had 4 soldiers against 15. You came back.", STORY.win_line(plain))
 	plain.facts.best_fight = {"at": 540.0, "down": 20, "lost": 2, "lead_before": -3, "lead_after": 14}
 	_expect(STORY.win_line(plain) == "The fight at 9:00 decided it: you lost 2, they lost 20.", STORY.win_line(plain))
+	_expect(STORY.win_line({"facts": {"best_fight": {"at": 271.0, "down": 15, "lost": 13}}}) == "Your biggest fight came at 4:31: you lost 13, they lost 15.", "the biggest fight reads differently")
 	_expect(STORY.win_line({"units_killed": 9, "units_lost": 0}) == "You did not lose a single unit.", "a perfect army is not told")
 
 
@@ -60,7 +61,10 @@ func _tracking() -> void:
 	main._fight_report.fights.clear()
 	story.consider_fight(fight)
 	story.consider_fight({"at": 150.0, "down": 6, "lost": 0})
+	story.consider_fight({"at": 155.0, "down": 14, "lost": 16})
+	_expect(int(story.summary().best_fight.down) == 8, "a lost fight is honoured: %s" % story.summary().best_fight)
 	story.consider_fight({"at": 160.0, "down": 14, "lost": 9})
+	story.consider_fight({"at": 170.0, "down": 9, "lost": 1})
 	# The best soldier still counts after falling.
 	main._player_units[0].erase(hero)
 	story.consider_best_unit(hero)
@@ -70,7 +74,7 @@ func _tracking() -> void:
 	resumed._restore(saved, null)
 	for told: Dictionary in [resumed.summary(), story.summary()]:
 		_expect(int(told.behind.get("mine", -1)) == 1 and int(told.behind.get("rival", -1)) == 8, "worst moment: %s" % told.behind)
-		_expect(int(told.best_fight.get("down", 0)) == 8 and int(told.best_fight.get("lost", -1)) == 0, "best fight: %s" % told.best_fight)
+		_expect(int(told.best_fight.get("down", 0)) == 14 and int(told.best_fight.get("lost", -1)) == 9, "best fight: %s" % told.best_fight)
 		_expect(int(told.best_unit.get("kills", 0)) == 8, "best soldier: %s" % told.best_unit)
 	resumed._restore({"behind": 4, "best_fight": {"down": 3}}, null)
 	_expect(resumed.summary().behind.is_empty() and resumed.summary().best_fight.is_empty(), "a damaged save invents facts")

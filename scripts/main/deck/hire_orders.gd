@@ -44,7 +44,8 @@ func tick() -> void:
 
 ## {} before the second age, else the state of Hire with "missing" gold,
 ## "refusal" (the reason when it is not the gold) and "note" (the same for the
-## card, "" in a pause).
+## card, "" in a pause). "next" is what one more tap costs, after those that
+## wait or are on their way to the server, with its "next_missing".
 func describe() -> Dictionary:
 	if GameManager.get_player_age(0) < Hire.AGE:
 		return {}
@@ -52,6 +53,8 @@ func describe() -> Dictionary:
 	var refusal: String = _main.hire.other_reason(0)
 	state.merge({"missing": ResourceManager.get_missing_resources(0, {"gold": state["price"]}), "refusal": refusal,
 		"note": "" if refusal in ["", Hire.NOT_NOW] else ("No Barracks" if refusal == Hire.NO_PLACE else "No room")})
+	var next: int = state["price"] + Hire.PRICE_STEP * (_asked + int(_orders.is_kept(TrainBar.FREE)))
+	state.merge({"next": next, "next_missing": ResourceManager.get_missing_resources(0, {"gold": next})})
 	return state
 
 

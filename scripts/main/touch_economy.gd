@@ -47,7 +47,8 @@ var _waiting_count: int = 0
 var _idle_centers: Array[BuildingBase] = []
 var _tc_busy_at: Dictionary = {}  # instance id -> game_time last seen busy
 var _selection_hooked: bool = false
-var _farm_note_msec: int = -100000
+## After an Undo nobody starts a Farm by himself for so long.
+const FARM_REFUSED_SECONDS := 60.0
 var _farm_retry_at: Dictionary[int, float] = {}
 var finder: WorkFinder = null
 ## A match saved before villagers looked for work: who stood idle in it stays.
@@ -273,12 +274,26 @@ func _maybe_found_farm(worker: Villager) -> bool:
 		# A crowded base has no room beside it: do not search every second.
 		_farm_retry_at[worker.player_owner] = GameManager.game_time + 15.0
 	elif worker.player_owner == 0 and not NetworkSession.server_mode:
-		var hud: Node = main.get("hud") as Node
-		var now: int = Time.get_ticks_msec()
-		if hud != null and now - _farm_note_msec > 20000:
-			_farm_note_msec = now
-			hud.call("show_hint", "No food in reach · Starting a Farm", Color(0.62, 0.86, 0.6), 3.0)
+		_tell_farm(worker.build_target)
 	return placed
+
+
+## Each one that starts by itself names its price and has its own Undo.
+func _tell_farm(farm: BuildingBase) -> void:
+	var hud: Node = main.get("hud") as Node
+	if hud == null or farm == null:
+		return
+	var cost: Dictionary = BuildingData.get_building_cost(BuildingData.BuildingType.FARM, 0)
+	hud.call("show_hint", "No food in reach: a Farm, %d wood." % int(cost["wood"]))
+	var kept: WeakRef = weakref(farm)
+	var tile: Vector2i = _map().call("world_to_tile", farm.global_position)
+	var is_open: Callable = func() -> bool:
+		var site := kept.get_ref() as BuildingBase
+		return site != null and site.state == BuildingBase.State.CONSTRUCTING
+	hud.get("deck").undo.push("Farm", UndoStack.SECONDS, func() -> void:
+		# Nobody starts the next one at once: the player said no.
+		_farm_retry_at[0] = GameManager.game_time + FARM_REFUSED_SECONDS
+		_undo_placement(kept, tile, cost), &"", is_open)
 
 
 ## Food workers without food would start a Farm by themselves now.
