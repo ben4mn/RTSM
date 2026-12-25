@@ -58,6 +58,7 @@ func _run() -> void:
 	_test_no_way()
 	_test_next_order()
 	_test_one_siege()
+	_test_count()
 	_map.free()
 	if _failures.is_empty():
 		print("[PASS] march_together")
@@ -340,6 +341,19 @@ func _test_one_siege() -> void:
 	var arrived: Array[float] = _arrivals(men, 60.0)
 	print("one Siege: %s" % [arrived])
 	_expect(arrived.size() == 11 and arrived[-1] - arrived[0] < 8.0, "Siege and men arrive %s" % [arrived])
+	_clear()
+
+
+## The number is right from the first moment, while the last of those in front
+## are still walking up: it is said only once.
+func _test_count() -> void:
+	var men: Array[UnitBase] = _group(W, 2, FRONT) + _group(W, 4, FRONT + Vector2i(-7, 0)) + _group(W, 12, HOME)
+	_send(men)
+	for turn: int in 40:
+		_step(0.1)
+		var told: Vector2i = MARCH.who_waits(men)
+		_expect(told in [Vector2i.ZERO, Vector2i(6, 12)], "it says that %s" % told)
+	_expect(MARCH.who_waits(men).x == 6, "six wait")
 	_clear()
 
 

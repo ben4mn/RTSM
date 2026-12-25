@@ -52,6 +52,8 @@ var _goal: Vector2 = Vector2.ZERO
 var _gathers: bool = false
 ## Unit instance id -> true.
 var _waiting: Dictionary = {}
+## How many stop there in all, with those who are just coming up.
+var _ahead: int = 0
 var _slow_siege: Dictionary = {}
 var _next_look: float = -INF
 ## Game seconds when the first of them stopped, or -1.
@@ -98,7 +100,8 @@ static func who_waits_now(main: Node) -> Vector2i:
 	return _told["who"] if not _told.is_empty() and absf(GameManager.game_time - float(_told["at"])) < LOOK_SECONDS else Vector2i.ZERO
 
 
-## How many of `units` stand and wait for how many others: (0, 0) when nobody does.
+## How many of `units` wait for how many others, as soon as the first of them
+## stands: (0, 0) when nobody does.
 static func who_waits(units: Array) -> Vector2i:
 	for unit: Variant in units:
 		if is_instance_valid(unit) and unit is UnitBase and unit.get_attack_march() != null:
@@ -252,6 +255,7 @@ func _look(now: float) -> void:
 	for unit: UnitBase in ahead:
 		if unit in first or ways[unit] <= WAIT_TILES + PACK_TILES and first.any(func(man: UnitBase) -> bool: return _tiles(man.global_position, unit.global_position) <= PACK_TILES):
 			_waiting[unit.get_instance_id()] = true
+	_ahead = ahead.size()
 	if _waits_since < 0.0:
 		_waits_since = now
 	_note_wait(first[0].player_owner, now)
@@ -284,7 +288,8 @@ func _waiting_now() -> Vector2i:
 	var soldiers: int = _members.values().filter(func(entry: WeakRef) -> bool:
 		var unit: UnitBase = entry.get_ref() as UnitBase
 		return is_instance_valid(unit) and _is_soldier(unit)).size()
-	return Vector2i(_waiting.size(), maxi(1, soldiers - _waiting.size()))
+	var ahead: int = clampi(_ahead, _waiting.size(), maxi(_waiting.size(), soldiers - 1))
+	return Vector2i(ahead, maxi(1, soldiers - ahead))
 
 
 ## Tiles on the ground he still has to go.
