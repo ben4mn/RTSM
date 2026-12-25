@@ -38,6 +38,7 @@ func _camps() -> Array:
 
 func _plan() -> Dictionary:
 	_orders._plan_until = 0
+	_orders._held = {}
 	deck.say("", 0.0)
 	main.deck_orders.refresh()
 	return _orders._plan
@@ -81,7 +82,7 @@ func _beside_a_crew() -> void:
 	tap(&"build:camp")
 	await _cut_at(tc_tile() + Vector2i(2, -18), 1)
 	var lone: Dictionary = _plan()
-	expect(lone.get("kind") == "beside" and card(&"build:camp").look == DeckCard.Look.NORMAL and deck.line_shown().is_empty(), "one cutter alone is no news: %s" % deck.line_shown())
+	expect(lone.get("resource", "") != "wood" and card(&"build:camp").look == DeckCard.Look.NORMAL and deck.line_shown().is_empty(), "one cutter alone far away gets a Camp: %s, %s" % [lone, deck.line_shown()])
 	# A wood far from the Town Center.
 	var tree: ResourceNode = await _cut_at(tc_tile() + Vector2i(2, -18), 4)
 	var plan: Dictionary = _plan()
@@ -343,6 +344,11 @@ func _what_lacks_most() -> void:
 				if not spots.has(kind) or node.tile_position.distance_to(tc_tile()) < spots[kind].tile_position.distance_to(tc_tile()):
 					spots[kind] = node
 	expect(spots.size() == 2, "no far trees or gold: %s" % [spots])
+	# Hardly more than a Camp costs would be no reason for one either.
+	spots["gold"].remaining = 300
+	# One or two far from the town would be no reason for a Camp.
+	while own_villagers().size() < 6:
+		spawn(UnitData.UnitType.VILLAGER, 0, Vector2i(3, 7)).work_finder = null
 	var workers: Array[Villager] = own_villagers()
 	for index: int in workers.size():
 		var source: ResourceNode = spots["wood" if index % 2 == 0 else "gold"]

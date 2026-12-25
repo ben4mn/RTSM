@@ -38,7 +38,7 @@ const HALF_AS_MUCH := 100.0
 ## Where nobody works yet a Camp only serves what lies this far from home.
 const NEW_CAMP_WALK := 8.0
 ## A Camp costs 80 wood: it is worth it beside more than this.
-const CAMP_WORTH := 300
+const CAMP_WORTH := 200
 ## Fewer villagers than this, farther than this from every town, are no reason for one.
 const FAR_CREW := 3
 const FAR_TILES := 16
