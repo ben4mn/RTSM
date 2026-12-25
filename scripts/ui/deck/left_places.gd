@@ -19,11 +19,6 @@ func keep(place: Rect2, was_inert: bool = false) -> void:
 	_places[place.grow(DeckPanel.TOUCH_MARGIN)] = Time.get_ticks_msec() + ControlDeck.LEAVE_MSEC - (NoticeLane.LEAVE_MSEC if was_inert else 0)
 
 
-## All of it, for a picture that has just jumped under the finger.
-func keep_all(msec: int) -> void:
-	_places[Rect2(Vector2.ZERO, size)] = Time.get_ticks_msec() + msec
-
-
 func clear() -> void:
 	_places.clear()
 

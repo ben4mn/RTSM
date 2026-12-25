@@ -655,16 +655,18 @@ func _see_picked() -> void:
 	if fighting.size() >= ArmyPicker.GROUP_LEAST:
 		men = fighting
 	var before: Vector2 = main.game_map.camera.position
+	var view: Transform2D = main.get_viewport().get_canvas_transform()
 	_look().show_soldiers(men)
 	if main.game_map.camera.position != before:
-		deck.deafen_map(JUMP_MSEC)
+		main.game_map.selection_mgr.picture_jumped(view, JUMP_MSEC)
 
 
 ## They fight where buttons lie on them, and the view stays with them: it moves as far as
-## it must, at once. A tap that was on its way to the picture before does nothing.
+## it must, at once.
 func _make_room() -> void:
+	var view: Transform2D = main.get_viewport().get_canvas_transform()
 	if ArmyPicker._is_fighting(_fighters()) and _fight_view.make_room():
-		deck.deafen_map(JUMP_MSEC)
+		main.game_map.selection_mgr.picture_jumped(view, JUMP_MSEC)
 
 
 # --- Calling them to a raid ---

@@ -81,9 +81,12 @@ func _men_at_the_site() -> void:
 	others[0].global_position = site
 	others[0].command_move(tc.global_position)
 	expect(others[0] in _picker().census()["free"], "a man on his way counts as a guard")
+	# Long before it opens a few keep it as they do a shrine, and a crowd is an army.
 	GameManager.game_time = began
-	expect(_picker().census()["guards"].is_empty(), "long before it opens they guard it")
-	remove(guards + others)
+	expect(_picker().census()["guards"].size() == ArmyPicker.SHRINE_GUARDS, "long before it opens %d guard it" % _picker().census()["guards"].size())
+	var crowd: Array[UnitBase] = _squad(2, site)
+	expect(crowd.all(func(man: UnitBase) -> bool: return man in _picker().census()["free"]), "long before it opens a crowd guards it")
+	remove(guards + others + crowd)
 
 
 func _raid_far_away() -> void:

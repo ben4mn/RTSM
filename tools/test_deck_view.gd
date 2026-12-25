@@ -30,7 +30,7 @@ func run_cases() -> void:
 	await _test_other_group()
 	await _test_named_man()
 	await _test_resting_second_tap()
-	await _test_deaf_after_a_jump()
+	await _test_a_tap_after_a_jump()
 	await _test_call()
 	await _test_glide()
 	await _test_make_room()
@@ -246,27 +246,28 @@ func _test_resting_second_tap() -> void:
 	remove(men)
 
 
-## A finger that lands right after a jump and stays was meant for the old picture.
-func _test_deaf_after_a_jump() -> void:
+## A finger that lands right after Army has moved the picture was on its way to a place
+## in the picture before: they go there. A moment later it means the new one.
+func _test_a_tap_after_a_jump() -> void:
 	var field: Vector2 = _open_field()
-	await look_at_place(field)
-	var men: Array[Node2D] = _squad(T.INFANTRY, 3, field, 16.0)
-	_stop(men)
-	await look_at_place(tc.global_position)
-	await _fresh()
-	tap(&"army:all")
-	expect(_same(_sel.selected, men) and _stands_free(men[0].global_position), "fixture: Army did not jump to them")
-	var orders: int = (men[0] as UnitBase).get_command_generation()
-	var at: Vector2 = _look.free_part().get_center() + Vector2(90, 20)
-	touch(0, at, true)
-	await wait(1.0)
-	touch(0, at, false)
-	await frames(2)
-	expect((men[0] as UnitBase).get_command_generation() == orders and _sel.selected.size() == 3, "a finger that landed on the deaf map and rested gave an order")
-	await wait(0.4)
-	tap_at(at)
-	expect((men[0] as UnitBase).get_command_generation() != orders, "the map stays deaf")
-	remove(men)
+	for late: bool in [false, true]:
+		await look_at_place(field)
+		var men: Array[Node2D] = _squad(T.INFANTRY, 3, field, 16.0)
+		_stop(men)
+		await look_at_place(tc.global_position)
+		await _fresh()
+		var at: Vector2 = open_ground()
+		var meant: Vector2 = world_of(at)
+		tap(&"army:all")
+		expect(_same(_sel.selected, men) and _stands_free(men[0].global_position), "fixture: Army did not jump to them")
+		await wait(0.45 if late else 0.1)
+		if late:
+			at = open_ground()
+			meant = world_of(at)
+		tap_at(at)
+		expect(_units(men).all(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.MOVING and FieldOrders.tiles_between(man.move_target, meant) < 6.0),
+			"a tap %s after the jump sends them %.0f tiles beside the place it meant" % ["late" if late else "right", FieldOrders.tiles_between((men[0] as UnitBase).move_target, meant)])
+		remove(men)
 
 
 ## Nobody at the raid: Army brings those who are free, not the three who hold the Site,
@@ -340,6 +341,19 @@ func _test_make_room() -> void:
 		var fight: Array[Node2D] = _duel(world_of(pad.position + Vector2(50, 60))) + _duel(world_of(pad.position + Vector2(-80, 40)))
 		await _fresh()
 		var camera: Vector2 = map.camera.position
+		var foe: UnitBase = place(T.INFANTRY, 1, world_of(pad.position + Vector2(-140, -60)))
+		foe.command_stop()
+		await frames(3)
+		var aimed: Vector2 = screen_of(foe.get_visual_position())
+		tap(id)
+		await wait(0.05)
+		tap_at(aimed)
+		expect(_units([fight[0], fight[2]]).all(func(man: UnitBase) -> bool: return man.attack_target == foe), "%s, and a quick tap on an enemy where he stood before the picture moved is lost" % id)
+		remove([foe])
+		for index: int in [0, 2]:
+			(fight[index] as UnitBase).command_attack(fight[index + 1])
+		await _fresh()
+		await look_at_place(field)
 		tap(id)
 		expect(await _until(func() -> bool: return fight.all(_is_clear), 0.6), "%s leaves the fight under the pad: %s" % [id, screen_of(fight[0].global_position)])
 		await wait(0.3)

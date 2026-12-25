@@ -162,11 +162,11 @@ func _test_map_taps() -> void:
 	touch(0, _spot, false)
 	expect(_all(men, func(unit: UnitBase) -> bool: return unit.attack_target == enemy), "the man under the finger stays the target when he walks on")
 	remove([enemy])
-	# With nothing picked an enemy is only told about.
+	# With nobody picked those who are near him go, and nobody stays in the hand.
 	enemy = place(T.ARCHER, 1, world_of(_spot))
 	await frames(3)
 	tap_at(screen_of(enemy.get_visual_position()))
-	expect(_sel.selected.is_empty() and line().begins_with("Enemy Archer."), "an enemy tapped with nobody picked: '%s'" % line())
+	expect(_sel.selected.is_empty() and line() == "3 attack the Archer.", "an enemy tapped with nobody picked: '%s'" % line())
 	remove([enemy])
 	remove(men)
 
@@ -526,7 +526,7 @@ func _show(place: Vector2) -> void:
 	while Time.get_ticks_msec() < until and world_of(get_viewport().get_visible_rect().get_center()).distance_to(map.camera.position) > 2.0:
 		await get_tree().process_frame
 	await frames(14)
-	# After a jump of the view the map is deaf for a moment.
+	# After a jump of the view a finger means the picture before for a moment.
 	await wait(ArmyOrders.JUMP_MSEC * 0.001)
 	main.deck_orders.refresh()
 	_find_ground()

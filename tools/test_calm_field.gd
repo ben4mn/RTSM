@@ -62,7 +62,8 @@ func _enemy_order(warriors: Array[UnitBase], spot: Vector2) -> void:
 	var marks: OrderMarks = map.get_node("OrderMarks")
 	# Those sent before have left the hand.
 	tap(&"army:all")
-	await frames(2)
+	# The picture may have moved, and for so long a finger means the one before.
+	await wait(ArmyOrders.JUMP_MSEC * 0.001 + 0.05)
 	tap_at(screen_of(enemy.get_visual_position() - Vector2(0, 16)))
 	expect(warriors.any(func(unit: UnitBase) -> bool: return unit.attack_target == enemy), "nobody attacks")
 	expect(marks.is_marking(enemy) and _rings().is_empty(), "an enemy you tapped has one ring, not %d more" % _rings().size())

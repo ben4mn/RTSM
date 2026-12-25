@@ -154,6 +154,10 @@ var _touch_press_unit: WeakRef = null
 ## The stroke of the primary finger, and what lay under it when it landed.
 var _stroke := PullRules.new()
 var _pressed_world: Vector2 = Vector2.ZERO
+## A button has moved the picture: a finger that lands before `_jump_ends` was on its
+## way to what lay there in the picture before.
+var _before_jump := Transform2D.IDENTITY
+var _jump_ends: int = 0
 var _pressed_on: WeakRef = null
 var _pull_shown: TapRules.Order = TapRules.Order.NONE
 ## The stroke began on the picked soldiers or on the enemy they fight: 1 or 0,
@@ -476,7 +480,7 @@ func _handle_touch(event: InputEventScreenTouch) -> void:
 		_touch_hold_started_at_msec = Time.get_ticks_msec()
 		_touch_hold_canceled = _touch_pan_gesture
 		_touch_max_displacement_px = 0.0
-		_pressed_world = _screen_to_world(event.position)
+		_pressed_world = _meant(event.position)
 		_pressed_on = null
 		if not _touch_pan_gesture:
 			_begin_stroke(event.position)
@@ -605,14 +609,25 @@ func _read_pull() -> PullRules.Stroke:
 ## What a stroke that lands here may mean when it lifts.
 func _begin_stroke(at: Vector2) -> void:
 	_stroke.press(at, Time.get_ticks_msec())
-	_pressed_world = _screen_to_world(at)
+	_pressed_world = _meant(at)
 	_at_them = -1
 	_in_fight = -1
 	_beset = null
 	_on_own = -1
 	_rest_asked = false
-	var unit: UnitBase = null if unit_command_armed else _unit_pressed(at)
+	var unit: UnitBase = null if unit_command_armed else _unit_pressed(_world_to_screen(_pressed_world))
 	_pressed_on = weakref(unit) if unit != null else null
+
+
+## `before`: the canvas transform the player has aimed in.
+func picture_jumped(before: Transform2D, msec: int) -> void:
+	_before_jump = before
+	_jump_ends = Time.get_ticks_msec() + msec
+
+
+## The place of the map a finger means that lands here.
+func _meant(at: Vector2) -> Vector2:
+	return _before_jump.affine_inverse() * at if Time.get_ticks_msec() < _jump_ends else _screen_to_world(at)
 
 
 ## A thumb pulls beside one that rests. The camera waits until it is clear that

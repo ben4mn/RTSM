@@ -358,11 +358,6 @@ func deafen_spot(point: Vector2, reach: float) -> void:
 	_left.keep(Rect2(point, Vector2.ZERO).grow(reach))
 
 
-## The map takes no touch for a moment: the view has jumped.
-func deafen_map(msec: int) -> void:
-	_left.keep_all(msec)
-
-
 func cancel_presses() -> void:
 	for each: DeckPanel in _all():
 		each.cancel_presses()

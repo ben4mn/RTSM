@@ -218,9 +218,10 @@ func look_at_place(world: Vector2) -> void:
 	map._clamp_camera()
 	map.camera.reset_smoothing()
 	map.camera.force_update_scroll()
-	# A jump of the view a moment ago would keep the map deaf, and this one is
-	# not the player's.
+	# A place where a button was a moment ago would be deaf, and this jump is not
+	# the player's.
 	deck._left.clear()
+	map.selection_mgr._jump_ends = 0
 	(main.deck_orders.handlers[&"pad"] as PadOrders).look._by_hand_at = -100000
 	main.deck_orders.refresh()
 	await frames(2)
