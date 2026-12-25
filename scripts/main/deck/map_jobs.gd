@@ -34,6 +34,8 @@ const HUNT_TILES := 24.0
 const HUNT_MSEC := 15000
 ## A second tap this soon is a finger that bounced.
 const BOUNCE_MSEC := 150
+## What the map notes as done so near to the end of a job is that job.
+const SAME_MSEC := 50
 const DARK_HINT := "Tap the dark: your Scout rides there."
 ## The hint is for the first minute, once the goal has been read.
 const HINT_FROM := FieldOrders.GOAL_SECONDS + 2.0
@@ -102,8 +104,7 @@ func tap(found: Dictionary, world: Vector2) -> bool:
 		return true
 	var done: bool = _do(found, world, selection)
 	if done:
-		_sent_there["undo"] = deck.undo.newest()
-		orders.refresh()
+		_end_tap()
 	return done
 
 
@@ -145,14 +146,15 @@ func tap_with_soldiers(world: Vector2) -> bool:
 			selection.told.emit(job)
 			done = true
 	if done:
-		_sent_there["undo"] = deck.undo.newest()
-		orders.refresh()
+		_end_tap()
 	return done
 
 
 ## The same place once more, `after` the first tap was done. Quickly on somebody who
 ## stood before the source it means him, else it is one more villager.
 func _tap_again(world: Vector2, after: int) -> bool:
+	if absi(main.game_map.selection_mgr._done_msec - int(_sent_there.get("at", 0))) > SAME_MSEC:
+		return false  # The tap before was an order for others.
 	if after <= SelectionManager.SECOND_TAP_MSEC and _before_it != null:
 		_pick_who_stands_there()
 		return false
@@ -167,9 +169,14 @@ func _tap_again(world: Vector2, after: int) -> bool:
 		return false
 	if not _work_at(source) and not _tell_why(source):
 		deck.say("%d villagers work there already." % _count_at(source) if _count_at(source) >= WorkFinder.MOST_AT_ONE else "Everybody works on %s already." % source.resource_type)
+	_end_tap()
+	return true
+
+
+func _end_tap() -> void:
 	_sent_there["undo"] = deck.undo.newest()
 	orders.refresh()
-	return true
+	_sent_there["at"] = Time.get_ticks_msec()
 
 
 func is_near_home(place: Vector2) -> bool:
@@ -508,6 +515,8 @@ func _send_gatherers(source: Node2D, workers: Array[Villager], op: String, paylo
 		if not main._dispatch_network_units(op, payload, workers):
 			deck.say(DeckWords.NOT_SENT)
 			return false
+		if spared.is_empty():
+			_moves().note_sent(workers, source.get_resource_type())
 	else:
 		before = _moves().note_orders(workers)
 		sent = workers.filter(func(worker: Villager) -> bool:
@@ -521,7 +530,7 @@ func _send_gatherers(source: Node2D, workers: Array[Villager], op: String, paylo
 		_sent_there = {"entries": before, "from": spared.get("source", "")}
 		if spared.is_empty():
 			deck.undo.push("%d to %s" % [sent.size(), source.get_resource_type().capitalize()], UndoStack.SECONDS, _moves().send_back.bind(before))
-	_sent_there.merge({"source": weakref(source), "at": Time.get_ticks_msec()}, true)
+	_sent_there["source"] = weakref(source)
 	VFX.gather_indicator(main.get_tree(), source.global_position)
 	VoiceLines.sent(source.get_resource_type())
 	_note(source.get_resource_type(), sent)
@@ -553,7 +562,7 @@ func _fetch(sheep: WildlifeNode) -> bool:
 
 func _idle_near(place: Vector2) -> Array[Villager]:
 	var idle: Array[Villager] = _moves().villagers().filter(func(worker: Villager) -> bool:
-		return STRATEGY._worker_source(worker) == "idle" and BuildOrders._can_work(worker) and not BuildOrders._is_building(worker))
+		return STRATEGY._worker_source(worker) == "idle" and BuildOrders._can_work(worker) and not BuildOrders._is_building(worker) and not _moves().is_sent(worker))
 	idle.sort_custom(func(a: Villager, b: Villager) -> bool: return a.global_position.distance_squared_to(place) < b.global_position.distance_squared_to(place))
 	return idle
 
