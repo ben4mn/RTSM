@@ -233,12 +233,6 @@ func take_damage(amount: float) -> void:
 
 # --- Wildlife (workstream A) ---------------------------------------------------
 
-## True only while a boar bite is being applied, so listeners of the ordinary
-## damage and death signals can tell an animal from a raid (no RAID card, no
-## under-attack sting, no battle music).
-var wildlife_hit: bool = false
-
-
 ## A boar's bite. It takes the ordinary damage path (flash, death) but never
 ## starts the economic auto-flee: the player is luring the boar on purpose and
 ## must stay in control of where this villager runs.

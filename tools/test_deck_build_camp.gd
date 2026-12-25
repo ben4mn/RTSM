@@ -16,6 +16,7 @@ func run_cases() -> void:
 	await _to_trees_out_of_sight()
 	await _over_a_save()
 	await _keeps_its_word()
+	await _what_lacks_most()
 
 
 func _setup() -> void:
@@ -258,4 +259,38 @@ func _keeps_its_word() -> void:
 	await wait(1.2)
 	main.deck_orders.refresh()
 	expect(_orders._plan.get("kind") == "drag" and deck.line_shown() == "No safe gold near. Place the Camp yourself.", "without safe gold: %s, %s" % [_orders._plan, deck.line_shown()])
+	deck.close_bar()
+
+
+## Two crews walk equally far: the Camp goes to what there is least of, and first
+## to what an order waits for.
+func _what_lacks_most() -> void:
+	_orders.sites._enemies_at.clear()
+	_orders._forget_wish()
+	map.fog_of_war.reveal_all()
+	var spots: Dictionary = {}
+	for kind: String in ["wood", "gold"]:
+		for node: Variant in map.resource_nodes.values():
+			if is_instance_valid(node) and node.resource_type == kind and node.remaining > 50 and not _orders.sites.has_drop_off(node.tile_position, kind, 8) and _orders.sites.camp_place(node.tile_position) != BuildSites.NONE:
+				if not spots.has(kind) or node.tile_position.distance_to(tc_tile()) < spots[kind].tile_position.distance_to(tc_tile()):
+					spots[kind] = node
+	expect(spots.size() == 2, "no far trees or gold: %s" % [spots])
+	var workers: Array[Villager] = own_villagers()
+	for index: int in workers.size():
+		var source: ResourceNode = spots["wood" if index % 2 == 0 else "gold"]
+		workers[index].command_stop()
+		workers[index].global_position = map.tile_to_world(free_tile(source.tile_position))
+		workers[index].command_gather(source)
+	await step(0.3)
+	map.fog_of_war.reveal_all()
+	TouchEconomy.of(main).finder.forget()
+	deck.open_bar(&"build")
+	for case: Array in [[{"food": 3000, "wood": 60, "gold": 3000}, "wood"], [{"food": 3000, "wood": 3000, "gold": 0}, "gold"]]:
+		ResourceManager._player_resources[0] = case[0].duplicate()
+		expect(_plan().get("resource") == case[1] and _orders._plan["kind"] == "beside", "with %s the Camp is for %s" % [case[0], _orders._plan.get("resource")])
+	ResourceManager._player_resources[0] = {"food": 3000, "wood": 100, "gold": 1000}
+	main.deck_orders.keep_tap(&"town:age", "Age II", {"gold": 1500})
+	expect(_plan().get("resource") == "gold", "an order waits for gold and the Camp is for %s" % _orders._plan.get("resource"))
+	deck.undo.pop()
+	expect(_plan().get("resource") == "wood", "nothing waits and the Camp is for %s" % _orders._plan.get("resource"))
 	deck.close_bar()
