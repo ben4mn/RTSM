@@ -158,6 +158,8 @@ func _move(tile: Vector2i, source: ResourceNode, news: String) -> void:
 			begin(type, tile, null, _builders)
 			_orders.deck.say(news)
 		return
+	# The site that gives the card its name goes with the move.
+	var kind: String = _orders.held_kind() if source == null else source.resource_type
 	var moved: Dictionary = _orders.move_site(type, _tile, building(), _builders, tile, source)
 	if moved.has("why"):
 		_orders.deck.say(moved["why"])
@@ -165,7 +167,6 @@ func _move(tile: Vector2i, source: ResourceNode, news: String) -> void:
 	# He knows it now.
 	GameManager.move_hints_left = 0
 	GameManager.save_preferences()
-	var kind: String = _orders.held_kind() if source == null else source.resource_type
 	begin(type, tile, moved["site"], moved["builders"])
 	if type == B.RESOURCE_CAMP and kind != "":
 		_orders.hold_camp(kind, moved["site"])

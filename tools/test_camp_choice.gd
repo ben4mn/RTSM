@@ -122,6 +122,13 @@ func _the_card_keeps_its_name() -> void:
 	await frames(2)
 	expect(_camps().size() == 2 and line() == "%s placed." % BuildBar.camp_name(second) or line().begins_with("%s placed " % BuildBar.camp_name(second)), "the third tap: %s" % line())
 	expect(card(&"build:camp").caption == BuildBar.camp_name(second), "then the card says %s" % card(&"build:camp").caption)
+	# Moved to open ground it is still the same Camp.
+	await look_at_place(tc.global_position)
+	await wait(0.8)
+	tap_at(open_ground())
+	await frames(2)
+	main.deck_orders.refresh()
+	expect(line() == "Camp moves there." and card(&"build:camp").caption == BuildBar.camp_name(second), "moved to open ground the card says %s: %s" % [card(&"build:camp").caption, line()])
 	# Opened again it is about the next one.
 	deck.close_bar()
 	await _open()
