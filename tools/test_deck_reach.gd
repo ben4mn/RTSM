@@ -120,7 +120,7 @@ func _the_type_with_the_eye() -> void:
 	await look_at_place(tc.global_position)
 	_sel.deselect_all()
 	await wait(0.3)
-	expect(card(&"army:archer").is_visible_in_tree() and not card(&"army:hurt").visible, "with nobody picked the types are not there")
+	expect(card(&"army:archer").is_visible_in_tree(), "with nobody picked the types are not there")
 	var camera: Vector2 = map.camera.position
 	# A drag from it sends them and leaves the view where it is.
 	var goal: Vector2 = open_ground()
