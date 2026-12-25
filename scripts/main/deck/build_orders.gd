@@ -5,7 +5,6 @@ extends DeckHandler
 
 const B := BuildingData.BuildingType
 const SECTION := "deck_build"
-const BY_HAND: Array[int] = [B.TOWN_CENTER, B.WATCH_TOWER]
 ## A tap on the map may be this many tiles beside a place that fits.
 const TAP_TILES := 2
 ## Picked soldiers this near (tiles) make it a forward building.
@@ -98,6 +97,7 @@ func ready() -> void:
 	waiting.z_index = BuildDrag.LAYER
 	main.game_map.add_child(waiting)
 	deck.bar_changed.connect(_on_bar_changed)
+	main.home_attacked.connect(sites.note_raid)
 	if main.ext != null:
 		main.ext.register_save(SECTION, _capture, func(_saved: Dictionary, _codec: RefCounted) -> void: pass, _restore)
 
@@ -394,7 +394,12 @@ func _tap(id: StringName, args: Dictionary = {}) -> void:
 		_build(type, tile if tile != BuildSites.NONE else args["tile"], (args["crew"] as Array).filter(_is_there))
 	elif id == _lit:
 		_put_down()
-	elif type not in BY_HAND and type != B.RESOURCE_CAMP:
+	elif type == B.WATCH_TOWER:
+		if _is_again(type):
+			_say_on_its_way(type)
+		elif not _refuse(type, true) and not _build_tower():
+			_light(id)
+	elif type not in [B.TOWN_CENTER, B.RESOURCE_CAMP]:
 		build_near_home(type, true)
 	elif type == B.RESOURCE_CAMP and _is_again(type):
 		_say_on_its_way(type)
@@ -405,7 +410,7 @@ func _tap(id: StringName, args: Dictionary = {}) -> void:
 			_light(id)
 	elif _refuse(type, type == B.RESOURCE_CAMP and not str(_camp_plan().get("kind", "")).is_empty()):
 		pass
-	elif type in BY_HAND:
+	elif type == B.TOWN_CENTER:
 		_light(id)
 	else:
 		_tap_camp(id)
@@ -450,6 +455,18 @@ func _is_camp_held(at: int = Time.get_ticks_msec()) -> bool:
 func _build_town() -> bool:
 	var tile: Vector2i = TownPlaces.find(sites)
 	return tile != BuildSites.NONE and not _choose_builders(B.TOWN_CENTER, tile).is_empty() and _by_itself(place_town(tile))
+
+
+## A Tower where it is needed most. False: there is no such place, and the player
+## chooses.
+func _build_tower() -> bool:
+	_look_for_threats()
+	var place: Dictionary = sites.tower_place()
+	if place.is_empty():
+		return false
+	if _by_itself(_build(B.WATCH_TOWER, place["tile"])):
+		deck.say("Tower %s.%s" % [place["words"], " Tap the map to move it." if fresh.is_open() else ""], TownOrders.WARN_SECONDS)
+	return true
 
 
 ## At once in sight, else as soon as the builder sees the ground.
@@ -814,7 +831,7 @@ func _build_next(type: int, tile: Vector2i, builder: Villager) -> bool:
 ## Who builds one of this kind now and has the fewest waiting for him, or null.
 ## A Farm needs a farmer of its own.
 func _next_builder(type: int) -> Villager:
-	if type == B.FARM or type in BY_HAND or type == B.RESOURCE_CAMP or NetworkSession.is_client():
+	if type in [B.FARM, B.TOWN_CENTER, B.WATCH_TOWER, B.RESOURCE_CAMP] or NetworkSession.is_client():
 		return null
 	var best: Villager = null
 	var fewest: int = 0

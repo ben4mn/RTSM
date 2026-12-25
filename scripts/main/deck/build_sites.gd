@@ -72,6 +72,12 @@ const NEW_SAVES := 3.0
 ## So long nobody is sent by a tap where an enemy was seen, or past him.
 const RISK_SECONDS := 30.0
 const RISK_GRID := 3
+## A raid on workers calls for a Tower this long, no farther than this from them.
+const RAIDED_SECONDS := 90.0
+const TOWER_TILES := 6
+## One that stands this near guards them already.
+const TOWER_GUARDS := 9.0
+const TOWER_WORDS: Dictionary[String, String] = {"gold": "at the gold mine", "wood": "at the trees", "food": "at the food"}
 
 ## What the notice row or the line has just asked a Camp for, or "".
 var wish: String = ""
@@ -91,6 +97,8 @@ var _map: Node2D
 var _worked_at: Dictionary[int, Array] = {}
 ## Where armed enemies were seen, in squares of RISK_GRID tiles -> match time.
 var _enemies_at: Dictionary[Vector2i, float] = {}
+## Where workers were hit last: {"spot", "resource", "at"}, or {}.
+var _raided: Dictionary = {}
 var _lanes: Dictionary[Vector2i, bool] = {}
 var _lanes_key: Array = []
 
@@ -382,6 +390,57 @@ static func _around(place: Rect2i) -> Array[Vector2i]:
 	return tiles
 
 
+# --- Towers ---
+
+## Workers were hit there.
+func note_raid(place: Vector2) -> void:
+	for entry: Variant in _main._player_units[0]:
+		if is_instance_valid(entry) and entry is Villager and entry.global_position == place:
+			var job: Dictionary = TouchEconomy.of(_main)._jobs.get(entry.get_instance_id(), {})
+			var work: Vector2 = entry.gather_target.global_position if is_instance_valid(entry.gather_target) else entry.get_work_place()
+			_raided = {"spot": _map.world_to_tile(work if work != Vector2.INF else place), "resource": job.get("resource", entry.get_economy_task()), "at": GameManager.game_time}
+			return
+
+
+## Where a Watch Tower is needed most, {"tile", "words"}, or {}: beside the workers
+## who were raided last, else beside the gold, else beside the crew farthest from
+## home. Never where an enemy is in sight, nor where one stands already.
+func tower_place() -> Dictionary:
+	var home: Vector2i = _home_tile()
+	if home == NONE:
+		return {}
+	var crews: Array[Dictionary] = crews_at_work()
+	var away: Callable = func(crew: Dictionary) -> float: return Vector2(crew["spot"] - home).length()
+	crews.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return a["resource"] == "gold" if (a["resource"] == "gold") != (b["resource"] == "gold") else away.call(a) > away.call(b))
+	if not _raided.is_empty() and GameManager.game_time - float(_raided["at"]) <= RAIDED_SECONDS:
+		crews.push_front(_raided)
+	for crew: Dictionary in crews:
+		var spot: Vector2i = crew["spot"]
+		if _own_buildings([B.WATCH_TOWER]).any(func(tower: BuildingBase) -> bool: return Vector2(_map.world_to_tile(tower.global_position) - spot).length() <= TOWER_GUARDS):
+			continue
+		var tile: Vector2i = _tower_beside(spot, Vector2(spot - home).normalized())
+		if tile != NONE:
+			return {"tile": tile, "words": TOWER_WORDS.get(crew["resource"], "at the workers")}
+	return {}
+
+
+## `out`: away from home, where they come from.
+func _tower_beside(spot: Vector2i, out: Vector2) -> Vector2i:
+	var footprint: Vector2i = footprint_of(B.WATCH_TOWER)
+	var ranked: Array[Array] = []
+	for step: Vector2i in rings(TOWER_TILES):
+		var place := Rect2i(spot + step - footprint / 2, footprint)
+		if not place.has_point(spot) and not is_threatened(place.position) and not _is_near_site(place):
+			ranked.append([Vector2(step).length() - Vector2(step).normalized().dot(out) * TOWER_TILES, place.position])
+	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
+	for entry: Array in ranked:
+		var place := Rect2i(entry[1], footprint)
+		if not _hems_in_a_source(place) and is_legal(B.WATCH_TOWER, entry[1]) and not cuts_ground(place):
+			return entry[1]
+	return NONE
+
+
 # --- Camps ---
 
 ## What one tap on Camp would do now, wherever the player looks:
@@ -618,12 +677,18 @@ func is_threatened(tile: Vector2i) -> bool:
 ## A fight is likely there: near the Sacred Site, but for his own, or where armed
 ## enemies were seen a moment ago.
 func is_contested(place: Rect2i) -> bool:
-	var middle: Vector2 = Vector2(place.position) + Vector2(place.size - Vector2i.ONE) * 0.5
-	var site: Node2D = _map.sacred_site
-	if is_instance_valid(site) and site.get_player_id() != 0 and Vector2(_map.world_to_tile(site.global_position)).distance_to(middle) < SAFE_TILES:
-		return true
-	return _enemies_at.keys().any(func(square: Vector2i) -> bool:
+	var middle: Vector2 = _center(place)
+	return _is_near_site(place) or _enemies_at.keys().any(func(square: Vector2i) -> bool:
 		return GameManager.game_time - _enemies_at[square] <= RISK_SECONDS and _middle_of(square).distance_to(middle) < SAFE_TILES)
+
+
+func _is_near_site(place: Rect2i) -> bool:
+	var site: Node2D = _map.sacred_site
+	return is_instance_valid(site) and site.get_player_id() != 0 and Vector2(_map.world_to_tile(site.global_position)).distance_to(_center(place)) < SAFE_TILES
+
+
+static func _center(place: Rect2i) -> Vector2:
+	return Vector2(place.position) + Vector2(place.size - Vector2i.ONE) * 0.5
 
 
 static func _middle_of(square: Vector2i) -> Vector2:

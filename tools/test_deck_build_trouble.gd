@@ -146,7 +146,7 @@ func _picked_builder_dies() -> void:
 
 
 func _fresh_words() -> void:
-	tap(&"build:watch_tower")
+	_orders._light(&"build:watch_tower")  # As when it knows no place itself.
 	tap_at(screen_of(_orders.sites.center_of(B.TOWN_CENTER, tc_tile())))
 	expect(deck.line_shown().begins_with("Too close"), "the Town Center is in the way: %s" % deck.line_shown())
 	var free: Vector2i = _orders.sites.near_home(B.HOUSE)

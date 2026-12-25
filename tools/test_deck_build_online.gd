@@ -250,6 +250,12 @@ func _by_hand() -> void:
 	await wait(BuildOrders.PENDING_MSEC / 1000.0)
 	await look_at_place(tc.global_position)
 	tap(&"build:watch_tower")
+	expect(await _serve() == 1 and _count() == before + 1, "a Tower by itself: %s" % deck.line_shown())
+	before = _count()
+	deck.undo.clear()
+	await wait(BuildOrders.PENDING_MSEC / 1000.0)
+	_orders.fresh.forget()
+	_orders._light(&"build:watch_tower")  # As when it knows no place itself.
 	var spot := Vector2.INF
 	for y: int in range(140, 300, 14):
 		for x: int in range(160, 600, 14):
