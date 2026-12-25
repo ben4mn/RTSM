@@ -45,12 +45,19 @@ func _missing_building() -> void:
 	for kind: int in KINDS.values():
 		_men[kind] = place(kind, 0, tc.global_position + Vector2(150 + 40 * _men.size(), 170))
 	await _ready_again()
+	# It waits for its wood, and a second pull does not take it back.
+	_bank(0)
+	for turn: int in 2:
+		await _raise(&"army:archer", UP, 0.12, "+ Range")
+		expect(deck.snapshot["kept"] == [&"build:range"] and "more wood" in line(), "pull %d without wood: %s wait, the line says '%s'" % [turn + 1, deck.snapshot["kept"], line()])
+		await wait(0.5)
+	deck.undo.pop()
 	_bank(5000)
 	var before: Array = _own(B.ARCHERY_RANGE)
 	await _raise(&"army:archer", UP, 0.12, "+ Range")
 	expect(before.is_empty() and _own(B.ARCHERY_RANGE).size() == 1, "without a Range a pull up builds %d" % _own(B.ARCHERY_RANGE).size())
 	expect(_sel.selected.is_empty(), "somebody is picked by it")
-	await _raise(&"army:archer")
+	await _raise(&"army:archer", UP, 0.12, "Range coming")
 	expect(_own(B.ARCHERY_RANGE).size() == 1 and line() == "Range is on its way", "while it is built: %d, the line says '%s'" % [_own(B.ARCHERY_RANGE).size(), line()])
 	_own(B.ARCHERY_RANGE)[0].complete_instantly()
 	_homes[T.ARCHER] = _own(B.ARCHERY_RANGE)[0]
@@ -100,6 +107,15 @@ func _the_hand_stays() -> void:
 	tap_at(open_ground())
 	expect(_men[T.INFANTRY].attack_move and not _men[T.SIEGE].attack_move, "the next tap on the map is no order for those who were in the hand")
 	_men[T.INFANTRY].command_stop()
+	# Those who have just left it get their next stop all the same.
+	await _ready_again()
+	_sel.select_many([_men[T.CAVALRY]] as Array[Node2D])
+	tap_at(open_ground())
+	await wait(0.8)
+	expect(_sel.selected.is_empty() and _sel.just_sent() == [_men[T.CAVALRY]], "fixture: he has not left the hand")
+	await _raise(&"army:archer")
+	expect(_sel.selected.is_empty() and _sel.just_sent() == [_men[T.CAVALRY]], "after a pull on the button a pull up on the map means %s" % [_sel.just_sent()])
+	_men[T.CAVALRY].command_stop()
 
 
 func _the_row_stays() -> void:
@@ -250,7 +266,7 @@ func _no_homes() -> void:
 	_bank(5000)
 	var cap: int = GameManager.players[0]["population_cap"]
 	GameManager.players[0]["population_cap"] = 1
-	await _raise(&"army:archer")
+	await _raise(&"army:archer", UP, 0.12, "No room")
 	var said: String = line()
 	expect(_nothing_trained() and deck.highlighted() == &"town:homes", "without homes: %d trained, it points at '%s'" % [_all_queued(), deck.highlighted()])
 	deck.open_bar(&"train")

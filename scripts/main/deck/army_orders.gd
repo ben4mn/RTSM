@@ -84,8 +84,10 @@ var _held_at: int = 0
 var _on_lift: StringName = &""
 ## Who was in your hand when that finger came down.
 var _held_before: Array = []
-## Everybody who was, and whether they had left it without him: a pull up gives it back.
+## Everybody who was, who had just been sent out of it, and whether they had left it
+## without him: a pull up gives all that back.
 var _hand_before: Array = []
+var _sent_before: Array[Node2D] = []
 var _alone_before: bool = false
 ## Where nobody was to help, and until when Army calls them there.
 var _called_to := Vector2.INF
@@ -144,6 +146,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 			&"down":
 				_held_before = _fighters()
 				_hand_before = _picked().duplicate()
+				_sent_before = main.game_map.selection_mgr.just_sent()
 				_alone_before = _went_alone
 				_on_lift = &"see" if _is_second(id) else &"" if _pick(_choose(id))["stays"] else &"look"
 			&"lift", &"tap":
@@ -655,6 +658,9 @@ func _give_hand_back() -> void:
 		selection.gives_back = true
 		selection.select_many(before)
 		selection.gives_back = false
+		# The next pull up on the map still means those.
+		if not _sent_before.is_empty():
+			selection._keep_sent(_sent_before)
 	_went_alone = _alone_before
 
 

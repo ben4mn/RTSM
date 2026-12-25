@@ -65,14 +65,30 @@ func one_more(type: int) -> void:
 	if GameManager.pull_hints_left > 0:
 		GameManager.pull_hints_left = 0
 		GameManager.save_preferences()
-	(deck.panel(&"train") as TrainBar).learn_needs(TrainOffers.survey(main, _build_orders().asked_types()))
+	var offers: Dictionary[int, Dictionary] = TrainOffers.survey(main, _build_orders().asked_types())
+	var offer: Dictionary = offers[type]
+	# A second tap on that card would take the building back. A pull up never does.
+	if offer["state"] == STATE.BUILD and not offer["missing"].is_empty() and orders.is_kept(BuildBar.id_of(offer["kind"])):
+		orders.say_missing(DeckWords.building(offer["kind"]), offer["missing"])
+		return
+	(deck.panel(&"train") as TrainBar).learn_needs(offers)
 	orders.carry_out(id_of(type), {"kind": &"tap", "position": Vector2.INF, "count": 1}, self)
 
 
-## What that would bring: "+1 Archer", or "+ Range" when it is missing.
+## What that would bring: "+1 Archer", or "+ Range" when it is missing. Else why
+## nobody comes, in the words of the card.
 func brings(type: int) -> String:
 	var offer: Dictionary = TrainOffers.survey(main, _build_orders().asked_types())[type]
-	return "+ " + DeckWords.building(offer["kind"]) if offer["state"] == STATE.BUILD else "+1 " + DeckWords.unit(type)
+	match offer["state"]:
+		STATE.BUILD:
+			return "+ " + DeckWords.building(offer["kind"])
+		STATE.COMING:
+			return DeckWords.building(offer["kind"]) + " coming"
+		STATE.ROOM:
+			return "No room"
+		STATE.FULL:
+			return "Full"
+	return "+1 " + DeckWords.unit(type)
 
 
 ## He opens Train again and again for soldiers whose button stands there.
