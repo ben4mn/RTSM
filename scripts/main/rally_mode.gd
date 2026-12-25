@@ -40,7 +40,8 @@ var spot: Vector2 = Vector2.ZERO
 var is_falling_back: Callable = Callable()
 
 var _main: Node2D
-## Unit instance id -> {"unit", "order": its command generation, "place"}: on the way to the meeting place.
+## Unit instance id -> {"unit", "order": its command generation, "place", "group":
+## whom he goes to, weak references, only in ARMY}: on the way to the meeting place.
 var _joining: Dictionary[int, Dictionary] = {}
 ## Building instance id -> when its last online order went out.
 var _told: Dictionary[int, int] = {}
@@ -245,11 +246,36 @@ func hide_flag() -> void:
 
 
 ## On his way to the meeting place, on which he follows it when it moves.
-func join(unit: UnitBase, place: Vector2) -> bool:
+func join(unit: UnitBase, place: Vector2, group: Array = []) -> bool:
+	if group.is_empty() and mode == Mode.ARMY:
+		group = army_group(unit).map(func(man: UnitBase) -> WeakRef: return weakref(man))
 	if not _main._issue_production_rally(unit, place):
 		return false
-	_joining[unit.get_instance_id()] = {"unit": weakref(unit), "order": unit.get_command_generation(), "place": place}
+	_joining[unit.get_instance_id()] = {"unit": weakref(unit), "order": unit.get_command_generation(), "place": place, "group": group}
 	return true
+
+
+## Where the men he was sent to are now, when they stand no farther from the
+## enemy's town than `army`: he does not turn back because another group has
+## become the army. Vector2.INF: he goes where the army is.
+func _place_of_his_group(trip: Dictionary, army: Array[UnitBase]) -> Vector2:
+	var men: Array[UnitBase] = []
+	for entry: WeakRef in trip["group"]:
+		var man: UnitBase = entry.get_ref() as UnitBase
+		if _main._is_live_owned_fighter(man) and not man.is_resting and not _is_joining(man):
+			men.append(man)
+	if men.is_empty() or army.is_empty():
+		return Vector2.INF
+	# When they have split up, those nearest to where he was going.
+	var nearest: UnitBase = null
+	for group: Array[UnitBase] in groups_of(men):
+		var middle: UnitBase = middle_man(group)
+		if group.size() * PARTY >= army.size() and (nearest == null or middle.global_position.distance_squared_to(trip["place"]) < nearest.global_position.distance_squared_to(trip["place"])):
+			nearest = middle
+	var enemy: Vector2 = _their_place()
+	if nearest == null or not enemy.is_finite() or nearest.global_position.distance_to(enemy) > middle_man(army).global_position.distance_to(enemy):
+		return Vector2.INF
+	return nearest.global_position
 
 
 ## Still under the order that sent him, and not there yet, or waiting at home to
@@ -262,11 +288,15 @@ func _is_joining(unit: UnitBase) -> bool:
 
 
 ## Whoever is on his way turns with the meeting place: the army moved on, fell or
-## ran home. A man who arrives where the army was goes on to where it is now.
+## ran home. A man who arrives where the army was goes on to where it is now. But
+## as long as the men he was sent to stand nearer to the enemy he goes to them.
 func _follow_up() -> void:
 	if _joining.is_empty():
 		return
-	var place: Vector2 = place_now()
+	var meeting: Vector2 = place_now()
+	var army: Array[UnitBase] = []
+	if mode == Mode.ARMY:
+		army = army_group()
 	var turned: Array[Dictionary] = []
 	for id: int in _joining.keys():
 		var trip: Dictionary = _joining[id]
@@ -279,8 +309,12 @@ func _follow_up() -> void:
 		if unit.current_state == UnitBase.State.IDLE:
 			_joining.erase(id)
 			walks = mode == Mode.ARMY
-		if walks and place.is_finite() and target.distance_to(place) > MOVED_ON:
-			if join(unit, place):
+		if not walks:
+			continue
+		var his: Vector2 = _place_of_his_group(trip, army)
+		var place: Vector2 = his if his.is_finite() else meeting
+		if place.is_finite() and target.distance_to(place) > MOVED_ON:
+			if join(unit, place, trip["group"] if his.is_finite() else []):
 				turned.append({"unit": unit})
 			else:
 				_joining.erase(id)

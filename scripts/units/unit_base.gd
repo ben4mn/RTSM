@@ -955,6 +955,10 @@ func _process_idle(_delta: float) -> void:
 func _process_moving(delta: float) -> void:
 	if _told_to_run and WayOut.step(self, delta):
 		return
+	if _attack_march != null and _attack_march.call("holds", self):
+		Marching.factor(self)  # An enemy he sees sends everybody on.
+		_seek_on_the_way()
+		return
 	var navigation_result: int = _navigate_toward(
 		move_target,
 		NAVIGATION_POINT_TOLERANCE,
@@ -968,9 +972,12 @@ func _process_moving(delta: float) -> void:
 	if navigation_result == NavigationResult.UNREACHABLE:
 		_on_navigation_unreachable(move_target)
 		return
+	_seek_on_the_way()
 
-	# A-Move and Patrol always scan. Other movement respects stance, while an
-	# explicit Move is gated by its no-engagement intent.
+
+## A-Move and Patrol always scan. Other movement respects stance, while an
+## explicit Move is gated by its no-engagement intent.
+func _seek_on_the_way() -> void:
 	if not _force_move_active and attack_target == null and (attack_move or stance == Stance.AGGRESSIVE):
 		_try_auto_attack()
 
@@ -1330,7 +1337,7 @@ func enqueue_order(order: Dictionary) -> bool:
 	queued_orders.append(order.duplicate())
 	orders_given += 1
 	if current_state == State.IDLE:
-		return _advance_queued_order()
+		return _advance_queued_order() or not queued_orders.is_empty()
 	return true
 
 
@@ -1342,6 +1349,8 @@ func _advance_queued_order() -> bool:
 	while not queued_orders.is_empty() and current_state != State.DEAD:
 		if NextOrders.waits(self):
 			return NextOrders.start(self)
+		if NextOrders.keeps_scout(self):
+			return false
 		var order: Dictionary = queued_orders.pop_front()
 		_executing_queued_order = true
 		var order_kind: String = str(order.get("kind", ""))

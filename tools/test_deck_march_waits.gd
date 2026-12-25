@@ -1,0 +1,54 @@
+extends "res://tools/deck_fixture.gd"
+## A march of two halves in a real match: the line explains who waits, the match
+## server tells it, and a loaded match goes on waiting. In the own town nobody does.
+
+const MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
+const T := UnitData.UnitType
+
+
+func _init() -> void:
+	speed = 1.0
+
+
+func run_cases() -> void:
+	case_name = "deck_march_waits"
+	for man: Variant in main._player_units[0].duplicate():
+		if main._is_live_owned_fighter(man):
+			remove([man])
+	var home: Vector2i = map.world_to_tile(tc.global_position)
+	var goal: Vector2i = home + Vector2i(34, -34)
+	var men: Array[Node2D] = _group(4, home + Vector2i(24, -24)) + _group(8, home + Vector2i(5, 5))
+	await frames(3)
+	map.selection_mgr.select_many(men)
+	main._on_touch_attack_move_command(goal)
+	expect(await step_until(func() -> bool: return MARCH.who_waits(men).x == 4, 8.0), "nobody waits: %s" % MARCH.who_waits(men))
+	expect(await step_until(func() -> bool: return line() == "4 wait for the other 8.", 2.0), "the line says: %s" % line())
+	expect(main.ext.snapshot_providers["march"].call(0) == [4, 8] and main.ext.snapshot_providers["march"].call(1) == null, "the server says %s" % [main.ext.snapshot_providers["march"].call(0)])
+	MARCH._hear([4.0, 8.0])
+	expect(MARCH._told["who"] == Vector2i(4, 8), "the other side hears %s" % MARCH._told)
+	await save_and_reload()
+	var loaded: Array = main._player_units[0].filter(func(unit: Variant) -> bool: return main._is_live_owned_fighter(unit))
+	expect(loaded.size() == 12, "%d soldiers after loading" % loaded.size())
+	await step(1.0)
+	expect(MARCH.who_waits(loaded) == Vector2i(4, 8), "after loading nobody waits: %s" % MARCH.who_waits(loaded))
+	expect(await step_until(func() -> bool: return MARCH.who_waits(loaded) == Vector2i.ZERO, 30.0), "they wait for ever")
+	remove(loaded)
+	# Home is defended by whoever comes first.
+	men = _group(4, home + Vector2i(12, -4)) + _group(8, home + Vector2i(34, -34))
+	await frames(3)
+	map.selection_mgr.select_many(men)
+	main._on_touch_attack_move_command(home + Vector2i(5, 5))
+	for turn: int in 8:
+		await step(0.5)
+		expect(MARCH.who_waits(men) == Vector2i.ZERO, "they wait before their own town")
+	remove(men)
+
+
+func _group(count: int, tile: Vector2i) -> Array[Node2D]:
+	var men: Array[Node2D] = []
+	for ring: int in 8:
+		for y: int in range(-ring, ring + 1):
+			for x: int in range(-ring, ring + 1):
+				if maxi(absi(x), absi(y)) == ring and men.size() < count and map.is_tile_walkable(tile + Vector2i(x, y)):
+					men.append(place(T.INFANTRY, 0, map.tile_to_world(tile + Vector2i(x, y))))
+	return men

@@ -32,6 +32,11 @@ const BUZZ_MSEC := 80
 const GOAL_SECONDS := 8.0
 const TAKEN_SECONDS := 6.0
 const GONE := "They are gone."
+## After a tap on a raid its card leads back for so long.
+const BACK_MSEC := 10000
+const MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
+## A new wait is told, not the same one twice.
+const WAIT_TOLD_SECONDS := 3.0
 const NO_FIGHT := "Scouts do not fight."
 const PLAN_ICONS: Dictionary[String, String] = {"raiders": "attack", "settlers": "build", "besiegers": "attack", "guardians": "sacred"}
 
@@ -43,6 +48,13 @@ var _hits: Array[Dictionary] = []
 ## {key, rank, place, view, count, where, also} of the raid in the notice row,
 ## or {}. `also` names a second place that is attacked now.
 var _raid: Dictionary = {}
+## The raid that was in the row last, for a tap that comes too late.
+var _last_raid: Dictionary = {}
+## What a tap on a raid led away from, or {}: {"focus": the place in the middle of
+## the view, "people": [{"unit": weak reference, "orders": how many he had}],
+## "there": who was in the hand after it, "raids": the keys told by then, "until": msec}.
+var _back: Dictionary = {}
+var _waited_at: float = -INF
 ## "hide", "work" or "", and the town whose bell it is (null: no bell rang).
 var _bell: String = ""
 ## Villagers with more enemy soldiers near them than guards (RaidWarning).
@@ -95,7 +107,10 @@ func handle(id: StringName, args: Dictionary) -> void:
 				_look_at(site.global_position)
 				deck.say(SacredChip.sentence(site.get_status(), deck.snapshot.get("selection", {}).get("fighters", 0)))
 		&"field:raid":
-			_go_to_raid()
+			if _back.is_empty():
+				_go_to_raid()
+			else:
+				_go_back()
 		&"field:bell":
 			_answer_bell()
 		OfferCard.ACCEPT:
@@ -151,7 +166,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	for hit: Dictionary in _hits:
 		alarms.append(hit["place"])
 	snapshot["field"] = {"clock": SacredChip.clock(floorf(GameManager.game_time)), "sacred": _sacred(),
-		"raid": _raid, "bell": _bell, "bell_now": _bell_now, "news": _news, "alarms": alarms,
+		"raid": _raid if _back.is_empty() else {}, "back": _back_words(), "bell": _bell, "bell_now": _bell_now, "news": _news, "alarms": alarms,
 		"fights": _fights(), "towns": _army()._their_towns(), "sends": _can_send(),
 		"offer": _flag().offer() if _flag() != null else ""}
 
@@ -182,7 +197,9 @@ func tick() -> void:
 	if not deck.card(&"field:raid").is_held():
 		var before: String = _raid.get("key", "")
 		_raid = _find_raid(enemies)
-		if not _raid.is_empty():
+		_look_at_back()
+		if not _raid.is_empty() and _back.is_empty():
+			_last_raid = _raid
 			if _raid["key"] != before and notices.is_rested(_raid["key"]) and (OS.has_feature("mobile") or OS.has_feature("web")):
 				Input.vibrate_handheld(BUZZ_MSEC)
 			notices.note_shown(_raid["key"])
@@ -196,9 +213,11 @@ func tick() -> void:
 		_wake = INF
 		_age = GameManager.get_player_age(0)
 		_held = _is_held()
+		_back = {}
 	_watch_site()
 	_watch_age()
 	_tell_goal()
+	_tell_waits()
 	if not _hint.is_empty() and not deck.snapshot.get("fighting", false):
 		if GameManager.game_time - float(_hint[2]) <= HINT_SECONDS and not loaded:
 			tell(_hint[0], _hint[1])
@@ -280,6 +299,16 @@ func goal() -> String:
 
 func _is_home_left() -> bool:
 	return not is_instance_valid(main._player_town_center) or main._player_town_center.global_position.x < main.game_map.sacred_site.global_position.x
+
+
+## Those ahead on a march stop before the goal: that is no order that got lost.
+func _tell_waits() -> void:
+	var who: Vector2i = MARCH.who_waits_now(main)
+	if who.x == 0:
+		return
+	if absf(GameManager.game_time - _waited_at) > WAIT_TOLD_SECONDS:
+		deck.say("%d wait%s for the other%s." % [who.x, "s" if who.x == 1 else "", "" if who.y == 1 else " %d" % who.y])
+	_waited_at = GameManager.game_time
 
 
 func _on_order_given(order: TapRules.Order, _target: Node2D) -> void:
@@ -393,6 +422,7 @@ func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 	var other: int = raids.find_custom(func(raid: Dictionary) -> bool: return raid["key"] != best["key"])
 	if other >= 0:
 		best["also"] = "also " + raids[other]["where"]
+		best["also_key"] = raids[other]["key"]
 	return best
 
 
@@ -466,12 +496,13 @@ static func town_name(index: int) -> String:
 ## any, what is picked stays picked.
 func _go_to_raid() -> void:
 	if _raid.is_empty():
-		deck.say(GONE)
+		deck.say(_what_it_came_to())
 		return
+	_remember_way_back()
 	var raider: UnitBase = _raider_at(_raid["place"])
 	_look_at(_raid["place"] if raider == null else _middle_of_fight(raider))
 	if raider == null and _is_in_sight(_raid["place"]):
-		deck.say(GONE)
+		deck.say(_what_it_came_to())
 		return
 	var there: Array[Node2D] = []
 	there.assign(_army().picker.census()["here"])
@@ -480,7 +511,76 @@ func _go_to_raid() -> void:
 		_army().expect_call()
 		return
 	main.game_map.selection_mgr.select_many(there)
+	_back["there"] = there
 	deck.say("1 soldier here is picked" if there.size() == 1 else "%d soldiers here are picked" % there.size())
+
+
+## "North shrine: they lost 3, you none.", or only that they are gone.
+func _what_it_came_to() -> String:
+	if _last_raid.is_empty() or main._fight_report == null:
+		return GONE
+	var fallen: String = main._fight_report.tell_fallen(_last_raid["place"])
+	if fallen.is_empty():
+		return GONE
+	var where: String = _last_raid["where"].trim_prefix("at the ")
+	return "%s: %s." % [where.left(1).to_upper() + where.substr(1), fallen]
+
+
+# --- The way back from a raid ---
+
+func _remember_way_back() -> void:
+	var people: Array[Dictionary] = []
+	for node: Node2D in main.game_map.selection_mgr.selected:
+		if node is UnitBase and node.player_owner == 0:
+			people.append({"unit": weakref(node), "orders": node.orders_given})
+	_back = {"focus": (orders.handlers[&"pad"] as PadOrders).look.focus(), "people": people, "there": main.game_map.selection_mgr.selected.duplicate(),
+		"raids": [_raid["key"], _raid.get("also_key", "")], "until": Time.get_ticks_msec() + BACK_MSEC}
+	# The second tap of a quick thumb was meant for the raid.
+	deck.card(&"field:raid").ignore_presses(ControlDeck.LEAVE_MSEC)
+
+
+## It goes when its time is over, when the old place is in view again, when
+## somebody else is picked, and for a raid that was not told yet.
+func _look_at_back() -> void:
+	if _back.is_empty():
+		return
+	var there: Array = _back["there"]
+	if Time.get_ticks_msec() >= int(_back["until"]) or (orders.handlers[&"pad"] as PadOrders).look.is_seen(_back["focus"]) \
+			or not _raid.is_empty() and _raid["key"] not in _back["raids"] \
+			or main.game_map.selection_mgr.selected.any(func(node: Variant) -> bool: return is_instance_valid(node) and node not in there):
+		_back = {}
+
+
+func _people_before() -> Array[Node2D]:
+	var people: Array[Node2D] = []
+	for entry: Dictionary in _back["people"]:
+		var unit: UnitBase = entry["unit"].get_ref() as UnitBase
+		if unit != null and unit.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED] and unit.orders_given == entry["orders"]:
+			people.append(unit)
+	return people
+
+
+## {"note"} of the card that leads back, or {} without one.
+func _back_words() -> Dictionary:
+	if _back.is_empty():
+		return {}
+	var soldiers: int = _people_before().filter(_army().picker.is_fighter).size()
+	return {"note": "also " + _raid["where"] if not _raid.is_empty() and _raid["key"] != _back["raids"][0] else "" if soldiers == 0 else "to %d soldier%s" % [soldiers, "" if soldiers == 1 else "s"]}
+
+
+## The view and the people from before the tap on the raid.
+func _go_back() -> void:
+	var look: LookRules = (orders.handlers[&"pad"] as PadOrders).look
+	var people: Array[Node2D] = _people_before()
+	look.show(_back["focus"])
+	_back = {}
+	main.game_map.selection_mgr.select_many(people)
+	deck.say("%d picked." % people.size() if not people.is_empty() else "")
+	# They went on with what they do.
+	var soldiers: Array[UnitBase] = []
+	soldiers.assign(people.filter(_army().picker.is_fighter))
+	if not soldiers.is_empty() and not soldiers.any(func(unit: UnitBase) -> bool: return look.is_seen(unit.global_position)):
+		look.show_soldiers(soldiers)
 
 
 ## The middle of those who fight around him, when they all fit into the free part

@@ -6,6 +6,7 @@ extends DeckPanel
 ## same places. Both are buttons.
 ## News takes its touch too, or a tap on it would be an order for the ground
 ## behind it. Where it has a place to show (a fight, a site) a tap leads there.
+## After a tap on the raid its card leads back for a while.
 
 const MAX_WIDTH := 260.0
 ## The left place, when both are taken.
@@ -13,6 +14,8 @@ const FIRST_WIDTH := 178.0
 ## Two that are narrower than this say too little: then there is one.
 const SHORT_WIDTH := 150.0
 const TEXT_SIZE := 19
+const NOTE_SIZE := 14
+const BACK_WORD := "Back"
 const ICON_ROOM := 33.0
 const PADDING := 10.0
 ## A card that goes still catches the tap that was meant for it.
@@ -69,11 +72,20 @@ func refresh(snapshot: Dictionary) -> void:
 		_offered = not _offered
 		layout(deck.geometry)
 	var raid: Dictionary = field.get("raid", {})
-	if not raid.is_empty():
+	var back: Dictionary = field.get("back", {})
+	if not back.is_empty():
+		cards[RAID].look = DeckCard.Look.NORMAL
+		cards[RAID].icon = CommandIcons.get_icon("back")
+		_words(RAID, BACK_WORD, back["note"] if _is_short(RAID) else "", back["note"])
+		cards[RAID].tooltip_text = "Back to where you were"
+	elif not raid.is_empty():
+		if cards[RAID].visible and cards[RAID].caption == BACK_WORD:
+			cards[RAID].ignore_presses(DeckCard.TURN_MSEC)
+		cards[RAID].look = DeckCard.Look.ALARM
 		cards[RAID].icon = CommandIcons.get_icon("attack")
 		_words(RAID, raid["count"], raid["where"], raid.get("also", ""))
 		cards[RAID].tooltip_text = "Show it and pick the soldiers there"
-	_show(RAID, not raid.is_empty())
+	_show(RAID, not raid.is_empty() or not back.is_empty())
 	var bell: String = field.get("bell", "")
 	if bell != "":
 		var words: Array = BELL_WORDS[bell]
@@ -146,7 +158,7 @@ func _is_narrow() -> bool:
 ## ones without a picture.
 func _words(id: StringName, head: String, tail: String, more: String = "") -> void:
 	var card: DeckCard = cards[id]
-	card.caption = head if _is_short(id) else "%s %s" % [head, tail]
+	card.caption = head if _is_short(id) or tail == "" else "%s %s" % [head, tail]
 	card.note = tail if _is_short(id) else more
 	card.accessibility_name = "%s %s %s" % [head, tail, more]
 	_fit(id)
@@ -161,7 +173,10 @@ func _fit(id: StringName) -> void:
 		if id in [RAID, BELL]:
 			card.icon = null
 	else:
-		area.size.x = minf(area.size.x, ceilf(DeckCard.FACE.get_string_size(card.caption, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE).x) + ICON_ROOM + PADDING)
+		var width: float = DeckCard.FACE.get_string_size(card.caption, HORIZONTAL_ALIGNMENT_LEFT, -1, TEXT_SIZE).x
+		if id == RAID and card.caption == BACK_WORD:
+			width = maxf(width, DeckCard.FACE.get_string_size(card.note, HORIZONTAL_ALIGNMENT_LEFT, -1, NOTE_SIZE).x)
+		area.size.x = minf(area.size.x, ceilf(width) + ICON_ROOM + PADDING)
 	card.place(area)
 
 
@@ -176,7 +191,7 @@ func _show(id: StringName, wanted: bool) -> void:
 		if not _goes.has(id):
 			_goes[id] = now
 			# A tap that comes too late for a raid is told so.
-			card.inert = id != RAID
+			card.inert = id != RAID or card.caption == BACK_WORD
 		elif now - _goes[id] >= LEAVE_MSEC:
 			_goes.erase(id)
 			card.hide()

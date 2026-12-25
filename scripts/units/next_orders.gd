@@ -36,6 +36,8 @@ const SAME_PLACE := 48.0
 ## loaded match finds its waves again in the orders.
 static var _waves: Dictionary[int, Dictionary] = {}
 static var _newest: int = 0
+## Unit id of a Scout at a shrine -> {"sites": as in a wave, "at": last look}.
+static var _scouts: Dictionary[int, Dictionary] = {}
 
 
 ## Returns how many took the order.
@@ -105,7 +107,8 @@ static func _try(unit: UnitBase, for_comers: bool) -> bool:
 		return false
 	if fights and now - float(wave["idle"][id]) < HELP_SECONDS:
 		return false
-	ready = _without_takers(ready, wave)
+	if not _is_at_a_man(unit.queued_orders[0]):
+		ready = _without_takers(ready, wave)
 	if unit not in ready:
 		return false
 	if comes and now - float(wave["since"]) < _patience(unit, ready.size()):
@@ -142,11 +145,19 @@ static func _gets_on(site: Node2D, wave: Dictionary) -> bool:
 	return GameManager.game_time - float(seen[1]) < STUCK_SECONDS
 
 
+## A man runs away and is not there any more when the shrine is taken: they go at
+## once.
+static func _is_at_a_man(order: Dictionary) -> bool:
+	return order["kind"] == "attack" and instance_from_id(int(order.get("target_id", 0))) is UnitBase
+
+
 ## The shrine or the Sacred Site he stands at or marches to while it is not yet
-## his side's, or null.
+## his side's, or null. Whoever only comes through on his way to an enemy he was
+## sent at takes none, and nobody does whose next order is a man.
 static func site_in_hand(unit: UnitBase) -> Node2D:
 	var map: Node2D = unit._get_navigation_map()
-	if map == null or unit.damage <= 0.0:
+	if map == null or unit.damage <= 0.0 and unit.unit_type != UnitData.UnitType.SCOUT \
+			or unit.current_state == UnitBase.State.ATTACKING and unit._forced_attack or waits(unit) and _is_at_a_man(unit.queued_orders[0]):
 		return null
 	var place: Vector2 = unit.move_target if unit.current_state == UnitBase.State.MOVING else unit.global_position
 	for site: Variant in map.shrines + [map.sacred_site]:
@@ -154,6 +165,22 @@ static func site_in_hand(unit: UnitBase) -> Node2D:
 				and (site.owning_player != unit.player_owner or site.capture_progress < 1.0):
 			return site
 	return null
+
+
+## A Scout alone takes a shrine as well as a soldier does, and what he was told to
+## do next waits for it.
+static func keeps_scout(unit: UnitBase) -> bool:
+	if unit.unit_type != UnitData.UnitType.SCOUT:
+		return false
+	var site: Node2D = site_in_hand(unit)
+	if site == null:
+		return false
+	var now: float = GameManager.game_time
+	var watch: Dictionary = _scouts.get_or_add(unit.get_instance_id(), {"sites": {}, "at": now})
+	if absf(now - float(watch["at"])) > STUCK_SECONDS:
+		watch["sites"] = {}
+	watch["at"] = now
+	return _gets_on(site, watch)
 
 
 static func _comes_to(unit: UnitBase, place: Vector2) -> bool:
@@ -192,7 +219,7 @@ static func _march(units: Array[UnitBase], place: Vector2) -> void:
 			plan["unit"].command_attack_move_path(plan["path"])
 		else:
 			plan["unit"].command_attack_move(plan["destination"])
-	MARCH.attach_group(plans)
+	MARCH.attach_group(plans, true)
 	UnitBattleSense.aim(units, map.world_to_tile(place))
 
 

@@ -1917,11 +1917,11 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 	_worker_order_undo.remember(0, worker_before, ordered_units)
 	_refresh_worker_undo_hud()
 	if soldiers_attack_move and has_military:
-		ATTACK_MARCH.attach_group(orders)
+		ATTACK_MARCH.attach_group(orders, true)
 		issue_force_move = false
 		issue_attack_move = true
 	elif issue_attack_move and not issue_patrol:
-		ATTACK_MARCH.attach_group(orders)
+		ATTACK_MARCH.attach_group(orders, true)
 	if issue_attack_move and not issue_patrol:
 		UnitBattleSense.aim(ordered_units, target_tile)
 	# An accepted blind order may still need navigation recovery. Its path
@@ -2388,6 +2388,7 @@ func _register_match_extensions() -> void:
 	_heroes = preload("res://scripts/main/heroes.gd").install(self)
 	RallyMode.install(self)
 	NewSoldiers.install(self)
+	ATTACK_MARCH.install(self)
 	TouchEconomy.install(self)  # H: back to work, housing warning, TC idle mark, farm ring
 	ScoutRides.install(self)
 	preload("res://scripts/ai/rival_state.gd").install(self)

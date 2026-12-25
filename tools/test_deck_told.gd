@@ -40,7 +40,7 @@ func _test_raid_lasts() -> void:
 	expect(raid.is_visible_in_tree(), "the notice leaves while they are still there")
 	tap(&"field:raid")
 	await wait(1.0)
-	expect(not raid.is_visible_in_tree(), "a raid one looks at needs no notice")
+	expect(raid.is_visible_in_tree() and raid.caption == "Back", "a raid one looks at is told again, or nothing leads back: %s" % raid.caption)
 	await look_at_place(tc.global_position + Vector2(3000, 0))
 	await wait(0.6)
 	expect(raid.is_visible_in_tree(), "one look and the raid is never told again")
