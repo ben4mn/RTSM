@@ -390,6 +390,7 @@ func _test_saved() -> void:
 	# Sent at a man since: the building he was at is not forgotten.
 	var prey: UnitBase = _unit(W, 1, Vector2(120, 0))
 	UnitBattleSense.send_at([sent], prey)
+	sent._may_enter_arrows = true
 	sent._ordered_place = place
 	sent._ordered_id = house.get_instance_id()
 	main._player_units[0].assign([ran, sent])
@@ -404,7 +405,9 @@ func _test_saved() -> void:
 		unit._ordered_place = Vector2.INF
 		unit._ordered_id = 0
 		unit._before_chase = null
+		unit._may_enter_arrows = false
 	UnitBattleSense._restore(saved, codec)
+	_expect(sent._may_enter_arrows and not ran._may_enter_arrows, "a save forgets who may go under the arrows")
 	_expect(sent._before_chase != null and sent._before_chase.get_ref() == house and ran._before_chase == null, "a save forgets the building he was at before the chase")
 	_expect(post.is_finite() and ran._post == post and ran._ran_here and not sent._ran_here, "his place comes back with the match")
 	_expect(place.is_finite() and sent._ordered_place == place and sent._ordered_id == house.get_instance_id(), "so does the town they were sent to: %s and %s, %d and %d" % [place, sent._ordered_place, sent._ordered_id, house.get_instance_id()])

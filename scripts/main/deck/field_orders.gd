@@ -30,6 +30,8 @@ const HINT_SECONDS := 60.0
 ## One short buzz for a new raid you do not see.
 const BUZZ_MSEC := 80
 const GOAL_SECONDS := 8.0
+## Older small news is not told any more.
+const ASIDE_MSEC := 5000
 const TAKEN_SECONDS := 6.0
 const GONE := "They are gone."
 ## After a tap on a raid its card leads back for so long.
@@ -68,6 +70,8 @@ var _news: Array[Dictionary] = []
 var _ticked_at: int = 0
 ## [text, action, game seconds] of a hint that waits for the end of a fight.
 var _hint: Array = []
+## [text, msec] of small news that waits for a free line; the newest.
+var _aside: Array = []
 var _wake: float = INF
 ## How far the site is held, and when that last fell.
 var _hold: float = 0.0
@@ -163,7 +167,9 @@ func tell(text: String, action: Callable = Callable(), hint: bool = false) -> vo
 		NoticeRules.To.LINE:
 			deck.say(said["text"])
 		NoticeRules.To.ASIDE:
-			if not deck.is_saying():
+			if deck.is_saying():
+				_aside = [said["text"], Time.get_ticks_msec()]
+			else:
 				deck.say(said["text"])
 
 
@@ -228,6 +234,10 @@ func tick() -> void:
 		if GameManager.game_time - float(_hint[2]) <= HINT_SECONDS and not loaded:
 			tell(_hint[0], _hint[1])
 		_hint = []
+	if not _aside.is_empty() and (not deck.is_saying() or loaded):
+		if now - int(_aside[1]) <= ASIDE_MSEC and not loaded:
+			deck.say(_aside[0])
+		_aside = []
 	_news = notices.advance(passed, deck.snapshot.get("fighting", false), (deck.panel(&"notices") as NoticeLane).room())
 
 

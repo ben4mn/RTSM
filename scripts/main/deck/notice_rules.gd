@@ -3,8 +3,8 @@ extends RefCounted
 ## What the match has to say, sorted: news for the notice row, a short answer
 ## for the line above the bar, or nothing. It also decides which news is on
 ## the screen now. It knows no nodes, only texts and the time.
-## ASIDE is the line too, but only while it is free: nobody asked for it, and it
-## never wipes the answer to a touch.
+## ASIDE is the line too, but it waits a moment until that is free: nobody asked
+## for it, and it never wipes the answer to a touch.
 
 enum To { LANE, LINE, ASIDE, DROP }
 

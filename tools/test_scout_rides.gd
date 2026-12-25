@@ -62,8 +62,17 @@ func _test_sheep_walk_home() -> void:
 	strays.sort_custom(func(a: WildlifeNode, b: WildlifeNode) -> bool: return a.global_position.distance_to(tc.global_position) < b.global_position.distance_to(tc.global_position))
 	var flock: Array[WildlifeNode] = [strays[0], strays[1]]
 	_ride([scout], map.world_to_tile(flock[0].global_position))
-	expect(await step_until(func() -> bool: return flock.all(func(sheep: WildlifeNode) -> bool: return sheep.owner_id == 0), 40.0), "the Scout finds no sheep")
-	expect(await step_until(func() -> bool: return "2 sheep walk home" in line(), 5.0), "nobody says that they walk home: '%s'" % line())
+	# Hints stand in the line by the real clock: here they would never leave it.
+	expect(await step_until(func() -> bool:
+		if flock.all(func(sheep: WildlifeNode) -> bool: return sheep.owner_id == 0):
+			return true
+		deck.say("", 0.0)
+		return false, 40.0), "the Scout finds no sheep")
+	expect(await step_until(func() -> bool:
+		if "2 sheep walk home" in line():
+			return true
+		deck.say("", 0.0)
+		return false, 5.0), "nobody says that they walk home: '%s'" % line())
 	expect(flock.all(func(sheep: WildlifeNode) -> bool: return not sheep.is_following() and sheep.has_goal), "they wait for the Scout")
 	_ride([scout], _dark_tile(15))
 	expect(await step_until(func() -> bool: return flock.all(func(sheep: WildlifeNode) -> bool:

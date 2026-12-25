@@ -32,6 +32,9 @@ const MANY_UNDER_ARROWS: int = 8
 ## He looks this far ahead for arrows, in world units, and this often.
 const ARROWS_AHEAD: float = 40.0
 const ARROWS_LOOK_SECONDS: float = 0.2
+## He halts this far before them: one long stride must not carry him in, and from
+## a place under them he would go on by himself.
+const ARROWS_ROOM: float = 12.0
 const SECTION: String = "told_to_run"
 ## Soldiers sent together keep their places beside each other up to this far.
 const GROUP_SPREAD: float = 60.0
@@ -232,9 +235,12 @@ static func send_at(units: Array, target: Node2D) -> int:
 		if unit.unit_type != UnitData.UnitType.VILLAGER:
 			sent.append(unit)
 			middle += unit.global_position
-	var under_arrows: bool = not sent.is_empty() and target is UnitBase and _shooter_over(sent[0], target.global_position) != null
+	var shooters: Array[BuildingBase] = []
+	if not sent.is_empty() and target is UnitBase:
+		shooters = _shooters(sent[0])
+	var under_arrows: bool = _is_under(shooters, target.global_position)
 	for unit: UnitBase in sent:
-		unit._may_enter_arrows = under_arrows
+		unit._may_enter_arrows = under_arrows or _is_under(shooters, unit.global_position)
 		unit._ordered_id = target.get_instance_id()
 		unit._ordered_place = target.global_position
 		unit._sent_at_building = target is BuildingBase
@@ -291,17 +297,19 @@ static func is_hopeless(unit: UnitBase, target: UnitBase) -> bool:
 
 
 ## The man he was sent after has fled under the arrows of a building: he stops at
-## their edge. Not when that man stood there when the order was given, when he is
-## under them already, or when many go together or fight under them already.
+## their edge. Not when one of the two stood there when the order was given, or
+## when many go together or fight under them already.
 static func stops_at_arrows(unit: UnitBase, target: UnitBase) -> bool:
 	if not unit._forced_attack or unit._may_enter_arrows or target.get_instance_id() != unit._ordered_id or not unit._ordered_place.is_finite() \
 			or unit._simulation_elapsed_seconds < unit._arrows_look_at or not keeps_post(unit):
 		return false
-	unit._arrows_look_at = unit._simulation_elapsed_seconds + ARROWS_LOOK_SECONDS
 	var way: float = unit.global_position.distance_to(target.global_position)
-	var building: BuildingBase = _shooter_over(unit, unit.global_position.move_toward(target.global_position, minf(ARROWS_AHEAD, way)))
-	if building == null or building.global_position.distance_to(unit.global_position) <= building.tower_attack_range \
-			or building.global_position.distance_to(unit.global_position.move_toward(target.global_position, way - unit.strike_reach(target))) > building.tower_attack_range:
+	var building: BuildingBase = _shooter_over(unit, unit.global_position.move_toward(target.global_position, minf(ARROWS_AHEAD, way)), ARROWS_ROOM)
+	if building == null:
+		unit._arrows_look_at = unit._simulation_elapsed_seconds + ARROWS_LOOK_SECONDS
+		return false
+	# This near he looks at every step: a Rider would be under them before the next look.
+	if building.global_position.distance_to(unit.global_position.move_toward(target.global_position, way - unit.strike_reach(target))) > building.tower_attack_range + ARROWS_ROOM:
 		return false
 	var together: Dictionary[UnitBase, bool] = {}  # He too.
 	for node: Node in unit.get_nearby_units(HELP_RADIUS) + target.get_nearby_units(HELP_RADIUS):
@@ -310,17 +318,31 @@ static func stops_at_arrows(unit: UnitBase, target: UnitBase) -> bool:
 				and (friend._ordered_id == unit._ordered_id or friend.attack_building_target == building or building.global_position.distance_to(friend.global_position) <= building.tower_attack_range):
 			together[friend] = true
 	if together.size() >= MANY_UNDER_ARROWS:
+		unit._may_enter_arrows = true
 		return false
 	unit.stopped_at_arrows.emit(unit, building)
 	return true
 
 
-static func _shooter_over(unit: UnitBase, place: Vector2) -> BuildingBase:
-	for node: Node in unit.get_tree().get_nodes_in_group("buildings"):
-		var building := node as BuildingBase
-		if building != null and building.player_owner != unit.player_owner and shoots(building) and building.global_position.distance_to(place) <= building.tower_attack_range:
+static func _shooter_over(unit: UnitBase, place: Vector2, room: float = 0.0) -> BuildingBase:
+	for building: BuildingBase in _shooters(unit):
+		if building.global_position.distance_to(place) <= building.tower_attack_range + room:
 			return building
 	return null
+
+
+## Whatever shoots at him.
+static func _shooters(unit: UnitBase) -> Array[BuildingBase]:
+	var found: Array[BuildingBase] = []
+	for node: Node in unit.get_tree().get_nodes_in_group("buildings"):
+		var building := node as BuildingBase
+		if building != null and building.player_owner != unit.player_owner and shoots(building):
+			found.append(building)
+	return found
+
+
+static func _is_under(shooters: Array[BuildingBase], place: Vector2) -> bool:
+	return shooters.any(func(building: BuildingBase) -> bool: return building.global_position.distance_to(place) <= building.tower_attack_range)
 
 
 ## Back to what he did before: the building he hit, his march, or his place here.
@@ -656,7 +678,7 @@ static func _capture(codec: RefCounted, main: Node) -> Dictionary:
 				posts.append([weakref(unit), unit._post, unit._ran_here])
 			if unit._ordered_place.is_finite():
 				var target: Object = instance_from_id(unit._ordered_id)
-				sent.append([weakref(unit), weakref(target) if is_instance_valid(target) else null, unit._ordered_place, unit._ordered_offset, unit._sent_at_building, unit._before_chase])
+				sent.append([weakref(unit), weakref(target) if is_instance_valid(target) else null, unit._ordered_place, unit._ordered_offset, unit._sent_at_building, unit._before_chase, unit._may_enter_arrows])
 	return {"units": codec.encode(running), "posts": codec.encode(posts), "sent": codec.encode(sent)}
 
 
@@ -679,6 +701,7 @@ static func _restore(saved: Dictionary, codec: RefCounted) -> void:
 			unit._ordered_offset = row[3]
 			unit._sent_at_building = row[4] if row.size() > 4 else target is BuildingBase
 			unit._before_chase = row[5] if row.size() > 5 and row[5] is WeakRef else null
+			unit._may_enter_arrows = row.size() > 6 and row[6] == true
 
 
 static func _unit_of(entry: Variant) -> UnitBase:

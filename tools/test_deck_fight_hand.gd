@@ -108,10 +108,12 @@ func _a_house_is_no_fight() -> void:
 func _the_edge_of_the_arrows() -> void:
 	var town: BuildingBase = _building(B.TOWN_CENTER, _field)
 	var reach: float = town.tower_attack_range
-	for count: int in [2, UnitBattleSense.MANY_UNDER_ARROWS]:
+	# From how far they come decides where a look finds them.
+	for start: Vector2i in [Vector2i(2, 190), Vector2i(2, 170), Vector2i(2, 155), Vector2i(2, 140), Vector2i(UnitBattleSense.MANY_UNDER_ARROWS, 190)]:
+		var count: int = start.x
 		var prey: UnitBase = _foe(_field + Vector2(reach + 80, 0))
 		prey.speed = 70.0
-		var riders: Array[Node2D] = _squad(T.CAVALRY, count, _field + Vector2(reach + 190, -10))
+		var riders: Array[Node2D] = _squad(T.CAVALRY, count, _field + Vector2(reach + start.y, -10))
 		await frames(3)
 		deck.say("")
 		UnitBattleSense.send_at(riders, prey)
@@ -123,7 +125,7 @@ func _the_edge_of_the_arrows() -> void:
 				nearest[0] = minf(nearest[0], rider.global_position.distance_to(town.global_position))
 			return nearest[0] < reach - 20.0, 12.0)
 		if count == 2:
-			expect(nearest[0] > reach - 6.0, "two Riders follow him under the arrows: %.0f of %.0f" % [nearest[0], reach])
+			expect(nearest[0] > reach - 6.0, "two Riders follow him under the arrows: %.0f of %.0f, from %d" % [nearest[0], reach, start.y])
 			expect(line() == "Too few to go under the arrows of the Town Center.", "it says '%s'" % line())
 			# Sent at him where he stands now, they go.
 			prey.global_position = town.global_position + Vector2(90, 50)
@@ -153,6 +155,7 @@ func _the_building_under_the_finger() -> void:
 	# A soldier right there is meant, one beside the finger is not.
 	worker.global_position = wall + Vector2(300, 300)
 	var guard: UnitBase = _foe(wall + Vector2(0, 14))
+	guard.stance = UnitBase.Stance.STAND_GROUND  # Else he walks at the men.
 	await frames(3)
 	expect(_sel._enemy_near(wall) == guard, "a soldier right under the finger is not meant")
 	# He walks and it does not: near the finger he is meant, farther away it is.

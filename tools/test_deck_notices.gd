@@ -113,7 +113,18 @@ func _test_aside() -> void:
 	main.hud.show_notification("1 sheep walks home.")
 	main.hud.show_notification("Boar felled · 400 food")
 	expect(line() == "Settlers chosen.", "small news wipes an answer: '%s'" % line())
-	await wait(ControlDeck.SAY_SECONDS + 0.3)
+	var after: Array[String] = []
+	for part: int in 20:
+		await wait(0.2)
+		if line() != "Settlers chosen." and line() not in after:
+			after.append(line())
+	expect("Boar felled. 400 food." in after and not "1 sheep walks home." in after, "after the answer, the newest small news: %s" % [after])
+	deck.say("", 0.0)
+	# Too old by the time the line is free: it is gone.
+	deck.say("Settlers chosen.", FieldOrders.ASIDE_MSEC / 1000.0 + 0.6)
+	main.hud.show_notification("1 sheep walks home.")
+	await wait(FieldOrders.ASIDE_MSEC / 1000.0 + 1.2)
+	expect(not deck.is_saying(), "old small news still comes: '%s'" % line())
 	main.hud.show_notification("2 sheep walk home.")
 	expect(line() == "2 sheep walk home.", "with a free line it says '%s'" % line())
 	deck.say("", 0.0)

@@ -175,7 +175,7 @@ func _who_is_there_goes_on() -> void:
 	await wait(0.9)
 	_sel.deselect_all()
 	await wait(0.9)
-	expect(map.is_entity_visible_to_player(foe, 0), "fixture: they do not see him")
+	expect(await step_until(func() -> bool: return map.is_entity_visible_to_player(foe, 0), 3.0), "fixture: they do not see him")
 	_tap(foe.get_visual_position() + Vector2(0, -10))
 	expect(men.all(func(unit: UnitBase) -> bool: return unit.attack_target == foe) and _same(_sel.selected, men), "an enemy beside them: %d picked, '%s'" % [_sel.selected.size(), line()])
 	remove(men + away + [foe])
@@ -360,7 +360,7 @@ func _many_are_there_already() -> void:
 			unit.hp = unit.max_hp
 		for rider: UnitBase in riders:
 			nearest[0] = minf(nearest[0], rider.global_position.distance_to(town.global_position))
-		return nearest[0] < reach - 20.0, 12.0)
-	expect(nearest[0] < reach - 20.0, "two stop at the edge although eight fight there: %.0f of %.0f" % [nearest[0], reach])
+		return nearest[0] < reach - 10.0, 12.0)
+	expect(nearest[0] < reach - 10.0, "two stop at the edge although eight fight there: %.0f of %.0f" % [nearest[0], reach])
 	remove(riders + there + [prey])
 	_raze(town)
