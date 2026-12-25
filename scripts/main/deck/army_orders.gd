@@ -36,9 +36,12 @@ const CAME_MSEC := 5000
 const STILL_THERE_TILES := 6.0
 ## On the small map a place this near to a shrine means it, in tiles.
 const SITE_TILES := 2.0
-## So long after the last thing you did with them they are let go. In five
-## matches of testers 9 of 578 touches on the map came after a longer rest.
-const QUIET_SECONDS := 10.0
+## So long after the last thing you did with them they are let go. In eight
+## matches of testers 2 of 393 taps for soldiers came after a longer rest.
+const QUIET_SECONDS := 7.0
+## And so long after their fight, when you did nothing since: what comes next is
+## mostly a job for somebody else.
+const AFTER_FIGHT_SECONDS := 4.0
 ## An enemy soldier this near to one of them, in tiles, and they stay in your hand.
 const ENEMY_TILES := 10.0
 ## So often in a match a tap says that nobody is picked any more.
@@ -257,13 +260,12 @@ func _let_go_when_done() -> void:
 	if selection.picked_kind() not in [TapRules.Picked.SOLDIERS, TapRules.Picked.WALKERS, TapRules.Picked.VILLAGERS]:
 		return
 	if not is_peace():
-		# After a fight he has the whole time again.
-		_quiet = 0.0
+		_quiet = QUIET_SECONDS - AFTER_FIGHT_SECONDS
 	elif _quiet >= QUIET_SECONDS and not _fight_view.is_touched():
 		var people: Array[UnitBase] = _people()
 		for unit: UnitBase in people:
 			unit.fade_ring()
-		MatchDiary.note("let go: 10 s")
+		MatchDiary.note("let go: rest")
 		selection.deselect_all()
 		_went_alone = people.any(picker.is_fighter)
 		_alone_msec = Time.get_ticks_msec() if _went_alone else -ALONE_MSEC
@@ -407,7 +409,7 @@ func _tap_again(id: StringName) -> void:
 	else:
 		if not picker.is_near(who(), men):
 			_see_picked()
-		else:
+		elif is_peace():
 			_look().go_along(_together(men))
 		var apart: String = picker.apart(men, true)
 		var healing: int = who()["resting"].size()
@@ -483,9 +485,13 @@ func _is_site_seen(look: LookRules) -> bool:
 		return is_instance_valid(site) and look.is_seen(site.global_position) and map.fog_of_war.is_explored(map.world_to_tile(site.global_position)))
 
 
+## To those of them who fight, if they are more than a man or two.
 func _see_picked() -> void:
 	var men: Array[UnitBase] = []
 	men.assign(_picked().filter(picker.is_fighter))
+	var fighting: Array[UnitBase] = men.filter(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.ATTACKING)
+	if fighting.size() >= ArmyPicker.GROUP_LEAST:
+		men = fighting
 	var before: Vector2 = main.game_map.camera.position
 	_look().show_soldiers(men)
 	if main.game_map.camera.position != before:
@@ -693,7 +699,11 @@ func _alive_dragged() -> Array[Node2D]:
 # --- Falling back and going home ---
 
 func _save_hurt() -> void:
-	var trip: Dictionary = _send_home(picker.hurt(picker.census()))
+	var hurt: Array = picker.hurt(picker.census())
+	if hurt.is_empty():
+		deck.say("Nobody here is badly hurt.")
+		return
+	var trip: Dictionary = _send_home(hurt)
 	for home: BuildingBase in trip["towns"]:
 		resting.rest(trip["towns"][home], home)
 	var saved: Array = trip["sent"]

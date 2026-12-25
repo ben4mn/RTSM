@@ -341,6 +341,7 @@ func apply_snapshot(snapshot: Dictionary) -> void:
 		if not seen.has(id):
 			if fight_report != null and is_instance_valid(entities[id]) and entities[id] is UnitBase:
 				fight_report.note_vanished(entities[id])
+				main.game_map.selection_mgr.note_gone(entities[id])
 			_remove_replica(id)
 	if fight_report != null:
 		fight_report.settle_vanished(int(main._stats[0].get("units_killed", 0)) - kills_before)

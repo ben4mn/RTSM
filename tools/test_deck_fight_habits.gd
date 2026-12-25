@@ -1,0 +1,268 @@
+extends "res://tools/test_deck_fight_hand.gd"
+## What the third round of test players stumbled over in a fight: where Save hurt
+## stands, which tap leads out of his town, who Army means and when the view stays,
+## how long the attackers stay in the hand, and a man who falls or slips away.
+
+var _army: ArmyOrders
+var _pad: SquadPad
+
+
+func run_cases() -> void:
+	case_name = "deck_fight_habits"
+	map.fog_of_war.reveal_all()
+	_sel = map.selection_mgr
+	_look = (main.deck_orders.handlers[&"pad"] as PadOrders).look
+	_army = main.deck_orders.handlers[&"army"]
+	_pad = deck.panel(&"squad")
+	_field = _open_field()
+	await _save_hurt_stands_through_a_fight()
+	await _the_saved_stay_away()
+	await _out_of_his_town()
+	await _out_of_the_arrows()
+	await _the_view_stays_on_the_fight()
+	await _men_under_a_button()
+	await _few_on_their_way_to_a_shrine()
+	await _let_go_after_the_fight()
+	await _one_tap_is_one_order()
+	await _he_has_just_fallen()
+	await _he_steps_into_the_dark()
+	await _many_are_there_already()
+
+
+func _save_hurt_stands_through_a_fight() -> void:
+	var men: Array[Node2D] = _squad(T.INFANTRY, 3, _field)
+	var foe: UnitBase = _foe(_field + Vector2(-26, 0))
+	await _ready_with(men)
+	expect(not _pad.cards[&"army:hurt"].is_visible_in_tree(), "fixture: Save hurt is there before the fight")
+	foe.command_attack(men[0])
+	await step_until(func() -> bool: return men[0].hp < men[0].max_hp, 6.0)
+	await wait(0.8)
+	expect(_pad.cards[&"army:hurt"].is_visible_in_tree() and _pad.cards[&"army:hurt"].look == DeckCard.Look.GREY, "no Save hurt in a fight, before somebody is badly hurt")
+	var orders: Array = men.map(func(unit: UnitBase) -> int: return unit.orders_given)
+	tap(&"army:hurt")
+	expect(men.map(func(unit: UnitBase) -> int: return unit.orders_given) == orders and line() == "Nobody here is badly hurt.", "a tap too early says '%s'" % line())
+	_sel.deselect_all()
+	await wait(1.0)
+	expect(_pad.cards[&"army:hurt"].is_visible_in_tree(), "with nobody picked it goes in the middle of the fight")
+	remove(men + [foe])
+
+
+## He was saved, enemies came near the town, and Army took him back into the fight,
+## where he fell (small 2, 2:42).
+func _the_saved_stay_away() -> void:
+	var resting: Resting = main.get_node("Resting")
+	var saved: UnitBase = place(T.INFANTRY, 0, tc.global_position + Vector2(40, 90))
+	var others: Array[Node2D] = _squad(T.INFANTRY, 3, tc.global_position + Vector2(-70, 120))
+	var foe: UnitBase = _foe(tc.global_position + Vector2(110, 110))
+	saved.hp = saved.max_hp * 0.3
+	await look_at_place(tc.global_position + Vector2(0, 60))
+	resting.rest([saved], tc)
+	await frames(12)
+	resting.step(0.25)
+	expect(resting.is_resting(saved), "an enemy near the town wakes a man who is badly hurt")
+	await wait(0.65)
+	tap(&"army:all")
+	expect(saved not in _sel.selected and _sel.selected.size() == 3, "Army takes the saved one: %d" % _sel.selected.size())
+	saved.hp = saved.max_hp * 0.6
+	resting.step(0.25)
+	expect(not resting.is_resting(saved), "half healed he does not help against an enemy at home")
+	remove(others + [saved, foe])
+
+
+## A tap behind a raid in the middle of his buildings (raider 3:01).
+func _out_of_his_town() -> void:
+	var men: Array[Node2D] = [place(T.CAVALRY, 0, _field), place(T.CAVALRY, 0, _field + Vector2(0, 20))]
+	var foe: UnitBase = _foe(_field + Vector2(26, 0))
+	await _ready_with(men)
+	var armed: Array[UnitBase] = [foe]
+	var home: Vector2 = tc.global_position
+	var none: Array[Vector2] = []
+	var camp: Vector2 = _field + Vector2(60, 20)
+	var known: Array[Vector2] = [camp]
+	var back: Vector2 = _field + Vector2(-190, 30)
+	expect(FieldOrders.tiles_between(back, camp) < PullBack.CLEAR_TILES, "fixture: too far from the Camp")
+	expect(PullBack.runners(men, armed, [], home, none, back, known).size() == 2, "a tap behind a raid is no way out")
+	known.append(_field + Vector2(-230, 60))
+	expect(PullBack.runners(men, armed, [], home, none, back, known).is_empty(), "to another building of his is a way out")
+	remove(men + [foe])
+
+
+func _out_of_the_arrows() -> void:
+	var town: BuildingBase = _building(B.TOWN_CENTER, _field)
+	var reach: float = town.tower_attack_range
+	var men: Array[Node2D] = [place(T.INFANTRY, 0, _field + Vector2(-reach * 0.8, 0)), place(T.INFANTRY, 0, _field + Vector2(-reach * 0.8, 20))]
+	await _ready_with(men)
+	for man: UnitBase in men:
+		man.command_attack_building(town)
+	var none: Array[UnitBase] = []
+	var home: Vector2 = tc.global_position
+	var house: Vector2 = _field + Vector2(-reach - 260, 60)
+	var known: Array[Vector2] = [town.global_position, house]
+	var towns: Array[Vector2] = [town.global_position]
+	var out: Vector2 = _field + Vector2(-reach - 200, 0)
+	expect(PullBack.runners(men, none, [town], home, towns, out, known).size() == 2, "out of the arrows, beside a House, is no way out")
+	expect(PullBack.runners(men, none, [town], home, towns, _field + Vector2(-reach * 0.8, 60), known).is_empty(), "under the arrows is a way out")
+	remove(men)
+	_raze(town)
+
+
+## Most of them fight at the edge or elsewhere, and one more tap moved the view away
+## from those one watches (small 2, 2:38; raider 3:54).
+func _the_view_stays_on_the_fight() -> void:
+	var front: Array[Node2D] = _squad(T.INFANTRY, 2, _field)
+	var others: Array[Node2D] = _squad(T.INFANTRY, 7, _field + Vector2(900, 600))
+	var foe: UnitBase = _foe(_field + Vector2(-26, 0))
+	await wait(0.4)
+	for unit: UnitBase in front:
+		unit.command_attack(foe)
+	_sel.select_many(front + others)
+	await look_at_place(_field + Vector2(70, 30))
+	snap()
+	expect(&"army:all" not in deck.snapshot["army"]["eyes"], "an eye although the fight is in view")
+	var camera: Vector2 = map.camera.position
+	await wait(0.65)
+	tap(&"army:all")
+	await wait(0.6)
+	expect(map.camera.position.distance_to(camera) < 1.0, "the view leaves the fight: %s" % (map.camera.position - camera))
+	remove(front + others + [foe])
+
+
+## Two at home stood under "See town", and Army flew to three far away (small 2, 0:29).
+func _men_under_a_button() -> void:
+	var at_home: Array[Node2D] = _squad(T.INFANTRY, 2, tc.global_position + Vector2(-60, 120))
+	var away: Array[Node2D] = _squad(T.INFANTRY, 3, _field)
+	_sel.deselect_all()
+	await look_at_place(tc.global_position)
+	var button: Vector2 = card(&"pad:look").get_global_rect().get_center()
+	for index: int in 2:
+		at_home[index].global_position = world_of(button + Vector2(index * 6, 16))
+	await wait(0.65)
+	main.deck_orders.refresh()
+	var who: Dictionary = _army.who()
+	expect(who["groups"].all(func(group: Dictionary) -> bool: return group["seen"].is_empty()), "fixture: one sees them beside the button")
+	tap(&"army:all")
+	expect(_same(_sel.selected, at_home), "Army takes %d elsewhere, not the two under the button" % _sel.selected.size())
+	expect(at_home.any(func(unit: UnitBase) -> bool: return _look.is_seen(unit.global_position)), "they stay under the button")
+	remove(at_home + away)
+
+
+func _few_on_their_way_to_a_shrine() -> void:
+	var shrine: Node2D = Opening.nearest_shrine(map)
+	var few: Array[Node2D] = _squad(T.INFANTRY, 3, tc.global_position + Vector2(-60, 120))
+	var others: Array[Node2D] = _squad(T.INFANTRY, 2, _field)
+	_sel.deselect_all()
+	await frames(3)
+	for unit: UnitBase in few:
+		unit.command_attack_move(shrine.global_position)
+	await look_at_place(_field + Vector2(1200, 0))
+	await wait(0.65)
+	main.deck_orders.refresh()
+	expect(_army.who()["guards"].size() == 3, "three on their way to a shrine are no guards: %d" % _army.who()["guards"].size())
+	tap(&"army:all")
+	expect(_same(_sel.selected, others), "Army calls them back from their way: %d" % _sel.selected.size())
+	remove(others)
+	_sel.deselect_all()
+	await wait(0.65)
+	main.deck_orders.refresh()
+	tap(&"army:all")
+	expect(_same(_sel.selected, few), "with nobody else Army does not take them: %d" % _sel.selected.size())
+	remove(few)
+
+
+func _let_go_after_the_fight() -> void:
+	var men: Array[Node2D] = _squad(T.INFANTRY, 3, _field)
+	var foe: UnitBase = _foe(_field + Vector2(-26, 0))
+	await _ready_with(men)
+	await wait(5.0)
+	expect(_sel.selected.size() == 3, "let go while they fight")
+	remove([foe])
+	_stop(men)
+	await wait(ArmyOrders.AFTER_FIGHT_SECONDS + PullBack.HIT_SECONDS + 0.8)
+	expect(_sel.selected.is_empty(), "still picked %d s after the fight" % roundi(ArmyOrders.AFTER_FIGHT_SECONDS + PullBack.HIT_SECONDS))
+	remove(men)
+
+
+## A rider at an Archer kept him and went for the tapped one "next".
+func _one_tap_is_one_order() -> void:
+	var rider: UnitBase = place(T.CAVALRY, 0, _field)
+	var man: UnitBase = place(T.INFANTRY, 0, _field + Vector2(0, 30))
+	var bow: UnitBase = place(T.ARCHER, 1, _field + Vector2(24, 0))
+	var foe: UnitBase = _foe(_field + Vector2(90, 0))
+	bow.command_stop()
+	await _ready_with([rider, man])
+	rider.command_attack(bow, false, false)
+	_tap(foe.get_visual_position() + Vector2(0, -10))
+	expect(rider.attack_target == foe and man.attack_target == foe and rider.queued_orders.is_empty(), "a tap on an enemy is not for everybody now: '%s'" % line())
+	remove([rider, man, bow, foe])
+
+
+## The finger was on its way to a man before a building, and he fell (raider 1:40).
+func _he_has_just_fallen() -> void:
+	var barracks: BuildingBase = _building(B.BARRACKS, _field + Vector2(60, 0))
+	var men: Array[Node2D] = [place(T.INFANTRY, 0, _field + Vector2(-60, 60)), place(T.INFANTRY, 0, _field + Vector2(-60, 80))]
+	await _ready_with(men)
+	var wall: Vector2 = _wall_of(barracks)
+	var guard: UnitBase = _foe(wall + Vector2(0, 14))
+	var next: UnitBase = _foe(wall + Vector2(46, 14))
+	await wait(0.4)
+	expect(_sel._enemy_near(wall) == guard, "fixture: he does not stand under the finger")
+	guard.die()
+	expect(_sel._enemy_near(wall) != barracks, "the finger on a man who has just fallen means the building")
+	men[0].command_attack(next)
+	men[0].global_position = wall + Vector2(20, 20)
+	expect(_sel._enemy_near(wall) == next, "nor does it mean the next one")
+	await wait(0.9)
+	next.global_position = wall + Vector2(400, 200)
+	await frames(3)
+	expect(_sel._enemy_near(wall) == barracks, "later it does not mean the building again")
+	remove(men + [next])
+	_raze(barracks)
+
+
+## Four riders at a House, sent at an Archer who stands at the edge of the light:
+## they turned back to the House at once (raider 2:45).
+func _he_steps_into_the_dark() -> void:
+	var house: BuildingBase = _building(B.BARRACKS, _field + Vector2(60, 0))
+	var riders: Array[Node2D] = _squad(T.CAVALRY, 3, _field + Vector2(-40, 0))
+	var bow: UnitBase = place(T.ARCHER, 1, _field + Vector2(-170, 40))
+	bow.damage = 0.0
+	bow.command_stop()
+	await step_until(func() -> bool: return map.is_entity_visible_to_player(house, 0) and map.is_entity_visible_to_player(bow, 0), 3.0)
+	UnitBattleSense.send_at(riders, house)
+	await step(0.3)
+	expect(riders.all(func(rider: UnitBase) -> bool: return rider.attack_building_target == house), "fixture: they do not hit it")
+	UnitBattleSense.send_at(riders, bow)
+	expect(riders.all(func(rider: UnitBase) -> bool: return rider.attack_target == bow), "fixture: they do not take the order")
+	var last_seen: Vector2 = bow.global_position
+	# He is gone from one moment to the next, far away in the dark.
+	bow.global_position = _field + Vector2(-1500, 900)
+	await step_until(func() -> bool: return riders.all(func(rider: UnitBase) -> bool: return rider.attack_target == null), 2.0)
+	expect(riders.all(func(rider: UnitBase) -> bool: return rider.current_state == S.MOVING and rider.attack_move and rider.move_target.distance_to(last_seen) < 90.0), "they do not go to where he was last seen: %s" % [riders.map(func(rider: UnitBase) -> int: return rider.current_state)])
+	expect(await step_until(func() -> bool: return riders.any(func(rider: UnitBase) -> bool: return rider.global_position.distance_to(last_seen) < 100.0), 12.0), "they do not get there")
+	expect(await step_until(func() -> bool: return riders.all(func(rider: UnitBase) -> bool: return rider.attack_building_target == house), 20.0), "with nobody there they do not go back to the building")
+	remove(riders + [bow])
+	_raze(house)
+
+
+## Two riders sent after a man under the arrows, where eight fight already.
+func _many_are_there_already() -> void:
+	var town: BuildingBase = _building(B.TOWN_CENTER, _field)
+	var reach: float = town.tower_attack_range
+	var there: Array[Node2D] = _squad(T.INFANTRY, UnitBattleSense.MANY_UNDER_ARROWS, _field + Vector2(reach * 0.6, -20))
+	var prey: UnitBase = _foe(_field + Vector2(reach + 80, 0))
+	prey.speed = 70.0
+	var riders: Array[Node2D] = _squad(T.CAVALRY, 2, _field + Vector2(reach + 190, -10))
+	await frames(3)
+	UnitBattleSense.send_at(there, town)
+	UnitBattleSense.send_at(riders, prey)
+	prey.command_move(town.global_position + Vector2(-80, 40))
+	var nearest: Array[float] = [INF]
+	await step_until(func() -> bool:
+		for unit: UnitBase in riders + there:
+			unit.hp = unit.max_hp
+		for rider: UnitBase in riders:
+			nearest[0] = minf(nearest[0], rider.global_position.distance_to(town.global_position))
+		return nearest[0] < reach - 20.0, 12.0)
+	expect(nearest[0] < reach - 20.0, "two stop at the edge although eight fight there: %.0f of %.0f" % [nearest[0], reach])
+	remove(riders + there + [prey])
+	_raze(town)

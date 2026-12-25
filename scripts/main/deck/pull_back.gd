@@ -11,8 +11,11 @@ const BESIDE_TILES := 4.0
 ## Hit this short a time ago: he is still in the fight.
 const HIT_SECONDS := 2.5
 ## No flight ends nearer to other enemies who fight, or to a building of theirs
-## one knows: whoever is sent there comes to fight.
+## one knows: whoever is sent there comes to fight. But among their buildings a way
+## out is what lies so much farther from them than the fight does, or, from under
+## their arrows, any place those do not reach.
 const CLEAR_TILES := 8.0
+const LEAVES_TILES := 3.0
 ## Nor nearer than this to those of the fight itself. More would leave no way out
 ## on a phone, which shows ten tiles to each side.
 const FOE_TILES := 4.0
@@ -62,14 +65,26 @@ static func fights(units: Array, enemies: Array[UnitBase], buildings: Array) -> 
 ## town, Vector2.INF without one. `their_towns` and `their_buildings`: those one knows.
 static func runners(units: Array, enemies: Array[UnitBase], buildings: Array, home: Vector2, their_towns: Array[Vector2], place: Vector2, their_buildings: Array[Vector2] = []) -> Array[Node2D]:
 	var run: Array[Node2D] = []
-	if their_buildings.any(func(building: Vector2) -> bool: return FieldOrders.tiles_between(building, place) < CLEAR_TILES):
-		return run
+	var clear: float = _to_nearest(their_buildings, place)
 	for fight: Dictionary in fights(units, enemies, buildings):
+		if clear < CLEAR_TILES and clear < _to_nearest(their_buildings, fight["center"]) + LEAVES_TILES and not _leaves_arrows(fight, buildings, their_buildings, place):
+			continue
 		if _leads_out(fight, enemies, home, their_towns, place):
 			for unit: UnitBase in fight["men"]:
 				if unit not in run:
 					run.append(unit)
 	return run
+
+
+static func _to_nearest(places: Array[Vector2], from: Vector2) -> float:
+	return places.reduce(func(least: float, place: Vector2) -> float: return minf(least, FieldOrders.tiles_between(place, from)), INF)
+
+
+## Those who fight there are under arrows, and none that one knows of reach `place`.
+static func _leaves_arrows(fight: Dictionary, buildings: Array, known: Array[Vector2], place: Vector2) -> bool:
+	return fight["against"].any(func(foe: Node2D) -> bool: return foe is BuildingBase) and not buildings.any(func(entry: Variant) -> bool:
+		return is_instance_valid(entry) and UnitBattleSense.shoots(entry) and entry.global_position.distance_to(place) <= entry.tower_attack_range \
+			and (entry in fight["against"] or _to_nearest(known, entry.global_position) < 1.0))
 
 
 static func _leads_out(fight: Dictionary, enemies: Array[UnitBase], home: Vector2, their_towns: Array[Vector2], place: Vector2) -> bool:

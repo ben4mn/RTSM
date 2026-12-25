@@ -96,6 +96,9 @@ const MELEE_HIT_PX := 44.0
 const ENEMY_HIT_PX := 36.0
 ## And a soldier of theirs this near before the building behind him.
 const ROOF_HIT_PX := 28.0
+## He fell, or was gone, this short a time before the finger came down: it still
+## means a man and not the building behind him.
+const FALLEN_MSEC := 700
 ## One of your men is picked from this near. Who is picked already must be hit
 ## himself: the ground beside him is where the others are to go.
 const OWN_HIT_PX := 14.0
@@ -228,6 +231,8 @@ var _done_msec: int = 0
 var _picks: int = 0
 var _done_picks: int = -1
 var _let_go_msec: int = -LET_GO_MSEC
+## Enemy soldiers who are there no more: [when, feet, middle of the body].
+var _gone: Array[Array] = []
 ## Set while a lit card waits for a place: the next tap on the map goes there
 ## (Callable(screen_point)) and selects or orders nothing.
 var deck_tap: Callable = Callable()
@@ -1311,11 +1316,13 @@ func _is_melee_at(world_pos: Vector2) -> bool:
 ## building is meant on its picture, nowhere beside it: there only an armed enemy
 ## near the finger comes before it, since he moves and it does not. Over a Farm he
 ## does so from as far as anywhere else. An unarmed one must be under the finger,
-## while nobody of the picked is at this building.
+## while nobody of the picked is at this building. Where one has just fallen the next
+## one is meant, and without any the ground: they go on fighting there.
 func _enemy_near(world_pos: Vector2) -> Node2D:
 	var reach: float = _screen_px_to_world_radius(MELEE_HIT_PX if _is_melee_at(world_pos) else ENEMY_HIT_PX)
 	var roof: BuildingBase = _enemy_building_under(world_pos)
-	var roof_reach: float = reach if roof != null and roof.provides_food else _screen_px_to_world_radius(ROOF_HIT_PX)
+	var fell: bool = roof != null and _fell_at(world_pos)
+	var roof_reach: float = reach if fell or roof != null and roof.provides_food else _screen_px_to_world_radius(ROOF_HIT_PX)
 	var best: Node2D = null
 	var best_score: Array = []
 	for entry: Node in get_tree().get_nodes_in_group("units"):
@@ -1332,7 +1339,24 @@ func _enemy_near(world_pos: Vector2) -> Node2D:
 		if best == null or score < best_score:
 			best = man
 			best_score = score
-	return best if best != null else roof
+	return best if best != null or fell else roof
+
+
+## An enemy soldier fell here or walked out of sight.
+func note_gone(man: UnitBase) -> void:
+	if man.damage <= 0.0 or man is Villager or not _is_enemy_owner_unchecked(man) or not _is_visible_to_local_player(man):
+		return
+	var sprite: Sprite2D = man.get_node_or_null("UnitSprite") as Sprite2D
+	var feet: Vector2 = _drawn_position(man)
+	var body: Vector2 = Vector2.ZERO if sprite == null or sprite.texture == null else sprite.to_global(_unit_touch_body_rect(sprite).get_center()) - man.global_position
+	_gone = _gone.filter(func(entry: Array) -> bool: return Time.get_ticks_msec() - entry[0] < FALLEN_MSEC * 2)
+	_gone.append([Time.get_ticks_msec(), feet, feet + body])
+
+
+func _fell_at(world_pos: Vector2) -> bool:
+	var reach: float = _screen_px_to_world_radius(ROOF_HIT_PX)
+	return _gone.any(func(entry: Array) -> bool:
+		return _landed_after(entry[0]) < FALLEN_MSEC and Geometry2D.get_closest_point_to_segment(world_pos, entry[1], entry[2]).distance_to(world_pos) <= reach)
 
 
 static func _is_armed(man: Node2D) -> bool:

@@ -5,8 +5,10 @@ extends Node
 
 const HEALED_SHARE := UnitBattleSense.HEALED_SHARE
 const HOME_SECONDS := 45.0
-## An enemy fighter this near wakes him, once he has reached home.
+## At home an enemy fighter this near wakes him, but not while he is still badly
+## hurt: whoever was saved from a fight stays out of it.
 const DANGER_TILES := 8.0
+const AWAKE_SHARE := 0.5
 const TICK_SECONDS := 0.25
 ## Stands still too far from the town to heal: he is sent closer this often.
 const NUDGE_SECONDS := 2.0
@@ -107,6 +109,8 @@ func _is_over(row: Dictionary, enemies: Array[UnitBase], seconds: float) -> bool
 	row["seconds"] += seconds
 	if row["seconds"] >= HOME_SECONDS:
 		return true
+	if unit.hp < unit.max_hp * AWAKE_SHARE:
+		return false
 	var tile := Vector2(main.game_map.world_to_tile(unit.global_position))
 	return enemies.any(func(enemy: UnitBase) -> bool:
 		return tile.distance_to(Vector2(main.game_map.world_to_tile(enemy.global_position))) <= DANGER_TILES)

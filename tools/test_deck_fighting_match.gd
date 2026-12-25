@@ -347,7 +347,10 @@ func _test_going_home() -> void:
 	enemy.global_position = men[0].global_position + Vector2(60, 0)
 	await frames(12)
 	resting.step(0.25)
-	expect(not resting.is_resting(men[0]), "an enemy at home wakes him")
+	expect(resting.is_resting(men[0]), "an enemy at home wakes him although he is badly hurt")
+	men[0].hp = men[0].max_hp * 0.6
+	resting.step(0.25)
+	expect(not resting.is_resting(men[0]), "an enemy at home does not wake him")
 	remove([enemy])
 	_sel.select_single(men[1])
 	expect(not resting.is_resting(men[1]) and not men[1].has_node(Resting.MARK_NAME), "picked by hand, he is ready again")
@@ -395,7 +398,8 @@ func _test_hammer() -> void:
 		touch(1, _spot + Vector2(turn % 5 * 6, 0), false)
 		picked_far += _sel.selected.filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit in far).size()
 		for unit: Variant in _sel.selected:
-			if is_instance_valid(unit) and unit is UnitBase and unit.current_state == UnitBase.State.MOVING and not unit.attack_move:
+			# A villager on his way to work may walk under the finger.
+			if main._is_live_owned_fighter(unit) and unit.current_state == UnitBase.State.MOVING and not unit.attack_move:
 				ran.append("%s in turn %d after %s" % [DeckWords.unit(unit.unit_type), turn, id])
 		await wait(0.03)
 	expect(picked_far == 0 and _all(far, func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.IDLE), "men outside the view joined: picked %d, states %s" % [picked_far, far.map(func(unit: UnitBase) -> int: return unit.current_state)])

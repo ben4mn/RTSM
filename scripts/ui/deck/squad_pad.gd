@@ -2,8 +2,9 @@ class_name SquadPad
 extends DeckPanel
 ## The left thumb: who fights. Orders go to `army:*`. The types stand there for
 ## the rest of the match once you have owned soldiers of two kinds; before that
-## Army says it all. Save hurt above them while somebody in view is badly hurt,
-## and as long as soldiers are picked once it was there.
+## Army says it all. Save hurt above them through every fight you watch, while
+## somebody in view is badly hurt, and as long as soldiers are picked once it was
+## there.
 
 const TYPES: Dictionary[StringName, Array] = {
 	&"army:archer": ["squad_archer", UnitData.UnitType.ARCHER, "Archers"],
@@ -12,7 +13,8 @@ const TYPES: Dictionary[StringName, Array] = {
 	&"army:siege": ["squad_siege", UnitData.UnitType.SIEGE, "Siege"],
 }
 const FADE_SECONDS := 0.12
-## Without anybody picked Save hurt stays this long after the last hurt one.
+## Without anybody picked Save hurt stays this long after the last hurt one and
+## after the fight.
 const HURT_LINGERS_MSEC := 2000
 ## Farther than any notch or home bar.
 const BEYOND := 120.0
@@ -61,10 +63,10 @@ func refresh(snapshot: Dictionary) -> void:
 	_kept = TYPES.keys().filter(func(id: StringName) -> bool: return cards[id].icon != null).size() > 1
 	var hurt: DeckCard = cards[&"army:hurt"]
 	var now: int = Time.get_ticks_msec()
-	if army.get("hurt", 0) > 0:
+	# The hurt come and go every second in a fight, so it stands there from the first
+	# blow: a thumb that is early or late must not send an order to the edge of the map.
+	if army.get("hurt", 0) > 0 or snapshot.get("fighting", false):
 		_hurt_until = now + HURT_LINGERS_MSEC
-	# Once there it stays as long as soldiers are picked: the hurt come and go every
-	# second in a fight, and a late thumb must not send an order to the edge of the map.
 	var wanted: bool = now < _hurt_until or _up and hurt.visible and picked
 	var up: bool = not army.is_empty() and (_kept or wanted)
 	if up != _up:

@@ -1449,6 +1449,7 @@ func _on_unit_died(unit: UnitBase, player_id: int) -> void:
 		_match_story.consider_best_unit(unit)
 	if _fight_report != null:
 		_fight_report.note_death(unit)
+	game_map.selection_mgr.note_gone(unit)
 	_heroes.note_fall(unit)
 	if player_id == 0:
 		if unit.get("wildlife_hit") == true:

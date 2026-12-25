@@ -8,8 +8,9 @@ const AGAIN_SECONDS := 90.0
 const READ_SECONDS := 5.0
 ## So many at one Town Center are an attack on it.
 const BESIEGERS := 8
-## So many win under its arrows without Siege.
+## So many win under its arrows without Siege, those included who are there already.
 const MANY := 20
+const THERE_TILES := 12.0
 const ARROWS := "Its arrows are deadly. Bring Siege, or many men."
 const SECTION := "arrows_told"
 
@@ -41,8 +42,11 @@ func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 	var seen: String = _main.game_map.selection_mgr.seen_name
 	if not is_town and seen != str(BuildingData.get_building_stats(BuildingData.BuildingType.TOWN_CENTER)["name"]):
 		return
-	var men: Array = _main.game_map.selection_mgr.selected.filter(_main._is_live_owned_fighter)
-	if men.is_empty() or men.size() >= MANY or men.any(func(man: UnitBase) -> bool: return man.unit_type == UnitData.UnitType.SIEGE):
+	var sent: Array = _main.game_map.selection_mgr.selected.filter(_main._is_live_owned_fighter)
+	var place: Vector2 = town.global_position if is_town else _main.game_map.selection_mgr.order_place
+	var men: Array = _main._player_units[0].filter(func(entry: Variant) -> bool:
+		return _main._is_live_owned_fighter(entry) and (entry in sent or FieldOrders.tiles_between(entry.global_position, place) <= THERE_TILES))
+	if sent.is_empty() or men.size() >= MANY or men.any(func(man: UnitBase) -> bool: return man.unit_type == UnitData.UnitType.SIEGE):
 		return
 	_arrows_told = true
 	_deck.say(ARROWS, READ_SECONDS)
