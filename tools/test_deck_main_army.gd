@@ -295,6 +295,13 @@ func _guards_in_the_picture() -> void:
 		expect(_same(_sel.selected, few + army if fights else army), "two %s, 8 are elsewhere, 3 hold the shrine: Army takes %d, '%s'" % [
 			"fight" if fights else "stand there", _sel.selected.size(), line()])
 		remove(few + [foe])
+	# An enemy near the three alone: they look after themselves, the army is meant.
+	var near: UnitBase = _foe(shrine.global_position + Vector2(140, 0))
+	await _nobody_picked(shrine.global_position)
+	expect(_army.picker.is_on_screen(near) and _army.picker._is_threatened(guards), "fixture: no enemy near the shrine")
+	tap(&"army:all")
+	expect(_same(_sel.selected, army), "an enemy near the shrine and Army takes %d: '%s'" % [_sel.selected.size(), line()])
+	remove([near])
 	remove(army + guards)
 	map.camera.zoom = Vector2.ONE
 

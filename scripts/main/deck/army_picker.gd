@@ -407,7 +407,7 @@ func _tapped(who: Dictionary, type: int) -> Dictionary:
 		var look: LookRules = (orders.handlers[&"pad"] as PadOrders).look
 		is_army = is_army or fight_seen and shown_here.size() >= GROUP_LEAST or here.size() == crowd_here or crowd_here >= crowd_away * MAIN_SHARE or look.is_at_home(look.focus())
 	if not is_army:
-		if fight_seen:
+		if fight_seen or type == ANY_TYPE and not is_post and _is_threatened(shown_here):
 			# Not a few who fight or burn something elsewhere.
 			var others: Array = _without(army_away, here)
 			return {"men": here + others, "near": true, "on": 0, "stay": stay, "far": others.size()}
@@ -417,6 +417,14 @@ func _tapped(who: Dictionary, type: int) -> Dictionary:
 		here = _without(here, gone)
 		seen_here = _without(seen_here, gone)
 	return {"men": here, "near": _are_near(here, seen_here), "on": gone.size(), "stay": stay, "far": 0}
+
+
+## Enemy soldiers on the screen are in the same town as one of `men`: a tap on them means
+## him before anybody who has to come from far away.
+func _is_threatened(men: Array) -> bool:
+	return (orders.handlers[&"field"] as FieldOrders).armed_enemies().any(func(enemy: UnitBase) -> bool:
+		return enemy.unit_type != UnitData.UnitType.SCOUT and is_on_screen(enemy) \
+			and men.any(func(unit: UnitBase) -> bool: return FieldOrders.tiles_between(unit.global_position, enemy.global_position) <= TownWatch.TOWN_TILES))
 
 
 ## `seen` are enough of `men`, or some of them fight: then the view stays.

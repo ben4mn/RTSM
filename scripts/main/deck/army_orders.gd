@@ -49,6 +49,9 @@ const ENEMY_TILES := 10.0
 const CHASE_TILES := 6.0
 ## A tap on an enemy with nobody picked sends those who are this near to him.
 const SENT_NEAR_TILES := 12.0
+## Nobody of those who are sent stands nearer to the enemy than this: the line says so,
+## because the soldiers one sees there do not move.
+const FAR_TILES := 25.0
 ## So often in a match a tap says that nobody is picked any more.
 const NOBODY_TOLD := 3
 ## So long after Save hurt has sent somebody it means only those with a red bar.
@@ -110,6 +113,7 @@ var _call_ends: int = 0
 ## Unit instance id -> the place he falls back to, until his next order.
 var _falling_back: Dictionary[int, Vector2] = {}
 var _fight_view := FightView.new()
+var _turn_back := TurnBack.new()
 ## Real seconds since you did something with the picked people.
 var _quiet: float = 0.0
 ## Those in your hand have had an order from it, or were in a fight you saw.
@@ -157,6 +161,7 @@ func ready() -> void:
 	main.rally_mode.is_falling_back = is_falling_back
 	selection.told.connect(_tell)
 	selection.order_given.connect(_on_order_given)
+	_turn_back.setup(main, self)
 	selection.pulling.connect(marks.pull)
 	# While the other thumb is on a map the button only says who: it takes nobody more.
 	for id: StringName in [EVERYONE] + TYPE_OF.keys():
@@ -1078,6 +1083,10 @@ func is_falling_back(unit: UnitBase) -> bool:
 	return _falling_back.has(unit.get_instance_id()) and unit.current_state == UnitBase.State.MOVING and not unit.attack_move
 
 
+func falls_back_to(unit: UnitBase) -> Vector2:
+	return _falling_back[unit.get_instance_id()]
+
+
 func _forget_falling(units: Array) -> void:
 	for unit: Node2D in units:
 		_falling_back.erase(unit.get_instance_id())
@@ -1222,7 +1231,8 @@ func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 		if target is UnitBase and _fighters().all(func(unit: UnitBase) -> bool: return unit.unit_type == UnitData.UnitType.SIEGE):
 			_say_siege(target)
 			return
-		deck.say("Attacking the %s" % _name_of(target) if in_view else "%s the %s." % [_count("attack", men), _name_of(target)])
+		var far: bool = _fighters().all(func(unit: UnitBase) -> bool: return FieldOrders.tiles_between(unit.global_position, target.global_position) > FAR_TILES)
+		deck.say("Attacking the %s" % _name_of(target) if in_view else "%s the %s%s." % [_count("attack", men), _name_of(target), ", from far away" if far else ""])
 		_look_who_rested()
 		if not _warriors_told and target is UnitBase and UnitAbilities.stops_charge(target) and not _rested.is_empty():
 			_warriors_told = true

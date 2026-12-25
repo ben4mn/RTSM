@@ -10,12 +10,17 @@ const PARTY := 3
 const LOOK_AGAIN_SECONDS := 0.4
 ## The boar has gone this far from where he walks to.
 const MOVED := 20.0
+## He has not gone anywhere since the last one fell.
+const STILL_THERE := 100.0
 
 ## {"unit": WeakRef, "boar": WeakRef, "from": where he stood, "orders": the order that sent him, -1 after
 ## a load, "ready": seconds to his next blow, "look": seconds to his next step}.
 var _hunters: Array[Dictionary] = []
 ## Unit instance id -> the order that sent him, for those who walk back.
 var _going_back: Dictionary[int, int] = {}
+## Unit instance id -> [that order, where he stood before the first boar, where he stands
+## now], for those who go on to what comes next: from a second boar they go back there too.
+var _came_from: Dictionary[int, Array] = {}
 
 
 static func can_hunt(unit: Variant) -> bool:
@@ -30,6 +35,14 @@ func send(units: Array, boar: WildlifeNode) -> int:
 		if not can_hunt(unit) or not boar.is_fighting():
 			continue
 		var from: Vector2 = unit.move_target if is_walking_back(unit) else unit.global_position
+		var before: Array = _came_from.get(unit.get_instance_id(), [])
+		_came_from.erase(unit.get_instance_id())
+		if not before.is_empty() and before[0] == unit.orders_given and unit.global_position.distance_to(before[2]) <= STILL_THERE:
+			from = before[1]
+		# The first who stopped takes the others along.
+		for entry: Dictionary in _hunters:
+			if entry["unit"].get_ref() == unit and entry["orders"] == unit.orders_given and unit._executing_queued_order:
+				from = entry["from"]
 		unit.command_attack_move(boar.global_position)
 		_join(unit, boar, unit.orders_given, from)
 		sent += 1
@@ -59,6 +72,13 @@ func is_walking_back(unit: UnitBase) -> bool:
 	return unit.current_state == UnitBase.State.MOVING and _going_back.get(unit.get_instance_id(), -1) == unit.orders_given
 
 
+## He need not go all the way back when something else comes next.
+func end_walk_back(unit: UnitBase) -> void:
+	if is_walking_back(unit):
+		_came_from[unit.get_instance_id()] = [unit.orders_given, unit.move_target, unit.global_position]
+		_step(unit, unit.command_stop)
+
+
 ## What he was told to do next waits until the boar is down.
 func holds(unit: UnitBase) -> bool:
 	return _hunters.any(func(entry: Dictionary) -> bool: return entry["unit"].get_ref() == unit and entry["orders"] in [-1, unit.orders_given])
@@ -76,6 +96,7 @@ func advance(delta: float) -> void:
 			_hunters.erase(entry)
 			if boar != null and not boar.is_fighting() and can_hunt(unit) and unit.orders_given == entry["orders"] and unit.current_state != UnitBase.State.ATTACKING:
 				if NextOrders.waits(unit):
+					_came_from[unit.get_instance_id()] = [unit.orders_given, entry["from"], unit.global_position]
 					_step(unit, unit.command_stop)
 				elif unit not in have_next:
 					_going_back[unit.get_instance_id()] = unit.orders_given

@@ -161,6 +161,7 @@ var is_resting: bool = false:
 			if not hero_name.is_empty():
 				_refresh_health_bar()
 var _helping_friend: bool = false     # Joined a friend's fight: may walk farther from its post.
+var _hit_at: float = -INF             # Last time somebody hurt him.
 var _hit_wall_at: float = -INF        # Last blow at a building, and when to look for another
 var _wall_look_at: float = 0.0        # (UnitBattleSense.next_wall); simulation seconds.
 var _approach_best: float = INF       # Closest it has come to its target on this approach.
@@ -553,6 +554,11 @@ func present_recoil(direction: Vector2) -> void:
 
 func get_seconds_since_hit() -> float:
 	return _puppet.seconds_since_hit() if _puppet != null else 99.0
+
+
+## The same in the time of the match, also on a server that draws nobody.
+func is_hit_within(seconds: float) -> bool:
+	return _simulation_elapsed_seconds - _hit_at <= seconds
 
 
 func get_last_hit_direction() -> Vector2:
@@ -2399,6 +2405,7 @@ func take_damage(amount: float) -> void:
 	hp = maxf(0.0, hp - actual_damage)
 	health_changed.emit(self, hp, max_hp)
 	if hp < previous_hp:
+		_hit_at = _simulation_elapsed_seconds
 		_release_attack_march_for_combat()
 		damage_received.emit(self, previous_hp - hp)
 		present_hit()

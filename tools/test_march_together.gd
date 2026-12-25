@@ -44,6 +44,7 @@ func _run() -> void:
 	_test_riders()
 	_test_late_recruits()
 	_test_enemy_in_sight()
+	_test_under_fire()
 	_test_patience()
 	_test_said_twice()
 	_test_help_is_wanted()
@@ -367,6 +368,34 @@ func _test_one_siege() -> void:
 	print("one Siege: %s" % [arrived])
 	_expect(arrived.size() == 11 and arrived[-1] - arrived[0] < 8.0, "Siege and men arrive %s" % [arrived])
 	_clear()
+
+
+## Under the arrows of a building, or hit a moment ago, nobody waits and nobody is
+## waited for.
+func _test_under_fire() -> void:
+	for case: String in ["calm", "arrows", "hit"]:
+		var men: Array[UnitBase] = _group(W, 4, FRONT) + _group(W, 8, HOME)
+		_send(men)
+		_step(3.0)
+		_expect(MARCH.who_waits(men) == Vector2i(4, 8), "%s: %s wait before it begins" % [case, MARCH.who_waits(men)])
+		var tower: BuildingBase = null
+		if case == "arrows":
+			tower = load("res://scenes/buildings/watch_tower.tscn").instantiate()
+			tower.player_owner = 1
+			_map.get_node("BuildingsContainer").add_child(tower)
+			# So far off that nobody turns against it.
+			tower.global_position = men[0].global_position + Vector2(0, -500)
+			tower.complete_instantly()
+			tower.set_process(false)
+			tower.tower_attack_range = 620.0
+		elif case == "hit":
+			for man: UnitBase in men.slice(0, 4):
+				man._hit_at = man._simulation_elapsed_seconds
+		_step(1.0)
+		_expect((MARCH.who_waits(men).x == 4) == (case == "calm"), "%s: %s wait" % [case, MARCH.who_waits(men)])
+		if tower != null:
+			tower.free()
+		_clear()
 
 
 ## The number is right from the first moment, while the last of those in front
