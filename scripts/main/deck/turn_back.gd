@@ -47,6 +47,8 @@ func _on_order_given(order: TapRules.Order, _target: Node2D) -> void:
 
 
 func _fell_back(place: Vector2) -> void:
+	if not is_instance_valid(_main):
+		return
 	var men: Array = _main._player_units[0].filter(func(unit: Variant) -> bool: return _army.picker.is_fighter(unit) and _army.is_falling_back(unit))
 	_turn(men, place)
 	_forget(men, false)
@@ -155,5 +157,7 @@ static func _tiles(unit: UnitBase, place: Vector2) -> float:
 
 ## After what the line says about those who run, its first sentence.
 func _say(men: int) -> void:
+	if not is_instance_valid(_main):
+		return
 	var first: String = _army.deck.line_shown().get_slice(". ", 0).trim_suffix(".")
 	_army.deck.say("%s%d on the way turn%s back too." % [first + ". " if first != "" else "", men, "s" if men == 1 else ""])

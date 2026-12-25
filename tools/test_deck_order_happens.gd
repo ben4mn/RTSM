@@ -28,6 +28,8 @@ func run_cases() -> void:
 	await _a_raid_with_two_at_home()
 	await _who_follows_turns_back()
 	await _a_few_who_leave_call_nobody_back()
+	await _no_room_for_another()
+	await _the_boar_is_saved()
 
 
 ## A tap on one boar and a quick pull up on the next: both fall, and they go home.
@@ -167,6 +169,38 @@ func _a_few_who_leave_call_nobody_back() -> void:
 	expect(late.all(func(man: UnitBase) -> bool: return not UnitBattleSense.holds_building_order(man)), "the last have left, and those on the way still come")
 	remove(first + late + others)
 	_raze(house)
+
+
+## An order that does not fit any more is not confirmed.
+func _no_room_for_another() -> void:
+	var men: Array[Node2D] = _row(3, tc.global_position + Vector2(150, 150))
+	await look_at_place(tc.global_position)
+	await wait(0.8)
+	_sel.select_many(men)
+	await frames(3)
+	for man: UnitBase in men:
+		man.command_move(map.world_to_tile(tc.global_position + Vector2(-400, 150)))
+	for index: int in UnitBase.MAX_QUEUED_ORDERS:
+		NextOrders.give(men, tc.global_position + Vector2(-300 + index * 60, 200), null)
+	pull(screen_of(tc.global_position + Vector2(190, 60)), Vector2(0, -50))
+	await frames(3)
+	expect(line() == "Too many orders wait already.", "the line says '%s'" % line())
+	remove(men)
+
+
+## The boar that comes next still does after a load.
+func _the_boar_is_saved() -> void:
+	var men: Array[Node2D] = _row(3, tc.global_position + Vector2(150, 150))
+	var first: WildlifeNode = _boar(905, Vector2i(9, -1))
+	_boar(906, Vector2i(4, -8))
+	await step(0.5)
+	_wild.hunt.send(men, first)
+	NextOrders.give(men, _wild.by_id[906].global_position, null)
+	await save_and_reload()
+	_wild = WildlifeDirector.of(map)
+	var second: WildlifeNode = _wild.by_id.get(906)
+	expect(second != null and second.is_fighting(), "the second boar is not loaded")
+	expect(await step_until(func() -> bool: return not second.is_fighting(), 60.0), "after a load nobody hunts the second boar")
 
 
 # --- Helpers ---

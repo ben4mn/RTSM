@@ -1729,6 +1729,7 @@ func _on_queue_order_command(world_position: Vector2, target: Node2D) -> void:
 			HAPTICS.tap()
 		else:
 			HAPTICS.refuse()
+			hud.deck.say.call_deferred("Too many orders wait already.")
 		return
 	if NetworkSession.is_client():
 		var payload: Dictionary = {"position": [world_position.x, world_position.y]}
