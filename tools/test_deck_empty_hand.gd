@@ -41,6 +41,9 @@ func run_cases() -> void:
 	await _a_building_waits_for_its_place()
 	await _see_town()
 	await _after_their_first_order()
+	await _a_second_tap_sends()
+	await _a_thumb_beside_a_shrine()
+	await _the_next_flag_stays()
 	await _out_of_sight()
 	await _an_enemy_far_from_them()
 	await _the_few_who_ride_elsewhere()
@@ -218,7 +221,7 @@ func _a_look_on_the_small_map() -> void:
 ## always calls them.
 func _after_their_first_order() -> void:
 	var men: Array[Node2D] = _squad(T.INFANTRY, 3, _field)
-	var foe: UnitBase = _foe(_field + Vector2(-40, 0))
+	var foe: UnitBase = _foe(_field + _field.direction_to(_far) * 45.0)
 	await _in_hand(men)
 	expect(snap()["field"]["sends"], "fixture: just picked, and the small map does not send them")
 	tap_at(screen_of(foe.get_visual_position()))
@@ -262,6 +265,108 @@ func _after_their_first_order() -> void:
 	main._battlefield_feedback.fronts.clear()
 	(main.deck_orders.handlers[&"field"] as FieldOrders)._hits.clear()
 	(main.deck_orders.handlers[&"field"] as FieldOrders).notices = NoticeRules.new()
+
+
+## The first tap after an order looks and says so, the second on the same place sends.
+func _a_second_tap_sends() -> void:
+	var men: Array[Node2D] = _squad(T.INFANTRY, 3, _field)
+	var foe: UnitBase = _foe(_field + _field.direction_to(_far) * 45.0)
+	var goes: Callable = func() -> bool: return men.all(_goes_to.bind(_far))
+	var used: Callable = func() -> void:
+		_stop(men)
+		await _in_hand(men)
+		tap_at(screen_of(foe.get_visual_position()))
+		await wait(0.8)
+		tap_at(_dot(_far))
+	await used.call()
+	expect(line() == "Tap there again: 3 go." and not goes.call() and _same(_sel.selected, men), "the first tap says '%s'" % line())
+	var view: Vector2 = map.camera.position
+	await wait(0.4)
+	tap_at(_dot(_far) + Vector2(5, 3))
+	expect(goes.call() and _sel.selected.is_empty() and line().begins_with("3 march"), "the second tap sends %d, %d in the hand: '%s'" % [men.filter(_goes_to.bind(_far)).size(), _sel.selected.size(), line()])
+	expect(map.camera.position == view, "the second tap moves the picture")
+	expect(_small.is_flag_shown(), "no flag on the small map where they go")
+	await wait(FieldMinimap.FLAG_SECONDS + 0.2)
+	expect(not _small.is_flag_shown() and not _small._flag.is_finite(), "the flag stays for ever")
+	# A twitch of the same thumb, another place, others in the hand, a pan of the
+	# small map in between: none of them sends.
+	var other: Vector2 = _dot(_far) + Vector2(0, 30 if _small.spot_of(_far).y < 45.0 else -30)
+	for case: String in ["at once", "elsewhere", "more in hand", "a pan", "late"]:
+		await used.call()
+		await wait(0.0 if case == "at once" else 0.4)
+		if case == "elsewhere":
+			tap_at(other)
+			await wait(0.4)
+		elif case == "more in hand":
+			men.append(place(T.INFANTRY, 0, _field))
+			men[-1].command_stop()
+			_sel.selected.append(men[-1])
+		elif case == "a pan":
+			pull(_dot(_far), Vector2(40, 0))
+			await wait(0.4)
+		elif case == "late":
+			(main.deck_orders.handlers[&"field"] as FieldOrders)._looked["msec"] -= FieldOrders.AGAIN_ENDS_MSEC
+		tap_at(_dot(_far))
+		expect(not goes.call(), "%s: the tap sends them: '%s'" % [case, line()])
+		if case == "elsewhere":
+			await wait(0.4)
+			tap_at(_dot(_far))
+			expect(goes.call(), "the third tap, on the place of the second, sends nobody: '%s'" % line())
+	# Whoever falls in between changes nothing.
+	await used.call()
+	await wait(0.4)
+	(men.pop_back() as UnitBase).take_damage(9999.0)
+	await frames(3)
+	tap_at(_dot(_far))
+	expect(goes.call(), "after a loss the second tap sends nobody: '%s'" % line())
+	remove(men + [foe])
+	main._battlefield_feedback.fronts.clear()
+	(main.deck_orders.handlers[&"field"] as FieldOrders)._hits.clear()
+	(main.deck_orders.handlers[&"field"] as FieldOrders).notices = NoticeRules.new()
+
+
+## Soldiers who are sent: the shrine catches the thumb from 24 px, the sleeping Site only
+## on its mark. A minute before it opens the Site catches as before.
+func _a_thumb_beside_a_shrine() -> void:
+	var men: Array[Node2D] = _squad(T.INFANTRY, 3, _field)
+	var scout: UnitBase = place(T.SCOUT, 0, _field + Vector2(0, 60))
+	scout.command_stop()
+	await _in_hand(men)
+	var shrine: Vector2 = _small.spot_of(map.shrines[0].global_position)
+	var site: Vector2 = _small.spot_of(map.sacred_site.global_position)
+	var away: Vector2 = Vector2(0, signf(shrine.y - site.y))
+	var between: Vector2 = site + away * 9.0
+	_small._sleeps = true
+	expect(_small._goal_near(shrine + away * 5.0 + Vector2(-21, 0)) == shrine, "a thumb 21 px beside the shrine misses it")
+	expect(_small._goal_near(shrine + away * 5.0 + Vector2(-27, 0)) != shrine, "the shrine catches from 27 px")
+	expect(_small._goal_near(between) != site, "the sleeping Site catches from 9 px")
+	expect(_small._goal_near(site) == site, "a tap on the sleeping Site is not the Site")
+	expect(_small._mark_near(between) == site, "a look beside the Site misses it")
+	_small._sleeps = false
+	expect(_small._goal_near(between) == site, "the Site that matters misses the thumb 9 px beside it")
+	_sel.select_many([scout] as Array[Node2D])
+	expect(_small._goal_near(shrine + away * 5.0 + Vector2(-21, 0)) != shrine, "the Scout is drawn to a shrine 21 px away")
+	for left: float in [SacredChip.NEAR_SECONDS + 5.0, SacredChip.NEAR_SECONDS - 5.0]:
+		var seen: Dictionary = snap().duplicate(true)
+		seen["field"]["sacred"]["wake_remaining"] = left
+		_small.refresh(seen)
+		expect(_small._sleeps == (left > SacredChip.NEAR_SECONDS), "with %d s to go the Site sleeps: %s" % [left, _small._sleeps])
+	remove(men + [scout])
+
+
+## The hand is empty after a "next", and its flag is still seen for a moment.
+func _the_next_flag_stays() -> void:
+	var men: Array[Node2D] = _squad(T.INFANTRY, 3, _field)
+	await _in_hand(men)
+	tap_at(_dot(_far))
+	await _in_hand(men)
+	pull(_dot(_far), UP)
+	var overlay: Node = map.get_node("CommandPaths")
+	expect(_sel.selected.is_empty() and men.all(func(man: UnitBase) -> bool: return not man.queued_orders.is_empty()), "fixture: no next order: '%s'" % line())
+	expect(overlay.get_queued_destination_markers().size() == 1, "nobody is picked, and the flag of the next order is gone")
+	await wait(2.8)
+	expect(overlay.get_queued_destination_markers().is_empty(), "the flag of the next order stays for ever")
+	remove(men)
 
 
 ## For people who are sent a place beside a town is that place, for a look the town.
@@ -543,9 +648,38 @@ func _who_is_under_the_finger() -> void:
 				"%s, %.0f beside him: the finger means %s" % ["hidden" if hidden else "before it", there, "him" if meant == foe else "the building"])
 			if hidden:
 				foe.get_node("OccludedUnitEcho").free()
+	# The finger on his very outline means him, with whatever he does; beside it the wall.
+	var worker: UnitBase = place(T.VILLAGER, 1, wall)
+	worker.command_stop()
+	worker.set_process(false)
+	foe.global_position += Vector2(900, 0)
+	foe.set("_visual_position", foe.global_position)
+	var overlay: Node = map.get_node("UnitOcclusionOverlay")
+	overlay.allow_headless_fixture = true
+	overlay.set_process(false)
+	worker.global_position = house.get("_sprite").global_position + Vector2(0, -8)
+	worker.set("_visual_position", worker.global_position)
+	await look_at_place(worker.global_position)
+	overlay._process(0.11)
+	var on_line: Vector2 = Vector2.INF
+	for x: int in range(-30, 31, 2):
+		for y: int in range(-60, 10, 2):
+			var at: Vector2 = worker.global_position + Vector2(x, y)
+			if not on_line.is_finite() and _sel._is_touch_on_unit_echo(worker, at) and _sel._enemy_building_under(at) == house:
+				on_line = at
+	expect(on_line.is_finite(), "fixture: no outline behind the house")
+	for attacked: bool in [false, true]:
+		for man: UnitBase in men:
+			if attacked:
+				man.command_attack_building(house)
+		expect(_sel._enemy_near(on_line) == worker, "%s: the finger on his outline means the building" % ("attacked" if attacked else "quiet"))
+		expect(_sel._enemy_near(on_line + Vector2(45, 0)) != worker, "beside his outline it means him")
+	_stop(men)
+	await _none_in_hand()
+	expect(_sel._get_node_at(on_line) == worker, "with nobody picked the finger on his outline means the building")
 	main._player_buildings[1].erase(house)
 	house.free()
-	remove(men + [foe])
+	remove(men + [foe, worker])
 
 
 ## Men with blades run from three tiles, Archers shoot from there.
@@ -635,7 +769,7 @@ func _same(some: Array, others: Array) -> bool:
 	return some.size() == others.size() and some.all(func(unit: Variant) -> bool: return unit in others)
 
 
-## A walkable place far from the field whose dot lies clear of every mark.
+## A walkable place far from the field, not on the way home, whose dot lies clear of every mark.
 func _away_from_marks() -> Vector2:
 	var marks: Array = map.shrines.map(func(shrine: Node2D) -> Vector2: return shrine.global_position) + [tc.global_position, map.sacred_site.global_position]
 	for entry: Variant in main._player_buildings[1]:
@@ -645,7 +779,8 @@ func _away_from_marks() -> Vector2:
 		for y: int in range(6, MapData.MAP_HEIGHT - 6, 3):
 			var at: Vector2 = map.tile_to_world(Vector2i(x, y))
 			if map.is_tile_walkable(Vector2i(x, y)) and FieldOrders.tiles_between(at, _field) > 24.0 \
-					and marks.all(func(mark: Vector2) -> bool: return _small.spot_of(mark).distance_to(_small.spot_of(at)) > 18.0):
+					and FieldOrders.tiles_between(at, tc.global_position) > FieldOrders.tiles_between(_field, tc.global_position) \
+					and marks.all(func(mark: Vector2) -> bool: return _small.spot_of(mark).distance_to(_small.spot_of(at)) > FieldMinimap.SHRINE_REACH + 4.0):
 				return at
 	expect(false, "no free place on the small map")
 	return _field

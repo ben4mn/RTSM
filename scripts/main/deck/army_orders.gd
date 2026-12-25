@@ -391,6 +391,11 @@ func note_pick(with_order: bool = false) -> void:
 	_is_used = with_order
 
 
+## A tap on the small map has looked where they may go: they stay for the second one.
+func note_look() -> void:
+	_quiet = 0.0
+
+
 func send_to(place: Vector2) -> void:
 	_dragged.assign(_fighters())
 	_drop(_field_target(place))
