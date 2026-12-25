@@ -61,6 +61,8 @@ var _was_raided: bool = false
 var _refused: Dictionary = {}
 ## Who stood before the source of the last tap: a double tap means him.
 var _before_it: WeakRef
+## Whom that tap sent, from `note_orders`, the job they left, "" when idle, and its Undo.
+var _sent_there: Dictionary = {}
 
 
 func ready() -> void:
@@ -84,6 +86,7 @@ func tick() -> void:
 func tap(found: Dictionary, world: Vector2) -> bool:
 	var selection: SelectionManager = main.game_map.selection_mgr
 	_before_it = null
+	_sent_there = {}
 	if GameManager.current_state != GameManager.GameState.PLAYING or selection.let_go_recently():
 		return false
 	var army: ArmyOrders = orders.handlers[&"army"]
@@ -96,6 +99,7 @@ func tap(found: Dictionary, world: Vector2) -> bool:
 		return true
 	var done: bool = _do(found, world, selection)
 	if done:
+		_sent_there["undo"] = deck.undo.newest()
 		orders.refresh()
 	return done
 
@@ -241,6 +245,10 @@ func _pick_who_stands_there() -> void:
 	var man := _before_it.get_ref() as UnitBase if _before_it != null else null
 	_before_it = null
 	if man != null and man.is_inside_tree() and man.current_state != UnitBase.State.DEAD:
+		# He was meant from the start: nobody leaves his work for it.
+		if _sent_there.has("entries") and is_same(_sent_there["undo"], deck.undo.newest()):
+			_moves().take_back(_sent_there["entries"], _sent_there["from"])
+			_sent_there = {}
 		main.game_map.selection_mgr.select_single(man)
 		orders.refresh()
 
@@ -473,6 +481,7 @@ func _send_gatherers(source: Node2D, workers: Array[Villager], op: String, paylo
 		before = before.filter(func(entry: Dictionary) -> bool: return entry["worker"].get_ref() in sent)
 		main._supersede_worker_orders(0, sent)
 		_moves().seal_orders(before)
+		_sent_there = {"entries": before, "from": spared.get("source", "")}
 		if spared.is_empty():
 			deck.undo.push("%d to %s" % [sent.size(), source.get_resource_type().capitalize()], UndoStack.SECONDS, _moves().send_back.bind(before))
 	VFX.gather_indicator(main.get_tree(), source.global_position)

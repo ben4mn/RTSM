@@ -278,6 +278,10 @@ func _diggers() -> int:
 	return own_villagers().filter(func(worker: Villager) -> bool: return worker.get_economy_task() == "gold").size()
 
 
+func _jobs_now() -> Array:
+	return own_villagers().map(func(worker: Villager) -> String: return worker.get_economy_task())
+
+
 ## A point of the screen on the man where the finger would find him, on or off
 ## the picture of any source.
 func _point_on(man: UnitBase, source: ResourceNode) -> Vector2:
@@ -323,6 +327,8 @@ func _the_gold_before_the_miner() -> void:
 					continue
 				tested += 1
 				var before: int = _hands(source)
+				var jobs: Array = _jobs_now()
+				var undos: int = deck.undo.size()
 				tap_at(point)
 				await frames(2)
 				expect(_selection.selected.is_empty() and _hands(source) == before + 1, "%s, zoom %s, %s: %d picked, %d work there instead of %d: %s" % [size, zoom, kind, _selection.selected.size(), _hands(source), before + 1, line()])
@@ -330,6 +336,7 @@ func _the_gold_before_the_miner() -> void:
 				tap_at(point)
 				await frames(2)
 				expect(_selection.selected == [workers[0]], "%s, zoom %s, %s: a double tap picks %s" % [size, zoom, kind, _selection.selected])
+				expect(_jobs_now() == jobs and deck.undo.size() == undos, "%s, zoom %s, %s: a double tap on him moves others: %s, then %s, Undo %s" % [size, zoom, kind, jobs, _jobs_now(), deck.undo.newest_label()])
 				await _clear()
 				# Another tap later is one more.
 				if zoom == 0.94 and kind == "gold":
@@ -341,6 +348,16 @@ func _the_gold_before_the_miner() -> void:
 						tap_at(point)
 						await frames(2)
 						expect(_selection.selected.is_empty() and _diggers() == before + 2, "two slow taps send %d: %s" % [_diggers() - before, line()])
+						# Of three only the one of the double tap goes back.
+						await wait(0.8)
+						point = _point_on(workers[0], source)
+						if point.is_finite():
+							tap_at(point)
+							tap_at(point)
+							await frames(2)
+							expect(_selection.selected.size() == 1 and _diggers() == before + 2 and deck.undo.newest_label() == "2 to Gold", "a double tap after two: %d more, Undo %s" % [_diggers() - before, deck.undo.newest_label()])
+							deck.undo.pop()
+							expect(_diggers() == before, "Undo after it leaves %d more" % (_diggers() - before))
 					await _clear()
 	expect(tested >= 6, "only %d places tested" % tested)
 	# He walks past the gold, a soldier too; who stands idle there is meant himself.
