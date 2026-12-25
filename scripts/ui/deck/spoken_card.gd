@@ -18,6 +18,8 @@ static func describe(card: DeckCard) -> String:
 		parts.append(card.badge + (" soldier" if card.badge == "1" else " soldiers"))
 	elif card.badge.is_valid_int() and card.layout == DeckCard.Layout.CARD:
 		parts.append(card.badge + " in training")
+	if card.coming > 0:
+		parts.append("%d in training" % card.coming)
 	if card.progress >= 0.0:
 		parts.append("%d percent done" % roundi(card.progress * 100.0))
 	return ", ".join(parts)

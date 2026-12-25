@@ -13,12 +13,17 @@ const LOOK_MSEC := 1000
 const ANSWER_MSEC := 2000
 const GLOW_MSEC := 3000
 const RUNS_HOME := "Your army runs to town. New soldiers meet there."
+## Whoever opens Train so often in a match is told of the pull on a type button.
+const OPENED_BEFORE_HINT := 3
+const HINT_SECONDS := 5.0
 const STATE := TrainOffers.State
 
 var sightings := EnemySightings.new()
 var _advice: SoldierAdvice
 var _news := NewCards.new(_ages())
 var _hire: HireOrders
+## How often Train was opened in this match; -1 once the hint was given.
+var _opened: int = 0
 var _next_look: int = 0
 var _glow_until: int = 0
 ## Online: orders the server has not answered yet, oldest first.
@@ -50,6 +55,52 @@ func handle(id: StringName, args: Dictionary) -> void:
 		var going: bool = not turned and buy(offer, args["kind"] == &"tap")
 		if args["kind"] == &"repeat":
 			held(id, offer, going)
+		elif going and deck.bar_name == &"train" and not args.get("kept", false):
+			_tell_pull(TYPES[id])
+
+
+## A type button was pulled up: the same as a tap on the card of its unit,
+## whether that is on the screen or not.
+func one_more(type: int) -> void:
+	if GameManager.pull_hints_left > 0:
+		GameManager.pull_hints_left = 0
+		GameManager.save_preferences()
+	var offers: Dictionary[int, Dictionary] = TrainOffers.survey(main, _build_orders().asked_types())
+	var offer: Dictionary = offers[type]
+	# A second tap on that card would take the building back. A pull up never does.
+	if offer["state"] == STATE.BUILD and not offer["missing"].is_empty() and orders.is_kept(BuildBar.id_of(offer["kind"])):
+		orders.say_missing(DeckWords.building(offer["kind"]), offer["missing"])
+		return
+	(deck.panel(&"train") as TrainBar).learn_needs(offers)
+	orders.carry_out(id_of(type), {"kind": &"tap", "position": Vector2.INF, "count": 1}, self)
+
+
+## What that would bring: "+1 Archer", or "+ Range" when it is missing. Else why
+## nobody comes, in the words of the card.
+func brings(type: int) -> String:
+	var offer: Dictionary = TrainOffers.survey(main, _build_orders().asked_types())[type]
+	match offer["state"]:
+		STATE.BUILD:
+			return "+ " + DeckWords.building(offer["kind"])
+		STATE.COMING:
+			return DeckWords.building(offer["kind"]) + " coming"
+		STATE.ROOM:
+			return "No room"
+		STATE.FULL:
+			return "Full"
+	return "+1 " + DeckWords.unit(type)
+
+
+## He opens Train again and again for soldiers whose button stands there.
+func _tell_pull(type: int) -> void:
+	var button: DeckCard = deck.card(ArmyOrders.TYPE_OF.find_key(type)) if ArmyOrders.TYPE_OF.values().has(type) else null
+	if _opened < OPENED_BEFORE_HINT or GameManager.pull_hints_left <= 0 or button == null or not button.is_visible_in_tree() \
+			or int(deck.snapshot["army"]["types"][type]["have"]) == 0 or deck.is_saying() or deck.panel(ControlDeck.LESSON_AREA).visible:
+		return
+	_opened = -1
+	GameManager.pull_hints_left -= 1
+	GameManager.save_preferences()
+	deck.say("Quicker: pull %s up. One more each time." % button.caption, HINT_SECONDS)
 
 
 static func id_of(type: int) -> StringName:
@@ -66,6 +117,11 @@ func _buy_scout() -> void:
 func add_to_snapshot(snapshot: Dictionary) -> void:
 	var data: Dictionary = {"meet": _meet_word(), "news": _news.is_waiting()}
 	snapshot["train"] = data
+	# As on the cards of the bar: those in the queues and those that wait for money.
+	data["coming"] = TrainOffers.in_queues(main)
+	for id: StringName in snapshot["kept"]:
+		if TYPES.has(id):
+			data["coming"][TYPES[id]] = data["coming"].get(TYPES[id], 0) + 1
 	if deck.bar_name != &"train":
 		return
 	var offers: Dictionary[int, Dictionary] = TrainOffers.survey(main, _build_orders().asked_types())
@@ -255,6 +311,8 @@ func _possible(offers: Dictionary[int, Dictionary]) -> Array[int]:
 
 func _on_bar_changed(bar: StringName) -> void:
 	if bar == &"train":
+		if _opened >= 0:
+			_opened += 1
 		orders.refresh()
 	_show_spot()
 

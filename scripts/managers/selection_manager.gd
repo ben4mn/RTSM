@@ -1192,13 +1192,13 @@ func _send_off(at: Vector2) -> void:
 	gives_back = true
 	_clear_selection()
 	gives_back = false
-	_keep_sent(men)
+	keep_sent(men)
 	_note_done(at)
 	_let_go_msec = Time.get_ticks_msec()
 	sent_off.emit()
 
 
-func _keep_sent(people: Array[Node2D]) -> void:
+func keep_sent(people: Array[Node2D]) -> void:
 	_sent = people
 	_sent_msec = Time.get_ticks_msec()
 
@@ -1256,7 +1256,7 @@ func _give_back(tells: bool = true) -> void:
 	select_many(again)
 	gives_back = false
 	if again.is_empty():
-		_keep_sent(scouts)
+		keep_sent(scouts)
 	if tells:
 		scout_sent.emit(again.size())
 

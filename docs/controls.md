@@ -66,6 +66,7 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 **Train** (7 places): Villager, Warrior, Archer, Rider, Siege, Meet, Hire.
 - Tap trains one at the building that is free first, from anywhere, whoever is picked. Hold keeps training.
 - Its building is missing: the card is that building ("+ Range") and a tap builds it near home, then "Coming". "No room": build a House.
+- **Quicker: pull a type button up** (Archers, Riders, Warriors, Siege). One more of that kind, the same as a tap on its card, from anywhere, whoever is picked. Your hand, the view and an open row stay as they are. A plate says what you get before you lift: "+1 Archer", "+ Range", or why nobody comes: "No room", "Full", "Range coming". A small number in the corner of the button: so many are in training or wait for money.
 - **Meet:** where new soldiers go. "At town" or "At army"; tap switches. The army is the group that fights, else the large group nearest to the enemy's town; two men at a shrine are none. Who is on his way keeps to the group he was sent to while it stands nearer to the enemy. Drag the flag to the map or minimap: there. When the army falls it goes back to town.
 - **Hire** (from Age II): one soldier for gold alone, here in 5 s. 100 gold; each one makes the next 25 dearer, and every 30 s it falls by 25 again. The card shows what the next one costs. It sends what beats the enemies you saw.
 

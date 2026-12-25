@@ -17,7 +17,10 @@ const PIN_RADIUS := 22.0
 ## long after the order.
 const PLATE := Vector2(66, 28)
 const PLATE_WIDE := Vector2(104, 28)
+const PLATE_TEXT := 17
 const PLATE_UP := 74.0
+## Over a button that is pulled up it stands clear of the thumb's way.
+const PLATE_UP_CARD := 76.0
 const PLATE_SECONDS := 0.7
 ## "9 run" stands where they run to a little longer.
 const RUN_SECONDS := 1.2
@@ -38,8 +41,10 @@ var _plate_at: Vector2
 var _plate_left: float = 0.0
 ## Who runs, for the plate at the place they run to.
 var _runners: int = 0
-## The same plate over a button that is pulled down, above the deck.
+## The same plate over a button that is pulled, above the deck. `_card_words` is
+## what a pull up brings, "" on the way down.
 var _card_plate := Control.new()
+var _card_words: String = ""
 
 
 func _init() -> void:
@@ -58,7 +63,7 @@ func setup(deck: Control) -> void:
 	_pin.hide()
 	deck.add_child(_pin)
 	_card_plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_card_plate.draw.connect(func() -> void: draw_plate(_card_plate, TapRules.Order.BACK, 1.0))
+	_card_plate.draw.connect(func() -> void: draw_plate(_card_plate, TapRules.Order.BACK if _card_words == "" else TapRules.Order.NEXT, 1.0, _card_words))
 	_card_plate.hide()
 	deck.add_child(_card_plate)
 
@@ -109,9 +114,13 @@ func run(count: int, place: Vector2) -> void:
 
 
 ## This button is pulled down: "Fall back" stands over it until the finger lifts.
-func pull_card(button: Rect2) -> void:
-	var half: float = PLATE_WIDE.x * 0.5 + 4.0
-	_card_plate.global_position = Vector2(clampf(button.get_center().x, half, _card_plate.get_viewport_rect().size.x - half), button.position.y - PLATE_WIDE.y)
+## With `brings` it is pulled up: "+1 Archer".
+func pull_card(button: Rect2, brings: String = "") -> void:
+	_card_words = brings
+	var half: float = maxf(PLATE_WIDE.x, _width_for(brings)) * 0.5 + 4.0
+	_card_plate.global_position = Vector2(clampf(button.get_center().x, half, _card_plate.get_viewport_rect().size.x - half),
+		button.position.y - (PLATE_WIDE.y if brings == "" else PLATE_UP_CARD + PLATE.y * 0.5))
+	_card_plate.queue_redraw()
 	_card_plate.show()
 
 
@@ -122,6 +131,15 @@ func end_card_pull() -> void:
 
 func card_plate_shown() -> bool:
 	return _card_plate.visible
+
+
+## What it says, "" without one.
+func card_plate_text() -> String:
+	return "" if not _card_plate.visible else (_card_words if _card_words != "" else PLATE_WORDS[TapRules.Order.BACK])
+
+
+static func _width_for(text: String) -> float:
+	return DeckCard.FACE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, PLATE_TEXT).x + 34.0
 
 
 func plate_shown() -> String:
@@ -214,7 +232,7 @@ func _draw_plate(pixel: float) -> void:
 static func draw_plate(on: CanvasItem, order: TapRules.Order, fade: float, text: String = "") -> void:
 	var size: Vector2 = PLATE_WIDE if order == TapRules.Order.BACK else PLATE
 	if text != "" and text != PLATE_WORDS[order]:
-		size.x += 20.0
+		size.x = maxf(size.x + 20.0, _width_for(text))
 	var color: Color = INSIDE if order in [TapRules.Order.RUN, TapRules.Order.BACK] else MARCH
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(KingdomTheme.INK, 0.9 * fade)
@@ -222,7 +240,7 @@ static func draw_plate(on: CanvasItem, order: TapRules.Order, fade: float, text:
 	box.set_border_width_all(2)
 	box.set_corner_radius_all(8)
 	on.draw_style_box(box, Rect2(-size * 0.5, size))
-	on.draw_string(DeckCard.FACE, Vector2(-size.x * 0.5 + 24.0, 6.0), PLATE_WORDS[order] if text == "" else text, HORIZONTAL_ALIGNMENT_CENTER, size.x - 30.0, 17, Color(KingdomTheme.PARCHMENT, fade))
+	on.draw_string(DeckCard.FACE, Vector2(-size.x * 0.5 + 24.0, 6.0), PLATE_WORDS[order] if text == "" else text, HORIZONTAL_ALIGNMENT_CENTER, size.x - 30.0, PLATE_TEXT, Color(KingdomTheme.PARCHMENT, fade))
 	var tip: float = -1.0 if order == TapRules.Order.NEXT else 1.0
 	var arrow := Vector2(-size.x * 0.5 + 15.0, 0.0)
 	# Who flees gets two arrows, so that it is no other word for a march.

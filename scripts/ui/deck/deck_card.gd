@@ -13,6 +13,7 @@ extends Control
 ##   confirm      the ring filled (Hold.CONFIRM)
 ##   drag_start, drag_move, drop, drag_cancel      (draggable)
 ##   pull_start, pull_cancel, pull     a short stroke down that began here (`pull`)
+##   raise_start, pull_cancel, raise   the same up, inside `drag_from` (`rises`)
 ##   down, slide, lift, drag_cancel   every move of the finger (`leads`)
 signal acted(id: StringName, args: Dictionary)
 ## It goes away or moves: the place (viewport units) it had until now.
@@ -91,6 +92,8 @@ var leads: bool = false
 var lets_through: Callable = Callable()
 ## Reads the short stroke down from this button. Null where that means nothing.
 var pull: PullRules
+## With `pull`: a short stroke up means something, too.
+var rises: bool = false
 ## Asked before each repeat, and before a hold (Hold.ONCE): false waits (online, until
 ## the queue has grown; Army, while the other thumb is on the map).
 var repeat_gate: Callable = Callable()
@@ -107,6 +110,8 @@ var missing: Dictionary = {}: set = _set_missing
 ## A number: beside the icon on a PAD, in the top right corner elsewhere.
 var badge: String = "": set = _set_badge
 var badge_warn: bool = false: set = _set_badge_warn
+## On a PAD: so many more are on their way, a small number in the corner.
+var coming: int = 0: set = _set_coming
 ## On a TEXT card, in the place of the prices: "12 s". On a CARD, a line under
 ## picture and prices: "3 upgrades".
 var need: String = "": set = _set_need
@@ -162,7 +167,8 @@ var _landed: Vector2
 var _left: bool = false
 var _spent: bool = false
 var _dragging: bool = false
-var _pulling: bool = false
+## &"pull" or &"raise" while lifting the finger means that.
+var _pulling: StringName = &""
 var _leading: bool = false
 var _repeats: int = 0
 var _next_repeat: int = 0
@@ -445,28 +451,41 @@ func _move(point: Vector2) -> void:
 
 ## Says when it begins and when it is over: too long, too slow, not straight.
 func _is_pulled() -> bool:
-	var pulled: bool = not _spent and pull.is_pull_off_button(Time.get_ticks_msec(), get_viewport_rect().size.y)
-	if not pulled:
+	var stroke: StringName = _stroke()
+	if stroke != _pulling:
 		_stop_pulling()
-	elif not _pulling:
-		_pulling = true
-		_left = true
-		set_process(true)
-		_report(&"pull_start", _landed)
-	return pulled
+		if stroke != &"":
+			_pulling = stroke
+			_left = true
+			set_process(true)
+			_report(StringName(stroke + "_start"), _landed)
+	return stroke != &""
+
+
+## A stroke up that has left the pad is a drag onto the map, one after a hold is
+## neither, and one from below the button belongs to the phone.
+func _stroke() -> StringName:
+	if _spent:
+		return &""
+	var now: int = Time.get_ticks_msec()
+	if pull.is_pull_off_button(now, get_viewport_rect().size.y):
+		return &"pull"
+	if rises and _repeats == 0 and drag_from.has_point(_position) and get_global_rect().grow(REACH).has_point(_landed) and pull.is_rise_off_button(now):
+		return &"raise"
+	return &""
 
 
 func _stop_pulling() -> void:
-	if _pulling:
-		_pulling = false
+	if _pulling != &"":
+		_pulling = &""
 		_report(&"pull_cancel", _landed)
 
 
 func _lift() -> void:
 	var kind: StringName = &""
-	if _pulling:
-		kind = &"pull"
-		_pulling = false
+	if _pulling != &"":
+		kind = _pulling
+		_pulling = &""
 	elif _leading:
 		kind = &"lift"
 	elif _dragging:
@@ -499,7 +518,7 @@ func _end() -> void:
 
 
 func _process(_delta: float) -> void:
-	if _pulling:
+	if _pulling != &"":
 		if not _is_pulled():
 			_move(get_global_transform().affine_inverse() * _position)
 		return
@@ -531,7 +550,7 @@ func _process(_delta: float) -> void:
 
 
 func _report(kind: StringName, at: Vector2, count: int = 1) -> void:
-	if kind in [&"down", &"tap", &"hold", &"repeat", &"confirm", &"drop", &"pull"]:
+	if kind in [&"down", &"tap", &"hold", &"repeat", &"confirm", &"drop", &"pull", &"raise"]:
 		AudioManager.play_ui("button_click")
 		HAPTICS.tap()
 	acted.emit(id, {"kind": kind, "position": at, "count": count})
@@ -613,6 +632,12 @@ func _set_badge(value: String) -> void:
 func _set_badge_warn(value: bool) -> void:
 	if value != badge_warn:
 		badge_warn = value
+		queue_redraw()
+
+
+func _set_coming(value: int) -> void:
+	if value != coming:
+		coming = value
 		queue_redraw()
 
 
@@ -817,8 +842,8 @@ func _draw() -> void:
 		_draw_clock(Vector2(size.x - 8, 9) if layout == Layout.TEXT else (Vector2(9, size.y - 10) if layout != Layout.TALL and need.is_empty() else Vector2(10, 24)), ink, light)
 	if draw_extra.is_valid() and not closes:
 		draw_extra.call(self)
-	var number: String = shown_badge()
-	if layout != Layout.PAD and not number.is_empty():
+	var number: String = shown_badge() if layout != Layout.PAD else (str(coming) if coming > 0 else "")
+	if not number.is_empty():
 		var width: float = maxf(16.0, _text_width(number, TEXT_MIN) + 8.0)
 		var pill := StyleBoxFlat.new()
 		# "+3": so many wait for you, in the gold of "do this now".

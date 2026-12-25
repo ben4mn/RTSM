@@ -84,6 +84,12 @@ var _held_at: int = 0
 var _on_lift: StringName = &""
 ## Who was in your hand when that finger came down.
 var _held_before: Array = []
+## Everybody who was, who had just been sent out of it, whether they had left it
+## without him, and whether they had their order: a pull up gives all that back.
+var _hand_before: Array = []
+var _sent_before: Array[Node2D] = []
+var _alone_before: bool = false
+var _used_before: bool = false
 ## Where nobody was to help, and until when Army calls them there.
 var _called_to := Vector2.INF
 var _call_ends: int = 0
@@ -143,12 +149,16 @@ func handle(id: StringName, args: Dictionary) -> void:
 	var kind: StringName = args["kind"]
 	if kind in [&"drag_start", &"drag_move", &"drop", &"drag_cancel"]:
 		_drag(id, args)
-	elif kind in [&"pull_start", &"pull_cancel", &"pull"]:
+	elif kind in [&"pull_start", &"raise_start", &"pull_cancel", &"pull", &"raise"]:
 		_pull_off(id, args)
 	elif TYPE_OF.has(id):
 		match kind:
 			&"down":
 				_held_before = _fighters()
+				_hand_before = _picked().duplicate()
+				_sent_before = main.game_map.selection_mgr.just_sent()
+				_alone_before = _went_alone
+				_used_before = _is_used
 				_on_lift = &"see" if _is_second(id) else &"" if _pick(_choose(id))["stays"] else &"look"
 			&"lift", &"tap":
 				_lift_type(id)
@@ -695,13 +705,22 @@ func _sent_by(id: StringName) -> Array:
 	return _choose(id)["units"]
 
 
-## A short stroke down that began on the button: those fall back.
+## A short stroke down that began on the button: those fall back. One up: one
+## more of them is trained.
 func _pull_off(id: StringName, args: Dictionary) -> void:
 	if args["kind"] == &"pull_start":
 		marks.pull_card(deck.card(id).get_global_rect())
 		return
+	var train: TrainOrders = orders.handlers[&"train"]
+	if args["kind"] == &"raise_start":
+		marks.pull_card(deck.card(id).get_global_rect(), train.brings(TYPE_OF[id]))
+		return
 	marks.end_card_pull()
 	if args["kind"] == &"pull_cancel":
+		return
+	if args["kind"] == &"raise":
+		_give_hand_back()
+		train.one_more(TYPE_OF[id])
 		return
 	var units: Array = _sent_by(id)
 	if units.is_empty():
@@ -710,6 +729,25 @@ func _pull_off(id: StringName, args: Dictionary) -> void:
 	main.game_map.selection_mgr.outrank_map_finger()
 	_select(units)
 	_fall_back(units)
+
+
+## The finger picked its men when it landed. It meant something else, so whoever was
+## in the hand is there again.
+func _give_hand_back() -> void:
+	_on_lift = &""
+	deck.say("", 0.0)
+	var before: Array[Node2D] = []
+	before.assign(_hand_before.filter(func(node: Variant) -> bool: return is_instance_valid(node)))
+	if before != _picked():
+		var selection: SelectionManager = main.game_map.selection_mgr
+		selection.gives_back = true
+		selection.select_many(before)
+		selection.gives_back = false
+		# The next pull up on the map still means those.
+		if not _sent_before.is_empty():
+			selection.keep_sent(_sent_before)
+	_went_alone = _alone_before
+	_is_used = _used_before
 
 
 func _aim(at: Vector2, target: Dictionary) -> void:

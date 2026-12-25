@@ -68,6 +68,8 @@ func note_use(card: DeckCard, kind: StringName) -> void:
 func note_closed(bar: StringName) -> void:
 	if not HINTED.has(bar) or _closed < 0 or Time.get_ticks_msec() - _bought_at > AFTER_MSEC or not GameManager.hold_shortcuts_enabled:
 		return
+	if _deck.is_saying() and _closed == CLOSES_BEFORE_HINT - 1:
+		return  # What is being read comes first.
 	_closed += 1
 	if _closed == CLOSES_BEFORE_HINT and GameManager.hold_hints_left > 0:
 		GameManager.hold_hints_left -= 1
