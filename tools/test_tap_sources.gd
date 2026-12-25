@@ -120,6 +120,8 @@ func _villagers_hunt() -> void:
 	for worker: Villager in own_villagers():
 		worker.command_stop()
 		worker.parked = true
+		# Whoever stands on it catches the tap.
+		worker.global_position = tc.global_position + Vector2(-60, 160)
 	await wait(0.8)
 	tap_at(screen_of(boar.global_position))
 	await frames(2)
@@ -146,7 +148,7 @@ func _soldiers_hunt() -> void:
 	print("[METRIC] three warriors fell the boar, the worst has %.0f%% left" % (least * 100.0))
 	expect(men.all(func(man: UnitBase) -> bool: return is_instance_valid(man) and man.current_state != UnitBase.State.DEAD) and least > 0.4, "the boar costs a soldier")
 	expect(boar.remaining == 400 and boar.last_striker_owner == 0 and alerts[0] == 0, "the carcass has %d food, %d alarms" % [boar.remaining, alerts[0]])
-	expect(await step_until(func() -> bool: return men.all(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.IDLE), 20.0) and _wild.hunt.after(boar, 0) == 0, "they do not stop")
+	expect(await step_until(func() -> bool: return men.all(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.IDLE), 20.0) and _wild.hunt.after(boar, 0) == 0, "they do not stop: %s" % [men.map(func(man: UnitBase) -> Array: return [man.current_state, man.attack_move, man.global_position, man.move_target, man.orders_given])])
 	expect(men.all(func(man: UnitBase) -> bool: return man.global_position.distance_to(boar.global_position) > 100.0), "they stand on the carcass and catch the tap meant for it")
 	remove(men)
 	deck.undo.clear()
