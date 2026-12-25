@@ -70,7 +70,8 @@ func run_cases() -> void:
 	await wait(0.4)
 	expect(deck.bar_name == &"", "the bar goes with the thumb")
 
-	_says("Hold Train and tap Meet. New soldiers go to your army.", &"train:meet")
+	# He has let go: nobody asks him to hold it again.
+	_says("Tap Train, then Meet. New soldiers go to your army.", &"train:meet")
 	touch(0, center(&"pad:train"), true)
 	await wait(0.5)
 	_says("Keep holding. Tap Meet. New soldiers go to your army.", &"train:meet")

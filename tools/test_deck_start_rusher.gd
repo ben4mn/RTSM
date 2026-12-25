@@ -67,6 +67,7 @@ func visitors(at: Vector2) -> Array:
 	visit._sent = two.duplicate()
 	main.ai_controller._raid_units = two.duplicate()
 	guide()._won_told = false
+	guide()._won_left = 0.0
 	return two
 
 
@@ -168,8 +169,16 @@ func _victory() -> void:
 	expect(guide().visit.is_over() and not guide().visit.won, "called away counts as beaten")
 	remove(two)
 	two = visitors(Opening.nearest_shrine(map).global_position)
+	# A third one still strikes his men: nothing is won yet.
+	var third: UnitBase = place(T.INFANTRY, 1, men()[0].global_position + Vector2(90, 0))
+	third.set_process(false)
+	third.max_hp = 100000
+	third.hp = 100000
 	for man: UnitBase in two:
 		kill(man)
+	await wait(0.8)
+	expect(guide().visit.won and not said().begins_with("You won."), "with an enemy beside his men it says: %s" % said())
+	remove([third])
 	await wait(0.6)
 	expect(said().begins_with("You won."), "the victory is not told at once: %s" % said())
 	expect("Keep your men" not in said(), "nobody stands there: %s" % said())
