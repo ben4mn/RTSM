@@ -14,7 +14,11 @@ const ENEMY_TILES := 10.0
 const SAME_PLACE := 48.0
 
 var _main: Node2D
-var _army: ArmyOrders
+var _army: ArmyOrders:
+	get:
+		return _owner.get_ref()
+## Not held: it holds this one, and neither would ever go.
+var _owner: WeakRef
 ## {"goal": Vector2, "men": {unit: his `orders_given` with this order}, "led": those who
 ## fell back, for a place where the others wait for them; else []}. The oldest first.
 var _marches: Array[Dictionary] = []
@@ -24,7 +28,7 @@ var _fell: Dictionary[UnitBase, int] = {}
 
 func setup(main: Node2D, army: ArmyOrders) -> void:
 	_main = main
-	_army = army
+	_owner = weakref(army)
 	main.game_map.selection_mgr.order_given.connect(_on_order_given)
 
 
