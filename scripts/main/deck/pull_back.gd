@@ -36,6 +36,10 @@ const AWAY_COSINE := -0.17
 const MIXED_TILES := 2.0
 ## Who stands within this of the middle of a fight is in it.
 const AT_FIGHT_TILES := 10.0
+## So many men (UnitBattleSense.MANY_UNDER_ARROWS) who fight this near to a town of
+## theirs are there to take it: a tap farther into their land is no way out, only one
+## towards home. A few raiders leave to any side.
+const ASSAULT_TILES := 8.0
 
 
 ## The fights `units` are in: [{"center": Vector2, "men": who is there, "against":
@@ -76,6 +80,11 @@ static func runners(units: Array, enemies: Array[UnitBase], buildings: Array, ho
 	return run
 
 
+## One of them has an enemy beside him who can hurt him, or is under arrows.
+static func is_fight(units: Array, enemies: Array[UnitBase], buildings: Array) -> bool:
+	return units.any(func(unit: UnitBase) -> bool: return not _foes_of(unit, enemies, buildings).is_empty())
+
+
 static func _to_nearest(places: Array[Vector2], from: Vector2) -> float:
 	return places.reduce(func(least: float, place: Vector2) -> float: return minf(least, FieldOrders.tiles_between(place, from)), INF)
 
@@ -83,17 +92,25 @@ static func _to_nearest(places: Array[Vector2], from: Vector2) -> float:
 ## Those who fight there are under arrows, and none that one knows of reach `place`,
 ## which lies towards home: beside his next building he means that one.
 static func _leaves_arrows(fight: Dictionary, buildings: Array, known: Array[Vector2], home: Vector2, place: Vector2) -> bool:
-	if home.is_finite() and FieldOrders.on_ground(place - fight["center"]).dot(FieldOrders.on_ground(home - fight["center"])) <= 0.0:
+	if not _is_homeward(fight["center"], home, place):
 		return false
 	return fight["against"].any(func(foe: Node2D) -> bool: return foe is BuildingBase) and not buildings.any(func(entry: Variant) -> bool:
 		return is_instance_valid(entry) and UnitBattleSense.shoots(entry) and entry.global_position.distance_to(place) <= entry.tower_attack_range \
 			and (entry in fight["against"] or _to_nearest(known, entry.global_position) < 1.0))
 
 
+## In the half towards home, seen from `from`. Without a town every place is.
+static func _is_homeward(from: Vector2, home: Vector2, place: Vector2) -> bool:
+	return not home.is_finite() or FieldOrders.on_ground(place - from).dot(FieldOrders.on_ground(home - from)) > 0.0
+
+
 static func _leads_out(fight: Dictionary, enemies: Array[UnitBase], home: Vector2, their_towns: Array[Vector2], place: Vector2) -> bool:
 	var center: Vector2 = fight["center"]
 	var far: float = FieldOrders.tiles_between(place, center)
 	if far < STEP_TILES:
+		return false
+	if fight["men"].size() >= UnitBattleSense.MANY_UNDER_ARROWS and not _is_homeward(center, home, place) \
+			and their_towns.any(func(town: Vector2) -> bool: return FieldOrders.tiles_between(town, center) <= ASSAULT_TILES):
 		return false
 	var around: Array[Node2D] = []
 	around.assign(enemies.filter(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, center) <= AT_FIGHT_TILES))

@@ -656,7 +656,7 @@ static func _capture(codec: RefCounted, main: Node) -> Dictionary:
 				posts.append([weakref(unit), unit._post, unit._ran_here])
 			if unit._ordered_place.is_finite():
 				var target: Object = instance_from_id(unit._ordered_id)
-				sent.append([weakref(unit), weakref(target) if is_instance_valid(target) else null, unit._ordered_place, unit._ordered_offset, unit._sent_at_building])
+				sent.append([weakref(unit), weakref(target) if is_instance_valid(target) else null, unit._ordered_place, unit._ordered_offset, unit._sent_at_building, unit._before_chase])
 	return {"units": codec.encode(running), "posts": codec.encode(posts), "sent": codec.encode(sent)}
 
 
@@ -678,6 +678,7 @@ static func _restore(saved: Dictionary, codec: RefCounted) -> void:
 			unit._ordered_place = row[2]
 			unit._ordered_offset = row[3]
 			unit._sent_at_building = row[4] if row.size() > 4 else target is BuildingBase
+			unit._before_chase = row[5] if row.size() > 5 and row[5] is WeakRef else null
 
 
 static func _unit_of(entry: Variant) -> UnitBase:

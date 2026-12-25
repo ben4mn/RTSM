@@ -387,9 +387,14 @@ func _test_saved() -> void:
 	_live([ran], 1.0)
 	UnitBattleSense.send_at([sent], house)
 	var place: Vector2 = sent._ordered_place
+	# Sent at a man since: the building he was at is not forgotten.
+	var prey: UnitBase = _unit(W, 1, Vector2(120, 0))
+	UnitBattleSense.send_at([sent], prey)
+	sent._ordered_place = place
+	sent._ordered_id = house.get_instance_id()
 	main._player_units[0].assign([ran, sent])
 	var codec: RefCounted = SOLO_STATE.new()
-	for node: Node in [ran, sent, house]:
+	for node: Node in [ran, sent, house, prey]:
 		codec.track(node)
 	var saved: Dictionary = bytes_to_var(var_to_bytes(UnitBattleSense._capture(codec, main)))
 	var post: Vector2 = ran._post
@@ -398,7 +403,9 @@ func _test_saved() -> void:
 		unit._ran_here = false
 		unit._ordered_place = Vector2.INF
 		unit._ordered_id = 0
+		unit._before_chase = null
 	UnitBattleSense._restore(saved, codec)
+	_expect(sent._before_chase != null and sent._before_chase.get_ref() == house and ran._before_chase == null, "a save forgets the building he was at before the chase")
 	_expect(post.is_finite() and ran._post == post and ran._ran_here and not sent._ran_here, "his place comes back with the match")
 	_expect(place.is_finite() and sent._ordered_place == place and sent._ordered_id == house.get_instance_id(), "so does the town they were sent to: %s and %s, %d and %d" % [place, sent._ordered_place, sent._ordered_id, house.get_instance_id()])
 	UnitBattleSense._restore({"units": []}, codec)

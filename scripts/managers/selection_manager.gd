@@ -151,6 +151,8 @@ var _pull_shown: TapRules.Order = TapRules.Order.NONE
 ## The stroke began on the picked soldiers or on the enemy they fight: 1 or 0,
 ## -1 while nobody asked.
 var _at_them: int = -1
+## The same question: they were in a fight then.
+var _in_fight: int = -1
 ## The same for a finger that rests: it lies on something of your own.
 var _on_own: int = -1
 ## A button that is still down was asked to pick, once for each finger.
@@ -210,6 +212,8 @@ var job_tap: Callable = Callable()
 ## () -> bool: nobody who is picked fights and no enemy soldier is in view. Only
 ## then people are let go by a tap or a box, and your own people take taps.
 var in_peace: Callable = Callable()
+## () -> bool: an enemy who can hurt them is beside those picked.
+var in_fight: Callable = Callable()
 ## (place they were sent to) -> bool: no fight there or around them needs a hand,
 ## so they leave it with their order.
 var leaves_hand: Callable = Callable()
@@ -571,7 +575,7 @@ func _screen_height() -> float:
 func _read_pull() -> PullRules.Stroke:
 	if deck_tap.is_valid() or unit_command_armed:
 		return PullRules.Stroke.LOOK
-	if _stroke.is_rough_down() and picked_kind() == TapRules.Picked.SOLDIERS and not is_peace() and _began_at_them():
+	if _stroke.is_rough_down() and picked_kind() == TapRules.Picked.SOLDIERS and _began_at_them() and _began_in_fight():
 		_stroke.flees = true
 	var stroke: PullRules.Stroke = _stroke.read(Time.get_ticks_msec(), _screen_height(), _hold_gesture_armed)
 	if stroke == PullRules.Stroke.TAP or (_hold_gesture_armed and not _people_in_box().is_empty()) \
@@ -585,6 +589,7 @@ func _begin_stroke(at: Vector2) -> void:
 	_stroke.press(at, Time.get_ticks_msec())
 	_pressed_world = _screen_to_world(at)
 	_at_them = -1
+	_in_fight = -1
 	_on_own = -1
 	_rest_asked = false
 	var unit: UnitBase = null if unit_command_armed else _unit_pressed(at)
@@ -627,6 +632,13 @@ func _began_at_them() -> bool:
 	if _at_them < 0:
 		_at_them = int(_is_at_them(_pressed_world, _node_pressed_on()))
 	return _at_them == 1
+
+
+## With an enemy only in sight a long stroke is a look round, however hasty.
+func _began_in_fight() -> bool:
+	if _in_fight < 0:
+		_in_fight = int(in_fight.is_valid() and bool(in_fight.call()))
+	return _in_fight == 1
 
 
 ## On one of the picked soldiers, or on an enemy near enough to fight them.
@@ -1532,6 +1544,7 @@ func keep_touch_for_new_pick() -> bool:
 	_touch_press_unit = null
 	_pressed_on = null
 	_at_them = -1
+	_in_fight = -1
 	_on_own = -1
 	return true
 

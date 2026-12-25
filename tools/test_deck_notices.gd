@@ -22,6 +22,7 @@ func run_cases() -> void:
 	await _test_next_news()
 	await _test_under_a_pause()
 	await _test_horn()
+	await _test_aside()
 
 
 func _test_one_tap() -> void:
@@ -104,6 +105,20 @@ func _test_horn() -> void:
 	expect(deck.panel(ControlDeck.MINIMAP_AREA).get_node("WarHorn").visible, "the minimap has no arrow")
 	await wait(5.6)
 	expect(card(RESULT).is_visible_in_tree() and card(RESULT).caption == "War horn from the east", "after six seconds the row says %s" % [notices()])
+
+
+## Small news nobody asked for never wipes the answer to a touch.
+func _test_aside() -> void:
+	deck.say("Settlers chosen.")
+	main.hud.show_notification("1 sheep walks home.")
+	main.hud.show_notification("Boar felled · 400 food")
+	expect(line() == "Settlers chosen.", "small news wipes an answer: '%s'" % line())
+	await wait(ControlDeck.SAY_SECONDS + 0.3)
+	main.hud.show_notification("2 sheep walk home.")
+	expect(line() == "2 sheep walk home.", "with a free line it says '%s'" % line())
+	deck.say("", 0.0)
+	main.hud.show_notification("Boar felled · 400 food")
+	expect(line() == "Boar felled. 400 food.", "with a free line it says '%s'" % line())
 
 
 # --- Help ---

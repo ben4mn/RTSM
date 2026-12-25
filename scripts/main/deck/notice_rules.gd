@@ -3,8 +3,10 @@ extends RefCounted
 ## What the match has to say, sorted: news for the notice row, a short answer
 ## for the line above the bar, or nothing. It also decides which news is on
 ## the screen now. It knows no nodes, only texts and the time.
+## ASIDE is the line too, but only while it is free: nobody asked for it, and it
+## never wipes the answer to a touch.
 
-enum To { LANE, LINE, DROP }
+enum To { LANE, LINE, ASIDE, DROP }
 
 ## Smaller is more important. The raid and the bell have places of their own
 ## and always come first.
@@ -71,6 +73,9 @@ const TABLE: Array[Array] = [
 	["Sheep stolen", To.LANE, "You stole a sheep", OTHER, "food"],
 	["Sheep found", To.LANE, "", OTHER, "food"],
 	["Boar is dangerous", To.LANE, "Boar attack", OTHER, "food"],
+	["* sheep walks home", To.ASIDE],
+	["* sheep walk home", To.ASIDE],
+	["Boar felled", To.ASIDE],
 	# The bell card says it.
 	["* back to work", To.LINE, "They go back to work"],
 	# The ceremony, the card itself or the unit on the map shows these.
@@ -111,12 +116,15 @@ static func sort(text: String) -> Dictionary:
 		var icon: String = row[4] if row.size() > 4 else ""
 		if icon == LAST_WORD:
 			icon = words.get_slice(" ", words.get_slice_count(" ") - 1)
+		if row[1] == To.ASIDE:
+			words = _ended(words)
 		return {"to": row[1], "place": pattern in PLACES, "text": words, "note": note, "rank": row[3] if row.size() > 3 else OTHER, "icon": icon}
-	var line: String = plain(text)
-	# Two sentences in a row both end like sentences.
-	if ". " in line and not line.right(1) in [".", "!", "?"]:
-		line += "."
-	return {"to": To.LINE, "place": false, "text": line, "note": "", "rank": OTHER, "icon": ""}
+	return {"to": To.LINE, "place": false, "text": _ended(plain(text)), "note": "", "rank": OTHER, "icon": ""}
+
+
+## Two sentences in a row both end like sentences.
+static func _ended(line: String) -> String:
+	return line + "." if ". " in line and not line.right(1) in [".", "!", "?"] else line
 
 
 ## Old texts join their parts with dots and end in "tap to view". In the line

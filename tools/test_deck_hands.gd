@@ -84,6 +84,16 @@ func _frightened_thumb() -> void:
 		await wait(0.2)
 	var foe: UnitBase = _dummy(_field + Vector2(-60, -30))
 	foe.damage = 0.1
+	# In sight, but nobody fights yet: a quick look round sent them all home.
+	foe.global_position = _field + Vector2(-190, -30)
+	await _ready_with(men)
+	expect(not _sel.is_peace(), "fixture: he is not in sight")
+	for stroke: Vector2 in [Vector2(-85, 122), Vector2(6, 185)]:
+		await _ready_with(men)
+		pull(screen_of(men[0].global_position) + beside, stroke)
+		expect(not men.any(_runs), "with an enemy only in sight a stroke of %s is a retreat" % stroke)
+		await wait(0.2)
+	foe.global_position = _field + Vector2(-60, -30)
 	for case: Array in [[Vector2(-85, 122), true], [Vector2(-70, 104), true], [Vector2(6, 185), true], [Vector2(-120, 80), false], [Vector2(70, -90), false], [Vector2(6, 260), false]]:
 		_stop(men)
 		await wait(0.5)

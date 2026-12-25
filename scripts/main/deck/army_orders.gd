@@ -45,6 +45,8 @@ const QUIET_SECONDS := 7.0
 const AFTER_FIGHT_SECONDS := 4.0
 ## An enemy soldier this near to one of them, in tiles, and they stay in your hand.
 const ENEMY_TILES := 10.0
+## A tap on an enemy with nobody picked sends those who are this near to him.
+const SENT_NEAR_TILES := 12.0
 ## So often in a match a tap says that nobody is picked any more.
 const NOBODY_TOLD := 3
 ## A tap this short a time after they were let go without him was meant for them.
@@ -115,6 +117,8 @@ func ready() -> void:
 	selection.fall_back = func() -> void: _fall_back(_picked().filter(picker.is_fighter))
 	selection.kind_around = _kind_around
 	selection.in_peace = is_peace
+	selection.in_fight = func() -> bool:
+		return PullBack.is_fight(_fighters(), (orders.handlers[&"field"] as FieldOrders).armed_enemies(), main._player_buildings[1])
 	selection.leaves_hand = _needs_no_hand
 	selection.sent_off.connect(func() -> void: _went_alone = true)
 	selection.scout_sent.connect(_say_scout)
@@ -654,6 +658,22 @@ func _drop(target: Dictionary) -> void:
 			selection.seen_name = str(seen.get("name", ""))
 			selection.order_place = target["place"]
 			selection.order_out(TapRules.Order.RUN if away else TapRules.Order.MARCH, target.get("site"))
+
+
+## A tap on an enemy or a building of theirs with nobody picked: whom Army would take,
+## if they are there or on their way there. It never calls the army across the map.
+## `target` as _target_at() says it.
+func send_near(target: Dictionary) -> bool:
+	var place: Vector2 = target["place"]
+	var men: Array = picker.tapped(picker.census())["men"].filter(func(unit: UnitBase) -> bool:
+		return FieldOrders.tiles_between(unit.global_position, place) <= SENT_NEAR_TILES \
+			or unit.current_state == UnitBase.State.MOVING and FieldOrders.tiles_between(unit.move_target, place) <= SENT_NEAR_TILES)
+	if men.is_empty():
+		return false
+	_dragged.assign(men)
+	_drop(target)
+	_dragged.clear()
+	return true
 
 
 func _send_inside(units: Array[Node2D], shelter: BuildingBase) -> void:

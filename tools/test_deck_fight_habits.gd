@@ -19,6 +19,8 @@ func run_cases() -> void:
 	await _the_saved_stay_away()
 	await _out_of_his_town()
 	await _out_of_the_arrows()
+	await _an_assault_goes_on()
+	await _who_is_there_goes_on()
 	await _the_view_stays_on_the_fight()
 	await _men_under_a_button()
 	await _few_on_their_way_to_a_shrine()
@@ -114,6 +116,73 @@ func _out_of_the_arrows() -> void:
 
 ## Most of them fight at the edge or elsewhere, and one more tap moved the view away
 ## from those one watches (small 2, 2:38; raider 3:54).
+## Twenty men at his Town Center: a tap beyond the town made them all run, deeper into
+## his land. Three raiders may leave to any side.
+func _an_assault_goes_on() -> void:
+	var town: BuildingBase = _building(B.TOWN_CENTER, _field)
+	var men: Array[Node2D] = _squad(T.INFANTRY, UnitBattleSense.MANY_UNDER_ARROWS, _field + Vector2(-100, -20))
+	var foes: Array[UnitBase] = [_foe(_field + Vector2(-20, -10))]
+	await frames(3)
+	var home: Vector2 = tc.global_position
+	var towns: Array[Vector2] = [town.global_position]
+	var beyond: Vector2 = _field + Vector2(300, -420)
+	var back: Vector2 = _field + Vector2(-700, 0)
+	expect(home.x < _field.x and FieldOrders.tiles_between(beyond, _field) > PullBack.CLEAR_TILES, "fixture: home lies on the left, the place beyond his town")
+	expect(PullBack.runners(men, foes, [town], home, towns, beyond, towns).is_empty(), "a tap beyond his town makes the attackers run")
+	expect(PullBack.runners(men, foes, [town], home, towns, back, towns).size() == men.size(), "the way home is no way out")
+	expect(PullBack.runners(men.slice(0, 3), foes, [town], home, towns, beyond, towns).size() == 3, "raiders cannot leave to the side")
+	var far_away: Array[Vector2] = [town.global_position + Vector2(1600, 0)]
+	expect(PullBack.runners(men, foes, [], home, far_away, beyond, []).size() == men.size(), "far from his towns the side is no way out")
+	remove(men + foes)
+	_raze(town)
+
+
+## The hand is empty at every next House (three of three times for a reviewer): the
+## tap sends those who are there, and never calls the army across the map.
+func _who_is_there_goes_on() -> void:
+	var first: BuildingBase = _building(B.HOUSE, _field + Vector2(-60, 0))
+	var next: BuildingBase = _building(B.HOUSE, _field + Vector2(90, 60))
+	var men: Array[Node2D] = _squad(T.INFANTRY, 4, _field + Vector2(-60, 70))
+	var away: Array[Node2D] = _squad(T.INFANTRY, 3, tc.global_position + Vector2(0, 160))
+	await look_at_place(_field)
+	_sel.deselect_all()
+	await step(0.2)
+	UnitBattleSense.send_at(men, first)
+	await wait(0.9)
+	_tap(_wall_of(next))
+	var goes: Callable = func(unit: UnitBase) -> bool:
+		return unit.attack_building_target == next or unit.attack_move and FieldOrders.tiles_between(unit.move_target, next.global_position) < 4.0
+	expect(men.all(goes), "those at the first House do not take the next one: '%s'" % line())
+	expect(line() in ["4 attack the House.", "4 to the House."] and _sel.selected.is_empty(), "%d picked, '%s'" % [_sel.selected.size(), line()])
+	expect(not away.any(func(unit: UnitBase) -> bool: return unit.current_state != S.IDLE), "the men at home go too")
+	# On their way to it counts, wherever they are now.
+	_stop(men)
+	for unit: UnitBase in men:
+		unit.global_position = _field + Vector2(-900, 500)
+		unit.command_move(first.global_position + Vector2(0, 90))
+	await wait(0.9)
+	_tap(_wall_of(next))
+	expect(line() == "4 to the House." and men.all(goes), "who is on his way there does not go to the next House: '%s'" % line())
+	# Nobody there: it says how.
+	remove(men)
+	MapJobs._enemies_told = 0
+	await wait(0.9)
+	_tap(_wall_of(next))
+	expect(line() in ["Enemy House. Tap Army, then tap it.", "Nobody picked. Tap Army."] and not away.any(func(unit: UnitBase) -> bool: return unit.current_state != S.IDLE), "with nobody there it says '%s'" % line())
+	# An enemy beside them, too. In a fight they stay in the hand.
+	men = _squad(T.INFANTRY, 4, _field + Vector2(-60, 70))
+	var foe: UnitBase = _foe(_field + Vector2(40, 110))
+	await wait(0.9)
+	_sel.deselect_all()
+	await wait(0.9)
+	expect(map.is_entity_visible_to_player(foe, 0), "fixture: they do not see him")
+	_tap(foe.get_visual_position() + Vector2(0, -10))
+	expect(men.all(func(unit: UnitBase) -> bool: return unit.attack_target == foe) and _same(_sel.selected, men), "an enemy beside them: %d picked, '%s'" % [_sel.selected.size(), line()])
+	remove(men + away + [foe])
+	_raze(first)
+	_raze(next)
+
+
 func _the_view_stays_on_the_fight() -> void:
 	var front: Array[Node2D] = _squad(T.INFANTRY, 2, _field)
 	var others: Array[Node2D] = _squad(T.INFANTRY, 7, _field + Vector2(900, 600))

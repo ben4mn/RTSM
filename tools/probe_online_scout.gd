@@ -61,19 +61,20 @@ func _tap(map: Node, world: Vector2) -> void:
 	map.selection_mgr._handle_tap(root.get_canvas_transform() * world, true)
 
 
-## A tree near the town that no building stands in front of. Farther away nobody
-## is sent.
+## A tree near the town with nobody and no building in front of it. Farther away
+## nobody is sent.
 func _open_tree(map: Node, town: Vector2) -> Node2D:
-	for step: int in 12:
-		var tree: Node2D = map.get_nearest_resource_node("wood", town + Vector2.from_angle(TAU * step / 12.0) * 260.0, 0)
-		if _tiles(map, tree, map.world_to_tile(town)) > 11.0:
-			continue
+	var trees: Array = get_nodes_in_group("resources").filter(func(node: Node2D) -> bool:
+		return node.has_method("get_resource_type") and node.get_resource_type() == "wood" and map.is_resource_target_visible_to_player(node, 0) \
+			and _tiles(map, node, map.world_to_tile(town)) <= 11.0)
+	trees.sort_custom(func(a: Node2D, b: Node2D) -> bool: return a.global_position.distance_squared_to(town) < b.global_position.distance_squared_to(town))
+	for tree: Node2D in trees:
 		map.camera.position = tree.global_position
 		map.camera.reset_smoothing()
 		map.camera.force_update_scroll()
 		if map.selection_mgr._find_under(tree.global_position, true, 0, null)["node"] == tree:
 			return tree
-	failures.append("no open tree")
+	failures.append("no open tree among %d" % trees.size())
 	return map.get_nearest_resource_node("wood", town, 0)
 
 

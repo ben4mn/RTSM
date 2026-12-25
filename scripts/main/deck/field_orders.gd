@@ -161,6 +161,9 @@ func tell(text: String, action: Callable = Callable(), hint: bool = false) -> vo
 			notices.offer(said["text"], said["icon"], said["rank"], said["note"], action if said["place"] else Callable())
 		NoticeRules.To.LINE:
 			deck.say(said["text"])
+		NoticeRules.To.ASIDE:
+			if not deck.is_saying():
+				deck.say(said["text"])
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:

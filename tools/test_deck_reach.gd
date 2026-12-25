@@ -119,14 +119,9 @@ func _the_type_with_the_eye() -> void:
 	var men: Array[Node2D] = [place(T.ARCHER, 0, _field), place(T.ARCHER, 0, _field + Vector2(30, 0)), place(T.INFANTRY, 0, tc.global_position + Vector2(140, 130))]
 	await look_at_place(tc.global_position)
 	_sel.deselect_all()
-<<<<<<< HEAD
-	await wait(0.3)
-	expect(card(&"army:archer").is_visible_in_tree(), "with nobody picked the types are not there")
-=======
 	# Save hurt goes a moment after the fight before.
 	await wait(SquadPad.HURT_LINGERS_MSEC / 1000.0 + 0.5)
 	expect(card(&"army:archer").is_visible_in_tree() and not card(&"army:hurt").visible, "with nobody picked the types are not there")
->>>>>>> r6-hand
 	var camera: Vector2 = map.camera.position
 	# A drag from it sends them and leaves the view where it is.
 	var goal: Vector2 = open_ground()

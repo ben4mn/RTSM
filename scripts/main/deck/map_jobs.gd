@@ -74,6 +74,10 @@ func tap(found: Dictionary, world: Vector2) -> bool:
 	if GameManager.current_state != GameManager.GameState.PLAYING or selection.let_go_recently():
 		return false
 	var army: ArmyOrders = orders.handlers[&"army"]
+	var seen: Dictionary = selection.building_seen_at(world) if found["under"] == TapRules.Under.GROUND else {}
+	if not seen.is_empty() and army.send_near({"kind": &"march", "place": world, "seen": seen}):
+		orders.refresh()
+		return true
 	if army.went_just_now() and found["under"] not in [TapRules.Under.OWN_UNIT, TapRules.Under.OWN_BUILDING, TapRules.Under.ENEMY]:
 		army.say_nobody(true)
 		return true
@@ -171,7 +175,11 @@ func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool
 	return false
 
 
+## At every next House of his the hand is empty again: the soldiers who are there
+## take it. Nobody there: how it is done.
 func _tell_enemy(enemy: Node2D) -> bool:
+	if (orders.handlers[&"army"] as ArmyOrders).send_near({"kind": &"attack", "place": enemy.global_position, "node": enemy}):
+		return true
 	if _enemies_told >= HELP_ENEMY:
 		return false
 	_enemies_told += 1

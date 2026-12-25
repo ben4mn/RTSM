@@ -45,6 +45,10 @@ func _run() -> void:
 	# A pull down behind them turns them.
 	await _until(func() -> bool: return men[0].global_position.distance_to(town.global_position) > 400.0, 20.0, "they never leave the town")
 	var far: float = men[0].global_position.distance_to(town.global_position)
+	# They were let go on the long way here.
+	map.camera.position = men[0].global_position
+	await process_frame
+	deck.card(&"army:all").press(&"hold")
 	select._carry_out(TapRules.Order.RUN, null, select._world_to_screen(town.global_position.lerp(men[0].global_position, 0.3)))
 	await _until(func() -> bool: return men[0].global_position.distance_to(town.global_position) < far - 60.0, 8.0, "a pull down does not turn them on the server: from %.0f" % far)
 	# Save hurt: the server owns health, so the red bar lasts for this frame only.
