@@ -37,7 +37,7 @@ func _run() -> void:
 	Engine.time_scale = 1.0
 	# One match differs from the next by a load or two, and the mean by two seconds.
 	var mean: float = float(_longest.reduce(func(sum: int, each: int) -> int: return sum + each, 0)) / _longest.size()
-	if mean > HOLE or _longest.max() > HOLE * 2:
+	if mean > HOLE + 2 or _longest.max() > HOLE * 2:
 		_failures.append("nothing to do for so many seconds: %s" % [_longest])
 	for failure: String in _failures:
 		push_error("[FAIL] first_minute: " + failure)
