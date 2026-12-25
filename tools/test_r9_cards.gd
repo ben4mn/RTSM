@@ -261,6 +261,15 @@ func _keeps_its_kind() -> void:
 	main.deck_orders.refresh()
 	expect(card(&"build:camp").caption == BuildBar.camp_name(other), "the line asked for a %s camp and the card says %s" % [other, card(&"build:camp").caption])
 	town.forget_camp()
+	# So has the notice of what is used up: a tap on it.
+	for kind: String in WorkFinder.JOBS:
+		await _open()
+		_sites.wish = kind
+		var asked: String = _sites.camp_plan([] as Array[String]).get("resource", "")
+		_sites.wish = ""
+		_orders.offer_camp(kind)
+		main.deck_orders.refresh()
+		expect(_orders._plan.get("resource", "") == asked, "the notice about %s opens the row with a Camp for %s, not %s" % [kind, _orders._plan.get("resource", ""), asked])
 	await _clear()
 
 

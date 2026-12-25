@@ -1257,6 +1257,7 @@ func _show_site(kept: WeakRef) -> void:
 ## Build with its Camp at the next source of this kind.
 func offer_camp(kind: String) -> void:
 	deck.close_bar()
+	_plan_before = {}
 	sites.wish = kind
 	deck.open_bar(&"build")
 
