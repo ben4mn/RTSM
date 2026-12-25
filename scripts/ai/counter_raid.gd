@@ -21,7 +21,7 @@ const SHARE: float = 1.0 / 3.0
 ## Before he sets off he trains Riders, and those he has stay with him.
 const AHEAD_SECONDS: float = 25.0
 ## They met too many before they did any harm: they try the other side.
-const AGAIN_SECONDS: float = 40.0
+const AGAIN_SECONDS: float = 15.0
 const FIT: float = 0.8
 
 ## Who stands this near to the player's town is at home. Of the others he has to
@@ -33,8 +33,12 @@ const MOST_AWAY: float = 0.5
 ## did any harm they try so many other places first.
 const TOO_STRONG: float = 1.0
 const SEES: float = 340.0
-## They stay so long, and they are never longer on the way out or back.
 const MOST_DODGES: int = 2
+## So many soldiers seen just now this near are a guard: they leave the town alone.
+const GUARD: int = 5
+const GUARD_WAY: float = 700.0
+const GUARD_SECONDS: float = 10.0
+## They stay so long, and they are never longer on the way out or back.
 const STAY_SECONDS: float = 40.0
 const LONGEST_WAY: float = 120.0
 const LONGEST_BACK: float = 70.0
@@ -198,6 +202,9 @@ func lead() -> void:
 		return
 	# On his own side the player's army is what they ride away from.
 	var beaten: bool = _is_past_middle(here) and ai._raiders._is_beaten(TOO_STRONG, SEES)
+	if _is_guarded(here):
+		_turn_back(here)
+		return
 	if beaten and not struck and dodges < MOST_DODGES:
 		dodges += 1
 		leg = Leg.THERE
@@ -240,6 +247,11 @@ func _ride_on(here: Vector2) -> void:
 ## Somebody of the player's works in the open where they ride by.
 func _sees_prey(here: Vector2) -> bool:
 	return _is_past_middle(here) and not ai._raiders._prey().is_empty()
+
+
+func _is_guarded(here: Vector2) -> bool:
+	return _is_past_middle(here) and ai._war.known.values().filter(func(entry: Array) -> bool:
+		return ai._game_time - float(entry[2]) <= GUARD_SECONDS and (entry[1] as Vector2).distance_to(here) <= GUARD_WAY).size() >= GUARD
 
 
 func _is_past_middle(here: Vector2) -> bool:

@@ -113,6 +113,7 @@ func _begin(at: float) -> void:
 
 
 func _out() -> void:
+	ai._war._learn()
 	for id: int in ai._war.known:
 		ai._war.known[id][2] = maxf(ai._war.known[id][2], ai._game_time - 5.0) if instance_from_id(id).global_position.distance_to(home.global_position) < 1500.0 else ai._war.known[id][2]
 	ai._raiders.tick()
