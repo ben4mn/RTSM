@@ -12,6 +12,7 @@ func run_cases() -> void:
 	case_name = "easy_rival"
 	_begin(140.0)
 	await _check_who_is_visited()
+	await _check_early_visit()
 	await _check_visit()
 	await _check_visit_from_a_town_under_attack()
 	await _check_outmatched()
@@ -91,6 +92,30 @@ func _check_who_is_visited() -> void:
 	player_army(12)
 	decide()
 	expect(ai._raid_units.size() == 4, "four come to a player with twelve")
+
+
+## Eight soldiers in the first minutes are no beginner's.
+func _check_early_visit() -> void:
+	await fresh()
+	men(6)
+	var army: Array[UnitBase] = player_army(8)
+	ai._game_time = gentle.EARLY_FROM - 1.0
+	decide()
+	expect(not gentle.visiting, "nobody comes before 1:25")
+	ai._game_time = gentle.EARLY_FROM
+	kill(army.pop_back())
+	decide()
+	expect(not gentle.visiting, "nor to a player with seven")
+	player_army(1, tc_tile() + Vector2i(-6, 6))
+	var before: int = main._player_units[1].size()
+	decide()
+	expect(gentle.visiting and ai._raid_units.size() == 3 and main._player_units[1].size() == before, "three of his own men come to one with eight (%d)" % ai._raid_units.size())
+	await fresh()
+	men(3)
+	player_army(12)
+	decide()
+	expect(ai._raid_units.size() == 2, "two when he has three (%d)" % ai._raid_units.size())
+	ai._game_time = gentle.VISIT_FROM
 
 
 func _check_visit() -> void:
