@@ -36,6 +36,11 @@ const MINE := Color("7be0ff")
 const PICKED := Color.WHITE
 const ENEMY := Color("ff6a4d")
 const FLASH_MSEC := 80
+## While they fight behind it, or enemies come, the ground on it is hardly there and the
+## dots stay. It comes back when nobody has been there for so long.
+const VEIL := 0.3
+const VEIL_SECONDS := 0.25
+const VEIL_KEEP_MSEC := 1200
 const PALETTE := preload("res://scripts/ui/minimap_palette.gd")
 
 ## Where tile (0, 0) lies in the world.
@@ -81,6 +86,9 @@ var _homes: Array[Vector2] = []
 ## A tap sends the people in hand there instead of looking.
 var _sends: bool = false
 var _next_flash: int = 0
+## How much of the ground is drawn, and until when there is a fight behind it.
+var _ground: float = 1.0
+var _veiled_until: int = 0
 
 
 func build() -> void:
@@ -126,6 +134,8 @@ func refresh(snapshot: Dictionary) -> void:
 	_fights = field.get("fights", [])
 	_towns = field.get("towns", [])
 	_camps = field.get("camps", [])
+	if field.get("behind_map", false):
+		_veiled_until = Time.get_ticks_msec() + VEIL_KEEP_MSEC
 	if _sends != field.get("sends", false):
 		_sends = not _sends
 		queue_redraw()
@@ -140,6 +150,11 @@ func is_inside(screen_pos: Vector2) -> bool:
 	var from: Vector2 = (screen_pos - global_position - half).abs()
 	var outside: float = maxf((from.x / half.x + from.y / half.y - 1.0) * half.x * half.y / half.length(), maxf(from.x - half.x, from.y - half.y))
 	return outside <= REACH or outside <= SLIP_REACH and not _is_enemy_at(screen_pos)
+
+
+## A man whose middle is at this point of the screen stands behind the diamond.
+func hides(screen_pos: Vector2) -> bool:
+	return is_visible_in_tree() and _is_in(_wide_bands, screen_pos - global_position)
 
 
 ## The place on the field under a point of the screen, for a drop. Just beside
@@ -424,7 +439,7 @@ func _draw() -> void:
 	else:
 		var across := Vector2(size.x / TILES.x, size.y / TILES.y) * 0.5
 		draw_set_transform_matrix(Transform2D(across, Vector2(-across.x, across.y), Vector2(size.x * 0.5, 0)))
-		draw_texture(_texture, Vector2.ZERO)
+		draw_texture(_texture, Vector2.ZERO, Color(1.0, 1.0, 1.0, _ground))
 		draw_set_transform_matrix(Transform2D.IDENTITY)
 	corners.append(corners[0])
 	draw_polyline(corners, KingdomTheme.INK, 4.0, true)
@@ -443,9 +458,13 @@ func _draw() -> void:
 		draw_arc(spot_of(place), 5.0, 0.0, TAU, 24, KingdomTheme.GOLD, 2.0, true)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
+	var ground: float = VEIL if Time.get_ticks_msec() < _veiled_until and _finger == NO_FINGER else 1.0
+	if _ground != ground:
+		_ground = ground if GameManager.reduced_motion else move_toward(_ground, ground, delta / maxf(0.01, Engine.time_scale) / VEIL_SECONDS)
+		queue_redraw()
 	if _may_pull and _finger != NO_FINGER and _point != _down_at:
 		_read()
 		if _dragging:

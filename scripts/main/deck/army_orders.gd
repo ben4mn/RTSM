@@ -51,6 +51,8 @@ const CHASE_TILES := 6.0
 const SENT_NEAR_TILES := 12.0
 ## So often in a match a tap says that nobody is picked any more.
 const NOBODY_TOLD := 3
+## So long after Save hurt has sent somebody it means only those with a red bar.
+const SAVED_MSEC := 2000
 ## A tap this short a time after they were let go without him was meant for them.
 const ALONE_MSEC := 2000
 
@@ -94,6 +96,7 @@ var _held_before: Array = []
 var _hand_before: Array = []
 var _sent_before: Array[Node2D] = []
 var _alone_before: bool = false
+var _saved_msec: int = -SAVED_MSEC
 var _used_before: bool = false
 ## Where nobody was to help, and until when Army calls them there.
 var _called_to := Vector2.INF
@@ -897,7 +900,8 @@ func _alive_dragged() -> Array[Node2D]:
 func _save_hurt() -> void:
 	var who_is_there: Dictionary = picker.census()
 	var hurt: Array = picker.hurt(who_is_there)
-	if hurt.is_empty():
+	# The second tap of a quick thumb was meant for those who have just left.
+	if hurt.is_empty() and Time.get_ticks_msec() - _saved_msec > SAVED_MSEC:
 		hurt = picker.wounded(who_is_there)
 	if hurt.is_empty():
 		deck.say("Nobody here is badly hurt.")
@@ -907,6 +911,7 @@ func _save_hurt() -> void:
 		resting.rest(trip["towns"][home], home)
 	var saved: Array = trip["sent"]
 	if not saved.is_empty():
+		_saved_msec = Time.get_ticks_msec()
 		main.game_map.selection_mgr.outrank_map_finger()
 		_forget_falling(saved)
 		main.game_map.stop_following(saved)

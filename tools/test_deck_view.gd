@@ -33,6 +33,8 @@ func run_cases() -> void:
 	await _test_deaf_after_a_jump()
 	await _test_call()
 	await _test_glide()
+	await _test_room_ahead()
+	await _test_see_through_map()
 	await _test_bar_lifts()
 	await _test_plans_above_the_bar()
 	await _test_undo()
@@ -313,18 +315,63 @@ func _test_glide() -> void:
 	await wait(1.0)
 	expect(map.camera.position == before, "it goes on although they stand free")
 	expect(map.camera.position.distance_to(camera) * map.camera.zoom.x < 160.0, "it went %.0f, farther than needed" % (map.camera.position.distance_to(camera) * map.camera.zoom.x))
-	# Not for a fight of others, and not for one that is not on the screen.
+	# Whoever is sent leaves the hand: with nobody picked it is still a fight one watches.
 	_sel.deselect_all()
 	await look_at_place(field)
-	camera = map.camera.position
-	await wait(3.8)
-	expect(map.camera.position == camera, "nobody is picked and the view moves")
+	expect(await _until(func() -> bool: return _is_clear(fight[0]) and _is_clear(fight[1]), 10.0), "with nobody picked the fight stays under the pad: %s" % screen_of(fight[0].global_position))
+	# But not for one that is not on the screen.
 	_sel.select_many([fight[0]] as Array[Node2D])
 	await look_at_place(field + Vector2(1500, 0))
 	camera = map.camera.position
 	await wait(3.8)
 	expect(map.camera.position == camera, "it leaves for a fight elsewhere")
 	remove(fight)
+
+
+## Enemies come from the right, where the small map and four buttons are: when the view
+## goes to soldiers it leaves more room on that side (first 3:38, small 5:00).
+func _test_room_ahead() -> void:
+	var field: Vector2 = _open_field()
+	var men: Array[Node2D] = _squad(T.INFANTRY, 4, field, 14.0)
+	await look_at_place(field)
+	expect(_look.ahead_of(_units(men), field) == Vector2.ZERO, "who only stands there does not stand in the middle")
+	var foes: Array[Node2D] = []
+	for index: int in 3:
+		var foe: UnitBase = place(T.INFANTRY, 1, field + Vector2(170, index * 16))
+		foe.set_process(false)
+		foes.append(foe)
+	await frames(12)
+	await look_at_place(field - Vector2(1500, 0))
+	await _fresh()
+	tap(&"army:all")
+	var at: Vector2 = screen_of(LookRules.thickest(_units(men)))
+	var middle: Vector2 = _look.free_part().get_center()
+	expect(at.x < middle.x - 40.0 and _look.free_part().has_point(at), "they stand at %s, the middle is %s" % [at, middle])
+	remove(foes)
+	# On the way somewhere: one sees more of what lies there.
+	for man: UnitBase in men:
+		man.command_move(field - Vector2(700, 0))
+	await frames(2)
+	expect(_look.ahead_of(_units(men), field).x < -40.0, "no room where they go: %s" % _look.ahead_of(_units(men), field))
+	remove(men)
+
+
+## While they fight behind the small map its ground is hardly there, and the dots stay.
+func _test_see_through_map() -> void:
+	var small_map := deck.panel(ControlDeck.MINIMAP_AREA) as FieldMinimap
+	var field: Vector2 = _open_field()
+	await look_at_place(field)
+	var behind: Vector2 = world_of(small_map.global_position + small_map.size * 0.5 + Vector2(0, 16))
+	var man: UnitBase = place(T.INFANTRY, 0, behind)
+	await wait(0.6)
+	expect(is_equal_approx(small_map._ground, 1.0), "it goes for a man who only stands there")
+	remove([man])
+	var fight: Array[Node2D] = _duel(behind)
+	await wait(0.8)
+	expect(is_equal_approx(small_map._ground, FieldMinimap.VEIL), "a fight behind the small map stays hidden: %.2f" % small_map._ground)
+	remove(fight)
+	await wait(2.0)
+	expect(is_equal_approx(small_map._ground, 1.0), "it does not come back after the fight: %.2f" % small_map._ground)
 
 
 func _test_bar_lifts() -> void:

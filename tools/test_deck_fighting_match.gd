@@ -98,8 +98,8 @@ func _test_picks() -> void:
 	expect(line() == "kept", "one of the picked left and the line says '%s'" % line())
 	tap(&"pad:back")
 	expect(_sel.selected.is_empty(), "X lets go")
-	# Shortly before it opens a tap leaves the men in the Sacred Site there, and so
-	# does a hold. One more takes them along.
+	# Shortly before it opens three of the men in the Sacred Site stay there, also for a
+	# hold. One more takes them along.
 	var site: Node2D = map.sacred_site
 	var began: float = GameManager.game_time
 	GameManager.game_time = maxf(GameManager.game_time, map.sacred_site.victory_wake_time - ArmyPicker.SITE_LEAD_SECONDS + 5.0)
@@ -108,7 +108,7 @@ func _test_picks() -> void:
 	await frames(20)
 	expect(site.owning_player != 0 or site.state == site.SiteState.CAPTURING, "the site is not being taken")
 	await hold(&"army:all", 0.45)
-	expect(_same(_sel.selected, here) and line().contains("5 stay at the Site"), "a held Army takes the men off the site: '%s'" % line())
+	expect(_sel.selected.size() == here.size() + 2 and here.all(func(unit: Node2D) -> bool: return unit in _sel.selected) and line().contains("3 stay at the Site"), "a held Army takes the men off the site: '%s'" % line())
 	# Somebody trained in between changes nothing.
 	here.append(place(T.INFANTRY, 0, here[0].global_position + Vector2(20, 20)))
 	await wait(0.15)
@@ -117,7 +117,7 @@ func _test_picks() -> void:
 	await wait(0.15)
 	tap(&"pad:back")
 	tap(&"army:all")
-	expect(_same(_sel.selected, here) and line().contains("5 stay at the Site"), "a tap takes the men off the site: '%s'" % line())
+	expect(_same(_sel.selected, here) and line() == "7 here. Hold Army for 9.", "a tap takes the men off the site: '%s'" % line())
 	_sel.deselect_all()
 	GameManager.game_time = began
 	await wait(0.2)

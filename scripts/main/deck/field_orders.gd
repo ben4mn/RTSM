@@ -209,7 +209,16 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	snapshot["field"] = {"clock": SacredChip.clock(floorf(GameManager.game_time)), "sacred": _sacred(),
 		"raid": _raid if _back.is_empty() else {}, "back": _back_words(), "bell": _bell, "bell_now": _bell_now, "news": _news, "alarms": alarms,
 		"fights": _fights(), "towns": _army()._their_towns(), "camps": _army()._their_towns(BuildingData.BuildingType.RESOURCE_CAMP), "sends": _can_send(),
-		"offer": _flag().offer() if _flag() != null else ""}
+		"offer": _flag().offer() if _flag() != null else "", "behind_map": _is_fight_behind_map()}
+
+
+## Soldiers of yours who strike a man, or enemies who can, stand behind the small map.
+func _is_fight_behind_map() -> bool:
+	var small_map := deck.panel(ControlDeck.MINIMAP_AREA) as FieldMinimap
+	var screen: Transform2D = main.get_viewport().get_canvas_transform()
+	var is_hidden: Callable = func(unit: UnitBase) -> bool: return small_map.hides(screen * (unit.get_visual_position() + ArmyPicker.BODY))
+	return armed_enemies().any(is_hidden) or main._player_units[0].any(func(entry: Variant) -> bool:
+		return main._is_live_owned_fighter(entry) and entry.current_state == UnitBase.State.ATTACKING and is_instance_valid(entry.attack_target) and is_hidden.call(entry))
 
 
 ## Where soldiers of yours were hit lately, for a tap on the small map beside it.

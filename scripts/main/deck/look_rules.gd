@@ -17,6 +17,11 @@ const SAME_GROUP_TILES := 10.0
 const MIDDLE_SHARE := 0.2
 ## A place this close to the edge of the free part is not yet seen well.
 const EDGE := 16.0
+## The view leaves up to this share of the free part more room on one side of them: where
+## enemies this near stand, in tiles, else where they go. From there comes what one has
+## to see, and it is mostly the side of the small map.
+const AHEAD_SHARE := 0.15
+const AHEAD_TILES := 16.0
 
 var main: Node2D
 var deck: ControlDeck
@@ -61,12 +66,32 @@ func show_soldiers(units: Array[UnitBase]) -> void:
 	var spot: Vector2 = main.get_viewport().get_canvas_transform() * place
 	var free: Rect2 = free_part()
 	if not free.has_point(spot) or spot.distance_to(free.get_center()) > main.get_viewport().get_visible_rect().size.y * MIDDLE_SHARE:
-		show(place)
+		show(place + ahead_of(units, place))
 	go_along(units.filter(func(unit: UnitBase) -> bool: return FieldOrders.tiles_between(unit.global_position, place) <= SAME_GROUP_TILES))
 
 
 func go_along(units: Array[UnitBase]) -> void:
-	main.game_map.follow(units, _aside())
+	main.game_map.follow(units, _aside() if units.is_empty() else _aside() - ahead_of(units, thickest(units)))
+
+
+## How far the middle of the view lies ahead of soldiers who stand at `place`.
+func ahead_of(units: Array[UnitBase], place: Vector2) -> Vector2:
+	var goals := PackedVector2Array()
+	for enemy: UnitBase in main.game_map.get_visible_enemy_units_for_player(0):
+		if is_instance_valid(enemy) and enemy.current_state != UnitBase.State.DEAD and enemy.damage > 0.0 and not enemy is Villager \
+				and FieldOrders.tiles_between(enemy.global_position, place) <= AHEAD_TILES:
+			goals.append(enemy.global_position)
+	if goals.is_empty():
+		for unit: UnitBase in units:
+			if unit.current_state == UnitBase.State.MOVING:
+				goals.append(unit.move_target)
+	if goals.is_empty():
+		return Vector2.ZERO
+	var middle := Vector2.ZERO
+	for goal: Vector2 in goals:
+		middle += goal / goals.size()
+	var most: Vector2 = free_part().size * AHEAD_SHARE / main.game_map.camera.zoom.x
+	return ((middle - place) * 0.5).clamp(-most, most)
 
 
 ## Every jump of the view goes through here: `place` comes to stand in the

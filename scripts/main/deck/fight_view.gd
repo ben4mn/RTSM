@@ -139,15 +139,18 @@ func way_out() -> Vector2:
 
 
 ## The picked men on the screen and whom they fight; while nobody fights, those
-## who march to a place on it. On the screen, no larger than the free part.
+## who march to a place on it. With nobody in the hand those who strike a man: you still
+## watch them. On the screen, no larger than the free part.
 func _subject() -> Rect2:
 	var view: Transform2D = _map.get_viewport().get_canvas_transform()
 	var screen: Rect2 = _map.get_viewport().get_visible_rect()
 	var fight := PackedVector2Array()
 	var march := PackedVector2Array()
-	for entry: Variant in _map.selection_mgr.selected:
-		if not picker.is_fighter(entry):
-			continue
+	var men: Array = _map.selection_mgr.selected.filter(picker.is_fighter)
+	if men.is_empty():
+		men = main._player_units[0].filter(func(entry: Variant) -> bool:
+			return picker.is_fighter(entry) and entry.current_state == UnitBase.State.ATTACKING and is_instance_valid(entry.attack_target))
+	for entry: Variant in men:
 		var man := entry as UnitBase
 		var at: Vector2 = view * man.get_visual_position()
 		if not screen.has_point(at):
