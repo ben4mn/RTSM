@@ -103,7 +103,7 @@ func _lit_card() -> void:
 	var before: int = _count()
 	tap(&"build:watch_tower")
 	await wait(0.2)
-	expect(card(&"build:watch_tower").look == DeckCard.Look.LIT and "tap the map" in deck.line_shown(), "the card does not wait: %s" % deck.line_shown())
+	expect(card(&"build:watch_tower").look == DeckCard.Look.LIT and deck.line_shown() == "Tap where the Watch Tower should stand.", "the card does not wait: %s" % deck.line_shown())
 	await wait(0.6)  # Late taps on the other cards are swallowed this long.
 	expect(card(&"build:house").modulate.a < 0.1 and not deck.owns_point(center(&"build:house")), "the other cards must make room")
 	tap(&"build:watch_tower")

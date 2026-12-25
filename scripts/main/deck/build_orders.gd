@@ -428,7 +428,7 @@ func _say_on_its_way(type: int) -> void:
 func _light(id: StringName) -> void:
 	_put_down()
 	_lit = id
-	_line = "Tap where the Camp should stand." if id == &"build:camp" else "%s: now tap the map" % DeckWords.building(BuildBar.type_of(id))
+	_line = "Tap where the %s should stand." % DeckWords.building(BuildBar.type_of(id))
 	deck.say("", 0.0)
 	(deck.panel(&"build") as DeckBar).alone = id
 	(deck.panel(&"build") as DeckBar).keep_closed(LIT_GUARD_MSEC)

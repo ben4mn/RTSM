@@ -57,7 +57,7 @@ func _sentences() -> Array[String]:
 		for type: int in [B.HOUSE, B.FARM, B.RESOURCE_CAMP, B.TOWN_CENTER, B.BARRACKS, B.ARCHERY_RANGE, B.STABLE, B.SIEGE_WORKSHOP, B.BLACKSMITH, B.WATCH_TOWER]:
 			texts.append(_orders._refusal(type))
 			texts.append("Too close to your %s" % DeckWords.building(type))
-			texts.append("%s: now tap the map" % DeckWords.building(type))
+			texts.append("Tap where the %s should stand." % DeckWords.building(type))
 	return texts
 
 
