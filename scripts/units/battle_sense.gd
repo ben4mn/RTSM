@@ -337,8 +337,7 @@ static func stops_at_arrows(unit: UnitBase, target: UnitBase) -> bool:
 	var together: Dictionary[UnitBase, bool] = {}  # He too.
 	for node: Node in unit.get_nearby_units(HELP_RADIUS) + target.get_nearby_units(HELP_RADIUS):
 		var friend := node as UnitBase
-		if friend != null and friend.player_owner == unit.player_owner and friend.current_state == UnitBase.State.ATTACKING and keeps_post(friend) \
-				and minf(friend.global_position.distance_to(unit.global_position), friend.global_position.distance_to(target.global_position)) <= HELP_RADIUS:
+		if friend != null and friend.player_owner == unit.player_owner and friend.current_state == UnitBase.State.ATTACKING and keeps_post(friend):
 			together[friend] = true
 	if together.size() >= MANY_UNDER_ARROWS:
 		unit._may_enter_arrows = true

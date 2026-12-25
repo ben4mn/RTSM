@@ -106,7 +106,7 @@ func step(seconds: float) -> void:
 			if unit != null:
 				# From now on he helps his friends again.
 				unit._told_to_run = false
-				if row["at_home"] and unit.hp >= unit.max_hp * HEALED_SHARE:
+				if row["at_home"]:
 					main.new_soldiers.rejoin(unit)
 	if _rows.size() != before:
 		changed.emit()
@@ -123,7 +123,8 @@ func _enemies() -> Array[UnitBase]:
 ## Who is at the end of a leg turns to the next before he stops there.
 func _lead_on() -> void:
 	var circles: Array[Vector3] = []
-	var looked: bool = false
+	# Looking for the way into a town takes long, and they come together.
+	var exits: Dictionary[BuildingBase, Dictionary] = {}
 	for id: int in _legs.keys():
 		var unit: UnitBase = _rows[id]["unit"].get_ref() as UnitBase if _rows.has(id) else null
 		var home: BuildingBase = _rows[id]["home"].get_ref() as BuildingBase if _rows.has(id) else null
@@ -135,12 +136,13 @@ func _lead_on() -> void:
 		var stopped: bool = unit.current_state == UnitBase.State.IDLE and GameManager.game_time - float(row["since"]) >= NUDGE_SECONDS
 		if not stopped and UnitBattleSense.tiles_on_ground(unit.global_position - row["to"]) > row["near"]:
 			continue
-		var exit: Dictionary = main._resolve_production_egress(home)
+		if exits.is_empty():
+			circles = dangers()
+		if not exits.has(home):
+			exits[home] = main._resolve_production_egress(home)
+		var exit: Dictionary = exits[home]
 		if not exit["valid"]:
 			continue
-		if not looked:
-			looked = true
-			circles = dangers()
 		var next: Vector2i = exit["tile"]
 		if row["legs"] < LEGS:
 			next = FallBack.leg(main.game_map, main.game_map.world_to_tile(unit.global_position), next, circles)
@@ -233,8 +235,7 @@ func _capture(codec: RefCounted) -> Dictionary:
 		if unit != null and home != null and unit.current_state != UnitBase.State.DEAD:
 			var saved: Dictionary = {"unit": codec.encode(unit), "home": codec.encode(home), "at_home": row["at_home"], "seconds": row["seconds"]}
 			if _legs.has(unit.get_instance_id()):
-				var place: Vector2 = _legs[unit.get_instance_id()]["to"]
-				saved["leg"] = [place.x, place.y]
+				saved["leg"] = true
 			rows.append(saved)
 	return {"rows": rows}
 
@@ -250,6 +251,5 @@ func _finalize(saved: Dictionary, codec: RefCounted) -> void:
 		rest([unit], home)
 		_rows[unit.get_instance_id()]["at_home"] = bool(entry.get("at_home", false))
 		_rows[unit.get_instance_id()]["seconds"] = float(entry.get("seconds", 0.0))
-		var place: Variant = entry.get("leg")
-		if place is Array and place.size() == 2:
-			lead_around([unit], Vector2(float(place[0]), float(place[1])))
+		if entry.get("leg", false):
+			_begin_leg(unit, unit.move_target, 1)

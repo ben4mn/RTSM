@@ -26,6 +26,8 @@ func run_cases() -> void:
 	await _friends_under_the_arrows()
 	await _around_the_enemy()
 	await _back_to_the_army()
+	await _healed_later()
+	await _saved_on_the_way()
 
 
 func _a_far_building() -> void:
@@ -188,6 +190,52 @@ func _back_to_the_army() -> void:
 		remove(healed)
 	main.rally_mode.set_mode(RallyMode.Mode.TOWN)
 	remove(army)
+
+
+## A Rider needs longer than the rest at home lasts. Whoever is picked meanwhile
+## stays in the hand.
+func _healed_later() -> void:
+	var resting: Resting = main.get_node("Resting")
+	var army: Array[Node2D] = _group(T.INFANTRY, 5, _home + Vector2i(26, -26))
+	main.rally_mode.set_mode(RallyMode.Mode.ARMY)
+	for picked: bool in [false, true]:
+		var riders: Array[Node2D] = _group(T.CAVALRY, 3, _home + Vector2i(4, 4))
+		await frames(3)
+		resting.rest(riders, tc)
+		for rider: UnitBase in riders:
+			rider.hp = rider.max_hp * 0.3
+		resting.step(Resting.HOME_SECONDS + 1.0)
+		await step(1.5)
+		expect(resting.count() == 0 and riders.all(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.IDLE), "they leave before they are healed")
+		for rider: UnitBase in riders:
+			rider.hp = rider.max_hp
+		if picked:
+			map.selection_mgr.select_many(riders)
+		var goes: Callable = func() -> bool: return riders.all(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.MOVING)
+		expect(await step_until(goes, 3.0) != picked, "healed after their rest, picked %s: they %s" % [picked, "leave" if picked else "stay"])
+		remove(riders)
+	main.rally_mode.set_mode(RallyMode.Mode.TOWN)
+	remove(army)
+
+
+## Loaded in the middle of a way around, they are led on. Last: the match is new.
+func _saved_on_the_way() -> void:
+	var from: Vector2i = _home + Vector2i(28, -28)
+	var way: Array[Vector2i] = map.get_movement_path(from, _home + Vector2i(4, -4))
+	var foe: UnitBase = _still(place(T.INFANTRY, 1, map.tile_to_world(way[way.size() / 2])))
+	place(T.SCOUT, 0, foe.global_position + Vector2(30, 0))
+	var hurt: UnitBase = place(T.INFANTRY, 0, map.tile_to_world(from))
+	hurt.hp = hurt.max_hp * 0.3
+	await step_until(func() -> bool: return map.is_entity_visible_to_player(foe, 0), 3.0)
+	await look_at_place(hurt.global_position)
+	(main.deck_orders.handlers[&"army"] as ArmyOrders)._save_hurt()
+	await step(1.0)
+	await save_and_reload()
+	for other: UnitBase in main._player_units[1]:
+		_still(other)
+	var men: Array = main._player_units[0].filter(func(unit: UnitBase) -> bool: return unit.is_resting)
+	expect(men.size() == 1 and Garrison.tile_distance(tc, men[0].move_target) > Garrison.HOME_HEAL_RADIUS_TILES, "he is not on a way around")
+	expect(await step_until(func() -> bool: return Garrison.tile_distance(tc, men[0].global_position) <= Garrison.HOME_HEAL_RADIUS_TILES, 60.0), "loaded, he does not get home")
 
 
 # --- Helpers ---

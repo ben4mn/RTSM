@@ -3,8 +3,8 @@ extends RefCounted
 ## New soldiers do not walk to a far army one by one. They wait beside the
 ## building they came from until some are together, and set out as one march.
 ## Where they go is the business of RallyMode, or of the building's own flag;
-## online the match server keeps them, for both players. Who has healed at home goes
-## back to the army in the same way; those the player's own device keeps.
+## online the match server keeps them, for both players. Who was sent home to heal
+## goes back to the army in the same way; those the player's own device keeps.
 
 const SECTION := "new_soldiers"
 const TOGETHER := 3
@@ -22,7 +22,7 @@ const MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
 
 var _main: Node2D
 ## {"unit": WeakRef, "producer": WeakRef, "orders": his count of orders, "since": game seconds,
-## "healed": true for one who goes back}
+## "healed": true for one who goes back as soon as he is}
 var _waiting: Array[Dictionary] = []
 var _next_look: float = 0.0
 
@@ -49,7 +49,8 @@ func hold(unit: UnitBase, producer: BuildingBase) -> bool:
 	return true
 
 
-## He has healed at home. While Meet says "At army" he goes back to it.
+## He has rested at home. While Meet says "At army" he goes back to it once he is
+## healed, unless the player picks him before that.
 func rejoin(unit: UnitBase) -> void:
 	if _main.rally_mode.mode != RallyMode.Mode.ARMY or unit.unit_type not in RallyMode.SOLDIERS or unit.player_owner != 0:
 		return
@@ -69,14 +70,17 @@ func advance() -> void:
 	if _waiting.is_empty() or now < _next_look and _next_look - now <= LOOK_SECONDS:
 		return
 	_next_look = now + LOOK_SECONDS
-	# A new order, from a hand or from death, and he waits no more.
+	# A new order, or death, and he waits no more.
 	_waiting = _waiting.filter(func(row: Dictionary) -> bool:
 		var unit: UnitBase = row["unit"].get_ref() as UnitBase
 		return unit != null and unit.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED] and unit.orders_given == row["orders"] \
-			and not (row.has("healed") and _main.rally_mode.mode != RallyMode.Mode.ARMY))
+			and not (row.has("healed") and (unit.is_selected or _main.rally_mode.mode != RallyMode.Mode.ARMY)))
 	var looked: Array[Dictionary] = []
 	for row: Dictionary in _waiting.duplicate():
 		if row not in _waiting or row in looked:
+			continue
+		if _is_hurt(row):
+			row["since"] = now
 			continue
 		var group: Array[Dictionary] = _group_of(row)
 		looked.append_array(group)
@@ -95,8 +99,14 @@ func _group_of(row: Dictionary) -> Array[Dictionary]:
 	var place: Vector2 = _place_of(row)
 	return _waiting.filter(func(other: Dictionary) -> bool:
 		var man: UnitBase = other["unit"].get_ref()
-		return man.player_owner == unit.player_owner and _tiles(man.global_position, unit.global_position) <= GROUP_TILES \
+		return man.player_owner == unit.player_owner and not _is_hurt(other) and _tiles(man.global_position, unit.global_position) <= GROUP_TILES \
 			and (other == row or _place_of(other).distance_to(place) <= RallyMode.MOVED_ON))
+
+
+## His rest is over before he is healed: a strong man needs longer.
+static func _is_hurt(row: Dictionary) -> bool:
+	var unit: UnitBase = row["unit"].get_ref()
+	return row.has("healed") and unit.hp < unit.max_hp * Resting.HEALED_SHARE
 
 
 ## Enemies at home: those who wait go for them, and leave when it is over.
