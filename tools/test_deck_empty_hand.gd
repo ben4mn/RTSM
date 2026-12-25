@@ -363,8 +363,9 @@ func _the_next_flag_stays() -> void:
 	pull(_dot(_far), UP)
 	var overlay: Node = map.get_node("CommandPaths")
 	expect(_sel.selected.is_empty() and men.all(func(man: UnitBase) -> bool: return not man.queued_orders.is_empty()), "fixture: no next order: '%s'" % line())
+	await wait(1.5)
 	expect(overlay.get_queued_destination_markers().size() == 1, "nobody is picked, and the flag of the next order is gone")
-	await wait(2.8)
+	await wait(1.3)
 	expect(overlay.get_queued_destination_markers().is_empty(), "the flag of the next order stays for ever")
 	remove(men)
 
