@@ -118,11 +118,26 @@ func _send_raid() -> void:
 	if men.size() < (size - 1 if straight else size) or target.is_empty():
 		return
 	men.sort_custom(func(a: UnitBase, b: UnitBase) -> bool: return a.speed > b.speed)
-	ai._raid_units = men.slice(0, size)
+	_set_off(men.slice(0, size), target, straight)
+
+
+## These men now, round the middle. False when there is nothing worth the ride.
+func send(men: Array) -> bool:
+	var target: Dictionary = choose()
+	if target.is_empty():
+		target = {"position": find_target(), "node": null}  # He has seen nothing yet: the woods beside the town.
+	if target["position"] == Vector2(-1, -1):
+		return false
+	_set_off(men, target, false, ai._stand.way_round(target["position"] - ai._base_position, beside))
+	return true
+
+
+func _set_off(men: Array, target: Dictionary, straight: bool, by: Vector2 = Vector2.INF) -> void:
+	ai._raid_units = men
 	ai._last_raid_time = ai._game_time
 	struck = false
 	goal = target["position"]
-	way = Vector2.INF if straight else _around(goal)
+	way = by if by.is_finite() else Vector2.INF if straight else _around(goal)
 	if way.is_finite():
 		_ride_to_way()
 	else:

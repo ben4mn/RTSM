@@ -97,7 +97,7 @@ func in_danger() -> bool:
 
 ## Somebody makes war on him: he trains as many as he can pay.
 func is_at_war() -> bool:
-	return ai._game_time < _war_until or _army_lost
+	return ai._stand.is_alarmed() or ai._game_time < _war_until or _army_lost
 
 
 ## Seriously attacked a while ago, or without an army: men first.
@@ -124,7 +124,7 @@ func check_age_up() -> void:
 		return
 	if target == 3 and ai._game_time < due + TOWN_WAIT_SECONDS and not ai._get_boom_reserve_cost().is_empty():
 		return
-	if ResourceManager.can_afford(ai.player_id, GameManager.get_age_up_cost(ai.player_id, target)):
+	if ai._stand.may_age_up() and ResourceManager.can_afford(ai.player_id, GameManager.get_age_up_cost(ai.player_id, target)):
 		ai._saving_for_age_up = false
 		ai.ai_wants_to_age_up.emit()
 
@@ -135,7 +135,7 @@ func reserve() -> Dictionary:
 	if target == 0 or not ai._saving_for_age_up:
 		return {}
 	var due: float = ai._get_age_up_target_time(target)
-	if target == 3 and _army_lost:
+	if target == 3 and _army_lost or ai._stand.is_alarmed() and ai._stand.is_outnumbered() and not ai._stand.is_age_in_reach():
 		return {}
 	var share: float = clampf((1.0 - (due - ai._game_time) / float(SAVING_SECONDS[target])) * float(SAVING_SPEED[target]), 0.0, 1.0)
 	if in_danger() and ai._get_fighting_units().size() < FEWEST_SOLDIERS:
@@ -180,7 +180,7 @@ func trains_another() -> bool:
 ## Soldiers' buildings of one kind, given what the standard rules want.
 func buildings_wanted(standard: int) -> int:
 	var age: int = GameManager.get_player_age(ai.player_id)
-	if is_threatened() and idle("food") + idle("wood") < IDLE_FOR_BUILDING:
+	if is_threatened() and not ai._stand.is_alarmed() and idle("food") + idle("wood") < IDLE_FOR_BUILDING:
 		return 1  # Men first.
 	if age < 2 or minf(idle("food"), idle("wood")) < 100 or idle("food") + idle("wood") < IDLE_FOR_BUILDING:
 		return mini(standard, ENOUGH_BUILDINGS)

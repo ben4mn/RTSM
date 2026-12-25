@@ -12,6 +12,7 @@ const GROUP_ORDER_PLANNER := preload("res://scripts/main/group_order_planner.gd"
 const ATTACK_MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
 const ARMY_MUSTER := preload("res://scripts/ai/army_muster.gd")
 const RAID_ANSWER := preload("res://scripts/ai/raid_answer.gd")
+const STAND := preload("res://scripts/ai/stand.gd")
 const HIRE_HABITS := preload("res://scripts/ai/hire_habits.gd")
 const PLAN_HABITS := preload("res://scripts/ai/plan_habits.gd")
 ## What a soldier is worth in a fight for the same health and blows, by staged
@@ -66,6 +67,7 @@ var _has_launched_field_attack: bool = false
 var _attack_wave_units: Array = []
 var _muster := ARMY_MUSTER.new(self)
 var _raid_answer := RAID_ANSWER.new(self)
+var _stand := STAND.new(self)
 var _shrine := SHRINE_SQUAD.new(self)
 var _plan := RIVAL_PLAN.new(self)
 var _last_stand := LAST_STAND.new(self)
@@ -796,6 +798,8 @@ func _trace() -> void:
 
 
 func _is_besieged() -> bool:
+	if _stand.enabled():
+		return false  # He builds beside the raiders (Stand.may_build), away from them.
 	return _raid_answer.should_hold(_find_defense_threats(), _get_fighting_units()) if _raid_answer.enabled() else false
 
 
@@ -847,6 +851,7 @@ func _update_pressure_state() -> void:
 		_last_defense_threat_time = _game_time
 	if _growth.active():
 		_growth.look_around(threats)
+		_stand.tick(threats)
 		_is_under_pressure = _growth.in_danger()
 		return
 
@@ -1061,7 +1066,7 @@ func _check_house_need() -> void:
 			return
 
 	var cost: Dictionary = BuildingData.get_building_cost(BuildingData.BuildingType.HOUSE, player_id)
-	if ResourceManager.can_afford(player_id, cost):
+	if ResourceManager.can_afford(player_id, cost) and _stand.may_build(BuildingData.BuildingType.HOUSE):
 		var pos: Vector2i = _find_build_location(BuildingData.BuildingType.HOUSE)
 		if pos != Vector2i(-1, -1):
 			ai_wants_to_build.emit(BuildingData.BuildingType.HOUSE, pos, false)
@@ -1668,7 +1673,7 @@ func _check_building_construction() -> void:
 			continue
 		# A loss already owned by the rebuild ledger must not also be satisfied by
 		# the normal target loop while its replacement foundation is constructing.
-		if int(_rebuild_requests.get(b_type, 0)) > 0:
+		if int(_rebuild_requests.get(b_type, 0)) > 0 or not _stand.may_build(b_type):
 			continue
 
 		if _saving_for_age_up and not _is_essential_building_while_saving(b_type) and not _respects_age_reserve(BuildingData.get_building_cost(b_type, player_id)):
@@ -1726,7 +1731,7 @@ func _check_rebuilding() -> bool:
 		if _has_building_under_construction(building_type):
 			continue
 		var cost: Dictionary = BuildingData.get_building_cost(building_type, player_id)
-		if not ResourceManager.can_afford(player_id, cost):
+		if not ResourceManager.can_afford(player_id, cost) or not _stand.may_build(building_type):
 			continue
 		var build_position: Vector2i = _find_build_location(building_type)
 		if _thinking.again:
@@ -4245,7 +4250,7 @@ func _rally_defense(threats: Array = [], defenders: Variant = null) -> void:
 
 
 func _protect_villagers(threats: Array, military: Array) -> void:
-	if not _raid_answer.raise_militia(threats, military) and _raid_answer.may_ring():
+	if not _raid_answer.raise_militia(threats, military) and _raid_answer.may_ring() and _stand.may_ring(threats):
 		_ring_bell_if_outmatched(threats, military)  # Round 2 D1 (garrison.gd)
 
 	# Evacuate villagers actually exposed to the remembered threat, including
@@ -5298,6 +5303,8 @@ func _find_build_location_candidate(
 	footprint: Vector2i,
 	search_cursor: int
 ) -> Vector2i:
+	if building_type == BuildingData.BuildingType.WATCH_TOWER and _stand.wants_tower():
+		return _find_build_location_near_tile(_stand.tower_tile(), footprint, 0, 5, search_cursor)
 	if building_type == BuildingData.BuildingType.WATCH_TOWER:
 		var sacred_site: Node2D = _get_sacred_site()
 		if sacred_site != null and int(sacred_site.get("owning_player")) == player_id and _game_time >= float(_plan.value("centre_from", 0.0)) and game_map.has_method("world_to_tile"):

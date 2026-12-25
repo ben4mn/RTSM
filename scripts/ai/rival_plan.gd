@@ -107,6 +107,8 @@ func _cap_by_time() -> int:
 func towers_wanted() -> int:
 	if GameManager.get_player_age(ai.player_id) >= 3:
 		return int(value("towers", 0))
+	if ai._stand.wants_tower():
+		return mini(1, int(value("towers", 0)))
 	return mini(1, int(value("towers", 0))) if ai._game_time >= float(value("towers_from", 0.0)) else 0
 
 
@@ -114,7 +116,10 @@ func towers_wanted() -> int:
 ## while nobody attacks.
 func arrange(order: Array) -> Array:
 	var due: bool = towers_wanted() > ai._get_building_count(BuildingData.BuildingType.WATCH_TOWER) and GameManager.get_player_age(ai.player_id) == 2 or ai._get_building_count(BuildingData.BuildingType.BLACKSMITH) > 0 and not ai._growth.is_at_war() and GameManager.get_player_age(ai.player_id) >= 3
-	if due and int(value("towers", 0)) > 0 and not ai._is_under_pressure and ai._town_center_count >= 2:
+	if due and ai._stand.wants_tower():
+		order.erase(BuildingData.BuildingType.WATCH_TOWER)
+		order.push_front(BuildingData.BuildingType.WATCH_TOWER)
+	elif due and int(value("towers", 0)) > 0 and not ai._is_under_pressure and ai._town_center_count >= 2:
 		order.erase(BuildingData.BuildingType.WATCH_TOWER)
 		order.insert(1, BuildingData.BuildingType.WATCH_TOWER)
 	if is_active() and ai._growth.wants_smithy():
