@@ -91,7 +91,7 @@ func first_shrine() -> Node2D:
 
 ## Soldiers and scouts wanted at home while nobody threatens it.
 func soldier_cap(dark_standard: int) -> int:
-	if is_active() and ai._growth.is_at_war():
+	if is_active() and (ai._growth.is_at_war() or ai._stand.is_pressed()):
 		return 1000
 	if ai._game_time < float(value("army_from", 0.0)):
 		return int(value("late_guard" if ai._game_time >= float(value("late_guard_from", 0.0)) else "guard_soldiers", 0))

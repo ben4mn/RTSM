@@ -263,12 +263,13 @@ func _repair() -> void:
 
 
 func _train_soldiers() -> void:
-	if not _soldiers_only():
+	if not _soldiers_only() and not ai._stand.waits_for_upgrade():
 		ai._check_military_production()
 
 
 func _hire() -> void:
-	ai.HIRE_HABITS.consider(ai)
+	if not ai._stand.waits_for_upgrade():
+		ai.HIRE_HABITS.consider(ai)
 
 
 func _research() -> void:

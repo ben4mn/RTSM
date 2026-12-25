@@ -15,6 +15,7 @@ const ALARM_SHARE: float = 0.6
 const ALARM_SECONDS: float = 20.0
 ## He is calm again with this much more than he knows of.
 const CALM_SHARE: float = 1.3
+const PRESSED_SHARE: float = 0.6
 ## Close around the Town Center, within its arrows.
 const CLOSE_RADIUS: float = 125.0
 const CLOSE_PER_MAN: float = 2.0
@@ -41,6 +42,8 @@ const PLENTY: int = 250
 ## The second age is bought in an alarm when the Barracks have work, or so long after it was due.
 const AGE_WAITS_SECONDS: float = 45.0
 const AGE_IN_REACH: int = 100
+const UPGRADES: Array[String] = ["man_at_arms", "crossbowman"]
+const UPGRADE_MISSING: int = 150
 ## A Watch Tower goes up this near to the last hit, while that is this fresh.
 const TOWER_SECONDS: float = 120.0
 const TOWER_FREE_WAY: float = 330.0
@@ -157,7 +160,7 @@ func _has_work() -> bool:
 ## A building may be paid for when enough is left for the next soldiers. A House
 ## only counts as needed when nobody else fits in.
 func may_build(building_type: int) -> bool:
-	if building_type == BuildingData.BuildingType.TOWN_CENTER and is_weaker():
+	if building_type == BuildingData.BuildingType.TOWN_CENTER and is_pressed():
 		return false
 	if not is_alarmed():
 		return true
@@ -167,9 +170,10 @@ func may_build(building_type: int) -> bool:
 	return left >= (0 if building_type in [BuildingData.BuildingType.BARRACKS, BuildingData.BuildingType.WATCH_TOWER] and not is_short() else int(FOR_SOLDIERS.wood))
 
 
-## On Hard no second Town Center while they have the greater army.
-func is_weaker() -> bool:
-	return enabled() and ai.difficulty == AIController.Difficulty.HARD and own_strength() < ai._war.known_strength()
+## On Hard: an army stands against him. Then soldiers without a limit, and no
+## second Town Center until he has clearly more than they.
+func is_pressed() -> bool:
+	return enabled() and ai.difficulty == AIController.Difficulty.HARD and ai._war.known_strength() > own_strength() * PRESSED_SHARE
 
 
 ## He could not pay the next soldier.
@@ -180,6 +184,25 @@ func is_short() -> bool:
 ## Gold that lies there while men are needed: he pays more than usual.
 func may_hire_at(price: int) -> bool:
 	return is_alarmed() and is_outnumbered() and ResourceManager.get_resource(ai.player_id, "gold") >= price
+
+
+## On Hard, in calm: the better kind of soldier is nearly paid for and helps
+## more than the next men would. They wait a few seconds for it.
+func waits_for_upgrade() -> bool:
+	if not enabled() or ai.difficulty != AIController.Difficulty.HARD or is_alarmed() or GameManager.get_player_age(ai.player_id) < 2:
+		return false
+	for id: String in UPGRADES:
+		var definition: Dictionary = TechData.get_research_definition(id)
+		if GameManager.has_research(ai.player_id, id) or ai._growth._upgrade_worth(id, definition) < 1.0 or ai._saving_for_age_up and not ai._growth.is_bargain(id, definition):
+			continue
+		if not ai._get_buildings_of_type(int(definition.building_type)).any(func(building: BuildingBase) -> bool: return building.state == BuildingBase.State.ACTIVE and not building.is_researching()):
+			continue
+		var missing: int = 0
+		for kind: String in definition.cost:
+			missing += maxi(0, int(definition.cost[kind]) - ResourceManager.get_resource(ai.player_id, kind))
+		if missing <= UPGRADE_MISSING:
+			return true
+	return false
 
 
 # --- Villagers ---------------------------------------------------------------------

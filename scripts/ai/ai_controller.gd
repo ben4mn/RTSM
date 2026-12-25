@@ -2023,6 +2023,7 @@ func get_opening_strategy() -> String:
 func _get_boom_reserve_cost() -> Dictionary:
 	if not _uses_strategy_opening() or get_opening_strategy() != "two_tc_boom" or _is_under_pressure: return {}
 	if GameManager.get_player_age(player_id) < 2 or _town_center_count >= 2 or _get_villagers().size() < 8 or _get_fighting_units().size() < 2: return {}
+	if _stand.is_pressed(): return {}
 	if _plan.is_active() and (_feudal_reached_at < 0.0 or _game_time < _feudal_reached_at + _second_town_delay()): return {}
 	return BuildingData.get_building_cost(BuildingData.BuildingType.TOWN_CENTER, player_id)
 
@@ -2233,7 +2234,7 @@ func _apply_scale_building_targets(targets: Dictionary, age: int, villagers: int
 		town_centers = 3
 	if not _get_boom_reserve_cost().is_empty():
 		town_centers = maxi(town_centers, 2)
-	if _is_under_pressure:
+	if _is_under_pressure or _stand.is_pressed():
 		town_centers = clampi(_town_center_count, 1, town_centers)
 	targets[BuildingData.BuildingType.TOWN_CENTER] = mini(town_centers, BuildingData.get_max_count(BuildingData.BuildingType.TOWN_CENTER))
 	if age >= 2:
