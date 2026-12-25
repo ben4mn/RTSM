@@ -49,6 +49,15 @@ func _run() -> void:
 	_test_help_is_wanted()
 	_test_other_order()
 	_test_siege_behind()
+	_test_said_three_times()
+	_test_two_armies()
+	_test_other_places()
+	_test_own_site_attacked()
+	_test_their_last_minute()
+	_test_three_parts()
+	_test_no_way()
+	_test_next_order()
+	_test_one_siege()
 	_map.free()
 	if _failures.is_empty():
 		print("[PASS] march_together")
@@ -177,7 +186,175 @@ func _test_siege_behind() -> void:
 		_clear()
 
 
+## Who has been told to go does not stop again at the next impatient tap, nor
+## after they have waited long enough.
+func _test_said_three_times() -> void:
+	var men: Array[UnitBase] = _group(W, 4, FRONT) + _group(W, 8, HOME)
+	_send(men)
+	_step(3.0)
+	_expect(MARCH.who_waits(men).x == 4, "four wait")
+	for tap: int in 3:
+		_send(men)
+		_step(1.5)
+		_expect(MARCH.who_waits(men) == Vector2i.ZERO, "tap %d on the same place stops them again" % (tap + 2))
+	_clear()
+	men = _group(W, 2, FRONT) + _group(W, 4, HOME)
+	_send(men)
+	for man: UnitBase in men.slice(2):
+		man.set_meta("still", true)
+	_step(27.5)
+	_expect(MARCH.who_waits(men) == Vector2i.ZERO, "they wait longer than the limit")
+	_send(men)
+	_step(1.0)
+	_expect(MARCH.who_waits(men) == Vector2i.ZERO, "they waited to the limit and the same order makes them wait again")
+	_clear()
+
+
+## Another army that waits elsewhere changes nothing about that.
+func _test_two_armies() -> void:
+	var men: Array[UnitBase] = _group(W, 4, FRONT) + _group(W, 8, HOME)
+	var others: Array[UnitBase] = _group(W, 4, FRONT + Vector2i(0, 24)) + _group(W, 8, HOME + Vector2i(0, 24))
+	_send(men)
+	_send(others, true, GOAL + Vector2i(0, 24))
+	_step(4.0)
+	_expect(MARCH.who_waits(men).x == 4 and MARCH.who_waits(others).x == 4, "both armies wait")
+	_send(men)
+	_step(1.0)
+	_expect(MARCH.who_waits(men) == Vector2i.ZERO, "the first army does not go when it is told again")
+	_expect(MARCH.who_waits(others).x == 4, "the other army goes with it")
+	_clear()
+
+
+## A thumb that corrects the place does not begin the wait anew each time.
+func _test_other_places() -> void:
+	var men: Array[UnitBase] = _group(W, 2, FRONT) + _group(W, 4, HOME)
+	for man: UnitBase in men.slice(2):
+		man.set_meta("still", true)
+	var waited: float = 0.0
+	for turn: int in 9:
+		_send(men, true, GOAL + Vector2i(0, 4 if turn % 2 == 0 else -4))
+		for tick: int in 10:
+			_step(0.5)
+			waited += 0.5 if MARCH.who_waits(men).x > 0 else 0.0
+	_expect(waited > 5.0 and waited <= MARCH.WAIT_SECONDS + 1.0, "they stood for %.1f s" % waited)
+	_clear()
+
+
+## The enemy takes his own shrine or Site, and nobody of his is there.
+func _test_own_site_attacked() -> void:
+	for site: Node2D in [_map.shrines[0], _map.sacred_site]:
+		var before: Vector2 = site.global_position
+		site.global_position = _at(GOAL)
+		for held: bool in [false, true]:
+			site.owning_player = 0 if held else -1
+			site.state = site.SiteState.CAPTURED if held else site.SiteState.NEUTRAL
+			site.capture_progress = 1.0 if held else 0.0
+			site._being_neutralized = held
+			var men: Array[UnitBase] = _group(W, 4, FRONT) + _group(W, 8, HOME)
+			_spawn(W, 1, GOAL).set_meta("still", true)
+			_send(men)
+			_step(3.0)
+			_expect((MARCH.who_waits(men).x == 0) == held, "%s, %s: %s" % [site.name, "his own" if held else "nobody's", MARCH.who_waits(men)])
+			_clear()
+		site.owning_player = -1
+		site.state = site.SiteState.NEUTRAL
+		site.capture_progress = 0.0
+		site._being_neutralized = false
+		site.global_position = before
+
+
+## The enemy wins in less than a minute: nobody waits for anybody.
+func _test_their_last_minute() -> void:
+	var site: Node2D = _map.sacred_site
+	var before: Vector2 = site.global_position
+	site.global_position = _at(GOAL)
+	site.owning_player = 1
+	site.state = site.SiteState.CAPTURED
+	site.capture_progress = 1.0
+	site.clock_ticking = true
+	for left: float in [120.0, 50.0]:
+		site.victory_timer = site.victory_hold_time - left
+		var men: Array[UnitBase] = _group(W, 4, FRONT) + _group(W, 8, HOME)
+		_send(men)
+		_step(3.0)
+		_expect((MARCH.who_waits(men).x > 0) == (left > 60.0), "with %d s left on their clock: %s" % [left, MARCH.who_waits(men)])
+		_clear()
+	site.owning_player = -1
+	site.state = site.SiteState.NEUTRAL
+	site.capture_progress = 0.0
+	site.clock_ticking = false
+	site.victory_timer = 0.0
+	site.global_position = before
+
+
+## Three parts: the first waits for the second, and both go without the third.
+func _test_three_parts() -> void:
+	var men: Array[UnitBase] = _group(W, 6, FRONT) + _group(W, 6, FRONT + Vector2i(-18, 0)) + _group(W, 6, HOME)
+	_send(men)
+	var longest: float = _longest_wait(men, 60.0)
+	var arrived: int = men.filter(func(man: UnitBase) -> bool: return _tiles_to_goal(man) < 6.0).size()
+	print("three parts: waited %.1f s" % longest)
+	_expect(longest > 2.0 and longest <= MARCH.WAIT_SECONDS + 1.0, "three parts wait %.1f s" % longest)
+	_expect(arrived == 18, "%d of 18 arrive" % arrived)
+	_clear()
+
+
+## Water around the second part.
+func _test_no_way() -> void:
+	var ring: Array[Vector2i] = []
+	for y: int in range(-7, 8):
+		for x: int in range(-7, 8):
+			if maxi(absi(x), absi(y)) == 7:
+				ring.append(HOME + Vector2i(x, y))
+	for tile: Vector2i in ring:
+		_map.pathfinding.update_tile(tile, MapData.TileType.WATER)
+	var men: Array[UnitBase] = _group(W, 4, FRONT) + _group(W, 8, HOME)
+	_send(men)
+	var longest: float = _longest_wait(men, 45.0)
+	print("no way: waited %.1f s" % longest)
+	_expect(longest <= MARCH.WAIT_SECONDS + 1.0, "they wait %.1f s for people who cannot come" % longest)
+	_expect(men.slice(0, 4).all(func(man: UnitBase) -> bool: return _tiles_to_goal(man) < 6.0), "who can get there does not")
+	_clear()
+	for tile: Vector2i in ring:
+		_map.pathfinding.update_tile(tile, MapData.TileType.GRASS)
+
+
+## A pull up while they wait changes nothing, and is done afterwards.
+func _test_next_order() -> void:
+	var men: Array[UnitBase] = _group(W, 4, FRONT) + _group(W, 8, HOME)
+	_send(men)
+	_step(3.0)
+	var next: Vector2 = _at(GOAL + Vector2i(0, 20))
+	NextOrders.give(men, next, null)
+	_step(1.0)
+	_expect(MARCH.who_waits(men).x == 4, "a next order ends the wait: %s" % MARCH.who_waits(men))
+	_step(75.0)
+	_expect(men.all(func(man: UnitBase) -> bool: return UnitBattleSense.tiles_on_ground(man.global_position - next) < 7.0), "the next order is not done")
+	_clear()
+
+
+## One piece of Siege and ten men, from one place: nobody waits, all arrive.
+func _test_one_siege() -> void:
+	var men: Array[UnitBase] = _group(C, 1, FRONT + Vector2i(-20, 0)) + _group(W, 10, FRONT + Vector2i(-23, 0))
+	_send(men)
+	var arrived: Array[float] = _arrivals(men, 60.0)
+	print("one Siege: %s" % [arrived])
+	_expect(arrived.size() == 11 and arrived[-1] - arrived[0] < 8.0, "Siege and men arrive %s" % [arrived])
+	_clear()
+
+
 # --- Helpers ---
+
+## The longest any one of them stood and waited.
+func _longest_wait(men: Array[UnitBase], seconds: float) -> float:
+	var waited: Dictionary[UnitBase, float] = {}
+	for turn: int in int(seconds / 0.25):
+		_step(0.25)
+		for man: UnitBase in men:
+			if man.get_attack_march() != null and man.get_attack_march()._waiting.has(man.get_instance_id()):
+				waited[man] = waited.get(man, 0.0) + 0.25
+	return waited.values().max() if not waited.is_empty() else 0.0
+
 
 func _group(type: int, count: int, tile: Vector2i) -> Array[UnitBase]:
 	var men: Array[UnitBase] = []
@@ -187,12 +364,12 @@ func _group(type: int, count: int, tile: Vector2i) -> Array[UnitBase]:
 	return men
 
 
-func _send(men: Array[UnitBase], by_hand: bool = true) -> RefCounted:
+func _send(men: Array[UnitBase], by_hand: bool = true, goal: Vector2i = GOAL) -> RefCounted:
 	var orders: Array[Dictionary] = []
 	for index: int in men.size():
 		# Each has his own place there, as from the planner.
 		@warning_ignore("integer_division")
-		men[index].command_attack_move(_at(GOAL + Vector2i(index / 5, index % 5 - 2)))
+		men[index].command_attack_move(_at(goal + Vector2i(index / 5, index % 5 - 2)))
 		orders.append({"unit": men[index]})
 	return MARCH.attach_group(orders, by_hand)
 
@@ -243,7 +420,7 @@ func _clear() -> void:
 		if is_instance_valid(unit):
 			unit.free()
 	_units.clear()
-	GameManager.game_time += 5.0  # Nobody insists on an order of the case before.
+	GameManager.game_time += 60.0  # Nobody insists on an order of the case before.
 
 
 func _expect(condition: bool, message: String) -> void:

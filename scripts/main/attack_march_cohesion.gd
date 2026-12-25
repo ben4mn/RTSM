@@ -19,10 +19,12 @@ const PACK_TILES := 6.0
 const WAIT_SECONDS := 25.0
 const LOOK_SECONDS := 0.5
 ## Nobody waits before his own town, nor while enemies who fight and somebody or
-## something of his side are this near to the goal.
+## something of his side are this near to the goal, nor before the Sacred Site
+## when the enemy wins there within LAST_SECONDS.
 const TOWN_TILES := 18.0
 const FIGHT_TILES := 9.0
-## The same goal ordered again while they wait: they go.
+const LAST_SECONDS := 60.0
+## The same goal ordered again while they wait, or up to WAIT_SECONDS later: they go.
 const SAME_GOAL_TILES := 6.0
 ## Siege stays so far behind the men this near to it, and slows down for that.
 const SIEGE_BEHIND_TILES := 2.0
@@ -33,8 +35,9 @@ const SECTION := "march"
 
 ## What the match server says about yours: {"who": Vector2i, "at": game seconds}.
 static var _told: Dictionary = {}
-## Owner -> {"goal", "at": game seconds} of those who wait now.
-static var _waits_at: Dictionary[int, Dictionary] = {}
+## Where somebody waits or waited lately: {"owner", "goal", "since", "at": game
+## seconds of the first and the last look at them}.
+static var _waits: Array[Dictionary] = []
 
 var _members: Dictionary = {}
 var _released: bool = false
@@ -194,8 +197,15 @@ func _plan(units: Array[UnitBase]) -> void:
 	_count = soldiers.size()
 	_goal = soldiers[0].move_target
 	var owner: int = soldiers[0].player_owner
-	var before: Dictionary = _waits_at.get(owner, {})
-	var insists: bool = not before.is_empty() and absf(GameManager.game_time - float(before["at"])) <= LOOK_SECONDS * 2.0 and _tiles(before["goal"], _goal) <= SAME_GOAL_TILES
+	var insists: bool = false
+	for wait: Dictionary in _waits:
+		var ago: float = absf(GameManager.game_time - float(wait["at"]))
+		if wait["owner"] != owner or ago > WAIT_SECONDS:
+			continue
+		insists = insists or _tiles(wait["goal"], _goal) <= SAME_GOAL_TILES
+		# A new place beside the old one is still the same wait.
+		if ago <= LOOK_SECONDS * 2.0 and _tiles(wait["goal"], _goal) <= WAIT_TILES:
+			_waits_since = float(wait["since"])
 	var ways: Array[float] = []
 	for unit: UnitBase in soldiers:
 		ways.append(way_left(unit))
@@ -230,7 +240,7 @@ func _look(now: float) -> void:
 	var first: Array[UnitBase] = ahead.filter(func(unit: UnitBase) -> bool: return ways[unit] <= WAIT_TILES)
 	if first.is_empty():
 		return
-	if _is_fought_over(first[0]):
+	if _is_fought_over(first[0]) or _is_site_in_need(first[0].player_owner):
 		_gathers = false
 		return
 	for unit: UnitBase in ahead:
@@ -238,7 +248,13 @@ func _look(now: float) -> void:
 			_waiting[unit.get_instance_id()] = true
 	if _waits_since < 0.0:
 		_waits_since = now
-	_waits_at[first[0].player_owner] = {"goal": _goal, "at": now}
+	_note_wait(first[0].player_owner, now)
+
+
+func _note_wait(owner: int, now: float) -> void:
+	_waits = _waits.filter(func(wait: Dictionary) -> bool:
+		return absf(now - float(wait["at"])) <= WAIT_SECONDS and not (wait["owner"] == owner and wait["goal"] == _goal))
+	_waits.append({"owner": owner, "goal": _goal, "since": _waits_since, "at": now})
 
 
 ## Beside each piece of Siege half the men have less to go than it.
@@ -294,5 +310,17 @@ func _is_fought_over(unit: UnitBase) -> bool:
 		var enemy := node as UnitBase
 		return enemy != null and Marching.is_threat(enemy, unit.player_owner) and _tiles(enemy.global_position, _goal) <= FIGHT_TILES and unit._can_track_entity(enemy)) \
 		and (units + unit.get_tree().get_nodes_in_group("buildings")).any(func(node: Node) -> bool:
-			return node.player_owner == unit.player_owner and _tiles(node.global_position, _goal) <= FIGHT_TILES \
-				and (node is BuildingBase and node.state != BuildingBase.State.DESTROYED or node is UnitBase and node.current_state != UnitBase.State.DEAD and node.unit_type != UnitData.UnitType.SCOUT))
+			var mine: bool = node is BuildingBase and node.state != BuildingBase.State.DESTROYED or node is UnitBase and node.current_state != UnitBase.State.DEAD and node.unit_type != UnitData.UnitType.SCOUT
+			return mine and node.player_owner == unit.player_owner and _tiles(node.global_position, _goal) <= FIGHT_TILES)
+
+
+## They were sent to a shrine or the Sacred Site that the enemy is taking from
+## them, or where he wins in a moment.
+func _is_site_in_need(owner: int) -> bool:
+	var sites: Array[Node] = Engine.get_main_loop().get_nodes_in_group("shrines") + Engine.get_main_loop().get_nodes_in_group("sacred_sites")
+	return sites.any(func(site: Node) -> bool:
+		if site.global_position.distance_to(_goal) > site.get_capture_radius_world():
+			return false
+		var status: Dictionary = site.get_status()
+		return status["owner"] == owner and status["phase"] in ["contested", "neutralizing"] \
+			or status["owner"] == 1 - owner and status["clock_ticking"] and status["remaining"] <= LAST_SECONDS)
