@@ -30,8 +30,8 @@ var resting: Resting
 ## (men) -> bool: the view shows somewhere to send them, so it stays.
 var is_goal: Callable = func(_men: Array) -> bool: return false
 ## Who came to stand guard, by instance id: [the Sacred Site or shrine, how many
-## orders he had then]. He keeps his post while he fights there by himself, until
-## you give him an order.
+## orders he had then, whether he has been there]. He keeps his post while he fights
+## there by himself, until you give him an order. Who has to fight on his way is none.
 var _posts: Dictionary[int, Array] = {}
 
 
@@ -147,7 +147,7 @@ func _find_guards() -> Dictionary[int, Array]:
 	if is_instance_valid(site) and site.victory_wake_remaining() <= SITE_LEAD_SECONDS:
 		for unit: UnitBase in fighters:
 			if _is_at_post(unit, site):
-				posts[unit.get_instance_id()] = [site, unit.orders_given]
+				posts[unit.get_instance_id()] = [site, unit.orders_given, true]
 	for shrine: Variant in main.game_map.shrines:
 		if not is_instance_valid(shrine):
 			continue
@@ -156,7 +156,7 @@ func _find_guards() -> Dictionary[int, Array]:
 		for unit: UnitBase in there:
 			var before: Array = _posts.get(unit.get_instance_id(), [null, 0])
 			if few or before[0] == shrine and before[1] == unit.orders_given:
-				posts[unit.get_instance_id()] = [shrine, unit.orders_given]
+				posts[unit.get_instance_id()] = [shrine, unit.orders_given, _is_at_post(unit, shrine)]
 	return posts
 
 
@@ -180,7 +180,8 @@ func _is_sent_to(unit: UnitBase, site: Node2D) -> bool:
 
 
 func _is_posted(unit: UnitBase, site: Node2D) -> bool:
-	return _posts.has(unit.get_instance_id()) and _posts[unit.get_instance_id()][0] == site
+	var post: Array = _posts.get(unit.get_instance_id(), [null, 0, false])
+	return post[0] == site and post[2]
 
 
 ## He stands near this shrine or is on his way there.

@@ -333,11 +333,12 @@ static func give_up_chase(unit: UnitBase) -> void:
 
 
 ## The man he was sent at is dead or gone: the building he hit before is his
-## order again.
+## order again. Not when something was to come after that man: any queue is younger
+## than the order to go for him.
 static func recall_building(unit: UnitBase) -> void:
 	var building: Variant = unit._before_chase.get_ref() if unit._before_chase != null else null
 	unit._before_chase = null
-	if is_instance_valid(building) and building.state != BuildingBase.State.DESTROYED:
+	if is_instance_valid(building) and building.state != BuildingBase.State.DESTROYED and not NextOrders.waits(unit):
 		unit._ordered_id = building.get_instance_id()
 		unit._ordered_place = building.global_position
 		unit._sent_at_building = true
