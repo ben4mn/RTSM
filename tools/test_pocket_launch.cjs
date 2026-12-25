@@ -10,7 +10,7 @@ const source = fs.readFileSync(path.join(process.argv[2] || path.resolve(__dirna
 let checks = 0;
 
 function launch({installed = false, afterUpdate = false} = {}) {
-    const nodes = new Map(), calls = [];
+    const nodes = new Map(), calls = [], heard = {};
     let frames = [];
     function node(id) {
         if (!nodes.has(id)) {
@@ -23,7 +23,7 @@ function launch({installed = false, afterUpdate = false} = {}) {
     }
     const document = {readyState: 'complete', body: node('body'), documentElement: node('html'), getElementById: node, querySelectorAll: () => [], createElement: node, addEventListener() {}};
     const window = {document, location: {hostname: 'game.example', search: ''}, POCKET_RELEASE: null,
-        matchMedia: () => ({matches: installed}), addEventListener() {}, dispatchEvent() {}, scrollTo() {}, setTimeout() {}, requestIdleCallback() {},
+        matchMedia: () => ({matches: installed}), addEventListener(name, run) { heard[name] = run; }, dispatchEvent() {}, scrollTo() {}, setTimeout() {}, requestIdleCallback() {},
         requestAnimationFrame(run) { frames.push(run); return frames.length; },
         PocketCinema: {open(options) { calls.push('opening ' + options.gesture); return true; }, prefetch() {}, watch() {}, whenFree() {}, download() {}, engine() {}, gameReady() {}, abort() {}},
         PocketUpdates: {getStatus: () => ({offlineReady: true}), init: async () => { calls.push('updates'); }, setSafeToReload: safe => safe,
@@ -31,7 +31,7 @@ function launch({installed = false, afterUpdate = false} = {}) {
     const session = {getItem: () => afterUpdate ? '1' : null, removeItem() {}, setItem() {}};
     vm.runInNewContext(source, {window, document, navigator: {userAgent: 'Fixture', onLine: true}, sessionStorage: session, console,
         fetch: async () => { throw new Error('offline'); }, Event: class {}, ErrorEvent: class {}, MutationObserver: class { observe() {} }});
-    const page = {calls, node, started: false, frame() { const due = frames; frames = []; for (const run of due) run(16); }, settle: () => new Promise(done => setImmediate(done))};
+    const page = {calls, node, started: false, hold(on) { heard['pocket-update-hold']({detail: {held: on}}); }, frame() { const due = frames; frames = []; for (const run of due) run(16); }, settle: () => new Promise(done => setImmediate(done))};
     window.PocketLaunch.ready.then(() => { page.started = true; });
     return page;
 }
@@ -47,6 +47,16 @@ function same(actual, expected, label) { assert.deepEqual(actual, expected, labe
         same([page.started, page.calls], [true, ['updates', 'opening false', 'prepare']], name + ' starts by itself with the first frame');
         page.frame(); await page.settle();
         same(page.calls.length, 3, name + ' starts once');
+
+        // The update that came down unseen can hold the page when it is opened,
+        // and let go without loading it again: another window was busy.
+        const late = launch(how);
+        await late.settle(); await late.settle();
+        late.hold(true);
+        for (let i = 0; i < 3; i++) { late.frame(); await late.settle(); }
+        same([late.started, late.calls], [false, ['updates']], name + ' waits while an update holds the page');
+        late.hold(false); late.frame(); await late.settle(); await late.settle();
+        same([late.started, late.calls], [true, ['updates', 'opening false', 'prepare']], name + ' starts when the update lets go');
     }
     const visit = launch();
     visit.frame(); await visit.settle();

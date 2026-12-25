@@ -102,7 +102,7 @@
                 : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'other',
             standalone: w.navigator.standalone === true || w.matchMedia('(display-mode: standalone)').matches,
             orientation: w.innerWidth >= w.innerHeight ? 'landscape' : 'portrait',
-            hidden: w.document.hidden === true,
+            visibility: w.document.visibilityState,
         };
     }
     function snapshot(reason = 'periodic', reportId = '') {
