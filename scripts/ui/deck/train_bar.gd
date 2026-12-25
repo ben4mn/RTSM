@@ -51,15 +51,22 @@ func refresh(snapshot: Dictionary) -> void:
 	_line = data.get("line", "")
 	if not data.has("offers"):
 		return
+	learn_needs(data["offers"])
 	for entry: Array in CARDS:
 		var card: DeckCard = cards[entry[0]]
 		card.fresh = entry[0] in data.get("fresh", [])
 		card.apply(card_state(data["offers"][entry[1]]))
-		_needs.erase(entry[0])
-		if data["offers"][entry[1]]["state"] == STATE.BUILD:
-			_needs[entry[0]] = BuildBar.id_of(data["offers"][entry[1]]["kind"])
 		card.star = data["answer"].get("type", -1) == entry[1]
 	_refresh_hire(data.get("hire", {}), FREE in data.get("fresh", []))
+
+
+## Which cards stand for a building that is missing. Also asked while the bar is
+## closed and a type button orders for it.
+func learn_needs(offers: Dictionary) -> void:
+	_needs.clear()
+	for entry: Array in CARDS:
+		if offers[entry[1]]["state"] == STATE.BUILD:
+			_needs[entry[0]] = BuildBar.id_of(offers[entry[1]]["kind"])
 
 
 func _refresh_hire(hire: Dictionary, fresh: bool) -> void:

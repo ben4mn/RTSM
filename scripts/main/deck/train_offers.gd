@@ -35,6 +35,19 @@ static func survey(main: Node2D, asked: Array = []) -> Dictionary[int, Dictionar
 	return offers
 
 
+## How many of each type stand in the queues.
+static func in_queues(main: Node2D) -> Dictionary[int, int]:
+	var many: Dictionary[int, int] = {}
+	for entry: Variant in main._player_buildings[0]:
+		if not is_instance_valid(entry) or not entry is BuildingBase or entry.state != BuildingBase.State.ACTIVE or entry.is_queued_for_deletion():
+			continue
+		var queue := entry.get_production_queue() as ProductionQueue
+		if queue != null:
+			for type: int in queue.queue:
+				many[type] = many.get(type, 0) + 1
+	return many
+
+
 ## One building's own offer, for its bar.
 static func at(building: BuildingBase, type: int) -> Dictionary:
 	var offer: Dictionary = _blank(type, building.building_type)

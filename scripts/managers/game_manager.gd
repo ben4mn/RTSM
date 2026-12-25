@@ -53,6 +53,7 @@ const AUTHORED_TOUCH_SIZE := 48.0
 ## Whoever last played with older controls gets the guided start once more.
 const GUIDE_VERSION := 1
 const MOVE_HINTS := 3
+const PULL_HINTS := 3
 
 var current_state: GameState = GameState.MENU
 var players: Dictionary = {}  # player_id -> PlayerData dict
@@ -78,6 +79,8 @@ var hold_hints_left: int = 2
 var scout_hint_done: bool = false
 ## So many times the line still says that a tap on the map moves a new building.
 var move_hints_left: int = MOVE_HINTS
+## And so many times that a type button pulled up trains one more.
+var pull_hints_left: int = PULL_HINTS
 var audio_enabled: bool = true
 var master_volume: float = 0.8
 var sfx_volume: float = 0.75
@@ -178,6 +181,7 @@ func _load_preferences() -> void:
 		lessons_left.clear()
 	scout_hint_done = bool(config.get_value("onboarding", "scout_hint_done", scout_hint_done))
 	move_hints_left = int(config.get_value("onboarding", "move_hints_left", move_hints_left))
+	pull_hints_left = int(config.get_value("onboarding", "pull_hints_left", pull_hints_left))
 	hold_hints_left = int(config.get_value("onboarding", "hold_hints_left", hold_hints_left))
 	audio_enabled = bool(config.get_value("accessibility", "audio_enabled", audio_enabled))
 	camera_speed_scale = clampf(float(config.get_value("controls", "camera_speed_scale", camera_speed_scale)), 0.75, 1.25)
@@ -223,6 +227,7 @@ func save_preferences() -> bool:
 	config.set_value("onboarding", "hold_hints_left", hold_hints_left)
 	config.set_value("onboarding", "scout_hint_done", scout_hint_done)
 	config.set_value("onboarding", "move_hints_left", move_hints_left)
+	config.set_value("onboarding", "pull_hints_left", pull_hints_left)
 	config.set_value("accessibility", "audio_enabled", audio_enabled)
 	config.set_value("controls", "camera_speed_scale", camera_speed_scale)
 	config.set_value("controls", "hold_shortcuts_enabled", hold_shortcuts_enabled)
@@ -277,6 +282,7 @@ func reset_preferences() -> void:
 	hold_hints_left = 2
 	scout_hint_done = false
 	move_hints_left = MOVE_HINTS
+	pull_hints_left = PULL_HINTS
 	selected_difficulty = 0
 	selected_rival = 0
 	selected_match_mode = SkirmishData.MatchMode.STANDARD

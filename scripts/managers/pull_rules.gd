@@ -32,6 +32,9 @@ const EDGE := 40.0
 const BUTTON_STROKE := 30.0
 const BUTTON_STROKE_AT_EDGE := 16.0
 const BUTTON_MSEC := 500
+## A stroke up from a type button: "one more of these". One that goes farther is on
+## its way to the map.
+const BUTTON_RISE := 90.0
 
 var from: Vector2
 var _at: Vector2
@@ -104,10 +107,18 @@ func why_not(msec: int, height: float, held: bool = false) -> String:
 
 ## The finger landed on a button. True while lifting it means "fall back".
 func is_pull_off_button(msec: int, height: float) -> bool:
-	var way: Vector2 = _at - from
 	var enough: float = BUTTON_STROKE_AT_EDGE if _at.y >= height - 2.0 else BUTTON_STROKE
-	return not _spoiled and way.y >= enough and absf(way.x) <= way.y * SLANT and _farthest <= LONGEST \
-		and way.length() >= _farthest * KEPT and msec - _left_msec <= BUTTON_MSEC
+	return _at.y - from.y >= enough and _farthest <= LONGEST and _is_quick_and_straight(msec)
+
+
+## The same, up: lifting it means "one more of these".
+func is_rise_off_button(msec: int) -> bool:
+	return from.y - _at.y >= BUTTON_STROKE and _farthest <= BUTTON_RISE and _is_quick_and_straight(msec)
+
+
+func _is_quick_and_straight(msec: int) -> bool:
+	var way: Vector2 = _at - from
+	return not _spoiled and absf(way.x) <= absf(way.y) * SLANT and way.length() >= _farthest * KEPT and msec - _left_msec <= BUTTON_MSEC
 
 
 ## A slip on a button too short to mean anything.

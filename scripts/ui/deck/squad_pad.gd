@@ -41,7 +41,9 @@ func build() -> void:
 	for id: StringName in TYPES:
 		add_card(id, {"caption": TYPES[id][2], "layout": DeckCard.Layout.PAD, "on_down": true, "draggable": true, "hold": DeckCard.Hold.ONCE,
 			"visible": false,
-			"accessibility_name": "Pick " + TYPES[id][2], "tooltip_text": "Pick them, hold for all of them. Drag them to a place. Pull down: they fall back"}).pull = PullRules.new()
+			"accessibility_name": "Pick %s, pull up to train one more" % TYPES[id][2],
+			"tooltip_text": "Pick them, hold for all of them. Drag them to a place. Pull up: one more. Pull down: they fall back"}).pull = PullRules.new()
+		cards[id].rises = true
 		cards[id].draw_extra = draw_eye.bind(false)
 	hide()
 
@@ -75,6 +77,7 @@ func refresh(snapshot: Dictionary) -> void:
 		return
 	for id: StringName in TYPES:
 		_refresh_type(cards[id], army["types"][TYPES[id][1]], id in army.get("eyes", []))
+		cards[id].coming = ((snapshot.get("train", {}) as Dictionary).get("coming", {}) as Dictionary).get(TYPES[id][1], 0)
 	hurt.visible = wanted
 	# Not inert: a bar that has just turned red is saved before the next refresh.
 	hurt.look = DeckCard.Look.GREY if army["hurt"] == 0 else DeckCard.Look.NORMAL

@@ -398,7 +398,7 @@ func describe() -> Array:
 			var rect: Rect2 = one.get_global_rect()
 			rows.append({"id": String(id), "rect": [rect.position.x, rect.position.y, rect.size.x, rect.size.y],
 				"state": {"look": DeckCard.Look.keys()[one.look].to_lower(), "caption": one.shown_caption(), "note": one.note,
-					"badge": one.shown_badge(), "star": one.star, "progress": one.progress, "held": one.is_held(),
+					"badge": one.shown_badge(), "coming": one.coming, "star": one.star, "progress": one.progress, "held": one.is_held(),
 					"inert": one.inert, "pointed": one.pointed, "cost": one.cost, "missing": one.missing.keys(),
 					"kept": one.kept, "waits": one.waits, "cut": one.cut, "wanted": one.wanted, "need": one.need, "plus": one.plus, "dot": one.dot, "fresh": one.fresh, "short": one.short, "ring": one.ring, "crew": one.crew}})
 	return rows
