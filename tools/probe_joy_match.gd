@@ -10,10 +10,11 @@ extends Node
 
 const DEV_HOOKS := preload("res://scripts/managers/dev_hooks.gd")
 const WAVE_TRACKER := preload("res://tools/attack_wave_tracker.gd")
+const RUSHER := preload("res://tools/rusher_policy.gd")
 const SAMPLE_SECONDS: float = 60.0
 const FLOAT_SAMPLE_SECONDS: float = 5.0
 
-var options: Dictionary = {"seed": "100", "difficulty": "1", "civ": "0", "opp": "1", "map": "0", "pop": "100", "max-seconds": "1800", "output": "", "swap": "0", "difficulty1": "-1", "plan0": "0", "plan1": "0", "passive0": "0", "age-plan0": "", "age-plan1": "", "wipe": "", "press": "", "trace": "0", "think": ""}
+var options: Dictionary = {"seed": "100", "difficulty": "1", "civ": "0", "opp": "1", "map": "0", "pop": "100", "max-seconds": "1800", "output": "", "swap": "0", "difficulty1": "-1", "plan0": "0", "plan1": "0", "passive0": "0", "age-plan0": "", "age-plan1": "", "wipe": "", "press": "", "trace": "0", "think": "", "rusher0": "0"}
 var match_scene: Node
 var bot: AIController
 var hooks: Node
@@ -24,6 +25,10 @@ var float_peak: Array[int] = [0, 0]
 var float_samples: int = 0
 ## Every five seconds [second, villagers and soldiers of seat 0, the same of seat 1].
 var growth: Array = []
+## Every five seconds [second, soldiers of seat 0 at the other side's town, Camp or villagers, the same of seat 1].
+var abroad: Array = []
+## Every five seconds [second, villagers of seat 0 inside a shelter, idle, the same of seat 1].
+var sheltered: Array = []
 ## Every paid upgrade, with the soldiers alive at that moment.
 var research: Array[Dictionary] = []
 ## Raid squads sent out, per player.
@@ -82,6 +87,8 @@ func _run() -> void:
 		match_scene.attach_seat_ai(bot)
 	bot._plan.id = int(options["plan0"])
 	match_scene.ai_controller._plan.id = int(options["plan1"])
+	if options["rusher0"] == "1":
+		RUSHER.install(bot)
 	bot._last_stand.main = match_scene
 	AIController._TRACE = AIController._TRACE or options["trace"] == "1"
 	for seat: int in 2:
@@ -163,7 +170,7 @@ func _run() -> void:
 		"length_seconds": snappedf(GameManager.game_time, 0.1), "wall_seconds": snappedf(wall_seconds, 0.1),
 		"speedup": snappedf(GameManager.game_time / maxf(0.001, wall_seconds), 0.1),
 		"first_combat_time": final.first_combat_time, "first_building_lost_time": final.first_building_lost_time,
-		"players": players, "timeline": timeline, "growth": growth, "sacred_events": sacred_events, "sacred_final": final.get("sacred_site", {}),
+		"players": players, "timeline": timeline, "growth": growth, "abroad": abroad, "sheltered": sheltered, "sacred_events": sacred_events, "sacred_final": final.get("sacred_site", {}),
 		"events": hooks.events, "research": research, "waves": tracker.rows(), "shrine_arrivals": tracker.shrine_arrivals,
 		"plans": [int(options["plan0"]), int(options["plan1"])], "passive0": passive, "shrine_wood": shrine_wood, "last_charges": charges, "breaths": breaths, "thinking": bot._thinking.costs, "white_flag_time": snappedf(flag_at, 0.1),
 	}
@@ -227,6 +234,14 @@ func _sample_float() -> void:
 		var villagers: int = living.filter(func(unit: UnitBase) -> bool: return unit is Villager).size()
 		row.append_array([villagers, living.size() - villagers])
 	growth.append(row)
+	abroad.append([row[0], _count_abroad(0), _count_abroad(1)])
+	var inside: Array = [row[0]]
+	for player_id: int in [0, 1]:
+		for state: int in [UnitBase.State.GARRISONED, UnitBase.State.IDLE]:
+			inside.append(match_scene._player_units[player_id].filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit is Villager and unit.current_state == state).size())
+	sheltered.append(inside)
+	if options["trace"] == "1":
+		_print_field()
 	for player_id: int in [0, 1]:
 		var banked: Dictionary = ResourceManager.get_all_resources(player_id)
 		var total: int = 0
@@ -235,6 +250,35 @@ func _sample_float() -> void:
 			float_sum[player_id][resource] = int(float_sum[player_id].get(resource, 0)) + int(banked[resource])
 		float_sum[player_id]["total"] = int(float_sum[player_id].get("total", 0)) + total
 		float_peak[player_id] = maxi(float_peak[player_id], total)
+
+
+## Soldiers on the other side's half within reach of what they came for.
+const ABROAD_REACH: float = 420.0
+
+
+func _count_abroad(player_id: int) -> int:
+	var spawns: Array = match_scene.game_map.map_generator.spawn_positions
+	var home: Vector2 = match_scene.game_map.tile_to_world(spawns[player_id])
+	var town: Vector2 = match_scene.game_map.tile_to_world(spawns[1 - player_id])
+	var goals: Array = match_scene._player_buildings[1 - player_id].filter(func(building: Variant) -> bool: return is_instance_valid(building) and building.state != BuildingBase.State.DESTROYED)
+	goals.append_array(match_scene._player_units[1 - player_id].filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit is Villager and unit.is_inside_tree() and unit.current_state != UnitBase.State.DEAD))
+	return _soldiers(player_id).filter(func(unit: UnitBase) -> bool:
+		return unit.global_position.distance_to(town) < unit.global_position.distance_to(home) and goals.any(func(goal: Node2D) -> bool: return goal.global_position.distance_to(unit.global_position) <= ABROAD_REACH)).size()
+
+
+func _soldiers(player_id: int) -> Array:
+	return match_scene._player_units[player_id].filter(func(unit: Variant) -> bool:
+		return is_instance_valid(unit) and unit.is_inside_tree() and unit.current_state != UnitBase.State.DEAD and unit.damage > 0.0 and not unit is Villager and unit.unit_type != UnitData.UnitType.SCOUT)
+
+
+## For the trace: how far from the town of seat 1 the soldiers of both stand, and what its villagers do.
+func _print_field() -> void:
+	var town: Vector2 = match_scene.game_map.tile_to_world(match_scene.game_map.map_generator.spawn_positions[1])
+	var ways: Array = [0, 1].map(func(player_id: int) -> Array:
+		var row: Array = _soldiers(player_id).map(func(unit: UnitBase) -> int: return int(unit.global_position.distance_to(town)))
+		row.sort()
+		return row)
+	print("[FIELD] t=%d foe %s | own %s | in/idle %s" % [int(GameManager.game_time), str(ways[0].slice(0, 14)), str(ways[1]), str(sheltered[-1].slice(3))])
 
 
 func _sample() -> Dictionary:
