@@ -325,6 +325,8 @@ func _test_kept_inside() -> void:
 		Garrison.get_director()._kept[villager] = Garrison.KEEP_SECONDS
 	main.home_attacked.emit(tc.global_position + Vector2(40, 40))
 	await wait(0.8)
+	var row: Array = _garrison_row()
+	expect(row.size() == 5 and row[2] == 0 and row[4] >= 3, "the server does not tell who is kept: %s" % [row])
 	expect(not tc.bell_active and Garrison.count(tc) >= 3 and card(&"field:bell").caption == "Back to work", "with %d kept inside the button says %s" % [Garrison.count(tc), card(&"field:bell").caption])
 	tap(&"field:bell")
 	await frames(2)
@@ -346,6 +348,14 @@ func _test_online_bell() -> void:
 	expect(tc.bell_active and card(&"field:bell").is_visible_in_tree() and card(&"field:bell").caption == "Back to work", "a bell the server rang is not offered back: %s" % [notices()])
 	tap(&"field:bell")
 	expect(tc.bell_active, "a guest ended the bell without the server")
+	# The bell is over there and three are kept inside.
+	Garrison.get_director()._apply_snapshot_rows([[31, 3, 0, 0, 3]])
+	await wait(Garrison.BELL_REPEAT_MSEC / 1000.0 + 0.4)
+	expect(not tc.bell_active and card(&"field:bell").is_visible_in_tree() and card(&"field:bell").caption == "Back to work", "villagers are kept inside and a guest cannot call them")
+	# An older server says nothing of them.
+	Garrison.get_director()._apply_snapshot_rows([[31, 3, 0, 0]])
+	await wait(0.6)
+	expect(Garrison.count(tc) == 3 and not card(&"field:bell").is_visible_in_tree(), "three who were sent in by hand are offered back")
 	Garrison.get_director()._apply_snapshot_rows([])
 	await wait(1.2)
 	expect(not tc.bell_active and not card(&"field:bell").is_visible_in_tree(), "the bell stays after the server ended it")
@@ -524,3 +534,11 @@ func _places() -> Dictionary:
 		if str(row["id"]).begins_with("building:"):
 			places[row["id"]] = row["rect"]
 	return places
+
+
+## What a server tells the owner of the Town Center about it.
+func _garrison_row() -> Array:
+	tc.set_meta("network_id", 31)
+	var rows: Array = Garrison.get_director()._snapshot_rows(0)
+	tc.remove_meta("network_id")
+	return rows.filter(func(row: Array) -> bool: return row[0] == 31)[0] if not rows.is_empty() else []

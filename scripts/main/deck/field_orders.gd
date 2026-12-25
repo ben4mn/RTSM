@@ -899,7 +899,7 @@ func _ringing(with_villagers: bool) -> BuildingBase:
 	var shelters: Array[BuildingBase] = _towns()
 	shelters.append_array(Garrison._towers(0))
 	for shelter: BuildingBase in shelters:
-		if Garrison.accepts(shelter) and (Garrison._sheltering(shelter).any(Garrison.is_kept) if with_villagers and not NetworkSession.is_client() else shelter.bell_active):
+		if Garrison.accepts(shelter) and (Garrison.kept_at(shelter) > 0 if with_villagers else shelter.bell_active):
 			return shelter
 	return null
 
@@ -962,8 +962,7 @@ func _answer_bell() -> void:
 	if _bell == "hide" and is_instance_valid(_bell_town):
 		Garrison.request_bell(main, _bell_town, false)
 	elif _bell == "work" and is_instance_valid(_bell_town):
-		if _bell_town.bell_active or not NetworkSession.is_client():
-			Garrison.request_release(_bell_town)
+		Garrison.request_release(_bell_town)
 	elif _bell == "work":
 		TouchEconomy.of(main).request_back_to_work()
 	deck.card(&"field:bell").ignore_presses(Garrison.BELL_REPEAT_MSEC)
