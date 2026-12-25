@@ -4,8 +4,7 @@ extends RefCounted
 ## his men home, lets every Barracks work without a pause and saves for nothing.
 ## They stand close to the Town Center and go out together. His villagers do not
 ## sit inside for minutes: they work where no raider is, first of all for what
-## the next soldier costs. Afterwards a Watch Tower stands where he was hit, and
-## while the raiders are still at his place a few men ride round them to theirs.
+## the next soldier costs. Afterwards a Watch Tower stands where he was hit.
 
 ## Soldiers seen this lately and this near to his town are on their way to it.
 const SEEN_SECONDS: float = 12.0
@@ -47,19 +46,6 @@ const UPGRADE_MISSING: int = 150
 ## A Watch Tower goes up this near to the last hit, while that is this fresh.
 const TOWER_SECONDS: float = 120.0
 const TOWER_FREE_WAY: float = 330.0
-## Round the raiders to their place: not before so long an alarm, and not again so soon.
-const RIDE_AFTER: float = 20.0
-const RIDE_EVERY: float = 60.0
-const RIDERS: int = 4
-const STRONG_RIDERS: int = 5
-const STRONG_SHARE: float = 2.5
-const RIDE_LEAST: int = 3
-## Not before this, and only while he is the stronger. On Hard a few ride once
-## also when nobody came: then their army may be at home. Far beside the middle,
-## where their new men walk.
-const RIDE_FROM: float = 150.0
-const RIDE_ALONG: float = 0.5
-const RIDE_BESIDE: Array[float] = [900.0, 600.0]
 ## Beyond his arrows he fights only with this much more than he saw there.
 const OPEN_FIELD_SHARE: float = 1.0
 ## With so many villagers in hiding waiting costs more than a fight.
@@ -72,13 +58,10 @@ const FEWEST_FOR_SITE: int = 12
 const SHIFT_EVERY: float = 3.0
 const SHIFT_SECONDS: float = 120.0
 const SHORT: int = 60
-const KEEP_HOME: int = 5
-const RIDE_TURNS_SHARE: float = 0.7
 
 var ai: AIController
 var alarmed_at: float = -INF
 var alarm_until: float = -INF
-var rode_at: float = -INF
 var hit_place: Vector2 = Vector2.INF
 var hit_at: float = -INF
 ## Villagers inside or in flight: instance id -> since when.
@@ -344,40 +327,6 @@ func is_resting() -> bool:
 	return enabled() and (is_alarmed() or ai._game_time - hit_at < REST_SECONDS) and ai._get_fighting_units().size() < FEWEST_FOR_SITE
 
 
-## A few men round the raiders to where they come from.
-func try_ride(threats: Array) -> bool:
-	var now: float = ai._game_time
-	var answers: bool = is_alarmed() and not threats.is_empty() and now - alarmed_at >= RIDE_AFTER
-	if not enabled() or now < RIDE_FROM or is_outnumbered() or not answers and (ai.difficulty != AIController.Difficulty.HARD or is_finite(rode_at)) or now - rode_at < RIDE_EVERY or not ai._raid_units.is_empty() or ai._war._is_site_near() or ai._war._is_site_held():
-		return false
-	if ai._get_fighting_units().size() < KEEP_HOME + RIDE_LEAST:
-		return false
-	var men: Array = ai._war._at_home().filter(func(unit: UnitBase) -> bool:
-		return unit.unit_type != UnitData.UnitType.SIEGE and unit.hp >= unit.max_hp * ai._raiders.FIT and unit.current_state != UnitBase.State.ATTACKING and not ai._healing_ids.has(unit.get_instance_id()))
-	men.sort_custom(func(a: UnitBase, b: UnitBase) -> bool: return a.speed > b.speed)
-	var many: int = RIDE_LEAST if not answers else STRONG_RIDERS if own_strength() > STRONG_SHARE * ai._war.known_strength() else RIDERS
-	men = men.slice(0, mini(many, ai._get_fighting_units().size() - KEEP_HOME))
-	if men.size() < RIDE_LEAST or not ai._raiders.send(men):
-		return false
-	rode_at = now
-	return true
-
-
-## This party is his: it turns round before it is caught.
-func is_riding() -> bool:
-	return enabled() and is_finite(rode_at) and ai._last_raid_time == rode_at
-
-
-## The point this party rides by, INF when only the usual way is open.
-func way_round(line: Vector2, side: float) -> Vector2:
-	for far: float in RIDE_BESIDE:
-		for turn: float in [side, -side]:
-			var place: Vector2 = ai._base_position + line * RIDE_ALONG + line.orthogonal().normalized() * turn * far
-			if ai.game_map.is_world_point_walkable(place):
-				return place
-	return Vector2.INF
-
-
 # --- The Watch Tower ------------------------------------------------------------------
 
 ## Where he was hit a tower goes up, once nobody stands there.
@@ -399,12 +348,11 @@ func tower_tile() -> Vector2i:
 
 
 func capture() -> Dictionary:
-	return {"alarmed_at": alarmed_at, "alarm_until": alarm_until, "rode_at": rode_at, "hit_place": hit_place, "hit_at": hit_at}
+	return {"alarmed_at": alarmed_at, "alarm_until": alarm_until, "hit_place": hit_place, "hit_at": hit_at}
 
 
 func restore(saved: Dictionary) -> void:
 	alarmed_at = float(saved.get("alarmed_at", -INF))
 	alarm_until = float(saved.get("alarm_until", -INF))
-	rode_at = float(saved.get("rode_at", -INF))
 	hit_place = saved.get("hit_place", Vector2.INF)
 	hit_at = float(saved.get("hit_at", -INF))

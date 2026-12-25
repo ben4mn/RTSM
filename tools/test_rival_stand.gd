@@ -1,8 +1,8 @@
 extends "res://tools/rival_fixture.gd"
 ## The Mason stands when he is raided: he calls his men home as soon as he sees
 ## more coming than he has, buys soldiers first, sends his villagers to work
-## where no raider is, rides round with a few men, builds a Watch Tower where he
-## was hit and no second Town Center against an army. Easy knows none of it.
+## where no raider is, builds a Watch Tower where he was hit and no second Town
+## Center against an army. Easy knows none of it.
 
 const INF_ := UnitData.UnitType.INFANTRY
 const CAV := UnitData.UnitType.CAVALRY
@@ -21,7 +21,6 @@ func run_cases() -> void:
 	_check_who_stands()
 	await _check_sees_them_coming()
 	await _check_work_elsewhere()
-	await _check_ride()
 	await _check_tower_and_town()
 	await _check_guard_at_home()
 	_check_save()
@@ -108,28 +107,6 @@ func _check_work_elsewhere() -> void:
 	var near: Array[Vector2] = stand._foes_near_home()
 	expect(at_work.all(func(unit: Villager) -> bool: return stand.is_safe(unit.get_work_place() if unit.get_work_place() != Vector2.INF else unit.gather_target.global_position, near, stand.SAFE_UNDER_ARROWS)), "no rider stands beside their work")
 	Garrison.release(home)
-
-
-func _check_ride() -> void:
-	await reset(100.0)
-	rival_units([INF_, INF_, INF_, INF_, INF_, INF_, INF_, CAV, CAV, CAV, CAV])
-	await step(0.2)
-	expect(not stand.try_ride([]), "early everybody stays at home")
-	ai._game_time = stand.RIDE_FROM + 5.0
-	var many: Array[UnitBase] = foes(14, town() + Vector2i(-26, 26))
-	knows(many)
-	expect(not stand.try_ride([]), "nor does anybody ride while he is the weaker")
-	ai._war.known.clear()
-	expect(stand.try_ride([]), "as the stronger he sends a few men to their place")
-	expect(ai._raid_units.size() == 3 and ai._raid_units.filter(func(unit: UnitBase) -> bool: return unit.unit_type == CAV).size() >= 3, "three, the fastest first (%d)" % ai._raid_units.size())
-	expect(launches.size() == 1 and (launches[0].target as Vector2).distance_to(home.global_position) > 1000.0, "they go to the other side")
-	expect(not stand.try_ride([]), "one party at a time")
-	ai._raid_units.clear()
-	ai._game_time += stand.RIDE_EVERY + 1.0
-	expect(not stand.try_ride([]), "with nobody at his place one ride is enough")
-	stand.alarmed_at = ai._game_time - stand.RIDE_AFTER - 1.0
-	stand.alarm_until = ai._game_time + 10.0
-	expect(stand.try_ride(foes(1, town() + Vector2i(-9, 0))) and ai._raid_units.size() >= 3, "while raiders are there others ride")
 
 
 func _check_tower_and_town() -> void:

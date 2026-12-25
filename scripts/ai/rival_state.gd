@@ -15,11 +15,11 @@ static func install(main: Node) -> void:
 
 static func _capture(ai: AIController, codec: RefCounted) -> Dictionary:
 	return {"muster": codec.encode(ai._muster.capture()), "raid": codec.encode(ai._raid_answer.capture()), "shrine": codec.encode(ai._shrine.capture()),
-		"plan": ai._plan.capture(), "last_stand": codec.encode(ai._last_stand.capture()), "raiders": codec.encode(ai._raiders.capture()), "momentum": codec.encode(ai._momentum.capture()), "answer": codec.encode(ai._answer.capture()), "war": codec.encode(ai._war.capture()), "thinking": ai._thinking.capture(), "gentle": codec.encode(ai._gentle.capture()), "growth": codec.encode(ai._growth.capture()), "stand": codec.encode(ai._stand.capture())}
+		"plan": ai._plan.capture(), "last_stand": codec.encode(ai._last_stand.capture()), "raiders": codec.encode(ai._raiders.capture()), "counter_raid": codec.encode(ai._counter_raid.capture()), "momentum": codec.encode(ai._momentum.capture()), "answer": codec.encode(ai._answer.capture()), "war": codec.encode(ai._war.capture()), "thinking": ai._thinking.capture(), "gentle": codec.encode(ai._gentle.capture()), "growth": codec.encode(ai._growth.capture()), "stand": codec.encode(ai._stand.capture())}
 
 
 static func _restore(ai: AIController, saved: Dictionary, codec: RefCounted) -> void:
-	for entry: Array in [["muster", ai._muster], ["raid", ai._raid_answer], ["shrine", ai._shrine], ["plan", ai._plan], ["last_stand", ai._last_stand], ["raiders", ai._raiders], ["momentum", ai._momentum], ["answer", ai._answer], ["war", ai._war], ["thinking", ai._thinking], ["gentle", ai._gentle], ["growth", ai._growth], ["stand", ai._stand]]:
+	for entry: Array in [["muster", ai._muster], ["raid", ai._raid_answer], ["shrine", ai._shrine], ["plan", ai._plan], ["last_stand", ai._last_stand], ["raiders", ai._raiders], ["counter_raid", ai._counter_raid], ["momentum", ai._momentum], ["answer", ai._answer], ["war", ai._war], ["thinking", ai._thinking], ["gentle", ai._gentle], ["growth", ai._growth], ["stand", ai._stand]]:
 		var data: Variant = codec.decode(saved.get(entry[0], {}))
 		if data is Dictionary and not data.is_empty():
 			entry[1].restore(data)
