@@ -61,8 +61,9 @@ func is_open() -> bool:
 
 
 ## A Town Center has its place, and its price or a look at the ground is missing.
+## Or the crew of a Camp still walks to trees it cannot see.
 func _waits() -> bool:
-	return _type == B.TOWN_CENTER and _orders.orders.is_kept(BuildBar.id_of(_type))
+	return _type == B.RESOURCE_CAMP and _site == null and _orders.is_crew_walking() or _type == B.TOWN_CENTER and _orders.orders.is_kept(BuildBar.id_of(_type))
 
 
 ## The site itself, null while the map does not show it yet.
@@ -126,6 +127,11 @@ func _without_it(question: Callable) -> Variant:
 func _move(tile: Vector2i, source: ResourceNode, news: String) -> void:
 	var type: int = _type
 	if tile == _tile:
+		return
+	if _waits() and type == B.RESOURCE_CAMP:
+		if _orders.turn_crew(tile, source, news):
+			GameManager.move_hints_left = 0
+			GameManager.save_preferences()
 		return
 	if _waits():
 		if _orders.place_town(tile, _builders):

@@ -14,6 +14,7 @@ func run_cases() -> void:
 	await _beside_a_crew()
 	await _to_the_next_trees()
 	await _to_trees_out_of_sight()
+	await _turned_on_the_way()
 	await _over_a_save()
 	await _keeps_its_word()
 	await _what_lacks_most()
@@ -165,6 +166,51 @@ func _to_trees_out_of_sight() -> void:
 	tap(&"undo:last")
 	expect(_orders._walk.is_empty() and ResourceManager.get_resource(0, "wood") >= wood, "Undo kept the wood")
 	await step(0.5)
+
+
+## The crew has just set out: the next tap on the map is where the Camp goes
+## instead, on open ground and beside a source. It is paid once, and one Undo
+## takes it all back.
+func _turned_on_the_way() -> void:
+	for at_source: bool in [false, true]:
+		_thin_out()
+		if deck.bar_name != &"build":
+			deck.open_bar(&"build")
+			await wait(0.4)
+		if _plan().get("kind") != "walk":
+			expect(false, "no walk to turn: %s" % _orders._plan)
+			return
+		Engine.time_scale = 0.0001
+		var bank: Dictionary = ResourceManager.get_all_resources(0).duplicate()
+		var camps: int = _camps().size()
+		tap(&"build:camp")
+		var crew: Array = _orders._walk["crew"].duplicate()
+		var found: Array = map.resource_nodes.values().filter(func(node: Variant) -> bool:
+			return is_instance_valid(node) and node.resource_type != "wood" and node.remaining > 0 and map.is_tile_visible_to_player(node.tile_position) \
+				and _orders.fresh._gap_to(node.tile_position) > FreshSite.SERVED_TILES and not _orders.sites.has_drop_off(node.tile_position, node.resource_type, FreshSite.SERVED_TILES))
+		expect(not found.is_empty(), "no source in sight for the Camp")
+		if found.is_empty():
+			return
+		var source: ResourceNode = found[0]
+		await look_at_place(source.global_position if at_source else tc.global_position)
+		await wait(0.8)
+		var point: Vector2 = screen_of(source.global_position) if at_source else open_ground()
+		tap_at(point)
+		await frames(2)
+		expect(_orders._walk.is_empty() and _camps().size() == camps + 1, "the crew walks on: %s" % line())
+		expect(line() == ("Camp moves to the %s." % FreshSite.SOURCE_WORDS[source.resource_type] if at_source else "Camp moves there."), "the line says: %s" % line())
+		var camp: BuildingBase = _camps().back()
+		expect(crew.any(func(worker: Villager) -> bool: return worker.build_target == camp), "others build it: %s, %s" % [at_source, crew.map(func(worker: Villager) -> Variant: return [worker.current_state, worker.build_target, worker.gather_target])])
+		expect(ResourceManager.get_resource(0, "wood") == int(bank["wood"]) - int(BuildingData.get_building_cost(B.RESOURCE_CAMP, 0)["wood"]), "paid %d wood" % (int(bank["wood"]) - ResourceManager.get_resource(0, "wood")))
+		if at_source:
+			expect(crew.all(func(worker: Villager) -> bool: return worker.build_target == camp or worker.gather_target == source), "the crew does not go to the %s" % source.resource_type)
+		await wait(0.45)
+		tap(&"undo:last")
+		await frames(2)
+		expect(_camps().size() == camps and _orders._walk.is_empty() and ResourceManager.get_all_resources(0) == bank, "Undo leaves %s of %s" % [ResourceManager.get_all_resources(0), bank])
+		expect(crew.all(func(worker: Villager) -> bool: return worker.get_economy_task() == "wood"), "the crew does not go back to its trees")
+		Engine.time_scale = speed
+		await wait(0.8)
 
 
 ## Every tree in sight is nearly gone.

@@ -1116,8 +1116,29 @@ func _send_crew_ahead(plan: Dictionary) -> void:
 		worker.command_gather_last_observed(plan["resource"], plan["trees"], plan["source"], false)
 	main._supersede_worker_orders(0, crew)
 	_moves().seal_orders(before)
-	_begin_walk({"crew": crew.duplicate(), "tile": main.game_map.world_to_tile(plan["trees"]), "paid": paid, "left": WALK_SECONDS, "resource": plan["resource"]}, before)
+	_begin_walk({"crew": crew.duplicate(), "before": before, "tile": main.game_map.world_to_tile(plan["trees"]), "paid": paid, "left": WALK_SECONDS, "resource": plan["resource"]}, before)
+	fresh.begin(B.RESOURCE_CAMP, _walk["tile"], null, crew)
 	deck.say(BuildSites.next_line(plan))
+
+
+func is_crew_walking() -> bool:
+	return not _walk.is_empty() and not NetworkSession.is_client()
+
+
+## The crew that walks to its trees builds the Camp at `tile` instead, and works
+## at `source` there. False: the line says why not, and it walks on.
+func turn_crew(tile: Vector2i, source: ResourceNode, news: String) -> bool:
+	var crew: Array = (_walk["crew"] as Array).filter(_is_there)
+	if _nearest_able(crew, main.game_map.tile_to_world(tile), BuildSites.footprint_of(B.RESOURCE_CAMP), 1).is_empty():
+		deck.say("No villager can get there")
+		return false
+	var before: Array[Dictionary] = []
+	before.assign(_walk.get("before", []))
+	_end_walk("")
+	_moves().send_back(before)
+	if source == null:
+		return _by_itself(_build(B.RESOURCE_CAMP, tile, crew, news, true))
+	return _by_itself(_move_crew({"crew": crew, "tile": tile, "source": source, "resource": source.resource_type, "line": news}))
 
 
 func _begin_walk(walk: Dictionary, before: Array[Dictionary]) -> void:
