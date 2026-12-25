@@ -85,6 +85,11 @@ func _out_of_his_town() -> void:
 	expect(FieldOrders.tiles_between(back, camp) < PullBack.CLEAR_TILES, "fixture: too far from the Camp")
 	expect(PullBack.runners(men, armed, [], home, none, back, known).size() == 2, "a tap behind a raid is no way out")
 	known.append(_field + Vector2(-230, 60))
+	expect(PullBack.runners(men, armed, [], home, none, back, known).size() == 2, "Riders do not get past his next building")
+	remove(men)
+	# Men on foot who are sent beside his next building are sent at it.
+	men = [place(T.INFANTRY, 0, _field), place(T.INFANTRY, 0, _field + Vector2(0, 20))]
+	await _ready_with(men)
 	expect(PullBack.runners(men, armed, [], home, none, back, known).is_empty(), "to another building of his is a way out")
 	remove(men + [foe])
 

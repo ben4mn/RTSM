@@ -399,12 +399,12 @@ func _pull_beside_a_resting_thumb() -> void:
 
 
 func _what_the_line_says() -> void:
-	var riders: Array[Node2D] = [place(T.CAVALRY, 0, _field), place(T.CAVALRY, 0, _field + Vector2(0, 24))]
+	var riders: Array[Node2D] = [place(T.INFANTRY, 0, _field), place(T.INFANTRY, 0, _field + Vector2(0, 24))]
 	var foe: UnitBase = _dummy(_field + Vector2(50, 0))
 	foe.damage = 1.0
 	await _ready_with(riders)
 	tap_at(screen_of(_field + Vector2(170, 110)))
-	expect(line() == "2 march and fight.", "Riders sent past a melee: '%s'" % line())
+	expect(line() == "2 march and fight.", "Warriors sent past a melee: '%s'" % line())
 	await look_at_place(tc.global_position)
 	_stop(riders)
 	remove([foe])

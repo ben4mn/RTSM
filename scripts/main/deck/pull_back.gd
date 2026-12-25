@@ -41,8 +41,11 @@ const MIXED_TILES := 2.0
 const AT_FIGHT_TILES := 10.0
 ## So many men (UnitBattleSense.MANY_UNDER_ARROWS) who fight this near to a town of
 ## theirs are there to take it: a tap farther into their land is no way out, only one
-## towards home. A few raiders leave to any side.
+## towards home. Fewer Riders by themselves leave to any side, through the enemies and
+## past their buildings too: a raid is over sooner than one can say so.
 const ASSAULT_TILES := 8.0
+## Against so many times their number men on foot flee through them as well.
+const HOPELESS := 2
 
 
 ## The fights `units` are in: [{"center": Vector2, "men": who is there, "against":
@@ -74,6 +77,14 @@ static func runners(units: Array, enemies: Array[UnitBase], buildings: Array, ho
 	var run: Array[Node2D] = []
 	var clear: float = _to_nearest(their_buildings, place)
 	for fight: Dictionary in fights(units, enemies, buildings):
+		# Most of them come from elsewhere, and right to this fight: that is help.
+		if units.size() > fight["men"].size() * 2 and FieldOrders.tiles_between(place, fight["center"]) <= NEAR_TILES:
+			continue
+		if _is_raid(fight):
+			if FieldOrders.tiles_between(place, fight["center"]) >= BLADES_STEP_TILES \
+					and not enemies.any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, place) < BLADES_FOE_TILES):
+				run.append_array(fight["men"].filter(func(unit: UnitBase) -> bool: return unit not in run))
+			continue
 		if clear < CLEAR_TILES and clear < _to_nearest(their_buildings, fight["center"]) + LEAVES_TILES and not _leaves_arrows(fight, buildings, their_buildings, home, place):
 			continue
 		if _leads_out(fight, enemies, home, their_towns, place):
@@ -81,6 +92,10 @@ static func runners(units: Array, enemies: Array[UnitBase], buildings: Array, ho
 				if unit not in run:
 					run.append(unit)
 	return run
+
+
+static func _is_raid(fight: Dictionary) -> bool:
+	return fight["men"].size() < UnitBattleSense.MANY_UNDER_ARROWS and fight["men"].all(func(unit: UnitBase) -> bool: return unit.unit_type == UnitData.UnitType.CAVALRY)
 
 
 ## One of them has an enemy beside him who can hurt him, or is under arrows.
@@ -126,7 +141,8 @@ static func _leads_out(fight: Dictionary, enemies: Array[UnitBase], home: Vector
 		return false
 	var way: Vector2 = FieldOrders.on_ground(place - center)
 	if far >= FAR_TILES:
-		if _cosine(center, middle(around), home, place) > THROUGH_COSINE:
+		if _cosine(center, middle(around), home, place) > THROUGH_COSINE \
+				and not (_is_homeward(center, home, place) and around.filter(func(foe: Node2D) -> bool: return foe is UnitBase).size() >= fight["men"].size() * HOPELESS):
 			return false
 		return fight["men"].all(func(unit: UnitBase) -> bool: return unit.unit_type == UnitData.UnitType.CAVALRY) or not their_towns.any(func(town: Vector2) -> bool:
 			return FieldOrders.tiles_between(town, place) < FieldOrders.tiles_between(town, center) - ADVANCE_TILES)
