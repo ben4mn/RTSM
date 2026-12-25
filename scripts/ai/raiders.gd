@@ -148,13 +148,14 @@ func _set_off(men: Array, target: Dictionary, straight: bool, by: Vector2 = Vect
 
 func _follow_raid() -> void:
 	struck = struck or ai._raid_units.any(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.ATTACKING and (is_instance_valid(unit.attack_building_target) or unit.attack_target is Villager))
-	if _is_beaten(TOO_STRONG, CLOSE) and not struck:
+	var beaten: bool = _is_beaten(ai._stand.RIDE_TURNS_SHARE, CONTACT_RADIUS) if ai._stand.is_riding() else _is_beaten(TOO_STRONG, CLOSE)
+	if beaten and not struck:
 		ai._last_raid_time = ai._game_time + AGAIN_SECONDS - float(ai._plan.value("raid_every", EVERY))
 		beside = -beside
 		struck = true
 		_go_home()
 		return
-	if _is_beaten(TOO_STRONG, CLOSE) or ai._game_time - ai._last_raid_time > LONGEST_SECONDS:
+	if beaten or ai._game_time - ai._last_raid_time > LONGEST_SECONDS:
 		_go_home()
 		return
 	var prey: Array = _prey()

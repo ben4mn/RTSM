@@ -121,9 +121,15 @@ func _check_ride() -> void:
 	expect(not stand.try_ride([]), "nor does anybody ride while he is the weaker")
 	ai._war.known.clear()
 	expect(stand.try_ride([]), "as the stronger he sends a few men to their place")
-	expect(ai._raid_units.size() >= 3 and ai._raid_units.size() <= 5 and ai._raid_units.filter(func(unit: UnitBase) -> bool: return unit.unit_type == CAV).size() >= 3, "three to five, the fastest first (%d)" % ai._raid_units.size())
+	expect(ai._raid_units.size() == 3 and ai._raid_units.filter(func(unit: UnitBase) -> bool: return unit.unit_type == CAV).size() >= 3, "three, the fastest first (%d)" % ai._raid_units.size())
 	expect(launches.size() == 1 and (launches[0].target as Vector2).distance_to(home.global_position) > 1000.0, "they go to the other side")
 	expect(not stand.try_ride([]), "one party at a time")
+	ai._raid_units.clear()
+	ai._game_time += stand.RIDE_EVERY + 1.0
+	expect(not stand.try_ride([]), "with nobody at his place one ride is enough")
+	stand.alarmed_at = ai._game_time - stand.RIDE_AFTER - 1.0
+	stand.alarm_until = ai._game_time + 10.0
+	expect(stand.try_ride(foes(1, town() + Vector2i(-9, 0))) and ai._raid_units.size() >= 3, "while raiders are there others ride")
 
 
 func _check_tower_and_town() -> void:
