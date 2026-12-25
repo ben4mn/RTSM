@@ -404,11 +404,15 @@ func note_raid(place: Vector2) -> void:
 
 ## Where a Watch Tower is needed most, {"tile", "words"}, or {}: beside the workers
 ## who were raided last, else beside the gold, else beside the crew farthest from
-## home. Never where an enemy is in sight, nor where one stands already.
+## home. Never where an enemy is in sight, nor where one stands already. With enemies
+## before the town it goes there and nowhere else.
 func tower_place() -> Dictionary:
 	var home: Vector2i = _home_tile()
 	if home == NONE:
 		return {}
+	if is_threatened(home):
+		var near: Vector2i = _tower_beside(home, Vector2.ZERO) if not _is_guarded(home) else NONE
+		return {"tile": near, "words": "at home"} if near != NONE else {}
 	var crews: Array[Dictionary] = crews_at_work()
 	var away: Callable = func(crew: Dictionary) -> float: return Vector2(crew["spot"] - home).length()
 	crews.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -417,12 +421,17 @@ func tower_place() -> Dictionary:
 		crews.push_front(_raided)
 	for crew: Dictionary in crews:
 		var spot: Vector2i = crew["spot"]
-		if _own_buildings([B.WATCH_TOWER]).any(func(tower: BuildingBase) -> bool: return Vector2(_map.world_to_tile(tower.global_position) - spot).length() <= TOWER_GUARDS):
+		if _is_guarded(spot):
 			continue
 		var tile: Vector2i = _tower_beside(spot, Vector2(spot - home).normalized())
 		if tile != NONE:
 			return {"tile": tile, "words": TOWER_WORDS.get(crew["resource"], "at the workers")}
 	return {}
+
+
+## A Watch Tower stands there already.
+func _is_guarded(spot: Vector2i) -> bool:
+	return _own_buildings([B.WATCH_TOWER]).any(func(tower: BuildingBase) -> bool: return Vector2(_map.world_to_tile(tower.global_position) - spot).length() <= TOWER_GUARDS)
 
 
 ## `out`: away from home, where they come from.

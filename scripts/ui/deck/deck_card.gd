@@ -342,15 +342,17 @@ func pop() -> void:
 	create_tween().set_ignore_time_scale().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT).tween_property(self, "scale", Vector2.ONE, POP_SECONDS)
 
 
-## `rect` is in viewport units. A card that moves in its panel drops its press;
-## when the whole screen changes the deck drops them all.
+## `rect` is in viewport units. A card that moves in its panel drops its press; one that
+## only gets wider or narrower, because its words change, keeps the finger that is still
+## on it. When the whole screen changes the deck drops them all.
 func place(rect: Rect2) -> void:
 	var panel := get_parent() as DeckPanel
 	if panel != null and panel.deck != null and not panel.deck.geometry.is_empty():
 		beyond = DeckGeometry.beyond(rect, panel.deck.geometry)
 	var local := Rect2(rect.position - (get_parent() as Control).global_position, rect.size)
 	if not local.is_equal_approx(Rect2(position, size)):
-		cancel_press()
+		if not local.position.is_equal_approx(position) or not rect.has_point(_landed):
+			cancel_press()
 		if is_visible_in_tree():
 			_leave_place()
 		position = local.position

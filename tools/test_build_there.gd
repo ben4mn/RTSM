@@ -323,7 +323,18 @@ func _tower() -> void:
 	_orders.sites.threats = [Vector2(kinds["gold"].tile_position)] as Array[Vector2]
 	place = _orders.sites.tower_place()
 	expect(place.is_empty() or Vector2(place["tile"] - kinds["gold"].tile_position).length() > BuildSites.SAFE_TILES, "it goes up beside enemies: %s" % place)
+	# Enemies before the town: the Tower goes there, never to workers far away.
+	for steps: int in [11, 2]:
+		_orders.sites.threats = [Vector2(tc_tile() + Vector2i(steps, 0))] as Array[Vector2]
+		place = _orders.sites.tower_place()
+		if steps == 2:
+			expect(place.is_empty(), "with enemies in the town it goes up %s" % place)
+		else:
+			expect(place.get("words", "") == "at home" and Vector2(place["tile"] - tc_tile()).length() <= 9.0 and not _orders.sites.is_threatened(place["tile"]), "with enemies %d tiles from the town it goes up %s" % [steps, place])
 	_orders.sites.threats = []
+	var field: FieldOrders = main.deck_orders.handlers[&"field"]
+	field._hits.clear()
+	field._raid = {}
 	# Nobody works: the player chooses.
 	for worker: Villager in own_villagers():
 		worker.command_stop()

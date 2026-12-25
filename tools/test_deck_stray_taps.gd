@@ -18,6 +18,9 @@ func run_cases() -> void:
 	await _save_hurt()
 	await _unpick()
 	await _resting_thumb()
+	await _where_a_button_was()
+	await _a_row_that_closes()
+	await _the_small_undo()
 	await _burst_on_barracks()
 	await _last_on_the_job()
 	await _next_house()
@@ -161,6 +164,123 @@ func _resting_thumb() -> void:
 	touch(0, ground, false)
 	expect(soldier.get_command_generation() == order + 1, "the resting thumb gave an order when it left")
 	remove([soldier])
+
+
+## A tap where a card has just gone does nothing, and with somebody in the hand the line
+## says why: the next one counts. An enemy there is meant himself.
+func _where_a_button_was() -> void:
+	var soldier: UnitBase = spawn(U.INFANTRY, 0, Vector2i(5, 3))
+	map.selection_mgr.select_single(soldier)
+	soldier.command_stop()
+	main.deck_orders.refresh()
+	deck.say("", 0.0)
+	await wait(0.5)
+	var ground: Vector2 = open_ground()
+	var order: int = soldier.get_command_generation()
+	deck.deafen_spot(ground, 20.0)
+	tap_at(ground)
+	expect(soldier.get_command_generation() == order and line() == ControlDeck.LEFT_WORDS, "a tap that came too late is lost in silence: '%s'" % line())
+	await wait(0.2)
+	tap_at(ground)
+	expect(soldier.get_command_generation() == order + 1, "the line says tap again, and that tap is lost too")
+	# Something was said just now, by the button that has gone: that is the answer.
+	soldier.command_stop()
+	map.selection_mgr.select_single(soldier)
+	await wait(0.8)
+	order = soldier.get_command_generation()
+	deck.say("Settlers chosen.")
+	deck.deafen_spot(ground, 20.0)
+	tap_at(ground)
+	expect(soldier.get_command_generation() == order and line() == "Settlers chosen.", "the answer of the button is wiped: '%s'" % line())
+	# With nobody in the hand it was no order.
+	map.selection_mgr.deselect_all()
+	main.deck_orders.refresh()
+	deck.say("", 0.0)
+	await wait(0.8)
+	deck.deafen_spot(ground, 20.0)
+	tap_at(ground)
+	expect(line() != ControlDeck.LEFT_WORDS, "with nobody picked it tells about a button")
+	await wait(0.8)
+	var enemy: UnitBase = spawn(U.INFANTRY, 1, Vector2i(5, 3))
+	enemy.set_process(false)
+	enemy.set_physics_process(false)
+	enemy.global_position = world_of(ground)
+	await frames(3)
+	var on_him: Vector2 = screen_of(enemy.get_visual_position() + Vector2(0, -8))
+	map.selection_mgr.select_single(soldier)
+	main.deck_orders.refresh()
+	deck.deafen_spot(on_him, 20.0)
+	expect(not deck.owns_point(on_him), "a button that has gone covers an enemy")
+	tap_at(on_him)
+	expect(soldier.attack_target == enemy, "a tap on an enemy where a button was is lost: '%s'" % line())
+	map.selection_mgr.deselect_all()
+	main.deck_orders.refresh()
+	deck.deafen_spot(on_him, 20.0)
+	expect(deck.owns_point(on_him), "with nobody picked the enemy takes the late tap")
+	remove([soldier, enemy])
+	await wait(0.8)
+
+
+## The player closes a row and goes on to the map: his next tap is no late one. When the
+## game closes it he may still be on his way to a card.
+func _a_row_that_closes() -> void:
+	var spot := Vector2.ZERO
+	for way: String in ["by hand", "by the game", "a held button"]:
+		if way == "a held button":
+			touch(0, center(&"pad:train"), true)
+			await wait(0.5)
+		else:
+			deck.open_bar(&"train")
+			await wait(ControlDeck.OPENED_MSEC / 1000.0 + 0.2)
+		main.deck_orders.refresh()
+		expect(deck.bar_name == &"train", "fixture, %s: no row" % way)
+		spot = center(&"train:villager")
+		match way:
+			"by hand": tap(&"pad:train")
+			"by the game": deck.close_bar()
+			"a held button":
+				tap(&"train:villager", 1)
+				await wait(0.1)
+				touch(0, center(&"pad:train"), false)
+				await frames(2)
+		expect(deck.bar_name == &"", "fixture, %s: the row stays open" % way)
+		expect(deck.owns_point(spot), "%s: at once the place of a card is the map's" % way)
+		await wait(0.5)
+		expect(deck.owns_point(spot) == (way == "by the game"), "%s: half a second later the deck keeps the place %s" % [way, deck.owns_point(spot)])
+		await wait(0.4)
+		expect(not deck.owns_point(spot), "%s: the place never becomes map" % way)
+	deck.undo.clear()
+
+
+## In a fight Undo is a bare arrow: the first tap says what it takes back.
+func _the_small_undo() -> void:
+	var men: Array[Node2D] = [spawn(U.INFANTRY, 0, Vector2i(5, 3)), spawn(U.INFANTRY, 0, Vector2i(5, 4))]
+	var foe: UnitBase = spawn(U.INFANTRY, 1, Vector2i(6, 3))
+	foe.max_hp = 9999.0
+	foe.hp = 9999.0
+	foe.set_process(false)
+	await look_at_place(foe.global_position)
+	for man: UnitBase in men:
+		man.command_attack(foe)
+	var undone: Array[int] = [0]
+	deck.undo.push("Hire", 60.0, func() -> void: undone[0] += 1)
+	for turn: int in 60:
+		if deck._undo_card.is_small:
+			break
+		await wait(0.1)
+	expect(deck._undo_card.is_small, "fixture: no small Undo, fighting %s" % deck.snapshot.get("fighting"))
+	tap(&"undo:last")
+	expect(undone[0] == 0 and line() == "Tap again to undo: Hire." and not deck._undo_card.is_small, "the bare arrow undoes at once, or does not say what: '%s'" % line())
+	await wait(0.4)
+	tap(&"undo:last")
+	expect(undone[0] == 1 and line() == "Undone: Hire", "the second tap does not undo: '%s'" % line())
+	# In words it needs one tap, in a fight too.
+	deck.undo.push("House", 60.0, func() -> void: undone[0] += 1)
+	await wait(0.6)
+	tap(&"undo:last")
+	expect(undone[0] == 2, "Undo in words needs a second tap")
+	remove(men + [foe])
+	await wait(0.6)
 
 
 func _open() -> void:

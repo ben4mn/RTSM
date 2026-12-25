@@ -174,6 +174,28 @@ func _test_late_for_the_raid() -> void:
 	expect(worker in _field.get("_threatened") and _field._is_shown(foes[0].global_position) and not _field._is_shown(worker.global_position), "fixture: threatened %s, he at %s, they at %s" % [worker in _field.get("_threatened"), screen_of(worker.global_position), screen_of(foes[0].global_position)])
 	expect((_field.get("_raid") as Dictionary).is_empty(), "a raid in view is told for a villager beside the picture: %s" % [notices()])
 	remove(foes + ([worker] as Array[UnitBase]))
+	# Workers far from any town whom nobody has struck: who comes near them is in view.
+	await _quiet()
+	foes.clear()
+	out = map.tile_to_world(tc_tile() + Vector2i(0, -34))
+	for index: int in 2:
+		foes.append(place(T.INFANTRY, 1, out + Vector2(index * 24, 0)))
+		foes[index].set_process(false)
+		foes[index].set_physics_process(false)
+	# He is the only one who sees them.
+	worker = place(T.VILLAGER, 0, out + Vector2(115, 0))
+	for seen: bool in [true, false]:
+		await look_at_place(out - Vector2(345, 0) if seen else tc.global_position)
+		await wait(0.6)
+		expect(worker in _field.get("_threatened") and not _field._is_shown(worker.global_position), "fixture: they do not come near him")
+		expect((_field.get("_raid") as Dictionary).is_empty() == seen, "they are in view %s, and the notice says %s" % [seen, notices()])
+		expect(card(&"field:bell").is_visible_in_tree(), "they are in view %s, and no bell" % seen)
+	await look_at_place(out - Vector2(345, 0))
+	await wait(1.8)
+	worker.take_damage(1.0)
+	await wait(0.6)
+	expect(not (_field.get("_raid") as Dictionary).is_empty(), "he is struck outside the picture and nobody tells")
+	remove(foes + ([worker] as Array[UnitBase]))
 	await look_at_place(tc.global_position)
 	await _quiet()
 	await _raid_on(town)
@@ -209,6 +231,26 @@ func _test_held_raid() -> void:
 	touch(0, raid, false)
 	expect(map.camera.position.distance_to(town.global_position) < 400.0 and _orders == 0, "a held raid does not lead to its place")
 	expect(_same(_army), "a raid nobody of us is at changed the pick")
+	# One of two raiders has fallen as the thumb lands: shorter words, a narrower card.
+	await look_at_place(town.global_position)
+	await _quiet()
+	_field.set("_back", {})
+	var raiders: Array[Node2D] = _still_raiders(2, tc.global_position + Vector2(70, 90))
+	main.home_attacked.emit(tc.global_position + Vector2(40, 40))
+	await wait(0.75)
+	var words: String = card(&"field:raid").caption
+	var wide: float = card(&"field:raid").size.x
+	raid = center(&"field:raid")
+	touch(0, raid, true)
+	(_field.get("_raid") as Dictionary)["count"] = "1 enemy"
+	main.deck_orders.refresh()
+	expect(words == "2 enemies at home" and card(&"field:raid").caption == "1 enemy at home" and card(&"field:raid").size.x < wide, "fixture: '%s' became '%s', %d and %d wide" % [words, card(&"field:raid").caption, wide, card(&"field:raid").size.x])
+	touch(0, raid, false)
+	expect(map.camera.position.distance_to(tc.global_position) < 400.0 and _orders == 0, "one raider less, and the tap on the raid is lost")
+	remove(raiders)
+	await _quiet()
+	_field.set("_back", {})
+	raid = center(&"field:raid")
 	# A second attack elsewhere while the thumb is down does not turn it round.
 	await look_at_place(tc.global_position)
 	await _raid_on(town)
@@ -232,7 +274,7 @@ func _test_held_raid() -> void:
 	expect(_orders == 0, "a tap that came just too late for the raid marched the army")
 	expect(line() == FieldOrders.GONE and map.camera.position == home, "it gets no answer: '%s'" % line())
 	await wait(1.2)
-	expect(not deck.owns_point(raid), "an old raid still covers the map: %s %s" % [deck._left.rects(), notices()])
+	expect(not deck.owns_point(raid), "an old raid still covers the map: %s %s" % [deck._left._places, notices()])
 	map.selection_mgr.deselect_all()
 	await _quiet()
 	_raze(town)
@@ -293,6 +335,37 @@ func _test_bell_meaning() -> void:
 	expect(card(&"field:bell").caption == "Hide villagers", "the other town offers %s" % card(&"field:bell").caption)
 	tap(&"field:bell")
 	expect(other.bell_active and not tc.bell_active, "a fresh tap does not ring there")
+	await wait(0.6)
+	expect(card(&"field:bell").caption == "Back to work", "fixture: a ringing bell offers %s" % card(&"field:bell").caption)
+	# They all come out while the raid goes on: in the same place the opposite. The thumb
+	# was on its way to "Back to work".
+	Garrison.release(other)
+	main.home_attacked.emit(other.global_position)
+	for turn: int in 60:
+		if card(&"field:bell").caption == "Hide villagers":
+			break
+		await wait(0.02)
+	expect(card(&"field:bell").caption == "Hide villagers" and card(&"field:bell").is_visible_in_tree(), "fixture: it goes on offering %s" % card(&"field:bell").caption)
+	tap(&"field:bell")
+	expect(not other.bell_active and not tc.bell_active, "a tap that was meant for Back to work hides them again")
+	await wait(0.4)
+	tap(&"field:bell")
+	expect(not other.bell_active, "0.4 s later it still hides them again")
+	await wait(0.5)
+	main.home_attacked.emit(other.global_position)
+	await wait(0.3)
+	tap(&"field:bell")
+	expect(other.bell_active, "a second later the bell does not ring")
+	await wait(0.6)
+	# It turns in the moment the thumb lands.
+	touch(0, center(&"field:bell"), true)
+	_field.set("_bell", "hide")
+	Garrison.release(other)
+	main.deck_orders.refresh()
+	touch(0, center(&"field:bell"), false)
+	expect(not other.bell_active and not tc.bell_active, "it turned under the thumb, and hides them again")
+	Garrison.ring(other)
+	await wait(0.8)
 	# It falls silent by itself under a thumb: lifting must not ring it again.
 	_field.get("_hits").clear()
 	await wait(0.8)

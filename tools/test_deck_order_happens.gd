@@ -29,6 +29,7 @@ func run_cases() -> void:
 	await _who_follows_turns_back()
 	await _who_has_a_next_turns_back_too()
 	await _a_few_who_leave_call_nobody_back()
+	await _who_is_sent_after_them()
 	await _two_fronts()
 	await _who_is_past_the_goal_goes_on()
 	await _a_stroke_toward_home()
@@ -172,8 +173,8 @@ func _who_has_a_next_turns_back_too() -> void:
 	_raze(house)
 
 
-## Two of eight are led out: the others fight on, and those on the way come. So do
-## people who were sent there with another order.
+## Two of eight are led out: the others fight on, and those on the way come, with the same
+## order or with another one. When the others leave as well, nobody comes any more.
 func _a_few_who_leave_call_nobody_back() -> void:
 	var field: Vector2 = _open_field(tc.global_position, 34)
 	var house: BuildingBase = _house(field)
@@ -190,14 +191,39 @@ func _a_few_who_leave_call_nobody_back() -> void:
 	_sel.select_many(first.slice(0, 2))
 	(main.deck_orders.handlers[&"army"] as ArmyOrders)._fall_back(first.slice(0, 2))
 	await frames(3)
-	expect(late.all(func(man: UnitBase) -> bool: return UnitBattleSense.holds_building_order(man) or man.attack_building_target == house), "two leave and those on the way turn back")
+	expect((late + others).all(func(man: UnitBase) -> bool: return UnitBattleSense.holds_building_order(man) or man.attack_building_target == house), "two leave and those on the way turn back")
 	_sel.select_many(first.slice(2))
 	(main.deck_orders.handlers[&"army"] as ArmyOrders)._fall_back(first.slice(2))
 	await frames(3)
-	expect(others.all(func(man: UnitBase) -> bool: return UnitBattleSense.holds_building_order(man) or man.attack_building_target == house), "people of another order turn back")
+	expect(others.all(func(man: UnitBase) -> bool: return not UnitBattleSense.holds_building_order(man) and man.attack_building_target != house), "the last have left, and people of another order still come alone")
 	expect(late.all(func(man: UnitBase) -> bool: return not UnitBattleSense.holds_building_order(man)), "the last have left, and those on the way still come")
 	remove(first + late + others)
 	_raze(house)
+
+
+## Three are sent after the eight who fight there, with an order of their own. The eight
+## run, and the three with them. Ten are an army of their own and go on; so do three when
+## those who run have fought somewhere else.
+func _who_is_sent_after_them() -> void:
+	for case: Array in [[3, 0.0], [10, 0.0], [3, 620.0]]:
+		var field: Vector2 = _open_field(tc.global_position, 34)
+		var house: BuildingBase = _house(field)
+		var aside: Vector2 = (tc.global_position - field).normalized().orthogonal() * case[1]
+		var first: Array[Node2D] = _row(8, field + aside + Vector2(-110, 60))
+		var late: Array[Node2D] = _row(case[0], field.lerp(tc.global_position, 0.6))
+		await frames(3)
+		_send(first, TapRules.Order.MARCH, null, field + aside + Vector2(-110, 60))
+		await step(0.5)
+		_send(late, TapRules.Order.MARCH, null, field + Vector2(-60, 60))
+		await step(0.5)
+		_sel.select_many(first)
+		(main.deck_orders.handlers[&"army"] as ArmyOrders)._fall_back(first)
+		await frames(3)
+		var there: Vector2 = first[0].move_target
+		var turned: int = late.filter(func(man: UnitBase) -> bool: return FieldOrders.tiles_between(man.move_target, there) < 6.0).size()
+		expect(turned == (3 if case == [3, 0.0] else 0), "%d come and the eight, %d px beside, leave: %d turn back: '%s'" % [case[0], case[1], turned, line()])
+		remove(first + late)
+		_raze(house)
 
 
 ## Two marches, and each has people on the way: they go to those of their own march, when

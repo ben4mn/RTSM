@@ -13,6 +13,7 @@ func ready() -> void:
 	main.home_attacked.connect(look.note_attack)
 	var hands: Node = main.game_map.selection_mgr
 	(deck.panel(ControlDeck.LET_GO_AREA) as LetGoCard).enemy_at = func(point: Vector2) -> bool: return hands._enemy_near(hands._screen_to_world(point)) != null
+	deck.let_enemies_through(func(point: Vector2) -> bool: return hands.picked_kind() == TapRules.Picked.SOLDIERS and hands.enemy_at(point) != null)
 
 
 func handle(id: StringName, args: Dictionary) -> void:

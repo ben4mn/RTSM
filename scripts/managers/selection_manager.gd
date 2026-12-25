@@ -113,6 +113,10 @@ const PREY_HIT_PX := 14.0
 ## himself: the ground beside him is where the others are to go.
 const OWN_HIT_PX := 14.0
 const PICKED_HIT_PX := 6.0
+## He is by himself this far from every armed enemy and this far from your other
+## soldiers, in tiles.
+const SAFE_TILES := 10.0
+const ALONE_TILES := 3.0
 const SECOND_TAP_MSEC := 450
 const SECOND_TAP_PX := 28.0
 ## After a letting go by hand taps mean nobody new for this long.
@@ -236,6 +240,8 @@ var again_tap: Callable = Callable()
 var in_peace: Callable = Callable()
 ## () -> bool: an enemy who can hurt them is beside those picked.
 var in_fight: Callable = Callable()
+## () -> bool: where those picked fight, the enemies are as many as they are, or more.
+var is_losing: Callable = Callable()
 ## () -> bool: one of those picked fights, or an enemy soldier is not far from him.
 var in_danger: Callable = Callable()
 ## (order, place they were sent to, what they were sent at or null) -> bool: no fight
@@ -1400,8 +1406,9 @@ func _is_own_man(entry: Node) -> bool:
 ## What of your own a tap means before it is an order for the soldiers in your
 ## hand. In peace one of your people right under the finger, never a building: they
 ## are called there. With enemies in view, too, the Scout, who rides by himself, unless
-## they fight before your eyes. In a fight else nothing, but while it goes on out of
-## view, a tap at home means your town and does not call them out of it.
+## they fight before your eyes, and a soldier who is by himself. In a fight else nothing,
+## but while it goes on out of view, a tap at home means your town and does not call them
+## out of it.
 func _own_before_order(world_pos: Vector2, pressed: Node2D, touch: bool) -> Node2D:
 	var man: UnitBase = _own_man_at(world_pos, pressed, true)
 	if is_peace():
@@ -1409,10 +1416,29 @@ func _own_before_order(world_pos: Vector2, pressed: Node2D, touch: bool) -> Node
 	var fights: bool = is_in_fight(selected)
 	if man != null and man.unit_type == UnitData.UnitType.SCOUT and not man.is_selected and not (fights and is_picked_in_view()):
 		return man
+	man = _man_by_himself(world_pos, pressed)
+	if man != null:
+		return man
 	if is_picked_in_view() or not fights:
 		return null
 	var own: Node2D = pressed if pressed != null else _get_node_at(world_pos, touch)
 	return own if (own is UnitBase or own is BuildingBase) and not _is_enemy(own) else null
+
+
+## Your soldier under the finger who stands or walks far from any enemy and from the others:
+## he has no part in the fight, and nobody runs to him from it. While those in the hand are
+## losing theirs every tap leads them out.
+func _man_by_himself(world_pos: Vector2, pressed: Node2D) -> UnitBase:
+	var man: UnitBase = _own_man_at(world_pos, pressed)
+	if man == null or man.is_selected or man.unit_type == UnitData.UnitType.SCOUT or is_losing.is_valid() and bool(is_losing.call()):
+		return null
+	for entry: Node in get_tree().get_nodes_in_group("units"):
+		if entry == man or not _is_current_selection_entry(entry) or not entry is UnitBase or entry.unit_type == UnitData.UnitType.SCOUT:
+			continue
+		var away: float = FieldOrders.tiles_between(entry.global_position, man.global_position)
+		if away <= SAFE_TILES and _is_enemy(entry) and _is_armed(entry) or away <= ALONE_TILES and _is_own_man(entry):
+			return null
+	return man
 
 
 ## He has touched one man, who is alone in the hand, and now touches another soldier of

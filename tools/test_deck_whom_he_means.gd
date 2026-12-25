@@ -18,6 +18,7 @@ func run_cases() -> void:
 	await _hurt_men_in_the_hand()
 	await _the_scout_in_between()
 	await _one_man_he_has_touched()
+	await _a_man_by_himself()
 	await _the_place_of_the_x()
 	await _a_long_pull_down()
 	await _riders_at_the_first_town()
@@ -186,6 +187,43 @@ func _one_man_he_has_touched() -> void:
 	tap_at(screen_of(men[2].get_visual_position() + body))
 	expect((men[0] as UnitBase).orders_given > orders and men[2] not in _sel.selected, "with two in the hand a tap on a third is no order: '%s'" % line())
 	remove(men + foes)
+
+
+## Six fight and win, and one of his men stands or walks far from that by himself: the
+## finger on him picks him, and nobody runs. While they lose, or with somebody beside him,
+## it is an order (owner, round 12, 5:30: 26 ran).
+func _a_man_by_himself() -> void:
+	map.camera.zoom = Vector2.ONE * 0.6
+	for way: String in ["stands", "walks", "they lose", "two of them", "an enemy near"]:
+		var men: Array[Node2D] = _squad(T.INFANTRY, 2 if way == "they lose" else 6, _field + Vector2(300, 0))
+		var foes: Array[Node2D] = [_foe(_field + Vector2(340, 10)), _foe(_field + Vector2(340, 40))]
+		var one: UnitBase = place(T.ARCHER, 0, _field + Vector2(-260, 0))
+		one.command_stop()
+		var beside: Array[Node2D] = []
+		if way == "two of them":
+			beside.append(place(T.ARCHER, 0, one.global_position + Vector2(70, 0)))
+			(beside[0] as UnitBase).command_stop()
+		elif way == "an enemy near":
+			beside.append(_foe(one.global_position + Vector2(-230, 0)))
+		for man: UnitBase in men:
+			man.command_attack(foes[0])
+		await _nobody_picked(_field)
+		if way == "an enemy near":
+			one.command_stop()
+		elif way == "walks":
+			one.command_move(one.global_position + Vector2(0, 300))
+		await frames(3)
+		_sel.select_many(men)
+		main.deck_orders.refresh()
+		await wait(0.6)
+		expect(SelectionManager.is_in_fight(men) and _sel.is_picked_in_view(), "fixture, %s: they do not fight in view" % way)
+		var orders: int = (men[0] as UnitBase).orders_given
+		tap_at(screen_of(one.get_visual_position() + Vector2(0, -8)))
+		var picks: bool = way in ["stands", "walks"]
+		expect(_same(_sel.selected, [one]) == picks, "%s: a tap on him picks %d: '%s'" % [way, _sel.selected.size(), line()])
+		expect(((men[0] as UnitBase).orders_given == orders) == picks, "%s: the tap is an order for the others %s: '%s'" % [way, (men[0] as UnitBase).orders_given > orders, line()])
+		remove(men + foes + beside + [one])
+	map.camera.zoom = Vector2.ONE
 
 
 ## The X has let them go, and a tap where it stood comes a little late: it picks nobody

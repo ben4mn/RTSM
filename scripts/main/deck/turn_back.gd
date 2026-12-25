@@ -3,11 +3,14 @@ extends RefCounted
 ## Who follows does not walk alone into what the others have left. When you tell those
 ## who have reached the enemy to run or to fall back, those you sent there together with
 ## them and who are still on the way go to where these run to, and stay there.
+## So do a few whom you have sent after them, when nobody of these is there yet.
 ## A march is known by one order of yours: the same people, the same goal. It is not
 ## saved. The same way it works online, where only this side knows who was sent together.
 
 ## This near to the goal, in tiles, he has arrived.
 const THERE_TILES := 14.0
+## Others who fight this near to the goal fight for it.
+const SAME_FIGHT_TILES := 8.0
 ## Enemies or a building of theirs this near make it a goal one has to fight for.
 const ENEMY_TILES := 10.0
 ## A next order for this place is the one for the goal.
@@ -134,7 +137,9 @@ func _is_away(place: Vector2, unit: UnitBase, goal: Vector2) -> bool:
 
 
 ## One of those of the march who had reached the goal, when all but a few of them are
-## told to leave it. At a place where others wait for them: one who leads them on. Or null.
+## told to leave it. Is nobody of the march there yet, one of the others who are, when they
+## are no fewer than those who come. At a place where others wait for them: one who leads
+## them on. Or null.
 func _first_who_leaves(march: Dictionary, told: Array) -> UnitBase:
 	for unit: Variant in march["led"]:
 		if is_instance_valid(unit) and unit in told:
@@ -149,6 +154,12 @@ func _first_who_leaves(march: Dictionary, told: Array) -> UnitBase:
 				leave.append(unit)
 			elif not unit.is_resting:
 				stay += 1
+	if leave.is_empty() and stay == 0:
+		leave.assign(told.filter(func(unit: UnitBase) -> bool: return _tiles(unit, march["goal"]) <= SAME_FIGHT_TILES))
+		if leave.size() < march["men"].size():
+			return null
+		stay = _main._player_units[0].filter(func(unit: Variant) -> bool:
+			return _army.picker.is_fighter(unit) and unit not in told and not unit.is_resting and _tiles(unit, march["goal"]) <= THERE_TILES).size()
 	return leave[0] if not leave.is_empty() and stay * 2 <= leave.size() else null
 
 

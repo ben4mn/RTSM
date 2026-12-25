@@ -27,6 +27,10 @@ const OPENED_MSEC := 1500
 ## A place that has just vanished still takes the touch that was meant for it.
 const LEAVE_MSEC := 700
 const LINE_PADDING := 8.0
+## A tap where a card has just gone, by somebody who may have given an order with it.
+const LEFT_WORDS := "A button was there just now. Tap again."
+## What was said a moment ago is not read yet.
+const FRESH_MSEC := 400
 
 var undo := UndoStack.new()
 ## The open bar, or &"".
@@ -42,6 +46,7 @@ var _handlers: Dictionary[StringName, Callable] = {}
 var _line: Label
 var _said: String = ""
 var _said_left: float = 0.0
+var _said_at: int = -FRESH_MSEC
 var _highlighted: StringName = &""
 var _quiet: bool = false
 var _undo_card: DeckCard
@@ -65,6 +70,7 @@ func _ready() -> void:
 	_hold = BarHold.new(self)
 	# Below every panel: a card that is there comes first.
 	add_child(_left)
+	_left.caught.connect(_on_caught)
 	# Every panel is created here, once. The bars open from the card named last.
 	add_panel(&"strip", TownStrip.new())
 	add_panel(MINIMAP_AREA, FieldMinimap.new())
@@ -88,6 +94,9 @@ func _ready() -> void:
 	undo_panel.hide()
 	undo.changed.connect(_show_undo)
 	register_handler(&"undo", func(_id: StringName, _args: Dictionary) -> void:
+		if _undo_card.is_small:
+			_tell_undo()
+			return
 		var undone: String = undo.pop()
 		say("Too late to undo" if undone.is_empty() else "Undone: " + undone))
 	_line = Label.new()
@@ -210,7 +219,10 @@ func close_bar(keeps_line: bool = false) -> void:
 	if bar_name != &"":
 		var said: String = _said
 		var left: float = _said_left
+		# Closed by the player's own hand, which goes on to the map.
+		_left.is_soon = keeps_line
 		_put_away(bar_name)
+		_left.is_soon = false
 		bar_name = &""
 		_after_bar_change()
 		if keeps_line and left > 0.0:
@@ -304,6 +316,7 @@ func apply_layout(safe: Rect2, whole: Rect2 = Rect2()) -> void:
 ## One short sentence above the bar. It gives way after `seconds`.
 func say(text: String, seconds: float = SAY_SECONDS) -> void:
 	_said = text
+	_said_at = Time.get_ticks_msec()
 	_said_left = minf(seconds, SAY_IN_LESSON) if _panels[LESSON_AREA].visible else seconds
 	_show_line()
 
@@ -353,6 +366,37 @@ func held_ids() -> Array[StringName]:
 	return held
 
 
+## What the finger on the map means there, see LeftPlaces.
+func let_enemies_through(is_meant: Callable) -> void:
+	_left.means_enemy = is_meant
+
+
+## A tap was taken along by a card that has just gone. With people in the hand it may
+## have been an order: the line says so, and the next one there counts.
+func _on_caught(point: Vector2) -> void:
+	if (snapshot.get("selection", {}) as Dictionary).get("kind", "") == "units" and Time.get_ticks_msec() - _said_at > FRESH_MSEC:
+		_tell_left(point)
+
+
+func _tell_left(point: Vector2) -> void:
+	_left.forget(point)
+	say(LEFT_WORDS)
+
+
+## For an order that a tap gives with nobody picked: a card stood at this point two
+## seconds ago, and the thumb may have meant that. The line says so, once.
+func was_card_at(point: Vector2) -> bool:
+	if not _left.was_here(point):
+		return false
+	_tell_left(point)
+	return true
+
+
+## A card or the small map is so near to this point that a thumb may have slipped off it.
+func is_beside_card(point: Vector2, reach: float) -> bool:
+	return get_occlusion_rects().any(func(rect: Rect2) -> bool: return rect.grow(reach).has_point(point))
+
+
 ## The map takes no touch for a moment where a finger has just done something else.
 func deafen_spot(point: Vector2, reach: float) -> void:
 	_left.keep(Rect2(point, Vector2.ZERO).grow(reach))
@@ -366,7 +410,7 @@ func cancel_presses() -> void:
 ## True where the deck takes the touch, so the map must not. Between the cards of an open
 ## row lies the place of one that is not there yet: the thumb means its neighbours.
 func owns_point(point: Vector2) -> bool:
-	return covers(point) or _left.rects().any(func(rect: Rect2) -> bool: return rect.has_point(point)) \
+	return covers(point) or _left.holds(point) \
 		or bar_name != &"" and _bars[bar_name].spans(point)
 
 
@@ -533,6 +577,14 @@ func _place_undo(small: bool) -> void:
 	_undo_card.is_small = small
 	(_panels[&"undo"] as DeckPanel).place(spot)
 	_undo_card.place(spot)
+
+
+## The bare arrow does not say what it takes back: the first tap on it shows that.
+func _tell_undo() -> void:
+	_undo_words_left = UNDO_WORDS_SECONDS
+	_place_undo(false)
+	_undo_card.ignore_presses(DeckCard.TURN_MSEC)
+	say("Tap again to undo: %s." % _undo_card.note)
 
 
 func _show_undo() -> void:

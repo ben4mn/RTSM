@@ -41,13 +41,15 @@ func _is_nobody_picked() -> bool:
 	return map.selection_mgr.selected.is_empty()
 
 
-## A point of the screen over ground nobody has seen, clear of the deck.
-func _dark_point() -> Vector2:
+## A point of the screen over ground nobody has seen, clear of the deck, or right `beside`
+## a button.
+func _dark_point(beside: bool = false) -> Vector2:
 	var size: Vector2 = get_viewport().get_visible_rect().size
-	for y: int in range(90, int(size.y * 0.8), 15):
-		for x: int in range(int(size.x * 0.25), int(size.x * 0.8), 15):
+	for y: int in range(60 if beside else 90, int(size.y * (1.0 if beside else 0.8)), 5 if beside else 15):
+		for x: int in range(0 if beside else int(size.x * 0.25), int(size.x * (1.0 if beside else 0.8)), 5 if beside else 15):
 			var tile: Vector2i = map.world_to_tile(world_of(Vector2(x, y)))
-			if tile == map.clamp_tile_to_map(tile) and not deck.owns_point(Vector2(x, y)) and map.is_tile_walkable(tile) and not map.fog_of_war.is_explored(tile):
+			if tile == map.clamp_tile_to_map(tile) and not deck.owns_point(Vector2(x, y)) and map.is_tile_walkable(tile) and not map.fog_of_war.is_explored(tile) \
+					and deck.is_beside_card(Vector2(x, y), MapJobs.SLIP) == beside:
 				return Vector2(x, y)
 	expect(false, "no dark ground on the screen")
 	return Vector2.ZERO
@@ -78,6 +80,20 @@ func _test_dark() -> void:
 	tap(&"undo:last")
 	await frames(2)
 	expect(scout.move_target.distance_to(first) < 40.0, "Undo does not give him his first goal back")
+	# A finger that slips off a button, or is too late for one, sends nobody.
+	await wait(0.8)
+	tap_at(_dark_point(true))
+	expect(scout.move_target.distance_to(first) < 40.0 and line() == MapJobs.SLIP_WORDS, "a slip off a button sends the Scout: '%s'" % line())
+	await wait(0.8)
+	var spot: Vector2 = _dark_point()
+	deck.deafen_spot(spot, 20.0)
+	await wait(1.4)
+	expect(not deck.owns_point(spot), "fixture: the place is still deaf")
+	tap_at(spot)
+	expect(scout.move_target.distance_to(first) < 40.0 and line() == ControlDeck.LEFT_WORDS, "a tap for a notice that has just gone sends the Scout: '%s'" % line())
+	await wait(0.8)
+	tap_at(spot)
+	expect(scout.move_target.distance_to(first) > 100.0 and line() == "The Scout is on his way.", "the line says tap again, and he stays: '%s'" % line())
 	# Behind the edge of the map it is as dark.
 	map.selection_mgr.bare_tap.call({"under": TapRules.Under.GROUND, "node": null}, map.tile_to_world(Vector2i(40, -20)))
 	expect(map.world_to_tile(scout.move_target).y < 4, "a tap behind the edge does not send him to the edge")

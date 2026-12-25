@@ -285,6 +285,7 @@ func _test_meet() -> void:
 	await frames(3)
 	tap(&"train:meet")
 	expect(meet.mode == RallyMode.Mode.ARMY and deck.card(&"train:meet").note == "At army", "a tap must switch to the army")
+	expect(line() == "New soldiers run to your largest group", "with an army it says '%s'" % line())
 	# The first waits beside the Barracks; with the third all three go.
 	var recruit: UnitBase = await _born(barracks, U.INFANTRY)
 	await wait(0.6)
@@ -336,7 +337,11 @@ func _test_meet() -> void:
 	await _open_train()
 	tap(&"train:meet")
 	expect(meet.mode == RallyMode.Mode.TOWN, "a tap must take the flag back")
-	remove(army)
+	remove(main._player_units[0].filter(func(unit: Variant) -> bool: return main._is_live_owned_fighter(unit)))
+	(main.deck_orders.handlers[&"train"] as TrainOrders)._turned_at = -TrainOrders.TURNED_MSEC
+	tap(&"train:meet")
+	expect(meet.mode == RallyMode.Mode.ARMY and line() == "No army yet. New soldiers wait in town.", "without a soldier it says '%s'" % line())
+	tap(&"train:meet")
 
 
 func _test_star() -> void:

@@ -38,6 +38,9 @@ const BOUNCE_MSEC := 150
 ## What the map notes as done so near to the end of a job is that job.
 const SAME_MSEC := 50
 const DARK_HINT := "Tap the dark: your Scout rides there."
+## So near to a button or the small map a finger on the dark may have slipped off it.
+const SLIP := 24.0
+const SLIP_WORDS := "Near a button. Tap farther out to send your Scout."
 ## The hint is for the first minute, once the goal has been read.
 const HINT_FROM := FieldOrders.GOAL_SECONDS + 2.0
 const HINT_UNTIL := 60.0
@@ -346,7 +349,8 @@ func _tell_enemy(enemy: Node2D) -> bool:
 # --- The Scout ---
 
 ## The dark goes on behind the edge of the map and looks the same there: a tap
-## on it means the nearest place inside.
+## on it means the nearest place inside. A finger that slipped off a button, or came too
+## late for one, sends nobody.
 func _ride_into_dark(world: Vector2) -> bool:
 	var map: Node2D = main.game_map
 	var tile: Vector2i = map.world_to_tile(world)
@@ -355,6 +359,12 @@ func _ride_into_dark(world: Vector2) -> bool:
 		if tile != inside:
 			deck.say("The map ends there.")
 		return tile != inside
+	var at: Vector2 = main.get_viewport().get_canvas_transform() * world
+	if deck.was_card_at(at):
+		return true
+	if deck.is_beside_card(at, SLIP):
+		deck.say(SLIP_WORDS)
+		return true
 	var scout: UnitBase = _nearest_scout(world)
 	if scout == null:
 		_say_no_scout()

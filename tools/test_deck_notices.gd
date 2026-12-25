@@ -19,7 +19,9 @@ func run_cases() -> void:
 	await _test_one_tap()
 	await _test_let_go()
 	await _test_late()
+	await _test_its_place()
 	await _test_next_news()
+	await _test_a_second_beside_it()
 	await _test_under_a_pause()
 	await _test_horn()
 	await _test_aside()
@@ -68,6 +70,21 @@ func _test_late() -> void:
 	map.selection_mgr.select_many(_men)
 
 
+## It has answered for half a second after its time: soon after that its place is map again.
+func _test_its_place() -> void:
+	await wait(0.6)
+	await _tell("You lost 1, they lost 7. Fight won. Best: Archer, 5 kills.")
+	var spot: Vector2 = center(RESULT)
+	await _gone()
+	for frame: int in 120:
+		if not card(RESULT).is_visible_in_tree():
+			break
+		await get_tree().process_frame
+	expect(not card(RESULT).is_visible_in_tree() and deck.owns_point(spot), "the result goes, and at once its place is the map's")
+	await wait(0.5)
+	expect(not deck.owns_point(spot), "half a second after it has gone its place is still deaf")
+
+
 func _test_next_news() -> void:
 	await _tell("You lost 1, they lost 8. Fight won. Best: Archer, 6 kills.")
 	var spot: Vector2 = center(RESULT)
@@ -83,6 +100,29 @@ func _test_next_news() -> void:
 	expect(_orders == 0, "a tap on news became an order for the ground behind it")
 	expect(_seen == 1, "half a second later the new news still answers as the old")
 	_orders = 0
+
+
+## Other news makes a wide result narrower: the thumb on its way to the right part of it
+## does not set off what has come up there.
+func _test_a_second_beside_it() -> void:
+	await _tell("You lost 10 Warriors, they lost 14. Fight won. Best: Archer, 7 kills.")
+	var lane: NoticeLane = card(RESULT).get_parent() as NoticeLane
+	var spot: Vector2 = lane._second.position + Vector2(14, lane._second.size.y * 0.5)
+	expect(card(RESULT).get_global_rect().has_point(spot), "fixture: the result ends at %s, before %s" % [card(RESULT).get_global_rect().end, spot])
+	var led: Array[int] = [0]
+	_rules().offer("They took a shrine", "gold", NoticeRules.OTHER, "", func() -> void: led[0] += 1)
+	for frame: int in 300:
+		await get_tree().process_frame
+		if card(&"news:second").is_visible_in_tree():
+			break
+	expect(card(&"news:second").get_global_rect().has_point(spot), "fixture: no second news there: %s" % [notices()])
+	tap_at(spot)
+	await frames(2)
+	expect(led[0] == 0 and _orders == 0, "a tap on the wide result set off its new neighbour %d times, orders %d" % [led[0], _orders])
+	await wait(0.6)
+	tap_at(spot)
+	await frames(2)
+	expect(led[0] == 1, "half a second later the second news does not answer")
 
 
 func _test_under_a_pause() -> void:

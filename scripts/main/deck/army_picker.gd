@@ -523,7 +523,7 @@ func army(everyone: bool, held: Array = []) -> Dictionary:
 		return {"units": [], "line": "All %d are healing. Tap one to pick him." % healing, "open": false, "stays": true}
 	var spread: String = apart(units, not stays)
 	if spread != "":
-		return {"units": units, "line": spread, "open": false, "stays": stays}
+		return {"units": units, "line": spread + _who_stays(_without(who["guards"], units)), "open": false, "stays": stays}
 	if not everyone and tap["far"] > 0:
 		return {"units": units, "line": "%d picked.%s" % [units.size(), _who_is_far(tap["far"])], "open": false, "stays": stays}
 	if not everyone and (tap["on"] > 0 or not tap["stay"].is_empty()):
@@ -570,7 +570,7 @@ func of_type(type: int, everyone: bool = false, held: Array = []) -> Dictionary:
 		var left: String = _who_stays(_without(of(who["guards"], type), units)) if everyone \
 			else _who_is_far(tap["far"]) if tap["far"] > 0 \
 			else _who_goes_on(tap["on"], "ride" if type == UnitData.UnitType.CAVALRY else "march") if tap["on"] > 0 else _who_stays(tap["stay"])
-		return {"units": units, "line": hero if hero != "" else spread if spread != "" else "%s picked.%s" % [name_of(type, units.size()), left],
+		return {"units": units, "line": hero if hero != "" else spread + _who_stays(_without(of(who["guards"], type), units)) if spread != "" else "%s picked.%s" % [name_of(type, units.size()), left],
 			"open": hero + spread + left == "", "stays": stays}
 	var healing: int = _count(who["resting"], type)
 	var inside: int = _count(main._player_units[0].filter(func(entry: Variant) -> bool:

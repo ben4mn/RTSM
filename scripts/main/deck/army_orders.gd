@@ -154,6 +154,8 @@ func ready() -> void:
 	selection.in_fight = func() -> bool:
 		return PullBack.is_fight(_fighters(), (orders.handlers[&"field"] as FieldOrders).armed_enemies(), main._player_buildings[1])
 	selection.in_danger = func() -> bool: return _is_in_fight(_people(), ENEMY_TILES)
+	selection.is_losing = func() -> bool:
+		return PullBack.is_losing(_fighters(), (orders.handlers[&"field"] as FieldOrders).armed_enemies(), main._player_buildings[1])
 	selection.leaves_hand = _needs_no_hand
 	selection.sent_off.connect(func() -> void: _went_alone = true)
 	selection.scout_sent.connect(_say_scout)

@@ -51,6 +51,8 @@ var _raided: bool = false
 var _raid_until: int = 0
 ## The button of the white flag has the first place.
 var _offered: bool = false
+## What the bell card did last: a key of BELL_WORDS.
+var _rings: String = ""
 ## That button has just come or gone and moved the row: the news in it ends.
 var _is_moved: bool = false
 
@@ -101,6 +103,11 @@ func refresh(snapshot: Dictionary) -> void:
 	_show(RAID, not raid.is_empty() or not back.is_empty())
 	var bell: String = field.get("bell", "")
 	if bell != "":
+		if cards[BELL].visible and _rings != bell:
+			# In the same place the opposite: a thumb on its way meant the one before.
+			cards[BELL].cancel_press()
+			cards[BELL].ignore_presses(ControlDeck.LEAVE_MSEC)
+		_rings = bell
 		var words: Array = BELL_WORDS[bell]
 		cards[BELL].icon = words[2]
 		_words(BELL, words[0], words[1])
@@ -221,4 +228,6 @@ func _show(id: StringName, wanted: bool) -> void:
 			card.inert = id not in NEWS and (id != RAID or card.caption == BACK_WORD)
 		elif now - _goes[id] >= (ANSWERS_MSEC if id in NEWS else LEAVE_MSEC) and not (id in NEWS and card.is_held()):
 			_goes.erase(id)
+			# News has answered long enough: its place is the map's again sooner.
+			card.inert = true
 			card.hide()

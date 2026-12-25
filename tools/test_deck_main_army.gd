@@ -216,6 +216,13 @@ func _three_hold_the_site() -> void:
 		tap(&"army:all")
 		expect(_sel.selected.size() == taken, "from home Army takes %d of %d: '%s'" % [_sel.selected.size(), count, line()])
 		remove(two)
+		if count == 12:
+			# In two groups: the line still tells who stays behind.
+			var far: Array[Node2D] = _squad(T.INFANTRY, 6, _far_from_both())
+			await _nobody_picked(site.global_position)
+			for said: Dictionary in [_army.picker.army(true), _army.picker.of_type(T.INFANTRY, true)]:
+				expect(said["units"].size() == 15 and said["line"] == "9 here, 6 elsewhere. 3 stay at the Site.", "held it takes %d and says '%s'" % [said["units"].size(), said["line"]])
+			remove(far)
 		# Pulled down, everybody leaves.
 		await _nobody_picked(site.global_position)
 		pull(center(&"army:all"), Vector2(0, 40))

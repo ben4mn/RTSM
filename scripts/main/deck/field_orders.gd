@@ -592,7 +592,7 @@ func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 	var seen: Array[Dictionary] = _hits.filter(func(hit: Dictionary) -> bool: return _is_shown(hit["place"]))
 	for villager: UnitBase in _threatened:
 		if not seen.any(func(hit: Dictionary) -> bool: return tiles_between(hit["place"], villager.global_position) <= RAID_TILES):
-			raids.append(_name_place(villager.global_position, false))
+			raids.append(_name_place(villager.global_position, false).merged({"feared": true}))
 	for front: Dictionary in main._battlefield_feedback.fronts:
 		if GameManager.game_time - float(front["last_hit"]) <= RAID_SECONDS and main._battlefield_feedback._front_kind(front["target"]) == "BATTLE" \
 				and not _is_over(front, front["position"], front["last_hit"], enemies):
@@ -606,8 +606,9 @@ func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 	for raid: Dictionary in raids:
 		var near: Array[UnitBase] = _enemies_there(enemies, raid["place"])
 		raid["enemies"] = near.size()
-		# The edge of a battle you watch is no news.
-		raid["watched"] = raid["soldiers"] and near.any(func(enemy: UnitBase) -> bool: return orders.is_in_view(enemy.global_position))
+		# The edge of a battle you watch is no news, nor are workers out there whom nobody
+		# has struck, while you see who comes near them.
+		raid["watched"] = (raid["soldiers"] or raid.has("feared") and raid["rank"] > 0) and near.any(func(enemy: UnitBase) -> bool: return orders.is_in_view(enemy.global_position))
 	raids = raids.filter(func(raid: Dictionary) -> bool: return not raid["watched"])
 	raids.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a["rank"] != b["rank"]:

@@ -374,7 +374,7 @@ func _handle_meet(args: Dictionary) -> void:
 				deck.say("New soldiers meet in town")
 			else:
 				meet.set_mode(RallyMode.Mode.ARMY)
-				deck.say("New soldiers run to your largest group")
+				deck.say("New soldiers run to your largest group" if not meet.army_group().is_empty() else "No army yet. New soldiers wait in town.")
 			_show_spot()
 		&"drag_start", &"drag_move":
 			var under: Vector2 = Vector2.INF if args.get("over_deck", false) else world_at(args["position"])
