@@ -164,7 +164,7 @@ func keep_tap(card: StringName, title: String, cost: Dictionary, seconds: float 
 	if not _adds_up(card):
 		_forget(card)
 	var before: Dictionary = {}
-	for each: KeptTap in _kept:
+	for each: KeptTap in _waiting():
 		each.promise(before)
 	_kept.append(KeptTap.new(_deck, card, title, cost, INF if _is_age(card) else seconds, with, turn_in))
 	if missing.is_empty():
