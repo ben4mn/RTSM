@@ -32,6 +32,7 @@ func run_cases() -> void:
 	await _nothing_needs_one()
 	await _not_placed()
 	await _used_up()
+	await _keeps_its_kind()
 	await _under_the_thumb()
 	await _gone_under_the_thumb()
 	await _undo_says_which()
@@ -57,6 +58,7 @@ func _open(bar: StringName = &"build") -> void:
 	deck.open_bar(bar)
 	await wait(0.4)
 	TouchEconomy.of(main).finder.forget()
+	_orders._offered.clear()
 	_orders._plan_until = 0
 	deck.say("", 0.0)
 	main.deck_orders.refresh()
@@ -69,6 +71,7 @@ func _clear() -> void:
 		main._player_buildings[0].erase(camp)
 		camp.free()
 	deck.close_bar()
+	_orders._plan_before = {}
 	_orders._forget_wish()
 	_orders._just_now = {}
 	_orders.fresh.forget()
@@ -207,9 +210,15 @@ func _used_up() -> void:
 	await _open()
 	var usual: String = _orders._plan.get("resource", "")
 	for kind: String in WorkFinder.JOBS:
+		await _open()
 		_orders.note_used_up(kind)
 		if _sites._plan_new(kind).is_empty():
 			continue
+		main.deck_orders.refresh()
+		expect(_orders._plan.get("resource", "") == usual, "%s ran out and in the open row the card turns to it" % kind)
+		deck.close_bar()
+		await wait(0.1)
+		deck.open_bar(&"build")
 		main.deck_orders.refresh()
 		expect(_orders._plan.get("resource", "") == kind, "%s ran out and the Camp is for %s" % [kind, _orders._plan.get("resource", "")])
 		_sites.used_up_at = GameManager.game_time - BuildSites.USED_UP_SECONDS - 1.0
@@ -217,6 +226,41 @@ func _used_up() -> void:
 		main.deck_orders.refresh()
 		expect(_orders._plan.get("resource", "") == usual, "later it is for %s, not %s" % [_orders._plan.get("resource", ""), usual])
 	_sites.used_up = ""
+	await _clear()
+
+
+## Whatever happens meanwhile: another building, a line that asks for a kind, more on
+## another job. Opened again in a moment it is the same Camp, unless the line has asked.
+func _keeps_its_kind() -> void:
+	await _open()
+	var first: String = _orders._plan.get("resource", "")
+	var other: String = WorkFinder.JOBS.filter(func(kind: String) -> bool: return kind != first and _sites.has_camp_for(kind))[0]
+	var town: TownOrders = main.deck_orders.handlers[&"town"]
+	expect(first != "", "the test needs a Camp")
+	_orders._note_started(B.HOUSE, null)
+	town._camp_for = other
+	town._camp_asked_at = Time.get_ticks_msec()
+	for turn: int in 7:
+		await wait(0.2)
+		expect(card(&"build:camp").caption == BuildBar.camp_name(first), "in the open row the %s camp became %s" % [first, card(&"build:camp").caption])
+	town.forget_camp()
+	deck.close_bar()
+	_sites.used_up = other
+	_sites.used_up_at = GameManager.game_time
+	expect(_sites.camp_plan([] as Array[String]).get("resource", "") != first, "fixture: nothing else would be offered")
+	await wait(0.3)
+	deck.open_bar(&"build")
+	main.deck_orders.refresh()
+	expect(card(&"build:camp").caption == BuildBar.camp_name(first), "opened again in a moment it is a %s, not the %s camp" % [card(&"build:camp").caption, first])
+	deck.close_bar()
+	_sites.used_up = ""
+	town._camp_for = other
+	town._camp_asked_at = Time.get_ticks_msec()
+	await wait(0.3)
+	deck.open_bar(&"build")
+	main.deck_orders.refresh()
+	expect(card(&"build:camp").caption == BuildBar.camp_name(other), "the line asked for a %s camp and the card says %s" % [other, card(&"build:camp").caption])
+	town.forget_camp()
 	await _clear()
 
 
@@ -246,7 +290,7 @@ func _under_the_thumb() -> void:
 	_orders._plan = other
 	_orders._plan_until = 1 << 40
 	main.deck_orders.refresh()
-	await wait(0.7)
+	await wait(BuildOrders.THUMB_MSEC / 1000.0 + 0.1)
 	tap(&"build:camp")
 	await frames(2)
 	expect(line().begins_with(BuildBar.camp_name(other["resource"])), "the card has said %s for long: %s" % [other["resource"], line()])
