@@ -34,7 +34,7 @@ const TOO_STRONG: float = 0.8
 const SEES: float = 400.0
 ## They stay so long, and they are never longer on the way out or back.
 const STAY_SECONDS: float = 40.0
-const LONGEST_WAY: float = 90.0
+const LONGEST_WAY: float = 120.0
 const LONGEST_BACK: float = 70.0
 const REACHED: float = 170.0
 const MOST_STARTS: int = 4
@@ -97,7 +97,8 @@ func tick() -> bool:
 	if riders.size() >= LEAST:
 		return _set_off(kept.duplicate())
 	if ai._game_time >= _due() + float(WAIT_SECONDS[ai.difficulty]):
-		var men: Array = _free(UnitData.UnitType.INFANTRY).slice(0, size())
+		# On foot nobody comes past the player's army.
+		var men: Array = _free(UnitData.UnitType.INFANTRY).filter(func(unit: UnitBase) -> bool: return ai._war.known_near(unit.global_position, SEES, LATELY) <= 0.0).slice(0, size())
 		return men.size() >= LEAST and _set_off(men)
 	return true
 

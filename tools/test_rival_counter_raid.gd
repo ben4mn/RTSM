@@ -88,6 +88,11 @@ func _check_who() -> void:
 	ai._game_time = 130.0
 	seen(8, town() + Vector2i(-9, 0))
 	ai._raiders.tick()
+	expect(not raid.is_on(), "on foot nobody goes past the army beside him")
+	await reset(130.0)
+	rival_units(many(U.INFANTRY, 9))
+	seen(8, town() + Vector2i(-26, 26))
+	ai._raiders.tick()
 	expect(raid.is_on() and ai._raid_units.size() == 3, "then three Warriors go")
 	await reset(110.0)
 	rival_units(many(U.INFANTRY, 1) + many(U.CAVALRY, 2))
