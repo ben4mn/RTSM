@@ -46,7 +46,7 @@ func begin(type: int, tile: Vector2i, site: BuildingBase, builders: Array, title
 	# With somebody in the hand the next tap is his order.
 	if not _main.game_map.selection_mgr.selected.is_empty():
 		forget()
-	elif GameManager.move_hints_left > 0 and not _waits() and (type != B.RESOURCE_CAMP or _orders.is_in_sight(_orders.sites.center_of(type, tile))):
+	elif GameManager.move_hints_left > 0 and not _waits() and (_orders.is_in_sight(_orders.sites.center_of(type, tile)) if type == B.RESOURCE_CAMP else _orders.orders.is_in_view(_orders.sites.center_of(type, tile))):
 		GameManager.move_hints_left -= 1
 		GameManager.save_preferences()
 		_orders.deck.say("%s placed. Tap the map to move it." % (DeckWords.building(type) if title == "" else title))

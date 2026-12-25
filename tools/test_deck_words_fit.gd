@@ -49,6 +49,7 @@ func _rows(what: String, waits: bool) -> void:
 			var one: DeckCard = deck.panel(bar).cards[id]
 			if one.is_visible_in_tree():
 				one.waits = int(waits)
+				one.star = one.star or bar == &"upgrades"
 				one.queue_redraw()
 				if one.layout != DeckCard.Layout.TALL:
 					row[one.position.y] = true
@@ -80,6 +81,8 @@ func _undo(phone: String) -> void:
 		labels.append(DeckWords.unit(type))
 	for type: int in BuildingData.BUILDINGS:
 		labels.append(DeckWords.building(type))
+	for kind: String in ["wood", "gold", "food"]:
+		labels.append(BuildBar.camp_name(kind))
 	for age: int in TechData.AGE_PLANS:
 		labels.append_array(Plans.choices(age).map(func(plan: Dictionary) -> String: return plan["name"]))
 	for label: String in labels:

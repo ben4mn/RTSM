@@ -846,7 +846,8 @@ func _draw() -> void:
 	if star:
 		# The plus of a missing building stands on the left. It has no queue yet,
 		# so the corner of the number is free.
-		_draw_star(Vector2(size.x - 8.0 if plus and layout == Layout.CARD else 8.0, 9.0), KingdomTheme.INK if light else MINT)
+		# Among words only it sits on the corner, so that the name keeps its line.
+		_draw_star(Vector2(1.0, 0.0) if layout == Layout.TEXT else Vector2(size.x - 8.0 if plus and layout == Layout.CARD else 8.0, 9.0), KingdomTheme.INK if light else MINT)
 	if kept:
 		# Over the corner where there are only words; with words at the foot beside the picture.
 		_draw_clock(Vector2(size.x - 8, 9) if layout == Layout.TEXT else (Vector2(9, size.y - 10) if layout != Layout.TALL and need.is_empty() else Vector2(10, 24)), ink, light)
@@ -1012,8 +1013,7 @@ func _draw_tall(ink: Color, art: Color, light: bool) -> void:
 ## each other where the card is high enough: side by side they are too small to read.
 func _draw_words(ink: Color, light: bool) -> void:
 	const LINE := 14.0
-	var name_left: float = STAR_ROOM if star else 3.0
-	_draw_text(caption, Rect2(name_left, 1, size.x - (14.0 if plus or kept else 3.0) - name_left, LINE), ink)
+	_draw_text(caption, Rect2(3, 1, size.x - (14.0 if plus or kept else 3.0) - 3.0, LINE), ink)
 	_draw_text(note, Rect2(3, 1.0 + LINE, size.x - 6.0, LINE), ink if light or look == Look.GREY else MINT)
 	var foot := Rect2(3, 1.0 + LINE * 2.0, size.x - 6.0, size.y - 2.0 - LINE * 2.0)
 	if not need.is_empty():

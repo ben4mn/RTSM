@@ -22,8 +22,7 @@ func run_cases() -> void:
 	await _hire()
 	await _hire_refused()
 	_hire_spoken()
-	await _hire_waits_for_gold()
-	await _kept_hire_under_the_finger()
+	await _hire_never_waits()
 	await _hired_where_the_fight_is()
 	await _rival_plan()
 	_easy_rival()
@@ -157,20 +156,19 @@ func _hire_refused() -> void:
 
 
 ## The kept tap is carried out at the price there is then.
-func _hire_waits_for_gold() -> void:
+func _hire_never_waits() -> void:
 	main.hire._steps[0] = 1
 	main.hire._fall_left[0] = 2.0
 	ResourceManager._player_resources[0]["gold"] = Hire.BASE_PRICE - 10
 	main.deck_orders.refresh()
 	tap(HIRE)
-	expect(card(HIRE).kept and main.hire.state()["coming"].is_empty(), "the tap is not kept: %s" % line())
 	main.deck_orders.refresh()
-	expect(card(HIRE).cost == {"gold": Hire.BASE_PRICE + 2 * Hire.PRICE_STEP}, "one waits and the next costs %s" % card(HIRE).cost)
-	ResourceManager._player_resources[0]["gold"] = Hire.BASE_PRICE
-	main.deck_orders.refresh()
+	expect(not card(HIRE).kept and main.hire.state()["coming"].is_empty() and undo_label() == "", "Hire waits for its gold: %s" % line())
+	expect(line() == "Hire costs %d gold: %d more gold" % [Hire.BASE_PRICE + Hire.PRICE_STEP, Hire.PRICE_STEP + 10], "without gold the line says: %s" % line())
+	expect(card(HIRE).cost == {"gold": Hire.BASE_PRICE + Hire.PRICE_STEP}, "the next costs %s" % card(HIRE).cost)
+	ResourceManager._player_resources[0]["gold"] = 1000
 	await step(1.0)
-	expect(main.hire.state()["coming"].is_empty(), "he came for less than his price")
-	expect(await step_until(func() -> bool: return not main.hire.state()["coming"].is_empty(), 4.0), "the price fell and he did not come")
+	expect(main.hire.state()["coming"].is_empty() and ResourceManager.get_resource(0, "gold") >= 1000, "the gold came and he was hired without a tap")
 	deck.close_bar()
 
 
@@ -263,24 +261,6 @@ func _plan_waits() -> void:
 
 
 ## The gold comes while a finger is down on the kept card: one man, one price.
-func _kept_hire_under_the_finger() -> void:
-	while main.hire.take_back() == "":
-		pass
-	main.hire._steps[0] = 0
-	ResourceManager._player_resources[0]["gold"] = 0
-	deck.open_bar(&"train")
-	await wait(0.25)
-	tap(HIRE)
-	touch(0, center(HIRE), true)
-	ResourceManager._player_resources[0]["gold"] = 1000
-	main.deck_orders._tap_kept(0.2)
-	touch(0, center(HIRE), false)
-	expect(main.hire.state()["coming"].size() == 1 and ResourceManager.get_resource(0, "gold") == 1000 - Hire.BASE_PRICE, "one more press hired %d" % main.hire.state()["coming"].size())
-	deck.close_bar()
-	while main.hire.take_back() == "":
-		pass
-
-
 func _hire_spoken() -> void:
 	var before: int = GameManager.players[0]["civilization"]
 	GameManager.players[0]["civilization"] = CivilizationData.Civilization.VERDANT_LEAGUE

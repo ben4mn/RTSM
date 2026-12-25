@@ -16,8 +16,6 @@ var _known: int = 0
 ## Hires that have not shown up yet (online: until the server answers).
 var _asked: int = 0
 var _asked_until: int = 0
-## The price of the tap that waits for its gold.
-var _kept_price: int = 0
 
 
 func _init(main: Node2D, deck: ControlDeck, orders: DeckOrders) -> void:
@@ -36,16 +34,13 @@ func handle(kind: StringName) -> void:
 
 
 func tick() -> void:
-	if _orders.is_kept(TrainBar.FREE) and _main.hire.price(0) < _kept_price:
-		_kept_price = _main.hire.price(0)
-		_orders.lower_kept(TrainBar.FREE, {"gold": _kept_price})
 	_offer_undo()
 
 
 ## {} before the second age, else the state of Hire with "missing" gold,
 ## "refusal" (the reason when it is not the gold) and "note" (the same for the
 ## card, "" in a pause). "next" is what one more tap costs, after those that
-## wait or are on their way to the server, with its "next_missing".
+## are on their way to the server, with its "next_missing".
 func describe() -> Dictionary:
 	if GameManager.get_player_age(0) < Hire.AGE:
 		return {}
@@ -53,7 +48,7 @@ func describe() -> Dictionary:
 	var refusal: String = _main.hire.other_reason(0)
 	state.merge({"missing": ResourceManager.get_missing_resources(0, {"gold": state["price"]}), "refusal": refusal,
 		"note": "" if refusal in ["", Hire.NOT_NOW] else ("No Barracks" if refusal == Hire.NO_PLACE else "No room")})
-	var next: int = state["price"] + Hire.PRICE_STEP * (_asked + int(_orders.is_kept(TrainBar.FREE)))
+	var next: int = state["price"] + Hire.PRICE_STEP * _asked
 	state.merge({"next": next, "next_missing": ResourceManager.get_missing_resources(0, {"gold": next})})
 	return state
 
@@ -76,9 +71,10 @@ func _buy() -> void:
 		return
 	if state["refusal"] != "":
 		_deck.say(state["refusal"])
-	elif not state["missing"].is_empty():
-		_kept_price = state["price"]
-		_orders.keep_tap(TrainBar.FREE, "Hire", {"gold": _kept_price})
+	elif not state["next_missing"].is_empty():
+		# It never waits: that would hold the gold back from everything else.
+		(_orders.handlers[&"town"] as TownOrders).show_missing(state["next_missing"])
+		_deck.say("Hire costs %d gold: %s" % [state["next"], DeckWords.more(state["next_missing"])])
 	else:
 		if _asked == 0:
 			_known = _newest()

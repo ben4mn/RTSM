@@ -222,7 +222,8 @@ var before_tap: Callable = Callable()
 var bare_tap: Callable = Callable()
 ## (place in the world) -> bool: the same with soldiers picked, in peace.
 var job_tap: Callable = Callable()
-## A double tap where the first one has done a job.
+## (place in the world, msec since the first tap was done) -> bool: a second tap where
+## the first one has done a job. True: it has done one more.
 var again_tap: Callable = Callable()
 ## () -> bool: nobody who is picked fights and no enemy soldier is in view. Only
 ## then people are let go by a tap or a box, and your own people take taps.
@@ -922,8 +923,8 @@ func _handle_tap(screen_pos: Vector2, is_touch_input: bool, pressed_unit: Node2D
 	if is_touch_input and before_tap.is_valid():
 		before_tap.call()
 	if is_touch_input and (_takes_kind(screen_pos) or _is_done_here(screen_pos)):
-		if again_tap.is_valid() and _is_done_here(screen_pos) and _landed_after(_done_msec) <= SECOND_TAP_MSEC:
-			again_tap.call()
+		if again_tap.is_valid() and _is_done_here(screen_pos) and again_tap.call(_screen_to_world(screen_pos), _landed_after(_done_msec)):
+			_note_done(screen_pos)
 		get_viewport().set_input_as_handled()
 		return
 	var world_pos := _screen_to_world(screen_pos)

@@ -37,6 +37,7 @@ func run_cases() -> void:
 	await _by_hand()
 	await _camp()
 	await _upgrade()
+	await _one_more()
 	NetworkSession._socket.close()
 	NetworkSession._socket = null
 	NetworkSession.state = "offline"
@@ -325,3 +326,30 @@ func _upgrade() -> void:
 	expect(line() == DeckWords.NOT_SENT, "without a connection it says: %s" % line())
 	upgrades.tick()
 	expect(deck.undo.size() == 0, "Undo for an order that never left")
+
+
+## Two taps on a tree before the server has answered are two villagers.
+func _one_more() -> void:
+	deck.close_bar()
+	map.selection_mgr.deselect_all()
+	var near: Callable = func(kind: String) -> ResourceNode:
+		var all: Array = map.resource_nodes.values().filter(func(node: Variant) -> bool: return is_instance_valid(node) and node.resource_type == kind and node.remaining > 0 and map.is_tile_visible_to_player(node.tile_position))
+		all.sort_custom(func(a: ResourceNode, b: ResourceNode) -> bool: return a.global_position.distance_squared_to(tc.global_position) < b.global_position.distance_squared_to(tc.global_position))
+		return all[0]
+	var tree: ResourceNode = near.call("wood")
+	NetworkSession.online = false
+	while own_villagers().size() < 5:
+		spawn(UnitData.UnitType.VILLAGER, 0, Vector2i(3, 7))
+	for worker: Villager in own_villagers():
+		worker.command_gather(near.call("food"))
+	own_villagers()[0].command_stop()
+	NetworkSession.online = true
+	await look_at_place(tree.global_position)
+	await wait(1.6)
+	_answers.clear()
+	for turn: int in 2:
+		tap_at(screen_of(tree.global_position))
+		await wait(0.25)
+	await _serve()
+	var there: int = own_villagers().filter(func(worker: Villager) -> bool: return worker.gather_target == tree).size()
+	expect(there == 2, "two taps send %d to the tree: %s, %s" % [there, line(), _answers])

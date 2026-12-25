@@ -117,6 +117,16 @@ func note_spare(job: String, spared: Dictionary, before: Array[Dictionary]) -> S
 	return summary(job, spared["source"])
 
 
+## Online the map shows them idle until the server has answered.
+func note_sent(workers: Array[Villager], job: String) -> void:
+	for worker: Villager in workers:
+		_pending.append({"to": job, "id": worker.get_instance_id(), "until": Time.get_ticks_msec() + PENDING_MSEC})
+
+
+func is_sent(worker: Villager) -> bool:
+	return _pending.any(func(move: Dictionary) -> bool: return move["id"] == worker.get_instance_id() and Time.get_ticks_msec() < move["until"])
+
+
 ## What the moves one after another add up to: "Wood: 2 idle, 1 from Food".
 func summary(job: String, source: String) -> String:
 	var sources: Dictionary = _group.get("sources", {}) if _group.get("job", "") == job and _is_open() else {source: 1}

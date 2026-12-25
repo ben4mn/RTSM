@@ -41,6 +41,8 @@ func tick() -> void:
 		if not before.is_empty() and before[1] == order and before[0] != kind and not finder.has_next(0, before[0]):
 			var to: Dictionary = _gone.get_or_add(before[0], {"at": GameManager.game_time, "to": {}})["to"]
 			to[kind] = to.get(kind, 0) + 1
+			if to.size() == 1 and to[kind] == 1:
+				(_orders.handlers[&"build"] as BuildOrders).note_used_up(before[0])
 	_last = seen
 	for kind: String in _told.keys():
 		if finder.has_next(0, kind):

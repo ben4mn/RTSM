@@ -58,6 +58,17 @@ const LONGEST_WALK := 60.0
 ## An idle builder may be this many tiles farther away than one who works.
 const IDLE_TILES := 8.0
 
+## Nothing chooses its own place this near to enemies one sees, or to a raid that is told.
+const SAFE_TILES := 14.0
+## A town under attack comes after all the others.
+const LAST_CHOICE := 1000.0
+## So many match seconds after a source is used up the next Camp is for that kind.
+const USED_UP_SECONDS := 30.0
+## Of each kind so many groups of trees, mines or bushes are looked at for a new Camp.
+const NEW_TRIES := 4
+## It has to save this many tiles.
+const NEW_SAVES := 3.0
+
 ## So long nobody is sent by a tap where an enemy was seen, or past him.
 const RISK_SECONDS := 30.0
 const RISK_GRID := 3
@@ -66,6 +77,13 @@ const RISK_GRID := 3
 var wish: String = ""
 ## The very source it was asked for, or null.
 var wish_source: WeakRef
+## What has just run out, or "", and when.
+var used_up: String = ""
+var used_up_at: float = 0.0
+## Tiles of the enemies one sees and of the raid that is told now.
+var threats: Array[Vector2] = []
+## The last search near home passed over ground because of them.
+var left_out: bool = false
 
 var _main: Node2D
 var _map: Node2D
@@ -174,20 +192,25 @@ func near_home(type: int, taken: Array[Rect2i] = []) -> Vector2i:
 	var ranked: Array[Array] = []
 	var seen: Dictionary[Vector2i, bool] = {}
 	var turn: int = 0
+	left_out = false
 	var canvas: Transform2D = _map.get_viewport().get_canvas_transform()
 	var view: Rect2 = _map.get_viewport().get_visible_rect()
 	for anchor: BuildingBase in _anchors(type):
 		var home := Rect2i(_map.world_to_tile(anchor.global_position), anchor.footprint)
 		var gaps: Vector2i = HOME_GAPS[type]
 		var area: Rect2i = home.grow(gaps.y + maxi(footprint.x, footprint.y))
+		var later: float = float(turn) * 3.0 + (LAST_CHOICE if is_threatened(home.get_center()) else 0.0)
 		for y: int in range(area.position.y, area.end.y):
 			for x: int in range(area.position.x, area.end.x):
 				var tile := Vector2i(x, y)
 				var gap: int = _gap(home, Rect2i(tile, footprint))
 				if gap < gaps.x or gap > gaps.y or seen.has(tile):
 					continue
+				if is_threatened(tile):
+					left_out = true
+					continue
 				seen[tile] = true
-				var score: float = _score(type, home, Rect2i(tile, footprint), gap) + float(turn) * 3.0
+				var score: float = _score(type, home, Rect2i(tile, footprint), gap) + later
 				ranked.append([score if view.has_point(canvas * _map.tile_to_world(tile)) else score + OUT_OF_VIEW, tile])
 		turn += 1
 	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
@@ -393,6 +416,12 @@ func camp_plan(lacking: Array[String] = []) -> Dictionary:
 			return asked
 		if _finder().known(0, wish).any(func(place: Dictionary) -> bool: return place["what"] == "plant" and place["haul"] >= NEW_CAMP_WALK):
 			return {"kind": "drag", "resource": wish, "crew": [], "tile": NONE, "glows": false}
+	if used_up != "" and GameManager.game_time - used_up_at < USED_UP_SECONDS:
+		var instead: Dictionary = _plan_new(used_up)
+		if instead.is_empty():
+			instead = _plan_move({"crew": [], "resource": used_up, "spot": _home_tile()}, true, WorkFinder.LONG_HAUL_TILES)
+		if not instead.is_empty():
+			return instead
 	for kind: String in lacking:
 		var wanted: Dictionary = _plan_for(kind, crews)
 		if not wanted.is_empty():
@@ -446,14 +475,71 @@ func camp_plan(lacking: Array[String] = []) -> Dictionary:
 		if not new_one.is_empty():
 			new_one["glows"] = false
 			return new_one
+	# Else the best that is left: what is served already comes last.
+	for supplied: bool in [false, true]:
+		for kind: String in _by_stock():
+			if _is_supplied(kind) == supplied:
+				var any: Dictionary = _plan_new(kind)
+				if not any.is_empty():
+					return any
 	return {}
+
+
+## A Camp at the nearest source of this kind in sight near a town that has no
+## drop-off and holds enough, or {}: then the way is short everywhere.
+func _plan_new(kind: String) -> Dictionary:
+	var served: Array[Rect2i] = _drop_offs(kind)
+	var open: Array = _in_sight_near_town(kind).filter(func(place: Dictionary) -> bool:
+		return not _is_served(Vector2i(place["tile"]), served, int(CAMP_MIN_WALK) - 1) and not _is_risky(Vector2i(place["tile"])))
+	open.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["haul"] < b["haul"] if a["haul"] != b["haul"] else a["tile"] < b["tile"])
+	var tried: Array[Vector2] = []
+	for place: Dictionary in open:
+		var tile: Vector2 = place["tile"]
+		if tried.any(func(other: Vector2) -> bool: return other.distance_to(tile) <= GROVE_TILES):
+			continue
+		if tried.size() >= NEW_TRIES:
+			break
+		tried.append(tile)
+		if open.reduce(func(sum: int, other: Dictionary) -> int: return sum + int(other["left"]) if tile.distance_to(other["tile"]) <= GROVE_TILES else sum, 0) <= CAMP_WORTH:
+			continue
+		var spot := Vector2i(tile)
+		var old: float = _walk_to_depot(spot, kind)
+		var plan: Dictionary = _plan_beside({"crew": [], "resource": kind}, spot, old) if old >= CAMP_MIN_WALK and is_finite(old) else {}
+		if not plan.is_empty() and old - plan["new"] >= NEW_SAVES and not _is_risky(plan["tile"]):
+			return plan.merged({"kind": "move", "trees": _map.tile_to_world(spot), "source": place["node"], "glows": false}, true)
+	return {}
+
+
+func _in_sight_near_town(kind: String) -> Array:
+	return _finder().known(0, kind).filter(func(place: Dictionary) -> bool:
+		return place["what"] == "plant" and place["own"] and is_instance_valid(place["node"]) and _is_near_town(Vector2i(place["tile"])))
+
+
+## Why no Camp finds a place by itself.
+func why_no_camp() -> String:
+	var seen: bool = false
+	var free: bool = false
+	for kind: String in WorkFinder.JOBS:
+		var served: Array[Rect2i] = _drop_offs(kind)
+		for place: Dictionary in _in_sight_near_town(kind):
+			seen = true
+			if not _is_served(Vector2i(place["tile"]), served, int(CAMP_MIN_WALK) - 1):
+				if _is_risky(Vector2i(place["tile"])):
+					return "Enemies are too near. Tap a place."
+				free = true
+	if not seen:
+		return "No source in sight near home. Tap a place."
+	return "Nothing near needs a Camp. Tap a place." if free else "Every source has a Camp. Tap a place."
 
 
 ## Out there alone, or with one more: he may be on his way through.
 func _is_stray(crew: Dictionary) -> bool:
-	var towns: Array[BuildingBase] = _own_buildings([B.TOWN_CENTER], true)
-	return (crew["crew"] as Array).size() < FAR_CREW and not towns.is_empty() and not towns.any(func(town: BuildingBase) -> bool:
-		return _gap(Rect2i(_map.world_to_tile(town.global_position), town.footprint), Rect2i(crew["spot"], Vector2i.ONE)) <= FAR_TILES)
+	return (crew["crew"] as Array).size() < FAR_CREW and not _own_buildings([B.TOWN_CENTER], true).is_empty() and not _is_near_town(crew["spot"])
+
+
+func _is_near_town(tile: Vector2i) -> bool:
+	return _own_buildings([B.TOWN_CENTER], true).any(func(town: BuildingBase) -> bool:
+		return _gap(Rect2i(_map.world_to_tile(town.global_position), town.footprint), Rect2i(tile, Vector2i.ONE)) <= FAR_TILES)
 
 
 func _is_worth_it(crew: Dictionary) -> bool:
@@ -500,7 +586,8 @@ func _plan_for(kind: String, crews: Array[Dictionary]) -> Dictionary:
 ## True while this plan can still be carried out as it was shown.
 func still_good(plan: Dictionary) -> bool:
 	var kind: String = plan.get("kind", "")
-	if kind in ["", "drag"] or not (plan["crew"] as Array).any(func(one: Variant) -> bool: return is_instance_valid(one)):
+	var crew: Array = plan.get("crew", [])
+	if kind in ["", "drag"] or not crew.is_empty() and not crew.any(func(one: Variant) -> bool: return is_instance_valid(one)):
 		return false
 	if kind == "walk":
 		return not _is_risky(_map.world_to_tile(plan["trees"]))
@@ -514,10 +601,20 @@ func note_enemies(enemies: Array[UnitBase]) -> void:
 		_enemies_at[_map.world_to_tile(enemy.global_position) / RISK_GRID] = GameManager.game_time
 
 
+## Soldiers of theirs one sees are near this tile, or a raid there is told.
+func is_threatened(tile: Vector2i) -> bool:
+	return threats.any(func(spot: Vector2) -> bool: return spot.distance_to(tile) <= SAFE_TILES)
+
+
+## The straight way between these tiles leads through them.
+func is_way_threatened(from: Vector2i, to: Vector2i) -> bool:
+	return threats.any(func(spot: Vector2) -> bool: return spot.distance_to(Geometry2D.get_closest_point_to_segment(spot, from, to)) <= WorkFinder.ROUTE_TILES)
+
+
 ## An enemy is or was a moment ago near this tile, or near the straight way
 ## there `from` where they work now.
 func _is_risky(tile: Vector2i, from: Vector2i = NONE) -> bool:
-	if _finder().is_dangerous(0, tile):
+	if is_threatened(tile) or _finder().is_dangerous(0, tile):
 		return true
 	for square: Vector2i in _enemies_at.keys():
 		if GameManager.game_time - _enemies_at[square] > RISK_SECONDS:

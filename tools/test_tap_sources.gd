@@ -154,6 +154,7 @@ func _soldiers_hunt() -> void:
 	expect(_wild._boar_warned_at.is_empty(), "the boar one hunts is told as an attack")
 	main.rally_mode.set_mode(RallyMode.Mode.TOWN)
 	expect(men.all(func(man: UnitBase) -> bool: return man.global_position.distance_to(boar.global_position) > 100.0), "they stand on the carcass and catch the tap meant for it: %s" % [men.map(func(man: UnitBase) -> Array: return [roundi(man.global_position.distance_to(boar.global_position)), man.current_state, man.orders_given])])
+	await _the_next_boar(men)
 	remove(men)
 	deck.undo.clear()
 	# Two Archers from afar; another order ends it.
@@ -167,6 +168,30 @@ func _soldiers_hunt() -> void:
 	expect(await step_until(func() -> bool: return boar.hp < boar.max_hp, 20.0), "the Archer does not shoot")
 	expect(men[1].global_position.distance_to(boar.global_position) > 60.0 or boar.mood == WildlifeNode.Mood.ENRAGED, "the boar does not mind")
 	remove(men)
+
+
+## Those who walk back from the first one take the second, and villagers go on working.
+func _the_next_boar(men: Array) -> void:
+	for man: UnitBase in men:
+		man.hp = man.max_hp
+	var first: WildlifeNode = _new_boar()
+	_wild.hunt.send(men.slice(0, 3), first)
+	var homes: Array = men.slice(0, 3).map(func(man: UnitBase) -> Vector2: return man.global_position)
+	expect(await step_until(func() -> bool: return not first.is_fighting(), 40.0), "the first boar lives")
+	expect(await step_until(func() -> bool: return men.slice(0, 3).all(func(man: UnitBase) -> bool: return _wild.hunt.is_walking_back(man)), 5.0), "the test needs them on their way back")
+	remove(men.slice(3))
+	men.resize(3)
+	var next: WildlifeNode = _new_boar()
+	_jobs_hunt(next)
+	expect(_wild.hunt.after(next, 0) == 3 and line() == "3 Warriors hunt the boar.", "%d soldiers take the next boar: %s" % [_wild.hunt.after(next, 0), line()])
+	expect(await step_until(func() -> bool: return not next.is_fighting(), 40.0), "the next boar lives")
+	expect(await step_until(func() -> bool: return men.all(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.IDLE), 25.0), "they do not come home")
+	for index: int in 3:
+		expect(men[index].global_position.distance_to(homes[index]) < 80.0, "he ends %d away from where he stood" % men[index].global_position.distance_to(homes[index]))
+
+
+func _jobs_hunt(boar: WildlifeNode) -> void:
+	(main.deck_orders.handlers[&"jobs"] as MapJobs)._work_at(boar)
 
 
 func _soldiers_in_hand() -> void:

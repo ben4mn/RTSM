@@ -32,6 +32,10 @@ const AT_IT_TILES := 3.0
 const HUNT_TILES := 24.0
 ## So long the way there and the fight take about.
 const HUNT_MSEC := 15000
+## A second tap this soon is a finger that bounced.
+const BOUNCE_MSEC := 150
+## What the map notes as done so near to the end of a job is that job.
+const SAME_MSEC := 50
 const DARK_HINT := "Tap the dark: your Scout rides there."
 ## The hint is for the first minute, once the goal has been read.
 const HINT_FROM := FieldOrders.GOAL_SECONDS + 2.0
@@ -61,14 +65,15 @@ var _was_raided: bool = false
 var _refused: Dictionary = {}
 ## Who stood before the source of the last tap: a double tap means him.
 var _before_it: WeakRef
-## Whom that tap sent, from `note_orders`, the job they left, "" when idle, and its Undo.
+## Whom that tap sent, from `note_orders`, the job they left, "" when idle, its Undo, the
+## source and when.
 var _sent_there: Dictionary = {}
 
 
 func ready() -> void:
 	main.game_map.selection_mgr.bare_tap = tap
 	main.game_map.selection_mgr.job_tap = tap_with_soldiers
-	main.game_map.selection_mgr.again_tap = _pick_who_stands_there
+	main.game_map.selection_mgr.again_tap = _tap_again
 	main.game_map.add_child(mark)
 
 
@@ -99,8 +104,7 @@ func tap(found: Dictionary, world: Vector2) -> bool:
 		return true
 	var done: bool = _do(found, world, selection)
 	if done:
-		_sent_there["undo"] = deck.undo.newest()
-		orders.refresh()
+		_end_tap()
 	return done
 
 
@@ -109,6 +113,8 @@ func tap(found: Dictionary, world: Vector2) -> bool:
 ## stay. A tree is ground for them, and where nobody can be sent they march there.
 func tap_with_soldiers(world: Vector2) -> bool:
 	var selection: SelectionManager = main.game_map.selection_mgr
+	_before_it = null
+	_sent_there = {}
 	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return false
 	var found: Dictionary = selection._find_under(world, true, TapRules.Picked.NOTHING, null)
@@ -140,8 +146,37 @@ func tap_with_soldiers(world: Vector2) -> bool:
 			selection.told.emit(job)
 			done = true
 	if done:
-		orders.refresh()
+		_end_tap()
 	return done
+
+
+## The same place once more, `after` the first tap was done. Quickly on somebody who
+## stood before the source it means him, else it is one more villager.
+func _tap_again(world: Vector2, after: int) -> bool:
+	if absi(main.game_map.selection_mgr._done_msec - int(_sent_there.get("at", 0))) > SAME_MSEC:
+		return false  # The tap before was an order for others.
+	if after <= SelectionManager.SECOND_TAP_MSEC and _before_it != null:
+		_pick_who_stands_there()
+		return false
+	var source := _sent_there["source"].get_ref() as Node2D if _sent_there.has("source") else null
+	if source == null or GameManager.current_state != GameManager.GameState.PLAYING or Time.get_ticks_msec() - int(_sent_there["at"]) < BOUNCE_MSEC:
+		return false
+	if source is BuildingBase:
+		deck.say("One villager works a Farm.")
+		return true
+	var now: ResourceNode = _source_at(world, main.game_map.selection_mgr)
+	if source.remaining <= 0 or source is WildlifeNode and source.is_fighting() or now != null and now.resource_type != source.resource_type:
+		return false
+	if not _work_at(source) and not _tell_why(source):
+		deck.say("%d villagers work there already." % _count_at(source) if _count_at(source) >= WorkFinder.MOST_AT_ONE else "Everybody works on %s already." % source.resource_type)
+	_end_tap()
+	return true
+
+
+func _end_tap() -> void:
+	_sent_there["undo"] = deck.undo.newest()
+	orders.refresh()
+	_sent_there["at"] = Time.get_ticks_msec()
 
 
 func is_near_home(place: Vector2) -> bool:
@@ -425,7 +460,9 @@ func _hunt(boar: WildlifeNode) -> bool:
 	if WildlifeDirector.of(main.game_map).hunt.after(boar, 0) >= BoarHunt.PARTY or _hunted.get("wid", -1) == boar.wildlife_id and Time.get_ticks_msec() < _hunted["until"]:
 		deck.say("Your soldiers hunt it already.")
 		return true
-	var men: Array = _idle_men(_picker().census()["free"]).filter(func(unit: UnitBase) -> bool:
+	var free: Array = _picker().census()["free"]
+	var hunt: BoarHunt = WildlifeDirector.of(main.game_map).hunt
+	var men: Array = (_idle_men(free) + free.filter(func(unit: UnitBase) -> bool: return hunt.is_walking_back(unit) and unit.queued_orders.is_empty())).filter(func(unit: UnitBase) -> bool:
 		return BoarHunt.can_hunt(unit) and FieldOrders.tiles_between(unit.global_position, place) <= HUNT_TILES)
 	if not men.is_empty():
 		men.sort_custom(func(a: UnitBase, b: UnitBase) -> bool: return a.global_position.distance_squared_to(place) < b.global_position.distance_squared_to(place))
@@ -478,6 +515,8 @@ func _send_gatherers(source: Node2D, workers: Array[Villager], op: String, paylo
 		if not main._dispatch_network_units(op, payload, workers):
 			deck.say(DeckWords.NOT_SENT)
 			return false
+		if spared.is_empty():
+			_moves().note_sent(workers, source.get_resource_type())
 	else:
 		before = _moves().note_orders(workers)
 		sent = workers.filter(func(worker: Villager) -> bool:
@@ -491,6 +530,7 @@ func _send_gatherers(source: Node2D, workers: Array[Villager], op: String, paylo
 		_sent_there = {"entries": before, "from": spared.get("source", "")}
 		if spared.is_empty():
 			deck.undo.push("%d to %s" % [sent.size(), source.get_resource_type().capitalize()], UndoStack.SECONDS, _moves().send_back.bind(before))
+	_sent_there["source"] = weakref(source)
 	VFX.gather_indicator(main.get_tree(), source.global_position)
 	VoiceLines.sent(source.get_resource_type())
 	_note(source.get_resource_type(), sent)
@@ -522,7 +562,7 @@ func _fetch(sheep: WildlifeNode) -> bool:
 
 func _idle_near(place: Vector2) -> Array[Villager]:
 	var idle: Array[Villager] = _moves().villagers().filter(func(worker: Villager) -> bool:
-		return STRATEGY._worker_source(worker) == "idle" and BuildOrders._can_work(worker) and not BuildOrders._is_building(worker))
+		return STRATEGY._worker_source(worker) == "idle" and BuildOrders._can_work(worker) and not BuildOrders._is_building(worker) and not _moves().is_sent(worker))
 	idle.sort_custom(func(a: Villager, b: Villager) -> bool: return a.global_position.distance_squared_to(place) < b.global_position.distance_squared_to(place))
 	return idle
 

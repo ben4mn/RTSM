@@ -574,14 +574,14 @@ func _waits_for_its_own_price_only() -> void:
 	tap(&"build:house")
 	expect(card(&"build:house").kept and not "gold" in line() and not "food" in line(), "a House behind them: %s" % line())
 	deck.undo.clear()
-	# Hire costs gold alone, a Warrior none.
+	# Hire is bought now or not at all, whatever else waits.
 	await _open(&"train")
 	tap(&"train:infantry")
 	tap(&"train:hire")
-	expect(card(&"train:hire").kept, "Hire does not wait: %s" % line())
+	expect(not _orders.is_kept(&"train:hire") and _orders.is_kept(&"train:infantry") and line().begins_with("Hire costs "), "Hire waits: %s" % line())
 	_bank(0, 0, main.hire.price(0))
-	await wait(0.5)
-	expect(not _orders.is_kept(&"train:hire") and main.hire.state()["coming"].size() == 1, "Hire waits for a Warrior's food")
+	tap(&"train:hire")
+	expect(main.hire.state()["coming"].size() == 1, "Hire waits for a Warrior's food: %s" % line())
 	deck.undo.clear()
 	var kept := KeptTap.new(deck, &"train:villager", "Villager", {"food": 60})
 	kept.lower({"food": 50, "wood": 0, "gold": 0})
