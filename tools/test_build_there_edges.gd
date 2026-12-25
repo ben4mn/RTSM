@@ -290,10 +290,16 @@ func _camp_far_away() -> void:
 	await wait(0.8)
 	var camp: BuildingBase = _last()
 	expect(camp.building_type == B.RESOURCE_CAMP, "no Camp there: %s" % line())
-	await look_at_place(gold.global_position)
-	tap_at(screen_of(gold.global_position))
-	await frames(2)
-	expect(_last() == camp and not line().begins_with("Too far"), "gold beside the new Camp: %s" % line())
+	await look_at_place(camp.global_position)
+	var jobs: MapJobs = main.deck_orders.handlers[&"jobs"]
+	var beside: Array = map.resource_nodes.values().filter(func(node: Variant) -> bool:
+		return is_instance_valid(node) and node.remaining > 0 and _orders.fresh._gap_to(node.tile_position) <= FreshSite.SERVED_TILES and not jobs._is_near_home(node.global_position) \
+			and map.is_tile_visible_to_player(node.tile_position) and map.selection_mgr._find_under(node.global_position, true, TapRules.Picked.NOTHING, null)["node"] == node)
+	expect(not beside.is_empty(), "nothing to tap beside the new Camp")
+	if not beside.is_empty():
+		tap_at(screen_of(beside[0].global_position))
+		await frames(2)
+		expect(_last() == camp and own_villagers().any(func(worker: Villager) -> bool: return worker.gather_target == beside[0]), "%s beside the new Camp: %s" % [beside[0].resource_type, line()])
 	remove([scout])
 	await _finish()
 
