@@ -9,6 +9,8 @@ const B := BuildingData.BuildingType
 const SECONDS := 6.0
 ## So long after it was placed a Tower can be moved with the row closed.
 const TOWER_SECONDS := 20.0
+## A tap farther from it than this means something else.
+const TOWER_TILES := 12.0
 ## A source with a drop-off this near is a job, not a place for the Camp.
 const SERVED_TILES := 6
 ## The free place may be this many tiles beside the finger.
@@ -73,7 +75,8 @@ func put_aside() -> void:
 
 ## A tap on open ground that would only have been told "Nobody picked".
 func move_tower(world: Vector2) -> bool:
-	if _tower.is_empty() or Time.get_ticks_msec() >= int(_tower["until"]):
+	if _tower.is_empty() or Time.get_ticks_msec() >= int(_tower["until"]) \
+			or FieldOrders.tiles_between(_orders.sites.center_of(B.WATCH_TOWER, _tower["tile"]), world) > TOWER_TILES:
 		return false
 	var kept: Dictionary = _tower
 	_type = B.WATCH_TOWER

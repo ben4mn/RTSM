@@ -34,6 +34,8 @@ func run_cases() -> void:
 	await _three_hold_the_site()
 	await _a_few_take_it_early()
 	await _guards_in_the_picture()
+	await _a_type_leaves_its_guard()
+	await _one_strikes_at_the_site()
 	await _one_is_sent_from_the_army()
 	_on_the_same_march()
 	await _armed_men_first()
@@ -302,8 +304,63 @@ func _guards_in_the_picture() -> void:
 	tap(&"army:all")
 	expect(_same(_sel.selected, army), "an enemy near the shrine and Army takes %d: '%s'" % [_sel.selected.size(), line()])
 	remove([near])
+	# Four elsewhere are more than three guards; two are not.
+	for count: int in [4, 2]:
+		remove(army)
+		army = _squad(T.INFANTRY, count, _home)
+		await _nobody_picked(shrine.global_position)
+		tap(&"army:all")
+		expect(_same(_sel.selected, army if count > 3 else guards), "three guards alone in view, %d elsewhere: Army takes %d, '%s'" % [count, _sel.selected.size(), line()])
 	remove(army + guards)
 	map.camera.zoom = Vector2.ONE
+
+
+## One Archer holds the shrine, two more and nine Warriors stand beside it: the Archers
+## button leaves him there. With only two others of any type it takes everybody.
+func _a_type_leaves_its_guard() -> void:
+	var shrine: Node2D = _open_shrine()
+	var beside: Vector2 = shrine.global_position + (_field - shrine.global_position).normalized() * 520.0
+	map.camera.zoom = Vector2.ONE * 0.42
+	var guard: Array[Node2D] = _squad(T.ARCHER, 1, shrine.global_position)
+	var bows: Array[Node2D] = _squad(T.ARCHER, 2, beside + Vector2(0, 40))
+	var men: Array[Node2D] = _squad(T.INFANTRY, 9, beside)
+	for crowd: bool in [true, false]:
+		if not crowd:
+			remove(men)
+		await _nobody_picked((shrine.global_position + beside) * 0.5)
+		expect(_same(_army.picker.census()["guards"], guard), "fixture: %d guards" % _army.picker.census()["guards"].size())
+		tap(&"army:archer")
+		expect(_same(_sel.selected, bows if crowd else bows + guard), "with 9 Warriors there %s: Archers takes %d, '%s'" % [crowd, _sel.selected.size(), line()])
+		expect(not crowd or line() == "2 Archers picked. 1 stays at the shrine.", "it says '%s'" % line())
+	remove(guard + bows)
+	map.camera.zoom = Vector2.ONE
+
+
+## One of twelve at the Site strikes somebody: three stay all the same, seen from there and
+## from home. When half of them fight for it, all are the army.
+func _one_strikes_at_the_site() -> void:
+	var site: Node2D = map.sacred_site
+	var began: float = GameManager.game_time
+	GameManager.game_time = maxf(began, site.victory_wake_time - ArmyPicker.SITE_LEAD_SECONDS + 5.0)
+	var men: Array[Node2D] = _squad(T.INFANTRY, 12, site.global_position + Vector2(-27, -16), 3)
+	for place: Vector2 in [site.global_position, tc.global_position]:
+		for count: int in [1, 6]:
+			_stop(men)
+			await _nobody_picked(place)
+			# Those farthest from the middle, who do not hold it.
+			var by_far: Array = men.duplicate()
+			by_far.sort_custom(func(a: Node2D, b: Node2D) -> bool: return a.global_position.distance_to(site.global_position) > b.global_position.distance_to(site.global_position))
+			var foe: UnitBase = _foe((by_far[0] as Node2D).global_position + Vector2(20, 0))
+			for index: int in count:
+				(by_far[index] as UnitBase).attack_target = foe
+				(by_far[index] as UnitBase).current_state = S.ATTACKING
+			main.deck_orders.refresh()
+			var guards: int = _army.picker.census()["guards"].size()
+			tap(&"army:all")
+			expect(_sel.selected.size() == (9 if count == 1 else 12), "%d of 12 fight at the Site, %d hold it, from %s Army takes %d: '%s'" % [count, guards, "there" if place == site.global_position else "home", _sel.selected.size(), line()])
+			remove([foe])
+	remove(men)
+	GameManager.game_time = began
 
 
 ## He sends one Rider to the shrine beside which his army stands: Army leaves him to it

@@ -119,9 +119,11 @@ func _groups(free: Array, guards: Array) -> Array[Dictionary]:
 		# Who only passes by does not take the guards along. Where most stand guard the
 		# few beside them belong to them.
 		var held: Array = men.filter(func(unit: UnitBase) -> bool: return on_guard.has(unit))
-		var posted: bool = not guard_seen and not held.is_empty()
+		# In a battle at their post they are part of the army.
+		var battle: bool = _is_battle(men)
+		var posted: bool = not guard_seen and not held.is_empty() and not (battle and held.size() < men.size())
 		if posted and (not seen.is_empty() or held.size() * STAY_LEAST <= men.size()):
-			groups.append({"men": held, "seen": {}, "shown": {}, "beside": beside, "fights": _is_fighting(held), "posted": true})
+			groups.append({"men": held, "seen": {}, "shown": {}, "beside": beside, "fights": _is_fighting(held), "battle": false, "posted": true})
 			men = men.filter(func(unit: UnitBase) -> bool: return not on_guard.has(unit))
 			for unit: UnitBase in held:
 				shown.erase(unit)
@@ -129,13 +131,18 @@ func _groups(free: Array, guards: Array) -> Array[Dictionary]:
 		elif posted and held.size() * 2 <= men.size():
 			# Too few for anybody to stay, the same as when one sees them.
 			posted = false
-		groups.append({"men": men, "seen": seen, "shown": {} if posted else shown, "beside": beside, "fights": _is_fighting(men), "posted": posted})
+		groups.append({"men": men, "seen": seen, "shown": {} if posted else shown, "beside": beside, "fights": _is_fighting(men), "battle": battle, "posted": posted})
 	groups.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["men"].size() > b["men"].size())
 	return groups
 
 
 static func _is_fighting(men: Array) -> bool:
 	return men.any(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.ATTACKING)
+
+
+## A third of them strike: more than one who drives somebody away.
+static func _is_battle(men: Array) -> bool:
+	return men.filter(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.ATTACKING).size() * STAY_LEAST >= men.size()
 
 
 ## By who stands within GROUP_TILES of whom.
@@ -367,7 +374,7 @@ func _tapped(who: Dictionary, type: int) -> Dictionary:
 			seen_here.append_array(seen)
 			shown_here.append_array(shown)
 			fight_seen = fight_seen or group["fights"]
-			if not group["fights"]:
+			if not group["battle"]:
 				var held: Array = men.filter(func(unit: UnitBase) -> bool: return unit in who["guards"])
 				(alone if held.size() == men.size() else among).append_array(held)
 		elif not group["posted"] and men.size() > army_away.size():
@@ -392,7 +399,8 @@ func _tapped(who: Dictionary, type: int) -> Dictionary:
 	var stay: Array = alone + among
 	# One or two others in view take them along, unless the army is elsewhere.
 	var rest: int = here.size() - stay.size()
-	if rest < GROUP_LEAST and (type != ANY_TYPE or rest == 0 or rest >= army_away.size() * MAIN_SHARE):
+	var others: int = rest if type == ANY_TYPE else crowd_here - stay.size()
+	if rest == 0 or others < GROUP_LEAST and (type != ANY_TYPE or rest >= army_away.size() * MAIN_SHARE):
 		stay = []
 	elif not stay.is_empty():
 		here = _without(here, stay)
@@ -400,7 +408,8 @@ func _tapped(who: Dictionary, type: int) -> Dictionary:
 		shown_here = _without(shown_here, stay)
 	var is_army: bool = here.size() >= army_away.size() * MAIN_SHARE
 	if type == ANY_TYPE:
-		is_army = is_army and (fight_seen or shown_here.size() >= GROUP_LEAST or shown_here.size() >= all * NEAR_SHARE) \
+		# Guards by themselves are the army only when no larger group is elsewhere.
+		is_army = is_army and not (is_post and army_away.size() > here.size()) and (fight_seen or shown_here.size() >= GROUP_LEAST or shown_here.size() >= all * NEAR_SHARE) \
 			or fight_seen and shown_here.size() >= GROUP_LEAST
 	elif not is_post:
 		# With nobody of another type in view it is a party of its own.
@@ -409,8 +418,8 @@ func _tapped(who: Dictionary, type: int) -> Dictionary:
 	if not is_army:
 		if fight_seen or type == ANY_TYPE and not is_post and _is_threatened(shown_here):
 			# Not a few who fight or burn something elsewhere.
-			var others: Array = _without(army_away, here)
-			return {"men": here + others, "near": true, "on": 0, "stay": stay, "far": others.size()}
+			var called: Array = _without(army_away, here)
+			return {"men": here + called, "near": true, "on": 0, "stay": stay, "far": called.size()}
 		return best
 	var gone: Array = passing(here)
 	if not gone.is_empty():

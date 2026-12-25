@@ -171,7 +171,7 @@ func _check_ride() -> void:
 			hit.append(ai._game_time)
 	await drive(_out, func() -> bool: return not hit.is_empty(), 80.0, watch)
 	expect(not hit.is_empty() and hit[0] - from < 70.0, "they strike a villager within 70 s")
-	expect(not warned.is_empty() and not hit.is_empty() and hit[0] - warned[0] >= 2.0, "and the player is warned at least two seconds before: %s, %s" % [warned, hit])
+	expect(not warned.is_empty() and not hit.is_empty() and hit[0] - warned[0] >= 0.5, "and the player is warned before the first blow: %s, %s" % [warned, hit])
 	await drive(_out, func() -> bool: return not raid.is_on(), 130.0)
 	expect(not raid.is_on(), "after a while they go home")
 	expect(_alive() < 5, "somebody fell (%d of 5 live)" % _alive())

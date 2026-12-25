@@ -546,18 +546,29 @@ func _is_over(attack: Dictionary, place: Vector2, last_hit: float, enemies: Arra
 	var in_reach: Callable = func(enemy: UnitBase) -> bool:
 		return tiles_between(enemy.global_position, place) <= RAID_TILES if town == null else tiles_between(enemy.global_position, town.global_position) <= TOWN_TILES
 	var there: Array[UnitBase] = enemies.filter(func(enemy: UnitBase) -> bool: return enemy.unit_type != UnitData.UnitType.SCOUT and in_reach.call(enemy))
-	var known: Array = attack.get("raiders", [])
-	var left: Array = known.filter(func(id: int) -> bool:
+	# Each with the place where he was seen last.
+	var known: Dictionary = attack.get("raiders", {})
+	var left: Dictionary = {}
+	for id: int in known:
 		var raider: UnitBase = instance_from_id(id) as UnitBase
-		return raider != null and raider.current_state != UnitBase.State.DEAD and in_reach.call(raider) and not raider in there and not _is_in_sight(raider.global_position))
+		if raider == null:
+			if _may_hide(known[id]):
+				left[id] = known[id]
+		elif raider.current_state != UnitBase.State.DEAD and in_reach.call(raider) and not _is_in_sight(raider.global_position):
+			left[id] = raider.global_position
 	for enemy: UnitBase in there:
-		left.append(enemy.get_instance_id())
+		left[enemy.get_instance_id()] = enemy.global_position
 	attack["raiders"] = left
 	if not left.is_empty():
 		attack.erase("over_at")
 	elif not known.is_empty():
 		attack["over_at"] = GameManager.game_time
 	return GameManager.game_time - float(attack.get("over_at", INF)) >= OVER_SECONDS
+
+
+## A guest loses an enemy's picture when he falls, and also when he steps into the dark.
+func _may_hide(place: Vector2) -> bool:
+	return NetworkSession.is_client() and [Vector2(64, 32), Vector2(-64, 32), Vector2(64, -32), Vector2(-64, -32)].any(func(step: Vector2) -> bool: return not _is_in_sight(place + step))
 
 
 func _town_at(place: Vector2, reach: float) -> BuildingBase:
@@ -934,7 +945,7 @@ func _in_danger(town: BuildingBase, enemies: Array[UnitBase]) -> bool:
 func _is_harmless(town: BuildingBase, enemies: Array[UnitBase]) -> bool:
 	var there: Array[UnitBase] = enemies.filter(func(enemy: UnitBase) -> bool:
 		return enemy.unit_type != UnitData.UnitType.SCOUT and tiles_between(enemy.global_position, town.global_position) <= TOWN_TILES)
-	if there.any(func(enemy: UnitBase) -> bool: return enemy.current_state == UnitBase.State.ATTACKING and is_instance_valid(enemy.attack_target) and enemy.attack_target is Villager):
+	if there.any(func(enemy: UnitBase) -> bool: return enemy.current_state == UnitBase.State.ATTACKING and (_is_villager_near(enemy) if NetworkSession.is_client() else is_instance_valid(enemy.attack_target) and enemy.attack_target is Villager)):
 		_strikes_at[town.get_instance_id()] = GameManager.game_time
 	if there.is_empty():
 		return _hits.any(func(hit: Dictionary) -> bool: return hit.has("over_at") and _town_at(hit["place"], TOWN_TILES) == town)
@@ -943,6 +954,12 @@ func _is_harmless(town: BuildingBase, enemies: Array[UnitBase]) -> bool:
 			return GameManager.game_time - float(hit["struck_at"]) <= STRIKES_SECONDS and _town_at(hit["place"], TOWN_TILES) == town):
 		return false
 	return there.size() == 1 and absf(GameManager.game_time - _strikes_at.get(town.get_instance_id(), -INF)) > STRIKES_SECONDS
+
+
+## A guest is not told whom he strikes.
+func _is_villager_near(enemy: UnitBase) -> bool:
+	return main._player_units[0].any(func(unit: Variant) -> bool:
+		return is_instance_valid(unit) and unit is Villager and unit.current_state not in [UnitBase.State.DEAD, UnitBase.State.GARRISONED] and tiles_between(unit.global_position, enemy.global_position) <= FIGHT_TILES)
 
 
 func _is_refuge(town: BuildingBase, villagers: Array[UnitBase]) -> bool:

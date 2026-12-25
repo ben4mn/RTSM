@@ -27,6 +27,7 @@ func run_cases() -> void:
 	await _a_boar_that_is_gone()
 	await _a_raid_with_two_at_home()
 	await _who_follows_turns_back()
+	await _who_has_a_next_turns_back_too()
 	await _a_few_who_leave_call_nobody_back()
 	await _two_fronts()
 	await _who_is_past_the_goal_goes_on()
@@ -143,6 +144,30 @@ func _who_follows_turns_back() -> void:
 	expect(FieldOrders.tiles_between(place, farther) > 3.0 and late.all(func(man: UnitBase) -> bool: return FieldOrders.tiles_between(man.move_target, farther) < 6.0), "they wait where nobody is any more")
 	await step(25.0)
 	expect(late.all(func(man: UnitBase) -> bool: return man.current_state == S.IDLE and FieldOrders.tiles_between(man.global_position, field) > 12.0), "they do not wait there")
+	remove(first + late)
+	_raze(house)
+
+
+## Everybody was told what comes next, too: that is a march of its own, and still nobody
+## walks alone to the walls the others have left.
+func _who_has_a_next_turns_back_too() -> void:
+	var field: Vector2 = _open_field(tc.global_position, 34)
+	var house: BuildingBase = _house(field)
+	var first: Array[Node2D] = _row(8, field + Vector2(-110, 60))
+	var late: Array[Node2D] = _row(6, field.lerp(tc.global_position, 0.6))
+	await frames(3)
+	await look_at_place(field)
+	_send(first + late, TapRules.Order.ATTACK, house, house.global_position)
+	await step(0.5)
+	_send(first + late, TapRules.Order.NEXT, null, field + Vector2(0, 300))
+	await step(0.5)
+	expect(late.all(func(man: UnitBase) -> bool: return man.queued_orders.size() == 1), "fixture: they were told nothing for later: '%s'" % line())
+	_sel.select_many(first)
+	(main.deck_orders.handlers[&"army"] as ArmyOrders)._fall_back(first)
+	await frames(3)
+	expect(line() == "8 fall back. 6 on the way turn back too.", "with a Next the line says '%s'" % line())
+	await step(20.0)
+	expect(late.all(func(man: UnitBase) -> bool: return man.attack_building_target != house and FieldOrders.tiles_between(man.global_position, field) > 6.0), "with a Next %d of 6 go to the walls alone" % late.filter(func(man: UnitBase) -> bool: return man.attack_building_target == house or FieldOrders.tiles_between(man.global_position, field) <= 6.0).size())
 	remove(first + late)
 	_raze(house)
 

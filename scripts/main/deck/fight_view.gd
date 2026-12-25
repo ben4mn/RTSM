@@ -144,7 +144,7 @@ func _sees_half() -> bool:
 	var screen: Transform2D = _map.get_viewport().get_canvas_transform()
 	var field: Rect2 = look.field()
 	var covers: Array[Rect2] = look.covers()
-	var men: Array = _map.selection_mgr.selected.filter(picker.is_fighter)
+	var men: Array = _map.selection_mgr.selected.filter(func(man: Variant) -> bool: return picker.is_fighter(man) and picker.is_on_screen(man))
 	return men.filter(func(man: UnitBase) -> bool: return LookRules.is_clear(screen * (man.get_visual_position() + ArmyPicker.BODY), field, covers)).size() * 2 >= men.size()
 
 

@@ -268,6 +268,12 @@ func _tower() -> void:
 	expect(_last() != tower and _last().building_type == B.WATCH_TOWER, "with the row closed a tap does not move the Tower: %s" % line())
 	tower = _last()
 	await wait(0.6)
+	# Far from it the finger means something else: a raid, his army.
+	for tiles: int in [10, 16]:
+		var there: Vector2 = tower.global_position + (tc.global_position - tower.global_position).normalized() * tiles * 45.0
+		var far: float = FieldOrders.tiles_between(_orders.sites.center_of(B.WATCH_TOWER, _tile(tower)), there)
+		expect((far > FreshSite.TOWER_TILES) == (tiles == 16), "fixture: it is %.1f tiles away" % far)
+	expect(not _orders.fresh.move_tower(tower.global_position + (tc.global_position - tower.global_position).normalized() * 720.0) and _last() == tower, "a tap 16 tiles away takes the Tower there")
 	_orders.fresh._tower["until"] = Time.get_ticks_msec()
 	tap_at(_spot(B.WATCH_TOWER, _tile(tower)))
 	await frames(2)

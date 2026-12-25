@@ -30,6 +30,7 @@ func run_cases() -> void:
 	await _test_sign()
 	await _test_kept_inside()
 	await _test_online_bell()
+	await _test_a_guest_in_a_raid()
 	await _test_bar_bell()
 	await _test_bar_changes_under_a_thumb()
 	await _test_every_size()
@@ -398,6 +399,64 @@ func _test_online_bell() -> void:
 	NetworkSession.online = false
 	NetworkSession.adapter = null
 	adapter.free()
+
+
+## A guest is not told whom a raider strikes, and loses the picture of one who steps into
+## the dark. The bell is there all the same, and the raid goes on. It ends when they fall.
+func _test_a_guest_in_a_raid() -> void:
+	var town: BuildingBase = _second_town(Vector2i(18, -18))
+	var worker: UnitBase = place(T.VILLAGER, 0, town.global_position + Vector2(-70, 110))
+	worker.set_process(false)
+	worker.set_physics_process(false)
+	await look_at_place(tc.global_position)
+	await _quiet()
+	var adapter: Node = load("res://scripts/network/network_match.gd").new()
+	NetworkSession.adapter = adapter
+	NetworkSession.online = true
+	var raiders: Array[Node2D] = _still_raiders(1, worker.global_position + Vector2(20, 5))
+	await _guest_waits(FieldOrders.STRIKES_SECONDS + 0.5)
+	expect(not card(&"field:bell").is_visible_in_tree(), "a guest: one raider who strikes nobody, and the bell is there")
+	(raiders[0] as UnitBase).current_state = UnitBase.State.ATTACKING
+	await _guest_waits(0.8)
+	expect(card(&"field:bell").is_visible_in_tree() and card(&"field:bell").caption == "Hide villagers", "a guest: one raider strikes a villager and no bell: %s" % [notices()])
+	remove(raiders)
+	# From the town outward the last place that is in sight.
+	var edge: Vector2 = town.global_position
+	while _field._is_in_sight(edge + Vector2(64, 0)):
+		edge += Vector2(16, 0)
+	expect(FieldOrders.tiles_between(edge, town.global_position) < FieldOrders.TOWN_TILES, "fixture: the dark begins %.0f tiles from the town" % FieldOrders.tiles_between(edge, town.global_position))
+	for falls: bool in [false, true]:
+		await _quiet()
+		raiders = _still_raiders(2, town.global_position + Vector2(90, 110) if falls else edge)
+		main.home_attacked.emit(town.global_position + Vector2(60, 90))
+		await _guest_waits(0.8)
+		expect(card(&"field:raid").is_visible_in_tree() and card(&"field:bell").is_visible_in_tree(), "fixture: no notice or no bell: %s" % [notices()])
+		remove(raiders)
+		await _guest_waits(2.0)
+		expect((_field.get("_raid") as Dictionary).is_empty() == falls, "a guest: they %s, and 2 s later: %s" % ["fall in sight" if falls else "step into the dark", notices()])
+	NetworkSession.online = false
+	NetworkSession.adapter = null
+	adapter.free()
+	remove([worker])
+	_raze(town)
+	await _quiet()
+
+
+func _still_raiders(count: int, at: Vector2) -> Array[Node2D]:
+	var raiders: Array[Node2D] = []
+	for index: int in count:
+		var raider: UnitBase = place(T.CAVALRY, 1, at + Vector2(0, index * 20))
+		raider.set_process(false)
+		raider.set_physics_process(false)
+		raiders.append(raider)
+	return raiders
+
+
+## The clock of a guest comes with the server's news.
+func _guest_waits(seconds: float) -> void:
+	for part: int in int(seconds * 10.0):
+		GameManager.game_time += 0.1
+		await wait(0.1)
 
 
 ## The Town Center's own Bell keeps its place through a raid and an upgrade.

@@ -96,7 +96,8 @@ func _count_next(men: Array) -> void:
 ## side, and only toward home is it away from the goal.
 func _turn(told: Array, place_of: Callable, by_stroke: bool = false) -> void:
 	var groups: Dictionary[Vector2, Array] = {}
-	var turned: Array = []
+	# Who turns back -> the goal those before him have left.
+	var turned: Dictionary[UnitBase, Vector2] = {}
 	for march: Dictionary in _marches:
 		var first: UnitBase = _first_who_leaves(march, told)
 		if first == null:
@@ -106,15 +107,14 @@ func _turn(told: Array, place_of: Callable, by_stroke: bool = false) -> void:
 			continue
 		for unit: Variant in march["men"].keys():
 			if is_instance_valid(unit) and unit not in told and unit not in turned and _is_coming(unit, march):
-				turned.append(unit)
+				turned[unit] = march["goal"]
 				groups.get_or_add(place, []).append(unit)
 	if turned.is_empty():
 		return
 	for place: Vector2 in groups:
 		var going: Array = []
 		for unit: UnitBase in groups[place]:
-			var waits: bool = _marches.any(func(march: Dictionary) -> bool: return march["men"].has(unit) and _has_next(unit, march["goal"]))
-			if waits and unit.current_state != UnitBase.State.IDLE:
+			if _has_next(unit, turned[unit]) and unit.current_state != UnitBase.State.IDLE:
 				# He is busy elsewhere and only does not come after it.
 				_drop_next(unit)
 			else:

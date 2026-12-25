@@ -384,6 +384,16 @@ func _test_most_stand_free() -> void:
 	await wait(0.6)
 	expect(_same(_sel.selected, [fight[0], fight[2]]) and map.camera.position == camera, "with half of them free the picture slides %.0f under the next tap" % (map.camera.position.distance_to(camera) * map.camera.zoom.x))
 	expect(await _until(func() -> bool: return fight.all(_is_clear), 8.0), "they stay under the pad")
+	# Eight more come from elsewhere: it is those he sees who count.
+	_sel.deselect_all()
+	var far: Array[Node2D] = _squad(T.INFANTRY, 8, tc.global_position + Vector2(-120, 130), 18.0)
+	await look_at_place(field)
+	await _fresh()
+	camera = map.camera.position
+	tap(&"army:all")
+	await wait(0.4)
+	expect(_sel.selected.size() == 10 and map.camera.position == camera, "%d picked, 8 of them elsewhere, and the picture slides %.0f" % [_sel.selected.size(), map.camera.position.distance_to(camera) * map.camera.zoom.x])
+	remove(far)
 	remove(fight)
 
 
