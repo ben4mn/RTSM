@@ -205,7 +205,7 @@ func _siege_keeps_to_buildings() -> void:
 	await _ready_with([ram])
 	ram.command_stop()
 	_tap(foe.get_visual_position() + Vector2(0, -10))
-	expect(ram.current_state == S.MOVING and line() == "Siege only hits buildings. It goes there.", "without a building it says '%s'" % line())
+	expect(ram.current_state == S.MOVING and line() == "Siege is for buildings. It goes there.", "without a building it says '%s'" % line())
 	expect(_marked().is_empty(), "the man wears the mark although Siege does not hit him")
 	remove([ram, foe, eyes])
 

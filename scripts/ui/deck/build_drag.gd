@@ -70,6 +70,8 @@ static func shadow(type: int, at: Vector2i, map: Node2D) -> Node2D:
 	place.add_child(ground)
 	var art := Sprite2D.new()
 	art.texture = load(BuildingBase.get_sprite_texture_path(type, 0))
+	if KingdomArt.is_kingdom_texture(art.texture):
+		art.material = OwnerPennant.material_of(0)
 	BuildingBase.configure_art_sprite(art, type, footprint)
 	art.position = BuildingBase.get_footprint_center_offset(footprint, map)
 	art.modulate.a = 0.55

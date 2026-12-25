@@ -1176,7 +1176,7 @@ func _say_march(site: Node2D) -> void:
 func _say_siege(target: UnitBase) -> void:
 	var building: BuildingBase = UnitBattleSense.building_beside(target, _fighters()[0])
 	marks.confirm(target if building == null else building)
-	deck.say("Siege only hits buildings. It goes there." if building == null else "Siege takes the %s." % building.building_name)
+	deck.say("Siege is for buildings. It goes there." if building == null else "Siege takes the %s." % building.building_name)
 
 
 func _name_of(enemy: Node2D) -> String:
