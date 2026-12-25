@@ -368,10 +368,9 @@ func _by_itself(done: bool, title: String = "") -> bool:
 
 ## Whoever places a building is done with those in his hand, but for a fight he watches.
 func _empty_hand() -> void:
-	var selection: SelectionManager = main.game_map.selection_mgr
-	if selection.selected.any(func(one: Variant) -> bool: return is_instance_valid(one) and one is UnitBase) \
-			and not (SelectionManager.is_in_fight(selection.selected) and selection.is_picked_in_view()):
-		selection.deselect_all()
+	var army := orders.handlers[&"army"] as ArmyOrders
+	if main.game_map.selection_mgr.selected.any(func(one: Variant) -> bool: return is_instance_valid(one) and one is UnitBase) and not army.is_fight_watched():
+		army.let_go("building placed")
 
 
 ## A building that upgrades wait for. A Camp goes where a crew has use of it,

@@ -277,7 +277,7 @@ func _let_go_when_done() -> void:
 	_view_moves = moves
 	if selection.picked_kind() not in [TapRules.Picked.SOLDIERS, TapRules.Picked.WALKERS, TapRules.Picked.VILLAGERS]:
 		return
-	if _needs_a_hand(_people_in_view(), _enemy_soldiers()) and not _people().all(_runs):
+	if is_fight_watched() and not _people().all(_runs):
 		_quiet = 0.0
 		_is_used = true
 	elif _quiet >= (USED_SECONDS if _is_used else QUIET_SECONDS) and not _fight_view.is_touched():
@@ -315,6 +315,11 @@ func _needs_no_hand(order: TapRules.Order, place: Vector2, target: Node2D) -> bo
 	if seen.is_empty() or order == TapRules.Order.RUN and not orders.is_in_view(place):
 		return true
 	return not target is UnitBase and not _needs_a_hand(seen, _enemy_soldiers(), place)
+
+
+## You see one of the picked in a fight, or an enemy soldier near him.
+func is_fight_watched() -> bool:
+	return _needs_a_hand(_people_in_view(), _enemy_soldiers())
 
 
 ## A fight you watch: one of `seen`, the picked on the screen, is in it, or an enemy
