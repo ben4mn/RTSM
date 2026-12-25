@@ -14,8 +14,10 @@ const SLIP := 22.0
 const SLIP_MSEC := 600
 ## Longer than this is a look round. A thumb's own short stroke is 40 to 100.
 const LONGEST := 110.0
-## But a frightened thumb that pulls down from its men in a fight goes this far.
+## But a frightened thumb that pulls down from its men in a fight goes this far,
+## and as far to the side as down.
 const LONGEST_FLIGHT := 200.0
+const SLANT_FLIGHT := 1.0
 ## From the moment it leaves its place until it lifts. After a rest a stroke up
 ## may take its time, it means "next" as the rest does; a slow one down is a box.
 const PULL_MSEC := 400
@@ -37,8 +39,8 @@ var _farthest: float = 0.0
 var _pressed_msec: int = 0
 var _left_msec: int = 0
 var _spoiled: bool = true
-## How far a stroke down may go: LONGEST_FLIGHT when it is a flight.
-var longest_down: float = LONGEST
+## It began at soldiers in a fight: a stroke down may be long and askew.
+var flees: bool = false
 
 
 func press(at: Vector2, msec: int) -> void:
@@ -48,7 +50,7 @@ func press(at: Vector2, msec: int) -> void:
 	_pressed_msec = msec
 	_left_msec = 0
 	_spoiled = false
-	longest_down = LONGEST
+	flees = false
 
 
 func move(at: Vector2, msec: int) -> void:
@@ -67,9 +69,9 @@ func is_spoiled() -> bool:
 	return _spoiled
 
 
-## Only as a flight is this stroke not too long.
-func is_long_down() -> bool:
-	return _farthest > LONGEST and _at.y > from.y
+## Down, but only as a flight neither too long nor too much askew.
+func is_rough_down() -> bool:
+	return _at.y > from.y and (_farthest > LONGEST or absf(_at.x - from.x) > (_at.y - from.y) * SLANT)
 
 
 ## What lifting the finger now means. `held`: it rested before it moved.
@@ -84,11 +86,12 @@ func read(msec: int, height: float, held: bool = false) -> Stroke:
 ## The first thing that makes this stroke a look round, for the play records.
 func why_not(msec: int, height: float, held: bool = false) -> String:
 	var way: Vector2 = (_at - from).abs()
+	var flight: bool = flees and _at.y > from.y
 	if _spoiled:
 		return "spoiled"
-	if way.x > way.y * SLANT:
+	if way.x > way.y * (SLANT_FLIGHT if flight else SLANT):
 		return "slanted"
-	if _farthest > (longest_down if _at.y > from.y else LONGEST):
+	if _farthest > (LONGEST_FLIGHT if flight else LONGEST):
 		return "long"
 	if from.y < EDGE or from.y > height - EDGE:
 		return "edge"

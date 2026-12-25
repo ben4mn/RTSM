@@ -22,6 +22,7 @@ func run_cases() -> void:
 	map.camera.zoom = Vector2.ONE * 1.35
 	_field = _open_field()
 	await _pull_on_the_men()
+	await _frightened_thumb()
 	await _pull_on_a_button()
 	await _slow_slips()
 	await _finger_in_a_melee()
@@ -68,6 +69,31 @@ func _pull_on_the_men() -> void:
 	await wait(0.35)
 	pull(screen_of(men[1].get_visual_position()), Vector2(2, -50))
 	expect(not men.any(_runs), "a pull up falls back")
+	remove(men + ([foe] as Array[Node2D]))
+
+
+## In a fight nobody aims: two strokes of a player who lost men by them began
+## beside his men and leaned to the side. In peace the same is a look round.
+func _frightened_thumb() -> void:
+	var men: Array[Node2D] = [place(T.INFANTRY, 0, _field), place(T.INFANTRY, 0, _field + Vector2(26, 0)), place(T.ARCHER, 0, _field + Vector2(13, 20))]
+	var beside := Vector2(-47, -70)
+	for case: Array in [[Vector2(-85, 122), false], [Vector2(-70, 104), false], [Vector2(6, 185), false]]:
+		await _ready_with(men)
+		pull(screen_of(men[0].global_position) + beside, case[0])
+		expect(not men.any(_runs), "in peace a stroke of %s is an order" % case[0])
+		await wait(0.2)
+	var foe: UnitBase = _dummy(_field + Vector2(-60, -30))
+	foe.damage = 0.1
+	for case: Array in [[Vector2(-85, 122), true], [Vector2(-70, 104), true], [Vector2(6, 185), true], [Vector2(-120, 80), false], [Vector2(70, -90), false], [Vector2(6, 260), false]]:
+		_stop(men)
+		await wait(0.5)
+		await _ready_with(men)
+		var camera: Vector2 = map.camera.position
+		pull(screen_of(men[0].global_position) + beside, case[0])
+		expect(men.all(_falls_back) == case[1], "in a fight a stroke of %s: they go to %s" % [case[0], men[0].move_target])
+		if case[1]:
+			await wait(0.35)
+			expect(map.camera.position.distance_to(camera) < 30.0, "the view went along by %s" % (map.camera.position - camera))
 	remove(men + ([foe] as Array[Node2D]))
 
 

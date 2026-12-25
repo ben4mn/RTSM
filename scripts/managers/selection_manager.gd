@@ -106,8 +106,10 @@ const SECOND_TAP_PX := 28.0
 const LET_GO_MSEC := 700
 ## A Scout rides alone and is on his way: he is picked from farther.
 const SCOUT_HIT_PX := 24.0
-## A stroke that begins this near to one of the picked began on them.
+## A stroke that begins this near to one of the picked began on them. In a fight
+## nobody aims at a man to pull him out.
 const ON_THEM_PX := 36.0
+const BY_THEM_PX := 80.0
 ## Selection targets stay the same size after selecting another unit. Explicit
 ## Move/A-Move still owns any destination, including one beside a friendly unit.
 @export var touch_unit_reselect_radius_px: float = 24.0
@@ -564,8 +566,8 @@ func _screen_height() -> float:
 func _read_pull() -> PullRules.Stroke:
 	if deck_tap.is_valid() or unit_command_armed:
 		return PullRules.Stroke.LOOK
-	if _stroke.is_long_down() and picked_kind() == TapRules.Picked.SOLDIERS and _began_at_them() and not is_peace():
-		_stroke.longest_down = PullRules.LONGEST_FLIGHT
+	if _stroke.is_rough_down() and picked_kind() == TapRules.Picked.SOLDIERS and not is_peace() and _began_at_them():
+		_stroke.flees = true
 	var stroke: PullRules.Stroke = _stroke.read(Time.get_ticks_msec(), _screen_height(), _hold_gesture_armed)
 	if stroke == PullRules.Stroke.TAP or (_hold_gesture_armed and not _people_in_box().is_empty()) \
 			or (_hold_gesture_armed and stroke == PullRules.Stroke.DOWN and is_peace()):
@@ -629,7 +631,7 @@ func _is_at_them(world_pos: Vector2, pressed: Node2D) -> bool:
 	if enemy != null and men.any(func(unit: UnitBase) -> bool:
 			return FieldOrders.tiles_between(unit.global_position, enemy.global_position) <= PullBack.NEAR_TILES):
 		return true
-	var on: float = _screen_px_to_world_radius(ON_THEM_PX)
+	var on: float = _screen_px_to_world_radius(ON_THEM_PX if is_peace() else BY_THEM_PX)
 	return men.any(func(unit: UnitBase) -> bool: return _unit_figure_distance(unit, world_pos) <= on)
 
 
