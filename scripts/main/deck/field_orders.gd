@@ -575,6 +575,7 @@ func _go_back() -> void:
 	look.show(_back["focus"])
 	_back = {}
 	main.game_map.selection_mgr.select_many(people)
+	deck.say("%d picked." % people.size() if not people.is_empty() else "")
 	# They went on with what they do.
 	var soldiers: Array[UnitBase] = []
 	soldiers.assign(people.filter(_army().picker.is_fighter))

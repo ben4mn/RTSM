@@ -49,6 +49,7 @@ func _back_again() -> void:
 	tap(&"field:raid")
 	expect(_is_home(), "Back does not lead back: %s" % map.camera.position)
 	expect(map.selection_mgr.selected.size() == 3 and _riders.all(func(unit: Node2D) -> bool: return unit in map.selection_mgr.selected), "the Riders are not in the hand again")
+	expect(line() == "3 picked.", "the line still speaks of the raid: %s" % line())
 	await _quiet()
 	remove([guard, raider])
 
