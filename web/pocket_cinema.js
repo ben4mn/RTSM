@@ -20,7 +20,8 @@
 		'Tap a place: your soldiers march and your hand is free again.',
 		'Pull up on a place or an enemy: that comes next.',
 		'Tap the dark: your Scout rides there.',
-		'Tap a tree or gold: villagers with nothing to do go there.',
+		'Tap a tree or gold: villagers go there. Tap again: one more.',
+		'Enemies at home? Tap the notice: it takes you there and picks your soldiers.',
 		'Tap Save hurt in a fight: the wounded run home and heal.',
 		'Warriors stop Riders, Riders catch Archers, Archers stop Warriors.'
 	];

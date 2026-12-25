@@ -23,7 +23,7 @@ static func entries() -> Array[Array]:
 		["army", "Soldiers", "%s Or pull Archers up: one more.\nMeet says where new ones gather.\nFrom %s on, Hire brings one for gold alone in %d seconds. Each makes the next dearer for a while." % [
 			"Hold Train, tap soldiers, let go: it closes." if holds else "Tap Train, then a soldier.", DeckWords.AGES[Hire.AGE], roundi(Hire.ARRIVAL_SECONDS)]],
 		["attack", "Who beats whom", _table() + "\nThe star in Train marks what beats the soldiers you saw."],
-		["move", "Moving and fighting", "Tap Army for those in view, hold it for all. Tap a place, an enemy or the small map: they go. In a fight you watch they stay.\nPull up: there next, on both maps." + _charge(civilization)],
+		["move", "Moving and fighting", "Tap Army for those in view, hold it for all. Tap a place, an enemy or the small map: they go, and the small map looks again. In a fight you watch they stay.\nPull up: there next, on both maps." + _charge(civilization)],
 		["hurt", "Falling back", "Pull down on your soldiers or on Army: they fall back a few steps toward home and turn. Near home they run into town.\nSave hurt sends the badly hurt home to heal. With Meet at army they return by themselves."],
 		["view", "Scout", "With nobody picked, tap the dark: he rides there and waits. Sheep he finds walk home. He does not fight.\nNobody picked? Tap a job and the right people go.\nSoldiers march faster while no enemy is in sight."],
 		["age_up", "Ages and upgrades", "Age II costs %s, Age III %s. Each asks how you want to win.\nUpgrades are behind the same button and never stop training. At a busy building the next one waits its turn." % [DeckWords.amounts(second), DeckWords.amounts(third)]],
