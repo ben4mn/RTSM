@@ -392,6 +392,9 @@ func camp_plan(lacking: Array[String] = []) -> Dictionary:
 			return wanted
 	for kind: String in ending:
 		var next: Dictionary = _plan_move(_crew_of(kind, crews), kind == "wood")
+		if next.is_empty() and kind == "wood":
+			# Not enough trees anywhere for all of them: one goes to what there is.
+			next = _plan_move({"crew": [], "resource": kind, "spot": _home_tile()}, true)
 		if not next.is_empty():
 			return next
 	for crew: Dictionary in crews:

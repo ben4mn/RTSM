@@ -92,7 +92,8 @@ func _camp() -> void:
 	var sites: BuildSites = (main.deck_orders.handlers[&"build"] as BuildOrders).sites
 	for worker: Villager in own_villagers():
 		worker.command_stop()
-	for stocks: Array in [["wood", {"food": 200, "wood": 150, "gold": 100}], ["gold", {"food": 900, "wood": 900, "gold": 0}]]:
+	# Wood is the lowest, but the Town Center serves all trees in sight.
+	for stocks: Array in [["food", {"food": 200, "wood": 150, "gold": 100}], ["gold", {"food": 900, "wood": 900, "gold": 0}]]:
 		ResourceManager._player_resources[0] = stocks[1].duplicate()
 		var plan: Dictionary = sites.camp_plan()
 		expect(plan.get("resource", "") == stocks[0], "with %s a Camp is for %s, not %s" % [stocks[1], stocks[0], plan.get("resource", "")])
