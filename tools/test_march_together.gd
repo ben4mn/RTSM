@@ -383,10 +383,11 @@ func _test_under_fire() -> void:
 			tower = load("res://scenes/buildings/watch_tower.tscn").instantiate()
 			tower.player_owner = 1
 			_map.get_node("BuildingsContainer").add_child(tower)
-			tower.global_position = men[0].global_position
+			# So far off that nobody turns against it.
+			tower.global_position = men[0].global_position + Vector2(0, -500)
 			tower.complete_instantly()
 			tower.set_process(false)
-			tower.tower_attack_range = 260.0
+			tower.tower_attack_range = 620.0
 		elif case == "hit":
 			for man: UnitBase in men.slice(0, 4):
 				man._hit_at = man._simulation_elapsed_seconds
