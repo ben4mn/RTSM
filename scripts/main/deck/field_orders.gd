@@ -765,13 +765,13 @@ func _find_bell(enemies: Array[UnitBase]) -> void:
 		_bell_now = true
 
 
-## A shelter whose bell rings, with villagers in it or on their way if it must be,
-## a Town Center first.
+## A shelter whose bell rings, a Town Center first. `with_villagers`: one where they
+## hide or run to, also those kept inside after the bell while raiders hold their work.
 func _ringing(with_villagers: bool) -> BuildingBase:
 	var shelters: Array[BuildingBase] = _towns()
 	shelters.append_array(Garrison._towers(0))
 	for shelter: BuildingBase in shelters:
-		if Garrison.accepts(shelter) and shelter.bell_active and (not with_villagers or NetworkSession.is_client() or not Garrison._sheltering(shelter).is_empty()):
+		if Garrison.accepts(shelter) and (Garrison._sheltering(shelter).any(Garrison.is_kept) if with_villagers and not NetworkSession.is_client() else shelter.bell_active):
 			return shelter
 	return null
 
@@ -823,7 +823,7 @@ func _answer_bell() -> void:
 	if _bell == "hide" and is_instance_valid(_bell_town):
 		Garrison.request_bell(main, _bell_town, false)
 	elif _bell == "work" and is_instance_valid(_bell_town):
-		if _bell_town.bell_active:
+		if _bell_town.bell_active or not NetworkSession.is_client():
 			Garrison.request_release(_bell_town)
 	elif _bell == "work":
 		TouchEconomy.of(main).request_back_to_work()
