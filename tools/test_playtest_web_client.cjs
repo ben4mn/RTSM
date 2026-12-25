@@ -161,6 +161,20 @@ async function check(name, run) {
         assert.equal(latest.device.platform, 'iOS');
     });
 
+    await check('says whether anybody saw the page and when fewer dots were drawn', async () => {
+        const env = await boot({online: false});
+        env.document.hidden = true;
+        await env.dispatch('resize');
+        env.document.hidden = false; env.canvas.width = 1688;
+        await env.dispatch('pocket-lighter-drawing');
+        await env.dispatch('pagehide');
+        const events = env.w.localStorage.snapshot().latest.events;
+        const device = kind => events.find(event => event.kind === kind).fields.device;
+        assert.equal(device('browser_start').hidden, false);
+        assert.equal(device('browser_resize').hidden, true);
+        assert.deepEqual([device('browser_lighter_drawing').hidden, device('browser_lighter_drawing').backing_canvas.width], [false, 1688]);
+    });
+
     await check('runtime result report retains its entry point and outcome', async () => {
         const env = await boot({online: false});
         record(env, 'report_context', {entry_point: 'result', game_seconds: 582}, 1);

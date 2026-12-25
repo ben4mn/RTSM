@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "id": "2026-12-25-easier-on-your-phone",
+      "date": "2026-12-25",
+      "version": "0.5.0-beta.44",
+      "title": "Easier on your phone",
+      "summary": "When a big fight slows your phone down, the game now draws a little less finely to keep it moving.",
+      "changes": [
+        "The dashed rings that show how far enemy arrows reach take far less drawing.",
+        "The installed game no longer loads itself behind your Home Screen. It starts when you open it."
+      ]
+    },
+    {
       "id": "2026-12-25-a-rival-who-answers",
       "date": "2026-12-25",
       "version": "0.5.0-beta.43",
