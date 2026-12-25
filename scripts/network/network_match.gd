@@ -625,6 +625,10 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 		"surrender":
 			main._conclude_match(1 - owner, "Surrender")
 		"move", "attack_move", "patrol":
+			if operation == "attack_move":
+				# A client does not know what its Siege is hitting.
+				for unit: UnitBase in UnitBattleSense.stays_at_building(units, position):
+					units.erase(unit)
 			if units.is_empty():
 				return "Select your units"
 			var orders: Array[Dictionary] = PLANNER.plan(game_map, units, tile, main._player_units[owner], owner)

@@ -181,6 +181,16 @@ func _siege_keeps_to_buildings() -> void:
 	# A march to a place near it leaves it there, one farther away takes it along.
 	ram.global_position = barracks.global_position + Vector2(-90, 45)
 	await step_until(func() -> bool: return ram.current_state == S.ATTACKING, 3.0)
+	# Online the server knows it: a client does not see what its Siege hits.
+	var server: Node = load("res://scripts/network/network_match.gd").new()
+	add_child(server)
+	server.main = main
+	server.game_map = map
+	server._register_server_entities()
+	var beside: Vector2 = ram.global_position + Vector2(-60, 40)
+	var answer: String = server.execute_command(0, {"command": "attack_move", "ids": [NetworkSession.entity_id(ram), NetworkSession.entity_id(man)], "position": [beside.x, beside.y]})
+	expect(answer == "" and man.current_state == S.MOVING and ram.attack_building_target == barracks, "online Siege leaves its building: '%s'" % answer)
+	server.free()
 	for near: bool in [true, false]:
 		await wait(0.7)
 		await _ready_with([ram, man])
