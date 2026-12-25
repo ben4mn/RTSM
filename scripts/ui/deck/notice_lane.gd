@@ -7,6 +7,7 @@ extends DeckPanel
 ## News takes its touch too, or a tap on it would be an order for the ground
 ## behind it. Where it has a place to show (a fight, a site) a tap leads there.
 ## After a tap on the raid its card leads back for a while.
+## Nothing slides: news stands where it came up until it ends.
 
 const MAX_WIDTH := 260.0
 ## The left place, when both are taken.
@@ -23,6 +24,9 @@ const LEAVE_MSEC := 300
 ## News that goes or gives its place to other news answers for so long as what
 ## the finger saw.
 const ANSWERS_MSEC := 500
+
+## So long after a raid no news comes up in its place: a thumb may still mean the raid.
+const RAID_KEEPS_MSEC := 1500
 
 const RAID := &"field:raid"
 const BELL := &"field:bell"
@@ -44,8 +48,11 @@ var _told: Dictionary[StringName, Dictionary] = {}
 var _before: Dictionary[StringName, Dictionary] = {}
 ## A raid goes on, in view or not: its place is not for news.
 var _raided: bool = false
+var _raid_until: int = 0
 ## The button of the white flag has the first place.
 var _offered: bool = false
+## That button has just come or gone and moved the row: the news in it ends.
+var _is_moved: bool = false
 
 
 func build() -> void:
@@ -73,7 +80,8 @@ func layout(geo: Dictionary) -> void:
 
 func refresh(snapshot: Dictionary) -> void:
 	var field: Dictionary = snapshot.get("field", {})
-	if _offered != (field.get("offer", "") != ""):
+	_is_moved = _offered != (field.get("offer", "") != "")
+	if _is_moved:
 		_offered = not _offered
 		layout(deck.geometry)
 	var raid: Dictionary = field.get("raid", {})
@@ -98,34 +106,38 @@ func refresh(snapshot: Dictionary) -> void:
 		_words(BELL, words[0], words[1])
 		cards[BELL].look = DeckCard.Look.GOLD if field.get("bell_now", true) else DeckCard.Look.NORMAL
 	_show(BELL, bell != "")
+	if cards[RAID].visible:
+		_raid_until = Time.get_ticks_msec() + RAID_KEEPS_MSEC
 	_raided = bell == "hide"
 	var news: Array = field.get("news", [])
-	var free: Array[StringName] = free_places(cards[RAID].visible or _raided, cards[BELL].visible)
+	var free: Array[int] = places()
+	var here: Dictionary[StringName, Dictionary] = {}
+	for index: int in news.size():
+		var place: int = news[index].get("place", free[index] if index < free.size() else -1)
+		if place in free:
+			here[NEWS[place]] = news[index]
 	for id: StringName in NEWS:
 		if _before.has(id):
 			_before[id]["held"] = _before[id]["held"] and cards[id].is_held()
-		var index: int = free.find(id)
-		var there: bool = index >= 0 and index < news.size()
-		if not there:
-			# News that moves to the other place is not there twice.
-			var moved: bool = news.slice(0, free.size()).any(func(entry: Dictionary) -> bool: return entry.get("key", "") == _told.get(id, {}).get("key"))
-			if id in free and not moved:
+		if not here.has(id):
+			if NEWS.find(id) in free:
 				_show(id, false)
 			else:
 				cards[id].hide()
 		else:
-			if cards[id].visible and _told.get(id, {}).get("key", "") != news[index].get("key", ""):
+			var entry: Dictionary = here[id]
+			if cards[id].visible and _told.get(id, {}).get("key", "") != entry.get("key", ""):
 				# The tap on its way is meant for the news before.
 				if not _answers_for_before(id):
 					_before[id] = {"entry": _told[id], "until": Time.get_ticks_msec() + ANSWERS_MSEC, "held": cards[id].is_held()}
 			elif not _answers_for_before(id):
 				_before.erase(id)
 			_show(id, true)
-			cards[id].caption = news[index]["text"]
-			cards[id].icon = CommandIcons.get_icon(news[index]["icon"])
-			cards[id].note = news[index].get("note", "")
-			cards[id].accessibility_name = "%s %s" % [news[index]["text"], cards[id].note]
-			_told[id] = news[index]
+			cards[id].caption = entry["text"]
+			cards[id].icon = CommandIcons.get_icon(entry["icon"])
+			cards[id].note = entry.get("note", "")
+			cards[id].accessibility_name = "%s %s" % [entry["text"], cards[id].note]
+			_told[id] = entry
 	for id: StringName in NEWS:
 		if cards[id].visible:
 			_fit(id)
@@ -144,19 +156,19 @@ func _answers_for_before(id: StringName) -> bool:
 	return _before.has(id) and (Time.get_ticks_msec() < _before[id]["until"] or _before[id]["held"])
 
 
-## How many news fit beside a raid and the bell.
-func room() -> int:
-	return free_places(cards[RAID].visible or _raided, cards[BELL].visible).size()
+## Where news may stand, as indices of NEWS. `raid` and `bell` are about to come.
+func places(raid: bool = false, bell: bool = false) -> Array[int]:
+	return free_places(raid or Time.get_ticks_msec() < _raid_until or _raided, bell or cards[BELL].visible)
 
 
-func free_places(raid: bool, bell: bool) -> Array[StringName]:
-	var free: Array[StringName] = []
-	if _is_narrow() and (raid or bell):
+func free_places(raid: bool, bell: bool) -> Array[int]:
+	var free: Array[int] = []
+	if _is_moved or _is_narrow() and (raid or bell):
 		return free
 	if not raid:
-		free.append(NEWS[0])
+		free.append(0)
 	if not bell and not _is_narrow():
-		free.append(NEWS[1])
+		free.append(1)
 	return free
 
 

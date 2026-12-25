@@ -32,7 +32,9 @@ const WALK_KEY := &"build:walk"
 const FINGER := 24.0
 const DRAG_FIRST := "Drag it onto the map"
 ## What the Camp card said until so long before the finger came down still counts.
-const THUMB_MSEC := 400
+const THUMB_MSEC := 1000
+## The row opened again so soon after it closed still offers the same Camp.
+const REOPENED_MSEC := 10000
 ## No press on a card is looked at for longer.
 const PRESS_MSEC := 1000
 ## Match seconds a site stands without a builder before the notice row says so.
@@ -59,6 +61,8 @@ var _picked_first: Array[Villager] = []
 var _pending: Array[Dictionary] = []
 var _plan: Dictionary = {}
 var _plan_until: int = 0
+## What the Camp card said as the row closed: {"plan", "until"}, or {}.
+var _plan_before: Dictionary = {}
 ## The source a tap could send nobody to: {source: WeakRef, until}.
 var _asked: Dictionary = {}
 ## A paid Camp whose crew still walks to trees it cannot see:
@@ -157,7 +161,11 @@ func _look_for_threats() -> void:
 func note_used_up(kind: String) -> void:
 	sites.used_up = kind
 	sites.used_up_at = GameManager.game_time
-	_plan_until = 0
+	_plan_before = {}
+	# In an open row the card keeps its kind; the next opening offers the new one.
+	_plan["outdated"] = true
+	if deck.bar_name != &"build" or _camp_kind(_plan) in ["", kind]:
+		_plan_until = 0
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
@@ -166,8 +174,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	if deck.bar_name != &"build":
 		return
 	var now: int = Time.get_ticks_msec()
-	if sites.wish == "" and (_plan_until == 0 or _town().camp_asked_for() != "" and _asked_source() == null):
-		_plan_until = 0
+	if sites.wish == "" and _plan_until == 0:
 		var asked: ResourceNode = _asked_source()
 		sites.wish_source = weakref(asked) if asked != null else null
 		sites.wish = asked.resource_type if asked != null else _town().camp_asked_for()
@@ -569,8 +576,9 @@ func _is_again(type: int) -> bool:
 
 
 func _note_started(type: int, site: BuildingBase) -> void:
-	_plan_until = 0
 	if type == B.RESOURCE_CAMP:
+		_plan_until = 0
+		_plan_before = {}
 		_forget_wish()
 	VoiceLines.sent("build")
 	_just_now = {"type": type, "until": Time.get_ticks_msec() + AGAIN_MSEC, "site": weakref(site) if site != null else null}
@@ -581,6 +589,7 @@ func ask_camp_at(source: ResourceNode) -> void:
 	_asked = {"source": weakref(source), "until": Time.get_ticks_msec() + TownOrders.CAMP_ASKED_MSEC}
 	sites.wish = ""
 	_plan_until = 0
+	_plan_before = {}
 
 
 func _asked_source() -> ResourceNode:
@@ -664,15 +673,21 @@ func _on_bar_changed(bar: StringName) -> void:
 	if _lit != &"":
 		deck.say("%s not placed." % DeckWords.building(BuildBar.type_of(_lit)))
 	_put_down()
+	if not _offered.is_empty() and not _is_camp_held() and not _plan.has("outdated"):
+		_plan_before = {"plan": _plan, "until": Time.get_ticks_msec() + REOPENED_MSEC}
 	_offered.clear()
 	_plan_until = 0
 	_held = {}
 	_picked_first.clear()
+	if bar == &"build" and Time.get_ticks_msec() < int(_plan_before.get("until", 0)) and _town().camp_asked_for() == "" and sites.still_good(_plan_before["plan"]):
+		_plan = _plan_before["plan"]
+		_plan_until = Time.get_ticks_msec() + CAMP_PLAN_MSEC
 	if bar != &"build":
-		fresh.forget()
+		fresh.put_aside()
 		sites.wish = ""
 		sites.wish_source = null
 	else:
+		_plan_before = {}
 		_picked_first = _picked_villagers()
 		orders.refresh()
 
@@ -1242,6 +1257,7 @@ func _show_site(kept: WeakRef) -> void:
 ## Build with its Camp at the next source of this kind.
 func offer_camp(kind: String) -> void:
 	deck.close_bar()
+	_plan_before = {}
 	sites.wish = kind
 	deck.open_bar(&"build")
 

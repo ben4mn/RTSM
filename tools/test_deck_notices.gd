@@ -151,6 +151,8 @@ func _tell(text: String) -> void:
 
 ## The result's time is over.
 func _gone() -> void:
+	# Alone in the row a result stands first.
+	_rules()._news.assign(_rules()._news.filter(func(entry: Dictionary) -> bool: return entry["rank"] == NoticeRules.FIGHT or entry not in _rules()._on_screen))
 	for entry: Dictionary in _rules()._news.filter(func(entry: Dictionary) -> bool: return entry["rank"] == NoticeRules.FIGHT):
 		entry["shown"] = NoticeRules.SHOW_MSEC
 	for frame: int in 200:

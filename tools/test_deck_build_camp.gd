@@ -326,11 +326,20 @@ func _keeps_its_word() -> void:
 	expect(card(&"build:camp").caption == "Gold camp", "a minute after the line asked for gold the card says %s" % card(&"build:camp").caption)
 	town.forget_camp()
 	_orders.sites.wish = ""
-	_orders._plan = {"kind": "drag"}
-	_orders._plan_until = Time.get_ticks_msec() + 60000
+	# In the open row the card stays what it is; the next opening answers the line.
+	deck.close_bar()
+	hints.lines.erase("gold")
+	town.forget_camp()
+	deck.open_bar(&"build")
+	main.deck_orders.refresh()
+	var open_kind: String = card(&"build:camp").caption
 	town._warn("gold", "Gold is gone. Tap Build, then Camp.")
 	main.deck_orders.refresh()
-	expect(card(&"build:camp").caption == "Gold camp", "asked while the row is open the card says %s" % card(&"build:camp").caption)
+	expect(card(&"build:camp").caption == open_kind, "asked while the row is open the card turns from %s to %s" % [open_kind, card(&"build:camp").caption])
+	deck.close_bar()
+	deck.open_bar(&"build")
+	main.deck_orders.refresh()
+	expect(card(&"build:camp").caption == "Gold camp", "opened after the line the card says %s" % card(&"build:camp").caption)
 	expect(_orders.sites.has_camp_for("gold") and hints._remedy("gold", _orders.sites._finder(), []) == "Tap Build, then Camp.", "with safe gold the line says %s" % hints._remedy("gold", _orders.sites._finder(), []))
 	if gold.get("kind") != "move":
 		expect(false, "no gold in sight: %s" % gold.get("kind"))

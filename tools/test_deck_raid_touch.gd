@@ -22,6 +22,8 @@ func run_cases() -> void:
 	for index: int in 3:
 		_army.append(place(T.INFANTRY, 0, tc.global_position + Vector2(1500 + index * 20, 500)))
 	await _test_what_is_an_attack()
+	await _test_it_is_over()
+	await _test_late_for_the_raid()
 	await _test_held_raid()
 	await _test_bell()
 	await _test_bell_meaning()
@@ -50,7 +52,17 @@ func _test_what_is_an_attack() -> void:
 	await wait(0.6)
 	expect(_field.get("_hits").all(func(hit: Dictionary) -> bool: return not hit["struck"]), "a hit on an enemy counts as one on us")
 	expect(notices().any(func(text: String) -> bool: return text.contains("at 2nd town")), "an enemy in the town out of view is not told: %s" % [notices()])
-	expect(card(&"field:bell").is_visible_in_tree() and card(&"field:bell").caption == "Hide villagers", "the notice of a raid comes without its bell")
+	expect(not card(&"field:bell").is_visible_in_tree(), "one raider who lets the villagers be, and the bell says %s" % card(&"field:bell").caption)
+	worker.take_damage(1.0)
+	await wait(0.4)
+	expect(card(&"field:bell").is_visible_in_tree(), "the one in sight strikes nobody, another strikes from the dark, and no bell")
+	await wait(FieldOrders.STRIKES_SECONDS + 0.4)
+	expect(not card(&"field:bell").is_visible_in_tree(), "nobody strikes any more and the bell stays")
+	enemy.command_attack(worker)
+	enemy.current_state = UnitBase.State.ATTACKING
+	await wait(0.4)
+	expect(card(&"field:bell").is_visible_in_tree() and card(&"field:bell").caption == "Hide villagers", "one raider strikes a villager and no bell")
+	enemy.command_stop()
 	house.take_damage(5.0)
 	await wait(0.6)
 	expect(notices().any(func(text: String) -> bool: return text.contains("at 2nd town")), "a hit House out of view is not told: %s" % [notices()])
@@ -62,6 +74,113 @@ func _test_what_is_an_attack() -> void:
 	remove([enemy, worker])
 	await _quiet()
 	_raze(house)
+	_raze(town)
+
+
+## The notice and the bell go with the last raider one has seen, dead or gone; without
+## anybody seen the last hit counts.
+func _test_it_is_over() -> void:
+	var town: BuildingBase = _second_town(Vector2i(18, -18))
+	var worker: UnitBase = place(T.VILLAGER, 0, town.global_position + Vector2(-60, 110))
+	await look_at_place(tc.global_position)
+	for way: String in ["dead", "gone", "soldiers", "unseen"]:
+		await _quiet()
+		var raiders: Array[UnitBase] = []
+		if way != "unseen":
+			for index: int in 2:
+				raiders.append(place(T.INFANTRY, 1, town.global_position + Vector2(70 + index * 24, 90)))
+				raiders[index].set_process(false)
+				raiders[index].set_physics_process(false)
+		main.home_attacked.emit(town.global_position + Vector2(60, 90))
+		if way == "soldiers":
+			main._battlefield_feedback.report_attack("Warrior", town.global_position + Vector2(60, 90))
+		await wait(0.8)
+		expect(card(&"field:raid").is_visible_in_tree() and card(&"field:bell").is_visible_in_tree(), "fixture, %s: no notice or no bell: %s" % [way, notices()])
+		if way == "gone":
+			for raider: UnitBase in raiders:
+				raider.global_position = town.global_position + Vector2(0, -1900)
+		else:
+			for raider: UnitBase in raiders:
+				raider.die()
+		await wait(0.4)
+		expect(way == "unseen" or not (_field.get("_raid") as Dictionary).is_empty(), "%s: it ends with the last blow" % way)
+		await wait(1.3)
+		expect((_field.get("_raid") as Dictionary).is_empty() == (way != "unseen"), "%s, 1.7 s later: %s" % [way, notices()])
+		expect((_field.get("_bell") == "") == (way != "unseen"), "%s, 1.7 s later the bell says '%s'" % [way, _field.get("_bell")])
+		if way == "gone":
+			remove(raiders)
+	# Soldiers who have won far from any town.
+	await _quiet()
+	var out: Vector2 = map.tile_to_world(tc_tile() + Vector2i(34, 0))
+	var foe: UnitBase = place(T.INFANTRY, 1, out + Vector2(30, 0))
+	foe.set_process(false)
+	var man: UnitBase = place(T.INFANTRY, 0, out)
+	man.set_process(false)
+	await wait(0.4)
+	main._battlefield_feedback.report_attack("Warrior", out)
+	await wait(0.6)
+	expect(not (_field.get("_raid") as Dictionary).is_empty(), "fixture: no notice of the soldiers")
+	foe.die()
+	await wait(1.8)
+	expect((_field.get("_raid") as Dictionary).is_empty(), "their enemy is dead and the notice stays: %s" % [notices()])
+	remove([man])
+	await _quiet()
+	remove([worker])
+	_raze(town)
+
+
+## The card has just turned from home to the soldiers, or the raid is over and news
+## waits: a thumb on its way means what stood there. And in view already it leads to the
+## other place.
+func _test_late_for_the_raid() -> void:
+	var town: BuildingBase = _second_town(Vector2i(18, -18))
+	var out: Vector2 = map.tile_to_world(tc_tile() + Vector2i(34, 0))
+	await look_at_place(tc.global_position)
+	await _quiet()
+	main.home_attacked.emit(town.global_position + Vector2(40, 40))
+	main._battlefield_feedback.report_attack("Warrior", out)
+	await wait(0.6)
+	expect(card(&"field:raid").caption.ends_with("2nd town") and card(&"field:raid").note.begins_with("also at"), "fixture: the card says %s" % [notices()])
+	_field.get("_hits").clear()
+	for turn: int in 40:
+		if not card(&"field:raid").caption.ends_with("2nd town"):
+			break
+		await frames(1)
+	expect(not card(&"field:raid").caption.ends_with("2nd town"), "fixture: the card does not turn: %s" % [notices()])
+	card(&"field:raid")._ignore_until = 0
+	tap(&"field:raid")
+	expect(map.camera.position.distance_to(town.global_position) < 500.0, "a tap meant for the town leads to %s, the town is at %s" % [map.camera.position, town.global_position])
+	await _quiet()
+	_field.set("_back", {})
+	await look_at_place(town.global_position)
+	var elsewhere: Dictionary = _field._name_place(out, true).merged({"enemies": 1})
+	_field._go_to_raid(_field._name_place(map.camera.position, false).merged({"enemies": 1, "other": elsewhere}))
+	expect(map.camera.position.distance_to(out) < 500.0, "in view already it leads to %s and not to the other place" % map.camera.position)
+	_field.set("_back", {})
+	await _quiet()
+	# A villager they threaten stands outside the picture: you look at that raid all the same.
+	var foes: Array[UnitBase] = []
+	for index: int in 2:
+		foes.append(place(T.INFANTRY, 1, town.global_position + Vector2(40 + index * 24, 90)))
+		foes[index].set_process(false)
+		foes[index].set_physics_process(false)
+	var worker: UnitBase = place(T.VILLAGER, 0, foes[0].global_position + Vector2(230, 0))
+	worker.set_process(false)
+	worker.set_physics_process(false)
+	await look_at_place(foes[0].global_position - Vector2(300, 0))
+	main.home_attacked.emit(foes[0].global_position)
+	await wait(0.6)
+	expect(worker in _field.get("_threatened") and _field._is_shown(foes[0].global_position) and not _field._is_shown(worker.global_position), "fixture: threatened %s, he at %s, they at %s" % [worker in _field.get("_threatened"), screen_of(worker.global_position), screen_of(foes[0].global_position)])
+	expect((_field.get("_raid") as Dictionary).is_empty(), "a raid in view is told for a villager beside the picture: %s" % [notices()])
+	remove(foes + ([worker] as Array[UnitBase]))
+	await look_at_place(tc.global_position)
+	await _quiet()
+	await _raid_on(town)
+	_field.get("_hits").clear()
+	_field.notices.offer("Tom fell", "view", NoticeRules.FALL)
+	await wait(0.9)
+	expect(not card(&"news:first").is_visible_in_tree(), "news stands where the raid was a moment ago: %s" % [notices()])
+	await _quiet()
 	_raze(town)
 
 
@@ -242,6 +361,8 @@ func _test_kept_inside() -> void:
 		Garrison.get_director()._kept[villager] = Garrison.KEEP_SECONDS
 	main.home_attacked.emit(tc.global_position + Vector2(40, 40))
 	await wait(0.8)
+	var row: Array = _garrison_row()
+	expect(row.size() == 5 and row[2] == 0 and row[4] >= 3, "the server does not tell who is kept: %s" % [row])
 	expect(not tc.bell_active and Garrison.count(tc) >= 3 and card(&"field:bell").caption == "Back to work", "with %d kept inside the button says %s" % [Garrison.count(tc), card(&"field:bell").caption])
 	tap(&"field:bell")
 	await frames(2)
@@ -263,6 +384,14 @@ func _test_online_bell() -> void:
 	expect(tc.bell_active and card(&"field:bell").is_visible_in_tree() and card(&"field:bell").caption == "Back to work", "a bell the server rang is not offered back: %s" % [notices()])
 	tap(&"field:bell")
 	expect(tc.bell_active, "a guest ended the bell without the server")
+	# The bell is over there and three are kept inside.
+	Garrison.get_director()._apply_snapshot_rows([[31, 3, 0, 0, 3]])
+	await wait(Garrison.BELL_REPEAT_MSEC / 1000.0 + 0.4)
+	expect(not tc.bell_active and card(&"field:bell").is_visible_in_tree() and card(&"field:bell").caption == "Back to work", "villagers are kept inside and a guest cannot call them")
+	# An older server says nothing of them.
+	Garrison.get_director()._apply_snapshot_rows([[31, 3, 0, 0]])
+	await wait(0.6)
+	expect(Garrison.count(tc) == 3 and not card(&"field:bell").is_visible_in_tree(), "three who were sent in by hand are offered back")
 	Garrison.get_director()._apply_snapshot_rows([])
 	await wait(1.2)
 	expect(not tc.bell_active and not card(&"field:bell").is_visible_in_tree(), "the bell stays after the server ended it")
@@ -441,3 +570,11 @@ func _places() -> Dictionary:
 		if str(row["id"]).begins_with("building:"):
 			places[row["id"]] = row["rect"]
 	return places
+
+
+## What a server tells the owner of the Town Center about it.
+func _garrison_row() -> Array:
+	tc.set_meta("network_id", 31)
+	var rows: Array = Garrison.get_director()._snapshot_rows(0)
+	tc.remove_meta("network_id")
+	return rows.filter(func(row: Array) -> bool: return row[0] == 31)[0] if not rows.is_empty() else []

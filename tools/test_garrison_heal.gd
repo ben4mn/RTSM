@@ -72,9 +72,15 @@ func run_cases() -> void:
 	await step_until(func() -> bool: return Garrison.count(tower) == 5, 25.0)
 	expect(Garrison.count(tower) == 5 and Garrison.bonus_arrows(tower) == 5, "five archers inside add five arrows")
 	expect(tower.get_context_actions(0).any(_is_release), "a manned tower offers Ungarrison")
+	expect(main.ext.run_command("ungarrison", 0, {"target": 1, "villagers": 1}, [], tower, Vector2.ZERO) == "Nobody inside" and Garrison.count(tower) == 5, "Back to work empties a tower of soldiers")
 	expect(Garrison.ungarrison(tower) == 5 and Garrison.count(tower) == 0, "tower empties on Ungarrison")
 	for archer: UnitBase in archers:
 		expect(archer.is_inside_tree() and archer.current_state != UnitBase.State.GARRISONED, "archer is back outside")
+
+	# --- Back to work from a guest: also a villager who still runs there.
+	var worker: UnitBase = spawn_at(UnitData.UnitType.VILLAGER, 0, free_tile(map.world_to_tile(tower.global_position) + Vector2i(5, 5)))
+	expect(Garrison.order_garrison([worker], tower) == 1, "the villager is refused")
+	expect(main.ext.run_command("ungarrison", 0, {"target": 1, "villagers": 1}, [], tower, Vector2.ZERO) == "" and worker._garrison_target == null, "Back to work does not turn the villager round")
 
 	# --- Siege never garrisons.
 	var ram: UnitBase = spawn_at(UnitData.UnitType.SIEGE, 0, free_tile(tc_tile() + Vector2i(6, 2)))

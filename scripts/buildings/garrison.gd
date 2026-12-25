@@ -585,6 +585,13 @@ static func is_kept(villager: UnitBase) -> bool:
 	return is_instance_valid(villager._garrison_target) and (villager._garrison_target.bell_active or director != null and director._kept.has(villager))
 
 
+## Villagers who are inside or run there and are kept. Also correct on a client.
+static func kept_at(shelter: BuildingBase) -> int:
+	if shelter.has_meta("network_kept"):
+		return int(shelter.get_meta("network_kept"))
+	return _sheltering(shelter).filter(is_kept).size()
+
+
 static func toggle(town_center: BuildingBase) -> bool:
 	if not is_instance_valid(town_center):
 		return false
@@ -815,7 +822,10 @@ static func request_release(shelter: BuildingBase) -> int:
 		return 0
 	if NetworkSession.is_client():
 		var rings: bool = shelter.bell_active and shelter.building_type == BuildingData.BuildingType.TOWN_CENTER
-		NetworkSession.send_command("bell" if rings else "ungarrison", {"target": NetworkSession.entity_id(shelter)})
+		var packet: Dictionary = {"target": NetworkSession.entity_id(shelter)}
+		if not rings:
+			packet["villagers"] = 1
+		NetworkSession.send_command("bell" if rings else "ungarrison", packet)
 		return 0
 	var hidden: Array[UnitBase] = _own_units(shelter) + garrisoned_units(shelter)
 	for tower: BuildingBase in _towers(shelter.player_owner):
@@ -865,9 +875,14 @@ static func _command_bell(owner: int, _packet: Dictionary, _units: Array, target
 	return "" if toggle(target as BuildingBase) else "Bell unavailable"
 
 
-static func _command_ungarrison(owner: int, _packet: Dictionary, _units: Array, target: Node2D, _position: Vector2) -> String:
+## "villagers": only they come out, also those who still run there. Soldiers stay.
+static func _command_ungarrison(owner: int, packet: Dictionary, _units: Array, target: Node2D, _position: Vector2) -> String:
 	if not target is BuildingBase or (target as BuildingBase).player_owner != owner or capacity_of(target as BuildingBase) <= 0:
 		return "Select your building"
+	if packet.has("villagers"):
+		var called: bool = not _sheltering(target as BuildingBase).is_empty()
+		release(target as BuildingBase)
+		return "" if called else "Nobody inside"
 	return "" if ungarrison(target as BuildingBase) > 0 else "Nobody inside"
 
 
@@ -1289,7 +1304,7 @@ class HealMark extends Node2D:
 # =============================================================================
 
 func _snapshot_rows(slot: int) -> Variant:
-	## [[building network id, units inside, bell 0/1, being repaired 0/1], ...]
+	## [[building network id, units inside, bell 0/1, being repaired 0/1, villagers kept], ...]
 	## for the recipient's own buildings only.
 	if not is_instance_valid(main) or slot < 0 or slot >= main._player_buildings.size():
 		return null
@@ -1300,9 +1315,10 @@ func _snapshot_rows(slot: int) -> Variant:
 		var building := entry as BuildingBase
 		var inside: int = garrisoned_units(building).size()
 		var repairing: bool = is_being_repaired(building)
+		var kept: int = kept_at(building) if accepts(building) else 0
 		var id: int = NetworkSession.entity_id(building)
-		if id > 0 and (inside > 0 or building.bell_active or repairing):
-			rows.append([id, inside, 1 if building.bell_active else 0, 1 if repairing else 0])
+		if id > 0 and (inside > 0 or building.bell_active or repairing or kept > 0):
+			rows.append([id, inside, 1 if building.bell_active else 0, 1 if repairing else 0, kept])
 	return rows
 
 
@@ -1326,6 +1342,7 @@ func _apply_snapshot_rows(rows: Variant) -> void:
 		var row: Array = listed.get(building, [0, 0, 0, 0])
 		var ringing: bool = int(row[2]) == 1
 		building.set_meta("network_garrison", maxi(0, int(row[1])))
+		building.set_meta("network_kept", maxi(0, int(row[4])) if row.size() > 4 else 0)
 		if int(row[3]) == 1:
 			building.set_meta("repair_until", GameManager.game_time + 0.6)
 		if ringing != building.bell_active:

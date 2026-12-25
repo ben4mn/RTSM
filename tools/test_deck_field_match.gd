@@ -358,6 +358,7 @@ func _test_site_wakes() -> void:
 	var site: Node2D = map.sacred_site
 	var field: FieldOrders = main.deck_orders.handlers[&"field"]
 	field.notices = NoticeRules.new()
+	await wait(NoticeLane.RAID_KEEPS_MSEC / 1000.0)
 	GameManager.game_time = site.victory_wake_time - 61.5
 	await _until_news("Sacred Site opens in 1:00")
 	expect(card(&"news:first").caption == "Sacred Site opens in 1:00" and card(&"news:first").note == "Hold it to win" and card(&"news:first").is_visible_in_tree(), "nobody says that the site opens")

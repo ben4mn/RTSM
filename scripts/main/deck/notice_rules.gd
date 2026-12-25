@@ -170,8 +170,9 @@ func note_shown(key: String) -> void:
 
 ## Goes on by `msec` and returns what is on the screen now, best first. While
 ## you watch a fight only warnings, Sacred news and your fallen appear; the
-## rest waits.
-func advance(msec: int, fighting: bool, room: int) -> Array[Dictionary]:
+## rest waits. `free`: the places that news may have, the first one first. Each entry
+## keeps its "place" until it ends, and it ends when something greater takes that.
+func advance(msec: int, fighting: bool, free: Array[int]) -> Array[Dictionary]:
 	_now += msec
 	for entry: Dictionary in _on_screen:
 		entry["shown"] += msec
@@ -185,10 +186,18 @@ func advance(msec: int, fighting: bool, room: int) -> Array[Dictionary]:
 			return false
 		if entry not in _on_screen and entry["rank"] in [FIGHT, AGE] and _now - int(entry["born"]) > OLDEST_MSEC:
 			return false
-		return entry in _on_screen or _now - int(entry["came"]) <= WAIT_MSEC[entry["rank"]])
+		return entry["place"] in free if entry in _on_screen else _now - int(entry["came"]) <= WAIT_MSEC[entry["rank"]])
 	var ready: Array[Dictionary] = _news.filter(func(entry: Dictionary) -> bool: return not fighting or entry["rank"] <= FALL)
 	var order: Array[Dictionary] = _news.duplicate()
 	ready.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a["rank"] < b["rank"] if a["rank"] != b["rank"] else order.find(a) < order.find(b))
-	_on_screen = ready.slice(0, maxi(0, room))
+	var left: Array[int] = free.duplicate()
+	var stays: Array[Dictionary] = _on_screen.filter(func(entry: Dictionary) -> bool: return entry in ready)
+	for entry: Dictionary in stays:
+		left.erase(entry["place"])
+	for entry: Dictionary in ready:
+		if entry not in stays and not left.is_empty():
+			entry["place"] = left.pop_front()
+			stays.append(entry)
+	_on_screen = ready.filter(func(entry: Dictionary) -> bool: return entry in stays)
 	return _on_screen

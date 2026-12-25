@@ -12,6 +12,8 @@ const LOOK_MSEC := 1000
 ## How long an online order may stay unanswered before the next one goes out.
 const ANSWER_MSEC := 2000
 const GLOW_MSEC := 3000
+## So long after Meet went back to the town by itself a tap on it does not undo that.
+const TURNED_MSEC := 6000
 const RUNS_HOME := "Your army runs to town. New soldiers meet there."
 ## Whoever opens Train so often in a match is told of the pull on a type button.
 const OPENED_BEFORE_HINT := 2
@@ -22,6 +24,8 @@ const STATE := TrainOffers.State
 
 var sightings := EnemySightings.new()
 var _advice: SoldierAdvice
+## When Meet went back to the town by itself.
+var _turned_at: int = -TURNED_MSEC
 var _news := NewCards.new(_ages())
 var _hire: HireOrders
 ## How often Train was opened in this match; -1 once the hint was given.
@@ -42,7 +46,9 @@ func ready() -> void:
 	for id: StringName in TYPES:
 		deck.card(id).repeat_gate = is_answered
 	deck.bar_changed.connect(_on_bar_changed)
-	main.rally_mode.army_lost.connect(func(alive: bool) -> void: deck.say(RUNS_HOME if alive else "Your army fell. New soldiers meet in town."))
+	main.rally_mode.army_lost.connect(func(alive: bool) -> void:
+		_turned_at = Time.get_ticks_msec()
+		deck.say(RUNS_HOME if alive else "Your army fell. New soldiers meet in town."))
 
 
 func handle(id: StringName, args: Dictionary) -> void:
@@ -361,7 +367,9 @@ func _handle_meet(args: Dictionary) -> void:
 		return
 	match args["kind"]:
 		&"tap":
-			if meet.mode != RallyMode.Mode.TOWN:
+			var turned: bool = Time.get_ticks_msec() - _turned_at < TURNED_MSEC
+			_turned_at = -TURNED_MSEC
+			if meet.mode != RallyMode.Mode.TOWN or turned:
 				meet.set_mode(RallyMode.Mode.TOWN)
 				deck.say("New soldiers meet in town")
 			else:

@@ -58,6 +58,8 @@ const LOOKING_MSEC := 2000
 ## A soldier on his way to a place this near to a shrine goes there, in tiles.
 const SHRINE_TILES := 3.5
 const SITE_TILES := 6.0
+## An armed enemy one sees this near to a soldier: nothing is won yet.
+const NEAR_ENEMY_TILES := 10.0
 ## So much food lies idle while the next one could be in training: Villagers
 ## up to a good number, then Warriors, so many at a time.
 const IDLE_FOOD := 300
@@ -88,6 +90,9 @@ var _stock: String = ""
 var _declined: bool = false
 var _had_men: bool = false
 var _won_told: bool = false
+## He held Train and has let go of it.
+var _held_train: bool = false
+var _let_go: bool = false
 var _won_left: float = 0.0
 var _fight_left: float = 0.0
 var _told: Array[String] = []
@@ -185,6 +190,8 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 
 func _guide() -> void:
 	_pop_new_buttons()
+	_let_go = _let_go or _held_train and &"pad:train" not in deck.held_ids()
+	_held_train = &"pad:train" in deck.held_ids()
 	if _villagers_goal == 0:
 		_villagers_goal = _villagers() + NEW_VILLAGERS
 	if main._guided_stage < Stage.PICK_ARMY:
@@ -213,7 +220,7 @@ func _guide() -> void:
 
 ## What happens to his men comes before any step. [] when there is nothing.
 func _say_news() -> Array:
-	if visit.won and not _won_told:
+	if visit.won and not _won_told and (_soldiers() == 0 or not _is_enemy_near()):
 		_won_told = true
 		_won_left = WON_SECONDS
 	_won_left = _won_left - DeckOrders.REFRESH_SECONDS if _soldiers() > 0 else 0.0
@@ -316,7 +323,7 @@ func _sentence(stage: int) -> Array:
 			return _say_training(UnitData.UnitType.INFANTRY, 1, 1)
 		Stage.MEET:
 			return [("Keep holding. " if &"pad:train" in deck.held_ids() else "") + "Tap Meet. New soldiers go to your army." if deck.bar_name == &"train" \
-				else ("Hold Train and tap Meet." if GameManager.hold_shortcuts_enabled else "Tap Train, then Meet.") + " New soldiers go to your army.", TrainOrders.MEET]
+				else ("Hold Train and tap Meet." if _asks_to_hold() else "Tap Train, then Meet.") + " New soldiers go to your army.", TrainOrders.MEET]
 		Stage.STOCK:
 			return ["Tap %s: one more villager works there." % _stock.capitalize(), StringName("town:%s" % _stock.to_lower())]
 		Stage.HOW_TO_WIN:
@@ -332,7 +339,12 @@ func _say_purchase(bar: StringName, title: String, times: String) -> String:
 	var button := StringName("pad:%s" % bar)
 	if deck.bar_name == bar:
 		return "%sTap %s%s." % ["Keep holding. " if button in deck.held_ids() else "", title, times]
-	return ("Hold %s and tap %s%s." if GameManager.hold_shortcuts_enabled else "Tap %s, then %s%s.") % [String(bar).capitalize(), title, times]
+	return ("Hold %s and tap %s%s." if _asks_to_hold() else "Tap %s, then %s%s.") % [String(bar).capitalize(), title, times]
+
+
+## Once in these steps: whoever has let go is not asked to hold it again.
+func _asks_to_hold() -> bool:
+	return GameManager.hold_shortcuts_enabled and not (_let_go and is_guiding() and main._guided_stage <= Stage.MEET)
 
 
 ## A tap that came too early is remembered: nothing is left to do but wait.
@@ -523,7 +535,7 @@ func _say_moment() -> Array:
 				return ["Losing a fight? Pull down on Army: they fall back.", &"army:all"]
 			return ["Losing a fight? Pull down on your men: they fall back.", &""]
 	main.game_map.selection_mgr.wait_for_next()
-	return ["One more order for them? A quick pull up at a place.", &""]
+	return ["One more order for them? Pull up on a place.", &""]
 
 
 func _badly_hurt() -> int:
@@ -745,6 +757,12 @@ func _are_men_away() -> bool:
 
 func _is_fighting() -> bool:
 	return visit.is_near() or _men().any(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.ATTACKING and is_instance_valid(man.attack_target))
+
+
+func _is_enemy_near() -> bool:
+	var men: Array = _men()
+	return (orders.handlers[&"field"] as FieldOrders).armed_enemies().any(func(foe: UnitBase) -> bool:
+		return foe.unit_type != UnitData.UnitType.SCOUT and men.any(func(man: UnitBase) -> bool: return FieldOrders.tiles_between(man.global_position, foe.global_position) <= NEAR_ENEMY_TILES))
 
 
 func _is_enemy_seen() -> bool:

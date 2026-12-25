@@ -181,8 +181,8 @@ func _rival_plan() -> void:
 	var rules := NoticeRules.new()
 	rules.offer("He chose", "attack", NoticeRules.PLAN)
 	for second: int in 60:
-		expect(rules.advance(1000, true, 2).is_empty(), "it comes over a fight")
-	expect(rules.advance(200, false, 2).size() == 1, "after the fight nobody tells it")
+		expect(rules.advance(1000, true, [0, 1]).is_empty(), "it comes over a fight")
+	expect(rules.advance(200, false, [0, 1]).size() == 1, "after the fight nobody tells it")
 
 
 func _words() -> void:

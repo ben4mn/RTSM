@@ -5,6 +5,10 @@ extends DeckHandler
 
 ## How long after the last hit a raid still counts as going on.
 const RAID_SECONDS := 8.0
+## And how long after the last raider whom one has seen there is dead or gone.
+const OVER_SECONDS := 1.0
+## One raider alone calls for no bell, unless he went for a villager so short a time ago.
+const STRIKES_SECONDS := 3.0
 ## Hits closer together than this are one raid, in tiles.
 const RAID_TILES := 9.0
 ## Villagers or buildings hit this near to a Town Center: a raid on that town.
@@ -51,6 +55,8 @@ const TOO_FEW := 1.5
 const GONE := "They are gone."
 ## After a tap on a raid its card leads back for so long.
 const BACK_MSEC := 10000
+## When its card has just turned to another raid a tap means the one before.
+const TURNED_MSEC := 500
 const MARCH := preload("res://scripts/main/attack_march_cohesion.gd")
 ## A new wait is told, not the same one twice.
 const WAIT_TOLD_SECONDS := 3.0
@@ -59,13 +65,15 @@ const PLAN_ICONS: Dictionary[String, String] = {"raiders": "attack", "settlers":
 
 var notices := NoticeRules.new()
 
-## {place: Vector2, at: game seconds, struck: bool}, one for each raid on
-## villagers or buildings. Not struck: he is in the town and has hit nobody yet.
+## {place: Vector2, at: game seconds, struck: bool, struck_at: of the last blow}, one for
+## each raid on villagers or buildings. Not struck: he is in the town and has hit nobody yet.
 var _hits: Array[Dictionary] = []
-## {key, rank, place, view, count, where, also, keys} of the raid in the notice row,
-## or {}. `also` names a second place that is attacked now, `keys` are those of all
-## raids that are news.
+## {key, rank, place, view, count, where, also, other, keys} of the raid in the notice
+## row, or {}. `also` names a second place that is attacked now, `other` is the raid
+## there, `keys` are those of all raids that are news.
 var _raid: Dictionary = {}
+## {"raid", "until": msec} of the one its card showed before, or {}.
+var _raid_before: Dictionary = {}
 ## The keys of all raids now, also of those in view.
 var _raid_keys: Array = []
 ## The raid that was in the row last, for a tap that comes too late.
@@ -82,6 +90,8 @@ var _bell: String = ""
 var _threatened: Array[UnitBase] = []
 var _bell_town: BuildingBase
 var _bell_now: bool = false
+## Town -> when a raider there last went for a villager.
+var _strikes_at: Dictionary[int, float] = {}
 var _news: Array[Dictionary] = []
 var _ticked_at: int = 0
 ## [text, action, game seconds] of a hint that waits for the end of a fight.
@@ -139,6 +149,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 			return
 	if args["kind"] != &"tap":
 		return
+	var now: int = Time.get_ticks_msec()
 	match id:
 		&"field:pause":
 			main._on_pause_requested()
@@ -149,7 +160,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 				deck.say(SacredChip.sentence(site.get_status(), deck.snapshot.get("selection", {}).get("fighters", 0)))
 		&"field:raid":
 			if _back.is_empty():
-				_go_to_raid()
+				_go_to_raid(_raid_before["raid"] if now < int(_raid_before.get("until", 0)) else _raid)
 			else:
 				_go_back()
 		&"field:bell":
@@ -306,10 +317,14 @@ func tick() -> void:
 	var enemies: Array[UnitBase] = armed_enemies()
 	_threatened = RaidWarning.threatened(main._player_units[0], enemies, main._player_units[0])
 	_follow_raiders(enemies)
+	_hits = _hits.filter(func(hit: Dictionary) -> bool: return not _is_over(hit, hit["place"], hit["at"], enemies))
 	# What a thumb already presses keeps its meaning until it lifts.
 	if not deck.card(&"field:raid").is_held():
-		var before: String = _raid.get("key", "")
+		var shown: Dictionary = _raid
+		var before: String = shown.get("key", "")
 		_raid = _find_raid(enemies)
+		if before != "" and not _raid.is_empty() and _raid["key"] != before:
+			_raid_before = {"raid": shown, "until": now + TURNED_MSEC}
 		_look_at_back()
 		if not _raid.is_empty() and _back.is_empty():
 			_last_raid = _raid
@@ -339,7 +354,8 @@ func tick() -> void:
 		if now - int(_aside[1]) <= ASIDE_MSEC and not loaded:
 			deck.say(_aside[0])
 		_aside = []
-	_news = notices.advance(passed, deck.snapshot.get("fighting", false), (deck.panel(&"notices") as NoticeLane).room())
+	var free: Array[int] = (deck.panel(&"notices") as NoticeLane).places(not _raid.is_empty() or not _back.is_empty() or _bell == "hide", _bell != "")
+	_news = notices.advance(passed, deck.snapshot.get("fighting", false), free)
 
 
 ## Distance on the ground in tiles: the field is seen from an angle.
@@ -492,8 +508,10 @@ func _note_hit(place: Vector2, struck: bool = true) -> void:
 			hit["place"] = place
 			hit["at"] = GameManager.game_time
 			hit["struck"] = hit["struck"] or struck
+			if struck:
+				hit["struck_at"] = GameManager.game_time
 			return
-	_hits.append({"place": place, "at": GameManager.game_time, "struck": struck})
+	_hits.append({"place": place, "at": GameManager.game_time, "struck": struck, "struck_at": GameManager.game_time if struck else -INF})
 
 
 ## A raid on a town begins with the first enemy who fights and enters it, goes
@@ -519,6 +537,38 @@ func _follow_raiders(enemies: Array[UnitBase]) -> void:
 			_note_hit(inside[0].global_position, false)
 
 
+## Whoever struck there was seen, and is dead, or has left the town's reach (the place,
+## where no town is), for a moment already. One who slips into the dark near by counts.
+func _is_over(attack: Dictionary, place: Vector2, last_hit: float, enemies: Array[UnitBase]) -> bool:
+	if last_hit > float(attack.get("over_at", INF)) + OVER_SECONDS:
+		attack.erase("over_at")
+	var town: BuildingBase = _town_at(place, TOWN_TILES)
+	var in_reach: Callable = func(enemy: UnitBase) -> bool:
+		return tiles_between(enemy.global_position, place) <= RAID_TILES if town == null else tiles_between(enemy.global_position, town.global_position) <= TOWN_TILES
+	var there: Array[UnitBase] = enemies.filter(func(enemy: UnitBase) -> bool: return enemy.unit_type != UnitData.UnitType.SCOUT and in_reach.call(enemy))
+	var known: Array = attack.get("raiders", [])
+	var left: Array = known.filter(func(id: int) -> bool:
+		var raider: UnitBase = instance_from_id(id) as UnitBase
+		return raider != null and raider.current_state != UnitBase.State.DEAD and in_reach.call(raider) and not raider in there and not _is_in_sight(raider.global_position))
+	for enemy: UnitBase in there:
+		left.append(enemy.get_instance_id())
+	attack["raiders"] = left
+	if not left.is_empty():
+		attack.erase("over_at")
+	elif not known.is_empty():
+		attack["over_at"] = GameManager.game_time
+	return GameManager.game_time - float(attack.get("over_at", INF)) >= OVER_SECONDS
+
+
+func _town_at(place: Vector2, reach: float) -> BuildingBase:
+	var best: BuildingBase = null
+	for town: BuildingBase in _towns():
+		var far: float = tiles_between(town.global_position, place)
+		if far <= reach and (best == null or far < tiles_between(best.global_position, place)):
+			best = town
+	return best
+
+
 ## The attack you do not see: on a town first, then on villagers elsewhere,
 ## then on soldiers. The one that is already shown stays while it goes on. A
 ## battle of your soldiers that you looked at is not told again for a while.
@@ -527,15 +577,18 @@ func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 	var raids: Array[Dictionary] = []
 	for hit: Dictionary in _hits:
 		raids.append(_name_place(hit["place"], false))
+	# Of a raid in view he may stand outside the picture or under a button.
+	var seen: Array[Dictionary] = _hits.filter(func(hit: Dictionary) -> bool: return _is_shown(hit["place"]))
 	for villager: UnitBase in _threatened:
-		raids.append(_name_place(villager.global_position, false))
+		if not seen.any(func(hit: Dictionary) -> bool: return tiles_between(hit["place"], villager.global_position) <= RAID_TILES):
+			raids.append(_name_place(villager.global_position, false))
 	for front: Dictionary in main._battlefield_feedback.fronts:
-		if GameManager.game_time - float(front["last_hit"]) <= RAID_SECONDS and main._battlefield_feedback._front_kind(front["target"]) == "BATTLE":
+		if GameManager.game_time - float(front["last_hit"]) <= RAID_SECONDS and main._battlefield_feedback._front_kind(front["target"]) == "BATTLE" \
+				and not _is_over(front, front["position"], front["last_hit"], enemies):
 			raids.append(_name_place(front["position"], true))
 	_raid_keys = raids.map(func(raid: Dictionary) -> String: return raid["key"])
 	raids = raids.filter(func(raid: Dictionary) -> bool:
-		# Behind a button you do not see them.
-		if main._battlefield_feedback._is_on_screen(raid["place"]) and not deck.covers(main.game_map.get_viewport().get_canvas_transform() * raid["place"]):
+		if _is_shown(raid["place"]):
 			notices.note_shown(raid["key"])
 			return false
 		return true)
@@ -560,7 +613,13 @@ func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 	var other: int = raids.find_custom(func(raid: Dictionary) -> bool: return raid["key"] != best["key"])
 	if other >= 0:
 		best["also"] = "also " + raids[other]["where"]
+		best["other"] = raids[other]
 	return best
+
+
+## Behind a button you do not see them.
+func _is_shown(place: Vector2) -> bool:
+	return main._battlefield_feedback._is_on_screen(place) and not deck.covers(main.game_map.get_viewport().get_canvas_transform() * place)
 
 
 ## Those near the place, and who stands beside one of them.
@@ -571,14 +630,9 @@ static func _enemies_there(enemies: Array[UnitBase], place: Vector2) -> Array[Un
 
 
 func _name_place(place: Vector2, soldiers: bool) -> Dictionary:
-	var towns: Array[BuildingBase] = _towns()
-	var nearest: int = -1
-	for index: int in towns.size():
-		var far: float = tiles_between(towns[index].global_position, place)
-		if far <= (TOWN_FIGHT_TILES if soldiers else TOWN_TILES) and (nearest < 0 or far < tiles_between(towns[nearest].global_position, place)):
-			nearest = index
-	if nearest >= 0:
-		return {"key": "raid:%d" % towns[nearest].get_instance_id(), "rank": 0, "place": place, "soldiers": soldiers, "where": "at " + town_name(nearest)}
+	var town: BuildingBase = _town_at(place, TOWN_FIGHT_TILES if soldiers else TOWN_TILES)
+	if town != null:
+		return {"key": _key_of(town), "rank": 0, "place": place, "soldiers": soldiers, "where": "at " + town_name(_towns().find(town))}
 	if not soldiers:
 		return {"key": "raid:villagers", "rank": 1, "place": place, "soldiers": false, "where": "at your " + _struck_there(place)}
 	var site: Variant = main.game_map.sacred_site
@@ -590,6 +644,10 @@ func _name_place(place: Vector2, soldiers: bool) -> Dictionary:
 			return {"key": "raid:" + name, "rank": 2, "place": place, "soldiers": true, "where": "at the " + name}
 	var building: BuildingBase = _building_at(place, SITE_TILES)
 	return {"key": "raid:army", "rank": 3, "place": place, "soldiers": true, "where": "at your " + (_soldiers_at(place) if building == null else DeckWords.building(building.building_type))}
+
+
+static func _key_of(town: BuildingBase) -> String:
+	return "raid:%d" % town.get_instance_id()
 
 
 ## "workers", or "Barracks" when that stands there alone.
@@ -632,23 +690,26 @@ static func town_name(index: int) -> String:
 ## Shows the enemies and picks the group one then sees, but nobody who marches off to
 ## somewhere else. Without any, what is picked stays picked, and so does whom you have
 ## just picked, unless they fight or as many stand there: you want them there. When those
-## there are too few Army calls the others.
-func _go_to_raid() -> void:
-	if _raid.is_empty():
+## there are too few Army calls the others. It leads to the place in the headline, or,
+## when that is in view already, to the other one.
+func _go_to_raid(raid: Dictionary) -> void:
+	if raid.is_empty():
 		deck.say(_what_it_came_to())
 		return
+	if _is_shown(raid["place"]) and raid.has("other"):
+		raid = raid["other"]
 	var just_picked: Array = main.game_map.selection_mgr.selected.filter(_army().picker.is_fighter)
 	if not _army().can_send() or ArmyPicker._is_fighting(just_picked):
 		just_picked = []
-	_remember_way_back([_raid["key"]])
-	var raider: UnitBase = _raider_at(_raid["place"])
-	_look_at(_raid["place"] if raider == null else _middle_of_fight(raider))
-	if raider == null and _is_in_sight(_raid["place"]):
+	_remember_way_back([raid["key"]])
+	var raider: UnitBase = _raider_at(raid)
+	_look_at(raid["place"] if raider == null else _middle_of_fight(raider))
+	if raider == null and _is_in_sight(raid["place"]):
 		deck.say(_what_it_came_to())
 		return
 	var who: Dictionary = _army().picker.census()
 	var there: Array[Node2D] = []
-	there.assign(_who_helps(who["here"], _raid["place"]))
+	there.assign(_who_helps(who["here"], raid["place"]))
 	if there.is_empty():
 		deck.say(_who_could_come())
 		_army().expect_call()
@@ -659,7 +720,7 @@ func _go_to_raid() -> void:
 	main.game_map.selection_mgr.select_many(there)
 	_army().note_pick()
 	var called: Array = ArmyPicker._without(ArmyOrders._who_is_called(who), there)
-	if _raid["enemies"] >= there.size() * TOO_FEW and called.size() >= ArmyPicker.GROUP_LEAST:
+	if raid["enemies"] >= there.size() * TOO_FEW and called.size() >= ArmyPicker.GROUP_LEAST:
 		_army().expect_call()
 		deck.say("%d here. Tap Army to call %d." % [there.size(), called.size()])
 	else:
@@ -774,12 +835,14 @@ static func _picture_of(node: Node2D) -> Rect2:
 
 ## The one of them who stands nearest to what he strikes, else nearest to the
 ## place, also when they have gone on a little. Null when none is seen there.
-func _raider_at(place: Vector2) -> UnitBase:
+## One in a town is an enemy in that town.
+func _raider_at(raid: Dictionary) -> UnitBase:
+	var place: Vector2 = raid["place"]
 	var best: UnitBase = null
 	var least: Array = []
 	for enemy: UnitBase in armed_enemies():
 		var from_place: float = tiles_between(enemy.global_position, place)
-		if from_place > RAID_TILES * 2.0:
+		if from_place > RAID_TILES * 2.0 or raid["rank"] == 0 and _name_place(enemy.global_position, false)["key"] != raid["key"]:
 			continue
 		var struck: Node2D = enemy.attack_target if is_instance_valid(enemy.attack_target) else enemy.attack_building_target if is_instance_valid(enemy.attack_building_target) else null
 		var score: Array = [int(from_place > RAID_TILES), int(struck == null), from_place if struck == null else tiles_between(enemy.global_position, struck.global_position)]
@@ -819,7 +882,7 @@ func _find_bell(enemies: Array[UnitBase]) -> void:
 	for town: BuildingBase in _towns():
 		if ringing != null:
 			break
-		if Garrison.accepts(town) and not town.bell_active and (_is_refuge(town, uncalled) or (_in_danger(town, enemies) or _is_told_of(town)) and _has_villagers_out(town)):
+		if Garrison.accepts(town) and not town.bell_active and (_is_refuge(town, uncalled) or (_in_danger(town, enemies) or _is_told_of(town)) and not _is_harmless(town, enemies) and _has_villagers_out(town)):
 			_bell = "hide"
 			_bell_town = town
 			_bell_now = true
@@ -841,14 +904,14 @@ func _ringing(with_villagers: bool) -> BuildingBase:
 	var shelters: Array[BuildingBase] = _towns()
 	shelters.append_array(Garrison._towers(0))
 	for shelter: BuildingBase in shelters:
-		if Garrison.accepts(shelter) and (Garrison._sheltering(shelter).any(Garrison.is_kept) if with_villagers and not NetworkSession.is_client() else shelter.bell_active):
+		if Garrison.accepts(shelter) and (Garrison.kept_at(shelter) > 0 if with_villagers else shelter.bell_active):
 			return shelter
 	return null
 
 
 ## The notice names this town: the bell comes with it.
 func _is_told_of(town: BuildingBase) -> bool:
-	return _raid.get("key", "") == "raid:%d" % town.get_instance_id()
+	return _raid.get("key", "") == _key_of(town)
 
 
 ## While raiders are in the town, "Back to work" is there but does not glow.
@@ -865,6 +928,21 @@ func _in_danger(town: BuildingBase, enemies: Array[UnitBase]) -> bool:
 		if tiles_between(enemy.global_position, town.global_position) <= DANGER_TILES:
 			near += 1
 	return near >= DANGER_ENEMIES
+
+
+## One raider who lets the villagers be, or none any more.
+func _is_harmless(town: BuildingBase, enemies: Array[UnitBase]) -> bool:
+	var there: Array[UnitBase] = enemies.filter(func(enemy: UnitBase) -> bool:
+		return enemy.unit_type != UnitData.UnitType.SCOUT and tiles_between(enemy.global_position, town.global_position) <= TOWN_TILES)
+	if there.any(func(enemy: UnitBase) -> bool: return enemy.current_state == UnitBase.State.ATTACKING and is_instance_valid(enemy.attack_target) and enemy.attack_target is Villager):
+		_strikes_at[town.get_instance_id()] = GameManager.game_time
+	if there.is_empty():
+		return _hits.any(func(hit: Dictionary) -> bool: return hit.has("over_at") and _town_at(hit["place"], TOWN_TILES) == town)
+	# The only one in sight strikes nobody, and yet blows fall: there are more in the dark.
+	if there[0].current_state != UnitBase.State.ATTACKING and _hits.any(func(hit: Dictionary) -> bool:
+			return GameManager.game_time - float(hit["struck_at"]) <= STRIKES_SECONDS and _town_at(hit["place"], TOWN_TILES) == town):
+		return false
+	return there.size() == 1 and absf(GameManager.game_time - _strikes_at.get(town.get_instance_id(), -INF)) > STRIKES_SECONDS
 
 
 func _is_refuge(town: BuildingBase, villagers: Array[UnitBase]) -> bool:
@@ -893,8 +971,7 @@ func _answer_bell() -> void:
 	if _bell == "hide" and is_instance_valid(_bell_town):
 		Garrison.request_bell(main, _bell_town, false)
 	elif _bell == "work" and is_instance_valid(_bell_town):
-		if _bell_town.bell_active or not NetworkSession.is_client():
-			Garrison.request_release(_bell_town)
+		Garrison.request_release(_bell_town)
 	elif _bell == "work":
 		TouchEconomy.of(main).request_back_to_work()
 	deck.card(&"field:bell").ignore_presses(Garrison.BELL_REPEAT_MSEC)
