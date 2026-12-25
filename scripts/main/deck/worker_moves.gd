@@ -275,6 +275,18 @@ func send_back(entries: Array[Dictionary]) -> bool:
 	return put_back(still_ours(entries).filter(func(entry: Dictionary) -> bool: return not entry["worker"].get_ref().has_active_build_order()))
 
 
+## The newest order was no order: they go back, and Undo no longer names them.
+## `source`: the job one of them was spared from, or "" when they stood idle.
+func take_back(entries: Array[Dictionary], source: String) -> void:
+	if source == "" or _group.get("entries", []).size() <= 1:
+		deck.undo.pop()
+		return
+	send_back(entries)
+	_group["entries"].erase(entries[0])
+	_group["sources"][source] = int(_group["sources"].get(source, 1)) - 1
+	deck.undo.push("%d to %s" % [_group["entries"].size(), _group["job"].capitalize()], UndoStack.SECONDS, send_back.bind(_group["entries"]), _group["key"])
+
+
 func put_back(ours: Array[Dictionary]) -> bool:
 	_restorer.remember(0, ours, ours.map(func(entry: Dictionary) -> Villager: return entry["worker"].get_ref()))
 	_restorer.restore(0, int(_restorer.status(0).get("id", 0)), main.game_map)
