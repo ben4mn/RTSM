@@ -28,6 +28,7 @@ var by_id: Dictionary = {}
 ## The "Sheep walk home" assist, per player (index 0 is the local player on a client).
 var walk_home: Array[bool] = [true, true]
 
+var hunt := BoarHunt.new()
 var _think: float = 0.0
 var _clock: float = 0.0
 var _home_retry: Dictionary = {}
@@ -195,6 +196,7 @@ func _process(delta: float) -> void:
 		_tell_found()
 	if NetworkSession.is_client():
 		return
+	hunt.advance(delta)
 	_think -= delta
 	if _think > 0.0:
 		return
@@ -723,7 +725,7 @@ func _command_hunt(owner_id: int, packet: Dictionary, units: Array, _target: Nod
 	var node: WildlifeNode = by_id.get(int(packet.wid)) as WildlifeNode
 	if not is_instance_valid(node) or not game_map.is_resource_target_valid(node, "", owner_id) or not game_map.is_resource_target_visible_to_player(node, owner_id):
 		return "Resource no longer available"
-	var accepted: bool = false
+	var accepted: bool = hunt.send(units, node) > 0
 	for unit: Variant in units:
 		if unit is Villager and (unit as Villager).command_gather(node):
 			accepted = true
@@ -820,7 +822,7 @@ func _capture(codec: RefCounted) -> Dictionary:
 			"leader": codec.call("encode", node.get_leader()) if node.get_leader() != null else null,
 			"follow_slot": node.follow_slot,
 		})
-	return {"walk_home": [walk_home[0], walk_home[1]], "rows": rows}
+	return {"walk_home": [walk_home[0], walk_home[1]], "rows": rows, "hunters": hunt.capture(codec)}
 
 
 func _restore(saved: Dictionary, codec: RefCounted) -> void:
@@ -866,3 +868,4 @@ func _restore(saved: Dictionary, codec: RefCounted) -> void:
 			node.walk_to(row.goal)
 		node._refresh_texture()
 		node.queue_redraw()
+	hunt.restore(saved.get("hunters"), codec, by_id)

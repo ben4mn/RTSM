@@ -69,7 +69,7 @@ func _refresh_hire(hire: Dictionary, fresh: bool) -> void:
 		return
 	card.apply({"fresh": fresh, "note": hire["note"], "look": DeckCard.Look.GREY if hire["note"] != "" else DeckCard.Look.NORMAL,
 		"icon": load(UnitData.get_unit_icon_path(hire["kind"], 0)), "badge": str(hire["coming"].size()) if not hire["coming"].is_empty() else "",
-		"cost": {"gold": hire["price"]}, "missing": hire["missing"],
+		"cost": {"gold": hire["next"]}, "missing": hire["next_missing"],
 		"progress": 1.0 - hire["coming"][0]["left"] / Hire.ARRIVAL_SECONDS if not hire["coming"].is_empty() else -1.0})
 	card.accessibility_name = "Hire " + DeckWords.one(DeckWords.unit(hire["kind"]))
 

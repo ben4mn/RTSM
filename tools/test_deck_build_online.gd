@@ -31,6 +31,7 @@ func run_cases() -> void:
 	await _connect()
 	expect(NetworkSession._socket.get_ready_state() == WebSocketPeer.STATE_OPEN, "no connection for the test")
 	await _taps()
+	await _there_instead()
 	await _by_hand()
 	await _camp()
 	await _upgrade()
@@ -122,6 +123,44 @@ func _taps() -> void:
 		if building.state == BuildingBase.State.CONSTRUCTING:
 			building.complete_instantly()
 	await step(0.5)
+
+
+## The next tap moves it, before the map shows the site and after.
+func _there_instead() -> void:
+	await wait(0.8)
+	await look_at_place(tc.global_position)
+	var before: int = _count()
+	var wood: int = ResourceManager.get_resource(0, "wood")
+	tap(&"build:house")
+	await wait(0.1)
+	for shown: bool in [false, true]:
+		var spot: Vector2 = _house_ground()
+		var wished: Vector2i = _orders.sites.tile_around(B.HOUSE, world_of(spot))
+		tap_at(spot)
+		expect(line() == "House moves there.", "online the move says: %s" % line())
+		expect(await _serve() == (1 if shown else 2), "the move was not sent once")
+		_all_accepted("a House that moves")
+		var site: BuildingBase = main._player_buildings[0].back()
+		expect(_count() == before + 1 and site.building_type == B.HOUSE and map.world_to_tile(site.global_position) == wished, "%d Houses, the last at %s, not at %s" % [_count() - before, map.world_to_tile(site.global_position), wished])
+		expect(own_villagers().filter(func(worker: Villager) -> bool: return worker.build_target == site).size() == 1, "nobody builds the House that moved")
+		await wait(0.8)
+	expect(wood - ResourceManager.get_resource(0, "wood") <= int(BuildingData.get_building_cost(B.HOUSE, 0)["wood"]), "the House was paid more than once")
+	# Somebody else's site, or none, moves nothing.
+	expect(_server.execute_command(1, {"command": "move_site", "type": B.HOUSE, "from": [1, 1], "position": [0.0, 0.0], "ids": []}) != "", "the server moves what is not there")
+	main._player_buildings[0].back().complete_instantly()
+	await step(0.5)
+
+
+func _house_ground() -> Vector2:
+	var found: Array[Vector2] = []
+	for y: int in range(130, 280, 12):
+		for x: int in range(200, 640, 12):
+			var world: Vector2 = world_of(Vector2(x, y))
+			if not deck.owns_point(Vector2(x, y)) and _orders.sites.is_legal(B.HOUSE, _orders.sites.tile_around(B.HOUSE, world)) \
+					and map.selection_mgr._get_node_at(world, true) == null and map.selection_mgr._get_resource_at(world, true) == null:
+				found.append(Vector2(x, y))
+	expect(not found.is_empty(), "no ground for a House")
+	return found[_count() * 7 % found.size()] if not found.is_empty() else Vector2.ZERO
 
 
 func _by_hand() -> void:

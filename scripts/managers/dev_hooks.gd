@@ -242,7 +242,7 @@ func _on_damage(victim: Node2D, _hp_loss: Variant, player_id: int) -> void:
 	var now: float = GameManager.game_time
 	# H: a boar's bite is a hunt, not a battle; name the killer and do not let
 	# it start the first-combat clock or an under-attack event.
-	if victim is Villager and bool((victim as Villager).wildlife_hit):
+	if victim is UnitBase and victim.wildlife_hit:
 		_last_attacker[victim.get_instance_id()] = "boar"
 		return
 	if first_combat_time < 0.0:

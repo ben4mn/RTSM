@@ -163,12 +163,26 @@ func _home_farm() -> void:
 	for animal: WildlifeNode in map.get_wildlife_nodes():
 		animal.remaining = 0
 	ResourceManager._player_resources[0]["food"] = 0
+	ResourceManager._player_resources[0]["wood"] = 1000
 	var wood: int = ResourceManager.get_resource(0, "wood")
 	_economy._maybe_found_farm(worker)
 	var farm: BuildingBase = main._player_buildings[0].back()
 	expect(farm.building_type == FARM and worker.build_target == farm and worker.has_active_build_order(), "he starts no Farm")
 	expect(map.world_to_tile(farm.global_position).distance_to(tc_tile()) <= 9.0, "the Farm lies at %s, home at %s" % [map.world_to_tile(farm.global_position), tc_tile()])
 	expect(ResourceManager.get_resource(0, "wood") == wood - int(BuildingData.get_building_cost(FARM, 0)["wood"]), "the Farm cost %d wood" % (wood - ResourceManager.get_resource(0, "wood")))
+	var price: int = int(BuildingData.get_building_cost(FARM, 0)["wood"])
+	expect(line() == "No food in reach: a Farm, %d wood." % price, "nothing names its price: %s" % line())
+	# A second one, and one Undo for each.
+	var other := spawn_at(UnitData.UnitType.VILLAGER, 0, free_tile(Vector2i(37, 41))) as Villager
+	expect(_economy._maybe_found_farm(other), "no second Farm")
+	expect(ResourceManager.get_resource(0, "wood") == wood - 2 * price and undo_label() == "Farm", "the second Farm: Undo '%s', %d of %d wood" % [undo_label(), ResourceManager.get_resource(0, "wood"), wood])
+	deck.undo.pop()
+	expect(ResourceManager.get_resource(0, "wood") == wood - price and is_instance_valid(farm) and worker.build_target == farm, "Undo takes back more than the last one")
+	expect(not _economy._maybe_found_farm(other) and ResourceManager.get_resource(0, "wood") == wood - price, "after Undo he starts the next one")
+	expect(undo_label() == "Farm", "the first has no Undo left")
+	deck.undo.pop()
+	expect(ResourceManager.get_resource(0, "wood") == wood, "the first is not taken back")
+	remove([other])
 	tc.bell_active = true
 	expect(_economy._home_farm_site(0) == null, "a Farm while the bell rings")
 	tc.bell_active = false

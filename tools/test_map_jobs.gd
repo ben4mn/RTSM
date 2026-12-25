@@ -1,6 +1,6 @@
 extends "res://tools/deck_fixture.gd"
 ## With nobody picked a tap on a job sends the right people, at the zoom from
-## which it is played, and never anybody who has something to do.
+## which it is played: those with nothing to do, else one from the largest job.
 
 const T := UnitData.UnitType
 const B := BuildingData.BuildingType
@@ -110,7 +110,12 @@ func _test_trees() -> void:
 		worker.command_gather(map.get_nearest_resource_node("food", worker.global_position, 0, worker))
 	await look_at_place(tree.global_position)
 	tap_at(screen_of(tree.global_position))
-	expect("wood left here" in line() and busy.all(func(worker: Villager) -> bool: return worker.get_economy_task() == "food"), "with nobody idle a tap on a tree: '%s'" % line())
+	expect(line() == "Wood: 1 from Food" and busy.filter(func(worker: Villager) -> bool: return worker.gather_target == tree).size() == 1, "with nobody idle a tap on a tree: '%s'" % line())
+	await wait(0.8)
+	tap(&"undo:last")
+	await frames(2)
+	expect(busy.all(func(worker: Villager) -> bool: return worker.get_economy_task() == "food"), "Undo leaves him at the tree")
+	await wait(0.4)
 	var idle: Array[UnitBase] = []
 	for index: int in 8:
 		idle.append(place(T.VILLAGER, 0, tc.global_position + Vector2(-120 + 30 * index, 260)))

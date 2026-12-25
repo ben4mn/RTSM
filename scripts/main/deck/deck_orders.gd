@@ -217,6 +217,18 @@ func is_kept(card: StringName) -> bool:
 	return _waiting().any(func(each: KeptTap) -> bool: return each.id == card)
 
 
+## What the orders that wait still lack, the oldest order first. Not what a Camp
+## itself waits for.
+func lacking() -> Array[String]:
+	var kinds: Array[String] = []
+	for each: KeptTap in _waiting():
+		if each.id != &"build:camp":
+			for kind: String in each.lacks():
+				if kind not in kinds:
+					kinds.append(kind)
+	return kinds
+
+
 ## Undo may have ended some.
 func _waiting() -> Array[KeptTap]:
 	_kept = _kept.filter(func(each: KeptTap) -> bool: return each.id != &"")

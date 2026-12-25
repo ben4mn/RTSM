@@ -51,6 +51,8 @@ var manual_stay: bool = false
 var pasture_owner: int = -1
 var team_color: Color = Color.WHITE
 var last_striker_owner: int = -1
+## Soldiers who hunt this boar, as WeakRefs: it turns on them like on villagers.
+var hunters: Array = []
 ## Herding (sheep): the director sets the unit this sheep follows and its
 ## place in that flock (0 = right behind the leader). Authority only; replicas
 ## carry `following_replica` from the snapshot instead.
@@ -378,13 +380,13 @@ func _is_valid_target(target: Variant) -> bool:
 	return true
 
 
-func _find_nearby_villager() -> UnitBase:
+func _find_nearby_hunter() -> UnitBase:
 	if game_map == null or not game_map.has_method("get_units_near"):
 		return null
 	var best: UnitBase = null
 	var best_distance: float = INF
 	for unit: UnitBase in game_map.call("get_units_near", global_position, WildlifeData.tiles_to_world_bound(WildlifeData.BOAR_RETARGET_RADIUS_TILES)):
-		if not unit is Villager or not _is_valid_target(unit):
+		if not unit is Villager and not hunters.any(func(one: WeakRef) -> bool: return one.get_ref() == unit) or not _is_valid_target(unit):
 			continue
 		var distance: float = WildlifeData.tile_distance(global_position, unit.global_position)
 		if distance <= WildlifeData.BOAR_RETARGET_RADIUS_TILES and distance < best_distance:
@@ -426,7 +428,7 @@ func _process_boar(delta: float) -> bool:
 		Mood.ENRAGED:
 			var target: UnitBase = get_target()
 			if not _is_valid_target(target):
-				target = _find_nearby_villager()
+				target = _find_nearby_hunter()
 				if target == null:
 					give_up()
 					return false

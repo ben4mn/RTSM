@@ -1,8 +1,8 @@
 class_name MapJobs
 extends DeckHandler
 ## With nobody picked the map is a list of jobs: tap one, and the right people
-## go: those with nothing to do, and for food and gold near home, when there are
-## none, one from the job with the most hands. Undo takes it back. Who was sent is
+## go: those with nothing to do, and when there are none, one from the job with
+## the most hands. Far from home nobody goes: a Camp comes first. Undo takes it back. Who was sent is
 ## never picked by it.
 
 const STRATEGY := preload("res://scripts/managers/strategy_controller.gd")
@@ -26,13 +26,16 @@ const ON_IT_PX := 14.0
 ## Farther from your Town Centers and Camps nobody leaves his work for it, and
 ## soldiers who are sent there march.
 const HOME_TILES := 14.0
+## Idle soldiers come from this far for a boar.
+const HUNT_TILES := 24.0
 const DARK_HINT := "Tap the dark: your Scout rides there."
 ## The hint is for the first minute, once the goal has been read.
 const HINT_FROM := FieldOrders.GOAL_SECONDS + 2.0
 const HINT_UNTIL := 60.0
 const HINT_SECONDS := 8.0
 const WORK_WORDS: Dictionary[String, Array] = {"wood": ["cuts wood", "cut wood"], "gold": ["mines gold", "mine gold"], "food": ["gathers food", "gather food"],
-	WildlifeData.DEER: ["hunts the deer", "hunt the deer"], WildlifeData.SHEEP: ["takes the sheep", "take the sheep"]}
+	WildlifeData.DEER: ["hunts the deer", "hunt the deer"], WildlifeData.SHEEP: ["takes the sheep", "take the sheep"],
+	WildlifeData.BOAR: ["carves the boar", "carve the boar"]}
 
 static var _enemies_told: int = 0
 
@@ -91,6 +94,13 @@ func tap_with_soldiers(world: Vector2) -> bool:
 	var job: Node2D = found["node"]
 	if job == null:
 		job = _nearest_at(world, WildlifeDirector.of(main.game_map).nodes.filter(_is_stray), selection.touch_resource_hit_radius_px)
+	if job is WildlifeNode and job.is_fighting() and _is_on(job, world):
+		var men: Array = selection.selected.filter(BoarHunt.can_hunt)
+		if not men.is_empty() and _send_hunters(job, men):
+			# They have their order.
+			selection.deselect_all()
+			orders.refresh()
+			return true
 	var place: bool = job is BuildingBase and job.player_owner == 0 and job.provides_food and job.state == BuildingBase.State.ACTIVE
 	if not place and not (job is ResourceNode and job.resource_type in ["food", "gold"] and _is_on(job, world)) or not _is_near_home(job.global_position) \
 			or WorkerMoves._near_danger(main.game_map.world_to_tile(job.global_position), _moves()._dangers()):
@@ -144,9 +154,11 @@ func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool
 	if sheep != null and sheep.global_position.distance_to(world) < away:
 		return _fetch(sheep)
 	if node is ResourceNode:
-		return _work_at(node)
+		return _build().fresh.move_beside(node) or _work_at(node) or _tell_why(node)
 	match under:
 		TapRules.Under.OWN_BUILDING:
+			if _build().fresh.is_it(node):
+				return true
 			_send_builder(node)
 			return _send_farmer(node)  # Else its bar opens as always.
 		TapRules.Under.SITE:
@@ -155,7 +167,7 @@ func _do(found: Dictionary, world: Vector2, selection: SelectionManager) -> bool
 			var site: Node2D = _nearest_at(world, [main.game_map.sacred_site], selection.touch_building_hit_radius_px)
 			if site != null:
 				return _take_site(site)
-			return _ride_into_dark(world)
+			return _build().fresh.move_to(world) or _ride_into_dark(world)
 	return false
 
 
@@ -258,8 +270,12 @@ func _tell_dark() -> void:
 
 func _work_at(source: ResourceNode) -> bool:
 	var animal := source as WildlifeNode
-	if animal != null and (animal.kind == WildlifeData.BOAR or animal.is_fighting()):
-		return false
+	if not _is_near_home(source.global_position):
+		_build().ask_camp_at(source)
+		deck.say("Too far from home. Build a Camp there first.")
+		return true
+	if animal != null and animal.is_fighting():
+		return _hunt(animal)
 	var map: Node2D = main.game_map
 	var seen: Dictionary = {}
 	if not map.is_resource_target_visible_to_player(source, 0):
@@ -269,7 +285,7 @@ func _work_at(source: ResourceNode) -> bool:
 	var room: int = maxi(0, WorkFinder.MOST_AT_ONE - _count_at(source))
 	var workers: Array[Villager] = _idle_near(source.global_position).slice(0, room)
 	var spared: Dictionary = {}
-	if workers.is_empty() and room > 0 and source.resource_type != "wood":
+	if workers.is_empty() and room > 0:
 		spared = _spare(source.resource_type, source.global_position, workers)
 	if workers.is_empty():
 		return false
@@ -281,9 +297,60 @@ func _work_at(source: ResourceNode) -> bool:
 	return true
 
 
+## Nobody went though there was room: why.
+func _tell_why(source: ResourceNode) -> bool:
+	if _count_at(source) >= WorkFinder.MOST_AT_ONE or _moves().villagers().all(func(worker: Villager) -> bool: return worker.get_economy_task() == source.resource_type):
+		return false
+	deck.say(_build()._nobody())
+	return true
+
+
+## Up to three idle soldiers, else as many villagers as win cleanly.
+func _hunt(boar: WildlifeNode) -> bool:
+	var place: Vector2 = boar.global_position
+	if WorkerMoves._near_danger(main.game_map.world_to_tile(place), _moves()._dangers()):
+		deck.say("Enemies are too near. Nobody goes there.")
+		return true
+	if WildlifeDirector.of(main.game_map).hunt.after(boar, 0) >= BoarHunt.PARTY:
+		deck.say("Your soldiers hunt it already.")
+		return true
+	var men: Array = _idle_men(_picker().census()["free"]).filter(func(unit: UnitBase) -> bool:
+		return BoarHunt.can_hunt(unit) and FieldOrders.tiles_between(unit.global_position, place) <= HUNT_TILES)
+	if not men.is_empty():
+		men.sort_custom(func(a: UnitBase, b: UnitBase) -> bool: return a.global_position.distance_squared_to(place) < b.global_position.distance_squared_to(place))
+		return _send_hunters(boar, men.slice(0, BoarHunt.PARTY))
+	var party: Array[Villager] = []
+	for group: Array in _build()._free_villagers():
+		party.append_array(_build()._nearest_able(group, place, Vector2i.ONE, WildlifeData.BOAR_SAFE_VILLAGERS - party.size()))
+		if party.size() >= WildlifeData.BOAR_SAFE_VILLAGERS:
+			break
+	if party.size() < WildlifeData.BOAR_SAFE_VILLAGERS:
+		deck.say("A boar takes 3 soldiers or 4 villagers.")
+	elif _send_gatherers(boar, party, "hunt", {"wid": boar.wildlife_id}, {}, ["", ""]):
+		deck.say("%d villagers hunt the boar." % party.size())
+	return true
+
+
+func _send_hunters(boar: WildlifeNode, men: Array) -> bool:
+	var before: Array[Dictionary] = _note_places(men)
+	if NetworkSession.is_client():
+		if not main._dispatch_network_units("hunt", {"wid": boar.wildlife_id}, men):
+			deck.say(DeckWords.NOT_SENT)
+			return true
+	elif WildlifeDirector.of(main.game_map).hunt.send(men, boar) == 0:
+		return false
+	else:
+		_push_walk_back(before, "%d to boar" % men.size(), &"")
+	VoiceLines.went(men, TapRules.Order.MARCH)
+	VFX.gather_indicator(main.get_tree(), boar.global_position)
+	_note("boar", men)
+	deck.say("%s %s the boar." % [_name(men), "hunts" if men.size() == 1 else "hunt"])
+	return true
+
+
 ## Nobody is idle: puts the one who can best leave his work for it into `workers`.
 func _spare(job: String, place: Vector2, workers: Array[Villager]) -> Dictionary:
-	var spared: Dictionary = _moves().spare(job, place) if _is_near_home(place) else {}
+	var spared: Dictionary = _moves().spare(job, place)
 	if not spared.is_empty():
 		workers.append(spared["worker"])
 	return spared
@@ -291,20 +358,20 @@ func _spare(job: String, place: Vector2, workers: Array[Villager]) -> Dictionary
 
 ## `op` and `payload` are the order as a server takes it, `seen` what is
 ## remembered of a place in the fog, `spared` who left his work for it.
-func _send_gatherers(source: Node2D, workers: Array[Villager], op: String, payload: Dictionary, seen: Dictionary, words: Array, spared: Dictionary = {}) -> void:
+func _send_gatherers(source: Node2D, workers: Array[Villager], op: String, payload: Dictionary, seen: Dictionary, words: Array, spared: Dictionary = {}) -> bool:
 	var sent: Array[Villager] = workers
 	var before: Array[Dictionary] = []
 	if NetworkSession.is_client():
 		if not main._dispatch_network_units(op, payload, workers):
 			deck.say(DeckWords.NOT_SENT)
-			return
+			return false
 	else:
 		before = _moves().note_orders(workers)
 		sent = workers.filter(func(worker: Villager) -> bool:
 			return worker.command_gather(source) if seen.is_empty() else worker.command_gather_last_observed(source.get_resource_type(), seen["position"], seen["id"], false))
 		if sent.is_empty():
 			deck.say("No villager can get there")
-			return
+			return false
 		before = before.filter(func(entry: Dictionary) -> bool: return entry["worker"].get_ref() in sent)
 		main._supersede_worker_orders(0, sent)
 		_moves().seal_orders(before)
@@ -315,8 +382,9 @@ func _send_gatherers(source: Node2D, workers: Array[Villager], op: String, paylo
 	_note(source.get_resource_type(), sent)
 	if not spared.is_empty():
 		deck.say(_moves().note_spare(source.get_resource_type(), spared, before))
-		return
+		return true
 	deck.say("1 idle villager %s." % words[0] if sent.size() == 1 else "%d idle villagers %s." % [sent.size(), words[1]])
+	return true
 
 
 func _is_stray(animal: Variant) -> bool:
@@ -597,20 +665,28 @@ func _nearest_at(world: Vector2, places: Array, px: float) -> Node2D:
 ## to where he stood, or on to where he went. Online there is none. `job`: for the
 ## diary. False: the order did not go out, and he was told.
 func _march(units: Array, tile: Vector2i, fighting: bool, label: String, key: StringName, job: String) -> bool:
-	var before: Array[Dictionary] = []
-	for unit: UnitBase in units:
-		before.append({"unit": weakref(unit), "place": unit.move_target if unit.current_state == UnitBase.State.MOVING else unit.global_position})
+	var before: Array[Dictionary] = _note_places(units)
 	if main._dispatch_unit_movement(units, tile, false, false, fighting) == 0:
 		deck.say(DeckWords.NOT_SENT)
 		return false
 	VoiceLines.went(units, TapRules.Order.MARCH if fighting else TapRules.Order.WALK)
 	_note(job, units)
-	if NetworkSession.is_client():
-		return true
+	if not NetworkSession.is_client():
+		_push_walk_back(before, label, key)
+	return true
+
+
+func _note_places(units: Array) -> Array[Dictionary]:
+	var before: Array[Dictionary] = []
+	for unit: UnitBase in units:
+		before.append({"unit": weakref(unit), "place": unit.move_target if unit.current_state == UnitBase.State.MOVING else unit.global_position})
+	return before
+
+
+func _push_walk_back(before: Array[Dictionary], label: String, key: StringName) -> void:
 	for entry: Dictionary in before:
 		entry["orders"] = entry["unit"].get_ref().orders_given
 	deck.undo.push(label, UndoStack.SECONDS, _walk_back.bind(before), key)
-	return true
 
 
 func _note(job: String, units: Array) -> void:

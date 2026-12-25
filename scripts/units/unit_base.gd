@@ -2363,6 +2363,18 @@ func _update_friendly_separation(movement_direction: Vector2 = Vector2.ZERO) -> 
 
 # --- Health ---
 
+## True only while a boar bite is being applied, so listeners of the ordinary
+## damage and death signals can tell an animal from a raid (no RAID card, no
+## under-attack sting, no battle music).
+var wildlife_hit: bool = false
+
+
+func take_wildlife_damage(amount: float) -> void:
+	wildlife_hit = true
+	take_damage(amount)
+	wildlife_hit = false
+
+
 func take_damage(amount: float) -> void:
 	## `amount` is final HP loss. Armor and upgrades are resolved once by Combat.
 	if current_state == State.DEAD or current_state == State.GARRISONED:

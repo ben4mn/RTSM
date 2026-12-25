@@ -32,6 +32,9 @@ const CAMP_HELPS := 0.85
 const CAMP_GLOWS := 0.667
 ## It glows only when it saves this many tiles too: a third of a short walk is little.
 const CAMP_SAVES := 4.0
+## The more there is of something, the less a saved step counts: half as much with
+## this in the bank as with nothing.
+const HALF_AS_MUCH := 100.0
 ## Where nobody works yet a Camp only serves what lies this far from home.
 const NEW_CAMP_WALK := 8.0
 ## Shorter walks than this many tiles need no Camp.
@@ -58,6 +61,8 @@ const RISK_GRID := 3
 
 ## What the notice row or the line has just asked a Camp for, or "".
 var wish: String = ""
+## The very source it was asked for, or null.
+var wish_source: WeakRef
 
 var _main: Node2D
 var _map: Node2D
@@ -360,7 +365,8 @@ static func _around(place: Rect2i) -> Array[Vector2i]:
 ##   tile: where the Camp goes, NONE for "walk"    trees: Vector2, where the
 ##   crew works next    source: that source or its id    old, new: tiles to walk
 ##   glows: it saves a third of the walk or more
-func camp_plan() -> Dictionary:
+## `lacking`: what orders that wait for their price still need.
+func camp_plan(lacking: Array[String] = []) -> Dictionary:
 	var crews: Array[Dictionary] = crews_at_work()
 	crews.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return (a["crew"] as Array).size() > (b["crew"] as Array).size())
 	# First who has no work any more, or soon.
@@ -369,12 +375,21 @@ func camp_plan() -> Dictionary:
 	var worked: Array = crews.map(func(crew: Dictionary) -> String: return crew["resource"])
 	ending.sort_custom(func(a: String, b: String) -> bool:
 		return a in worked if (a in worked) != (b in worked) else ResourceManager.get_resource(0, a) < ResourceManager.get_resource(0, b))
+	var source: ResourceNode = wish_source.get_ref() as ResourceNode if wish_source != null else null
+	if source != null and source.remaining > 0:
+		var there: Dictionary = _plan_at(source)
+		if not there.is_empty():
+			return there
 	if wish != "":
 		var asked: Dictionary = _plan_move(_crew_of(wish, crews))
 		if not asked.is_empty():
 			return asked
 		if _finder().known(0, wish).any(func(place: Dictionary) -> bool: return place["what"] == "plant" and place["haul"] >= NEW_CAMP_WALK):
 			return {"kind": "drag", "resource": wish, "crew": [], "tile": NONE, "glows": false}
+	for kind: String in lacking:
+		var wanted: Dictionary = _plan_for(kind, crews)
+		if not wanted.is_empty():
+			return wanted
 	for kind: String in ending:
 		var next: Dictionary = _plan_move(_crew_of(kind, crews))
 		if not next.is_empty():
@@ -385,17 +400,21 @@ func camp_plan() -> Dictionary:
 			if not move.is_empty():
 				return move
 	# Then a crew with a long walk, where it saves all of them together the most.
-	crews.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return _all_walk(a) > _all_walk(b))
+	# What there is least of counts most.
+	var left: Dictionary = _left()
+	var most: Callable = func(crew: Dictionary) -> float: return _all_walk(crew) / (HALF_AS_MUCH + maxf(0.0, left[crew["resource"]]))
+	crews.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return most.call(a) > most.call(b))
 	var best: Dictionary = {}
 	var saves: float = 0.0
 	for crew: Dictionary in crews:
-		if _all_walk(crew) <= saves:
+		if most.call(crew) <= saves:
 			break
 		if crew["old"] < CAMP_MIN_WALK or _is_risky(crew["spot"]):
 			continue
 		var plan: Dictionary = _plan_beside(crew, crew["spot"], crew["old"])
-		if not plan.is_empty() and (minf(plan["old"], LONGEST_WALK) - plan["new"]) * (crew["crew"] as Array).size() > saves:
-			saves = (minf(plan["old"], LONGEST_WALK) - plan["new"]) * (crew["crew"] as Array).size()
+		var saved: float = 0.0 if plan.is_empty() else (minf(plan["old"], LONGEST_WALK) - plan["new"]) * (crew["crew"] as Array).size() / (HALF_AS_MUCH + maxf(0.0, left[crew["resource"]]))
+		if saved > saves:
+			saves = saved
 			plan["kind"] = "beside"
 			best = plan
 	if best.get("glows", false) and (best["crew"] as Array).size() > 1:
@@ -413,6 +432,34 @@ func camp_plan() -> Dictionary:
 			new_one["glows"] = false
 			return new_one
 	return best
+
+
+## A Camp beside this source, wherever it is: one villager builds it and stays.
+func _plan_at(source: ResourceNode) -> Dictionary:
+	var place: Vector2 = source.global_position
+	var spot: Vector2i = _map.world_to_tile(place)
+	var hands: Array = _nearest_hand(place)
+	if hands.is_empty() or _is_risky(spot):
+		return {}
+	var plan: Dictionary = {"crew": hands, "resource": source.resource_type, "trees": place, "old": INF, "new": 0.0, "glows": false,
+		"line": "Camp at the %s" % FreshSite.SOURCE_WORDS[source.kind if source is WildlifeNode else source.resource_type]}
+	if not _map.is_resource_target_visible_to_player(source, 0):
+		return {} if source is WildlifeNode else plan.merged({"kind": "walk", "tile": NONE, "source": source.get_instance_id()})
+	var tile: Vector2i = camp_place(spot)
+	return {} if tile == NONE else plan.merged({"kind": "move", "tile": tile, "source": source})
+
+
+## A Camp for what an order waits for: beside its crew when they walk far, at new
+## places when nobody works on it. {} when they are served, or there is nothing.
+func _plan_for(kind: String, crews: Array[Dictionary]) -> Dictionary:
+	var of_kind: Array = crews.filter(func(crew: Dictionary) -> bool: return crew["resource"] == kind)
+	for crew: Dictionary in of_kind:
+		if crew["old"] >= CAMP_MIN_WALK and not _is_risky(crew["spot"]):
+			var plan: Dictionary = _plan_beside(crew, crew["spot"], crew["old"])
+			if not plan.is_empty():
+				plan["kind"] = "beside"
+				return plan
+	return _plan_move({"crew": [], "resource": kind, "spot": _home_tile()}) if of_kind.is_empty() else {}
 
 
 ## True while this plan can still be carried out as it was shown.
@@ -448,13 +495,19 @@ func _is_risky(tile: Vector2i, from: Vector2i = NONE) -> bool:
 	return false
 
 
-## The lowest stock first, as it is once the Camp is paid. Little gold goes a
-## long way, so it counts double.
-func _by_stock() -> Array[String]:
+## What stays in the bank once the Camp is paid. Little gold goes a long way, so
+## it counts double.
+func _left() -> Dictionary:
 	var cost: Dictionary = BuildingData.get_building_cost(B.RESOURCE_CAMP, 0)
 	var left: Dictionary = {}
 	for kind: String in WorkFinder.JOBS:
-		left[kind] = (ResourceManager.get_resource(0, kind) - int(cost.get(kind, 0))) * (2 if kind == "gold" else 1)
+		left[kind] = float(ResourceManager.get_resource(0, kind) - int(cost.get(kind, 0))) * (2.0 if kind == "gold" else 1.0)
+	return left
+
+
+## The lowest stock first.
+func _by_stock() -> Array[String]:
+	var left: Dictionary = _left()
 	var kinds: Array[String] = WorkFinder.JOBS.duplicate()
 	kinds.sort_custom(func(a: String, b: String) -> bool: return left[a] < left[b])
 	return kinds
@@ -593,7 +646,7 @@ static func next_name(plan: Dictionary) -> String:
 
 
 static func next_line(plan: Dictionary) -> String:
-	return "Camp at the next %s" % next_name(plan)
+	return plan.get("line", "Camp at the next %s" % next_name(plan))
 
 
 ## A Camp at the next trees, gold or berries. `crew` may be empty.
@@ -753,6 +806,12 @@ func _what_blocks(place: Rect2i) -> String:
 				MapData.TileType.FOREST:
 					return "Too close to a tree"
 	return "A building is in the way"
+
+
+## A finished drop-off of this kind stands within so many tiles.
+func has_drop_off(spot: Vector2i, kind: String, tiles: int) -> bool:
+	return _own_buildings([B.TOWN_CENTER, B.RESOURCE_CAMP]).any(func(one: BuildingBase) -> bool:
+		return BuildingData.is_drop_off_for(one.building_type, kind) and _gap(Rect2i(_map.world_to_tile(one.global_position), one.footprint), Rect2i(spot, Vector2i.ONE)) <= tiles)
 
 
 ## Free tiles between two footprints, the longer of the two directions.

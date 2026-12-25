@@ -1454,7 +1454,7 @@ func _on_unit_died(unit: UnitBase, player_id: int) -> void:
 	if player_id == 0:
 		if unit.get("wildlife_hit") == true:
 			if hud != null:
-				hud.show_notification("A boar killed a Villager", KingdomTheme.RUST, 4.0)
+				hud.show_notification("A boar killed a %s" % UnitData.get_unit_name(unit.unit_type, unit.player_owner), KingdomTheme.RUST, 4.0)
 		elif is_instance_valid(_battlefield_feedback) and unit.unit_type != UnitData.UnitType.SCOUT:
 			_battlefield_feedback.call("report_attack", UnitData.get_unit_name(unit.unit_type, unit.player_owner), unit.global_position)
 
