@@ -251,19 +251,24 @@ func _out_of_a_lost_fight() -> void:
 
 ## Raiders at home and a fight they lose out there: a tap that brings them home is a
 ## flight, although enemies wait where it leads (owner 4:19 in round 13: "7 march and
-## fight.", and all seven fell). Not from a fight they win, and not to a place farther on.
+## fight.", and all seven fell). Not from a fight they win, not to any other side, and not
+## when it is only a few steps back.
 func _home_to_other_enemies() -> void:
-	var home: Vector2 = tc.global_position
-	var away: Vector2 = (_field - home).normalized()
-	for case: Array in [[5, 0.5, true], [3, 0.5, true], [2, 0.5, false], [5, 1.5, false], [5, 0.9, false]]:
-		var goal: Vector2 = home.lerp(_field, case[1])
+	var away: Vector2 = (_field - tc.global_position).normalized()
+	var home: Vector2 = FieldOrders.on_ground(tc.global_position - _field).normalized()
+	var side: Vector2 = (home.orthogonal() - home * 0.2).normalized()
+	# Enemies in the fight, how many tiles they are sent to which side, how far the others stand there, do they run?
+	for case: Array in [[5, 15.0, home, 15.0, true], [3, 15.0, home, 15.0, true], [2, 15.0, home, 15.0, false], [5, 15.0, -home, 15.0, false],
+			[5, 12.0, side, 12.0, false], [5, 3.0, home, 3.0, false], [5, 7.0, home, 12.5, false]]:
+		var goal: Vector2 = _field + _on_screen(case[2] * case[1])
+		var there: Vector2 = _field + _on_screen(case[2] * case[3])
 		var men: Array[Node2D] = _squad(T.INFANTRY, 3, _field)
 		var foes: Array[Node2D] = []
 		for index: int in case[0]:
 			foes.append(_foe(_field + away * 40.0 + away.orthogonal() * (index - case[0] * 0.5) * 16.0))
-		var raiders: Array[Node2D] = [_foe(goal), _foe(goal + Vector2(40, 0))]
+		var raiders: Array[Node2D] = [_foe(there), _foe(there + Vector2(40, 0))]
 		# Somebody has to see them.
-		var worker: UnitBase = place(T.VILLAGER, 0, goal + Vector2(-60, 60))
+		var worker: UnitBase = place(T.VILLAGER, 0, there + Vector2(-60, 60))
 		worker.set_process(false)
 		await wait(0.4)
 		await _in_hand(men)
@@ -273,10 +278,15 @@ func _home_to_other_enemies() -> void:
 		main.deck_orders.refresh()
 		var armed: int = (main.deck_orders.handlers[&"field"] as FieldOrders).armed_enemies().size()
 		expect(armed == foes.size() + raiders.size(), "fixture: %d of %d enemies are seen" % [armed, foes.size() + raiders.size()])
-		var tiles: float = FieldOrders.tiles_between(goal, _field)
-		expect(_army._runners(goal).size() == (3 if case[2] else 0), "3 against %d, two other enemies %.0f tiles away %s: %d run" % [case[0], tiles, "towards home" if case[1] < 1.0 else "farther on", _army._runners(goal).size()])
+		expect(_army._runners(goal).size() == (3 if case[4] else 0), "3 against %d, sent %.0f tiles %s, two others at %.1f: %d run" % [case[0], case[1],
+			"home" if case[2] == home else "sideways" if case[2] == side else "farther on", case[3], _army._runners(goal).size()])
 		remove(men + foes + raiders + [worker])
 		await wait(0.3)
+
+
+## A way on the ground, in tiles, as it lies on the screen.
+func _on_screen(ground: Vector2) -> Vector2:
+	return Vector2(32.0 * (ground.x - ground.y), 16.0 * (ground.x + ground.y))
 
 
 func _after_their_first_order() -> void:

@@ -106,6 +106,8 @@ func _check_longest_words(packed: PackedScene, stats: Dictionary) -> Array[Strin
 		print("%s: %s" % [shape[0], card])
 		if not (shape[2] as Rect2).grow(0.5).encloses(card):
 			failures.append("%s: the statistics leave the screen: %s" % [shape[0], card])
+		if absf(card.get_center().x - (shape[2] as Rect2).get_center().x) > 1.0:
+			failures.append("%s: with room below the buttons the statistics stand beside them: %s" % [shape[0], card])
 		if shape[3] > 0.0 and card.intersects(tools):
 			failures.append("%s: the statistics lie under the browser's buttons: %s" % [shape[0], card])
 		var words: Array = screen.stats_container.get_children().map(func(row: Node) -> String: return "%s|%s|%s" % [row.get_child(0).text, row.get_child(1).text, row.get_child(2).text])
