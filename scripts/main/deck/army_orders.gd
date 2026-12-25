@@ -952,7 +952,7 @@ func _tell(node: Node2D) -> void:
 		deck.say({0: "Sacred Site. It is yours. Keep soldiers on it.", 1: "Sacred Site. The enemy holds it."}.get(node.get_player_id(),
 			"Sacred Site. Send soldiers to take it."))
 	elif node is WildlifeNode:
-		deck.say("%s. %d food.%s" % [String(node.kind).capitalize(), node.remaining, " Soldiers do not hunt." if main.game_map.selection_mgr.picked_kind() == TapRules.Picked.SOLDIERS else ""])
+		deck.say("%s. %d food." % [String(node.kind).capitalize(), node.remaining])
 	elif node is BuildingBase:
 		deck.say("Enemy %s. %d of %d health." % [node.building_name, ceili(node.hp), ceili(node.max_hp)])
 	elif node is ResourceNode:
