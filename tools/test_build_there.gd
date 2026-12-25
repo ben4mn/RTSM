@@ -297,7 +297,7 @@ func _tower() -> void:
 	deck.close_bar()
 	await look_at_place(tc.global_position)
 	await wait(0.6)
-	tap_at(_spot(B.HOUSE, _tile(farm)))
+	tap_at(open_ground())
 	await frames(2)
 	expect(_last() == farm, "with the row closed a tap moves the Farm")
 	await _finish()
