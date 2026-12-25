@@ -247,12 +247,17 @@ func _after_their_first_order() -> void:
 		tap_at(_dot(_far))
 		expect(men.all(_goes_to.bind(_far)), "picked again by %s %d go: '%s'" % ["the button" if by_button else "a box", men.filter(_goes_to.bind(_far)).size(), line()])
 		await wait(0.8)
-	# Nobody was picked: nobody is afterwards, and the small map looks.
+	# Nobody was picked: nobody is afterwards.
 	_stop(men)
+	var other: UnitBase = _foe(_field + Vector2(70, 40))
 	await _nobody_picked()
 	tap_at(screen_of(foe.get_visual_position()))
 	expect(men.all(func(man: UnitBase) -> bool: return man.attack_target == foe) and _sel.selected.is_empty(), "a tap on an enemy leaves %d in the hand: '%s'" % [_sel.selected.size(), line()])
-	remove(men + [foe])
+	# At once another: he counts, too.
+	await wait(0.2)
+	tap_at(screen_of(other.get_visual_position()))
+	expect(men.all(func(man: UnitBase) -> bool: return man.attack_target == other), "a quick tap on the next enemy means nothing: '%s'" % line())
+	remove(men + [foe, other])
 	# The fight he looked away from is told no longer.
 	main._battlefield_feedback.fronts.clear()
 	(main.deck_orders.handlers[&"field"] as FieldOrders)._hits.clear()

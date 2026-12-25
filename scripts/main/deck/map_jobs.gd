@@ -92,13 +92,16 @@ func tap(found: Dictionary, world: Vector2) -> bool:
 	var selection: SelectionManager = main.game_map.selection_mgr
 	_before_it = null
 	_sent_there = {}
-	if GameManager.current_state != GameManager.GameState.PLAYING or selection.let_go_recently():
+	if GameManager.current_state != GameManager.GameState.PLAYING:
 		return false
 	var army: ArmyOrders = orders.handlers[&"army"]
 	var seen: Dictionary = selection.building_seen_at(world) if found["under"] == TapRules.Under.GROUND else {}
 	if not seen.is_empty() and army.send_near({"kind": &"march", "place": world, "seen": seen}):
 		orders.refresh()
 		return true
+	# Right after an order only a man or a building of his is meant for certain.
+	if selection.let_go_recently() and found["under"] != TapRules.Under.ENEMY:
+		return false
 	if army.went_just_now() and found["under"] not in [TapRules.Under.OWN_UNIT, TapRules.Under.OWN_BUILDING, TapRules.Under.ENEMY]:
 		army.say_nobody(true)
 		return true

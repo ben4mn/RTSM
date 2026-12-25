@@ -37,7 +37,10 @@ func _init(deck: ControlDeck, card: StringName, for_title: String, cost: Diction
 	id = card
 	args = with
 	title = for_title
-	lower(cost)
+	# What it does not cost it does not wait for: prices name every resource, some with 0.
+	for kind: String in cost:
+		if int(cost[kind]) > 0:
+			_cost[kind] = int(cost[kind])
 	_left = seconds
 	_turn_in = turn_in
 	_early = not has_turn()
@@ -53,15 +56,6 @@ func is_same_tap() -> bool:
 ## What it still lacks beyond `promised`, {} once it could be paid.
 func lacks(promised: Dictionary = {}) -> Dictionary:
 	return ResourceManager.get_missing_resources(0, _with(promised))
-
-
-## The price fell while it waited. What it does not cost it does not wait for:
-## prices name every resource, some with 0.
-func lower(cost: Dictionary) -> void:
-	_cost = {}
-	for kind: String in cost:
-		if int(cost[kind]) > 0:
-			_cost[kind] = int(cost[kind])
 
 
 ## True when nothing but the price is missing.

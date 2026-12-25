@@ -583,11 +583,6 @@ func _waits_for_its_own_price_only() -> void:
 	tap(&"train:hire")
 	expect(main.hire.state()["coming"].size() == 1, "Hire waits for a Warrior's food: %s" % line())
 	deck.undo.clear()
-	var kept := KeptTap.new(deck, &"train:villager", "Villager", {"food": 60})
-	kept.lower({"food": 50, "wood": 0, "gold": 0})
-	_bank(50, 0, 0)
-	expect(kept.lacks({"wood": 20, "gold": 50}).is_empty(), "a lower price waits for %s" % kept.lacks({"wood": 20, "gold": 50}))
-	deck.undo.clear()
 	deck.close_bar()
 
 
