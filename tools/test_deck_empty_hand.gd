@@ -97,6 +97,17 @@ func _a_button_and_the_small_map() -> void:
 	expect(_same(_sel.selected, men), "with a finger on the small map a held button takes %d" % _sel.selected.size())
 	touch(1, _dot(_far), false)
 	touch(0, center(&"army:infantry"), false)
+	# The map first, the button late: the view has gone there, and the order counts too.
+	_stop(men + bows)
+	await _nobody_picked()
+	touch(1, _dot(_far), true)
+	await wait(0.4)
+	touch(0, center(&"army:infantry"), true)
+	await wait(0.1)
+	touch(1, _dot(_far), false)
+	touch(0, center(&"army:infantry"), false)
+	await frames(2)
+	expect(men.all(_goes_to.bind(_far)) and _sel.selected.is_empty(), "the map first, the button late: %d go, %d in the hand" % [men.filter(_goes_to.bind(_far)).size(), _sel.selected.size()])
 	remove(men + bows + [aside])
 
 
@@ -259,6 +270,17 @@ func _see_town() -> void:
 	expect(raid.is_visible_in_tree() and raid.caption == "Back" and raid.note == "to 3 soldiers", "nothing leads back to the fight: '%s' '%s'" % [raid.caption, raid.note])
 	tap(&"field:raid")
 	expect(map.camera.position.distance_to(there) < 60.0 and _same(_sel.selected, men), "back in the fight with %d in the hand" % _sel.selected.size())
+	# Two thumbs hold nobody in the hand, and want to come back too.
+	for man: UnitBase in men:
+		man.command_attack(foe)
+	await _nobody_picked()
+	await wait(0.5)
+	main.deck_orders.refresh()
+	tap(&"pad:look")
+	await wait(0.9)
+	expect(raid.is_visible_in_tree() and raid.caption == "Back", "with nobody in the hand nothing leads back to the fight")
+	tap(&"field:raid")
+	expect(map.camera.position.distance_to(there) < 60.0 and _sel.selected.is_empty(), "back in the fight with %d in the hand, not nobody" % _sel.selected.size())
 	remove(men + [scout, foe])
 
 

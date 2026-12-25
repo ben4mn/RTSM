@@ -214,6 +214,12 @@ func _test_empty_ring() -> void:
 	expect(not notices().any(func(one: String) -> bool: return "Nobody" in one), "it cries at the first step out of the ring")
 	_pass(1.5)
 	expect(await _told("Nobody is in the ring. Its clock runs back"), "nobody says that the clock runs back: %s" % [notices()])
+	# Back at the start nothing runs back.
+	_site.victory_timer = 0.0
+	(main.deck_orders.handlers[&"field"] as FieldOrders).notices = NoticeRules.new()
+	for turn: int in 3:
+		_pass(21.0)
+		expect(await _told("", "Nobody"), "with an empty clock it says that it runs back: %s" % [notices()])
 
 
 ## Before it wakes nobody wins by it, whoever stands there.

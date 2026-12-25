@@ -501,8 +501,8 @@ func _lift_type(id: StringName) -> void:
 ## The largest group of the picked comes into view. One more tap, not in the
 ## same hurry, goes on to the next largest group, and round. When those you see stand
 ## about and others of them fight elsewhere, it goes there at once. From a fight it never
-## leads away: a type button then takes the others of its kind, and the view stays, for
-## that is where you want them.
+## leads away: a type button then takes the others of its kind as well, and the view
+## stays, for that is where you want them.
 func _tap_again(id: StringName) -> void:
 	_is_used = false
 	var men: Array = _picked().filter(picker.is_fighter)
@@ -511,7 +511,7 @@ func _tap_again(id: StringName) -> void:
 	var is_next_due: bool = _is_next_due(id, men) or not fight.is_empty()
 	_tapped_at = Time.get_ticks_msec()
 	if is_next_due and not next.is_empty() and ArmyPicker._is_fighting(men):
-		_select(next)
+		_select(men + next)
 		deck.say("%d more %s picked." % [next.size(), DeckWords.PLAIN[TYPE_OF[id]][0 if next.size() == 1 else 1]])
 	elif is_next_due and not next.is_empty():
 		_select(next)

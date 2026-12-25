@@ -27,7 +27,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 			if town == null:
 				deck.say("No town left.")
 				return
-			if (orders.handlers[&"army"] as ArmyOrders).is_fight_watched():
+			if (orders.handlers[&"army"] as ArmyOrders).is_fight_watched() or deck.snapshot.get("fighting", false):
 				(orders.handlers[&"field"] as FieldOrders).keep_way_back()
 			look.show(town.global_position)
 			# What he does at home is for others: in ten matches of testers 61 of 62

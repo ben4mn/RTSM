@@ -311,7 +311,7 @@ func tapped(who: Dictionary, type: int = ANY_TYPE) -> Dictionary:
 
 func _tapped(who: Dictionary, type: int) -> Dictionary:
 	var all: int = 0
-	var most_away: int = 0
+	var army_away: Array = []
 	var fight_seen: bool = false
 	var here: Array = []
 	var seen_here: Array = []
@@ -329,8 +329,8 @@ func _tapped(who: Dictionary, type: int) -> Dictionary:
 			seen_here.append_array(seen)
 			shown_here.append_array(shown)
 			fight_seen = fight_seen or group["fights"]
-		elif not group["posted"]:
-			most_away = maxi(most_away, men.size())
+		elif not group["posted"] and men.size() > army_away.size():
+			army_away = men
 		if not group["posted"]:
 			all += men.size()
 		var fights: bool = group["fights"] and (type != ANY_TYPE or men.size() >= GROUP_LEAST)
@@ -348,13 +348,14 @@ func _tapped(who: Dictionary, type: int) -> Dictionary:
 		here = _without(here, stay)
 		seen_here = _without(seen_here, stay)
 		shown_here = _without(shown_here, stay)
-	var is_army: bool = here.size() >= most_away * MAIN_SHARE
+	var is_army: bool = here.size() >= army_away.size() * MAIN_SHARE
 	if type == ANY_TYPE:
 		is_army = is_army and (fight_seen or shown_here.size() >= GROUP_LEAST or shown_here.size() >= all * NEAR_SHARE) \
 			or fight_seen and shown_here.size() >= GROUP_LEAST
 	if not is_army and (type == ANY_TYPE or is_post):
-		if fight_seen and best["men"].size() >= most_away:
-			var others: Array = _without(best["men"], here)
+		if fight_seen:
+			# Not a few who fight or burn something elsewhere.
+			var others: Array = _without(army_away, here)
 			return {"men": here + others, "near": true, "on": 0, "stay": [], "far": others.size()}
 		return best
 	var gone: Array = passing(here)

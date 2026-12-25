@@ -151,7 +151,7 @@ func _touch_small_map(kind: StringName, place: Vector2, goal: Vector2) -> void:
 		_army().finish_press()
 		_army().pull_to(PullRules.Stroke.UP if kind == &"pull_up" else PullRules.Stroke.DOWN, goal)
 		return
-	if kind == &"down":
+	if kind == &"down" or kind == &"tap" and _army().is_button_held():
 		_sends_on_lift = _can_send()
 	if kind == &"drag_move" or not _sends_on_lift:
 		if kind != &"tap":
@@ -333,7 +333,7 @@ func _watch_site() -> void:
 
 
 func _watch_ring(site: Node2D) -> void:
-	if site.owning_player != 0 or site.get_status()["phase"] != "unguarded":
+	if site.owning_player != 0 or site.get_status()["phase"] != "unguarded" or site.victory_timer <= 0.0:
 		_empty_since = INF
 		return
 	_empty_since = minf(_empty_since, GameManager.game_time)

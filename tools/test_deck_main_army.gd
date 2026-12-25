@@ -70,7 +70,16 @@ func _a_man_fights_before_your_eyes() -> void:
 	tap(&"army:all")
 	expect(_same(_sel.selected, men + one) and map.camera.position == view, "a man fights in view and Army takes %d of 7: '%s'" % [_sel.selected.size(), line()])
 	expect(line() == "7 picked. 6 are elsewhere.", "it says '%s'" % line())
-	remove(men + one + [foe])
+	# Three who fight somewhere else are not the main army.
+	var raid: Array[Node2D] = _squad(T.CAVALRY, 3, _far_from_both())
+	var other: UnitBase = _foe(raid[0].global_position + Vector2(24, 20))
+	for man: UnitBase in raid:
+		man.command_attack(other)
+	await _nobody_picked(tc.global_position)
+	main.deck_orders.refresh()
+	tap(&"army:all")
+	expect(_same(_sel.selected, men + one), "one fights in view, three elsewhere, six stand: Army takes %d of 7, %d of the raid: '%s'" % [_sel.selected.size(), raid.filter(func(man: Node2D) -> bool: return man in _sel.selected).size(), line()])
+	remove(men + one + raid + [foe, other])
 
 
 ## In a fight a second tap on a type button brings the others of that kind.
@@ -89,7 +98,7 @@ func _the_others_of_this_kind() -> void:
 	expect(_same(_sel.selected, here), "Riders takes %d, not the 3 who fight here" % _sel.selected.size())
 	await wait(0.8)
 	tap(&"army:cavalry")
-	expect(_same(_sel.selected, others) and map.camera.position == view, "one more tap takes %d of the 5 others, the view stays %s: '%s'" % [_sel.selected.size(), map.camera.position == view, line()])
+	expect(_same(_sel.selected, here + others) and map.camera.position == view, "one more tap takes %d of all 8, the view stays %s: '%s'" % [_sel.selected.size(), map.camera.position == view, line()])
 	expect(line() == "5 more Riders picked.", "it says '%s'" % line())
 	# In a hurry, or after an order, a second tap only makes sure of those here.
 	for hurried: bool in [true, false]:
@@ -242,6 +251,18 @@ func _is_seen(men: Array) -> bool:
 
 func _same(some: Array, others: Array) -> bool:
 	return some.size() == others.size() and some.all(func(unit: Variant) -> bool: return unit in others)
+
+
+func _far_from_both() -> Vector2:
+	for x: int in range(8, MapData.MAP_WIDTH - 8, 3):
+		for y: int in range(8, MapData.MAP_HEIGHT - 8, 3):
+			var at: Vector2 = map.tile_to_world(Vector2i(x, y))
+			if FieldOrders.tiles_between(at, _field) > 24.0 and FieldOrders.tiles_between(at, _home) > 24.0 and FieldOrders.tiles_between(at, map.sacred_site.global_position) > 14.0 \
+					and range(-2, 3).all(func(step: int) -> bool: return map.is_tile_walkable(Vector2i(x + step, y)) and map.is_tile_walkable(Vector2i(x, y + step))) \
+					and main._player_buildings[1].all(func(entry: Variant) -> bool: return not is_instance_valid(entry) or FieldOrders.tiles_between(at, entry.global_position) > 16.0):
+				return at
+	expect(false, "no third place")
+	return _field
 
 
 func _open_field() -> Vector2:
