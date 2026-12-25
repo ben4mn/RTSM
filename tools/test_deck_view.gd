@@ -546,7 +546,10 @@ func _test_undo() -> void:
 	expect(undo.size.x > 100.0, "a new purchase does not show its words")
 	await wait(3.4)
 	tap(&"undo:last")
-	expect(undone == ["Farm"], "the arrow undid %s" % [undone])
+	expect(undone.is_empty() and undo.size.x > 100.0, "the bare arrow undid %s, %d wide" % [undone, undo.size.x])
+	await wait(0.4)
+	tap(&"undo:last")
+	expect(undone == ["Farm"], "with its words back it undid %s" % [undone])
 	main.deck_orders.set_process(true)
 	deck.undo.clear()
 

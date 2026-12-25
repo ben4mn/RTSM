@@ -304,7 +304,8 @@ func _test_bell() -> void:
 	tap(&"field:bell")
 	expect(town.bell_active, "the bell did not ring")
 	(main.deck_orders.handlers[&"field"] as FieldOrders).get("_hits").clear()
-	await wait(0.6)
+	# It turns after a moment, and is deaf for 0.7 s then.
+	await wait(1.1)
 	expect(bell.is_visible_in_tree() and bell.caption == "Back to work" and bell.position == at, "then it says: %s" % bell.caption)
 	tap(&"field:bell")
 	expect(not town.bell_active, "back to work did not end the bell")

@@ -488,8 +488,8 @@ func _second_upgrade_waits() -> void:
 	deck.undo.clear()
 
 
-## In a fight Undo is an arrow only: it still takes back the upgrade that waits,
-## and its mark goes with it. Tapping the card again takes the entry off Undo.
+## In a fight Undo is an arrow only, and its first tap says what it takes back: the upgrade
+## that waits, and its mark goes with it. Tapping the card again takes the entry off Undo.
 func _undo_of_a_waiting_upgrade() -> void:
 	const ARMOR := &"upgrades:armor"
 	_bank(0, 0, 0)
@@ -503,8 +503,11 @@ func _undo_of_a_waiting_upgrade() -> void:
 	deck._undo_words_left = 0.0
 	deck._place_undo(true)
 	tap(&"undo:last")
+	expect(card(ARMOR).kept and line().begins_with("Tap again to undo: Armor"), "the bare arrow says: '%s'" % line())
+	await wait(0.4)
+	tap(&"undo:last")
 	main.deck_orders.refresh()
-	expect(not card(ARMOR).kept and deck.undo.size() == 0, "the small arrow leaves the mark on the card")
+	expect(not card(ARMOR).kept and deck.undo.size() == 0, "Undo leaves the mark on the card")
 	await wait(0.5)
 	tap(ARMOR)
 	await wait(0.5)

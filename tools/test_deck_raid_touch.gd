@@ -356,16 +356,6 @@ func _test_bell_meaning() -> void:
 	await wait(0.3)
 	tap(&"field:bell")
 	expect(other.bell_active, "a second later the bell does not ring")
-	await wait(0.6)
-	# It turns in the moment the thumb lands.
-	touch(0, center(&"field:bell"), true)
-	_field.set("_bell", "hide")
-	Garrison.release(other)
-	main.deck_orders.refresh()
-	touch(0, center(&"field:bell"), false)
-	expect(not other.bell_active and not tc.bell_active, "it turned under the thumb, and hides them again")
-	Garrison.ring(other)
-	await wait(0.8)
 	# It falls silent by itself under a thumb: lifting must not ring it again.
 	_field.get("_hits").clear()
 	await wait(0.8)

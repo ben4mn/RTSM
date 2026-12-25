@@ -203,9 +203,9 @@ func _a_few_who_leave_call_nobody_back() -> void:
 
 ## Three are sent after the eight who fight there, with an order of their own. The eight
 ## run, and the three with them. Ten are an army of their own and go on; so do three when
-## those who run have fought somewhere else.
+## those who run have fought somewhere else, or when half of the eight stay.
 func _who_is_sent_after_them() -> void:
-	for case: Array in [[3, 0.0], [10, 0.0], [3, 620.0]]:
+	for case: Array in [[3, 0.0, 8], [10, 0.0, 8], [3, 620.0, 8], [3, 0.0, 4]]:
 		var field: Vector2 = _open_field(tc.global_position, 34)
 		var house: BuildingBase = _house(field)
 		var aside: Vector2 = (tc.global_position - field).normalized().orthogonal() * case[1]
@@ -216,12 +216,13 @@ func _who_is_sent_after_them() -> void:
 		await step(0.5)
 		_send(late, TapRules.Order.MARCH, null, field + Vector2(-60, 60))
 		await step(0.5)
-		_sel.select_many(first)
-		(main.deck_orders.handlers[&"army"] as ArmyOrders)._fall_back(first)
+		var leave: Array[Node2D] = first.slice(0, case[2])
+		_sel.select_many(leave)
+		(main.deck_orders.handlers[&"army"] as ArmyOrders)._fall_back(leave)
 		await frames(3)
 		var there: Vector2 = first[0].move_target
 		var turned: int = late.filter(func(man: UnitBase) -> bool: return FieldOrders.tiles_between(man.move_target, there) < 6.0).size()
-		expect(turned == (3 if case == [3, 0.0] else 0), "%d come and the eight, %d px beside, leave: %d turn back: '%s'" % [case[0], case[1], turned, line()])
+		expect(turned == (3 if case == [3, 0.0, 8] else 0), "%d come and %d of the eight, %d px beside, leave: %d turn back: '%s'" % [case[0], case[2], case[1], turned, line()])
 		remove(first + late)
 		_raze(house)
 

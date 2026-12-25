@@ -331,6 +331,14 @@ func _tower() -> void:
 			expect(place.is_empty(), "with enemies in the town it goes up %s" % place)
 		else:
 			expect(place.get("words", "") == "at home" and Vector2(place["tile"] - tc_tile()).length() <= 9.0 and not _orders.sites.is_threatened(place["tile"]), "with enemies %d tiles from the town it goes up %s" % [steps, place])
+	# One is enough at home.
+	var guard: BuildingBase = main._spawn_building(B.WATCH_TOWER, 0, tc_tile() + Vector2i(-5, 0))
+	guard.complete_instantly()
+	_orders.sites.threats = [Vector2(tc_tile() + Vector2i(11, 0))] as Array[Vector2]
+	place = _orders.sites.tower_place()
+	expect(place.is_empty(), "with a Tower at home a second one goes up %s" % place)
+	guard._destroy()
+	await frames(3)
 	_orders.sites.threats = []
 	var field: FieldOrders = main.deck_orders.handlers[&"field"]
 	field._hits.clear()

@@ -105,7 +105,6 @@ func refresh(snapshot: Dictionary) -> void:
 	if bell != "":
 		if cards[BELL].visible and _rings != bell:
 			# In the same place the opposite: a thumb on its way meant the one before.
-			cards[BELL].cancel_press()
 			cards[BELL].ignore_presses(ControlDeck.LEAVE_MSEC)
 		_rings = bell
 		var words: Array = BELL_WORDS[bell]
