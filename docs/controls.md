@@ -10,7 +10,7 @@ What the player sees and does. Numbers in "units" are layout units (48 units is 
   1. People picked, and one of them fights or an enemy soldier is on the screen: **an order**. One exception: you have touched a single man, he is alone in your hand, and the finger is now right on another soldier of yours, nearer than any enemy: that one is picked instead.
   2. People picked, in peace: one of your own people who stands right under the finger **answers**, with villagers picked a building does too. With somebody else in the hand the finger must be on the man himself. Everything else is an order; a soldier who only walks past takes no tap away.
   3. Nobody picked, and you let go of somebody a moment ago (0.7 s): **nothing** there, and no job anywhere.
-  4. Nobody picked, and a row has just placed a building by itself (6 s): open ground means **there instead**.
+  4. Nobody picked, and the row that is still open has placed a building by itself: open ground means **there instead**, until it is more than half built.
   5. Nobody picked: **a job**, else a building or a person, else nothing.
   - In peace food, gold, an animal and a Farm are a job whoever is picked: idle people go, and your soldiers stay in the hand. A tree and your own buildings are ground for soldiers.
 - **An order never buys or closes anything.**
@@ -23,7 +23,7 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 | Part | Place | Contents |
 |---|---|---|
 | **Town strip** | top left, 48 tall | Food, Wood, Gold (stock large, below it the word and the villagers on it), Homes ("24/50"), Age up, called "Upgrades" from Age II on |
-| **Top right** | 48 tall | pause with clock; left of it the Sacred chip, from one minute before the site opens ("0:56 Opens", "3:12 Theirs") |
+| **Top right** | 48 tall | pause with clock; left of it the Sacred chip, from one minute before the site opens: "0:56 Opens", "3:12 Theirs", "2:40 Enemy" while they take it from you, "2:40 Empty" while nobody of yours stands in the ring |
 | **Minimap** | under pause | a diamond turned like the field, box 144x90, on an opened Duo 176x110. While they fight behind it, or enemies come, its ground turns see-through and the dots stay |
 | **Notices** | under the strip, left, 48 tall | at most two, side by side. The raid notice stands first |
 | **Bell** | left edge, under the raid notice | "Hide villagers" / "Back to work" |
@@ -42,21 +42,21 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 - **A tap that only lacks money waits:** the card wears a small clock, the line says what is missing, and it is bought when the money is there, for up to 20 s, the oldest first. The next age waits without a limit and holds up none of the others. Up to three wait at once.
   - **Every tap on a unit is one more.** The badge counts them, Undo takes them back one by one. On a building, an upgrade or an age a second tap buys it if the money is there, else takes it back.
   - A building placed by hand stands on the map as a shadow until it is paid.
-  - Whoever spends what the oldest one lacks is told: "That delays Age III."
+  - Whoever spends what the oldest one lacks is told: "That delays Range." For the next age the line says it once, whatever else waits: "That delays Age II."
 
-**Touches.** Each visible button takes touches on itself and 6 units around it, and where it stands at the edge of the screen, all the way out to that edge; an open bar its cards, the gaps between them and the strip below. A finger on the narrow edge round a button presses that button. Everything else belongs to the map. A finger that rests on a button never blocks another finger.
+**Touches.** Each visible button takes touches on itself and 6 units around it, and where it stands at the edge of the screen, all the way out to that edge; an open row its whole band, from the first place to the last, and the strip below it: **no tap in an open row ever reaches the map.** In the bar of a building the free places at the ends are the map's. A finger on the narrow edge round a button presses that button. Everything else belongs to the map. A finger that rests on a button never blocks another finger.
 
 **Look.**
 - **Gold fill: do this now.** While your soldiers fight on the screen only the bell may be gold; the others wait with a thin gold edge.
 - **Parchment fill with an X, "Close":** the button whose row is open.
 - **Light edge:** these soldiers are picked. Not picked: dimmed.
 - **Mint star:** the best answer to the soldiers you have seen. **Mint dot or edge:** new since the last age. **Small plus:** this card builds the building first.
-- **Cards of a later age** are not drawn. Their places stay free; a tap there does nothing.
+- **Cards of a later age** are not drawn. Their places stay free; a tap there says what comes: "Siege comes with Age III".
 - One layout for all cards: name on top, picture left, prices right, progress along the bottom edge, number queued in the corner. A price you lack is light red and underlined.
 - Ages are called Age I, Age II, Age III everywhere.
 
 ## The town (top strip)
-- **Food, Wood, Gold:** tap sends everybody who stands idle there; with nobody idle, one from the job with most villagers. Hold: one more every 0.3 s. A small villager flies to the chip and Undo says what happened. The last one on a job stays. "+3" in the corner of the stock you need most: so many stand idle.
+- **Food, Wood, Gold:** tap sends everybody who stands idle there; with nobody idle, one from the job you have the largest stock of, of equals the one with most villagers. Hold: one more every 0.3 s. A small villager flies to the chip and Undo says what happened. The last one on a job stays. **Food** knows every bush, deer and sheep near home; when nothing is left it says "No food left nearby. Tap again for a Farm.", and the second tap builds one. "+3" in the corner of the stock you need most: so many stand idle.
 - **Homes:** tap builds a House near home. Gold when three places or fewer are left and no House is on its way. "+20" while one is being built.
 - **Age up / Upgrades:** opens the Upgrades bar. The ring fills towards the price and shows the progress while the age runs. The small number says how many upgrades you can pay now.
 
@@ -74,17 +74,17 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 **Build** (one row): House, Farm, Camp, Town, Barracks, Range, Stable, Tower. The Smithy comes with Attack or Armor, the Workshop with Siege: a tap there builds it.
 - Tap builds near home at once; the nearest free villager goes, the camera stays. **What finds its place by itself keeps away from a fight:** 14 tiles from enemies you see and from a raid that was told, else at the next safe town: "Range placed at 2nd town." There is none: "No safe place near home. Drag it onto the map." A place you choose yourself is always allowed.
 - **Placing a building empties your hand,** so that the next tap can move it. Only soldiers whose fight you watch stay, and then the line offers no move.
-- **Not there? Tap where it should stand.** For 6 s, with nobody picked, the next tap on the map moves it, also a tap on one of your people: "House moves there." The whole price comes back, the same villagers build it, one Undo takes it away. The dark still means the Scout. Any button except the pad and the small map ends it, and so does picking somebody or sending somebody to a job.
+- **Not there? Tap where it should stand.** While the row is open and nobody is picked, a tap on the map moves it, until it is more than half built; in the first 6 s also a tap on one of your people: "House moves there." With the row closed a tap is what it always is. The whole price comes back, the same villagers build it, one Undo takes it away. The dark still means the Scout. Any button except the pad and the small map ends it, and so does picking somebody or sending somebody to a job.
 - **The Camp card names what it is for** and shows its picture: "Wood camp", "Gold camp", "Food camp". A tap puts it where it is needed most: at the source you asked for, for what a waiting order lacks, for a crew whose trees run out, for one that walks far, else for the stock you have least of. Always at a source you can see near home that holds clearly more than the Camp costs; only a source you asked for, or the last trees running out, sends somebody farther. One or two who walk far get no Camp, three do. What it offers stays the same while the row is open. Gold fill when it saves them a long way.
   - **After the tap the card keeps the name of that Camp** as long as you can move it. One more tap pays nothing and shows the next one: "Next: a Gold camp. Tap again to build it."
   - The line: "Gold camp placed. Tap the map to move it.", after a few times only "Gold camp placed." Off the screen, or under a button, it says where: "Wood camp placed beside 3 villagers.", "Gold camp placed under the small map."
-  - While the row is open a tap on trees, gold, berries, deer or a boar moves the fresh Camp beside them: "Camp moves to the berries." Is it as near as it can be, the line says so. With the row closed such a tap is a job, unless the source is too far from home: then the Camp moves there. Open ground moves it in both cases. A stray sheep is always the Scout's.
+  - While the row is open a tap on trees, gold, berries, deer or a boar moves the fresh Camp beside them: "Camp moves to the berries." Is it as near as it can be, the line says so. A stray sheep is always the Scout's.
   - Trees nobody sees yet: "Wood camp: the crew goes there first". The same tap turns the crew.
-  - **Then the nearest source in sight without a Camp of its own.** For 30 s after a source is used up the Camp is for that kind. What the card showed when your thumb came down is what you get.
+  - **Then the nearest source in sight without a Camp of its own.** Once the line has said "Gold is nearly gone. Tap Build, then Camp.", the Camp is for that until one stands or nothing is missing any more. The line never asks for a Camp the card would not offer: "The next gold is not safe." What the card showed when your thumb came down is what you get.
   - Nothing fits, and the card is only "Camp": a tap lights it, and the line says why: "Every source has a Camp. Tap a place.", "Nothing near needs a Camp. Tap a place.", "No source in sight near home. Tap a place." or "Enemies are too near. Tap a place."
 - **A lit card you leave** says so: "Camp not placed."
-- **Town:** a tap finds the place by itself: free gold with food or wood beside it, 14 to 28 tiles from home. It moves like any other. Without such a place the card lights, then tap the map.
-- **Tower:** a tap lights the card: "Tap where the Watch Tower should stand."
+- **Town:** a tap finds the place by itself: free gold with food or wood beside it, 14 to 28 tiles from home, never within 14 tiles of a Sacred Site that is not yours, nor where armed enemies stood in the last 30 s. A Camp for a source nobody works at keeps away from there, too. It moves like any other. Without such a place the card lights, then tap the map.
+- **Tower:** a tap puts it where it is needed most: beside the workers who were raided last, else at the gold, else at the crew farthest from home, on the side they come from: "Tower at the gold mine. Tap the map to move it." Never where enemies are in sight or a Tower stands already. Without such a place the card lights: "Tap where the Watch Tower should stand."
 - **A Farm that starts by itself** names its price ("No food in reach: a Farm, 60 wood.") and has its own Undo; after that none starts for a minute.
 - Any card can be dragged onto the map: a ghost rides above the finger, let go to build, over the bar to cancel. Meanwhile the other cards fade away.
 - A picked villager is the builder. Several buildings in a burst go to one builder, one after the other.
@@ -124,7 +124,7 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
 - **Notice** the moment enemies come: it names the place. "5 enemies at home", "at 2nd town", "at your workers", "at the north shrine", "at the Sacred Site", "at your Barracks", "at your 7 soldiers". A Scout alone is a quiet one: "Enemies at your Scout". Tap: the view shows the fight, and what is struck, in the free part of the screen, at home the raider nearest to what he strikes, and the soldiers there are picked, except those who march elsewhere; they stay picked while enemies are near. **Whom you had just picked stays in your hand,** when they are more than those there and not in a fight themselves: "Your 3 are far away. Tap an enemy to call them." Nobody there: the line says how to call them. Too few there: "2 here. Tap Army to call 5." Too late: "North shrine: they lost 3, you none.", or "They are gone."
 - **Back:** after that tap the card reads "Back, to 15 soldiers" for 10 s. A tap returns the view and the people you had in your hand, without those you have sent elsewhere since. It stays when you pick somebody else there: do one thing, then go back. A new raid takes the card at once. **See town, tapped while you watch a fight, leaves the same card,** also with nobody picked.
 - A notice that another one has just replaced still answers for half a second: a tap means the one you saw.
-- **Bell**, with every notice that names a town: "Hide villagers", then "Back to work", which turns gold when the raiders are gone. It works wherever you look. Villagers also run into Watch Towers.
+- **Bell**, with every notice that names a town: "Hide villagers", then "Back to work", which stays as long as villagers hide and turns gold when the raiders are gone. It works wherever you look. **Or tap the bell or the number above the building** they hide in: "3 villagers go back to work." Soldiers inside stay. Villagers also run into Watch Towers.
 - **The rival raids, too.** On Medium, and on Hard while his own town is safe, two to four Riders or Warriors may come round the edge of the map to your villagers while your army is away, first at about 2:00 to 3:00. A Watch Tower or five soldiers at home turn them round. The bell hides the villagers; then they burn a House, Farm or Camp. On Easy a few men visit you from 2:30 on, with a horn; have you eight soldiers earlier, two or three come from about 1:25.
 - **Loot:** setting fire to a House, Farm or Camp pays 40 gold at once, a slain villager 20 gold and his load; Raiders get three times that. Riders catch villagers who run. The gold rises where it was earned: "+150 loot". A raid that killed three or more is summed up: "Raid: +260 gold. 10 villagers. You lost 4".
 
@@ -167,7 +167,7 @@ The right people go, those with nothing to do first. When nobody is idle, one le
 - **Trees, food, gold, deer:** the idle villagers, up to six at one place. **On the picture of a source you mean the source,** also when somebody works, walks or stands in front of it. **Every further tap on the same source sends one more:** "6 villagers work there already.", "Everybody works on gold already." Only a quick double tap on somebody in front of the source is the man. An animal under the finger counts before your man who only stands beside it. **An empty Farm:** one. More than 14 tiles from every Town Center and Camp: "Too far from home. Build a Camp there first.", and for 30 s the Camp card means that very place.
 - **A boar:** up to three idle soldiers, also those on their way back from another boar, else four villagers. Soldiers in your hand hunt it, too. They fight enemies they meet on the way, and afterwards go back to where they stood, or on to the stop you pulled up for them.
 - **A building site without a builder:** the nearest villager: "1 villager builds the House." The next tap opens its bar with Cancel. **A damaged building:** its bar opens with Repair first, not while enemies are near.
-- **A shrine** that is full or not yours: the three nearest idle soldiers. **The Sacred Site**, once open: the idle soldiers of your largest group.
+- **A shrine** that is full or not yours: the three nearest idle soldiers. The sign above a full one counts as well. On one of yours that still fills: "100 gold here in 40 s." **The Sacred Site**, once open: the idle soldiers of your largest group.
 - **After a raid** one notice names the damaged buildings; a tap on it sends villagers to them.
 - **An enemy, or a building of his:** the soldiers who are within 12 tiles of it or on their way there attack it: "4 attack the House." So the hand may be empty while they go from House to House. The army is never called across the map by it. Nobody there: "Enemy Archer. Tap Army, then him."
 
