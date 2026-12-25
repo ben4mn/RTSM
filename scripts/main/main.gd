@@ -2938,6 +2938,8 @@ func _process(delta: float) -> void:
 			playtest.call("record_event", "game_sample", {
 				"game_seconds": GameManager.game_time,
 				"frames_per_second": Engine.get_frames_per_second(),
+				# The longest of the last second: a slow phone with short work waits for its graphics.
+				"longest_work_ms": snappedf(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0, 0.1),
 				"game_speed": Engine.time_scale,
 				"ui_scale": GameManager.ui_scale,
 				"selection_count": game_map.selection_mgr.selected.size(),

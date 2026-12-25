@@ -61,7 +61,7 @@ function fakeWindow(options = {}) {
     function all(node) { return [node, ...node.children.flatMap(all)]; }
     const document = target('document');
     Object.assign(document, {
-        body, hidden: false, createElement: target,
+        body, hidden: false, visibilityState: 'visible', createElement: target,
         getElementById: id => all(body).find(node => node.id === id) || null,
     });
     const w = {
@@ -159,6 +159,20 @@ async function check(name, run) {
         assert.equal(latest.build.source_mismatch, true);
         assert(!JSON.stringify(latest).includes('secret-full-UA-device-fingerprint'));
         assert.equal(latest.device.platform, 'iOS');
+    });
+
+    await check('says whether anybody saw the page and when fewer dots were drawn', async () => {
+        const env = await boot({online: false});
+        env.document.visibilityState = 'hidden';
+        await env.dispatch('resize');
+        env.document.visibilityState = 'visible'; env.canvas.width = 1688;
+        await env.dispatch('pocket-lighter-drawing');
+        await env.dispatch('pagehide');
+        const events = env.w.localStorage.snapshot().latest.events;
+        const device = kind => events.find(event => event.kind === kind).fields.device;
+        assert.equal(device('browser_start').visibility, 'visible');
+        assert.equal(device('browser_resize').visibility, 'hidden');
+        assert.deepEqual([device('browser_lighter_drawing').visibility, device('browser_lighter_drawing').backing_canvas.width], ['visible', 1688]);
     });
 
     await check('runtime result report retains its entry point and outcome', async () => {

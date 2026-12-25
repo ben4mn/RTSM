@@ -12,6 +12,9 @@ const LOST_SECONDS := 1.0
 const GIVEN := Color("ff7a52")
 const ARROWS := Color(1.0, 0.65, 0.5, 0.55)
 const DASHES := 40
+const DASH_STEPS := 4
+## Across a dash: how far from its middle line, and how much of the color is there.
+const DASH_BANDS: Array[Vector2] = [Vector2(-2.05, 0.0), Vector2(-0.8, 1.0), Vector2(0.8, 1.0), Vector2(2.05, 0.0)]
 const POINTER := 9.0
 ## Two bars may come this near before one of them goes, in world units.
 const BAR_ROOM := Vector2(1.0, 2.0)
@@ -229,12 +232,30 @@ static func _add_arrows(found: Array[Array], place: Vector2, reach: float, view:
 		found.append([place, reach])
 
 
+## All rings in one piece. The phone pays for every piece it is given, and forty
+## arcs with soft edges were a hundred and twenty of them for each ring.
 func _draw_arrows() -> void:
+	if arrows.is_empty():
+		return
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var corners := PackedInt32Array()
 	for ring: Array in arrows:
-		var center: Vector2 = to_local(ring[0])
-		for dash: int in DASHES:
-			var angle: float = dash * TAU / DASHES
-			_ground.draw_arc(center, ring[1], angle, angle + TAU / DASHES * 0.62, 4, ARROWS, 1.6, true)
+		_add_ring(points, colors, corners, to_local(ring[0]), ring[1])
+	RenderingServer.canvas_item_add_triangle_array(_ground.get_canvas_item(), corners, points, colors)
+
+
+static func _add_ring(points: PackedVector2Array, colors: PackedColorArray, corners: PackedInt32Array, center: Vector2, radius: float) -> void:
+	var bands: int = DASH_BANDS.size()
+	for dash: int in DASHES:
+		for step: int in DASH_STEPS + 1:
+			var way := Vector2.from_angle((dash + 0.62 * step / DASH_STEPS) * TAU / DASHES)
+			for band: int in bands:
+				var corner: int = points.size()
+				points.append(center + way * (radius + DASH_BANDS[band].x))
+				colors.append(Color(ARROWS, ARROWS.a * DASH_BANDS[band].y))
+				if step > 0 and band > 0:
+					corners.append_array([corner - bands - 1, corner - bands, corner, corner - bands - 1, corner, corner - 1])
 
 
 # --- Health bars ---

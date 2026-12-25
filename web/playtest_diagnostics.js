@@ -102,6 +102,7 @@
                 : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'other',
             standalone: w.navigator.standalone === true || w.matchMedia('(display-mode: standalone)').matches,
             orientation: w.innerWidth >= w.innerHeight ? 'landscape' : 'portrait',
+            visibility: w.document.visibilityState,
         };
     }
     function snapshot(reason = 'periodic', reportId = '') {
@@ -374,6 +375,7 @@
         append('browser_' + name, {device: device()});
         if (name === 'online') { nextAttempt = 0; flush(); }
     });
+    w.addEventListener('pocket-lighter-drawing', () => append('browser_lighter_drawing', {device: device()}));
     w.addEventListener('error', event => append('browser_error', errorFields(event)));
     w.addEventListener('unhandledrejection', event => append('browser_rejection', errorFields(event, true)));
     w.addEventListener('pocket-audio-module-status', event => {

@@ -360,7 +360,11 @@
     // Local developer harness only: localhost ?dev=1&autostart=1 skips the welcome gate.
     const devAutostart = ['localhost', '127.0.0.1'].includes(window.location.hostname)
         && /[?&]dev=1(&|$)/.test(window.location.search) && /[?&]autostart=1(&|$)/.test(window.location.search);
-    if (installedWindow() || resumeLaunch || devAutostart) { showGame(); boot.hidden = false; start(); }
+    // iOS may load an installed game again behind the Home Screen, after it took
+    // its memory. A page that nobody sees gets no frame, and the game waits for one.
+    // Should an update hold the page just then, it waits for the end of that too.
+    const startSeen = () => { if (held) window.requestAnimationFrame(startSeen); else start(); };
+    if (installedWindow() || resumeLaunch || devAutostart) { showGame(); boot.hidden = false; window.requestAnimationFrame(startSeen); }
     else {
         document.documentElement.classList.remove('pocket-gold');
         const idle = () => (window.requestIdleCallback || ((run) => window.setTimeout(run, 600)))(() => { if (!playing && !preparing) cinema.prefetch(); });

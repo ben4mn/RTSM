@@ -441,6 +441,7 @@ window.PocketSoloStorage = createPocketSoloStorage(window);
 	let controlsAllowed = false;
 	let engineReady = false;
 	let resizeFrame = 0;
+	let lighter = false;
 	let safeArea = [0, 0, 0, 0];
 	let menuHeader = null;
 	const safeAreaListeners = new Set();
@@ -496,7 +497,7 @@ window.PocketSoloStorage = createPocketSoloStorage(window);
 		app.style.setProperty('--pocket-viewport-left', `${box.offsetLeft}px`);
 		app.style.setProperty('--pocket-viewport-top', `${box.offsetTop}px`);
 		const rect = game.getBoundingClientRect();
-		const ratio = window.devicePixelRatio || 1;
+		const ratio = Math.min(window.devicePixelRatio || 1, lighter ? LIGHTER_RATIO : Infinity);
 		const backingWidth = Math.max(1, Math.round(rect.width * ratio));
 		const backingHeight = Math.max(1, Math.round(rect.height * ratio));
 		if (canvas.width !== backingWidth) canvas.width = backingWidth;
@@ -527,6 +528,41 @@ window.PocketSoloStorage = createPocketSoloStorage(window);
 	function scheduleResize() {
 		if (!resizeFrame) resizeFrame = window.requestAnimationFrame(resizeCanvas);
 	}
+	// A phone that is warm or saves its battery cannot always draw nine dots for
+	// each point. Four hold up nearly as well to the eye and are less than half
+	// the work: a match that stays slow is drawn that way for the rest of the
+	// visit. Saving its battery a phone shows 30 frames a second and no more, so
+	// what counts as slow depends on the best second so far.
+	const LIGHTER_RATIO = 2, SLOW_FRAMES = 40, SLOW_FRAMES_SAVING = 25, STALL_MSEC = 250, SLOW_SECONDS = 4, QUIET_MSEC = 300;
+	let secondStarted = 0, lastFrame = 0, frames = 0, stalled = false, best = 0, slowSeconds = 0;
+	let touching = 0, lastTouch = 0;
+	function watchFrames(now) {
+		if (lighter) return;
+		window.requestAnimationFrame(watchFrames);
+		if (now - lastFrame > STALL_MSEC) stalled = true;
+		lastFrame = now;
+		frames += 1;
+		const passed = now - secondStarted;
+		if (passed >= 1000) {
+			// Loading, or a page that was away, says nothing about the drawing.
+			if (!stalled) {
+				const rate = frames * 1000 / passed;
+				best = Math.max(best, rate);
+				if (engineReady && !controlsAllowed) slowSeconds = Math.max(0, slowSeconds + (rate < (best > 45 ? SLOW_FRAMES : SLOW_FRAMES_SAVING) ? 1 : -1));
+			}
+			secondStarted = now; frames = 0; stalled = false;
+		}
+		// The game measures a touch by the size it was drawn with: never change
+		// that under a finger, nor between a touch and the frame that reads it.
+		if (slowSeconds < SLOW_SECONDS || touching || now - lastTouch < QUIET_MSEC || !(window.devicePixelRatio > LIGHTER_RATIO)) return;
+		lighter = true;
+		resizeCanvas();
+		try { window.dispatchEvent(new window.CustomEvent('pocket-lighter-drawing')); } catch (_) { /* a report must not affect the game */ }
+	}
+	for (const name of ['touchstart', 'touchmove', 'touchend', 'touchcancel']) {
+		window.addEventListener(name, function (event) { touching = event.touches.length; lastTouch = window.performance.now(); }, {capture: true, passive: true});
+	}
+	window.requestAnimationFrame(watchFrames);
 	// Godot's web export reports a cancelled touch as an ordinary lift. This runs
 	// before its own listener, so the game can ask which lifts were none.
 	const cancelledTouches = new Set();
