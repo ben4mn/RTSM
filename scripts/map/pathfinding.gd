@@ -146,6 +146,23 @@ func get_tile_path_around(from: Vector2i, to: Vector2i, circles: Array[Vector3],
 	return found
 
 
+## A route that shuns some tiles: `shun` holds how much dearer than plain ground each
+## one is. Unlike get_tile_path_around it leads through them where nothing else does.
+func get_tile_path_shunning(from: Vector2i, to: Vector2i, shun: Dictionary[Vector2i, float]) -> Array[Vector2i]:
+	var found: Array[Vector2i] = []
+	if not _astar.is_in_boundsv(from) or not _astar.is_in_boundsv(to) or _astar.is_point_solid(from) or _astar.is_point_solid(to):
+		return found
+	var before: Dictionary[Vector2i, float] = {}
+	for tile: Vector2i in shun:
+		if _astar.is_in_boundsv(tile) and not _astar.is_point_solid(tile):
+			before[tile] = _astar.get_point_weight_scale(tile)
+			_astar.set_point_weight_scale(tile, before[tile] + shun[tile])
+	found = _astar.get_id_path(from, to)
+	for tile: Vector2i in before:
+		_astar.set_point_weight_scale(tile, before[tile])
+	return found
+
+
 ## _astar.get_id_path(start, destination) for two walkable tiles, remembered.
 ## The returned array is shared: callers copy before handing it out.
 func _route(start: Vector2i, destination: Vector2i) -> Array[Vector2i]:
