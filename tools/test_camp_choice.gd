@@ -352,7 +352,9 @@ func _the_gold_before_the_miner() -> void:
 					if point.is_finite():
 						tap_at(point)
 						await wait(0.9)
-						tap_at(point)
+						# He may have carried his load away by now: the gold itself.
+						var again: Vector2 = _point_on(workers[0], source)
+						tap_at(again if again.is_finite() else screen_of(source.global_position))
 						await frames(2)
 						expect(_selection.selected.is_empty() and _diggers() == before + 2, "two slow taps send %d: %s" % [_diggers() - before, line()])
 						# Of three only the one of the double tap goes back.
