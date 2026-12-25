@@ -251,8 +251,8 @@ func _test_resting_second_tap() -> void:
 ## in the picture before: they go there. A moment later it means the new one.
 func _test_a_tap_after_a_jump() -> void:
 	var field: Vector2 = _open_field()
-	for after: float in [0.1, 0.42, ArmyOrders.JUMP_MSEC / 1000.0 + 0.15]:
-		var late: bool = after * 1000.0 > ArmyOrders.JUMP_MSEC
+	for after: float in [0.1, 0.4, 0.65]:
+		var late: bool = after > 0.5
 		await look_at_place(field)
 		var men: Array[Node2D] = _squad(T.INFANTRY, 3, field, 16.0)
 		_stop(men)

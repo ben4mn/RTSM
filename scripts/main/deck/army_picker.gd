@@ -120,11 +120,14 @@ func _groups(free: Array, guards: Array) -> Array[Dictionary]:
 		# few beside them belong to them.
 		var held: Array = men.filter(func(unit: UnitBase) -> bool: return on_guard.has(unit))
 		var posted: bool = not guard_seen and not held.is_empty()
-		if posted and (not seen.is_empty() or held.size() * 2 <= men.size()):
+		if posted and (not seen.is_empty() or held.size() * STAY_LEAST <= men.size()):
 			groups.append({"men": held, "seen": {}, "shown": {}, "beside": beside, "fights": _is_fighting(held), "posted": true})
 			men = men.filter(func(unit: UnitBase) -> bool: return not on_guard.has(unit))
 			for unit: UnitBase in held:
 				shown.erase(unit)
+			posted = false
+		elif posted and held.size() * 2 <= men.size():
+			# Too few for anybody to stay, the same as when one sees them.
 			posted = false
 		groups.append({"men": men, "seen": seen, "shown": {} if posted else shown, "beside": beside, "fights": _is_fighting(men), "posted": posted})
 	groups.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["men"].size() > b["men"].size())

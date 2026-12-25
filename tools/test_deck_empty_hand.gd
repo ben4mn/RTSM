@@ -226,7 +226,7 @@ func _a_look_on_the_small_map() -> void:
 ## (small 7:14), and through the enemies as well.
 func _out_of_a_lost_fight() -> void:
 	var away: Vector2 = (_field - _far).normalized()
-	for case: Array in [[1, true, false], [5, true, true], [5, false, false]]:
+	for case: Array in [[1, true, false], [2, true, false], [5, true, true], [5, false, false]]:
 		var men: Array[Node2D] = _squad(T.INFANTRY, 3, _field)
 		var foes: Array[Node2D] = []
 		for index: int in case[0]:

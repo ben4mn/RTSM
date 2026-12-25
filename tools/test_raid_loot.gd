@@ -179,7 +179,8 @@ func _test_warning() -> void:
 		worker.process_mode = Node.PROCESS_MODE_DISABLED
 	await step(Garrison.ALL_CLEAR_SECONDS + 2.0)
 	expect(not tc.bell_active and Garrison.count(tc) == 0, "one crew that cannot come home locks the town")
-	expect(crew.all(func(worker: UnitBase) -> bool: return worker._garrison_target == tc) and _field()["bell"] == "", "riders behind them and they are sent back to work, bell '%s'" % _field()["bell"])
+	expect(crew.all(func(worker: UnitBase) -> bool: return worker._garrison_target == tc), "riders behind them and they are sent back to work")
+	expect(_field()["bell"] == "work", "still called, and no button sends them back: bell '%s'" % _field()["bell"])
 	await step(Garrison.KEEP_SECONDS)
 	expect(crew.all(func(worker: UnitBase) -> bool: return worker._garrison_target == null) and _field()["bell"] == "hide", "they are kept for good, bell '%s'" % _field()["bell"])
 	# Villagers with more soldiers beside them than enemies need no warning.

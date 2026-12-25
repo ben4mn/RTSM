@@ -173,19 +173,27 @@ func _winners_go_on() -> void:
 		man.command_attack_building(tower)
 	await frames(2)
 	expect(PullBack.runners(men, armed, [tower], home, none, back, none, none, towns).size() == 3, "out of the arrows of a tower nobody runs")
-	remove(men + armed)
+	# However many they are: with arrows on them nobody has won.
+	men.append_array(_squad(T.INFANTRY, 15, _field + Vector2(20, 0)))
+	remove(armed)
+	armed.clear()
+	for man: UnitBase in men:
+		man.command_attack_building(tower)
+	await frames(2)
+	expect(PullBack.runners(men, armed, [tower], home, none, back, none, none, towns).size() == men.size(), "eighteen stay under the arrows of a tower")
+	remove(men)
 	_raze(tower)
 
 
 ## One of them stands beside the way back, not on it: that is a way out. On it he is not.
 func _one_beside_the_way_out() -> void:
 	var men: Array[Node2D] = _squad(T.INFANTRY, 3, _field)
-	var armed: Array[UnitBase] = [_foe(_field + Vector2(30, 0)), _foe(_field + Vector2(34, 16)), _foe(_field + Vector2(-60, -110))]
+	var armed: Array[UnitBase] = [_foe(_field + Vector2(-60, -110)), _foe(_field + Vector2(70, 0)), _foe(_field + Vector2(74, 16)), _foe(_field + Vector2(74, -16)), _foe(_field + Vector2(80, 8))]
 	await _ready_with(men)
 	var none: Array[Vector2] = []
-	var back: Vector2 = _field + Vector2(-200, 0)
+	var back: Vector2 = _field + Vector2(-300, 0)
 	expect(PullBack.runners(men, armed, [], Vector2.INF, none, back).size() == 3, "one who stands beside the way holds them")
-	armed[2].global_position = _field + Vector2(-110, -10)
+	armed[0].global_position = _field + Vector2(-110, -10)
 	expect(PullBack.runners(men, armed, [], Vector2.INF, none, back).is_empty(), "they run past one who stands on their way")
 	remove(men + armed)
 

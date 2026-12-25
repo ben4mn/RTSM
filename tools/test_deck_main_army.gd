@@ -199,19 +199,21 @@ func _three_hold_the_site() -> void:
 	var site: Node2D = map.sacred_site
 	var began: float = GameManager.game_time
 	GameManager.game_time = maxf(began, site.victory_wake_time - ArmyPicker.SITE_LEAD_SECONDS + 5.0)
-	for count: int in [5, 12]:
+	for count: int in [5, 7, 12]:
 		var men: Array[Node2D] = _squad(T.INFANTRY, count, site.global_position + Vector2(-27, -16), 3)
 		await _nobody_picked(site.global_position)
 		var held: int = _army.picker.census()["guards"].size()
 		expect(held == 3, "%d stand there and %d hold it" % [count, held])
 		tap(&"army:all")
-		var taken: int = count if count == 5 else count - 3
+		var taken: int = count if count < 9 else count - 3
 		expect(_sel.selected.size() == taken, "of %d at the Site Army takes %d: '%s'" % [count, _sel.selected.size(), line()])
-		expect(count == 5 or line() == "9 picked. 3 stay at the Site.", "it says '%s'" % line())
-		# From elsewhere it is the same.
+		expect(count < 9 or line() == "9 picked. 3 stay at the Site.", "it says '%s'" % line())
+		# From elsewhere it is the same, also with two somewhere else.
+		var two: Array[Node2D] = _squad(T.INFANTRY, 2, _far_from_both()) if count > 5 else ([] as Array[Node2D])
 		await _nobody_picked(tc.global_position)
 		tap(&"army:all")
 		expect(_sel.selected.size() == taken, "from home Army takes %d of %d: '%s'" % [_sel.selected.size(), count, line()])
+		remove(two)
 		# Pulled down, everybody leaves.
 		await _nobody_picked(site.global_position)
 		pull(center(&"army:all"), Vector2(0, 40))
@@ -301,7 +303,8 @@ func _guards_in_the_picture() -> void:
 ## (veteran 2:24).
 func _one_is_sent_from_the_army() -> void:
 	var shrine: Node2D = _open_shrine()
-	var men: Array[Node2D] = _squad(T.INFANTRY, 8, shrine.global_position + (_field - shrine.global_position).normalized() * 260.0)
+	var men: Array[Node2D] = _squad(T.INFANTRY, 8, shrine.global_position + Vector2(signf(_field.x - shrine.global_position.x) * 260.0, 0))
+	expect(men.all(func(man: UnitBase) -> bool: return _army.picker._belongs_to(man, shrine) and not _army.picker._is_at_post(man, shrine)), "fixture: they do not stand beside the shrine")
 	var rider: UnitBase = place(T.CAVALRY, 0, men[0].global_position + Vector2(0, 30))
 	await _nobody_picked(men[0].global_position)
 	rider.command_attack_move(shrine.global_position)
@@ -309,8 +312,8 @@ func _one_is_sent_from_the_army() -> void:
 	main.deck_orders.refresh()
 	tap(&"army:all")
 	expect(_same(_sel.selected, men), "Army takes %d of 9, with the one who is sent: '%s'" % [_sel.selected.size(), line()])
-	rider.global_position = shrine.global_position
-	rider.command_stop()
+	rider.global_position = shrine.global_position + Vector2(20, 0)
+	await step_until(func() -> bool: return rider.current_state == S.IDLE, 20.0)
 	await _nobody_picked(men[0].global_position)
 	tap(&"army:all")
 	expect(_same(_sel.selected, men), "once he is there Army takes %d of 9: '%s'" % [_sel.selected.size(), line()])
