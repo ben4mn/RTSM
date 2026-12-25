@@ -208,7 +208,7 @@ func _next_house() -> void:
 	await wait(0.95)
 	tap(&"build:house")
 	expect(_sites().size() == 2 and _builders() == [builder], "a second House took %d villagers" % _builders().size())
-	expect(line() == "House is next for the same builder", "it says: %s" % line())
+	expect(line() in ["House is next for the same builder", "House at home is next for the same builder"], "it says: %s" % line())
 	expect(not FoundationRescue.needs_builder(_sites()[0]), "the first site lost its builder")
 	builder.build_target.complete_instantly()
 	await step(2.0)

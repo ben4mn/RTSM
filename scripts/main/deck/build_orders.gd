@@ -234,7 +234,7 @@ func _turned_under_thumb() -> bool:
 
 ## What a plan makes the card say, "" for the plain Camp.
 static func _camp_kind(plan: Dictionary) -> String:
-	return plan["resource"] if plan.get("kind", "") in ["beside", "move", "walk"] else ""
+	return plan.get("resource", "") if plan.get("kind", "") in ["beside", "move", "walk"] else ""
 
 
 func _say_next(plan: Dictionary) -> void:
@@ -481,7 +481,7 @@ func _by_itself(done: bool, title: String = "") -> bool:
 	elif done and not _was_kept and not _started.is_empty():
 		_empty_hand()
 		var where: String = _where(_started["type"], _started["tile"])
-		if where != "":
+		if where != "" and not _is_waiting(_started["site"]):
 			deck.say("%s placed%s." % [DeckWords.building(_started["type"]), where])
 		fresh.begin(_started["type"], _started["tile"], _started["site"], _started["builders"], title)
 	_started = {}
@@ -801,7 +801,7 @@ func _build_next(type: int, tile: Vector2i, builder: Villager) -> bool:
 	_moves().seal_orders(order)
 	_next.append({"site": weakref(site), "order": order})
 	_note_started(type, site)
-	deck.say("%s is next for the same builder" % DeckWords.building(type))
+	deck.say("%s%s is next for the same builder" % [DeckWords.building(type), _where(type, tile)])
 	return true
 
 

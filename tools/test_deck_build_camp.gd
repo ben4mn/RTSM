@@ -39,6 +39,8 @@ func _camps() -> Array:
 func _plan() -> Dictionary:
 	_orders._plan_until = 0
 	_orders._held = {}
+	# The thumb has had the time to read it.
+	_orders._offered.clear()
 	deck.say("", 0.0)
 	main.deck_orders.refresh()
 	return _orders._plan
@@ -82,7 +84,7 @@ func _beside_a_crew() -> void:
 	tap(&"build:camp")
 	await _cut_at(tc_tile() + Vector2i(2, -18), 1)
 	var lone: Dictionary = _plan()
-	expect(lone.get("resource", "") != "wood" and card(&"build:camp").look == DeckCard.Look.NORMAL and deck.line_shown().is_empty(), "one cutter alone far away gets a Camp: %s, %s" % [lone, deck.line_shown()])
+	expect((lone.get("crew", []) as Array).is_empty() and card(&"build:camp").look == DeckCard.Look.NORMAL and deck.line_shown().is_empty(), "one cutter alone far away gets a Camp: %s, %s" % [lone, deck.line_shown()])
 	# A wood far from the Town Center.
 	var tree: ResourceNode = await _cut_at(tc_tile() + Vector2i(2, -18), 4)
 	var plan: Dictionary = _plan()
