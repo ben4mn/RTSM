@@ -79,7 +79,19 @@ On iPhone, open the URL in Safari and use Share → Add to Home Screen. Enable *
 
 This is a rough public preview. Desktop browser automation does not certify physical-phone touch behavior, safe areas, audio, or prolonged performance.
 
-## Latest release — 2026-12-24 two thumbs, one army
+## Latest release — 2026-12-25 a rival who answers
+
+`0.5.0-beta.43` (protocol 32, saves schema 3) from `6b3f210cb61c` (main after PR #95), release id `v050beta43-6b3f210cb61c`. It replaces the site and the match server `v050beta42-ce86c0e8a7c0` (protocol 31).
+
+Built from clean clones of a git bundle of main. The site was exported twice on the Mac mini with `tools/build_mobile_web_beta.sh`; both exports were identical, 45 files, among them five clips (`cinema_*.mp4`, 8.1 MB) that the first start does not wait for. The match server was prepared on Debian with `tools/prepare_match_server.py` at low priority: 2784 context files, image `sha256:1c65c329ecc7…`, tagged `aoem-online:v050beta43-6b3f210cb61c`.
+
+Cut over on 2026-12-25 at 15:05 UTC, server first: `deployment-backups/<id>/previous-state.txt`, tag `aoem-online:rollback-<id>`, no connection on 9080, `match-server` repointed, `up -d --no-build --no-deps online` (`AOEM_MATCH_SERVER_READY port=9080 protocol=32`), then `site/current` switched under the publication lock and `new-state.txt` written. The collector and the tunnel were not touched.
+
+Verified: public `version.json`, 45 of 45 public hashes, `run_online_tests.py --url wss://game.4mn.org/match --rooms-only` and `--combat-only` (one after the other: beside the combat test the rooms test ran into its 40 s limit), a first solo match by touch on the public page in the sizes of the opened Duo and of iPhone 17 without a browser error, the clips as `video/mp4` with byte ranges, and a report with a diary. Before the release: the whole suite on the mini (361 tests: the 35 known failures, nothing new), solo saves and the save guard, saves of beta.42 resumed, five online modes with a private server, nine tests of the web shell, and an installed beta.42 that found the new version by itself.
+
+Rollback: read `deployment-backups/<id>/previous-state.txt`, put `site/current` and `match-server` back to the values there, `docker tag aoem-online:rollback-<id> aoem-online:local`, `docker compose -f docker-compose.yml -f docker-compose.online.yml up -d --no-build --no-deps online`, and confirm the READY line of protocol 31.
+
+## Previous release — 2026-12-24 two thumbs, one army
 
 `0.5.0-beta.42` (protocol 31, saves schema 3) from `ce86c0e8a7c0` (main after PR #94), release id `v050beta42-ce86c0e8a7c0`. It replaces the site `v050beta41-76b2621c830f` and the match server `v050beta25-291e13f35fdd` (protocol 29). The releases beta.6 to beta.41 are not described here: see `docs/overnight/` and `deployment-backups/<id>/` on Debian.
 
