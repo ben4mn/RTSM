@@ -50,6 +50,8 @@ func run_cases() -> void:
 	for index: int in _men.size():
 		_men[index].set_meta("network_id", own_ids[index])
 	NetworkSession.player_slot = 0
+	await _test_healed_go_back()
+	await _test_far_building()
 	await _test_enemy_stays_theirs()
 	await _test_not_sent()
 	NetworkSession.online = false
@@ -89,6 +91,53 @@ func _test_lost_one(seat: int) -> void:
 	touch(0, center(&"army:infantry"), false)
 	await _expect_packet(seat, "attack_move", [0, 2], "a Warrior lost under a held button")
 	_men[1].set_meta("network_id", id)
+
+
+## Healed at home, three go to the army in one order from this device.
+func _test_healed_go_back() -> void:
+	var home: Array[Vector2] = []
+	for index: int in _men.size():
+		home.append(_men[index].global_position)
+		if index >= 3:
+			_men[index].global_position = map.tile_to_world(map.world_to_tile(tc.global_position) + Vector2i(26, -26 + index))
+	main.rally_mode.mode = RallyMode.Mode.ARMY
+	var resting: Resting = main.get_node("Resting")
+	resting.rest(_men.slice(0, 3), tc)
+	for unit: UnitBase in _men.slice(0, 3):
+		unit.hp = unit.max_hp * 0.5
+	resting.step(0.25)
+	deck.say("", 0.0)
+	for unit: UnitBase in _men.slice(0, 3):
+		unit.hp = unit.max_hp
+	resting.step(0.25)
+	expect(await step_until(func() -> bool: return line() == "3 healed, back to the army.", 3.0), "it says '%s'" % line())
+	await _expect_packet(0, "attack_move", [0, 1, 2], "the healed")
+	main.rally_mode.mode = RallyMode.Mode.TOWN
+	for index: int in _men.size():
+		_men[index].global_position = home[index]
+
+
+## The server lets both players arrive together at a building out of sight.
+func _test_far_building() -> void:
+	var at: Vector2i = map.world_to_tile(tc.global_position) + Vector2i(26, -26)
+	var house: BuildingBase = main._spawn_building(BuildingData.BuildingType.HOUSE, 0, at)
+	house.complete_instantly()
+	var places: Array = _twins.map(func(unit: UnitBase) -> Vector2: return unit.global_position)
+	for index: int in _twins.size():
+		_twins[index].global_position = map.tile_to_world(at + (Vector2i(-8, 8) if index < 2 else Vector2i(-24, 24)) + Vector2i(index, 0))
+	var eyes: UnitBase = place(T.SCOUT, 1, house.global_position + Vector2(40, 40))
+	await frames(12)
+	NetworkSession.server_mode = true
+	_server._register_server_entities()
+	var answer: String = _server.execute_command(1, {"command": "attack", "ids": _twins.map(func(unit: UnitBase) -> int: return NetworkSession.entity_id(unit)), "target": NetworkSession.entity_id(house), "position": [house.global_position.x, house.global_position.y]})
+	expect(answer == "" and _twins.all(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.MOVING and unit._ordered_id == house.get_instance_id()), "the server sends them one by one: '%s'" % answer)
+	expect(_twins[0].get_attack_march() != null and _twins[0].get_attack_march().holds(_twins[0]), "on the server nobody waits")
+	NetworkSession.server_mode = false
+	for index: int in _twins.size():
+		_twins[index].command_stop()
+		_twins[index].global_position = places[index]
+	remove([eyes])
+	house.take_damage(house.max_hp * 10.0)
 
 
 ## The server asks who owns a unit, whatever the packet says.

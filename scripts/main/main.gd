@@ -2913,8 +2913,8 @@ func _process(delta: float) -> void:
 	if not NetworkSession.is_client():
 		_advance_production_queues(delta)
 		hire.advance(delta)
-		new_soldiers.advance()
 		_process_ai_construction_recovery(delta)
+	new_soldiers.advance()
 	if PerfProbe.on: _pp = PerfProbe.add(&"main.production", _pp)
 	# F3: sight follows the units' fixed simulation step (they move only when
 	# they think), plus at once when either roster changes size.

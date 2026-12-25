@@ -114,7 +114,7 @@ func _a_fight_keeps_them() -> void:
 	_halt(men)
 	_sel.select_many(men)
 	tap_at(screen_of(Garrison.footprint_center(house)))
-	expect(_sel.selected.is_empty() and men.all(func(unit: UnitBase) -> bool: return unit.attack_building_target == house), "a House needs a hand: %d picked" % _sel.selected.size())
+	expect(_sel.selected.is_empty() and men.all(func(unit: UnitBase) -> bool: return unit._ordered_id == house.get_instance_id() and UnitBattleSense.holds_building_order(unit)), "a House needs a hand: %d picked" % _sel.selected.size())
 	expect(line() == "3 attack the House.", "the line says '%s'" % line())
 	main._player_buildings[1].erase(house)
 	house.free()

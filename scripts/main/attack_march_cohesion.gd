@@ -7,7 +7,8 @@ extends RefCounted
 ##
 ## On a march a person ordered they also arrive together: who is far ahead of the
 ## others stops before the goal until most of them are there, and Siege goes
-## behind the men beside it.
+## behind the men beside it. Whoever is called to a place in the middle of them, or
+## comes from another side than the rest, has nobody behind him and walks in.
 
 ## Who has this much less to go than the last man of the first two thirds is
 ## ahead, in tiles on the ground.
@@ -15,11 +16,14 @@ const AHEAD_TILES := 6.0
 ## So far from the goal they wait, and those close behind them stop with them.
 const WAIT_TILES := 14.0
 const PACK_TILES := 6.0
+## Somebody stands this near to the goal already: they gather there.
+const AMONG_TILES := 6.0
 ## Nobody waits longer than this in one march.
 const WAIT_SECONDS := 25.0
 const LOOK_SECONDS := 0.5
 ## Nobody waits before his own town, nor while enemies who fight and somebody or
-## something of his side are this near to the goal, nor before the Sacred Site
+## something of his side are this near to the goal, nor while a friend strikes
+## somebody or something there, nor before the Sacred Site
 ## when the enemy wins there within LAST_SECONDS.
 const TOWN_TILES := 18.0
 const FIGHT_TILES := 9.0
@@ -218,7 +222,8 @@ func _plan(units: Array[UnitBase]) -> void:
 	var ways: Array[float] = []
 	for unit: UnitBase in soldiers:
 		ways.append(way_left(unit))
-	_gathers = not insists and ways.max() - ways.min() > AHEAD_TILES and not _is_home(soldiers[0])
+	var is_among_them: bool = soldiers.any(func(unit: UnitBase) -> bool: return _tiles(unit.global_position, _goal) <= AMONG_TILES)
+	_gathers = not insists and not is_among_them and ways.max() - ways.min() > AHEAD_TILES and not _is_home(soldiers[0])
 
 
 func _look(now: float) -> void:
@@ -245,7 +250,7 @@ func _look(now: float) -> void:
 	var last: int = _count / 3
 	if last >= far.size():
 		return
-	var ahead: Array[UnitBase] = ways.keys().filter(func(unit: UnitBase) -> bool: return ways[unit] < far[last] - AHEAD_TILES)
+	var ahead: Array[UnitBase] = ways.keys().filter(func(unit: UnitBase) -> bool: return ways[unit] < far[last] - AHEAD_TILES and _followers(unit, ways) > last)
 	var first: Array[UnitBase] = ahead.filter(func(unit: UnitBase) -> bool: return ways[unit] <= WAIT_TILES)
 	if first.is_empty():
 		return
@@ -259,6 +264,13 @@ func _look(now: float) -> void:
 	if _waits_since < 0.0:
 		_waits_since = now
 	_note_wait(first[0].player_owner, now)
+
+
+## Those who come after him from his side of the goal.
+func _followers(unit: UnitBase, ways: Dictionary[UnitBase, float]) -> int:
+	var side: Vector2 = _on_ground(unit.global_position - _goal)
+	return ways.keys().filter(func(other: UnitBase) -> bool:
+		return ways[other] > ways[unit] + AHEAD_TILES and side.dot(_on_ground(other.global_position - _goal)) > 0.0).size()
 
 
 func _note_wait(owner: int, now: float) -> void:
@@ -302,6 +314,10 @@ static func way_left(unit: UnitBase) -> float:
 	return way + _tiles(at, unit.move_target)
 
 
+static func _on_ground(step: Vector2) -> Vector2:
+	return step / Vector2(MapData.TILE_WIDTH, MapData.TILE_HEIGHT)
+
+
 static func _tiles(from: Vector2, to: Vector2) -> float:
 	return UnitBattleSense.tiles_on_ground(to - from)
 
@@ -313,10 +329,14 @@ func _is_home(unit: UnitBase) -> bool:
 			and town.state == BuildingBase.State.ACTIVE and _tiles(town.global_position, _goal) <= TOWN_TILES)
 
 
-## Enemies he can see are at the goal, and so is somebody or something of his
-## side: help is wanted there now.
+## A friend strikes there, or enemies he can see are at the goal and so is somebody
+## or something of his side: help is wanted there now.
 func _is_fought_over(unit: UnitBase) -> bool:
 	var units: Array[Node] = unit.get_tree().get_nodes_in_group("units")
+	if units.any(func(node: Node) -> bool:
+		var friend := node as UnitBase
+		return friend != null and friend.player_owner == unit.player_owner and friend.current_state == UnitBase.State.ATTACKING and friend.damage > 0.0 and friend.unit_type != UnitData.UnitType.VILLAGER and _tiles(friend.global_position, _goal) <= FIGHT_TILES):
+		return true
 	return units.any(func(node: Node) -> bool:
 		var enemy := node as UnitBase
 		return enemy != null and Marching.is_threat(enemy, unit.player_owner) and _tiles(enemy.global_position, _goal) <= FIGHT_TILES and unit._can_track_entity(enemy)) \

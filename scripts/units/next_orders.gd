@@ -200,12 +200,13 @@ static func _set_out(units: Array[UnitBase]) -> void:
 	if foe != null:
 		UnitBattleSense.send_at(units, foe)
 	else:
-		_march(units, order["position"])
+		march(units, order["position"])
 	for unit: UnitBase in units:
 		unit._executing_queued_order = false
 
 
-static func _march(units: Array[UnitBase], place: Vector2) -> void:
+## One order of a person to a place: they arrive together.
+static func march(units: Array[UnitBase], place: Vector2) -> void:
 	var map: Node2D = units[0]._get_navigation_map()
 	if map == null:
 		for unit: UnitBase in units:

@@ -1,7 +1,8 @@
 class_name FallBack
 extends RefCounted
 ## Where soldiers stop who fall back: a short run towards the town, around the
-## enemies one knows. Near a town they run right into it.
+## enemies one knows. Near a town they run right into it. And the first leg of the
+## way home for the hurt, who stop nowhere.
 
 const STEP_TILES := 10.0
 ## Nearer than this to a town they do not stop on the way.
@@ -10,6 +11,8 @@ const TOWN_TILES := 14.0
 const ENEMY_TILES := 4.0
 ## A tile is this long where the field looks shortest, in world units.
 const SHORT_TILE := 22.0
+## The end of a leg is looked for in steps of so many tiles.
+const LEG_STEP := 2
 
 
 ## Who stands together falls back together: men far apart each have a way.
@@ -52,3 +55,23 @@ static func stop(map: Node2D, from: Vector2i, town: Vector2i, circles: Array[Vec
 		if gone >= STEP_TILES:
 			return way[index]
 	return town
+
+
+## Where the hurt run first on their way `from` a tile to `town`: `town` itself when
+## no danger lies on the way, else the farthest place on a way around that they reach
+## without one.
+static func leg(map: Node2D, from: Vector2i, town: Vector2i, circles: Array[Vector3]) -> Vector2i:
+	var near: Array[Vector3] = ScoutRoute.ahead(Vector2(from), circles)
+	if _is_clear(map, from, town, near):
+		return town
+	var way: Array[Vector2i] = map.pathfinding.get_tile_path_around(from, town, near)
+	for index: int in range(way.size() - 1, 0, -LEG_STEP):
+		if not ScoutRoute.crosses_danger(Vector2(from), Vector2(way[index]), near) and _is_clear(map, from, way[index], near):
+			return way[index]
+	return town if way.size() < 2 else way[mini(LEG_STEP, way.size() - 1)]
+
+
+## The way one walks there by himself stays out of the circles.
+static func _is_clear(map: Node2D, from: Vector2i, to: Vector2i, circles: Array[Vector3]) -> bool:
+	return not map.get_movement_path(from, to).any(func(tile: Vector2i) -> bool:
+		return circles.any(func(circle: Vector3) -> bool: return Vector2(circle.x, circle.y).distance_to(tile) < circle.z))

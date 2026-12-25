@@ -18,7 +18,8 @@ var main: Node
 ## True while a fight of yours goes on in view, pauses between blows included.
 ## Everything that waits for the end of a fight asks this.
 var watching: bool = false
-## Each: at, place, last, down, lost, workers, down_value, lost_value,
+## Each: at, place, last, down, lost, workers, raided (villagers of the rival) and
+## the gold they and his buildings paid, down_value, lost_value,
 ## best {soldier id: {name, kills}} and, in solo, lead_before.
 var _fights: Array[Dictionary] = []
 var _next_check: float = 0.0
@@ -26,6 +27,8 @@ var _next_check: float = 0.0
 ## screen still has. The lane shows one message, so a second result waits.
 var _results: Array[Dictionary] = []
 var _line_left: float = 0.0
+## Loot from before the first blow at men there: {at, place, gold}.
+var _loot: Array[Dictionary] = []
 ## Online: rivals that left the last snapshot. Its kill count says how many died.
 var _vanished: Array[Dictionary] = []
 
@@ -153,16 +156,35 @@ func tell_fallen(place: Vector2) -> String:
 	return ""
 
 
-## The line for a fight that is over, or "" when it was too small to tell.
+## A raid paid at this place.
+func note_loot(pay: Dictionary, place: Vector2) -> void:
+	var gold: int = int(pay.get("gold", 0))
+	var fight: Dictionary = _open_fight(place)
+	if not fight.is_empty():
+		fight.gold += gold
+	else:
+		_loot = _loot.filter(_is_fresh)
+		_loot.append({"last": GameManager.game_time, "place": place, "gold": gold})
+
+
+## The line for a fight that is over, or "" when it was too small to tell. So many
+## villagers of theirs make it a raid.
 func describe(fight: Dictionary) -> String:
-	if int(fight.down) + int(fight.lost) < MIN_FALLEN:
+	var is_raid: bool = int(fight.raided) >= MIN_FALLEN
+	if int(fight.down) + int(fight.lost) < MIN_FALLEN and not is_raid:
 		return ""
 	var lost := PackedStringArray()
 	if int(fight.lost) > 0 or int(fight.workers) == 0:
 		lost.append("%d" % fight.lost)
 	if int(fight.workers) > 0:
 		lost.append("%d Villager%s" % [fight.workers, "" if int(fight.workers) == 1 else "s"])
-	var tally: String = "You lost %s, they lost %d" % [" and ".join(lost), fight.down]
+	var losses: String = "You lost %s" % " and ".join(lost)
+	if is_raid:
+		var raid: String = "Raid: %d villagers" % fight.raided + (", %d gold" % fight.gold if int(fight.gold) > 0 else "")
+		if int(fight.down) > 0:
+			return "%s. %s, they lost %d" % [raid, losses, fight.down]
+		return raid if int(fight.lost) + int(fight.workers) == 0 else "%s. %s" % [raid, losses]
+	var tally: String = "%s, they lost %d" % [losses, fight.down]
 	if int(fight.down) == 0 or fight.down_value < fight.lost_value or not _is_ground_seen(fight.place) or _has_fighter_near(1, fight.place):
 		return tally
 	var best: Dictionary = {}
@@ -188,23 +210,38 @@ func _add_fallen(owner_id: int, unit_type: int, fighter: bool, place: Vector2) -
 	elif fighter:
 		fight.down += 1
 		fight.down_value += value
+	elif unit_type == UnitData.UnitType.VILLAGER:
+		fight.raided += 1
 
 
 ## The fight going on around this place, or a new one.
 func _fight_at(place: Vector2) -> Dictionary:
-	var nearest: Dictionary = {}
-	for fight: Dictionary in _fights:
-		if GameManager.game_time - float(fight.last) < QUIET_SECONDS and place.distance_to(fight.place) <= FIGHT_RADIUS \
-				and (nearest.is_empty() or place.distance_to(fight.place) < place.distance_to(nearest.place)):
-			nearest = fight
+	var nearest: Dictionary = _open_fight(place)
 	if nearest.is_empty():
-		nearest = {"at": GameManager.game_time, "place": place, "down": 0, "lost": 0, "workers": 0, "down_value": 0, "lost_value": 0, "best": {}}
+		nearest = {"at": GameManager.game_time, "place": place, "down": 0, "lost": 0, "workers": 0, "raided": 0, "gold": 0, "down_value": 0, "lost_value": 0, "best": {}}
+		for loot: Dictionary in _loot:
+			if _is_fresh(loot) and place.distance_to(loot.place) <= FIGHT_RADIUS:
+				nearest.gold += loot.gold
+		_loot.clear()
 		if not NetworkSession.is_client():
 			nearest.lead_before = main._match_story.army_lead()
 		_fights.append(nearest)
 	nearest.place = (nearest.place as Vector2).lerp(place, DRIFT)
 	nearest.last = GameManager.game_time
 	return nearest
+
+
+## {} when none goes on there.
+func _open_fight(place: Vector2) -> Dictionary:
+	var nearest: Dictionary = {}
+	for fight: Dictionary in _fights:
+		if _is_fresh(fight) and place.distance_to(fight.place) <= FIGHT_RADIUS and (nearest.is_empty() or place.distance_to(fight.place) < place.distance_to(nearest.place)):
+			nearest = fight
+	return nearest
+
+
+func _is_fresh(entry: Dictionary) -> bool:
+	return GameManager.game_time - float(entry.last) < QUIET_SECONDS
 
 
 func _has_fighter_near(owner_id: int, place: Vector2) -> bool:
@@ -243,5 +280,6 @@ func _restore(saved: Dictionary, _codec: RefCounted) -> void:
 			var fight: Dictionary = entry.duplicate()
 			fight.place = Vector2(entry.place[0], entry.place[1])
 			fight.best = {}
+			fight.merge({"raided": 0, "gold": 0})
 			fight.resumed = true
 			_fights.append(fight)
