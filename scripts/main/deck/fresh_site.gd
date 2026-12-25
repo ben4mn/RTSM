@@ -46,7 +46,7 @@ func begin(type: int, tile: Vector2i, site: BuildingBase, builders: Array, title
 	# With somebody in the hand the next tap is his order.
 	if not _main.game_map.selection_mgr.selected.is_empty():
 		forget()
-	elif GameManager.move_hints_left > 0 and not _waits():
+	elif GameManager.move_hints_left > 0 and not _waits() and (type != B.RESOURCE_CAMP or _orders.is_in_sight(_orders.sites.center_of(type, tile))):
 		GameManager.move_hints_left -= 1
 		GameManager.save_preferences()
 		_orders.deck.say("%s placed. Tap the map to move it." % (DeckWords.building(type) if title == "" else title))
@@ -78,6 +78,11 @@ func building() -> BuildingBase:
 
 func is_it(node: Node2D) -> bool:
 	return is_open() and node != null and node == building()
+
+
+## The finger is on the very ground it has.
+func stands_at(world: Vector2) -> bool:
+	return is_open() and Rect2i(_tile, BuildSites.footprint_of(_type)).has_point(_main.game_map.world_to_tile(world))
 
 
 ## A tap on open ground. False: it means what it always meant.
@@ -160,7 +165,10 @@ func _move(tile: Vector2i, source: ResourceNode, news: String) -> void:
 	# He knows it now.
 	GameManager.move_hints_left = 0
 	GameManager.save_preferences()
+	var kind: String = _orders.held_kind() if source == null else source.resource_type
 	begin(type, tile, moved["site"], moved["builders"])
+	if type == B.RESOURCE_CAMP and kind != "":
+		_orders.hold_camp(kind, moved["site"])
 	_orders.deck.say(news)
 
 
