@@ -1114,8 +1114,11 @@ func _runners(place: Vector2) -> Array[Node2D]:
 	if units.is_empty():
 		return []
 	var home: BuildingBase = home_for(PullBack.middle(units))
+	var towns: Array[Vector2] = []
+	for town: BuildingBase in _homes():
+		towns.append(town.global_position)
 	return PullBack.runners(units, (orders.handlers[&"field"] as FieldOrders).armed_enemies(), main._player_buildings[1],
-		home.global_position if home != null else Vector2.INF, _their_towns(), place, _their_buildings(), _their_towns() + _their_towns(BuildingData.BuildingType.WATCH_TOWER))
+		home.global_position if home != null else Vector2.INF, _their_towns(), place, _their_buildings(), _their_towns() + _their_towns(BuildingData.BuildingType.WATCH_TOWER), towns)
 
 
 ## The Town Centers of theirs one has seen, or what else of theirs has this type.

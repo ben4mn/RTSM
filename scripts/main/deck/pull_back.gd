@@ -76,13 +76,13 @@ static func fights(units: Array, enemies: Array[UnitBase], buildings: Array) -> 
 ## town, Vector2.INF without one. `their_towns` and `their_buildings`: those one knows,
 ## and `their_arrows` are those of them that shoot.
 static func runners(units: Array, enemies: Array[UnitBase], buildings: Array, home: Vector2, their_towns: Array[Vector2], place: Vector2,
-		their_buildings: Array[Vector2] = [], their_arrows: Array[Vector2] = []) -> Array[Node2D]:
+		their_buildings: Array[Vector2] = [], their_arrows: Array[Vector2] = [], towns: Array[Vector2] = [home]) -> Array[Node2D]:
 	var run: Array[Node2D] = []
 	for fight: Dictionary in fights(units, enemies, buildings):
 		# Most of them come from elsewhere, and right to this fight: that is help.
 		if units.size() > fight["men"].size() * 2 and FieldOrders.tiles_between(place, fight["center"]) <= NEAR_TILES:
 			continue
-		if _is_raid(fight, home):
+		if _is_raid(fight, towns):
 			if FieldOrders.tiles_between(place, fight["center"]) >= BLADES_STEP_TILES \
 					and not enemies.any(func(enemy: UnitBase) -> bool: return FieldOrders.tiles_between(enemy.global_position, place) < BLADES_FOE_TILES):
 				run.append_array(fight["men"].filter(func(unit: UnitBase) -> bool: return unit not in run))
@@ -99,8 +99,8 @@ static func runners(units: Array, enemies: Array[UnitBase], buildings: Array, ho
 
 
 ## A few Riders by themselves out there. At home they defend it like everybody else.
-static func _is_raid(fight: Dictionary, home: Vector2) -> bool:
-	if home.is_finite() and FieldOrders.tiles_between(fight["center"], home) <= FieldOrders.TOWN_FIGHT_TILES:
+static func _is_raid(fight: Dictionary, towns: Array[Vector2]) -> bool:
+	if _to_nearest(towns, fight["center"]) <= FieldOrders.TOWN_FIGHT_TILES:
 		return false
 	return fight["men"].size() < UnitBattleSense.MANY_UNDER_ARROWS and fight["men"].all(func(unit: UnitBase) -> bool: return unit.unit_type == UnitData.UnitType.CAVALRY)
 

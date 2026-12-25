@@ -372,7 +372,7 @@ func _tapped(who: Dictionary, type: int) -> Dictionary:
 	elif not is_post:
 		# With nobody of another type in view it is a party of its own.
 		var look: LookRules = (orders.handlers[&"pad"] as PadOrders).look
-		is_army = is_army or here.size() == crowd_here or crowd_here >= crowd_away * MAIN_SHARE or look.is_at_home(look.focus())
+		is_army = is_army or fight_seen and shown_here.size() >= GROUP_LEAST or here.size() == crowd_here or crowd_here >= crowd_away * MAIN_SHARE or look.is_at_home(look.focus())
 	if not is_army:
 		if fight_seen:
 			# Not a few who fight or burn something elsewhere.
