@@ -92,6 +92,10 @@ func _check_lost_army() -> void:
 	ai._cleanup_references()
 	ai._update_pressure_state()
 	expect(ai._growth.is_army_lost() and ai._growth.reserve().is_empty(), "after a lost army everything goes to soldiers")
+	var now: float = ai._game_time
+	ai._game_time = ai._get_age_up_target_time(3) + 35.0
+	expect(ai._growth.reserve() == GameManager.get_age_up_cost(1, 3), "but the third age does not wait for ever: %s" % ai._growth.reserve())
+	ai._game_time = now
 	var again: RefCounted = ai._growth.get_script().new(ai)
 	again.restore(bytes_to_var(var_to_bytes(ai._growth.capture())))
 	expect(again.is_army_lost() and again._largest_army == ai._growth._largest_army, "a save forgets the lost army")
