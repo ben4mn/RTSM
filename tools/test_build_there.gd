@@ -17,6 +17,7 @@ func run_cases() -> void:
 	await _other_orders_end_it()
 	await _next_house_moves()
 	await _camp_to_a_source()
+	await _town()
 
 
 func _count() -> int:
@@ -197,3 +198,67 @@ func _camp_to_a_source() -> void:
 	tap_at(screen_of(gold.global_position))
 	await frames(2)
 	expect(_last() == camp, "a tap on served gold moved the Camp")
+
+
+## One tap finds a place beside free gold, a tap on the map moves it, and
+## without a good place it waits and says so when it is put back.
+func _town() -> void:
+	await _finish()
+	give(3000)
+	var towns: Callable = func() -> Array: return main._player_buildings[0].filter(func(one: BuildingBase) -> bool: return one.building_type == B.TOWN_CENTER)
+	var gold: ResourceNode = null
+	for node: Variant in map.resource_nodes.values():
+		if is_instance_valid(node) and node.resource_type == "gold" and node.remaining > 0:
+			var away: float = Vector2(node.tile_position - tc_tile()).length()
+			if away > 22.0 and away < 32.0 and _orders.sites._finder().is_own_half(0, Vector2(node.tile_position)) and not _orders.sites.has_drop_off(node.tile_position, "gold", 9):
+				gold = node
+	expect(gold != null, "no gold for a second town")
+	if gold == null:
+		return
+	for offset: Vector2i in [Vector2i(6, 0), Vector2i(-6, 0), Vector2i(0, 6), Vector2i(0, -6)]:
+		spawn_at(UnitData.UnitType.SCOUT, 0, free_tile(gold.tile_position + offset))
+	await step(1.5)
+	await _open()
+	tap(&"build:town_center")
+	await frames(2)
+	var town: BuildingBase = _last()
+	expect(towns.call().size() == 2 and _builders(town).size() == 1, "one tap built no Town Center: %s" % line())
+	if towns.call().size() != 2:
+		return
+	var gap: int = BuildSites._gap(Rect2i(tc_tile(), tc.footprint), Rect2i(_tile(town), town.footprint))
+	expect(gap >= TownPlaces.APART, "it stands %d tiles beside the first" % gap)
+	expect(map.resource_nodes.values().any(func(node: Variant) -> bool: return is_instance_valid(node) and node.resource_type == "gold" and Vector2(node.tile_position - _tile(town)).length() <= 10.0), "no gold beside the new town")
+	await look_at_place(town.global_position)
+	await wait(0.8)
+	tap_at(_spot(B.TOWN_CENTER, _tile(town)))
+	await frames(2)
+	expect(towns.call().size() == 2 and _last() != town and _builders(_last()).size() == 1, "the Town Center did not move: %s" % line())
+	await wait(0.45)
+	tap(&"undo:last")
+	await frames(2)
+	expect(towns.call().size() == 1, "one Undo must take back the Town Center")
+	# Without the money its place waits, and moves too.
+	var bank: Dictionary = ResourceManager.get_all_resources(0)
+	ResourceManager._player_resources[0]["gold"] = 0
+	await _open()
+	tap(&"build:town_center")
+	await frames(2)
+	var places: Array = main.deck_orders.waiting_places()
+	expect(places.size() == 1 and towns.call().size() == 1, "its place does not wait: %s" % line())
+	await look_at_place(map.tile_to_world(places[0][1]))
+	await wait(0.8)
+	tap_at(_spot(B.TOWN_CENTER, places[0][1]))
+	await frames(2)
+	var later: Array = main.deck_orders.waiting_places()
+	expect(later.size() == 1 and later != places, "the place that waits did not move: %s" % line())
+	deck.undo.clear()
+	ResourceManager._player_resources[0] = bank
+	# Enemies there: no good place.
+	for square: int in 900:
+		_orders.sites._enemies_at[Vector2i(square % 30, square / 30)] = GameManager.game_time + 60.0
+	await _open()
+	tap(&"build:town_center")
+	expect(_orders._lit == &"build:town_center", "without a good place the card must wait for a tap: %s" % line())
+	await wait(0.4)
+	deck.close_bar()
+	expect(line() == "Town Center put back.", "the row closes and says: %s" % line())

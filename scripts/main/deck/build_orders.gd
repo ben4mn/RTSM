@@ -310,13 +310,26 @@ func _tap(id: StringName, args: Dictionary = {}) -> void:
 	elif type == B.RESOURCE_CAMP and _is_again(type):
 		_say_on_its_way(type)
 	elif _waits_for_price(type):
-		_light(id)
+		if not _build_town():
+			_light(id)
 	elif _refuse(type, type == B.RESOURCE_CAMP and not str(_camp_plan().get("kind", "")).is_empty()):
 		pass
 	elif type in BY_HAND:
 		_light(id)
 	else:
 		_tap_camp(id)
+
+
+## One more Town Center where it is worth its price. False: there is no such
+## place in sight, or nobody can get there, and the player chooses.
+func _build_town() -> bool:
+	var tile: Vector2i = TownPlaces.find(sites)
+	return tile != BuildSites.NONE and not _choose_builders(B.TOWN_CENTER, tile).is_empty() and _by_itself(place_town(tile))
+
+
+## At once in sight, else as soon as the builder sees the ground.
+func place_town(tile: Vector2i, crew: Array = []) -> bool:
+	return _build(B.TOWN_CENTER, tile, crew) if sites.is_seen(B.TOWN_CENTER, tile) else _send_ahead(B.TOWN_CENTER, tile, crew)
 
 
 ## One tap on House, Farm, Smithy or a military building. Homes and the card of
@@ -442,6 +455,8 @@ func _put_down() -> void:
 
 
 func _on_bar_changed(bar: StringName) -> void:
+	if _lit == &"build:town_center":
+		deck.say("Town Center put back.")
 	_put_down()
 	_plan_until = 0
 	_picked_first.clear()
@@ -536,6 +551,7 @@ func _build(type: int, tile: Vector2i, crew: Array = [], news: String = "", crew
 	var cost: Dictionary = BuildingData.get_building_cost(type, 0)
 	if _waits_for_price(type) and not ResourceManager.can_afford(0, cost):
 		orders.keep_tap(BuildBar.id_of(type), DeckWords.building(type), cost, KeptTap.SECONDS, {"tile": tile, "crew": crew})
+		_started = {"type": type, "tile": tile, "site": null, "builders": crew}
 		return true
 	# The other thumb may have spent the money since the card was taken up.
 	if _refuse(type):
@@ -574,28 +590,30 @@ func _build(type: int, tile: Vector2i, crew: Array = [], news: String = "", crew
 
 ## Ground that was seen once: a builder walks there, and the site is paid and
 ## begun when he sees the place. Until then Undo calls it off.
-func _send_ahead(type: int, tile: Vector2i) -> void:
+func _send_ahead(type: int, tile: Vector2i, crew: Array = []) -> bool:
 	if _refusal(type) == _nobody():
 		deck.say(_nobody())
-		return
+		return false
 	if not orders.has_room(BuildBar.id_of(type)):
-		return
-	var builders: Array[Villager] = _choose_builders(type, tile)
+		return false
+	var builders: Array[Villager] = _choose_builders(type, tile, crew.filter(_is_there))
 	if builders.is_empty():
 		deck.say("No villager can get there")
-		return
+		return false
 	var place: Vector2 = sites.center_of(type, tile)
 	if NetworkSession.is_client():
 		if not NetworkSession.send_command("move", {"position": [place.x, place.y], "ids": NetworkSession.selection_ids(builders)}):
 			deck.say(DeckWords.NOT_SENT)
-			return
+			return false
 	else:
 		for worker: Villager in builders:
 			worker.command_move(place)
 		main._supersede_worker_orders(0, builders)
 	var title: String = DeckWords.building(type)
 	orders.keep_tap(BuildBar.id_of(type), title, BuildingData.get_building_cost(type, 0), WALK_SECONDS, {"tile": tile, "crew": builders}, _seconds_to_sight.bind(type, tile))
+	_started = {"type": type, "tile": tile, "site": null, "builders": builders}
 	deck.say("%s: the builder goes there first" % title)
+	return true
 
 
 ## Nobody knows how long the builder walks.

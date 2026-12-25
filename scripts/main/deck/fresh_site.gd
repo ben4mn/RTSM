@@ -43,7 +43,7 @@ func begin(type: int, tile: Vector2i, site: BuildingBase, builders: Array) -> vo
 	# With somebody in the hand the next tap is his order.
 	if not _main.game_map.selection_mgr.selected.is_empty():
 		forget()
-	elif GameManager.move_hints_left > 0:
+	elif GameManager.move_hints_left > 0 and not _waits():
 		GameManager.move_hints_left -= 1
 		GameManager.save_preferences()
 		_orders.deck.say("%s placed. Tap the map to move it." % DeckWords.building(type))
@@ -54,7 +54,12 @@ func forget() -> void:
 
 
 func is_open() -> bool:
-	return _type >= 0 and Time.get_ticks_msec() < _until and (building() != null or _site == null and _orders.is_asked_at(_tile))
+	return _type >= 0 and Time.get_ticks_msec() < _until and (building() != null or _site == null and (_orders.is_asked_at(_tile) or _waits()))
+
+
+## A Town Center has its place, and its price or a look at the ground is missing.
+func _waits() -> bool:
+	return _type == B.TOWN_CENTER and _orders.orders.is_kept(BuildBar.id_of(_type))
 
 
 ## The site itself, null while the map does not show it yet.
@@ -79,6 +84,8 @@ func move_to(world: Vector2) -> bool:
 		return false
 	var wished: Vector2i = _orders.sites.tile_around(_type, world)
 	var tile: Vector2i = _without_it(func() -> Vector2i: return _orders.sites.snap(_type, wished, REACH))
+	if tile == BuildSites.NONE and _waits() and _orders.sites.is_remembered(_type, wished):
+		tile = wished
 	if tile == BuildSites.NONE:
 		_orders.deck.say(_without_it(func() -> String:
 			_orders.sites.is_legal(_type, wished)
@@ -116,6 +123,11 @@ func _without_it(question: Callable) -> Variant:
 func _move(tile: Vector2i, source: ResourceNode, news: String) -> void:
 	var type: int = _type
 	if tile == _tile:
+		return
+	if _waits():
+		if _orders.place_town(tile, _builders):
+			begin(type, tile, null, _builders)
+			_orders.deck.say(news)
 		return
 	var moved: Dictionary = _orders.move_site(type, _tile, building(), _builders, tile, source)
 	if moved.has("why"):
