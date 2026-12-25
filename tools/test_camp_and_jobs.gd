@@ -151,13 +151,14 @@ func _nothing_fits() -> void:
 			if places[index]["node"] != null:
 				places.remove_at(index)
 	_orders._plan_until = 0
+	_orders._offered.clear()
 	main.deck_orders.refresh()
 	expect(_orders._plan.is_empty(), "it still offers %s" % _orders._plan)
 	expect(card(&"build:camp").caption == "Camp" and card(&"build:camp").icon == BuildBar.icon_of(B.RESOURCE_CAMP), "the card says %s" % card(&"build:camp").caption)
 	var wood: int = ResourceManager.get_resource(0, "wood")
 	tap(&"build:camp")
 	main.deck_orders.refresh()
-	expect(card(&"build:camp").look == DeckCard.Look.LIT and line() == "Tap where the Camp should stand.", "the tap says: %s" % line())
+	expect(card(&"build:camp").look == DeckCard.Look.LIT and line().ends_with(" Tap a place."), "the tap says: %s" % line())
 	expect(ResourceManager.get_resource(0, "wood") == wood and _orders._walk.is_empty(), "it was paid already")
 	tap(&"build:camp")
 	await _clear()

@@ -30,6 +30,10 @@ const WALK_KEY := &"build:walk"
 ## A second tap may land this far beside the first.
 const FINGER := 24.0
 const DRAG_FIRST := "Drag it onto the map"
+## What the Camp card said until so long before the finger came down still counts.
+const THUMB_MSEC := 400
+## No press on a card is looked at for longer.
+const PRESS_MSEC := 1000
 ## Match seconds a site stands without a builder before the notice row says so.
 const DESERTED_SECONDS := 8.0
 
@@ -77,6 +81,9 @@ var _telling: Dictionary[String, int] = {}
 ## The Camp a tap has just placed: as long as it can be moved its card keeps the
 ## name. {"kind", "until", "site": WeakRef, or null while the map shows none}.
 var _held: Dictionary = {}
+## What the Camp card has offered since the row is open, the newest last:
+## {"plan", "until": when another one took its place}.
+var _offered: Array[Dictionary] = []
 var _seconds_tile: Vector2i = BuildSites.NONE
 var _seconds_text: String = ""
 
@@ -125,10 +132,30 @@ func tick() -> void:
 	if _dragged != &"" and not deck.card(_dragged).is_held():
 		_put_down()
 	sites.note_enemies((orders.handlers[&"field"] as FieldOrders).armed_enemies())
+	_look_for_threats()
 	_advance_walk()
 	_send_to_next()
 	_watch_sites()
 	_news.tick(deck.panel(&"build").cards.keys() if deck.bar_name == &"build" else [], DeckOrders.REFRESH_SECONDS)
+
+
+## Enemy soldiers one sees, but for a Scout, and the raid that is told.
+func _look_for_threats() -> void:
+	var field: FieldOrders = orders.handlers[&"field"]
+	var threats: Array[Vector2] = []
+	for enemy: UnitBase in field.armed_enemies():
+		if enemy.unit_type != UnitData.UnitType.SCOUT:
+			threats.append(Vector2(main.game_map.world_to_tile(enemy.global_position)))
+	if field._raid.has("place"):
+		threats.append(Vector2(main.game_map.world_to_tile(field._raid["place"])))
+	sites.threats = threats
+
+
+## A source has just run dry: for a while the Camp is for more of the same.
+func note_used_up(kind: String) -> void:
+	sites.used_up = kind
+	sites.used_up_at = GameManager.game_time
+	_plan_until = 0
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
@@ -142,12 +169,13 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 		sites.wish_source = weakref(asked) if asked != null else null
 		sites.wish = asked.resource_type if asked != null else _town().camp_asked_for()
 	# What is shown stays under the finger until he buys here or it cannot be done.
-	if now >= _plan_until and _dragged == &"" and (_plan_until == 0 or not sites.still_good(_plan)):
+	if now >= _plan_until and _dragged == &"" and not deck.card(&"build:camp").is_held() and (_plan_until == 0 or not sites.still_good(_plan)):
 		_plan_until = now + CAMP_PLAN_MSEC
 		var started: int = Time.get_ticks_usec() if PerfProbe.on else 0
 		_plan = sites.camp_plan(orders.lacking())
 		if PerfProbe.on:
 			PerfProbe.add(&"build.camp_plan", started)
+	_note_offer(now)
 	var free: bool = _has_free_villager()
 	var coming: Dictionary[int, int] = _count_coming()
 	var states: Dictionary = {}
@@ -171,6 +199,48 @@ func _show_waiting() -> void:
 
 # --- What the cards say ---
 
+func _note_offer(now: int) -> void:
+	if _is_camp_held():
+		_offered.clear()
+	elif _offered.is_empty() or not is_same(_offered.back()["plan"], _plan):
+		if not _offered.is_empty():
+			_offered.back()["until"] = now
+		_offered.append({"plan": _plan, "until": Vector2i.MAX.x})
+
+
+## When the thumb decided on what the Camp card said.
+func _thumb_decided() -> int:
+	return maxi(deck.card(&"build:camp")._pressed_at, Time.get_ticks_msec() - PRESS_MSEC) - THUMB_MSEC
+
+
+## The card has turned under the thumb: what it said then is built. True when that
+## cannot be done any more; then the line says what it is for now.
+func _turned_under_thumb() -> bool:
+	var decided: int = _thumb_decided()
+	var place: int = _offered.find_custom(func(offer: Dictionary) -> bool:
+		return offer["until"] > decided and _camp_kind(offer["plan"]) != "")
+	var meant: Dictionary = _offered[place]["plan"] if place >= 0 else {}
+	if meant.is_empty() or _camp_kind(meant) == _camp_kind(_camp_plan()):
+		return false
+	_offered.clear()
+	if sites.still_good(meant):
+		_plan = meant
+		return false
+	if _camp_kind(_plan) == "":
+		return false
+	_say_next(_plan)
+	return true
+
+
+## What a plan makes the card say, "" for the plain Camp.
+static func _camp_kind(plan: Dictionary) -> String:
+	return plan["resource"] if plan.get("kind", "") in ["beside", "move", "walk"] else ""
+
+
+func _say_next(plan: Dictionary) -> void:
+	deck.say("Next: a %s. Tap again to build it." % BuildBar.camp_name(plan["resource"]))
+
+
 func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming: int) -> Dictionary:
 	if _age_needed(type) > int(snapshot["age"]):
 		return {"visible": false}
@@ -180,7 +250,7 @@ func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming:
 		"wanted": bargain and type == B.TOWN_CENTER or sites.wish != "" and type == B.RESOURCE_CAMP, "cost": cost, "missing": {}, "note": "", "look": DeckCard.Look.NORMAL,
 		"badge": str(coming) if coming > 0 else ""}
 	if type == B.RESOURCE_CAMP:
-		var kind: String = _plan.get("resource", "") if id not in [_lit, _dragged] and _plan.get("kind", "") != "drag" else ""
+		var kind: String = _camp_kind(_plan) if id not in [_lit, _dragged] else ""
 		if _is_camp_held() and id not in [_lit, _dragged]:
 			kind = _held["kind"]
 		state.merge({"caption": BuildBar.camp_name(kind), "accessibility_name": BuildBar.camp_name(kind),
@@ -325,7 +395,7 @@ func _tap(id: StringName, args: Dictionary = {}) -> void:
 		build_near_home(type, true)
 	elif type == B.RESOURCE_CAMP and _is_again(type):
 		_say_on_its_way(type)
-	elif type == B.RESOURCE_CAMP and not _was_kept and _turn_card():
+	elif type == B.RESOURCE_CAMP and not _was_kept and (_turn_card() or _turned_under_thumb()):
 		pass
 	elif _waits_for_price(type):
 		if not _build_town():
@@ -341,18 +411,21 @@ func _tap(id: StringName, args: Dictionary = {}) -> void:
 ## The card still names the Camp that has just been placed. When the next one would
 ## be for something else this tap only shows it, and nothing is paid unseen.
 func _turn_card() -> bool:
-	if not _is_camp_held():
+	if not _is_camp_held(_thumb_decided()):
 		return false
 	var placed: String = _held["kind"]
 	_held = {}
+	_offered.clear()
 	var next: Dictionary = _camp_plan()
 	if next.get("kind", "") not in ["beside", "move", "walk"] or next["resource"] == placed:
 		return false
-	deck.say("Next: a %s. Tap again to build it." % BuildBar.camp_name(next["resource"]))
+	_say_next(next)
 	return true
 
 
 func hold_camp(kind: String, site: BuildingBase) -> void:
+	if site != null:
+		deck.undo.rename(_undo_key(site), BuildBar.camp_name(kind))
 	_held = {"kind": kind, "until": Time.get_ticks_msec() + int(FreshSite.SECONDS * 1000.0), "site": weakref(site) if site != null else null}
 
 
@@ -360,8 +433,8 @@ func held_kind() -> String:
 	return _held["kind"] if _is_camp_held() else ""
 
 
-func _is_camp_held() -> bool:
-	if _held.is_empty() or Time.get_ticks_msec() >= int(_held["until"]):
+func _is_camp_held(at: int = Time.get_ticks_msec()) -> bool:
+	if _held.is_empty() or at >= int(_held["until"]):
 		return false
 	if _held["site"] == null:
 		return NetworkSession.is_client() or is_crew_walking()
@@ -389,12 +462,13 @@ func build_near_home(type: int, keeps: bool = false) -> bool:
 		return false
 	if _refuse(type, keeps):
 		return false
+	_look_for_threats()
 	var tile: Vector2i = sites.near_home(type, _pending_places())
 	if tile == BuildSites.NONE:
-		deck.say("No room near home. %s." % DRAG_FIRST)
+		deck.say("%s near home. %s." % ["No room" if sites.threats.is_empty() else "No safe place", DRAG_FIRST])
 		return false
 	var builder: Villager = _next_builder(type)
-	if builder != null and _picked_villagers().is_empty():
+	if builder != null and _picked_villagers().is_empty() and not _is_through_fight(builder, tile):
 		return _by_itself(_build_next(type, tile, builder))
 	return _by_itself(_build(type, tile))
 
@@ -403,12 +477,22 @@ func build_near_home(type: int, keeps: bool = false) -> bool:
 ## what the line calls it.
 func _by_itself(done: bool, title: String = "") -> bool:
 	if done and not _was_kept and not _started.is_empty() and keeps_hand:
-		deck.say("%s placed." % DeckWords.building(_started["type"]))
+		deck.say("%s placed%s." % [DeckWords.building(_started["type"]), _where(_started["type"], _started["tile"])])
 	elif done and not _was_kept and not _started.is_empty():
 		_empty_hand()
+		var where: String = _where(_started["type"], _started["tile"])
+		if where != "":
+			deck.say("%s placed%s." % [DeckWords.building(_started["type"]), where])
 		fresh.begin(_started["type"], _started["tile"], _started["site"], _started["builders"], title)
 	_started = {}
 	return done
+
+
+## " at home" for one that stands off the screen, or "". A Camp has words of its own,
+## and a Town Center founds a place that has no name yet.
+func _where(type: int, tile: Vector2i) -> String:
+	var place: Vector2 = sites.center_of(type, tile)
+	return "" if type in [B.RESOURCE_CAMP, B.TOWN_CENTER] or orders.is_in_view(place) else " " + str((orders.handlers[&"field"] as FieldOrders)._name_place(place, false)["where"])
 
 
 ## Whoever places a building is done with those in his hand, but for a fight he watches.
@@ -463,6 +547,7 @@ func _forget_wish() -> void:
 	_asked = {}
 	sites.wish_source = null
 	sites.wish = ""
+	sites.used_up = ""
 	_town().forget_camp()
 
 
@@ -531,9 +616,10 @@ func _put_down() -> void:
 
 
 func _on_bar_changed(bar: StringName) -> void:
-	if _lit == &"build:town_center":
-		deck.say("Town Center put back.")
+	if _lit != &"":
+		deck.say("%s not placed." % DeckWords.building(BuildBar.type_of(_lit)))
 	_put_down()
+	_offered.clear()
 	_plan_until = 0
 	_held = {}
 	_picked_first.clear()
@@ -908,11 +994,20 @@ func _choose_builders(type: int, tile: Vector2i, crew: Array = []) -> Array[Vill
 		for group: Array in groups:
 			all.append_array(group)
 		return _nearest_able(all, place, footprint, FORWARD_BUILDERS)
-	for group: Array in sites.nearest_first(groups, place):
-		chosen = _nearest_able(group, place, footprint, 1)
-		if not chosen.is_empty():
-			return chosen
+	groups = sites.nearest_first(groups, place)
+	# Whose way leads through a fight goes only when there is nobody else.
+	for safe: bool in [true, false]:
+		for group: Array in groups:
+			chosen = _nearest_able(group.filter(func(worker: Villager) -> bool: return not safe or not _is_through_fight(worker, tile)), place, footprint, 1)
+			if not chosen.is_empty():
+				return chosen
+		if sites.threats.is_empty():
+			break
 	return chosen
+
+
+func _is_through_fight(worker: Villager, tile: Vector2i) -> bool:
+	return sites.is_way_threatened(main.game_map.world_to_tile(worker.global_position), tile)
 
 
 func _picked_villagers() -> Array[Villager]:
@@ -1132,6 +1227,7 @@ func _tap_camp(id: StringName) -> void:
 			_line = _no_safe(plan)
 		_:
 			_light(id)
+			_line = sites.why_no_camp()
 
 
 static func _no_safe(plan: Dictionary) -> String:
@@ -1236,7 +1332,7 @@ func turn_crew(tile: Vector2i, source: ResourceNode, news: String) -> bool:
 
 func _begin_walk(walk: Dictionary, before: Array[Dictionary]) -> void:
 	_walk = walk
-	deck.undo.push("Camp", WALK_SECONDS, func() -> void:
+	deck.undo.push(BuildBar.camp_name(walk["resource"]), WALK_SECONDS, func() -> void:
 		_end_walk("")
 		_moves().send_back(before), WALK_KEY)
 
@@ -1268,12 +1364,15 @@ func _advance_walk() -> void:
 		_end_walk("No room for a Camp there. You got the wood back.")
 		return
 	var place: int = maxi(deck.undo.place_of(WALK_KEY), 0)
+	var kind: String = _walk.get("resource", "wood")
 	# The price is paid already; it only passes through the bank.
 	_end_walk("")
 	# It was ordered a while ago: neither its words nor its Undo come before
 	# those of what the player does now.
 	var before: Dictionary = deck.undo.newest()
-	_build(B.RESOURCE_CAMP, tile, crew, "" if deck.is_saying() or main.game_map.selection_mgr.picked_kind() == TapRules.Picked.SOLDIERS else "The crew builds its Camp now", true)
+	var done: bool = _build(B.RESOURCE_CAMP, tile, crew, "" if deck.is_saying() or main.game_map.selection_mgr.picked_kind() == TapRules.Picked.SOLDIERS else "The crew builds its Camp now", true)
+	if done and _last_site() != null:
+		deck.undo.rename(_undo_key(_last_site()), BuildBar.camp_name(kind))
 	if not is_same(deck.undo.newest(), before):
 		deck.undo.sink_newest(place)
 

@@ -301,4 +301,4 @@ func _town() -> void:
 	expect(_orders._lit == &"build:town_center", "without a good place the card must wait for a tap: %s" % line())
 	await wait(0.4)
 	deck.close_bar()
-	expect(line() == "Town Center put back.", "the row closes and says: %s" % line())
+	expect(line() == "Town Center not placed.", "the row closes and says: %s" % line())
