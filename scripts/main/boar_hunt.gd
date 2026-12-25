@@ -1,8 +1,9 @@
 class_name BoarHunt
 extends RefCounted
 ## Soldiers who were sent at a boar. It is no unit, so their own attack orders
-## do not know it: here they walk to it, strike it until it falls, and stop as
-## soon as they have another order or an enemy to fight. Authority only.
+## do not know it: here they walk to it, strike it until it falls, and go back to
+## where they stood, so that a tap on the carcass is not a tap on them. Another
+## order or an enemy to fight ends it. Authority only.
 
 ## So many of any kind fell one without a loss.
 const PARTY := 3
@@ -10,7 +11,7 @@ const LOOK_AGAIN_SECONDS := 0.4
 ## The boar has gone this far from where he walks to.
 const MOVED := 20.0
 
-## {"unit": WeakRef, "boar": WeakRef, "orders": the order that sent him, -1 after
+## {"unit": WeakRef, "boar": WeakRef, "from": where he stood, "orders": the order that sent him, -1 after
 ## a load, "ready": seconds to his next blow, "look": seconds to his next step}.
 var _hunters: Array[Dictionary] = []
 
@@ -26,15 +27,16 @@ func send(units: Array, boar: WildlifeNode) -> int:
 	for unit: Variant in units:
 		if not can_hunt(unit) or not boar.is_fighting():
 			continue
+		var from: Vector2 = unit.global_position
 		unit.command_move(boar.global_position)
-		_join(unit, boar, unit.orders_given)
+		_join(unit, boar, unit.orders_given, from)
 		sent += 1
 	return sent
 
 
-func _join(unit: UnitBase, boar: WildlifeNode, order: int) -> void:
+func _join(unit: UnitBase, boar: WildlifeNode, order: int, from: Vector2) -> void:
 	_hunters = _hunters.filter(func(entry: Dictionary) -> bool: return entry["unit"].get_ref() != unit)
-	_hunters.append({"unit": weakref(unit), "boar": weakref(boar), "orders": order, "ready": 0.0, "look": 0.0})
+	_hunters.append({"unit": weakref(unit), "boar": weakref(boar), "from": from, "orders": order, "ready": 0.0, "look": 0.0})
 	boar.hunters.append(weakref(unit))
 
 
@@ -52,6 +54,8 @@ func advance(delta: float) -> void:
 			entry["orders"] = unit.orders_given
 		if boar == null or not boar.is_fighting() or not can_hunt(unit) or unit.orders_given != entry["orders"] or unit.current_state == UnitBase.State.ATTACKING:
 			_hunters.erase(entry)
+			if boar != null and not boar.is_fighting() and can_hunt(unit) and unit.orders_given == entry["orders"] and unit.current_state != UnitBase.State.ATTACKING:
+				_step(unit, unit.command_move.bind(entry["from"]))
 			if boar != null:
 				boar.hunters = boar.hunters.filter(func(one: WeakRef) -> bool: return one.get_ref() != null and one.get_ref() != unit)
 			continue
@@ -94,7 +98,7 @@ func capture(codec: RefCounted) -> Array:
 		var unit := entry["unit"].get_ref() as UnitBase
 		var boar := entry["boar"].get_ref() as WildlifeNode
 		if unit != null and boar != null and unit.orders_given == entry["orders"]:
-			rows.append({"unit": codec.call("encode", unit), "wid": boar.wildlife_id})
+			rows.append({"unit": codec.call("encode", unit), "wid": boar.wildlife_id, "from": entry["from"]})
 	return rows
 
 
@@ -104,4 +108,4 @@ func restore(rows: Variant, codec: RefCounted, by_id: Dictionary) -> void:
 		var unit: Variant = codec.call("decode", row.get("unit")) if row is Dictionary else null
 		var boar: Variant = by_id.get(int(row.get("wid", -1))) if row is Dictionary else null
 		if unit is UnitBase and boar is WildlifeNode:
-			_join(unit, boar, -1)
+			_join(unit, boar, -1, row.get("from", unit.global_position))

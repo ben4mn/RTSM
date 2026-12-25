@@ -15,7 +15,10 @@ const NO_ORDER: Array[StringName] = [&"pad", &"minimap"]
 const SOURCE_WORDS: Dictionary[String, String] = {"wood": "trees", "gold": "gold", "food": "berries",
 	WildlifeData.DEER: "deer", WildlifeData.SHEEP: "sheep", WildlifeData.BOAR: "boar"}
 
-var _orders: BuildOrders
+## Weak: the orders hold this object.
+var _owner: WeakRef
+var _orders: BuildOrders:
+	get: return _owner.get_ref()
 var _main: Node2D
 var _type: int = -1
 var _tile: Vector2i
@@ -26,7 +29,7 @@ var _until: int = 0
 
 
 func _init(orders: BuildOrders) -> void:
-	_orders = orders
+	_owner = weakref(orders)
 	_main = orders.main
 	orders.deck.routed.connect(func(id: StringName, _args: Dictionary) -> void:
 		if StringName(String(id).get_slice(":", 0)) not in NO_ORDER:

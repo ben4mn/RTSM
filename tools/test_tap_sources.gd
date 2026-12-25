@@ -146,8 +146,8 @@ func _soldiers_hunt() -> void:
 	print("[METRIC] three warriors fell the boar, the worst has %.0f%% left" % (least * 100.0))
 	expect(men.all(func(man: UnitBase) -> bool: return is_instance_valid(man) and man.current_state != UnitBase.State.DEAD) and least > 0.4, "the boar costs a soldier")
 	expect(boar.remaining == 400 and boar.last_striker_owner == 0 and alerts[0] == 0, "the carcass has %d food, %d alarms" % [boar.remaining, alerts[0]])
-	await step(0.5)
-	expect(_wild.hunt.after(boar, 0) == 0 and men.all(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.IDLE), "they do not stop")
+	expect(await step_until(func() -> bool: return men.all(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.IDLE), 20.0) and _wild.hunt.after(boar, 0) == 0, "they do not stop")
+	expect(men.all(func(man: UnitBase) -> bool: return man.global_position.distance_to(boar.global_position) > 100.0), "they stand on the carcass and catch the tap meant for it")
 	remove(men)
 	deck.undo.clear()
 	# Two Archers from afar; another order ends it.
