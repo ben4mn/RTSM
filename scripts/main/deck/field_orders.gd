@@ -579,7 +579,7 @@ func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 		raids.append(_name_place(villager.global_position, false))
 	for front: Dictionary in main._battlefield_feedback.fronts:
 		if GameManager.game_time - float(front["last_hit"]) <= RAID_SECONDS and main._battlefield_feedback._front_kind(front["target"]) == "BATTLE" \
-				and not (_town_at(front["position"], TOWN_FIGHT_TILES) != null and _is_over(front, front["position"], front["last_hit"], enemies)):
+				and not _is_over(front, front["position"], front["last_hit"], enemies):
 			raids.append(_name_place(front["position"], true))
 	_raid_keys = raids.map(func(raid: Dictionary) -> String: return raid["key"])
 	raids = raids.filter(func(raid: Dictionary) -> bool:
