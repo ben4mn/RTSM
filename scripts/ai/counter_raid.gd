@@ -13,9 +13,9 @@ enum Leg { NONE, OUT, THERE, BACK }
 ## The first one sets off at this second, and the next so long after the last.
 const FROM: Dictionary = {AIController.Difficulty.MEDIUM: 95.0, AIController.Difficulty.HARD: 65.0}
 const EVERY: Dictionary = {AIController.Difficulty.MEDIUM: 100.0, AIController.Difficulty.HARD: 75.0}
-## So long he waits for Riders, then Warriors go.
+## So long the first one waits for more Riders, then two are enough, or Warriors go.
 const WAIT_SECONDS: Dictionary = {AIController.Difficulty.MEDIUM: 20.0, AIController.Difficulty.HARD: 15.0}
-const MOST: Dictionary = {AIController.Difficulty.MEDIUM: 3, AIController.Difficulty.HARD: 4}
+const MOST: int = 4
 const LEAST: int = 2
 const SHARE: float = 1.0 / 3.0
 ## Before he sets off he trains Riders, and those he has stay with him.
@@ -29,10 +29,12 @@ const FIT: float = 0.8
 const HOME_WAY: float = 1000.0
 const LATELY: float = 30.0
 const MOST_AWAY: float = 0.5
-## With this share of their own strength against them they turn round.
-const TOO_STRONG: float = 0.8
-const SEES: float = 400.0
+## With this share of their own strength against them they turn round. Before they
+## did any harm they try so many other places first.
+const TOO_STRONG: float = 1.0
+const SEES: float = 340.0
 ## They stay so long, and they are never longer on the way out or back.
+const MOST_DODGES: int = 2
 const STAY_SECONDS: float = 40.0
 const LONGEST_WAY: float = 120.0
 const LONGEST_BACK: float = 70.0
@@ -67,6 +69,7 @@ var struck: bool = false
 var visited: Array = []
 ## So often they set off again for the same place.
 var starts: int = 0
+var dodges: int = 0
 ## Riders who wait for the next one.
 var kept: Array = []
 var ai: AIController
@@ -94,9 +97,10 @@ func tick() -> bool:
 	kept = riders.slice(0, size())
 	if ai._game_time < _due():
 		return true
-	if riders.size() >= LEAST:
+	var waited: bool = ai._game_time >= _due() + (0.0 if is_finite(set_off_at) else float(WAIT_SECONDS[ai.difficulty]))
+	if riders.size() >= (LEAST if waited else size()):
 		return _set_off(kept.duplicate())
-	if ai._game_time >= _due() + float(WAIT_SECONDS[ai.difficulty]):
+	if waited:
 		# On foot nobody comes past the player's army.
 		var men: Array = _free(UnitData.UnitType.INFANTRY).filter(func(unit: UnitBase) -> bool: return ai._war.known_near(unit.global_position, SEES, LATELY) <= 0.0).slice(0, size())
 		return men.size() >= LEAST and _set_off(men)
@@ -105,7 +109,7 @@ func tick() -> bool:
 
 ## Never more than a third of his men.
 func size() -> int:
-	return clampi(roundi(ai._get_fighting_units().size() * SHARE), 0, int(MOST[ai.difficulty]))
+	return clampi(ceili(ai._get_fighting_units().size() * SHARE), 0, MOST)
 
 
 ## The next Riders are for this.
@@ -178,6 +182,7 @@ func _set_off(men: Array) -> bool:
 	back_since = INF
 	struck = false
 	starts = 0
+	dodges = 0
 	_send(corner)
 	ai.ai_attack_launched.emit(ai._raid_units, goal)
 	ai._last_strategy_decision = "counter_raid"
@@ -192,7 +197,13 @@ func lead() -> void:
 		_go_back(here)
 		return
 	# On his own side the player's army is what they ride away from.
-	if _is_past_middle(here) and ai._raiders._is_beaten(TOO_STRONG, SEES) or ai._game_time - (there_since if there_since < INF else set_off_at) > (STAY_SECONDS if there_since < INF else LONGEST_WAY):
+	var beaten: bool = _is_past_middle(here) and ai._raiders._is_beaten(TOO_STRONG, SEES)
+	if beaten and not struck and dodges < MOST_DODGES:
+		dodges += 1
+		leg = Leg.THERE
+		_ride_on(here)
+		return
+	if beaten or ai._game_time - (there_since if there_since < INF else set_off_at) > (STAY_SECONDS if there_since < INF else LONGEST_WAY):
 		_turn_back(here)
 		return
 	if leg == Leg.OUT:
@@ -210,6 +221,11 @@ func lead() -> void:
 		_ride_to(here, goal)
 		return
 	there_since = minf(there_since, ai._game_time)
+	_ride_on(here)
+
+
+## To the next place, or home.
+func _ride_on(here: Vector2) -> void:
 	visited.append(goal)
 	visited.append(here)
 	var next: Dictionary = _best_place(here, ai._evaluate_units_strength(ai._raid_units))
