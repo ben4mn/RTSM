@@ -109,6 +109,8 @@ func _test_picks() -> void:
 	expect(site.owning_player != 0 or site.state == site.SiteState.CAPTURING, "the site is not being taken")
 	await hold(&"army:all", 0.45)
 	expect(_same(_sel.selected, here) and line().contains("5 stay at the Site"), "a held Army takes the men off the site: '%s'" % line())
+	# Somebody trained in between changes nothing.
+	here.append(place(T.INFANTRY, 0, here[0].global_position + Vector2(20, 20)))
 	await wait(0.15)
 	await hold(&"army:all", 0.45)
 	expect(_same(_sel.selected, here + far), "held once more it leaves the men at the site: '%s'" % line())

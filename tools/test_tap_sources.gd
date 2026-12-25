@@ -136,6 +136,7 @@ func _soldiers_hunt() -> void:
 	await _look(boar.global_position)
 	var alerts: Array[int] = [0]
 	main.home_attacked.connect(func(_place: Vector2) -> void: alerts[0] += 1)
+	main.rally_mode.set_mode(RallyMode.Mode.ARMY)
 	tap_at(screen_of(boar.global_position))
 	await frames(2)
 	expect(line() == "3 Warriors hunt the boar." and undo_label() == "3 to boar", "a tap on the boar: '%s', Undo '%s'" % [line(), undo_label()])
@@ -147,7 +148,10 @@ func _soldiers_hunt() -> void:
 	expect(men.all(func(man: UnitBase) -> bool: return is_instance_valid(man) and man.current_state != UnitBase.State.DEAD) and least > 0.4, "the boar costs a soldier")
 	expect(boar.remaining == 400 and boar.last_striker_owner == 0 and alerts[0] == 0, "the carcass has %d food, %d alarms" % [boar.remaining, alerts[0]])
 	expect(await step_until(func() -> bool: return men.all(func(man: UnitBase) -> bool: return man.current_state == UnitBase.State.IDLE), 20.0) and _wild.hunt.after(boar, 0) == 0, "they do not stop")
-	expect(men.all(func(man: UnitBase) -> bool: return man.global_position.distance_to(boar.global_position) > 100.0), "they stand on the carcass and catch the tap meant for it")
+	expect(main.rally_mode.mode == RallyMode.Mode.ARMY, "hunters who walk back count as an army that runs home")
+	expect(_wild._boar_warned_at.is_empty(), "the boar one hunts is told as an attack")
+	main.rally_mode.set_mode(RallyMode.Mode.TOWN)
+	expect(men.all(func(man: UnitBase) -> bool: return man.global_position.distance_to(boar.global_position) > 100.0), "they stand on the carcass and catch the tap meant for it: %s" % [men.map(func(man: UnitBase) -> Array: return [roundi(man.global_position.distance_to(boar.global_position)), man.current_state, man.orders_given])])
 	remove(men)
 	deck.undo.clear()
 	# Two Archers from afar; another order ends it.

@@ -23,6 +23,8 @@ func run_cases() -> void:
 	main._on_touch_attack_move_command(goal)
 	expect(await step_until(func() -> bool: return MARCH.who_waits(men).x == 4, 8.0), "nobody waits: %s" % MARCH.who_waits(men))
 	expect(await step_until(func() -> bool: return line() == "4 wait for the other 8.", 2.0), "the line says: %s" % line())
+	var apart: String = (main.deck_orders.handlers[&"army"] as ArmyOrders).picker.apart(men.slice(0, 10), true)
+	expect(apart == "6 here, 4 wait ahead.", "Army says: %s" % apart)
 	expect(main.ext.snapshot_providers["march"].call(0) == [4, 8] and main.ext.snapshot_providers["march"].call(1) == null, "the server says %s" % [main.ext.snapshot_providers["march"].call(0)])
 	MARCH._hear([4.0, 8.0])
 	expect(MARCH._told["who"] == Vector2i(4, 8), "the other side hears %s" % MARCH._told)

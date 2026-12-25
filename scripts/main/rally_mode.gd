@@ -199,13 +199,14 @@ func producers() -> Array[BuildingBase]:
 
 
 ## True while most of the army runs home without fighting, because you
-## said so. Save hurt is not that.
+## said so. Save hurt is not that, nor a boar hunt.
 func is_army_running_home() -> bool:
+	var hunt: BoarHunt = WildlifeDirector.of(_main.game_map).hunt
 	var army: Array[UnitBase] = army_group()
 	var running: int = 0
 	for unit: UnitBase in army:
 		if not unit.is_resting and unit.current_state == UnitBase.State.MOVING and not unit.attack_move and is_home(unit.move_target) \
-				and not (is_falling_back.is_valid() and is_falling_back.call(unit)):
+				and not (is_falling_back.is_valid() and is_falling_back.call(unit)) and not hunt.is_out(unit):
 			running += 1
 	return running * 2 > army.size()
 

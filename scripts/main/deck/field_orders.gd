@@ -48,6 +48,8 @@ var _hits: Array[Dictionary] = []
 ## {key, rank, place, view, count, where, also} of the raid in the notice row,
 ## or {}. `also` names a second place that is attacked now.
 var _raid: Dictionary = {}
+## The keys of all raids now, also of those in view.
+var _raid_keys: Array = []
 ## The raid that was in the row last, for a tap that comes too late.
 var _last_raid: Dictionary = {}
 ## What a tap on a raid led away from, or {}: {"focus": the place in the middle of
@@ -396,6 +398,7 @@ func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 	for front: Dictionary in main._battlefield_feedback.fronts:
 		if GameManager.game_time - float(front["last_hit"]) <= RAID_SECONDS and main._battlefield_feedback._front_kind(front["target"]) == "BATTLE":
 			raids.append(_name_place(front["position"], true))
+	_raid_keys = raids.map(func(raid: Dictionary) -> String: return raid["key"])
 	raids = raids.filter(func(raid: Dictionary) -> bool:
 		# Behind a button you do not see them.
 		if main._battlefield_feedback._is_on_screen(raid["place"]) and not deck.covers(main.game_map.get_viewport().get_canvas_transform() * raid["place"]):
@@ -422,7 +425,6 @@ func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 	var other: int = raids.find_custom(func(raid: Dictionary) -> bool: return raid["key"] != best["key"])
 	if other >= 0:
 		best["also"] = "also " + raids[other]["where"]
-		best["also_key"] = raids[other]["key"]
 	return best
 
 
@@ -534,7 +536,7 @@ func _remember_way_back() -> void:
 		if node is UnitBase and node.player_owner == 0:
 			people.append({"unit": weakref(node), "orders": node.orders_given})
 	_back = {"focus": (orders.handlers[&"pad"] as PadOrders).look.focus(), "people": people, "there": main.game_map.selection_mgr.selected.duplicate(),
-		"raids": [_raid["key"], _raid.get("also_key", "")], "until": Time.get_ticks_msec() + BACK_MSEC}
+		"raids": [_raid["key"]] + _raid_keys, "until": Time.get_ticks_msec() + BACK_MSEC}
 	# The second tap of a quick thumb was meant for the raid.
 	deck.card(&"field:raid").ignore_presses(ControlDeck.LEAVE_MSEC)
 

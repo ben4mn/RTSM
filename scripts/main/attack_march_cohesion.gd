@@ -108,6 +108,12 @@ static func who_waits(units: Array) -> Vector2i:
 	return Vector2i.ZERO
 
 
+## He stands before the goal until the others are near.
+static func is_waiting(unit: UnitBase) -> bool:
+	var march: RefCounted = unit.get_attack_march()
+	return march != null and not march._released and march._waiting.has(unit.get_instance_id())
+
+
 static func _sets_pace(unit: UnitBase) -> bool:
 	return unit.unit_type in [UnitData.UnitType.INFANTRY, UnitData.UnitType.ARCHER]
 
