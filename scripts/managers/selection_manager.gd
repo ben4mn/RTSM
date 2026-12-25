@@ -1428,9 +1428,9 @@ func _is_melee_at(world_pos: Vector2) -> bool:
 ## building is meant on its picture, nowhere beside it: there only an armed enemy
 ## near the finger comes before it, since he moves and it does not; whom it hides must
 ## be nearly hit. Over a Farm he does so from as far as anywhere else. An unarmed one
-## must be under the finger,
-## while nobody of the picked is at this building. Where one has just fallen the next
-## one is meant, and without any the ground: they go on fighting there.
+## must be under the finger, while nobody of the picked is at this building; his outline
+## always counts. Where one has just fallen the next one is meant, and without any the
+## ground: they go on fighting there.
 func _enemy_near(world_pos: Vector2) -> Node2D:
 	var melee: bool = _is_melee_at(world_pos)
 	var reach: float = _screen_px_to_world_radius(MELEE_HIT_PX if melee else ENEMY_HIT_PX)
@@ -1445,9 +1445,10 @@ func _enemy_near(world_pos: Vector2) -> Node2D:
 		if not _is_current_selection_entry(entry) or not _is_enemy(entry):
 			continue
 		var man := entry as Node2D
-		var on_him: bool = _is_touch_on_unit_echo(man, world_pos) or _is_touch_on_unit_body(man, world_pos) and not (roof != null and _is_outline(man))
+		var on_outline: bool = _is_touch_on_unit_echo(man, world_pos)
+		var on_him: bool = on_outline or _is_touch_on_unit_body(man, world_pos) and not (roof != null and _is_outline(man))
 		var away: float = _unit_figure_distance(man, world_pos)
-		if roof != null and (not on_him and away > (hidden_reach if _is_outline(man) else roof_reach) or not _is_armed(man) and (not on_him or _is_outline(man) or _is_attacked(roof))):
+		if roof != null and (not on_him and away > (hidden_reach if _is_outline(man) else roof_reach) or not on_outline and not _is_armed(man) and (not on_him or _is_attacked(roof))):
 			continue
 		if not on_him and away > reach and not (_is_touch_on_unit_art(man, world_pos) and not _unit_art_covered(man, world_pos)):
 			continue
