@@ -339,7 +339,7 @@ func _the_raid_shows_the_enemies() -> void:
 	await wait(0.8)
 	expect(card(&"field:raid").is_visible_in_tree(), "fixture: no box")
 	tap(&"field:raid")
-	expect(raiders.any(func(raider: UnitBase) -> bool: return screen_of(raider.global_position).distance_to(_look.free_part().get_center()) < 12.0), "they stand at %s" % screen_of(raiders[0].global_position))
+	expect(raiders.any(func(raider: UnitBase) -> bool: return screen_of(raider.global_position + FightView.FIGURE.get_center()).distance_to(_look.free_part().get_center()) < 12.0), "they stand at %s" % screen_of(raiders[0].global_position))
 	remove(raiders)
 	field._hits.clear()
 	await wait(0.8)
