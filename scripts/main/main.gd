@@ -1713,6 +1713,7 @@ func _on_queue_order_command(world_position: Vector2, target: Node2D) -> void:
 		var boar: Node2D = game_map.selection_mgr.boar_pulled_on(world_position) if enemy == null and soldiers.any(BoarHunt.can_hunt) else null
 		if boar != null:
 			world_position = boar.global_position
+			game_map.selection_mgr.order_place = world_position
 			game_map.selection_mgr.seen_name = "boar"
 		var goal: Vector2i = game_map.world_to_tile(world_position)
 		if goal != game_map.clamp_tile_to_map(goal):

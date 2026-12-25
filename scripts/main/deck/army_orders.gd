@@ -1079,6 +1079,10 @@ func is_falling_back(unit: UnitBase) -> bool:
 	return _falling_back.has(unit.get_instance_id()) and unit.current_state == UnitBase.State.MOVING and not unit.attack_move
 
 
+func falls_back_to(unit: UnitBase) -> Vector2:
+	return _falling_back[unit.get_instance_id()]
+
+
 func _forget_falling(units: Array) -> void:
 	for unit: Node2D in units:
 		_falling_back.erase(unit.get_instance_id())

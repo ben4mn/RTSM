@@ -328,5 +328,7 @@ static func _is_first(unit: UnitBase, number: int) -> bool:
 
 
 static func _is_same(before: Dictionary, order: Dictionary) -> bool:
+	if order["kind"] == "hunt":
+		return before.get("wid", -1) == order["wid"]
 	return before.has("wave") and before["kind"] == order["kind"] and before.get("target_id") == order.get("target_id") \
 		and (before["position"] as Vector2).distance_to(order["position"]) < SAME_PLACE

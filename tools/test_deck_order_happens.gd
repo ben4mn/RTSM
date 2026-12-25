@@ -28,6 +28,10 @@ func run_cases() -> void:
 	await _a_raid_with_two_at_home()
 	await _who_follows_turns_back()
 	await _a_few_who_leave_call_nobody_back()
+	await _two_fronts()
+	await _who_is_past_the_goal_goes_on()
+	await _a_stroke_toward_home()
+	await _two_boars_side_by_side()
 	await _no_room_for_another()
 	await _the_boar_is_saved()
 
@@ -171,6 +175,90 @@ func _a_few_who_leave_call_nobody_back() -> void:
 	_raze(house)
 
 
+## Two marches, and each has people on the way: they go to those of their own march, when
+## the second falls back while the first still runs, and when one pull is for both.
+func _two_fronts() -> void:
+	var army: ArmyOrders = main.deck_orders.handlers[&"army"]
+	for at_once: bool in [false, true]:
+		var fields: Array[Vector2] = [_open_field(tc.global_position, 34), _open_field(tc.global_position + Vector2(-900, 500), 34)]
+		var houses: Array[BuildingBase] = []
+		var first: Array[Array] = []
+		var late: Array[Array] = []
+		for field: Vector2 in fields:
+			houses.append(_house(field))
+			first.append(_row(6, field + Vector2(-110, 60)))
+			late.append(_row(4, field.lerp(tc.global_position, 0.6)))
+		await step(1.0)
+		for side: int in 2:
+			_send(first[side] + late[side], TapRules.Order.ATTACK, houses[side], fields[side])
+		await step(1.0)
+		for men: Array in [first[0] + first[1]] if at_once else first:
+			_sel.select_many(men)
+			army._fall_back(men)
+			await frames(3)
+		for side: int in 2:
+			expect(FieldOrders.tiles_between(late[side][0].move_target, army.falls_back_to(first[side][0])) < 6.0, "at once %s: those of march %d go to the wrong place" % [at_once, side])
+		remove(first[0] + first[1] + late[0] + late[1])
+		houses.map(_raze)
+
+
+## Six are done at the first place and on their way to the next. Three still fight there
+## and fall back: the six go on.
+func _who_is_past_the_goal_goes_on() -> void:
+	var goal: Vector2 = _open_field(tc.global_position, 34)
+	var next: Vector2 = _open_field(tc.global_position + Vector2(-900, 500), 26)
+	var back: Vector2 = (tc.global_position - goal).normalized()
+	var foe: UnitBase = _foe(goal - back * 330.0)
+	var stay: Array[Node2D] = _row(3, foe.global_position + Vector2(-30, 10))
+	var six: Array[Node2D] = _row(6, goal + back * 170.0)
+	await frames(3)
+	_send(stay + six, TapRules.Order.MARCH, null, goal)
+	_send(stay + six, TapRules.Order.NEXT, null, next)
+	for man: UnitBase in stay:
+		man._executing_queued_order = true
+		man.command_attack(foe)
+		man._executing_queued_order = false
+	expect(await step_until(func() -> bool: return six.all(func(man: UnitBase) -> bool: return man.queued_orders.is_empty() and FieldOrders.tiles_between(man.global_position, goal) > 15.0), 60.0), "the six do not go on to the next place")
+	_sel.select_many(stay)
+	(main.deck_orders.handlers[&"army"] as ArmyOrders)._fall_back(stay)
+	await frames(3)
+	expect(six.all(func(man: UnitBase) -> bool: return FieldOrders.tiles_between(man.move_target, next) < 6.0), "who has gone on is called back: '%s'" % line())
+	remove(stay + six + ([foe] as Array[Node2D]))
+
+
+## A pull down on the ground behind them is the same as falling back.
+func _a_stroke_toward_home() -> void:
+	var field: Vector2 = _open_field(tc.global_position, 34)
+	var house: BuildingBase = _house(field)
+	var first: Array[Node2D] = _row(8, field + Vector2(-60, 90))
+	var late: Array[Node2D] = _row(5, field.lerp(tc.global_position, 0.6))
+	await look_at_place(field + Vector2(-60, 60))
+	await wait(0.8)
+	_send(first + late, TapRules.Order.ATTACK, house, field)
+	await step(1.0)
+	_sel.select_many(first)
+	await frames(3)
+	pull(screen_of(first[0].global_position + (tc.global_position - field).normalized() * 300.0), Vector2(0, 60))
+	await frames(4)
+	expect(late.all(func(man: UnitBase) -> bool: return FieldOrders.tiles_between(man.move_target, first[0].move_target) < 6.0), "they run by a stroke and the others walk on: '%s'" % line())
+	remove(first + late)
+	_raze(house)
+
+
+## The second of two boars side by side is an order of its own.
+func _two_boars_side_by_side() -> void:
+	var men: Array[Node2D] = _row(3, tc.global_position + Vector2(150, 150))
+	var first: WildlifeNode = _boar(910, Vector2i(9, -1))
+	var pair: Array[WildlifeNode] = [_boar(911, Vector2i(5, -8)), _boar(912, Vector2i(5, -9))]
+	await step(0.5)
+	_wild.hunt.send(men, first)
+	for boar: WildlifeNode in pair + pair.slice(1):
+		NextOrders.give(men, boar.global_position, null)
+	expect(men.all(func(man: UnitBase) -> bool: return man.queued_orders.size() == 2), "%d orders wait for two boars" % men[0].queued_orders.size())
+	_clear_boars()
+	remove(men)
+
+
 ## An order that does not fit any more is not confirmed.
 func _no_room_for_another() -> void:
 	var men: Array[Node2D] = _row(3, tc.global_position + Vector2(150, 150))
@@ -204,6 +292,11 @@ func _the_boar_is_saved() -> void:
 
 
 # --- Helpers ---
+
+func _send(men: Array, order: TapRules.Order, node: Node2D, at: Vector2) -> void:
+	_sel.select_many(men)
+	_sel._carry_out(order, node, _sel._world_to_screen(at), {}, false)
+
 
 func _row(count: int, at: Vector2) -> Array[Node2D]:
 	var men: Array[Node2D] = []

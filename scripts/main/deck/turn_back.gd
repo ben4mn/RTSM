@@ -16,8 +16,10 @@ const SAME_PLACE := 48.0
 var _main: Node2D
 var _army: ArmyOrders
 ## {"goal": Vector2, "men": {unit: his `orders_given` with this order}, "led": those who
-## fell back, for a place where the others wait for them; else []}.
+## fell back, for a place where the others wait for them; else []}. The oldest first.
 var _marches: Array[Dictionary] = []
+## Who has fallen back -> his `orders_given` then. He still runs when others are told to.
+var _fell: Dictionary[UnitBase, int] = {}
 
 
 func setup(main: Node2D, army: ArmyOrders) -> void:
@@ -38,19 +40,23 @@ func _on_order_given(order: TapRules.Order, _target: Node2D) -> void:
 				_count_next(men)
 			_remember(selection.order_place, men)
 		TapRules.Order.RUN:
-			if not selection.runners.is_empty():
-				_turn(men, selection.order_place)
+			_turn(men, func(_unit: UnitBase) -> Vector2: return selection.order_place, selection.runners.is_empty())
 			_forget(men, false)
 		TapRules.Order.BACK:
 			# Who falls back is known when the order is through: with nobody picked too.
-			_fell_back.call_deferred(selection.order_place)
+			_fell_back.call_deferred()
 
 
-func _fell_back(place: Vector2) -> void:
+func _fell_back() -> void:
 	if not is_instance_valid(_main):
 		return
-	var men: Array = _main._player_units[0].filter(func(unit: Variant) -> bool: return _army.picker.is_fighter(unit) and _army.is_falling_back(unit))
-	_turn(men, place)
+	var falling: Array = _main._player_units[0].filter(func(unit: Variant) -> bool: return _army.picker.is_fighter(unit) and _army.is_falling_back(unit))
+	var men: Array = falling.filter(func(unit: UnitBase) -> bool: return _fell.get(unit, -1) != unit.orders_given)
+	_fell.clear()
+	for unit: UnitBase in falling:
+		_fell[unit] = unit.orders_given
+	# Each group has a place of its own.
+	_turn(men, func(unit: UnitBase) -> Vector2: return _army.falls_back_to(unit))
 	_forget(men, false)
 
 
@@ -69,7 +75,7 @@ func _forget(men: Array, goes_on: bool) -> void:
 		for unit: Variant in march["men"].keys():
 			if not is_instance_valid(unit) or unit in men:
 				march["men"].erase(unit)
-		if goes_on and march["led"].any(func(unit: Variant) -> bool: return unit in men):
+		if goes_on and march["led"].any(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit in men):
 			march["men"].clear()
 	_marches = _marches.filter(func(march: Dictionary) -> bool: return not march["men"].is_empty())
 
@@ -82,57 +88,83 @@ func _count_next(men: Array) -> void:
 				march["men"][unit] = unit.orders_given
 
 
-func _turn(told: Array, place: Vector2) -> void:
-	if told.is_empty():
-		return
+## `place_of`: where one of those who were `told` runs to. `by_stroke`: they may run to any
+## side, and only toward home is it away from the goal.
+func _turn(told: Array, place_of: Callable, by_stroke: bool = false) -> void:
+	var groups: Dictionary[Vector2, Array] = {}
 	var turned: Array = []
-	for march: Dictionary in _marches.duplicate():
-		var goal: Vector2 = march["goal"]
-		if not _is_left(march, told) or march["led"].is_empty() and not _is_enemy_at(goal):
+	for march: Dictionary in _marches:
+		var first: UnitBase = _first_who_leaves(march, told)
+		if first == null:
+			continue
+		var place: Vector2 = place_of.call(first)
+		if march["led"].is_empty() and (not _is_enemy_at(march["goal"]) or by_stroke and not _is_away(place, first, march["goal"])):
 			continue
 		for unit: Variant in march["men"].keys():
 			if is_instance_valid(unit) and unit not in told and unit not in turned and _is_coming(unit, march):
 				turned.append(unit)
-	var going: Array = []
-	for unit: UnitBase in turned:
-		var waits: bool = _marches.any(func(march: Dictionary) -> bool: return march["men"].has(unit) and _has_next(unit, march["goal"]))
-		if waits and unit.current_state != UnitBase.State.IDLE:
-			# He is busy elsewhere and only does not come after it.
-			_drop_next(unit)
-		else:
-			going.append(unit)
+				groups.get_or_add(place, []).append(unit)
 	if turned.is_empty():
 		return
-	if not going.is_empty():
-		_main._dispatch_unit_movement(going, _main.game_map.world_to_tile(place), false, true, false)
-	_forget(turned, false)
-	_remember(place, going, told)
+	for place: Vector2 in groups:
+		var going: Array = []
+		for unit: UnitBase in groups[place]:
+			var waits: bool = _marches.any(func(march: Dictionary) -> bool: return march["men"].has(unit) and _has_next(unit, march["goal"]))
+			if waits and unit.current_state != UnitBase.State.IDLE:
+				# He is busy elsewhere and only does not come after it.
+				_drop_next(unit)
+			else:
+				going.append(unit)
+		if not going.is_empty():
+			_main._dispatch_unit_movement(going, _main.game_map.world_to_tile(place), false, true, false)
+		_forget(groups[place], false)
+		_remember(place, going, told.filter(func(unit: UnitBase) -> bool: return place_of.call(unit) == place))
 	_say.call_deferred(turned.size())
 
 
-## Those of the march who had reached the goal are told to leave it, all but a few. At a
-## place where others wait for them: some who lead them go on.
-func _is_left(march: Dictionary, told: Array) -> bool:
+## `place` is farther from the goal than he stands, on the side of home.
+func _is_away(place: Vector2, unit: UnitBase, goal: Vector2) -> bool:
+	var home: BuildingBase = _army.home_for(goal)
+	return home != null and FieldOrders.tiles_between(place, goal) > _tiles(unit, goal) \
+		and FieldOrders.tiles_between(place, home.global_position) < FieldOrders.tiles_between(goal, home.global_position)
+
+
+## One of those of the march who had reached the goal, when all but a few of them are
+## told to leave it. At a place where others wait for them: one who leads them on. Or null.
+func _first_who_leaves(march: Dictionary, told: Array) -> UnitBase:
+	for unit: Variant in march["led"]:
+		if is_instance_valid(unit) and unit in told:
+			return unit
 	if not march["led"].is_empty():
-		return march["led"].any(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit in told)
-	var leave: int = 0
+		return null
+	var leave: Array[UnitBase] = []
 	var stay: int = 0
 	for unit: Variant in march["men"]:
 		if is_instance_valid(unit) and _army.picker.is_fighter(unit) and _tiles(unit, march["goal"]) <= THERE_TILES:
 			if unit in told:
-				leave += 1
+				leave.append(unit)
 			elif not unit.is_resting:
 				stay += 1
-	return leave > 0 and stay * 2 <= leave
+	return leave[0] if not leave.is_empty() and stay * 2 <= leave.size() else null
 
 
 ## He still has this order and is on his way, or waits for others before he sets out.
 func _is_coming(unit: UnitBase, march: Dictionary) -> bool:
-	if not _army.picker.is_fighter(unit) or unit.is_resting or unit.orders_given != march["men"][unit]:
+	if not _army.picker.is_fighter(unit) or unit.is_resting or unit.orders_given != march["men"][unit] or _has_gone_on(unit, march):
 		return false
 	if not march["led"].is_empty():
 		return true
 	return _tiles(unit, march["goal"]) > THERE_TILES and (unit.current_state != UnitBase.State.IDLE or _has_next(unit, march["goal"]))
+
+
+## He is done here and on his way to what you told him to do next.
+func _has_gone_on(unit: UnitBase, march: Dictionary) -> bool:
+	var is_later: bool = false
+	for other: Dictionary in _marches:
+		if is_later and other["men"].has(unit) and not _has_next(unit, other["goal"]):
+			return true
+		is_later = is_later or is_same(other, march)
+	return false
 
 
 func _is_enemy_at(goal: Vector2) -> bool:
