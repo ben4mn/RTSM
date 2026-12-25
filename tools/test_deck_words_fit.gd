@@ -103,8 +103,9 @@ func _notices(phone: String) -> void:
 	var news: Array[Dictionary] = []
 	for text: String in ["The Mason marches. To the Sacred Site", "The Mongols march. To the Sacred Site", "War horn from the southeast", "The Mason's last charge. Everything he has",
 			"Sacred claimed for gold", "Enemy claimed Sacred for gold", "Sacred claimed", "Enemy claimed Sacred", "Sacred Site neutralized", "Enemy near Sacred victory",
-			"Sacred Site opens in 1:00. Hold it to win.", "South shrine full: 100 wood", "Shrine: +100 wood", "Rival took a shrine", "Your Scout fell. Tap for a new one", "Enemies at your Scout",
-			"A boar killed a Villager", "Sheep stolen", "Lost: Resource Camp", "You lost 12 of 34. They lost 28"]:
+			"Sacred Site opens in 1:00. Hold it to win.", "South shrine full. Send a soldier: 100 wood", "Shrine: +100 wood", "Rival took a shrine", "Your Scout fell. Tap for a new one", "Enemies at your Scout",
+			"A boar killed a Villager", "Sheep stolen", "Lost: Resource Camp", "You lost 12 of 34. They lost 28",
+			"Raid: +1420 gold. 17 villagers. You lost 16, they lost 13", "Raid: 17 villagers. You lost 16, they lost 13"]:
 		news.append(NoticeRules.sort(text))
 	for one: Dictionary in news:
 		await _shown(lane, phone, {"news": [one]}, [&"news:first"])

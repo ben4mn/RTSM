@@ -91,7 +91,7 @@ func _ready() -> void:
 		_kill(_unit(W, 0))
 	_report._restore(JSON.parse_string(JSON.stringify(_report._capture(null))), null)
 	_wait(7.0)
-	_expect_line("Raid: 10 villagers, 240 gold. You lost 4")
+	_expect_line("Raid: +240 gold. 10 villagers. You lost 4")
 	_start()
 	for index: int in 3:
 		_kill(_unit(UnitData.UnitType.VILLAGER, 1))

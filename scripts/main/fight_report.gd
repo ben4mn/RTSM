@@ -184,10 +184,14 @@ func describe(fight: Dictionary) -> String:
 		lost.append("%d Villager%s" % [fight.workers, "" if int(fight.workers) == 1 else "s"])
 	var losses: String = "You lost %s" % " and ".join(lost)
 	if is_raid:
-		var raid: String = "Raid: %d villagers" % fight.raided + (", %d gold" % fight.gold if int(fight.gold) > 0 else "")
+		# What it brought stands large, the rest small below it: all of it has to fit.
+		var parts := PackedStringArray(["Raid: +%d gold" % fight.gold, "%d villagers" % fight.raided] if int(fight.gold) > 0 else ["Raid: %d villagers" % fight.raided])
+		var own: int = int(fight.lost) + int(fight.workers)
 		if int(fight.down) > 0:
-			return "%s. %s, they lost %d" % [raid, losses, fight.down]
-		return raid if int(fight.lost) + int(fight.workers) == 0 else "%s. %s" % [raid, losses]
+			parts.append("You lost %d, they lost %d" % [own, fight.down])
+		elif own > 0:
+			parts.append("You lost %d" % own)
+		return ". ".join(parts)
 	var tally: String = "%s, they lost %d" % [losses, fight.down]
 	if int(fight.down) == 0 or fight.down_value < fight.lost_value or not _is_ground_seen(fight.place) or _has_fighter_near(1, fight.place):
 		return tally

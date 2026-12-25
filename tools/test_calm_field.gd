@@ -30,7 +30,7 @@ func _feet(warrior: UnitBase) -> void:
 	_look_again(warrior)
 	map._process(0.0)
 	tc._update_sprite_appearance()
-	expect(not tc._ownership_marker.visible, "a flag on a town of a clearly different kingdom")
+	expect(tc._ownership_marker.visible, "a town of another kingdom has no flag")
 	expect(not warrior._owner_marker.visible, "a mark under the feet of clearly different kingdoms")
 	GameManager.clearer_player_markers = true
 	map._process(0.0)

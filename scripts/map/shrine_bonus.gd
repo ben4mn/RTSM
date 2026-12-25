@@ -99,7 +99,7 @@ static func _on_captured(player: int, shrine: Node2D, main: Node) -> void:
 
 static func _on_filled(shrine: Node2D, main: Node) -> void:
 	var name: String = name_of(shrine, main.game_map.shrines)
-	main.hud.show_notification("%s full: %d %s" % [name.left(1).to_upper() + name.substr(1), GIFT, prize_of(shrine, 0)], TAKEN, 6.0, _look.bind(shrine, main))
+	main.hud.show_notification("%s full. Send a soldier: %d %s" % [name.left(1).to_upper() + name.substr(1), GIFT, prize_of(shrine, 0)], TAKEN, 6.0, _look.bind(shrine, main))
 
 
 ## What the rival takes shows on the minimap only: its ring is empty again.

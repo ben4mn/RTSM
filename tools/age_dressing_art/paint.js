@@ -7,8 +7,11 @@ const PX = 3; // Atlas pixels per world unit.
 const INK = '#2b211c';
 const CLOTH = {
   blue: { lit: '#4f86cf', mid: '#3a6bb4', dark: '#244a86', ink: '#182a4a' },
+  green: { lit: '#6fb089', mid: '#4d8d68', dark: '#326347', ink: '#17352a' },
   red: { lit: '#e2584f', mid: '#c4353a', dark: '#8c2029', ink: '#451218' },
 };
+/* Their men wear green. */
+const MONGOL = { blue: 'green', red: 'red' };
 const GOLD = { lit: '#ffe08a', mid: '#e0a935', dark: '#9a6518' };
 const WOOD = { lit: '#b98a55', mid: '#8f6238', dark: '#5c3b20' };
 
@@ -95,7 +98,7 @@ function rims() {
   const inlay = (cloth) => g => { g.fillStyle = lin(g, 0, 0, 0, RIM, [[0, cloth.lit], [1, cloth.mid]]); g.fillRect(0, 0, TILE, RIM); g.fillStyle = GOLD.mid; g.fillRect(0, 1.2, TILE, 1.5); g.fillStyle = GOLD.lit; g.fillRect(0, 1.3, TILE, .6); g.fillStyle = GOLD.mid; g.fillRect(0, RIM - 1.7, TILE, 1.1); edge(g, INK); };
   const teeth = (cloth, ground) => g => { g.fillStyle = cloth.mid; g.fillRect(0, 0, TILE, RIM); for (let i = 0; i < 4; i++) { const x = i * 8; shape(g, [[x, RIM - .6], [x + 4, 2], [x + 8, RIM - .6]], ground, null); } g.fillStyle = cloth.dark; g.fillRect(0, 1, TILE, .8); edge(g, INK); };
   make('mongols_2', teeth({ mid: '#a4552c', dark: '#74371a' }, '#edddb5'));
-  for (const o of ['blue', 'red']) { make('french_3_' + o, inlay(CLOTH[o])); make('english_3_' + o, inlay(CLOTH[o])); make('mongols_3_' + o, teeth(CLOTH[o], GOLD.mid)); }
+  for (const o of ['blue', 'red']) { make('french_3_' + o, inlay(CLOTH[o])); make('english_3_' + o, inlay(CLOTH[o])); make('mongols_3_' + MONGOL[o], teeth(CLOTH[MONGOL[o]], GOLD.mid)); }
 }
 /* The step seen from the front, one tile long. */
 const STEP = 5;
@@ -149,11 +152,11 @@ async function banners() {
     for (const name of ['banner_mongols_', 'streamer_mongols_']) { // Mongols: two streamers in the owner's cloth, under a horse-tail or a gilded ball.
       const [c, g] = canvas(44, 74), x = 15; shadow(g, x, 71, 8);
       pole(g, x, 10, 71, 2.6);
-      cloth(g, [[x, 20], [x + 11, 18, x + 24, 25], [x + 19, 28, x + 26, 34], [x + 12, 32, x, 35]], c0, x, 26);
-      cloth(g, [[x, 35], [x + 9, 34, x + 19, 41], [x + 14, 43, x + 18, 49], [x + 9, 46, x, 48]], c0, x, 20);
+      cloth(g, [[x, 20], [x + 11, 18, x + 24, 25], [x + 19, 28, x + 26, 34], [x + 12, 32, x, 35]], CLOTH[MONGOL[o]], x, 26);
+      cloth(g, [[x, 35], [x + 9, 34, x + 19, 41], [x + 14, 43, x + 18, 49], [x + 9, 46, x, 48]], CLOTH[MONGOL[o]], x, 20);
       if (name === 'streamer_mongols_') { pole(g, x, 10, 71, 2.6); ball(g, x, 9, 3.4, GOLD); }
       else { const k = .33; g.drawImage(tail, x - 38 * k, 1, 112 * k, 162 * k); }
-      grain(c, 3, 3); pieces[name + o] = { c, foot: [x, 71] };
+      grain(c, 3, 3); pieces[name + MONGOL[o]] = { c, foot: [x, 71] };
     }
   }
 }

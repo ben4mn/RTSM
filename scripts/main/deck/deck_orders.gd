@@ -166,7 +166,19 @@ func keep_tap(card: StringName, title: String, cost: Dictionary, seconds: float 
 	_kept.append(KeptTap.new(_deck, card, title, cost, INF if _is_age(card) else seconds, with, turn_in))
 	if missing.is_empty():
 		return
-	_deck.say("%s: %s" % [title, DeckWords.more(_kept[-1].lacks(before))])
+	var lacks: Dictionary = _kept[-1].lacks(before)
+	(handlers[&"town"] as TownOrders).show_missing(lacks)
+	_deck.say("%s%s: %s" % [title, _after(lacks, missing), DeckWords.more(lacks)])
+
+
+## " after Archer": who gets the money first, when that is why more is missing
+## than the price says.
+func _after(lacks: Dictionary, own: Dictionary) -> String:
+	var kinds: Array = lacks.keys().filter(func(kind: String) -> bool: return int(lacks[kind]) > int(own.get(kind, 0)))
+	var first: Array[KeptTap] = _kept.slice(0, -1).filter(func(each: KeptTap) -> bool: return each.takes_any(kinds))
+	if kinds.is_empty() or first.is_empty():
+		return ""
+	return " after %s" % ("%d others" % first.size() if first.size() > 1 else "another" if first[0].title == _kept[-1].title else first[0].title)
 
 
 ## Whether one more tap on `card` can wait. Says so when it cannot.

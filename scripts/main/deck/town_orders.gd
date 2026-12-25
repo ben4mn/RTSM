@@ -8,6 +8,9 @@ const FEW_PLACES := 3
 const SHORT_MSEC := 1000
 const WARN_AGAIN_MSEC := 90000
 const WARN_SECONDS := 6.0
+## With this much in store it is no news that a source runs out.
+const LOW_STOCK := 200
+const LAST_SECONDS := 60.0
 ## So long after "Tap Build, then Camp." the Camp is for what was missing.
 const CAMP_ASKED_MSEC := 30000
 ## The hint about idle villagers stops after so many moves.
@@ -26,8 +29,9 @@ var _warned_at: Dictionary[String, int] = {}
 var _camp_for: String = ""
 var _camp_asked_at: int = 0
 var _dry: Dictionary = {}
-## Those in `_dry` that nobody can be sent to.
-var _ending: Dictionary[String, bool] = {}
+## What nobody can be sent to because it runs out, with what to do about it. Told
+## by itself only when it is in `_dry` too.
+var _ending: Dictionary[String, String] = {}
 ## Match time since which somebody stands idle.
 var _idle_since: float = INF
 ## The hold on a stock began with villagers who stood idle: it ends with them.
@@ -76,7 +80,7 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	_idle_since = INF if idle == 0 else minf(_idle_since, GameManager.game_time)
 	if idle == 0:
 		_needed = ""
-	elif _needed == "" or _dry.has(_needed):
+	elif _needed == "" or _dry.has(_needed) or _ending.has(_needed):
 		_needed = _scarcest()
 	# Most find work by themselves before anybody has to tell of them.
 	# Nobody is called into the fields while enemies are there.
@@ -95,7 +99,7 @@ func _scarcest() -> String:
 	var least: float = INF
 	for kind: String in ["food", "wood", "gold"]:
 		var amount: float = ResourceManager.get_resource(0, kind) * (2.0 if kind == "gold" else 1.0)
-		if amount < least and not _dry.has(kind):
+		if amount < least and not _dry.has(kind) and not _ending.has(kind):
 			least = amount
 			best = kind
 	return best
@@ -107,7 +111,7 @@ func _handle_stock(kind: String, args: Dictionary) -> void:
 	match args["kind"]:
 		&"tap":
 			if _ending.has(kind):
-				_warn(kind, _dry[kind])
+				_warn(kind, _ending[kind])
 			else:
 				_send_waiting(kind)
 		&"repeat":
@@ -208,13 +212,23 @@ func _find_dry() -> void:
 	var hints: EconomyHints = EconomyHints.of(main)
 	for kind: String in hints.lines if hints != null else {}:
 		if not hints.lines[kind].is_empty() and not helpless:
-			dry[kind] = hints.lines[kind]
-			_ending[kind] = true
+			_ending[kind] = hints.lines[kind]
+			if int(deck.snapshot["resources"][kind]) < LOW_STOCK and (_dry.has(kind) or not _is_decisive()):
+				dry[kind] = hints.lines[kind]
 	for kind: String in dry:
 		if not _dry.has(kind) and Time.get_ticks_msec() - _warned_at.get(kind, -WARN_AGAIN_MSEC) >= WARN_AGAIN_MSEC:
 			_warned_at[kind] = Time.get_ticks_msec()
 			_warn(kind, dry[kind])
 	_dry = dry
+
+
+## You watch a fight, or somebody wins at the Sacred Site within a minute: a
+## source that runs out can wait.
+func _is_decisive() -> bool:
+	if deck.snapshot.get("fighting", false):
+		return true
+	var site: Variant = main.game_map.sacred_site
+	return is_instance_valid(site) and site.clock_ticking and site.get_status()["remaining"] < LAST_SECONDS
 
 
 func _warn(kind: String, text: String) -> void:

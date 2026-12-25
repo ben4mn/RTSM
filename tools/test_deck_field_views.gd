@@ -36,7 +36,7 @@ func _test_sorting() -> void:
 		["War horn from the north-east", NoticeRules.To.LANE, "War horn from the north-east"],
 		["The Wolf's last charge. Everything he has", NoticeRules.To.LANE, "The Wolf's last charge"],
 		["Lost: House", NoticeRules.To.LANE, "House lost"],
-		["North shrine full: 100 wood", NoticeRules.To.LANE, "North shrine full: 100 wood"],
+		["North shrine full. Send a soldier: 100 wood", NoticeRules.To.LANE, "North shrine full"],
 		["Town Bell active · use All clear", NoticeRules.To.LINE, "Tap Back to work first"],
 		["Need 30 more wood", NoticeRules.To.LINE, "Need 30 more wood"],
 		["Order not sent · check connection", NoticeRules.To.LINE, "Order not sent. Check connection."],

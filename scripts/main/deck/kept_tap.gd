@@ -121,6 +121,11 @@ func promise(promised: Dictionary) -> void:
 		promised.merge(_with(promised), true)
 
 
+## Those behind it have to wait until it has some of these.
+func takes_any(kinds: Array) -> bool:
+	return _left != INF and has_turn() and kinds.any(func(kind: String) -> bool: return _cost.has(kind))
+
+
 func _seconds_to_turn() -> float:
 	return _turn_in.call() if _turn_in.is_valid() else 0.0
 

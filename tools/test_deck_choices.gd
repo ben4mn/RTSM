@@ -334,10 +334,10 @@ func _easy_rival() -> void:
 ## Two payments beside each other within a second are one number.
 func _one_number() -> void:
 	var loot: RaidLoot = main.raid_loot
-	loot._number = {}
+	loot._numbers.clear()
 	loot._show({"gold": 20}, tc.global_position)
 	loot._show({"gold": 20, "food": 4}, tc.global_position + Vector2(40, 0))
-	expect(loot._number["pay"] == {"gold": 40, "food": 4} and loot._number["label"].text == "+4 food +40 gold", "two at once read %s" % loot._number["label"].text)
+	expect(loot._number["pay"] == {"gold": 40, "food": 4} and loot._number["label"].text == "+44 loot", "two at once read %s" % loot._number["label"].text)
 	loot._show({"gold": 20}, tc.global_position + Vector2(900, 0))
 	expect(loot._number["pay"] == {"gold": 20}, "one far away is added")
 

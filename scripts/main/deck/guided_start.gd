@@ -523,7 +523,7 @@ func _say_moment() -> Array:
 				return ["Losing a fight? Pull down on Army: they fall back.", &"army:all"]
 			return ["Losing a fight? Pull down on your men: they fall back.", &""]
 	main.game_map.selection_mgr.wait_for_next()
-	return ["One more order for them? Press a place and pull up.", &""]
+	return ["One more order for them? A quick pull up at a place.", &""]
 
 
 func _badly_hurt() -> int:

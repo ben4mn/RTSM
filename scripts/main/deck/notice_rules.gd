@@ -66,7 +66,7 @@ const TABLE: Array[Array] = [
 	["Sacred Site opens", To.LANE, "", SACRED, "sacred"],
 	["Research complete: ", To.LANE, "% is ready", AGE, "research"],
 	["Lost: ", To.LANE, "% lost", AGE, "attack"],
-	["* shrine full: ", To.LANE, "", OTHER, LAST_WORD],
+	["* shrine full. ", To.LANE, "", OTHER, LAST_WORD],
 	["Shrine: +", To.LANE, "", OTHER, LAST_WORD],
 	["Shrine taken", To.LANE, "Shrine taken", OTHER, "gold"],
 	["Rival took a shrine", To.LANE, "They took a shrine", OTHER, "gold"],
@@ -91,9 +91,9 @@ const TABLE: Array[Array] = [
 ]
 
 ## Their second sentence stands small under the first.
-const TWO_LINES: Array[String] = ["* To the Sacred Site", "You lost ", "Your Scout fell", "Rival: ", "Sacred claimed for gold", "Enemy claimed Sacred for gold", "Sacred Site opens", "* fell. ", "You beat ", "Sheep found", "* last charge"]
+const TWO_LINES: Array[String] = ["* To the Sacred Site", "You lost ", "Raid: ", "* shrine full. ", "Your Scout fell", "Rival: ", "Sacred claimed for gold", "Enemy claimed Sacred for gold", "Sacred Site opens", "* fell. ", "You beat ", "Sheep found", "* last charge"]
 ## A tap on these looks at the place; on the Scout it trains the next one.
-const PLACES: Array[String] = ["You lost ", "Your Scout fell", "* fell. ", "You beat ", "* kills", "Enemies at your Scout", "* shrine full: ", "Shrine: +", "Rival took a shrine", "* To the Sacred Site", "* last charge"]
+const PLACES: Array[String] = ["You lost ", "Your Scout fell", "* fell. ", "Raid: ", "You beat ", "* kills", "Enemies at your Scout", "* shrine full. ", "Shrine: +", "Rival took a shrine", "* To the Sacred Site", "* last charge"]
 
 ## {key, text, note, icon, rank, action, came, shown (msec on the screen so far)}
 var _news: Array[Dictionary] = []
@@ -117,7 +117,7 @@ static func sort(text: String) -> Dictionary:
 			words = words.get_slice(". ", 0).trim_suffix(".")
 		var icon: String = row[4] if row.size() > 4 else ""
 		if icon == LAST_WORD:
-			icon = words.get_slice(" ", words.get_slice_count(" ") - 1)
+			icon = text.get_slice(" ", text.get_slice_count(" ") - 1)
 		if row[1] == To.ASIDE:
 			words = _ended(words)
 		return {"to": row[1], "place": pattern in PLACES, "text": words, "note": note, "rank": row[3] if row.size() > 3 else OTHER, "icon": icon}

@@ -182,7 +182,7 @@ func _check_client() -> void:
 	main.ext.apply_snapshot(sent)
 	_expect(is_equal_approx(shrines[0].fill, 0.5) and _notice() == "", "joining a running match announces nothing")
 	main.ext.apply_snapshot({"shrine_bonus": {"fill": [1.0, 1.0], "paid": [3, shrines[1].payments]}})
-	_expect(_notice() == "%s full: %d wood" % [ShrineBonus.name_of(shrines[0], shrines).capitalize().replace("Shrine", "shrine"), ShrineBonus.GIFT], "a client hears that a shrine is full")
+	_expect(_notice() == "%s full. Send a soldier: %d wood" % [ShrineBonus.name_of(shrines[0], shrines).capitalize().replace("Shrine", "shrine"), ShrineBonus.GIFT], "a client hears that a shrine is full")
 	var paid: Dictionary = {"shrine_bonus": {"fill": [0.0, 1.0], "paid": [4, shrines[1].payments], "kind": [2, 0]}}
 	main.ext.apply_snapshot(paid)
 	_expect(_notice() == "Shrine: +%d gold" % ShrineBonus.GIFT, "and what it paid")
