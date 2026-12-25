@@ -808,7 +808,7 @@ func _what_blocks(place: Rect2i) -> String:
 	return "A building is in the way"
 
 
-## A finished drop-off of this kind stands within so many tiles.
+## A drop-off of this kind stands within so many tiles, or is being built there.
 func has_drop_off(spot: Vector2i, kind: String, tiles: int) -> bool:
 	return _own_buildings([B.TOWN_CENTER, B.RESOURCE_CAMP]).any(func(one: BuildingBase) -> bool:
 		return BuildingData.is_drop_off_for(one.building_type, kind) and _gap(Rect2i(_map.world_to_tile(one.global_position), one.footprint), Rect2i(spot, Vector2i.ONE)) <= tiles)

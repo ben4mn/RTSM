@@ -3,7 +3,7 @@ extends RefCounted
 ## Soldiers who were sent at a boar. It is no unit, so their own attack orders
 ## do not know it: here they walk to it, strike it until it falls, and go back to
 ## where they stood, so that a tap on the carcass is not a tap on them. Another
-## order or an enemy to fight ends it. Authority only.
+## order or an enemy to fight, on the way there and back too, ends it. Authority only.
 
 ## So many of any kind fell one without a loss.
 const PARTY := 3
@@ -30,7 +30,7 @@ func send(units: Array, boar: WildlifeNode) -> int:
 		if not can_hunt(unit) or not boar.is_fighting():
 			continue
 		var from: Vector2 = unit.global_position
-		unit.command_move(boar.global_position)
+		unit.command_attack_move(boar.global_position)
 		_join(unit, boar, unit.orders_given, from)
 		sent += 1
 	return sent
@@ -64,7 +64,7 @@ func advance(delta: float) -> void:
 			_hunters.erase(entry)
 			if boar != null and not boar.is_fighting() and can_hunt(unit) and unit.orders_given == entry["orders"] and unit.current_state != UnitBase.State.ATTACKING:
 				_going_back[unit.get_instance_id()] = unit.orders_given
-				_step(unit, unit.command_move.bind(entry["from"]))
+				_step(unit, unit.command_attack_move.bind(entry["from"]))
 			if boar != null:
 				boar.hunters = boar.hunters.filter(func(one: WeakRef) -> bool: return one.get_ref() != null and one.get_ref() != unit)
 			continue
@@ -78,7 +78,7 @@ func _hunt(unit: UnitBase, boar: WildlifeNode, entry: Dictionary, delta: float) 
 	if away > maxf(unit.attack_range, WildlifeData.BOAR_BITE_RANGE):
 		if entry["look"] <= 0.0 and (unit.current_state != UnitBase.State.MOVING or unit.move_target.distance_to(boar.global_position) > MOVED):
 			entry["look"] = LOOK_AGAIN_SECONDS
-			_step(unit, unit.command_move.bind(boar.global_position))
+			_step(unit, unit.command_attack_move.bind(boar.global_position))
 		return
 	if unit.current_state == UnitBase.State.MOVING:
 		_step(unit, unit.command_stop)

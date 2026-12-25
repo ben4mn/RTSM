@@ -584,7 +584,9 @@ func start_site(building_type: int, tile: Vector2i) -> BuildingBase:
 	return building
 
 
-func _undo_placement(building_ref: WeakRef, tile: Vector2i, cost: Dictionary) -> void:
+## With `moves` the same builders get their order from the caller: whoever is sent
+## to work in between might start a Farm with the price of the site.
+func _undo_placement(building_ref: WeakRef, tile: Vector2i, cost: Dictionary, moves: bool = false) -> void:
 	var building: BuildingBase = building_ref.get_ref() as BuildingBase
 	if building == null or building.state != BuildingBase.State.CONSTRUCTING:
 		return
@@ -604,8 +606,22 @@ func _undo_placement(building_ref: WeakRef, tile: Vector2i, cost: Dictionary) ->
 	building.state = BuildingBase.State.DESTROYED
 	building.queue_free()
 	ResourceManager.refund(owner, cost)
-	for builder: Villager in builders:
-		put_to_work(builder)
+	if not moves:
+		for builder: Villager in builders:
+			put_to_work(builder)
+
+
+## The same for a site that goes to another place: what was paid for it comes back,
+## which is not what one more would cost now.
+func lift_site(site: BuildingBase, tile: Vector2i) -> void:
+	_undo_placement(weakref(site), tile, Plans.paid_cost(site), true)
+
+
+## Whoever built the old site and cannot get to the new one.
+func release_builders(crew: Array) -> void:
+	for worker: Villager in crew:
+		if worker.current_state == UnitBase.State.IDLE and worker.build_target == null:
+			put_to_work(worker)
 
 
 ## Asks as if `site`, null for none, did not stand there.
@@ -645,13 +661,15 @@ func _command_move_site(owner: int, packet: Dictionary, units: Array, _target: N
 			return "Choose clear, visible ground"
 		if builders.is_empty():
 			return "No worker can reach this site"
-		var cost: Dictionary = BuildingData.get_building_cost(type, owner)
-		_undo_placement(weakref(site), from, cost)
+		var crew: Array = _units_of(owner).filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit is Villager and unit.build_target == site)
+		var cost: Dictionary = Plans.paid_cost(site)
+		lift_site(site, from)
 		ResourceManager.try_spend(owner, cost)
 		var moved: BuildingBase = main.call("_spawn_building", type, owner, map.call("world_to_tile", position))
 		moved.start_construction()
 		for builder: Villager in builders:
 			builder.command_build(moved)
+		release_builders(crew)
 		main.get("_worker_order_undo").supersede(owner, builders)
 		return ""
 	return "It is not there any more"

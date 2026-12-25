@@ -766,11 +766,12 @@ func move_site(type: int, from: Vector2i, site: BuildingBase, crew: Array, tile:
 		if not before.any(func(entry: Dictionary) -> bool: return entry["worker"].get_ref() == worker):
 			before.append_array(_moves().note_orders([worker]))
 	deck.undo.remove(_undo_key(site))
-	TouchEconomy.of(main)._undo_placement(weakref(site), from, BuildingData.get_building_cost(type, 0))
+	TouchEconomy.of(main).lift_site(site, from)
 	if cuts:
 		for worker: Villager in builders:
 			worker.command_gather(source)
 	var moved: BuildingBase = _start_site(type, tile, builders, before.map(func(entry: Dictionary) -> Villager: return entry["worker"].get_ref()), before)
+	TouchEconomy.of(main).release_builders(crew)
 	for entry: Dictionary in next:
 		entry["site"] = weakref(moved)
 	_note_started(type, moved)
@@ -894,7 +895,7 @@ func _free_villagers() -> Array[Array]:
 	for worker: Villager in _moves().villagers():
 		if not _can_work(worker):
 			continue
-		if _is_building(worker) or worker in sent:
+		if _is_building(worker) or worker in sent or is_last_walker(worker):
 			building = true
 			continue
 		ready.append(worker)
@@ -1115,8 +1116,35 @@ func _send_crew_ahead(plan: Dictionary) -> void:
 		worker.command_gather_last_observed(plan["resource"], plan["trees"], plan["source"], false)
 	main._supersede_worker_orders(0, crew)
 	_moves().seal_orders(before)
-	_begin_walk({"crew": crew.duplicate(), "tile": main.game_map.world_to_tile(plan["trees"]), "paid": paid, "left": WALK_SECONDS, "resource": plan["resource"]}, before)
+	_begin_walk({"crew": crew.duplicate(), "before": before, "tile": main.game_map.world_to_tile(plan["trees"]), "paid": paid, "left": WALK_SECONDS, "resource": plan["resource"]}, before)
+	fresh.begin(B.RESOURCE_CAMP, _walk["tile"], null, crew)
 	deck.say(BuildSites.next_line(plan))
+
+
+## Without him the paid Camp is called off: no other job takes him.
+func is_last_walker(worker: Villager) -> bool:
+	return not _walk.is_empty() and (_walk["crew"] as Array).filter(func(one: Variant) -> bool:
+		return is_instance_valid(one) and _can_work(one)) == [worker]
+
+
+func is_crew_walking() -> bool:
+	return not _walk.is_empty() and not NetworkSession.is_client()
+
+
+## The crew that walks to its trees builds the Camp at `tile` instead, and works
+## at `source` there. False: the line says why not, and it walks on.
+func turn_crew(tile: Vector2i, source: ResourceNode, news: String) -> bool:
+	var crew: Array = (_walk["crew"] as Array).filter(_is_there)
+	if _nearest_able(crew, main.game_map.tile_to_world(tile), BuildSites.footprint_of(B.RESOURCE_CAMP), 1).is_empty():
+		deck.say("No villager can get there")
+		return false
+	var before: Array[Dictionary] = []
+	before.assign(_walk.get("before", []))
+	_end_walk("")
+	_moves().send_back(before)
+	if source == null:
+		return _by_itself(_build(B.RESOURCE_CAMP, tile, crew, news, true))
+	return _by_itself(_move_crew({"crew": crew, "tile": tile, "source": source, "resource": source.resource_type, "line": news}))
 
 
 func _begin_walk(walk: Dictionary, before: Array[Dictionary]) -> void:
