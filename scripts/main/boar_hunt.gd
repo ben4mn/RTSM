@@ -29,7 +29,7 @@ func send(units: Array, boar: WildlifeNode) -> int:
 	for unit: Variant in units:
 		if not can_hunt(unit) or not boar.is_fighting():
 			continue
-		var from: Vector2 = unit.global_position
+		var from: Vector2 = unit.move_target if is_walking_back(unit) else unit.global_position
 		unit.command_attack_move(boar.global_position)
 		_join(unit, boar, unit.orders_given, from)
 		sent += 1
@@ -50,8 +50,13 @@ func after(boar: WildlifeNode, owner: int) -> int:
 
 ## On his way to a boar or back from it, by the order of the hunt.
 func is_out(unit: UnitBase) -> bool:
-	return unit.current_state == UnitBase.State.MOVING and _going_back.get(unit.get_instance_id(), -1) == unit.orders_given \
+	return is_walking_back(unit) \
 		or _hunters.any(func(entry: Dictionary) -> bool: return entry["unit"].get_ref() == unit and entry["orders"] in [-1, unit.orders_given])
+
+
+## His boar is down and he only walks back to where he stood.
+func is_walking_back(unit: UnitBase) -> bool:
+	return unit.current_state == UnitBase.State.MOVING and _going_back.get(unit.get_instance_id(), -1) == unit.orders_given
 
 
 ## What he was told to do next waits until the boar is down.
