@@ -10,6 +10,7 @@ var _town: BuildingBase
 var _raid_at: Vector2
 var _riders: Array[Node2D] = []
 var _out: Vector2
+var _far: Vector2
 
 
 func _init() -> void:
@@ -24,12 +25,17 @@ func run_cases() -> void:
 	_town.complete_instantly()
 	_raid_at = _town.global_position + Vector2(40, 40)
 	_out = map.tile_to_world(map.world_to_tile(tc.global_position) + Vector2i(4, 6))
+	_far = map.tile_to_world(map.world_to_tile(tc.global_position) + Vector2i(34, 0))
 	for index: int in 3:
 		_riders.append(place(T.CAVALRY, 0, _out + Vector2(index * 24, 0)))
 	await _back_again()
 	await _those_who_went()
 	await _it_goes_by_itself()
 	await _another_raid()
+	await _a_raid_behind_the_first()
+	await _who_fell_meanwhile()
+	await _after_an_order_there()
+	await _told_once()
 	await _it_was_won()
 
 
@@ -96,6 +102,84 @@ func _another_raid() -> void:
 	await _quiet()
 
 
+## The first raid goes on out of sight, and home is attacked: that must be told.
+func _a_raid_behind_the_first() -> void:
+	await _fly()
+	await look_at_place(_raid_at + Vector2(-1500, -900))
+	main.home_attacked.emit(_raid_at)
+	await wait(0.5)
+	expect(_raid_card.caption == "Back", "the raid he has just looked at takes Back away: %s" % [notices()])
+	# The battle he came from goes on as well.
+	_field.notices.note_shown("raid:army")
+	main._battlefield_feedback.report_attack("Warrior", _far)
+	await wait(0.5)
+	expect(_raid_card.caption == "Back", "the battle he has just left takes Back away: %s" % [notices()])
+	main.home_attacked.emit(tc.global_position + Vector2(60, 40))
+	main.home_attacked.emit(_raid_at)
+	await wait(0.5)
+	expect(_raid_card.look == DeckCard.Look.ALARM and " ".join(notices()).contains("at home"), "home is attacked and the card says %s" % [notices()])
+	await _quiet()
+
+
+func _who_fell_meanwhile() -> void:
+	var men: Array[Node2D] = _riders.duplicate()
+	for index: int in 2:
+		# Far from the town, where a death is no raid.
+		men.append(place(T.INFANTRY, 0, _far + Vector2(index * 24, 0)))
+	map.selection_mgr.select_many(men)
+	await _fly(men)
+	_field.notices.note_shown("raid:army")  # He has just watched them fight.
+	men[3].die()
+	await wait(0.8)
+	expect(_raid_card.note == "to 4 soldiers", "a fallen man is counted: %s" % _raid_card.note)
+	tap(&"field:raid")
+	expect(map.selection_mgr.selected.size() == 4 and _is_home(), "%d picked" % map.selection_mgr.selected.size())
+	await _quiet()
+	# Nobody is left: it still leads back, and picks nobody.
+	await _fly([men[4]] as Array[Node2D])
+	_field.notices.note_shown("raid:army")
+	men[4].die()
+	await wait(0.8)
+	expect(_raid_card.caption == "Back" and _raid_card.note == "", "nobody is left, and it says %s" % [notices()])
+	tap(&"field:raid")
+	expect(_is_home() and map.selection_mgr.selected.is_empty(), "the way back without people")
+	await _quiet()
+
+
+## He sends those who are there, and Back still leads to the Riders.
+func _after_an_order_there() -> void:
+	var guard: UnitBase = place(T.INFANTRY, 0, _raid_at + Vector2(-60, 10))
+	var raider: UnitBase = place(T.INFANTRY, 1, _raid_at)
+	for unit: UnitBase in [guard, raider]:
+		unit.damage = 0.01
+	await _fly()
+	expect(map.selection_mgr.selected == ([guard] as Array[Node2D]), "the soldier there is not picked before the order")
+	await wait(0.6)
+	tap_at(open_ground())
+	await wait(0.4)
+	expect(_raid_card.caption == "Back" and _raid_card.is_visible_in_tree(), "an order there takes Back away: %s" % [notices()])
+	tap(&"field:raid")
+	expect(_is_home() and map.selection_mgr.selected.size() == 3 and guard not in map.selection_mgr.selected, "after an order there Back picks %s" % [map.selection_mgr.selected])
+	await _quiet()
+	remove([guard, raider])
+
+
+## What a tap told is not told again when the fight ends, unless more fell.
+func _told_once() -> void:
+	for more: bool in [false, true]:
+		var at: Vector2 = tc.global_position + Vector2(2600, 0)
+		for index: int in 3:
+			main._fight_report._add_fallen(1, T.INFANTRY, true, at)
+		expect(main._fight_report.tell_fallen(at) == "they lost 3, you none", "the fight says %s" % main._fight_report.tell_fallen(at))
+		if more:
+			main._fight_report._add_fallen(1, T.INFANTRY, true, at)
+		main._fight_report._results.clear()
+		main._fight_report._line_left = 0.0
+		GameManager.game_time += 60.0
+		main._fight_report.check(Rect2())
+		expect((main._fight_report._line_left > 0.0) == more, "with one more fallen: %s, told at the end: %s" % [more, main._fight_report._line_left > 0.0])
+
+
 ## Three fell at the shrine and nobody looked.
 func _it_was_won() -> void:
 	var shrine: Node2D = map.shrines[0]
@@ -117,8 +201,8 @@ func _it_was_won() -> void:
 
 # --- Helpers ---
 
-func _fly() -> void:
-	map.selection_mgr.select_many(_riders)
+func _fly(people: Array[Node2D] = _riders) -> void:
+	map.selection_mgr.select_many(people)
 	await look_at_place(_out)
 	_field.notices.get("_seen").clear()
 	main.home_attacked.emit(_raid_at)

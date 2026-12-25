@@ -45,8 +45,9 @@ var notices := NoticeRules.new()
 ## {place: Vector2, at: game seconds, struck: bool}, one for each raid on
 ## villagers or buildings. Not struck: he is in the town and has hit nobody yet.
 var _hits: Array[Dictionary] = []
-## {key, rank, place, view, count, where, also} of the raid in the notice row,
-## or {}. `also` names a second place that is attacked now.
+## {key, rank, place, view, count, where, also, keys} of the raid in the notice row,
+## or {}. `also` names a second place that is attacked now, `keys` are those of all
+## raids that are news.
 var _raid: Dictionary = {}
 ## The raid that was in the row last, for a tap that comes too late.
 var _last_raid: Dictionary = {}
@@ -414,15 +415,15 @@ func _find_raid(enemies: Array[UnitBase]) -> Dictionary:
 		if a["key"] != b["key"]:
 			return a["key"] == shown or b["key"] != shown and a["key"] < b["key"]
 		return a["enemies"] > b["enemies"])
-	var fresh: int = raids.find_custom(func(raid: Dictionary) -> bool: return raid["key"] == shown or not raid["soldiers"] or notices.is_rested(raid["key"]))
-	if fresh < 0:
+	var fresh: Array[Dictionary] = raids.filter(func(raid: Dictionary) -> bool: return raid["key"] == shown or not raid["soldiers"] or notices.is_rested(raid["key"]))
+	if fresh.is_empty():
 		return {}
-	var best: Dictionary = raids[fresh]
+	var best: Dictionary = fresh[0]
+	best["keys"] = fresh.map(func(raid: Dictionary) -> String: return raid["key"])
 	best["count"] = "Attack" if best["enemies"] == 0 else ("1 enemy" if best["enemies"] == 1 else "%d enemies" % best["enemies"])
 	var other: int = raids.find_custom(func(raid: Dictionary) -> bool: return raid["key"] != best["key"])
 	if other >= 0:
 		best["also"] = "also " + raids[other]["where"]
-		best["also_key"] = raids[other]["key"]
 	return best
 
 
@@ -534,7 +535,7 @@ func _remember_way_back() -> void:
 		if node is UnitBase and node.player_owner == 0:
 			people.append({"unit": weakref(node), "orders": node.orders_given})
 	_back = {"focus": (orders.handlers[&"pad"] as PadOrders).look.focus(), "people": people, "there": main.game_map.selection_mgr.selected.duplicate(),
-		"raids": [_raid["key"], _raid.get("also_key", "")], "until": Time.get_ticks_msec() + BACK_MSEC}
+		"raids": _raid["keys"], "until": Time.get_ticks_msec() + BACK_MSEC}
 	# The second tap of a quick thumb was meant for the raid.
 	deck.card(&"field:raid").ignore_presses(ControlDeck.LEAVE_MSEC)
 
@@ -546,7 +547,7 @@ func _look_at_back() -> void:
 		return
 	var there: Array = _back["there"]
 	if Time.get_ticks_msec() >= int(_back["until"]) or (orders.handlers[&"pad"] as PadOrders).look.is_seen(_back["focus"]) \
-			or not _raid.is_empty() and _raid["key"] not in _back["raids"] \
+			or _raid.get("keys", []).any(func(key: String) -> bool: return key not in _back["raids"]) \
 			or main.game_map.selection_mgr.selected.any(func(node: Variant) -> bool: return is_instance_valid(node) and node not in there):
 		_back = {}
 
