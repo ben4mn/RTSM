@@ -75,8 +75,10 @@ func tick() -> void:
 		shrine = null
 		if ai._game_time <= MARCH_UNTIL:
 			_march_to_shrine()
-		else:
+		elif not ai._counter_raid.tick():
 			_send_raid()
+	elif ai._counter_raid.is_on():
+		ai._counter_raid.lead()
 	elif shrine != null:
 		_hold_shrine()
 	else:
@@ -121,23 +123,12 @@ func _send_raid() -> void:
 	_set_off(men.slice(0, size), target, straight)
 
 
-## These men now, round the middle. False when there is nothing worth the ride.
-func send(men: Array) -> bool:
-	var target: Dictionary = choose()
-	if target.is_empty():
-		target = {"position": find_target(), "node": null}  # He has seen nothing yet: the woods beside the town.
-	if target["position"] == Vector2(-1, -1):
-		return false
-	_set_off(men, target, false, ai._stand.way_round(target["position"] - ai._base_position, beside))
-	return true
-
-
-func _set_off(men: Array, target: Dictionary, straight: bool, by: Vector2 = Vector2.INF) -> void:
+func _set_off(men: Array, target: Dictionary, straight: bool) -> void:
 	ai._raid_units = men
 	ai._last_raid_time = ai._game_time
 	struck = false
 	goal = target["position"]
-	way = by if by.is_finite() else Vector2.INF if straight else _around(goal)
+	way = Vector2.INF if straight else _around(goal)
 	if way.is_finite():
 		_ride_to_way()
 	else:
@@ -147,8 +138,8 @@ func _set_off(men: Array, target: Dictionary, straight: bool, by: Vector2 = Vect
 
 
 func _follow_raid() -> void:
-	struck = struck or ai._raid_units.any(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.ATTACKING and (is_instance_valid(unit.attack_building_target) or unit.attack_target is Villager))
-	var beaten: bool = _is_beaten(ai._stand.RIDE_TURNS_SHARE, CONTACT_RADIUS) if ai._stand.is_riding() else _is_beaten(TOO_STRONG, CLOSE)
+	struck = struck or has_struck()
+	var beaten: bool = _is_beaten(TOO_STRONG, CLOSE)
 	if beaten and not struck:
 		ai._last_raid_time = ai._game_time + AGAIN_SECONDS - float(ai._plan.value("raid_every", EVERY))
 		beside = -beside
@@ -167,6 +158,22 @@ func _follow_raid() -> void:
 		var end: Dictionary = choose()
 		if prey.is_empty() and not end.is_empty():
 			ride(ai._raid_units, end)
+	if hunt():
+		return
+	var target: Dictionary = choose()  # The villagers are dead or gone, the buildings burn.
+	if target.is_empty():
+		_go_home()
+	else:
+		ride(ai._raid_units, target)
+
+
+func has_struck() -> bool:
+	return ai._raid_units.any(func(unit: UnitBase) -> bool: return unit.current_state == UnitBase.State.ATTACKING and (is_instance_valid(unit.attack_building_target) or unit.attack_target is Villager))
+
+
+## Villagers first, then what burns. False when nobody of them has anything to do.
+func hunt() -> bool:
+	var prey: Array = _prey()
 	var busy: bool = _ride_on(ai._raid_units)
 	for unit: UnitBase in ai._raid_units:
 		if _is_after_somebody(unit, prey):
@@ -188,13 +195,7 @@ func _follow_raid() -> void:
 				busy = true
 			elif is_instance_valid(unit.attack_building_target):
 				unit.command_stop()  # Nothing to earn at a Barracks.
-	if busy:
-		return
-	var target: Dictionary = choose()  # The villagers are dead or gone, the buildings burn.
-	if target.is_empty():
-		_go_home()
-	else:
-		ride(ai._raid_units, target)
+	return busy
 
 
 func _burns_something(unit: UnitBase) -> bool:

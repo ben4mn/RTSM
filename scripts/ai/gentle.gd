@@ -10,6 +10,9 @@ extends RefCounted
 const VISIT_FROM: float = 150.0
 const STRONG_PLAYER: int = 6
 const VERY_STRONG_PLAYER: int = 12
+## With so many soldiers this early he is no beginner: two or three come sooner.
+const EARLY_FROM: float = 85.0
+const EARLY_PLAYER: int = 8
 const VISITORS: int = 3
 const MOST_VISITORS: int = 6
 ## Attacked at home he sends no more than two, or three out of so many.
@@ -163,7 +166,7 @@ func _visit(threats: Array) -> void:
 
 
 func _may_visit() -> bool:
-	if ai._game_time < VISIT_FROM or ai._game_time < _next_visit_at or is_catching_breath() or ai._attack_in_progress or not ai._objective_units.filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit.damage > 0.0).is_empty():
+	if ai._game_time < (EARLY_FROM if _player_soldiers().size() >= EARLY_PLAYER else VISIT_FROM) or ai._game_time < _next_visit_at or is_catching_breath() or ai._attack_in_progress or not ai._objective_units.filter(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit.damage > 0.0).is_empty():
 		return false
 	var main: Node = ai._last_stand.main
 	if main._guided_opening_active or _player_soldiers().size() < STRONG_PLAYER or ai._last_stand.phase == ai._last_stand.Phase.FLAG:
@@ -178,6 +181,9 @@ func _visitors(threats: Array) -> Array:
 		return unit.unit_type != UnitData.UnitType.SIEGE and unit.current_state != UnitBase.State.GARRISONED and unit.hp >= unit.max_hp * 0.6)
 	var most: int = mini(MOST_VISITORS, VISITORS + visits + int(_player_soldiers().size() >= VERY_STRONG_PLAYER))
 	var least: int = VISITORS
+	if ai._game_time < VISIT_FROM:
+		most = VISITORS
+		least = FEWEST_VISITORS
 	if not threats.is_empty() or _foes_in_town().size() >= VISITORS:
 		most = VISITORS if men.size() >= MEN_FOR_THREE else FEWEST_VISITORS
 		least = FEWEST_VISITORS

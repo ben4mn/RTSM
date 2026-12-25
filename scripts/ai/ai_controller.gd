@@ -72,6 +72,7 @@ var _shrine := SHRINE_SQUAD.new(self)
 var _plan := RIVAL_PLAN.new(self)
 var _last_stand := LAST_STAND.new(self)
 var _raiders := RAIDERS.new(self)
+var _counter_raid := preload("res://scripts/ai/counter_raid.gd").new(self)
 var _momentum := preload("res://scripts/ai/momentum.gd").new(self)
 var _judgement := preload("res://scripts/ai/judgement.gd").new(self)
 var _answer := preload("res://scripts/ai/answer.gd").new(self)
@@ -2475,6 +2476,9 @@ func _get_scale_training_plan(plan: Array) -> Array:
 			wanted_siege = int(_plan.value("siege", 4))
 	if siege < wanted_siege:
 		ranked.push_front(UnitData.UnitType.SIEGE)
+	if _find_building_of_type(BuildingData.BuildingType.STABLE) != null and _counter_raid.wants_riders():
+		ranked.erase(UnitData.UnitType.CAVALRY)
+		ranked.push_front(UnitData.UnitType.CAVALRY)
 	return ranked
 
 

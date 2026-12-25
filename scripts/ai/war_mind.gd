@@ -5,7 +5,7 @@ extends RefCounted
 ## when the player's army is far from what he wants, and to the Sacred Site when
 ## its clock opens. It leaves a fight that turns against it early and together,
 ## to its arrows, and follows nobody far from where a fight began.
-## Raids (Raiders), shrines (ShrineSquad) and the last charge (LastStand) have
+## Raids (Raiders, CounterRaid), shrines (ShrineSquad) and the last charge (LastStand) have
 ## their own men. The army that is out is `ai._attack_wave_units`: the muster
 ## (ArmyMuster) gathers it, sets it off and blows the horn.
 
@@ -162,7 +162,6 @@ func tick() -> void:
 		_call_all()
 	if task != Task.HOME:
 		_lead(threats)
-	ai._stand.try_ride(threats)
 	_keep_home(threats)
 	if task == Task.HOME:
 		_consider(threats)
@@ -256,7 +255,7 @@ func _lead(threats: Array) -> void:
 	if not ai._muster.leave_at.is_empty():
 		return
 	var ahead: float = known_near(here, FAR_AWAY, 30.0)
-	if not all_in and (men.size() < (FEWEST if not ai._raid_answer.striking else STRIKE_LEAST) or _is_needed_at_home(threats) or ahead > ai._evaluate_units_strength(men) * LEAVE_SHARE and not foes.is_empty()):
+	if not all_in and (men.size() < _fewest() or _is_needed_at_home(threats) or ahead > ai._evaluate_units_strength(men) * LEAVE_SHARE and not foes.is_empty()):
 		ai._last_strategy_decision = "back_for_home"
 		_come_home(men)
 		return
@@ -271,6 +270,13 @@ func _lead(threats: Array) -> void:
 		_come_home(men)
 	else:
 		_raze(ai._attack_wave_units)
+
+
+## With fewer men an army turns back, unless no more set out: those who stood
+## beside the place already went without the others.
+func _fewest() -> int:
+	var set_out: int = ai._muster.departed_size
+	return STRIKE_LEAST if ai._raid_answer.striking else mini(FEWEST, set_out) if set_out > 0 else FEWEST
 
 
 func _are_after_villagers(foes: Array) -> bool:
@@ -341,7 +347,7 @@ func _send_hurt_home() -> void:
 func _follow_up() -> void:
 	if ai._attack_wave_units.is_empty() or not followers.is_empty():
 		return
-	var fresh: Array = _at_home().filter(func(unit: UnitBase) -> bool: return unit.hp >= unit.max_hp * WHOLE_SHARE and _is_in_shelter(unit))
+	var fresh: Array = _at_home().filter(func(unit: UnitBase) -> bool: return not ai._counter_raid.keeps(unit) and unit.hp >= unit.max_hp * WHOLE_SHARE and _is_in_shelter(unit))
 	if fresh.size() < FOLLOW_GROUP:
 		return
 	followers = fresh
@@ -479,7 +485,7 @@ func _consider(threats: Array) -> void:
 		set_off_at = ai._game_time
 		return
 	var guard: Array = _guard_against(threats, men)
-	men = men.filter(func(unit: UnitBase) -> bool: return unit not in guard)
+	men = men.filter(func(unit: UnitBase) -> bool: return unit not in guard and not ai._counter_raid.keeps(unit))
 	if not threats.is_empty() and guard.is_empty() or men.size() < FEWEST or ai._stand.is_resting() and not held:
 		return
 	var health: float = 0.0
@@ -527,7 +533,8 @@ func _call_all() -> void:
 	var late: bool = float(site.victory_hold_time) - float(site.victory_timer) <= LAST_MOMENT_SECONDS
 	if ai._get_fighting_units().size() < (FOLLOW_GROUP if called else 1 if late else LAST_CALL_MEN):
 		return
-	ai._raid_units.clear()
+	if not ai._counter_raid.is_on():
+		ai._raid_units.clear()
 	ai._shrine.units.clear()
 	ai._healing_ids.clear()
 	followers.clear()

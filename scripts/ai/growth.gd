@@ -16,6 +16,10 @@ const WAR_SECONDS: float = 240.0
 ## Threatened, only this share of the next age stays banked, until it is this late.
 const SAVED_IN_DANGER: float = 0.5
 const LATE_SECONDS: float = 20.0
+## The third age waits no longer than this for a lost army. From then on its price
+## is put aside within so many seconds.
+const THIRD_WAITS: float = 5.0
+const THIRD_SECONDS: float = 25.0
 ## Without this many soldiers nothing is saved while it is in danger.
 const FEWEST_SOLDIERS: int = 4
 ## An army that fell below this share of its largest, and below so many men, is
@@ -135,12 +139,14 @@ func reserve() -> Dictionary:
 	if target == 0 or not ai._saving_for_age_up:
 		return {}
 	var due: float = ai._get_age_up_target_time(target)
-	if target == 3 and _army_lost or ai._stand.is_alarmed() and ai._stand.is_outnumbered() and not ai._stand.is_age_in_reach():
-		return {}
-	var share: float = clampf((1.0 - (due - ai._game_time) / float(SAVING_SECONDS[target])) * float(SAVING_SPEED[target]), 0.0, 1.0)
 	if in_danger() and ai._get_fighting_units().size() < FEWEST_SOLDIERS:
 		return {}
-	if is_threatened() and ai._game_time < due + LATE_SECONDS:
+	var share: float = clampf((1.0 - (due - ai._game_time) / float(SAVING_SECONDS[target])) * float(SAVING_SPEED[target]), 0.0, 1.0)
+	if target == 3 and _army_lost or ai._stand.is_alarmed() and ai._stand.is_outnumbered() and not ai._stand.is_age_in_reach():
+		if target != 3 or ai._game_time < due + THIRD_WAITS:
+			return {}
+		share = clampf((ai._game_time - due - THIRD_WAITS) / THIRD_SECONDS, 0.0, 1.0)
+	elif is_threatened() and ai._game_time < due + LATE_SECONDS:
 		share *= SAVED_IN_DANGER
 	var kept: Dictionary = {}
 	var price: Dictionary = GameManager.get_age_up_cost(ai.player_id, target)

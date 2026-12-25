@@ -38,6 +38,8 @@ var shrine_wood: Array = []
 var charges: Array = []
 ## [second, what, men, soldiers of the player in his town] whenever the gentle rival changes his mind.
 var breaths: Array = []
+## [second, "villager" or "building"] of what the other seat struck in the town of seat 0, once a second.
+var town_hits: Array = []
 
 
 func _ready() -> void:
@@ -65,6 +67,7 @@ func _run() -> void:
 	GameManager.selected_map_seed = int(options["seed"])
 	GameManager.selected_map_archetype = MapData.normalize_archetype(int(options["map"]))
 	# The second AIController arrives a few frames after the match has started.
+	get_tree().node_added.connect(_watch_town)
 	match_scene = load("res://scenes/main/main.tscn").instantiate()
 	add_child(match_scene)
 	for frame: int in range(900):
@@ -172,7 +175,7 @@ func _run() -> void:
 		"first_combat_time": final.first_combat_time, "first_building_lost_time": final.first_building_lost_time,
 		"players": players, "timeline": timeline, "growth": growth, "abroad": abroad, "sheltered": sheltered, "sacred_events": sacred_events, "sacred_final": final.get("sacred_site", {}),
 		"events": hooks.events, "research": research, "waves": tracker.rows(), "shrine_arrivals": tracker.shrine_arrivals,
-		"plans": [int(options["plan0"]), int(options["plan1"])], "passive0": passive, "shrine_wood": shrine_wood, "last_charges": charges, "breaths": breaths, "thinking": bot._thinking.costs, "white_flag_time": snappedf(flag_at, 0.1),
+		"plans": [int(options["plan0"]), int(options["plan1"])], "passive0": passive, "shrine_wood": shrine_wood, "last_charges": charges, "breaths": breaths, "town_hits": town_hits, "thinking": bot._thinking.costs, "white_flag_time": snappedf(flag_at, 0.1),
 	}
 	var file: FileAccess = FileAccess.open(str(options["output"]), FileAccess.WRITE)
 	if file != null:
@@ -182,6 +185,23 @@ func _run() -> void:
 	Engine.time_scale = 1.0
 	match_scene.free()
 	get_tree().quit()
+
+
+func _watch_town(node: Node) -> void:
+	if node is Villager or node is BuildingBase:
+		_watch_hits.call_deferred(node)
+
+
+func _watch_hits(node: Node) -> void:
+	if is_instance_valid(node) and int(node.get("player_owner")) == 0:
+		node.damage_received.connect(_note_town_hit)
+
+
+func _note_town_hit(victim: Node2D, _hp_loss: Variant) -> void:
+	var row: Array = [int(GameManager.game_time), "villager" if victim is Villager else "building"]
+	var town: Vector2 = match_scene.game_map.tile_to_world(match_scene.game_map.map_generator.spawn_positions[0])
+	if row not in town_hits and not (victim is Villager and victim.wildlife_hit) and UnitBattleSense.tiles_on_ground(victim.global_position - town) <= NEAR_TOWN_TILES:
+		town_hits.append(row)
 
 
 func _press(count: int) -> void:
@@ -209,6 +229,7 @@ func _note_research(player_id: int, _building: Node2D, research_id: String, _dur
 
 ## A visit: soldiers of one seat in the other's town, after 15 s without any.
 const TOWN_TILES: float = 14.0
+const NEAR_TOWN_TILES: float = 16.0
 var _in_town_at: Array[float] = [-INF, -INF]
 
 
