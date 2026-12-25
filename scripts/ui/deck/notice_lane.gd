@@ -25,6 +25,9 @@ const LEAVE_MSEC := 300
 ## the finger saw.
 const ANSWERS_MSEC := 500
 
+## So long after a raid no news comes up in its place: a thumb may still mean the raid.
+const RAID_KEEPS_MSEC := 1500
+
 const RAID := &"field:raid"
 const BELL := &"field:bell"
 const NEWS: Array[StringName] = [&"news:first", &"news:second"]
@@ -45,6 +48,7 @@ var _told: Dictionary[StringName, Dictionary] = {}
 var _before: Dictionary[StringName, Dictionary] = {}
 ## A raid goes on, in view or not: its place is not for news.
 var _raided: bool = false
+var _raid_until: int = 0
 ## The button of the white flag has the first place.
 var _offered: bool = false
 ## That button has just come or gone and moved the row: the news in it ends.
@@ -102,6 +106,8 @@ func refresh(snapshot: Dictionary) -> void:
 		_words(BELL, words[0], words[1])
 		cards[BELL].look = DeckCard.Look.GOLD if field.get("bell_now", true) else DeckCard.Look.NORMAL
 	_show(BELL, bell != "")
+	if cards[RAID].visible:
+		_raid_until = Time.get_ticks_msec() + RAID_KEEPS_MSEC
 	_raided = bell == "hide"
 	var news: Array = field.get("news", [])
 	var free: Array[int] = places()
@@ -152,7 +158,7 @@ func _answers_for_before(id: StringName) -> bool:
 
 ## Where news may stand, as indices of NEWS. `raid` and `bell` are about to come.
 func places(raid: bool = false, bell: bool = false) -> Array[int]:
-	return free_places(raid or cards[RAID].visible or _raided, bell or cards[BELL].visible)
+	return free_places(raid or Time.get_ticks_msec() < _raid_until or _raided, bell or cards[BELL].visible)
 
 
 func free_places(raid: bool, bell: bool) -> Array[int]:

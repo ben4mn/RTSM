@@ -345,7 +345,7 @@ func _the_raid_shows_the_enemies() -> void:
 	field._hits.clear()
 	await wait(0.8)
 	field._raid = {}
-	field._go_to_raid()
+	field._go_to_raid({})
 	expect(line() == FieldOrders.GONE, "they are gone and it says '%s'" % line())
 
 

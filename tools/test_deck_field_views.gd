@@ -146,10 +146,12 @@ func _test_views() -> void:
 		deck.apply_layout(Rect2(Vector2.ZERO, screen))
 		for state: Array in [["raid and bell", {"raid": {"count": "14 enemies", "where": "at 2nd town", "also": "also at your workers"}, "bell": "hide", "news": news}, 2],
 				["work", {"bell": "work", "news": news}, 2], ["news", {"news": news}, 2], ["raid", {"raid": {"count": "9 enemies", "where": "at your workers"}, "news": news}, 2]]:
+			lane._raid_until = 0
 			var field: Dictionary = {"clock": "12:05", "sacred": sacred}
 			field.merge(state[1])
 			deck.refresh({"field": field})
 			await get_tree().create_timer(NoticeLane.LEAVE_MSEC / 1000.0 + 0.05).timeout
+			lane._raid_until = 0
 			deck.refresh({"field": field})
 			var shown: Array[DeckCard] = []
 			for card: DeckCard in lane.cards.values():
