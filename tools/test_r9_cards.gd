@@ -125,6 +125,23 @@ func _camp_for_the_next_source() -> void:
 	tap(&"build:camp")
 	await frames(2)
 	expect(_camps().size() == 1 and line().begins_with("%s placed" % BuildBar.camp_name(kind)), "the tap says: %s" % line())
+	# Each source near home gets one, and what is served already comes last.
+	var kinds: Array[String] = [kind]
+	for turn: int in 2:
+		_camps().back().complete_instantly()
+		_stop_all()
+		deck.close_bar()
+		_orders._forget_wish()
+		await wait(0.8)
+		await _open()
+		var started: int = Time.get_ticks_usec()
+		var next: Dictionary = _sites.camp_plan()
+		print("[METRIC] camp_plan %d us: %s" % [Time.get_ticks_usec() - started, next])
+		expect(next.get("resource", "") not in kinds and next.get("kind", "") in ["move", "beside"], "after Camps for %s the card offers %s" % [kinds, next])
+		kinds.append(next.get("resource", ""))
+		tap(&"build:camp")
+		await frames(2)
+	expect(_camps().size() == 3, "%d Camps stand: %s" % [_camps().size(), line()])
 	await _clear()
 
 
