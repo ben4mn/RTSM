@@ -26,6 +26,7 @@ func run_cases() -> void:
 	await _test_bell()
 	await _test_bell_meaning()
 	await _test_sign()
+	await _test_kept_inside()
 	await _test_online_bell()
 	await _test_bar_bell()
 	await _test_bar_changes_under_a_thumb()
@@ -223,6 +224,30 @@ func _test_sign() -> void:
 	remove([raider, worker])
 	_raze(other)
 	_raze(tower)
+	await _quiet()
+
+
+## The bell is over by itself, but raiders hold their work, so they stay inside:
+## the button still sends them out.
+func _test_kept_inside() -> void:
+	await look_at_place(tc.global_position)
+	Garrison.ring(tc)
+	await step_until(func() -> bool: return Garrison.count(tc) >= 3, 30.0)
+	var raiders: Array = [spawn(T.INFANTRY, 1, Vector2i(5, 4)), spawn(T.INFANTRY, 1, Vector2i(5, 5))]
+	for raider: UnitBase in raiders:
+		raider.set_process(false)
+	var hidden: Array[UnitBase] = Garrison._sheltering(tc)
+	Garrison._stand_down(tc, hidden)
+	for villager: UnitBase in hidden:
+		Garrison.get_director()._kept[villager] = Garrison.KEEP_SECONDS
+	main.home_attacked.emit(tc.global_position + Vector2(40, 40))
+	await wait(0.8)
+	expect(not tc.bell_active and Garrison.count(tc) >= 3 and card(&"field:bell").caption == "Back to work", "with %d kept inside the button says %s" % [Garrison.count(tc), card(&"field:bell").caption])
+	tap(&"field:bell")
+	await frames(2)
+	expect(Garrison.count(tc) == 0, "Back to work leaves %d inside" % Garrison.count(tc))
+	remove(raiders)
+	Garrison.release(tc)
 	await _quiet()
 
 

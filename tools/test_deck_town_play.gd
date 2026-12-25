@@ -414,6 +414,12 @@ func _test_all_food() -> void:
 	tap(&"town:food")
 	await frames(2)
 	expect(main.deck_orders.is_kept(&"build:farm"), "without wood the Farm does not wait: %s" % line())
+	var price: String = line()
+	for turn: int in 2:
+		await wait(0.6)
+		tap(&"town:food")
+	await frames(2)
+	expect(line() == price and main.deck_orders._waiting().size() == 1, "asked for once more the Farm waits for itself: %s" % line())
 	deck.undo.clear()
 	main.deck_orders._forget(&"build:farm")
 	# Too late it is a tap like the first.

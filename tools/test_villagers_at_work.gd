@@ -301,10 +301,21 @@ func _what_the_line_says() -> void:
 	_finder.forget()
 	# Where enemies were a moment ago the card offers no Camp, so the line asks for none.
 	var sites: BuildSites = (main.deck_orders.handlers[&"build"] as BuildOrders).sites
-	sites._enemies_at[Vector2i(tree.tile_position) / BuildSites.RISK_GRID] = GameManager.game_time
+	for place: Dictionary in _finder.places(0, "wood"):
+		sites._enemies_at[Vector2i(place["tile"]) / BuildSites.RISK_GRID] = GameManager.game_time
 	expect(_hints.assess("wood") == "Wood is nearly gone. The next wood is not safe.", "beside enemies it says: %s" % _hints.assess("wood"))
 	sites._enemies_at.clear()
 	expect(_hints.assess("wood") == "Wood is nearly gone. Tap Build, then Camp.", "it says: %s" % _hints.assess("wood"))
+	# Too little everywhere for a Camp, and no enemy anywhere: nothing is unsafe.
+	var poor: Dictionary = {}
+	for node: ResourceNode in _sources("wood"):
+		if node != tree and node not in held:
+			poor[node] = node.remaining
+			_hold(node, 1)
+	_finder.forget()
+	expect(_hints.assess("wood") == "Wood is nearly gone. Send a Scout to find more.", "without enemies it says: %s" % _hints.assess("wood"))
+	_give_back(poor)
+	_finder.forget()
 	_hold(tree, 5000)
 	_finder.forget()
 	expect(_hints.assess("wood") == "", "a warning though it lasts for minutes")

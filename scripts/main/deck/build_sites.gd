@@ -570,7 +570,10 @@ func _plan_new(kind: String) -> Dictionary:
 ## A Camp at the next source of the kind the player was told to build one for.
 func _plan_asked(kind: String, crews: Array[Dictionary]) -> Dictionary:
 	var plan: Dictionary = _plan_move(_crew_of(kind, crews), true)
-	return _plan_move(_crew_of(kind, crews), true, INF, true) if plan.is_empty() else plan
+	if plan.is_empty():
+		plan = _plan_move(_crew_of(kind, crews), true, INF, true)
+	# Not enough anywhere for all of them: one goes to what there is.
+	return _plan_move({"crew": [], "resource": kind, "spot": _home_tile()}, true, INF, true) if plan.is_empty() else plan
 
 
 ## Whether the card would be a Camp for this kind if the line asked for one.
@@ -677,9 +680,13 @@ func is_threatened(tile: Vector2i) -> bool:
 ## A fight is likely there: near the Sacred Site, but for his own, or where armed
 ## enemies were seen a moment ago.
 func is_contested(place: Rect2i) -> bool:
-	var middle: Vector2 = _center(place)
-	return _is_near_site(place) or _enemies_at.keys().any(func(square: Vector2i) -> bool:
-		return GameManager.game_time - _enemies_at[square] <= RISK_SECONDS and _middle_of(square).distance_to(middle) < SAFE_TILES)
+	return _is_near_site(place) or were_enemies_near(_center(place))
+
+
+## Armed enemies were seen there, in tiles, a moment ago.
+func were_enemies_near(spot: Vector2) -> bool:
+	return _enemies_at.keys().any(func(square: Vector2i) -> bool:
+		return GameManager.game_time - _enemies_at[square] <= RISK_SECONDS and _middle_of(square).distance_to(spot) < SAFE_TILES)
 
 
 func _is_near_site(place: Rect2i) -> bool:

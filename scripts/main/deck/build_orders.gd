@@ -401,7 +401,11 @@ func _tap(id: StringName, args: Dictionary = {}) -> void:
 		if _is_again(type):
 			_say_on_its_way(type)
 		elif not _refuse(type, true) and not _build_tower():
-			_light(id)
+			# One that waited for its price never takes the next tap on the map.
+			if _was_kept:
+				deck.say("No safe place for the Tower. Tap Build, then Tower.", TownOrders.WARN_SECONDS)
+			else:
+				_light(id)
 	elif type not in [B.TOWN_CENTER, B.RESOURCE_CAMP]:
 		build_near_home(type, true)
 	elif type == B.RESOURCE_CAMP and _is_again(type):
@@ -468,7 +472,7 @@ func _build_tower() -> bool:
 	if place.is_empty():
 		return false
 	if _by_itself(_build(B.WATCH_TOWER, place["tile"])):
-		deck.say("Tower %s.%s" % [place["words"], " Tap the map to move it." if fresh.is_open() else ""], TownOrders.WARN_SECONDS)
+		deck.say("Tower %s.%s" % [place["words"], " Tap the map to move it." if fresh.is_open() and not _was_kept else ""], TownOrders.WARN_SECONDS)
 	return true
 
 

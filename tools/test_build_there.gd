@@ -282,6 +282,20 @@ func _tower() -> void:
 	await frames(2)
 	expect(card(&"build:watch_tower").look == DeckCard.Look.LIT and line() == "Tap where the Watch Tower should stand.", "without a place it says: %s" % line())
 	deck.close_bar()
+	# One that waited for its price asks for no place: the next tap is for somebody else.
+	await _open()
+	var before: int = _count()
+	var stock: Dictionary = ResourceManager._player_resources[0].duplicate()
+	ResourceManager._player_resources[0]["wood"] = 0
+	tap(&"build:watch_tower")
+	expect(main.deck_orders.is_kept(&"build:watch_tower"), "the Tower does not wait for its price: %s" % line())
+	deck.close_bar()
+	ResourceManager._player_resources[0] = stock
+	await wait(0.6)
+	expect(not main.deck_orders.is_kept(&"build:watch_tower") and _orders._lit == &"" and line().begins_with("No safe place for the Tower."), "with the row closed it says: %s" % line())
+	tap_at(_spot(B.WATCH_TOWER, Vector2i.ZERO))
+	await frames(2)
+	expect(_count() == before, "a tap on the map builds the Tower that waited")
 	await _finish()
 
 
