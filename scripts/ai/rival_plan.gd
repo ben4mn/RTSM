@@ -45,7 +45,7 @@ const NUMBERS: Dictionary = {
 		},
 		AIController.Difficulty.HARD: {
 			"villagers_dark": 20, "villagers_feudal": 25, "villagers_castle": 11,
-			"feudal_at": 56.0, "castle_at": 245.0, "age_villagers": {2: 10, 3: 20}, "age_soldiers": {2: 2, 3: 2},
+			"feudal_at": 80.0, "castle_at": 245.0, "age_villagers": {2: 13, 3: 20}, "age_soldiers": {2: 2, 3: 2},
 			"army_from": 190.0, "guard_soldiers": 13, "late_guard": 26, "late_guard_from": 110.0, "strikes_from": 420.0,
 			"raid_from": 240.0, "raid_every": 100.0, "raid_size": [2, 3, 4],
 			"first_attack_at": 265.0, "site_share": 1.1, "centre_from": 245.0, "first_wave": 20, "later_wave": 28, "castle_wave": 34,
