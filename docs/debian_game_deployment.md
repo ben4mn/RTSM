@@ -79,7 +79,29 @@ On iPhone, open the URL in Safari and use Share → Add to Home Screen. Enable *
 
 This is a rough public preview. Desktop browser automation does not certify physical-phone touch behavior, safe areas, audio, or prolonged performance.
 
-## Latest release — 2026-12-26 good neighbours
+## Latest release — 2026-12-26 attack on the way
+
+`0.5.0-beta.47` (protocol 35, saves schema 3) from `abd78ed15e81` (main after PR #105), release id `v050beta47-abd78ed15e81`. It replaces the site and the match server `v050beta46-36662856272f` (protocol 34). New: a pull up sends soldiers to attack everything on the way (PR #103).
+
+Built like beta.43 below: two identical exports on the Mac mini, 45 files, and a match server prepared on Debian, 2796 context files, image `sha256:6956aca52665…`, tagged `aoem-online:v050beta47-abd78ed15e81`.
+
+Cut over on 2026-12-26 at 18:04 UTC, server first, with the steps of beta.43 (`AOEM_MATCH_SERVER_READY port=9080 protocol=35`). The collector and the tunnel were not touched.
+
+Verified: public `version.json`, 45 of 45 public hashes, `run_online_tests.py --url wss://game.4mn.org/match --rooms-only` and `--combat-only` one after the other, and the first 20 seconds of a first solo match on the public page in the sizes of the opened Duo and of iPhone 17 without a browser error. Before the release: the whole suite on the mini (364 tests: the 35 known failures, nothing new), solo saves and the save guard, five online modes with a private server, and the tests of the web shell. The pull up itself was not tried on the public page.
+
+Rollback: as described under beta.43, with this release's `previous-state.txt` and `rollback-v050beta47-abd78ed15e81`; it brings back protocol 34.
+
+## Previous release — 2026-12-26 gold for Age II
+
+`0.5.0-beta.46` (protocol 34, saves schema 3) from `36662856272f` (main after PR #104), release id `v050beta46-36662856272f`. It replaced the site and the match server of beta.45. New: Age II costs 250 food and 150 gold (PR #102).
+
+Built the same way: 45 files, two exports that differ only in the second of their build time, server image `sha256:b9083cb8db13…`. Cut over on 2026-12-26 at 17:44 UTC, server first (`protocol=34`).
+
+Verified like beta.47. The whole suite had one failure outside the known ones: `test_deck_match`, whose limit for one refresh of the controls (6.75 ms) was missed on the busy mini; alone it passed three times out of three. The online tests against the live server need a client of the same protocol: they ran from the clean clone of the release on the mini, which has to be imported first.
+
+Rollback: with this release's `previous-state.txt` and `rollback-v050beta46-36662856272f`; it brings back protocol 33.
+
+## Previous release — 2026-12-26 good neighbours
 
 `0.5.0-beta.45` (protocol 33, saves schema 3) from `7d3335b39eb2` (main after PR #101), release id `v050beta45-7d3335b39eb2`. It replaces the site and the match server `v050beta44-30f3a57d15fe` (protocol 32). New: controls as pictures (PR #98), Neighbours and Firsts (PR #99).
 
