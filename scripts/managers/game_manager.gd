@@ -51,7 +51,7 @@ const PREFERENCES_PATH: String = "user://preferences.cfg"
 const MIN_SCREEN_TOUCH_SIZE := 44.0
 const AUTHORED_TOUCH_SIZE := 48.0
 ## Whoever last played with older controls gets the guided start once more.
-const GUIDE_VERSION := 1
+const GUIDE_VERSION := 2
 const MOVE_HINTS := 3
 const PULL_HINTS := 3
 

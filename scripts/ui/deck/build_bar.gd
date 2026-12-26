@@ -12,8 +12,8 @@ const CARDS: Array[Array] = [
 ## the Workshop. Their orders are `build:*` all the same.
 const ELSEWHERE: Array[Array] = [[&"build:smithy", "Smithy", B.BLACKSMITH], [&"build:workshop", "Workshop", B.SIEGE_WORKSHOP]]
 
-## Camps on their way. "Wood camp" fills the whole width, so the number stands on
-## the picture and not in the corner.
+## Camps on their way: of every kind, so the number stands on the picture and not
+## in the corner.
 var camps_coming: int = 0: set = _set_camps_coming
 
 var _line: String = ""
@@ -25,6 +25,8 @@ func build() -> void:
 		add_card(entry[0], {"caption": entry[1], "draggable": true,
 			"icon": load(BuildingBase.get_sprite_texture_path(entry[2], 0)), "cost": BuildingData.get_building_cost(entry[2])})
 		row.append(entry[0])
+		if CardPictures.TRAINS.has(entry[2]):
+			cards[entry[0]].leads_to = CardPictures.man(CardPictures.TRAINS[entry[2]])
 	rows = [row]
 	cards[&"build:camp"].draw_extra = _draw_camps
 
@@ -89,7 +91,7 @@ static func camp_name(kind: String) -> String:
 ## `progress` 0 or more it is on its way.
 static func needed_state(type: int, cost: Dictionary, missing: Dictionary, progress: float) -> Dictionary:
 	var coming: bool = progress >= 0.0
-	return {"caption": caption_of(type), "accessibility_name": caption_of(type), "icon": icon_of(type), "progress": progress, "plus": not coming,
+	return {"sign": null, "caption": caption_of(type), "accessibility_name": caption_of(type), "icon": icon_of(type), "progress": progress, "plus": not coming,
 		"cost": {} if coming else cost, "missing": {} if coming else missing, "note": "Coming" if coming else "",
 		"look": DeckCard.Look.GREY if coming else DeckCard.Look.NORMAL}
 

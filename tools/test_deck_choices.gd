@@ -83,7 +83,7 @@ func _the_other_goes_quiet() -> void:
 	deck.open_bar(&"upgrades")
 	await wait(0.25)
 	place = card(RAIDERS).get_global_rect()
-	expect(card(RAIDERS).ring >= 0.0 and card(RAIDERS).need.begins_with("Ready in ") and card(RAIDERS).cost.is_empty(), "the chosen one says %s" % card(RAIDERS).need)
+	expect(card(RAIDERS).ring >= 0.0 and card(RAIDERS).need.is_valid_int() and card(RAIDERS).cost.is_empty(), "the chosen one says %s" % card(RAIDERS).need)
 	expect(card(SETTLERS).look == DeckCard.Look.GREY and card(SETTLERS).cost.is_empty() and card(SETTLERS).ring < 0.0, "the other one is not quiet")
 	tap(SETTLERS)
 	expect(tc.research_id == "age_2_raiders", "a tap on the other one changed the plan")
@@ -96,7 +96,7 @@ func _the_other_goes_quiet() -> void:
 
 func _held_card() -> void:
 	await hold(SETTLERS, 0.5)
-	expect(line() == Plans.describe("settlers")["line"] and tc.research_id == "", "a held card says %s" % line())
+	expect(line() == Plans.describe("settlers")["line"] + " %d s." % TechData.AGE_UP_TIMES[2] and tc.research_id == "", "a held card says %s" % line())
 
 
 func _hire_not_yet() -> void:

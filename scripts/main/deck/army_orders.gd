@@ -295,20 +295,23 @@ func on_selection(selected: Array[Node2D]) -> void:
 	if fighters > 0:
 		var who: String = ArmyPicker.name_of(type, fighters) if type >= 0 else str(fighters)
 		var hero: String = ArmyPicker.hero_line(selected)
-		deck.say(hero if hero != "" else "%s picked.%s" % [who, _help()])
+		if hero != "":
+			deck.say(hero)
+		else:
+			deck.note("%s picked.%s" % [who, _help()])
 	elif workers > 0:
-		deck.say("%s picked. Tap food, a tree or gold." % ("Villager" if workers == 1 else "%d Villagers" % workers))
+		deck.note("%s picked. Tap food, a tree or gold." % ("Villager" if workers == 1 else "%d Villagers" % workers))
 	elif not selected.is_empty() and selected[0] is UnitBase and selected[0].player_owner == 0:
 		var scout: bool = selected[0].unit_type == UnitData.UnitType.SCOUT
-		deck.say("Scout picked. Tap a place or the small map." if scout else "%s picked. Tap a place." % selected[0].get_unit_type())
+		deck.note("Scout picked. Tap a place or the small map." if scout else "%s picked. Tap a place." % selected[0].get_unit_type())
 
 
 ## `again`: so many are in your hand again, who were picked before him.
 func _say_scout(again: int) -> void:
 	if again > 0:
-		deck.say("The Scout is on his way. %d picked again." % again)
+		deck.note("The Scout is on his way. %d picked again." % again)
 	elif deck.line_shown() != FieldOrders.NO_FIGHT:
-		deck.say("The Scout is on his way.%s" % (ArmyPicker.HELP_PULL.replace("they go", "he goes") if _scouts_told < HELP_PULLS else ""))
+		deck.note("The Scout is on his way.%s" % (ArmyPicker.HELP_PULL.replace("they go", "he goes") if _scouts_told < HELP_PULLS else ""))
 		_scouts_told += 1
 
 
@@ -526,7 +529,11 @@ func _pick(choice: Dictionary) -> Dictionary:
 		_select(choice["units"])
 		if choice["open"]:
 			line += _help()
-	deck.say(line)
+	# The button and the X show how many; who is elsewhere or stays is news.
+	if choice["open"] and not line.contains("healing"):
+		deck.note(line)
+	else:
+		deck.say(line)
 	return choice
 
 
@@ -574,7 +581,7 @@ func _tap_again(id: StringName) -> void:
 	_tapped_at = Time.get_ticks_msec()
 	if is_next_due and not next.is_empty() and ArmyPicker._is_fighting(men):
 		_select(men + next)
-		deck.say("%d more %s picked." % [next.size(), DeckWords.PLAIN[TYPE_OF[id]][0 if next.size() == 1 else 1]])
+		deck.note("%d more %s picked." % [next.size(), DeckWords.PLAIN[TYPE_OF[id]][0 if next.size() == 1 else 1]])
 	elif is_next_due and not next.is_empty():
 		_select(next)
 		deck.say("%d here. Tap %s for the others." % [next.size(), deck.card(id).caption])
@@ -597,7 +604,10 @@ func _tap_again(id: StringName) -> void:
 			_others_told_at = Time.get_ticks_msec()
 			deck.say("Tap %s again %s the others." % [deck.card(id).caption, "for" if ArmyPicker._is_fighting(men) else "to see"])
 		elif id == EVERYONE:
-			deck.say(apart if apart != "" else "%d ready, %d healing." % [men.size(), healing] if healing > 0 else "%d picked." % men.size())
+			if apart != "" or healing > 0:
+				deck.say(apart if apart != "" else "%d ready, %d healing." % [men.size(), healing])
+			else:
+				deck.note("%d picked." % men.size())
 	_shown_by = id
 
 
@@ -737,7 +747,7 @@ func _call() -> void:
 		return
 	_select(men)
 	note_pick()
-	deck.say("%d picked.%s" % [men.size(), ArmyPicker.HELP_TAP])
+	deck.note("%d picked.%s" % [men.size(), ArmyPicker.HELP_TAP])
 
 
 ## Whoever fights elsewhere goes on with it as long as somebody else can come.
@@ -1007,7 +1017,11 @@ func _save_hurt() -> void:
 		_forget_falling(saved)
 		main.game_map.stop_following(saved)
 		_select(_picked().filter(func(unit: Node2D) -> bool: return unit not in saved))
-		deck.say("%d hurt %s home%s" % [saved.size(), "runs" if saved.size() == 1 else "run", ". Enemies are there." if trip["danger"] else " to heal"])
+		var line: String = "%d hurt %s home%s" % [saved.size(), "runs" if saved.size() == 1 else "run", ". Enemies are there." if trip["danger"] else " to heal"]
+		if trip["danger"]:
+			deck.say(line)
+		else:
+			deck.note(line)
 
 
 ## A short run along the way home, around the enemies; they stop there and fight
@@ -1057,7 +1071,10 @@ func _fall_back(units: Array) -> void:
 	elif not to_town and _backs_told < HELP_PULLS:
 		_backs_told += 1
 		line += " Pull again to go farther."
-	deck.say(line)
+	if danger:
+		deck.say(line)
+	else:
+		deck.note(line)
 
 
 ## The finger went down within `reach` of a man of yours who fights, was hit a moment
@@ -1209,7 +1226,7 @@ func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 		deck.say("%s, %s." % [_count("run", run), _count("march", men - run)])
 	elif order == TapRules.Order.RUN:
 		_runs_told += 1
-		deck.say("%s%s" % [_count("run", run), " and %s not fight." % ("does" if run == 1 else "do") if _runs_told <= HELP_PULLS else "."])
+		deck.note("%s%s" % [_count("run", run), " and %s not fight." % ("does" if run == 1 else "do") if _runs_told <= HELP_PULLS else "."])
 	var enemy: bool = is_instance_valid(target) and (target is UnitBase or target is BuildingBase) and target.player_owner != 0
 	# An enemy building out of sight, which they go to.
 	var seen: String = main.game_map.selection_mgr.seen_name
@@ -1217,13 +1234,13 @@ func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 	if site != null:
 		deck.say("Next, after the %s." % ("Site" if site == main.game_map.sacred_site else "shrine"))
 	elif order == TapRules.Order.NEXT and men == 0:
-		deck.say("He goes there next.")
+		deck.note("He goes there next.")
 	elif order == TapRules.Order.NEXT and (enemy or not seen.is_empty() or sends_off or _nexts_told < HELP_PULLS or not main.game_map.selection_mgr.is_picked_in_view()):
 		_nexts_told += 1
-		deck.say("Next: the %s." % (_name_of(target) if enemy else seen) if enemy or not seen.is_empty() else "They go there next." + ("" if sends_off else " A tap sends them now."))
+		deck.note("Next: the %s." % (_name_of(target) if enemy else seen) if enemy or not seen.is_empty() else "They go there next." + ("" if sends_off else " A tap sends them now."))
 	var in_view: bool = main.game_map.selection_mgr.is_picked_in_view() and not sends_off
 	if order == TapRules.Order.MARCH and not seen.is_empty():
-		deck.say("Marching to the %s" % seen if in_view else "%d to the %s." % [men, seen])
+		deck.note("Marching to the %s" % seen if in_view else "%d to the %s." % [men, seen])
 	elif order == TapRules.Order.MARCH:
 		_say_march(target)
 	marks.confirm(target if order not in [TapRules.Order.MARCH, TapRules.Order.RUN, TapRules.Order.BACK] else null)
@@ -1234,7 +1251,10 @@ func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 			_say_siege(target)
 			return
 		var far: bool = _fighters().all(func(unit: UnitBase) -> bool: return FieldOrders.tiles_between(unit.global_position, target.global_position) > FAR_TILES)
-		deck.say("Attacking the %s" % _name_of(target) if in_view else "%s the %s%s." % [_count("attack", men), _name_of(target), ", from far away" if far else ""])
+		if far and not in_view:
+			deck.say("%s the %s, from far away." % [_count("attack", men), _name_of(target)])
+		else:
+			deck.note("Attacking the %s" % _name_of(target) if in_view else "%s the %s." % [_count("attack", men), _name_of(target)])
 		_look_who_rested()
 		if not _warriors_told and target is UnitBase and UnitAbilities.stops_charge(target) and not _rested.is_empty():
 			_warriors_told = true
@@ -1269,13 +1289,18 @@ func _say_march(site: Node2D) -> void:
 	var stay: int = UnitBattleSense.stays_at_building(men, main.game_map.selection_mgr.order_place).size()
 	var go: int = men.size() - stay
 	var rest: String = "" if stay == 0 else " %d Siege stay%s." % [stay, "s" if stay == 1 else ""]
+	var line: String
 	if not PullBack.fights(men, (orders.handlers[&"field"] as FieldOrders).armed_enemies(), main._player_buildings[1]).is_empty():
-		deck.say(_count("march", go) + " and fight%s." % ("s" if go == 1 else "") + rest)
+		line = _count("march", go) + " and fight%s." % ("s" if go == 1 else "") + rest
 	else:
-		var line: String = _count("march", go) + " there." if site == null else "%d to the %s." % [go, "Sacred Site" if site == main.game_map.sacred_site else "shrine"]
+		line = _count("march", go) + " there." if site == null else "%d to the %s." % [go, "Sacred Site" if site == main.game_map.sacred_site else "shrine"]
 		if rest == "" and main.game_map.selection_mgr.sends_off and _orders_given > HELP_TAPS and _orders_given <= HELP_ORDERS:
 			rest = ArmyPicker.HELP_PULL
-		deck.say(line + rest)
+		line += rest
+	if stay > 0:
+		deck.say(line)
+	else:
+		deck.note(line)
 
 
 ## Siege hits no men: it takes the building beside him.

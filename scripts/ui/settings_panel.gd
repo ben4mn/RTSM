@@ -189,6 +189,7 @@ func _show_section(index: int) -> void:
 
 
 func _build_guide() -> void:
+	_body.add_child(ButtonLegend.new())
 	for entry: Array in preload("res://scripts/ui/field_guide.gd").entries():
 		var column := VBoxContainer.new()
 		column.name = "Guide_" + str(entry[0])
