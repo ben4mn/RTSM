@@ -16,8 +16,6 @@ const TICK := 14.0
 var _heading := Heading.new()
 ## The age whose plans are there, 0 without any.
 var _age: int = 0
-## How long that will take, 0 once it runs.
-var _age_seconds: int = 0
 ## Nothing but the next age can be bought in the first one.
 var _only_age: bool = false
 var _geo: Dictionary = {}
@@ -33,7 +31,7 @@ func build() -> void:
 		for plan: Dictionary in Plans.choices(age):
 			add_card(StringName(PLAN + plan["plan"]), {"layout": DeckCard.Layout.TALL, "hold": DeckCard.Hold.ONCE, "caption": plan["name"], "visible": false})
 	for id: StringName in UpgradeOrders.LINES:
-		add_card(id, {"layout": DeckCard.Layout.TEXT, "hold": DeckCard.Hold.ONCE, "draw_extra": _draw_tick})
+		add_card(id, {"layout": DeckCard.Layout.UPGRADE, "hold": DeckCard.Hold.ONCE, "draw_extra": _draw_tick})
 	add_child(_heading)
 
 
@@ -62,18 +60,6 @@ func refresh(snapshot: Dictionary) -> void:
 	_refresh_plans(age)
 
 
-## How long they take, where that has no room beside the prices.
-func line_text() -> String:
-	var parts := PackedStringArray()
-	var timed: Array = cards.values().filter(func(card: DeckCard) -> bool: return card.visible and card.seconds > 0)
-	if not timed.all(func(card: DeckCard) -> bool: return card.shows_seconds()):
-		var times: Array = timed.map(func(card: DeckCard) -> int: return card.seconds)
-		parts.append("Each takes %s s" % (str(times.min()) if times.min() == times.max() else "%d to %d" % [times.min(), times.max()]))
-	if _age_seconds > 0:
-		parts.append("%s%s %d s" % [DeckWords.AGES[_age], " takes" if parts.is_empty() else "", _age_seconds])
-	return ", ".join(parts)
-
-
 func empty_line(id: StringName) -> String:
 	return _later.get(id, "")
 
@@ -88,21 +74,22 @@ func order_of(id: StringName) -> StringName:
 
 func _refresh_line(card: DeckCard, line: Dictionary) -> void:
 	const STEP := UpgradeOrders.Step
-	card.seconds = line["seconds"] if line["step"] in [STEP.OPEN, STEP.BUSY] else 0
 	var step: int = line["step"]
 	var type: int = line["type"]
 	var building: String = DeckWords.building(type)
 	var state: Dictionary = {"caption": line["who"], "note": line["effect"], "cost": line["cost"], "missing": line["missing"], "need": "",
-		"progress": line["progress"], "plus": false, "visible": true, "look": DeckCard.Look.NORMAL}
+		"progress": line["progress"], "plus": false, "visible": true, "look": DeckCard.Look.NORMAL, "leads_to": null,
+		"icon": CardPictures.upgrade(TechData.get_research_definition(line["research"]))}
+	state.merge(CardPictures.gain(line["effect"]))
 	match step:
 		STEP.DONE:
 			state.merge({"look": DeckCard.Look.GREY, "cost": {}, "missing": {}}, true)
 		STEP.LATER:
 			state["visible"] = false
 		STEP.BUILD:
-			state.merge({"note": BuildBar.caption_of(type), "plus": true}, true)
+			state.merge({"note": BuildBar.caption_of(type), "plus": true, "leads_to": state["icon"], "icon": BuildBar.icon_of(type)}, true)
 		STEP.COMING:
-			state.merge({"note": BuildBar.caption_of(type), "need": "Coming", "look": DeckCard.Look.GREY}, true)
+			state.merge({"note": BuildBar.caption_of(type), "need": "Coming", "look": DeckCard.Look.GREY, "leads_to": state["icon"], "icon": BuildBar.icon_of(type)}, true)
 		STEP.RUNNING:
 			state["need"] = "%d s" % line["left"]
 	var order: StringName = BuildBar.id_of(type) if step == STEP.BUILD else StringName("upgrades:" + line["research"])
@@ -117,7 +104,7 @@ func _refresh_line(card: DeckCard, line: Dictionary) -> void:
 
 func _draw_tick(card: DeckCard) -> void:
 	if _done.get(card.id, false):
-		var at := Vector2((card.size.x - TICK) * 0.5, card.size.y - TICK - 1.0)
+		var at := Vector2(card.size.x - TICK - 7.0, 10.0)
 		card.draw_texture_rect(DONE_ICON, Rect2(at, Vector2.ONE * TICK), false, Color(DeckCard.MINT, 0.8))
 
 
@@ -132,18 +119,18 @@ func highlight(id: StringName) -> bool:
 ## The one that was taken keeps its place and shows the time, the other goes
 ## quiet. The price is the same for both and stands once above them.
 func _refresh_plans(age: Dictionary) -> void:
-	_age_seconds = age["seconds"] if _age > 0 and age["progress"] < 0.0 else 0
 	if _age == 0:
 		_heading.tell("", {}, {})
 		return
 	var running: bool = age["progress"] >= 0.0
-	_heading.tell(age["name"], {} if running else age["cost"], age["missing"])
+	_heading.tell(str(age["name"]).trim_prefix("Age "), {} if running else age["cost"], age["missing"])
 	for plan: Dictionary in age["plans"]:
 		var card: DeckCard = cards[StringName(PLAN + plan["plan"])]
 		var taken: bool = running and age["plan"] == plan["plan"]
 		card.icon = _picture(plan["plan"])
 		card.note = "" if taken else plan["short"]
-		card.need = "Ready in %d s" % age["left"] if taken else ""
+		card.apply(CardPictures.plan(plan["plan"]))
+		card.need = str(age["left"]) if taken else ""
 		card.cost = {} if running else age["cost"]
 		card.missing = age["missing"]
 		card.ring = age["progress"] if taken else -1.0
@@ -214,7 +201,9 @@ class Heading extends Control:
 			x -= SIDE + 1.0
 			draw_texture_rect(CommandIcons.get_icon(kinds[index]), Rect2(x, (size.y - SIDE) * 0.5 - 1.0, SIDE, SIDE), false)
 			x -= 5.0
-		_write(_title, x - DeckCard._text_width(_title, LETTERS), KingdomTheme.PARCHMENT)
+		x -= DeckCard._text_width(_title, LETTERS)
+		_write(_title, x, KingdomTheme.PARCHMENT)
+		draw_texture_rect(TownStrip.UP, Rect2(x - SIDE - 4.0, (size.y - SIDE) * 0.5 - 1.0, SIDE + 2.0, SIDE + 2.0), false)
 
 	func _write(text: String, x: float, color: Color) -> void:
 		draw_string(DeckCard.FACE, Vector2(x, size.y * 0.5 + 4.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, LETTERS, color)

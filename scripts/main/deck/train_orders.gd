@@ -371,10 +371,13 @@ func _handle_meet(args: Dictionary) -> void:
 			_turned_at = -TURNED_MSEC
 			if meet.mode != RallyMode.Mode.TOWN or turned:
 				meet.set_mode(RallyMode.Mode.TOWN)
-				deck.say("New soldiers meet in town")
+				deck.note("New soldiers meet in town")
 			else:
 				meet.set_mode(RallyMode.Mode.ARMY)
-				deck.say("New soldiers run to your largest group" if not meet.army_group().is_empty() else "No army yet. New soldiers wait in town.")
+				if meet.army_group().is_empty():
+					deck.say("No army yet. New soldiers wait in town.")
+				else:
+					deck.note("New soldiers run to your largest group")
 			_show_spot()
 		&"drag_start", &"drag_move":
 			var under: Vector2 = Vector2.INF if args.get("over_deck", false) else world_at(args["position"])
@@ -387,10 +390,10 @@ func _handle_meet(args: Dictionary) -> void:
 			var place: Vector2 = world_at(args["position"])
 			if place.is_finite():
 				meet.set_spot(place)
-				deck.say("New soldiers meet at the flag")
+				deck.note("New soldiers meet at the flag")
 			_show_spot()
 		&"drag_cancel":
-			deck.say("Meeting place unchanged")
+			deck.note("Meeting place unchanged")
 			_show_spot()
 
 

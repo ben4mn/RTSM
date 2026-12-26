@@ -182,14 +182,14 @@ func _move(tile: Vector2i, source: ResourceNode, news: String) -> void:
 		return
 	if _waits() and type == B.RESOURCE_CAMP:
 		if _orders.turn_crew(tile, source, news):
-			_orders.deck.say(news)
+			_orders.deck.note(news)
 			GameManager.move_hints_left = 0
 			GameManager.save_preferences()
 		return
 	if _waits():
 		if _orders.place_town(tile, _builders):
 			begin(type, tile, null, _builders)
-			_orders.deck.say(news)
+			_orders.deck.note(news)
 		return
 	# The site that gives the card its name goes with the move.
 	var kind: String = _orders.held_kind() if source == null else source.resource_type
@@ -203,7 +203,7 @@ func _move(tile: Vector2i, source: ResourceNode, news: String) -> void:
 	begin(type, tile, moved["site"], moved["builders"])
 	if type == B.RESOURCE_CAMP and kind != "":
 		_orders.hold_camp(kind, moved["site"])
-	_orders.deck.say(news)
+	_orders.deck.note(news)
 
 
 ## A ring that closes round the new site and an arrow over it.

@@ -24,8 +24,8 @@ const FLEE := "run"
 const LATER := "next"
 const MOMENTS: Array[String] = [HURT, FLEE, LATER]
 const SECTION := "first_steps"
-const LAST_WORD := "Hold Army to pick everybody. Need help? Tap pause."
-const SKIPPED := "No more lessons. Need help? Tap pause."
+const LAST_WORD := "Hold Army to pick everybody. All buttons by name: pause, Guide."
+const SKIPPED := "No more lessons. All buttons by name: pause, Guide."
 const NEW_VILLAGERS := 3
 const NEW_SOLDIERS := 3
 const TIMES: Array[String] = ["", "", " twice", " three times", " four times", " five times", " six times"]
@@ -183,7 +183,7 @@ func tick() -> void:
 
 
 func add_to_snapshot(snapshot: Dictionary) -> void:
-	snapshot["start"] = {"text": _text, "button": "Skip" if is_guiding() and _moment == "" and main._guided_stage != Stage.LAST_WORD else "OK", "quiet": is_guiding() and _text != ""}
+	snapshot["start"] = {"text": _text, "target": _target, "button": "Skip" if is_guiding() and _moment == "" and main._guided_stage != Stage.LAST_WORD else "OK", "quiet": is_guiding() and _text != ""}
 
 
 # --- The steps ---

@@ -127,31 +127,20 @@ func _siege() -> void:
 	deck.say("", 0.0)
 
 
-## On the card where there is room, else in the line; the next age in the line.
+## The cards show no times: a held one says what it does and how long it takes.
 func _times() -> void:
 	give(5000)
-	for age: int in [1, 2]:
-		GameManager.players[0]["age"] = age
-		if age == 2:
-			main._spawn_building(B.BLACKSMITH, 0, Vector2i(24, 62)).complete_instantly()
-		deck.close_bar()
-		deck.open_by_button(&"upgrades", true)
+	GameManager.players[0]["age"] = 2
+	main._spawn_building(B.BLACKSMITH, 0, Vector2i(24, 62)).complete_instantly()
+	main._spawn_building(B.ARCHERY_RANGE, 0, Vector2i(24, 68)).complete_instantly()
+	deck.close_bar()
+	deck.open_by_button(&"upgrades", true)
+	main.deck_orders.refresh()
+	await wait(0.3)
+	for held: Array in [[&"upgrades:attack", TechData.get_research_time("forging")], [&"upgrades:age:guardians", TechData.AGE_UP_TIMES[3]]]:
 		deck.say("", 0.0)
-		main.deck_orders.refresh()
-		await frames(2)
-		expect("%d s" % TechData.AGE_UP_TIMES[age + 1] in line(), "Age %d: the time of the next age is not said: '%s'" % [age, line()])
-	var attack: DeckCard = card(&"upgrades:attack")
-	expect(attack.seconds == int(TechData.get_research_time("forging")), "Attack takes %d s" % attack.seconds)
-	expect(attack.shows_seconds() or "Each takes" in line(), "nobody says how long Attack takes: '%s'" % line())
-	attack.size = Vector2(62, 58)
-	expect(attack.shows_seconds(), "a high card hides the time")
-	# One card shows its time, another cannot: what is said of each holds for both.
-	var bar: UpgradesBar = deck.panel(&"upgrades")
-	attack.seconds = 35
-	var warriors: DeckCard = card(&"upgrades:armor")
-	warriors.seconds = 20
-	warriors.size = Vector2(40, 58)
-	expect(not warriors.shows_seconds() and "35" in bar.line_text(), "'%s' is not true of Attack" % bar.line_text())
+		card(held[0]).press(&"hold")
+		expect("%d s" % held[1] in deck.line_drawn(), "%s is held and nobody says how long it takes: '%s'" % [held[0], deck.line_drawn()])
 	deck.close_bar()
 
 

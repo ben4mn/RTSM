@@ -47,6 +47,7 @@ func refresh(snapshot: Dictionary) -> void:
 	var meet: String = data.get("meet", "")
 	cards[MEET].visible = not meet.is_empty()
 	cards[MEET].note = MEET_WORDS.get(meet, "")
+	cards[MEET].sign = meet_sign(meet)
 	cards[MEET].accessibility_name = "Meet: %s" % cards[MEET].note
 	_line = data.get("line", "")
 	if not data.has("offers"):
@@ -58,6 +59,15 @@ func refresh(snapshot: Dictionary) -> void:
 		card.apply(card_state(data["offers"][entry[1]]))
 		card.star = data["answer"].get("type", -1) == entry[1]
 	_refresh_hire(data.get("hire", {}), FREE in data.get("fresh", []))
+
+
+static func meet_sign(meet: String) -> Texture2D:
+	match meet:
+		"town":
+			return BuildBar.icon_of(BuildingData.BuildingType.TOWN_CENTER)
+		"army":
+			return CommandIcons.get_icon("army")
+	return CommandIcons.get_icon("move")
 
 
 ## Which cards stand for a building that is missing. Also asked while the bar is
@@ -74,7 +84,7 @@ func _refresh_hire(hire: Dictionary, fresh: bool) -> void:
 	card.visible = not hire.is_empty()
 	if hire.is_empty():
 		return
-	card.apply({"fresh": fresh, "note": hire["note"], "look": DeckCard.Look.GREY if hire["note"] != "" else DeckCard.Look.NORMAL,
+	card.apply({"fresh": fresh, "note": hire["note"], "sign": BuildBar.icon_of(BuildingData.BuildingType.HOUSE if hire["note"] == "No room" else BuildingData.BuildingType.BARRACKS) if hire["note"] != "" else null, "look": DeckCard.Look.GREY if hire["note"] != "" else DeckCard.Look.NORMAL,
 		"icon": load(UnitData.get_unit_icon_path(hire["kind"], 0)), "badge": str(hire["coming"].size()) if not hire["coming"].is_empty() else "",
 		"cost": {"gold": hire["next"]}, "missing": hire["next_missing"],
 		"progress": 1.0 - hire["coming"][0]["left"] / Hire.ARRIVAL_SECONDS if not hire["coming"].is_empty() else -1.0})
@@ -110,22 +120,24 @@ static func card_state(offer: Dictionary) -> Dictionary:
 	var type: int = offer["type"]
 	var state: int = offer["state"]
 	var picture: String = UnitData.get_unit_icon_path(type, 0)
-	var shown: Dictionary = {"caption": DeckWords.unit(type), "note": "", "plus": false, "leads_to": null,
+	var shown: Dictionary = {"caption": DeckWords.unit(type), "note": "", "sign": null, "plus": false, "leads_to": null,
 		"icon": load(picture), "cost": {}, "missing": {}, "progress": offer["progress"], "visible": state != STATE.AGE,
 		"badge": str(offer["queued"]) if offer["queued"] > 0 else "", "look": DeckCard.Look.NORMAL}
 	match state:
 		STATE.NO_TOWN:
-			shown.merge({"note": "No town", "look": DeckCard.Look.GREY}, true)
+			shown.merge({"note": "No town", "sign": BuildBar.icon_of(BuildingData.BuildingType.TOWN_CENTER), "look": DeckCard.Look.GREY}, true)
 		STATE.FULL:
-			shown.merge({"note": "Full", "look": DeckCard.Look.GREY}, true)
+			shown.merge({"note": "Full", "sign": CommandIcons.get_icon("population"), "look": DeckCard.Look.GREY}, true)
 		STATE.ROOM:
-			shown.merge({"note": "No room", "look": DeckCard.Look.GREY}, true)
+			shown.merge({"note": "No room", "sign": BuildBar.icon_of(BuildingData.BuildingType.HOUSE), "look": DeckCard.Look.GREY}, true)
 		STATE.BUILD, STATE.COMING:
 			var site: BuildingBase = offer["site"]
 			var progress: float = -1.0 if state == STATE.BUILD else (clampf(site.build_progress, 0.0, 1.0) if site != null else 0.0)
 			shown.merge(BuildBar.needed_state(offer["kind"], offer["cost"], offer["missing"], progress), true)
-			if state == STATE.BUILD:
-				shown["leads_to"] = load(picture)
+			shown["leads_to"] = load(picture)
+			if state == STATE.COMING:
+				shown["note"] = "Coming"
+				shown["sign"] = CommandIcons.get_icon("build")
 		_:
 			shown.merge({"cost": offer["cost"], "missing": offer["missing"]}, true)
 	shown["accessibility_name"] = shown["caption"]

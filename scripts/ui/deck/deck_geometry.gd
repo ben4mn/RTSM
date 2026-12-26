@@ -7,19 +7,19 @@ extends RefCounted
 const MARGIN := 8.0
 const GAP := 6.0
 const TOP_HEIGHT := 48.0
-const PAUSE_WIDTH := 92.0
+const PAUSE_WIDTH := 84.0
 const SACRED_WIDTH := 84.0
 const SACRED_MIN_WIDTH := 64.0
-const STOCK_WIDTH := 80.0
+const STOCK_WIDTH := 68.0
 const HOMES_WIDTH := 84.0
-const AGE_WIDTH := 64.0
+const AGE_WIDTH := 52.0
 const PAD_CELL := Vector2(54, 52)
 const SQUAD_CELL := Vector2(54, 50)
 const MINIMAP_SIZE := Vector2(144, 90)
 ## On a screen as high as an opened Duo's.
 const MINIMAP_LARGE := Vector2(176, 110)
 const LARGE_HEIGHT := 480.0
-const UNDO_SIZE := Vector2(114, 48)
+const UNDO_SIZE := Vector2(88, 48)
 ## Between Upgrades and the Sacred Site; a screen without that much room has it
 ## beside the small map.
 const UNDO_MIN_WIDTH := 80.0
@@ -38,7 +38,9 @@ const BAR_COLUMNS := 7
 const LONG_ROW := 8
 const SLOT_MIN := 48.0
 const SLOT_MAX := 66.0
-const CARD_HEIGHT := 58.0
+const CARD_HEIGHT := 50.0
+## An upgrade has its effect below the prices.
+const HIGH_CARD := 56.0
 ## In a long row, as wide as there is room: with it open a fifth of the screen
 ## is covered, not more. Touches below the row count for it, down to the edge.
 const LONG_CARD := Vector2(56, 44)
@@ -46,7 +48,7 @@ const LONG_CARD := Vector2(56, 44)
 ## smaller and the cards are larger for it.
 const USUAL_WIDTH := 848.0
 ## Each plan of the next age, above the upgrades.
-const PLAN_SIZE := Vector2(56, 67)
+const PLAN_SIZE := Vector2(60, 60)
 const HEADING_HEIGHT := 17.0
 const LINE_HEIGHT := 22.0
 const LINE_GAP := 4.0
@@ -162,8 +164,8 @@ static func bar(geo: Dictionary, counts: Array[int], high: bool = false) -> Dict
 		return {"area": Rect2(), "cards": Rect2(), "slots": slots, "line": geo["line"]}
 	var long_card: Vector2 = (LONG_CARD * clampf((geo["screen"] as Rect2).size.x / USUAL_WIDTH, 1.0, 1.1)).floor()
 	if high and columns == LONG_ROW:
-		long_card.y = CARD_HEIGHT
-	var size := long_card.min(Vector2(_slot_width(region.size.x, columns), CARD_HEIGHT)) if long else Vector2(_slot_width(region.size.x, columns), CARD_HEIGHT)
+		long_card.y = HIGH_CARD
+	var size := long_card.min(Vector2(_slot_width(region.size.x, columns), long_card.y)) if long else Vector2(_slot_width(region.size.x, columns), CARD_HEIGHT)
 	var widest: int = rows.max()
 	var width: float = size.x * float(widest) + GAP * float(widest - 1)
 	# From the left edge when the row fills the region, so rounding never pushes
