@@ -1,7 +1,7 @@
 class_name PullRules
 extends RefCounted
 ## Reads the one finger on the map. A short, quick and nearly straight stroke
-## is an order for the place where it began: up "go there next", down "run
+## is an order for the place where it began: up "attack all the way there", down "run
 ## there". A tap that slipped is still a tap. Everything else looks round.
 ## Distances are viewport units, times real milliseconds.
 
@@ -19,7 +19,7 @@ const LONGEST := 110.0
 const LONGEST_FLIGHT := 200.0
 const SLANT_FLIGHT := 1.0
 ## From the moment it leaves its place until it lifts. After a rest a stroke up
-## may take its time, it means "next" as the rest does; a slow one down is a box.
+## may take its time; a slow one down is a box.
 const PULL_MSEC := 400
 ## Sideways at most this part of the way up or down: 31 degrees.
 const SLANT := 0.6

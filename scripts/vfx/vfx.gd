@@ -121,7 +121,8 @@ const MARK_SECONDS := 0.45
 const MARK_WIDE := 32.0
 const MARK_CLOSED := 7.0
 const MARK_INK := Color("172d2b")
-const MARK_COLORS: Dictionary[String, Color] = {"attack": Color("ffb479"), "move": Color("8cdecf"), "gather": Color("f1d18a"), "rally": Color("88c9f0")}
+const MARK_COLORS: Dictionary[String, Color] = {"attack": Color("ffb479"),
+	"storm": Color("f07a5a"), "move": Color("8cdecf"), "gather": Color("f1d18a"), "rally": Color("88c9f0")}
 
 static var _order_mark: WeakRef
 ## A match server draws nothing. A test may want the mark all the same.
@@ -182,6 +183,11 @@ static func move_indicator(tree: SceneTree, pos: Vector2) -> void:
 
 static func attack_move_indicator(tree: SceneTree, pos: Vector2) -> void:
 	_order_indicator(tree, pos, "attack")
+
+
+## Soldiers attack everything on the way there.
+static func storm_indicator(tree: SceneTree, pos: Vector2) -> void:
+	_order_indicator(tree, pos, "storm")
 
 
 static func gather_indicator(tree: SceneTree, pos: Vector2) -> void:

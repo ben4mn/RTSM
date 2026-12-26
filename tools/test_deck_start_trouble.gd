@@ -209,7 +209,7 @@ func _every_size() -> void:
 
 func _all_sentences() -> Array[String]:
 	var all: Array[String] = [main.deck_orders.handlers[&"field"].goal(), "Losing a fight? Pull down on your men: they fall back.", "Losing a fight? Pull down on Army: they fall back.",
-		GuidedStart.LAST_WORD, "One more order for them? Pull up on a place.", "Badly hurt! Tap Save hurt: they run home and heal.", "Hold Train and tap Meet. New soldiers go to your army.",
+		GuidedStart.LAST_WORD, "Pull up on a place: they attack everything on the way.", "Badly hurt! Tap Save hurt: they run home and heal.", "Hold Train and tap Meet. New soldiers go to your army.",
 		"Your Barracks is gone. Hold Build and tap Barracks.", "Your soldiers fell. Hold Train and tap Warrior.", "Your Warrior waits for food. Then it comes by itself.", "Enemies! Tap one, and they all attack him."]
 	for id: String in FirstLessons.ALL:
 		all.append(FirstLessons.tell(id, {"house_due": true, "idle": true, "shrine_full": true, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},
@@ -313,7 +313,7 @@ func _running() -> void:
 		if main._is_live_owned_fighter(unit):
 			kill(unit)
 	await wait(1.0)
-	guide()._told.assign([GuidedStart.HURT, GuidedStart.LATER])
+	guide()._told.assign([GuidedStart.HURT, GuidedStart.STORM])
 	main._guided_opening_active = true
 	guide()._go_on(Stage.HOW_TO_WIN)
 	var men: Array[UnitBase] = []
@@ -374,7 +374,7 @@ func _second_order(men: Array[UnitBase], town: BuildingBase) -> void:
 		man.command_stop()
 	remove(main._player_units[1].filter(func(one: UnitBase) -> bool: return one.global_position.distance_to(tc.global_position) < 900.0))
 	await look_at_place(men[1].global_position)
-	GameManager.lessons_left.assign([GuidedStart.LATER])
+	GameManager.lessons_left.assign([GuidedStart.STORM])
 	guide()._told.clear()
 	guide()._orders = 0
 	var picked: Array[Node2D] = []
@@ -387,7 +387,7 @@ func _second_order(men: Array[UnitBase], town: BuildingBase) -> void:
 	map.selection_mgr.select_many(picked)
 	tap_at(open_ground())
 	await wait(0.6)
-	expect(line() == "One more order for them? Pull up on a place.", "the second order: %s" % line())
+	expect(line() == "Pull up on a place: they attack everything on the way.", "the second order: %s" % line())
 	pull(open_ground(), Vector2(2, -70))
 	await wait(0.6)
 	expect(guide()._moment == "" and GameManager.lessons_left.is_empty(), "done once, it is known: %s" % line())
@@ -402,6 +402,10 @@ func _once_more() -> void:
 	expect(not GameManager.guided_opening_enabled and GameManager.lessons_left == [FirstLessons.CAMP], "a player of today is guided again")
 	var config := ConfigFile.new()
 	config.load(GameManager.PREFERENCES_PATH)
+	config.set_value("onboarding", "guide_version", 2)
+	config.save(GameManager.PREFERENCES_PATH)
+	GameManager._load_preferences()
+	expect(not GameManager.guided_opening_enabled and GameManager.lessons_left == [FirstLessons.CAMP, GuidedStart.STORM], "who knows the pictures is not told of the new pull up alone: %s" % [GameManager.lessons_left])
 	config.erase_section_key("onboarding", "guide_version")
 	config.save(GameManager.PREFERENCES_PATH)
 	GameManager._load_preferences()

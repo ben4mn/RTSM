@@ -177,7 +177,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 
 ## With the Scout or soldiers you have just picked in hand, or a thumb on Army or a type
 ## button, a tap sends them to `goal` when the finger lifts, in a fight too, and a stroke
-## up or down says "there next" or "run there". A drag, and every other tap, looks at
+## up or down says "attack all the way" or "run there". A drag, and every other tap, looks at
 ## `place`. Soldiers who have had their order go with the second tap on the same place.
 ## `finger`: {"at": where on the small map it landed, "marked": `goal` is a mark there,
 ## "pressed": when}.

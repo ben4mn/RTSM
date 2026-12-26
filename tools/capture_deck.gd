@@ -40,6 +40,12 @@ func _states() -> void:
 	await _shoot("2_two_kinds")
 	tap(&"army:all")
 	await _shoot("3_picked")
+	var ground: Vector2 = get_viewport().get_visible_rect().size * Vector2(0.74, 0.7)
+	touch(0, ground, true)
+	for part: int in 3:
+		move(0, ground + Vector2(0, -20 * part), ground + Vector2(0, -20 * part - 20))
+	await _picture("17_pull_up", 0.0)  # A slower stroke would only look round.
+	touch(0, ground + Vector2(0, -60), false)
 	map.selection_mgr.deselect_all()
 	await _bar(&"train", "4_train")
 	await _bar(&"build", "5_build")
@@ -93,7 +99,7 @@ func _shoot(title: String) -> void:
 	await _picture(title)
 
 
-func _picture(title: String) -> void:
-	await wait(0.4)
+func _picture(title: String, after: float = 0.4) -> void:
+	await wait(after)
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s/%s_%s.png" % [_out, _phone, title])

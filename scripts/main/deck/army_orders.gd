@@ -311,7 +311,7 @@ func _say_scout(again: int) -> void:
 	if again > 0:
 		deck.note("The Scout is on his way. %d picked again." % again)
 	elif deck.line_shown() != FieldOrders.NO_FIGHT:
-		deck.note("The Scout is on his way.%s" % (ArmyPicker.HELP_PULL.replace("they go", "he goes") if _scouts_told < HELP_PULLS else ""))
+		deck.note("The Scout is on his way.%s" % (" Pull up on a place: he goes there next." if _scouts_told < HELP_PULLS else ""))
 		_scouts_told += 1
 
 
@@ -1209,7 +1209,7 @@ func _their_buildings() -> Array[Vector2]:
 
 
 func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
-	if order in [TapRules.Order.MARCH, TapRules.Order.ATTACK, TapRules.Order.RUN, TapRules.Order.NEXT, TapRules.Order.BACK]:
+	if order in [TapRules.Order.MARCH, TapRules.Order.STORM, TapRules.Order.ATTACK, TapRules.Order.RUN, TapRules.Order.NEXT, TapRules.Order.BACK]:
 		_orders_given += 1
 	if order != TapRules.Order.NEXT:
 		_forget_falling(_picked())
@@ -1243,7 +1243,9 @@ func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
 		deck.note("Marching to the %s" % seen if in_view else "%d to the %s." % [men, seen])
 	elif order == TapRules.Order.MARCH:
 		_say_march(target)
-	marks.confirm(target if order not in [TapRules.Order.MARCH, TapRules.Order.RUN, TapRules.Order.BACK] else null)
+	elif order == TapRules.Order.STORM:
+		_say_storm()
+	marks.confirm(target if order not in [TapRules.Order.MARCH, TapRules.Order.STORM, TapRules.Order.RUN, TapRules.Order.BACK] else null)
 	if order == TapRules.Order.RUN:
 		marks.run(run, main.game_map.selection_mgr.order_place)
 	if order == TapRules.Order.ATTACK and is_instance_valid(target):
@@ -1299,6 +1301,16 @@ func _say_march(site: Node2D) -> void:
 		line += rest
 	if stay > 0:
 		deck.say(line)
+	else:
+		deck.note(line)
+
+
+func _say_storm() -> void:
+	var men: Array = _fighters()
+	var stay: int = UnitBattleSense.stays_at_building(men, main.game_map.selection_mgr.order_place).size()
+	var line: String = _count("attack", men.size() - stay) + " all the way."
+	if stay > 0:
+		deck.say("%s %d Siege stay%s." % [line, stay, "s" if stay == 1 else ""])
 	else:
 		deck.note(line)
 

@@ -48,7 +48,7 @@ func _init(main: Node2D, deck: ControlDeck) -> void:
 
 ## Once in a match. The order stands: it only says what waits for them.
 func _on_order_given(order: TapRules.Order, target: Node2D) -> void:
-	if _arrows_told or order not in [TapRules.Order.ATTACK, TapRules.Order.MARCH, TapRules.Order.NEXT]:
+	if _arrows_told or order not in [TapRules.Order.ATTACK, TapRules.Order.MARCH, TapRules.Order.STORM, TapRules.Order.NEXT]:
 		return
 	var town := target as BuildingBase
 	var is_town: bool = town != null and town.player_owner != 0 and town.building_type == BuildingData.BuildingType.TOWN_CENTER and UnitBattleSense.shoots(town) and not FallingTown.is_falling(town)

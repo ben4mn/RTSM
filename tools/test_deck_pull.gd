@@ -1,7 +1,7 @@
 extends "res://tools/deck_fixture.gd"
 ## A short pull up or down from a place on the map, at the size the owner plays
-## in: up is "go there next", down is "run there". Everything else stays a tap
-## or a look round.
+## in: up is "attack all the way there", down is "run there". A finger that rests is
+## "there next". Everything else stays a tap or a look round.
 
 const T := UnitData.UnitType
 const S := UnitBase.State
@@ -38,11 +38,11 @@ func _test_one_pull() -> void:
 	_sel.select_single(man)
 	var spot: Vector2 = screen_of(middle + Vector2(60, 0))
 	var goal: Vector2 = world_of(spot)
-	# Nothing to do: next is now. While he pulls, a small plate says what it is.
+	# While he pulls, a small plate says what it is.
 	touch(0, spot, true)
 	expect(_marks().plate_shown() == "", "a resting finger already says '%s'" % _marks().plate_shown())
 	move(0, spot, spot + UP * 0.5)
-	expect(_marks().plate_shown() == "Next", "a pull up says '%s'" % _marks().plate_shown())
+	expect(_marks().plate_shown() == "Attack", "a pull up says '%s'" % _marks().plate_shown())
 	move(0, spot + UP * 0.5, spot + DOWN)
 	expect(_marks().plate_shown() == "Run", "a pull down says '%s'" % _marks().plate_shown())
 	move(0, spot + DOWN, spot + Vector2(80, 0))
@@ -52,15 +52,18 @@ func _test_one_pull() -> void:
 	touch(0, spot + UP, false)
 	expect(man.current_state == S.MOVING and man.attack_move and man.queued_orders.is_empty(), "an idle man does not set out at once")
 	expect(man.move_target.distance_to(goal) < 60.0, "he goes %.0f away from where the pull began" % man.move_target.distance_to(goal))
-	expect(line() == "They go there next." and _sel.selected.is_empty(), "the line says '%s'" % line())
+	expect(line() == "1 attacks all the way." and _sel.selected.is_empty(), "the line says '%s'" % line())
 	await wait(0.4)
 	expect(map.camera.position.distance_to(camera) < 1.0, "the view did not spring back: %s" % (map.camera.position - camera))
 	# On his way: a second place comes after the first.
 	var other: Vector2 = spot + Vector2(-20, 90)
 	var other_world: Vector2 = world_of(other)
-	pull(other, UP)
-	expect(man.queued_orders.size() == 1 and man.move_target.distance_to(goal) < 60.0, "a pull up on the way must wait: %s" % [man.queued_orders])
-	pull(other + Vector2(3, 2), UP)
+	_sel.select_single(man)
+	await rest(other)
+	expect(man.queued_orders.size() == 1 and man.move_target.distance_to(goal) < 60.0, "a rest on the way must wait: %s" % [man.queued_orders])
+	# Nobody is in the hand any more: it means those who have just left it.
+	expect(_sel.selected.is_empty(), "he stays in the hand")
+	await rest(other + Vector2(3, 2))
 	expect(man.queued_orders.size() == 1, "the same place twice is one order, has %d" % man.queued_orders.size())
 	expect(await step_until(func() -> bool: return man.queued_orders.is_empty(), 12.0), "he never goes on")
 	expect(man.move_target.distance_to(other_world) < 60.0 and man.attack_move, "he goes on to the wrong place")
@@ -149,7 +152,7 @@ func _test_not_a_pull() -> void:
 	move(0, spot, spot + UP * 0.5)
 	await wait(0.6)
 	move(0, spot + UP * 0.5, spot + UP)
-	expect(_marks().plate_shown() == "Next", "a slow thumb gets no plate")
+	expect(_marks().plate_shown() == "Attack", "a slow thumb gets no plate")
 	touch(0, spot + UP, false)
 	expect(man.attack_move, "a slow thumb gets no order")
 	man.command_stop()
@@ -177,8 +180,8 @@ func _test_enemies() -> void:
 	_sel.select_single(man)
 	tap_at(screen_of(foes[0].get_visual_position()))
 	expect(man.attack_target == foes[0], "the tap does not attack")
-	pull(screen_of(foes[1].get_visual_position()), UP)
-	expect(man.attack_target == foes[0] and man.queued_orders.size() == 1 and man.queued_orders[0]["kind"] == "attack", "a pull up on an enemy is not the next attack: %s" % [man.queued_orders])
+	await rest(screen_of(foes[1].get_visual_position()))
+	expect(man.attack_target == foes[0] and man.queued_orders.size() == 1 and man.queued_orders[0]["kind"] == "attack", "a rest on an enemy is not the next attack: %s" % [man.queued_orders])
 	expect(line() == "Next: the Villager.", "the line says '%s'" % line())
 	foes[0].take_damage(9999.0)
 	expect(await step_until(func() -> bool: return man.attack_target == foes[1], 3.0), "he does not turn to the next enemy")
@@ -193,7 +196,7 @@ func _test_enemies() -> void:
 	man.global_position = middle - Vector2(60, 0)
 	_sel.select_single(man)
 	tap_at(screen_of(middle - Vector2(150, 0)))
-	pull(screen_of(foes[1].get_visual_position()), UP)
+	await rest(screen_of(foes[1].get_visual_position()))
 	remove([foes[1]])
 	_sel.select_single(man)
 	expect(await step_until(func() -> bool: return man.queued_orders.is_empty(), 12.0) and man.attack_move and man.move_target.distance_to(stood) < 60.0, "he does not march to where the enemy stood")
@@ -217,7 +220,7 @@ func _test_army_goes_together() -> void:
 	pull(screen_of(first), DOWN)
 	expect(men.all(_runs), "not all run")
 	await wait(0.3)
-	pull(screen_of(second), UP)
+	await rest(screen_of(second))
 	expect(men.all(func(unit: UnitBase) -> bool: return unit.queued_orders.size() == 1), "not all wait with the order")
 	expect(await step_until(func() -> bool: return men.any(func(unit: UnitBase) -> bool: return unit.queued_orders.is_empty()), 20.0), "nobody sets out")
 	expect(men.all(func(unit: UnitBase) -> bool: return unit.queued_orders.is_empty()), "%d of 12 set out alone" % men.filter(func(unit: UnitBase) -> bool: return unit.queued_orders.is_empty()).size())
@@ -229,7 +232,8 @@ func _test_army_goes_together() -> void:
 	men[0].global_position = middle + Vector2(-400, 0)
 	men[0].command_move(second)
 	await wait(0.3)
-	pull(screen_of(first), UP)
+	_sel.select_many(men)
+	await rest(screen_of(first))
 	expect(men.slice(1).all(func(unit: UnitBase) -> bool: return unit.current_state == S.MOVING), "idle men wait for one who is far away")
 	expect(men[0].queued_orders.size() == 1 and await step_until(func() -> bool: return men[0].queued_orders.is_empty(), 25.0) and men[0].move_target.distance_to(first) < 150.0, "the late one never comes after")
 	remove(men)
@@ -246,7 +250,7 @@ func _test_waits_for_the_fight() -> void:
 	await frames(3)
 	_sel.select_many(men)
 	tap_at(screen_of(foe.get_visual_position()))
-	pull(screen_of(middle + Vector2(-130, 60)), UP)
+	await rest(screen_of(middle + Vector2(-130, 60)))
 	await step(4.0)
 	expect(men.all(func(unit: UnitBase) -> bool: return unit.attack_target == foe and unit.queued_orders.size() == 1), "they leave the fight they are in")
 	# One of them has lost his enemy: he helps, and does not walk off alone.
@@ -254,7 +258,7 @@ func _test_waits_for_the_fight() -> void:
 	_sel.select_single(men[0])
 	await wait(0.3)
 	_sel.select_many(men)
-	pull(screen_of(middle + Vector2(-130, 60)), UP)
+	await rest(screen_of(middle + Vector2(-130, 60)))
 	expect(not men[0].attack_move, "one of them leaves the others in the fight")
 	foe.hp = 1.0
 	expect(await step_until(func() -> bool: return not is_instance_valid(foe) or foe.current_state == S.DEAD, 5.0), "the enemy does not die")
@@ -345,8 +349,8 @@ func _test_after_a_save() -> void:
 	await frames(3)
 	_sel.select_many(men)
 	tap_at(screen_of(middle + Vector2(-90, 0)))
-	pull(screen_of(middle + Vector2(20, 60)), UP)
-	pull(screen_of(foe.get_visual_position()), UP)
+	await rest(screen_of(middle + Vector2(20, 60)))
+	await rest(screen_of(foe.get_visual_position()))
 	expect(men.all(func(unit: UnitBase) -> bool: return unit.queued_orders.size() == 2), "two orders wait: %s" % [men[0].queued_orders])
 	await save_and_reload()
 	_sel = map.selection_mgr

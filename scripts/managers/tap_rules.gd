@@ -24,8 +24,8 @@ enum Picked { NOTHING, SOLDIERS, WALKERS, VILLAGERS, TOWN, BUILDING, HERD }
 ## Center or Camp that takes what the picked villagers carry, or takes them in.
 enum Under { GROUND, ENEMY, SITE, RESOURCE, OWN_UNIT, OWN_BUILDING, WORK, SHELTER, TRADE_POST }
 ## NEXT waits until they have done what they do now. BACK is a short run towards
-## the town.
-enum Order { NONE, MARCH, ATTACK, RUN, WALK, GATHER, WORK, SHELTER, TRADE, PICK, GATHER_POINT, LET_GO, TELL, NEXT, BACK }
+## the town. STORM is a march that attacks everything on its way, walls too.
+enum Order { NONE, MARCH, ATTACK, RUN, WALK, GATHER, WORK, SHELTER, TRADE, PICK, GATHER_POINT, LET_GO, TELL, NEXT, BACK, STORM }
 
 
 ## `away`: the place leads soldiers out of the fight they are in. What of their
@@ -60,15 +60,15 @@ static func order(picked: Picked, under: Under, away: bool = false) -> Order:
 	return Order.TELL
 
 
-## A pull from a place instead of a tap on it: up "there next", down "run
-## there". Only for those who travel: a worker's pull would end his job.
+## A pull from a place instead of a tap on it: up "attack all the way there", down
+## "run there, no fight". A Scout does not fight: up is his next stop. Only for those who travel: a worker's pull would end his job.
 ## `at_them`: it began on the soldiers or on the enemy they fight. "Run to where
 ## you stand" means nothing, so they fall back.
 static func pull(picked: Picked, stroke: PullRules.Stroke, at_them: bool = false) -> Order:
 	if picked not in [Picked.SOLDIERS, Picked.WALKERS] or stroke not in [PullRules.Stroke.UP, PullRules.Stroke.DOWN]:
 		return Order.NONE
 	if stroke == PullRules.Stroke.UP:
-		return Order.NEXT
+		return Order.STORM if picked == Picked.SOLDIERS else Order.NEXT
 	if picked == Picked.WALKERS:
 		return Order.WALK
 	return Order.BACK if at_them else Order.RUN

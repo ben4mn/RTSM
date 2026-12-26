@@ -570,7 +570,7 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 	var position_data: Array = packet.get("position", [0, 0])
 	var position := Vector2(float(position_data[0]), float(position_data[1]))
 	var tile: Vector2i = game_map.world_to_tile(position)
-	if operation in ["move", "attack_move", "patrol", "rally", "place", "queue_move", "queue_rally"] and (tile.x < 0 or tile.y < 0 or tile.x >= MapData.MAP_WIDTH or tile.y >= MapData.MAP_HEIGHT):
+	if operation in ["move", "attack_move", "storm", "patrol", "rally", "place", "queue_move", "queue_rally"] and (tile.x < 0 or tile.y < 0 or tile.x >= MapData.MAP_WIDTH or tile.y >= MapData.MAP_HEIGHT):
 		return "Outside map"
 	var worker_before: Array[Dictionary] = []
 	if operation in ["move", "gather", "build"]: worker_before = main._worker_order_undo.capture(owner, units)
@@ -624,8 +624,9 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 			return str(result.get("error", ""))
 		"surrender":
 			main._conclude_match(1 - owner, "Surrender")
-		"move", "attack_move", "patrol":
-			if operation == "attack_move":
+		"move", "attack_move", "storm", "patrol":
+			var fights: bool = operation in ["attack_move", "storm"]
+			if fights:
 				# A client does not know what its Siege is hitting.
 				for unit: UnitBase in UnitBattleSense.stays_at_building(units, position):
 					units.erase(unit)
@@ -635,16 +636,19 @@ func execute_command(owner: int, packet: Dictionary) -> String:
 			for order: Dictionary in orders:
 				var unit: UnitBase = order.unit
 				affected_workers.append(unit)
-				if operation == "attack_move":
+				if fights:
 					unit.command_attack_move_path(order.path) if order.path.size() > 1 else unit.command_attack_move(order.destination)
 				elif operation == "patrol":
 					unit.command_patrol(order.destination)
 				else:
 					unit.command_move_path(order.path) if order.path.size() > 1 else unit.command_move(order.destination)
 					UnitBattleSense.run(unit)
-			if operation == "attack_move":
+			if fights:
 				ATTACK_MARCH.attach_group(orders, true)
+			if operation == "attack_move":
 				UnitBattleSense.aim(units, tile)
+			elif operation == "storm":
+				UnitBattleSense.storm(units)
 		"stop":
 			affected_workers = units
 			for unit: UnitBase in units:

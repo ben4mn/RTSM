@@ -143,6 +143,8 @@ var _told_to_run: bool = false
 var _post: Vector2 = Vector2.INF
 ## He ran to his post. Then he follows nobody far from it.
 var _ran_here: bool = false
+## Sent to attack everything on his way (UnitBattleSense.is_storming).
+var _storms: bool = false
 ## Running, and held by enemies so that he stands and hits back (WayOut).
 var _cornered: bool = false
 var _held_seconds: float = 0.0
@@ -1317,6 +1319,7 @@ func _before_new_command() -> void:
 		_suspended_building_target = null
 		_post = Vector2.INF
 		_ran_here = false
+		_storms = false
 		if NetworkSession.server_mode:
 			is_resting = false
 		if not _executing_queued_order:
@@ -1696,7 +1699,8 @@ func _try_auto_attack() -> void:
 	search_radius = _get_auto_unit_acquisition_radius(search_radius)
 	# On a march, or with a next order, a person's soldiers fight people and walk
 	# past walls, Siege too. Neither does who ran here look for one.
-	var passes_walls: bool = NextOrders.waits(self) or _ran_here or (attack_move and UnitBattleSense.keeps_post(self))
+	# Who storms takes down every wall he comes to.
+	var passes_walls: bool = not UnitBattleSense.is_storming(self) and (NextOrders.waits(self) or _ran_here or (attack_move and UnitBattleSense.keeps_post(self)))
 	var building_radius: float = 0.0 if passes_walls else maxf(search_radius * 0.5, attack_range + WALL_REACH)
 	var buildings_first: bool = bool(UnitData.UNITS.get(unit_type, {}).get("auto_target_buildings_first", false))
 	var _pp: int = Time.get_ticks_usec() if PerfProbe.on else 0

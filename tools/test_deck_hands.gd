@@ -64,7 +64,7 @@ func _pull_on_the_men() -> void:
 	await _ready_with(men)
 	pull(screen_of(foe.get_visual_position()), DOWN)
 	expect(men.all(_falls_back), "a pull down on the enemy sends them to %s" % men[0].move_target)
-	# Up on the men stays "there next".
+	# Up on the men is an attack.
 	_stop(men)
 	await wait(0.35)
 	pull(screen_of(men[1].get_visual_position()), Vector2(2, -50))
