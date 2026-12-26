@@ -127,7 +127,12 @@ func wants_soldiers_first() -> bool:
 ## The next age is close, and everything but soldiers waits for it.
 func is_age_in_reach() -> bool:
 	return is_alarmed() and GameManager.get_player_age(ai.player_id) == 1 and ai._game_time >= ai._get_age_up_target_time(2) \
-		and ResourceManager.get_resource(ai.player_id, "food") >= int(GameManager.get_age_up_cost(ai.player_id, 2).get("food", 0)) - AGE_IN_REACH and _has_work()
+		and _missing_for_age() <= AGE_IN_REACH and _has_work()
+
+
+## Food and gold together that the second age still lacks.
+func _missing_for_age() -> int:
+	return ResourceManager.get_missing_resources(ai.player_id, GameManager.get_age_up_cost(ai.player_id, 2)).values().reduce(func(sum: int, one: int) -> int: return sum + one, 0)
 
 
 func may_age_up() -> bool:

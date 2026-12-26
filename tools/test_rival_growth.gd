@@ -37,6 +37,8 @@ func _check_saving() -> void:
 		expect(kept > last, "%d s before the second age it keeps %d food, before that %d" % [int(before), kept, last])
 		last = kept
 	expect(last == int(GameManager.get_age_up_cost(1, 2).food), "when the age is due its whole price is kept, not %d" % last)
+	expect(int(ai._growth.reserve().get("gold", 0)) == int(GameManager.get_age_up_cost(1, 2).gold), "the gold of the second age is kept too: %s" % ai._growth.reserve())
+	expect(int(SkirmishData.STARTING_RESOURCES.gold) < int(GameManager.get_age_up_cost(0, 2).gold), "the second age asks for more gold than a town starts with")
 	_bank(last + 40, 0, 0)
 	expect(not ai._respects_age_reserve({"food": 50}) and ai._respects_age_reserve({"food": 40}), "only what is left over may be spent")
 
@@ -50,7 +52,7 @@ func _check_attacked() -> void:
 		attackers.append(man)
 	await step(0.3)
 	ai._game_time = ai._get_age_up_target_time(2) + 25.0
-	_bank(1000, 0, 0)
+	_bank(1000, 0, 1000)
 	ages = 0
 	trained.clear()
 	var calm: int = ai._get_target_villager_count()

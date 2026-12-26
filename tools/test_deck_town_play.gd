@@ -264,7 +264,7 @@ func _test_homes() -> void:
 
 func _test_age_and_upgrades() -> void:
 	var price: int = GameManager.get_age_up_cost(0, 2)["food"]
-	ResourceManager._player_resources[0] = {"food": price / 2, "wood": 0, "gold": 0}
+	ResourceManager._player_resources[0] = {"food": price / 2, "wood": 0, "gold": GameManager.get_age_up_cost(0, 2)["gold"] / 2}
 	main.deck_orders.refresh()
 	expect(is_equal_approx(card(&"town:age").ring, 0.5) and card(&"town:age").look == DeckCard.Look.NORMAL, "half the price, half the ring: %s" % card(&"town:age").ring)
 	ResourceManager._player_resources[0] = {"food": 900, "wood": 900, "gold": 900}
