@@ -48,6 +48,7 @@ parser.add_argument('--think', default='', help='measure the decisions: slices, 
 parser.add_argument('--swap-alternate', action='store_true', help='odd matches play the same kingdoms from swapped seats')
 parser.add_argument('--alternate', action='store_true', help='odd matches play the same pairing (plans, levels, kingdoms) from the other seats')
 parser.add_argument('--rusher0', action='store_true', help='seat 0 raids like a player from 1:20 on (tools/rusher_policy.gd)')
+parser.add_argument('--openings', default='', help='two openings, "boom,rush" (tools/opening_plans.gd); with --alternate or --swap-alternate they change seats too')
 args = parser.parse_args()
 civs = [name.strip() for name in args.civs.split(',') if name.strip()]
 maps = [name.strip() for name in args.map.split(',') if name.strip()]
@@ -78,6 +79,9 @@ def run_match(index: int) -> dict:
                f'--swap={swap}', f'--plan0={sides[0][0]}', f'--plan1={sides[1][0]}', f'--passive0={int(args.passive0)}', f'--wipe={args.wipe}', f'--press={args.press}', f'--difficulty1={DIFFICULTIES[sides[1][1]]}']
     if args.rusher0:
         command.append('--rusher0=1')
+    if args.openings:
+        openings = args.openings.split(',')[::-1 if swap else 1]
+        command += [f'--open0={openings[0]}', f'--open1={openings[1]}']
     if args.trace:
         command.append('--trace=1')
     if args.think:
