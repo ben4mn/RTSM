@@ -342,7 +342,7 @@ static func order_key(speaker: StringName, order: TapRules.Order, target: Node2D
 	match order:
 		O.MARCH, O.NEXT, O.SHELTER:
 			return StringName(speaker + "_march")
-		O.ATTACK:
+		O.ATTACK, O.STORM:
 			return StringName(speaker + "_attack")
 		O.RUN, O.BACK:
 			return StringName(speaker + "_run")

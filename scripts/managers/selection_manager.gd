@@ -69,7 +69,7 @@ var _right_mouse_start := Vector2.ZERO
 var _right_mouse_max_displacement := 0.0
 
 ## Set only while `move_command` is emitted for a touch: "attack" sends
-## soldiers to march and fight, "" is a plain walk.
+## soldiers to march and fight, "storm" to attack whatever is on their way, "" is a plain walk.
 var ground_tap_order: String = ""
 ## While `order_given` runs: the enemy building out of sight that was meant, or "",
 ## and where the order leads.
@@ -145,7 +145,7 @@ var _primary_touch_index: int = -1
 ## thumb that lies there must not swallow the orders of the other one. Two
 ## fingers that land together are a pinch.
 const REST_MSEC: int = 250
-## A finger that rests this long on a place means "there next", like a pull up.
+## A finger that rests this long on a place means "there next".
 ## From the first moment on a ring fills round it.
 const REST_FOR_NEXT_MSEC: int = 420
 const REST_SHOWS_MSEC: int = 150
@@ -702,6 +702,8 @@ func _pull_order(stroke: PullRules.Stroke) -> TapRules.Order:
 		picked = _kind_of(just_sent())
 	if stroke == PullRules.Stroke.DOWN and picked == TapRules.Picked.NOTHING and not _who_is_beset().is_empty():
 		return TapRules.Order.BACK
+	if stroke == PullRules.Stroke.UP and picked == TapRules.Picked.SOLDIERS and boar_pulled_on(_pressed_world) != null:
+		return TapRules.Order.NEXT  # A boar is hunted, not fought on the way.
 	return TapRules.pull(picked, stroke, stroke == PullRules.Stroke.DOWN and picked == TapRules.Picked.SOLDIERS and _began_at_them())
 
 
@@ -715,23 +717,29 @@ func _who_is_beset() -> Array:
 	return _beset.filter(func(entry: Variant) -> bool: return _is_current_selection_entry(entry))
 
 
-## NEXT once a finger has rested in its place long enough, for those a pull up
-## sends on. On something of your own it stays a slow tap.
+## NEXT once a finger has rested in its place long enough, for those in the hand or
+## those who have just left it. On something of your own it stays a slow tap.
 func _rest_order() -> TapRules.Order:
 	if not _hold_gesture_armed or _is_box(_drag_end) or Time.get_ticks_msec() - _primary_touch_msec < REST_FOR_NEXT_MSEC:
 		return TapRules.Order.NONE
 	return TapRules.Order.NEXT if _can_be_next() else TapRules.Order.NONE
 
 
-## Resting here gives those who are picked a next order.
+## Resting here gives those who are picked, or have just been sent, a next order. With
+## nobody in the hand a slow tap on a job stays that job.
 func _can_be_next() -> bool:
 	if unit_command_armed:
 		return false
 	var picked: TapRules.Picked = picked_kind()
+	var left: bool = picked == TapRules.Picked.NOTHING
+	if left:
+		picked = _kind_of(just_sent())
 	if TapRules.pull(picked, PullRules.Stroke.UP) == TapRules.Order.NONE:
 		return false
 	if _on_own < 0:
-		_on_own = int(_is_second_tap(_world_to_screen(_pressed_world)) or _find_under(_pressed_world, true, picked, _node_pressed_on())["under"] in [TapRules.Under.OWN_UNIT, TapRules.Under.OWN_BUILDING])
+		var under: TapRules.Under = _find_under(_pressed_world, true, picked, _node_pressed_on())["under"]
+		_on_own = int(_is_second_tap(_world_to_screen(_pressed_world)) or under in [TapRules.Under.OWN_UNIT, TapRules.Under.OWN_BUILDING]
+			or left and (under == TapRules.Under.RESOURCE or _get_resource_at(_pressed_world, true) != null))
 	return _on_own == 0
 
 
@@ -801,11 +809,11 @@ func _carry_out_from_start(order: TapRules.Order) -> void:
 		fall_back.call(_who_is_beset())
 		get_viewport().set_input_as_handled()
 		return
-	if order == TapRules.Order.NEXT and selected.is_empty():
+	if order in [TapRules.Order.NEXT, TapRules.Order.STORM] and selected.is_empty():
 		_take_back_sent()
 	var node: Node2D = null
 	var seen: Dictionary = {}
-	if order == TapRules.Order.NEXT and picked_kind() == TapRules.Picked.SOLDIERS:
+	if order in [TapRules.Order.NEXT, TapRules.Order.STORM] and picked_kind() == TapRules.Picked.SOLDIERS:
 		var found: Dictionary = _find_under(_pressed_world, true, TapRules.Picked.SOLDIERS, _node_pressed_on())
 		seen = found.get("seen", {})
 		if found["under"] in [TapRules.Under.ENEMY, TapRules.Under.SITE]:
@@ -819,7 +827,7 @@ func _node_pressed_on() -> Node2D:
 
 
 ## What a stroke on the small map would do now with those in hand, or with those who
-## have just been sent, who only take a next place. `soldiers`: a button that is held
+## have just been sent, who only take a pull up. `soldiers`: a button that is held
 ## picks some first. In peace nobody runs: a stroke down looks round like any other.
 func small_pull(stroke: PullRules.Stroke, soldiers: bool = false) -> TapRules.Order:
 	if deck_tap.is_valid() or unit_command_armed or stroke == PullRules.Stroke.DOWN and not soldiers and not (in_danger.is_valid() and bool(in_danger.call())):
@@ -840,13 +848,14 @@ func pull_far(stroke: PullRules.Stroke, place: Vector2, site: Node2D, seen: Dict
 		return
 	_playtest_pointer_source = "touch"
 	runners.clear()
-	if order == TapRules.Order.NEXT and selected.is_empty():
+	var aims: bool = order in [TapRules.Order.NEXT, TapRules.Order.STORM]
+	if aims and selected.is_empty():
 		_take_back_sent()
-	var next: bool = order == TapRules.Order.NEXT and picked_kind() == TapRules.Picked.SOLDIERS
-	_carry_out(order, site if next else null, _world_to_screen(place), seen if next else {})
+	aims = aims and picked_kind() == TapRules.Picked.SOLDIERS
+	_carry_out(order, site if aims else null, _world_to_screen(place), seen if aims else {})
 
 
-## For their next place those who have just been sent are in the hand once more.
+## For one more order those who have just been sent are in the hand once more.
 func _take_back_sent() -> void:
 	gives_back = true
 	select_many(just_sent())
@@ -1141,7 +1150,7 @@ func _find_under(world_pos: Vector2, touch: bool, picked: TapRules.Picked, press
 func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2, seen: Dictionary = {}, by_touch: bool = true) -> void:
 	var world_pos := _screen_to_world(screen_pos)
 	var tile: Vector2i = _world_to_tile(world_pos)
-	if order == TapRules.Order.MARCH and node != null:
+	if order in [TapRules.Order.MARCH, TapRules.Order.STORM] and node != null:
 		tile = _world_to_tile(node.global_position)
 	elif not seen.is_empty():
 		tile = seen["tile"]
@@ -1150,8 +1159,8 @@ func _carry_out(order: TapRules.Order, node: Node2D, screen_pos: Vector2, seen: 
 	order_place = node.global_position if node != null else world_pos
 	_record_touch_input(screen_pos, world_pos, String(TapRules.Order.find_key(order)).to_lower(), node, null, tile)
 	match order:
-		TapRules.Order.MARCH, TapRules.Order.RUN, TapRules.Order.WALK:
-			ground_tap_order = "attack" if order == TapRules.Order.MARCH else "run" if order == TapRules.Order.RUN and not runners.is_empty() else ""
+		TapRules.Order.MARCH, TapRules.Order.STORM, TapRules.Order.RUN, TapRules.Order.WALK:
+			ground_tap_order = "attack" if order == TapRules.Order.MARCH else "storm" if order == TapRules.Order.STORM else "run" if order == TapRules.Order.RUN and not runners.is_empty() else ""
 			move_command.emit(tile)
 			ground_tap_order = ""
 		TapRules.Order.NEXT:

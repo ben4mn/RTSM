@@ -21,8 +21,9 @@ const NEXT: Dictionary[int, int] = {
 ## stay in GameManager.lessons_left for the next match.
 const HURT := "hurt"
 const FLEE := "run"
-const LATER := "next"
-const MOMENTS: Array[String] = [HURT, FLEE, LATER]
+## Attack all the way: a pull up. "next" is what the save calls it.
+const STORM := "next"
+const MOMENTS: Array[String] = [HURT, FLEE, STORM]
 const SECTION := "first_steps"
 const LAST_WORD := "Hold Army to pick everybody. All buttons by name: pause, Guide."
 const SKIPPED := "No more lessons. All buttons by name: pause, Guide."
@@ -101,9 +102,9 @@ var _moment: String = ""
 var _moment_read: float = 0.0
 ## He has sent men at an enemy: nobody tells him how any more.
 var _attacked: bool = false
-## Orders on the map for soldiers, and whether one was for later.
+## Orders on the map for soldiers, and whether one was to attack all the way.
 var _orders: int = 0
-var _queued: bool = false
+var _stormed: bool = false
 ## The House was asked for, and for how long.
 var _house_told: bool = false
 var _house_read: float = 0.0
@@ -126,14 +127,14 @@ func ready() -> void:
 	_touches = main.game_map.get_camera_interaction_revision()
 	main.game_map.selection_mgr.order_given.connect(func(order: TapRules.Order, _on: Node2D) -> void:
 		_ran = _ran or order in [TapRules.Order.RUN, TapRules.Order.BACK]
-		_queued = _queued or order == TapRules.Order.NEXT
-		if order in [TapRules.Order.MARCH, TapRules.Order.ATTACK]:
+		_stormed = _stormed or order == TapRules.Order.STORM
+		if order in [TapRules.Order.MARCH, TapRules.Order.STORM, TapRules.Order.ATTACK]:
 			_orders += 1
 		_attacked = _attacked or order == TapRules.Order.ATTACK
 		if _ran:
 			_has_learned(FLEE)
-		if _queued:
-			_has_learned(LATER))
+		if _stormed:
+			_has_learned(STORM))
 	main.get_node("Resting").changed.connect(func() -> void:
 		if _men().any(func(man: UnitBase) -> bool: return man.is_resting):
 			_has_learned(HURT))
@@ -466,7 +467,7 @@ func _teach_moment() -> bool:
 		if _moment == "":
 			return false
 	_moment_read += DeckOrders.REFRESH_SECONDS
-	if _moment_read >= (READ_SECONDS if _moment == LATER else FIGHT_READ_SECONDS) or _is_moment_over():
+	if _moment_read >= (READ_SECONDS if _moment == STORM else FIGHT_READ_SECONDS) or _is_moment_over():
 		_end_moment()
 		_show("", &"")
 		return false
@@ -480,7 +481,7 @@ func _begin_moment(id: String) -> void:
 	_moment = id
 	_moment_read = 0.0
 	_ran = false
-	_queued = false
+	_stormed = false
 	_has_learned(id)
 
 
@@ -498,7 +499,7 @@ func _end_moment() -> void:
 	_lesson_wait = LESSON_PAUSE
 
 
-## Orders a pull up can add to: for whoever is in hand or has just left it.
+## A pull up means somebody: for whoever is in hand or has just left it.
 func _can_add_order() -> bool:
 	return _picked_soldiers() > 0 or main.game_map.selection_mgr.just_sent().any((orders.handlers[&"army"] as ArmyOrders).picker.is_fighter)
 
@@ -510,8 +511,8 @@ func _is_moment(id: String) -> bool:
 		FLEE:
 			# The first fight is won by standing there.
 			return not (is_guiding() and visit.is_near()) and _is_losing(_soldiers_here())
-		LATER:
-			return _orders >= ORDERS and not _queued and _can_add_order() and not _is_busy() and deck.bar_name == &"" and (not is_guiding() or main._guided_stage >= Stage.FIRST_FIGHT)
+		STORM:
+			return _orders >= ORDERS and not _stormed and _can_add_order() and not _is_busy() and deck.bar_name == &"" and (not is_guiding() or main._guided_stage >= Stage.FIRST_FIGHT)
 	return false
 
 
@@ -521,7 +522,7 @@ func _is_moment_over() -> bool:
 			return _badly_hurt() == 0
 		FLEE:
 			return _ran or not deck.snapshot.get("fighting", false)
-	return _queued or not _can_add_order() or deck.snapshot.get("fighting", false)
+	return _stormed or not _can_add_order() or deck.snapshot.get("fighting", false)
 
 
 func _say_moment() -> Array:
@@ -535,7 +536,7 @@ func _say_moment() -> Array:
 				return ["Losing a fight? Pull down on Army: they fall back.", &"army:all"]
 			return ["Losing a fight? Pull down on your men: they fall back.", &""]
 	main.game_map.selection_mgr.wait_for_next()
-	return ["One more order for them? Pull up on a place.", &""]
+	return ["Pull up on a place: they attack everything on the way.", &""]
 
 
 func _badly_hurt() -> int:

@@ -39,7 +39,7 @@ func _on_order_given(order: TapRules.Order, _target: Node2D) -> void:
 	var selection: SelectionManager = _main.game_map.selection_mgr
 	var men: Array = selection.selected.filter(_army.picker.is_fighter)
 	match order:
-		TapRules.Order.MARCH, TapRules.Order.ATTACK:
+		TapRules.Order.MARCH, TapRules.Order.STORM, TapRules.Order.ATTACK:
 			_forget(men, true)
 			_remember(selection.order_place, men)
 		TapRules.Order.NEXT:

@@ -1837,7 +1837,8 @@ func _on_move_command(target_tile: Vector2i, issue_attack_move: bool = false) ->
 	var selected: Array = game_map.selection_mgr.selected
 	var issue_patrol: bool = _patrol_command_armed
 	# A tap on the ground sends soldiers to march and fight; villagers walk.
-	var soldiers_attack_move: bool = game_map.selection_mgr.ground_tap_order == "attack" and not issue_attack_move and not issue_patrol
+	var storm: bool = game_map.selection_mgr.ground_tap_order == "storm"
+	var soldiers_attack_move: bool = (storm or game_map.selection_mgr.ground_tap_order == "attack") and not issue_attack_move and not issue_patrol
 	_clear_armed_unit_commands()
 
 	# Check if a production building is selected — set rally point
@@ -1849,7 +1850,7 @@ func _on_move_command(target_tile: Vector2i, issue_attack_move: bool = false) ->
 
 	if game_map.selection_mgr.ground_tap_order == "run":
 		return _run_out(selected, game_map.selection_mgr.runners, target_tile)
-	return _dispatch_unit_movement(selected, target_tile, issue_patrol, issue_attack_move, soldiers_attack_move)
+	return _dispatch_unit_movement(selected, target_tile, issue_patrol, issue_attack_move, soldiers_attack_move, storm)
 
 
 ## One tap leads `runners` out of their fight; the others march there.
@@ -1871,7 +1872,8 @@ func _fall_back_home() -> BuildingBase:
 	return null
 
 
-func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patrol: bool, issue_attack_move: bool, soldiers_attack_move: bool) -> int:
+## `storm`: a march of soldiers that attacks everything on its way.
+func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patrol: bool, issue_attack_move: bool, soldiers_attack_move: bool, storm: bool = false) -> int:
 	var issue_force_move: bool = not issue_attack_move and not issue_patrol
 	if issue_attack_move or soldiers_attack_move:
 		var stay: Array = UnitBattleSense.stays_at_building(selected, game_map.tile_to_world(target_tile))
@@ -1886,10 +1888,12 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 			if issue_attack_move and not workers.is_empty():
 				selected = selected.filter(func(node: Variant) -> bool: return node not in workers)
 				_dispatch_network_units("move", {"position": [world.x, world.y]}, workers)
-		var operation: String = "patrol" if issue_patrol else ("attack_move" if issue_attack_move else "move")
+		var operation: String = "patrol" if issue_patrol else (("storm" if storm else "attack_move") if issue_attack_move else "move")
 		var sent := _dispatch_network_units(operation, {"position": [world.x, world.y]}, selected)
 		if sent:
-			if issue_attack_move:
+			if issue_attack_move and storm:
+				VFX.storm_indicator(get_tree(), world)
+			elif issue_attack_move:
 				VFX.attack_move_indicator(get_tree(), world)
 			else:
 				VFX.move_indicator(get_tree(), world)
@@ -1957,13 +1961,17 @@ func _dispatch_unit_movement(selected: Array, target_tile: Vector2i, issue_patro
 		issue_attack_move = true
 	elif issue_attack_move and not issue_patrol:
 		ATTACK_MARCH.attach_group(orders, true)
-	if issue_attack_move and not issue_patrol:
+	if storm:
+		UnitBattleSense.storm(ordered_units)
+	elif issue_attack_move and not issue_patrol:
 		UnitBattleSense.aim(ordered_units, target_tile)
 	# An accepted blind order may still need navigation recovery. Its path
 	# must not decide whether the player's input gets acknowledged.
 	if not orders.is_empty():
 		var attack := not issue_force_move and not issue_patrol and issue_attack_move
-		if attack:
+		if attack and storm:
+			VFX.storm_indicator(get_tree(), game_map.tile_to_world(target_tile))
+		elif attack:
 			VFX.attack_move_indicator(get_tree(), game_map.tile_to_world(target_tile))
 		else:
 			VFX.move_indicator(get_tree(), game_map.tile_to_world(target_tile))

@@ -17,6 +17,7 @@ const PIN_RADIUS := 22.0
 ## long after the order.
 const PLATE := Vector2(66, 28)
 const PLATE_WIDE := Vector2(104, 28)
+const PLATE_STORM := Vector2(88, 28)
 const PLATE_TEXT := 17
 const PLATE_UP := 74.0
 ## Over a button that is pulled up it stands clear of the thumb's way.
@@ -25,7 +26,7 @@ const PLATE_SECONDS := 0.7
 ## "9 run" stands where they run to a little longer.
 const RUN_SECONDS := 1.2
 const PLATE_WORDS: Dictionary[TapRules.Order, String] = {TapRules.Order.NEXT: "Next", TapRules.Order.RUN: "Run", TapRules.Order.WALK: "Go",
-	TapRules.Order.BACK: "Fall back"}
+	TapRules.Order.BACK: "Fall back", TapRules.Order.STORM: "Attack"}
 
 var _units: Array[Node2D] = []
 var _target: Node2D
@@ -230,10 +231,10 @@ func _draw_plate(pixel: float) -> void:
 
 ## Around the origin of `on`, in viewport units.
 static func draw_plate(on: CanvasItem, order: TapRules.Order, fade: float, text: String = "") -> void:
-	var size: Vector2 = PLATE_WIDE if order == TapRules.Order.BACK else PLATE
+	var size: Vector2 = PLATE_WIDE if order == TapRules.Order.BACK else PLATE_STORM if order == TapRules.Order.STORM else PLATE
 	if text != "" and text != PLATE_WORDS[order]:
 		size.x = maxf(size.x + 20.0, _width_for(text))
-	var color: Color = INSIDE if order in [TapRules.Order.RUN, TapRules.Order.BACK] else MARCH
+	var color: Color = INSIDE if order in [TapRules.Order.RUN, TapRules.Order.BACK] else ATTACK if order == TapRules.Order.STORM else MARCH
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(KingdomTheme.INK, 0.9 * fade)
 	box.border_color = Color(color, fade)
@@ -241,7 +242,7 @@ static func draw_plate(on: CanvasItem, order: TapRules.Order, fade: float, text:
 	box.set_corner_radius_all(8)
 	on.draw_style_box(box, Rect2(-size * 0.5, size))
 	on.draw_string(DeckCard.FACE, Vector2(-size.x * 0.5 + 24.0, 6.0), PLATE_WORDS[order] if text == "" else text, HORIZONTAL_ALIGNMENT_CENTER, size.x - 30.0, PLATE_TEXT, Color(KingdomTheme.PARCHMENT, fade))
-	var tip: float = -1.0 if order == TapRules.Order.NEXT else 1.0
+	var tip: float = -1.0 if order in [TapRules.Order.NEXT, TapRules.Order.STORM] else 1.0
 	var arrow := Vector2(-size.x * 0.5 + 15.0, 0.0)
 	# Who flees gets two arrows, so that it is no other word for a march.
 	for up: float in ([-3.5, 3.5] if order in [TapRules.Order.RUN, TapRules.Order.BACK] else [0.0]):

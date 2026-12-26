@@ -91,6 +91,17 @@ static func run(unit: UnitBase) -> void:
 		unit.is_resting = unit.hp <= unit.max_hp * UnitBase.RED_HEALTH_SHARE
 
 
+## An attack all the way, right after the march has begun: on it they fight whom they
+## see and take down what they pass, also under arrows. It ends where the march ends.
+static func storm(units: Array) -> void:
+	for unit: UnitBase in units:
+		unit._storms = unit.attack_move and keeps_post(unit)
+
+
+static func is_storming(unit: UnitBase) -> bool:
+	return unit._storms and unit.attack_move
+
+
 ## He stands: his order is over, and this is the place he guards from now on.
 static func settle(unit: UnitBase) -> void:
 	if unit._told_to_run:
@@ -136,6 +147,8 @@ static func room_beside(unit: UnitBase) -> Vector2:
 ## False when `enemy` is too far from the place `unit` guards, or could only be
 ## reached under arrows his order does not lead him into.
 static func may_follow(enemy: UnitBase, unit: UnitBase, helping: bool = false) -> bool:
+	if is_storming(unit):
+		return true
 	if keeps_post(unit) and unit.global_position.distance_to(enemy.global_position) > unit.strike_reach(enemy) \
 			and _leads_under_arrows(unit, enemy.global_position, unit.global_position.distance_to(enemy.global_position) - unit.attack_range):
 		return false
@@ -159,7 +172,7 @@ static func tiles_on_ground(step: Vector2) -> float:
 ## A wall he picks himself must not cost him more than it is worth.
 static func may_raze(building: BuildingBase, unit: UnitBase) -> bool:
 	var way: float = unit._get_building_attack_distance(building) - unit.attack_range
-	return way <= UnitBase.WALL_REACH or not _leads_under_arrows(unit, building.global_position, way)
+	return is_storming(unit) or way <= UnitBase.WALL_REACH or not _leads_under_arrows(unit, building.global_position, way)
 
 
 static func shoots(building: BuildingBase) -> bool:
@@ -733,18 +746,21 @@ static func _capture(codec: RefCounted, main: Node) -> Dictionary:
 	var running: Array = []
 	var posts: Array = []
 	var sent: Array = []
+	var storms: Array = []
 	for roster: Array in main._player_units:
 		for unit: Variant in roster:
 			if not is_instance_valid(unit) or not unit is UnitBase:
 				continue
 			if unit._told_to_run:
 				running.append(weakref(unit))
+			if is_storming(unit):
+				storms.append(weakref(unit))
 			if unit._post.is_finite():
 				posts.append([weakref(unit), unit._post, unit._ran_here])
 			if unit._ordered_place.is_finite():
 				var target: Object = instance_from_id(unit._ordered_id)
 				sent.append([weakref(unit), weakref(target) if is_instance_valid(target) else null, unit._ordered_place, unit._ordered_offset, unit._sent_at_building, unit._before_chase, unit._may_enter_arrows])
-	return {"units": codec.encode(running), "posts": codec.encode(posts), "sent": codec.encode(sent)}
+	return {"units": codec.encode(running), "posts": codec.encode(posts), "sent": codec.encode(sent), "storms": codec.encode(storms)}
 
 
 static func _restore(saved: Dictionary, codec: RefCounted) -> void:
@@ -752,6 +768,10 @@ static func _restore(saved: Dictionary, codec: RefCounted) -> void:
 		var unit: UnitBase = _unit_of(entry)
 		if unit != null:
 			unit._told_to_run = true
+	for entry: Variant in codec.decode(saved.get("storms", [])):
+		var unit: UnitBase = _unit_of(entry)
+		if unit != null:
+			unit._storms = true
 	for row: Array in codec.decode(saved.get("posts", [])):
 		var unit: UnitBase = _unit_of(row[0])
 		if unit != null:
