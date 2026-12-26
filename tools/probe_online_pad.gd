@@ -79,6 +79,10 @@ func _pull_back(main: Node, men: Array, town: Node2D) -> void:
 	var select: Node = map.selection_mgr
 	main.hud.deck.card(&"army:all").press(&"hold")
 	_expect(select.selected.size() == men.size(), "a held Army picks all, picked %d" % select.selected.size())
+	# Theirs may come one by one. Three against one are winning and winners do not
+	# run; two against one do.
+	var pair: Array[Node2D] = [men[0], men[1]]
+	select.select_many(pair)
 	main._on_touch_attack_move_command(map.sacred_site.tile_position)
 	var fights: Callable = func() -> bool: return men.any(func(unit: Variant) -> bool: return is_instance_valid(unit) and unit.current_state == 2)
 	await _until(fights, 90.0, "the two sides never meet")
@@ -86,11 +90,12 @@ func _pull_back(main: Node, men: Array, town: Node2D) -> void:
 		await create_timer(5.0).timeout
 		return
 	map.camera.position = men[0].global_position
-	# A long march lets go of them.
-	main.hud.deck.card(&"army:all").press(&"hold")
 	await create_timer(0.3).timeout
-	# They were let go on the long way here.
-	main.hud.deck.card(&"army:all").press(&"tap")
+	if not is_instance_valid(men[0]) or not is_instance_valid(men[1]):
+		failures.append("one of the two is dead before the tap")
+		return
+	# A long march let go of them.
+	select.select_many(pair)
 	var start: Vector2 = men[0].global_position
 	var back: Vector2 = start + (town.global_position - start).normalized() * 280.0
 	var orders: Array = []
