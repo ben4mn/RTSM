@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-26-see-what-it-brings",
+      "date": "2026-12-26",
+      "version": "0.5.0-beta.48",
+      "title": "See what it brings",
+      "summary": "The map and the cards now show which places and which first building pay off.",
+      "changes": [
+        "The gold square and the gold lines say what they bring: +25%, +20% or +3. Drag a building, and everything it would help shows it, too.",
+        "A small gift on a card: the first Range, Stable or Smithy you build brings something for the whole match.",
+        "Two short lessons show you both, once. The Guide has all pairs and gifts as pictures."
+      ]
+    },
+    {
       "id": "2026-12-26-attack-on-the-way",
       "date": "2026-12-26",
       "version": "0.5.0-beta.47",
