@@ -34,7 +34,7 @@ const PLAN_PREFIX: String = "plan_"
 const SECOND_TOWN_KEY: String = "second_town"
 const AGE_UP_TIMES: Dictionary = {2: 20.0, 3: 25.0}
 ## target age -> {"count": completed buildings needed, "types": [BuildingType]}.
-## Feel pass (2026-11-16): Feudal needs only food; Castle needs one Feudal
+## Feel pass (2026-11-16): Feudal needs no building; Castle needs one Feudal
 ## building so the player has chosen a direction, not three chores.
 const AGE_UP_REQUIREMENTS: Dictionary = {
 	3: {"count": 1, "types": [BuildingData.BuildingType.ARCHERY_RANGE, BuildingData.BuildingType.STABLE, BuildingData.BuildingType.BLACKSMITH]},
