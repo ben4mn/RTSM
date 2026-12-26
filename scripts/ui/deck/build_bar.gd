@@ -91,7 +91,7 @@ static func camp_name(kind: String) -> String:
 ## `progress` 0 or more it is on its way.
 static func needed_state(type: int, cost: Dictionary, missing: Dictionary, progress: float) -> Dictionary:
 	var coming: bool = progress >= 0.0
-	return {"sign": null, "caption": caption_of(type), "accessibility_name": caption_of(type), "icon": icon_of(type), "progress": progress, "plus": not coming,
+	return {"sign": null, "caption": caption_of(type), "accessibility_name": caption_of(type), "icon": icon_of(type), "progress": progress, "plus": not coming, "gift": not coming and Firsts.is_open(0) and not Firsts.gift_of(type).is_empty(),
 		"cost": {} if coming else cost, "missing": {} if coming else missing, "note": "Coming" if coming else "",
 		"look": DeckCard.Look.GREY if coming else DeckCard.Look.NORMAL}
 

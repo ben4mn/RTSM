@@ -66,6 +66,8 @@ func begin(type: int, tile: Vector2i, site: BuildingBase, builders: Array, title
 		return
 	if offers and type in OFFERED and _orders.sites.partners_at(type, tile, site).is_empty():
 		offer = _without_it(func() -> Dictionary: return _orders.sites.beside_partner(type))
+	if not offer.is_empty() and type == B.HOUSE and (_orders.orders.handlers[&"start"] as GuidedStart).teaches_pair():
+		return  # The lesson says it, and stays.
 	if not offer.is_empty() and GameManager.neighbour_hints_left > 0 and _orders.is_in_sight(_orders.sites.center_of(type, offer["tile"])):
 		GameManager.neighbour_hints_left -= 1
 		GameManager.save_preferences()

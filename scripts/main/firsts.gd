@@ -34,6 +34,12 @@ static func of(player_id: int) -> Dictionary:
 	return {}
 
 
+## The next Range, Stable or Smithy of this side would be its first: none stands and
+## none is being built.
+static func is_open(player_id: int) -> bool:
+	return of(player_id).is_empty() and not GameManager.get_player_buildings(player_id).any(func(entry: Node2D) -> bool: return not gift_of(entry.building_type).is_empty())
+
+
 ## The gift this building would bring, or {}.
 static func gift_of(building_type: int) -> Dictionary:
 	for definition: Dictionary in TechData.FIRST_DEFS:

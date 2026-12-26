@@ -10,11 +10,11 @@ extends DeckHandler
 ## Saved as numbers in main._guided_stage. Those below PICK_ARMY, but for
 ## FREE_PLAY, belong to an older guide: such a match begins with the first step
 ## here that is not done.
-enum Stage { FREE_PLAY = 4, PICK_ARMY = 11, TAKE_SHRINE, SEE_TOWN, VILLAGERS, ONE_WARRIOR, MEET, STOCK, FIRST_FIGHT, HOW_TO_WIN, LAST_WORD }
+enum Stage { FREE_PLAY = 4, PICK_ARMY = 11, TAKE_SHRINE, SEE_TOWN, VILLAGERS, ONE_WARRIOR, MEET, STOCK, FIRST_FIGHT, HOW_TO_WIN, LAST_WORD, WHERE }
 
 const NEXT: Dictionary[int, int] = {
 	Stage.PICK_ARMY: Stage.TAKE_SHRINE, Stage.TAKE_SHRINE: Stage.SEE_TOWN, Stage.SEE_TOWN: Stage.VILLAGERS, Stage.VILLAGERS: Stage.ONE_WARRIOR,
-	Stage.ONE_WARRIOR: Stage.MEET, Stage.MEET: Stage.STOCK, Stage.STOCK: Stage.FIRST_FIGHT, Stage.FIRST_FIGHT: Stage.HOW_TO_WIN,
+	Stage.ONE_WARRIOR: Stage.MEET, Stage.MEET: Stage.STOCK, Stage.STOCK: Stage.FIRST_FIGHT, Stage.FIRST_FIGHT: Stage.WHERE, Stage.WHERE: Stage.HOW_TO_WIN,
 	Stage.HOW_TO_WIN: Stage.LAST_WORD, Stage.LAST_WORD: Stage.FREE_PLAY,
 }
 ## Told when the moment comes, the most pressing first. Those that did not come
@@ -54,6 +54,10 @@ const READ_SECONDS := 12.0
 const FIGHT_READ_SECONDS := 6.0
 const GOAL_SECONDS := 8.0
 const LAST_SECONDS := 7.0
+## There is no wood or no room for the House beside the Barracks: a later match tells of it.
+const WHERE_SECONDS := 45.0
+## From the middle of the gold square, in world units.
+const SQUARE_CORNERS: Array[Vector2] = [Vector2(-90, 0), Vector2(90, 0), Vector2(0, -50), Vector2(0, 50)]
 const GLIDE_SECONDS := 0.6
 const LOOKING_MSEC := 2000
 ## A soldier on his way to a place this near to a shrine goes there, in tiles.
@@ -119,10 +123,15 @@ var _looked_at: int = -LOOKING_MSEC
 var _popped: Array[StringName] = []
 var _lesson: Dictionary = {}
 var _lesson_wait: float = 0.0
+var _places: PlaceLessons
+## The gold square lies on the map, and where the view went for it.
+var _square_shown: bool = false
+var _square_at := Vector2.INF
 
 
 func ready() -> void:
 	visit = FirstVisit.new(main)
+	_places = PlaceLessons.new(self)
 	main.game_map.add_child(beacon)
 	_touches = main.game_map.get_camera_interaction_revision()
 	main.game_map.selection_mgr.order_given.connect(func(order: TapRules.Order, _on: Node2D) -> void:
@@ -167,6 +176,11 @@ func is_guiding() -> bool:
 ## A sentence on the screen is about the soldiers in his hand.
 func wants_soldiers() -> bool:
 	return _moment != "" or is_guiding() and main._guided_stage in [Stage.PICK_ARMY, Stage.TAKE_SHRINE, Stage.FIRST_FIGHT]
+
+
+## The gold square of a House is the matter of a lesson now.
+func teaches_pair() -> bool:
+	return is_guiding() and main._guided_stage == Stage.WHERE and _moment == "" or _lesson.get("id", "") == FirstLessons.PAIR
 
 
 func tick() -> void:
@@ -214,7 +228,10 @@ func _guide() -> void:
 	var step: Array = _say_news()
 	if step.is_empty():
 		step = _say_house() if _wants_house() else _sentence(main._guided_stage)
-	_show(step[0], step[1])
+	if step.size() > 2:
+		_show_place(step[2])
+	else:
+		_show(step[0], step[1])
 	if _won_left > 0.0:
 		deck.say("", 0.0)  # Nothing else is said over it.
 
@@ -254,11 +271,13 @@ func _go_on(stage: int) -> void:
 	_since = GameManager.game_time
 	_read = 0.0
 	_asked = 0.0
+	_square_shown = false
+	_square_at = Vector2.INF
 	if stage == Stage.STOCK:
 		_stock = _town()._scarcest()
 	if stage == Stage.FREE_PLAY:
 		_end()
-		GameManager.lessons_left.assign(FirstLessons.ALL.filter(func(id: String) -> bool: return id != FirstLessons.HOUSE or not _house_told))
+		GameManager.lessons_left.assign(FirstLessons.ALL.filter(func(id: String) -> bool: return not (id == FirstLessons.HOUSE and _house_told or id == FirstLessons.PAIR and _places.is_pair_known())))
 		for time: int in FirstLessons.SPEND_TIMES - 1:
 			GameManager.lessons_left.append(FirstLessons.SPEND)
 		GameManager.lessons_left.append_array(MOMENTS.filter(func(id: String) -> bool: return id not in _told))
@@ -297,6 +316,8 @@ func _is_done(stage: int) -> bool:
 			return _town()._sent > 0
 		Stage.FIRST_FIGHT:
 			return _declined and not _is_shrine_taken() or visit.is_over() and (visit.came or _is_shrine_mine()) or GameManager.game_time - _since >= FIGHT_SECONDS
+		Stage.WHERE:
+			return _asked >= IGNORED_SECONDS or _is_pair_over() or not _square_shown and GameManager.game_time - _since >= WHERE_SECONDS and _text == ""
 		Stage.HOW_TO_WIN:
 			return _read >= GOAL_SECONDS
 		Stage.LAST_WORD:
@@ -327,6 +348,9 @@ func _sentence(stage: int) -> Array:
 				else ("Hold Train and tap Meet." if _asks_to_hold() else "Tap Train, then Meet.") + " New soldiers go to your army.", TrainOrders.MEET]
 		Stage.STOCK:
 			return ["Tap %s: one more villager works there." % _stock.capitalize(), StringName("town:%s" % _stock.to_lower())]
+		Stage.WHERE:
+			var says: Dictionary = {} if _is_busy() else _places.pair()
+			return ["", &""] if says.is_empty() else [says["text"], says["target"], says]
 		Stage.HOW_TO_WIN:
 			return _say_goal()
 		Stage.LAST_WORD:
@@ -428,7 +452,7 @@ func _say_fight() -> Array:
 
 
 func _wants_house() -> bool:
-	if _house_told or main._guided_stage < Stage.FIRST_FIGHT or deck.snapshot.get("fighting", false):
+	if _house_told or main._guided_stage == Stage.WHERE or main._guided_stage < Stage.FIRST_FIGHT or deck.snapshot.get("fighting", false):
 		return false
 	_house_told = main._house_under_construction(0) or _house_read >= READ_SECONDS
 	return not _house_told and is_house_due(deck.snapshot)
@@ -556,7 +580,9 @@ func _teach() -> void:
 			_close_lesson()
 			_show("", &"")
 		else:
-			_show(now["text"], now["target"])
+			if now["text"] != _text and now.has("row"):
+				_read = 0.0  # The next tap of the same lesson.
+			_show_place(now)
 	elif _lesson_wait <= 0.0 and not _is_busy() and deck.bar_name in [&"", &"train"]:
 		_lesson_wait = LESSON_LOOK
 		# In the open Train bar only the word on what to train is of use.
@@ -566,7 +592,8 @@ func _teach() -> void:
 			_read = 0.0
 			GameManager.lessons_left.erase(_lesson["id"])
 			GameManager.save_preferences()
-			_show(_lesson["text"], _lesson["target"])
+			_square_at = Vector2.INF
+			_show_place(_lesson)
 
 
 func _close_lesson() -> void:
@@ -594,6 +621,10 @@ func _facts(wanted: Array) -> Dictionary:
 		facts["answer"] = (orders.handlers[&"train"] as TrainOrders).answer_in_sight()
 	if FirstLessons.CAMP in wanted:
 		facts["walkers"] = (orders.handlers[&"build"] as BuildOrders).long_walkers()
+	if FirstLessons.PAIR in wanted:
+		facts[FirstLessons.PAIR] = _places.pair()
+	if FirstLessons.FIRST in wanted:
+		facts[FirstLessons.FIRST] = _places.first()
 	if FirstLessons.SPEND in wanted:
 		facts["spend"] = _idle_food()
 	facts["house_due"] = is_house_due(deck.snapshot) and not main._house_under_construction(0)
@@ -615,10 +646,29 @@ func _idle_food() -> Dictionary:
 
 # --- What is shown ---
 
+## A lesson that may speak of a place on the map: the view goes there once.
+func _show_place(says: Dictionary) -> void:
+	var place: Vector2 = says.get("place", Vector2.INF)
+	if place.is_finite() and place != _square_at:
+		_square_shown = true
+		_square_at = place
+		deck.say("", 0.0)  # "House is on its way" would stand over it.
+		# The whole square, not half of it at the edge.
+		var build: BuildOrders = orders.handlers[&"build"]
+		if not SQUARE_CORNERS.all(func(corner: Vector2) -> bool: return build.is_in_sight(place + corner)):
+			_glide_to(place)
+	_show(says["text"], says["target"], place, says.get("row", false))
+
+
+## He has a House beside his Barracks, or has seen the square and chose otherwise.
+func _is_pair_over() -> bool:
+	return _places.is_pair_known() or _square_shown and (orders.handlers[&"build"] as BuildOrders).fresh.offer.is_empty()
+
+
 ## The rows of Build and Upgrades reach to the middle of the screen: over them
-## stands only what speaks of them.
-func _show(text: String, target: StringName) -> void:
-	if deck.bar_name in [&"build", &"upgrades"] and not String(target).begins_with("%s:" % deck.bar_name):
+## stands only what speaks of them (`row`). `at` wears the beacon.
+func _show(text: String, target: StringName, at: Vector2 = Vector2.INF, row: bool = false) -> void:
+	if not row and deck.bar_name in [&"build", &"upgrades"] and not String(target).begins_with("%s:" % deck.bar_name):
 		text = ""
 		target = &""
 	_text = text
@@ -629,7 +679,7 @@ func _show(text: String, target: StringName) -> void:
 	if deck.highlighted() != target and deck.highlighted() in [_target, &""]:
 		deck.highlight(target)
 	_target = target
-	var place := Vector2.INF
+	var place: Vector2 = at
 	var pull: bool = false
 	if _moment != "":
 		pull = _moment == FLEE and target == &""

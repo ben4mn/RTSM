@@ -210,11 +210,12 @@ func _every_size() -> void:
 func _all_sentences() -> Array[String]:
 	var all: Array[String] = [main.deck_orders.handlers[&"field"].goal(), "Losing a fight? Pull down on your men: they fall back.", "Losing a fight? Pull down on Army: they fall back.",
 		GuidedStart.LAST_WORD, "Pull up on a place: they attack everything on the way.", "Badly hurt! Tap Save hurt: they run home and heal.", "Hold Train and tap Meet. New soldiers go to your army.",
-		"Your Barracks is gone. Hold Build and tap Barracks.", "Your soldiers fell. Hold Train and tap Warrior.", "Your Warrior waits for food. Then it comes by itself.", "Enemies! Tap one, and they all attack him."]
+		"Your Barracks is gone. Hold Build and tap Barracks.", "Your soldiers fell. Hold Train and tap Warrior.", "Your Warrior waits for food. Then it comes by itself.", "Enemies! Tap one, and they all attack him.",
+		PlaceLessons.HOUSE, PlaceLessons.GIFTS, PlaceLessons.SQUARE % ["Barracks", NeighbourData.gain(B.BARRACKS)]]
 	for id: String in FirstLessons.ALL:
 		all.append(FirstLessons.tell(id, {"house_due": true, "idle": true, "shrine_full": true, "wake": 60.0, "hold": 300.0, "answer": {"type": T.ARCHER, "against": T.INFANTRY, "count": 12},
 			"spend": {"food": 1200, "says": "Hold Train and tap Villager three times.", "target": &"train:villager"},
-			"age_ready": true, "age_name": "Age II", "age_brings": "Archers, Horsemen and 9 upgrades", "age_plans": "Raiders or Settlers", "walkers": "12 villagers"})["text"])
+			"age_ready": true, "age_name": "Age II", "age_brings": "Archers, Horsemen and 9 upgrades", "age_plans": "Raiders or Settlers", "walkers": "12 villagers", "first": {"text": PlaceLessons.FIRST}, "pair": {"text": PlaceLessons.BUILD % "Barracks"}})["text"])
 	return all
 
 
@@ -405,7 +406,14 @@ func _once_more() -> void:
 	config.set_value("onboarding", "guide_version", 2)
 	config.save(GameManager.PREFERENCES_PATH)
 	GameManager._load_preferences()
-	expect(not GameManager.guided_opening_enabled and GameManager.lessons_left == [FirstLessons.CAMP, GuidedStart.STORM], "who knows the pictures is not told of the new pull up alone: %s" % [GameManager.lessons_left])
+	expect(not GameManager.guided_opening_enabled and GameManager.lessons_left == [FirstLessons.CAMP, GuidedStart.STORM, FirstLessons.FIRST, FirstLessons.PAIR], "who knows the pictures is not told of what is new alone: %s" % [GameManager.lessons_left])
+	GameManager.lessons_left.assign([FirstLessons.CAMP])
+	GameManager.save_preferences()
+	config.load(GameManager.PREFERENCES_PATH)
+	config.set_value("onboarding", "guide_version", 3)
+	config.save(GameManager.PREFERENCES_PATH)
+	GameManager._load_preferences()
+	expect(GameManager.lessons_left == [FirstLessons.CAMP, FirstLessons.FIRST, FirstLessons.PAIR], "who knows the pull up is not told where to build: %s" % [GameManager.lessons_left])
 	config.erase_section_key("onboarding", "guide_version")
 	config.save(GameManager.PREFERENCES_PATH)
 	GameManager._load_preferences()

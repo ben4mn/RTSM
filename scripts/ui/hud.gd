@@ -621,6 +621,7 @@ func _create_hotkey_panel() -> void:
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	vbox.add_child(title)
 	vbox.add_child(ButtonLegend.new())
+	vbox.add_child(PlaceLegend.new())
 	for entry: Array in preload("res://scripts/ui/field_guide.gd").entries():
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)

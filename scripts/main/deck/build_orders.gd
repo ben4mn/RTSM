@@ -92,6 +92,12 @@ var _held: Dictionary = {}
 var _offered: Array[Dictionary] = []
 var _seconds_tile: Vector2i = BuildSites.NONE
 var _seconds_text: String = ""
+## What NeighbourMarks draws next.
+var _links: Array[PackedVector2Array] = []
+var _plates: Array[Dictionary] = []
+## Buildings that had a helper at the last look, by instance id.
+var _helped: Dictionary[int, bool] = {}
+var _knows_pairs: bool = false
 
 
 func ready() -> void:
@@ -146,31 +152,77 @@ func tick() -> void:
 	_send_to_next()
 	_watch_sites()
 	_show_neighbours()
+	_tell_new_pairs()
 	_news.tick(deck.panel(&"build").cards.keys() if deck.bar_name == &"build" else [], DeckOrders.REFRESH_SECONDS)
 
 
-## Lines between the building in the hand, or the one just placed or picked, and
-## those it helps, and the square where the new one would help.
+## Gold lines from the building in the hand, or the one just placed or picked, to
+## what it helps or is good for, and the square where the new one would help. In
+## the hand every building it would help wears a plate with what it brings; an
+## open row shows the pairs that stand already.
 func _show_neighbours() -> void:
-	var links: Array[PackedVector2Array] = []
+	_links.clear()
+	_plates.clear()
 	var square := PackedVector2Array()
 	var picked: Array = main.game_map.selection_mgr.selected
-	if _dragged != &"" and ghost.active and ghost.visible and ghost.fits:
-		links = _links_from(ghost.current_building_type, ghost.tile, null)
+	if _dragged != &"":
+		if ghost.active and ghost.visible:
+			_show_reach(ghost.current_building_type, ghost.tile, null, ghost.fits)
 	elif fresh.is_open():
-		links = _links_from(fresh._type, fresh._tile, fresh.building())
+		_show_reach(fresh._type, fresh._tile, fresh.building(), true)
 		if not fresh.offer.is_empty():
-			square = NeighbourMarks.corners(Rect2i(fresh.offer["tile"], BuildSites.footprint_of(fresh._type)), main.game_map)
+			var place := Rect2i(fresh.offer["tile"], BuildSites.footprint_of(fresh._type))
+			square = NeighbourMarks.corners(place, main.game_map)
+			_plates.append(CardPictures.pair(fresh.offer["helped"]).merged({"at": sites.center_of(fresh._type, place.position)}))
+	elif deck.bar_name == &"build":
+		for building: BuildingBase in main._player_buildings[0].filter(is_instance_valid):
+			var helper: BuildingBase = Neighbours.helper_of(building)
+			if helper != null:
+				_link(Garrison.footprint_center(helper), Garrison.footprint_center(building), CardPictures.pair(building.building_type))
 	elif picked.size() == 1 and picked[0] is BuildingBase and picked[0].player_owner == 0:
-		links = _links_from(picked[0].building_type, main.game_map.world_to_tile(picked[0].global_position), picked[0])
-	marks.show_marks(links, square)
+		_link_partners(picked[0].building_type, main.game_map.world_to_tile(picked[0].global_position), picked[0])
+	marks.show_marks(_links.duplicate(), square, _plates.duplicate())
 
 
-func _links_from(type: int, tile: Vector2i, site: BuildingBase) -> Array[PackedVector2Array]:
-	var links: Array[PackedVector2Array] = []
-	for partner: BuildingBase in sites.partners_at(type, tile, site):
-		links.append(PackedVector2Array([sites.center_of(type, tile), Garrison.footprint_center(partner)]))
-	return links
+func _show_reach(type: int, tile: Vector2i, site: BuildingBase, fits: bool) -> void:
+	var linked: Array[BuildingBase] = []
+	if fits:
+		linked = _link_partners(type, tile, site)
+		var sources: Dictionary[String, ResourceNode] = sites.sources_at(type, tile, site)
+		for kind: String in sources:
+			_link(sites.center_of(type, tile), sources[kind].global_position, {"icon": CommandIcons.get_icon(kind), "text": ""})
+	if _dragged == &"":
+		return
+	for partner: BuildingBase in sites.partners_for(type):
+		if partner not in linked:
+			_plates.append(CardPictures.pair(Neighbours.helped_of(type, partner.building_type)).merged({"at": Garrison.footprint_center(partner)}))
+
+
+func _link_partners(type: int, tile: Vector2i, site: BuildingBase) -> Array[BuildingBase]:
+	var partners: Array[BuildingBase] = sites.partners_at(type, tile, site)
+	for partner: BuildingBase in partners:
+		_link(sites.center_of(type, tile), Garrison.footprint_center(partner), CardPictures.pair(Neighbours.helped_of(type, partner.building_type)))
+	return partners
+
+
+func _link(from: Vector2, to: Vector2, plate: Dictionary) -> void:
+	_links.append(PackedVector2Array([from, to]))
+	_plates.append(plate.merged({"at": (from + to) * 0.5}))
+
+
+## The moment a building gets its helper, what it gains rises from it. What a
+## loaded match has is not new.
+func _tell_new_pairs() -> void:
+	var now: Dictionary[int, bool] = {}
+	for building: BuildingBase in main._player_buildings[0].filter(is_instance_valid):
+		if Neighbours.helper_of(building) == null:
+			continue
+		var id: int = building.get_instance_id()
+		now[id] = true
+		if _knows_pairs and not _helped.has(id) and orders.is_in_view(building.global_position):
+			VFX.resource_float(main.get_tree(), Garrison.footprint_center(building) - Vector2(0, 40), CardPictures.pair(building.building_type)["text"], NeighbourMarks.GOLD, 26, "", 1.0)
+	_helped = now
+	_knows_pairs = true
 
 
 ## Enemy soldiers one sees, but for a Scout, and the raid that is told.
@@ -288,7 +340,7 @@ func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming:
 	var bargain: bool = GameManager.pays_half_for_town(0)
 	var state: Dictionary = {"visible": true, "fresh": _news.is_new(id) and not bargain,
 		"wanted": bargain and type == B.TOWN_CENTER or sites.wish != "" and type == B.RESOURCE_CAMP, "cost": cost, "missing": {}, "note": "", "sign": null, "look": DeckCard.Look.NORMAL,
-		"badge": str(coming) if coming > 0 else ""}
+		"gift": id != _dragged and not Firsts.gift_of(type).is_empty() and Firsts.is_open(0), "badge": str(coming) if coming > 0 else ""}
 	if type == B.RESOURCE_CAMP:
 		var kind: String = _camp_kind(_plan) if id not in [_lit, _dragged] else ""
 		if _is_camp_held() and id not in [_lit, _dragged]:

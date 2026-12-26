@@ -24,6 +24,16 @@ static func man(type: int) -> Texture2D:
 	return load(UnitData.get_unit_icon_path(type, 0))
 
 
+## What a building gains beside its helper: {"icon", "text"} for the map and the Guide.
+static func pair(helped: int) -> Dictionary:
+	match helped:
+		B.FARM:
+			return {"icon": line("food"), "text": "+%d%%" % roundi(NeighbourData.FARM_BONUS * 100.0)}
+		B.WATCH_TOWER:
+			return {"icon": line("attack"), "text": "+%d" % NeighbourData.ARROW_BONUS}
+	return {"icon": man(TRAINS[helped]), "text": "+%d%%" % roundi(NeighbourData.TRAIN_BONUS * 100.0)}
+
+
 ## The first word of `text` that names a building, a person or a place.
 static func of_words(text: String) -> Texture2D:
 	if text.contains("home") or text.contains(" town"):

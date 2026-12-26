@@ -271,6 +271,8 @@ func _check_match_state() -> void:
 	panel.call("_show_section", 3)
 	await get_tree().process_frame
 	var guide: Button = panel.find_children("Guide_*", "", true, false)[1].get_node("LearnButton")
+	scroll.ensure_control_visible(guide)
+	await get_tree().process_frame
 	await _pointer_button(get_viewport(), guide.get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
 	_expect(guide.button_pressed and get_tree().paused, "learning an icon must preserve pause")
 	_check_guide_contrast(guide, "paused match")

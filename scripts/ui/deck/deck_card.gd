@@ -56,6 +56,8 @@ const PRICE_SHARE := 0.66
 const LACK := Color("ff9d8a")
 const ALARM_FILL := Color("5b302a")
 const MINT := Color("8fe3b4")
+const GIFT_ICON: Texture2D = preload("res://assets/ui/icons/gift.svg")
+const GIFT_SIDE := 19.0
 const LINE_ICONS := "res://assets/ui/icons/"
 const NO_FINGER := -1
 ## The finger that holds the bar's button lies on this card.
@@ -143,6 +145,8 @@ var leads_to: Texture2D: set = _set_leads_to
 ## On a WIDE card: a person and this number after the note; below 0 nothing.
 var crew: int = -1: set = _set_crew
 var star: bool = false: set = _set_star
+## A small gift in the corner: only the first of these buildings brings one.
+var gift: bool = false: set = _set_gift
 ## 0 to 1 along the lower edge; below 0 draws nothing.
 var progress: float = -1.0: set = _set_progress
 ## 0 to 1 around the icon; below 0 draws nothing.
@@ -745,6 +749,12 @@ func _set_star(value: bool) -> void:
 		queue_redraw()
 
 
+func _set_gift(value: bool) -> void:
+	if value != gift:
+		gift = value
+		queue_redraw()
+
+
 func _set_progress(value: float) -> void:
 	if not is_equal_approx(value, progress):
 		progress = value
@@ -885,6 +895,8 @@ func _draw() -> void:
 		draw_rect(Rect2(6, size.y - 4, (size.x - 12) * clampf(progress, 0, 1), 3), ink if light else MINT)
 	if star:
 		_draw_star(Vector2(4.0, 4.0), KingdomTheme.INK if light else MINT)
+	if gift:
+		draw_texture_rect(GIFT_ICON, Rect2(-4.0, -6.0, GIFT_SIDE, GIFT_SIDE), false)
 	if kept:
 		_draw_clock(Vector2(9, size.y - 10) if layout != Layout.UPGRADE else Vector2(9, 9), ink, light)
 	if draw_extra.is_valid() and not closes:

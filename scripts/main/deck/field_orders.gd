@@ -508,7 +508,7 @@ func _watch_age() -> void:
 	if age > _age:
 		var plan: Dictionary = Plans.of(0, age) if TechData.AGE_PLANS.has(age) else {}
 		notices.offer("You reached %s" % DeckWords.AGES[age], "age_up", NoticeRules.FALL, UpgradeText.age_brings(age) if plan.is_empty() else Plans.words(plan))
-		if _age > 0 and age == 2 and GameManager.first_hints_left > 0 and Firsts.of(0).is_empty():
+		if _age > 0 and age == 2 and GameManager.first_hints_left > 0 and Firsts.is_open(0) and (NetworkSession.is_network_match() or FirstLessons.FIRST not in GameManager.lessons_left):
 			GameManager.first_hints_left -= 1
 			GameManager.save_preferences()
 			notices.offer("What do you build first?", "build", NoticeRules.PLAN, "Range: cheaper Archers. Stable: cheaper Riders. Smithy: +1 damage.")

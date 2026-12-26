@@ -51,8 +51,9 @@ const PREFERENCES_PATH: String = "user://preferences.cfg"
 const MIN_SCREEN_TOUCH_SIZE := 44.0
 const AUTHORED_TOUCH_SIZE := 48.0
 ## Whoever last played with controls older than GUIDED_VERSION gets the guided start once
-## more. Who only missed the new pull up (3) gets that one lesson.
-const GUIDE_VERSION := 3
+## more. Who only missed the new pull up (3), or where and in which order one builds (4),
+## gets those lessons.
+const GUIDE_VERSION := 4
 const GUIDED_VERSION := 2
 const MOVE_HINTS := 3
 const NEIGHBOUR_HINTS: int = 4
@@ -192,8 +193,10 @@ func _load_preferences() -> void:
 		lessons_left.clear()
 	elif guide_version < GUIDE_VERSION:
 		lessons_left.erase("next")
-		if not guided_opening_enabled and GuidedStart.STORM not in lessons_left:
-			lessons_left.append(GuidedStart.STORM)
+		if not guided_opening_enabled:
+			for id: String in ([GuidedStart.STORM] if guide_version < 3 else []) + [FirstLessons.FIRST, FirstLessons.PAIR]:
+				if id not in lessons_left:
+					lessons_left.append(id)
 	scout_hint_done = bool(config.get_value("onboarding", "scout_hint_done", scout_hint_done))
 	move_hints_left = int(config.get_value("onboarding", "move_hints_left", move_hints_left))
 	neighbour_hints_left = int(config.get_value("onboarding", "neighbour_hints_left", neighbour_hints_left))
