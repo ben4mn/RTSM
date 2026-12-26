@@ -79,7 +79,19 @@ On iPhone, open the URL in Safari and use Share → Add to Home Screen. Enable *
 
 This is a rough public preview. Desktop browser automation does not certify physical-phone touch behavior, safe areas, audio, or prolonged performance.
 
-## Latest release — 2026-12-26 attack on the way
+## Latest release — 2026-12-26 see what it brings
+
+`0.5.0-beta.48` (protocol 35, saves schema 3) from `e1e84e9a6aaf` (main after PR #108), release id `v050beta48-e1e84e9a6aaf`. It replaces the site `v050beta47-abd78ed15e81`. New: the map, the cards and two lessons show which places and which build order pay off (PR #106). Only pictures and lessons, so the match server stays `v050beta47-abd78ed15e81`.
+
+Built like beta.43 below: two exports on the Mac mini, 45 files, that differ only in the second of their build time. The site was switched on 2026-12-26 at 19:17 UTC. The match server, the collector and the tunnel were not touched.
+
+Verified: public `version.json`, 45 of 45 public hashes, `run_online_tests.py --url wss://game.4mn.org/match --rooms-only` and `--combat-only` one after the other, and the first 20 seconds of a first solo match on the public page in the sizes of the opened Duo and of iPhone 17 without a browser error. The new lessons were not played on the public page.
+
+Before the release, the whole suite on the mini (365 tests) had two failures outside the 35 known ones: `test_place_lessons`, and `test_opening`, which ran out of time. Both passed twice out of twice on the idle mini. `run_online_tests.py --deck-only` is unsteady ("a tap behind the fight is order [1], not RUN"): on the MacBook it failed three times out of four with beta.48, on the mini not once in four with beta.48 and once in four with beta.47. Why is not known.
+
+Rollback: `site/current` back to `releases/v050beta47-abd78ed15e81`; the match server stays.
+
+## Previous release — 2026-12-26 attack on the way
 
 `0.5.0-beta.47` (protocol 35, saves schema 3) from `abd78ed15e81` (main after PR #105), release id `v050beta47-abd78ed15e81`. It replaces the site and the match server `v050beta46-36662856272f` (protocol 34). New: a pull up sends soldiers to attack everything on the way (PR #103).
 
