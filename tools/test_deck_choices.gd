@@ -242,7 +242,7 @@ func _plan_waits() -> void:
 	deck.open_bar(&"upgrades")
 	await wait(0.25)
 	tap(RAIDERS)
-	expect(line() == "Raiders: %d more food" % GameManager.get_age_up_cost(0, 2)["food"], "it says %s" % line())
+	expect(line() == "Raiders: %d more food and %d more gold" % [GameManager.get_age_up_cost(0, 2)["food"], GameManager.get_age_up_cost(0, 2)["gold"]], "it says %s" % line())
 	deck.close_bar()
 	deck.open_bar(&"train")
 	await wait(0.25)
