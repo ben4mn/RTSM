@@ -34,6 +34,8 @@ signal ai_answers(kind: int, against: int)  # it trains `kind` now, because it s
 
 # ── Difficulty ───────────────────────────────────────────────────────────
 enum Difficulty { EASY, MEDIUM, HARD }
+## A partner farther than this from the first town is left alone.
+const NEIGHBOUR_TILES := 15
 enum AIState { EARLY_GAME, MID_GAME, LATE_GAME }
 enum ObjectiveMode { NONE, SCOUT, CAPTURE, CONTEST, DEFEND }
 
@@ -136,6 +138,8 @@ var _pending_economy_rebalance_from_type: String = ""
 var _pending_economy_rebalance_deadline: float = -INF
 var _economy_rebalance_deferred_scheduled: bool = false
 var _last_economy_action: String = "none"
+## Spots beside a partner that were tried: (x, y, building type).
+var _spots_offered: Dictionary[Vector3i, bool] = {}
 var _build_site_search_cursors: Dictionary = {}  # building_type -> bounded scalar cursor
 
 # Build-order tracking (what we have built so far)
@@ -500,6 +504,7 @@ func start_ai(base_tile: Vector2i, base_world_pos: Vector2) -> void:
 	_feudal_paid_farm_foundations = 0
 	_feudal_paid_farm_foundation_ids.clear()
 	_build_site_search_cursors.clear()
+	_spots_offered.clear()
 	_base_tile = base_tile
 	_base_position = base_world_pos
 	_reset_economy_recovery()
@@ -5282,6 +5287,9 @@ func _find_build_location(building_type: int) -> Vector2i:
 	## candidate order. No rolling subset can cycle before a later site is tried.
 	var stats: Dictionary = BuildingData.get_building_stats(building_type)
 	var footprint: Vector2i = stats.get("footprint", Vector2i(2, 2))
+	var beside: Vector2i = _find_spot_beside_partner(building_type, footprint)
+	if beside != Vector2i(-1, -1) or _thinking.again:
+		return beside
 	var search_cursor: int = maxi(0, int(_build_site_search_cursors.get(building_type, 0)))
 	var selected: Vector2i = _find_build_location_candidate(
 		building_type,
@@ -5301,6 +5309,28 @@ func _find_build_location(building_type: int) -> Vector2i:
 	if selected != Vector2i(-1, -1):
 		_build_site_search_cursors[building_type] = search_cursor + 1
 	return selected
+
+
+## Medium and Hard put a building beside one it helps or is helped by, as the
+## player can. Each spot is offered once: Main may refuse one nobody can reach.
+func _find_spot_beside_partner(building_type: int, footprint: Vector2i) -> Vector2i:
+	if difficulty == Difficulty.EASY or building_type not in FreshSite.OFFERED or game_map == null or not game_map.has_method("world_to_tile"):
+		return Vector2i(-1, -1)
+	for partner: Node2D in GameManager.get_player_buildings(player_id):
+		if partner.building_type not in NeighbourData.partners_of(building_type) or not Neighbours.gains_beside(building_type, partner):
+			continue
+		var place: Rect2i = Neighbours.place_of(partner)
+		if BuildSites._gap(place, Rect2i(_base_tile, Vector2i.ONE)) > NEIGHBOUR_TILES:
+			continue
+		for tile: Vector2i in Neighbours.tiles_beside(place, footprint):
+			if _spots_offered.has(Vector3i(tile.x, tile.y, building_type)):
+				continue
+			if _is_valid_build_spot(tile, footprint):
+				_spots_offered[Vector3i(tile.x, tile.y, building_type)] = true
+				return tile
+			if _thinking.again:
+				return Vector2i(-1, -1)
+	return Vector2i(-1, -1)
 
 
 func _find_build_location_candidate(

@@ -61,7 +61,7 @@ func advance(delta: float) -> void:
 	if not is_training:
 		return
 
-	current_progress += delta
+	current_progress += delta * Neighbours.train_speed(_building)
 	if current_progress >= current_train_time:
 		_complete_current_unit()
 

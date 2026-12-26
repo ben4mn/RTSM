@@ -69,7 +69,7 @@ static func wait_time(queue: ProductionQueue, times: Dictionary[int, float]) -> 
 		if not times.has(type):
 			times[type] = float(UnitData.get_unit_stats(type, 0).get("build_time", 15.0))
 		wait += maxf(0.0, queue.current_train_time - queue.current_progress) if index == 0 and queue.is_training else times[type]
-	return wait
+	return wait / Neighbours.train_speed(queue.get_producing_building())
 
 
 ## The cheapest step to anything at all: {"type", "missing", "state"}, or {}.

@@ -1,4 +1,4 @@
-# Pocket Kingdoms: the controls (version 23, 26 Dec 2026)
+# Pocket Kingdoms: the controls (version 24, 26 Dec 2026)
 
 What the player sees and does. Numbers in "units" are layout units (48 units is at least 44 CSS px on every phone).
 
@@ -84,6 +84,10 @@ Screens that count: the opened Duo (844x651) and iPhone 15 to 18 in landscape (a
   - Trees nobody sees yet: "Wood camp: the crew goes there first". The same tap turns the crew.
   - **Then the nearest source in sight without a Camp of its own.** Once the line has said "Gold is nearly gone. Tap Build, then Camp.", the Camp is for that until one stands or nothing is missing any more. The line never asks for a Camp the card would not offer: "The next gold is not safe." What the card showed when your thumb came down is what you get.
   - Nothing fits, and the card is only "Camp": a tap lights it, and the line says why: "Every source has a Camp. Tap a place.", "Nothing near needs a Camp. Tap a place.", "No source in sight near home. Tap a place." or "Enemies are too near. Tap a place."
+- **Neighbours help each other** when at most two free tiles lie between them; one helper is enough. A House beside a Barracks, Range or Stable: it trains 25% faster. A Camp beside a Farm: 20% more food. A Smithy beside a Tower: its arrows hit 3 harder. A helper that falls stops helping at once.
+  - The row still puts a building where it is safe. Would it help somewhere else, a **gold square** lies on the map as long as the building can be moved: one tap on it (or up to one tile beside it) moves it there. The first four times the line says why: "Tap the gold square: the Barracks trains 25% faster." Never near enemies, never for a Camp or a Tower, and not again once you have moved it.
+  - A **gold line** joins the two while you drag a building beside one, just after it was placed there, and when you pick one of them.
+- **The first Range, Stable or Smithy you finish brings a gift** for the whole match, and no later one does. Range: Archers cost less. Stable: Riders cost less. Smithy: soldiers deal 1 more damage. A notice asks "What do you build first?" at Age II in the first three matches. The rival gets his too, and you are told when you first see that building.
 - **A lit card you leave** says so: "Camp not placed."
 - **Town:** a tap finds the place by itself: free gold with food or wood beside it, 14 to 28 tiles from home, never within 14 tiles of a Sacred Site that is not yours, nor where armed enemies stood in the last 30 s. A Camp for a source nobody works at keeps away from there, too. It moves like any other. Without such a place the card lights, then tap the map.
 - **Tower:** a tap puts it where it is needed most: beside the workers who were raided last, else at the gold, else at the crew farthest from home, on the side they come from: "Tower at the gold mine. Tap the map to move it." Never where enemies are in sight or a Tower stands already. **Are enemies before your town, it goes up there** and nowhere else: "Tower at home." Without such a place the card lights: "Tap where the Watch Tower should stand." For 20 s, until it is 60 % built, a tap on open ground with nobody picked moves it. With the row closed only a tap within 12 tiles of it does: farther away the finger means something else.

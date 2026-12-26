@@ -44,6 +44,7 @@ var sites: BuildSites
 var waiting: Node2D
 var _shown_waiting: Array = []
 var ghost: BuildDrag
+var marks: NeighbourMarks
 ## What a tap on the row placed by itself: the next tap on the map moves it.
 var fresh: FreshSite
 ## While a pull up on a type button builds what is missing: those in the hand stay, and
@@ -98,6 +99,8 @@ func ready() -> void:
 	ghost = BuildDrag.new(sites)
 	fresh = FreshSite.new(self)
 	main.game_map.add_child(ghost)
+	marks = NeighbourMarks.new()
+	main.game_map.add_child(marks)
 	waiting = Node2D.new()
 	waiting.name = "WaitingPlaces"
 	waiting.z_index = BuildDrag.LAYER
@@ -142,7 +145,32 @@ func tick() -> void:
 	_advance_walk()
 	_send_to_next()
 	_watch_sites()
+	_show_neighbours()
 	_news.tick(deck.panel(&"build").cards.keys() if deck.bar_name == &"build" else [], DeckOrders.REFRESH_SECONDS)
+
+
+## Lines between the building in the hand, or the one just placed or picked, and
+## those it helps, and the square where the new one would help.
+func _show_neighbours() -> void:
+	var links: Array[PackedVector2Array] = []
+	var square := PackedVector2Array()
+	var picked: Array = main.game_map.selection_mgr.selected
+	if _dragged != &"" and ghost.active and ghost.visible and ghost.fits:
+		links = _links_from(ghost.current_building_type, ghost.tile, null)
+	elif fresh.is_open():
+		links = _links_from(fresh._type, fresh._tile, fresh.building())
+		if not fresh.offer.is_empty():
+			square = NeighbourMarks.corners(Rect2i(fresh.offer["tile"], BuildSites.footprint_of(fresh._type)), main.game_map)
+	elif picked.size() == 1 and picked[0] is BuildingBase and picked[0].player_owner == 0:
+		links = _links_from(picked[0].building_type, main.game_map.world_to_tile(picked[0].global_position), picked[0])
+	marks.show_marks(links, square)
+
+
+func _links_from(type: int, tile: Vector2i, site: BuildingBase) -> Array[PackedVector2Array]:
+	var links: Array[PackedVector2Array] = []
+	for partner: BuildingBase in sites.partners_at(type, tile, site):
+		links.append(PackedVector2Array([sites.center_of(type, tile), Garrison.footprint_center(partner)]))
+	return links
 
 
 ## Enemy soldiers one sees, but for a Scout, and the raid that is told.
@@ -726,6 +754,7 @@ func _move_drag(id: StringName, args: Dictionary) -> void:
 		ghost.follow(point)
 		ghost.modulate.a = 1.0 if _left_bar else 0.5
 		line = _drag_line(BuildBar.type_of(id)) if _left_bar else DRAG_FIRST
+	_show_neighbours()
 	if line != _line:
 		_line = line
 		orders.refresh()
@@ -736,6 +765,9 @@ func _drag_line(type: int) -> String:
 		return ghost.reason
 	if type == B.TOWN_CENTER and not sites.is_seen(type, ghost.tile):
 		return "%s: let go to send a builder" % DeckWords.building(type)
+	for partner: BuildingBase in sites.partners_at(type, ghost.tile):
+		var helped: int = Neighbours.helped_of(type, partner.building_type)
+		return "%s: the %s %s" % [DeckWords.building(type), DeckWords.building(helped), NeighbourData.gain(helped)]
 	if not _is_forward(type, ghost.tile):
 		return "%s: let go to build" % DeckWords.building(type)
 	if ghost.tile != _seconds_tile:
