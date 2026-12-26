@@ -225,15 +225,17 @@ func _check_effects_and_destruction() -> void:
 	check(GameManager.get_research_failure_reason(0, smith, "iron_casting") == "requires_research" and GameManager.describe_research_failure(0, "iron_casting", "requires_research") == "Need Forging", "Iron Casting needs Forging")
 	# Destroyed mid-research: refund, no effect.
 	var bank_before: Dictionary = _bank()
+	# A Smithy that came first has brought its own damage (Firsts).
+	var gift: int = GameManager.get_attack_bonus(0)
 	check(GameManager.try_start_research(0, smith, "forging") and _bank() != bank_before, "Forging starts")
 	_tick(12.0)
 	smith.take_damage(smith.max_hp + 1)
-	check(_bank() == bank_before and not GameManager.has_research(0, "forging") and GameManager.get_modifier(0, "attack") == 0.0, "a destroyed building refunds its research")
+	check(_bank() == bank_before and not GameManager.has_research(0, "forging") and GameManager.get_attack_bonus(0) == gift, "a destroyed building refunds its research")
 	check(_events == ["started:0:forging:%d" % TechData.get_research_time("forging"), "cancelled:0:forging"], "destruction cancels the research: " + str(_events))
 	smith = _spawn(BuildingData.BuildingType.BLACKSMITH)
 	check(GameManager.try_start_research(0, smith, "forging"), "the research is available again in a new Blacksmith")
 	_tick(30.5)
-	check(GameManager.has_research(0, "forging") and GameManager.get_attack_bonus(0) == 1, "Forging completes: +1 attack")
+	check(GameManager.has_research(0, "forging") and GameManager.get_attack_bonus(0) == gift + 1, "Forging completes: +1 attack")
 	smith_ids = smith.get_context_actions(0).map(func(action: Dictionary) -> String: return action.id)
 	check(smith_ids[0] == "research:iron_casting", "Iron Casting takes Forging's place: " + str(smith_ids))
 	# Parallel research in different buildings.
