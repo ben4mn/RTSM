@@ -53,6 +53,8 @@ const AUTHORED_TOUCH_SIZE := 48.0
 ## Whoever last played with older controls gets the guided start once more.
 const GUIDE_VERSION := 2
 const MOVE_HINTS := 3
+const NEIGHBOUR_HINTS: int = 4
+const FIRST_HINTS: int = 3
 const PULL_HINTS := 3
 
 var current_state: GameState = GameState.MENU
@@ -83,6 +85,10 @@ var scout_hint_done: bool = false
 var move_hints_left: int = MOVE_HINTS
 ## And so many times that a type button pulled up trains one more.
 var pull_hints_left: int = PULL_HINTS
+## And so many times what the gold square beside another building is good for.
+var neighbour_hints_left: int = NEIGHBOUR_HINTS
+## And in so many matches what the first building of Age II brings.
+var first_hints_left: int = FIRST_HINTS
 var audio_enabled: bool = true
 var master_volume: float = 0.8
 var sfx_volume: float = 0.75
@@ -183,6 +189,8 @@ func _load_preferences() -> void:
 		lessons_left.clear()
 	scout_hint_done = bool(config.get_value("onboarding", "scout_hint_done", scout_hint_done))
 	move_hints_left = int(config.get_value("onboarding", "move_hints_left", move_hints_left))
+	neighbour_hints_left = int(config.get_value("onboarding", "neighbour_hints_left", neighbour_hints_left))
+	first_hints_left = int(config.get_value("onboarding", "first_hints_left", first_hints_left))
 	pull_hints_left = int(config.get_value("onboarding", "pull_hints_left", pull_hints_left))
 	hold_hints_left = int(config.get_value("onboarding", "hold_hints_left", hold_hints_left))
 	open_hints_left = int(config.get_value("onboarding", "open_hints_left", open_hints_left))
@@ -231,6 +239,8 @@ func save_preferences() -> bool:
 	config.set_value("onboarding", "open_hints_left", open_hints_left)
 	config.set_value("onboarding", "scout_hint_done", scout_hint_done)
 	config.set_value("onboarding", "move_hints_left", move_hints_left)
+	config.set_value("onboarding", "neighbour_hints_left", neighbour_hints_left)
+	config.set_value("onboarding", "first_hints_left", first_hints_left)
 	config.set_value("onboarding", "pull_hints_left", pull_hints_left)
 	config.set_value("accessibility", "audio_enabled", audio_enabled)
 	config.set_value("controls", "camera_speed_scale", camera_speed_scale)
@@ -287,6 +297,8 @@ func reset_preferences() -> void:
 	open_hints_left = 1
 	scout_hint_done = false
 	move_hints_left = MOVE_HINTS
+	neighbour_hints_left = NEIGHBOUR_HINTS
+	first_hints_left = FIRST_HINTS
 	pull_hints_left = PULL_HINTS
 	selected_difficulty = 0
 	selected_rival = 0
@@ -1056,6 +1068,12 @@ func _finish_research(player_id: int, research_id: String) -> void:
 	research_completed.emit(player_id, research_id)
 	if not tier.is_empty():
 		unit_tier_changed.emit(player_id, int(tier["unit_type"]), int(tier["tier"]))
+
+
+## A gift of the match (Firsts): it counts at once, unpaid and without a word.
+func grant_research(player_id: int, research_id: String) -> void:
+	if not has_research(player_id, research_id):
+		_apply_research(player_id, research_id)
 
 
 func _apply_research(player_id: int, research_id: String) -> void:

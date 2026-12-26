@@ -56,6 +56,8 @@ func _finish() -> void:
 
 ## Free ground some way from `from`, on the screen, where this type fits.
 func _spot(type: int, from: Vector2i, least: int = 4) -> Vector2:
+	# The gold square takes taps beside it (test_neighbours). Here every place is plain ground.
+	_orders.fresh.offer = {}
 	for y: int in range(130, 280, 12):
 		for x: int in range(200, 640, 12):
 			var world: Vector2 = world_of(Vector2(x, y))

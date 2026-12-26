@@ -268,6 +268,35 @@ func _anchors(type: int) -> Array[BuildingBase]:
 	return towns.slice(0, 5)
 
 
+## The best free place where a new building of this kind and one of yours would
+## help each other: {"tile", "partner", "helped": the kind that gains}, or {}.
+## The nearest to home comes first, never where enemies are near.
+func beside_partner(type: int) -> Dictionary:
+	var footprint: Vector2i = footprint_of(type)
+	var home: Vector2i = _home_tile()
+	var ranked: Array[Array] = []
+	for partner: BuildingBase in _own_buildings(NeighbourData.partners_of(type)):
+		var place: Rect2i = Neighbours.place_of(partner)
+		if is_threatened(place.position) or not Neighbours.gains_beside(type, partner):
+			continue
+		for tile: Vector2i in Neighbours.tiles_beside(place, footprint):
+			ranked.append([Vector2(tile - home).length(), tile, partner])
+	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] if a[0] != b[0] else a[1] < b[1])
+	_find_lanes()
+	for entry: Array in ranked:
+		var place := Rect2i(entry[1], footprint)
+		if not _on_a_lane(place) and not _hems_in_a_source(place) and is_legal(type, place.position) and not cuts_ground(place):
+			return {"tile": place.position, "partner": entry[2], "helped": Neighbours.helped_of(type, entry[2].building_type)}
+	return {}
+
+
+## The buildings that one of this kind at `tile` would help or be helped by.
+func partners_at(type: int, tile: Vector2i, besides: BuildingBase = null) -> Array[BuildingBase]:
+	var place := Rect2i(tile, footprint_of(type))
+	return _own_buildings(NeighbourData.partners_of(type)).filter(func(other: BuildingBase) -> bool:
+		return other != besides and Neighbours.are_beside(place, Neighbours.place_of(other)))
+
+
 # --- Ways that stay free ---
 
 func _on_a_lane(place: Rect2i) -> bool:

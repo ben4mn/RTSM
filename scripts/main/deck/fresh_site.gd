@@ -18,6 +18,14 @@ const REACH := 6
 const SOURCE_WORDS: Dictionary[String, String] = {"wood": "trees", "gold": "gold", "food": "berries",
 	WildlifeData.DEER: "deer", WildlifeData.SHEEP: "sheep", WildlifeData.BOAR: "boar"}
 
+## What the row places where it is safe and could do more beside a partner. A Camp
+## and a Tower have better reasons for their place.
+const OFFERED: Array[int] = [B.HOUSE, B.FARM, B.BARRACKS, B.ARCHERY_RANGE, B.STABLE, B.BLACKSMITH]
+
+## The place beside a partner, from BuildSites.beside_partner, as long as the
+## next tap can take it.
+var offer: Dictionary = {}
+
 ## Weak: the orders hold this object.
 var _owner: WeakRef
 var _orders: BuildOrders:
@@ -43,8 +51,9 @@ func _init(orders: BuildOrders) -> void:
 
 
 ## `title`: what the line calls it, if not by the name of its card.
-func begin(type: int, tile: Vector2i, site: BuildingBase, builders: Array, title: String = "") -> void:
+func begin(type: int, tile: Vector2i, site: BuildingBase, builders: Array, title: String = "", offers: bool = true) -> void:
 	_tower = {}
+	offer = {}
 	_type = type
 	_tile = tile
 	_site = weakref(site) if site != null else null
@@ -54,6 +63,13 @@ func begin(type: int, tile: Vector2i, site: BuildingBase, builders: Array, title
 	# With somebody in the hand the next tap is his order, without the row a job.
 	if _orders.deck.bar_name != &"build" or not _main.game_map.selection_mgr.selected.is_empty():
 		forget()
+		return
+	if offers and type in OFFERED and _orders.sites.partners_at(type, tile, site).is_empty():
+		offer = _without_it(func() -> Dictionary: return _orders.sites.beside_partner(type))
+	if not offer.is_empty() and GameManager.neighbour_hints_left > 0 and _orders.is_in_sight(_orders.sites.center_of(type, offer["tile"])):
+		GameManager.neighbour_hints_left -= 1
+		GameManager.save_preferences()
+		_orders.deck.say("Tap the gold square: the %s %s." % [DeckWords.building(offer["helped"]), NeighbourData.gain(offer["helped"])], TownOrders.WARN_SECONDS)
 	elif GameManager.move_hints_left > 0 and not _waits() and (_orders.is_in_sight(_orders.sites.center_of(type, tile)) if type == B.RESOURCE_CAMP else _orders.orders.is_in_view(_orders.sites.center_of(type, tile))):
 		GameManager.move_hints_left -= 1
 		GameManager.save_preferences()
@@ -63,6 +79,7 @@ func begin(type: int, tile: Vector2i, site: BuildingBase, builders: Array, title
 func forget() -> void:
 	_type = -1
 	_tower = {}
+	offer = {}
 
 
 ## The row has closed, or another card was tapped.
@@ -71,6 +88,7 @@ func put_aside() -> void:
 	if _type == B.WATCH_TOWER and is_open():
 		_tower = {"tile": _tile, "site": _site, "builders": _builders, "until": until}
 	_type = -1
+	offer = {}
 
 
 ## A tap on open ground that would only have been told "Nobody picked".
@@ -130,6 +148,9 @@ func move_to(world: Vector2) -> bool:
 	if not is_open() or not map.fog_of_war.is_explored(map.clamp_tile_to_map(spot)):
 		return false
 	var wished: Vector2i = _orders.sites.tile_around(_type, world)
+	# The whole square is one place, however the finger hits it.
+	if not offer.is_empty() and Rect2i(offer["tile"], BuildSites.footprint_of(_type)).grow(1).has_point(spot):
+		wished = offer["tile"]
 	var tile: Vector2i = _without_it(func() -> Vector2i: return _orders.sites.snap(_type, wished, REACH))
 	if tile == BuildSites.NONE and _waits() and _orders.sites.is_remembered(_type, wished):
 		tile = wished
@@ -138,8 +159,17 @@ func move_to(world: Vector2) -> bool:
 			_orders.sites.is_legal(_type, wished)
 			return _orders.sites.why_not(_type, wished)))
 		return true
-	_move(tile, null, "%s moves there." % DeckWords.building(_type))
+	_move(tile, null, _news_of(tile))
 	return true
+
+
+## "House moves there.", or what it is good for beside its new neighbour.
+func _news_of(tile: Vector2i) -> String:
+	var title: String = DeckWords.building(_type)
+	for partner: BuildingBase in _orders.sites.partners_at(_type, tile, building()):
+		var helped: int = Neighbours.helped_of(_type, partner.building_type)
+		return "%s moves. Then the %s %s." % [title, DeckWords.building(helped), NeighbourData.gain(helped)]
+	return "%s moves there." % title
 
 
 ## A tap on trees, gold, berries or an animal: the Camp goes beside them, unless a
@@ -200,7 +230,7 @@ func _move(tile: Vector2i, source: ResourceNode, news: String) -> void:
 	# He knows it now.
 	GameManager.move_hints_left = 0
 	GameManager.save_preferences()
-	begin(type, tile, moved["site"], moved["builders"])
+	begin(type, tile, moved["site"], moved["builders"], "", false)
 	if type == B.RESOURCE_CAMP and kind != "":
 		_orders.hold_camp(kind, moved["site"])
 	_orders.deck.note(news)

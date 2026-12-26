@@ -29,6 +29,7 @@ static func gather_multiplier(player_id: int, resource_type: String, target: Nod
 		total += GameManager.get_modifier(player_id, "gather_gold")
 	elif resource_type == "food" and target is BuildingBase:
 		total += GameManager.get_modifier(player_id, "gather_food_farm")
+		total += Neighbours.farm_bonus(target)
 	total += UnitAbilities.gather_bonus(player_id, resource_type, target)  # Round 2 C: kingdom herd/game bonus.
 	return maxf(0.0, total)
 
@@ -266,7 +267,7 @@ static func _apply_snapshot(data: Variant, main: Node) -> void:
 			if int(signature[player_id]) > int(previous[player_id]):
 				on_age_advanced(main, player_id, int(signature[player_id]))
 		var researched: Array = GameManager.researched_upgrades.get(0, [])
-		if int(signature[2]) > int(previous[2]) and not researched.is_empty() and not str(researched[-1]).begins_with(TechData.PLAN_PREFIX) and main.get("hud") != null:
+		if int(signature[2]) > int(previous[2]) and not researched.is_empty() and not str(researched[-1]).begins_with(TechData.PLAN_PREFIX) and not str(researched[-1]).begins_with(TechData.FIRST_PREFIX) and main.get("hud") != null:
 			main.hud.show_notification("Research complete: %s" % UpgradeText.title(str(researched[-1])), Color(0.5, 0.8, 1.0))
 	refresh_presentation(main)
 

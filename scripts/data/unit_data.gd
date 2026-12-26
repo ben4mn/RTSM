@@ -280,22 +280,24 @@ static func _apply_line_modifiers(stats: Dictionary, unit_type: int, player_id: 
 
 static func get_unit_cost(unit_type: int, player_id: int = -1) -> Dictionary:
 	## `player_id` applies that player's kingdom price (none today; data-driven)
-	## and what Besiegers save.
+	## and what Besiegers and a first Range or Stable save.
 	if UNITS.has(unit_type):
 		var cost: Dictionary = UNITS[unit_type]["cost"].duplicate()
 		if player_id >= 0:
 			CivilizationData.scale_cost(cost, CivilizationData.get_unit_cost_multiplier(CivilizationData.for_player(player_id), unit_type))
-			if unit_type == UnitType.SIEGE and _is_besieger(player_id):
+			if unit_type == UnitType.SIEGE and _has_research(player_id, "plan_besiegers"):
 				CivilizationData.scale_cost(cost, 0.5)
+			if TechData.FIRST_CHEAPER.has(unit_type) and _has_research(player_id, TechData.FIRST_CHEAPER[unit_type]):
+				CivilizationData.scale_cost(cost, TechData.FIRST_PRICE)
 		return cost
 	return { "food": 0, "wood": 0, "gold": 0 }
 
 
-static func _is_besieger(player_id: int) -> bool:
+static func _has_research(player_id: int, id: String) -> bool:
 	# SceneTree --script fixtures can compile data before autoload symbols exist.
 	var tree := Engine.get_main_loop() as SceneTree
 	var manager: Node = tree.root.get_node_or_null("GameManager") if tree != null and tree.root != null else null
-	return manager != null and bool(manager.call("has_research", player_id, "plan_besiegers"))
+	return manager != null and bool(manager.call("has_research", player_id, id))
 
 
 ## The one word a player reads for this unit, whoever owns it.

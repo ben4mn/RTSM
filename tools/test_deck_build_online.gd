@@ -136,6 +136,7 @@ func _there_instead() -> void:
 	var wood: int = ResourceManager.get_resource(0, "wood")
 	tap(&"build:house")
 	await wait(0.1)
+	_orders.fresh.offer = {}  # The gold square takes taps beside it, see test_neighbours.
 	for shown: bool in [false, true]:
 		var spot: Vector2 = _house_ground()
 		var wished: Vector2i = _orders.sites.tile_around(B.HOUSE, world_of(spot))

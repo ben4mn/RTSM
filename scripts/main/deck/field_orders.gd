@@ -508,6 +508,10 @@ func _watch_age() -> void:
 	if age > _age:
 		var plan: Dictionary = Plans.of(0, age) if TechData.AGE_PLANS.has(age) else {}
 		notices.offer("You reached %s" % DeckWords.AGES[age], "age_up", NoticeRules.FALL, UpgradeText.age_brings(age) if plan.is_empty() else Plans.words(plan))
+		if _age > 0 and age == 2 and GameManager.first_hints_left > 0 and Firsts.of(0).is_empty():
+			GameManager.first_hints_left -= 1
+			GameManager.save_preferences()
+			notices.offer("What do you build first?", "build", NoticeRules.PLAN, "Range: cheaper Archers. Stable: cheaper Riders. Smithy: +1 damage.")
 	_age = age
 
 
@@ -530,6 +534,12 @@ func tell_plan(player: int, plan: String) -> void:
 			note = "%s the Site in %s" % ["They hold" if rival.is_empty() else "He holds", TechData.GUARDIANS_CLOCK]
 	notices.offer("%s chose %s" % ["The rival" if rival.is_empty() else "The " + rival, Plans.describe(plan)["name"]],
 		PLAN_ICONS[plan], NoticeRules.PLAN, note)
+
+
+## The gift of a first Range, Stable or Smithy, yours or theirs.
+func tell_first(player: int, gift: Dictionary) -> void:
+	if not gift.is_empty():
+		notices.offer(gift["name"] if player == 0 else "Their %s" % Plans.in_a_sentence(gift["name"]), "research", NoticeRules.PLAN, gift["line"] if player == 0 else gift["their_line"])
 
 
 # --- Raids ---
