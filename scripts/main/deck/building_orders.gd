@@ -115,6 +115,9 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 		data["line"] = "%s under way" % UpgradeText.title(_picked.research_id)
 	elif UnitData.UnitType.VILLAGER in _picked.trainable_units and _picked.state == BuildingBase.State.ACTIVE:
 		data["line"] = "Tap food, a tree or gold for new Villagers"
+	elif _picked.state == BuildingBase.State.ACTIVE and NeighbourData.HELPER.has(_picked.building_type):
+		var helper: String = DeckWords.building(NeighbourData.HELPER[_picked.building_type])
+		data["line"] = "%s beside it: %s" % [helper if Neighbours.helper_of(_picked) != null else "With a " + helper, NeighbourData.gain(_picked.building_type)]
 
 
 ## They are to build it and none is there yet. A guest cannot tell.

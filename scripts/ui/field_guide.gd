@@ -18,7 +18,7 @@ static func entries() -> Array[Array]:
 	return [
 		["check", "Goal", "Destroy every enemy Town Center, or hold the Sacred Site for %s. Do not lose yours. A beaten rival makes a last charge, then gives up. Accept, or play on: his buildings fall fast." % _clock(_hold(mode, playing))],
 		["food", "Villagers", "Tap Food, Wood or Gold at the top: everybody idle goes there. With nobody idle, one comes from what you have most of%s. New villagers keep your split.\nOr tap the gold, berries or Farm itself." % (", hold to send more" if holds else "")],
-		["build", "Homes and buildings", "A House costs %s and gives %d places, up to %d in all.\nTap a building and it gets a good place. Not there? Tap the map and it moves.\nAttack and Armor build the Smithy, Siege its Workshop." % [
+		["build", "Homes and buildings", "A House costs %s and gives %d places, up to %d in all.\nTap a building and it gets a good place. Not there? Tap the map and it moves.\nNeighbours help: House and Barracks, Camp and Farm, Smithy and Tower.\nYour first Range, Stable or Smithy brings a gift for the match.\nAttack and Armor build the Smithy, Siege its Workshop." % [
 			DeckWords.amounts(BuildingData.get_building_cost(BuildingData.BuildingType.HOUSE, 0)), int(house["pop_provided"]), limit]],
 		["army", "Soldiers", "%s Or pull Archers up: one more.\nMeet says where new ones gather.\nFrom %s on, Hire brings one for gold alone in %d seconds. Each makes the next dearer for a while." % [
 			"Hold Train, tap soldiers, let go: it closes." if holds else "Tap Train, then a soldier.", DeckWords.AGES[Hire.AGE], roundi(Hire.ARRIVAL_SECONDS)]],

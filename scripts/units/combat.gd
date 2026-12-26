@@ -156,12 +156,12 @@ static func calculate_building_damage(attacker: UnitBase) -> int:
 static func calculate_tower_damage(attacker: BuildingBase, defender: UnitBase) -> float:
 	## Tower damage follows the same post-mitigation contract as unit damage,
 	## but tower weapons do not receive the player unit-attack upgrade.
-	return maxf(1.0, float(attacker.tower_attack_damage) - get_effective_armor(defender))
+	return maxf(1.0, float(attacker.tower_attack_damage + Neighbours.arrow_bonus(attacker)) - get_effective_armor(defender))
 
 
 static func calculate_tower_building_damage(attacker: BuildingBase) -> int:
 	## Buildings have no armor in the current ruleset.
-	return maxi(1, attacker.tower_attack_damage)
+	return maxi(1, attacker.tower_attack_damage + Neighbours.arrow_bonus(attacker))
 
 
 static func deal_damage(attacker: UnitBase, defender: UnitBase) -> void:

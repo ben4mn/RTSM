@@ -75,6 +75,17 @@ const PLAN_DEFS: Array[Dictionary] = [
 	{"id": "plan_guardians", "name": "Guardians", "short": "3 Warriors, Site in " + GUARDIANS_CLOCK, "line": "3 Warriors join you. You win by holding the Sacred Site for %s." % GUARDIANS_CLOCK, "effects": {}},
 ]
 
+## What the first Range, Stable or Smithy brings, once a match (Firsts).
+const FIRST_PREFIX: String = "first_"
+const FIRST_DEFS: Array[Dictionary] = [
+	{"id": "first_range", "name": "First Range", "line": "Your Archers cost less.", "their_line": "Their Archers cost less", "building_type": BuildingData.BuildingType.ARCHERY_RANGE, "effects": {}},
+	{"id": "first_stable", "name": "First Stable", "line": "Your Riders cost less.", "their_line": "Their Riders cost less", "building_type": BuildingData.BuildingType.STABLE, "effects": {}},
+	{"id": "first_smithy", "name": "First Smithy", "line": "Your soldiers deal 1 more damage.", "their_line": "Their soldiers deal 1 more damage", "building_type": BuildingData.BuildingType.BLACKSMITH, "effects": {"attack": 1.0}},
+]
+## Unit type -> the gift that makes it cheaper, and the share of the price that is left.
+const FIRST_CHEAPER: Dictionary = {UnitData.UnitType.ARCHER: "first_range", UnitData.UnitType.CAVALRY: "first_stable"}
+const FIRST_PRICE: float = 0.85
+
 ## No longer for sale. Saves may hold them finished or in work.
 const OLD_RESEARCH_DEFS: Array[Dictionary] = [
 	{"id": "loom", "name": "Loom", "desc": "+10 Villager HP", "cost": {"gold": 50}, "time": 15.0, "building_type": BuildingData.BuildingType.TOWN_CENTER, "age_required": 1, "icon": ICON_DIR + "tech_loom.svg", "effects": {"villager_hp": 10.0}},
@@ -116,7 +127,7 @@ const EFFECT_LINES: Array[Array] = [
 ]
 
 static func get_research_definition(research_id: String) -> Dictionary:
-	for definition: Dictionary in RESEARCH_DEFS + PLAN_DEFS + OLD_RESEARCH_DEFS:
+	for definition: Dictionary in RESEARCH_DEFS + PLAN_DEFS + FIRST_DEFS + OLD_RESEARCH_DEFS:
 		if String(definition["id"]) == research_id:
 			return definition.duplicate(true)
 	return {}

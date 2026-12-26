@@ -1618,6 +1618,7 @@ func _on_building_constructed(building: BuildingBase, player_id: int) -> void:
 		GameManager.grant_population_cap(player_id, building.get_instance_id(), building.pop_provided)
 	_stats[player_id]["buildings_built"] += 1
 	Plans.note_finished(self, building)
+	Firsts.note_finished(self, building)
 	if player_id == 0:
 		AudioManager.play_sfx("building_complete")
 
@@ -2415,6 +2416,7 @@ func _register_match_extensions() -> void:
 	Hire.install(self)
 	RaidLoot.install(self)
 	Plans.install(self)
+	Firsts.install(self)
 	FoundationRescue.install(self)
 	_match_story = MATCH_STORY.install(self)
 	if not NetworkSession.server_mode:
@@ -3009,7 +3011,7 @@ func _advance_production_queues(delta: float) -> void:
 			if not pq.is_training or pq.queue.is_empty():
 				continue
 			_production_active_queue_count += 1
-			pq.current_progress += delta
+			pq.current_progress += delta * Neighbours.train_speed(building)
 			_production_tick_counter += 1
 			_production_latest_progress = pq.current_progress
 			if pq.current_progress >= pq.current_train_time:
