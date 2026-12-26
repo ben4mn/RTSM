@@ -15,6 +15,7 @@ extends "res://tools/garrison_fixture.gd"
 ##
 ## Fingers, `id` is a card such as &"army:all". Points are viewport units, which
 ## are larger than pixels on a small phone (667x375 shows 728x409 of them):
+##   rest(point)  a finger that lies there until its ring is full: "Next"
 ##   tap(id)  tap_at(point)  hold(id, seconds)  drag_card(id, to)
 ##   tap_tile(tile)  drag_to_tile(id, tile)  chord(held_id, other)
 ##   touch(finger, at, pressed)  move(finger, from, to)  for anything else
@@ -83,6 +84,16 @@ func pull(from: Vector2, way: Vector2, finger: int = 0) -> void:
 
 
 ## From a card to a point of the screen, and up.
+func rest(at: Vector2, finger: int = 0) -> void:
+	# The match hardly moves meanwhile.
+	var pace: float = Engine.time_scale
+	Engine.time_scale = 0.2
+	touch(finger, at, true)
+	await wait(0.55)
+	touch(finger, at, false)
+	Engine.time_scale = pace
+
+
 func drag_card(id: StringName, to: Vector2, finger: int = 0) -> void:
 	await drag(center(id), to, finger)
 	touch(finger, to, false)

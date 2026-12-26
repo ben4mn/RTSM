@@ -83,9 +83,9 @@ func _sent_and_gone() -> void:
 	await wait(0.8)
 	expect(not _sel.let_go_recently(), "a letting go is recent for too long")
 	pull(_spot + Vector2(60, 100), UP)
-	expect(_sel.selected.is_empty() and men.all(func(unit: UnitBase) -> bool: return unit.queued_orders.size() == 1 or unit.move_target.distance_to(world_of(_spot + Vector2(60, 100))) < 90.0),
+	expect(_sel.selected.is_empty() and men.all(func(unit: UnitBase) -> bool: return unit.queued_orders.is_empty() and unit._storms and unit.move_target.distance_to(world_of(_spot + Vector2(60, 100))) < 90.0),
 		"a pull up just after does not mean them: %s" % [men[0].queued_orders])
-	expect(line().begins_with("They go there next."), "the line says '%s'" % line())
+	expect(line() == "3 attack all the way.", "the line says '%s'" % line())
 	await wait(5.3)
 	_halt(men)
 	pull(_spot + Vector2(-60, 100), UP)

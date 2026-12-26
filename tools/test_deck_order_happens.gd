@@ -322,7 +322,7 @@ func _no_room_for_another() -> void:
 		man.command_move(map.world_to_tile(tc.global_position + Vector2(-400, 150)))
 	for index: int in UnitBase.MAX_QUEUED_ORDERS:
 		NextOrders.give(men, tc.global_position + Vector2(-300 + index * 60, 200), null)
-	pull(screen_of(tc.global_position + Vector2(190, 60)), Vector2(0, -50))
+	await rest(screen_of(tc.global_position + Vector2(190, 60)))
 	await frames(3)
 	expect(line() == "Too many orders wait already.", "the line says '%s'" % line())
 	remove(men)

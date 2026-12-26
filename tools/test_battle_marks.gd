@@ -143,6 +143,6 @@ func _arrows() -> void:
 func _learned() -> void:
 	GameManager.lessons_left.assign(GuidedStart.MOMENTS)
 	map.selection_mgr.order_given.emit(TapRules.Order.BACK, null)
-	expect(GameManager.lessons_left == [GuidedStart.HURT, GuidedStart.LATER], "he pulled down, and it is still to come: %s" % [GameManager.lessons_left])
-	map.selection_mgr.order_given.emit(TapRules.Order.NEXT, null)
-	expect(GameManager.lessons_left == [GuidedStart.HURT], "he gave a next order: %s" % [GameManager.lessons_left])
+	expect(GameManager.lessons_left == [GuidedStart.HURT, GuidedStart.STORM], "he pulled down, and it is still to come: %s" % [GameManager.lessons_left])
+	map.selection_mgr.order_given.emit(TapRules.Order.STORM, null)
+	expect(GameManager.lessons_left == [GuidedStart.HURT], "he attacked all the way: %s" % [GameManager.lessons_left])

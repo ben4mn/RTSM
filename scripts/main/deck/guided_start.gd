@@ -21,8 +21,8 @@ const NEXT: Dictionary[int, int] = {
 ## stay in GameManager.lessons_left for the next match.
 const HURT := "hurt"
 const FLEE := "run"
-## Attack all the way: a pull up. "next" is what the save calls it.
-const STORM := "next"
+## Attack all the way: a pull up.
+const STORM := "storm"
 const MOMENTS: Array[String] = [HURT, FLEE, STORM]
 const SECTION := "first_steps"
 const LAST_WORD := "Hold Army to pick everybody. All buttons by name: pause, Guide."

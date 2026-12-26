@@ -63,8 +63,8 @@ func _ready() -> void:
 		lean.move(Vector2(400, 300) + Vector2.UP.rotated(deg_to_rad(angle)) * 60.0, 100)
 		answers[angle] = lean.read(150, HEIGHT)
 	_check(answers[30] == up and answers[35] == look and answers[90] == look, "a pull may lean 30 degrees: %s" % answers)
-	_check(TapRules.pull(TapRules.Picked.SOLDIERS, up) == TapRules.Order.NEXT and TapRules.pull(TapRules.Picked.SOLDIERS, down) == TapRules.Order.RUN, "soldiers: up is next, down is run")
-	_check(TapRules.pull(TapRules.Picked.WALKERS, down) == TapRules.Order.WALK, "a Scout walks")
+	_check(TapRules.pull(TapRules.Picked.SOLDIERS, up) == TapRules.Order.STORM and TapRules.pull(TapRules.Picked.SOLDIERS, down) == TapRules.Order.RUN, "soldiers: up is attack, down is run")
+	_check(TapRules.pull(TapRules.Picked.WALKERS, down) == TapRules.Order.WALK and TapRules.pull(TapRules.Picked.WALKERS, up) == TapRules.Order.NEXT, "a Scout walks, up is his next stop")
 	_check(TapRules.pull(TapRules.Picked.SOLDIERS, look) == TapRules.Order.NONE and TapRules.pull(TapRules.Picked.SOLDIERS, tap) == TapRules.Order.NONE, "only a pull is one")
 	for picked: TapRules.Picked in [TapRules.Picked.NOTHING, TapRules.Picked.VILLAGERS, TapRules.Picked.TOWN, TapRules.Picked.BUILDING, TapRules.Picked.HERD]:
 		_check(TapRules.pull(picked, up) == TapRules.Order.NONE and TapRules.pull(picked, down) == TapRules.Order.NONE, "%s: a pull only looks round" % TapRules.Picked.find_key(picked))

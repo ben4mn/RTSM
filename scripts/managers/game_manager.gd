@@ -50,8 +50,10 @@ const AGE_NAMES: Array[String] = SkirmishData.AGE_NAMES
 const PREFERENCES_PATH: String = "user://preferences.cfg"
 const MIN_SCREEN_TOUCH_SIZE := 44.0
 const AUTHORED_TOUCH_SIZE := 48.0
-## Whoever last played with older controls gets the guided start once more.
-const GUIDE_VERSION := 2
+## Whoever last played with controls older than GUIDED_VERSION gets the guided start once
+## more. Who only missed the new pull up (3) gets that one lesson.
+const GUIDE_VERSION := 3
+const GUIDED_VERSION := 2
 const MOVE_HINTS := 3
 const NEIGHBOUR_HINTS: int = 4
 const FIRST_HINTS: int = 3
@@ -184,9 +186,14 @@ func _load_preferences() -> void:
 	population_limit_migrated = saved_population_limit != selected_population_limit and saved_population_limit == 30
 	guided_opening_enabled = bool(config.get_value("onboarding", "guided_opening", guided_opening_enabled))
 	lessons_left.assign(config.get_value("onboarding", "lessons_left", []))
-	if int(config.get_value("onboarding", "guide_version", 0)) < GUIDE_VERSION:
+	var guide_version: int = int(config.get_value("onboarding", "guide_version", 0))
+	if guide_version < GUIDED_VERSION:
 		guided_opening_enabled = true
 		lessons_left.clear()
+	elif guide_version < GUIDE_VERSION:
+		lessons_left.erase("next")
+		if not guided_opening_enabled and GuidedStart.STORM not in lessons_left:
+			lessons_left.append(GuidedStart.STORM)
 	scout_hint_done = bool(config.get_value("onboarding", "scout_hint_done", scout_hint_done))
 	move_hints_left = int(config.get_value("onboarding", "move_hints_left", move_hints_left))
 	neighbour_hints_left = int(config.get_value("onboarding", "neighbour_hints_left", neighbour_hints_left))

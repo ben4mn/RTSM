@@ -271,7 +271,7 @@ func _the_shrine_first() -> void:
 	shrine.owning_player = -1
 	shrine.capture_progress = 0.0
 	await wait(0.2)
-	pull(open_ground(), UP)
+	await rest(open_ground())
 	expect(line() == "Next, after the shrine.", "the line says '%s'" % line())
 	await step(1.5)
 	expect(men[0].current_state == S.IDLE and men[0].queued_orders.size() == 1, "he leaves before it is taken")

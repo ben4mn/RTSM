@@ -449,7 +449,7 @@ func _a_builder_who_ran() -> void:
 	await _clear()
 
 
-## Soldiers in the hand were sent at a boar: a pull up is their next stop.
+## Soldiers in the hand were sent at a boar: a finger that rests is their next stop.
 func _hunters_have_a_next_stop() -> void:
 	var wild: WildlifeDirector = WildlifeDirector.of(map)
 	for node: WildlifeNode in wild.get_nodes():
@@ -472,7 +472,7 @@ func _hunters_have_a_next_stop() -> void:
 	await wait(0.8)
 	var from: Vector2 = open_ground()
 	var goal: Vector2 = world_of(from)
-	pull(from, Vector2(0, -70))
+	await rest(from)
 	await frames(2)
 	expect(men.all(func(man: UnitBase) -> bool: return man.queued_orders.size() == 1), "no next stop: %s, %s" % [line(), men.map(func(man: UnitBase) -> Array: return man.queued_orders)])
 	expect(await step_until(func() -> bool: return not boar.is_fighting(), 40.0), "the next stop calls them off the boar")

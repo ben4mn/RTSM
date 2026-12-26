@@ -1,6 +1,6 @@
 extends "res://tools/deck_fixture.gd"
 ## An enemy building one saw before and cannot see now is a target like any
-## other: a tap sends the soldiers at it, a pull up makes it the next one, and
+## other: a tap sends the soldiers at it, a finger that rests on it makes it the next one, and
 ## the line names it. Nothing tells whether it still stands.
 
 const T := UnitData.UnitType
@@ -63,8 +63,8 @@ func _a_tap() -> void:
 func _a_pull() -> void:
 	var at: Vector2 = await _picked_beside()
 	tap_at(at + Vector2(-160, 60))
-	pull(at, Vector2(3, -56))
-	expect(line() == "Next: the House.", "after a pull up the line says '%s'" % line())
+	await rest(at)
+	expect(line() == "Next: the House.", "after a rest the line says '%s'" % line())
 	expect(_men.all(func(man: UnitBase) -> bool: return NextOrders.waits(man)), "nobody has a next order")
 
 

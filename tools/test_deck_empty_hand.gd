@@ -141,16 +141,16 @@ func _strokes_on_the_small_map() -> void:
 	var view: Vector2 = map.camera.position
 	tap_at(_dot(_far))
 	expect(_sel.selected.is_empty() and men.all(_goes_to.bind(_far)), "a tap on the small map: '%s'" % line())
-	# Up, a moment later: there next.
+	# Up, a moment later: those who have just left attack all the way there instead.
 	var next: Vector2 = tc.global_position + Vector2(0, 220)
 	var spot: Vector2 = _dot(next)
 	await wait(0.3)
 	touch(0, spot, true)
 	move(0, spot, spot + UP * 0.6)
 	move(0, spot + UP * 0.6, spot + UP)
-	expect(_small.plate_shown() == "Next", "the plate says '%s'" % _small.plate_shown())
+	expect(_small.plate_shown() == "Attack", "the plate says '%s'" % _small.plate_shown())
 	touch(0, spot + UP, false)
-	expect(men.all(func(man: UnitBase) -> bool: return man.queued_orders.size() == 1 and _goes_to(man, _far)), "a stroke up adds no stop: %s, '%s'" % [men[0].queued_orders, line()])
+	expect(men.all(func(man: UnitBase) -> bool: return man._storms and man.queued_orders.is_empty() and _goes_to(man, next)), "a stroke up is no attack there: %s, '%s'" % [men[0].queued_orders, line()])
 	expect(_sel.selected.is_empty() and map.camera.position == view and _small.plate_shown() == "", "after the stroke %d are picked, or it looked" % _sel.selected.size())
 	# Down in peace is a look round.
 	_stop(men)
@@ -460,7 +460,7 @@ func _the_next_flag_stays() -> void:
 	await _in_hand(men)
 	tap_at(_dot(_far))
 	await _in_hand(men)
-	pull(_dot(_far), UP)
+	await rest(open_ground())
 	var overlay: Node = map.get_node("CommandPaths")
 	expect(_sel.selected.is_empty() and men.all(func(man: UnitBase) -> bool: return not man.queued_orders.is_empty()), "fixture: no next order: '%s'" % line())
 	await wait(1.5)
