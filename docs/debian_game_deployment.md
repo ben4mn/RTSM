@@ -79,7 +79,19 @@ On iPhone, open the URL in Safari and use Share → Add to Home Screen. Enable *
 
 This is a rough public preview. Desktop browser automation does not certify physical-phone touch behavior, safe areas, audio, or prolonged performance.
 
-## Latest release — 2026-12-25 easier on your phone
+## Latest release — 2026-12-26 good neighbours
+
+`0.5.0-beta.45` (protocol 33, saves schema 3) from `7d3335b39eb2` (main after PR #101), release id `v050beta45-7d3335b39eb2`. It replaces the site and the match server `v050beta44-30f3a57d15fe` (protocol 32). New: controls as pictures (PR #98), Neighbours and Firsts (PR #99).
+
+Built like beta.43 below: two identical exports on the Mac mini, 45 files, and a match server prepared on Debian, 2796 context files, image `sha256:13caa834630d…`, tagged `aoem-online:v050beta45-7d3335b39eb2`.
+
+Cut over on 2026-12-26 at 17:13 UTC, server first, with the steps of beta.43 (`AOEM_MATCH_SERVER_READY port=9080 protocol=33`). The collector and the tunnel were not touched.
+
+Verified: public `version.json`, 45 of 45 public hashes, `run_online_tests.py --url wss://game.4mn.org/match --rooms-only` and `--combat-only` one after the other, and the first 20 seconds of a first solo match on the public page in the sizes of the opened Duo and of iPhone 17 without a browser error. Before the release: the whole suite on the mini (363 tests: the 35 known failures, nothing new), solo saves and the save guard, five online modes with a private server, and the tests of the web shell.
+
+Rollback: as described under beta.43, with this release's `previous-state.txt` and `rollback-v050beta45-7d3335b39eb2`; it brings back protocol 32.
+
+## Previous release — 2026-12-25 easier on your phone
 
 `0.5.0-beta.44` (protocol 32, saves schema 3) from `30f3a57d15fe` (main after PR #96), release id `v050beta44-30f3a57d15fe`. It replaces the site and the match server `v050beta43-6b3f210cb61c`. No rule or number of a match has changed; the server was replaced so that both sides are the same build.
 
