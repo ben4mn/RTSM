@@ -52,7 +52,7 @@ func handle(id: StringName, args: Dictionary) -> void:
 	if String(id).get_slice(":", 1) == "age":
 		var plan: String = _plan_of(id)
 		if holds:
-			deck.say(TechData.get_effect_line(TechData.PLAN_PREFIX + plan, 0), READ_SECONDS)
+			deck.say("%s %s." % [TechData.get_effect_line(TechData.PLAN_PREFIX + plan, 0), _time_of(TechData.age_research_id(GameManager.get_player_age(PLAYER) + 1))], READ_SECONDS)
 		else:
 			_age_up(plan)
 	elif LINES.has(id) and not args.get("kept", false):
@@ -69,13 +69,17 @@ func _take(line: Dictionary, holds: bool) -> void:
 	if step == Step.LATER or step == Step.DONE and line.has("next"):
 		deck.say(comes(line))
 	elif holds:
-		deck.say(TechData.get_effect_line(line["research"], 0), READ_SECONDS)
+		deck.say("%s. %s." % [TechData.get_effect_line(line["research"], 0).trim_suffix("."), _time_of(line["research"])], READ_SECONDS)
 	elif step in [Step.BUILD, Step.COMING]:
 		_build(line["type"])
 	elif step == Step.NO_TOWN:
 		deck.say("Build a Town Center first")
 	else:
 		research(line["research"])
+
+
+static func _time_of(research_id: String) -> String:
+	return "%d s" % ceili(TechData.get_research_time(research_id))
 
 
 static func comes(line: Dictionary) -> String:
@@ -186,7 +190,7 @@ func _age_up(plan: String = "") -> void:
 			return
 	elif not GameManager.try_start_age_up(PLAYER, plan):
 		return
-	deck.say("%s in %d s. %s" % [title, ceili(TechData.get_research_time(research)), Plans.describe(plan)["line"]])
+	deck.note("%s in %d s. %s" % [title, ceili(TechData.get_research_time(research)), Plans.describe(plan)["line"]])
 	note_bought(title, research)
 
 
@@ -323,7 +327,7 @@ func research(id: String) -> void:
 		if NetworkSession.is_client():
 			deck.say(DeckWords.NOT_SENT)
 		return
-	deck.say(TechData.get_effect_line(id, 0), READ_SECONDS)
+	deck.note(TechData.get_effect_line(id, 0), READ_SECONDS)
 	note_bought(title, id)
 
 

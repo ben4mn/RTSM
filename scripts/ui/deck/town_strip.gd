@@ -18,9 +18,9 @@ var _payable: int = 0
 func build() -> void:
 	for kind: String in STOCKS:
 		add_card(StringName("town:" + kind), {"layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon(kind),
-			"note": kind.capitalize(), "crew": 0, "hold": DeckCard.Hold.REPEAT,
+			"crew": 0, "hold": DeckCard.Hold.REPEAT,
 			"tooltip_text": "Tap: everybody idle goes to %s. With nobody idle, one more villager" % kind})
-	add_card(&"town:homes", {"layout": DeckCard.Layout.WIDE, "note": "Homes", "tooltip_text": "Build a House near home",
+	add_card(&"town:homes", {"layout": DeckCard.Layout.WIDE, "tooltip_text": "Build a House near home",
 		"icon": load(BuildingBase.get_sprite_texture_path(BuildingData.BuildingType.HOUSE, 0))})
 	add_card(&"town:age", {"layout": DeckCard.Layout.PAD, "icon": UP, "caption": "Age up", "tooltip_text": "The next age and upgrades", "draw_extra": _draw_payable})
 
@@ -72,7 +72,7 @@ func _refresh_homes(snapshot: Dictionary, homes: Dictionary) -> void:
 	var card: DeckCard = cards[&"town:homes"]
 	card.caption = "%d/%d" % [snapshot.get("population", 0), snapshot.get("population_cap", 0)]
 	var coming: int = homes.get("coming", 0)
-	card.note = "+%d" % coming if coming > 0 else "Homes"
+	card.note = "+%d" % coming if coming > 0 else ""
 	card.progress = homes.get("progress", -1.0) if coming > 0 else -1.0
 	card.plus = not homes.get("full", false)
 	card.look = DeckCard.Look.GOLD if homes.get("urgent", false) else DeckCard.Look.NORMAL
@@ -102,7 +102,7 @@ func _draw_payable(card: DeckCard) -> void:
 	if _payable <= 0:
 		return
 	var light: bool = card.look == DeckCard.Look.GOLD and not card.hushed
-	card._draw_text(str(_payable), Rect2(card.size.x - 19, 2, 16, 16), KingdomTheme.INK if light else DeckCard.MINT, DeckCard.TEXT_SIZE)
+	card._draw_text(str(_payable), Rect2(card.size.x - 14, 1, 13, 15), KingdomTheme.INK if light else DeckCard.MINT, DeckCard.TEXT_SIZE)
 
 
 func _villager() -> TextureRect:

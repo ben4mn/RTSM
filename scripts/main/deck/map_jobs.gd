@@ -130,7 +130,7 @@ func _call_out(world: Vector2) -> bool:
 			continue
 		var out: int = Garrison.request_release(entry)
 		if out > 0:
-			deck.say("%d villager%s back to work." % [out, " goes" if out == 1 else "s go"])
+			deck.note("%d villager%s back to work." % [out, " goes" if out == 1 else "s go"])
 		elif not NetworkSession.is_client() and not badge.bell:
 			return false
 		_end_tap()
@@ -392,7 +392,7 @@ func _send_scout(scout: UnitBase, tile: Vector2i, news: String) -> bool:
 	_sent_at = Time.get_ticks_msec()
 	mark.global_position = main.game_map.tile_to_world(tile)
 	mark.show()
-	deck.say(news)
+	deck.note(news)
 	return true
 
 
@@ -521,7 +521,7 @@ func _hunt(boar: WildlifeNode) -> bool:
 	if party.size() < WildlifeData.BOAR_SAFE_VILLAGERS:
 		deck.say("A boar takes 3 soldiers or 4 villagers.")
 	elif _send_gatherers(boar, party, "hunt", {"wid": boar.wildlife_id}, {}, ["", ""]):
-		deck.say("%d villagers hunt the boar." % party.size())
+		deck.note("%d villagers hunt the boar." % party.size())
 	return true
 
 
@@ -540,7 +540,7 @@ func _send_hunters(boar: WildlifeNode, men: Array) -> bool:
 	VoiceLines.went(men, TapRules.Order.MARCH)
 	VFX.gather_indicator(main.get_tree(), boar.global_position)
 	_note("boar", men)
-	deck.say("%s %s the boar." % [_name(men), "hunts" if men.size() == 1 else "hunt"])
+	deck.note("%s %s the boar." % [_name(men), "hunts" if men.size() == 1 else "hunt"])
 	return true
 
 
@@ -583,7 +583,7 @@ func _send_gatherers(source: Node2D, workers: Array[Villager], op: String, paylo
 	if not spared.is_empty():
 		deck.say(_moves().note_spare(source.get_resource_type(), spared, before))
 		return true
-	deck.say("1 idle villager %s." % words[0] if sent.size() == 1 else "%d idle villagers %s." % [sent.size(), words[1]])
+	deck.note("1 idle villager %s." % words[0] if sent.size() == 1 else "%d idle villagers %s." % [sent.size(), words[1]])
 	return true
 
 
@@ -602,7 +602,7 @@ func _fetch(sheep: WildlifeNode) -> bool:
 	if idle.is_empty():
 		deck.say("A stray sheep. Send somebody to it.")
 	elif _march(idle, tile, false, "1 to sheep", &"", "sheep"):
-		deck.say("1 idle villager fetches the sheep.")
+		deck.note("1 idle villager fetches the sheep.")
 	return true
 
 
@@ -639,7 +639,7 @@ func _send_builder(building: BuildingBase) -> bool:
 	if not _build().send_builder(building):
 		return false
 	MatchDiary.note("map job build")
-	deck.say("1 villager builds the %s." % DeckWords.building(building.building_type))
+	deck.note("1 villager builds the %s." % DeckWords.building(building.building_type))
 	return true
 
 
@@ -702,7 +702,7 @@ func repair(building: BuildingBase) -> void:
 		deck.say(_nobody_went())
 		return
 	_keep_repair(entries, count)
-	deck.say("%s for %d wood." % ["1 villager repairs it" if count == 1 else "%d villagers repair it" % count, ceili((building.max_hp - building.hp) / Garrison.REPAIR_HP_PER_WOOD)])
+	deck.note("%s for %d wood." % ["1 villager repairs it" if count == 1 else "%d villagers repair it" % count, ceili((building.max_hp - building.hp) / Garrison.REPAIR_HP_PER_WOOD)])
 
 
 ## Everything damaged at home, the worst first, one villager each.
@@ -836,7 +836,7 @@ func _take_shrine(shrine: Node2D) -> bool:
 	if men.is_empty() or guarded and men.size() < SHRINE_MEN:
 		deck.say("%d %s, nobody free." % [ShrineBonus.GIFT, ShrineBonus.prize_of(shrine, 0)] if shrine.fill >= 1.0 and not guarded else "Send 3 soldiers to take it.")
 	elif _march(men, main.game_map.world_to_tile(place), true, "%d to shrine" % men.size(), &"", "shrine"):
-		deck.say("%s %s the shrine." % [_name(men), "takes" if men.size() == 1 else "take"])
+		deck.note("%s %s the shrine." % [_name(men), "takes" if men.size() == 1 else "take"])
 	return true
 
 
@@ -861,7 +861,7 @@ func _take_site(site: Node2D) -> bool:
 	if men.size() < SHRINE_MEN:
 		deck.say("Tap Army, then the Sacred Site.")
 	elif _march(men, main.game_map.world_to_tile(site.global_position), true, "%d to Site" % men.size(), &"", "site"):
-		deck.say("%s march to the Sacred Site." % _name(men))
+		deck.note("%s march to the Sacred Site." % _name(men))
 	return true
 
 

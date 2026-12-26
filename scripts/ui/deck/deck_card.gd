@@ -20,12 +20,13 @@ signal acted(id: StringName, args: Dictionary)
 signal left_place(rect: Rect2, was_inert: bool)
 
 enum Hold { NONE, ONCE, REPEAT, CONFIRM }
-## CARD: name on top, picture left, prices stacked right. PAD: icon over a
-## name, a number beside the icon. WIDE: icon beside two lines. TEXT: caption,
-## note, then the prices or what is needed, without a picture. TALL: name,
-## picture (in a ring while it runs) and note below each other. Its price stands
-## outside of it.
-enum Layout { CARD, PAD, WIDE, TEXT, TALL }
+## A card shows pictures and numbers. Its `caption` is what a screen reader and the
+## lessons call it; only news and what has no picture is written out.
+## CARD: picture left, prices stacked right. PAD: an icon, a number beside it.
+## WIDE: icon beside two lines, or beside `brief` and `sign`. UPGRADE: picture,
+## prices, and `gain` below them. TALL: picture (in a ring while it runs) with
+## `brief` beside and `gain` below it. Its price stands outside of it.
+enum Layout { CARD, PAD, WIDE, UPGRADE, TALL }
 ## LIT: its bar is open, or it waits for its place. GOLD: do this now.
 ## GREY: named, but not possible yet. PICKED and UNPICKED: soldiers.
 ## ALARM: somebody attacks you.
@@ -40,9 +41,9 @@ const SECOND_TAP_MSEC := 1000
 const REACH := 6.0
 const TEXT_SIZE := 14
 const TEXT_MIN := 13
-## What the star takes from the line of the name.
-const STAR_ROOM := 15.0
 const PRICE_GAP := 1.0
+## Between two prices in one row.
+const PRICE_SPACE := 4.0
 const SETTLE_MSEC := 250
 ## One that comes by itself leaves its place to the map this long: the finger on
 ## its way meant what was there before. From then on it works at once.
@@ -50,12 +51,12 @@ const ARRIVE_MSEC := 300
 ## In the place of another card, or with another meaning: so long it is deaf.
 const TURN_MSEC := 300
 const PRICE_LINE := 13.5
-const TIME_GAP := 4.0
 ## The prices take this much of the width at most.
-const PRICE_SHARE := 0.62
+const PRICE_SHARE := 0.66
 const LACK := Color("ff9d8a")
 const ALARM_FILL := Color("5b302a")
 const MINT := Color("8fe3b4")
+const LINE_ICONS := "res://assets/ui/icons/"
 const NO_FINGER := -1
 ## The finger that holds the bar's button lies on this card.
 const LENT := -2
@@ -64,6 +65,8 @@ const LENT := -2
 const SLIDE := 12.0
 const POP_FROM := 0.5
 const DEAF_ALPHA := 0.5
+## The field shows through a button at rest.
+const PLATE_ALPHA := 0.88
 const POP_SECONDS := 0.35
 
 ## A real finger has touched this screen.
@@ -102,9 +105,20 @@ var repeat_gate: Callable = Callable()
 var layout: Layout = Layout.CARD: set = _set_layout
 var look: Look = Look.NORMAL: set = _set_look
 var caption: String = "": set = _set_caption
-## A second line. On a CARD it stands in the place of the prices.
+## A second line. On a CARD it stands in the place of the prices, unless a `sign` does.
 var note: String = "": set = _set_note
 var icon: Texture2D: set = _set_icon
+## A picture instead of words: on a CARD in the place of `note`, on a WIDE card in
+## that of `caption` and `note`, with `brief`, a number, between the two pictures.
+var sign: Texture2D: set = _set_sign
+var brief: String = "": set = _set_brief
+## What an UPGRADE or a TALL card gives, "+3", and the small picture beside it.
+var gain: String = "": set = _set_gain
+var gain_icon: Texture2D: set = _set_gain_icon
+## A PAD that shows its caption all the same: the button of a lesson.
+var named: bool = false
+## On a WIDE card: the colour of a line icon, for whose it is.
+var icon_tint: Color = Color.WHITE: set = _set_icon_tint
 ## {"food": 50, "gold": 20}; amounts named in `missing` turn light red.
 var cost: Dictionary = {}: set = _set_cost
 var missing: Dictionary = {}: set = _set_missing
@@ -113,12 +127,9 @@ var badge: String = "": set = _set_badge
 var badge_warn: bool = false: set = _set_badge_warn
 ## On a PAD: so many more are on their way, a small number in the corner.
 var coming: int = 0: set = _set_coming
-## On a TEXT card, in the place of the prices: "12 s". On a CARD, a line under
-## picture and prices: "3 upgrades".
+## On an UPGRADE, in the place of the prices: "12 s", or a word, drawn as a clock.
+## On a TALL card: seconds, below the ring.
 var need: String = "": set = _set_need
-## On a TEXT card: how long it takes, small beside the prices where there is
-## room (`shows_seconds`); 0 nothing.
-var seconds: int = 0: set = _set_seconds
 ## On a WIDE card: a purchase failed because of this stock.
 var short: bool = false: set = _set_short
 ## A small gold dot: something here stands idle.
@@ -127,7 +138,7 @@ var dot: bool = false: set = _set_dot
 var fresh: bool = false: set = _set_fresh
 ## A small plus: this adds a building.
 var plus: bool = false: set = _set_plus
-## On a CARD: an arrow to this picture, for a building that is needed first.
+## Beside a building: whom it trains, or the upgrade it is needed for.
 var leads_to: Texture2D: set = _set_leads_to
 ## On a WIDE card: a person and this number after the note; below 0 nothing.
 var crew: int = -1: set = _set_crew
@@ -139,6 +150,8 @@ var ring: float = -1.0: set = _set_ring
 var ring_color: Color = MINT: set = _set_ring_color
 ## A one-colour picture on a WIDE card: it takes the ink on a light plate.
 var plain_icon: bool = false
+## On a WIDE card: its note is only spoken.
+var is_wordless: bool = false
 ## The guided start points here.
 var pointed: bool = false: set = _set_pointed
 ## Its bar is open: until then it is the button that closes it, and says so.
@@ -647,9 +660,33 @@ func _set_coming(value: int) -> void:
 		queue_redraw()
 
 
-func _set_seconds(value: int) -> void:
-	if value != seconds:
-		seconds = value
+func _set_sign(value: Texture2D) -> void:
+	if value != sign:
+		sign = value
+		queue_redraw()
+
+
+func _set_brief(value: String) -> void:
+	if value != brief:
+		brief = value
+		queue_redraw()
+
+
+func _set_gain(value: String) -> void:
+	if value != gain:
+		gain = value
+		queue_redraw()
+
+
+func _set_gain_icon(value: Texture2D) -> void:
+	if value != gain_icon:
+		gain_icon = value
+		queue_redraw()
+
+
+func _set_icon_tint(value: Color) -> void:
+	if value != icon_tint:
+		icon_tint = value
 		queue_redraw()
 
 
@@ -773,10 +810,10 @@ func _set_inert(value: bool) -> void:
 
 func _draw() -> void:
 	cut.clear()
-	var fill := Color(KingdomTheme.INK_PANEL, 0.96)
+	var fill := Color(KingdomTheme.INK_PANEL, PLATE_ALPHA)
 	var ink: Color = KingdomTheme.PARCHMENT
 	var edge: Color = KingdomTheme.BORDER
-	var edge_width: int = 1
+	var edge_width: int = 0
 	var art := Color.WHITE
 	var light: bool = false
 	match look:
@@ -813,6 +850,7 @@ func _draw() -> void:
 	var glows: bool = fresh and layout != Layout.PAD
 	if glows:
 		edge = Color(MINT, 0.6)
+		edge_width = 1
 	if wanted:
 		edge = KingdomTheme.GOLD
 		edge_width = 2
@@ -838,21 +876,17 @@ func _draw() -> void:
 			_draw_pad(ink, art, light)
 		Layout.WIDE:
 			_draw_wide(ink, art, light)
-		Layout.TEXT:
-			_draw_words(ink, light)
+		Layout.UPGRADE:
+			_draw_upgrade(ink, art, light)
 		Layout.TALL:
 			_draw_tall(ink, art, light)
 	if progress >= 0.0:
 		draw_rect(Rect2(6, size.y - 4, size.x - 12, 3), Color(ink, 0.25))
 		draw_rect(Rect2(6, size.y - 4, (size.x - 12) * clampf(progress, 0, 1), 3), ink if light else MINT)
 	if star:
-		# The plus of a missing building stands on the left. It has no queue yet,
-		# so the corner of the number is free.
-		# Among words only it sits on the corner, so that the name keeps its line.
-		_draw_star(Vector2(1.0, 0.0) if layout == Layout.TEXT else Vector2(size.x - 8.0 if plus and layout == Layout.CARD else 8.0, 9.0), KingdomTheme.INK if light else MINT)
+		_draw_star(Vector2(4.0, 4.0), KingdomTheme.INK if light else MINT)
 	if kept:
-		# Over the corner where there are only words; with words at the foot beside the picture.
-		_draw_clock(Vector2(size.x - 8, 9) if layout == Layout.TEXT else (Vector2(9, size.y - 10) if layout != Layout.TALL and need.is_empty() else Vector2(10, 24)), ink, light)
+		_draw_clock(Vector2(9, size.y - 10) if layout != Layout.UPGRADE else Vector2(9, 9), ink, light)
 	if draw_extra.is_valid() and not closes:
 		draw_extra.call(self)
 	var number: String = shown_badge() if layout != Layout.PAD else (str(coming) if coming > 0 else "")
@@ -868,7 +902,7 @@ func _draw() -> void:
 		var place := Rect2(size.x - width + 4, -5, width, 16)
 		draw_style_box(pill, place)
 		_draw_text(number, place, KingdomTheme.PARCHMENT if light else KingdomTheme.PAPER_INK, TEXT_MIN)
-	if plus and layout != Layout.CARD and not kept:
+	if plus and (number.is_empty() or layout == Layout.WIDE) and not kept:
 		_draw_plus(Vector2(size.x - 8, 8), KingdomTheme.INK if light else MINT)
 	var news: bool = fresh and layout == Layout.PAD
 	if (dot or news) and not hushed and not closes:
@@ -876,94 +910,94 @@ func _draw() -> void:
 		draw_circle(Vector2(size.x - 9, 9), 4.0, MINT if news else KingdomTheme.GOLD, true, -1.0, true)
 
 
+## No name: the picture says what it is, the prices below it what it costs. Two long
+## ones stand beside it.
 func _draw_card(ink: Color, art: Color, light: bool) -> void:
-	const TOP := 17.0
-	var name_left: float = 12.0 if plus else (STAR_ROOM if star else 3.0)
-	if plus:
-		_draw_plus(Vector2(7, 9), ink)
-	_draw_text(caption, Rect2(name_left, 1, size.x - name_left - (STAR_ROOM if star and plus else (12.0 if not badge.is_empty() else 3.0)), 16), ink)
-	var room := Rect2(3, TOP, size.x - 6, size.y - TOP - (5.0 if progress >= 0.0 else 3.0))
-	if not note.is_empty():
+	var room := Rect2(4, 4, size.x - 8, size.y - (12.0 if progress >= 0.0 else 8.0))
+	if layout == Layout.CARD and sign == null and not note.is_empty():
 		_draw_picture(icon, room.grow_individual(0, 0, 0, -15), art)
 		_draw_text(note, Rect2(room.position.x, room.end.y - 15, room.size.x, 15), ink)
 		return
-	if not need.is_empty():
-		_draw_text(need, Rect2(room.position.x, room.end.y - 14, room.size.x, 14), ink, TEXT_MIN)
-		room = room.grow_individual(0, 0, 0, -14)
-	var prices: Array[Array] = []
-	var column: float = 0.0
-	for kind: String in ["food", "wood", "gold"]:
-		if int(cost.get(kind, 0)) > 0:
-			prices.append([kind, str(int(cost[kind]))])
-			column = maxf(column, 11.0 + _text_width(prices.back()[1], TEXT_MIN))
+	if sign != null:
+		const SIGN_ROOM := 20.0
+		_draw_picture(icon, room.grow_individual(0, 0, -SIGN_ROOM - PRICE_GAP, 0), art)
+		_draw_picture(sign, Rect2(room.end.x - SIGN_ROOM, room.position.y, SIGN_ROOM, room.size.y), _tint(sign, ink, light))
+		return
+	var prices: Array = _prices()
 	if prices.is_empty() and leads_to == null:
 		if hold == Hold.CONFIRM:
-			var radius: float = minf(room.size.x, room.size.y) * 0.5 - 2.0
+			var radius: float = minf(room.size.x, room.size.y) * 0.5 - 1.0
 			_draw_ring(room.get_center(), radius, _fill if is_held() else 0.0, ink, light)
 			room = Rect2(room.get_center() - Vector2.ONE * radius * 0.7, Vector2.ONE * radius * 1.4)
 		_draw_picture(icon, room, art)
 		return
-	column = minf(column, room.size.x * PRICE_SHARE)
-	var picture: Rect2 = room.grow_individual(0, 0, -column - PRICE_GAP if column > 0.0 else 0.0, 0)
-	_draw_picture(icon, picture, art)
-	var line: float = minf(PRICE_LINE, room.size.y / maxf(1.0, prices.size()))
-	var y: float = room.position.y + (room.size.y - line * prices.size()) * 0.5
-	for price: Array in prices:
-		_draw_price(price[0], price[1], Rect2(room.end.x - column, y, column, line), ink, light)
-		y += line
-	if leads_to != null:
-		# On the lower corner of the building, so the prices keep the full height.
-		const SMALL := 17.0
-		var foot := Rect2(picture.position.x + 6.0, picture.end.y - SMALL, SMALL, SMALL)
-		draw_circle(foot.get_center(), SMALL * 0.5 + 1.0, KingdomTheme.PARCHMENT if light else KingdomTheme.INK_PANEL, true, -1.0, true)
-		_draw_picture(leads_to, foot, art)
-		var tip := Vector2(foot.position.x - 0.5, foot.get_center().y)
-		draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-5, -4), tip + Vector2(-5, 4)]), ink)
+	var widths: Array = prices.map(_price_width)
+	var row: float = widths.reduce(func(sum: float, each: float) -> float: return sum + each, PRICE_SPACE * maxf(0.0, prices.size() - 1))
+	var picture: Rect2 = room
+	if prices.is_empty():
+		pass
+	elif row <= size.x - 4.0:
+		picture = room.grow_individual(0, 1, 0, -PRICE_LINE)
+		var x: float = (size.x - row) * 0.5
+		for index: int in prices.size():
+			_draw_price(prices[index], str(int(cost[prices[index]])), Rect2(x, picture.end.y, widths[index], PRICE_LINE), ink, light)
+			x += widths[index] + PRICE_SPACE
+	else:
+		var column: float = minf(widths.max(), room.size.x * PRICE_SHARE)
+		picture = room.grow_individual(0, 0, -column - PRICE_GAP, 0)
+		_draw_prices(Rect2(room.end.x - column, room.position.y, column, room.size.y), ink, light)
+	if leads_to == null:
+		_draw_picture(icon, picture, art)
+		return
+	# Side by side: the roofs alone look alike.
+	var half: float = picture.size.x * 0.56
+	_draw_picture(icon, Rect2(picture.position, Vector2(half, picture.size.y)), art)
+	_draw_picture(leads_to, Rect2(picture.position.x + half, picture.position.y + 3.0, picture.size.x - half, picture.size.y - 3.0), Color(_tint(leads_to, ink, light), art.a))
 
 
 func _draw_pad(ink: Color, art: Color, light: bool) -> void:
-	_draw_text(shown_caption(), Rect2(4, size.y - 20, size.x - 8, 16), ink)
 	# Line icons are drawn light; on a light plate they take the ink.
 	var tint: Color = Color(ink, art.a) if light else art
-	var field := Rect2(4, 4, size.x - 8, size.y - 23)
+	var field := Rect2(6, 6, size.x - 12, size.y - 12)
+	if named:
+		_draw_text(shown_caption(), Rect2(4, size.y - 20, size.x - 8, 16), ink)
+		field = Rect2(4, 4, size.x - 8, size.y - 23)
 	if closes:
-		_draw_picture(CommandIcons.get_icon("close"), field, tint)
+		_draw_picture(CommandIcons.get_icon("close"), field.grow(-3.0), tint)
 		return
-	var beside: String = badge if not badge.is_empty() else note
 	var picture: Rect2 = field
-	if not beside.is_empty():
-		var number: bool = not badge.is_empty()
-		picture.size.x = field.size.x * 0.56
-		var room := Rect2(picture.end.x, field.position.y, field.end.x - picture.end.x, field.size.y)
-		var parts: PackedStringArray = beside.split("/") if number else PackedStringArray()
-		if parts.size() == 2:
-			# "6/20": the 6 large, what it is out of below it.
-			room = room.grow_individual(0, 0, 0, -11)
-			_draw_text("/" + parts[1], Rect2(room.position.x, room.end.y - 3, room.size.x, 14), ink, TEXT_MIN)
-			beside = parts[0]
-		_draw_text(beside, room, LACK if badge_warn and not light else ink, 19 if number else TEXT_MIN)
+	if not badge.is_empty():
+		picture = Rect2(3, field.position.y, size.x * 0.58, field.size.y)
+		_draw_text(badge, Rect2(picture.end.x - 1.0, 0, size.x - picture.end.x - 2.0, size.y), LACK if badge_warn and not light else ink, 20)
 	var filled: float = _fill if is_held() else 0.0
-	var circled: bool = ring >= 0.0 or hold == Hold.CONFIRM or filled > 0.0
-	if circled:
-		var radius: float = minf(picture.size.x, picture.size.y) * 0.5
+	if ring >= 0.0 or hold == Hold.CONFIRM or filled > 0.0:
+		var radius: float = minf(picture.size.x, picture.size.y) * 0.5 - 3.0
 		_draw_ring(picture.get_center(), radius, filled if ring < 0.0 else ring, ink, light)
 		picture = Rect2(picture.get_center() - Vector2.ONE * radius * 0.7, Vector2.ONE * radius * 1.4)
 	_draw_picture(icon, picture, tint)
 
 
 func _draw_wide(ink: Color, art: Color, light: bool) -> void:
-	var side: float = minf(24.0, size.y - 12.0)
-	var picture := Rect2((size.x - side) * 0.5 if is_small else 5.0, (size.y - side) * 0.5, side, side)
+	var side: float = minf(26.0, size.y - 12.0)
+	var picture := Rect2((size.x - side) * 0.5 if is_small else 6.0, (size.y - side) * 0.5, side, side)
 	if icon != null:
-		_draw_picture(icon, picture, Color(ink, art.a) if light and plain_icon else art)
+		var tint: Color = Color(ink, art.a) if light and plain_icon else (icon_tint if not light and icon_tint != Color.WHITE else art)
+		_draw_picture(icon, picture, tint)
 		if ring >= 0.0:
 			_draw_ring(picture.get_center(), side * 0.5 + 2.0, ring, ink, light)
 	if is_small:
 		return
-	var left: float = picture.end.x + 4.0 if icon != null else 5.0
+	var left: float = picture.end.x + 5.0 if icon != null else 5.0
+	if sign != null:
+		# Pictures say it all; the words are for a screen reader.
+		const SIGN := 30.0
+		var place := Rect2(size.x - SIGN - 6.0, (size.y - SIGN) * 0.5, SIGN, SIGN)
+		_draw_picture(sign, place, _tint(sign, ink, light))
+		_draw_text(brief, Rect2(left, 0, place.position.x - left - 2.0, size.y), ink, 20)
+		return
 	var column := Rect2(left, 0, size.x - left - 4, size.y)
-	if note.is_empty() and crew < 0:
-		_draw_text(caption, column, ink, 19)
+	if (note.is_empty() or is_wordless) and crew < 0:
+		_draw_text(caption, column, LACK if short and not light else ink, 19)
 		return
 	var soft: Color = ink if light or look == Look.GREY else KingdomTheme.MUTED
 	# On a narrow phone long words take two lines, under a smaller caption.
@@ -979,70 +1013,85 @@ func _draw_wide(ink: Color, art: Color, light: bool) -> void:
 	if crew < 0:
 		_draw_text(note, second, soft)
 		return
-	# On a narrow phone the word goes first: the number of villagers matters more.
 	const HEAD := 9.0
 	var number: float = _text_width(str(crew), TEXT_SIZE)
-	var word: float = _text_width(note, TEXT_MIN)
-	var spare: float = second.size.x - HEAD - 3.0 - number
-	word = 0.0 if spare < word * 0.8 else minf(word, spare)
-	var x: float = left + maxf(0.0, (second.size.x - word - HEAD - 3.0 - number) * 0.5)
-	if word > 0.0:
-		_draw_text(note, Rect2(x, 27, word, 16), soft, TEXT_MIN)
-	x += word + 2.0
+	var x: float = left + maxf(0.0, (second.size.x - HEAD - 3.0 - number) * 0.5)
 	draw_circle(Vector2(x + HEAD * 0.5, 31.5), 2.6, soft, true, -1.0, true)
 	draw_colored_polygon(PackedVector2Array([Vector2(x, 41), Vector2(x + 1.5, 36), Vector2(x + HEAD - 1.5, 36), Vector2(x + HEAD, 41)]), soft)
-	_draw_text(str(crew), Rect2(x + HEAD + 1.0, 27, number + 1.0, 16), ink)
+	_draw_text(str(crew), Rect2(x + HEAD + 2.0, 27, number + 1.0, 16), ink)
 
 
+## A plan of the next age: who or what comes with it and how many, below it what
+## else it brings. One without such a picture says it in words.
 func _draw_tall(ink: Color, art: Color, light: bool) -> void:
 	const LINE := 15.0
-	_draw_text(caption, Rect2(3, 2, size.x - 6.0, 16), ink)
-	var room := Rect2(3, 19, size.x - 6.0, size.y - 22.0)
-	var words: Array[String] = break_text(need, room.size.x, TEXT_MIN) if not need.is_empty() else ([] as Array[String])
-	for lines: Array[String] in [words, break_text(note, room.size.x, TEXT_MIN) if not note.is_empty() else ([] as Array[String])]:
-		if not lines.is_empty():
-			var height: float = LINE * lines.size()
-			_draw_lines(lines, Rect2(room.position.x, room.end.y - height, room.size.x, height), ink if light or look == Look.GREY or lines == words else MINT, TEXT_MIN)
-			room.size.y -= height
+	var room := Rect2(4, 4, size.x - 8.0, size.y - 8.0)
 	if ring >= 0.0:
-		var radius: float = minf(room.size.x, room.size.y) * 0.5 - 2.0
-		_draw_ring(room.get_center(), radius, ring, ink, light)
-		room = Rect2(room.get_center() - Vector2.ONE * radius * 0.75, Vector2.ONE * radius * 1.5)
-	_draw_picture(icon, room, art)
-
-
-## Name, what it does, and the prices or what is needed. Two prices stand below
-## each other where the card is high enough: side by side they are too small to read.
-func _draw_words(ink: Color, light: bool) -> void:
-	const LINE := 14.0
-	_draw_text(caption, Rect2(3, 1, size.x - (14.0 if plus or kept else 3.0) - 3.0, LINE), ink)
-	_draw_text(note, Rect2(3, 1.0 + LINE, size.x - 6.0, LINE), ink if light or look == Look.GREY else MINT)
-	var foot := Rect2(3, 1.0 + LINE * 2.0, size.x - 6.0, size.y - 2.0 - LINE * 2.0)
-	if not need.is_empty():
-		_draw_text(need, foot.grow_individual(0, 0, 0, -3.0 if progress >= 0.0 else 0.0), ink, TEXT_MIN)
+		var radius: float = minf(room.size.x, room.size.y - LINE) * 0.5 - 1.0
+		var middle := Vector2(room.get_center().x, room.position.y + radius + 1.0)
+		_draw_ring(middle, radius, ring, ink, light)
+		_draw_picture(icon, Rect2(middle - Vector2.ONE * radius * 0.75, Vector2.ONE * radius * 1.5), art)
+		_draw_text(need, Rect2(room.position.x, room.end.y - LINE, room.size.x, LINE), ink)
 		return
+	if gain.is_empty():
+		var lines: Array[String] = break_text(note, room.size.x, TEXT_MIN)
+		_draw_lines(lines, Rect2(room.position.x, room.end.y - LINE * lines.size(), room.size.x, LINE * lines.size()), ink if light or look == Look.GREY else MINT, TEXT_MIN)
+		_draw_picture(icon, room.grow_individual(0, 0, 0, -LINE * lines.size()), art)
+		return
+	var top := room.grow_individual(0, 0, 0, -LINE - 3.0)
+	if not brief.is_empty():
+		_draw_text(brief, Rect2(top.end.x - 14.0, top.position.y, 14.0, top.size.y), ink, 20)
+		top.size.x -= 14.0
+	_draw_picture(icon, top, art)
+	_draw_gain(Rect2(room.position.x, room.end.y - LINE, room.size.x, LINE), ink, light)
+
+
+## An upgrade: whose it is, its prices, and below them what it gives.
+func _draw_upgrade(ink: Color, art: Color, light: bool) -> void:
+	if leads_to != null and need.is_empty():
+		_draw_card(ink, art, light)
+		return
+	const FOOT := 18.0
+	var top := Rect2(3, 4, size.x - 6.0, size.y - FOOT - 6.0)
+	var side := Rect2(top.position.x + 27.0, top.position.y, top.size.x - 27.0, top.size.y)
+	_draw_picture(icon, Rect2(top.position, Vector2(26.0, top.size.y)), art)
+	if leads_to != null:
+		_draw_picture(leads_to, Rect2(size.x * 0.5 - 9.0, size.y - FOOT - 2.0, 18.0, 18.0), art)
+	else:
+		_draw_gain(Rect2(3, size.y - FOOT - (3.0 if progress >= 0.0 else 1.0), size.x - 6.0, FOOT - 2.0), ink, light)
+	if need.is_valid_int() or need.ends_with(" s"):
+		_draw_text(need.trim_suffix(" s"), side, ink, 16)
+	elif not need.is_empty():
+		_draw_clock(side.get_center(), ink, light)
+	else:
+		_draw_prices(side, ink, light)
+
+
+## "+3" beside a sword.
+func _draw_gain(area: Rect2, ink: Color, light: bool) -> void:
+	const SIDE := 13.0
+	var glyph: float = SIDE + 3.0 if gain_icon != null else 0.0
+	var width: float = minf(_text_width(gain, 15), area.size.x - glyph)
+	var x: float = area.position.x + (area.size.x - width - glyph) * 0.5
+	if gain_icon != null:
+		_draw_picture(gain_icon, Rect2(x, area.get_center().y - SIDE * 0.5, SIDE, SIDE), _tint(gain_icon, ink, light))
+	_draw_text(gain, Rect2(x + glyph, area.position.y, width + 1.0, area.size.y), ink if light or look == Look.GREY else MINT, 15)
+
+
+## Below each other, in the middle of `area`.
+func _draw_prices(area: Rect2, ink: Color, light: bool) -> void:
 	var prices: Array = _prices()
-	var widths: Array = prices.map(_price_width)
-	var time: float = _text_width(_time(), TEXT_MIN) + TIME_GAP if shows_seconds() else 0.0
-	if _is_stacked():
-		var column: float = widths.max()
-		if time > 0.0:
-			_draw_text(_time(), Rect2((size.x + column + time) * 0.5 - time + TIME_GAP, foot.position.y, time - TIME_GAP, foot.size.y), Color(ink, 0.75), TEXT_MIN)
-		for index: int in prices.size():
-			_draw_price(prices[index], str(int(cost[prices[index]])), Rect2((size.x - column - time) * 0.5, foot.position.y + index * foot.size.y / prices.size(), column, foot.size.y / prices.size()), ink, light)
-		return
-	var width: float = widths.reduce(func(sum: float, each: float) -> float: return sum + each, 4.0 * (prices.size() - 1))
-	var squeeze: float = minf(1.0, (size.x - 3.0) / maxf(1.0, width))
-	if squeeze < 1.0:
-		cut.append("prices")
-	if time > 0.0:
-		_draw_text(_time(), Rect2((size.x + width + time) * 0.5 - time + TIME_GAP, foot.position.y, time - TIME_GAP, foot.size.y), Color(ink, 0.75), TEXT_MIN)
-	draw_set_transform(Vector2((size.x - width * squeeze - time) * 0.5, 0), 0.0, Vector2(squeeze, 1.0))
-	var x: float = 0.0
-	for index: int in prices.size():
-		_draw_price(prices[index], str(int(cost[prices[index]])), Rect2(x, foot.position.y, widths[index], foot.size.y), ink, light)
-		x += widths[index] + 4.0
-	draw_set_transform(Vector2.ZERO)
+	var line: float = minf(PRICE_LINE, area.size.y / maxf(1.0, prices.size()))
+	var y: float = area.position.y + (area.size.y - line * prices.size()) * 0.5
+	for kind: String in prices:
+		_draw_price(kind, str(int(cost[kind])), Rect2(area.position.x, y, area.size.x, line), ink, light)
+		y += line
+
+
+## A line icon is light: on a light plate it takes the ink. Paintings stay as they are.
+func _tint(picture: Texture2D, ink: Color, light: bool) -> Color:
+	var alpha: float = 0.42 if look == Look.GREY or inert else 1.0
+	return Color(ink, alpha) if light and picture.resource_path.begins_with(LINE_ICONS) and picture not in [CommandIcons.get_icon("food"), CommandIcons.get_icon("wood"), CommandIcons.get_icon("gold")] else Color(1, 1, 1, alpha)
 
 
 func _prices() -> Array:
@@ -1051,25 +1100,6 @@ func _prices() -> Array:
 
 func _price_width(kind: String) -> float:
 	return 11.0 + _text_width(str(int(cost[kind])), TEXT_MIN)
-
-
-## Two prices below each other, on a TEXT card that is high enough.
-func _is_stacked() -> bool:
-	var count: int = _prices().size()
-	return count > 1 and size.y - 30.0 >= PRICE_LINE * count - 1.0
-
-
-func _time() -> String:
-	return "%d s" % seconds
-
-
-## Its time has room beside the prices.
-func shows_seconds() -> bool:
-	if seconds <= 0 or not need.is_empty() or _prices().is_empty():
-		return false
-	var widths: Array = _prices().map(_price_width)
-	var wide: float = widths.max() if _is_stacked() else widths.reduce(func(sum: float, each: float) -> float: return sum + each, 4.0 * (widths.size() - 1))
-	return wide + TIME_GAP + _text_width(_time(), TEXT_MIN) <= size.x - 4.0
 
 
 ## One line, or two when it is wider than `room`, as even as they come out.

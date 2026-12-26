@@ -49,6 +49,8 @@ var _handlers: Dictionary[StringName, Callable] = {}
 var _line: Label
 var _said: String = ""
 var _said_left: float = 0.0
+## It only confirms what one sees: see `note`.
+var _is_note: bool = false
 var _said_at: int = -FRESH_MSEC
 ## Where the line asked for a second tap last, and when.
 var _again_at: Vector2 = Vector2.INF
@@ -104,7 +106,10 @@ func _ready() -> void:
 			_tell_undo()
 			return
 		var undone: String = undo.pop()
-		say("Too late to undo" if undone.is_empty() else "Undone: " + undone))
+		if undone.is_empty():
+			say("Too late to undo")
+		else:
+			note("Undone: " + undone))
 	_line = Label.new()
 	_line.name = "Line"
 	_line.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -226,6 +231,7 @@ func close_bar(keeps_line: bool = false) -> void:
 		var said: String = _said
 		var left: float = _said_left
 		var at: int = _said_at
+		var noted: bool = _is_note
 		# Closed by the player's own hand, which goes on to the map.
 		_left.is_soon = keeps_line
 		_put_away(bar_name)
@@ -234,6 +240,8 @@ func close_bar(keeps_line: bool = false) -> void:
 		_after_bar_change()
 		if keeps_line and left > 0.0:
 			say(said, left)
+			_is_note = noted
+			_show_line()
 			# It is no answer to what the finger does next.
 			_said_at = at
 
@@ -325,8 +333,17 @@ func apply_layout(safe: Rect2, whole: Rect2 = Rect2()) -> void:
 ## One short sentence above the bar. It gives way after `seconds`.
 func say(text: String, seconds: float = SAY_SECONDS) -> void:
 	_said = text
+	_is_note = false
 	_said_at = Time.get_ticks_msec()
 	_said_left = minf(seconds, SAY_IN_LESSON) if _panels[LESSON_AREA].visible else seconds
+	_show_line()
+
+
+## An order went out as it was given, and the map or a button shows it: not drawn.
+## `line_shown` has it all the same, for tests and for rules that ask what came last.
+func note(text: String, seconds: float = SAY_SECONDS) -> void:
+	say(text, seconds)
+	_is_note = true
 	_show_line()
 
 
@@ -341,6 +358,11 @@ func is_saying() -> bool:
 
 
 func line_shown() -> String:
+	return _said if _said_left > 0.0 and not _said.is_empty() else _line.text
+
+
+## Only what can be read on the screen.
+func line_drawn() -> String:
 	return _line.text
 
 
@@ -348,14 +370,20 @@ func line_shown() -> String:
 ## seen, so the card that opens the bar is pointed at instead.
 func highlight(id: StringName) -> bool:
 	_highlighted = id
-	var target: StringName = id
-	for bar: StringName in _bars:
-		if bar != bar_name and _bars[bar].cards.has(id):
-			target = _openers.get(bar, &"")
+	var opener: StringName = opener_for(id)
+	var target: StringName = opener if opener != &"" else id
 	var found: bool = false
 	for each: DeckPanel in _all():
 		found = each.highlight(target) or found
 	return found
+
+
+## The button that opens the bar in which this card is, &"" while it can be seen.
+func opener_for(id: StringName) -> StringName:
+	for bar: StringName in _bars:
+		if bar != bar_name and _bars[bar].cards.has(id):
+			return _openers.get(bar, &"")
+	return &""
 
 
 ## The id last pointed at, also when its bar is closed.
@@ -557,7 +585,7 @@ func _show_line() -> void:
 	if geometry.is_empty():
 		return
 	var lesson: LessonPlate = _panels[LESSON_AREA]
-	var text: String = _said if _said_left > 0.0 else ""
+	var text: String = _said if _said_left > 0.0 and not _is_note else ""
 	if text.is_empty():
 		text = lesson.line_text()
 	if text.is_empty() and bar_name != &"":
@@ -615,4 +643,5 @@ func _show_undo() -> void:
 	_panels[&"undo"].visible = undo.size() > 0
 	_undo_card.waits = int(undo.newest_label().ends_with(KeptTap.WAITS))
 	_undo_card.note = undo.newest_label().trim_suffix(KeptTap.WAITS)
+	_undo_card.apply(CardPictures.undo(_undo_card.note))
 	_undo_card.accessibility_name = "Undo " + undo.newest_label()

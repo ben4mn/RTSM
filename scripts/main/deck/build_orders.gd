@@ -259,19 +259,20 @@ func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming:
 	var cost: Dictionary = BuildingData.get_building_cost(type, 0)
 	var bargain: bool = GameManager.pays_half_for_town(0)
 	var state: Dictionary = {"visible": true, "fresh": _news.is_new(id) and not bargain,
-		"wanted": bargain and type == B.TOWN_CENTER or sites.wish != "" and type == B.RESOURCE_CAMP, "cost": cost, "missing": {}, "note": "", "look": DeckCard.Look.NORMAL,
+		"wanted": bargain and type == B.TOWN_CENTER or sites.wish != "" and type == B.RESOURCE_CAMP, "cost": cost, "missing": {}, "note": "", "sign": null, "look": DeckCard.Look.NORMAL,
 		"badge": str(coming) if coming > 0 else ""}
 	if type == B.RESOURCE_CAMP:
 		var kind: String = _camp_kind(_plan) if id not in [_lit, _dragged] else ""
 		if _is_camp_held() and id not in [_lit, _dragged]:
 			kind = _held["kind"]
 		state.merge({"caption": BuildBar.camp_name(kind), "accessibility_name": BuildBar.camp_name(kind),
-			"badge": "", "icon": BuildBar.icon_of(type) if kind == "" else CommandIcons.get_icon(kind)}, true)
+			"badge": "", "leads_to": CommandIcons.get_icon(kind)}, true)
 		(deck.panel(&"build") as BuildBar).camps_coming = coming
 	if id == _lit or id == _dragged:
 		state["look"] = DeckCard.Look.LIT
 		if id == _dragged:
 			state["note"] = "Cancel"
+			state["sign"] = CommandIcons.get_icon("close")
 	else:
 		state["missing"] = ResourceManager.get_missing_resources(0, cost)
 		if not free and _next_builder(type) == null:
@@ -279,7 +280,7 @@ func _state(id: StringName, type: int, snapshot: Dictionary, free: bool, coming:
 		elif type == B.RESOURCE_CAMP and not _is_camp_held() and _plan_is_news() and _plan["glows"] and (state["missing"] as Dictionary).is_empty():
 			state["look"] = DeckCard.Look.GOLD
 	if type == B.HOUSE and _are_homes_full():
-		state.merge({"look": DeckCard.Look.GREY, "note": "Full", "missing": {}}, true)
+		state.merge({"look": DeckCard.Look.GREY, "note": "Full", "sign": CommandIcons.get_icon("population"), "missing": {}}, true)
 	return state
 
 
