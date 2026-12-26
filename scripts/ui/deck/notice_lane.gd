@@ -17,7 +17,7 @@ const SHORT_WIDTH := 150.0
 const TEXT_SIZE := 19
 const NOTE_SIZE := 14
 const BACK_WORD := "Back"
-const ICON_ROOM := 33.0
+const ICON_ROOM := 37.0
 const PADDING := 10.0
 ## A card that goes still catches the tap that was meant for it.
 const LEAVE_MSEC := 300
@@ -35,6 +35,12 @@ const BELL_WORDS: Dictionary[String, Array] = {
 	"hide": ["Hide", "villagers", preload("res://assets/ui/icons/bell.svg")],
 	"work": ["Back", "to work", preload("res://assets/ui/icons/repair.svg")],
 }
+
+## Bell card in a building's bar -> what happens to the villagers.
+const BELL_SIGN: Dictionary[bool, Texture2D] = {false: preload("res://assets/ui/icons/garrison.svg"), true: preload("res://assets/ui/icons/repair.svg")}
+## A card of pictures: wide enough for a thumb and a number.
+const SIGN_ROOM := 78.0
+const BRIEF_ROOM := 5.0
 
 var _first: Rect2
 var _second: Rect2
@@ -91,6 +97,7 @@ func refresh(snapshot: Dictionary) -> void:
 	if not back.is_empty():
 		cards[RAID].look = DeckCard.Look.NORMAL
 		cards[RAID].icon = CommandIcons.get_icon("back")
+		_picture(RAID, CardPictures.of_words(back["note"]), _number_in(back["note"]))
 		_words(RAID, BACK_WORD, back["note"] if _is_short(RAID) else "", back["note"])
 		cards[RAID].tooltip_text = "Back to where you were"
 	elif not raid.is_empty():
@@ -98,6 +105,7 @@ func refresh(snapshot: Dictionary) -> void:
 			cards[RAID].ignore_presses(DeckCard.TURN_MSEC)
 		cards[RAID].look = DeckCard.Look.ALARM
 		cards[RAID].icon = CommandIcons.get_icon("attack")
+		_picture(RAID, CardPictures.of_words(raid["where"]), _number_in(raid["count"]))
 		_words(RAID, raid["count"], raid["where"], raid.get("also", ""))
 		cards[RAID].tooltip_text = "Show it and pick the soldiers there"
 	_show(RAID, not raid.is_empty() or not back.is_empty())
@@ -109,6 +117,7 @@ func refresh(snapshot: Dictionary) -> void:
 		_rings = bell
 		var words: Array = BELL_WORDS[bell]
 		cards[BELL].icon = words[2]
+		_picture(BELL, CardPictures.man(UnitData.UnitType.VILLAGER), "")
 		_words(BELL, words[0], words[1])
 		cards[BELL].look = DeckCard.Look.GOLD if field.get("bell_now", true) else DeckCard.Look.NORMAL
 	_show(BELL, bell != "")
@@ -187,6 +196,19 @@ func _is_narrow() -> bool:
 	return _first.size.x < SHORT_WIDTH
 
 
+## Then the words are only spoken. Null: they are written.
+func _picture(id: StringName, sign: Texture2D, brief: String) -> void:
+	cards[id].sign = sign
+	cards[id].brief = brief
+
+
+static func _number_in(text: String) -> String:
+	for word: String in text.split(" "):
+		if word.is_valid_int():
+			return word
+	return ""
+
+
 ## One line where there is room (`more` goes small below it), else two short
 ## ones without a picture.
 func _words(id: StringName, head: String, tail: String, more: String = "") -> void:
@@ -202,7 +224,9 @@ func _fit(id: StringName) -> void:
 	var area: Rect2 = _first if id in [RAID, NEWS[0]] else _bell if id == BELL and _bell.has_area() else _second
 	if id == NEWS[0] and not cards[NEWS[1]].visible and not cards[BELL].visible:
 		area.size.x = minf(MAX_WIDTH, _whole.size.x)
-	if _is_short(id):
+	if card.sign != null:
+		area.size.x = minf(area.size.x, SIGN_ROOM + (DeckCard._text_width(card.brief, TEXT_SIZE) + BRIEF_ROOM if card.brief != "" else 0.0))
+	elif _is_short(id):
 		if id in [RAID, BELL]:
 			card.icon = null
 	else:

@@ -153,13 +153,10 @@ func _test_gold_square() -> void:
 	expect(_orders.marks.links.is_empty() and _orders.marks.square.is_empty(), "the marks stay with the row closed")
 	map.selection_mgr.select_single(barracks)
 	await frames(2)
-	deck_refresh()
-	expect(deck.snapshot["building"]["line"] == "House beside it: trains 25% faster", "its bar says %s" % deck.snapshot["building"]["line"])
+	_orders.tick()
+	expect(_orders.marks.links.size() == 1, "no line to its House while it is picked")
 	map.selection_mgr.deselect_all()
 
-
-func deck_refresh() -> void:
-	main.deck_orders.refresh()
 
 
 func _test_firsts() -> void:

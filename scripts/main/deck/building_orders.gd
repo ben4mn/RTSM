@@ -109,15 +109,6 @@ func add_to_snapshot(snapshot: Dictionary) -> void:
 	elif _picked.is_researching() and not TechData.is_age_research(_picked.research_id):
 		data["cancel"] = {"what": "upgrade"}
 	data["demolish"] = _picked.state == BuildingBase.State.ACTIVE and _picked.building_type != BuildingData.BuildingType.TOWN_CENTER
-	if Garrison.is_town_ringing([_picked]):
-		data["line"] = "Villagers hide. Tap Bell to send them back to work."
-	elif _picked.is_researching() and not TechData.is_age_research(_picked.research_id):
-		data["line"] = "%s under way" % UpgradeText.title(_picked.research_id)
-	elif UnitData.UnitType.VILLAGER in _picked.trainable_units and _picked.state == BuildingBase.State.ACTIVE:
-		data["line"] = "Tap food, a tree or gold for new Villagers"
-	elif _picked.state == BuildingBase.State.ACTIVE and NeighbourData.HELPER.has(_picked.building_type):
-		var helper: String = DeckWords.building(NeighbourData.HELPER[_picked.building_type])
-		data["line"] = "%s beside it: %s" % [helper if Neighbours.helper_of(_picked) != null else "With a " + helper, NeighbourData.gain(_picked.building_type)]
 
 
 ## They are to build it and none is there yet. A guest cannot tell.
@@ -246,7 +237,7 @@ func _cancel(kind: StringName, count: int) -> void:
 		_cancel_revision = queue.order_revision
 		_cancel_until = Time.get_ticks_msec() + TrainOrders.ANSWER_MSEC
 		main._on_cancel_queue_requested(_picked, queue.queue.size() - 1)
-		deck.say("%s cancelled, all paid back" % DeckWords.unit(type))
+		deck.note("%s cancelled, all paid back" % DeckWords.unit(type))
 		if queue.queue.is_empty():
 			deck.card(CANCEL).consume_press()
 			deck.card(CANCEL).ignore_presses(TURN_GUARD_MSEC)
@@ -254,7 +245,7 @@ func _cancel(kind: StringName, count: int) -> void:
 		deck.card(CANCEL).consume_press()
 		var title: String = UpgradeText.title(_picked.research_id)
 		main._on_building_action_requested(_picked, BuildingBase.CANCEL_RESEARCH_ACTION)
-		deck.say("%s cancelled, all paid back" % title)
+		deck.note("%s cancelled, all paid back" % title)
 
 
 func _cancel_answered() -> bool:

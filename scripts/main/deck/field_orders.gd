@@ -769,7 +769,10 @@ func _go_to_raid(raid: Dictionary) -> void:
 		_army().expect_call()
 		return
 	if just_picked.size() > there.size() and not ArmyPicker.are_all_in(just_picked, there):
-		deck.say(_who_could_come() if not just_picked.any(func(unit: UnitBase) -> bool: return unit in there) else "%d picked.%s" % [just_picked.size(), ArmyPicker.HELP_TAP])
+		if just_picked.any(func(unit: UnitBase) -> bool: return unit in there):
+			deck.note("%d picked.%s" % [just_picked.size(), ArmyPicker.HELP_TAP])
+		else:
+			deck.say(_who_could_come())
 		return
 	main.game_map.selection_mgr.select_many(there)
 	_army().note_pick()
@@ -778,7 +781,7 @@ func _go_to_raid(raid: Dictionary) -> void:
 		_army().expect_call()
 		deck.say("%d here. Tap Army to call %d." % [there.size(), called.size()])
 	else:
-		deck.say("1 soldier here is picked" if there.size() == 1 else "%d soldiers here are picked" % there.size())
+		deck.note("1 soldier here is picked" if there.size() == 1 else "%d soldiers here are picked" % there.size())
 
 
 ## Those of `here` who are not on a march to somewhere else, if there are any.
@@ -857,7 +860,7 @@ func _go_back() -> void:
 	_back = {}
 	main.game_map.selection_mgr.select_many(people)
 	_army().note_pick(ordered)
-	deck.say("%d picked." % people.size() if not people.is_empty() else "")
+	deck.note("%d picked." % people.size() if not people.is_empty() else "")
 	# They went on with what they do.
 	var soldiers: Array[UnitBase] = []
 	soldiers.assign(people.filter(_army().picker.is_fighter))

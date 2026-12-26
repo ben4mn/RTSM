@@ -10,7 +10,7 @@ const THEIRS := Color("ff9d8a")
 
 
 func build() -> void:
-	add_card(&"field:sacred", {"layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon("sacred"), "plain_icon": true, "tooltip_text": "Show the Sacred Site"})
+	add_card(&"field:sacred", {"layout": DeckCard.Layout.WIDE, "icon": CommandIcons.get_icon("sacred"), "plain_icon": true, "is_wordless": true, "tooltip_text": "Show the Sacred Site"})
 	hide()
 
 
@@ -61,8 +61,10 @@ static func describe(status: Dictionary) -> Dictionary:
 	var look := DeckCard.Look.NORMAL
 	if wake <= 0.0 and remaining <= NEAR_SECONDS and status.get("clock_ticking", false):
 		look = DeckCard.Look.GOLD if owner == 0 else DeckCard.Look.ALARM
-	return {"caption": clock(time), "note": note, "ring": ring, "look": look,
-		"ring_color": OURS if owner == 0 else (THEIRS if owner == 1 else KingdomTheme.PARCHMENT),
+	var side: Color = OURS if owner == 0 else (THEIRS if owner == 1 else KingdomTheme.PARCHMENT)
+	# "!": yours, and you are about to lose it.
+	return {"caption": clock(time), "note": note, "ring": ring, "look": look, "badge": "!" if owner == 0 and wake <= 0.0 and note != "Yours" and note != "Taking" else "",
+		"ring_color": side, "icon_tint": side,
 		"accessibility_name": "Sacred Site, %s, %s" % [note, clock(time)]}
 
 

@@ -158,7 +158,7 @@ func _test_views() -> void:
 				if card.visible:
 					shown.append(card)
 			var where: String = "%s at %s" % [state[0], screen]
-			var narrow: bool = screen.x < 600.0
+			var narrow: bool = lane._is_narrow()
 			_expect(shown.size() == (state[2] if not narrow else (2 if state[0] == "raid and bell" else 1)), "%d notices, %s" % [shown.size(), where])
 			for card: DeckCard in shown + [deck.card(&"field:pause"), deck.card(&"field:sacred")]:
 				var rect: Rect2 = card.get_global_rect()
@@ -167,8 +167,8 @@ func _test_views() -> void:
 					_expect(place.grow(0.5).encloses(rect) and rect.size.x <= NoticeLane.MAX_WIDTH, "%s leaves its place, %s" % [card.id, where])
 				if card.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 					_expect(rect.size.x >= 48.0 and rect.size.y >= 48.0, "%s is too small, %s: %s" % [card.id, where, rect.size])
-				for text: String in [card.caption, card.note]:
-					var room: float = rect.size.x - (33.0 if card.icon != null else 5.0) - 4.0
+				for text: String in [card.caption, "" if card.is_wordless else card.note] if card.sign == null else [card.brief]:
+					var room: float = rect.size.x - (71.0 if card.sign != null else 37.0 if card.icon != null else 5.0) - 4.0
 					_expect(DeckCard.FACE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, DeckCard.TEXT_MIN).x * 0.8 <= room + 0.5, "%s is cut, %s" % [text, where])
 			if shown.size() == 2:
 				_expect(not shown[0].get_global_rect().intersects(shown[1].get_global_rect()), "two notices overlap, %s" % where)

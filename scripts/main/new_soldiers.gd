@@ -167,7 +167,7 @@ func _set_out(group: Array[Dictionary], place: Vector2) -> void:
 
 func _say_healed(count: int) -> void:
 	if count > 0 and not _main.hud.deck.is_saying():
-		_main.hud.deck.say("%d healed, back to the army." % count)
+		_main.hud.deck.note("%d healed, back to the army." % count)
 
 
 ## Where he is to go now; Vector2.INF: nowhere.

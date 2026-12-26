@@ -68,7 +68,7 @@ func refresh(snapshot: Dictionary) -> void:
 	cards[BuildingOrders.DEMOLISH].visible = data["demolish"] and repair.is_empty()
 	cards[BuildingOrders.REPAIR].visible = not repair.is_empty()
 	if not repair.is_empty():
-		cards[BuildingOrders.REPAIR].apply({"note": repair["note"], "look": DeckCard.Look.NORMAL if repair["why"] == "" else DeckCard.Look.GREY})
+		cards[BuildingOrders.REPAIR].apply({"note": repair["note"], "sign": CardPictures.man(UnitData.UnitType.VILLAGER), "look": DeckCard.Look.NORMAL if repair["why"] == "" else DeckCard.Look.GREY})
 	for index: int in MAKES.size():
 		var card: DeckCard = cards[MAKES[index]]
 		card.visible = index < data["makes"].size()
@@ -117,9 +117,10 @@ func line_text() -> String:
 func _action_state(action: Dictionary, title: String) -> Dictionary:
 	var block: String = action["block"]
 	var state: Dictionary = {"caption": title, "accessibility_name": title, "icon": load(action["icon"]) if not action["icon"].is_empty() else null,
-		"cost": action["cost"], "missing": action["missing"], "progress": action["progress"], "note": "", "badge": "", "look": DeckCard.Look.NORMAL}
+		"cost": action["cost"], "missing": action["missing"], "progress": action["progress"], "note": "", "sign": null, "badge": "", "look": DeckCard.Look.NORMAL}
 	if action["progress"] >= 0.0:
 		state["note"] = "Coming"
+		state["sign"] = CommandIcons.get_icon("queue")
 	elif block not in ["", "busy"]:
 		state["look"] = DeckCard.Look.GREY
 	return state
@@ -130,13 +131,17 @@ func _special_state(action: Dictionary) -> Dictionary:
 		Garrison.ACTION_BELL:
 			var state: Dictionary = _action_state(action, "Bell")
 			state["note"] = "To work" if action["active"] else "Hide all"
+			state["sign"] = NoticeLane.BELL_SIGN[action["active"]]
 			return state
 		Garrison.ACTION_RELEASE:
 			var state: Dictionary = _action_state(action, "Out")
 			state["note"] = "%d inside" % action["inside"]
+			state["sign"] = CommandIcons.get_icon("move")
+			state["badge"] = str(action["inside"])
 			return state
 	var state: Dictionary = _action_state(action, "Builder")
 	state["note"] = "Send"
+	state["sign"] = CommandIcons.get_icon("build")
 	return state
 
 
@@ -148,14 +153,14 @@ func _show_cancel(cancel: Dictionary) -> void:
 	_let_go_if_new(card, cancel["what"])
 	match cancel["what"]:
 		"site":
-			card.apply({"caption": "Cancel", "note": "", "icon": CommandIcons.get_icon("clear"), "hold": DeckCard.Hold.CONFIRM, "hold_msec": DEMOLISH_MSEC})
+			card.apply({"caption": "Cancel", "note": "", "sign": null, "icon": CommandIcons.get_icon("clear"), "hold": DeckCard.Hold.CONFIRM, "hold_msec": DEMOLISH_MSEC})
 		"unit":
-			card.apply({"caption": "Cancel", "note": "Last", "icon": load(UnitData.get_unit_icon_path(cancel["type"], 0)), "hold": DeckCard.Hold.REPEAT, "hold_msec": 0})
+			card.apply({"caption": "Cancel", "note": "Last", "sign": CommandIcons.get_icon("close"), "icon": load(UnitData.get_unit_icon_path(cancel["type"], 0)), "hold": DeckCard.Hold.REPEAT, "hold_msec": 0})
 		"upgrade":
-			card.apply({"caption": "Cancel", "note": "Upgrade", "icon": CommandIcons.get_icon("undo"), "hold": DeckCard.Hold.NONE, "hold_msec": 0})
+			card.apply({"caption": "Cancel", "note": "Upgrade", "sign": CommandIcons.get_icon("close"), "icon": CommandIcons.get_icon("research"), "hold": DeckCard.Hold.NONE, "hold_msec": 0})
 
 
-## Name and health, at the left end of the line.
+## Its health, at the left end of the line, while some of it is missing.
 class Head extends Control:
 	var _title: String = ""
 	var _share: float = 1.0
@@ -173,10 +178,8 @@ class Head extends Control:
 			queue_redraw()
 
 	func _draw() -> void:
-		if _title.is_empty():
+		if _title.is_empty() or _share >= 1.0 and not _is_site:
 			return
-		draw_string_outline(DeckCard.FACE, Vector2(2, 12), _title, HORIZONTAL_ALIGNMENT_LEFT, size.x, 15, 6, KingdomTheme.INK)
-		draw_string(DeckCard.FACE, Vector2(2, 12), _title, HORIZONTAL_ALIGNMENT_LEFT, size.x, 15, KingdomTheme.PARCHMENT)
 		var bar := Rect2(2, 17, 90, 5)
 		draw_rect(bar.grow(1), KingdomTheme.INK)
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * _share, bar.size.y)), DeckCard.MINT if _is_site or _share > 0.5 else DeckCard.LACK)

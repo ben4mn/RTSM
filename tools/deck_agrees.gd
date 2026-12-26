@@ -25,7 +25,7 @@ static func problems(main: Node, age: int) -> Array[String]:
 	var bar: UpgradesBar = deck.panel(&"upgrades")
 	var heading: UpgradesBar.Heading = bar._heading
 	if GameManager.is_age_requirement_met(0, age + 1):
-		if heading._title != DeckWords.AGES[age + 1] or heading._cost != GameManager.get_age_up_cost(0, age + 1):
+		if "Age " + heading._title != DeckWords.AGES[age + 1] or heading._cost != GameManager.get_age_up_cost(0, age + 1):
 			wrong.append("the next age shows %s for %s" % [heading._title, heading._cost])
 	elif heading._title != "":
 		wrong.append("%s can be chosen before its building stands" % DeckWords.AGES[age + 1])
