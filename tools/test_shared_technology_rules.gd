@@ -118,9 +118,11 @@ func _run() -> void:
 	_expect(bool(_gm.call("try_start_research", 1, ai_forge, "forging")), "AI starts the same paid Forging research")
 	_finish_research([human_forge, ai_forge])
 	var forging_attack: int = int(TechData.get_research_definition("forging")["effects"]["attack"])
+	var gift: int = int(TechData.get_research_definition("first_smithy")["effects"]["attack"])
 	for player_id: int in [0, 1]:
+		_expect(_gm.call("has_research", player_id, "first_smithy"), "player %d gets the gift of a first Smithy" % player_id)
 		_expect(_gm.call("has_research", player_id, "forging"), "player %d completed forge can research" % player_id)
-		_expect(int(_gm.call("get_attack_bonus", player_id)) == forging_attack, "player %d forging applies +%d exactly once" % [player_id, forging_attack])
+		_expect(int(_gm.call("get_attack_bonus", player_id)) == forging_attack + gift, "player %d forging applies +%d exactly once" % [player_id, forging_attack])
 		var expected: Dictionary = human_before.duplicate() if player_id == 0 else ai_before.duplicate()
 		expected["food"] -= 100
 		expected["gold"] -= 50

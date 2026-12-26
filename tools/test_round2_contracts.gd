@@ -189,7 +189,7 @@ func _check_context_actions() -> void:
 	check(smith.research_id == "forging" and not GameManager.has_research(0, "forging") and smith.get_context_actions(0)[0].progress == 0.0, "the context action starts the timed research")
 	var forging_seconds: float = TechData.get_research_definition("forging").time
 	main._advance_production_queues(forging_seconds + 0.5)
-	check(GameManager.has_research(0, "forging") and GameManager.get_modifier(0, "attack") == 1.0 and GameManager.get_attack_bonus(0) == 1, "context action researches Forging into the registry")
+	check(GameManager.has_research(0, "forging") and GameManager.get_modifier(0, "attack") == 2.0 and GameManager.get_attack_bonus(0) == 2, "context action researches Forging into the registry, beside the gift of a first Smithy")
 	check(ResourceManager.get_all_resources(0) == {"food": 1900, "wood": 2000, "gold": 1950}, "research charges its exact cost once")
 	check(_events == ["started:0:forging:true:%s" % forging_seconds, "completed:0:forging"], "research_started (with its duration) precedes research_completed: " + str(_events))
 	check(smith.perform_context_action(0, "research:forging") == "Research unavailable" and ResourceManager.get_resource(0, "food") == 1900, "a completed tech cannot be bought twice")
@@ -246,7 +246,7 @@ func _check_save_round_trip() -> bool:
 	var data: Dictionary = STATE.new().capture(main)
 	check(STATE.validate(data).is_empty(), "schema-2 capture validates: " + STATE.validate(data))
 	check(data.schema == 3 and data.ext is Dictionary and data.ext.get("probe", {}).get("counter") == 41, "capture stores the registered extension section")
-	check(data.manager.player_modifiers == {0: {"attack": 1.0, "armor": 1.0, "tier_1": 2.0}, 1: {"gather_wood": 0.2}} and not data.manager.has("player_upgrades"), "capture stores the modifier registry: " + str(data.manager.player_modifiers))
+	check(data.manager.player_modifiers == {0: {"attack": 2.0, "armor": 1.0, "tier_1": 2.0}, 1: {"gather_wood": 0.2}} and not data.manager.has("player_upgrades"), "capture stores the modifier registry: " + str(data.manager.player_modifiers))
 	var old: Dictionary = data.duplicate(true)
 	old.schema = 1
 	check(STATE.validate(old) == "This save belongs to a different game version.", "schema-1 checkpoints are rejected with the existing message")
@@ -272,8 +272,8 @@ func _check_save_round_trip() -> bool:
 	check(_restored.get("counter") == 41 and _restored.get("tc") == main._player_town_center and main._player_town_center != null, "extension data and actor references round-trip")
 	check(int(_restored.get("units", 0)) == main._player_units[0].size() and int(_restored.get("smith_hp", -1)) != -1, "restore phase already sees every spawned actor: " + str(_restored))
 	check(_finalized.get("marker") == _marker and is_instance_valid(_marker) and _marker.get_parent() == main, "a node bound by the extension resolves by its saved identity")
-	check(GameManager.player_modifiers == {0: {"attack": 1.0, "armor": 1.0, "tier_1": 2.0, "villager_hp": 10.0}, 1: {"gather_wood": 0.2}}, "modifier registry round-trips, and an old save in the second age gains the free health: " + str(GameManager.player_modifiers))
-	check(GameManager.get_attack_bonus(0) == 1 and GameManager.get_armor_bonus(0) == 1 and GameManager.has_research(0, "forging") and GameManager.has_research(0, "scale_mail"), "restored research still applies through the legacy getters")
+	check(GameManager.player_modifiers == {0: {"attack": 2.0, "armor": 1.0, "tier_1": 2.0, "villager_hp": 10.0}, 1: {"gather_wood": 0.2}}, "modifier registry round-trips, and an old save in the second age gains the free health: " + str(GameManager.player_modifiers))
+	check(GameManager.get_attack_bonus(0) == 2 and GameManager.get_armor_bonus(0) == 1 and GameManager.has_research(0, "forging") and GameManager.has_research(0, "scale_mail"), "restored research still applies through the legacy getters")
 	check(_smith() != null and _smith().hp == smith_full_hp() - 37, "restored Blacksmith keeps its saved state")
 	GameManager.set_paused(false)
 	return true
@@ -333,7 +333,7 @@ func _check_network() -> void:
 	main.ext.register_snapshot("probe_empty", func(_slot: int) -> Variant: return null)
 	var snapshot: Dictionary = server._snapshot_for(0)
 	check(snapshot.get("ext", {}).get("probe") == {"slot": 0, "n": 3} and not snapshot.ext.has("probe_empty") and snapshot.ext.has("research") and server._snapshot_for(1).ext.probe.slot == 1, "snapshot.ext carries each provider's per-recipient section and omits null")
-	check(snapshot.get("modifiers") == GameManager.player_modifiers[0] and not snapshot.has("upgrades") and snapshot.modifiers.get("attack") == 1.0, "snapshot replicates the owner's modifier registry")
+	check(snapshot.get("modifiers") == GameManager.player_modifiers[0] and not snapshot.has("upgrades") and snapshot.modifiers.get("attack") == 2.0, "snapshot replicates the owner's modifier registry")
 	var wire: Variant = JSON.parse_string(JSON.stringify({"ext": snapshot.ext, "modifiers": snapshot.modifiers}))
 	check(wire is Dictionary and wire.ext.probe.n == 3.0, "extension sections survive the JSON wire format")
 	# Client side: a fresh replica adapter applying what the wire delivered.
