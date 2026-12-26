@@ -17,7 +17,7 @@ const SHORT_WIDTH := 150.0
 const TEXT_SIZE := 19
 const NOTE_SIZE := 14
 const BACK_WORD := "Back"
-const ICON_ROOM := 33.0
+const ICON_ROOM := 37.0
 const PADDING := 10.0
 ## A card that goes still catches the tap that was meant for it.
 const LEAVE_MSEC := 300

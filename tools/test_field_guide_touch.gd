@@ -76,10 +76,16 @@ func _check_phone(size: Vector2i, mode: int, limit: int) -> void:
 	await _tap(settings.find_child("GuideTab", true, false))
 	_check_text(settings, mode, limit)
 	var row: Control = settings.find_child("Guide_food", true, false)
+	# The buttons and their names stand above the entries.
+	(settings.get("_scroll") as ScrollContainer).ensure_control_visible(row.get_parent().get_child(row.get_index() + 1))
+	await get_tree().process_frame
 	await _tap(row.get_node("LearnButton"))
 	_expect(row.get_node("Explanation").visible, "tap expands an entry")
 	scroll = settings.get("_scroll")
 	var next: Button = row.get_parent().get_child(row.get_index() + 1).get_node("LearnButton")
+	await get_tree().process_frame
+	(scroll as ScrollContainer).ensure_control_visible(next)
+	await get_tree().process_frame
 	var center := next.get_global_rect().get_center()
 	_expect(scroll.get_global_rect().has_point(center), "swipe starts on a clickable row")
 	await _swipe(center, center - Vector2(0, 100))

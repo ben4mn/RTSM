@@ -971,7 +971,7 @@ func _draw_pad(ink: Color, art: Color, light: bool) -> void:
 		_draw_text(badge, Rect2(picture.end.x - 1.0, 0, size.x - picture.end.x - 2.0, size.y), LACK if badge_warn and not light else ink, 20)
 	var filled: float = _fill if is_held() else 0.0
 	if ring >= 0.0 or hold == Hold.CONFIRM or filled > 0.0:
-		var radius: float = minf(picture.size.x, picture.size.y) * 0.5
+		var radius: float = minf(picture.size.x, picture.size.y) * 0.5 - 3.0
 		_draw_ring(picture.get_center(), radius, filled if ring < 0.0 else ring, ink, light)
 		picture = Rect2(picture.get_center() - Vector2.ONE * radius * 0.7, Vector2.ONE * radius * 1.4)
 	_draw_picture(icon, picture, tint)

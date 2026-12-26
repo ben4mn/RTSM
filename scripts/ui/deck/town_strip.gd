@@ -102,7 +102,7 @@ func _draw_payable(card: DeckCard) -> void:
 	if _payable <= 0:
 		return
 	var light: bool = card.look == DeckCard.Look.GOLD and not card.hushed
-	card._draw_text(str(_payable), Rect2(card.size.x - 19, 2, 16, 16), KingdomTheme.INK if light else DeckCard.MINT, DeckCard.TEXT_SIZE)
+	card._draw_text(str(_payable), Rect2(card.size.x - 14, 1, 13, 15), KingdomTheme.INK if light else DeckCard.MINT, DeckCard.TEXT_SIZE)
 
 
 func _villager() -> TextureRect:

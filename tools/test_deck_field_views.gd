@@ -168,7 +168,7 @@ func _test_views() -> void:
 				if card.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 					_expect(rect.size.x >= 48.0 and rect.size.y >= 48.0, "%s is too small, %s: %s" % [card.id, where, rect.size])
 				for text: String in [card.caption, "" if card.is_wordless else card.note] if card.sign == null else [card.brief]:
-					var room: float = rect.size.x - (71.0 if card.sign != null else 33.0 if card.icon != null else 5.0) - 4.0
+					var room: float = rect.size.x - (71.0 if card.sign != null else 37.0 if card.icon != null else 5.0) - 4.0
 					_expect(DeckCard.FACE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, DeckCard.TEXT_MIN).x * 0.8 <= room + 0.5, "%s is cut, %s" % [text, where])
 			if shown.size() == 2:
 				_expect(not shown[0].get_global_rect().intersects(shown[1].get_global_rect()), "two notices overlap, %s" % where)

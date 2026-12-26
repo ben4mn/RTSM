@@ -174,7 +174,7 @@ func _the_card_says_it() -> void:
 		GameManager.move_hints_left = hints
 		_orders.ask_camp_at(gold)
 		await _open()
-		expect(card(&"build:camp").caption == "Gold camp" and card(&"build:camp").icon == CommandIcons.get_icon("gold"), "the card says %s" % card(&"build:camp").caption)
+		expect(card(&"build:camp").caption == "Gold camp" and card(&"build:camp").leads_to == CommandIcons.get_icon("gold"), "the card says %s" % card(&"build:camp").caption)
 		tap(&"build:camp")
 		await frames(2)
 		expect(line() == ("Gold camp placed. Tap the map to move it." if hints > 0 else "Gold camp placed."), "the line says: %s" % line())
