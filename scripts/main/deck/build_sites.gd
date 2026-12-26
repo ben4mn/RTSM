@@ -75,6 +75,8 @@ const RISK_GRID := 3
 ## A raid on workers calls for a Tower this long, no farther than this from them.
 const RAIDED_SECONDS := 90.0
 const TOWER_TILES := 6
+## A drop-off serves what lies within so many tiles of it.
+const SOURCE_TILES := 5
 ## One that stands this near guards them already.
 const TOWER_GUARDS := 9.0
 const TOWER_WORDS: Dictionary[String, String] = {"gold": "at the gold mine", "wood": "at the trees", "food": "at the food"}
@@ -295,6 +297,38 @@ func partners_at(type: int, tile: Vector2i, besides: BuildingBase = null) -> Arr
 	var place := Rect2i(tile, footprint_of(type))
 	return _own_buildings(NeighbourData.partners_of(type)).filter(func(other: BuildingBase) -> bool:
 		return other != besides and Neighbours.are_beside(place, Neighbours.place_of(other)))
+
+
+## The buildings a new one of this kind would help or be helped by, if it stood there.
+func partners_for(type: int) -> Array[BuildingBase]:
+	return _own_buildings(NeighbourData.partners_of(type)).filter(func(other: BuildingBase) -> bool: return Neighbours.gains_beside(type, other))
+
+
+## The nearest source of each kind for which a drop-off of this kind at `tile`
+## would save a way: kind -> the source.
+func sources_at(type: int, tile: Vector2i, besides: BuildingBase = null) -> Dictionary[String, ResourceNode]:
+	var found: Dictionary[String, ResourceNode] = {}
+	if type not in [B.TOWN_CENTER, B.RESOURCE_CAMP]:
+		return found
+	var place := Rect2i(tile, footprint_of(type))
+	var gaps: Dictionary[String, int] = {}
+	var area: Rect2i = place.grow(SOURCE_TILES)
+	for y: int in range(area.position.y, area.end.y):
+		for x: int in range(area.position.x, area.end.x):
+			var source: Variant = _map.resource_nodes.get(Vector2i(x, y))
+			if not is_instance_valid(source) or int(source.remaining) <= 0 or not BuildingData.is_drop_off_for(type, source.resource_type) or not _map.is_resource_target_visible_to_player(source, 0):
+				continue
+			var spot := Rect2i(x, y, 1, 1)
+			var gap: int = _gap(place, spot)
+			if gap < gaps.get(source.resource_type, SOURCE_TILES + 1):
+				gaps[source.resource_type] = gap
+				found[source.resource_type] = source
+	for kind: String in found.keys():
+		var spot := Rect2i(_map.world_to_tile(found[kind].global_position), Vector2i.ONE)
+		if _own_buildings([B.TOWN_CENTER, B.RESOURCE_CAMP]).any(func(other: BuildingBase) -> bool:
+				return other != besides and BuildingData.is_drop_off_for(other.building_type, kind) and _gap(Neighbours.place_of(other), spot) <= gaps[kind]):
+			found.erase(kind)
+	return found
 
 
 # --- Ways that stay free ---

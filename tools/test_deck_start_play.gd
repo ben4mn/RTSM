@@ -96,6 +96,21 @@ func run_cases() -> void:
 	expect(GameManager.game_time < 100.0, "the first fight is won at %.0f" % GameManager.game_time)
 
 	await wait(GuidedStart.WON_SECONDS + 0.5)
+	map.camera.position = tc.global_position
+	give(300)
+	await wait(0.6)
+	_says("A House helps the Barracks beside it. Tap Build, then House.", &"build:house")
+	tap(&"pad:build")
+	await wait(0.5)
+	_says("Tap House. Then you choose its place.", &"build:house")
+	tap(&"build:house")
+	await wait(1.4)
+	_says("Tap the gold square: beside a House the Barracks trains 25% faster.", &"")
+	expect(deck.panel(&"start").visible and not deck.owns_point(screen_of(guide.beacon.global_position)), "the square is under a button")
+	tap_at(screen_of(guide.beacon.global_position))
+	await wait(0.6)
+	tap(&"pad:build")
+	await wait(0.6)
 	expect(main._guided_stage == Stage.HOW_TO_WIN, "then how the match is won: %s" % line())
 	GameManager.game_time += GuidedStart.GOAL_PAUSE
 	await wait(1.0)
@@ -113,7 +128,7 @@ func run_cases() -> void:
 	expect(line() == GuidedStart.LAST_WORD, "another sentence takes its place: %s" % line())
 	await wait(GuidedStart.LAST_SECONDS)
 	expect(not main._guided_opening_active and not GameManager.guided_opening_enabled, "the guide ends for good")
-	expect(GameManager.lessons_left.slice(0, FirstLessons.ALL.size()) == FirstLessons.ALL and GameManager.lessons_left.count(FirstLessons.SPEND) == FirstLessons.SPEND_TIMES and GameManager.lessons_left.has(GuidedStart.FLEE) != guide._told.has(GuidedStart.FLEE), "the lessons follow, with the moments that did not come: %s" % [GameManager.lessons_left])
+	expect(GameManager.lessons_left.slice(0, FirstLessons.ALL.size() - 2) == FirstLessons.ALL.filter(func(id: String) -> bool: return id not in [FirstLessons.HOUSE, FirstLessons.PAIR]) and GameManager.lessons_left.count(FirstLessons.SPEND) == FirstLessons.SPEND_TIMES and GameManager.lessons_left.has(GuidedStart.FLEE) != guide._told.has(GuidedStart.FLEE), "the lessons follow, with the moments that did not come: %s" % [GameManager.lessons_left])
 
 
 func _save_until(check: Callable, seconds: float) -> void:

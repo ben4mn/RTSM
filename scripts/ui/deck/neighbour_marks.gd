@@ -1,7 +1,8 @@
 class_name NeighbourMarks
 extends Node2D
-## A gold line between buildings that help each other, and the gold square where
-## a new one would. It only draws what BuildOrders found.
+## A gold line between buildings that help each other, the gold square where a new
+## one would, and small plates with a picture of what it brings. It only draws what
+## BuildOrders found.
 
 const GOLD := Color("ffd98a")
 const WIDTH := 3.0
@@ -9,11 +10,17 @@ const SQUARE_WIDTH := 2.5
 const INK_MORE := 2.5
 const DASH := 9.0
 const KNOT := 5.0
+const PLATE := 24.0
+const PLATE_ICON := 19.0
+const PLATE_TEXT := 17
+const PLATE_EDGE := 5.0
 
 ## [from, to] in world units.
 var links: Array[PackedVector2Array] = []
 ## The four corners of the free place, or empty.
 var square := PackedVector2Array()
+## {"at": Vector2 in world units, "icon": Texture2D, "text": "+25%" or ""}
+var plates: Array[Dictionary] = []
 
 
 func _init() -> void:
@@ -21,10 +28,11 @@ func _init() -> void:
 	z_index = BuildDrag.LAYER
 
 
-func show_marks(new_links: Array[PackedVector2Array], new_square: PackedVector2Array) -> void:
-	if new_links != links or new_square != square:
+func show_marks(new_links: Array[PackedVector2Array], new_square: PackedVector2Array, new_plates: Array[Dictionary] = []) -> void:
+	if new_links != links or new_square != square or new_plates != plates:
 		links = new_links
 		square = new_square
+		plates = new_plates
 		queue_redraw()
 
 
@@ -51,3 +59,26 @@ func _draw() -> void:
 		for end: Vector2 in link:
 			draw_circle(end, (KNOT + INK_MORE * 0.5) * pixel, Color(VFX.MARK_INK, 0.7))
 			draw_circle(end, KNOT * pixel, GOLD)
+	for plate: Dictionary in plates:
+		_draw_plate(plate, pixel)
+
+
+## Always the same size on the screen, however far away the map is.
+func _draw_plate(plate: Dictionary, pixel: float) -> void:
+	var text: String = plate["text"]
+	var words: float = 0.0 if text.is_empty() else DeckCard.FACE.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, PLATE_TEXT).x + 3.0
+	var room := Vector2(PLATE_ICON + PLATE_EDGE * 2.0 + words, PLATE)
+	draw_set_transform(plate["at"], 0.0, Vector2.ONE * pixel)
+	var ground := StyleBoxFlat.new()
+	ground.bg_color = KingdomTheme.INK_PANEL
+	ground.border_color = GOLD
+	ground.set_border_width_all(1)
+	ground.set_corner_radius_all(roundi(PLATE * 0.5))
+	draw_style_box(ground, Rect2(-room * 0.5, room))
+	var icon: Texture2D = plate["icon"]
+	var drawn: Vector2 = icon.get_size() * PLATE_ICON / maxf(icon.get_width(), icon.get_height())
+	draw_texture_rect(icon, Rect2(Vector2(-room.x * 0.5 + PLATE_EDGE + PLATE_ICON * 0.5, 0) - drawn * 0.5, drawn), false)
+	if not text.is_empty():
+		var line: float = (DeckCard.FACE.get_ascent(PLATE_TEXT) - DeckCard.FACE.get_descent(PLATE_TEXT)) * 0.5
+		draw_string(DeckCard.FACE, Vector2(-room.x * 0.5 + PLATE_EDGE + PLATE_ICON + 3.0, line), text, HORIZONTAL_ALIGNMENT_LEFT, -1, PLATE_TEXT, KingdomTheme.PARCHMENT)
+	draw_set_transform(Vector2.ZERO)

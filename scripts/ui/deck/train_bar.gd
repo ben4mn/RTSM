@@ -120,7 +120,7 @@ static func card_state(offer: Dictionary) -> Dictionary:
 	var type: int = offer["type"]
 	var state: int = offer["state"]
 	var picture: String = UnitData.get_unit_icon_path(type, 0)
-	var shown: Dictionary = {"caption": DeckWords.unit(type), "note": "", "sign": null, "plus": false, "leads_to": null,
+	var shown: Dictionary = {"caption": DeckWords.unit(type), "note": "", "sign": null, "plus": false, "gift": false, "leads_to": null,
 		"icon": load(picture), "cost": {}, "missing": {}, "progress": offer["progress"], "visible": state != STATE.AGE,
 		"badge": str(offer["queued"]) if offer["queued"] > 0 else "", "look": DeckCard.Look.NORMAL}
 	match state:

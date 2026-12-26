@@ -78,7 +78,7 @@ func _refresh_line(card: DeckCard, line: Dictionary) -> void:
 	var type: int = line["type"]
 	var building: String = DeckWords.building(type)
 	var state: Dictionary = {"caption": line["who"], "note": line["effect"], "cost": line["cost"], "missing": line["missing"], "need": "",
-		"progress": line["progress"], "plus": false, "visible": true, "look": DeckCard.Look.NORMAL, "leads_to": null,
+		"progress": line["progress"], "plus": false, "gift": false, "visible": true, "look": DeckCard.Look.NORMAL, "leads_to": null,
 		"icon": CardPictures.upgrade(TechData.get_research_definition(line["research"]))}
 	state.merge(CardPictures.gain(line["effect"]))
 	match step:
@@ -87,7 +87,7 @@ func _refresh_line(card: DeckCard, line: Dictionary) -> void:
 		STEP.LATER:
 			state["visible"] = false
 		STEP.BUILD:
-			state.merge({"note": BuildBar.caption_of(type), "plus": true, "leads_to": state["icon"], "icon": BuildBar.icon_of(type)}, true)
+			state.merge({"note": BuildBar.caption_of(type), "plus": true, "gift": Firsts.is_open(0) and not Firsts.gift_of(type).is_empty(), "leads_to": state["icon"], "icon": BuildBar.icon_of(type)}, true)
 		STEP.COMING:
 			state.merge({"note": BuildBar.caption_of(type), "need": "Coming", "look": DeckCard.Look.GREY, "leads_to": state["icon"], "icon": BuildBar.icon_of(type)}, true)
 		STEP.RUNNING:
