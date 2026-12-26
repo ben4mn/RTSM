@@ -11,10 +11,11 @@ extends Node
 const DEV_HOOKS := preload("res://scripts/managers/dev_hooks.gd")
 const WAVE_TRACKER := preload("res://tools/attack_wave_tracker.gd")
 const RUSHER := preload("res://tools/rusher_policy.gd")
+const OPENING_PLANS := preload("res://tools/opening_plans.gd")
 const SAMPLE_SECONDS: float = 60.0
 const FLOAT_SAMPLE_SECONDS: float = 5.0
 
-var options: Dictionary = {"seed": "100", "difficulty": "1", "civ": "0", "opp": "1", "map": "0", "pop": "100", "max-seconds": "1800", "output": "", "swap": "0", "difficulty1": "-1", "plan0": "0", "plan1": "0", "passive0": "0", "age-plan0": "", "age-plan1": "", "wipe": "", "press": "", "trace": "0", "think": "", "rusher0": "0"}
+var options: Dictionary = {"seed": "100", "difficulty": "1", "civ": "0", "opp": "1", "map": "0", "pop": "100", "max-seconds": "1800", "output": "", "swap": "0", "difficulty1": "-1", "plan0": "0", "plan1": "0", "passive0": "0", "age-plan0": "", "age-plan1": "", "wipe": "", "press": "", "trace": "0", "think": "", "rusher0": "0", "open0": "", "open1": ""}
 var match_scene: Node
 var bot: AIController
 var hooks: Node
@@ -92,6 +93,9 @@ func _run() -> void:
 	match_scene.ai_controller._plan.id = int(options["plan1"])
 	if options["rusher0"] == "1":
 		RUSHER.install(bot)
+	for seat: int in 2:
+		if options["open%d" % seat] != "":
+			OPENING_PLANS.install([bot, match_scene.ai_controller][seat], options["open%d" % seat])
 	bot._last_stand.main = match_scene
 	AIController._TRACE = AIController._TRACE or options["trace"] == "1"
 	for seat: int in 2:
