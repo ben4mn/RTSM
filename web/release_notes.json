@@ -1,6 +1,19 @@
 {
   "releases": [
     {
+      "id": "2026-12-26-good-neighbours",
+      "date": "2026-12-26",
+      "version": "0.5.0-beta.45",
+      "title": "Good neighbours",
+      "summary": "Where you build and what you build first now matter. And the buttons are pictures: less to read, more to see.",
+      "changes": [
+        "Buildings close together help each other. A House beside a Barracks, Range or Stable: it trains 25% faster. A Camp beside a Farm: 20% more food. A Smithy beside a Tower: its arrows hit harder. A gold square shows a better place; one tap moves the building there.",
+        "Your first Range, Stable or Smithy brings a gift for the whole match: cheaper Archers, cheaper Riders, or 1 more damage for every soldier. Only the first one does, and your rival gets a gift too.",
+        "No more names on the buttons. The first lessons come once more and show you each one, Skip ends them, and the Guide lists every button with its name.",
+        "Playing online? Both of you need this version: reload the page."
+      ]
+    },
+    {
       "id": "2026-12-25-easier-on-your-phone",
       "date": "2026-12-25",
       "version": "0.5.0-beta.44",
