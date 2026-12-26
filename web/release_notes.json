@@ -1,6 +1,18 @@
 {
   "releases": [
     {
+      "id": "2026-12-26-attack-on-the-way",
+      "date": "2026-12-26",
+      "version": "0.5.0-beta.47",
+      "title": "Attack on the way",
+      "summary": "One pull up, and your army fights its way there.",
+      "changes": [
+        "Pull up on a place: your soldiers attack everything on the way, buildings too.",
+        "What comes next? Rest a finger on a place, and they go there afterwards. That was the pull up before.",
+        "Playing online? Both of you need this version: reload the page."
+      ]
+    },
+    {
       "id": "2026-12-26-gold-for-age-two",
       "date": "2026-12-26",
       "version": "0.5.0-beta.46",
